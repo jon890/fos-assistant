@@ -1,8 +1,10 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import tools.jackson.databind.JsonNode;
@@ -48,14 +50,13 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorSnapshotDeclaration;
-import com.bifos.assistant.people.application.PersonAccessService;
-import com.bifos.assistant.people.domain.AllowedPerson;
-import com.bifos.assistant.people.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.application.PersonAccessService;
+import com.bifos.assistant.user.domain.AllowedPerson;
+import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -132,7 +133,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         origin = executions.save(AgentExecution.builder().userId(owner.id()).conversationId(conversation.id()).agentId(agent.id())
             .profileName(profile).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW).build());
         var declaration = new ConnectorSnapshotDeclaration("content-snapshot-v1", "compile_snapshot", "start_snapshot", "status_snapshot",
-            Map.of("compile", true, "start", false, "status", false));
+            new ConnectorSnapshotCapabilities(true, false, false));
         when(catalog.readCatalog()).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return List.of(new ConnectorManifest("snapshot-test", "검사", "", List.of(), "verify", "snapshot-test",
@@ -176,8 +177,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         });
         server.start();
         try {
-            var http = new HttpContentDraftSnapshotClient(new HermesProperties(null, "http://127.0.0.1:" + server.getAddress().getPort(),
-                "synthetic-token", null, null, null, null, null));
+            var http = new HttpContentDraftSnapshotClient(TestHermesProperties.of(null, "http://127.0.0.1:" + server.getAddress().getPort(), "synthetic-token", null));
             var real = new ContentDraftSnapshots(access, mutations, snapshotInputs, bindingAccess, snapshotRows, revisionRows, draftRows, http, json, clock, attachments);
             var accepted = real.preview(owner, conversation.id(), draftId, 1, binding.id(), origin.id());
             assertThat(accepted.preview().revision()).isEqualTo(1L);
@@ -399,7 +399,7 @@ class ContentDraftSnapshotsTest extends ContentDraftFixture {
         when(catalog.readCatalog()).thenReturn(List.of(new ConnectorManifest("snapshot-test", "검사", "", List.of(), "verify", "snapshot-test",
             1, List.of(), List.of(), null, false, false, null, null, null,
             new ConnectorSnapshotDeclaration("content-snapshot-v1", "compile_changed", "start_snapshot", "status_snapshot",
-                Map.of("compile", true, "start", false, "status", false)))));
+                new ConnectorSnapshotCapabilities(true, false, false)))));
         var field = cache.getClass().getDeclaredField("readAt");
         field.setAccessible(true);
         field.set(cache, null);

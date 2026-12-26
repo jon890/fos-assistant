@@ -1,5 +1,7 @@
 package com.bifos.assistant.skill.library.config;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -20,12 +22,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.skill")
-public record SkillProperties(String root, String agentRoot, Integer keepVersions, Integer maxPerAgent) {
-
-
-    private static final int DEFAULT_KEEP_VERSIONS = 3;
-
-    private static final int DEFAULT_MAX_PER_AGENT = 30;
+public record SkillProperties(String root, String agentRoot, int keepVersions, @NotNull @Positive Integer maxPerAgent) {
 
     public SkillProperties {
         // 설정의 자리표시자는 환경 변수가 아예 없을 때만 기동을 멈춘다. 빈 문자열은 여기서 막는다.
@@ -35,13 +32,8 @@ public record SkillProperties(String root, String agentRoot, Integer keepVersion
         if (agentRoot == null || agentRoot.isBlank()) {
             throw new IllegalStateException("assistant.skill.agent-root is required");
         }
-        keepVersions = keepVersions == null ? DEFAULT_KEEP_VERSIONS : keepVersions;
         if (keepVersions < 1) {
             throw new IllegalStateException("assistant.skill.keep-versions must be at least 1");
-        }
-        maxPerAgent = maxPerAgent == null ? DEFAULT_MAX_PER_AGENT : maxPerAgent;
-        if (maxPerAgent < 1) {
-            throw new IllegalStateException("assistant.skill.max-per-agent must be at least 1");
         }
     }
 }

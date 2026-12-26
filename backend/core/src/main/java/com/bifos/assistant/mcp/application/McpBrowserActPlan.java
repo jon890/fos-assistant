@@ -62,6 +62,7 @@ public class McpBrowserActPlan {
     };
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
+    static final String PAGE_WAITING = "page_waiting";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
     /** 조작하는 도중 사람이 브라우저를 가져가 멈춘 상태 값이다. */
@@ -94,6 +95,8 @@ public class McpBrowserActPlan {
 
     /** 결제를 넘긴 동안 화면 조작을 거절한 상태 값이다. */
     static final String PAYMENT_HANDOFF_OPEN = "payment_handoff_open";
+    /** 마지막 선택 방식의 실행이 결제 화면을 누르려 해 거절한 상태다. */
+    static final String PAYMENT_SCREEN = "payment_screen";
     /** 결제 뒤 정리에서 팝업 단추가 아닌 요소를 거절한 상태 값이다. */
     static final String PAYMENT_POPUP_REFUSED = "payment_popup_refused";
     private final McpBrowserTabDefinitions resources;
@@ -191,7 +194,12 @@ public class McpBrowserActPlan {
     }
 
 
-    public static Map<String, Object> paymentRequired() {
+    /** @param choiceNext 마지막 선택 방식이면 지금 단계에서 할 일. 비어 있으면 이전 방식이라 주문서를 사람에게 넘긴다 */
+    public static Map<String, Object> paymentRequired(Optional<String> choiceNext) {
+        if (choiceNext.isPresent()) {
+            return McpToolService.jsonFailure(Map.of("status", PAYMENT_SCREEN, "message", "결제 화면이라 누르지 않았다."),
+                ToolFailureText.alternative(PAYMENT_SCREEN, choiceNext.get()));
+        }
         return McpToolService.jsonFailure(Map.of("status", "payment_handoff_required", "message", "결제 화면은 직접 조작하지 않는다."),
             ToolFailureText.alternative("payment_handoff_required", "browser_handoff 에 type 을 payment, tab 을 current 로 주어 사용자에게 넘긴다."));
     }
@@ -207,7 +215,8 @@ public class McpBrowserActPlan {
         if (guard == null || root == null || !guard.open(root)) {
             return Optional.empty();
         }
-        return Optional.of(McpToolService.jsonFailure(
+        // 거절이지만 사람이 마치면 풀리는 상태라 실패로 돌려주지 않는다
+        return Optional.of(McpToolService.waiting(
             Map.of("status", PAYMENT_HANDOFF_OPEN, "message", resources.text(BrowserToolText.PAYMENT_HANDOFF_OPEN_MESSAGE)),
             ToolFailureText.alternative(PAYMENT_HANDOFF_OPEN, resources.text(BrowserToolText.PAYMENT_HANDOFF_OPEN_NEXT))));
     }
@@ -234,18 +243,32 @@ public class McpBrowserActPlan {
         if (read == PageReadStatus.DIALOG_OPEN || dialogs.open() != null) {
             return dialogOpen(dialogs, false, false);
         }
+        if (read == PageReadStatus.PAGE_WAITING) {
+            return pageWaiting(dialogs, false);
+        }
         String status = (read == PageReadStatus.UNKNOWN_TAB ? PageReadStatus.PAGE_CHANGED : read).name().toLowerCase(Locale.ROOT);
         return McpToolService.jsonFailure(withDialogs(Map.of("status", status, "message", resources.text(READ_FAILURES.get(read))), dialogs),
             read == PageReadStatus.NON_PUBLIC_ADDRESS || read == PageReadStatus.PAGE_UNREACHABLE ? ToolFailureText.askUser(status)
                 : read == PageReadStatus.SECRET_VISIBLE || read == PageReadStatus.TOO_LARGE
                     ? ToolFailureText.alternative(status, resources.text(BrowserToolText.SHOT_FAILURE_NEXT))
-                    : read == PageReadStatus.PAGE_WAITING ? ToolFailureText.alternative(status, resources.text(BrowserToolText.PAGE_WAITING_NEXT))
-                        : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
+                    : ToolFailureText.alternative(status, resources.text(BrowserToolText.READ_FAILURE_NEXT)));
     }
 
 
     /**
-     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 비서가 답하지 않고 사람에게 넘기게 한다.
+     * 앞 화면이 보낸 요청에 사이트가 아직 답하지 않은 결과다. 비서가 응답이 왔는지 다시 읽게 하므로 실패로 돌려주지 않는다.
+     *
+     * @param act 누르기나 조작이었는가. 그 조작을 하지 않았다고 함께 알린다
+     */
+    Map<String, Object> pageWaiting(PageDialogs dialogs, boolean act) {
+        String message = resources.text(act ? BrowserToolText.PAGE_WAITING_ACT_MESSAGE : BrowserToolText.PAGE_WAITING_MESSAGE);
+        return McpToolService.waiting(withDialogs(Map.of("status", PAGE_WAITING, "message", message), dialogs),
+            ToolFailureText.alternative(PAGE_WAITING, resources.text(BrowserToolText.PAGE_WAITING_NEXT)));
+    }
+
+
+    /**
+     * 확인 창이 떠 있어 하지 못했거나 멈춘 결과다. 비서가 답하지 않고 사람에게 넘기게 한다. 사람이 답하면 풀리는 상태라 실패로 돌려주지 않는다.
      *
      * @param acted 조작을 시작한 뒤 창이 떴는가. 그 누르기가 됐는지는 모른다
      * @param purchase 맡긴 구매와 이어진 화면인가. 결제 추적이 없는 화면 넘기기를 쓰지 않게 한다
@@ -270,7 +293,7 @@ public class McpBrowserActPlan {
             body.put("done", done);
         }
         body.put("message", resources.text(acted ? BrowserToolText.DIALOG_OPEN_ACTED_MESSAGE : BrowserToolText.DIALOG_OPEN_MESSAGE));
-        return McpToolService.jsonFailure(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
+        return McpToolService.waiting(withDialogs(body, dialogs), ToolFailureText.alternative(DIALOG_OPEN,
             resources.text(purchase ? BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT : BrowserToolText.DIALOG_OPEN_NEXT)));
     }
 
@@ -331,7 +354,7 @@ public class McpBrowserActPlan {
                 // 주소의 잘못이 아니라 떠나는 화면에 뜬 창 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return dialogOpen(failure.dialogs(), false, false);
             }
-            case "page_waiting" -> {
+            case PAGE_WAITING -> {
                 // 주소의 잘못이 아니라 앞 화면이 응답을 기다리기 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return readFailure(PageReadStatus.PAGE_WAITING, failure.dialogs());
             }
@@ -573,7 +596,7 @@ public class McpBrowserActPlan {
             return dialogOpen(result, false);
         }
         if (result.status() == PageActStatus.PAGE_WAITING) {
-            return readFailure(PageReadStatus.PAGE_WAITING, result.toldDialogs());
+            return pageWaiting(result.toldDialogs(), true);
         }
         if (result.status() == PageActStatus.PAGE_CHANGED) {
             return readFailure(PageReadStatus.PAGE_CHANGED, result.dialogs());
@@ -603,17 +626,20 @@ public class McpBrowserActPlan {
             // 구매 탭은 결제 단추를 마지막에 누를 때만 사람에게 넘긴다(BrowserPurchaseGrant)
             return handOff(requests, caller, tabId, outcome.body().get("done"), true, sheet, outcome.body());
         }
-        return outcome.refused() ? McpToolService.jsonFailure(outcome.body(), ToolFailureText.alternative(status,
-            resources.text(switch (status) {
-                case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
-                case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
-                case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
-                case "page_waiting" -> BrowserToolText.PAGE_WAITING_NEXT;
-                case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
-                case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
-                default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
-            })))
-            : McpToolService.success(JSON.writeValueAsString(outcome.body()));
+        if (!outcome.refused()) {
+            return McpToolService.success(JSON.writeValueAsString(outcome.body()));
+        }
+        ToolFailureText next = ToolFailureText.alternative(status, resources.text(switch (status) {
+            case "purchase_not_granted" -> BrowserToolText.PURCHASE_NOT_GRANTED_NEXT;
+            case "purchase_split_handoff" -> BrowserToolText.PURCHASE_SPLIT_NEXT;
+            case DIALOG_OPEN -> BrowserToolText.DIALOG_OPEN_PURCHASE_NEXT;
+            case PAGE_WAITING -> BrowserToolText.PAGE_WAITING_NEXT;
+            case COVERED -> BrowserToolText.COVERED_PURCHASE_NEXT;
+            case CHECKING_ORDERS -> BrowserToolText.PURCHASE_CHECKING_NEXT;
+            default -> BrowserToolText.PURCHASE_REFUSED_NEXT;
+        }));
+        return DIALOG_OPEN.equals(status) || PAGE_WAITING.equals(status) ? McpToolService.waiting(outcome.body(), next)
+            : McpToolService.jsonFailure(outcome.body(), next);
     }
 
 
@@ -800,7 +826,7 @@ public class McpBrowserActPlan {
      * 기다리면 풀리는 상태라 다시 부르게 하고, 또 같으면 지금 상태를 그대로 알리게 한다(사용자 결정 2026-12-16).
      */
     Map<String, Object> loginInProgress() {
-        return McpToolService.jsonFailure(Map.of("status", "login_in_progress", "retry_after_seconds",
+        return McpToolService.waiting(Map.of("status", "login_in_progress", "retry_after_seconds",
             BrowserLoginHold.SETTLE.toSeconds(), "message",
             resources.text(BrowserToolText.LOGIN_IN_PROGRESS_MESSAGE)),
             ToolFailureText.alternative("login_in_progress", LOGIN_RETRY));

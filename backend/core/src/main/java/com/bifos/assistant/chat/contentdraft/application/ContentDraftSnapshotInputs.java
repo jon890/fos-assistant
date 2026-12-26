@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.contentdraft.application;
 
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
+import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import java.util.Map;
 import java.util.Locale;
@@ -166,7 +167,7 @@ public class ContentDraftSnapshotInputs {
                 previous.set("observationNote", value.get("observationNote"));
             }
         }
-        if (links.size() != input.blocks().valueStream().filter(it -> "image".equals(it.path("type").stringValue())).count()) {
+        if (links.size() != input.blocks().valueStream().filter(it -> ContentDraftBlockType.IMAGE.matches(it.path("type").stringValue())).count()) {
             throw stale();
         }
         var resolvedAssets = json.createArrayNode();
@@ -178,7 +179,7 @@ public class ContentDraftSnapshotInputs {
     private ObjectNode resolveAsset(CurrentUser user, Long conversationId, ContentDraftAsset link,
         ContentDraftInput input, Map<Long, Integer> order) throws IOException {
         var block = input.blocks().get(link.position());
-        if (block == null || !"image".equals(block.path("type").stringValue())
+        if (block == null || !ContentDraftBlockType.IMAGE.matches(block.path("type").stringValue())
             || !link.attachmentId().toString().equals(block.path("assetId").stringValue())) {
             throw stale();
         }

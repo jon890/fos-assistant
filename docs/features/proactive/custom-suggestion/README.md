@@ -14,8 +14,8 @@ covers: `docs/features/proactive/custom-suggestion/spec.md`, `docs/features/proa
 ## 처음 볼 곳
 
 - 입력 재료: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/SuggestionCards.java`, 같은 폴더의 `EntrustedWorks.java`(이미 맡긴 일과 최근 끝난 일), `DelegatedWorkNames.java`(제목 없이 맡긴 일의 이름)와 `RepeatAskFacts.java`(지난 부탁)
-- 입력 글과 결과 받기: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/TaskSuggestResults.java`
+- 입력 글: `backend/core/src/main/java/com/bifos/assistant/proactive/check/suggest/application/TaskSuggestInput.java`, 결과 받기와 저장: 같은 폴더의 `TaskSuggestReceiver.java` 와 `TaskSuggestResults.java`
 - 숨김, 빼 달라고 함, 시작, 본 기록: `backend/core/src/main/java/com/bifos/assistant/taskcatalog/application/CatalogBasisLedger.java`
 - 상세 창의 단추와 본 기록을 보내는 화면: `web/src/components/use-cases/catalog-actions.ts`, 같은 폴더의 `use-shown-suggestions.ts`
-- 고르는 지시: 입력 글과 같은 폴더의 `ProactiveCheckInstructions.java`
+- 고르는 지시: 입력 글과 같은 폴더의 `TaskSuggestInstructions.java`
 - 품질 묶음: `backend/core/src/main/resources/quality/bundles/task-catalog.json` 의 "맞춤 제안 고르기" 문항

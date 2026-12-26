@@ -19,6 +19,7 @@ import {
   keep,
   press,
 } from "./login-fill.ts";
+import { typedCodes } from "./typed-codes.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
 async function withSession<T>(
@@ -63,6 +64,42 @@ function untilAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   );
 }
 
+/**
+ * 앞 문서를 유지하는 `#` 주소의 새 문서를 연다. 새로고침은 앞 화면이 제출의 결과면 그 제출을 다시 보내므로(2026-12-26 실측),
+ * `#` 을 뗀 주소를 GET 으로 연 뒤 그 문서에서 `#` 자리로 옮긴다.
+ *
+ * @return 연 문서의 loader 번호다. 응답이 없으면 앞 문서를 둔 채 요청의 마감에서 던진다
+ */
+async function openAfresh(
+  session: CDPSession,
+  url: string,
+  previous: string,
+  signal: AbortSignal,
+): Promise<string> {
+  // 그사이 화면이 스스로 다른 문서로 옮겨 갔으면 덮지 않는다
+  const { frame } = (await session.send("Page.getFrameTree")).frameTree;
+  check(frame.loaderId === previous);
+  signal.throwIfAborted();
+  const opened = await session.send("Page.navigate", {
+    url: url.split("#", 1)[0],
+  });
+  signal.throwIfAborted();
+  check(!opened.errorText && opened.loaderId && opened.loaderId !== previous);
+  // 답은 문서가 바뀌기 조금 전에 온다. 그 전에 # 자리로 옮기면 문서를 한 번 더 연다
+  while (
+    (await session.send("Page.getFrameTree")).frameTree.frame.loaderId ===
+    previous
+  ) {
+    signal.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  }
+  signal.throwIfAborted();
+  const moved = await session.send("Page.navigate", { url });
+  signal.throwIfAborted();
+  check(!moved.errorText);
+  return moved.loaderId ?? opened.loaderId;
+}
+
 async function navigate(
   page: LoginPage,
   url: string,
@@ -87,20 +124,9 @@ async function navigate(
     // 시간이 지나 끊은 이동은 화면이 바뀐 것이 아니다
     signal.throwIfAborted();
     check(!result.errorText);
-    if (resume && !result.loaderId) {
-      const { frame } = (await session.send("Page.getFrameTree")).frameTree;
-      check(
-        frame.loaderId === previous &&
-          frame.url + (frame.urlFragment ?? "") === url,
-      );
-      signal.throwIfAborted();
-      await session.send("Page.reload", {
-        ignoreCache: true,
-        loaderId: previous,
-      });
-    } else {
-      check(result.loaderId && result.loaderId !== previous);
-    }
+    const opened =
+      result.loaderId ?? (await openAfresh(session, url, previous, signal));
+    check(opened !== previous);
     let reading = "";
     let failures = 0;
     for (;;) {
@@ -112,9 +138,7 @@ async function navigate(
           failures = 0;
         }
         if (frame.loaderId !== previous) {
-          check(
-            resume || !result.loaderId || frame.loaderId === result.loaderId,
-          );
+          check(resume || frame.loaderId === opened);
           const { executionContextId } = await session.send(
             "Page.createIsolatedWorld",
             { frameId: frame.id, worldName: "fos-login" },
@@ -207,8 +231,11 @@ export class LoginService {
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });
       try {
-        if (op === "login.fill" || op === "login.auth")
+        if (op === "login.fill" || op === "login.auth") {
+          for (const value of Object.values(request.values))
+            typedCodes.note(value);
           values = new LoginBytes(request);
+        }
         const result = await this.execute(
           op,
           request,

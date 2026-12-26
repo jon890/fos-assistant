@@ -30,11 +30,15 @@ async function openSettingsMenu(page: Page) {
   return page.getByRole("navigation", { name: "설정 메뉴" });
 }
 
-async function createTaskByApi(page: Page, title: string): Promise<string> {
+async function createTaskByApi(
+  page: Page,
+  title: string,
+  instruction = "오늘 할 일을 정리해 줘",
+): Promise<string> {
   const created = await page.request.post("/api/tasks", {
     data: {
       title,
-      instruction: "오늘 할 일을 정리해 줘",
+      instruction,
       schedule: { type: "CRON", cron: "0 9 * * *", timeZone: "Asia/Seoul" },
     },
   });
@@ -195,6 +199,39 @@ test("화면을 연 뒤 다른 곳에서 시각이 바뀌면 이름만 고친 �
   ).json()) as { title: string; schedule: { cron: string } };
   expect(stored.title).toBe("아침 요약");
   expect(stored.schedule.cron).toBe("0 7 * * *");
+});
+
+test("작업 상세는 저장한 지시를 마크다운으로 보이고 고치는 칸에는 원문을 둔다", async ({
+  page,
+}) => {
+  const id = await createTaskByApi(
+    page,
+    "메일 정리",
+    "## 할 일\n- 새 메일을 읽는다\n- **청구서**를 고른다\n\n## 뺄 것\n- 광고 메일",
+  );
+  await page.goto(`/tasks/${id}`);
+  const view = page.getByTestId("task-instruction-view");
+  const input = page.getByLabel("지시", { exact: true });
+
+  await test.step("제목과 목록, 굵은 글로 보인다", async () => {
+    await expect(
+      view.getByRole("heading", { name: "할 일", exact: true }),
+    ).toBeVisible();
+    await expect(view.getByRole("listitem")).toHaveText([
+      "새 메일을 읽는다",
+      "청구서를 고른다",
+      "광고 메일",
+    ]);
+    await expect(view.locator("strong")).toHaveText("청구서");
+  });
+
+  await test.step("고치는 칸은 원문이고, 저장해야 보이는 글이 바뀐다", async () => {
+    await expect(input).toHaveValue(/^## 할 일\n- 새 메일을 읽는다/);
+    await input.fill("## 할 일\n- 영수증만 고른다");
+    await expect(view.getByRole("listitem")).toHaveCount(3);
+    await page.getByRole("button", { name: "저장" }).click();
+    await expect(view.getByRole("listitem")).toHaveText(["영수증만 고른다"]);
+  });
 });
 
 test("이어서 두 번 고쳐 저장할 수 있다", async ({ page }) => {

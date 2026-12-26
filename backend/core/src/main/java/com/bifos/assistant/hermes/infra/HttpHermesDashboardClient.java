@@ -7,9 +7,10 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.application.dto.SoulDocument;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -68,6 +69,23 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
     private record ProfileName(String name) {
     }
 
+    /** {@code POST /api/profiles} 의 본문이다. */
+    private record CreateProfileBody(
+        @NonNull String name, @JsonProperty("no_skills") boolean noSkills, @NonNull @JsonProperty("mcp_token") String mcpToken) {
+        @Override
+        public String toString() {
+            return "CreateProfileBody[name=" + name + "]";
+        }
+    }
+
+    /** {@code PUT /api/profiles/{name}/soul} 의 본문이다. 사람이 쓴 글이라 문자열 표현에 넣지 않는다. */
+    private record SoulBody(@NonNull String content) {
+        @Override
+        public String toString() {
+            return "SoulBody[값 생략]";
+        }
+    }
+
 
     @Override
     public boolean profileExists(String name) {
@@ -100,7 +118,7 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 // 번들 스킬을 심지 않는다. 스킬 설명은 매 대화의 입력에 실리므로 쓰는 스킬만 따로 붙인다.
-                .body(Map.of("name", name, "no_skills", true, "mcp_token", mcpToken))
+                .body(new CreateProfileBody(name, true, mcpToken))
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {
@@ -122,7 +140,7 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
                 .uri(baseUrl + "/api/env")
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("profile", profile, "key", key, "value", value))
+                .body(new ProfileEnvBody(profile, key, value))
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {
@@ -188,7 +206,7 @@ public class HttpHermesDashboardClient implements HermesDashboardClient {
                 .uri(baseUrl + "/api/profiles/{name}/soul", profileName)
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("content", content))
+                .body(new SoulBody(content))
                 .retrieve()
                 .toBodilessEntity();
         } catch (RestClientException ex) {

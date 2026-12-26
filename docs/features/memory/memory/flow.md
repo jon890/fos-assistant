@@ -77,12 +77,13 @@ flowchart TD
 `memory_search`는 색인 예산에서 빠진 항목도 현재 실행의 권한으로 제목과 본문에서 찾아 관련도 순으로 낸다. 결과 번호로 기존 `memory_read`를 불러 본문을 읽는다.
 점수는 매 turn 의 「질문과 관련된 기억」 구역과 같은 것을 쓴다(아래 「범위와 조립」). 근거와 페이지 방식의 까닭은 [ADR-20261015 / memory-hybrid-selection](../../../../backend/docs/adr/ADR-20261015-memory-hybrid-selection.md) 이 갖는다.
 
-- 기존 MCP 서버가 읽기 전용 `memory_search(query, limit?, cursor?)`를 받는다. `query`는 앞뒤 공백을 뺀 1자부터 200자까지, `limit`는 기본 10, 1부터 50까지이고 `cursor`는 앞 결과의 `nextCursor` 문자열이다. 모르는 인자와 잘못된 타입, 선택 인자의 null, 읽을 수 없는 커서, 다른 질문에 쓴 커서는 기존 MCP의 인자 오류로 거절한다.
+- 기존 MCP 서버가 읽기 전용 `memory_search(query | kinds, limit?, cursor?)`를 받는다. `query`(글로 찾기)와 `kinds`(종류로 찾기) 가운데 정확히 하나를 받고, 둘 가운데 `null` 인 것은 주지 않은 것이다. 이 절은 글로 찾기의 계약이고, 종류로 찾기의 차례와 커서, 결과는 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류로 찾기" 가 갖는다. `query`는 앞뒤 공백을 뺀 1자부터 200자까지, `limit`는 기본 10, 1부터 50까지이고 `cursor`는 앞 결과의 `nextCursor` 문자열이다. 모르는 인자와 잘못된 타입, `limit` 와 `cursor` 의 null, 읽을 수 없는 커서, 다른 질문에 쓴 커서는 기존 MCP의 인자 오류로 거절한다.
 - 키워드 점수는 제목과 본문을 음절 bi-gram 으로 쪼갠 BM25 다. 기억 글은 낱말의 글자 하나하나도 토큰으로 더해, 한 글자로 묻는 질문(「약」)도 그 글자를 담은 낱말(「혈압약」)을 찾는다. 풀지 못한 항목은 후보에서 뺀다. 의미 점수는 임베딩을 켰을 때만 더한다(아래 「질문과 관련된 기억 구역」). `%`, `_`, 역슬래시는 검색 문법이 아니라 낱말을 가르는 글자다. 이 글자만 있는 질문은 빈 결과다.
 - 관련 있다고 판정한 항목만 점수 순으로 내고, 점수가 같으면 번호 오름차순이다. 앞에서 200번째까지만 읽는다. 관련 있는 항목이 없으면 빈 결과이고 성공이다.
-- 결과는 `{items: [{id, title, revision, updatedAt}], nextCursor}`다. 다음 페이지가 없으면 `nextCursor`는 null이다. 점수와 총건수, 본문, 소유자, 비밀값, 출처 원문의 식별자를 내지 않는다.
+- 결과는 `{items: [{id, title, revision, updatedAt, kinds}], nextCursor}`다. `kinds` 는 그 문서의 종류 key 배열이고 없으면 빈 배열이다. 다음 페이지가 없으면 `nextCursor`는 null이다. 점수와 총건수, 본문, 소유자, 비밀값, 출처 원문의 식별자를 내지 않는다.
 - 후보는 권한 조건을 건 질의 하나로 엔티티를 읽어 앱에서 푼다. 푼 제목과 본문을 점수에 넘긴다. 전체 count 를 읽지 않는다. 검색에만 독립된 읽기 전용 트랜잭션과 2초 제한을 적용한다. 지연·SQL 실패는 호출 실패로 전파되며 HTTP 경계는 내부 원문 없이 500으로 답한다. 빈 검색 결과와 구별된다. 질문 임베딩은 이 트랜잭션 밖에서 먼저 하고, 지연 예산 안에 오지 않거나 실패하면 호출 실패가 아니라 키워드 점수만 쓴다.
 - 서명한 호출의 origin 실행에서 사용자와 에이전트를 정한다. 매 호출마다 현재 collection 허용을 읽고, DB 질의에 사용자·그룹 범위, `ACCEPTED`, `SEARCH`, `SOURCE` 제외, collection 조건을 먼저 건다. 인자나 커서가 권한을 정하지 못한다.
+- 커리어 종류가 붙은 문서면 `memory_read` 가 본문 뒤에 지금 종류를 한 줄로 준다. 까닭은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류를 붙이는 도구" 가 갖는다.
 - 검색 후 `memory_read(id)`는 현재 권한을 다시 검사한다. 그 사이 삭제·거절·권한 철회가 있으면 기존의 읽을 수 없다는 응답을 준다. 검색은 본문을 내지 않았으므로 「참고한 기억」에 본문을 읽은 것으로 기록하지 않는다. 본문을 낸 기존 `MEMORY_READ` 기록은 유지한다.
 - 검색 결과와 제목은 `<external-data>`로 감싼다. 일반 이름과 MCP 접두사가 붙은 이름 모두 시작·완료·실패 사건의 detail과 text를 가린다. 로그에는 실행 번호와 결과 개수, 고른 규칙 이름만 남긴다. 도구 설명이 검색 호출 방법을 안내한다.
 - 커서는 질문의 지문과 다음 순위, 앞 페이지를 키워드와 의미 점수를 합쳐 매겼는지만 담는다. 키워드만으로 매긴 검색은 다음 페이지도 키워드만 쓴다. 합쳐 매긴 검색의 다음 페이지에서 질문 임베딩이 실패하면 순위가 달라지므로 인자 오류(`search_restart`)로 처음부터 다시 검색하게 한다. 키워드만 쓰던 때의 `v1` 커서는 키워드로 읽는다. 페이지마다 최신 권한과 항목으로 다시 점수를 매긴다. 항목과 임베딩 서비스 상태가 그대로면 끝까지 누락, 중복 없이 탐색하고, 그 사이 바뀌면 처음부터 다시 검색한다. 별도 snapshot이나 검색 캐시는 만들지 않는다.
@@ -318,7 +319,8 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | --- | --- |
 | 남의 개인 항목, 다른 그룹의 항목, 없는 번호 | 읽을 수 없다는 같은 응답이다 |
 | 받지 않는 collection 의 항목 | 같은 응답이다 |
-| 승인 전인 항목, 항상 층에 이미 실린 항목, 보관한 항목, 출처 원문 | 같은 응답이다 |
+| 승인 전인 항목, 항상 층의 그룹 항목, 보관한 항목, 출처 원문 | 같은 응답이다 |
+| 항상 층의 개인 항목 | 본문을 준다. 종류로 찾은 역할 선호를 읽을 수 있어야 한다. 예산이 모자라 조립에서 빠진 항목도 같다 |
 | origin 실행에 에이전트가 없거나 그 에이전트를 찾지 못한다 | 같은 응답이다. 받는 collection 이 없다 |
 | 위임받아 도는 에이전트가 읽는다 | 그 에이전트의 허용으로 판정한다 |
 
@@ -350,9 +352,9 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 도구 계약(Memory)
 
-도구 정의와 입력 스키마, 값 검사, 결과 글과 `isError` 는 `McpMemoryRemember` 가 갖는다.
+인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 `backend/core/src/main/resources/mcp/tools/memory_remember.md`, 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
 
-- **저장 결과.** `memory_remember` 와 `knowledge_write` 의 글로 된 결과는 첫 줄이 `saved=true status=created memory_id=<번호>` 꼴이고 둘째 줄부터 할 일을 적는다
+- **저장 결과.** `memory_remember` 와 `knowledge_write` 의 글로 된 결과는 첫 줄이 `saved=true status=created memory_id=<번호>` 꼴이고 둘째 줄부터 할 일을 적는다. `memory_set_kinds` 도 같다. 문서에 종류가 있으면 첫 줄에 `kinds=career,resume` 처럼 key 를 적는다
   - 상태의 목록은 `MemorySaveStatus` 가, 상태마다의 뜻은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "저장 결과" 가 갖는다. 결과 enum 마다의 짝은 두 도구의 `statusOf` 가 정한다
   - 비서는 `saved=true` 를 받은 문서만 저장했다고 말한다. `saved` 가 없거나 `unknown` 이면 찾아 확인하기 전에는 저장했다고도 못 했다고도 하지 않는다
   - 합치기에서 대신하지 못한 번호는 첫 줄에 `not_replaced=<번호 목록>` 으로 적는다
@@ -364,10 +366,11 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 옛 인자 `evidence`, `sensitive`, `propose_only`, `archivable` 은 도구 정의에 없고, 오면 모양만 보고 버린다. 옛 스킬과 옛 도구 정의를 기억하는 모델이 인자 오류를 받지 않게 한다
 - `memory_id` 는 같은 사실을 고칠 기존 항목 번호이고, 지시문의 요약 구역이나 색인에 있는 번호다. 그 항목의 본문을 바로 고친다
 - `summary` 는 요약 구역에 들 한 줄 요약이고 200자까지다. 새 항목이면 주지 않을 때 요약이 없다. `memory_id` 로 고칠 때 주지 않으면 지금 요약을 두고, 빈 글이면 지운다. 본문과 요약이 모두 같으면 `already_saved` 다. 같은 제목과 본문의 기존 항목은 요약이 달라도 같은 사실로 본다
-- `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다(`McpDtos.MemoryRememberArguments.validReplaces`)
+- `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다
+- `kinds` 는 커리어 문서의 종류 key 1~6개다. `knowledge_write` 도 받는다. 주지 않거나 `null` 이면 지금 종류를 두고, 주면 그 값으로 바꾼다. 빈 배열, 여섯 밖의 key, 겹친 값은 비슷한 주제를 보기 전에 인자 오류로 거절한다. 종류만 고칠 때는 `memory_set_kinds(memory_id, kinds)` 를 쓰고 빈 배열이면 모두 뗀다. 종류 목록과 규칙은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류 목록" 과 "저장" 이 갖는다
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
 - 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `saved=false status=secret_refused` 로 답한다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
-- 먼저 살펴보기 트리에서는 받지 않는다. 결과 글은 "먼저 살펴보기는 기억을 쓰지 않는다." 다
+- 먼저 살펴보기 트리에서도 권한 안의 기억이면 받는다
 - `collection` 은 남길 영역의 key 다. 모델이 지시문의 받는 기억 영역 가운데 주제에 맞는 것을 고르고, 주지 않으면 기본 영역(`core`)이다. 그 실행이 받지 않는 영역이면 `COLLECTION_NOT_ALLOWED` 로 거절하고 받는 영역 가운데 골라 다시 부르라고 알린다. 서버는 고른 영역을 다른 영역으로 바꾸지 않는다
 - `collection` 이 `knowledge` 면 "지식은 이 도구로 남기지 않는다" 로 거절하고 `knowledge_write` 를 쓰라고 알린다. 개인 지식 collection 만 받는 에이전트는 "이 에이전트는 기억을 남길 수 없다" 다
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
@@ -379,7 +382,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 지식 문서
 
-에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `McpKnowledgeCalls`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
+에이전트는 Control Plane MCP 도구 `knowledge_write` 와 `knowledge_archive` 로 사용자의 개인 지식 문서와 영역별 개인 문서를 쓴다([ADR-20261203 / personal-knowledge](../../../adr/ADR-20261203-personal-knowledge.md)). 정의와 결과 글은 `McpKnowledgeTools`, 인자 검사는 `KnowledgeWriteArguments` 와 `KnowledgeArchiveArguments`, 저장은 `KnowledgeDocuments` 가 갖는다. 일의 절차와 작업 사실은 `task_knowledge_write` 로 남기고, 기억 화면의 "작업 지식" 에서 확인한다. [작업 지식](../task-knowledge/README.md)
 
 - 주인은 origin 실행의 사용자, 범위는 `USER` 다. 인자로 받지 않고 모르는 칸은 인자 오류라 그룹 문서를 쓰는 길이 없다
 - 새 문서의 `collection` 은 모델이 고르고 주지 않으면 `knowledge` 다. 그 실행이 받지 않는 영역이나 작업 지식이면 `COLLECTION_NOT_ALLOWED` 로 거절한다. 상태가 바뀌는 이슈(예: 건강 영역의 발목)는 그 영역에 이슈마다 문서 하나로 둔다([영역 아래 이슈 문서](../memory-topic-thread/README.md))
@@ -396,7 +399,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 같은 key 의 문서가 보관 상태면 번호 없이 같은 key 가 있다고 답해 다른 `document_key` 로 새로 쓰게 한다. 보관한 문서를 번호로 고치거나 같은 글을 다시 저장하면 아무것도 바꾸지 않고 `archived_copy` 로 답하며, 사용자가 기억 화면에서 되살릴 수 있다고 알린다. 고쳐도 보관 상태로 남아 다음 실행에 보이지 않기 때문이다. `memory_remember` 도 같다
 - 이 기능 전에 남은 지식 문서 제안은 받아들이는 경로가 없다. 하루 정리가 옮기거나 지운다(아래 "하루 정리")
 - 문서 API 와 `/memory` 의 문서 목록은 받아들였고 대체되지 않은 문서만 다룬다
-- 먼저 살펴보기 트리와 처음 채우기 트리는 두 도구를 받지 않는다. 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
+- 먼저 살펴보기 트리와 처음 채우기 트리도 두 도구를 받고, 다른 실행과 같은 판정으로 바로 저장한다(2026-12-20 사용자 결정, [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md)). 처음 채우기 실행기(`KnowledgeSeedRunner`)는 예약하지 않는다
 - `memory_read` 가 개인 맥락 주제 문서(기억과 개인 문서)를 내 줄 때 본문의 `[[key]]` 를 20개까지 그 실행이 읽을 수 있는 요청자의 개인 맥락 주제 문서로 풀어 "가리키는 문서:" 줄을 덧붙인다(`KnowledgeDocuments.appendixOf`). key 는 이름을 바꿔도 그대로라 연결이 유지된다. 같은 key 가 collection 마다 여럿이면 번호가 작은 것을 고른다. 찾지 못한 key 는 "없음" 이다
 - 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`WithheldToolContent.remembers`)
 
@@ -410,7 +413,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 | `EXTERNAL` | 그 대화의 실행이 안쪽 도구 밖의 `TOOL_STARTED` 나 `SUBAGENT_STARTED` 사건을 남겼거나, 기본 대화의 옮긴 줄(`[옮긴 결과]`)을 답장으로 집은 사용자 메시지가 있다. 또는 그 대화에 origin 밖의 사람의 질문 없는 루트 실행이 있어 그 결과가 Hermes session 이력에 들어왔다. 예약 작업 turn(`task_run.execution_id`)과 아침 브리핑 루트(`proactive_check.trigger_type = BRIEFING` 의 `root_execution_id`)는 세지 않는다 | `execution_event`, `chat_message.reply_message_id`, `agent_execution.question_message_id` |
 
 - `EXTERNAL` 의 두 조건은 같은 시작 시각부터 본다. 기본 대화는 지금 Hermes session 의 첫 실행부터, 그 밖의 대화는 대화 전체다. 기본 대화에서 맡은 일의 session 이 그보다 먼저 시작했으면 그 session 을 맡긴 때부터 본다. 날이 바뀌어 새 session 이면 어제의 바깥 글과 결과 전달 turn 이 오늘 사용자가 직접 한 말에 표시를 붙이지 않는다([기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12, 사용자 2026-11-30)
-- 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 넣지 않는 도구의 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
+- 안쪽 도구는 바깥 글을 읽지 않는다고 보는 도구이고, 목록과 도구를 넣거나 넣지 않는 까닭은 `McpCaptureJudge.INTERNAL_TOOLS` 의 Javadoc 이 갖는다. 맡은 에이전트가 늘 부르는 `skills_list` 와 `agent_report` 는 안쪽 도구라, 이 둘만 부른 대화에는 표시가 붙지 않는다. 같은 목록을 할 일 끝내기의 확인 카드와 공용 요령 제안의 판정도 쓴다. 예약 turn 판정은 `mcp` 의 port `UnaskedRootRuns` 를 `task` 가 구현한다
 - 작업 지식의 overlay 에 붙일 표시와 말로 들은 사실의 제안을 정할 때만 `task_knowledge_read` 를 무엇을 돌려줬는지로 센다(`McpCaptureJudge.siteOriginOf`, [작업 지식 설계](../task-knowledge/design.md#바깥-글을-읽었는지-세는-법)). 기억, 지식 문서, 주제 요령에서는 늘 바깥 글이다
 - 새로 만들기, 고치기, 남은 제안 받아들이기는 이번 호출의 표시를 지금 표시에 더한다. 같은 종류와 대화의 표시는 하나이고, 종류마다 최근 대화 5개까지 둔다. 합친 새 기억은 옛 기억들의 표시를 이어받는다
 - 사람이 `/memory` 에서 본문을 고치면(`PATCH /api/v1/memories/{id}`, `PUT /api/v1/memory-documents/{id}`) 비운다. 항상 넣기만 바꾸거나 보관, 되살리기를 하면 그대로다. 대화로 고치거나 되돌려도 그대로다
@@ -426,6 +429,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
   - 그 사용자의 받아들인 기억과 문서(작업 지식 밖)를 풀어 제목과 본문을 그대로 비교한다. 찾은 줄은 쓰기 잠금으로 다시 읽어 여전히 같은지 본다. 그 사이 글이 바뀌었으면 그 줄은 두고 새로 만든다
   - 이어서 할 일 습관 문서와 예매나 구매의 묶음은 같은 종류하고만 비교한다. 글이 같은 일반 문서가 있어도 따로 만든다. 종류를 나누는 기준은 비슷한 주제 검사와 함께 쓴다(`MemoryTopics.comparable`)
   - 이번 `replaces` 로 대신할 수 있는 줄은 뺀다. 그래서 본문을 그대로 두고 영역만 옮길 수 있다. `replaces` 없이 영역만 다르게 주면 `already_saved` 이고 영역은 그대로다
+  - 받는 영역의 쓰는 중 문서가 같은 글이고 이번 호출이 종류를 주었으면 그 줄의 종류에 더한다. 답은 그대로 `already_saved` 이고 새 판을 만들지 않는다
   - 여럿이면 받는 영역의 쓰는 중 문서, 보관하거나 대체된 문서, 받지 않는 영역의 문서 순으로 하나를 골라 `already_saved`, `archived_copy` 나 `superseded_copy`, `not_allowed` 로 답한다. 받지 않는 영역이면 있다는 사실과 번호를 알리지 않는다
   - 위에 걸리는 줄이 없으면 `memory_remember` 는 같은 글의 남은 제안, 거절, 지우기 대기 기억을 본다. 제안이면 요약이 달라도 받아들이고 이번 호출의 요약과 표시를 둔다. 거절 줄은 지우고 새로 만든다. 사용자가 "기억해" 라고 한 글이 옛 거절 때문에 남지 않는 일을 막는다. 출처별로 지운 대기는 확정하지 않고 새로 만든다
 - **번호로 고치기.** `memory_id` 는 요청자의 `USER` 범위 항목이고 `ACCEPTED` 이고 풀리며 그 실행이 받는 collection 이어야 한다(`MemorySaveTargets.fit`)
@@ -439,7 +443,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 같은 주제의 기억이나 지식 문서 여럿을 모델이 합친 새 문서 하나로 남기고 옛 번호를 `replaces` 로 준다. 합친 옛 문서는 대체 표시로 남기지 않고 지운다([기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "합치기(PR2)", 스펙 DECISION27). 판정과 쓰기, 되돌리기, 확정은 `MemoryMerges` 가 갖는다.
 
 - 대신할 수 있는 옛 문서는 요청자의 `USER` 범위 쓰는 중 주제 문서(기억이나 지식 문서, `ACCEPTED`, 대체 칸 빈 줄, 풀림)이고 그 실행이 받는 collection 에 있으며 새 문서 자신이 아닌 것이다. 새 문서와 collection 이 달라도 된다. 같은 이슈가 여러 영역에 흩어져 있으면 맞는 영역의 새 문서 하나로 옮겨 합친다([영역 아래 이슈 문서 설계](../memory-topic-thread/design.md) 의 "영역을 넘는 합치기(PR2)"). 나머지 번호는 건너뛰고 새 문서는 저장한다. 결과는 까닭 없이 첫 줄의 `not_replaced` 로 번호만 알린다
-- 새 문서를 넣은 같은 트랜잭션에서 옛 문서를 지우기 대기(`FORGOTTEN`)로 바꾸고 그 대기 버전의 바뀐 까닭에 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)를 적는다. 기록(`CREATED`)의 `replaced_memory_ids` 에 대기로 바꾼 번호를 둔다. 옛 문서의 출처 표시는 새 문서로 옮긴다
+- 새 문서를 넣은 같은 트랜잭션에서 옛 문서를 지우기 대기(`FORGOTTEN`)로 바꾸고 그 대기 버전의 바뀐 까닭에 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)를 적는다. 기록(`CREATED`)의 `replaced_memory_ids` 에 대기로 바꾼 번호를 둔다. 옛 문서의 출처 표시는 새 문서로 옮긴다. 새 문서의 종류는 이번에 준 종류와 실제로 대신한 옛 문서의 종류를 모두 더한 것이고, 되돌리면 옛 문서가 자기 종류로 돌아온다
 - 합치기 기록의 되돌리기 시간은 대화의 지우기와 같다. 같은 대화에 사용자 메시지가 그 뒤에 오거나 24시간이 지나면 끝난다. 그 안에 되돌리면 새 문서를 값 없는 버전으로 지우고 옛 문서를 쓰는 중으로 돌리며 넘겨받은 key 를 돌려준다. 새 문서가 그 뒤 바뀌었으면 409 다
 - key 넘겨받기는 사용자의 모든 영역을 본다. 새 문서의 `document_key` 가 `replaces` 의 옛 문서 key 이고 그 key 를 쓰는 다른 쓰는 중 문서가 없으면 넘겨받는다. 대신하지 못한 다른 영역의 문서가 같은 key 를 쓰고 있으면 새 문서는 `<key>-<꼬리>` 꼴의 새 key 를 받고 결과 글이 그 key 를 알린다
 - 되돌리기 시간 안에는 옛 key 의 `[[옛 key]]` 가 그 합치기의 새 문서로 풀린다(`MemoryMerges.resolveOldKey`). 다른 쓰는 중 문서가 그 key 를 쓰면 그 문서로 풀린다
@@ -461,6 +465,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)는 다루지 않는다. 입력과 깨진 연결에 넣지 않고 합치기와 보관도 거절한다. 쓰는 중인 주제 문서나 바뀐 문서가 습관 문서뿐이면 정리를 열 까닭으로 보지 않는다
 - 예매나 구매와 딸린 기록의 묶음(`document_key` 가 `linked-record-`)은 읽고 보관만 한다. 새로 쓰기, 고치기, 합치기, 깨진 연결 고치기는 읽고 보관만 할 수 있다고 알리며 거절하고 함께 준 제안도 그대로 둔다. 끝났는지는 모델이 본문의 상태와 시각을 읽고 정하며, 확실하지 않으면 남긴다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md))
 - 새 문서는 영역 집합 가운데 고른 `collection` 을 주어야 한다. 주지 않거나 집합 밖이면 `COLLECTION_NOT_ALLOWED` 다. 영역 칸이 모두 빈 실행은 아무것도 쓰지 못한다
+- 이 트리는 종류를 주거나 바꾸지 못한다. `kinds` 를 준 저장과 `memory_set_kinds` 는 `not_allowed` 로 거절하고, 합치기는 옛 문서의 종류를 이어받기만 한다
 - 쓰기는 출처가 있어야 한다. 새 문서는 `replaces`, 고치기는 `replaces` 의 고치기 제안 번호가 있어야 하고 아니면 "정리에서는 새 기억을 만들지 않는다" 다. 예외는 깨진 연결이 있는 문서의 `memory_id` 고치기다. 판정은 그때의 본문으로 다시 한다(`MemoryLinks`). `replaces` 의 남은 제안은 옮긴 뒤 값 없이 바로 지운다(`organize:proposal`). 쓴 문서에는 `CLEANUP` 표시와 옛 문서, 제안에서 이어받은 표시만 붙는다
 - 그날 그 사용자의 하루 정리가 남긴 합치기와 보관은 합쳐서 10개까지 받는다(`MemoryCaptureLimit.ORGANIZE_DAILY_MAX`). 실행 종류와 상관없이 사용자마다 센다. 깨진 연결 고치기도 센다. 제안만 옮긴 기록(`previous_status = PROPOSED`)은 세지 않는다
 - 모델은 같은 이슈를 영역을 넘어 합치고(서로 다른 이슈는 섞지 않는다), 남기지 않을 것과 끝난 진행 중인 일, 마감이 지나 더 쓸 일이 없는 문서를 보관한다. 반복하는 일과 마감이 지났어도 진행 중인 일은 남기고, 확실하지 않으면 남긴다. 사람이 되살린 그대로인 문서(지금 보관이 아니고, 마지막 보관 버전과 제목, 본문이 같은 문서)는 이 실행의 `knowledge_archive` 가 보관하지 않고 "사람이 되살린 문서라 보관하지 않았다" 를 돌려준다. 되살린 뒤 고쳤으면 다시 보관 대상이다
@@ -496,7 +501,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 사용자가 그 메시지에서 직접 지우라고 하면("기억에서 지워", "잊어 줘") `memory_forget` 이 승인 카드 없이 지운다. 계약과 근거는 [기억 저장 기준 설계](../memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기" 가 갖는다.
 
-- 받는 조건은 코드가 본다. origin 실행이 사람이 보낸 turn 의 루트이고, 그 질문 원문에 지우라는 말이 있어야 한다(`MemoryForgetIntent`). 맡긴 실행, 예약 작업과 결과 전달 turn, 바깥 글 속 지시로는 지우지 않는다. 먼저 살펴보기는 기억 쓰기 도구를 받지 않는다
+- 받는 조건은 코드가 본다. origin 실행이 사람이 보낸 turn 의 루트이고, 그 질문 원문에 지우라는 말이 있어야 한다(`MemoryForgetIntent`). 맡긴 실행, 예약 작업과 결과 전달 turn, 바깥 글 속 지시로는 지우지 않는다. 먼저 살펴보기는 이 도구를 받지 않는다
 - 대상은 요청자의 쓰는 중 개인 기억과 지식 문서다. 그룹 기억은 `/memory` 의 관리자 안내, 그 실행이 받지 않는 collection 은 내용 없이 `/memory` 안내다
 - `remaining_content` 를 주면 그 본문만 남기고 일부를 지운다. 제목에도 지울 사실이 있으면 `remaining_title` 로 제목도 고친다. 비밀값이 든 남길 값은 받지 않는다
 - 그 기억이 대신한 옛 줄(여러 번 합쳤으면 모든 단계)은 통째로 지울 때와 일부만 지울 때 모두 함께 지우기 대기가 되고, 되돌리기와 확정을 함께 따른다

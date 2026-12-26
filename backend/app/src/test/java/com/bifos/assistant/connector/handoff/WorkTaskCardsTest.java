@@ -34,11 +34,11 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardsView;
 import com.bifos.assistant.mcp.McpCallSigner;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.application.Subtasks;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -56,6 +56,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.workloop.application.WorkLoopLoginWaits;
@@ -845,7 +846,7 @@ class WorkTaskCardsTest {
 
     private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
         return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
-            .connect(user(), run.id(), "https://example.org/login", then, false);
+            .connect(user(), run.id(), "https://example.org/login", then, false, (opened, site) -> Optional.empty());
     }
 
 

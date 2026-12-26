@@ -118,6 +118,9 @@ async function fakeQuality(
   outcomes: unknown = { weeks: 8, connectors: [] },
   guide: unknown = { weeks: [] },
 ): Promise<void> {
+  await page.route("**/api/admin/quality/tool-denials**", (route) =>
+    route.fulfill({ status: 200, json: { days: 30, total: 0, reasons: [] } }),
+  );
   await page.route("**/api/admin/quality/task-outcomes**", (route) =>
     route.fulfill({ status: 200, json: outcomes }),
   );
@@ -499,6 +502,108 @@ test("맡긴 일과 공통 요령은 값이 없으면 빈 안내를 보이고, �
     await expect(section.getByTestId("browser-guide-week")).toContainText(
       "50%",
     );
+  });
+});
+
+test("서버가 막은 플러그인 도구를 이유별로 많은 것부터 보이고, 모르는 이유와 빈 값, 읽기 실패도 알린다", async ({
+  page,
+}) => {
+  await fakeQuality(page, () => READY, []);
+  const denials = "**/api/admin/quality/tool-denials**";
+  const section = page.getByRole("region", {
+    name: "서버가 막은 플러그인 도구",
+  });
+
+  await test.step("Control Plane 의 값을 서버 라우트가 그대로 넘긴다", async () => {
+    await page.unroute(denials);
+    const read = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/admin/quality/tool-denials",
+    );
+    await page.goto("/admin/quality");
+    const response = await read;
+    expect(response.status()).toBe(200);
+    expect(((await response.json()) as { days: number }).days).toBe(30);
+  });
+
+  await test.step("이유마다 횟수와 도구를 서버가 준 차례로 보이고, 모르는 이유는 코드를 함께 적는다", async () => {
+    await page.route(denials, (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          days: 30,
+          total: 1236,
+          reasons: [
+            {
+              reason: "READ_ONLY_RUN",
+              count: 1234,
+              tools: [
+                {
+                  connector: "example",
+                  title: "예시 플러그인",
+                  tool: "write_note",
+                  count: 1230,
+                },
+                {
+                  connector: "example",
+                  title: "예시 플러그인",
+                  tool: "send_note",
+                  count: 4,
+                },
+              ],
+            },
+            {
+              reason: "NEW_REASON",
+              count: 2,
+              tools: [
+                { connector: "other", title: "other", tool: "read", count: 2 },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await page.reload();
+    const reasons = section.getByTestId("tool-denial-reason");
+    await expect(reasons).toHaveCount(2);
+    await expect(
+      reasons.nth(0).getByRole("heading", {
+        name: "살펴보기나 예약 작업처럼 읽기만 하는 실행이라 막았어요",
+      }),
+    ).toBeVisible();
+    await expect(reasons.nth(0)).toContainText("1,234번");
+    const cells = reasons
+      .nth(0)
+      .getByTestId("tool-denial-tool")
+      .nth(0)
+      .getByRole("cell");
+    await expect(cells).toHaveText(["예시 플러그인", "write_note", "1,230"]);
+    await expect(
+      reasons.nth(1).getByRole("heading", {
+        name: "아직 설명이 없는 이유예요 (NEW_REASON)",
+      }),
+    ).toBeVisible();
+  });
+
+  await test.step("읽지 못하면 알리고 「다시 읽기」 로 다시 불러와 빈 안내를 보인다", async () => {
+    let calls = 0;
+    await page.route(denials, (route) => {
+      calls += 1;
+      return calls === 1
+        ? route.fulfill({ status: 500, json: {} })
+        : route.fulfill({
+            status: 200,
+            json: { days: 30, total: 0, reasons: [] },
+          });
+    });
+    await page.reload();
+    await expect(
+      section.getByText("막은 도구를 불러오지 못했어요"),
+    ).toBeVisible();
+    await section.getByRole("button", { name: "다시 읽기" }).click();
+    await expect(
+      section.getByText("최근 30일 동안 막은 도구가 없어요"),
+    ).toBeVisible();
   });
 });
 

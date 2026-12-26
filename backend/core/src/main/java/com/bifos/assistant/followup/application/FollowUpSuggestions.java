@@ -1,6 +1,5 @@
 package com.bifos.assistant.followup.application;
 
-import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
@@ -9,9 +8,11 @@ import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.domain.FollowUp;
+import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
-import com.bifos.assistant.followup.infra.FollowUpSuggestionBodies;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -48,9 +49,6 @@ public class FollowUpSuggestions {
     /** 한 실행이 낼 수 있는 제안 줄의 상한이다. */
     static final int MAX_PER_EXECUTION = 5;
 
-    /** 제안 본문(JSON 글)의 글자 수 상한이다. 모델이 낸 자유 출력을 구조 없이 담으므로 크기만 막는다. */
-    static final int DETAIL_MAX = 4000;
-
     /** 항목 식별자의 글자 수 상한이다. 중복 열쇠는 이것의 해시라 칸 길이와 상관없지만 끝없이 길어지지 않게 한다. */
     static final int ITEM_KEY_MAX = 120;
 
@@ -60,7 +58,7 @@ public class FollowUpSuggestions {
     private final FollowUpRepository followUps;
     private final ProposalHomes homes;
     private final AgentExecutionRepository executions;
-    private final FollowUpSuggestionBodies bodies;
+    private final FollowUpStartDetails startDetails;
     private final DecisionFeedbackRecorder feedback;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -122,15 +120,13 @@ public class FollowUpSuggestions {
     private SuggestionOutcome proposeOne(AgentExecution execution, ProposalHome home, int index, SuggestedItem item) {
         String title = item.title() == null ? "" : item.title().strip();
         int length = title.codePointCount(0, title.length());
-        boolean detailTooLong = item.detailJson() != null && item.detailJson().length() > DETAIL_MAX;
-        if (length < 1 || length > FollowUpService.TITLE_MAX || detailTooLong) {
+        if (length < 1 || length > FollowUpService.TITLE_MAX || item.text().problem().isPresent()) {
             return SuggestionOutcome.INVALID;
         }
         String itemKey = item.itemKey() == null || item.itemKey().isBlank()
             ? Integer.toString(index)
             : item.itemKey().strip();
         itemKey = itemKey.substring(0, Math.min(itemKey.length(), ITEM_KEY_MAX));
-        String body = item.detailJson() == null || item.detailJson().isBlank() ? null : item.detailJson();
         Draft draft = new Draft(
             execution.userId(),
             home,
@@ -138,7 +134,7 @@ public class FollowUpSuggestions {
             title,
             FollowUpService.titleKey(title),
             Sha256.hex(execution.id() + ":" + itemKey),
-            body);
+            item.text());
         try {
             return transactions.execute(status -> insert(draft));
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
@@ -157,16 +153,8 @@ public class FollowUpSuggestions {
         if (followUps.findByUserIdAndDedupeKey(draft.userId(), draft.dedupeKey()).isPresent()) {
             return SuggestionOutcome.DUPLICATE;
         }
-        FollowUp sameTitle = followUps
-            .findByUserIdAndTitleKeyAndOpenMarker(draft.userId(), draft.titleKey(), FollowUp.OPEN_MARKER)
-            .orElse(null);
-        if (sameTitle != null) {
-            if (!sameTitle.expiredAt(now)) {
-                return SuggestionOutcome.DUPLICATE;
-            }
-            // 만료된 제안은 화면에서 이미 빠졌다. 같은 제목의 새 제안이 막히지 않게 열린 줄에서 뺀다.
-            sameTitle.releaseExpired(now);
-            followUps.saveAndFlush(sameTitle);
+        if (homes.titleTaken(draft.userId(), draft.titleKey(), now)) {
+            return SuggestionOutcome.DUPLICATE;
         }
         if (homes.declinedBefore(draft.userId(), draft.home(), draft.titleKey(), now.minus(FollowUpService.REJECTED_COOLDOWN))) {
             return SuggestionOutcome.DECLINED_BEFORE;
@@ -174,9 +162,6 @@ public class FollowUpSuggestions {
         if (followUps.countByProposedByExecutionId(draft.executionId()) >= MAX_PER_EXECUTION) {
             return SuggestionOutcome.TOO_MANY_IN_RUN;
         }
-        SealedText sealed = draft.detailJson() == null
-            ? null
-            : bodies.seal(draft.userId(), draft.dedupeKey(), draft.detailJson());
         FollowUp saved = followUps.saveAndFlush(FollowUp.suggested(
             draft.userId(),
             draft.home().conversationId(),
@@ -184,20 +169,20 @@ public class FollowUpSuggestions {
             draft.title(),
             draft.titleKey(),
             draft.dedupeKey(),
-            sealed == null ? null : sealed.content(),
-            sealed == null ? null : sealed.keyId(),
             now.plus(TTL),
             now));
+        startDetails.write(saved, StartDetail.of(draft.text()));
         feedback.record(FollowUpService.feedbackOf(saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
         return SuggestionOutcome.CREATED;
     }
 
 
-    /** 같은 실행의 같은 항목이거나 같은 제목의 열린 줄이 이미 있는가. */
+    /** 같은 실행의 같은 항목이거나 같은 제목의 열린 줄이 이미 있는가. 만료돼 화면에서 빠진 줄은 뺀다. */
     private boolean duplicateOf(Draft draft) {
         return followUps.findByUserIdAndDedupeKey(draft.userId(), draft.dedupeKey()).isPresent()
             || followUps
                 .findByUserIdAndTitleKeyAndOpenMarker(draft.userId(), draft.titleKey(), FollowUp.OPEN_MARKER)
+                .filter(row -> !row.expiredAt(clock.instant()))
                 .isPresent();
     }
 
@@ -210,6 +195,6 @@ public class FollowUpSuggestions {
         String title,
         String titleKey,
         String dedupeKey,
-        String detailJson) {
+        ProposalText text) {
     }
 }

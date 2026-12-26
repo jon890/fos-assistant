@@ -1,0 +1,154 @@
+package com.bifos.assistant.mcp.tool.memory.application;
+
+import tools.jackson.databind.json.JsonMapper;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.application.port.EmbeddingUnavailableException;
+import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
+import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
+import com.bifos.assistant.memory.application.dto.MemorySearchPage;
+import com.bifos.assistant.memory.application.MemoryRelevance;
+import com.bifos.assistant.memory.application.QueryEmbedder;
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.ApplicationSettings;
+import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import com.bifos.assistant.memory.application.dto.MemorySearchItem;
+import java.time.Instant;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryReadArguments;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySearchArguments;
+
+/** 기억을 찾고 읽는 도구가 넘기는 질문 벡터, 결과의 시각, 로그를 본다. 권한과 커서는 {@code McpMemorySearchToolTest} 가 본다. */
+class McpMemoryReadToolTest {
+    private static final QueryEmbedder DISABLED = new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null);
+
+    private final CurrentUser user = new CurrentUser(7L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
+    private final MemoryService memories = mock(MemoryService.class);
+    private final AgentExecution parent = mock(AgentExecution.class);
+    private McpCaller caller;
+    private ListAppender<ILoggingEvent> logs;
+
+
+    @BeforeEach
+    void captureLogs() {
+        when(parent.id()).thenReturn(42L);
+        when(memories.accessOf(any())).thenReturn(MemoryAccess.none());
+        caller = new McpCaller(user, parent, new McpCallContext("fos-root", "fos-root", "call_1"));
+        logs = new ListAppender<>();
+        logs.start();
+        logger().addAppender(logs);
+    }
+
+
+    @AfterEach
+    void stopCapturingLogs() {
+        logger().detachAppender(logs);
+    }
+
+
+    @Test
+    @DisplayName("기억 검색은 질문 임베딩을 먼저 만들어 넘기고 임베딩이 실패하면 빈 벡터로 키워드 검색을 한다")
+    void embedsQuestionBeforeSearchAndFallsBackOnFailure() {
+        MemoryEmbeddingProperties enabled = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60));
+        when(memories.searchFor(any(), any(), any(), anyInt(), any(), any()))
+            .thenReturn(new MemorySearchPage(List.of(), null, MemoryRelevance.SEARCH_HYBRID));
+        MemorySearchCursor cursor = MemorySearchCursor.first("바퀴 언제 바꿨지");
+
+        toolWith(new QueryEmbedder(enabled, (inputs, timeout) -> List.of(new float[] {1f, 0f})))
+            .search(caller, new MemorySearchArguments("바퀴 언제 바꿨지", null, 10, null));
+        toolWith(new QueryEmbedder(enabled, (inputs, timeout) -> {
+            throw new EmbeddingUnavailableException("fake failure");
+        })).search(caller, new MemorySearchArguments("바퀴 언제 바꿨지", null, 10, null));
+
+        ArgumentCaptor<Optional<float[]>> vectors = ArgumentCaptor.captor();
+        verify(memories, times(2)).searchFor(any(), any(), eq("바퀴 언제 바꿨지"), eq(10), eq(cursor), vectors.capture());
+        assertThat(vectors.getAllValues().get(0)).hasValueSatisfying(vector -> assertThat(vector).containsExactly(1f, 0f));
+        assertThat(vectors.getAllValues().get(1)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기억 검색은 고친 시각을 UTC 가 아니라 서비스 시간대로 준다")
+    void searchGivesServiceTime() {
+        when(memories.searchFor(any(), any(), any(), anyInt(), any(), any())).thenReturn(new MemorySearchPage(
+            List.of(new MemorySearchItem(3L, "바퀴", 2, Instant.parse("2026-12-13T13:40:00Z"), List.of("career"))), null, MemoryRelevance.SEARCH_KEYWORD));
+
+        assertThat(toolWith(DISABLED).search(caller, new MemorySearchArguments("바퀴", null, 10, null)).text())
+            .contains("2026-12-13T22:40+09:00", "\"kinds\":[\"career\"]").doesNotContain("13:40");
+    }
+
+
+    @Test
+    @DisplayName("키워드만으로 매긴 검색의 다음 페이지는 질문을 임베딩하지 않는다")
+    void skipsQueryEmbeddingForKeywordContinuation() {
+        MemoryEmbeddingProperties enabled = new MemoryEmbeddingProperties("http://embedding.test", "test-model", Duration.ofMillis(400), Duration.ofSeconds(30), 16, 16, 4_000, Duration.ofSeconds(60));
+        when(memories.searchFor(any(), any(), any(), anyInt(), any(), any()))
+            .thenReturn(new MemorySearchPage(List.of(), null, MemoryRelevance.SEARCH_KEYWORD));
+        List<String> embedded = new ArrayList<>();
+        MemorySearchCursor keywordNext = new MemorySearchCursor(MemorySearchCursor.fingerprintOf("바퀴"), 10, false);
+
+        toolWith(new QueryEmbedder(enabled, (inputs, timeout) -> {
+            embedded.addAll(inputs);
+            return List.of(new float[] {1f});
+        })).search(caller, new MemorySearchArguments("바퀴", null, 10, keywordNext.encode()));
+
+        assertThat(embedded).isEmpty();
+        verify(memories).searchFor(any(), any(), eq("바퀴"), eq(10), eq(keywordNext), eq(Optional.empty()));
+    }
+
+
+    @Test
+    @DisplayName("Memory 를 읽으면 부모 실행의 사용자로 읽고 실행 번호를 로그에 남긴다")
+    void memoryReadUsesParentRunUserAndLogsRunId() {
+        Memory memory = mock(Memory.class);
+        when(memories.contentOf(memory)).thenReturn("본문");
+        when(memory.kinds()).thenReturn(MemoryKinds.NONE);
+        when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
+
+        assertThat(toolWith(DISABLED).read(caller, new MemoryReadArguments(JsonMapper.shared().createObjectNode().put("id", 5))).error()).isFalse();
+
+        assertThat(logs.list)
+            .singleElement()
+            .extracting(ILoggingEvent::getFormattedMessage)
+            .isEqualTo("memory read userId=7 memoryId=5 executionId=42");
+    }
+
+
+    private McpMemoryReadTool toolWith(QueryEmbedder embedder) {
+        return new McpMemoryReadTool(memories, mock(KnowledgeDocuments.class, invocation -> ""), embedder, mock(ExecutionContextSourceWriter.class),
+            new ServiceTimeProperties("Asia/Seoul"));
+    }
+
+
+    private static Logger logger() {
+        return (Logger)LoggerFactory.getLogger(McpMemoryReadTool.class);
+    }
+}

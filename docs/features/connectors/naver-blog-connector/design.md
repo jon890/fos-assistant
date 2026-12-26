@@ -54,7 +54,7 @@ PR 나눔은 스펙의 DECISION16 그대로 둘이다. PR1 은 블로그 플러�
 - 거짓이거나 주지 않으면 지금과 같다. 모델이 이 인자로 바로 저장을 **올릴** 길은 없다. 낮추기만 한다. [ADR-20261204 / memory-direct-save](../../../adr/archive/ADR-20261204-memory-direct-save.md) 의 바로 저장 조건과 어긋나지 않는다. 그 ADR 이 막은 것은 바로 저장을 올리는 인자다.
 - 인자 경로 전체가 받는다. `McpMemoryRemember.definition()` 의 `inputSchema.properties`(`additionalProperties: false` 라 빠지면 모델이 못 쓴다), `McpDtos.MemoryRememberArguments.FIELDS`(빠지면 모르는 인자 오류), `McpController.remember`, `McpToolService.remember`, `McpMemoryRemember.remember` 다. boolean 이 아닌 값은 지금 `sensitive`, `archivable` 과 같은 모양 검사를 탄다.
 - 「바로 저장할지를 모델의 인자가 정하지 않는다」 는 `McpMemoryRemember.remember` 와 `McpController` 의 Javadoc 을 「올리는 인자는 없고 `propose_only` 는 낮추기만 한다」 로 고친다.
-- 도구 설명(`MEMORY_REMEMBER_DESCRIPTION`)에 한 문장을 더한다. 「사용자가 확인한 뒤에 저장할 내용이거나 스킬이 제안으로 남기라고 하면 propose_only 를 true 로 준다」. 도구 정의는 `tools/list` 로 나가므로 Hermes 쪽(`fos-ctx`)은 바꾸지 않는다. `fos-ctx` 는 서명만 붙이고 인자 모양을 보지 않는다.
+- 도구 설명(`mcp/tools/memory_remember.md`)에 한 문장을 더한다. 「사용자가 확인한 뒤에 저장할 내용이거나 스킬이 제안으로 남기라고 하면 propose_only 를 true 로 준다」. 도구 정의는 `tools/list` 로 나가므로 Hermes 쪽(`fos-ctx`)은 바꾸지 않는다. `fos-ctx` 는 서명만 붙이고 인자 모양을 보지 않는다.
 - 로그 줄(`memory remember userId=... direct=...`)에 `proposeOnly` 를 더한다. 인자 원문은 지금처럼 남기지 않는다.
 
 ### 맡긴 일의 기록이 붙는 답(PR2)

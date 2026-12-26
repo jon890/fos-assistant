@@ -95,7 +95,7 @@ JSON 은 버전 번호 `v` 를 갖는다. 화면과 Control Plane 이 모르는 
 
 **결과 블록 판정과 결과 메시지 작성을 나눈다.** 바꾸기 전에는 `ProactiveCheckResults.answer` 가 요약(`CheckRoomSummary`)을 정하고, 무소식과 예약 침묵이면 요약을 만들지 않았다. 지금은 `answer` 가 블록을 읽으면 결과 메시지의 재료(새 발견의 판정 결과, 질문, 확인하지 못한 출처 글, 자세히 보기 Markdown)를 늘 들고, 남길지는 끝날 때 정한다. 점검 자리의 답, 무소식 알림 줄, 보고, 사건 알림 수는 지금 규칙 그대로다.
 
-끝날 때(`ProactiveCheckService.finish` 의 `returned` 갈래) 차례는 이렇다.
+끝날 때(`ProactiveCheckRunner.finish` 의 `returned` 갈래) 차례는 이렇다.
 
 1. 제안을 저장한다(`saveSuggestions`, 지금 그대로).
 2. 살펴보기 줄과 보고를 적는다(`record`, 지금 그대로).

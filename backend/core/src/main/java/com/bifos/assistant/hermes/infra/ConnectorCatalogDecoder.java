@@ -1,5 +1,6 @@
 package com.bifos.assistant.hermes.infra;
 
+import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorFieldGuide;
@@ -147,9 +148,8 @@ final class ConnectorCatalogDecoder {
 
 
     /** 아는 방식만 읽는다. 칸이 없거나 모르는 값이면 null 이라 방식을 모르는 것으로 둔다. */
-    private static String transport(JsonNode item) {
-        String value = text(item, "transport");
-        return ConnectorManifest.TRANSPORT_LOCAL.equals(value) || ConnectorManifest.TRANSPORT_REMOTE.equals(value) ? value : null;
+    private static ConnectorTransport transport(JsonNode item) {
+        return ConnectorTransport.fromWord(text(item, "transport")).orElse(null);
     }
 
 

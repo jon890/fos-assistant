@@ -11,7 +11,7 @@ import com.bifos.assistant.connector.financial.application.EvaluationSpendGuard;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskCards;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
-import com.bifos.assistant.orchestration.plan.application.dto.WorkPlanView.State;
+import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView.State;
 import com.bifos.assistant.quality.domain.type.PlanAction;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.WorkAskView;
@@ -19,9 +19,9 @@ import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.dto.CapturedMemory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.quality.application.dto.EvalApprovalPress;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalAsk;
 import com.bifos.assistant.quality.domain.type.CardAction;
@@ -146,12 +146,6 @@ class EvalCards {
 
     boolean waiting(CurrentUser user, Long conversationId) {
         return !openQuestions(user, conversationId).isEmpty();
-    }
-
-
-    /** 열린 질문 카드에 든 질문의 수다. 한 카드에 여러 질문이 있으면 모두 센다. */
-    int openQuestionCount(CurrentUser user, Long conversationId) {
-        return openQuestions(user, conversationId).stream().mapToInt(open -> open.card().questions().size()).sum();
     }
 
 

@@ -10,8 +10,11 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.context.application.TurnDate;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.chat.room.application.RoomConversations;
+import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -172,6 +175,9 @@ class ProactiveCheckTurnTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    TestClock clock;
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
@@ -450,11 +456,10 @@ class ProactiveCheckTurnTest {
             .contains("changeSinceLast")
             .contains("problemCandidates")
             .contains("relatedGoal")
-            .as("제안 배열과 한 칸의 이름, 받아들임이 쓰기 승인이 아니라는 줄")
+            .as("제안 배열과 한 칸의 이름, 비서가 할 수 있는 일만 제안한다는 원칙")
             .contains("- suggestions: 배열, 5개까지")
             .contains("suggestions 의 한 칸:")
-            .contains("- detail: JSON 객체")
-            .contains("제안을 받아들여도 쓰기 실행이 아니다")
+            .contains("- reason: ", "- source: ", "- offer: ", "- startText: ", ProposalText.PRINCIPLE)
             .as("스킬이 주던 공통 지침")
             .contains("facts")
             .doesNotContain("분야 지침");
@@ -484,15 +489,17 @@ class ProactiveCheckTurnTest {
 
 
     @Test
-    @DisplayName("살펴보기 turn 은 최신 정보와 출처 절과 날짜 줄, 작업 보드 구역을 받지 않는다")
-    void excludesSearchInstructionsAndDateFromCheckTurn() {
+    @DisplayName("아침 8시의 살펴보기 turn 은 지시가 한국 날짜로 끝나고, 최신 정보와 출처 절과 작업 보드 구역은 받지 않는다")
+    void endsCheckTurnWithKoreanDateWithoutSearchInstructions() {
         stub().willAnswer(command -> answer(block("{\"version\":1,\"outcome\":\"NOTHING_NEW\"}")));
 
+        clock.set(Instant.parse("2026-11-17T23:00:00Z"));
         runCheck();
 
         assertThat(stub().received().getLast().instructions())
             .contains("GFM")
-            .doesNotContain("# 최신 정보와 출처", "오늘은 ", "memory_remember", "# 지금 맡았거나 챙기는 일");
+            .doesNotContain("# 최신 정보와 출처", "memory_remember", "# 지금 맡았거나 챙기는 일")
+            .endsWith("\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
     }
 
 
@@ -557,7 +564,7 @@ class ProactiveCheckTurnTest {
 
         String input = stub().received().getLast().input();
         assertThat(input)
-            .contains("- 지난 살펴보기: " + first.finishedAt())
+            .contains("- 지난 살펴보기: " + ProactiveTestSupport.serviceTime(first.finishedAt()))
             .contains("- 그 뒤 사용자가 기본 대화에 보낸 메시지: 1개")
             .contains("- Memory 문맥이 지난 살펴보기와 같은지: 같음")
             .contains("- " + TOPIC_KEY + " · Kafka 정확히 한 번 처리 · " + SOURCE_URL + " · 알린 날 ")
@@ -1048,7 +1055,8 @@ class ProactiveCheckTurnTest {
     private static String suggestionsBlock(String... titles) {
         StringBuilder items = new StringBuilder();
         for (int i = 0; i < titles.length; i++) {
-            items.append(i == 0 ? "" : ",").append("{\"id\":\"s").append(i).append("\",\"title\":\"").append(titles[i]).append("\"}");
+            items.append(i == 0 ? "" : ",").append("{\"id\":\"s").append(i).append("\",\"title\":\"").append(titles[i])
+                .append("\",\"reason\":\"까닭\",\"source\":\"Gmail\",\"offer\":\"다시 알려 드려요\",\"startText\":\"다시 알려 줘\"}");
         }
         return block("{\"version\":3,\"outcome\":\"NOTHING_NEW\",\"suggestions\":[" + items + "]}");
     }

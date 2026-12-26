@@ -3,6 +3,8 @@ package com.bifos.assistant.proactive;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.followup.domain.StartDetail;
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
@@ -16,7 +18,7 @@ import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
-import com.bifos.assistant.followup.infra.FollowUpSuggestionBodies;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -37,7 +39,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 @BackendIntegrationTest
 class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
-    private static final String DETAIL = "{\"why\":\"합성 근거\",\"goalRef\":\"goal-1\"}";
+    private static final ProposalText TEXT = new ProposalText("합성 근거라 지금 알려요.", "Gmail", "목요일 저녁에 다시 알려 드려요.", "목요일 저녁에 다시 알려 줘");
+    private static final String TEXT_JSON = "\"reason\":\"합성 근거라 지금 알려요.\",\"source\":\"Gmail\",\"offer\":\"목요일 저녁에 다시 알려 드려요.\","
+        + "\"startText\":\"목요일 저녁에 다시 알려 줘\"";
 
     @Autowired
     FollowUpService followUps;
@@ -49,7 +53,7 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
     FollowUpSuggestions suggestions;
 
     @Autowired
-    FollowUpSuggestionBodies bodies;
+    FollowUpStartDetails startDetails;
 
     @Autowired
     ConversationWriter conversationWriter;
@@ -76,7 +80,7 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("깨우면 결과 블록의 제안이 점검 자리가 아니라 그 사용자의 기본 대화에 PROPOSED 줄로 저장되고 본문을 열 수 있다")
+    @DisplayName("깨우면 결과 블록의 제안이 점검 자리가 아니라 그 사용자의 기본 대화에 PROPOSED 줄로 저장되고 카드 글과 시작 글을 암호문으로 갖는다")
     void storesSuggestionsAsProposedRows() throws InterruptedException {
         CurrentUser user = owner();
         Agent agent = newAgent(user);
@@ -96,10 +100,14 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
             assertThat(row.dedupeKey()).hasSize(64);
             assertThat(row.expiresAt()).isAfter(clock.instant());
         });
-        FollowUp withDetail = rows.stream().filter(row -> row.detailJson() != null).findFirst().orElseThrow();
-        assertThat(bodies.open(user.id(), withDetail.dedupeKey(), withDetail.detailJson(), withDetail.detailKeyId()))
-            .hasValueSatisfying(json -> assertThat(json).contains("합성 근거"));
-        assertThat(rows.stream().filter(row -> row.detailJson() == null)).hasSize(1);
+        assertThat(rows).allSatisfy(row -> {
+            assertThat(row.detailJson()).startsWith("v1.").doesNotContain("합성 근거");
+            assertThat(startDetails.read(row)).contains(StartDetail.of(TEXT));
+        });
+        assertThat(followUps.list(user)).allSatisfy(each -> {
+            assertThat(each.startText()).isEqualTo(TEXT.startText());
+            assertThat(each.proposal().reason()).isEqualTo(TEXT.reason());
+        });
     }
 
 
@@ -114,8 +122,8 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
         List<SuggestionOutcome> again = followUps.proposeSuggestion(
             executionId,
             List.of(
-                new SuggestedItem("s1", "예시 제안 하나", DETAIL),
-                new SuggestedItem("s2", "예시 제안 둘", null)));
+                new SuggestedItem("s1", "예시 제안 하나", TEXT),
+                new SuggestedItem("s2", "예시 제안 둘", TEXT)));
 
         assertThat(again).containsExactly(SuggestionOutcome.DUPLICATE, SuggestionOutcome.DUPLICATE);
         assertThat(rowsOf(user)).hasSize(2);
@@ -166,6 +174,46 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
+    @DisplayName("대화 중 비서가 낸 제안도 대화를 지우면 줄과 까닭, 출처, 시작 글이 지워지고, 사용자가 시킨 할 일과 예약 작업의 시작 글은 그대로 남는다")
+    void deletingConversationErasesProposalsOfChat() throws InterruptedException {
+        CurrentUser user = owner();
+        wake(user, newAgent(user), singleSuggestionOutput("살펴보기 제안"));
+        Long conversationId = rowsOf(user).getFirst().conversationId();
+        StartDetail proposal = StartDetail.of(TEXT);
+        chatRow(user, conversationId, "기다리는 제안", proposal);
+        FollowUp rejected = chatRow(user, conversationId, "거절한 제안", proposal);
+        followUps.reject(user, rejected.publicId());
+        FollowUp accepted = chatRow(user, conversationId, "받아들인 제안", proposal);
+        followUps.accept(user, accepted.publicId());
+        chatRow(user, conversationId, "바로 적지 못한 부탁", null);
+        FollowUp scheduled = chatRow(user, conversationId, "예약한 할 일", null);
+        followUps.accept(user, scheduled.publicId());
+        FollowUp opened = followUpRows.findById(scheduled.id()).orElseThrow();
+        startDetails.write(opened, new StartDetail("예약한 글", null, null));
+        followUpRows.save(opened);
+
+        conversationWriter.deleteIfActive(conversationId, user.id(), clock.instant().minusSeconds(60));
+        assertThat(purger.purgeDue(clock.instant())).isGreaterThanOrEqualTo(1);
+
+        List<FollowUp> left = rowsOf(user);
+        assertThat(left).extracting(FollowUp::title).containsExactlyInAnyOrder("받아들인 제안", "바로 적지 못한 부탁", "예약한 할 일");
+        assertThat(left).filteredOn(row -> row.detailJson() != null).singleElement()
+            .satisfies(row -> assertThat(startDetails.read(row)).get().extracting(StartDetail::startText).isEqualTo("예약한 글"));
+    }
+
+
+    private FollowUp chatRow(CurrentUser user, Long conversationId, String title, StartDetail detail) {
+        FollowUp row = FollowUp.proposed(user.id(), conversationId, null, title, "%064x".formatted(title.hashCode() & 0xffffffffL), null, false, clock.instant());
+        followUpRows.saveAndFlush(row);
+        if (detail != null) {
+            startDetails.write(row, detail);
+            followUpRows.saveAndFlush(row);
+        }
+        return row;
+    }
+
+
+    @Test
     @DisplayName("받아들이면 같은 줄이 OPEN 이 되고 할 일이 하나 더 생기지 않으며 만료 시각을 비운다")
     void acceptKeepsSameRow() throws InterruptedException {
         CurrentUser user = owner();
@@ -211,7 +259,7 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
         assertThatThrownBy(() -> followUps.accept(user, old.publicId())).isInstanceOf(ApiException.class);
         List<SuggestionOutcome> again = followUps.proposeSuggestion(
-            old.proposedByExecutionId(), List.of(new SuggestedItem("next-month", "매달 돌아오는 제안", null)));
+            old.proposedByExecutionId(), List.of(new SuggestedItem("next-month", "매달 돌아오는 제안", TEXT)));
 
         assertThat(again).containsExactly(SuggestionOutcome.CREATED);
         assertThat(rowsOf(user)).hasSize(2);
@@ -223,23 +271,25 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("제목이 없거나 본문이 상한을 넘는 항목은 INVALID 로 건너뛰고 나머지는 저장한다")
+    @DisplayName("제목이 없거나 카드 글이 빠지거나 시작 글이 상한을 넘는 항목은 INVALID 로 건너뛰고 나머지는 저장한다")
     void invalidItemIsSkipped() throws InterruptedException {
         CurrentUser user = owner();
         Agent agent = newAgent(user);
         wake(user, agent, singleSuggestionOutput("기준 제안"));
         Long executionId = rowsOf(user).getFirst().proposedByExecutionId();
-        String tooLong = "{\"x\":\"" + "가".repeat(FollowUpService.SUGGESTION_DETAIL_MAX) + "\"}";
+        ProposalText tooLong = new ProposalText(TEXT.reason(), TEXT.source(), TEXT.offer(), "가".repeat(ProposalText.START_TEXT_MAX + 1));
+        ProposalText noReason = new ProposalText(null, TEXT.source(), TEXT.offer(), TEXT.startText());
 
         List<SuggestionOutcome> outcomes = followUps.proposeSuggestion(
             executionId,
             List.of(
-                new SuggestedItem("a", "  ", null),
-                new SuggestedItem("b", "너무 큰 본문", tooLong),
-                new SuggestedItem("c", "정상 제안", DETAIL)));
+                new SuggestedItem("a", "  ", TEXT),
+                new SuggestedItem("b", "너무 긴 시작 글", tooLong),
+                new SuggestedItem("c", "까닭 없는 제안", noReason),
+                new SuggestedItem("d", "정상 제안", TEXT)));
 
         assertThat(outcomes)
-            .containsExactly(SuggestionOutcome.INVALID, SuggestionOutcome.INVALID, SuggestionOutcome.CREATED);
+            .containsExactly(SuggestionOutcome.INVALID, SuggestionOutcome.INVALID, SuggestionOutcome.INVALID, SuggestionOutcome.CREATED);
         assertThat(rowsOf(user)).hasSize(2);
     }
 
@@ -277,13 +327,13 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
     }
 
 
-    /** 발견 하나와 제안 둘을 담은 결과 블록이다. 첫 제안만 본문을 갖는다. */
+    /** 발견 하나와 제안 둘을 담은 결과 블록이다. */
     private String suggestionOutput() {
         return candidateOutput()
             .replace(
                 "\"report\":{",
-                "\"suggestions\":[{\"id\":\"s1\",\"title\":\"예시 제안 하나\",\"detail\":" + DETAIL
-                    + "},{\"id\":\"s2\",\"title\":\"예시 제안 둘\"}],\"report\":{");
+                "\"suggestions\":[{\"id\":\"s1\",\"title\":\"예시 제안 하나\"," + TEXT_JSON
+                    + "},{\"id\":\"s2\",\"title\":\"예시 제안 둘\"," + TEXT_JSON + "}],\"report\":{");
     }
 
 
@@ -291,6 +341,6 @@ class ProactiveSuggestionStoreTest extends ProactiveTestSupport {
         return candidateOutput()
             .replace(
                 "\"report\":{",
-                "\"suggestions\":[{\"id\":\"only\",\"title\":\"" + title + "\"}],\"report\":{");
+                "\"suggestions\":[{\"id\":\"only\",\"title\":\"" + title + "\"," + TEXT_JSON + "}],\"report\":{");
     }
 }

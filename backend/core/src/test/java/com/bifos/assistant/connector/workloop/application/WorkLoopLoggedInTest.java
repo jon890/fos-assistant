@@ -1,13 +1,33 @@
 package com.bifos.assistant.connector.workloop.application;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.connector.action.application.port.ServiceConnectResumes;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.browser.login.application.dto.LoginPage;
+import com.bifos.assistant.connector.workloop.application.dto.SiteChangePlan;
+import com.bifos.assistant.mcp.application.dto.LoginCardResult;
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.BrowserLogins;
@@ -24,7 +44,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.orchestration.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -69,6 +89,10 @@ class WorkLoopLoggedInTest {
     ConnectorActionBodies bodies;
     @Mock
     CardBrowserKeys keys;
+    @Mock
+    LoginPages pages;
+    @Mock
+    DelegatedSubtaskRepository subtasks;
     @InjectMocks
     WorkLoopLoginRequests requests;
 
@@ -98,5 +122,100 @@ class WorkLoopLoggedInTest {
         verify(handoffs, times(free ? 1 : 0)).finishClosed(card, false, HandoffOutcome.DONE);
         verify(handoffRows, times(free && recorded ? 1 : 0)).confirmClosedLogin(3L, OWNER.id());
         verify(handoffRows, times(!free && recorded ? 1 : 0)).confirmLogin(cardId, OWNER.id());
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"not_login_screen, true", "login_requested, false"})
+    @DisplayName("사이트 바꾸기를 고른 뒤 로그인 화면까지 들어가지 못했으면 실패로 끝내, 로그인을 다시 요청하라는 안내가 보이게 한다")
+    void resumeFailsWhenLoginScreenNotOpened(String status, boolean fails) {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(5L);
+        when(origin.userId()).thenReturn(OWNER.id());
+        when(origin.treeRootId()).thenReturn(5L);
+        when(origin.subtaskId()).thenReturn(null);
+        when(charge.read(OWNER.id())).thenReturn(new HumanCharge(false, false, NOW, null, null));
+        when(pages.read(any(), eq("TAB1"))).thenReturn(Optional.of(new LoginPage("https://www.example.org/", "www.example.org")));
+        BrowserLoginRequests cards = mock(BrowserLoginRequests.class);
+        when(cards.requestLoginAt(OWNER, 5L, "TAB1", "example.org", null, false)).thenReturn(LoginCardResult.of(status));
+        ObjectProvider<BrowserLoginRequests> provider = mock();
+        when(provider.getObject()).thenReturn(cards);
+        ReflectionTestUtils.setField(requests, "loginRequests", provider);
+        SiteChangePlan plan = new SiteChangePlan("example.org", "TAB1", null, 1L, NOW, List.of(), null, false);
+
+        ThrowingCallable resume = () -> requests.resume(OWNER, origin, plan);
+
+        if (fails) {
+            assertThatThrownBy(resume).isInstanceOf(ApiException.class);
+        } else {
+            assertThatCode(resume).doesNotThrowAnyException();
+        }
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"not_login, , true", "relogged, , true", "refreshed, , true", "login_requested, , false", "not_login, 9, false"})
+    @DisplayName("사이트 바꾸기를 고른 뒤 로그인 카드 없이 끝나면 대화의 비서가 이어 가고, 카드를 띄웠거나 하위 작업이면 깨우지 않는다")
+    void resumeContinuesConversationWithoutCard(String status, Long subtaskId, boolean continues) {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(5L);
+        when(origin.userId()).thenReturn(OWNER.id());
+        when(origin.conversationId()).thenReturn(12L);
+        when(origin.treeRootId()).thenReturn(5L);
+        when(origin.subtaskId()).thenReturn(subtaskId);
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        when(row.id()).thenReturn(9L);
+        when(row.userId()).thenReturn(OWNER.id());
+        when(row.status()).thenReturn(SubtaskStatus.RUNNING);
+        when(subtasks.findById(9L)).thenReturn(Optional.of(row));
+        when(handoffRows.inCurrentAttempt(9L, 5L)).thenReturn(true);
+        when(charge.read(OWNER.id())).thenReturn(new HumanCharge(false, false, NOW, null, null));
+        when(pages.read(any(), eq("TAB1"))).thenReturn(Optional.of(new LoginPage("https://www.example.org/", "www.example.org")));
+        BrowserLoginRequests cards = mock(BrowserLoginRequests.class);
+        when(cards.requestLoginAt(OWNER, 5L, "TAB1", "example.org", null, false)).thenReturn(LoginCardResult.of(status));
+        ObjectProvider<BrowserLoginRequests> provider = mock();
+        when(provider.getObject()).thenReturn(cards);
+        ReflectionTestUtils.setField(requests, "loginRequests", provider);
+        HandoffLoginContinuation conversation = mock(HandoffLoginContinuation.class);
+        ObjectProvider<HandoffLoginContinuation> continuations = mock();
+        when(continuations.getObject()).thenReturn(conversation);
+        ReflectionTestUtils.setField(requests, "continuation", continuations);
+
+        requests.resume(OWNER, origin, new SiteChangePlan("example.org", "TAB1", null, 1L, NOW, List.of(), null, false));
+
+        verify(conversation, times(continues ? 1 : 0)).continueQuietly(eq(OWNER), eq(12L), eq(5L), contains("example.org"));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"relogged, true, 이미 로그인된 것으로", "relogged, false, ", "not_login_page, true, 맡은 일을 이어 간다", "not_login_page, false, then=false", "login_requested, true, "})
+    @DisplayName("서비스를 연결하려고 사이트를 바꾼 뒤 카드 없이 끝나면 비서가 이어 간다. 연결만 부탁했고 이미 연결됐으면 깨우지 않는다")
+    void resumeContinuesConnectWithoutCard(String status, boolean then, String expected) {
+        AgentExecution origin = mock(AgentExecution.class);
+        when(origin.id()).thenReturn(5L);
+        when(origin.userId()).thenReturn(OWNER.id());
+        when(origin.conversationId()).thenReturn(12L);
+        when(origin.treeRootId()).thenReturn(5L);
+        when(origin.subtaskId()).thenReturn(null);
+        when(charge.read(OWNER.id())).thenReturn(new HumanCharge(false, false, NOW, null, null));
+        when(pages.read(any(), eq("TAB1"))).thenReturn(Optional.of(new LoginPage("https://www.example.org/", "www.example.org")));
+        ServiceConnectArgs connect = new ServiceConnectArgs("example.org", then, null, null);
+        ServiceConnectResumes connects = mock(ServiceConnectResumes.class);
+        when(connects.resumeConnect(OWNER, origin, "TAB1", connect, null, false)).thenReturn(LoginCardResult.of(status));
+        ObjectProvider<ServiceConnectResumes> provider = mock();
+        when(provider.getObject()).thenReturn(connects);
+        ReflectionTestUtils.setField(requests, "connections", provider);
+        HandoffLoginContinuation conversation = mock(HandoffLoginContinuation.class);
+        ObjectProvider<HandoffLoginContinuation> continuations = mock();
+        when(continuations.getObject()).thenReturn(conversation);
+        ReflectionTestUtils.setField(requests, "continuation", continuations);
+
+        requests.resume(OWNER, origin, new SiteChangePlan("example.org", "TAB1", null, 1L, NOW, List.of(), connect, false));
+
+        if (expected == null) {
+            verifyNoInteractions(conversation);
+        } else {
+            verify(conversation).continueQuietly(eq(OWNER), eq(12L), eq(5L), contains(expected));
+        }
     }
 }

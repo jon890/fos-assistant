@@ -95,6 +95,7 @@ export function ConversationSession(props: ConversationSessionProps) {
     ...state,
     ...props,
     ...conversationEvents,
+    ...serverTurn,
     ...conversationControls,
   });
 

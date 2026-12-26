@@ -42,6 +42,15 @@ public final class PersonalDataPatterns {
      */
     private static final Pattern ACCOUNT = Pattern.compile("(?<![\\d-])\\d{2,6}([- ])\\d{2,7}(?:\\1\\d{2,7}){1,2}(?![\\d-])");
 
+    /**
+     * 글 속 계좌 낱말이나 은행 이름 뒤의 숫자열이다. 붙여 쓴 계좌번호는 모양만으로 알 수 없어 앞 낱말로 찾는다. JSON 으로 다시 쓴 글에 걸므로 사이의
+     * 줄바꿈은 {@code \n} 두 글자로 본다. 은행 이름 목록은 비밀값을 가리는 안전 경계라 코드에 둔다. 흔한 낱말(우리, 하나)이 걸려도 더 가리는 쪽을
+     * 고른다.
+     */
+    private static final Pattern ACCOUNT_AFTER_WORD = Pattern.compile("(?i)((?:계좌|account|acct|bank|은행|뱅크|국민|신한|우리|하나|농협|기업|"
+        + "우체국|새마을|신협|수협|씨티|제일|부산|대구|광주|경남|전북|제주|카카오|토스|케이)(?:[^0-9\"\\\\\\n]|\\\\[nrt]){0,10}?)"
+        + "\\d[\\d -]{4,}\\d");
+
     /** 연도 넷을 늘어놓은 모양이다. 카드의 검증 숫자가 우연히 맞기도 하는데, 카드 번호는 19 나 20 으로 시작하지 않는다. */
     private static final Pattern YEARS = Pattern.compile("(?:19|20)\\d{2}(?:[- ](?:19|20)\\d{2}){3}");
 
@@ -71,9 +80,15 @@ public final class PersonalDataPatterns {
     }
 
 
+    /** 계좌 낱말이나 은행 이름 뒤의 숫자열을 가린다. 낱말은 남긴다. JSON 으로 다시 쓴 실패 인자 글에만 쓴다. */
+    static String maskAccountAfterWord(String text) {
+        return ACCOUNT_AFTER_WORD.matcher(text).replaceAll(match -> Matcher.quoteReplacement(match.group(1) + HIDDEN));
+    }
+
+
     /**
      * 화면의 글 칸에서 연락처와 식별 번호를 가린다. 읽은 값이 모델에 그대로 가므로 붙여 쓴 주민등록번호는 검증 숫자가 틀려도 가리고, 상품 바코드와 연도 나열만 남긴다. 연도 나열도 잡을 수 있는 계좌 형식은 적용하지
-     * 않는다. 브라우저의 읽기 식({@code page-read.ts})이 같은 기준을 쓴다.
+     * 않는다. 브라우저의 읽기 식({@code page-text.ts})이 같은 기준을 쓴다.
      */
     public static String maskFieldText(String text) {
         if (text == null || text.isEmpty()) {

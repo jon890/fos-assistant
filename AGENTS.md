@@ -120,6 +120,9 @@ CI 의 실패를 고칠 때는 그 spec 만 로컬에서 돌린다.
 pnpm --dir web test:browser chat.spec.ts
 ```
 
+맥에서 기다리지 않으려면 고른 테스트를 push 한 브랜치의 코드로 GitHub 에서 여러 번 돌린다. 결과는 머지 조건이 아니다.
+`gh workflow run pick-tests.yml --ref <브랜치> -f kind=backend -f module=app -f filters='*ChatServiceTest' -f repeat=10` (`kind` 는 `browser-service`, `web` 도 받고 `filters` 에 테스트 파일 이름을 준다)
+
 규칙과 까닭은 [ADR-20261202 / ci-job-selection](docs/adr/ADR-20261202-ci-job-selection.md) 가 갖는다.
 
 공개 정보 검사의 값 목록은 repository secret `PUBLIC_REPO_DENYLIST` 다. `fos-home-infra` 의 목록이 바뀌면 secret 도 다시 넣는다.

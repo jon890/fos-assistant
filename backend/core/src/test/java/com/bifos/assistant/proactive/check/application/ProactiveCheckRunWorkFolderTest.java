@@ -2,13 +2,10 @@ package com.bifos.assistant.proactive.check.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
-import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import java.time.Instant;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,7 +43,7 @@ class ProactiveCheckRunWorkFolderTest {
     @DisplayName("살펴보기 turn 은 계기마다 정해 둔 대로 작업 폴더 단락을 받는다. 수동과 매일 깨우기, 사건, 아침 브리핑, 지식 처음 채우기는 받고 하루 정리와 프로필 처음 나누기, 비서 제안, 지켜보기는 받지 않는다")
     void readsWorkFolderPerTrigger(CheckTrigger trigger) {
         ProactiveCheck check = ProactiveCheck.started(1L, 2L, 3L, trigger, true, Instant.parse("2026-12-10T00:00:00Z"));
-        ProactiveCheckRun run = new ProactiveCheckRun(null, 2L, check, false, false, null, List.of(), BriefingContext.EMPTY, SuggestContext.EMPTY, null, null);
+        ProactiveCheckRun run = new ProactiveCheckRun(null, check, false, false, null, null);
 
         assertThat(run.readsWorkFolder()).as(trigger.name()).isEqualTo(EXPECTED.get(trigger));
         assertThat(trigger.readsWorkFolder()).as(trigger.name()).isEqualTo(EXPECTED.get(trigger));

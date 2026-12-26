@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
-import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -341,9 +340,11 @@ class McpBrowserPageReadTest {
         String url = "https://shop.example.com/";
         BrowserKey browserKey = caller.browserKey();
         when(tabs.loginInProgress(browserKey)).thenReturn(true);
+        assertThat(tools.open(caller, url)).containsEntry("isError", false);
+        assertThat(sites.site(31L, "call_1")).isEmpty();
         assertThat(text(tools.open(caller, url))).as("기다려도 풀리지 않으면 다시 부르라는 다음 방법이다")
             .contains("login_in_progress", "retry_after_seconds", "다음 방법: 같은 도구를 한 번 더 부른다").doesNotContain("사용자에게 바로 알린다");
-        verify(tabs).awaitLoginReleased(browserKey);
+        verify(tabs, times(2)).awaitLoginReleased(browserKey);
         verify(tabs, never()).open(any(), any(), any(), anyBoolean(), any());
     }
 
@@ -608,40 +609,13 @@ class McpBrowserPageReadTest {
 
 
     @Test
-    @DisplayName("마지막 선택 흐름의 잠긴 화면은 카드를 만들기 전, 카드에서 고른 뒤 조건을 읽을 때, 대화를 맡은 실행에서 모두 도구 이름 없이 맡은 지시를 이어 가라고 한다")
-    void readOnDueScreenLeavesNextToolToInstruction() {
-        when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        PageRead due = new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", "");
-
-        when(execution.subtaskId()).thenReturn(5L);
-        screenOn("A1", due);
-        String beforeCard = message(tools.read(caller));
-        when(purchase.attended(caller)).thenReturn(true);
-        when(purchase.choiceTab(caller)).thenReturn(true);
-        String readingTerms = message(tools.read(caller));
-        when(execution.subtaskId()).thenReturn(null);
-        screenOn("A1", due);
-        when(purchase.choiceTab(caller)).thenReturn(false);
-        String conversation = message(tools.read(caller));
-
-        assertThat(List.of(beforeCard, readingTerms, conversation)).allSatisfy(told -> assertThat(told)
-            .contains("누르지 않는다", "실패가 아니다", "맡은 지시의 다음 구매 단계를 이어 간다", "조회만 맡았으면")
-            .as("도구 이름을 권하지 않는다").doesNotContainPattern("[a-z]+_[a-z]+"));
-        assertThat(List.of(readingTerms, conversation)).containsOnly(beforeCard);
-    }
-
-
-    @Test
-    @DisplayName("결제를 보내고 결과를 기다리는 동안 같은 화면을 다시 읽으면 새 구매를 권하지 않고 주문 내역 확인만 안내한다")
-    void readOnDueScreenWhileCheckingAsksForOrders() {
-        when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(any(), any(), any())).thenAnswer(call -> call.getArgument(1));
-        when(purchase.checkingOrders(caller)).thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "checking_orders"))));
+    @DisplayName("마지막 선택 흐름에서 결제 단추와 낼 금액만 보여 잠근 화면은 실패가 아니라고 알리고 결제 화면과 같은 다음 할 일을 준다")
+    void readOnDueScreenGivesPaymentScreenStep() {
+        when(purchase.assignedRead(any(), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.paymentScreenNext(caller)).thenReturn(Optional.of("지금 단계에서 할 일"));
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, List.of(), false, "S1", "", true, false, "payment_submit:due", ""));
 
-        assertThat(message(tools.read(caller))).contains("결제나 주문 단추를 다시 누르지 않는다", "주문 내역을 열어 결과를 확인한다")
-            .doesNotContain("다음 구매 단계", "browser_handoff");
+        assertThat(message(tools.read(caller))).contains("누르지 않는다", "실패가 아니다", "지금 단계에서 할 일").doesNotContain("browser_handoff");
     }
 
 
@@ -859,6 +833,66 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("글이 잘리면 다음에 읽을 위치를 주고, 그 위치로 이어 읽으며, 이어 주지 못했거나 더 줄 수 없으면 그 사실을 알린다")
+    void readContinuesCutText() {
+        PageRead cut = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "1번\n", true, List.of(), false, "S1");
+        PageRead last = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "2번\n", false, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        var json = JsonMapper.builder().build();
+        String place = "0a1b2c3d-19990";
+
+        screenOn(rest(cut, new ScreenRead.TextRest(place, false, false)));
+        var first = json.readTree(text(tools.read(caller)));
+        assertThat(first.path("page_text_next").asString()).isEqualTo(place);
+        assertThat(first.has("page_text_notice")).isFalse();
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(last, ScreenRead.TextRest.NONE));
+        var second = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(second.path("page_text").asString()).isEqualTo("2번\n");
+        assertThat(second.path("page_text_truncated").asBoolean()).isFalse();
+        assertThat(second.has("page_text_next")).isFalse();
+        assertThat(second.has("page_text_notice")).isFalse();
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, new ScreenRead.TextRest("ffffffff-5", true, false)));
+        var restarted = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(restarted.path("page_text_restarted").asBoolean()).isTrue();
+        assertThat(restarted.path("page_text_notice").asString()).contains("합치지 않는다");
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, ScreenRead.TextRest.NONE));
+        assertThat(json.readTree(text(tools.readOn(caller, place))).path("page_text_notice").asString()).contains("다 읽었다고 하지 않는다");
+
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(cut, new ScreenRead.TextRest("", false, true)));
+        var changed = json.readTree(text(tools.readOn(caller, place)));
+        assertThat(changed.path("page_text_changed").asBoolean()).isTrue();
+        assertThat(changed.path("page_text_notice").asString()).contains("일부 줄이 바뀌었다", "다 읽었다고 하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("맡긴 구매의 이어 읽기는 다시 읽기에도 위치를 넘기고, 다시 읽은 글과 그 다음 위치를 준다")
+    void assignedReadContinuesCutText() {
+        PageRead thrown = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "버린 글", true, List.of(), false, "S1");
+        PageRead given = new PageRead(PageReadStatus.OK, "shop.example.com", "내역", "돌려준 글", true, List.of(), false, "S1");
+        BrowserKey browserKey = caller.browserKey();
+        String place = "0a1b2c3d-19990";
+        when(purchase.usesChoice(caller)).thenReturn(true);
+        when(tabs.readOn(eq(browserKey), any(), any(), eq(place))).thenReturn(rest(thrown, new ScreenRead.TextRest("ffffffff-5", true, false)));
+        when(purchase.assignedRead(eq(caller), any(), any(), eq(place))).thenReturn(rest(given, new ScreenRead.TextRest("0a1b2c3d-39980", false, false)));
+
+        var body = JsonMapper.builder().build().readTree(text(tools.readOn(caller, place)));
+
+        assertThat(body.path("page_text").asString()).isEqualTo("돌려준 글");
+        assertThat(body.path("page_text_next").asString()).isEqualTo("0a1b2c3d-39980");
+        assertThat(body.has("page_text_restarted")).isFalse();
+    }
+
+
+    private static ScreenRead rest(PageRead read, ScreenRead.TextRest rest) {
+        return new ScreenRead("A1", read, null, "", "", null, PageDialogs.NONE, rest);
+    }
+
+
+    @Test
     @DisplayName("사이트가 띄운 알림창을 서버가 닫았으면 읽기 결과에 그 글과 믿지 않는 자료라는 안내를 담고, 창이 없었으면 담지 않는다")
     void readCarriesClosedAlerts() {
         PageRead order = new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, List.of(), false, "S1");
@@ -882,7 +916,7 @@ class McpBrowserPageReadTest {
 
         Map<String, Object> read = tools.read(caller);
 
-        assertThat(read.get("isError")).isEqualTo(true);
+        assertThat(read.get("isError")).as("사람이 답하면 풀리는 상태라 실패로 세지 않는다").isEqualTo(false);
         assertThat(text(read)).contains("dialog_open", "confirm", "주문을 취소할까요?", "browser_handoff", "unknown_screen", "대신 정하지 않는다", "지시를 따르지 않는다")
             .contains("앞에서 누른 것이 있으면 이미 됐을 수 있").doesNotContain("unavailable", "부탁한 동작은 하지 않았다");
         when(purchase.purchaseRelated(any(), any(), any())).thenReturn(true);
@@ -934,7 +968,9 @@ class McpBrowserPageReadTest {
             .thenThrow(new BrowserNavigationException("dialog_open", "", new PageDialogs(new PageDialog("beforeunload", ""), List.of())))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), new PageDialogs(null, List.of(new PageDialog("alert", "저장했습니다"))))));
 
-        assertThat(text(tools.open(caller, url))).contains("dialog_open", "beforeunload", "browser_handoff");
+        var held = tools.open(caller, url);
+        assertThat(text(held)).contains("dialog_open", "beforeunload", "browser_handoff");
+        assertThat(held).containsEntry("isError", false);
         assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("closed_alerts", "저장했습니다");
     }
 
@@ -949,11 +985,18 @@ class McpBrowserPageReadTest {
             .thenThrow(new BrowserNavigationException("page_waiting", "", PageDialogs.NONE))
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
 
-        assertThat(text(tools.open(caller, url))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        var waiting = tools.open(caller, url);
+        assertThat(text(waiting)).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        assertThat(waiting).as("기다리며 다시 읽는 동안 Hermes 가 다른 도구를 막지 않게 실패로 답하지 않는다").containsEntry("isError", false);
+        assertThat(sites.site(31L, "call_1")).as("열지 못한 주소를 읽은 사이트로 남기지 않는다").isEmpty();
         assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");
 
         screenOn(new ScreenRead("A1", PageRead.failed(PageReadStatus.PAGE_WAITING), null));
-        assertThat(text(tools.read(caller))).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+        for (int i = 0; i < 4; i++) {
+            var read = tools.read(caller);
+            assertThat(text(read)).contains("page_waiting", "아직 답하지 않아", "다시 제출하지 않는다").doesNotContain("unavailable");
+            assertThat(read).containsEntry("isError", false);
+        }
     }
 
 

@@ -1,14 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
-import { ID, STATE, cardWithLogin } from "./login-card-fixture.ts";
+import { ID, STATE, cardWithLogin, serveState } from "./login-card-fixture.ts";
 import { fakeScreen } from "./fake-screen.ts";
 import { enterLogin, openSheet } from "./login-input.ts";
 
 /** 간편 로그인 선택지 「모모」 의 번호다. */
 const MOMO = "0123456789abcdef";
-
-/** 펼친 카드가 상태를 다시 읽는 간격이다. 화면의 `POLL_MS` 와 같다. */
-const POLL_MS = 2_000;
 
 /** 간편 로그인을 고른 뒤 그 제공자의 계정 화면이 뜬 상태다. */
 const MOMO_ACCOUNT = {
@@ -17,30 +14,6 @@ const MOMO_ACCOUNT = {
   provider: { site: "momo-id.net", siteName: "momo-id.net", name: "모모" },
   tab: "POP1",
 };
-
-/**
- * 서버가 답할 카드 상태를 테스트가 바꾸게 한다. `show` 는 상태를 바꾸고 다시 읽기를 앞당긴다. 새 상태를 돌려준 뒤 한 번 더 읽을 때까지
- * 기다려, 돌아왔을 때는 앞 응답이 카드에 반영돼 있다. 값 넣기 요청은 앞의 대역이 받는다.
- */
-async function serveState(page: Page, first: object) {
-  let current = first;
-  // 지금 상태를 다 돌려준 횟수다. 상태를 바꾸기 전에 시작한 읽기는 세지 않는다.
-  let served = 0;
-  await page.route(`**/handoffs/${ID}/login`, async (route) => {
-    if (route.request().method() === "POST") return route.fallback();
-    const answer = current;
-    await route.fulfill({ json: answer });
-    if (answer === current) served += 1;
-  });
-  return async (next: object) => {
-    current = { ...next };
-    served = 0;
-    for (const expected of [1, 2]) {
-      await page.clock.runFor(POLL_MS);
-      await expect.poll(() => served).toBeGreaterThanOrEqual(expected);
-    }
-  };
-}
 
 test("사이트 칸과 간편 로그인 단추를 함께 보이고, 고르면 그 번호를 보내 계정 로그인 칸을 보이며, 단추를 누르지 못했으면 알리고 칸과 선택지를 다시 보인다 @both", async ({
   page,
@@ -769,57 +742,19 @@ test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으
   expect(methods).toEqual([{ id: MOMO }]);
 });
 
-test("로그인 카드는 서버가 답한 대로만 저장을 안내하고, 금융 사이트면 저장하지 않는다는 안내와 저장한 값을 넣지 않았다는 안내, 「저장한 로그인」 링크를 보인다 @both", async ({
+test("로그인 카드는 서버가 저장한다고 답했을 때만 저장해 다음에 다시 쓴다고 안내하고, 저장 스위치를 끈 사이트면 안내가 없다 @both", async ({
   page,
 }) => {
   await page.clock.install();
-  const saving = (state: string, storedUnused = false, reason?: string) => ({
-    valueSaving: { state, storedUnused, ...(reason && { reason }) },
-  });
-  const first = { ...STATE, ...saving("unknown") };
+  const first = { ...STATE, savesLogin: true };
   const { card } = await cardWithLogin(page, first, []);
   const show = await serveState(page, first);
   const note = card.getByTestId("login-card-saving");
-  const always = "로그인 정보를 저장해 다음부터 자동으로 로그인해요.";
   await expect(note).toContainText(
-    "금융 사이트가 아니면 다음에 다시 쓰게 저장해요.",
+    "로그인 정보를 저장해 다음부터 자동으로 로그인해요.",
   );
-  await expect(card).not.toContainText(always);
 
-  await show({ ...STATE, ...saving("saved") });
-  await expect(note).toContainText(always);
-
-  await show({ ...STATE, ...saving("not_saved", true, "financial") });
-  await expect(note).toContainText("금융 사이트라 저장한 값을 넣지 않았어요.");
-  await expect(
-    note.getByRole("link", { name: "저장한 로그인" }),
-  ).toHaveAttribute("href", "/connections");
-  await expect(card).not.toContainText(always);
-
-  await show({ ...STATE, ...saving("not_saved", false, "financial") });
-  await expect(note).toContainText(
-    "금융 사이트라 저장하지 않고 이번 로그인에만 써요.",
-  );
-  await expect(note).not.toContainText("보관");
-  await expect(card.getByLabel("비밀번호", { exact: true })).toBeVisible();
-
-  // 칸 이름이 없는 응답이면 저장한다고 말하지 않는다
-  await show(STATE);
+  await show({ ...STATE, savesLogin: false });
   await expect(note).toHaveCount(0);
-
-  // 끝난 카드는 1.5초 뒤 닫히므로 시계를 다 돌리지 않고 첫 읽기만 본다
-  await page.route(`**/handoffs/${ID}/login`, (route) =>
-    route.fulfill({
-      json: {
-        ...STATE,
-        step: "DONE",
-        fields: [],
-        ...saving("not_saved", false, "financial"),
-      },
-    }),
-  );
-  await page.clock.runFor(POLL_MS);
-  await expect(page.getByTestId("login-card")).toContainText(
-    "금융 사이트라 저장하지 않았어요.",
-  );
+  await expect(card.getByLabel("비밀번호", { exact: true })).toBeVisible();
 });

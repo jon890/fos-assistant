@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -41,7 +42,7 @@ class McpRetryLoggingTest {
         when(caller.executionId()).thenReturn(31L);
         var requests = mock(FollowUpAgentRequests.class);
         when(requests.openOf(caller.user())).thenThrow(new IllegalStateException("private-data"));
-        var tools = new McpFollowUpTools(requests, null, null, null, null, null, null, null, null, null);
+        var tools = new McpFollowUpTools(null, requests, null, null, null, null);
 
         try (var logs = LogCapture.of(McpFollowUpTools.class)) {
             assertThat(tools.list(caller).toString()).contains("\"remaining_attempts\":1");

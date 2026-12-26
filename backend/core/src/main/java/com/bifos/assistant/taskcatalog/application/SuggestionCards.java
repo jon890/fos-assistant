@@ -1,10 +1,12 @@
 package com.bifos.assistant.taskcatalog.application;
 
+import com.bifos.assistant.taskcatalog.application.dto.BasisState;
+import com.bifos.assistant.taskcatalog.application.dto.PastBasisState;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.feedback.application.dto.ReactionRecord;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
-import com.bifos.assistant.proactive.check.application.TaskSuggestResults;
+import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestResults;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Ask;
 import com.bifos.assistant.proactive.check.application.dto.SuggestContext.Facts;
@@ -320,17 +322,17 @@ public class SuggestionCards {
                 List<SuggestedCard> cards = results.cardsOf(check);
                 pastComplete &= !cards.isEmpty();
                 cards.stream()
+                    .filter(card -> !card.repeat() || CatalogBasisLedger.state(controls.get(card.id())) == BasisState.EXCLUDED)
                     .map(card -> new SuggestContext.PastCard(card.title(), card.basis(),
-                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())),
+                        CatalogBasisLedger.pastState(controls.get(card.id()), seen.contains(card.id())).name(),
                         CatalogBasisLedger.excludedAt(controls.get(card.id())), card.repeat()))
-                    .filter(card -> !card.repeat() || CatalogBasisLedger.EXCLUDED.equals(card.state()))
                     .forEach(past::add);
             }
         }
         List<SuggestContext.Category> categories = IntStream.range(0, UseCaseCategories.IDS.size())
             .mapToObj(index -> new SuggestContext.Category(UseCaseCategories.IDS.get(index), UseCaseCategories.LABELS.get(index)))
             .toList();
-        past.sort(Comparator.comparing(card -> !"STARTED".equals(card.state())));
+        past.sort(Comparator.comparing(card -> !PastBasisState.STARTED.name().equals(card.state())));
         return new SuggestContext(dayStart(now), entrustedWorks.of(user), entrustedWorks.finished(user, now), past.stream().limit(PAST_MAX).toList(),
             pastComplete, categories, asks, repeatAsks.of(user, now, asks, controls), services);
     }

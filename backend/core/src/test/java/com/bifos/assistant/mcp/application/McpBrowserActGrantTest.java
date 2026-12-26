@@ -62,7 +62,7 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
@@ -176,6 +176,26 @@ class McpBrowserActGrantTest {
 
         assertThat(result).contains("taken_over", "\"done\":1", "가격이 바뀌었습니다", "browser_page_read")
             .doesNotContain("dialog_open", "open_dialog", "browser_handoff", "직접 할게요");
+    }
+
+
+    @Test
+    @DisplayName("사이트의 응답을 기다려 누르지 못했으면 일반 조작과 맡긴 구매 모두 실패가 아닌 page_waiting 으로 답하고, 이번 조작은 하지 않았으며 다시 누르지 말라고 알린다")
+    void waitingActIsNotFailure() {
+        when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty())
+            .thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "page_waiting", "done", 0, "message",
+                RESOURCES.text(BrowserToolText.PAGE_WAITING_ACT_MESSAGE)))))
+            .thenReturn(Optional.of(new PurchaseActOutcome(true, Map.of("status", "purchase_page_changed", "message", "화면이 바뀌었다"))));
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.act(eq(browserKey), any(PageActScreen.class), any(), eq(steps), eq(false), eq(log)))
+            .thenReturn(new PageActResult(PageActStatus.PAGE_WAITING, 0));
+
+        for (int i = 0; i < 2; i++) {
+            var waiting = tools.act(caller, "T1", steps);
+            assertThat(waiting).containsEntry("isError", false);
+            assertThat(waiting.toString()).contains("page_waiting", "이번 조작은 하지 않았다", "같은 단추를 다시 누르거나", "안 됐다고도 말하지 않는다");
+        }
+        assertThat(tools.act(caller, "T1", steps)).as("기다림이 아닌 거절은 그대로 실패다").containsEntry("isError", true);
     }
 
 
@@ -329,7 +349,7 @@ class McpBrowserActGrantTest {
         delegatable();
         awaitingPayment();
         when(purchase.usesChoice(caller)).thenReturn(true);
-        when(purchase.assignedRead(eq(caller), any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(purchase.assignedRead(eq(caller), any(), any(), any())).thenAnswer(call -> call.getArgument(1));
         when(purchase.stale(eq(caller), any(), any())).thenReturn(true);
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null)).thenReturn(new ScreenRead("T1", READ, null))
@@ -520,8 +540,38 @@ class McpBrowserActGrantTest {
 
         assertThat(tools.click(caller, "T1", "e1").get("isError")).isEqualTo(false);
         var ordered = inOrder(loginGuard, acts);
-        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"));
+        ordered.verify(loginGuard).refusal(caller, "T1", List.of("e3"), false);
         ordered.verify(acts).click(eq(browserKey), any(PageActScreen.class), eq("e3"), any(), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드가 보이는 화면은 본인 인증 화면이어도 사람에게 넘기지 않고, 승인 뒤의 확인 단추를 비서가 누른다")
+    void clicksConfirmOnCodeScreen() {
+        screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false,
+            List.of(Map.of("ref", "e1", "kind", "input", "label", "", "readonly", true, "shown_code", "1234567"), Map.of("ref", "e5", "kind", "button", "label", "확인")),
+            false, "S1", "", false, true));
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e5"), any(), eq(false)))
+            .thenReturn(new PageClick(PageClick.Status.CLICKED, "card.example.test"));
+
+        assertThat(tools.click(caller, "T1", "e5").get("isError")).isEqualTo(false);
+        verify(loginGuard).refusal(caller, "T1", List.of("e5"), true);
+    }
+
+
+    @Test
+    @DisplayName("사람이 넣은 인증번호가 보이는 화면과 비밀 칸과 묶여 잠긴 단추는 코드 화면으로 보지 않고 본인 인증 넘기기로 보낸다")
+    void typedCodeAndLockedButtonStayHuman() {
+        Map<String, Object> confirm = Map.of("ref", "e5", "kind", "button", "label", "확인");
+        for (var elements : List.of(List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증번호", "shown_code", "123456"), confirm),
+            List.<Map<String, Object>>of(Map.of("ref", "e1", "kind", "input", "label", "인증코드", "readonly", true, "shown_code", "123456"),
+                Map.of("ref", "e5", "kind", "button", "label", "확인", "effect", "locked")))) {
+            screenOn("T1", new PageRead(PageReadStatus.OK, "card.example.test", "", "", false, elements, false, "S1", "", false, true));
+
+            assertThat(tools.click(caller, "T1", "e5").toString()).contains("identity_handoff_required");
+        }
+        verifyNoInteractions(acts);
     }
 
 

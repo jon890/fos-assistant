@@ -39,6 +39,7 @@ const NODE_TEST_READ_FILES = [
   "src/lib/finished-work.ts",
   "src/lib/handoff-connection.ts",
   "src/lib/handoff-login.ts",
+  "src/lib/login-face.ts",
   "src/lib/notification.ts",
   "src/lib/push-device.ts",
   "src/lib/push-open.ts",

@@ -10,10 +10,10 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.finishedwork.application.FinishedWorkService;
 import com.bifos.assistant.shared.contract.chat.FinishedItem;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
@@ -86,7 +86,7 @@ class WorkTreeServiceTest {
     DelegatedSubtaskRepository subtasks;
 
     @Autowired
-    DelegatedAsks asks;
+    DelegatedAskOpening askOpening;
 
     @Autowired
     TransactionTemplate transactions;
@@ -359,7 +359,7 @@ class WorkTreeServiceTest {
         fixture.refuse(doneRefusal, "not_executable", null);
         UUID runningRefusal = fixture.action(compareRun, "drive", "rename", "WRITE", "REJECTED", NOW.minusSeconds(4500), null);
         fixture.refuse(runningRefusal, "not_executable", null);
-        transactions.executeWithoutResult(status -> asks.open(compareRun.id(), AskContent.of(List.of(
+        transactions.executeWithoutResult(status -> askOpening.open(compareRun.id(), AskContent.of(List.of(
             new AskContent.Question("가게", "어디서 살까요?", "두 곳 값이 같아요", false, List.of(), null)))));
 
         WorkTreeView view = service.of(owner);

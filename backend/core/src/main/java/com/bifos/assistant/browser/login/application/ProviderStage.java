@@ -30,6 +30,8 @@ final class ProviderStage {
     final String site;
     /** 누르기 직전 로그인 화면에 있던 간편 로그인 단추들이다. 끝나면 방식과 함께 목록에서 바꿀 고를 거리로 기록한다. */
     final List<LoginMethod.Option> options;
+    /** 다시 요청에서 사이트가 응답하지 않아 로그인 탭을 처음 주소로 다시 열지 못했다. */
+    boolean unanswered;
     /** 누르기 직전 로그인 탭 문서의 {@code timeOrigin} 이다. 사이트로 돌아온 새 문서를 알아본다. */
     final double pressOrigin;
     /** 사용자가 카드에 보인 제공자 선택지를 이번 흐름에서 직접 골랐는가. */
@@ -163,6 +165,13 @@ final class ProviderStage {
     }
 
 
+    /** 그 계정 사이트의 자리에 있는 값이다. 없으면 null 이다. */
+    ReceivedLogin received(String site) {
+        AccountRow row = accounts.get(site);
+        return row == null ? null : row.login;
+    }
+
+
     /** 그 값을 낸 아이디까지 붙인 사본이다. 비밀번호만 냈으면 그 계정 사이트의 자리에 있는 아이디를 잇는다. */
     ReceivedLogin withAccountUsername(ReceivedLogin submitted) {
         AccountRow row = accounts.get(submitted.site());
@@ -218,6 +227,14 @@ final class ProviderStage {
         this.options = List.copyOf(options);
         this.pressOrigin = pressOrigin;
         this.userSelected = userSelected;
+    }
+
+
+    /** 같은 단추를 고른, 아직 계정 단계에 가지 않은 진행이다. 팝업을 닫은 뒤 닫힌 탭을 가리키는 칸이 없어 판단할 탭과 값을 넣는 탭이 로그인 탭이 된다. */
+    ProviderStage atLoginTab() {
+        ProviderStage stage = new ProviderStage(new LoginMethod.Option(name, label, site), options, pressOrigin, userSelected);
+        stage.lateUnchecked = lateUnchecked;
+        return stage;
     }
 
 

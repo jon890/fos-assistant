@@ -1,7 +1,6 @@
 package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.hermes.application.dto.ConnectorApprovedExecution;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorRecovery;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -73,15 +73,7 @@ class HttpHermesConnectorGuardHttpTest {
         server.start();
         String url = "http://127.0.0.1:" + server.getAddress().getPort();
         client = new HttpHermesConnectorClient(
-            new HermesProperties(
-                "unused",
-                url,
-                "test-dashboard-token",
-                url,
-                null,
-                null,
-                Duration.ofMillis(500),
-                Duration.ofMillis(500)),
+            TestHermesProperties.of("unused", url, "test-dashboard-token", url, Duration.ofMillis(700), Duration.ofMinutes(5), Duration.ofMillis(500), Duration.ofMillis(500)),
             new SandboxAttachmentDirectory(attachments.toString()));
     }
 

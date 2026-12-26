@@ -14,8 +14,8 @@
 | --- | --- | --- |
 | `SuggestionCards.context` | 멈춘 일, 끝난 일, 지난 제안, 범주를 모은다 | 지금 하는 일을 다섯 갈래로 넓히고, 지난 제안에 본 기록을 붙인다 |
 | `RepeatAskFacts` | 부탁이 3개보다 적거나 예약 작업이 가득 차면 지난 부탁까지 뺀다 | 지난 부탁과 예약 카드의 재료를 나눈다 |
-| `ProactiveCheckInstructions.TASK_SUGGEST_RULES` | 근거가 없으면 빈 목록 | [지시](#지시) 로 고친다 |
-| `SuggestionBlock` | 근거 종류 여섯 | 지난 대화의 부탁, 날짜와 공개 정보의 종류 둘을 더한다 |
+| `TaskSuggestInstructions.TASK_SUGGEST_RULES` | 근거가 없으면 빈 목록 | [지시](#지시) 로 고친다 |
+| `SuggestionBasis` | 근거 종류 여섯 | 지난 대화의 부탁, 날짜와 공개 정보의 종류 둘을 더한다 |
 | `CatalogBasisLedger` | 숨김, 시작, 되돌리기 | 빼 달라고 함과 본 기록을 더한다 |
 | 상세 창 | 시작하기, 숨기기 | "이런 건 빼 줘" 를 더한다 |
 

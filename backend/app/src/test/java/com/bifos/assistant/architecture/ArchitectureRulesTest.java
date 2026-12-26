@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.tools.DiagnosticCollector;
@@ -158,6 +159,27 @@ class ArchitectureRulesTest {
                     .toString());
         }
         return String.join(File.pathSeparator, entries);
+    }
+
+
+    @Test
+    @DisplayName("구조 검사는 모든 Gradle 모듈의 운영 클래스와 테스트 클래스를 읽는다")
+    void readsEveryGradleModule() throws IOException {
+        var include = Pattern.compile("(?m)^include\\((.+)\\)$").matcher(Files.readString(Path.of("settings.gradle.kts")));
+        assertThat(include.find()).isTrue();
+        for (String name : include.group(1).split(",")) {
+            String module = name.strip().replace("\"", "");
+            assertThat(readsModule(mainClasses, module)).as("%s 의 운영 클래스", module).isTrue();
+            if (Files.isDirectory(Path.of(module, "src/test/java"))) {
+                assertThat(readsModule(testClasses, module)).as("%s 의 테스트 클래스", module).isTrue();
+            }
+        }
+    }
+
+
+    private static boolean readsModule(JavaClasses classes, String module) {
+        return classes.stream()
+            .anyMatch(type -> type.getSource().orElseThrow().getUri().toString().contains("/" + module + "/build/"));
     }
 
 
@@ -395,6 +417,13 @@ class ArchitectureRulesTest {
 
 
     @Test
+    @DisplayName("user 는 shared 밖의 기능을 쓰지 않는다")
+    void userUsesOnlyShared() {
+        ArchitectureRules.USER_USES_ONLY_SHARED.check(mainClasses);
+    }
+
+
+    @Test
     @DisplayName("아래 층이 위 층을 새로 쓰지 않고 presentation 이 infra 를 새로 바로 쓰지 않는다")
     void layerDirection() {
         FreezingArchRule.freeze(ArchitectureRules.LAYER_DIRECTION).check(mainClasses);
@@ -531,6 +560,20 @@ class ArchitectureRulesTest {
     @DisplayName("acp 밖이 ACP 구현을 쓰지 않는다")
     void onlyAcpUsesAcp() {
         FreezingArchRule.freeze(ArchitectureRules.ONLY_ACP_USES_ACP).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("mcp 바로 아래의 application, domain, infra, presentation 에 새 타입이 생기지 않는다")
+    void mcpRootLayersTakeNoNewTypes() {
+        FreezingArchRule.freeze(ArchitectureRules.MCP_ROOT_LAYERS_TAKE_NO_NEW_TYPES).check(mainClasses);
+    }
+
+
+    @Test
+    @DisplayName("도구 bean 의 메서드가 Map 을 받거나 돌려주지 않는다")
+    void mcpToolBeansPassNoMaps() {
+        ArchitectureRules.MCP_TOOL_BEANS_PASS_NO_MAPS.check(mainClasses);
     }
 
 

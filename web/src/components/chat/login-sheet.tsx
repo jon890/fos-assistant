@@ -8,13 +8,14 @@ import { useScreenEscape } from "@/components/browser/use-screen-escape";
 import { useBackToClose } from "@/components/media/use-back-to-close";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
-import { BRAND_BUTTON } from "./login-card-parts";
+import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
 import { submitLabel } from "./login-form";
 import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
-import { ServiceIcon } from "./service-icon";
+import { SiteIcon } from "./site-icon";
 import type { useLoginCard } from "./use-login-card";
 
 /**
@@ -28,6 +29,7 @@ export function LoginSheet({
   login,
   handoffId,
   mark,
+  face,
   style,
   title,
   notice,
@@ -37,6 +39,8 @@ export function LoginSheet({
   login: ReturnType<typeof useLoginCard>;
   handoffId: string;
   mark: ServiceMark;
+  /** 카드 머리와 같은 표시다. 값을 받는 사이트의 이름, 도메인, 그림이다 */
+  face: LoginFace;
   /** 카드 틀과 같은 서비스 색 CSS 변수다. 입력창은 카드 밖에 그리므로 따로 받는다 */
   style: CSSProperties;
   title: string;
@@ -69,9 +73,22 @@ export function LoginSheet({
         open ? "flex" : "hidden",
       )}
     >
-      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-        <ServiceIcon mark={mark} className="size-9" />
-        <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
+      {/* 머리는 스크롤하지 않는다. 키보드가 올라와 화면이 낮아져도 값을 받는 도메인이 늘 온전히 보여야 한다(스펙 DECISION125).
+          키보드가 올라오면 위아래 여백을 줄여 치는 칸의 자리를 남긴다. 아이폰은 창이 줄지 않아 키보드 표지로 안다 */}
+      <div
+        data-testid="login-sheet-head"
+        className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-border px-4 py-3 [@media(max-height:26rem)]:py-0.5 [html[data-keyboard=open]_&]:py-0.5"
+      >
+        <SiteIcon mark={mark} favicon={face.favicon} className="size-9" />
+        {/* 사이트가 정한 긴 이름은 두 줄로 줄인다. 도메인 줄이 따로 없으면 제목이 곧 도메인일 수 있어 줄이지 않는다 */}
+        <h2
+          className={cn(
+            "text-lg font-bold wrap-anywhere",
+            face.domain && "line-clamp-2",
+          )}
+        >
+          {title}
+        </h2>
         <Button
           type="button"
           variant="ghost"
@@ -81,6 +98,10 @@ export function LoginSheet({
         >
           <X aria-hidden="true" className="size-5" />
         </Button>
+        <LoginDomain
+          domain={face.domain}
+          className="col-span-2 col-start-2 text-foreground-soft"
+        />
       </div>
       <form
         className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
@@ -140,7 +161,7 @@ export function LoginSheet({
           disabled={!login.ready || login.sending}
         >
           {submitLabel(
-            login.state?.siteName ?? "",
+            face.name,
             login.reenter,
             isOneTimeOnly(fields),
             login.state?.provider ?? null,

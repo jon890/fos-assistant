@@ -36,7 +36,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
-import com.bifos.assistant.orchestration.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.shared.auth.CurrentUser;

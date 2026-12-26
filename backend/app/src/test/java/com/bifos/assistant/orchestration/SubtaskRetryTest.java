@@ -1,8 +1,8 @@
 package com.bifos.assistant.orchestration;
 
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.FAILED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SKIPPED;
-import static com.bifos.assistant.orchestration.domain.type.SubtaskStatus.SUCCEEDED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.FAILED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SKIPPED;
+import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.SUCCEEDED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
@@ -10,21 +10,21 @@ import com.bifos.assistant.connector.action.application.dto.ConnectorActionChang
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.NewSubtask;
-import com.bifos.assistant.orchestration.application.dto.ReportOutcome;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated.Refusal;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.domain.SubtaskReport;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
+import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
+import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -367,7 +367,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
     void receivesStartFailureInWaitingAnswer() {
         AgentExecution origin = originTurn();
         Long work = store.locked(dad.id(), now -> {
-            Long id = store.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
+            Long id = creation.insertRows(null, 0, dad.id(), origin.conversationId(), origin.id(), null, UUID.randomUUID().toString(),
                 List.of(step("[시작 실패]")), null, now, null).getFirst().id();
             subtasks.start(id, now);
             subtasks.end(id, SubtaskStatus.RUNNING, FAILED, now, now);

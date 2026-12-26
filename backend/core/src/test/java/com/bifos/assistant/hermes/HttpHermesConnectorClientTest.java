@@ -1,12 +1,13 @@
 package com.bifos.assistant.hermes;
 
+import com.bifos.assistant.hermes.domain.ConnectorSnapshotCapabilities;
+import com.bifos.assistant.hermes.application.dto.ConnectorProbeFailure;
 import com.bifos.assistant.hermes.application.port.ConnectorExecutionUnknown;
 import com.bifos.assistant.hermes.application.port.DashboardCallFailed;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.ConnectorProfileRejected;
 import com.bifos.assistant.hermes.application.port.ConnectorSandboxUnavailable;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,7 @@ import com.bifos.assistant.hermes.domain.ConnectorRecovery;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownDetail;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
+import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,7 +88,7 @@ class HttpHermesConnectorClientTest {
         var builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new HttpHermesConnectorClient(
-            new HermesProperties("unused", BASE, "test-dashboard-token", BASE, null, null, null, null),
+            TestHermesProperties.of("unused", BASE, "test-dashboard-token", BASE),
             new SandboxAttachmentDirectory(attachmentRoot.toString()));
         ReflectionTestUtils.setField(client, "client", builder.build());
         // 실행 경로는 읽기 제한이 다른 클라이언트를 쓴다. 같은 대역 서버에 붙인다.
@@ -188,7 +190,7 @@ class HttpHermesConnectorClientTest {
         }
         assertThat(client.readCatalog().getFirst().snapshot()).isNull();
         var current = client.readCatalog().getFirst();
-        assertThat(current.snapshot().capabilities()).containsEntry("compile", true).containsEntry("start", false).containsEntry("status", false);
+        assertThat(current.snapshot().capabilities()).isEqualTo(new ConnectorSnapshotCapabilities(true, false, false));
         var old = new ConnectorManifest(current.id(), current.title(), current.description(), current.fields(), current.verifyTool(),
             current.mcpServer(), current.schema(), current.tools(), current.skills(),
             current.appearance(), current.singleBinding(), current.ownerBrowser(), current.ownerBrowserLoginUrl(),
@@ -1386,9 +1388,9 @@ class HttpHermesConnectorClientTest {
         server.expect(requestTo(url)).andRespond(withSuccess(
             "{\"ok\":false,\"error\":\"synthetic-secret-01\",\"tools\":[]}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), "connection_closed"));
-        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ProbeResult.FAILURE_UNKNOWN);
-        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo("error");
+        assertThat(client.probe(PROFILE, "demo")).isEqualTo(new ProbeResult(false, List.of(), ConnectorProbeFailure.CONNECTION_CLOSED));
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ConnectorProbeFailure.UNKNOWN);
+        assertThat(client.probe(PROFILE, "demo").failure()).isEqualTo(ConnectorProbeFailure.ERROR);
         server.verify();
     }
 

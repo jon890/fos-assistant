@@ -69,6 +69,12 @@ export const RULES = [
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
+  // 손으로 부를 때만 고른 테스트를 돌린다. CI job 이 읽지 않고, 모양과 입력 검사는 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/pick-tests\.yml$/, NONE],
+  [/^scripts\/ci\/pick-tests\.ts$/, NONE],
+  // 사람이 시작할 때만 도는 실제 모델 회귀다. 순서와 공개할 칸은 unit 의 테스트가 검사한다.
+  [/^\.github\/workflows\/model-regress\.yml$/, NONE],
+  [/^scripts\/ci\/model-regress\.ts$/, NONE],
   [/^scripts\/ci\/release-bundle\.(?:ts|Dockerfile)$/, NONE],
   [/^scripts\/ci\/wait-ci\.ts$/, NONE],
   // 사용자 브라우저 이미지는 browser-image workflow 가 빌드하고 띄워 본다. 그 단위 테스트는 언제나 도는 저장소 단위 검사가 돌린다.
@@ -89,21 +95,21 @@ export const RULES = [
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\/java\/com\/bifos\/assistant\/testsupport\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\/resources\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\/resources\//,
     ["backend", "browser", "e2e", "hermes", "quality"],
   ],
   // 그 밖의 backend 테스트 소스만 바꾸면 브라우저 shard 는 건너뛴다.
   [/^backend\/src\/test\//, ["backend", "e2e", "hermes", "quality"]],
   [
-    /^backend\/(?:core|admin|app)\/src\/test\//,
+    /^backend\/(?:shared|crypto|user|core|admin|app)\/src\/test\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   [
-    /^backend\/core\/src\/testFixtures\//,
+    /^backend\/(?:shared|core)\/src\/testFixtures\//,
     ["backend", "e2e", "hermes", "quality"],
   ],
   // 웹 테스트는 주인 모듈 안에 있다. 단위 테스트는 web 검사만, 화면 테스트는 브라우저 검사만 입력으로 본다.

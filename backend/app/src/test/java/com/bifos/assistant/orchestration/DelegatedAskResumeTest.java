@@ -10,15 +10,17 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.connector.handoff.application.dto.TaskCardView;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
-import com.bifos.assistant.orchestration.application.dto.AskClosedReason;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegatedAskView;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.SubtaskStopResult;
-import com.bifos.assistant.orchestration.domain.AskContent;
-import com.bifos.assistant.orchestration.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.DelegatedAskView;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -42,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 맡은 실행의 질문이 하위 작업을 멈추고, 답을 받아 같은 session 으로 이어 가는 것을 본다(docs/features/agent/delegated-ask/design.md 의 「멈춤과 이어
  * 가기」, 「답하기」, 「카드 응답」, 스펙 REQ4, REQ6).
  *
- * <p>질문을 올리는 도구는 아직 켜지 않았으므로 하위 작업 실행이 도는 동안 {@link DelegatedAsks#open} 으로 질문을 연다.
+ * <p>질문을 올리는 도구는 아직 켜지 않았으므로 하위 작업 실행이 도는 동안 {@link DelegatedAskOpening#open} 으로 질문을 연다.
  */
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=2"})
@@ -53,6 +55,10 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         List.of(new AskContent.Option("국민카드", null, null, true), new AskContent.Option("현대카드", null, null, false)),
         "지난달 내역이 국민카드 위주예요")));
 
+    @Autowired
+    DelegatedAskOpening askOpening;
+    @Autowired
+    DelegatedAskReplies askReplies;
     @Autowired
     DelegatedAsks asks;
 
@@ -210,7 +216,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
                 .containsSubsequence("사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다", "앞 시도가 이 일을 끝내지 못해", "질문을 올리고 실패했다",
                     "사람이 질문 카드에 답했다", "결제 카드: 현대카드");
         } else {
-            assertThatThrownBy(() -> asks.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드"))), RunOrigin.INHERITED))
+            assertThatThrownBy(() -> askReplies.answer(dad.id(), snapshot, CARD.answered(List.of(List.of("현대카드"))), RunOrigin.INHERITED))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ASK_CLOSED));
             assertThat(asks.stateOf(askId)).contains(AskState.CLOSED);
         }
@@ -308,7 +314,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "멈춘다");
 
         transactions.executeWithoutResult(status -> subtasks.requeueAsNew(running.id(), Instant.now()));
-        asks.resolveClosed(dad.id(), running.id());
+        askOpening.resolveClosed(dad.id(), running.id());
         scheduler.schedule(dad.id());
 
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "새 지시로 돈 실행이 끝나면 멈추지 않고 끝난다");
@@ -320,7 +326,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
 
 
     private boolean open(Long executionId) {
-        return Boolean.TRUE.equals(transactions.execute(status -> asks.open(executionId, CARD)));
+        return Boolean.TRUE.equals(transactions.execute(status -> askOpening.open(executionId, CARD)));
     }
 
 

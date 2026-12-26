@@ -67,7 +67,6 @@ class FollowUpProposalSaveFailureTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class),
             mock(ObjectProvider.class),
-            executionId -> Optional.empty(),
             mock(FollowUpStartDetails.class),
             mock(AppUserRepository.class));
     }
@@ -78,12 +77,25 @@ class FollowUpProposalSaveFailureTest {
     void answersDuplicateWhenLockFailureLeavesSameTitleRow() {
         FollowUp winner = FollowUp.proposed(DAD.id(), 11L, 22L, TITLE, FollowUpService.titleKey(TITLE), null, false, NOW);
         when(repository.findByUserIdAndTitleKeyAndOpenMarker(anyLong(), anyString(), any()))
-            .thenReturn(Optional.empty(), Optional.of(winner));
+            .thenReturn(Optional.of(winner));
         when(repository.saveAndFlush(any())).thenThrow(new CannotAcquireLockException("deadlock"));
 
-        FollowUpProposalOutcome outcome = followUps.propose(DAD, 11L, 33L, TITLE, null, false);
+        FollowUpProposalOutcome outcome = followUps.propose(DAD, 11L, 33L, TITLE, null, false, null);
 
         assertThat(outcome).isEqualTo(FollowUpProposalOutcome.DUPLICATE);
+    }
+
+
+    @Test
+    @DisplayName("저장이 교착으로 끊긴 뒤 다시 읽은 같은 제목의 줄이 만료된 제안이면 이미 있다고 답하지 않고 저장 실패를 던진다")
+    void rethrowsWhenOnlyExpiredSameTitleRowRemains() {
+        FollowUp expired = FollowUp.suggested(
+            DAD.id(), 11L, 22L, TITLE, FollowUpService.titleKey(TITLE), "dedupe", NOW.minusSeconds(1), NOW.minusSeconds(60));
+        CannotAcquireLockException failure = new CannotAcquireLockException("deadlock");
+        when(repository.findByUserIdAndTitleKeyAndOpenMarker(anyLong(), anyString(), any())).thenReturn(Optional.of(expired));
+        when(repository.saveAndFlush(any())).thenThrow(failure);
+
+        assertThatThrownBy(() -> followUps.propose(DAD, 11L, 33L, TITLE, null, false, null)).isSameAs(failure);
     }
 
 
@@ -95,7 +107,7 @@ class FollowUpProposalSaveFailureTest {
             .thenReturn(Optional.empty());
         when(repository.saveAndFlush(any())).thenThrow(failure);
 
-        assertThatThrownBy(() -> followUps.propose(DAD, 11L, 33L, TITLE, null, false))
+        assertThatThrownBy(() -> followUps.propose(DAD, 11L, 33L, TITLE, null, false, null))
             .isSameAs(failure);
     }
 }

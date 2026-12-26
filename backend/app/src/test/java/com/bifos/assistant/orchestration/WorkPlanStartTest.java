@@ -23,18 +23,18 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.plan.application.StartWorkPlans;
 import com.bifos.assistant.connector.plan.presentation.StartWorkPlanController;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.domain.WorkPlan.Question;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.infra.SubtaskTexts;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanDrafts;
-import com.bifos.assistant.orchestration.plan.application.WorkPlanStarts;
-import com.bifos.assistant.orchestration.plan.application.WorkPlans;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanDraft;
-import com.bifos.assistant.orchestration.plan.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.subtask.domain.WorkPlan.Question;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
+import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
+import com.bifos.assistant.orchestration.work.application.WorkPlanStarts;
+import com.bifos.assistant.orchestration.work.application.WorkPlans;
+import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
+import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.ApiException;
@@ -62,6 +62,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 @BackendIntegrationTest
@@ -83,6 +84,9 @@ class WorkPlanStartTest extends SubtaskTestSupport {
 
     @Autowired
     SubtaskTexts texts;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     PurchaseOrigins purchases;
@@ -149,6 +153,47 @@ class WorkPlanStartTest extends SubtaskTestSupport {
             assertThat(plan.purchasePreparation()).isNull();
         });
         assertThat(purchases.startedPlan(started.currentExecutionId())).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("계획을 저장하고 시작하고 단계 설명을 고칠 때마다 같은 일의 모든 줄에 정한 모양의 계획 JSON 이 남는다")
+    void storesSamePlanJsonOnEveryRow() {
+        AgentExecution origin = originTurn();
+        String first = held("[PLAN-JSON-A]");
+        String second = held("[PLAN-JSON-B]");
+        Long id = drafts.save(dad, origin, UUID.randomUUID().toString(), new PlanDraft(
+            List.of(
+                new PlanStep("a", "찾기", "후보를 찾는다", WORKER, first, List.of()),
+                new PlanStep("b", "정리", "표로 정리한다", WORKER, second, List.of("a"))),
+            List.of(new Question("budget", "예산", List.of("20만 원"))), List.of("한국어"), null, "JSON 계획")).workId();
+
+        try {
+            assertThat(planJson(id)).containsOnly("""
+                {"v":1,"questions":[{"key":"budget","label":"예산","chips":["20만 원"]}],"known":["한국어"],\
+                "steps":[{"summary":"후보를 찾는다"},{"summary":"표로 정리한다"}],"conditions":null,\
+                "withUserMessage":false,"startedByHuman":null,"purchasePreparation":false}""").hasSize(2);
+
+            starts.request(dad, origin.conversationId(), id, row(id, 0).plannedAt(), Map.of("budget", "30만 원"));
+            assertThat(planJson(id)).containsOnly("""
+                {"v":1,"questions":[{"key":"budget","label":"예산","chips":["20만 원"]}],"known":["한국어"],\
+                "steps":[{"summary":"후보를 찾는다"},{"summary":"표로 정리한다"}],"conditions":"한국어, 예산 30만 원",\
+                "withUserMessage":false,"startedByHuman":true,"purchasePreparation":false}""").hasSize(2);
+
+            transactions.executeWithoutResult(status -> plans.replaceStepSummaries(id, Map.of(1, "글로 정리한다")));
+            assertThat(planJson(id)).containsOnly("""
+                {"v":1,"questions":[{"key":"budget","label":"예산","chips":["20만 원"]}],"known":["한국어"],\
+                "steps":[{"summary":"후보를 찾는다"},{"summary":"글로 정리한다"}],"conditions":"한국어, 예산 30만 원",\
+                "withUserMessage":false,"startedByHuman":true,"purchasePreparation":false}""").hasSize(2);
+        } finally {
+            release(first);
+            release(second);
+        }
+    }
+
+
+    private List<String> planJson(Long workId) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().map(row -> texts.plan(row).orElseThrow()).toList();
     }
 
 

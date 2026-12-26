@@ -2,6 +2,7 @@ package com.bifos.assistant.proactive;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.proactive.check.application.CheckResultParser;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock;
 import com.bifos.assistant.proactive.check.application.dto.CheckResultBlock.Finding;
@@ -424,27 +425,28 @@ class CheckResultParserTest {
 
 
     @Test
-    @DisplayName("제안 항목은 제목이 있는 객체만 읽고 5개까지 받으며 본문은 구조를 보지 않고 JSON 글로 옮긴다")
-    void readsSuggestionsWithoutInspectingDetail() {
+    @DisplayName("제안 항목은 제목이 있는 객체만 읽고 5개까지 받으며 카드 글과 시작 글은 자르지 않고 옮긴다")
+    void readsSuggestionTextsWithoutCutting() {
+        String startText = "가".repeat(ProposalText.START_TEXT_MAX + 1);
         CheckResultBlock result = parser.read(block("""
                 {"version":3,"outcome":"NOTHING_NEW","suggestions":[
-                  {"id":"s1","title":"첫 제안","detail":{"why":"근거","refs":[1,2]}},
+                  {"id":"s1","title":"첫 제안","reason":"까닭","source":"Gmail","offer":"할 일","startText":"%s"},
                   {"title":"식별자 없는 제안"},
                   {"id":"x"},
                   "문자열 원소",
-                  {"id":"s4","title":"넷째 제안","detail":null},
+                  {"id":"s4","title":"넷째 제안","reason":null},
                   {"id":"s5","title":"다섯째 제안"},
                   {"id":"s6","title":"여섯째 제안"},
                   {"id":"s7","title":"일곱째 제안"}]}
-                """)).block();
+                """.formatted(startText))).block();
 
         assertThat(result.suggestions())
             .extracting(CheckResultBlock.Suggestion::title)
             .containsExactly("첫 제안", "식별자 없는 제안", "넷째 제안", "다섯째 제안", "여섯째 제안");
         assertThat(result.suggestions().getFirst().id()).isEqualTo("s1");
-        assertThat(result.suggestions().getFirst().detailJson()).isEqualTo("{\"why\":\"근거\",\"refs\":[1,2]}");
+        assertThat(result.suggestions().getFirst().text()).isEqualTo(new ProposalText("까닭", "Gmail", "할 일", startText));
         assertThat(result.suggestions().get(1).id()).isNull();
-        assertThat(result.suggestions().get(2).detailJson()).isNull();
+        assertThat(result.suggestions().get(2).text().problem()).hasValue("reason 이 없다.");
     }
 
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter, on, once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -14,6 +14,7 @@ import { connectBrowser, ScreenCdp } from "../service/stream-cdp.ts";
 import { selectors, chromium } from "playwright-core";
 import { safeClose } from "../service/dialogs.ts";
 import { LoginService } from "../service/login-service.ts";
+import { loginForm, passwordFieldHash } from "../service/login-form.ts";
 import { loginWatch } from "../service/login-watch.ts";
 import { createService } from "../service/server.ts";
 import {
@@ -30,6 +31,7 @@ import { selectorEngine } from "../service/page-read.ts";
 import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
+import { typedCodes } from "../service/typed-codes.ts";
 import { readScreen } from "../service/screenshot.ts";
 import { Openings } from "../service/openings.ts";
 import { idleOpenings } from "./idle-openings.ts";
@@ -801,7 +803,7 @@ test(
 );
 
 /** 합성 HTTPS 화면을 실제 Chromium 으로 열고 사람 제출 감지를 건다. `html` 은 주소의 경로마다 보일 화면이다. */
-async function watchSubmits(t, html: (path: string) => string) {
+async function watchSubmits(t, html: (path: string, query: string) => string) {
   const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening", { signal });
@@ -823,7 +825,10 @@ async function watchSubmits(t, html: (path: string) => string) {
   await page.route("**/*", (route) =>
     route.fulfill({
       contentType: "text/html; charset=utf-8",
-      body: html(new URL(route.request().url()).pathname),
+      body: html(
+        new URL(route.request().url()).pathname,
+        new URL(route.request().url()).search,
+      ),
     }),
   );
   await page.goto("https://id.example.test/login");
@@ -840,6 +845,7 @@ async function watchSubmits(t, html: (path: string) => string) {
   const sender = new StreamCodec(key, nonce, "request", "login.watch");
   const receiver = new StreamCodec(key, nonce, "response", "login.watch");
   const submitted = [];
+  const unread = [];
   const events = new EventEmitter();
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0,
@@ -847,6 +853,7 @@ async function watchSubmits(t, html: (path: string) => string) {
     send: (bytes, callback) => {
       const message = receiver.open(bytes);
       if (message.type === "submitted") submitted.push(message);
+      if (message.type === "unread") unread.push(message);
       events.emit(message.type);
       callback();
     },
@@ -892,8 +899,49 @@ async function watchSubmits(t, html: (path: string) => string) {
     }
     return submitted.at(-1);
   };
-  return { page, submit };
+  return { page, submit, submitted, unread };
 }
+
+test(
+  "원격 화면의 읽기 전용 비밀번호 칸이 채워져 있으면 값은 보내지 않고, 읽지 못한 칸이 있었다는 것만 알린다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const { page, submitted, unread } = await watchSubmits(
+      t,
+      () => `<form onsubmit="return false"><input name="username">
+          <input type="password" name="keypad-secret" value="${secret}" readonly><button>로그인</button></form>`,
+    );
+    await page.getByRole("button", { name: "로그인" }).click();
+    const end = performance.now() + 3000;
+    while (!unread.length) {
+      assert.ok(performance.now() < end, "읽지 못한 칸을 알리지 않았다");
+      await delay(25);
+    }
+    assert.equal(submitted.length, 0);
+    assert.ok(!("field" in unread[0]), "칸 해시를 알렸다");
+    assert.ok(!JSON.stringify(unread).includes("keypad-secret"));
+    assert.ok(!JSON.stringify(unread).includes(secret));
+  },
+);
+
+test(
+  "원격 화면의 보안 키패드 칸이 비어 있을 때 다른 단추를 누르면 읽지 못한 칸이 있었다고 알리지 않고, 옮겨 간 화면의 로그인은 그대로 전한다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const { page, submit, unread } = await watchSubmits(t, (path) =>
+      path === "/login"
+        ? `<input type="password" name="keypad" readonly><button type="button">아이디로 로그인</button>`
+        : `<form onsubmit="return false"><input name="username"><input type="password" name="pw"><button>로그인</button></form>`,
+    );
+    await page.getByRole("button", { name: "아이디로 로그인" }).click();
+    await page.goto("https://id.example.test/id-login");
+    await page.locator("[name=username]").fill("user");
+    // 사건은 누른 차례로 온다. 뒤의 제출이 왔는데 알림이 없으면 앞에서 보내지 않은 것이다
+    const event = await submit(secret, "로그인");
+    assert.ok(event.values.username === "user", "아이디가 다르다");
+    assert.equal(unread.length, 0);
+  },
+);
 
 test(
   "원격 화면 로그인은 다른 단추를 누르거나 틀린 값을 낸 뒤 다시 낸 값도 전한다",
@@ -954,6 +1002,45 @@ test(
     assert.notEqual(label, login);
     // 알아볼 정보가 하나도 없는 칸은 같은 칸이라고 알리지 않는다
     assert.equal(await on("/blank", "synthetic-blank"), undefined);
+  },
+);
+
+test(
+  "원격 화면 로그인은 비밀번호를 낸 화면을, 화면 요약의 주소와 칸 이름으로 만든 것과 같은 해시로 알린다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const { page, submit } = await watchSubmits(t, (path, query) =>
+      path === "/blank"
+        ? `<form onsubmit="return false"><input type="password"><button>확인</button></form>`
+        : `<form onsubmit="return false"><input name="username"><label for="pw">${query.includes("account") ? "계좌 비밀번호" : "비밀번호"}</label><input type="password" name="${"p".repeat(50)}" id="pw" autocomplete="current-password"><button>확인</button></form>`,
+    );
+    const screen = async (path: string) => {
+      await page.goto("https://id.example.test" + path);
+      const { url, elements } = (await page.evaluate(
+        loginScreenExpression(),
+      )) as { url: string; elements: Record<string, string>[] };
+      const field = elements.find((each) => each.type === "password")!;
+      const event = await submit(secret, "확인");
+      // Control Plane 의 LoginScreenDigest.passwordScreen 과 같은 글이다
+      assert.equal(
+        event.screen,
+        createHash("sha256")
+          .update(
+            [url, field.label, field.name, field.id, field.autocomplete].join(
+              "\n",
+            ),
+          )
+          .digest("hex"),
+      );
+      return event.screen;
+    };
+    const login = await screen("/login?next=1");
+    assert.equal(await screen("/login?next=2"), login);
+    assert.notEqual(await screen("/other"), login);
+    // 주소와 칸 이름이 같아도 이름표가 다르면 다른 화면이다
+    assert.notEqual(await screen("/login?step=account"), login);
+    await page.goto("https://id.example.test/blank");
+    assert.ok(!("screen" in (await submit("synthetic-blank", "확인"))));
   },
 );
 
@@ -1272,6 +1359,40 @@ test(
       },
     );
     await t.test(
+      "카드로 비밀번호를 넣은 응답은 원격 화면의 제출 감지와 같은 칸 해시를 알리고, 칸 이름과 값은 알리지 않는다",
+      async () => {
+        const submit = async (password: string) => {
+          const result = await load(
+            form.replace('<input type="password">', password),
+          );
+          await page.evaluate(`window.watched = [];
+            window.binding = (line) => window.watched.push(line);
+            (${loginForm})({ op: "watch", binding: "binding" })`);
+          const filled = await call("fill", credentials(result));
+          assert.equal(filled.submitted, true, filled.code);
+          const lines = await page.evaluate<string[]>("window.watched");
+          const { field } = JSON.parse(lines.at(-1)!.split("\n").at(-1)!);
+          assert.equal(filled.passwordField, passwordFieldHash(field));
+          return filled;
+        };
+        const login = await submit(
+          '<input type="password" name="member-secret" maxlength="20">',
+        );
+        assert.match(login.passwordField, /^[0-9a-f]{64}$/);
+        assert.ok(!JSON.stringify(login).includes("member-secret"));
+        assert.ok(!JSON.stringify(login).includes(secret));
+        const pin = await submit(
+          '<input type="password" name="member-secret" maxlength="6">',
+        );
+        assert.notEqual(pin.passwordField, login.passwordField);
+        // 알아볼 정보가 하나도 없는 칸이면 해시를 알리지 않는다
+        assert.equal(
+          (await submit('<input type="password">')).passwordField,
+          undefined,
+        );
+      },
+    );
+    await t.test(
       "첫 키 뒤 초점이 다른 칸으로 바뀌면 남은 비밀번호를 보내지 않고 채운 칸을 비운다",
       async () => {
         const result = await load(form);
@@ -1346,6 +1467,18 @@ test(
         } finally {
           dedicated = true;
         }
+      },
+    );
+    await t.test(
+      "로그인 주소가 조각 주소면 로그인 탭을 다시 열 때 새 문서를 읽는다",
+      async () => {
+        html.set("/", form);
+        const url = "https://id.example.test/#/login";
+        await page.goto(url);
+        const before = await page.evaluate(() => performance.timeOrigin);
+        const result = await call("reopen", { ...base, tabId, url });
+        assert.equal(result.documents?.[0].url, url);
+        assert.notEqual(result.documents[0].timeOrigin, before);
       },
     );
     await t.test(
@@ -1614,6 +1747,8 @@ test(
               .locator("input")
               .evaluate((el, v) => el.value === v, value),
           );
+          // 다음 문서가 같은 번호를 보여도 사이트가 띄운 코드로 읽지 않게 기억한다
+          if (kind === "code") assert.ok(typedCodes.has(value));
           await read();
         }
       },
@@ -2782,6 +2917,34 @@ test(
       openings.watch = watch;
       assert.equal(watching, 0, op);
       assert.equal(page.url(), at("/start"), op);
+    }
+    // 앞 화면이 제출의 결과인 조각 주소다. 응답이 없으면 앞 문서를 둔 채 끝나고, 살아나면 제출을 다시 보내지 않고 새 문서를 연다
+    for (const op of ["login.reopen", "login.resume"] as const) {
+      dedicated = op === "login.reopen";
+      await page.goto(at("/submits"));
+      await page.waitForURL(at("/saved"));
+      const origin = () => page.evaluate(() => performance.timeOrigin);
+      const before = await origin();
+      requests.length = 0;
+      dead.add("/saved");
+      for (let i = 0; i < 2; i++) {
+        await assert.rejects(
+          run(op, at("/saved#/login"), 1000),
+          { message: "timeout" },
+          op,
+        );
+        assert.equal(await answers(), true, op);
+        assert.equal(await origin(), before, `${op} 앞 문서가 그대로다`);
+      }
+      dead.delete("/saved");
+      await run(op, at("/saved#/login"));
+      assert.equal(page.url(), at("/saved#/login"), op);
+      assert.notEqual(await origin(), before, op);
+      assert.ok(requests.length > 0, op);
+      assert.ok(
+        requests.every((request) => request === "GET /saved"),
+        op,
+      );
     }
   },
 );

@@ -6,25 +6,26 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.plan.application.McpPlanTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
-import com.bifos.assistant.orchestration.application.DelegationWaiter;
-import com.bifos.assistant.orchestration.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.application.WorkDelegations;
-import com.bifos.assistant.orchestration.application.WorkResultSource;
-import com.bifos.assistant.orchestration.application.WorkViews;
-import com.bifos.assistant.orchestration.application.dto.AskState;
-import com.bifos.assistant.orchestration.application.dto.DelegationResult;
-import com.bifos.assistant.orchestration.application.dto.DelegationWait;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
-import com.bifos.assistant.orchestration.application.dto.WorkLine;
-import com.bifos.assistant.orchestration.application.dto.WorkOrigin;
-import com.bifos.assistant.orchestration.application.dto.WorkStep;
-import com.bifos.assistant.orchestration.application.dto.WorkWait;
-import com.bifos.assistant.orchestration.application.port.SubtaskWaits;
-import com.bifos.assistant.orchestration.config.DelegationProperties;
-import com.bifos.assistant.orchestration.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
+import com.bifos.assistant.orchestration.subtask.application.WorkViews;
+import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
+import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
+import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -101,6 +102,7 @@ public class McpWorkTools {
     private final LiveProperties<DelegationProperties> properties;
     private final Clock clock;
     private final DelegatedAsks asks;
+    private final WorkMembership membership;
     private final SubtaskWaits waits;
     private final PurchaseReachNotices reachNotices;
 
@@ -139,7 +141,7 @@ public class McpWorkTools {
             body.put(line.status() == SubtaskStatus.FAILED ? "error" : "output", line.result());
         }
         putWaiting(body, lines);
-        noteOf(waited, lines).ifPresent(note -> body.put("note", note));
+        resultNote(created.workId(), waited, lines).ifPresent(note -> body.put("note", note));
         return McpToolService.success(JSON.writeValueAsString(body));
     }
 
@@ -173,7 +175,7 @@ public class McpWorkTools {
             WorkWait waited = waiter.awaitWork(caller.originExecution(), created.workId());
             Map<String, Object> body = workBody(created.workId(), waited.lines());
             notice.putInto(body);
-            noteOf(waited, waited.lines()).ifPresent(note -> body.put("note", note));
+            resultNote(created.workId(), waited, waited.lines()).ifPresent(note -> body.put("note", note));
             return McpToolService.success(JSON.writeValueAsString(body));
         });
     }
@@ -200,8 +202,8 @@ public class McpWorkTools {
 
     private String askNote(McpCaller caller, Long executionId, AskState state) {
         return switch (state) {
-            case OPEN -> asks.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
-                : asks.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
+            case OPEN -> membership.inWork(caller.executionId()) ? ASK_OPEN_IN_SUBTASK
+                : membership.inPromotedWork(executionId) ? SCHEDULED_ASK_NOTE : ASK_OPEN_IN_ANSWER;
             case ANSWERED -> ASK_ANSWERED;
             case CLOSED -> ASK_CLOSED;
         };
@@ -273,6 +275,16 @@ public class McpWorkTools {
                 return lines;
             }
         }
+    }
+
+
+    /** 기다린 결과의 안내다. 결과를 바로 받았으면 남은 결제를 이어 맡기는 글도 붙인다. */
+    private Optional<String> resultNote(Long workId, WorkWait waited, List<WorkLine> lines) {
+        List<String> notes = new ArrayList<>(noteOf(waited, lines).stream().toList());
+        if (waited != null && waited.delivered()) {
+            views.remainingPaymentNote(workId).ifPresent(notes::add);
+        }
+        return notes.isEmpty() ? Optional.empty() : Optional.of(String.join(" ", notes));
     }
 
 
@@ -494,6 +506,7 @@ public class McpWorkTools {
     static final String PURCHASE_BEFORE_READ = "신규 구매를 맡길 때는 외부 화면이나 내역을 읽기 전에 구매 범위를 등록한다. 로그인 여부를 확인하는 경우에도 이 순서를 따른다. "
         + "후보 조회나 주문서 준비, 구매 요청은 단계가 하나여도 agent_delegate_steps 의 purchase_scope 를 사용해 먼저 맡긴다. "
         + "구매 한 건은 후보 비교부터 결제 확인까지 하나의 BUY 단계로 맡긴다. 한 질문에서 구매 범위를 배정받는 단계는 하나뿐이다. "
+        + "관리비와 전기요금처럼 고를 것 없이 내기만 하는 요금이 여러 건이면 한 단계에 묶지 않고 결제마다 단계를 하나씩 두고, 단계의 task 에 그 요금 하나만 적는다. "
         + "계획으로 맡기는 경우에는 계획에 purchase_scope 를 먼저 적는다. 조건이 갖춰지면 서버가 바로 시작하고, 담당 에이전트가 맡은 뒤 로그인을 확인한다. "
         + "금액과 조건은 사용자가 마지막 선택 카드에서 승인한다. ";
 

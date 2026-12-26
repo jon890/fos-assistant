@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.purchase.application;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachNotice;
-import com.bifos.assistant.orchestration.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;

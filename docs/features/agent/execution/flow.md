@@ -264,7 +264,16 @@ Hermes 가 스트림으로 보내는 사건을 우리 이름으로 옮겨 `execu
 `HermesRunEventStream` 은 도구 설명을 가린 뒤 사건의 `detail` 에 넣고, `HermesAgentRuntime` 이 그 사건을 `RunEvent` 로 옮긴다.
 SSE 와 실행 기록은 같은 가린 값을 쓰며, 대화의 작업 과정도 이 실행 기록을 조회한다.
 근거는 [ADR-047](../../../../backend/docs/adr/ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) 에 있다.
-비밀 키 이름, 토큰 접두, 글자 상한은 `ToolDetailRedactor` 가 갖는다.
+가리는 입구와 글자 상한, 통째로 가리는 조건은 `ToolDetailRedactor` 가 갖는다.
+무엇을 비밀로 볼지와 한 글에 규칙을 거는 순서는 같은 패키지의 클래스가 나눠 갖는다. JSON 으로 읽지 않는 글(`redactPlain`)에 거는 순서와, 실패한 인자에 마지막 줄의 세 규칙을 거는 순서는 `ToolDetailRedactor` 가 정한다.
+
+- `SecretKeyNames`: 비밀 키 이름
+- `SecretTokenShapes`: 토큰 접두와 길이, UUID, 커밋 해시 예외
+- `SecretContentRedactor`: JSON 의 칸과 일반 글에 토큰 모양, 이름 붙은 값, 인증 헤더 규칙을 차례로 거는 공통 처리
+- `ApprovalArgumentsRedactor`: 승인 카드의 인자
+- `FailedArgumentsRedactor`: 실패한 호출의 인자
+- `UrlSecrets`, `CommandSecrets`, `PersonalDataPatterns`: 실패한 인자 글 속의 주소, 셸 명령, 개인 식별 값
+
 `github.com`, `raw.githubusercontent.com`, `gist.github.com`, `api.github.com` 의 HTTP(S) 주소에서
 경로 한 조각이 40자 또는 64자의 16진수이면 커밋 해시로 보고 길이 검사에서 제외한다.
 쿼리 값, 다른 호스트의 경로, 비밀 키에 대입한 값에는 기존 가림 규칙을 적용한다.
