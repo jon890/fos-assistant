@@ -131,6 +131,96 @@ async function shown(frame: Frame): Promise<boolean> {
   return true;
 }
 
+/** 값이 아니어도 화면에 글로 그려지는 속성이다. */
+const DRAWN_ATTRIBUTES = ["placeholder", "alt", "label"];
+
+/**
+ * 한 CDP 대상이 지금 그려 놓은 글이다. 칸의 값과 안내 글, 단추 이름, shadow DOM 의 글까지 본다. 글자를 가리는 칸의 값과 보이지 않는 글은
+ * 뺀다. 화면의 스크립트를 거치지 않고, 한 줄을 여러 요소로 나눠 그려도 찾게 차례대로 이어 붙인다.
+ */
+async function drawnText(session: CDPSession) {
+  const { documents, strings } = await session.send(
+    "DOMSnapshot.captureSnapshot",
+    { computedStyles: ["visibility", "-webkit-text-security"] },
+  );
+  const string = (at: number | undefined) => strings[at ?? -1] ?? "";
+  return documents
+    .flatMap(({ nodes, layout }) => {
+      const names = nodes.nodeName ?? [];
+      // 칸 안의 글은 그려진 글에 없어 칸에서 읽는다
+      const values = new Map<number, string>();
+      for (const { index, value } of [nodes.inputValue, nodes.textValue].filter(
+        (each) => each !== undefined,
+      ))
+        index.forEach((node, at) => values.set(node, string(value[at])));
+      const attributes = (node: number) => {
+        const list = nodes.attributes?.[node] ?? [];
+        return list
+          .filter(
+            (_, at) =>
+              at % 2 === 1 && DRAWN_ATTRIBUTES.includes(string(list[at - 1])),
+          )
+          .map(string);
+      };
+      // 접힌 고르기 칸의 선택지는 따로 그려지지 않는다
+      const options = new Map<number, string[]>();
+      names.forEach((_, node) => {
+        let up = nodes.parentIndex?.[node] ?? -1;
+        while (up >= 0 && string(names[up]) !== "SELECT")
+          up = nodes.parentIndex?.[up] ?? -1;
+        if (up < 0) return;
+        const texts = options.get(up) ?? [];
+        texts.push(string(nodes.nodeValue?.[node]), ...attributes(node));
+        options.set(up, texts);
+      });
+      return layout.nodeIndex.flatMap((node, at) => {
+        const [visibility, security] = layout.styles[at].map(string);
+        if (visibility !== "visible") return [];
+        const masked = ["disc", "circle", "square"].includes(security);
+        return [
+          ...(masked ? [] : [string(layout.text[at]), values.get(node) ?? ""]),
+          ...attributes(node),
+          ...(options.get(node) ?? []),
+        ];
+      });
+    })
+    .join("");
+}
+
+/**
+ * 사진에 담길 글에 찾는 값이 없는가. 다른 렌더러의 끼워진 화면은 그 화면의 CDP 세션으로 본다. 읽지 못하면 있다고 보고, 사진에 담기지 않는
+ * 끼워진 화면만 넘어간다.
+ */
+export async function textAbsent(
+  page: Page,
+  session: CDPSession,
+  shows: (text: string) => boolean,
+): Promise<boolean> {
+  const absent = (from: CDPSession) =>
+    within(drawnText(from)).then(
+      (text) => !shows(text),
+      () => false,
+    );
+  const inner = async (frame: Frame) => {
+    let own: CDPSession;
+    try {
+      own = await within(page.context().newCDPSession(frame));
+    } catch (error) {
+      // 바깥 화면과 렌더러가 같으면 바깥 화면의 글에 함께 담긴다
+      if (/separate CDP session/.test(String(error))) return true;
+      return !(await shown(frame));
+    }
+    try {
+      return (await absent(own)) || !(await shown(frame));
+    } finally {
+      void own.detach().catch(() => {});
+    }
+  };
+  const frames = page.frames().filter((frame) => frame !== page.mainFrame());
+  const checked = await Promise.all([absent(session), ...frames.map(inner)]);
+  return checked.every(Boolean);
+}
+
 /**
  * 끼워진 화면마다 비밀값이 드러났는지 본다. 다른 출처의 화면은 최상위의 실행 공간과 CDP 프레임 트리에서 보이지 않을 수 있어 선택자 엔진을 그
  * 화면에서 돌린다. 읽을 때부터 기억한 비밀번호 칸은 읽기의 실행 공간에만 있어, 프레임 트리에 있는 화면은 그 공간에서도 본다.

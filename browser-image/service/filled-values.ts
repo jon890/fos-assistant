@@ -14,6 +14,7 @@ const TEXTS = new Set([
   "selected",
   "options",
   "title",
+  "siteName",
   "name",
   "message",
   "href",

@@ -2,7 +2,7 @@ import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
 import { mergeFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
-import { framesSafe, photoExpression } from "./photo-check.ts";
+import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { filledValues } from "./filled-values.ts";
 import { typedCodes } from "./typed-codes.ts";
@@ -115,19 +115,10 @@ export async function readScreen(
       const url = frame.url();
       return url === "about:blank" || url === "about:srcdoc" || readable(url);
     });
-  // 넣은 비밀번호가 화면 글로 보이면 찍지 않는다
-  const secretShown = async () => {
-    if (filledValues.empty) return false;
-    const texts = await Promise.all(
-      page.frames().map((frame) =>
-        frame
-          .locator("body")
-          .innerText({ timeout: 1_500 })
-          .catch(() => ""),
-      ),
-    );
-    return texts.some((text) => filledValues.shown(text));
-  };
+  // 넣은 비밀번호가 보이거나 보이는지 확인하지 못하면 찍지 않는다
+  const secretShown = async () =>
+    !filledValues.empty &&
+    !(await textAbsent(page, session, (text) => filledValues.shown(text)));
   const checkPhoto = async (
     top: { safe?: boolean; codes?: string[] },
     tree: Protocol.Page.FrameTree,

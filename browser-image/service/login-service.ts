@@ -293,7 +293,8 @@ export class LoginService {
           parts.caller,
           values,
         );
-        return sealLogin(key, parts, "response", result);
+        // 봉인한 뒤에는 가릴 수 없다
+        return sealLogin(key, parts, "response", filledValues.mask(result));
       } catch (e) {
         if (e instanceof ScreenFailure) throw new ScreenFailure(e.code);
         if (signal.aborted) throw new ScreenFailure("timeout");

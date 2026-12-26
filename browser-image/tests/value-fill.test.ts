@@ -8,6 +8,7 @@ import { FilledValues, filledValues } from "../service/filled-values.ts";
 import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { LoginService } from "../service/login-service.ts";
 import { pageExpression } from "../service/page-read.ts";
+import type { Operation } from "../service/protocol.ts";
 import { otherAccount, validateFill } from "../service/value-fill.ts";
 import fixture from "./fixtures/service/fill.json" with { type: "json" };
 import { idleOpenings } from "./idle-openings.ts";
@@ -23,6 +24,9 @@ const form = `<form method="post" action="/done"><label>아이디<input name="id
 const firstStep = `<form method="post" action="/next"><label>아이디<input name="id"></label><button>다음</button></form>`;
 const secondStep = (shown: string) => `<div>${shown}</div>
 <form method="post" action="/done"><label>비밀번호<input name="pw" type="password"></label><button>다음</button></form>`;
+
+/** 한 화면에서 모두 넣고 제출할 때 고르는 요소다. */
+const whole = { username: "아이디", password: "비밀번호", submit: "로그인" };
 
 /** 합성 사이트를 연 탭 하나와 그 탭에 넣기를 부르는 손이다. */
 async function site(t: TestContext, browser: Browser) {
@@ -60,6 +64,30 @@ async function site(t: TestContext, browser: Browser) {
     },
   });
   const read = () => page.evaluate(pageExpression({ op: "read" }));
+  const call = async (op: Operation, request: Record<string, unknown>) => {
+    const parts = {
+      method: "POST",
+      path: "/v1/" + op,
+      caller: "login",
+      time: "1",
+      nonce: "test",
+      deadline: "1",
+      body: "",
+    };
+    parts.body = JSON.stringify(sealLogin(key, parts, "request", request));
+    const answer = await service.run(
+      op,
+      key,
+      parts,
+      AbortSignal.timeout(20_000),
+    );
+    return openLogin(
+      key,
+      parts,
+      "response",
+      Buffer.from(JSON.stringify(answer)),
+    );
+  };
   const fill = async (
     names: Record<string, string>,
     extra: Record<string, unknown> = {},
@@ -92,28 +120,7 @@ async function site(t: TestContext, browser: Browser) {
       ),
       ...extra,
     };
-    const parts = {
-      method: "POST",
-      path: "/v1/secret.fill",
-      caller: "login",
-      time: "1",
-      nonce: "test",
-      deadline: "1",
-      body: "",
-    };
-    parts.body = JSON.stringify(sealLogin(key, parts, "request", request));
-    const answer = await service.run(
-      "secret.fill",
-      key,
-      parts,
-      AbortSignal.timeout(20_000),
-    );
-    const result = openLogin(
-      key,
-      parts,
-      "response",
-      Buffer.from(JSON.stringify(answer)),
-    );
+    const result = await call("secret.fill", request);
     for (const value of [password, account])
       assert.ok(!JSON.stringify(result).includes(value), "값이 답에 담겼다");
     return result;
@@ -126,6 +133,14 @@ async function site(t: TestContext, browser: Browser) {
     requests,
     read,
     fill,
+    /** 로그인 화면 읽기의 답이다. */
+    screen: () =>
+      call("login.read", {
+        tabId,
+        purpose: "work",
+        site: "example.test",
+        host: "id.example.test",
+      }),
     posted,
     dedicate: () => (dedicated = true),
   };
@@ -266,10 +281,13 @@ test(
         );
         assert.deepEqual(result, { status: "submitted" });
         await s.page.waitForURL("https://id.example.com/done");
-        assert.deepEqual(Object.fromEntries(new URLSearchParams(s.posted()[0])), {
-          id: request.values.username,
-          pw: request.values.password,
-        });
+        assert.deepEqual(
+          Object.fromEntries(new URLSearchParams(s.posted()[0])),
+          {
+            id: request.values.username,
+            pw: request.values.password,
+          },
+        );
       },
     );
 
@@ -523,6 +541,66 @@ test(
           filledValues.mask({ text: `값 ${password}` }).text,
           "값 [가린 값]",
         );
+      },
+    );
+
+    await t.test(
+      "넣은 비밀번호를 사이트가 화면에 다시 보여도 로그인 화면 읽기의 답에는 담기지 않는다",
+      async (t) => {
+        const s = await site(t, browser);
+        s.html.set("/", form);
+        s.html.set(
+          "/done",
+          `<title>${password}</title><p>비밀번호 ${password} 가 틀렸어요</p><button>로그인 ${password}</button>
+          <input placeholder="${password}"><select aria-label="${password}"><option>${password}</option></select>`,
+        );
+        await s.page.goto(at("/"));
+        await s.fill(whole);
+        await s.page.waitForURL(at("/done"));
+        const answer = JSON.stringify(await s.screen());
+        assert.ok(answer.includes("가 틀렸어요"));
+        assert.ok(answer.includes("[가린 값]"));
+        assert.ok(!answer.includes(password), "값이 답에 담겼다");
+      },
+    );
+
+    await t.test(
+      "값을 치는 도중 사이트가 화면이나 칸, 초점을 바꾸면 멈추고, 다른 칸이나 사이트에 넣지 않고 보내지도 않는다",
+      async (t) => {
+        for (const script of [
+          "location.href='https://other.test/x'",
+          "location.href='/other'",
+          "document.getElementById('memo').focus()",
+          "document.getElementById('inner').focus()",
+          "this.type='text'",
+          "const n=this.cloneNode();this.replaceWith(n);n.type='text';n.focus()",
+        ]) {
+          const s = await site(t, browser);
+          const typing = form.replace(
+            'type="password"',
+            `type="password" oninput="if(this.value.length==3){${script}}"`,
+          );
+          const memo = '<input id="memo" aria-label="메모">';
+          s.html.set(
+            "/",
+            `${typing}${memo}<iframe id="inner" src="https://other.test/f"></iframe>`,
+          );
+          s.html.set("/f", "<input autofocus>");
+          s.html.set("/x", "<input autofocus>");
+          s.html.set("/other", form + memo);
+          await s.page.goto(at("/"));
+          const status = await s.fill(whole).then(
+            (result) => result.status,
+            (error) => error.message,
+          );
+          assert.notEqual(status, "submitted", script);
+          assert.notEqual(status, "filled", script);
+          for (const { line, body } of s.requests)
+            assert.ok(!(line + body).includes(password), script);
+          for (const inner of s.page.frames())
+            for (const field of await inner.locator("#memo, [autofocus]").all())
+              assert.equal(await field.inputValue(), "", script);
+        }
       },
     );
   },
