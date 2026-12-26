@@ -623,6 +623,17 @@ test("LinkedIn 반영이 멈춘 뒤에는 표와 사이트의 값이 모두 그�
   expect(linkedinPart("이어서 맡겨질 때")).toContain("「그만둠」 이거나");
 });
 
+test("LinkedIn 표를 만든 프로필이 아니면 앞의 승인으로 저장하지 않는다", () => {
+  // 새 프로젝트는 "그 이름이 없으면" 만 보아 다른 계정에서도 조건을 만족한다. 주소를 보지 않으면 승인하지 않은 프로필에 저장된다.
+  expect(linkedinPart("한 번 확인받기")).toContain("본인 프로필 주소");
+  const same = linkedinPart("같은 프로필인지 보기");
+  expect(same).toContain("승인은 그 프로필에만 쓴다");
+  expect(same).toContain("파일에 주소가 없거나");
+  expect(same).toContain("아무것도 넣지 않고 멈춘다");
+  for (const part of ["절마다 넣기", "로그인하고 이어 가기", "멈춘 뒤 이어 가기"])
+    expect(linkedinPart(part), part).toContain("「같은 프로필인지 보기」");
+});
+
 test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고, 사용자에게 전부 보인 절만 저장한다", () => {
   // 서버는 맡긴 결과를 step-input-max-chars 에서 자른다. 스킬의 상한은 그 절반보다 작아야 한다.
   const settings = readFileSync(
