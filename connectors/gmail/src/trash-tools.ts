@@ -4,7 +4,7 @@ import { ADDRESS } from "./constants.ts";
 import { GmailError, id, logFailure, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
-import { header } from "./message.ts";
+import { header, labels } from "./message.ts";
 import {
   collectMessageIds,
   listMessageIds,
@@ -64,6 +64,7 @@ function oneLine(text: string) {
  * `message_ids` 는 쉼표로, `subjects` 는 줄로 나눈 같은 순서의 목록이다. 제목은 검색 결과의 `subject` 와 글자까지 같아야 한다.
  * 제목 안의 줄바꿈과 이어진 공백은 양쪽 모두 공백 하나로 본다. 줄바꿈이 섞인 제목은 한 줄로 적어야 목록 한 칸이 된다.
  * 하나라도 다르면 아무 메일도 바꾸지 않는다. 모델이 번호를 잘못 골라 다른 메일이 옮겨지지 않게 하려는 것이다.
+ * 읽는 김에 별표가 붙은 메일의 제목도 모아 돌려준다.
  */
 async function confirmedTargets(
   gmail: Gmail,
@@ -79,6 +80,7 @@ async function confirmedTargets(
     subjects.length !== ids.length
   )
     throw new GmailError("GMAIL_INVALID_INPUT");
+  const starred: string[] = [];
   for (const [index, messageId] of ids.entries()) {
     const value = await gmail.api(
       `/messages/${messageId}`,
@@ -90,10 +92,12 @@ async function confirmedTargets(
       undefined,
       accessToken,
     );
-    if (oneLine(header(value?.payload, "subject")) !== subjects[index])
+    const subject = oneLine(header(value?.payload, "subject"));
+    if (subject !== subjects[index])
       throw new GmailError("GMAIL_INVALID_INPUT");
+    if (labels(value).includes("STARRED")) starred.push(subject);
   }
-  return ids;
+  return { ids, starred };
 }
 
 /**
@@ -355,26 +359,43 @@ async function restoreBatch(
  * 영구 삭제와 스팸 처리 도구는 두지 않는다(connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md).
  */
 export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
-  const move =
-    (change: LabelChange) =>
-    async (input: { message_ids: string; subjects: string }) => {
-      const accessToken = await gmail.token();
-      const ids = await confirmedTargets(gmail, input, accessToken);
-      // batchModify 는 한 요청이라 일부만 옮겨진 채 끝나지 않는다.
-      await gmail.api(
-        "/messages/batchModify",
-        "POST",
-        undefined,
-        { ids, ...change },
-        accessToken,
-      );
-      return { count: ids.length, message_ids: ids };
-    };
+  // batchModify 는 한 요청이라 일부만 옮겨진 채 끝나지 않는다.
+  const move = async (
+    ids: string[],
+    change: LabelChange,
+    accessToken: string,
+  ) => {
+    await gmail.api(
+      "/messages/batchModify",
+      "POST",
+      undefined,
+      { ids, ...change },
+      accessToken,
+    );
+    return { count: ids.length, message_ids: ids };
+  };
   register(
     "trash_messages",
-    schema,
+    { ...schema, include_starred: z.string().default("") },
     { readOnlyHint: false, destructiveHint: false },
-    move(TO_TRASH),
+    async (input) => {
+      const accessToken = await gmail.token();
+      const { ids, starred } = await confirmedTargets(
+        gmail,
+        input,
+        accessToken,
+      );
+      // 별표는 사용자가 남기려고 붙인 표시라 묶어서 지울 때 함께 옮기지 않는다.
+      // IMPORTANT 는 Gmail 이 저절로 붙이기도 해 여기서는 보지 않는다.
+      if (starred.length && input.include_starred !== "true")
+        return {
+          moved: false,
+          reason: "starred",
+          starred_count: starred.length,
+          starred_subjects: starred,
+        };
+      return { moved: true, ...(await move(ids, TO_TRASH, accessToken)) };
+    },
   );
   register(
     "trash_messages_by_query",
@@ -389,10 +410,14 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
     "restore_messages",
     { ...schema, batch_hash: z.string().default("") },
     { readOnlyHint: false, destructiveHint: false },
-    (input) => {
-      if (!input.batch_hash) return move(FROM_TRASH)(input);
-      if (input.subjects) throw new GmailError("GMAIL_INVALID_INPUT");
-      return restoreBatch(gmail, input);
+    async (input) => {
+      if (input.batch_hash) {
+        if (input.subjects) throw new GmailError("GMAIL_INVALID_INPUT");
+        return restoreBatch(gmail, input);
+      }
+      const accessToken = await gmail.token();
+      const { ids } = await confirmedTargets(gmail, input, accessToken);
+      return move(ids, FROM_TRASH, accessToken);
     },
   );
 }

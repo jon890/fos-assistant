@@ -54,6 +54,7 @@ flowchart TD
 
 - 외부 호출은 호출마다 15초 제한이고 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있기 때문이다.
 - 휴지통 이동과 되살리기는 승인 카드 없이 실행하고, 도구가 받은 제목이 실제 메일과 다르면 아무 메일도 바꾸지 않는다. 영구 삭제와 스팸 처리는 서버 코드가 거절한다.
+- 고른 메일을 휴지통에 옮길 때 별표 메일이 섞였고 `include_starred` 가 `true` 가 아니면 아무것도 옮기지 않고 `moved: false`, `reason: "starred"` 인 결과로 끝난다. 오류가 아니다.
 - 검색식으로 휴지통에 옮기다 중간 묶음이 실패하면 거기서 멈추고, 옮긴 수와 모르는 수, 옮기지 않은 수를 나눠 돌려준다.
 - 검색식으로 휴지통에 옮기기는 수만 세었거나 센 수가 달라졌거나 501통 이상이면 아무것도 옮기지 않고 `moved: false` 인 결과로 끝난다. 오류가 아니다.
 - 검색한 메일의 라벨 바꾸기는 다시 센 수가 `expected_count` 와 다르면 아무것도 바꾸지 않고 `GMAIL_TARGET_COUNT_CHANGED` 로 끝난다.
@@ -145,9 +146,9 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `create_filter` | `from`, `to`, `subject`, `query`, `negated_query`, `has_attachment`, `size`, `size_comparison`, `add_labels`, `remove_labels`, `forward` | 저장한 필터 |
 | `delete_filter` | `filter_id` | `{deleted, filter_id}` |
 | `apply_labels_to_query` | `query`, `add_labels`, `remove_labels`, `expected_count` | `{count, query, add_label_ids, remove_label_ids}` |
-| `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나) | `{count, message_ids}` |
+| `trash_messages` | `message_ids`(쉼표로 나눈 1~25개), `subjects`(같은 순서로 한 줄에 제목 하나), `include_starred`(`true` 이거나 비움) | 옮기면 `{moved: true, count, message_ids}`. 별표 메일 때문에 옮기지 않으면 `{moved: false, reason: "starred", starred_count, starred_subjects}` |
 | `trash_messages_by_query` | `query`, `expected_count` | 옮기면 `{moved: true, complete, count, matched_count, skipped_count, skipped_by_label, senders: [{address, count}], other_senders_count, sample_subjects, message_ids, batch_hash}`. `message_ids` 는 쉼표로 이은 글이다. 중간에 실패하면 `unconfirmed_count`, `unconfirmed_message_ids`, `unconfirmed_batch_hash`, `not_moved_count` 를 더한다. 옮기지 않으면 `{moved: false, reason, matched_count, ...}` 이고 아래 「검색식으로 한꺼번에 옮기기」 가 갖는다 |
-| `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양) | `{count, message_ids}` |
+| `restore_messages` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양). 별표는 보지 않는다 | `{count, message_ids}` |
 | `restore_messages` (묶음) | `message_ids`(1~500개), `batch_hash` | `{complete, count}`. 중간에 실패하면 `unconfirmed_count`, `remaining_count`, `remaining_message_ids`, `remaining_batch_hash` 를 더한다 |
 | `send_message` | `to`, `subject`, `body`, `cc`, `bcc` | `{id, thread_id}` |
 | `send_file_to_self` | `name`, `type`, `content_base64`, `address`(확인한 주소, 대조용) | `{id, email}` |
@@ -161,6 +162,10 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 - `to`, `subject`, `body` 는 비울 수 없다
 - `add_labels` 와 `remove_labels` 는 쉼표로 나눈 라벨 이름이다. 시스템 라벨은 `INBOX`, `UNREAD`, `STARRED`, `IMPORTANT` 처럼 그 이름을 쓰고 사용자 라벨은 화면에 보이는 이름을 쓴다. 서버가 이름을 라벨 번호로 바꾼다. 모르는 이름은 `GMAIL_INVALID_INPUT` 이다. 보관은 `remove_labels: "INBOX"` 다
 - **`add_labels` 나 `remove_labels` 에 `TRASH` 나 `SPAM` 이 있으면 Gmail 을 부르지 않고 `GMAIL_INVALID_INPUT` 으로 거절한다.** 휴지통과 스팸에 넣는 것도 꺼내는 것도 라벨 도구로는 하지 않는다. 대소문자를 구분하지 않고, 이름이 그 라벨 번호로 바뀐 경우도 거절한다
+- **`trash_messages` 는 별표 메일을 묻지 않고 옮기지 않는다.** 제목을 대조하려고 읽은 메일의 `labelIds` 에 `STARRED` 가 하나라도 있으면 전체를 멈춘다. 에이전트는 별표 없는 메일만 다시 불러 옮기고, 별표 메일은 제목을 보이며 지울지 한 번 묻는다. 모두 별표면 옮기지 않고 묻는다.
+  - `include_starred` 는 사용자가 그 메일을 콕 집어 지우라고 했거나, 별표가 있다고 알린 뒤 지우라고 답했을 때만 `true` 다. "광고 메일 다 지워 줘" 처럼 묶어서 말한 것은 해당하지 않는다.
+  - 중요 표시(`IMPORTANT`)는 Gmail 이 저절로 붙이기도 하므로 여기서는 막지 않는다.
+  - 26통 이상이나 `trash_messages_by_query` 가 뺀 메일을 이 도구로 나눠 옮기지 않는다고 스킬과 도구 설명에 적는다.
 - **`trash_messages` 와, `batch_hash` 없이 부른 `restore_messages` 는 `subjects` 의 각 줄을 그 메일의 실제 제목(검색 결과의 `subject` 와 같은 값)과 대조한다.** 줄 수가 메일 수와 다르거나, 같은 메일 ID 가 두 번 있거나, 하나라도 제목이 다르면 아무 메일도 바꾸지 않고 `GMAIL_INVALID_INPUT` 이다. 모델이 말한 제목과 다른 메일이 옮겨지지 않게 한다. 맞으면 `batchModify` 한 요청으로 `TRASH` 라벨만 붙이거나 떼어 일부만 옮겨진 채 끝나지 않는다
 - `reply_to_message` 는 받는 사람과 제목을 원래 메일에서 채우지 않는다. 인자로 받은 그대로 보낸다. 승인한 것과 보낸 것이 같아야 하기 때문이다. 서버는 원래 메일의 스레드와 `Message-ID` 를 읽어 `In-Reply-To` 와 `References` 머리만 채운다
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
