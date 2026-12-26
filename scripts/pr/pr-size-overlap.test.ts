@@ -123,6 +123,21 @@ test("같은 PR 위에 나란히 쌓은 형제 PR 은 담은 PR 로 적지 않�
   check("merged", 3);
 });
 
+test("세 단으로 쌓으면 맨 아래 PR 에 커밋이 더해져도 담은 PR 을 모두 적는다", (t) => {
+  const { git, commit, pull, find } = repo(t);
+  git("switch", "-qc", "bottom");
+  commit("bottom.ts", 5);
+  git("switch", "-qc", "middle");
+  commit("middle.ts", 5);
+  git("switch", "-qc", "top");
+  commit("top.ts", 5);
+  git("switch", "-q", "bottom");
+  commit("later.ts", 5);
+  const pulls = [pull(1, "bottom"), pull(2, "middle"), pull(3, "top")];
+  const found = find("top", pulls, 3);
+  assert.deepEqual(found.status === "found" && found.pulls, [1, 2]);
+});
+
 test("CI 가 기준 브랜치에 합친 커밋에서도 PR 의 커밋을 자기 것으로 안다", (t) => {
   const { git, commit, pull, find } = repo(t);
   git("switch", "-qc", "ours");

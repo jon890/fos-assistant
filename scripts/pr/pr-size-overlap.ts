@@ -137,7 +137,7 @@ type Taken = { number: number; commit: string; whole: boolean };
 
 /**
  * 같은 PR 위에 우리와 나란히 쌓은 PR 을 뺀다. 함께 가진 커밋은 아래 PR 의 것인데 그 PR 에서도 나온다.
- * 끝까지 담은 PR 은 남기고, 일부만 겹친 PR 은 그 커밋을 다른 PR 이 이미 설명하면 뺀다. 같은 커밋이면 먼저 연 PR 만 남긴다.
+ * 끝까지 담은 PR 은 남긴다. 일부만 겹친 PR 은 그 커밋을 먼저 연 PR 이 이미 설명하거나, 그 커밋이 다른 PR 의 끝이면 뺀다.
  */
 function withoutSiblings(cwd: string, taken: Taken[]): Taken[] {
   return taken.filter(
@@ -145,9 +145,11 @@ function withoutSiblings(cwd: string, taken: Taken[]): Taken[] {
       entry.whole ||
       !taken.some((other) => {
         if (other.number === entry.number) return false;
-        if (other.commit === entry.commit)
-          return other.whole || other.number < entry.number;
-        return included(cwd, entry.commit, other.commit);
+        if (other.whole && other.commit === entry.commit) return true;
+        return (
+          other.number < entry.number &&
+          included(cwd, entry.commit, other.commit)
+        );
       }),
   );
 }
