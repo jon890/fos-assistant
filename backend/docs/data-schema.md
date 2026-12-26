@@ -442,7 +442,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 ### agent
 
-기본 대화의 기본 비서와 위임 대상으로 쓰는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리키고, 공개 범위가 누가 쓸 수 있는지 정한다([ADR-20261204 / agent-profile-binding](adr/ADR-20261204-agent-profile-binding.md)).
+기본 대화의 기본 비서와 위임 대상으로 쓰는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리키고, 공개 범위가 누가 쓸 수 있는지 정한다([ADR-002](adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)).
 
 - `hermes_profile` 은 호스트의 key 파일 이름과 같다
 - `api_base_url` 을 설정 하나가 아니라 에이전트마다 둔다. 공유 listener 에서도 profile 마다 접두가 다르고, profile 마다 다른 노드를 가리킬 수 있어야 하기 때문이다
@@ -455,7 +455,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 - 에이전트는 모델을 갖지 않는다. 옛 기본 모델 세 컬럼(`default_model_provider`, `default_model`, `default_reasoning_effort`)은 `V20261031171510` 이 지웠고 값은 옮기지 않았다
 
 **에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본, 그룹 기본, 채운 첫 칸 차례로 돈다. 칸이 모두 비었으면 그 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고 거절한다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
-**주인과 공개 범위는 따로다.** 그룹에 공개해도 만든 사람(`owner_user_id`)이 계속 관리하고, `PRIVATE` 에서는 주인이 꼭 있어야 한다. 이 결정 전에 운영에서 등록한 `GROUP` 에이전트는 주인이 비어 있어 `ADMIN` 만 관리한다([ADR-033](adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
+**주인과 공개 범위는 따로다.** 그룹에 공개해도 만든 사람(`owner_user_id`)이 계속 관리하고, `PRIVATE` 에서는 주인이 꼭 있어야 한다. 이 결정 전에 운영에서 등록한 `GROUP` 에이전트는 주인이 비어 있어 `ADMIN` 만 관리한다([에이전트의 정한 규칙](../../docs/features/agent/agent-skill/README.md#정한-규칙)).
 추천 질문은 데이터베이스에 두지 않고 backend 메모리에만 둔다([ADR-036](adr/ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md)).
 
 ### group_setting
@@ -700,7 +700,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 칸의 뜻은 엔티티와 스키마의 주석이 갖는다. 주석에 없는 것은 아래다.
 
-- 일의 묶음(`work_id` 가 있는 것)은 알림 줄 없이 생기고 항목이 `WORK` 하나다. 자동 turn 을 열 수 없는 일은 실행 없는 `FAILED` 묶음(`last_attempt_error_code` 에 까닭)으로 시작한다([ADR-20261204 / work-result-answer](adr/ADR-20261204-work-result-answer.md)).
+- 일의 묶음(`work_id` 가 있는 것)은 알림 줄 없이 생기고 항목이 `WORK` 하나다. 자동 turn 을 열 수 없는 일은 실행 없는 `FAILED` 묶음(`last_attempt_error_code` 에 까닭)으로 시작한다([ADR-040](adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md)).
 - `items_json` 은 `{"version":1,"items":[{"source":..,"resultKey":..}],"earlierRuns":[..]}` 이고 넣은 순서다. 다시 전달할 때 이 순서로 입력을 만든다. `earlierRuns` 는 다시 전달하기 전 시도들의 실행 번호이고 다시 전달한 묶음에만 있다. 그 시도가 맡긴 일의 결과에서 할 일을 거슬러 찾을 때 쓴다.
 - 화면은 `last_attempt_notice_message_id` 의 줄 아래에 상태와 버튼을 그린다. 알림 줄을 만들지 않은 시도(일의 결과 답)는 비어 있다.
 - 실행 줄 없이 내려간 시도의 오류 코드는 `INTERRUPTED` 다.

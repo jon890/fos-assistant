@@ -7,30 +7,28 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 
 | 식별자 | 제목 | 상태 |
 | --- | --- | --- |
-| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 사용자마다 profile 을 나누되 AI 계정은 가족이 함께 쓴다 | Accepted. 에이전트와 profile 의 관계는 [ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md) 이 정한다. 금액을 계산할 수 없다는 부분은 ADR-004 가 대체한다. AI 계정 함께 쓰기에는 [ADR-20261201 / personal-subscription](../../../docs/adr/ADR-20261201-personal-subscription.md) 이 개인 구독 예외를 둔다(아직 구현하지 않았다) |
+| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 에이전트마다 Hermes profile 을 나누고 AI 계정은 가족이 함께 쓴다 | Accepted |
 | [ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) | Memory 권한은 요청자가 볼 수 있는 항목만 주입해 강제한다 | Accepted. 토큰의 사용자를 먼저 정한다는 부분은 ADR-032 가 대체한다 |
 | [ADR-004](ADR-004-구독제에서도-실행-비용을-api-가격으로-환산해-보인다.md) | 구독제에서도 실행 비용을 API 가격으로 환산해 보인다 | Accepted. 가격표를 배포할 때 복사해 읽기 전용으로 붙인다는 부분은 [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) 가 대체한다. 종료 때 한 번만 계산한다는 것과 실행 전체 입력으로 구간을 고르는 것은 [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) 가 대체한다 |
 | [ADR-008](ADR-008-스트리밍은-보여주기용이고-저장은-실행-결과로-한다.md) | 스트리밍은 보여주기용이고 저장은 실행 결과로 한다 | Accepted |
-| [ADR-010](ADR-010-작업-영역을-제거하고-에이전트가-그-자리를-갖는다.md) | 작업 영역을 제거하고 에이전트가 그 자리를 갖는다 | Accepted |
 | [ADR-011](ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md) | 실행은 시작할 때 기록하고 끝날 때 갱신한다 | Accepted. 기동할 때 남은 줄을 `FAILED` 로 정리한다는 부분은 ADR-061 이 대체한다 |
 | [ADR-012](ADR-012-memory-는-사람이-승인한-것만-남는다.md) | Memory 는 사람이 승인한 것만 남는다 | Accepted. 에이전트별 구분을 기각한 부분은 ADR-053 가 대체한다. `knowledge` 문서에 직접 말한 사실의 예외를 넓히는 부분은 [ADR-20261203 / personal-knowledge](../../../docs/adr/ADR-20261203-personal-knowledge.md) 가 개정한다. 개인 작업 지식의 예외는 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다. 사람 승인 원칙을 없애는 개정은 [ADR-20261204 / memory-auto-save](../../../docs/adr/ADR-20261204-memory-auto-save.md) 가 한다(아직 구현하지 않았다). |
 | [ADR-013](ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md) | 실행 사건은 우리 모델로 정규화해 저장한다 | Accepted. 사건을 스트림에서 옮겨 적는 경로에 한 번에 받는 경로를 더하는 부분은 ADR-090 가 정한다 |
 | [ADR-014](ADR-014-실제-청구액과-환산액을-나눠-적는다.md) | 실제 청구액과 환산액을 나눠 적는다 | Accepted |
 | [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) | Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다 | Accepted. ADR-003 의 조회 방식을 보완. `always_inject` 칸은 ADR-052 이 `retrieval` 로 넓힌다. 짧은 개인 `SEARCH` 항목의 본문을 싣는 예외는 [ADR-20261008 / memory-facts](../../../docs/adr/ADR-20261008-memory-facts.md) 이 둔다. 색인 층을 질문 관련도로 고르는 것은 [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) 이 정한다 |
-| [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사용자 추가는 Control Plane 이 끝까지 한다 | Accepted. 여는 경로를 둘로 한정한다는 서술은 당시의 맥락이다. 첫 로그인은 모델을 읽기 전에 기본 비서를 등록한다 |
-| [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 페르소나는 Hermes 가 갖고 Control Plane 은 화면만 준다 | Accepted. plugin 소유는 ADR-041 이 대체한다 |
+| [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사람을 더하는 일은 Control Plane 이 Hermes 를 HTTP 로 불러 끝까지 한다 | Accepted |
+| [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 에이전트의 성격은 Hermes 의 SOUL.md 에만 두고 데이터베이스에 사본을 두지 않는다 | Accepted |
 | [ADR-020](ADR-020-사진은-공유-디렉터리에-두고-에이전트가-파일로-읽는다.md) | 사진은 공유 디렉터리에 두고 에이전트가 파일로 읽는다 | Accepted. 대화 본문에 사진을 싣지 못한다는 맥락은 [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) 이 바꾼다. 저장 경로는 ADR-091 이 사용자별 디렉터리로 바꾼다 |
 | [ADR-021](ADR-021-중지한-답은-멈춘-자리까지-남긴다.md) | 중지한 답은 멈춘 자리까지 남긴다 | Accepted. ADR-008 에 예외를 둔다 |
 | [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) | 결과물은 사용자의 대화 폴더에 MCP 도구로 쓴다 | Accepted. MCP 토큰이 정한 사용자는 ADR-032 가 대체한다 |
 | [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | Accepted. Control Plane 이 도구를 켤 권한을 판정한다. 연결용 에이전트의 도구 목록과 그 예외 부분은 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 이 대체한다 |
-| [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | MCP 호출의 부모 실행은 profile 플러그인이 서명한 루트 session 으로 찾는다 | Accepted. 부모 잇기를 정한다. 일부는 ADR-032 가 대체한다. 하위 에이전트 session 의 주인은 ADR-037 이 정한다 |
-| [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 profile 을 증명하고 실제 사용자는 부모 실행에서 정한다 | Accepted. ADR-003, ADR-028 의 요청자 판정과 ADR-031 의 일부를 대체한다. 하위 에이전트 session 의 요청자는 ADR-037 이 대체한다 |
-| [ADR-033](ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md) | 사용자가 에이전트를 만들고, 공개해도 만든 사람이 관리한다 | Accepted. 연결용 에이전트의 일반 편집 권한은 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 이 대체한다. 지운 에이전트의 행을 남긴다는 부분은 [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) 가 7일 뒤에 한해 대체한다 |
+| [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | 어느 실행이 MCP 도구를 불렀는지는 profile plugin 이 서명한 값으로 찾는다 | Accepted |
+| [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 어느 profile 인지만 증명하고 사용자는 도구를 부른 실행에서 정한다 | Accepted |
 | [ADR-034](ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) | 올린 스킬은 Control Plane 이 버전 디렉터리에 쓰고 Hermes 는 읽기만 한다 | Accepted. 스크립트를 받지 않는다는 부분은 [ADR-20261009 / skill-package](../../../docs/adr/ADR-20261009-skill-package.md) 가 대체한다 |
 | [ADR-035](ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) | 대화창의 스킬 커맨드는 Control Plane 이 해석해 Hermes 에 넘긴다 | Accepted |
-| [ADR-036](ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md) | 추천 질문은 사용자의 대화 이력으로 모델이 만들고 메모리에만 둔다 | Accepted. 에이전트의 한 줄 소개를 없앤 부분은 [ADR-20261110 / agent-introduction](../../../docs/adr/ADR-20261110-agent-introduction.md) 이 대체한다 |
-| [ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) | Hermes 하위 에이전트 session 의 주인은 만들 때 등록한 줄로 정한다 | Accepted. ADR-031, ADR-032 의 하위 에이전트 session 판정을 대체한다 |
-| [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 위임 결과는 Control Plane 이 부모 대화의 다음 turn 을 열어 전한다 | Accepted. "부모는 맡긴 뒤 기다리지 않는다" 는 대화 turn 의 맡김에서 [ADR-20261121 / delegate-wait](ADR-20261121-delegate-wait.md) 가 대체한다. "연속 상한" 행은 [ADR-20261201 / browser-approval-wake](ADR-20261201-browser-approval-wake.md) 가 일부 대체한다. 하위 작업 결과는 [ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md) 가 일 단위로 부분 대체한다 |
+| [ADR-036](ADR-036-추천-질문은-사용자의-대화-이력으로-모델이-만들고-메모리에만-둔다.md) | 추천 질문은 사용자의 대화 이력으로 모델이 만들고 메모리에만 둔다 | Accepted. 에이전트의 한 줄 소개를 없앤 부분은 [에이전트 소개의 정한 규칙](../../../docs/features/agent/agent-team/README.md#정한-규칙) 이 대체한다 |
+| [ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) | Hermes 하위 에이전트가 누구의 것인지는 만들 때 등록해 정한다 | Accepted |
+| [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 맡긴 일의 결과는 정한 시간까지 기다려 같은 답에 주고 늦으면 다음 turn 을 열어 전한다 | Accepted |
 | [ADR-046](ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md) | 운영 비밀은 operator_env 와 다른 칸으로 선언하고 자식 MCP 프로세스에만 넣는다 | Accepted. 플러그인 선언에 칸을 더한다. 지금은 그 칸을 거절한다 |
 | [ADR-047](ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) | 도구 내용은 비밀값과 UUID를 가린 뒤 중계하고 저장한다 | Accepted. ADR-038의 관리자 원문 보기를 가린 값으로 바꾼다 |
 | [ADR-049](ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) | 커넥터 도구 호출은 profile plugin 의 hook 이 Control Plane 에 물어 판정한다 | Accepted. 플러그인 선언에 도구 정책을 더한다. 연결용 profile 의 코드 실행 경로 부분은 [ADR-20261204 / connector-binding](../../../docs/adr/ADR-20261204-connector-binding.md) 가 대체한다 |
@@ -53,7 +51,7 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261007 / test-context-base](ADR-20261007-test-context-base.md) | backend 통합 테스트는 Spring 컨텍스트 하나를 함께 쓰고, 설정과 test double 은 테스트마다 바꿔 끼운다 | Accepted |
 | [ADR-20261008 / conversation-purge](ADR-20261008-conversation-purge.md) | 지운 대화는 정리 작업이 본문과 Hermes session 까지 지우고, 대화 줄과 실행 줄은 본문 없이 남긴다 | Accepted. `backend/docs/data-schema.md` 의 「대화를 지워도 메시지와 Hermes session 은 남긴다」 를 바꾼다 |
 | [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) | 사용자 본문은 서버 KEK 로 감싼 사용자별 데이터 key 로 저장할 때 암호화하고, 대화 메시지부터 적용한다 | Accepted. KEK 교체 때 다시 감싸는 대상에 `server_secret` 을 [ADR-20261120 / server-secret](../../../docs/adr/ADR-20261120-server-secret.md) 이 더한다 |
-| [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) | 지운 에이전트는 7일 뒤 정리 작업이 행을 지우고, 설정과 권한은 함께 지우되 대화와 실행과 승인 이력은 남긴다 | Accepted. ADR-033 이 기각한 「지우면 에이전트 행도 지운다」 를 7일 뒤에 한해 뒤집는다 |
+| [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) | 지운 에이전트는 7일 뒤 정리 작업이 데이터베이스에서 지운다 | Accepted |
 | [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) | 사진마다 줄인 사본 파일을 원본 옆에 두고, 이번 메시지의 사진은 그 사본을 실행 입력에 직접 넣는다 | Accepted. ADR-020 의 "대화 본문에 사진을 실을 수 없다" 를 바꾼다 |
 | [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일 작업 전에 커밋한다 | Accepted |
 | [ADR-20261013 / financial-digest-key-rotation](ADR-20261013-financial-digest-key-rotation.md) | 금융 해시 key 를 바꾸면 이전 key 로 만든 열린 줄이 끝날 때까지 금융 실행을 막는다 | Accepted 하루 합계의 key 교체 처리는 [ADR-20261201 / financial-no-limits](../../../docs/adr/ADR-20261201-financial-no-limits.md) 가 대체했다. |
@@ -62,10 +60,9 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) | 기능은 하위 기능과 역할 두 축으로 나누고 관리자 전용 화면은 admin 으로 모은다 | Accepted. [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) 의 최상위 층 순서를 보완한다 |
 | [ADR-20261016 / jpa-auditing-base](ADR-20261016-jpa-auditing-base.md) | 저장 시각은 공통 base에서 기록하고 업무 시각은 명시적으로 전달한다 | Accepted |
 | [ADR-20261016 / task-schedule-columns](ADR-20261016-task-schedule-columns.md) | 예약 작업의 일정은 작업 본체의 현재값으로 둔다 | Accepted. ADR-077의 일정 저장과 유일 제약 키, 행 잠금을 대체한다 |
-| [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 관리자가 끈 사용자를 "정리 예약" 하면 30일 뒤 정리 작업이 그 사용자의 데이터를 지우고, 그룹 공유 데이터는 관리자에게 넘긴다 | Accepted. 세 단계 모두 구현했다. purge 분류의 "USER 는 물리 삭제 경로가 없다" 를 바꿨다 |
+| [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 꺼진 사용자의 데이터는 관리자가 예약하고 30일 뒤에 지운다 | Accepted |
 | [ADR-20261103 / memory-encryption](ADR-20261103-memory-encryption.md) | 모든 기억의 제목과 본문을 주인의 데이터 key 로 암호화하고, 그룹 key 를 `user_data_key` 의 줄로 둔다 | Accepted. [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) 에 그룹 데이터 key 를 더한다. 남긴 평문 해시는 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 HMAC 으로 바꾼다. 서비스 공용 범위의 평문은 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다 |
 | [ADR-20261120 / agent-service-writes](ADR-20261120-agent-service-writes.md) | 에이전트는 되돌릴 수 있는 서비스 쓰기를 바로 하고 지우기는 승인 카드로 미루며, 사람이 없는 실행에도 같게 연다 | Accepted. ADR-082 의 살펴보기 쓰기 스위치를 서비스 쓰기 도구에도 쓴다 |
-| [ADR-20261121 / delegate-wait](ADR-20261121-delegate-wait.md) | 대화 turn 이 맡긴 일은 Control Plane 이 정한 시간까지 기다려 같은 답에 돌려준다 | Accepted. ADR-040 의 "부모는 맡긴 뒤 기다리지 않는다" 를 대화 turn 의 루트가 바로 맡긴 위임에서 대체한다. 맡긴 답의 기다림은 큰 작업 카드 설계가 일 단위로 부분 대체한다 |
 | [ADR-20261201 / browser-approval-wake](ADR-20261201-browser-approval-wake.md) | 사람이 연 흐름에서 승인한 브라우저 승인 카드의 결과는 자동 turn 으로 전하고, 그 승인이 연속 상한을 새로 센다 | Accepted. ADR-040 의 「연속 상한」 행에 승인 때 새로 세는 계기를 더한다 |
 | [ADR-20261201 / browser-write-approval](ADR-20261201-browser-write-approval.md) | "내 브라우저" 범용 도구는 쓰기 단계만 승인 카드로 받고, 쓰기인지는 요소의 성질로 정한다 | Accepted. [ADR-20261128 / agent-browser](../../../docs/adr/ADR-20261128-agent-browser.md) 의 "탭이나 화면을 바꾸는 동작은 늘 승인 카드" 와 ADR-080 의 브라우저 예외를 일부 대체한다. 아직 구현하지 않았다 |
 | [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) | models.dev 가격표는 Control Plane 이 하루 한 번 받아 쓸 수 있는 디렉터리의 파일로 바꾼다 | Accepted. ADR-004 의 「배포할 때 복사해 읽기 전용으로 붙인다」 를 대체한다 |
@@ -74,7 +71,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 받지 않기는 DB 의 한 줄과 실행을 여는 세 갈래의 검사로 지킨다 | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오와 묶음 평가는 Control Plane의 실행 슬롯 하나를 공유한다 | Accepted. 아직 구현하지 않았다 |
 | [ADR-20261203 / unattended-check-pacing](ADR-20261203-unattended-check-pacing.md) | 무인 살펴보기는 하루 3번 알리면 그날 멈추고, 조용한 시간에는 다음 브리핑 입력으로 넘기며, 사람의 turn 이 도는 동안 시작하지 않는다 | Accepted. 아직 구현하지 않았다. [ADR-20261105 / event-watch](../../../docs/adr/ADR-20261105-event-watch.md) 의 밤사이 묶음 알림과 ADR-085 의 조용한 시간 규칙을 개정하고 [ADR-20261130 / morning-briefing](../../../docs/adr/ADR-20261130-morning-briefing.md) 의 입력을 넓힌다 |
-| [ADR-20261204 / agent-profile-binding](ADR-20261204-agent-profile-binding.md) | 대화는 에이전트가 가리키는 Hermes profile에서 실행한다 | Accepted |
 | [ADR-20261204 / connector-generic-connection](ADR-20261204-connector-generic-connection.md) | Control Plane 은 플러그인 연결을 공통 흐름으로 처리한다 | Accepted |
 | [ADR-20261204 / connector-setup-probes](ADR-20261204-connector-setup-probes.md) | 연결 확인과 입력 선택지에는 승인 없는 읽기 도구만 쓴다 | Accepted |
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 저장하지 않고 네 기록을 읽어 새 최상위 패키지 finishedwork 가 모은다 | Accepted |
@@ -83,7 +79,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / media-observation-retention](ADR-20261204-media-observation-retention.md) | 사진 관찰은 원본 첨부의 수명을 따른다 | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 저장 요청마다 불변 revision으로 남긴다 | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |
-| [ADR-20261204 / work-result-answer](ADR-20261204-work-result-answer.md) | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 알림 줄 없는 결과 답 하나로 전한다 | Accepted. ADR-040 의 깨우기를 하위 작업에서, ADR-075 의 "묶음은 알림 줄과 함께 생긴다" 를 일 묶음에서 부분 대체한다 |
 | [ADR-20261205 / browser-turn](ADR-20261205-browser-turn.md) | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | Accepted. [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) 의 4자리에 브라우저 대기를 세지 않는 상태를 더한다. 로그인 5분과 "사람은 줄 밖" 은 [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md) 가 개정한다 |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | Accepted. ADR-026 을 맡은 실행에서 부분 대체한다. 질문 저장과 이어 가기는 구현했고 질문을 올리는 도구는 아직 켜지 않았다 |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |

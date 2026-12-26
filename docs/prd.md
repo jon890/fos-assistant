@@ -130,7 +130,7 @@
 - **비밀값을 데이터베이스에 원문으로 넣지 않는다.** 서버 비밀값은 KEK 로 감싸 `server_secret` 에 두고, KEK 는 운영 서버의 파일에 둔다. profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽에 있다([ADR-20261120 / server-secret](adr/ADR-20261120-server-secret.md), [`code-architecture.md`](code-architecture.md) 의 「비밀값을 두는 곳」).
 - **대화를 담는 별도의 작업 영역을 두지 않는다.** 그 자리는 에이전트가 갖는다.
   한 번 만들었다가 지웠다.
-  근거는 [ADR-010](../backend/docs/adr/ADR-010-작업-영역을-제거하고-에이전트가-그-자리를-갖는다.md) 에 있다.
+  근거는 [에이전트의 정한 규칙](features/agent/agent-skill/README.md#정한-규칙) 에 있다.
 - **운영 절차를 이 저장소가 갖지 않는다.** 배포와 profile 설정은 `fos-home-infra` 가 갖는다.
 - **성공을 수치로 정하지 않는다.** 쓰는 사람이 하나라 표본이 되지 않는다.
   위 표의 「무엇으로 확인한다」 가 그 자리를 대신한다.

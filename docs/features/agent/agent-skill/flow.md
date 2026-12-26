@@ -63,7 +63,7 @@ flowchart TD
 
 ## 요구
 
-- 모든 사용자가 화면에서 자기 에이전트를 만들고, 성격과 도구와 스킬을 고치고, 그룹에 공개하거나 지운다. 승인 절차는 없다. 공개해도 만든 사람이 주인이다([ADR-033](../../../../backend/docs/adr/ADR-033-사용자가-에이전트를-만들고-공개해도-만든-사람이-관리한다.md)).
+- 모든 사용자가 화면에서 자기 에이전트를 만들고, 성격과 도구와 스킬을 고치고, 그룹에 공개하거나 지운다. 승인 절차는 없다. 공개해도 만든 사람이 주인이다([에이전트의 정한 규칙](README.md#정한-규칙)).
 - 볼 수 없는 에이전트는 없는 에이전트와 같은 응답을 준다. `code` 를 훑어 남의 에이전트가 있는지 알아낼 수 없게 한다.
 - 주인은 주인 등급의 도구만 바꾼다. `ADMIN` 은 모든 등급을 바꾼다. 관리자 등급의 도구를 주인이 요청하는 경로는 없다([ADR-20261202 / table-drop-steps](../../../../backend/docs/adr/ADR-20261202-table-drop-steps.md) 의 D5).
 - 에이전트는 Control Plane MCP 의 `agent_list`, `agent_delegate`, `agent_delegate_steps`, `agent_status`, `agent_stop` 으로 다른 에이전트에게 일을 맡기고, 맡은 에이전트는 `agent_report` 로 결과를 보고한다. Control Plane 은 무엇을 할지 정하지 않고 경계만 검사한다([ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md)).
@@ -263,7 +263,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 
 - `agent_delegate` 의 `wait: false` 는 실행 번호를 바로 돌려준다. 끝난 결과는 다음 답으로 전한다.
 - `agent_delegate` 의 선택 인자 `title`(30자까지)은 맡긴 일 카드에 보일 작업 이름이다. 맡긴 실행 줄의 `task_title` 에 한 번만 적고, 없으면 카드는 맡은 에이전트 이름을 보인다.
-- `agent_delegate` 는 대화 turn 의 루트가 맡기면 그 답 안에서 상한(`assistant.delegation.delegate-wait-max`, 0 이면 기다리지 않음)까지 결과를 기다린다. 끝나면 `agent_status` 와 같은 모양으로 결과를 주고 전했다고 적는다. 끝나지 않았거나 손자 위임, 먼저 살펴보기면 실행 번호와 `RUNNING`(끝나지 않았으면 짧게 답을 끝내라는 `note`)을 주고, 끝난 결과는 아래 "위임 결과가 도착했을 때" 로 다음 turn 에 전한다. 한 답 안의 상한은 처음 기다리기 시작한 때부터 세고 같은 답의 맡김은 차례로 기다린다. 사용자가 그 답을 중지하면 곧 풀리고 전했다고 적지 않는다([ADR-20261121 / delegate-wait](../../../../backend/docs/adr/ADR-20261121-delegate-wait.md), `DelegationWaiter`)
+- `agent_delegate` 는 대화 turn 의 루트가 맡기면 그 답 안에서 상한(`assistant.delegation.delegate-wait-max`, 0 이면 기다리지 않음)까지 결과를 기다린다. 끝나면 `agent_status` 와 같은 모양으로 결과를 주고 전했다고 적는다. 끝나지 않았거나 손자 위임, 먼저 살펴보기면 실행 번호와 `RUNNING`(끝나지 않았으면 짧게 답을 끝내라는 `note`)을 주고, 끝난 결과는 아래 "위임 결과가 도착했을 때" 로 다음 turn 에 전한다. 한 답 안의 상한은 처음 기다리기 시작한 때부터 세고 같은 답의 맡김은 차례로 기다린다. 사용자가 그 답을 중지하면 곧 풀리고 전했다고 적지 않는다([ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md), `DelegationWaiter`)
 - 사람이 있는 대화 turn 과 결과 답의 루트가 맡기면 위 맡김 대신 일(하위 작업 묶음)을 만든다. `agent_delegate` 는 하위 작업 하나인 일을, `agent_delegate_steps` 는 결과가 하나로 모이는 일의 하위 작업 목록(1~8개, `after`, `replaces`, 선택 `work_id`)을 한 번에 저장하고 응답에 `work_id` 와 `subtask_id` 를 준다. 새 일을 맡길 때 선택 인자 `title` 이 카드 맨 위에 보일 일 이름이고, `work_id` 로 더하는 줄은 첫 줄의 이름을 쓴다. 맡긴 답은 그 일의 모든 하위 작업이 끝나거나 어느 하나가 사람 손을 기다릴 때까지 같은 상한으로 기다린다. `agent_status` 는 `work_id` 나 인자 없이(열린 일 목록), `agent_stop` 은 `subtask_id` 로도 부른다. 하위 작업 실행 안의 맡김, 먼저 살펴보기와 예약 작업의 맡김은 이 절의 맡김 그대로다. 규칙은 [큰 작업 카드 설계](../multi-task-card/design.md) 의 "맡기는 도구" 가 갖는다
 - 로그인이 필요할 수 있는 일도 로그인을 먼저 확인하지 않고 바로 맡긴다. 하위 작업이 로그인 화면을 만났을 때 판단하고, 사람이 필요하면 큰 작업 카드의 그 줄에 로그인 카드를 띄운다([일마다 브라우저 설계](../../browser/browser-per-subtask/design.md))
 - 계획 카드 설정(`assistant.delegation.plan-preview`)이 켜지면 `agent_delegate_steps` 가 `preview`, `questions`, `known` 과 단계의 `summary` 를 받는다. `preview` 로 부르면 일을 시작하지 않는 계획(줄 상태 `PLANNED`)으로 저장하고 기다리지 않으며, 단계의 `agent_code` 를 비우면 계획을 만든 turn 의 에이전트가 맡는다. 같은 `work_id` 와 `preview` 로 부르면 그 계획을 통째로 고친다. 시작하지 않은 계획에 `preview` 없는 `work_id` 더하기와 `replaces` 는 `PLAN_NOT_STARTED` 로 거절한다. `agent_stop` 은 `work_id` 로 일 전체를 그만두고, 시작하지 않은 계획이면 접는다. 설정이 꺼져 있으면 이 인자들은 인자 오류다. 규칙은 [계획 카드 설계](../plan-preview/design.md) 의 "계획 만들기", "계획 고치기", "계획을 지키는 검사" 가 갖는다

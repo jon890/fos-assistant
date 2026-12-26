@@ -137,7 +137,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내
 
 ### 응답
 
-`ExecutionEventView` 에 `errorType`, `errorSummary`, `toolCallId` 를 더한다. 앞의 둘은 `InternalValuePolicy` 를 따르므로 관리자는 관리자 실행 상세뿐 아니라 자기 대화의 「자세히 보기」 에서도 본다(ADR-063 과 같은 규칙). `toolCallId` 는 Hermes 가 붙인 불투명한 번호라 모두에게 넣고, 화면이 같은 이름의 병렬 도구를 바른 짝으로 묶는 데만 쓴다.
+`ExecutionEventView` 에 `errorType`, `errorSummary`, `toolCallId` 를 더한다. 앞의 둘은 `InternalValuePolicy` 를 따르므로 관리자는 관리자 실행 상세뿐 아니라 자기 대화의 「자세히 보기」 에서도 본다([관리자 영역의 정한 규칙](../../platform/users/README.md#정한-규칙) 과 같은 규칙). `toolCallId` 는 Hermes 가 붙인 불투명한 번호라 모두에게 넣고, 화면이 같은 이름의 병렬 도구를 바른 짝으로 묶는 데만 쓴다.
 대화 스트림(`ChatEvent.tool`)은 바꾸지 않는다. 대화의 작업 과정은 지금처럼 걸린 시간과 실패만 그린다. 같은 이름의 병렬 도구가 순서를 바꿔 끝나면 작업 과정 블록의 시간이 서로 바뀌어 보일 수 있다. 대화 스트림에 호출 번호를 더하는 일은 PR2 가 한다.
 
 ## 실패와 일관성
