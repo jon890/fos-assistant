@@ -440,7 +440,18 @@ class McpBrowserSimpleAuthRequestToolTest {
 
         String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
 
-        assertThat(description).contains("회원 가입, 상담 신청, 이벤트 응모", "문자로 받은 번호를 넣는 휴대폰 본인확인", "결제 화면에는 부르지 않는다", "type identity", "type payment");
+        assertThat(description).contains("회원 가입, 상담 신청, 이벤트 응모", "문자로 받은 번호를 넣는 휴대폰 본인확인", "결제 화면에는 부르지 않는다", "type identity");
+    }
+
+
+    @Test
+    @DisplayName("도구 설명은 결제 단추를 누르기 전의 화면을 넘기기 도구가 거절하는 길로 보내지 않고, 화면 조작 도구의 넘기기로 안내한다")
+    void descriptionSendsPaymentScreenToWorkingTool() {
+        McpBrowserSimpleAuthRequestTool tool = new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul"));
+
+        String description = JSON.valueToTree(tool.definitions().get(0)).path("description").asString();
+
+        assertThat(description).contains("결제 단추를 누르기 전의 결제 화면은 browser_page_act 의 handoff_required", "type payment, stage VERIFY").doesNotContain("결제 화면은 type payment 로");
     }
 
 

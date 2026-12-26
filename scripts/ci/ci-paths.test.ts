@@ -146,6 +146,16 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
   );
 });
 
+test("모의 가게와 그 workflow 는 CI 의 무거운 job 을 돌리지 않는다", () => {
+  assert.deepEqual(
+    running([
+      ".github/workflows/mock-store.yml",
+      "infra/local/mock-store/check-screens.ts",
+    ]),
+    [],
+  );
+});
+
 test("지시문의 사본과 변경 파일은 서버의 입력이고 그 README 는 아니다", () => {
   for (const file of [
     "instructions/connected-facts.md",
@@ -884,7 +894,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
   );
   assert.ok(
     changes.includes(
-      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)", "large=\\(any(.labels[]; .name == "규모:큼"))"'`,
+      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)", "size=\\([.labels[].name | select(startswith("size/") or . == "규모:큼")] | join(","))"'`,
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
@@ -1834,7 +1844,7 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   const size =
     changes.split(/^ {6}- /m).find((step) => step.includes("id: size\n")) ??
     assert.fail("크기를 재는 단계가 없다");
-  // 깊이 2 로 받은 merge 커밋에서 비교하고, 기준을 넘은 PR 만 이력을 더 받는다. 재지 못하거나 늘어져도 다른 job 을 막지 않는다.
+  // 깊이 2 로 받은 merge 커밋에서 비교하고, D 인 PR 만 이력을 더 받는다. 재지 못하거나 늘어져도 다른 job 을 막지 않는다.
   assert.match(size, /run: node scripts\/pr\/pr-size\.mjs HEAD\^1 HEAD\n/);
   assert.match(size, /continue-on-error: true/);
   assert.match(size, /timeout-minutes: 1\n/);
@@ -1848,16 +1858,17 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   const condition = /^ {4}if: >-\n {6}\$\{\{ ([\s\S]+?) \}\}\n/m.exec(
     label,
   )![1];
-  const runs = (large: string, labeled: string, fork = false) =>
+  const runs = (grade: string, labeled: string, fork = false) =>
     new Function(
       "outputs",
       "github",
       "cancelled",
+      "format",
       `return ${condition
-        .replaceAll("needs.changes.outputs.pr-large-label", "outputs.labeled")
-        .replaceAll("needs.changes.outputs.pr-large", "outputs.large")};`,
+        .replaceAll("needs.changes.outputs.pr-size-labels", "outputs.labeled")
+        .replaceAll("needs.changes.outputs.pr-size", "outputs.grade")};`,
     )(
-      { large, labeled },
+      { grade, labeled },
       {
         repository: "o/r",
         event: {
@@ -1867,15 +1878,16 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
         },
       },
       () => false,
+      (text: string, value: string) => text.replace("{0}", value),
     );
-  assert.equal(runs("true", "false"), true);
-  assert.equal(runs("false", "true"), true);
-  assert.equal(runs("true", "true"), false);
-  assert.equal(runs("false", "false"), false);
-  // 라벨을 조회하지 못했으면 job 이 직접 확인한다. 크기를 재지 못했거나 포크, PR 밖이면 돌지 않는다.
-  assert.equal(runs("false", ""), true);
-  assert.equal(runs("", "true"), false);
-  assert.equal(runs("true", "false", true), false);
+  assert.equal(runs("D", ""), true);
+  assert.equal(runs("B", "size/C"), true);
+  assert.equal(runs("D", "size/D"), false);
+  // 옛 라벨이나 앞 등급이 함께 남아 있으면 돌아서 뗀다.
+  assert.equal(runs("D", "규모:큼,size/D"), true);
+  // 크기를 재지 못했거나 포크, PR 밖이면 돌지 않는다.
+  assert.equal(runs("", "size/A"), false);
+  assert.equal(runs("D", "", true), false);
   assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
 });
 
