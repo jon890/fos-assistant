@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.json.JsonMapper;
 
 class BriefingConnectionsTest {
+    private static final Instant REVISION = Instant.parse("2026-12-25T00:00:00Z");
+
     private final ConnectorVerifier verifier = mock(ConnectorVerifier.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ConnectorConnection connection = mock(ConnectorConnection.class);
@@ -35,6 +38,7 @@ class BriefingConnectionsTest {
     @BeforeEach
     void setUp() {
         when(connection.id()).thenReturn(7L);
+        when(connection.updatedAt()).thenReturn(REVISION);
     }
 
 
@@ -45,7 +49,7 @@ class BriefingConnectionsTest {
 
         assertThat(connections.call(connection, manifest)).isSameAs(lines);
 
-        verify(events).publishEvent(new ConnectionUsed(7L));
+        verify(events).publishEvent(new ConnectionUsed(7L, REVISION));
     }
 
 
