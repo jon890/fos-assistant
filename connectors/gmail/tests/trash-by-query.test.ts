@@ -13,6 +13,8 @@ import {
 const NAME = "trash_messages_by_query";
 const BATCH = "/gmail/messages/batchModify";
 const QUERY = "category:promotions older_than:1y";
+/** 서버가 이미 휴지통이나 스팸에 있는 메일을 빼고 부르는 검색식이다. */
+const SCOPED = `(${QUERY}) -in:trash -in:spam`;
 
 interface Mail {
   id: string;
@@ -37,9 +39,10 @@ function setup(mailbox: Mail[], pageSize = 500) {
     const q = request.query.get("q") ?? "";
     const label = request.query.get("labelIds");
     const sender = / from:(\S+)$/.exec(q)?.[1];
-    expect(q).toBe(sender ? `(${QUERY}) from:${sender}` : QUERY);
+    expect(q).toBe(sender ? `${SCOPED} from:${sender}` : SCOPED);
     const found = mailbox.filter(
       (mail) =>
+        !mail.labels?.some((name) => name === "TRASH" || name === "SPAM") &&
         (!label || mail.labels?.includes(label)) &&
         (!sender || mail.from.toLowerCase().includes(sender)),
     );
@@ -218,7 +221,7 @@ describe("검색식으로 휴지통에 옮기기", () => {
     }
   });
 
-  test("별표, 중요, 보낸 메일, 임시보관 메일과 이미 휴지통이나 스팸에 있는 메일은 빼고 뺀 수를 돌려준다", async () => {
+  test("별표, 중요, 보낸 메일, 임시보관 메일은 빼고 뺀 수를 돌려주며, 이미 휴지통이나 스팸에 있는 메일은 세지 않는다", async () => {
     const mailbox = mails(8);
     mailbox[1]!.labels = ["STARRED", "IMPORTANT"];
     mailbox[2]!.labels = ["IMPORTANT"];
@@ -231,20 +234,18 @@ describe("검색식으로 휴지통에 옮기기", () => {
       await withMcp(server, async (client) => {
         const { body } = await tool(client, NAME, {
           query: QUERY,
-          expected_count: "8",
+          expected_count: "6",
         });
         expect(body).toMatchObject({
           complete: true,
           count: 2,
-          matched_count: 8,
-          skipped_count: 6,
+          matched_count: 6,
+          skipped_count: 4,
           skipped_by_label: {
             STARRED: 1,
             IMPORTANT: 1,
             SENT: 1,
             DRAFT: 1,
-            TRASH: 1,
-            SPAM: 1,
           },
           senders: [{ address: "shop@example.com", count: 2 }],
           message_ids: "m0,m7",
@@ -273,6 +274,52 @@ describe("검색식으로 휴지통에 옮기기", () => {
         });
       });
       expect(batches(fake)).toHaveLength(0);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test.each([
+    ["500통을 넘어도 센 메일과 겹치는 것만 뺀다", 600, true],
+    ["읽는 상한을 넘으면 옮기지 않고 까닭을 답한다", 5_600, false],
+  ])("라벨 조회가 %s", async (_, labeled, moves) => {
+    const { fake, server } = setup(mails(3));
+    const list = fake.routes.get("GET /gmail/messages")!;
+    fake.routes.set("GET /gmail/messages", (request) => {
+      if (request.query.get("labelIds") !== "STARRED")
+        return typeof list === "function" ? list(request) : list;
+      const start = Number(request.query.get("pageToken") ?? 0);
+      const end = Math.min(start + 500, labeled);
+      return json({
+        // 마지막 한 통만 센 메일이고 나머지는 검색 결과에 없던 메일이다.
+        messages: Array.from({ length: end - start }, (_, index) => ({
+          id: start + index === labeled - 1 ? "m1" : `x${start + index}`,
+        })),
+        ...(end < labeled ? { nextPageToken: String(end) } : {}),
+      });
+    });
+    try {
+      await withMcp(server, async (client) => {
+        const { result, body } = await tool(client, NAME, {
+          query: QUERY,
+          expected_count: "3",
+        });
+        expect(result.isError).toBeFalsy();
+        if (moves)
+          expect(body).toMatchObject({
+            moved: true,
+            count: 2,
+            skipped_by_label: { STARRED: 1 },
+            message_ids: "m0,m2",
+          });
+        else
+          expect(body).toEqual({
+            moved: false,
+            reason: "label_scan_limit",
+            matched_count: 3,
+          });
+      });
+      expect(batches(fake)).toHaveLength(moves ? 1 : 0);
     } finally {
       fake.stop();
     }

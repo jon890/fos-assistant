@@ -5,19 +5,17 @@ import { GmailError, id, logFailure, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "./tool-registration.ts";
 import { header, labels } from "./message.ts";
-import {
-  collectMessageIds,
-  listMessageIds,
-  QUERY_MAX_MESSAGES,
-} from "./query-targets.ts";
+import { collectMessageIds, QUERY_MAX_MESSAGES } from "./query-targets.ts";
 
 /** 한 번에 옮기는 메일 수의 상한이다. 검색 한 쪽(`search_messages` 의 최대 25건)과 같다. */
 export const TRASH_MAX_MESSAGES = 25;
 
 /** 많은 메일을 옮길 때 Gmail 요청 하나에 담는 수다. 중간에 실패해도 앞 묶음이 옮겨진 것은 확실히 안다. */
 const MOVE_BATCH_SIZE = 100;
-/** 검색식에 걸려도 옮기지 않는 메일의 라벨이다. 이미 휴지통이나 스팸에 있는 메일도 묶음을 되살릴 때 섞이지 않게 뺀다. */
-const KEPT_LABELS = ["STARRED", "IMPORTANT", "SENT", "DRAFT", "TRASH", "SPAM"];
+/** 검색식에 걸려도 옮기지 않는 메일의 라벨이다. */
+const KEPT_LABELS = ["STARRED", "IMPORTANT", "SENT", "DRAFT"];
+/** 라벨 하나에서 읽는 메일 수의 상한이다. 넘으면 뺄 메일을 다 가리지 못한 것이라 아무것도 옮기지 않는다. */
+const LABEL_SCAN_MAX = 5_000;
 /** 결과에 넣는 제목 수와, 수를 세는 보낸 사람 수의 상한이다. */
 const SAMPLE_SUBJECTS = 5;
 const SENDERS_MAX = 30;
@@ -136,7 +134,7 @@ async function moveInBatches(
   return { moved: ids, unconfirmed: [], untouched: [] };
 }
 
-/** 옮기지 않을 메일을 라벨마다 목록 조회로 가린다. 메일을 하나씩 읽으면 500통에서 Gmail 의 분당 사용자 한도를 넘는다. */
+/** 옮기지 않을 메일을 라벨마다 목록 조회로 가린다. 메일을 하나씩 읽으면 500통에서 Gmail 의 분당 사용자 한도를 넘는다. 읽는 상한을 넘으면 `undefined` 다. */
 async function keptMessages(
   gmail: Gmail,
   query: string,
@@ -147,9 +145,17 @@ async function keptMessages(
   const kept = new Set<string>();
   const byLabel: Record<string, number> = {};
   for (const label of KEPT_LABELS) {
-    const found = (
-      await listMessageIds(gmail, query, accessToken, label)
-    ).filter((messageId) => matched.has(messageId) && !kept.has(messageId));
+    const { ids: labeled, more } = await collectMessageIds(
+      gmail,
+      query,
+      accessToken,
+      label,
+      LABEL_SCAN_MAX,
+    );
+    if (more) return undefined;
+    const found = labeled.filter(
+      (messageId) => matched.has(messageId) && !kept.has(messageId),
+    );
     for (const messageId of found) kept.add(messageId);
     if (found.length) byLabel[label] = found.length;
   }
@@ -201,9 +207,9 @@ async function describeTargets(
     const address = (/<([^<>]+)>$/.exec(from)?.[1] ?? from).toLowerCase();
     if (!ADDRESS.test(address)) continue;
     senders.set(messageId, address);
-    const same = await listMessageIds(
+    const { ids: same } = await collectMessageIds(
       gmail,
-      `(${query}) from:${address}`,
+      `${query} from:${address}`,
       accessToken,
     );
     for (const other of same)
@@ -235,9 +241,13 @@ async function trashByQuery(
   gmail: Gmail,
   input: { query: string; expected_count: string },
 ) {
-  const { query } = input;
-  if (!query.trim() || !/^(?:0|[1-9][0-9]{0,5})$/.test(input.expected_count))
+  if (
+    !input.query.trim() ||
+    !/^(?:0|[1-9][0-9]{0,5})$/.test(input.expected_count)
+  )
     throw new GmailError("GMAIL_INVALID_INPUT");
+  // 이미 휴지통이나 스팸에 있는 메일은 묶음을 되살릴 때 섞이지 않게 처음부터 세지 않는다.
+  const query = `(${input.query}) -in:trash -in:spam`;
   const expected = Number(input.expected_count);
   const accessToken = await gmail.token();
   const { ids: matched, more } = await collectMessageIds(
@@ -260,12 +270,14 @@ async function trashByQuery(
       over_limit: overLimit,
       max_count: QUERY_MAX_MESSAGES,
     };
-  const { kept, byLabel } = await keptMessages(
-    gmail,
-    query,
-    matched,
-    accessToken,
-  );
+  const keptResult = await keptMessages(gmail, query, matched, accessToken);
+  if (!keptResult)
+    return {
+      moved: false,
+      reason: "label_scan_limit",
+      matched_count: matched.length,
+    };
+  const { kept, byLabel } = keptResult;
   const ids = matched.filter((messageId) => !kept.has(messageId));
   if (!ids.length)
     return {

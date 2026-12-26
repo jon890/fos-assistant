@@ -23,13 +23,14 @@ export function expectedCount(input: {
 
 /**
  * 검색식에 맞는 메일 번호를 모든 쪽에서 모은다. `labelId` 를 주면 그 라벨이 붙은 메일만 모은다.
- * 상한을 넘으면 거기서 멈춘다. 이때 뒤쪽이 더 있으면 `more` 가 참이고 `ids` 는 전체가 아니다.
+ * 상한(`limit`)을 넘으면 거기서 멈춘다. 이때 뒤쪽이 더 있으면 `more` 가 참이고 `ids` 는 전체가 아니다.
  */
 export async function collectMessageIds(
   gmail: Gmail,
   query: string,
   accessToken: string,
   labelId?: string,
+  limit = QUERY_MAX_MESSAGES,
 ) {
   const ids: string[] = [];
   const seenIds = new Set<string>();
@@ -67,7 +68,7 @@ export async function collectMessageIds(
     }
     pageToken =
       typeof listed.nextPageToken === "string" ? listed.nextPageToken : "";
-    if (ids.length > QUERY_MAX_MESSAGES) break;
+    if (ids.length > limit) break;
   } while (pageToken);
   return { ids, more: Boolean(pageToken) };
 }
