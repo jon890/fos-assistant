@@ -352,7 +352,7 @@
     "act.result.message": "browser_page_read 로 화면을 다시 읽어 작업 결과를 확인한다. 끝나지 않았으면 현재 화면을 보고 이어서 한다.",
     "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
     "money.required.message": "누르기나 고르기의 결과를 적은 money 가 없어 화면을 읽지도 누르지도 않았다.",
-    "money.required.next": "money 에 kind, purchase_button, effect 를 채워 같은 단계를 다시 보낸다",
+    "money.required.next": "browser_page_act 의 money 에 kind, purchase_button, effect 를 채워 같은 단계를 다시 보낸다",
     "money.alone.message": "구매 단추를 다른 단계와 묶어 보내 아무 단계도 하지 않았다.",
     "money.alone.next": "옵션 고르기 같은 앞 단계를 purchase_button 을 false 로 먼저 보내고, 화면을 다시 읽은 뒤 구매 단추 누르기 하나만 보낸다",
     "money.person.message": "누르면 돈이 나가는 단추라 누르지 않았다. 사용자가 직접 누른다.",

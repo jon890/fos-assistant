@@ -768,7 +768,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     /**
      * 맡은 구매의 주문서에서는 체크 칸과 고르기, 글자 넣기만 purchase 없이도 한다. 어느 단추가 결제를 확정하는지는 서버가 이름으로 정하지 못하므로 단추는 누르지 않고
-     * 제출하는 방법을 알린다. 구매용 읽기에는 결제 요소라는 표시가 없어 일반 읽기에서 함께 본다. 하는 단계도 구매 조작과 같은 검사를 지난다.
+     * 제출하는 방법을 알린다. 구매용 읽기에는 결제 요소라는 표시가 없어 일반 읽기에서 함께 보고, 비서가 구매나 결제
+     * 단추라고 적은 요소도 누르지 않는다. 하는 단계도 구매 조작과 같은 검사를 지난다.
      */
     @Override
     public Map<String, Object> orderSheet(McpCaller caller, ScreenRead screen, ScreenRead observed, List<PageStep> steps, boolean handoff,
@@ -783,10 +784,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (handoff) {
             return McpBrowserActPlan.handoffAlone(resources);
         }
-        boolean presses = steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
+        boolean presses = MoneyPressGate.buys(steps, false, money) || steps.stream().anyMatch(step -> step.action() == PageStep.Action.CLICK
             && !(observed.read().element(step.ref()).filter(row -> Boolean.TRUE.equals(row.get("toggle"))).isPresent()
                 && screen.read().element(step.ref()).filter(row -> !"payment".equals(row.get("reason"))).isPresent()));
-        return presses ? McpBrowserActPlan.purchaseRequired() : actPage(caller, null, steps, false, false, true, null, null, money);
+        if (presses) {
+            return McpBrowserActPlan.purchaseRequired();
+        }
+        // 누르기의 결과를 적지 못하는 도구로 왔으면 결과를 적어 묶음 조작으로 보내게 한다
+        return moneyGate.refusal(caller, steps, false, false, money)
+            .orElseGet(() -> actPage(caller, null, steps, false, false, true, null, null, money));
     }
 
 

@@ -607,7 +607,7 @@ export const texts: Readonly<Record<string, string>> = {
   "money.required.message":
     "누르기나 고르기의 결과를 적은 money 가 없어 화면을 읽지도 누르지도 않았다.",
   "money.required.next":
-    "money 에 kind, purchase_button, effect 를 채워 같은 단계를 다시 보낸다",
+    "browser_page_act 의 money 에 kind, purchase_button, effect 를 채워 같은 단계를 다시 보낸다",
   "money.alone.message":
     "구매 단추를 다른 단계와 묶어 보내 아무 단계도 하지 않았다.",
   "money.alone.next":
