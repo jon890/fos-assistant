@@ -33,7 +33,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 배포 뒤 확인이나 품질 평가 한 번이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 「품질 확인 표」 가 갖는다.
+ * 배포 뒤 확인이나 품질 평가 한 번이다. 테이블을 따로 둔 까닭은 {@code docs/features/admin/agent-quality/design.md} 의 DECISION1 이 갖는다.
  *
  * <p>질문과 답 본문은 담지 않는다. 기능 결과는 기능이 끝날 때마다 더해, 도중에 서버가 다시 떠도 실패한 기능의 대화 번호가 남는다.
  */
@@ -84,14 +84,14 @@ public class QualityRun extends CreatedAtEntity {
     @Column(name = "model_call_count", nullable = false)
     private int modelCallCount;
 
-    /** 집계가 도입되기 전의 기록은 null이다. */
+    /** 모델 호출 집계를 마쳤으면 참이고, 수집 중이거나 덜 받았으면 거짓이다. 집계가 도입되기 전의 기록과 배포 뒤 확인은 null이다. */
     @Column(name = "model_calls_complete")
     private Boolean modelCallsComplete;
 
     @Column(name = "elapsed_ms")
     private Long elapsedMs;
 
-    /** 종류마다 모양이 다르다. 배포 뒤 확인은 기능 결과 배열({@link FeatureResultsConverter}), 평가는 {@link EvalResult} 다. */
+    /** 종류마다 모양이 다르다. 배포 뒤 확인은 기능 결과 배열({@link FeatureResultsConverter}), 평가는 {@link EvalResult}, 시나리오는 {@link ScenarioResult} 다. */
     @Getter(AccessLevel.NONE)
     @Convert(converter = QualityResultConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
