@@ -188,7 +188,8 @@ public class SavedValueFills {
         try {
             return service.fillPicked(target, body);
         } catch (BrowserLoginLink.Refused refused) {
-            // 서비스가 값을 내기 전에 거절했다
+            // 서비스가 값을 내기 전에 거절했다. 코드는 서비스가 정한 이름이라 화면 글이나 값이 없다
+            log.info("saved value fill refused code={}", refused.code());
             return JsonNodeFactory.instance.objectNode().put("status", ValueFillStatus.PAGE_CHANGED.code());
         } catch (RuntimeException ex) {
             log.warn("saved value fill answer lost cause={}", FailureCause.trace(ex));
@@ -211,7 +212,7 @@ public class SavedValueFills {
     private static Optional<Map<String, Object>> picked(ValueFillRequest request, String site) {
         PageRead read = request.screen().read();
         Map<String, Object> body = new HashMap<>(Map.of("tabId", request.screen().tabId(), "work", Objects.requireNonNullElse(request.work(), ""),
-            "site", site, "document", read.document()));
+            "site", site, "document", request.screen().documentOpened()));
         List<Map<String, Object>> fields = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (ValueFillRequest.Field field : request.fields()) {

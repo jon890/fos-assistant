@@ -9,6 +9,7 @@ import { openLogin, sealLogin } from "../service/login-codec.ts";
 import { LoginService } from "../service/login-service.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { otherAccount, validateFill } from "../service/value-fill.ts";
+import fixture from "./fixtures/service/fill.json" with { type: "json" };
 import { idleOpenings } from "./idle-openings.ts";
 
 const key = randomBytes(32);
@@ -239,6 +240,36 @@ test(
           stay: "on",
         });
         assert.equal(await s.page.evaluate(() => window.name), "");
+      },
+    );
+
+    await t.test(
+      "Control Plane 이 이 화면을 읽고 만드는 요청의 견본을 실제 화면이 받아들인다",
+      async (t) => {
+        const s = await site(t, browser);
+        const { page: read, request } = fixture;
+        s.html.set("/fixture", form);
+        await s.page.goto(read.url);
+        const now = await s.read();
+        const rows = (each: typeof now) =>
+          each.elements.map(({ ref, kind, label }) => ({ ref, kind, label }));
+        assert.deepEqual(rows(now), rows(read as unknown as typeof now));
+        // 문서 번호는 열 때마다 다르다. 견본의 요청이 읽은 번호를 그대로 돌려줄 때만 지금 번호로 바꾼다
+        const { tabId: _, document, ...given } = structuredClone(request);
+        const result = await s.fill(
+          {},
+          {
+            ...given,
+            document: document === read.document ? now.document : document,
+          },
+          now,
+        );
+        assert.deepEqual(result, { status: "submitted" });
+        await s.page.waitForURL("https://id.example.com/done");
+        assert.deepEqual(Object.fromEntries(new URLSearchParams(s.posted()[0])), {
+          id: request.values.username,
+          pw: request.values.password,
+        });
       },
     );
 

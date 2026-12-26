@@ -1,0 +1,62 @@
+{
+  "page": {
+    "url": "https://id.example.com/fixture",
+    "document": "1798294888464.7",
+    "title": "",
+    "text": "합성 로그인 화면",
+    "text_truncated": false,
+    "elements": [
+      {
+        "ref": "e1",
+        "kind": "input",
+        "label": "아이디"
+      },
+      {
+        "ref": "e2",
+        "kind": "input",
+        "label": "비밀번호"
+      },
+      {
+        "ref": "e3",
+        "kind": "input",
+        "label": "로그인 유지에 동의"
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "label": "로그인"
+      }
+    ],
+    "elements_truncated": false
+  },
+  "request": {
+    "tabId": "T1",
+    "work": "turn:1",
+    "site": "example.com",
+    "document": "1798294888464.7",
+    "fields": [
+      {
+        "ref": "e1",
+        "kind": "input",
+        "label": "아이디",
+        "secret": "username"
+      },
+      {
+        "ref": "e2",
+        "kind": "input",
+        "label": "비밀번호",
+        "secret": "password"
+      }
+    ],
+    "submit": {
+      "ref": "e4",
+      "kind": "button",
+      "label": "로그인"
+    },
+    "values": {
+      "username": "synthetic-user",
+      "password": "synthetic-value"
+    },
+    "account": "synthetic-user"
+  }
+}

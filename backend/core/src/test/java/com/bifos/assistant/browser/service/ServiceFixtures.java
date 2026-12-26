@@ -45,6 +45,12 @@ public final class ServiceFixtures {
     }
 
 
+    /** 비서가 고른 칸에 값을 넣는 요청의 견본이다. 서비스 테스트가 이 요청을 실제 화면에 보낸다. */
+    public static JsonNode fill() {
+        return read("fill.json");
+    }
+
+
     /** OAuth 승인 요청 주소 판정의 견본이다. 서비스의 {@code oauthAuthorize} 와 Control Plane 의 {@code OAuthRequests.authorize} 가 같은 답을 내야 한다. */
     public static JsonNode oauth() {
         return read("oauth.json");

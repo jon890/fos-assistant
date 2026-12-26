@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.ServiceScreens;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
@@ -27,6 +28,7 @@ import com.bifos.assistant.browser.login.application.dto.ValueFillRequest.Field;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
+import com.bifos.assistant.browser.service.ServiceFixtures;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -92,8 +94,8 @@ class SavedValueFillsTest {
     private static ValueFillRequest request(String url, String work, Field... fields) {
         List<Map<String, Object>> elements = List.of(Map.of("ref", "e1", "kind", "text", "label", "아이디"),
             Map.of("ref", "e2", "kind", "password", "label", "비밀번호"), Map.of("ref", "e3", "kind", "button", "label", "로그인"));
-        PageRead read = new PageRead(PageReadStatus.OK, SITE, "", "", false, elements, false, "D1");
-        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, ""), List.of(fields), "e3", null);
+        PageRead read = new PageRead(PageReadStatus.OK, SITE, "", "", false, elements, false, "주소를 섞은 지문");
+        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null);
     }
 
 
@@ -103,7 +105,7 @@ class SavedValueFillsTest {
 
 
     @Test
-    @DisplayName("고른 칸과 단추를 저장한 값과 함께 서비스에 보내고, 보낸 뒤 값을 지운다")
+    @DisplayName("고른 칸과 단추를 저장한 값, 화면이 준 문서 번호 그대로 서비스에 보내고, 보낸 뒤 값을 지운다")
     void sendsPickedFields() {
         assertThat(fill(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.SUBMITTED);
 
@@ -117,6 +119,18 @@ class SavedValueFillsTest {
         assertThat(request.path("values").size()).isEqualTo(2);
         assertThat(given.getFirst()).containsOnly('\0');
         verify(saved, never()).undoAttempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("브라우저 서비스가 준 화면에서 만든 넣기 요청이, 서비스 테스트가 실제 화면에서 받아들이는 견본과 같다")
+    void buildsRequestServiceAccepts() {
+        JsonNode sample = ServiceFixtures.fill();
+        ScreenRead screen = ServiceScreens.read("T1", sample.path("page"));
+
+        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null));
+
+        assertThat(sent.getFirst()).isEqualTo(sample.path("request"));
     }
 
 
