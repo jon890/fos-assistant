@@ -77,6 +77,7 @@ public final class FollowUpDtos {
             case KEPT -> FollowUpConfirmState.KEPT;
             case DONE -> FollowUpConfirmState.DONE;
             case DROPPED -> FollowUpConfirmState.DROPPED;
+            case UNDONE -> FollowUpConfirmState.UNDONE;
             case MISSING -> FollowUpConfirmState.MISSING;
         };
         return new FollowUpConfirmView(card.followUpId(), card.answerExecutionId(), state, card.title(), card.dueAt());

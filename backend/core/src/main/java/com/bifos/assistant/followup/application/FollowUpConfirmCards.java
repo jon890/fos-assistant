@@ -180,7 +180,7 @@ public class FollowUpConfirmCards {
     }
 
 
-    /** 할 일 상태가 앞선다. 제안과 거절은 카드가 생길 때 챙기던 줄이 갈 수 없는 상태라 읽을 수 없는 것으로 본다. */
+    /** 할 일 상태가 앞선다. 카드가 생길 때 챙기던 줄은 되돌리기로만 제안이 되고, 거절은 그 제안에서만 간다. 그래서 둘 다 되돌린 것이다. */
     private static ConfirmCardState stateOf(FollowUp row, boolean kept) {
         if (row == null) {
             return ConfirmCardState.MISSING;
@@ -189,7 +189,7 @@ public class FollowUpConfirmCards {
             case DONE -> ConfirmCardState.DONE;
             case DROPPED -> ConfirmCardState.DROPPED;
             case OPEN -> kept ? ConfirmCardState.KEPT : ConfirmCardState.ASK;
-            case PROPOSED, REJECTED -> ConfirmCardState.MISSING;
+            case PROPOSED, REJECTED -> ConfirmCardState.UNDONE;
         };
     }
 

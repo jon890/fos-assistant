@@ -13,6 +13,8 @@ public enum ConfirmCardState {
     DONE,
     /** 할 일을 그만뒀다. */
     DROPPED,
-    /** 할 일 줄이 없거나 카드가 갈 수 없는 상태(제안, 거절)다. */
+    /** 할 일이 제안으로 되돌아갔다. 되돌린 뒤 거절한 제안도 같다. */
+    UNDONE,
+    /** 할 일 줄이 없다. */
     MISSING
 }

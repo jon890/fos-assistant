@@ -1924,12 +1924,13 @@ components:
       enum: [UPLOADED, CONNECTOR, HERMES]
     FollowUpConfirmState:
       type: string
-      description: 확인 카드의 상태다. 할 일 상태가 앞서고, 할 일이 OPEN 일 때만 그대로 둠(KEPT)과 물음(ASK)을 나눈다. 할 일을 읽을 수 없으면 MISSING 이다
+      description: 확인 카드의 상태다. 할 일 상태가 앞서고, 할 일이 OPEN 일 때만 그대로 둠(KEPT)과 물음(ASK)을 나눈다. 챙기던 할 일을 제안으로 되돌렸으면 UNDONE, 할 일을 읽을 수 없으면 MISSING 이다
       enum:
       - ASK
       - KEPT
       - DONE
       - DROPPED
+      - UNDONE
       - MISSING
     FollowUpStatusView:
       type: string
