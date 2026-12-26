@@ -170,7 +170,7 @@ covers: `docs/features/proactive/resume-yesterday/spec.md`
 - 일 하나에 짚지 않은 열쇠가 하나라도 있으면 그 일을 넣고, 기록할 때는 그 일의 열쇠를 모두 적는다
 
 브리핑 줄은 지금 대화를 지워도 남는다. 대화를 지우면 그 대화의 멈춤은 모을 때 빠지고, PR2 의 API 는 "그만둔 일이에요" 로 답한다(아래 "이어 하기 API").
-기본 비서를 지우면 그 에이전트의 브리핑 줄이 함께 지워져(`data-schema.md` 의 `proactive_check`) 짚은 기록도 사라진다. 그 뒤 새 기본 비서의 첫 브리핑은 7일 안의 멈춘 일을 한 번 더 짚는다.
+기본 비서를 지우면 그 에이전트의 브리핑 줄이 함께 지워져(`data-schema.md` 의 「지울 때」) 짚은 기록도 사라진다. 그 뒤 새 기본 비서의 첫 브리핑은 7일 안의 멈춘 일을 한 번 더 짚는다.
 
 ### 브리핑 입력
 
@@ -351,7 +351,7 @@ PR1 은 상한에 가깝다. 넘칠 것 같으면 `AnswerBlocks` 와 선택 카�
 | 바뀌는 규칙 | 고칠 파일 | 언제 |
 | --- | --- | --- |
 | 아침 브리핑의 건너뛰기(`NO_CONNECTIONS`), 입력, 답을 그대로 남기는 규칙의 예외, 기록 | [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" | PR1 |
-| 연결이 없으면 대화와 푸시를 남기지 않는다는 결정의 예외 | [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 의 개정 줄(이 설계 PR 에서 적었다) | 이 PR |
+| 연결이 없으면 대화와 푸시를 남기지 않는다는 결정의 예외 | [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 의 개정 줄(이 설계 PR 에서 적었다) | 이 PR |
 | `proactive_check.resume_items` | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `proactive_check` 와 "테이블을 추가하는 기준" 의 JSON 칸 예외 | PR1 |
 | 대기 글의 `resume` 칸 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `conversation.pending_messages` 설명(지난 선택 카드의 `replyMessageId` 와 같은 자리) | PR2 |
 | [기본 대화 하나 스펙](../../chat/single-chat-ui/spec.md) REQ12 의 "연결이 없으면 대화와 푸시를 남기지 않는다" | 스펙이 이미 "대신한다(DECISION5)" 로 적었다. 그 스펙은 고치지 않는다. 지금 동작은 먼저 살펴보기 README 가 갖는다 | 없음 |
@@ -364,7 +364,7 @@ PR1 은 상한에 가깝다. 넘칠 것 같으면 `AnswerBlocks` 와 선택 카�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 연결이 없어도 멈춘 일이 있으면 브리핑을 돌리고, 서버가 빠진 멈춘 일만 채운다 | domain-policy | 새 ADR 은 필요 없다. 사용자가 스펙 DECISION5, DECISION8 로 정했고, [ADR-20261130 / morning-briefing](../../../adr/ADR-20261130-morning-briefing.md) 에 "꼭 넣을 줄 예외" 와 같은 꼴의 개정 줄을 단다 | [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" |
+| 연결이 없어도 멈춘 일이 있으면 브리핑을 돌리고, 서버가 빠진 멈춘 일만 채운다 | domain-policy | 새 ADR 은 필요 없다. 사용자가 스펙 DECISION5, DECISION8 로 정했고, [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) 에 "꼭 넣을 줄 예외" 와 같은 꼴의 개정 줄을 단다 | [먼저 살펴보기](../proactive/flow.md) 의 "아침 브리핑" |
 | 짚은 일을 브리핑 줄의 JSON 칸에 둔다 | architecture | 필요 없음. 브리핑 줄과 1:N 이지만 한 줄에 50개로 묶이고 브리핑 줄과 수명이 같다. `data-schema.md` 의 "테이블을 추가하는 기준" 이 든 같은 꼴의 예외(공통 지침의 최근 20 버전 이력)와 아래 DECISION1 로 충분하고, PR1 이 그 절에 이 예외를 한 줄 더한다 | `data-schema.md` |
 
 | ID | 결정 | 답 | 누가 | 근거 |

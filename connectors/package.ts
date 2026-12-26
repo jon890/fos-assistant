@@ -191,7 +191,8 @@ async function connectors(root: string, external: string[]) {
   // 모듈 안에 플러그인을 둔 서비스 전용 모듈은 바로 아래 플러그인으로 읽지 않는다.
   const modules = new Set(external.map((relative) => relative.split("/")[0]));
   for (const name of (await readdir(root)).sort()) {
-    if (name === ".git") continue;
+    // 바로 아래 docs/ 는 플러그인이 아니라 여러 플러그인에 걸친 결정 문서다.
+    if (name === ".git" || name === DOCS_DIR) continue;
     const stat = await lstat(join(root, name));
     if (stat.isSymbolicLink()) {
       // root 의 지침 파일 링크(CLAUDE.md → AGENTS.md)는 플러그인이 아니다. 디렉터리를 가리키는 링크만 막는다.
@@ -201,7 +202,8 @@ async function connectors(root: string, external: string[]) {
       );
       continue;
     }
-    if (!stat.isDirectory() || modules.has(name)) continue;
+    // root 의 docs/ 는 여러 플러그인에 걸친 결정을 두는 저장소 문서다.
+    if (!stat.isDirectory() || modules.has(name) || name === DOCS_DIR) continue;
     requireValue(/^[a-z][a-z0-9-]*$/.test(name), "INVALID_CONNECTOR_ID");
     const dir = join(root, name);
     const { id, entry } = await source(dir, name);

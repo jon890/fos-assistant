@@ -3,8 +3,6 @@ package com.bifos.assistant.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -80,9 +78,6 @@ class McpMemoryKindsToolTest {
     MemoryRepository memories;
 
     @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
     MemoryCaptureRepository captures;
 
     @Autowired
@@ -120,7 +115,6 @@ class McpMemoryKindsToolTest {
 
     @AfterEach
     void tearDown() {
-        grants.deleteAll(grants.findByIdAgentId(agentId).stream().filter(row -> "health".equals(row.collection())).toList());
         jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
@@ -189,7 +183,7 @@ class McpMemoryKindsToolTest {
 
 
     @Test
-    @DisplayName("그룹 기억, 작업 지식, 남의 번호, 받지 않는 영역, 없는 번호에는 종류가 붙지 않는다. 그룹 기억만 까닭을 알리고 나머지는 같은 답이다")
+    @DisplayName("그룹 기억, 작업 지식, 남의 번호, 없는 번호에는 종류가 붙지 않는다. 그룹 기억만 까닭을 알리고 나머지는 같은 답이다")
     void refusesTargetsWithoutKinds() throws Exception {
         AppUser mom = users.save(AppUser.of("mcp-memory-kinds-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         CurrentUser other = new CurrentUser(mom.id(), mom.email(), "엄마", 1L, UserRole.MEMBER);
@@ -197,16 +191,15 @@ class McpMemoryKindsToolTest {
         Memory task = memoryService.createDocument(current(), "core", "task-doc", "작업 요령", "요령");
         jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", task.id());
         Memory others = memoryService.createDocument(other, "core", "mom-career", "엄마 경력", "교사");
-        Memory hidden = memoryService.createDocument(current(), "health", "knee", "무릎", "아프다");
         try {
             assertThat(first(set(group.id(), "career"))).isEqualTo("saved=false status=kind_not_allowed");
             List<String> answers = new ArrayList<>();
-            for (Long id : List.of(task.id(), others.id(), hidden.id(), 987_654_321L)) {
+            for (Long id : List.of(task.id(), others.id(), 987_654_321L)) {
                 answers.add(set(id, "career"));
             }
             assertThat(answers).allSatisfy(answer -> assertThat(first(answer)).isEqualTo("saved=false status=target_not_found"));
             assertThat(answers.stream().distinct()).hasSize(1);
-            for (Memory memory : List.of(group, task, others, hidden)) {
+            for (Memory memory : List.of(group, task, others)) {
                 assertThat(keys(memory.id())).isEmpty();
             }
         } finally {
@@ -332,7 +325,6 @@ class McpMemoryKindsToolTest {
     @ValueSource(strings = {"memory_remember", "knowledge_write"})
     @DisplayName("제목과 영역이 다른 문서로 합쳐도 준 종류와 대신한 옛 문서의 종류를 모두 갖고, 종류를 바꾼 뒤 되돌려도 옛 문서가 자기 종류로 돌아온다")
     void mergeInheritsKinds(String tool) throws Exception {
-        grants.save(AgentMemoryCollection.of(agentId, "health"));
         Long career = document("old-career", "경력", "결제 서버", "career");
         Long study = document("old-study", "공부 기록", "분산 시스템", "study");
         set(study, "study", "interview");
@@ -359,7 +351,7 @@ class McpMemoryKindsToolTest {
     void mergeLeavesUnreplacedKinds() throws Exception {
         Long career = document("old-career", "경력", "결제 서버", "career");
         Long elsewhere = document("old-interview", "면접", "예상 질문", "interview");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", elsewhere);
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", elsewhere);
 
         String merged = text(call("knowledge_write", merging(write("merged", "합친 글", "하나로 정리했다"), career, elsewhere)));
 
@@ -412,12 +404,12 @@ class McpMemoryKindsToolTest {
 
 
     @Test
-    @DisplayName("남의 문서와 받지 않는 영역의 문서만 있으면 0건과 같은 답이고, 남의 커서를 써도 자기 문서만 나온다")
+    @DisplayName("남의 문서와 작업 지식으로 옮긴 문서만 있으면 0건과 같은 답이고, 남의 커서를 써도 자기 문서만 나온다")
     void hidesUnreachableDocuments() throws Exception {
         String empty = text(call("memory_search", kinds(json.createObjectNode(), "career")));
         Long mine = document("mine", "내 경력", "결제 서버", "career");
         Long hidden = document("hidden", "숨은 경력", "본문", "career");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", hidden);
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", hidden);
         AppUser mom = users.save(AppUser.of("mcp-memory-kinds-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         CurrentUser other = new CurrentUser(mom.id(), mom.email(), "엄마", 1L, UserRole.MEMBER);
         Long others = memoryService.createDocument(other, "core", "mom-career", "엄마 경력", "교사").id();
@@ -430,7 +422,7 @@ class McpMemoryKindsToolTest {
                 MemoryKindsCursor.first(new MemoryKinds(List.of(MemoryKind.CAREER)))).nextCursor();
             assertThat(ids(find(10, foreign, "career"))).doesNotContain(others).isSubsetOf(mine);
 
-            jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", mine);
+            jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", mine);
             assertThat(text(call("memory_search", kinds(json.createObjectNode(), "career")))).isEqualTo(empty);
         } finally {
             jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", mom.id());
@@ -439,35 +431,17 @@ class McpMemoryKindsToolTest {
 
 
     @Test
-    @DisplayName("첫 쪽을 읽은 뒤 영역을 떼면 다음 쪽과 본문 읽기에서 그 영역의 문서가 나오지 않는다")
+    @DisplayName("첫 쪽을 읽은 뒤 작업 지식으로 옮긴 문서는 다음 쪽과 본문 읽기에서 나오지 않는다")
     void appliesAccessOfEachPage() throws Exception {
-        grants.save(AgentMemoryCollection.of(agentId, "health"));
         Long older = document("older", "옛 경력", "본문", "career");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", older);
         Long newer = document("newer", "새 경력", "본문", "career");
         JsonNode page = find(1, null, "career");
         assertThat(ids(page)).containsExactly(newer);
 
-        grants.deleteAll(grants.findByIdAgentId(agentId).stream().filter(row -> "health".equals(row.collection())).toList());
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", older);
 
         assertThat(ids(find(1, page.path("nextCursor").asString(), "career"))).isEmpty();
         assertThat(call("memory_read", json.createObjectNode().put("id", older)).path("isError").asBoolean()).isTrue();
-    }
-
-
-    @ParameterizedTest
-    @ValueSource(strings = {"memory_remember", "knowledge_write"})
-    @DisplayName("받지 않는 영역에 같은 글이 있으면 그 줄의 종류를 바꾸지 않고 번호와 종류를 알리지 않는다")
-    void hidesKindsOfUnreceivedSameText(String tool) throws Exception {
-        Long hidden = document("knee", "경력", "결제 서버", "career");
-        jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", hidden);
-        newTurn();
-
-        String answer = text(call(tool, kinds(fresh(tool, "경력", "결제 서버"), "resume")));
-
-        assertThat(first(answer)).isEqualTo("saved=false status=not_allowed");
-        assertThat(answer).doesNotContain(hidden.toString(), "career", "resume");
-        assertThat(keys(hidden)).containsExactly("career");
     }
 
 

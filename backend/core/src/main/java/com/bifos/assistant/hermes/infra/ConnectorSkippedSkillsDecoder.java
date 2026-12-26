@@ -9,7 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 바인딩 설치 응답의 {@code skipped_skills} 를 읽는다(ADR-20261120 / plugin-agent-skills). 떼기와 옛 대시보드 plugin 은 칸이 없어 빈
+ * 바인딩 설치 응답의 {@code skipped_skills} 를 읽는다. 떼기와 옛 대시보드 plugin 은 칸이 없어 빈
  * 목록이다. 까닭 낱말은 대시보드가 더할 수 있어 값을 묶지 않는다.
  *
  * <p>안내에만 쓰는 칸이라 모양이 틀려도 설치를 실패로 보지 않는다. 경고를 남기고 빈 목록으로 읽는다. 설치를 실패로 보면 대시보드가 마친

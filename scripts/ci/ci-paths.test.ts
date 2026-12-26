@@ -72,6 +72,8 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "backend/AGENTS.md",
     "web/docs/code-architecture.md",
     "web/AGENTS.md",
+    "browser-image/docs/adr/INDEX.md",
+    "connectors/docs/adr/INDEX.md",
     ".github/prompts/architecture-audit.md",
     ".github/workflows/claude-review.yml",
     ".github/prompts/claude-review.md",
@@ -1832,9 +1834,10 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   const size =
     changes.split(/^ {6}- /m).find((step) => step.includes("id: size\n")) ??
     assert.fail("크기를 재는 단계가 없다");
-  // 깊이 2 로 받은 merge 커밋에서 이력을 더 받지 않고 비교한다. 재지 못해도 다른 job 을 막지 않는다.
+  // 깊이 2 로 받은 merge 커밋에서 비교하고, 기준을 넘은 PR 만 이력을 더 받는다. 재지 못하거나 늘어져도 다른 job 을 막지 않는다.
   assert.match(size, /run: node scripts\/pr\/pr-size\.mjs HEAD\^1 HEAD\n/);
   assert.match(size, /continue-on-error: true/);
+  assert.match(size, /timeout-minutes: 1\n/);
   assert.match(size, /if: .*github\.event_name == 'pull_request'/);
   assert.doesNotMatch(changes, /: write$/m);
   const label = jobs.get("size-label") ?? assert.fail("size-label job 이 없다");

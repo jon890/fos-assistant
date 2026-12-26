@@ -233,25 +233,6 @@ class McpKnowledgeToolTest {
 
 
     @Test
-    @DisplayName("권한 밖 기억을 읽는 정리 트리는 기억 도구를 받고 다른 Control Plane 도구는 거절한다")
-    void organizeTreeAcceptsOnlyMemoryTools() throws Exception {
-        ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.MEMORY_ORGANIZE, false, Instant.now());
-        check.recordTargetCollection("knowledge");
-        check.attachRoot(run.id(), null);
-        checks.save(check);
-
-        for (String tool : List.of("agent_list", "follow_up_propose", "task_list", "connector_list")) {
-            JsonNode result = call(tool, json.createObjectNode());
-            assertThat(result.path("isError").asBoolean()).as(tool).isTrue();
-            assertThat(text(result)).as(tool).startsWith("기억 정리는 기억 도구");
-        }
-        JsonNode search = call("memory_search", json.createObjectNode().put("query", "이사"));
-        assertThat(search.path("isError").asBoolean()).isFalse();
-        checks.delete(check);
-    }
-
-
-    @Test
     @DisplayName("프로필 처음 나누기 트리는 허용 목록이 비어 기억 읽기와 쓰기를 포함한 모든 Control Plane 도구를 거절한다")
     void profileSeedTreeAcceptsNoTools() throws Exception {
         ProactiveCheck check = ProactiveCheck.started(dad.id(), run.agentId(), conversation.id(), CheckTrigger.PROFILE_SEED, false, Instant.now());

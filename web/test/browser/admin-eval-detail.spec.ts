@@ -586,13 +586,13 @@ test("문항 하나는 서버의 문항 글을 읽고, 결과와 글이 없는 �
   });
 });
 
-test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초마다 바꿔 보이고, 끝나면 결과 줄이 된다 @both", async ({
+test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초마다 바꿔 보이고, 다른 평가로 이어지거나 끝나면 집계를 다시 읽는다 @both", async ({
   page,
 }) => {
   await page.clock.install({ time: new Date("2026-12-20T01:02:00Z") });
   await fakeRun(page);
   const place = {
-    publicId: RUN_ID,
+    publicId: OLD_RUN_ID,
     startedAt: "2026-12-20T01:00:00Z",
     itemCount: 4,
     finishedItems: 1,
@@ -624,8 +624,10 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
       if (reads === 2) return route.fulfill({ status: 500, json: {} });
       if (reads === 1) running = place;
       if (reads === 3) running = { ...place, finishedItems: 2, turn: 2 };
+      if (reads === 4) running = { ...place, publicId: RUN_ID };
     } else {
       bodyReads += 1;
+      if (bodyReads === 2) return route.fulfill({ status: 500, json: {} });
     }
     return route.fulfill({
       json: {
@@ -651,7 +653,7 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
   await expect(running).toContainText(/이 문항에서 1분 \d+초 지남/);
   await expect(
     running.getByRole("link", { name: "도는 평가 보기" }),
-  ).toHaveAttribute("href", `/admin/quality/runs/${RUN_ID}`);
+  ).toHaveAttribute("href", `/admin/quality/runs/${OLD_RUN_ID}`);
   await expect(page.getByText("이 기간에 돈 평가 문항이 없어요")).toBeVisible();
   await expectNoSideScroll(page);
 
@@ -661,6 +663,16 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
   await expect(running).toContainText("2번째");
   await expect(running).toContainText("4개 가운데 2개");
   const before = bodyReads;
+
+  await page.clock.runFor(5_000);
+  await expect(
+    running.getByRole("link", { name: "도는 평가 보기" }),
+  ).toHaveAttribute("href", `/admin/quality/runs/${RUN_ID}`);
+  await expect
+    .poll(() => bodyReads, "이어 시작한 평가 앞의 평가가 든 집계를 읽는다")
+    .toBe(before + 1);
+  const readFailed = page.getByText("평가 기록을 읽지 못했어요");
+  await expect(readFailed).toBeVisible();
 
   await page.clock.runFor(5_000);
   await expect(running).toHaveCount(0);
@@ -673,5 +685,6 @@ test("막힌 곳의 맨 위는 도는 평가의 묶음, 문항, 차례를 5초�
   );
   await expect
     .poll(() => bodyReads, "끝난 평가가 든 집계를 다시 읽는다")
-    .toBe(before + 1);
+    .toBe(before + 2);
+  await expect(readFailed).toHaveCount(0);
 });

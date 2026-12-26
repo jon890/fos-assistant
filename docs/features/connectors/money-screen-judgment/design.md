@@ -141,7 +141,7 @@
 - 판단 실행이 도는 동안과 끝난 뒤가 같다. 실행 줄을 읽지 않고 앞붙임으로만 정한다.
 - 로그인 판단의 권한은 바꾸지 않는다. 사용자가 2026-12-20 에 정한 것이다.
 
-**도구 정의가 없는 판정 전용 profile 은 쓰지 않는다.** 틀(`hermes/judge-profile`)은 남아 있지만 지금 Control Plane 은 이 profile 로 판단하지 않는다. 공유 profile 에는 사용자의 개인 구독 토큰을 둘 수 없어, 2026-12-20 사용자 결정으로 [원래 에이전트 profile 에서 판단한다](../../../adr/ADR-20261207-mid-turn-intent.md#기각한-대안). 실행 요청 하나에만 도구 목록을 비우는 칸도 [Hermes 계약](../../../../hermes/docs/contract/runs-api.md)에서 찾지 못했다. 그래서 도구 정의는 모델에 전달되고 호출만 막힌다.
+**도구 정의가 없는 판정 전용 profile 은 쓰지 않는다.** 틀(`hermes/judge-profile`)은 남아 있지만 지금 Control Plane 은 이 profile 로 판단하지 않는다. 공유 profile 에는 사용자의 개인 구독 토큰을 둘 수 없어, 2026-12-20 사용자 결정으로 [원래 에이전트 profile 에서 판단한다](../../../adr/ADR-20261207-mid-turn-intent.md#고르지-않은-방법). 실행 요청 하나에만 도구 목록을 비우는 칸도 [Hermes 계약](../../../../hermes/docs/contract/runs-api.md)에서 찾지 못했다. 그래서 도구 정의는 모델에 전달되고 호출만 막힌다.
 
 ### 결과와 다음 할 일
 

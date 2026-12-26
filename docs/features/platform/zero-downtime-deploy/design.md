@@ -114,7 +114,7 @@ Hermes 제출 네 자리를 부르는 쪽과 갈래는 아래와 같다.
 
 ### 상태와 데이터
 
-새 테이블 `deploy_pause` 에 받지 않기 한 번이 한 줄이다. 열린 줄(닫은 시각이 빈 줄)은 한 번에 하나다. 지난 줄은 배포마다의 기록이라 지우지 않는다. 본체가 없는 감사 기록이라 새 테이블을 둔다. 컬럼과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 "배포 받지 않기 표" 절이 갖는다.
+새 테이블 `deploy_pause` 에 받지 않기 한 번이 한 줄이다. 열린 줄(닫은 시각이 빈 줄)은 한 번에 하나다. 지난 줄은 배포마다의 기록이라 지우지 않는다. 본체가 없는 감사 기록이라 새 테이블을 둔다. 컬럼은 [`DeployPause`](../../../../backend/core/src/main/java/com/bifos/assistant/deploy/domain/entity/DeployPause.java) 가, 칸의 뜻과 제약은 마이그레이션의 칸 주석이 갖는다.
 
 | 상태 | 열린 줄 | 사람 요청 | 자동 실행 | 이어지는 실행 |
 | --- | --- | --- | --- | --- |
