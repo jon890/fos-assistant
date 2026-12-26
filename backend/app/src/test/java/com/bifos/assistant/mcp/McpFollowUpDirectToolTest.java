@@ -18,8 +18,10 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
+import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -119,6 +121,9 @@ class McpFollowUpDirectToolTest {
 
     @Autowired
     FollowUpRepository followUps;
+
+    @Autowired
+    FollowUpStartDetails startDetails;
 
     @Autowired
     FollowUpService followUpService;
@@ -587,6 +592,44 @@ class McpFollowUpDirectToolTest {
         assertThat(jdbc.queryForObject(
             "SELECT origin_execution_id FROM decision_feedback_event WHERE user_id = ? AND subject_type = 'FOLLOW_UP_CONFIRM'",
             Long.class, dad.id())).isEqualTo(run.id());
+    }
+
+
+    @Test
+    @DisplayName("대화에서 부탁해 비서가 시작한 일은 웹 글을 읽은 뒤에도 사용자에게 다 했는지 묻는 카드 없이 끝낸다")
+    void finishesWorkStartedInChatAfterWebRead() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        String key = "follow-up:" + onlyRow().publicId();
+        call(DONE, startedInChat(key));
+        toolStarted(run.id(), "web_search");
+
+        JsonNode result = call(DONE, json.createObjectNode().put("follow_up", key));
+
+        assertThat(text(result)).contains("\"status\":\"done\"");
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("「지금 바로 진행하기」 로 비서가 시작한 일은 웹 글을 읽고 다음 메시지에서 마쳐도 카드 없이 끝내고, 시작하지 않은 할 일은 확인 카드를 만든다")
+    void finishesPressedWorkAfterWebRead() throws Exception {
+        askedByHuman();
+        call(PROPOSE, suggested(TITLE));
+        FollowUp pressed = onlyRow();
+        pressed.accept(Instant.now());
+        startDetails.write(pressed, startDetails.read(pressed).orElseThrow().startedAt(new StartDetail.Started(conversation.id(), 0)));
+        followUps.saveAndFlush(pressed);
+        followUpService.create(current(dad), new NewFollowUp(OTHER_TITLE, null, false, null));
+        toolStarted(run.id(), "web_search");
+
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", TITLE)))).contains("\"status\":\"done\"");
+        assertThat(cardEvents()).isZero();
+        assertThat(text(call(DONE, json.createObjectNode().put("follow_up", OTHER_TITLE)))).contains("\"status\":\"confirm\"");
+
+        assertThat(rows()).extracting(FollowUp::status).containsExactly(FollowUpStatus.DONE, FollowUpStatus.OPEN);
+        assertThat(cardEvents()).isEqualTo(1);
     }
 
 
