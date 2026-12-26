@@ -4,6 +4,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.model.domain.ModelChoice;
@@ -93,10 +94,10 @@ class ScenarioMeaningJudge {
             // 개인 구독 범주로 돌 수 있어 에이전트 잠금 안에서 모델을 정하고 실행 줄을 만든다. 그 사이 토큰 사본을 지우지 못한다
             StartedModelExecution<AgentExecution> started;
             try {
-                started = modelExecutionStart.start(evaluation, agent,
+                started = modelExecutionStart.start(evaluation, agent, StartKind.EVALUATION,
                     current -> modelTiers.ownerDetachedChoice(evaluation, current),
-                    (current, resolved) -> executions.startDetached(evaluation, current, resolved.choice(), resolved.tier(), opened,
-                        ExecutionAdmission.BACKGROUND, QuotaScope.EVALUATION));
+                    (current, resolved, scope) -> executions.startDetached(evaluation, current, resolved.choice(), resolved.tier(), opened,
+                        ExecutionAdmission.BACKGROUND, scope));
             } catch (ModelResolutionFailure failure) {
                 // 모델을 정하지 못해도 그 오류 코드로 실패한 줄을 남긴다
                 execution = executions.startDetached(evaluation, agent, ModelChoice.defaults(), null, opened, ExecutionAdmission.BACKGROUND,

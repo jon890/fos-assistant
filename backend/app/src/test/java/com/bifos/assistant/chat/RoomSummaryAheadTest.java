@@ -10,6 +10,8 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -62,6 +64,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -513,6 +516,34 @@ class RoomSummaryAheadTest {
         assertThat(summaryRequests()).hasSize(1);
         assertThat(notices(roomId)).hasSize(1);
         assertThat(lastTurn().sessionId()).isEqualTo(sessionOf(roomId));
+    }
+
+
+    @ParameterizedTest(name = "둘째 답이 카드를 가리킨 답장: {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("날이 바뀐 뒤 첫 글로 카드에 답해 요약하는 동안 온 같은 카드의 답은 새 요청으로 본다")
+    void secondCardAnswerDuringFirstMessageSummaryIsNewRequest(boolean pointsToCard) throws InterruptedException {
+        Long roomId = usedRoom(dad);
+        AgentExecution run = executions.findFirstByConversationIdOrderByIdDesc(roomId).orElseThrow();
+        ChatMessage card = messages.save(ChatMessage.fromAssistant(roomId,
+            "<ask>\n<question header=\"가게\">어디서 살까요?</question>\n<option>마트</option>\n<option>시장</option>\n</ask>", run.id(), clock.instant()));
+        clock.set(DAY_TWO);
+        List<PendingMessage> second = new ArrayList<>();
+        stub().beforeAwait(() -> {
+            stub().beforeAwait(() -> {
+            });
+            assertThat(summaryRequests()).as("첫 답을 저장하기 전 요약하는 중이다").hasSize(1);
+            assertThat(messages.findByConversationIdOrderByIdAsc(roomId).getLast().id()).isEqualTo(card.id());
+            assertThat(turns.findByConversation(roomId).orElseThrow().cardAnswer().executionId()).as("첫 답은 이어 하기다").isEqualTo(run.id());
+            second.addAll(pending.enqueue(dad, roomId, "가게: 시장", false, pointsToCard ? card.id() : null, PlanEdit.NONE, TextSource.PERSON, null,
+                card.id()).items());
+        });
+
+        chat.stream(dad, roomId, "가게: 마트", null, List.of(), null, null, PlanEdit.NONE, TextSource.PERSON, null, card.id(), event -> {
+        });
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(second).singleElement().satisfies(item -> assertThat(item.followed().executionId()).isNull());
     }
 
 
