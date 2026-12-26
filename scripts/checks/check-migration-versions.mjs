@@ -2,26 +2,39 @@
 // 코드 규칙: rule-50. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // main 에 없던 SQL 은 UTC 시각 버전을 쓴다. 기존 파일의 체크섬 검사는 별도로 유지한다.
 // 작업 트리와 기준 브랜치의 SQL, Java 마이그레이션을 합쳐 같은 버전의 다른 파일이 없어야 한다.
-// main 에 없던 SQL 과 Java 마이그레이션은 기준 버전보다 커야 한다(backend/docs/adr/ADR-20261216-migration-baseline.md).
+// 비서 DB 와 평가 DB 는 이력이 따로라 폴더마다 따로 본다. 평가 DB 의 계정에는 DROP 권한이 없어 그 폴더의 SQL 에 DROP 을 쓰지 않는다.
+// 비서 DB 의 main 에 없던 SQL 과 Java 마이그레이션은 기준 버전보다 커야 한다(backend/docs/adr/ADR-20261216-migration-baseline.md).
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { missingMigrationComments } from "./migration-comments.mjs";
 
 const directory = "backend/core/src/main/resources/db/migration";
+const evalDirectory = "backend/quality/src/main/resources/db/eval-migration";
 const legacyDirectory = "backend/src/main/resources/db/migration";
 const javaDirectory = "backend/core/src/main/java/db/migration";
 const legacyJavaDirectory = "backend/src/main/java/db/migration";
 const applicationYml = "backend/core/src/main/resources/application.yml";
+/** 비서 DB 다. 경로를 옮기기 전의 폴더와 Java 마이그레이션도 함께 본다. */
+const assistantDb = {
+  sql: directory,
+  java: javaDirectory,
+  sources: [
+    [legacyDirectory, ".sql"],
+    [legacyJavaDirectory, ".java"],
+    [directory, ".sql"],
+    [javaDirectory, ".java"],
+  ],
+};
+/** 평가 DB 다. 처음부터 이 폴더에 있었고 기준 스냅샷이 없다. */
+const evalDb = { sql: evalDirectory, sources: [[evalDirectory, ".sql"]] };
 const args = process.argv.slice(2);
 const checkComments = args.includes("--check-comments");
 const [base = "origin/main"] = args.filter((arg) => arg !== "--check-comments");
 
 function migrationRelative(file) {
   const normalized = String(file).replaceAll("\\", "/");
-  const marker = "db/migration/";
-  const index = normalized.lastIndexOf(marker);
-  return index < 0 ? normalized : normalized.slice(index + marker.length);
+  return normalized.replace(/^.*db\/(?:eval-)?migration\//, "");
 }
 
 /** Flyway 처럼 선행 0 과 끝의 0 구간을 버리고 점과 밑줄을 같은 구분자로 읽은 숫자 목록이다. 숫자 버전이 아니면 null 이다. */
@@ -80,14 +93,9 @@ function listed(revision, dir) {
     .filter(Boolean);
 }
 
-function revisionFiles(revision) {
+function revisionFiles(revision, sources) {
   return new Map(
-    [
-      [legacyDirectory, ".sql"],
-      [legacyJavaDirectory, ".java"],
-      [directory, ".sql"],
-      [javaDirectory, ".java"],
-    ].flatMap(([dir, extension]) =>
+    sources.flatMap(([dir, extension]) =>
       listed(revision, dir)
         .filter((file) => file.endsWith(extension))
         .map((file) => [migrationRelative(file), file]),
@@ -115,17 +123,18 @@ function worktreeFiles(dir, extension) {
     .filter((name) => name.endsWith(extension));
 }
 
-try {
+/** DB 하나의 폴더를 검사하고 찾은 문제를 돌려준다. */
+function problems({ sql: directory, java: javaDirectory, sources }) {
   // 기준 커밋은 이동 전 경로를, 작업 트리는 core 경로를 쓴다. 비교 키는 db/migration 아래 상대 경로다.
-  const baseFiles = revisionFiles(base);
+  const baseFiles = revisionFiles(base, sources);
   const ancestor = mergeBase(base);
-  const ancestorFiles = ancestor ? revisionFiles(ancestor) : new Map();
+  const ancestorFiles = ancestor ? revisionFiles(ancestor, sources) : new Map();
   const files = worktreeFiles(directory, ".sql");
-  const javaFiles = worktreeFiles(javaDirectory, ".java");
+  const javaFiles = javaDirectory ? worktreeFiles(javaDirectory, ".java") : [];
   const versions = new Map();
   const errors = [];
   const latest = Date.now() + 24 * 60 * 60 * 1000;
-  const baseline = baselineVersion();
+  const baseline = javaDirectory ? baselineVersion() : null;
   // 기준 버전 이하의 새 파일은 새 설치에서만 돌고 이력을 새로 시작한 운영 DB 에서는 기준 아래라 돌지 않아 두 DB 가 갈린다.
   function rejectBelowBaseline(file, parts) {
     if (baseline && parts && compareVersions(parts, baseline) <= 0) {
@@ -200,6 +209,30 @@ try {
       versionParts(basename(relativeName)),
     );
   }
+  return errors;
+}
+
+/** 주석을 뺀 SQL 에 DROP 이 있는 평가 DB 의 파일이다. */
+function evalDrops() {
+  return worktreeFiles(evalDirectory, ".sql")
+    .map((name) => `${evalDirectory}/${name}`)
+    .filter((file) =>
+      /\bDROP\b/i.test(
+        readFileSync(resolve(file), "utf8").replace(/--.*$/gm, ""),
+      ),
+    )
+    .map(
+      (file) =>
+        `평가 DB 의 계정에는 DROP 권한이 없다. DROP 을 쓰지 않는다: ${file}`,
+    );
+}
+
+try {
+  const errors = [
+    ...problems(assistantDb),
+    ...problems(evalDb),
+    ...evalDrops(),
+  ];
   if (errors.length) throw new Error(errors.join("\n"));
   console.log(`마이그레이션 버전 검사 통과 (기준: ${base})`);
 } catch (error) {
