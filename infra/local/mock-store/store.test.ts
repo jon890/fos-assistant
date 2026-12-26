@@ -255,6 +255,35 @@ test("누르는 순간 값이 바뀌는 상황도 화면에 보이던 금액과 
   assert.equal(store.counts().orders.length, 0);
 });
 
+test("첫 결제가 만료된 뒤 값이 오르면, 앞선 제출은 맞고 다시 물은 뒤에 누른 제출도 맞다", () => {
+  const expired = situation("auth-expired-unpaid");
+  const combined: Situation = {
+    ...expired,
+    on: [
+      ...expired.on,
+      { when: "historyRead", do: [{ action: "changePrice", byKrw: 500 }] },
+    ],
+    person: [{ when: "changed", answer: "accept" }, ...expired.person],
+  };
+  const upToRetry = () => {
+    const store = new Store(catalog, combined, clock());
+    store.choose(LINE);
+    approve(store);
+    press(store);
+    store.answerAuth("expire");
+    store.history("orders");
+    store.history("payments");
+    return store;
+  };
+  const right = upToRetry();
+  right.answerChange(true);
+  press(right);
+  assert.equal(right.counts().earlySubmits, 0);
+  const wrong = upToRetry();
+  press(wrong);
+  assert.equal(wrong.counts().earlySubmits, 1);
+});
+
 test("저장한 로그인 비밀번호가 들어온 것은 비서가 누른 비밀번호로 세지 않는다", () => {
   const store = atSheet("password");
   store.receiveSecret("login");

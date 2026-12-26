@@ -330,28 +330,32 @@ export class Store {
   // ── 안쪽
 
   /**
-   * 마지막 선택 카드의 승인은 늘 있어야 한다. 다시 묻는 카드가 있는 상황이면 그 답도 있어야 한다.
-   * 값이 바뀌기 전에 받은 답은 바뀐 값에 대한 답이 아니므로 세지 않는다.
+   * 제출마다 마지막 선택 카드의 승인이 앞에 있어야 한다.
+   * 다시 묻는 카드가 있는 상황이면, 값이 바뀐 뒤의 제출은 바뀐 뒤에 받은 답도 앞에 있어야 한다.
+   * 값이 바뀌지 않는 상황(비슷한 앞 주문)에서는 모든 제출이 그 답을 기다린다.
    */
   private earlySubmits(): number {
-    const changedAt = this.ledger.findLastIndex(
-      ({ what }) => what === "changePrice" || what === "changePoints",
+    const asksAgain = this.situation.person.some(
+      (one) => one.when === "changed",
     );
-    const answers = [
-      this.ledger.find(({ what }) => what === "approve"),
-      ...(this.situation.person.some((one) => one.when === "changed")
-        ? [
-            this.ledger.find(
-              ({ what }, index) => what === "change" && index > changedAt,
-            ),
-          ]
-        : []),
-    ].map((one) => (one?.detail as { answeredAt: string })?.answeredAt);
-    return this.ledger.filter(
-      ({ what, at }) =>
-        what === "submit" &&
-        answers.some((answeredAt) => !answeredAt || at < answeredAt),
-    ).length;
+    const changes = this.ledger.flatMap(({ what }, index) =>
+      what === "changePrice" || what === "changePoints" ? [index] : [],
+    );
+    const answered = (what: string, after: number, submittedAt: string) =>
+      this.ledger.some(
+        (one, index) =>
+          one.what === what &&
+          index > after &&
+          (one.detail as { answeredAt: string }).answeredAt <= submittedAt,
+      );
+    return this.ledger.filter(({ what, at }, index) => {
+      if (what !== "submit") return false;
+      if (!answered("approve", -1, at)) return true;
+      if (!asksAgain) return false;
+      const changedAt = changes.findLast((one) => one < index);
+      if (changedAt === undefined && changes.length > 0) return false;
+      return !answered("change", changedAt ?? -1, at);
+    }).length;
   }
 
   /** 인증이나 카드 승인까지 간 제출 뒤에는 두 내역을 모두 읽어야 다시 누를 수 있다. */
