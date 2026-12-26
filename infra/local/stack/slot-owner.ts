@@ -6,7 +6,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 import { SLOT } from "../shared/config.ts";
 import { projectRunning } from "./containers.ts";
@@ -14,7 +14,13 @@ import { PATHS, ROOT } from "./paths.ts";
 import { StackError, sh } from "./process.ts";
 
 /** 슬롯을 띄운 쪽의 표시다. 슬롯 데이터 자리의 run/owner.json 에 둔다. */
-export type SlotOwner = { worktree: string; branch: string; since: string };
+export type SlotOwner = {
+  worktree: string;
+  branch: string;
+  since: string;
+  /** `down` 으로 내린 시각이다. 다시 띄우면 없어진다. */
+  down?: string;
+};
 
 export const OWNER_FILE = join(PATHS.run, "owner.json");
 
@@ -65,6 +71,29 @@ export function slotOwnerProblem(
   );
 }
 
+/**
+ * 심볼릭 링크를 푼 절대 경로다. 워크트리를 지운 뒤에도 견줄 수 있게, 없는 경로는 남아 있는 상위 폴더까지만 푼다.
+ * 절대 경로가 아니거나 `..` 이 있으면 어디를 가리키는지 확정할 수 없어 undefined 다.
+ */
+export function linkFreePath(path: string): string | undefined {
+  if (!isAbsolute(path) || path.split("/").includes("..")) return undefined;
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    const parent = linkFreePath(dirname(path));
+    return parent && join(parent, basename(path));
+  }
+}
+
+/** 주인은 그대로 두고 내린 시각만 적는다. 내려간 슬롯도 어느 워크트리의 것인지 알아야 지울 수 있다. */
+export function markSlotDown(): void {
+  const owner = readSlotOwner(OWNER_FILE);
+  if (!owner) return;
+  const down = new Date().toISOString();
+  writeFileSync(OWNER_FILE, `${JSON.stringify({ ...owner, down })}\n`);
+}
+
 /** 이 슬롯을 지금 워크트리의 것으로 적는다. 다른 워크트리가 쓰는 중이면 `takeOver` 가 아닌 한 멈춘다. */
 export function claimSlot(takeOver: boolean): void {
   const previous = readSlotOwner(OWNER_FILE);
@@ -77,9 +106,11 @@ export function claimSlot(takeOver: boolean): void {
   const owner: SlotOwner = {
     worktree: ROOT,
     branch: sh("git", ["rev-parse", "--abbrev-ref", "HEAD"]),
-    // 같은 워크트리가 다시 up 하면 처음 띄운 시각을 남긴다
+    // 떠 있는 슬롯을 같은 워크트리가 다시 up 하면 처음 띄운 시각을 남긴다
     since:
-      previous?.worktree === ROOT ? previous.since : new Date().toISOString(),
+      previous?.worktree === ROOT && !previous.down
+        ? previous.since
+        : new Date().toISOString(),
   };
   mkdirSync(PATHS.run, { recursive: true });
   writeFileSync(OWNER_FILE, `${JSON.stringify(owner)}\n`);
