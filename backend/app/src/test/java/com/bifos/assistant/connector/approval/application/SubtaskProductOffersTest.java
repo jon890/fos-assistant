@@ -730,6 +730,18 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("회차를 고른 카드의 기한이 지나면 금액을 읽어 와도 카드를 표시했다고 하지 않고 다시 찾으라고 답한다")
+    void expiredPickAsksToSearchAgain() {
+        UUID id = pickShowtime(withChoice("BUY"));
+        var resumed = resumedChoice();
+        clock.set(clock.instant().plus(Duration.ofMinutes(31)));
+        assertThat(candidates.receive(resumed, movieForTwo(12000, 24000))).contains("기한이 지나", "다시 찾기").doesNotContain("사람이 고를 카드", id.toString());
+        assertThat(onlyCard().offerId()).isEqualTo(id);
+        assertThat(onlyCard().lastChoice().stage().name()).isEqualTo("EXPIRED");
+    }
+
+
+    @Test
     @DisplayName("같은 묶음에 같은 시각의 회차가 둘이면 상영관을 넣어 고치라고 거절하고, 상영관을 넣으면 받는다")
     void refusesShowtimesThatLookTheSame() {
         var caller = withChoice("BUY");

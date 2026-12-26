@@ -856,8 +856,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * 못한다.
      */
     public boolean awaitsPricedCard(Listing listing, Instant startedAt) {
-        return intent == null && selection != null && !picked(listing).priced() && (lookupId != null || terms != null)
+        return unpricedPick(listing) && (lookupId != null || terms != null)
             && (resumeAt == null || !startedAt.isBefore(resumeAt));
+    }
+
+
+    /** 사람이 금액을 모르는 후보를 골라 둔 카드인가. */
+    public boolean unpricedPick(Listing listing) {
+        return intent == null && selection != null && !picked(listing).priced();
     }
 
 

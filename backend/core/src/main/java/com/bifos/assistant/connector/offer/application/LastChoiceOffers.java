@@ -76,6 +76,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
     private static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
         + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
+    private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
+        + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -151,6 +154,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!existing.isEmpty()) {
             var previous = existing.getLast();
             require(previous.lastChoice() && previous.bindingId() == null);
+            if (expiredPick(previous, task)) {
+                return PICK_EXPIRED;
+            }
             var picked = pickedUnpriced(caller, previous, task);
             if (picked.isPresent()) {
                 if (candidates.stream().anyMatch(row -> row.asksAgain(picked.get()))) {
@@ -207,6 +213,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var listing = validate(previous, task);
         var choice = cards.read(previous);
         return choice.awaitsPricedCard(listing, caller.startedAt()) ? Optional.of(choice.picked(listing)) : Optional.empty();
+    }
+
+
+    /** 금액을 모르는 회차를 골라 둔 채 기한이 지난 카드인가. */
+    private boolean expiredPick(ProductOffer previous, DelegatedSubtask task) {
+        return previous.statusAt(clock.instant()) == OfferStatus.EXPIRED && cards.read(previous).unpricedPick(validate(previous, task));
     }
 
 
