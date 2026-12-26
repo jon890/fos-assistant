@@ -9,6 +9,8 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.mcp.browser.application.HandoffShownCodes;
+import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
@@ -386,7 +388,9 @@ class PaymentToolContractTest {
         /** 도구 하나를 부른 결과와, 포트에 넘긴 값이다. */
         private JsonNode call(String tool, String arguments) {
             var time = new ServiceTimeProperties("Asia/Seoul");
-            var tools = new McpPaymentTools(browser, handoffs, requests, executions, simpleAuths, time);
+            HandoffShownCodes shownCodes = mock(HandoffShownCodes.class);
+            when(shownCodes.before(any(), any(), any(), anyBoolean())).thenReturn(new ShownCode(Optional.empty(), Optional.empty()));
+            var tools = new McpPaymentTools(browser, handoffs, requests, executions, shownCodes, simpleAuths, time);
             var callers = mock(McpCallerResolver.class);
             when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(user, origin, new McpCallContext("fos-root", "fos-root", "call_1"), false));
             var controller = new McpController(new McpToolService(catalog()), mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
@@ -404,7 +408,9 @@ class PaymentToolContractTest {
             seen.set("isError", result.at("/result/isError"));
             seen.set("text", parsed(result.at("/result/content/0/text").stringValue()));
             var handed = seen.putArray("handed");
+            // 이미 넘긴 탭인지 묻는 읽기는 넘긴 값이 아니라 뺀다
             Stream.of(handoffs, requests).flatMap(port -> mockingDetails(port).getInvocations().stream())
+                .filter(call -> !"handedOff".equals(call.getMethod().getName()))
                 .forEach(call -> handed.add(call.getMethod().getName() + Stream.of(call.getArguments()).map(value -> value == user ? "user" : String.valueOf(value)).toList()));
             return seen;
         }

@@ -87,7 +87,7 @@ public final class TestToolCatalogs {
             new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties),
-            new McpPaymentTools(null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"))));
+            new McpPaymentTools(null, null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"))));
         for (Object stub : stubs) {
             tools.replaceAll(tool -> tool.getClass().isInstance(stub) ? stub : tool);
         }

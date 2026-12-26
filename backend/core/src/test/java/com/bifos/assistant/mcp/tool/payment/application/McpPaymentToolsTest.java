@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp.tool.payment.application;
 
+import com.bifos.assistant.mcp.browser.application.BrowserShownCodes;
+import com.bifos.assistant.mcp.browser.application.HandoffShownCodes;
+import com.bifos.assistant.mcp.browser.application.dto.ShownCode;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
@@ -37,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -53,7 +57,8 @@ class McpPaymentToolsTest {
     private final McpBrowserTabTools browser = mock(McpBrowserTabTools.class);
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final SimpleAuthRequests simpleAuths = mock(SimpleAuthRequests.class);
-    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions, simpleAuths, new ServiceTimeProperties("Asia/Seoul"));
+    private final HandoffShownCodes shownCodes = mock(HandoffShownCodes.class);
+    private final McpPaymentTools tools = new McpPaymentTools(browser, handoffs, requests, executions, shownCodes, simpleAuths, new ServiceTimeProperties("Asia/Seoul"));
 
 
     @Test
@@ -172,6 +177,47 @@ class McpPaymentToolsTest {
         when(browser.handoffSite(caller, "TAB1")).thenReturn(Optional.of("example.com"));
         when(simpleAuths.unconfirmedAt(OWNER, "example.com")).thenReturn(Optional.empty());
         assertThat(screen(caller, "identity", "current", null, null).toString()).as("정리된 요청").contains("handed_off").doesNotContain("간편인증 요청");
+    }
+
+
+    @Test
+    @DisplayName("앱에 넣을 코드가 뜬 화면을 넘기려 하면 화면을 넘기지 않고 로그인 카드와 코드를 준 결과를 그대로 돌려준다")
+    void shownCodeBecomesLoginCard() {
+        McpCaller caller = caller(false, null);
+        Map<String, Object> login = Map.of("isError", false, "content", List.of(Map.of("type", "text", "text", "{\"status\":\"login_required\",\"code\":\"1234567\"}")));
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(shownCodes.before(caller, "TAB1", null, false)).thenReturn(new ShownCode(Optional.of("1234567"), Optional.of(login)));
+
+        assertThat(screen(caller, "identity", "current", null, null)).isEqualTo(new McpToolResult("{\"status\":\"login_required\",\"code\":\"1234567\"}", false));
+        assertThat(screen(caller, "unknown_screen", "current", null, null)).as("막힌 까닭을 적지 않아도 코드를 먼저 준다").isEqualTo(new McpToolResult("{\"status\":\"login_required\",\"code\":\"1234567\"}", false));
+        verify(requests, never()).handOffScreen(any(), any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+
+    @Test
+    @DisplayName("사용자가 화면을 넘겨 달라고 했거나 로그인 화면이 아니면 화면을 넘기면서 코드도 함께 준다")
+    void handoffTellsShownCode() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(shownCodes.before(caller, "TAB1", null, true)).thenReturn(new ShownCode(Optional.of("1234567"), Optional.empty()));
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "unexpected_page", null, null, true)).thenReturn(BrowserTabRequests.ScreenHandoff.OPENED);
+
+        assertThat(screen(caller, "user_asked", "current", null, null)).isEqualTo(new McpToolResult("{\"status\":\"handed_off\",\"type\":\"user_asked\",\"code\":\"1234567\",\"message\":\"사람에게 화면을 넘겼다. "
+            + BrowserShownCodes.TELL + "사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
+            + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다.\"}", false));
+    }
+
+
+    @Test
+    @DisplayName("이미 사람에게 넘긴 탭은 코드를 다시 읽지 않고 열려 있는 카드를 가리킨다")
+    void handedOffTabIsNotReadAgain() {
+        McpCaller caller = caller(false, null);
+        when(browser.screenTarget(caller, "current")).thenReturn(new ScreenTarget("TAB1", null));
+        when(requests.handedOff(OWNER, "TAB1")).thenReturn(true);
+        when(requests.handOffScreen(OWNER, 5L, "TAB1", "device_check", null, null, false)).thenReturn(BrowserTabRequests.ScreenHandoff.ALREADY_OPEN);
+
+        assertThat(screen(caller, "identity", "current", null, null).toString()).contains("handed_off").doesNotContain("\"code\"");
+        verify(shownCodes, never()).before(any(), any(), any(), anyBoolean());
     }
 
 
@@ -346,6 +392,13 @@ class McpPaymentToolsTest {
 
     private static String schema(String name) {
         return JSON.writeValueAsString(definition(name).inputSchema());
+    }
+
+
+    /** 화면에 앱에 넣을 코드가 없는 보통 화면이다. */
+    @BeforeEach
+    void noCodeOnScreen() {
+        when(shownCodes.before(any(), any(), any(), anyBoolean())).thenReturn(new ShownCode(Optional.empty(), Optional.empty()));
     }
 
 

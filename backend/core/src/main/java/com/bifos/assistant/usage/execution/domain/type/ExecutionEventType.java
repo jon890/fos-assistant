@@ -60,7 +60,14 @@ public enum ExecutionEventType {
      *
      * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
      */
-    STOPPED_FROM;
+    STOPPED_FROM,
+    /**
+     * 앞 turn 에 들어가지 못하고 넘어와 이 실행을 함께 연 사용자 말풍선 하나다. {@code detail} 은 그 메시지 번호다. 질문으로 이은 말풍선은
+     * {@code question_message_id} 가 가지므로 적지 않는다.
+     *
+     * <p>모델 왕복 줄처럼 음수 {@code sequence} 를 쓴다. 작업 과정과 실행 트리 응답에는 넣지 않는다.
+     */
+    CARRIED_MESSAGE;
 
 
     /** 플러그인이 보낸 모델 왕복 기록 줄인가. 작업 과정을 읽는 쪽에서 뺀다. */
