@@ -156,11 +156,12 @@ class ChoiceCards {
         if (row.status() != OfferStatus.OPEN && !row.awaitingCheckout() && !choice.reopening()) {
             return ChoiceStage.CLOSED;
         }
-        if (!now.isBefore(choice.expiresAt())) {
-            return ChoiceStage.EXPIRED;
-        }
+        // 이미 받은 거절은 기한이 지나도 남는다. 기한을 먼저 보면 이어 가는 비서에게 거절이 전해지지 않는다
         if (choice.change() != null && choice.change().declined()) {
             return ChoiceStage.DECLINED;
+        }
+        if (!now.isBefore(choice.expiresAt())) {
+            return ChoiceStage.EXPIRED;
         }
         if (choice.change() != null && choice.change().pending()) {
             return ChoiceStage.PRICE;
