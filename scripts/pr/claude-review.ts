@@ -36,8 +36,9 @@ import {
   buildReview,
   mergeResults,
   readMark,
-  sizeSection,
+  needsCheck,
   type Mark,
+  type Output,
   type Part,
   type Thread,
 } from "./review-report.ts";
@@ -99,7 +100,10 @@ export function needsModel(files: number, threads: Thread[]): boolean {
   return files > 0 || threads.some(({ resolved }) => resolved);
 }
 
-type PartInput = Part & { diff: string; index: string };
+// 부분이 맡은 파일의 목록. 준비할 때 쓰고 결과를 기록할 때 읽는다.
+const PART_FILES = "paths.json";
+
+type PartInput = Part & { files: string[]; diff: string; index: string };
 
 /**
  * 부분마다 모델이 읽을 입력을 만든다. 앞 지적은 그 파일을 보는 부분이, 어느 부분에도 없는 파일의 지적은 첫 부분이 확인한다.
@@ -126,10 +130,7 @@ export function partInputs(
     );
     return {
       number: at + 1,
-      name:
-        split.length === 1
-          ? ""
-          : `${at + 1}/${split.length} 부분(${files[0].path} 부터 ${files.at(-1)!.path} 까지 ${files.length}개)`,
+      files: files.map(({ path }) => path),
       threads: threads
         .filter(({ path }) => ownerOf(path) === at)
         .map(({ id }) => id),
@@ -143,15 +144,14 @@ export function partInputs(
 export type Recorded = {
   key: string;
   number: number;
-  result: string;
   used: string;
-};
+} & Output;
 
 /** 이번 준비에서 나온 결과만 고른다. */
 export function outputsOf(records: Recorded[], key: string) {
   const mine = records.filter((record) => key !== "" && record.key === key);
   return {
-    results: new Map(mine.map(({ number, result }) => [number, result])),
+    results: new Map(mine.map((record) => [record.number, record])),
     used: [...new Set(mine.flatMap(({ used }) => used.split(", ")))]
       .toSorted()
       .join(", "),
@@ -186,12 +186,13 @@ type ThreadNode = {
 // 공개 저장소라 누구나 답글을 단다. 저장소에 쓸 수 있는 사람과 우리 봇의 답글만 모델에 준다.
 const TRUSTED = ["OWNER", "MEMBER", "COLLABORATOR"];
 
-/** 우리 봇이 연 스레드 가운데 아직 확인이 끝나지 않은 것. 열린 것은 언제나, 닫힌 것은 한 번 확인할 때까지 본다. */
+/** 우리 봇이 연 스레드 가운데 아직 확인이 끝나지 않은 것. 열린 것은 언제나, 닫힌 막는 지적은 한 번 확인할 때까지 본다. */
 export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
   return nodes.flatMap(({ isResolved, path, line, comments }) => {
     const [first, ...replies] = comments.nodes;
     if (!first || !isOurBot(first.author)) return [];
     if (isResolved && settled.includes(first.databaseId)) return [];
+    if (!needsCheck({ body: first.body, resolved: isResolved })) return [];
     return [
       {
         id: first.databaseId,
@@ -286,17 +287,17 @@ function loadThreads(repo: string, number: string, settled: number[]) {
   );
 }
 
-/** PR 크기를 알리는 글. 재지 못해도 리뷰는 게시한다. */
+/** 재지 못해도 리뷰는 게시한다. */
 export function measureSize(
   base: string,
   head: string,
   measure: typeof report = report,
-): string {
+) {
   try {
-    return sizeSection(measure(base, head, "."));
+    return measure(base, head, ".");
   } catch (error) {
     console.error(error);
-    return "";
+    return null;
   }
 }
 
@@ -333,6 +334,7 @@ function prepare(directory: string): void {
     const mine = threads.filter(({ id }) => part.threads.includes(id));
     write("diff.txt", part.diff);
     write("files.txt", part.index);
+    write(PART_FILES, JSON.stringify(part.files));
     write("previous.json", JSON.stringify(mine, null, 2) + "\n");
     write("pr.md", `# ${pull.title}\n\n${pull.body ?? ""}\n`);
   }
@@ -348,11 +350,11 @@ function prepare(directory: string): void {
     skipped,
     head,
     model,
-    scope,
+    scope: range.mode === "full" ? "" : scope,
     schema: JSON.stringify(RESULT_SCHEMA),
     key: randomUUID(),
     parts: JSON.stringify(
-      inputs.map(({ number, name, threads }) => ({ number, name, threads })),
+      inputs.map(({ number, threads }) => ({ number, threads })),
     ),
     // 실행 화면의 job 이름과 모델에 줄 지시문이다. 부분마다 job 하나가 돈다.
     matrix: JSON.stringify(
@@ -398,6 +400,12 @@ function record(directory: string): void {
     key: env.REVIEW_KEY ?? "",
     number,
     result: env.REVIEW_RESULT ?? "",
+    files: JSON.parse(
+      readFileSync(
+        join(dirname(directory), "input", String(number), PART_FILES),
+        "utf8",
+      ),
+    ) as string[],
     used: readModels(env.EXECUTION_FILE),
   };
   mkdirSync(directory, { recursive: true });
@@ -456,7 +464,7 @@ function publish(directory: string): void {
     threads,
     last,
     files: readDiff(".", ancestor, head),
-    repo,
+    title: pull.title,
     head,
     scope: env.REVIEW_SCOPE ?? "",
     model: used,
@@ -479,7 +487,7 @@ function publish(directory: string): void {
   summary(`리뷰를 게시했다: ${posted.html_url}`);
   if (!result.complete)
     throw new Error(
-      `모델이 볼 범위를 끝까지 보지 못했다. 다시 돌린다. ${result.unfinished.join(", ")}`.trim(),
+      `모델이 볼 범위를 끝까지 보지 못했다(파일 ${result.unfinished.length}개). 다시 돌린다.`,
     );
 }
 
