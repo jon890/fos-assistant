@@ -118,8 +118,8 @@ public final class PaymentOrderMatch {
         var line = report.orders().get(matchedLine - 1);
         var attempt = flow.choice().attempts().get(matchedOrder - 1);
         return line.source() == PaymentOrderReport.Source.PAYMENTS && "CONFIRMED".equals(line.status())
-            && line.amountKrw() != null && ("CHARGE".equals(line.amountKind()) && line.amountKrw() == attempt.chargeKrw()
-                || "ORDER_TOTAL".equals(line.amountKind()) && line.amountKrw() == attempt.orderTotalKrw())
+            && line.amountKrw() != null && (line.amountKind() == PaymentOrderReport.AmountKind.CHARGE && line.amountKrw() == attempt.chargeKrw()
+                || line.amountKind() == PaymentOrderReport.AmountKind.ORDER_TOTAL && line.amountKrw() == attempt.orderTotalKrw())
             && line.orderedAt() != null && !line.orderedAt().isAfter(receivedAt) && attempt.sentAt() != null
             && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES)
                 .isBefore(attempt.sentAt().truncatedTo(ChronoUnit.MINUTES));

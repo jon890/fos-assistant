@@ -60,7 +60,7 @@ function declaredTools(): string[] {
     );
 }
 
-/** Control Plane 도구다. 선언으로 옮기지 않은 브라우저와 결제 도구는 영어 요지 표에서 읽는다. 표에 없어진 도구가 없는지는 backend 의 `McpToolCatalogTest` 가 본다. */
+/** Control Plane 도구다. 선언으로 옮기지 않은 브라우저와 구매 도구는 영어 요지 표에서 읽는다. 표에 없어진 도구가 없는지는 backend 의 `McpToolCatalogTest` 가 본다. */
 function controlPlaneTools(): string[] {
   const leads = between(
     read(`${JAVA}/application/McpToolCatalog.java`),
@@ -69,7 +69,6 @@ function controlPlaneTools(): string[] {
   );
   const files: Record<string, string> = {
     PurchaseCandidates: `${JAVA}/application/port/PurchaseCandidates.java`,
-    McpPaymentTools: `${JAVA}/tool/payment/application/McpPaymentTools.java`,
   };
   const names = [
     ...leads.matchAll(/Map\.entry\((?:"([^"]+)"|(\w+)\.(\w+)),/g),

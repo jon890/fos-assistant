@@ -69,9 +69,9 @@ public class McpController {
     private static final MediaType EVENT_STREAM = new MediaType(MediaType.TEXT_EVENT_STREAM, StandardCharsets.UTF_8);
     private static final Map<String, Object> LIST_CHANGED = Map.of("jsonrpc", "2.0", "method", "notifications/tools/list_changed");
     private final RunRetryBudget retries = new RunRetryBudget();
-    /** 살펴보기에서 받지 않는 브라우저와 결제 도구다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
+    /** 살펴보기에서 받지 않는 브라우저 도구와 옛 결제 넘기기 이름이다. 다른 도구의 조건은 도구 곁의 선언({@link McpToolRule})이 갖는다. */
     private static final Set<String> CHECK_USER_REQUIRED_TOOLS = Set.of(
-        McpPaymentTools.HANDOFF, McpPaymentTools.OLD_HANDOFF, McpPaymentTools.REPORT, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
+        McpPaymentTools.OLD_HANDOFF, McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT);
 
     private final McpToolService tools;
     private final WorkMembership workMembership;
@@ -81,7 +81,6 @@ public class McpController {
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
     private final McpAskCalls askCalls;
-    private final McpPaymentCalls paymentCalls;
     private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
     private final PurchaseCandidates candidates;
@@ -96,9 +95,7 @@ public class McpController {
     private Map<String, ToolHandler> handlers() {
         Map<String, ToolHandler> common = Map.ofEntries(
             Map.entry(McpAskTool.NAME, (caller, id, args) -> askCalls.ask(caller, id, args)),
-            Map.entry(McpPaymentTools.HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
-            Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
-            Map.entry(McpPaymentTools.REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
+            Map.entry(McpPaymentTools.OLD_HANDOFF, (caller, id, args) -> response(id, McpPaymentTools.renamed())),
             Map.entry(McpApprovalResumeTool.NAME, (caller, id, args) -> validated(id, args,
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())

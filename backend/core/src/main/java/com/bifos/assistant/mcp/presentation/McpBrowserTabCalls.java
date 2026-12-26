@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentFields;
 import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.port.SyntheticBrowser;
@@ -216,9 +218,14 @@ public class McpBrowserTabCalls {
         JsonNode submission = arguments.get("submission");
         // 결제로 넘길 때만 받는 주문서 요약이다.
         JsonNode sheet = arguments.get("order");
-        Optional<Optional<PaymentHandoffs.Order>> order = McpPaymentCalls.orderOf(sheet);
+        PaymentHandoffs.Order order;
+        try {
+            order = PaymentFields.order(sheet);
+        } catch (McpArgumentsRejected ex) {
+            return invalidParams(id, ex.guide(), ex.reason());
+        }
         Optional<List<PageStep>> steps = steps(arguments.get("steps"));
-        if (steps.isEmpty() || order.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
+        if (steps.isEmpty() || handoff != null && !handoff.isBoolean() || purchase != null && !purchase.isBoolean()
             || reason != null && (!reason.isString() || !HANDOFF_REASONS.contains(reason.asString()))
             || arguments.size() != 1 + (handoff == null ? 0 : 1) + (reason == null ? 0 : 1) + (purchase == null ? 0 : 1)
                 + (submission == null ? 0 : 1) + (sheet == null ? 0 : 1)) {
@@ -244,7 +251,7 @@ public class McpBrowserTabCalls {
         if (purchase != null && purchase.asBoolean() && !isolated(caller)) {
             return stop ? invalidParams(id, INVALID_ARGUMENTS) : response(id, tools.purchase(caller, steps.get()));
         }
-        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null)));
+        return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop) : tools.act(caller, steps.get(), stop, payment, order));
     }
 
 

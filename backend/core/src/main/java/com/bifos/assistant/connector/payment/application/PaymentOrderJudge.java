@@ -193,7 +193,7 @@ public class PaymentOrderJudge {
         out.put("quantity", line.quantity());
         out.put("amountKrw", line.amountKrw());
         if (line.amountKind() != null) {
-            out.put("amountKind", line.amountKind());
+            out.put("amountKind", line.amountKind().name());
         }
         out.put("orderedAt", line.orderedAt() == null ? null : line.orderedAt().atZone(zone).toOffsetDateTime().toString());
         out.put("orderedOn", line.orderedOn() == null ? null : line.orderedOn().toString());

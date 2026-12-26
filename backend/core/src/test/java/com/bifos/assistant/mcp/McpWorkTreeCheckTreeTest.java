@@ -20,7 +20,6 @@ import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
-import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
@@ -66,7 +65,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTree), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpAskCalls.class), TestToolCatalogs.registry(pastConversations, workTree), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));

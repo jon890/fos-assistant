@@ -62,7 +62,7 @@ class McpEventStreamLineTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
+            mock(McpAskCalls.class), TestToolCatalogs.registry(fileSpace), mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), sessions, json);
     }
 
 

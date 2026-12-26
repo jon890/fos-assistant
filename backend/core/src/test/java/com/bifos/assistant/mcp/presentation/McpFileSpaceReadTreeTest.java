@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
@@ -56,6 +57,7 @@ class McpFileSpaceReadTreeTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "owner@example.com", "주인", 1L, UserRole.MEMBER);
     private final JsonMapper json = JsonMapper.builder().build();
     private final McpCallerResolver callers = mock(McpCallerResolver.class);
+    private final McpPaymentTools payments = mock(McpPaymentTools.class);
     private final McpToolService tools = mock(McpToolService.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
     private final McpFileSpaceRead fileSpace = mock(McpFileSpaceRead.class);
@@ -63,7 +65,6 @@ class McpFileSpaceReadTreeTest {
     private final ProactiveCheck check = mock(ProactiveCheck.class);
     private final AgentExecution origin = mock(AgentExecution.class);
     private final McpArtifactTool artifacts = mock(McpArtifactTool.class);
-    private final McpPaymentCalls payments = mock(McpPaymentCalls.class);
     private final McpMemoryReadTool memoryRead = mock(McpMemoryReadTool.class);
     private McpController controller;
 
@@ -76,7 +77,7 @@ class McpFileSpaceReadTreeTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead, artifacts), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpAskCalls.class), TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead, artifacts, payments), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);
         when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1")));
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
@@ -229,11 +230,11 @@ class McpFileSpaceReadTreeTest {
     void neverRepeatsUncertainWrites() {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         when(artifacts.write(any(), any())).thenThrow(new IllegalStateException("private-data"));
-        when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(payments.handoff(any(), any())).thenThrow(new IllegalStateException("private-data"));
 
         // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
         for (var response : List.of(call("artifact_write", json.createObjectNode().put("path", "a.html").put("content", "x")),
-            call("browser_handoff", json.createObjectNode().put("type", "payment")),
+            call("browser_handoff", json.createObjectNode().put("type", "captcha").put("tab", "current")),
             call("memory_remember", json.createObjectNode().put("title", "제목").put("content", "내용")))) {
             assertThat(text(response)).contains("server_error", "\"remaining_attempts\":0", "message").doesNotContain("private-data", "다음 방법");
         }

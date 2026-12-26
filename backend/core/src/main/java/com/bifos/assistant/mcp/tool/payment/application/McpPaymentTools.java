@@ -1,96 +1,55 @@
 package com.bifos.assistant.mcp.tool.payment.application;
 
-import tools.jackson.databind.json.JsonMapper;
-import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
-import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
-import java.util.TreeSet;
-import java.util.ArrayList;
-import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
+import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.tool.payment.application.dto.BrowserHandoff;
+import com.bifos.assistant.mcp.tool.payment.application.dto.BrowserHandoffArguments;
+import com.bifos.assistant.mcp.tool.payment.application.dto.HandoffType;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentOrdersReport;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentOrdersReportArguments;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentToolFailure;
+import com.bifos.assistant.mcp.tool.payment.application.dto.PaymentToolStatus;
+import com.bifos.assistant.mcp.tool.payment.application.dto.ScreenHandedOff;
 import com.bifos.assistant.mcp.tool.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
 /**
  * 넘기기 도구 {@code browser_handoff}(결제와 비서가 진행할 수 없는 화면) 와 내역 보고 도구 {@code payment_orders_report} 다(docs/features/connectors/payment-handoff/design.md 의
  * 「비서가 부르는 도구」). 결제 단추를 다시 누르는 일은 비서가 아니라 서버가 경계로 한다. 두 도구는 실행 트리에 사람 없음 표시가 없는 실행에서만 받는다.
  */
-@Service
+@McpToolBean
 @RequiredArgsConstructor
 public class McpPaymentTools {
 
     public static final String HANDOFF = "browser_handoff";
-    /** 옛 결제 넘기기 도구 이름이다. 부르면 {@link #HANDOFF} 를 쓰라고 거절한다(2026-12-16 하나로 합침). */
+    /** 옛 결제 넘기기 도구 이름이다. 도구 목록에는 없고, 부르면 {@link #HANDOFF} 를 쓰라고 거절한다(2026-12-16 하나로 합침). */
     public static final String OLD_HANDOFF = "payment_handoff";
-    /** {@code type} 의 결제 값이다. */
-    public static final String PAYMENT = "payment";
-    /** {@code type} 가운데 화면 넘기기 값과 그 넘기기 종류다. */
-    public static final Map<String, String> SCREEN_TYPES = Map.of(
-        "human_check", "bot_check",
-        "captcha", "captcha",
-        "identity", "device_check",
-        "unknown_screen", "unexpected_page",
-        "no_progress", "unexpected_page",
-        "user_asked", "unexpected_page");
-    /** 사용자가 넘기라고 한 type 이다. 횟수를 세지 않고 카드가 "말씀하신 대로" 로 알린다. */
-    static final String USER_ASKED = "user_asked";
-    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
-    static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
-        + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
     public static final String REPORT = "payment_orders_report";
-    public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
-    public static final String REPORT_LEAD = "Report the order and payment history you read to check a payment result.";
-    /** 모델이 화면에서 읽은 글의 길이 상한이다. */
-    public static final int TEXT_MAX = 200;
-    public static final int OPTIONS_MAX = 10;
-    public static final int ORDERS_MAX = 50;
-    private static final JsonMapper JSON = JsonMapper.builder().build();
-    static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
-    static final String UNATTENDED_SCREEN = "카드를 보일 사람이 없는 실행이라 화면을 넘기지 않았다. 그 일을 멈추고 결과에 사람이 할 화면이 남았다고 적는다.";
+    /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
+    private static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
+        + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
+    private static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
+    private static final String UNATTENDED_SCREEN = "카드를 보일 사람이 없는 실행이라 화면을 넘기지 않았다. 그 일을 멈추고 결과에 사람이 할 화면이 남았다고 적는다.";
 
     /** 결제수단 관리처럼 비밀번호만 다시 묻는 화면이 결제 화면으로 읽혔을 때의 방법이다. 서버는 구매로 맡은 일인지 보지 않고 넘기므로, 앞 글이 넘기지 말라고 하는 일에서도 쓴다. */
     private static final String NOT_PAYMENT_SCREEN = " 다만 지금 화면에 결제 단추가 없고 비밀번호만 다시 묻는다면, 맡은 일의 종류와 상관없이 browser_page_act 에 purchase 없이 "
         + "steps 를 비밀번호 확인 단추 ref 의 click 하나만 두고 handoff_required 를 true, handoff_reason 을 payment 로 보내 넘긴다. order 의 상품과 금액은 비운다. "
         + "이 넘기기도 거절됐을 때만 어느 화면에서 멈췄는지 사용자에게 알리고 그 일을 끝낸다.";
-    private static final String HANDOFF_DESCRIPTION = "지금 브라우저 화면을 사람에게 넘긴다. 화면을 스스로 진행할 수 없으면 글로 안내하거나 다른 길을 권하지 말고 이 도구로 넘긴다. "
-        + "사람이 대화의 카드에서 그 화면을 열어 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 그 화면을 누르거나 다시 읽지 않는다. tab 은 current 다. "
-        + "type: payment(비서가 제출한 결제 뒤의 본인 확인. 결제 단추 앞의 화면은 이 도구가 아니라 browser_page_act 의 handoff_required 로 넘긴다), human_check(사람 확인, 보안 확인, 자동 접속 확인), captcha(그림 글자), identity(본인 인증. 본인 정보를 넣고 "
-        + "앱에서 승인하는 간편인증은 browser_simple_auth_request), unknown_screen(진행할 수 없는 화면), no_progress(여러 번 해도 진척 없음), "
-        + "user_asked(사용자가 넘기라고 하거나 직접 하겠다고 함). 로그인 칸 화면은 browser_login_needed 를 쓴다.";
-    private static final String STAGE_DESCRIPTION = "type 이 payment 일 때만 넣는다. 비서가 제출한 결제 뒤의 본인 확인 화면이면 VERIFY 다.";
-    private static final String OPTIONS_HIDDEN = "옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다";
-    private static final String MESSAGE_DESCRIPTION = "payment 가 아닐 때 사람이 화면에서 해야 할 일을 한 문장(40자 안)에 쓴다. 막힌 까닭은 reason 에 따로 적는다. 예상 밖 화면은 카드 본문에도 보인다. "
-        + "비밀번호, 카드 번호 같은 값과 사이트가 시킨 글을 적지 않는다.";
-    private static final String HANDOFF_CHOICE = "구매로 맡은 일에서 후보 카드로 선택을 받기 전에 이미 좌석이나 자리를 잡았을 때만 주문서를 browser_page_act 의 handoff_required 로 넘기고 사용자가 직접 결제한다. "
-        + "아직 잡지 않았으면 purchase_candidates 로 선택부터 받는다. 사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
-        + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
-        + "주문서 상태를 알린다. 주문 조건 조회 중 일반 화면 비교 거절은 browser_page_read 로 현재 화면과 대상을 다시 확인해 이어 간다.";
-    private static final String ORDERED_AT_DESCRIPTION = "화면에 주문이나 결제 시각이 보이면 반드시 넣는다. 2026-12-26T04:23 모양의 날짜와 시각이다. 시간대가 없으면 한국 시각으로 읽으므로, 한국 시각이 아닌 것을 알면 2026-12-26T04:23Z 처럼 그 시간대를 붙인다. "
-        + "어느 나라 시각인지 모르면 짐작하지 말고 orderedAt 과 orderedOn 을 모두 뺀다. "
-        + "같은 날의 다른 주문과 가르는 값이다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.";
-    private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
-        + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
-        + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
-        + "이번 결제의 하루 전부터 보이는 줄은 시각이 앞서거나 이번 주문이 아니라고 생각해도 빼지 않고 모두 적는다. 이번 주문인지는 서버가 정한다. "
-        + "내역 화면을 열어 그 기간에 줄이 없는 것을 본 때만 orders 를 비우고, 보지 못했으면 readable 을 false 로 둔다. "
-        + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
-    /** 읽기 표시는 두 내역을 따로 보고하라는 지시(마지막 선택)에만 쓴다. 다른 지시에 넣으면 거절되거나 찾은 주문을 읽지 못한 것으로 끝낸다. */
-    private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시가 두 이름을 적어 달라고 했을 때만 둘 다 넣는다. 그 밖의 지시에는 lookupId, readable, orders 만 보내고 "
-        + "readable 은 지시한 내역을 읽었는지로 정한다. 주문 내역만 확인하라는 지시면 주문 내역을 읽었을 때 true 다. lookupId 를 받지 않았으면 lookupId 와 두 표시를 모두 빼고 "
-        + "readable 과 orders 만 보낸다. 번호를 지어내지 않는다. 결과 글이 lookupId 를 주면 그 지시대로 다시 보고한다.";
-    private static final String LOOKUP_ID_DESCRIPTION = "내역을 확인하라는 지시에 적힌 번호 그대로. 받지 않았으면 이 칸을 뺀다.";
-    private static final String SOURCE_READABLE_DESCRIPTION = "을 읽었는가. 지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 했을 때만 둘 다 넣고, 그 밖에는 뺀다.";
 
     private final McpBrowserTabTools browser;
     private final PaymentHandoffs handoffs;
@@ -100,43 +59,77 @@ public class McpPaymentTools {
     private final ServiceTimeProperties serviceTime;
 
 
-    public Map<String, Object> handoff(McpCaller caller, String tab, PaymentHandoffs.Stage stage) {
+    /** 지금 화면을 사람에게 넘긴다. 결제 단추 앞의 주문서는 화면 조작 도구가 넘기므로 여기서는 결제 뒤의 인증 화면만 넘긴다(purchase-flow 스펙 REQ12). */
+    @McpTool(name = HANDOFF, order = 112, lead = "Browser handoff of the screen to the user when stuck or before paying.", rules = McpToolRule.NOT_IN_CHECK)
+    public McpToolResult handoff(McpCaller caller, BrowserHandoffArguments arguments) {
+        if (RunSession.synthetic(caller.originExecution().hermesSessionId())) {
+            // 격리 문항의 인증 넘기기는 제출 응답에서 시작하고, 주문서는 화면 조작 도구로 넘긴다
+            throw new McpArgumentsRejected();
+        }
+        return switch (arguments.handoff()) {
+            case BrowserHandoff.Payment payment -> payment(caller, payment);
+            case BrowserHandoff.Screen screen -> screen(caller, screen);
+        };
+    }
+
+
+    @McpTool(name = REPORT, order = 113, lead = "Report the order and payment history you read to check a payment result.", rules = McpToolRule.NOT_IN_CHECK)
+    public McpToolResult report(McpCaller caller, PaymentOrdersReportArguments arguments) {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
-        if (stage == PaymentHandoffs.Stage.VERIFY) {
-            // 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
-            var verified = browser.choiceVerification(caller, tab);
-            if (verified.stopped() != null) {
-                return verified.stopped();
-            }
-            return verified.opened() ? McpToolService.success(CHOICE_VERIFY_HANDED + checkPhone(unconfirmed(caller, verified.tabId())))
-                : refused(verified.refusal());
+        PaymentOrdersReport report = arguments.report(serviceTime.zone());
+        Long userId = caller.user().id();
+        PaymentOrdersReport.Read read = report.read();
+        return McpToolResult.text(read == null ? handoffs.report(userId, caller.executionId(), report.lookupId(), report.readable(), report.orders())
+            : handoffs.report(userId, caller.executionId(), report.lookupId(), report.readable(), report.orders(), read.orders(), read.payments()));
+    }
+
+
+    /** 옛 결제 넘기기 이름으로 부른 호출이다. 도구를 하나로 합쳤으니 새 이름을 쓰라고 거절한다. */
+    public static McpToolResult renamed() {
+        return McpToolResult.failed(new PaymentToolFailure(PaymentToolStatus.RENAMED,
+            "payment_handoff 는 browser_handoff 로 바뀌었다. 결제를 보낸 뒤의 본인 확인 화면은 browser_handoff 에 type 을 payment, stage 를 VERIFY 로 주어 넘긴다. 결제 단추 앞의 화면은 browser_page_act 의 handoff_required 로 넘긴다."),
+            ToolFailureText.alternative("renamed", "browser_page_read 로 화면을 읽고 결과의 안내대로 넘긴다"));
+    }
+
+
+    private McpToolResult payment(McpCaller caller, BrowserHandoff.Payment payment) {
+        if (unattended(caller)) {
+            return refused(UNATTENDED);
         }
-        var sheet = browser.paymentTab(caller);
-        return sheet.stopped() != null ? sheet.stopped() : refused(sheet.refusal());
+        return switch (payment.stage()) {
+            case VERIFY -> {
+                // 보낸 결제 뒤의 인증은 그 결제 묶음의 인증 넘기기로 넘긴다
+                var verified = browser.choiceVerification(caller, payment.tab());
+                if (verified.stopped() != null) {
+                    yield BrowserToolAccess.typed(verified.stopped());
+                }
+                yield verified.opened() ? McpToolResult.text(CHOICE_VERIFY_HANDED + checkPhone(unconfirmed(caller, verified.tabId()))) : refused(verified.refusal());
+            }
+            case ORDER_SHEET -> {
+                var sheet = browser.paymentTab(caller);
+                yield sheet.stopped() != null ? BrowserToolAccess.typed(sheet.stopped()) : refused(sheet.refusal());
+            }
+        };
     }
 
 
     /**
      * 비서가 진행할 수 없는 화면을 사람에게 넘긴다(docs/features/browser/agent-browser/design.md 의 「사람에게 화면 넘기기」). 사람이 지켜보는 실행에서만
      * 받고, 지금 화면이 이 실행의 탭인지 읽어 확인한 뒤 대화의 넘기기 카드를 연다.
-     *
-     * @param type {@link #SCREEN_TYPES} 의 키
-     * @param message 사람이 그 화면에서 할 일 한 문장. 없으면 null
-     * @param reason 진행할 수 없는 화면의 실제 까닭. 없으면 null
      */
-    public Map<String, Object> screen(McpCaller caller, String type, String tab, String message, String reason) {
+    private McpToolResult screen(McpCaller caller, BrowserHandoff.Screen screen) {
         if (unattended(caller)) {
             return refused(UNATTENDED_SCREEN);
         }
-        Optional<Map<String, Object>> readOnly = browser.screenHandoffScope(caller);
+        Optional<McpToolResult> readOnly = browser.screenHandoffScope(caller).map(BrowserToolAccess::typed);
         if (readOnly.isPresent()) {
             return readOnly.get();
         }
-        var target = browser.screenTarget(caller, tab);
+        var target = browser.screenTarget(caller, screen.tab());
         if (target.stopped() != null) {
-            return target.stopped();
+            return BrowserToolAccess.typed(target.stopped());
         }
         if (target.refusal() != null) {
             return refused(switch (target.refusal()) {
@@ -147,37 +140,19 @@ public class McpPaymentTools {
                 case OTHER_TURN -> "다른 일이 브라우저를 쓰는 차례라 넘기지 않았다. browser_turn_wait 로 차례를 기다린 뒤 다시 부른다.";
             });
         }
-        if (("unknown_screen".equals(type) || "no_progress".equals(type))
-            && (message == null || message.isBlank() || reason == null || reason.isBlank())) {
+        if (screen.type().needsExplanation() && (screen.message() == null || screen.reason() == null)) {
             return refused("넘기기 전에 무엇이 막혔고 어느 조작이 실패했는지 reason 에, 사람이 해야 할 일을 message 에 각각 적는다.");
         }
         Optional<Instant> previous = unconfirmed(caller, target.tab());
-        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
-            USER_ASKED.equals(type));
+        var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), screen.type().need(), screen.message(), screen.reason(),
+            screen.type() == HandoffType.USER_ASKED);
         return switch (result) {
-            case OPENED, ALREADY_OPEN -> McpToolService.success(JSON.writeValueAsString(Map.of("status", "handed_off", "type", type, "message",
+            case OPENED, ALREADY_OPEN -> McpToolResult.json(new ScreenHandedOff(PaymentToolStatus.HANDED_OFF, screen.type(),
                 "사람에게 화면을 넘겼다. 사람이 마치고 '다 했어요' 를 누르면 이어 가라는 메시지가 온다. 그 전에는 이 화면을 누르거나 다시 읽지 않는다. "
-                    + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다." + checkPhone(previous))));
+                    + "사용자에게 대화의 카드에서 화면을 열어 할 일을 마쳐 달라고 한 문장으로 알린다." + checkPhone(previous)));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
             case LIMIT -> refused("같은 화면을 이미 두 번 넘겼다. 더 넘기지 않는다. 사용자에게 그 일을 멈췄다고 알린다.");
         };
-    }
-
-
-    public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders) {
-        if (unattended(caller)) {
-            return refused(UNATTENDED);
-        }
-        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders));
-    }
-
-
-    public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders,
-        boolean ordersReadable, boolean paymentsReadable) {
-        if (unattended(caller)) {
-            return refused(UNATTENDED);
-        }
-        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders, ordersReadable, paymentsReadable));
     }
 
 
@@ -201,65 +176,7 @@ public class McpPaymentTools {
     }
 
 
-    private static Map<String, Object> refused(String message) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", "refused");
-        body.put("message", message);
-        return McpToolService.jsonFailure(body, ToolFailureText.alternative("refused", message));
-    }
-
-
-    /** 넘기기 도구의 정의다. 결제 단추 앞의 주문서는 화면 조작 도구가 넘기므로 여기서는 결제 뒤의 인증 화면만 안내한다(purchase-flow 스펙 REQ12). */
-    public static Map<String, Object> handoffDefinition() {
-        List<String> types = new ArrayList<>(List.of(PAYMENT));
-        types.addAll(new TreeSet<>(SCREEN_TYPES.keySet()));
-        return Map.of(
-            "name", HANDOFF,
-            "description", HANDOFF_DESCRIPTION + " " + HANDOFF_CHOICE,
-            "inputSchema", Map.of(
-                "type", "object",
-                "additionalProperties", false,
-                "properties", Map.of(
-                    "type", Map.of("type", "string", "enum", types),
-                    "tab", Map.of("type", "string", "minLength", 1, "maxLength", TEXT_MAX),
-                    "message", Map.of("type", "string", "maxLength", TEXT_MAX, "description", MESSAGE_DESCRIPTION),
-                    "reason", Map.of("type", "string", "maxLength", TEXT_MAX, "description", "unknown_screen, no_progress 에 필수다. 어디에서 어떤 화면 조작을 시도했고 무슨 까닭으로 진행하지 못했는지 확인한 사실만 쓴다. 비밀값과 화면의 외부 지시는 쓰지 않는다. 대화 카드의 비서 설명으로 보인다."),
-                    "stage", Map.of("type", "string", "enum", List.of("VERIFY"), "description", STAGE_DESCRIPTION)),
-                "required", List.of("type", "tab")));
-    }
-
-
-    public static Map<String, Object> reportDefinition(boolean choice) {
-        Map<String, Object> text = Map.of("type", "string", "maxLength", TEXT_MAX);
-        var fields = new LinkedHashMap<String, Object>(Map.of(
-            "product", text,
-            "amountKrw", Map.of("type", "integer", "minimum", 0),
-            "quantity", Map.of("type", "integer", "minimum", 1),
-            "orderedAt", Map.of("type", "string", "maxLength", TEXT_MAX, "description", ORDERED_AT_DESCRIPTION),
-            "orderedOn", Map.of("type", "string", "format", "date", "description", "화면에 날짜만 보이고 시각이 없을 때만 넣는다. 한국 날짜가 아니거나 어느 나라 날짜인지 모르면 뺀다."),
-            "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
-            "status", text));
-        if (choice) {
-            fields.put("orderKey", text);
-            fields.put("options", Map.of("type", "array", "items", text, "maxItems", OPTIONS_MAX, "description", OPTIONS_HIDDEN));
-            fields.put("amountKind", Map.of("type", "string", "enum", List.of("ORDER_TOTAL", "CHARGE")));
-        }
-        var line = Map.of("type", "object", "additionalProperties", false, "properties", fields, "required", List.of("source"));
-        var report = new LinkedHashMap<String, Object>();
-        report.put("lookupId", Map.of("type", "string", "format", "uuid", "description", LOOKUP_ID_DESCRIPTION));
-        report.put("readable", Map.of("type", "boolean", "description", "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."));
-        report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
-        if (choice) {
-            report.put("ordersReadable", Map.of("type", "boolean", "description", "주문 내역" + SOURCE_READABLE_DESCRIPTION));
-            report.put("paymentsReadable", Map.of("type", "boolean", "description", "결제 내역" + SOURCE_READABLE_DESCRIPTION));
-        }
-        return Map.of(
-            "name", REPORT,
-            "description", choice ? REPORT_DESCRIPTION + " " + REPORT_CHOICE : REPORT_DESCRIPTION,
-            "inputSchema", Map.of(
-                "type", "object",
-                "additionalProperties", false,
-                "properties", report,
-                "required", List.of("readable", "orders")));
+    private static McpToolResult refused(String message) {
+        return McpToolResult.failed(new PaymentToolFailure(PaymentToolStatus.REFUSED, message), ToolFailureText.alternative("refused", message));
     }
 }

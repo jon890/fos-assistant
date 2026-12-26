@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.AmountKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import java.time.Duration;
 import java.time.Instant;
@@ -94,17 +95,17 @@ class PaymentOrderMatchTest {
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE.plusSeconds(5),
             "합성 상품", "가게", List.of("기본"), 1, 0, "카드", "집", 19900, 19900);
         var flow = PaymentFlow.submitting(SCOPE, attempt);
-        var payment = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE");
+        var payment = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), AmountKind.CHARGE);
         var report = new PaymentOrderReport(false, List.of(payment), false, true);
         assertThat(PaymentOrderMatch.settled(flow, List.of(), report)).isEmpty();
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.PAYMENT_FOUND);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.NONE, null, null, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.UNREADABLE);
         for (var invalid : List.of(
-            new Line("합성 상품", 19800L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE"),
-            new Line("합성 상품", 19900L, 1, SINCE.minusSeconds(60), null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), "CHARGE"),
-            new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "결제 대기", "one", List.of("기본"), "CHARGE"),
-            new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "one", List.of("기본"), "CHARGE"))) {
+            new Line("합성 상품", 19800L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), AmountKind.CHARGE),
+            new Line("합성 상품", 19900L, 1, SINCE.minusSeconds(60), null, Source.PAYMENTS, "CONFIRMED", "one", List.of("기본"), AmountKind.CHARGE),
+            new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "결제 대기", "one", List.of("기본"), AmountKind.CHARGE),
+            new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "one", List.of("기본"), AmountKind.CHARGE))) {
             assertThat(PaymentOrderMatch.accepted(flow, List.of(), new PaymentOrderReport(false, List.of(invalid), false, true),
                 Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
         }
@@ -117,8 +118,8 @@ class PaymentOrderMatchTest {
         var attempt = new ChoicePayment.Attempt(UUID.randomUUID(), UUID.randomUUID(), 4, SINCE,
             "합성 상품", "가게", List.of(), 1, 0, "카드", "집", 19900, 19900);
         var flow = PaymentFlow.submitting(SCOPE, attempt);
-        var paid = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        var cancelled = new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "취소", "one", List.of(), "ORDER_TOTAL");
+        var paid = new Line("합성 상품", 19900L, 1, SINCE, null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), AmountKind.CHARGE);
+        var cancelled = new Line("합성 상품", 19900L, 1, SINCE, null, Source.ORDERS, "취소", "one", List.of(), AmountKind.ORDER_TOTAL);
         var report = new PaymentOrderReport(true, List.of(paid, cancelled), true, true);
 
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), report, Result.PAYMENT_FOUND, 1, 1, SINCE.plusSeconds(120), ZONE)).isEqualTo(Result.AMBIGUOUS);
@@ -150,7 +151,7 @@ class PaymentOrderMatchTest {
         amounts.forEach((amount, otherAmount) -> times.forEach((seen, earlier) -> {
             for (var source : Arrays.asList(Source.ORDERS, Source.PAYMENTS, null)) {
                 for (var status : Arrays.asList("CONFIRMED", "배송 준비 중", "결제 취소", "", null)) {
-                    for (var kind : Arrays.asList("CHARGE", "ORDER_TOTAL", null)) {
+                    for (var kind : Arrays.asList(AmountKind.CHARGE, AmountKind.ORDER_TOTAL, null)) {
                         var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind);
                         assertThat(none(choice(), line)).as(line.toString()).isEqualTo(otherAmount || earlier ? Result.NONE : Result.AMBIGUOUS);
                     }
@@ -214,7 +215,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("마지막 선택: 다른 주문 사이에 이번 결제일 수 있는 줄이 하나만 있어도 판정 모델의 없음을 받지 않는다")
     void oneUnclearLineAmongOthersIsEnough() {
-        var other = new Line("다른 상품", 5000L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "two", List.of(), "ORDER_TOTAL");
+        var other = new Line("다른 상품", 5000L, 1, SINCE, null, Source.ORDERS, "CONFIRMED", "two", List.of(), AmountKind.ORDER_TOTAL);
         var unclear = new Line("합성 상품", null, 1, SINCE.plusSeconds(60), null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), null);
         assertThat(none(choice(), other)).isEqualTo(Result.NONE);
         assertThat(none(choice(), other, unclear)).isEqualTo(Result.AMBIGUOUS);
@@ -232,7 +233,7 @@ class PaymentOrderMatchTest {
 
 
     private static Result foundOrder(String status) {
-        var line = new Line("합성 상품", 18900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, status, "one", List.of(), "ORDER_TOTAL");
+        var line = new Line("합성 상품", 18900L, 1, SINCE.plusSeconds(60), null, Source.ORDERS, status, "one", List.of(), AmountKind.ORDER_TOTAL);
         return PaymentOrderMatch.accepted(choice(), List.of(), new PaymentOrderReport(true, List.of(line), true, true), Result.FOUND, 1, 1,
             SINCE.plusSeconds(120), ZONE);
     }

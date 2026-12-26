@@ -63,6 +63,20 @@ public interface PaymentHandoffs {
         VERIFY
     }
 
+    /** 내역의 출처다. 이름이 비서가 보내는 글자다. */
+    enum Source {
+        PAYMENTS,
+        ORDERS
+    }
+
+    /** 내역에서 읽은 금액이 무엇인지다. 이름이 비서가 보내는 글자다. */
+    enum AmountKind {
+        /** 주문 합계다. */
+        ORDER_TOTAL,
+        /** 결제수단에 청구된 금액이다. */
+        CHARGE
+    }
+
     /**
      * 화면 조작이 멈춰 넘긴 결과다.
      *
@@ -92,9 +106,9 @@ public interface PaymentHandoffs {
         }
     }
 
-    /** 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다. */
-    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
-        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
+    /** 내역 한 줄이다. 보이지 않는 값은 null 이다. */
+    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, AmountKind amountKind) {
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
         }
 

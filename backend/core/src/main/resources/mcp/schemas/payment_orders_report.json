@@ -1,0 +1,92 @@
+{
+  "type": "object",
+  "properties": {
+    "lookupId": {
+      "type": "string",
+      "description": "내역을 확인하라는 지시에 적힌 번호 그대로. 받지 않았으면 이 칸을 뺀다.",
+      "format": "uuid"
+    },
+    "readable": {
+      "type": "boolean",
+      "description": "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."
+    },
+    "orders": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "product": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "amountKrw": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "orderedAt": {
+            "type": "string",
+            "description": "화면에 주문이나 결제 시각이 보이면 반드시 넣는다. 2026-12-26T04:23 모양의 날짜와 시각이다. 시간대가 없으면 한국 시각으로 읽으므로, 한국 시각이 아닌 것을 알면 2026-12-26T04:23Z 처럼 그 시간대를 붙인다. 어느 나라 시각인지 모르면 짐작하지 말고 orderedAt 과 orderedOn 을 모두 뺀다. 같은 날의 다른 주문과 가르는 값이다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.",
+            "maxLength": 200
+          },
+          "orderedOn": {
+            "type": "string",
+            "description": "화면에 날짜만 보이고 시각이 없을 때만 넣는다. 한국 날짜가 아니거나 어느 나라 날짜인지 모르면 뺀다.",
+            "format": "date"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "PAYMENTS",
+              "ORDERS"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "orderKey": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "options": {
+            "type": "array",
+            "description": "옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "amountKind": {
+            "type": "string",
+            "enum": [
+              "ORDER_TOTAL",
+              "CHARGE"
+            ]
+          }
+        },
+        "required": [
+          "source"
+        ]
+      }
+    },
+    "ordersReadable": {
+      "type": "boolean",
+      "description": "주문 내역을 읽었는가. 지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 했을 때만 둘 다 넣고, 그 밖에는 뺀다."
+    },
+    "paymentsReadable": {
+      "type": "boolean",
+      "description": "결제 내역을 읽었는가. 지시가 ordersReadable 과 paymentsReadable 을 적어 달라고 했을 때만 둘 다 넣고, 그 밖에는 뺀다."
+    }
+  },
+  "required": [
+    "readable",
+    "orders"
+  ]
+}

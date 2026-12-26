@@ -10,7 +10,6 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
-import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.application.port.TaskRequests;
@@ -288,11 +287,10 @@ class McpToolCatalogTest {
 
 
     @Test
-    @DisplayName("도구 목록이 따로 갖는 영어 요지는 브라우저와 결제, 구매 도구의 것뿐이고 나머지 도구의 요지는 도구 곁의 선언이 갖는다")
-    void keepsOnlyBrowserAndPaymentLeadsInCatalog() {
+    @DisplayName("도구 목록이 따로 갖는 영어 요지는 브라우저와 구매 도구의 것뿐이고 나머지 도구의 요지는 도구 곁의 선언이 갖는다")
+    void keepsOnlyBrowserAndPurchaseLeadsInCatalog() {
         assertThat(McpToolCatalog.ENGLISH_LEADS).containsOnlyKeys(McpServiceConnectTool.NAME, McpBrowserLoginNeededTool.NAME,
-            McpBrowserSimpleAuthRequestTool.NAME, McpBrowserTurnWaitTool.NAME, PurchaseCandidates.OFFER, PurchaseCandidates.REPORT,
-            McpPaymentTools.HANDOFF, McpPaymentTools.REPORT);
+            McpBrowserSimpleAuthRequestTool.NAME, McpBrowserTurnWaitTool.NAME, PurchaseCandidates.OFFER, PurchaseCandidates.REPORT);
     }
 
 

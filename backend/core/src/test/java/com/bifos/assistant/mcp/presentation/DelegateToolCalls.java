@@ -138,7 +138,7 @@ class DelegateToolCalls {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
         var controller = new McpController(service, membership, callers, mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpAskCalls.class),
-            mock(McpPaymentCalls.class), TestToolCatalogs.registry(tools), checks,
+            TestToolCatalogs.registry(tools), checks,
             mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), JSON);
 
         ObjectNode given = (ObjectNode)JSON.readTree(arguments);

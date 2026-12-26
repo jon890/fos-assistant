@@ -38,13 +38,22 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
         ORDERS
     }
 
+    /** 줄에서 읽은 금액이 무엇인지다. */
+    public enum AmountKind {
+        /** 주문 합계다. */
+        ORDER_TOTAL,
+        /** 결제수단에 청구된 금액이다. */
+        CHARGE
+    }
+
     /**
      * 주문 한 줄이다. 시각이 보이면 {@code orderedAt}, 날짜만 보이면 {@code orderedOn} 을 담는다.
      *
      * @param quantity 보이지 않으면 null
      * @param amountKrw 보이지 않으면 null
+     * @param amountKind 비서가 밝히지 않았으면 null
      */
-    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind) {
+    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, AmountKind amountKind) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
         }

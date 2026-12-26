@@ -320,7 +320,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
         PaymentFlow lookup = flowOf(sheet);
         judgeOrdersAs("FOUND");
         paymentHandoffs.report(user.id(), origin(), lookup.lookup().lookupId(), true,
-            List.of(new PaymentHandoffs.Line("두유", 18900L, 2, lookup.orderSince().plusSeconds(1), null, "ORDERS", "주문접수")));
+            List.of(new PaymentHandoffs.Line("두유", 18900L, 2, lookup.orderSince().plusSeconds(1), null, PaymentHandoffs.Source.ORDERS, "주문접수")));
         assertThat(phaseOf(sheet)).isEqualTo(PaymentPhase.DONE);
 
         assertThat(stop(sheet)).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);

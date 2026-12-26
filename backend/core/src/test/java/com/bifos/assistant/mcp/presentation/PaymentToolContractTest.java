@@ -391,7 +391,7 @@ class PaymentToolContractTest {
             when(callers.resolve(any(), any(), any())).thenReturn(new McpCaller(user, origin, new McpCallContext("fos-root", "fos-root", "call_1"), false));
             var controller = new McpController(new McpToolService(catalog()), mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
                 mock(McpTaskCalls.class), mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpAskCalls.class),
-                new McpPaymentCalls(tools, time), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class),
+                TestToolCatalogs.registry(tools), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class),
                 mock(BuildProperties.class), mock(McpToolListSessions.class), JSON);
 
             ObjectNode given = (ObjectNode)JSON.readTree(arguments);

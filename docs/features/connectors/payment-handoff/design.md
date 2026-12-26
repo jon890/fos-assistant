@@ -46,7 +46,7 @@
 
 ### 내역 보고와 판정
 
-`PaymentOrderLookup.request`로 비서에게 필요한 내역을 읽게 한다. `McpPaymentTools`와 `McpPaymentCalls`, `PaymentOrderReport`의 계약을 함께 확장한다. 현재의 `readable` 하나와 주문 목록만으로는 **결제 내역을 읽지 못한 경우와 읽었지만 비어 있는 경우**를 구별할 수 없다.
+`PaymentOrderLookup.request`로 비서에게 필요한 내역을 읽게 한다. `McpPaymentTools`와 `PaymentOrdersReportArguments`, `PaymentOrderReport`의 계약을 함께 확장한다. 현재의 `readable` 하나와 주문 목록만으로는 **결제 내역을 읽지 못한 경우와 읽었지만 비어 있는 경우**를 구별할 수 없다.
 
 - 새 조회는 서버가 발급한 `lookupId`와 요청한 출처별 읽기 성공 여부를 `payment_orders_report`로 받는다. 각 줄에는 출처와 주문을 구별할 표식, 상품과 옵션 또는 회차와 좌석을 적는다. 수량, 시각, 상태와 함께 금액이 주문 합계인지 청구액인지도 보고한다. 요청자와 작업, 묶음과 현재 조회가 맞는 보고만 한 번 받는다. 출처 누락이나 일부만 읽은 결과는 ‘없음’의 근거가 되지 않는다.
 - 일반 대화는 `ordersReadable`과 `paymentsReadable`을 각각 보고한다. `readable`은 둘을 모두 읽은 경우에만 참이다. 주문 내역의 `orderKey`로 중복을 구분하고 `options`는 옵션이 없는 상품이면 빈 배열로 보내고, 보이지 않으면 뺀다. `amountKind`에는 그 금액이 주문 합계(`ORDER_TOTAL`)인지 청구액(`CHARGE`)인지 적는다. 주문 완료 판정에서 서버는 승인액 상한을 확인한다. 결제 내역만 확인한 경우에는 금액 종류에 따라 봉인한 청구액 또는 주문 합계와 정확히 대조한다. 성립한 주문이나 결제완료 줄만 `status`에 `CONFIRMED`를 보고한다. 취소되었거나 진행 중인 줄은 보이는 상태를 적고 완료 근거로 쓰지 않는다.

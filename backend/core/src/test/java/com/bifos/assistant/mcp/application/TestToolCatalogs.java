@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import com.bifos.assistant.mcp.tool.connector.application.McpConnectorListTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryKindsTool;
+import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.port.AnsweredStuckCards;
 import com.bifos.assistant.mcp.application.port.ApprovalResumes;
@@ -85,7 +86,8 @@ public final class TestToolCatalogs {
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
-            new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties)));
+            new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties),
+            new McpPaymentTools(null, null, null, null, null, new ServiceTimeProperties("Asia/Seoul"))));
         for (Object stub : stubs) {
             tools.replaceAll(tool -> tool.getClass().isInstance(stub) ? stub : tool);
         }

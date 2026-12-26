@@ -273,7 +273,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 - 원격 화면에서 사람이 로그인한 값도 저장한다. 지금 제출 감지(`login-watch.ts`)는 로그인 전용 탭에서만 돌아 PR 5 가 작업 탭에 건다. 칸 종류는 `login-form.ts` 의 낱말 대신 `page-read.ts` 의 판정을 쓴다.
 - 카드의 값은 지금 `POST .../handoffs/{handoffId}/login` 으로 받는다. 본문을 "칸 번호와 값" 의 목록이나 "고른 번호" 로 바꾸고, `retry`, `method`, `action`, `screen`, `done` 은 지운다. 계약을 먼저 고친다.
 - 넣지 못하면 카드가 까닭을 보이고 이어 가는 실행을 연다. 비서가 화면을 다시 읽어 고친다.
-- 구매를 맡긴 화면과 결제 화면의 거절 규칙(`McpPaymentTools.screen`)은 그대로 둔다.
+- 구매를 맡긴 화면과 결제 화면의 거절 규칙(`McpPaymentTools` 의 화면 넘기기)은 그대로 둔다.
 
 ### 확인 창
 

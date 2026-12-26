@@ -14,7 +14,6 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
-import com.bifos.assistant.mcp.tool.payment.application.McpPaymentTools;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +37,7 @@ public class McpToolCatalog {
     private static final int REWARDS_MAX = 60;
     private static final int COMBINATIONS_MAX = 60;
     /**
-     * 아직 도구 곁으로 옮기지 않은 브라우저와 결제, 구매 도구의 영어 요지다. 화면 도구의 요지는 생성 리소스에서 읽는다. 다른 도구의 요지는 도구 곁의
+     * 아직 도구 곁으로 옮기지 않은 브라우저와 구매 도구의 영어 요지다. 화면 도구의 요지는 생성 리소스에서 읽는다. 다른 도구의 요지는 도구 곁의
      * {@link McpToolDeclaration} 이 갖는다. 새 도구를 여기에 더하지 않는다.
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
@@ -47,9 +46,7 @@ public class McpToolCatalog {
         Map.entry("browser_simple_auth_request", "Request a simple auth card for an identity check screen in the browser."),
         Map.entry("browser_turn_wait", "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),
-        Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."),
-        Map.entry(McpPaymentTools.HANDOFF, McpPaymentTools.HANDOFF_LEAD),
-        Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
+        Map.entry(PurchaseCandidates.REPORT, "Report purchase preview conditions before the user commits."));
 
     private final McpApprovalResumeTool approvalResume;
     private final McpTaskTools taskTools;
@@ -107,7 +104,6 @@ public class McpToolCatalog {
     private List<KeptBlock> declarations() {
         return List.of(new KeptBlock(35, keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of())),
             new KeptBlock(110, List.of(McpAskTool.declaration())),
-            new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
             new KeptBlock(310, taskTools.declarations()),
             new KeptBlock(450, joined(
@@ -123,7 +119,7 @@ public class McpToolCatalog {
     }
 
 
-    /** 아직 도구 곁으로 옮기지 않은 브라우저와 결제, 구매 도구의 정의에 요지를 붙인다. 이 도구들의 조건은 {@code McpController} 가 갖는다. */
+    /** 아직 도구 곁으로 옮기지 않은 브라우저와 구매 도구의 정의에 요지를 붙인다. 이 도구들의 조건은 {@code McpController} 가 갖는다. */
     private List<McpToolDeclaration> keptHere(List<Map<String, Object>> definitions) {
         return definitions.stream().map(tool -> {
             String name = (String)tool.get("name");

@@ -198,7 +198,7 @@ public class BrowserToolAccess {
 
 
     /** 옛 도구가 쓰는 결과의 꼴을 등록부의 결과로 바꾼다. */
-    private static McpToolResult typed(Map<String, Object> result) {
+    public static McpToolResult typed(Map<String, Object> result) {
         Map<?, ?> content = (Map<?, ?>)((List<?>)result.get("content")).getFirst();
         return new McpToolResult((String)content.get("text"), Boolean.TRUE.equals(result.get("isError")));
     }

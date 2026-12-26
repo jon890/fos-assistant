@@ -338,10 +338,27 @@ public class PaymentHandoffService implements PaymentHandoffs {
         }
         List<PaymentOrderReport.Line> lines = orders.stream()
             .map(line -> new PaymentOrderReport.Line(line.product(), line.amountKrw(), line.quantity(), line.orderedAt(), line.orderedOn(),
-                PaymentOrderReport.Source.valueOf(line.source()), line.status(), line.orderKey(), line.options(), line.amountKind()))
+                sourceOf(line.source()), line.status(), line.orderKey(), line.options(), amountKindOf(line.amountKind())))
             .toList();
         var report = new PaymentOrderReport(readable, lines, ordersReadable, paymentsReadable);
         return Optional.ofNullable(lookupId).flatMap(id -> checks.report(origin, id, report))
             .orElseGet(() -> flows.report(userId, origin.conversationId(), originExecutionId, lookupId, report));
+    }
+
+
+    private static PaymentOrderReport.Source sourceOf(Source source) {
+        return switch (source) {
+            case PAYMENTS -> PaymentOrderReport.Source.PAYMENTS;
+            case ORDERS -> PaymentOrderReport.Source.ORDERS;
+        };
+    }
+
+
+    private static PaymentOrderReport.AmountKind amountKindOf(AmountKind kind) {
+        return switch (kind) {
+            case null -> null;
+            case ORDER_TOTAL -> PaymentOrderReport.AmountKind.ORDER_TOTAL;
+            case CHARGE -> PaymentOrderReport.AmountKind.CHARGE;
+        };
     }
 }

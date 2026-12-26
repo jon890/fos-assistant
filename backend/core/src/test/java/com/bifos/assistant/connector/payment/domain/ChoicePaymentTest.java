@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.AmountKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
 import java.util.List;
@@ -31,7 +32,7 @@ class ChoicePaymentTest {
     }
 
 
-    private static Line order(String key, long amount, String kind) {
+    private static Line order(String key, long amount, AmountKind kind) {
         return new Line("컵", amount, 1, NOW.plusSeconds(5), null, Source.ORDERS, "CONFIRMED", key, List.of("색 흰색"), kind);
     }
 
@@ -45,7 +46,7 @@ class ChoicePaymentTest {
     @DisplayName("주문 내역을 읽지 못했거나 읽기 표시가 없거나 readable 과 어긋나면 판정 없이 읽지 못함이다")
     void unreadableWithoutJudging() {
         var flow = submitted();
-        for (var report : List.of(new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL"))),
+        for (var report : List.of(new PaymentOrderReport(true, List.of(order("A", 18900, AmountKind.ORDER_TOTAL))),
             new PaymentOrderReport(false, List.of(), false, true), new PaymentOrderReport(true, List.of(), true, false),
             new PaymentOrderReport(true, List.of(), false, false))) {
             assertThat(settled(flow, report)).contains(Result.UNREADABLE);
@@ -59,7 +60,7 @@ class ChoicePaymentTest {
         var flow = submitted();
         assertThat(settled(flow, new PaymentOrderReport(true, List.of(), true, true))).contains(Result.NONE);
         assertThat(settled(flow, new PaymentOrderReport(false, List.of(), true, false))).contains(Result.UNREADABLE);
-        assertThat(settled(flow, new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true))).isEmpty();
+        assertThat(settled(flow, new PaymentOrderReport(true, List.of(order("A", 18900, AmountKind.ORDER_TOTAL)), true, true))).isEmpty();
     }
 
 
@@ -67,11 +68,11 @@ class ChoicePaymentTest {
     @DisplayName("결제 내역을 읽지 못했으면 판정 모델의 없음을 읽지 못함으로 바꿔 다시 누르지 않는다. 둘 다 읽었고 금액이 다른 주문뿐이면 없음을 받는다")
     void noneNeedsBothHistories() {
         var flow = submitted();
-        var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, "ORDER_TOTAL")), true, false);
+        var ordersOnly = new PaymentOrderReport(false, List.of(order("A", 18900, AmountKind.ORDER_TOTAL)), true, false);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.UNREADABLE);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.FOUND);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.AMBIGUOUS);
-        var both = new PaymentOrderReport(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
+        var both = new PaymentOrderReport(true, List.of(order("A", 5000, AmountKind.ORDER_TOTAL)), true, true);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.NONE);
     }
 
@@ -79,7 +80,7 @@ class ChoicePaymentTest {
     @Test
     @DisplayName("마지막 선택의 있음도 고른 줄의 금액이 사람이 맡긴 금액을 넘으면 완료가 아니라 애매다")
     void foundNeedsAmountWithinChoice() {
-        var over = new PaymentOrderReport(true, List.of(order("A", 18901, "ORDER_TOTAL")), true, true);
+        var over = new PaymentOrderReport(true, List.of(order("A", 18901, AmountKind.ORDER_TOTAL)), true, true);
         assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), over, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.AMBIGUOUS);
     }
 
@@ -88,7 +89,7 @@ class ChoicePaymentTest {
     @DisplayName("마지막 선택은 고른 줄이 주문 내역일 때만 완료다. 포인트를 쓴 주문은 포인트를 빼기 전 주문 금액만 보여도 완료다")
     void foundNeedsOrdersLine() {
         var payment = new Line("가게", 16900L, null, NOW.plusSeconds(5), null, Source.PAYMENTS, "승인");
-        var both = new PaymentOrderReport(true, List.of(payment, order("A", 18900, "ORDER_TOTAL")), true, true);
+        var both = new PaymentOrderReport(true, List.of(payment, order("A", 18900, AmountKind.ORDER_TOTAL)), true, true);
         assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).as("결제 내역 줄").isEqualTo(Result.AMBIGUOUS);
         assertThat(PaymentOrderMatch.accepted(submitted(), List.of(), both, Result.FOUND, 2, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).as("주문 내역 줄").isEqualTo(Result.FOUND);
     }
