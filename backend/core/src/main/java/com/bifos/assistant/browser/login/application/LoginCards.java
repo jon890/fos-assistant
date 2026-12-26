@@ -54,8 +54,8 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class LoginCards {
 
-    /** "판단 전" 카드가 멈춘 탭의 판단을 기다리는 상한이다. 판단 실행의 상한(20초)과 같다. */
-    static final Duration PEEK_LIMIT = Duration.ofSeconds(20);
+    /** "판단 전" 카드가 멈춘 탭의 판단을 기다리는 상한이다. 판단 실행의 상한(23초)과 같다. */
+    static final Duration PEEK_LIMIT = Duration.ofSeconds(23);
 
     private final BrowserLoginDriver driver;
     private final SavedLogins savedLogins;

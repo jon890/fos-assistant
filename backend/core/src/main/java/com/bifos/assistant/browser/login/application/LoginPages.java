@@ -54,7 +54,7 @@ public class LoginPages {
     static final int MAX_JUDGES_PER_RUN = 30;
     /** 루트 실행의 호출 수를 마지막 호출 뒤 남기는 시간이다. */
     static final Duration RUN_KEPT_FOR = Duration.ofHours(1);
-    /** 같은 화면을 판단하는 다른 호출을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
+    /** 같은 화면을 판단하는 다른 호출을 기다리는 상한이다. 판단 실행의 상한(23초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
 
     private final BrowserLoginDriver driver;

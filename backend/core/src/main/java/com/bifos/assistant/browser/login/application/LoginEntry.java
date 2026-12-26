@@ -1516,6 +1516,8 @@ final class LoginEntry {
         WayKind onPhone;
         /** 앱 방법을 보인 화면의 호스트다. 로그인 탭 없이 끝날 때 방법을 기억하는 데 쓴다. */
         String host;
+        /** 앱 방법을 보인 뒤 화면이 바뀌어 그 방법만 묻게 했는가. 방법이 사라져 목록을 다시 물을 때 같은 일을 되풀이하지 않는다. */
+        boolean narrowed;
         /** 고른 방법이 화면에 나오지 않아 한 번 더 판단하게 했는가. */
         boolean retried;
         /** 판단한 뒤 화면에서 바뀐 것을 보고 다시 판단하게 한 코드와 그 횟수다. */
@@ -1545,6 +1547,7 @@ final class LoginEntry {
 
         /** 새 화면을 보므로 다시 판단한 횟수를 처음부터 센다. */
         void renew() {
+            narrowed = false;
             retried = false;
             rotated = null;
             rotations = 0;

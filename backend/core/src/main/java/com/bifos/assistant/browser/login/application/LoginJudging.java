@@ -59,7 +59,7 @@ public class LoginJudging {
     private static final int MAX_CONSENT_ITEMS = 10;
     /** 판단이 화면이 넘어가는 중이라고 연달아 답할 때 기다리는 상한이다. */
     static final Duration MOVING_LIMIT = Duration.ofSeconds(15);
-    /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(20초)보다 조금 길다. */
+    /** 넣기 직전에 판단을 기다리는 상한이다. 판단 실행의 상한(23초)보다 조금 길다. */
     private static final Duration WAIT = Duration.ofSeconds(25);
 
     private final LoginScreens elements;
@@ -142,6 +142,10 @@ public class LoginJudging {
             if (earlier.isPresent()) {
                 return earlier.get();
             }
+        }
+        if (found.isEmpty() && LoginWayChoices.narrow(entry)) {
+            print = printOf(entry, digest);
+            found = entry.judges.result(print);
         }
         if (found.isEmpty()) {
             Instant now = clock.instant();

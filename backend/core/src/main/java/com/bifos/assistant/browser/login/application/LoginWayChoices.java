@@ -245,6 +245,22 @@ class LoginWayChoices {
     }
 
 
+    /**
+     * 코드나 QR 을 카드에 보인 뒤 화면이 바뀌었으면 그 방법만 묻게 한다. 승인한 뒤의 화면에서 방법 목록까지 다시 물으면 판단이 제한 시간을 넘겨 끝을 알아채지 못한다.
+     *
+     * @return 이번에 묻는 범위를 좁혔으면 참
+     */
+    static boolean narrow(LoginEntry entry) {
+        LoginEntry.WayStage stage = entry.ways;
+        if (stage.onPhone == null || stage.opened != null || stage.narrowed || entry.provider != null || entry.progress.submitted().isPresent()) {
+            return false;
+        }
+        stage.narrowed = true;
+        stage.opened = stage.onPhone;
+        return true;
+    }
+
+
     /** 고른 방법만 본 판단에는 방법 목록이 없다. 다른 방법을 찾는 동안 쓰지 않게 버린다. */
     private static void dropNarrow(LoginEntry entry) {
         if (entry.ways.opened != null) {

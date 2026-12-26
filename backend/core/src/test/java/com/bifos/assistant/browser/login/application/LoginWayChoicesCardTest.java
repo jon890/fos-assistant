@@ -236,6 +236,25 @@ class LoginWayChoicesCardTest {
 
 
     @Test
+    @DisplayName("코드를 보인 뒤 화면이 바뀌면 그 방법만 묻는다. 방법이 사라져 목록을 다시 물은 뒤에는 되풀이하지 않고, 다른 방법을 고르면 다시 좁힐 수 있다")
+    void narrowsOnceAfterCodeShown() {
+        assertThat(LoginWayChoices.narrow(entry)).as("보인 방법이 없다").isFalse();
+
+        entry.ways.onPhone = WayKind.CODE;
+        assertThat(LoginWayChoices.narrow(entry)).isTrue();
+        assertThat(entry.ways.opened).isEqualTo(WayKind.CODE);
+
+        entry.ways.opened = null;
+        assertThat(LoginWayChoices.narrow(entry)).as("같은 판단을 되풀이하지 않는다").isFalse();
+
+        entry.ways.choose(WayKind.QR);
+        entry.ways.onPhone = WayKind.QR;
+        assertThat(LoginWayChoices.narrow(entry)).isTrue();
+        assertThat(entry.ways.opened).isEqualTo(WayKind.QR);
+    }
+
+
+    @Test
     @DisplayName("사람이 원격 화면을 쥔 동안에는 승인이 끝났다고 알려도 서버가 확인을 누르지 않는다")
     void leavesConfirmWhileHeld() {
         entry.screenHeld = true;

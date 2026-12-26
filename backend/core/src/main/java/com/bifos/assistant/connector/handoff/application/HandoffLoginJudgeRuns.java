@@ -41,7 +41,7 @@ import org.springframework.stereotype.Service;
  * 로그인 화면 판단을 Hermes 실행 하나로 묻는다(docs/features/browser/in-chat-login/design.md 의 「PR8 판단 호출」, 설계 DECISION31, DECISION32).
  *
  * <p>그 로그인 넘기기를 낸 실행(origin 실행)의 에이전트 profile 로, Control Plane 이 정한 새 session 에서 돈다. 실행 줄은 대화 없이 만들고 Hermes 에
- * 보내기 전에 판단 표시를 커밋해 기록을 정리할 수 있게 한다. 도구는 일반 실행과 같은 권한을 따른다. 20초 안에 끝나지 않으면 멈추라고 보내고 실패로 보며, 원격 run 이 끝날 때까지 사용자 실행 자리를 쥔다. 실행 줄과
+ * 보내기 전에 판단 표시를 커밋해 기록을 정리할 수 있게 한다. 도구는 일반 실행과 같은 권한을 따른다. 23초 안에 끝나지 않으면 멈추라고 보내고 실패로 보며, 원격 run 이 끝날 때까지 사용자 실행 자리를 쥔다. 실행 줄과
  * 사용량만 남기고 입력과 답은 실행 줄, 사건, 로그에 넣지 않는다. 끝난 판단은 session 과 기록 파일을 바로 지우고, 점검이 1분 뒤에 한 번 더 지운다. 멈춘 판단은 점검만 지운다.
  * 트랜잭션 밖에서 부른다.
  *
@@ -154,7 +154,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
     /**
      * 그 실행이 낸 로그인 넘기기의 도는 판단 run 에 멈추라고 보낸다. 멈춘 run 은 결과를 기다리던 쪽이 실패로 남기고 기록을 지운다. 보내지 못하면 로그만 남긴다.
-     * 판단은 20초 상한이 있어 그대로 두어도 끝난다.
+     * 판단은 23초 상한이 있어 그대로 두어도 끝난다.
      */
     public void stopFor(Long originExecutionId) {
         running.values().stream()
