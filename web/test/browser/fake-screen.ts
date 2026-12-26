@@ -89,10 +89,6 @@ export async function fakeScreen(
         enabled: true,
         exists: true,
         status: "RUNNING",
-        lastError: null,
-        startedAt: null,
-        lastActiveAt: null,
-        idleTimeoutSeconds: 600,
       }),
     }),
   );

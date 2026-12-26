@@ -14,7 +14,7 @@
 | `infra/local/` | 로컬 검증 스택 | 운영 설정 |
 | `instructions/` | DB 가 원본인 비서 지시문의 사본과, 코드와 함께 바뀌는 글의 변경 파일. 서버가 빈 DB 를 처음 채울 때만 사본을 읽는다 | 문구를 고치려고 바꾼 글 |
 | `playbook/` | 공용 작업 지식의 Git 이력 사본. 실행은 데이터베이스의 원문을 읽는다 | 직접 고친 내용 |
-| `scripts/` | 검사, CI, 문서, 개발 도구 스크립트와 그 테스트 | 운영 코드 |
+| `scripts/` | 검사, CI, 문서, 개발 도구 스크립트와 그 테스트. 하위 폴더는 [`scripts/README.md`](../scripts/README.md) 의 「새 파일의 자리」 가 갖는다 | 운영 코드 |
 | `test/` | 여러 모듈에 걸친 테스트와 함께 쓰는 자료 | 모듈 하나만 보는 테스트 |
 
 모듈 안의 폴더는 하위 문서가 갖는다: [Control Plane](../backend/docs/code-architecture.md), [웹](../web/docs/code-architecture.md), [Hermes](../hermes/docs/code-architecture.md), [플러그인](../connectors/README.md).
