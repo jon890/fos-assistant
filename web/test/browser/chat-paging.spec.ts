@@ -97,9 +97,11 @@ const HIGHLIGHT_MS = 1_500;
 /** 받지 못했다는 안내를 보이는 시간이다(`use-message-pages.ts`). */
 const NOTICE_MS = 3_000;
 
-/** 강조된 메시지의 강조가 시간이 지나 꺼지는지 본다. `page.clock` 을 설치한 화면에서만 쓴다. */
+/**
+ * 강조가 시간이 지나 꺼지는지 본다. `page.clock` 을 설치한 화면에서만 쓴다. 시계는 실제 시간처럼도 흘러 부를 때 이미 꺼져 있을 수 있으므로,
+ * 켜진 것은 부르는 쪽이 옮겨 간 직후에 확인한다.
+ */
 async function expectHighlightEnds(page: Page, id: number) {
-  await expect(line(page, id)).toHaveAttribute("data-highlight", "true");
   await page.clock.fastForward(HIGHLIGHT_MS);
   await expect(line(page, id)).not.toHaveAttribute("data-highlight", "true");
 }
