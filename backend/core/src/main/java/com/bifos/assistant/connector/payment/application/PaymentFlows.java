@@ -1054,7 +1054,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 .findFirst();
             PaymentRoot locked = found.flatMap(root -> lock(root.first().id())).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
             if (locked == null) {
-                return ReportTarget.reply(ignored(userId, conversationId, lookupId));
+                return ReportTarget.reply(ignored(userId, scope, lookupId));
             }
             Instant now = clock.instant();
             Long rootId = locked.first().id();
@@ -1091,7 +1091,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             PaymentRoot locked = lock(target.rootId()).filter(root -> waitsFor(root, expected, lookupId)).orElse(null);
             boolean choice = locked != null && locked.flow().kind() == PaymentKind.LAST_CHOICE;
             if (locked == null || choice && !currentExecution(subtaskId, executionId)) {
-                return ignored(userId, conversationId, lookupId);
+                return ignored(userId, scope, lookupId);
             }
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
@@ -1140,12 +1140,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 받지 않은 보고의 답이다. 내역 읽기 번호가 이미 닫힌 결제의 것이면 그 결제의 정해진 결과도 적는다. 번호가 없거나 맞는 결제가 없으면 어느 결제의 보고인지 알 수
-     * 없어 결과를 적지 않는다.
+     * 받지 않은 보고의 답이다. 내역 읽기 번호가 이미 닫힌 결제의 것이면 그 결제의 정해진 결과도 적는다. 번호가 없으면 어느 결제의 보고인지 알 수 없어 완료라고는 적지
+     * 않고, 결과 모름으로 닫힌 결제가 있을 때만 그 사실을 적는다. 대화의 비서에게는 그 대화의 결제를, 하위 작업에는 그 작업의 결제만 본다. 맞는 결제가 없는 번호면 결과를 적지 않는다.
      */
-    private String ignored(Long userId, Long conversationId, UUID lookupId) {
-        return REPORT_IGNORED + roots(userId, conversationId).stream().map(PaymentRoot::flow)
-            .filter(flow -> lookupId != null && flow.lookup() != null && lookupId.equals(flow.lookup().lookupId())).findFirst()
+    private String ignored(Long userId, PaymentFlow.Scope scope, UUID lookupId) {
+        List<PaymentFlow> found = roots(userId, scope.conversationId()).stream().map(PaymentRoot::flow).toList();
+        if (lookupId == null) {
+            return REPORT_IGNORED + (found.stream().anyMatch(flow -> flow.phase() == PaymentPhase.UNKNOWN && (scope.subtaskId() == null || flow.scope().equals(scope)))
+                ? " 결과를 확인하지 못한 채 닫힌 결제가 있다. " + PaymentContinuations.UNKNOWN_RULE : "");
+        }
+        return REPORT_IGNORED + found.stream()
+            .filter(flow -> flow.lookup() != null && lookupId.equals(flow.lookup().lookupId())).findFirst()
             .map(flow -> switch (flow.phase()) {
                 case DONE -> " 이 결제는 이미 완료로 확인됐다.";
                 case PAYMENT_CONFIRMED -> " 이 결제는 이미 완료로 확인됐고 주문 상세만 확인하지 못했다.";
