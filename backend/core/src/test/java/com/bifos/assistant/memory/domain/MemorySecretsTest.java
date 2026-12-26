@@ -128,6 +128,19 @@ class MemorySecretsTest {
     }
 
 
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource({
+        "우체국 2026-12-26 10:30 123456-78-901234, 우체국 2026-12-26 10:30 [지움]",
+        "우체국 123456-78-901234 2026-12-26 10:30, 우체국 [지움] 2026-12-26 10:30",
+        "카드 2026-12-26 10:30 4111 1111 1111 1111, 카드 2026-12-26 10:30 [지움]",
+        "카드 4111 1111 1113 2026-12-26, 카드 [지움]"})
+    @DisplayName("비밀 번호를 지울 때 앞뒤에 붙은 날짜와 시각은 남기고, 날짜의 연도까지 카드 번호로 읽히면 통째로 지운다")
+    void keepsDatesNextToRedactedNumber(String text, String redacted) {
+        assertThat(MemorySecrets.redact(text)).isEqualTo(redacted);
+        assertThat(MemorySecrets.present(redacted)).isFalse();
+    }
+
+
     @ParameterizedTest(name = "「{0}」 는 날짜인지 확실하지 않아 막는다")
     @ValueSource(strings = {
         "우체국 202612261030",
