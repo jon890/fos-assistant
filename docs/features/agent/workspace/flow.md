@@ -84,7 +84,7 @@ flowchart TD
 
 로컬 합성 10,000건을 10번 조회한 마지막 측정은 p50 136ms, p95 152ms였다. 조회 전후 JVM 사용 힙은 2,747,720바이트 감소했다. 이 차이는 GC 시점과 임시 할당을 포함하므로 유지 메모리의 상한을 뜻하지 않는다. 후보 최대 힙은 테스트에서 1,001건을 넘지 않음을 별도로 확인한다. 운영 파일 시스템의 성능은 아직 측정하지 않았다.
 
-`workspace-pages.spec.ts`는 합성 사용자와 임시 실행 공간을 나눠 실제 Next → Control Plane → WorkspaceTree 왕복을 두 화면 폭에서 확인한다. 모바일 시트가 목록을 덮는 동안 선택 상태 검사는 페이지 단추의 클릭 핸들러로 요청을 보내며, 미리보기와 주소의 유지 여부를 확인한다. 삭제 후 페이지 초기화와 409의 재조회 생략은 기존 응답 대역 검사에서 확인한다. 실제 삭제 도우미의 운영 검증은 #370이 갖는다.
+`workspace-pages.spec.ts`는 합성 사용자와 임시 실행 공간을 나눠 실제 Next → Control Plane → WorkspaceTree 왕복을 확인한다. 선택 상태 검사는 휴대폰 폭에서 시트가 목록을 덮는 동안 페이지 단추의 클릭 핸들러로 요청을 보내며, 미리보기와 주소의 유지 여부를 확인한다. 삭제 후 페이지 초기화와 409의 재조회 생략은 기존 응답 대역 검사에서 확인한다. 실제 삭제 도우미의 운영 검증은 #370이 갖는다.
 
 ## 요구
 
@@ -371,7 +371,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
 묶음은 뿌리 행과 그 뿌리를 `vault_bundle_id` 로 가리키는 행들이다.
 `McpFileSpacePutToolTest` 가 넣기 도구의 경로 판정, 그룹 공개 에이전트의 주인, 형식, 크기, 용량의 실패 결과, 되풀이, 먼저 살펴보기 규칙을 확인한다. `FileSpaceTurnTest` 가 답에 묶기와 `FILE` 항목, `artifact_write` 제목의 이동, 실행 입력의 단락을 본다. `SandboxFileSpaceTurnTest` 가 turn 이 실행 공간 여부에 따라 단락을 고르는 것을 본다. `WorkspaceSandboxFilesTest` 가 작업 폴더 읽기의 링크 규칙을 본다.
-`ArtifactVaultListTest` 가 목록의 쪽 나누기, 종류, 낱말, 대화 필터, 지운 대화, 용량 칸, 항목 하나 읽기, 글 형식의 화면 열기와 제목으로 만든 내려받기 이름을 확인한다. 화면은 `my-files.spec.ts`(브라우저)와 `my-files.test.ts`(날짜 구분) 가 본다.
+`ArtifactVaultListTest` 가 목록의 쪽 나누기, 종류, 낱말, 대화 필터, 지운 대화, 용량 칸, 항목 하나 읽기, 글 형식의 화면 열기와 제목으로 만든 내려받기 이름을 확인한다. 화면은 `my-files.spec.ts`(브라우저)와 `my-files.test.ts`(날짜 구분), `my-files-screen.test.ts`(줄과 안내, 고르기, 큰 보기가 보이는 것) 가 본다.
 `ArtifactVaultFileTypeTest` 가 새 형식의 보관과 내려받기, 파일 하나 상한, 제목의 암호화와 겹침 번호, 같은 파일의 되풀이를 확인한다.
 `ArtifactVaultTest` 가 암호문 저장, 남의 보관본 차단, 대화 정리 뒤의 보존, 용량 초과, 중복, 위변조를 확인한다.
 `ArtifactVaultBundleTest` 가 묶음의 상대 주소 따라가기, 부르지 않는 파일 제외, 부분 묶음 금지, 남의 묶음 차단, 대화 정리 뒤의 보존, 상한과 용량, 보관 중 원본 변경, 다른 대화로 가는 링크, 동시 요청 상한을 확인한다. 주소 찾기는 `ArtifactReferencesTest` 가 본다.
