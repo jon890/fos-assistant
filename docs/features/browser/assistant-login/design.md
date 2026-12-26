@@ -255,9 +255,8 @@ browser_page_read, browser_page_act, browser_secret_fill 에 공통으로 더하
 한 일은 카드를 거쳐 이어 가는 실행까지다. 대화에서 직접 하는 일은 이어 갈 때마다 루트 실행이 새로 생겨 `BrowserTurnKeys` 의 열쇠가 바뀐다. 그 열쇠로 세면 카드를 거칠 때마다 횟수가 0 부터라 저장한 비밀번호를 세 번 넘게 넣게 된다.
 
 - 하위 작업은 하위 작업의 번호가 일의 번호다. 이어 가도 바뀌지 않는다.
-- 그 밖에는 처음 루트 실행의 번호다. 카드 줄(`connector_action`)에 처음 루트와 이어 가는 루트의 번호를 둔다. `HandoffLoginTurns.continued` 가 새 실행을 Hermes 로 보내기 전에 이어 가는 루트를 적는다.
-- 지금 루트가 어느 카드의 이어 가는 루트면 그 줄의 처음 루트를 쓰고, 아니면 자기 루트를 쓴다. 새 카드는 이렇게 얻은 번호를 적으므로 카드를 여러 번 거쳐도 같다. DB 에 있어 다시 떠도 같다.
-- 이어 가는 루트를 적지 못했으면 그 실행의 넣기는 `attempts_used` 로 거절하고 카드로 받는다.
+- 그 밖에는 처음 루트 실행의 번호다. 이어 가는 실행은 앞 실행을 이미 사건 줄에 적으므로 그 연결(`ExecutionQuestions.continuedFrom`)을 거슬러 처음 루트를 찾는다. 카드를 여러 번 거쳐도 같고 DB 에 있어 다시 떠도 같다. 새 칸은 두지 않는다(`LoginWorks`).
+- 이어 가는 실행인데 앞 실행이 적혀 있지 않으면 그 실행의 넣기는 `attempts_used` 로 거절하고 카드로 받는다.
 - 사용자가 새 메시지로 맡긴 일은 새 번호다.
 
 시도 횟수, 로그인을 마친 뒤 "한 번만 더", 휴대폰 승인에서 저절로 여는 횟수, 넣은 값 가리기, 사이트 이동 기록, "새로 열었음" 표시가 모두 이 번호를 쓴다. Control Plane 이 브라우저 서비스의 요청에 붙여 보낸다.
@@ -340,7 +339,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 - 예약 작업, 먼저 살펴보기, 아침 브리핑에 같게 적용한다. 서버는 사용자가 없는 실행이라는 사실(`SessionOwnerResolver.unattendedTree`)과 이 기준을 비서에게 준다. 화면에서 하려는 일이 보는 것인지는 비서가 판단한다. 서버는 칸, 단추 이름, 주소로 다시 판단하지 않는다.
 - 저장한 값이나 전에 쓴 방식으로 하는 로그인은 한다(스펙 DECISION9). 그 뒤에는 보기만 한다. 인증 문자나 휴대폰 승인을 요청하는 것은 무엇을 보내는 일이라 하지 않는다.
 - 우리 서비스 안에 결과와 할 일을 남기는 것은 지금처럼 한다. 할 일에는 어느 화면에서 무엇을 하려고 했는지 적는다.
-- 지난번 로그인에 휴대폰 승인이나 인증번호가 필요했으면 읽기 결과의 `login` 칸이 그 사실을 알린다. 값을 넣을지는 비서가 정한다. `SavedLoginHistory.lastNeededHuman` 은 사람이 승인해 성공하면 거짓이 되므로 쓰지 못한다. 서버가 그 카드를 열 때 표시를 남기고, 그런 카드 없이 로그인에 성공하면 지운다. 처음 승인을 요구하는 계정은 미리 알 수 없어 알림이 한 번 갈 수 있다.
+- 지난번 로그인에 휴대폰 승인이나 인증번호가 필요했으면 읽기 결과의 `login` 칸이 그 사실을 알린다. 값을 넣을지는 비서가 정한다. 비서가 저장한 비밀번호를 넣은 일에서 `browser_login_needed` 가 사람에게 넘기는 답(`login_required`)을 줄 때 서버가 표시를 남긴다. 브리핑처럼 카드가 없는 답도 같다. 사람이 승인해 마친 로그인은 표시를 지우지 않고, 사람 없이 마친 로그인만 지운다(`SavedLoginHistory.needsPerson`). 처음 승인을 요구하는 계정은 미리 알 수 없어 알림이 한 번 갈 수 있다.
 - 실행마다 받는 도구는 지금과 같다. 브리핑은 `browser_page_act` 를 받지 않는다. 로그인에 필요한 `browser_secret_fill` 과 단추 누르기만 더 연다.
 
 브리핑과 [이어 하기] 읽기에서 서버가 화면을 판단하던 코드는 이렇게 바꾼다.
@@ -367,8 +366,8 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 
 ### 데이터
 
-- `connector_action`: 새 테이블 없이 지금 암호화한 인자 칸을 쓴다. 제출을 시작한 시각, 이어 가기를 기다리는지, 저절로 연 횟수, 처음 루트와 이어 가는 루트의 번호를 담는 칸을 더한다. 저절로 연 횟수는 같은 일의 번호와 사이트의 줄을 모두 더해 센다. 조건부 갱신이 봐야 하므로 암호화한 칸에 두지 않는다.
-- `browser_saved_login` 에 제공자별 기록 칸을 하나 더한다. 제공자마다 동의 기록을 JSON 으로 갖는다. 기억한 방식(`LoginMethod`)은 사이트마다 하나라 다른 방식으로 로그인하면 덮이고, 1000자를 넘으면 내용을 빼므로 함께 두지 않는다. 사람이 필요했다는 표시도 이 테이블의 칸으로 둔다. 비어 있으면 기록이 없는 것으로 본다.
+- `connector_action`: 새 테이블 없이 지금 암호화한 인자 칸을 쓴다. 제출을 시작한 시각, 이어 가기를 기다리는지, 저절로 연 횟수를 담는 칸을 더한다. 저절로 연 횟수는 같은 일의 번호와 사이트의 줄을 모두 더해 센다. 조건부 갱신이 봐야 하므로 암호화한 칸에 두지 않는다.
+- `browser_saved_login` 에 제공자별 기록 칸을 하나 더한다. 제공자마다 동의 기록을 JSON 으로 갖는다. 기억한 방식(`LoginMethod`)은 사이트마다 하나라 다른 방식으로 로그인하면 덮이고, 1000자를 넘으면 내용을 빼므로 함께 두지 않는다. 사람이 필요했다는 표시는 이 테이블의 기록 JSON 에 둔다. 비어 있으면 기록이 없는 것으로 본다.
 - 본인 정보는 `browser_saved_login` 에 사람마다 한 줄이고 JSON 전체가 암호문 한 칸이다. 사이트마다 저장했던 줄은 옮기지 않고 마이그레이션이 지운다. 저장하는 칸과 때는 [서비스 연결 설계](../../connectors/chat-service-connection/design.md)의 "PR8 본인 정보 저장" 이 갖는다.
 - 화면 읽기의 `login` 칸은 저장한 본인 정보가 있으면 종류의 이름과 인증 앱 이름만 준다. 값은 주지 않는다. 주민등록번호 뒷자리(`rrn_back`)는 카드의 칸에만 있고 저장하지 않는다.
 - `LoginSites` 의 이름표는 카드에 보일 이름에만 쓴다. 서로 다른 도메인을 한 사이트로 묶는 `serviceSite` 는 `ProviderSteps` 만 쓰므로 PR 2 에서 함께 지운다. 돌아온 사이트의 도메인이 다르면 비서가 화면을 보고 판단한다.
@@ -432,7 +431,7 @@ message      부탁 글. 비서가 화면에서 읽은 사실로 쓴다
 
 | PR | 끊는 연결 |
 | --- | --- |
-| 2 | `LoginApprovals`, `BrowserLogins`, `LoginCards`, `LoginEntry`, `LoginJudging`, `BrowserRelogin`, `SavedLoginFill`, `LoginTabCleanup`, `HandoffLogins` 가 제공자 단계를 부른다. 카드의 제공자 단추(`method` 요청)는 남기고, 누르면 카드를 닫고 `HandoffLoginContinuation` 으로 "사용자가 네이버를 골랐다" 를 비서에게 준다. 브리핑의 누르기 범위와 `browser_secret_fill` 은 PR 4 에서 연다. 그동안 브리핑의 저장한 로그인은 지금의 `browser_login_needed` 가 한다. |
+| 2 | `LoginApprovals`, `BrowserLogins`, `LoginCards`, `LoginEntry`, `LoginJudging`, `BrowserRelogin`, `SavedLoginFill`, `LoginTabCleanup`, `HandoffLogins` 가 제공자 단계를 부른다. 카드의 제공자 단추(`method` 요청)는 남기고, 누르면 카드를 닫고 `HandoffLoginContinuation` 으로 "사용자가 네이버를 골랐다" 를 비서에게 준다. 브리핑의 누르기 범위와 `browser_secret_fill` 은 PR 4 에서 연다. 그동안 브리핑의 저장한 로그인은 지금의 `browser_login_needed` 가 한다. 2026-12-26 개정: 저장한 로그인을 먼저 옮겼다. 아래 "저장한 로그인을 먼저 옮긴 PR" 이 범위를 갖는다 |
 | 4 | `BrowserLogins`, `LoginCards`, `SavedLoginFill`, `SavedLogins`, `ReloginGate`, `BrowserLoginRequester`, `HandoffConnections`, `CheckoutDrafts`, `SavedLoginAlerts` 가 다시 로그인을 부른다. 비서가 먼저 저장한 값을 넣으므로 `browser_login_needed` 의 자동 로그인도 뺀다. `SimpleAuths` 가 쓰는 시도 상한 값은 남는 쪽으로 옮긴다. `BriefingBrowserScope`, `ServiceConnects`, `ServiceConnectTabs` 의 `LoginPages` 판단은 없앤다. 브리핑은 "사용자가 없을 때" 의 표대로 바꾼다 |
 | 5 | `BrowserLoginDriver` 와 간편인증이 `LoginEntry`, `LoginFill`, `BrowserLogins` 의 작은 함수를 쓴다. 쓰는 쪽으로 옮긴다. `LoginSubmitWatch` 는 `LoginTab` 과 `LoginEntry` 대신 새 카드의 줄과 작업 탭을 받는다. `ConnectorSubtaskResumeListener`, `HandoffButtons`, `HandoffLoginTurns`, `LoginCardExpirySweep`, `ConnectorHandoffs`, `ConnectorBrowserHumanCards`, `ConnectorHandoffController`, `WorkLoopLoginRequests` 는 새 카드의 열기와 닫기를 쓴다 |
 | 6 | `PaymentScreens`, `PurchaseOrderScreens` 가 `LoginScreens` 로 화면 글을 읽는다. 지우기 전에 `page-read.ts` 의 읽기로 바꾸는 PR 을 따로 둔다. `LoginJudge` 와 `LoginPages` 는 지운다. 다만 `jon890/page-read-text-values` 가 두 파일에 더하는 칸 값 판정(`fieldInput`, `readableFields`)과 그 지시문은 지우기 전에 화면 읽기 쪽으로 옮기고, 지울 화면 요약 대신 `page-read.ts` 의 읽기를 입력으로 쓴다. 이 판정은 `login-judge.txt` 를 쓰지 않는다. 위 표의 줄 수에는 이 부분이 없다. 판단 실행의 포트를 쓰는 `PaymentOrderJudge`, `HandoffButtons`, `HandoffLoginJudgeRuns` 는 옮긴 포트를 쓴다 |
@@ -495,6 +494,18 @@ PR 6 의 간편인증(REQ11)은 [서비스 연결 설계](../../connectors/chat-
 
 PR 2 를 마친 뒤 PR 4 까지 플러그인, 주문서, 브리핑의 자동 로그인은 저장한 비밀번호로만 된다. 기억한 간편 로그인으로 들어가는 사이트는 사용자가 카드의 제공자 단추를 눌러 비서에게 넘기고, 브리핑에서는 할 일로 남는다. PR 2 의 롯데시네마 로그인에서 옛 제공자 코드를 바로 지우려고 감수하는 기간이라 PR 4 를 PR 3 보다 먼저 시작한다.
 PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 지우기만 하는 커밋을 나눈다.
+
+### 저장한 로그인을 먼저 옮긴 PR
+
+2026-12-26 에 순서를 바꿨다. PR 2 의 저장한 비밀번호 넣기와 PR 4 의 다시 로그인 지우기, 브리핑의 누르기를 PR 하나로 낸다. 간편 로그인의 제공자 단계(`ProviderSteps` 들)를 지우는 일은 PR 2 에 남는다.
+
+- `browser_secret_fill` 은 아이디와 비밀번호만 받는다. 본인 정보는 서비스 연결 설계의 PR9e 가 더한다.
+- 서버는 저장한 값을 스스로 넣지 않는다. 로그인에서 멈춘 도구, 플러그인, 주문서는 그 일이 저장한 로그인을 아직 써 볼 수 있으면 비서에게 `saved_login` 을 한 번 알리고, 아니면 카드를 띄운다(`AssistantLogins`).
+- 플러그인과 주문서가 멈춘 탭이 비서의 지금 화면일 때만 비서에게 넘긴다. 다른 탭이면 비서가 그 화면을 다루지 못하므로 카드를 띄운다.
+- 플러그인은 멈춘 일을 비서가 다시 부르고, 승인한 주문서는 비서가 로그인한 뒤 `approval_resume` 으로 같은 승인을 이어 간다. 하위 작업은 넘기기를 닫으면 같은 하위 작업이 같은 글을 받고 다시 돈다.
+- 연결 화면의 "연결하기" 는 비서가 없는 자리라 카드를 띄운다.
+- 비밀번호 없이 간편 로그인만 기억한 사이트는 읽기 결과의 `login.method` 가 그 단추의 글을 알린다. 비서가 그 단추를 누른다.
+- 카드의 "다시 해 보기" 는 사용자가 그 카드에 넣은 값만 다시 쓰고 저장한 값을 꺼내지 않는다.
 
 ### 멈춰 둔 지시서
 

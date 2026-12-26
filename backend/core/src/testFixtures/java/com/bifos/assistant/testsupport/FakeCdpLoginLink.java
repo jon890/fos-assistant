@@ -14,7 +14,7 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * 통합 검사의 브라우저 서비스 로그인 동작이다. 화면 읽기({@code login.read})만 {@link FakeCdpTargets} 의 읽기 답으로 흉내 낸다. 판정은
  * {@link FakeCdpTargets#loginForm}, 화면 요약은 {@link FakeCdpTargets#loginScreen} 이고, 없으면 읽기 답의 주소로 칸과 글이 없는 최상위 화면이다.
- * 서비스처럼 공개 HTTP 작업 화면은 판단용 요청에서만 읽는다. 다른 동작은 닿지 못한 것으로 실패한다.
+ * 서비스처럼 공개 HTTP 작업 화면은 판단용 요청에서만 읽는다. 저장한 값 넣기는 {@link FakeCdpTargets#onSavedValueFill} 이 답한다. 다른 동작은 닿지 못한 것으로 실패한다.
  */
 public final class FakeCdpLoginLink implements BrowserLoginLink {
 
@@ -56,7 +56,10 @@ public final class FakeCdpLoginLink implements BrowserLoginLink {
 
     @Override
     public JsonNode fillPicked(Target target, Map<String, ?> request) {
-        throw new Refused("page_changed");
+        if (cdp.onSavedValueFill == null) {
+            throw new Refused("page_changed");
+        }
+        return JSON.valueToTree(Map.of("status", cdp.onSavedValueFill.apply(JSON.valueToTree(request))));
     }
 
 

@@ -233,8 +233,6 @@ final class LoginEntry {
     String requestedLabel;
     /** 지금 요청에서 넣은 인증번호, 보안 질문의 답, 그림 글자다. 그 요청 안에서 시작한 판단의 요약에서 가리고 요청이 끝나면 비운다(설계 DECISION51). */
     List<byte[]> oneTime = List.of();
-    /** 이 로그인을 연 다시 로그인의 실행이다. 저장값을 꺼낸 작업 기록의 맥락이 된다. 사람이 카드에서 연 로그인은 null 이다 */
-    Long originExecutionId;
     /**
      * 누르기 차례다. 사람이 누른 모든 누르기(아이디와 비밀번호, 인증번호, 답, 단추)와 서버가 스스로 넣거나 누른 때마다 오른다. 판단 자리의 키에 들어가 누르기
      * 앞뒤의 판단을 섞지 않는다(설계 「PR11 접힌 줄과 서버 단계」 의 누르기를 받을 때, {@link com.bifos.assistant.browser.login.domain.JudgeKeys}).
@@ -1281,9 +1279,8 @@ final class LoginEntry {
 
 
     /**
-     * 끝난 로그인에서 서버가 켠 사이트를 origin 실행에 적고 켠 사이트를 비운다(login-keep 설계 「켠 사실의 기록」). 같은 로그인을 두 끝 자리(저장한 로그인을
-     * 넣은 끝과 카드의 끝)가 함께 지나도 한 번만 적게 하려는 것이다. origin 은 다시 로그인의 실행이 있으면 그것이고 없으면 카드를 낸 실행이다. 둘 다
-     * 없거나 켠 사이트가 없으면 적지 않는다. 적기가 실패해도 로그인 흐름을 막지 않는다.
+     * 끝난 로그인에서 서버가 켠 사이트를 origin 실행에 적고 켠 사이트를 비운다(login-keep 설계 「켠 사실의 기록」). origin 은 카드를 낸
+     * 실행이다. 없거나 켠 사이트가 없으면 적지 않는다. 적기가 실패해도 로그인 흐름을 막지 않는다.
      */
     void reportKept(LoginKeepRecords records) {
         List<String> sites;
@@ -1291,7 +1288,7 @@ final class LoginEntry {
             sites = List.copyOf(keptSites);
             keptSites.clear();
         }
-        Long origin = originExecutionId != null ? originExecutionId : judgeOrigin;
+        Long origin = judgeOrigin;
         if (origin == null || sites.isEmpty()) {
             return;
         }

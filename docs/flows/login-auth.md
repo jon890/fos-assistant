@@ -22,7 +22,7 @@ flowchart TD
   stop{8 무엇에서 멈췄나}:::cp
   conncard[9 대화에 플러그인 연결 카드가 뜬다]:::web
   saved{10 쓸 수 있는 저장한 로그인이 있나}:::cp
-  relogin[11 저장한 로그인으로 다시 로그인한다]:::cp
+  relogin[11 비서가 저장한 로그인으로 로그인한다]:::cp
   logincard[12 대화 안 로그인 카드에서 사람이 로그인한다]:::web
   keep[13 마친 로그인을 저장한다]:::cp
   resume[14 내 메시지 없이 같은 일을 이어 간다]:::cp
@@ -67,7 +67,7 @@ flowchart TD
 | 7 실행 안의 연결 값 | Hermes, Control Plane, 플러그인 | [사용자 비밀값 보관 흐름](../features/platform/user-secret-store/flow.md), [플러그인 도구 정책과 승인](../features/connectors/connector-policy/flow.md) |
 | 8 멈춤 알아보기 | Control Plane | 로그인 화면은 [대화 안 로그인 흐름의 에이전트 도구의 로그인 카드](../features/browser/in-chat-login/flow.md#에이전트-도구의-로그인-카드), 연결 값은 [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) |
 | 9 플러그인 연결 카드 | 화면, Control Plane | [대화 안 로그인 흐름의 플러그인 연결 카드](../features/browser/in-chat-login/flow.md#플러그인-연결-카드) |
-| 10, 11 저장한 로그인으로 다시 로그인 | Control Plane | [대화 안 로그인 흐름의 저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인), 승인한 주문서는 [승인한 주문서 채우기의 다시 로그인](../features/browser/in-chat-login/flow.md#승인한-주문서-채우기의-다시-로그인) |
+| 10, 11 저장한 로그인으로 로그인 | Control Plane 이 알리고 값을 넣는다. 칸과 단추는 비서가 고른다 | [대화 안 로그인 흐름의 저장한 로그인으로 다시 로그인](../features/browser/in-chat-login/flow.md#저장한-로그인으로-다시-로그인), 승인한 주문서는 [승인한 주문서 채우기의 다시 로그인](../features/browser/in-chat-login/flow.md#승인한-주문서-채우기의-다시-로그인) |
 | 12 대화 안 로그인 카드 | 화면, Hermes, Control Plane | [대화 안 로그인 흐름의 카드로 넣는 로그인](../features/browser/in-chat-login/flow.md#카드로-넣는-로그인), [화면 판단](../features/browser/in-chat-login/flow.md#화면-판단), [휴대폰 앱 승인 카드](../features/browser/in-chat-login/flow.md#휴대폰-앱-승인-카드), [간편 로그인](../features/browser/in-chat-login/flow.md#간편-로그인), [원격 화면으로 하는 로그인](../features/browser/in-chat-login/flow.md#원격-화면으로-하는-로그인) |
 | 13 로그인 저장 | Control Plane | [대화 안 로그인 흐름의 저장과 기록](../features/browser/in-chat-login/flow.md#저장과-기록), [대화로 하는 서비스 연결의 저장한 로그인 꺼내기 기록](../features/connectors/chat-service-connection/flow.md#저장한-로그인-꺼내기-기록) |
 | 14 이어 가기 | Control Plane | [대화 안 로그인 README](../features/browser/in-chat-login/README.md), 연결만 부탁한 때는 [대화로 하는 서비스 연결의 대화의 사이트 연결](../features/connectors/chat-service-connection/flow.md#대화의-사이트-연결) |
@@ -78,7 +78,7 @@ flowchart TD
 ## 멈춤과 이어 가기
 
 - 플러그인 연결 카드와 로그인 카드는 그 답 아래에 뜨고, 사람이 마치면 Control Plane 이 정해 둔 글로 내 메시지 없이 같은 답을 이어 간다. 큰 작업 카드의 하위 작업이 낸 카드는 같은 session 으로 그 하위 작업을 다시 실행한다([맡긴 일이 끝나기까지](delegated-work.md)).
-- 저장한 로그인으로 다시 로그인하면 카드 없이 알림 줄만 남기고 같은 실행이 이어 간다. 다시 로그인이 길어지면 카드가 그 진행을 보이고, 뒤에서 마치면 이어 가는 turn 을 연다.
+- 비서가 저장한 로그인으로 로그인하면 카드 없이 하던 일을 이어 간다.
 - 연결만 부탁한 연결은 마치면 이어 가지 않고 "연결됐어요" 알림 줄을 남긴다.
 - 로그인을 기다리는 동안의 브라우저 차례와 로그인 탭의 수명은 [대화 안 로그인 흐름의 카드로 넣는 로그인](../features/browser/in-chat-login/flow.md#카드로-넣는-로그인) 이 갖는다.
 - Control Plane 이 다시 뜨면 진행 중인 로그인과 미룬 알림이 사라지고 기동 뒤 점검이 남은 카드를 다시 알린다. 규칙은 [대화 안 로그인 흐름의 다시 뜬 뒤](../features/browser/in-chat-login/flow.md#다시-뜬-뒤) 가 갖는다.
@@ -86,7 +86,7 @@ flowchart TD
 ## 실패와 그만두기
 
 - 확인 도구가 실패하거나 비밀값을 감쌀 key 를 쓸 수 없으면 아무것도 저장하지 않는다. 규칙은 [플러그인 연결의 연결의 등록, 확인, 해제](../features/connectors/connector/flow.md#연결의-등록-확인-해제) 와 [사용자 비밀값 보관 흐름의 멈춤과 실패](../features/platform/user-secret-store/flow.md#멈춤과-실패) 가 갖는다.
-- 다시 로그인이 틀렸거나 휴대폰 승인, 인증번호를 기다리면 카드가 그 단계로 뜬다. 판단이 틀렸다는 글을 찾은 사이트는 사람이 다시 로그인할 때까지 저장한 로그인을 자동으로 쓰지 않는다.
+- 저장한 로그인이 틀렸거나 휴대폰 승인, 인증번호가 필요하면 비서가 카드를 띄운다. 비서가 틀렸다고 알린 사이트는 사람이 다시 로그인할 때까지 저장한 로그인을 자동으로 쓰지 않는다.
 - 다른 호스트나 `https` 가 아닌 화면, 로그인을 막는 사이트에는 저장한 값을 넣지 않고 알린다. 규칙은 [대화 안 로그인 흐름의 멈춤과 실패](../features/browser/in-chat-login/flow.md#멈춤과-실패) 가 갖는다.
 - 카드가 화면을 알아보지 못하면 사람이 "화면에서 직접 할게요" 로 원격 화면을 열어 로그인한다.
 - "그만할래요" 를 누르면 그 카드만 닫히고 비서가 짧은 마무리 답을 쓴다. 하위 작업의 카드면 그 하위 작업만 그만둔다.

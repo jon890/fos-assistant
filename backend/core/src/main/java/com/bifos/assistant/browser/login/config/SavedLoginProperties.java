@@ -8,9 +8,9 @@ import org.springframework.validation.annotation.Validated;
  * 저장한 로그인의 운영 끄기 값이다(docs/features/browser/in-chat-login/design.md 의 설계 DECISION16).
  *
  * <p>값 이름을 {@code assistant.browser.saved-login-enabled} 로 두려고 {@code BrowserProperties} 와 같은 접두사로 따로 받는다. 꺼도 줄은
- * 그대로이고 목록, 지우기, 스위치는 된다. 저장(PR2)과 다시 로그인(PR3)만 멈춘다.
+ * 그대로이고 목록, 지우기, 스위치는 된다. 저장과 비서의 값 넣기만 멈춘다.
  *
- * @param savedLoginEnabled 저장과 다시 로그인을 하는가
+ * @param savedLoginEnabled 저장하고 비서가 쓰게 하는가
  * @param simpleAuthEnabled 비서에게 간편인증 카드 요청 도구를 내보이는가. 화면의 간편인증 카드가 생겨 켠다
  * (docs/features/connectors/chat-service-connection/design.md 의 「PR8 간편인증 카드」)
  */

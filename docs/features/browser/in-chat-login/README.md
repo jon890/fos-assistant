@@ -14,7 +14,7 @@ covers: `docs/features/browser/in-chat-login/spec.md`, `docs/features/browser/in
 
 - 카드 API: `backend/core/src/main/java/com/bifos/assistant/connector/handoff/presentation/ConnectorHandoffController.java`
 - 화면 판단과 값 넣기: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginJudge.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginFill.java`
-- 저장한 로그인과 다시 로그인: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/BrowserRelogin.java`
+- 저장한 로그인과 비서의 값 넣기: `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedLogins.java`, `backend/core/src/main/java/com/bifos/assistant/browser/login/application/SavedValueFills.java`
 - 로그인 카드 화면: `web/src/components/chat/login-card.tsx`
 - 비서의 로그인 알림과 로그인 카드가 열린 탭의 조작 거절: `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/McpBrowserLoginNeededTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/LoginBoundary.java`, 탭 하나의 첫 판단은 `backend/core/src/main/java/com/bifos/assistant/browser/login/application/LoginPages.java`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.

@@ -23,7 +23,7 @@ class SavedLoginHistoryTest {
     @DisplayName("사이트 차단 기록은 90일이 지난 뒤에도 당시 사유와 횟수가 목록에 보인다")
     void preservesLegacyBlockedHistory() {
         SavedLoginHistory history = SavedLoginHistory.parse("""
-            {"days":[{"day":"2026-12-01","kind":"BLOCKED","result":"site_blocked","count":2,"lastAt":"2026-12-01T10:00:00Z"}],"attempts":[]}
+            {"days":[{"day":"2026-12-01","kind":"BLOCKED","result":"site_blocked","count":2,"lastAt":"2026-12-01T10:00:00Z"}]}
             """);
 
         assertThat(SavedLoginList.History.of(history, NOW.plus(Duration.ofDays(120)))).containsExactly(
@@ -102,8 +102,8 @@ class SavedLoginHistoryTest {
     @Test
     @DisplayName("1시간이 지난 시도 시각은 더할 때와 정리할 때 빠지고, 날짜별 항목은 90일이 지나도 남는다")
     void prunesOldAttemptsAndKeepsDays() {
-        SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\""
-            + NOW.minus(Duration.ofHours(2)) + "\",\"" + NOW.minusSeconds(60) + "\"]}")
+        SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"siteAttempts\":[{\"site\":\"a.example\",\"at\":\""
+            + NOW.minus(Duration.ofHours(2)) + "\"},{\"site\":\"a.example\",\"at\":\"" + NOW.minusSeconds(60) + "\"}]}")
             .add(SavedLoginEvent.SAVED, null, NOW.minus(Duration.ofDays(100)));
 
         SavedLoginHistory later = history.add(SavedLoginEvent.USED, null, NOW);
@@ -111,7 +111,7 @@ class SavedLoginHistoryTest {
         assertThat(later.days()).extracting(SavedLoginHistory.Day::kind).containsExactly(SavedLoginEvent.USED, SavedLoginEvent.SAVED);
         assertThat(later.toJson()).contains(NOW.minusSeconds(60).toString())
             .doesNotContain(NOW.minus(Duration.ofHours(2)).toString());
-        assertThat(later.pruned(NOW.plus(Duration.ofHours(2))).toJson()).contains("\"attempts\":[]");
+        assertThat(later.pruned(NOW.plus(Duration.ofHours(2))).toJson()).contains("\"siteAttempts\":[]");
         assertThat(history.pruned(NOW.plus(Duration.ofDays(91))).days()).extracting(SavedLoginHistory.Day::kind)
             .containsExactly(SavedLoginEvent.SAVED);
     }
@@ -120,12 +120,12 @@ class SavedLoginHistoryTest {
     @Test
     @DisplayName("JSON 으로 쓰고 읽으면 같은 기록이고, 까닭은 소문자 코드로 남으며 읽지 못하는 글은 빈 기록이다")
     void roundTripsJson() {
-        SavedLoginHistory history = SavedLoginHistory.parse("{\"days\":[],\"attempts\":[\"" + NOW + "\"]}")
+        SavedLoginHistory history = SavedLoginHistory.empty().attempt("a.example", NOW)
             .add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, NOW);
 
         String json = history.toJson();
 
-        assertThat(json).contains("\"wrong_password\"").contains("\"days\"").contains("\"attempts\"");
+        assertThat(json).contains("\"wrong_password\"").contains("\"days\"").contains("\"siteAttempts\"");
         assertThat(SavedLoginHistory.parse(json).days()).isEqualTo(history.days());
         assertThat(SavedLoginHistory.parse(json).toJson()).isEqualTo(json);
         assertThat(SavedLoginHistory.parse("not json").isEmpty()).isTrue();
