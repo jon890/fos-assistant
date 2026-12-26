@@ -154,7 +154,7 @@ public class McpToolCatalog {
         + "할인으로 자동 적립되는 금액과 새로 받을 적립은 rewards 에만 적고 discountKrw 나 pointsKrw 에 섞지 않는다. ";
     /** 기본값 표는 docs/features/connectors/purchase-flow/spec.md 의 「카드와 포인트의 기본값」 이 갖는다. 서버는 목록과 한도만 확인한다. */
     private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트 주문서 절의 overlay 까지 읽는다. "
-        + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, 우선 카드가 없어 바꿨다고 reason 에 적는다. "
+        + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다. 우선 카드를 그대로 골랐거나 카드를 비웠으면 cardChanged 를 비운다. "
         + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
         + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
         + "카드에 관한 말과 기억이 모두 없으면 card 와 leaveCardEmpty 를 모두 비운다. "
@@ -173,7 +173,7 @@ public class McpToolCatalog {
             "properties", Map.ofEntries(Map.entry("id", text), Map.entry("title", text), Map.entry("store", text), Map.entry("url", text),
                 Map.entry("priceKrw", number), Map.entry("available", flag), Map.entry("imageUrl", text), Map.entry("compareUrl", text),
                 Map.entry("shippingKrw", number), Map.entry("noShipping", flag), Map.entry("arrival", text), Map.entry("lastPriceKrw", number), Map.entry("lastPaidAt", text),
-                Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option))));
+                Map.entry("options", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", option)), Map.entry("difference", Map.of("type", "string", "maxLength", 200))));
         var card = Map.of("type", "object", "additionalProperties", false, "required", List.of("issuer", "lastFour"),
             "properties", Map.of("issuer", Map.of("type", "string", "pattern", "^[가-힣A-Za-z .&-]{1,40}$"), "lastFour", Map.of("type", "string", "pattern", "^[0-9]{4}$")));
         var recommendation = Map.of("type", "object", "additionalProperties", false, "required", List.of("candidateId", "optionIds", "reason"),
@@ -190,7 +190,7 @@ public class McpToolCatalog {
         var combination = Map.of("type", "object", "additionalProperties", false, "properties", Map.of("card", card,
             "pointsKrw", number, "discountKrw", number, "orderTotalKrw", number, "unavailableReason", line));
         var preferred = Map.of("type", "object", "additionalProperties", false, "properties",
-            Map.of("card", card, "pointsKrw", number, "reason", line, "leaveCardEmpty", flag));
+            Map.of("card", card, "pointsKrw", number, "reason", line, "leaveCardEmpty", flag, "cardChanged", flag));
         var consent = Map.of("type", "object", "additionalProperties", false, "required", List.of("state"), "properties", Map.of("consentId", text, "coupon", line,
             "state", Map.of("type", "string", "enum", List.of("TRYING", "RECEIVED", "NOT_RECEIVED", "ALREADY"))));
         return List.of(
@@ -198,7 +198,7 @@ public class McpToolCatalog {
                 + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 구매하기처럼 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고(같은 화면에서 옵션 창만 여는 것이 확인된 단추는 제외한다), 후보에 넣을 값은 상품 화면에서 읽는다. 거기서 읽지 못한 값은 비운다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
-                + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 고른 뒤에 자리를 잡는다. "
+                + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 회차마다 후보를 하나씩 넣고, 여러 회차를 후보 하나나 comparisons 한 줄에 묶지 않는다. 고른 뒤에 자리를 잡는다. "
                 + "두 명 이상이면 함께 앉을 자리를 좌석 옵션 값 하나로 묶는다(예: C4·C5). 좌석을 고르는 예매에서는 좌석 옵션을 빼지 않는다. "
                 + "후보마다 상품 사진, 판매처, 상품 값, 배송비, 비교 링크와 아는 지난 구매가를 넣는다. 상품 url 과 compareUrl 에는 화면이나 도구에서 읽었거나 사용자가 준 주소만 넣고 지어내지 않는다. 사용자가 준 상품 링크는 화면이 주소를 주지 않아도(url_withheld) 받은 그대로 넣는다. 두 주소 가운데 비워도 되는 것은 compareUrl 뿐이다. 상품 url 을 읽지도 받지도 못한 상품은 candidates 에서 빼고 comparisons 에만 넣어 excludedReason 에 주소를 읽지 못했다고 적는다. 주소가 있는 상품이 하나도 없으면 이 도구를 부르지 않고 비교 결과와 까닭을 글로 알린다. 바로 살 수 없는 판매처는 available=false 로 넣는다. "
                 + "영화 예매나 모바일 이용권처럼 배송이 없는 상품이면 noShipping=true 로 넣고 shippingKrw 를 비운다. 무료배송이면 shippingKrw 에 0 을 넣는다. 배송이 있는데 배송비를 읽지 못했거나 배송이 있는지 모르면 두 칸을 모두 비운다. "
@@ -207,20 +207,21 @@ public class McpToolCatalog {
                 + "추가 금액을 읽지 못한 옵션은 사람이 고를 수 없다. 묶음마다 고를 수 있는 값이 없으면 그 후보는 available=false 로 넣는다. 다른 색상의 사진을 대신 쓰지 않는다. "
                 + "비교한 후보 중 구매할 만한 다른 후보도 함께 넣는다. 추천은 recommendation 에 후보 id, 고른 옵션 id 목록, 확인한 근거 한 줄(reason)을 넣는다. 반복 구매는 실제 이전 주문을 찾고 다른 포장 단위와 묶음을 상품 상세에서 비교하라. 검색 결과에 더 저렴할 수 있는 묶음이나 적립 혜택이 있으면 상품 상세와 실제 조건을 읽기 전에는 후보 등록을 서두르지 않는다. "
                 + "상품 이름이나 옵션 이름에는 추천 표시나 이유를 붙이지 않는다. 추천은 선택이나 구매 승인이 아니다. "
+                + "추천한 후보가 있으면 나머지 후보마다 추천과 다른 점 한 줄을 difference 에 넣는다(예: 2,000원 싸지만 이틀 늦게 와요). 추천한 후보에는 넣지 않고, 확인한 차이만 적는다. "
                 + "comparisons 에 실제 비교한 각 상품과 구성을 한 줄씩 보낸다. 제외한 후보도 넣고 제외 이유를 적는다. title, store, configuration, 요청 수량을 모두 샀을 때의 전체 낱개 수(unitCount), 단위(unitLabel), 요청 수량의 상품 값에 배송비를 더하고 받은 것이 확인된 할인을 뺀 결제 예상액(expectedTotalKrw)을 적는다. "
                 + "결제 예상액에 반영한 할인은 discountKrw 에 적는다. 후보에 넣은 상품이면 candidateId 에 그 후보 id 를, optionIds 에 비교한 구성의 옵션 id 를 넣어 고르는 자리 옆에 보이게 한다. 후보에 넣지 않은 상품은 두 칸을 비운다. "
                 + "현재 사용자 조건과 결제수단에서 받을 수 있다고 확인한 적립 예상액은 expectedRewardKrw, 사용자에게 적용될지 확인 못 한 조건부 추가 적립(확인한 적립과 중복되지 않는 값)은 conditionalRewardKrw, 적용 조건은 rewardConditions 에 적는다. 적립은 실제 결제 예상액에서 차감하지 않는다. "
                 + "구매 후보 보고 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. 공개 정보만으로 사용자별 적립이나 필수 옵션을 확인하지 못했으면 사이트가 허용하는 로그인 상세에서 실제 금액과 적용 조건을 확인한다. "
-                + "읽지 못한 값은 비워 두고 0 으로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. "
+                + "읽지 못한 값은 비워 두고 0 이나 확인 못 함, 미확인 같은 말로 채우지 않는다. 실제 무료 쿠폰은 직접 받고 조건을 확인한다. "
                 + "판매처의 광고 알림(소식 받기, 알림 받기, 찜)에 동의해야 주는 쿠폰은 사람이 고르기 전에는 받지 않는다. 그 동의만 필요한 쿠폰이면 금액을 consentCouponKrw 에 적고 discountKrw 와 expectedTotalKrw 에는 넣지 않는다. 추천 근거로 쓰면 고른 뒤 받을 예정이라고 밝힌다. "
                 + "회원 가입, 유료 멤버십, 카드 발급, 개인정보 제3자 제공, 앱 설치가 필요한 쿠폰은 받지 않고 rewardConditions 에 조건으로만 적는다. agent_report 의 비교 글에도 후보별 결제 예상액, 낱개 가격, 확인한 적립, 실 체감가와 미확인 조건을 짧게 적는다. "
                 + "budgetKrw 에는 사용자가 이번 구매에 쓰겠다고 말한 상한만 넣고 말하지 않았으면 비운다. 이 값을 넘으면 서버가 고르기와 결제를 막으므로 다른 서비스에서 읽은 금액은 넣지 않는다. "
                 + "이 일에서 사용자가 닫은 결제가 있다는 답을 받았고 그 결제와 다른 상품이면 differentOrder 를 true 로 준다. "
-                + "요청 수량은 quantity 로 넘긴다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
+                + "요청 수량은 quantity 로 넘기고, 그 수량을 세는 말을 quantityUnit 에 숫자 없이 넣는다(예: 영화 예매는 명, 이용권은 장, 물건은 개). 알맞은 말을 모르면 비운다. 부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다. "
                 + "사람이 후보를 고르면 조건을 읽으라는 지시가 온다. 그때 필요하면 purchase_preview_report 의 설명에 맞는 경우에만 결제 승인 전이어도 주문서를 열 수 있다.",
                 "inputSchema", Map.of("type", "object", "required", List.of("candidates", "comparisons"), "additionalProperties", false,
                     "properties", Map.of("candidates", Map.of("type", "array", "maxItems", CANDIDATES_MAX, "items", candidate),
-                        "quantity", number, "budgetKrw", number, "recommendation", recommendation, "differentOrder", flag,
+                        "quantity", number, "quantityUnit", Map.of("type", "string", "maxLength", 10), "budgetKrw", number, "recommendation", recommendation, "differentOrder", flag,
                         "comparisons", Map.of("type", "array", "minItems", 1, "maxItems", CANDIDATES_MAX, "items", comparison)))),
             Map.of("name", PurchaseCandidates.REPORT, "description", "결제 없이 읽은 조건을 보고한다. 등록 카드는 발급사(issuer)와 끝 네 자리(lastFour)만 보낸다. issuer 에는 상품 이름이 아니라 발급사 이름을 적고 글자, 공백, `.`, `&`, `-` 만 40자까지 쓴다. rewards, combinations, preferred 의 카드도 cards 와 똑같이 적는다. "
                 + "받은 offerId, revision, lookupId 를 그대로 넣고 그 구성의 배송비, 할인, 기본 배송지 이름, 포인트 잔액과 사용 가능액, 등록 카드를 읽는다. "

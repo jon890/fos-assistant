@@ -680,12 +680,31 @@ class LastChoiceTest {
             """.formatted(CARD.id()), LastChoice.class);
         assertThat(listing.comparisons().getFirst().candidateId()).isNull();
         assertThat(listing.candidates().getFirst().noShipping()).as("알리지 않았으면 배송이 있는 상품이다").isNull();
+        assertThat(listing.candidates().getFirst().difference()).isNull();
+        assertThat(listing.quantityUnit()).isNull();
         assertThat(choice.consents()).isEmpty();
         assertThat(choice.terms().rewards()).isEmpty();
         assertThat(choice.terms().preferred()).isNull();
         assertThat(choice.selectable(listing)).isFalse();
         assertThatThrownBy(() -> choice.choose(listing, item(0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThat(choice.preview(listing, item(0, CARD.id()), NOW).asked()).isEqualTo(CARD);
+    }
+
+
+    @Test
+    @DisplayName("우선 카드와 다르다는 표시는 비서가 고른 카드가 남을 때만 남고, 비웠거나 목록에 없거나 사람이 고른 카드로 바뀌면 버린다")
+    void keepsCardChangedOnlyWithItsCard() {
+        var changed = new LastChoice.Preferred(CARD.id(), 0L, "우선 카드가 없어 바꿨어요", false, null, true);
+        var ready = reported(LISTING, with(null, changed));
+        assertThat(ready.terms().preferred().cardChanged()).isTrue();
+        assertThat(reported(LISTING, with(null, new LastChoice.Preferred(CARD.id(), 5001L, null, false, null, true))).terms().preferred().cardChanged())
+            .as("한도를 넘는 포인트만 버리면 카드는 그대로다").isTrue();
+        assertThat(reported(LISTING, with(null, new LastChoice.Preferred(UUID.randomUUID(), 0L, null, false, null, true))).terms().preferred().cardChanged()).isNull();
+        assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, true, null, true).cardChanged()).isNull();
+        assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, false, null, false).cardChanged()).isNull();
+
+        var asked = ready.preview(LISTING, item(0, CARD.id()), NOW);
+        assertThat(asked.report(LISTING, asked.lookupId(), with(null, changed), NOW).terms().preferred().cardChanged()).isNull();
     }
 
 

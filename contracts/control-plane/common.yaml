@@ -259,6 +259,11 @@ components:
         closedNote:
           type: string
           description: 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글이다. 같은 주문을 두 번 결제하지 않게 후보와 함께 보인다. 없으면 생략한다
+        quantityUnit:
+          type: string
+          minLength: 1
+          maxLength: 10
+          description: 비서가 알린 수량을 세는 말이다. 2명의 "명"처럼 숫자 없이 온다. 비서가 알리지 않았으면 생략한다
     OfferRecommendation:
       type: object
       description: 비서가 비교해 추천한 후보와 옵션 및 이유다. 구매 선택이나 승인을 뜻하지 않는다.
@@ -344,6 +349,7 @@ components:
         priceKrw:
           type: integer
           format: int64
+          description: 한 개나 한 명의 금액이다. 화면이 수량을 한 번 곱한다
         shippingKrw:
           type: integer
           format: int64
@@ -364,6 +370,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OfferVariant'
+        difference:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 비서가 적은 추천한 후보와 다른 점 한 줄이다. 비서가 보내지 않았으면 생략한다
     OfferVariant:
       type: object
       required: [id, group, label, soldOut]
@@ -437,6 +448,9 @@ components:
           format: int64
           minimum: 1
           description: 미리 고르려던 포인트가 그 카드와 함께 쓸 수 없어 0원으로 비웠을 때 비운 금액이다. 까닭은 combinations의 그 줄에 있다. 비우지 않았으면 생략한다
+        defaultCardChanged:
+          type: boolean
+          description: 참이면 우선 카드가 주문서에 없어 비서가 다른 카드를 미리 골랐다. 우선 카드를 골랐거나, 카드를 비웠거나, 비서가 알리지 않았으면 생략한다
     ChoiceCombination:
       type: object
       description: >-

@@ -35,13 +35,13 @@ final class ChoiceReports {
 
 
     static List<Candidate> candidates(JsonNode source) {
-        fields(source, "candidates", "budgetKrw", "quantity", "recommendation", "comparisons", "differentOrder");
+        fields(source, "candidates", "budgetKrw", "quantity", "quantityUnit", "recommendation", "comparisons", "differentOrder");
         return rows(source, "candidates", CANDIDATES_MAX, ChoiceReports::candidate);
     }
 
 
     private static Candidate candidate(JsonNode candidate) {
-        fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
+        fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options", "difference");
         List<Variant> variants = rows(candidate, "options", OPTIONS_MAX, option -> {
             fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
             return new Variant(text(option, "id"), text(option, "group"), text(option, "label"), givenLink(option, "imageUrl"),
@@ -49,7 +49,7 @@ final class ChoiceReports {
         });
         return new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url", LastChoice.LINK_RANGE),
             givenLink(candidate, "imageUrl"), givenLink(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
-            given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants);
+            given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants, givenText(candidate, "difference"));
     }
 
 
@@ -62,6 +62,12 @@ final class ChoiceReports {
     /** 수량 칸이 없으면 하나다. 칸이 있는데 비었거나 정수가 아니면 하나로 짐작하지 않고 거절한다. */
     static int quantity(JsonNode source) {
         return source.has("quantity") ? count(source, "quantity", LastChoice.QUANTITY_RANGE) : 1;
+    }
+
+
+    /** 수량을 세는 말이다. 비서가 알리지 않았으면 상품 종류로 짐작하지 않는다. */
+    static String quantityUnit(JsonNode source) {
+        return givenText(source, "quantityUnit");
     }
 
 
@@ -234,13 +240,15 @@ final class ChoiceReports {
             }
             return null;
         }
-        if (!Set.of("card", "pointsKrw", "reason", "leaveCardEmpty").containsAll(source.propertyNames())) {
+        if (!Set.of("card", "pointsKrw", "reason", "leaveCardEmpty", "cardChanged").containsAll(source.propertyNames())) {
             dropped.add("preferred 의 모르는 칸");
         }
         UUID card = given(source, "card") ? listed(source.get("card"), cards) : null;
         boolean unlisted = card == null && given(source, "card");
         // 읽지 못한 표시는 다른 카드를 대신 고르지 않게 비워 두는 쪽으로 읽는다.
         boolean empty = given(source, "leaveCardEmpty") && source.get("leaveCardEmpty").asBoolean(true);
+        // 읽지 못한 표시는 바뀐 카드를 놓치지 않게 바꾼 쪽으로 읽는다.
+        boolean changed = given(source, "cardChanged") && source.get("cardChanged").asBoolean(true);
         if (unlisted) {
             dropped.add("preferred.card(cards 에 없는 카드라 비워 두었다)");
         } else if (card != null && empty) {
@@ -254,7 +262,7 @@ final class ChoiceReports {
         if (given(source, "reason") && !shown) {
             dropped.add("preferred.reason(버린 카드의 까닭이거나 한 줄 200자를 넘는다)");
         }
-        return new Preferred(card, pointsKrw, shown ? reason : null, unlisted || empty);
+        return new Preferred(card, pointsKrw, shown ? reason : null, unlisted || empty, null, changed);
     }
 
 
