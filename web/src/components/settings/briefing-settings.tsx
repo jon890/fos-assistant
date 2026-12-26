@@ -20,8 +20,10 @@ import {
 } from "@/components/settings/briefing-web-services";
 import { Switch } from "@/components/ui/switch";
 import { formatWhen } from "@/lib/format";
+import { runNowText, type RunNowResult } from "@/lib/task";
 import {
   fetchBriefing,
+  runBriefingNow,
   saveBriefing,
   saveBriefingConnector,
   type BriefingConnector,
@@ -195,6 +197,7 @@ export function BriefingSettings() {
           </div>
         </form>
       )}
+      {setting !== null ? <BriefingRunNow enabled={setting.enabled} /> : null}
       {setting !== null ? (
         <BriefingInstructionSection initial={setting.instruction} />
       ) : null}
@@ -203,6 +206,63 @@ export function BriefingSettings() {
           initialConnectors={setting.connectors ?? null}
           initialWebServices={setting.webServices ?? null}
         />
+      ) : null}
+    </div>
+  );
+}
+
+/** 저장된 브리핑을 지금 한 번 돌린다. `enabled` 는 입력 중인 값이 아니라 저장된 켜짐이다. */
+function BriefingRunNow({ enabled }: { enabled: boolean }) {
+  const [starting, setStarting] = useState(false);
+  const [result, setResult] = useState<RunNowResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function runNow() {
+    setStarting(true);
+    setError(null);
+    setResult(null);
+    try {
+      const response = await runBriefingNow();
+      if (!response.ok) {
+        setError(await errorOf(response, "브리핑을 실행하지 못했어요."));
+        return;
+      }
+      setResult((await response.json()) as RunNowResult);
+    } catch {
+      setError("브리핑을 실행하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 space-y-2">
+      <Button
+        variant="outline"
+        disabled={!enabled}
+        loading={starting}
+        loadingText="시작하는 중"
+        onClick={() => void runNow()}
+      >
+        지금 실행
+      </Button>
+      {enabled ? null : (
+        <p className="text-sm text-muted-foreground">
+          아침 브리핑을 켜고 저장하면 지금 실행할 수 있어요.
+        </p>
+      )}
+      {enabled && result ? (
+        <Notice
+          variant={result.outcome === "SKIPPED" ? "warning" : "info"}
+          role="status"
+        >
+          {runNowText(result)}
+        </Notice>
+      ) : null}
+      {error ? (
+        <Notice variant="error" role="alert">
+          {error}
+        </Notice>
       ) : null}
     </div>
   );
