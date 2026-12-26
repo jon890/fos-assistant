@@ -133,6 +133,11 @@ public class McpDelegateTools implements VariableTools {
     private McpToolResult delegateSteps(McpCaller caller, StepsRequest request) {
         AgentExecution origin = caller.originExecution();
         boolean makesWork = works.kindOf(origin) == WorkOrigin.WORK;
+        // 바꾼 줄은 구매 권한을 잃어 구매 카드가 뜨지 않는다. 비서가 카드가 뜬다고 알리기 전에 거절한다
+        if (makesWork && request.steps().stream().anyMatch(step -> step.replaces() != null && step.purchaseScope() != null)) {
+            return refusal(WorkCreated.refused(WorkCreated.Refusal.PURCHASE_NOT_REPLACEABLE,
+                "하던 하위 작업은 replaces 로 구매 일로 바꿀 수 없다. 바꾸면 구매 카드가 뜨지 않는다. 이번에는 아무것도 바꾸지 않았다"));
+        }
         Map<String, String> handovers = new HashMap<>();
         if (request.withUserMessage() && makesWork) {
             for (String agentCode : request.steps().stream().map(WorkStep::agentCode).distinct().toList()) {
@@ -187,6 +192,7 @@ public class McpDelegateTools implements VariableTools {
             case AGENT_UNAVAILABLE, AGENT_DISABLED -> "맡기지 않고 직접 처리하거나 다른 에이전트에 맡긴다";
             case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
             case APPROVED_RUNNING -> "승인한 작업이 끝난 뒤 다시 부른다";
+            case PURCHASE_NOT_REPLACEABLE -> "agent_stop 의 subtask_id 로 그 하위 작업을 멈추고, work_id 와 replaces 없이 purchase_scope 를 적어 새 일로 맡긴다";
             case REDELEGATION_LIMIT -> "더 맡기지 않고 직접 할 수 있는 만큼 한 뒤 못 한 것과 까닭을 사용자에게 말한다";
             default -> "고쳐서 다시 부른다";
         };
