@@ -64,6 +64,7 @@ flowchart TD
   say[사용자가 계좌 이야기를 한다]:::web
   what{사용자가 무엇을 부탁했는가}:::llm
   tail{이번 메시지에서 그 네 자리로 끝나는 번호를 하나로 정했는가}:::rule
+  said{말만 한 번호를 하나로 정했는가}:::rule
   known{이미 저장했거나 저장하지 않기로 한 번호인가}:::rule
   blank[번호를 넣는 카드를 띄운다]:::future
   offer[부탁한 일이 끝나면 저장할지 묻는 카드를 보인다]:::future
@@ -79,7 +80,7 @@ flowchart TD
   say --> what
   what -- "{저장, 뒤 네 자리, 은행, 예금주, 주인, 별명}" --> tail
   what -- "{저장, 은행, 예금주, 주인, 별명}, 번호 없음" --> blank
-  what -- "{물어보기, 뒤 네 자리, 은행}, 말만 한 번호" --> known
+  what -- "{물어보기, 뒤 네 자리, 은행}, 말만 한 번호" --> said
   what -- "{계좌, 바꿀 이름표}" --> edit --> line
   what -- "{계좌, 지우기 또는 새 번호의 뒤 네 자리}" --> confirm
   tail -- 예 --> store --> line
@@ -92,6 +93,8 @@ flowchart TD
   yes -- 아니오 --> keep
   confirm -- 확인 --> apply --> line
   confirm -- 취소 --> keep
+  said -- 예 --> known
+  said -- 아니오 --> keep
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
