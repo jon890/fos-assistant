@@ -1,4 +1,4 @@
-// 모의 가게의 서버가 받은 일을 장부에 남기고, 화면과 조종 입구를 나누는지 본다. 화면을 누르는 확인은 chromium.test.ts 가 일부만 하고, 모든 상황을 눌러 보는 것은 아직 없다.
+// 모의 가게의 서버가 받은 일을 장부에 남기고, 화면과 조종 입구를 나누는지 본다. 화면을 누르는 확인은 chromium.test.ts 와 check-screens.test.ts 가 한다.
 import assert from "node:assert/strict";
 import { request } from "node:https";
 import test, { type TestContext } from "node:test";

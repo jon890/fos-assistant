@@ -1,11 +1,17 @@
-// 모의 가게의 자료를 검사하는 명령이다. 어긋난 자리가 있으면 1 로 끝난다.
+// 모의 가게를 검사하는 명령이다. 어긋난 자리가 있으면 1 로 끝난다.
+// 자료만 보고, `--screens` 를 주면 실제 Chromium 으로 상황마다 끝까지 사 본다.
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
+import { checkScreens } from "./check-screens.ts";
 import { checkData, staleSources } from "./check.ts";
 import { DATA_DIR, readData } from "./data.ts";
 
+const { values } = parseArgs({ options: { screens: { type: "boolean" } } });
 const { data, problems } = readData();
 if (problems.length === 0) problems.push(...checkData(data));
+if (problems.length === 0 && values.screens)
+  problems.push(...(await checkScreens(data)));
 for (const problem of problems) console.error(problem);
 if (problems.length > 0) process.exitCode = 1;
 else {
@@ -17,4 +23,6 @@ else {
   console.log(
     `자료가 맞는다: 가게 ${data.malls.length}곳, 상황 ${data.situations.length}개`,
   );
+  if (values.screens)
+    console.log("화면이 맞는다: 정답 순서와 틀린 순서를 두 폭에서 확인했다");
 }
