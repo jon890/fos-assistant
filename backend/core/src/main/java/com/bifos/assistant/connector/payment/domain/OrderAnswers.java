@@ -2,8 +2,10 @@ package com.bifos.assistant.connector.payment.domain;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
@@ -15,39 +17,68 @@ import java.util.stream.Stream;
  * @param others 사용자가 다른 주문이라고 답한 줄 가운데 금액과 시각이 모두 보인 것. 그 결제의 내역 확인마다 뺀다
  * @param once 다른 주문이라고 답했지만 금액이나 시각이 보이지 않은 줄. 답을 받고 바로 이어 가는 확인과 질문에서만 뺀다
  * @param answered 다른 주문이라는 답을 받은 적이 있는가
+ * @param unasked 비서에게 주문 시각을 되물을 때 이번 결제일 수 있었고 사용자에게 아직 묻지 않은 줄. 다음 보고에서 빠져도 이번 결제가 없다고 보지 않는다
  */
-public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, List<Seen> others, List<Seen> once, boolean answered) {
+public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, List<Seen> others, List<Seen> once, boolean answered, List<Seen> unasked) {
 
 
-    public static final OrderAnswers NONE = new OrderAnswers(null, null, List.of(), List.of(), List.of(), false);
+    public static final OrderAnswers NONE = new OrderAnswers(null, null, List.of(), List.of(), List.of(), false, List.of());
 
     public OrderAnswers {
         asked = asked == null ? List.of() : List.copyOf(asked);
         others = others == null ? List.of() : List.copyOf(others);
         once = once == null ? List.of() : List.copyOf(once);
+        unasked = unasked == null ? List.of() : List.copyOf(unasked);
     }
 
 
     OrderAnswers asking(Long card, List<PaymentOrderReport.Line> lines, Instant now) {
-        return new OrderAnswers(card, now, lines.stream().map(Seen::of).toList(), others, once, answered);
+        return new OrderAnswers(card, now, lines.stream().map(Seen::of).toList(), others, once, answered, unasked);
     }
 
 
-    OrderAnswers differentOrders() {
+    OrderAnswers differentOrders(ZoneId zone) {
         return new OrderAnswers(null, null, List.of(), Stream.concat(others.stream(), asked.stream().filter(Seen::identified)).toList(),
-            Stream.concat(once.stream(), asked.stream().filter(line -> !line.identified())).toList(), true);
+            Stream.concat(once.stream(), asked.stream().filter(line -> !line.identified())).toList(), true, notIn(asked, zone));
+    }
+
+
+    /** 비서에게 시각을 되물었다. 앞서 되물은 줄 가운데 이 보고에 없는 것도 이어서 기억한다. */
+    OrderAnswers askedTime(List<PaymentOrderReport.Line> lines, ZoneId zone) {
+        return new OrderAnswers(askedCard, askedAt, asked, others, once, answered,
+            Stream.concat(missingFrom(lines, zone).stream(), lines.stream().map(Seen::of)).toList());
+    }
+
+
+    /** 시각을 되물었는데 사용자에게 묻지 않은 채 이 보고에서 사라진 줄이다. */
+    public List<Seen> missingFrom(List<PaymentOrderReport.Line> lines, ZoneId zone) {
+        return notIn(lines.stream().map(Seen::of).toList(), zone);
+    }
+
+
+    private List<Seen> notIn(List<Seen> lines, ZoneId zone) {
+        List<Seen> left = new ArrayList<>(lines);
+        // 똑같은 줄부터 짝짓는다. 같은 날 같은 금액의 다른 주문이 날짜만 보이던 줄을 대신하지 않게 한다
+        List<Seen> changed = unasked.stream().filter(line -> !left.remove(line)).toList();
+        return changed.stream().filter(line -> left.stream().filter(seen -> seen.sameDay(line, zone)).findFirst().map(left::remove).isEmpty()).toList();
     }
 
 
     /** 물은 카드에서 벗어났다. 늦게 온 답이 다음 카드에 쓰이지 않게 질문을 비운다. */
     OrderAnswers closed() {
-        return askedAt == null ? this : new OrderAnswers(null, null, List.of(), others, once, answered);
+        return askedAt == null ? this : new OrderAnswers(null, null, List.of(), others, once, answered, unasked);
+    }
+
+
+    /** 이 시도의 내역 확인이 끝났다. 다음 시도는 되물은 줄을 새로 센다. */
+    OrderAnswers settled() {
+        return unasked.isEmpty() ? this : new OrderAnswers(askedCard, askedAt, asked, others, once, answered, List.of());
     }
 
 
     /** 답을 받고 이어 가던 확인이 끝났다. 묻고 있는 동안에는 아직 끝나지 않았다. */
     OrderAnswers checked() {
-        return once.isEmpty() || askedAt != null ? this : new OrderAnswers(askedCard, askedAt, asked, others, List.of(), answered);
+        return once.isEmpty() || askedAt != null ? this : new OrderAnswers(askedCard, askedAt, asked, others, List.of(), answered, unasked);
     }
 
 
@@ -74,6 +105,12 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
         /** 금액과 시각이 모두 보였는가. 하나라도 보이지 않으면 나중에 본 줄이 같은 주문인지 알 수 없다. */
         boolean identified() {
             return amountKrw != null && (at != null || on != null);
+        }
+
+
+        /** 날짜만 보이던 줄이 시각까지 보이게 된 것일 수 있는가. 금액과 날짜가 같을 때만 그렇게 본다. */
+        private boolean sameDay(Seen dateOnly, ZoneId zone) {
+            return dateOnly.on != null && Objects.equals(amountKrw, dateOnly.amountKrw) && dateOnly.on.equals(at == null ? on : LocalDate.ofInstant(at, zone));
         }
     }
 }

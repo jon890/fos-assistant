@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.domain;
 
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,8 +67,10 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
         reopenFailed = Boolean.TRUE.equals(reopenFailed);
         answers = answers == null ? OrderAnswers.NONE : answers;
         // 질문은 물은 카드가 넘어가 있는 동안만 답을 받는다. 다른 상태로 옮기는 길마다 지우지 않게 여기서 한 번에 비운다
-        answers = phase == PaymentPhase.HANDED || phase == PaymentPhase.CHECKING ? answers : answers.closed();
+        boolean handed = phase == PaymentPhase.HANDED || phase == PaymentPhase.CHECKING;
+        answers = handed ? answers : answers.closed();
         answers = phase == PaymentPhase.LOOKUP ? answers : answers.checked();
+        answers = handed || phase == PaymentPhase.LOOKUP ? answers : answers.settled();
     }
 
 
@@ -104,9 +107,9 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
      * 물은 줄이 다른 주문이라는 답을 받아 내역을 새로 읽는다. 물은 뒤에 생긴 주문이나 묻지 못한 주문이 있을 수 있어 바로 다시 열지 않는다. 사용자가 이어 가라고 한 것이라 다시 열기
      * 한 번과 시각 되묻기를 새로 센다.
      */
-    public PaymentFlow recheckingOrders(Lookup request) {
+    public PaymentFlow recheckingOrders(Lookup request, ZoneId zone) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, false, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0,
-            resumed, opened, followUpId, deferredOnce, choice, null, null, false, false, answers.differentOrders());
+            resumed, opened, followUpId, deferredOnce, choice, null, null, false, false, answers.differentOrders(zone));
     }
 
 
@@ -116,9 +119,13 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
-    /** 같은 내역 읽기를 이어 기다리며 주문 시각을 되물었다고 표시한다. */
-    public PaymentFlow askedTime() {
-        return facts(true, reopenFailed);
+    /**
+     * 같은 내역 읽기를 이어 기다리며 주문 시각을 되물었다고 표시한다.
+     *
+     * @param lines 보고에서 이번 결제일 수 있던 줄
+     */
+    public PaymentFlow askedTime(List<PaymentOrderReport.Line> lines, ZoneId zone) {
+        return facts(true, reopenFailed).answering(answers.askedTime(lines, zone));
     }
 
 

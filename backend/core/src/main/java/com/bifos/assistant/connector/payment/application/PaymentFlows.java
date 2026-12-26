@@ -1100,12 +1100,14 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && result == PaymentOrderMatch.Result.AMBIGUOUS
                 && target.report().dateOnlySince(LocalDate.ofInstant(locked.flow().orderSince(), serviceTime.zone()))) {
                 // 같은 번호로 계속 기다린다. 되묻기는 이 시도에서 한 번뿐이다
-                seal(locked.first(), locked.flow().askedTime(), now);
+                List<PaymentOrderReport.Line> maybe = PaymentOrderMatch.toAsk(locked.flow(), target.approvals(), target.report(), verdict.result(), serviceTime.zone());
+                seal(locked.first(), locked.flow().askedTime(maybe, serviceTime.zone()), now);
                 log.info("결제 내역의 시각을 되묻는다 userId={} rootId={}", userId, target.rootId());
                 return REPORT_ASK_TIME;
             }
-            // 앞 보고에서 이번 결제일 수 있던 주문이다. 고쳐 적은 보고만으로 없다고 보고 다시 결제하는 길로 가지 않는다
-            boolean notRuledOut = lookup != null && locked.flow().timeAsked() && result == PaymentOrderMatch.Result.NONE;
+            // 앞 보고에서 이번 결제일 수 있던 주문이다. 고쳐 적은 보고만으로 없다고 보고 다시 결제하는 길로 가지 않는다. 다른 주문이라는 답을 받은 뒤에도 묻지 않은 줄이 사라졌으면 같다
+            boolean notRuledOut = lookup != null && result == PaymentOrderMatch.Result.NONE
+                && (locked.flow().timeAsked() || !locked.flow().answers().missingFrom(target.report().orders(), serviceTime.zone()).isEmpty());
             if (notRuledOut) {
                 result = PaymentOrderMatch.Result.AMBIGUOUS;
             }
@@ -1433,7 +1435,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_DONE;
             }
             Set<PaymentOrderReport.Source> sources = EnumSet.of(PaymentOrderReport.Source.ORDERS);
-            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false));
+            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false), serviceTime.zone());
             seal(locked.first(), rechecking, now);
             if (rechecking.scope().subtaskId() != null) {
                 after[0] = () -> lookups.request(rootId, sources);
@@ -1459,15 +1461,16 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /**
      * 이 실행을 시작한 사용자의 메시지를 쓴 때다. 답이 도는 동안 보낸 글은 다음 차례가 시작될 때 저장되므로 저장한 때가 아니라 글마다 받은 때를 보고, 여러 글을 합쳤으면 가장 이른
-     * 것을 쓴다. 사용자가 이 대화에 직접 쓴 글에 답하는 실행이 아니면 빈 값이다.
+     * 것을 쓴다. 언제 썼는지 적히지 않은 앞선 글이 함께 갔으면 가장 이른 때로 보아 답으로 받지 않는다. 사용자가 이 대화에 직접 쓴 글에 답하는 실행이 아니면 빈 값이다.
      */
     private Optional<Instant> toldAt(Long conversationId, Long executionId) {
         return executions.findById(executionId)
             .filter(run -> run.subtaskId() == null && run.treeRootId().equals(run.id()) && run.questionMessageId() != null && !run.unattended())
             .flatMap(run -> messages.findById(run.questionMessageId()))
             .filter(message -> message.role() == MessageRole.USER && message.conversationId().equals(conversationId) && !message.typed().isEmpty())
-            .map(message -> Stream.concat(Stream.of(message.createdAt()), message.sentParts() == null ? Stream.empty() : message.sentParts().parts().stream().map(SentParts.Part::sentAt))
-                .min(Instant::compareTo).orElseThrow());
+            .map(message -> message.sentParts() != null && message.sentParts().newRequest() ? Instant.MIN
+                : Stream.concat(Stream.of(message.createdAt()), message.sentParts() == null ? Stream.empty() : message.sentParts().parts().stream().map(SentParts.Part::sentAt))
+                    .min(Instant::compareTo).orElseThrow());
     }
 
 
