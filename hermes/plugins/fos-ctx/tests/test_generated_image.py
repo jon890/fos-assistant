@@ -319,7 +319,7 @@ class PublishTest(GeneratedImageFixture):
         plain = json.loads(self.transform(self.result(self.image()), call="call_2"))
 
         self.assertEqual(noted["message"],
-                         saved + " 대표 사진 대신 페이지의 다른 사진(상품 정보의 사진)을 썼다. 답에 한 줄 알린다.")
+                         saved + " 페이지의 대표 사진을 쓰지 못해 다른 사진(상품 정보의 사진)을 썼다. 답에 한 줄 알린다.")
         self.assertEqual(plain["message"], saved)
 
     def test_upload_without_links_has_no_source_links(self):

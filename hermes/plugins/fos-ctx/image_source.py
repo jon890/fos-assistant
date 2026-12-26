@@ -262,13 +262,14 @@ def _remember(session_id: str, tool_call_id: str, paths, links=(), found=(), pre
             _links.pop(oldest, None)
             _found.pop(oldest, None)
             _previews.pop(oldest, None)
-        _copies[(session_id, tool_call_id)] = list(paths)
-        if links:
-            _links[(session_id, tool_call_id)] = list(links)
-        if found:
-            _found[(session_id, tool_call_id)] = list(found)
-        if previews:
-            _previews[(session_id, tool_call_id)] = list(previews)
+        key = (session_id, tool_call_id)
+        _copies[key] = list(paths)
+        for remembered, values in ((_links, links), (_found, found), (_previews, previews)):
+            # 같은 호출 키가 다시 오면 앞 호출의 값이 남지 않게 빈 값은 지운다.
+            if values:
+                remembered[key] = list(values)
+            else:
+                remembered.pop(key, None)
 
 
 def _write_copy(folder, raw, content_type, stable_key=None) -> str:
@@ -344,7 +345,7 @@ def preview_note_for(session_id, tool_call_id) -> str:
         previews = list(_previews.get((session_id or "", tool_call_id or ""), []))
     if not previews:
         return ""
-    return "대표 사진 대신 페이지의 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % ", ".join(OTHER_PREVIEWS[name] for name in previews)
+    return "페이지의 대표 사진을 쓰지 못해 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % ", ".join(OTHER_PREVIEWS[name] for name in previews)
 
 
 def prepare(args, session_id: str, tool_call_id: str, *, vision=False):

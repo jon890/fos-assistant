@@ -383,11 +383,27 @@ class LinkTest(ImageSourceFixture):
                 self.previews = {"link:shop.example.com/goods/1": preview}
                 self.assertEqual(self.call("link:shop.example.com/goods/1")["action"], "modify")
                 self.assertEqual(self.preview_note(),
-                                 "대표 사진 대신 페이지의 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % label)
+                                 "페이지의 대표 사진을 쓰지 못해 다른 사진(%s)을 썼다. 답에 한 줄 알린다." % label)
                 self.plugin.transform_tool_result(
                     tool_name="image_generate", result=json.dumps({"success": False, "error": "rate limit"}),
                     args={}, session_id=base.VECTOR_SESSION, tool_call_id="call_1")
                 self.assertEqual(self.preview_note(), "")
+
+    def test_same_call_key_forgets_previous_values(self):
+        """같은 호출 키로 다시 받으면 앞 호출의 링크, 찾은 주소, 알릴 글이 남지 않는다."""
+        source = "link:shop.example.com/goods/1"
+        self.found = {source}
+        self.previews = {source: "json-ld"}
+        self.call(source)
+        self.assertEqual((len(self.remembered_links()), len(self.remembered_found())), (1, 1))
+        self.assertNotEqual(self.preview_note(), "")
+
+        self.found, self.previews = set(), {source: "og"}
+        self.call(source)
+        self.assertEqual((len(self.remembered_links()), self.remembered_found(), self.preview_note()), (1, [], ""))
+
+        self.call("attachment:11")
+        self.assertEqual((self.remembered_links(), self.remembered_found(), self.preview_note()), ([], [], ""))
 
     def test_representative_missing_or_unknown_candidate_has_no_note(self):
         """대표 사진이거나 머리가 없거나 모르는 값이면 알릴 글이 없고, 모르는 값은 사진 받기를 막지 않는다."""

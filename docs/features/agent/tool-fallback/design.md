@@ -117,14 +117,14 @@ Control Plane 판정 글은 Control Plane 이 이미 끝 줄을 붙여 보내므
 | --- | --- | --- |
 | 1 | `og:image`, `og:image:secure_url` | 지금 meta 훑기 그대로 |
 | 2 | `twitter:image` | 같은 훑기. 앞 순위가 있어도 목록에 남긴다 |
-| 3 | JSON-LD `Product.image` | `<script type="application/ld+json">` 의 JSON 에서 `@type` 이 `Product` 인 객체(맨 위, 배열, `@graph` 안)의 `image`. 글이면 그대로, 배열이면 첫 항목, 객체면 `contentUrl`, 없으면 `url`. `@type` 은 `https://schema.org/Product` 꼴도 받는다. 읽기 상한은 지금 페이지 상한(`maxPageBytes`) 안이고 JSON 읽기 실패는 그 후보만 버린다 |
+| 3 | JSON-LD `Product.image` | `<script type="application/ld+json">` 의 JSON 에서 `@type` 이 `Product` 인 객체(맨 위, 배열, `@graph` 안)의 `image`. 글이면 그대로, 배열이면 첫 항목, 객체면 `contentUrl`, 없으면 `url`. `@type` 은 `https://schema.org/Product` 꼴도 받는다. 2,048자를 넘는 주소는 없는 것으로 본다. 읽기 상한은 지금 페이지 상한(`maxPageBytes`) 안이고 JSON 읽기 실패는 그 후보만 버린다 |
 
 같은 주소는 한 번만 넣는다. 목록이 비면 지금처럼 `no_preview` 로 끝난다.
 `fetchLink` 는 후보마다 `follow` 로 받고 사진인지 본다. 사진이 아니거나, 크기 상한을 넘거나, 열리지 않거나(403, 연결 실패), 그 후보의 주소가 내부망·금지 목록으로 막히면 다음 후보로 간다. 넘기기 횟수는 링크 하나의 모든 요청이 함께 세고, 실패한 후보가 따라간 횟수도 넣는다. 넘기기 횟수를 넘었거나(`too_many_redirects`) 금지 목록이 비었으면(`no_blocklist`) 남은 후보도 모두 막히므로 바로 멈춘다. 전체 제한 시간은 지금처럼 `fetch` 의 `totalTimeout` 이 걸고, 지나면 남은 후보를 보지 않는다.
 모든 후보가 안 되면 스펙 DECISION7 대로 `NO_IMAGE` 로 끝난다. 바로 멈춘 경우는 지금의 까닭(`BLOCKED`)을 그대로 쓴다.
 
 받은 사진에는 어느 후보였는지(`og`, `twitter`, `json-ld`)를 붙여 받기 응답의 머리 `X-Image-Source-Preview` 로 돌려준다. `og:image:secure_url` 도 `og` 이고, 여러 자리에 적힌 같은 주소는 앞의 자리로 본다. 링크 자체가 사진 주소면 머리가 없다. 머리에는 이 세 이름만 싣고 페이지에서 읽은 글이나 주소를 싣지 않는다.
-fos-ctx 는 이름이 `twitter` 나 `json-ld` 면 올린 그림의 결과에서 `message` 글 끝에 「대표 사진 대신 페이지의 다른 사진(<후보를 옮긴 말>)을 썼다. 답에 한 줄 알린다.」 를 덧붙인다(스펙 REQ5, DECISION11). 결과가 JSON 이라 그 밖에 붙이지 않는다. 옮긴 말은 fos-ctx 의 `OTHER_PREVIEWS` 가 갖고, 링크가 여럿이어도 한 줄이다. `og` 이거나 머리가 없거나 모르는 값이면 덧붙이지 않는다.
+fos-ctx 는 이름이 `twitter` 나 `json-ld` 면 올린 그림의 결과에서 `message` 글 끝에 「페이지의 대표 사진을 쓰지 못해 다른 사진(<후보를 옮긴 말>)을 썼다. 답에 한 줄 알린다.」 를 덧붙인다(스펙 REQ5, DECISION11). 결과가 JSON 이라 그 밖에 붙이지 않는다. 옮긴 말은 fos-ctx 의 `OTHER_PREVIEWS` 가 갖고, 링크가 여럿이어도 한 줄이다. `og` 이거나 머리가 없거나 모르는 값이면 덧붙이지 않는다.
 
 ## 실패와 일관성
 

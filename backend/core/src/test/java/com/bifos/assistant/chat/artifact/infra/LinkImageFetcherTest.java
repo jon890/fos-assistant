@@ -156,6 +156,23 @@ class LinkImageFetcherTest {
 
 
     @Test
+    @DisplayName("호스트가 페이지만큼 긴 사진 주소는 오류 없이 건너뛰고, 쓸 후보가 없으면 NO_IMAGE 다")
+    void skipsImageAddressWithHugeHost() {
+        image("https://img.example.com/a.png", "image/png", PNG);
+        String huge = productJson("https://" + "a.".repeat(1_000_000) + "com/p.png");
+        String longMeta = "<meta property=\"og:image\" content=\"https://" + "a.".repeat(1_950) + "com/p.png\">";
+        html("https://shop.example.com/huge", huge);
+        html("https://shop.example.com/long-meta", longMeta);
+        html("https://shop.example.com/next", longMeta + huge + productJson("https://img.example.com/a.png"));
+        LinkImageFetcher fetcher = fetcher(List.of(), List.of());
+
+        assertRejected(fetcher, "https://shop.example.com/huge", Reason.NO_IMAGE);
+        assertRejected(fetcher, "https://shop.example.com/long-meta", Reason.NO_IMAGE);
+        assertThat(fetcher.fetch(URI.create("https://shop.example.com/next")).bytes()).isEqualTo(PNG);
+    }
+
+
+    @Test
     @DisplayName("실패한 후보가 따라간 넘기기도 함께 세고, 상한을 넘으면 남은 후보를 보지 않고 BLOCKED 다")
     void sharesRedirectLimitAcrossCandidates() {
         redirect("https://img.example.com/r0", "https://img.example.com/r1");

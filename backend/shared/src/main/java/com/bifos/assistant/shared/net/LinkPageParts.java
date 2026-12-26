@@ -32,6 +32,11 @@ public final class LinkPageParts {
      * 느려지고, 제한 시간이 지나도 {@code Matcher} 는 인터럽트를 보지 않아 받기 스레드를 붙잡는다.
      */
     static final int MAX_TAG_CHARS = 4096;
+    /**
+     * 상품 정보에서 읽는 사진 주소의 길이 상한이다. meta 와 달리 태그 길이 상한이 걸리지 않아, 두지 않으면 페이지만큼 긴 주소가 주소 검사의 정규식까지 간다.
+     * fos-ctx 의 상품 사진 읽기({@code product_page_photos.py})와 같은 값이다.
+     */
+    static final int MAX_IMAGE_URL_CHARS = 2048;
     private static final Set<String> META_ATTRIBUTES = Set.of("property", "name", "content");
     private static final Set<String> TYPE_ATTRIBUTES = Set.of("type");
     private static final Set<String> BASE_ATTRIBUTES = Set.of("href");
@@ -337,11 +342,12 @@ public final class LinkPageParts {
     }
 
 
-    /** 상품의 {@code image} 는 주소 글, 주소를 {@code contentUrl} 이나 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. */
+    /** 상품의 {@code image} 는 주소 글, 주소를 {@code contentUrl} 이나 {@code url} 에 둔 객체, 그것들의 배열이다. 배열이면 첫 항목만 본다. 상한보다 긴 주소는 없는 것으로 본다. */
     private static Optional<String> imageUrl(JsonNode image) {
         JsonNode first = image.isArray() ? image.path(0) : image;
         Stream<JsonNode> urls = first.isObject() ? Stream.of(first.path("contentUrl"), first.path("url")) : Stream.of(first);
-        return urls.filter(JsonNode::isString).map(url -> url.stringValue().trim()).filter(url -> !url.isEmpty()).findFirst();
+        return urls.filter(JsonNode::isString).map(url -> url.stringValue().trim())
+            .filter(url -> !url.isEmpty() && url.length() <= MAX_IMAGE_URL_CHARS).findFirst();
     }
 
 

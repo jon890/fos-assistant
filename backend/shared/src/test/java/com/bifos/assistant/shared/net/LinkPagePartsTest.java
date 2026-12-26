@@ -138,6 +138,21 @@ class LinkPagePartsTest {
     }
 
 
+    @Test
+    @DisplayName("상품 사진의 주소는 길이 상한까지만 받고, 넘으면 객체의 다른 칸이나 다음 상품을 본다")
+    void skipsTooLongProductImage() {
+        String longest = "/" + "p".repeat(LinkPageParts.MAX_IMAGE_URL_CHARS - 1);
+        String tooLong = longest + "p";
+        String next = jsonLd("{\"@type\":\"Product\",\"image\":\"/next.png\"}");
+
+        assertThat(addresses(jsonLd("{\"@type\":\"Product\",\"image\":\"" + longest + "\"}"))).containsExactly(longest);
+        assertThat(addresses(jsonLd("{\"@type\":\"Product\",\"image\":\"" + tooLong + "\"}"))).isEmpty();
+        assertThat(addresses(jsonLd("{\"@type\":\"Product\",\"image\":\"" + tooLong + "\"}") + next)).containsExactly("/next.png");
+        assertThat(addresses(jsonLd("{\"@type\":\"Product\",\"image\":{\"contentUrl\":\"" + tooLong + "\",\"url\":\"/p.png\"}}")))
+            .containsExactly("/p.png");
+    }
+
+
     private static List<String> addresses(String html) {
         return LinkPageParts.previewImages(html).stream().map(PreviewImage::address).toList();
     }
