@@ -29,7 +29,7 @@ import {
   readIssue,
   recentComments,
 } from "./issues.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 
 const QUERY_MAX_CHARS = 200;
 const STATES = new Set(["open", "closed", "all"]);
@@ -75,7 +75,7 @@ async function installedRepositories(call: GithubCall, page: number) {
   return { repositories: found ?? [], hasMore };
 }
 
-export function registerReadTools(register: RegisterTool) {
+export function registerReadTools(register: RegisterTool<GithubCall>) {
   register("check_github_connection", {}, async (_input, call) => ({
     login: short(await login(call), 100),
     auth: call.auth,

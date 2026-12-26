@@ -3,7 +3,7 @@
  *
  * 플러그인은 모두 루트 `connectors/<id>/` 에 둔다(ADR-20261201 / connectors-root).
  * 옮기는 동안 다른 브랜치가 옛 자리에 파일을 더해 충돌이 되풀이됐다. 옛 자리에 새 파일이 들어오면 CI 에서 바로 멈추게 한다.
- * 배포 묶음 안의 자리 `BUNDLE_DIR`(`hermes/connectors/<id>/`)은 묶음 형식 안에서만 쓰이고, 묶음은 저장소 밖에만 만들어진다(`connectors/package.ts`).
+ * 배포 묶음 안의 자리 `BUNDLE_DIR`(`hermes/connectors/<id>/`)은 묶음 형식 안에서만 쓰이고, 묶음은 저장소 밖에만 만들어진다(`connectors/core/bundle/package.ts`).
  * 그래서 저장소의 추적 파일에는 예외가 없다.
  */
 import assert from "node:assert/strict";

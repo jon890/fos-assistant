@@ -1,4 +1,7 @@
-import { fetchWithRetry, readFailure } from "../../retry.ts";
+import {
+  createServiceCall,
+  type ServiceCall,
+} from "../../core/connector/service-call.ts";
 import {
   ALLOWED_CALLS,
   API_BASE,
@@ -6,13 +9,17 @@ import {
   INSTALLATIONS_MAX,
   PAGE_SIZE,
   REQUEST_TIMEOUT_MS,
+  RESPONSE_MAX_BYTES,
   TOOL_DEADLINE_MS,
 } from "./constants.ts";
-import { errorClass } from "../../mcp-errors.ts";
 import { GithubError } from "./errors.ts";
 import { wholeNumber } from "./inputs.ts";
-import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
-import { bounded, readToken } from "./token.ts";
+import type { ReadFailure } from "../../core/runtime/retry.ts";
+import {
+  clearProxyEnvironment,
+  type Env,
+} from "../../core/runtime/mcp-runtime.ts";
+import { readToken } from "./token.ts";
 
 export interface GithubOptions {
   apiBase?: string;
@@ -77,7 +84,8 @@ export interface GithubResponse {
   /** 응답의 Link 머리말이 다음 쪽을 가리키는가. */
   hasNext: boolean;
   rateLimited: boolean;
-  retry?: ReturnType<typeof readFailure>;
+  outcomeUnknown: boolean;
+  retry: ReadFailure;
 }
 
 export interface RequestOptions {
@@ -112,37 +120,32 @@ export class Github {
  * 요청마다 남은 전체 시간 안에서 제한 시간을 둔다. 프로세스 안의 다른 호출과 상태를 나누지 않는다.
  */
 export class GithubCall {
-  private readonly deadline: number;
-  private tokenValue?: Promise<string>;
+  private readonly service: ServiceCall;
   private readonly reach = new Map<string, Promise<boolean>>();
 
   constructor(private readonly github: Github) {
-    this.deadline = Date.now() + github.deadlineMs;
+    this.service = createServiceCall({
+      unavailable: (diagnostic, extra) =>
+        new GithubError("GITHUB_UNAVAILABLE", diagnostic, extra),
+      apiBase: github.apiBase,
+      allowedCalls: ALLOWED_CALLS,
+      headers: {
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "fos-assistant-github-plugin",
+      },
+      timeoutMs: github.timeoutMs,
+      deadlineMs: github.deadlineMs,
+      responseMaxBytes: RESPONSE_MAX_BYTES,
+      readToken: () =>
+        readToken(github.env, () => this.service.timeout("token")),
+    });
   }
 
   get auth(): AuthMode {
     return this.github.env.GITHUB_CONNECTOR_TOKEN_URL?.trim()
       ? "oauth"
       : "token";
-  }
-
-  /** 요청 하나의 제한 시간이다. 보내기 전에 전체 시간이 다 됐으면 쓰기도 나가지 않았으므로 결과를 모르는 실패가 아니다. */
-  private timeout(stage: string) {
-    const remaining = this.deadline - Date.now();
-    if (remaining <= 0)
-      throw new GithubError("GITHUB_UNAVAILABLE", {
-        stage,
-        reason: "deadline",
-      });
-    return Math.min(this.github.timeoutMs, remaining);
-  }
-
-  /**
-   * 지금 쓸 토큰이다. 이 호출에서 한 번만 읽는다.
-   */
-  token() {
-    this.tokenValue ??= readToken(this.github.env, () => this.timeout("token"));
-    return this.tokenValue;
   }
 
   /**
@@ -154,80 +157,19 @@ export class GithubCall {
     path: string,
     options: RequestOptions = {},
   ): Promise<GithubResponse> {
-    if (!ALLOWED_CALLS.some((allowed) => allowed.test(`${method} ${path}`)))
-      throw new GithubError("GITHUB_UNAVAILABLE", {
-        stage: "api",
-        reason: "call_not_allowed",
-      });
-    const write = method !== "GET";
-    const token = await this.token();
-    const query = new URLSearchParams(
-      Object.entries(options.query ?? {}).map(([key, value]) => [
-        key,
-        String(value),
-      ]),
-    ).toString();
-    const timeoutMs = this.timeout("api");
-    let response: Response;
-    clearProxyEnvironment();
-    try {
-      response = await fetchWithRetry(
-        `${this.github.apiBase}${path}${query ? `?${query}` : ""}`,
-        {
-          method,
-          headers: {
-            authorization: `Bearer ${token}`,
-            accept: "application/vnd.github+json",
-            "x-github-api-version": "2022-11-28",
-            "user-agent": "fos-assistant-github-plugin",
-            ...(options.body === undefined
-              ? {}
-              : { "content-type": "application/json" }),
-          },
-          body:
-            options.body === undefined
-              ? undefined
-              : JSON.stringify(options.body),
-          redirect: "manual",
-          timeoutMs,
-        },
-      );
-    } catch (error) {
-      throw new GithubError(
-        "GITHUB_UNAVAILABLE",
-        { stage: "api", reason: "transport", error_class: errorClass(error) },
-        write,
-      );
-    }
-    const status = String(response.status);
-    let data: GithubData | undefined = undefined;
-    try {
-      const raw = await bounded(response);
-      if (raw.length) data = JSON.parse(new TextDecoder().decode(raw));
-    } catch (error) {
-      // 실패 응답의 본문은 쓰지 않으므로 읽지 못해도 상태로 판정한다.
-      if (response.ok)
-        throw new GithubError(
-          "GITHUB_UNAVAILABLE",
-          {
-            stage: "api",
-            status,
-            reason:
-              error instanceof RangeError ? "too_large" : "malformed_body",
-          },
-          write,
-        );
-    }
+    const { status, headers, data, retry, outcomeUnknown } =
+      await this.service.api(method, path, options);
     return {
-      status: response.status,
-      retry: readFailure(method, response),
-      data,
-      hasNext: /rel="next"/.test(response.headers.get("link") ?? ""),
+      status,
+      retry,
+      outcomeUnknown,
+      data: data as GithubData | undefined,
+      hasNext: /rel="next"/.test(headers.get("link") ?? ""),
       rateLimited:
-        response.status === 429 ||
-        (response.status === 403 &&
-          (response.headers.get("x-ratelimit-remaining") === "0" ||
-            response.headers.has("retry-after"))),
+        status === 429 ||
+        (status === 403 &&
+          (headers.get("x-ratelimit-remaining") === "0" ||
+            headers.has("retry-after"))),
     };
   }
 
@@ -252,20 +194,15 @@ export class GithubCall {
     if (status === 401)
       return new GithubError("GITHUB_UNAUTHORIZED", diagnostic);
     if (response.rateLimited)
-      return new GithubError(
-        "GITHUB_RATE_LIMITED",
-        diagnostic,
-        false,
-        response.retry,
-      );
+      return new GithubError("GITHUB_RATE_LIMITED", diagnostic, {
+        retry: response.retry,
+      });
     // 5xx 로 끝난 쓰기는 GitHub 이 처리했을 수 있다.
     if (status >= 500)
-      return new GithubError(
-        "GITHUB_UNAVAILABLE",
-        diagnostic,
-        write,
-        response.retry,
-      );
+      return new GithubError("GITHUB_UNAVAILABLE", diagnostic, {
+        outcomeUnknown: response.outcomeUnknown,
+        retry: response.retry,
+      });
     const repoMatters =
       status === 403 ||
       status === 404 ||
@@ -317,18 +254,12 @@ export class GithubCall {
     if (response.status === 401)
       return new GithubError("GITHUB_UNAUTHORIZED", diagnostic);
     if (response.rateLimited)
-      return new GithubError(
-        "GITHUB_RATE_LIMITED",
-        diagnostic,
-        false,
-        response.retry,
-      );
-    return new GithubError(
-      "GITHUB_UNAVAILABLE",
-      diagnostic,
-      false,
-      response.retry,
-    );
+      return new GithubError("GITHUB_RATE_LIMITED", diagnostic, {
+        retry: response.retry,
+      });
+    return new GithubError("GITHUB_UNAVAILABLE", diagnostic, {
+      retry: response.retry,
+    });
   }
 
   private async visible(repo: string) {

@@ -12,11 +12,11 @@ import { trackedWorktreeFiles } from "./worktree-files.ts";
 
 const ROOT = join(import.meta.dirname, "../..");
 
-/** MCP 서버 운영 코드의 자리. 플러그인 디렉터리마다 `src/` 가 서버 코드이고, `connectors/mcp-*.ts` 는 묶음에 함께 들어가는 공통 코드다. */
+/** MCP 서버 운영 코드의 자리. 플러그인 디렉터리마다 `src/` 가 서버 코드이고, `connectors/core/runtime/` 과 `connectors/core/connector/` 는 묶음에 함께 들어가는 공통 코드다. */
 const SOURCE_DIRS = [
   /^connectors\/[^/]+\/src\//,
   /^connectors\/career\/plugin\/src\//,
-  /^connectors\/mcp-[^/]+\.ts$/,
+  /^connectors\/core\/(runtime|connector)\//,
 ];
 
 // console 의 표준 출력 메서드, Node 와 Bun 의 표준 출력 객체다. `console.error`·`console.warn` 은 표준 오류라 넘긴다.
@@ -62,7 +62,8 @@ test("검사는 console 의 표준 출력 메서드와 process.stdout, Bun.stdou
     "connectors/sample/src/tools.ts": "process.stdout.write(x);",
     "connectors/sample/src/tools.test.ts": 'console.log("test only");',
     "connectors/career/plugin/src/errors.ts": 'console.info("x");',
-    "connectors/mcp-sample.ts": 'console.log("shared");',
+    "connectors/core/runtime/sample.ts": 'console.log("shared");',
+    "connectors/core/connector/sample.ts": 'console.log("shared");',
     "connectors/sample/scripts/build.ts": 'console.log("build");',
     "connectors/sample/src/split.mts": 'const a = 1;\nconsole\n  .count("x");',
     "connectors/sample/src/bun.ts": "await Bun.write(Bun.stdout, x);",
@@ -75,7 +76,8 @@ test("검사는 console 의 표준 출력 메서드와 process.stdout, Bun.stdou
       "connectors/sample/src/server.ts:2",
       "connectors/sample/src/tools.ts:1",
       "connectors/career/plugin/src/errors.ts:1",
-      "connectors/mcp-sample.ts:1",
+      "connectors/core/runtime/sample.ts:1",
+      "connectors/core/connector/sample.ts:1",
       "connectors/sample/src/split.mts:2",
       "connectors/sample/src/bun.ts:1",
     ],

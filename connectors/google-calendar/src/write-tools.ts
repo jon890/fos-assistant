@@ -23,7 +23,7 @@ import { GoogleCalendarError, invalid } from "./errors.ts";
 import { type EventDetail, eventDetail, NOTICE } from "./events.ts";
 import type { GoogleCalendarCall } from "./google-client.ts";
 import type { EventResource } from "./resources.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -114,9 +114,8 @@ function targetChanged(changed: Change[], event?: EventDetail) {
   return new GoogleCalendarError(
     "GOOGLE_CALENDAR_TARGET_CHANGED",
     undefined,
-    undefined,
     // Hermes 는 도구 오류의 앞부분을 로그에 남긴다. 제목이 든 칸을 뒤에 둔다.
-    event ? { notice: NOTICE, event, changed } : undefined,
+    event ? { detail: { notice: NOTICE, event, changed } } : undefined,
   );
 }
 
@@ -124,8 +123,7 @@ function notEditable(reason: string, event: EventDetail) {
   return new GoogleCalendarError(
     "GOOGLE_CALENDAR_EVENT_NOT_EDITABLE",
     undefined,
-    undefined,
-    { reason, link: event.link },
+    { detail: { reason, link: event.link } },
   );
 }
 
@@ -167,8 +165,7 @@ async function readTarget(
     throw new GoogleCalendarError(
       "GOOGLE_CALENDAR_SERIES_NOT_ALLOWED",
       undefined,
-      undefined,
-      { link: before.link },
+      { detail: { link: before.link } },
     );
   // 생일이나 Gmail 이 만든 일정처럼 보통 일정이 아닌 것이다.
   if (before.type) throw notEditable("event_type", before);
@@ -312,7 +309,7 @@ async function findSame(
 }
 
 /** 도구 설명은 `assistant.json` 이 갖는다. 모두 승인 카드 없이 실행하고 작업 기록에 남는다. */
-export function registerWriteTools(register: RegisterTool) {
+export function registerWriteTools(register: RegisterTool<GoogleCalendarCall>) {
   register(
     "create_google_calendar_event",
     {
@@ -466,8 +463,7 @@ export function registerWriteTools(register: RegisterTool) {
         throw new GoogleCalendarError(
           "GOOGLE_CALENDAR_SERIES_NOT_ALLOWED",
           undefined,
-          undefined,
-          { link: target.before.link },
+          { detail: { link: target.before.link } },
         );
       const { event, verified } = await writeAndConfirm(
         call,

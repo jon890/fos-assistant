@@ -1,4 +1,7 @@
-import { createErrorReport, type Diagnostic } from "../../mcp-errors.ts";
+import {
+  createErrorReport,
+  type Diagnostic,
+} from "../../core/runtime/mcp-errors.ts";
 import { ID, BLOCKED } from "./constants.ts";
 
 export class GmailError extends Error {
