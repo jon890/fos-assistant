@@ -604,6 +604,18 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
         self.assertNotIn("remote", self.alice_config()["mcp_servers"])
         self.assertNotIn(REMOTE, json.loads((self.root / "alice/.fos-connectors.json").read_text(encoding="utf-8")))
 
+    def test_reattaching_a_remote_plugin_without_relay_still_cycles(self):
+        """중계하지 않는 원격 플러그인은 끊었다 다시 연결하면 그 서버만 껐다 켜야 한다고 답한다."""
+        self.remote_fixture()
+        self.assertEqual(self.bind(REMOTE, "c3").status_code, 200)
+        self.assertEqual(self.bind(REMOTE, enabled=False).status_code, 200)
+
+        reattached = self.bind(REMOTE, "c3")
+
+        self.assertEqual(reattached.status_code, 200, reattached.body)
+        self.assertEqual({key: reattached.body[key] for key in ("restart_required", "cycle_available", "reload_pending")},
+                         {"restart_required": True, "cycle_available": True, "reload_pending": False})
+
     def test_remote_values_with_a_field_no_longer_declared_still_bind(self):
         """원격 바인딩의 값에 지금 manifest 에 없는 칸이 남아 있어도 설치되고 `.env` 에는 지금 칸만 쓴다."""
         self.remote_fixture()

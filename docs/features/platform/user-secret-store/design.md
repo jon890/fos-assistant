@@ -182,10 +182,12 @@ env:
   <칸 env>: ""
   <oauth.token_env>: ""
   FOS_ASSISTANT_CONNECTOR_VALUES_URL: <Control Plane 이 설치 요청에 넣은 주소>
+  FOS_ASSISTANT_CONNECTOR_ATTACH_MARK: <새로 붙일 때마다 만드는 무작위 표시>
 enabled: true
 ```
 
 - 값 받기 주소는 Control Plane 이 바인딩 설치 요청에 넣는다. 호스트는 토큰 통로와 같이 `assistant.browser.gateway-base-url` 의 호스트이고 경로만 다르다. 비어 있으면 칸이나 OAuth 를 가진 로컬 플러그인의 설치를 거절한다
+- 붙이기 표시는 떼었다 다시 붙인 정의를 앞의 것과 다르게 한다. 다시 설치할 때는 소유 기록의 표시를 그대로 쓰고, 표시가 없던 바인딩에는 더하지 않는다. 비밀이 아니고 플러그인에는 넘기지 않는다([플러그인 연결](../../connectors/connector/flow.md) 의 "바인딩의 반영 맞추기")
 - 리비전이 정의에 없어 값을 바꿔도 정의가 그대로다. 재설치도 재시작 대기도 없다(REQ10)
 - `_server_matches` 와 `_launcher_parts` 는 이 정의를 알아본다. 옛 보관 파일 정의는 지금 정의로 보지 않는다
 - 대시보드 기동 때 `connector_binding_migration.py` 가 실행기나 python 경로가 바뀐 중계 정의를 지금 경로로 다시 쓴다. 다른 정의는 손대지 않는다

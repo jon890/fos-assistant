@@ -531,10 +531,14 @@ public class LoginJudging {
     /**
      * 사람이 원격 화면을 연 탭을 뒤에서 한 번 판단한다. 화면을 연 동안에는 카드를 읽지 않아 다른 판단이 돌지 않으므로, 사람이 거기서 낸 비밀번호가 로그인 비밀번호인지 이
      * 답으로 안다. 화면 요약만 읽고 판단은 기다리지 않는다. 진행 기록의 잠금을 쥔 쪽이 부른다.
+     *
+     * @param first 이 로그인에서 원격 화면을 처음 여는가. 화면을 열면 확인 창 받기를 멈춰 사람이 창을 닫아도 {@link LoginEntry#dialogOpen} 이 남으므로, 처음 열 때만
+     * 그 표시를 믿는다
      */
-    void judgeOpened(LoginEntry entry) {
+    void judgeOpened(LoginEntry entry, boolean first) {
         String tab = entry.working().tab();
-        if (!judgeable(entry) || entry.judges.running()) {
+        // 닫지 않은 확인 창이 떠 있으면 요약을 읽지 못한다
+        if (!judgeable(entry) || (first && entry.dialogOpen) || entry.judges.running()) {
             return;
         }
         elements.digest(entry.browserKey, tab).map(entry::withDialog).filter(entry::needsJudging).ifPresent(digest -> {

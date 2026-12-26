@@ -31,11 +31,13 @@ import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
@@ -57,6 +59,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ServiceConnects implements ServiceConnectRequests {
 
     private static final int LOCK_STRIPES = 64;
+    /** 로그인 화면인지 답을 얻지 못한 결과다. 로그인 화면이 아니라는 답과 다르다. */
+    private static final Set<ScreenVerdict> UNJUDGED = EnumSet.of(ScreenVerdict.FAILED, ScreenVerdict.LIMIT, ScreenVerdict.UNREADABLE);
 
     private final AgentExecutionRepository executions;
     private final ConnectorActionRepository actions;
@@ -238,10 +242,16 @@ class ServiceConnects implements ServiceConnectRequests {
                 return moved.get();
             }
         }
-        Map<String, Object> body;
-        // 로그인 화면인지는 모델의 첫 판단이 정한다. 판단이 실패하면 비서가 그 탭을 읽고 로그인 화면이면 알림 도구를 부른다(in-chat-login 설계 「PR9 비서의 로그인 알림」)
+        final Map<String, Object> body;
+        // 로그인 화면인지는 모델의 첫 판단이 정한다. 판단이 실패하면 짐작해 카드를 띄우지 않고, 비서가 그 탭을 읽고 로그인 화면이면 알림 도구를 부르게 한다(in-chat-login 설계
+        // 「PR9 비서의 로그인 알림」)
         var check = page.isEmpty() ? null : pages.screen(BrowserTurnKeys.browser(origin), origin.id(), origin.treeRootId(), tab, false);
-        if (check == null || check.verdict() != ScreenVerdict.LOGIN) {
+        if (check == null || UNJUDGED.contains(check.verdict())) {
+            connectTabs.remember(user.id(), origin.id(), tab, site, then);
+            body = status(SCREEN_UNJUDGED);
+            shownCode.apply(tab, site).ifPresent(shown -> body.put("code", shown));
+            log.info("service connect screen unjudged executionId={} verdict={}", origin.id(), check == null ? null : check.verdict());
+        } else if (check.verdict() != ScreenVerdict.LOGIN) {
             connectTabs.remember(user.id(), origin.id(), tab, site, then);
             body = status(NOT_LOGIN_PAGE);
         } else if (!check.https()) {
