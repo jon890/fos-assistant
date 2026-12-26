@@ -31,7 +31,7 @@ import com.bifos.assistant.skill.library.application.dto.SkillFileInput;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageFile;
 import com.bifos.assistant.skill.library.application.dto.SkillPackagePreview;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
-import com.bifos.assistant.skill.upload.application.SkillPackageService;
+import com.bifos.assistant.skill.upload.application.service.SkillPackageService;
 import com.bifos.assistant.skill.library.application.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageReason;
 import com.bifos.assistant.skill.library.domain.SkillBundle;

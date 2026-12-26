@@ -1,8 +1,8 @@
 package com.bifos.assistant.skill.upload.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.skill.upload.application.SkillPackageService;
-import com.bifos.assistant.skill.upload.application.SkillPackageZip;
+import com.bifos.assistant.skill.upload.application.service.SkillPackageService;
+import com.bifos.assistant.skill.upload.application.service.SkillPackageZip;
 import com.bifos.assistant.skill.library.presentation.SkillDtos.SkillDetailView;
 import com.bifos.assistant.skill.library.presentation.SkillDtos.SkillPackagePreviewView;
 import java.io.IOException;

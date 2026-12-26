@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.upload.application;
+package com.bifos.assistant.skill.upload.application.service;
 
 import com.bifos.assistant.skill.library.application.dto.SkillPackageFile;
 import static com.bifos.assistant.skill.library.domain.SkillFile.utf8Bytes;
