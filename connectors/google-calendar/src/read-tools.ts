@@ -17,7 +17,7 @@ import {
   GoogleCalendarError,
   type GoogleCalendarErrorCode,
   invalid,
-  logFailure,
+  report,
 } from "./errors.ts";
 import {
   eventDetail,
@@ -30,7 +30,7 @@ import {
 } from "./events.ts";
 import type { GoogleCalendarCall } from "./google-client.ts";
 import type { EventResource } from "./resources.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 
 const LIST_EVENTS = "list_google_calendar_events";
 
@@ -91,7 +91,7 @@ async function readEvents(
 }
 
 /** 도구 설명은 `assistant.json` 이 갖는다. */
-export function registerReadTools(register: RegisterTool) {
+export function registerReadTools(register: RegisterTool<GoogleCalendarCall>) {
   register("list_google_calendars", {}, async (_input, call) => ({
     ...(await readCalendars(call)),
     notice: NOTICE,
@@ -178,7 +178,7 @@ export function registerReadTools(register: RegisterTool) {
       // 하나도 읽지 못했으면 빈 목록이 아니라 실패다.
       if (failures.length > 0 && failures.length === targets.length)
         throw failures[0]!;
-      for (const failure of failures) logFailure(LIST_EVENTS, failure);
+      for (const failure of failures) report.logFailure(LIST_EVENTS, failure);
 
       events.sort((left, right) => {
         const [a, b] = [sortKey(left), sortKey(right)];
