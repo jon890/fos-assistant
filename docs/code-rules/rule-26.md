@@ -6,7 +6,7 @@
 
 저장 타입을 정책과 분리해 기능이 소유한 위치에서 찾고, 저장되는 값을 바꿀 때 마이그레이션을 함께 판단하게 한다.
 
-- domain.entity의 강제 범위는 지금 crypto와 memory다. 소유 목록의 누락·중복도 검사한다. 다른 기능의 기존 엔티티까지 옮겼다고 해석하지 않는다.
+- domain.entity의 강제 범위는 [ArchitectureRules](../../backend/app/src/test/java/com/bifos/assistant/architecture/ArchitectureRules.java)의 `OWNED_PERSISTENT_TYPES`에 적은 기능이다. 소유 목록의 누락·중복도 검사한다. 목록에 없는 기능의 기존 엔티티까지 옮겼다고 해석하지 않는다. 남은 기능은 [정리 계획](INDEX.md#정리-계획)이 갖는다.
 - 영속 ID는 EmbeddedId의 필드와 getter, IdClass의 실제 타입으로 확인한다. 참조되지 않은 Embeddable은 영속 ID가 아니다. entity에는 다른 역할을 섞지 않고 private 비영속 구현 값만 허용한다.
 - JSON 칸은 record, enum, 목록으로 두고 `JsonColumnConverter`를 이은 변환기가 글과 바꾼다. 읽지 못한 글을 어떻게 다룰지도 변환기 한 곳이 갖는다.
 - 해시로 대조하는 승인 본문이나 줄의 종류마다 모양이 다른 칸은 원문을 쥐는 값 타입으로 둔다. 변환기는 암호문을 풀지 않는다.

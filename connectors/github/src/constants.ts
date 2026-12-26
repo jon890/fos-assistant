@@ -1,12 +1,4 @@
 export const MINIMUM_BUN_VERSION = [1, 4, 5] as const;
-export const PROXY_ENVIRONMENT_KEYS = [
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "all_proxy",
-] as const;
 export const API_BASE = "https://api.github.com";
 export const RESPONSE_MAX_BYTES = 5 * 1024 * 1024;
 /** 외부 호출 하나의 제한 시간과 도구 하나가 쓰는 전체 시간의 상한이다. */
