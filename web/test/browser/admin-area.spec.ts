@@ -256,7 +256,31 @@ const ADMIN_PLACES: readonly {
   path: string;
   heading: string;
 }[] = [
-  { row: "품질", path: "/admin/quality", heading: "품질" },
+  { row: "품질", tab: "막힌 곳", path: "/admin/quality", heading: "막힌 곳" },
+  {
+    row: "품질",
+    tab: "실행 기록",
+    path: "/admin/quality/runs",
+    heading: "실행 기록",
+  },
+  {
+    row: "품질",
+    tab: "문항",
+    path: "/admin/quality/questions",
+    heading: "문항",
+  },
+  {
+    row: "품질",
+    tab: "배포 뒤 확인",
+    path: "/admin/quality/deploy-checks",
+    heading: "배포 뒤 확인",
+  },
+  {
+    row: "품질",
+    tab: "운영 지표",
+    path: "/admin/quality/operations",
+    heading: "운영 지표",
+  },
   { row: "비용", path: "/admin/usage", heading: "사용량과 비용" },
   {
     row: "비서",
