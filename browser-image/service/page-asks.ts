@@ -45,37 +45,38 @@ export const pageAsks = ({ parts, traits }) => {
           inner.textContent,
       ),
     ].find((name) => name?.trim()) || "";
-  // 숫자 키패드가 떠 있는가. 크기가 같은 단추 가운데 한 자리 숫자 이름이거나 이름이 없는 것이 열 개 이상이면 키패드로 본다.
+  // 숫자 키패드가 떠 있는가. 한 자리 숫자 이름의 단추와, 높이가 같은 이름 없는 단추가 합쳐 열 개 이상이면 키패드로 본다.
+  // 0 만 두 칸 너비인 키패드도 있어 숫자 단추는 크기를 나누지 않는다.
   // 모두 이름이 없으면 여러 줄로 붙어 있거나, 화면이 비밀번호나 인증번호를 말할 때만 키패드다
   const keypad = () => {
-    const groups = new Map();
+    let digits = 0;
+    const nameless = new Map();
     for (const el of document.querySelectorAll(
       "button,[role=button],a,input[type=button],input[type=image]",
     )) {
       if (!visible(el)) continue;
       const name = nameOf(el).normalize("NFKC").trim();
       const numbers = name.match(/\d+/g) || [];
-      const digit = numbers.length === 1 && numbers[0].length === 1;
-      if (name && !(digit && name.length <= 12)) continue;
+      if (numbers.length === 1 && numbers[0].length === 1 && name.length <= 12)
+        digits++;
+      if (name) continue;
       const box = dom.box(el);
-      const size = `${Math.round(box.width)}x${Math.round(box.height)}`;
-      const group = groups.get(size) || { boxes: [], digit: false };
-      group.boxes.push(box);
-      group.digit ||= digit;
-      groups.set(size, group);
+      const height = Math.round(box.height);
+      nameless.set(height, [...(nameless.get(height) || []), box]);
     }
-    return Array.from(groups.values()).some(({ boxes, digit }) => {
-      if (boxes.length < 10) return false;
-      if (digit || told()) return true;
+    if (digits >= 10) return true;
+    return Array.from(nameless.values()).some((boxes) => {
+      if (boxes.length + digits < 10) return false;
+      if (digits > 0 || told()) return true;
       const left = Math.min(...boxes.map((box) => box.left));
       const right = Math.max(...boxes.map((box) => box.right));
       const top = Math.min(...boxes.map((box) => box.top));
       const bottom = Math.max(...boxes.map((box) => box.bottom));
-      const { width, height } = boxes[0];
+      const area = boxes.reduce((sum, box) => sum + box.width * box.height, 0);
       // 상품마다 하나씩 흩어진 찜 단추는 사이가 넓고, 가로 목록은 한 줄이다
       return (
-        bottom - top >= height * 1.3 &&
-        (right - left) * (bottom - top) <= boxes.length * width * height * 4
+        bottom - top >= boxes[0].height * 1.3 &&
+        (right - left) * (bottom - top) <= area * 4
       );
     });
   };

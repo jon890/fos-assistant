@@ -633,6 +633,15 @@ test(
             ),
         ],
         ["이름 없는 키패드", field + keys(Array(12).fill(""), 3)],
+        [
+          "0 만 두 칸이고 지움 단추에 이름이 있는 키패드",
+          `${field}<div style="display:grid;grid-template-columns:repeat(3,40px)">${Array.from(
+            "123456789",
+            (digit) => `<button style="height:40px">${digit}</button>`,
+          ).join(
+            "",
+          )}<button style="height:40px;grid-column:span 2">0</button><button style="height:40px">지움</button></div>`,
+        ],
       ];
       for (const [name, html] of asking) {
         const { elements } = await read(html + next);
