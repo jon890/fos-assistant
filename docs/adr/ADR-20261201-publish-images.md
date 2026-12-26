@@ -59,8 +59,7 @@ workflow 경로, 이미지 이름, 태그 모양과 순서, `/release.json` 의 
 
 ### 결과
 
-- 문서만 바꾼 commit 은 web 이미지의 「개발 문서」 화면에도 바로 반영되지 않는다. 다음에 코드가 바뀐 commit 이 게시될 때 함께 반영된다. 운영 서버가 빌드하던 때와 같은 동작이다.
-- [web ADR-20261117 / dev-docs-image](../../web/docs/adr/ADR-20261117-dev-docs-image.md) 의 「CI 는 web 이미지를 만들지 않는다」 는 바뀐다. main 의 게시 job 이 `repo` 문맥을 주고 web 이미지를 만든다. PR CI 는 여전히 web 이미지를 만들지 않아, 복사할 원본은 저장소 테스트가 지킨다.
+- web 이미지는 main 의 게시 job 이 `repo` 문맥을 주고 만든다. PR CI 는 web 이미지를 만들지 않아, `web/Dockerfile` 이 복사할 원본은 저장소 테스트(`test/repo/web-dockerfile.test.ts`)가 지킨다.
 - 처음에는 `tests` job 이 `ci.yml` 을 `workflow_call` 로 불러 main push 마다 같은 검사가 두 번 돌았다. 운영 배포가 CI workflow 의 push 실행을 읽으므로 그 실행을 하나뿐인 검사로 두고, 게시 workflow 는 그 결과를 기다리게 바꿨다(2026-12-02). 기다리는 동안 runner 하나를 쓴다. 2026-12-24 부터 게시는 한 번에 하나만 돌아, 머지가 몰려도 하나를 넘지 않는다.
 - 2026-12-04 까지는 `tests` job 이 CI 를 기다린 뒤 `publish` job 이 빌드를 시작했다. main 머지에서 bundle 태그까지 632\~934초가 걸렸고, 그 가운데 CI 기다림이 357\~538초, 게시 job 의 runner 대기가 최대 154초였다. 지금은 빌드(약 210초)가 CI 와 겹쳐 돈다. 대신 CI 가 실패한 commit 에도 태그 없는 digest 가 레지스트리에 남는다.
 - PR CI 는 게시 workflow 를 돌리지 않는다. 깨진 게시는 main 실행에서 처음 드러난다. 모양은 위 두 테스트가, 문법은 actionlint 가 본다.

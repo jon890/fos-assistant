@@ -11,7 +11,6 @@
 | [에이전트 품질](agent-quality/README.md) | 일부 구현 | [스펙](agent-quality/spec.md), [설계](agent-quality/design.md) |
 | [새 Claude 모델을 코드 PR 없이 고르기](claude-model-list/README.md) | 구현됨 | [스펙](claude-model-list/spec.md), [설계](claude-model-list/design.md) |
 | [Claude 구독으로 에이전트 돌리기](claude-subscription/README.md) | 일부 구현 | [스펙](claude-subscription/spec.md), [설계](claude-subscription/design.md) |
-| [개발 현황](dev-overview/README.md) | 구현됨 | [스펙](dev-overview/spec.md), [설계](dev-overview/design.md) |
 | [평가 문항이 화면 단추를 누르기](eval-screen-actions/README.md) | 구현됨 | [스펙](eval-screen-actions/spec.md), [설계](eval-screen-actions/design.md) |
 | [평가 사용자를 실제 사용자처럼 쓰기](evaluation-user-access/README.md) | 구현됨 | [스펙](evaluation-user-access/spec.md), [설계](evaluation-user-access/design.md) |
 | [실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게](mock-store/README.md) | 일부 구현 | [스펙](mock-store/spec.md), [설계](mock-store/design.md) |
