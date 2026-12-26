@@ -234,6 +234,7 @@ public class McpTaskTools {
             case "start_text_on_watch" -> ToolFailureText.alternative(status, "start_text 없이 다시 부른다. 하려는 일은 지켜보기의 부탁에 담고, 사용자가 알림에서 이어서 하기를 눌러 시작한다고 안내한다");
             case "notify_on_watch" -> ToolFailureText.alternative(status, "고칠 다른 칸이 있으면 notify 없이 다시 부른다. 알림만 끌 수는 없다고 알리고, 확인까지 멈출지 사용자에게 묻는다");
             case "start_text_hidden_characters" -> ToolFailureText.alternative(status, "사용자가 부탁한 내용만 보이는 글자로 start_text 를 새로 적어 다시 부른다");
+            case "instruction_hidden_characters" -> ToolFailureText.alternative(status, "사용자가 부탁한 내용만 보이는 글자로 instruction 을 새로 적어 다시 부른다");
             case "not_found" -> ToolFailureText.alternative(status, "task_list 로 이름을 확인해 다시 부르고, 없으면 사용자에게 되묻는다");
             case "stale" -> ToolFailureText.alternative(status, "task_read 로 지금 지시문과 base_hash 를 다시 읽고, 읽은 지시문에서 사용자가 부탁한 곳만 고쳐 다시 부른다");
             case "daily_limit" -> ToolFailureText.alternative(status, "간격을 넓혀 다시 부르고, 넓혀도 볼 수 없으면 무엇을 멈출지 사용자에게 묻는다");

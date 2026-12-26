@@ -383,6 +383,18 @@ class McpTaskToolsTest {
 
 
     @Test
+    @DisplayName("보이지 않는 문자가 섞인 지시는 저장하지 않고 비서가 새로 적어 다시 부르게 한다")
+    void hiddenCharactersInInstructionAskToRewrite() throws Exception {
+        askedByPerson();
+
+        JsonNode result = call("task_create", create("명세서 알림", "0 7 * * *").put("instruction", "명세서를\u200B 정리해 줘"));
+
+        assertThat(isError(result)).isTrue();
+        assertThat(text(result)).contains("instruction_hidden_characters", "instruction 을 새로 적어 다시 부른다");
+    }
+
+
+    @Test
     @DisplayName("보이지 않는 문자가 섞인 시작 글은 만들거나 고칠 때 저장하지 않고, 줄바꿈과 이어 붙인 이모지는 받는다")
     void rejectsHiddenCharactersInStartText() throws Exception {
         askedByPerson();
