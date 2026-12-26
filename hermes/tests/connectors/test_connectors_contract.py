@@ -406,7 +406,7 @@ class ConnectorsContractTest(base.ConnectorGateCase):
         """새 플러그인의 본보기인 `core/connector/example/` 을 플러그인 자리에 놓고 빌드하면 공통 검사를 그대로 통과한다."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        repo = pathlib.Path(tmp.name)
+        repo = pathlib.Path(tmp.name).resolve()
         root = repo / "connectors/example"
         shutil.copytree(CONNECTORS / "core/connector/example", root)
         (repo / "connectors/core").symlink_to(CONNECTORS / "core")
