@@ -4,12 +4,12 @@
 - Date: 2026-11-13
 - **decision-type**: `architecture`
 - **areas**: `security, operations`
-- **현재 규칙의 원본**: 스펙 [`docs/features/connectors/naver-shopping/spec.md`](../features/connectors/naver-shopping/spec.md)(사용자 확인 2026-11-10)의 DECISION8, DECISION9, DECISION10, 설계 [`design.md`](../features/connectors/naver-shopping/design.md) 의 "PR3 승인 카드와 주문서", [플러그인 도구 정책](../features/connectors/connector-policy/flow.md)
-- [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) 와 [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) 의 준비, 승인, ticket, claim의 공통 흐름을 그대로 쓴다. [ADR-20261015 / financial-user-limits](archive/ADR-20261015-financial-user-limits.md) 의 사용자 상한과 같은 잠금 원칙이다. [ADR-20261110 / naver-shopping-connector](ADR-20261110-naver-shopping-connector.md) 의 "읽기 도구는 누르지 않는다" 규칙에 예외를 둔다
+- **현재 규칙의 원본**: [플러그인 도구 정책](../features/connectors/connector-policy/flow.md) 의 「주문서 채우기의 결과 판정」(사용자 확인 2026-11-10)
+- [ADR-20261010 / financial-execution-guard](ADR-20261010-financial-execution-guard.md) 와 [ADR-20261013 / financial-order-opening](ADR-20261013-financial-order-opening.md) 의 준비, 승인, ticket, claim의 공통 흐름을 그대로 쓴다. [ADR-20261110 / naver-shopping-connector](ADR-20261110-naver-shopping-connector.md) 의 "읽기 도구는 누르지 않는다" 규칙에 예외를 둔다
 
 ### 결정
 
-**대체된 부분** 지금 유효한 구매 승인 규칙은 [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) 한 곳이 갖는다. 아래의 승인 카드, 구매 상한과 하루 합계, 상한을 보는 때, 결제 직전 금액 판정, "주문서까지만 채우고 결제 단추는 누르지 않는다" 는 그 결정이 대체했고 당시 결정으로 남긴다. 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 결과 불명 규칙은 유지한다. 실행 원문 대조, ticket과 claim 규칙, 옵션 드롭다운 열기 예외는 이전 플러그인 경로에만 적용한다. 그 사이의 바뀜은 보관한 [ADR-20261121 / purchase-approval](archive/ADR-20261121-purchase-approval.md), [ADR-20261202 / purchase-one-approval](archive/ADR-20261202-purchase-one-approval.md), [ADR-20261206 / purchase-final-approval](archive/ADR-20261206-purchase-final-approval.md) 이 갖는다.
+**대체된 부분** 지금 유효한 구매 승인 규칙은 [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) 한 곳이 갖는다. 아래의 승인 카드, 구매 상한과 하루 합계, 상한을 보는 때, 결제 직전 금액 판정, "주문서까지만 채우고 결제 단추는 누르지 않는다" 는 그 결정이 대체했고 당시 결정으로 남긴다. 위험도 `PURCHASE` 와 주문서 종류 `CHECKOUT`, 사람이 연 대화에서만 시작, 결과 불명 규칙은 유지한다. 실행 원문 대조, ticket과 claim 규칙, 옵션 드롭다운 열기 예외는 이전 플러그인 경로에만 적용한다.
 
 **에이전트는 사용자가 정한 구매 상한 안에서, 사람이 매번 승인한 주문서까지만 채운다. 결제 단추는 누르지 않는다.**
 

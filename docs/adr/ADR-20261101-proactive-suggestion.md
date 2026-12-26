@@ -4,12 +4,8 @@
 - Date: 2026-11-01
 - 2026-11-01 사용자 결정(테이블은 최대한 늘리지 않고 기존 테이블을 활용한다)에 따라 처음 조사가 권고한 새 테이블 `proactive_suggestion` 을 만들지 않고 `follow_up` 의 `PROPOSED` 줄을 제안으로 쓴다.
 - 2026-10-16 사용자 결정 두 개(#310 댓글 「proactive 와의 관계」, 「판단을 구조에 묶지 않는다」)를 구현 범위로 옮긴다. 선행 조건이던 기억 단계 2(연결과 대체)는 #568 로 끝났다.
-- 아래 ADR 은 이 결정이 대체했다. 「옮기는 순서」 의 6 단계가 머지될 때 `superseded` 로 바꿔 `archive/` 로 옮겼다.
-  - [ADR-20261007 / value-evaluation](archive/ADR-20261007-value-evaluation.md) 의 가치 평가 전체
-  - [ADR-20261007 / autonomy-policy](../../backend/docs/adr/archive/ADR-20261007-autonomy-policy.md) 의 네 수준과 자동 실행 동의 전체
-  - [ADR-20261008 / daily-loop](archive/ADR-20261008-daily-loop.md) 의 「살펴보기 뒤 평가와 정책을 한 번 잇는다」 전체
-  - [ADR-20261007 / proactive-eval](../../backend/docs/adr/archive/ADR-20261007-proactive-eval.md) 의 replay 측정 전체. 측정하던 가치 평가와 행동 정책이 없어져 2026-12-02 에 `superseded` 로 바꿔 옮겼다
-  - [ADR-093](../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 의 문제 후보 필드와 결정적 검사, [ADR-20261008 / check-finding-reaction](archive/ADR-20261008-check-finding-reaction.md) 의 발견 단추는 제안과 반응으로 옮긴다
+- 가치 평가, 행동 정책의 네 수준과 자동 실행 동의, 살펴보기 뒤 평가와 정책을 한 번 잇는 매일 루프, 그 둘을 재던 replay 측정을 모두 없앴다. 아래 ADR 은 일부를 대체한다.
+  - [ADR-093](../../backend/docs/adr/ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) 의 문제 후보 필드와 결정적 검사, 살펴보기 발견의 반응 단추는 제안과 반응으로 옮긴다
   - [ADR-072](ADR-072-먼저-알리기의-기본값은-알리지-않음이고-control-plane-기록에서-정한-신호만-화면-안에-올린다.md) 의 지금 화면 숨김·미루기 현재값 테이블(`attention_control`)과 사건 테이블(`attention_event`)은 반응 기록으로 합친다. 기본값이 알리지 않음이라는 결정은 그대로다
   - [ADR-20261007 / decision-feedback](../../backend/docs/adr/ADR-20261007-decision-feedback.md) 의 "기록이 사용자의 동작을 막지 않는다" 가운데 숨김, 미루기, 복원 사건. 이 사건은 반드시 저장하고 실패하면 조작 API 도 실패한다. 부분 대체라 그 ADR 은 `accepted` 로 남는다
 
@@ -113,7 +109,7 @@ PR 하나가 한 걸음이다. 테이블에 데이터가 있다는 까닭만으�
 - `proactive_check_finding`, `proactive_check_problem` 은 지운다. 그 쓰임은 다음 입력, 되풀이 판정, 점검 대화의 발견 반응 단추였다. 제안과 반응은 제안 줄 한 곳에서만 받는다
 - 다음 살펴보기 입력은 같은 사용자와 에이전트의 살펴보기 실행이 낸 최근 제안 줄(거절한 줄 포함, 만료한 줄 제외)과 마지막 반응, 최근 보고가 알린 발견과 받아들인 문제 키를 넣는다
 - 이미 알렸는지는 모델이 정한다(2026-12-24, [ADR-081](../../backend/docs/adr/ADR-081-살펴보기-결과는-답-끝의-구조화-블록으로-받고-control-plane-이-검사해-그린다.md) 의 판단 원칙 개정). 저장된 보고(`report_json`)에 담은 알린 발견과 받아들인 문제 키를 다음 입력에 싣는다. 예약 살펴보기에서 모델이 새로 알릴 것을 고르지 않으면 보고 없이 조용히 끝난다
-- 발견 반응 단추와 그 API, 「관심 없음」 주제를 digest 기간 동안 내리던 판정을 없앤다([ADR-20261008 / check-finding-reaction](archive/ADR-20261008-check-finding-reaction.md) 을 대체한다). 같은 주제가 가끔 다시 알려질 수 있음을 받아들인다. 다음 살펴보기는 거절한 제안을 입력으로 보고 판단한다
+- 발견 반응 단추와 그 API, 「관심 없음」 주제를 digest 기간 동안 내리던 판정을 없앤다. 같은 주제가 가끔 다시 알려질 수 있음을 받아들인다. 다음 살펴보기는 거절한 제안을 입력으로 보고 판단한다
 - 반응 기록의 옛 `CHECK_FINDING` 사건 줄과 그 이름은 남긴다. 이름을 지우면 옛 줄을 읽다 실패한다
 - 두 단계로 한다. PR1 은 읽기와 쓰기를 끊는다. 기동 이관(`LegacySuggestionBackfill`)과 읽기 전용 엔티티는 남겨 PR2 직전 기동에서 마지막으로 돌린다. PR2 는 PR1 배포와 그 이관 로그의 실패 0건을 확인한 뒤 두 테이블과 `decision_feedback_event.source_check_id`, `proactive_check` 의 읽지 않는 칸을 지우고 `AUTONOMY` 계기의 줄과 값을 지운다
 - 진행: 끝났다. PR1(#694)을 배포한 기동의 마지막 이관 로그는 `created=0 existing=2 skipped=0 failed=0 repointed=0` 이었다. PR2 는 `AUTONOMY` 줄을 먼저 지우고(그 문제 후보는 외래 키 CASCADE 로 함께 지워진다) 표 둘, 반응 기록의 칸, 쓰지 않는 다섯 칸을 지웠고, 이관 코드와 읽기 전용 엔티티·저장소도 지웠다.

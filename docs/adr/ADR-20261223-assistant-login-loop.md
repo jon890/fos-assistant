@@ -5,7 +5,6 @@
 - **decision-type**: `architecture`
 - **areas**: `security, browser`
 - **현재 규칙의 원본**: 설계 [`assistant-login/design.md`](../features/browser/assistant-login/design.md) 의 "책임과 경계" 와 "인터페이스와 데이터". 구현하기 전까지 지금 동작은 [`in-chat-login/flow.md`](../features/browser/in-chat-login/flow.md) 가 갖는다. 아직 구현하지 않았다
-- **대체**: [ADR-20261204 / login-model-judgment](archive/ADR-20261204-login-model-judgment.md) 전체
 
 ### 결정
 

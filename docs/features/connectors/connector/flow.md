@@ -692,7 +692,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - **실행 밖 호출**: 확인, 선택지, 브리핑 줄, 사건 감지, 원고 스냅샷, 승인 실행, 금융 준비는 Control Plane 이 요청 본문에 그 연결의 값을 넣는다. 본문에 값이 없으면 대시보드가 부르지 않고 거절한다
 - **암호문이 없는 연결**: 보관 파일로 확인하거나 실행 밖에서 부르지 않는다. 바인딩은 `bind.vault` 만으로 설치를 보내고 대시보드가 400 으로 거절한다. 다시 등록하면 풀린다
 
-대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 세지도 않는다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일"). 옛 암호화 결정은 [ADR-20261103 / connector-vault-key](../../../../hermes/docs/adr/archive/ADR-20261103-connector-vault-key.md) 에 남아 있다.
+대시보드는 옛 보관 파일과 OAuth 파일을 쓰지도 읽지도 세지도 않는다([`hermes/plugins/dashboard-profile-api/README.md`](../../../../hermes/plugins/dashboard-profile-api/README.md) 의 "실행기 정의와 옛 보관 파일").
 옛 값을 옮기지 못한 연결은 `PENDING` 과 "다시 연결 필요"(`auth.reconnectRequired`)로 남아 있다. 화면은 직접 입력 연결에도 "값을 다시 넣어 연결해 주세요" 를 보이고, 다시 등록하면 표시가 지워진다.
 평문으로 되돌리는 경로는 두지 않는다.
 

@@ -394,7 +394,7 @@ Control Plane 은 사진이 지난 단계를 `media-pipeline {...}` 로그 한 �
 
 서명이나 실행 확인에서 거절한 조회 요청은 누가 불렀는지 확정하지 못해 `inspected` 를 남기지 않는다.
 조회 한도를 넘은 요청은 실행을 확인한 뒤에 거절하므로 오류 코드와 함께 남는다.
-[블로그 사진 평가](../../connectors/naver-blog-connector/README.md#블로그-사진-평가)에서는 `referenced` 와 `inspected` 로 지난 사진을 조회했는지 판정했다.
+모델이 지난 사진을 조회했는지는 `referenced` 와 `inspected` 를 비교해 안다.
 
 MCP 통합 검사는 30장 흐름에서 이 사건을 로그에서 모아 [단계별 증거](../content-draft/flow.md#단계별-증거)의 판정기에 넣는다.
 허용 목록 밖의 칸이 섞인 사건은 [로그 판독기](../../../../test/support/media-pipeline-log.ts)가 거절한다.
@@ -570,6 +570,7 @@ Hermes 의 셸 명령 요약은 `cd`, `export`, `source` 같은 앞부분을 빼
 `AttachmentService`가 원본을 읽기 전후에 권한과 SQL 상태를 확인한다.
 `AttachmentInspection`은 개요·GIF/WebP에 전달할 원본 bytes를 읽고 20MiB 상한, 저장 크기와 MIME magic을 검사한다.
 최상위 session을 압축했거나 다음 turn을 시작해도 현재 실행에서 다시 조회한다. 옛 실행의 서명은 쓰지 못한다.
+하위 에이전트의 session 은 등록할 때의 실행으로만 찾으므로 그 실행이 끝났으면 거절한다. session 사슬을 읽지 못하면 최상위로 추측하지 않는다.
 
 결과 한 장의 바이트 한도는 `AttachmentInspection.MAX_OUTPUT_BYTES` 와 plugin 의 `image_conversion.py` 가 같은 값으로 갖는다.
 한 장이라도 크면 모델 제공자가 요청 전체를 거절하고, 여러 장이면 Hermes 가 먼저 연 사진을 빼기 때문이다([Runs 계약](../../../../hermes/docs/contract/runs-api.md)).
@@ -831,7 +832,7 @@ CSS 와 이미지는 행을 만들지 않고 HTML 의 상대 경로 요청으로
 - 같은 출처의 주소라 결과물의 `img-src 'self'` 가 허용하고, iframe 의 `allow-same-origin` 으로 로그인 쿠키가 함께 간다. 첨부는 그 대화의 주인만 받으므로 결과물을 여는 사람과 같은 권한이다
 - 첨부는 `Cache-Control: private` 이다. 대화 화면에서 이미 받은 사진은 브라우저가 다시 받지 않는다
 - 첨부를 지웠거나 보관 기간이 지났으면 410 이라 그 자리는 깨진 그림이다. HTML 은 `alt` 에 몇 번째 사진인지 적는다
-- 이 모양에 기대는 쪽은 네이버 블로그 플러그인의 미리보기다([ADR-20261007 / naver-blog-connector](../../../adr/ADR-20261007-naver-blog-connector.md)). 두 주소나 첨부 파일 이름을 바꾸면 그 미리보기도 함께 고친다. `web/test/unit/artifact-attachment-route.test.ts` 가 두 web 라우트가 형제로 있는지 본다
+- 원고 미리보기 HTML 이 이 모양에 기댄다. 두 주소나 첨부 파일 이름을 바꾸면 미리보기도 함께 고친다. `web/test/unit/artifact-attachment-route.test.ts` 가 두 web 라우트가 형제로 있는지 본다
 
 ### 결과물 파일을 볼 때
 
