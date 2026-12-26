@@ -182,8 +182,8 @@ class McpCallerResolverTest {
         when(owners.resolve(PROFILE, root, root)).thenReturn(origin);
         when(origin.hermesSessionId()).thenReturn(root);
 
-        for (String name : List.of(TOOL, "task_create", "browser_page_open")) {
-            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name, root))).isInstanceOf(ApiException.class);
+        for (McpToolName name : List.of(TOOL, McpToolName.TASK_CREATE, McpToolName.BROWSER_PAGE_OPEN)) {
+            assertThatThrownBy(() -> resolver.resolve(principal, name, McpCallSigner.context(TOKEN, name.wire(), root))).isInstanceOf(ApiException.class);
         }
     }
 }
