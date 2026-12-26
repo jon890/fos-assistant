@@ -35,7 +35,8 @@ SCHEMA = {
     "name": TOOL,
     "description": "웹 검색에서 찾은 상품 페이지를 한 번 읽고 상품 사진 후보를 확인한다. "
                    "images 의 url 은 결과 카드의 image 에 그대로 쓸 수 있는 https 전체 주소다. "
-                   "그림에 참고할 때는 읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다.",
+                   "그림에 참고할 때는 읽은 상품 페이지 주소를 그대로 link: 뒤에 쓴다. "
+                   "그림에 참고할 때 사용자가 특정 사진(뒷면, 다른 색)을 달라고 했으면 페이지 주소 대신 그 사진의 url 을 link: 뒤에 쓴다.",
     "parameters": {
         "type": "object",
         "properties": {"url": {"type": "string", "maxLength": MAX_URL_CHARS}},

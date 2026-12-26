@@ -36,7 +36,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -44,7 +43,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,23 +101,12 @@ class ExecutionCostSettlementTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    private final List<Long> created = new ArrayList<>();
     private Conversation conversation;
 
 
     @BeforeEach
     void setUp() {
         conversation = conversations.save(Conversation.startedBy(USER_ID, "정산", null, Instant.now()));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long id : created) {
-            jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", id);
-            jdbc.update("DELETE FROM agent_execution WHERE id = ?", id);
-        }
-        conversations.deleteById(conversation.id());
     }
 
 
@@ -421,7 +408,6 @@ class ExecutionCostSettlementTest {
             .profileName("dad").provider(PROVIDER).model(MODEL).costMode(CostMode.API).status(ExecutionStatus.SUCCEEDED)
             .tokens(3_000L, null, 150L, 3_150L).cost(new ExecutionCost(1L, 1L, "USD", "옛 가격표"))
             .timing(now.minusSeconds(5), now).build());
-        created.add(old.id());
         bothCalls(old);
         recorder.cancel(old);
 
@@ -519,7 +505,6 @@ class ExecutionCostSettlementTest {
         CurrentUser user = new CurrentUser(USER_ID, "dad@example.com", "dad", 1L, UserRole.ADMIN);
         AgentExecution run = recorder.start(user, conversation.executionConversation(), agent(), null, null,
             new ExecutionContextSnapshot(0L, null, null, 0), choice(), null, ROOT);
-        created.add(run.id());
         return run;
     }
 
@@ -529,7 +514,6 @@ class ExecutionCostSettlementTest {
         CurrentUser user = new CurrentUser(USER_ID, "dad@example.com", "dad", 1L, UserRole.ADMIN);
         AgentExecution run = recorder.start(user, null, agent(), null, null,
             new ExecutionContextSnapshot(0L, null, null, 0), choice(), null, null);
-        created.add(run.id());
         return run;
     }
 

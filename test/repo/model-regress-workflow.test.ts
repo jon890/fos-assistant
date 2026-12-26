@@ -97,7 +97,10 @@ test("구독 토큰은 스택에 넣는 단계의 환경 변수로만 주고 다
     step,
     /env:\n {10}CLAUDE_CODE_OAUTH_TOKEN: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}\n/,
   );
-  assert.match(step, /run: node tool\/scripts\/ci\/model-regress\.ts token\n/);
+  assert.match(
+    step,
+    /run: node tool\/scripts\/ci\/run\/model-regress\.ts token\n/,
+  );
 });
 
 test("PR 과 시나리오를 확인하고 커밋을 고정한 뒤에만 토큰을 쓴다", () => {
@@ -134,7 +137,7 @@ test("도구는 기본 브랜치의 것을 쓰고 PR 의 스크립트를 단계�
   for (const [, command] of workflow.matchAll(/run: (.+)/g))
     assert.match(
       command,
-      /^(?:node tool\/scripts\/ci\/model-regress\.ts [a-z]+|python -m pip install 'PyYAML==[\d.]+')$/,
+      /^(?:node tool\/scripts\/ci\/run\/model-regress\.ts [a-z]+|python -m pip install 'PyYAML==[\d.]+')$/,
     );
 });
 
