@@ -327,7 +327,7 @@ components:
           description: 고르면 받을 예정인 소식 받기 쿠폰이다. 아직 받지 않아 expectedTotalKrw에 반영하지 않는다
     OfferCandidate:
       type: object
-      required: [id, title, store, url, priceKrw, available, options]
+      required: [id, title, store, url, available, options]
       properties:
         id:
           type: string
@@ -344,6 +344,13 @@ components:
         priceKrw:
           type: integer
           format: int64
+          description: 한 개나 한 명의 금액이다. 자리를 골라야 금액이 나오는 예매 회차면 생략한다. 생략한 후보는 고를 수만 있고 합계 계산과 추천, 구매 승인에 쓰지 않는다. 0은 모른다는 뜻이 아니다
+        slotGroup:
+          type: string
+          description: 금액을 모르는 후보를 화면에서 묶는 이름이다. 예매면 장소와 날짜다. priceKrw를 생략한 후보에는 늘 있다
+        slotLabel:
+          type: string
+          description: slotGroup 안에서 단추에 쓰는 글이다. 예매면 시각이다. priceKrw를 생략한 후보에는 늘 있다
         shippingKrw:
           type: integer
           format: int64
