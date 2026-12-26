@@ -24,7 +24,7 @@
 5. 서버의 승인, 결제, 권한, 비밀값 확인은 그대로 둔다. 지시문은 그 확인을 대신하지 않는다.
 
 도구 설명을 저장소의 파일에 둔다는 [ADR-20261225 / mcp-tool-registry](../../backend/docs/adr/ADR-20261225-mcp-tool-registry.md) 의 부분은 도구 설명을 옮기는 PR 부터 이 결정이 대신한다. 도구를 클래스로 등록하는 결정은 그대로다.
-화면 도구의 설명과 결과 글을 TypeScript 에 두는 [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) 의 부분도 화면 도구를 옮기는 PR 부터 대신한다. 이름과 칸의 원본은 그대로 TypeScript 다.
+화면 도구의 설명과 결과 글을 TypeScript 에 두는 [ADR-20261209 / browser-service](../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 부분도 화면 도구를 옮기는 PR 부터 대신한다. 이름과 칸의 원본은 그대로 TypeScript 다.
 공용 playbook 의 사본을 서버가 읽지 않는다는 [ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md) 는 바뀌지 않는다.
 
 ### 버린 대안

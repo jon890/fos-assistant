@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.reply.domain.AnswerBlocks;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.Kind;
 import com.bifos.assistant.chat.reply.domain.AnswerBlocks.ResultItem;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

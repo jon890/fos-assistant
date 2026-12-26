@@ -4,7 +4,7 @@ import com.bifos.assistant.instruction.domain.IncompleteInstructionsException;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.domain.InstructionSet;
-import com.bifos.assistant.instruction.infra.InstructionRepository;
+import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;

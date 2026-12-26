@@ -63,6 +63,20 @@ function resolveImport(
   return undefined;
 }
 
+/**
+ * 팩 폴더는 커밋하지 않는 `generated/` 의 목록을 거쳐서만 화면에 들어간다.
+ * 그 목록을 가져오는 파일을 옆 `packs/` 의 모든 파일을 가져오는 쪽으로 본다.
+ */
+function packsOf(files: Files, from: string, target: string): string[] {
+  const path = target.startsWith("@/")
+    ? `web/src/${target.slice(2)}`
+    : posix.join(posix.dirname(from), target);
+  const at = path.indexOf("/generated/");
+  if (at < 0) return [];
+  const packs = `${path.slice(0, at)}/packs/`;
+  return [...files.keys()].filter((file) => file.startsWith(packs));
+}
+
 /** 글에서 화면을 알아볼 수 있는 조각을 뽑는다. 화면 문구, API 주소, data-* 이름, 붙임표로 이은 식별자다. */
 export function clues(text: string): Set<string> {
   const found = new Set<string>();
@@ -221,6 +235,8 @@ function importersOf(files: Files): Map<string, Set<string>> {
     for (const [, target] of text.matchAll(IMPORT)) {
       const resolved = resolveImport(files, file, target);
       if (resolved) link(resolved, file);
+      for (const pack of resolved ? [] : packsOf(files, file, target))
+        link(pack, file);
     }
   }
   // 화면은 API 라우트를 import 하지 않고 주소로 부른다. 주소를 부르는 파일을 import 하는 쪽처럼 본다.
