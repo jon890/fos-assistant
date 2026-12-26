@@ -463,8 +463,8 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         AgentExecution parent = executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
         String outside = "fos-" + UUID.randomUUID();
 
-        delegations.delegate(dad, parent, DelegationKey.of(parent.profileName(), outside, outside, "call_in"), HELPER, "[안쪽] 을 한다");
-        delegations.delegate(dad, origin, DelegationKey.of(origin.profileName(), outside, outside, "call_out"), HELPER, "[바깥쪽] 을 한다");
+        delegations.delegate(dad, parent, DelegationKey.of(parent.profileName(), outside, outside, "call_in"), HELPER, "[안쪽] 을 한다", null);
+        delegations.delegate(dad, origin, DelegationKey.of(origin.profileName(), outside, outside, "call_out"), HELPER, "[바깥쪽] 을 한다", null);
 
         eventually(() -> submitted("[안쪽]") && submitted("[바깥쪽]"), "둘 다 제출된다");
         assertThat(inputWith("[안쪽]")).startsWith("[안쪽] 을 한다").contains(note);
@@ -485,7 +485,7 @@ class DelegatedAskGrandchildTest extends SubtaskTestSupport {
         held(mark);
         String session = "fos-" + UUID.randomUUID();
         DelegationKey key = DelegationKey.of(parent.profileName(), session, session, "call_" + UUID.randomUUID());
-        Future<DelegationResult> grandchild = pool.submit(() -> delegations.delegate(dad, parent, key, HELPER, mark + " 를 한다"));
+        Future<DelegationResult> grandchild = pool.submit(() -> delegations.delegate(dad, parent, key, HELPER, mark + " 를 한다", null));
         eventually(() -> submitted(mark), "손자가 제출된다");
         AgentExecution asked = executions.findAll().stream()
             .filter(e -> parent.id().equals(e.parentExecutionId()) && helper.id().equals(e.agentId()) && e.status() == ExecutionStatus.RUNNING)
