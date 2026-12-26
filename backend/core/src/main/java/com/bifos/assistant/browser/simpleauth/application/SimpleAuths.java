@@ -8,6 +8,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
@@ -109,7 +110,7 @@ public class SimpleAuths {
     private record Target(Long userId, String site) {
     }
 
-    private record Refusal(String reason, boolean agreeChanged, Instant at) {
+    private record Refusal(String reason, boolean agreeChanged, List<SimpleAuthToggle> radios, Instant at) {
     }
 
     /** 진행 기록 하나다. 잠금을 쥔 쪽만 칸을 바꾼다. */
@@ -147,9 +148,9 @@ public class SimpleAuths {
         /** 요청이 나갔는지 화면으로 확인했거나 더 확인하지 않기로 했는가. */
         private boolean confirmed;
         private int confirms;
-        /** 판단에 보낼 화면 글에서 가릴 값이다. 확인이 끝나면 지운다. */
         /** 켠 동의를 대화에 알렸는가. */
         private boolean agreedTold;
+        /** 판단에 보낼 화면 글에서 가릴 값이다. 확인이 끝나면 지운다. */
         private SimpleAuthValues held;
 
 
@@ -347,7 +348,8 @@ public class SimpleAuths {
             if (!requested.get().agreeChanged().isEmpty()) {
                 // 본인 정보를 넣지 않았거나 비웠고 요청도 하지 않았다. 앞서 보낸 요청이 갔는지 모르는 기억은 그대로 둔다
                 release(entry.browserKey, tab.get(), true);
-                refusals.put(key, new Refusal(names(requested.get().agreeChanged()), true, clock.instant()));
+                refusals.put(key, new Refusal(names(requested.get().agreeChanged(), HeldIdentity.of(merged)), true,
+                    radios(requested.get().changedRadios(), HeldIdentity.of(merged)), clock.instant()));
                 entry.notice = REFUSED;
                 entry.step = Step.DONE;
                 entry.wipe();
@@ -428,15 +430,15 @@ public class SimpleAuths {
         if (entry.agreedTold || entry.plan.agree().isEmpty()) {
             return;
         }
-    }
-
         entry.agreedTold = true;
         publish(new SimpleAuthAgreed(key, entry.plan.agree().stream().map(term -> LoginScreenDigest.shownText(term.label(), List.of(), MAX_TERM))
             .flatMap(Optional::stream).toList()));
+    }
+
 
     /** 사이트가 요청을 받지 않았다. 넣은 칸을 비우고 인증 탭을 닫은 뒤, 까닭을 비서가 읽게 남긴다. 휴대폰에 온 것이 없으므로 확인하라고 하지 않는다. */
     private void refuse(UUID key, Entry entry, String reason) {
-        refusals.put(key, new Refusal(reason, false, clock.instant()));
+        refusals.put(key, new Refusal(reason, false, List.of(), clock.instant()));
         unconfirmed.remove(new Target(entry.userId, entry.site));
         entry.unclosed = entry.tab;
         entry.requested = null;
@@ -471,8 +473,20 @@ public class SimpleAuths {
     }
 
 
-    private static String names(List<String> labels) {
-        return labels.stream().map(label -> LoginScreenDigest.shownText(label, List.of(), MAX_TERM)).flatMap(Optional::stream).collect(Collectors.joining(", "));
+    /** 사이트가 스스로 골라 멈춘 라디오다. 비서가 켜진 채 보내도 된다고 판단하면 그 번호를 적어 다시 청한다. 이름은 사이트가 쓴 글이다. */
+    public List<SimpleAuthToggle> changedRadios(UUID key) {
+        return Optional.ofNullable(refusals.get(key)).map(Refusal::radios).orElse(List.of());
+    }
+
+
+    /** 본인 정보를 넣은 뒤에 멈췄으면 사이트가 그 값을 글에 되풀이할 수 있어 가린다. */
+    private static List<SimpleAuthToggle> radios(List<SimpleAuthToggle> radios, HeldIdentity held) {
+        return radios.stream().map(radio -> new SimpleAuthToggle(radio.id(), held.shown(radio.label().replaceAll("\\s+", " ").strip()))).toList();
+    }
+
+
+    private static String names(List<String> labels, HeldIdentity held) {
+        return labels.stream().filter(label -> !held.in(label)).map(label -> LoginScreenDigest.shownText(label, List.of(), MAX_TERM)).flatMap(Optional::stream).collect(Collectors.joining(", "));
     }
 
 
@@ -481,6 +495,16 @@ public class SimpleAuths {
             events.publishEvent(event);
         } catch (RuntimeException ex) {
             log.warn("simple auth event failed event={} kind={}", event.getClass().getSimpleName(), ex.getClass().getSimpleName());
+        }
+    }
+
+
+    /** 요청이 갔는지 확인하지 못했다. 사람이 휴대폰을 먼저 보게 하고, 비서가 묻지 않고 다시 보내지 못하게 기억한다. */
+    private void leaveUnsure(Entry entry) {
+        if (!entry.requested.unsure()) {
+            entry.requested = entry.requested.asUnsure();
+            entry.notice = UNSURE;
+            remember(entry);
         }
     }
 
@@ -499,16 +523,6 @@ public class SimpleAuths {
     /** 그 사이트에 마지막으로 보낸 요청이 갔는지 모르면 보낸 때다. 다시 보냈거나 {@link #UNCONFIRMED_LIMIT} 이 지났으면 빈 값이다. */
     public Optional<Instant> unconfirmedAt(Long userId, String site) {
         return Optional.ofNullable(unconfirmed.get(new Target(userId, site))).filter(at -> at.plus(UNCONFIRMED_LIMIT).isAfter(clock.instant()));
-    /** 요청이 갔는지 확인하지 못했다. 사람이 휴대폰을 먼저 보게 하고, 비서가 묻지 않고 다시 보내지 못하게 기억한다. */
-    private void leaveUnsure(Entry entry) {
-        if (!entry.requested.unsure()) {
-            entry.requested = entry.requested.asUnsure();
-            entry.notice = UNSURE;
-            remember(entry);
-        }
-    }
-
-
     }
 
 
@@ -600,6 +614,7 @@ public class SimpleAuths {
      */
     private void finish(UUID key, Entry entry) {
         entry.step = Step.DONE;
+        tellAgreed(key, entry);
         if (entry.requested.unsure()) {
             entry.wipe();
             recordEnd(entry, WorkLogResult.UNKNOWN);
@@ -614,7 +629,6 @@ public class SimpleAuths {
                 outcome = identities.save(entry.userId, entry.site, entry.plan.host(), entry.pending);
                 entry.pending = null;
             }
-        tellAgreed(key, entry);
         } catch (RuntimeException ex) {
             log.warn("identity save failed kind={}", ex.getClass().getSimpleName());
             outcome = SaveOutcome.UNAVAILABLE;
@@ -658,6 +672,7 @@ public class SimpleAuths {
             entry.unclosed = null;
         }
         entry.tab = null;
+        tellAgreed(key, entry);
     }
 
 
@@ -672,7 +687,6 @@ public class SimpleAuths {
             return false;
         }
         try {
-        tellAgreed(key, entry);
             if (screens.clearAndClose(entry.browserKey, entry.unclosed)) {
                 entry.unclosed = null;
                 return true;

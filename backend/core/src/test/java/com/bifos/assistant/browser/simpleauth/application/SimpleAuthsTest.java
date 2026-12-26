@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.application.SimpleAuthScreens;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityOpened;
 import com.bifos.assistant.browser.simpleauth.application.dto.SavedIdentityTarget;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
+import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import com.bifos.assistant.browser.application.BrowserHumanHold;
@@ -247,8 +248,8 @@ class SimpleAuthsTest {
     @DisplayName("승인 기다림이 5분을 넘으면 칸을 비우고 인증 탭을 닫은 뒤 승인을 받지 못했다고 알린다")
     void expiresAfterFiveMinutes() {
         submit(full());
-        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
         assertThat(view().step()).as("요청이 나간 것을 화면으로 확인했다").isEqualTo(Step.APPROVAL);
+        now = now.plus(Duration.ofMinutes(5)).plusSeconds(1);
 
         SimpleAuthCardState state = view();
 
@@ -329,8 +330,8 @@ class SimpleAuthsTest {
     @DisplayName("승인을 받지 못한 것이 확실한 카드의 기록은 지금처럼 10분 뒤에 뺀다")
     void removesKnownResultAfterLifetime() {
         submit(full());
-        now = now.plus(Duration.ofMinutes(6));
         assertThat(view().step()).as("요청이 나간 것을 화면으로 확인했다").isEqualTo(Step.APPROVAL);
+        now = now.plus(Duration.ofMinutes(6));
         auths.expire();
         assertThat(auths.known(OWNER, key).orElseThrow().step()).isEqualTo(Step.EXPIRED);
         assertThat(auths.known(8L, key)).as("다른 사용자").isEmpty();
@@ -493,8 +494,8 @@ class SimpleAuthsTest {
     @DisplayName("승인을 받지 못한 것이 확실한 카드는 모른 채 끝난 카드로 보지 않는다")
     void knownExpiryIsNotUnconfirmed() {
         submit(full());
-        now = now.plus(Duration.ofMinutes(6));
         assertThat(view().step()).as("요청이 나간 것을 화면으로 확인했다").isEqualTo(Step.APPROVAL);
+        now = now.plus(Duration.ofMinutes(6));
         auths.expire();
 
         assertThat(auths.endedUnconfirmed(OWNER, key)).isFalse();
@@ -899,7 +900,8 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("고르지 않은 동의가 켜져 멈춘 요청은 승인을 기다리지 않고 인증 탭을 닫은 뒤, 그 칸의 이름을 비서에게 준다")
     void tellsAssistantWhenAgreeChanged() {
-        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.of(SimpleAuthRequested.stopped(List.of("[선택] 소식 받기", "전체 동의"))));
+        when(screens.request(eq(browser(OWNER)), any(), eq(plan), anyString(), any())).thenReturn(Optional.of(SimpleAuthRequested.stopped(List.of("[선택] 소식 받기", "전체 동의"),
+            List.of(new SimpleAuthToggle("r0123456789ab", "가짜이름 님의 성별 남 여 → 여")))));
         when(identities.target(OWNER, SITE)).thenReturn(Optional.of(new SavedIdentityTarget(HOST, 0)));
         when(identities.open(OWNER, 40L, SITE)).thenAnswer(call -> Optional.of(new SavedIdentityOpened(values("app", "가짜톡", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "가짜통신"), 5L)));
 
@@ -907,12 +909,15 @@ class SimpleAuthsTest {
 
         assertThat(auths.agreeChanged(key)).isTrue();
         assertThat(auths.refusal(key)).contains("[선택] 소식 받기, 전체 동의");
+        assertThat(auths.changedRadios(key)).singleElement().satisfies(radio -> {
+            assertThat(radio.id()).isEqualTo("r0123456789ab");
+            assertThat(radio.label()).as("사이트가 되풀이한 이름은 가린다").contains("성별 남 여 → 여").doesNotContain("가짜이름");
+        });
         assertThat(view().step()).isEqualTo(Step.DONE);
         assertThat(released.get()).isEqualTo(1);
         verify(events).publishEvent(new SimpleAuthRefused(key));
         verify(judge, never()).judge(any(), any(), anyBoolean(), any(), any(), any());
     }
-}
 
 
     /** 필수 동의 하나를 켜고 요청한 카드다. */
@@ -984,3 +989,4 @@ class SimpleAuthsTest {
         auths.end(refused, true);
         verify(events, never()).publishEvent(new SimpleAuthAgreed(refused, List.of("[필수] 개인정보 수집")));
     }
+}
