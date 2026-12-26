@@ -137,7 +137,7 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         with call_base.collected_logs() as logs:
             status, body = self.events()
         self.assertEqual(status, 200, body)
-        self.assertEqual(body, {"ok": True, "truncated": False, "items": [
+        self.assertEqual(body, {"ok": True, "truncated": False, "timed_out": False, "items": [
             {"id": "m%d" % SINCE, "received_at": "2023-11-14T22:13:20Z", "labels": ["INBOX"]},
             {"id": "m2", "received_at": None, "labels": []},
         ]})
@@ -166,7 +166,7 @@ class ConnectorEventsTest(base.ConnectorGateCase):
         self.install(token="demo_many_0123456789")
         known = ["m" + "x" * count for count in range(100)]
         body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
-        self.assertEqual(self.events(body), (200, {"ok": True, "items": [], "truncated": True}))
+        self.assertEqual(self.events(body), (200, {"ok": True, "items": [], "truncated": True, "timed_out": False}))
 
     def test_slow_pages_return_what_was_read_as_truncated(self):
         """뒤쪽이 늦으면 전체 시간 제한 전에 멈추고 그때까지 모은 항목을 `truncated` 로 돌려준다. 다음 조회가 이어서 진행한다."""
@@ -177,18 +177,18 @@ class ConnectorEventsTest(base.ConnectorGateCase):
             status, body = self.events()
         self.assertEqual(status, 200, body)
         self.assertTrue(body["ok"], body)
-        self.assertTrue(body["truncated"])
+        self.assertTrue(body["truncated"] and body["timed_out"])
         self.assertEqual([item["id"] for item in body["items"]], ["m", "mx"])
 
     def test_time_runs_out_while_reading_known_pages(self):
-        """이미 본 쪽만 읽다가 시간이 다 되면 실패가 아니라 빈 목록과 `truncated` 로 답한다."""
+        """이미 본 쪽만 읽다가 시간이 다 되면 실패가 아니라 빈 목록과 `timed_out` 으로 답한다."""
         self.install(token="demo_many_0123456789")
         events = sys.modules[self.plugin.__name__ + ".connector_events"]
         known = ["m" + "x" * count for count in range(100)]
         body = {"profile": PROFILE, "since": SINCE, "known": known, "values": {"token": self.token}}
         with mock.patch.object(events, "_event_clock", side_effect=[0, 6, 12, 18, 24]) as clock:
             answer = self.events(body)
-        self.assertEqual(answer, (200, {"ok": True, "items": [], "truncated": True}))
+        self.assertEqual(answer, (200, {"ok": True, "items": [], "truncated": True, "timed_out": True}))
         self.assertEqual(clock.call_count, 5)
 
     def test_tool_error_becomes_the_declared_word(self):

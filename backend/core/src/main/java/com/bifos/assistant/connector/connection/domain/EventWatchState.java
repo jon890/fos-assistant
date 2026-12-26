@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param runs 그날 연 사건 실행 수
  * @param enabledAt 켠 시각. 겹쳐 받더라도 이 시각 앞은 받지 않아 켜기 전에 온 메일로 깨우지 않는다
  * @param failureNotified 이번 연속 실패에 다시 연결 알림을 냈는가. 목록을 받으면 실패 수와 함께 비운다
+ * @param slowReads 새 항목 없이 시간 때문에 연달아 끊긴 조회 수. 시간 안에 읽거나 새 항목을 받으면 비운다. 연결 문제가 아니라 {@code failures} 와 따로 센다
  */
 public record EventWatchState(
     Instant checkpoint,
@@ -37,7 +38,8 @@ public record EventWatchState(
     LocalDate day,
     int runs,
     Instant enabledAt,
-    boolean failureNotified) {
+    boolean failureNotified,
+    int slowReads) {
 
 
     /** 모르는 칸과 없는 칸을 받는다. 앞 버전이 쓴 JSON 에 뒤에 더한 칸이 없어도 기본값으로 읽고, 지운 칸은 버린다. */
@@ -62,7 +64,7 @@ public record EventWatchState(
 
     /** 켤 때의 상태다. 지점은 켠 시각이라 켜기 전에 온 메일로 깨우지 않는다. */
     public static EventWatchState fresh(Instant now) {
-        return new EventWatchState(micros(now), List.of(), null, null, 0, 0, null, 0, micros(now), false);
+        return new EventWatchState(micros(now), List.of(), null, null, 0, 0, null, 0, micros(now), false, 0);
     }
 
 
@@ -82,28 +84,35 @@ public record EventWatchState(
     /** 지점과 이미 본 식별자를 그대로 두고 마지막 결과만 적는다. */
     public EventWatchState checked(Instant now, EventWatchResult result, int newCount) {
         return new EventWatchState(checkpoint, seen, micros(now), result, newCount, failures, day, runs, enabledAt,
-            failureNotified);
+            failureNotified, slowReads);
     }
 
 
-    /** 목록을 받았다. 연결 실패 수와 다시 연결 알림 표시를 비운다. 지점은 옮기지 않는다. */
+    /** 목록을 받았다. 연결 실패 수와 다시 연결 알림 표시, 늦은 조회 수를 비운다. 지점은 옮기지 않는다. */
     public EventWatchState reachable() {
         return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, 0, day, runs, enabledAt,
-            false);
+            false, 0);
+    }
+
+
+    /** 새 항목을 받기 전에 시간이 다 되어 조회가 끊겼다. 연결은 되므로 연결 실패 수는 비우고, 다음 확인이 다시 읽게 지점은 옮기지 않는다. */
+    public EventWatchState readSlowly(Instant now) {
+        return new EventWatchState(checkpoint, seen, micros(now), EventWatchResult.FAILED, 0, 0, day, runs, enabledAt,
+            false, slowReads + 1);
     }
 
 
     /** 목록을 받지 못했다. 연결 문제({@code connectionProblem})일 때만 연속 실패 수를 늘린다. 지점은 옮기지 않는다. */
     public EventWatchState failed(Instant now, boolean connectionProblem) {
         return new EventWatchState(checkpoint, seen, micros(now), EventWatchResult.FAILED, 0,
-            connectionProblem ? failures + 1 : failures, day, runs, enabledAt, failureNotified);
+            connectionProblem ? failures + 1 : failures, day, runs, enabledAt, failureNotified, slowReads);
     }
 
 
     /** 이번 연속 실패에 다시 연결 알림을 냈다고 적는다. */
     public EventWatchState failureNoticed() {
         return new EventWatchState(checkpoint, seen, lastCheckedAt, lastResult, lastNewCount, failures, day, runs,
-            enabledAt, true);
+            enabledAt, true, slowReads);
     }
 
 
@@ -117,7 +126,7 @@ public record EventWatchState(
     public EventWatchState consumed(Instant nextCheckpoint, List<Seen> nowSeen, boolean woke, LocalDate today) {
         int todayRuns = runsOn(today) + (woke ? 1 : 0);
         return new EventWatchState(micros(nextCheckpoint), nowSeen, lastCheckedAt, lastResult, lastNewCount, failures,
-            today, todayRuns, enabledAt, failureNotified);
+            today, todayRuns, enabledAt, failureNotified, slowReads);
     }
 
 

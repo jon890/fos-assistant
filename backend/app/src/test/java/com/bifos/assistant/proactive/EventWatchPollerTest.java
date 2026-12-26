@@ -40,6 +40,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -206,8 +208,8 @@ class EventWatchPollerTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("새 항목 없이 조회가 끊기면 지점을 옮겨, 다음 확인이 같은 자리를 다시 읽지 않는다")
-    void truncatedWithoutNewItemsMovesCheckpoint() throws InterruptedException {
+    @DisplayName("새 항목 없이 쪽 상한에 닿으면 지점을 바로 옮겨, 다음 확인이 같은 자리를 다시 읽지 않는다")
+    void pageLimitWithoutNewItemsMovesCheckpoint() throws InterruptedException {
         when(feed.listEvents(anyString(), anyString(), any(), any())).thenReturn(ConnectorEventListing.success(List.of(), true));
         clock.set(BASE.plus(Duration.ofHours(3)));
 
@@ -225,6 +227,68 @@ class EventWatchPollerTest extends EventWatchTestSupport {
         // 지점보다 30분 앞부터 겹쳐 받는다. 처음 조회는 켠 시각부터였다.
         verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(BASE), any());
         verify(feed).listEvents(eq(CONNECTOR), anyString(), eq(moved.minus(Duration.ofMinutes(30))), any());
+    }
+
+
+    @Test
+    @DisplayName("밀린 항목을 읽다 한 번 늦어도 지점을 두어, 정상으로 돌아오면 90건을 모두 살펴본다")
+    void oneSlowReadLosesNothing() throws InterruptedException {
+        List<String> backlog = IntStream.rangeClosed(101, 190).mapToObj(number -> "n" + number).toList();
+        AtomicBoolean slow = new AtomicBoolean();
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenAnswer(invocation -> {
+            List<String> known = invocation.getArgument(3);
+            return slow.get() ? ConnectorEventListing.cutOff(List.of()) : ConnectorEventListing.success(backlog.stream()
+                .filter(id -> !known.contains(id))
+                .map(id -> new ConnectorEventListing.Item(id, null, List.of("INBOX")))
+                .toList(), false);
+        });
+        Instant checkpoint = state().checkpoint();
+        wakeOnce();
+        wakeOnce();
+        assertThat(state().seen()).hasSize(40);
+
+        slow.set(true);
+        checkOnce();
+        assertThat(state().checkpoint()).isEqualTo(checkpoint);
+        assertThat(state().seen()).hasSize(40);
+        assertThat(state().lastResult()).isEqualTo(EventWatchResult.FAILED);
+        assertThat(state().slowReads()).isEqualTo(1);
+        assertThat(state().failures()).as("연결 문제가 아니라 다시 연결 알림으로 세지 않는다").isZero();
+
+        slow.set(false);
+        wakeOnce();
+        assertThat(state().slowReads()).isZero();
+        wakeOnce();
+        wakeOnce();
+        assertThat(state().checkpoint()).isEqualTo(clock.instant());
+        String inputs = stub().received().stream().map(command -> command.input()).collect(Collectors.joining("\n"));
+        assertThat(backlog).allSatisfy(id -> assertThat(inputs).contains(id + " · "));
+    }
+
+
+    @Test
+    @DisplayName("새 항목 없이 세 번 연달아 늦으면 지점을 옮기고 세던 수를 비워, 같은 자리를 맴돌지 않는다")
+    void threeSlowReadsMoveCheckpoint() throws InterruptedException {
+        when(feed.listEvents(anyString(), anyString(), any(), any())).thenReturn(ConnectorEventListing.cutOff(List.of()));
+
+        checkOnce();
+        checkOnce();
+        assertThat(state().checkpoint()).isEqualTo(BASE);
+        assertThat(state().slowReads()).isEqualTo(2);
+
+        checkOnce();
+        assertThat(state().checkpoint()).isEqualTo(clock.instant());
+        assertThat(state().lastResult()).isEqualTo(EventWatchResult.NO_NEW);
+        assertThat(state().slowReads()).isZero();
+        assertThat(stub().received()).isEmpty();
+    }
+
+
+    /** 살펴보기를 열지 않을 확인 한 번이다. */
+    private void checkOnce() throws InterruptedException {
+        clock.set(clock.instant().plus(Duration.ofMinutes(15)));
+        poller.checkAll();
+        awaitIdle();
     }
 
 
@@ -257,7 +321,7 @@ class EventWatchPollerTest extends EventWatchTestSupport {
     @DisplayName("바인딩의 하루 실행 상한에 닿으면 조회하지 않고 지점을 두며, 다음 날 쌓인 항목을 함께 본다 (REQ7)")
     void dailyLimitStopsUntilTomorrow() throws InterruptedException {
         watches.update(binding.id(), state -> new EventWatchState(state.checkpoint(), state.seen(),
-            null, null, 0, 0, clock.instant().atZone(SEOUL).toLocalDate(), 12, state.enabledAt(), false));
+            null, null, 0, 0, clock.instant().atZone(SEOUL).toLocalDate(), 12, state.enabledAt(), false, 0));
         listing("m1");
         clearInvocations(feed);
 

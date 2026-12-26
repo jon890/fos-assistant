@@ -47,7 +47,7 @@ EVENT_LABELS_MAX = 50
 
 
 async def _connector_events_request(request, connector_id: str):
-    """그 profile 의 값으로 조회 도구를 불러 `{"ok": true, "items", "truncated"}` 나 `{"ok": false, "error"}` 로 답한다.
+    """그 profile 의 값으로 조회 도구를 불러 `{"ok": true, "items", "truncated", "timed_out"}` 나 `{"ok": false, "error"}` 로 답한다.
 
     본문은 `profile` 과 `since`(0 이상의 정수 초), 답에서 뺄 이미 본 식별자 `known` 을 갖고, 새 Control Plane 은 그 연결의 `values` 와 `oauth_token_url` 을 더한다. 확인은 `execute` 와 같다. 관리 표식이 없는 profile 은 바인딩 설치만 받는다.
     동시 호출 한도는 `call`, `execute` 와 함께 쓴다.
@@ -130,13 +130,13 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
     """한 번 붙어 조회 도구를 쪽마다 부르고 항목을 고른다. 도구가 `tools/list` 에서 읽기 전용이 아니면 부르지 않는다.
 
     이미 본 항목은 답에서 뺀다. 그런 항목만 든 쪽은 쪽 상한에 세지 않아, 밀린 항목이 많아도 다음 조회가 더 오래된 쪽에 닿는다.
-    둘째 쪽부터 `EVENT_READ_SECONDS` 를 넘기면 그때까지 모은 항목을 `truncated` 로 돌려준다.
+    둘째 쪽부터 `EVENT_READ_SECONDS` 를 넘기면 그때까지 모은 항목을 `truncated` 와 `timed_out` 으로 돌려준다.
     """
     watch = manifest["event_watch"]
     args = {key: value.replace("{since}", str(since)) if isinstance(value, str) else value
             for key, value in watch["args"].items()}
     deadline = _event_clock() + EVENT_READ_SECONDS
-    items, seen, truncated, counted = [], set(), False, 0
+    items, seen, truncated, timed_out, counted = [], set(), False, False, 0
     async with _open_connector_session(manifest, env, connector_run.CONNECTOR_CALL_TIMEOUT_SECONDS) as session:
         listed = await session.list_tools()
         annotations = next((item.annotations for item in listed.tools if item.name == watch["tool"]), None)
@@ -150,7 +150,7 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
                     async with asyncio.timeout(max(0, deadline - _event_clock())):
                         result = await session.call_tool(watch["tool"], args)
                 except TimeoutError:
-                    truncated = True
+                    truncated = timed_out = True
                     break
             payload = _tool_payload(result)
             if payload is _UNREADABLE or not isinstance(payload, dict):
@@ -173,7 +173,7 @@ async def _list_events(manifest: dict, env: dict, since: int, known: set) -> dic
                 truncated = True
                 break
             args = {**args, watch["page_token"]["arg"]: token}
-    return {"ok": True, "items": items, "truncated": truncated}
+    return {"ok": True, "items": items, "truncated": truncated, "timed_out": timed_out}
 
 
 def _event_item(raw, watch: dict):

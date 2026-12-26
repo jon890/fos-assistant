@@ -63,6 +63,9 @@ public class EventWatchPoller {
 
     /** 지점을 둔 채 쌓을 수 있는 이미 본 식별자 수다. 대시보드가 받는 상한보다 작다. */
     static final int MAX_SEEN = 500;
+
+    /** 새 항목 없이 시간 때문에 연달아 이만큼 끊기면 남은 항목을 건너뛰고 지점을 옮긴다. */
+    static final int MAX_SLOW_READS = 3;
     /** 연속 실패로 세는 연결 문제다. 동시 호출 한도나 Hermes 장애의 {@code unavailable} 은 다시 연결할 일이 아니라 세지 않는다. */
     private static final Set<ConnectorCallError> CONNECTION_PROBLEMS = Set.of(ConnectorCallError.CREDENTIAL_REJECTED, ConnectorCallError.FORBIDDEN);
 
@@ -171,6 +174,11 @@ public class EventWatchPoller {
             .filter(id -> !seenIds.contains(id))
             .distinct()
             .toList();
+        if (fresh.isEmpty() && listing.timedOut() && state.slowReads() + 1 < MAX_SLOW_READS) {
+            // 한 번 늦은 것으로 밀린 항목을 버리지 않는다. 지점을 두고 다음 확인에서 다시 읽는다.
+            update(target.bindingId(), current -> current.readSlowly(now));
+            return;
+        }
         List<String> loaded = fresh.stream().limit(properties.maxItemsPerRun()).toList();
         Instant checkpoint = nextCheckpoint(target, state, listing, fresh, loaded, queriedAt);
         List<EventWatchState.Seen> nowSeen = new ArrayList<>(state.seen().stream()
@@ -193,8 +201,9 @@ public class EventWatchPoller {
 
 
     /**
-     * 이번 조회를 쓴 뒤의 확인 지점이다. 싣지 못한 항목이 남았거나 쪽 상한에 닿아 받지 못한 항목이 있으면 지점을 두어 다음 확인이 이어서 받는다. 이미 본 식별자가 상한을 넘거나 더 받을
-     * 새 항목이 없는데도 쪽 상한에 닿으면 같은 자리를 맴돌지 않게 지점을 옮긴다.
+     * 이번 조회를 쓴 뒤의 확인 지점이다. 싣지 못한 항목이 남았거나, 쪽 상한이나 시간 때문에 받지 못한 항목이 있으면 지점을 두어 다음 확인이 이어서 받는다. 같은 자리를 맴돌지 않게
+     * 지점을 옮기는 때는 셋이다. 이미 본 식별자가 상한을 넘거나, 새 항목 없이 쪽 상한에 닿거나, 새 항목 없이 시간 때문에 {@link #MAX_SLOW_READS} 번
+     * 연달아 끊긴 때다.
      */
     private Instant nextCheckpoint(EventWatchTarget target, EventWatchState state, ConnectorEventListing listing, List<String> fresh,
         List<String> loaded, Instant queriedAt) {
@@ -204,7 +213,8 @@ public class EventWatchPoller {
         if (!fresh.isEmpty() && state.seen().size() + loaded.size() <= MAX_SEEN) {
             return state.checkpoint();
         }
-        log.warn("사건 감지의 밀린 항목이 상한을 넘어 남은 항목을 건너뛴다 bindingId={} seen={}", target.bindingId(), state.seen().size());
+        log.warn("사건 감지의 밀린 항목을 다 읽지 못해 남은 항목을 건너뛴다 bindingId={} seen={} timedOut={}", target.bindingId(),
+            state.seen().size(), listing.timedOut());
         return queriedAt;
     }
 

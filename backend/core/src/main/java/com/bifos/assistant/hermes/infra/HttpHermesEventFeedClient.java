@@ -104,7 +104,7 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
     }
 
 
-    /** {@code {ok: true, items, truncated}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
+    /** {@code {ok: true, items, truncated, timed_out}} 나 {@code {ok: false, error}} 를 읽는다. 모양이 틀린 항목 하나는 버린다. */
     static ConnectorEventListing read(JsonNode body) {
         JsonNode ok = body == null ? null : body.get("ok");
         if (ok == null || !ok.isBoolean()) {
@@ -128,8 +128,13 @@ public class HttpHermesEventFeedClient implements HermesEventFeedClient {
             }
             read.add(new ConnectorEventListing.Item(id.asString(), instant(item.get("received_at")), labels(item.get("labels"))));
         }
-        JsonNode truncated = body.get("truncated");
-        return ConnectorEventListing.success(read, truncated != null && truncated.isBoolean() && truncated.booleanValue());
+        return flag(body, "timed_out") ? ConnectorEventListing.cutOff(read) : ConnectorEventListing.success(read, flag(body, "truncated"));
+    }
+
+
+    private static boolean flag(JsonNode body, String name) {
+        JsonNode value = body.get(name);
+        return value != null && value.isBoolean() && value.booleanValue();
     }
 
 
