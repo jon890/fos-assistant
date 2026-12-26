@@ -101,7 +101,10 @@ export function PurchaseChoiceCard({
   const now = useOfferNow(offer);
   const expired =
     choice.stage === "EXPIRED" ||
-    (choice.stage !== "CLOSED" && Date.parse(choice.expiresAt) <= now);
+    // 닫힌 카드와 이미 거절한 카드는 기한이 지나도 서버가 준 단계로 남는다
+    (choice.stage !== "CLOSED" &&
+      choice.stage !== "DECLINED" &&
+      Date.parse(choice.expiresAt) <= now);
   const stage = expired ? "EXPIRED" : choice.stage;
   // 화면 시각으로 만료되면 결제 조건을 그리지 않으므로 할인 아래에 두던 동의도 카드 아래에 보인다.
   const inDiscount = stage === "READY" ? discountConsents(choice, pick) : [];
