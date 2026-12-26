@@ -217,6 +217,21 @@ export function addButton(page: Page): Locator {
     .getByRole("button", { name: "더하기" });
 }
 
+/** 휴대폰에서 아래에 붙는 줄이 떠 있는 메뉴를 덮지도, 메뉴에서 멀리 떨어지지도 않는다. */
+export async function expectJustAboveMenu(
+  page: Page,
+  bar: Locator,
+): Promise<void> {
+  const menu = page.getByRole("navigation", { name: "주요 화면" });
+  await expect
+    .poll(async () => {
+      const box = (await bar.boundingBox())!;
+      const gap = (await menu.boundingBox())!.y - (box.y + box.height);
+      return gap >= 0 && gap <= 48 ? "메뉴 바로 위" : `메뉴와의 간격 ${gap}px`;
+    })
+    .toBe("메뉴 바로 위");
+}
+
 /** 더하기 메뉴를 열고 그 메뉴를 돌려준다. */
 export async function openAddMenu(page: Page): Promise<Locator> {
   // 첫 화면 주소는 기본 대화 주소로 문서째 넘어간다. 넘어가기 전에 연 메뉴는 그때 사라진다.

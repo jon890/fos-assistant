@@ -333,7 +333,7 @@ export function SelectionBar({
   return (
     <div
       data-testid="my-files-selection-bar"
-      className="sticky bottom-(--menu-bottom) z-10 flex items-center justify-between gap-2 border-t border-border bg-background py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-10 flex items-center justify-between gap-2 border-t border-border bg-background py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
       <div className="min-w-0 flex-1">
         <p className="text-sm">{count}개 골랐어요</p>

@@ -118,7 +118,7 @@ export function HiddenNotice({
   return (
     <div
       role="status"
-      className="pointer-events-none sticky bottom-[calc(var(--menu-bottom)+0.75rem)] z-10 mt-4 flex justify-center empty:hidden"
+      className="pointer-events-none sticky bottom-3 z-10 mt-4 flex justify-center empty:hidden"
     >
       {shown ? (
         <div

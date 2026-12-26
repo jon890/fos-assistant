@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { expectModel, openModelList } from "./helpers.ts";
+import { expectModel, openAddMenu, openModelList } from "./helpers.ts";
 import type {
   Locator,
   Page,
@@ -228,6 +228,36 @@ test("모델을 고른 적 없는 사용자의 입력창은 그룹 기본 범주
   await expect(
     tierList(page).getByRole("radio", { name: "Medium", exact: true }),
   ).toBeChecked();
+});
+
+test("범주 이름이 길어도 더하기 메뉴의 모델 줄에서 단계 이름까지 잘리지 않고 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  await serveCategories(
+    page,
+    [
+      { ...SHARED_CATEGORY, name: "ChatGPT 구독" },
+      {
+        id: PERSONAL,
+        name: "Claude",
+        nameSource: null,
+        kind: "PERSONAL",
+        available: true,
+        defaultTier: "MEDIUM",
+        tiers: PERSONAL_TIERS,
+      },
+    ],
+    null,
+  );
+  await page.goto(`/chat/${await createConversation(page)}`);
+  const current = (await openAddMenu(page)).getByTestId("model-tier-current");
+  await expect(current).toHaveText("ChatGPT 구독 · Medium");
+  expect(
+    await current.evaluate((value) => value.scrollWidth - value.clientWidth),
+    "잘린 폭(px)",
+  ).toBeLessThanOrEqual(0);
 });
 
 test("그룹 기본이 개인 구독의 단계인데 그 범주를 쓸 수 없는 사용자는 공용에서 실제로 돌 단계를 본다 @both", async ({

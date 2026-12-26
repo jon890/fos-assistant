@@ -168,14 +168,17 @@ export function AddMenu({
               }}
             >
               <Cpu aria-hidden="true" />
-              모델
-              <span
-                data-testid="model-tier-current"
-                className="ml-auto min-w-0 truncate pl-4 text-muted-foreground"
-              >
-                {choice.label}
+              {/* 좁은 화면에서도 범주 뒤의 단계 이름까지 보이게 값을 둘째 줄에 두고, 길면 줄을 바꾼다. */}
+              <span className="flex min-w-0 flex-col">
+                모델
+                <span
+                  data-testid="model-tier-current"
+                  className="text-xs wrap-anywhere text-muted-foreground"
+                >
+                  {choice.label}
+                </span>
               </span>
-              <ChevronRight aria-hidden="true" />
+              <ChevronRight aria-hidden="true" className="ml-auto" />
             </DropdownMenuItem>
           ) : null}
         </DropdownMenuContent>
