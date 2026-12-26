@@ -10,14 +10,14 @@ PR2 부터는 같은 경계를 쓰고, 그 PR 이 바꾸는 결정만 이 문서
 | REQ1 | `HermesRunEventStream` 이 `tool.started` 와 `tool.completed` 를 `tool_call_id` 로 짝짓고 두 사건 `timestamp` 의 차이를 걸린 시간으로 넣는다. 화면에 흘리는 사건과 저장하는 사건이 같은 값을 받는다. 짝이 없으면 hook 의 `duration_ms` 를 쓰고(DECISION3), 둘 다 없으면 비운다. PR1 화면: 실행 트리는 빈 시간을 「모름」 으로 그리고, 시작 줄과 완료 줄을 `toolCallId` 로 짝짓는다 |
 | REQ2 | plugin 의 `post_tool_call` 이 실패한 도구의 오류 종류와 오류 글을 보낸다. Control Plane 이 `ToolDetailRedactor.redactError` 로 가린 뒤 200자로 자르고, 실패 표시가 참인 그 도구의 `TOOL_COMPLETED` 줄에 `error_type` 과 `error_summary` 로 적는다. 플러그인 도구, 플러그인 호출 뒤 도구, 실행 기록에 내용을 남기지 않는 도구(`WithheldToolContent`)는 오류 글을 버리고 가린 까닭(플러그인 호출 뒤면 받은 글의 길이도)을 요약에 적는다. 오류 글이 없던 실패는 `[오류 글 없음]` 이다. 실행 기록을 보는 사람이 가려서 빈 것과 원래 없던 것을 구분하게 한다. 서버가 화면 도구를 거절했으면 `BrowserToolSites` 의 규칙 코드를 완료 줄을 만들 때 요약에 먼저 적고, plugin 기록은 도착 순서와 상관없이 그 요약을 덮지 않고 오류 종류와 인자만 채운다. 코드에는 화면 글, 값, 주소가 들지 않는다 |
 | REQ3 | `ExecutionEventView` 가 `errorType` 과 `errorSummary` 를 `InternalValuePolicy` 가 허락할 때만 넣는다. `durationMs` 와 `failed` 는 지금처럼 모두에게 넣는다 |
-| REQ4 | PR3. plugin 이 `post_api_request`, `api_request_error`, `post_auxiliary_call` 을 같은 길로 보내고 Control Plane 이 `MODEL_CALL` 사건 줄로 적는다 |
-| REQ5 | PR3. 받은 기록의 session 을 실행으로 푸는 규칙(아래 「session 을 실행으로 푼다」)이 내장 하위 에이전트를 등록한 실행으로 보낸다 |
+| REQ4 | 일부 구현. plugin 이 `post_api_request` 의 성공한 호출을 `/internal/hermes/model-trace` 로 보내고 Control Plane 이 `MODEL_CALL` 사건 줄로 적는다. 실패한 호출, 보조 호출과 몇 칸은 [남은 일](#남은-일) 이다 |
+| REQ5 | 구현됨. 받은 기록의 session 을 실행으로 푸는 규칙(아래 「session 을 실행으로 푼다」)이 내장 하위 에이전트를 등록한 실행으로 보낸다 |
 | REQ6 | plugin 본문에 결과, 요청과 응답의 본문 칸을 두지 않는다. 인자는 실패한 기록에만 둔다(아래 "실패한 호출의 인자"). 오류 글과 인자는 Control Plane 이 가린 뒤에만 저장하고, 로그에는 실행에 붙인 실패 한 줄의 가린 값과 칸 이름, 개수만 남긴다 |
-| REQ7 | hook 은 기록을 메모리 대기열에 넣고 바로 돌아간다. 데몬 스레드 하나가 모아 보내고, 실패하면 버린다. 빠진 기록 표시는 PR4 가 `api_call_count` 로 한다 |
-| REQ8 | PR3, PR4. `MODEL_CALL` 줄은 `MEMBER` 응답의 사건 목록에서 빠진다 |
-| REQ9 | PR4. 관리자 실행 트리가 `MODEL_CALL` 줄을 시각 순서로 끼우고 노드 요약을 화면에서 계산한다 |
-| REQ10 | PR3. `MODEL_CALL` 의 토큰은 실행 줄의 합계 칸과 사용량 집계 질의에 들어가지 않는다 |
-| REQ11 | PR3. 줄 수 상한은 받는 쪽이 센다. 대화 삭제의 `clearDetailsOf` 가 PR1 부터 `error_summary` 도 비운다 |
+| REQ7 | hook 은 기록을 메모리 대기열에 넣고 바로 돌아간다. 데몬 스레드 하나가 모아 보내고, 실패하면 버린다. 빠진 기록은 `ModelRoundTrips` 가 턴마다 받은 순번의 빈자리와 종료 표식이 알린 응답 수로 찾고, 관리자 실행 상세의 노드에 보인다. 종료 표식이 없으면 마지막 호출 뒤가 빠졌는지 알 수 없어 표시하지 않는다 |
+| REQ8 | 구현됨. `MODEL_CALL` 줄은 누구의 사건 목록에도 넣지 않고 노드의 `modelCalls` 로 따로 싣는다. `MEMBER` 에게는 그 칸과 `modelCallsMissing` 이 `null` 이고 조회도 하지 않는다 |
+| REQ9 | 일부 구현. 화면이 노드의 `modelCalls` 를 도구 줄 사이에 끼우고 요약을 계산한다(아래 "모델 호출을 화면에 끼운다"). 「실패 N · 보조 N」 과 그 응답이 부른 도구 수는 기록이 없어 보이지 않는다 |
+| REQ10 | `MODEL_CALL` 의 토큰은 실행 줄의 값에 더하지 않는다. 다만 성공한 루트 호출은 끝난 실행의 토큰과 금액을 정하는 근거로 쓴다([ADR-20261224 / cost-settlement](../../../../backend/docs/adr/ADR-20261224-cost-settlement.md)). 이 스펙보다 나중의 결정이고, 합계에 두 번 들어가지는 않는다 |
+| REQ11 | 일부 구현. 모델 호출 기록은 대화를 지워도 남는다. 줄 수 상한은 [남은 일](#남은-일) 이다. 대화 삭제의 `clearDetailsOf` 가 PR1 부터 `error_summary` 도 비운다 |
 | REQ12 | `ToolDetailRedactor` 가 플러그인 호출 뒤의 빈 내용에 길이 문구를 붙이지 않는다. PR1 화면: 실행 트리의 도구 줄이 실패 표시와 관리자용 오류 종류를 보인다 |
 | REQ13 | PR2. 받는 쪽이 짝을 찾지 못한 도구 기록을 새 도구 줄로 적는다 |
 
@@ -74,8 +74,28 @@ DB 의 `uk_execution_event_seq` 와 실행마다 메모리에 있는 사건 번�
 | --- | --- |
 | PR1 화면 | PR1 의 운영 코드가 PR 크기 상한의 80% 를 넘어 화면을 따로 낸다. 실행 트리가 빈 시간을 「모름」 으로, 실패 줄을 「실패」 로 그리고, 관리자에게 오류 종류와 요약을 보인다. 시작 줄과 완료 줄은 응답의 `toolCallId` 로 짝짓는다. Control Plane 응답은 PR1 이 이미 준다 |
 | PR2 | 실행의 사건 번호를 한 곳에서 내는 `ExecutionEventSequence` 를 `usage.execution.application` 에 두고 대화 turn, 맡긴 실행, 받는 쪽이 함께 쓴다. 짝을 못 찾은 기록은 사건 스트림이 끝날 때와 늦게 온 때 새 도구 줄로 적는다. 늦게 넣은 줄은 사건 번호가 시각 순서와 어긋나므로 화면은 시각으로 끼운다. 도는 동안 받은 줄은 `ChatRunEvents` 가 대화 스트림에 끝난 도구 사건으로 흘리고, 대화 스트림의 도구 사건에도 호출 번호를 더해 작업 과정 블록이 이름 순서가 아니라 번호로 짝짓게 한다 |
-| PR3 | 같은 경로에 `kind: "model"` 기록을 더한다. `execution_event` 에 사건 종류 `MODEL_CALL` 과 숫자 칸을 더하고, 칸 수가 많으면 남은 숫자는 JSON 칸 하나에 둔다. 실행마다 500줄을 세는 것은 받는 쪽이다 |
-| PR4 | `ExecutionTreeService` 가 관리자에게만 `MODEL_CALL` 을 넣고, 화면이 줄 끼우기와 노드 요약을 계산한다 |
+| PR3 | 성공한 호출의 기록은 [응답 시간 추이](../../admin/response-time-trends/design.md) 가 먼저 구현했다. 도구 기록과 다른 경로 `/internal/hermes/model-trace` 로 받아 `ModelTraceWriter` 가 `MODEL_CALL` 과 턴 종료 표식 `MODEL_TURN_END` 로 적는다. 도구 줄의 사건 번호와 겹치지 않는 음수 번호를 써 PR2 에 기대지 않는다 |
+| PR4 | `ExecutionTreeService` 가 관리자에게만 `modelCalls` 를 싣고, 화면이 줄 끼우기와 노드 요약을 계산한다 |
+
+### 모델 호출을 화면에 끼운다
+
+- 모델 호출은 노드의 `events` 가 아니라 `modelCalls` 에 싣는다. `events` 는 대화의 작업 과정과 「자세히 보기」 도 읽어서, 거기 섞으면 대화 화면마다 다시 빼야 한다.
+- 트리에 담긴 실행의 기록을 한 번에 읽는다(`ModelRoundTrips.sessionsOf`). 응답 시간 절과 같은 중복 제거를 거쳐 두 자리의 호출 수가 같다.
+- 하위 에이전트의 이름은 같은 session 의 하위 에이전트 사건에서 찾고, 없으면 화면이 session 끝부분을 쓴다.
+- 화면은 호출이 끝난 시각과 도구가 시작한 시각을 견줘 끼운다. 모델이 답을 끝낸 뒤 그 답이 부른 도구가 시작하기 때문이다. 도구 줄끼리의 차례는 바꾸지 않는다. 자식 실행의 노드는 지금처럼 모든 줄 뒤에 둔다.
+- 요약의 도구 시간은 시간을 모르거나 끝나지 않은 도구를 「모름」 으로 센다. 같은 노드의 도구 줄도 모르는 시간을 0ms 대신 「모름」 으로 보인다.
+
+### 남은 일
+
+모델 호출에서 스펙 가운데 아직 없는 것이다.
+
+| 요구 | 없는 것 | 할 일 |
+| --- | --- | --- |
+| REQ4, REQ9 | 실패한 호출과 보조 호출의 기록, 요약의 「실패 N · 보조 N」 | plugin 이 `api_request_error` 와 `post_auxiliary_call` 을 보내고, 금액 정산과 완전성 판정에서 이 줄을 뺀다 |
+| REQ4, REQ9 | 첫 조각까지 시간, 실제 모델과 provider, 끝난 이유, 그 응답이 부른 도구 수 | `post_api_request` 의 값을 서명하는 칸에 더한다 |
+| REQ11 | 실행마다 500줄 상한과 「여기부터 기록하지 않았다」 표시 | 성공한 루트 호출은 금액 정산의 근거라, 상한이 정산을 틀리게 하지 않는 방법을 먼저 정한다 |
+
+도구 쪽은 PR1 화면의 실패 표시, 관리자용 오류 종류와 요약, `toolCallId` 짝짓기와 PR2 전체가 남았다.
 
 ## 인터페이스와 데이터
 
@@ -160,6 +180,7 @@ Hermes 는 profile 여럿을 한 프로세스에서 돌린다(multiplex). 보내
 | REQ2, REQ6 | `ToolDetailRedactorTest` 의 오류 글 가림과 200자 경계, 실패한 인자의 개인 식별 값 가림과 2,000자 경계. `RunTraceIntakeTest` 로 플러그인 도구와 플러그인 호출 뒤의 실패한 인자, 기록하지 않는 도구, 성공한 기록. `RunTraceIntakeTest` 로 실행 풀기와 플러그인 범위. `RunTraceEndpointTest`(실제 HTTP, H2)로 비밀값과 UUID 가 든 오류 글이 가려져 저장되고, 표식 글이 저장값과 로그에 없는지, 끝난 직후 온 기록이 다음 turn 에 붙지 않는지 |
 | REQ3 | `ExecutionTreeServiceTest` 로 `MEMBER` 응답의 두 칸이 `null` 인지 |
 | REQ7 | plugin 단위 테스트로 hook 이 보내기를 기다리지 않는지, 5초 늦는 서버와 500 에서도 hook 이 바로 돌아오는지 |
+| REQ7, REQ8, REQ9 | `ExecutionTreeServiceTest` 로 호출이 붙는 노드와 차례, 하위 에이전트 이름, 빠진 기록 판정, `MEMBER` 응답의 빈 칸. `UsageControllerTest` 로 `MEMBER` 응답 글에 왕복 수치가 없는지. 웹 단위 테스트 `model-calls.test.ts` 로 끼우기와 요약, 브라우저 테스트 `execution-tree.spec.ts` 로 관리자 화면 |
 | REQ12 | `ToolDetailRedactorTest` 의 빈 내용. PR1 화면: 웹 단위 테스트로 실패 줄에 오류 종류가 관리자에게만 보이는지 |
 | 장부 | `ToolTraceLedgerTest` 로 세 도착 순서와 만료 |
 | 배포 뒤 | 실제 실행 하나에서 도구 시간과 실패 도구의 오류 요약이 관리자 실행 상세에 보이는지(PR 본문의 후속 검증) |

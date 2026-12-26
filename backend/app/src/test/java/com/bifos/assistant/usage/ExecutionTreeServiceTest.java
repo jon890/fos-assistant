@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.application.ToolTraceRows;
 import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -23,10 +24,13 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionEventView;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionNode;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
+import com.bifos.assistant.usage.tree.application.dto.ModelCallView;
 import com.bifos.assistant.usage.tree.application.ExecutionTreeService;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.pricing.domain.ExecutionCost;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
+import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
@@ -55,6 +59,9 @@ class ExecutionTreeServiceTest {
 
     @Autowired
     private ToolTraceRows toolTraceRows;
+
+    @Autowired
+    private ModelTraceWriter traces;
 
     @Autowired
     ExecutionTreeService trees;
@@ -700,6 +707,98 @@ class ExecutionTreeServiceTest {
         event(execution, 2, ExecutionEventType.TOOL_STARTED, "web_search", "제주 날씨");
         event(execution, 3, ExecutionEventType.SUBAGENT_STARTED, null, "숙소를 찾는다");
         return execution;
+    }
+
+
+    @Test
+    @DisplayName("관리자 트리는 모델 호출을 부른 실행의 노드에 끝난 시각 순으로 싣고 하위 에이전트의 이름을 붙인다")
+    void adminSeesModelCallsOnTheNodeThatMadeThem() {
+        AgentExecution root = execution(OWNER_ID, null, null);
+        AgentExecution child = execution(OWNER_ID, root.id(), root.id());
+        events.save(ExecutionEvent.builder()
+            .executionId(root.id())
+            .sequence(1)
+            .eventType(ExecutionEventType.SUBAGENT_STARTED)
+            .subagentName("조사 도우미")
+            .hermesSessionId("helper-named")
+            .occurredAt(STARTED_AT)
+            .build());
+        modelCall(root, "fos-root", 2, 9);
+        modelCall(root, "fos-root", 1, 2);
+        modelCall(root, "helper-named", 1, 5);
+        modelCall(root, "helper-unnamed", 1, 6);
+        modelCall(child, "fos-child", 1, 4);
+
+        ExecutionNode node = trees.of(owner(), root.id()).root();
+
+        assertThat(node.modelCalls())
+            .extracting(ModelCallView::sessionId, ModelCallView::child, ModelCallView::subagentName, ModelCallView::endedAt)
+            .containsExactly(
+                tuple("fos-root", false, null, STARTED_AT.plusSeconds(2)),
+                tuple("helper-named", true, "조사 도우미", STARTED_AT.plusSeconds(5)),
+                tuple("helper-unnamed", true, null, STARTED_AT.plusSeconds(6)),
+                tuple("fos-root", false, null, STARTED_AT.plusSeconds(9)));
+        assertThat(node.modelCalls().getFirst())
+            .extracting(ModelCallView::durationMs, ModelCallView::inputTokens, ModelCallView::cacheReadTokens, ModelCallView::outputTokens)
+            .containsExactly(1_500L, 100L, null, 10L);
+        assertThat(node.modelCallsMissing()).isFalse();
+        assertThat(node.events()).extracting(ExecutionEventView::eventType).containsExactly("SUBAGENT_STARTED");
+        assertThat(node.children()).singleElement()
+            .satisfies(delegated -> assertThat(delegated.modelCalls()).extracting(ModelCallView::sessionId).containsExactly("fos-child"));
+    }
+
+
+    @Test
+    @DisplayName("MEMBER 역할의 트리에는 모델 호출과 빠진 기록 표시가 자식 노드까지 비어 있다")
+    void memberTreeHasNoModelCalls() {
+        AgentExecution root = execution(OWNER_ID, null, null);
+        AgentExecution child = execution(OWNER_ID, root.id(), root.id());
+        modelCall(root, "fos-root", 2, 1);
+        modelCall(child, "fos-child", 1, 2);
+
+        ExecutionNode node = trees.of(ownerAs(UserRole.MEMBER), root.id()).root();
+
+        assertThat(List.of(node, node.children().getFirst())).allSatisfy(each -> {
+            assertThat(each.modelCalls()).isNull();
+            assertThat(each.modelCallsMissing()).isNull();
+            assertThat(each.events()).isEmpty();
+        });
+    }
+
+
+    @Test
+    @DisplayName("순번이 비었거나 종료 표식의 수보다 적게 받으면 빠진 기록이 있다고 알리고, 종료 표식이 없는 것만으로는 알리지 않는다")
+    void tellsMissingModelCalls() {
+        AgentExecution gap = execution(OWNER_ID, null, null);
+        modelCall(gap, "fos-root", 1, 1);
+        modelCall(gap, "fos-root", 2, 2);
+        modelCall(gap, "fos-root", 4, 4);
+        AgentExecution cutTail = execution(OWNER_ID, null, null);
+        modelCall(cutTail, "fos-root", 1, 1);
+        turnEnd(cutTail, "fos-root", 2);
+        AgentExecution whole = execution(OWNER_ID, null, null);
+        modelCall(whole, "fos-root", 1, 1);
+        AgentExecution none = execution(OWNER_ID, null, null);
+
+        assertThat(trees.of(owner(), gap.id()).root().modelCallsMissing()).isTrue();
+        assertThat(trees.of(owner(), cutTail.id()).root().modelCallsMissing()).isTrue();
+        assertThat(trees.of(owner(), whole.id()).root().modelCallsMissing()).isFalse();
+        ExecutionNode empty = trees.of(owner(), none.id()).root();
+        assertThat(empty.modelCalls()).isEmpty();
+        assertThat(empty.modelCallsMissing()).isFalse();
+    }
+
+
+    /** 1.5초 걸린 모델 호출이 {@code STARTED_AT} 뒤 {@code endedSecond} 초에 끝났다. */
+    private void modelCall(AgentExecution execution, String session, int callSequence, int endedSecond) {
+        traces.receive(execution.id(), new ModelTraceFacts(session, "turn", "request-" + callSequence, false, callSequence, null, 1_500L,
+            100L, 10L, null, ModelCallExtras.UNKNOWN, STARTED_AT.plusSeconds(endedSecond)), session.startsWith("helper"));
+    }
+
+
+    private void turnEnd(AgentExecution execution, String session, int expected) {
+        traces.receive(execution.id(), new ModelTraceFacts(session, "turn", null, true, null, expected, null,
+            null, null, null, ModelCallExtras.UNKNOWN, STARTED_AT), false);
     }
 
 

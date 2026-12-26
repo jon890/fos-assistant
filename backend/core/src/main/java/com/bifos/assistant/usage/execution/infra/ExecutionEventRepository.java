@@ -85,8 +85,8 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
      * <p>노드마다 따로 읽으면 질의가 노드 수만큼 늘어난다. 실행 번호가 비어 있으면 부르지 않는다. 빈
      * {@code in} 절은 데이터베이스마다 다르게 동작한다.
      *
-     * <p>플러그인이 보낸 모델 왕복 줄({@code MODEL_CALL}, {@code MODEL_TURN_END})은 빼고 읽는다. 작업 과정과 실행 트리 응답에 넣지 않는
-     * 관리자 측정 기록이다(docs/features/admin/response-time-trends/design.md). 그 줄은 {@link #findModelTrace} 로 읽는다. 로그인 유지를 켠 줄
+     * <p>플러그인이 보낸 모델 왕복 줄({@code MODEL_CALL}, {@code MODEL_TURN_END})은 빼고 읽는다. 작업 과정에 넣지 않는 관리자 측정
+     * 기록이다(docs/features/admin/response-time-trends/design.md). 실행 트리는 관리자에게만 {@link #findModelTraces} 로 따로 읽어 사건 목록 밖에 싣는다. 로그인 유지를 켠 줄
      * ({@code LOGIN_KEPT})도 답 끝 안내의 재료라 빼고, 보낸 지침의 측정 줄({@code INSTRUCTIONS_SENT})과 이어 연 실행 줄({@code CONTINUED_FROM}, {@code STOPPED_FROM}),
      * 넘어온 말풍선 줄({@code CARRIED_MESSAGE})도 뺀다.
      */
@@ -133,6 +133,15 @@ public interface ExecutionEventRepository extends JpaRepository<ExecutionEvent, 
              order by event.id asc
             """)
     List<ExecutionEvent> findModelTrace(@Param("executionId") Long executionId);
+
+
+    /** {@link #findModelTrace} 를 여러 실행에 한 번에 읽는다. 실행 번호가 비어 있으면 부르지 않는다. */
+    @Query("""
+            select event from ExecutionEvent event
+             where event.executionId in :executionIds and event.eventType in ('MODEL_CALL', 'MODEL_TURN_END')
+             order by event.id asc
+            """)
+    List<ExecutionEvent> findModelTraces(@Param("executionIds") Collection<Long> executionIds);
 
 
     /** 같은 실행, session, 턴, 요청(종료 표식은 {@code end})의 모델 왕복 줄이 이미 있는가. {@code uk_execution_model_trace} 를 탄다. */

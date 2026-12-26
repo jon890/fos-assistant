@@ -7,12 +7,14 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +53,18 @@ public class ModelRoundTrips {
     }
 
 
+    /** 여러 실행의 모든 보고를 한 번에 읽어 실행 번호로 묶는다. 보고가 없는 실행은 열쇠가 없다. 실행 트리가 쓴다. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ModelSessionTrace>> sessionsOf(Collection<Long> executionIds) {
+        if (executionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<ExecutionEvent>> rows = events.findModelTraces(executionIds).stream()
+            .collect(Collectors.groupingBy(ExecutionEvent::executionId));
+        return rows.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> summarize(entry.getValue())));
+    }
+
+
     /** 받은 순서의 줄에서 session 별 요약을 만든다. session 은 처음 받은 순서다. */
     static List<ModelSessionTrace> summarize(List<ExecutionEvent> rows) {
         Map<String, List<ExecutionEvent>> bySession = new LinkedHashMap<>();
@@ -71,14 +85,16 @@ public class ModelRoundTrips {
         }
         List<ModelRoundTrip> calls = new ArrayList<>();
         boolean complete = !turns.isEmpty();
+        boolean missing = false;
         Integer expected = 0;
         for (TurnRows turn : turns.values()) {
             calls.addAll(turn.calls);
             complete &= turn.complete();
+            missing |= turn.missing();
             expected = expected == null || turn.expected == null ? null : expected + turn.expected;
         }
         calls.sort(Comparator.comparing(ModelRoundTrip::endedAt).thenComparing(ModelRoundTrip::sequence));
-        return new ModelSessionTrace(sessionId, child, List.copyOf(calls), expected, complete);
+        return new ModelSessionTrace(sessionId, child, List.copyOf(calls), expected, complete, missing);
     }
 
 
@@ -118,6 +134,13 @@ public class ModelRoundTrips {
                 }
             }
             return true;
+        }
+
+
+        /** 지금까지 받은 가장 큰 순번이나 종료 표식의 수에 못 미치면 빠진 왕복이 있다. */
+        boolean missing() {
+            int known = sequences.stream().mapToInt(Integer::intValue).max().orElse(0);
+            return Math.max(known, expected == null ? 0 : expected) > sequences.size();
         }
     }
 }
