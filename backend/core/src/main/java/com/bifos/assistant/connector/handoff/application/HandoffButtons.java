@@ -129,6 +129,10 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.RETRY) {
             return HandoffCloseView.of(retry(action));
         }
+        if (action.handoff().need() == HandoffNeed.LOGIN && outcome != HandoffCloseOutcome.STOP) {
+            // 마침 단추도 카드를 다시 다룬 것이다. 거절돼 카드가 남으면 뒤에 서버가 닫을 때 하던 일을 이어 간다. 이번 요청은 누르기 전에 읽은 시각으로 본다
+            loginTurns.touched(action);
+        }
         if (outcome == HandoffCloseOutcome.DONE_UNCONFIRMED) {
             if (action.handoff().need() != HandoffNeed.LOGIN) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "only a login handoff can continue unconfirmed");

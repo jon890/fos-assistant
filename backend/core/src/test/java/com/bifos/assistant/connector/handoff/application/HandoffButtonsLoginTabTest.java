@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -41,6 +42,8 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -52,6 +55,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.TaskScheduler;
@@ -279,6 +283,40 @@ class HandoffButtonsLoginTabTest {
 
         verify(continuation).resumeWhenIdle(any(), any());
         verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+    }
+
+
+    @ParameterizedTest(name = "단추 {0}")
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("대화에 글을 쓴 뒤 누른 로그인 마침 단추가 거절돼 카드가 남으면, 나중에 서버가 로그인을 확인했을 때 비서가 하던 일을 이어 간다")
+    void refusedDoneCountsAsHandled(HandoffCloseOutcome pressed) {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        messageSentAt(AT.plusSeconds(10));
+        when(loginTurns.touched(card)).thenAnswer(call -> {
+            when(card.loginActivityAt()).thenReturn(AT.plusSeconds(30));
+            return true;
+        });
+        ApiException refused = new ApiException(ErrorCode.CONVERSATION_BUSY, "login is still running");
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenThrow(refused);
+        when(logins.continueUnconfirmed(any(), any())).thenThrow(refused);
+        when(continuation.resumeWhenIdle(any(), any())).thenReturn(true);
+
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, pressed)).isSameAs(refused);
+
+        assertThat(buttons.closeConfirmed(OWNER, card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+        verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), eq(HandoffOutcome.MOVED_ON));
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 그만두면 카드를 다시 다룬 것으로 적지 않는다")
+    void stopIsNotHandled() {
+        UUID id = goneLoginCard();
+
+        buttons.close(OWNER, 40L, id, HandoffCloseOutcome.STOP);
+
+        verify(loginTurns, never()).touched(any());
     }
 
 
