@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
-import com.bifos.assistant.skill.usage.domain.ExecutionSkillUse;
+import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

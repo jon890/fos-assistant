@@ -22,6 +22,10 @@ public interface ExpectSource {
     String cardStatus();
 
 
+    /** 그 대화에 뜬 승인 카드의 수다. 누른 카드도 센다. */
+    long approvalCards();
+
+
     /**
      * 계획 카드의 모양({@code questions}, {@code noQuestions}, {@code folded}, {@code started}, {@code none})이다. 시작한 일 카드가 있으면 뒤에
      * {@code +started} 가 붙는다.
