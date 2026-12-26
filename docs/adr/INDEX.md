@@ -196,7 +196,7 @@ ADR 끼리의 링크와 문서의 링크는 옮기는 커밋에서 함께 고친
 | [ADR-20261224 / primary-uses-connections](ADR-20261224-primary-uses-connections.md) | 연결한 서비스는 기본 비서가 직접 쓰고, 독립 기능만 에이전트를 둔다 | backend, frontend | Accepted. 서버를 구현했다. 담당을 만드는 화면과 API 를 없애는 일이 남았다 |
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류 여섯은 Control Plane 이 고정 목록으로 갖고 기억 줄에 평문으로 적는다 | 공통 | Accepted. 아직 구현하지 않음 |
 | [ADR-20261225 / plugin-secret-arguments](ADR-20261225-plugin-secret-arguments.md) | 플러그인이 비밀로 선언한 도구 인자를 기록과 로그에서 가리고, 선언을 찾지 못한 실패는 인자를 통째로 가린다 | backend, hermes | Accepted |
-| [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | backend, frontend, hermes | Accepted. 아직 구현하지 않음 |
+| [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | backend, frontend, hermes | Accepted. 일부 구현(공통 지침 한 절) |
 
 ## 보관
 

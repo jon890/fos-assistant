@@ -189,7 +189,7 @@ const ADMIN_MESSAGES: Record<string, string> = {
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
   SHARED_INSTRUCTION_UNREADABLE:
-    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 실행은 그 절을 기본값으로 쓰고 있어요. 개발자에게 알려 주세요.",
+    "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:
     "다른 관리자가 먼저 이 절을 고쳤어요. 쓰던 글은 그대로 두었으니 지금 글과 비교한 뒤 다시 저장해 주세요.",
   SHARED_INSTRUCTION_BLANK: "빈 글은 저장할 수 없어요. 본문을 써 주세요.",
