@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@fos/shared/components/ui/badge.tsx";
 import { EmptyState } from "@fos/shared/components/ui/empty-state.tsx";
 import { NativeSelect } from "@fos/shared/components/ui/native-select.tsx";
@@ -13,6 +13,7 @@ import {
 import { Stat } from "@fos/shared/components/ui/stat.tsx";
 import { formatTokens, formatWhen } from "@fos/shared/lib/format.ts";
 import { FactList } from "./fact-list.tsx";
+import { RunningEval } from "./running-eval.tsx";
 import {
   EVAL_CAUSES,
   causeCounts,
@@ -26,6 +27,7 @@ import {
   totalsChange,
 } from "../../../lib/eval-overview.ts";
 import {
+  evalQuestionHref,
   fetchEvalOverview,
   type EvalOverview,
 } from "../../../lib/quality-api.ts";
@@ -65,7 +67,13 @@ function StuckQuestions({ stuck }: { stuck: EvalOverview["stuck"] }) {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <h3 className="min-w-0 font-medium wrap-anywhere">
-                    {item.question}
+                    <Link
+                      href={evalQuestionHref(item.bundle, item.question)}
+                      prefetch={false}
+                      className="touch-area underline underline-offset-4"
+                    >
+                      {item.question}
+                    </Link>
                   </h3>
                   <span className="text-muted-foreground">
                     {item.bundleTitle}
@@ -275,8 +283,8 @@ function Models({ models }: { models: EvalOverview["models"] }) {
   );
 }
 
-/** 기간마다 한 번 읽는다. 기간을 바꾸거나 다시 읽으면 앞 요청의 답은 버린다. */
-function useEvalOverview(days: number) {
+/** 기간마다 한 번 읽는다. 기간을 바꾸거나 다시 읽으면 앞 요청의 답은 버린다. `version` 이 바뀌어도 다시 읽는다. */
+function useEvalOverview(days: number, version: number) {
   const [overview, setOverview] = useState<EvalOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -285,13 +293,13 @@ function useEvalOverview(days: number) {
     let cancelled = false;
     void readJson<EvalOverview>(fetchEvalOverview(days)).then((next) => {
       if (cancelled) return;
-      if (next === null) setFailed(true);
-      else setOverview(next);
+      setFailed(next === null);
+      if (next !== null) setOverview(next);
     });
     return () => {
       cancelled = true;
     };
-  }, [days, attempt]);
+  }, [days, version, attempt]);
 
   function reload() {
     setFailed(false);
@@ -301,8 +309,8 @@ function useEvalOverview(days: number) {
   return { overview, failed, reload };
 }
 
-function OverviewBody({ days }: { days: number }) {
-  const { overview, failed, reload } = useEvalOverview(days);
+function OverviewBody({ days, version }: { days: number; version: number }) {
+  const { overview, failed, reload } = useEvalOverview(days, version);
   if (failed)
     return <LoadFailure message="평가 기록을 읽지 못했어요" onRetry={reload} />;
   if (overview === null) return <ListSkeleton />;
@@ -333,11 +341,14 @@ function OverviewBody({ days }: { days: number }) {
 }
 
 /**
- * 품질의 첫 탭 「막힌 곳」 이다. 고른 기간에 계속 막히는 문항을 맨 먼저, 이어서 합계와 까닭, 모델을 보인다
- * (docs/features/admin/admin-eval-service/spec.md 의 REQ1~REQ4).
+ * 품질의 첫 탭 「막힌 곳」 이다. 도는 중인 평가의 자리 아래에 고른 기간에 계속 막히는 문항, 합계와 까닭, 모델을 보인다
+ * (docs/features/admin/admin-eval-service/spec.md 의 REQ1~REQ4, REQ6).
  */
 export function QualityOverview() {
   const [days, setDays] = useState(DEFAULT_DAYS);
+  // 보고 있던 평가가 끝나면 그 결과가 든 집계를 다시 읽는다.
+  const [ended, setEnded] = useState(0);
+  const onEnded = useCallback(() => setEnded((value) => value + 1), []);
   return (
     <PageFrame
       title="막힌 곳"
@@ -357,7 +368,10 @@ export function QualityOverview() {
         </NativeSelect>
       }
     >
-      <OverviewBody key={days} days={days} />
+      <div className="space-y-6">
+        <RunningEval onEnded={onEnded} />
+        <OverviewBody key={days} days={days} version={ended} />
+      </div>
     </PageFrame>
   );
 }

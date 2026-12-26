@@ -6,7 +6,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.responsetime.domain.PrepBreakdown;
 import com.bifos.assistant.usage.responsetime.domain.SentInstructions;
-import com.bifos.assistant.usage.responsetime.infra.ResponseTimeRepository;
+import com.bifos.assistant.usage.responsetime.infra.repository.ResponseTimeRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

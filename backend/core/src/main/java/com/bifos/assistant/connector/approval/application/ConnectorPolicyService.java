@@ -100,7 +100,7 @@ public class ConnectorPolicyService {
     private static final ToolFailureText RISK_NOT_OPEN_MESSAGE = ToolFailureText.askUser("이 도구는 아직 열리지 않아 실행하지 않았다. 다시 부르지 않는다.");
     private static final ToolFailureText ARGS_TOO_LARGE_MESSAGE = ToolFailureText.alternative("인자가 너무 커서 실행하지 않았다.", "인자를 나눠서 다시 부른다");
     private static final ToolFailureText READ_ONLY_RUN_MESSAGE = ToolFailureText.askUser("사용자가 맡기지 않은 실행에서는 승인이 필요한 도구를 쓸 수 없습니다.");
-    /** 쓰기를 거절당한 실행이 다음에 할 일이다. 맡은 실행과 권한 밖 기억을 읽는 실행은 할 일을 남길 수 없어 결과로 제안한다. */
+    /** 쓰기를 거절당한 실행이 다음에 할 일이다. 맡은 실행은 할 일을 남길 수 없어 결과로 제안한다. */
     private static final String PROPOSE_NEXT = "이 도구를 다시 부르지 않고, 하려던 일을 follow_up_propose 로 할 일에 남겨 사용자에게 카드로 제안한다. "
         + "그 도구를 쓸 수 없거나 맡은 일이면 하려던 일을 결과에 적어 제안한다. 나머지 일은 이어 간다";
     private static final ToolFailureText PROPOSE_WRITE_MESSAGE = ToolFailureText.alternative(
@@ -270,7 +270,7 @@ public class ConnectorPolicyService {
             return blockedWithoutRecord("origin 실행을 찾지 못했다");
         }
         if (checkGuard.restrictedMemoryTree(origin)) {
-            // 권한 밖 기억을 읽는 트리는 전용 기억을 보호하려고 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
+            // 프로필 처음 나누기 트리는 플러그인 도구를 읽기도 쓰지 않는다(ADR-20261204 / memory-job-runs)
             return blockedWithoutRecord("기억 작업 트리다");
         }
         purchaseRequests.beforeRead(origin);

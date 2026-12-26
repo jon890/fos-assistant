@@ -17,6 +17,15 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 - 처음 채우기(멈춤): `backend/core/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java`
 - 화면의 문서 읽기: `web/src/lib/memory-document.ts`
 
+## 정한 규칙
+
+아래 세 규칙은 정했지만 아직 구현하지 않았다. 요구는 [스펙](spec.md) 의 REQ11, REQ12, REQ13 이, 만들 방법은 [설계](design.md) 가 갖는다.
+지금 동작은 [먼저 살펴보기 흐름](../proactive/flow.md) 의 "매일 깨우기" 와 "사건 감지" 를 본다.
+
+- **매일 깨우기와 사건 감지는 하루에 3번 알리면 그날 멈춘다**(사용자 결정 2026-12-03). 말할 거리가 늘어도 귀찮지 않게 하는 안전망이다. 단추와 아침 브리핑은 세지 않는다. 그날 본 적 없는 새 항목은 버리지 않고 다음 날 함께 본다.
+- **조용한 시간에 생긴 결과는 다음 아침 브리핑이 받는다**(사용자 결정 2026-12-03). 밤사이 알림을 따로 내지 않고 아침에 하나로 모은다. 브리핑을 끈 사용자에게는 알리지 않는다.
+- **사용자의 대화가 도는 동안에는 시작하지 않는다**(사용자 결정 2026-12-03). 새 대기열을 만들지 않고 다음 확인에서 다시 본다.
+
 ## 진행 상태
 
 스펙의 PR1 을 세 PR 로 나눴다(코디네이터 결정 2026-12-03). 세 PR 을 모두 구현했다.
@@ -25,5 +34,5 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 | 나눈 PR | 내용 | 상태 |
 | --- | --- | --- |
 | 가 | `knowledge` collection, 모든 에이전트가 받기, 모델의 지식 문서 쓰기와 보관, 고치기 제안의 key 옮기기, 답 아래 카드 문구 | 구현됨 |
-| 나 | `/memory` 의 `[[key]]` 링크, 보관과 되살리기 화면, 지식 제안 검토, `?memory=` 로 문서 열기, 관리자 화면의 끌 수 없는 줄, 먼저 살펴보기 트리에서 지식 도구 받기 | 구현됨. 먼저 살펴보기 트리의 지식 도구는 기억 저장 기준 PR1a 가 막았다 |
+| 나 | `/memory` 의 `[[key]]` 링크, 보관과 되살리기 화면, 지식 제안 검토, `?memory=` 로 문서 열기, 먼저 살펴보기 트리에서 지식 도구 받기 | 구현됨. 먼저 살펴보기 트리의 지식 도구는 기억 저장 기준 PR1a 가 막았다 |
 | 다 | 처음 채우기(`KNOWLEDGE_SEED`) | 구현했고 기억 저장 기준 PR1a 가 예약을 멈췄다 |

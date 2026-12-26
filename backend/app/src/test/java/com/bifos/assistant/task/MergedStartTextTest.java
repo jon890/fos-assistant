@@ -144,7 +144,6 @@ class MergedStartTextTest {
         jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
         jdbc.update("DELETE FROM task WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM agent_memory_collection WHERE agent_id IN (SELECT id FROM agent WHERE owner_user_id = ?)", owner.id());
         fixture.cleanup();
         dataKeys.forgetCachedKeys();
     }

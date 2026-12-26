@@ -20,6 +20,7 @@ import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -27,7 +28,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -75,15 +75,10 @@ public class MemoryOrganizing {
     }
 
 
-    /**
-     * 전체 하루 정리 실행의 영역 집합이다. 그 사용자의 기본 비서가 받는 영역에서 작업 지식을 뺀 것이다. 기본 비서가 받지 않는 신원 영역은 들지 않는다
-     * (ADR-20261214 / memory-organize-all-areas).
-     */
+    /** 하루 정리 실행의 영역 집합이다. 그 사용자의 에이전트 실행이 받는 영역과 같아 신원까지 든다(ADR-20261214 / memory-organize-all-areas). */
     @Transactional(readOnly = true)
-    public Set<String> allAreasOf(Long primaryAgentId) {
-        return memoryService.accessOf(primaryAgentId).collections().stream()
-            .filter(collection -> !MemoryCollection.TASK_KNOWLEDGE.equals(collection))
-            .collect(Collectors.toUnmodifiableSet());
+    public Set<String> allAreasOf(CurrentUser owner, Long primaryAgentId) {
+        return memoryService.accessOf(owner, primaryAgentId).collections();
     }
 
 

@@ -44,7 +44,7 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
-import com.bifos.assistant.notification.infra.NotificationRepository;
+import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
@@ -1246,14 +1246,14 @@ class ConnectorPolicyEndpointTest {
 
 
     @Test
-    @DisplayName("권한 밖 기억을 읽는 정리 트리의 플러그인 도구는 읽기도 막고 줄을 남기지 않는다")
-    void memoryOrganizeTreeBlocksPluginTools() throws Exception {
+    @DisplayName("프로필 처음 나누기 트리의 플러그인 도구는 읽기도 막고 줄을 남기지 않는다")
+    void profileSeedTreeBlocksPluginTools() throws Exception {
         Agent plain = plainAgent();
         bind(plain, connection(owner, DEMO, true), true);
         String plainToken = tokens.issue(PLAIN_PROFILE, "plain").rawToken();
-        String organizeRoot = startDirectCheckTurn(plain, false, CheckTrigger.MEMORY_ORGANIZE);
+        String seedRoot = startDirectCheckTurn(plain, false, CheckTrigger.PROFILE_SEED);
 
-        HttpResponse<String> read = send(plainToken, body(plainToken, "mcp__demo__list_scopes", "list_scopes", organizeRoot, newCall(), ARGS));
+        HttpResponse<String> read = send(plainToken, body(plainToken, "mcp__demo__list_scopes", "list_scopes", seedRoot, newCall(), ARGS));
 
         assertThat(json.readTree(read.body()).path("decision").asString()).isEqualTo("block");
         assertThat(rows()).isZero();
@@ -1376,7 +1376,6 @@ class ConnectorPolicyEndpointTest {
         }
         String started = startDirectCheckTurn(agent, true, trigger);
         if (trigger == CheckTrigger.MEMORY_ORGANIZE) {
-            // 기본 비서의 하루 정리다. 권한 밖 기억을 읽는 정리는 플러그인 도구를 모두 막는다
             ProactiveCheck check = checks.findById(createdChecks.getLast()).orElseThrow();
             check.recordTargetCollections(List.of("core", "knowledge"));
             checks.save(check);

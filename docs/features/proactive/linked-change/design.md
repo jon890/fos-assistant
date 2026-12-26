@@ -41,7 +41,7 @@ covers: `docs/features/proactive/linked-change/spec.md`
 | 정비 규칙은 모델 없이 문서를 보관한다. 90일 동안 문맥에 들어가지도 읽히지도 않고 "관련 없음" 이나 "틀림" 이 눌린 문서와, 제목과 본문이 같은 사본이다 | `MemoryMaintenanceRules.archive`, `dedup` | 몇 달 뒤의 예매가 끝나기 전에 치워질 수 있어 묶음을 뺀다 |
 | 하루 정리는 합치기, 남은 제안 옮기기, 깨진 연결 고치기로만 문서를 쓴다 | `MemoryCaptureLimit.organizeGate` | 이 길을 막아도 보관은 남는다 |
 | 맡긴 일이 질문을 올리면 사람이 맡긴 일이어도 그 결과 답은 기억을 쓰지 못한다 | `WorkMembership.memoryReadOnly`, `McpController` | 지출의 분류를 물은 일의 결과 답에서 묶음을 남기지 못한다. PR2 가 묶음만 열었다 |
-| 기본 비서의 영역 전체를 보는 하루 정리는 기억 도구 밖의 도구도 부른다. 기억 도구만 받는 것은 신원 영역의 정리다 | `ProactiveCheckGuard.restrictedMemory`, `ProactiveCheck.organizesAllAreas`, `MemoryOrganizeCheck.instructions` | 묶음을 읽는 실행이 바깥 서비스에 쓸 수 있어 따로 막는다 |
+| 하루 정리는 기억 도구 밖의 도구도 부른다. 도구를 모두 막는 것은 프로필 처음 나누기뿐이다 | `ProactiveCheckGuard.restrictedMemory`, `MemoryOrganizeCheck.instructions` | 묶음을 읽는 실행이 바깥 서비스에 쓸 수 있어 따로 막는다 |
 | 읽기 전용 표시(`view_only`)는 지시문을 고르고, 2026-12-25 부터 플러그인 쓰기도 막는다. 하루 정리도 이 표시를 받는다 | `AgentExecution.viewOnly`, `UnattendedInstructions`, `CheckTrigger.viewOnly`, `ConnectorPolicyService.checkBoundary` | 하루 정리의 플러그인 쓰기를 이 표시로 막는다 |
 | 살펴보기 트리의 플러그인 호출은 승인 방식이 `none` 이 아닌 도구를 읽기도 거절한다. 하루 정리도 이 트리다 | `ConnectorPolicyService.checkBoundary`, `ToolPolicyDecision.decide` | 위 표시의 쓰기 거절과 함께 걸린다 |
 | 사람이 시작한 일인지는 실행 줄의 `from_unattended_work` 가 갖는다 | `UnattendedOrigins`, `McpCaller.fromUnattendedWork` | 새 판정을 만들지 않는다 |
