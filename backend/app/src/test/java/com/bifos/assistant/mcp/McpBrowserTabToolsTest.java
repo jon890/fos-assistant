@@ -2164,7 +2164,7 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest
     @EnumSource(value = PaymentPhase.class, names = {"TODO_DONE", "STOPPED"})
-    @DisplayName("사용자가 닫은 결제와 결과를 모르는 결제가 한 일에 섞여 있어도, 결과를 모르는 결제를 새로 맡기지 말라는 글은 준다")
+    @DisplayName("사용자가 닫은 결제와 결과를 모르는 결제가 한 일에 섞여 있어도, 결과를 모르는 결제는 사용자가 다른 주문이라고 답하기 전에 새로 맡기지 말라는 글은 준다")
     void keepsUnconfirmedRuleWithClosedPayment(PaymentPhase phase) throws Exception {
         Long subtask = answeredSheet(phase, null);
         var closed = actions.findPaymentRootsOfSubtask(subtask).getFirst();
@@ -2173,7 +2173,7 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", withOrder(stopAtPayment(), true)))).contains("handed_off");
         answer(actions.findPaymentRootsOfSubtask(subtask).stream().filter(row -> !row.id().equals(closed.id())).findFirst().orElseThrow(), PaymentPhase.UNKNOWN);
 
-        assertThat(finishedResult(subtask)).contains("결과를 확인하지 못한 결제는 새로 맡기지 않고", "아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다")
+        assertThat(finishedResult(subtask)).contains("결과를 확인하지 못한 결제는 새로 맡기지 않고", "다른 주문이라고 분명히 답했을 때만 새 카드로", "아직 사지 않은 다른 상품이 있으면 그 상품은 이어서 한다")
             .doesNotContain("남은 결제만 새 일로");
     }
 

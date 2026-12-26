@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.turn.application.port.PaymentQuestionSection;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -93,6 +94,7 @@ public class ChatTurnRunner {
     private final DelegationTargetsInstructions delegationTargets;
     private final WaitingAsksInstructions waitingAsks;
     private final OpenWorksInput openWorks;
+    private final PaymentQuestionSection paymentQuestions;
     private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
@@ -193,6 +195,7 @@ public class ChatTurnRunner {
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
+            lead = withSection(paymentQuestions.section(user.id(), conversation.id(), intent), lead);
             Long questionId = timing.measure(PrepPart.SAVE, () -> chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent));
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();
@@ -488,6 +491,12 @@ public class ChatTurnRunner {
             return context.inputWithTurnMemory(lead + text);
         }
         return context.inputWithTurnMemory(lead + MentionInputs.USER_MESSAGE_LABEL + text);
+    }
+
+
+    /** 다른 단락 앞에 구역을 둔다. 뒤에 붙일 단락이 없으면 사용자 메시지 머리를 붙인다. */
+    private static String withSection(String section, String lead) {
+        return section.isEmpty() || !lead.isEmpty() ? section + lead : section + MentionInputs.USER_MESSAGE_LABEL;
     }
 
 

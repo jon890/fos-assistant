@@ -1118,7 +1118,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 log.info("결제 내역의 시각을 되묻는다 userId={} rootId={}", userId, target.rootId());
                 return REPORT_ASK_TIME;
             }
-            // 앞 보고에서 이번 결제일 수 있던 주문이다. 고쳐 적은 보고만으로 없다고 보고 다시 결제하는 길로 가지 않는다. 다른 주문이라는 답을 받은 뒤에도 묻지 않은 줄이 사라졌으면 같다
+            // 앞 보고에서 이번 결제일 수 있던 주문이다. 고쳐 적은 보고만으로 없다고 보고 다시 결제하는 길로 가지 않는다. 사용자가 답하지 않은 줄이 사라졌으면 같다
             boolean notRuledOut = lookup != null && result == PaymentOrderMatch.Result.NONE
                 && (locked.flow().timeAsked() || !locked.flow().answers().missingFrom(target.report().orders(), serviceTime.zone()).isEmpty());
             if (notRuledOut) {
@@ -1376,8 +1376,9 @@ public class PaymentFlows implements PaymentFlowHooks {
             if (card != null && !unclear.isEmpty()) {
                 // 다시 열지 않고 지금 화면을 그대로 넘긴 채, 내역에서 본 줄을 짚어 방금 결제한 것인지 한 번 묻는다. 답은 answered 가 받는다
                 List<PaymentOrderReport.Line> shown = unclear.stream().limit(ASK_LINES).toList();
-                seal(locked.first(), flow.asking(card, shown, now), now);
-                postNotice(locked.first(), askText(shown, unclear.size() - shown.size()));
+                PaymentFlow asking = flow.asking(card, shown, unclear, now, serviceTime.zone());
+                seal(locked.first(), asking, now);
+                postNotice(locked.first(), askText(asking.answers().asked(), unclear.size() - shown.size()));
                 return REPORT_ASKED;
             }
             // 짚을 줄이 없으면 주문 내역부터 확인하게 한다
@@ -1422,18 +1423,26 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /**
-     * 내역에서 본 줄의 금액과 시각만 짚는다. 상품 이름은 바깥 글이라 서버의 말에 섞지 않는다.
-     *
-     * @param more 짚지 못한 줄의 수. 답을 받으면 이어서 묻는다
-     */
-    private String askText(List<PaymentOrderReport.Line> lines, int more) {
-        String seen = lines.stream().map(line -> {
-            String at = line.orderedAt() != null ? SEEN_AT.format(line.orderedAt().atZone(serviceTime.zone())) + "에 들어간 "
-                : line.orderedOn() != null ? SEEN_ON.format(line.orderedOn()) + "에 들어간 " : "시각이 보이지 않는 ";
+    /** 내역에서 본 줄의 금액과 시각만 짚는다. 상품 이름은 바깥 글이라 서버의 말에 섞지 않는다. */
+    private String seenText(List<OrderAnswers.Seen> lines) {
+        return lines.stream().map(line -> {
+            String at = line.at() != null ? SEEN_AT.format(line.at().atZone(serviceTime.zone())) + "에 들어간 "
+                : line.on() != null ? SEEN_ON.format(line.on()) + "에 들어간 " : "시각이 보이지 않는 ";
             return at + (line.amountKrw() == null ? "금액이 보이지 않는 주문" : String.format(Locale.KOREA, "%,d원 주문", line.amountKrw()));
         }).collect(Collectors.joining(", "));
-        return "결제 화면이 만료됐어요. 주문 내역에 " + seen + "이 보여요. " + (lines.size() > 1 ? "이 가운데 방금 결제한 주문이 있나요?" : "방금 결제한 주문이 맞나요?")
+    }
+
+
+    /** 이 대화에서 답을 기다리는 결제마다 물은 주문의 금액과 시각을 적은 한 줄이다. */
+    @Transactional(readOnly = true)
+    public List<String> waitingQuestions(Long userId, Long conversationId) {
+        return roots(userId, conversationId).stream().filter(this::awaitsAnswer).map(root -> seenText(root.flow().answers().asked())).toList();
+    }
+
+
+    /** @param more 짚지 못한 줄의 수. 답을 받으면 이어서 묻는다 */
+    private String askText(List<OrderAnswers.Seen> lines, int more) {
+        return "결제 화면이 만료됐어요. 주문 내역에 " + seenText(lines) + "이 보여요. " + (lines.size() > 1 ? "이 가운데 방금 결제한 주문이 있나요?" : "방금 결제한 주문이 맞나요?")
             + " 내역의 시각은 한국 시각과 다를 수 있어요. "
             + (more > 0 ? "확인할 주문이 " + more + "건 더 있어요. 모두 다른 주문이면 그렇다고 말씀해 주세요. 나머지도 이어서 여쭤볼게요."
                 : "다른 주문이면 그렇다고 말씀해 주세요. 주문 내역을 한 번 더 확인하고 결제 화면을 다시 열어 드릴게요.");
@@ -1472,7 +1481,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_DONE;
             }
             Set<PaymentOrderReport.Source> sources = EnumSet.of(PaymentOrderReport.Source.ORDERS);
-            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false), serviceTime.zone());
+            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false));
             seal(locked.first(), rechecking, now);
             if (rechecking.scope().subtaskId() != null) {
                 after[0] = () -> lookups.request(rootId, sources);
@@ -1488,10 +1497,16 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 물은 뒤의 답이고 물은 카드가 아직 넘어가 있는가. 새 카드가 떴으면 앞 카드에 대한 답을 쓰지 않는다. */
+    /** 물은 뒤의 답이고 물은 카드가 아직 넘어가 있는가. */
     private boolean awaitsAnswer(PaymentRoot root, Instant told) {
+        return awaitsAnswer(root) && told.isAfter(root.flow().answers().askedAt());
+    }
+
+
+    /** 물은 카드가 아직 넘어가 있어 답을 기다리는가. 새 카드가 떴으면 앞 카드에 대한 답을 쓰지 않는다. */
+    private boolean awaitsAnswer(PaymentRoot root) {
         OrderAnswers answers = root.flow().answers();
-        return root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().phase() == PaymentPhase.HANDED && answers.askedAt() != null && told.isAfter(answers.askedAt())
+        return root.flow().kind() == PaymentKind.ORDER_SHEET && root.flow().phase() == PaymentPhase.HANDED && answers.askedAt() != null
             && openHandoffs(root.first().id()).stream().anyMatch(row -> row.id().equals(answers.askedCard()));
     }
 
