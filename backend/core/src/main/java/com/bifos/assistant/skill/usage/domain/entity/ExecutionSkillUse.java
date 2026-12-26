@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.usage.domain;
+package com.bifos.assistant.skill.usage.domain.entity;
 
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
 import jakarta.persistence.Column;

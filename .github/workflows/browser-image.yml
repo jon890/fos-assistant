@@ -12,6 +12,8 @@ on:
       - 'browser-image/**'
       # 문서는 이미지에 들어가지 않는다.
       - '!browser-image/docs/**'
+      # 이미지에 들어가지 않는 문서만 바뀌면 돌지 않는다. 순서가 뜻을 바꾸므로 위 줄 뒤에 둔다
+      - '!browser-image/**/*.md'
       - 'backend/core/src/main/java/com/bifos/assistant/browser/application/PageReadScript.java'
       - '.github/workflows/browser-image.yml'
   schedule:
