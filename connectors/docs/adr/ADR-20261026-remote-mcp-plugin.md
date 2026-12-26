@@ -18,7 +18,7 @@
 - **redirect**: 우리가 직접 부르는 호출은 따라가지 않는다. Hermes 에는 다른 곳으로 옮겨 갈 때 헤더를 지우라는 설정을 준다.
 - **응답 크기**: 압축한 응답을 받지 않고 본문과 이벤트 하나마다 상한을 둔다. 압축을 풀며 상한을 넘기는 일을 막는다.
 - **인증**: 사용자가 넣는 토큰과 단추 연결을 받는다. 원격 서버가 알리는 로그인 주소는 따르지 않는다.
-- **단추 연결의 토큰**: Control Plane 이 받고 갱신해 `Authorization: Bearer` 로만 넣는다([ADR-20261120](ADR-20261120-connector-oauth.md)).
+- **단추 연결의 토큰**: Control Plane 이 받고 갱신해 `Authorization: Bearer` 로만 넣는다([ADR-20261120 / connector-oauth](ADR-20261120-connector-oauth.md)).
 - **플러그인 파일**: 운영자가 받아 둔 것만 읽는다. 실행 중에 marketplace 에서 내려받지 않는다.
 
 ## 고르지 않은 방법
