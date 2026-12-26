@@ -70,7 +70,6 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
         finishDelegations.countDown();
         subtasks.findAll().stream().filter(row -> !row.status().terminal())
             .forEach(row -> scheduler.stopSubtask(dad.id(), row.conversationId(), row.workId(), row.id()));
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
     }
 
 

@@ -25,7 +25,6 @@ import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
 import com.bifos.assistant.memory.presentation.MemoryController;
 import com.bifos.assistant.shared.contract.memory.MemoryView;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -40,8 +39,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -96,9 +93,6 @@ class MemoryEncryptionTest {
     MemoryRepository repository;
 
     @Autowired
-    MemoryRevisionRepository revisionRepository;
-
-    @Autowired
     ContextAssembler context;
 
     @Autowired
@@ -112,16 +106,6 @@ class MemoryEncryptionTest {
 
     @Autowired
     PlatformTransactionManager transactionManager;
-
-
-    /** 끝난 뒤에도 비운다. 남긴 그룹 기억은 같은 그룹의 다른 검사가 읽는다. */
-    @BeforeEach
-    @AfterEach
-    void clean() {
-        revisionRepository.deleteAll();
-        repository.deleteAll();
-        jdbc.update("DELETE FROM user_data_key WHERE user_id = 4242");
-    }
 
 
     private Map<String, Object> memoryRow(Long id) {
@@ -283,19 +267,15 @@ class MemoryEncryptionTest {
         CurrentUser locked = new CurrentUser(4343L, "locked-merge@example.com", "locked", 43L, UserRole.ADMIN);
         jdbc.update(
             "INSERT INTO user_data_key (user_id, kek_id, wrapped_key, created_at) VALUES (4343, 'missing-kek', 'v1.x.y', CURRENT_TIMESTAMP(6))");
-        try {
-            Long plain = insertRow("USER", 4343L, null, "이사 준비", "다음 달 이사");
-            jdbc.update("UPDATE memory SET collection = 'knowledge', entry_type = 'DOCUMENT', document_key = 'moving' WHERE id = ?", plain);
+        Long plain = insertRow("USER", 4343L, null, "이사 준비", "다음 달 이사");
+        jdbc.update("UPDATE memory SET collection = 'knowledge', entry_type = 'DOCUMENT', document_key = 'moving' WHERE id = ?", plain);
 
-            var result = knowledge.write(locked, new KnowledgeWriteRequest(
-                "moving", "이사", "다음 달 15일 이사", null, 990_401L, null, false, List.of(), null, List.of(plain)));
+        var result = knowledge.write(locked, new KnowledgeWriteRequest(
+            "moving", "이사", "다음 달 15일 이사", null, 990_401L, null, false, List.of(), null, List.of(plain)));
 
-            assertThat(result.outcome()).isEqualTo(KnowledgeResult.Outcome.ENCRYPTION_UNAVAILABLE);
-            assertThat(jdbc.queryForObject("SELECT document_key FROM memory WHERE id = ?", String.class, plain)).isEqualTo("moving");
-            assertThat(jdbc.queryForObject("SELECT status FROM memory WHERE id = ?", String.class, plain)).isEqualTo("ACCEPTED");
-        } finally {
-            jdbc.update("DELETE FROM user_data_key WHERE user_id = 4343");
-        }
+        assertThat(result.outcome()).isEqualTo(KnowledgeResult.Outcome.ENCRYPTION_UNAVAILABLE);
+        assertThat(jdbc.queryForObject("SELECT document_key FROM memory WHERE id = ?", String.class, plain)).isEqualTo("moving");
+        assertThat(jdbc.queryForObject("SELECT status FROM memory WHERE id = ?", String.class, plain)).isEqualTo("ACCEPTED");
     }
 
 
