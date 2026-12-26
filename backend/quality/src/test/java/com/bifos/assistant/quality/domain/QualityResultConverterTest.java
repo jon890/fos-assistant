@@ -33,6 +33,30 @@ class QualityResultConverterTest {
 
 
     @Test
+    @DisplayName("뒤에 더한 칸이 없는 옛 평가 결과도 문항과 쓴 양을 읽고, 없는 칸은 비어 있다")
+    void readsOldEvalResult() {
+        String old = """
+            {"tier":"MEDIUM","bundles":[],"items":[
+              {"bundle":"demo","question":"first","status":"FAILED","reasonCode":"RULES","failures":[],"elapsedMs":1200,
+               "startedAt":"2026-12-01T00:00:00Z","conversationId":1,"conversationPublicId":null,"executionIds":[2],"keep":false},
+              {"bundle":"demo","question":"second","status":"PASSED","reasonCode":null,"failures":[],"elapsedMs":900,
+               "startedAt":"2026-12-01T00:01:00Z","executionIds":[],"keep":false,
+               "usage":{"executions":1,"toolCalls":0,"inputTokens":10,"outputTokens":5,"costMicros":null,"currency":null}}
+            ],"cleaned":true}
+            """;
+
+        EvalResult eval = converter.convertToEntityAttribute(old).eval();
+
+        assertThat(eval.model()).isNull();
+        assertThat(eval.items()).hasSize(2);
+        assertThat(eval.items().getFirst().usage()).isNull();
+        assertThat(eval.items().getFirst().tag()).isNull();
+        assertThat(eval.items().getLast().usage().costMicros()).isNull();
+        assertThat(eval.items().getLast().usage().served()).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("깨진 글은 줄을 읽을 때가 아니라 결과를 꺼낼 때 실패한다")
     void failsOnlyWhenResultIsRead() {
         QualityResult broken = converter.convertToEntityAttribute("{");

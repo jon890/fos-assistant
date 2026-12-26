@@ -11,6 +11,7 @@ import com.bifos.assistant.user.domain.GroupSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class SharedInstructions {
+
+    /** 범위로 정하지 않고 사람이 시작한 일의 답에만 넣는 절이다. */
+    private static final Set<InstructionSectionKey> PERSON_STARTED = Set.of(InstructionSectionKey.LINKED_RECORDS, InstructionSectionKey.NEXT_STEP_HABIT);
 
     /**
      * 「# 작업 지식」 절에서 그룹이 고친 본문 뒤에 붙이는 줄이다. 관리자가 고치거나 지우지 못한다. 지우면 공통 요령을 먼저 읽은 비율 측정이 뜻을 잃는다
@@ -50,16 +54,16 @@ public class SharedInstructions {
      *
      * <p>읽지 못한 줄은 그 절만 기본값으로 조립하고 경고를 남긴다. 실행을 멈추면 그 그룹의 모든 대화가 멈추고, 보호 문장은 기본값에 있다(설계 DECISION4).
      *
-     * <p>「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
+     * <p>「딸린 기록 맞추기」 와 「이어서 할 일」 절은 범위만으로 정할 수 없어 부르는 쪽이 정한다. 사람이 맡긴 일이 질문을 올리면 그 결과 답은 {@code PROACTIVE} 범위로 돌고, 예약 작업에서
      * 이어진 로그인 뒤 답은 {@code CONVERSATION} 범위로 돈다({@code docs/features/proactive/next-step-habit/design.md} 의 「맡긴 일의 결과 답」).
      *
      * @param groupId 요청자의 그룹. null 이면 줄을 읽지 않고 모든 절이 기본값이다
-     * @param nextStepHabit 사람이 시작한 일의 대화 답이나 결과 답인가
+     * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
-    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean nextStepHabit) {
+    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
         InstructionSet set = instructionSets.current();
-        return new ComposedInstructions(compose(groupId, rows, scope, nextStepHabit, set), set.sourceRef());
+        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, set), set.sourceRef());
     }
 
 
@@ -73,10 +77,10 @@ public class SharedInstructions {
     }
 
 
-    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean nextStepHabit, InstructionSet set) {
+    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, InstructionSet set) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
-            if (section.key() == InstructionSectionKey.NEXT_STEP_HABIT ? nextStepHabit : section.appliesTo(scope)) {
+            if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
                 String body = section.stored()
                     ? set.body(section.declaration())
                     : currentBody(groupId, section, rows.get(section.key().settingKey()));

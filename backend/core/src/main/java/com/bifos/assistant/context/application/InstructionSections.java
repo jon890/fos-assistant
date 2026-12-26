@@ -106,6 +106,7 @@ final class InstructionSections {
         put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
         put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
         put(sections, InstructionSectionKey.CALENDAR, CalendarInstructions.SECTION, remembering, null, List.of());
+        put(sections, InstructionSectionKey.LINKED_RECORDS, MemoryInstructions.LINKED_RECORDS, conversation, null, List.of("linked-change"));
         put(sections, InstructionSectionKey.NEXT_STEP_HABIT, MemoryInstructions.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
         put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null, List.of());
         put(sections, InstructionSectionKey.TASK_KNOWLEDGE, TaskKnowledgeInstructions.SECTION, ALL, null, List.of("task-knowledge", "browser-playbook"));

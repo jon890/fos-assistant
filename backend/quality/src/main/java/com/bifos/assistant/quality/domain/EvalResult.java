@@ -130,6 +130,11 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * @param reasoningEffort 고르지 않았으면 null 이고 그 모델의 기본 강도다
      */
     public record PinnedModel(String provider, String model, String reasoningEffort) {
+
+        /** 이 모델이 아닌 provider 나 모델이 답한 실행이 있는가. */
+        public boolean differsFrom(List<ServedModel> served) {
+            return served.stream().anyMatch(other -> !Objects.equals(other.provider(), provider) || !Objects.equals(other.model(), model));
+        }
     }
 
     /**

@@ -151,11 +151,11 @@ public class ContextAssembler implements OmittedMemories {
     /**
      * 대화 답이 쓰는 조립이다.
      *
-     * @param nextStepHabit 「이어서 할 일」 절을 넣는가. 사람이 시작한 일의 대화 답과 결과 답이면 범위와 상관없이 참이다
+     * @param personStartedAnswer 「딸린 기록 맞추기」 와 「이어서 할 일」 절을 넣는가. 사람이 시작한 일의 대화 답과 결과 답이면 범위와 상관없이 참이다
      */
-    public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean nextStepHabit) {
+    public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, nextStepHabit);
+        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer);
         String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
