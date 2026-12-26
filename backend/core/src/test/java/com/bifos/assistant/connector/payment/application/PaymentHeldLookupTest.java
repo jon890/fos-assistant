@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** 첫 결제의 내역을 확인하는 중에 같은 대화에서 둘째 결제 화면을 넘겼을 때, 첫 확인을 언제 시키고 언제까지 기다리는지 본다. */
@@ -106,7 +107,7 @@ class PaymentHeldLookupTest {
         });
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
             time, background, mock(SubtaskExecutionRepository.class), provider, mock(PlatformTransactionManager.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), mock(ApplicationEventPublisher.class));
         ConnectorAction first = root(FIRST);
         ConnectorAction second = root(SECOND);
         when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(second, first));

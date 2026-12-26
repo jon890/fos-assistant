@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -43,6 +44,7 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -83,6 +85,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final ObjectProvider<BrowserScreens> screens;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
     /** 화면을 닫은 뒤 이어 간 묶음과 그때의 기다림 시각이다. 같은 기다림을 두 번 시키지 않는다. */
     private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
     /** 같은 대화의 다른 결제 화면을 사람이 쥐어 내역 읽기를 미룬 묶음과 그 대화다. 앞서 넘긴 결제부터 시킨다. 서버가 다시 뜨면 기동 정리가 그 묶음을 닫는다. */
@@ -118,10 +121,22 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     /** 사람이 만료된 결제 화면을 보고 있지 않다. 기다리는 일을 한 번만 시킨다. */
     void screenClosed(Long rootId) {
-        Instant since = actions.findById(rootId).map(ConnectorAction::paymentWaitSince).orElse(null);
+        ConnectorAction first = actions.findById(rootId).orElse(null);
+        if (first == null) {
+            return;
+        }
+        Instant since = first.paymentWaitSince();
         if (since != null && !since.equals(resumedAfterView.put(rootId, since))) {
             resume(rootId);
+        } else {
+            readOwnerAgain(first);
         }
+    }
+
+
+    /** 결제 카드가 만든 사람 차례가 끝났을 수 있다. 다른 카드가 열려 있으면 다시 읽어도 사람 차례로 남는다. */
+    private void readOwnerAgain(ConnectorAction first) {
+        events.publishEvent(new BrowserOwnerChanged(first.userId()));
     }
 
 
@@ -298,17 +313,20 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     private void resume(Long rootId) {
         ConnectorAction first = actions.findById(rootId).orElse(null);
-        PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
         heldLookups.remove(rootId);
-        if (flow != null && flow.scope().conversationId() != null) {
-            // 이 결제의 화면 때문에 미룬 앞 결제가 있으면 그 확인부터 시킨다
-            resumeHeld(flow.scope().conversationId());
-        }
-        String text = flow == null ? null : instruction(flow, serviceTime.zone());
-        if (text == null) {
+        if (first == null) {
             return;
         }
+        // 이 결제의 화면 때문에 미룬 앞 결제가 있으면 그 확인부터 시킨다
+        codec.open(first).map(flow -> flow.scope().conversationId()).ifPresent(this::resumeHeld);
         try {
+            // 화면을 닫은 뒤에 만료를 확인했으면 닫을 때는 아직 사람 차례였다. 시키기 전에 언제나 다시 읽는다
+            readOwnerAgain(first);
+            PaymentFlow flow = codec.open(first).orElse(null);
+            String text = flow == null ? null : instruction(flow, serviceTime.zone());
+            if (text == null) {
+                return;
+            }
             if (flow.scope().subtaskId() != null) {
                 subtasks.requestResume(first.userId(), flow.scope().subtaskId());
                 return;
