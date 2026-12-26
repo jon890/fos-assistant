@@ -4,7 +4,7 @@
 
 비서 웹의 대화에서 프로필 원고와 사이트의 지금 값을 비교해 변경 전후 표를 보인다. 사용자가 승인하면 "내 브라우저" 에서 칸을 넣고 다시 읽는다. LinkedIn 은 모든 절의 표를 보이고 처음 한 번만 확인받는다. 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md) 에 있다.
 
-covers: `connectors/career/plugin/agent-skills/career-connector/SKILL.md`
+covers: `connectors/career/agent-skills/career-connector/SKILL.md`
 
 플러그인의 선언과 오류 코드는 [플러그인 연결](../../connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 와 "커리어 플러그인 오류 코드", 브라우저와 중계는 [사용자 브라우저](../user-browser/README.md) 가 갖는다.
 원티드와 LinkedIn 의 실제 흐름은 [흐름 문서](flow.md) 가 그림과 함께 갖는다.

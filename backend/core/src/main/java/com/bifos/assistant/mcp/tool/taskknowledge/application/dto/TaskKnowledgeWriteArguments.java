@@ -15,7 +15,7 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 
 /** 작업 지식 쓰기의 인자다. 남기는 것마다 함께 줄 칸이 달라 인자 전체를 받는다. overlay 의 줄마다의 한도는 까닭을 알려 거절하므로 저장이 본다. */
-@ToolBody("task_knowledge_write")
+@ToolBody
 public record TaskKnowledgeWriteArguments(JsonNode body) {
     /** 사이트 이름과 주제 칸의 길이 상한이다. 평가 묶음의 준비 검사도 이 값을 쓴다. */
     public static final int SELECTOR_MAX = 512;

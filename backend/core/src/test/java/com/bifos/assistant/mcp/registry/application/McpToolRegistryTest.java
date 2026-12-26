@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,9 +43,9 @@ class McpToolRegistryTest {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
         McpToolDefinition definition = registry.definitions().getFirst();
-        McpToolResult result = registry.call("sample_order", null, JSON.readTree(ORDER));
+        McpToolResult result = registry.call(McpToolName.TASK_LIST, null, JSON.readTree(ORDER));
 
-        assertThat(definition.name()).isEqualTo("sample_order");
+        assertThat(definition.name()).isEqualTo(McpToolName.TASK_LIST);
         assertThat(definition.description()).isEqualTo("Take a sample order. 견본 주문을 받는다. 번호는 다시 쓰지 않는다.");
         assertThat(definition.rules()).containsExactly(McpToolRule.RETRYABLE);
         assertThat(result.error()).isFalse();
@@ -56,7 +57,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("스키마에 필수 칸, enum 의 글자, 중첩 record, 길이와 개수 한도가 나온다")
     void buildsSchemaFromRecord() {
-        McpToolDefinition definition = TestToolCatalogs.registryOf(new SampleOrderTool()).find("sample_order").orElseThrow();
+        McpToolDefinition definition = TestToolCatalogs.registryOf(new SampleOrderTool()).find(McpToolName.TASK_LIST).orElseThrow();
 
         assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["title", "size", "items"], "properties": {
@@ -85,7 +86,7 @@ class McpToolRegistryTest {
     void rejectsArguments(String arguments) {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
-        assertThatThrownBy(() -> registry.call("sample_order", null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> registry.call(McpToolName.TASK_LIST, null, JSON.readTree(arguments))).isInstanceOf(McpArgumentsRejected.class);
     }
 
 
@@ -94,7 +95,7 @@ class McpToolRegistryTest {
     void treatsNullAndBlankAsAbsent() {
         McpToolRegistry registry = TestToolCatalogs.registryOf(new SampleOrderTool());
 
-        McpToolResult result = registry.call("sample_order", null, JSON.readTree("""
+        McpToolResult result = registry.call(McpToolName.TASK_LIST, null, JSON.readTree("""
             {"title": "견본", "size": "small", "items": [{"id": 1}], "due_day": " ", "gift": null}"""));
 
         assertThat(JSON.readTree(result.text()).get("dueDay").isNull()).isTrue();
@@ -108,7 +109,7 @@ class McpToolRegistryTest {
             "on", "off"}, minLength = 1, asGiven = true) String state){
         }
 
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class)))).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class, "sample_note")))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["state"], "properties": {"state": {"type": "string", "minLength": 1, "enum": ["on", "off"]}}}"""));
         for (String given : List.of("", " on ", "done")) {
             assertThat(ToolArguments.read(Arguments.class, JSON.createObjectNode().put("state", given))).isEqualTo(new Arguments(given));
@@ -123,7 +124,7 @@ class McpToolRegistryTest {
         record Arguments(@ToolField(min = 0) int offset, @ToolField(ignoreCase = true) SampleOrderArguments.Size size) {
         }
 
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class))).at("/properties/offset"))
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(Arguments.class, "sample_note"))).at("/properties/offset"))
             .isEqualTo(JSON.readTree("{\"type\": \"integer\", \"minimum\": 0}"));
         assertThat(ToolArguments.read(Arguments.class, JSON.readTree("{\"offset\": 0, \"size\": \"LARGE\"}")))
             .isEqualTo(new Arguments(0, SampleOrderArguments.Size.LARGE));
@@ -135,21 +136,21 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("하나만 받는 칸들은 스키마의 oneOf 로 나오고, 둘 다 주거나 하나도 주지 않으면 인자 오류다")
     void acceptsExactlyOneOf() {
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(EitherArguments.class)))).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(EitherArguments.class, "sample_note")))).isEqualTo(JSON.readTree("""
             {"type": "object", "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
              "oneOf": [{"required": ["site"]}, {"required": ["topic"]}]}"""));
         assertThat(ToolArguments.read(EitherArguments.class, JSON.readTree("{\"site\": \"가\", \"topic\": null}"))).isEqualTo(new EitherArguments("가", null));
         for (String rejected : List.of("{}", "{\"site\": \"가\", \"topic\": \"나\"}")) {
             assertThatThrownBy(() -> ToolArguments.read(EitherArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
         }
-        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongChoice.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("ToolOneOf");
+        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongChoice.class, "sample_note")).isInstanceOf(IllegalStateException.class).hasMessageContaining("ToolOneOf");
     }
 
 
     @Test
     @DisplayName("함께 주는 칸의 묶음은 한 묶음만 온전히 받고, 다른 묶음의 칸이 하나라도 섞이면 인자 오류다")
     void acceptsExactlyOneGroup() {
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(GroupArguments.class))).path("oneOf")).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(GroupArguments.class, "sample_note"))).path("oneOf")).isEqualTo(JSON.readTree("""
             [{"required": ["fresh"], "not": {"anyOf": [{"required": ["old"]}, {"required": ["revision"]}]}},
              {"required": ["old", "revision"], "not": {"required": ["fresh"]}}]"""));
         assertThat(ToolArguments.read(GroupArguments.class, JSON.readTree("{\"old\": \"가\", \"revision\": 1}"))).isEqualTo(new GroupArguments(null, "가", 1L));
@@ -163,7 +164,7 @@ class McpToolRegistryTest {
     @DisplayName("정규식과 최댓값, UUID, 파일에 둔 본문 스키마가 목록에 나오고 어긋난 값은 인자 오류다")
     void limitsPatternMaximumUuidAndBody() {
         UUID id = UUID.fromString("0f0e0d0c-0b0a-4908-8706-050403020100");
-        JsonNode properties = JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(StrictArguments.class))).path("properties");
+        JsonNode properties = JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(StrictArguments.class, "sample_note"))).path("properties");
         assertThat(properties).isEqualTo(JSON.readTree("""
             {"asset": {"type": "string", "pattern": "^[1-9]+$"}, "id": {"type": "string", "format": "uuid"},
              "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 30}, "page": {"type": "integer"},
@@ -182,19 +183,19 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("인자 전체를 받는 record 는 파일의 스키마를 그대로 알리고, null 을 준 칸도 받은 그대로 갖는다")
     void passesWholeBody() {
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(BodyArguments.class)))).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(BodyArguments.class, "sample_note")))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}"""));
         JsonNode given = JSON.readTree("{\"text\": null}");
         assertThat(ToolArguments.read(BodyArguments.class, given)).isEqualTo(new BodyArguments(given));
         assertThatThrownBy(() -> ToolArguments.read(BodyArguments.class, JSON.readTree("[]"))).isInstanceOf(McpArgumentsRejected.class);
-        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongBody.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("JsonNode 칸 하나만");
+        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongBody.class, "sample_note")).isInstanceOf(IllegalStateException.class).hasMessageContaining("JsonNode 칸 하나만");
     }
 
 
     @Test
     @DisplayName("목록의 최소 개수와 중복 금지가 스키마와 검사에 함께 걸리고, 숨긴 옛 칸은 스키마에 없지만 받는다")
     void limitsListAndAcceptsHiddenField() {
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(ListArguments.class)))).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(ListArguments.class, "sample_note")))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["ids"],
              "properties": {"ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 2, "uniqueItems": true}}}"""));
 
@@ -208,7 +209,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("글의 목록에 준 길이 한도는 항목마다 스키마와 검사에 걸리고, 빈 항목과 글이 아닌 항목은 인자 오류다")
     void limitsEachTextItem() {
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(TextListArguments.class)))).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(TextListArguments.class, "sample_note")))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["refs"],
              "properties": {"refs": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 3}}}}"""));
 
@@ -222,7 +223,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("기본값이 있는 칸은 필수가 아니라 required 에 없고 스키마에 default 로 나오며, 주지 않으면 그 값을 쓰고 null 은 거절한다")
     void fillsDefault() {
-        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(DefaultArguments.class)))).isEqualTo(JSON.readTree("""
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(DefaultArguments.class, "sample_note")))).isEqualTo(JSON.readTree("""
             {"type": "object",
              "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10}}}"""));
 
@@ -240,7 +241,7 @@ class McpToolRegistryTest {
         record Arguments(@ToolField(values = "on") String state) {
         }
 
-        assertThatThrownBy(() -> ToolArguments.schemaOf(Arguments.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("asGiven");
+        assertThatThrownBy(() -> ToolArguments.schemaOf(Arguments.class, "sample_note")).isInstanceOf(IllegalStateException.class).hasMessageContaining("asGiven");
     }
 
 
@@ -248,7 +249,7 @@ class McpToolRegistryTest {
     @DisplayName("이름이 겹치면 시작하지 않는다")
     void refusesDuplicateName() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new SampleOrderTool(), new SampleOrderTool()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: sample_order");
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("도구 이름이 겹친다: task_list");
     }
 
 
@@ -256,7 +257,7 @@ class McpToolRegistryTest {
     @DisplayName("지시문 파일이 없으면 시작하지 않고 찾은 자리를 알린다")
     void refusesMissingInstructions() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoInstructions()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/sample_missing.md");
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/task_read.md");
     }
 
 
@@ -319,11 +320,11 @@ class McpToolRegistryTest {
     private record ListArguments(@ToolField(minItems = 1, maxItems = 2, uniqueItems = true) List<Long> ids, @ToolField(hidden = true) @Nullable Boolean old) {
     }
 
-    @ToolBody("sample_note")
+    @ToolBody
     private record BodyArguments(JsonNode body) {
     }
 
-    @ToolBody("sample_note")
+    @ToolBody
     private record WrongBody(JsonNode body, String more) {
     }
 
@@ -334,9 +335,15 @@ class McpToolRegistryTest {
 
     /** 도구 클래스와 인자 record, 지시문 파일만으로 더한 견본 도구다. 테스트 클래스 밖에 두면 app 테스트의 bean 검색에 잡혀 실제 도구 목록에 섞인다. */
     @McpToolBean
-    public static class SampleOrderTool {
+    public static class SampleOrderTool implements VariableTools {
 
-        @McpTool(name = "sample_order", order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
+        @Override
+        public ToolVariant variantOf(McpToolName tool) {
+            return ToolVariant.builder().instructions(List.of("sample_order")).build();
+        }
+
+
+        @McpTool(name = McpToolName.TASK_LIST, order = 20, lead = "Take a sample order.", rules = McpToolRule.RETRYABLE)
         public McpToolResult order(McpCaller caller, SampleOrderArguments arguments) {
             return McpToolResult.json(new Taken(arguments.title(), arguments.size(), arguments.items().size(), arguments.dueDay()));
         }
@@ -386,15 +393,21 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class NoInstructions {
-        @McpTool(name = "sample_missing", order = 1, lead = "Sample.")
+        @McpTool(name = McpToolName.TASK_READ, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
     }
 
     @McpToolBean
-    public static class Placeholder {
-        @McpTool(name = "sample_placeholder", order = 1, lead = "Sample.")
+    public static class Placeholder implements VariableTools {
+        @Override
+        public ToolVariant variantOf(McpToolName tool) {
+            return ToolVariant.builder().instructions(List.of("sample_placeholder")).build();
+        }
+
+
+        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
@@ -402,24 +415,24 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class Variable implements VariableTools {
-        private ToolVariant variant = ToolVariant.builder().fills(ToolVariant.fill("sampleMax", 3)).build();
+        private ToolVariant variant = ToolVariant.builder().instructions(List.of("sample_placeholder")).fills(ToolVariant.fill("sampleMax", 3)).build();
 
 
-        @McpTool(name = "sample_placeholder", order = 1, lead = "Sample.")
+        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;
         }
 
 
         @Override
-        public ToolVariant variantOf(String tool) {
+        public ToolVariant variantOf(McpToolName tool) {
             return variant;
         }
     }
 
     @McpToolBean
     public static class MapResult {
-        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public Map<String, Object> call(McpCaller caller) {
             return Map.of();
         }
@@ -427,7 +440,7 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class MapArguments {
-        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller, Map<String, Object> arguments) {
             return null;
         }
@@ -435,19 +448,25 @@ class McpToolRegistryTest {
 
     @McpToolBean
     public static class NoCaller {
-        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(SampleOrderArguments arguments) {
             return null;
         }
     }
 
     @McpToolBean
-    public static class MapField {
+    public static class MapField implements VariableTools {
+        @Override
+        public ToolVariant variantOf(McpToolName tool) {
+            return ToolVariant.builder().instructions(List.of("sample_order")).build();
+        }
+
+
         public record Arguments(Map<String, Object> values) {
         }
 
 
-        @McpTool(name = "sample_order", order = 1, lead = "Sample.")
+        @McpTool(name = McpToolName.TASK_LIST, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller, Arguments arguments) {
             return null;
         }

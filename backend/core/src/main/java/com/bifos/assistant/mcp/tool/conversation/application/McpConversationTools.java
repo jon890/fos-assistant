@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.conversation.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.search.application.PastConversationReader;
 import com.bifos.assistant.chat.search.application.PastConversationSearch;
 import com.bifos.assistant.chat.search.application.dto.PastLineView;
@@ -43,9 +44,7 @@ import lombok.extern.slf4j.Slf4j;
 @McpToolBean
 @RequiredArgsConstructor
 public class McpConversationTools {
-    public static final String SEARCH = "conversation_search";
-    public static final String READ = "conversation_read";
-    public static final Set<String> NAMES = Set.of(SEARCH, READ);
+    public static final Set<McpToolName> NAMES = Set.of(McpToolName.CONVERSATION_SEARCH, McpToolName.CONVERSATION_READ);
     /** 실행 하나가 도구마다 부를 수 있는 횟수다. */
     static final int CALLS_PER_RUN = 10;
     static final String NOT_ALLOWED = "이 도구는 사용자가 시작한 대화와 사용자가 등록한 예약 작업에서만 쓴다. 이 실행에서는 지난 대화를 읽지 못한다.";
@@ -66,20 +65,20 @@ public class McpConversationTools {
             - 발췌만 보고 단정하지 않는다. 답이 되는 줄을 conversation_read 로 읽고 답한다.""";
 
     private final RunRetryBudget retries = new RunRetryBudget();
-    private final Map<Long, Map<String, Integer>> calls = RunRetryBudget.trackedRuns();
+    private final Map<Long, Map<McpToolName, Integer>> calls = RunRetryBudget.trackedRuns();
     private final PastConversationSearch search;
     private final PastConversationReader reader;
     private final UserTaskRuns userTasks;
 
 
     /** @throws McpArgumentsRejected 이어 볼 자리가 이 질문의 것이 아닐 때. 처음부터 다시 찾게 한다 */
-    @McpTool(name = SEARCH, order = 400, lead = "Search the user's own past conversations by words or dates.",
+    @McpTool(name = McpToolName.CONVERSATION_SEARCH, order = 400, lead = "Search the user's own past conversations by words or dates.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
     public McpToolResult search(McpCaller caller, ConversationSearchArguments arguments) {
         PastSearchQuery query = new PastSearchQuery(arguments.query(), arguments.from(), arguments.to(), arguments.cursor());
         try {
             query.place();
-            return guarded(caller, SEARCH, () -> found(caller, query));
+            return guarded(caller, McpToolName.CONVERSATION_SEARCH, () -> found(caller, query));
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.VALIDATION_FAILED) {
                 throw ex;
@@ -89,10 +88,10 @@ public class McpConversationTools {
     }
 
 
-    @McpTool(name = READ, order = 410, lead = "Read one past message with the lines around it.",
+    @McpTool(name = McpToolName.CONVERSATION_READ, order = 410, lead = "Read one past message with the lines around it.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
     public McpToolResult read(McpCaller caller, ConversationReadArguments arguments) {
-        return guarded(caller, READ, () -> {
+        return guarded(caller, McpToolName.CONVERSATION_READ, () -> {
             long startedAt = System.nanoTime();
             Optional<List<PastLineView>> lines = reader.read(caller.user().id(), caller.originExecution(), arguments.message());
             log.info("past conversation read executionId={} lines={} elapsedMs={}", caller.executionId(), lines.map(List::size).orElse(0),
@@ -114,7 +113,7 @@ public class McpConversationTools {
 
 
     /** 허용한 실행인지와 횟수를 본 뒤 부른다. 데이터베이스 실패를 빈 결과로 바꾸지 않는다. */
-    private McpToolResult guarded(McpCaller caller, String tool, Supplier<McpToolResult> action) {
+    private McpToolResult guarded(McpCaller caller, McpToolName tool, Supplier<McpToolResult> action) {
         if (!allowed(caller)) {
             return McpToolResult.failed(new ConversationFailure(ConversationFailure.Status.NOT_ALLOWED, NOT_ALLOWED),
                 ToolFailureText.alternative(NOT_ALLOWED, "지난 대화의 내용이 필요하면 무엇이 필요한지 결과 글에 적는다"));
@@ -135,7 +134,7 @@ public class McpConversationTools {
     }
 
 
-    private boolean take(Long executionId, String tool) {
+    private boolean take(Long executionId, McpToolName tool) {
         synchronized (calls) {
             return calls.computeIfAbsent(executionId, id -> new HashMap<>()).merge(tool, 1, Integer::sum) <= CALLS_PER_RUN;
         }

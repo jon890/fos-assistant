@@ -59,7 +59,7 @@ flowchart TD
 
 | 사이트 | 어디까지 하나 | 몇 번 묻나 | 근거 |
 | --- | --- | --- | --- |
-| 링크드인 | 저장하고 다시 읽어 확인한다 | 처음 한 번. 멈췄다 이어 갈 때 표나 사이트의 값이 달라졌으면 새 표로 또 한 번 | [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin), `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 의 「한 번 확인받기」 부터 「멈춘 뒤 이어 가기」 까지 |
+| 링크드인 | 저장하고 다시 읽어 확인한다 | 처음 한 번. 멈췄다 이어 갈 때 표나 사이트의 값이 달라졌으면 새 표로 또 한 번 | [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin), `connectors/career/agent-skills/career-connector/SKILL.md` 의 「한 번 확인받기」 부터 「멈춘 뒤 이어 가기」 까지 |
 | 네이버 블로그 | 임시저장까지. 발행은 사용자가 직접 한다 | 묻지 않는다 | `playbook/naver-com/PLAYBOOK.md:13`, `playbook/naver-com/references/handoff.md:3` |
 
 ## 바꿀 흐름

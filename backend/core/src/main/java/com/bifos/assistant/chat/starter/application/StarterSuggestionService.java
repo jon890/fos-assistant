@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.starter.application;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -274,9 +275,9 @@ public class StarterSuggestionService {
             // 칸을 해석하다 실패해도 실행 줄은 남긴다. 모델을 싣지 않은 줄을 먼저 만들고 그 오류 코드로 실패시킨다.
             StartedModelExecution<AgentExecution> started;
             try {
-                started = modelExecutionStart.start(user, agent,
+                started = modelExecutionStart.start(user, agent, evaluation ? StartKind.EVALUATION : StartKind.STARTER_SUGGESTION,
                     current -> modelTiers.ownerDetachedChoice(user, current),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
+                    (current, resolved, scope) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), scope));
             } catch (ModelResolutionFailure failure) {
                 execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();

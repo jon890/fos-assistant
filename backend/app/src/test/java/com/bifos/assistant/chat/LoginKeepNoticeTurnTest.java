@@ -524,6 +524,12 @@ class LoginKeepNoticeTurnTest {
 
 
             @Override
+            public boolean startedByPerson() {
+                return false;
+            }
+
+
+            @Override
             public boolean evaluation() {
                 return false;
             }

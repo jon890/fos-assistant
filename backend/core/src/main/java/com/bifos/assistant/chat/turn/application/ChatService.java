@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
+import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
@@ -93,6 +95,7 @@ public class ChatService {
     private final DelegationLines delegationLines;
     private final MentionLines mentionLines;
     private final PlanEditTargets planEditTargets;
+    private final CardAnswerOrigins cardAnswers;
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
@@ -142,40 +145,59 @@ public class ChatService {
 
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
         ReplyPick reply, PlanEdit planEdit, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, onEvent);
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, TextSource.PERSON, null, null, onEvent);
     }
 
 
-    /** {@code source} 가 단추면 저장하는 질문에 그 표시와 카드 글이 온 실행을 남긴다. 실행 입력은 같다. */
+    /** {@code source} 가 단추면 저장하는 질문에 그 표시와 카드 글이 온 실행을 남긴다. {@code askMessageId} 는 질문 카드의 답일 때 그 카드가 든 답이다. 실행 입력은 같다. */
     public void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, originExecutionId, false, onEvent);
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId, Consumer<ChatEvent> onEvent) {
+        stream(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply, planEdit, source, originExecutionId, askMessageId, false, onEvent);
     }
 
 
     /** 품질 평가가 문항의 글을 보내는 길이다. 사람이 보낸 글과 같은 경로로 흐르고, 실행을 평가로 적어 하루 한도에서 뺀다. */
     public void streamEvaluation(
         CurrentUser user, Long conversationId, String text, List<Long> attachmentIds, ReplyPick reply, Consumer<ChatEvent> onEvent) {
-        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, true, onEvent);
+        stream(user, conversationId, text, null, attachmentIds, null, reply, PlanEdit.NONE, TextSource.PERSON, null, null, true, onEvent);
     }
 
 
     private void stream(CurrentUser user, Long conversationId, String text, String agentCode, List<Long> attachmentIds, String delegateTo,
-        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Consumer<ChatEvent> onEvent) {
+        ReplyPick reply, PlanEdit planEdit, TextSource source, Long originExecutionId, Long askMessageId, boolean evaluation,
+        Consumer<ChatEvent> onEvent) {
         Routed routed = chatTurnRouting.routeSend(user, conversationId, text, agentCode, attachmentIds, delegateTo, reply);
         planEditTargets.requirePlan(user, routed.conversation().id(), planEdit.workId());
         TurnIntent.Fresh fresh = new TurnIntent.Fresh().withPlanEdit(planEdit.section("")).withEvaluation(evaluation);
         SentParts pressed = SentParts.of(source, originExecutionId, text, clock.instant());
-        TurnIntent intent = pressed == null ? fresh : fresh.withParts(pressed);
         // 잠금을 닫으면 닫기 리스너가 맡긴 일의 결과로 자동 turn 을 연다. 이 turn 의 done 이나 stopped 를 보낸 뒤에
         // 닫아야 클라이언트가 이 turn 의 끝을 자동 turn 의 시작보다 먼저 받는다.
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
+            List<Long> followed = followCard(handle, routed.conversation().id(), askMessageId, reply, text);
+            TurnIntent intent = (pressed == null ? fresh : fresh.withParts(pressed)).withFollowed(followed);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
             onEvent.accept(ChatEvent.ended(turn));
         } finally {
             turns.close(handle);
         }
+    }
+
+
+    /**
+     * 이 글이 열린 질문 카드의 답이면 그 실행을 돌려주고 도는 turn 에 적는다. 대기 줄에 넣는 쪽과 같은 대화 줄 잠금 안에서 보고 적어, 질문을 저장하기 전에 다른 창에서 온 같은 카드의
+     * 답이 함께 통과하지 못하게 한다.
+     */
+    private List<Long> followCard(TurnHandle handle, Long conversationId, Long askMessageId, ReplyPick reply, String text) {
+        if (askMessageId == null) {
+            return List.of();
+        }
+        pendingMessages.change(conversationId, queue -> {
+            handle.cardAnswer = cardAnswers.executionOf(conversationId, askMessageId, reply == null ? null : reply.messageId(), text, queue, null)
+                .map(executionId -> new CardAnswer(executionId, text)).orElse(null);
+            return queue;
+        });
+        return handle.cardAnswer == null ? List.of() : List.of(handle.cardAnswer.executionId());
     }
 
 
@@ -333,7 +355,8 @@ public class ChatService {
                 // 질문을 저장하면 대기 글이 사라진다. 다시 시도할 때도 앞 질문을 찾게 질문 줄에 그 번호를 남긴다
                 TurnIntent.Fresh intent = new TurnIntent.Fresh(ids, queue.carriedMessageIds(), queue.questionText(),
                     parts == null ? null : parts.withStoppedQuestion(stopped),
-                    queue.firstSentAt()).withPlanEdit(queue.planEditSection()).withEvaluation(queue.evaluation());
+                    queue.firstSentAt()).withPlanEdit(queue.planEditSection()).withEvaluation(queue.evaluation())
+                        .withFollowed(queue.followedExecutionIds());
                 ChatTurn turn = chatTurnRunner.runTurn(owner, routed, text, intent, onEvent, true, handle,
                     stoppedQuestionInput(owner, conversationId, stopped));
                 onEvent.accept(ChatEvent.ended(turn));
