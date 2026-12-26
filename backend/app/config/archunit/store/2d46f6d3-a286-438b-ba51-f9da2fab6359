@@ -12,7 +12,6 @@ com.bifos.assistant.mcp.application.McpSimilarTopics 는 mcp 바로 아래의 �
 com.bifos.assistant.mcp.application.McpTaskTools 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.McpToolCatalog 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.McpToolService 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.application.McpWorkTools 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.dto.AgentTokenView 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.dto.BrowserActRequest 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.dto.CaptureOrigin 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
@@ -51,7 +50,6 @@ com.bifos.assistant.mcp.application.port.SimpleAuthRequests 는 mcp 바로 아�
 com.bifos.assistant.mcp.application.port.SyntheticBrowser 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.TaskRequests 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.application.port.UnaskedRootRuns 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.application.port.WaitingAskReplies 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.domain.AgentToken 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.domain.BrowserScreenTools 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.domain.BrowserToolText 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
@@ -61,17 +59,14 @@ com.bifos.assistant.mcp.domain.ToolResultSize 는 mcp 바로 아래의 층 패�
 com.bifos.assistant.mcp.infra.AgentTokenRepository 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.infra.McpPastedTextReadRepository 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.AgentTokenAuthenticationFilter 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.presentation.McpArtifactCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpAskCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpBrowserTabCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpCallLog 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpController 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpDtos 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpPaymentCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.presentation.McpPlanCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpRpc 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.McpTaskCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
-com.bifos.assistant.mcp.presentation.McpWorkCalls 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.ModelTraceController 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.ProductPageBrowserController 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.
 com.bifos.assistant.mcp.presentation.RunTraceController 는 mcp 바로 아래의 층 패키지에 있다. 도구는 com.bifos.assistant.mcp.tool.<주제> 로, 요청 처리는 mcp.server 로, 도구의 정의와 등록은 mcp.registry 로 옮긴다.

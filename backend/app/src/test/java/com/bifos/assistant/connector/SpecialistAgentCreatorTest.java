@@ -42,7 +42,8 @@ import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
-import com.bifos.assistant.mcp.application.McpToolService;
+import com.bifos.assistant.mcp.tool.delegate.application.McpAgentListTool;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -99,7 +100,7 @@ class SpecialistAgentCreatorTest {
     ConnectorConnectionService connectionService;
 
     @Autowired
-    McpToolService mcpTools;
+    McpAgentListTool agentList;
 
     @Autowired
     ConnectorBindingRepository bindings;
@@ -195,8 +196,8 @@ class SpecialistAgentCreatorTest {
         Agent stored = made(creator.createIfUnbound(owner, SHELL));
 
         jdbc.update("UPDATE agent_connector_binding SET status = 'READY'");
-        String listed = text(mcpTools.listAgents(
-            new McpCaller(owner, mock(AgentExecution.class), mock(McpCallContext.class))));
+        String listed = agentList.list(
+            new McpCaller(owner, mock(AgentExecution.class), mock(McpCallContext.class)), new AgentListArguments()).text();
         assertThat(listed)
             .contains("\"code\":\"" + stored.code() + "\",\"name\":\"셸 메모 담당\",\"description\":\"셸 메모 일을 맡아요\","
                 + "\"connectors\":[\"셸 메모\"]");
@@ -323,10 +324,4 @@ class SpecialistAgentCreatorTest {
         return new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
     }
 
-
-    @SuppressWarnings("unchecked")
-    private static String text(Map<String, Object> result) {
-        List<Map<String, Object>> content = (List<Map<String, Object>>)result.get("content");
-        return (String)content.get(0).get("text");
-    }
 }

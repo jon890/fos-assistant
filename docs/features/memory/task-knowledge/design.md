@@ -525,7 +525,7 @@ flowchart TD
 
 ```text
 <사이트 key>/
-  PLAYBOOK.md          앞머리: site, title, domains(이 사이트로 볼 호스트 목록), connector(있으면 플러그인 id), login_values(있으면 never. 이 사이트의 로그인 값을 저장하지 않는다)
+  PLAYBOOK.md          앞머리: site, title, domains(이 사이트로 볼 호스트 목록), connector(있으면 플러그인 id)
                        본문: 하는 일마다 "## <일 이름>" 절. 절 key 는 제목 뒤의 `{#task-key}`
                        첫 절 "## 할 수 있는 일 {#summary}" 는 연결 화면에 보이는 요약이고 비서는 읽지 않는다(있으면)
                        "## 약관 {#terms}" 의 첫 줄은 대화의 약관 안내와 연결 화면의 알아 둘 점이 쓴다(있으면)

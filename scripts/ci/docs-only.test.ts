@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { jobsFor } from "./ci-paths.mjs";
 import { isDoc, isDocsOnly } from "./docs-only.ts";
+import { checksFor } from "./quality-checks.ts";
 
 test("스펙과 설계, ADR, 모듈 문서만 바꾸면 문서만 바꾼 PR 이다", () => {
   assert.equal(
@@ -52,20 +53,33 @@ test("저장소의 문서 가운데 무거운 CI 검사의 입력인 것은 없�
   );
 });
 
-test("문서만 바꾼 PR 의 unit 은 문서를 읽는 테스트를 돌리고 나머지 단위 테스트를 건너뛴다", () => {
+test("문서만 바꾼 PR 은 문서를 읽는 테스트를 돌리고 나머지 단위 테스트를 건너뛴다", () => {
   const ci = readFileSync(".github/workflows/ci.yml", "utf8");
-  const unit = ci.split(/^ {2}unit:\n/m)[1].split(/^ {2}[\w-]+:\n/m)[0];
-  const step = (name: string) =>
-    unit.split(`- name: ${name}\n`)[1]?.split(/^ {6}- /m)[0] ?? "";
-  assert.match(step("문서만 바꿨는지 보기"), /docs-only\.ts HEAD\^1/);
+  const quality = ci.split(/^ {2}quality:\n/m)[1].split(/^ {2}[\w-]+:\n/m)[0];
+  assert.match(quality, /id: docs\n.*\n +run: node .*docs-only\.ts HEAD\^1\n/);
   assert.match(
-    step("문서 테스트"),
-    /if: steps\.docs\.outputs\.docs-only == 'true'[\s\S]*test\/repo\/\*\*\/\*\.test\.ts[\s\S]*scripts\/ci\/feature-covers\.test\.ts/,
+    quality,
+    /DOCS_ONLY: \$\{\{ steps\.docs\.outputs\.docs-only \}\}/,
   );
-  for (const name of ["저장소 단위 테스트", "브라우저 이미지 단위 테스트"])
-    assert.match(
-      step(name),
-      /if: steps\.docs\.outputs\.docs-only != 'true'/,
-      name,
+  const names = (docsOnly?: string) =>
+    checksFor({ GITHUB_EVENT_NAME: "pull_request", DOCS_ONLY: docsOnly }).map(
+      ({ name }) => name,
     );
+  const rest = [
+    "마이그레이션 버전 검사",
+    "플러그인 버전 조각 검사",
+    "기능 문서 covers 검사",
+    "계약 변경 조각 검사",
+  ];
+  assert.deepEqual(names("true"), ["문서 테스트", ...rest]);
+  // 판정이 없으면 전체를 돌린다.
+  for (const value of ["false", "", undefined])
+    assert.deepEqual(names(value), [
+      "저장소 단위 테스트",
+      "브라우저 이미지 단위 테스트",
+      ...rest,
+    ]);
+  const docs = checksFor({ DOCS_ONLY: "true" })[0].commands[0].args;
+  assert.ok(docs.includes("test/repo/**/*.test.ts"));
+  assert.ok(docs.includes("scripts/ci/feature-covers.test.ts"));
 });

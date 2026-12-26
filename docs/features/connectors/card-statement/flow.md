@@ -62,11 +62,11 @@ flowchart TD
   way{LLM: 작업 지식과 읽은 기록을 보고 카드사마다 방법과 기간을 고른다}:::llm
   mail[Gmail 플러그인: 내역 메일 본문을 읽는다]:::plugin
   site[비서: 내 브라우저로 카드사를 연다]:::hermes
-  mark{서버 규칙: 승인된 작업 지식에 저장 안 함 표시가 있는가}:::rule
-  fin{LLM: 로그인 화면이 금융 사이트인가}:::llm
+  saved{서버 규칙: 쓸 수 있는 저장한 로그인이 있는가}:::rule
+  relogin[저장한 값으로 로그인한다]:::cp
   login[로그인 카드: 앱 QR, 짧은 코드, 화면 열기]:::web
   person{사람: 앱에서 승인하거나 직접 넣는다}:::human
-  wipe[값을 저장하지 않고, 다시 묻지도 않는다]:::future
+  save[저장 스위치가 켜져 있으면 넣은 값을 저장해 다음에 다시 쓴다]:::cp
   page{LLM: 이 화면은 읽어도 되는 조회 화면인가}:::llm
   back[열지 않고 조회 화면으로 돌아간다]:::hermes
   blocked[그 카드사를 멈추고 날짜와 까닭을 기억에 남긴다]:::future
@@ -90,12 +90,13 @@ flowchart TD
 
   sched --> todo --> press --> fresh --> way
   way -- "{카드사, 방법: 메일, 기간}" --> mail --> submit
-  way -- "{카드사, 방법: 브라우저, 기간}" --> site --> mark
+  way -- "{카드사, 방법: 브라우저, 기간}" --> site --> saved
   way -- "{카드사, 방법: 없음, 까닭}. 멈춘 카드사도 같다" --> done
-  mark -- "표시 있음: 저장 안 함" --> login
-  mark -- 표시 없음 --> fin
-  fin -- "{value_saving: never}. 답이 없어도 같다" --> login
-  login --> person --> wipe --> page
+  saved -- 있음 --> relogin
+  relogin -- 로그인됨 --> page
+  relogin -- 사람이 할 단계가 남음 --> login
+  saved -- 없음 --> login
+  login --> person --> save --> page
   page -- "{조회 화면, 거래}" --> rows
   page -- "{금지 화면}" --> back --> page
   page -- "{차단 안내}" --> blocked --> done
@@ -123,7 +124,7 @@ flowchart TD
   close --> keep
   keep --> done
 
-  linkStyle 9,21 stroke:#dc2626,stroke-width:2px
+  linkStyle 22 stroke:#dc2626,stroke-width:2px
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
@@ -135,9 +136,7 @@ flowchart TD
   classDef human fill:#f5f5f4,stroke:#44403c
 ```
 
-금융 사이트가 아니라는 답(`allowed`)이면 지금처럼 저장한다. 카드사에서는 나오지 않아야 하는 답이라 그림에서 뺐다.
-
-저장한 로그인이 없으면 화면을 판단하기 전에 아이디와 비밀번호 칸 카드가 먼저 뜰 수 있다. 이 카드는 저장 여부를 단정하지 않고, 값은 화면을 판단한 뒤에 저장하거나 지운다.
+카드사의 로그인 값도 다른 사이트처럼 저장한다. QR 이나 코드로만 로그인해 받은 값이 없으면 저장할 것이 없다.
 
 | 단계 | 맡는 층 | 소유 문서 |
 | --- | --- | --- |
@@ -145,7 +144,7 @@ flowchart TD
 | 할 일에서 시작하기 | 화면, Control Plane | [할 일](../../proactive/attention/flow.md), [설계](design.md)의 "할 일에서 시작하기" |
 | 카드사마다 방법과 기간 고르기 | Hermes | [작업 지식](../../memory/task-knowledge/flow.md), [설계](design.md)의 "읽는 기간과 읽은 기록" |
 | 로그인하고 하던 일로 돌아오기 | 화면, Control Plane | [대화 안 로그인](../../browser/in-chat-login/flow.md) |
-| 넣은 값을 저장하지 않기 | 화면, Control Plane | [설계](design.md)의 "금융 사이트의 로그인 값" |
+| 넣은 값을 저장하고 다시 쓰기 | 화면, Control Plane | [대화 안 로그인](../../browser/in-chat-login/flow.md)의 "저장과 기록" |
 | 조회 화면만 읽기 | Hermes, 브라우저 서비스 | [내 브라우저 조작](../../browser/agent-browser/flow.md), [설계](design.md)의 "금지 화면" |
 | 메일로 읽기 | 플러그인 | [Gmail 플러그인](../gmail-connector/README.md) |
 | 거래 넣기, 묻기, 취소 맞추기 | 가계부 플러그인, Hermes | [설계](design.md)의 "거래를 가계부에 넣기" |
