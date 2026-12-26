@@ -23,7 +23,7 @@ export type Props = {
   /** 대화가 아직 없으면 null. 사진을 고르면 이 값이 없는 채로 첫 사진을 올릴 수 없다 */
   conversationId: string | null;
   agentCode: string;
-  /** 이 에이전트의 대화에 사진을 붙일 수 있다. 거짓이면 사진 단추를 그리지 않는다 */
+  /** 이 에이전트의 대화에 사진을 붙일 수 있다. 거짓이면 더하기 메뉴에 사진과 파일을 그리지 않는다 */
   acceptsAttachments: boolean;
   ensureConversation(): Promise<string | null>;
   /** 답을 만드는 중이다. 참이면 보내기 옆에 중지를 함께 보인다. */
@@ -49,7 +49,7 @@ export type Props = {
   onBlockingChange?(blocking: boolean): void;
   /**
    * 대화는 있는데 그 대화에 적힌 모델 선택을 아직 모른다. 대화 목록이 오기 전이 그렇다.
-   * 이때 고르게 하면 적힌 칸을 모르는 채 처음 위치를 잡는다. 그래서 단추를 막는다.
+   * 이때 고르게 하면 적힌 칸을 모르는 채 처음 위치를 잡는다. 그래서 더하기 메뉴의 「모델」 줄을 막는다.
    */
   modelChoiceUnknown: boolean;
   modelSelectionMode: "TIER" | null;
