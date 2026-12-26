@@ -150,6 +150,9 @@ pnpm --dir web test:browser chat.spec.ts
 
 PR 은 관심사 하나만 담고 층(backend 다음 web 연동)으로 나눈다. 리팩터링은 이동만 하는 커밋과 동작을 바꾸는 커밋을 나눈다. PR 을 여는 순서, 독립 verify 대상, 리뷰 반영은 [ADR-20261102 / feature-loop](docs/adr/ADR-20261102-feature-loop.md#결정) 4~6절이 갖는다.
 
+- 단계를 커밋할 때마다 `node scripts/pr/pr-size.mjs origin/main HEAD` 로 크기를 잰다. "큼" 이면 다음 단계로 가기 전에 나누고, 나누지 않으면 PR 본문에 `크기 예외: <까닭>` 줄을 쓴다. CI 는 크기로 실패하지 않는다.
+- 서로 다른 기능을 한 PR 로 합치지 않는다. 머지를 기다리는 동안 생긴 후속 고침은 그 PR 이 만든 결함이 아니면 다음 PR 로 보낸다.
+
 ## Code Review Rules
 
 코드를 리뷰할 때는 먼저 [코드 리뷰 기준](docs/code-review.md) 을 끝까지 읽고 그 등급과 기준을 따른다.
