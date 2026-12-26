@@ -45,8 +45,8 @@ class ProfileApiConnectorBindingCycleTest(support.ProfileApiRouteTest):
         self.assertIs(rebound.body["cycle_available"], True)
         self.assertIs(rebound.body["cycle_off"], False)
 
-    def test_reattaching_a_detached_name_answers_cycle_available(self):
-        """뗀 기록에 남은 이름을 다시 붙이면 재시작이 필요하고 껐다 켜기로 풀 수 있다고 답한다."""
+    def test_reattaching_a_detached_name_waits_only_for_the_reload(self):
+        """끊었던 플러그인을 다시 연결하면 껐다 켜지 않고 다음 설정 맞추기만 기다린다고 답한다."""
         self.bind_fixture()
         self.assertEqual(self.bind().status_code, 200)
         self.assertEqual(self.bind(enabled=False).status_code, 200)
@@ -54,8 +54,20 @@ class ProfileApiConnectorBindingCycleTest(support.ProfileApiRouteTest):
         reattached = self.bind()
 
         self.assertEqual(reattached.status_code, 200, reattached.body)
-        self.assertIs(reattached.body["restart_required"], True)
-        self.assertIs(reattached.body["cycle_available"], True)
+        self.assertEqual({key: reattached.body[key] for key in ("restart_required", "reload_pending", "cycle_available")},
+                         {"restart_required": False, "reload_pending": True, "cycle_available": False})
+
+    def test_reattaching_with_another_definition_waits_only_for_the_reload(self):
+        """끊은 사이 플러그인의 실행 정의가 바뀌었어도 다시 연결하면 새 정의를 쓰고 껐다 켜지 않는다."""
+        self.bound_and_changed()
+        self.assertEqual(self.bind(enabled=False).status_code, 200)
+
+        reattached = self.bind()
+
+        self.assertEqual(reattached.status_code, 200, reattached.body)
+        self.assertEqual({key: reattached.body[key] for key in ("restart_required", "reload_pending")},
+                         {"restart_required": False, "reload_pending": True})
+        self.assertIs(self.alice_config()["mcp_servers"]["demo"]["enabled"], True)
 
     def test_plugin_file_change_is_not_cycle_available(self):
         """`fos-ctx` 파일이 바뀌면 재시작만 풀 수 있어 cycle_available 이 거짓이다."""

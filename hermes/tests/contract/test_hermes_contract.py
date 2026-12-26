@@ -796,6 +796,13 @@ class HermesSourceTest(unittest.TestCase):
         node = function(self.tree(self.root / relative), reconciler)
         self.assertTrue(calls(node, reconcile), "%s 가 %s 를 부르지 않는다. %s" % (reconciler, reconcile, revisit))
 
+        relative, reconcile, identity = contract.LIVE_RELOAD["reconcile_changed"]
+        node = function(self.tree(self.root / relative), reconcile)
+        self.assertTrue(any(isinstance(compare, ast.Compare) and any(
+            isinstance(part, ast.Attribute) and part.attr == identity for part in ast.walk(compare))
+            for compare in ast.walk(node)),
+            "%s 가 %s 를 견주지 않는다. 뗀 플러그인을 다시 붙여도 옛 연결이 남는다. %s" % (reconcile, identity, revisit))
+
         relative, builder, reader, result, key = contract.LIVE_RELOAD["skill_index_key"]
         node = function(self.tree(self.root / relative), builder)
         reads = [statement for statement in ast.walk(node) if isinstance(statement, ast.Assign)
