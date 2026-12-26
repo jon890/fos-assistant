@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.connector.site.application.ConnectedPlugins;
 import com.bifos.assistant.connector.handoff.application.HandoffSiteNames;
@@ -56,10 +57,11 @@ class ReadyContinuationsTest {
     private final HandoffLoginContinuation continuation = mock(HandoffLoginContinuation.class);
     private final SubtaskExecutionRepository subtasks = mock(SubtaskExecutionRepository.class);
     private final ContinuedRuns runs = mock(ContinuedRuns.class);
+    private final ChatService chat = mock(ChatService.class);
     private final Clock clock = mock(Clock.class);
     private final ConversationNotices notices = mock(ConversationNotices.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
-    private final ReadyContinuations continuations = new ReadyContinuations(rows, handoffs, plugins, mock(HandoffSiteNames.class), runs, continuation, subtasks,
+    private final ReadyContinuations continuations = new ReadyContinuations(rows, handoffs, plugins, mock(HandoffSiteNames.class), runs, chat, continuation, subtasks,
         notices, users, mock(BackgroundTasks.class), clock);
 
 
@@ -182,7 +184,7 @@ class ReadyContinuationsTest {
         continuations.checkAll();
         verify(handoffs, never()).endWaiting(any(), any());
 
-        when(clock.instant()).thenReturn(CLOSED.plus(ReadyContinuations.ATTACH_LIMIT).plusSeconds(1));
+        when(clock.instant()).thenReturn(CLOSED.plus(ReadyContinuations.WAIT_LIMIT).plusSeconds(1));
         continuations.checkAll();
         verify(handoffs).endWaiting(action, HandoffOutcome.UNAVAILABLE);
         verify(notices).post(40L, "Gmail 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.");

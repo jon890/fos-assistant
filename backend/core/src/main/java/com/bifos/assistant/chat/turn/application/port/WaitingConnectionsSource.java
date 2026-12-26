@@ -15,6 +15,10 @@ public interface WaitingConnectionsSource {
     Optional<WaitingNotice> notice(CurrentUser owner, Long conversationId);
 
 
-    /** 그 글을 받은 비서의 답이 끝났다. 이어서 할지는 그 답에서 정했으므로 서버의 기다림을 끝낸다. 이미 끝난 것은 그대로 둔다. */
+    /** 비서가 그 글을 받았다. 이어서 할지는 비서가 정하므로 서버의 기다림을 끝낸다. 이미 끝난 것은 그대로 둔다. */
     void told(WaitingNotice notice);
+
+
+    /** 그 글을 받은 비서의 답이 실패했다. 기다리던 일을 저절로 이어서 하지 않았다는 알림 줄을 남긴다. */
+    void failedAfterTold(WaitingNotice notice);
 }

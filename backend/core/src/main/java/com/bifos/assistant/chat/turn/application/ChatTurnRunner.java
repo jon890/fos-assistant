@@ -188,6 +188,8 @@ public class ChatTurnRunner {
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         // 실행 줄은 만들었고 아직 Hermes 에 보내지 않은 turn 이다. 이 사이의 오류는 아래 catch 가 실행을 닫는다
         PendingTurn unsent = null;
+        // Hermes 가 입력과 함께 받은, 연결 준비를 기다리던 일의 알림이다. 받기 전에는 비어 있다
+        Optional<WaitingNotice> toldWaiting = Optional.empty();
         try {
             turns.markIntent(handle, intent);
             boolean evaluation = evaluation(intent);
@@ -336,6 +338,9 @@ public class ChatTurnRunner {
                 }
                 // Hermes 가 입력을 받은 뒤에 전했다고 적는다. 보내기 전에 멈추거나 실패하면 다음 메시지에 다시 넣는다
                 deliveryInput.markCarried(conversation.id(), carried);
+                // 비서가 그 일을 이미 했을 수 있다. 뒤에 멈추거나 실패해도 서버가 같은 일을 다시 시작하지 않게 여기서 기다림을 끝낸다
+                openWorks.told(waiting);
+                toldWaiting = waiting;
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
@@ -356,8 +361,6 @@ public class ChatTurnRunner {
             if (result.succeeded()) {
                 ChatTurn completed = chatTurnLifecycle.finish(pending, result, choice);
                 turns.markFinished(handle);
-                // 답이 끝난 뒤에 알린 것으로 본다. 실패하거나 멈춘 답은 기다림을 끝내지 않아 다시 시도나 서버의 이어 가기가 남는다
-                openWorks.told(waiting);
                 return chatTurnLifecycle.recorded(completed, startedAt);
             }
             if (result.providerBlocked()) {
@@ -380,6 +383,9 @@ public class ChatTurnRunner {
         } catch (RuntimeException ex) {
             if (unsent != null) {
                 chatRunEvents.failBeforeRun(unsent, ex);
+            }
+            if (!turns.isStopConfirmed(handle)) {
+                openWorks.failedAfterTold(toldWaiting);
             }
             throw ex;
         } finally {

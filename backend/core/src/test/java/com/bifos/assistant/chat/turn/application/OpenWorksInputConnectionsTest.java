@@ -80,6 +80,8 @@ class OpenWorksInputConnectionsTest {
 
         assertThat(told("질문", FRESH)).isEmpty();
         assertThatCode(() -> input.told(Optional.of(NOTICE))).doesNotThrowAnyException();
+        doThrow(new IllegalStateException("db")).when(source).failedAfterTold(NOTICE);
+        assertThatCode(() -> input.failedAfterTold(Optional.of(NOTICE))).doesNotThrowAnyException();
     }
 
 

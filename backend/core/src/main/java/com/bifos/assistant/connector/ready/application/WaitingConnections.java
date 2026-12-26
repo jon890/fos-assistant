@@ -1,7 +1,9 @@
 package com.bifos.assistant.connector.ready.application;
 
 import com.bifos.assistant.connector.site.application.ConnectedPlugins;
+import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.domain.ConnectedTexts;
 import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
@@ -16,7 +18,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 준비를 기다리는 연결 카드를 사용자의 새 글에 답하는 비서에게 알리고, 그 답이 끝나면 기다림을 끝낸다. 알리지 못했으면 기다림이 남아 서버가 이어 간다. 하위 작업의 카드는 새 글과 상관없이 이어 가므로 뺀다. */
+/** 준비를 기다리는 연결 카드를 사용자의 새 글에 답하는 비서에게 알리고, 비서가 그 알림을 받으면 기다림을 끝낸다. 받기 전에 실패하거나 멈추면 기다림이 남는다. 하위 작업의 카드는 새 글과 상관없이 이어 가므로 뺀다. */
 @Component
 @RequiredArgsConstructor
 class WaitingConnections implements WaitingConnectionsSource {
@@ -30,6 +32,7 @@ class WaitingConnections implements WaitingConnectionsSource {
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConnectedPlugins plugins;
     private final ConnectorHandoffs handoffs;
+    private final ConversationNotices notices;
 
 
     @Override
@@ -48,6 +51,15 @@ class WaitingConnections implements WaitingConnectionsSource {
     @Override
     public void told(WaitingNotice notice) {
         notice.handoffIds().forEach(id -> rows.findByPublicId(id).ifPresent(action -> handoffs.endWaiting(action, HandoffOutcome.MOVED_ON)));
+    }
+
+
+    @Override
+    public void failedAfterTold(WaitingNotice notice) {
+        notice.handoffIds().stream().flatMap(id -> rows.findByPublicId(id).stream())
+            // 다른 까닭으로 먼저 끝난 기다림은 그쪽이 알렸다
+            .filter(action -> action.handoff().outcome() == HandoffOutcome.MOVED_ON)
+            .forEach(action -> notices.post(action.conversationId(), ConnectedTexts.answerFailed(handoffs.titleOf(ServiceConnectArgs.connectorOf(action)))));
     }
 
 

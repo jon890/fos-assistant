@@ -303,6 +303,16 @@ public class ChatService {
     }
 
 
+    /** 대화의 마지막 글이 답을 받지 못한 사용자 글인가. 실행의 답이 아닌 알림 줄은 그 글의 답이 아니므로 건너뛴다. */
+    public boolean unanswered(Long conversationId) {
+        return chatTurnRouting.answerableMessages(conversationId).stream()
+            .filter(message -> message.role() != MessageRole.SYSTEM || message.executionId() != null)
+            .reduce((before, last) -> last)
+            .filter(last -> last.role() == MessageRole.USER)
+            .isPresent();
+    }
+
+
     /**
      * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
      *

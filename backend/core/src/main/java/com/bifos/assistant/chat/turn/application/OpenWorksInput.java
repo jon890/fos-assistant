@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import com.bifos.assistant.chat.turn.application.port.WaitingConnectionsSource;
 import com.bifos.assistant.chat.turn.application.dto.OpenWork;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -100,12 +101,23 @@ class OpenWorksInput {
     }
 
 
-    /** 알림을 받은 답이 성공으로 끝났다. 이미 저장한 답을 실패로 만들지 않게 오류는 로그만 남긴다. 그때 기다림은 남아 서버가 이어 간다. */
+    /** Hermes 가 알림이 든 입력을 받았다. 도는 답을 막지 않게 오류는 로그만 남긴다. */
     void told(Optional<WaitingNotice> notice) {
+        quietly(notice, WaitingConnectionsSource::told);
+    }
+
+
+    /** 알림을 받은 답이 실패했다. 원래 실패를 가리지 않게 오류는 로그만 남긴다. */
+    void failedAfterTold(Optional<WaitingNotice> notice) {
+        quietly(notice, WaitingConnectionsSource::failedAfterTold);
+    }
+
+
+    private void quietly(Optional<WaitingNotice> notice, BiConsumer<WaitingConnectionsSource, WaitingNotice> action) {
         try {
-            notice.ifPresent(waiting -> connections.getObject().told(waiting));
+            notice.ifPresent(waiting -> action.accept(connections.getObject(), waiting));
         } catch (RuntimeException ex) {
-            log.warn("waiting connections not ended reason={}", ex.getClass().getSimpleName());
+            log.warn("waiting connections not updated reason={}", ex.getClass().getSimpleName());
         }
     }
 

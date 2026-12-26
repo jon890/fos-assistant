@@ -2,6 +2,8 @@ package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
@@ -27,6 +29,11 @@ import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
+import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
+import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
@@ -77,6 +84,12 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
     @Autowired
     DeployIntake intake;
+
+    @Autowired
+    HermesRunEventStream eventStream;
+
+    @Autowired
+    ExecutionEventRepository executionEvents;
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
@@ -205,7 +218,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         chat.send(dad, origin.conversationId(), "오늘 날씨 알려 줘", CHIEF);
 
         assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "검사용 메모: 아직 준비 중이라 쓸 수 없다", "오늘 날씨 알려 줘");
-        assertThat(outcomeOf(card)).as("안내받은 답이 끝나면 바로 끝난다").isEqualTo("MOVED_ON");
+        assertThat(outcomeOf(card)).as("비서가 안내받으면 바로 끝난다").isEqualTo("MOVED_ON");
         change(binding, found -> found.ready(Instant.now()));
         continuations.checkAll();
         idle();
@@ -218,36 +231,123 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("다른 글의 답이 실패하면 기다림이 남고, 그 글을 다시 시도한 답이 기다리던 일을 안내받은 뒤에 끝난다")
+    @DisplayName("기다리는 동안 보낸 글이 비서에게 넘어가기 전에 실패하면 준비가 끝나도 이어 가지 않고, 다시 시도한 답이 그 글과 기다리던 일을 함께 받는다")
     void failedAnswerKeepsWaitingUntilRetryIsTold() throws Exception {
         AgentExecution origin = originTurn();
-        preparingPlugin();
+        ConnectorBinding binding = preparingPlugin();
         UUID card = finishedCard(origin);
-        stub().willFail(new ApiException(ErrorCode.HERMES_RUN_FAILED, "down"));
-        assertThatThrownBy(() -> chat.send(dad, origin.conversationId(), "오늘 날씨 알려 줘", CHIEF)).isInstanceOf(ApiException.class);
-        continuations.checkAll();
-        assertThat(outcomeOf(card)).as("알리지 못했다").isEqualTo("AWAITING_READY");
-
+        failBeforeHandover(origin, "아까 부탁한 일은 하지 마");
         answerByMarks();
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).as("답을 받지 못한 글이 마지막 줄이다").isEqualTo("AWAITING_READY");
+        assertThat(resumed()).isEmpty();
+
         chat.retryQuestion(dad, origin.conversationId(), event -> {
         });
 
-        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "오늘 날씨 알려 줘");
+        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "아까 부탁한 일은 하지 마");
         assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        continuations.checkAll();
+        idle();
+        assertThat(resumed()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("기다리는 동안 전문 에이전트에게 스킬을 직접 맡겨 비서가 안내받지 못했으면, 준비가 끝난 뒤 그대로 이어 간다")
+    @DisplayName("답을 받지 못한 글이 남은 채 30분이 지나면 저절로 실행하지 않고 필요하면 다시 말해 달라는 줄만 한 번 남긴다. 그 글 뒤에 다른 알림 줄이 끼어도 같다")
+    void unansweredMessageEndsWaitingAfterLimit() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        failBeforeHandover(origin, "아까 부탁한 일은 하지 마");
+        answerByMarks();
+        messages.save(ChatMessage.fromSystem(origin.conversationId(), "다른 알림", Instant.now()));
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).as("알림 줄은 그 글의 답이 아니다").isEqualTo("AWAITING_READY");
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().minus(Duration.ofMinutes(31))), bytes(card));
+
+        continuations.checkAll();
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(notices(origin)).containsExactly(WAITING, "다른 알림", "검사용 메모 을 쓸 준비가 끝났어요. 앞서 부탁한 일은 저절로 이어서 하지 않았으니, 필요하면 다시 말씀해 주세요.");
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("기다리던 일을 안내받은 답을 도중에 멈추면 기다림이 끝나고, 준비가 끝나도 같은 일을 다시 시작하지 않는다")
+    void stoppedAnswerEndsWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        stub().beforeAwait(() -> chat.stop(dad, executions.findFirstByConversationIdOrderByIdDesc(origin.conversationId()).orElseThrow().id()));
+
+        chat.send(dad, origin.conversationId(), "준비됐으면 해 줘", CHIEF);
+        stub().beforeAwait(() -> {
+        });
+
+        assertThat(executions.findFirstByConversationIdOrderByIdDesc(origin.conversationId()).orElseThrow().status().name()).isEqualTo("CANCELLED");
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(resumed()).isEmpty();
+        assertThat(notices(origin)).as("사용자가 멈춘 것은 따로 알리지 않는다").containsExactly(WAITING);
+    }
+
+
+    @Test
+    @DisplayName("기다리던 일을 안내받은 답이 도구를 쓴 뒤 실패하면 기다림을 끝내고 저절로 이어서 하지 않는다고 한 번 알린다")
+    void failedAnswerAfterToolUseEndsWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        // Hermes 가 입력을 받아 도구를 돌린 뒤에 실패한다
+        doAnswer(call -> {
+            Consumer<HermesRunEvent> onEvent = call.getArgument(3);
+            onEvent.accept(new HermesRunEvent("tool.started", null, "list_notes", null, null, null, null, null, null, null, null, null, null, null));
+            return null;
+        }).when(eventStream).open(any(), any(), any(), any(), any(), any(ToolDetailScope.class));
+        stub().beforeAwait(() -> {
+            eventually(() -> usedTool(origin), "도구를 쓴 기록이 남는다");
+            stub().willFail(new ApiException(ErrorCode.HERMES_RUN_FAILED, "down"));
+        });
+
+        assertThatThrownBy(() -> chat.send(dad, origin.conversationId(), "준비됐으면 해 줘", CHIEF)).isInstanceOf(ApiException.class);
+        stub().beforeAwait(() -> {
+        });
+        answerByMarks();
+
+        assertThat(usedTool(origin)).isTrue();
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(resumed()).isEmpty();
+        assertThat(notices(origin)).containsExactly(WAITING, "답을 마치지 못했어요. 검사용 메모 연결 뒤에 하려던 일은 저절로 이어서 하지 않으니, 필요하면 다시 말씀해 주세요.");
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 전문 에이전트에게 스킬을 직접 맡기면 그 답이 올 때까지 두었다가, 답이 온 뒤 이어 간다")
     void directDelegationDoesNotEndWaiting() throws Exception {
         AgentExecution origin = originTurn();
         ConnectorBinding binding = preparingPlugin();
         UUID card = finishedCard(origin);
         delegationQuestions.ask(dad, origin.conversationId(), "/news 오늘 뉴스 정리", TextSource.PERSON);
 
-        continuations.checkAll();
-        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
         change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        assertThat(resumed()).isEmpty();
+        messages.save(ChatMessage.fromAssistant(origin.conversationId(), "뉴스 정리", null, Instant.now()));
         continuations.checkAll();
         idle();
 
@@ -309,6 +409,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         Instant now = Instant.now();
         messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "매일 뉴스 요약", now).withSentParts(SentParts.ofSchedule("매일 뉴스 요약", now)));
         messages.save(ChatMessage.fromUser(origin.conversationId(), dad.id(), "1번으로 해 줘", now).withSentParts(SentParts.ofServer("1번으로 해 줘", now)));
+        messages.save(ChatMessage.fromAssistant(origin.conversationId(), "골랐어요", null, now));
 
         change(binding, found -> found.ready(Instant.now()));
         continuations.checkAll();
@@ -432,6 +533,20 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         ConnectorBinding binding = ConnectorBinding.pending(chief, connections.save(connection), "notes", Instant.now());
         binding.scheduleApply(Instant.now().plus(Duration.ofHours(1)));
         return bindings.save(binding);
+    }
+
+
+    /** 사용자의 글이 Hermes 에 넘어가기 전에 실패한다. 글만 남고 답이 없다. */
+    private void failBeforeHandover(AgentExecution origin, String text) {
+        stub().willFail(new ApiException(ErrorCode.HERMES_RUN_FAILED, "down"));
+        assertThatThrownBy(() -> chat.send(dad, origin.conversationId(), text, CHIEF)).isInstanceOf(ApiException.class);
+    }
+
+
+    private boolean usedTool(AgentExecution origin) {
+        Long latest = executions.findFirstByConversationIdOrderByIdDesc(origin.conversationId()).orElseThrow().id();
+        return executionEvents.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(latest)).stream()
+            .anyMatch(event -> event.eventType() == ExecutionEventType.TOOL_STARTED);
     }
 
 

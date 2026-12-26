@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.ready.application;
 
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.connector.site.application.ConnectedPlugins;
 import com.bifos.assistant.connector.handoff.domain.ConnectedTexts;
@@ -43,8 +44,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ReadyContinuations {
 
-    /** 연결은 됐는데 붙은 에이전트가 없는 채로 기다리는 한도다. 서버가 10분마다 세 번까지 다시 붙여 보는 시간을 덮는다. */
-    static final Duration ATTACH_LIMIT = Duration.ofMinutes(30);
+    /** 붙은 에이전트가 없거나 답을 받지 못한 사용자 글이 남은 채로 기다리는 한도다. 서버가 10분마다 세 번까지 다시 붙여 보는 시간을 덮는다. */
+    static final Duration WAIT_LIMIT = Duration.ofMinutes(30);
 
     /** 조금 뒤에 열 수 있는 거절이다. 그 대화나 사용자의 동시 실행 자리가 찼거나 배포 중이다. */
     private static final Set<ErrorCode> LATER = Set.of(ErrorCode.CONVERSATION_BUSY, ErrorCode.USER_BUSY, ErrorCode.SERVICE_UPDATING);
@@ -54,6 +55,7 @@ public class ReadyContinuations {
     private final ConnectedPlugins plugins;
     private final HandoffSiteNames siteNames;
     private final ContinuedRuns runs;
+    private final ChatService chat;
     private final HandoffLoginContinuation continuation;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ConversationNotices notices;
@@ -119,7 +121,7 @@ public class ReadyContinuations {
             // 하위 작업은 그 단계를 마치지 못했다는 글을 받아야 마무리한다
             case GONE -> handoffs.endWaiting(action, subtask ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.STOPPED);
             case UNATTACHED -> {
-                if (action.handoff().closedAt().plus(ATTACH_LIMIT).isBefore(clock.instant())) {
+                if (expired(action)) {
                     fail(action, subtask);
                 }
             }
@@ -149,14 +151,37 @@ public class ReadyContinuations {
     }
 
 
+    private boolean expired(ConnectorAction action) {
+        return action.handoff().closedAt().plus(WAIT_LIMIT).isBefore(clock.instant());
+    }
+
+
+    /**
+     * 대화의 차례를 잡은 뒤 기다림을 끝낸다. 그사이 비서가 기다리던 일을 안내받았으면({@link WaitingConnections}) 이미 끝나 있다.
+     *
+     * <p>답을 받지 못한 사용자 글이 마지막 줄이면 이어 가지 않는다. 그 글이 부탁을 그만두게 했을 수 있고, 이어 간 답이 그 글 뒤에 저장되면 다시 시도도 막힌다. 다시 시도나 새 글의 답이
+     * 안내를 받을 때까지 두고, 한도가 지나면 실행하지 않고 알림 줄만 남긴다.
+     *
+     * @return 이어 가도 되면 참
+     */
+    private boolean endForResume(ConnectorAction action) {
+        if (!chat.unanswered(action.conversationId())) {
+            return handoffs.endWaiting(action, HandoffOutcome.DONE);
+        }
+        if (expired(action) && handoffs.endWaiting(action, HandoffOutcome.MOVED_ON)) {
+            notices.post(action.conversationId(), ConnectedTexts.notAutomatic(titleOf(action)));
+        }
+        return false;
+    }
+
+
     private void resume(ConnectorAction action) {
         CurrentUser owner = users.findById(action.userId())
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role())).orElseThrow();
         try {
-            // 대화의 차례를 잡은 뒤에 끝낸다. 그사이 다른 글의 답이 기다림을 끝냈으면(WaitingConnections) 이어 가지 않는다
             continuation.resume(new LoginContinuationRequest(owner, action.conversationId(), action.originExecutionId(), ConnectedTexts.resume(action, siteNames.reference(action),
                 runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), action.handoff().closedAt())),
-                () -> handoffs.endWaiting(action, HandoffOutcome.DONE)));
+                () -> endForResume(action)));
         } catch (ApiException ex) {
             if (LATER.contains(ex.code())) {
                 // 미루지 않고 기다림으로 둔다. 미룬 것은 메모리에만 있어 서버가 내려가면 사라진다
