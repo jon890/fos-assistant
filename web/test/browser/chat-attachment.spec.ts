@@ -5,6 +5,11 @@ import type {
   Page,
 } from "../../node_modules/@playwright/test/index.js";
 
+/**
+ * 실제 서버에 올리고 보내는 흐름과 배치만 본다. 몇 장까지 받고 어떤 파일을 거르며 무엇이라고 알리는지는
+ * `web/test/node/attachment-pick.test.ts` 가 서버 없이 본다.
+ */
+
 /** 실제로 디코딩되는 1x1 PNG 다. 저장소에 이미지를 넣지 않으려고 바이트로 만들어 쓴다. */
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -30,60 +35,105 @@ async function expectImageLoaded(locator: Locator): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-test("사진을 고르면 미리보기가 붙고 올리는 동안에도 보내기를 누를 수 있다", async ({
+test("올리는 동안에도 보낼 수 있고 거꾸로 끝나도 고른 순서로 보내며 보관 기간이 지나면 자리에 알린다", async ({
   page,
-}) => {
+}, testInfo) => {
+  await page.addInitScript(() => {
+    const original = window.createImageBitmap.bind(window);
+    const delayByName: Record<string, number> = {
+      "first.png": 90,
+      "second.png": 60,
+      "third.png": 30,
+    };
+    window.createImageBitmap = async (image, options) => {
+      const name = image instanceof File ? image.name : "";
+      const delay = delayByName[name];
+      if (delay)
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+      return original(image, options);
+    };
+  });
   await openNewConversation(page);
 
-  let releaseUpload: (() => void) | null = null;
-  await page.route("**/api/chat/conversations/*/attachments", async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
-    await new Promise<void>((resolve) => {
-      releaseUpload = resolve;
-    });
-    await route.continue();
+  const names = ["first.png", "second.png", "third.png"];
+  const reversed = [...names].reverse();
+  const attachments = `/api/chat/conversations/${CONVERSATION_ID}/attachments`;
+  const releaseUploads = new Map<string, () => void>();
+  const attachmentIds = new Map<string, number>();
+  await page.route(new RegExp(`${attachments}$`), async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const name = route
+      .request()
+      .postData()
+      ?.match(/filename="([^"]+)"/)?.[1];
+    if (!name) throw new Error("첨부 파일 이름을 읽지 못했어요.");
+    await new Promise<void>((resolve) => releaseUploads.set(name, resolve));
+    const response = await route.fetch();
+    attachmentIds.set(name, ((await response.json()) as { id: number }).id);
+    return route.fulfill({ response });
   });
+  const send = page.getByRole("button", { name: "보내기" });
 
-  try {
-    const send = page.getByRole("button", { name: "보내기" });
+  await test.step("올리는 동안에도 미리보기가 붙고 보내기를 누를 수 있다", async () => {
     await page
       .getByRole("textbox", { name: "메시지" })
-      .fill("사진 미리보기 검사");
+      .fill(`순서 검사 ${testInfo.project.name}`);
     await expect(send).toBeEnabled();
-
     await page
       .getByTestId("attachment-input")
-      .setInputFiles([pngFile("photo.png")]);
-
-    await expect(page.getByTestId("attachment-previews")).toBeVisible();
-    await expect(page.getByTestId("attachment-uploading")).toBeVisible();
+      .setInputFiles(names.map(pngFile));
+    await expect(
+      page.getByTestId("attachment-previews").locator("> div"),
+    ).toHaveCount(3);
+    await expect(
+      page.getByTestId("attachment-uploading").first(),
+    ).toBeVisible();
     await expect(send).toBeEnabled();
+  });
 
-    await expect.poll(() => releaseUpload !== null).toBe(true);
-    releaseUpload?.();
+  await test.step("upload 응답이 거꾸로 끝나도 고른 순서로 보낸다", async () => {
+    await expect.poll(() => releaseUploads.size).toBe(3);
+    for (const name of reversed) {
+      releaseUploads.get(name)?.();
+      await expect.poll(() => attachmentIds.has(name)).toBe(true);
+    }
     await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+    expect([...attachmentIds.keys()]).toEqual(reversed);
     await expect(send).toBeEnabled();
-  } finally {
-    await page.unroute("**/api/chat/conversations/*/attachments");
-  }
-});
 
-test("미리보기의 지우는 단추를 누르면 그 사진만 빠진다", async ({ page }) => {
-  await openNewConversation(page);
+    const sent = page.waitForRequest(
+      (request) =>
+        /\/api\/chat(\/stream)?$/.test(request.url()) &&
+        request.method() === "POST",
+    );
+    await send.click();
+    const body = (await sent).postDataJSON() as { attachmentIds: number[] };
+    expect(body.attachmentIds).toEqual(
+      names.map((name) => attachmentIds.get(name)),
+    );
+    for (const image of [0, 1, 2])
+      await expectImageLoaded(
+        page
+          .getByTestId("user-message")
+          .last()
+          .getByTestId("message-attachment")
+          .nth(image),
+      );
+  });
 
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([pngFile("a.png"), pngFile("b.png")]);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-
-  const items = page.getByTestId("attachment-previews").locator("> div");
-  await expect(items).toHaveCount(2);
-
-  await items.first().getByRole("button", { name: "사진 지우기" }).click();
-  await expect(items).toHaveCount(1);
+  await test.step("보관 기간이 지난 첨부는 자리를 남기고 알린다", async () => {
+    const conversationId = new URL(page.url()).pathname.split("/").at(-1);
+    const deleted = await page.request.delete(
+      `/api/chat/conversations/${conversationId}/attachments/${attachmentIds.get("second.png")}`,
+    );
+    expect(deleted.ok()).toBeTruthy();
+    await page.reload();
+    await expect(page.getByTestId("message-attachment-gone")).toHaveCount(1);
+    await expect(page.getByTestId("message-attachment-gone")).toBeVisible();
+    await expect(
+      page.getByText("보관 기간이 지나 볼 수 없어요."),
+    ).toBeVisible();
+  });
 });
 
 test("올리지 못한 사진 칸은 실패 문장을 다 보이고, 여러 장이 실패해도 지우기 단추와 옆 칸을 가리지 않는다 @both", async ({
@@ -167,207 +217,69 @@ test("올리지 못한 사진 칸은 실패 문장을 다 보이고, 여러 장�
   }
 });
 
-test("썸네일과 upload 응답이 거꾸로 끝나도 고른 순서로 미리보기와 전송 목록을 유지한다", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const original = window.createImageBitmap.bind(window);
-    const delayByName: Record<string, number> = {
-      "first.png": 300,
-      "second.png": 200,
-      "third.png": 100,
-    };
-    window.createImageBitmap = async (image, options) => {
-      const name = image instanceof File ? image.name : "";
-      const delay = delayByName[name];
-      if (delay)
-        await new Promise((resolve) => window.setTimeout(resolve, delay));
-      return original(image, options);
-    };
-  });
-  await openNewConversation(page);
-
-  const releaseUploads = new Map<string, () => void>();
-  const attachmentIds = new Map<string, number>();
-  const completedNames: string[] = [];
-  page.on("response", async (response) => {
-    if (
-      response.request().method() !== "POST" ||
-      !/\/api\/chat\/conversations\/[^/]+\/attachments$/.test(response.url()) ||
-      !response.ok()
-    ) {
-      return;
-    }
-    const name = response
-      .request()
-      .postData()
-      ?.match(/filename="([^"]+)"/)?.[1];
-    if (!name) return;
-    attachmentIds.set(name, ((await response.json()) as { id: number }).id);
-    completedNames.push(name);
-  });
-  await page.route("**/api/chat/conversations/*/attachments", async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
-    const name = route
-      .request()
-      .postData()
-      ?.match(/filename="([^"]+)"/)?.[1];
-    if (!name) throw new Error("첨부 파일 이름을 읽지 못했어요.");
-    await new Promise<void>((resolve) => releaseUploads.set(name, resolve));
-    await route.continue();
-  });
-
-  try {
-    await page
-      .getByTestId("attachment-input")
-      .setInputFiles([
-        pngFile("first.png"),
-        pngFile("second.png"),
-        pngFile("third.png"),
-      ]);
-    await expect(
-      page.getByTestId("attachment-previews").locator("> div"),
-    ).toHaveCount(3);
-    await expect.poll(() => releaseUploads.size).toBe(3);
-    for (const name of ["third.png", "second.png", "first.png"]) {
-      releaseUploads.get(name)?.();
-      await expect.poll(() => attachmentIds.has(name)).toBe(true);
-    }
-    await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-    await expect.poll(() => attachmentIds.size).toBe(3);
-
-    const sent = page.waitForRequest(
-      (request) =>
-        /\/api\/chat(\/stream)?$/.test(request.url()) &&
-        request.method() === "POST",
-    );
-    await page.getByRole("textbox", { name: "메시지" }).fill("순서 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-    const body = (await sent).postDataJSON() as { attachmentIds: number[] };
-
-    expect(body.attachmentIds).toEqual([
-      attachmentIds.get("first.png"),
-      attachmentIds.get("second.png"),
-      attachmentIds.get("third.png"),
-    ]);
-    expect(completedNames).toEqual(["third.png", "second.png", "first.png"]);
-  } finally {
-    await page.unroute("**/api/chat/conversations/*/attachments");
-  }
-});
-
-test("지운 첨부는 서버 상한을 계속 차지하지 않아 지운 뒤 다시 30장을 올릴 수 있다", async ({
+test("열한 장째부터 앞 열 장을 먼저 본다고 알리고, 상한을 채워도 지우면 서버에서도 빠져 다시 올릴 수 있다", async ({
   page,
 }) => {
   await openNewConversation(page);
-
-  // 서른 장을 채운 뒤 하나를 지운다. 지우는 단추가 서버 DELETE 를 부르지 않으면 「묶이지 않은 첨부」
-  // 상한을 계속 차지해, 그 뒤로 한 장도 더 올릴 수 없다.
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles(
-      Array.from({ length: 30 }, (_, index) => pngFile(`cap-${index}.png`)),
-    );
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
+  const input = page.getByTestId("attachment-input");
   const items = page.getByTestId("attachment-previews").locator("> div");
-  await expect(items).toHaveCount(30);
-
-  // DELETE 가 끝나기 전에 다음 사진을 올리면 순서에 따라 상한에 걸린다. 응답을 기다린 뒤 고른다.
-  const deleted = page.waitForResponse(
-    (response) =>
-      new RegExp(
-        `/api/chat/conversations/${CONVERSATION_ID}/attachments/\\d+$`,
-      ).test(response.url()) && response.request().method() === "DELETE",
-  );
-  await items.first().getByRole("button", { name: "사진 지우기" }).click();
-  await expect(items).toHaveCount(29);
-  expect((await deleted).ok()).toBeTruthy();
-
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([pngFile("cap-extra.png")]);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await expect(items).toHaveCount(30);
-  // 서버가 상한 초과로 거절했으면 이 문구가 그 첨부의 자리에 남는다. DELETE 가 불렸다면 나오지 않는다.
-  await expect(
-    page.getByText("too many images are waiting to be sent"),
-  ).toHaveCount(0);
-});
-
-test("새 대화에서 사진을 고르고 글과 함께 보내면 사진이 보이고 대화 제목이 그 글이다", async ({
-  page,
-}, testInfo) => {
-  await openNewConversation(page);
-
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([pngFile("send.png")]);
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(1);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-
-  const text = `사진 전송 검사 ${testInfo.project.name}`;
-  await page.getByRole("textbox", { name: "메시지" }).fill(text);
-  await page.getByRole("button", { name: "보내기" }).click();
-
-  const userMessage = page.getByTestId("user-message").last();
-  await expectImageLoaded(userMessage.getByTestId("message-attachment"));
-});
-
-test("보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 열리고 원래 파일 이름과 내려받기만 있으며 같은 메시지 사진끼리 넘긴다 @both", async ({
-  page,
-}, testInfo) => {
-  await openNewConversation(page);
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([pngFile("첫사진.png"), pngFile("둘째사진.png")]);
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "메시지" })
-    .fill(`사진 보기 검사 ${testInfo.project.name}`);
-  await page.getByRole("button", { name: "보내기" }).click();
-
-  const userMessage = page.getByTestId("user-message").last();
-  await expectImageLoaded(
-    userMessage.getByTestId("message-attachment").first(),
-  );
-  // 답이 끝나 말풍선이 저장된 메시지로 바뀐 뒤에 연다. 도는 중에 연 보기는 아래 테스트가 본다.
-  await expect(
-    page.getByRole("button", { name: "중지", exact: true }),
-  ).toHaveCount(0);
-  const pages: unknown[] = [];
-  page.context().on("page", (opened) => pages.push(opened));
-  await userMessage
-    .getByRole("button", { name: "첫사진.png 크게 보기" })
-    .click();
-
-  const viewer = page.getByTestId("message-attachment-viewer");
-  await expect(
-    viewer.getByRole("heading", { name: "첫사진.png" }),
-  ).toBeVisible();
-  const box = (await viewer.getByTestId("photo-viewer-image").boundingBox())!;
-  const width = page.viewportSize()!.width;
-  expect(box.width).toBeGreaterThanOrEqual(width - 1);
-  await expect(viewer.getByTestId("photo-viewer-download")).toBeVisible();
-  for (const name of ["답장", "보관", "지우기", "내 파일에서 보기"])
-    await expect(viewer.getByRole("button", { name, exact: true })).toHaveCount(
-      0,
+  const uploading = page.getByTestId("attachment-uploading");
+  const manyPhotos = page.getByTestId("many-photos-notice");
+  const photos = (name: string, count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      pngFile(`${name}-${index}.png`),
     );
 
-  await page.keyboard.press("ArrowRight");
-  await expect(
-    viewer.getByRole("heading", { name: "둘째사진.png" }),
-  ).toBeVisible();
-  await viewer.getByRole("button", { name: "닫기" }).click();
-  await expect(viewer).toHaveCount(0);
-  expect(pages).toEqual([]);
+  await test.step("문서는 사진 수로 세지 않는다", async () => {
+    await input.setInputFiles([
+      ...photos("many", 10),
+      { name: "메모.txt", mimeType: "text/plain", buffer: Buffer.from("메모") },
+    ]);
+    await expect(items).toHaveCount(11);
+    await expect(manyPhotos).toHaveCount(0);
+  });
+
+  await test.step("상한을 넘겨 고르면 서른 개까지만 서버에 올리고 알리며 전송은 막지 않는다", async () => {
+    await input.setInputFiles(photos("more", 20));
+    await expect(items).toHaveCount(30);
+    await expect(page.getByTestId("attachment-notice")).toContainText(
+      "30장까지",
+    );
+    await expect(manyPhotos).toHaveText(
+      "앞 10장을 먼저 보고 나머지는 하나씩 열어 봐요",
+    );
+    await expect(uploading).toHaveCount(0);
+    // 개수만 세면 통과하지만 실제로는 서른 개 모두가 올라가는 중 오류로 빠졌을 수도 있다.
+    await expect(items).toHaveCount(30);
+    await expect(page.getByText("사진을 올리지 못했어요.")).toHaveCount(0);
+    await page.getByRole("textbox", { name: "메시지" }).fill("모두 봐 줘");
+    await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
+  });
+
+  await test.step("하나를 지우면 하나를 더 올릴 수 있다", async () => {
+    // 지우는 단추가 서버 DELETE 를 부르지 않으면 「묶이지 않은 첨부」 상한을 계속 차지해 한 장도 더 올릴 수 없다.
+    // DELETE 가 끝나기 전에 다음 사진을 올리면 순서에 따라 상한에 걸린다. 응답을 기다린 뒤 고른다.
+    const deleted = page.waitForResponse(
+      (response) =>
+        new RegExp(
+          `/api/chat/conversations/${CONVERSATION_ID}/attachments/\\d+$`,
+        ).test(response.url()) && response.request().method() === "DELETE",
+    );
+    await items.first().getByRole("button", { name: "사진 지우기" }).click();
+    await expect(items).toHaveCount(29);
+    expect((await deleted).ok()).toBeTruthy();
+
+    await input.setInputFiles([pngFile("cap-extra.png")]);
+    await expect(uploading).toHaveCount(0);
+    await expect(items).toHaveCount(30);
+    // 서버가 상한 초과로 거절했으면 이 문구가 그 첨부의 자리에 남는다. DELETE 가 불렸다면 나오지 않는다.
+    await expect(
+      page.getByText("too many images are waiting to be sent"),
+    ).toHaveCount(0);
+  });
 });
 
-test("답이 도는 중에 연 사진 큰 보기는 답이 끝나도 열린 채 남고 뒤로 가기 한 번으로 닫힌다", async ({
+test("답이 도는 중에 보낸 사진을 누르면 새 탭 없이 화면을 채운 큰 보기가 열려 답이 끝나도 남고 같은 메시지 사진끼리 넘긴다 @both", async ({
   page,
   hermes,
 }, testInfo) => {
@@ -377,129 +289,92 @@ test("답이 도는 중에 연 사진 큰 보기는 답이 끝나도 열린 채 
   try {
     await page
       .getByTestId("attachment-input")
-      .setInputFiles([pngFile("도는중.png")]);
+      .setInputFiles([pngFile("첫사진.png"), pngFile("둘째사진.png")]);
     await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
     await page
       .getByRole("textbox", { name: "메시지" })
-      .fill(`도는 중 사진 보기 ${testInfo.project.name}`);
+      .fill(`사진 보기 검사 ${testInfo.project.name}`);
     await page.getByRole("button", { name: "보내기" }).click();
     await hermes.waitForHeldRun();
 
     const userMessage = page.getByTestId("user-message").last();
-    await expectImageLoaded(userMessage.getByTestId("message-attachment"));
-    await userMessage
-      .getByRole("button", { name: "도는중.png 크게 보기" })
-      .click();
+    const open = userMessage.getByRole("button", {
+      name: "첫사진.png 크게 보기",
+    });
     const viewer = page.getByTestId("message-attachment-viewer");
-    await expect(
-      viewer.getByRole("heading", { name: "도는중.png" }),
-    ).toBeVisible();
+    const first = viewer.getByRole("heading", { name: "첫사진.png" });
+    const pages: unknown[] = [];
+    page.context().on("page", (opened) => pages.push(opened));
 
-    await hermes.releaseHeldRun();
-    released = true;
-    await expect(
-      page.getByRole("button", { name: "중지", exact: true }),
-    ).toHaveCount(0, { timeout: 30_000 });
-    await expect(
-      viewer.getByRole("heading", { name: "도는중.png" }),
-    ).toBeVisible();
+    await test.step("도는 중에 연 보기는 답이 끝나도 열린 채 남고 뒤로 가기 한 번으로 닫힌다", async () => {
+      await expectImageLoaded(
+        userMessage.getByTestId("message-attachment").first(),
+      );
+      await open.click();
+      await expect(first).toBeVisible();
 
-    const url = page.url();
-    await page.goBack();
-    await expect(viewer).toHaveCount(0);
-    expect(page.url()).toBe(url);
+      await hermes.releaseHeldRun();
+      released = true;
+      await expect(
+        page.getByRole("button", { name: "중지", exact: true }),
+      ).toHaveCount(0, { timeout: 30_000 });
+      await expect(first).toBeVisible();
+
+      const url = page.url();
+      await page.goBack();
+      await expect(viewer).toHaveCount(0);
+      expect(page.url()).toBe(url);
+    });
+
+    await test.step("저장된 메시지의 보기는 화면을 채우고 원래 파일 이름과 내려받기만 있다", async () => {
+      await open.click();
+      await expect(first).toBeVisible();
+      const image = viewer.getByTestId("photo-viewer-image");
+      const width = page.viewportSize()!.width;
+      // 임시 메시지가 저장된 메시지로 바뀌며 그림이 새로 붙을 수 있어, 그려질 때까지 되물어 잰다.
+      await expect
+        .poll(async () => (await image.boundingBox())?.width ?? 0)
+        .toBeGreaterThanOrEqual(width - 1);
+      await expect(viewer.getByTestId("photo-viewer-download")).toBeVisible();
+      for (const name of ["답장", "보관", "지우기", "내 파일에서 보기"])
+        await expect(
+          viewer.getByRole("button", { name, exact: true }),
+        ).toHaveCount(0);
+
+      await page.keyboard.press("ArrowRight");
+      await expect(
+        viewer.getByRole("heading", { name: "둘째사진.png" }),
+      ).toBeVisible();
+      await viewer.getByRole("button", { name: "닫기" }).click();
+      await expect(viewer).toHaveCount(0);
+      expect(pages).toEqual([]);
+    });
   } finally {
     if (!released) await hermes.releaseHeldRun();
   }
 });
 
-test("31장을 고르면 30장만 올라가고 넘은 것을 알린다", async ({ page }) => {
-  await openNewConversation(page);
-
-  const files = Array.from({ length: 31 }, (_, index) =>
-    pngFile(`over-${index}.png`),
-  );
-  await page.getByTestId("attachment-input").setInputFiles(files);
-
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(30);
-  await expect(page.getByTestId("attachment-notice")).toContainText("30장까지");
-  // 개수만 세면 통과하지만 실제로는 서른 장 모두가 올라가는 중 오류로 빠졌을 수도 있다.
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(30);
-  await expect(page.getByText("사진을 올리지 못했어요.")).toHaveCount(0);
-});
-
-test("사진이 열한 장이 되면 앞 열 장을 먼저 본다고 알리고, 문서는 세지 않으며, 전송은 막지 않는다", async ({
-  page,
-}) => {
-  await openNewConversation(page);
-  const input = page.getByTestId("attachment-input");
-  const previews = page.getByTestId("attachment-previews").locator("> div");
-  const notice = page.getByTestId("many-photos-notice");
-
-  await input.setInputFiles([
-    ...Array.from({ length: 10 }, (_, index) => pngFile(`many-${index}.png`)),
-    { name: "메모.txt", mimeType: "text/plain", buffer: Buffer.from("메모") },
-  ]);
-  await expect(previews).toHaveCount(11);
-  await expect(notice).toHaveCount(0);
-
-  await input.setInputFiles([pngFile("many-10.png")]);
-  await expect(previews).toHaveCount(12);
-  await expect(notice).toHaveText(
-    "앞 10장을 먼저 보고 나머지는 하나씩 열어 봐요",
-  );
-  await page.getByRole("textbox", { name: "메시지" }).fill("모두 봐 줘");
-  await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
-});
-
-test("이미 열여섯 장을 붙인 뒤 열여섯 장을 더 고르면 열네 장만 올라가고 알린다", async ({
-  page,
-}) => {
-  await openNewConversation(page);
-
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles(
-      Array.from({ length: 16 }, (_, index) => pngFile(`slot-${index}.png`)),
-    );
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(16);
-
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles(
-      Array.from({ length: 16 }, (_, index) =>
-        pngFile(`slot-more-${index}.png`),
-      ),
-    );
-
-  await expect(
-    page.getByTestId("attachment-previews").locator("> div"),
-  ).toHaveCount(30);
-  await expect(page.getByTestId("attachment-notice")).toContainText("30장까지");
-});
-
 test("20MB 사진도 화면에서 서버까지 올라간다", async ({ page }) => {
   await openNewConversation(page);
 
-  // PNG 뒤의 여분 바이트로 파일 크기 경계를 검사하며 디코딩 메모리는 작게 유지한다.
-  const buffer = Buffer.alloc(20 * 1024 * 1024);
-  PNG_1X1.copy(buffer);
   const uploaded = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
       /\/api\/chat\/conversations\/[^/]+\/attachments$/.test(response.url()),
   );
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([{ name: "large.png", mimeType: "image/png", buffer }]);
+  // PNG 뒤의 여분 바이트로 파일 크기 경계를 검사하며 디코딩 메모리는 작게 유지한다. 바이트를 `setInputFiles` 로 넘기면 브라우저로
+  // 옮기는 데만 몇 초가 들어 브라우저 안에서 파일을 만들어 고른다.
+  await page.getByTestId("attachment-input").evaluate(
+    (input: HTMLInputElement, png) => {
+      const bytes = new Uint8Array(20 * 1024 * 1024);
+      bytes.set(png);
+      const picked = new DataTransfer();
+      picked.items.add(new File([bytes], "large.png", { type: "image/png" }));
+      input.files = picked.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    [...PNG_1X1],
+  );
 
   const response = await uploaded;
   expect(response.ok()).toBe(true);
@@ -511,80 +386,4 @@ test("20MB 사진도 화면에서 서버까지 올라간다", async ({ page }) =
   await expectImageLoaded(
     page.getByTestId("attachment-previews").locator("img"),
   );
-});
-
-test("20MB 를 넘는 파일은 올라가지 않고 알린다", async ({ page }) => {
-  await openNewConversation(page);
-
-  const big = {
-    name: "big.png",
-    mimeType: "image/png",
-    buffer: Buffer.alloc(20 * 1024 * 1024 + 1, 1),
-  };
-  await page.getByTestId("attachment-input").setInputFiles([big]);
-
-  await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
-  await expect(page.getByTestId("attachment-notice")).toContainText("20MB");
-});
-
-test("사진과 받는 파일 형식이 아닌 파일은 고르기에서 걸린다", async ({
-  page,
-}) => {
-  await openNewConversation(page);
-
-  await page.getByTestId("attachment-input").setInputFiles([
-    {
-      name: "archive.zip",
-      mimeType: "application/zip",
-      buffer: Buffer.from("PK"),
-    },
-  ]);
-
-  await expect(page.getByTestId("attachment-previews")).toHaveCount(0);
-  await expect(page.getByTestId("attachment-notice")).toContainText(
-    "PDF, DOCX, PPTX, XLSX, MD, TXT, CSV 파일만",
-  );
-});
-
-test("보관 기간이 지난 첨부는 자리를 남기고 알린다", async ({
-  page,
-}, testInfo) => {
-  await openNewConversation(page);
-
-  const uploadResponse = page.waitForResponse(
-    (response) =>
-      new RegExp(
-        `/api/chat/conversations/${CONVERSATION_ID}/attachments$`,
-      ).test(response.url()) && response.request().method() === "POST",
-  );
-  await page
-    .getByTestId("attachment-input")
-    .setInputFiles([pngFile("expire.png")]);
-  const response = await uploadResponse;
-  const conversationId = response
-    .url()
-    .match(new RegExp(`conversations/(${CONVERSATION_ID})/attachments$`))?.[1];
-  expect(conversationId).toBeTruthy();
-  const attachment = (await response.json()) as { id: number };
-
-  await expect(page.getByTestId("attachment-uploading")).toHaveCount(0);
-
-  const text = `만료 검사 ${testInfo.project.name}`;
-  await page.getByRole("textbox", { name: "메시지" }).fill(text);
-  await page.getByRole("button", { name: "보내기" }).click();
-  await expectImageLoaded(page.getByTestId("message-attachment").last());
-
-  const deleteResponse = await page.request.delete(
-    `/api/chat/conversations/${conversationId}/attachments/${attachment.id}`,
-  );
-  expect(deleteResponse.ok()).toBeTruthy();
-
-  await page.reload();
-
-  await expect(
-    page.getByTestId("message-attachment-gone").last(),
-  ).toBeVisible();
-  await expect(
-    page.getByText("보관 기간이 지나 볼 수 없어요.").last(),
-  ).toBeVisible();
 });
