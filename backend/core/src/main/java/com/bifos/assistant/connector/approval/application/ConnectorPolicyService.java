@@ -12,6 +12,8 @@ import static com.bifos.assistant.connector.connection.domain.ConnectorToolPolic
 
 import com.bifos.assistant.connector.action.application.ConnectorActionSignals;
 import com.bifos.assistant.connector.action.application.ConnectorApprovalRows;
+import com.bifos.assistant.connector.action.application.RestoredTargets;
+import com.bifos.assistant.connector.action.application.dto.RestoredCheck;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
@@ -112,6 +114,19 @@ public class ConnectorPolicyService {
         "사람이 연 대화에서만 쓸 수 있는 도구라 실행하지 않았다.", PROPOSE_NEXT);
     private static final ToolFailureText ATTENDED_ONLY_MESSAGE = ToolFailureText.askUser("사람이 연 대화에서만 쓸 수 있는 도구입니다. 예약 작업과 먼저 살펴보기에서는 부르지 않습니다.");
 
+    /** 되살린 대상 때문에 막은 답의 요약이다. */
+    static final String RESTORED_NOTE = "사용자가 되살린 대상이라 막았다";
+    /** 되살린 대상인지 읽지 못해 막은 답의 요약이다. */
+    static final String RESTORED_UNREADABLE_NOTE = "되살린 대상인지 확인하지 못해 막았다";
+    private static final String SKIP_RESTORED_NEXT = "그 번호와 그 이름을 빼고 나머지만 다시 부른다. 남는 것이 없으면 부르지 않는다. "
+        + "되살린 것은 그대로 두었다고 결과에 적는다";
+    private static final ToolFailureText RESTORED_UNREADABLE_MESSAGE = ToolFailureText.alternative(
+        "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다.", PROPOSE_NEXT);
+    /** 번호를 알 수 없는 되살린 기록 때문에 막은 답이다. 그 기록이 남아 있는 동안 계속 막히므로 사용자가 할 수 있는 길을 함께 알린다. */
+    private static final ToolFailureText RESTORED_RECORD_UNREADABLE_MESSAGE = ToolFailureText.alternative(
+        "사용자가 되살린 대상인지 확인하지 못해 쓰지 않았다. 전에 되살리기를 부른 기록 가운데 어느 대상을 되살렸는지 알 수 없는 것이 있다.",
+        PROPOSE_NEXT + ". 대화에서 직접 시키면 된다고 결과에 까닭과 함께 적는다");
+
     private final PurchaseRequests purchaseRequests;
     private final ConnectorActionRepository actions;
     private final ConnectorBindingRepository bindings;
@@ -132,6 +147,7 @@ public class ConnectorPolicyService {
     private final BrowserTurnRequests browserTurns;
     private final UnattendedOrigins unattendedOrigins;
     private final DirectedWrites directedWrites;
+    private final RestoredTargets restoredTargets;
 
 
     // 생성자를 직접 쓴다. TransactionTemplate 은 transaction manager 로 만들고, 검사가 시각을 고정하게 Clock 을 받는 생성자를 따로 둔다.
@@ -155,6 +171,7 @@ public class ConnectorPolicyService {
         BrowserTurnRequests browserTurns,
         UnattendedOrigins unattendedOrigins,
         DirectedWrites directedWrites,
+        RestoredTargets restoredTargets,
         PlatformTransactionManager transactionManager) {
         this(
             purchaseRequests,
@@ -175,6 +192,7 @@ public class ConnectorPolicyService {
             browserTurns,
             unattendedOrigins,
             directedWrites,
+            restoredTargets,
             transactionManager,
             Clock.systemUTC());
     }
@@ -199,6 +217,7 @@ public class ConnectorPolicyService {
         BrowserTurnRequests browserTurns,
         UnattendedOrigins unattendedOrigins,
         DirectedWrites directedWrites,
+        RestoredTargets restoredTargets,
         PlatformTransactionManager transactionManager,
         Clock clock) {
         this.purchaseRequests = purchaseRequests;
@@ -219,6 +238,7 @@ public class ConnectorPolicyService {
         this.browserTurns = browserTurns;
         this.unattendedOrigins = unattendedOrigins;
         this.directedWrites = directedWrites;
+        this.restoredTargets = restoredTargets;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -352,6 +372,13 @@ public class ConnectorPolicyService {
         if (notTurn.isPresent()) {
             return ConnectorPolicyAnswer.blocked(notTurn.get(), BROWSER_TURN_NOTE);
         }
+        // 사용자가 되살린 대상이 섞인 시킨 쓰기는 통째로 막는다. 모델이 그것을 빼고 새로 부르므로 줄을 남기지 않는다.
+        if (passed && boundary == CheckBoundary.DIRECTED_WRITE) {
+            Optional<ConnectorPolicyAnswer> restored = restoredRefusal(origin.userId(), manifest.get(), declared.get(), argsJson);
+            if (restored.isPresent()) {
+                return restored.get();
+            }
+        }
         if (needsApproval) {
             // 같은 실행이 같은 도구를 같은 인자로 다시 불렀다. 새 줄을 만들지 않고 앞선 요청의 번호로 답한다.
             Optional<ConnectorAction> waiting = actions.findFirstByOriginExecutionIdAndHermesToolAndArgsSha256AndStatusOrderByIdAsc(
@@ -446,6 +473,24 @@ public class ConnectorPolicyService {
             return CheckBoundary.NOT_CHECK;
         }
         return openTool != null && directed(origin, openTool) ? CheckBoundary.DIRECTED_WRITE : CheckBoundary.VIEW_ONLY;
+    }
+
+
+    /** 되살린 대상에 쓰려는 호출의 거절이다. 겹치지 않으면 빈 값이다. 되살린 기록을 읽지 못하면 쓰지 않는다. */
+    private Optional<ConnectorPolicyAnswer> restoredRefusal(Long userId, ConnectorManifest manifest, ToolPolicy policy, String argsJson) {
+        RestoredCheck restored;
+        try {
+            restored = restoredTargets.among(userId, manifest, policy.scheduledWrite(), argsJson);
+        } catch (RuntimeException ex) {
+            log.warn("되살린 기록을 읽지 못해 쓰지 않았다 connector={} kind={}", manifest.id(), ex.getClass().getSimpleName());
+            restored = RestoredCheck.UNREADABLE_CALL;
+        }
+        if (!restored.readable()) {
+            ToolFailureText message = restored.unreadableRecord() ? RESTORED_RECORD_UNREADABLE_MESSAGE : RESTORED_UNREADABLE_MESSAGE;
+            return Optional.of(ConnectorPolicyAnswer.blocked(message.text(), RESTORED_UNREADABLE_NOTE));
+        }
+        return Optional.of(restored.restored()).filter(ids -> !ids.isEmpty()).map(ids -> ConnectorPolicyAnswer.blocked(ToolFailureText.alternative(
+            "사용자가 되살린 대상이 섞여 있어 하나도 쓰지 않았다. 되살린 번호: " + String.join(", ", ids), SKIP_RESTORED_NEXT).text(), RESTORED_NOTE));
     }
 
 

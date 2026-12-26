@@ -157,7 +157,7 @@ export function MessageList({
     .filter((use) => tailIds.has(use.executionId))
     .map((use) => `${use.executionId}:${use.memoryId}`)
     .join(",");
-  const tailVersion = `${tail.map((turn) => `${turn.id}:${turn.content.length}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}:${queuedItems.map((item) => item.id).join(",")}`;
+  const tailVersion = `${tail.map((turn) => `${turn.id}:${turn.content.length}:${turn.runWrites?.length ?? 0}`).join("|")}:${sending}:${activity?.items.length}:${turnError}:${capturesVersion}:${usesVersion}:${outgoing?.items.map((item) => `${item.key}:${item.status}`).join("|")}:${liveDelegations.map((line) => `${line.executionId}:${line.status}`).join("|")}:${liveImages.length}:${tasksVersion}:${queuedItems.map((item) => item.id).join(",")}`;
   const pendingImages = unboundLiveImages(liveImages, turns);
   const hasLiveActivity = activity !== null && activity.items.length > 0;
   // 답이 아직 없으면 기다림 점이나 진행 중 블록이 비서 줄 하나에 들어온다. 답이 흘러나오면 그 답의 줄이 블록을 받는다.
