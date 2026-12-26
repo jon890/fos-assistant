@@ -63,8 +63,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 꺼진 사용자의 데이터는 관리자가 예약하고 30일 뒤에 지운다 | Accepted |
 | [ADR-20261103 / memory-encryption](ADR-20261103-memory-encryption.md) | 모든 기억의 제목과 본문을 주인의 데이터 key 로 암호화하고, 그룹 key 를 `user_data_key` 의 줄로 둔다 | Accepted. [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) 에 그룹 데이터 key 를 더한다. 남긴 평문 해시는 [ADR-20261103 / memory-sensitivity-removal](../../../docs/adr/ADR-20261103-memory-sensitivity-removal.md) 이 HMAC 으로 바꾼다. 서비스 공용 범위의 평문은 [ADR-20261204 / task-knowledge](../../../docs/adr/ADR-20261204-task-knowledge.md) 가 둔다 |
 | [ADR-20261120 / agent-service-writes](ADR-20261120-agent-service-writes.md) | 에이전트는 되돌릴 수 있는 서비스 쓰기를 바로 하고 지우기는 승인 카드로 미루며, 사람이 없는 실행에도 같게 연다 | Accepted. ADR-082 의 살펴보기 쓰기 스위치를 서비스 쓰기 도구에도 쓴다 |
-| [ADR-20261201 / browser-approval-wake](ADR-20261201-browser-approval-wake.md) | 사람이 연 흐름에서 승인한 브라우저 승인 카드의 결과는 자동 turn 으로 전하고, 그 승인이 연속 상한을 새로 센다 | Accepted. ADR-040 의 「연속 상한」 행에 승인 때 새로 세는 계기를 더한다 |
-| [ADR-20261201 / browser-write-approval](ADR-20261201-browser-write-approval.md) | "내 브라우저" 범용 도구는 쓰기 단계만 승인 카드로 받고, 쓰기인지는 요소의 성질로 정한다 | Accepted. [ADR-20261128 / agent-browser](../../../docs/adr/ADR-20261128-agent-browser.md) 의 "탭이나 화면을 바꾸는 동작은 늘 승인 카드" 와 ADR-080 의 브라우저 예외를 일부 대체한다. 아직 구현하지 않았다 |
 | [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) | models.dev 가격표는 Control Plane 이 하루 한 번 받아 쓸 수 있는 디렉터리의 파일로 바꾼다 | Accepted. ADR-004 의 「배포할 때 복사해 읽기 전용으로 붙인다」 를 대체한다 |
 | [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) | 최상위 패키지는 아래에서 위로 한 방향 순서를 따르고 거꾸로 가는 의존은 이동이나 port 로 끊는다 | Accepted |
 | [ADR-20261202 / table-drop-steps](ADR-20261202-table-drop-steps.md) | 테이블과 컬럼은 코드 PR, 배포 확인, DROP PR 순서로 나눠 지운다 | Accepted. 지우는 순서는 2026-12-24 사용자 결정이 대체해 한 PR 에서 지운다 |
@@ -79,7 +77,6 @@ Control Plane(`backend/`) 한 층의 코드가 지키는 결정이다.
 | [ADR-20261204 / media-observation-retention](ADR-20261204-media-observation-retention.md) | 사진 관찰은 원본 첨부의 수명을 따른다 | Accepted |
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 저장 요청마다 불변 revision으로 남긴다 | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | Accepted. [ADR-20261204 / agent-boundary](../../../docs/adr/ADR-20261204-agent-boundary.md) 의 "Control Plane 은 workflow engine 이 되지 않는다" 를 부분 대체한다. 일을 만드는 도구는 아직 켜지 않았다 |
-| [ADR-20261205 / browser-turn](ADR-20261205-browser-turn.md) | 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | Accepted. [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) 의 4자리에 브라우저 대기를 세지 않는 상태를 더한다. 로그인 5분과 "사람은 줄 밖" 은 [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md) 가 개정한다 |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | Accepted. ADR-026 을 맡은 실행에서 부분 대체한다. 질문 저장과 이어 가기는 구현했고 질문을 올리는 도구는 아직 켜지 않았다 |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 맡길 일 탭의 비서 제안은 살펴보기 계기 하나의 읽기 실행이 만들어 그 줄의 봉인 칸에 두고, 숨김과 시작은 근거 해시의 판단 피드백 사건으로 둔다 | Accepted. 설정을 켜는 화면은 아직 구현하지 않았다 |

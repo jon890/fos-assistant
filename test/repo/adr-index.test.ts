@@ -13,6 +13,7 @@ const ADR_DIRECTORIES = [
   "backend/docs/adr",
   "web/docs/adr",
   "hermes/docs/adr",
+  "browser-image/docs/adr",
   "connectors/career/docs/adr",
   "connectors/gmail/docs/adr",
   "connectors/google-calendar/docs/adr",

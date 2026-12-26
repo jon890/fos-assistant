@@ -21,7 +21,7 @@
 
 ## 책임과 경계
 
-1번과 2번은 웹이 대부분이다. 넘기기의 계약([ADR-20261111 / connector-handoff](../../../adr/ADR-20261111-connector-handoff.md)), 주인 판정과 가져오기와 돌려주기([브라우저 잠금 설계](../browser-lock/design.md)), 화면 중계와 입력(`GET /api/v1/browser/screen`, `POST /api/v1/browser/screen/input`)은 그대로다.
+1번과 2번은 웹이 대부분이다. 넘기기의 계약([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md)), 주인 판정과 가져오기와 돌려주기([브라우저 잠금 설계](../browser-lock/design.md)), 화면 중계와 입력(`GET /api/v1/browser/screen`, `POST /api/v1/browser/screen/input`)은 그대로다.
 
 | 자리 | 책임 |
 | --- | --- |
@@ -84,7 +84,7 @@ type ScreenBarContext = {
 
 ### 오른쪽 영역과 전체 화면
 
-결정과 까닭은 [ADR-20261222 / handoff-side-panel](../../../../web/docs/adr/ADR-20261222-handoff-side-panel.md) 가 갖는다.
+결정과 까닭은 [넘겨받은 화면의 규칙](README.md#정한-규칙) 이 갖는다.
 
 - `ScreenStage` 는 `createPortal` 로 `body` 에 그린다. 조상의 움직임 효과에 `fixed` 가 갇히지 않는다. React 트리의 자리는 카드 안 그대로라 상태와 사건은 지금처럼 흐른다
 - 1024px 이상의 오른쪽 꼴은 덮개에 `data-screen-side` 를 달고, `globals.css` 가 `[data-chat-root]` 에 같은 폭(`--screen-side-width`)의 여백을 줘 대화를 비켜 놓는다
@@ -296,7 +296,7 @@ plan 이 볼 항목(재검 verify 의 비차단 지적):
 | [브라우저 화면 하나 설계](../browser-single-screen/design.md) | "원격 화면" 의 끝 묻기와 도구 줄 줄에 이 설계를 가리키는 개정 문장 | 이 설계 PR |
 | [사용자 브라우저 흐름](../user-browser/flow.md) | "대화 위 화면" 과 "로그인 화면" 을 새 꼴로 | 1번, 2번 |
 | [대화 안 로그인 흐름](../in-chat-login/flow.md), [브라우저 잠금 흐름](../browser-lock/flow.md) | 로그인 화면의 단추, 띠가 얇은 줄로 옮긴 것 | 1번 |
-| [ADR-20261210 / handoff-stage](../../../../web/docs/adr/ADR-20261210-handoff-stage.md) | 새 웹 ADR 로 카드 자리 화면의 옛 결정을 대체한다(DECISION1) | 1번 |
+| [넘겨받은 화면의 규칙](README.md#정한-규칙) | 카드 자리 화면의 옛 결정을 대체한다(DECISION1). 처음에는 웹 ADR 로 두었다가 2026-12-26 에 기능 README 로 옮겼다 | 1번 |
 
 브라우저 영역 스펙(사용자 브라우저, 브라우저 잠금, 화면 하나, 함께 보기, 대화 안 로그인)의 고침 줄은 스펙 PR 이 이미 달았다. 그 본문의 개정 문장은 그 요구사항을 바꾸는 PR 이 단다.
 

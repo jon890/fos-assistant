@@ -42,7 +42,7 @@
 사용자 원칙(2026-12-01)은 「Control Plane 은 에이전트를 쓰고 관리하는 추상 영역, 구체 기능은 플러그인」 이다.
 그래서 Control Plane 과 범용 브라우저 코드에는 사이트 이름과 서비스 전용 지식을 두지 않는다.
 맡는 사이트와 결제 화면은 플러그인 선언이 갖고, 로그인 화면과 간편인증을 알아보는 기준은 비서 지침과 기존 폼 검사가 갖는다.
-브라우저 도구의 기본 차단 목록은 #1089 에서 없앴고, 민감한 화면 조작을 기존 카드로 보내는 지침도 들어갔다. PR7 은 결제와 증권 주문을 사람에게 넘기고 다른 화면 조작은 바로 실행하도록 지침을 바꾼다. PR6 이 없애는 것은 관리자와 로그인에 남은 목록이다. [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md#2026-12-02-개정)
+브라우저 도구의 기본 차단 목록은 #1089 에서 없앴고, 민감한 화면 조작을 기존 카드로 보내는 지침도 들어갔다. PR7 은 결제와 증권 주문을 사람에게 넘기고 다른 화면 조작은 바로 실행하도록 지침을 바꾼다. PR6 이 없애는 것은 관리자와 로그인에 남은 목록이다. [에이전트의 내 브라우저 조작의 정한 규칙](../../browser/agent-browser/README.md#정한-규칙)
 
 로그인 설계의 이름표(`LoginSites`)는 사이트 이름이 Control Plane 에 남는 하나뿐인 자리다. 스펙 DECISION40 이 이름을, DECISION64 가 "끊기" 의 쿠키 범위(서비스 도메인)를 이 표 한곳에 두기로 정했다. 막거나 허용하는 판정에는 쓰지 않는다. rule-65 의 예외 목록에 이 표가 들었는지 PR3 이 확인하고 없으면 더한다.
 
@@ -771,9 +771,9 @@ PR2 전반은 `ServiceConceptsInstructions` 와 `service-concepts.json` 의 `con
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 스펙 DECISION3, DECISION10, DECISION11, DECISION12, 설계 DECISION8 | architecture | PR2 에서 루트 `docs/adr/` 에 새 ADR 을 쓴다. 플러그인이 맡는 사이트로는 브라우저 도구가 가지 않고 Control Plane 이 플러그인으로 보낸다. [ADR-20261129 / plugin-safety-boundary](../../../adr/ADR-20261129-plugin-safety-boundary.md) 와 링크한다 | 플러그인 README 의 「assistant.json」, 이 문서의 「PR2 맡는 사이트」 |
-| 스펙 DECISION5, DECISION36, 설계 DECISION1 | security-policy | PR1 에서 [ADR-20261128 / agent-browser](../../../adr/ADR-20261128-agent-browser.md) 에 개정 줄을 단다. 두 스위치가 모두 켜진 동안만 쓰는 결정은 그대로이고 사용자 스위치의 처음 값과 자리만 바뀐다 | 이 문서의 「PR1 브라우저 준비」 |
-| 스펙 DECISION66, DECISION68, DECISION79, DECISION80, 설계 DECISION10 | security-policy | PR6 에서 [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md)과 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 남은 목록을 걷는 개정 줄을 단다 | 이 문서의 PR6 절 |
-| 스펙 DECISION84, DECISION96 | security-policy | PR7 에서 [브라우저 결정 기록](../../../adr/ADR-20261128-agent-browser.md)과 [플러그인 안전 경계](../../../adr/ADR-20261129-plugin-safety-boundary.md)를 개정한다. 복호화 기록은 PR2 전반에서 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 적는다 | 이 문서의 PR2 저장한 로그인 꺼내기 기록과 PR7 절 |
-| 스펙 DECISION86 부터 DECISION93, DECISION103, 설계 DECISION6, DECISION7, DECISION11, DECISION16 부터 DECISION20 | architecture | 비서가 판단하고 서버가 값을 넣는 구조는 [ADR-20261223 / assistant-login-loop](../../../adr/ADR-20261223-assistant-login-loop.md), 본인 정보를 사람마다 한 줄로 두는 결정은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-23 개정 줄 | "PR9 본인 정보 한 벌과 인증 요청" 절 |
+| 스펙 DECISION5, DECISION36, 설계 DECISION1 | security-policy | PR1 에서 [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md) 에 개정 줄을 단다. 두 스위치가 모두 켜진 동안만 쓰는 결정은 그대로이고 사용자 스위치의 처음 값과 자리만 바뀐다 | 이 문서의 「PR1 브라우저 준비」 |
+| 스펙 DECISION66, DECISION68, DECISION79, DECISION80, 설계 DECISION10 | security-policy | PR6 에서 [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)과 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 남은 목록을 걷는 개정 줄을 단다 | 이 문서의 PR6 절 |
+| 스펙 DECISION84, DECISION96 | security-policy | PR7 에서 [브라우저 결정 기록](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md)과 [플러그인 안전 경계](../../../adr/ADR-20261129-plugin-safety-boundary.md)를 개정한다. 복호화 기록은 PR2 전반에서 [로그인 정보 보관 결정](../../../adr/ADR-20261201-saved-login.md)에 적는다 | 이 문서의 PR2 저장한 로그인 꺼내기 기록과 PR7 절 |
+| 스펙 DECISION86 부터 DECISION93, DECISION103, 설계 DECISION6, DECISION7, DECISION11, DECISION16 부터 DECISION20 | architecture | 비서가 판단하고 서버가 값을 넣는 구조는 [ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md), 본인 정보를 사람마다 한 줄로 두는 결정은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-23 개정 줄 | "PR9 본인 정보 한 벌과 인증 요청" 절 |
 | 설계 DECISION2, DECISION3, DECISION4, DECISION13 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
 | 스펙 DECISION9, DECISION27, DECISION44 | 필요 없음 | 화면 배치라 스펙과 바뀐 기능 문서가 갖는다 | 스펙 REQ9 부터 REQ11, REQ13 |

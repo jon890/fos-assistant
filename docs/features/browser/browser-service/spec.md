@@ -71,7 +71,7 @@ Control Plane 에 남는 것은 아래다.
 - 플러그인이 브라우저에서 할 수 있는 일을 지금보다 좁히는 일(DECISION6).
 - 서비스 동작 기록을 관리자 화면에 보이는 일(DECISION12).
 - 비서 실행 쪽(Hermes)이 서비스를 직접 부르는 길. 만들지 않는다(DECISION2).
-- 브라우저를 띄우는 방식(가상 디스플레이, 실행 인자, 식별). [ADR-20261207 / browser-image-headful](../../../adr/ADR-20261207-browser-image-headful.md) 그대로다.
+- 브라우저를 띄우는 방식(가상 디스플레이, 실행 인자, 식별). [ADR-20261207 / browser-image-headful](../../../../browser-image/docs/adr/ADR-20261207-browser-image-headful.md) 그대로다.
 
 ## 요구사항과 인수 조건
 
@@ -137,4 +137,4 @@ Control Plane 에 남는 것은 아래다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION2, DECISION5, DECISION6, DECISION7, DECISION10, DECISION11, DECISION13, DECISION14, DECISION15, DECISION26, DECISION27, DECISION28, DECISION30 | architecture | [ADR-20261209 / browser-service](../../../adr/ADR-20261209-browser-service.md) | 이 스펙 |
+| DECISION2, DECISION5, DECISION6, DECISION7, DECISION10, DECISION11, DECISION13, DECISION14, DECISION15, DECISION26, DECISION27, DECISION28, DECISION30 | architecture | [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) | 이 스펙 |
