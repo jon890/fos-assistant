@@ -125,6 +125,33 @@ test("plugin 의 테스트만 바뀌면 gateway 입력이 그대로이고, 테�
   }
 });
 
+test("플러그인 문서만 바뀌면 gateway 입력이 그대로이고, 플러그인 코드가 바뀌면 달라진다", (t) => {
+  const { dir, commit } = gitRepo(t);
+  commit("connectors/package.ts", "a\n");
+  const value = gatewayInputs(dir, commit("connectors/gmail/a.ts", "a\n"));
+
+  // 여러 플러그인에 걸친 결정과 플러그인마다의 결정은 설치 묶음에 들어가지 않는다.
+  for (const [file, text] of [
+    ["connectors/docs/adr/INDEX.md", "a\n"],
+    ["connectors/docs/adr/INDEX.md", "b\n"],
+    ["connectors/gmail/docs/adr/INDEX.md", "a\n"],
+    ["connectors/only-docs/docs/adr/INDEX.md", "a\n"],
+  ] as const)
+    assert.equal(gatewayInputs(dir, commit(file, text)), value, file);
+
+  // 더 깊은 docs/ 는 제품 파일일 수 있어 빼지 않는다.
+  let before = value;
+  for (const file of [
+    "connectors/package.ts",
+    "connectors/gmail/a.ts",
+    "connectors/gmail/skills/docs/SKILL.md",
+  ]) {
+    const after = gatewayInputs(dir, commit(file, "changed\n"));
+    assert.notEqual(after, before, file);
+    before = after;
+  }
+});
+
 test("지금 저장소에는 gateway 입력 경로가 모두 있다", () => {
   for (const entry of [
     "hermes/plugins",
