@@ -11,23 +11,23 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 
 | 식별자 | 제목 | 결론 | 상태 |
 | --- | --- | --- | --- |
-| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 에이전트마다 Hermes profile 을 나누고 AI 계정은 가족이 함께 쓴다 | - | Accepted |
+| [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 에이전트마다 Hermes profile 을 나누고 AI 계정은 가족이 함께 쓴다 | 대화, 성격, 스킬은 profile 로 나눈다. | Accepted |
 | [ADR-003](ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md) | Memory 권한은 요청자가 볼 수 있는 항목만 주입해 강제한다 | - | Accepted |
 | [ADR-008](ADR-008-스트리밍은-보여주기용이고-저장은-실행-결과로-한다.md) | 화면에는 답을 실시간으로 흘리고, 저장은 실행이 끝난 뒤 받은 온전한 답으로 한다 | 스트림으로 받은 조각은 화면에만 쓰고, 데이터베이스에는 실행 결과 조회가 준 답을 남긴다. | Accepted |
 | [ADR-011](ADR-011-실행은-시작할-때-기록하고-끝날-때-갱신한다.md) | 실행 기록은 실행을 시작할 때 만들고, 끝나면 같은 줄을 고친다 | `agent_execution` 한 줄을 시작할 때 `RUNNING` 으로 만들고, 끝나면 그 줄의 상태를 바꾼다. | Accepted |
 | [ADR-012](ADR-012-memory-는-사람이-승인한-것만-남는다.md) | Memory 는 사람이 승인한 것만 남는다 | - | Accepted |
 | [ADR-013](ADR-013-실행-사건은-우리-모델로-정규화해-저장한다.md) | Hermes 가 보내는 실행 사건은 우리가 정한 사건으로 바꿔 저장한다 | Hermes 의 스트림 사건을 `execution_event` 로 옮겨 적고, 필요한 칸만 고른다. | Accepted |
 | [ADR-015](ADR-015-memory-는-항상-넣는-층과-제목만-넣는-층으로-나눠-실행에-주입한다.md) | Memory 는 항상 넣는 층과 제목만 넣는 층으로 나눠 실행에 주입한다 | - | Accepted |
-| [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사람을 더하는 일은 Control Plane 이 Hermes 를 HTTP 로 불러 끝까지 한다 | - | Accepted |
+| [ADR-018](ADR-018-사용자-추가는-control-plane-이-끝까지-한다.md) | 사람을 더하는 일은 Control Plane 이 Hermes 를 HTTP 로 불러 끝까지 한다 | 관리자가 화면에서 사람을 더하면 Control Plane 이 허용 목록과 Hermes profile, key 를 함께 만든다. | Accepted |
 | [ADR-019](ADR-019-페르소나는-hermes-가-갖고-control-plane-은-화면만-준다.md) | 에이전트의 성격은 Hermes 의 SOUL.md 에만 두고 데이터베이스에 사본을 두지 않는다 | 성격 본문의 원본은 그 profile 의 `SOUL.md` 하나다. | Accepted |
 | [ADR-028](ADR-028-결과물은-사용자의-대화-폴더에-mcp-도구로-쓴다.md) | 에이전트는 결과물을 MCP 도구로 맡기고 Control Plane 이 대화 폴더에 대신 쓴다 | 에이전트는 `artifact_write` 도구로 내용이나 사진 주소를 넘기고, Control Plane 이 대화 주인을 확인한 뒤 그 대화의 결과물 폴더에 쓴다. | Accepted |
 | [ADR-029](ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) | 에이전트 도구는 Control Plane 이 등급으로 판정하고 Hermes 설정 API 로 쓴다 | 누가 어떤 도구를 켤 수 있는지는 Control Plane 이 정하고, 고른 목록은 Hermes profile 설정에만 둔다. | Accepted |
 | [ADR-031](ADR-031-mcp-호출의-부모-실행은-profile-플러그인이-서명한-루트-session-으로-찾는다.md) | 어느 실행이 MCP 도구를 불렀는지는 profile plugin 이 서명한 값으로 찾는다 | `fos-ctx` plugin 이 MCP 도구의 인자에 대화 session 을 적고 서명한다. | Accepted |
-| [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 어느 profile 인지만 증명하고 사용자는 도구를 부른 실행에서 정한다 | - | Accepted |
+| [ADR-032](ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md) | MCP 토큰은 어느 profile 인지만 증명하고 사용자는 도구를 부른 실행에서 정한다 | 토큰으로 사용자를 정하지 않는다. | Accepted |
 | [ADR-034](ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) | 올린 스킬은 Control Plane 이 새 디렉터리에 쓰고 Hermes 는 읽기만 한다 | 스킬을 저장할 때마다 그 profile 의 스킬 전체를 새 버전 디렉터리에 쓰고, Hermes 설정이 새 디렉터리를 가리키게 바꾼다. | Accepted |
 | [ADR-035](ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) | 대화창의 스킬 커맨드는 Control Plane 이 해석해 Hermes 에 넘긴다 | 입력창 맨 앞의 `/<스킬 이름>` 은 Control Plane 이 알아보고, 그 스킬을 읽고 따르라는 문장으로 바꿔 Hermes 에 보낸다. | Accepted |
 | [ADR-037](ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md) | Hermes 하위 에이전트가 누구의 것인지는 만들 때 등록해 정한다 | Hermes 가 하위 에이전트를 만드는 순간 plugin 이 그 session 을 Control Plane 에 등록한다. | Accepted |
-| [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 맡긴 일의 결과는 정한 시간까지 기다려 같은 답에 주고 늦으면 다음 turn 을 열어 전한다 | - | Accepted |
+| [ADR-040](ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) | 맡긴 일의 결과는 정한 시간까지 기다려 같은 답에 주고 늦으면 다음 turn 을 열어 전한다 | 비서가 일을 맡기면 Control Plane 이 상한까지만 기다린다. | Accepted |
 | [ADR-047](ADR-047-도구-내용은-비밀값과-UUID를-가린-뒤-중계하고-저장한다.md) | 도구가 주고받은 내용은 비밀값과 식별자를 가린 뒤에만 저장하고 보낸다 | Hermes 의 도구 사건을 읽는 자리에서 바로 가린다. | Accepted |
 | [ADR-050](ADR-050-커넥터-쓰기는-control-plane-이-승인-줄을-저장하고-승인한-인자로-한-번만-실행한다.md) | 승인이 필요한 동작은 승인 줄로 저장하고, 승인한 인자 그대로 한 번만 실행한다 | 승인이 필요한 호출은 그 자리에서 막고 인자를 저장한다. | Accepted |
 | [ADR-052](ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-버전-출처를-가진다.md) | Memory 는 collection, 종류, 꺼내는 방식, 민감도, 버전, 출처를 가진다 | - | Accepted |
@@ -42,27 +42,27 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-093](ADR-093-문제-찾기는-살펴보기-결과의-문제-후보로-받고-control-plane-이-근거와-중복을-결정적으로-검사한다.md) | 문제 찾기는 살펴보기 결과의 문제 후보로 받고 Control Plane 이 근거와 중복을 결정적으로 검사한다 | - | Accepted |
 | [ADR-20261007 / background-tasks](ADR-20261007-background-tasks.md) | 요청 밖에서 도는 작업은 `BackgroundTasks` 하나로 띄운다 | Control Plane 이 HTTP 요청 밖에서 돌리는 작업은 모두 `BackgroundTasks` 빈으로 띄운다. | Accepted |
 | [ADR-20261007 / decision-feedback](ADR-20261007-decision-feedback.md) | 제안에 대한 사용자 반응은 고치지 않는 사건으로 덧붙이고, 원문은 복제하지 않는다 | 반응은 `decision_feedback_event` 표에 사건 하나씩 쌓는다. | Accepted |
-| [ADR-20261007 / live-properties](ADR-20261007-live-properties.md) | 실행 중에 쓰는 설정은 `LiveProperties` 로 그때그때 읽는다 | - | Accepted |
+| [ADR-20261007 / live-properties](ADR-20261007-live-properties.md) | 실행 중에 쓰는 설정은 `LiveProperties` 로 그때그때 읽는다 | 요청을 처리하면서 읽는 설정은 설정 객체를 직접 주입받지 않고 `LiveProperties<T>` 의 `current()` 로 읽는다. | Accepted |
 | [ADR-20261007 / test-context-base](ADR-20261007-test-context-base.md) | backend 통합 테스트는 Spring 컨텍스트 하나를 함께 쓴다 | 통합 테스트는 공통 주석 `@BackendIntegrationTest` 로 Spring 컨텍스트 하나를 함께 쓰고, 다른 것은 테스트마다 바꿔 끼운 뒤 되돌린다. | Accepted |
 | [ADR-20261008 / conversation-purge](ADR-20261008-conversation-purge.md) | 지운 대화는 화면에서 바로 숨기고, 본문은 정리 작업이 뒤이어 모두 지운다 | 정리 작업이 지운 대화의 메시지, 파일, 실행 본문, Hermes session 을 지우고 `conversation.purged_at` 을 적는다. | Accepted |
 | [ADR-20261008 / data-encryption](ADR-20261008-data-encryption.md) | 사용자 본문은 서버 KEK 로 감싼 사용자별 데이터 key 로 저장할 때 암호화하고, 대화 메시지부터 적용한다 | - | Accepted |
-| [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) | 지운 에이전트는 7일 뒤 정리 작업이 데이터베이스에서 지운다 | - | Accepted |
+| [ADR-20261009 / agent-purge](ADR-20261009-agent-purge.md) | 지운 에이전트는 7일 뒤 정리 작업이 데이터베이스에서 지운다 | 에이전트를 지우면 먼저 지운 시각만 적고, 7일이 지나면 정리 작업이 그 행과 설정을 지운다. | Accepted |
 | [ADR-20261009 / native-image-input](ADR-20261009-native-image-input.md) | 이번 메시지의 사진은 줄인 사본을 실행 입력에 직접 넣는다 | 사진을 올릴 때 줄인 JPEG 사본을 원본 옆에 만들고, 메시지를 보낼 때 그 사본을 `/v1/runs` 입력에 이미지로 넣는다. | Accepted |
-| [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다 | - | Accepted |
+| [ADR-20261010 / attachment-deletion-request](ADR-20261010-attachment-deletion-request.md) | 첨부 삭제 요청을 파일을 지우기 전에 먼저 저장한다 | 삭제 요청을 먼저 커밋해 접근을 막고, 원본과 사본을 지운 뒤 완료 시각을 따로 적는다. | Accepted |
 | [ADR-20261013 / financial-digest-key-rotation](ADR-20261013-financial-digest-key-rotation.md) | 금융 해시 key 를 바꾸면 이전 key 의 열린 줄이 끝날 때까지 금융을 닫는다 | 이전 key 로 만든 줄 가운데 끝나지 않은 것이 하나라도 있으면 금융의 준비, 승인, 전송을 모두 거절한다. | Accepted |
 | [ADR-20261015 / memory-eval-gate](ADR-20261015-memory-eval-gate.md) | 기억 선별을 바꾸기 전에 측정을 세 층으로 두고 조립 측정을 악화 금지 게이트로 건다 | - | Accepted |
 | [ADR-20261015 / memory-hybrid-selection](ADR-20261015-memory-hybrid-selection.md) | 색인 층은 매 turn 질문으로 키워드와 의미 점수를 섞어 고르고, 임베딩은 별도 서비스가 만든다 | - | Accepted |
 | [ADR-20261015 / package-layout](ADR-20261015-package-layout.md) | 기능은 하위 기능과 역할 두 축으로 나누고 관리자 전용 화면은 admin 으로 모은다 | - | Accepted |
 | [ADR-20261016 / jpa-auditing-base](ADR-20261016-jpa-auditing-base.md) | 저장한 시각은 자동으로 채우고, 일이 일어난 시각은 코드가 직접 넣는다 | 행을 저장하거나 고친 시각은 공통 부모 클래스가 JPA auditing 으로 채운다. | Accepted |
-| [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 꺼진 사용자의 데이터는 관리자가 예약하고 30일 뒤에 지운다 | - | Accepted |
+| [ADR-20261101 / user-purge](ADR-20261101-user-purge.md) | 꺼진 사용자의 데이터는 관리자가 예약하고 30일 뒤에 지운다 | 사용자를 끄는 것만으로는 아무것도 지우지 않는다. | Accepted |
 | [ADR-20261103 / memory-encryption](ADR-20261103-memory-encryption.md) | 모든 기억의 제목과 본문을 주인의 데이터 key 로 암호화하고, 그룹 key 를 `user_data_key` 의 줄로 둔다 | - | Accepted |
 | [ADR-20261201 / pricing-sync](ADR-20261201-pricing-sync.md) | 모델 가격표는 Control Plane 이 하루 한 번 받아 파일로 바꿔 둔다 | Control Plane 의 예약 작업이 `https://models.dev/api.json` 을 받아 가격표 파일을 바꾼다. | Accepted |
 | [ADR-20261202 / package-layer-direction](ADR-20261202-package-layer-direction.md) | 최상위 패키지는 정해진 한 방향으로만 서로를 쓴다 | backend 의 최상위 패키지에 아래에서 위로 순서를 정하고, 아래 패키지는 위 패키지를 쓰지 않는다. | Accepted |
 | [ADR-20261203 / deploy-intake](ADR-20261203-deploy-intake.md) | 배포 중 새 실행을 막는 상태는 DB 에 두고, 실행을 시작하는 자리에서 막는다 | 배포가 시작되면 새 Hermes 실행을 잠깐 받지 않고, 그 상태를 DB 의 한 줄로 남긴다. | Accepted |
 | [ADR-20261203 / quality-run-slot](ADR-20261203-quality-run-slot.md) | 시나리오 확인과 묶음 평가는 설치 전체에서 한 번에 하나만 돌고, 그 자리를 데이터베이스에 적는다 | 실행 자리 하나를 `quality_run` 의 유일 제약으로 지킨다. | Accepted |
 | [ADR-20261204 / finished-work](ADR-20261204-finished-work.md) | 완료한 일은 따로 저장하지 않고, 이미 있는 네 기록을 읽을 때마다 모은다 | 닫은 할 일, 맡긴 일 카드, 끝난 승인, 비서의 쓰기 기록을 요청마다 읽어 한 목록으로 만든다. | Accepted |
-| [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | - | Accepted |
-| [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | - | Accepted |
+| [ADR-20261204 / media-observation-body-encryption](ADR-20261204-media-observation-body-encryption.md) | 사진 관찰 본문은 암호화에 성공했을 때만 저장한다 | 사진 관찰 본문은 사용자별 데이터 key 로 암호화하고, 암호화하지 못하면 저장 전체를 되돌린다. | Accepted |
+| [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | 관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다. | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | - | Accepted |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 실행은 MCP 도구로 질문을 올리고 실행을 끝내며, 답은 같은 session 의 다시 실행으로 받는다 | - | Accepted |
 | [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | - | Accepted |
