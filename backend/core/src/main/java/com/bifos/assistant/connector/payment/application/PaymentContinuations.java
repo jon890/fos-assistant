@@ -314,13 +314,14 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 서버가 완료를 확인한 결제의 사실이다. 확인하지 못했으면 null 이다. */
+    /** 서버가 완료를 확인한 결제의 사실이다. 누가 냈는지도 함께 적어, 결과를 전하는 비서가 비서의 결제를 하지 않은 일로 전하지 않게 한다. 확인하지 못했으면 null 이다. */
     private static String confirmedText(PaymentFlow flow) {
-        return switch (flow.phase()) {
+        String fact = switch (flow.phase()) {
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             default -> null;
         };
+        return fact == null || flow.settlement() == null ? fact : fact + " " + flow.settlement().fact();
     }
 
 
@@ -431,8 +432,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case CHECKING, WRAPPING -> "사용자가 결제를 마쳤다고 했고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
-            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
+            case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
             case TODO_DONE, STOPPED -> endedText(flow);
             default -> null;
         };
@@ -443,8 +443,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         return switch (flow.phase()) {
             case LOOKUP -> "결제 화면이 만료돼 주문 내역을 확인하는 중이고 결제 결과를 아직 모른다. 다시 구매하지 않는다.";
             case UNKNOWN -> "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
-            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
+            case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
             default -> null;
         };
     }
@@ -456,8 +455,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         }
         Instant at = flow.stoppedAt() == null ? flow.choice().current().sentAt() : flow.stoppedAt();
         return Reason.of(at, flow, switch (flow.phase()) {
-            case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
-            case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
+            case DONE, PAYMENT_CONFIRMED -> confirmedText(flow);
             case UNKNOWN -> SUBMITTED_UNKNOWN;
             case TODO_DONE, STOPPED -> endedText(flow);
             case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;

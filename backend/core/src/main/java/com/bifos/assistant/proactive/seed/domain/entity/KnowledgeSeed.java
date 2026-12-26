@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.seed.domain;
+package com.bifos.assistant.proactive.seed.domain.entity;
 
 import com.bifos.assistant.proactive.seed.domain.type.KnowledgeSeedState;
 import jakarta.persistence.Column;

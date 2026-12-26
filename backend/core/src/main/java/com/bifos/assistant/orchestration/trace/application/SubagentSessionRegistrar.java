@@ -5,7 +5,7 @@ import com.bifos.assistant.orchestration.trace.application.dto.SubagentRegistrat
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
-import com.bifos.assistant.orchestration.trace.domain.HermesSessionBinding;
+import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.orchestration.trace.infra.SubagentResultTexts;
 import com.bifos.assistant.shared.error.ApiException;
