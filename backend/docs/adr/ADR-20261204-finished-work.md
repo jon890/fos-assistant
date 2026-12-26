@@ -11,6 +11,7 @@
 
 - **저장하지 않는다**: 새 표도 사건도 만들지 않는다. 원본을 고치면 목록도 바로 바뀐다.
 - **같은 계산을 쓴다**: 맡긴 일의 상태는 대화의 카드가 쓰는 계산을 그대로 부른다.
+- **부탁한 말도 요청마다 읽는다**: "비서가 한 일" 줄은 그 쓰기를 한 답의 첫 문장과 부탁한 말을 함께 보인다. 주인의 지우지 않은 대화에서만 읽는다.
 - **기간으로 끊는다**: 최근 7일을 읽고, 더 볼 때 앞의 7일씩 거슬러 읽는다.
 - **의존 방향**: `finishedwork` 가 원본 기능을 읽고, 원본 기능은 `finishedwork` 를 모른다.
 - **기다리는 일은 뺀다**: 사람의 확인을 기다리는 승인은 완료가 아니라 작업 보드의 대기 열이 보인다.
@@ -29,6 +30,6 @@
 ## 기록
 
 - **status**: `accepted`
-- 날짜: 2026-12-04. 앞의 7일을 더 읽는 것은 2026-12-07 에 더했다.
+- 날짜: 2026-12-04. 앞의 7일을 더 읽는 것은 2026-12-07, 답과 부탁한 말을 읽는 것은 2026-12-26 에 더했다.
 - 코드: `FinishedWorkService`, `FinishedItems`
-- 스펙과 설계: [할 일 화면 스펙](../../../docs/features/chat/todo-screen/spec.md), [설계](../../../docs/features/chat/todo-screen/design.md), [작업 트리 설계](../../../docs/features/agent/work-tree/design.md)
+- 스펙과 설계: [할 일 화면 스펙](../../../docs/features/chat/todo-screen/spec.md)(DECISION25), [설계](../../../docs/features/chat/todo-screen/design.md), [작업 트리 설계](../../../docs/features/agent/work-tree/design.md)
