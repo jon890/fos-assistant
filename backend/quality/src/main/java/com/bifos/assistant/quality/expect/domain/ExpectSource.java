@@ -53,6 +53,10 @@ public interface ExpectSource {
     KnowledgeLeft knowledgeLeft();
 
 
+    /** 준비한 기억과 그 대화가 저장하거나 고친 기억의 지금 종류다. */
+    SavedKinds savedKinds();
+
+
     /** 차례 동작 뒤의 상태다. 동작을 하지 않은 대화면 {@link EvalActionObservation#NONE} 이다. */
     EvalActionObservation actions();
 

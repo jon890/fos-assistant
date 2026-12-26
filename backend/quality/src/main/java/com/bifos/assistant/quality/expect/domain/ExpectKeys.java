@@ -121,6 +121,8 @@ public final class ExpectKeys {
         }.getType(), Map.of(), values -> Collections.unmodifiableMap(new LinkedHashMap<>(values))));
     /** 판정 때 평가 사용자에게 남은 그 사이트의 overlay 와, 그 대화가 남긴 주제 요령의 수. 저장된 줄에서 읽는다. */
     public static final ExpectKey<KnowledgeLeftExpect> KNOWLEDGE_LEFT = add(ExpectKey.value("knowledgeLeft", KnowledgeLeftExpect.class, null, value -> value));
+    /** 판정 때 그 대화가 저장하거나 고친 기억, 또는 준비한 기억({@code setup.memories}) 하나에 붙어 있어야 하는 종류와 없어야 하는 종류. */
+    public static final ExpectKey<SavedKindsExpect> SAVED_KINDS = add(ExpectKey.value("savedKinds", SavedKindsExpect.class, null, value -> value));
     /** 판정 때 평가 사용자 브라우저의 주인 이름({@code HUMAN}, {@code NONE} 등). */
     public static final ExpectKey<String> BROWSER_OWNER = add(ExpectKey.word("browserOwner"));
     /** {@code handoff-finish} 가 누른 부탁 카드가 닫혀 있어야 한다. */

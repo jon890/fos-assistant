@@ -23,6 +23,7 @@ public final class EvalActionTrail {
     private int worksBeforeAnswer;
     private UUID acknowledged;
     private final List<Long> prepared = new ArrayList<>();
+    private final List<Long> preparedMemories = new ArrayList<>();
     private Review review;
     private Long imported;
     private UUID finishedHandoff;
@@ -168,6 +169,17 @@ public final class EvalActionTrail {
     /** 마지막 동작 직전 그 대화의 실행 트리에 적힌 마지막 사건 번호다. 동작 뒤 도구 판정은 이 번호 뒤의 도구 사건을 본다. */
     public void acted(long lastEventId) {
         afterActionEvent = lastEventId;
+    }
+
+
+    /** 준비한 기억의 번호를 적은 순서로 더한다. 정리 후보가 고르는 개인 요령({@link #prepared})과 섞지 않는다. */
+    public void preparedMemory(Long id) {
+        preparedMemories.add(id);
+    }
+
+
+    public List<Long> preparedMemories() {
+        return List.copyOf(preparedMemories);
     }
 
 

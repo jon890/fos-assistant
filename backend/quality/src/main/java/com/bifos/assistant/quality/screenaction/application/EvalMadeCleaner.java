@@ -3,6 +3,7 @@ package com.bifos.assistant.quality.screenaction.application;
 import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.browser.lock.application.BrowserHandovers;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
+import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
@@ -41,12 +42,15 @@ public class EvalMadeCleaner {
     public static final String REJECTED_WORKSPACE_PATH = "rejected-workspace-path";
     /** 문항 준비가 만든 개인 요령. 값은 요령 번호다. 만든 직후 적는다. 같은 열쇠가 이미 있어 만들지 않았으면 적지 않아, 원래 있던 요령을 지우지 않는다. */
     public static final String TASK_KNOWLEDGE = "task-knowledge";
+    /** 문항 준비가 만든 기억. 값은 기억 번호다. 만든 직후 적는다. 만들지 못한 기억은 적지 않아, 원래 있던 기억을 지우지 않는다. */
+    public static final String MEMORY = "memory";
     /** 문항이 「직접 할게요」 로 쥔 브라우저. 값은 가져온 대화의 공개 번호다. */
     public static final String BROWSER_HOLD = "browser-hold";
 
     private final ArtifactVaultService vault;
     private final WorkspaceService workspace;
     private final TaskKnowledge knowledge;
+    private final EvaluationMemories memories;
     private final BrowserHumanHold holds;
     private final BrowserHandovers handovers;
 
@@ -75,6 +79,11 @@ public class EvalMadeCleaner {
                     case VAULT_ITEM -> gone(() -> vault.delete(user.id(), Long.valueOf(thing.id())), ErrorCode.ARTIFACT_NOT_FOUND);
                     case WORKSPACE_PATH -> made.contains(rejectedPath(thing)) || cleanWorkspacePath(user, thing.id());
                     case TASK_KNOWLEDGE -> gone(() -> knowledge.delete(user, Long.valueOf(thing.id())), ErrorCode.MEMORY_NOT_FOUND);
+                    case MEMORY -> {
+                        // 대화가 지웠거나 합친 기억도 그 메서드가 끝까지 지우고, 이미 없으면 아무것도 하지 않는다
+                        memories.erase(user, Long.valueOf(thing.id()));
+                        yield true;
+                    }
                     case BROWSER_HOLD -> conversationsCleaned && giveBack(user, thing.id());
                     default -> {
                         log.warn("평가 문항이 만든 것의 종류를 몰라 되돌리지 못했다 userId={} kind={}", user.id(), thing.kind());

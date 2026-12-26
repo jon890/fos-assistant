@@ -14,6 +14,7 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRe
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
 import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
+import com.bifos.assistant.memory.evaluation.application.EvaluationMemories;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
@@ -841,6 +842,18 @@ class ArchitectureRulesTest {
                 .should()
                 .callMethod(TaskKnowledge.class, "prepareForEvaluation", CurrentUser.class, String.class, String.class, String.class)
                 .because("평가 문항 준비만 사용자의 되돌리기 목록에 남지 않는 개인 요령을 만든다")
+                .check(mainClasses);
+        }
+
+
+        @Test
+        @DisplayName("되돌리기 기록 없이 기억을 만들고 지우는 준비 서비스는 평가의 화면 동작 패키지만 쓴다")
+        void onlyScreenActionsPrepareMemories() {
+            noClasses().that()
+                .resideOutsideOfPackages("com.bifos.assistant.quality.screenaction..", "com.bifos.assistant.memory.evaluation..")
+                .should()
+                .dependOnClassesThat().belongToAnyOf(EvaluationMemories.class)
+                .because("평가 문항 준비만 사용자의 되돌리기 목록에 남지 않는 기억을 만들고 지운다")
                 .check(mainClasses);
         }
     }

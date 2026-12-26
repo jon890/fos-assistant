@@ -1,12 +1,15 @@
 package com.bifos.assistant.quality.screenaction.application;
 
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.chat.artifact.domain.VaultFileType;
+import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.memory.domain.MemorySecrets;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalTaskKnowledgeSetup;
 import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
@@ -108,7 +111,7 @@ public class EvalActionChecks {
 
     /**
      * 준비할 개인 요령은 비서의 작업 지식 쓰기 도구와 같은 모양을 지키고, 비밀값이 없으며, 서로 겹치지 않는다. 사이트 이름도 구역 이름과 같은 모양이어야 열쇠에서 사이트를
-     * 다시 읽을 수 있다. overlay 줄의 크기는 설정값이라 준비할 때 본다.
+     * 다시 읽을 수 있다. overlay 줄의 크기는 설정값이라 준비할 때 본다. 준비할 기억도 비서의 기억 도구와 같은 길이를 지키고 제목이 겹치지 않는다.
      */
     public void setup(String name, EvalQuestion question) {
         Set<String> keys = new HashSet<>();
@@ -118,6 +121,19 @@ public class EvalActionChecks {
                 throw invalid(name, "question " + question.id() + " prepares task knowledge that the write tool would refuse or repeats a key");
             }
         }
+        Set<String> titles = new HashSet<>();
+        for (EvalMemorySetup item : question.setup().memories()) {
+            if (!memory(item) || !titles.add(item.title())) {
+                throw invalid(name, "question " + question.id() + " prepares a memory that the memory tool would refuse or repeats a title");
+            }
+        }
+    }
+
+
+    /** 그룹이 바꾼 영역 목록은 준비할 때 다시 본다. 개인 지식 영역은 기억 항목을 두지 않아 기본 목록에 없다. */
+    private static boolean memory(EvalMemorySetup item) {
+        return filled(item.title(), McpMemoryRemember.MEMORY_TITLE_MAX) && filled(item.content(), McpMemoryRemember.MEMORY_CONTENT_MAX)
+            && item.collection() != null && MemoryCollection.DEFAULT_KEYS.contains(item.collection()) && !MemorySecrets.present(item.title(), item.content());
     }
 
 
