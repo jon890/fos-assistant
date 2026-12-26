@@ -1,40 +1,12 @@
 import { fetchWithRetry, readFailure } from "../../core/runtime/retry.ts";
 import { RESPONSE_MAX_BYTES, TOKEN_PATTERN } from "./constants.ts";
+import { readBounded } from "../../core/connector/service-call.ts";
 import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { GithubError } from "./errors.ts";
 import {
   clearProxyEnvironment,
   type Env,
 } from "../../core/runtime/mcp-runtime.ts";
-
-/** 응답 본문을 상한까지만 읽는다. 넘으면 `RangeError` 다. */
-export async function bounded(response: Response): Promise<Uint8Array> {
-  const length = Number(response.headers.get("content-length") ?? 0);
-  if (Number.isFinite(length) && length > RESPONSE_MAX_BYTES)
-    throw new RangeError("too_large");
-  if (!response.body) return new Uint8Array();
-  const reader = response.body.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const next = await reader.read();
-      if (next.done) break;
-      total += next.value.byteLength;
-      if (total > RESPONSE_MAX_BYTES) throw new RangeError("too_large");
-      parts.push(next.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const result = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    result.set(part, offset);
-    offset += part.byteLength;
-  }
-  return result;
-}
 
 /**
  * 지금 쓸 토큰을 읽는다. 단추로 만든 연결은 실행기가 넣은 토큰 통로 주소에서 받고, 직접 입력한 연결은 token 칸을 쓴다.
@@ -93,14 +65,13 @@ export async function readToken(
         ? "GITHUB_UNAUTHORIZED"
         : "GITHUB_UNAVAILABLE",
       { stage: "token", status: String(response.status), reason: "passage" },
-      false,
-      readFailure("GET", response),
+      { retry: readFailure("GET", response) },
     );
   }
   let value: unknown;
   try {
     value = JSON.parse(
-      new TextDecoder().decode(await bounded(response)),
+      new TextDecoder().decode(await readBounded(response, RESPONSE_MAX_BYTES)),
     )?.access_token;
   } catch (error) {
     throw new GithubError("GITHUB_UNAVAILABLE", {
