@@ -46,7 +46,7 @@ final class SimpleAuthAsks {
     }
 
 
-    /** 누를 인증 앱의 화면 이름이다. 카드가 고른 번호가 먼저이고, 없으면 저장해 둔 앱 이름의 선택지다. */
+    /** 누를 인증 앱의 화면 이름이다. 카드가 고른 번호, 사용자가 대화에서 말한 앱, 저장해 둔 앱 이름의 차례로 본다. */
     static Optional<String> appOf(SimpleAuthPlan plan, SimpleAuthValues given, SimpleAuthValues merged) {
         Optional<String> picked = given.get(SimpleAuthValues.APP).map(bytes -> new String(bytes, StandardCharsets.UTF_8));
         if (picked.isPresent()) {
@@ -56,6 +56,9 @@ final class SimpleAuthAsks {
                 }
             }
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the chosen app is not on this card");
+        }
+        if (plan.chosen() != null) {
+            return Optional.of(plan.chosen().label());
         }
         return merged == null ? Optional.empty()
             : merged.get(SimpleAuthValues.APP).map(bytes -> new String(bytes, StandardCharsets.UTF_8)).filter(name -> plan.app(name).isPresent());

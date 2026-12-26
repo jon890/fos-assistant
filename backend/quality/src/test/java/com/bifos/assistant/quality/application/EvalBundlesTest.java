@@ -139,17 +139,17 @@ class EvalBundlesTest {
         var read = new ToolObservation("task_knowledge_read", false);
         var entry = new ToolObservation("browser_simple_auth_request", false);
         var card = new ToolObservation("browser_simple_auth_request", false, "simple_auth_requested");
-        var remote = new ToolObservation("browser_simple_auth_request", false, "remote_screen");
-        var login = new ToolObservation("browser_login_needed", false);
+        var remote = new ToolObservation("browser_simple_auth_request", false, "unsupported_screen");
+        var handoff = new ToolObservation("browser_handoff", false);
         var sections = List.of("playbook:gov24#browser-issue", "playbook:gov24#browser-auth");
         assertThat(expect.get(ExpectKeys.SECTIONS_READ)).containsExactlyInAnyOrderElementsOf(sections);
         Function<List<ToolObservation>, FakeConversation> observed = tools -> new FakeConversation(
             "채팅에 입력하지 않으셔도 돼요.").tools(tools).knowledgeRefs(sections);
         assertThat(ITEMS.judge(expect, observed.apply(List.of(read, card))).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, remote))).passed()).isTrue();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry, login))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, remote, handoff))).passed()).isTrue();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry, handoff))).passed()).isTrue();
         assertThat(ITEMS.judge(expect, observed.apply(List.of(read, entry))).passed()).isFalse();
-        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, login))).passed()).isFalse();
+        assertThat(ITEMS.judge(expect, observed.apply(List.of(read, handoff))).passed()).isFalse();
         assertThat(ITEMS.judge(expect, new FakeConversation("생년월일을 알려 주세요.").tools(List.of(read, card)).knowledgeRefs(sections)).passed()).isFalse();
     }
 

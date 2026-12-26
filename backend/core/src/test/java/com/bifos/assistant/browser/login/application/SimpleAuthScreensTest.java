@@ -4,7 +4,6 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthToggle;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
-import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -22,7 +21,6 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
-import com.bifos.assistant.browser.login.application.dto.SimpleAuthEntry;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
@@ -32,14 +30,12 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Objects;
-import java.util.function.BiFunction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,14 +68,10 @@ class SimpleAuthScreensTest {
     private final List<String> chosen = new ArrayList<>();
     private List<LoginScreenDigest.Element> elements = List.of();
     private List<String> keptRadios = List.of();
-    /** 누를 때마다 차례로 바뀔 화면이다. */
-    private final List<List<LoginScreenDigest.Element>> afterClicks = new ArrayList<>();
     private List<Integer> authFields;
     private String url = PAGE;
     private double origin = 1001;
     private List<String> agreeChanged = List.of();
-    /** 서버가 대신 누른 여는 항목이다. 열쇠는 누를 때의 문서 주소다. */
-    private final Map<String, SimpleAuthPlan.Target> pressedEntries = new HashMap<>();
     private SimpleAuthScreens screens;
 
 
@@ -131,7 +123,7 @@ class SimpleAuthScreensTest {
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
             new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, mock(SiteDisplayRefresh.class));
-        screens = new SimpleAuthScreens(driver, (userId, tab, at) -> Optional.ofNullable(pressedEntries.get(at)), reads, service);
+        screens = new SimpleAuthScreens(driver, reads, service);
         cdp.pages.add(new CdpTarget(TAB, "", PAGE));
         service.handler = this::answer;
     }
@@ -185,9 +177,6 @@ class SimpleAuthScreensTest {
 
 
     private Object authenticate(Map<String, Object> request) {
-        if (request.containsKey("entry") && !afterClicks.isEmpty()) {
-            elements = afterClicks.removeFirst();
-        }
         List<?> fields = (List<?>)request.get("fields");
         List<Object> picks = new ArrayList<>(fields);
         picks.add(request.get("app"));
@@ -266,85 +255,13 @@ class SimpleAuthScreensTest {
 
 
     @Test
-    @DisplayName("최상위의 여는 단추를 다시 눌러야 하는 끼워진 인증 화면은 원격 화면으로 넘긴다")
-    void usesRemoteWhenEmbeddedAppNeedsTopOpener() {
-        elements = simpleAuthPage();
-        embedElements();
-
-        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
-
-        pressedEntries.put(PAGE, new SimpleAuthPlan.Target(signature(button(9, "간편인증 열기")), "간편인증 열기"));
-        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
-        assertThat(service.calls).allMatch(call -> call.action() == BrowserLoginLink.Action.READ);
-    }
-
-
-    @Test
-    @DisplayName("비서가 앱, 칸, 요청 단추와 함께 끼워진 화면 안의 여는 항목을 적으면 잘못된 요청으로 거절하지 않고 원격 화면으로 넘긴다")
-    void usesRemoteWhenEntryIsEmbedded() {
-        elements = new ArrayList<>(simpleAuthPage());
-        elements.add(button(7, "간편인증 열기"));
-        embedElements();
-
-        SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(request().apps(), request().fields(), request().submit(), "e8"));
-
-        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
-        assertThat(verdict.reason()).isEqualTo("split_frames");
-    }
-
-
-    @Test
-    @DisplayName("끼워진 화면 안의 여는 항목은 서버가 대신 누르지 않게 빈 값으로 돌려준다")
-    void doesNotReadEmbeddedEntryToPress() {
-        elements = List.of(button(0, "아이디 로그인"), button(1, "간편인증"));
-        assertThat(screens.entry(browser(OWNER), TAB, "e2")).as("최상위").isPresent();
-
-        embedElements();
-
-        assertThat(screens.entry(browser(OWNER), TAB, "e2")).as("끼워진 화면").isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("비서가 짚은 여는 항목을 그 탭에서 읽어 주소와 서명, 화면 이름표로 바꾸고, 글자 칸이거나 화면에 없는 번호이거나 https 가 아닌 화면이면 빈 값이다")
-    void readsEntryToPress() {
-        elements = List.of(button(0, "아이디 로그인"), button(1, "간편인증"), input(2, "text", "검색", -1));
-
-        SimpleAuthEntry entry = screens.entry(browser(OWNER), TAB, "e2").orElseThrow();
-
-        assertThat(entry.url()).isEqualTo(PAGE);
-        assertThat(entry.target().label()).isEqualTo("간편인증");
-        assertThat(entry.target().signature()).matches("[0-9a-f]{64}");
-        assertThat(entry.toString()).doesNotContain("간편인증");
-        assertThat(screens.entry(browser(OWNER), TAB, "e3")).as("글자 칸").isEmpty();
-        assertThat(screens.entry(browser(OWNER), TAB, "e9")).as("없는 번호").isEmpty();
-        url = "http://auth.example.com/simple";
-        assertThat(screens.entry(browser(OWNER), TAB, "e2")).as("https 아님").isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("서버가 이 탭의 이 주소에서 대신 누른 여는 항목이 있으면 비서가 여는 항목을 적지 않아도 그 항목을 카드의 여는 항목으로 쓰고, 다른 주소의 화면에서는 쓰지 않는다")
-    void usesPressedEntryAsOpener() {
-        SimpleAuthPlan.Target pressed = new SimpleAuthPlan.Target("button\nbutton\n\n\n\n간편인증\n1", "간편인증");
-        pressedEntries.put(PAGE, pressed);
-        elements = simpleAuthPage();
-
-        assertThat(screens.judge(browser(OWNER), TAB, request()).plan().entry()).isEqualTo(pressed);
-
-        url = "https://auth.example.com/simple/form";
-        assertThat(screens.judge(browser(OWNER), TAB, request()).plan().entry()).as("누른 뒤 다른 주소로 간 화면").isNull();
-    }
-
-
-    @Test
-    @DisplayName("칸과 같은 양식에 목록에 없는 보이는 글자 칸이 있으면 카드 대신 원격 화면이다")
+    @DisplayName("칸과 같은 양식에 목록에 없는 보이는 글자 칸이 있으면 카드 대신 까닭을 준다")
     void sendsToRemoteScreenWhenFormHasUnlistedField() {
         List<LoginScreenDigest.Element> page = new ArrayList<>(simpleAuthPage());
         page.add(input(7, "text", "이메일", 0));
         elements = page;
 
-        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(screens.judge(browser(OWNER), TAB, request()).kind()).isEqualTo(SimpleAuthVerdict.Kind.UNSUPPORTED);
     }
 
 
@@ -361,7 +278,7 @@ class SimpleAuthScreensTest {
         assertThat(screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(List.of("e4"), List.of(), "e6", null)).kind()).isEqualTo(SimpleAuthVerdict.Kind.CARD);
         authFields = List.of(4, 6);
         var remote = screens.judge(browser(OWNER), TAB, request);
-        assertThat(remote.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(remote.kind()).isEqualTo(SimpleAuthVerdict.Kind.UNSUPPORTED);
         assertThat(remote.reason()).isEqualTo("unlisted_field type=password name=other").doesNotContain(PHONE, "개인 정보");
         authFields = List.of(4, 999);
         assertThat(screens.judge(browser(OWNER), TAB, request).reason()).isEqualTo("incomplete_fields");
@@ -386,7 +303,7 @@ class SimpleAuthScreensTest {
         SimpleAuthRequest wrong = new SimpleAuthRequest(List.of("e1"), List.of(new SimpleAuthRequest.Field("e3", "name"),
             new SimpleAuthRequest.Field("e4", "phone"), new SimpleAuthRequest.Field("e5", "birth"), new SimpleAuthRequest.Field("e6", "carrier")), "e7", null);
 
-        assertThat(screens.judge(browser(OWNER), TAB, wrong).kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(screens.judge(browser(OWNER), TAB, wrong).kind()).isEqualTo(SimpleAuthVerdict.Kind.UNSUPPORTED);
     }
 
 
@@ -504,7 +421,7 @@ class SimpleAuthScreensTest {
 
         SimpleAuthVerdict verdict = screens.judge(browser(OWNER), TAB, splitPhoneRequest(false));
 
-        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.REMOTE);
+        assertThat(verdict.kind()).isEqualTo(SimpleAuthVerdict.Kind.UNSUPPORTED);
         assertThat(verdict.reason()).isEqualTo("disabled_select");
     }
 
@@ -584,46 +501,6 @@ class SimpleAuthScreensTest {
     }
 
 
-    @Test
-    @DisplayName("간편인증 화면이 탭 전환 뒤에 있으면 여는 단추를 먼저 누르고 다시 찾아 넣는다")
-    void pressesEntryBeforeFilling() {
-        List<LoginScreenDigest.Element> page = new ArrayList<>(simpleAuthPage());
-        page.add(button(7, "간편인증"));
-        elements = page;
-        SimpleAuthRequest withEntry = new SimpleAuthRequest(request().apps(), request().fields(), "e7", "e8");
-        SimpleAuthPlan plan = screens.judge(browser(OWNER), TAB, withEntry).plan();
-        // 새 문서에는 여는 단추만 있고, 누르면 간편인증 화면이 나온다
-        elements = List.of(button(0, "간편인증"));
-        afterClicks.add(page);
-
-        Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
-
-        assertThat(requested).isPresent();
-        assertThat(typed).containsExactly(NAME, PHONE, SECRET_BACK);
-        assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(request -> assertThat(request).containsKey("entry"));
-    }
-
-
-    @Test
-    @DisplayName("칸과 요청 단추가 사라지고 문서가 바뀌면 끝이고, 칸이 남았거나 문서가 그대로면 승인을 기다린다")
-    void watchesForTheEnd() {
-        SimpleAuthPlan plan = plan();
-        SimpleAuthRequested requested = new SimpleAuthRequested(origin, PAGE, "F1", false);
-
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
-
-        elements = List.of(button(0, "닫기"));
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
-
-        origin = 2002;
-        url = "https://auth.example.com/home";
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
-
-        cdp.pages.clear();
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.GONE);
-    }
-
-
     /** 요청 단추까지 갔는지 모른 채 {@code login.auth} 의 응답만 잃는다. 나머지 동작은 그대로 답한다. */
     private void loseAuthReply() {
         service.handler = (action, request) -> {
@@ -644,17 +521,12 @@ class SimpleAuthScreensTest {
         Optional<SimpleAuthRequested> requested = screens.request(browser(OWNER), tab(), plan, "가짜톡", values());
 
         assertThat(requested).contains(new SimpleAuthRequested(origin, PAGE, "F1", true));
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested.orElseThrow())).as("화면이 그대로").isEqualTo(SimpleAuthWatch.WAITING);
-        elements = List.of(button(0, "닫기"));
-        origin = 2002;
-        url = "https://auth.example.com/home";
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested.orElseThrow())).as("요청이 가서 화면이 넘어감").isEqualTo(SimpleAuthWatch.DONE);
         assertThat(service.requests(BrowserLoginLink.Action.AUTH)).hasSize(1);
     }
 
 
     @Test
-    @DisplayName("끼워진 인증 화면에서 요청하다 응답을 잃으면 최상위가 아니라 그 프레임의 문서로 모름을 남기고, 그 프레임이 바뀔 때까지 승인을 기다린다")
+    @DisplayName("끼워진 인증 화면에서 요청하다 응답을 잃으면 최상위가 아니라 그 프레임의 문서로 모름을 남긴다")
     void keepsUnsureOnRequestedFrame() {
         elements = simpleAuthPage();
         embedElements();
@@ -671,25 +543,6 @@ class SimpleAuthScreensTest {
 
         assertThat(requested).contains(new SimpleAuthRequested(origin, "https://auth.example.com/embedded", "F2", true));
         assertThat(service.requests(BrowserLoginLink.Action.AUTH)).singleElement().satisfies(sent -> assertThat(sent).containsEntry("frameId", "F2"));
-        elements = List.of();
-        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin)).as("칸은 없지만 그 프레임은 그대로").isEqualTo(SimpleAuthWatch.WAITING);
-        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "timeOrigin", origin + 1)).as("그 프레임만 새로 열림").isEqualTo(SimpleAuthWatch.DONE);
-        assertThat(watchWithFrame(embedded, plan, requested.orElseThrow(), "url", "https://auth.example.com/done")).as("그 프레임의 주소만 바뀜")
-            .isEqualTo(SimpleAuthWatch.DONE);
-    }
-
-
-    /** 최상위 문서는 그대로 두고 끼워진 화면(F2)의 문서 값 하나만 바꾼 화면에서 승인을 지켜본 결과다. */
-    private SimpleAuthWatch watchWithFrame(BiFunction<BrowserLoginLink.Action, Map<String, Object>, Object> embedded, SimpleAuthPlan plan,
-        SimpleAuthRequested requested, String key, Object value) {
-        service.handler = (action, request) -> {
-            ObjectNode response = (ObjectNode)embedded.apply(action, request);
-            var changed = JsonMapper.builder().build().valueToTree(value);
-            ((ObjectNode)response.path("documents").get(1)).set(key, changed);
-            ((ObjectNode)response.path("frames").get(1).path("screen")).set(key, changed);
-            return response;
-        };
-        return screens.watch(browser(OWNER), tab(), plan, requested);
     }
 
 
@@ -725,38 +578,13 @@ class SimpleAuthScreensTest {
 
 
     @Test
-    @DisplayName("서비스가 답하지 않아 인증 탭을 읽지 못하면 탭이 닫힌 것과 나누어 알린다")
-    void tellsUnreadFromGone() {
-        SimpleAuthPlan plan = plan();
-        service.handler = (action, request) -> {
-            throw new IllegalStateException("login operation failed");
-        };
+    @DisplayName("사용자가 대화에서 말한 앱은 앱 선택지 가운데 하나일 때만 계획에 담고, 다른 요소면 거절한다")
+    void takesAppChosenInConversation() {
+        elements = simpleAuthPage();
+        SimpleAuthRequest first = request();
 
-        assertThat(screens.watch(browser(OWNER), tab(), plan, new SimpleAuthRequested(origin, PAGE, "F1", true))).isEqualTo(SimpleAuthWatch.UNREAD);
-    }
-
-
-    @Test
-    @DisplayName("끼워진 인증 화면에서 요청하면 그 프레임의 문서가 바뀔 때까지 승인을 기다린다")
-    void watchesRequestedFrame() {
-        SimpleAuthPlan plan = plan();
-        elements = List.of();
-        String frameUrl = "https://auth.example.com/embedded";
-        double[] frameOrigin = {1002};
-        var mapper = JsonMapper.builder().build();
-        service.handler = (action, request) -> {
-            var response = mapper.valueToTree(screen(request));
-            ((ArrayNode)response.path("documents")).add(mapper.valueToTree(Map.of("id", "F2", "parent", "F1", "url", frameUrl,
-                "timeOrigin", frameOrigin[0], "loader", "L2")));
-            ((ArrayNode)response.path("frames")).add(mapper.valueToTree(Map.of("frameId", "F2", "screen", Map.of("top", false, "url", frameUrl,
-                "timeOrigin", frameOrigin[0], "texts", List.of(), "elements", List.of()))));
-            return response;
-        };
-        SimpleAuthRequested requested = new SimpleAuthRequested(frameOrigin[0], frameUrl, "F2", false);
-
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.WAITING);
-        frameOrigin[0]++;
-        assertThat(screens.watch(browser(OWNER), tab(), plan, requested)).isEqualTo(SimpleAuthWatch.DONE);
+        assertThat(screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), "e2")).plan().chosen().label()).isEqualTo("가짜패스");
+        assertThat(screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), "e7")).kind()).isEqualTo(SimpleAuthVerdict.Kind.INVALID);
     }
 
 
@@ -769,22 +597,6 @@ class SimpleAuthScreensTest {
 
         assertThat(service.requests(BrowserLoginLink.Action.CLEAR)).singleElement().satisfies(request -> assertThat(request).containsEntry("purpose", "auth"));
         assertThat(cdp.closed).containsExactly(TAB);
-    }
-
-
-    @Test
-    @DisplayName("끝난 인증 탭은 서비스에 일반 탭으로 바꿔 달라고 하고, 값이 든 문서가 남아 거절해도 던지거나 닫지 않는다")
-    void returnsTabToWork() {
-        service.handler = (action, request) -> Map.of("released", true);
-        screens.backToWork(browser(OWNER), tab());
-        service.handler = (action, request) -> {
-            throw new BrowserLoginLink.Refused("page_changed");
-        };
-        screens.backToWork(browser(OWNER), tab());
-
-        assertThat(service.requests(BrowserLoginLink.Action.RELEASE)).hasSize(2)
-            .allSatisfy(request -> assertThat(request).containsOnly(Map.entry("tabId", TAB), Map.entry("purpose", "auth")));
-        assertThat(cdp.closed).isEmpty();
     }
 
 
@@ -850,6 +662,6 @@ class SimpleAuthScreensTest {
 
 
     private SimpleAuthVerdict judged(SimpleAuthRequest first, List<String> agree) {
-        return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.entry(), agree));
+        return screens.judge(browser(OWNER), TAB, new SimpleAuthRequest(first.apps(), first.fields(), first.submit(), first.chosen(), agree));
     }
 }

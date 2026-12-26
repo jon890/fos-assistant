@@ -46,7 +46,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
@@ -126,7 +126,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final RunWorkLogs runWorkLogs;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
-    private final LoginScreenGuard loginGuard;
+    private final LoginBoundary loginBoundary;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
     private final McpBrowserTabDefinitions resources;
@@ -146,6 +146,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> onScreen(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
+        return loginBoundary.withoutIdentity(caller, screenResult(caller, failed, action));
+    }
+
+
+    private Map<String, Object> screenResult(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
         try {
             try {
                 return tabs.withScreenAccess(caller.browserKey(), () -> ready(caller).orElseGet(action));
@@ -440,7 +445,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         } else if (available) {
             body.put("purchase_available", true);
         }
-        var readableFields = read.hasFieldValues() ? loginGuard.readableFields(caller, screen) : Set.<String>of();
+        var readableFields = read.hasFieldValues() ? loginBoundary.readableFields(caller, screen) : Set.<String>of();
         List<String> found = find == null ? List.of() : read.refsNamed(find);
         PageLinks links = PageLinks.of(screen, read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields), found);
         links.putElements(body);
@@ -657,9 +662,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 resources.text(BrowserToolText.ACT_REFUSED_NEXT)));
         }
         try {
-            // 로그인 화면이면 누르거나 넣지 않는다. 승인 카드 없이 도는 길이라 구매 탭 허락보다 먼저 본다(in-chat-login 설계 「PR9 비서 도구 거절」)
-            Optional<Map<String, Object>> login = actPlan.oauthLink(read, steps).or(() -> loginGuard.refusal(caller, tabId, McpBrowserActPlan.refs(steps),
-                withoutLoginCheck(read, steps, handoff)));
+            Optional<Map<String, Object>> login = loginBoundary.heldByCard(caller, tabId);
             if (login.isPresent()) {
                 return login.get();
             }
@@ -729,16 +732,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private Map<String, Object> actUnavailable() {
         return McpToolService.jsonFailure(Map.of("status", "act_unavailable", "message", resources.text(BrowserToolText.ACT_UNAVAILABLE_MESSAGE)),
             ToolFailureText.alternative("act_unavailable", resources.text(BrowserToolText.ACT_UNAVAILABLE_NEXT)));
-    }
-
-
-    /**
-     * 로그인 화면이어도 받는 조작인가. 앱에 넣을 코드가 보이는 화면의 누르기와, 결제 화면에서 아무것도 누르지 않고 사람에게 넘기기만 하는 조작이다. 가게가 비밀번호를 다시 묻는 화면은
-     * 로그인 화면으로도 결제 화면으로도 읽힌다. 넘기기까지 막으면 어느 도구로도 사람에게 넘기지 못한다. 결제 화면이 아니면 로그인 카드로 가야 하므로 받지 않는다.
-     */
-    private static boolean withoutLoginCheck(PageRead read, List<PageStep> steps, boolean handoff) {
-        boolean onlyHands = handoff && steps.size() == 1 && read.paymentScreen();
-        return onlyHands || read.codeClickable(McpBrowserActPlan.refs(steps)) && steps.stream().allMatch(step -> step.action() == PageStep.Action.CLICK);
     }
 
 
@@ -964,7 +957,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return off.get();
         }
         toolSites.record(caller.executionId(), caller.context().toolCallId(), WebHosts.host(url));
-        Optional<Map<String, Object>> owned = LoginScreenGuard.oauth(url, resources).or(() -> ownedSites.refusal(caller, url.strip()));
+        Optional<Map<String, Object>> owned = LoginBoundary.oauth(url, resources).or(() -> ownedSites.refusal(caller, url.strip()));
         if (owned.isPresent()) {
             return owned.get();
         }
@@ -1000,7 +993,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             } catch (IllegalArgumentException ex) {
                 return actPlan.readFailure(PageReadStatus.NON_PUBLIC_ADDRESS);
             }
-            Optional<Map<String, Object>> blocked = LoginScreenGuard.oauth(arrived, resources).or(() -> ownedSites.refusal(caller, arrived));
+            Optional<Map<String, Object>> blocked = LoginBoundary.oauth(arrived, resources).or(() -> ownedSites.refusal(caller, arrived));
             if (blocked.isPresent()) {
                 return blocked.get();
             }

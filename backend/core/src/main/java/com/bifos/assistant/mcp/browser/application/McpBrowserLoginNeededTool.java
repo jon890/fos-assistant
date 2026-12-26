@@ -173,7 +173,7 @@ public class McpBrowserLoginNeededTool {
         if (!https(url)) {
             return failure("not_https", "https 가 아닌 주소라 로그인 카드를 띄우지 않았다. " + ASK_USER);
         }
-        Optional<Map<String, Object>> oauth = LoginScreenGuard.oauth(url, resources);
+        Optional<Map<String, Object>> oauth = LoginBoundary.oauth(url, resources);
         if (oauth.isPresent()) {
             return oauth.get();
         }
@@ -260,7 +260,7 @@ public class McpBrowserLoginNeededTool {
         }
         String host = WebHosts.host(account);
         if (!https(account) || !site.equals(LoginSites.site(host).orElse(host))
-            || LoginScreenGuard.oauth(account, resources).isPresent()) {
+            || LoginBoundary.oauth(account, resources).isPresent()) {
             log.info("browser login account check skipped reason=outside site={}", site);
             return Optional.empty();
         }
