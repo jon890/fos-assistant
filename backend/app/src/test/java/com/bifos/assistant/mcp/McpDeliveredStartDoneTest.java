@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.delivery.application.dto.DeliveryAttemptRef;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.turn.application.DeliveredStarts;
+import com.bifos.assistant.followup.application.FollowUpChatStarts;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
@@ -117,6 +118,9 @@ class McpDeliveredStartDoneTest {
     FollowUpRepository followUps;
 
     @Autowired
+    FollowUpChatStarts chatStarts;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -170,6 +174,26 @@ class McpDeliveredStartDoneTest {
         assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
 
         assertStatuses(FollowUpStatus.DONE, FollowUpStatus.OPEN, FollowUpStatus.OPEN);
+    }
+
+
+    @Test
+    @DisplayName("대화에서 부탁해 내린 제안의 일을 맡긴 결과가 자동으로 오면 단추로 시작한 일과 같게 그 할 일만 끝내고, 되돌린 제안은 끝내지 못한다")
+    void finishesSuggestionStartedInChat() throws Exception {
+        String text = "공과금 좀 확인해 줘";
+        AgentExecution answer = asked(messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now())));
+        CurrentUser owner = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), dad.role());
+        jdbc.update("UPDATE follow_up SET status = 'PROPOSED' WHERE user_id = ?", dad.id());
+        assertThat(chatStarts.start(owner, conversation.id(), answer.id(), bill)).isPresent();
+        assertThat(chatStarts.start(owner, conversation.id(), answer.id(), book)).isPresent();
+        chatStarts.undo(owner, book, answer.id());
+        AgentExecution result = delegated(answer, ExecutionStatus.SUCCEEDED);
+
+        assertThat(sectionOf(result)).contains("follow-up:" + bill + " 보낸 글: \"" + text + "\"").doesNotContain(book.toString());
+        String root = delivering(result);
+        assertThat(text(done(root, "follow-up:" + book))).contains("not_directed");
+        assertThat(text(done(root, "follow-up:" + bill))).contains("\"status\":\"done\"");
+        assertStatuses(FollowUpStatus.DONE, FollowUpStatus.PROPOSED, FollowUpStatus.PROPOSED);
     }
 
 
