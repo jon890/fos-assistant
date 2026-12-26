@@ -630,7 +630,11 @@ test("LinkedIn 표를 만든 프로필이 아니면 앞의 승인으로 저장�
   expect(same).toContain("승인은 그 프로필에만 쓴다");
   expect(same).toContain("파일에 주소가 없거나");
   expect(same).toContain("아무것도 넣지 않고 멈춘다");
-  for (const part of ["절마다 넣기", "로그인하고 이어 가기", "멈춘 뒤 이어 가기"])
+  for (const part of [
+    "절마다 넣기",
+    "로그인하고 이어 가기",
+    "멈춘 뒤 이어 가기",
+  ])
     expect(linkedinPart(part), part).toContain("「같은 프로필인지 보기」");
 });
 
