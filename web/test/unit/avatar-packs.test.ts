@@ -8,6 +8,10 @@ import {
   generateAvatarPacks,
   loadAvatarPacks,
 } from "../../scripts/generate-avatar-packs.mts";
+import {
+  knownAvatarPack,
+  shownAvatarPack,
+} from "../../src/avatars/avatar-choice.ts";
 import type { AvatarPack } from "../../src/avatars/avatar-pack.ts";
 import { DEFAULT_AVATAR_PACK } from "../../src/avatars/default-avatar-pack.ts";
 import { sourceFiles, WEB_ROOT } from "./source-scan.ts";
@@ -116,9 +120,17 @@ test("값이나 파일이 빠졌거나 저장할 수 없는 이름의 팩은 폴
     );
 });
 
-test("기본 팩은 목록에 있다", async () => {
+test("고른 적이 없거나 목록에 없는 이름이면 기본 팩이고, 목록에 있으면 고른 팩이다", async () => {
   const names = (await loadAvatarPacks()).map(({ name }) => name);
   assert.ok(names.includes(DEFAULT_AVATAR_PACK));
+  for (const name of names) {
+    assert.equal(knownAvatarPack(name), name);
+    assert.equal(shownAvatarPack(name), name);
+  }
+  for (const account of [null, undefined, "gone-pack", ""]) {
+    assert.equal(knownAvatarPack(account), null);
+    assert.equal(shownAvatarPack(account), DEFAULT_AVATAR_PACK);
+  }
 });
 
 test("팩의 스타일은 자기 그림과 자기 이름만 쓰고, 정한 색은 두 밝기에 모두 있다", async () => {

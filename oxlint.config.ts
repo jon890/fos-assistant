@@ -12,6 +12,7 @@ const NODE_TEST_READ_FILES = [
   "packages/shared/src/lib/markdown-syntax.ts",
   "packages/shared/src/lib/mermaid.ts",
   "packages/shared/src/lib/workspace-file.ts",
+  "src/avatars/avatar-choice.ts",
   "src/avatars/avatar-pack.ts",
   "src/avatars/default-avatar-pack.ts",
   "src/avatars/packs/*/pack.ts",

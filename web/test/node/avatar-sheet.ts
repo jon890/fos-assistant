@@ -39,8 +39,11 @@ function sourceFile(from: string, name: string): string | undefined {
     .find((file) => /\.tsx?$/.test(file) && existsSync(file));
 }
 
-/** 화면 코드 한 파일을 그것이 부르는 파일과 함께 읽어 내보내는 값을 돌려준다. */
-export function loadScreenModule<T>(file: string): T {
+/** 화면 코드 한 파일을 그것이 부르는 파일과 함께 읽어 내보내는 값을 돌려준다. `stubs` 는 이름으로 바꿔 넣을 모듈이다. */
+export function loadScreenModule<T>(
+  file: string,
+  stubs: Record<string, unknown> = {},
+): T {
   const cached = loaded.get(file);
   if (cached) return cached as T;
   const module = { exports: {} as Record<string, unknown> };
@@ -53,8 +56,9 @@ export function loadScreenModule<T>(file: string): T {
     },
   });
   const load = (name: string) => {
+    if (name in stubs) return stubs[name];
     const source = sourceFile(file, name);
-    return source ? loadScreenModule(source) : webRequire(name);
+    return source ? loadScreenModule(source, stubs) : webRequire(name);
   };
   new Function("module", "exports", "require", outputText)(
     module,

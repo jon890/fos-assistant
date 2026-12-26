@@ -169,7 +169,7 @@ export async function openAccountMenu(
   return group;
 }
 
-/** 설정의 "화면 모양" 을 열고 본문을 돌려준다. 테마 팩, 화면 밝기, 투명도 줄이기가 있다. */
+/** 설정의 "화면 모양" 을 열고 본문을 돌려준다. 테마 팩, 비서 모습(고를 팩이 둘 이상일 때), 화면 밝기, 투명도 줄이기가 있다. */
 export async function openAppearance(page: Page): Promise<Locator> {
   await page.goto("/settings/appearance");
   const main = page.getByRole("main");
@@ -185,6 +185,14 @@ export async function saveAccountThemePack(email: string, themePack: string) {
     themePack,
   });
   expect(response.status, "계정의 팩을 바꾸지 못했다").toBe(200);
+}
+
+/** 웹을 거치지 않고 계정의 비서 아바타 팩을 바꾼다. 웹이 모르는 이름도 저장할 수 있다. */
+export async function saveAccountAvatarPack(email: string, avatarPack: string) {
+  const response = await controlPlane(email, "PUT", "me/avatar-pack", {
+    avatarPack,
+  });
+  expect(response.status, "계정의 비서 모습을 바꾸지 못했다").toBe(200);
 }
 
 /** 모서리가 지금 팩의 그 크기인지 본다. 값은 팩마다 달라 숫자로 적지 않는다. */
