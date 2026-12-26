@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,6 +57,77 @@ class LastChoiceTest {
         assertThat(ready.choose(LISTING, item(18900, null), "BUY", NOW).price()).isEqualTo(new Price(18900, 0));
         for (var invalid : List.of(item(18901, null), item(1000, null), item(0, UUID.randomUUID()), item(18900, CARD.id()))) {
             assertThatThrownBy(() -> ready.choose(LISTING, invalid, "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+
+    /** 금액을 모르는 회차다. */
+    private static Candidate showtime(String id, String time, Long price, boolean available, Boolean noShipping, List<Variant> options, String group) {
+        return new Candidate(id, "합성 영화", "극장 A", "https://example.com/" + id, null, null, price, null, noShipping, null, null, null, available, options, group, time);
+    }
+
+
+    private static Listing showtimes(LastChoice.Recommendation recommendation, LastChoice.Comparison... comparisons) {
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", 30000L, 2, List.of(
+            showtime("early", "09:20", null, true, true, List.of(), "극장 A, 화요일"),
+            showtime("full", "11:50", null, false, true, List.of(), "극장 A, 화요일"),
+            showtime("priced", "14:30", 12000L, true, true, List.of(), "극장 A, 화요일")), recommendation, List.of(comparisons));
+    }
+
+
+    private static LastChoice.Comparison compare(String candidate, Long total) {
+        return new LastChoice.Comparison("합성 영화", "극장 A", null, null, null, total, null, null, null, null, candidate, null, null, null);
+    }
+
+
+    @Test
+    @DisplayName("금액을 모르는 후보는 배송이 없는 예매에서 묶음과 시각을 알릴 때만 받고, 0원이나 쇼핑 상품은 모르는 금액으로 받지 않는다")
+    void acceptsUnknownPriceOnlyForShowtimes() {
+        assertThat(showtime("early", "09:20", null, true, true, List.of(), "극장 A, 화요일").priced()).isFalse();
+        var seat = List.of(new Variant("a1", "좌석", "A1", null, 0L, false));
+        List<ThrowingCallable> refused = List.of(
+            () -> showtime("early", "09:20", 0L, true, true, List.of(), "극장 A, 화요일"),
+            () -> showtime("early", "09:20", null, true, null, List.of(), "극장 A, 화요일"),
+            () -> showtime("early", "09:20", null, true, true, List.of(), null),
+            () -> showtime("early", null, null, true, true, List.of(), "극장 A, 화요일"),
+            () -> showtime("early", "09:20", null, true, true, seat, "극장 A, 화요일"));
+        assertThat(refused).allSatisfy(call -> assertThatThrownBy(call).isInstanceOf(LastChoice.FieldMismatch.class));
+    }
+
+
+    @Test
+    @DisplayName("금액을 모르는 후보는 추천하거나 금액이 있는 비교로 가리킬 수 없고, 금액을 읽은 후보와 한 카드에 함께 담을 수 있다")
+    void keepsUnknownPriceOutOfCalculation() {
+        assertThatCode(() -> showtimes(new LastChoice.Recommendation("priced", List.of(), "시간이 맞는다"), compare("early", null), compare("priced", 24000L)).requireUnitPrices())
+            .doesNotThrowAnyException();
+        assertThatThrownBy(() -> showtimes(new LastChoice.Recommendation("early", List.of(), "가장 이르다"))).isInstanceOf(LastChoice.FieldMismatch.class);
+        assertThatThrownBy(() -> showtimes(null, compare("early", 24000L))).isInstanceOf(LastChoice.FieldMismatch.class);
+    }
+
+
+    @Test
+    @DisplayName("금액을 모르는 후보를 고른 답은 어떤 조건을 보고해도 승인할 금액이 생기지 않고 구매나 주문서 준비를 맡기지 못한다")
+    void unknownPriceNeverBecomesApproval() {
+        var listing = showtimes(null);
+        var open = LastChoice.open(NOW.plusSeconds(1800));
+        var early = new Selection("early", List.of(), 2, 0, null);
+        assertThatThrownBy(() -> open.preview(listing, new Selection("full", List.of(), 2, 0, null), NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> open.preview(listing, new Selection("early", List.of(), 2, 1000, null), NOW)).isInstanceOf(IllegalArgumentException.class);
+        var picked = open.preview(listing, early, NOW);
+        assertThat(picked.intent()).isNull();
+        assertThat(picked.price()).isNull();
+        var full = new Terms(0L, 0L, null, false, null, null, true, List.of(CARD), true, 24000L, 24000L, 2, List.of(), null, null, null,
+            List.of(new Combination(null, 0L, 0L, 24000L, null)));
+        assertThatThrownBy(() -> picked.report(listing, picked.lookupId(), full, NOW)).isInstanceOf(IllegalArgumentException.class);
+        var unread = picked.report(listing, picked.lookupId(), new Terms(0L, 0L, null, false, null, null, true, List.of(CARD), false, 24000L, 24000L, 2, List.of(), "좌석을 읽지 못함"), NOW);
+        assertThat(unread.price()).isNull();
+        // 저장된 조건이 어떤 값이든 금액을 모르는 후보면 맡기지 못한다
+        var forged = new LastChoice(9, NOW.plusSeconds(1800), false, early, null, full, new Price(24000, 24000), null, null, null, null, false, List.of(), null, false, null, null, null, null);
+        for (var choice : List.of(picked, unread, forged)) {
+            assertThat(choice.selectable(listing)).isFalse();
+            for (String intent : List.of("BUY", "PREPARE")) {
+                assertThatThrownBy(() -> choice.choose(listing, new Selection("early", List.of(), 2, 0, CARD.id()), intent, NOW)).isInstanceOf(IllegalArgumentException.class);
+            }
         }
     }
 

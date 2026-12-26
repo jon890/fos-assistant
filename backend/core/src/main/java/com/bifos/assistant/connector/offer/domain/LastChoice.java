@@ -189,10 +189,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             field(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size(), "candidates", "id 가 서로 다른 후보 하나 이상");
             field(quantity > 0 && quantity <= 99, "quantity", QUANTITY_RANGE);
             amount(budgetKrw, "budgetKrw");
-            for (Comparison row : comparisons) {
+            for (int i = 0; i < comparisons.size(); i++) {
+                Comparison row = comparisons.get(i);
                 if (row.candidateId() != null && candidates.stream().noneMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.offers(row.optionIds()))) {
                     throw new ComparisonMismatch();
                 }
+                // 금액을 모르는 후보에 붙은 금액은 화면이 그 후보의 값으로 계산하게 된다
+                field(!row.amounts() || row.candidateId() == null || candidates.stream().anyMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.priced()),
+                    "comparisons[" + i + "]", "priceKrw 를 비운 후보를 가리키면 금액 칸을 모두 비운 줄");
             }
             if (recommendation != null) {
                 recommended(candidates, recommendation, quantity);
@@ -201,8 +205,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
         private static void recommended(List<Candidate> candidates, Recommendation recommendation, int quantity) {
-            var candidate = candidates.stream().filter(row -> row.available() && row.id().equals(recommendation.candidateId())).findFirst()
-                .orElseThrow(() -> new FieldMismatch("recommendation.candidateId", "같은 보고의 candidates 에서 available=true 인 후보의 id"));
+            var candidate = candidates.stream().filter(row -> row.available() && row.priced() && row.id().equals(recommendation.candidateId())).findFirst()
+                .orElseThrow(() -> new FieldMismatch("recommendation.candidateId", "같은 보고의 candidates 에서 available=true 이고 priceKrw 가 있는 후보의 id"));
             try {
                 candidate.subtotal(new Selection(recommendation.candidateId(), recommendation.optionIds(), quantity, 0, null));
             } catch (IllegalArgumentException ex) {
@@ -272,6 +276,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 금액을 하나라도 적었는가. */
+        private boolean amounts() {
+            return Stream.of(expectedTotalKrw, expectedRewardKrw, conditionalRewardKrw, discountKrw, consentCouponKrw).anyMatch(Objects::nonNull);
+        }
+
+
         /** 결제 예상액이 이 금액이거나 확인한 할인을 뺀 금액인가. 후보 값에 할인이 이미 들어 있을 수 있어 둘 다 본다. */
         boolean expects(long total) {
             return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
@@ -281,11 +291,25 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /**
      * 비서가 화면에서 읽은 구매 후보다.
      *
+     * <p>영화 회차처럼 자리를 골라야 금액이 나오는 후보는 {@code priceKrw} 가 null 이다. 0 은 모른다는 뜻으로 쓰지 않는다. 금액을 모르는 후보는 고를 수만 있고
+     * 합계, 비교, 추천, 구매 승인에는 쓰지 못한다. 자리와 금액은 고른 뒤 새 카드로 받으므로 옵션도 없다.
+     *
+     * @param priceKrw 한 개나 한 명의 금액. 아직 모르면 null
      * @param shippingKrw 0 이면 무료배송이고, 배송이 있는데 읽지 못했으면 null
      * @param noShipping 비서가 배송이 없는 상품이라고 알렸으면 참, 아니면 null. 알리지 않은 후보는 배송이 있는 것으로 본다
+     * @param slotGroup 금액을 모르는 후보를 화면에서 묶는 이름. 예매면 장소와 날짜다
+     * @param slotLabel 그 묶음 안의 단추 글. 예매면 시각이다
      */
-    public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
-        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+    public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, Long priceKrw,
+        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options,
+        String slotGroup, String slotLabel) {
+        /** 금액을 읽은 후보다. */
+        public Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
+            Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+            this(id, title, store, url, imageUrl, compareUrl, priceKrw, shippingKrw, noShipping, arrival, lastPriceKrw, lastPaidAt, available, options, null, null);
+        }
+
+
         public Candidate {
             text(id, "id");
             text(title, "title");
@@ -297,14 +321,33 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             if (compareUrl != null) {
                 link(compareUrl, "compareUrl");
             }
-            field(priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw", "0 이상의 정수. available=true 이면 1 이상");
+            noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
+            field(priceKrw == null ? noShipping != null : priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw",
+                "0 이상의 정수. available=true 이면 1 이상. noShipping=true 인 예매에서 금액을 아직 모를 때만 비운다");
+            givenText(slotGroup, "slotGroup");
+            givenText(slotLabel, "slotLabel");
+            field(priceKrw != null || slotGroup != null, "slotGroup", "priceKrw 를 비운 후보면 장소와 날짜. " + TEXT_RANGE);
+            field(priceKrw != null || slotLabel != null, "slotLabel", "priceKrw 를 비운 후보면 시각. " + TEXT_RANGE);
             amount(shippingKrw, "shippingKrw");
             amount(lastPriceKrw, "lastPriceKrw");
-            noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
             field(noShipping == null || shippingKrw == null || shippingKrw == 0, "shippingKrw", "noShipping=true 이면 비우거나 0");
             options = List.copyOf(options);
+            field(priceKrw != null || options.isEmpty(), "options", "priceKrw 를 비운 후보면 빈 목록");
             field(options.stream().map(Variant::id).distinct().count() == options.size()
                 && options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size(), "options", "id 도, group 과 label 의 짝도 서로 다른 옵션 목록");
+        }
+
+
+        /** 금액을 읽은 후보인가. 아니면 고를 수만 있고 구매를 맡기지 못한다. */
+        public boolean priced() {
+            return priceKrw != null;
+        }
+
+
+        /** 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. */
+        public boolean asksAgain(Candidate picked) {
+            return available && !priced() && title.equals(picked.title()) && store.equals(picked.store())
+                && slotGroup.equals(picked.slotGroup()) && slotLabel.equals(picked.slotLabel());
         }
 
 
@@ -357,7 +400,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
         /** 묶음마다 한 값만 허용한다. 빠졌거나 품절인 옵션을 다른 값으로 바꾸지 않는다. */
         long subtotal(Selection selected) {
-            require(available && id.equals(selected.candidateId()));
+            require(available && priced() && id.equals(selected.candidateId()));
             Set<String> unmatched = new HashSet<>(selected.optionIds());
             Set<String> groups = new HashSet<>();
             long unit = priceKrw;
@@ -707,7 +750,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }
-        candidate.subtotal(item);
+        if (candidate.priced()) {
+            candidate.subtotal(item);
+        } else {
+            // 금액을 모르는 후보는 고른 것만 적는다. 계산할 합계도 쓸 포인트와 카드도 없다
+            require(candidate.available() && item.optionIds().isEmpty() && item.pointsKrw() == 0 && item.cardId() == null);
+        }
         UUID cardId = item.cardId();
         Card card = null;
         if (item.pointsKrw() > 0 || cardId != null) {
@@ -722,7 +770,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public LastChoice report(Listing listing, UUID lookup, Terms read, Instant now) {
         require(lookupId != null && lookupId.equals(lookup) && now.isBefore(expiresAt));
-        boolean matched = matchesConfiguration(listing, read.quantity(), read.options());
+        // 금액을 모르는 후보에는 읽지 못했다는 보고만 받는다. 읽은 금액은 새 카드에서 승인받는다
+        boolean priced = picked(listing).priced();
+        require(priced || !read.ready());
+        boolean matched = priced && matchesConfiguration(listing, read.quantity(), read.options());
         require(!read.ready() || matched && read.completeTotal());
         // 실제 주문 합계를 확인하기 전에는 할인된 후보 가격으로 승인할 금액을 계산하지 않는다.
         Long total = matched && read.completeTotal() ? read.orderTotalKrw() : null;
@@ -778,8 +829,25 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 사람이 지금 고른 후보다. */
+    public Candidate picked(Listing listing) {
+        return listing.candidate(selection.candidateId());
+    }
+
+
+    /**
+     * 사람이 금액을 모르는 후보를 골라 새 카드를 기다리는가. 이 실행이 그 선택을 받고 시작했을 때만 참이다. 그 사이에 다른 후보를 고르면 앞 실행은 새 선택을 덮지
+     * 못한다.
+     */
+    public boolean awaitsPricedCard(Listing listing, Instant startedAt) {
+        return intent == null && selection != null && !picked(listing).priced() && (lookupId != null || terms != null)
+            && (resumeAt == null || !startedAt.isBefore(resumeAt));
+    }
+
+
+    /** 구매를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. */
     public boolean selectable(Listing listing) {
-        return terms != null && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
+        return terms != null && picked(listing).priced() && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
             && ("PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row)));
     }
 

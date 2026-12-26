@@ -22,6 +22,7 @@ import { CANDIDATES_MAX, TEXT_MAX, VARIANTS_MAX } from "./limits.ts";
 export function safeCandidate(value: unknown): ChoiceCandidate {
   const item = need(object(value));
   if (typeof item.available !== "boolean") throw new Error();
+  const options = list(item.options, VARIANTS_MAX).map(safeVariant);
   return {
     id: need(text(item.id, 200) ? (item.id as string) : null),
     title: need(text(item.title, 200) ? (item.title as string) : null),
@@ -29,14 +30,34 @@ export function safeCandidate(value: unknown): ChoiceCandidate {
     url: need(https(item.url) ? (item.url as string) : null),
     ...soft("imageUrl", item.imageUrl, https),
     ...soft("compareUrl", item.compareUrl, https),
-    priceKrw: need(amount(item.priceKrw) ? (item.priceKrw as number) : null),
+    ...safePrice(item, options),
     ...num("shippingKrw", item.shippingKrw),
     ...(item.noShipping === true ? { noShipping: true } : {}),
     ...soft("arrival", item.arrival, line(TEXT_MAX)),
     ...num("lastPriceKrw", item.lastPriceKrw),
     ...soft("lastPaidAt", item.lastPaidAt, line(TEXT_MAX)),
     available: item.available,
-    options: list(item.options, VARIANTS_MAX).map(safeVariant),
+    options,
+  };
+}
+
+/** 금액이다. 모르는 금액은 배송과 옵션이 없고 묶음과 단추 글이 있는 예매 회차만 받는다. 그 밖의 후보에 금액이 없으면 던진다 */
+function safePrice(
+  item: Record<string, unknown>,
+  options: ChoiceVariant[],
+): Pick<ChoiceCandidate, "priceKrw" | "slotGroup" | "slotLabel"> {
+  if (item.priceKrw != null)
+    return {
+      priceKrw: need(amount(item.priceKrw) ? (item.priceKrw as number) : null),
+    };
+  if (item.noShipping !== true || options.length > 0) throw new Error();
+  return {
+    slotGroup: need(
+      text(item.slotGroup, 200) ? (item.slotGroup as string) : null,
+    ),
+    slotLabel: need(
+      text(item.slotLabel, 200) ? (item.slotLabel as string) : null,
+    ),
   };
 }
 

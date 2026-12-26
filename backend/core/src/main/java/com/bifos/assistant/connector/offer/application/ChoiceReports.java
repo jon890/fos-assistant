@@ -41,15 +41,16 @@ final class ChoiceReports {
 
 
     private static Candidate candidate(JsonNode candidate) {
-        fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options");
+        fields(candidate, "id", "title", "store", "url", "imageUrl", "compareUrl", "priceKrw", "shippingKrw", "noShipping", "arrival", "lastPriceKrw", "lastPaidAt", "available", "options", "slotGroup", "slotLabel");
         List<Variant> variants = rows(candidate, "options", OPTIONS_MAX, option -> {
             fields(option, "id", "group", "label", "imageUrl", "extraKrw", "soldOut");
             return new Variant(text(option, "id"), text(option, "group"), text(option, "label"), givenLink(option, "imageUrl"),
                 givenNumber(option, "extraKrw"), flag(option, "soldOut"));
         });
         return new Candidate(text(candidate, "id"), text(candidate, "title"), text(candidate, "store"), text(candidate, "url", LastChoice.LINK_RANGE),
-            givenLink(candidate, "imageUrl"), givenLink(candidate, "compareUrl"), number(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
-            given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants);
+            givenLink(candidate, "imageUrl"), givenLink(candidate, "compareUrl"), givenNumber(candidate, "priceKrw"), givenNumber(candidate, "shippingKrw"),
+            given(candidate, "noShipping") ? flag(candidate, "noShipping") : null, givenText(candidate, "arrival"), givenNumber(candidate, "lastPriceKrw"), givenText(candidate, "lastPaidAt"), flag(candidate, "available"), variants,
+            givenText(candidate, "slotGroup"), givenText(candidate, "slotLabel"));
     }
 
 

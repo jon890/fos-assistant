@@ -19,6 +19,7 @@ import {
   safeLastChoice,
   safePreviewBody,
   selectableOption,
+  showtimeGroups,
   type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
@@ -538,4 +539,79 @@ test("마지막 확인 카드의 배송비는 배송 없음이면 없고, 0원�
   assert.equal(fee(false, null), null);
   assert.equal(fee(false, 3000), "3,000원");
   assert.equal(fee(true, 3000), "3,000원");
+});
+
+const showtime = (overrides: Record<string, unknown> = {}) => ({
+  id: "t1",
+  title: "합성 영화 09:20",
+  store: "극장 A",
+  url: "https://shop.example/t/1",
+  noShipping: true,
+  available: true,
+  options: [],
+  slotGroup: "극장 A, 화요일",
+  slotLabel: "09:20",
+  ...overrides,
+});
+
+test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이름별로 나뉜다", () => {
+  const priced = view().candidates[0];
+  const card = safeLastChoice(
+    view({
+      stage: "CANDIDATES",
+      budgetKrw: 1,
+      candidates: [
+        showtime(),
+        priced,
+        showtime({ id: "t2", slotGroup: "극장 B, 화요일" }),
+        showtime({ id: "t3", slotLabel: "11:50" }),
+      ],
+      candidateId: undefined,
+      optionIds: [],
+      conditions: undefined,
+      canCommit: false,
+    }),
+  );
+  const [first] = card.candidates;
+  assert.equal("priceKrw" in first, false);
+  assert.equal(candidateTotal(first, 2), undefined);
+  const { totalKrw } = candidateOffer(card, first, {
+    optionIds: [],
+    quantity: 2,
+  });
+  assert.equal(totalKrw, undefined);
+  assert.equal(overBudget(card, totalKrw), false);
+  assert.deepEqual(
+    showtimeGroups(card.candidates).map(({ name, times }) => [
+      name,
+      times.map((row) => row.id),
+    ]),
+    [
+      ["극장 A, 화요일", ["t1", "t3"]],
+      ["극장 B, 화요일", ["t2"]],
+    ],
+  );
+});
+
+test("금액이 없는 쇼핑 후보와 묶음이나 시각이 없는 회차는 받지 않고, 0원은 모르는 금액으로 바꾸지 않는다", () => {
+  const read = (candidate: unknown) =>
+    safeLastChoice(
+      view({
+        stage: "CANDIDATES",
+        candidates: [candidate],
+        candidateId: undefined,
+        optionIds: [],
+        conditions: undefined,
+        canCommit: false,
+      }),
+    );
+  for (const wrong of [
+    { noShipping: undefined },
+    { slotGroup: undefined },
+    { slotLabel: "" },
+    { options: view().candidates[0].options },
+    { priceKrw: -1 },
+  ])
+    assert.throws(() => read(showtime(wrong)));
+  assert.equal(read(showtime({ priceKrw: 0 })).candidates[0].priceKrw, 0);
 });

@@ -649,6 +649,116 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 같은 극장과 날짜의 회차 둘과, 금액이 보이는 다른 극장의 회차다. */
+    private static JsonNode showtimes() {
+        return JSON.readTree("""
+            {"quantity":2,"candidates":[
+            {"id":"early","title":"합성 영화 09:20","store":"극장 A","url":"https://example.com/early","noShipping":true,"available":true,"options":[],"slotGroup":"극장 A, 화요일","slotLabel":"09:20"},
+            {"id":"noon","title":"합성 영화 11:50","store":"극장 A","url":"https://example.com/noon","noShipping":true,"available":true,"options":[],"slotGroup":"극장 A, 화요일","slotLabel":"11:50"},
+            {"id":"movie","title":"합성 영화 15:00","store":"극장 B","url":"https://example.com/movie","priceKrw":30000,"noShipping":true,"available":true,"options":[]}],
+            "comparisons":[{"title":"합성 영화 09:20","candidateId":"early"}]}
+            """);
+    }
+
+
+    private UUID pickShowtime(AgentExecution caller) {
+        assertThat(candidates.receive(caller, showtimes())).contains("사람이 고를 카드");
+        UUID id = onlyCard().offerId();
+        offers.preview(user, id, 1, new LastChoice.Selection("early", List.of(), 2, 0, null));
+        return id;
+    }
+
+
+    /** 사람이 고른 뒤 같은 하위 작업을 이어 가는 실행이다. */
+    private AgentExecution resumedChoice() {
+        clock.set(clock.instant().plusSeconds(5));
+        String next = sessionIn(subtaskId);
+        // 카드를 띄운 실행은 끝났고, 이어 가는 실행은 구매를 맡긴 처음 질문에 그대로 매인다
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where hermes_session_id = ?", session);
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true, question_message_id = (select purchase_question_id from delegated_subtask where id = ?) where hermes_session_id = ?",
+            subtaskId, next);
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        return owners.resolve(profile, next, next);
+    }
+
+
+    @Test
+    @DisplayName("금액을 모르는 회차를 고르면 결제 승인이 아니라고 알리며 같은 일을 이어 가고, 맡기기와 결제 화면 묶기, 다 읽었다는 보고가 모두 거절된다")
+    void pickingUnpricedShowtimeNeverPays() {
+        var caller = withChoice("BUY");
+        UUID id = pickShowtime(caller);
+        var view = onlyCard().lastChoice();
+        assertThat(view.candidates().getFirst().priceKrw()).isNull();
+        assertThat(view.canCommit()).isFalse();
+        assertThat(view.orderTotalKrw()).isNull();
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
+            .contains("이 회차를 골랐다", "결제 승인이 아니다", "회차를 다시 묻지 않는다", "09:20", "극장 A, 화요일", "purchase_candidates");
+
+        var report = readyReport(id);
+        report.put("quantity", 2);
+        assertThat(candidates.report(caller, report)).contains("구매를 맡길 수 없다", "purchase_candidates");
+        assertThat(onlyCard().lastChoice().conditions()).isNull();
+        for (var intent : ChoiceIntent.values()) {
+            assertThatThrownBy(() -> offers.commitChoice(user, id, view.revision(), new LastChoice.Selection("early", List.of(), 2, 0, null), intent)).isInstanceOf(ApiException.class);
+        }
+        assertThat(preparation.bind(caller, "TAB1", clock.instant(), "document", true)).isEmpty();
+        assertThat(storedStatus(id)).isEqualTo("OPEN");
+        assertThat(approvalRows()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("고른 회차의 자리와 금액을 읽은 실행이 새 카드를 띄우면 앞 카드를 접고, 새 카드에서 처음부터 승인받는다")
+    void pricedCardReplacesPickedShowtime() {
+        var caller = withChoice("BUY");
+        UUID id = pickShowtime(caller);
+        assertThat(candidates.receive(caller, movieForTwo(12000, 24000))).as("카드를 띄운 실행은 바꾸지 못한다").contains(id.toString());
+        var resumed = resumedChoice();
+        assertThat(candidates.receive(resumed, showtimes())).contains("이미 고른 회차");
+        assertThat(storedStatus(id)).isEqualTo("OPEN");
+
+        assertThat(candidates.receive(resumed, movieForTwo(12000, 24000))).contains("사람이 고를 카드").doesNotContain(id.toString());
+        assertThat(storedStatus(id)).isEqualTo("FOLDED");
+        var next = offers.list(user, conversationId()).stream().filter(card -> !card.offerId().equals(id)).findFirst().orElseThrow();
+        assertThat(next.lastChoice().stage().name()).isEqualTo("CANDIDATES");
+        assertThat(next.lastChoice().candidateId()).isNull();
+        assertThat(next.lastChoice().canCommit()).isFalse();
+        assertThat(preparation.bind(resumed, "TAB1", clock.instant(), "document", true)).isEmpty();
+        assertThat(waits.of(subtaskId, clock.instant()).human()).isTrue();
+        assertThat(candidates.receive(resumed, movieForTwo(12000, 24000))).as("같은 실행은 새 카드를 또 만들지 않는다").contains(next.offerId().toString());
+    }
+
+
+    @Test
+    @DisplayName("이어 가는 사이 사람이 다른 회차를 고르면 앞 실행의 새 카드로 새 선택을 덮지 않는다")
+    void laterPickSurvivesOlderRun() {
+        var caller = withChoice("BUY");
+        UUID id = pickShowtime(caller);
+        var resumed = resumedChoice();
+        clock.set(clock.instant().plusSeconds(5));
+        long revision = onlyCard().lastChoice().revision();
+        offers.preview(user, id, revision, new LastChoice.Selection("noon", List.of(), 2, 0, null));
+        assertThat(candidates.receive(resumed, movieForTwo(12000, 24000))).contains(id.toString());
+        assertThat(storedStatus(id)).isEqualTo("OPEN");
+        assertThat(onlyCard().lastChoice().candidateId()).isEqualTo("noon");
+    }
+
+
+    @Test
+    @DisplayName("금액을 읽지 못했다고 보고하면 까닭을 보이고 구매 단추 없이 같은 회차를 다시 읽을 수 있다")
+    void unreadShowtimeCanBeReadAgain() {
+        var caller = withChoice("BUY");
+        UUID id = pickShowtime(caller);
+        var unread = readyReport(id).put("quantity", 2).put("ready", false).put("failureReason", "좌석 화면을 읽지 못함");
+        assertThat(candidates.report(caller, unread)).contains("확인하지 못한 조건");
+        var view = onlyCard().lastChoice();
+        assertThat(view.canCommit()).isFalse();
+        assertThat(view.orderTotalKrw()).isNull();
+        assertThat(view.conditions().failureReason()).isEqualTo("좌석 화면을 읽지 못함");
+        assertThat(offers.preview(user, id, view.revision(), new LastChoice.Selection("early", List.of(), 2, 0, null)).lastChoice().loading()).isTrue();
+    }
+
+
     @Test
     @DisplayName("비서가 결제 예상액에 한 명 값만 적으면 카드를 만들지 않고 두 명 전체 금액으로 고치게 한다")
     void refusesTotalForOnePerson() {
