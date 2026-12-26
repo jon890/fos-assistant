@@ -1,6 +1,6 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { loadAvatarPacks } from "../../scripts/generate-avatar-packs.mts";
 import { DEFAULT_AVATAR_PACK } from "../../src/avatars/default-avatar-pack.ts";
-import { AVATAR_PACKS } from "../../src/avatars/generated/avatar-packs.ts";
 import { expect, HOME_URL, test } from "./fixtures.ts";
 import { openAppearance, saveAccountAvatarPack } from "./helpers.ts";
 import { signInAsNewPerson } from "./new-person.ts";
@@ -48,7 +48,7 @@ test("고른 적이 없거나 계정의 팩이 목록에서 사라졌으면 기�
 test("목록의 팩은 계정에 저장돼 새로 연 화면마다 그 팩으로 그리고, 목록에 없는 팩은 저장하지 않는다", async ({
   page,
 }) => {
-  for (const { name } of AVATAR_PACKS) {
+  for (const { name } of await loadAvatarPacks()) {
     const saved = await page.request.put(SAVE, { data: { avatarPack: name } });
     expect(saved.status()).toBe(204);
     expect(saved.headers()["set-cookie"]).toBeUndefined();
@@ -72,9 +72,10 @@ test("화면 모양에는 고를 팩이 둘 이상일 때만 비서 모습이 �
   const main = await openAppearance(page);
   const group = main.getByRole("group", { name: "비서 모습" });
   // 기본 팩이 골라져 있으므로 그것을 맨 뒤에 눌러 모든 팩을 한 번씩 바꾼다.
+  const packs = await loadAvatarPacks();
   const choices =
-    AVATAR_PACKS.length > 1
-      ? AVATAR_PACKS.toSorted(
+    packs.length > 1
+      ? packs.toSorted(
           (left, right) =>
             Number(left.name === DEFAULT_AVATAR_PACK) -
             Number(right.name === DEFAULT_AVATAR_PACK),
