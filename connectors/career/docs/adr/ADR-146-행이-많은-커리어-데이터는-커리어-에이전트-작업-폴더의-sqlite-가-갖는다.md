@@ -14,7 +14,7 @@
 ## 정한 것
 
 - **원본**: 회사 근거와 개인 제외 규칙도 이 파일의 테이블이 원본이다. 같은 사실을 다른 파일에 나눠 두지 않는다.
-- **부르는 곳**: 저장 규칙은 `scripts/lib/career-store/` 가 갖고, 커리어 실행기만 이 모듈을 부른다.
+- **부르는 곳**: 저장 규칙은 `runner/lib/career-store/` 가 갖고, 커리어 실행기만 이 모듈을 부른다.
 - **읽고 쓰는 단위**: 전체를 메모리에 올리지 않는다. 필요한 행만 질의로 읽고 바뀐 행만 쓴다.
 - **잠금**: 쓰기는 `BEGIN IMMEDIATE` 로 파일을 잠근다. 제때 얻지 못하면 `CAREER_STORE_BUSY` 로 끝내고 다음 실행이 이어 간다.
 - **쓰는 순서**: 값을 바꾸기 전에 자기 실행 단위를 먼저 읽는다.
@@ -45,5 +45,5 @@
 - **날짜**: 2026-11-21, 행 단위 읽기와 쓰기는 2026-12-02
 - **status**: `accepted`
 - **정한 사람**: 사용자(저장 자리와 백업하지 않는 것)
-- **관련 코드**: [저장소 열기와 잠금](../../scripts/lib/career-store/database.ts), [테이블](../../scripts/lib/career-store/ddl.ts), [기준 버전](../../scripts/lib/career-store/context.ts), [공고 저장](../../scripts/lib/career-store/positions/)
+- **관련 코드**: [저장소 열기와 잠금](../../runner/lib/career-store/database.ts), [테이블](../../runner/lib/career-store/ddl.ts), [기준 버전](../../runner/lib/career-store/context.ts), [공고 저장](../../runner/lib/career-store/positions/)
 - **관련 문서**: [커리어 문서의 종류와 종합 추천 설계](../../../../docs/features/memory/career-doc-types/design.md)

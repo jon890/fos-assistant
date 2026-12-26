@@ -15,6 +15,6 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["bun"]
   },
-  "include": ["**/*.ts", "../config/**/*.ts"],
+  "include": ["**/*.ts"],
   "exclude": ["node_modules"]
 }

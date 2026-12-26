@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { channelToken } from "./github-token.ts";
-import { safeError } from "./errors.ts";
+import { channelToken } from "../src/github-token.ts";
+import { safeError } from "../src/errors.ts";
 
 const channel = "https://example.test/token";
 

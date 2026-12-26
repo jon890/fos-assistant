@@ -1,10 +1,10 @@
-import aiPlatform from "../../public/question-bank/ai-platform/questions.json" with { type: "json" };
-import behavioral from "../../public/question-bank/behavioral/questions.json" with { type: "json" };
-import cs from "../../public/question-bank/cs/questions.json" with { type: "json" };
-import database from "../../public/question-bank/database/questions.json" with { type: "json" };
-import javaSpring from "../../public/question-bank/java-spring/questions.json" with { type: "json" };
-import operations from "../../public/question-bank/operations/questions.json" with { type: "json" };
-import systemDesign from "../../public/question-bank/system-design/questions.json" with { type: "json" };
+import aiPlatform from "../public/question-bank/ai-platform/questions.json" with { type: "json" };
+import behavioral from "../public/question-bank/behavioral/questions.json" with { type: "json" };
+import cs from "../public/question-bank/cs/questions.json" with { type: "json" };
+import database from "../public/question-bank/database/questions.json" with { type: "json" };
+import javaSpring from "../public/question-bank/java-spring/questions.json" with { type: "json" };
+import operations from "../public/question-bank/operations/questions.json" with { type: "json" };
+import systemDesign from "../public/question-bank/system-design/questions.json" with { type: "json" };
 import type { SelectableQuestion } from "./question-selection.ts";
 
 // 공개 질문 은행은 정적 import 로 번들에 들어가므로 실행 파일 위치나 작업 디렉터리와 무관하게 같은 질문을 읽는다.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { CareerError, type FetchLike } from "./errors.ts";
-import { GithubProfileRepo } from "./github.ts";
+import { CareerError, type FetchLike } from "../src/errors.ts";
+import { GithubProfileRepo } from "../src/github.ts";
 
 // 저장소는 token 의 계정 이름으로 정한다. 운영 설정으로 받지 않는다.
 const login = "octo-example";

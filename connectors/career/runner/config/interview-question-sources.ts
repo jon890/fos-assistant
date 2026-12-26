@@ -1,4 +1,4 @@
-import type { InterviewQuestionSourcesConfig } from "../scripts/interview-question-sources/contracts.ts";
+import type { InterviewQuestionSourcesConfig } from "../interview-question-sources/contracts.ts";
 
 export const interviewQuestionSources = {
   _meta: {

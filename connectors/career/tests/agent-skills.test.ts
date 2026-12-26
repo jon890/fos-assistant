@@ -13,7 +13,7 @@ import {
   agentSkillProblems,
   hostOnlyFindings,
   userSpecificFindings,
-} from "./agent-skills.ts";
+} from "../scripts/agent-skills.ts";
 
 const pluginRoot = join(import.meta.dir, "..");
 const connector = JSON.parse(
@@ -628,7 +628,7 @@ test("LinkedIn 표를 결과 글로 넘길 때 서버 상한보다 작게 묶고
   const settings = readFileSync(
     join(
       import.meta.dir,
-      "../../../../backend/core/src/main/resources/application.yml",
+      "../../../backend/core/src/main/resources/application.yml",
     ),
     "utf8",
   );
@@ -788,7 +788,7 @@ test("공고 추천 스킬은 description 앞에 요청 문구를 두고, 앞쪽
   ).toBe(true);
 });
 
-// 번들한 실행기에 직접 묻는다. `scripts/` 를 import 하면 plugin 의 타입 검사가 실행기 전체를 읽는다.
+// 번들한 실행기에 직접 묻는다. `runner/` 를 import 하면 plugin 의 타입 검사가 실행기 전체를 읽는다.
 function runLocal(args: string[]): string {
   const result = Bun.spawnSync(
     [
@@ -844,7 +844,7 @@ test("면접 연습과 문서 관리 스킬이 적은 실행기 명령은 실제
   expect(connectorSkill).toContain("캐시 읽기 포함");
   expect(
     existsSync(
-      join(import.meta.dir, "../../scripts/agent-usage/profile_bundle.ts"),
+      join(import.meta.dir, "../runner/agent-usage/profile_bundle.ts"),
     ),
   ).toBe(true);
 });

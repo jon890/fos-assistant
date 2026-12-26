@@ -84,7 +84,7 @@ describe("plist 틀", () => {
     expect(array.map((item) => textOf(item, "string"))).toEqual([
       "/opt/example/bin/bun",
       "--no-env-file",
-      "/opt/example/repo/connectors/career/scripts/agent-usage/collect_usage.ts",
+      "/opt/example/repo/connectors/career/runner/agent-usage/collect_usage.ts",
     ]);
   });
 
@@ -103,7 +103,7 @@ describe("plist 틀", () => {
     const array = (parsePlist(xml).get("ProgramArguments") as Node)
       .array as Node[];
     expect(textOf(array[2], "string")).toBe(
-      "/opt/a&b/repo/connectors/career/scripts/agent-usage/collect_usage.ts",
+      "/opt/a&b/repo/connectors/career/runner/agent-usage/collect_usage.ts",
     );
   });
 

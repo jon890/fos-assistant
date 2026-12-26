@@ -83,7 +83,7 @@ test("workspace paths 는 옛 설정 CAREER_EVIDENCE_DIR 이 있어도 근거 �
 
 test("evidence extract 는 저장소 밖에서 PDF 와 DOCX 를 읽을 Markdown 사본으로 바꾼다", async () => {
   const cwd = temporaryDirectory();
-  const fixtures = join(import.meta.dir, "../../scripts/evidence/fixtures");
+  const fixtures = join(import.meta.dir, "../runner/evidence/fixtures");
   const expected: Record<string, string[]> = {
     pdf: ["## 쪽 1", "Example Logistics Inc."],
     docx: ["# 경력기술서", "## 가상물류 주식회사", "| 기간 | 역할 |"],
@@ -466,7 +466,7 @@ test("package render 는 번들에 든 템플릿으로 검토 화면을 만든�
   const css = readFileSync(
     join(
       import.meta.dir,
-      "../../scripts/application-package/templates/application-package.css",
+      "../runner/application-package/templates/application-package.css",
     ),
     "utf8",
   );

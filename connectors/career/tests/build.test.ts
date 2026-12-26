@@ -9,10 +9,13 @@ import { join } from "node:path";
  * 못 찾는 경우가 있다. `bun run build` 와 같은 조건에서 빌드한다.
  */
 async function buildInto(outdir: string) {
-  const proc = Bun.spawn(["bun", join(import.meta.dir, "build.ts"), outdir], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const proc = Bun.spawn(
+    ["bun", join(import.meta.dir, "../scripts/build.ts"), outdir],
+    {
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
   const [stderr, exitCode] = await Promise.all([
     new Response(proc.stderr).text(),
     proc.exited,

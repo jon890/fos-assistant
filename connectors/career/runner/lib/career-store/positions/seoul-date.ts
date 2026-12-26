@@ -6,7 +6,7 @@
  * 그날까지 유효한 제외 규칙이 하루 일찍 사라진다.
  *
  * `sv-SE` locale 은 `YYYY-MM-DD` 로 찍는다.
- * 수집기 쪽 `scripts/lib/date-format.ts` 의 `formatSeoulIsoDate` 와 같은 값을 내야 한다.
+ * 수집기 쪽 `lib/date-format.ts` 의 `formatSeoulIsoDate` 와 같은 값을 내야 한다.
  */
 const seoulDateFormat = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul",

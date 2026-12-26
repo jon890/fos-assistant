@@ -2,10 +2,10 @@
 // career_diagnostic 한 줄이 남는지 본다. 줄의 값은 대시보드 plugin 의 connector_child_log 가 받는 낱말 모양이어야 한다.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import manifest from "../assistant.json";
-import { logStartFailure, type FetchLike } from "./errors.ts";
-import { GithubProfileRepo } from "./github.ts";
-import { channelToken } from "./github-token.ts";
-import { CareerTools } from "./tools.ts";
+import { logStartFailure, type FetchLike } from "../src/errors.ts";
+import { GithubProfileRepo } from "../src/github.ts";
+import { channelToken } from "../src/github-token.ts";
+import { CareerTools } from "../src/tools.ts";
 
 const SECRET = "sample-private-body";
 const githubToken = "g".repeat(40);

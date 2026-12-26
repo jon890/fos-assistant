@@ -5,7 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "./server.ts";
+import { createServer } from "../src/server.ts";
 import manifest from "../assistant.json";
 
 function expectManifestDescriptions(
@@ -110,7 +110,7 @@ test("커리어 Backend 주소와 token 없이 시작하고, 받아도 읽지 �
     "github.ts",
     "github-token.ts",
   ]
-    .map((file) => readFileSync(join(import.meta.dir, file), "utf8"))
+    .map((file) => readFileSync(join(import.meta.dir, "../src", file), "utf8"))
     .join("\n");
   expect(source).not.toContain("CAREER_BACKEND");
 });

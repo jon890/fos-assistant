@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "bun run scripts/build.ts",
-    "test": "bun run build && bun test ./src ./scripts",
-    "typecheck": "tsc --noEmit"
+    "postinstall": "bun install --cwd runner --frozen-lockfile",
+    "typecheck": "tsc --noEmit",
+    "test": "bun run build && bun test ./tests",
+    "check:bundle": "bun run build && bun run ../core/build/plugin-check-bundle.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

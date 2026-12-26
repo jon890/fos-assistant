@@ -203,7 +203,7 @@ test("errors 는 docs/features/connectors/connector/flow.md 의 커리어 오류
   const doc = readFileSync(
     join(
       import.meta.dir,
-      "../../../../docs/features/connectors/connector/flow.md",
+      "../../../docs/features/connectors/connector/flow.md",
     ),
     "utf8",
   );

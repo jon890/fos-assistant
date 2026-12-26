@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { interviewQuestionSources } from "../../config/interview-question-sources.ts";
+import { interviewQuestionSources } from "../config/interview-question-sources.ts";
 import {
   buildStaticInterviewCandidates,
   collectInterviewSourceCandidatePool,

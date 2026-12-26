@@ -1,6 +1,6 @@
 ## ADR-20261204 / career-local-runner: 커리어 실행기는 실행 파일 하나로 묶고 셸의 `.env` 를 읽지 않는다
 
-**실행기 원본은 `scripts/` 에 두고, 플러그인 빌드가 의존성까지 실행 파일 하나로 묶는다.**
+**실행기 원본은 `runner/` 에 두고, 플러그인 빌드가 의존성까지 실행 파일 하나로 묶는다.**
 스킬은 그 파일을 `bun --no-env-file` 로 부른다.
 
 ## 왜
@@ -12,7 +12,7 @@
 
 ## 정한 것
 
-- **원본과 묶음**: 원본은 `scripts/` 에 두고, 하위 명령으로 실행기를 고르는 `dist/career-local.js` 하나를 만든다.
+- **원본과 묶음**: 원본은 `runner/` 에 두고, 하위 명령으로 실행기를 고르는 `dist/career-local.js` 하나를 만든다.
 - **환경 변수**: `--no-env-file` 로 부르고, 실행기는 셸 환경 변수만 읽는다.
 - **템플릿**: HTML 과 CSS 는 글로 import 해 묶음에 넣는다. 실행기가 옆 파일을 찾지 않는다.
 - **개인 자산**: 회사와 학교 로고처럼 개인 경력이 드러나는 파일은 묶음에 넣지 않고 작업 폴더에서 읽는다.
@@ -32,5 +32,5 @@
 - **날짜**: 2026-12-04
 - **status**: `accepted`
 - **정한 사람**: 기록 없음
-- **관련 코드**: [빌드 스크립트](../../plugin/scripts/build.ts), [실행기 진입점](../../scripts/plugin-local/main.ts), [묶음 테스트](../../plugin/scripts/local-bundle.test.ts)
+- **관련 코드**: [빌드 스크립트](../../scripts/build.ts), [실행기 진입점](../../runner/plugin-local/main.ts), [묶음 테스트](../../tests/local-bundle.test.ts)
 - **관련 결정**: [플러그인 실행 파일의 빌드](../../../docs/adr/ADR-20261201-connectors-root.md), [플러그인 설치본을 실행 공간에 붙이기](../../../docs/adr/ADR-20261201-plugin-sandbox-mount.md)

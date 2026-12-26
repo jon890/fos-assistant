@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { firstOptionValue } from "../lib/cli.ts";
-import { interviewQuestionSources } from "../../config/interview-question-sources.ts";
+import { interviewQuestionSources } from "../config/interview-question-sources.ts";
 import { collectInterviewSourceCandidatePool } from "./candidate_pool.ts";
 import {
   activeInterviewQuestionSources,

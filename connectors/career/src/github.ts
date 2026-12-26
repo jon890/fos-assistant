@@ -1,4 +1,4 @@
-import { fetchWithRetry, readFailure } from "../../../core/runtime/retry.ts";
+import { fetchWithRetry, readFailure } from "../../core/runtime/retry.ts";
 import { z } from "zod";
 import {
   CareerError,

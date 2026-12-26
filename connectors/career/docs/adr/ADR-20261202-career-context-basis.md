@@ -35,5 +35,5 @@
 - **날짜**: 2026-12-02, 공고 추천의 기준은 2026-12-24
 - **status**: `accepted`
 - **정한 사람**: 기록 없음
-- **관련 코드**: [문서 키와 버전 계산](../../scripts/lib/career-store/context.ts), [후보 응답과 저장 대조](../../scripts/lib/career-store/study/service.ts)
+- **관련 코드**: [문서 키와 버전 계산](../../runner/lib/career-store/context.ts), [후보 응답과 저장 대조](../../runner/lib/career-store/study/service.ts)
 - **관련 문서**: [커리어 문서의 종류와 종합 추천 설계](../../../../docs/features/memory/career-doc-types/design.md), [공통 프로필의 원본](ADR-20261202-application-profile-source.md), [작업 폴더의 SQLite](ADR-146-행이-많은-커리어-데이터는-커리어-에이전트-작업-폴더의-sqlite-가-갖는다.md)
