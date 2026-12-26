@@ -183,7 +183,7 @@ contracts/
   - 하나라도 틀리면 머지하지 않고 까닭을 PR 댓글 하나에 남긴다. 다시 틀리면 그 댓글을 고쳐 쓴다. 이때는 코디네이터가 머지 큐로 머지하거나 버전 workflow 를 수동 실행해 PR 을 다시 만든다.
   - base 뒤에 main 의 조각이 바뀌었으면 댓글 없이 넘어간다. 버전 workflow 가 PR 을 다시 만들고 그 CI 뒤에 다시 본다. PR 이 고친 파일을 main 이 바꿨으면 머지하지 않는다. 머지 큐의 `contracts` 묶음이 막던 낡은 CI 결과를 여기서는 이 확인이 막는다.
   - 머지는 App 토큰으로 하고 확인한 커밋을 지정한다. 필수 검사는 브랜치 보호가 막으며 관리자 권한으로 넘기지 않는다. 기본 `GITHUB_TOKEN` 으로 머지하면 main 의 CI 와 이미지 게시가 돌지 않는다.
-  - GitHub 의 auto-merge 를 쓰지 않는 까닭은 [ADR-20261202 / ci-job-selection](../../../adr/ADR-20261202-ci-job-selection.md) 의 "대안 기각" 이 갖는다.
+  - GitHub 의 auto-merge 를 쓰지 않는 까닭은 [ADR-20261202 / ci-job-selection](../../../adr/ADR-20261202-ci-job-selection.md) 의 "고르지 않은 방법" 이 갖는다.
 
 ## 실패와 일관성
 
