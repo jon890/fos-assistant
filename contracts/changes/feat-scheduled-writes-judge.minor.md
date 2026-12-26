@@ -1,0 +1,1 @@
+예약 작업 응답(`TaskView`)에 비서가 적은 지시를 사용자가 아직 확인하지 않았는지 알리는 `instructionUnconfirmed` 를, 고치기 요청에 그 지시를 보고 확인했다는 선택 칸 `confirmInstruction` 을 더한다. 지시에 화면에 보이지 않는 문자가 있으면 `TASK_INSTRUCTION_HIDDEN_CHARACTERS`(400)로 거절한다.
