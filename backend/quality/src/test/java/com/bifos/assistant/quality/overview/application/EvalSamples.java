@@ -5,12 +5,16 @@ import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemUsage;
 import com.bifos.assistant.quality.domain.EvalResult.PinnedModel;
 import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
+import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalTurnState;
+import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -66,6 +70,17 @@ final class EvalSamples {
 
     static ItemResult item(String question, EvalItemStatus status, String reason, List<String> failures, ItemUsage usage) {
         return new ItemResult("demo", question, status, reason, failures, 1000, NOW, null, null, List.of(), false, List.of(), null, "tag", usage);
+    }
+
+
+    /** 앞 차례를 모두 마치고 이 번호의 차례가 {@code state} 인 문항이다. */
+    static ItemResult atTurn(ItemResult item, int index, EvalTurnState state) {
+        List<TurnTrace> turns = new ArrayList<>();
+        for (int done = 1; done < index; done++) {
+            turns.add(new TurnTrace(done, NOW, 100L, EvalTurnState.DONE, EvalTurnStep.ANSWER));
+        }
+        turns.add(new TurnTrace(index, NOW, null, state, EvalTurnStep.ANSWER));
+        return item.withTurns(turns);
     }
 
 

@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 대화 실행의 응답 시간 칸을 적는다(응답 시간 추이 설계 「PR1에서 대화 실행을 기록한다」).
@@ -31,6 +32,8 @@ public class ResponseTimeRecorder {
 
     /** 지금 측정의 버전이다. 정의가 바뀌면 올려 앞 실행과 섞이지 않게 한다. */
     public static final int VERSION = 1;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ResponseTimeRepository records;
     private final AgentExecutionRepository executions;
@@ -84,7 +87,7 @@ public class ResponseTimeRecorder {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void prep(Long executionId, PrepBreakdown breakdown) {
-        write("prep", executionId, () -> records.recordPrep(executionId, breakdown.json()));
+        write("prep", executionId, () -> records.recordPrep(executionId, JSON.writeValueAsString(breakdown)));
     }
 
 

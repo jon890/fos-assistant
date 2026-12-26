@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.mockito.Mockito.doReturn;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.domain.CdpTarget;

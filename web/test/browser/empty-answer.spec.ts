@@ -1,4 +1,5 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 
 // 성공으로 끝났는데 답 글이 빈 turn 의 화면이다(docs/features/chat/answer-quality/spec.md 의 REQ21).
 // 가짜 Hermes 는 「빈 답 다시 묻기 검사」 에 공백 답을 주고, 다시 묻는 run 에는 받은 글을 되돌려 준다.
@@ -16,7 +17,7 @@ async function send(
 test("답이 비면 한 번 다시 물은 답을 보이고 다시 묻는 글은 대화에 남기지 않는다", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await send(page, "빈 답 다시 묻기 검사");
 
   const answer = page.getByTestId("assistant-message").last();
@@ -40,7 +41,7 @@ test("답이 비면 한 번 다시 물은 답을 보이고 다시 묻는 글은 
 test("다시 물어도 답이 비면 답을 만들지 못했다는 안내와 다시 시도를 보이고, 다시 시도는 같은 질문을 새로 돌린다", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await send(page, "빈 답 두 번 검사");
 
   await expect(page.getByTestId("turn-error")).toContainText(
