@@ -119,4 +119,10 @@ public enum McpToolName {
     public String runName() {
         return RUN_PREFIX + wire;
     }
+
+
+    /** 실행 기록의 이름이 이 도구인가. 맨 이름과 서버 이름이 앞에 붙은 이름을 함께 받는다. */
+    public boolean recordedAs(String toolName) {
+        return toolName != null && (toolName.equals(wire) || toolName.endsWith("__" + wire));
+    }
 }
