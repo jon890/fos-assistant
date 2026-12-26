@@ -11,6 +11,7 @@ import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.JudgeQuestion;
+import com.bifos.assistant.browser.login.domain.type.JudgeStage;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -73,10 +74,10 @@ public class LoginPages {
 
 
     /** 판단 하나의 답이다. 막힘은 화면이 그 뒤 바뀌어도 도구가 카드 요청까지 넘길 수 있게 함께 돌려준다. */
-    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance, boolean signedIn) {
+    private record Seen(ScreenVerdict verdict, boolean siteBlocked, boolean entrance, boolean signedIn, boolean codeOnly) {
 
         private static Seen of(ScreenVerdict verdict) {
-            return new Seen(verdict, false, false, false);
+            return new Seen(verdict, false, false, false, false);
         }
     }
 
@@ -151,7 +152,8 @@ public class LoginPages {
         }
         Seen seen = verdict(browserKey, originExecutionId, Objects.requireNonNullElse(rootExecutionId, originExecutionId), tab, digest, site,
             loginRequested);
-        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked(), seen.entrance(), seen.signedIn());
+        return new LoginScreenCheck(seen.verdict(), digest.url(), digest.https(), site, seen.siteBlocked(), seen.entrance(), seen.signedIn(),
+            seen.codeOnly());
     }
 
 
@@ -227,7 +229,8 @@ public class LoginPages {
                     ScreenVerdict verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN
                         : loginRequested && read.unopened() ? ScreenVerdict.NOT_OPENED : ScreenVerdict.NOT_LOGIN;
                     boolean signedIn = !read.login() && read.flow().done() && !read.flow().moving();
-                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn);
+                    seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn,
+                        verdict == ScreenVerdict.LOGIN && codeOnly(read));
                     judged.put(key, new Remembered(seen, clock.instant()));
                     // 카드가 그려지기 전에 그 판단이 본 문서의 공개 표시를 읽기 시작한다. 입력 칸 수로는 제외하지 않는다
                     if (seen.verdict() != ScreenVerdict.PAGE_ERROR && digest.https() && readable(read)) {
@@ -263,6 +266,11 @@ public class LoginPages {
             log.debug("login screen read failed cause={}", FailureCause.trace(ex));
             return false;
         }
+    }
+
+
+    private static boolean codeOnly(LoginJudgment read) {
+        return (read.stage() == JudgeStage.CODE || read.stage() == JudgeStage.APPROVAL) && read.username() == null && read.password() == null;
     }
 
 

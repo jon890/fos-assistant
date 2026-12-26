@@ -53,6 +53,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -1079,5 +1081,20 @@ class BrowserLoginRequesterTest {
         assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, true).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
 
         verify(logins).siteBlocked(saved.get().publicId(), OWNER.id());
+    }
+
+
+    @ParameterizedTest(name = "코드나 승인만 있는 화면 {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앱 코드나 휴대폰 승인만 있는 로그인 화면이면 아이디 칸이 있는 기본 카드 대신, 화면을 판단하는 카드를 띄운다")
+    void codeOnlyScreenDoesNotAskIdFirst(boolean codeOnly) {
+        when(relogin.worthTrying(OWNER.id(), "example.com")).thenReturn(false);
+        when(pages.screenForLoginRequest(browser(OWNER.id()), ORIGIN, 1L, "TAB1", true)).thenReturn(
+            new LoginScreenCheck(ScreenVerdict.LOGIN, "https://www.example.com/login", true, "example.com", false, false, false, codeOnly));
+
+        assertThat(requester.requestLoginAt(OWNER, ORIGIN, "TAB1", "example.com", null, false).status()).isEqualTo(BrowserLoginRequests.REQUESTED);
+
+        verify(logins, times(codeOnly ? 0 : 1)).unjudged(saved.get().publicId(), browser(OWNER.id()), "example.com");
+        verify(logins).loginRequested(saved.get().publicId(), browser(OWNER.id()));
     }
 }

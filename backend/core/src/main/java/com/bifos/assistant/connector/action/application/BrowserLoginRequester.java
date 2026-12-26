@@ -188,14 +188,14 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         Optional<ConnectorAction> open = openCard(user, origin, tabId, site);
         if (open.isPresent()) {
             var next = replaceSameSite(user, origin, tabId, dedupeKey, cleaned, open.get(), site, null);
-            logins.unjudged(next.publicId(), BrowserTurnKeys.browser(origin), site);
+            askFirst(next, origin, site, unsaved);
             logins.loginRequested(next.publicId(), BrowserTurnKeys.browser(origin));
             return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, next.publicId()));
         }
         ServiceConnectArgs args = screenArgs(loginArgs(site), BrowserTurnKeys.browser(origin), tabId, site);
         ConnectorAction written = transactions.execute(status -> write(user, origin, dedupeKey, tabId, ControlPlaneActions.BROWSER_LOGIN, args, cleaned));
         // 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받는다(설계 「PR10 저장한 로그인 먼저」 의 기본 칸 카드)
-        logins.unjudged(written.publicId(), BrowserTurnKeys.browser(origin), site);
+        askFirst(written, origin, site, unsaved);
         logins.loginRequested(written.publicId(), BrowserTurnKeys.browser(origin));
         return markBlocked(origin, tabId, site, blocked, new LoginCardResult(REQUESTED, written.publicId()));
     }
@@ -354,6 +354,14 @@ class BrowserLoginRequester implements BrowserLoginRequests, ServiceConnectResum
         LoginCardResult requested = markBlocked(origin, tabId, null, siteBlocked || result.siteBlocked(),
             settle(user, origin, tabId, dedupeKey, toolName, connect, guide, requestedSite, result));
         return loginRequested ? markRequested(origin, requested) : requested;
+    }
+
+
+    /** 카드가 판단 없이 아이디와 비밀번호 칸을 먼저 받게 한다. 코드나 휴대폰 승인만 있는 화면이면 그 칸이 맞지 않아, 카드를 읽을 때 화면을 판단하게 둔다. */
+    private void askFirst(ConnectorAction card, AgentExecution origin, String site, LoginScreenCheck seen) {
+        if (!seen.codeOnly()) {
+            logins.unjudged(card.publicId(), BrowserTurnKeys.browser(origin), site);
+        }
     }
 
 

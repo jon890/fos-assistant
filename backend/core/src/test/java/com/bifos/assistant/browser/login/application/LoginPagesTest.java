@@ -581,4 +581,20 @@ class LoginPagesTest {
         assertThat(judge.runs).hasSize(1);
         assertThat(pages.screen(browser(USER), ORIGIN, ROOT, "T1", true).entrance()).isFalse();
     }
+
+
+    @Test
+    @DisplayName("아이디와 비밀번호 칸 없이 앱 코드나 휴대폰 승인만 있는 로그인 화면이면 결과에 적고, 아이디를 묻는 화면에는 적지 않는다")
+    void codeOnlyLoginScreen() {
+        assertThat(codeOnly("승인 화면", "approval")).isTrue();
+        assertThat(codeOnly("코드 화면", "code")).isTrue();
+        assertThat(codeOnly("아이디 화면", "credentials")).isFalse();
+    }
+
+
+    private boolean codeOnly(String title, String stage) {
+        when(elements.digest(browser(USER), "T1", List.of())).thenReturn(Optional.of(screen("https://www.example.com/login", title)));
+        judge.answer.set("{\"login\": true, \"stage\": \"" + stage + "\"}");
+        return pages.screenForLoginRequest(browser(USER), ORIGIN, ROOT, "T1", true).codeOnly();
+    }
 }
