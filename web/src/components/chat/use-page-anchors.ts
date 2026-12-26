@@ -57,6 +57,18 @@ function outOfView(field: HTMLElement, scroll: HTMLElement): boolean {
   );
 }
 
+/** 목록 안의 글 칸(로그인 카드 등)에 글을 넣는 중인가. 선택 카드의 라디오와 체크 칸은 눌러도 초점만 남으므로 세지 않는다. */
+function typingInside(scroll: HTMLElement): boolean {
+  const focused = document.activeElement;
+  return (
+    focused !== null &&
+    scroll.contains(focused) &&
+    focused.matches(
+      'input:not([type="radio"], [type="checkbox"]), textarea, select',
+    )
+  );
+}
+
 /** 직전 위치(`lastTop`)보다 위로 올렸고 맨 아래에서 화면 높이보다 더 위에 있는가. 그러면 「최근 대화로」 단추를 켠다. */
 function movedUpFar(element: HTMLElement, lastTop: number): boolean {
   return (
@@ -249,13 +261,24 @@ export function usePageAnchors({
     observer.observe(element);
     return () => observer.disconnect();
   }, [loading, sending, streamedAnswer]);
-  // 떠 있는 입력창의 높이가 바뀌면 아래 안쪽 여백(`--composer-inset`)이 바뀐다. 맨 아래를 보는 중이면 마지막 줄이 가리지 않게 따라간다.
-  // 키보드가 올라와 상자가 줄 때도 같다. 위로 올려 읽는 중이면 화면을 움직이지 않는다.
+  // 떠 있는 입력창 위에 안내가 뜨거나 입력창이 커지면 아래 안쪽 여백(`--composer-inset`)이 늘고, 키보드가 올라오면 목록 칸이 줄어 마지막 답의 끝이
+  // 가려진다. 보이는 높이가 바뀌기 직전에 맨 아래였을 때만 다시 맨 아래에 둔다. 위로 올려 읽는 중이면 화면을 움직이지 않는다.
+  // 끝난 답의 작업 과정을 펼치면 스크롤 사건이 없어 `shouldFollow` 가 켜진 채라 직전 위치를 함께 본다. 목록 안의 칸에 넣는 중이면 키보드가 올라와
+  // 줄어도 그 칸을 화면 밖으로 밀지 않게 그대로 둔다.
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element || loading) return;
+    const covered = () =>
+      Number.parseFloat(getComputedStyle(element).paddingBottom) || 0;
+    let visible = element.clientHeight - covered();
     const observer = new ResizeObserver(() => {
-      if (shouldFollow.current) element.scrollTop = element.scrollHeight;
+      const before = visible;
+      const inset = covered();
+      visible = element.clientHeight - inset;
+      if (visible === before || !shouldFollow.current) return;
+      // 늘어난 여백은 목록의 전체 높이에도 들어 있어, 바뀌기 전 높이에 지금 여백을 더해 견준다.
+      if (nearBottom(element, before + inset) && !typingInside(element))
+        element.scrollTop = element.scrollHeight;
     });
     observer.observe(element);
     return () => observer.disconnect();

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures.ts";
-import { addButton, openModelList } from "./helpers.ts";
+import { addButton, openAddMenu, openModelList } from "./helpers.ts";
 import { LARGE_TEXT_WAYS } from "./large-text.ts";
 import type {
   Locator,
@@ -393,6 +393,188 @@ test("화면을 끈 동안 다시 읽기가 멈췄어도 돌아오면 바로 읽
     // 새 읽기가 있었다면 이 요청보다 먼저 나간다. 이 요청 하나만 늘었는지 본다.
     await page.evaluate(() => fetch("/api/chat/model-tiers?agentCode=browser"));
     expect(served.reads).toBe(opened + 4);
+  });
+});
+
+/**
+ * 화면을 껐다 켜 사용량을 읽게 하고 응답까지 기다린다. 앞의 응답을 화면이 처리하기 전이면 건너뛰므로 요청이 나갈 때까지 되풀이한다.
+ *
+ * <p>10초 간격보다 짧게 끝낸다. 간격이 지나 읽은 것을 곧바로 읽은 것으로 세지 않는다.
+ */
+async function returnUntilRead(
+  page: Page,
+  served: Served,
+  reads: number,
+): Promise<void> {
+  for (let count = 0; count < 5; count += 1) {
+    const request = page
+      .waitForRequest("**/api/chat/model-tiers?*", { timeout: 1_000 })
+      .catch(() => null);
+    await setVisibility(page, "hidden");
+    await setVisibility(page, "visible");
+    const sent = await request;
+    if (sent === null) continue;
+    await (await sent.response())?.finished();
+    break;
+  }
+  expect(served.reads, "화면으로 돌아온 뒤 읽은 횟수").toBe(reads);
+}
+
+test("사용량을 읽지 못했으면 돌아온 화면이 10초를 기다리지 않고 다시 읽고, 계속 실패하면 간격을 두어 읽는다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  await page.clock.fastForward(20_000);
+  let reads = served.reads;
+
+  await test.step("서버 오류 뒤에는 곧바로 다시 읽어 안내가 뜬다", async () => {
+    served.failing = true;
+    await returnUntilRead(page, served, reads + 1);
+    served.failing = false;
+    served.quota = quota(20, "LOW");
+    await returnUntilRead(page, served, reads + 2);
+    await expect(notice(page)).toContainText("20% 남았어요");
+  });
+
+  await test.step("사용량만 비어 온 응답도 읽지 못한 것으로 본다", async () => {
+    await page.clock.fastForward(20_000);
+    reads = served.reads;
+    served.quota = null;
+    await returnUntilRead(page, served, reads + 1);
+    await expect(notice(page)).toHaveCount(0);
+    served.quota = quota(0, "EXHAUSTED");
+    await returnUntilRead(page, served, reads + 2);
+    await expect(notice(page)).toContainText("다 썼어요");
+  });
+
+  await test.step("계속 실패하면 잇달아 돌아와도 다시 읽기가 몰리지 않는다", async () => {
+    await page.clock.fastForward(20_000);
+    // 화면의 시각을 세워 실제로 흐른 시간이 간격에 더해지지 않게 한다.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    reads = served.reads;
+    served.failing = true;
+    await returnUntilRead(page, served, reads + 1);
+    await returnUntilRead(page, served, reads + 2);
+    for (let count = 0; count < 5; count += 1) {
+      await setVisibility(page, "hidden");
+      await setVisibility(page, "visible");
+    }
+    // 새 읽기가 있었다면 이 요청보다 먼저 나간다. 이 요청 하나만 늘었는지 본다.
+    await page.evaluate(() => fetch("/api/chat/model-tiers?agentCode=browser"));
+    expect(served.reads).toBe(reads + 3);
+
+    await page.clock.fastForward(2_000);
+    await returnUntilRead(page, served, reads + 4);
+  });
+});
+
+test("대화를 열 때 단계 목록을 읽지 못했어도 화면으로 돌아오면 더하기 메뉴의 모델 줄을 누를 수 있고 안내가 뜬다", async ({
+  page,
+}) => {
+  const served = await serveQuota(page, quota(20, "LOW"));
+  await openConversation(page);
+  served.failing = true;
+  const failed = page.waitForResponse("**/api/chat/model-tiers?*");
+  await page.reload();
+  await (await failed).finished();
+  const picker = (await openAddMenu(page)).getByTestId("model-tier-picker");
+  await expect(picker).toHaveAttribute("data-disabled");
+
+  served.failing = false;
+  await returnUntilRead(page, served, served.reads + 1);
+  await expect(picker).not.toHaveAttribute("data-disabled");
+  await expect(notice(page)).toContainText("20% 남았어요");
+});
+
+test("답이 끝난 뒤 한도 안내가 늦게 떠도 마지막 답의 답 복사를 누를 수 있고, 다른 곳을 읽는 중이면 화면을 움직이지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  await page.clock.install();
+  const served = await serveQuota(page, quota(62, "AVAILABLE"));
+  await openConversation(page);
+  const scroll = page.getByTestId("message-scroll");
+  const copy = page
+    .getByTestId("assistant-message")
+    .last()
+    .getByRole("button", { name: "답 복사" });
+  /** 높이 변화를 화면이 처리한 뒤의 스크롤 위치다 */
+  const settledTop = () =>
+    scroll.evaluate(
+      (element) =>
+        new Promise<number>((resolve) => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            setTimeout(() => resolve(element.scrollTop), 0);
+          });
+          observer.observe(element);
+        }),
+    );
+  /** 모델 목록을 열어 사용량을 다시 읽는다 */
+  const reread = async (next: Quota, shown: number) => {
+    served.quota = next;
+    await openModelList(page);
+    await expect(notice(page)).toHaveCount(shown);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("model-tier-list")).toHaveCount(0);
+  };
+
+  await ask(page, "긴 답 스트림 검사", 1);
+  await ask(page, "작업 과정 펼침 검사", 2);
+  // 답이 길게 흐르는 동안 따라가기를 놓쳤어도 맨 아래를 보던 상태에서 시작한다.
+  await scroll.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    element.dispatchEvent(new Event("scroll"));
+  });
+  await expect(copy).toBeInViewport({ ratio: 1 });
+
+  await test.step("맨 아래를 보던 중이면 선택지에 초점이 남아 있어도 답 복사 줄이 안내 위에 온전히 보인다", async () => {
+    // 선택 카드의 라디오를 누른 뒤처럼 목록 안의 라디오에 초점을 둔다. 자리를 차지하지 않게 놓아 배치는 그대로다.
+    await copy.evaluate((button) => {
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.style.cssText = "position:absolute;opacity:0";
+      button.after(radio);
+      radio.focus({ preventScroll: true });
+    });
+    served.quota = quota(20, "LOW");
+    await page.clock.fastForward(80_000);
+    await expect(notice(page)).toBeVisible();
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    await copy.click();
+  });
+
+  await test.step("작업 과정을 펼쳐 읽는 중이면 안내가 떠도 그 자리에 있다", async () => {
+    await reread(quota(62, "AVAILABLE"), 0);
+    const toggle = page.getByTestId("activity-toggle").last();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect
+      .poll(
+        () =>
+          scroll.evaluate(
+            (element) =>
+              element.scrollHeight - element.scrollTop - element.clientHeight,
+          ),
+        "펼친 만큼 아래에 남은 높이",
+      )
+      .toBeGreaterThan(100);
+    const reading = await settledTop();
+    await reread(quota(20, "LOW"), 1);
+    expect(await settledTop()).toBe(reading);
+  });
+
+  await test.step("위로 올려 읽는 중이면 안내가 떠도 그 자리에 있다", async () => {
+    await reread(quota(62, "AVAILABLE"), 0);
+    await scroll.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await reread(quota(20, "LOW"), 1);
+    expect(await settledTop()).toBe(0);
   });
 });
 
