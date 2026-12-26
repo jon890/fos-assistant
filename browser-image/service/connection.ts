@@ -11,7 +11,7 @@ import { selectorEngine } from "./page-read.ts";
 import { ChromiumUnreachable, DeadlineExceeded } from "./operations.ts";
 
 import { ScreenFailure } from "./sites.ts";
-import { ScreenCdp } from "./stream-cdp.ts";
+import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 
 interface Command {
   id: number;
@@ -256,6 +256,26 @@ export class BrowserConnection {
       `ws://127.0.0.1:${this.port}/devtools/page/${id}`,
       new AbortController().signal,
     );
+  }
+
+  /**
+   * Playwright 를 거치지 않는 브라우저 전체의 연결이다. 마감이 와도 스스로 끊기지 않고 부른 쪽이 닫는다.
+   * 멈춰 둔 창이 있을 때 먼저 끊기면 그 창이 풀려 요청이 나간다.
+   */
+  async whole(signal: AbortSignal): Promise<ScreenCdp> {
+    signal.throwIfAborted();
+    const connecting = connectBrowser(this.port, new AbortController().signal);
+    const aborted = Promise.withResolvers<never>();
+    const abort = () => {
+      void connecting.then((cdp) => cdp.close()).catch(() => {});
+      aborted.reject(new DeadlineExceeded());
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      return await Promise.race([connecting, aborted.promise]);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
   }
 
   /** 첫 명령의 답이 오면 false, 렌더러가 죽었으면 true 다. */

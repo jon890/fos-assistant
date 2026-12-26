@@ -43,7 +43,7 @@ export function PersonList({
     );
   }
   return (
-    <div className="min-w-0 rounded-md border border-border">
+    <div className="min-w-0 rounded-md border border-border bg-card">
       <Table aria-label="등록된 사용자">
         <TableHeader className="bg-muted">
           <TableRow className="hover:bg-transparent">
