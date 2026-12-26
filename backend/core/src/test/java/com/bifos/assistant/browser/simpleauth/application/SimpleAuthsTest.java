@@ -1029,7 +1029,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("결제에 넣을 정보를 받는 카드는 인증 탭을 열지 않고 숫자만 한 벌에 저장한 뒤 끝나며, 모양이 틀리거나 저장하지 못하면 끝내지 않는다")
+    @DisplayName("결제에 넣을 정보를 받는 카드는 인증 탭을 열지 않고 숫자만 한 벌에 저장한 뒤 끝나며, 모양이 틀리거나 없는 날짜이거나 저장하지 못하면 끝내지 않는다")
     void savesPaymentIdentityWithoutOpeningTab() {
         var saving = SimpleAuthPlan.parse(SimpleAuthPlan.savedForPayment(HOST).json()).orElseThrow();
         var form = auths.view(browser(OWNER), key, SITE, saving);
@@ -1044,6 +1044,10 @@ class SimpleAuthsTest {
 
         assertThatThrownBy(() -> auths.submit(browser(OWNER), key, SITE, saving, STUCK, values("phone", "01000001234", "birth", "900101"), null, null))
             .as("여섯 자리 생년월일").isInstanceOf(ApiException.class);
+        for (String birth : List.of("19901310", "19900231", "18991231")) {
+            assertThatThrownBy(() -> auths.submit(browser(OWNER), key, SITE, saving, STUCK, values("phone", "01000001234", "birth", birth), null, null))
+                .as("저장할 수 없는 생년월일 " + birth).isInstanceOf(ApiException.class);
+        }
         assertThat(kept).isEmpty();
         assertThatThrownBy(() -> auths.submit(browser(OWNER), key, SITE, saving, STUCK, values("phone", "010-0000-1234", "birth", "1990-01-01"), null, null))
             .isInstanceOf(ApiException.class);

@@ -16,9 +16,14 @@ final class PaymentIdentityValues {
     private static final int BIRTH = 8;
 
 
-    /** 카드에서 받은 값이다. 휴대폰 번호와 생년월일 8자리가 모두 맞을 때만 숫자만 남긴 새 값을 준다. */
+    /** 카드에서 받은 값이다. 휴대폰 번호와 생년월일 8자리가 모두 저장할 수 있는 값일 때만 숫자만 남긴 새 값을 준다. 없는 날짜는 저장할 때 빠지므로 여기서 거절한다. */
     static Optional<SimpleAuthValues> checked(SimpleAuthValues given) {
-        return of(given, false, true, true);
+        SimpleAuthValues storable = IdentityValues.storable(given);
+        try {
+            return of(storable, false, true, true);
+        } finally {
+            storable.wipe();
+        }
     }
 
 
