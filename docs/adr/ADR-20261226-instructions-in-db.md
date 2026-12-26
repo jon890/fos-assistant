@@ -3,7 +3,7 @@
 - **status**: `accepted`
 - Date: 2026-12-26
 - **decision-type**: `architecture`
-- 아직 구현하지 않았다. 옮기는 PR 의 순서는 [설계](../features/admin/shared-instructions/design.md#옮기는-pr) 가 갖는다. 옮기지 않은 지시문은 그때까지 코드가 원본이다.
+- 일부만 구현했다. 토대와 "선택을 바꿀 사실 알리기" 절만 옮겼다. 옮기는 PR 의 순서는 [설계](../features/admin/shared-instructions/design.md#옮기는-pr) 가 갖는다. 옮기지 않은 지시문은 그때까지 코드가 원본이다.
 - **현재 규칙의 원본**: [지시문 스펙](../features/admin/shared-instructions/spec.md), [지시문 설계](../features/admin/shared-instructions/design.md)
 
 ### 맥락

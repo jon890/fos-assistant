@@ -58,5 +58,5 @@
   "ADR-20261225-mcp-tool-registry.md": "",
   "ADR-20261225-shared-crypto-modules.md": "`crypto` 를 따로 두는 부분은 바뀌어 `shared` 모듈에 합쳤다",
   "ADR-20261226-admin-eval-service.md": "아직 구현하지 않음. ADR-20261205 / admin-module-split 을 부분 대체한다",
-  "ADR-20261226-instructions-in-db.md": "아직 구현하지 않음"
+  "ADR-20261226-instructions-in-db.md": "일부 구현(공통 지침 한 절)"
 }

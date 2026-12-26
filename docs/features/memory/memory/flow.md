@@ -602,6 +602,7 @@ Control Plane 이 여러 기록에서 모은 문맥의 항목 모델, source 마
 | `MEMORY_SIMILAR` | 새 주제를 만들려던 쓰기에 비슷한 주제로 제목만 보인 항목(아래 "출처 표시" 뒤 공통 판정) | 묶음 항목이 아니다 | 묶음 항목이 아니다 | `TITLE_ONLY` | 도구 처리가 `execution_context_source` 에만 덧붙인다 |
 | `DELEGATION_RESULT` | 아직 전하지 않은 위임 실행의 `output_text`(`AgentExecutionRepository.findUndeliveredResults`) | `SENSITIVE` | `AGENT` | `INLINE` | 자동 turn 의 `input` |
 | `CONNECTOR_RESULT` | `connector_action` 의 `result_text` | `SENSITIVE` | `EXTERNAL` | `INLINE`. `UNKNOWN` 이면 `OMITTED` | 자동 turn 의 `input` |
+| `INSTRUCTION_SET` | 공통 지침을 만든 비서 지시문의 판(`instructions@r<판 번호>`) | 묶음 항목이 아니다 | 묶음 항목이 아니다 | `INLINE` | 공통 지침을 받은 실행마다 조립한 항목 뒤에 한 줄 |
 | `EXECUTION_STATE` | `agent_execution` 의 상태와 시각 | `NORMAL` | `CONTROL_PLANE` | 본문이 없다 | 없다. 읽던 지금 화면의 판정을 지웠다 |
 | `FOLLOW_UP` | `follow_up` | `SENSITIVE` | 사람이 받아들였으면 `USER_APPROVED`, 제안이면 `AGENT` | `TITLE_ONLY` | 없다. 읽던 지금 화면의 판정을 지웠다 |
 
