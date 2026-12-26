@@ -2066,6 +2066,19 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs) {
+        Map<Long, String> out = new HashMap<>();
+        for (ConnectorAction row : handoffs) {
+            peek(row.paymentRootId()).map(PaymentRoot::flow)
+                .flatMap(flow -> choices.approvedShowtime(row.userId(), flow.scope().subtaskId(), flow.choice() == null ? null : flow.choice().current().offerId()))
+                .ifPresent(showtime -> out.put(row.id(), showtime));
+        }
+        return out;
+    }
+
+
     /** 만료되거나 할 일로 내린 화면 대신 다시 연 주문서인가. 사람이 응답한 뒤에 붙는 추가 인증 화면은 다시 연 것이 아니다. */
     private boolean reopenedSheet(PaymentFlow flow, ConnectorAction row) {
         if (flow.kind() != PaymentKind.ORDER_SHEET || Objects.equals(row.id(), row.paymentRootId())) {

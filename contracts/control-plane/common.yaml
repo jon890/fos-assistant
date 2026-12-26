@@ -347,10 +347,10 @@ components:
           description: 한 개나 한 명의 금액이다. 자리를 골라야 금액이 나오는 예매 회차면 생략한다. 생략한 후보는 고를 수만 있고 합계 계산과 추천, 구매 승인에 쓰지 않는다. 0은 모른다는 뜻이 아니다
         slotGroup:
           type: string
-          description: 금액을 모르는 후보를 화면에서 묶는 이름이다. 예매면 장소와 날짜다. priceKrw를 생략한 후보에는 늘 있다
+          description: 예매 회차의 극장 이름 전체(지점, 별관까지)와 날짜다. 금액을 모르는 후보는 화면에서 이 이름으로 묶는다. priceKrw를 생략한 후보에는 늘 있다
         slotLabel:
           type: string
-          description: slotGroup 안에서 단추에 쓰는 글이다. 예매면 시각이고, 상영관이 둘 이상이면 상영관도 넣는다. priceKrw를 생략한 후보에는 늘 있고 같은 slotGroup 안에서 겹치지 않는다
+          description: 예매 회차의 시각과 상영관이다. 금액을 모르는 후보는 이 글이 단추가 된다. priceKrw를 생략한 후보에는 늘 있고 같은 slotGroup 안에서 겹치지 않는다
         shippingKrw:
           type: integer
           format: int64

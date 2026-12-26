@@ -5749,6 +5749,9 @@ components:
           type: string
           nullable: true
           description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 siteName과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다
+        showtime:
+          type: string
+          description: 사람이 승인한 예매 회차의 극장, 날짜, 시각, 상영관이다. 비서가 구매 카드에 넣은 글이다. 예매 결제의 넘기기가 아니거나 읽지 못했으면 생략한다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields, examples, actionSummary, secretCopied]

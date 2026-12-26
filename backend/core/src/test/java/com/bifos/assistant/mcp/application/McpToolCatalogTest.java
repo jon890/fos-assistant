@@ -321,7 +321,7 @@ class McpToolCatalogTest {
     void offerLeavesUnknownPriceEmpty() {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
-        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("자리를 잡지 않고 금액을 볼 수 있으면 읽어 넣고", "누르면 바로 자리가 잡히는 화면이면 누르지 않고", "priceKrw 를 비운 회차는 예외다", "상영관이 둘 이상이면 상영관도", "0 을 넣지 않고 priceKrw 를 비운다", "slotGroup", "slotLabel");
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("자리를 잡지 않고 금액을 볼 수 있으면 읽어 넣고", "누르면 바로 자리가 잡히는 화면이면 누르지 않고", "priceKrw 를 비운 회차는 예외다", "0 을 넣지 않고 priceKrw 를 비운다", "slotGroup 에 극장 이름 전체(지점, 별관까지)와 날짜", "slotLabel 에 시각과 상영관만");
     }
 
 

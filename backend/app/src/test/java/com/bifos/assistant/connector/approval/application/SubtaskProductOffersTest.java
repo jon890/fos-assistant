@@ -609,7 +609,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     /** 두 명이 보면 60,000원인 예매를 비서가 보고한 후보 값과 결제 예상액이다. */
     private static ObjectNode movieForTwo(long priceKrw, long expectedTotalKrw) {
         var listing = (ObjectNode)JSON.readTree("""
-            {"quantity":2,"candidates":[{"id":"movie","title":"합성 영화 19:30","store":"합성극장","url":"https://example.com/movie","available":true,"options":[]}]}
+            {"quantity":2,"candidates":[{"id":"movie","title":"합성 영화 19:30","store":"합성극장","url":"https://example.com/movie","available":true,"options":[],"slotGroup":"합성극장 별관, 화요일","slotLabel":"19:30 2관"}]}
             """);
         ((ObjectNode)listing.path("candidates").get(0)).put("priceKrw", priceKrw);
         listing.putArray("comparisons").addObject().put("title", "합성 영화 19:30").put("candidateId", "movie").put("expectedTotalKrw", expectedTotalKrw);
@@ -717,11 +717,20 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(candidates.receive(resumed, showtimes())).contains("이미 고른 회차");
         assertThat(storedStatus(id)).isEqualTo("OPEN");
 
+        for (String missing : List.of("slotGroup", "slotLabel")) {
+            var hidden = movieForTwo(12000, 24000);
+            ((ObjectNode)hidden.path("candidates").get(0)).remove(missing);
+            assertThat(candidates.receive(resumed, hidden)).contains("candidates[0]." + missing, "사람이 고른 회차", "지점, 별관까지", "시각과 상영관");
+            assertThat(storedStatus(id)).as("앞 카드를 접지 않는다").isEqualTo("OPEN");
+        }
+
         assertThat(candidates.receive(resumed, movieForTwo(12000, 24000))).contains("사람이 고를 카드").doesNotContain(id.toString());
         assertThat(storedStatus(id)).isEqualTo("FOLDED");
         var next = offers.list(user, conversationId()).stream().filter(card -> !card.offerId().equals(id)).findFirst().orElseThrow();
         assertThat(next.lastChoice().stage().name()).isEqualTo("CANDIDATES");
         assertThat(next.lastChoice().candidateId()).isNull();
+        assertThat(next.lastChoice().candidates().getFirst().slotGroup()).isEqualTo("합성극장 별관, 화요일");
+        assertThat(next.lastChoice().candidates().getFirst().slotLabel()).isEqualTo("19:30 2관");
         assertThat(next.lastChoice().canCommit()).isFalse();
         assertThat(preparation.bind(resumed, "TAB1", clock.instant(), "document", true)).isEmpty();
         assertThat(waits.of(subtaskId, clock.instant()).human()).isTrue();
@@ -742,16 +751,27 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("같은 묶음에 같은 시각의 회차가 둘이면 상영관을 넣어 고치라고 거절하고, 상영관을 넣으면 받는다")
+    @DisplayName("같은 묶음에 같은 시각의 같은 영화가 둘이면 상영관을 넣어 고치라고 거절하고, 상영관이나 영화가 다르면 받는다")
     void refusesShowtimesThatLookTheSame() {
         var caller = withChoice("BUY");
         var report = showtimes();
         var second = (ObjectNode)report.path("candidates").path(1);
-        second.put("slotLabel", " 09:20");
-        assertThat(candidates.receive(caller, report)).contains("candidates[1].slotLabel", "상영관을 넣고", "영화 이름을 넣는다");
+        second.put("slotLabel", " 09:20").put("title", "합성 영화 09:20");
+        assertThat(candidates.receive(caller, report)).contains("candidates[1].slotLabel", "시각과 상영관", "title 에 영화 이름");
         assertThat(offers.list(user, conversationId())).isEmpty();
-        second.put("slotLabel", "09:20 2관");
+        second.put("title", "합성 영화 (09:20)");
+        assertThat(candidates.receive(caller, report)).as("시각을 달리 적은 같은 영화").contains("candidates[1].slotLabel");
+        second.put("title", "다른 영화 09:20");
         assertThat(candidates.receive(caller, report)).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("같은 영화의 같은 시각도 상영관을 적으면 받는다")
+    void acceptsShowtimesInDifferentHalls() {
+        var report = showtimes();
+        ((ObjectNode)report.path("candidates").path(1)).put("slotLabel", "09:20 2관").put("title", "합성 영화 09:20");
+        assertThat(candidates.receive(withChoice("BUY"), report)).contains("사람이 고를 카드");
     }
 
 

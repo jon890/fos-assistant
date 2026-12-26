@@ -192,6 +192,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (answered != null) {
+            listing.requireShowtimes();
             // 고른 회차의 금액이 적힌 새 카드가 앞 카드를 대신한다. 앞 카드의 선택은 새 카드로 옮기지 않아 새 카드에서 처음부터 승인받는다
             answered.foldIfOpen(clock.instant());
         }
@@ -700,6 +701,27 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var check = cards.read(rows.getLast()).orderCheck();
         return check != null && check.maybeOrdered();
+    }
+
+
+    /**
+     * 사람이 승인한 카드에서 고른 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다.
+     *
+     * @param offerId 결제를 보낸 카드. 보내기 전에 넘긴 주문서면 null 이고 그 하위 작업의 마지막 카드를 본다
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> approvedShowtime(Long userId, Long subtaskId, UUID offerId) {
+        var row = offerId != null ? offers.findByPublicIdAndUserId(offerId, userId)
+            : subtaskId == null ? Optional.<ProductOffer>empty() : offers.findOfSubtask(subtaskId).stream().reduce((first, second) -> second);
+        try {
+            return row.filter(ProductOffer::lastChoice).flatMap(found -> {
+                var choice = cards.read(found);
+                return choice.intent() == null ? Optional.empty() : choice.picked(cards.listing(found)).showtime();
+            });
+        } catch (RuntimeException ex) {
+            log.warn("넘긴 결제의 회차를 읽지 못했다 subtaskId={} error={}", subtaskId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
 

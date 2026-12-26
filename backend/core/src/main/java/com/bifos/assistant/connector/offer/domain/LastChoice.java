@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Getter;
 
@@ -43,6 +44,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public static final String TEXT_RANGE = "비어 있지 않은 한 줄 글, 200자까지";
     public static final String LINK_RANGE = "https 로 시작하는 전체 주소, 2048자까지";
     private static final String AMOUNT_RANGE = "0 이상의 정수";
+    private static final String SLOT_GROUP = "극장 이름 전체(지점, 별관까지)와 날짜";
+    private static final String SLOT_LABEL = "시각과 상영관(예: 14:30 2관)";
 
     /** 동의 기록이 없던 카드도 읽는다. */
     public LastChoice {
@@ -225,8 +228,18 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             Set<List<String>> seen = new HashSet<>();
             for (int i = 0; i < candidates.size(); i++) {
                 Candidate row = candidates.get(i);
-                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()))), "candidates[" + i + "].slotLabel",
-                    "같은 slotGroup 안에서 서로 다른 글. 시각이 같으면 시각 뒤에 상영관을 넣고(예: 14:30 2관), 상영관도 같거나 읽지 못했으면 영화 이름을 넣는다. 같은 회차를 두 번 넣었으면 하나만 남긴다");
+                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()), row.titleBesideSlot())), "candidates[" + i + "].slotLabel",
+                    "같은 slotGroup 안에서 서로 다른 글. " + SLOT_LABEL + ". 영화가 다르면 title 에 영화 이름을 넣어 구분한다. 같은 회차를 두 번 넣었으면 하나만 남긴다");
+            }
+        }
+
+
+        /** 고른 회차를 이어 만든 카드는 결제를 승인받는 카드다. 사람이 회차를 보고 승인하게 두 칸을 모두 받고, 빠진 값을 서버가 앞 카드에서 옮겨 채우지 않는다. */
+        public void requireShowtimes() {
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate row = candidates.get(i);
+                field(row.slotGroup() != null && row.slotLabel() != null, "candidates[" + i + "]." + (row.slotGroup() == null ? "slotGroup" : "slotLabel"),
+                    "사람이 고른 회차의 카드라 slotGroup(" + SLOT_GROUP + ")과 slotLabel(" + SLOT_LABEL + ")을 모두 넣는다. " + TEXT_RANGE);
             }
         }
 
@@ -308,8 +321,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param priceKrw 한 개나 한 명의 금액. 아직 모르면 null
      * @param shippingKrw 0 이면 무료배송이고, 배송이 있는데 읽지 못했으면 null
      * @param noShipping 비서가 배송이 없는 상품이라고 알렸으면 참, 아니면 null. 알리지 않은 후보는 배송이 있는 것으로 본다
-     * @param slotGroup 금액을 모르는 후보를 화면에서 묶는 이름. 예매면 장소와 날짜다
-     * @param slotLabel 그 묶음 안의 단추 글. 예매면 시각이다
+     * @param slotGroup 예매 회차의 장소와 날짜. 금액을 모르는 후보는 화면에서 이 이름으로 묶는다
+     * @param slotLabel 예매 회차의 시각과 상영관. 금액을 모르는 후보는 이 글이 단추가 된다
      */
     public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, Long priceKrw,
         Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options,
@@ -337,8 +350,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 "0 이상의 정수. available=true 이면 1 이상. noShipping=true 인 예매에서 금액을 아직 모를 때만 비운다");
             givenText(slotGroup, "slotGroup");
             givenText(slotLabel, "slotLabel");
-            field(priceKrw != null || slotGroup != null, "slotGroup", "priceKrw 를 비운 후보면 장소와 날짜. " + TEXT_RANGE);
-            field(priceKrw != null || slotLabel != null, "slotLabel", "priceKrw 를 비운 후보면 시각. " + TEXT_RANGE);
+            field(priceKrw != null || slotGroup != null, "slotGroup", "priceKrw 를 비운 후보면 " + SLOT_GROUP + ". " + TEXT_RANGE);
+            field(priceKrw != null || slotLabel != null, "slotLabel", "priceKrw 를 비운 후보면 " + SLOT_LABEL + ". " + TEXT_RANGE);
             amount(shippingKrw, "shippingKrw");
             amount(lastPriceKrw, "lastPriceKrw");
             field(noShipping == null || shippingKrw == null || shippingKrw == 0, "shippingKrw", "noShipping=true 이면 비우거나 0");
@@ -356,12 +369,30 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
         /**
-         * 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. 상영관은 회차가 여럿일 때만 단추 글에 들어가므로, 한쪽
+         * 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. 상영관을 읽지 못한 보고는 단추 글에 상영관이 없으므로, 한쪽
          * 글의 낱말이 다른 쪽에 모두 있으면 같은 회차로 본다.
          */
         public boolean asksAgain(Candidate picked) {
             return available && !priced() && title.equals(picked.title()) && store.equals(picked.store())
                 && oneSpaced(slotGroup).equals(oneSpaced(picked.slotGroup())) && sameSlot(words(slotLabel), words(picked.slotLabel()));
+        }
+
+
+        /** 사람에게 보일 회차다. 예매가 아니거나 비서가 두 칸 가운데 하나라도 넣지 않았으면 비어 있다. */
+        public Optional<String> showtime() {
+            return slotGroup == null || slotLabel == null ? Optional.empty() : Optional.of(oneSpaced(slotGroup) + " " + oneSpaced(slotLabel));
+        }
+
+
+        /** 후보 이름에서 단추 글과 겹치는 낱말을 뺀 나머지다. 화면이 영화가 다른 회차의 단추에 이 이름을 함께 쓴다. */
+        private String titleBesideSlot() {
+            var slot = words(slotLabel).stream().map(Candidate::bare).toList();
+            return Arrays.stream(oneSpaced(title).split(" ")).filter(word -> !slot.contains(bare(word))).collect(Collectors.joining(" "));
+        }
+
+
+        private static String bare(String word) {
+            return word.replaceAll("^[(\\[,·]+|[)\\],·]+$", "");
         }
 
 

@@ -467,7 +467,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void lateVerificationAfterRetryIsReopened() {
         choose(0);
         click(order("컵", 0, 18900, true), true);
-        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
+            assertThat(card.reopened()).isFalse();
+            assertThat(card.showtime()).as("예매가 아닌 결제").isNull();
+        });
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
@@ -484,6 +487,22 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(1));
         assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
+    }
+
+
+    @Test
+    @DisplayName("승인한 예매 회차의 극장, 날짜, 시각, 상영관을 결제 넘기기에 싣는다")
+    void handoffCarriesApprovedShowtime() {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        id = null;
+        var listing = (ObjectNode)cupListing();
+        ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", "14:30 2관");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        id = onlyCard().offerId();
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        assertThat(handoffCards.open(user, conversationId())).singleElement()
+            .satisfies(card -> assertThat(card.showtime()).isEqualTo("합성극장 별관, 화요일 14:30 2관"));
     }
 
 

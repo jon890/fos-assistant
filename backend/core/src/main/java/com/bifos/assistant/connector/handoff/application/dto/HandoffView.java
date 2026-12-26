@@ -25,17 +25,19 @@ import java.util.UUID;
  * @param publicSiteName 확인한 공개 이름이다. {@code siteName} 과 같거나 없으면 null 이라 응답에서 빠지고, 지금 웹은 그리지 않는다
  * @param authUnconfirmed 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는가. 웹이 휴대폰을 먼저 확인하라는 안내를 {@code note} 와 따로 보인다. 자기 카드가 따로 있는
  * 로그인, 연결, 간편인증 넘기기에는 붙이지 않는다
+ * @param showtime 사람이 승인한 예매 회차의 극장, 날짜, 시각, 상영관이다. 비서가 카드에 넣은 글이다. 예매 결제의 넘기기가 아니면 null 이라 응답에서 빠진다
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
     Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName,
     String closedReason, UUID replacementId, boolean reopened, LoginReopen reopen,
-    @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, boolean authUnconfirmed) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, boolean authUnconfirmed,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String showtime) {
 
     public HandoffView(UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
         Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
         this(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, null, null, false, null, null, false);
+            siteName, null, null, false, null, null, false, null);
     }
 
 
@@ -55,21 +57,21 @@ public record HandoffView(
     /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
     public HandoffView withoutTab() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed);
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime);
     }
 
 
     /** 만료된 결제 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
     public HandoffView asReopened() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, true, reopen, publicSiteName, authUnconfirmed);
+            siteName, closedReason, replacementId, true, reopen, publicSiteName, authUnconfirmed, showtime);
     }
 
 
     /** 사이트 이름을 채운 값이다. 이미 있는 공개 이름은 그대로 둔다. */
     public HandoffView withSiteName(String name) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            name, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed);
+            name, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime);
     }
 
 
@@ -78,13 +80,20 @@ public record HandoffView(
      */
     public HandoffView withPublishedName(String label, String shown) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            label, closedReason, replacementId, reopened, reopen, shown, authUnconfirmed);
+            label, closedReason, replacementId, reopened, reopen, shown, authUnconfirmed, showtime);
     }
 
 
     /** 앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면이라고 표시한 값이다. */
     public HandoffView asAuthUnconfirmed() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, true);
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, true, showtime);
+    }
+
+
+    /** 사람이 승인한 회차를 채운 값이다. */
+    public HandoffView withShowtime(String approved) {
+        return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, approved);
     }
 }
