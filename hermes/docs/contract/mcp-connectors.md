@@ -72,9 +72,11 @@ MCP 프로세스의 환경 값은 실행할 때 복사된다. 값을 바꾸면 �
 | 같은 이름의 command, args, env, url, headers. `${이름}`으로 참조한 `.env` 값도 펼친 뒤 비교한다 | 그 서버만 끊고 새 값으로 다시 연결한다 |
 | 같은 이름의 `tools` 필터, `timeout` 같은 노출 설정 | 연결을 두고 설정만 바꾼다. 바꾸지 못하면 다시 연결한다 |
 
-v0.23.5는 이름만 비교해 정의나 `.env` 값의 교체가 gateway 재시작을 기다렸다. 우리 plugin이 지금도 그 교체와, 뗀 서버 기록에 남은 이름을 다시 붙인 경우에 `restart_required`를 참으로 답하는 까닭이다.
+v0.23.5는 이름만 비교해 정의나 `.env` 값의 교체가 gateway 재시작을 기다렸다. 우리 plugin은 지금도 그 교체에 `restart_required`를 참으로 답해, 도는 답이 끝난 뒤 그 서버만 껐다 켜게 한다.
+
+뗀 이름을 다시 붙이는 것은 다음 맞추기에 맡긴다.
 [설정 맞추기](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/tools/mcp/runtime.py#L766-L835)와
-[맞추기 작업](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_profile_reconcile.py#L728-L753)이 근거다. 값 교체가 실제 gateway에서 반영되는지는 실행하지 않았다.
+[맞추기 작업](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/gateway/run_profile_reconcile.py#L728-L753)이 근거다. 2026-12-26 에 v1.0.8 이미지에서 맞추기 함수를 직접 돌려, 명령 인자나 정의에 적은 env 가 바뀐 서버가 새 프로세스로 바뀌는 것을 확인했다. gateway 를 띄운 채 `.env` 값만 바꾼 경우는 재지 않았다.
 
 바인딩 설치는 이 차이로 `reload_pending`과 `restart_required`를 나눠 답한다([ADR-20261204 / connector-apply](../../../docs/adr/ADR-20261204-connector-apply.md)).
 재시작이 필요한 동안에는 에이전트를 활성화하지 않는다.

@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.port;
+package com.bifos.assistant.mcp.tool.delegate.application.port;
 
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import java.util.List;

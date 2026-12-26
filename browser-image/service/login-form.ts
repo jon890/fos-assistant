@@ -115,10 +115,11 @@ export const loginForm = (command, digest = undefined) => {
     const send = () => {
       const { inputs, kinds, state } = scan();
       const count = (kind) => kinds.filter((each) => each === kind).length;
-      // 보안 키패드처럼 읽기 전용인 비밀번호 칸은 값을 읽지 않는다. 뒤이은 2차 비밀번호를 로그인 비밀번호로 받지 않게 그런 칸이 있었다고만 알린다
+      // 보안 키패드처럼 읽기 전용인 비밀번호 칸은 값을 읽지 않는다. 뒤이은 2차 비밀번호를 로그인 비밀번호로 받지 않게 그런 칸을 채웠다고만 알린다.
+      // 비어 있으면 아직 쓰지 않은 칸이다. 키패드 화면에서 다른 로그인 방법으로 옮겨 가는 단추를 누른 때라 알리지 않는다
       const unread = Array.from(
         document.querySelectorAll('input[type="password" i]'),
-      ).filter((el) => el.readOnly && visible(el));
+      ).filter((el) => el.readOnly && el.value !== "" && visible(el));
       if (count("password") === 0 && unread.length > 0) {
         if (typeof window[binding] === "function")
           window[binding](

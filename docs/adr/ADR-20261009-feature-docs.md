@@ -23,7 +23,7 @@
    API 목록, 표와 칸 목록, 커넥터 도구 목록, 설정 값 목록이 여기 든다.
 4. 기능 파일 머리에 다루는 코드 경로를 `covers:` 로 적는다.
    PR 이 그 경로를 바꾸고 기능 파일을 건드리지 않으면 CI 가 경고만 낸다.
-   검사는 `scripts/ci/check-feature-covers.mjs` 가 하고 CI 의 unit job 에서 PR 에만 돈다.
+   검사는 `scripts/ci/check-feature-covers.mjs` 가 하고 CI 의 quality job 에서 PR 에만 돈다.
 5. 기능 파일은 500줄을 넘으면 알림을 낸다. 실패로 막지 않는다.
 
 **예외: 커넥터별 기능 파일.** `hermes/connectors/<id>/` 의 커넥터 하나는 `docs/features/<id>-connector.md` 를 따로 갖는다(2026-10-12 추가).

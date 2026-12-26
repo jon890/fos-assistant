@@ -1,7 +1,10 @@
 import { expect, test } from "./fixtures.ts";
-import { HANDOFF, ID, STATE } from "./login-card-fixture.ts";
+import { HANDOFF, STATE } from "./login-card-fixture.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
 
 /*
  * 대화에 뜬 로그인, 연결, 결제 카드가 바깥 틀의 안쪽 폭을 넘지 않는지 잰다. 접히는 틀(`collapsible`)이 줄을 바꾸지 않는 긴 글만큼
@@ -27,6 +30,13 @@ const PLACES: Record<Place, string> = {
   work: "하위 작업 줄",
 };
 
+/** 자리마다 카드를 감싼 바깥 틀의 `data-testid` 다. */
+const OUTER: Record<Place, string> = {
+  answer: "assistant-message",
+  task: "task-card",
+  work: "task-card",
+};
+
 type Shown = {
   name: string;
   /** 잴 카드의 `data-testid` 다 */
@@ -40,7 +50,7 @@ type Shown = {
   /** 접힌 카드를 눌러 펼친 뒤 잰다 */
   open?: string;
   offer?: object;
-  /** 닫기를 거절해 마치지 못한 카드로 남긴다. 아니면 닫기의 답을 붙잡아 재는 동안 카드를 남긴다 */
+  /** 끝난 카드가 잠시 뒤 보내는 닫기를 거절해 마치지 못한 카드로 남긴다. 아니면 닫기의 답을 붙잡아 재는 동안 카드를 남긴다 */
   refuseClose?: boolean;
 };
 
@@ -266,15 +276,21 @@ const CHOICE_CARD: Shown = {
   },
 };
 
-/** 대화 하나를 만들고, 자리와 카드를 바꿔 다시 열 수 있게 API 를 대역한다. */
-async function prepare(page: Page) {
+/** 끝난 로그인 카드가 닫기를 보내기까지의 시간이다(`use-login-card.ts` 의 `DONE_DELAY_MS`). */
+const DONE_DELAY_MS = 1_500;
+
+const handoffIdOf = (index: number) =>
+  `0190f5b4-0000-7000-8000-${String(index + 1).padStart(12, "0")}`;
+const offerIdOf = (index: number) =>
+  `1a2b3c4d-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+
+/** 대화 하나를 만들고 카드를 모두 함께 띄운다. 카드마다 번호가 다르고, 맡긴 일은 카드마다 하나씩 둔다. */
+async function openCards(page: Page, place: Place, cards: Shown[]) {
   const created = await page.request.post("/api/chat", {
     data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
   });
   expect(created.ok()).toBeTruthy();
   const { conversationId, executionId } = await created.json();
-  let place: Place = "answer";
-  let shown: Shown = LOGIN_CARDS[0];
   const api = `**/api/chat/conversations/${conversationId}`;
   await page.route(`${api}/events`, () => new Promise<void>(() => {}));
   await page.route(`${api}/connector-actions`, (route) =>
@@ -282,64 +298,89 @@ async function prepare(page: Page) {
   );
   await page.route(`${api}/handoffs`, (route) =>
     route.fulfill({
-      json: shown.offer
-        ? []
-        : [
-            {
-              ...HANDOFF,
-              connectorTitle: LONG_CONNECTOR,
-              originExecutionId: executionId,
-              ...shown.handoff,
-            },
-          ],
+      json: cards.flatMap((shown, index) =>
+        shown.offer
+          ? []
+          : [
+              {
+                ...HANDOFF,
+                handoffId: handoffIdOf(index),
+                connectorTitle: LONG_CONNECTOR,
+                originExecutionId: executionId,
+                ...shown.handoff,
+              },
+            ],
+      ),
     }),
   );
   await page.route(`${api}/product-offers`, (route) =>
     route.fulfill({
-      json: shown.offer
-        ? [{ ...shown.offer, rootExecutionId: executionId }]
-        : [],
+      json: cards.flatMap((shown, index) =>
+        shown.offer
+          ? [offerOf(shown.offer, offerIdOf(index), executionId)]
+          : [],
+      ),
     }),
   );
   await page.route(`${api}/tasks`, (route) =>
     route.fulfill({
       json: {
-        cards: place === "answer" ? [] : [taskOf(executionId, place, shown)],
+        cards:
+          place === "answer"
+            ? []
+            : cards.map((shown, index) =>
+                taskOf(executionId, place, shown, index),
+              ),
         recheckAt: null,
       },
     }),
   );
-  await page.route(`**/handoffs/${ID}/login`, (route) =>
-    route.fulfill({ json: shown.login }),
-  );
-  await page.route(`**/handoffs/${ID}/connection`, (route) =>
-    route.fulfill({ json: CONNECTION }),
-  );
-  await page.route(`**/handoffs/${ID}/close`, (route) =>
-    shown.refuseClose
-      ? route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR" } })
-      : new Promise<void>(() => {}),
-  );
-  return async (nextPlace: Place, next: Shown) => {
-    place = nextPlace;
-    shown = next;
-    await page.goto(`/chat/${conversationId}`);
-    const outer = page.getByTestId(
-      place === "answer" ? "assistant-message" : "task-card",
+  for (const [index, shown] of cards.entries()) {
+    const handoff = `**/handoffs/${handoffIdOf(index)}`;
+    await page.route(`${handoff}/login`, (route) =>
+      route.fulfill({ json: shown.login }),
     );
-    const card = outer.last().getByTestId(shown.testId);
-    if (shown.open)
-      await card.getByRole("button", { name: shown.open }).click();
-    await expect(card).toContainText(shown.text);
-    return card;
+    await page.route(`${handoff}/connection`, (route) =>
+      route.fulfill({ json: CONNECTION }),
+    );
+    await page.route(`${handoff}/close`, (route) =>
+      shown.refuseClose
+        ? route.fulfill({ status: 500, json: { code: "INTERNAL_ERROR" } })
+        : new Promise<void>(() => {}),
+    );
+  }
+  await page.goto(`/chat/${conversationId}`);
+}
+
+/** 승인 칸의 번호까지 그 카드의 번호로 맞춘 상품 고르기다. */
+function offerOf(offer: object, offerId: string, rootExecutionId: number) {
+  const { purchaseApproval } = offer as { purchaseApproval: object | null };
+  return {
+    ...offer,
+    offerId,
+    rootExecutionId,
+    purchaseApproval: purchaseApproval && { ...purchaseApproval, offerId },
   };
+}
+
+/** 그 번호의 카드다. 자리(`place`)의 틀 안에서만 찾는다. */
+function cardOf(page: Page, place: Place, shown: Shown, index: number) {
+  const slot = shown.offer
+    ? `[data-product-offer="${offerIdOf(index)}"]`
+    : `[data-card-slot="${handoffIdOf(index)}"]`;
+  return page.getByTestId(OUTER[place]).locator(slot).getByTestId(shown.testId);
 }
 
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-function taskOf(answerExecutionId: number, place: Place, shown: Shown) {
+function taskOf(
+  answerExecutionId: number,
+  place: Place,
+  shown: Shown,
+  index: number,
+) {
   const line = (subtaskId: number, name: string, waits: boolean) => ({
     subtaskId,
     asks: [],
@@ -348,23 +389,23 @@ function taskOf(answerExecutionId: number, place: Place, shown: Shown) {
     agent: AGENT,
     state: waits ? ("NEEDS_ACTION" as const) : ("RUNNING" as const),
     progress: null,
-    handoffIds: waits && !shown.offer ? [ID] : [],
+    handoffIds: waits && !shown.offer ? [handoffIdOf(index)] : [],
     approvalIds: [],
-    offerIds: waits && shown.offer ? [OFFER_ID] : [],
+    offerIds: waits && shown.offer ? [offerIdOf(index)] : [],
     report: null,
     stepCount: 1,
   });
   return taskCardFixture({
-    workId: 91,
+    workId: 91 + index,
     answerExecutionId,
     state: "NEEDS_ACTION",
     agent: AGENT,
     startedAt: "2026-12-08T00:00:00Z",
-    handoffIds: shown.offer ? [] : [ID],
+    handoffIds: shown.offer ? [] : [handoffIdOf(index)],
     title: "주문 내역 확인",
     subtasks: [
-      line(601, "주문 내역 확인", true),
-      ...(place === "work" ? [line(602, "배송 확인", false)] : []),
+      line(601 + index * 2, "주문 내역 확인", true),
+      ...(place === "work" ? [line(602 + index * 2, "배송 확인", false)] : []),
     ],
   });
 }
@@ -373,66 +414,62 @@ function taskOf(answerExecutionId: number, place: Place, shown: Shown) {
  * 카드와 바깥 틀의 안쪽, 카드에서 가장 오른쪽에 있는 단추와 줄이지 않은 글의 오른쪽 끝을 잰다. 말줄임하는 글은 상자만 보고, 화면 읽기만
  * 읽는 1px 상자는 뺀다.
  */
-function measure(page: Page, testId: string, place: Place) {
-  return page.evaluate(
-    ({ testId, outerId }) => {
-      const card = [
-        ...document.querySelectorAll(`[data-testid="${testId}"]`),
-      ].at(-1)!;
-      const outer = card.closest(`[data-testid="${outerId}"]`)!;
-      const style = getComputedStyle(outer);
-      const box = card.getBoundingClientRect();
-      const inner =
-        outer.getBoundingClientRect().right -
-        parseFloat(style.paddingRight) -
-        parseFloat(style.borderRightWidth);
-      let widest = { right: 0, what: "" };
-      const see = (right: number, what: string) => {
-        if (right > widest.right) widest = { right, what };
-      };
-      for (const element of card.querySelectorAll("*")) {
-        const rect = element.getBoundingClientRect();
-        if (rect.width <= 1 || !element.checkVisibility()) continue;
-        see(rect.right, element.tagName.toLowerCase());
-      }
-      const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
-        const parent = node.parentElement!;
-        if (!node.textContent?.trim() || !parent.checkVisibility()) continue;
-        if (parent.clientWidth === 1) continue;
-        if (getComputedStyle(parent).textOverflow === "ellipsis") continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        see(
-          range.getBoundingClientRect().right,
-          `글 "${node.textContent.slice(0, 20)}"`,
-        );
-      }
-      return {
-        right: box.right,
-        inner,
-        widest: widest.right,
-        what: widest.what,
-      };
-    },
-    {
-      testId,
-      outerId: place === "answer" ? "assistant-message" : "task-card",
-    },
-  );
+function measure(card: Locator, place: Place) {
+  return card.evaluate((card, outerId) => {
+    const outer = card.closest(`[data-testid="${outerId}"]`)!;
+    const style = getComputedStyle(outer);
+    const box = card.getBoundingClientRect();
+    const inner =
+      outer.getBoundingClientRect().right -
+      parseFloat(style.paddingRight) -
+      parseFloat(style.borderRightWidth);
+    let widest = { right: 0, what: "" };
+    const see = (right: number, what: string) => {
+      if (right > widest.right) widest = { right, what };
+    };
+    for (const element of card.querySelectorAll("*")) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 1 || !element.checkVisibility()) continue;
+      see(rect.right, element.tagName.toLowerCase());
+    }
+    const texts = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const parent = node.parentElement!;
+      if (!node.textContent?.trim() || !parent.checkVisibility()) continue;
+      if (parent.clientWidth === 1) continue;
+      if (getComputedStyle(parent).textOverflow === "ellipsis") continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      see(
+        range.getBoundingClientRect().right,
+        `글 "${node.textContent.slice(0, 20)}"`,
+      );
+    }
+    return {
+      right: box.right,
+      inner,
+      widest: widest.right,
+      what: widest.what,
+    };
+  }, OUTER[place]);
 }
 
 for (const place of Object.keys(PLACES) as Place[])
   test(`${PLACES[place]}에 뜬 카드는 긴 이름과 안내에도 바깥 틀의 안쪽을 넘지 않는다 @both`, async ({
     page,
   }) => {
-    const open = await prepare(page);
     // 답 아래에 바로 뜬 결제 카드는 접히는 틀에 들지 않고, 그 폭은 구매 카드 spec 이 360px 에서 본다
     const payments = place === "answer" ? [] : [APPROVAL_CARD, CHOICE_CARD];
-    for (const shown of [...LOGIN_CARDS, ...CONNECTION_CARDS, ...payments])
-      await test.step(shown.name, async () => {
-        const card = await open(place, shown);
-        const size = await measure(page, shown.testId, place);
+    const cards = [...LOGIN_CARDS, ...CONNECTION_CARDS, ...payments];
+    await page.clock.install();
+    await openCards(page, place, cards);
+    const check = (shown: Shown, index: number) =>
+      test.step(shown.name, async () => {
+        const card = cardOf(page, place, shown, index);
+        if (shown.open)
+          await card.getByRole("button", { name: shown.open }).click();
+        await expect(card).toContainText(shown.text);
+        const size = await measure(card, place);
         // 카드는 바깥 틀의 안쪽을 꼭 채운다. 소수점 자리의 배치만큼은 봐준다
         expect
           .soft(
@@ -444,8 +481,26 @@ for (const place of Object.keys(PLACES) as Place[])
           .soft(size.widest, `${shown.name}: 카드 안 ${size.what}`)
           .toBeLessThanOrEqual(size.right + 1);
         if (shown.name !== "접힌 카드") return;
-        // 화살표는 접힌 카드 단추의 맨 오른쪽에 있다
+        // 화살표는 접힌 카드 단추의 맨 오른쪽에 있다. 옆으로 밀린 것을 되돌리지 않게 세로로만 옮겨 본다
+        await card.evaluate((element) => {
+          const scroll = element.closest('[data-testid="message-scroll"]')!;
+          scroll.scrollTop +=
+            element.getBoundingClientRect().top -
+            scroll.getBoundingClientRect().top -
+            scroll.clientHeight / 2;
+        });
         const arrow = card.getByTestId("login-card-open").locator("svg").last();
         await expect.soft(arrow).toBeInViewport({ ratio: 1 });
       });
+
+    const refused = cards.findIndex((shown) => shown.refuseClose);
+    for (const [index, shown] of cards.entries())
+      if (index !== refused) await check(shown, index);
+    // 끝난 카드가 닫기를 보내 거절되게 시간을 넘긴다. 카드가 끝난 것을 읽은 뒤라야 그 시간을 센다. 앞 카드를 재는 동안 시간이 흘러 이미
+    // 거절됐어도 된다
+    await expect(cardOf(page, place, cards[refused]!, refused)).toContainText(
+      /로그인 정보를 저장했어요|로그인을 아직 마치지 못했어요/,
+    );
+    await page.clock.fastForward(DONE_DELAY_MS);
+    await check(cards[refused]!, refused);
   });

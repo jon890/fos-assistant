@@ -29,7 +29,6 @@ const flags = (value: string) =>
 const allRan: Needs = {
   changes: { result: "success", outputs: flags("true") },
   backend: ran(),
-  unit: ran(),
   "browser-pure": ran(),
   "browser-related": ran(),
   e2e: ran(),
@@ -69,7 +68,7 @@ test("건너뛰기로 한 검사는 생략만 통과다. 판정 job 이 실패�
   const skipped: Needs = Object.fromEntries(
     Object.entries(allRan).map(([name, need]) => [
       name,
-      ["changes", "quality", "unit"].includes(name) ? need : ran("skipped"),
+      ["changes", "quality"].includes(name) ? need : ran("skipped"),
     ]),
   );
   skipped.changes = { result: "success", outputs: flags("false") };
@@ -240,13 +239,12 @@ test("명령은 이름마다 판정을 모두 내고, 하나라도 틀리면 종
         Object.keys(allRan).map((name) => [name, ran("skipped")]),
       ),
       changes: { result: "success", outputs: { ...flags("false"), light } },
-      quality: { result: "success", outputs: { "web-result": "skipped" } },
-      unit: ran("failure"),
+      quality: { result: "failure", outputs: { "web-result": "skipped" } },
     });
     const light = run("light", draft("true"));
     assert.equal(light.status, 0, light.stderr);
-    assert.match(light.stdout, /^실패 unit: .*unit=failure/m);
-    assert.match(light.summary, /\| unit \| 실패 \|/);
+    assert.match(light.stdout, /^실패 quality: .*quality=failure/m);
+    assert.match(light.summary, /\| quality \| 실패 \|/);
     // 같은 실패라도 가벼운 실행이라고 분명히 정하지 않았으면 실패로 끝난다.
     for (const value of ["false", ""])
       assert.equal(run(`light-${value}`, draft(value)).status, 1, value);
