@@ -53,7 +53,7 @@ function inside(event: Point, box: ReturnType<typeof imageBox>) {
  * 뗄 때까지 남은 손가락도 따르지 않는다. 커진 동안 한 손가락 끌기는 보이는 부분을 옮기고 휠을 보내지 않는다. 누르기는 지금처럼 누른 자리를 누른다.
  * 그림에 건 변환은 `getBoundingClientRect` 에 그대로 들어가므로 비율 좌표가 변환을 푼 원격 좌표가 된다.
  *
- * <p>`viewOnlyPress` 가 있으면 에이전트가 쥔 보기 전용 화면이다. 원격에 아무것도 보내지 않고, 처음 닿을 때 그것을 부른 뒤 확대와 이동만 한다.
+ * <p>`viewOnly` 면 사람 차례가 아닌 보기 전용 화면이다. 원격에 아무것도 보내지 않고 확대와 이동만 한다.
  */
 export function useScreenPointer({
   areaRef,
@@ -61,14 +61,14 @@ export function useScreenPointer({
   keysRef,
   send,
   frameHeight,
-  viewOnlyPress,
+  viewOnly,
 }: {
   areaRef: RefObject<HTMLDivElement | null>;
   imgRef: RefObject<HTMLImageElement | null>;
   keysRef: RefObject<HTMLInputElement | null>;
   send: (input: ScreenInput) => void;
   frameHeight: number;
-  viewOnlyPress?: () => void;
+  viewOnly: boolean;
 }) {
   const press = useRef<Press | null>(null);
   const lastMove = useRef(0);
@@ -115,7 +115,6 @@ export function useScreenPointer({
     );
   const pressOf = (event: PointerEvent) =>
     press.current?.id === event.pointerId ? press.current : null;
-  const viewOnly = viewOnlyPress !== undefined;
 
   function onPointerDown(event: PointerEvent<HTMLImageElement>) {
     const touch = event.pointerType !== "mouse";
@@ -126,11 +125,8 @@ export function useScreenPointer({
     if (press.current || !inside(event, box())) return;
     if (!touch && event.button !== 0) return;
     event.preventDefault();
-    if (viewOnlyPress) {
-      viewOnlyPress();
-      // 보기 전용의 마우스는 묻기만 한다. 터치는 커진 화면을 옮길 수 있게 따른다.
-      if (!touch) return;
-    }
+    // 보기 전용의 마우스는 아무 일도 하지 않는다. 터치는 커진 화면을 옮길 수 있게 따른다.
+    if (viewOnly && !touch) return;
     if (!touch) keysRef.current?.focus({ preventScroll: true });
     capture(event);
     const start = point(event);

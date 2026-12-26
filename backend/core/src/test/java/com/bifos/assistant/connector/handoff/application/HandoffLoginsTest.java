@@ -26,6 +26,7 @@ import com.bifos.assistant.browser.login.application.LoginApprovals;
 import com.bifos.assistant.browser.login.application.ProviderLogins;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthUnconfirmed;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginValues;
@@ -144,6 +145,17 @@ class HandoffLoginsTest {
 
 
     @Test
+    @DisplayName("10분이 지난 로그인 카드로 화면을 열려 하면 거절하고 사람이 쓰기 시작한 것으로 남기지 않아 도는 승인 실행이 끊기지 않는다")
+    void expiredLoginCardDoesNotOpenScreen() {
+        when(turns.touched(any())).thenReturn(false);
+
+        assertThatThrownBy(() -> api.screen(OWNER, CONVERSATION, HANDOFF)).isInstanceOf(ApiException.class);
+
+        verifyNoInteractions(logins);
+    }
+
+
+    @Test
     @DisplayName("주인의 열린 로그인 넘기기면 승인 카드의 단추와 다시 요청이 그 넘기기의 탭으로 진행 기록을 부른다")
     void reachesApprovals() {
         ConnectorAction action = action(OWNER.id(), CONVERSATION, ActionHandoff.open(HandoffNeed.LOGIN, "TAB1", Instant.now()));
@@ -233,8 +245,21 @@ class HandoffLoginsTest {
 
         api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, values);
 
-        verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null);
+        verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null, ORIGIN);
         verify(gate).leaveCard(OWNER.id());
+    }
+
+
+    @Test
+    @DisplayName("켠 동의와 사이트가 고른 대로 둔 칸을 한 알림에 나눠 적고, 둔 칸만 있으면 동의했다고 하지 않는다")
+    void tellsAgreedTermsAndKeptRadios() {
+        simpleAuthAction(OWNER.id(), HandoffNeed.SIMPLE_AUTH);
+
+        api.onSimpleAuthAgreed(new SimpleAuthAgreed(HANDOFF, List.of("[필수] 개인정보 수집"), List.of("성별 → 여")));
+        verify(notices).post(CONVERSATION, "간편인증에 필요한 항목에 동의했어요: [필수] 개인정보 수집\n간편인증에서 사이트가 고른 대로 둔 칸이에요: 성별 → 여");
+
+        api.onSimpleAuthAgreed(new SimpleAuthAgreed(HANDOFF, List.of(), List.of("성별 → 여")));
+        verify(notices).post(CONVERSATION, "간편인증에서 사이트가 고른 대로 둔 칸이에요: 성별 → 여");
     }
 
 
@@ -265,6 +290,6 @@ class HandoffLoginsTest {
         assertThatThrownBy(() -> api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, new SimpleAuthValues(Map.of("name", name))))
             .isInstanceOf(ApiException.class);
         assertThat(name).containsOnly((byte)0);
-        verify(simpleAuths, never()).submit(any(), any(), anyString(), any(), anyString(), any(), any());
+        verify(simpleAuths, never()).submit(any(), any(), anyString(), any(), anyString(), any(), any(), any());
     }
 }

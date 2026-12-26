@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
 import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageActBlock;
 import com.bifos.assistant.browser.application.dto.PageActResult;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
@@ -60,13 +61,15 @@ import tools.jackson.databind.json.JsonMapper;
  * 지문({@link PageRead#screen(List)})이 승인 때와 같은지, 요소가 사람만 할 요소({@code human_only})인지, 쓰기 단계의 작업 기록을 남겼는지를 보내기 전에
  * 본다. 걸리면 조작 요청을 보내지 않는다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 한다.
  *
- * <p>하는 동안 그 창을 에이전트가 쥔 창으로 두어 사람에게 보기 전용으로 보인다. 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내 남은 단계를
+ * <p>하는 동안 그 창을 에이전트가 쥔 창으로 두어 사람에게 보기 전용으로 보인다. 사람이 카드로 넘겨받으면 그 조작의 번호로 멈춤을 보내 남은 단계를
  * 하지 않게 한다. 결과에 화면 글과 넣은 글을 넣지 않는다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BrowserPageActs {
+    /** 주문서 주소 목록을 읽지 못했을 때의 판정이다. 모든 주소를 막는다. 막은 까닭을 주문서 주소와 나누려고 같은 객체를 쓴다. */
+    private static final Predicate<String> UNCHECKED = url -> true;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -74,7 +77,7 @@ public class BrowserPageActs {
     private final BrowserWindowLink targets;
     private final BrowserScreenLink service;
     private final BrowserAgentTabs agentTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserHumanStops stops;
     private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
@@ -231,7 +234,9 @@ public class BrowserPageActs {
         List<ActStep> sending = sendable.subList(0,
             service.fitting(new Act(UUID.randomUUID().toString(), tabId, seen.documentUrl(), seen.documentOpened(), sendable), rules));
         if (sending.isEmpty() && !steps.isEmpty()) {
-            return notSent(sendable.isEmpty() ? "no_sendable_step" : "too_large", tabId);
+            PageActBlock block = sendable.isEmpty() ? block(seen, approved, checkout) : PageActBlock.TOO_LARGE;
+            log.info("browser page act not sent stage=blocked reason={}", block);
+            return PageActResult.blocked(tabId, block);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
             : send(browserKey, browser, seen, rules, sending, approved.actLog(), ownedSites);
@@ -239,13 +244,46 @@ public class BrowserPageActs {
             return result;
         }
         if (owners.human(browserKey.userId())) {
-            return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
+            // 넘기기만 하는 호출은 브라우저에 보낸 조작이 없어 됐을 수 있는 일도 없다
+            return new PageActResult(sending.isEmpty() ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
             return new PageActResult(PageActStatus.STOPPED, result.done(), tabId, result.openedTabId()).with(result.dialogs());
         }
         return approved.stop() ? new PageActResult(PageActStatus.HANDED_OFF, result.done(), tabId).with(result.dialogs()) : result;
+    }
+
+
+    /**
+     * 첫 단계를 보내지 않은 까닭이다. 막을지는 {@link #sendable} 과 {@link #checked} 가 정하고, 이것은 막은 뒤에 같은 차례로 까닭만 찾는다. 화면 글과 주소는
+     * 돌려주지 않는다.
+     */
+    private static PageActBlock block(ScreenRead seen, Approved approved, Predicate<String> checkout) {
+        PageRead read = seen.read();
+        String ref = approved.steps().getFirst().ref();
+        Map<String, Object> row = read.element(ref).orElse(null);
+        if (row == null || read.target(ref).isEmpty()) {
+            return PageActBlock.ELEMENT_MISSING;
+        }
+        if (read.target(ref).get().human()) {
+            return PageActBlock.HUMAN_ONLY;
+        }
+        if (checkout.test(seen.documentUrl())) {
+            return checkout == UNCHECKED ? PageActBlock.CHECKOUT_UNCHECKED : PageActBlock.CHECKOUT_PAGE;
+        }
+        String effect = row.get("effect") instanceof String value ? value : "";
+        if ("locked".equals(effect)) {
+            return read.paymentScreen() ? PageActBlock.PAYMENT_SCREEN : PageActBlock.PROTECTED_FORM;
+        }
+        if (!BrowserEffects.readable(seen.documentUrl())) {
+            return PageActBlock.PAGE_ADDRESS;
+        }
+        if (effect.startsWith("purchase-") || BrowserEffects.shopping(effect, read.paymentScreen(), read.elements())) {
+            return PageActBlock.PURCHASE;
+        }
+        return row.get(PageRead.HREF) instanceof String href && (checkout.test(href) || BrowserTabControl.nonPublicAddress(href) || !BrowserEffects.readable(href))
+            ? PageActBlock.LINK_ADDRESS : PageActBlock.NOT_ALLOWED;
     }
 
 
@@ -262,7 +300,7 @@ public class BrowserPageActs {
             return checkoutPages.blocked();
         } catch (RuntimeException ex) {
             log.warn("주문서 주소 목록을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
-            return url -> true;
+            return UNCHECKED;
         }
     }
 
@@ -458,7 +496,7 @@ public class BrowserPageActs {
 
 
     /**
-     * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
+     * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 사람 차지 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
@@ -467,7 +505,7 @@ public class BrowserPageActs {
         String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());
-            BrowserUsageHandle watched = holds.watch(browserId, () -> {
+            BrowserUsageHandle watched = stops.watch(browserId, () -> {
                 if (taken.compareAndSet(false, true)) {
                     background.start("browser-act-stop", () -> stop(target, actId));
                 }

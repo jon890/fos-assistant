@@ -68,6 +68,8 @@ export type Handoff = {
   note?: string;
   /** 만료된 결제 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내나 앞서 닫은 결제의 글이 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
+  /** 이 사이트에 앞서 보낸 간편인증 요청이 갔는지 서버가 모른다. 휴대폰을 먼저 확인하라는 안내를 보인다. 아니면 칸이 없다. */
+  authUnconfirmed?: boolean;
   /** 넘겨받은 화면의 한 줄에 보일 비서 글이다(40자까지). 카드 제목과 알림에는 쓰지 않는다. 없으면 null 이다. */
   guide: string | null;
   /** Control Plane 이 낸 넘기기의 사이트 이름이다. 플러그인 넘기기와 정하지 못한 넘기기는 null 이다. 넘겨받은 화면의 정해 둔 글에 붙인다. */
@@ -94,13 +96,6 @@ export function handoffsInOrder<T extends Pick<Handoff, "createdAt">>(
  * `ControlPlaneApprovals.USER_ASKED_NOTE` 와 같아야 한다.
  */
 export const USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
-
-/**
- * 「돌려주기」 가 그 대화의 열린 넘기기가 있을 때 보내는 글이다. `HUMAN_BROWSER` 카드의 「다 했어요」 와 같다.
- * 동작은 `docs/features/browser/browser-cowork/design.md` 의 「PR3 사람 잠금」 이 갖는다.
- */
-export const HUMAN_BROWSER_DONE =
-  "화면을 돌려줬어요. 멈춘 단계부터 이어서 해 주세요.";
 
 /**
  * 단계마다 카드 제목과 「다 했어요」 가 보내는 글의 가운데 문장이다. 보낼 때는 `handoffDoneText` 가 사이트 이름과 끝 말을 붙인다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
@@ -132,7 +127,7 @@ export const HANDOFF_TEXT: Record<
   },
   HUMAN_BROWSER: {
     title: "직접 쓰시는 동안 비서가 멈췄어요",
-    done: HUMAN_BROWSER_DONE,
+    done: "먼저 뜬 카드의 일을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
   },
   CONNECTION: {
     title: "서비스 연결이 필요해요",
@@ -226,12 +221,6 @@ export function handoffActions(need: HandoffNeed): HandoffAction[] {
       { label: "결제했어요", outcome: "DONE" },
       { label: "사지 않을래요", outcome: "STOP" },
     ];
-  // 사람이 가져가서 멈춘 일의 카드다. 「돌려주기」 는 서버가 그 카드로 하는 돌려주기이고 멈춘 일을 이어 간다(browser-lock 스펙 REQ7, 설계 DECISION17)
-  if (need === "HUMAN_BROWSER")
-    return [
-      { label: "돌려주기", outcome: "DONE" },
-      { label: "그만할래요", outcome: "STOP" },
-    ];
   return [
     { label: "다 했어요", outcome: "DONE" },
     { label: "그만할래요", outcome: "STOP" },
@@ -283,8 +272,6 @@ export function handoffCloseSends(result: HandoffCloseResult): boolean {
 export function handoffDoneHint(need: HandoffNeed): string {
   if (need === "PAYMENT_AUTH")
     return "인증을 마쳤으면 「인증을 마쳤어요」를, 결제하지 않을 거면 「인증하지 않을래요」를 눌러 주세요. 결제 결과는 주문 내역으로 확인해 알려 드려요.";
-  if (need === "HUMAN_BROWSER")
-    return "직접 하던 일을 마쳤으면 「돌려주기」를, 그만둘 거면 「그만할래요」를 눌러 주세요. 돌려주면 멈춘 단계부터 이어서 해요.";
   return need === "PAYMENT"
     ? "결제했으면 「결제했어요」를, 사지 않을 거면 「사지 않을래요」를 눌러 주세요."
     : "마친 뒤 「다 했어요」를, 그만둘 거면 「그만할래요」를 눌러 주세요.";
@@ -354,6 +341,7 @@ export function safeHandoff(value: unknown): Handoff | null {
       ? { note: row.note.slice(0, 200) }
       : {}),
     ...(row.reopened === true ? { reopened: true } : {}),
+    ...(row.authUnconfirmed === true ? { authUnconfirmed: true } : {}),
     ...(typeof row.originExecutionId === "number"
       ? { originExecutionId: won(row.originExecutionId) }
       : {}),
@@ -444,3 +432,11 @@ export const HANDOFF_CONTRACT_FIELDS: [
   ContractFieldsCovered<S["HandoffView"], Handoff>,
   SameValues<NonNullable<S["HandoffView"]["closedReason"]>, LoginClosedReason>,
 ] = [{ publicSiteName: undefined as never }, true];
+
+/**
+ * 카드에서 원격 화면을 여는 단계인가. `HUMAN_BROWSER` 는 다른 카드를 사람이 처리하는 동안 멈춘 것이라 열 화면이 없다. 먼저 뜬 카드를
+ * 마치면 된다.
+ */
+export function opensScreen(need: HandoffNeed): boolean {
+  return need !== "HUMAN_BROWSER" && need !== "CONNECTION";
+}

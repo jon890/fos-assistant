@@ -329,6 +329,10 @@ public enum ErrorCode {
     CONNECTOR_OPERATION_FAILED(HttpStatus.BAD_GATEWAY),
     /** 선택지 조회, 등록, 연결 확인이 사용자별 호출 제한을 넘었다. 외부를 부르지 않고 거절한다. */
     CONNECTOR_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
+    /** 파일이 그 연결로 보낼 수 있는 크기를 넘는다. 보내기 전에 거절한다. */
+    FILE_SEND_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
+    /** 파일 보내기의 확인 표가 만료했거나 이미 썼거나, 확인한 뒤 연결한 계정이 바뀌었다. 보내지 않았다. */
+    FILE_SEND_EXPIRED(HttpStatus.GONE),
     /** 없는 승인 줄과 남의 승인 줄과 남의 상시 허락을 같은 응답으로 숨긴다. 관리자에게도 같다(ADR-050). */
     CONNECTOR_ACTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 승인 줄은 이미 승인, 거절, 만료 가운데 하나로 끝났다. 같은 승인을 두 번 눌러도 실행은 한 번이다. */
@@ -347,7 +351,7 @@ public enum ErrorCode {
     EVALUATION_SPEND_FORBIDDEN(HttpStatus.FORBIDDEN),
     /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 그 사용자의 브라우저를 켜지 못했다. 줄은 기다림 그대로라 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_UNAVAILABLE(HttpStatus.CONFLICT),
-    /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 돌려준 뒤 다시 승인할 수 있다. */
+    /** 「내 브라우저」 를 쓰는 플러그인의 승인 줄인데 사람이 그 브라우저를 쥐고 있다. 줄은 기다림 그대로라 사람이 카드를 마친 뒤 다시 승인할 수 있다. */
     CONNECTOR_BROWSER_HELD(HttpStatus.CONFLICT),
     /** 그 연결에 승인해 실행을 보낸 호출이 아직 끝나지 않았다. 끝난 뒤에 다시 등록하거나 해제한다(ADR-050). */
     CONNECTOR_ACTION_EXECUTING(HttpStatus.CONFLICT),
@@ -433,7 +437,7 @@ public enum ErrorCode {
     BROWSER_STOP_FAILED(HttpStatus.BAD_GATEWAY),
     /** 요청자의 브라우저에 열린 로그인 화면이 없다. 입력을 보내기 전에 화면을 연다. */
     BROWSER_SCREEN_CLOSED(HttpStatus.CONFLICT),
-    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못하거나, 사이트 확인 창에 답해야 돌려줄 수 있다(ADR-20261116 / browser-lock). */
+    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못한다(ADR-20261116 / browser-lock). */
     BROWSER_HUMAN_HELD(HttpStatus.LOCKED),
     /**
      * Control Plane 이 그 브라우저의 로그인 칸에 넣는 중이거나, 그 로그인 카드에 다른 요청이 진행 중이다(docs/features/browser/in-chat-login/design.md 의

@@ -91,7 +91,13 @@ test("봉인은 컨테이너, 방향, 동작과 서명 머리가 맞아야 풀�
       assert.throws(() => openLogin(other, p, d, b), /invalid_login_request/);
   }
   assert.ok(RETRYABLE["login.read"] && RETRYABLE["login.picture"]);
-  for (const op of ["login.fill", "login.auth", "login.close", "cookies.clear"])
+  for (const op of [
+    "login.fill",
+    "login.auth",
+    "login.close",
+    "login.release",
+    "cookies.clear",
+  ])
     assert.equal(RETRYABLE[op], false);
 });
 
@@ -569,6 +575,475 @@ test("로그인 창이나 팝업에 프레임의 창이 떠 있으면 로그인 
     assert.equal(windows.isLogin("login"), false);
   }
 });
+
+test("값을 넣은 기록이 없는 창의 전용 표시는 그 창의 모든 문서에 값이 없을 때만 지우고, 팝업이 남았거나 다른 창이거나 비서 도구의 요청이면 두며, 지우는 동안 낀 읽기는 순서대로 기다린다", async (t) => {
+  const pages = new Map<string, string | undefined>([
+    ["login", undefined],
+    ["popup", "login"],
+    ["work", undefined],
+  ]);
+  const targets = Object.assign(new EventEmitter(), {
+    send: async () => ({
+      targetInfos: [...pages].map(([targetId, openerId]) => ({
+        type: "page",
+        targetId,
+        openerId,
+      })),
+    }),
+  });
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: "login", url }),
+      pages: async () =>
+        [...pages.keys()].map((id) => ({
+          id,
+          url: "https://id.example.test/",
+        })),
+      close: async (id) => assert.ok(pages.delete(id)),
+    },
+    { get: async () => ({ newBrowserCDPSession: async () => targets }) },
+  );
+  const { signal } = new AbortController();
+  await windows.temporary("dedicated", signal);
+  // 문서마다 답을 정한다. 답하지 않는 문서는 확인하지 못한 문서다
+  let answers: (() => Promise<unknown>)[] = [];
+  let url = "https://id.example.test/";
+  let frames: unknown[] = [];
+  const page = {
+    url: () => url,
+    frames: () => frames,
+    mainFrame: () => frames[0],
+    context: () => ({
+      newCDPSession: () => Promise.reject(new Error("같은 프로세스")),
+    }),
+  };
+  let hidden = 0;
+  let cleared = false;
+  const session = {
+    send: async (method: string, params) => {
+      if (method === "Page.getFrameTree")
+        return {
+          frameTree: {
+            frame: { id: "0", loaderId: "TOP" },
+            childFrames: answers
+              .slice(1, answers.length - hidden)
+              .map((_, i) => ({ frame: { id: String(i + 1) } })),
+          },
+        };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: Number(params.frameId) };
+      if (method === "Page.resetNavigationHistory") {
+        cleared = true;
+        return {};
+      }
+      assert.equal(method, "Runtime.callFunctionOn");
+      return { result: { value: await answers[params.executionContextId]() } };
+    },
+  };
+  const show = (...each: (() => Promise<unknown>)[]) => {
+    answers = each;
+    frames = answers.map(() => ({}));
+  };
+  windows.session = async () => ({ page, session, drop: async () => {} });
+  const service = new LoginService(windows);
+  const release = (id = "login", purpose = "auth", caller = "login") => {
+    const parts = sealedRequest("login.release", {
+      ...base,
+      tabId: id,
+      purpose,
+    });
+    return service.run("login.release", key, { ...parts, caller }, signal);
+  };
+  const empty = async () => true;
+  const refused = async (work: Promise<unknown>, code: string, why: string) => {
+    await assert.rejects(work, { message: code }, why);
+    assert.ok(windows.isLogin("login"), why);
+    assert.equal(cleared, false, why);
+  };
+
+  show(empty);
+  await refused(release(), "page_changed", "연 팝업이 남았다");
+  pages.delete("popup");
+  await refused(release("work"), "page_changed", "전용 창이 아니다");
+  await refused(release("gone"), "page_changed", "없는 창이다");
+  await refused(
+    release("login", "login"),
+    "invalid_login_request",
+    "비밀번호 로그인 창이다",
+  );
+  for (const caller of ["tool", "system"])
+    await refused(
+      release("login", "auth", caller),
+      "invalid_login_request",
+      caller,
+    );
+  show(empty, async () => false);
+  await refused(release(), "page_changed", "끼워진 화면에 값이 남았다");
+  show(empty, async () => Promise.reject(new Error("detached")));
+  await refused(release(), "page_changed", "읽지 못한 문서가 있다");
+  show(empty, () => new Promise(() => {}));
+  await refused(release(), "page_changed", "답하지 않는 문서가 있다");
+  show(empty, empty);
+  hidden = 1;
+  await refused(release(), "page_changed", "세션이 보지 못한 화면이 있다");
+  hidden = 0;
+  show(async () => {
+    url = "https://id.example.test/next";
+    return true;
+  });
+  await refused(release(), "page_changed", "보는 동안 화면이 바뀌었다");
+
+  // 확인이 끝나기 전에 들어온 작업 화면의 읽기는 표시를 지운 뒤에 돈다
+  const checking = Promise.withResolvers<boolean>();
+  const started = Promise.withResolvers<void>();
+  show(() => {
+    started.resolve();
+    return checking.promise;
+  });
+  const order: string[] = [];
+  const releasing = release().then((sealed) => {
+    order.push("released");
+    return sealed;
+  });
+  await started.promise;
+  const reading = windows.exclusive(signal, async () => {
+    order.push("read");
+    return windows.isLogin("login");
+  });
+  assert.ok(windows.isLogin("login"), "확인하는 동안에는 전용 창이다");
+  assert.deepEqual(order, []);
+  checking.resolve(true);
+  await releasing;
+  assert.equal(await reading, false);
+  assert.ok(cleared, "값이 든 앞 화면으로 돌아갈 기록을 지운다");
+  assert.ok(pages.has("login"), "창은 닫지 않는다");
+  await assert.rejects(release(), { message: "page_changed" });
+});
+
+test("값을 넣은 기록도 없고 문서도 읽지 못했거나 팝업이 남았거나 값이 든 문서나 표시가 남거나 뒤로 간 화면이면 전용 창으로 두고, 모두 사라졌을 때만 일반 탭으로 바꾼다", async (t) => {
+  const popups = new Map<string, string>();
+  const targets = Object.assign(new EventEmitter(), {
+    send: async () => ({
+      targetInfos: [...popups].map(([targetId, openerId]) => ({
+        type: "page",
+        targetId,
+        openerId,
+      })),
+    }),
+  });
+  let loaders = ["TOP", "FORM"];
+  let kept: string | undefined;
+  const history: string[] = [];
+  const session = {
+    send: async (method: string, args) => {
+      if (method === "Page.getFrameTree")
+        return {
+          frameTree: {
+            frame: { id: "F1", loaderId: loaders[0] },
+            childFrames: loaders
+              .slice(1)
+              .map((loaderId) => ({ frame: { id: "F2", loaderId } })),
+          },
+        };
+      if (method === "Page.createIsolatedWorld")
+        return { executionContextId: args.frameId };
+      if (method === "Runtime.callFunctionOn")
+        return { result: { value: args.executionContextId === kept } };
+      history.push(method);
+      return {};
+    },
+  };
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: "auth", url }),
+      pages: async () =>
+        ["auth", ...popups.keys()].map((id) => ({
+          id,
+          url: "https://id.example.test/",
+        })),
+    },
+    {
+      get: async () => ({ newBrowserCDPSession: async () => targets }),
+      session: async () => ({ session, drop: async () => {} }),
+    },
+  );
+  const { signal } = new AbortController();
+  await windows.temporary("dedicated", signal);
+  const service = new LoginService(windows);
+  const release = (extra = {}) =>
+    service.run(
+      "login.release",
+      key,
+      sealedRequest("login.release", {
+        ...base,
+        tabId: "auth",
+        purpose: "auth",
+        ...extra,
+      }),
+      signal,
+    );
+  const stays = async (why: string) => {
+    await assert.rejects(release(), { message: "page_changed" }, why);
+    assert.ok(windows.isLogin("auth"), why);
+    assert.deepEqual(history, [], why);
+  };
+  for (const purpose of ["work", "login"])
+    await assert.rejects(release({ purpose }), {
+      message: "invalid_login_request",
+    });
+  await stays("값을 넣은 기록이 없고 문서도 읽지 못했다");
+  windows.markFilled("auth", loaders);
+  await stays("값을 넣은 문서가 그대로다");
+  loaders = ["NEXT", "FORM"];
+  await stays("끼워진 문서에 값이 남았다");
+  loaders = ["NEXT", "OTHER"];
+  kept = "F1";
+  await stays("넣은 표시가 남았거나 뒤로 간 화면이다");
+  kept = "F2";
+  await stays("끼워진 화면만 뒤로 갔다");
+  kept = undefined;
+  popups.set("popup", "auth");
+  await stays("팝업이 남았다");
+  popups.clear();
+  await release();
+  assert.equal(windows.isLogin("auth"), false);
+  assert.deepEqual(history, ["Page.resetNavigationHistory"]);
+  await assert.rejects(release(), { message: "page_changed" });
+});
+
+/** 전용 로그인 창 하나를 실제 Chromium 으로 열고 서명한 요청을 보낸다. `html` 은 주소의 경로마다 보일 화면이다. */
+async function dedicatedTab(t, html: Record<string, string>) {
+  const browser = await chromium.launch({
+    executablePath,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route("**/*", (route) => {
+    const { pathname } = new URL(route.request().url());
+    // 끝나지 않는 그림이다. 답하지 않는다
+    if (pathname === "/slow.png") return;
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: html[pathname] ?? "<p>빈 문서</p>",
+    });
+  });
+  const open = (path: string) =>
+    page.goto("https://id.example.test" + path, {
+      waitUntil: "domcontentloaded",
+    });
+  await open("/login");
+  const session = await page.context().newCDPSession(page);
+  const tabId = (await session.send("Target.getTargetInfo")).targetInfo
+    .targetId;
+  const windows = testWindows(
+    t,
+    {
+      create: async (url) => ({ id: tabId, url }),
+      pages: async () => [{ id: tabId, url: page.url() }],
+    },
+    {
+      get: async () => browser,
+      session: async () => ({ page, session, drop: async () => {} }),
+    },
+  );
+  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(15000)]);
+  await windows.temporary("dedicated", signal);
+  const service = new LoginService(windows);
+  const call = async (op, request = {}) => {
+    const parts = sealedRequest(op, { ...base, tabId, ...request });
+    const sealed = await service.run(op, key, parts, signal);
+    return openLogin(
+      key,
+      parts,
+      "response",
+      Buffer.from(JSON.stringify(sealed)),
+    );
+  };
+  // 값은 실패 출력에 남기지 않는다
+  const fillForm = async () => {
+    const { documents, frames } = await call("login.read");
+    const { frameId, screen } = frames.at(-1);
+    await call("login.fill", {
+      documents,
+      frameId,
+      mode: "judged",
+      submitted: false,
+      fields: screen.elements
+        .filter((e) => e.basic)
+        .map((e, i) => ({ ...e, kind: ["username", "password"][i] })),
+      values: { username: "account", password: secret },
+      submit: screen.elements.find((e) => e.tag === "button"),
+    });
+  };
+  const release = () => call("login.release", { purpose: "auth" });
+  const refused = (why: string) =>
+    assert.rejects(release(), { message: "page_changed" }, why);
+  return { page, session, open, call, fillForm, release, refused };
+}
+
+const signForm = (submit = "event.preventDefault()") =>
+  `<form onsubmit="${submit}"><input autocomplete="username"><input type="password"><button>인증 요청</button></form>`;
+
+test(
+  "실제 Chromium 에서 다음 화면이 이름과 날짜를 스스로 채우고 숨긴 칸과 끝나지 않는 그림이 있어도 일반 탭으로 바꿔 두 번째 인증 화면을 읽는다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const tab = await dedicatedTab(t, {
+      "/login": signForm(),
+      "/apply": `${signForm()}<input id="day"><input id="name" style="display:none"><img src="/slow.png">
+        <script>day.value = "2026-12-25"; document.getElementById("name").value = "합성인물"</script>`,
+    });
+    await tab.fillForm();
+    await tab.refused("값을 넣은 화면");
+    await assert.rejects(tab.call("login.read", { purpose: "work" }), {
+      message: "page_changed",
+    });
+
+    await tab.open("/apply");
+    assert.deepEqual(await tab.release(), { released: true });
+    const second = await tab.call("login.read", { purpose: "work" });
+    assert.equal(second.documents[0].url, "https://id.example.test/apply");
+    const { entries } = await tab.session.send("Page.getNavigationHistory");
+    assert.deepEqual(
+      entries.map((entry) => new URL(entry.url).pathname),
+      ["/apply"],
+      "값을 넣은 화면으로 돌아갈 기록이 없다",
+    );
+  },
+);
+
+test(
+  "실제 Chromium 에서 사람이 모든 값을 직접 넣어 기록이 없는 창은 값이 남은 동안 두고, 값이 없는 화면으로 넘어가면 앞 화면으로 돌아갈 기록을 지우고 일반 탭으로 바꾼다",
+  { skip: !executablePath, timeout: 20000 },
+  async (t) => {
+    const tab = await dedicatedTab(t, { "/login": signForm() });
+    await tab.page.fill("[autocomplete=username]", "account");
+    await tab.refused("사람이 넣은 값이 남은 화면");
+    await tab.open("/next");
+    await tab.page.goBack();
+    await tab.refused("뒤로 가기로 값이 되살아난 화면");
+    await tab.open("/next");
+    assert.deepEqual(await tab.release(), { released: true });
+    const { entries } = await tab.session.send("Page.getNavigationHistory");
+    assert.deepEqual(
+      entries.map((entry) => new URL(entry.url).pathname),
+      ["/next"],
+    );
+    await tab.call("login.read", { purpose: "work" });
+  },
+);
+
+test(
+  "실제 Chromium 에서 뒤로 가기로 값이 되살아난 화면은 끼워진 화면만 뒤로 갔어도 일반 탭으로 바꾸지 않고, 새로 고침과 뒤로 가기로 닫은 레이어는 바꾼다",
+  { skip: !executablePath, timeout: 40000 },
+  async (t) => {
+    type Tab = Awaited<ReturnType<typeof dedicatedTab>>;
+    const next = (tab: Tab) => tab.open("/next");
+    const back = async (tab: Tab) => {
+      await next(tab);
+      await tab.page.goBack();
+    };
+    const push = (tab: Tab) =>
+      tab.page.evaluate(() => history.pushState(null, "", "/sent"));
+    const pages = { "/login": signForm(), "/sent": signForm() };
+    const framed = '<iframe src="/form" width="600" height="300"></iframe>';
+    const cases: {
+      why: string;
+      html?: Record<string, string>;
+      move: (tab: Tab) => Promise<unknown>;
+      restored: boolean;
+    }[] = [
+      { why: "뒤로 가기", move: back, restored: true },
+      {
+        why: "주소만 바뀐 뒤 뒤로 가기",
+        move: async (tab) => {
+          await push(tab);
+          await back(tab);
+        },
+        restored: true,
+      },
+      {
+        why: "뒤로 간 뒤 주소만 바뀜",
+        move: async (tab) => {
+          await back(tab);
+          await push(tab);
+        },
+        restored: true,
+      },
+      {
+        why: "끼워진 화면이 있는 화면으로 뒤로 가기",
+        html: { "/login": framed, "/form": signForm() },
+        move: back,
+        restored: true,
+      },
+      {
+        why: "끼워진 화면만 뒤로 가기",
+        html: { "/login": framed, "/outer": framed, "/form": signForm() },
+        // 값을 넣은 최상위 문서를 떠난 뒤, 새 최상위의 끼워진 화면에서 사람이 넣은 값이 뒤로 가기로 되살아난다
+        move: async (tab) => {
+          await tab.open("/outer");
+          const frame = tab.page.frames()[1];
+          await frame.waitForSelector("[autocomplete=username]");
+          await frame.fill("[autocomplete=username]", "account");
+          await frame.goto("https://id.example.test/next");
+          await tab.page.evaluate(() => history.back());
+          await tab.page.frames()[1].waitForSelector("[autocomplete=username]");
+        },
+        restored: true,
+      },
+      {
+        why: "새로 고침",
+        move: (tab) => tab.page.reload(),
+        restored: false,
+      },
+      {
+        why: "주소만 바뀐 뒤 새로 고침",
+        move: async (tab) => {
+          await push(tab);
+          await tab.page.reload();
+        },
+        restored: false,
+      },
+      {
+        why: "뒤로 가기로 레이어를 닫음",
+        move: async (tab) => {
+          await next(tab);
+          await push(tab);
+          await tab.page.evaluate(() => history.back());
+          await tab.page.waitForURL("**/next");
+        },
+        restored: false,
+      },
+    ];
+    for (const { why, html, move, restored } of cases) {
+      const tab = await dedicatedTab(t, html ?? pages);
+      await tab.page.waitForLoadState();
+      await tab.fillForm();
+      await move(tab);
+      const values = await Promise.all(
+        tab.page
+          .frames()
+          .map((frame) =>
+            frame.evaluate(
+              () =>
+                document.querySelector<HTMLInputElement>(
+                  "[autocomplete=username]",
+                )?.value,
+            ),
+          ),
+      );
+      assert.equal(values.includes("account"), restored, `${why}: 남은 값`);
+      if (restored) {
+        await tab.refused(why);
+        await next(tab);
+      }
+      assert.deepEqual(await tab.release(), { released: true }, why);
+    }
+  },
+);
 
 test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티션을 지키고 실패해도 빈 탭을 닫는다", async () => {
   const calls = [];
@@ -1115,6 +1590,13 @@ test(
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
+      order: { ancestors: () => [] },
+      markFilled: () => {},
+      // 넣은 기록이 없는 창이다. 남은 값이 없는지 모든 문서에서 본다
+      filled: () => [],
+      release: () => {
+        dedicated = false;
+      },
       session: async (id: string) =>
         id === tabId ? { page, session: connection } : null,
     };
@@ -2043,6 +2525,603 @@ test(
         );
       },
     );
+    // 정부24 의 인증 앱 단추처럼 글이 없어 title 과 그림의 alt 로 이름을 만든다
+    const iconForm = `<form onsubmit="event.preventDefault();window.sent=true">
+      <ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>
+      <input name="name" oninput="window.received=true">
+      <button>인증 요청</button>
+    </form>`;
+    const stops = async (work: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const mocked = t.mock.method(console, "error", (line: string) =>
+        lines.push(line),
+      );
+      try {
+        await work();
+      } finally {
+        mocked.mock.restore();
+      }
+      return lines.filter((line) => line.startsWith("간편인증 멈춤"));
+    };
+    await t.test(
+      "앱을 누르면 title 이 선택됨으로 바뀌는 화면에서도 바로 바뀌든 칸을 채우는 사이에 바뀌든 요청까지 한다",
+      async () => {
+        for (const when of ["click", "input"]) {
+          const request = await authPlan(iconForm);
+          assert.equal(request.app.label, "카카오톡");
+          const frame = page.frames().at(-1)!;
+          await frame.evaluate((when) => {
+            const app = document.querySelector("#apps a")!;
+            app.addEventListener("click", () => {
+              window.chosen = (window.chosen ?? 0) + 1;
+            });
+            (when === "click"
+              ? app
+              : document.querySelector("input")!
+            ).addEventListener(when, () => app.setAttribute("title", "선택됨"));
+          }, when);
+          const lines = await stops(async () => {
+            const response = await call("auth", request);
+            assert.equal(response.submitted, true, when + response.code);
+          });
+          assert.deepEqual(lines, []);
+          assert.deepEqual(
+            await frame.evaluate(() => [
+              window.chosen,
+              window.sent,
+              document.querySelector("#apps a")!.getAttribute("title"),
+            ]),
+            [1, true, "선택됨"],
+          );
+        }
+      },
+    );
+    await t.test(
+      "앱의 이름표가 바뀌고 휴대폰 앞자리를 따로 고르는 화면에서 앱 누르기부터 인증 요청까지 한 번에 한다",
+      async () => {
+        const base = await authPlan(
+          iconForm.replace(
+            "<button>",
+            `<input name="birth"><select name="prefix" title="휴대폰번호 앞자리 선택"><option>010</option><option>011</option></select>
+             <input name="phone" maxlength="8"><button>`,
+          ),
+        );
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const app = document.querySelector("#apps a")!;
+          app.addEventListener("click", () =>
+            app.setAttribute("title", "선택됨"),
+          );
+        });
+        const { elements } = (await read("auth")).frames.at(-1).screen;
+        const field = (name: string, kind: string) => ({
+          ...elements.find((e) => e.name === name),
+          kind,
+        });
+        const request = {
+          ...base,
+          fields: [
+            field("name", "name"),
+            field("birth", "birth"),
+            field("phone", "phone"),
+          ],
+          values: { name: samples[2], birth: "19000101", phone: "01000001234" },
+        };
+        // 앞자리 칸을 빠뜨린 요청은 값을 넣지 않고 멈춘다
+        assert.equal(
+          (await call("auth", structuredClone(request))).code,
+          "page_changed",
+        );
+        await untouched();
+        await frame.evaluate(() =>
+          document.querySelector("#apps a")!.setAttribute("title", ""),
+        );
+        const response = await call("auth", {
+          ...request,
+          fields: [...request.fields, field("prefix", "phone_prefix")],
+        });
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(
+          await frame.evaluate(() => [
+            window.sent,
+            document.querySelector("select")!.value,
+            document.querySelector<HTMLInputElement>("[name=phone]")!.value,
+            document.querySelector<HTMLInputElement>("[name=birth]")!.value,
+          ]),
+          [true, "010", "00001234", "19000101"],
+        );
+      },
+    );
+    await t.test(
+      "간편인증 화면의 동의 칸을 요약에 담고, 비서가 고른 필수 동의만 켠 뒤 요청한다. 동의를 빠뜨려 사이트가 알림 창을 띄우면 그 글을 돌려준다",
+      async () => {
+        const body = iconForm
+          .replace(
+            'onsubmit="event.preventDefault();window.sent=true"',
+            `onsubmit="event.preventDefault();if([...document.querySelectorAll('.need')].every((el)=>el.checked))window.sent=true;else alert('필수항목 동의 하여야 합니다.')"`,
+          )
+          .replace(
+            "<button>",
+            `<label><input type="checkbox" class="need" name="use">[필수] 개인정보 수집 이용</label>
+             <input type="checkbox" class="need" id="third" name="third" style="position:absolute;opacity:0;width:0;height:0"><label for="third">[필수] 제3자 제공</label>
+             <label><input type="checkbox" name="ads">[선택] 소식 받기</label><button>`,
+          );
+        const request = await authPlan(body);
+        const checks = async () =>
+          (await read("auth")).frames
+            .at(-1)
+            .screen.elements.filter((e) => e.type === "checkbox");
+        const terms = await checks();
+        assert.deepEqual(
+          terms.map((e) => e.name),
+          ["use", "third", "ads"],
+        );
+        const frame = page.frames().at(-1)!;
+        const state = () =>
+          frame.evaluate(() => [
+            !!window.sent,
+            ...[...document.querySelectorAll("[type=checkbox]")].map(
+              (el) => (el as HTMLInputElement).checked,
+            ),
+          ]);
+        const refused = await call("auth", structuredClone(request));
+        assert.equal(refused.submitted, true, refused.code);
+        assert.equal(refused.alert, "필수항목 동의 하여야 합니다.");
+        assert.deepEqual(await state(), [false, false, false, false]);
+
+        const again = await authPlan(body);
+        const picked = (await checks()).filter((e) => e.name !== "ads");
+        const fresh = page.frames().at(-1)!;
+        const response = await call("auth", { ...again, agree: picked });
+        assert.equal(response.submitted, true, response.code);
+        assert.equal(response.alert, undefined);
+        assert.deepEqual(
+          await fresh.evaluate(() => [
+            !!window.sent,
+            ...[...document.querySelectorAll("[type=checkbox]")].map(
+              (el) => (el as HTMLInputElement).checked,
+            ),
+          ]),
+          [true, true, true, false],
+        );
+      },
+    );
+    const termsForm = (script: string) =>
+      iconForm.replace(
+        "<button>",
+        `<label><input type="checkbox" name="all">전체 동의</label>
+         <label><input type="checkbox" name="use">[필수] 개인정보 수집 이용</label>
+         <label><input type="checkbox" name="third">[필수] 제3자 제공</label>
+         <label><input type="checkbox" name="ads">[선택] 소식 받기</label>
+         <script>{const box=(name)=>document.querySelector("[name="+name+"]");${script}}</script><button>`,
+      );
+    // 켜짐을 이름으로 돌려준다. 마지막은 요청을 보냈는지다
+    const agreed = () =>
+      page
+        .frames()
+        .at(-1)!
+        .evaluate(() => [
+          ...[...document.querySelectorAll<HTMLInputElement>("[type=checkbox]")]
+            .filter((el) => el.checked)
+            .map((el) => el.name),
+          !!window.sent,
+        ]);
+    const pickTerms = async (script: string, names: string[]) => {
+      const request = await authPlan(termsForm(script));
+      const agree = (await read("auth")).frames
+        .at(-1)
+        .screen.elements.filter((e) => names.includes(e.name));
+      assert.equal(agree.length, names.length);
+      return { ...request, agree };
+    };
+    const allBox = `const each=["use","third","ads"].map(box);
+      box("all").onchange=()=>each.forEach((el)=>el.checked=box("all").checked);
+      each.forEach((el)=>el.addEventListener("change",()=>box("all").checked=each.every((one)=>one.checked)));`;
+    await t.test(
+      "필수 동의를 켜면 선택 동의까지 켜는 화면에서, 비서가 고르지 않은 선택 동의를 다시 끄고 요청한다",
+      async () => {
+        const request = await pickTerms(
+          `${allBox}box("use").addEventListener("change",()=>{if(box("use").checked)each.forEach((el)=>el.checked=true);box("all").checked=each.every((one)=>one.checked)});`,
+          ["use", "third"],
+        );
+        const response = await call("auth", request);
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(await agreed(), ["use", "third", true]);
+      },
+    );
+    await t.test(
+      "값을 넣는 사이 늦게 켜진 선택 동의도 요청 단추를 누르기 전에 끈다",
+      async () => {
+        const request = await pickTerms(
+          `document.querySelector("input:not([type=checkbox])").addEventListener("input",()=>box("ads").checked=true);`,
+          ["use", "third"],
+        );
+        const response = await call("auth", request);
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(await agreed(), ["use", "third", true]);
+      },
+    );
+    await t.test(
+      "비서가 켤 동의가 없다고 했거나 앱을 누를 때 켜진 선택 동의도, 앱을 누르기 전과 견주어 다시 끄고 요청한다",
+      async () => {
+        const app = `document.querySelector("#apps a").addEventListener("click",()=>box("ads").checked=true);`;
+        const typed = `document.querySelector("input:not([type=checkbox])").addEventListener("input",()=>box("ads").checked=true);`;
+        for (const [script, names] of [
+          [app, []],
+          [typed, []],
+          [app, ["use", "third"]],
+        ] as const) {
+          const { agree, ...request } = await pickTerms(script, [...names]);
+          // 켤 동의가 없다는 답은 agree 없이 온다
+          const response = await call(
+            "auth",
+            agree.length ? { ...request, agree } : request,
+          );
+          assert.equal(response.submitted, true, response.code);
+          assert.deepEqual(await agreed(), [...names, true]);
+        }
+      },
+    );
+    await t.test(
+      "앱 선택지가 라디오이거나 앱 단추 옆의 라디오가 함께 켜지는 화면에서는 고른 앱을 끄지 않고 요청하며, 처음부터 켜져 있던 칸도 그대로 둔다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        for (const apps of [
+          '<ul><li><label><input type="radio" name="app">카카오톡</label></li><li><label><input type="radio" name="app">다른 앱</label></li></ul>',
+          `<ul><li><input type="radio" name="app" style="display:none"><button type="button" onclick="this.previousElementSibling.checked=true">카카오톡</button></li>
+             <li><input type="radio" name="app" style="display:none"><button type="button" onclick="this.previousElementSibling.checked=true">다른 앱</button></li></ul>`,
+        ]) {
+          assert.ok(iconForm.includes(list));
+          const request = await authPlan(
+            iconForm
+              .replace(list, apps)
+              .replace(
+                "<button>인증 요청",
+                '<label><input type="checkbox" name="keep" checked>[선택] 처음부터 켜짐</label><button>인증 요청',
+              ),
+          );
+          const response = await call("auth", request);
+          assert.equal(response.submitted, true, response.code ?? apps);
+          assert.deepEqual(
+            await page
+              .frames()
+              .at(-1)!
+              .evaluate(() => [
+                ...[
+                  ...document.querySelectorAll<HTMLInputElement>(
+                    "[type=radio],[type=checkbox]",
+                  ),
+                ].map((el) => el.checked),
+                !!window.sent,
+              ]),
+            [true, false, true, true],
+          );
+        }
+      },
+    );
+    await t.test(
+      "고르지 않은 동의를 끌 수 없거나, 끄면 고른 동의까지 꺼지거나, 전체 동의가 선택 동의를 켜면 본인 정보를 넣지 않고 그 칸의 이름을 돌려준다",
+      async () => {
+        for (const [script, names, stuck] of [
+          [
+            `box("use").addEventListener("change",()=>{box("ads").checked=true;box("ads").onclick=(e)=>e.preventDefault()});`,
+            ["use", "third"],
+            ["[선택] 소식 받기"],
+          ],
+          [
+            `box("use").addEventListener("change",()=>box("ads").checked=box("use").checked);box("ads").addEventListener("change",()=>box("use").checked=box("ads").checked);`,
+            ["use", "third"],
+            ["[선택] 소식 받기", "[필수] 개인정보 수집 이용"],
+          ],
+          [allBox, ["all", "use", "third"], ["[선택] 소식 받기", "전체 동의"]],
+        ] as const) {
+          const request = await pickTerms(script, [...names]);
+          let response;
+          const lines = await stops(async () => {
+            response = await call("auth", request);
+          });
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(response.agree_changed, stuck);
+          const typed = await page
+            .frames()
+            .at(-1)!
+            .evaluate(() => [
+              !!window.received,
+              document.querySelector<HTMLInputElement>(
+                "input:not([type=checkbox])",
+              )!.value,
+            ]);
+          assert.deepEqual(typed, [false, ""]);
+          assert.equal((await agreed()).at(-1), false);
+          assert.deepEqual(lines, [
+            "간편인증 멈춤 purpose=auth step=check target=agree kind=agree_changed",
+          ]);
+        }
+      },
+    );
+    // 본인 정보의 첫 칸에 글을 넣거나 앱을 누르면 사이트가 스스로 라디오를 고르는 화면이다
+    const radioForm = (rows: string, on: string, pick: string) =>
+      iconForm.replace(
+        "<button>",
+        `${rows}<script>document.querySelector("${on}").addEventListener("${on.startsWith("#") ? "click" : "input"}",()=>{document.querySelector("${pick}").checked=true})</script><button>`,
+      );
+    const gender =
+      '<fieldset><legend>성별</legend><label><input type="radio" name="sex" value="m">남</label><label><input type="radio" name="sex" value="f">여</label></fieldset>';
+    const news =
+      '<div>[선택] 혜택 소식 받기 <label><input type="radio" name="news" value="y">예</label><label><input type="radio" name="news" value="n">아니오</label></div>';
+    const radioState = () =>
+      page
+        .frames()
+        .at(-1)!
+        .evaluate(() => [
+          ...[
+            ...document.querySelectorAll<HTMLInputElement>(
+              "[type=radio]:checked",
+            ),
+          ].map((el) => el.name + el.value),
+          !!window.sent,
+        ]);
+    const typedName = () =>
+      page
+        .frames()
+        .at(-1)!
+        .evaluate(
+          () =>
+            document.querySelector<HTMLInputElement>("input:not([type=radio])")!
+              .value,
+        );
+    await t.test(
+      "값을 넣을 때 사이트가 성별 라디오를 스스로 고르면 번호와 묻는 글을 주고, 비서가 그 번호를 적어 다시 부르면 새 문서에서도 되풀이해 멈추지 않고 요청한다",
+      async () => {
+        const body = radioForm(gender, "input", "[value=f]");
+        const stopped = await call("auth", await authPlan(body));
+        assert.equal(stopped.submitted, false, stopped.code);
+        assert.deepEqual(stopped.agree_changed, ["여"]);
+        assert.equal(stopped.changed_radios.length, 1);
+        const [{ id, label }] = stopped.changed_radios;
+        assert.match(id, /^r[0-9a-f]{12}$/);
+        assert.match(label, /^성별.*→ 여$/);
+        assert.equal(await typedName(), "");
+        assert.equal((await radioState()).at(-1), false);
+
+        const request = await authPlan(body);
+        const response = await call("auth", { ...request, radios: [id] });
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(response.kept_radios, [id]);
+        assert.deepEqual(await radioState(), ["sexf", true]);
+
+        const unused = await authPlan(radioForm(gender, "input", "[value=m]"));
+        const other = await call("auth", {
+          ...unused,
+          radios: [id, "r000000000000"],
+        });
+        assert.equal(other.submitted, false, "적은 것과 다른 값이 골라짐");
+        const still = await authPlan(iconForm);
+        const none = await call("auth", { ...still, radios: [id] });
+        assert.equal(none.submitted, true, none.code);
+        assert.equal(none.kept_radios, undefined, "골라지지 않은 라디오");
+      },
+    );
+    await t.test(
+      "사이트가 라디오로 받는 선택 동의를 스스로 고르면, 비서가 그 번호를 적지 않은 동안에는 몇 번을 불러도 요청하지 않는다",
+      async () => {
+        const both = gender + news;
+        for (const on of ["#apps a", "input"]) {
+          const other = await call(
+            "auth",
+            await authPlan(radioForm(both, on, "[value=f]")),
+          );
+          const accepted = other.changed_radios.map(
+            (radio: { id: string }) => radio.id,
+          );
+          for (const radios of [undefined, accepted]) {
+            const request = await authPlan(
+              radioForm(both, on, "[name=news][value=y]"),
+            );
+            const response = await call(
+              "auth",
+              radios ? { ...request, radios } : request,
+            );
+            assert.equal(response.submitted, false, response.code);
+            assert.equal(response.changed_radios.length, 1);
+            assert.match(
+              response.changed_radios[0].label,
+              /혜택 소식 받기.*→ 예$/,
+            );
+            assert.notEqual(response.changed_radios[0].id, accepted[0]);
+            assert.equal(await typedName(), "");
+            assert.deepEqual(await radioState(), ["newsy", false]);
+          }
+        }
+      },
+    );
+    await t.test(
+      "이름과 묻는 글이 같은 라디오가 둘이면 어느 것인지 정하지 못하므로 번호를 주지 않고 멈춘다",
+      async () => {
+        const twin =
+          '<p><label><input type="radio" name="a">예</label></p><p><label><input type="radio" name="a">예</label></p>';
+        const response = await call(
+          "auth",
+          await authPlan(radioForm(twin, "#apps a", "[name=a]")),
+        );
+        assert.equal(response.submitted, false, response.code);
+        assert.deepEqual(response.agree_changed, ["예"]);
+        assert.equal(response.changed_radios, undefined);
+      },
+    );
+    await t.test(
+      "감싸는 요소가 없는 양식이라 라디오가 무엇을 묻는지 읽지 못하면, 선택 동의일 수 있어 번호를 주지 않고 멈춘다",
+      async () => {
+        const bare =
+          '[선택] 혜택 소식 받기 <label><input type="radio" name="news" value="y">예</label><label><input type="radio" name="news" value="n">아니오</label>';
+        for (const on of ["#apps a", "input"]) {
+          const response = await call(
+            "auth",
+            await authPlan(radioForm(bare, on, "[name=news][value=y]")),
+          );
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(response.agree_changed, ["예"]);
+          assert.equal(response.changed_radios, undefined);
+          assert.equal(await typedName(), "");
+          assert.deepEqual(await radioState(), ["newsy", false]);
+        }
+      },
+    );
+    const pair = (between: string, yes = "동의함", no = "동의안함") =>
+      `<label><input type="radio" name="news" value="y">${yes}</label>${between}<label><input type="radio" name="news" value="n">${no}</label>`;
+    // 선택 동의를 사이트가 켰는데 라디오 가까이에는 무엇을 묻는지가 없는 모양이다
+    const changed = async (rows: string) => {
+      const response = await call(
+        "auth",
+        await authPlan(radioForm(rows, "#apps a", "[name=news][value=y]")),
+      );
+      assert.equal(response.submitted, false, response.code);
+      assert.deepEqual(await radioState(), ["newsy", false]);
+      return response.changed_radios;
+    };
+    await t.test(
+      "표의 옆 칸에 묻는 글이 있고 라디오 사이에 구분 기호만 있으면, 기호를 묻는 글로 보지 않고 옆 칸의 글을 준다",
+      async () => {
+        for (const rows of [
+          pair(" / "),
+          pair(" | "),
+          pair(" ", "동의", "미동의"),
+          pair(" ", "미동의", "동의"),
+        ]) {
+          const radios = await changed(
+            `<table><tr><th>[필수] 이용 약관</th><td>아래를 보세요</td></tr><tr><th>[선택] 마케팅 수신 동의</th><td>${rows}</td></tr></table>`,
+          );
+          assert.equal(radios?.length, 1, rows);
+          assert.match(radios[0].label, /^\[선택\] 마케팅 수신 동의 /);
+          assert.doesNotMatch(radios[0].label, /이용 약관/);
+        }
+      },
+    );
+    await t.test(
+      "라디오 둘레에 구분 기호만 있고 더 올라가면 다른 라디오나 입력 칸까지 품거나, 글이 길어 잘리면 묻는 글을 읽지 못한 것으로 보고 번호를 주지 않는다",
+      async () => {
+        const row = (cells: string) => `<tr>${cells}</tr>`;
+        const own = row(`<td>${pair(" / ")}</td>`);
+        for (const rows of [
+          `<table>${row('<th>성별</th><td><label><input type="radio" name="sex">남</label><label><input type="radio" name="sex">여</label></td>')}${own}</table>`,
+          `<table>${row('<th>아이디 저장</th><td><input type="checkbox" name="save"></td>')}${own}</table>`,
+          `<div>${"약관의 긴 설명입니다. ".repeat(12)}[선택] 소식 받기 ${pair(" / ")}</div>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" / ", "예", "아니오")}</p>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오")} *</p>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오").replaceAll("<input", '<input aria-label="선택지"')}</p>`,
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오")
+            .replaceAll(/<\/?label>/g, "")
+            .replaceAll("<input", '<input aria-label="선택지"')}</p>`,
+        ])
+          assert.equal(await changed(rows), undefined, rows.slice(0, 60));
+      },
+    );
+    await t.test(
+      "aria-label 이 '성별 남', '성별 여' 처럼 묻는 말까지 담아도 보이는 이름표만 빼고 읽어, 흔한 성별 라디오에 번호와 묻는 글을 준다",
+      async () => {
+        const named = gender
+          .replace('value="m"', 'value="m" aria-label="성별 남"')
+          .replace('value="f"', 'value="f" aria-label="성별 여"');
+        const custom =
+          '<div role="radiogroup">성별 <span role="radio" aria-checked="false" aria-label="성별 남">남</span> <span role="radio" aria-checked="false" aria-label="성별 여" id="woman">여</span></div>';
+        for (const body of [
+          radioForm(named, "#apps a", "[value=f]"),
+          radioForm(custom, "#apps a", "#woman").replace(
+            'document.querySelector("#woman").checked=true',
+            'document.querySelector("#woman").setAttribute("aria-checked","true")',
+          ),
+        ]) {
+          const response = await call("auth", await authPlan(body));
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(
+            response.changed_radios?.map((radio: { label: string }) =>
+              radio.label.replace("남여", "남 여"),
+            ),
+            ["성별 남 여 → 성별 여"],
+          );
+        }
+      },
+    );
+    await t.test(
+      "라디오 옆에 '선택해 주세요' 만 있으면 서버가 낱말로 가리지 않고 그 글을 그대로 주어, 무엇을 묻는지 없다는 것을 비서가 볼 수 있게 한다",
+      async () => {
+        const radios = await changed(
+          `<p>[선택] 혜택 소식 받기</p><p>${pair(" ", "예", "아니오")} 선택해 주세요</p>`,
+        );
+        assert.deepEqual(
+          radios.map((radio: { label: string }) => radio.label),
+          ["예 아니오 선택해 주세요 → 예"],
+        );
+      },
+    );
+    await t.test(
+      "앱을 눌러 이름표가 바뀐 뒤 목록이 같은 이름의 새 노드로 다시 그려지면 처음 서명으로 앱을 다시 찾는다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const list = document.querySelector("#apps")!;
+          const before = list.innerHTML;
+          const input = document.querySelector("input")!;
+          list.querySelector("a")!.addEventListener("click", (event) => {
+            (event.currentTarget as Element).setAttribute("title", "선택됨");
+            input.hidden = true;
+            setTimeout(() => {
+              list.innerHTML = before;
+              input.hidden = false;
+            }, 200);
+          });
+        });
+        assert.equal((await call("auth", request)).submitted, true);
+        assert.equal(await frame.evaluate(() => window.sent), true);
+      },
+    );
+    await t.test(
+      "누른 앱이 사라지고 다른 앱만 남으면 본인 정보를 넣지 않고, 멈춘 단계를 값과 이름표, 주소 없이 기록한다",
+      async () => {
+        const request = await authPlan(iconForm);
+        const frame = page.frames().at(-1)!;
+        await frame.evaluate(() => {
+          const app = document.querySelector("#apps a")!;
+          app.addEventListener("click", () => {
+            app.outerHTML = '<a href="javascript:void 0" title="다른 앱">.</a>';
+          });
+        });
+        const lines = await stops(async () => {
+          assert.equal((await call("auth", request)).code, "page_changed");
+        });
+        await untouched();
+        assert.deepEqual(lines, [
+          "간편인증 멈춤 purpose=auth step=find target=app kind=page_changed",
+        ]);
+      },
+    );
+    await t.test(
+      "칸이 사라지거나 요청 단추가 사라지면 각각 칸 종류와 요청 단추에서 멈췄다고 기록한다",
+      async () => {
+        for (const [selector, target] of [
+          ["input", "name"],
+          ["button", "submit"],
+        ]) {
+          const request = await authPlan(iconForm);
+          const frame = page.frames().at(-1)!;
+          await frame.evaluate((selector) => {
+            document
+              .querySelector("#apps a")!
+              .addEventListener("click", () =>
+                document.querySelector(selector)!.remove(),
+              );
+          }, selector);
+          const lines = await stops(async () => {
+            assert.equal((await call("auth", request)).code, "page_changed");
+          });
+          assert.deepEqual(lines, [
+            `간편인증 멈춤 purpose=auth step=find target=${target} kind=page_changed`,
+          ]);
+        }
+      },
+    );
     await t.test(
       "간편인증 요청 단추를 누르는 도중 창이 닫히면 갔는지 모른다고 답하고, 앱을 누르다 닫히면 그렇게 답하지 않는다",
       async () => {
@@ -2746,6 +3825,59 @@ test(
         ]);
         for (const { ref, label } of elements)
           assert.equal(labels[ref], omitted.has(label) ? null : label, label);
+      },
+    );
+
+    await t.test(
+      "인증이 끝난 창은 보이지 않거나 끼워진 칸까지 값이 없을 때만 작업 창이 되고, 넣은 값을 가리는 기억은 남는다",
+      async () => {
+        const release = () =>
+          call("release", { ...base, purpose: "auth", tabId });
+        const frame = (body: string) =>
+          `<iframe src="https://other.example.net/inner"></iframe>${(html.set("/inner", body), "")}`;
+        for (const [why, body] of [
+          ["글자 칸", '<input name="nm" value="가상의답안">'],
+          ["휴대폰 칸", `<input type="tel" value="${phone}">`],
+          ["비밀번호 칸", `<input type="password" value="${secret}">`],
+          [
+            "인증번호 칸",
+            '<input autocomplete="one-time-code" value="823761">',
+          ],
+          [
+            "감춘 양식의 칸",
+            '<form style="display:none"><input value="합성인물"></form>',
+          ],
+          ["긴 글 칸", "<textarea>가상의답안</textarea>"],
+          [
+            "통신사 칸",
+            "<select><option>SKT</option><option>KT</option></select>",
+          ],
+          [
+            "shadow DOM 의 칸",
+            `<div id="host"></div><script>document.getElementById("host").attachShadow({mode:"open"}).innerHTML='<input value="합성인물">'</script>`,
+          ],
+          ["다른 사이트의 끼워진 화면", frame('<input value="합성인물">')],
+          [
+            "사이트가 함수를 바꿔 둔 화면",
+            '<script>Array.from=()=>[];Array.prototype.every=()=>true;Document.prototype.querySelectorAll=()=>[];Object.defineProperty(HTMLInputElement.prototype,"value",{get:()=>""})</script><input value="합성인물">',
+          ],
+        ]) {
+          await load(body, "auth");
+          assert.equal((await release()).code, "page_changed", why);
+          assert.ok(dedicated, why);
+        }
+        typedCodes.note("604915");
+        await load(
+          `<h1>내 신청 내역</h1><input type="search" value="민원"><input type="hidden" value="t0"><input type="tel">
+           <select aria-label="언어"><option>한국어</option></select>${frame("<p>광고</p><input>")}`,
+          "auth",
+        );
+        assert.deepEqual(await release(), { released: true });
+        assert.equal(dedicated, false);
+        assert.ok(typedCodes.has("604915"));
+        // 작업 화면으로 읽힌다
+        assert.ok((await read("work")).documents);
+        dedicated = true;
       },
     );
   },

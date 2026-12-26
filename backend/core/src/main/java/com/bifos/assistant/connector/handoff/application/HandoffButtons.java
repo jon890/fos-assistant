@@ -3,7 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -95,7 +95,6 @@ public class HandoffButtons {
     private final HandoffLoginJudgeRuns judgeRuns;
     private final ChatMessageRepository messages;
     private final HandoffLoginTurns loginTurns;
-    private final BrowserHandovers handovers;
     private final SubtaskOfferWaits offerWaits;
     private final ConnectionReadyFollowUps readyFollowUps;
     /** 결제 묶음 전이. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
@@ -137,51 +136,36 @@ public class HandoffButtons {
             boolean confirmed = logins.continueUnconfirmed(keys.of(action), handoffId);
             return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, confirmed ? null : LoginProof.UNCONFIRMED);
         }
-        if (outcome == HandoffCloseOutcome.DONE && action.handoff().need().afterDone() == AfterDone.GIVE_BACK) {
-            // 사람이 쓰는 중 카드의 「다 했어요」 는 그 카드로 하는 돌려주기다. 서버가 잠금을 풀고 이 카드를 닫아 이어 간다(browser-lock 설계 DECISION17)
-            handovers.giveBack(user.id(), handoffId);
-            return HandoffCloseView.of(HandoffCloseResult.RESUMED);
-        }
         return close(user, conversationId, handoffId, action, outcome, false, null);
     }
 
 
     /**
-     * 돌려주기가 그 카드를 「다 했어요」 와 같은 길로 닫는다(browser-lock 설계의 「돌려주기와 이어 가기」). 대화의 답 카드(하위 작업이 아닌 카드)이고 카드 뒤에
-     * 사람이 그 대화에 글을 보냈으면 이어 가지 않고 {@code MOVED_ON} 으로 닫는다(스펙 DECISION32). 사람이 쓰는 중 카드도 돌려주기로 다시 넘기지 않는다.
+     * 서버가 확인한 마침(끝난 로그인)으로 그 카드를 「다 했어요」 와 같은 길로 닫는다. 대화의 답 카드(하위 작업이 아닌 카드)이고 카드 뒤에
+     * 사람이 그 대화에 글을 보냈으면 이어 가지 않고 {@code MOVED_ON} 으로 닫는다(스펙 DECISION32).
      * 결제 묶음의 카드는 글을 보냈든 아니든 응답한 것으로 남기고 주문 내역만 읽는다. 확정 단추를 누르지 않고 같은 결제를 다시 제출하지 않는다.
      *
      * @return 닫은 결과. {@code CONTINUE} 면 부르는 쪽이 그 카드의 글을 넣는다
      */
-    public HandoffCloseView closeForGiveBack(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, false, null);
+    public HandoffCloseView closeByServer(CurrentUser user, ConnectorAction card) {
+        return closeOnScreen(user, card, null);
     }
 
 
-    /** 서버가 로그인 마침을 이미 확인해 적어 둔 카드를 닫는다. {@link #closeForGiveBack} 과 같고 화면을 다시 확인하지 않는다. */
+    /** 서버가 로그인 마침을 이미 확인해 적어 둔 카드를 닫는다. {@link #closeByServer} 와 같고 화면을 다시 확인하지 않는다. */
     public HandoffCloseView closeConfirmed(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, false, LoginProof.CONFIRMED);
+        return closeOnScreen(user, card, LoginProof.CONFIRMED);
     }
 
 
-    /**
-     * 브라우저 띠의 「다 했어요」 가 그 카드를 닫는다. {@link #closeForGiveBack} 과 같고, 결제 묶음의 카드는 명시한 마침이라 카드의 「다 했어요」 와 같은 길로 닫는다.
-     * 대화의 답 카드 뒤에 사람이 글을 보냈으면 그 글이 결제를 그만두겠다는 뜻일 수 있어 돌려주기처럼 주문 내역만 읽는다.
-     */
-    public HandoffCloseView finishFromBand(CurrentUser user, ConnectorAction card) {
-        return closeOnScreen(user, card, true, null);
-    }
-
-
-    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, boolean finish, LoginProof known) {
+    private HandoffCloseView closeOnScreen(CurrentUser user, ConnectorAction card, LoginProof known) {
         if (card.handoff() == null || card.handoff().closedAt() != null || !Objects.equals(card.userId(), user.id())) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
-        boolean movedOn = subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card);
-        if (PaymentBundleHandoffs.closedByBundle(card) && (!finish || movedOn)) {
+        if (PaymentBundleHandoffs.closedByBundle(card)) {
             return paymentView(paymentFlows.getObject().givenBack(card));
         }
-        if (movedOn) {
+        if (subtaskExecutions.findSubtaskId(card.originExecutionId()) == null && movedOn(user, card)) {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
@@ -189,18 +173,12 @@ public class HandoffButtons {
     }
 
 
-    /** 돌려주기로 닫은 읽기 전용 대화의 카드를 서버가 이어 가는 turn 으로 이어 간다. 그 대화에 도는 turn 이 있으면 닫힐 때 연다. */
-    public boolean continueAfterGiveBack(CurrentUser user, ConnectorAction card, String text) {
-        return loginContinuation.continueAfterGiveBack(user, card.conversationId(), card.originExecutionId(), text);
-    }
-
-
     /**
-     * @param giveBack 돌려주기가 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다
+     * @param quiet 대화의 카드 단추가 아닌 길이 닫는다. 로그인 카드의 이어 가기는 그 대화에 도는 turn 이 있으면 닫힐 때로 미룬다
      * @param known 로그인됐는지를 이미 아는 로그인 카드의 근거다. null 이면 닫기 전에 화면으로 확인한다
      */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
-        boolean giveBack, LoginProof known) {
+        boolean quiet, LoginProof known) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             Optional<Runnable> tell = outcome == HandoffCloseOutcome.STOP ? stopReplies.beforeOrderSheetStop(user, action) : Optional.empty();
@@ -271,7 +249,8 @@ public class HandoffButtons {
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return HandoffCloseView.of(closeOfSubtask(user, action, closed, subtaskId));
         }
-        if (HandoffOutcome.continues(closed) && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent())) {
+        if (HandoffOutcome.continues(closed)
+            && (need.afterDone() == AfterDone.SERVER_TURN || screenNote.isPresent() || loginContinuation.readOnly(user, conversationId))) {
             // 대화 종류와 상관없이 서버가 사용자 메시지 없이 같은 답을 이어 간다(multi-task-card 스펙 DECISION26, DECISION35)
             String siteReference = siteNames.reference(action);
             // 성공을 확인했으면 위에서 막힘을 성공으로 바꿨다. 사이트의 막힘이 남아 있으면 다시 로그인하게 하는 글을 주지 않는다
@@ -279,7 +258,8 @@ public class HandoffButtons {
             String notDone = siteBlocked ? named(siteReference, LOGIN_BLOCKED) : unconfirmed ? named(siteReference, LOGIN_UNCONFIRMED) : null;
             String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
                 : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
-                .orElseGet(() -> notDone != null ? notDone : need.doneFor(siteReference));
+                .orElseGet(() -> notDone != null ? notDone : handoffs.simpleAuthRefusal(action).map(refused -> named(siteReference, refused))
+                    .orElseGet(() -> need.doneFor(siteReference)));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -287,7 +267,7 @@ public class HandoffButtons {
                 }
                 return didClose;
             });
-            if (giveBack) {
+            if (quiet) {
                 // 카드를 띄운 답이 아직 돌면 바로 이어 가지 못한다. 단추를 누른 사람이 없으므로 그 turn 이 닫힐 때 카드를 닫고 이어 가도록 미룬다
                 return HandoffCloseView.of(loginContinuation.resumeWhenIdle(request, () -> {
                 }) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
@@ -295,13 +275,14 @@ public class HandoffButtons {
             return HandoffCloseView.of(loginContinuation.resume(request));
         }
         // 이어 가는 글이 새 turn 을 열 때까지 그 일의 브라우저 차례 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
-        Optional<String> held = HandoffOutcome.continues(closed) ? loginTurns.hold(user.id(), action.originExecutionId()) : Optional.empty();
-        if (!handoffs.close(action, false, closed)) {
-            held.ifPresent(key -> loginTurns.release(user.id(), key));
+        // 그 turn 은 같은 대화의 답으로 자리를 받는다. 놓아 줄 쪽이 없으므로 앞 답이 브라우저를 다시 받으면 풀리게 한다
+        // 서버가 닫는 길(quiet)은 이 글로 새 turn 을 열지 않는다. 붙잡으면 놓을 쪽이 없는 표가 남는다
+        Optional<BrowserTurnHold> held = HandoffOutcome.continues(closed) && !quiet ? loginTurns.holdUntilUsed(user.id(), action.originExecutionId()) : Optional.empty();
+        if (!closeHeld(user, action, closed, held)) {
             return HandoffCloseView.of(HandoffCloseResult.ALREADY_CLOSED);
         }
         if (blocked.isPresent()) {
-            held.ifPresent(key -> loginTurns.release(user.id(), key));
+            held.ifPresent(hold -> loginTurns.release(user.id(), hold));
             notice(conversationId, blocked.get());
             return HandoffCloseView.of(HandoffCloseResult.UNAVAILABLE);
         }
@@ -309,6 +290,20 @@ public class HandoffButtons {
             return HandoffCloseView.of(stopped(user, action, siteNames.shown(action)));
         }
         return new HandoffCloseView(HandoffCloseResult.CONTINUE, siteNames.reference(action));
+    }
+
+
+    /** 자리를 붙잡은 채 카드를 닫는다. 이미 닫혔거나 닫다가 실패하면 이어 갈 실행이 없으므로 붙잡은 자리를 놓는다. */
+    private boolean closeHeld(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Optional<BrowserTurnHold> held) {
+        boolean done = false;
+        try {
+            done = handoffs.close(action, false, closed);
+            return done;
+        } finally {
+            if (!done) {
+                held.ifPresent(hold -> loginTurns.release(user.id(), hold));
+            }
+        }
     }
 
 
@@ -415,12 +410,8 @@ public class HandoffButtons {
     private HandoffCloseResult closeOfSubtask(CurrentUser user, ConnectorAction action, HandoffOutcome closed, Long subtaskId) {
         if (closed != HandoffOutcome.STOPPED) {
             // 다시 실행한 하위 작업이 같은 열쇠로 청할 때까지 그 자리를 붙잡는다(browser-lock 설계의 「카드를 닫기 전의 표시」)
-            Optional<String> held = loginTurns.hold(user.id(), action.originExecutionId());
-            if (handoffs.close(action, false, closed)) {
-                return HandoffCloseResult.RESUMED;
-            }
-            held.ifPresent(key -> loginTurns.release(user.id(), key));
-            return HandoffCloseResult.ALREADY_CLOSED;
+            Optional<BrowserTurnHold> held = loginTurns.holdUntilUsed(user.id(), action.originExecutionId());
+            return closeHeld(user, action, closed, held) ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED;
         }
         boolean login = action.handoff().need().signIn();
         if (subtasks.stopSubtask(user.id(), subtaskId, login) == SubtaskStopResult.APPROVED_RUNNING) {

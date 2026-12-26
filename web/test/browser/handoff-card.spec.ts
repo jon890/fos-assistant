@@ -680,6 +680,25 @@ const AUTH_AGAIN = {
   reopened: true,
 };
 
+test("앞서 보낸 인증 요청이 갔는지 모르면 결제 인증 카드에 휴대폰을 먼저 확인하라는 안내와 결제 확인 안내가 함께 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const conversationId = await createConversation(page);
+  let open: unknown[] = [{ ...AUTH, authUnconfirmed: true }];
+  await routeHandoffs(page, conversationId, () => open);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  await expect(card.getByTestId("handoff-check-phone")).toContainText(
+    "휴대폰에 인증 요청이 왔는지 먼저 확인해 주세요",
+  );
+  await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+  open = [AUTH];
+  await page.reload();
+  await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+  await expect(card.getByTestId("handoff-check-phone")).toHaveCount(0);
+});
+
 test("만료된 인증 화면을 접어 두거나 펼쳐 둔 사이 새 인증 화면이 뜨면 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 이고 카드의 확인 안내는 그대로다 @both", async ({
   page,
 }, testInfo) => {
@@ -888,59 +907,112 @@ test("알림에서 들어오면 가장 최근 넘기기 카드에 화면을 펼�
   }
 });
 
-test("사람이 브라우저를 쓰는 중 카드는 탭 없이 화면을 펼치고, 보기 전용 화면을 누르면 묻고 넘겨받으며 대화 번호를 보내고, 화면의 「돌려주기」 는 글을 보내지 않고 그 카드를 서버에서 닫는다 @both", async ({
+test("글을 쓸 수 없는 예약 작업 대화의 카드도 화면을 열어 마칠 수 있고, 거절되면 카드가 남아 까닭을 보이며, 이어 가는 글은 웹이 보내지 않는다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const fake = await fakeScreen(page);
+  const conversationId = await createConversation(page);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}`,
+    async (route: Route) => {
+      const response = await route.fetch();
+      const info = (await response.json()) as Record<string, unknown>;
+      await route.fulfill({ response, json: { ...info, writable: false } });
+    },
+  );
+  await routeHandoffs(page, conversationId, () => [NEWER]);
+  const refusal =
+    "이 일을 맡은 비서가 꺼져 있어요. 비서를 켠 뒤 다시 눌러 주세요.";
+  const closes: unknown[] = [];
+  await page.route(
+    "**/api/chat/conversations/*/handoffs/*/close",
+    (route: Route) => {
+      closes.push(route.request().postDataJSON());
+      return closes.length === 1
+        ? route.fulfill({
+            status: 409,
+            json: { code: "AGENT_DISABLED", message: refusal },
+          })
+        : route.fulfill({ json: { result: "RESUMED" } });
+    },
+  );
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      /\/api\/chat(\/conversations\/[^/]+\/(pending|messages))?$/.test(
+        new URL(request.url()).pathname,
+      )
+    )
+      sent.push(request.url());
+  });
+  await page.goto(`/chat/${conversationId}`);
+
+  const card = page.getByTestId("handoff-card");
+  const screen = page.getByTestId("handoff-screen");
+  await card.getByRole("button", { name: "화면 열기" }).click();
+  await expect(screen).toBeVisible();
+  await expect.poll(fake.opens).toHaveLength(1);
+
+  await screen.getByRole("button", { name: "다 했어요" }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByRole("alert")).toHaveText(refusal);
+
+  await card.getByRole("button", { name: "다 했어요" }).click();
+  await expect(card).toHaveCount(0);
+  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+  expect(sent).toEqual([]);
+});
+
+test("넘겨받은 화면은 사람 차례가 아니면 볼 수만 있다고 알리고 누름을 원격에 보내지 않으며, 사람 차례가 되면 보낸다. 넘긴 화면이 이미 없는 카드면 다시 부탁하라고 알린다. 얇은 줄 아래의 사이트 주소는 지금 화면을 따라 바뀐다 @both", async ({
   page,
 }) => {
   const fake = await fakeScreen(page);
   const conversationId = await createConversation(page);
-  let open: unknown[] = [{ ...HANDOFF, need: "HUMAN_BROWSER", tab: null }];
-  await routeHandoffs(page, conversationId, () => open);
-  const bodies: (string | null)[] = [];
-  await page.route("**/api/browser/takeover", (route) => {
-    bodies.push(route.request().postData());
-    return route.fulfill({ status: 204 });
-  });
-  const closes: unknown[] = [];
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
-    (route) => {
-      closes.push(route.request().postDataJSON());
-      open = [];
-      return route.fulfill({ json: { result: "RESUMED", siteName: null } });
-    },
-  );
+  await routeHandoffs(page, conversationId, () => [HANDOFF]);
   await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("handoff-card");
-  await expect(card).toContainText("직접 쓰시는 동안 비서가 멈췄어요");
-  await expect(
-    card.getByRole("button", { name: "다 했어요", exact: true }),
-  ).toHaveCount(0);
-  const sentBefore = await page.getByTestId("user-message").count();
-  await card.getByRole("button", { name: "화면 열기" }).click();
+  await page
+    .getByTestId("handoff-card")
+    .getByRole("button", { name: "화면 열기" })
+    .click();
   const panel = page.getByTestId("handoff-screen");
   await expect(panel).toBeVisible();
-  await expect(panel.getByTestId("screen-bar-line")).toHaveText(
-    "직접 쓰는 동안 비서가 멈췄어요. 마치면 돌려주세요",
-  );
+  const site = panel.getByTestId("screen-bar-site");
+  // 첫 화면 사건 전에는 주소 자리를 비워 둔다
+  await expect(site).toHaveCount(0);
   await fake.push([
     ["frame", { data: FRAME, width: 400, height: 600 }],
-    ["screen", view("https://shop.example.com")],
-    ["owner", { owner: "AGENT", human: null, work: null, more: 0 }],
+    ["screen", { ...view("https://shop.example.com"), site: "example.com" }],
+    ["owner", { owner: "AGENT" }],
   ]);
-  // 무대 모드에는 위 띠가 없다. 보기 전용 화면을 누르면 얇은 줄 위에서 묻는다(handoff-screen 설계 「얇은 줄의 내용」).
-  await expect(panel.getByTestId("agent-band")).toHaveCount(0);
-  await panel.getByRole("img", { name: "내 브라우저 화면" }).click();
-  const confirm = panel.getByTestId("takeover-confirm");
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: "직접 할게요" }).click();
-  await expect(confirm).toHaveCount(0);
-  expect(bodies).toEqual([JSON.stringify({ conversationId })]);
+  const viewOnly = panel.getByTestId("screen-bar-view-only");
+  const image = panel.getByRole("img", { name: "내 브라우저 화면" });
+  await expect(viewOnly).toHaveText(
+    "비서가 이 화면을 쓰는 중이에요. 끝난 뒤 화면을 닫았다 다시 열면 입력할 수 있어요.",
+  );
+  await expect(site).toHaveText("example.com");
+  await image.click();
+  expect(ofType(fake.inputs, "mouse")).toEqual([]);
 
-  // 얇은 줄의 「돌려주기」 는 그 카드로 하는 돌려주기다. 이어 가는 글은 서버가 넣는다(browser-lock 설계 DECISION17)
-  await panel
-    .getByTestId("screen-bar-actions")
-    .getByRole("button", { name: "돌려주기", exact: true })
-    .click();
-  await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
-  await expect(page.getByTestId("user-message")).toHaveCount(sentBefore);
+  // 다른 일이 화면을 새로 받은 카드는 다시 열어도 입력할 수 없으므로 다시 열라고 하지 않는다
+  await fake.push([
+    ["card", { passed: true }],
+    ["owner", { owner: "NONE" }],
+  ]);
+  await expect(viewOnly).toHaveText(
+    "넘긴 화면이 바뀌어 이 카드로는 입력할 수 없어요. 카드를 끝내고 비서에게 다시 부탁해 주세요.",
+  );
+
+  // 사람 차례가 되면 안내가 사라지고 누름이 원격으로 간다
+  await fake.push([
+    ["screen", { ...view("https://pay.example.org"), site: null }],
+    ["owner", { owner: "HUMAN" }],
+  ]);
+  await expect(viewOnly).toHaveCount(0);
+  await expect(site).toHaveText("주소를 확인할 수 없어요");
+  await image.click();
+  await expect
+    .poll(() => ofType(fake.inputs, "mouse").length)
+    .toBeGreaterThan(0);
 });

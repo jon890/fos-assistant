@@ -314,13 +314,13 @@ class DelegateToolContractTest {
         }));
         all.put("status: 일 목록", new Case("agent_status", "{}", calls -> {
             when(calls.views.open(7L, 9L)).thenReturn(List.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false)), List.of(line(SubtaskStatus.WAITING, null, null, null, false))));
-            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(false, false, List.of(), true, false, null));
+            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(false, false, List.of(), true, false, null, null));
         }));
         all.put("status: 빈 일 목록", new Case("agent_status", "{\"work_id\":null}", calls -> {
         }));
         all.put("status: 일 하나", new Case("agent_status", "{\"work_id\":1}", calls -> {
             when(calls.views.work(7L, 9L, 1L, 500)).thenReturn(Optional.of(List.of(line(SubtaskStatus.PAUSED, 5L, null, null, false))));
-            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), true, false, null));
+            when(calls.waits.of(eq(11L), any())).thenReturn(new SubtaskWaitState(true, false, List.of(), true, false, null, null));
             when(calls.waits.waitingOn(11L)).thenReturn(List.of("승인"));
         }));
         all.put("status: 없는 일", new Case("agent_status", "{\"work_id\":1}", calls -> when(calls.views.work(anyLong(), anyLong(), anyLong(), anyInt())).thenReturn(Optional.empty())));

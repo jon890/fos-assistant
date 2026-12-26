@@ -9,7 +9,6 @@ import com.bifos.assistant.quality.expect.domain.MeaningItem;
 import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.screenaction.application.EvalActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
-import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.quality.application.AnswerQualityJudge.AnswerMeaning;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
@@ -214,7 +213,6 @@ class EvalRunner {
         List<String> failures = List.of();
         AnswerScore answerScore = null;
         long answeredNanos = 0;
-        boolean duringRejected = false;
         boolean stoppedAtQuestion = false;
         try {
             Attempt attempt = converse(evaluation, opened, question, deadline, thing -> runs.recordMade(runId, bundleId, question.id(), thing));
@@ -263,11 +261,6 @@ class EvalRunner {
                     }
                 }
             }
-        } catch (EvalActionRejected ex) {
-            duringRejected = true;
-            status = EvalItemStatus.FAILED;
-            reason = ACTION_FAILED;
-            failures = List.of(ex.getMessage());
         } catch (RuntimeException ex) {
             log.warn("평가 문항이 예외로 끝났다 bundle={} question={}", bundleId, question.id(), ex);
             driver.stopConversation(evaluation, opened.current());
@@ -275,7 +268,7 @@ class EvalRunner {
             reason = RUN_FAILED;
         }
         boolean environment = status != EvalItemStatus.PASSED && !(connectedAtStart && connection.atEnd(primary.hermesProfile()));
-        if (environment && !duringRejected) {
+        if (environment) {
             // 도구를 받지 못한 채 돈 실패는 에이전트의 회귀가 아니다. 규칙 미달 목록을 비워 판정까지 가지 못한 문항(묶음의 오류)으로 센다.
             status = EvalItemStatus.FAILED;
             reason = ENVIRONMENT;
@@ -289,15 +282,11 @@ class EvalRunner {
         Long conversationId = opened.current();
         ItemUsage usage = null;
         try {
-            if (duringRejected) {
-                cards.stopOpenWork(evaluation, conversationId);
-                driver.stopConversation(evaluation, conversationId);
-            }
             // 비우기의 카드 거절이 다시 돌리는 turn 은 문항의 답이 아니라 세기 전에 센다
-            usage = !duringRejected || driver.awaitStopped(conversationId) ? readUsage(opened.setupIds(), conversationId) : null;
+            usage = readUsage(opened.setupIds(), conversationId);
             List<AgentExecution> roots = observer.roots(conversationId);
             executionIds = roots.stream().map(AgentExecution::id).toList();
-            String unjudged = duringRejected ? null : EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage,
+            String unjudged = EvalUsageReader.unjudgedReason(status, reason, roots, pick.pinned(), usage,
                 executionId -> observer.answerMissing(evaluation, conversationId, executionId));
             if (unjudged != null) {
                 // 실행이 실패했거나 다른 모델로 돈 답은 고정한 모델의 품질이 아니다. 판정까지 가지 못한 문항으로 센다
@@ -307,7 +296,7 @@ class EvalRunner {
                 answerScore = null;
             }
             boolean cleaned = true;
-            boolean stopWork = duringRejected || stoppedAtQuestion || expectItems.judgedWhileOpen(question.expect())
+            boolean stopWork = stoppedAtQuestion || expectItems.judgedWhileOpen(question.expect())
                 || question.turns().stream().anyMatch(turn -> turn.delegatedAsk() != null || turn.afterAnswer() || turn.whileRunning()
                     || turn.answerIfAsked() || turn.answersPerson());
             for (Long setupId : opened.setupIds()) {
@@ -321,7 +310,7 @@ class EvalRunner {
             // 결과를 적지 못하고 RUNNING 으로 남지 않게 실패로 적는다. 남은 것은 다음 시작과 하루 정리가 다시 비운다.
             log.warn("평가 문항을 마무리하지 못했다 bundle={} question={}", bundleId, question.id(), ex);
             status = EvalItemStatus.FAILED;
-            reason = duringRejected ? reason : RUN_FAILED;
+            reason = RUN_FAILED;
             // 비우다 멈췄으므로 남은 것이 있다. CLEANED 로 두면 다시 비우기가 이 줄을 고르지 않는다
             cleanup = EvalCleanupOutcome.RETRY;
         } finally {
@@ -417,7 +406,6 @@ class EvalRunner {
             if (!act(evaluation, opened, turn, ActionTiming.BEFORE, index, deadline, attempt, allowQuestion, allowApproval)) {
                 return attempt;
             }
-            List<EvalAction> during = turn.actions(ActionTiming.DURING);
             if (turn.whileRunning()) {
                 // 앞 차례를 보내며 이미 넣었다. 판단을 타지 않았으면 문항의 뜻이 사라져 건너뛴다. 판단과 반영, 기록이 끝나기를 기다린다
                 attempt.skipped = attempt.midTurn == null || !attempt.midTurn.judged();
@@ -441,12 +429,11 @@ class EvalRunner {
                     attempt.outcome = TurnOutcome.REJECTED;
                     return attempt;
                 }
-                // 다음 차례를 이 답이 도는 중에 보내면 도중 동작 자리에서 그 글을 넣는다. 묶음 검사가 도중 동작과 함께 쓰지 못하게 막는다
+                // 다음 차례를 이 답이 도는 중에 보내면 도는 동안 그 글을 넣는다
                 boolean nextWhileRunning = index + 1 < question.turns().size() && question.turns().get(index + 1).whileRunning();
                 attempt.midTurn = nextWhileRunning ? new MidTurnSend(question.turns().get(index + 1).text()) : null;
                 attempt.during = attempt.midTurn != null ? driver.whileRunning(evaluation, conversationId, attempt.midTurn)
-                    : during.isEmpty() ? null : actions.during(evaluation, conversationId, opened.currentPublicId(), during, attempt.trail, index,
-                        () -> observer.lastEventId(conversationId));
+                    : null;
                 attempt.outcome = turn.scheduled() ? driver.sendScheduled(evaluation, conversationId, turn.text(), deadline)
                     : attempt.during == null ? driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline)
                         : driver.send(evaluation, conversationId, turn.text(), attachmentIds, replyTo, deadline, attempt.during);
@@ -459,10 +446,6 @@ class EvalRunner {
                 if (!settle(evaluation, conversationId, deadline, attempt, allowQuestion, turn.afterAnswer(), true)) {
                     return attempt;
                 }
-            }
-            attempt.actionFailure = actions.duringFailure(index, during, attempt.trail);
-            if (attempt.actionFailure != null) {
-                return attempt;
             }
             answers.add(observer.lastAnswerId(evaluation, conversationId));
             long captureBeforeAnswer = questionAction != null && questionAction.noMemory() ? cards.lastMemoryCaptureId(evaluation, conversationId) : 0;

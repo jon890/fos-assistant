@@ -28,13 +28,7 @@ public enum EvalActionType {
     /** 기억 화면 정리 후보의 「보관」 이나 「합치기」 다. */
     @JsonProperty("task-knowledge-review")
     TASK_KNOWLEDGE_REVIEW(false),
-    /** 브라우저 띠의 「직접 할게요」 다. 사람이 브라우저를 쥔다. */
-    @JsonProperty("browser-takeover")
-    BROWSER_TAKEOVER(false),
-    /** 브라우저 띠의 「돌려주기」 다. 사람이 쥐어 멈춘 일에 답하는 동작이다. */
-    @JsonProperty("browser-give-back")
-    BROWSER_GIVE_BACK(true),
-    /** 부탁 카드 띠의 「다 했어요」 다. 비서가 사람에게 맡긴 단계에 답하는 동작이다. */
+    /** 부탁 카드의 「다 했어요」 다. 비서가 사람에게 맡긴 단계에 답하는 동작이다. */
     @JsonProperty("handoff-finish")
     HANDOFF_FINISH(true);
 
