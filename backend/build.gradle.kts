@@ -773,6 +773,11 @@ project(":core") {
         add("testFixturesApi", testFixtures(project(":shared")))
         // 로그인 사이트의 SVG 아이콘을 PNG 로 그린다. 다른 라이브러리를 끌어오지 않는다(docs/features/browser/in-chat-login/design.md 의 "그림 처리").
         add("implementation", catalog.jsvg)
+        // MCP 규격의 타입만 쓴다. 서버와 전송은 쓰지 않는다(backend/docs/adr/ADR-20261225-mcp-tool-registry.md).
+        // 전송이 쓰는 reactor 를 함께 받으면 Spring Boot 가 reactive 상태 점검 bean 을 켜므로 뺀다.
+        "implementation"(catalog.mcp.core) {
+            exclude(group = "io.projectreactor")
+        }
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {

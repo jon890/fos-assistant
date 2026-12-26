@@ -2,10 +2,9 @@ package com.bifos.assistant.mcp.presentation;
 
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import java.util.List;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -92,16 +91,8 @@ final class McpRpc {
     /** 등록부로 부른 도구의 답이다. 도구 결과를 MCP 의 모양으로 바꾸는 일은 여기서만 한다. */
     static Map<String, Object> response(JsonNode id, McpToolResult result) {
         Map<String, Object> body = base(id);
-        body.put("result", new ToolContent(List.of(new TextContent("text", result.text())), result.error()));
+        body.put("result", CallToolResult.builder().addTextContent(result.text()).isError(result.error()).build());
         return body;
-    }
-
-
-    /** MCP {@code tools/call} 의 결과 모양이다. */
-    private record ToolContent(List<TextContent> content, @JsonProperty("isError") boolean error) {
-    }
-
-    private record TextContent(String type, String text) {
     }
 
 

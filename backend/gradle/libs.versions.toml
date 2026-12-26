@@ -11,6 +11,7 @@ lombok = "1.18.46"
 archunit = "1.5.1"
 commons-compress = "1.28.0"
 jsvg = "2.2.0"
+mcp-sdk = "2.2.1"
 checkstyle = "14.3.0"
 spotless = "8.10.3"
 eclipse-jdt = "4.35"
@@ -58,6 +59,8 @@ swagger-parser = { module = "io.swagger.parser.v3:swagger-parser", version.ref =
 openapi-request-validator = { module = "com.atlassian.oai:openapi-request-validator-core", version.ref = "openapi-request-validator" }
 
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
+
+mcp-core = { module = "io.modelcontextprotocol.sdk:mcp-core", version.ref = "mcp-sdk" }
 
 jsvg = { module = "com.github.weisj:jsvg", version.ref = "jsvg" }
 
