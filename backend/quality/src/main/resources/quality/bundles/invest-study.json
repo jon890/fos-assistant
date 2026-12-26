@@ -36,6 +36,10 @@
         "infra/local/fake-plugins/",
         "docs/features/connectors/invest-study/",
         "backend/core/src/main/java/com/bifos/assistant/context/application/",
+        "instructions/changes/tool-call/",
+        "instructions/changes/tool-failure/",
+        "instructions/changes/approval-card/",
+        "instructions/changes/task-knowledge/",
         "connectors/tossinvest/skills/investment-study/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
         "infra/local/fake-study-site/"
