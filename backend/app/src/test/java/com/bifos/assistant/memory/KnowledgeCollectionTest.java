@@ -3,14 +3,10 @@ package com.bifos.assistant.memory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.agent.application.AgentMemoryCollectionService;
-import com.bifos.assistant.agent.application.dto.AgentMemoryGrants;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.AgentMemoryCollection;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
-import com.bifos.assistant.agent.infra.AgentMemoryCollectionRepository;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -24,7 +20,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,24 +48,16 @@ class KnowledgeCollectionTest {
     @Autowired
     AgentRepository agents;
 
-    @Autowired
-    AgentMemoryCollectionRepository grants;
-
-    @Autowired
-    AgentMemoryCollectionService agentCollections;
-
-    /** 받는 collection 줄을 모두 뗀 전문 에이전트다. */
+    /** 그룹에 공개한 전문 에이전트다. */
     private Long agentId;
 
 
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        Agent agent = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
+        agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
             AGENT_CODE, "지식 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null)));
-        agentId = agent.id();
-        grants.deleteAll(grants.findByIdAgentId(agentId));
+            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
     }
 
 
@@ -86,7 +73,7 @@ class KnowledgeCollectionTest {
 
 
     @Test
-    @DisplayName("knowledge 를 붙이지 않은 에이전트도 그 사용자의 지식 문서를 받고 같은 그룹의 다른 사용자 문서는 받지 않는다")
+    @DisplayName("어느 에이전트든 그 사용자의 지식 문서를 받고 같은 그룹의 다른 사용자 문서는 받지 않는다")
     void everyAgentReceivesOnlyItsUsersKnowledge() {
         knowledge(DAD, "moving", "이사 준비");
         knowledge(KID, "exam", "기말 시험");
@@ -102,11 +89,11 @@ class KnowledgeCollectionTest {
         Memory moving = knowledge(DAD, "moving", "이사 준비");
 
         assertThat(memories.documentsOf(DAD)).extracting(Memory::id).containsExactly(moving.id());
-        assertThat(memories.bodyFor(DAD, memories.accessOf(agentId), moving.id()).id()).isEqualTo(moving.id());
+        assertThat(memories.bodyFor(DAD, memories.accessOf(DAD, agentId), moving.id()).id()).isEqualTo(moving.id());
 
         assertThat(memories.documentsOf(KID)).isEmpty();
         assertCode(() -> memories.documentFor(KID, moving.id()), ErrorCode.MEMORY_NOT_FOUND);
-        assertCode(() -> memories.bodyFor(KID, memories.accessOf(agentId), moving.id()), ErrorCode.MEMORY_NOT_FOUND);
+        assertCode(() -> memories.bodyFor(KID, memories.accessOf(KID, agentId), moving.id()), ErrorCode.MEMORY_NOT_FOUND);
     }
 
 
@@ -115,22 +102,6 @@ class KnowledgeCollectionTest {
     void collectionsEndWithKnowledge() {
         assertThat(memories.collectionsFor(DAD)).last().isEqualTo(MemoryCollection.KNOWLEDGE);
         assertThat(memories.collectionsFor(DAD)).filteredOn(collection -> collection.key().equals("knowledge")).hasSize(1);
-    }
-
-
-    @Test
-    @DisplayName("관리자의 저장은 knowledge 를 붙이거나 떼지 않고 에이전트는 계속 받는다")
-    void adminReplaceIgnoresKnowledge() {
-        Set<String> listed = Set.of("core", AgentMemoryGrants.KNOWLEDGE);
-
-        agentCollections.replace(agentId, Set.of("core", AgentMemoryGrants.KNOWLEDGE), listed, DAD.id());
-        assertThat(grants.findByIdAgentId(agentId)).extracting(AgentMemoryCollection::collection).containsExactly("core");
-
-        agentCollections.replace(agentId, Set.of(), listed, DAD.id());
-        assertThat(grants.findByIdAgentId(agentId)).isEmpty();
-        assertThat(agentCollections.recentChangesOf(agentId))
-            .noneMatch(change -> change.collection().equals(AgentMemoryGrants.KNOWLEDGE));
-        assertThat(agentCollections.grantsOf(agentId).collections()).containsExactly(AgentMemoryGrants.KNOWLEDGE);
     }
 
 

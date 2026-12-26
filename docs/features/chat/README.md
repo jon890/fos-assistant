@@ -2,7 +2,7 @@
 
 <!-- scripts/docs/area-index.ts 가 만든다. 고치지 말고 기능 README 를 고친 뒤 그 스크립트를 돌린다. -->
 
-상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [ADR-20261201 / feature-areas](../../adr/ADR-20261201-feature-areas.md) 가 갖는다.
+상태 칸은 기능 README 맨 위 `상태:` 줄을 옮긴 것이다. 값의 뜻은 [기능 README 의 양식](../README.md#기능-readme-의-양식) 이 갖는다.
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
@@ -10,6 +10,7 @@
 | [비서가 찾은 사진](agent-found-image/README.md) | 구현됨 | [스펙](agent-found-image/spec.md), [설계](agent-found-image/design.md) |
 | [답변 품질](answer-quality/README.md) | 구현됨 | [스펙](answer-quality/spec.md), [설계](answer-quality/design.md) |
 | [화면 틀과 메뉴 배치](app-shell/README.md) | 구현됨 | [스펙](app-shell/spec.md), [설계](app-shell/design.md) |
+| [골라 쓰는 비서 모습](assistant-avatars/README.md) | 구현됨 | [설계](assistant-avatars/design.md) |
 | [비서 중심 대화](assistant-hub/README.md) | 구현됨 | [스펙](assistant-hub/spec.md), [설계](assistant-hub/design.md) |
 | [화면에서 잘 보이는 비서](assistant-presence/README.md) | 구현됨 | [스펙](assistant-presence/spec.md), [설계](assistant-presence/design.md) |
 | [사진 첨부와 결과물](attachment/README.md) | 구현됨 | [스펙](attachment/spec.md), [설계](attachment/design.md) |

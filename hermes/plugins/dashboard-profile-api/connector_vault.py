@@ -10,7 +10,7 @@ import pathlib
 import re
 
 
-# 옛 보관 파일 디렉터리다. 대시보드의 Hermes 루트 아래다(ADR-083).
+# 옛 보관 파일 디렉터리다. 대시보드의 Hermes 루트 아래다.
 CONNECTOR_VAULT_DIR = "connector-vault"
 
 

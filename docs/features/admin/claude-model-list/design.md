@@ -163,4 +163,4 @@ PR1 은 `위험:마이그레이션` 과 `위험:Hermes연동`, PR2 는 `위험:H
 | DECISION3 | 추가한 이름을 기존 JSON 에 둔다 | 새 테이블은 그룹 설정 한 줄에 딸린 짧은 목록에 비해 크다. 테이블을 늘리지 않는다는 사용자 결정(2026-11-01)도 따른다 |
 | DECISION4 | 배포 묶음의 `release.json` 에 Claude Code 버전을 넣지 않는다 | 넣고 비교하면 두 저장소의 버전이 같아질 때까지 배포가 멈춘다. 버전이 달라도 목록은 설치된 것을 따라간다 |
 
-표시 규칙은 [ADR-20261119 / tier-model-names](../../../adr/ADR-20261119-tier-model-names.md) 의 2026-12-23 개정이 갖는다. 구현할 때 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 버전 절을 고친다.
+표시 규칙은 [모델과 사용량의 「정한 규칙」](../model-usage/README.md#정한-규칙) 이 갖는다. 구현할 때 [Hermes 계약](../../../../hermes/docs/contract/upgrade.md) 의 버전 절을 고친다.

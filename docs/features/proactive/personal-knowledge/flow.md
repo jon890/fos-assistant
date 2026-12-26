@@ -50,7 +50,7 @@ flowchart TD
 
 ## 지금 동작
 
-- 그룹의 collection 목록 끝에 `knowledge`("개인 지식")가 늘 붙고, 찾은 에이전트는 관리자 설정과 상관없이 받는다. 관리자 저장은 이 collection 을 붙이거나 떼지 않는다. 관리자 화면에는 항상 받는 영역으로 보인다.
+- 그룹의 collection 목록 끝에 `knowledge`("개인 지식")가 늘 붙고, 찾은 에이전트는 모두 받는다.
 - 지식 문서는 `knowledge` collection 의 `USER` 범위 `DOCUMENT` 다. 그룹 범위 항목과 일반 기억 항목은 이 collection 에 만들지 않는다(`VALIDATION_FAILED`).
 - 모델은 `knowledge_write` 와 `knowledge_archive` 로 지식 문서를 쓴다. 판정과 결과 글은 [기억](../../memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
 - 여러 턴에 걸친 작업은 사용자가 끝났다고 말했거나 요청한 일을 모두 마쳤을 때 요약한다. 앞으로도 쓸 작업 방식이나 선호를 알게 되면 `knowledge_write` 로 남긴다. 저장에 성공했으면 남긴 내용과 다음에 적용할 상황을 한 문장으로 알린다. 저장에 실패했으면 그 까닭을 알린다. 남길 지식이 없으면 다음에 비슷한 일을 할 때 도울 수 있는 일 하나를 권한다. 작업 중간에는 마무리 인사를 붙이지 않는다.

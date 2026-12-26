@@ -289,7 +289,7 @@ compiler와 catalog HTTP는 그 callback 밖에서 실행한다. 신규 도메�
 승인 요청·jobId 예약·worker 허가·보관 상태 조회는 Control Plane에 구현되어 있다.
 worker 시작 전송과 private 상태 조회, MCP 도구와 REST, 화면 연결이 구현되어 있다. catalog가 시작을 선언하지 않는 동안 저장은 실행 없이 거절한다.
 
-2026-12-20 개정([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)): 저장은 승인 카드를 기다리지 않는다. 아래의 "승인 줄" 은 `connector_action` 의 저장 줄이고, 시작 전에 잠깐 PENDING 을 거친다.
+2026-12-20 개정([돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)): 저장은 승인 카드를 기다리지 않는다. 아래의 "승인 줄" 은 `connector_action` 의 저장 줄이고, 시작 전에 잠깐 PENDING 을 거친다.
 
 ### 승인 요청과 조회 port
 

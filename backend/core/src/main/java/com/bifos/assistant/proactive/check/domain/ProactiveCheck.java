@@ -128,14 +128,7 @@ public class ProactiveCheck {
     @Column(name = "skipped_reason", length = 32)
     private CheckSkippedReason skippedReason;
 
-    /**
-     * 영역 하나만 보는 하루 정리 실행의 collection 이다. 기본 비서가 받는 영역 전부를 보는 전체 실행과 다른 계기는 null 이다(ADR-20261214 /
-     * memory-organize-all-areas).
-     */
-    @Column(name = "target_collection", length = 64)
-    private String targetCollection;
-
-    /** 하루 정리 실행을 열 때 정한 그 실행의 collection 집합이다. 연 뒤 바꾸지 않는다. 배포 전 줄과 다른 계기는 null 이다. */
+    /** 하루 정리 실행을 열 때 정한 그 실행의 collection 집합이다. 연 뒤 바꾸지 않는다. 다른 계기는 null 이다(ADR-20261214 / memory-organize-all-areas). */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "target_collections", columnDefinition = "JSON")
     private List<String> targetCollections;
@@ -183,12 +176,6 @@ public class ProactiveCheck {
     }
 
 
-    /** 영역 하나만 보는 하루 정리 실행의 collection 을 적는다. 줄을 저장한 같은 트랜잭션에서 부른다. */
-    public void recordTargetCollection(String collection) {
-        targetCollection = collection;
-    }
-
-
     /**
      * 하루 정리 실행인가. 하루 정리와 그 하위 실행은 바깥 서비스를 읽기만 한다. 플러그인 쓰기, 로그인 부탁, 예약 작업 바꾸기처럼 쓰기로 이어지는 길을 막는 곳이
      * 모두 이 판정을 쓴다({@code docs/features/proactive/linked-change/design.md} 의 「하루 정리의 플러그인 쓰기」).
@@ -205,23 +192,13 @@ public class ProactiveCheck {
 
 
     /**
-     * 하루 정리 실행이 읽고 쓰는 collection 집합이다. 하루 정리인지는 계기로 정한다. {@code target_collections} 를 읽고, 비어 있으면(배포 전 줄) {@code target_collection}
-     * 하나로 읽는다. 둘 다 비어 있으면 빈 집합이라 그 실행의 기억 쓰기는 모두 거절된다. 하루 정리가 아니면 null 이다.
+     * 하루 정리 실행이 읽고 쓰는 collection 집합이다. 하루 정리인지는 계기로 정한다. 적힌 집합이 없으면 빈 집합이라 그 실행의 기억 쓰기는 모두 거절된다. 하루 정리가 아니면 null 이다.
      */
     public Set<String> organizeCollections() {
         if (!organizesMemory()) {
             return null;
         }
-        if (targetCollections != null && !targetCollections.isEmpty()) {
-            return Set.copyOf(targetCollections);
-        }
-        return targetCollection == null ? Set.of() : Set.of(targetCollection);
-    }
-
-
-    /** 기본 비서가 받는 영역 전부를 보는 전체 하루 정리 실행인가. 영역 하나만 보는 실행과 배포 전 줄은 아니다. */
-    public boolean organizesAllAreas() {
-        return organizesMemory() && targetCollection == null && targetCollections != null;
+        return targetCollections == null ? Set.of() : Set.copyOf(targetCollections);
     }
 
 

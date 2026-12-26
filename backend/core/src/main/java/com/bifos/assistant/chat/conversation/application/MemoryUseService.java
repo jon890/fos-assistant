@@ -78,7 +78,7 @@ public class MemoryUseService {
         List<MemoryUse> uses = new ArrayList<>();
         for (ExecutionMemoryRef ref : found) {
             Memory memory = visible.get(ref.memoryId());
-            if (memory != null && readable(accesses, ref, memory)) {
+            if (memory != null && readable(user, accesses, ref, memory)) {
                 uses.add(new MemoryUse(
                     ref.executionId(), memory.id(), memory.title(), memory.scope(), ref.toolCallIds()));
             }
@@ -111,11 +111,11 @@ public class MemoryUseService {
 
 
     /** 읽은 항목은 그 실행의 에이전트가 지금 읽을 수 있을 때만 낸다. 에이전트마다 접근 범위를 한 번만 읽는다. */
-    private boolean readable(Map<Long, MemoryAccess> accesses, ExecutionMemoryRef ref, Memory memory) {
+    private boolean readable(CurrentUser user, Map<Long, MemoryAccess> accesses, ExecutionMemoryRef ref, Memory memory) {
         if (ref.agentId() == null) {
             return false;
         }
-        MemoryAccess access = accesses.computeIfAbsent(ref.agentId(), memoryService::accessOf);
+        MemoryAccess access = accesses.computeIfAbsent(ref.agentId(), agentId -> memoryService.accessOf(user, agentId));
         return memoryService.readableByTool(memory, access);
     }
 }
