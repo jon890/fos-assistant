@@ -60,9 +60,12 @@ public final class WithheldToolContent {
      * REQ8). 도구 줄에는 서버가 적은 사이트 이름이나 간편인증 판정만 남는다({@code BrowserToolSites}). {@code browser_turn_wait} 는 탭을 다루지 않지만 같은 줄에 앞에 선
      * 건수를 적으려고 함께 둔다(docs/features/agent/multi-task-card/design.md 의 「브라우저 차례(PR3)」).
      */
-    public static final List<String> BROWSER_TOOLS = List.of("browser_tabs", "browser_page_read", "browser_tab_close", "browser_tab_open", "browser_page_open",
-        "browser_page_act", "browser_page_screenshot", "browser_page_click", "service_connect", "browser_turn_wait", "browser_login_needed",
-        "browser_simple_auth_request", "browser_file_save");
+    public static final List<McpToolName> BROWSER_TOOLS = List.of(McpToolName.BROWSER_PAGE_READ, McpToolName.BROWSER_PAGE_OPEN,
+        McpToolName.BROWSER_PAGE_ACT, McpToolName.BROWSER_PAGE_SCREENSHOT, McpToolName.BROWSER_PAGE_CLICK, McpToolName.SERVICE_CONNECT,
+        McpToolName.BROWSER_TURN_WAIT, McpToolName.BROWSER_LOGIN_NEEDED, McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, McpToolName.BROWSER_FILE_SAVE);
+
+    /** 지금은 없고 지난 실행 기록에만 남은 탭 도구다. */
+    private static final List<String> OLD_BROWSER_TOOLS = List.of("browser_tabs", "browser_tab_close", "browser_tab_open");
 
     /**
      * 지난 대화를 찾고 읽는 도구다. 인자에 검색어와 기간이, 결과에 옛 대화의 발췌와 본문, 링크가 실린다(docs/features/chat/conversation-search/design.md 의
@@ -106,7 +109,7 @@ public final class WithheldToolContent {
 
     /** 「내 브라우저」 탭 도구인가. */
     public static boolean browser(String toolName) {
-        return recorded(toolName, BROWSER_TOOLS);
+        return named(toolName, BROWSER_TOOLS) || recorded(toolName, OLD_BROWSER_TOOLS);
     }
 
 
@@ -170,7 +173,7 @@ public final class WithheldToolContent {
     }
 
 
-    /** 지난 실행 기록에만 남은 옛 이름이 섞인 목록이다. */
+    /** 지난 실행 기록에만 남은 옛 이름의 목록이다. */
     private static boolean recorded(String toolName, List<String> names) {
         if (toolName == null) {
             return false;
