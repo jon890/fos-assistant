@@ -9,6 +9,9 @@ import com.bifos.assistant.usage.execution.application.port.ConnectorToolNames;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionEventView;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionNode;
 import com.bifos.assistant.usage.tree.application.dto.ExecutionTree;
+import com.bifos.assistant.usage.tree.application.dto.ModelCallView;
+import com.bifos.assistant.usage.execution.application.ModelRoundTrips;
+import com.bifos.assistant.usage.execution.application.dto.ModelSessionTrace;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
@@ -25,6 +28,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepositor
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -71,6 +75,7 @@ public class ExecutionTreeService {
     private final ExecutionContextSourceRepository contextSources;
     private final ConnectorToolNames connectorToolNames;
     private final ModelProviderDeclarations declarations;
+    private final ModelRoundTrips roundTrips;
 
 
     /**
@@ -109,14 +114,16 @@ public class ExecutionTreeService {
         warnAboutUnreachable(root, descendants, used, cut);
 
         Map<Long, List<ExecutionEvent>> byExecution = eventsOf(used);
-        Map<Long, List<ContextSourceRef>> sources = InternalValuePolicy.visibleTo(user) ? sourcesOf(used) : Map.of();
+        InternalRecords internals = InternalValuePolicy.visibleTo(user)
+            ? new InternalRecords(sourcesOf(used), roundTrips.sessionsOf(used))
+            : new InternalRecords(Map.of(), Map.of());
         Map<String, ConnectorToolName> toolNames = connectorToolNames.namesOf(byExecution.values().stream()
             .flatMap(List::stream)
             .filter(event -> event.eventType().isTool())
             .map(ExecutionTreeService::shownToolName)
             .toList());
         ExecutionNode rootNode = node(
-            rootBranch, byExecution, usageStatuses(used, byExecution), sources, toolNames, user);
+            rootBranch, byExecution, usageStatuses(used, byExecution), internals, toolNames, user);
         return new ExecutionTree(rootNode, ascent.truncated() || isTruncatedSomewhere(rootBranch));
     }
 
@@ -256,19 +263,20 @@ public class ExecutionTreeService {
      * 실행 트리를 응답으로 옮긴다. 도구 사건의 {@code detail} 은 보는 사람에 맞춰 싣는다.
      *
      * <p>{@link InternalValuePolicy} 가 허락하지 않는 사람에게는 노드의 에이전트 코드, 모델, 토큰, 금액, 시각
-     * 구간과 실은 문맥 항목을 비우고 {@code PROVIDER_SWITCHED} 사건을 사건째 뺀다. 근거는 ADR-063 에 있다.
+     * 구간, 실은 문맥 항목, 모델 호출을 비우고 {@code PROVIDER_SWITCHED} 사건을 사건째 뺀다. 근거는 ADR-063 에 있다.
      */
     private ExecutionNode node(
         Branch branch,
         Map<Long, List<ExecutionEvent>> byExecution,
         Map<Long, Map<String, SubagentUsageMark>> usageStatuses,
-        Map<Long, List<ContextSourceRef>> sources,
+        InternalRecords internals,
         Map<String, ConnectorToolName> toolNames,
         CurrentUser viewer) {
         AgentExecution execution = branch.execution();
         Agent agent = agents.findById(execution.agentId()).orElse(null);
         boolean internal = InternalValuePolicy.visibleTo(viewer);
         List<ExecutionEvent> own = byExecution.getOrDefault(execution.id(), List.of());
+        List<ModelSessionTrace> sessions = internals.sessions().getOrDefault(execution.id(), List.of());
         Map<Integer, String> delegatedNames = delegatedNames(own, branch.children());
         return new ExecutionNode(
             branch.truncated(),
@@ -295,7 +303,9 @@ public class ExecutionTreeService {
             internal ? execution.firstDeltaAt() : null,
             execution.startedAt(),
             internal ? execution.finishedAt() : null,
-            internal ? sources.getOrDefault(execution.id(), List.of()) : null,
+            internal ? internals.sources().getOrDefault(execution.id(), List.of()) : null,
+            internal ? modelCalls(sessions, own) : null,
+            internal ? sessions.stream().anyMatch(ModelSessionTrace::missing) : null,
             own.stream()
                 .filter(event -> internal || event.eventType() != ExecutionEventType.PROVIDER_SWITCHED)
                 .map(event -> ExecutionEventView.from(
@@ -310,9 +320,30 @@ public class ExecutionTreeService {
                     delegatedNames.get(event.sequence())))
                 .toList(),
             branch.children().stream()
-                .map(child -> node(child, byExecution, usageStatuses, sources, toolNames, viewer))
+                .map(child -> node(child, byExecution, usageStatuses, internals, toolNames, viewer))
                 .toList(),
             execution.delegationKey() != null);
+    }
+
+
+    /**
+     * 그 실행에 붙은 모델 호출을 끝난 시각 순으로 옮긴다. 내장 하위 에이전트의 호출에는 같은 session 의 사건에 적힌 이름을 붙인다(스펙 run-trace
+     * REQ9).
+     */
+    private static List<ModelCallView> modelCalls(List<ModelSessionTrace> sessions, List<ExecutionEvent> own) {
+        Map<String, String> names = new HashMap<>();
+        for (ExecutionEvent event : own) {
+            if (event.eventType().isSubagent() && event.hermesSessionId() != null && event.subagentName() != null) {
+                names.putIfAbsent(event.hermesSessionId(), event.subagentName());
+            }
+        }
+        return sessions.stream()
+            .flatMap(session -> session.calls().stream()
+                .map(call -> new ModelCallView(session.sessionId(), session.child(),
+                    session.child() ? names.get(session.sessionId()) : null, call.endedAt(), call.durationMs(),
+                    call.inputTokens(), call.cacheReadTokens(), call.outputTokens())))
+            .sorted(Comparator.comparing(ModelCallView::endedAt))
+            .toList();
     }
 
 
@@ -412,6 +443,11 @@ public class ExecutionTreeService {
 
     /** 루트를 찾아 올라간 결과다. 상한에서 멈췄으면 잘랐다고 알린다. */
     private record Ascent(AgentExecution root, boolean truncated) {
+    }
+
+    /** 관리자에게 낼 때만 읽는 기록이다. 실행 번호로 묶는다. */
+    private record InternalRecords(
+        Map<Long, List<ContextSourceRef>> sources, Map<Long, List<ModelSessionTrace>> sessions) {
     }
 
     /** 응답으로 옮기기 전의 트리다. 사건을 한 번에 읽으려고 구조를 먼저 정한다. */
