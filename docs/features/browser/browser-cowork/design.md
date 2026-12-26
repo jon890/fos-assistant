@@ -286,7 +286,7 @@ PR4 는 위 「PR4 이어 가기」 와 「PR4 열린 넘기기의 탭 지키기
 | REQ11 | `BrowserGatewayTest`, `BrowserGatewayControllerTest` | 지킬 탭의 `json/close` 는 Chrome 에 넘기지 않고 409, 판정 실패는 닫지 않는다 |
 | REQ8 | 플러그인 `checkout.test.ts`, `fill-diagnostic.test.ts` | 로그아웃이면 claim 전에 로그인 화면으로 옮겨 `resume` 을 낸다, 이어 가기 env 로 남긴 탭에서 새 탭 없이 주문서까지 가고 claim 은 한 번이다, 다시 로그인 화면이면 다시 넘긴다, 탭이 없으면 `TAB_GONE`, 모양이 틀린 env 는 거절 |
 | REQ8 | 대시보드 `test_connector_guard_transport.py` | execute 의 `resume` 이 정확한 모양일 때만 env 로 가고 틀리면 409 |
-| REQ8 | 웹 브라우저 검사 `approval-card.spec.ts` | `WAITING` 카드는 단추 없이 안내만 보인다 |
+| REQ8 | Node 테스트 `approval-card-view.test.ts` | `WAITING` 카드는 단추 없이 안내만 보인다 |
 
 운영 왕복은 PR1 에 없다. Hermes 와 주고받는 것을 바꾸지 않는다.
 PR2 도 Hermes 와 주고받는 것을 바꾸지 않는다. 배포 뒤 실계정으로 쇼핑 검색을 시켜 단추와 띠, 끝난 뒤 조작을 한 번 본다(PR 본문의 후속 검증).
