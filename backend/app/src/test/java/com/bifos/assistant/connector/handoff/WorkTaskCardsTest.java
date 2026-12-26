@@ -56,6 +56,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
 import com.bifos.assistant.connector.workloop.application.WorkLoopLoginWaits;
@@ -845,7 +846,7 @@ class WorkTaskCardsTest {
 
     private Map<String, Object> serviceConnect(AgentExecution run, String tab, boolean then) {
         return ServiceConnectFixture.loginScreen(beans, tab, "https://example.org/login", "example.org")
-            .connect(user(), run.id(), "https://example.org/login", then, false);
+            .connect(user(), run.id(), "https://example.org/login", then, false, (opened, site) -> Optional.empty());
     }
 
 

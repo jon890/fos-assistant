@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.LoginWays;
+import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
@@ -28,7 +29,6 @@ import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -79,7 +79,7 @@ class LoginWayChoicesCardTest {
         entry.judgeOrigin = 11L;
         entry.site = "example.com";
         entry.tab = new LoginTab("T1", "login.example.com", null);
-        LoginJudging judging = new LoginJudging(elements, JudgeDoubles.judge(run -> {
+        LoginJudging judging = new LoginJudging(elements, new LoginJudge(run -> {
             calls++;
             return Optional.of(answer);
         }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), driver, clock);
