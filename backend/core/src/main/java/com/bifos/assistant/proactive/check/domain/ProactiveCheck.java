@@ -55,7 +55,7 @@ public class ProactiveCheck {
     @Column(name = "conversation_id", nullable = false)
     private Long conversationId;
 
-    /** 살펴보기 turn 의 실행 줄. 실행 줄을 만들기 전에 실패하면 비어 있다. 살펴보기 트리를 가리는 기준이다. */
+    /** 살펴보기 turn 의 실행 줄. 실행 줄을 만들기 전에 실패하면 비어 있다. 살펴보기 트리를 가리는 기준이라 실행 줄 하나가 두 살펴보기에 속하지 않게 유일하다. */
     @Column(name = "root_execution_id", unique = true)
     private Long rootExecutionId;
 
@@ -114,7 +114,10 @@ public class ProactiveCheck {
     @Column(name = "report_key_id", insertable = false, updatable = false)
     private Long reportKeyId;
 
-    /** 아침 브리핑이 짚은 멈춘 일이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의 전용 갱신으로 적는다. */
+    /**
+     * 아침 브리핑이 짚은 멈춘 일이다. 지켜보기(계기 {@code WATCH})의 줄에서는 그 결과를 이어서 하기로 시작한 기록 한 항목이다. 엔티티 저장이 덮지 않게 읽기만 하고
+     * 저장소의 전용 갱신으로 적는다.
+     */
     @Convert(converter = ResumeItemsJsonConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "resume_items", columnDefinition = "JSON", insertable = false, updatable = false)
@@ -138,7 +141,7 @@ public class ProactiveCheck {
     private List<String> targetCollections;
 
     /**
-     * 비서 제안 실행(계기 {@code TASK_SUGGEST})이 받은 카드 목록이다. 사용자 데이터 key 로 봉인한 글이고 KEK 가 없는 설치는 평문이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의
+     * 비서 제안 실행(계기 {@code TASK_SUGGEST})이 받은 카드 목록이거나 지켜보기(계기 {@code WATCH})가 확인한 결과다. 다른 계기는 null 이다. 사용자 데이터 key 로 봉인한 글이고 KEK 가 없는 설치는 평문이다. 엔티티 저장이 덮지 않게 읽기만 하고 저장소의
      * 전용 조건부 갱신으로 한 번 적는다(rule-68, docs/features/agent/task-catalog/design.md 의 「제안 결과 받기(PR3)」).
      */
     @Column(name = "result_text", columnDefinition = "TEXT", insertable = false, updatable = false)
