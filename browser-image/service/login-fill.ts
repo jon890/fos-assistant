@@ -39,7 +39,7 @@ export async function keep(
   await page.verify();
   const el = page.find(target);
   check(dialog ? pressable(el) : toggle(el));
-  const before = await page.command(el, "keep", { dialog, off });
+  const before = await page.command(el, "keep", { off });
   if (before.checked !== off) return { before: !off, after: !off };
   let response: Promise<unknown> | undefined;
   let accepted = true;

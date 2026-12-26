@@ -51,7 +51,6 @@ for (const source of loginScreenSources) {
     read: Digest,
     element: Element,
     op = "keep",
-    dialog = false,
   ) {
     return (await source.evaluate(
       page,
@@ -65,7 +64,6 @@ for (const source of loginScreenSources) {
         name: element.name,
         id: element.id,
         autocomplete: element.autocomplete,
-        dialog,
       }),
     )) as Kept;
   }
@@ -172,7 +170,6 @@ for (const source of loginScreenSources) {
       read,
       find(read, "약관에 동의하고 로그인 유지"),
       "keep",
-      true,
     );
 
     expect(ask.ok).toBe(true);
