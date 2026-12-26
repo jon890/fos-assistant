@@ -4,7 +4,7 @@
 
 대조: 2026-12-26 (main 7e76303bc)
 
-요구와 결정은 [스펙](spec.md), 바꿀 자리는 [설계](design.md) 가 갖는다. 뒤의 "바꿀 흐름" 은 **아직 구현하지 않았다.**
+요구와 결정은 [스펙](spec.md), 바꿀 자리는 [설계](design.md) 가 갖는다. 뒤의 "바꿀 흐름" 가운데 링크드인은 구현했고 네이버 블로그는 **아직 구현하지 않았다.**
 
 마름모는 판단하는 쪽이다. 주황은 비서(모델), 회색은 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서, 점선은 새로 만들 자리다. 서버가 내용을 보고 판단하는 칸은 없다.
 
@@ -23,6 +23,8 @@ flowchart TD
   lsave[절마다 화면을 대조하고 저장한 뒤 다시 읽는다]:::cp
   lstate{화면이 어떤가}:::llm
   ldone[넣은 절을 알린다]:::web
+  lhuman{사람이 로그인이나 본인 확인을 마친다}:::human
+  lresume{표와 사이트의 값이 그대로인가}:::llm
   lstop[넣은 절과 남은 절을 알리고 멈춘다]:::web
   bopen[초안을 묻지 않고 편집기에 넣는다]:::cp
   bstate{화면이 어떤가}:::llm
@@ -38,8 +40,11 @@ flowchart TD
   lok -- 그만 --> lstop
   lstate -- "{저장됨, 남은 절 있음}" --> lsave
   lstate -- "{저장됨, 남은 절 없음}" --> ldone
-  lstate -- "{로그인, 불일치, 모르는 화면}" --> lstop
-  lstop -- "다시 하자고 하면 새 표" --> ltable
+  lstate -- "{로그인, 본인 확인}" --> lhuman -- 다시 읽는다 --> lsave
+  lstate -- "{차단, 불일치, 모르는 화면}" --> lstop
+  lstop -- 이어 달라고 하면 --> lresume
+  lresume -- "{그대로}" --> lsave
+  lresume -- "{달라짐}" --> ltable
   site -- "{사이트: 네이버 블로그}" --> bopen --> bstate
   bstate -- "{로그인, 본인 확인}" --> bhuman -- 다시 읽는다 --> bopen
   bstate -- "{초안과 같음}" --> bsave --> bdone --> bpub
@@ -54,7 +59,7 @@ flowchart TD
 
 | 사이트 | 어디까지 하나 | 몇 번 묻나 | 근거 |
 | --- | --- | --- | --- |
-| 링크드인 | 저장하고 다시 읽어 확인한다 | 처음 한 번. 멈췄다 다시 하면 새 표로 또 한 번 | [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin), `connectors/career/plugin/agent-skills/career-connector/SKILL.md:139-178` |
+| 링크드인 | 저장하고 다시 읽어 확인한다 | 처음 한 번. 멈췄다 이어 갈 때 표나 사이트의 값이 달라졌으면 새 표로 또 한 번 | [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin), `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 의 「한 번 확인받기」 부터 「멈춘 뒤 이어 가기」 까지 |
 | 네이버 블로그 | 임시저장까지. 발행은 사용자가 직접 한다 | 묻지 않는다 | `playbook/naver-com/PLAYBOOK.md:13`, `playbook/naver-com/references/handoff.md:3` |
 
 ## 바꿀 흐름

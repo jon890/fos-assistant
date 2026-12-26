@@ -20,5 +20,5 @@
 | [시간이 지난 로그인 카드 다시 열기](login-card-reopen/README.md) | 구현됨 | [스펙](login-card-reopen/spec.md), [설계](login-card-reopen/design.md) |
 | [로그인 상태 오래 유지하기](login-keep/README.md) | 구현됨 | [스펙](login-keep/spec.md), [설계](login-keep/design.md) |
 | [원티드·LinkedIn 프로필 반영](profile-browser-sync/README.md) | 구현됨 | [스펙](profile-browser-sync/spec.md), [설계](profile-browser-sync/design.md) |
-| [공개 글을 한 번 확인받고 올리기](public-posting/README.md) | 설계까지 | [스펙](public-posting/spec.md), [설계](public-posting/design.md) |
+| [공개 글을 한 번 확인받고 올리기](public-posting/README.md) | 일부 구현 | [스펙](public-posting/spec.md), [설계](public-posting/design.md) |
 | [사용자 브라우저 기능](user-browser/README.md) | 구현됨 | [스펙](user-browser/spec.md), [설계](user-browser/design.md) |
