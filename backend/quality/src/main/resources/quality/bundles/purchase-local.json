@@ -244,7 +244,7 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
-        "backend/core/src/main/resources/quality/bundles/purchase-flow.json"
+        "backend/quality/src/main/resources/quality/bundles/purchase-flow.json"
       ]
     },
     "purchase-prepare-naver": {
