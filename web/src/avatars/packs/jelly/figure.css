@@ -1,0 +1,326 @@
+/*
+ * 말랑 젤리의 색과 표정, 소품, 움직임이다(docs/features/chat/agent-avatar/design.md 의 「캐릭터 그림(PR2)」). 그림은 figure.tsx 다.
+ * 표정과 소품은 모두 그려 두고 `data-mood` 로 보일 것을 고른다. 늘어난 몸과 녹아내린 몸은 움직임이 아니라 기본 모양이라
+ * 움직임을 꺼도 남는다(스펙 DECISION15, DECISION26). 움직임은 `data-motion="loop"` 에서만, 깜박임은 `blink` 에서만 돈다.
+ * 전문 에이전트에서는 몸의 바탕이 옅은 색, 가장자리가 짙은 색, 볼이 주색이다.
+ */
+:root {
+  /* 바탕은 얼굴 바탕과 같은 살구빛이다 */
+  --jelly-fill: #ffe6d6;
+  --jelly-deep: #f0a982;
+  --jelly-ink: #3a2e28;
+  --jelly-shine: #ffffff;
+  --jelly-blush: #b4501f;
+  --jelly-drop: #7fb3e0;
+}
+
+.dark {
+  /* 다크 바탕(#1f1a17)과 몸의 대비를 3 넘게 두어 어두운 화면에서도 캐릭터 윤곽이 보인다. 눈과 선(--jelly-ink)과도 대비 3 을 넘는다(assistant-presence 설계 DECISION14). */
+  --jelly-fill: #a8653f;
+  --jelly-deep: #74432b;
+  --jelly-ink: #f6ebe1;
+  --jelly-shine: #ffffff;
+  --jelly-blush: #f2976a;
+  --jelly-drop: #7fb3e0;
+}
+
+[data-avatar-pack="jelly"] g {
+  transform-box: fill-box;
+}
+[data-avatar-pack="jelly"] .jelly-stop-shine {
+  stop-color: var(--jelly-shine);
+  stop-opacity: 0.95;
+}
+[data-avatar-pack="jelly"] .jelly-stop-fill {
+  stop-color: var(--avatar-soft, var(--jelly-fill));
+}
+[data-avatar-pack="jelly"] .jelly-stop-deep {
+  stop-color: var(--avatar-deep, var(--jelly-deep));
+}
+[data-avatar-pack="jelly"] .jelly-shadow {
+  fill: var(--jelly-ink);
+  opacity: 0.14;
+}
+[data-avatar-pack="jelly"] .jelly-ink {
+  fill: var(--jelly-ink);
+}
+[data-avatar-pack="jelly"] .jelly-glint {
+  fill: var(--jelly-shine);
+}
+[data-avatar-pack="jelly"] .jelly-line {
+  fill: none;
+  stroke: var(--jelly-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-avatar-pack="jelly"] .jelly-thin {
+  stroke-width: 1.4;
+  opacity: 0.55;
+}
+[data-avatar-pack="jelly"] .jelly-surface {
+  fill: var(--card-solid);
+}
+[data-avatar-pack="jelly"] .jelly-shine {
+  fill: var(--jelly-shine);
+  opacity: 0.75;
+}
+[data-avatar-pack="jelly"] .jelly-blush {
+  fill: var(--avatar-main, var(--jelly-blush));
+  opacity: 0.28;
+}
+[data-avatar-pack="jelly"] .jelly-spark {
+  fill: var(--success);
+}
+[data-avatar-pack="jelly"] .jelly-drop {
+  fill: var(--jelly-drop);
+  /* 흑백에서도 땀방울이 바탕과 구분되게 테두리를 둔다(agent-avatar 스펙 REQ7). */
+  stroke: var(--jelly-ink);
+  stroke-width: 1.2;
+}
+
+/* 상태마다 보일 표정과 소품이다. */
+[data-avatar-pack="jelly"] .jelly-prop,
+[data-avatar-pack="jelly"] .jelly-eyes-happy,
+[data-avatar-pack="jelly"] [class*="jelly-mouth-"] {
+  display: none;
+}
+[data-avatar-pack="jelly"][data-mood="idle"] .jelly-mouth-smile,
+[data-avatar-pack="jelly"][data-mood="waiting"] .jelly-mouth-smile,
+[data-avatar-pack="jelly"][data-mood="thinking"] .jelly-mouth-o,
+[data-avatar-pack="jelly"][data-mood="tool"] .jelly-mouth-flat,
+[data-avatar-pack="jelly"][data-mood="done"] .jelly-mouth-grin,
+[data-avatar-pack="jelly"][data-mood="failed"] .jelly-mouth-wave,
+[data-avatar-pack="jelly"][data-mood="done"] .jelly-eyes-happy,
+[data-avatar-pack="jelly"][data-mood="thinking"] .jelly-prop-thinking,
+[data-avatar-pack="jelly"][data-mood="tool"] .jelly-prop-tool,
+[data-avatar-pack="jelly"][data-mood="browser"] .jelly-prop-browser,
+[data-avatar-pack="jelly"][data-mood="waiting"] .jelly-prop-waiting,
+[data-avatar-pack="jelly"][data-mood="done"] .jelly-prop-done,
+[data-avatar-pack="jelly"][data-mood="failed"] .jelly-prop-failed {
+  display: inline;
+}
+[data-avatar-pack="jelly"][data-mood="done"] .jelly-eyes {
+  display: none;
+}
+[data-avatar-pack="jelly"][data-mood="thinking"] .jelly-eyes {
+  transform: translate(2px, -2px);
+}
+[data-avatar-pack="jelly"][data-mood="tool"] .jelly-eyes {
+  transform: translateY(2px);
+}
+[data-avatar-pack="jelly"][data-mood="browser"] .jelly-eyes {
+  transform: translateY(-1px) scale(0.9);
+}
+[data-avatar-pack="jelly"][data-mood="waiting"] .jelly-eyes {
+  transform: translateY(-2px);
+}
+[data-avatar-pack="jelly"][data-mood="failed"] .jelly-eyes {
+  transform: translateY(3px) scale(0.78);
+}
+[data-avatar-pack="jelly"] .jelly-body,
+[data-avatar-pack="jelly"] .jelly-jig {
+  transform-origin: 50% 100%;
+}
+[data-avatar-pack="jelly"][data-mood="waiting"] .jelly-body {
+  transform: scale(0.94, 1.08);
+}
+[data-avatar-pack="jelly"][data-mood="failed"] .jelly-body {
+  transform: scale(1.1, 0.82);
+}
+[data-avatar-pack="jelly"] .jelly-eye,
+[data-avatar-pack="jelly"] .jelly-prop-done {
+  transform-origin: center;
+}
+
+/* 움직임이다. */
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-jig {
+  animation: jelly-jig 1.8s ease-in-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"][data-mood="tool"] .jelly-jig {
+  animation-duration: 0.9s;
+}
+[data-avatar-pack="jelly"][data-motion="loop"][data-mood="waiting"] .jelly-jig {
+  animation: jelly-stretch 1.6s ease-in-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"][data-mood="done"] .jelly-jig {
+  animation: jelly-hop 1.4s ease-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"][data-mood="failed"] .jelly-jig {
+  animation: jelly-melt 2.4s ease-in-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-prop-thinking circle {
+  animation: jelly-dot 1.2s infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"]
+  .jelly-prop-thinking
+  circle:nth-child(2) {
+  animation-delay: 0.2s;
+}
+[data-avatar-pack="jelly"][data-motion="loop"]
+  .jelly-prop-thinking
+  circle:nth-child(3) {
+  animation-delay: 0.4s;
+}
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-prop-tool {
+  animation: jelly-sweep 1.6s ease-in-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-scroll {
+  animation: jelly-scroll 2.2s linear infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-prop-waiting {
+  animation: jelly-bob 1.8s ease-in-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-prop-done {
+  animation: jelly-spark 1.6s ease-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="loop"] .jelly-prop-failed {
+  animation: jelly-bob 2.4s ease-in-out infinite;
+}
+[data-avatar-pack="jelly"][data-motion="blink"] .jelly-eye {
+  animation: jelly-blink 4s infinite;
+}
+/* 끝남과 실패는 한 번 움직이고 기본 모양에서 멈춘다(agent-avatar 스펙 DECISION17). */
+[data-avatar-pack="jelly"][data-motion="once"][data-mood="done"] .jelly-jig {
+  animation: jelly-hop 1.4s ease-out 1;
+}
+[data-avatar-pack="jelly"][data-motion="once"][data-mood="done"]
+  .jelly-prop-done {
+  animation: jelly-spark 1.6s ease-out 1;
+}
+[data-avatar-pack="jelly"][data-motion="once"][data-mood="failed"] .jelly-jig {
+  animation: jelly-slump 1.2s ease-in-out 1;
+}
+[data-avatar-pack="jelly"][data-motion="once"][data-mood="failed"]
+  .jelly-prop-failed {
+  animation: jelly-drip 1.2s ease-in 1;
+}
+@keyframes jelly-jig {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  30% {
+    transform: scale(1.06, 0.94);
+  }
+  60% {
+    transform: scale(0.97, 1.04);
+  }
+}
+@keyframes jelly-stretch {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(0.97, 1.05);
+  }
+}
+@keyframes jelly-hop {
+  0%,
+  65%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  10% {
+    transform: translateY(0) scale(1.12, 0.86);
+  }
+  30% {
+    transform: translateY(-7px) scale(0.94, 1.06);
+  }
+  50% {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+}
+@keyframes jelly-melt {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.04, 0.95);
+  }
+}
+@keyframes jelly-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes jelly-sweep {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-8px, -3px);
+  }
+}
+@keyframes jelly-scroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-15px);
+  }
+}
+@keyframes jelly-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes jelly-spark {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+}
+@keyframes jelly-slump {
+  0% {
+    transform: scale(0.88, 1.16);
+  }
+  35% {
+    transform: scale(1.04, 0.94);
+  }
+  55% {
+    transform: scale(0.98, 1.03);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+@keyframes jelly-drip {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes jelly-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}

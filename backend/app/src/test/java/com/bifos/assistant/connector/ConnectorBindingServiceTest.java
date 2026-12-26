@@ -154,7 +154,7 @@ class ConnectorBindingServiceTest {
         1,
         List.of(),
         List.of("demo-guide"));
-    /** 사용자 브라우저를 쓰는 커넥터다(ADR-20261008 / browser-gateway-token). */
+    /** 사용자 브라우저를 쓰는 커넥터다. */
     private static final ConnectorManifest BROWSER_MANIFEST = new ConnectorManifest(
         BROWSER,
         "브라우저 메모",

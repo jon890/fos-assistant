@@ -78,13 +78,13 @@ PR1 이 운영 코드 크기 상한을 넘으면 plan 이 단계별 PR 로 나�
 | DECISION1 | 방향 | 연결 기능의 공통 장치로 만들고 여러 플러그인이 쓴다. client secret 은 서버 비밀값 화면에 둔다. 구현은 서버 비밀값 PR1 뒤 | 사용자 2026-11-20 | 사용자 원문 「oauth등으로 쉽게 연결할수 있도록」 |
 | DECISION2 | 다룰 서비스와 PR 순서 | GitHub 과 Google 을 이 스펙에 함께 다룬다. 구현 PR 은 GitHub 먼저, Gmail 전환이 다음 | 사용자 2026-11-20 | 두 서비스의 토큰 성질이 달라 하나만 보고 정한 선언 모양은 다시 바뀐다 |
 | DECISION3 | GitHub 쪽 앱 종류 | GitHub App. 사용자가 연결할 때 고른 저장소에만 내용 읽기·쓰기를 받는다. 토큰은 8시간마다 만료되어 갱신한다 | 사용자 2026-11-20 | 지금 token 과 같은 크기의 권한이다. OAuth 앱은 저장소를 좁히지 못해 모든 공개 저장소 쓰기(`public_repo`)가 된다 |
-| DECISION4 | 만료하는 토큰을 플러그인에 주는 방식 | 우리 쪽이 갱신하고 플러그인은 env 로 받은 로컬 주소에서 지금 유효한 토큰을 받아 간다. refresh token 과 client secret 은 플러그인에 가지 않는다 | 사용자 2026-11-20 | client secret 을 플러그인 프로세스에 넣지 않는다([ADR-046](../../../../backend/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)). GitHub 의 refresh token 교체를 한 곳에서 처리한다 |
+| DECISION4 | 만료하는 토큰을 플러그인에 주는 방식 | 우리 쪽이 갱신하고 플러그인은 env 로 받은 로컬 주소에서 지금 유효한 토큰을 받아 간다. refresh token 과 client secret 은 플러그인에 가지 않는다 | 사용자 2026-11-20 | client secret 을 플러그인 프로세스에 넣지 않는다([ADR-046](../../../../connectors/docs/adr/ADR-046-운영-비밀은-operator-env-와-다른-칸으로-선언하고-자식-mcp-프로세스에만-넣는다.md)). GitHub 의 refresh token 교체를 한 곳에서 처리한다 |
 | DECISION5 | 붙여 넣기 방식 | 단추와 붙여 넣기를 둘 다 남긴다. OAuth 앱이 설정돼 있으면 단추가 기본이고 「직접 입력」 은 접어 둔다. 기존 붙여 넣기 연결은 그대로 돈다. 예외(사용자 2026-12-26): 구글 드라이브는 단추만 둔다([구글 드라이브 스펙](../google-drive/spec.md) DECISION2) | 사용자 2026-11-20 | 기존 Gmail 연결을 끊지 않고 OAuth 앱 설정 전에도 플러그인을 쓴다 |
 | DECISION6 | 해제 때 서비스 쪽 토큰 | 취소를 시도하고 실패해도 해제는 끝낸다. 실패하면 직접 거두는 안내와 설정 화면 링크를 보인다 | 사용자 2026-11-20 | 해제는 「그만 쓰겠다」 는 뜻이라 서비스 장애로 막지 않는다 |
 | DECISION7 | 갱신이 끊겼을 때 | 연결을 「다시 연결 필요」 로 바꾸고 알림 하나. 같은 끊김에 한 번 | 사용자 2026-11-20 | 가끔 쓰는 연결은 쓰려는 순간에야 끊긴 것을 알면 그 대화가 막힌다 |
 | DECISION8 | OAuth 앱 미설정 화면 | 단추를 숨기고 입력 칸만. 관리자에게만 서버 비밀값 안내와 링크 | 사용자 2026-11-20 | 관리자가 사실상 한 명이고 그가 설정하면 모두에게 단추가 생긴다 |
 | DECISION9 | 앱을 플러그인끼리 나눠 쓸지 | GitHub 은 플러그인마다 앱 하나, Google 은 앱 하나를 모든 Google 플러그인이 나눠 쓴다 | 사용자 2026-11-20 | GitHub App 권한은 앱 단위로만 정해지고, Google 은 연결할 때 scope 로 좁혀진다 |
-| DECISION10 | 제공자 정보를 두는 곳 | 제공자 목록(GitHub, Google)과 로그인, 토큰, 취소 주소, 갱신과 취소 방식은 이 저장소 코드가 갖는다. 플러그인은 제공자 이름과 Google scope 만 선언한다. 공통 연결 흐름은 [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md), OAuth 제공자 계약은 [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md)에 적는다 | 사용자 2026-11-20 | 토큰 주소로 client secret 이 간다. 비밀이 가는 곳은 선언이나 입력이 아니라 리뷰된 코드가 정한다. GitHub 의 취소는 표준 방식이 아니라 서비스별 코드가 어차피 필요하다 |
+| DECISION10 | 제공자 정보를 두는 곳 | 제공자 목록(GitHub, Google)과 로그인, 토큰, 취소 주소, 갱신과 취소 방식은 이 저장소 코드가 갖는다. 플러그인은 제공자 이름과 Google scope 만 선언한다. 공통 연결 흐름은 [ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md), OAuth 제공자 계약은 [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md)에 적는다 | 사용자 2026-11-20 | 토큰 주소로 client secret 이 간다. 비밀이 가는 곳은 선언이나 입력이 아니라 리뷰된 코드가 정한다. GitHub 의 취소는 표준 방식이 아니라 서비스별 코드가 어차피 필요하다 |
 | DECISION11 | 선언이 틀렸을 때 | 단추만 빠지고 경고 로그. 플러그인은 입력 칸으로 카탈로그에 남는다 | 작성자 | 「아이콘과 링크」 의 「그 칸만 null」 규칙과 같다. 붙여 넣기 연결이 선언 실수로 끊기지 않는다 |
 | DECISION12 | 돌아오는 요청의 검사 | 상태 값은 시작한 사용자와 플러그인에 묶고 10분 뒤 만료하며 한 번만 쓴다. 서비스가 지원하면 PKCE 를 함께 쓴다. 새 테이블을 만들지 않는다 | 작성자 | CSRF 와 다른 사용자 계정이 섞이는 것을 막는 OAuth 의 표준 방법이다. 테이블을 늘리지 않는다(사용자 2026-11-01) |
 | DECISION13 | 「다시 연결 필요」 로 바꾸는 때 | 서비스가 갱신을 거절했을 때(`invalid_grant` 같은 응답)만. 네트워크 실패와 5xx 는 상태를 두고 그 호출만 실패 | 작성자 | 잠깐의 장애로 연결이 끊긴 것처럼 보이고 알림이 쌓이지 않게 한다 |
@@ -115,6 +115,6 @@ PR1 이 운영 코드 크기 상한을 넘으면 plan 이 단계별 PR 로 나�
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | DECISION4, DECISION14 | security-policy | 새 ADR(만료 토큰은 우리 쪽이 갱신하고 플러그인은 로컬 통로로 받는다). 기술 설계가 쓰고 걸치는 모듈에 따라 자리를 정한다 | `connectors/README.md` 「비밀값과 권한」 |
-| DECISION10 | architecture | [ADR-20261120 / connector-oauth](../../../adr/ADR-20261120-connector-oauth.md) | [ADR-20261204 / connector-generic-connection](../../../../backend/docs/adr/ADR-20261204-connector-generic-connection.md) 와 OAuth 결정 |
+| DECISION10 | architecture | [ADR-20261120 / connector-oauth](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) | [ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md) 와 OAuth 결정 |
 | DECISION3, DECISION9, DECISION21 | integration | 같은 ADR 에 앱 종류와 앱 단위를 적는다 | 이 스펙 |
 | DECISION2 | scope | 필요 없음 | 이 스펙의 PR 나눔 |

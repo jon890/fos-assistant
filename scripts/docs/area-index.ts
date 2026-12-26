@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 기능 목록 docs/features/README.md 와 영역 목록 docs/features/<영역>/README.md 를 기능 README 의 제목과 상태 줄에서 다시 만든다.
-// 규칙은 docs/adr/ADR-20261201-feature-areas.md, 영역 id 와 제목은 scripts/docs/feature-areas.json 이 갖는다.
+// 기능 문서의 양식과 목록의 모양은 scripts/docs/feature-docs.ts, 영역 id 와 제목은 scripts/docs/feature-areas.json 이 갖는다.
 // 목록이 기능 README 와 같은지는 test/repo/doc-files.test.ts 가 본다.
 //
 // 사용법: node scripts/docs/area-index.ts

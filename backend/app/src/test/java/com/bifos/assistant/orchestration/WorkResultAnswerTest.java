@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration;
 import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.STOPPED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -130,7 +131,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId()))
             .noneMatch(message -> message.role() == MessageRole.SYSTEM);
         ResultDelivery delivery = deliveryOf(work);
-        assertThat(delivery.itemsJson()).contains("\"source\":\"WORK\"").contains("\"resultKey\":\"" + work + "\"");
+        assertThat(delivery.items()).containsExactly(new DeliveryItem("WORK", String.valueOf(work)));
         assertThat(delivery.lastAttemptNoticeMessageId()).isNull();
     }
 

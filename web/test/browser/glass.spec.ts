@@ -1,5 +1,6 @@
 import { SCRIPT_PAUSE_EVENT } from "../../../test/e2e/fake-hermes.ts";
 import { expect, test } from "./fixtures.ts";
+import { openStart } from "./helpers.ts";
 import { exchange, script, send } from "./new-person.ts";
 import type {
   Page,
@@ -79,7 +80,7 @@ const REDUCED = { light: SOLID, dark: SOLID, darkInside: SOLID };
 test("비치는 팩의 유리와 카드가 기기의 투명도 줄이기나 화면의 스위치를 켜면 불투명한 면과 또렷한 테두리로 바뀐다", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await usePack(page, "water-glass");
   expect(await readGlass(page)).toEqual(CLEAR);
 
@@ -124,7 +125,7 @@ async function blurredSurfaces(page: Page) {
 test("투명도를 줄이면 떠 있는 메뉴와 입력창이 불투명해져 뒤의 대화가 비치지 않는다 @both", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openStart(page);
   await usePack(page, "water-glass");
   const surfaces = [
     page.getByRole("navigation", { name: "주요 화면" }),
@@ -145,7 +146,7 @@ test("투명도를 줄이면 떠 있는 메뉴와 입력창이 불투명해져 �
 
 /** 비서의 이름과 지금 하는 일이 함께 떠 있는, 유리가 가장 많은 대화 화면을 만든다. */
 async function openWorkingChat(page: Page, testInfo: TestInfo) {
-  await page.goto("/");
+  await openStart(page);
   await exchange(page, `유리 검사 ${testInfo.project.name}`);
   const input = `유리 진행 ${testInfo.project.name}`;
   await script(input, "다 찾았어요.", [

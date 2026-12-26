@@ -45,7 +45,7 @@
 
 | 막히는 곳 | 지금 | 까닭 |
 | --- | --- | --- |
-| 원격 플러그인의 단추 연결 | `connector_oauth_providers.py` 의 `_normalize_oauth` 가 원격이면 `oauth` 선언을 거절한다 | [원격 MCP ADR](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md)이 OAuth 로그인을 미뤘다 |
+| 원격 플러그인의 단추 연결 | `connector_oauth_providers.py` 의 `_normalize_oauth` 가 원격이면 `oauth` 선언을 거절한다 | [원격 MCP ADR](../../../../connectors/docs/adr/ADR-20261026-remote-mcp-plugin.md)이 OAuth 로그인을 미뤘다 |
 | 중계 대상 | `ConnectorManifest.relayed` 가 입력 칸이 있는 원격 플러그인만 중계한다. 단추만 있으면 `copiesValues` 쪽으로 간다 | 단추만 있는 원격 플러그인이 없었다 |
 | 헤더 | `RemoteMcpTransport.credentialHeaders` 가 입력 칸 값만 넣는다 | 위와 같다 |
 | 도구 목록 저장 | `RemoteMcpProbe` 가 65,535바이트를 넘는 목록을 `too_large` 로 버리고, 그러면 연결 확인이 실패한다 | 저장하는 칸의 크기다. 선언할 다섯 도구만 남겨도 조금 넘고, `outputSchema` 를 빼면 든다 |
@@ -266,7 +266,7 @@
 
 | 결정 기록 | 고칠 것 |
 | --- | --- |
-| [원격 MCP 플러그인](../../../../hermes/docs/adr/ADR-20261026-remote-mcp-plugin.md) | "인증" 의 "OAuth 로그인은 넣지 않는다". 그 ADR 이 요구가 생기면 다시 판단한다고 적었다 |
-| [단추 연결](../../../adr/ADR-20261120-connector-oauth.md) | 토큰이 플러그인의 토큰 통로 말고 중계의 헤더로도 간다 |
-| [연결 값의 보관](../../../adr/ADR-20261202-connector-secrets.md) | 단추만 있는 원격 플러그인도 중계한다 |
-| [도구 정책의 판정](../../../../backend/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) | 서버의 읽기 전용 표시가 판정을 바꾸지 못한다는 규칙에 예외를 적는다. 표시를 잃은 도구를 닫는 데만 쓰고, 표시가 있다고 여는 데는 쓰지 않는다. PR 1 에서 고친다 |
+| [원격 MCP 플러그인](../../../../connectors/docs/adr/ADR-20261026-remote-mcp-plugin.md) | "인증" 의 "OAuth 로그인은 넣지 않는다". 그 ADR 이 요구가 생기면 다시 판단한다고 적었다 |
+| [단추 연결](../../../../connectors/docs/adr/ADR-20261120-connector-oauth.md) | 토큰이 플러그인의 토큰 통로 말고 중계의 헤더로도 간다 |
+| [연결 값의 보관](../../../../connectors/docs/adr/ADR-20261202-connector-secrets.md) | 단추만 있는 원격 플러그인도 중계한다 |
+| [도구 정책의 판정](../../../../connectors/docs/adr/ADR-049-커넥터-도구-호출은-profile-plugin-의-hook-이-control-plane-에-물어-판정한다.md) | 서버의 읽기 전용 표시가 판정을 느슨하게 하지 못한다는 규칙은 그대로 지킨다. 표시를 잃은 도구를 닫는 데는 쓴다는 것을 더한다. PR 1 에서 고친다 |
