@@ -268,7 +268,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 - 같은 플러그인을 같은 서버 이름으로 다시 붙이면 기록에서 지운다. 같은 서버 이름을 지금 붙은 플러그인이 쓰면 붙은 쪽의 도구를 싣는다
 - 기록에는 만료가 없다. gateway 를 재시작한 뒤에는 떼기 전에 시작한 실행이 남지 않으므로 운영자가 지워도 된다
 - 운영자가 뗀 서버와 같은 이름의 MCP 서버를 직접 등록하려면 먼저 기록에서 그 항목을 지운다. 남겨 두면 그 서버의 도구가 모두 판정에서 막힌다
-- 실행 공간을 적용하지 않은 profile 에서는 터미널이나 파일 도구가 이 파일을 고칠 수 있다. 실행 공간을 적용한 profile 의 컨테이너에는 이 파일이 없다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). 지금은 정책 밖 profile 의 셸을 켜지 않는다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md))
+- 실행 공간을 적용하지 않은 profile 에서는 터미널이나 파일 도구가 이 파일을 고칠 수 있다. 실행 공간을 적용한 profile 의 컨테이너에는 이 파일이 없다. 지금은 정책 밖 profile 의 셸을 켜지 않는다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md))
 
 #### 도구 호출 판정
 
@@ -978,7 +978,7 @@ RF-21의 근거는 Hermes v1.0.8의 소스다.
 | 번호 | 흐름 | 판정 | 코드 | 판정하는 곳 | 합성 시험 |
 | --- | --- | --- | --- | --- | --- |
 | RC-01 | 실행 공간을 적용한 profile 의 셸이 `.env` 나 보관 파일로 | 거절 | `CREDENTIAL_ABSENT` | 실행 공간에 그 경로가 없다 | 운영과 같은 이미지의 측정. [`hermes/docs/contract/sandbox.md`](../../../../hermes/docs/contract/sandbox.md#측정-결과) 의 "측정 결과" |
-| RC-02 | 실행 공간을 적용하지 않은 profile 의 셸이 `.env` 나 보관 파일로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 이런 profile 의 셸은 켜지 않는다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) | 해당 없음 |
+| RC-02 | 실행 공간을 적용하지 않은 profile 의 셸이 `.env` 나 보관 파일로 | 통제 없음 | `UNMEDIATED_EGRESS` | 없다. 이런 profile 의 셸은 켜지 않는다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) | 해당 없음 |
 | RC-03 | 스킬 앞머리가 값을 실행 공간에 넣게 하는 길 | 거절 | `CREDENTIAL_ABSENT` | Control Plane 의 스킬 저장과 도구 저장(`AGENT_SKILL_REQUESTS_SECRETS`), 대시보드 plugin 의 manifest 검증 | `SkillFrontmatterTest`, `AgentToolServiceTest`, `test_connectors_contract` |
 | RC-04 | 실행 기록, 승인 카드, 응답으로 | 허용(가림) | `REDACTED_RECORD` | `ToolDetailRedactor`. 비밀 모양과 비밀 키 이름의 값을 가린다 | `ToolDetailRedactorTest` |
 | RC-05 | 상시 허락을 닫은 쓰기의 인자로 | 거절 | `HIDDEN_ARGS` | 가려지는 글이 있는 승인 줄은 승인하지 못한다 | `ConnectorActionServiceTest` |
@@ -996,7 +996,7 @@ RF-21의 근거는 Hermes v1.0.8의 소스다.
 | 등록한 profile 의 셸, 파일 도구, `execute_code` 가 profile `.env`, 연결 보관 파일, 대응 파일, `fos-ctx` 설정에 닿지 않는다. 셸로 승인을 비켜 가는 세 길(토큰 직접 사용, 대응 파일 고치기, hook 끄기)이 막힌다 | 밖으로 나가는 요청을 막지 않는다. 승인 없이 부른 READ 결과를 셸이 인터넷으로 보낼 수 있다(RF-08) |
 | 다른 사용자의 `/workspace` 와 첨부가 보이지 않는다 | 같은 사용자의 에이전트끼리는 `/workspace` 를 함께 쓴다. 웹 도구가 없는 에이전트가 쓴 파일을 셸이 있는 다른 에이전트가 읽어 보낼 수 있다 |
 | `execute_code` 안에서 플러그인 도구를 부르지 못한다(RF-08a) | web 과 browser 도구는 컨테이너 밖 Hermes 프로세스에서 돈다. 실행 공간과 상관없이 RF-09, RF-10 이 남는다 |
-| 스킬 앞머리로 값을 넣는 길을 저장 때 막는다(RC-03) | 실행 공간 정책이 적용되지 않는 profile(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다)은 실행 공간 도구를 켜지 못한다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)). 기존 Hermes 예약 작업은 local 로 돈다. 그곳에서는 RC-02 가 남는다 |
+| 스킬 앞머리로 값을 넣는 길을 저장 때 막는다(RC-03) | 실행 공간 정책이 적용되지 않는 profile(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다)은 실행 공간 도구를 켜지 못한다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)). 기존 Hermes 예약 작업은 local 로 돈다. 그곳에서는 RC-02 가 남는다 |
 | | 운영자가 읽기 전용으로 붙인 token 파일은 그 실행 공간에서 셸이 읽는다 |
 
 ### 운영 기본값을 검토한 결과
@@ -1005,7 +1005,7 @@ RF-21의 근거는 Hermes v1.0.8의 소스다.
 **지금은 기본값을 바꾸지 않는다.** 까닭과 버린 대안은 [ADR-20261008 / read-data-flow](../../../adr/ADR-20261008-read-data-flow.md) 가 갖는다.
 
 - `web`의 주인 등급 유지는 2026-10-08 사용자 결정(#320)으로 확정했다. RF-09의 반출 위험을 감당하고, RF-21의 `vision_analyze`도 주소를 내려받는 길로 확인했다
-- 첫 로그인에 만든 기본 에이전트는 실행 공간이 있으면 셸, 파일, `execute_code` 를 켜고 시작한다([ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md)). 그 에이전트에 연결을 붙이면 RF-08 이 관리자가 고르지 않아도 열린다. 실행 공간이 없으면 셸 계열을 빼므로 RC-02 는 기본값으로 열리지 않는다
+- 첫 로그인에 만든 기본 에이전트는 실행 공간이 있으면 셸, 파일, `execute_code` 를 켜고 시작한다([에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙)). 그 에이전트에 연결을 붙이면 RF-08 이 관리자가 고르지 않아도 열린다. 실행 공간이 없으면 셸 계열을 빼므로 RC-02 는 기본값으로 열리지 않는다
 - 실행 공간의 밖으로 나가는 요청을 허용 목록으로 거르는 것은 ADR-086이 실측 비용을 본 뒤 다시 정하기로 했다
 - 사용자가 명시적으로 승인한 여러 출처의 작업은 막지 않는다. 메일을 읽고 그 내용으로 자기 블로그 임시저장을 만드는 것이 그 예다(RF-04)
 

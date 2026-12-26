@@ -81,7 +81,7 @@ flowchart TD
 2. **붙인 플러그인의 도구 정의 때문에 입력이 크게 늘면 나눈다.** 도구 정의는 그 에이전트의 모든 turn 에 들어간다. 에이전트 상세의 연결 목록이 보이는 도구 수를 기준으로 삼는다
 3. **그룹에 공개할 에이전트는 따로 둔다.** 연결은 비공개 에이전트에만 붙고, 연결이 붙은 에이전트는 그룹에 공개하지 못한다
 4. **성격, Memory, 대화 맥락을 따로 두고 싶을 때 나눈다**
-5. **나눈다고 비밀값이 격리되지는 않는다.** profile 을 나눠도 파일 접근은 나뉘지 않는다. 실행 공간을 적용하지 않은 profile 의 터미널 도구는 다른 profile 의 `.env` 와 보관 파일에 닿는다. 비밀값을 셸에서 떼어 놓는 것은 [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간이고, 운영 정책이 그 profile 에 적용된 뒤(`default` 가 아닌 named profile 이고, 목록에 있거나 `isolate_unlisted` 가 켜져 있다. [ADR-20261121 / sandbox-default-policy](../../../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)) 셸 도구를 다시 저장했거나 운영 일괄 반영을 거친 profile 에만 적용된다
+5. **나눈다고 비밀값이 격리되지는 않는다.** profile 을 나눠도 파일 접근은 나뉘지 않는다. 실행 공간을 적용하지 않은 profile 의 터미널 도구는 다른 profile 의 `.env` 와 보관 파일에 닿는다. 비밀값을 셸에서 떼어 놓는 것은 [ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간이고, 운영 정책이 그 profile 에 적용된 뒤(`default` 가 아닌 named profile 이고, 목록에 있거나 `isolate_unlisted` 가 켜져 있다) 셸 도구를 다시 저장했거나 운영 일괄 반영을 거친 profile 에만 적용된다
 
 ## 에이전트 화면
 
@@ -157,7 +157,7 @@ flowchart TD
 ### 에이전트 도구
 
 에이전트가 쓸 toolset 이다. 목록은 그 profile 설정의 `platform_toolsets.api_server` 가 갖고, 이 저장소는 등급 판정과 화면을 준다.
-근거는 [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 와 [ADR-20261203 / open-tool-tiers](../../../adr/ADR-20261203-open-tool-tiers.md) 에 있고, 등급 표는 `agent/domain/AgentToolPolicy` 한 곳이 갖는다.
+근거는 [ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md) 와 [에이전트 도구 기본 열기의 정한 규칙](../open-agent-tools/README.md#정한-규칙)에 있고, 등급 표는 `agent/domain/AgentToolPolicy` 한 곳이 갖는다.
 
 - **주인 등급**: 실행 공간 안에서 돌거나 다른 사용자의 데이터에 닿지 않는 도구다. 웹, 사진 읽기, 할 일, 되묻기, 스킬, 위임과 셸, 파일, 코드 실행, 그림 만들기, 동영상 만들기다. 주인이 확인 창 없이 켜고 끈다
 - **관리자 등급**: 격리 장치가 없어 다른 사용자의 데이터나 운영자 계정에 닿는 도구다. 지난 대화 찾기, 집 기기, Spotify, Discord, 브라우저, 컴퓨터 조작, 소리 내어 읽기, 예약 실행이다. `MEMBER` 의 도구 절에는 누를 수 없는 항목으로 보이고 "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요" 가 붙는다
@@ -178,7 +178,7 @@ flowchart TD
 
 그룹별 숨김 목록은 `group_setting` 의 `TOOLSET` 줄이 갖고 관리자가 `/admin/tools` 에서 정한다. **숨김은 도구 선택 목록에만 적용한다.** 숨김을 저장해도 Hermes 설정과 실행 권한은 바뀌지 않아, 이미 켜진 도구는 계속 실행된다. 관리자가 에이전트 상세에서 직접 끈다.
 일반 도구 절은 숨긴 도구를 그리지 않고, 관리자 상세는 "일반 화면에서 숨김" 배지를 붙여 그대로 켜고 끈다. 연결 절의 셸 위험과 스킬 비활성 안내는 숨김과 별개인 실제 활성 여부로 판단한다.
-경로마다 숨긴 도구를 어떻게 다루는지와 관리자 목록이 무엇을 세는지는 [ADR-20261008 / tool-catalog-visibility](../../../adr/ADR-20261008-tool-catalog-visibility.md) 가 갖는다.
+경로마다 숨긴 도구를 어떻게 다루는지와 관리자 목록이 무엇을 세는지는 [정한 규칙](README.md#정한-규칙)이 갖는다.
 
 ### 에이전트 도구를 고를 때
 
@@ -194,7 +194,7 @@ flowchart TD
 | 요청한 내장 도구가 빠지거나 분류된 도구가 예상과 다르다 | `AGENT_TOOLS_NOT_APPLIED` 로 켜지지 않은 이름을 알린다. 화면은 목록을 다시 읽고 관리자에게 알리라고 안내한다 |
 | Hermes 가 쓰기 없이 미분류 도구를 켰거나 미분류 도구만 더 켜졌다 | 적용 실패로 세지 않고 성공 응답에 그 이름을 따로 싣는다. 화면은 관리자에게 알리라고 경고한다 |
 | 실행 공간 도구를 켜거나 켠 채 다른 도구를 바꾸는데 운영의 실행 공간 정책이 없거나 잘못됐다 | plugin 의 409 `sandbox_unavailable` 이고 `AGENT_SANDBOX_UNAVAILABLE` 로 알린다. 아무것도 바뀌지 않는다 |
-| 정책은 유효한데 이 profile 에 적용되지 않는다(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다. [ADR-20261121 / sandbox-default-policy](../../../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)) | 실행 공간 도구를 켜거나 켠 채 다른 도구를 바꾸면 409 `AGENT_SANDBOX_UNAVAILABLE` 이다. 사진 플러그인 설치도 409 다. local 로 켜지 않는다. Control Plane 은 기동할 때 실행 공간 도구가 켜진 에이전트를 다시 저장하고, 정책 밖이면 그 도구를 끈다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) |
+| 정책은 유효한데 이 profile 에 적용되지 않는다(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다) | 실행 공간 도구를 켜거나 켠 채 다른 도구를 바꾸면 409 `AGENT_SANDBOX_UNAVAILABLE` 이다. 사진 플러그인 설치도 409 다. local 로 켜지 않는다. Control Plane 은 기동할 때 실행 공간 도구가 켜진 에이전트를 다시 저장하고, 정책 밖이면 그 도구를 끈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) |
 | `image_gen` 을 켜거나 켠 채 다른 도구를 바꾼다 | 같은 쓰기에서 plugin 이 그 profile 에 이미지 서비스 설정을 넣는다. 이미 있는 설정은 그대로 둔다. 설정을 쓰지 못하거나 plugin 이 옛 버전이면 저장이 실패하고 아무것도 바뀌지 않는다. 화면은 저장 실패를 알린다([그림 만들기의 정한 규칙](../../chat/generated-image/README.md#정한-규칙)) |
 | 관리자가 기본 비서의 `image_gen` 을 끈다 | Control Plane 이 그 비서를 다시 켜지 않는다. 켜지기를 기다리던 비서를 사람이 켜도 더 기다리지 않는다 |
 | 실행 공간 도구가 켜진 에이전트의 주인이나 공개 범위를 바꿔 실행 공간 주인 키가 달라진다(관리자의 주인 바꾸기, 주인이나 관리자의 공개 범위 바꾸기) | 같은 잠금 안에서 거절될 수 있는 검사를 모두 마친 뒤 저장 바로 앞에서 지금 도구 목록을 새 키로 다시 저장한다. 그룹 공개 에이전트의 주인 바꾸기와 사용자 정리의 넘기기는 키가 그대로라 다시 저장하지 않는다. 꺼진 에이전트는 Hermes 를 부르지 않고, 관리자가 켤 때 지금 키로 다시 저장한다. plugin 이 실행 공간 설정(스크립트 스킬 마운트 포함)을 새 주인으로 다시 쓰므로 스킬은 따로 게시하지 않는다. 정책 밖 profile 이라 다시 쓰지 못하면 409 `AGENT_SANDBOX_UNAVAILABLE` 이고 주인과 공개 범위는 바뀌지 않는다. 사진 첨부는 실행 때 주인 키로 고르므로 다음 실행부터 새 주인의 것만 붙는다 |
@@ -432,7 +432,7 @@ Hermes 가 스킬을 읽는 방식은 [`hermes/docs/contract/skills.md`](../../.
 
 이름, 파일, 경로, 크기, 앞머리, 본문, 개수의 제한 값은 `SkillService` 와 `SkillProperties` 가 갖는다. 아래는 값만으로는 알 수 없는 것이다.
 
-- 설명 60자와 개수는 Hermes 색인이 설명을 자르지 않고 커지지 않게 하려는 것이다([ADR-034](../../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "저장할 수 있는 스킬은 Hermes 가 제대로 고를 수 있는 스킬이다"). 그래서 새 스킬을 만들 때만 보고, 이미 올린 스킬은 고칠 수 있다
+- 설명 60자와 개수는 Hermes 색인이 설명을 자르지 않고 커지지 않게 하려는 것이다([정한 규칙](README.md#정한-규칙)). 그래서 새 스킬을 만들 때만 보고, 이미 올린 스킬은 고칠 수 있다
 - 앞머리에 비밀 요청 칸을 두지 못한다. Hermes 는 스킬을 읽을 때 이 칸의 이름으로 profile 의 환경 값과 파일을 셸 실행 공간에 넣는다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md))
 - `new` 는 새 스킬 화면 경로라 이름으로 쓸 수 없다
 
@@ -494,7 +494,7 @@ Hermes 가 스킬을 읽는 방식은 [`hermes/docs/contract/skills.md`](../../.
 ### 스크립트와 실행 공간
 
 `scripts/` 가 든 스킬은 스크립트를 사용자별 docker 실행 공간에서 돌릴 수 있는 에이전트에만 올라간다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)).
-조건은 셋이다. API 도구에 `terminal` 이 켜져 있고(Control Plane 이 저장 전에 본다), 실행 공간 정책이 그 profile 에 적용되고(`default` 가 아닌 named profile 이고, 목록에 있거나 `isolate_unlisted` 가 켜져 있다. [ADR-20261121 / sandbox-default-policy](../../../../hermes/docs/adr/ADR-20261121-sandbox-default-policy.md)), 정책에 `skill_root` 가 있어야 한다(둘은 plugin 이 본다). 어기면 409 `SKILL_SCRIPTS_NEED_SANDBOX` 다.
+조건은 셋이다. API 도구에 `terminal` 이 켜져 있고(Control Plane 이 저장 전에 본다), 실행 공간 정책이 그 profile 에 적용되고(`default` 가 아닌 named profile 이고, 목록에 있거나 `isolate_unlisted` 가 켜져 있다), 정책에 `skill_root` 가 있어야 한다(둘은 plugin 이 본다). 어기면 409 `SKILL_SCRIPTS_NEED_SANDBOX` 다.
 `scripts/` 아래 파일은 755, 나머지는 644 로 쓴다. 올리는 쪽이 준 실행 비트는 보지 않는다.
 
 plugin 은 셸 설정을 쓸 때 `<skill_root>/<profile>` 을 Hermes 의 스킬 루트 경로 `<FOS_ASSISTANT_SKILL_AGENT_ROOT>/<profile>` 에 읽기 전용으로 붙인다.
@@ -559,6 +559,6 @@ plugin 은 셸 설정을 쓸 때 `<skill_root>/<profile>` 을 Hermes 의 스킬 
 | --- | --- |
 | 목록에 없는 이름이거나 스킬이 꺼져 있다 | Hermes 에 보내지 않고 400 `SKILL_COMMAND_UNKNOWN`. 입력창 아래에 "`/foo` 스킬이 이 에이전트에 없어요" |
 | `/usr/bin` 처럼 이름 뒤가 공백이 아니다 | 커맨드가 아니다. 그대로 보낸다 |
-| 에이전트에 스킬이 없거나 `skills` 도구가 꺼져 있다 | 켜진 스킬이 없는 것으로 보고 커맨드를 거절한다([ADR-035](../../../../backend/docs/adr/ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md) 의 "결과"). 입력창에 `/` 만 친 동안 "이 에이전트에는 스킬이 없어요" |
+| 에이전트에 스킬이 없거나 `skills` 도구가 꺼져 있다 | 켜진 스킬이 없는 것으로 보고 커맨드를 거절한다([ADR-035](../../../../backend/docs/adr/ADR-035-대화창의-스킬-커맨드는-control-plane-이-해석해-hermes-에-넘긴다.md)). 입력창에 `/` 만 친 동안 "이 에이전트에는 스킬이 없어요" |
 | `/이름` 만 보낸다 | 스킬의 절차를 처음부터 진행하라는 입력을 보낸다 |
 | 다시 시도한다 | 같은 커맨드로 다시 보낸다. 그 사이 스킬이 꺼졌거나 지워졌으면 `SKILL_COMMAND_UNKNOWN` |

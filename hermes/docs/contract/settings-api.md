@@ -260,7 +260,7 @@ profile 설정 때문에 고칠 수 없는 두 거절(다른 platform 의 목록
 
 60자는 기본값이고 profile 설정 `skills.index_desc_limit` 으로 1024자까지 늘릴 수 있다.
 색인은 [clip_skill_description](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/agent/skill_utils.py#L838) 이 같은 방법으로 앞뒤를 뺀 설명을 이 폭에 맞춰 낱말 경계에서 자르고 `...` 을 붙인다.
-Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [ADR-034](../../../backend/docs/adr/ADR-034-올린-스킬은-control-plane-이-버전-디렉터리에-쓰고-hermes-는-읽기만-한다.md) 의 "저장할 수 있는 스킬은 Hermes 가 제대로 고를 수 있는 스킬이다" 에 있다.
+Control Plane 이 저장 규칙을 이 검사에 맞추는 까닭은 [에이전트와 스킬의 정한 규칙](../../../docs/features/agent/agent-skill/README.md#정한-규칙)에 있다.
 
 이 두 HTTP 경로에는 `references/`, `templates/`, `assets/`, `scripts/` 파일 인자가 없다.
 `skill_manage(write_file)`는 해당 네 하위 디렉터리의 텍스트 파일을 다루며 파일당 1 MiB와 100,000자 제한이 있지만, 대시보드 HTTP 경로로 노출되지 않았다.

@@ -205,7 +205,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 첫 로그인에 만든 에이전트에 `assistant.people.default-toolsets` 의 도구를 켠다.
 이 에이전트가 그 사용자의 기본 비서이고, 이름 "비서" 와 고정 소개(`AgentIntroduction.PRIMARY_DESCRIPTION`)로 만든다. 사용자 표시 이름을 쓰면 답 이름표에 사람 이름이 뜨기 때문이다([에이전트 팀](../../agent/agent-team/spec.md) 의 DECISION5).
 주인 등급이거나 실행 공간에서만 도는 도구가 아니면 기동하지 않는다.
-결정과 감당할 것은 [ADR-20261008 / default-toolsets](../../../adr/ADR-20261008-default-toolsets.md) 가 갖는다.
+결정과 감당할 것은 [에이전트 도구 기본 열기의 정한 규칙](../../agent/open-agent-tools/README.md#정한-규칙)이 갖는다.
 기본 도구 가운데 `image_gen` 은 켜지 못했을 때 Control Plane 이 기억해 두고 스스로 다시 켠다([그림 만들기의 정한 규칙](../../chat/generated-image/README.md#정한-규칙)).
 
 `FirstAgentCreator` 가 첫 로그인의 트랜잭션이 커밋된 뒤 백그라운드 작업으로 `AgentDefaultToolsets` 를 부른다. 첫 요청은 Hermes 호출을 기다리지 않는다.
@@ -219,7 +219,7 @@ profile 을 만드는 경로가 에이전트 만들기와 같아 MCP 등록과 �
 | 운영 설정이 비어 있다 | 서버가 셸, 파일, 코드 실행을 목록에 채운 뒤 켜 본다 |
 | 기본 도구가 이미 다 켜져 있다 | 쓰지 않는다 |
 | 실행 공간 정책이 profile 에 적용되지 않는다(`default` profile 이거나, 목록에 없고 `isolate_unlisted` 가 꺼져 있다) | plugin 이 409 `sandbox_unavailable` 로 거절하면 셸, 파일, 사진 도구를 빼고 다시 쓴다. 경고 로그를 남긴다. `image_gen` 은 기다리는 목록에 남아 관리자에게 알림이 가고, 운영이 정책에 등록하거나 `isolate_unlisted` 를 켜면 Control Plane 이 5분 안에 스스로 켠다. 나머지 셸, 파일 도구는 관리자가 에이전트 도구 화면에서 켠다 |
-| 정책이 적용되지 않는데 셸 계열이 이미 켜져 있다 | 쓰지 않는다. plugin 이 정책 밖 셸 저장을 거절한다. 경고 로그를 남긴다. 그 셸은 Control Plane 의 기동 작업이 끈다([ADR-20261120 / no-local-shell](../../../adr/ADR-20261120-no-local-shell.md)) |
+| 정책이 적용되지 않는데 셸 계열이 이미 켜져 있다 | 쓰지 않는다. plugin 이 정책 밖 셸 저장을 거절한다. 경고 로그를 남긴다. 그 셸은 Control Plane 의 기동 작업이 끈다([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) |
 | Hermes 가 답하지 않거나 다른 오류로 거절한다 | 경고 로그만 남긴다. 로그인은 그대로 끝난다 |
 | 옛 plugin 이 `require_sandbox` 를 몰라 400 으로 거절한다 | 같다. 아무 도구도 켜지 않는다. plugin 을 먼저 배포한다 |
 
