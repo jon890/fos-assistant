@@ -281,7 +281,7 @@ flowchart LR
 
 기억은 지금 비서 실행처럼 요약 구역과 제목 색인으로 들고, 지식 문서와 기억 본문은 Control Plane MCP 읽기 도구로만 읽는다. 실행 밖에 기억을 읽는 새 길을 만들지 않는다. 기본 비서에 연결된 서비스(메일, 일정, 쇼핑 주문 등. 증권과 금융 계좌는 읽지 않는다)는 그 플러그인 읽기 도구를 직접 불러 읽는다. 승인 방식 none 의 도구라 제안 트리의 플러그인 판정이 허용하고, 승인이 필요한 쓰기는 `READ_ONLY_RUN` 으로 막는다. 연결 도구가 없는 쇼핑 주문 내역은 작업 지식을 읽은 뒤 브라우저 읽기로 본다. 다른 에이전트에만 붙은 서비스는 그 에이전트가 맡길 곳에 있을 때 맡긴다(개정 2026-12-22).
 
-**지시.** `TaskSuggestInstructions` 에 `TASK_SUGGEST_RULES` 를 둔다. 글은 plan 이 다듬는다.
+**지시.** `task-suggestions` 지시문의 `rules` 에 둔다. 글은 plan 이 다듬는다.
 
 - 새로 맡길 만한 일을 8개까지 좋은 순서로 고른다. 기억과 지난 부탁, 마감, 메일, 주문, 지식 문서에서 먼저 찾고, 참고할 개인 내용이 적으면 날짜와 공개 정보로 고른다. 둘 다 없을 때만 빈 목록을 낸다(개정 2026-12-24, [맞춤 제안 카드의 지시](../../proactive/custom-suggestion/design.md#지시))
 - 제목은 "[구체 대상] ... 해 드릴게요", 설명은 근거 사실, 필요한 까닭, 알려 주면 할 일 순서다. 일 이름, 날짜, 출처까지만 쓰고 금액, 계좌, 주소, 다른 사람 이름, 메일 원문은 쓰지 않는다(스펙 DECISION10)
@@ -389,7 +389,7 @@ flowchart LR
 
 `readIds`, `readFrom`, `skipped` 는 응답에 넣지 않는다. 화면이 그리지 않는 값이고 스펙이 실행 기록에만 두게 했다.
 
-**지시(PR5).** 글은 `TaskSuggestInstructions.TASK_SUGGEST_RULES` 가 갖고 plan 이 다듬는다. 뜻은 아래다.
+**지시(PR5).** 글은 `task-suggestions` 지시문의 `rules` 가 갖고 plan 이 다듬는다. 뜻은 아래다.
 
 - 이번 실행에서 직접 읽었거나 맡긴 실행이 돌려준 결과에 나온 것만 근거로 쓴다. 입력의 지난 부탁과 오늘 날짜도 직접 읽은 근거다. 읽은 결과에 없는 메일, 주문, 기한은 쓰지 않는다
 - 카드마다 `readIds` 에 그 근거를 읽은 번호를, `readFrom` 에 어디서 읽었는지 한 줄을 적는다. 로그인이나 확인이 필요해 못 읽은 것은 `skipped` 에 적고, 그 서비스를 근거로 한 카드는 내지 않는다. 연결 도구나 브라우저로 직접 읽은 것은 `readIds` 에 적을 번호가 없어 비운다. 직접 읽다 막힌 서비스는 `skipped` 에 이름 한 줄로 적고, 로그에는 개수만 남는다. 이 실행에서는 `browser_login_needed` 가 거절되므로 부르지 않는다
@@ -588,7 +588,7 @@ flowchart LR
 | PR3 맞춤 카드 서버 | 마이그레이션(`proactive_check` 의 칸 둘, DDL 만), `taskcatalog` 패키지와 층 순서, 개인화 API 셋과 계약, `BriefingStops.collectOpen`, `ResumeMarks` 포트와 두 구현, 대기 글 참조 종류, 계기 `TASK_SUGGEST` 와 입력, 지시, 결과 검사, 저장, 제안 트리의 도구 막기와 넘기기 막기, 04:00 작업, 사건 주체 두 값, 설정(꺼짐), 새 ADR, 묶음의 제안 문항 | 없음 | REQ7, REQ8, REQ9, REQ10, REQ11, REQ13 의 글과 단계, REQ14 의 기록, REQ15 의 기록, REQ16, REQ17, REQ18 의 맞춤 카드 문항 | 1,500줄 |
 | PR4 맞춤 카드 화면 | 두 절과 "더 보기", 범주 칩의 제안 카드, 상세 창의 "이어 하기" 와 "숨기기", 되돌리기 안내, 준비 중 다시 읽기, 설정 켜기(설정 한 줄), 이 기능 README 의 지금 동작 | PR2, PR3 머지와 배포 | REQ6, REQ8, REQ12, REQ13 의 화면, REQ14, REQ15 | 700줄 |
 
-| PR5 근거 서버 | 계약의 `evidence` 두 칸과 변경 조각, `SuggestionBlock` 의 세 칸과 읽은 곳 해석, `TaskSuggestResults` 의 버전 2 저장과 두 버전 읽기, 로그 줄의 번호, `TASK_SUGGEST_RULES`, `TaskStepsGuide` 의 한 줄, 응답 DTO, 묶음 문항, `data-schema.md` 의 `result_text` 모양 | PR3 머지 | REQ19, REQ20, REQ21, REQ22, REQ25, REQ23 과 REQ24 의 서버 쪽 | 300줄 |
+| PR5 근거 서버 | 계약의 `evidence` 두 칸과 변경 조각, `SuggestionBlock` 의 세 칸과 읽은 곳 해석, `TaskSuggestResults` 의 버전 2 저장과 두 버전 읽기, 로그 줄의 번호, 제안 지시, `TaskStepsGuide` 의 한 줄, 응답 DTO, 묶음 문항, `data-schema.md` 의 `result_text` 모양 | PR3 머지 | REQ19, REQ20, REQ21, REQ22, REQ25, REQ23 과 REQ24 의 서버 쪽 | 300줄 |
 | PR6 근거 화면 | 상세 창의 근거 줄, `startText` 의 머리와 근거 줄, 사용자 말풍선의 "비서의 제안" 모양, 브라우저 테스트, 이 기능 README 의 지금 동작 | PR4, PR5 머지와 배포 | REQ23, REQ24 의 화면 | 250줄 |
 | PR7 대기 카드 이어 하기 서버 | 계약의 `resumeKey`(`agent.yaml`, 변경 조각), 포트 `ResumableStops` 와 `taskcatalog` 구현, 보드 항목과 멈춤 열쇠 대응, `OpenFilter` 의 `boardKeys` 와 숨김을 읽지 않는 조건, 이어 하기 API 와 기록 구역, 풀린 까닭 판정의 열쇠 기준 폭, 통합 테스트, 작업 트리 README 의 응답 칸 | 없음 | REQ33 의 서버 | 250줄 |
 | PR8 연결 화면 예시 | 연결 화면의 템플릿 묶음 읽기, 서비스 카드의 예시와 "모두 보기", 상세 창 세 꼴, 브라우저 테스트, 외부 서비스 연결 README 의 지금 동작 | 없음 | REQ28, REQ29 | 300줄 |
