@@ -2,7 +2,7 @@
 // 플러그인 root 의 src/server.ts 를 dist/<서버 이름>-mcp.js 한 파일로 묶는다. 서버 이름은 .mcp.json 의 하나뿐인 서버다.
 // 실행 파일을 여럿 만드는 플러그인(커리어)은 자기 scripts/build.ts 의 distBuilds 를 쓴다(package.ts 의 distBuilds).
 //
-// 사용법: 플러그인 root 에서 bun run ../plugin-build.ts (package.json 의 build 가 부른다)
+// 사용법: 플러그인 root 에서 bun run ../core/build/plugin-build.ts (package.json 의 build 가 부른다)
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 

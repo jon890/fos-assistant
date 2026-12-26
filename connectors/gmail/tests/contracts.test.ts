@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { isSupportedBunVersion } from "../../mcp-runtime.ts";
+import { isSupportedBunVersion } from "../../core/runtime/mcp-runtime.ts";
 import { MINIMUM_BUN_VERSION } from "../src/constants.ts";
 import { createGmailServer } from "../src/server.ts";
 import { withMcp } from "./support.ts";

@@ -43,23 +43,23 @@ connectors/<id>/
 
 `<id>` 는 `assistant.json` 의 `id`, `plugin.json` 의 `name`, 디렉터리 이름이 모두 같다.
 
-빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
+빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/build/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
 
 ```json
-"build": "bun run ../plugin-build.ts",
-"check:bundle": "bun run build && bun run ../plugin-check-bundle.ts"
+"build": "bun run ../core/build/plugin-build.ts",
+"check:bundle": "bun run build && bun run ../core/build/plugin-check-bundle.ts"
 ```
 
-MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
+MCP 서버의 시작 코드와 오류 처리도 복사하지 않고 `connectors/core/runtime/` 의 아래 공통 파일을 상대 경로로 import 한다. 빌드가 플러그인마다의 묶음 파일에 넣으므로 설치본은 지금처럼 따로 돈다.
 
 | 공통 파일 | 맡는 것 | 플러그인이 넘기는 것 |
 | --- | --- | --- |
-| [`mcp-runtime.ts`](mcp-runtime.ts) | Bun 실행 하한 확인, 프록시 없이 다시 시작, 시작 실패의 종료 코드 | 오류 코드의 접두어, `MINIMUM_BUN_VERSION`, 서버를 여는 함수 |
-| [`mcp-errors.ts`](mcp-errors.ts) | 도구 결과와 오류의 모양, 진단 줄, 연결 칸 넘기기 결과 | 오류 코드의 접두어, 예외 클래스, 오류에 붙일 칸, 연결 넘기기의 코드와 문장 |
-| [`retry.ts`](retry.ts) | GET 의 일시 실패를 한 번 더 읽기 | 요청과 제한 시간 |
+| [`mcp-runtime.ts`](core/runtime/mcp-runtime.ts) | Bun 실행 하한 확인, 프록시 없이 다시 시작, 시작 실패의 종료 코드 | 오류 코드의 접두어, `MINIMUM_BUN_VERSION`, 서버를 여는 함수 |
+| [`mcp-errors.ts`](core/runtime/mcp-errors.ts) | 도구 결과와 오류의 모양, 진단 줄, 연결 칸 넘기기 결과 | 오류 코드의 접두어, 예외 클래스, 오류에 붙일 칸, 연결 넘기기의 코드와 문장 |
+| [`retry.ts`](core/runtime/retry.ts) | GET 의 일시 실패를 한 번 더 읽기 | 요청과 제한 시간 |
 
 - 서비스마다 다른 것은 인자로 넘긴다. 공통 파일에 서비스 이름으로 나뉘는 조건을 넣지 않는다
-- `connectors/` 바로 아래에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
+- `connectors/core/` 에는 `node_modules` 가 없다. 공통 파일은 npm 패키지를 import 하지 않고, SDK 와 zod 의 타입을 쓰는 도구 등록(`tool-registration.ts`)은 플러그인이 갖는다
 - 공통 파일을 고치면 그것을 쓰는 플러그인이 모두 바뀐다. `node scripts/checks/check-connectors.ts` 로 바로 아래 플러그인을 모두 검사하고, `retry.ts` 는 커리어의 검사도 돌린다
 
 `connectors/career/` 는 범용 플러그인이 아니라 서비스 전용 모듈이다. 설치 단위는 그 안의 `plugin/` 이고, 노트북 실행기 소스(`scripts/`)와 설정, 공개 자료를 함께 둔다. 까닭은 [플러그인 연결](../docs/features/connectors/connector/flow.md) 의 "커리어 플러그인 이전 설계" 가 갖는다. 아래 "공통 검사" 와 바로 아래 플러그인을 도는 검사는 이 모듈을 뺀다.
@@ -169,7 +169,7 @@ Gmail의 WRITE 도구가 이 항목을 선언한다.
 
 - TypeScript 로 쓰고 `@modelcontextprotocol/sdk` 와 `zod` 를 포함해 의존성을 한 JavaScript 파일로 묶는다. 생성 entry는 Git에 커밋하지 않는다. 실행할 때 패키지를 내려받지 않는다
 - `.mcp.json` 의 `command` 는 `bun`, 인자는 `${CLAUDE_PLUGIN_ROOT}/dist/<id>-mcp.js` 하나다. 실제 실행 파일은 운영 목록이 정한다. Python MCP 서버는 허용하지 않는다
-- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
+- 빌드는 저장소 root [`.tool-versions`](../.tool-versions) 의 Bun 과 lockfile 로 고정한다. 런타임은 플러그인마다 둔 실행 하한 `MINIMUM_BUN_VERSION` 이상을 허용한다. 공용 [`plugin-build.ts`](core/build/plugin-build.ts) 는 `target: "bun"` 을 쓰고 [`plugin-check-bundle.ts`](core/build/plugin-check-bundle.ts) 는 임시 디렉터리 두 곳에 빌드해 정확한 단일 출력 목록과 entry 선언, 전체 바이트 재현성을 검사하고 로컬 빌드 entry와 비교한 뒤 임시 파일을 지운다
 - 변경된 TypeScript 는 `node scripts/checks/quality.ts check` 와 `fix` 가 web 에 설치한 oxfmt 로 검사하고 고친다. 토스증권의 생성 구간은 [생성기](tossinvest/scripts/generate-contract.ts)의 `--check` 로 재현성을 검사한다. 원문 fixture 와 minify 한 묶음 파일은 소스 포맷 대상이 아니다
 - 사용자 컴퓨터에서 한 번 돌리는 자격 증명 발급 스크립트는 Python 표준 라이브러리를 써도 된다. 서버 실행 의존성에는 포함하지 않는다
 - 외부 호출에는 제한 시간을 둔다. 대시보드가 확인 도구를 기다리는 시간은 10초, 승인한 호출을 기다리는 시간은 60초다
@@ -248,8 +248,8 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 ## 배포 묶음
 
-`Dockerfile`과 `package.ts`는 소스 checkout과 같은 SHA의 플러그인 설치 묶음을 만든다.
-묶음에는 이 디렉터리 바로 아래 플러그인과, `package.ts`의 `EXTERNAL_SOURCES`가 가리키는 서비스 전용 모듈 안의 플러그인(커리어의 `career/plugin`)이 함께 들어간다. 그 모듈 디렉터리(`career/`)는 바로 아래 플러그인으로 읽지 않는다.
+`Dockerfile`과 `core/build/package.ts`는 소스 checkout과 같은 SHA의 플러그인 설치 묶음을 만든다.
+묶음에는 이 디렉터리 바로 아래 플러그인과, `package.ts`의 `EXTERNAL_SOURCES`가 가리키는 서비스 전용 모듈 안의 플러그인(커리어의 `career/plugin`)이 함께 들어간다. 그 모듈 디렉터리(`career/`)와 함께 쓰는 코드 `core/`, 결정 문서 `docs/` 는 바로 아래 플러그인으로 읽지 않는다.
 운영 저장소는 이 빌드 정의를 재사용하고, Hermes runtime에는 검증한 파일만 설치한다.
 플러그인마다 하나인 생성 entry는 Git 추적에서 제외하고 루트 `.gitignore`에 정확한 경로를 적는다. 설치 경로와 manifest 계약은 유지한다. 토스증권의 생성 API 계약 소스와 공식 fixture는 빌드 산출물이 아니므로 계속 추적한다.
 
@@ -276,7 +276,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 `assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
 플러그인 root 의 `docs/` 는 저장소 문서라 묶지 않는다. `package.ts` 의 `DOCS_DIR` 이 빌드와 검증에서 빼고, `Dockerfile.dockerignore` 도 context 에 넣지 않는다.
-플러그인 밖의 root `Dockerfile`, `Dockerfile.dockerignore`, `package.ts`, `package.test.ts`, `README.md`는 포함하지 않는다.
+플러그인 밖의 root `Dockerfile`, `Dockerfile.dockerignore`, `README.md`와 `core/`는 포함하지 않는다.
 `node_modules`는 설치 파일이 아니며 추적하면 실패한다. 묶음을 만들고 검증할 때 환경 파일, 연결 보관 디렉터리, key 파일 경로와 링크를 거절한다.
 
 `Dockerfile.dockerignore`는 `connectors`만 context에 넣고, 그 안의 `node_modules`와 생성 파일을 제외한다.
@@ -296,8 +296,8 @@ manifest의 모든 객체 키는 사전순으로 정렬하고 UTF-8 JSON과 마�
 | `files` | 플러그인 기준 상대 경로를 키로, 파일 바이트의 sha256 소문자 hex를 값으로 갖는 객체 |
 | `modes` | `files`와 같은 키를 갖고, 권한 문자열 `0644` 또는 `0755`를 값으로 갖는 객체 |
 
-`bun run connectors/package.ts build <출력 디렉터리> <SHA>`로 생산한다. 출력 디렉터리는 아직 없어야 한다.
-`bun run connectors/package.ts verify <묶음 디렉터리> <SHA>`는 git checkout에서 실행한다.
+`bun run connectors/core/build/package.ts build <출력 디렉터리> <SHA>`로 생산한다. 출력 디렉터리는 아직 없어야 한다.
+`bun run connectors/core/build/package.ts verify <묶음 디렉터리> <SHA>`는 git checkout에서 실행한다.
 검증기는 checkout HEAD와 SHA, index와 해당 SHA, 플러그인별 git inventory와 mode를 대조한다.
 묶음 전체의 파일과 디렉터리 목록, 해시, 권한, entry, 소스 바이트가 모두 맞아야 통과한다.
 entry를 추적하는 동안에는 entry 바이트도 해당 SHA의 git blob과 같아야 한다.
@@ -379,9 +379,9 @@ PR 이 버전을 미리 정하면 같은 플러그인을 고친 PR 끼리 버전
 `scripts/checks/check-plugin-versions.ts` 가 PR 의 base 와 비교해 조각이 빠졌거나 버전, `CHANGELOG.md` 를 직접 고친 PR 을 막는다.
 설치되는 파일은 플러그인 폴더의 파일 가운데 `tests/` 아래, `*.test.ts`, 폴더 root 의 `.md` 와 `.gitignore`, `docs/` 아래가 아닌 것 모두다. 스킬의 `.md` 와 의존성 파일도 든다.
 커리어는 `connectors/career/` 아래 `plugin/` 밖의 파일(`scripts/`, `config/`, `public/`)도 로컬 실행기 묶음에 들어가 같이 본다. 그쪽은 테스트 파일과 `.md` 만 뺀다.
-`package.ts` 같은 여러 플러그인이 함께 쓰는 묶음 도구는 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
+`connectors/core/` 는 플러그인 폴더 밖이라 대상이 아니다. base 에 그 플러그인의 버전이나 `CHANGELOG.md` 가 없으면 비교하지 않는다(새 플러그인과 첫 기록). 이때는 PR 이 첫 버전과 첫 항목을 직접 쓴다.
 
-**바뀐 점 조각**은 저장소 root 의 `plugin-changes/<폴더>/<이름>.<major|minor|patch>.md` 다. `connectors/` 바로 아래 폴더는 묶음 빌더가 모두 플러그인으로 읽으므로 조각을 그 밖에 둔다. `<폴더>` 는 `connectors/` 바로 아래 플러그인 폴더 이름이고(커리어는 `career`), `<이름>` 은 영문 소문자, 숫자, `.`, `_`, `-` 로 짓는다. 브랜치 이름처럼 다른 PR 과 겹치지 않게 짓는다.
+**바뀐 점 조각**은 저장소 root 의 `plugin-changes/<폴더>/<이름>.<major|minor|patch>.md` 다. `connectors/` 바로 아래 폴더는 `core/` 와 `docs/` 를 빼고 묶음 빌더가 모두 플러그인으로 읽으므로 조각을 그 밖에 둔다. `<폴더>` 는 `connectors/` 바로 아래 플러그인 폴더 이름이고(커리어는 `career`), `<이름>` 은 영문 소문자, 숫자, `.`, `_`, `-` 로 짓는다. 브랜치 이름처럼 다른 PR 과 겹치지 않게 짓는다.
 등급은 위 버전 규칙을 따른다. 도구 이름이나 입력 칸이 바뀌거나 기능이 늘면 `minor`, 고침만 있으면 `patch` 다. `major` 는 1.0.0 을 내기로 사용자가 정했을 때만 쓴다.
 본문은 `CHANGELOG.md` 의 항목 본문과 같은 꼴이다. `- ` 로 시작하는 줄 1줄 이상 10줄 이하, 한 줄 300자 이하, 제어 문자 없음. 사용자가 읽는 말로 쓴다.
 

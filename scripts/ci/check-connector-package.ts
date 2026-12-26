@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 같은 checkout에서 생성 entry를 비우고 Docker 빌드와 runner 재빌드의 모든 파일을 비교한다.
 // 묶음에는 connectors/ 바로 아래 플러그인과 커리어 플러그인(connectors/career/plugin)이 함께 들어간다.
-// 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/package.ts 의 BUNDLE_DIR).
+// 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/core/build/package.ts 의 BUNDLE_DIR).
 // 커리어 플러그인의 의존성(plugin/, scripts/)은 CI 가 이 스크립트 앞에서 설치한다.
 //
 // 사용법: bun scripts/ci/check-connector-package.ts (CI 의 hermes-python job 이 부르고, 그 job 은 Node 를 준비하지 않는다)
@@ -105,7 +105,7 @@ function main(): number {
     container = "";
     must("bun", [
       "run",
-      "connectors/package.ts",
+      "connectors/core/build/package.ts",
       "verify",
       join(work, "bundle"),
       sha,
@@ -129,14 +129,14 @@ function main(): number {
     }
     must("bun", [
       "run",
-      "connectors/package.ts",
+      "connectors/core/build/package.ts",
       "build",
       join(work, "runner"),
       sha,
     ]);
     must("bun", [
       "run",
-      "connectors/package.ts",
+      "connectors/core/build/package.ts",
       "verify",
       join(work, "runner"),
       sha,

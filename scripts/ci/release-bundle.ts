@@ -56,7 +56,7 @@ export const TOOLSET_GROUPS =
   "backend/core/src/main/resources/agent/toolset-groups.json";
 // 연동 기준 Hermes 버전과 provider 플러그인 commit 의 원본이다.
 export const HERMES_CONTRACT_DIR = "hermes/tests";
-// 커넥터 묶음 안에서 커넥터마다 놓이는 자리다(connectors/package.ts 의 BUNDLE_DIR).
+// 커넥터 묶음 안에서 커넥터마다 놓이는 자리다(connectors/core/build/package.ts 의 BUNDLE_DIR).
 const CONNECTOR_BUNDLE_DIR = "hermes/connectors";
 
 const COMMIT = /^[0-9a-f]{40}$/;
