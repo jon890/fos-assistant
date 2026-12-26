@@ -17,13 +17,11 @@
 - **기다림을 푸는 때**: 일의 모든 하위 작업이 끝났거나, 하나라도 사람의 답이나 브라우저 차례를 기다릴 때다. 사용자가 답을 중지해도 푼다.
 - **같은 profile 에 맡긴 일**: 기다리지 않는다. Hermes 가 profile 마다 MCP 호출을 하나씩 보내, 맡은 쪽의 도구 호출이 이 기다림 뒤에 서서 끝날 수 없다.
 - **늦게 끝난 결과**: Control Plane 이 부모 대화의 다음 turn 을 연다. 부모 turn 이 돌고 있으면 그 turn 이 끝난 뒤 연다.
-- **일 하나에 답 하나**: 하위 작업으로 나눈 일은 모두 끝났을 때 결과 답 하나로 전한다. 다른 일의 결과와 섞지 않는다.
-- **실패한 일**: 모두 실패했어도 답을 연다. 비서가 못 한 까닭을 받아 다음 행동을 정한다. 사용자가 그만둔 일은 답을 열지 않는다.
+- **일마다 turn 하나**: 하위 작업으로 나눈 일은 모두 끝났을 때 turn 하나로 전하고, 다른 일의 결과와 섞지 않는다.
+- **언제 답을 쓰는지**: 실패한 일, 그만둔 일, 도착 알림 줄의 규칙은 [큰 작업 카드의 정한 규칙](../../../docs/features/agent/multi-task-card/README.md#정한-규칙) 이 갖는다.
 - **이미 받은 결과**: 부모가 도구로 받았으면 전한 것으로 적고 다시 열지 않는다.
-- **취소한 실행**: 사용자나 부모가 멈춘 것이라 전하지 않는다.
 - **연속 상한**: 사용자의 질문 없이 이어서 여는 turn 수에 상한을 둔다. 사용자가 다시 말하거나 이어 가는 브라우저 승인 카드를 승인하면 새로 센다.
 - **열 수 없는 일**: 상한에 닿았거나 자동 turn 이 꺼졌으면 실패한 전달로 남긴다. 사용자가 일 카드에서 다시 전달한다([ADR-075](../../../docs/adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md)).
-- **화면**: 맡긴 일의 결과는 「결과가 도착했어요」 같은 알림 줄 없이 결과 답으로 바로 보인다.
 
 ## 고르지 않은 방법
 
@@ -47,4 +45,7 @@
 - 정한 사람: 사용자
 - 관련 결정: Hermes 안에서 맡긴 하위 작업의 결과는 [ADR-20261117 / native-delegation-wake](../../../docs/adr/ADR-20261117-native-delegation-wake.md) 가 정한다.
 - 관련 스펙: [비서 중심 대화](../../../docs/features/chat/assistant-hub/spec.md), [큰 작업 카드](../../../docs/features/agent/multi-task-card/spec.md)
-- 관련 코드: `backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/DelegationWaiter.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java`, `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationWakeService.java`
+- 관련 코드
+  - 같은 답에서 기다리기: `backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/DelegationWaiter.java`
+  - 일의 결과 모으기: `backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java`
+  - 다음 turn 열기: `backend/core/src/main/java/com/bifos/assistant/chat/nextturn/application/DelegationWakeService.java`

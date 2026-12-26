@@ -17,6 +17,13 @@ covers: `backend/core/src/main/java/com/bifos/assistant/agent/domain/AgentIntrod
 - **소개가 비었을 때**: 할 수 있는 일을 대신 보인다(2026-11-10).
 - **소개를 두는 곳**: Hermes 가 읽지 않는 화면 값이라 `SOUL.md` 가 아니라 `agent` 테이블에 둔다(2026-11-10).
 
+**비서가 Hermes 안에서 맡긴 하위 작업**
+
+끝을 알고 답을 여는 구조는 [ADR-20261117 / native-delegation-wake](../../../adr/ADR-20261117-native-delegation-wake.md) 가 갖는다.
+
+- **1시간 동안 끝 소식이 없으면 알림 줄만 남긴다**: Hermes 가 다시 뜨면 하위 작업이 사라져 소식이 오지 않는다. 사라진 작업에 모델 비용을 쓰지 않는다(사용자 결정 2026-11-17).
+- **사용자가 중지한 답의 하위 작업은 자동 답을 열지 않는다**: 중지는 멈추라는 뜻이다. 알림 줄만 남기고, 결과는 사용자가 다음 메시지를 보낼 때 함께 넣는다(사용자 결정 2026-11-17).
+
 ## 처음 볼 곳
 
 - 소개와 할 수 있는 일 읽기: `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentCapabilitiesReader.java`

@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 어느 영역에 남길지, 어느 문서를 고치거나 합칠지, 문서 모양과 나누기, 맡기기 전 무엇을 읽고 물을지 | 모델 | 기억 지시 절(`MemoryInstructions`)과 도구 설명 |
 | 실행이 받는 영역, 받지 않는 영역 거절, 비밀값 거절, 비슷한 주제 후보 돌려주기, 하루 상한, 사람이 되살린 문서 보관 막기 | Control Plane | `MemoryService`, `MemoryCaptureService`, `McpSimilarTopics`, `MemoryMerges`, `MemoryOrganizing` |
-| 돈이 나가는 동작의 승인 | 사람 | 지금 승인 흐름 그대로([ADR-20261203 / money-only-approval](../../../adr/ADR-20261203-money-only-approval.md)) |
+| 돈이 나가는 동작의 승인 | 사람 | 지금 승인 흐름 그대로([돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)) |
 
 **서버 규칙이 모델 판단을 덮어쓰지 않는다.** 서버는 모델이 고른 영역을 다른 영역으로 바꾸지 않고, 고른 문서를 다른 문서로 바꾸지 않는다.
 서버가 할 수 있는 일은 거절하고 까닭과 다음 행동을 돌려주는 것뿐이다(받지 않는 영역, 비밀값, 비슷한 주제 후보). 다시 고르는 것은 모델이다.

@@ -12,12 +12,10 @@
 
 ## 정한 것
 
-- **함께 지우는 것**: 에이전트의 설정과 권한, 먼저 살펴보기 기록이다.
-- **남기는 것**: 대화, 실행 기록, 할 일이다. 화면은 행이 없으면 「지운 에이전트」 로 보인다.
-- **승인 이력**: 외부 서비스에 쓴 기록은 남기고 에이전트 번호만 비운다. 남은 대화의 승인 카드가 이 기록을 읽는다.
-- **플러그인 연결**: 사용자의 것이라 남긴다.
+- **두 단계로 지운다**: 지운 시각을 먼저 적고, 기간이 지나면 정리 작업이 행을 지운다. 기간은 `assistant.agents.purge-after` 다.
+- **무엇을 남기는지**: [에이전트의 정한 규칙](../../../docs/features/agent/agent-skill/README.md#정한-규칙) 이 갖는다.
 - **미루는 경우**: 그 에이전트에 지웠지만 아직 정리되지 않은 대화가 있으면 기다린다. 대화 정리가 이 에이전트의 주소를 쓴다.
-- **순서**: Control Plane 이 만든 profile 을 먼저 거두고 행을 지운다. profile 을 거두지 못하면 행도 지우지 않는다.
+- **순서**: Control Plane 이 만든 profile 과 스킬 디렉터리를 먼저 거두고 행을 지운다. profile 을 거두지 못하면 행도 지우지 않는다.
 - **운영에서 만든 profile**: 건드리지 않는다.
 - **지우는 단위**: 행을 잠그고 미룰지 다시 본 뒤, 딸린 줄과 행을 한 트랜잭션으로 지운다.
 - **실패**: 간격을 늘려 가며 다시 하고, 다섯 번 잇달아 실패하면 error 로그를 남긴다. 실패 횟수는 메모리에만 둔다.
@@ -25,8 +23,6 @@
 ## 고르지 않은 방법
 
 - **지울 때 바로 행까지 지운다**: 늦게 끝나는 실행과 대화 정리가 아직 그 행을 읽는다.
-- **대화도 함께 지운다**: 지울 때 화면이 지난 대화를 읽을 수 있다고 약속한다.
-- **승인 이력도 지운다**: 외부 서비스에 무엇을 썼는지의 기록이 사라진다.
 - **외래 키의 `ON DELETE CASCADE` 에 맡긴다**: 무엇이 함께 지워지는지가 코드에서 보이지 않는다.
 
 ## 감수하는 점
@@ -39,5 +35,8 @@
 
 - 날짜: 2026-10-09
 - 관련 결정: 실패 횟수를 메모리에 두는 까닭은 [ADR-20261008 / conversation-purge](ADR-20261008-conversation-purge.md) 와 같다.
-- 관련 코드: `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentPurger.java`, `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentPurgeWriter.java`. 기간과 주기는 `application.yml` 의 `assistant.agents` 가 갖는다.
+- 관련 코드
+  - 고르기와 다시 하기: `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentPurger.java`
+  - 한 트랜잭션으로 지우기: `backend/core/src/main/java/com/bifos/assistant/agent/application/AgentPurgeWriter.java`
+- 설정: 기간과 주기는 `application.yml` 의 `assistant.agents` 가 갖는다.
 - 확인: 표마다 정리 뒤에 남는 것은 `backend/core/src/testFixtures/resources/purge/tables.tsv` 가 갖는다.

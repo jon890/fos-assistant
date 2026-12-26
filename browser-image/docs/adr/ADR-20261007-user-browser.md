@@ -42,5 +42,5 @@
 - **Date**: 2026-10-07
 - **status**: `accepted`
 - **정한 사람**: 사용자(이슈 #245)
-- **관련 코드**: `backend/core/src/main/java/com/bifos/assistant/browser/application/UserBrowserService.java`, `backend/core/src/main/java/com/bifos/assistant/browser/application/UserBrowserSweeper.java`
+- **관련 코드**: [`UserBrowserService`](../../../backend/core/src/main/java/com/bifos/assistant/browser/application/UserBrowserService.java), [`UserBrowserSweeper`](../../../backend/core/src/main/java/com/bifos/assistant/browser/application/UserBrowserSweeper.java)
 - **관련 결정**: [ADR-20261207 / browser-image-headful](ADR-20261207-browser-image-headful.md), [ADR-20261209 / browser-service](ADR-20261209-browser-service.md)
