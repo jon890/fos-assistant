@@ -13,15 +13,15 @@
 - 단추 연결의 흐름을 버릴 때 Control Plane 은 discard 를 부르고 대시보드는 GitHub access token 취소만 한다. 같은 연결의 흐름이 둘 돌면 Control Plane 메모리가 마지막에 시작한 흐름만 연결을 쓰게 한다
 - 서명 비밀을 새로 만들 때 Hermes 쪽 정의를 다시 쓰지 않는다. 통로 주소는 값 받기와 실행 밖 호출이 요청마다 새로 만든다
 - 중계 주소는 http(s) 이고 경로의 끝이 `/internal/connector-relay/r<바인딩 번호>.<패딩 없는 base64url HMAC>` 이다. 그 앞 경로 조각은 8개까지 받는다. Control Plane 이 값 받기 주소처럼 `gateway-base-url` 에서 끝의 `/internal/browser-gateway` 만 떼어 만들기 때문이다. 대시보드는 이 모양으로 중계 정의를 알아본다. 소유 기록에 표시를 따로 두지 않는다
-- 칸이 없는 원격 플러그인은 중계로 바꾸지 않는다. 지킬 값이 없고, 칸 없는 플러그인에는 값 표식을 주지 않는다("값 표식" 의 발급 조건). 대시보드는 그런 플러그인의 `relay_url` 설치를 400 으로 거절한다
+- 칸도 단추 연결도 없는 원격 플러그인은 중계로 바꾸지 않는다. 지킬 값이 없고, 그런 플러그인에는 값 표식을 주지 않는다("값 표식" 의 발급 조건). 대시보드는 그런 플러그인의 `relay_url` 설치를 400 으로 거절한다
 - 카탈로그의 원격 항목은 `remote: {url, headers: [{name, prefix, field}]}` 를 낸다. `field` 는 칸 `key` 다. Control Plane 이 값을 칸 key 로 갖고 있어 env 이름을 거치지 않는다. 원격 주소와 헤더 틀을 받는 경계는 [ADR-20261204 / connector-generic-connection](../../../../connectors/docs/adr/ADR-20261204-connector-generic-connection.md)가 정한다
 - `relay_tools` 가 없는 칸 있는 원격 연결의 바인딩은 값 사본으로 설치한다. 값 없는 목록 요청을 거절하는 원격 서버면 중계가 답할 목록이 없어 도구가 끊기기 때문이다. 등록은 바인딩 설치 전에 `relay_tools` 를 쓰므로 새 연결은 처음부터 중계로 붙는다
 - 등록과 "연결 다시 확인" 은 Control Plane 이 원격 서버에 값을 넣어 직접 붙어 `initialize` 와 `tools/list` 를 받는다. 대시보드의 `tools` 는 `initialize` 결과를 주지 않는다. Control Plane 이 붙지 못하면 중계도 붙지 못하므로 등록과 확인을 실패로 둔다. `relay_tools` 는 65535 바이트(TEXT)까지다
 - 중계가 `initialize` 를 마지막 목록으로 대신 답하면 `Mcp-Session-Id` 를 `fos-relay-<무작위>` 로 준다. 그 session 의 `tools/list`, `initialize` 는 마지막 목록, `ping` 은 빈 결과, 그 밖의 요청은 -32601, 알림은 202, `GET` 은 405, `DELETE` 는 200 이다. 대신 답하는 `initialize` 의 capabilities 는 `tools` 만 남긴다. 마지막 목록으로 답하는 `tools/list` 도 닫힌 스키마를 연다
-- 원격 서버의 401, 403 을 넘길 때 `WWW-Authenticate` 는 넘기지 않는다. Hermes 가 OAuth 로그인을 시작하지 않게 하려는 것이다. 값을 넣은 도구 호출이 401, 403 이면 상태 대신 `credential_rejected` 오류 결과로 답한다. 3xx 는 502 다. JSON-RPC 묶음은 400 이다
+- 원격 서버의 401, 403 을 넘길 때 `WWW-Authenticate` 는 넘기지 않는다. Hermes 가 OAuth 로그인을 시작하지 않게 하려는 것이다. 값을 넣은 도구 호출이 401, 403 이면 상태 대신 `credential_rejected` 오류 결과로 답한다. 단추로 연결한 플러그인은 401 뒤 토큰을 새로 받고 403 을 `forbidden` 으로 나눈다([토큰 넣기와 갱신](../../connectors/google-drive/design.md#토큰-넣기와-갱신)). 3xx 는 502 다. JSON-RPC 묶음은 400 이다
 - 값 표식은 중계 바인딩의 profile 과도 맞아야 한다(`connection_mismatch`)
 - 암호문 없는 연결의 확인은 "다시 등록" 이고 실행 밖 호출은 값 없이 가거나 `unavailable` 이다. 바인딩 설치는 `bind.vault` 만 보내고 대시보드가 400 으로 거절해 설치 실패로 남는다. 암호문에 refresh token 이 없는 단추 연결의 갱신은 대시보드를 부르지 않고 `missing`, 취소는 대시보드를 부르지 않고 실패로 답한다
-- 중계 대상은 원격이고 칸이 있으며 카탈로그가 `remote` 를 낸 플러그인이다. `remote` 가 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 값 사본으로 두고, 등록과 확인도 원격 서버에 붙지 않는다. 중계 경로는 원격 주소를 읽지 못하면 주소 없이 502 로 답한다
+- 중계 대상은 원격이고 칸이나 단추 연결이 있으며 카탈로그가 `remote` 를 낸 플러그인이다. `remote` 가 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 값 사본으로 두고, 등록과 확인도 원격 서버에 붙지 않는다. 중계 경로는 원격 주소를 읽지 못하면 주소 없이 502 로 답한다
 - 대시보드 plugin 에는 보관 key 와 보관 파일, OAuth 파일을 읽고 쓰는 코드가 없다. 보관 파일 경로와 옛 본문(`call` 과 `tools` 의 `vault`, `oauth`, 바인딩 설치의 `bind.vault` 만, `refresh_token` 이 없는 갱신과 취소)은 없거나 400 이다
 - 기존 값 옮기기는 운영에서 남은 대상 0 을 확인한 뒤 지웠다. 옮겨지지 않은 연결이 나타나면 값을 다시 넣어 연결한다
 
@@ -202,7 +202,7 @@ enabled: true
 | `POST /api/connectors/{id}/events` | 본문에 `values`, `oauth_token_url` 을 더한다 |
 | 원고 스냅샷 | 같다 |
 | `POST /api/connectors/{id}/execute`, `prepare` | 같다. 받은 값의 scope 칸이 비지 않았는지는 지금처럼 보고, `execute` 의 `scope_arg` 비교(승인한 인자와 값)도 지금 그대로다 |
-| 바인딩 설치 | 로컬은 `values_url` 을 보내고 값은 보내지 않는다. 칸 있는 원격은 중계 주소(`relay_url`)를 보낸다. 중계 대상이 아닌 원격은 `values` 를 보내 대시보드가 `.env` 사본을 쓴다 |
+| 바인딩 설치 | 로컬은 `values_url` 을 보내고 값은 보내지 않는다. 칸이나 단추 연결이 있는 원격은 중계 주소(`relay_url`)를 보낸다. 중계 대상이 아닌 원격은 `values` 를 보내 대시보드가 `.env` 사본을 쓴다 |
 
 실행 밖 호출의 본문에 `values` 가 없으면 대시보드는 자식을 띄우지 않고 거절한다. profile `.env` 나 보관 파일에서 값을 찾지 않는다.
 암호문이 없는 연결은 확인과 사건 감지가 돌지 않는다. 사용자가 값을 다시 등록하면 풀린다.
@@ -263,10 +263,10 @@ enabled: true
 | 원격 주소와 헤더 틀 | 카탈로그가 원격 플러그인의 주소와 헤더 틀을 `remote: {url, headers: [{name, prefix, field}]}` 로 낸다(PR3a). 지금 대시보드가 설치에 쓰는 같은 값이고, `field` 는 칸 key 다 |
 | `initialize`, `ping`, `tools/list`, 알림 | 헤더 값 없이 원격 서버에 넘긴다. `tools/list` 결과의 루트 `additionalProperties: false` 를 지운다. 원격 서버가 401 이나 403 으로 답하면 아래 "마지막 목록" 으로 답한다 |
 | 마지막 목록 | 등록과 "연결 다시 확인"(실행 밖 호출이라 값을 넣는다)에서 받은 `initialize` 결과와 `tools/list` 결과를 연결 줄의 새 칸 `relay_tools`(`TEXT NULL`, 비밀 아님)에 둔다. 값 없는 요청이 거절되면 중계가 이 칸으로 `initialize`, `tools/list` 에 답하고 `ping` 에는 빈 결과로 답한다. 칸이 비었으면 원격 서버의 거절을 그대로 넘긴다. 해제하면 비운다 |
-| `tools/call` | 인자의 `_fos_credential` 을 떼고 값 받기 경로와 같은 확인을 한다. 통과하면 헤더 틀에 값을 넣어 넘기고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다 |
+| `tools/call` | 인자의 `_fos_credential` 을 떼고 값 받기 경로와 같은 확인을 한다. 통과하면 헤더 틀에 값을(단추 연결이면 access token 을) 넣어 넘기고, 아니면 원격 서버에 보내지 않고 오류 결과를 답한다 |
 | 응답 | SSE 를 그대로 흘려보낸다. `Mcp-Session-Id` 는 그대로 오간다. redirect 는 따라가지 않는다 |
 | 마지막 목록으로 답한 연결의 session | 중계가 `initialize` 를 대신 답했으면 원격 서버에 session 이 없다. 그 연결의 `tools/call` 은 중계가 헤더 값을 넣은 `initialize` 와 `notifications/initialized` 를 먼저 보내 원격 session 을 따로 열고, 그 session 으로 호출을 보낸 뒤 `DELETE` 로 닫는다. 이 연결의 `GET`(서버 알림 스트림)에는 405 로 답한다 |
-| 바인딩 설치 | Control Plane 이 `bind: {vault, relay_url}` 을 보내면 대시보드가 정의의 `url` 을 중계 주소로, 헤더를 비우고 `strict_redirect_headers` 를 참으로 두며 이름 대응에 `credential: true` 를 쓴다. `.env` 에 사본을 쓰지 않고 남은 사본 줄을 지운다. 칸이 없는 원격 플러그인은 중계하지 않는다 |
+| 바인딩 설치 | Control Plane 이 `bind: {vault, relay_url}` 을 보내면 대시보드가 정의의 `url` 을 중계 주소로, 헤더를 비우고 `strict_redirect_headers` 를 참으로 두며 이름 대응에 `credential: true` 를 쓴다. `.env` 에 사본을 쓰지 않고 남은 사본 줄을 지운다. 칸도 단추 연결도 없는 원격 플러그인은 중계하지 않는다 |
 
 **토큰 없이 목록을 내지 못하는 원격 서버.** 가치투자 온톨로지 서버는 `initialize` 부터 401 로 답한다. Claude Code 와 Codex 가 그 401 로 OAuth 로그인을 시작하므로 서버는 고치지 않고 위 "마지막 목록" 으로 답한다(DECISION11).
 원격 서버에 도구가 새로 생기거나 바뀌면 사용자가 연결 화면에서 "연결 다시 확인" 을 눌러야 에이전트에 보인다. 값은 주인의 도구 호출에만 나간다는 수준은 서버를 고치는 쪽과 같다.
