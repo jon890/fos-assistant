@@ -339,12 +339,12 @@ test("워크플로가 받는 도구와 지시문의 기준 문서가 저장소�
   assert.ok(listed.includes(guide), guide);
 });
 
-test("크기를 재지 못해도 리뷰 준비를 멈추지 않는다", (t) => {
+test("크기를 재지 못해도 리뷰 게시를 멈추지 않는다", (t) => {
   t.mock.method(console, "error", () => {});
   assert.equal(
     measureSize("main", "HEAD", () => {
       throw new Error("git 실패");
     }),
-    null,
+    "",
   );
 });
