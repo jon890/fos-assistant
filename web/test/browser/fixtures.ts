@@ -698,7 +698,9 @@ function startControlPlane(
       // 표본 가격표를 바깥에서 받은 가격표로 덮지 않게 가격표 받기를 끈다.
       ASSISTANT_PRICING_SYNC_CRON: "-",
       SPRING_FLYWAY_ENABLED: "true",
-      SPRING_JPA_HIBERNATE_DDL_AUTO: "validate",
+      // 스키마는 Flyway 가 만든다. H2 는 글자 칸의 타입 이름을 MySQL 과 다르게 답해 JSON 매핑 칸의 대조가 실패한다.
+      // 엔티티와 스키마의 대조는 backend 의 MysqlMigrationTest 가 본다.
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "none",
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.h2.Driver",
       ASSISTANT_TESTSUPPORT_ENABLED: "true",
       // 답 중 글 판단(assistant.chat.mid-turn.enabled)은 끈 채 뜬다. 판단을 보는 검사만 테스트 지원 경로로 자기 사용자를 켠다.

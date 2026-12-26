@@ -46,7 +46,13 @@ public enum FeedbackSubjectType {
      * 사건만 남기고 제목과 글은 담지 않는다. 누르지 않은 카드가 대화에 계속 남도록 보관 기간 정리에서 빼고, 제안의 흐름이 아니라 replay 읽기
      * 모델에서도 뺀다.
      */
-    FOLLOW_UP_CONFIRM("follow_up_confirm");
+    FOLLOW_UP_CONFIRM("follow_up_confirm"),
+    /**
+     * 사용자가 대화에서 부탁해 비서가 내린 제안 하나다(docs/features/proactive/attention/flow.md 의 「대화에서 시작한 제안」). 열쇠는
+     * {@code follow_up_started:<답 루트 실행 번호>:<할 일 공개 식별자>} 다. 내림({@code SURFACED})과 되돌림({@code RESTORED}) 두 사건만 남기고 제목은
+     * 담지 않는다. 받아들임 반응은 {@code FOLLOW_UP} 에 따로 남는다.
+     */
+    FOLLOW_UP_STARTED("follow_up_started");
 
 
     private final String prefix;
