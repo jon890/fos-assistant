@@ -84,7 +84,7 @@ flowchart TD
 근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md), [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md), [기본 대화 규칙](../../chat/single-chat-ui/README.md#정한-규칙), [예약 작업의 상한](README.md#정한-규칙) 이다.
 Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더한 근거는 [ADR-076](../../../../backend/docs/adr/ADR-076-예약-작업은-control-plane-이-갖고-발화한-실행은-대화-turn-경로로-돈다.md) 과 [정한 규칙](README.md#정한-규칙) 이다.
 일정의 본체 컬럼 저장과 작업 기준 발화 잠금은 [ADR-077](../../../../backend/docs/adr/ADR-077-발화는-trigger-와-예정-시각의-유일-제약으로-한-번만-만들고-놓친-발화는-작업마다-정한다.md)가 정한다.
-칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
+칸은 [`Task`](../../../../backend/core/src/main/java/com/bifos/assistant/task/domain/Task.java) 가 갖는다.
 
 **이 문서의 일반 예약 작업은 `task.kind = TURN` 이다.**
 매일 깨우기는 같은 발화 표를 쓰는 `CHECK` 이고, 사용자당 작업 수 상한과 일반 목록에서 뺀다.

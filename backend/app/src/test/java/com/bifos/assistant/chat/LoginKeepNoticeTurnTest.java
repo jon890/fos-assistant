@@ -154,7 +154,7 @@ class LoginKeepNoticeTurnTest {
 
 
     @Test
-    @DisplayName("대화 turn 이 도는 중 이번 실행에 쿠팡 유지가 적히면 저장된 답 끝에 빈 줄 하나를 두고 안내 줄이 붙고 site_notices.keep 에 적힌다")
+    @DisplayName("대화 turn 이 도는 중 이번 실행에 쿠팡 유지가 적히면 저장된 답 끝에 빈 줄 하나를 두고 안내 줄이 붙고 유지 안내로 적힌다")
     void appendsKeepLineToConversationAnswer() {
         stub().willReturn(result("run-1", "주문 내역을 확인했어요"));
         keepDuringRun("coupang.com");
@@ -164,7 +164,7 @@ class LoginKeepNoticeTurnTest {
         String expected = "주문 내역을 확인했어요\n\n" + COUPANG_LINE;
         assertThat(turn.assistantText()).as("turn 이 돌려준 답").isEqualTo(expected);
         assertThat(answerOf(turn.executionId()).content()).as("저장된 답").isEqualTo(expected);
-        assertThat(keptJson()).as("사용자 줄의 site_notices").isEqualTo("{\"keep\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).as("사용자의 안내 기록").containsExactly("keep:coupang.com");
     }
 
 
@@ -185,7 +185,7 @@ class LoginKeepNoticeTurnTest {
         ChatTurn scheduled = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
         });
         assertThat(answerOf(scheduled.executionId()).content()).as("예약 작업 답에는 다시 붙지 않는다").isEqualTo("예약 작업 결과");
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\",\"kakao.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:coupang.com", "keep:kakao.com");
     }
 
 
@@ -212,25 +212,25 @@ class LoginKeepNoticeTurnTest {
         ChatMessage delivered = messages.findByConversationIdOrderByIdAsc(conversationId).getLast();
         assertThat(delivered.executionId()).as("결과를 전하는 답의 실행").isNotEqualTo(root.executionId());
         assertThat(delivered.content()).as("결과를 전하는 답").isEqualTo("정리한 답\n\n" + COUPANG_LINE);
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:coupang.com");
     }
 
 
     @Test
-    @DisplayName("답을 저장한 뒤 켜져 어느 답의 범위에도 들지 않은 유지는 안내하지 않고 site_notices 에도 적지 않아, 뒤 대화에서 그 사이트를 켜면 한 번 안내한다")
+    @DisplayName("답을 저장한 뒤 켜져 어느 답의 범위에도 들지 않은 유지는 안내하지 않고 안내 기록에도 적지 않아, 뒤 대화에서 그 사이트를 켜면 한 번 안내한다")
     void outOfScopeKeepIsNotMarkedAsNotified() {
         stub().willReturn(result("run-1", "맡겼어요"));
         ChatTurn root = chat.send(dad, room(), "쿠팡 나눠 조사해 줘", "dad");
         // 답을 저장한 뒤 어느 답도 결과를 전하지 않는 실행에 유지 기록이 남았다
         keptRecords.kept(dad.id(), root.executionId(), List.of("coupang.com"));
         assertThat(answerOf(root.executionId()).content()).as("범위 밖 사이트는 붙지 않는다").isEqualTo("맡겼어요");
-        assertThat(keptJson()).as("안내하지 않은 사이트는 적지 않는다").isNull();
+        assertThat(shownNotices()).as("안내하지 않은 사이트는 적지 않는다").isEmpty();
 
         stub().willReturn(result("run-2", "주문 내역을 확인했어요"));
         keepDuringRun("coupang.com");
         ChatTurn later = chat.send(dad, room(), "쿠팡 주문 확인해 줘", "dad");
         assertThat(answerOf(later.executionId()).content()).isEqualTo("주문 내역을 확인했어요\n\n" + COUPANG_LINE);
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:coupang.com");
     }
 
 
@@ -251,12 +251,12 @@ class LoginKeepNoticeTurnTest {
         ChatMessage continued = messages.findByConversationIdOrderByIdAsc(conversationId).getLast();
         assertThat(continued.executionId()).as("이어 가는 turn 의 실행").isNotEqualTo(origin.executionId());
         assertThat(continued.content()).isEqualTo("주문 내역을 확인했어요\n\n" + COUPANG_LINE);
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:coupang.com");
     }
 
 
     @Test
-    @DisplayName("알릴 것이 없는 예약 작업 답([SILENT])에는 안내 줄을 붙이지 않고 site_notices 에도 적지 않는다")
+    @DisplayName("알릴 것이 없는 예약 작업 답([SILENT])에는 안내 줄을 붙이지 않고 안내 기록에도 적지 않는다")
     void skipsSilentScheduledAnswer() {
         stub().willReturn(result("run-1", "[SILENT]"));
         keepDuringRun("coupang.com");
@@ -266,12 +266,12 @@ class LoginKeepNoticeTurnTest {
 
         assertThat(keptRecords.keptSites(List.of(scheduled.executionId()))).as("유지를 켠 기록은 있다").containsExactly("coupang.com");
         assertThat(answerOf(scheduled.executionId()).content()).isEqualTo("[SILENT]");
-        assertThat(keptJson()).as("다음 답이 알릴 수 있게 비워 둔다").isNull();
+        assertThat(shownNotices()).as("다음 답이 알릴 수 있게 비워 둔다").isEmpty();
     }
 
 
     @Test
-    @DisplayName("먼저 살펴보기가 알림 줄로 끝나면 안내 줄을 붙이지 않고 site_notices 에도 적지 않는다")
+    @DisplayName("먼저 살펴보기가 알림 줄로 끝나면 안내 줄을 붙이지 않고 안내 기록에도 적지 않는다")
     void skipsProactiveCheckNotice() {
         Long conversationId = room();
         stub().willReturn(result("run-1", "NOTHING_NEW"));
@@ -288,12 +288,12 @@ class LoginKeepNoticeTurnTest {
                 tuple(MessageRole.SYSTEM, "새로 알릴 것이 없어요"));
         Long checkId = executions.findByUserIdOrderByIdDesc(dad.id(), PageRequest.of(0, 1)).getFirst().id();
         assertThat(keptRecords.keptSites(List.of(checkId))).as("유지를 켠 기록은 있다").containsExactly("coupang.com");
-        assertThat(keptJson()).isNull();
+        assertThat(shownNotices()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("먼저 살펴보기가 답 줄로 끝나면 답 끝에 안내 줄이 붙고 site_notices.keep 에 적힌다")
+    @DisplayName("먼저 살펴보기가 답 줄로 끝나면 답 끝에 안내 줄이 붙고 유지 안내로 적힌다")
     void appendsKeepLineToProactiveCheckAnswer() {
         Long conversationId = room();
         stub().willReturn(result("run-1", "쿠팡 배송이 늦어지고 있어요"));
@@ -305,7 +305,7 @@ class LoginKeepNoticeTurnTest {
         ChatMessage answer = messages.findByConversationIdOrderByIdAsc(conversationId).getLast();
         assertThat(answer.role()).isEqualTo(MessageRole.ASSISTANT);
         assertThat(answer.content()).isEqualTo("쿠팡 배송이 늦어지고 있어요\n\n" + COUPANG_LINE);
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:coupang.com");
     }
 
 
@@ -326,19 +326,19 @@ class LoginKeepNoticeTurnTest {
         ChatTurn turn = chat.send(dad, room(), "카카오 일정 봐 줘", "dad");
 
         assertThat(answerOf(turn.executionId()).content()).isEqualTo("카카오 일정을 확인했어요\n\n" + KAKAO_LINE);
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"kakao.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:kakao.com");
     }
 
 
     @Test
-    @DisplayName("쿠팡을 연 예약 작업 답 끝에 약관 안내 문장이 한 줄 붙고 site_notices.terms 에 적히며, 다음 예약 작업 답에는 다시 붙지 않는다")
+    @DisplayName("쿠팡을 연 예약 작업 답 끝에 약관 안내 문장이 한 줄 붙고 약관 안내로 적히며, 다음 예약 작업 답에는 다시 붙지 않는다")
     void appendsTermsLineToFirstScheduledAnswerOnly() {
         stub().willReturn(result("run-1", "쿠팡 특가를 정리했어요"));
         visitDuringRun("www.coupang.com");
         ChatTurn first = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
         });
         assertThat(answerOf(first.executionId()).content()).isEqualTo("쿠팡 특가를 정리했어요\n\n" + COUPANG_TERMS);
-        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("terms:coupang.com");
 
         stub().willReturn(result("run-2", "오늘의 쿠팡 특가예요"));
         visitDuringRun("www.coupang.com");
@@ -364,25 +364,25 @@ class LoginKeepNoticeTurnTest {
         });
 
         assertThat(answerOf(scheduled.executionId()).content()).isEqualTo("주문을 확인했어요\n\n" + COUPANG_LINE + "\n" + COUPANG_TERMS);
-        assertThat(keptJson()).isEqualTo("{\"keep\":[\"coupang.com\"],\"terms\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("keep:coupang.com", "terms:coupang.com");
     }
 
 
     @Test
-    @DisplayName("대화 답에는 Control Plane 이 약관 줄을 붙이지 않고, 비서가 답에 안내 문장을 썼을 때만 site_notices.terms 에 적으며, 그 뒤 예약 작업 답에는 붙지 않는다")
+    @DisplayName("대화 답에는 Control Plane 이 약관 줄을 붙이지 않고, 비서가 답에 안내 문장을 썼을 때만 약관 안내로 적으며, 그 뒤 예약 작업 답에는 붙지 않는다")
     void conversationAnswerRecordsTermsOnlyWhenAssistantWroteIt() {
         stub().willReturn(result("run-1", "쿠팡 검색 결과예요"));
         visitDuringRun("www.coupang.com");
         ChatTurn silent = chat.send(dad, room(), "쿠팡에서 생수 찾아 줘", "dad");
         assertThat(answerOf(silent.executionId()).content()).as("대화 답에 줄을 붙이지 않는다").isEqualTo("쿠팡 검색 결과예요");
-        assertThat(keptJson()).as("보이지 않은 안내는 적지 않는다").isNull();
+        assertThat(shownNotices()).as("보이지 않은 안내는 적지 않는다").isEmpty();
 
         String written = "쿠팡 검색 결과예요\n\n" + COUPANG_TERMS;
         stub().willReturn(result("run-2", written));
         visitDuringRun("www.coupang.com");
         ChatTurn told = chat.send(dad, room(), "쿠팡에서 생수 찾아 줘", "dad");
         assertThat(answerOf(told.executionId()).content()).as("비서가 쓴 답 그대로").isEqualTo(written);
-        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("terms:coupang.com");
 
         stub().willReturn(result("run-3", "쿠팡 특가예요"));
         visitDuringRun("www.coupang.com");
@@ -400,7 +400,7 @@ class LoginKeepNoticeTurnTest {
 
         chat.send(dad, room(), "쿠팡 조사 결과 알려 줘", "dad");
 
-        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("terms:coupang.com");
     }
 
 
@@ -415,7 +415,7 @@ class LoginKeepNoticeTurnTest {
         });
 
         assertThat(answerOf(scheduled.executionId()).content()).isEqualTo(written);
-        assertThat(keptJson()).isEqualTo("{\"terms\":[\"coupang.com\"]}");
+        assertThat(shownNotices()).containsExactly("terms:coupang.com");
     }
 
 
@@ -433,7 +433,7 @@ class LoginKeepNoticeTurnTest {
         ChatTurn silent = chat.runScheduledTurn(dad, room(), null, "예약 작업", "쿠팡 특가 알려 줘", null, event -> {
         });
         assertThat(answerOf(silent.executionId()).content()).isEqualTo("[SILENT]");
-        assertThat(keptJson()).isNull();
+        assertThat(shownNotices()).isEmpty();
     }
 
 
@@ -479,8 +479,8 @@ class LoginKeepNoticeTurnTest {
     }
 
 
-    private String keptJson() {
-        return jdbc.queryForObject("SELECT site_notices FROM app_user WHERE id = ?", String.class, dad.id());
+    private List<String> shownNotices() {
+        return jdbc.queryForList("SELECT CONCAT(LOWER(kind), ':', site) FROM user_site_notice WHERE user_id = ? ORDER BY kind, site", String.class, dad.id());
     }
 
 
