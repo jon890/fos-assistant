@@ -101,7 +101,7 @@ class ServiceConceptsInstructionsTest {
         String connectionLine = blockStartingWith(instructions, "- 외부 서비스 연결");
 
         assertThat(connectionLine)
-            .contains("목록에 없으면 공식 웹 주소를 찾고", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
+            .contains("목록에 없으면 공식 웹 주소를 찾고", "주소를 모르면 먼저 task_knowledge_read 의 site 에", "code 가 있으면 답의 첫 줄에", "공식 사이트를 확인했으면 그 주소로 service_connect", "browser_page_read",
                 "로그인 카드", "연결했다고 말하지 않는다", "그 매장의 공식 웹 주소를 먼저 묻고 답을 기다린다", "/connections")
             .doesNotContain("없다고 알리고");
     }

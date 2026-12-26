@@ -5,9 +5,9 @@ run-name: >-
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Draft PR 은 public-safe, unit, quality 만 돌고, Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돈다.
+  # Draft PR 은 public-safe, quality 만 돌고, Ready 로 바꾸면 새 실행이 경로 판정대로 모두 돈다.
   # PR 과 main push 는 빠른 검사만 돈다. 브라우저 shard 와 E2E 는 PR 에 「검사:전체」 라벨이 있을 때만 돈다.
-  # main push 는 공개 정보, unit, quality(웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
+  # main push 는 공개 정보, quality(저장소 단위 검사와 웹 빌드 포함)만 돈다. 전체 검사는 정기 실행과 수동 실행이 돈다.
   # 이미지 게시 workflow 와 운영 배포가 이 push 실행의 결과를 기다린다. 검사는 이 실행 하나만 돈다.
   # main push 는 판정 job(required)을 돌리지 않는다. 브랜치 보호는 PR 에만 걸리고, 실행의 결론은 검사 job 이 정한다.
   push:
@@ -44,7 +44,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # 경로 판정과 짧은 공개 정보 검사가 checkout을 공유한다. 필수 이름은 유지한다.
+  # 경로 판정과 짧은 공개 정보 검사, PR 크기 재기가 checkout을 공유한다. 필수 이름은 유지한다.
+  # 다른 job 이 이 결과를 기다리므로 오래 걸리는 검사를 넣지 않는다.
   changes:
     name: public-safe
     runs-on: ubuntu-latest
@@ -67,6 +68,8 @@ jobs:
       browser-related-specs: ${{ steps.related.outputs.specs }}
       browser-related-missed: ${{ steps.related.outputs.missed }}
       web-build-key: ${{ steps.web-build-key.outputs.key }}
+      pr-large: ${{ steps.size.outputs.large }}
+      pr-large-label: ${{ steps.pr-label.outputs.large }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -85,7 +88,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
-            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)"' >> "$GITHUB_OUTPUT"
+            --jq '"full=\(any(.labels[]; .name == "검사:전체"))", "draft=\(.draft)", "large=\(any(.labels[]; .name == "규모:큼"))"' >> "$GITHUB_OUTPUT"
       - name: 전체 검사 선택
         if: steps.pr-label.outputs.full == 'true'
         run: echo '현재 PR 라벨에 따라 브라우저와 E2E 를 경로별로 선택한다.'
@@ -110,6 +113,13 @@ jobs:
           set -o pipefail
           input=$(git ls-tree -r -z HEAD -- .tool-versions contracts web | sha256sum)
           echo "key=ci-web-standalone-v2-${RUNNER_OS}-${RUNNER_ARCH}-${input%% *}" >> "$GITHUB_OUTPUT"
+      # 경고 기준을 넘거나 backend 와 web 을 함께 크게 바꾸면 경고 주석만 남긴다. 재지 못해도 다른 job 을 막지 않는다.
+      # CI 가 합친 main(merge 커밋의 첫째 부모)과 비교해 이력을 더 받지 않는다.
+      - name: PR 크기와 층 경고
+        id: size
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        run: node scripts/pr/pr-size.mjs HEAD^1 HEAD
       - name: 공개 정보 검사
         env:
           DENYLIST_PATTERNS: ${{ secrets.PUBLIC_REPO_DENYLIST }}
@@ -132,6 +142,44 @@ jobs:
             printf '%s\n' '::error::공개 정보 검사에 실패했다. 비공개 값 보호를 위해 상세 출력은 생략한다.'
             exit "$status"
           fi
+
+  # 규모 라벨을 바꿔야 할 때만 돈다. 검사가 아니라 required 가 기다리지 않는다.
+  # 쓰기 토큰을 가진 이 job 은 PR 코드를 체크아웃하거나 실행하지 않는다.
+  # 포크 PR 은 크기만 재고 읽기 전용 토큰으로 라벨을 바꾸지 않는다.
+  size-label:
+    name: size-label
+    needs: changes
+    if: >-
+      ${{ !cancelled() && needs.changes.outputs.pr-large != '' &&
+      needs.changes.outputs.pr-large != needs.changes.outputs.pr-large-label &&
+      github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        # 라벨 API 가 한 번 실패해 CI 전체가 실패가 되면 버전 봇의 PR 을 머지하는 version-automerge 가 그 PR 을 건너뛴다.
+        continue-on-error: true
+        env:
+          LARGE: ${{ needs.changes.outputs.pr-large }}
+        with:
+          script: |
+            const params = { ...context.repo, issue_number: context.issue.number };
+            const label = '규모:큼';
+            const labels = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...params, per_page: 100 });
+            const present = labels.some(item => item.name === label);
+            if (process.env.LARGE === 'true' && !present) {
+              try {
+                await github.rest.issues.createLabel({ ...context.repo, name: label, color: 'd93f0b', description: '운영 코드 변경 줄이 경고 기준을 넘은 PR' });
+              } catch (error) {
+                if (error.status !== 422) throw error;
+              }
+              await github.rest.issues.addLabels({ ...params, labels: [label] });
+            } else if (process.env.LARGE === 'false' && present) {
+              await github.rest.issues.removeLabel({ ...params, name: label });
+            }
 
   # 아래 넷은 job 여럿을 재사용 workflow 하나로 묶는다. 돌지 않으면 검사 목록에 한 줄만 남는다.
   # 안의 job 이 하나라도 실패하거나 취소되면 부르는 job 의 결과도 그렇게 되고, required 는 그 결과로 판정한다.
@@ -300,103 +348,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  unit:
-    name: unit
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # actions: read 는 main push 의 비교 기준을 찾을 때 CI 실행 목록을 읽는다.
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .tool-versions
-          package-manager-cache: false
-      # 문서만 바꾼 PR 은 문서를 읽는 테스트만 돌린다. 출력이 없으면 전체를 돌린다.
-      - name: 문서만 바꿨는지 보기
-        id: docs
-        if: github.event_name == 'pull_request'
-        run: node scripts/ci/docs-only.ts HEAD^1
-      - name: 문서 테스트
-        if: steps.docs.outputs.docs-only == 'true'
-        run: node --test 'test/repo/**/*.test.ts' scripts/ci/feature-covers.test.ts
-      # spec 출력은 그대로 두고, 파일별 시간을 JUnit XML 로도 남긴다(scripts/ci/node-test-times-reporter.ts).
-      - name: 저장소 단위 테스트
-        if: steps.docs.outputs.docs-only != 'true'
-        run: >-
-          node --test --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=./scripts/ci/node-test-times-reporter.ts --test-reporter-destination="$RUNNER_TEMP/test-times-unit.xml"
-          'test/**/*.test.ts' 'scripts/**/*.test.ts' 'infra/local/**/*.test.ts'
-      - name: 테스트 시간 기록
-        if: ${{ !cancelled() && steps.docs.outputs.docs-only != 'true' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: test-times-unit-attempt-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/test-times-unit.xml
-          if-no-files-found: ignore
-          retention-days: 7
-      # 사용자 브라우저 이미지의 시작 스크립트와 CDP 중계다. 프로필 잠금 테스트는 runner 의 perl 을 쓴다.
-      - name: 브라우저 이미지 단위 테스트
-        if: steps.docs.outputs.docs-only != 'true'
-        run: |
-          npm ci --prefix browser-image --omit=dev --ignore-scripts
-          node --test 'browser-image/**/*.test.ts'
-      - name: 마이그레이션 버전 검사
-        env:
-          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 CI 가 마지막으로 통과한 main, 정기 실행은 현재 main 과 비교한다.
-          # 이벤트의 base.sha 는 그 뒤 main 에 들어온 커밋을 빠뜨릴 수 있어 쓰지 않는다.
-          MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before || github.sha }}
-          PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ -n "$PUSH_BEFORE" ]; then
-            MIGRATION_BASE="$(node scripts/ci/push-base.ts "$PUSH_BEFORE")"
-          fi
-          node scripts/checks/check-migration-versions.mjs "$MIGRATION_BASE"
-      # 설치되는 파일을 바꾼 저장소 플러그인이 바뀐 점 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(connectors/README.md 의 「버전과 바뀐 점」).
-      # plugin-version 브랜치의 봇 PR 은 같은 base 의 apply 결과와 같은지 본다.
-      # 기준은 CI 가 체크아웃한 merge 커밋의 첫째 부모(합친 main)다. 이벤트의 base.sha 는 낡을 수 있어,
-      # 그 뒤 main 에 들어온 버전 PR 의 변경이 이 PR 의 변경으로 잡힌다.
-      - name: 플러그인 버전 조각 검사
-        if: github.event_name == 'pull_request'
-        env:
-          PLUGIN_BASE: HEAD^1
-          PLUGIN_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PLUGIN_AUTHOR: ${{ github.event.pull_request.user.login }}
-          # 계약 버전 봇과 같은 App 이 연다. 비어 있으면 plugin-version 브랜치는 통과하지 못한다.
-          PLUGIN_BOT: ${{ vars.CONTRACT_BOT_LOGIN }}
-        run: node scripts/checks/check-plugin-versions.ts "$PLUGIN_BASE" --head-ref "$PLUGIN_HEAD_REF" --author "$PLUGIN_AUTHOR" --bot "$PLUGIN_BOT"
-      - name: 기능 문서 covers 검사
-        if: github.event_name == 'pull_request'
-        env:
-          FEATURE_BASE: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/ci/check-feature-covers.mjs "$FEATURE_BASE"
-      # 계약을 바꾼 PR 이 변경 조각을 더했는지, 버전을 직접 올리지 않았는지 본다(contracts/README.md).
-      - name: 계약 변경 조각 검사
-        if: github.event_name == 'pull_request'
-        env:
-          # 플러그인 버전 검사와 같은 까닭으로 merge 커밋의 첫째 부모(합친 main)와 비교한다.
-          CONTRACT_BASE: HEAD^1
-          CONTRACT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          CONTRACT_AUTHOR: ${{ github.event.pull_request.user.login }}
-          # 비어 있으면 contract-version 브랜치는 통과하지 못한다. 값은 사람 할 일(design.md)이 정한다.
-          CONTRACT_BOT: ${{ vars.CONTRACT_BOT_LOGIN }}
-        run: node scripts/contracts/changes.ts check --base "$CONTRACT_BASE" --head HEAD --head-ref "$CONTRACT_HEAD_REF" --author "$CONTRACT_AUTHOR" --bot "$CONTRACT_BOT"
-
+  # 저장소 단위 검사는 경로와 상관없이 언제나 돈다. 그래서 이 job 은 건너뛰지 않고, 앞의 판정이 실패해도 그 검사는 돌린다.
+  # 품질과 웹 검사는 바뀐 경로에 따라 함께 돈다. 무엇을 돌리는지는 scripts/ci/quality-checks.ts 가 갖는다.
   quality:
     name: quality
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # actions: read 는 main push 의 비교 기준을 찾을 때 CI 실행 목록을 읽는다.
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      web-result: ${{ steps.web-tests.outcome }}
+      # 웹 검사를 고르지 않았거나 시작하지 못했으면 skipped 다.
+      web-result: ${{ steps.checks.outputs.web || 'skipped' }}
     steps:
       - name: 변경 판정 확인
         env:
@@ -407,13 +373,12 @@ jobs:
           test "$CHANGES_RESULT" = success
           test "$SHOULD_RUN" = true || test "$SHOULD_RUN" = false
           test "$WEB_RUN" = true || test "$WEB_RUN" = false
-      # 바뀐 파일만 검사하는 도구(Spotless, OpenRewrite)가 origin/main 이력을 쓴다. 깊이를 제한하지 않고 모두 받는다.
+      # 바뀐 파일만 검사하는 도구(Spotless, OpenRewrite)가 origin/main 이력을, 조각과 버전 검사가 비교 기준을 쓴다. 깊이를 제한하지 않고 모두 받는다.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        if: ${{ !cancelled() }}
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: 문서 길이 알림
-        run: node scripts/checks/check-doc-length.mjs
       # 화면 소스만 고친 PR은 로컬 빠른 검사처럼 Java 준비와 검사만 뺀다. 판정이 없으면 모두 돌린다.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
@@ -430,38 +395,23 @@ jobs:
         working-directory: backend
         run: ./gradlew resolveCiDependencies
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+        id: pnpm
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
         with:
           package_json_file: web/package.json
+      # 의존을 설치하지 않는 PR 에서도 저장소 단위 검사가 이 Node 로 돈다. pnpm 이 없으면 캐시를 쓰지 않는다.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
+        if: ${{ !cancelled() }}
         with:
           node-version-file: .tool-versions
-          cache: pnpm
+          package-manager-cache: false
+          cache: ${{ steps.pnpm.outcome == 'success' && 'pnpm' || '' }}
           cache-dependency-path: web/pnpm-lock.yaml
-      # 포맷 위반을 넣어 Gradle 을 일부러 실패시키는 테스트다. setup-gradle 은 실패한 빌드가 하나라도 있으면 저장 전 청소를 건너뛰어,
-      # 쓰지 않는 빌드 결과까지 push 마다 다시 저장했다(2026-12-24, 826MB). 이 테스트의 결과만 집계에서 뺀다.
-      - run: node test/spotless-jdt.test.ts
-        if: needs.changes.outputs.quality == 'true' && needs.changes.outputs.gradle-quality != 'false'
-        env:
-          GRADLE_ACTIONS_SKIP_BUILD_RESULT_CAPTURE: "true"
+      - name: 문서 길이 알림
+        run: node scripts/checks/check-doc-length.mjs
       - run: cd web && pnpm install --frozen-lockfile
         id: install
         if: needs.changes.outputs.quality == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.js-quality == 'true'
-      # 검사 대상이 바뀌면 Gradle 검사 없이도 저장소 전체 lint 와 포맷을 본다.
-      # quality 판정이 true 면 아래 quality.ts check 가 같은 검사를 돌린다.
-      - name: lint 와 포맷
-        if: needs.changes.outputs.quality != 'true' && needs.changes.outputs.js-quality == 'true'
-        run: |
-          pnpm --dir web lint
-          pnpm --dir web format:check
-      # 경고도 실패로 본다. 예외는 contracts/.redocly.lint-ignore.yaml 에 까닭과 함께 있다.
-      - name: 계약 lint
-        if: needs.changes.outputs.quality == 'true'
-        working-directory: web
-        run: pnpm contracts:lint
-      - run: node scripts/checks/quality.ts check ${{ needs.changes.outputs.gradle-quality == 'false' && '--skip-backend' || '' }}
-        if: needs.changes.outputs.quality == 'true'
       - name: 웹 standalone 빌드 읽기
         id: web-build
         if: ${{ !cancelled() && needs.changes.outputs.web == 'true' && steps.install.outcome == 'success' }}
@@ -470,40 +420,68 @@ jobs:
         with:
           path: web/.next/standalone
           key: ${{ needs.changes.outputs.web-build-key }}
-      # quality와 웹 검사가 pnpm 설치와 캐시를 공유한다. 웹 단계의 결과를 web 판정에 전달한다.
-      - name: 웹 테스트와 타입 검사, 빌드
-        id: web-tests
-        if: ${{ !cancelled() && needs.changes.outputs.web == 'true' && steps.install.outcome == 'success' }}
-        working-directory: web
+      # 문서만 바꾼 PR 은 문서를 읽는 테스트만 돌린다. 출력이 없으면 전체를 돌린다.
+      - name: 문서만 바꿨는지 보기
+        id: docs
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: node scripts/ci/docs-only.ts HEAD^1
+      # 토큰은 이 단계만 쓴다. 아래 검사는 저장소의 테스트와 빌드를 돌리므로 넘기지 않는다.
+      - name: 마이그레이션 비교 기준
+        id: migration
+        if: ${{ !cancelled() }}
         env:
-          WEB_BUILD_CACHED: ${{ steps.web-build.outputs.cache-hit }}
-          AUTH_SECRET: build-time-placeholder
-          ASSISTANT_JWT_SECRET: build-time-placeholder
-          CONTROL_PLANE_BASE_URL: http://build-time-placeholder
-          AUTH_GOOGLE_ID: build-time-placeholder
-          AUTH_GOOGLE_SECRET: build-time-placeholder
-          # test:node 가 이 값을 node --test 앞에 넣는다. 파일별 시간을 JUnit XML 로도 남긴다.
-          NODE_TEST_REPORTER_ARGS: >-
-            --test-reporter=spec --test-reporter-destination=stdout
-            --test-reporter=../scripts/ci/node-test-times-reporter.ts --test-reporter-destination=${{ runner.temp }}/test-times-web.xml
+          # PR 은 CI 가 합친 main(merge 커밋의 첫째 부모), push 는 CI 가 마지막으로 통과한 main, 정기 실행은 현재 main 과 비교한다.
+          # 이벤트의 base.sha 는 그 뒤 main 에 들어온 커밋을 빠뜨릴 수 있어 쓰지 않는다.
+          MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before || github.sha }}
+          PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pnpm test:node
-          pnpm typecheck
-          if [ "$WEB_BUILD_CACHED" != true ]; then
-            node test/browser/web-server.ts --build-only
+          if [ -n "$PUSH_BEFORE" ]; then
+            MIGRATION_BASE="$(node scripts/ci/push-base.ts "$PUSH_BEFORE")"
           fi
+          echo "base=$MIGRATION_BASE" >> "$GITHUB_OUTPUT"
+      # 저장소 단위 검사, 품질 검사, 웹 검사를 동시에 돌린다. 차례로 돌리면 옮겨 온 저장소 단위 검사만큼 길어진다.
+      - name: 저장소와 품질, 웹 검사
+        id: checks
+        if: ${{ !cancelled() }}
+        env:
+          DOCS_ONLY: ${{ steps.docs.outputs.docs-only }}
+          MIGRATION_BASE: ${{ steps.migration.outputs.base }}
+          FEATURE_BASE: ${{ github.event.pull_request.base.sha }}
+          # 기준은 CI 가 체크아웃한 merge 커밋의 첫째 부모(합친 main)다. 이벤트의 base.sha 는 낡을 수 있어,
+          # 그 뒤 main 에 들어온 버전 PR 의 변경이 이 PR 의 변경으로 잡힌다.
+          FRAGMENT_BASE: HEAD^1
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          # 계약과 플러그인의 버전 PR 을 여는 App 이다. 비어 있으면 contract-version, plugin-version 브랜치는 통과하지 못한다.
+          VERSION_BOT: ${{ vars.CONTRACT_BOT_LOGIN }}
+          RUN_QUALITY: ${{ steps.install.outcome == 'success' && needs.changes.outputs.quality == 'true' }}
+          RUN_JS_QUALITY: ${{ steps.install.outcome == 'success' && needs.changes.outputs.js-quality == 'true' }}
+          RUN_WEB: ${{ steps.install.outcome == 'success' && needs.changes.outputs.web == 'true' }}
+          RUN_GRADLE: ${{ needs.changes.outputs.gradle-quality }}
+          WEB_BUILD_CACHED: ${{ steps.web-build.outputs.cache-hit }}
+        run: node scripts/ci/quality-checks.ts
       # 정기 실행에서만 저장해 push 와 PR 마다 Chromium 등 다른 캐시를 밀어내는 일을 줄인다.
       - name: 웹 standalone 빌드 저장
         if: >-
-          steps.web-tests.outcome == 'success' && steps.web-build.outputs.cache-hit != 'true'
+          steps.checks.outputs.web == 'success' && steps.web-build.outputs.cache-hit != 'true'
           && github.event_name == 'schedule'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         continue-on-error: true
         with:
           path: web/.next/standalone
           key: ${{ needs.changes.outputs.web-build-key }}
-      - name: 테스트 시간 기록
-        if: ${{ !cancelled() && steps.web-tests.outcome != 'skipped' }}
+      - name: 저장소 테스트 시간 기록
+        if: ${{ !cancelled() && steps.docs.outputs.docs-only != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-times-unit-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-times-unit.xml
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: 웹 테스트 시간 기록
+        if: ${{ !cancelled() && steps.checks.outputs.web != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -526,7 +504,6 @@ jobs:
     name: ${{ needs.changes.outputs.light == 'true' && 'draft-checks' || 'required' }}
     needs:
       - changes
-      - unit
       - quality
       - backend
       - hermes
