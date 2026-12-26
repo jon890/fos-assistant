@@ -319,6 +319,7 @@ test("모듈로 나눈 backend 테스트는 브라우저 잡을 타지 않고 �
   for (const file of [
     "backend/shared/src/test/java/A.java",
     "backend/crypto/src/test/java/A.java",
+    "backend/user/src/test/java/A.java",
     "backend/core/src/test/java/A.java",
     "backend/admin/src/test/java/A.java",
     "backend/app/src/test/java/A.java",

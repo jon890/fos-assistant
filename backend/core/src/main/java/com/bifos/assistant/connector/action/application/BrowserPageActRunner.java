@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
-import com.bifos.assistant.orchestration.domain.BrowserTurnKeys;
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
@@ -14,7 +14,7 @@ import com.bifos.assistant.connector.action.application.port.ControlPlaneActionR
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
-import com.bifos.assistant.orchestration.application.RunWorkLogs;
+import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;

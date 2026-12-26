@@ -9,6 +9,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -162,8 +163,9 @@ public class ConnectorAction {
     private String dedupeKey;
 
     /** 승인 줄만 채운다. hook 이 보낸 글자 그대로다. */
+    @Convert(converter = StoredActionBodyConverter.class)
     @Column(name = "args_json", columnDefinition = "MEDIUMTEXT")
-    private String storedArgsJson;
+    private StoredActionBody storedArgsJson;
 
     @Column(name = "args_key_id")
     private Long argsKeyId;
@@ -494,13 +496,18 @@ public class ConnectorAction {
             return BODY_ERASED;
         }
         if (argsKeyId == null) {
-            return storedArgsJson;
+            return storedArgsText();
         }
         if (plainArgs == null) {
-            String opened = opener == null ? null : opener.open(this, "args_json", argsKeyId, storedArgsJson);
+            String opened = opener == null ? null : opener.open(this, "args_json", argsKeyId, storedArgsText());
             plainArgs = opened == null ? UNREADABLE_ARGS : opened;
         }
         return plainArgs;
+    }
+
+
+    private String storedArgsText() {
+        return storedArgsJson == null ? null : storedArgsJson.text();
     }
 
 
@@ -545,7 +552,7 @@ public class ConnectorAction {
 
     /** key가 null이면 암호화를 쓰지 않은 저장이다. 푼 글은 저장할 때마다 버린다. */
     public void sealArgs(String stored, Long keyId) {
-        this.storedArgsJson = stored;
+        this.storedArgsJson = StoredActionBody.of(stored);
         this.argsKeyId = keyId;
         this.plainArgs = null;
     }

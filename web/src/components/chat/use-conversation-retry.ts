@@ -26,7 +26,8 @@ type Context = Pick<
   | "sentTurnToken"
   | "setSending"
   | "setError"
-  | "setTurnError"
+  | "reportTurnError"
+  | "clearTurnFailure"
   | "setUnknownSkill"
   | "setActivity"
   | "setLiveExpanded"
@@ -44,7 +45,10 @@ type Context = Pick<
     ConversationHistory,
     "refreshMessages" | "refreshAround" | "settleInterruptedStream"
   > &
-  Pick<ConversationEvents, "consumeTurnStream" | "finishSentTurn">;
+  Pick<
+    ConversationEvents,
+    "consumeTurnStream" | "readFinishedTurn" | "finishSentTurn"
+  >;
 
 export function useConversationRetry({
   sending,
@@ -53,7 +57,8 @@ export function useConversationRetry({
   sentTurnToken,
   setSending,
   setError,
-  setTurnError,
+  reportTurnError,
+  clearTurnFailure,
   setUnknownSkill,
   setActivity,
   setLiveExpanded,
@@ -69,6 +74,7 @@ export function useConversationRetry({
   refreshMessages,
   refreshAround,
   consumeTurnStream,
+  readFinishedTurn,
   settleInterruptedStream,
   finishSentTurn,
 }: Context) {
@@ -82,6 +88,11 @@ export function useConversationRetry({
     const answer = createPendingAnswer(setTurns, pendingId);
     const stream = newTurnStreamState();
     const savedBefore = savedIdsOf(turns);
+    /** 다시 시도하는 질문이다. 실행이 시작하기 전에 실패하면 이 질문 뒤의 답으로 이어졌는지 본다. */
+    const questionId = turns.findLast(
+      (turn): turn is Turn & { id: number } =>
+        turn.role === "USER" && typeof turn.id === "number",
+    )?.id;
     /** 스트림이 끊겨 보는 창으로 넘어갔다. 보기가 입력창을 풀므로 끝낼 때 풀지 않는다. */
     let handedOff = false;
     /** 끊긴 turn 을 판단하며 이력을 이미 다시 읽었다. 실패 처리에서 한 번 더 읽지 않는다. */
@@ -89,7 +100,7 @@ export function useConversationRetry({
     sentTurnToken.current = pendingId;
     setSending(true);
     setError(null);
-    setTurnError(null);
+    clearTurnFailure();
     setUnknownSkill(null);
     setActivity(emptyActivity(Date.now()));
     setLiveExpanded(false);
@@ -116,23 +127,22 @@ export function useConversationRetry({
             setTurns((previous) =>
               previous.filter((turn) => turn.id !== pendingId),
             );
-            setTurnError(
+            reportTurnError(
               describeError(
                 event.code ?? "INTERNAL_ERROR",
                 event.message ?? "요청을 처리하지 못했어요.",
               ),
+              { executionId: currentExecutionId.current, questionId },
             );
             if (event.code === "MESSAGE_NOT_LATEST")
-              await refreshMessages(conversationId, version);
+              await readFinishedTurn(conversationId, version);
           },
           onDone: async (event) => {
+            // 받은 답은 이력이 저장된 줄로 바꿀 때까지 둔다. 이력을 읽지 못해도 답은 성공했으므로 오류로 끝내지 않는다.
             await answer.finish();
-            setTurns((previous) =>
-              previous.filter((turn) => turn.id !== pendingId),
-            );
             await Promise.all([
               refresh(),
-              refreshMessages(event.conversationId!, version),
+              readFinishedTurn(event.conversationId!, version),
             ]);
           },
         });
@@ -165,8 +175,9 @@ export function useConversationRetry({
         setActivity(
           (previous) => previous && failActivity(previous, Date.now()),
         );
-        setTurnError(
+        reportTurnError(
           reason instanceof Error ? reason.message : "다시 시도하지 못했어요.",
+          { executionId: currentExecutionId.current, questionId, historyRead },
         );
         if (!historyRead)
           await refreshMessages(conversationId, version).catch(() => {});
@@ -202,7 +213,7 @@ export function useConversationRetry({
     setDeliveryRetrying(true);
     setSending(true);
     setError(null);
-    setTurnError(null);
+    clearTurnFailure();
     setUnknownSkill(null);
     setActivity(emptyActivity(Date.now()));
     setLiveExpanded(false);
@@ -248,22 +259,21 @@ export function useConversationRetry({
             setTurns((previous) =>
               previous.filter((turn) => turn.id !== pendingId),
             );
-            setTurnError(
+            reportTurnError(
               describeError(
                 event.code ?? "INTERNAL_ERROR",
                 event.message ?? "요청을 처리하지 못했어요.",
               ),
+              { executionId: currentExecutionId.current },
             );
-            await refreshMessages(conversationId, version);
+            await readFinishedTurn(conversationId, version);
           },
           onDone: async (event) => {
+            // 받은 답은 이력이 저장된 줄로 바꿀 때까지 둔다. 이력을 읽지 못해도 답은 성공했으므로 오류로 끝내지 않는다.
             await answer.finish();
-            setTurns((previous) =>
-              previous.filter((turn) => turn.id !== pendingId),
-            );
             await Promise.all([
               refresh(),
-              refreshMessages(event.conversationId!, version),
+              readFinishedTurn(event.conversationId!, version),
             ]);
           },
         });
@@ -296,10 +306,11 @@ export function useConversationRetry({
         setActivity(
           (previous) => previous && failActivity(previous, Date.now()),
         );
-        setTurnError(
+        reportTurnError(
           reason instanceof Error
             ? reason.message
             : "결과를 다시 전달하지 못했어요.",
+          { executionId: currentExecutionId.current, historyRead },
         );
         if (!historyRead)
           await refreshMessages(conversationId, version).catch(() => {});

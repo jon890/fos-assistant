@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp.application.port;
 
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.BiFunction;
 
 /**
  * 대화에서 부탁한 사이트 연결을 한다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」). 연결 동작 줄과 넘기기는
@@ -42,9 +44,10 @@ public interface ServiceConnectRequests {
      *
      * @param then 연결과 함께 부탁한 일이 있는가
      * @param start 꺼진 브라우저를 켜도 되는 실행인가
+     * @param shownCode 새 카드를 띄우기 직전에 탭과 사이트를 받아 그 화면에 뜬 코드를 읽는다. 카드를 띄웠고 코드가 있으면 돌려주는 표의 {@code code} 에 넣는다
      * @throws com.bifos.assistant.shared.error.ApiException 브라우저를 켤 수 없거나 사람이 쥐고 있다
      */
-    Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start);
+    Map<String, Object> connect(CurrentUser user, Long originExecutionId, String url, boolean then, boolean start, BiFunction<String, String, Optional<String>> shownCode);
 
 
     /**

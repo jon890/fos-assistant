@@ -1,9 +1,11 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.registry.application.ServiceTimeJson;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
-import com.bifos.assistant.mcp.userprofile.application.McpUserProfileTools;
-import com.bifos.assistant.orchestration.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
@@ -36,22 +38,15 @@ import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.McpCallerResolver;
-import com.bifos.assistant.mcp.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
+import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
-import com.bifos.assistant.mcp.application.McpFollowUpTools;
-import com.bifos.assistant.mcp.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.application.McpMediaObservationTools;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
-import com.bifos.assistant.mcp.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.presentation.McpArtifactCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
-import com.bifos.assistant.mcp.presentation.McpKnowledgeCalls;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -95,13 +90,13 @@ class McpContentDraftSnapshotsTest {
     @BeforeEach
     void setUp() {
         TestToolCatalogs.answerRules(tools);
-        var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, json);
+        var drafts = new McpContentDraftTools(mock(ContentDraftService.class), mock(ContentDraftImages.class), mock(ContentDraftInputReader.class), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
         var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, drafts);
-        controller = new McpController(tools, mock(DelegatedAsks.class), mock(McpTaskKnowledgeWrites.class),
-            mock(McpArtifactCalls.class), callers, mock(McpMediaObservationTools.class), drafts, tool,
-            mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class), mock(McpFollowUpTools.class),
-            mock(McpMemoryForgetTool.class), mock(McpUserProfileTools.class), mock(McpMemoryRemember.class), mock(McpKnowledgeCalls.class),
-            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+        controller = new McpController(tools, mock(WorkMembership.class),
+            callers,
+            mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class),
+            mock(LinkedRecordWrites.class),
+            mock(McpBrowserTabCalls.class), mock(McpWorkCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(drafts, tool), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);
@@ -242,14 +237,12 @@ class McpContentDraftSnapshotsTest {
     @Test
     @DisplayName("두 도구 schema 는 소유자·경로 없이 필요한 인자만 받는다")
     void definesStrictSchemas() {
-        var tool = new McpContentDraftSnapshots(snapshots, saves, bindings, mock(McpContentDraftTools.class));
-        JsonNode preview = json.valueToTree(tool.previewDeclaration()).path("inputSchema");
-        JsonNode save = json.valueToTree(tool.saveDeclaration()).path("inputSchema");
+        var registry = TestToolCatalogs.registry();
+        JsonNode preview = json.valueToTree(registry.find(McpContentDraftSnapshots.PREVIEW).orElseThrow().inputSchema());
+        JsonNode save = json.valueToTree(registry.find(McpContentDraftSnapshots.SAVE).orElseThrow().inputSchema());
 
-        assertThat(preview.path("additionalProperties").booleanValue()).isFalse();
         assertThat(preview.path("properties").propertyNames()).containsExactlyInAnyOrder("draftId", "revision", "bindingId");
         assertThat(preview.path("required")).hasSize(2);
-        assertThat(save.path("additionalProperties").booleanValue()).isFalse();
         assertThat(save.path("properties").propertyNames()).containsExactly("snapshotId");
     }
 

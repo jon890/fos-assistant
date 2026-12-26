@@ -45,6 +45,8 @@ type Context = Pick<
   | "setExpandedOnDone"
   | "liveExpandedRef"
   | "setPanelTarget"
+  | "clearTurnFailure"
+  | "settleHistoryRead"
 > &
   Pick<ConversationSessionProps, "onConversationIdChange" | "agentCode">;
 
@@ -70,6 +72,8 @@ export function useConversationHistory({
   setExpandedOnDone,
   liveExpandedRef,
   setPanelTarget,
+  clearTurnFailure,
+  settleHistoryRead,
   onConversationIdChange,
   agentCode,
 }: Context) {
@@ -128,6 +132,7 @@ export function useConversationHistory({
       ? Date.parse(running.startedAt)
       : Date.now();
     setSending(true);
+    clearTurnFailure();
     setStopRequested(false);
     currentExecutionIdRef.current = running.executionId;
     setExecutionId(running.executionId);
@@ -309,7 +314,14 @@ export function useConversationHistory({
     const page = await readMessagePage(id, null);
     if (selectionVersion.current !== version) return page.messages;
     return applyMessagePage(
-      { setTurns, turnsRef, setPages, tailLow, setTailStart },
+      {
+        setTurns,
+        turnsRef,
+        setPages,
+        tailLow,
+        setTailStart,
+        settleHistoryRead,
+      },
       page,
       null,
     );
@@ -324,7 +336,14 @@ export function useConversationHistory({
     const page = await readMessagePage(id, { around: messageId });
     if (selectionVersion.current !== version) return;
     applyMessagePage(
-      { setTurns, turnsRef, setPages, tailLow, setTailStart },
+      {
+        setTurns,
+        turnsRef,
+        setPages,
+        tailLow,
+        setTailStart,
+        settleHistoryRead,
+      },
       page,
       {
         around: messageId,

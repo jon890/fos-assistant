@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import com.fasterxml.jackson.annotation.JsonValue;
 import org.jspecify.annotations.Nullable;
@@ -18,10 +19,12 @@ import com.bifos.assistant.mcp.registry.domain.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 도구를 등록하는 규칙과, 인자 record 하나로 만드는 스키마와 인자 검사가 어긋나지 않는지 확인한다(ADR-20261225 / mcp-tool-registry). */
@@ -131,13 +134,101 @@ class McpToolRegistryTest {
     @DisplayName("하나만 받는 칸들은 스키마의 oneOf 로 나오고, 둘 다 주거나 하나도 주지 않으면 인자 오류다")
     void acceptsExactlyOneOf() {
         assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(EitherArguments.class)))).isEqualTo(JSON.readTree("""
-            {"type": "object", "required": [], "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
+            {"type": "object", "properties": {"site": {"type": "string"}, "topic": {"type": "string"}},
              "oneOf": [{"required": ["site"]}, {"required": ["topic"]}]}"""));
         assertThat(ToolArguments.read(EitherArguments.class, JSON.readTree("{\"site\": \"가\", \"topic\": null}"))).isEqualTo(new EitherArguments("가", null));
         for (String rejected : List.of("{}", "{\"site\": \"가\", \"topic\": \"나\"}")) {
             assertThatThrownBy(() -> ToolArguments.read(EitherArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
         }
         assertThatThrownBy(() -> ToolArguments.schemaOf(WrongChoice.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("ToolOneOf");
+    }
+
+
+    @Test
+    @DisplayName("함께 주는 칸의 묶음은 한 묶음만 온전히 받고, 다른 묶음의 칸이 하나라도 섞이면 인자 오류다")
+    void acceptsExactlyOneGroup() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(GroupArguments.class))).path("oneOf")).isEqualTo(JSON.readTree("""
+            [{"required": ["fresh"], "not": {"anyOf": [{"required": ["old"]}, {"required": ["revision"]}]}},
+             {"required": ["old", "revision"], "not": {"required": ["fresh"]}}]"""));
+        assertThat(ToolArguments.read(GroupArguments.class, JSON.readTree("{\"old\": \"가\", \"revision\": 1}"))).isEqualTo(new GroupArguments(null, "가", 1L));
+        for (String rejected : List.of("{}", "{\"old\": \"가\"}", "{\"fresh\": \"가\", \"revision\": 1}", "{\"fresh\": \"가\", \"old\": \"나\", \"revision\": 1}")) {
+            assertThatThrownBy(() -> ToolArguments.read(GroupArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("정규식과 최댓값, UUID, 파일에 둔 본문 스키마가 목록에 나오고 어긋난 값은 인자 오류다")
+    void limitsPatternMaximumUuidAndBody() {
+        UUID id = UUID.fromString("0f0e0d0c-0b0a-4908-8706-050403020100");
+        JsonNode properties = JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(StrictArguments.class))).path("properties");
+        assertThat(properties).isEqualTo(JSON.readTree("""
+            {"asset": {"type": "string", "pattern": "^[1-9]+$"}, "id": {"type": "string", "format": "uuid"},
+             "limit": {"type": ["integer", "null"], "minimum": 1, "maximum": 30}, "page": {"type": "integer"},
+             "note": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}}"""));
+
+        String valid = "{\"asset\": \"12\", \"id\": \"" + id + "\", \"limit\": null, \"note\": {\"text\": \"가\"}}";
+        assertThat(ToolArguments.read(StrictArguments.class, JSON.readTree(valid)))
+            .isEqualTo(new StrictArguments("12", id, null, null, JSON.readTree("{\"text\": \"가\"}")));
+        for (String rejected : List.of(valid.replace("\"12\"", "\"12 \""), valid.replace("\"12\"", "\"12\\n\""), valid.replace(id.toString(), "1-1-1-1-1"),
+            valid.replace("\"limit\": null", "\"limit\": 31"), valid.replace("\"limit\"", "\"page\""), valid.replace("{\"text\": \"가\"}", "null"))) {
+            assertThatThrownBy(() -> ToolArguments.read(StrictArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("인자 전체를 받는 record 는 파일의 스키마를 그대로 알리고, null 을 준 칸도 받은 그대로 갖는다")
+    void passesWholeBody() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(BodyArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}"""));
+        JsonNode given = JSON.readTree("{\"text\": null}");
+        assertThat(ToolArguments.read(BodyArguments.class, given)).isEqualTo(new BodyArguments(given));
+        assertThatThrownBy(() -> ToolArguments.read(BodyArguments.class, JSON.readTree("[]"))).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> ToolArguments.schemaOf(WrongBody.class)).isInstanceOf(IllegalStateException.class).hasMessageContaining("JsonNode 칸 하나만");
+    }
+
+
+    @Test
+    @DisplayName("목록의 최소 개수와 중복 금지가 스키마와 검사에 함께 걸리고, 숨긴 옛 칸은 스키마에 없지만 받는다")
+    void limitsListAndAcceptsHiddenField() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(ListArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["ids"],
+             "properties": {"ids": {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 2, "uniqueItems": true}}}"""));
+
+        assertThat(ToolArguments.read(ListArguments.class, JSON.readTree("{\"ids\": [1, 2], \"old\": true}"))).isEqualTo(new ListArguments(List.of(1L, 2L), true));
+        for (String rejected : List.of("{\"ids\": []}", "{\"ids\": [1, 1]}", "{\"ids\": [1, 2, 3]}", "{\"ids\": [1], \"old\": 3}")) {
+            assertThatThrownBy(() -> ToolArguments.read(ListArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("글의 목록에 준 길이 한도는 항목마다 스키마와 검사에 걸리고, 빈 항목과 글이 아닌 항목은 인자 오류다")
+    void limitsEachTextItem() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(TextListArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object", "required": ["refs"],
+             "properties": {"refs": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 3}}}}"""));
+
+        assertThat(ToolArguments.read(TextListArguments.class, JSON.readTree("{\"refs\": [\"가나다\", \" 라 \"]}"))).isEqualTo(new TextListArguments(List.of("가나다", "라")));
+        for (String rejected : List.of("{\"refs\": [\"가나다라\"]}", "{\"refs\": [\" \"]}", "{\"refs\": [3]}", "{\"refs\": [null]}")) {
+            assertThatThrownBy(() -> ToolArguments.read(TextListArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("기본값이 있는 칸은 필수가 아니라 required 에 없고 스키마에 default 로 나오며, 주지 않으면 그 값을 쓰고 null 은 거절한다")
+    void fillsDefault() {
+        assertThat(JSON.readTree(JSON.writeValueAsString(ToolArguments.schemaOf(DefaultArguments.class)))).isEqualTo(JSON.readTree("""
+            {"type": "object",
+             "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10}}}"""));
+
+        assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{}"))).isEqualTo(new DefaultArguments(10));
+        assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": 3}"))).isEqualTo(new DefaultArguments(3));
+        for (String rejected : List.of("{\"limit\": null}", "{\"limit\": 51}")) {
+            assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        }
     }
 
 
@@ -189,6 +280,32 @@ class McpToolRegistryTest {
 
     @ToolOneOf({"site", "topic"})
     private record EitherArguments(@Nullable String site, @Nullable String topic) {
+    }
+
+    @ToolOneOf(groups = {@ToolOneOf.Group("fresh"), @ToolOneOf.Group({"old", "revision"})})
+    private record GroupArguments(@Nullable String fresh, @Nullable String old, @Nullable Long revision) {
+    }
+
+    private record StrictArguments(@ToolField(pattern = "^[1-9]+$") String asset, UUID id,
+        @ToolField(min = 1, max = 30, nulls = ToolField.Nulls.SHOWN) @Nullable Integer limit,
+        @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Long page, @ToolField(schema = "sample_note") JsonNode note) {
+    }
+
+    private record DefaultArguments(@ToolField(min = 1, max = 50, defaults = "10") int limit) {
+    }
+
+    private record TextListArguments(@ToolField(minLength = 1, maxLength = 3) List<String> refs) {
+    }
+
+    private record ListArguments(@ToolField(minItems = 1, maxItems = 2, uniqueItems = true) List<Long> ids, @ToolField(hidden = true) @Nullable Boolean old) {
+    }
+
+    @ToolBody("sample_note")
+    private record BodyArguments(JsonNode body) {
+    }
+
+    @ToolBody("sample_note")
+    private record WrongBody(JsonNode body, String more) {
     }
 
     /** 하나만 받는 칸이 필수다. */

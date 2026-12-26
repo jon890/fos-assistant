@@ -118,6 +118,7 @@ test("운영 코드에 특정 서비스의 이름이 없다", () => {
   const files = trackedWorktreeFiles(ROOT, [
     "backend/shared/src/main",
     "backend/crypto/src/main",
+    "backend/user/src/main",
     "backend/core/src/main",
     "backend/admin/src/main",
     "backend/app/src/main",

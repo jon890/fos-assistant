@@ -1,10 +1,5 @@
 package com.bifos.assistant.proactive.check.application;
 
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.EVENT_OPENING;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NO_RECENT_REPORTED;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.NO_RECENT_SUGGESTIONS;
-import static com.bifos.assistant.proactive.check.application.ProactiveCheckRun.OPENING;
-
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.context.application.dto.InstructionScope;
@@ -15,6 +10,7 @@ import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
+import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
@@ -25,8 +21,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -37,9 +31,15 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** 변화 신호와 기억에서 꺼낸 최근 일, 그 사용자와 에이전트의 최근 제안과 최근 보고가 알린 것, 그 사용자의 열린 할 일을 살펴보기 입력으로 조립한다. */
+/**
+ * 변화 신호와 기억에서 꺼낸 최근 일, 그 사용자와 에이전트의 최근 제안과 최근 보고가 알린 것, 그 사용자의 열린 할 일을 살펴보기 입력으로 조립한다.
+ *
+ * <p>모델이 읽는 시각과 날짜는 모두 {@link CheckNow} 의 서비스 시간대로 적는다. 기간과 경계는 {@link Instant} 로 견준다.
+ */
 class ProactiveCheckInput {
     private static final String UNKNOWN = "모름";
+    private static final String NO_RECENT_REPORTED = "최근 보고에서 알린 것이 없다.";
+    private static final String NO_RECENT_SUGGESTIONS = "최근 제안이 없다.";
     private static final String NO_OPEN_FOLLOW_UPS = "열린 할 일이 없다.";
     /** 입력에 싣는 열린 할 일의 최대 수다. 최근 것부터 싣고, 넘으면 싣지 못한 수를 적는다. */
     static final int OPEN_FOLLOW_UPS_MAX = 50;
@@ -51,7 +51,6 @@ class ProactiveCheckInput {
     static final int REPORTED_PROBLEMS_MAX = 100;
     /** 알린 사실이 상한을 넘어 다 싣지 못했다는 표시다. {@code ProactiveCheckInstructions} 가 이 글의 뜻을 모델에 알린다. */
     static final String FACTS_CUT = " (상한을 넘어 일부가 잘렸다)";
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC);
 
     /** 입력에 싣는 제안 줄의 상태 낱말이다. */
     private static final Map<FollowUpStatus, String> STATUS_LABELS = new EnumMap<>(Map.of(
@@ -92,10 +91,10 @@ class ProactiveCheckInput {
     }
 
 
-    String buildInput(Instant now) {
-        StringBuilder text = new StringBuilder(event == null ? OPENING : EVENT_OPENING)
+    String buildInput(CheckNow now) {
+        StringBuilder text = new StringBuilder(event == null ? WakeCheck.OPENING : EventCheck.OPENING)
             .append("\n\n지금 시각: ")
-            .append(now);
+            .append(now.text());
         if (event != null) {
             text.append("\n\n").append(eventSection());
         }
@@ -112,7 +111,7 @@ class ProactiveCheckInput {
             ProactiveCheck previous = last.get();
             Instant endedAt = previous.finishedAt();
             text.append("- 지난 살펴보기: ")
-                .append(endedAt == null ? previous.startedAt() : endedAt)
+                .append(now.textOf(endedAt == null ? previous.startedAt() : endedAt))
                 .append("\n- 그 뒤 사용자가 기본 대화에 보낸 메시지: ")
                 .append(userMessagesAfter(endedAt))
                 .append("\n- Memory 문맥이 지난 살펴보기와 같은지: ")
@@ -126,7 +125,7 @@ class ProactiveCheckInput {
             .map(ProactiveCheck::startedAt)
             .orElse(null);
         text.append("\n\n").append(deps.wakeMemory().section(owner, agentId, since, now));
-        text.append("\n\n최근 제안\n").append(recentSuggestions(now));
+        text.append("\n\n최근 제안\n").append(recentSuggestions(now.instant()));
         text.append("\n\n최근 보고에서 알린 것\n").append(recentReported(now));
         text.append("\n\n열린 할 일\n").append(openFollowUps());
         return text.toString();
@@ -207,10 +206,10 @@ class ProactiveCheckInput {
      *
      * <p>메시지 수는 그 보고를 남긴 살펴보기가 끝난 뒤부터 센다. 같은 살펴보기의 발견은 한 번만 센다.
      */
-    private String recentReported(Instant now) {
+    private String recentReported(CheckNow now) {
         List<ProactiveCheck> reported = deps.checks()
             .findByUserIdAndAgentIdAndReportTextIsNotNullAndStartedAtAfterAndTriggerInOrderByIdDesc(
-                owner.id(), agentId, now.minus(deps.properties().current().digestWindow()), CheckTrigger.SPOT_TRIGGERS);
+                owner.id(), agentId, now.instant().minus(deps.properties().current().digestWindow()), CheckTrigger.SPOT_TRIGGERS);
         Map<AnnouncedTopic, Announced> findings = new LinkedHashMap<>();
         Map<String, ProactiveCheck> problems = new LinkedHashMap<>();
         for (ProactiveCheck previous : reported) {
@@ -233,9 +232,9 @@ class ProactiveCheckInput {
         String lines = Stream.concat(
             Stream.concat(checked.stream().limit(REPORTED_FINDINGS_MAX), events.stream().limit(REPORTED_EVENT_FINDINGS_MAX))
                 .sorted(Comparator.comparing((Announced each) -> each.check().id()).reversed())
-                .map(each -> announcedLine(each, countsByCheck)),
+                .map(each -> announcedLine(each, countsByCheck, now)),
             problems.entrySet().stream().limit(REPORTED_PROBLEMS_MAX)
-                .map(each -> "- 받아들인 문제 키 · " + each.getKey() + " · 알린 날 " + DATE.format(each.getValue().startedAt())))
+                .map(each -> "- 받아들인 문제 키 · " + each.getKey() + " · 알린 날 " + now.dateOf(each.getValue().startedAt())))
             .collect(Collectors.joining("\n"));
         return ExternalData.wrap(lines)
             + omitted("알린 발견 ", checked.size() - REPORTED_FINDINGS_MAX)
@@ -244,13 +243,13 @@ class ProactiveCheckInput {
     }
 
 
-    private String announcedLine(Announced announced, Map<Long, String> countsByCheck) {
+    private String announcedLine(Announced announced, Map<Long, String> countsByCheck, CheckNow now) {
         ReportedFinding finding = announced.finding();
         ProactiveCheck check = announced.check();
         String line = "- " + orDash(finding.topicKey())
             + " · " + orDash(finding.title())
             + " · " + orDash(finding.sourceUrl())
-            + " · 알린 날 " + DATE.format(check.startedAt())
+            + " · 알린 날 " + now.dateOf(check.startedAt())
             + " · 그 뒤 사용자 메시지 " + countsByCheck.computeIfAbsent(check.id(), id -> userMessagesAfter(check.finishedAt()));
         return line + announcedFacts(finding);
     }

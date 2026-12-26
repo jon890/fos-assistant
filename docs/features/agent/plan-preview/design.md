@@ -168,7 +168,7 @@ stateDiagram-v2
 
 | 지금 경로 | 계획을 만나면 |
 | --- | --- |
-| `agent_delegate_steps` 의 `work_id` 더하기(`preview` 없음) | 거절한다. "시작하지 않은 계획이다. preview: true 와 work_id 로 단계 목록 전체를 다시 준다". 지금 `WorkDelegations.edit` 의 잠금 안 검사에 더한다. 그대로 두면 `DelegatedSubtask.waiting` 이 `WAITING` 줄을 넣어 단추 없이 돈다 |
+| `agent_delegate_steps` 의 `work_id` 더하기(`preview` 없음) | 거절한다. "시작하지 않은 계획이다. preview: true 와 work_id 로 단계 목록 전체를 다시 준다". 지금 `WorkEdits.edit` 의 잠금 안 검사에 더한다. 그대로 두면 `DelegatedSubtask.waiting` 이 `WAITING` 줄을 넣어 단추 없이 돈다 |
 | `replaces` | 같은 거절. 지금 `requeueAsNew` 는 `STOPPED` 가 아닌 줄을 `WAITING` 으로 바꾸므로 `PLANNED` 줄도 시작된다 |
 | `agent_stop` 의 `subtask_id`, 줄 그만두기 API, 일 그만두기 API | 계획 전체를 접는다(`UNSTARTED`). 계획의 한 줄만 그만두는 것은 계획 고치기로 한다 |
 | 맡긴 답의 중지(`stopWorksOfStoppedAnswers`) | 계획 전체를 접는다 |

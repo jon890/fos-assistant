@@ -13,11 +13,13 @@ import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
+import com.bifos.assistant.memory.domain.type.MemoryKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
@@ -46,6 +48,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -600,5 +604,34 @@ class McpMemoryOrganizeWriteTest {
         jdbc.update("DELETE FROM proactive_check WHERE root_execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
         McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("하루 정리는 영역 하나든 전체든 종류를 주거나 바꾸지 못하고, 합치면 옛 기억의 종류를 이어받기만 한다")
+    void organizeOnlyInheritsKinds(boolean allAreas) throws Exception {
+        if (allAreas) {
+            organizeAreas(List.of("core"));
+        }
+        Memory first = fact("옛 경력", "결제 서버를 만들었다");
+        Memory second = fact("옛 공부", "분산 시스템을 배운다");
+        MemoryAccess core = MemoryAccess.of(Set.of("core"));
+        captureService.setKinds(currentDad(), core, first.id(), new MemoryKinds(List.of(MemoryKind.CAREER)));
+        captureService.setKinds(currentDad(), core, second.id(), new MemoryKinds(List.of(MemoryKind.STUDY)));
+
+        ObjectNode merge = remember("커리어 정리", "결제 서버를 만들었고 분산 시스템을 배운다").set("replaces", ids(first.id(), second.id()));
+        ObjectNode given = merge.deepCopy();
+        given.putArray("kinds").add("resume");
+        ObjectNode set = json.createObjectNode().put("memory_id", first.id());
+        set.putArray("kinds");
+        assertThat(text(call("memory_remember", given))).startsWith("saved=false status=not_allowed\n")
+            .contains("kinds 없이 같은 호출을 다시 부른다").doesNotContain("사용자에게 바로 알린다");
+        assertThat(text(call("memory_set_kinds", set))).startsWith("saved=false status=not_allowed\n")
+            .contains("다시 부르지 않고 남은 정리를 이어 간다").doesNotContain("사용자에게 바로 알린다");
+        assertThat(memories.findById(first.id()).orElseThrow().kinds().keys()).containsExactly("career");
+
+        assertThat(text(call("memory_remember", merge))).startsWith("saved=true status=created").contains(" kinds=career,study\n");
+        assertThat(newest().kinds().keys()).containsExactly("career", "study");
     }
 }

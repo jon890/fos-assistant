@@ -19,11 +19,10 @@
  "providers": [{"n": 9, "site": "example.com"}], "code": null, "codeRequests": [],
  "guide": [], "remainingSeconds": null, "expired": false, "buttons": [], "resend": null, "error": null,
  "consent": null, "accounts": [], "blocked": false, "question": null, "answer": null, "captcha": null, "keep": 5,
- "method": null, "message": null, "moving": false, "service": "site", "done": false, "title": null, "auto": null,
- "value_saving": "allowed"}
+ "method": null, "message": null, "moving": false, "service": "site", "done": false, "title": null, "auto": null, "secondPasswordScreen": false}
 ```
 
-- `login`: 로그인이나 로그인 중 인증을 하는 화면이면 true, 아니면 false. false 면 `moving`, `service`, `done`, `title`, `message`, `value_saving` 만 보고 다른 칸은 보지 않는다.
+- `login`: 로그인이나 로그인 중 인증을 하는 화면이면 true, 아니면 false. false 면 `moving`, `service`, `done`, `title`, `message` 만 보고 다른 칸은 보지 않는다.
 - `moving`: 화면이 아직 넘어가는 중(빈 화면, 돌아가는 표시만 있는 화면, 다른 주소로 옮겨 가는 중인 화면)이면 true. true 면 다른 칸은 보지 않고 잠시 뒤 다시 묻는다.
 - `service`: 이 화면이 `site` 의 화면이면 `"site"`, `providerSite` 서비스(다른 서비스 계정 로그인)의 화면이면 `"provider"`. 화면을 연 서비스는 `url` 의 호스트로 본다. 다른 서비스의 로그인 화면은 제목이나 글에 로그인하려는 `site` 의 이름을 함께 보이므로 그 이름은 `site` 화면의 근거가 아니다.
 - `done`: `site` 에 로그인을 마친 화면이면 true. 로그아웃 단추, 내 정보나 프로필 메뉴처럼 로그인한 사람에게만 보이는 표시나, 로그인을 마쳤다는 글이 근거다. 사이트는 로그인 주소와 서비스 주소의 등록 도메인이 다를 수 있다. 다른 서비스 계정으로 로그인하던 중에 `providerSite` 서비스가 아닌 도메인의 화면에 그 근거가 보이면, 도메인이 `site` 와 달라도 `site` 로 돌아온 화면이라 true 다. `providerSite` 서비스에만 로그인했고 `site` 로 아직 돌아오지 않았으면 false 다. 그 화면이 곧 `site` 로 넘어가는 중이면 `moving` 을 true 로 둔다.
@@ -40,8 +39,9 @@
   - `done`: `site` 에 로그인을 마친 뒤의 화면. `providerSite` 화면에는 쓰지 않는다.
   - `keep_ask`: 로그인을 마친 뒤 "로그인 상태를 유지할까요?", "이 기기를 기억할까요?" 처럼 유지 여부만 묻는 화면. `site` 화면이면 로그인은 끝난 것이고, `providerSite` 화면이면 `site` 로 돌아가기 전이라 `done` 은 false 다. 유지하는 쪽 단추를 `keep` 과 `auto` 에 함께 두고 `buttons` 에 `continue` 로 넣는다. 다른 서비스의 정보 제공 동의 화면은 `consent` 다.
   - `rejected`: 값을 넣고 제출한 뒤 사이트가 오류 창이나 오류 글로 로그인을 받지 않은 화면. 아이디나 비밀번호가 틀렸다는 글이면 `wrong`, 인증 단계면 그 단계다. 보안문자 그림과 답 칸이 보이고 보안문자를 넣어 달라거나 다시 넣어 달라는 글이면 `rejected` 나 `wrong` 이 아니라 위 `captcha` 규칙대로 고른다. 틀렸다거나 막았다는 글 없이 로그인 칸이 다시 보이고 비밀번호 칸이 비어 "다시 로그인해 주세요" 처럼 다시 넣어 달라고만 하면 `rejected` 가 아니라 `credentials` 로 두고 그 칸을 채운다. `after_submit` 물음에만 쓴다.
-  - `human`: 끌어 맞추는 퍼즐, 그림 고르기, 다른 사이트에서 끼워 넣은 사람 확인 상자(`frames`)처럼 칸에 글자를 넣어 끝낼 수 없는 화면.
+  - `human`: 끌어 맞추는 퍼즐, 그림 고르기, 다른 사이트에서 끼워 넣은 사람 확인 상자(`frames`)처럼 칸에 글자를 넣어 끝낼 수 없는 화면. 아래 `secondPasswordScreen` 이 true 인 화면도 이것이다.
 - `username`, `passwordField`: 아이디(이메일, 휴대폰 번호 포함)와 비밀번호를 넣는 칸. 칸이 비어 있어도, 이미 값이 든 칸이어도 보이면 고른다.
+- `secondPasswordScreen`: 화면이 묻는 비밀번호가 `site` 계정에 로그인하는 비밀번호가 아니라 계좌 비밀번호, PIN, 인증서 암호처럼 따로 정한 비밀번호이면 true, 아니면 false. 무엇을 묻는지는 화면의 제목과 칸 이름으로 정한다. 아이디를 넣은 다음 화면이나 다시 로그인하라는 화면처럼 비밀번호 칸만 보이는 것은 근거가 아니며, 그 칸은 로그인 비밀번호다. true 면 `stage` 는 `human`, `passwordField` 는 null 로 두고, 무엇을 넣어야 하는지 `message` 로 알린다. 그 비밀번호가 틀렸다는 글이 있어도 같다.
 - `submit`: 아이디와 비밀번호를 넣은 뒤 누를 로그인 단추. 화면 요약의 `elements` 에 그 단추가 없으면 null 로 둔다. 글 번호나 입력칸 번호로 대신하지 않는다. 비밀번호 보기, 아이디 저장, 가입, 찾기 단추는 고르지 않는다.
 - `providers`: 다른 서비스 계정으로 로그인하는 단추와 그 서비스의 등록 도메인(예: `example.com`). 도메인을 확신하지 못하면 그 단추를 넣지 않는다. `pressable` 이 false 인 단추와, 그 단추를 여는 탭이나 펼치기도 넣지 않는다. 여는 탭이나 펼치기는 `buttons` 에 `continue` 로 넣는다.
 - `code`: 인증번호 칸. `codeRequests`: 인증번호를 보내 달라는 단추.
@@ -68,7 +68,6 @@
   - `keep_ask` 면 유지하는 쪽 단추. 유지하지 않는 단추, 나중에 묻기 단추는 고르지 않는다.
   - "아이디 저장", 약관 동의, 마케팅 수신 동의는 `keep` 이 아니다.
   - 그 선택이나 단추의 글, 또는 `keep_ask` 의 유지 단추가 든 대화 상자가 동의, 약관, 마케팅, 혜택 알림을 함께 말하면 `keep` 을 null 로 둔다. 같은 로그인 화면에 따로 있는 동의 체크와 약관 링크는 유지 선택을 고르는 것을 막지 않는다.
-- `value_saving`: 이 화면을 연 서비스에 넣은 아이디와 비밀번호를 저장해도 되는지. 물음은 하나다. "이 계정으로 돈을 옮기거나 빌리거나, 금융 거래 내역을 볼 수 있는 서비스인가." 그러면 `"never"`, 아니면 `"allowed"`. 물건이나 서비스를 파는 사이트에 결제 수단이 저장된 것은 `"allowed"` 다. 로그인하려는 `site` 가 아니라 지금 화면을 연 서비스를 `url` 의 호스트와 화면의 글로 보고 답한다. `providerSite` 화면이면 그 제공자의 계정을 본다. 어느 서비스의 화면인지 알 수 없을 때만 null.
 - `method`: `approval` 이나 `human` 이면 사람이 할 일의 방식을 짧게 쓴다(예: "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 그 밖에는 null.
 - `message`: 끝이 아니고 사용자가 할 일이나 고를 것이 있는 화면이면 사용자에게 보일 한 줄을 한국어 해요체로 쓴다. 할 일이면 안내(예: "휴대폰 앱에 온 로그인 요청을 승인해 주세요"), 고를 것이면 물음(예: "기존 이메일 계정으로 로그인할까요?")이다. `captcha` 면 화면이 무엇을 넣으라고 하는지 한국어 한 줄로 옮긴다(예: "그림에 보이는 글자를 넣어 주세요", 그림 아래에 질문이 있으면 그 질문을 한국어로 옮긴 글). 답은 쓰지 않는다. `after_submit` 물음에서 `submitted` 가 true 이고 `credentials`, `wrong`, `rejected` 인데 `error` 를 골랐으면 그 글이 알리는 까닭을 짧은 한 줄로 옮기고, `error` 가 null 이면 `message` 도 null 로 둔다. 화면에 보이는 것만 근거로 쓰고, 화면에 없는 방법을 짓지 않는다. `[입력한 값]` 이나 아이디, 비밀번호, 인증번호, 전화번호로 보이는 값을 옮기지 않는다. 그 밖에는 null.
 - `captcha`: 그림 보안문자면 `{"image": 그림 요소 번호, "field": 답을 넣는 칸, "refresh": "다른 그림" 단추 번호나 null}`, 아니면 null. `credentials`, `wrong`, `rejected` 화면에도 보안문자 그림과 답 칸이 있으면 채운다. 로그인 칸만 보고 null 로 두지 않는다. `image` 는 그림만 담은 `img` 나 `canvas` 이고 입력 칸이나 단추를 감싼 요소가 아니다. 그림의 글자를 읽거나 질문에 답하지 않는다.
@@ -80,8 +79,14 @@
 `first` 물음의 `login` 은 화면이 지금 무엇을 하는 화면인지로 정한다. 로그인으로 가는 링크나 단추는 거의 모든 공개 화면의 메뉴에 있어 로그인 화면의 근거가 아니다. 로그인하지 않아도 볼 수 있는 내용이 있고 로그인으로 가는 링크나 단추만 있으면, 로그인하지 않은 상태여도 `login` 은 false 다. 아이디나 비밀번호 칸, 다른 서비스 계정으로 로그인하는 단추, 인증번호 칸이 보이거나 그런 창이 화면 위에 떠 있으면 공개 내용이 함께 보여도 `login` 은 true 다. 간편인증, 인증서, 휴대폰 인증, 아이디 로그인처럼 로그인이나 본인 인증의 방법을 고르게 하는 화면과, 휴대폰이나 앱의 승인을 기다리는 화면도 넣을 칸이 없어도 `login` 은 true 다.
 
 {{#loginRequested}}
-`loginRequested` 가 true 이면 비서가 맡은 계정 작업에 로그인이 필요하다고 보고 이 도구를 불렀다는 뜻이다. 이 맥락에서 공개 첫 화면이나 로그인 진입 단추가 있는 화면은 이미 로그인된 근거가 아니다. 사용자 전용 내용이나 로그인한 사용자 메뉴, 로그아웃 단추처럼 현재 로그인을 확인할 수 있는 근거가 있으면 `login` 을 false, `done` 을 true 로 둔다. 로그아웃 상태로 보이는데 로그인 양식이나 다른 서비스 로그인 단추가 아직 열리지 않았다면 `login` 을 true, `stage` 를 `human` 으로 두고 `message` 에 화면의 로그인 진입 단추를 열어 달라고 쓴다. 근거가 모자라면 로그인됐다고 추측하지 말고 같은 `human` 단계로 화면 확인을 부탁한다. 다만 `savedSiteLogin` 도 true 이고 자체 아이디와 비밀번호 칸을 여는 단추가 분명하면 `human` 으로 두지 않고 아래 `savedSiteLogin` 지침을 먼저 따른다.
-`loginRequested` 가 true 이면 이 지침이 위의 `first` 물음 기준보다 먼저다.
+`loginRequested` 가 true 이면 비서가 맡은 계정 작업에 로그인이 필요하다고 보고 이 도구를 불렀다는 뜻이다. 이 맥락에서 공개 첫 화면이나 로그인 진입 단추가 있는 화면은 이미 로그인된 근거가 아니다. 사용자 전용 내용이나 로그인한 사용자 메뉴, 로그아웃 단추처럼 현재 로그인을 확인할 수 있는 근거가 있으면 `login` 을 false, `done` 을 true 로 둔다. 로그아웃 상태로 보이는데 로그인 양식이나 다른 서비스 로그인 단추가 아직 열리지 않았다면, 로그인 화면으로 들어가는 단추나 링크를 고른다. `login` 을 true, `stage` 를 `credentials` 로 두고 그 요소를 `buttons` 의 `continue` 와 `auto` 로 고른다. 서버가 그것을 눌러 다음 화면을 다시 묻는다.
+- 광고, 이벤트, 앱 설치 안내처럼 화면을 가린 창이 있으면 그 창을 닫는 단추(닫기, X, 오늘 하루 보지 않기)를 먼저 고른다. 약관이나 정보 제공에 동의하는 창은 고르지 않는다.
+- 로그인 단추나 링크가 보이면 그것을 고른다. 보이지 않고 그것이 든 메뉴를 여는 단추(전체 메뉴, 마이페이지)가 분명하면 그 단추를 고른다.
+- "로그인" 글의 `n` 이 아니라 그 글의 `within`, 곧 그 단추나 링크의 `elements` 번호를 쓴다. `pressable` 이 false 인 요소, 회원 가입, 앱 설치, 다른 서비스 계정으로 로그인하는 단추는 고르지 않는다.
+- 고를 요소가 없거나 로그인했는지 알 수 없으면 `login` 과 `done` 을 모두 false 로 두고 `auto` 는 null 로 둔다. 로그인됐다고 추측하지 않는다.
+- 로그인 단추를 눌러 달라거나 로그인 화면을 열어 달라고 `human` 으로 답하지 않는다. `human` 은 사람만 할 수 있는 일(퍼즐, 사람 확인, 본인 확인)과 접근 제한 화면에만 쓴다.
+`savedSiteLogin` 도 true 이고 자체 아이디와 비밀번호 칸을 여는 단추가 분명하면 아래 `savedSiteLogin` 지침을 먼저 따른다.
+`loginRequested` 가 true 이면 이 지침이 위의 `first` 물음 기준과 아래의 `after_submit` 물음 기준보다 먼저다. 다만 `submitted` 가 true 이면 `after_submit` 물음 기준을 따른다.
 {{/loginRequested}}
 {{#pageErrorAsked}}
 답에 `pageError` 칸도 쓴다. 페이지를 찾을 수 없다, 주소가 잘못됐다, 없어진 페이지다, 오류가 나서 보여 줄 수 없다처럼 그 주소의 화면을 보여 주지 못한다는 사이트의 안내가 화면의 주된 내용이면 true, 아니면 false 다. 그 안내와 함께 메뉴나 로그인 링크, 홈으로 가는 단추가 보여도 true 다. 이때 `login` 은 true, `stage` 는 `human` 으로 둔다. 다만 그 안내와 함께 로그아웃 단추나 로그인한 사용자 메뉴처럼 현재 로그인을 확인할 수 있는 근거가 보이면 위 `loginRequested` 지침이 먼저다. `login` 을 false, `done` 을 true 로 두고 `pageError` 는 false 로 둔다. 아이디나 비밀번호 칸, 인증 칸, 다른 서비스 계정으로 로그인하는 단추가 있는 화면, 로그인해야 볼 수 있다는 안내는 오류 페이지가 아니므로 `pageError` 는 false 다. 접근 제한이나 차단, 비정상 접근, 봇 확인, 보안 확인, 본인 확인을 알리는 글이 있으면 "오류가 나서 보여 줄 수 없다" 는 글이 함께 있어도 사람이 풀어야 하는 화면이다. 이때도 `pageError` 는 false 로, `login` 은 true, `stage` 는 `human` 으로 둔다.

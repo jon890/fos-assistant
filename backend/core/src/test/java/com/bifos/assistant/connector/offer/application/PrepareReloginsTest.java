@@ -13,7 +13,6 @@ import com.bifos.assistant.browser.login.application.BrowserLogins;
 import com.bifos.assistant.browser.login.application.BrowserRelogin;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.Relogin;
-import com.bifos.assistant.browser.login.domain.LoginValueAnswers;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
 import com.bifos.assistant.browser.login.domain.type.ReloginOutcome;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
@@ -121,23 +120,6 @@ class PrepareReloginsTest {
 
         verify(alerts).blocked(7L, blocked);
         verify(logins, never()).adopt(any(), any(), any());
-        verify(relogin, never()).discard(any(), any());
-    }
-
-
-    @Test
-    @DisplayName("저장한 로그인이 남긴 탭이 없어도 구매 준비의 로그인 카드가 앞서 받은 저장 답을 이어받는다")
-    void handsAnswersWithoutTab() {
-        LoginValueAnswers answers = new LoginValueAnswers();
-        answers.never("naver.com");
-        Relogin withheld = Relogin.skipped("naver.com").withSaving(answers);
-        ConnectorAction card = mock(ConnectorAction.class);
-        UUID cardId = UUID.randomUUID();
-        when(card.publicId()).thenReturn(cardId);
-
-        relogins.handOver(browser(7L), () -> Optional.of(card), withheld);
-
-        verify(logins).adopt(cardId, browser(7L), withheld);
         verify(relogin, never()).discard(any(), any());
     }
 

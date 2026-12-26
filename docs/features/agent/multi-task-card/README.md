@@ -11,7 +11,7 @@ covers: `docs/features/agent/multi-task-card/spec.md`, `docs/features/agent/mult
 
 처음 볼 곳은 이렇다.
 
-- 맡기는 도구와 일 저장: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkDelegations.java`
-- 차례와 실행, 마무리: `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskScheduler.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/SubtaskRunner.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/application/WorkFinisher.java`
+- 맡기는 도구와 일 저장: `backend/core/src/main/java/com/bifos/assistant/mcp/application/McpWorkTools.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkDelegations.java`
+- 차례와 실행, 마무리: `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskScheduler.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskAttempts.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/Subtasks.java`, `backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkFinisher.java`
 - 카드 화면: `web/src/components/chat/work-card.tsx`, 문구와 셈은 `web/src/lib/work-card.ts`
 - 여러 기능을 거치는 여정은 [맡긴 일이 끝나기까지](../../../flows/delegated-work.md) 가 한 장으로 보인다.
