@@ -2,7 +2,10 @@ package com.bifos.assistant.task.presentation;
 
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
+import com.bifos.assistant.shared.web.OpensRun;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.application.TaskService;
+import com.bifos.assistant.task.application.dto.RunNowResult;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskListView;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRequest;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRunView;
@@ -12,6 +15,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +25,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -36,6 +41,7 @@ public class TaskController {
     private final ServiceTimeProperties serviceTime;
     private final CurrentUserProvider currentUser;
     private final TaskService tasks;
+    private final TaskFiring firing;
 
 
     /** 보관하지 않은 작업을 만든 순서의 역순으로, 켜진 되풀이 작업의 하루 합계와 함께 돌려준다. */
@@ -47,7 +53,7 @@ public class TaskController {
 
     @PostMapping
     public TaskView create(@Valid @RequestBody TaskRequest request) {
-        return TaskView.from(tasks.create(currentUser.require(), request.toInput()), serviceTime.zone());
+        return TaskView.from(tasks.createOnScreen(currentUser.require(), request.toInput()), serviceTime.zone());
     }
 
 
@@ -60,7 +66,7 @@ public class TaskController {
     @PutMapping("/{taskId}")
     public TaskView update(@PathVariable UUID taskId, @Valid @RequestBody UpdateTaskRequest request) {
         return TaskView.from(
-            tasks.update(currentUser.require(), taskId, request.toInput(), request.baseHash()), serviceTime.zone());
+            tasks.updateOnScreen(currentUser.require(), taskId, request.toInput(), request.baseHash(), Boolean.TRUE.equals(request.confirmInstruction())), serviceTime.zone());
     }
 
 
@@ -73,6 +79,15 @@ public class TaskController {
     @PostMapping("/{taskId}/resume")
     public TaskView resume(@PathVariable UUID taskId) {
         return TaskView.from(tasks.resume(currentUser.require(), taskId), serviceTime.zone());
+    }
+
+
+    /** 정해진 시각을 기다리지 않고 한 번 돌린다. 시작까지만 보고 202 를 주며, 결과는 다른 회차처럼 남는다. */
+    @OpensRun
+    @PostMapping("/{taskId}/runs")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RunNowResult runNow(@PathVariable UUID taskId) {
+        return firing.fireNow(currentUser.require(), taskId);
     }
 
 
