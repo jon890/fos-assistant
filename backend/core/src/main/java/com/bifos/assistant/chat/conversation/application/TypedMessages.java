@@ -4,9 +4,11 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -52,6 +54,19 @@ public class TypedMessages {
                 .map(ChatMessage::id).findFirst().orElse(null))
             .toList();
         return found.stream().anyMatch(Objects::isNull) ? List.of() : found.stream().distinct().sorted().toList();
+    }
+
+
+    /**
+     * 그 turn 에서 사용자가 직접 쓴 메시지의 번호를 보낸 순서로 준다. turn 을 연 질문, 함께 넘어온 말풍선, 답이 도는 중에 끼워 넣어 전달된 글이다.
+     *
+     * @param openingIds 그 turn 을 연 질문과 함께 넘어온 말풍선. 질문이 없으면 빈 목록
+     * @param executionIds 그 turn 의 실행들
+     */
+    public List<Long> ofTurn(Long userId, Collection<Long> openingIds, Collection<Long> executionIds) {
+        Set<Long> ids = new HashSet<>(openingIds);
+        messages.findBySteerExecutionIdInAndSteerState(executionIds, SteerState.DELIVERED).forEach(message -> ids.add(message.id()));
+        return List.copyOf(originals(userId, ids).keySet());
     }
 
 

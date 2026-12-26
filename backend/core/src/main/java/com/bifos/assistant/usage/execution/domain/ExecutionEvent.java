@@ -325,6 +325,18 @@ public class ExecutionEvent {
     }
 
 
+    /** 앞 turn 에서 넘어와 이 실행을 함께 연 말풍선의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
+    public static ExecutionEvent carriedMessage(Long executionId, int sequence, Long messageId, Instant occurredAt) {
+        return builder()
+            .executionId(executionId)
+            .sequence(sequence)
+            .eventType(ExecutionEventType.CARRIED_MESSAGE)
+            .detail(messageId.toString())
+            .occurredAt(occurredAt)
+            .build();
+    }
+
+
     /** 카드에서 그만둔 일의 마무리 답을 쓰는 실행의 줄을 만든다. {@code sequence} 는 실시간 사건과 겹치지 않는 음수다. */
     public static ExecutionEvent stoppedFrom(Long executionId, int sequence, Long originExecutionId, Instant occurredAt) {
         return builder()
