@@ -116,3 +116,10 @@ test("맡긴 일 줄의 만료된 로그인은 카드 번호가 있어야 읽고
     { handoffId: "a", siteName: null, reopen: "AVAILABLE" },
   );
 });
+
+test("새 부탁이 거둔 로그인 카드는 새 요청이 있어 닫았다고 알린다", () => {
+  assert.equal(
+    closedLoginText(closed({ closedReason: "REPLACED" })),
+    "새 요청이 있어 앞선 네이버 로그인 카드를 닫았어요.",
+  );
+});

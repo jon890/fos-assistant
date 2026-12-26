@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.BrowserTurnSeats;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.hermes.config.HermesProperties;
+import com.bifos.assistant.mcp.browser.application.port.EarlierLoginCards;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
@@ -25,6 +26,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 /** 차례 청하기의 사유별 글을 본다. */
 class BrowserTurnRequestsTest {
@@ -35,10 +37,11 @@ class BrowserTurnRequestsTest {
     private final BrowserTurns turns = mock(BrowserTurns.class);
     private final BrowserTurnSeats seats = mock(BrowserTurnSeats.class);
     private final LiveProperties<HermesProperties> hermes = hermes();
+    private final EarlierLoginCards cards = mock(EarlierLoginCards.class);
     private final BrowserTurnRequests requests = new BrowserTurnRequests(turns,
         LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5),
             Duration.ofMinutes(1), Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5))),
-        seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC));
+        seats, hermes, Clock.fixed(NOW, ZoneOffset.UTC), provider(cards));
 
 
     @Test
@@ -49,6 +52,42 @@ class BrowserTurnRequestsTest {
 
         assertThat(requests.refusal(execution(4L))).contains(BrowserTurnRequests.SUBTASK_HUMAN);
         assertThat(requests.refusal(execution(null))).contains(BrowserTurnRequests.TURN_HUMAN);
+    }
+
+
+    @Test
+    @DisplayName("사용자가 새로 부탁한 답이 앞 답의 카드로 막히면 카드를 거두고 차례를 받는다. 이어 가는 답과 하위 작업은 카드를 거두지 않는다")
+    void newRequestWithdrawsEarlierCard() {
+        when(turns.request(anyLong(), anyString(), any(), anyBoolean()))
+            .thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0), BrowserTurnAnswer.GRANTED);
+        AgentExecution asked = execution(null);
+        when(asked.questionMessageId()).thenReturn(5L);
+        when(cards.withdraw(asked)).thenReturn(true);
+
+        assertThat(requests.refusal(asked)).as("거둔 뒤 다시 청해 받는다").isEmpty();
+
+        when(turns.request(anyLong(), anyString(), any(), anyBoolean())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HUMAN, 0));
+        AgentExecution resumed = execution(null);
+        AgentExecution subtask = execution(4L);
+        when(subtask.questionMessageId()).thenReturn(5L);
+        assertThat(requests.refusal(resumed)).contains(BrowserTurnRequests.TURN_HUMAN);
+        assertThat(requests.refusal(subtask)).contains(BrowserTurnRequests.SUBTASK_HUMAN);
+        verify(cards, never()).withdraw(resumed);
+        verify(cards, never()).withdraw(subtask);
+    }
+
+
+    @Test
+    @DisplayName("이 답이 띄운 카드나 다른 일이 쓰는 차례로 막혔으면 카드를 거두지 않는다")
+    void ownCardAndOtherWorkStay() {
+        AgentExecution asked = execution(null);
+        when(asked.questionMessageId()).thenReturn(5L);
+        when(turns.request(anyLong(), anyString(), any(), anyBoolean()))
+            .thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0), BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, 1));
+
+        assertThat(requests.refusal(asked)).contains(BrowserTurnRequests.TURN_HANDED);
+        assertThat(requests.refusal(asked)).contains(BrowserTurnRequests.TURN_BLOCKED);
+        verify(cards, never()).withdraw(any());
     }
 
 
@@ -100,6 +139,14 @@ class BrowserTurnRequestsTest {
     }
 
 
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<EarlierLoginCards> provider(EarlierLoginCards cards) {
+        ObjectProvider<EarlierLoginCards> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(cards);
+        return provider;
+    }
+
+
     private static AgentExecution execution(Long subtaskId) {
         AgentExecution execution = mock(AgentExecution.class);
         when(execution.id()).thenReturn(31L);
@@ -109,6 +156,7 @@ class BrowserTurnRequestsTest {
         when(execution.conversationId()).thenReturn(3L);
         // 감싼 Long 을 돌려주는 mock 의 기본값은 0 이라 맡긴 실행이 아닌 것으로 정해 둔다
         when(execution.parentExecutionId()).thenReturn(null);
+        when(execution.questionMessageId()).thenReturn(null);
         return execution;
     }
 
