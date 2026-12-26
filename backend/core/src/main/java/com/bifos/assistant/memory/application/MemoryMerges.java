@@ -516,7 +516,7 @@ public class MemoryMerges {
         List<Long> olds = new ArrayList<>();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             memories.findByIdForUpdate(id).ifPresent(memory -> {
-                if (proposal(user, collections, memory)) {
+                if (MemoryTopics.proposal(memory, user.id(), collections)) {
                     proposals.add(id);
                 } else if (replaceable(user, access, memory, null)) {
                     olds.add(id);
@@ -541,16 +541,10 @@ public class MemoryMerges {
             return List.of();
         }
         return memories.findAllById(ids).stream()
-            .filter(memory -> proposal(user, collections, memory))
+            .filter(memory -> MemoryTopics.proposal(memory, user.id(), collections))
             .map(Memory::id)
             .sorted()
             .toList();
-    }
-
-
-    private static boolean proposal(CurrentUser user, Set<String> collections, Memory memory) {
-        return memory.scope() == MemoryScope.USER && Objects.equals(memory.ownerUserId(), user.id())
-            && memory.status() == MemoryStatus.PROPOSED && collections.contains(memory.collection());
     }
 
 
