@@ -187,7 +187,7 @@ export function useModelTierChoice({
 /**
  * 모델 범주와 단계를 고르는 목록이다. 더하기 메뉴의 「모델」 줄이 열고 더하기 단추 위에 뜬다.
  *
- * <p>칸은 radio 묶음으로 그린다. 줄마다 그 칸의 모델과 effort 를 역할과 상관없이 보인다(ADR-20261119 / tier-model-names).
+ * <p>칸은 radio 묶음으로 그린다. 줄마다 그 칸의 모델과 effort 를 역할과 상관없이 보인다.
  * provider 는 그리지 않는다.
  */
 export function ModelTierPopover({

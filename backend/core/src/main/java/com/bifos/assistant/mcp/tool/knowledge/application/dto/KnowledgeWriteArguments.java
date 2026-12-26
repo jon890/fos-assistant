@@ -32,7 +32,7 @@ public record KnowledgeWriteArguments(
     @ToolField(name = "propose_only", hidden = true, nulls = Nulls.REJECTED) @Nullable Boolean proposeOnly) {
 
 
-    /** 문서 key 의 모양이다. 문서 API(ADR-057)와 같다. */
+    /** 문서 key 의 모양이다. 문서 API와 같다. */
     private static final String DOCUMENT_KEY = "[a-z0-9][a-z0-9-]{0,127}";
     private static final int TITLE_MAX = 200;
     /** {@code memory_remember} 와 같다. */

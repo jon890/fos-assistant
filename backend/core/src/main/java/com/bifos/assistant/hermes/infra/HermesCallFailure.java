@@ -35,7 +35,7 @@ final class HermesCallFailure {
 
     /** 셸과 파일 도구를 켜는 설정 쓰기가 실행 공간이 없어 거절됐을 때 쓰는 메시지다. */
     private static final String SANDBOX_UNAVAILABLE_MESSAGE = "the isolated shell workspace is not configured";
-    /** 정책에 없는 profile 이라 거절했을 때 plugin 이 넣는 {@code reason} 값이다(ADR-20261120 / no-local-shell). */
+    /** 정책에 없는 profile 이라 거절했을 때 plugin 이 넣는 {@code reason} 값이다. */
     private static final String SANDBOX_UNLISTED_REASON = "unlisted";
     /** profile 설정 때문에 쓸 수 없을 때 plugin 이 400 응답의 {@code code} 칸에 넣는 값이다. */
     private static final String CONFIG_CONFLICT_CODE = "profile_config_conflict";

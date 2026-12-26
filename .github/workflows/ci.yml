@@ -234,7 +234,7 @@ jobs:
       issues: write
 
   # 서버를 부르지 않는 브라우저 spec 만 웹 빌드와 Control Plane 없이 돈다. 몇 분 걸리는 shard 와 달리 PR 에서 라벨 없이 돈다.
-  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 가 갖는다. 목록은 web/test/browser/shard-files.ts 의 PURE_SPECS 가 갖는다.
+  # 실패하면 required 가 실패한다. quality 의 단계로 옮기지 않은 까닭은 ADR-20261202 / ci-job-selection 가 갖는다. 목록은 web/test/browser/shard-files.ts 의 PURE_SPECS 가 갖는다.
   browser-pure:
     name: browser-pure
     needs: changes
@@ -522,7 +522,7 @@ jobs:
   # 없는 체크는 기다리므로, Ready 로 바꾼 뒤 새 실행이 판정을 낼 때까지 머지가 막힌다.
   # 취소된 실행에서도 돌아 `required` 실패로 끝낸다. 시작하지 못한 job 은 이름 식이 풀리지 않은 cancelled 체크로 남는데,
   # 뒤 실행에 같은 이름이 없어 모두 통과한 PR 에서도 실패처럼 계속 보였다(2026-12-24). 시간 초과도 cancelled 로 오므로 취소라고
-  # 이름을 바꾸지 않는다. 까닭은 ADR-20261202 의 「취소된 실행의 판정」 이 갖는다.
+  # 이름을 바꾸지 않는다. 까닭은 ADR-20261202 / ci-job-selection 의 「취소된 실행의 판정」 이 갖는다.
   required:
     name: ${{ needs.changes.outputs.draft == 'true' && 'draft-checks' || 'required' }}
     needs:

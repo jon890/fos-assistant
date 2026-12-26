@@ -53,7 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 원고 snapshot 의 임시저장을 승인 카드 없이 시작한다(ADR-20261203 / money-only-approval). 줄은 {@link ContentDraftJobs#requestSave} 가 만든다.
+ * 원고 snapshot 의 임시저장을 승인 카드 없이 시작한다. 줄은 {@link ContentDraftJobs#requestSave} 가 만든다.
  *
  * <p>선택과 catalog 준비는 트랜잭션 밖에서, 현재 권한 검사와 jobId 예약은 coordinator 한 번 안에서 끝낸다. 예약을 커밋한 뒤에만
  * worker 시작을 최대 한 번 보낸다. 시작 응답을 잃으면 다시 보내지 않고 UNKNOWN 으로 둔다. 계약은

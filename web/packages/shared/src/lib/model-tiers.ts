@@ -38,7 +38,7 @@ export function modelNameWithId(label: string | null, id: string): string {
 /**
  * 단계를 고르는 곳에 보이는 `<모델> · <강도>` 다. 강도가 비면 모델만이고, 모델이 비면 null 이다.
  * 서버가 보일 이름을 함께 보내면 그 이름을 쓰고, 없으면 모델 id 를 그대로 보인다.
- * 강도는 저장된 값을 그대로 보인다(ADR-20261119 / tier-model-names).
+ * 강도는 저장된 값을 그대로 보인다.
  */
 export function tierModelLine(
   tier: Pick<ModelTier, "model" | "reasoningEffort"> &
