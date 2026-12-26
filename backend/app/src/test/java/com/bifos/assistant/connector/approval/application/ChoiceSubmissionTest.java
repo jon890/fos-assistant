@@ -1196,6 +1196,69 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "승인 뒤 화면을 도운 적이 있음={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("승인한 선택으로 비서가 제출한 결제가 내역에서 확인되면, 결과를 전하는 비서에게 비서가 제출한 결제라는 사실과 금액을 준다")
+    void tellsAssistantPaid(boolean helped) {
+        approvedOnTab();
+        if (helped) {
+            plainReturned(HandoffNeed.LOGIN);
+            assertThat(pay()).isFalse();
+            assertThat(checked(true, List.of())).contains("이 주문이 없다");
+        }
+        assertThat(pay()).isTrue();
+        foundOrder(seen("컵", 18900L));
+
+        assertThat(paymentFact()).contains("결제 완료로 닫았다", "사람이 승인한 대로 비서가 제출한 결제다", "18,900원").doesNotContain("알 수 없다", "사람이 넘겨받은");
+    }
+
+
+    @Test
+    @DisplayName("비서가 제출한 뒤 사람이 다른 화면도 넘겨받았고 내역에 주문 시각이 없으면, 비서가 제출한 기록이 있다는 것만 적고 누가 냈는지는 모른다고 적는다")
+    void tellsUnknownPayerAfterSubmission() {
+        approvedOnTab();
+        assertThat(pay()).isTrue();
+        clock.advance(Duration.ofMinutes(1));
+        otherScreenReturned();
+        foundOrder(new PaymentHandoffs.Line("컵", 18900L, 1, null, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL"));
+
+        assertThat(paymentFact()).contains("비서가 결제를 제출한 기록은 있지만", "기록으로 알 수 없다", "짐작해서 전하지 않는다").doesNotContain("비서가 제출한 결제다");
+    }
+
+
+    @ParameterizedTest(name = "내역의 주문 시각이 {0}초 전")
+    @CsvSource({"90,true", "0,false"})
+    @DisplayName("비서가 제출하기 전에 찾은 주문은, 주문 시각이 사람이 화면을 넘겨받은 동안이면 사람이 낸 결제라고 적고 아니면 누가 냈는지 모른다고 적는다")
+    void tellsPersonPaidOnlyWhileHanded(int secondsAgo, boolean person) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        judgeRuns.answer(FOUND_FIRST);
+        assertThat(checked(true, List.of(new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant().minusSeconds(secondsAgo), null, "ORDERS", "CONFIRMED", "one",
+            List.of(), "ORDER_TOTAL")))).contains("이미 주문됐다고 알린다");
+
+        assertThat(paymentFact()).contains("결제 완료로 닫았다", "18,900원", person ? "사람이 넘겨받은 화면에서 낸 결제" : "기록으로 알 수 없다")
+            .doesNotContain("비서가 제출한 결제다", "제출한 기록은 있지만", person ? "기록으로 알 수 없다" : "사람이 넘겨받은");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    private static final String FOUND_FIRST = "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
+
+
+    /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
+    private void foundOrder(PaymentHandoffs.Line line) {
+        judgeRuns.answer(FOUND_FIRST);
+        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), true, List.of(line), true, true);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+    }
+
+
+    private String paymentFact() {
+        return waits.paymentFacts(subtaskId, null).map(Object::toString).orElseThrow();
+    }
+
+
     /** 결제를 보낸 뒤 인증이 만료돼 다시 준비하다가 다른 화면을 넘기고 돌려받는다. 앞서 보낸 결제의 주문은 화면을 넘기기 10분쯤 전에 들어갔다. */
     private PaymentHandoffs.Line paidBeforeHandoff() {
         approvedOnTab();
