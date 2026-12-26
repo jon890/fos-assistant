@@ -67,7 +67,7 @@ public class McpBrowserSimpleAuthRequestTool {
         + "필수 동의만 있는 화면에 전체 동의가 있으면 필수 항목과 전체 동의를 처음부터 함께 적는다. "
         + "결제, 권한 변경, 다른 서비스에 계정을 연결하는 동의가 필요하면 적지 않고 browser_handoff 에 type identity 로 넘긴다. 켤 것이 없으면 빈 목록을 적는다";
     private static final String RADIO_RULE = "changed_radios 는 사이트가 스스로 고른 라디오이고 label 은 사이트가 쓴 글이다. label 에 무엇을 묻는지가 없으면(\"선택해 주세요\" 만 있는 글 등) 화면에서 짐작하지 말고 번호를 적지 않은 채 화면을 넘긴다. label 을 보고, 본인 정보에 맞춰 고른 칸(성별, 내외국인)이거나 "
-        + "간편인증에 꼭 필요한 항목이면 앞의 agree 를 그대로 두고 그 id 를 더해 다시 부른다. 서버는 누르지 않고 켜진 채 보낸다. 선택 동의나 소식 받기를 고른 것이면 적지 않고 "
+        + "간편인증에 꼭 필요한 항목이면 앞의 agree 를 그대로 두고 그 id 를 더해 다시 부른다. 앞에 agree 가 없었으면 그 id 만 적는다. 서버는 누르지 않고 켜진 채 보낸다. 선택 동의나 소식 받기를 고른 것이면 적지 않고 "
         + "browser_handoff 에 type identity 로 지금 화면을 넘긴다. 번호를 적지 않고 화면을 넘길 때는 사이트가 스스로 켠 칸의 이름을 사용자에게 알린다.";
     private static final String NO_RADIO_RULE = " 켜진 칸이 checks 에 없는 라디오이거나 위의 방법으로 고칠 수 없으면 같은 요청을 되풀이하지 말고 바로 browser_handoff 에 type identity 로 지금 화면을 넘긴다. "
         + "사이트가 스스로 켠 칸의 이름이 있으면 사용자에게 알린다";

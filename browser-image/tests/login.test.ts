@@ -2999,6 +2999,32 @@ test(
       },
     );
     await t.test(
+      "aria-label 이 '성별 남', '성별 여' 처럼 묻는 말까지 담아도 보이는 이름표만 빼고 읽어, 흔한 성별 라디오에 번호와 묻는 글을 준다",
+      async () => {
+        const named = gender
+          .replace('value="m"', 'value="m" aria-label="성별 남"')
+          .replace('value="f"', 'value="f" aria-label="성별 여"');
+        const custom =
+          '<div role="radiogroup">성별 <span role="radio" aria-checked="false" aria-label="성별 남">남</span> <span role="radio" aria-checked="false" aria-label="성별 여" id="woman">여</span></div>';
+        for (const body of [
+          radioForm(named, "#apps a", "[value=f]"),
+          radioForm(custom, "#apps a", "#woman").replace(
+            'document.querySelector("#woman").checked=true',
+            'document.querySelector("#woman").setAttribute("aria-checked","true")',
+          ),
+        ]) {
+          const response = await call("auth", await authPlan(body));
+          assert.equal(response.submitted, false, response.code);
+          assert.deepEqual(
+            response.changed_radios?.map((radio: { label: string }) =>
+              radio.label.replace("남여", "남 여"),
+            ),
+            ["성별 남 여 → 성별 여"],
+          );
+        }
+      },
+    );
+    await t.test(
       "라디오 옆에 '선택해 주세요' 만 있으면 서버가 낱말로 가리지 않고 그 글을 그대로 주어, 무엇을 묻는지 없다는 것을 비서가 볼 수 있게 한다",
       async () => {
         const radios = await changed(

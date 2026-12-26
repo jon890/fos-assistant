@@ -396,13 +396,17 @@ export const loginScreen = (command, parts) => {
               "input:not([type=hidden]), select, textarea, [role=checkbox], [role=switch], [role=radio]",
             ),
         );
-        // aria-label 은 보이는 이름표와 다를 수 있어 둘 다 뺀다
-        const names = group.map((each) =>
-          [
-            labelOf(each),
-            ...Array.from(each.labels || [], (label) => clean(dom.text(label))),
-          ].filter(Boolean),
-        );
+        // 보이는 이름표를 뺀다. aria-label 은 "성별 남" 처럼 묻는 말까지 담기도 해, 보이는 이름표가 없는 라디오에만 쓴다
+        const names = group.map((each) => {
+          const seen = (
+            each instanceof HTMLInputElement
+              ? Array.from(each.labels || [], (label) => dom.text(label))
+              : [dom.text(each)]
+          )
+            .map(clean)
+            .filter(Boolean);
+          return seen.length ? seen : [labelOf(each)].filter(Boolean);
+        });
         // "동의" 를 먼저 빼면 "미동의" 의 앞 글자가 남아 묻는 글로 보인다
         const labels = [...new Set(names.flat())].sort(
           (a, b) => b.length - a.length,
