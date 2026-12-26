@@ -5677,6 +5677,9 @@ components:
         reopened:
           type: boolean
           description: 만료된 결제 화면(주문서와 결제 인증) 대신 새로 띄운 화면인지다. note 를 확인 안내나 앞서 닫은 결제의 글이 쓰는 넘기기에서도 새로 띄운 까닭을 알리는 데 쓴다. 없으면 거짓으로 본다
+        authUnconfirmed:
+          type: boolean
+          description: 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는지다. 참이면 휴대폰을 먼저 확인하라는 안내를 note 와 따로 보인다. 로그인, 연결, 간편인증 넘기기에는 참으로 오지 않는다. 없으면 거짓으로 본다
         reopen:
           description: 시간이 지나 닫힌 로그인 카드의 다시 열기 상태다. 다시 열 수 없는 카드와 열린 카드는 null 이거나 칸이 없다
           oneOf:
@@ -6119,7 +6122,7 @@ components:
           description: 이 카드에 넣은 값을 간편인증을 마친 뒤 저장하는가. 스위치를 껐거나 저장할 수 없으면 거짓이다. FORM 에서만 뜻이 있다
         notice:
           type: string
-          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. 안내가 없으면 없다
+          description: saved 는 저장함, save_unavailable 은 저장하지 못함, expired 는 승인을 받지 못함, unsure 는 인증 요청이 갔는지 확인하지 못함이다. unsure 는 APPROVAL 부터 DONE 이나 EXPIRED 까지 남는다. refused 는 사이트가 인증 요청을 받지 않아 카드를 닫으면 비서가 까닭을 보고 이어 간다는 뜻이고 DONE 에서만 온다. 안내가 없으면 없다
         tab:
           type: string
           description: 오지 않는다. 웹은 탭 번호 없이 지금 화면을 연다

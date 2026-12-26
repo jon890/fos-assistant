@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.domain;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -18,15 +19,36 @@ import tools.jackson.databind.json.JsonMapper;
  * @param fields 본인 정보 칸
  * @param submit 인증 요청 단추
  * @param entry 간편인증 화면을 여는 단추나 탭. 없으면 null 이다
+ * @param phonePrefix 휴대폰 번호의 앞 세 자리를 따로 고르는 칸. 없으면 null 이다. 번호 하나를 브라우저가 나눠 넣으므로 카드가 묻거나 저장하는 {@code fields} 에 두지 않는다
+ * @param agree 값을 넣기 전에 켤 필수 동의. 무엇이 필수인지는 비서가 골랐다
  */
-public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry) {
+public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry, Field phonePrefix, List<Target> agree) {
 
+
+    /** 도구 인자와 브라우저 요청에서 휴대폰 앞자리를 고르는 칸의 종류다. */
+    public static final String PHONE_PREFIX = "phone_prefix";
+    public static final String PHONE = "phone";
+    private static final Pattern PHONE_DIGITS = Pattern.compile("\\d{11}");
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public SimpleAuthPlan {
         apps = List.copyOf(apps);
         fields = List.copyOf(fields);
+        // 동의 칸이 없던 때 적은 열린 카드에는 이 칸이 없다
+        agree = agree == null ? List.of() : List.copyOf(agree);
+    }
+
+
+    /** 휴대폰 앞자리를 따로 고르지 않는 화면이다. */
+    public SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry) {
+        this(host, apps, fields, submit, entry, null);
+    }
+
+
+    /** 켤 동의가 없는 화면이다. */
+    public SimpleAuthPlan(String host, List<Target> apps, List<Field> fields, Target submit, Target entry, Field phonePrefix) {
+        this(host, apps, fields, submit, entry, phonePrefix, List.of());
     }
 
 
@@ -63,6 +85,13 @@ public record SimpleAuthPlan(String host, List<Target> apps, List<Field> fields,
     /** 화면이 묻는 칸의 종류다. */
     public Set<String> kinds() {
         return fields.stream().map(Field::kind).collect(Collectors.toUnmodifiableSet());
+    }
+
+
+    /** 숫자만 남긴 그 번호를 이 화면에 넣을 수 있는가. 앞자리를 따로 고르는 화면이면 11자리이고 앞 세 자리가 선택지에 있어야 한다. */
+    public boolean takesPhone(CharSequence digits) {
+        return phonePrefix == null || (PHONE_DIGITS.matcher(digits).matches()
+            && phonePrefix.options().stream().anyMatch(option -> option.contentEquals(digits.subSequence(0, 3))));
     }
 
 

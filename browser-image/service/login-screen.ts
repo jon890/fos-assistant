@@ -77,7 +77,13 @@ export const loginScreen = (command, parts) => {
     }
     return visibleAll
       .filter(([, el]) => {
-        if (!dom.matches(el, "input, textarea, select")) return false;
+        if (
+          !dom.matches(
+            el,
+            "input, textarea, select, [role=checkbox], [role=switch]",
+          )
+        )
+          return false;
         if (!scope) return false;
         if (dom.tag(scope) === "FORM" && el.form === scope) return true;
         if (!dom.contains(scope, el)) return false;
@@ -151,7 +157,8 @@ export const loginScreen = (command, parts) => {
       if (box) parts.push(dom.text(box) || "");
     }
     const consent = clean(parts.join(" ")).slice(0, 4000);
-    if (checked)
+    // off 는 고르지 않았는데 켜진 동의를 다시 끄려고 켜진 칸의 자리를 찾는다
+    if (checked && !order.off)
       return { top: window === window.top, ok: true, checked: true, consent };
     // 숨은 체크 상자는 그 label 을 누른다
     const target = visible(el) ? el : labelBox(el);
@@ -174,7 +181,7 @@ export const loginScreen = (command, parts) => {
     return {
       top: window === window.top,
       ok: hit,
-      checked: false,
+      checked,
       x,
       y,
       consent,
@@ -340,6 +347,45 @@ export const loginScreen = (command, parts) => {
             .map((option) => clean(option.text).slice(0, 40));
       }
       return { top: window === window.top, ok: true, options };
+    }
+    // 켜고 끄는 칸 모두의 지금 켜짐이다. 요약의 개수 상한에 빠지거나 숨은 칸도 센다
+    if (order.op === "toggles") {
+      const boxes = all.filter((el) =>
+        el instanceof HTMLInputElement
+          ? ["checkbox", "radio"].includes(el.type)
+          : ["checkbox", "radio", "switch"].includes(dom.attr(el, "role")),
+      );
+      const radio = (el) =>
+        el instanceof HTMLInputElement
+          ? el.type === "radio"
+          : dom.attr(el, "role") === "radio";
+      const app = order.app && all.find((el) => identity(el) === order.app);
+      const holds = (a, b) => a === b || dom.contains(a, b);
+      // 고른 앱을 나타내는 칸인가. 앱 요소와 서로 품거나 이름표로 이어졌거나, 앱 하나의 묶음에 든 하나뿐인 라디오다
+      const ofApp = (el) => {
+        if (!app) return false;
+        const tied = [el, ...(el.labels || [])];
+        if (tied.some((each) => holds(each, app) || holds(app, each)))
+          return true;
+        if (!radio(el)) return false;
+        let wrap = dom.parent(el);
+        while (wrap && boxes.filter((box) => holds(wrap, box)).length === 1) {
+          if (holds(wrap, app)) return true;
+          wrap = dom.parent(wrap);
+        }
+        return false;
+      };
+      const toggles = boxes.map((el) => ({
+        identity: identity(el),
+        label: labelOf(el),
+        radio: radio(el),
+        app: ofApp(el),
+        checked:
+          el instanceof HTMLInputElement
+            ? el.checked
+            : dom.attr(el, "aria-checked") === "true",
+      }));
+      return { top: window === window.top, ok: true, toggles };
     }
     if (order.op === "keep" || order.op === "markKeep")
       return keep(order, all, attrs, labelOf, shown, labelBox, identity);

@@ -195,7 +195,7 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
         SimpleAuthPlan plan = new SimpleAuthPlan("example.com", List.of(new SimpleAuthPlan.Target("app", "인증 앱")), List.of(),
             new SimpleAuthPlan.Target("submit", "인증 요청"), null);
-        auths.submit(BrowserTurnKeys.browser(origin), card, "example.com", plan, null, new SimpleAuthValues(Map.of()), null);
+        auths.submit(BrowserTurnKeys.browser(origin), card, "example.com", plan, null, new SimpleAuthValues(Map.of()), null, null);
         charge.refresh(dad.id());
 
         assertThat(requests.refusal(turn).orElseThrow()).as("기다리면 카드를 마쳐도 이어 갈 수 없다").isEqualTo(BrowserTurnRequests.EARLIER_CARD);

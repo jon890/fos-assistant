@@ -94,6 +94,7 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.resume": false,
   "login.clear": false,
   "login.close": false,
+  // 이미 일반 탭으로 바꾼 뒤 다시 받으면 전용 창이 아니라고 거절한다
   "login.release": false,
   "login.marked": true,
   "cookies.clear": false,

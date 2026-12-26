@@ -4,6 +4,7 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -18,6 +19,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.simpleauth.application.SimpleAuthJudge;
+import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthJudged;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
@@ -171,7 +175,10 @@ class MyIdentityTest {
         when(screens.request(eq(browser(owner)), any(), eq(plan), anyString(), any()))
             .thenReturn(Optional.of(new SimpleAuthRequested(1, "https://" + host + "/auth", "F1", false)));
         when(screens.watch(eq(browser(owner)), any(), eq(plan), any())).thenReturn(SimpleAuthWatch.DONE);
-        return new SimpleAuths(driver, screens, identities, workLogs, clock, mock(ApplicationEventPublisher.class));
+        when(screens.after(eq(browser(owner)), any(), any(), anyBoolean())).thenReturn(Optional.of(new LoginScreenDigest(List.of(), List.of())));
+        // 요청 뒤의 화면은 요청이 나간 것으로 판단한다
+        SimpleAuthJudge judge = mock(SimpleAuthJudge.class, call -> new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
+        return new SimpleAuths(driver, screens, judge, identities, workLogs, clock, mock(ApplicationEventPublisher.class));
     }
 
 
@@ -230,7 +237,7 @@ class MyIdentityTest {
         assertThat(asked.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("phone");
         assertThat(asked.apps()).isEmpty();
 
-        auths.submit(browser(owner), card, "other.example", plan, STUCK, values("phone", "01000001234"), null);
+        auths.submit(browser(owner), card, "other.example", plan, STUCK, values("phone", "01000001234"), null, null);
         assertThat(auths.view(browser(owner), card, "other.example", plan).step()).isEqualTo(Step.DONE);
 
         assertThat(auths.auto(browser(owner), UUID.randomUUID(), "third.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
@@ -334,7 +341,7 @@ class MyIdentityTest {
             assertThat(field.saving()).isTrue();
             assertThat(field.onceOptions()).containsExactly("알뜰폰");
         });
-        auths.submit(browser(owner), card, "other.example", plan, STUCK, values("carrier", "SKT"), null);
+        auths.submit(browser(owner), card, "other.example", plan, STUCK, values("carrier", "SKT"), null, null);
         assertThat(auths.view(browser(owner), card, "other.example", plan).notice()).isEqualTo("saved");
         assertThat(auths.auto(browser(owner), UUID.randomUUID(), "third.example", plan, STUCK, null)).isEqualTo(SimpleAuthAuto.REQUESTED);
     }
@@ -354,7 +361,7 @@ class MyIdentityTest {
             auths.auto(browser(owner), card, "other.example", plan, STUCK, null);
             assertThat(auths.view(browser(owner), card, "other.example", plan).fields()).singleElement().satisfies(field -> assertThat(field.saving()).isFalse());
 
-            auths.submit(browser(owner), card, "other.example", plan, STUCK, values(asked.kind(), value), null);
+            auths.submit(browser(owner), card, "other.example", plan, STUCK, values(asked.kind(), value), null, null);
 
             assertThat(auths.view(browser(owner), card, "other.example", plan)).satisfies(done -> {
                 assertThat(done.step()).isEqualTo(Step.DONE);
@@ -378,7 +385,7 @@ class MyIdentityTest {
         SimpleAuths auths = screen("cert.other.example", plan);
         UUID card = UUID.randomUUID();
         identities.setEnabled(owner, false);
-        assertThat(auths.submit(browser(owner), card, "other.example", plan, STUCK, values("app", "a0", "name", "가짜이름"), null).step()).isEqualTo(Step.APPROVAL);
+        assertThat(auths.submit(browser(owner), card, "other.example", plan, STUCK, values("app", "a0", "name", "가짜이름"), null, null).step()).isEqualTo(Step.APPROVAL);
 
         identities.setEnabled(owner, true);
 

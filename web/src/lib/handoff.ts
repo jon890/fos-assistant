@@ -68,6 +68,8 @@ export type Handoff = {
   note?: string;
   /** 만료된 결제 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내나 앞서 닫은 결제의 글이 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
+  /** 이 사이트에 앞서 보낸 간편인증 요청이 갔는지 서버가 모른다. 휴대폰을 먼저 확인하라는 안내를 보인다. 아니면 칸이 없다. */
+  authUnconfirmed?: boolean;
   /** 넘겨받은 화면의 한 줄에 보일 비서 글이다(40자까지). 카드 제목과 알림에는 쓰지 않는다. 없으면 null 이다. */
   guide: string | null;
   /** Control Plane 이 낸 넘기기의 사이트 이름이다. 플러그인 넘기기와 정하지 못한 넘기기는 null 이다. 넘겨받은 화면의 정해 둔 글에 붙인다. */
@@ -339,6 +341,7 @@ export function safeHandoff(value: unknown): Handoff | null {
       ? { note: row.note.slice(0, 200) }
       : {}),
     ...(row.reopened === true ? { reopened: true } : {}),
+    ...(row.authUnconfirmed === true ? { authUnconfirmed: true } : {}),
     ...(typeof row.originExecutionId === "number"
       ? { originExecutionId: won(row.originExecutionId) }
       : {}),

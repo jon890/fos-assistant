@@ -244,7 +244,7 @@ class HandoffLoginsTest {
 
         api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, values);
 
-        verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null);
+        verify(simpleAuths).submit(browser(OWNER.id()), HANDOFF, "example.com", PLAN, "TAB1", values, null, ORIGIN);
         verify(gate).leaveCard(OWNER.id());
     }
 
@@ -276,6 +276,6 @@ class HandoffLoginsTest {
         assertThatThrownBy(() -> api.simpleAuthSubmit(OWNER, CONVERSATION, HANDOFF, new SimpleAuthValues(Map.of("name", name))))
             .isInstanceOf(ApiException.class);
         assertThat(name).containsOnly((byte)0);
-        verify(simpleAuths, never()).submit(any(), any(), anyString(), any(), anyString(), any(), any());
+        verify(simpleAuths, never()).submit(any(), any(), anyString(), any(), anyString(), any(), any(), any());
     }
 }

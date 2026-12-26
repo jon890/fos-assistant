@@ -680,6 +680,25 @@ const AUTH_AGAIN = {
   reopened: true,
 };
 
+test("앞서 보낸 인증 요청이 갔는지 모르면 결제 인증 카드에 휴대폰을 먼저 확인하라는 안내와 결제 확인 안내가 함께 보인다 @both", async ({
+  page,
+}, testInfo) => {
+  await narrowToPhone(page, testInfo.project.name);
+  const conversationId = await createConversation(page);
+  let open: unknown[] = [{ ...AUTH, authUnconfirmed: true }];
+  await routeHandoffs(page, conversationId, () => open);
+  await page.goto(`/chat/${conversationId}`);
+  const card = page.getByTestId("handoff-card");
+  await expect(card.getByTestId("handoff-check-phone")).toContainText(
+    "휴대폰에 인증 요청이 왔는지 먼저 확인해 주세요",
+  );
+  await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+  open = [AUTH];
+  await page.reload();
+  await expect(card.getByTestId("handoff-note")).toContainText(AUTH_NOTE);
+  await expect(card.getByTestId("handoff-check-phone")).toHaveCount(0);
+});
+
 test("만료된 인증 화면을 접어 두거나 펼쳐 둔 사이 새 인증 화면이 뜨면 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 이고 카드의 확인 안내는 그대로다 @both", async ({
   page,
 }, testInfo) => {

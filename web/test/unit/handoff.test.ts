@@ -58,6 +58,18 @@ test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니�
     assert.equal(safeHandoff({ ...stuck, reopened })?.reopened, undefined);
 });
 
+test("앞서 보낸 인증 요청이 갔는지 모른다는 표시는 참일 때만 남고 비서의 한 줄을 바꾸지 않는다", () => {
+  const stuck = { ...row, need: "UNEXPECTED_PAGE", note: "진행하지 못했어요" };
+  const unsure = safeHandoff({ ...stuck, authUnconfirmed: true });
+  assert.equal(unsure?.authUnconfirmed, true);
+  assert.equal(unsure?.note, stuck.note);
+  for (const authUnconfirmed of [false, "true", undefined])
+    assert.equal(
+      safeHandoff({ ...stuck, authUnconfirmed })?.authUnconfirmed,
+      undefined,
+    );
+});
+
 test("비서 글과 서버가 정한 사이트 이름은 글이면 받고, 비었거나 글이 아니면 null 이다", () => {
   /** 웹 서버의 넘기기 목록이 두 칸을 버리면 넘겨받은 화면에 비서 글과 사이트 이름이 닿지 않아 깨진다(handoff-screen 스펙 REQ7, REQ11). */
   const login = safeHandoff({

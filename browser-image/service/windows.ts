@@ -62,6 +62,8 @@ interface Temporary {
   marker: string;
   kind: "document" | "dedicated";
   id?: string;
+  /** 값을 넣은 문서들의 loader 번호다. 값은 담지 않는다. */
+  filled?: string[];
 }
 
 /** Chromium과 수명이 같은 컨테이너에만 남긴다. 주소를 열기 전에 난수 표지를 기록한다. */
@@ -134,22 +136,27 @@ export class BrowserWindows {
     );
   }
 
-  /** 전용 창의 표시를 지워 보통 창으로 돌린다. 창은 그대로 둔다. 그 번호가 전용 창 자체가 아니면(그 창이 연 팝업 포함) 거짓이다. */
-  releaseLogin(id: string): boolean {
-    const before = this.entries;
-    const rest = before.filter(
-      (entry) => entry.kind !== "dedicated" || entry.id !== id,
-    );
-    if (rest.length === before.length) return false;
-    this.entries = rest;
-    try {
-      this.save();
-    } catch (error) {
-      // 장부에 남은 표시와 기억이 어긋나지 않게 되돌린다
-      this.entries = before;
-      throw error;
-    }
-    return true;
+  /** 전용 로그인 창의 문서에 값을 넣기 직전에 부른다. 전용 창이 아니면 아무것도 적지 않는다. */
+  markFilled(id: string, loaders: string[]) {
+    const entry = this.dedicated(id);
+    if (!entry) return;
+    entry.filled = [...new Set([...(entry.filled ?? []), ...loaders])];
+    this.save();
+  }
+
+  /** 값을 넣은 문서들이다. 전용 로그인 창 자신이 아니거나 넣은 기록이 없으면 비어 있다. */
+  filled(id: string): string[] {
+    return this.dedicated(id)?.filled ?? [];
+  }
+
+  /** 전용 로그인 창을 일반 탭으로 바꾼다. 값이 든 문서가 사라졌는지는 부르는 쪽이 확인한다. */
+  release(id: string) {
+    this.entries = this.entries.filter((entry) => entry !== this.dedicated(id));
+    this.save();
+  }
+
+  private dedicated(id: string) {
+    return this.entries.find((e) => e.kind === "dedicated" && e.id === id);
   }
 
   async temporary(

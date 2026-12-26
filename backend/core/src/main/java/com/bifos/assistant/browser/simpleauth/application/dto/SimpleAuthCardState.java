@@ -15,7 +15,8 @@ import java.util.List;
  * @param saved 저장한 본인 정보로 채울 칸이 있는가. 참이고 {@code apps}, {@code fields} 가 비면 「인증 요청」 만 누르면 된다
  * @param saving 이 카드에 넣은 값을 마친 뒤 저장하는가. {@link Step#FORM} 에서만 뜻이 있다. 저장하지 않는 칸은 {@link Field#saving()} 이 알린다
  * @param notice 카드에 알릴 코드. {@code saved} 는 저장함, {@code save_unavailable} 은 저장하지 못함, {@code expired} 는 승인을 받지 못함,
- * {@code unsure} 는 요청이 갔는지 모름이다. {@code unsure} 는 승인 기다림부터 끝까지 남는다
+ * {@code unsure} 는 요청이 갔는지 모름이다. {@code unsure} 는 승인 기다림부터 끝까지 남는다.
+ * {@code refused} 는 사이트가 요청을 받지 않아 비서가 까닭을 보고 이어 간다는 뜻이고 {@link Step#DONE} 에서만 있다
  * @param tab 원격 화면으로 열 탭. {@link Step#SCREEN} 에서만 있고 응답에서는 비운다({@link #withoutTab()})
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)

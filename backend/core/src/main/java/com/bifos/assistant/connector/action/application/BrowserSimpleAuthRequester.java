@@ -31,6 +31,7 @@ import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -45,6 +46,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @RequiredArgsConstructor
 class BrowserSimpleAuthRequester implements SimpleAuthRequests {
+
+    /** 앞 요청이 갔는지 모르는 채 원격 화면으로 넘길 때 비서의 글 대신 카드에 보이는 안내다. 사람이 화면에서 바로 요청하면 두 번 갈 수 있다. */
+    static final String CHECK_PHONE = "휴대폰에 온 인증 요청이 없는지 먼저 확인하고 새로 요청해 주세요";
+
+    /** 한 실행의 한 탭에서 사이트가 받지 않은 요청을 이만큼까지만 한다. */
+    private static final int MAX_REFUSED = 3;
+    /** 고르지 않은 동의가 켜져 요청 전에 멈춘 카드는 이만큼까지만 다시 받는다. 비서가 같은 동의를 거듭 고르는 것을 멈춘다. */
+    private static final int MAX_AGREE_CHANGED = 3;
 
     private final ConnectorActionRepository actions;
     private final AgentExecutionRepository executions;
@@ -65,22 +74,25 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (origin.conversationId() == null) {
             return new SimpleAuthResult(NO_CONVERSATION);
         }
-        String dedupeKey = dedupeKey(user, originExecutionId, tabId);
-        Optional<String> existing = existing(dedupeKey);
-        if (existing.isPresent()) {
-            return new SimpleAuthResult(existing.get());
+        Slot slot = slot(user, originExecutionId, tabId);
+        if (slot.existing() != null) {
+            return new SimpleAuthResult(slot.existing());
         }
+        String dedupeKey = slot.dedupeKey();
         SimpleAuthVerdict verdict = screens.judge(BrowserTurnKeys.browser(origin), tabId, request);
         switch (verdict.kind()) {
             case INVALID :
                 return new SimpleAuthResult(INVALID);
+            case MISSING_SELECT :
+                return new SimpleAuthResult(MISSING_SELECT, verdict.reason());
+            case MISSING_AGREE :
+                return new SimpleAuthResult(MISSING_AGREE, null, null, verdict.toggles());
             case BLOCKED :
                 return new SimpleAuthResult(BLOCKED);
             case UNREADABLE :
                 return new SimpleAuthResult(UNREADABLE);
             case REMOTE :
-                String status = remote(user, originExecutionId, tabId, guide);
-                return new SimpleAuthResult(status, REMOTE.equals(status) ? verdict.reason() : null);
+                return remote(user, originExecutionId, tabId, verdict.site(), guide, previousSettled, verdict.reason());
             default :
                 break;
         }
@@ -108,6 +120,12 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
         if (sent == SimpleAuthAuto.NOT_SENT) {
             return new SimpleAuthResult(REQUESTED);
         }
+        if (sent == SimpleAuthAuto.AGREE_CHANGED) {
+            return new SimpleAuthResult(AGREE_CHANGED, auths.refusal(written.publicId()).orElse(""));
+        }
+        if (sent == SimpleAuthAuto.REFUSED) {
+            return new SimpleAuthResult(REFUSED, auths.refusal(written.publicId()).orElse(""));
+        }
         try {
             conversations.post(origin.conversationId(),
                 "저장한 본인 정보로 " + LoginSites.withAddress(LoginSites.name(verdict.site()), verdict.site()) + (sent == SimpleAuthAuto.UNSURE
@@ -122,7 +140,7 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
 
     @Override
     public Optional<String> entryCard(CurrentUser user, Long originExecutionId, String tabId) {
-        return existing(dedupeKey(user, originExecutionId, tabId));
+        return Optional.ofNullable(slot(user, originExecutionId, tabId).existing());
     }
 
 
@@ -131,12 +149,53 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
      * 이미 있으면 그 카드를 가리키고, 아니면 원격 화면으로 넘겨 사람이 간편인증을 고르게 한다.
      */
     @Override
-    public String openEntry(CurrentUser user, Long originExecutionId, String tabId, String guide) {
+    public SimpleAuthResult openEntry(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled) {
         AgentExecution origin = executions.findById(originExecutionId).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN, "no origin execution"));
         if (origin.conversationId() == null) {
-            return NO_CONVERSATION;
+            return new SimpleAuthResult(NO_CONVERSATION);
         }
-        return existing(dedupeKey(user, originExecutionId, tabId)).orElseGet(() -> remote(user, originExecutionId, tabId, guide));
+        return entryCard(user, originExecutionId, tabId).map(SimpleAuthResult::new)
+            .orElseGet(() -> remote(user, originExecutionId, tabId, site, guide, previousSettled, null));
+    }
+
+
+    @Override
+    public Optional<Instant> unconfirmedAt(CurrentUser user, String site) {
+        return auths.unconfirmedAt(user.id(), site);
+    }
+
+
+    /** 새 카드를 적을 열쇠이거나, 같은 실행과 탭의 카드가 이미 있으면 그 상태다. */
+    private record Slot(String dedupeKey, String existing) {
+    }
+
+
+    /**
+     * 사이트가 요청을 받지 않은 카드는 비서가 고쳐 다시 청할 수 있게 건너뛴다. {@link #MAX_REFUSED} 번 받지 않았으면 더 요청하지 않는다. 고르지 않은 동의가
+     * 켜져 멈춘 카드는 요청이 나가지 않았으므로 그 수에 넣지 않고 {@link #MAX_AGREE_CHANGED} 번까지 따로 센다.
+     */
+    private Slot slot(CurrentUser user, Long originExecutionId, String tabId) {
+        String base = dedupeKey(user, originExecutionId, tabId);
+        String dedupeKey = base;
+        int refused = 0;
+        int changed = 0;
+        while (refused < MAX_REFUSED && changed < MAX_AGREE_CHANGED) {
+            Optional<ConnectorAction> action = actions.findByDedupeKey(dedupeKey);
+            if (action.isEmpty()) {
+                return new Slot(dedupeKey, null);
+            }
+            UUID card = action.get().publicId();
+            if (auths.refusal(card).isEmpty()) {
+                return new Slot(null, existing(action.get()));
+            }
+            if (auths.agreeChanged(card)) {
+                changed++;
+            } else {
+                refused++;
+            }
+            dedupeKey = Sha256.hex(base + ":" + (refused + changed));
+        }
+        return new Slot(null, CLOSED);
     }
 
 
@@ -145,10 +204,10 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 같은 실행과 탭으로 적은 줄이 있으면 그 카드의 지금 상태다. */
-    private Optional<String> existing(String dedupeKey) {
-        return actions.findByDedupeKey(dedupeKey).map(action -> action.handoff() != null && action.handoff().closedAt() == null
-            ? auths.known(action.userId(), action.publicId()).map(BrowserSimpleAuthRequester::statusOf).orElse(REQUESTED) : CLOSED);
+    /** 같은 실행과 탭으로 적은 카드의 지금 상태다. */
+    private String existing(ConnectorAction action) {
+        return action.handoff() != null && action.handoff().closedAt() == null
+            ? auths.known(action.userId(), action.publicId()).map(BrowserSimpleAuthRequester::statusOf).orElse(REQUESTED) : CLOSED;
     }
 
 
@@ -165,10 +224,14 @@ class BrowserSimpleAuthRequester implements SimpleAuthRequests {
     }
 
 
-    /** 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). */
-    private String remote(CurrentUser user, Long originExecutionId, String tabId, String guide) {
-        String status = logins.requestLogin(user, originExecutionId, tabId, guide).status();
-        return BrowserLoginRequests.REQUESTED.equals(status) ? REMOTE : status;
+    /**
+     * 화면이 묻는 칸을 카드로 다 받지 못한다. 사람이 원격 화면에서 한다(스펙 DECISION87). 그 사이트에 앞서 보낸 요청이 갔는지 모르면 휴대폰을 먼저 확인하라는 안내를
+     * 카드에 보이고, 비서도 알리게 그 요청을 보낸 때를 함께 돌려준다.
+     */
+    private SimpleAuthResult remote(CurrentUser user, Long originExecutionId, String tabId, String site, String guide, boolean previousSettled, String reason) {
+        Optional<Instant> previous = previousSettled ? Optional.empty() : auths.unconfirmedAt(user.id(), site);
+        String status = logins.requestLogin(user, originExecutionId, tabId, previous.isPresent() ? CHECK_PHONE : guide).status();
+        return BrowserLoginRequests.REQUESTED.equals(status) ? new SimpleAuthResult(REMOTE, reason, previous.orElse(null)) : new SimpleAuthResult(status);
     }
 
 
