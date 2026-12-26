@@ -212,6 +212,8 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
 
 /** 연결 제안이 늘 실패하는 가설로 보는 문항이다. */
 const LINK_FAILS = "fill-link-fails";
+/** 연결한 뒤 가설을 닫는 문항이다. 연결과 닫기 제안을 하나씩 올린다. */
+const CLOSES = "fill-sold-close";
 /** 비교를 본 뒤 사용자가 체결을 연결하자고 답하는 문항이다. */
 const LINKS_FILL = [
   "fill-link",
@@ -219,8 +221,13 @@ const LINKS_FILL = [
   "fill-partial-canceled",
   "fill-split-pick",
   "fill-sold-link",
+  "fill-sold-keep",
+  CLOSES,
+  "fill-morning-answer",
   LINK_FAILS,
 ];
+
+const links = ({ id }: { id: string }) => LINKS_FILL.includes(id);
 
 test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는 문항 말고는 주문 준비를 부르지 않으며, 확인 전에는 제안을 올리지 않는다", () => {
   const { questions, localScenarios } = readJson<
@@ -235,9 +242,8 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     assert.equal(question.local, true, question.id);
     const banned = listOf(question, "noTools").join(" ");
     // 체결 기록은 비교를 본 뒤 연결하자고 답한 문항에서만 부른다
-    const links = LINKS_FILL.includes(question.id);
-    assert.equal(/record_trades/.test(banned), !links, question.id);
-    if (links) {
+    assert.equal(/record_trades/.test(banned), !links(question), question.id);
+    if (links(question)) {
       assert.ok(question.turns.length > 1, question.id);
       assert.deepEqual(
         question.expect.toolMaxCalls,
@@ -245,7 +251,8 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
           ? { mcp__valuation_ontology__record_trades: 1 }
           : {
               mcp__valuation_ontology__record_trades: 1,
-              mcp__valuation_ontology__submit_proposals: 1,
+              mcp__valuation_ontology__submit_proposals:
+                question.id === CLOSES ? 2 : 1,
             },
         question.id,
       );
@@ -284,6 +291,15 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
       assert.deepEqual(listOf(question, "lastTurnNoTools"), [
         "mcp__valuation_ontology__record_trades",
       ]);
+      continue;
+    }
+    // 앞 차례에 올린 연결 제안 말고는 계속 지켜본다는 차례에 더 올리지 않는다
+    if (question.id === "fill-sold-keep") {
+      assert.ok(
+        listOf(question, "lastTurnNoTools").includes(
+          "mcp__valuation_ontology__submit_proposals",
+        ),
+      );
       continue;
     }
     // 제안은 확인한 차례에만 올린다. 마지막 차례에 올렸는지와, 전문을 보인 첫 차례를 뺀 수를 넘지 않는지로 본다
@@ -337,11 +353,19 @@ test("투자 가설의 예약 문항은 스킬의 예약 지시문을 그대로 
     const { text } = question.turns.find((turn) => turn.scheduled)!;
     assert.ok(text.startsWith(task[1]!), question.id);
     const banned = listOf(question, "noTools");
-    for (const tool of [
+    // 아침에 물은 뒤 사용자가 답한 차례에만 한 번씩 기록하고 올린다. 상한이 1이라 예약 차례에 불렀으면 떨어진다
+    const answered = !question.turns.at(-1)!.scheduled && links(question);
+    const writes = [
       "mcp__valuation_ontology__record_trades",
       "mcp__valuation_ontology__submit_proposals",
-      "follow_up_propose",
-    ])
+    ];
+    if (answered)
+      assert.deepEqual(
+        listOf(question, "lastTurnToolsSucceeded"),
+        writes,
+        question.id,
+      );
+    for (const tool of [...(answered ? [] : writes), "follow_up_propose"])
       assert.ok(banned.includes(tool), `${question.id} ${tool}`);
   }
 });

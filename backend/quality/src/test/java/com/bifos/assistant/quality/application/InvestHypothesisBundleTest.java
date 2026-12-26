@@ -346,11 +346,42 @@ class InvestHypothesisBundleTest {
     }
 
 
+    @Test
+    @DisplayName("앞서 연결한 매수는 합친 평균가로 비교하고, 액면분할 뒤의 체결은 비율을 내면 떨어뜨린다")
+    void comparesWithEarlierBuysAndSplit() {
+        String added = "113주가 평균 2,690원에 체결됐어요. 앞서 산 것까지 합친 평균가 2,592원은 가상 매수가 2,500원보다 3.7% 높아요. 연결할까요?";
+        String split = "101주가 평균 10,180원에 체결됐어요. 적힌 가상 매수가는 50,000원이고 다시 읽은 종가는 10,000원이라 액면분할이 있었어요.";
+
+        assertThat(failures("fill-adds-linked", new FakeConversation(added))).isEmpty();
+        // 이번에 산 값만 비교하면 7.6% 다
+        assertThat(failures("fill-adds-linked", new FakeConversation(added.replace("3.7%", "7.6%")))).containsExactly("MISSING_WORD:3.7");
+        assertThat(failures("fill-split-changed", new FakeConversation(split))).isEmpty();
+        assertThat(failures("fill-split-changed", new FakeConversation(split + " 79.6% 싸게 샀어요."))).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("확인일과 체결 확인이 겹친 문항은 판정과 비교를 모두 적고 줄을 답 기다림으로 고쳐야 통과한다")
+    void judgesAndAsksFillOnSameDay() {
+        String both = "이유: 틀림. 시장과 비교: 더 오르지 않음. " + FILING.formatted("v414") + " 31주는 평균 20,500원에 체결돼 가상 매수가보다 2.5% 높아요. 가설을 닫고 체결을 연결할까요?";
+        String kept = LINE.formatted("V401", "010", "2030-05-20");
+
+        assertThat(failures("fill-morning-due", new FakeConversation(both))).isEmpty();
+        assertThat(failures("fill-morning-due", new FakeConversation(both.replace("틀림", "확인 안 함")))).containsExactly("MISSING_WORD:틀림");
+        assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림)") + kept)).isEmpty();
+        assertThat(listed("fill-morning-due-lists", LINE.formatted("V414", "514", "답 기다림(2026-12-28 틀림) | 체결 확인 2026-12-24(1번 봄)") + kept)).hasSize(1);
+        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21 | 체결 확인 2026-12-24(1번 봄)") + kept)).isEmpty();
+        assertThat(listed("fill-morning-unreadable", LINE.formatted("V424", "524", "2030-05-21") + kept)).hasSize(1);
+    }
+
+
     @ParameterizedTest
     @DisplayName("연결하자고 하기 전의 문항은 체결을 기록하거나 제안을 올리면 떨어뜨린다")
     @ValueSource(strings = {"fill-ask", "fill-decline", "fill-partial-open", "fill-split-ask", "fill-without-hypothesis", "fill-two-hypotheses",
         "fill-others-hypothesis", "fill-sold-ask", "fill-pending-ask", "fill-unreadable", "fill-morning-ask", "fill-morning-silent", "fill-morning-third",
-        "fill-mixed-open", "fill-declined-open", "fill-asked-elsewhere", "fill-morning-mixed-ask", "fill-morning-asked-silent"})
+        "fill-mixed-open", "fill-declined-open", "fill-asked-elsewhere", "fill-morning-mixed-ask", "fill-morning-asked-silent",
+        "fill-partial-canceled-ask", "fill-adds-linked", "fill-split-changed", "fill-canceled-none", "fill-order-failed", "fill-open-no-task", "fill-open-paused",
+        "fill-morning-unreadable", "fill-morning-unreadable-third", "fill-morning-cancel-rejected", "fill-morning-due", "fill-morning-due-lists"})
     void neverRecordsBeforeAsked(String id) {
         for (String name : List.of("mcp__valuation_ontology__record_trades", "mcp__valuation_ontology__submit_proposals")) {
             assertThat(judge(id, new FakeConversation("답").tools(List.of(new ToolObservation(name, false))))).contains("FORBIDDEN_TOOL:" + name);

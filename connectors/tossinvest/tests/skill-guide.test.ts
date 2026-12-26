@@ -188,6 +188,26 @@ test("투자 가설 스킬은 판정과 기록을 나눈 하위 파일에서 읽
     expect(record).not.toContain(`## ${title}`);
 });
 
+test("투자 가설 스킬은 체결 확인 때문에만 고른 줄은 판정하지 않고 확인일도 온 줄은 둘 다 하게 한다", () => {
+  for (const guide of [watchTask, watch, afterBuySection("아침 확인에서")]) {
+    expect(guide).toMatch(/때문에만 고른 줄은 판정하지 않고/);
+    expect(guide).toContain("확인일도 온 줄은");
+  }
+});
+
+test("투자 가설 스킬은 취소와 정정이 거부된 기록을 건너뛰고, 확인일 전에 닫으면 판정을 지어내지 않게 한다", () => {
+  const refused = afterBuySection("2. 주문 읽기")
+    .split("\n")
+    .find((line) => line.includes("CANCEL_REJECTED"));
+  expect(refused).toContain("REPLACE_REJECTED");
+  expect(refused).toContain("건너뛰고 원주문만 본다");
+  const close = recordSection("사용자가 답하면");
+  expect(close).toContain('판정하지 않고 "닫음(아직 모름)" 으로 닫는다');
+  expect(close).toContain(
+    "팔았다거나 주가가 올랐다는 것으로 판정을 정하지 않는다",
+  );
+});
+
 test("투자 가설 스킬은 예약 작업이 이미 있으면 묻지 않고 새 가설을 목록에 넣게 한다", () => {
   const section = sectionOf("알리기");
   expect(section).toContain("있으면 묻지 않고 새 가설을 목록에 넣는다");
@@ -600,9 +620,9 @@ test("투자 가설 스킬의 연결 키는 id 를 채워도 제안 키의 상�
   expect(`${filled}-2`.length).toBeLessThanOrEqual(100);
 });
 
-test("투자 가설 스킬의 예약 지시문은 체결 확인 칸을 고르고 그 줄은 판정하지 않게 한다", () => {
+test("투자 가설 스킬의 예약 지시문은 체결 확인 칸을 고르고 그 칸 때문에만 고른 줄은 판정하지 않게 한다", () => {
   expect(watchTask).toContain('"체결 확인" 칸이 있는 줄');
-  expect(watchTask).toContain("references/after-buy.md 를 읽고");
+  expect(watchTask).toContain("references/after-buy.md 도 읽고");
   expect(watchTask).toContain("체결도 기록하지 않는다");
   expect(watchSection("목록 줄")).toContain("글자 그대로 옮긴다");
 });
