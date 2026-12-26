@@ -2,7 +2,6 @@
 
 import type { CDPSession } from "playwright-core";
 import { guardSession } from "./connection.ts";
-import { ScreenFailure } from "./sites.ts";
 
 /** 장치가 판정을 청하는 문서 요청이다. top 은 최상위 문서의 이동인가다. body 는 양식 제출의 본문이다. */
 export interface DocumentRequest {
