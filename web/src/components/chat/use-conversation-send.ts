@@ -211,7 +211,7 @@ export function useConversationSend({
       );
     };
 
-    /** 스트림 사건·HTTP 오류의 수락 전 거절을 알린다. 없는 스킬은 입력창 아래에 이름으로 알린다. */
+    /** 스트림 사건·HTTP 오류의 수락 전 거절을 알린다. 없는 스킬은 입력창 위에 이름으로 알린다. */
     const reportRejected = (code: string, message: string) => {
       const command =
         code === "SKILL_COMMAND_UNKNOWN" ? parseSkillCommand(text) : null;

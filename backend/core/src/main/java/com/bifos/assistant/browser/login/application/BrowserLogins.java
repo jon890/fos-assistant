@@ -213,6 +213,12 @@ public class BrowserLogins {
     }
 
 
+    /** 브라우저에 닿는지 본다. {@link BrowserLoginDriver#requireReachable} 과 같다. */
+    void requireReachable(BrowserKey browserKey) {
+        driver.requireReachable(browserKey);
+    }
+
+
     /** 그 주인의 "판단 전" 표시를 뺀다. 그 뒤로는 카드 읽기가 진행 기록을 만들고 판단한다. 표시가 있었으면 참이다. */
     boolean takeUnjudged(BrowserKey browserKey, UUID key) {
         return cards.takeUnjudged(key, browserKey).isPresent();
