@@ -70,7 +70,8 @@
       "token_env": "GMAIL_OAUTH_TOKEN_URL",
       "app_scope": "shared",
       "settings_url": "https://myaccount.google.com/permissions",
-      "install_settings_url": null
+      "install_settings_url": null,
+      "client_id_field": "client_id"
     },
     "use_cases": [
       {

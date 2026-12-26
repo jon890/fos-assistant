@@ -646,7 +646,7 @@ class ProfileApiConnectorBindingBrowserTest(support.ProfileApiRouteTest):
             ran.append((manifest["id"], sorted(values)))
             return None
 
-        async def call_runner(manifest, tool, values, timeout):
+        async def call_runner(manifest, tool, values, timeout, _rejection=None):
             ran.append((manifest["id"], sorted(values)))
             return None
 

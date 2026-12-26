@@ -213,7 +213,7 @@ public class ConnectorConnectionService {
 
 
     /**
-     * 값을 등록하거나 교체한다. 입력 칸이 없는 커넥터는 빈 값을 받는다.
+     * 값을 등록하거나 교체한다. 입력 칸이 없는 커넥터는 빈 값을 받는다. 단추로 연결하는 원격 플러그인은 단추로만 연결하므로 거절한다.
      *
      * <p>확인 도구는 DB 트랜잭션 밖에서 먼저 부른다. 확인 도구가 없는 표준 플러그인은 그 자리에서 MCP 도구 목록을 받고, 저장할 때 받은
      * 도구와 읽기 표시를 함께 적는다(ADR-20261101 / plugin-without-assistant-json). 최대 10초가 걸려 그동안 DB 연결을 쥐지 않기 위해서다.
@@ -226,12 +226,16 @@ public class ConnectorConnectionService {
     public ConnectionSnapshot register(CurrentUser user, String connectorId, Map<String, String> values) {
         return limiter.call(user.id(), () -> {
             ConnectorManifest manifest = requireManifest(connectorId);
+            if (manifest.remoteOAuth()) {
+                // 토큰을 직접 넣을 칸이 없다. 빈 값으로 등록하면 부를 수 없는 연결이 생긴다.
+                throw ConnectorErrors.invalid();
+            }
             Map<String, String> accepted = ConnectorValues.validated(manifest, values, true);
             // 저장할 수 없으면 확인 도구를 부르기 전에 끝낸다. 아무것도 쓰지 않는다(스펙 REQ2).
             secrets.requireAvailable();
             ListedTools listed = verifier.values(user.id(), manifest, accepted);
             // 칸 있는 원격 플러그인은 중계가 값 없는 목록 요청을 거절당할 때 답할 마지막 목록을 받는다. 중계도 붙지 못하면 쓸 수 없는 연결이다.
-            String relayTools = verifier.relayTools(manifest, accepted);
+            String relayTools = verifier.relayTools(manifest, accepted, null);
             return store(user, manifest, connection -> {
                 connection.recordRelayTools(relayTools);
                 secrets.seal(connection, accepted);

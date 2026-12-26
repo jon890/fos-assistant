@@ -167,18 +167,24 @@ public record ConnectorManifest(
 
 
     /**
-     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 칸이 있고 카탈로그가 원격 주소와 헤더 틀을 냈다. 칸 없는 원격 플러그인은 지킬 값이
-     * 없어 중계하지 않는다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
+     * Control Plane 중계로 붙는 원격 플러그인인가. 원격이고 연결 값(칸이나 단추 연결)이 있고 카탈로그가 원격 주소와 헤더 틀을 냈다. 둘 다 없는
+     * 원격 플러그인은 지킬 값이 없어 중계하지 않는다. 원격 선언이 없거나 모양이 틀린 카탈로그면 중계가 붙을 곳을 몰라 지금처럼 값 사본으로 둔다
      * (docs/features/platform/user-secret-store/design.md 의 「PR3 원격 중계」).
      */
     public boolean relayed() {
-        return remote() && !fields.isEmpty() && remoteServer != null;
+        return remote() && holdsValues() && remoteServer != null;
     }
 
 
     /** 값의 사본을 에이전트 profile 에 두고 붙는 플러그인인가. 연결 값을 갖는 원격 플러그인인데 중계하지 못할 때다. */
     public boolean copiesValues() {
         return remote() && holdsValues() && !relayed();
+    }
+
+
+    /** 토큰을 중계가 헤더에 넣는 원격 플러그인인가. 단추로만 연결하고 직접 입력으로는 등록하지 않는다. */
+    public boolean remoteOAuth() {
+        return remote() && oauth != null;
     }
 
 

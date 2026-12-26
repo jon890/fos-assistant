@@ -133,6 +133,30 @@ class HttpHermesConnectorClientTest {
 
 
     @Test
+    @DisplayName("원격 플러그인의 OAuth 선언은 대신할 칸이 비어 있어야 하고, client ID 칸은 선언한 칸일 때만 읽는다")
+    void readsRemoteOAuthAndClientIdField() {
+        String item = CATALOG.strip().substring(1, CATALOG.strip().length() - 1);
+        String local = item.replace("\"mcp_server\":\"demo\"", """
+            "mcp_server":"demo","oauth":{"provider":"google","app_scope":"shared","fields":["token"],"client_id_field":"scope",
+            "settings_url":"https://accounts.example.test/settings"}""");
+        String undeclared = local.replace("\"client_id_field\":\"scope\"", "\"client_id_field\":\"undeclared\"");
+        String remoteWithFields = local.replace("\"mcp_server\":\"demo\"", "\"mcp_server\":\"demo\",\"transport\":\"http\"");
+        String remote = remoteWithFields.replace("\"fields\":[\"token\"],\"client_id_field\":\"scope\"", "\"fields\":[]");
+        String localWithoutFields = local.replace("\"fields\":[\"token\"],\"client_id_field\":\"scope\"", "\"fields\":[]");
+        server.expect(requestTo(BASE + "/api/connectors/catalog?include=standard")).andRespond(withSuccess(
+            "[" + String.join(",", List.of(local, remote, undeclared, remoteWithFields, localWithoutFields)) + "]", MediaType.APPLICATION_JSON));
+
+        List<ConnectorManifest> catalog = client.readCatalog();
+
+        assertThat(catalog.getFirst().oauth().clientIdField()).isEqualTo("scope");
+        assertThat(catalog.get(1).oauth()).isEqualTo(
+            new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of(), "https://accounts.example.test/settings", null));
+        assertThat(catalog.get(1).remoteOAuth()).isTrue();
+        assertThat(catalog.subList(2, 5)).extracting(ConnectorManifest::oauth).containsOnlyNulls();
+    }
+
+
+    @Test
     @DisplayName("정상 OAuth 선언은 읽고 어긋난 선언만 비워 수동 입력 칸을 유지한다")
     void readsOAuthAndKeepsManualFieldsForMalformedDeclarations(CapturedOutput output) {
         String oauth = """
@@ -165,7 +189,7 @@ class HttpHermesConnectorClientTest {
         assertThat(output.getAll()).contains(
             "connector demo-notes OAuth 선언을 읽지 못했다: 지원하지 않는 제공자다",
             "제공자의 앱 범위와 app_scope 가 맞지 않는다",
-            "fields 는 겹치지 않는 선언 칸 목록이어야 한다",
+            "fields 는 로컬이면 겹치지 않는 선언 칸 목록이고 원격이면 비어 있어야 한다",
             "설정 주소는 올바른 HTTPS 주소여야 한다",
             "표준 플러그인은 단추 연결을 선언할 수 없다")
             .doesNotContain("provider-test-value", "javascript:alert(1)");

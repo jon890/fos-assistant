@@ -60,7 +60,7 @@ class RemoteMcpProbeTest {
             default -> new Answer(202, null, "");
         });
 
-        Optional<String> snapshot = probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET));
+        Optional<String> snapshot = probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET), null);
 
         assertThat(snapshot).isPresent();
         JsonNode read = JSON.readTree(snapshot.get());
@@ -77,12 +77,27 @@ class RemoteMcpProbeTest {
 
 
     @Test
+    @DisplayName("단추 연결의 토큰은 선언한 헤더에 더해 Authorization 으로 보내고 로그와 결과에 남기지 않는다")
+    void snapshotSendsTheAccessToken(CapturedOutput output) throws IOException {
+        start(request -> "initialize".equals(request.path("method").asString(""))
+            ? new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-initialize\",\"result\":{\"capabilities\":{}}}")
+            : new Answer(200, "application/json", "{\"jsonrpc\":\"2.0\",\"id\":\"fos-relay-tools-0\",\"result\":{\"tools\":[]}}"));
+
+        Optional<String> snapshot = probe.snapshot("remote-files", new ConnectorRemote(remote().url(), List.of()), Map.of(), SECRET);
+
+        assertThat(snapshot).hasValueSatisfying(text -> assertThat(text).doesNotContain(SECRET));
+        assertThat(seen).isNotEmpty().allSatisfy(line -> assertThat(line).contains("auth=Bearer " + SECRET));
+        assertThat(output).doesNotContain(SECRET);
+    }
+
+
+    @Test
     @DisplayName("원격 서버가 거절하거나 칸 값이 비면 빈 값이고 로그에 값과 주소가 없다")
     void snapshotFailsQuietly(CapturedOutput output) throws IOException {
         start(request -> new Answer(401, "application/json", "{\"error\":\"unauthorized\"}"));
 
-        assertThat(probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET))).isEmpty();
-        assertThat(probe.snapshot("remote-notes", remote(), Map.of())).isEmpty();
+        assertThat(probe.snapshot("remote-notes", remote(), Map.of("api_key", SECRET), null)).isEmpty();
+        assertThat(probe.snapshot("remote-notes", remote(), Map.of(), null)).isEmpty();
 
         assertThat(output).contains("relay snapshot failed: status_401").contains("relay snapshot failed: missing_values")
             .doesNotContain(SECRET).doesNotContain("127.0.0.1");

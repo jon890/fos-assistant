@@ -33,7 +33,9 @@ UNAVAILABLE = (200, {"ok": False, "error": "unavailable"})
 SENT_HEADER = "Bearer " + REMOTE_VALUE
 
 
-class RemoteCallTest(base.ConnectorGateCase):
+class RemoteCase(base.ConnectorGateCase):
+    """검사용 원격 서버와 그 플러그인을 설치한 profile 을 준비한다. 검사는 갖지 않는다."""
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -121,6 +123,8 @@ class RemoteCallTest(base.ConnectorGateCase):
         for secret in (self.url, self.server_base, REMOTE_VALUE):
             self.assertNotIn(secret, output, "로그에 %r 가 남았다" % secret)
 
+
+class RemoteCallTest(RemoteCase):
     def test_call_sends_the_field_value_only_in_the_declared_header(self):
         """확인 도구를 부르면 결과가 오고, 서버가 받은 헤더는 `Bearer <칸 값>` 이다. 로그에 주소와 토큰이 없다."""
         with call_base.collected_logs() as logs:

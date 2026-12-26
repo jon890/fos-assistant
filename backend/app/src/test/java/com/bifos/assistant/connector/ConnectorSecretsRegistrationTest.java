@@ -133,7 +133,7 @@ class ConnectorSecretsRegistrationTest {
                 null, List.of(), List.of(), null, null, false, ConnectorTransport.REMOTE),
             manifest(LEGACY, "legacy", null)));
         reset(relayProbe);
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(SNAPSHOT));
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap(), isNull())).thenReturn(Optional.of(SNAPSHOT));
         when(connector.call(anyString(), anyString(), anyMap())).thenReturn(CallResult.success(MAPPER.readTree("{}")));
         when(connector.call(anyString(), anyString(), anyMap(), nullable(String.class)))
             .thenReturn(CallResult.success(MAPPER.readTree("{}")));
@@ -280,7 +280,7 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, REMOTE, Map.of("token", NEW_TOKEN));
 
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(SNAPSHOT);
-        verify(relayProbe).snapshot(REMOTE, REMOTE_SERVER, Map.of("token", NEW_TOKEN));
+        verify(relayProbe).snapshot(REMOTE, REMOTE_SERVER, Map.of("token", NEW_TOKEN), null);
         ArgumentCaptor<BindValues> bound = ArgumentCaptor.forClass(BindValues.class);
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(REMOTE), anyString(), anyString(), isNull(),
             eq(false), bound.capture());
@@ -315,7 +315,7 @@ class ConnectorSecretsRegistrationTest {
         service.register(user, BARE_REMOTE, Map.of());
 
         assertThat(stored(user, BARE_REMOTE).relayTools()).isNull();
-        verify(relayProbe, never()).snapshot(eq(BARE_REMOTE), any(), anyMap());
+        verify(relayProbe, never()).snapshot(eq(BARE_REMOTE), any(), anyMap(), isNull());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(BARE_REMOTE), anyString(), anyString(),
             isNull(), eq(false), eq(new BindValues(null, Map.of())));
     }
@@ -333,7 +333,7 @@ class ConnectorSecretsRegistrationTest {
 
         assertThat(stored(user, UNDECLARED_REMOTE).status()).isEqualTo(ConnectionStatus.READY);
         assertThat(stored(user, UNDECLARED_REMOTE).relayTools()).isNull();
-        verify(relayProbe, never()).snapshot(eq(UNDECLARED_REMOTE), any(), anyMap());
+        verify(relayProbe, never()).snapshot(eq(UNDECLARED_REMOTE), any(), anyMap(), isNull());
         verify(connector, timeout(5000)).bindConnector(eq(agent.hermesProfile()), eq(UNDECLARED_REMOTE), anyString(), anyString(), isNull(), eq(false), eq(new BindValues(null, Map.of("token", TOKEN))));
     }
 
@@ -342,7 +342,7 @@ class ConnectorSecretsRegistrationTest {
     @DisplayName("원격 서버에 값과 함께 붙지 못하면 등록이 실패하고 암호문을 쓰지 않는다")
     void remoteRegistrationFailsWithoutSnapshot() {
         CurrentUser user = user();
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.empty());
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap(), isNull())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.register(user, REMOTE, Map.of("token", TOKEN))).isInstanceOfSatisfying(
             ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONNECTOR_UNAVAILABLE));
@@ -357,12 +357,12 @@ class ConnectorSecretsRegistrationTest {
         CurrentUser user = user();
         service.register(user, REMOTE, Map.of("token", TOKEN));
         String refreshed = "{\"v\":1,\"initialize\":{},\"tools\":{\"tools\":[{\"name\":\"search\"}]}}";
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.of(refreshed));
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap(), isNull())).thenReturn(Optional.of(refreshed));
 
         service.check(user, REMOTE);
 
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
-        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap())).thenReturn(Optional.empty());
+        when(relayProbe.snapshot(eq(REMOTE), eq(REMOTE_SERVER), anyMap(), isNull())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.check(user, REMOTE)).isInstanceOf(ApiException.class);
         assertThat(stored(user, REMOTE).relayTools()).isEqualTo(refreshed);
     }

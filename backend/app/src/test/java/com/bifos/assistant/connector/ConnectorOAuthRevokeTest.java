@@ -118,7 +118,7 @@ class ConnectorOAuthRevokeTest {
             manifest(PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
             manifest(OTHER_PLUGIN, new ConnectorOAuthDeclaration("github", AppScope.PLUGIN, List.of("token"), SETTINGS, INSTALL)),
             manifest(SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null)),
-            manifest(OTHER_SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null))));
+            manifest(OTHER_SHARED, new ConnectorOAuthDeclaration("google", AppScope.SHARED, List.of("token"), SETTINGS, null, "client_id"))));
         long group = 900_000L + Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 90_000L);
         owner = user(UserRole.MEMBER, group);
         AppUser admin = user(UserRole.ADMIN, group);
@@ -304,6 +304,52 @@ class ConnectorOAuthRevokeTest {
         connection(OTHER_PLUGIN, ConnectionAuth.MANUAL);
 
         assertRevoked();
+    }
+
+
+    @Test
+    @DisplayName("같은 앱을 직접 입력한 다른 연결이 있으면 취소하지 않고, 그 값을 읽지 못해도 취소하지 않는다")
+    void manualConnectionWithTheSameAppIsNotRevoked() {
+        manualGoogle(Map.of("client_id", "shared-client"));
+        assertSkipped();
+
+        manualGoogle(Map.of());
+        assertSkipped();
+    }
+
+
+    @Test
+    @DisplayName("다른 앱을 직접 입력한 연결과 client ID 칸이 없는 다른 제공자의 직접 입력 연결은 세지 않고 취소한다")
+    void manualConnectionWithAnotherAppIsRevoked() {
+        manualGoogle(Map.of("client_id", "another-client"));
+        connection(PLUGIN, ConnectionAuth.MANUAL);
+        ConnectorConnection connection = sealed(SHARED, "google");
+        when(oauth.revoke(any(), any(), any(), any(), any())).thenReturn(Outcome.OK);
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
+
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.REVOKED, null, null));
+        verify(oauth).revoke(eq(connection.vault()), eq(SHARED), any(), isNull(), eq(REFRESH_TOKEN));
+    }
+
+
+    /** 앱 자격을 직접 입력한 쓸 수 있는 연결이다. 앞에 만든 것이 있으면 바꾼다. */
+    private void manualGoogle(Map<String, String> values) {
+        connections.findByUserIdAndConnectorId(owner.id(), OTHER_SHARED).ifPresent(connections::delete);
+        ConnectorConnection manual = connection(OTHER_SHARED, ConnectionAuth.MANUAL);
+        transactions.executeWithoutResult(status -> secrets.seal(connections.findById(manual.id()).orElseThrow(), values));
+    }
+
+
+    private void assertSkipped() {
+        connections.findByUserIdAndConnectorId(owner.id(), SHARED).ifPresent(connections::delete);
+        sealed(SHARED, "google");
+
+        ConnectionSnapshot disconnected = service.disconnect(principal(), SHARED);
+
+        assertThat(disconnected.status()).isEqualTo(ConnectionStatus.DISCONNECTED);
+        assertThat(disconnected.oauthRevoke()).isEqualTo(new ConnectionOAuthRevoke(Status.FAILED, SETTINGS, null, true));
+        verify(oauth, never()).revoke(any(), any(), any(), any(), any());
     }
 
 
