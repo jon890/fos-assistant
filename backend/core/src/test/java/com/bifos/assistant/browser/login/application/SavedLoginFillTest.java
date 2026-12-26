@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -699,5 +700,65 @@ class SavedLoginFillTest {
         assertThat(fill.provider(entry, form, LoginStep.CREDENTIALS, false)).isPresent();
 
         assertThat(filled).contains("password=" + SECRET, "username=" + USER);
+    }
+
+
+    /** 비밀번호만 묻고 계정 글을 보인 로그아웃 뒤 화면이다. */
+    private static JudgeSlot.Result passwordOnly(String account, JudgeStage stage) {
+        LoginScreenDigest digest = new LoginScreenDigest(LOGIN, "", 1, List.of(new LoginScreenDigest.Text(2, account)), List.of(), List.of());
+        LoginJudgment judgment = mock(LoginJudgment.class);
+        when(judgment.login()).thenReturn(true);
+        when(judgment.stage()).thenReturn(stage);
+        when(judgment.username()).thenReturn(null);
+        when(judgment.password()).thenReturn(5);
+        when(judgment.flow()).thenReturn(new LoginJudgment.Flow(false, null, false, null, false, false, false, 2));
+        return new JudgeSlot.Result(judgment, digest, Instant.parse("2026-12-06T00:00:00Z"));
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면이 저장한 아이디와 글자까지 같은 계정을 보이면 저장한 비밀번호를 그 아이디와 함께 넘겨 한 번 넣는다")
+    void fillsPasswordForShownAccount() {
+        when(loginFill.fill(any(), any(), any())).thenAnswer(call -> {
+            LoginValues values = call.getArgument(1);
+            filled.add(String.join(",", values.fields()) + "=" + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
+            filled.add("account=" + new String(call.<byte[]>getArgument(2), StandardCharsets.UTF_8));
+            return Optional.of(new Judged(LoginStep.UNKNOWN, null, SUBMITTED, true));
+        });
+        // 넣은 뒤 같은 화면이 다시 보여도 두 번 넣지 않는다
+        screens(passwordOnly(" " + USER + " ", JudgeStage.CREDENTIALS));
+
+        fill.fillAll(entry, 11L);
+
+        assertThat(filled).containsExactly("password=" + SECRET, "account=" + USER);
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면의 계정이 저장한 아이디와 다르거나 일부만 같거나 가려져 있으면, 비밀번호를 풀지 않고 카드로 묻는다")
+    void keepsPasswordForOtherAccount() {
+        for (String account : List.of("other-user", USER + "@example.com", "fos***", USER.toUpperCase(Locale.ROOT), "계정: " + USER)) {
+            screens.clear();
+            screens(passwordOnly(account, JudgeStage.CREDENTIALS));
+
+            assertThat(fill.fillAll(entry, 11L).step()).as(account).isEqualTo(LoginStep.CREDENTIALS);
+        }
+
+        verify(saved, never()).open(OWNER, "naver.com", Set.of("password"));
+        verify(loginFill, never()).fill(any(), any(), any());
+        assertThat(filled).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면이 이미 틀렸다는 안내를 보이면 계정이 같아도 저장한 비밀번호를 넣지 않는다")
+    void doesNotRefillWrongPasswordForShownAccount() {
+        screens(passwordOnly(USER, JudgeStage.WRONG));
+
+        fill.fillAll(entry, 11L);
+
+        verify(saved, never()).open(any(), anyString(), anySet());
+        verify(loginFill, never()).fill(any(), any(), any());
+        assertThat(filled).isEmpty();
     }
 }

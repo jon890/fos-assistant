@@ -462,4 +462,41 @@ class LoginFillTest {
         texts = List.of(text("이벤트 안내", true), text("맞지 않아요", true));
         assertThat(answered.getValue().getAsBoolean()).isTrue();
     }
+
+
+    @Test
+    @DisplayName("저장한 아이디의 화면에만 넣으라고 하면, 판단이 고른 계정 글이 같을 때만 서비스를 부르고 다르거나 고르지 않았으면 넣지 않는다")
+    void fillsOnlyShownAccount() {
+        String only = "{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"submit\":2%s}";
+        String picked = String.format(only, ",\"signedOutAccount\":0");
+        elements = credentials().subList(1, 3);
+
+        texts = List.of(text("other@example.com", false));
+        assertThat(fill.fill(shown(picked), password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+        texts = List.of(text(USER, false));
+        assertThat(fill.fill(shown(String.format(only, "")), password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+
+        assertThat(fill.fill(shown(picked), password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isTrue();
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("판단한 뒤 화면의 계정이 바뀌었으면 비밀번호 칸이 그대로여도 넣지 않는다")
+    void refusesWhenAccountChangedAfterJudgment() {
+        elements = credentials().subList(1, 3);
+        texts = List.of(text(USER, false));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"submit\":2,\"signedOutAccount\":0}");
+        texts = List.of(text("other@example.com", false));
+
+        assertThat(fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+    }
+
+
+    private static LoginValues password() {
+        return new LoginValues(Map.of("password", SECRET.getBytes(StandardCharsets.UTF_8)));
+    }
 }

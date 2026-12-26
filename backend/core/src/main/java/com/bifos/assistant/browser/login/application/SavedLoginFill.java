@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.login.domain.JudgeSlot;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.domain.SignedOutAccount;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.type.AutoPressResult;
 import com.bifos.assistant.browser.login.domain.type.JudgeStage;
@@ -22,6 +23,7 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -179,7 +181,7 @@ public class SavedLoginFill {
 
     /**
      * 판단이 아이디나 비밀번호 칸을 고른 로그인 화면이면 그 칸 값만 풀어 넣고 제출하기를 되풀이한 뒤, 마지막 화면의 단계를 판단으로 정한다(설계 「PR8
-     * 다시 로그인과 기억한 방식」). 비밀번호만 받는 화면에는 같은 시도에서 아이디를 넣었을 때만 넣는다(설계 DECISION4). 넣은 아이디는 흐름이 끝날 때까지
+     * 다시 로그인과 기억한 방식」). 비밀번호만 받는 화면에는 같은 시도에서 아이디를 넣었거나, 화면이 보인 계정이 저장한 아이디와 같을 때만 넣는다(설계 DECISION4). 넣은 아이디는 흐름이 끝날 때까지
      * {@link LoginEntry#savedUsername} 에 두어 판단 요약에서 가리고, 비밀번호는 넣은 뒤 바로 지운다. 처음 풀기 직전에 작업 기록을 남기고 끝에 결과를 채운다.
      *
      * @param executionId 다시 로그인을 부른 실행. 사람이 카드에서 한 꺼내기는 null 이다
@@ -226,15 +228,24 @@ public class SavedLoginFill {
             // 보안문자가 함께 있는 화면은 그 글자 없이 내면 실패가 쌓이므로 넣지 않고 사람에게 넘긴다(스펙 REQ5)
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
-            boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled) && !(passwordFilled && fields.contains("password"));
+            // 아이디를 넣지 않았는데 비밀번호만 묻는다. 화면이 보인 계정이 저장한 아이디와 같을 때만 넣는다(설계 DECISION4)
+            boolean accountShown = first && fields.equals(List.of("password")) && shown.map(JudgeSlot.Result::judgment)
+                .filter(found -> found.stage() == JudgeStage.CREDENTIALS && found.flow().signedOutAccount() != null).isPresent();
+            boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled || accountShown)
+                && !(passwordFilled && fields.contains("password"));
             // 비서의 다시 로그인이면 넣기마다 사람이 카드의 화면을 열었는지 다시 본다. 열었으면 저장한 값을 더 꺼내지 않는다
             if (!fillable || entry.taken.getAsBoolean()) {
                 break;
             }
             openLog(entry.userId, site, executionId, workLog);
+            byte[] account = accountShown ? shownAccount(entry, site, shown.get(), humanRetry) : null;
+            if (accountShown && account == null) {
+                break;
+            }
             Optional<LoginCredentials> credentials = humanRetry ? savedLogins.open(entry.userId, site, Set.copyOf(fields), true)
                 : savedLogins.open(entry.userId, site, Set.copyOf(fields));
             if (credentials.isEmpty()) {
+                Optional.ofNullable(account).ifPresent(value -> Arrays.fill(value, (byte)0));
                 break;
             }
             Map<String, byte[]> values = new HashMap<>();
@@ -245,12 +256,18 @@ public class SavedLoginFill {
                     // 다음 화면이 넣은 아이디를 그려도 판단에 가지 않게 흐름이 끝날 때까지 가리기용으로 쥔다(스펙 REQ7)
                     entry.savedUsername = LoginEntry.replace(entry.savedUsername, credentials.get().username());
                 }
+                if (account != null) {
+                    // 다음 화면이 같은 아이디를 그려도 판단에 가지 않게 쥔다
+                    entry.savedUsername = LoginEntry.replace(entry.savedUsername, account);
+                }
                 entry.filling();
-                judged = loginFill.fill(entry, filling).orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, entry.progress));
+                judged = (account == null ? loginFill.fill(entry, filling) : loginFill.fill(entry, filling, account))
+                    .orElseGet(() -> new Judged(LoginStep.UNKNOWN, null, entry.progress));
                 entry.shown = null;
             } finally {
                 filling.wipe();
                 credentials.get().wipe();
+                Optional.ofNullable(account).ifPresent(value -> Arrays.fill(value, (byte)0));
             }
             entry.progress = judged.progress();
             if (!judged.submitted()) {
@@ -274,6 +291,23 @@ public class SavedLoginFill {
             shown = afterSubmit(entry, tab, judgeNow(entry, tab.tab()));
         }
         return new Judged(stepOf(entry, shown, entry.submits > 0), judged.form(), entry.progress, judged.submitted());
+    }
+
+
+    /** 저장한 아이디만 풀어 화면이 보인 계정과 비교한다. 같으면 그 아이디이고 부르는 쪽이 지운다. 다르거나 풀지 못하면 null 이고 비밀번호는 풀지 않는다. */
+    private byte[] shownAccount(LoginEntry entry, String site, JudgeSlot.Result shown, boolean humanRetry) {
+        Optional<LoginCredentials> saved = humanRetry ? savedLogins.open(entry.userId, site, Set.of("username"), true)
+            : savedLogins.open(entry.userId, site, Set.of("username"));
+        if (saved.isEmpty()) {
+            return null;
+        }
+        try {
+            boolean same = SignedOutAccount.matches(shown, saved.get().username());
+            log.info("saved login password only screen site={} accountMatched={}", site, same);
+            return same ? saved.get().username().clone() : null;
+        } finally {
+            saved.get().wipe();
+        }
     }
 
 
