@@ -20,8 +20,6 @@ const pressable = (el: ElementInfo) =>
     ["link", "button", "tab", "option", "radio"].includes(el.role));
 const toggle = (el: ElementInfo) =>
   el.type === "checkbox" || ["checkbox", "switch"].includes(el.role);
-const consentWords =
-  /동의|약관|개인정보|정보제공|제3자|마케팅|광고|혜택|이벤트|수신|소식|뉴스레터|알림받기|쿠폰|agree|consent|terms|privacy|marketing|advertis|newsletter|promotion|offers|subscribe/i;
 
 export async function press(page: LoginPage) {
   await page.verify();
@@ -41,8 +39,7 @@ export async function keep(
   await page.verify();
   const el = page.find(target);
   check(dialog ? pressable(el) : toggle(el));
-  const before = await page.command(el, "keep", { dialog, off });
-  if (!consent) check(!consentWords.test(before.consent.replace(/\s/g, "")));
+  const before = await page.command(el, "keep", { off });
   if (before.checked !== off) return { before: !off, after: !off };
   let response: Promise<unknown> | undefined;
   let accepted = true;

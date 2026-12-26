@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { MAX_LINES, renderReport, report } from "./pr-size.mjs";
-import { findOverlap, type OpenPull } from "./pr-size-overlap.ts";
+import { GRADES, renderReport, report } from "./pr-size.mjs";
+import { firstToMerge, type OpenPull } from "./pr-size-overlap.ts";
 
 // 테스트를 돌리는 PR 의 번호로 자기 PR 을 고르지 않게 한다.
 delete process.env.PR_NUMBER;
@@ -32,14 +32,15 @@ function repo(t: TestContext) {
     local: true,
   });
   const find = (head: string, pulls: OpenPull[], number?: number) =>
-    findOverlap("main", head, { cwd, number, list: () => pulls });
+    firstToMerge("main", head, { cwd, number, list: () => pulls });
   return { cwd, git, commit, pull, find };
 }
 
-test("다른 열린 PR 을 합쳤으면 그 번호를 보이고 뺀 크기로 등급을 정한다", (t) => {
+test("다른 열린 PR 을 담았어도 PR 전체로 등급을 매기고 먼저 머지할 PR 만 알린다", (t) => {
   const { cwd, git, commit, pull } = repo(t);
+  const large = GRADES.D.production + 1;
   git("switch", "-qc", "other");
-  commit("other.ts", MAX_LINES + 1);
+  commit("other.ts", large);
   git("switch", "-qc", "ours", "main");
   commit("ours.ts", 10);
   git("merge", "-q", "--no-edit", "other");
@@ -50,22 +51,16 @@ test("다른 열린 PR 을 합쳤으면 그 번호를 보이고 뺀 크기로 �
   git("merge", "-q", "--no-edit", "main");
   const pulls = [pull(1, "ours"), pull(2, "other")];
   const verdict = report("main", "HEAD", cwd, () => pulls);
-  assert.equal(verdict.grade, "보통");
-  assert.deepEqual(verdict.size, { production: 10, total: 10, files: 1 });
-  assert.deepEqual(verdict.overlap, {
-    status: "found",
-    pulls: [2],
-    full: { production: MAX_LINES + 11, total: MAX_LINES + 11, files: 2 },
+  assert.equal(verdict.grade, "D");
+  assert.deepEqual(verdict.size, {
+    production: large + 10,
+    total: large + 10,
+    files: 2,
   });
-  assert.match(
-    renderReport(verdict),
-    new RegExp(
-      `뺀 크기로 판정했다: #2\\. 빼기 전에는 운영 코드 ${MAX_LINES + 11}줄`,
-    ),
-  );
+  assert.match(renderReport(verdict), /^먼저 머지할 PR: #2$/m);
 });
 
-test("상대 PR 이 합친 뒤로 커밋을 더했어도 담은 커밋을 찾는다", (t) => {
+test("먼저 연 PR 이 우리가 담은 뒤로 커밋을 더했어도 찾는다", (t) => {
   const { git, commit, pull, find } = repo(t);
   git("switch", "-qc", "other");
   commit("other.ts", 5);
@@ -75,11 +70,10 @@ test("상대 PR 이 합친 뒤로 커밋을 더했어도 담은 커밋을 찾는
   git("switch", "-q", "other");
   commit("later.ts", 5);
   git("switch", "-q", "ours");
-  const pulls = [pull(1, "ours"), pull(2, "other")];
-  const ours = find("ours", pulls);
-  assert.deepEqual(ours.status === "found" && ours.pulls, [2]);
+  const pulls = [pull(1, "other"), pull(2, "ours")];
+  assert.deepEqual(find("ours", pulls), [1]);
   // 상대에게는 우리 커밋이 없다.
-  assert.equal(find("other", pulls, 2).status, "none");
+  assert.deepEqual(find("other", pulls, 1), []);
 });
 
 test("우리 위에 쌓은 PR 과 우리 PR 자신은 담은 것으로 보지 않는다", (t) => {
@@ -91,12 +85,11 @@ test("우리 위에 쌓은 PR 과 우리 PR 자신은 담은 것으로 보지 �
   commit("stacked.ts", 5);
   git("switch", "-q", "ours");
   const pulls = [pushed, pull(2, "stacked")];
-  assert.equal(find("HEAD", pulls).status, "none");
+  assert.deepEqual(find("HEAD", pulls), []);
   // push 하지 않은 커밋이 있어 열린 PR 의 커밋보다 앞서도 같다.
   commit("local.ts", 5);
-  assert.equal(find("HEAD", pulls).status, "none");
-  const stacked = find("stacked", pulls, 2);
-  assert.deepEqual(stacked.status === "found" && stacked.pulls, [1]);
+  assert.deepEqual(find("HEAD", pulls), []);
+  assert.deepEqual(find("stacked", pulls, 2), [1]);
 });
 
 test("같은 PR 위에 나란히 쌓은 형제 PR 은 담은 PR 로 적지 않는다", (t) => {
@@ -111,8 +104,7 @@ test("같은 PR 위에 나란히 쌓은 형제 PR 은 담은 PR 로 적지 않�
   git("merge", "-q", "--no-ff", "--no-edit", "below");
   const check = (head: string, number: number) => {
     const pulls = [pull(1, "below"), pull(2, "sibling"), pull(number, head)];
-    const found = find(head, pulls, number);
-    assert.deepEqual(found.status === "found" && found.pulls, [1], head);
+    assert.deepEqual(find(head, pulls, number), [1], head);
   };
   check("stacked", 3);
   check("merged", 3);
@@ -134,8 +126,7 @@ test("세 단으로 쌓으면 맨 아래 PR 에 커밋이 더해져도 담은 PR
   git("switch", "-q", "bottom");
   commit("later.ts", 5);
   const pulls = [pull(1, "bottom"), pull(2, "middle"), pull(3, "top")];
-  const found = find("top", pulls, 3);
-  assert.deepEqual(found.status === "found" && found.pulls, [1, 2]);
+  assert.deepEqual(find("top", pulls, 3), [1, 2]);
 });
 
 test("CI 가 기준 브랜치에 합친 커밋에서도 PR 의 커밋을 자기 것으로 안다", (t) => {
@@ -147,29 +138,21 @@ test("CI 가 기준 브랜치에 합친 커밋에서도 PR 의 커밋을 자기 
   git("switch", "-q", "--detach", "main");
   git("merge", "-q", "--no-ff", "--no-edit", "ours");
   const pulls = [pull(1, "ours"), pull(2, "stacked")];
-  assert.equal(find("HEAD", pulls, 1).status, "none");
+  assert.deepEqual(find("HEAD", pulls, 1), []);
 });
 
-test("열린 PR 을 읽지 못하면 까닭을 적고 전체 크기로 판정한다", (t) => {
+test("열린 PR 이나 그 커밋을 읽지 못해도 멈추지 않는다", (t) => {
   const { cwd, git, commit } = repo(t);
+  const logged = t.mock.method(console, "error", () => {});
   git("switch", "-qc", "ours");
-  commit("ours.ts", MAX_LINES + 1);
-  const verdict = report("main", "HEAD", cwd, () => {
-    throw new Error("조회 실패");
-  });
-  assert.equal(verdict.grade, "큼");
-  assert.equal(verdict.overlap.status, "unknown");
-  assert.match(
-    renderReport(verdict),
-    /알 수 없어 전체 크기로 판정했다\(열린 PR 목록을 읽지 못함\)/,
-  );
-  // 커밋을 받을 곳이 없을 때도 던지지 않는다.
-  const missing = findOverlap("main", "HEAD", {
-    cwd,
-    list: () => [{ number: 2, ref: "x", sha: "a".repeat(40), local: true }],
-  });
-  assert.deepEqual(missing, {
-    status: "unknown",
-    reason: "열린 PR 의 커밋을 받지 못함",
-  });
+  commit("ours.ts", 1);
+  const lists = [
+    () => {
+      throw new Error("조회 실패");
+    },
+    () => [{ number: 2, ref: "x", sha: "a".repeat(40), local: true }],
+  ];
+  for (const list of lists)
+    assert.deepEqual(firstToMerge("main", "HEAD", { cwd, list }), []);
+  assert.equal(logged.mock.callCount(), lists.length);
 });
