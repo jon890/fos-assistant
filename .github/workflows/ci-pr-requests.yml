@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 8
     permissions:
       actions: write
+      contents: read
       pull-requests: read
     # 기록을 다시 검사하는 요청은 묶지 않는다. 묶으면 기다리던 전체 검사 요청이 밀려나 사라진다.
     concurrency:
@@ -31,6 +32,15 @@ jobs:
         ci-pr-request-${{ github.event.action }}-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{
           github.event.action != 'synchronize' && github.event.label.name != '검사:전체' && github.run_id || '' }}
     steps:
+      # 본문을 고친 때만 판정 함수를 불러 고치기 전과 뒤를 비교한다. 쓰기 토큰이 있는 작업이라 PR 코드가 아니라 기본 브랜치의 것을 받는다.
+      - if: github.event.action == 'edited'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci
+            scripts/pr
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
@@ -94,16 +104,13 @@ jobs:
             // 도는 실행은 job 하나만 다시 돌릴 수 없어 돌려주고, 아래에서 취소한 뒤 통째로 다시 돌린다.
             async function runToRecheck() {
               const { action, changes, pull_request } = context.payload;
-              // 절 앞의 글만 고쳤으면 판정이 그대로다. 절이 끝나는 자리는 따지지 않고 뒤의 글이 바뀌면 다시 본다.
-              // 앞의 코드 블록을 여닫으면 절을 찾는지가 달라지므로 그 줄도 견준다.
-              const record = (body) => {
-                const text = (body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '');
-                const at = text.search(/^ {0,3}#{1,6}\s.*로컬 실제 검증/m);
-                return at < 0 ? '' : [...(text.slice(0, at).match(/^ {0,3}(?:`{3,}|~{3,})/gm) ?? []), text.slice(at)].join('\n');
-              };
-              if (action === 'edited' && record(changes.body.from) === record(pull_request.body)) {
-                core.notice('실제 검증 기록은 바뀌지 않았다.');
-                return;
+              if (action === 'edited') {
+                const { judge } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/pr/verification-record.ts`);
+                const passes = (body) => judge({ body, draft: false, labels: pull_request.labels }).pass;
+                if (passes(changes.body.from) === passes(pull_request.body)) {
+                  core.notice('본문을 고쳤어도 실제 검증 기록의 판정이 같다.');
+                  return;
+                }
               }
               for (let tries = 0; tries < 80; tries += 1) {
                 const pr = await currentPr();

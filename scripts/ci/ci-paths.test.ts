@@ -952,9 +952,12 @@ test("전체 검사 라벨, 새 커밋, 위험 PR 의 라벨과 본문 수정만
   );
   // GitHub 이 공개 저장소에서 이 이벤트를 막아, 두면 실행마다 startup_failure 가 남는다.
   assert.doesNotMatch(prRequest, /^ {2}pull_request_target:/m);
-  assert.doesNotMatch(
+  assert.doesNotMatch(prRequest, /(?:contents|checks|pull-requests): write/);
+  // 쓰기 토큰이 있는 작업이라 PR 코드는 받지 않고, 본문을 비교할 판정 함수만 기본 브랜치에서 받는다.
+  assert.equal(prRequest.split("actions/checkout@").length, 2);
+  assert.match(
     prRequest,
-    /actions\/checkout|(?:contents|checks|pull-requests): write/,
+    /if: github\.event\.action == 'edited'\n\s+uses: actions\/checkout@.*\n\s+with:\n\s+ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n\s+persist-credentials: false\n/,
   );
 });
 
@@ -1266,6 +1269,8 @@ async function simulateRecheck({
     head_repository: head.repo,
     head_sha: head.sha,
   };
+  // 스크립트가 저장소의 판정 함수를 이 자리에서 불러온다.
+  process.env.GITHUB_WORKSPACE = process.cwd();
   const calls: string[] = [];
   const failures: string[] = [];
   const github = {
@@ -1330,7 +1335,13 @@ async function simulateRecheck({
         ...(action === "edited"
           ? { changes: { body: { from } } }
           : { label: { name: RISK_LABELS[0] } }),
-        pull_request: { head, number: 7, body, updated_at: EDITED_AT },
+        pull_request: {
+          head,
+          number: 7,
+          body,
+          labels: labels.map((name) => ({ name })),
+          updated_at: EDITED_AT,
+        },
       },
     },
     {
@@ -1393,6 +1404,7 @@ test("판정이 바뀔 수 없거나 CI 가 고친 뒤의 글을 읽으면 위�
   const section = "## 로컬 실제 검증\n\n3/3 통과";
   for (const [name, options] of Object.entries({
     "절 앞의 글만 고침": { from: `앞\n${section}`, body: `뒤\n${section}` },
+    "절을 고쳤지만 판정이 같음": { from: section, body: `${section}\n더 적음` },
     "아직 확인하지 않음": { record: null, status: "in_progress" },
     "확인을 건너뜀": { record: "skipped" },
     "고친 뒤에 확인함": { startedAt: AFTER_EDIT },

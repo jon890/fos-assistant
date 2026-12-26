@@ -3,7 +3,7 @@
 //
 //   node scripts/pr/verification-record.ts   GITHUB_REPOSITORY, PR_NUMBER, GH_TOKEN 을 읽는다
 //
-// ci.yml 의 quality 가 부른다. 다시 돌린 실행의 이벤트에는 옛 라벨과 본문이 남아 있어 지금 PR 을 조회한다.
+// ci.yml 의 quality 가 부르고, ci-pr-requests.yml 이 고치기 전과 뒤의 본문을 judge 로 비교한다. 다시 돌린 실행의 이벤트에는 옛 라벨과 본문이 남아 있어 지금 PR 을 조회한다.
 // 본문은 밖에서 온 글이다. 셸에 넘기지 않고, 로그에도 옮기지 않는다.
 // 글의 뜻은 해석하지 않는다. 통과 횟수나 「해당 없음」 의 까닭이 있는지만 보고, 내용이 맞는지는 사람과 독립 verify 가 본다.
 import { realpathSync } from "node:fs";
@@ -42,33 +42,26 @@ export function sections(body: string): string[][] {
   return found;
 }
 
-// `3/3 통과` 처럼 적거나 표의 칸을 `3/3` 으로 시작한 통과 횟수다. 0/3 은 통과한 적이 없다.
-// `12/26 에 확인` 같은 날짜와 섞이지 않게, 글에서는 바로 뒤에 통과라는 말이 있어야 한다.
-const COUNT = String.raw`[1-9]\d*\s*\/\s*[1-9]\d*(?![\d/])`;
-const PASS_COUNT = new RegExp(
-  String.raw`(?<![\d/])${COUNT}\s*(?:번|회)?\s*(?:모두\s*)?통과|^\s*\|.*\|\s*${COUNT}\s*(?:통과\s*)?(?:[|(,.]|$)`,
-  "m",
-);
-const ZERO_COUNT = /(?<![\d/])0\s*\/\s*\d+/;
-const TABLE_ROW = /^\s*\|.*$/gm;
-const EXEMPT = /해당\s*없(?:음|다|습니다)/;
-// 절이 본문의 끝이면 작성 표시가 절 안에 들어온다. 까닭으로 세지 않는다.
-const ATTRIBUTION = /^.*Generated (?:with|by) \[Claude Code\].*$/gm;
+// `3/3 통과` 로 적은 글이나 칸 전체가 `3/3` 인 표다. 0/3 은 통과한 적이 없고, `12/26 배포` 는 날짜다.
+const PASS_COUNT =
+  /(?<![\d/])[1-9]\d*\s*\/\s*[1-9]\d*\s*통과|^\s*\|.*(?<=\|)\s*[1-9]\d*\s*\/\s*[1-9]\d*\s*(?:\||$)/m;
+// 절의 첫 줄이 「해당 없음」 으로 시작할 때만 절 전체의 면제다. 표의 칸이나 다른 줄의 말은 그 칸만의 것이다.
+const EXEMPT = /^\s*(?:[-+]\s+)?해당\s*없(?:음|다|습니다)(.*)/;
 
 function judgeSection(lines: string[]): Verdict {
-  const all = lines.join("\n").replace(ATTRIBUTION, "").replace(/[*_`]/g, "");
-  if (PASS_COUNT.test(all)) return { pass: true, reason: "통과 횟수가 있다" };
-  if (ZERO_COUNT.test(all))
-    return { pass: false, reason: "통과 횟수가 0 이다" };
-  // 표의 한 칸에 적은 「해당 없음」 은 그 칸만의 말이다. 면제는 절 전체에 대한 글에서만 받는다.
-  const text = all.replace(TABLE_ROW, "");
-  if (!EXEMPT.test(text))
-    return { pass: false, reason: "통과 횟수도 「해당 없음」 도 없다" };
+  const text = lines.join("\n").replace(/[*_`]/g, "");
+  if (PASS_COUNT.test(text)) return { pass: true, reason: "통과 횟수가 있다" };
+  const exempt = EXEMPT.exec(text);
+  if (!exempt)
+    return {
+      pass: false,
+      reason: "통과 횟수가 없고 첫 줄이 「해당 없음」 도 아니다",
+    };
   // `해당 없음 (까닭)` 처럼 자리만 남긴 글은 다섯 글자가 안 된다.
-  const why = text.replace(EXEMPT, "").match(/[\p{L}\p{N}]/gu) ?? [];
+  const why = exempt[1].match(/[\p{L}\p{N}]/gu) ?? [];
   return why.length >= 5
     ? { pass: true, reason: "해당 없음과 그 까닭이 있다" }
-    : { pass: false, reason: "「해당 없음」 의 까닭이 없다" };
+    : { pass: false, reason: "「해당 없음」 과 같은 줄에 까닭이 없다" };
 }
 
 export function judge({ body, draft, labels }: Pull): Verdict {
@@ -100,7 +93,7 @@ async function main(): Promise<void> {
     return;
   }
   console.log(
-    `::error title=${SECTION}::${reason}. 본문의 「${SECTION}」 절에 통과 횟수나 「해당 없음」 과 까닭을 적는다. 예: 「결제 승인 3/3 통과」 또는 「해당 없음. 로그 문구만 바꿨다」. 본문을 고치면 다시 검사한다.`,
+    `::error title=${SECTION}::${reason}. 본문의 「${SECTION}」 절에 통과 횟수를 적거나, 첫 줄에 「해당 없음」 과 까닭을 적는다. 예: 「결제 승인 3/3 통과」 또는 「해당 없음. 로그 문구만 바꿨다」. 본문을 고치면 다시 검사한다.`,
   );
   process.exitCode = 1;
 }
