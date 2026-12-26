@@ -22,8 +22,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +80,135 @@ class LinkImageFetcherTest {
         requested.clear();
         fetcher.fetch(URI.create("https://shop.example.com/d"));
         assertThat(requested).containsExactly("shop.example.com/d", "shop.example.com/rel/q.jpg");
+    }
+
+
+    @Test
+    @DisplayName("앞 후보가 사진이 아니거나, 너무 크거나, 열리지 않으면 다음 후보를 받고 처음 받아진 사진 뒤의 후보는 요청하지 않는다")
+    void fallsBackToNextCandidate() {
+        html("https://img.example.com/not-image", "<title>로그인</title>");
+        image("https://img.example.com/big.png", "image/png", big(64));
+        image("https://img.example.com/tw.jpg", "image/jpeg", JPEG);
+        image("https://shop.example.com/goods/ld.png", "image/png", PNG);
+        String product = productJson("ld.png");
+        html("https://shop.example.com/goods/type", metas("https://img.example.com/not-image", "https://img.example.com/tw.jpg") + product);
+        html("https://shop.example.com/goods/size", metas("https://img.example.com/big.png", "https://img.example.com/missing.png") + product);
+        LinkImageFetcher fetcher = new LinkImageFetcher(
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofSeconds(2), 5, 2_097_152, 32, 65_536, List.of(), List.of(), true),
+            this::resolve,
+            (address, host, request, c) -> respond(host, request));
+
+        assertThat(fetcher.fetch(URI.create("https://shop.example.com/goods/type")).bytes()).isEqualTo(JPEG);
+        assertThat(requested).containsExactly("shop.example.com/goods/type", "img.example.com/not-image", "img.example.com/tw.jpg");
+
+        requested.clear();
+        assertThat(fetcher.fetch(URI.create("https://shop.example.com/goods/size")).bytes()).as("상대 주소의 상품 사진").isEqualTo(PNG);
+        assertThat(requested).containsExactly("shop.example.com/goods/size", "img.example.com/big.png", "img.example.com/missing.png",
+            "shop.example.com/goods/ld.png");
+    }
+
+
+    @Test
+    @DisplayName("내부 주소나 금지 목록을 가리키는 후보에는 연결하지 않고 다음 후보를 받는다")
+    void skipsBlockedCandidatesWithoutConnecting() {
+        dns.put("inside.example.com", new String[] {"10.0.0.5"});
+        image("https://inside.example.com/a.png", "image/png", PNG);
+        image("https://self.example.org/a.png", "image/png", PNG);
+        image("https://img.example.com/ld.jpg", "image/jpeg", JPEG);
+        redirect("https://img.example.com/to-inside", "https://inside.example.com/a.png");
+        LinkImageFetcher fetcher = fetcher(List.of("example.org"), List.of());
+
+        for (String blocked : List.of(
+            "https://inside.example.com/a.png",
+            "https://127.0.0.1/a.png",
+            "https://self.example.org/a.png",
+            "http://img.example.com/ld.jpg",
+            "https://img.example.com/to-inside")) {
+            html("https://shop.example.com/a", metas(blocked, "https://inside.example.com/b.png") + productJson("https://img.example.com/ld.jpg"));
+            assertThat(fetcher.fetch(URI.create("https://shop.example.com/a")).bytes()).as(blocked).isEqualTo(JPEG);
+        }
+        assertThat(requested).noneMatch(entry -> entry.startsWith("inside.") || entry.startsWith("self.") || entry.startsWith("127."));
+    }
+
+
+    @Test
+    @DisplayName("깨진 JSON-LD 는 그것만 버리고 다른 후보를 받는다. 모든 후보가 안 되면 NO_IMAGE 다")
+    void ignoresBrokenJsonLdAndRejectsWhenNothingIsUsable() {
+        dns.put("inside.example.com", new String[] {"10.0.0.5"});
+        image("https://img.example.com/a.png", "image/png", PNG);
+        String broken = "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"image\":</script>";
+        html("https://shop.example.com/broken", broken + "<meta property=\"og:image\" content=\"https://img.example.com/a.png\">");
+        html("https://shop.example.com/only-broken", broken);
+        html("https://shop.example.com/none", metas("https://inside.example.com/a.png", "https://img.example.com/missing.png")
+            + productJson("https://shop.example.com/only-broken"));
+        LinkImageFetcher fetcher = fetcher(List.of(), List.of());
+
+        assertThat(fetcher.fetch(URI.create("https://shop.example.com/broken")).bytes()).isEqualTo(PNG);
+        assertRejected(fetcher, "https://shop.example.com/only-broken", Reason.NO_IMAGE);
+        assertRejected(fetcher, "https://shop.example.com/none", Reason.NO_IMAGE);
+    }
+
+
+    @Test
+    @DisplayName("실패한 후보가 따라간 넘기기도 함께 세고, 상한을 넘으면 남은 후보를 보지 않고 BLOCKED 다")
+    void sharesRedirectLimitAcrossCandidates() {
+        redirect("https://img.example.com/r0", "https://img.example.com/r1");
+        redirect("https://img.example.com/r1", "https://img.example.com/r2");
+        redirect("https://img.example.com/r2", "https://img.example.com/missing.png");
+        redirect("https://img.example.com/s0", "https://img.example.com/s1");
+        redirect("https://img.example.com/s1", "https://img.example.com/s2");
+        image("https://img.example.com/s2", "image/png", PNG);
+        image("https://img.example.com/ld.jpg", "image/jpeg", JPEG);
+        html("https://shop.example.com/a", metas("https://img.example.com/r0", "https://img.example.com/s0")
+            + productJson("https://img.example.com/ld.jpg"));
+        LinkImageFetcher fetcher = fetcher(List.of(), List.of());
+        assertThat(fetcher.fetch(URI.create("https://shop.example.com/a")).bytes()).as("넘기기 3번과 2번").isEqualTo(PNG);
+
+        redirect("https://img.example.com/s2", "https://img.example.com/s3");
+        image("https://img.example.com/s3", "image/png", PNG);
+        requested.clear();
+        assertRejected(fetcher, "https://shop.example.com/a", Reason.BLOCKED);
+        assertThat(requested).doesNotContain("img.example.com/s3", "img.example.com/ld.jpg");
+    }
+
+
+    @Test
+    @DisplayName("후보가 여럿이어도 전체 제한 시간은 링크 하나의 것이고, 시간이 지나면 남은 후보를 요청하지 않는다")
+    void sharesTotalTimeoutAcrossCandidates() throws Exception {
+        html("https://shop.example.com/a", metas("https://slow.example.com/1", "https://slow.example.com/2")
+            + productJson("https://slow.example.com/3"));
+        CountDownLatch never = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        AtomicReference<Thread> worker = new AtomicReference<>();
+        List<String> slow = new CopyOnWriteArrayList<>();
+        LinkImageFetcher fetcher = new LinkImageFetcher(
+            new LinkImageProperties(Duration.ofSeconds(3), Duration.ofSeconds(5), Duration.ofMillis(500), 5, 2_097_152, 20_971_520, 65_536, List.of(), List.of(), true),
+            this::resolve,
+            (address, host, request, c) -> {
+                if (!host.startsWith("slow.")) {
+                    return respond(host, request);
+                }
+                worker.set(Thread.currentThread());
+                slow.add(request.source().getPath());
+                try {
+                    never.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    stopped.countDown();
+                }
+                throw new IOException("interrupted");
+            });
+
+        assertRejected(fetcher, "https://shop.example.com/a", Reason.FAILED);
+
+        assertThat(stopped.await(5, TimeUnit.SECONDS)).isTrue();
+        // 받기 스레드가 일을 끝내면 실행기에서 다음 일을 기다린다. 그때까지 남은 후보를 요청하지 않아야 한다.
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (worker.get().getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertThat(worker.get().getState()).isEqualTo(Thread.State.TIMED_WAITING);
+        assertThat(slow).containsExactly("/1");
     }
 
 
@@ -171,15 +302,17 @@ class LinkImageFetcherTest {
 
 
     @Test
-    @DisplayName("닫히지 않은 meta 로 채운 2MiB 페이지도 제한 시간 안에 NO_IMAGE 로 끝난다")
+    @DisplayName("닫히지 않은 meta 나 script 로 채운 2MiB 페이지도 제한 시간 안에 NO_IMAGE 로 끝난다")
     void unclosedMetaFloodFinishesQuickly() {
         html("https://shop.example.com/flood", "<meta ".repeat(2 * 1024 * 1024 / 6) + ">");
         html("https://shop.example.com/flood-open", "<meta ".repeat(2 * 1024 * 1024 / 6));
+        html("https://shop.example.com/flood-script", "<script ".repeat(2 * 1024 * 1024 / 8));
         LinkImageFetcher fetcher = fetcher(List.of(), List.of());
 
         long started = System.nanoTime();
         assertRejected(fetcher, "https://shop.example.com/flood", Reason.NO_IMAGE);
         assertRejected(fetcher, "https://shop.example.com/flood-open", Reason.NO_IMAGE);
+        assertRejected(fetcher, "https://shop.example.com/flood-script", Reason.NO_IMAGE);
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
     }
 
@@ -436,6 +569,16 @@ class LinkImageFetcherTest {
 
     private void html(String url, String body) {
         pages.put(key(url), response(200, Map.of("Content-Type", "text/html; charset=utf-8"), body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+
+    private static String metas(String og, String twitter) {
+        return "<meta property=\"og:image\" content=\"" + og + "\"><meta name=\"twitter:image\" content=\"" + twitter + "\">";
+    }
+
+
+    private static String productJson(String image) {
+        return "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"image\":\"" + image + "\"}</script>";
     }
 
 
