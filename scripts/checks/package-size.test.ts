@@ -43,7 +43,7 @@ test("여러 Gradle 모듈의 운영 소스를 함께 읽고 테스트 소스와
   write("backend/core/src/main/java/com/bifos/assistant/a/A.java");
   write("backend/user/src/main/java/com/bifos/assistant/a/B.java");
   write("backend/core/src/test/java/com/bifos/assistant/a/ATest.java");
-  write("backend/docs/a.md");
+  write("backend/core/build.gradle.kts");
   const java = sourceFiles(root).filter((file) => file.endsWith(".java"));
   assert.deepEqual(java.toSorted(), ["a/A.java", "a/B.java"]);
 });
