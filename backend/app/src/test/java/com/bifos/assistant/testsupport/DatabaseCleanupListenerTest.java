@@ -126,7 +126,7 @@ class DatabaseCleanupListenerTest {
     @Order(5)
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
     @DisplayName("같은 DB 를 쓰는 다른 컨텍스트의 검사가 시작해도 기동이 넣은 지시문 줄은 그대로다")
-    void keepsSeededRowsWhenAnotherContextStartsTest() {
+    void keepsSeededRowsWhenAnotherContextStartsTest() throws InterruptedException {
         List<Map<String, Object>> before = instructionRows();
         assertThat(before).as("기동이 지시문을 넣어야 이 검사가 뜻이 있다").isNotEmpty();
 
