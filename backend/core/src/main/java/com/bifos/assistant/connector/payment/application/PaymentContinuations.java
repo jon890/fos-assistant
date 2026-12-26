@@ -67,6 +67,10 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private static final String SHEET_DEFERRED = "마치지 못한 결제를 할 일로 옮겼다. 이미 결제됐을 수 있으니 새로 넘기지 않고, 사용자에게 주문 내역을 확인한 뒤 할 일의 \"지금 하기\" 로 이어 가라고 알린다.";
     /** 비서가 결제를 제출한 뒤 닫힌 묶음에 앞세운다. */
     private static final String SUBMITTED = "비서가 이 결제를 제출한 적이 있고 결제가 됐는지는 확인하지 못했다. ";
+    /** 결과 모름으로 닫힌 결제의 글에 늘 붙인다. 결과를 전하는 비서가 내역에서 비슷한 줄을 보고 완료라고 말하지 않게 한다. */
+    static final String UNKNOWN_RULE = "내역에 비슷한 결제완료 줄이 보여도 이번 결제가 완료됐다고도 안 됐다고도 말하지 않는다. "
+        + "이번 결제인지 확정하지 못했다고 먼저 알리고 사용자에게 주문 내역 확인을 부탁한다.";
+    private static final String SUBMITTED_UNKNOWN = "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
 
     /** 브라우저 작업 지식은 처음 제출한 뒤의 내역만 읽으라고 적는다. 비서가 두 글을 함께 받으면 하루 앞선 줄을 뺄 수 있어 어느 쪽을 따를지 적는다. */
     static final String PERIOD_FIRST = "작업 지식에 적힌 기간과 다르면 이 기간을 따른다. ";
@@ -298,13 +302,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> confirmedPayment(Long subtaskId, Instant since) {
-        List<Reason> reasons = new ArrayList<>();
-        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
-            codec.open(first).flatMap(flow -> Reason.of(flow.orderSince(), flow, confirmedText(flow))).filter(reason -> since == null || !reason.at().isBefore(since))
-                .ifPresent(reasons::add);
-        }
-        return joined(reasons);
+    public Optional<String> paymentFacts(Long subtaskId, Instant since) {
+        return paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
+            case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
+            case UNKNOWN -> flow.kind() == PaymentKind.AUTH ? Reason.of(flow.orderSince(), flow, SUBMITTED_UNKNOWN) : reason(first, flow, true);
+            case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
+            default -> Optional.empty();
+        });
     }
 
 
@@ -422,7 +426,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         return switch (flow.phase()) {
             case CHECKING, WRAPPING -> "사용자가 결제를 마쳤다고 했고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
             case LOOKUP -> "사용자가 결제 화면을 닫았고 결제 결과를 아직 확인하지 못했다. 다시 구매하지 않는다.";
-            case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case UNKNOWN -> "사용자가 결제 화면을 닫은 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             case TODO_DONE, STOPPED -> endedText(flow);
@@ -434,7 +438,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private static String unansweredReason(PaymentFlow flow) {
         return switch (flow.phase()) {
             case LOOKUP -> "결제 화면이 만료돼 주문 내역을 확인하는 중이고 결제 결과를 아직 모른다. 다시 구매하지 않는다.";
-            case UNKNOWN -> "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다.";
+            case UNKNOWN -> "결제 화면이 닫힌 뒤 결제 결과가 확인되지 않았다. 다시 결제하거나 구매하지 않는다. " + UNKNOWN_RULE;
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             default -> null;
@@ -450,7 +454,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         return Reason.of(at, flow, switch (flow.phase()) {
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             case DONE -> PaymentFlows.REPORT_DONE + " 다시 결제하거나 구매하지 않는다.";
-            case UNKNOWN -> "이미 결제 제출을 시도했다. 결제 결과가 확인되지 않았으므로 다시 결제하거나 구매하지 않는다.";
+            case UNKNOWN -> SUBMITTED_UNKNOWN;
             case TODO_DONE, STOPPED -> endedText(flow);
             case LOOKUP -> includeLookup ? "결제를 제출했고 결과를 확인하지 못했다. 다시 구매하지 않는다." : null;
             default -> null;
@@ -459,15 +463,17 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     /** @param at 이번 지시의 결제인지 보고, 여럿이면 순서를 정할 시각 */
-    private record Reason(Instant at, String product, String text) {
+    private record Reason(Instant at, String product, Long amountKrw, String text) {
 
         private static Optional<Reason> of(Instant at, PaymentFlow flow, String text) {
-            return at == null || text == null ? Optional.empty() : Optional.of(new Reason(at, flow.productName().orElse(null), text));
+            return at == null || text == null ? Optional.empty() : Optional.of(new Reason(at, flow.productName().orElse(null), flow.amountKrw().orElse(null), text));
         }
 
 
         private String line(boolean several) {
-            return (product != null ? "「" + product + "」: " : several ? "상품 이름을 읽지 못한 결제: " : "") + text;
+            // 같은 상품을 따로 산 결제도 가려 읽도록 여럿이면 금액을 함께 적는다
+            String amount = several && amountKrw != null ? "(" + String.format("%,d", amountKrw) + "원)" : "";
+            return (product != null ? "「" + product + "」" + amount + ": " : several ? "상품 이름을 읽지 못한 결제" + amount + ": " : "") + text;
         }
     }
 
