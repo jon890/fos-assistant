@@ -17,7 +17,10 @@ export const NOTICE_LIMIT = 15;
 export type PackageSize = { name: string; count: number };
 
 /** java 파일 경로(`com/bifos/assistant` 아래의 상대 경로)를 패키지마다 세어 기준을 넘은 것만 많은 순서로 돌려준다. */
-export function oversized(files: string[], limit = NOTICE_LIMIT): PackageSize[] {
+export function oversized(
+  files: string[],
+  limit = NOTICE_LIMIT,
+): PackageSize[] {
   const counts = new Map<string, number>();
   for (const file of files) {
     if (!file.endsWith(".java") || basename(file) === "package-info.java")
