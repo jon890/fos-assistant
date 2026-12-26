@@ -377,6 +377,13 @@ public class ModelTierService {
     }
 
 
+    /** {@link #ownerDetachedChoice(CurrentUser, Agent)} 와 같되 단계를 정해 둔 실행이다. 예약 작업이 시킨 쓰기를 읽는 판단이 쓴다. */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier ownerDetachedChoice(CurrentUser user, Agent agent, ModelTier tier) {
+        return ownDefault(user, agent, tier).orElseGet(() -> detachedChoice(user, agent, tier));
+    }
+
+
     /**
      * 대화 없이 도는 실행이 공용 범주로 돌 때 보낼 값이다. 사용자 기본 칸, 그룹 기본 칸 차례로 정하고 둘 다 없거나 그 칸이 비었으면
      * 채운 칸으로 돈다.

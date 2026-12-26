@@ -186,13 +186,13 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     long countByRootExecutionIdAndDelegationKeyIsNotNull(Long rootExecutionId);
 
 
-    /** 그 상태인 실행 줄 수다. turn 루트 줄과 답 중 글 판단 줄(판단 표시, 답 중 글 판단 session)은 뺀다. 로그인 판단 줄은 센다(ADR-069, mid-turn-message). */
+    /** 그 상태인 실행 줄 수다. turn 루트 줄과 답 중 글 판단 줄(판단 표시, 답 중 글 판단 session)과, 이미 자리를 쥔 예약 turn 이 기다리는 시킨 쓰기 판단 줄은 뺀다. 로그인 판단 줄은 센다(ADR-069, mid-turn-message). */
     @Query("""
             select count(e) from AgentExecution e
             where e.userId = :userId
               and e.status = :status
               and (e.parentExecutionId is not null or e.conversationId is null or e.delegationKey is not null)
-              and not ((coalesce(e.hermesSessionId, '') like 'mid-turn-judge-%' or e.agentId is null or (e.hermesSessionId is null and e.parentExecutionId is not null)) and exists (select m.id from LoginJudgeMark m where m.id = e.id and m.loginJudge = true))
+              and not ((coalesce(e.hermesSessionId, '') like 'mid-turn-judge-%' or e.hermesSessionId like 'scheduled-write-judge-%' or e.agentId is null or (e.hermesSessionId is null and e.parentExecutionId is not null)) and exists (select m.id from LoginJudgeMark m where m.id = e.id and m.loginJudge = true))
             """)
     long countRunningOutsideTurns(@Param("userId") Long userId, @Param("status") ExecutionStatus status);
 

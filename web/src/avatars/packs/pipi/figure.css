@@ -1,0 +1,26 @@
+/* 꼬마 로봇 삐삐의 본래 색이다. 표정과 소품, 상태마다의 움직임은 공용 스타일(../../plush/plush.css)이 갖는다. */
+:root {
+  --pipi-light: #cdf7e8;
+  --pipi-fill: #7ed9be;
+  --pipi-deep: #34957c;
+}
+
+.dark {
+  --pipi-light: #cdf7e8;
+  --pipi-fill: #7ed9be;
+  --pipi-deep: #34957c;
+}
+
+/* 안테나 끝의 불빛이다. */
+[data-avatar-pack="pipi"] .pipi-glow {
+  fill: var(--pipi-light);
+  opacity: 0;
+}
+[data-avatar-pack="pipi"][data-motion="loop"] .pipi-glow {
+  animation: pipi-glow 2.4s ease-in-out infinite;
+}
+@keyframes pipi-glow {
+  50% {
+    opacity: 0.55;
+  }
+}
