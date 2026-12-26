@@ -398,13 +398,13 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(chosen.lastChoice().expiresAt()).isEqualTo(clock.instant().plus(LastChoice.CHECKOUT_WINDOW));
         clock.advance(Duration.ofMinutes(2));
         assertThatThrownBy(() -> offers.confirmPrice(user, id, 4, true)).isInstanceOf(ApiException.class);
-        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(waits.of(subtaskId, Instant.EPOCH).human()).isTrue();
         assertThat(offers.confirmPrice(user, id, 5, true).lastChoice().chargeKrw()).isEqualTo(19900);
         assertThatThrownBy(() -> offers.confirmPrice(user, id, 5, true)).isInstanceOf(ApiException.class);
         // 맡긴 때부터 30분이 지나면 늘어난 기한도 끝나 금액 대조를 받지 않는다.
         clock.set(chosen.lastChoice().expiresAt());
-        assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900), false))
+        assertThatThrownBy(() -> lastChoices.compare(caller, id, 6, new LastChoice.Price(19900, 19900)))
             .isInstanceOf(RuntimeException.class);
         assertThat(approvalRows()).isZero();
     }
@@ -425,7 +425,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(preparation.bind(caller, "TAB1", screen, "document", true)).isPresent();
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("비서가 주문서를 준비하는 중").isFalse();
 
-        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900), false);
+        lastChoices.compare(caller, id, 4, new LastChoice.Price(19900, 19900));
         assertThat(offerWaits.waitingForPerson(user.id(), screen)).as("오른 금액을 확인받는 중").isTrue();
         assertThat(offerWaits.waitingForPerson(user.id(), screen.plusSeconds(1))).as("화면을 본 뒤 다시 켠 브라우저").isFalse();
         assertThat(offerWaits.waitingForPerson(user.id() + 1, screen)).as("남의 카드").isFalse();
