@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { memoryBodyFingerprint } from "../lib/career-store/context.ts";
 import { openCareerStore } from "../lib/career-store/database.ts";
 import {
   legacyCase,
@@ -35,9 +36,8 @@ import { runDirectoryPaths } from "./run-dir.ts";
 afterEach(restoreCareerWorkspaceEnv);
 
 const POLICY = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   dailyAnalysisLimit: 20,
-  staleAfterDays: 30,
   defaultCompanyTier: 3,
   dailyCompanyTierLimit: 5,
   companyTierStaleAfterDays: 90,
@@ -114,11 +114,16 @@ function writeInputs(root: string, inputs: Record<string, string>): string[] {
   if (Object.keys(inputs).length === 0) return [];
   mkdirSync(join(root, "inputs"), { recursive: true });
   const directory = mkdtempSync(join(root, "inputs", "position-"));
-  return Object.entries(inputs).flatMap(([option, body]) => {
+  const args = Object.entries(inputs).flatMap(([option, body]) => {
     const file = join(directory, `${option.slice(2)}.md`);
     writeFileSync(file, body);
     return [option, file];
   });
+  const preferences = inputs["--preferences"];
+  if (preferences?.trim()) {
+    args.push("--preferences-fingerprint", memoryBodyFingerprint(preferences));
+  }
+  return args;
 }
 
 /** `번호 | 회사 | 제목` 줄의 번호다. */
@@ -132,6 +137,7 @@ async function runOnce(
   inputs: Record<string, string> = { "--preferences": "- AI 서비스 백엔드" },
   /** 모델 대신 볼 공고를 고른다. 기본은 목록 순서 그대로다. */
   choose: (titles: string[]) => number[] = (titles) => titles.map(numberOf),
+  finalizeArgs: string[] = [],
 ) {
   const directory = join(root, "runs", `position-recommendation-${name}`);
   mkdirSync(directory, { recursive: true });
@@ -142,8 +148,14 @@ async function runOnce(
     writeLine: (line: string) => lines.push(line),
   };
   const run = async (command: string, args: string[] = []) => {
+    const model =
+      command === "prepare" ||
+      command === "commit-company-tiers" ||
+      command === "commit-analyses"
+        ? ["--run-model", process.env.FOS_RUN_MODEL ?? ""]
+        : [];
     const code = await runPositionCommand(
-      [command, "--run", directory, ...args],
+      [command, "--run", directory, ...model, ...args],
       options,
     );
     expect(`${command}:${code}`, lines.join("\n")).toBe(`${command}:0`);
@@ -192,7 +204,7 @@ async function runOnce(
     });
     await run("commit-analyses");
   }
-  await run("finalize");
+  await run("finalize", finalizeArgs);
   const recommendation = readJson<{
     ranking: Array<{ candidateId: string; company: string }>;
     analysisSummary: {
@@ -548,7 +560,10 @@ test("순서를 고르지 않았거나 목록에 없는 번호와 겹친 번호�
     writeLine: () => undefined,
   };
   const prepare = () =>
-    runPositionCommand(["prepare", "--run", directory], options);
+    runPositionCommand(
+      ["prepare", "--run", directory, "--run-model", process.env.FOS_RUN_MODEL ?? ""],
+      options,
+    );
   expect(
     await runPositionCommand(["collect", "--run", directory], options),
   ).toBe(0);
@@ -566,6 +581,20 @@ test("순서를 고르지 않았거나 목록에 없는 번호와 겹친 번호�
   expect(openCareerStore().get("SELECT COUNT(*) AS n FROM positions")).toEqual({
     n: 0,
   });
+});
+
+test("저장한 선호 없이 이틀을 돌리면 권유는 첫날만 나온다", async () => {
+  const root = useCareerWorkspaceEnv();
+  const postings = [listing("a", "회사 A")];
+  const choose = (titles: string[]) => titles.map(numberOf);
+  const first = await runOnce(root, "nudge-1", postings, {}, choose, [
+    "--preferences-missing",
+  ]);
+  const second = await runOnce(root, "nudge-2", postings, {}, choose, [
+    "--preferences-missing",
+  ]);
+  expect(first.lines).toContain("저장하면 다음 날부터 이어 쓴다");
+  expect(second.lines).not.toContain("저장하면 다음 날부터 이어 쓴다");
 });
 
 test("대화에서 건수를 바꿔 정책이 저장된 사용자도 모델이 고른 공고만 정한 상한까지 분석한다", async () => {

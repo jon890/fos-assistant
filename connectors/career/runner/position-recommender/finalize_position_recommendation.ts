@@ -16,6 +16,9 @@ import {
   type RecommendationRunType,
 } from "./recommendation/schema.ts";
 import { createPositionStore, type PositionStore } from "./position-store.ts";
+
+type FinalizeClient = Pick<PositionStore, "createRecommendation"> &
+  Partial<Pick<PositionStore, "saveNudgeShown">>;
 import { loadRenderAssets } from "./render/assets.ts";
 import { renderRecommendationHtml } from "./render/recommendation-html.ts";
 import { validateReportHtml } from "./render/validate-report-html.ts";
@@ -105,6 +108,7 @@ export function recommendationRunFromBackend(
     })),
     companyAssessments: response.companyAssessments,
     pendingCandidates: response.pendingCandidates,
+    previousBasis: response.previousBasis,
     analysisSummary: response.analysisSummary,
     companyTierSummary: response.companyTierSummary,
     collectionHealth: response.collectionHealth,
@@ -116,15 +120,20 @@ export function recommendationRunFromBackend(
 }
 
 export async function finalizeRecommendation(
-  client: Pick<PositionStore, "createRecommendation">,
+  client: FinalizeClient,
   analysisRunId: string,
   outputJson: string,
   outputHtml: string,
+  preferencesMissing = false,
 ) {
   const response = await client.createRecommendation(
     analysisRunId,
     `recommendation:${analysisRunId}`,
+    preferencesMissing,
   );
+  const saveNudge = preferencesMissing
+    ? ((await client.saveNudgeShown?.(analysisRunId)) ?? false)
+    : false;
   const run = recommendationRunFromBackend(response);
   const html = renderRecommendationHtml(
     run,
@@ -155,6 +164,7 @@ export async function finalizeRecommendation(
     collectionWarnings: collectionWarningLines(run),
     outputJson: jsonPath,
     outputHtml: htmlPath,
+    saveNudge,
   };
 }
 

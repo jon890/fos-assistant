@@ -111,6 +111,8 @@ export class CollectionService {
   async saveCollection(
     request: CollectionRequest,
     now = new Date().toISOString(),
+    /** 이번 실행의 모델 단계. 다시 보기 몫을 고를 때만 쓰고 멱등 본문에는 넣지 않는다. */
+    currentTier: string | null = null,
   ): Promise<PositionPreparationResponse> {
     const collectionRunId = request.pool.collectionRunId;
     const collectedAt = request.pool.collectedAt;
@@ -155,12 +157,30 @@ export class CollectionService {
         request.pool.filterSummary.personalExcludedCount,
         tx,
       );
+      const relook = await this.analyses.planRelook(
+        {
+          collectionRunId,
+          candidateContextVersion: contextVersion,
+          analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
+          cap: policy.dailyAnalysisLimit,
+          candidateOrder: request.candidateOrder,
+          currentTier,
+          collectedAt,
+        },
+        tx,
+      );
+      await this.collections.writeRelook(
+        collectionRunId,
+        JSON.stringify(relook),
+        tx,
+      );
 
       const run = await this.openCompanyTierRun(
         request,
         policy,
         contextVersion,
         now,
+        relook.items.map((item) => item.companyKey),
         tx,
       );
       return this.preparationResponse(tx, contextVersion, run, now);
@@ -212,6 +232,7 @@ export class CollectionService {
     policy: AnalysisPolicy,
     contextVersion: string,
     now: string,
+    relookCompanyKeys: string[],
     tx: DbClient,
   ): Promise<CompanyTierRunRow> {
     await this.companyTiers.reclaimExpiredCompanyTierLeases(
@@ -235,7 +256,13 @@ export class CollectionService {
       request.companyTierContractVersion,
       now.slice(0, 10),
       policy.dailyCompanyTierLimit,
-      [...new Set([...companyOrderOf(request), ...analyzedCompanies])],
+      [
+        ...new Set([
+          ...companyOrderOf(request),
+          ...relookCompanyKeys,
+          ...analyzedCompanies,
+        ]),
+      ],
       tx,
     );
     const run: CompanyTierRunRow = {

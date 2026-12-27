@@ -423,6 +423,11 @@ test("공고 추천 스킬은 기준을 입력 폴더의 파일로 넘기고, �
     "/inputs/position-XXXXXX",
     "position collect --preferences ",
     "position collect --run-basis ",
+    "--preferences-fingerprint",
+    "fingerprint: true",
+    "--preferences-missing",
+    "저장하면 다음 날부터 이어 쓴다",
+    "분석한 모델과 날짜",
     "--application-state",
     "기억이 없고 이번 요청의 조건만 있을 때도 여기에 든다",
     "모호하면 넓히는 쪽으로 적는다",
@@ -445,6 +450,8 @@ test("공고 추천 스킬은 기준을 입력 폴더의 파일로 넘기고, �
   );
   const failures = read("position-recommender/references/failures.md");
   expect(failures).toContain("저장된 분석 정책의 형식이 깨졌다");
+  expect(failures).toContain('"schemaVersion":4');
+  expect(failures).not.toContain("유효 기간 공고 30일");
   expect(read("career-connector/SKILL.md")).toContain(
     "공고 추천은 `context/` 를 쓰지 않고",
   );
@@ -780,7 +787,15 @@ test("공고 추천 스킬은 분석 정책이 있어도 모델이 기준에 맞
     "다른 직무로 채우지 않고 빈 배열로 둔다",
   ])
     expect(choose).toContain(text);
-  expect(skill).toContain("<CAREER_LOCAL> position prepare --run <RUN_DIR>");
+  expect(skill).toContain(
+    '<CAREER_LOCAL> position prepare --run <RUN_DIR> --run-model "$FOS_RUN_MODEL"',
+  );
+  expect(skill).toContain(
+    '<CAREER_LOCAL> position commit-company-tiers --run <RUN_DIR> --run-model "$FOS_RUN_MODEL"',
+  );
+  expect(skill).toContain(
+    '<CAREER_LOCAL> position commit-analyses --run <RUN_DIR> --run-model "$FOS_RUN_MODEL"',
+  );
   expect(skill).toContain("고른 공고가 남았으면 더 볼지 묻는다");
   // 이미 분석한 공고는 목록에 없다. 고른 공고가 0건이어도 순위가 있으면 찾지 못했다고 하지 않는다.
   expect(skill).toContain("리포트 순위에 앞서 분석한 공고가 있으면");

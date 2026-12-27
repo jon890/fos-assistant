@@ -6,6 +6,15 @@ import {
   publicCompanyAssessmentSchema,
   refineCompanyTierProvenance,
 } from "../../lib/career-store/positions/schema.ts";
+import { UNKNOWN_RUN_MODEL_LABEL } from "../../lib/career-store/positions/run-model.ts";
+
+const analysisStamp = {
+  analyzedModel: z.string().trim().min(1).default(UNKNOWN_RUN_MODEL_LABEL),
+  analyzedAt: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .default("1970-01-01"),
+};
 
 const nonEmpty = z.string().trim().min(1);
 const postingUrl = z.string().url().startsWith("https://");
@@ -37,6 +46,7 @@ const RankedCandidateShape = CandidateIdentity.extend({
   details: z.array(RecommendationDetail).default([]),
   nextActions: z.array(nonEmpty).default([]),
   note: nonEmpty.optional(),
+  ...analysisStamp,
 }).strict();
 
 export const RankedCandidate = RankedCandidateShape.superRefine(
@@ -88,12 +98,28 @@ export const RecommendationRun = z
     companyAssessments: z.array(publicCompanyAssessmentSchema),
     ranking: z.array(RankedCandidate),
     pendingCandidates: z.array(PendingCandidate),
+    previousBasis: z
+      .array(
+        z
+          .object({
+            candidateId: nonEmpty,
+            company: nonEmpty,
+            title: nonEmpty,
+            postingUrl,
+            companyTier: z.number().int().min(1).max(3),
+            decision: z.enum(["recommend", "consider", "hold"]),
+            ...analysisStamp,
+          })
+          .strict(),
+      )
+      .default([]),
     analysisSummary: z
       .object({
         activeCount: z.number().int().nonnegative(),
         analyzedNowCount: z.number().int().nonnegative(),
         reusedCount: z.number().int().nonnegative(),
         pendingCount: z.number().int().nonnegative(),
+        previousBasisCount: z.number().int().nonnegative().default(0),
         personalExcludedCount: z.number().int().nonnegative(),
       })
       .strict(),
@@ -112,7 +138,8 @@ export const RecommendationRun = z
   .superRefine((run, context) => {
     const rankedIds = run.ranking.map((item) => item.candidateId);
     const pendingIds = run.pendingCandidates.map((item) => item.candidateId);
-    const allIds = [...rankedIds, ...pendingIds];
+    const previousIds = run.previousBasis.map((item) => item.candidateId);
+    const allIds = [...rankedIds, ...pendingIds, ...previousIds];
     if (new Set(allIds).size !== allIds.length) {
       context.addIssue({
         code: "custom",
@@ -124,7 +151,7 @@ export const RecommendationRun = z
       context.addIssue({
         code: "custom",
         path: ["analysisSummary", "activeCount"],
-        message: "활성 공고 집계가 순위와 대기 목록 합계와 다릅니다.",
+        message: "활성 공고 집계가 순위, 대기, 이전 기준의 합과 다릅니다.",
       });
     }
     if (pendingIds.length !== run.analysisSummary.pendingCount) {

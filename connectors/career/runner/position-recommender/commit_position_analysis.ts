@@ -9,6 +9,7 @@ import {
   analysisQueueResponseSchema,
   analysisUpdateSchema,
 } from "../lib/career-store/positions/schema.ts";
+import type { StoredRunModel } from "../lib/career-store/positions/run-model.ts";
 import type { PositionStore } from "./position-store.ts";
 import { createPositionStore } from "./position-store.ts";
 
@@ -22,8 +23,24 @@ export const analysisUpdatesInputSchema = z
   })
   .strict();
 
-type AnalysisResultsClient = Pick<PositionStore, "saveAnalysisResults">;
+type AnalysisResultsClient = Pick<PositionStore, "saveAnalysisResults"> & {
+  syncAnalysisRunModel?: PositionStore["syncAnalysisRunModel"];
+};
 type ClientFactory = () => AnalysisResultsClient;
+
+export type AnalysisCommitResult = {
+  passed: true;
+  idempotencyKey: string;
+  analysisRunId: string;
+  status: "pending" | "partial" | "completed";
+  createdCount: number;
+  reusedCount: number;
+  failedCount: number;
+  remainingCount: number;
+  applied: boolean;
+  /** 참이면 반영하지 않았다. 호출한 쪽이 결과 틀을 비우고 다시 판단하게 한다. */
+  modelChanged?: boolean;
+};
 
 function joinIds(ids: string[]): string {
   return ids.length === 0 ? "없음" : ids.join(", ");
@@ -33,10 +50,36 @@ export async function commitPositionAnalysis(
   queuePath: string,
   inputPath: string,
   createClient: ClientFactory = createPositionStore,
-) {
+  /** 있으면 반영 전에 실행 줄의 모델과 견준다. 영수증 트랜잭션 밖이다. */
+  runModel?: StoredRunModel,
+): Promise<AnalysisCommitResult> {
   const queue = analysisQueueResponseSchema.parse(
     JSON.parse(readFileSync(resolve(queuePath), "utf8")) as unknown,
   );
+  const client = createClient();
+  if (runModel) {
+    if (!client.syncAnalysisRunModel) {
+      throw new Error("분석 실행의 모델을 맞출 저장 동작이 없습니다.");
+    }
+    const decision = await client.syncAnalysisRunModel(
+      queue.analysisRunId,
+      runModel,
+    );
+    if (decision === "changed") {
+      return {
+        passed: true,
+        modelChanged: true,
+        idempotencyKey: "",
+        analysisRunId: queue.analysisRunId,
+        status: "pending",
+        createdCount: 0,
+        reusedCount: 0,
+        failedCount: 0,
+        remainingCount: 0,
+        applied: false,
+      };
+    }
+  }
   const updates = analysisUpdatesInputSchema.parse(
     JSON.parse(readFileSync(resolve(inputPath), "utf8")) as unknown,
   );
@@ -81,7 +124,6 @@ export async function commitPositionAnalysis(
     failures: updates.failures,
   };
   const idempotencyKey = `analysis-results:${queue.analysisRunId}:${canonicalRequestHash(body).slice(7, 23)}`;
-  const client = createClient();
   const result = await client.saveAnalysisResults(
     queue.analysisRunId,
     body,

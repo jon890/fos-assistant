@@ -11,7 +11,9 @@ import {
   materializeBody,
   PREFIX,
 } from "./legacy-fixture.ts";
+import type { PostingCandidate } from "./posting-candidate.ts";
 import type { AnalysisQueueResponse } from "./schema.ts";
+import type { StoredRunModel } from "./run-model.ts";
 import { PositionStore } from "./store.ts";
 
 afterEach(cleanupCareerWorkspaces);
@@ -129,9 +131,8 @@ describe("공고 추천 저장 모듈", () => {
     );
     expect(queue.candidates).toHaveLength(2);
     expect(await store.getAnalysisPolicy()).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       dailyAnalysisLimit: 5,
-      staleAfterDays: 30,
       defaultCompanyTier: 2,
       dailyCompanyTierLimit: 5,
       companyTierStaleAfterDays: 90,
@@ -144,7 +145,11 @@ describe("공고 추천 저장 모듈", () => {
 
   test("정책에 이제 쓰지 않는 두 자리 칸이 있거나 상한이 범위를 벗어나면 저장하지 않는다", async () => {
     const { store } = setup();
-    for (const extra of [{ prioritySlots: 3 }, { dailyAnalysisLimit: 21 }])
+    for (const extra of [
+      { prioritySlots: 3 },
+      { dailyAnalysisLimit: 21 },
+      { staleAfterDays: 30 },
+    ])
       await expect(
         store.configureAnalysisPolicy(
           { ...(policyBody as Record<string, unknown>), ...extra },
@@ -158,7 +163,7 @@ describe("공고 추천 저장 모듈", () => {
     const { store, db } = setup();
     await store.configureAnalysisPolicy(policyBody, "policy");
     db.run(
-      "UPDATE position_analysis_policy SET priority_slots = 3, aging_slots = 2",
+      "UPDATE position_analysis_policy SET priority_slots = 3, aging_slots = 2, stale_after_days = 30",
     );
     await store.configureAnalysisPolicy(
       { ...(policyBody as Record<string, unknown>), dailyAnalysisLimit: 10 },
@@ -167,9 +172,9 @@ describe("공고 추천 저장 모듈", () => {
     expect((await store.getAnalysisPolicy()).dailyAnalysisLimit).toBe(10);
     expect(
       db.get(
-        "SELECT priority_slots, aging_slots FROM position_analysis_policy",
+        "SELECT priority_slots, aging_slots, stale_after_days FROM position_analysis_policy",
       ),
-    ).toEqual({ priority_slots: 3, aging_slots: 2 });
+    ).toEqual({ priority_slots: 3, aging_slots: 2, stale_after_days: 30 });
   });
 
   test("저장된 정책이 깨졌으면 기본값으로 돌지 않고 멈춘다", async () => {
@@ -293,7 +298,7 @@ describe("공고 추천 저장 모듈", () => {
     const queue = await runCollection(store, changed);
     expect(
       queue.candidates.map((candidate) => candidate.analysisStatus),
-    ).toEqual(["stale", "stale"]);
+    ).toEqual(["new", "new"]);
   });
 
   test("제외로 등록한 회사의 공고는 저장하지 않는다", async () => {
@@ -579,11 +584,13 @@ async function failQueue(
 async function collectAndJudgeCompanies(
   store: PositionStore,
   body: CollectionBody,
+  model?: StoredRunModel,
 ): Promise<void> {
   const runId = body.pool.collectionRunId;
   const { companyTierQueue } = await store.saveCollection(
     body,
     `collect:${runId}`,
+    model,
   );
   if (companyTierQueue.companies.length === 0) return;
   await store.saveCompanyTierResults(
@@ -603,6 +610,24 @@ async function collectAndJudgeCompanies(
 
 const queuedIds = (queue: AnalysisQueueResponse) =>
   queue.candidates.map((candidate) => candidate.candidateId);
+
+const TWO_SLOT_POLICY = {
+  ...(policyBody as Record<string, unknown>),
+  dailyAnalysisLimit: 2,
+};
+
+function storedRelookItems(
+  db: ReturnType<typeof setup>["db"],
+  runId: string,
+): unknown[] {
+  const row = db.get(
+    "SELECT relook_json FROM position_collection_runs WHERE run_id = ?",
+    [runId],
+  ) as { relook_json: string | null } | null;
+  if (!row?.relook_json) return [];
+  const parsed = JSON.parse(row.relook_json) as { items?: unknown[] };
+  return parsed.items ?? [];
+}
 
 describe("본문이 부족한 공고의 분석 보류", () => {
   test("같은 버전이 본문 부족으로 실패했으면 다음 실행의 자리를 다른 공고가 받는다", async () => {
@@ -771,27 +796,29 @@ describe("추천의 분석 대기 까닭", () => {
     });
   });
 
-  test("후보자 기준이 바뀐 분석은 날짜가 지난 분석과 다른 상태로 남긴다", async () => {
+  test("날짜가 지난 같은 기준은 순위에 남고, 확정 선호가 바뀌면 이전 기준으로 남긴다", async () => {
     const { store, db } = setup();
     await store.configureAnalysisPolicy(policyBody, "policy");
     await runCollection(store, collection("run-a", "2026-09-17T00:00:00.000Z"));
-    const statuses = async (runId: string) => {
-      const queue = await failQueue(store, runId, "model_unavailable");
-      const recommendation = await store.createRecommendation(
-        queue.analysisRunId,
-        `recommend:${runId}`,
-      );
-      return recommendation.pendingCandidates.map(
-        (item) => item.analysisStatus,
-      );
-    };
-
     db.run("UPDATE position_analyses SET valid_until = '2026-09-17'");
+
     await collectAndJudgeCompanies(
       store,
       collection("run-b", "2026-09-18T00:00:00.000Z"),
     );
-    expect(await statuses("run-b")).toEqual(["stale", "stale"]);
+    const sameBasis = await store.createPositionAnalysisRun(
+      "run-b",
+      "analysis:run-b",
+      ALL_IDS,
+    );
+    expect(sameBasis.candidates).toEqual([]);
+    const sameRecommendation = await store.createRecommendation(
+      sameBasis.analysisRunId,
+      "recommend:run-b",
+    );
+    expect(sameRecommendation.ranking).toHaveLength(2);
+    expect(sameRecommendation.pendingCandidates).toEqual([]);
+    expect(sameRecommendation.previousBasis).toEqual([]);
 
     await collectAndJudgeCompanies(
       store,
@@ -802,6 +829,385 @@ describe("추천의 분석 대기 까닭", () => {
         OTHER_PREFERENCES,
       ),
     );
-    expect(await statuses("run-c")).toEqual(["basis_changed", "basis_changed"]);
+    const changed = await failQueue(store, "run-c", "model_unavailable");
+    expect(
+      changed.candidates.map((candidate) => candidate.analysisStatus),
+    ).toEqual(["previous_basis", "previous_basis"]);
+    const changedRecommendation = await store.createRecommendation(
+      changed.analysisRunId,
+      "recommend:run-c",
+    );
+    expect(changedRecommendation.pendingCandidates).toEqual([]);
+    expect(changedRecommendation.ranking).toEqual([]);
+    expect(changedRecommendation.previousBasis).toHaveLength(2);
+    expect(changedRecommendation.analysisSummary).toMatchObject({
+      activeCount: 2,
+      pendingCount: 0,
+      previousBasisCount: 2,
+    });
+  });
+
+  test("높은 모델의 보류는 새 줄로 앞의 추천을 대신하고, 같은 단계는 기존 줄을 잇는다", async () => {
+    const { store, db } = setup();
+    const medium: StoredRunModel = { model: "Sonnet", tier: "MEDIUM" };
+    const high: StoredRunModel = { model: "Opus", tier: "HIGH" };
+    const open = async (runId: string, at: string, model: StoredRunModel) => {
+      await collectAndJudgeCompanies(store, collection(runId, at), model);
+      return store.createPositionAnalysisRun(
+        runId,
+        `analysis:${runId}`,
+        ALL_IDS,
+        model,
+      );
+    };
+    const save = (
+      runId: string,
+      queue: AnalysisQueueResponse,
+      decision: string,
+      key: string,
+    ) =>
+      store.saveAnalysisResults(
+        queue.analysisRunId,
+        {
+          schemaVersion: 2,
+          collectionRunId: runId,
+          results: queue.candidates.map((candidate) => ({
+            ...analysisTemplate,
+            positionId: candidate.positionId,
+            decision,
+          })),
+          failures: [],
+        },
+        key,
+      );
+    const analysisRows = () =>
+      db.all(
+        `SELECT analysis_id AS analysisId, decision, analyzed_model_tier AS tier,
+                valid_until AS validUntil
+         FROM position_analyses
+         ORDER BY analyzed_at ASC, analysis_id ASC`,
+      ) as Array<{
+        analysisId: string;
+        decision: string;
+        tier: string | null;
+        validUntil: string | null;
+      }>;
+
+    // 두 실행을 결과를 쓰기 전에 연다. 먼저 저장한 뒤 열면 같은 단계는 큐에 다시 들어오지 않는다.
+    const first = await open("run-a", "2026-09-17T00:00:00.000Z", medium);
+    const second = await open("run-b", "2026-09-18T00:00:00.000Z", medium);
+    expect(first.candidates).toHaveLength(2);
+    expect(second.candidates.map((item) => item.analysisStatus)).toEqual([
+      "new",
+      "new",
+    ]);
+
+    expect(await save("run-a", first, "recommend", "results:run-a")).toMatchObject(
+      { createdCount: 2, reusedCount: 0 },
+    );
+    expect(await save("run-b", second, "hold", "results:run-b")).toMatchObject({
+      createdCount: 0,
+      reusedCount: 2,
+    });
+    const kept = analysisRows();
+    expect(kept.map((row) => row.decision)).toEqual(["recommend", "recommend"]);
+    expect(kept.every((row) => row.tier === "MEDIUM" && row.validUntil === null)).toBe(
+      true,
+    );
+    const sameTier = await store.createRecommendation(
+      second.analysisRunId,
+      "recommend:run-b",
+    );
+    expect(sameTier.ranking.map((item) => item.decision)).toEqual([
+      "recommend",
+      "recommend",
+    ]);
+
+    const third = await open("run-c", "2026-09-19T00:00:00.000Z", high);
+    expect(third.candidates.map((item) => item.analysisStatus)).toEqual([
+      "model_upgrade",
+      "model_upgrade",
+    ]);
+    expect(await save("run-c", third, "hold", "results:run-c")).toMatchObject({
+      createdCount: 2,
+      reusedCount: 0,
+    });
+    const appended = analysisRows();
+    expect(appended.slice(0, 2)).toEqual(kept);
+    expect(appended.slice(2).map((row) => row.decision)).toEqual(["hold", "hold"]);
+    expect(
+      appended.slice(2).every((row) => row.tier === "HIGH" && row.validUntil === null),
+    ).toBe(true);
+    const replaced = await store.createRecommendation(
+      third.analysisRunId,
+      "recommend:run-c",
+    );
+    expect(replaced.ranking).toHaveLength(2);
+    expect(replaced.ranking.every((item) => item.decision === "hold")).toBe(true);
+    expect(replaced.recommendations).toEqual([]);
+    expect(replaced.ranking.map((item) => item.analyzedModel)).toEqual([
+      "Opus",
+      "Opus",
+    ]);
+  });
+
+  test("저장한 선호가 없으면 권유는 처음 한 번만 표시하고, 모델을 모르면 기록 없음으로 보인다", async () => {
+    const { store, db } = setup();
+    const nudgeOf = (analysisRunId: string) =>
+      (
+        db.get(
+          `SELECT save_nudge_shown AS shown
+           FROM position_recommendation_runs WHERE analysis_run_id = ?`,
+          [analysisRunId],
+        ) as { shown: number }
+      ).shown;
+    const first = await runCollection(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    const plain = await store.createRecommendation(
+      first.analysisRunId,
+      "recommend:run-a",
+    );
+    expect(plain.ranking[0]?.analyzedModel).toBe("기록 없음");
+    expect(plain.ranking[0]?.analyzedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(nudgeOf(first.analysisRunId)).toBe(0);
+    expect(await store.saveNudgeShown(first.analysisRunId)).toBe(false);
+
+    const openDone = async (runId: string, at: string) => {
+      await collectAndJudgeCompanies(store, collection(runId, at));
+      return store.createPositionAnalysisRun(runId, `analysis:${runId}`, ALL_IDS);
+    };
+    const second = await openDone("run-b", "2026-09-18T00:00:00.000Z");
+    await store.createRecommendation(second.analysisRunId, "recommend:run-b", true);
+    expect(nudgeOf(second.analysisRunId)).toBe(1);
+    expect(await store.saveNudgeShown(second.analysisRunId)).toBe(true);
+
+    const third = await openDone("run-c", "2026-09-19T00:00:00.000Z");
+    await store.createRecommendation(third.analysisRunId, "recommend:run-c", true);
+    expect(nudgeOf(third.analysisRunId)).toBe(0);
+    expect(await store.saveNudgeShown(third.analysisRunId)).toBe(false);
+  });
+
+  test("분석 실행의 모델은 멱등 본문 밖에 두고, 새 분석에만 옮긴다", async () => {
+    const { store, db } = setup();
+    const firstModel: StoredRunModel = { model: "Sonnet 4.5", tier: "HIGH" };
+    const opened = async (runId: string, model?: StoredRunModel) => {
+      const body = collection(runId, "2026-09-17T00:00:00.000Z");
+      const prepared = await store.saveCollection(body, `collect:${runId}`);
+      const companies = prepared.companyTierQueue.companies;
+      if (companies.length > 0) {
+        await store.saveCompanyTierResults(
+          prepared.companyTierQueue.companyTierRunId,
+          {
+            ...tierResultsBody,
+            collectionRunId: runId,
+            results: companies.map((company) => ({
+              ...tierResultsBody.results[0],
+              companyKey: company.companyKey,
+            })),
+            failures: [],
+          },
+          `tiers:${runId}`,
+        );
+      }
+      return store.createPositionAnalysisRun(
+        runId,
+        `analysis:${runId}`,
+        ALL_IDS,
+        model,
+      );
+    };
+    const modelOf = (analysisRunId: string) =>
+      db.get(
+        `SELECT analyzed_model AS model, analyzed_model_tier AS tier
+         FROM position_analysis_runs WHERE analysis_run_id = ?`,
+        [analysisRunId],
+      );
+
+    const fresh = await opened("run-empty");
+    expect(modelOf(fresh.analysisRunId)).toEqual({ model: null, tier: null });
+    expect(
+      await store.syncAnalysisRunModel(fresh.analysisRunId, {
+        model: "기록 없음",
+        tier: null,
+      }),
+    ).toBe("recorded");
+    expect(
+      await store.syncAnalysisRunModel(fresh.analysisRunId, {
+        model: "기록 없음",
+        tier: null,
+      }),
+    ).toBe("same");
+    expect(modelOf(fresh.analysisRunId)).toEqual({
+      model: "기록 없음",
+      tier: null,
+    });
+
+    const queue = await opened("run-model", firstModel);
+    const replay = await opened("run-model", {
+      model: "다른 이름",
+      tier: "PRO",
+    });
+    expect(replay.analysisRunId).toBe(queue.analysisRunId);
+    expect(modelOf(queue.analysisRunId)).toEqual({
+      model: "Sonnet 4.5",
+      tier: "HIGH",
+    });
+    await store.recordAnalysisRunModel(queue.analysisRunId, {
+      model: "Opus",
+      tier: "PRO",
+    });
+    expect(modelOf(queue.analysisRunId)).toEqual({ model: "Opus", tier: "PRO" });
+    expect(
+      await store.syncAnalysisRunModel(queue.analysisRunId, {
+        model: "Opus",
+        tier: "PRO",
+      }),
+    ).toBe("same");
+    expect(
+      await store.syncAnalysisRunModel(queue.analysisRunId, {
+        model: "다른 모델",
+        tier: "EXTRA_HIGH",
+      }),
+    ).toBe("changed");
+
+    await store.saveAnalysisResults(
+      queue.analysisRunId,
+      {
+        schemaVersion: 2,
+        collectionRunId: "run-model",
+        results: queue.candidates.map((candidate) => ({
+          ...analysisTemplate,
+          positionId: candidate.positionId,
+        })),
+        failures: [],
+      },
+      "results:run-model",
+    );
+    expect(
+      db.get(
+        `SELECT analyzed_model AS model, analyzed_model_tier AS tier
+         FROM position_analyses WHERE created_by_analysis_run_id = ?`,
+        [queue.analysisRunId],
+      ),
+    ).toEqual({ model: "다른 모델", tier: "EXTRA_HIGH" });
+    expect(
+      await store.syncAnalysisRunModel(queue.analysisRunId, {
+        model: "Sonnet 4.5",
+        tier: "HIGH",
+      }),
+    ).toBe("finished");
+    expect(modelOf(queue.analysisRunId)).toEqual({
+      model: "다른 모델",
+      tier: "EXTRA_HIGH",
+    });
+  });
+});
+
+describe("다시 볼 공고의 하루 몫", () => {
+  test("같은 서울 날짜에 상한만큼 다시 봤으면 다음 실행은 다시 보지 않는다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(TWO_SLOT_POLICY, "policy");
+    await runCollection(store, collection("run-a", "2026-09-17T00:00:00.000Z"));
+
+    // 01:00Z 와 02:00Z 는 서울에서 같은 날이다. 15:00Z 는 다음 날이라 쓰지 않는다.
+    await collectAndJudgeCompanies(
+      store,
+      collection(
+        "run-b",
+        "2026-09-18T01:00:00.000Z",
+        undefined,
+        OTHER_PREFERENCES,
+      ),
+    );
+    expect(storedRelookItems(db, "run-b")).toHaveLength(2);
+
+    const third = contextVersion("position-preferences", "- 데이터 플랫폼");
+    await collectAndJudgeCompanies(
+      store,
+      collection("run-c", "2026-09-18T02:00:00.000Z", undefined, third),
+    );
+    expect(storedRelookItems(db, "run-c")).toEqual([]);
+    expect(
+      (
+        await store.createPositionAnalysisRun(
+          "run-c",
+          "analysis:run-c",
+          ALL_IDS,
+        )
+      ).candidates,
+    ).toEqual([]);
+  });
+
+  test("다른 실행이 지금 기준으로 끝낸 공고는 대기열에서 빠지고 다시 고르지 않는다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(TWO_SLOT_POLICY, "policy");
+    await runCollection(store, collection("run-a", "2026-09-17T00:00:00.000Z"));
+    await collectAndJudgeCompanies(
+      store,
+      collection(
+        "run-b",
+        "2026-09-18T00:00:00.000Z",
+        undefined,
+        OTHER_PREFERENCES,
+      ),
+    );
+    await collectAndJudgeCompanies(
+      store,
+      collection(
+        "run-c",
+        "2026-09-19T00:00:00.000Z",
+        undefined,
+        OTHER_PREFERENCES,
+      ),
+    );
+    expect(storedRelookItems(db, "run-b")).toHaveLength(2);
+    expect(storedRelookItems(db, "run-c")).toHaveLength(2);
+
+    const finished = await store.createPositionAnalysisRun(
+      "run-b",
+      "analysis:run-b",
+      ALL_IDS,
+    );
+    await store.saveAnalysisResults(
+      finished.analysisRunId,
+      {
+        schemaVersion: 2,
+        collectionRunId: "run-b",
+        results: finished.candidates.map((candidate) => ({
+          ...analysisTemplate,
+          positionId: candidate.positionId,
+        })),
+        failures: [],
+      },
+      "results:run-b",
+    );
+
+    expect(
+      (
+        await store.createPositionAnalysisRun(
+          "run-c",
+          "analysis:run-c",
+          ALL_IDS,
+        )
+      ).candidates,
+    ).toEqual([]);
+    expect(storedRelookItems(db, "run-c")).toHaveLength(2);
+  });
+
+  test("이전 기준 공고는 새로 고를 목록에 없다", async () => {
+    const { store } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    const first = collection("run-a", "2026-09-17T00:00:00.000Z");
+    await runCollection(store, first);
+    const postings = first.pool.candidates as PostingCandidate[];
+
+    expect(
+      await store.listAnalyzableCandidateIds(postings, PREFERENCES),
+    ).toEqual([]);
+    expect(
+      await store.listAnalyzableCandidateIds(postings, OTHER_PREFERENCES),
+    ).toEqual([]);
   });
 });

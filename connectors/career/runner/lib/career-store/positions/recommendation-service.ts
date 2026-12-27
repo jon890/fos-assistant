@@ -38,12 +38,35 @@ import type {
 import { companyTierProvenanceFields } from "./tier-provenance.ts";
 import { groupAnalyses, pendingAnalysisStatusOf } from "./analysis-status.ts";
 import { AnalysisQueueView, publicDiagnostics } from "./analysis-queue-view.ts";
+import { UNKNOWN_RUN_MODEL_LABEL } from "./run-model.ts";
+
+/** 리포트에 보이는 모델 이름과 분석 날짜다. 모델이 비었으면 "기록 없음" 이고 날짜는 UTC 날짜다. */
+function publicAnalysisStamp(
+  model: string | null | undefined,
+  analyzedAt: string | null | undefined,
+): { analyzedModel: string; analyzedAt: string } {
+  const date = analyzedAt?.slice(0, 10) ?? "";
+  return {
+    analyzedModel: model?.trim() ? model.trim() : UNKNOWN_RUN_MODEL_LABEL,
+    analyzedAt: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "1970-01-01",
+  };
+}
 
 /** 추천 하나를 조립하는 데 필요한 읽기 전부. 도메인 판단은 담지 않는다. */
 type RecommendationInputs = {
   run: AnalysisRunRow;
   positions: RecommendationPositionRow[];
   freshAnalyses: Map<string, RecommendationAnalysisRow>;
+  previousAnalyses: Map<
+    string,
+    {
+      decision: "recommend" | "consider" | "hold";
+      fitScore: number;
+      companyTierAtAnalysis: number;
+      analyzedModel: string | null;
+      analyzedAt: string;
+    }
+  >;
   analyses: PositionAnalysisRow[];
   /** 이번 수집이 담은 version 이 본문 부족으로 보류된 공고. */
   bodyMissingPositionIds: Set<string>;
@@ -117,14 +140,21 @@ export class RecommendationService {
 
   constructor(private readonly db: CareerDatabase) {}
 
+  /** 이 분석 실행의 추천이 저장 권유 문장을 냈는지 본다. */
+  isSaveNudgeShown(analysisRunId: string): Promise<boolean> {
+    return this.recommendations.isSaveNudgeShown(analysisRunId, this.db);
+  }
+
   /**
    * 분석 실행 하나에 추천을 만든다.
    *
    * 같은 분석 실행에 추천은 하나뿐이다. 이미 만든 것이 있으면 그것을 그대로 돌려준다.
+   * `preferencesMissing` 이면 저장 권유를 아직 낸 적이 없을 때만 이번 줄에 표시한다.
    */
   async createRecommendation(
     analysisRunId: string,
     now = new Date().toISOString(),
+    preferencesMissing = false,
   ): Promise<RecommendationResponse> {
     return inWriteTransaction(this.db, async (tx) => {
       // 추천 실행 행은 아직 없으므로 그 근거인 분석 실행 행을 잠근다.
@@ -146,7 +176,13 @@ export class RecommendationService {
       }
       const policy = await this.policies.requirePolicy(tx);
       const inputs = await this.recommendationInputs(run, now.slice(0, 10), tx);
-      return this.buildRecommendation(inputs, policy, now, tx);
+      return this.buildRecommendation(
+        inputs,
+        policy,
+        now,
+        preferencesMissing,
+        tx,
+      );
     });
   }
 
@@ -222,6 +258,12 @@ export class RecommendationService {
         run.candidateContextVersion,
         run.contractVersion,
         today,
+        tx,
+      ),
+      previousAnalyses: await this.analyses.findPreviousBasisAnalyses(
+        run.collectionRunId,
+        run.candidateContextVersion,
+        run.contractVersion,
         tx,
       ),
       analyses: await this.analyses.listAnalysesForCollection(
@@ -354,6 +396,7 @@ export class RecommendationService {
     inputs: RecommendationInputs,
     policy: AnalysisPolicy,
     now: string,
+    preferencesMissing: boolean,
     tx: DbClient,
   ): Promise<RecommendationResponse> {
     const run = inputs.run;
@@ -381,8 +424,37 @@ export class RecommendationService {
           left.position.positionId.localeCompare(right.position.positionId),
       );
     const analyses = groupAnalyses(inputs.analyses);
-    const pending = entries
-      .filter((entry) => entry.analysis === undefined)
+    const withoutCurrent = entries.filter((entry) => entry.analysis === undefined);
+    const previousBasis = withoutCurrent
+      .flatMap((entry) => {
+        const previous = inputs.previousAnalyses.get(entry.position.positionId);
+        if (!previous) return [];
+        return [
+          {
+            positionId: entry.position.positionId,
+            candidateId: entry.position.posting.id,
+            company: entry.position.posting.company,
+            title: entry.position.posting.title,
+            postingUrl: entry.position.posting.url,
+            companyTier: previous.companyTierAtAnalysis,
+            decision: previous.decision,
+            fitScore: previous.fitScore,
+            ...publicAnalysisStamp(previous.analyzedModel, previous.analyzedAt),
+          },
+        ];
+      })
+      .sort(
+        (left, right) =>
+          DECISION_ORDER[left.decision] - DECISION_ORDER[right.decision] ||
+          right.fitScore - left.fitScore ||
+          left.positionId.localeCompare(right.positionId),
+      )
+      .map(({ positionId: _positionId, fitScore: _fitScore, ...item }) => item);
+    const previousIds = new Set(
+      previousBasis.map((item) => item.candidateId),
+    );
+    const pending = withoutCurrent
+      .filter((entry) => !previousIds.has(entry.position.posting.id))
       .sort((left, right) =>
         left.position.positionId.localeCompare(right.position.positionId),
       )
@@ -413,6 +485,10 @@ export class RecommendationService {
       reason: entry.analysis.reason,
       details: entry.analysis.details,
       nextActions: entry.analysis.nextActions,
+      ...publicAnalysisStamp(
+        entry.analysis.analyzedModel,
+        entry.analysis.analyzedAt,
+      ),
     }));
     const analyzedNowCount = ranked.filter(
       (entry) => entry.analysis.createdByAnalysisRunId === run.analysisRunId,
@@ -448,11 +524,13 @@ export class RecommendationService {
         tx,
       ),
       pendingCandidates: pending,
+      previousBasis,
       analysisSummary: {
         activeCount: entries.length,
         analyzedNowCount,
         reusedCount,
         pendingCount: pending.length,
+        previousBasisCount: previousBasis.length,
         personalExcludedCount: inputs.personalExcludedCount,
       },
       companyTierSummary: tierSourceSummary(
@@ -476,6 +554,12 @@ export class RecommendationService {
         pendingCount: pending.length,
         personalExcludedCount: inputs.personalExcludedCount,
         pendingCandidates: parsed.pendingCandidates,
+        previousBasis: parsed.previousBasis,
+        saveNudgeShown:
+          preferencesMissing &&
+          !(await this.recommendations.hasShownSaveNudge(tx))
+            ? 1
+            : 0,
       },
       ranked.map((entry, index): RecommendationItemRow => ({
         positionId: entry.position.positionId,
@@ -526,6 +610,7 @@ export class RecommendationService {
       reason: item.reason,
       details: item.details,
       nextActions: item.nextActions,
+      ...publicAnalysisStamp(item.analyzedModel, item.analyzedAt),
     }));
     const pendingCandidates = stored.pendingCandidates as Array<{
       company: string;
@@ -575,11 +660,13 @@ export class RecommendationService {
         tx,
       ),
       pendingCandidates,
+      previousBasis: stored.previousBasis,
       analysisSummary: {
         activeCount: stored.activeCount,
         analyzedNowCount: stored.analyzedNowCount,
         reusedCount: stored.reusedCount,
         pendingCount: stored.pendingCount,
+        previousBasisCount: stored.previousBasis.length,
         personalExcludedCount: stored.personalExcludedCount,
       },
       companyTierSummary: tierSourceSummary(

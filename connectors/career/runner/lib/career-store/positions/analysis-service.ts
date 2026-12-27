@@ -21,9 +21,14 @@ import {
 import {
   COMPANY_TIER_LEASE_MS,
   DEFAULT_ANALYSIS_CONTRACT_VERSION,
-  dateOnlyAfterDays,
 } from "./run-rules.ts";
+import { isHigherTier } from "./model-tier.ts";
 import { AnalysisQueueView } from "./analysis-queue-view.ts";
+import {
+  sameStoredRunModel,
+  type RunModelSync,
+  type StoredRunModel,
+} from "./run-model.ts";
 
 /**
  * 공고 분석 실행을 열고 그 결과를 받는다.
@@ -50,6 +55,8 @@ export class AnalysisService {
     collectionRunId: string,
     candidateOrder: string[],
     now = new Date().toISOString(),
+    /** 새로 만드는 실행에만 적는다. 이미 있는 실행의 모델은 여기서 고치지 않는다. */
+    runModel: StoredRunModel | null = null,
   ): Promise<AnalysisQueueResponse> {
     return inWriteTransaction(this.db, async (tx) => {
       const policy = await this.policies.requirePolicy(tx);
@@ -125,6 +132,8 @@ export class AnalysisService {
         status: selected.length === 0 ? "completed" : "pending",
         analyzedNowCount: 0,
         createdAt: now,
+        analyzedModel: runModel?.model ?? null,
+        analyzedModelTier: runModel?.tier ?? null,
       };
       await this.analyses.insertAnalysisRun(
         run,
@@ -137,6 +146,67 @@ export class AnalysisService {
         tx,
       );
       return this.queueView.response(tx, run, stored!.items, now);
+    });
+  }
+
+  /**
+   * 아직 끝나지 않은 실행의 모델을 고친다.
+   * 끝난 실행은 두지 않는다. 결과 틀을 다시 쓴 명령이 매번 호출한다.
+   */
+  async recordAnalysisRunModel(
+    analysisRunId: string,
+    model: StoredRunModel,
+  ): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      const run = await this.requireOpenRun(analysisRunId, tx);
+      if (!run) return;
+      await this.analyses.updateAnalysisRunModel(
+        analysisRunId,
+        model.model,
+        model.tier,
+        tx,
+      );
+    });
+  }
+
+  /**
+   * 반영 전에 실행 줄의 모델과 견준다. 끝난 실행은 고치지 않는다.
+   * 아직 모델이 없으면 틀을 비우지 않게 `recorded` 만 돌린다.
+   */
+  async syncAnalysisRunModel(
+    analysisRunId: string,
+    model: StoredRunModel,
+  ): Promise<RunModelSync> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const run = await this.analyses.lockAnalysisRun(analysisRunId, tx);
+      if (!run) {
+        throw new ApiError(404, "NOT_FOUND", "분석 실행을 찾을 수 없습니다.");
+      }
+      if (run.status === "completed") return "finished";
+      if (run.analyzedModel === null) {
+        await this.analyses.updateAnalysisRunModel(
+          analysisRunId,
+          model.model,
+          model.tier,
+          tx,
+        );
+        return "recorded";
+      }
+      if (
+        sameStoredRunModel(
+          { model: run.analyzedModel, tier: run.analyzedModelTier },
+          model,
+        )
+      ) {
+        return "same";
+      }
+      await this.analyses.updateAnalysisRunModel(
+        analysisRunId,
+        model.model,
+        model.tier,
+        tx,
+      );
+      return "changed";
     });
   }
 
@@ -222,7 +292,9 @@ export class AnalysisService {
   /**
    * 결과와 실패를 실행 항목에 반영한다.
    *
-   * 같은 공고 version 에 같은 두 버전 조합의 분석이 이미 있으면 새로 만들지 않고 그것을 잇는다.
+   * 같은 공고 version 에 같은 기준의 분석이 없으면 넣는다.
+   * 있으면 이번 모델 단계가 더 높을 때만 새 줄을 넣고, 아니면 가장 늦은 줄을 잇는다.
+   * 지난 줄은 고치거나 지우지 않는다. 새 분석의 만료일은 비운다.
    * 새로 만든 분석에는 이 실행을 생성 출처로 남긴다.
    * 항목의 `result_status` 와 분석의 `created_by_analysis_run_id` 가 같은 사실을 두 자리에 담으므로
    * 둘을 한 transaction 안에서 함께 쓴다.
@@ -248,16 +320,17 @@ export class AnalysisService {
     const applied = items.map((item) => ({ ...item }));
     const appliedById = new Map(applied.map((item) => [item.positionId, item]));
 
-    // 정책은 새 분석의 보관 기한을 정할 때만 필요하다. 실패만 온 요청은 정책이 깨져 있어도 반영한다.
-    const staleAfterDays =
-      request.results.length === 0
-        ? 0
-        : (await this.policies.requirePolicy(tx)).staleAfterDays;
     for (const result of request.results) {
       const item = byId.get(result.positionId)!;
-      const existingId = reusable.get(item.positionVersionId);
-      const analysisId = existingId ?? crypto.randomUUID();
-      if (!existingId) {
+      const existing = reusable.get(item.positionVersionId);
+      const insert =
+        existing === undefined ||
+        isHigherTier(run.analyzedModelTier, existing.analyzedModelTier);
+      const analysisId =
+        existing !== undefined && !insert
+          ? existing.analysisId
+          : crypto.randomUUID();
+      if (insert) {
         created.push({
           ...result,
           analysisId,
@@ -266,13 +339,15 @@ export class AnalysisService {
           contractVersion: run.contractVersion,
           createdByAnalysisRunId: run.analysisRunId,
           analyzedAt: now,
-          validUntil: dateOnlyAfterDays(now, staleAfterDays),
+          validUntil: null,
           companyTierAtAnalysis: item.companyTier,
+          analyzedModel: run.analyzedModel,
+          analyzedModelTier: run.analyzedModelTier,
         });
       }
-      const resultStatus = existingId
-        ? ("reused" as const)
-        : ("created" as const);
+      const resultStatus = insert
+        ? ("created" as const)
+        : ("reused" as const);
       updates.push({
         analysisRunId: run.analysisRunId,
         positionId: result.positionId,
@@ -307,6 +382,18 @@ export class AnalysisService {
     await this.analyses.insertAnalyses(created, tx);
     await this.analyses.updateAnalysisRunItems(updates, tx);
     return applied;
+  }
+
+  /** 끝난 실행은 undefined 다. 없으면 404 를 던진다. */
+  private async requireOpenRun(
+    analysisRunId: string,
+    tx: DbClient,
+  ): Promise<AnalysisRunRow | undefined> {
+    const run = await this.analyses.lockAnalysisRun(analysisRunId, tx);
+    if (!run) {
+      throw new ApiError(404, "NOT_FOUND", "분석 실행을 찾을 수 없습니다.");
+    }
+    return run.status === "completed" ? undefined : run;
   }
 
   private resultsResponse(
