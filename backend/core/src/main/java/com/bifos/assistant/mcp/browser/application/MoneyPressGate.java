@@ -243,7 +243,9 @@ public class MoneyPressGate {
         body.put("status", status);
         body.put("message", resources.text(message));
         if (!reason.isBlank()) {
+            // 판단 모델이 사이트 글을 읽고 쓴 문장이라 화면에 숨은 지시가 섞일 수 있다
             body.put("recheck_reason", reason);
+            body.put("recheck_reason_notice", resources.text(BrowserToolText.NOTICE_RECHECK_REASON));
         }
         return McpToolService.jsonFailure(body, ToolFailureText.alternative(status, resources.text(next)));
     }

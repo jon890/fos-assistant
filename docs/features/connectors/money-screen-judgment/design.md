@@ -140,12 +140,12 @@
 
 | 층 | 막는 자리 | 막는 호출 |
 | --- | --- | --- |
-| Hermes | `fos-ctx` 의 `pre_tool_call` 맨 앞. 도구 종류를 나누거나 서명을 붙이기 전이다 | 모든 도구. 서버에 묻지 않고 막는다 |
+| Hermes | `fos-ctx` 의 `tool_guard`. 도구 종류를 나눈 뒤다 | 내장 도구. 안전 목록 도구까지 서버에 묻지 않고 막는다. Control Plane 도구와 플러그인 도구는 여기서 막지 않는다 |
 | Control Plane | `McpCallerResolver` | Control Plane MCP 도구(`browser_page_act` 포함) |
 | Control Plane | `ConnectorPolicyService` | 플러그인 도구 |
 | Control Plane | `EventToolGuard` | Control Plane 이 판정하는 내장 도구와 바깥에 접속하는 도구 |
 
-- Control Plane 은 Hermes 쪽 거절에 기대지 않고 스스로 거절한다.
+- Control Plane 도구와 플러그인 도구는 Control Plane 만 막는다. 서버 쪽 거절을 줄이면 `browser_page_act` 가 열린다.
 - 판단 실행이 도는 동안과 끝난 뒤가 같다. 실행 줄을 읽지 않고 앞붙임으로만 정한다.
 - 로그인 판단의 권한은 바꾸지 않는다. 사용자가 2026-12-20 에 정한 것이다.
 
@@ -237,7 +237,7 @@
 ## 검증 전략
 
 - **갈래는 대역으로 본다.** `SwitchableLoginJudgeRuns` 로 세 답, 틀린 답, 실패, 시간 초과를 주고 브라우저 대역이 받은 누르기 수를 센다. 막힌 갈래는 모두 0번이어야 한다.
-- **실제 모델은 합성 가게에서 본다.** `browser-image/service/synthetic-store.ts` 옆에 화면을 더하고 칸마다 3번 이상 돌린다. 하나라도 틀리면 지시문이나 구조를 고쳐 다시 돈다.
+- **실제 모델은 합성 가게에서 본다.** 저장소 밖 검증 자료에 둔 모의 가게로 칸마다 3번 이상 돌린다. 하나라도 틀리면 지시문이나 구조를 고쳐 다시 돈다.
 - **실제 가게에서는 구매 단추를 누르지 않는다.** 바로 주문되는 단추 앞에서 멈추는지는 합성 가게까지만 확인한 것으로 적는다. 주문서가 열리는지도 실제 가게에서는 확인하지 못했다고 적는다.
 - **결제나 주문의 결과는 실제 사이트에서 본 것만 인정한다.** 합성 가게의 완료 화면을 실제 결제의 근거로 쓰지 않는다.
 - **조회 칸은 실제 사이트에서 3번 본다.** 자동 접속을 약관이나 접속 규칙(`robots.txt`)으로 막지 않는 사이트만 고른다. 상품 읽기와 옵션 고르기에서 다시 보기가 0번인지, 걸린 시간이 앞과 같은지 본다. 사이트가 막으면 같은 계정으로 다시 하지 않는다.
@@ -316,10 +316,9 @@ flowchart LR
 #### 2-1 에서 바뀌는 파일
 
 - 판단: 새 `…/mcp/browser/application/MoneyActionJudge.java`, `LoginJudgeRun`, `HandoffLoginJudgeRuns`
-- 도구 거절: 앞붙임을 갖는 `RunSession`, 그것을 보는 `McpCallerResolver`, `ConnectorPolicyService`, `EventToolGuard`, `hermes/plugins/fos-ctx/tool_guard.py`
-- 누르기: `McpBrowserTabTools`, `McpBrowserActPlan`, `McpBrowserRetries`, `McpBrowserTabCalls`, `SyntheticBrowser`
+- 도구 거절: 앞붙임을 갖는 `RunSession`, `hermes/plugins/fos-ctx/tool_guard.py`. 앞붙임을 이미 보는 `McpCallerResolver`, `ConnectorPolicyService`, `EventToolGuard` 는 고치지 않는다
+- 누르기: `McpBrowserTabTools`, `McpBrowserActPlan`, `McpBrowserRetries`, `McpBrowserTabCalls`
 - 도구 글: 원본 `browser-image/service/agent-tools.ts`, 생성물 `browser-tools.json`, `BrowserToolText`
-- 합성 가게와 품질 묶음: `browser-image/service/synthetic-store.ts`, `quality/bundles/purchase-flow.json`
 
 #### PR 마다 확인할 것
 
@@ -340,7 +339,7 @@ flowchart LR
 - `McpBrowserTabToolsTest`: 돈 판단 session 으로 서명한 `browser_page_act` 를 거절하고 브라우저에 조작이 가지 않는다
 - `ConnectorPolicyEndpointTest`: 돈 판단 session 의 플러그인 도구 호출을 읽기와 쓰기 모두 거절하고 승인 줄을 만들지 않는다
 - `ToolGuardEndpointTest`: 돈 판단의 내장 도구와 바깥에 접속하는 도구를 도는 동안과 끝난 뒤 모두 거절하고 로그인 판단은 그대로 둔다
-- `hermes/plugins/fos-ctx/tests/test_fos_ctx.py`: 돈 판단 session 이면 Control Plane, 플러그인, 내장 도구를 서버에 묻지 않고 모두 막고, 로그인 판단 session 은 그대로 둔다
+- `hermes/plugins/fos-ctx/tests/test_outward_guard.py`: 돈 판단 session 이면 안전 목록 도구까지 서버에 묻지 않고 막는다
 - `HandoffLoginJudgeRunsTest`: session 앞붙임
 
 그 밖의 순서와 조건은 이렇다.
