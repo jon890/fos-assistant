@@ -352,6 +352,67 @@ for (const [name, stop, failure, complete] of [
   });
 }
 
+for (const [name, listedCount] of [
+  ["공식 목록과 기사에서 같은 공고를 찾아도 수집 건수를 유지한다", 1],
+  [
+    "전체 후보가 상세 상한을 넘어도 공식 목록을 빼고 상한 이내면 완료로 기록한다",
+    80,
+  ],
+] as const) {
+  test(`토스는 ${name}`, async () => {
+    const listedIds = Array.from(
+      { length: listedCount },
+      (_, index) => index + 2,
+    );
+    const articleOnlyId = 1000;
+    const detailIds: number[] = [];
+    const { result, lifecycles } = await collectAndSave(tossAdapter, (url) => {
+      if (url.includes("job-groups")) {
+        return Response.json({
+          success: [
+            {
+              jobs: listedIds.map((id) => ({
+                id,
+                title: "백엔드 개발자",
+                content: "Java 주문 서비스 개발",
+              })),
+            },
+          ],
+        });
+      }
+      if (url.includes("/posts")) {
+        return Response.json({
+          success: {
+            results: [...listedIds, articleOnlyId].map((id) => ({
+              cta: `/career/job-detail?job_id=${id}`,
+            })),
+            next: null,
+          },
+        });
+      }
+      if (url.includes("/job-detail")) {
+        const id = Number(new URL(url).searchParams.get("job_id"));
+        detailIds.push(id);
+        return id === articleOnlyId
+          ? new Response(
+              "<title>백엔드 개발자 - 토스</title><body>지원하기 Java 주문 서비스 개발</body>",
+            )
+          : new Response(null, { status: 404 });
+      }
+      return new Response("<html></html>");
+    });
+    expect(result.diagnostics).toMatchObject({
+      status: "ok",
+      listComplete: true,
+      collectedCount: listedCount + 1,
+    });
+    expect(detailIds).toEqual([articleOnlyId]);
+    expect(lifecycles["1"]).toBe("not_seen");
+    for (const id of [...listedIds, articleOnlyId])
+      expect(lifecycles[id]).toBe("active");
+  });
+}
+
 test("네이버는 처음 상세가 차단된 공고와 뒤 공고를 모두 목록 근거로 저장한다", async () => {
   const detailIds: Array<string | null> = [];
   const { result, lifecycles } = await collectAndSave(

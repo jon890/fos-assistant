@@ -22,6 +22,7 @@ import {
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 
 const TOSS_HOST = "https://toss.im";
+const TOSS_JOB_DETAIL_URL = `${TOSS_HOST}/career/job-detail?job_id=`;
 const TOSS_POSTS_API =
   "https://api-public.toss.im/api-public/v3/ipd-thor/api/v1/workspaces/13/posts";
 const TOSS_JOB_GROUPS_API =
@@ -33,6 +34,7 @@ const TOSS_FEED_URLS = [
 // 2026-12-28(KST) 기사 API를 읽어 20쪽에서 다음 쪽이 없음을 확인했다.
 const TOSS_MAX_POST_PAGES = 40;
 const TOSS_MAX_ARTICLES = 25;
+// 2026-12-28(KST) 기사와 채용 페이지에서 찾은 64건 중 공식 목록과 겹치지 않은 공고는 47건이었다.
 const TOSS_MAX_JOB_DETAILS = 80;
 
 const TOSS_APPLY_EVIDENCE_KEYS = [
@@ -546,7 +548,7 @@ export function postingFromTossApiJob(
       company,
       title,
       employmentType: employment || undefined,
-      url: `${TOSS_HOST}/career/job-detail?job_id=${id}`,
+      url: `${TOSS_JOB_DETAIL_URL}${id}`,
       identityHash: `toss-careers:${id}`,
       linkType: "direct_posting",
       postingStatus: "open",
@@ -780,9 +782,12 @@ export const tossAdapter: SourceAdapter = {
       }
     }
 
-    // 4. Fetch + validate each discovered job-detail page.
-    for (const id of [...jobIds].slice(0, TOSS_MAX_JOB_DETAILS)) {
-      const url = `${TOSS_HOST}/career/job-detail?job_id=${id}`;
+    // 공식 목록에서 공고로 만든 주소는 상세 조회 상한에 넣지 않는다.
+    const listedUrls = new Set(out.map((posting) => posting.url));
+    const detailUrls = [...jobIds]
+      .map((id) => `${TOSS_JOB_DETAIL_URL}${id}`)
+      .filter((url) => !listedUrls.has(url));
+    for (const url of detailUrls.slice(0, TOSS_MAX_JOB_DETAILS)) {
       let res: TossFetchResult;
       try {
         res = await tossFetch(url);
@@ -819,7 +824,7 @@ export const tossAdapter: SourceAdapter = {
       (listingError ? `${listingError}, ` : "") +
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
       `article_candidates=${articleUrls.size}, article_api_complete=${postApi.listComplete}, html_article_candidates=${htmlArticleUrls.length}, ` +
-      `job_detail_urls=${jobIds.size}, accepted=${out.length}, rejected={${rejectSummary}}`;
+      `discovered_job_ids=${jobIds.size}, job_detail_urls=${detailUrls.length}, accepted=${out.length}, rejected={${rejectSummary}}`;
     tossAdapter.note = message;
     return {
       postings: out,
@@ -829,7 +834,7 @@ export const tossAdapter: SourceAdapter = {
           !listingError &&
           postApi.listComplete &&
           htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
-          jobIds.size <= TOSS_MAX_JOB_DETAILS,
+          detailUrls.length <= TOSS_MAX_JOB_DETAILS,
         status:
           listingError && out.length === 0
             ? "failed"
