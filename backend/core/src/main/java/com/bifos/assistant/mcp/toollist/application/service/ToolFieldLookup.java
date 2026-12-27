@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.service;
+package com.bifos.assistant.mcp.toollist.application.service;
 
 import com.bifos.assistant.mcp.application.McpToolCatalog;
 import com.bifos.assistant.orchestration.trace.application.port.ToolFieldNames;
