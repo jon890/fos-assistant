@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -55,6 +56,12 @@ GUARD_PATH = "tool-guard"
 CODE_EXEC_CALL_PREFIX = "code-exec:"
 GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는지 확인하지 못해 막았다. remaining_attempts=0",
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
+# 실행의 모델 값을 셸에 넣는 변수다. terminal 명령이 이 이름을 읽으면 허용 답의 모델을 앞에 넣는다.
+RUN_MODEL = "FOS_RUN_MODEL"
+# 그 변수에 값을 넣는 명령이다. 줄 시작이나 셸 구분자 뒤에서 export 와 대입을 본다.
+_RUN_MODEL_ASSIGN = re.compile(r"(?:^|[\n;&|`(])\s*(?:export\s+)?" + RUN_MODEL + r"\s*=")
+RUN_MODEL_ASSIGN_MESSAGE = alternative("FOS_RUN_MODEL 에 값을 넣는 명령은 실행하지 않는다.",
+                                       "그 변수를 읽기만 하고 값을 넣지 않는다")
 
 
 # 도구 없이 답해야 하는 Control Plane 의 판단 실행 session 앞머리다. 원본은 backend `RunSession` 의 `DIRECTED_WRITE_JUDGE_PREFIX` 와 `MONEY_JUDGE_PREFIX` 다.
@@ -97,6 +104,8 @@ def shell_args(args):
 
 def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_only):
     """안전 목록 밖의 도구 호출을 Control Plane 에 묻는다. 통과면 None, 아니면 글이 든 `block` 이다.
+
+    terminal 명령이 FOS_RUN_MODEL 을 읽으면 허용 답의 모델을 앞에 넣은 modify 를 돌려준다.
 
     셸 계열 이름이면 인자 글을 함께 보내고 v2 로 서명한다. Control Plane 이 v2 를 받은 뒤에 배포한다.
     코드 실행(`execute_code`, 상주 kernel) 안의 호출도 session 을 넘기고 `tool_call_id` 는 비운다.
@@ -152,11 +161,39 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     if decision == "allow":
         if outward:
             _remember_outward(session_id)
-        return None
+        return run_model_command(tool_name, args, answer)
     message = answer.get("message")
     if decision == "block" and isinstance(message, str) and message.strip():
         return _block(message)
     return _block(GUARD_BLOCK_MESSAGE)
+
+
+def run_model_command(tool_name: str, args, answer: dict):
+    """terminal 명령이 실행 모델 변수를 읽으면 그 값을 앞에 넣는다. 값을 넣는 명령은 막는다.
+
+    단계가 없으면 빈 값을 넣는다. 작업 기록은 Control Plane 이 이 줄을 붙이기 전에 남긴다.
+    """
+    if tool_name != "terminal" or not isinstance(args, dict):
+        return None
+    command = args.get("command")
+    if not isinstance(command, str) or RUN_MODEL not in command:
+        return None
+    if _RUN_MODEL_ASSIGN.search(command):
+        return _block(RUN_MODEL_ASSIGN_MESSAGE)
+    tier = answer.get("modelTier")
+    label = answer.get("modelLabel")
+    if not isinstance(tier, str) or not tier.strip():
+        value = ""
+    else:
+        name = label if isinstance(label, str) else ""
+        value = tier.strip() + ":" + name
+    exported = "export " + RUN_MODEL + "=" + _shell_quote(value) + "\n" + command
+    return {"action": "modify", "args": {"command": exported}}
+
+
+def _shell_quote(value: str) -> str:
+    """셸 작은따옴표로 감싼다. 값 안의 작은따옴표는 닫았다가 다시 연다."""
+    return "'" + value.replace("'", "'\"'\"'") + "'"
 
 
 def _outward_known(session_id: str) -> bool:

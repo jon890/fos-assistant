@@ -381,10 +381,12 @@ Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르�
 | 본문 | `{"v": 1, "root_session_id", "session_id", "tool_call_id", "hermes_tool", "sig"}`. 셸 계열 이름(`SHELL_TOOLS`: `terminal`, `process_manage`, `read_file`, `write_file`, `patch`, `search_files`, `execute_code`)은 `"v": 2` 이고 인자를 한 번 직렬화한 글 `args` 를 더한다(1.25.0 부터). 그 글이 UTF-8 64 KiB(`SHELL_ARGS_MAX_BYTES`)를 넘으면 글자 중간을 자르지 않은 앞부분만 `args` 에 넣고 전체 바이트 수 `args_bytes` 와 전체 SHA-256 `args_sha256` 을 더한다. 셸 밖 도구는 인자를 보내지 않는다. Control Plane 은 작업 기록에 남기는 셸 이름(`terminal`, `process_manage`, `write_file`, `patch`, `execute_code`)의 v1 질의를 막는다 |
 | 서명할 글 | v1 은 `v1-tool-guard`, `hermes_tool`, 루트 session, session, `tool_call_id` 를 `\n` 하나로 이은 UTF-8. v2 는 첫 줄이 `v2-tool-guard` 이고 뒤에 보낸 `args` 글의 SHA-256, `args_bytes`, `args_sha256` 을 더한다. 자르지 않았으면 뒤 둘은 빈 글이다. key 는 `_fos_ctx` 와 같다 |
 | 인자의 쓰임 | 판정은 session 과 도구 이름으로만 한다. Control Plane 은 허용하는 셸 명령과 파일 쓰기의 작업 기록 원문으로만 쓴다(fos-assistant [ADR-20261203 / work-log](../../../docs/adr/ADR-20261203-work-log.md)). Control Plane 이 v2 를 받는 이미지가 배포된 뒤에 이 버전을 배포한다. 옛 Control Plane 은 v2 를 403 으로 거절해 셸이 모두 막힌다 |
-| 답 | 200 의 `{"decision": "allow"}` 면 통과, 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
+| 답 | 200 의 `{"decision": "allow"}` 면 통과한다. `allow` 는 `modelTier` 와 `modelLabel` 을 더 가질 수 있다. 200 의 `{"decision": "block", "message"}` 이고 글이 있으면 그 글로 막는다 |
 | 그 밖의 답(404 포함) | 정해 둔 글(`GUARD_BLOCK_MESSAGE`)로 막는다 |
 | 제한 시간 | 시도마다 `POLICY_TIMEOUT`. 연결 실패, 시간 초과, 5xx 에만 같은 판정을 한 번 더 묻고, 판정이 없으면 막는다 |
 | 예외 | 어떤 예외든 잡아 정해 둔 글로 막는다. 토큰, 서명, 응답 본문은 로그에 남기지 않는다 |
+
+1.49.0 부터 `terminal` 명령에 `FOS_RUN_MODEL` 이 있고 그 변수에 값을 넣지 않았으면, 명령 앞에 `export FOS_RUN_MODEL='<단계>:<이름>'` 줄을 붙여 실행한다. 값은 셸 작은따옴표로 감싼다. `modelTier` 가 없거나 비면 빈 값이고, 단계만 있으면 `단계:` 다. 그 변수에 값을 넣는 명령은 막는다. 작업 기록은 이 줄을 붙이기 전의 명령이다. Control Plane 이 원문을 남긴 뒤에 줄을 붙인다.
 
 확인 값: key `2ce07fe9da9032a6ba2d14ea44adf290f530110a4b5d2ed67bb72384342abf8b`, 도구 `terminal`, 루트 `fos-root-1`, session `fos-session-1`, 호출 `call_1` 의 서명은 `86882b9f368c2edc9d538289b80f0568599e145642f89b357d5e1d2fefe17273` 다. backend 의 `ToolGuardEndpointTest` 도 같은 값을 쓴다. 같은 값에 v2 와 인자 글 `{"command":"ls"}` 를 더한 서명은 `92b4451461e2823ad0a57ff6090ccc1d658a5ac2ec28296ba28ff5f68b4e0523` 다. backend 의 `ShellWorkLogEndpointTest` 도 같은 값을 쓴다.
 

@@ -1318,6 +1318,51 @@ class ToolGuardTest(GuardServerFixture):
             with self.subTest(tool=tool):
                 self.assertIsNone(self.call(tool))
 
+    def test_run_model_export_prepends_quoted_value(self):
+        """terminal 명령이 FOS_RUN_MODEL 을 읽으면 허용 답의 모델을 셸 따옴표로 앞에 넣는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = 'node prepare.js --run-model "$FOS_RUN_MODEL"'
+        result = self.call("terminal", args={"command": command, "timeout": 5})
+        self.assertEqual(result, {"action": "modify", "args": {
+            "command": "export FOS_RUN_MODEL='HIGH:Sonnet 4.5'\n" + command,
+        }})
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "O'Brien",
+        }).encode())
+        quoted = self.call("terminal", args={"command": command})
+        self.assertEqual(quoted["args"]["command"], "export FOS_RUN_MODEL='HIGH:O'\"'\"'Brien'\n" + command)
+
+    def test_run_model_export_is_empty_when_tier_missing(self):
+        """모델 단계가 없거나 이름만 없으면 빈 값이나 단계만 넣는다."""
+        command = 'node prepare.js --run-model "$FOS_RUN_MODEL"'
+        self.answer = (200, b'{"decision": "allow"}')
+        self.assertEqual(self.call("terminal", args={"command": command})["args"]["command"],
+                         "export FOS_RUN_MODEL=''\n" + command)
+        self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH"}).encode())
+        self.assertEqual(self.call("terminal", args={"command": command})["args"]["command"],
+                         "export FOS_RUN_MODEL='HIGH:'\n" + command)
+
+    def test_run_model_assignment_is_blocked(self):
+        """FOS_RUN_MODEL 에 값을 넣는 명령은 막는다."""
+        self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5"}).encode())
+        commands = ("export FOS_RUN_MODEL=HIGH:fake", "FOS_RUN_MODEL=x", "echo hi; FOS_RUN_MODEL=x",
+                    "echo ok\nFOS_RUN_MODEL=bad")
+        for command in commands:
+            with self.subTest(command=command):
+                result = self.call("terminal", args={"command": command})
+                self.assertEqual(result["action"], "block")
+                self.assertIn("FOS_RUN_MODEL", result["message"])
+                self.assertIn("다음 방법:", result["message"])
+
+    def test_terminal_without_run_model_stays_unchanged(self):
+        """FOS_RUN_MODEL 이 없는 terminal 명령과 다른 도구는 고치지 않는다."""
+        self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5"}).encode())
+        self.assertIsNone(self.call("terminal", args={"command": "ls"}))
+        self.assertIsNone(self.call("process_manage", args={"command": 'echo "$FOS_RUN_MODEL"'}))
+        self.assertIsNone(self.call("delegate_task", args={"prompt": 'echo "$FOS_RUN_MODEL"'}))
+
     def test_delegate_valid_images_pass_with_session_and_allow(self):
         """session 이 있는 원격·inline 이미지 위임은 Control Plane 이 허용하면 통과한다."""
         images = ["https://images.example/photo.png", "http://images.example/photo.png",
