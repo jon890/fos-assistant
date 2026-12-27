@@ -58,8 +58,8 @@ GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는�
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
 # 실행의 모델 값을 셸에 넣는 변수다. terminal 명령이 이 이름을 읽으면 허용 답의 모델을 앞에 넣는다.
 RUN_MODEL = "FOS_RUN_MODEL"
-# 그 변수에 값을 넣는 명령이다. 줄 시작이나 셸 구분자 뒤에서 export 와 대입을 본다.
-_RUN_MODEL_ASSIGN = re.compile(r"(?:^|[\n;&|`(])\s*(?:export\s+)?" + RUN_MODEL + r"\s*=")
+# 그 변수에 값을 넣는 명령이다. 이름이나 $ 가 바로 앞에 없으면 대입으로 본다.
+_RUN_MODEL_ASSIGN = re.compile(r"(?<![\w$])" + RUN_MODEL + r"\s*\+?=")
 RUN_MODEL_ASSIGN_MESSAGE = alternative("FOS_RUN_MODEL 에 값을 넣는 명령은 실행하지 않는다.",
                                        "그 변수를 읽기만 하고 값을 넣지 않는다")
 

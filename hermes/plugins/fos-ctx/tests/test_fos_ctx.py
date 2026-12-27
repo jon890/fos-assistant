@@ -1348,7 +1348,9 @@ class ToolGuardTest(GuardServerFixture):
         """FOS_RUN_MODEL 에 값을 넣는 명령은 막는다."""
         self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5"}).encode())
         commands = ("export FOS_RUN_MODEL=HIGH:fake", "FOS_RUN_MODEL=x", "echo hi; FOS_RUN_MODEL=x",
-                    "echo ok\nFOS_RUN_MODEL=bad")
+                    "echo ok\nFOS_RUN_MODEL=bad", "env FOS_RUN_MODEL=HIGH:x node app.js",
+                    "A=1 FOS_RUN_MODEL=x node app.js", "export A=1 FOS_RUN_MODEL=x",
+                    "bash -c 'FOS_RUN_MODEL=x node app.js'", "FOS_RUN_MODEL+=x")
         for command in commands:
             with self.subTest(command=command):
                 result = self.call("terminal", args={"command": command})
