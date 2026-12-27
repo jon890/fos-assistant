@@ -18,16 +18,12 @@ const REPO_ROOT = join(import.meta.dirname, "../../");
 const FIXTURES: Record<string, readonly string[]> = {
   "connectors/core/bundle/package.test.ts": ["ADR-20261203-sample"],
   "test/repo/adr-index.test.ts": [
-    "ADR-001",
     "ADR-006",
     "ADR-093",
     "ADR-20261007-z",
     "ADR-20261008-a",
     "ADR-20261008-b",
-    "ADR-20261225-x",
-    "ADR-20261226-x",
     "ADR-20270101-sample",
-    "ADR-20270101-x",
     "ADR-20270102-other",
   ],
   "test/repo/doc-files.test.ts": ["ADR-006"],
