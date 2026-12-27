@@ -76,6 +76,7 @@ export function OAuthConnect({
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
+            className="touch-area md:h-9"
             disabled={busy || !canStart}
             loading={starting}
             loadingText={`${name} 으로 가는 중…`}

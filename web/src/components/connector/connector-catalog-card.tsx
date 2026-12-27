@@ -302,7 +302,11 @@ function CardActions({
       {connectable || connected || serviceHref ? (
         <CardFooter className="mt-auto flex-wrap gap-x-2 gap-y-3">
           {serviceHref ? (
-            <Button asChild variant="outline" className="relative z-10 flex-1">
+            <Button
+              asChild
+              variant="outline"
+              className="touch-area relative z-10 md:h-9"
+            >
               <a
                 data-testid="connector-service-link"
                 href={serviceHref}
@@ -318,7 +322,7 @@ function CardActions({
           {connectable ? (
             <Button
               data-testid="connector-action"
-              className="relative z-10 flex-1"
+              className="touch-area relative z-10 md:h-9"
               onClick={() => onConnect(connector)}
             >
               연결하기
@@ -329,7 +333,7 @@ function CardActions({
             <Button
               data-testid="connector-disconnect"
               variant="outline"
-              className="relative z-10 flex-1"
+              className="touch-area relative z-10 md:h-9"
               disabled={locked}
               onClick={() => onDisconnect(connector)}
               aria-label={`${connector.title} 끊기`}

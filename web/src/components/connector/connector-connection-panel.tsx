@@ -298,6 +298,7 @@ export function ConnectorConnectionPanel({
   const manualSubmit = (
     <Button
       type="submit"
+      className="touch-area md:h-9"
       disabled={busy || !complete}
       loading={pending === "save"}
       loadingText="연결하는 중…"
@@ -329,9 +330,11 @@ export function ConnectorConnectionPanel({
       )}
       <ScheduledTaskNotice tasks={connection.scheduledTasks} />
       <Card>
-        <CardHeader>
-          <ConnectorHeading connector={connector} title={title} />
-        </CardHeader>
+        {connector ? (
+          <CardHeader>
+            <ConnectorHeading connector={connector} title={title} />
+          </CardHeader>
+        ) : null}
         <CardContent className="space-y-5">
           <ConnectionSummary
             fields={fields}
@@ -398,6 +401,7 @@ export function ConnectorConnectionPanel({
             <Button
               disabled={busy}
               variant="outline"
+              className="touch-area md:h-9"
               onClick={() => void act("check")}
               loading={pending === "check"}
               loadingText="확인하는 중…"
@@ -416,6 +420,7 @@ export function ConnectorConnectionPanel({
             <Button
               disabled={busy}
               variant="destructive"
+              className="touch-area md:h-9"
               onClick={() => void act("disconnect")}
               loading={pending === "disconnect"}
               loadingText="해제하는 중…"
