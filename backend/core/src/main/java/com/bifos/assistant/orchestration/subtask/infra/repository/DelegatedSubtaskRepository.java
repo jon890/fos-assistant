@@ -65,6 +65,17 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     boolean existsByUserIdAndStatus(Long userId, SubtaskStatus status);
 
 
+    List<DelegatedSubtask> findByConversationIdAndStatus(Long conversationId, SubtaskStatus status);
+
+
+    /** 지운 대화 가운데 그 상태의 하위 작업이 남은 대화의 번호다. */
+    @Query("""
+            select distinct s.conversationId from DelegatedSubtask s, Conversation c
+            where c.id = s.conversationId and c.deletedAt is not null and s.status = :status
+            """)
+    List<Long> findDeletedConversationsWith(@Param("status") SubtaskStatus status);
+
+
     /** 마무리하지 않은 일의 줄이다. 훑기가 일마다 정리한다. */
     List<DelegatedSubtask> findByUserIdAndWorkFinishedAtIsNull(Long userId);
 

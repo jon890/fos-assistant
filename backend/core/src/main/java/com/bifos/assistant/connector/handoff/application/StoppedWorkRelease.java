@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.chat.turn.application.dto.ConversationDeleted;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
@@ -16,6 +17,7 @@ import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
+import java.util.LinkedHashSet;
 import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
@@ -118,7 +120,10 @@ public class StoppedWorkRelease {
 
     /** 지운 대화에 남은 넘기기와 승인 대기를 다시 놓는다. 앞서 실패한 것과, 지운 뒤 끝난 실행이 새로 연 것이 남는다. */
     private void sweepDeletedOnce() {
-        actions.findDeletedConversationsWithLeft().forEach(this::releaseDeleted);
+        Set<Long> left = new LinkedHashSet<>(actions.findDeletedConversationsWithLeft());
+        // 지울 때 돌던 하위 작업이 그 뒤 브라우저를 기다리며 멈췄을 수 있다
+        left.addAll(subtasks.deletedConversationsWaitingBrowser());
+        left.forEach(this::releaseDeleted);
     }
 
 
@@ -139,11 +144,26 @@ public class StoppedWorkRelease {
                     quietly(row, () -> subtasks.stopSubtask(row.userId(), subtaskId, false));
                 }
             }
+            // 카드 없이 브라우저를 기다리던 하위 작업도 그만둔다. 두면 자리가 났을 때 지운 대화의 브라우저를 켜고 이어 돈다
+            for (DelegatedSubtask waiting : subtasks.browserWaitsOf(conversationId)) {
+                if (!holdsPayment(waiting.userId(), waiting.id())) {
+                    stopWaiting(waiting);
+                }
+            }
             for (ConnectorAction row : actions.findLeftForHuman(conversationId)) {
                 quietly(row, () -> close(row));
             }
         } catch (RuntimeException ex) {
             log.warn("지운 대화에 남은 넘기기를 읽지 못했다 conversationId={}", conversationId, ex);
+        }
+    }
+
+
+    private void stopWaiting(DelegatedSubtask waiting) {
+        try {
+            subtasks.stopSubtask(waiting.userId(), waiting.id(), false);
+        } catch (RuntimeException ex) {
+            log.warn("지운 대화의 브라우저 대기 하위 작업을 그만두지 못했다 subtaskId={}", waiting.id(), ex);
         }
     }
 

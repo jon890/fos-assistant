@@ -405,6 +405,18 @@ public class SubtaskScheduler {
     }
 
 
+    /** 그 대화에서 카드 없이 브라우저만 기다리며 멈춘 하위 작업이다. */
+    public List<DelegatedSubtask> browserWaitsOf(Long conversationId) {
+        return subtasks.findByConversationIdAndStatus(conversationId, SubtaskStatus.BROWSER_WAIT);
+    }
+
+
+    /** 지웠는데 브라우저를 기다리는 하위 작업이 남은 대화의 번호다. */
+    public List<Long> deletedConversationsWaitingBrowser() {
+        return subtasks.findDeletedConversationsWith(SubtaskStatus.BROWSER_WAIT);
+    }
+
+
     /** 넘기기 「그만할래요」 의 줄 그만두기다. 로그인은 {@code continueDependents} 로 그 줄만 그만둬 뒤 줄이 결과 없이 이어 간다. 없으면 이미 끝난 것과 같다. */
     public SubtaskStopResult stopSubtask(Long userId, Long subtaskId, boolean continueDependents) {
         return subtasks.findById(subtaskId)
