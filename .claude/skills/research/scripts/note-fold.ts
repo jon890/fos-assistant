@@ -21,12 +21,17 @@ function escape(text: string): string {
 function inline(text: string): string {
   const kept: string[] = [];
   const keep = (html: string) => `\u0000${kept.push(html) - 1}\u0000`;
+  // 자리 표시로 쓰는 문자가 메모에 있으면 지운다. 남으면 짝이 맞지 않아 아래 반복이 끝나지 않는다
   const marked = text
+    .replaceAll("\u0000", "")
     .replace(/`([^`]+)`/g, (_, code: string) => keep(`<code>${escape(code)}</code>`))
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label: string, url: string) =>
+    // 주소에 자리 표시가 들어가면 안쪽 링크가 바깥 링크의 속성 안에 풀린다
+    // oxlint-disable-next-line no-control-regex -- 위에서 넣은 자리 표시를 주소에서 뺀다
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s\u0000]+)\)/g, (_, label: string, url: string) =>
       keep(`<a href="${escape(url)}">${escape(label)}</a>`),
     )
-    .replace(/<?(https?:\/\/[^\s<>|,)*]*[^\s<>|,)*.:;])>?/g, (_, url: string) =>
+    // oxlint-disable-next-line no-control-regex -- 위에서 넣은 자리 표시를 주소에서 뺀다
+    .replace(/<?(https?:\/\/[^\s<>|,)*\u0000]*[^\s<>|,)*.:;\u0000])>?/g, (_, url: string) =>
       keep(`<a href="${escape(url)}">${escape(url)}</a>`),
     );
   let html = escape(marked).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
