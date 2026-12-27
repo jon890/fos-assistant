@@ -27,7 +27,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.properties.HasName;

@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.task.domain.type.MissedPolicy;
-import com.bifos.assistant.task.infra.TaskRunRepository;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.InstructionSource;

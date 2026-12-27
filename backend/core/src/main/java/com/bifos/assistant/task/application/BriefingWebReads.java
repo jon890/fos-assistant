@@ -24,7 +24,7 @@ import com.bifos.assistant.task.config.BriefingWebProperties;
 import com.bifos.assistant.task.domain.BriefingWebService;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.infra.BriefingItems;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

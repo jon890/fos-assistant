@@ -134,7 +134,7 @@ public class PendingMessageService {
         if (source == TextSource.PERSON) {
             Long id = access.requireOwn(user, conversationId).id();
             // 카드의 답은 입력창 글이 아니라 도는 답에 끼우지 않는다. 끼운 글은 카드를 답한 것으로 만들지 않아 같은 카드가 다시 통과한다
-            return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, null, planEdit,
+            return afterAppend(append(user, conversationId, text, steerRequested && askMessageId == null, replyMessageId, askMessageId, null, planEdit,
                 TextSource.PERSON, null, false,
                 queue -> Followed.of(cardAnswers.executionOf(id, askMessageId, replyMessageId, text, queue, runningCardAnswer(id)).orElse(null))));
         }
@@ -235,9 +235,20 @@ public class PendingMessageService {
     }
 
 
-    /** @param following 잠근 대기 줄을 보고 이 글이 이미 시작한 일을 잇는지 정한다 */
     private PendingAppend append(
         CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, ResumeRef resume,
+        PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Function<PendingMessages, Followed> following) {
+        return append(user, conversationId, text, steerRequested, replyMessageId, null, resume, planEdit, source, originExecutionId, evaluation, following);
+    }
+
+
+    /**
+     * @param askMessageId 질문 카드의 답이면 그 카드가 든 답. 아니면 null 이다. 이어 하기로 확인한 답은 카드를 가리킨 글로 남긴다. 기다리는 동안 다른 글이 먼저 저장되면 카드가 열린 채 남아
+     * 같은 카드의 답이 한 번 더 지나기 때문이다
+     * @param following 잠근 대기 줄을 보고 이 글이 이미 시작한 일을 잇는지 정한다
+     */
+    private PendingAppend append(
+        CurrentUser user, Long conversationId, String text, boolean steerRequested, Long replyMessageId, Long askMessageId, ResumeRef resume,
         PlanEdit planEdit, TextSource source, Long originExecutionId, boolean evaluation, Function<PendingMessages, Followed> following) {
         Conversation conversation = access.requireOwn(user, conversationId);
         requireQueueable(conversation);
@@ -255,7 +266,8 @@ public class PendingMessageService {
                 if (!followed.serverAdded() && (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS)) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
-                PendingMessages appended = queue.append(text, Instant.now(clock), replyMessageId, resume, planEdit, source, originExecutionId, evaluation, followed);
+                Long pointed = replyMessageId == null && followed.executionId() != null ? askMessageId : replyMessageId;
+                PendingMessages appended = queue.append(text, Instant.now(clock), pointed, resume, planEdit, source, originExecutionId, evaluation, followed);
                 judgedId.set(null);
                 if (target != null && !queue.held()) {
                     // 판단 표시는 글을 더하는 같은 잠금 안에서 붙인다. 따로 붙이면 그 사이 다른 turn 이 그 글을 꺼내 간다(스펙 DECISION11)

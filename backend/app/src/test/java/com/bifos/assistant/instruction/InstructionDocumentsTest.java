@@ -23,7 +23,9 @@ import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +49,15 @@ class InstructionDocumentsTest {
 
     /** 코드가 쓰는 두 이름을 담은 글이다. 이름이 빠지면 저장되지 않는다. */
     private static final String NAMES = " agent_report 에 connection_not_needed 를 적는다.";
+
+    /** 고칠 때 화면이 경고를 보이는 절이다. */
+    private static final Set<InstructionSectionKey> WARNED = EnumSet.of(
+        InstructionSectionKey.RESULT_BLOCK,
+        InstructionSectionKey.TOOL_CALL,
+        InstructionSectionKey.TOOL_FAILURE,
+        InstructionSectionKey.APPROVAL_CARD,
+        InstructionSectionKey.RELOGIN,
+        InstructionSectionKey.CONNECTION_CARD);
 
     /** 다른 테스트가 쓰지 않는 그룹 번호에서 시작한다. */
     private static final AtomicLong NEXT_GROUP = new AtomicLong(7_513_000_000L);
@@ -174,13 +185,14 @@ class InstructionDocumentsTest {
 
 
     @ParameterizedTest
-    @EnumSource(value = InstructionSectionKey.class, names = {"TOOL_CALL", "TOOL_FAILURE", "APPROVAL_CARD", "RELOGIN", "CONNECTION_CARD", "TASK_KNOWLEDGE"})
-    @DisplayName("안전을 다루는 옮긴 절도 경고와 함께 첫 버전이 보이고, 저장하면 모든 그룹의 모든 실행에 들며, 되돌리면 첫 글이다")
+    @EnumSource(value = InstructionSectionKey.class, names = {
+        "ANSWER_FORMAT", "RESULT_BLOCK", "TOOL_CALL", "TOOL_FAILURE", "APPROVAL_CARD", "RELOGIN", "CONNECTION_CARD", "TASK_KNOWLEDGE", "SERVICE_CONCEPTS", "SEARCH", "VERIFY", "REPORTED_PROBLEM", "CALENDAR"})
+    @DisplayName("옮긴 절은 첫 버전이 보이고, 잘못 고치면 위험한 절에만 경고가 있으며, 저장하면 모든 그룹에서 그 절을 넣는 실행에만 들고, 되돌리면 첫 글이다")
     void savesAndRestoresMovedSections(InstructionSectionKey moved) {
         SharedInstructionSection seeded = editor.section(admin, moved);
         assertThat(seeded.state()).isEqualTo(SharedInstructionState.DEFAULT);
         assertThat(seeded.revision()).isEqualTo(1);
-        assertThat(seeded.warning() == null).as("작업 지식 절만 경고가 없다").isEqualTo(moved == InstructionSectionKey.TASK_KNOWLEDGE);
+        assertThat(seeded.warning() != null).as("경고가 있는 절").isEqualTo(WARNED.contains(moved));
 
         String edited = seeded.body() + "\n관리자가 더한 줄이다.";
         SharedInstructionSection saved = editor.save(admin, moved, edited, 1);
@@ -188,7 +200,8 @@ class InstructionDocumentsTest {
         assertThat(saved).extracting(SharedInstructionSection::state, SharedInstructionSection::revision, SharedInstructionSection::body, SharedInstructionSection::defaultBody)
             .containsExactly(SharedInstructionState.MODIFIED, 2L, edited, seeded.body());
         for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(shared.compose(groupId + 500_000, scope, false).text()).contains("# " + seeded.title() + "\n\n" + edited);
+            assertThat(shared.compose(groupId + 500_000, scope, false).text().contains("# " + seeded.title() + "\n\n" + edited)).as(scope.name())
+                .isEqualTo(seeded.scopes().contains(scope));
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, moved.settingKey())).isZero();
         assertThat(editor.restore(admin, moved, null, 2).body()).isEqualTo(seeded.body());

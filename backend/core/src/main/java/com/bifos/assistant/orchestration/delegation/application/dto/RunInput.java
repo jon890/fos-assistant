@@ -10,12 +10,13 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
  * @param text 모델에 보내는 글. 안내를 붙이지 않았으면 {@code stored} 와 같다
  * @param task 관련 기억을 고르는 글. 원문 파일 안내를 뗀 맡긴 글이고, 스킬을 부르는 머리 글이 붙은 입력이면 사용자의 지시만이다
  * @param picked 비서가 맡기며 고른 모델 단계. 고르지 않았으면 null 이고 부모를 따른다
+ * @param followed 이 실행이 이어 하는 앞 실행. 그 실행의 AI 계정으로 돈다. 새로 맡긴 일이면 null 이다
  */
-public record RunInput(String stored, String text, String task, PickedModel picked) {
+public record RunInput(String stored, String text, String task, PickedModel picked, Long followed) {
 
     /** 맡긴 글에서 원문 파일 안내만 떼어 관련 기억을 고르는 입력이다. */
     public RunInput(String stored, String text) {
-        this(stored, text, SentTextHandover.withoutNotice(stored), null);
+        this(stored, text, SentTextHandover.withoutNotice(stored), null, null);
     }
 
 
@@ -33,18 +34,24 @@ public record RunInput(String stored, String text, String task, PickedModel pick
 
     /** 관련 기억을 이 지시로만 고른다. 지시가 비었으면 그대로 둔다. */
     public RunInput askedAs(String instruction) {
-        return instruction.isBlank() ? this : new RunInput(stored, text, instruction, picked);
+        return instruction.isBlank() ? this : new RunInput(stored, text, instruction, picked, followed);
     }
 
 
     /** 모델에 보내는 글 앞에만 덧붙인다. */
     public RunInput prefixed(String prefix) {
-        return new RunInput(stored, prefix + text, task, picked);
+        return new RunInput(stored, prefix + text, task, picked, followed);
     }
 
 
     /** 고른 단계로 돈다. null 이면 부모를 따른다. */
     public RunInput on(PickedModel model) {
-        return new RunInput(stored, text, task, model);
+        return new RunInput(stored, text, task, model, followed);
+    }
+
+
+    /** 앞 실행을 이어 하는 입력이다. null 이면 새로 맡긴 일이다. */
+    public RunInput following(Long executionId) {
+        return new RunInput(stored, text, task, picked, executionId);
     }
 }
