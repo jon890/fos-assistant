@@ -76,7 +76,7 @@ export function ViewTabs({
   onSelecting(value: boolean): void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-2 border-b border-border">
+    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-3 border-b border-border">
       <div
         role="tablist"
         aria-label="내 파일 보기"

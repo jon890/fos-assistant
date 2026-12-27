@@ -918,6 +918,8 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       await control.click({ trial: true });
     }
+    // 다음 줄로 내려간 단추의 넓힌 자리가 위의 탭을 덮지 않는다.
+    expect(await touchProblems(page, '[data-testid="my-files"]')).toEqual([]);
   };
   /** 줄 안의 단추가 그 줄을 벗어나지 않는지 본다. */
   const expectInsideRows = async () => {
