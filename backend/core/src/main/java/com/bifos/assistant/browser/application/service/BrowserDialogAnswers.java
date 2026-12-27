@@ -69,7 +69,7 @@ public class BrowserDialogAnswers {
      */
     public DialogAnswered answer(BrowserKey browserKey, String tabId, PageDialog dialog, boolean accept, String text, List<OwnedSite> ownedSites,
         PageActLog actLog) {
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
         boolean missing = accept && text == null && "prompt".equals(dialog.kind());
@@ -116,7 +116,7 @@ public class BrowserDialogAnswers {
                     background.start("browser-dialog-stop", () -> stop(target, answer.actId()));
                 }
             })) {
-            if (taken.get() || owners.human(browserKey.userId())) {
+            if (taken.get() || owners.human(browserKey)) {
                 return new BrowserScreenLink.Refused<>(BrowserScreenLink.TAKEN, "", "", "");
             }
             return service.answer(target, answer, rules);

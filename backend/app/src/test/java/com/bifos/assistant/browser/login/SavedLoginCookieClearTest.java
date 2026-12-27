@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.login;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -172,10 +173,10 @@ class SavedLoginCookieClearTest {
     @DisplayName("같은 사이트 로그인 카드가 브라우저를 쓰면 끊기를 거절하고 저장한 값을 그대로 둔다")
     void rejectsBeforeDeletingWhenLoginCardIsActive() {
         browserService.start(owner);
-        try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), site -> LoginSites.cookieDomain(site, "id.wanted.jobs"))) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(owner), browser(owner).id(), site -> LoginSites.cookieDomain(site, "id.wanted.jobs"))) {
             assertBusy();
         }
-        try (BrowserUsageHandle ignored = loginHold.hold(owner, browser(owner).id(), "example.com"::equals)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(owner), browser(owner).id(), "example.com"::equals)) {
             saved.delete(owner, SITE);
         }
         assertThat(row(owner).hasMethod()).isFalse();
