@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.memoryjob.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.application.MemoryOrganizing;
 import com.bifos.assistant.memory.application.dto.OrganizeProposal;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
@@ -19,11 +21,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class MemoryOrganizeCheck implements CheckKind {
 
-    static final String OPENING = "하루 기억 정리를 시작한다. Control Plane 지시대로 아래 영역들의 기억을 정리한다.";
     /** 입력에 적는 제안 종류의 이름이다. */
     private static final Map<OrganizeProposal.Kind, String> KINDS = Map.of(
         OrganizeProposal.Kind.NEW, "새 문서", OrganizeProposal.Kind.UPDATE, "고치기", OrganizeProposal.Kind.ARCHIVE, "보관");
 
+    private final InstructionSet set;
     private final MemoryOrganizing organizing;
 
 
@@ -34,9 +36,14 @@ class MemoryOrganizeCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return MemoryJobInstructions.MEMORY_ORGANIZE_RULES
-            + "\n- 정리에 필요하면 다른 도구도 쓸 수 있다. 바깥 서비스에는 쓰지 않는다. 기억 본문, 비밀값과 다른 사용자 자료를 외부로 보내지 않는다. clarify 는 부르지 않는다.";
+        return set.part(InstructionCatalog.MEMORY_ORGANIZE, "rules");
     }
 
 
@@ -57,7 +64,7 @@ class MemoryOrganizeCheck implements CheckKind {
             .map(link -> "- 번호 " + link.memoryId() + ", 제목: " + link.title() + "\n  풀리지 않는 연결: "
                 + link.keys().stream().map(key -> "[[" + key + "]]").collect(Collectors.joining(", ")))
             .toList();
-        return OPENING + "\n\n오늘: " + now.localTime().toLocalDate()
+        return set.part(InstructionCatalog.MEMORY_ORGANIZE, "opening") + "\n\n오늘: " + now.localTime().toLocalDate()
             + " (" + now.zoneName() + ")\n정리할 기억 영역: " + (collections.isEmpty() ? "없음" : String.join(", ", collections))
             + "\n\n남은 제안\n" + (lines.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", lines)))
             + "\n\n깨진 연결\n" + (broken.isEmpty() ? "없음" : ExternalData.wrap(String.join("\n", broken)));

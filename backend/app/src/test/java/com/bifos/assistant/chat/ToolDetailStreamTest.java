@@ -300,6 +300,8 @@ class ToolDetailStreamTest {
 
         assertThat(toolEvent(events, "terminal").path("detail").asString()).isEqualTo(COMMAND);
         assertThat(toolEvent(events, "web_search").path("detail").asString()).isEqualTo(QUERY);
+        assertThat(toolEvent(events, "terminal").hasNonNull("shownDetail")).as("작업 과정 줄의 덧붙임에는 명령 원문이 없다").isFalse();
+        assertThat(toolEvent(events, "web_search").path("shownDetail").asString()).isEqualTo(QUERY);
         assertThat(storedDetails(events)).containsExactly(COMMAND, QUERY);
     }
 

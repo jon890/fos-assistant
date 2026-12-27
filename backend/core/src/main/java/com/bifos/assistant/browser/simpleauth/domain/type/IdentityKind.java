@@ -11,6 +11,7 @@ import java.util.Locale;
 public enum IdentityKind {
     NAME,
     BIRTH,
+    GENDER,
     GENDER_DIGIT,
     PHONE,
     CARRIER,

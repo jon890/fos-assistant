@@ -104,7 +104,7 @@ class FileSpaceTurnTest {
     @DisplayName("넣은 파일은 바뀐 HTML 이 없는 turn 에서도 답에 묶이고 제목과 보관본 번호가 응답에 든다")
     void putFileIsBoundToAnswerWithoutChangedHtml() throws IOException {
         writeFolderFile("q3.xlsx", xlsx(1));
-        ArtifactKept kept = putFiles.putFromFolder(owner.id(), conversation.id(), "q3.xlsx", "3분기 표", "매출 정리", WAIT);
+        ArtifactKept kept = putFiles.putFromFolder(owner.id(), conversation.id(), null, "q3.xlsx", "3분기 표", "매출 정리", WAIT);
         ChatMessage answer = answer();
 
         artifactService.recordTurn(conversation.id(), answer.id(), NOW);
@@ -125,7 +125,7 @@ class FileSpaceTurnTest {
     @DisplayName("결과물 폴더를 읽을 수 없는 turn 에서도 넣은 파일이 묶인다")
     void putFileIsBoundWhenFolderCannotBeScanned() throws IOException {
         writeFolderFile("a.csv", "a,b\n".getBytes(StandardCharsets.UTF_8));
-        putFiles.putFromFolder(owner.id(), conversation.id(), "a.csv", null, null, WAIT);
+        putFiles.putFromFolder(owner.id(), conversation.id(), null, "a.csv", null, null, WAIT);
         // 폴더를 지우고 같은 이름의 파일로 바꿔 훑기가 아무것도 찾지 못하게 한다.
         store.deleteFolder(conversation.id());
         Path folder = store.ensureFolder(conversation.id());
@@ -144,7 +144,7 @@ class FileSpaceTurnTest {
     @DisplayName("내 파일에서 지우면 답 아래 줄은 지운 파일로 남는다")
     void deletedPutFileStaysAsDeleted() throws IOException {
         writeFolderFile("memo.md", "# 메모".getBytes(StandardCharsets.UTF_8));
-        ArtifactKept kept = putFiles.putFromFolder(owner.id(), conversation.id(), "memo.md", "메모", null, WAIT);
+        ArtifactKept kept = putFiles.putFromFolder(owner.id(), conversation.id(), null, "memo.md", "메모", null, WAIT);
         ChatMessage answer = answer();
         artifactService.recordTurn(conversation.id(), answer.id(), NOW);
 
@@ -162,7 +162,7 @@ class FileSpaceTurnTest {
     @DisplayName("같은 답에 같은 경로의 HTML 결과물이 있으면 파일 줄을 겹쳐 내지 않는다")
     void htmlArtifactOfSamePathHidesPutFile() {
         store.write(conversation.id(), "page.html", "<h1>보고서</h1>".getBytes(StandardCharsets.UTF_8));
-        putFiles.putFromFolder(owner.id(), conversation.id(), "page.html", "보고서", null, WAIT);
+        putFiles.putFromFolder(owner.id(), conversation.id(), null, "page.html", "보고서", null, WAIT);
         ChatMessage answer = answer();
 
         artifactService.recordTurn(conversation.id(), answer.id(), Instant.EPOCH);
@@ -189,11 +189,11 @@ class FileSpaceTurnTest {
     @DisplayName("다시 넣어 이미 있으면 다음 답으로 옮겨 묶인다")
     void alreadyPutFileMovesToNextAnswer() throws IOException {
         writeFolderFile("same.csv", "a,b\n".getBytes(StandardCharsets.UTF_8));
-        putFiles.putFromFolder(owner.id(), conversation.id(), "same.csv", null, null, WAIT);
+        putFiles.putFromFolder(owner.id(), conversation.id(), null, "same.csv", null, null, WAIT);
         ChatMessage first = answer();
         artifactService.recordTurn(conversation.id(), first.id(), NOW);
 
-        ArtifactKept again = putFiles.putFromFolder(owner.id(), conversation.id(), "same.csv", null, null, WAIT);
+        ArtifactKept again = putFiles.putFromFolder(owner.id(), conversation.id(), null, "same.csv", null, null, WAIT);
         ChatMessage second = answer();
         artifactService.recordTurn(conversation.id(), second.id(), NOW);
 
@@ -208,7 +208,7 @@ class FileSpaceTurnTest {
     @DisplayName("artifact_write 에 준 제목이 자동 보관본의 목록 제목이 된다")
     void artifactWriteTitleBecomesAutoVaultTitle() {
         CurrentUser user = new CurrentUser(owner.id(), owner.email(), "사용자", 1L, UserRole.MEMBER);
-        writes.write(user, new ArtifactWriteRequest(
+        writes.write(user, null, new ArtifactWriteRequest(
             conversation.publicId(), "report/index.html", "<h1>여행 계획</h1>", null, "제주 여행 계획", "3박 4일 일정"));
         ChatMessage answer = answer();
         artifactService.recordTurn(conversation.id(), answer.id(), Instant.EPOCH);

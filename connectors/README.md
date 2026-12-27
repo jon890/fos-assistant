@@ -44,12 +44,24 @@ connectors/<id>/
 
 `assistant.json` 의 `id` 와 `plugin.json` 의 `name` 이 같고, 그 값은 디렉터리 이름이거나 디렉터리 이름 앞에 `fos-` 를 붙인 것이다. MCP 서버 이름과 `dist/<id>-mcp.js`, `tests/<id>.test.ts` 의 `<id>` 는 디렉터리 이름을 쓴다.
 
-빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/bundle/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. 실행 파일을 여럿 만드는 플러그인만 공용 빌더를 부르고 `distBuilds` 를 내보내는 빌드 스크립트를 둔다. 예는 [`career/scripts/build.ts`](career/scripts/build.ts) 다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
+빌드와 묶음 검사는 플러그인마다 복사하지 않고 `connectors/core/bundle/` 의 공용 스크립트를 쓴다. `package.json` 의 scripts 를 아래처럼 둔다. `.mcp.json` 이 entry 앞에 `--no-env-file` 을 두면 `check:bundle` 에도 같은 인자를 붙인다. 플러그인 안에 빌드나 묶음 검사 스크립트의 복사본을 다시 두면 `test/repo/connector-shared-build.test.ts` 가 막는다.
 
 ```json
 "build": "bun run ../core/bundle/plugin-build.ts",
 "check:bundle": "bun run build && bun run ../core/bundle/plugin-check-bundle.ts"
 ```
+
+MCP 서버 말고 실행 파일을 더 만드는 플러그인은 `package.json` 의 `extraBundles` 에 선언한다. 빌드 스크립트는 두지 않는다. 예는 [`career/package.json`](career/package.json) 이다.
+
+```json
+"extraBundles": [
+  { "name": "career-local.js", "entry": "runner/plugin-local/main.ts", "dependencies": "runner" }
+]
+```
+
+- `name` 은 `dist/` 에 만들 파일 이름, `entry` 는 시작 소스, `dependencies` 는 의존성을 찾을 폴더다. 세 칸을 모두 적고 다른 칸은 두지 않는다. 경로는 플러그인 root 기준이고 밖을 가리키지 못한다
+- `dependencies` 폴더의 `package.json` 이 선언한 패키지는 그 폴더에 설치한 것으로 묶는다
+- 만들 파일의 경로를 루트 `.gitignore` 에 더한다. 이름이 `-local.js` 로 끝나지 않으면 `Dockerfile.dockerignore` 에도 더한다
 
 ### 가장 작은 플러그인에서 시작하기
 
@@ -230,6 +242,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 ```
 
 - `path` 는 plugin 안의 링크 없는 디렉터리다. 파일, 앞머리, 상한 규칙은 위 스킬과 같고 `scripts/` 는 복사하지 않는다. `plugin.json` 의 스킬과 이름이 겹치면 카탈로그에서 빠진다
+- `check:bundle` 이 [`agent-skills.ts`](core/bundle/agent-skills.ts) 로 선언한 폴더의 스킬을 모두 읽는다. `SKILL.md` 가 없는 폴더와 다른 실행 환경에서만 쓰는 도구 이름이나 문장이 있으면 실패한다. 플러그인 하나에만 맞는 금지어는 그 플러그인의 테스트에 둔다
 - `sandbox_env` 는 선택이다. 키는 스킬 이름(앞머리 `name`, 없으면 디렉터리 이름)이고, 값은 그 스킬이 셸에서 실행기를 부를 때 필요한 env 이름이다. 운영 정책 `profiles[*].env` 가 받는 이름(`sandbox.py` 의 `SANDBOX_ALLOWED_ENV`)만 쓸 수 있다. 새 이름이 필요하면 그 목록을 넓히는 PR 을 먼저 머지하고 운영 정책에 값을 넣은 뒤 플러그인에서 선언한다. 목록 밖 이름을 선언하면 그 플러그인이 카탈로그에서 빠진다
 - 요구 env 가 없는 스킬은 붙이면 늘 설치된다. 요구 env 가 있는 스킬은 그 에이전트의 API 도구에 `terminal` 이 있고, 셸 설정이 docker 실행 공간이며, 셸 설정의 `docker_env` 가 그 이름을 모두 넘길 때만 설치된다. 설치본 마운트를 설정하면 대시보드가 연결한 플러그인의 설치본을 읽기 전용으로 붙이고 `CLAUDE_PLUGIN_ROOT` 로 그 경로를 준다. 스킬 본문은 그 경로에서 실행기를 찾는다. 비밀값은 별도 보관 파일에 두며 그 파일은 셸에 붙이지 않는다
 - 조건이 바뀌면 설치 상태 판정이 어긋남으로 보고 Control Plane 의 정의 어긋남 점검이 다시 설치해 맞춘다
@@ -291,7 +304,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 | 기본 이미지 | `.tool-versions` 의 Bun 과 같은 태그의 `oven/bun:<버전>-alpine`, amd64와 arm64를 포함한 공식 이미지 index digest를 Dockerfile에 고정 |
 | 출력 | `/bundle/manifest.json`, `/bundle/hermes/connectors/<id>/`. `<id>`는 `assistant.json`의 `id`이고 커리어는 `fos-career`다. 묶음 안 자리는 저장소의 `connectors/` 와 달리 옮기기 전 자리 그대로다. 운영 배포가 이 자리를 읽으므로 `package.ts`의 `BUNDLE_DIR`로 따로 둔다 |
 | 실행 방식 | 최종 이미지는 `scratch`. `docker create`와 `docker cp`로 꺼내고 실행하지 않음. `/none`은 create를 위한 자리표시 명령 |
-| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 공용 `plugin-build.ts`가 entry 하나를 만드는 것이 기본이다. 실행 파일이 둘인 커리어만 자기 빌드 스크립트 [`career/scripts/build.ts`](career/scripts/build.ts)를 두고, 묶음 빌더는 그 파일이 내보내는 `distBuilds`(없으면 `buildBundle(outdir)` 하나)를 쓴다 |
+| 재현성 | 같은 프로세스와 의존성에서 생성 파일마다 출력 디렉터리만 나눠 두 번 빌드하고 바이트가 같을 때만 출력. 생성 파일과 빌드 함수는 공용 `plugin-build.ts`의 `distBuilds`가 정한다. MCP entry 하나가 기본이고, `package.json`의 `extraBundles`가 선언한 파일을 더한다 |
 | 파일 권한 | 소스 git mode `100644`는 `0644`, `100755`는 `0755`. git 없는 context는 실행 비트 유무로 같은 두 권한으로 정규화. 생성 entry는 추적 mode가 있으면 보존하고 없으면 `0644` |
 | 디렉터리 권한 | `0755`. symlink와 특수 파일, 추가 빈 디렉터리, setuid 등 다른 권한은 거절 |
 
@@ -301,7 +314,7 @@ Claude Code 에서는 보이지 않고 assistant 에이전트에만 설치할 �
 
 ### 포함하는 파일
 
-`assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `distBuilds`가 정한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
+`assistant.json`이 있는 각 플러그인 디렉터리의 git 추적 파일 전체와 생성 파일을 포함한다. 생성 파일은 `.mcp.json`이 선언한 정확한 entry와 `package.json`의 `extraBundles`가 선언한 `dist/` 파일이다. 커리어는 entry `dist/career-mcp.js`와 로컬 실행기 번들 `dist/career-local.js`를 만든다.
 plugin manifest, `.mcp.json`, 아이콘, 스킬, 전체 source와 테스트도 설치 파일이다.
 플러그인 root 의 `docs/` 는 저장소 문서라 묶지 않는다. `package.ts` 의 `DOCS_DIR` 이 빌드와 검증에서 빼고, `Dockerfile.dockerignore` 도 context 에 넣지 않는다.
 `runner/` 도 소스는 묶지 않고 그것으로 만든 `dist/` 파일만 넣는다. 실행기의 의존성은 플러그인 `package.json` 의 `postinstall` 이 함께 설치하고, `runner/` 가 없는 설치본에서는 건너뛴다.

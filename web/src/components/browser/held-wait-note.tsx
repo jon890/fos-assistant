@@ -1,3 +1,4 @@
+import { LINK_CLASS } from "@/lib/link-class";
 import Link from "next/link";
 import { cn } from "cn";
 
@@ -31,7 +32,7 @@ export function HeldWaitNote({
         <Link
           data-testid="held-wait-link"
           href={`/chat/${conversationId}`}
-          className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-2"
+          className={cn(LINK_CLASS, "inline-flex min-h-11 items-center")}
         >
           그 대화 열기
         </Link>

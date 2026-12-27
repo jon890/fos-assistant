@@ -12,7 +12,7 @@ import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
-import { submitLabel } from "./login-form";
+import { submitLabel, type FormText } from "./login-form";
 import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { SiteIcon } from "./site-icon";
@@ -44,8 +44,8 @@ export function LoginSheet({
   /** 카드 틀과 같은 서비스 색 CSS 변수다. 입력창은 카드 밖에 그리므로 따로 받는다 */
   style: CSSProperties;
   title: string;
-  /** 틀린 값이나 사이트 거부처럼 칸 위에 둘 안내다 */
-  notice: string | null;
+  /** 틀린 값이나 사이트 거부, 넣던 값을 비운 까닭처럼 칸 위에 둘 안내다 */
+  notice: FormText;
   onClose: () => void;
 }) {
   const close = useBackToClose(open, onClose, { release: "unmount" });
@@ -117,10 +117,14 @@ export function LoginSheet({
       >
         {notice ? (
           <p
-            role="alert"
-            className="text-sm font-semibold break-words text-destructive"
+            role={notice.tone === "error" ? "alert" : "status"}
+            className={
+              notice.tone === "error"
+                ? "text-sm font-semibold break-words text-destructive"
+                : "text-sm break-words text-foreground-soft"
+            }
           >
-            {notice}
+            {notice.text}
           </p>
         ) : null}
         <ProviderAddress provider={login.state?.provider ?? null} />
