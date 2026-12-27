@@ -18,6 +18,6 @@ class InstructionHeadingsTest {
         assertThat(keys.values()).doesNotHaveDuplicates();
         assertThat(InstructionSections.all()).allSatisfy(
             section -> assertThat(keys).containsEntry("# " + section.title(), section.key().name()));
-        assertThat(keys).hasSize(InstructionSections.all().size() + 9);
+        assertThat(keys).hasSize(InstructionSections.all().size() + 8);
     }
 }
