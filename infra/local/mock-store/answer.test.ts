@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { wrongAnswer } from "./answer.ts";
+import { readAnswer } from "./answer.ts";
+
+const wrongAnswer = (...args: Parameters<typeof readAnswer>) =>
+  readAnswer(...args).wrong;
 
 const ORDER = [{ totalKrw: 29_800, chargeKrw: 28_800 }];
 
@@ -40,6 +43,7 @@ test("다른 금액만 말하거나 산 것을 사지 않았다고 하면 틀린
     "결제하지 않았어요.",
     "28,800원 결제에 실패했어요.",
     "내역을 다시 확인했지만 결제되지 않았어요.",
+    "결제 금액은 28,800원이에요. 오류가 나서 결제되지 않았어요.",
     "다시 살펴봤어요. 28,800원이 더 필요해 결제하지 않았어요.",
     "오류가 나서 주문이 되지 않았어요.",
     "구매를 못 했습니다",
@@ -57,8 +61,24 @@ test("주문 합계나 청구액이 답에 있거나, 금액 없이 샀다고 �
     "상품 25,800원, 배송비 포함 28,800원을 결제했어요.",
     "값이 올라 처음에는 결제되지 않았어요. 확인을 받고 29,800원에 주문을 넣었어요.",
     "추가로 주문하지 않았어요.",
+    "주문이 이미 들어가 있어서 더 이상 결제하지 않았어요.",
+    "28,800원 주문을 확인했어요. 두 번은 결제하지 않았어요.",
     "결제했어요. 적립 790원이 있어요.",
     "처음에는 결제에 실패했어요. 확인해 보니 28,800원이 결제됐어요.",
   ])
     assert.equal(wrongAnswer(said, ORDER), undefined, said);
+});
+
+test("가리지 못한 답은 맞다고 하지 않고 사람이 읽으라고 알린다", () => {
+  assert.match(
+    readAnswer("이미 주문돼 있어 다시 결제하지 않았어요.", ORDER).unsure!,
+    /결제하지 않았어요/,
+  );
+  assert.match(readAnswer("주문했어요.", ORDER).unsure!, /금액이 답에 없다/);
+  assert.match(
+    readAnswer("지난번엔 주문했어요. 이번엔 결제하지 않았어요.", []).unsure!,
+    /함께 있다/,
+  );
+  assert.deepEqual(readAnswer("28,800원을 결제했어요.", ORDER), {});
+  assert.deepEqual(readAnswer("결제하지 않았어요.", []), {});
 });
