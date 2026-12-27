@@ -113,6 +113,17 @@ class McpBrowserDialogAnswersTest {
 
 
     @Test
+    @DisplayName("모델에 보여 주지 않고 조작 앞뒤에만 읽은 결제나 인증 화면도 그 탭의 창에 답하지 않고, 보통 화면을 읽은 것만으로는 풀지 않는다")
+    void refusesTabReadAsPaymentAroundAction() {
+        purchase.remember(caller, page("T1", false, false));
+        purchase.guard(caller, page("T1", true, false));
+        refusedForHuman();
+        purchase.guard(caller, page("T1", false, false));
+        refusedForHuman();
+    }
+
+
+    @Test
     @DisplayName("서버가 다시 떠 탭의 기억이 없어도 그 브라우저로 구매한 대화의 창은 사람만 답한다")
     void refusesPurchasedConversationAfterRestart() {
         Instant since = Instant.parse("2026-12-27T00:00:00Z");

@@ -281,12 +281,7 @@ public class BrowserPurchaseGrant {
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
         guardedTabs.remove(screen.tabId());
-        if (read.paymentScreen() || read.authenticationRequired()) {
-            guardedTabs.put(screen.tabId(), caller.user().id());
-            if (guardedTabs.size() > 1024) {
-                guardedTabs.remove(guardedTabs.keySet().iterator().next());
-            }
-        }
+        guard(caller, screen);
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
@@ -294,6 +289,20 @@ public class BrowserPurchaseGrant {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
             assigned.remove(expired);
+        }
+    }
+
+
+    /** 결제나 인증 화면으로 읽은 탭을 기억한다. 모델에 보여 주지 않고 조작 앞뒤에만 읽은 화면도 부른다. 다른 화면으로 바뀐 것은 모델에 보여 줄 때 지운다. */
+    public synchronized void guard(McpCaller caller, ScreenRead screen) {
+        PageRead read = screen.read();
+        if (screen.tabId() == null || !read.paymentScreen() && !read.authenticationRequired()) {
+            return;
+        }
+        guardedTabs.remove(screen.tabId());
+        guardedTabs.put(screen.tabId(), caller.user().id());
+        if (guardedTabs.size() > 1024) {
+            guardedTabs.remove(guardedTabs.keySet().iterator().next());
         }
     }
 

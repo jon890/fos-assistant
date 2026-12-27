@@ -168,6 +168,18 @@ class BrowserDialogAnswersTest {
 
 
     @Test
+    @DisplayName("취소에 붙인 글과 500자를 넘는 글은 기록하거나 보내지 않고 거절한다")
+    void refusesTextServiceWouldReject() {
+        assertThat(answers.answer(KEY, "T1", CONFIRM, false, "글", List.of(), LOG).status()).isEqualTo(DialogAnswerStatus.INVALID_TEXT);
+        assertThat(answers.answer(KEY, "T1", CONFIRM, true, "가".repeat(501), List.of(), LOG).status()).isEqualTo(DialogAnswerStatus.INVALID_TEXT);
+        assertThat(service.dialogAnswers).isEmpty();
+        assertThat(logged).isEmpty();
+        assertThat(answers.answer(KEY, "T1", CONFIRM, true, "가".repeat(500), List.of(), LOG).status()).isNotEqualTo(DialogAnswerStatus.INVALID_TEXT);
+        assertThat(service.dialogAnswers).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("보낸 뒤 사람이 가져가면 그 답의 번호로 멈춤을 보낸다")
     void stopsWhenTakenOver() {
         service.answering = answer -> {

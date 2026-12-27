@@ -14,6 +14,8 @@ public enum DialogAnswerStatus {
     HUMAN_ONLY,
     /** 비서가 읽어도 되는 사이트나 탭의 창이 아니거나 그것을 확인하지 못했다. 답하지 않았다. */
     NOT_ALLOWED,
+    /** 취소에 글을 붙였거나 글이 너무 길다. 답하지 않았다. */
+    INVALID_TEXT,
     /** 작업 기록을 남기지 못해 답하지 않았다. */
     NOT_LOGGED,
     /** 답하기 전에 사람이 브라우저를 넘겨받았다. 답하지 않았다. */
