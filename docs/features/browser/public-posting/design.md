@@ -1,11 +1,11 @@
 # 공개 글을 한 번 확인받고 올리기 기술 설계
 
-근거는 2026-12-26 의 `main`(7e76303bc) 이다. 경로와 줄은 그때의 것이다.
+근거는 2026-12-27 의 `main`(abbe609d4) 이다.
 
 ## 핵심
 
 - 새 테이블, API, 승인 카드를 만들지 않는다. 바뀌는 것은 대부분 비서가 읽는 글(작업 지식, 스킬, 도구 안내)이다.
-- **아래 PR 나눔의 1 과 2 는 PR #2799 가 머지된 뒤에 시작한다.** 그 PR 이 브라우저 도구의 안내와 승인 지시문, 화면을 넘기고 돌려받는 방법을 고치고 있다. 3 은 그 PR 의 파일을 고치지 않으므로 기다리지 않는다. 시작할 때 아래 근거 줄을 새 `main` 과 다시 맞춘다.
+- 링크드인의 이어 가기와 블로그 요령의 사본, 품질 문항을 넣었다. 남은 일은 [PR 나눔](#pr-나눔) 이 갖는다.
 
 ## 요구사항 연결
 
@@ -17,8 +17,8 @@
 | REQ4 | 발행 절이 확인을 묻기 전에 같은 제목의 공개 글을 찾고, 누른 뒤 결과를 모르면 글 목록을 먼저 읽게 한다 |
 | REQ5 | 발행 절과 링크드인 스킬의 "멈추기" 가 알릴 것을 정한다 |
 | REQ6 | 넣어 둔 글이 확인한 버전과 같으면 이어 쓴다. 넘기기는 지금의 `browser_handoff` 와 `browser_login_needed` 를 쓴다. 링크드인 스킬의 "로그인하고 이어 가기" 는 구현했다 |
-| REQ7 | 작업 지식의 `playbook/naver-com/references/access.md:3` 에 이미 있다. 발행 절도 차단이면 이어 가기 없이 멈춘다고 적는다. 링크드인 스킬에는 있다 |
-| REQ8 | 지금 있는 `UnattendedInstructions.SECTION`(`backend/core/src/main/java/com/bifos/assistant/context/domain/UnattendedInstructions.java:19`)이 글 칸 채우기까지 막는다. 읽기 전용 범위의 단추 이름 목록에 빠진 "발행" 을 더한다 |
+| REQ7 | 작업 지식의 `{#access}` 절이 차단이면 넘기거나 다시 시도하지 않고 멈추라고 한다. 링크드인 스킬에는 있다 |
+| REQ8 | 지금 있는 `UnattendedInstructions.SECTION`(`backend/core/src/main/java/com/bifos/assistant/context/domain/UnattendedInstructions.java`)이 글 칸 채우기까지 막고, 발행 절도 할 일로 남기라고 한다. 단추 이름 목록은 `main` 에서 없어져 고칠 것이 없다 |
 | REQ9 | 발행 절이 확인을 묻기 전에 사진이 있는지 보게 한다 |
 
 ## 책임과 경계
@@ -48,7 +48,7 @@
 
 ### 블로그 발행 순서
 
-작업 지식 `naver-com` 에 `{#publish}` 절을 새로 두고 아래를 적는다.
+작업 지식 `naver-com` 의 `{#publish}` 절이 아래를 갖고, 멈춘 뒤 이어 가기와 이번 글인지 가르기는 `{#resume}` 절이 갖는다.
 
 1. 올려 달라는 말인지 본다. 사진이 든 글이면 글만 올릴지 그만둘지 먼저 묻는다.
 2. 제목, 본문, 카테고리, 태그를 `content_draft_write` 로 적어 둔다. 카테고리를 말하지 않았으면 블로그의 기본 카테고리를 화면에서 읽어 적는다.
@@ -90,17 +90,16 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 원고를 따로 적어 두는 까닭은 대화가 길어져 앞 답이 요약되면 비서가 글을 기억으로 다시 쓸 수 있기 때문이다. `content_draft_preview` 와 `content_draft_save` 는 종료한 플러그인에 붙는 길이라 쓰지 않는다.
 
-### 바꿀 자리
+### 바꾼 자리와 남은 자리
 
-| 자리 | 지금 | 바꿀 것 |
-| --- | --- | --- |
-| `browser/service/tools/agent-tools.ts:68` 의 `PERSON_ACTION` | "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다" 다음에, 확인이 필요하면 대화로 묻는다고 한다 | 작업 지식이나 스킬이 확인을 정한 쓰기는 그 확인을 먼저 받는다고 한 문장으로 잇는다. 사이트 이름은 적지 않는다. 생성물 `backend/core/src/main/resources/mcp/browser-tools.json` 도 다시 만든다 |
-| `playbook/naver-com/PLAYBOOK.md:13` 의 `{#save-draft}` | 발행 단추를 누르지 않는다 | 임시저장만 부탁받은 때의 절로 좁히고 `{#publish}` 를 더한다 |
-| `playbook/naver-com/references/handoff.md:3` | 브라우저를 돌려받고, 발행은 사용자가 직접 한다 | 카드의 "다 했어요" 뒤 이어 가게 하고 발행 문장을 지운다 |
-| `playbook/naver-com/references/flow.md`, `blocks.md` | 임시저장 결과만 다룬다 | 발행 설정과 발행 뒤 확인을 더한다 |
-| `connectors/career/agent-skills/career-connector/SKILL.md` | 구현했다. 로그인 화면이면 승인을 남긴 채 넘기고 남은 절부터 잇는다. 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다. "그만" 은 "그만둠" 으로 적어 멈춘 것과 나눈다 | 없다 |
+| 자리 | 상태 |
+| --- | --- |
+| `playbook/naver-com/PLAYBOOK.md` | 바꿨다. 글 읽기 `{#read-post}`, 임시저장 `{#save-draft}`, 발행 `{#publish}` 로 나눴다 |
+| `playbook/naver-com/references/` | 바꿨다. `access.md` 는 로그인과 차단, `flow.md` 는 편집기와 발행 설정, `blocks.md` 는 막히는 곳, `handoff.md` 는 이어 가기 `{#resume}` 를 갖는다 |
+| `connectors/career/agent-skills/career-connector/SKILL.md` | 바꿨다. 로그인 화면이면 승인을 남긴 채 넘기고 남은 절부터 잇는다. 멈춘 뒤에는 표와 사이트의 값이 모두 그대로일 때만 다시 묻지 않는다. "그만" 은 "그만둠" 으로 적어 멈춘 것과 나눈다 |
+| `browser/service/tools/agent-tools.ts` 의 `PERSON_ACTION` | **남았다.** "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다" 에, 작업 지식이나 스킬이 확인을 정한 쓰기는 그 확인을 먼저 받는다고 한 문장으로 잇는다. 사이트 이름은 적지 않는다. 생성물 `backend/core/src/main/resources/mcp/browser-tools.json` 도 다시 만든다 |
 
-바꿀 Java 클래스는 없다. 승인 카드 절(`InstructionCatalog.APPROVAL_CARD`)은 PR #2799 뒤에 글이 달라졌는지만 보고, 위 첫 줄과 어긋날 때만 고친다.
+바꿀 Java 클래스는 없다. 도구 안내와 공통 지침의 승인 카드 절은 지금도 일반 쓰기를 바로 하라고 한다. 발행 절은 그 안내가 있어도 확인받는다고 적어, 글이 어긋날 때 확인을 고르게 한다.
 
 공용 작업 지식은 저장소의 사본을 고쳐도 실행에 쓰이지 않는다. 원문을 준비해 [공용 playbook 추가와 수정](../../memory/task-knowledge/README.md#공용-playbook-추가와-수정) 순서로 사용자 승인을 받아 반영한다.
 
@@ -143,7 +142,7 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 - REQ6: 로그인하는 동안 사용자가 다른 계정으로 들어갔으면 확인한 블로그와 다르므로 멈춘다.
 
-- PR 2 시작 전 실측: 지금의 네이버 편집기에서 발행 설정을 열어 카테고리, 태그, 공개 범위와 발행 확인 단추가 화면 읽기 결과에 나오는지 본다. 발행은 누르지 않는다. 나오지 않으면 PR 2 를 시작하지 않고 브라우저 읽기부터 고친다.
+- 운영에 반영하기 전 실측: 지금의 네이버 편집기에서 발행 설정을 열어 카테고리, 태그, 공개 범위와 발행 확인 단추가 화면 읽기 결과에 나오는지 본다. 발행은 누르지 않는다. 나오지 않으면 반영하지 않고 브라우저 읽기부터 고친다.
 
 ## 결정
 
@@ -155,14 +154,11 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 ## PR 나눔
 
-| 번호 | 이름 | 맡는 요구사항 | 앞 PR |
+| 번호 | 이름 | 맡는 요구사항 | 상태 |
 | --- | --- | --- | --- |
-| 1 | 도구 안내와 읽기 전용 단추 목록 | REQ8 | - |
-| 2 | 블로그 발행 작업 지식과 품질 문항 | REQ1, REQ2, REQ3, REQ4, REQ5, REQ6, REQ7, REQ9 | 1 |
-| 3 | 링크드인 이어 가기 | REQ2, REQ3, REQ5, REQ6, REQ7 | - |
+| 1 | 도구 안내 | REQ2 | 남았다. `PERSON_ACTION` 의 한 문장이다 |
+| 2 | 블로그 발행 작업 지식과 품질 문항 | REQ1, REQ2, REQ3, REQ4, REQ5, REQ6, REQ7, REQ8, REQ9 | 사본과 문항을 넣었다. 운영 반영이 남았다 |
+| 3 | 링크드인 이어 가기 | REQ2, REQ3, REQ5, REQ6, REQ7 | 구현했다. 지금 동작은 [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin) 이 갖는다 |
 
-- 1 과 2 는 #2799 가 머지된 뒤 시작한다. 3 은 #2799 와 1, 2 를 기다리지 않는다.
-- PR 1 이 배포된 뒤에 PR 2 의 작업 지식을 반영한다. 순서가 바뀌면 도구 안내가 "바로 실행한다" 고 말해 확인을 건너뛸 수 있다.
-- PR 2 는 원문을 보드에서 승인받아 반영한 뒤 내보낸 사본과 품질 문항을 함께 올린다.
-- PR 3 은 구현했다. 지금 동작은 [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin) 이 갖는다. 실제 화면 칸은 남아 있다.
-- 다 끝나면 README 의 상태를 바꾸고 [흐름](flow.md) 에서 지금 흐름을 지운다.
+- PR 2 의 사본은 운영 원문보다 먼저 올렸다. 사용자 승인을 받아 반영한 뒤 `--export` 로 다시 맞춘다. 발행과 이어 가기 문항은 반영한 뒤에 통과할 수 있다.
+- 두 사이트의 실제 화면 칸이 남아 있다. 다 끝나면 README 의 상태를 바꾼다.

@@ -2,67 +2,13 @@
 
 사용자가 링크드인이나 네이버 블로그에 올려 달라고 한 때부터, 공개된 결과를 알리거나 멈춘 까닭을 알릴 때까지의 흐름이다.
 
-대조: 2026-12-26 (main 7e76303bc)
+대조: 2026-12-27 (main abbe609d4)
 
-요구와 결정은 [스펙](spec.md), 바꿀 자리는 [설계](design.md) 가 갖는다. 뒤의 "바꿀 흐름" 가운데 링크드인은 구현했고 네이버 블로그는 **아직 구현하지 않았다.**
+요구와 결정은 [스펙](spec.md), 바꾼 자리는 [설계](design.md) 가 갖는다. 링크드인은 이대로 돈다. 네이버 블로그는 요령 사본에 이 흐름을 적었고, **운영의 공용 요령에 반영할 때까지는 임시저장까지만 한다.**
 
-마름모는 판단하는 쪽이다. 주황은 비서(모델), 회색은 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서, 점선은 새로 만들 자리다. 서버가 내용을 보고 판단하는 칸은 없다.
+마름모는 판단하는 쪽이다. 주황은 비서(모델), 회색은 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서다. 서버가 내용을 보고 판단하는 칸은 없다.
 
-## 지금 흐름
-
-```mermaid
----
-config:
-  look: handDrawn
----
-flowchart TD
-  ask[사용자가 올려 달라고 한다]:::web
-  site{어느 사이트인가}:::llm
-  ltable[바꿀 모든 칸의 전과 뒤를 표로 보인다]:::web
-  lok{모두 저장할까}:::human
-  lsave[절마다 화면을 대조하고 저장한 뒤 다시 읽는다]:::cp
-  lstate{화면이 어떤가}:::llm
-  ldone[넣은 절을 알린다]:::web
-  lhuman{사람이 로그인이나 본인 확인을 마친다}:::human
-  lresume{표와 사이트의 값이 그대로인가}:::llm
-  lstop[넣은 절과 남은 절을 알리고 멈춘다]:::web
-  bopen[초안을 묻지 않고 편집기에 넣는다]:::cp
-  bstate{화면이 어떤가}:::llm
-  bhuman{사람이 로그인이나 본인 확인을 마친다}:::human
-  bsave[임시저장을 누르고 목록을 확인한다]:::cp
-  bdone[임시저장했다고 알린다]:::web
-  bstop[까닭을 알리고 멈춘다]:::web
-  bpub{사람이 네이버에서 직접 발행한다}:::human
-
-  ask --> site
-  site -- "{사이트: 링크드인}" --> ltable --> lok
-  lok -- 모두 저장 --> lsave --> lstate
-  lok -- 그만 --> lstop
-  lstate -- "{저장됨, 남은 절 있음}" --> lsave
-  lstate -- "{저장됨, 남은 절 없음}" --> ldone
-  lstate -- "{로그인, 본인 확인}" --> lhuman -- 다시 읽는다 --> lsave
-  lstate -- "{차단, 불일치, 모르는 화면}" --> lstop
-  lstop -- 이어 달라고 하면 --> lresume
-  lresume -- "{그대로}" --> lsave
-  lresume -- "{달라짐}" --> ltable
-  site -- "{사이트: 네이버 블로그}" --> bopen --> bstate
-  bstate -- "{로그인, 본인 확인}" --> bhuman -- 다시 읽는다 --> bopen
-  bstate -- "{초안과 같음}" --> bsave --> bdone --> bpub
-  bstate -- "{차단, 불일치}" --> bstop
-
-  classDef web fill:#dbeafe,stroke:#1d4ed8
-  classDef cp fill:#dcfce7,stroke:#15803d
-  classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef llm fill:#ffedd5,stroke:#c2410c
-  classDef human fill:#f5f5f4,stroke:#44403c
-```
-
-| 사이트 | 어디까지 하나 | 몇 번 묻나 | 근거 |
-| --- | --- | --- | --- |
-| 링크드인 | 저장하고 다시 읽어 확인한다 | 처음 한 번. 멈췄다 이어 갈 때 표나 사이트의 값이 달라졌으면 새 표로 또 한 번 | [LinkedIn 흐름](../profile-browser-sync/flow.md#linkedin), `connectors/career/agent-skills/career-connector/SKILL.md` 의 「한 번 확인받기」 부터 「멈춘 뒤 이어 가기」 까지 |
-| 네이버 블로그 | 임시저장까지. 발행은 사용자가 직접 한다 | 묻지 않는다 | `playbook/naver-com/PLAYBOOK.md:13`, `playbook/naver-com/references/handoff.md:3` |
-
-## 바꿀 흐름
+## 흐름
 
 두 사이트가 같은 순서를 따른다. 링크드인의 "올리기 한 단위" 는 절 하나이고, 블로그는 글 하나다.
 
@@ -76,7 +22,7 @@ flowchart TD
   want{공개해 달라는 말인가}:::llm
   draftonly[글만 쓰거나 임시저장까지만 한다]:::hermes
   alone[올릴 글을 할 일로 남긴다]:::hermes
-  prep[올릴 내용을 모두 정하고 적어 둔다]:::future
+  prep[올릴 내용을 모두 정하고 적어 둔다]:::hermes
   early{사람이 로그인을 마친다}:::human
   same[블로그면 공개 글 목록에서 같은 제목을 찾는다]:::cp
   show[표나 초안 전체와 이미 올린 글의 주소를 한 번에 보인다]:::web
@@ -132,7 +78,6 @@ flowchart TD
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
   classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
 ```
