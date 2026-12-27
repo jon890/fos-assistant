@@ -197,11 +197,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 정한다({@code docs/features/proactive/linked-change/spec.md} 의 DECISION26). 질문을 올린 일의 결과 답은 개인 지식 절을 받지 않으므로 묶음을 남기는 법을 여기 적는다.
      */
     public static final InstructionDeclaration LINKED_RECORDS = new InstructionDeclaration(
-        new InstructionId("linked-records", 1),
+        new InstructionId("linked-records", 2),
         "딸린 기록 맞추기",
         Set.of(),
         Set.of(),
-        Set.of("knowledge_write", "document_key", "linked-record-", "title", "딸린 기록:"));
+        Set.of("knowledge_write", "document_key", "linked-record-", "title", "딸린 기록:", "memory_read", "replaces"));
 
     /**
      * 「이어서 할 일」 절이다. {@link #LINKED_RECORDS} 바로 뒤, {@link #WORK_WRAPUP} 바로 앞에 둔다. 사람이 시작한 일의 대화 답과 결과 답에만 들어간다. 근거는

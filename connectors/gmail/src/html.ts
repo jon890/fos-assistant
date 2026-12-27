@@ -1,4 +1,4 @@
-import { HTML_NAMED_ENTITIES } from "./html-entities.ts";
+import { decodeHTML } from "entities";
 
 export function plainHtml(value: string) {
   const hidden: string[] = [];
@@ -70,83 +70,16 @@ export function plainHtml(value: string) {
 
 /** HTML5 문자 참조는 한 번만 풀어 이중 해석을 막는다. */
 const HTML_CHARACTER_REFERENCE =
-  /&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)/g;
-const C1_CHARACTER_REPLACEMENTS: Readonly<Record<number, string>> = {
-  0: "\ufffd",
-  13: "\r",
-  128: "€",
-  129: "\x81",
-  130: "‚",
-  131: "ƒ",
-  132: "„",
-  133: "…",
-  134: "†",
-  135: "‡",
-  136: "ˆ",
-  137: "‰",
-  138: "Š",
-  139: "‹",
-  140: "Œ",
-  141: "\x8d",
-  142: "Ž",
-  143: "\x8f",
-  144: "\x90",
-  145: "‘",
-  146: "’",
-  147: "“",
-  148: "”",
-  149: "•",
-  150: "–",
-  151: "—",
-  152: "˜",
-  153: "™",
-  154: "š",
-  155: "›",
-  156: "œ",
-  157: "\x9d",
-  158: "ž",
-  159: "Ÿ",
-};
+  /&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)/g;
+/** HTML 이 글자로 받지 않는 제어 문자와 비문자다. 0x80 부터 0x9f 까지는 entities 가 Windows-1252 글자로 바꾼 뒤라 바꿀 글자가 없던 것만 남는다. */
+const NOT_A_CHARACTER = /^[\x01-\x08\x0b\x0c\x0e-\x1f\x7f\p{NChar}]$/u;
 
-/** Python html.unescape와 같은 HTML5 named/numeric 문자 참조 처리다. */
+/** HTML5 named/numeric 문자 참조를 푼다. 글자가 아닌 것을 가리키는 숫자 참조는 지운다. */
 export function decodeHtmlEntities(value: string) {
-  return value.replace(
-    HTML_CHARACTER_REFERENCE,
-    (source, reference: string) => {
-      if (!reference.startsWith("#")) {
-        if (Object.hasOwn(HTML_NAMED_ENTITIES, reference)) {
-          return HTML_NAMED_ENTITIES[reference]!;
-        }
-
-        for (let end = reference.length - 1; end > 1; end -= 1) {
-          const prefix = reference.slice(0, end);
-          if (Object.hasOwn(HTML_NAMED_ENTITIES, prefix)) {
-            return HTML_NAMED_ENTITIES[prefix]! + reference.slice(end);
-          }
-        }
-        return source;
-      }
-
-      const hexadecimal = reference[1]?.toLowerCase() === "x";
-      const digits = reference.slice(hexadecimal ? 2 : 1).replace(/;$/, "");
-      const codePoint = Number.parseInt(digits, hexadecimal ? 16 : 10);
-      const replacement = C1_CHARACTER_REPLACEMENTS[codePoint];
-      if (replacement !== undefined) return replacement;
-      if (codePoint >= 0xd800 && codePoint <= 0xdfff) return "\ufffd";
-      if (codePoint > 0x10ffff) return "\ufffd";
-      if (
-        codePoint === 1 ||
-        (codePoint >= 2 && codePoint <= 8) ||
-        (codePoint >= 11 && codePoint <= 12) ||
-        (codePoint >= 14 && codePoint <= 31) ||
-        (codePoint >= 127 && codePoint <= 159) ||
-        (codePoint >= 0xfdd0 && codePoint <= 0xfdef) ||
-        (codePoint & 0xffff) === 0xfffe ||
-        (codePoint & 0xffff) === 0xffff
-      ) {
-        return "";
-      }
-      return String.fromCodePoint(codePoint);
-    },
-  );
+  return value.replace(HTML_CHARACTER_REFERENCE, (source) => {
+    const decoded = decodeHTML(source);
+    return source.startsWith("&#") && NOT_A_CHARACTER.test(decoded)
+      ? ""
+      : decoded;
+  });
 }

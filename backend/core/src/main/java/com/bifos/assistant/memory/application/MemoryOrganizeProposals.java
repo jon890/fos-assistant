@@ -36,7 +36,7 @@ public class MemoryOrganizeProposals {
 
     /**
      * 하루 정리 쓰기의 출처 판정이다. {@code replaces} 의 줄을 처음 읽을 때 번호 순으로 잠가, 뒤의 합치기와 제안 지우기가 화면 고치기나 출처별 지우기가 커밋한 지금
-     * 상태를 보게 한다(rule-68). 부르는 쪽의 트랜잭션 안에서 주인을 잠근 뒤 부른다.
+     * 상태를 보게 한다(rule-68). 부르는 쪽의 트랜잭션 안에서 주인을 잠근 뒤 부른다. 하루 정리는 묶음을 합치지 못하므로 새 문서의 key 없이 물어 묶음을 출처에서 뺀다.
      *
      * @return 남은 제안 번호와 지금 합칠 수 있는 옛 문서 번호. 각각 번호 순이다
      */
@@ -48,7 +48,7 @@ public class MemoryOrganizeProposals {
             memories.findByIdForUpdate(id).ifPresent(memory -> {
                 if (MemoryTopics.proposal(memory, user.id(), collections)) {
                     proposals.add(id);
-                } else if (merges.replaceable(user, access, memory, null)) {
+                } else if (merges.replaceable(user, access, memory, null, null)) {
                     olds.add(id);
                 }
             });

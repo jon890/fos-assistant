@@ -187,9 +187,5 @@ export const ClaimLedgerSchema = z.discriminatedUnion("schemaVersion", [
 ]);
 
 export const ClaimSchema = claimSchemaOf(EvidenceSchema);
-export const ImplementationAxisSchema = implementationAxis(EvidenceSchema);
-export const OwnershipAxisSchema = ownershipAxis(EvidenceSchema);
-export const OutcomeAxisSchema = outcomeAxis(EvidenceSchema);
-export const ExperienceDepthAxisSchema = experienceDepthAxis(EvidenceSchema);
 
 export type ClaimLedger = z.infer<typeof ClaimLedgerSchema>;
