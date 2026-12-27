@@ -4,7 +4,7 @@ import com.bifos.assistant.memory.application.MemoryRevisionWriter;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold.Segment;
 import com.bifos.assistant.shared.error.ApiException;

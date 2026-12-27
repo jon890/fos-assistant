@@ -2,8 +2,8 @@ package com.bifos.assistant.memory.maintenance.application;
 
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
