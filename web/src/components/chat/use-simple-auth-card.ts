@@ -33,6 +33,11 @@ type Entry = {
   rev: number;
 };
 const EMPTY: Entry = { state: null, sending: false, rev: 0 };
+/**
+ * 저절로 마침을 보낸 넘기기다. 거절되거나 다시 열린 카드가 끝난 상태로 그려져도 되풀이하지 않는다. 서버가 끝 아닌 단계를 알리면 지워, 다음 끝은 다시 저절로
+ * 마친다. 로그인 카드와 같다.
+ */
+const autoFinished = new Set<string>();
 const entries = new Map<string, Entry>();
 const listeners = new Map<string, Set<() => void>>();
 
@@ -72,6 +77,8 @@ export function useSimpleAuthCard(
   handoffId: string,
   expanded: boolean,
   onFinished: () => void,
+  /** 사람이 새로 보냈을 때 부른다 */
+  onActed?: () => void,
 ) {
   const { state, sending } = useEntry(handoffId);
   const [values, setValues] = useState<SimpleAuthValues>({});
@@ -80,7 +87,6 @@ export function useSimpleAuthCard(
   const [asked, setAsked] = useState(false);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
-  const finished = useRef(false);
   const latest = useRef(onFinished);
   useLayoutEffect(() => {
     latest.current = onFinished;
@@ -139,17 +145,21 @@ export function useSimpleAuthCard(
     };
   }, [accept, conversationId, handoffId, polling, rev]);
 
-  // 끝났으면 안내를 보인 뒤 닫는다. 카드가 새로 그려져 끝난 상태를 이어받아도 닫는다
+  // 끝났으면 안내를 보인 뒤 닫는다. 카드가 새로 그려져 끝난 상태를 이어받아도 닫되, 저절로 보내는 마침은 끝마다 한 번뿐이다
   const done = state?.step === "DONE";
+  const leftDone = state !== null && !done;
   useEffect(() => {
-    if (!done || finished.current) return;
-    finished.current = true;
-    const timer = window.setTimeout(() => latest.current(), DONE_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-      finished.current = false;
-    };
-  }, [done]);
+    if (leftDone) autoFinished.delete(handoffId);
+  }, [leftDone, handoffId]);
+  useEffect(() => {
+    if (!done) return;
+    const timer = window.setTimeout(() => {
+      if (autoFinished.has(handoffId)) return;
+      autoFinished.add(handoffId);
+      latest.current();
+    }, DONE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [done, handoffId]);
 
   const apps = state?.apps ?? [];
   const fields = state?.fields ?? [];
@@ -167,6 +177,7 @@ export function useSimpleAuthCard(
     for (const field of fields) body[field.kind] = values[field.kind] ?? "";
     patchEntry(handoffId, { sending: true });
     setFailure(null);
+    onActed?.();
     bump();
     const result = await callSimpleAuthCard(conversationId, handoffId, body);
     bump();
@@ -205,5 +216,9 @@ export function useSimpleAuthCard(
     },
     ready,
     submit,
+    /** 끝난 카드에서 사람이 먼저 마쳤다. 저절로 한 번 더 보내지 않는다 */
+    finishedByHand: () => {
+      if (done) autoFinished.add(handoffId);
+    },
   };
 }

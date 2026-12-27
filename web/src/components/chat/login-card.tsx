@@ -76,6 +76,7 @@ export function LoginCard({
   error,
   errorCode,
   onErrorClear,
+  onActed,
   shared,
   onScreenChange,
   onDone,
@@ -90,6 +91,8 @@ export function LoginCard({
   errorCode?: string;
   /** 마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우게 부른다 */
   onErrorClear?: () => void;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
+  onActed?: () => void;
   /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
   shared?: LoginShared;
   onScreenChange: (open: boolean) => void;
@@ -109,6 +112,7 @@ export function LoginCard({
     expanded,
     screenOpen,
     shared,
+    onActed,
   );
   const { state } = login;
   const sheet = useLoginSheet(handoff.handoffId, state, screenOpen);
@@ -145,9 +149,11 @@ export function LoginCard({
     // 새로 확인한 답이 카드의 단계를 바꿔도 로그인됐는지 모르는 단계 사이면 이어서 할 단추를 남긴다
     if (unconfirmed && UNSURE_STEPS.includes(state?.step ?? "") && !approval)
       return;
-    if (before !== undefined && before !== state?.step && error)
-      onErrorClear?.();
-  }, [state?.step, approval, unconfirmed, error, onErrorClear]);
+    if (before === undefined || before === state?.step || !error) return;
+    onErrorClear?.();
+    // 다시 열린 카드의 로그인이 새로 끝났다. 곧 저절로 마치므로 아직 마치지 못했다고 하지 않는다
+    if (state?.step === "DONE") onActed?.();
+  }, [state?.step, approval, unconfirmed, error, onErrorClear, onActed]);
 
   // 간편 로그인의 계정 화면이면 제공자의 표시다. 이름, 도메인, 그림, 색이 모두 값을 받는 사이트 하나를 가리킨다
   const face = loginFace(state);

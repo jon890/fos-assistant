@@ -116,7 +116,7 @@ export function useConversationHandoffs({
     id: string;
     message: string;
     code?: string;
-    /** 카드의 단계가 바뀌어도 남긴다. 서버가 다시 연 카드는 새 단계로 바뀌지만 다시 눌러야 하는 까닭은 그대로다 */
+    /** 카드의 단계가 바뀌어도 남긴다. 서버가 다시 연 카드는 새 단계로 바뀌지만 다시 눌러야 하는 까닭은 그대로다. 사람이 새로 누르면 지운다 */
     kept?: boolean;
   } | null>(null);
   const [loginJump, setLoginJump] = useState<string | null>(null);
@@ -549,6 +549,13 @@ export function useConversationHandoffs({
             onErrorClear={() =>
               setLoginError((previous) =>
                 previous?.id === handoff.handoffId && !previous.kept
+                  ? null
+                  : previous,
+              )
+            }
+            onActed={() =>
+              setLoginError((previous) =>
+                previous?.id === handoff.handoffId && previous.kept
                   ? null
                   : previous,
               )

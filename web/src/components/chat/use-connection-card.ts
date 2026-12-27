@@ -34,6 +34,8 @@ export function useConnectionCard(
   onFinished: () => void,
   /** 거짓이면 저장을 알아채도 저절로 닫지 않는다. 앞선 닫기가 실패해 오류를 보이는 동안 닫기를 되풀이하지 않게 한다 */
   autoClose = true,
+  /** 사람이 새로 저장하거나 연결을 시작했을 때 부른다 */
+  onActed?: () => void,
 ) {
   const [card, setCard] = useState<ConnectionCard | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -115,6 +117,7 @@ export function useConnectionCard(
     if (!card) return;
     setBusy(true);
     setFailure(null);
+    onActed?.();
     const sent = Object.fromEntries(
       Object.entries(values).filter(([, value]) => value.trim() !== ""),
     );
@@ -130,6 +133,7 @@ export function useConnectionCard(
     if (!card) return;
     setBusy(true);
     setFailure(null);
+    onActed?.();
     const popup = window.open("", "_blank");
     const result = await startOAuth(card.connectorId, values);
     setBusy(false);
@@ -153,6 +157,7 @@ export function useConnectionCard(
   const begin = async () => {
     setBusy(true);
     setFailure(null);
+    onActed?.();
     const result = await startConnection(conversationId, handoffId);
     setBusy(false);
     if (!result.ok) return setFailure(result.message);
@@ -161,10 +166,12 @@ export function useConnectionCard(
   };
 
   /** 연결 화면에서 마쳤다고 누른 때다. 아직이면 알린다. */
-  const recheck = () =>
+  const recheck = () => {
+    onActed?.();
     void refresh().then((saved) => {
       if (!saved) setFailure(NOT_YET);
     });
+  };
 
   return {
     card,

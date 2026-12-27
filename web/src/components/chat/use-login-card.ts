@@ -62,6 +62,8 @@ export function useLoginCard(
   expanded: boolean,
   screenOpen: boolean,
   shared?: LoginShared,
+  /** 사람이 새로 보내거나 눌렀을 때 부른다 */
+  onActed?: () => void,
 ) {
   const { state, sending, setState, setSending, sharedRev } = useLoginShare(
     handoffId,
@@ -70,7 +72,7 @@ export function useLoginCard(
   const { values, setValues, valuesSite } = useLoginValues(state);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
-  const { failure, setFailure } = useStepFailure(state?.step);
+  const { failure, setFailure: setStepFailure } = useStepFailure(state?.step);
   // 누르면 응답을 기다리지 않고 바로 접는다(설계 「PR11 웹 카드」). 응답이 오면 지우고, 응답이 `WORKING` 이면 서버 상태로 계속 접는다
   const [pending, setPending] = useState<Pending | null>(null);
   // 서버의 `WORKING` 에는 간편 로그인의 계정 사이트가 아직 없을 수 있어 마지막에 고른 제공자 이름을 둔다
@@ -90,10 +92,18 @@ export function useLoginCard(
     generation.current += 1;
   }, []);
   // 부모가 그릴 때마다 새로 만드는 함수라 읽기와 되풀이가 다시 시작하지 않게 마지막 함수를 둔다
-  const latest = useRef({ onFinished, onScreen });
+  const latest = useRef({ onFinished, onScreen, onActed });
   useLayoutEffect(() => {
-    latest.current = { onFinished, onScreen };
+    latest.current = { onFinished, onScreen, onActed };
   });
+  // 사람의 요청은 모두 지난 오류를 지우고 시작한다. 그때 위쪽이 들고 있는 다시 열린 까닭도 지운다
+  const setFailure = useCallback(
+    (message: string | null, at?: LoginCardState["step"]) => {
+      if (message === null) latest.current.onActed?.();
+      setStepFailure(message, at);
+    },
+    [setStepFailure],
+  );
 
   // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 서버가 감지 없이 멈춘 탭을 돌려주면 그 탭으로 열고, 요청이 실패하면 열지 않고
   // 오류를 보여 「화면 열기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다

@@ -60,6 +60,7 @@ export function SimpleAuthCard({
   jumpFromNotice,
   screenOpen,
   error,
+  onActed,
   onScreenChange,
   onDone,
 }: {
@@ -69,6 +70,8 @@ export function SimpleAuthCard({
   jumpFromNotice?: boolean;
   screenOpen: boolean;
   error?: string;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
+  onActed?: () => void;
   onScreenChange: (open: boolean) => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
@@ -81,10 +84,8 @@ export function SimpleAuthCard({
     conversationId,
     handoff.handoffId,
     expanded,
-    // 닫지 못한 까닭을 보이는 동안에는 저절로 다시 마치지 않는다. 다시 열린 카드가 끝난 상태로 그려지면 거절을 되풀이하기 때문이다
-    () => {
-      if (error === undefined) onDone(handoff, done);
-    },
+    () => onDone(handoff, done),
+    onActed,
   );
   const { state, sending } = auth;
   const step = state?.step;
@@ -100,7 +101,10 @@ export function SimpleAuthCard({
   const mark = state ? serviceMark(state.site, name) : NEUTRAL_MARK;
   const shown = error ?? auth.failure;
   const stopCard = () => onDone(handoff, stop);
-  const finish = () => onDone(handoff, done);
+  const finish = () => {
+    auth.finishedByHand();
+    onDone(handoff, done);
+  };
   const frame = {
     ref: card,
     testId: "simple-auth-card",

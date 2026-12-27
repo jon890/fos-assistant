@@ -20,6 +20,7 @@ export function InChatHandoffCard({
   error,
   errorCode,
   onErrorClear,
+  onActed,
   onScreenChange,
   onDone,
 }: {
@@ -35,6 +36,8 @@ export function InChatHandoffCard({
   errorCode: string | undefined;
   /** 로그인 카드가 거절 뒤 서버의 새 끝을 받아 지난 오류를 지울 때 부른다 */
   onErrorClear: () => void;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 눌러 달라는 까닭이 새 오류를 가리지 않게 지운다 */
+  onActed: () => void;
   onScreenChange: (open: boolean) => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
@@ -46,6 +49,7 @@ export function InChatHandoffCard({
         jump={jump !== null}
         jumpFromNotice={jumpFromNotice}
         error={error}
+        onActed={onActed}
         onDone={onDone}
       />
     );
@@ -58,6 +62,7 @@ export function InChatHandoffCard({
         jumpFromNotice={jumpFromNotice}
         screenOpen={screenOpen}
         error={error}
+        onActed={onActed}
         onScreenChange={onScreenChange}
         onDone={onDone}
       />
@@ -73,6 +78,7 @@ export function InChatHandoffCard({
       error={error}
       errorCode={errorCode}
       onErrorClear={onErrorClear}
+      onActed={onActed}
       onScreenChange={onScreenChange}
       onDone={onDone}
     />

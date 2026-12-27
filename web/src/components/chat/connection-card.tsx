@@ -39,6 +39,7 @@ export function ConnectionCard({
   jump,
   jumpFromNotice,
   error,
+  onActed,
   onDone,
 }: {
   conversationId: string;
@@ -46,6 +47,8 @@ export function ConnectionCard({
   jump?: boolean;
   jumpFromNotice?: boolean;
   error?: string;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
+  onActed?: () => void;
   onDone: (handoff: Handoff, action: HandoffAction) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -70,6 +73,7 @@ export function ConnectionCard({
     expanded,
     () => onDone(handoff, done),
     error === undefined,
+    onActed,
   );
 
   useEffect(() => {
