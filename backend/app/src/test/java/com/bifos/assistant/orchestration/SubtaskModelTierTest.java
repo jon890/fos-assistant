@@ -43,7 +43,7 @@ import com.bifos.assistant.testsupport.ConversationTierChoice;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
-import com.bifos.assistant.user.infra.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

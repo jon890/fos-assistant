@@ -4,7 +4,7 @@ import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.usage.execution.infra.LostRunCandidateRepository;
+import com.bifos.assistant.usage.execution.infra.repository.LostRunCandidateRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;

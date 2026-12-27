@@ -7,7 +7,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow;
 import java.util.Collection;
 import java.util.HashSet;

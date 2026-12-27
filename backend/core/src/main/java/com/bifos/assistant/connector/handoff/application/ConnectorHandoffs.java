@@ -39,7 +39,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.application.ExecutionAgentQuery;
 import java.time.Clock;

@@ -518,7 +518,6 @@ McpAskAnswerTool
 McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
-McpBrowserFileTool
 McpBrowserLoginNeededTool
 McpBrowserRetries
 McpBrowserSimpleAuthRequestTool
@@ -545,8 +544,6 @@ McpProductPageBrowser
 McpReportTool
 McpServiceConnectTool
 McpSimilarTopics
-McpTaskKnowledgeRead
-McpTaskKnowledgeWrites
 McpTaskTools
 McpToolCatalog
 McpToolListSessions

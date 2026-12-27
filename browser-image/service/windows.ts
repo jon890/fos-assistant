@@ -12,7 +12,7 @@ import {
 } from "./operations.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
-import { OpenedWindows, type Press } from "./opened-window.ts";
+import { OpenedWindows, type Press, WindowLines } from "./opened-window.ts";
 import { type Cutting, Openings } from "./openings.ts";
 
 export class WindowOrder {
@@ -82,8 +82,8 @@ export class BrowserWindows {
   readonly crashed = new Set<string>();
   /** 비서의 조작이 열었고 곧 닫힐 창이다. 닫힐 때까지 목록에서 숨긴다. */
   private readonly leaving = new Set<string>();
-  /** 마지막으로 켠 새 창 감시다. */
-  private watched?: OpenedWindows;
+  /** 새 창 감시가 함께 쓰는 연결이다. */
+  private readonly lines = new WindowLines();
   readonly blocked = new BlockedTab();
   readonly openings: Openings;
 
@@ -354,12 +354,12 @@ export class BrowserWindows {
     press: () => Press | undefined,
     signal: AbortSignal,
   ): Promise<OpenedWindows> {
-    return (this.watched = await OpenedWindows.watch(
+    return OpenedWindows.watch(
       () => this.connection.whole(signal),
       openerId,
       press,
-      this.watched,
-    ));
+      this.lines,
+    );
   }
 
   /** 곧 닫힐 창을 목록에서 숨긴다. 돌려준 함수가 되돌린다. */
