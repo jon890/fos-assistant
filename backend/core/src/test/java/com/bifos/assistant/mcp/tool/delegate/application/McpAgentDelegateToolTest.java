@@ -67,23 +67,12 @@ class McpAgentDelegateToolTest {
 
 
     @Test
-    @DisplayName("구매를 맡기지 않은 일이 구매 단추 앞에서 멈춘 실패를 바로 받으면, 다시 맡기거나 직접 하라는 안내 대신 읽은 데까지 답하게 한다")
-    void blockedPurchaseFailureIsAnsweredNotRedelegated() {
+    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패한 결과를 바로 받으면, 그 까닭으로는 다시 맡기지 말라고 먼저 알리고 다른 까닭일 때만 다시 맡기는 안내를 준다")
+    void blockedPurchaseFailureTellsReasonFirst() {
         WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, "누르지 못했다", null, false, false, true);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, true));
 
-        assertThat(delegate()).contains("사용자가 부탁하지 않은 구매 단추라 누르지 않았다").doesNotContain("한 번만 다시 맡기거나 직접");
-    }
-
-
-    @Test
-    @DisplayName("구매 단추 앞에서 멈춘 일과 다른 까닭으로 실패한 일이 섞이면, 나머지 실패에만 다시 맡기는 안내를 준다")
-    void mixedFailureKeepsRedelegationForOthers() {
-        WorkLine blocked = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, "누르지 못했다", null, false, false, true);
-        WorkLine other = new WorkLine(2L, 1L, "조사", "worker", SubtaskStatus.FAILED, List.of(), null, "찾지 못했다", null, false, false, false);
-        when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(blocked, other), true, true, false, true));
-
-        assertThat(delegate()).contains("사용자가 부탁하지 않은 구매 단추라 누르지 않았다", "나머지 실패는", "한 번만 다시 맡기거나 직접");
+        assertThat(delegate()).containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "다른 까닭으로 실패했으면", "한 번만 다시 맡기거나 직접");
     }
 
 

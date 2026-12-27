@@ -253,18 +253,18 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @ParameterizedTest(name = "구매 범위={0}")
     @ValueSource(strings = {"없음", "LOOKUP", "PREPARE"})
-    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패하면, 새 일로 다시 맡기라는 안내 대신 누르지 않은 까닭과 구매를 원하면 말해 달라는 안내를 받는다")
-    void answersBlockedPurchaseWithoutRedelegation(String scope) {
+    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패하면, 그 까닭으로는 다시 맡기지 않고 누르지 않은 까닭을 답하라는 안내를 먼저 받고 다른 까닭의 실패는 지금처럼 다시 맡길 수 있다")
+    void answersBlockedPurchaseBeforeRedelegation(String scope) {
         assertThat(failedAfterBlock(scope.equals("없음") ? null : scope))
-            .contains("상태: 실패", "사용자가 부탁하지 않은 구매 단추라 누르지 않았다", "구매를 원하면 말해 달라고 한다")
-            .doesNotContain("다시 맡기기는 1번까지");
+            .contains("상태: 실패")
+            .containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "그 밖의 실패는 까닭을 보고", "다시 맡기기는 1번까지");
     }
 
 
     @Test
     @DisplayName("사 달라고 맡긴 일은 구매 단추를 막은 채 실패해도 지금처럼 까닭을 보고 다시 맡기는 안내를 받는다")
     void redelegatesBlockedPurchaseWork() {
-        assertThat(failedAfterBlock("BUY")).contains("상태: 실패", "다시 맡기기는 1번까지").doesNotContain("부탁하지 않은 구매 단추");
+        assertThat(failedAfterBlock("BUY")).contains("상태: 실패", "다시 맡기기는 1번까지").doesNotContain("구매 단추 앞에서 멈춘 것이면");
     }
 
 

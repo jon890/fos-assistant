@@ -147,19 +147,15 @@ public class WorkStates {
     }
 
 
-    /** 사용자가 결제를 닫은 구매와, 구매를 맡기지 않았는데 구매 단추 앞에서 멈춘 일에는 다시 맡기라는 안내를 주지 않는다. */
+    /** 사용자가 결제를 닫은 구매에는 다시 맡기라는 안내를 주지 않는다. 구매 단추 앞에서 멈춘 까닭으로도 다시 맡기지 않게 먼저 알린다. */
     private static String failedNext(List<WorkLine> failed, String notPressed) {
-        List<String> notes = new ArrayList<>();
-        if (failed.stream().anyMatch(WorkLine::paymentClosed)) {
-            notes.add(CLOSED_PAYMENT_NEXT);
-        }
-        if (failed.stream().anyMatch(WorkLine::purchaseBlocked)) {
-            notes.add(WorkResultSource.BLOCKED_PURCHASE_NOTE.strip());
-        }
-        if (failed.stream().allMatch(line -> line.paymentClosed() || line.purchaseBlocked())) {
-            return String.join(" ", notes);
+        if (failed.stream().allMatch(WorkLine::paymentClosed)) {
+            return CLOSED_PAYMENT_NEXT;
         }
         String next = WorkResultSource.STOPPED_NOTE + notPressed + "그 밖에는 " + FAILED_NEXT;
-        return notes.isEmpty() ? next : String.join(" ", notes) + " 나머지 실패는 " + next;
+        if (failed.stream().anyMatch(WorkLine::purchaseBlocked)) {
+            next = WorkResultSource.BLOCKED_PURCHASE_NOTE.strip() + " 다른 까닭으로 실패했으면 " + next;
+        }
+        return failed.stream().anyMatch(WorkLine::paymentClosed) ? CLOSED_PAYMENT_NEXT + " 나머지 실패는 " + next : next;
     }
 }

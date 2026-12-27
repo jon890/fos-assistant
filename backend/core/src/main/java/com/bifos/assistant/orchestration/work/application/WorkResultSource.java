@@ -77,9 +77,9 @@ public class WorkResultSource implements AutoTurnResultSource {
     /** 사용자가 결제를 닫은 줄이 실패했으면 넣는다. 그런 줄만 실패했으면 다시 맡기라는 {@link #FAILED_NOTE} 대신 이것만 보낸다. */
     static final String CLOSED_PAYMENT_NOTE = " 사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다른 방법으로 다시 하거나 새 일로 맡기지 않고, 결제 칸이나 못 한 까닭에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 새 일로 맡길 수 있다.";
 
-    /** 구매를 맡기지 않은 줄이 구매 단추를 막은 채 실패했으면 넣는다. 다시 맡기면 같은 단추 앞에서 또 멈추고 사용자에게 누르게 하기 쉽다. 그런 줄만 실패했으면 {@link #FAILED_NOTE} 대신 이것만 보낸다. */
-    public static final String BLOCKED_PURCHASE_NOTE = " 구매 단추 앞에서 멈춘 일은 읽은 데까지 답하고, 사용자가 부탁하지 않은 구매 단추라 누르지 않았다고 말하고, 구매를 원하면 말해 달라고 한다. "
-        + "그 일을 새 일로 다시 맡기거나 그 화면을 사용자에게 넘기지 않는다.";
+    /** 구매를 맡기지 않은 줄이 구매 단추를 막은 채 실패했으면 넣는다. 다시 맡기면 같은 단추 앞에서 또 멈추고 사용자에게 누르게 하기 쉽다. 같은 일이 다른 까닭으로 실패했을 수도 있어, 어느 까닭인지는 비서가 읽고 정하고 다시 맡기는 안내는 뒤에 그대로 둔다. */
+    public static final String BLOCKED_PURCHASE_NOTE = " 못 한 까닭이 구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고, 누르면 결제될 수 있거나 화면이 바뀌어 누르지 않았다고 말하고, 구매를 원하면 말해 달라고 한다. "
+        + "그 까닭으로는 새 일로 다시 맡기거나 화면을 사용자에게 넘기지 않는다. 사용자가 이미 사 달라고 했으면 묻지 않고 구매로 맡긴다.";
 
     /** 사이트가 막아 멈춘 줄이 있으면 {@link #FAILED_NOTE} 의 「그 밖의 실패」 앞에 넣는다. 다른 사이트로 원래 일을 이루는 것은 막지 않는다. */
     static final String SITE_BLOCKED_NOTE = " 브라우저로 열었을 때 사이트가 접근을 막아 멈춘 일은 어떤 도구로도 그 사이트를 다시 열지 않고, 그 사이트를 여는 새 일을 맡기지도 않는다. "
@@ -275,10 +275,10 @@ public class WorkResultSource implements AutoTurnResultSource {
         if (rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED)) {
             boolean siteBlocked = rows.stream().anyMatch(row -> row.status() == SubtaskStatus.FAILED && views.siteBlocked(row));
             List<DelegatedSubtask> failed = rows.stream().filter(row -> row.status() == SubtaskStatus.FAILED).toList();
-            boolean closed = failed.stream().anyMatch(row -> views.endedPayment(row).isPresent());
+            long closed = failed.stream().filter(row -> views.endedPayment(row).isPresent()).count();
             boolean purchaseBlocked = failed.stream().anyMatch(views::purchaseBlocked);
-            String notes = (siteBlocked ? SITE_BLOCKED_NOTE : "") + (closed ? CLOSED_PAYMENT_NOTE : "") + (purchaseBlocked ? BLOCKED_PURCHASE_NOTE : "");
-            input.append(failed.stream().allMatch(row -> views.endedPayment(row).isPresent() || views.purchaseBlocked(row)) ? notes : FAILED_NOTE.formatted(notes, properties.current().maxRedelegations()));
+            String notes = (siteBlocked ? SITE_BLOCKED_NOTE : "") + (closed > 0 ? CLOSED_PAYMENT_NOTE : "") + (purchaseBlocked ? BLOCKED_PURCHASE_NOTE : "");
+            input.append(closed == failed.size() ? notes : FAILED_NOTE.formatted(notes, properties.current().maxRedelegations()));
         }
         if (rows.stream().anyMatch(row -> row.purchaseScope() != null)) {
             input.append(PURCHASE_RESULT_NOTE);
