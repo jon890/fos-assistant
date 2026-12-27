@@ -28,11 +28,9 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -72,7 +70,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
     /** 자리에는 결제했는지 아직 모르는 결제들을 넣는다. */
     private static final String UNKNOWN_FACT = "앞서 넘긴 주문서가 결제됐는지 아직 확인하지 못했다: %s. ";
     /** 다른 주문이라고 밝힌 카드를 띄운 답에 붙인다. 이 사실이 없으면 비서가 앞 결제를 결제 전이라고 짐작해 말한다. */
-    private static final String CHECKING_PAYMENT = UNKNOWN_FACT + "그 결제가 됐다거나 안 됐다고 단정하지 않는다.";
+    private static final String UNSETTLED_PAYMENT = UNKNOWN_FACT + "그 결제가 됐다거나 안 됐다고 단정하지 않는다.";
     /** 자리에는 결제했는지 아직 모르는 결제들을 넣는다. 같은 주문이면 넘기지 않게 한다. */
     static final String UNKNOWN_PAYMENT = UNKNOWN_FACT + "같은 주문이면 주문서를 다시 넘기지 않는다. 내역을 확인하라는 지시를 받았으면 내역부터 읽어 보고하고, 받지 않았으면 "
         + "됐다거나 안 됐다고 단정하지 말고 여기서 끝낸다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
@@ -96,8 +94,6 @@ public class PaymentHandoffService implements PaymentHandoffs {
         + "사용자가 함께 부탁한 다른 상품이거나, 사용자가 그 결제를 그만둔 뒤 새 카드로 다시 사 달라고 분명히 말했으면 differentOrder 를 true 로 주어 다시 부른다. 카드가 닫은 결제를 사용자에게 알린다.";
     static final String SHEET_ENDED = " 주문서를 다시 넘기지 않고, 맡은 지시대로 결과를 확인하거나 확인한 만큼 알린다.";
     private static final String TOOL = ControlPlaneActions.BROWSER_PAGE_ACT;
-    /** 사람이 응답한 뒤 서버나 비서가 결제 결과를 확인하는 상태다. */
-    private static final Set<PaymentPhase> CHECKING = EnumSet.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP);
 
     private final AgentExecutionRepository executions;
     private final AppUserRepository users;
@@ -141,7 +137,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 flows.verifyHanded(row, now);
                 return new Opened(true, HANDED);
             }
-            Optional<String> checking = checkingNotice(origin, List.of());
+            Optional<String> unsettled = unsettledNotice(origin, List.of());
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
             // 앞 카드를 닫는 갱신이 영속성 컨텍스트를 비우므로, 글을 적을 줄을 다시 읽는다. 앞의 줄에 적으면 저장되지 않는다
             ConnectorAction handed = actions.findById(row.id()).orElseThrow();
@@ -151,7 +147,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             }
             // 새로 띄운 까닭은 넘기기 응답의 reopened 로도 알리므로, 두 번 결제를 막는 이 글이 칸을 쓴다(PaymentFlows.reopenedPayments)
             noteClosed(handed, origin, List.of());
-            return new Opened(true, Stream.of(Optional.of(HANDED), differences, checking).flatMap(Optional::stream).collect(Collectors.joining(" ")));
+            return new Opened(true, Stream.of(Optional.of(HANDED), differences, unsettled).flatMap(Optional::stream).collect(Collectors.joining(" ")));
         });
     }
 
@@ -180,12 +176,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (origin != null) {
                 withdrawApproval(origin);
             }
-            Optional<String> checking = origin == null ? Optional.empty() : checkingNotice(origin, earlier);
+            Optional<String> unsettled = origin == null ? Optional.empty() : unsettledNotice(origin, earlier);
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
             if (origin != null) {
                 noteClosed(actions.findById(row.id()).orElseThrow(), origin, earlier);
             }
-            String told = Stream.of(differences, checking).flatMap(Optional::stream).collect(Collectors.joining(" "));
+            String told = Stream.of(differences, unsettled).flatMap(Optional::stream).collect(Collectors.joining(" "));
             return new HumanStep(null, told.isEmpty() ? null : told);
         });
     }
@@ -259,10 +255,12 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
-    /** 카드를 띄운 비서에게 알릴, 서버가 아직 확인하는 앞 결제다. 새 카드를 묶음으로 만들기 전에 부른다. 확인하는 결제가 없으면 비어 있다. */
-    private Optional<String> checkingNotice(AgentExecution origin, List<PaymentFlow> earlier) {
-        List<PaymentFlow> checking = Stream.concat(earlier.stream(), flows.unknownPayments(origin).stream()).filter(flow -> CHECKING.contains(flow.phase())).distinct().toList();
-        return checking.isEmpty() ? Optional.empty() : Optional.of(CHECKING_PAYMENT.formatted(closedTexts(checking.stream())));
+    /** 카드를 띄운 비서에게 알릴, 결과를 아직 모르는 앞 결제다. 확인하는 중이거나 확인하지 못했다. 새 카드를 묶음으로 만들기 전에 부른다. 그런 결제가 없으면 비어 있다. */
+    private Optional<String> unsettledNotice(AgentExecution origin, List<PaymentFlow> earlier) {
+        List<PaymentFlow> unsettled = Stream.of(flows.checkingPayments(origin), flows.unknownPayments(origin),
+            earlier.stream().filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase()) || flow.phase() == PaymentPhase.UNKNOWN).toList())
+            .flatMap(List::stream).distinct().toList();
+        return unsettled.isEmpty() ? Optional.empty() : Optional.of(UNSETTLED_PAYMENT.formatted(closedTexts(unsettled.stream())));
     }
 
 
