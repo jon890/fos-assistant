@@ -42,11 +42,13 @@ const MARKS: Partial<Record<NotificationView["kind"], Mark>> = {
   CONNECTOR_OAUTH_APP_REJECTED: CONNECTION,
 };
 
-const ROW = "flex items-start gap-3 px-4 py-3";
+const ROW = "flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3";
 
 /**
- * 알림 한 줄이다. 제목 아래에 본문 한 줄과 시각을 두고, 넘치는 글은 말줄임으로 끝낸다. 갈 곳이 있으면 읽음으로 바꾸고 그곳으로 넘기는
- * `/n/<id>` 를 연다. 없으면 누를 수 없다.
+ * 알림 한 줄이다. 제목은 줄을 바꿔 모두 보이고, 그 아래 본문은 한 줄로 두어 넘치면 말줄임으로 끝낸다. 갈 곳이 있으면 읽음으로 바꾸고
+ * 그곳으로 넘기는 `/n/<id>` 를 연다. 없으면 누를 수 없다.
+ *
+ * <p>글자를 키워 폭이 모자라면 글이 그림 아래로, 시각이 본문 아래로 내려간다.
  */
 export function NotificationRow({ item }: { item: NotificationView }) {
   const unread = item.readAt === null;
@@ -62,19 +64,22 @@ export function NotificationRow({ item }: { item: NotificationView }) {
       >
         <Icon className="size-4.5" />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-16">
         {unread ? <span className="sr-only">읽지 않음, </span> : null}
         <span
           className={cn(
-            "block truncate text-base leading-snug",
+            "block text-base leading-snug break-words",
             unread ? "font-semibold" : "text-muted-foreground",
           )}
         >
           {item.title}
         </span>
-        <span className="mt-px flex gap-3 text-sm text-muted-foreground">
+        <span className="mt-px flex flex-wrap gap-x-3 text-sm text-muted-foreground">
           {item.body ? (
-            <span data-testid="notification-body" className="min-w-0 truncate">
+            <span
+              data-testid="notification-body"
+              className="max-w-max min-w-0 grow basis-16 truncate"
+            >
               {item.body}
             </span>
           ) : null}

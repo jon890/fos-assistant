@@ -1,4 +1,5 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
+import { LARGE_TEXT_WAYS } from "./large-text.ts";
 import { horizontalOverflow, openScreen } from "./screens.ts";
 import { exchange, saveName, signInAsNewPerson } from "./new-person.ts";
 import { touchProblems } from "./touch-targets.ts";
@@ -441,4 +442,55 @@ test("100줄을 넘게 편 뒤 새 알림이 와 다시 읽어도 편 줄과 보
   await expect(last).toBeInViewport();
   await page.getByRole("button", { name: "더 보기" }).click();
   await expect(shown).toHaveCount(150);
+});
+
+test("글자를 200% 로 키운 320px 폭에서 긴 알림 제목이 줄을 바꿔 모두 보이고 본문은 한 줄, 시각은 화면 안에 남는다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const titles = [
+    "「매주 월요일 아침에 지난주 메일과 일정 정리하기」 실행을 마쳤어요",
+    "WeeklyReportSummaryForEveryMondayMorning",
+  ];
+  await serve(
+    page,
+    titles.map((title, index) =>
+      item(index, "2026-12-24T01:10:00Z", {
+        ...UNREAD,
+        title,
+        body: "본문이 길게 이어져 좁은 화면의 한 줄을 넘는 글이에요",
+      }),
+    ),
+  );
+  await openList(page);
+  await page.locator("html").evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+
+  for (const [index, title] of titles.entries()) {
+    const row = page.getByTestId("notification-item").nth(index);
+    const box = (await row.getByRole("link").boundingBox())!;
+    for (const part of [row.getByText(title), row.locator("time")]) {
+      // 말줄임이나 넘침이 있으면 글의 폭이 상자보다 크다.
+      expect(
+        await part.evaluate((node) => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return (
+            text.getBoundingClientRect().right -
+            node.getBoundingClientRect().right
+          );
+        }),
+      ).toBeLessThanOrEqual(1);
+      const partBox = (await part.boundingBox())!;
+      expect(partBox.x + partBox.width).toBeLessThanOrEqual(box.x + box.width);
+    }
+    const body = row.getByTestId("notification-body");
+    expect(
+      await body.evaluate(
+        (node) =>
+          node.clientHeight / parseFloat(getComputedStyle(node).lineHeight),
+      ),
+    ).toBeLessThanOrEqual(1.1);
+    expect((await body.boundingBox())!.width).toBeGreaterThanOrEqual(100);
+  }
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 });
