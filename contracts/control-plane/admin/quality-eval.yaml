@@ -473,7 +473,7 @@ components:
         served:
           type: array
           items:
-            $ref: '#/components/schemas/ServedModel'
+            $ref: './common.yaml#/components/schemas/ServedModel'
         errorCodes:
           type: array
           items:
@@ -593,16 +593,3 @@ components:
         judge:
           type: boolean
           description: 답의 뜻을 채점한 모델인가. 참이면 usage 에 넣지 않은 실행이다
-    ServedModel:
-      type: object
-      required: [provider, model, reasoningEffort]
-      properties:
-        provider:
-          type: string
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        reasoningEffort:
-          type: string
-          nullable: true
