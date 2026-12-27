@@ -881,6 +881,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private void askedWhileReopening() {
         choose(0);
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        clock.advance(Duration.ofSeconds(1));
         empty(expired());
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         assertThat(handoff().handoff().closedAt()).as("앞 화면의 인증 카드").isNull();
@@ -3774,13 +3775,17 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    @ParameterizedTest(name = "일을 그만둠={0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("비서의 질문이 남아 있어도 일을 그만뒀거나 선택의 기한이 지났으면 기다리지 않고 10분 제한이 닫는다")
-    void closesReopeningWhenQuestionCannotContinue(boolean stopped) {
+    @ParameterizedTest(name = "끝난 까닭={0}")
+    @ValueSource(strings = {"비서가 멈춤", "사용자가 그만둠", "선택의 기한"})
+    @DisplayName("비서의 질문이 남아 있어도 일이 멈췄거나 선택의 기한이 지났으면 10분 제한이 닫고, 함께 닫힌 인증 카드는 사람이 받은 화면으로 세지 않아 주문이 없었다고 알린다")
+    void closesReopeningWhenQuestionCannotContinue(String ended) {
         askedWhileReopening();
+        Long card = handoff().id();
+        boolean stopped = !ended.equals("선택의 기한");
         if (stopped) {
-            jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+            assertThat(ended.equals("비서가 멈춤") ? scheduler.stopInConversation(user.id(), conversationId(), subtaskId).orElseThrow()
+                : scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
+            assertThat(actions.findById(card).orElseThrow().handoff().outcome()).as("함께 닫힌 인증 카드").isEqualTo(HandoffOutcome.STOPPED);
         }
         clock.advance(Duration.ofMinutes(stopped ? 12 : 31));
 
@@ -3792,8 +3797,35 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "사람이 받은 화면={0}")
+    @ValueSource(strings = {"돌려준 화면", "함께 닫힌 로그인 카드", "다시 연 인증 카드"})
+    @DisplayName("주문이 없음을 확인한 뒤 사람이 화면을 받았으면, 일을 그만둬 카드가 함께 닫혀도 주문이 없었다고 하지 않고 확인하지 못했다고 알린다")
+    void stoppingKeepsHandedScreensCounted(String screen) {
+        askedWhileReopening();
+        switch (screen) {
+            case "돌려준 화면" -> otherScreenReturned();
+            case "함께 닫힌 로그인 카드" -> screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+            default -> {
+                openScreen(handoff().publicId());
+                clock.advance(Duration.ofMinutes(1));
+                closeScreen();
+            }
+        }
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
+        assertThat(actions.findAll().stream().filter(row -> row.handoff() != null && row.handoff().closedAt() == null)).as("열려 있는 카드").isEmpty();
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
+    }
+
+
     @Test
-    @DisplayName("오른 금액을 받은 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫는다")
+    @DisplayName("오른 금액을 받은 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫고, 결제가 됐는지 확인하지 못했다고 알린다")
     void closesReopeningAfterAcceptedPriceTimesOut() {
         waitForRaisedPrice();
         clock.advance(Duration.ofMinutes(15));
@@ -3809,6 +3841,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(click(order("컵", 0, 19400, false), false)).isFalse();
         assertThat(clicks).hasValue(1);
+        assertThat(unknownNotices()).as("오르기 전 금액으로 읽은 내역은 버렸다").isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
     }
 
 
