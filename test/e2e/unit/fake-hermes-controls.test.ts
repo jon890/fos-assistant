@@ -675,18 +675,8 @@ test("단계가 붙은 부탁의 안내는 지시문과 같은 첫 줄과 끝 �
   assert.equal(withoutTaskStepsGuide(MEMORY_BODY), MEMORY_BODY);
 });
 
-test("작업 보드 구역 제목은 Java 원본과 같고, 되돌리는 답에서는 날짜 줄을 뺀 뒤 끝의 그 구역만 빠진다", () => {
-  const source = readFileSync(
-    new URL(
-      "../../../backend/core/src/main/java/com/bifos/assistant/worktree/application/WorkTreeSection.java",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  assert.ok(
-    source.includes(`TITLE = "${OPEN_WORK_HEADER}"`),
-    "구역 제목이 WorkTreeSection.TITLE 과 다르다",
-  );
+test("작업 보드 구역 제목은 지시문의 선언과 같고, 되돌리는 답에서는 날짜 줄을 뺀 뒤 끝의 그 구역만 빠진다", () => {
+  assert.equal(headingOf("WORK_BOARD"), OPEN_WORK_HEADER);
 
   const section = `${OPEN_WORK_HEADER}\n\n지금 대기와 진행 중인 작업이 없다.`;
   assert.equal(

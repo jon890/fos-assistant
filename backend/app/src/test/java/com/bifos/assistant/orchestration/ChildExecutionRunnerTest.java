@@ -15,7 +15,6 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
-import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -30,6 +29,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -458,7 +458,7 @@ class ChildExecutionRunnerTest {
         assertThat(instructions).contains("# 이 서비스의 기능", "/tasks/new");
         assertThat(instructions).doesNotContain("엄마는 고수를 먹지 않는다");
         // 자식의 답은 사람이 아니라 흐름이 읽으므로 묻는 형식 안내를 붙이지 않는다.
-        assertThat(instructions).doesNotContain(AskFormat.GUIDE);
+        assertThat(instructions).doesNotContain(InstructionCatalog.ASK_FORMAT.heading());
     }
 
 

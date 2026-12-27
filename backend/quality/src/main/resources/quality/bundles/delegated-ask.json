@@ -18,6 +18,10 @@
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/DelegatedAskResumes.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/OpenWorksInput.java",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/WaitingAsksInstructions.java",
+        "instructions/open-works.md",
+        "instructions/changes/open-works/",
+        "instructions/waiting-asks.md",
+        "instructions/changes/waiting-asks/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TurnIntent.java"
       ],
       "pass": { "type": "ratio", "ratio": 1.0 },

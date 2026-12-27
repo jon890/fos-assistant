@@ -34,6 +34,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
@@ -56,7 +57,6 @@ import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSour
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.worktree.application.WorkTreeSection;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -243,8 +243,8 @@ class ResultDeliveryRetryTest {
         assertThat(received.get(1).input())
             .as("다시 전달의 입력")
             .isEqualTo(received.get(0).input());
-        assertThat(received.get(0).instructions()).contains(TurnIntent.DELEGATION_RESULTS_INSTRUCTION + "\n\n" + WorkTreeSection.TITLE);
-        assertThat(received.get(1).instructions()).contains(TurnIntent.DELIVERY_RETRY_INSTRUCTION + "\n\n" + WorkTreeSection.TITLE);
+        assertThat(received.get(0).instructions()).contains(TurnIntent.DELEGATION_RESULTS_INSTRUCTION + "\n\n" + InstructionCatalog.WORK_BOARD.heading());
+        assertThat(received.get(1).instructions()).contains(TurnIntent.DELIVERY_RETRY_INSTRUCTION + "\n\n" + InstructionCatalog.WORK_BOARD.heading());
         assertThat(received).extracting(HermesRunCommand::profileName).containsOnly("dad");
 
         AgentExecution resultAfter = executions.findById(done.id()).orElseThrow();

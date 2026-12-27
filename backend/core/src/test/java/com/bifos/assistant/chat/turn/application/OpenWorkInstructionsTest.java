@@ -15,6 +15,8 @@ import com.bifos.assistant.context.application.dto.ContextBodyMode;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -28,6 +30,8 @@ import org.junit.jupiter.api.Test;
 class OpenWorkInstructionsTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "a@example.com", "아빠", 1L, UserRole.MEMBER);
 
+    private static final InstructionSet SET = InstructionTestSupport.sets().current();
+
     private final OpenWorkSection section = mock(OpenWorkSection.class);
     private final OpenWorkInstructions instructions = new OpenWorkInstructions(section);
 
@@ -35,20 +39,20 @@ class OpenWorkInstructionsTest {
     @Test
     @DisplayName("대화 turn 과 예약 작업 turn 은 지시 끝에 빈 줄을 두고 작업 보드 구역을 붙인다")
     void appendsToConversationAndScheduledTurns() {
-        when(section.section(OWNER, Set.of())).thenReturn("# 지금 맡았거나 챙기는 일\n\n목록");
+        when(section.section(SET, OWNER, Set.of())).thenReturn("# 지금 맡았거나 챙기는 일\n\n목록");
 
-        assertThat(instructions.appendTo("공통 지시", OWNER, new TurnIntent.Fresh()))
+        assertThat(instructions.appendTo("공통 지시", OWNER, new TurnIntent.Fresh(), SET))
             .isEqualTo("공통 지시\n\n# 지금 맡았거나 챙기는 일\n\n목록");
-        assertThat(instructions.appendTo("예약 지시", OWNER, new TurnIntent.Scheduled("예약 작업")))
+        assertThat(instructions.appendTo("예약 지시", OWNER, new TurnIntent.Scheduled("예약 작업"), SET))
             .isEqualTo("예약 지시\n\n# 지금 맡았거나 챙기는 일\n\n목록");
-        assertThat(instructions.appendTo(null, OWNER, new TurnIntent.Fresh())).isEqualTo("# 지금 맡았거나 챙기는 일\n\n목록");
+        assertThat(instructions.appendTo(null, OWNER, new TurnIntent.Fresh(), SET)).isEqualTo("# 지금 맡았거나 챙기는 일\n\n목록");
     }
 
 
     @Test
     @DisplayName("먼저 살펴보기 turn 은 구역을 붙이지 않고 작업 보드도 읽지 않는다")
     void skipsProactiveCheck() {
-        assertThat(instructions.appendTo("살펴보기 지시", OWNER, new TurnIntent.ProactiveCheck(mock(CheckTurn.class))))
+        assertThat(instructions.appendTo("살펴보기 지시", OWNER, new TurnIntent.ProactiveCheck(mock(CheckTurn.class)), SET))
             .isEqualTo("살펴보기 지시");
         verifyNoInteractions(section);
     }
@@ -57,9 +61,9 @@ class OpenWorkInstructionsTest {
     @Test
     @DisplayName("구역을 만들다 실패하면 지시를 그대로 두고 turn 을 막지 않는다")
     void keepsInstructionsOnFailure() {
-        when(section.section(any(), any())).thenThrow(new IllegalStateException("db down"));
+        when(section.section(any(), any(), any())).thenThrow(new IllegalStateException("db down"));
 
-        assertThat(instructions.appendTo("공통 지시", OWNER, new TurnIntent.Fresh())).isEqualTo("공통 지시");
+        assertThat(instructions.appendTo("공통 지시", OWNER, new TurnIntent.Fresh(), SET)).isEqualTo("공통 지시");
     }
 
 
@@ -70,10 +74,10 @@ class OpenWorkInstructionsTest {
             MemorySensitivity.SENSITIVE, ContextTrust.AGENT, null, null, ContextBodyMode.INLINE, List.of(), null, null);
         ContextItem other = new ContextItem(ContextSource.MEMORY_FACTS, "memory:3", MemoryScope.USER, 7L, MemorySensitivity.SENSITIVE,
             ContextTrust.AGENT, null, null, ContextBodyMode.INLINE, List.of(), null, null);
-        when(section.section(eq(OWNER), eq(Set.of(42L)))).thenReturn("구역");
+        when(section.section(eq(SET), eq(OWNER), eq(Set.of(42L)))).thenReturn("구역");
 
         String result = instructions.appendTo("결과 지시", OWNER,
-            new TurnIntent.DelegationResults(new DeliveryAttemptRef(1L, 1), false, List.of(delivered, other)));
+            new TurnIntent.DelegationResults(new DeliveryAttemptRef(1L, 1), false, List.of(delivered, other)), SET);
 
         assertThat(result).isEqualTo("결과 지시\n\n구역");
     }
