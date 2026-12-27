@@ -50,7 +50,7 @@ async function site(t: TestContext, browser: Browser) {
   /** 화면을 조작했다고 서비스에 알린 대화의 번호다. */
   const actors: unknown[] = [];
   /** 누르는 명령의 답을 잃는다. 눌렀는지 알 수 없다. */
-  const lost = { press: false };
+  const lost = { press: false, history: 0 };
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -66,6 +66,29 @@ async function site(t: TestContext, browser: Browser) {
         (html.get(pathname) ?? `<p>${pathname}</p>`),
     });
   });
+  const connect = context.newCDPSession.bind(context);
+  context.newCDPSession = async (target) => {
+    const session = await connect(target);
+    const send = session.send.bind(session) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    session.send = ((method: string, params: { type?: string }) => {
+      if (lost.press && params?.type === "mousePressed")
+        return Promise.reject(new Error("synthetic"));
+      if (
+        method === "Page.getNavigationHistory" &&
+        lost.history > 0 &&
+        lost.history--
+      )
+        return Promise.reject(
+          new Error(
+            `Protocol error (${method}): Not attached to an active page`,
+          ),
+        );
+      return send(method, params);
+    }) as typeof session.send;
+    return session;
+  };
   const probe = await context.newCDPSession(page);
   const tabId = (await probe.send("Target.getTargetInfo")).targetInfo.targetId;
   let dedicated = false;
@@ -79,13 +102,6 @@ async function site(t: TestContext, browser: Browser) {
     }),
     session: async () => {
       const session = await context.newCDPSession(page);
-      const send = session.send.bind(session) as (
-        ...args: unknown[]
-      ) => Promise<unknown>;
-      session.send = ((method: string, params: { type?: string }) =>
-        lost.press && params?.type === "mousePressed"
-          ? Promise.reject(new Error("synthetic"))
-          : send(method, params)) as typeof session.send;
       return { page, session, drop: () => session.detach().catch(() => {}) };
     },
   });
@@ -784,6 +800,8 @@ test(
           ) => Promise<unknown>;
           /** 끼워진 화면이 옮기는 횟수다. */
           inside?: number;
+          /** 화면이 바뀔 때마다 방문 기록을 바로 읽지 못한다. */
+          unread?: true;
           /** 비밀번호를 묻는 화면의 주소다. */
           shown?: string;
           refused?: true;
@@ -809,6 +827,14 @@ test(
         };
         const cases: Record<string, Case> = {
           보통: {},
+          "바뀌는 순간 기록을 읽지 못함": { unread: true },
+          "바뀌는 순간 기록을 읽지 못하고 뒤로 감": {
+            first: js(""),
+            then: back,
+            shown: "/",
+            unread: true,
+            refused: true,
+          },
           "새로 고침": { then: (page) => page.reload() },
           "새로 고침 두 번": {
             then: (page) => page.reload().then(() => page.reload()),
@@ -953,6 +979,10 @@ test(
             for (let i = 0; i < 52; i++) await s.page.goto(at("/p" + i));
           await s.page.goto(at("/before"));
           await s.page.goto(at("/"));
+          if (cases[name].unread)
+            s.page.on("framenavigated", (frame) => {
+              if (frame.url() !== at("/")) s.lost.history = 1;
+            });
           const now = await s.read();
           if (name === "같은 주소로 제출") s.posting.set("/", asks);
           await s.fill({ username: "아이디", submit: "다음" }, {}, now);

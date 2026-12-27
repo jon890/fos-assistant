@@ -185,11 +185,24 @@ type Fresh = {
   followed: Promise<void>;
 };
 
+/** 화면이 바뀌는 순간에 기록을 읽을 수 있을 때까지 기다리는 상한이다. */
+const SETTLE_MS = 5000;
+
+/** 화면이 막 바뀌는 동안 Chromium 은 기록을 주지 않는다. 옮겨 간 화면을 모르는 것이 아니므로 기다렸다가 다시 읽는다. 다른 오류는 던진다. */
+function settling(error: Error) {
+  if (!error.message.includes("Not attached to an active page")) throw error;
+}
+
 /** 탭의 방문 기록에서 지금 화면과 바로 앞 화면, 앞으로 가면 나올 화면의 번호다. 기록이 차면 자리는 그대로여서 자리로 비교하지 않는다. */
 async function entriesOf(session: CDPSession) {
-  const { currentIndex, entries } = await session.send(
-    "Page.getNavigationHistory",
-  );
+  const read = () => session.send("Page.getNavigationHistory").catch(settling);
+  const until = performance.now() + SETTLE_MS;
+  let history = await read();
+  for (; !history; history = await read()) {
+    if (performance.now() > until) throw new ScreenFailure("page_changed");
+    await pause(10);
+  }
+  const { currentIndex, entries } = history;
   const ids = entries.map((each) => each.id);
   return {
     now: ids[currentIndex],
