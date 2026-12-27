@@ -69,6 +69,8 @@ class ToolDetailRedactorTest {
         String key = "AKIA" + "MADEUPKEY0123456";
 
         assertThat(ToolDetailRedactor.redact(key + " AKIAK", false)).isEqualTo("[가림] AKIAK");
+        assertThat(ToolDetailRedactor.redact("key " + key + "/" + "madeUp/Secret0".repeat(3), false))
+            .as("접근 key 뒤에 빗금으로 이은 비밀 key 까지 가린다").isEqualTo("key [가림]");
         assertThat(ToolDetailRedactor.startsWithKnownKey(key)).isTrue();
         assertThat(ToolDetailRedactor.startsWithKnownKey("task-suggest")).isFalse();
     }
