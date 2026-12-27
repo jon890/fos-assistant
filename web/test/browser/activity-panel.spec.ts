@@ -330,9 +330,11 @@ function lostHelperTree() {
     occurredAt: "2026-09-28T00:00:01Z",
     ...fields,
   });
+  const query = `제주 3월 날씨 ${"https://example.com/".repeat(8)}`;
   const search = {
     toolName: "web_search",
-    detail: `제주 3월 날씨 ${"https://example.com/".repeat(8)}`,
+    detail: query,
+    shownDetail: query,
   };
   return {
     truncated: false,
