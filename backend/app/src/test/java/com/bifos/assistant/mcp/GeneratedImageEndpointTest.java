@@ -6,7 +6,6 @@ import com.bifos.assistant.testsupport.InternalResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -141,7 +140,6 @@ class GeneratedImageEndpointTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         token = tokens.issue(PROFILE, "main").rawToken();
     }

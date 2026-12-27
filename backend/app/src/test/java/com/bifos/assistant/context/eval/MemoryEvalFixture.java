@@ -1,7 +1,6 @@
 package com.bifos.assistant.context.eval;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -204,7 +203,6 @@ final class MemoryEvalFixture {
                     "http://runtime.test/p/" + code,
                     CostMode.API,
                     CredentialScope.DEDICATED,
-                    AgentVisibility.GROUP,
                     null)))
                 .id();
             createdAgentIds.add(agentId);

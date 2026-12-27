@@ -11,7 +11,6 @@ import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingService;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
@@ -113,7 +112,7 @@ public class EvaluationUserService {
             pendingToolsets.attempt(primary.get().id());
         }
         if (delegateAgent(evaluation).isEmpty()) {
-            agentLifecycle.create(evaluation, DELEGATE_AGENT_NAME, AgentVisibility.PRIVATE);
+            agentLifecycle.create(evaluation, DELEGATE_AGENT_NAME);
         }
         if (!hasMemory(evaluation)) {
             memories.create(evaluation, MemoryScope.USER, DeployCheckItems.MEMORY_TITLE, DeployCheckItems.MEMORY_CONTENT, true);
@@ -182,7 +181,7 @@ public class EvaluationUserService {
         String name = SpecialistIntroductions.name(manifest.title());
         AgentIntroduction introduction = AgentIntroduction.of(name, specialistDescription(manifest), SpecialistIntroductions.ICON, null);
         Agent specialist = specialist(evaluation, primary, name)
-            .orElseGet(() -> agentLifecycle.create(evaluation, introduction, AgentVisibility.PRIVATE));
+            .orElseGet(() -> agentLifecycle.create(evaluation, introduction));
         if (!introduction.description().equals(specialist.description())) {
             agentLifecycle.changeIntroduction(evaluation, specialist.code(), introduction);
         }
@@ -218,7 +217,7 @@ public class EvaluationUserService {
 
     private Optional<Agent> specialist(CurrentUser evaluation, Agent primary, String name) {
         return owned(evaluation).stream()
-            .filter(agent -> !primary.id().equals(agent.id()) && agent.visibility() == AgentVisibility.PRIVATE && name.equals(agent.name()))
+            .filter(agent -> !primary.id().equals(agent.id()) && name.equals(agent.name()))
             .findFirst();
     }
 

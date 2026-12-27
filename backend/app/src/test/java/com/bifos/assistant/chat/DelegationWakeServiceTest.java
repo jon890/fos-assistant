@@ -17,7 +17,6 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -641,7 +640,7 @@ class DelegationWakeServiceTest {
     @DisplayName("에이전트가 꺼졌으면 열지 않고 알림 줄도 남기지 않는다")
     void skipsAutoTurnAndNoticeWhenAgentDisabled() {
         Agent chief = agents.findById(conversation.agentId()).orElseThrow();
-        chief.changeAccess(false, chief.visibility(), chief.ownerUserId());
+        chief.changeEnabled(false);
         agents.save(chief);
         AgentExecution done = delegated(root, ExecutionStatus.SUCCEEDED, "조사 결과", null);
 
@@ -863,7 +862,6 @@ class DelegationWakeServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

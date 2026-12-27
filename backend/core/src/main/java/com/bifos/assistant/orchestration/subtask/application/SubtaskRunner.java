@@ -373,7 +373,7 @@ public class SubtaskRunner {
         + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_page_act 의 handoff_required 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
 
 
-    /** 같은 사용자의 비공개 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */
+    /** 같은 사용자의 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */
     String purchaseQuestion(DelegatedSubtask subtask, Agent agent) {
         if (subtask.purchaseQuestionId() == null || !agent.acceptsAttachmentsFrom(subtask.userId())) {
             return "";

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -191,7 +190,7 @@ class McpAskSaveTest {
         user = users.save(AppUser.of(EMAIL, "가", 1L, UserRole.MEMBER));
         token = tokens.issue(PROFILE, "target").rawToken();
         Agent agent = agents.save(Agent.of(CODE, "추천 담당", PROFILE, "http://agent-runtime.test/p/" + CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+            CostMode.API, CredentialScope.DEDICATED, user.id()));
         asking = unattendedChild(agent);
     }
 

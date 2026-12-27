@@ -122,7 +122,7 @@ class CardDoneByServerTest {
     void setUp() {
         cleanup();
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), Instant.now().minus(Duration.ofHours(2))));
         asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
     }

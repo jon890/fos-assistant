@@ -4,7 +4,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -293,26 +292,26 @@ class McpFileSpaceReadToolTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트, 주인이 다른 에이전트, 에이전트 없는 실행에서는 글 없이 쓸 수 없다는 까닭이 온다")
+    @DisplayName("주인이 없거나 다른 에이전트, 에이전트 없는 실행에서는 글 없이 쓸 수 없다는 까닭이 온다")
     void refusesAgentsNotOwnedAlone() throws Exception {
         long id = keep(dad, dadChat, "budget.csv", BUDGET.getBytes(StandardCharsets.UTF_8), "11월 가계부", null);
         String link = "/files?item=" + id;
         try {
-            jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", agent.id());
+            jdbc.update("UPDATE agent SET owner_user_id = NULL WHERE id = ?", agent.id());
             assertRefused(read(link, null));
-            jdbc.update("UPDATE agent SET visibility = 'PRIVATE', owner_user_id = ? WHERE id = ?", mom.id(), agent.id());
+            jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", mom.id(), agent.id());
             assertRefused(read(link, null));
             jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", dad.id(), agent.id());
             jdbc.update("UPDATE agent_execution SET agent_id = NULL WHERE hermes_session_id = ?", root);
             assertRefused(read(link, null));
         } finally {
-            jdbc.update("UPDATE agent SET visibility = 'PRIVATE', owner_user_id = ? WHERE id = ?", dad.id(), agent.id());
+            jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", dad.id(), agent.id());
         }
     }
 
 
     @Test
-    @DisplayName("요청자 혼자 쓰는 에이전트에게 맡긴 실행은 읽고, 그룹 공개 에이전트에게 맡긴 실행은 글 없이 거절된다")
+    @DisplayName("요청자 혼자 쓰는 에이전트에게 맡긴 실행은 읽고, 주인이 다른 에이전트에게 맡긴 실행은 글 없이 거절된다")
     void delegatedRunFollowsItsOwnAgent() throws Exception {
         long id = keep(dad, dadChat, "budget.csv", BUDGET.getBytes(StandardCharsets.UTF_8), "11월 가계부", null);
         String childRoot = McpCallSigner.newRoot();
@@ -321,16 +320,16 @@ class McpFileSpaceReadToolTest {
         ObjectNode arguments = json.createObjectNode().put("link", "/files?item=" + id);
 
         JsonNode owned = call("file_space_read", arguments, childToken, childRoot);
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", childAgent.id());
-        JsonNode shared;
+        jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", mom.id(), childAgent.id());
+        JsonNode others;
         try {
-            shared = call("file_space_read", arguments, childToken, childRoot);
+            others = call("file_space_read", arguments, childToken, childRoot);
         } finally {
-            jdbc.update("UPDATE agent SET visibility = 'PRIVATE' WHERE id = ?", childAgent.id());
+            jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", dad.id(), childAgent.id());
         }
 
         assertThat(content(owned)).isEqualTo(BUDGET);
-        assertRefused(shared);
+        assertRefused(others);
     }
 
 
@@ -436,8 +435,8 @@ class McpFileSpaceReadToolTest {
             .findFirst()
             .orElseGet(() -> agents.save(Agent.of(
                 profile, name, profile, "http://runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
-        jdbc.update("UPDATE agent SET visibility = 'PRIVATE', owner_user_id = ?, deleted_at = NULL WHERE id = ?", dad.id(), found.id());
+                CredentialScope.SHARED_HOUSEHOLD, dad.id())));
+        jdbc.update("UPDATE agent SET owner_user_id = ?, deleted_at = NULL WHERE id = ?", dad.id(), found.id());
         return found;
     }
 

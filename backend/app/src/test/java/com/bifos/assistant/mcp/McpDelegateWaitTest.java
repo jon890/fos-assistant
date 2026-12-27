@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -117,7 +116,6 @@ class McpDelegateWaitTest {
             "http://agent-runtime.test/p/" + TARGET_CODE,
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.GROUP,
             user.id()));
     }
 

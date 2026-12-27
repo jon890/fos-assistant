@@ -17,10 +17,8 @@ AgentPurgeWriter
 AgentPurger
 AgentRegistrationService
 AgentRunner
-AgentRunningExecutionLookup
 AgentRuntimeSetting
 AgentRuntimes
-AgentSandboxRelocation
 AgentSandboxSweep
 AgentService
 AgentTokenService

@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -128,7 +127,7 @@ class AnswerPhotoApiTest {
         owner = current(ownerRow);
         other = current(otherRow);
         Agent agent = primaries.make(ownerRow, agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, ownerRow.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, ownerRow.id())));
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), Instant.now()));
     }
 

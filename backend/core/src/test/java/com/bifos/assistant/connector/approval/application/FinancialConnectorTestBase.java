@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -210,7 +209,7 @@ abstract class FinancialConnectorTestBase {
             user = new CurrentUser(owner.id(), owner.email(), "검사 주인", 1L, UserRole.MEMBER);
             people.saveAndFlush(AllowedPerson.of(owner.email(), "검사 주인", profile));
             var agent = agents.saveAndFlush(Agent.of("producer-" + id, "검사", profile, "http://localhost",
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
             var connection = ConnectorConnection.pending(owner.id(), "tossinvest", now);
             connection.connected(new ConnectionFields(Map.of("account", "7"), Map.of()), now);
             connection.ready(now);

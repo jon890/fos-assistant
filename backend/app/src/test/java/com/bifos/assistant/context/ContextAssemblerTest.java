@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -115,7 +114,6 @@ class ContextAssemblerTest {
                 "http://runtime.test/p/" + AGENT_CODE,
                 CostMode.API,
                 CredentialScope.DEDICATED,
-                AgentVisibility.GROUP,
                 null)))
             .id();
     }

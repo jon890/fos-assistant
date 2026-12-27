@@ -16,11 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
-import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.EventWatchState;
 import com.bifos.assistant.connector.connection.domain.type.EventWatchResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -211,28 +209,21 @@ class EventWatchControllerTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("요청자가 읽을 수 있는 에이전트라도 다른 사용자의 연결은 싣지 않고 켜지 못하며, 실을 것이 없으면 Hermes 를 부르지 않는다")
-    void otherUsersConnectionsAreInvisible() throws Exception {
+    @DisplayName("다른 사용자의 에이전트는 없는 에이전트로 답하고 Hermes 를 부르지 않는다")
+    void otherUsersAgentIsNotFound() throws Exception {
         stranger = newUser();
-        Agent shared = agents.save(Agent.of("loop-" + UUID.randomUUID().toString().substring(0, 8), "공유", "공유",
-            "http://agent-runtime.test/p/shared", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP, stranger.id()));
-        Instant now = clock.instant();
-        ConnectorConnection theirs = ConnectorConnection.pending(stranger.id(), CONNECTOR, now);
-        theirs.ready(now);
-        ConnectorBinding bound = ConnectorBinding.pending(shared, connections.save(theirs), "notes", now);
-        bound.installed(false, now);
-        bound.ready(now);
-        bindings.save(bound);
+        Agent theirs = agents.save(Agent.of("loop-" + UUID.randomUUID().toString().substring(0, 8), "남의 것", "남의 것",
+            "http://agent-runtime.test/p/theirs", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, stranger.id()));
 
         clearInvocations(connector);
-        mvc.perform(get(PATH, shared.code())).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
-        verify(connector, never()).readConnector(anyString(), anyString());
-        mvc.perform(put(PATH + "/{connectorId}", shared.code(), CONNECTOR)
+        mvc.perform(get(PATH, theirs.code())).andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("AGENT_NOT_FOUND"));
+        mvc.perform(put(PATH + "/{connectorId}", theirs.code(), CONNECTOR)
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"enabled\":false,\"timezone\":\"\"}"))
             .andExpect(status().isNotFound())
-            .andExpect(jsonPath("$.code").value("CONNECTOR_NOT_FOUND"));
+            .andExpect(jsonPath("$.code").value("AGENT_NOT_FOUND"));
+        verify(connector, never()).readConnector(anyString(), anyString());
     }
 
 

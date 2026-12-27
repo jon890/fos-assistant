@@ -141,7 +141,7 @@ class CardDoneTurnOrderTest {
         cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of("card-done-turn@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(2))));
         origin = executions.save(AgentExecution.builder()
             .userId(owner.id())

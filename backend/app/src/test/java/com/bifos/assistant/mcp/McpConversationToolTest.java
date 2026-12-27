@@ -7,7 +7,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -645,7 +644,7 @@ class McpConversationToolTest {
             .findFirst()
             .orElseGet(() -> agents.save(Agent.of(
                 profile, "비서", profile, "http://runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
+                CredentialScope.SHARED_HOUSEHOLD, dad.id())));
         jdbc.update("UPDATE agent SET owner_user_id = ?, deleted_at = NULL WHERE id = ?", dad.id(), found.id());
         return found;
     }

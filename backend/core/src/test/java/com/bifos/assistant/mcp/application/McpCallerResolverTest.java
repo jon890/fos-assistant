@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.mcp.McpCallSigner;
@@ -170,7 +169,6 @@ class McpCallerResolverTest {
             "http://agent-runtime.test/p/calendar",
             CostMode.SUBSCRIPTION,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             USER_ID);
     }
 

@@ -287,7 +287,6 @@ public class AgentToolService {
                 AgentToolPolicy.tierOf(entry.name()).name(),
                 enabled.contains(entry.name()),
                 AgentToolPolicy.mayEdit(user, agent, entry.name()),
-                AgentToolPolicy.requiresPrivate(entry.name()),
                 hidden.contains(entry.name())))
             .toList();
     }

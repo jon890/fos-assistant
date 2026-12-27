@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -138,7 +137,7 @@ class NativeResultHistoryTest {
         when(currentUser.require()).thenReturn(dad);
         Agent chief = agents.save(Agent.of(
             PROFILE, "비서", PROFILE, "http://agent-runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         conversation = conversations.save(Conversation.startedBy(user.id(), "대화", chief.id(), Instant.now()));
         origin = executions.save(AgentExecution.builder()
             .userId(user.id())
