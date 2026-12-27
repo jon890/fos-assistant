@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
-import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.chat.conversation.application.UserWords;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
@@ -91,7 +91,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
-    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class), mock(DelegatedAsks.class), mock(TakeoverJudge.class),
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(UserWords.class), mock(DelegatedAsks.class), mock(TakeoverJudge.class),
         Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
@@ -694,7 +694,7 @@ class McpBrowserPageReadTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new BrowserWindow("A1", "", "about:blank")));
 
         List<Map<String, Object>> results = List.of(tools.screenshot(caller),
-            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), false, false, null, MONEY), tools.click(caller, "e1"));
+            tools.act(caller, List.of(new PageStep("e1", PageStep.Action.CLICK, null, null)), null, null, MONEY), tools.click(caller, "e1"));
 
         assertThat(results).allSatisfy(result -> {
             assertThat(result.get("isError")).as("고장이 아니라 화면 활동이 실패로 보이지 않는다").isEqualTo(false);

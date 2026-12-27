@@ -323,6 +323,11 @@ export const tools: readonly AgentTool[] = [
           description:
             "handoff_required 가 true 일 때만 준다. 누르는 순간 돈이 나가는 단추라서 넘기면 payment, 그 밖의 까닭이면 other.",
         },
+        handoff_purchase_button: {
+          type: "boolean",
+          description:
+            "handoff_required 가 true 이면 넣는다. 넘길 마지막 단추가 구매, 주문, 예매를 시작하거나 확정하는 단추면 true. 충전, 요금 내기, 송금, 저장처럼 구매가 아니면 false. 주문서와 결제 화면에서는 빼도 된다.",
+        },
         order: {
           type: "object",
           additionalProperties: false,
@@ -631,7 +636,7 @@ export const texts: Readonly<Record<string, string>> = {
   "money.person.message":
     "누르면 돈이 나가는 단추라 누르지 않았다. 사용자가 직접 누른다.",
   "money.person.next":
-    "browser_page_act 에 purchase 와 money 없이 그 단추 누르기 하나만 담고 " +
+    "browser_page_act 에 purchase 와 money 없이 그 단추 누르기 하나만 담고 handoff_purchase_button 을 false 로, " +
     PAYMENT_HANDOFF_FIELDS +
     "order 에는 " +
     ORDER_SUMMARY.replace(/\.$/, ""),
@@ -666,8 +671,12 @@ export const texts: Readonly<Record<string, string>> = {
   "money.changed_card.message":
     "승인한 구매가 없고, 화면이 계속 바뀌어 이 단추를 누르면 바로 주문되는지 확인하지 못해 누르지 않았다. " +
     "사용자에게도 화면이 계속 바뀌어 확인하지 못했다고 알린다. 이 단추를 다시 누르거나 사용자에게 대신 눌러 달라고 하지 않는다.",
+  "money.handed_button.message":
+    "넘기려는 단추가 구매 단추인지 적지 않아 넘기지 않았다. 아무 단계도 하지 않았다.",
+  "money.handed_button.next":
+    "browser_page_act 에 handoff_purchase_button 을 더해 같은 단계를 다시 보낸다",
   "money.blocked_handoff.message":
-    "이 화면의 구매 단추를 앞서 누르지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
+    "구매 단추라 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
   "money.blocked_handoff.next":
     "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매가 필요해 보이면 구매를 원하는지 사용자에게 먼저 묻는다. " +
     "사람 확인이나 본인 인증이 필요한 화면이면 browser_handoff 에 그 type 으로 넘긴다",

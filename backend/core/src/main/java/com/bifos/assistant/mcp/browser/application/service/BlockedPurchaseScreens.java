@@ -3,8 +3,9 @@ package com.bifos.assistant.mcp.browser.application.service;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.chat.conversation.application.UserWords;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge.Words;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.shared.util.Sha256;
@@ -16,6 +17,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -35,7 +37,7 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     /** 기억하는 화면 수다. 넘으면 오래된 것부터 비운다. */
     private static final int LIMIT = 1024;
     private final ExecutionQuestions questions;
-    private final LaterUserMessages messages;
+    private final UserWords words;
     private final DelegatedAsks asks;
     private final TakeoverJudge takeovers;
     private final Clock clock;
@@ -107,7 +109,7 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     }
 
 
-    /** 막은 뒤 사용자가 그 대화에 글을 보냈거나, 막힌 일의 질문 카드에서 직접 하겠다고 골랐는가. 글의 뜻은 보지 않고, 고른 답의 뜻은 판단 모델이 정한다. */
+    /** 막은 뒤 사용자가 대화의 글이나 막힌 일의 질문 카드에서 직접 하겠다고 했는가. 말의 뜻은 판단 모델이 정한다. */
     public boolean userSpokeSince(McpCaller caller, String tabId) {
         Blocked blocked;
         synchronized (screens) {
@@ -117,8 +119,18 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
             return false;
         }
         Long userId = caller.user().id();
-        return messages.sentAfter(userId, blocked.ask().conversationId(), blocked.since())
-            || blocked.subtaskId() != null && takeovers.takesOver(caller, asks.answeredSince(userId, blocked.subtaskId(), blocked.since()));
+        Stream<Words> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> Words.written(said.at(), said.text()));
+        Stream<Words> answered = blocked.subtaskId() == null ? Stream.empty()
+            : asks.answeredSince(userId, blocked.subtaskId(), blocked.since()).stream().flatMap(ask -> Words.answered(ask.answeredAt(), ask.card()));
+        return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
+    }
+
+
+    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 구매 화면을 직접 하겠다고 했는가. 사람의 글로 연 부탁이 아니면 거짓이다. */
+    public boolean askedToTakeOver(McpCaller caller) {
+        Ask ask = ask(caller);
+        return ask.question() != null && ask.conversationId() != null && takeovers.takesOver(caller,
+            words.from(caller.user().id(), ask.conversationId(), ask.question()).stream().map(said -> Words.written(said.at(), said.text())).toList());
     }
 
 
