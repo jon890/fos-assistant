@@ -1,16 +1,20 @@
 package com.bifos.assistant.quality.upload.application;
 
+import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.question.domain.DefinitionKey;
+import com.bifos.assistant.quality.question.domain.StoredBody;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -47,12 +51,18 @@ public class EvalImportService {
     }
 
 
-    /** 문항마다 돌린 글의 버전을 적는다. 맞는 버전이 없으면 비워 둔다. 나중에 그 글이 배포돼도 지난 줄은 고치지 않는다. */
+    /** 문항마다 돌린 글의 버전을 적는다. 묶음과 문항, 글이 모두 맞는 버전이 없으면 비워 둔다. 나중에 그 글이 배포돼도 지난 줄은 고치지 않는다. */
     private EvalResult versioned(EvalImport received) {
-        Map<DefinitionKey, Integer> versions = definitions.findQuestionVersions(received.definitionHashes().stream().flatMap(Optional::stream).distinct().toList());
+        List<String> sent = received.definitionHashes().stream().flatMap(Optional::stream).distinct().toList();
+        Map<DefinitionKey, Integer> versions = new HashMap<>();
+        for (StoredBody stored : definitions.findQuestionVersions(sent)) {
+            // 앞 버전부터 오므로 같은 글로 되돌린 문항은 나중 버전이 남는다
+            EvalBundles.questionIds(stored.body().node())
+                .forEach(question -> versions.put(new DefinitionKey(stored.bundle(), question, stored.body().hash()), stored.version()));
+        }
         Iterator<Optional<String>> hashes = received.definitionHashes().iterator();
         return received.result().withItems(item -> item.withDefinitionVersion(
-            hashes.next().map(hash -> versions.get(new DefinitionKey(item.bundle(), hash))).orElse(null)));
+            hashes.next().map(hash -> versions.get(new DefinitionKey(item.bundle(), item.question(), hash))).orElse(null)));
     }
 
 

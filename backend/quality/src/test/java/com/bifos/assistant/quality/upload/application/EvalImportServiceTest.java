@@ -26,6 +26,7 @@ import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
+import com.bifos.assistant.quality.synthetic.application.SyntheticOrders;
 import com.bifos.assistant.quality.upload.application.dto.EvalImport;
 import com.bifos.assistant.quality.upload.application.dto.ImportedEval;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -96,6 +97,35 @@ class EvalImportServiceTest {
 
         assertThat(versions(first, second)).containsExactly(1, 2);
         assertThat(versions(entry("a", 3, "고치는 중"), entry("b", 1, "다른 묶음"))).containsExactly(null, null);
+    }
+
+
+    @Test
+    @DisplayName("같은 묶음의 글이어도 다른 문항의 것이면 버전을 비워 둔다")
+    void rejectsHashOfOtherQuestion() {
+        BundleFile.Entry own = entry("a", 1, "처음");
+        BundleFile.Entry other = entry("b", 1, "다른 문항");
+        deploy("demo", own);
+        deploy("demo", other);
+
+        assertThat(versions(own, other)).containsExactly(1, null);
+    }
+
+
+    @Test
+    @DisplayName("판매처마다 펼친 문항은 펼치기 전 글의 버전을 적고, 그 글에서 나오지 않는 문항은 비워 둔다")
+    void findsVersionOfExpandedQuestion() {
+        BundleFile.Entry template = new BundleFile.Entry("{store}", 1,
+            DefinitionBody.read("{\"id\": \"{store}\", \"setup\": {\"syntheticStore\": \"{store}\"}}"));
+        deploy("demo", template);
+        String expanded = SyntheticOrders.fixtures().getFirst().get("{store}");
+        ObjectNode body = withDefinitions(body(key), template, template);
+        item(body, 0).put("question", expanded);
+        item(body, 1).put("attempt", 1);
+
+        UUID publicId = service.receive(GROUP, read(body)).publicId();
+
+        assertThat(store.findByPublicId(publicId).orElseThrow().evalResult().items()).extracting(ItemResult::definitionVersion).containsExactly(1, null);
     }
 
 

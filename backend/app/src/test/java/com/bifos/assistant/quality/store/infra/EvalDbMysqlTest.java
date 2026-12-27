@@ -14,7 +14,6 @@ import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
-import com.bifos.assistant.quality.question.domain.DefinitionKey;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
@@ -38,7 +37,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -153,7 +151,11 @@ class EvalDbMysqlTest {
 
         EvalDefinition question = before.stream().filter(each -> !each.question().isEmpty()).findFirst().orElseThrow();
         assertThat(definitions.findQuestionVersions(List.of(question.currentHash())))
-            .containsExactly(Map.entry(new DefinitionKey(question.bundle(), question.currentHash()), question.currentVersion()));
+            .as("MySQL 이 바꾼 JSON 에서 읽어도 같은 해시다").singleElement().satisfies(found -> {
+                assertThat(found.question()).isEqualTo(question.question());
+                assertThat(found.version()).isEqualTo(question.currentVersion());
+                assertThat(found.body().hash()).isEqualTo(question.currentHash());
+            });
 
         EvalDefinition first = before.getFirst();
         BundleFile.Entry held = new BundleFile.Entry(first.question(), first.appliedRev() + 1, DefinitionBody.read("{\"b\":1.0,\"a\":[0.10]}"));
