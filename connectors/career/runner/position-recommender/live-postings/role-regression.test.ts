@@ -375,6 +375,11 @@ for (const category of [
   "IT개발",
   "웹 개발자",
   "SW 개발",
+  "S/W 개발",
+  "S/W개발",
+  "응용개발",
+  "솔루션 개발",
+  "개발",
   "Web Development",
   "AI 연구",
 ]) {

@@ -71,11 +71,12 @@ export function extractPostingRoleDuties(
   return [introduction, responsibilities].filter(Boolean).join(" ");
 }
 
-/** 공고의 직무 분류가 기술 직무를 가리키는지 본다. 넓은 낱말을 뺀 나머지에 기술 직무 신호가 있어야 한다. */
+/** 공고의 직무 분류가 기술 직무를 가리키는지 본다. 넓은 낱말을 뺀 나머지에 기술 직무 신호가 있거나, 분류 전체가 "개발" 이어야 한다. */
 function isTechCategory(category: string): boolean {
   return (
     !isNonTargetTitle(category) &&
-    hasTechRole(category.replace(BROAD_CATEGORY_WORDS, " "))
+    (category.trim() === "개발" ||
+      hasTechRole(category.replace(BROAD_CATEGORY_WORDS, " ")))
   );
 }
 

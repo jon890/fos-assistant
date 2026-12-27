@@ -14,10 +14,10 @@ export const TECH_ROLE_PATTERNS = [
 /**
  * 직무 분류에 있어도 기술 직무라고 볼 수 없는 넓은 낱말. 수집기가 모든 공고에 똑같이 넣는 "Engineering" 과
  * "경영기획", "식품연구", "인재개발" 처럼 개발 조직 밖에서도 쓰는 말이다. 이때는 제목과 업무로만 판단한다.
- * "개발" 은 앞에 소프트웨어를 뜻하는 말이 붙을 때와 "개발자" 만 남긴다.
+ * "개발" 은 앞에 소프트웨어를 뜻하는 말이 붙을 때와 "개발자" 만 남긴다. 분류 전체가 "개발" 인 것은 `isTechCategory` 가 따로 통과시킨다.
  */
 export const BROAD_CATEGORY_WORDS =
-  /\b(?:engineering|research)\b|(?<!\b(?:web|app|game)\s+)\bdevelopment\b|기획|품질|연구|(?<!(?:웹|앱|게임|시스템|프로그램|소프트웨어|\bSW|\bIT)\s*)개발(?!자)/gi;
+  /\b(?:engineering|research)\b|(?<!\b(?:web|app|game)\s+)\bdevelopment\b|기획|품질|연구|(?<!(?:웹|앱|게임|시스템|프로그램|소프트웨어|응용|솔루션|\bSW|\bS\/W|\bIT)\s*)개발(?!자)/gi;
 
 /**
  * 알려진 비기술 직무 제목. 제목에 있으면 기술 신호가 있어도 수집하지 않는다.
