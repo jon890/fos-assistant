@@ -183,17 +183,37 @@ public class DeployCheckCleaner {
 
 
     /**
-     * 서버가 다시 떠 끊긴 확인이 남긴 예약 작업을 보관 처리하고, 기능 결과에 번호를 적기 전에 멈춘 대화를 지운다. 작업을 두면 모델 고정 없이 한 번 발화한다. 끊긴 확인을
-     * 끝내는 {@link DeployCheckRuns#interruptRunning} 보다 먼저, 도는 평가가 하나도 없을 때 돈다.
+     * 앞 서버의 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다. 작업은 만든 지 1분 뒤에 발화하므로 평가 DB 에 닿기를 기다리지 않고 서버가 뜰
+     * 때 바로 한다. 그때는 도는 확인이 없어 확인의 작업은 모두 남은 것이다.
+     */
+    public void archiveLeftTasks() {
+        for (CurrentUser evaluation : evaluationUsers.all()) {
+            try {
+                archiveTasks(evaluation);
+            } catch (RuntimeException ex) {
+                log.warn("끊긴 배포 뒤 확인의 예약 작업을 보관 처리하지 못했다 userId={}", evaluation.id(), ex);
+            }
+        }
+    }
+
+
+    private void archiveTasks(CurrentUser evaluation) {
+        tasks.list(evaluation).stream()
+            .map(TaskDetail::task)
+            .filter(task -> DeployCheckItems.TASK_TITLE.equals(task.title()))
+            .forEach(task -> tasks.archive(evaluation, task.publicId()));
+    }
+
+
+    /**
+     * 끊긴 확인이 남긴 예약 작업을 보관 처리하고, 기능 결과에 번호를 적기 전에 멈춘 대화를 지운다. 끊긴 확인을 끝내는 {@link DeployCheckRuns#interruptRunning}
+     * 보다 먼저, 도는 평가가 하나도 없을 때 돈다.
      */
     public void cleanInterrupted() {
         for (QualityRun run : runs.findRunning(QualityRunKind.DEPLOY_CHECK)) {
             try {
                 evaluationUsers.find(run.groupId()).map(EvaluationUserService::asCurrentUser).ifPresent(evaluation -> {
-                    tasks.list(evaluation).stream()
-                        .map(TaskDetail::task)
-                        .filter(task -> DeployCheckItems.TASK_TITLE.equals(task.title()))
-                        .forEach(task -> tasks.archive(evaluation, task.publicId()));
+                    archiveTasks(evaluation);
                     dropUnrecorded(evaluation, run);
                 });
             } catch (RuntimeException ex) {

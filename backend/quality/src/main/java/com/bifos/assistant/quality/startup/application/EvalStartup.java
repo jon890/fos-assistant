@@ -5,6 +5,7 @@ import com.bifos.assistant.quality.application.DeployCheckRuns;
 import com.bifos.assistant.quality.application.EvalCleaner;
 import com.bifos.assistant.quality.application.EvalRuns;
 import com.bifos.assistant.quality.application.QualityModelCalls;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -19,7 +20,8 @@ import org.springframework.stereotype.Component;
  * 평가 DB 에 접속하고, 접속될 때마다 끊긴 평가를 닫은 뒤 평가를 받기 시작한다(docs/features/admin/admin-eval-service/design.md 의 「평가 DB」).
  *
  * <p>모두 요청과 기동 밖에서 한다. 평가 DB 가 없거나 느려도 비서 서버의 기동과 상태 검사는 기다리지 않는다. 쓰다가 연결을 잃으면 {@link EvalDatabase} 가 닫히고,
- * 같은 순서를 다시 밟는다. 그때 도는 평가는 멈춰 비우기만 했으므로 끊긴 평가로 닫는다.
+ * 이 서버의 실행기가 모두
+ * 끝난 뒤에 같은 순서를 다시 밟아 그 실행을 끊긴 것으로 닫는다.
  */
 @Slf4j
 @Component
@@ -33,6 +35,7 @@ public class EvalStartup {
     private final QualityModelCalls modelCalls;
     private final EvalCleaner cleaner;
     private final LegacyEvalConversations legacy;
+    private final LiveQualityRuns live;
     private final BackgroundTasks background;
     private final AtomicBoolean connecting = new AtomicBoolean();
     /** 같은 실패를 되풀이해 적지 않는다. */
@@ -45,13 +48,15 @@ public class EvalStartup {
             log.warn("평가 DB 주소가 없어 평가를 받지 않는다. 비서의 다른 기능은 그대로 돈다");
         }
         legacy.serverStarted();
+        deployCheckCleaner.archiveLeftTasks();
         connectInBackground();
     }
 
 
     @Scheduled(fixedDelayString = "${assistant.eval-db.retry-interval}", initialDelayString = "${assistant.eval-db.retry-interval}")
     void connectInBackground() {
-        if (!database.configured() || database.open() || !connecting.compareAndSet(false, true)) {
+        // 실행기는 평가 DB 를 잃어도 하던 문항을 기다린다. 끝나기 전에 붙으면 도는 대화를 비우고 새 평가를 겹쳐 받는다
+        if (!database.configured() || database.open() || live.any() || !connecting.compareAndSet(false, true)) {
             return;
         }
         background.start("eval-db-connect", () -> {

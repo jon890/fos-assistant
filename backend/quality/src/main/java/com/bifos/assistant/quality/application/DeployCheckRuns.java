@@ -107,7 +107,7 @@ public class DeployCheckRuns {
 
     /**
      * 확인을 끝낸다. 실패한 기능이 있거나 통과한 기능이 하나도 없으면 {@code FAILED} 이고 그룹의 관리자마다 알림을 남긴다. 알림을 먼저
-     * 적고 줄을 닫는다. 그 사이에 멈추면 줄이 도는 중으로 남아 다음 기동이 다시 끝내고, 이미 적은 알림은 겹쳐 적지 않는다.
+     * 적고, 공통 시작 잠금 안에서 줄을 다시 읽어 닫는다. 그 사이에 멈추면 줄이 도는 중으로 남아 다음 기동이 다시 끝내고, 이미 적은 알림은 겹쳐 적지 않는다.
      *
      * <p>다음 확인이 통과해도 앞 실패 알림을 읽음으로 바꾸지 않는다. 실패 기록은 사람이 보고 지운다.
      */
@@ -116,15 +116,27 @@ public class DeployCheckRuns {
         if (!run.running()) {
             return run;
         }
-        List<FeatureResult> failed = run.results().stream()
-            .filter(result -> result.status().failed())
-            .toList();
-        boolean passed = failed.isEmpty() && run.results().stream().anyMatch(result -> result.status() == FeatureStatus.PASSED);
-        if (!passed) {
-            notifyAdmins(run, failed);
+        if (!passed(run)) {
+            notifyAdmins(run, failedOf(run));
         }
-        run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
-        return runs.save(run);
+        return slot.underLock(() -> {
+            QualityRun current = runs.findById(runId).orElseThrow();
+            if (!current.running()) {
+                return current;
+            }
+            current.finish(passed(current) ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
+            return runs.save(current);
+        });
+    }
+
+
+    private static boolean passed(QualityRun run) {
+        return failedOf(run).isEmpty() && run.results().stream().anyMatch(result -> result.status() == FeatureStatus.PASSED);
+    }
+
+
+    private static List<FeatureResult> failedOf(QualityRun run) {
+        return run.results().stream().filter(result -> result.status().failed()).toList();
     }
 
 
@@ -135,16 +147,28 @@ public class DeployCheckRuns {
      */
     public void interruptRunning() {
         for (QualityRun run : runs.findRunning(QualityRunKind.DEPLOY_CHECK)) {
-            Set<QualityFeature> done = run.results().stream().map(FeatureResult::feature).collect(Collectors.toSet());
-            EnumSet<QualityFeature> left = EnumSet.allOf(QualityFeature.class);
-            left.removeAll(done);
-            for (QualityFeature feature : left) {
-                run.record(new FeatureResult(feature, FeatureStatus.FAILED, CheckReason.INTERRUPTED.name(), 0, null, List.of()), 0);
-            }
-            notifyAdmins(run, run.results().stream().filter(result -> result.status().failed()).toList());
-            run.finish(QualityRunStatus.FAILED, clock.instant());
-            runs.save(run);
+            recordInterrupted(run);
+            notifyAdmins(run, failedOf(run));
+            slot.underLock(() -> {
+                QualityRun current = runs.findById(run.id()).orElseThrow();
+                if (!current.running()) {
+                    return current;
+                }
+                recordInterrupted(current);
+                current.finish(QualityRunStatus.FAILED, clock.instant());
+                return runs.save(current);
+            });
             log.warn("서버가 다시 떠 끊긴 배포 뒤 확인을 실패로 끝냈다 runId={}", run.id());
+        }
+    }
+
+
+    private static void recordInterrupted(QualityRun run) {
+        Set<QualityFeature> done = run.results().stream().map(FeatureResult::feature).collect(Collectors.toSet());
+        EnumSet<QualityFeature> left = EnumSet.allOf(QualityFeature.class);
+        left.removeAll(done);
+        for (QualityFeature feature : left) {
+            run.record(new FeatureResult(feature, FeatureStatus.FAILED, CheckReason.INTERRUPTED.name(), 0, null, List.of()), 0);
         }
     }
 

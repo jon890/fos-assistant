@@ -3,6 +3,8 @@ package com.bifos.assistant.quality.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.notification.application.NotificationService;
@@ -55,6 +57,22 @@ class DeployCheckRunsFinishTest {
 
         assertThat(run.status()).isEqualTo(QualityRunStatus.FAILED);
         assertThat(DeployCheckView.of(run).environmentError()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("알림을 적는 사이 다른 쪽이 닫은 확인은 덮어쓰지 않는다")
+    void keepsRunClosedMeanwhile() {
+        QualityRun read = QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, Clock.systemUTC().instant());
+        QualityRun closed = QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, Clock.systemUTC().instant());
+        closed.finish(QualityRunStatus.FAILED, Clock.systemUTC().instant());
+        read.record(result(QualityFeature.SEARCH, FeatureStatus.PASSED, null), 0);
+        when(repository.findById(any())).thenReturn(Optional.of(read), Optional.of(closed));
+        when(slot.underLock(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+
+        assertThat(runs.finish(1L)).isSameAs(closed);
+
+        verify(repository, never()).save(any());
     }
 
 

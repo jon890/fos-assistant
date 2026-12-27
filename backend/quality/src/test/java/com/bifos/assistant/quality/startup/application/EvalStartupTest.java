@@ -7,13 +7,16 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.quality.application.DeployCheckCleaner;
 import com.bifos.assistant.quality.application.DeployCheckRuns;
 import com.bifos.assistant.quality.application.EvalCleaner;
 import com.bifos.assistant.quality.application.EvalRuns;
 import com.bifos.assistant.quality.application.QualityModelCalls;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
@@ -24,6 +27,8 @@ import org.junit.jupiter.api.Test;
 class EvalStartupTest {
 
     private final BackgroundTasks background = mock(BackgroundTasks.class);
+    private final DeployCheckCleaner deployCheckCleaner = mock(DeployCheckCleaner.class);
+    private final LiveQualityRuns live = mock(LiveQualityRuns.class);
 
 
     @Test
@@ -37,6 +42,29 @@ class EvalStartupTest {
 
         verifyNoInteractions(background);
         assertThat(database.open()).isFalse();
+        verify(deployCheckCleaner).archiveLeftTasks();
+    }
+
+
+    @Test
+    @DisplayName("이 서버의 실행기가 아직 돌면 다시 붙지 않고, 끝난 뒤의 간격에 붙는다")
+    void waitsForLiveRunners() {
+        runInline();
+        EvalDatabase database = EvalTestDatabase.at(EvalTestDatabase.newUrl());
+        EvalStartup startup = startup(database);
+        when(live.any()).thenReturn(true);
+
+        startup.connectInBackground();
+
+        assertThat(database.open()).isFalse();
+        verifyNoInteractions(deployCheckCleaner);
+
+        when(live.any()).thenReturn(false);
+        startup.connectInBackground();
+
+        assertThat(database.open()).isTrue();
+        verify(deployCheckCleaner).cleanInterrupted();
+        database.destroy();
     }
 
 
@@ -72,8 +100,8 @@ class EvalStartupTest {
 
 
     private EvalStartup startup(EvalDatabase database) {
-        return new EvalStartup(database, mock(DeployCheckCleaner.class), mock(DeployCheckRuns.class), mock(EvalRuns.class), mock(QualityModelCalls.class),
-            mock(EvalCleaner.class), mock(LegacyEvalConversations.class), background);
+        return new EvalStartup(database, deployCheckCleaner, mock(DeployCheckRuns.class), mock(EvalRuns.class), mock(QualityModelCalls.class),
+            mock(EvalCleaner.class), mock(LegacyEvalConversations.class), live, background);
     }
 
 
