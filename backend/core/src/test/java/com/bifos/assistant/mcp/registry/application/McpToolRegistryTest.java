@@ -36,6 +36,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
@@ -293,9 +294,39 @@ class McpToolRegistryTest {
 
         assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{}"))).isEqualTo(new DefaultArguments(10));
         assertThat(ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": 3}"))).isEqualTo(new DefaultArguments(3));
-        for (String rejected : List.of("{\"limit\": null}", "{\"limit\": 51}")) {
-            assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree(rejected))).as(rejected).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": null}")))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text())
+                .contains("limit 칸은 null을 받지 않습니다. 이 칸을 빼 주세요."));
+        assertThatThrownBy(() -> ToolArguments.read(DefaultArguments.class, JSON.readTree("{\"limit\": 51}"))).isInstanceOf(McpArgumentsRejected.class);
+    }
+
+
+    @ParameterizedTest(name = "{0} 칸의 생략, null, 정상값을 각각 읽는다")
+    @DisplayName("필수, 선택, 기본값이 있는 칸마다 생략과 null을 구별해 값이나 수정 안내를 준다")
+    @CsvSource(value = {
+        "required | | 빠진 칸입니다. required | required 칸은 필수입니다. 값을 채워 주세요.",
+        "nullable | | |",
+        "optional | | | optional 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.",
+        "limit | 10 | | limit 칸은 null을 받지 않습니다. 이 칸을 빼 주세요."
+    }, delimiter = '|')
+    void classifiesOmittedNullAndPresentFields(String field, @Nullable Integer omittedValue, @Nullable String omissionGuide, @Nullable String nullGuide) {
+        ObjectNode omitted = JSON.createObjectNode().put("required", 1);
+        omitted.remove(field);
+
+        assertField(omitted, field, omittedValue, omissionGuide);
+        assertField(omitted.deepCopy().putNull(field), field, null, nullGuide);
+        assertField(omitted.deepCopy().put(field, 3), field, 3, null);
+    }
+
+
+    private static void assertField(ObjectNode given, String field, @Nullable Integer expected, @Nullable String guide) {
+        if (guide != null) {
+            assertThatThrownBy(() -> ToolArguments.read(AbsenceArguments.class, given))
+                .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text()).contains(guide));
+            return;
         }
+        JsonNode actual = JSON.valueToTree(ToolArguments.read(AbsenceArguments.class, given));
+        assertThat(actual.path(field)).isEqualTo(JSON.valueToTree(expected));
     }
 
 
@@ -425,6 +456,10 @@ class McpToolRegistryTest {
     }
 
     private record DefaultArguments(@ToolField(min = 1, max = 50, defaults = "10") int limit) {
+    }
+
+    private record AbsenceArguments(int required, @Nullable Integer nullable,
+        @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable Integer optional, @ToolField(defaults = "10") int limit) {
     }
 
     private record TextListArguments(@ToolField(minLength = 1, maxLength = 3) List<String> refs) {

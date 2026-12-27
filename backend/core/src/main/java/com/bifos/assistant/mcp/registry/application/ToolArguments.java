@@ -106,19 +106,21 @@ final class ToolArguments {
             String name = nameOf(component);
             String member = location.isEmpty() ? name : location + "." + name;
             JsonNode value = arguments.get(name);
-            boolean absent = value == null || value.isNull() || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
-            boolean optional = nullable(component) || !field.defaults().isEmpty() && value == null;
-            if (absent && !optional) {
+            boolean isNull = value != null && value.isNull();
+            boolean hasDefault = !field.defaults().isEmpty();
+            boolean isNullable = nullable(component);
+            boolean absent = value == null || isNull || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
+            boolean allowsAbsent = isNullable || hasDefault && value == null;
+            boolean rejectsNull = isNull && field.nulls() == ToolField.Nulls.REJECTED;
+            if (absent && (!allowsAbsent || rejectsNull)) {
                 if (value == null) {
                     throw McpArgumentsRejected.missingField(member);
                 }
-                throw new McpArgumentsRejected(member + " 칸은 필수입니다. 값을 채워 주세요.");
+                String instruction = isNullable || hasDefault ? " 칸은 null을 받지 않습니다. 이 칸을 빼 주세요." : " 칸은 필수입니다. 값을 채워 주세요.";
+                throw new McpArgumentsRejected(member + instruction);
             }
-            if (value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED) {
-                throw new McpArgumentsRejected(member + " 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.");
-            }
-            JsonNode given = absent && !field.defaults().isEmpty() ? JSON.readTree(field.defaults()) : value;
-            values[i] = absent && field.defaults().isEmpty() ? null : value(component.getGenericType(), field, given, member);
+            JsonNode given = absent && hasDefault ? JSON.readTree(field.defaults()) : value;
+            values[i] = absent && !hasDefault ? null : value(component.getGenericType(), field, given, member);
         }
         ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
         accept(choice == null || chosenOne(groupsOf(choice), IntStream.range(0, components.length)
