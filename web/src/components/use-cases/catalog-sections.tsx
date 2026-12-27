@@ -21,7 +21,7 @@ function SuggestionItem({
         type="button"
         aria-haspopup="dialog"
         onClick={() => onOpen({ kind: "suggestion", card })}
-        className="flex h-full w-full items-center gap-3 rounded-md border border-border p-3 text-left hover:bg-accent"
+        className="flex h-full w-full items-center gap-3 rounded-lg border border-border bg-card p-3 text-left hover:bg-accent"
       >
         <SuggestionIcon category={card.category} />
         <span className="block min-w-0 flex-1">
@@ -94,7 +94,8 @@ export function SuggestionSection({
         <Button
           type="button"
           variant="ghost"
-          className="mt-1 min-h-11 w-full sm:w-auto"
+          size="sm"
+          className="mt-1 min-h-11 md:min-h-9"
           onClick={() => setOpen(true)}
         >
           더 보기 {rest}

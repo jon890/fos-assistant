@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
@@ -57,6 +59,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -136,6 +139,8 @@ import java.sql.Timestamp;
 class ChatServiceTest {
     /** 작업이 없는 사용자의 turn 전용 지시에 붙는 작업 보드 구역이다(work-tree 설계 「매 실행 구역(PR1)」). */
     private static final String EMPTY_WORK = WorkTreeSection.TITLE + "\n\n" + WorkTreeSection.EMPTY;
+
+    private static final String STEPS_GUIDE = TaskStepsGuide.appendTo(null, InstructionTestSupport.sets().current());
 
     /** turn 을 열 때 낸 사건을 본다. 화면 넘기기 카드가 이 사건으로 닫힌다. */
     @Autowired
@@ -225,6 +230,12 @@ class ChatServiceTest {
 
     @Autowired
     ExecutionQuestions executionQuestions;
+
+    @Autowired
+    ContinuedRuns continuedRuns;
+
+    @Autowired
+    TaskKnowledgeTrail knowledgeTrail;
 
     @Autowired
     MemoryTexts memoryTexts;
@@ -468,7 +479,7 @@ class ChatServiceTest {
             // Memory 가 없어도 묻는 형식 안내와 단계가 붙은 부탁의 안내는 늘 붙는다(맡길 일 설계 「시작 글과 비서의 지시」).
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
-                .endsWith(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
+                .endsWith(AskFormat.GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
                     + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
             // 새 대화도 Control Plane 이 정한 session 으로 첫 turn 을 보낸다.
             assertThat(command.sessionId()).startsWith("fos-");
@@ -552,6 +563,49 @@ class ChatServiceTest {
 
 
     @Test
+    @DisplayName("로그인 카드를 마치고 이어 간 실행은 질문이 있든 없든 앞 실행이 읽은 작업 지식을 이어받고, 다른 질문과 다른 사용자의 실행 것은 받지 않는다")
+    void continuationCarriesKnowledgeReadsOfItsOwnRequest() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+        knowledgeTrail.read(asked.executionId(), "proposal:1", "r1", "INLINE", "call-1");
+
+        AgentExecution linked = continueFrom(dad, asked);
+        assertThat(continuedRuns.before(linked)).as("같은 질문을 이은 실행").containsExactly(asked.executionId());
+        assertThat(knowledgeTrail.readsCarriedFrom(linked, continuedRuns.before(linked))).containsExactly("proposal:1@r1");
+
+        ChatTurn other = chat.send(dad, asked.conversationId(), "다른 일도 해 줘", "dad");
+        assertThat(continuedRuns.before(executions.findById(other.executionId()).orElseThrow())).as("다른 질문").isEmpty();
+
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", asked.executionId());
+        AgentExecution unasked = continueFrom(dad, asked);
+        assertThat(knowledgeTrail.readsCarriedFrom(unasked, continuedRuns.before(unasked))).as("질문 없이 이어 간 실행").containsExactly("proposal:1@r1");
+
+        jdbc.update("update agent_execution set user_id = ? where id = ?", member("mom@example.com", "mom").id(), asked.executionId());
+        assertThat(continuedRuns.before(unasked)).as("다른 사용자의 실행").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 실행이 앞 실행으로 적혀 있어도 이어받지 않는다")
+    void continuationIgnoresRunOfAnotherConversation() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn first = chat.send(dad, null, "주문해 줘", "dad");
+        ChatTurn second = chat.send(dad, null, "일정 알려 줘", "dad");
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", second.executionId());
+        executionQuestions.continueFrom(second.executionId(), first.executionId());
+        AgentExecution continued = executions.findById(second.executionId()).orElseThrow();
+        assertThat(continuedRuns.before(continued)).as("같은 대화면 이어받는다").containsExactly(first.executionId());
+
+        Conversation elsewhere = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", continued.agentId(), Instant.now()));
+        jdbc.update("update agent_execution set conversation_id = ? where id = ?", elsewhere.id(), first.executionId());
+
+        assertThat(continuedRuns.before(continued)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("카드를 그만둔 뒤의 마무리 답은 질문을 잇지 않고, 그만둔 실행으로 앞 실행을 남긴다")
     void stopReplyIsMarkedAsStopped() {
         CurrentUser dad = member("dad@example.com", "dad");
@@ -606,7 +660,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "저녁 메뉴", "dad");
 
         String instructions = stub().received().getFirst().instructions();
-        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
+        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
             + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
         assertThat(instructions).contains("국수는 맵지 않게 먹는다").endsWith(turnOnly);
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
@@ -786,7 +840,7 @@ class ChatServiceTest {
             .doesNotContain(UnattendedInstructions.SECTION);
         assertThat(morning)
             .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION, UnattendedInstructions.SECTION)
-            .doesNotContain("# 최신 정보와 출처", TaskStepsGuide.GUIDE)
+            .doesNotContain("# 최신 정보와 출처", STEPS_GUIDE)
             .endsWith("\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
         assertThat(stub().received().getLast().instructions())
             .endsWith("\n\n오늘은 2026년 11월 19일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH);

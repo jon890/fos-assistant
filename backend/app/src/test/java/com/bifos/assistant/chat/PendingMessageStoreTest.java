@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -60,11 +61,11 @@ class PendingMessageStoreTest {
 
 
     @Test
-    @DisplayName("이어 가는 실행과 서버가 넣은 글이라는 표시는 저장한 뒤에도 남고, 보내다 실패하면 그 글의 먼저 보낸다는 표시만 지운다")
-    void keepsFollowedAndClearsSendFirstOfFailedText() {
+    @DisplayName("이어 가는 실행의 번호는 저장한 뒤에도, 보내다 실패해 줄을 멈춘 뒤에도 남는다")
+    void keepsFollowedExecutionWhenHeld() {
         PendingMessages queue = pendingMessages.change(conversation, current -> current
-            .append("하나", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, new Followed(7L, true, true))
-            .append("둘", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 8L, false, new Followed(8L, true, true)));
+            .append("하나", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, Followed.of(7L))
+            .append("둘", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 8L, false, Followed.of(8L)));
         assertThat(pendingMessages.read(conversation)).isEqualTo(queue);
 
         pendingMessages.holdIfAnyLeft(conversation, List.of(queue.items().getFirst().id()));
@@ -72,7 +73,23 @@ class PendingMessageStoreTest {
         PendingMessages held = pendingMessages.read(conversation);
         assertThat(held.held()).isTrue();
         assertThat(held.items()).extracting(PendingMessage::followed)
-            .containsExactly(new Followed(7L, true, false), new Followed(8L, true, true));
+            .containsExactly(Followed.of(7L), Followed.of(8L));
+    }
+
+
+    @Test
+    @DisplayName("대기 줄에 저장했다 보낸 카드의 답에는 이어 갈 실행과 어느 카드의 답인지가 모두 남고, 같은 글을 가리킨 보통 답장에는 카드 번호가 없다")
+    void keepsAnsweredCardThroughQueue() {
+        pendingMessages.change(conversation, current -> current
+            .append("가게: 시장", NOW, 9L, null, PlanEdit.NONE, TextSource.PERSON, null, false, Followed.of(7L))
+            .append("이건 뭐야?", NOW, 9L));
+
+        PendingMessages read = pendingMessages.read(conversation);
+        SentParts sent = SentParts.decode(read.questionParts().encode());
+
+        assertThat(read.items()).extracting(PendingMessage::followed).containsExactly(Followed.of(7L), Followed.NONE);
+        assertThat(sent.parts()).extracting(SentParts.Part::askMessageId).containsExactly(9L, null);
+        assertThat(sent.parts()).extracting(SentParts.Part::replyMessageId).containsExactly(9L, 9L);
     }
 
 

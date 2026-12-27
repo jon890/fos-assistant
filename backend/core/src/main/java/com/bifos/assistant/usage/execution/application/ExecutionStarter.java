@@ -133,8 +133,23 @@ public class ExecutionStarter {
             .fromUnattendedWork(context.fromUnattendedWork())
             .viewOnly(context.viewOnly())
             .quotaScope(quotaScopeOf(start))
+            .browserWorkKey(browserWorkOf(start))
             .status(ExecutionStatus.RUNNING)
             .build();
+    }
+
+
+    /**
+     * 앞 일의 브라우저를 이어 쓰면 그 일의 열쇠다. 카드 뒤에 이어 가는 답은 카드를 띄운 실행의 일을 잇고, 맡긴 실행은 부모가 이어받은 열쇠를 그대로 받는다. 하위 작업의
+     * 실행을 잇는 답은 비워 둔다. 대화의 답이 하위 작업의 열쇠를 쓰면 차례 줄이 끝난 하위 작업으로 보고 자리를 놓는다.
+     */
+    private String browserWorkOf(ExecutionStart start) {
+        Long browserFrom = start.context().browserFrom();
+        if (browserFrom != null) {
+            return executions.findById(browserFrom).filter(from -> from.subtaskId() == null).map(AgentExecution::browserWork).orElse(null);
+        }
+        return start.parentExecutionId() == null ? null
+            : executions.findById(start.parentExecutionId()).map(AgentExecution::browserWorkKey).orElse(null);
     }
 
 

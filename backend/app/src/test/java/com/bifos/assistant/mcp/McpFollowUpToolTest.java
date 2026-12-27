@@ -99,7 +99,6 @@ class McpFollowUpToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         String email = "mcp-follow-up-" + UUID.randomUUID() + "@example.com";
         dad = users.save(AppUser.of(email, "아빠", 1L, UserRole.ADMIN));
         createdUsers.add(dad.id());
@@ -113,12 +112,7 @@ class McpFollowUpToolTest {
 
     @AfterEach
     void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-        }
         createdUsers.clear();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

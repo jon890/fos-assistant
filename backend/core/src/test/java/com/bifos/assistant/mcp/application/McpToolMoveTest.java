@@ -35,6 +35,7 @@ import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArgu
 import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
 import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListArguments;
 import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReadArguments;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectionResumeArguments;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationReadArguments;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationListArguments;
@@ -53,6 +54,7 @@ import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArgu
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,13 +69,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class McpToolMoveTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 처음부터 {@code McpTool} 로 만들어 옛 선언이 없는 도구다. */
+    private static final Set<McpToolName> BORN_NEW = Set.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD);
 
 
     @Test
     @DisplayName("옮긴 도구의 이름, 순서, 설명, 입력 스키마, 부를 수 있는 조건이 옮기기 전과 같다")
     void keepsDefinitions() {
         List<McpToolDefinition> before = TestToolCatalogs.registryBefore(new Before()).definitions();
-        List<McpToolDefinition> after = TestToolCatalogs.registry().definitions();
+        List<McpToolDefinition> after = TestToolCatalogs.registry().definitions().stream().filter(tool -> !BORN_NEW.contains(tool.name())).toList();
 
         assertThat(after.stream().map(McpToolMoveTest::shown).toList()).as("옮긴 도구의 옛 선언을 Before 에 그대로 두었는지도 본다")
             .containsExactlyElementsOf(before.stream().map(McpToolMoveTest::shown).toList());
@@ -207,6 +211,13 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
         public McpToolResult recordMediaObservation(McpCaller caller, MediaObservationRecordArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONNECTION_RESUME, order = 272, lead = "설명과 요지는 DB 가 갖는다",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
+        public McpToolResult connectionResume(McpCaller caller, ConnectionResumeArguments arguments) {
             return null;
         }
 
