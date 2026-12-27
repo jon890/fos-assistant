@@ -584,7 +584,7 @@ export const texts: Readonly<Record<string, string>> = {
     "구매를 시작하거나 확정하는 단추나 링크라 이 도구로는 누르지 않았다.",
   "click.purchase_button.next":
     "합계나 주문서를 보려던 것이면 누르지 않고, 화면에서 읽은 값과 확인하지 못한 값을 답하며 사고 싶으면 구매를 맡기면 된다고 알린다. " +
-    "구매를 맡은 일이면 같은 ref 로 browser_page_act 를 불러 money 를 적어 누른다",
+    "구매를 맡은 일이면 같은 ref 로 browser_page_act 를 불러 누르고, money 와 purchase 는 그 도구의 설명대로 적는다",
   "click.unknown_element.message":
     "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다.",
   "click.unknown_element.next":
