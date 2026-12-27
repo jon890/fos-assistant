@@ -13,6 +13,7 @@ import {
   isTargetRole,
   norm,
 } from "../policy.ts";
+import { readPageText, readPostingSections } from "../posting-sections.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://www.skcareers.com";
@@ -101,22 +102,12 @@ async function fetchList(): Promise<SkListResponse> {
   return JSON.parse(res.text) as SkListResponse;
 }
 
-function stripHtml(html: string): string {
-  return cleanDetail(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&#([0-9]+);/g, (_, code) => String.fromCharCode(Number(code))),
-    5000,
-  );
-}
-
-async function fetchDetailText(noticeId: string): Promise<string> {
+async function fetchDetailHtml(noticeId: string): Promise<string> {
   const res = await fetchText(
     `${HOST}/Recruit/Detail/${encodeURIComponent(noticeId)}`,
   );
-  return res.ok ? stripHtml(res.text) : "";
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text;
 }
 
 function normalizeSkDate(raw: string | undefined): string {
@@ -170,7 +161,8 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-async function postingFromJob(job: SkJob): Promise<Posting | null> {
+/** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
+export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
   const id = norm(job.noticeID);
   const title = cleanDetail(job.title, 180);
   const company = cleanDetail(job.corpName, 120);
@@ -191,8 +183,6 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   if (PHYSICAL_INFRA_TITLE_KEYWORDS.some((keyword) => title.includes(keyword)))
     return null;
 
-  const detailText = await fetchDetailText(id);
-  const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${detailText}`;
   const roleText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""}`;
   if (isIneligibleEmployment(title, job.workingType)) return null;
   if (isNonTargetTitle(title)) return null;
@@ -207,6 +197,7 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   )
     return null;
 
+  const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${readPageText(detailHtml)}`;
   const due = normalizeDate(job.end);
   return {
     source: "sk-careers",
@@ -226,12 +217,7 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    mainTasks: cleanDetail(
-      detailText || `${title} / ${job.jobRole ?? ""}`,
-      650,
-    ),
-    requirements: cleanDetail(detailText, 650),
-    preferred: "",
+    ...readPostingSections(detailHtml, title),
   };
 }
 
@@ -253,14 +239,27 @@ export const skCareersAdapter: SourceAdapter = {
       rawCount = jobs.length;
       for (const job of jobs) {
         try {
-          const posting = await postingFromJob(job);
-          if (posting) postings.push(posting);
-          else skippedCount++;
+          if (!parseSkPosting(job, "")) {
+            skippedCount++;
+            continue;
+          }
+          let detailHtml = "";
+          try {
+            detailHtml = await fetchDetailHtml(norm(job.noticeID));
+          } catch (error) {
+            failedCount++;
+            errors.push(`sk-careers detail ${job.noticeID ?? ""}: ${error}`);
+          }
+          const posting = parseSkPosting(job, detailHtml);
+          if (!posting) continue;
+          if (detailHtml && !posting.mainTasks && !posting.requirements)
+            errors.push(
+              `sk-careers detail ${job.noticeID ?? ""}: 업무와 자격을 찾지 못했다`,
+            );
+          postings.push(posting);
         } catch (error) {
           failedCount++;
-          errors.push(
-            `sk-careers detail failed ${job.noticeID ?? ""}: ${error}`,
-          );
+          errors.push(`sk-careers parse ${job.noticeID ?? ""}: ${error}`);
         }
       }
     } catch (error) {

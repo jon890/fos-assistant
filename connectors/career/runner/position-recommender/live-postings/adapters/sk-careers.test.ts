@@ -1,0 +1,91 @@
+import { afterEach, expect, test } from "bun:test";
+import { positionContentHash } from "../../../lib/career-store/positions/hash.ts";
+import { parseSkPosting, skCareersAdapter } from "./sk-careers.ts";
+
+// 회사 이름은 수집 대상 판정에 필요한 값이고 공고의 내용은 모두 지어냈다.
+const job = {
+  noticeID: "T1",
+  title: "&lt;가온 서비스&gt; 백엔드 개발",
+  jobRole: "Software Engineering",
+  workingType: "Regular",
+  workingArea: "가상시",
+  remainDay: 5,
+  corpName: "SK플래닛(시험)",
+  start: "2026년 12월 1일",
+  end: "2027년 1월 31일",
+};
+
+const longRequirements = Array.from(
+  { length: 80 },
+  (_, index) => `<li>- 가상 자격 ${index + 1}번을 갖춘 분</li>`,
+).join("");
+
+const html = `<html><head><title>가온 서비스 백엔드 개발</title><script>var a = "<담당업무>";</script></head><body>
+<ul><li>직무소개</li><li>메뉴 글</li></ul>
+<h2>&lt;가온 서비스&gt; 백엔드 개발</h2>
+<p>접수기간</p><p>2026.12.01 ~ 2027.01.31</p>
+<h3>[담당업무]</h3><p>응답 시간 &lt; 10ms 인 조회 서버를 만듭니다.</p><p>처리량 &gt; 1만 건을 지킵니다.</p>
+<h3>■ 지원자격</h3><ul>${longRequirements}<li>- 고용형태: 정규직</li><li>- 마지막 자격</li></ul>
+<h3>우대사항 :</h3><p>가상 도구를 써 본 분</p>
+<h3>전형절차</h3><p>서류 &gt; 면접</p></body></html>`;
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function stubFetch(detail: () => Response): void {
+  globalThis.fetch = (async (url: unknown) =>
+    String(url).includes("GetRecruitList")
+      ? Response.json({ success: true, list: [job] })
+      : detail()) as unknown as typeof fetch;
+}
+
+test("SK 공고의 업무와 자격, 우대를 나눠 담고 꺾쇠가 든 글을 지우지 않는다", () => {
+  const posting = parseSkPosting(job, html);
+  expect(posting?.title).toBe("<가온 서비스> 백엔드 개발");
+  expect(posting?.mainTasks).toBe(
+    "응답 시간 < 10ms 인 조회 서버를 만듭니다. 처리량 > 1만 건을 지킵니다.",
+  );
+  expect(posting?.preferred).toBe("가상 도구를 써 본 분");
+});
+
+test("SK 공고의 자격이 길어도 마지막 줄까지 담고 전형 안내는 섞지 않는다", () => {
+  const requirements = parseSkPosting(job, html)?.requirements ?? "";
+  expect(requirements).toStartWith("- 가상 자격 1번");
+  expect(requirements).toContain("가상 자격 80번");
+  expect(requirements).toEndWith("- 고용형태: 정규직 - 마지막 자격");
+});
+
+test("본문 없이 모았던 SK 공고는 본문을 읽으면 내용 해시가 바뀐다", () => {
+  const hash = (detail: string) =>
+    positionContentHash({ ...parseSkPosting(job, detail)!, id: "T1" });
+  expect(hash(html)).not.toBe(hash(""));
+  expect(hash(html)).toBe(hash(html));
+});
+
+test("SK 수집은 목록과 상세를 이어 본문이 든 공고를 낸다", async () => {
+  stubFetch(() => new Response(html));
+  const result = await skCareersAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit: 0,
+  });
+  expect(result).toMatchObject({
+    errors: [],
+    diagnostics: { status: "ok", collectedCount: 1 },
+    postings: [{ preferred: "가상 도구를 써 본 분" }],
+  });
+});
+
+test("SK 상세를 읽지 못하면 본문을 비우고 실패를 알린다", async () => {
+  stubFetch(() => new Response("", { status: 503 }));
+  const result = await skCareersAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit: 0,
+  });
+  expect(result).toMatchObject({
+    diagnostics: { status: "partial", failedCount: 1 },
+    postings: [{ mainTasks: "", requirements: "", preferred: "" }],
+    errors: ["sk-careers detail T1: Error: HTTP 503"],
+  });
+});
