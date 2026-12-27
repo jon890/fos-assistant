@@ -46,7 +46,7 @@ import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;

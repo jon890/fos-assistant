@@ -13,7 +13,7 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.ExecutionConversation;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionObservationRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionObservationRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.function.Function;

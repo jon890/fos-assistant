@@ -16,7 +16,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.shared.util.ToolFailureText;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;

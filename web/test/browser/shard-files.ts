@@ -69,6 +69,7 @@ const seconds = new Map([
  * 넣는 기준은 README 의 「서버 없는 spec」 이 갖는다.
  */
 export const PURE_SPECS = [
+  "account-card.spec.ts",
   "avatar-packs.spec.ts",
   "card-place.spec.ts",
   "page-read-script.spec.ts",

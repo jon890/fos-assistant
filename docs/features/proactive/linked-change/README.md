@@ -9,5 +9,5 @@ covers: `docs/features/proactive/linked-change/spec.md`, `docs/features/proactiv
 - 요구와 결정은 [스펙](spec.md)이 갖는다.
 - 바꿀 모듈과 묶음의 저장 형식, 검증 문항, PR 나눔은 [설계](design.md)가 갖는다.
 - 구매부터 기록을 맞추기까지의 여정은 [흐름 그림](../../../flows/linked-change.md)이 갖는다.
-- 지침은 `MemoryInstructions.LINKED_RECORDS` 가 갖고, 품질 문항은 `linked-change` 묶음이 갖는다.
+- 지침은 DB 의 `linked-records` 지시문(`InstructionCatalog.LINKED_RECORDS`)이 갖고, 품질 문항은 `linked-change` 묶음이 갖는다.
 - [이어서 하던 행동 제안](../next-step-habit/README.md)이 끝난 구매 뒤의 가계부 등록을 권하고, 이 기능은 취소되거나 바뀐 뒤를 맡는다.

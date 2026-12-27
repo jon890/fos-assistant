@@ -2,6 +2,31 @@
 // 한 곳에서 정해 같은 화면을 두 식이 다르게 읽지 않게 한다(docs/features/browser/assistant-login/design.md 의 "화면 읽기").
 // 글자로 바뀌어 화면의 격리된 실행 공간에서 돈다. 바깥 모듈의 이름을 쓰지 않는다. 사이트 이름, 문구, 클래스 이름을 보지 않는다.
 export const screenParts = () => {
+  // 화면 안에서 자르거나 바꾼 글과 그 원문이다. 서비스가 넣은 값을 기억할 때만 모으고, 조각으로 남은 값을 가리는 데만 쓴다(filled-values.ts).
+  const cuts = { tail: 0, found: new Map() };
+  /** 글을 바꾸면 원문도 함께 알린다. 넣은 값의 일부만 바뀌면 나머지 글자가 남기 때문이다. */
+  const altered = (real, given) => {
+    if (cuts.tail && given && real !== given)
+      cuts.found.set(JSON.stringify([real, given]), [real, given]);
+    return given;
+  };
+  // 화면 안에서 답에 담을 글은 여기서 자른다. 이모지 같은 서로게이트 쌍이 상한에 걸리면 그 쌍 앞에서 자르고, 짝 없는
+  // 서로게이트는 U+FFFD 로 바꾼다. 짝 없는 서로게이트가 도구 답 JSON 에 들어가면 Hermes 가 해석하지 못한다. 서버(PageReadScript.clip)도
+  // 같은 규칙으로 자른다
+  const LONE_SURROGATE =
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+  const shorten = (value, max) => {
+    const whole = String(value);
+    // 상한 뒤는 버리므로 먼저 줄여 긴 본문 전체를 훑지 않는다. 그 자리에서 갈린 반쪽은 max 칸에 남아 함께 버려진다
+    const text = whole.slice(0, max + 1).replace(LONE_SURROGATE, "\uFFFD");
+    if (text.length <= max) return text;
+    const code = text.charCodeAt(max - 1);
+    const short = text.slice(
+      0,
+      code >= 0xd800 && code <= 0xdbff ? max - 1 : max,
+    );
+    return altered(whole.slice(0, short.length + cuts.tail), short);
+  };
   // 양식(form)은 안에 든 칸의 name 과 id 를 자기 속성으로 내놓는다. 칸 이름이 parentElement 면 form.parentElement 가 부모 대신 그 칸이라
   // 부모를 따라 오르는 반복이 끝나지 않고, id 나 closest 면 글자나 함수가 아닌 칸이 나와 읽기가 오류로 끝난다. 양식일 수 있는 요소(조상, 이웃,
   // 문서의 모든 요소)는 속성을 바로 읽지 않고 이 함수로 읽는다. 원형의 접근자를 직접 불러 이름에 가려지지 않는다
@@ -544,6 +569,9 @@ export const screenParts = () => {
   };
 
   return {
+    cuts,
+    altered,
+    shorten,
     dom,
     visible,
     selector,

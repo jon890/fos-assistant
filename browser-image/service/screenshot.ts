@@ -2,8 +2,9 @@ import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
 import { mergeFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
-import { framesSafe, photoExpression } from "./photo-check.ts";
+import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { filledValues } from "./filled-values.ts";
 import { typedCodes } from "./typed-codes.ts";
 
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
@@ -74,7 +75,7 @@ export async function readScreen(
     });
     if (result.exceptionDetails || !result.result.value)
       throw new ScreenFailure("page_changed");
-    return result.result.value;
+    return filledValues.whole(result.result.value);
   }
   const value = (await evaluate(
     photo
@@ -94,7 +95,9 @@ export async function readScreen(
   if (!photo) {
     await mergeFrames(session, frameTree, value, rules, maxText);
     for (const row of value.elements) {
-      if (!row.shown_code || !typedCodes.has(String(row.shown_code))) continue;
+      const code = String(row.shown_code ?? "");
+      if (!code || !(typedCodes.has(code) || filledValues.shown(code)))
+        continue;
       delete row.shown_code;
       row.value_withheld = true;
       row.value_present = true;
@@ -114,6 +117,10 @@ export async function readScreen(
       const url = frame.url();
       return url === "about:blank" || url === "about:srcdoc" || readable(url);
     });
+  // 넣은 비밀번호가 보이거나 보이는지 확인하지 못하면 찍지 않는다
+  const secretShown = async () =>
+    !filledValues.empty &&
+    !(await textAbsent(page, session, (text) => filledValues.shown(text)));
   const checkPhoto = async (
     top: { safe?: boolean; codes?: string[] },
     tree: Protocol.Page.FrameTree,
@@ -124,7 +131,8 @@ export async function readScreen(
       top.codes?.some((code) => typedCodes.has(code)) ||
       !actualFramesReadable() ||
       !framesReadable(tree, readable) ||
-      !(await framesSafe(page, session, engine, tree))
+      !(await framesSafe(page, session, engine, tree)) ||
+      (await secretShown())
     )
       throw new ScreenFailure("secret_visible");
   };

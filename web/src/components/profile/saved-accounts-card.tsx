@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
-import type { AccountFailure } from "@/components/profile/account-failure";
-import { AccountForm } from "@/components/profile/account-form";
-import { AccountNumber } from "@/components/profile/account-number";
+import type { AccountFailure } from "@/components/account/account-failure";
+import { AccountForm } from "@/components/account/account-form";
+import { AccountNumber } from "@/components/account/account-number";
+import { AccountSummary } from "@/components/account/account-summary";
 import { useSavedAccounts } from "@/components/profile/use-saved-accounts";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -13,6 +14,7 @@ import {
   MAX_ACCOUNTS,
   accountGroups,
   accountsState,
+  revealAccountNumber,
   type SavedAccount,
 } from "@/lib/saved-accounts";
 
@@ -174,6 +176,7 @@ export function SavedAccountsCard() {
                           locked={locked}
                           onEdit={() => openForm(account.id)}
                           onDelete={() => setDeleting(account)}
+                          onReveal={accounts.clearNotices}
                           onFailed={(failure) => void accounts.fail(failure)}
                         />
                       )}
@@ -241,6 +244,7 @@ function AccountRow({
   locked,
   onEdit,
   onDelete,
+  onReveal,
   onFailed,
 }: {
   account: SavedAccount;
@@ -248,19 +252,21 @@ function AccountRow({
   locked: boolean;
   onEdit(): void;
   onDelete(): void;
+  /** 번호를 받기 시작했다 */
+  onReveal(): void;
   onFailed(failure: AccountFailure): void;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div>
-        <p className="font-medium break-all">{account.nickname}</p>
-        <p className="text-sm break-all text-muted-foreground">
-          {account.bank} · 뒤 네 자리 {account.last4}
-          {account.holder ? ` · 예금주 ${account.holder}` : ""}
-        </p>
-      </div>
+      <AccountSummary account={account} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <AccountNumber account={account} onFailed={onFailed} />
+        <AccountNumber
+          name={account.nickname}
+          last4={account.last4}
+          reveal={(signal) => revealAccountNumber(account.id, signal)}
+          onStart={onReveal}
+          onFailed={onFailed}
+        />
         <Button
           size="sm"
           variant="outline"

@@ -24,8 +24,6 @@ MySQL 에 둔다. 운영과 CI 의 MySQL 버전은 `scripts/checks/migrations/ch
 
 개인 구독 토큰 항목도 같은 까닭으로 `app_user.provider_credentials` 의 JSON 컬럼에 둔다. 사용자 하나와 provider 선언 몇 개의 관계이고 사용자 정리가 사용자 줄과 함께 지운다([Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) DECISION2).
 
-공통 지침의 절별 최근 20 버전 이력도 절과 1:N 이지만 `group_setting` 의 절별 줄(`INSTRUCTION.<열쇠>`) JSON 에 둔다. 버전 수가 20개로 묶여 줄이 끝없이 늘지 않고, 테이블을 늘리지 않는다는 결정(2026-11-01)을 따랐다([공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) DECISION1).
-
 아침 브리핑이 짚은 멈춘 일도 브리핑 줄과 1:N 이지만 `proactive_check.resume_items` 의 JSON 컬럼에 둔다. 답을 남긴 브리핑만 짚은 것으로 친다는 규칙이 브리핑 줄의 끝 저장과 한 번에 맞고, 항목은 결과 블록 상한(50)으로 묶인다([어제 멈춘 일 설계](../../docs/features/proactive/resume-yesterday/design.md) DECISION1).
 
 아침 브리핑의 서비스 지침과 웹 서비스 목록도 사용자와 1:N 이지만 `task.briefing_items` 의 봉인 JSON 컬럼에 둔다. 브리핑 줄과 수명이 같아 사용자 정리가 함께 지우고, 사용자마다 몇 개뿐이며 SQL 로 안을 찾을 일이 없다([브리핑 맞춤 지침 설계](../../docs/features/proactive/briefing-personalization/design.md) DECISION1).
@@ -500,7 +498,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 - 옛 `memory_collection` 테이블은 지웠다. `V20261102074313` 이 기본 목록과 다른 그룹만 이 줄로 옮겼고, 배포를 확인한 뒤 `V20261102074319` 가 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮긴 다음 `V20261102074323` 이 테이블을 지웠다. 이미 이 줄이 있는 그룹은 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않으므로, 되돌린 동안 직전 이미지가 그 그룹의 목록을 바꿨다면 그 값은 버려진다
 - `updated_at` 은 옮겨 온 줄에서 비어 있다
 
-`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다. `ANSWER_FORMAT`, `RESULT_BLOCK`, `TOOL_CALL`, `TOOL_FAILURE`, `APPROVAL_CARD`, `RELOGIN`, `CONNECTION_CARD`, `TASK_KNOWLEDGE`, `SERVICE_CONCEPTS`, `SEARCH`, `VERIFY`, `REPORTED_PROBLEM`, `CONNECTED_FACTS`, `CALENDAR` 절은 `memory` 로 옮겨 이 줄이 없다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다.
+`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이었다. 모든 절의 글을 `memory` 로 옮겨 이 줄은 이제 생기지 않는다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다. 이 줄을 읽고 쓰는 코드는 남아 있지만 쓰는 절이 없고, 다음 PR 이 지운다. 옛 모양은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 에 있다.
 
 - `{"version":1,"revision":7,"body":"지금 글","baseDefault":"마지막 저장 때의 기본값","versions":[{"revision":7,"body":"...","savedBy":12,"savedAt":"...","restoredFrom":null,"reason":null}]}` 이다. `body` 가 null 이면 기본값을 따르고 그때 `baseDefault` 도 null 이다. `versions` 는 새것부터 최대 20개다
 - 줄이 없는 절은 코드의 기본값을 쓴다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 해서 줄을 지우지 않는다
@@ -904,7 +902,8 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
 - `moved_at` 은 카드를 맨 아래로 옮길 기준 시각이다. 지금은 실행이 끝나 사람 손(넘기기, 승인, 질문, 상품 고르기)을 기다리며 `PAUSED` 가 된 마지막 시각이다. `PAUSED` 로 바꾸는 조건부 update 가 `paused_at` 과 함께 적고, 브라우저 차례 대기와 다시 줄 서기는 지우지 않는다. 카드 응답의 `movedAt` 이 이 값으로 사람 차례가 된 카드를 맨 아래로 옮긴다([카드 하나로 따라가기 설계](../../docs/features/agent/work-in-view/design.md) 의 "인터페이스와 데이터")
 - `unattended_edit` 는 사람이 시작하지 않은 실행이 열린 일에 이 줄을 더하거나 다시 하게 했거나, 이 줄이 올린 질문에 대신 답했는지다. 다시 하거나 대신 답하면 그 뒤에 이어지는 줄에도 적는다. `origin_execution_id` 가 처음 맡긴 실행만 가리켜 따로 적는다. 참이면 이 줄의 실행에 `from_unattended_work` 를 참으로 적는다. 기본값은 거짓이고 한 번 참이면 되돌리지 않는다([이어서 할 일 습관 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기")
-- `quota_scope` 는 일을 받을 때 정한 하루 한도 구분이다. 품질 평가에서 나온 일만 `EVALUATION` 이고 그 밖의 줄은 비어 있다. `EVALUATION` 이면 이 줄의 실행과 결과를 전하는 답을 하루 한도에서 뺀다. 저장할 때 한 번 적고 바꾸지 않는다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md))
+- `quota_scope` 는 일을 받을 때 정한 하루 한도 구분이다. 품질 평가에서 나온 일은 `EVALUATION`, 사람이 맡긴 스킬과 사람이 시작한 계획은 그때 정한 `SHARED` 나 `PERSONAL` 이다. 비서가 답 안에서 맡기거나 바로 시작한 일과 이 규칙 전의 줄은 비어 있다. 같은 일의 줄마다 같은 값이다. `EVALUATION` 이면 이 줄의 실행과 결과를 전하는 답을 하루 한도에서 빼고, `SHARED` 와 `PERSONAL` 이면 이 줄의 시작과 재개, 결과를 전하는 답이 그 계정으로 돈다. 고쳐 다시 시킨 줄은 값이 남아 있어도 따르지 않는다. 한 번 적고 바꾸지 않는다. 계획은 시작할 때 `acceptPlan` 이 빈 줄에만 적고, 엔티티에는 `updatable = false` 로 매핑한다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md))
+- `model_category` 는 `quota_scope` 가 `PERSONAL` 일 때 그 자기 구독의 범주 id(provider 선언 id)다. 그 밖에는 비어 있다. `quota_scope` 와 함께 적고 같은 방식으로 매핑한다
 - `view_only_edit` 는 바깥 서비스를 보기만 하는 실행(`agent_execution.view_only`)이 이 줄을 더하거나 다시 하게 했거나, 이 줄의 질문에 대신 답했는지다. 뒤에 이어지는 줄에도 함께 적는다. 사용자가 단추로 연 살펴보기에서 이어 간 답은 `unattended_edit` 만 참으로 적는다. 참이면 이 줄의 실행이 보기만 하는 기준을 받는다. 기본값은 거짓이고 한 번 참이면 되돌리지 않는다([ADR-20261203 / unattended-tools](../../docs/adr/ADR-20261203-unattended-tools.md))
 - `model_tier` 는 비서가 맡기며 고른 모델 단계다(`INSTANT`, `MEDIUM`, `HIGH`, `EXTRA_HIGH`, `PRO`). 다시 시도와 이어 가기도 이 단계로 돈다. 비어 있으면 맡긴 실행의 단계를 따른다. 범주는 적지 않고 맡긴 실행에서 찾는다. `replaces` 나 계획 고치기가 새 단계를 주면 바뀐다([큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "맡길 때 고르는 모델 단계")
 - `start_failure_pending` 은 결과를 전할 실행 없이 시작에 실패한 일이면 첫 줄에서만 켠다. 개별 중지한 실행은 전달할 실행으로 세지 않는다. 결과를 처음 가져가는 쪽이 조건부 갱신으로 끈다. 기존 일은 기본값인 거짓을 유지한다. 기다리던 답이 직접 받으면 같은 갱신에서 `start_failure_receiver_id` 에 받은 실행 번호를 남긴다. 기존 일과 자동 전달은 비어 있다.

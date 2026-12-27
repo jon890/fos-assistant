@@ -7,7 +7,7 @@ import com.bifos.assistant.usage.tree.application.dto.RecentFailures;
 import com.bifos.assistant.usage.tree.application.dto.RootExecutionPage;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.FailedRootExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.FailedRootExecutionRepository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

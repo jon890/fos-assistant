@@ -21,13 +21,13 @@ import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -141,7 +141,7 @@ public class WorkDelegations {
                     redelegations.refusalOf(origin).ifPresent(refusal -> {
                         throw new StepsRefused(refusal);
                     });
-                    return creation.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                    return creation.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title, null);
                 });
                 scheduler.schedule(user.id());
                 return WorkCreated.saved(created, creation.savedIds(createKey, created));

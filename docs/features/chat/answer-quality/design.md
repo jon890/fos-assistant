@@ -175,8 +175,8 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 | 자리 | 맡는 것 |
 | --- | --- |
-| `InstructionCatalog.ANSWER_FORMAT` | 「답변 형식」 절의 선언. 글은 DB |
-| `context/application/ContextAssembler` | 「최신 정보와 출처」 절 글과 범위마다 절을 잇는 순서 |
+| `InstructionCatalog.ANSWER_FORMAT`, `InstructionCatalog.SEARCH` | 「답변 형식」 절과 「최신 정보와 출처」 절의 선언. 글은 DB |
+| `context/application/SharedInstructions` | 범위마다 절을 잇는 순서 |
 | `web/packages/shared/src/components/ui/mermaid-block.tsx`, `web/packages/shared/src/lib/mermaid.ts` | Mermaid 그리기와 id 만들기 |
 | `web/packages/shared/src/components/chat/markdown.tsx` | 채팅 마크다운 부품, 플러그인 순서 |
 | `web/packages/shared/src/components/chat/markdown-components.tsx` | 요소마다의 모양과 `density` 묶음, mermaid 와 코드 블록 고르기 |

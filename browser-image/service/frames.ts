@@ -2,6 +2,7 @@
 // 끼워진 화면의 요소 번호는 f<화면 번호>e<번호> 다. 화면 번호는 그 화면의 문서 식별값에서 만들어, 화면이 새로 열리면 앞 번호가 맞지 않는다.
 // 로그인 요약(login-page.ts)이 담는 화면과 같은 차례로 앞의 몇 개만 읽는다. 로그인 화면인지 보지 못한 화면의 단추를 비서에게 열지 않는다.
 
+import { filledValues } from "./filled-values.ts";
 import type { CDPSession, Protocol } from "playwright-core";
 import { pageExpression } from "./page-read.ts";
 import { sha256Hex } from "./protocol.ts";
@@ -134,7 +135,7 @@ export async function evaluateIn(
   });
   if (answer.exceptionDetails || !answer.result.value)
     throw new Error("frame_changed");
-  return answer.result.value;
+  return filledValues.whole(answer.result.value);
 }
 
 async function fromParent(
