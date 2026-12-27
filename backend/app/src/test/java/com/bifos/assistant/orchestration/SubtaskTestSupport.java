@@ -1,5 +1,10 @@
 package com.bifos.assistant.orchestration;
 
+import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
@@ -83,6 +88,9 @@ abstract class SubtaskTestSupport {
     static final String RESULT_ANSWER = "맡긴 일이 모두 끝났다";
     /** 앞 결과 단락의 머리다({@code Subtasks.RESULTS_HEADER}). */
     private static final String PREVIOUS_RESULTS = "앞 작업이 끝났다. 아래 결과를 받아 위 일을 한다.";
+
+    @Autowired
+    BlockedPurchaseScreens blockedScreens;
 
     @Autowired
     TestPrimaryAgents primaries;
@@ -383,5 +391,16 @@ abstract class SubtaskTestSupport {
         Timestamp started = Timestamp.from(Instant.now().minus(Duration.ofHours(1)));
         jdbc.update("INSERT INTO user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
             + " VALUES (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", dad.id(), "b".repeat(64), started, started, started, started);
+    }
+
+
+    /** 그 하위 작업의 실행이 구매 단추를 누르려다 막힌 상태를 만든다. */
+    void blockPurchase(Long executionId) {
+        var caller = mock(McpCaller.class, RETURNS_DEEP_STUBS);
+        when(caller.user().id()).thenReturn(dad.id());
+        when(caller.originExecution()).thenReturn(executions.findById(executionId).orElseThrow());
+        var screen = mock(ScreenRead.class);
+        when(screen.tabId()).thenReturn("TAB1");
+        blockedScreens.block(caller, screen);
     }
 }

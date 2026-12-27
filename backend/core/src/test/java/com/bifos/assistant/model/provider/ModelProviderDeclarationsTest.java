@@ -77,6 +77,21 @@ class ModelProviderDeclarationsTest {
         assertThat(declarations.current()).isEmpty();
         assertThat(declarations.find("claude-subscription")).isEmpty();
         assertThat(declarations.personalProviders()).isEmpty();
+        assertThat(declarations.cachedByHermesProvider("claude-subscription")).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("도구 판정은 이미 읽은 목록만 보고 30초가 지나도 대시보드를 다시 묻지 않는다")
+    void cachedLookupDoesNotAsk() {
+        client.answers.add(List.of(CLAUDE));
+        declarations.current();
+        clock.advance(Duration.ofSeconds(30));
+
+        assertThat(declarations.cachedByHermesProvider("claude-subscription")).contains(CLAUDE);
+        assertThat(declarations.cachedByHermesProvider("other")).isEmpty();
+        assertThat(declarations.cachedByHermesProvider(null)).isEmpty();
+        assertThat(client.calls).isEqualTo(1);
     }
 
 

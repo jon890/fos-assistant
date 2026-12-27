@@ -34,7 +34,7 @@ async function saveSection(page: Page, label: string) {
   );
 }
 
-test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같고 키보드 초점 선은 바깥으로 떨어진다 @both", async ({
+test("설정 폼의 입력칸과 선택 상자는 높이가 같고 기본 단추는 넓은 화면에서만 낮으며 키보드 초점 선은 바깥으로 떨어진다 @both", async ({
   page,
   context,
   isolatedMember,
@@ -47,9 +47,15 @@ test("설정 폼의 입력칸, 선택 상자와 기본 단추는 높이가 같�
   const save = section(page, "부를 이름").getByRole("button", { name: "저장" });
   await name.fill("지수");
   await page.keyboard.press("Tab");
-  for (const field of [name, select, save]) {
+  // 손가락으로 누르는 폭의 단추는 입력칸과 같고, 넓은 화면은 36px 이다(ui-redesign 스펙 REQ2).
+  const saveHeight = testInfo.project.name === "mobile" ? "44px" : "36px";
+  for (const [field, height] of [
+    [name, "44px"],
+    [select, "44px"],
+    [save, saveHeight],
+  ] as const) {
     await field.focus();
-    await expect(field).toHaveCSS("height", "44px");
+    await expect(field).toHaveCSS("height", height);
     await expectCorner(field, "top-left", "md");
     await expect(field).toHaveCSS("outline-style", "solid");
     await expect(field).toHaveCSS("outline-width", "2px");
@@ -305,7 +311,7 @@ test("본인 정보 카드는 이름과 휴대폰 뒤 네 자리, 인증 앱만 
   page,
   context,
   isolatedMember,
-}) => {
+}, testInfo) => {
   await setSession(context, isolatedMember);
   await page.goto("/settings/profile");
   const card = section(page, "본인 정보");
@@ -330,6 +336,13 @@ test("본인 정보 카드는 이름과 휴대폰 뒤 네 자리, 인증 앱만 
     await expect(card).toContainText("가짜톡");
     await expect(card).toContainText("생년월일, 통신사");
     await expect(card).not.toContainText("19990102");
+    // 아직 쓴 적이 없으면 값이 없는 줄은 이름표까지 보이지 않는다(ui-redesign 스펙 REQ10).
+    await expect(card).not.toContainText("마지막으로 쓴 때");
+    // 손가락으로 누르는 폭은 44px, 넓은 화면은 36px 이다.
+    const edit = card.getByRole("button", { name: "고치기" });
+    expect((await edit.boundingBox())!.height).toBe(
+      testInfo.project.name === "mobile" ? 44 : 36,
+    );
   });
 
   await test.step("성별을 골라 저장하면 다시 열어도 저장됐다는 것만 보이고, 비워 두고 다른 칸을 고쳐도 남는다", async () => {

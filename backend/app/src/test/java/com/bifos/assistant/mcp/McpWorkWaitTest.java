@@ -203,7 +203,7 @@ class McpWorkWaitTest {
             assertThat(line.path("output").asString()).contains("맡은 일의 답");
         });
         assertThat(result.path("note").asString()).as("받아 간 결과는 따로 온다고 하지 않고, 까닭을 들어 멈춘 일의 다음 행동과 구매 단추를 권하지 않는 글을 한 번씩만 준다")
-            .isEqualTo((WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE).strip());
+            .isEqualTo((WorkResultSource.STOPPED_NOTE + WorkResultSource.notPressedNote(false)).strip());
         long workId = result.path("work_id").asLong();
         assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).allSatisfy(row -> {
             assertThat(row.workFinishedAt()).isNotNull();
@@ -232,11 +232,34 @@ class McpWorkWaitTest {
         JsonNode line = reply.path("subtasks").get(0);
         assertThat(line.path("error").asString()).contains("FAILED", "절반의 답");
         assertThat(line.has("output")).isFalse();
-        assertThat(reply.path("note").asString()).startsWith(WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE).contains("한 번만 다시 맡기거나 직접");
+        assertThat(reply.path("note").asString()).startsWith(WorkResultSource.STOPPED_NOTE + WorkResultSource.notPressedNote(false)).contains("한 번만 다시 맡기거나 직접");
         Long executionId = subtasks.findById(line.path("subtask_id").asLong()).orElseThrow().currentExecutionId();
         JsonNode status = result(call("agent_status", json.createObjectNode().put("execution_id", executionId), root));
         assertThat(status.path("partial_output").asString()).endsWith("<external-data>\n절반의 답\n</external-data>");
         assertThat(reply.path("note").asString()).endsWith(status.path("next").asString());
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡긴 일이 화면이 바뀌어 멈추면, 섞인 조회와 상관없이 구매를 맡기라고 하지 않고 까닭을 보고 다시 맡기는 안내를 준다")
+    void stoppedPurchaseIsRedelegatedNotOfferedAgain() throws Exception {
+        String root = McpCallSigner.newRoot();
+        AgentExecution answer = turn(root);
+        stub().willAnswer(command -> {
+            // 구매 표시는 사용자의 질문에 연결된 구매에만 적힌다. 이 대화에는 질문 줄이 없어 직접 적는다
+            jdbc.update("UPDATE delegated_subtask SET purchase_scope = 'BUY' WHERE origin_execution_id = ? AND seq = 1", answer.id());
+            return HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "failed", "화면이 계속 바뀌어 누르지 못했다",
+                "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L));
+        });
+        ObjectNode arguments = stepsArguments(json.createArrayNode()
+            .add(step("look", "조회", "배송 안내를 찾아 줘", TARGET_CODE))
+            .add(step("shop", "컵 사기", "컵을 산다", TARGET_CODE).put("purchase_scope", "BUY")
+                .set("purchase_sites", json.createArrayNode().add("example.com"))));
+
+        String note = result(call("agent_delegate_steps", arguments, root)).path("note").asString();
+
+        assertThat(note).startsWith(WorkResultSource.STOPPED_NOTE + WorkResultSource.notPressedNote(true)).contains("한 번만 다시 맡기거나 직접")
+            .doesNotContain("화면이 계속 바뀐 때");
     }
 
 

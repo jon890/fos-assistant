@@ -86,10 +86,10 @@ class ContextAssemblerSupersedeTest {
 
 
     @Test
-    @DisplayName("항상 층의 대체된 그룹 항목은 싣지 않는다")
+    @DisplayName("항상 층의 대체된 항목은 싣지 않는다")
     void dropsSupersededAlwaysItem() {
-        Memory old = memories.create(ADMIN, MemoryScope.GROUP, "저녁 규칙", "저녁은 여섯 시에 먹는다", true);
-        Memory fresh = memories.create(ADMIN, MemoryScope.GROUP, "새 저녁 규칙", "저녁은 일곱 시에 먹는다", true);
+        Memory old = memories.create(ADMIN, MemoryScope.USER, "저녁 규칙", "저녁은 여섯 시에 먹는다", true);
+        Memory fresh = memories.create(ADMIN, MemoryScope.USER, "새 저녁 규칙", "저녁은 일곱 시에 먹는다", true);
         MemorySupersedeRows.supersede(jdbc, old.id(), fresh.id());
 
         AssembledContext result = assembler.assemble(ADMIN, agentId);
@@ -102,8 +102,8 @@ class ContextAssemblerSupersedeTest {
     @Test
     @DisplayName("질문 낱말이 대체된 항목의 본문에만 맞으면 질문과 관련된 기억 구역에 싣지 않는다")
     void dropsSupersededItemFromQuestionSection() {
-        Memory old = memories.create(ADMIN, MemoryScope.GROUP, "아이 학원", "피아노 학원은 화요일 네 시에 간다", false);
-        Memory fresh = memories.create(ADMIN, MemoryScope.GROUP, "아이 학원 변경", "학원 시간이 목요일로 바뀌었다", false);
+        Memory old = memories.create(ADMIN, MemoryScope.USER, "아이 학원", "피아노 학원은 화요일 네 시에 간다", false);
+        Memory fresh = memories.create(ADMIN, MemoryScope.USER, "아이 학원 변경", "학원 시간이 목요일로 바뀌었다", false);
         MemorySupersedeRows.supersede(jdbc, old.id(), fresh.id());
 
         AssembledContext result = assembler.assemble(ADMIN, agentId, "피아노 화요일에 가지?");
