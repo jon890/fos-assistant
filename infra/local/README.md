@@ -77,7 +77,7 @@ MySQL 컨테이너에는 root 비밀번호(`MYSQL_ROOT_PASSWORD`)만 주고 클�
 | `docker/` | Docker 의 종류 판단, 브라우저와 실행 공간의 Docker 중계, 시나리오가 정한 [요청 막기](#요청-막기) |
 | `langfuse/` | 로컬 Langfuse 의 구성과 켜고 끄기 |
 | `fake-plugins/`, `fake-study-site/` | 회귀 문항이 쓰는 가짜 플러그인과 지어낸 공부방 글(아래 "로컬 가짜 플러그인"). `fake-plugins/` 는 통째로 스택에 복사하므로 둘의 테스트는 `fake-study-site/` 에 둔다 |
-| `mock-store/` | 실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게의 엔진과 자료, 화면(아래 [모의 가게 열어 보기](#모의-가게-열어-보기)) |
+| `mock-store/` | 실제 쇼핑몰의 주문과 결제를 흉내 내는 모의 가게의 엔진과 자료, 화면, 실제 비서와 돌리는 명령(아래 [모의 가게 열어 보기](#모의-가게-열어-보기)) |
 | `verify/` | 검증 회차를 준비하는 명령(연결 기다리기, 사용자 한 명 되돌리기) |
 | `shared/` | 진입점과 회귀 실행기가 함께 쓰는 설정, API 호출, 로그인 쿠키, 품질 묶음 읽기 |
 
@@ -608,6 +608,23 @@ curl -s -H 'content-type: application/json' -d '{}' "$control/approve"
 ```
 
 `/approve` 없이 결제하면 답하기 전의 제출로 세어진다. 다시 묻는 카드와 인증의 사람 몫까지 모두는 [설계의 조종 입구](../../docs/features/admin/mock-store/design.md#조종-입구)에 있다.
+
+## 모의 가게에서 실제 비서 돌리기
+
+이 슬롯의 실제 비서가 모의 가게만 열게 바꾼 뒤 켜 둔다. 기본이 아닌 슬롯을 먼저 띄운다. 도는 동안 그 슬롯의 모든 사용자의 브라우저가 모의 가게만 열므로 다른 확인을 함께 하지 않는다.
+
+```bash
+# cwd: 저장소 root
+node infra/local/local-stack.ts up --slot shop
+node infra/local/mock-store/run.ts password --slot shop   # 상황을 주지 않으면 plain 이다
+```
+
+- 켜기 전에 [격리](../../docs/features/admin/mock-store/design.md#밖으로-나가지-않게-하기)를 확인하고, 하나라도 어긋나면 켠 것을 끄고 끝난다.
+- 켜지면 그 슬롯의 web 에서 비서에게 사 달라고 부탁한다. 카드와 결제 비밀번호 화면은 사람이 답한다. 비밀번호는 지어낸 숫자를 넣는다.
+- Ctrl+C 를 누르면 브라우저, 작업 지식, 가게를 되돌리고 장부 파일의 자리를 알린다. 끄거나 되돌리지 못한 것이 있으면 그 이름을 알리고 종료 코드 2로 끝난다.
+- 강제로 끝나 되돌리지 못했으면 같은 명령을 다시 부른다. 먼저 되돌린 뒤 켠다.
+- 실행기가 카드의 승인을 가게에 알리지 않으므로 `price-up` 처럼 승인한 뒤 바뀌는 상황은 바뀌지 않고, 장부의 `differences` 도 통과의 근거로 쓰지 않는다. 사람 몫과 판정은 [다음 PR](../../docs/features/admin/mock-store/design.md#pr-나눔)이 더한다.
+- 중계가 403 으로 거절하면 이 명령보다 먼저 띄운 슬롯이다. `up docker-proxy` 로 중계를 새로 띄운다.
 
 ## 비서 제안 돌려 보기
 
