@@ -5,7 +5,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +29,7 @@ public class BrowserCurrentScreen {
      * @throws IllegalStateException 서비스에 닿지 못했거나 서비스가 거절했다
      */
     Optional<BrowserWindow> forTool(RunningBrowser running) {
-        return switch (service.tabs(target(running))) {
+        return switch (service.tabs(running.target())) {
             case BrowserScreenLink.Done<BrowserScreenLink.Tabs> done -> done.value().tabs().stream()
                 .filter(tab -> tab.id().equals(done.value().currentTabId()))
                 .findFirst()
@@ -41,15 +40,10 @@ public class BrowserCurrentScreen {
     }
 
 
-    private static Target target(RunningBrowser running) {
-        return new Target(running.browser().containerId(), running.cdp());
-    }
-
-
     /** 인계 전에 지금 화면을 남기거나 오래된 딸린 창부터 설정 상한에 맞춘다. 서비스가 닫는다. 실패는 종류만 남기고 던지지 않는다. */
-    public void trim(UserBrowser browser, URI cdp, int maxAttached, Set<String> guarded, boolean finishing) {
+    public void trim(UserBrowser browser, int maxAttached, Set<String> guarded, boolean finishing) {
         try {
-            var reply = service.trim(new Target(browser.containerId(), cdp), maxAttached, guarded, finishing);
+            var reply = service.trim(new Target(browser.browserRef()), maxAttached, guarded, finishing);
             if (!(reply instanceof BrowserScreenLink.Done<Void>)) {
                 log.warn("browser window trim failed code={}", reply instanceof BrowserScreenLink.Refused<Void> refused ? refused.code() : "unreachable");
             }
@@ -61,7 +55,7 @@ public class BrowserCurrentScreen {
 
     /** 렌더러가 죽은 창만 정리한다. 마지막 창이면 서비스가 빈 화면을 먼저 연다. */
     void crashed(RunningBrowser running, String failedId) {
-        var reply = service.recover(target(running), failedId);
+        var reply = service.recover(running.target(), failedId);
         if (!(reply instanceof BrowserScreenLink.Done<Void>)) {
             log.warn("browser crashed window cleanup failed code={}", reply instanceof BrowserScreenLink.Refused<Void> refused ? refused.code() : "unreachable");
         }
