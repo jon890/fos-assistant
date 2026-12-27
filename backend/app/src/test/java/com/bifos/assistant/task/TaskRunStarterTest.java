@@ -1,5 +1,6 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -66,7 +67,6 @@ import com.bifos.assistant.user.infra.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.mcp.tool.conversation.application.port.UserTaskRuns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -90,8 +90,8 @@ import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;

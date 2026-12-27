@@ -16,7 +16,7 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.shared.auth.CurrentUser;

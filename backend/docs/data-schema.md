@@ -500,7 +500,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 - 옛 `memory_collection` 테이블은 지웠다. `V20261102074313` 이 기본 목록과 다른 그룹만 이 줄로 옮겼고, 배포를 확인한 뒤 `V20261102074319` 가 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮긴 다음 `V20261102074323` 이 테이블을 지웠다. 이미 이 줄이 있는 그룹은 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않으므로, 되돌린 동안 직전 이미지가 그 그룹의 목록을 바꿨다면 그 값은 버려진다
 - `updated_at` 은 옮겨 온 줄에서 비어 있다
 
-`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다. `TOOL_CALL`, `TOOL_FAILURE`, `APPROVAL_CARD`, `RELOGIN`, `CONNECTION_CARD`, `TASK_KNOWLEDGE`, `CONNECTED_FACTS` 절은 `memory` 로 옮겨 이 줄이 없다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다.
+`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다. `ANSWER_FORMAT`, `RESULT_BLOCK`, `TOOL_CALL`, `TOOL_FAILURE`, `APPROVAL_CARD`, `RELOGIN`, `CONNECTION_CARD`, `TASK_KNOWLEDGE`, `SERVICE_CONCEPTS`, `SEARCH`, `VERIFY`, `REPORTED_PROBLEM`, `CONNECTED_FACTS`, `CALENDAR` 절은 `memory` 로 옮겨 이 줄이 없다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다.
 
 - `{"version":1,"revision":7,"body":"지금 글","baseDefault":"마지막 저장 때의 기본값","versions":[{"revision":7,"body":"...","savedBy":12,"savedAt":"...","restoredFrom":null,"reason":null}]}` 이다. `body` 가 null 이면 기본값을 따르고 그때 `baseDefault` 도 null 이다. `versions` 는 새것부터 최대 20개다
 - 줄이 없는 절은 코드의 기본값을 쓴다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 해서 줄을 지우지 않는다
@@ -904,7 +904,8 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `depends_on` 은 먼저 `SUCCEEDED` 가 되어야 하는 같은 일의 하위 작업 번호 JSON 배열이다
 - `moved_at` 은 카드를 맨 아래로 옮길 기준 시각이다. 지금은 실행이 끝나 사람 손(넘기기, 승인, 질문, 상품 고르기)을 기다리며 `PAUSED` 가 된 마지막 시각이다. `PAUSED` 로 바꾸는 조건부 update 가 `paused_at` 과 함께 적고, 브라우저 차례 대기와 다시 줄 서기는 지우지 않는다. 카드 응답의 `movedAt` 이 이 값으로 사람 차례가 된 카드를 맨 아래로 옮긴다([카드 하나로 따라가기 설계](../../docs/features/agent/work-in-view/design.md) 의 "인터페이스와 데이터")
 - `unattended_edit` 는 사람이 시작하지 않은 실행이 열린 일에 이 줄을 더하거나 다시 하게 했거나, 이 줄이 올린 질문에 대신 답했는지다. 다시 하거나 대신 답하면 그 뒤에 이어지는 줄에도 적는다. `origin_execution_id` 가 처음 맡긴 실행만 가리켜 따로 적는다. 참이면 이 줄의 실행에 `from_unattended_work` 를 참으로 적는다. 기본값은 거짓이고 한 번 참이면 되돌리지 않는다([이어서 할 일 습관 설계](../../docs/features/proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기")
-- `quota_scope` 는 일을 받을 때 정한 하루 한도 구분이다. 품질 평가에서 나온 일만 `EVALUATION` 이고 그 밖의 줄은 비어 있다. `EVALUATION` 이면 이 줄의 실행과 결과를 전하는 답을 하루 한도에서 뺀다. 저장할 때 한 번 적고 바꾸지 않는다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md))
+- `quota_scope` 는 일을 받을 때 정한 하루 한도 구분이다. 품질 평가에서 나온 일은 `EVALUATION`, 사람이 맡긴 스킬과 사람이 시작한 계획은 그때 정한 `SHARED` 나 `PERSONAL` 이다. 비서가 답 안에서 맡기거나 바로 시작한 일과 이 규칙 전의 줄은 비어 있다. 같은 일의 줄마다 같은 값이다. `EVALUATION` 이면 이 줄의 실행과 결과를 전하는 답을 하루 한도에서 빼고, `SHARED` 와 `PERSONAL` 이면 이 줄의 시작과 재개, 결과를 전하는 답이 그 계정으로 돈다. 고쳐 다시 시킨 줄은 값이 남아 있어도 따르지 않는다. 한 번 적고 바꾸지 않는다. 계획은 시작할 때 `acceptPlan` 이 빈 줄에만 적고, 엔티티에는 `updatable = false` 로 매핑한다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md))
+- `model_category` 는 `quota_scope` 가 `PERSONAL` 일 때 그 자기 구독의 범주 id(provider 선언 id)다. 그 밖에는 비어 있다. `quota_scope` 와 함께 적고 같은 방식으로 매핑한다
 - `view_only_edit` 는 바깥 서비스를 보기만 하는 실행(`agent_execution.view_only`)이 이 줄을 더하거나 다시 하게 했거나, 이 줄의 질문에 대신 답했는지다. 뒤에 이어지는 줄에도 함께 적는다. 사용자가 단추로 연 살펴보기에서 이어 간 답은 `unattended_edit` 만 참으로 적는다. 참이면 이 줄의 실행이 보기만 하는 기준을 받는다. 기본값은 거짓이고 한 번 참이면 되돌리지 않는다([ADR-20261203 / unattended-tools](../../docs/adr/ADR-20261203-unattended-tools.md))
 - `model_tier` 는 비서가 맡기며 고른 모델 단계다(`INSTANT`, `MEDIUM`, `HIGH`, `EXTRA_HIGH`, `PRO`). 다시 시도와 이어 가기도 이 단계로 돈다. 비어 있으면 맡긴 실행의 단계를 따른다. 범주는 적지 않고 맡긴 실행에서 찾는다. `replaces` 나 계획 고치기가 새 단계를 주면 바뀐다([큰 작업 카드 설계](../../docs/features/agent/multi-task-card/design.md) 의 "맡길 때 고르는 모델 단계")
 - `start_failure_pending` 은 결과를 전할 실행 없이 시작에 실패한 일이면 첫 줄에서만 켠다. 개별 중지한 실행은 전달할 실행으로 세지 않는다. 결과를 처음 가져가는 쪽이 조건부 갱신으로 끈다. 기존 일은 기본값인 거짓을 유지한다. 기다리던 답이 직접 받으면 같은 갱신에서 `start_failure_receiver_id` 에 받은 실행 번호를 남긴다. 기존 일과 자동 전달은 비어 있다.
@@ -927,6 +928,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 실행 하나에 실은 문맥 항목의 참조다. 어느 답에 어느 기록이 들어갔는지 나중에 찾으려고 남기고, 제목과 본문은 남기지 않는다.
 작업 지식 도구는 `TASK_KNOWLEDGE_READ` 줄에 개인 요령의 `memory:<번호>@r<버전>` 또는 공용 파일의 `file:<번호>#<절>@r<버전>`, 검토 전 자기 제안의 `proposal:<번호>@r<버전>` 을 남긴다. 공용 절 목록의 참조는 `#index` 다. 전환 전 공용 참조인 `repo:<사이트>#<절>@<해시>` 도 평가와 구매 일 판정이 읽는다.
+하위 에이전트가 공용 파일을 읽으면 부모 실행에 `TASK_KNOWLEDGE_READ` 줄과 함께 같은 참조와 `tool_call_id` 의 `TASK_KNOWLEDGE_SUBAGENT` 줄을 남긴다. 부모 session 이 읽은 요령을 찾을 때 그 읽기를 뺀다([작업 지식 설계](../../docs/features/memory/task-knowledge/design.md#읽은-뒤-바뀐-요령-알리기)).
 `task_knowledge_read` 는 호출마다 `TASK_KNOWLEDGE_ORIGIN` 줄도 하나 남긴다. `source_ref` 는 돌려준 글에 바깥 글이 섞였을 수 있으면 `external`, 아니면 `internal` 이다. 실행 번호와 `tool_call_id` 로 도구 시작 사건과 짝지어, 말로 들은 사실의 제안과 overlay 의 출처 표시를 정할 때 읽는다([작업 지식 설계](../../docs/features/memory/task-knowledge/design.md#바깥-글을-읽었는지-세는-법)).
 화면이나 플러그인 도구가 다룬 사이트는 `TASK_SITE_VISIT` 줄의 `source_ref` 에 사이트 key 만 적는다. 같은 실행의 같은 사이트는 한 줄이다.
 결제가 확인되지 않은 사이트를 미리 알리면 `PURCHASE_REACH_NOTICE` 줄의 `source_ref` 에 등록 도메인만 적는다. 중지되거나 실패한 실행이 남긴 줄은 세지 않고, 그 밖에 같은 대화에 이 줄이 있으면 다시 알리지 않는다([설계](../../docs/features/connectors/purchase-site-reach/design.md) "안내할 사실").
@@ -1095,6 +1097,8 @@ V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리�
 `login_site`는 로그인 카드의 사이트(등록 도메인)다. 비서가 낸 카드는 봉인한 인자에 사이트가 있어 비워 둘 수 있고, 구매 준비와 플러그인이 낸 카드가 쓴다. 막히거나 만료될 때 실제 로그인 화면의 사이트를 알면 그 값으로 바꾸고, 비어 있으면 어느 사이트인지 모르는 카드다. 적는 때는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드의-사이트)가 갖는다.
 
 내부 도구 `site_change`는 승인 상태를 만들지 않는다. 인자에는 요청 사이트와 탭, 브라우저 회차, 중단할 줄과 그 실행을, 결과에는 선택 또는 대체 카드를 기존 봉인 방식으로 적는다. 접수된 로그인 요청의 `login_dispatch`는 대기(PENDING), 획득(CLAIMED), 완료(DONE), 새 요청 필요(RETRY_REQUEST)를 구분한다. 로그인 카드에서는 같은 칸에 성공 확인(CONFIRMED)과 마침 처리 중(CLOSING)을 기록한다. 성공을 먼저 저장하면 만료나 교체로 닫지 않는다. 이 값은 닫힌 뒤에도 남아, 서버가 확인한 로그인과 사용자의 말만으로 닫은 카드를 구분한다. 사이트가 로그인을 막은 카드(BLOCKED), 만료됐고 다시 열 수 있는 카드(REOPENABLE), 다시 여는 중(REOPENING), 다시 연 카드(REOPENED)도 이 칸에 둔다. BLOCKED 는 열린 카드에도 적히고 카드를 닫는 것을 막지 않는다. 판단이 만료보다 늦게 끝나면 REOPENABLE 을 BLOCKED 로 바꾼다. 전이는 [다시 열기 설계](../../docs/features/browser/login-card-reopen/design.md#카드-줄의-상태)가 갖는다.
+
+내부 도구 `account_card`는 저장한 계좌의 카드 줄이다. 승인 상태를 만들지 않는다. `args_json`에는 답을 기다리는 새 번호의 암호문만 두고 끝나면 비운다. `result_text`에는 카드 종류와 이름표, 뒤 네 자리를 봉인한다. `dedupe_key`와 `args_sha256`은 번호와 상관없는 임의 값이다. `expires_at`까지 답을 받고, `decided_at`이 있으면 답을 잡은 카드, `executed_at`이 있으면 끝난 카드다. 규칙은 [저장한 계좌 설계](../../docs/features/memory/account-numbers/design.md#카드)가 갖는다.
 
 되돌릴 때는 접수한 요청을 마치고 새 상태를 읽을 수 있는 서버를 유지한다. 이전 바이너리가 필요하면 백업 뒤 로그인 만료와 무효의 닫힌 결과를 `MOVED_ON`으로, 만료된 하위 작업을 `SKIPPED`로 변환하고 이전 자동 전달 후보에서 생략한 일이 빠지는지 먼저 확인한다. 이 변환은 자동으로 실행하지 않는다.
 

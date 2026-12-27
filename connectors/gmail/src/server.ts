@@ -36,9 +36,8 @@ const connector = defineConnector({
     StdioServerTransport: GmailStdioTransport,
   },
   openClient(options: GmailOptions = {}) {
-    // 토큰은 도구가 호출마다 받아 넘기므로 클라이언트 하나를 함께 쓴다.
-    const gmail = new Gmail(options);
-    return () => gmail;
+    // 읽기 상한의 남은 시간이 섞이지 않게 도구 호출마다 새로 만든다.
+    return () => new Gmail(options);
   },
   tools: [
     registerReadTools,

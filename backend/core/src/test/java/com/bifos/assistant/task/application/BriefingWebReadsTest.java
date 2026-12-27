@@ -16,13 +16,13 @@ import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.task.domain.BriefingWebService;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.infra.BriefingItems;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

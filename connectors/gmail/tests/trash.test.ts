@@ -322,7 +322,8 @@ describe("Gmail 휴지통 도구", () => {
       await withMcp(server, async (client) => {
         for (const add of ["TRASH", "trash", "Trash"]) {
           await expectFailure(client, "GMAIL_INVALID_INPUT", "modify_labels", {
-            message_id: "m1",
+            message_ids: "m1",
+            subjects: "하나",
             add_labels: add,
           });
         }
@@ -341,7 +342,6 @@ describe("Gmail 휴지통 도구", () => {
           add_labels: "TRASH",
         });
       });
-      expect(fake.seen("POST", "/gmail/messages/m1/modify")).toHaveLength(0);
       expect(fake.seen("POST", "/gmail/messages/batchModify")).toHaveLength(0);
       expect(fake.seen("POST", "/gmail/settings/filters")).toHaveLength(0);
     } finally {

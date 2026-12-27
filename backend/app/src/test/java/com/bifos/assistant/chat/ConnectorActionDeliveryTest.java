@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.connector.approval.application.ConnectorActionResultSource;
+import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.application.dto.ResultOrigin;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -39,7 +40,7 @@ import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -400,6 +401,17 @@ class ConnectorActionDeliveryTest {
             new ResultOrigin(root.id(), null, true), new ResultOrigin(root.id(), null, false), new ResultOrigin(root.id(), null, false));
         assertThat(resultSource.originsOf(conversation.id(), dad.id() + 1000, keys)).isEmpty();
         assertThat(resultSource.originsOf(conversation.id() + 1000, dad.id(), keys)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인 결과는 승인을 청한 실행을 함께 넘겨, 처음 전할 때와 다시 전할 때 모두 그 실행의 AI 계정을 따르게 한다")
+    void carriesRequestingExecution() {
+        String key = action("SUCCEEDED", null, null, conversation.id()).toString();
+
+        assertThat(resultSource.undelivered(conversation.id())).extracting(AutoTurnResult::followedExecutionId).containsExactly(root.id());
+        assertThat(resultSource.resultsFor(conversation.id(), dad.id(), List.of(key))).extracting(AutoTurnResult::followedExecutionId)
+            .containsExactly(root.id());
     }
 
 

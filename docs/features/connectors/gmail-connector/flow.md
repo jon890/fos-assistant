@@ -52,8 +52,9 @@ flowchart TD
 
 ## 멈춤과 실패
 
-- 외부 호출은 호출마다 15초 제한이고 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있기 때문이다.
-- 휴지통 이동과 되살리기는 승인 카드 없이 실행하고, 도구가 받은 제목이 실제 메일과 다르면 아무 메일도 바꾸지 않는다. 영구 삭제와 스팸 처리는 서버 코드가 거절한다.
+- 외부 호출은 호출마다 15초(파일 보내기는 40초) 제한이고, 도구 하나의 읽기를 모두 합친 상한이 따로 있다. 읽다가 이 상한에 닿으면 아무것도 바꾸지 않고 `GMAIL_UNAVAILABLE` 로 끝난다. 보낸 쓰기는 이 상한으로 끊지 않는다. 값은 [Gmail 의 읽기 상한](../connector-base/design.md#gmail-의-읽기-상한) 이 갖는다.
+- 일시 실패한 읽기만 남은 시간 안에서 한 번 더 부르고 쓰기는 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있기 때문이다.
+- 고른 메일의 라벨 바꾸기, 휴지통 이동과 되살리기는 승인 카드 없이 실행하고, 도구가 받은 제목이 실제 메일과 다르면 아무 메일도 바꾸지 않는다. 영구 삭제와 스팸 처리는 서버 코드가 거절한다.
 - 고른 메일을 휴지통에 옮길 때 별표 메일이 섞였고 `include_starred` 가 `true` 가 아니면 아무것도 옮기지 않고 `GMAIL_NOT_MOVED` 로 끝난다. `reason: "starred"` 와 별표 메일의 수, 제목을 함께 주어 비서가 사용자에게 지울지 묻는다. 성공으로 답하면 작업 기록에 옮긴 것으로 남는다.
 - 검색식으로 휴지통에 옮기다 중간 묶음이 실패하면 거기서 멈추고, 옮긴 수와 모르는 수, 옮기지 않은 수를 나눠 돌려준다. 옮긴 것이 하나도 확인되지 않았으면 `GMAIL_WRITE_UNKNOWN` 으로 끝난다.
 - 보내기 밖의 쓰기를 보낸 뒤 답을 받지 못하면 `GMAIL_WRITE_UNKNOWN` 으로 끝난다. 실패가 아니라 됐는지 모르는 것으로 기록되고 다시 부르지 않는다.
@@ -102,7 +103,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `get_thread` | `READ` | 없음 | | | 스레드의 메일을 차례로 읽는다 |
 | `read_attachment` | `READ` | 없음 | | | 메일에 붙은 파일 하나의 글을 읽는다 |
 | `create_draft` | `WRITE` | 필요 | 줄 수 있다 | 초안 만들기 | 초안함에 초안을 만든다. 보내지 않는다 |
-| `modify_labels` | `WRITE` | 필요 | 닫았다 | 라벨 바꾸기 | 메일 하나에 라벨을 더하고 뗀다. 보관과 읽음 처리가 여기 든다 |
+| `modify_labels` | `WRITE` | 필요 | 닫았다 | 라벨 바꾸기 | 고른 메일 최대 25통에 라벨을 더하고 뗀다. 보관과 읽음 처리가 여기 든다 |
 | `create_label` | `WRITE` | 필요 | 줄 수 있다 | 라벨 만들기 | 사용자 라벨을 만든다 |
 | `update_label` | `WRITE` | 필요 | 줄 수 있다 | 라벨 설정 바꾸기 | 사용자 라벨의 이름과 색만 바꾼다 |
 | `create_filter` | `WRITE` | 필요 | 닫았다 | 필터 만들기 | 앞으로 오는 메일의 자동 분류를 저장한다 |
@@ -127,7 +128,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 - 보내기와 답장은 계정 밖의 사람에게 나간다. `outbound: true` 와 `"grant": false` 로 선언해 작업 기록에 "보내기" 로 남긴다([밖으로 보내는 도구 규칙](../connector-policy/README.md#정한-규칙)).
 - 휴지통 옮기기와 되살리기는 메일을 받은편지함에서 없애므로 라벨 바꾸기처럼 상시 허락을 닫았다. 휴지통의 메일은 Gmail 이 30일 뒤 지우므로 그 전에는 되살릴 수 있다([정한 규칙](README.md#정한-규칙)).
 - 영구 삭제와 스팸 처리는 도구가 없다. 선언에 없는 도구는 거절된다.
-- 쓰는 도구가 받는 메일, 라벨, 필터의 id 는 `identifiers` 로 선언했다. 필터 id 처럼 긴 영숫자라도 승인 카드에 그대로 보이고 승인할 수 있다([식별자 인자 규칙](../connector-policy/README.md#정한-규칙)). `create_draft` 의 `reply_to_message_id`, `modify_labels` 와 `reply_to_message` 의 `message_id`, `trash_messages` 와 `restore_messages` 의 `message_ids`, `update_label` 의 `label`, `delete_filter` 의 `filter_id` 다. 라벨 이름을 쉼표로 이어 받는 `add_labels` 와 `remove_labels` 는 식별자 모양이 아니라 선언하지 않았다.
+- 쓰는 도구가 받는 메일, 라벨, 필터의 id 는 `identifiers` 로 선언했다. 필터 id 처럼 긴 영숫자라도 승인 카드에 그대로 보이고 승인할 수 있다([식별자 인자 규칙](../connector-policy/README.md#정한-규칙)). `create_draft` 의 `reply_to_message_id`, `reply_to_message` 의 `message_id`, `modify_labels` 와 `trash_messages`, `restore_messages` 의 `message_ids`, `update_label` 의 `label`, `delete_filter` 의 `filter_id` 다. 라벨 이름을 쉼표로 이어 받는 `add_labels` 와 `remove_labels` 는 식별자 모양이 아니라 선언하지 않았다.
 
 ### 도구의 인자와 결과
 
@@ -140,7 +141,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `get_thread` | `thread_id` | `{id, messages: [get_message 와 같은 모양], messages_truncated}` |
 | `read_attachment` | `message_id`, `attachment_index`(기본 1), `start_page`(기본 1), `start_char`(기본 0) | 아래 「첨부 읽기」 |
 | `create_draft` | `to`, `subject`, `body`, `cc`, `bcc`, `reply_to_message_id` | `{draft_id, message_id, thread_id}` |
-| `modify_labels` | `message_id`, `add_labels`, `remove_labels` | `{id, labels}` |
+| `modify_labels` | `message_ids`, `subjects`(`trash_messages` 와 같은 모양), `add_labels`, `remove_labels` | `{count, message_ids}` |
 | `create_label` | `name`, `text_color`, `background_color`, `label_list_visibility`, `message_list_visibility` | 만든 라벨 |
 | `update_label` | `label`(번호나 이름), `name`, `text_color`, `background_color` | 바뀐 라벨 |
 | `list_filters` | 없음 | `{filters: [...]}` |
@@ -167,7 +168,7 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
   - `include_starred` 는 사용자가 그 메일을 콕 집어 지우라고 했거나, 별표가 있다고 알린 뒤 지우라고 답했을 때만 `true` 다. "광고 메일 다 지워 줘" 처럼 묶어서 말한 것은 해당하지 않는다.
   - 중요 표시(`IMPORTANT`)는 Gmail 이 저절로 붙이기도 하므로 여기서는 막지 않는다.
   - 26통 이상을 처음부터 이 도구로 나눠 옮기지 않는다. `trash_messages_by_query` 가 뺀 메일은 알린 뒤 사용자가 지우라고 답했을 때만 이 도구로 옮기고, 26통 이상이면 25통씩 나눠 부른다.
-- **`trash_messages` 와, `batch_hash` 없이 부른 `restore_messages` 는 `subjects` 의 각 줄을 그 메일의 실제 제목(검색 결과의 `subject` 와 같은 값)과 대조한다.** 줄 수가 메일 수와 다르거나, 같은 메일 ID 가 두 번 있거나, 하나라도 제목이 다르면 아무 메일도 바꾸지 않고 `GMAIL_INVALID_INPUT` 이다. 모델이 말한 제목과 다른 메일이 옮겨지지 않게 한다. 맞으면 `batchModify` 한 요청으로 `TRASH` 라벨만 붙이거나 떼어 일부만 옮겨진 채 끝나지 않는다
+- **`modify_labels` 와 `trash_messages`, `batch_hash` 없이 부른 `restore_messages` 는 `subjects` 의 각 줄을 그 메일의 실제 제목(검색 결과의 `subject` 와 같은 값)과 대조한다.** 줄 수가 메일 수와 다르거나, 같은 메일 ID 가 두 번 있거나, 하나라도 제목이 다르면 아무 메일도 바꾸지 않고 `GMAIL_INVALID_INPUT` 이다. 모델이 말한 제목과 다른 메일이 바뀌지 않게 한다. 맞으면 `batchModify` 한 요청으로 바꿔 일부만 바뀐 채 끝나지 않는다. 휴지통 도구는 이때 `TRASH` 라벨만 붙이거나 뗀다. 대조와 상한, 이 요청은 세 도구가 `src/message-targets.ts` 를 함께 쓴다
 - `reply_to_message` 는 받는 사람과 제목을 원래 메일에서 채우지 않는다. 인자로 받은 그대로 보낸다. 승인한 것과 보낸 것이 같아야 하기 때문이다. 서버는 원래 메일의 스레드와 `Message-ID` 를 읽어 `In-Reply-To` 와 `References` 머리만 채운다
 - `create_draft` 의 `reply_to_message_id` 를 주면 그 메일의 스레드에 답장 초안을 만든다
 - 본문은 글(`text/plain`)로만 보낸다. 첨부를 붙이는 인자는 없다
@@ -222,13 +223,13 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_NOT_MOVED` | `invalid_input` | `recheck`, 세부 `starred_count`, `matched_count` | `trash_messages` 에 별표 메일이 섞였거나 `trash_messages_by_query` 가 옮기지 않고 멈췄다. 아무 메일도 옮기지 않았고 까닭은 `reason` 이다 |
 | `GMAIL_WRITE_UNKNOWN` | `outcome_unknown` | | 초안, 라벨, 필터, 휴지통, 되살리기의 쓰는 요청을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 됐는지 모른다. 토큰을 받거나 대상을 읽다 끝난 실패는 `GMAIL_UNAVAILABLE` 이다 |
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
-| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
+| `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
 오류 결과는 코드만 담는다. 대상 수 변경에는 서버가 센 `actual_count` 도 담는다.
 승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, `actual_count` 가 에이전트에 닿는다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
 Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않는다.
 도구 인자는 모두 문자열이다. 숫자나 객체를 보내면 MCP SDK 가 서버 처리 전에 타입 오류로 거절한다. 이 오류는 JSON 결과가 아니어서 현재 공통 승인 경로에서 `unavailable` 로 보일 수 있다. 이 경우 연결 재시도보다 인자 타입을 먼저 확인한다.
-외부 호출의 제한 시간은 호출마다 15초다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 어느 호출도 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
+외부 호출의 제한 시간은 호출마다 15초(파일 보내기는 40초)이고, 도구마다의 읽기 상한은 [Gmail 의 읽기 상한](../connector-base/design.md#gmail-의-읽기-상한) 이 갖는다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 일시 실패한 읽기만 한 번 더 부르고 쓰기는 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
 
 ## scope 와 휴지통
 

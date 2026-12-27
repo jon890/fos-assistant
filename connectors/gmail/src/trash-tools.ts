@@ -1,14 +1,18 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ADDRESS } from "./constants.ts";
+import { ADDRESS, TRASH_BY_QUERY_READ_LIMIT_MS } from "./constants.ts";
 import { GmailError, id, logFailure, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "../../core/connector/define.ts";
-import { header, labels } from "./message.ts";
+import { header } from "./message.ts";
+import {
+  changeLabels,
+  confirmedTargets,
+  type LabelChange,
+  oneLine,
+  targetSchema,
+} from "./message-targets.ts";
 import { collectMessageIds, QUERY_MAX_MESSAGES } from "./query-targets.ts";
-
-/** 한 번에 옮기는 메일 수의 상한이다. 검색 한 쪽(`search_messages` 의 최대 25건)과 같다. */
-export const TRASH_MAX_MESSAGES = 25;
 
 /** 많은 메일을 옮길 때 Gmail 요청 하나에 담는 수다. 중간에 실패해도 앞 묶음이 옮겨진 것은 확실히 안다. */
 const MOVE_BATCH_SIZE = 100;
@@ -20,17 +24,8 @@ const LABEL_SCAN_MAX = 5_000;
 const SAMPLE_SUBJECTS = 5;
 const SENDERS_MAX = 30;
 
-interface LabelChange {
-  addLabelIds: string[];
-  removeLabelIds: string[];
-}
 const TO_TRASH: LabelChange = { addLabelIds: ["TRASH"], removeLabelIds: [] };
 const FROM_TRASH: LabelChange = { addLabelIds: [], removeLabelIds: ["TRASH"] };
-
-const schema = {
-  message_ids: z.string().default(""),
-  subjects: z.string().default(""),
-};
 
 /**
  * 번호 묶음의 짧은 해시다. 모델이 많은 번호를 옮겨 적다 하나라도 틀리면 값이 달라진다. 순서는 보지 않는다.
@@ -52,52 +47,6 @@ function refused(error: unknown) {
 /** 옮기라는 호출이 아무 메일도 옮기지 않고 멈췄다. 성공으로 답하면 한 일 기록에 옮긴 것으로 남는다. 까닭과 다음에 볼 값은 오류에 함께 준다. */
 function notMoved(reason: string, fields: Record<string, unknown>) {
   return new GmailError("GMAIL_NOT_MOVED", { reason, ...fields });
-}
-
-/** 줄바꿈과 이어진 공백을 공백 하나로 바꾸고 앞뒤 공백을 뗀다. */
-function oneLine(text: string) {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-/**
- * 모델이 넘긴 대상과 실제 메일이 같은지 확인한다.
- * `message_ids` 는 쉼표로, `subjects` 는 줄로 나눈 같은 순서의 목록이다. 제목은 검색 결과의 `subject` 와 글자까지 같아야 한다.
- * 제목 안의 줄바꿈과 이어진 공백은 양쪽 모두 공백 하나로 본다. 줄바꿈이 섞인 제목은 한 줄로 적어야 목록 한 칸이 된다.
- * 하나라도 다르면 아무 메일도 바꾸지 않는다. 모델이 번호를 잘못 골라 다른 메일이 옮겨지지 않게 하려는 것이다.
- * 읽는 김에 별표가 붙은 메일의 제목도 모아 돌려준다.
- */
-async function confirmedTargets(
-  gmail: Gmail,
-  input: { message_ids: string; subjects: string },
-  accessToken: string,
-) {
-  const ids = strings(input.message_ids).map(id);
-  const subjects = input.subjects.split("\n").map(oneLine);
-  if (
-    !ids.length ||
-    ids.length > TRASH_MAX_MESSAGES ||
-    new Set(ids).size !== ids.length ||
-    subjects.length !== ids.length
-  )
-    throw new GmailError("GMAIL_INVALID_INPUT");
-  const starred: string[] = [];
-  for (const [index, messageId] of ids.entries()) {
-    const value = await gmail.api(
-      `/messages/${messageId}`,
-      "GET",
-      new URLSearchParams([
-        ["format", "metadata"],
-        ["metadataHeaders", "Subject"],
-      ]),
-      undefined,
-      accessToken,
-    );
-    const subject = oneLine(header(value?.payload, "subject"));
-    if (subject !== subjects[index])
-      throw new GmailError("GMAIL_INVALID_INPUT");
-    if (labels(value).includes("STARRED")) starred.push(subject);
-  }
-  return { ids, starred };
 }
 
 /**
@@ -248,6 +197,7 @@ async function trashByQuery(
     !/^(?:0|[1-9][0-9]{0,5})$/.test(input.expected_count)
   )
     throw new GmailError("GMAIL_INVALID_INPUT");
+  gmail.limitReads(TRASH_BY_QUERY_READ_LIMIT_MS);
   // 이미 휴지통이나 스팸에 있는 메일은 묶음을 되살릴 때 섞이지 않게 처음부터 세지 않는다.
   const query = `(${input.query}) -in:trash -in:spam`;
   const expected = Number(input.expected_count);
@@ -375,25 +325,9 @@ async function restoreBatch(
  * 영구 삭제와 스팸 처리 도구는 두지 않는다(connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md).
  */
 export function registerTrashTools(register: RegisterTool<Gmail>) {
-  // batchModify 는 한 요청이라 일부만 옮겨진 채 끝나지 않는다.
-  const move = async (
-    gmail: Gmail,
-    ids: string[],
-    change: LabelChange,
-    accessToken: string,
-  ) => {
-    await gmail.api(
-      "/messages/batchModify",
-      "POST",
-      undefined,
-      { ids, ...change },
-      accessToken,
-    );
-    return { count: ids.length, message_ids: ids };
-  };
   register(
     "trash_messages",
-    { ...schema, include_starred: z.string().default("") },
+    { ...targetSchema, include_starred: z.string().default("") },
     async (input, gmail) => {
       const accessToken = await gmail.token();
       const { ids, starred } = await confirmedTargets(
@@ -410,7 +344,7 @@ export function registerTrashTools(register: RegisterTool<Gmail>) {
         });
       return {
         moved: true,
-        ...(await move(gmail, ids, TO_TRASH, accessToken)),
+        ...(await changeLabels(gmail, ids, TO_TRASH, accessToken)),
       };
     },
   );
@@ -424,7 +358,7 @@ export function registerTrashTools(register: RegisterTool<Gmail>) {
   );
   register(
     "restore_messages",
-    { ...schema, batch_hash: z.string().default("") },
+    { ...targetSchema, batch_hash: z.string().default("") },
     async (input, gmail) => {
       if (input.batch_hash) {
         if (input.subjects) throw new GmailError("GMAIL_INVALID_INPUT");
@@ -432,7 +366,7 @@ export function registerTrashTools(register: RegisterTool<Gmail>) {
       }
       const accessToken = await gmail.token();
       const { ids } = await confirmedTargets(gmail, input, accessToken);
-      return move(gmail, ids, FROM_TRASH, accessToken);
+      return changeLabels(gmail, ids, FROM_TRASH, accessToken);
     },
   );
 }

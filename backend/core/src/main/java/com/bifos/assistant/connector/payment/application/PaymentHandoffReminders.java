@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.connector.action.application.HandoffOpenings;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -12,7 +13,6 @@ import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.notification.domain.NoticeBody;
 import java.time.Clock;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
