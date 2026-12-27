@@ -317,3 +317,59 @@ for (const [name, stop, failure, complete] of [
     expect(lifecycles["3"]).toBe("active");
   });
 }
+
+test("네이버는 처음 상세가 차단된 공고와 뒤 공고를 모두 목록 근거로 저장한다", async () => {
+  const detailIds: Array<string | null> = [];
+  const { result, lifecycles } = await collectAndSave(
+    naverCareersAdapter,
+    (url) => {
+      if (url.includes("loadJobList")) {
+        return Response.json({
+          result: "Y",
+          totalSize: 3,
+          list: [1, 2, 3].map((annoId) => ({
+            annoId,
+            annoSubject: "백엔드 개발자",
+          })),
+        });
+      }
+      const id = new URL(url).searchParams.get("annoId");
+      detailIds.push(id);
+      return id === "1"
+        ? new Response("<main>Java 주문 서비스 개발 담당</main>")
+        : new Response(null, { status: 403 });
+    },
+    ["4"],
+  );
+  expect(lifecycles).toEqual({
+    "1": "active",
+    "2": "active",
+    "3": "active",
+    "4": "active",
+  });
+  expect(detailIds).toEqual(["1", "2"]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    listComplete: false,
+    failedCount: 1,
+  });
+  expect(result.postings).toMatchObject([
+    {
+      identityHash: "naver-careers:1",
+      discoveryMode: "official-detail",
+      mainTasks: "Java 주문 서비스 개발 담당",
+    },
+    {
+      identityHash: "naver-careers:2",
+      discoveryMode: "official-listing",
+      activeEvidence: "NAVER Careers 공식 목록에서 공고를 확인했다",
+      mainTasks: "",
+    },
+    {
+      identityHash: "naver-careers:3",
+      discoveryMode: "official-listing",
+      activeEvidence: "NAVER Careers 공식 목록에서 공고를 확인했다",
+      mainTasks: "",
+    },
+  ]);
+});

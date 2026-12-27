@@ -131,11 +131,12 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-function postingFromDetail(
+function postingFromAnnouncement(
   item: { id: string; title: string },
-  text: string,
+  body: string | undefined,
 ): Posting | null {
   const title = item.title;
+  const text = body ?? "";
   const fullText = `${title} ${text}`;
   if (!title) return null;
   if (isContractRole(title)) return null;
@@ -149,7 +150,7 @@ function postingFromDetail(
   const url = `${HOST}/rcrt/view.do?annoId=${item.id}&lang=ko`;
   return {
     source: "naver-careers",
-    discoveryMode: "official-detail",
+    discoveryMode: body === undefined ? "official-listing" : "official-detail",
     company: "NAVER",
     title,
     url,
@@ -157,7 +158,9 @@ function postingFromDetail(
     linkType: "direct_posting",
     postingStatus: "open",
     activeEvidence:
-      "NAVER Careers list page renders this announcement and detail page is public",
+      body === undefined
+        ? "NAVER Careers 공식 목록에서 공고를 확인했다"
+        : "NAVER Careers list page renders this announcement and detail page is public",
     openedAt: "",
     ...closeWindow(""),
     category: "Tech",
@@ -228,24 +231,21 @@ export const naverCareersAdapter: SourceAdapter = {
       const url = `${HOST}/rcrt/view.do?annoId=${item.id}&lang=ko`;
       try {
         // 차단되면 같은 사이트를 다시 부르지 않고 목록 제목 근거만 남긴다.
-        if (blocked) {
-          const posting = postingFromDetail(item, "");
-          if (posting) postings.push(posting);
-          else skippedCount++;
-          continue;
-        }
-        const detail = await fetchHtml(url);
-        if (!detail.ok) {
+        const detail = blocked ? undefined : await fetchHtml(url);
+        if (detail && !detail.ok) {
           blocked = accessDenied(detail.status);
           failedCount++;
           errors.push(`naver-careers detail ${item.id}: HTTP ${detail.status}`);
-          continue;
+          if (!blocked) continue;
         }
-        const body = htmlText(detail.text);
-        const posting = postingFromDetail(item, body);
+        const body = detail?.ok ? htmlText(detail.text) : undefined;
+        const posting = postingFromAnnouncement(item, body);
         if (posting) postings.push(posting);
         else {
-          const reason = missingCareerEvidence(body, item.title);
+          const reason =
+            body === undefined
+              ? undefined
+              : missingCareerEvidence(body, item.title);
           if (reason) throw new Error(`공고 ${item.id}: ${reason}`);
           skippedCount++;
         }
