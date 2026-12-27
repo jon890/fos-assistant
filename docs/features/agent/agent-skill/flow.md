@@ -309,6 +309,8 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | `wait_seconds` 를 줬는데 살펴보기 트리가 아니거나 이 서버가 돌리지 않는 실행이다 | 기다리지 않는다 |
 | `agent_stop` 이 도는 실행에 온다 | 중지 표시를 켜고 Hermes 에 중지를 보낸다. run 번호가 붙기 전이면 붙는 자리에서 보낸다. 정한 시간 안에 `CANCELLED` 가 적히지 않으면 `RUNNING` 과 `stop_requested: true` 다 |
 | `agent_stop` 이 이 서버가 돌리지 않는 `RUNNING` 위임 실행에 온다(서버가 다시 떠 끊긴 실행) | run 번호가 있으면 중지만 보내고 기다리지 않는다. 그 줄은 기동 정리가 끝낸다 |
+| `agent_stop` 이 결제를 보내고 결과를 기다리는 하위 작업에 온다 | 멈추지 않는다. `subtask_id` 와 `work_id` 는 `PAYMENT_SENT`, `execution_id` 는 실행의 상태와 까닭(`note`)이다. 하위 작업이나 실행이 이미 끝났어도 같다 |
+| `agent_stop` 의 `execution_id` 가 하위 작업의 지금 실행이다 | `subtask_id` 로 부른 것과 같게 그 하위 작업을 멈춘다. 하위 작업이 다시 맡긴 실행이면 그 실행만 멈춘다 |
 | `agent_stop` 이 끝난 실행에 오거나 멈추기와 끝나기가 겹친다 | 먼저 적힌 쪽이 남고 끝난 상태를 그대로 돌려준다. 멈춘 실행이 그때까지 받은 답은 `CANCELLED` 와 같은 저장에서 적는다 |
 | 멈춘 실행이 다시 맡긴 실행이 있다 | 그 실행은 멈추지 않는다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
 | 사용자가 그 turn 을 중지한다 | turn 이 도는 동안 맡긴 자식은 run 번호가 붙을 때 그 turn 에 붙어 함께 멈춘다. turn 이 끝난 뒤 맡긴 자식은 `agent_stop` 으로만 멈춘다. 자식은 Hermes 가 turn 의 중지를 받아 확정된 뒤에만 `CANCELLED` 로 적힌다 |
