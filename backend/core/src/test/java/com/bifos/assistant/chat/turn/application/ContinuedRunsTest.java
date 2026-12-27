@@ -6,8 +6,15 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.Followed;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.PlanEdit;
+import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.time.Instant;
@@ -29,7 +36,8 @@ class ContinuedRunsTest {
     private final TurnQuestions questions = mock(TurnQuestions.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private final TypedMessages typed = mock(TypedMessages.class);
-    private final ContinuedRuns runs = new ContinuedRuns(executionQuestions, messages, executions, questions, typed);
+    private final PendingMessageStore pending = mock(PendingMessageStore.class);
+    private final ContinuedRuns runs = new ContinuedRuns(executionQuestions, messages, executions, questions, typed, pending);
 
 
     private void run(Long id, Long root, Long userId, Long... before) {
@@ -122,5 +130,32 @@ class ContinuedRunsTest {
         assertThat(requests(3L)).isEmpty();
         assertThat(requests(4L)).isEmpty();
         assertThat(requests(null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다음 차례를 기다리는 글 가운데 사용자가 직접 쓴 것만 보낸 순서로 준다. 카드가 만든 글과 서버가 넣은 글은 넣지 않는다")
+    void waitingKeepsOnlyTyped() {
+        when(pending.read(ROOM)).thenReturn(new PendingMessages(false, List.of(
+            waiting(1L, "어디까지 했어?", TextSource.PERSON, Followed.NONE),
+            waiting(2L, "카드 글", TextSource.CARD, Followed.NONE),
+            waiting(3L, "서버 글", TextSource.PERSON, new Followed(null, true, false)),
+            waiting(4L, "그만해", TextSource.PERSON, Followed.NONE))));
+
+        assertThat(runs.waiting(ROOM)).containsExactly("어디까지 했어?", "그만해");
+    }
+
+
+    @Test
+    @DisplayName("대기 줄이 깨져 읽지 못해도 이어 가기를 막지 않고 기다리는 글이 없는 것으로 본다")
+    void unreadableWaitingIsEmpty() {
+        when(pending.read(ROOM)).thenThrow(new UnreadablePendingMessagesException("broken"));
+
+        assertThat(runs.waiting(ROOM)).isEmpty();
+    }
+
+
+    private static PendingMessage waiting(Long id, String text, TextSource source, Followed followed) {
+        return new PendingMessage(id, text, OPENED, null, false, null, null, null, null, null, PlanEdit.NONE, false, false, source, null, false, followed);
     }
 }

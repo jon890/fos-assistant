@@ -8,13 +8,18 @@ import java.util.Objects;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
+import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +27,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>번호는 화면이 보낸 값일 수 있다. 같은 사용자의 같은 대화인지는 부르는 쪽이 본다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class ContinuedRuns {
@@ -31,6 +37,7 @@ public class ContinuedRuns {
     private final AgentExecutionRepository executions;
     private final TurnQuestions asked;
     private final TypedMessages typed;
+    private final PendingMessageStore pending;
 
 
     /** 카드 글이 연 실행이면 그 글에 적힌 실행들이고, 질문 없이 이어 갔거나 카드에서 그만둔 뒤의 마무리 답을 쓰는 실행이면 저장해 둔 앞 실행이다. 이어 간 실행이 아니면 비어 있다. */
@@ -61,6 +68,22 @@ public class ContinuedRuns {
             .filter(message -> start.isEmpty() || !Objects.equals(message.id(), start.get().id()))
             .forEach(message -> requests.add(String.join("\n", message.typed())));
         return requests;
+    }
+
+
+    /**
+     * 사용자가 직접 썼지만 다음 차례를 기다리느라 아직 답하지 않은 글이다. 보낸 순서다. 카드를 마친 뒤의 이어 가기는 이 글보다 먼저 열리므로, 그만두라는 글을 놓치지 않게 함께 준다.
+     * 대기 줄이 깨져 읽지 못하면 비어 있다.
+     */
+    public List<String> waiting(Long conversationId) {
+        try {
+            return pending.read(conversationId).items().stream()
+                .filter(item -> item.source() == TextSource.PERSON && !item.followed().serverAdded())
+                .map(PendingMessage::content).toList();
+        } catch (UnreadablePendingMessagesException ex) {
+            log.warn("대기 줄을 읽지 못해 기다리는 글 없이 이어 간다 conversationId={}", conversationId, ex);
+            return List.of();
+        }
     }
 
 
