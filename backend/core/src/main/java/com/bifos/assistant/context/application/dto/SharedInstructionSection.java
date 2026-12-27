@@ -12,6 +12,7 @@ import java.util.List;
  * @param baseDefault 마지막 저장 때의 기본값. 고치지 않은 절이면 null 이다
  * @param lastSavedAt 마지막 버전의 시각. 기본값으로 되돌린 버전도 센다. 버전이 없으면 null 이다
  * @param qualityBundles 그 절과 짝인 품질 묶음 id. 없으면 빈 목록이다
+ * @param installationWide 글이 설치 전체에 하나라 저장하면 모든 그룹에 적용되는 절인가. 거짓이면 저장한 그룹에만 적용된다
  * @param versions 새것부터의 이력. 목록 읽기에서는 비어 있다
  */
 public record SharedInstructionSection(
@@ -28,5 +29,6 @@ public record SharedInstructionSection(
     Instant lastSavedAt,
     String lastReason,
     List<String> qualityBundles,
+    boolean installationWide,
     List<SharedInstructionVersion> versions) {
 }

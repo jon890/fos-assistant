@@ -70,7 +70,7 @@ flowchart TD
 
 - 절 key 는 `summary`, 제목은 `할 수 있는 일` 이고 `PLAYBOOK.md` 의 첫 절로 둔다. `PlaybookFormat` 에 `TERMS` 와 나란히 `SUMMARY` 상수를 둔다. 형식 검사(`PlaybookFormat.parse`)는 지금 그대로 이 절을 받는다. 지금 공용 파일과 배포한 초기 파일에 `{#summary}` 절은 없다
 - 본문은 사용자에게 보이는 해요체 Markdown 이다. 한두 문장이나 짧은 목록 하나로 쓴다
-- 비서가 읽는 작업 지식에서는 `summary` 절을 뺀다. `McpTaskKnowledgeRead`가 일반 대화에서 쓰는 `PlaybookRoutes.ordinary`는 브라우저 절이 있으면 `browser-` 절과 `terms` 절을 남기고, 브라우저 절이 없으면 기존 목록에서 `summary` 절만 뺀다. 합성 평가는 `browser-` 절만 읽는다.
+- 비서가 읽는 작업 지식에서는 `summary` 절을 뺀다. `McpTaskKnowledgeReadTool`이 일반 대화에서 쓰는 `PlaybookRoutes.ordinary`는 브라우저 절이 있으면 `browser-` 절과 `terms` 절을 남기고, 브라우저 절이 없으면 기존 목록에서 `summary` 절만 뺀다. 합성 평가는 `browser-` 절만 읽는다.
 
 ### 사이트와 작업 지식의 대응
 
@@ -152,7 +152,7 @@ SavedLoginSafetyLine:
 
 | id | 보이는 줄 | 글 | 근거 |
 | --- | --- | --- | --- |
-| `CREDENTIALS_SEALED` | 로그인 줄 가운데 아이디와 비밀번호가 저장된 줄 | 아이디와 비밀번호는 암호화해 보관하고, 비서에게는 그 값을 보여 주지도 건네지도 않아요 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 결정 표("감싸기", "넣는 곳": 모델, Hermes, 플러그인에 값을 건네지 않는다). `SavedLogins` 와 `SavedLoginFill` 이 칸에 넣는다. 스펙이 말한 "플러그인" 은 플러그인을 없앤 뒤에도 맞도록 "비서" 로 묶었다. 저장한 비밀번호를 넣는 주체를 브라우저 컨테이너 안 서비스로 옮기는 개정([ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md))이 구현돼도 비서가 값을 받지 않는 사실은 같아 이 글은 맞다 |
+| `CREDENTIALS_SEALED` | 로그인 줄 가운데 아이디와 비밀번호가 저장된 줄 | 아이디와 비밀번호는 암호화해 보관하고, 비서에게는 그 값을 보여 주지도 건네지도 않아요 | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 결정 표("감싸기", "넣는 곳": 모델, Hermes, 플러그인에 값을 건네지 않는다). `SavedLogins` 와 `SavedLoginFill` 이 칸에 넣는다. 스펙이 말한 "플러그인" 은 플러그인을 없앤 뒤에도 맞도록 "비서" 로 묶었다. 저장한 비밀번호를 넣는 주체를 브라우저 컨테이너 안 서비스로 옮기는 개정([ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md))이 구현돼도 비서가 값을 받지 않는 사실은 같아 이 글은 맞다 |
 | `PAYMENT` | 모든 로그인 줄 | 지금: 구매는 비서가 주문서까지 준비하고 그 탭을 넘겨 직접 결제해요. 결제, 송금, 충전, 증권 주문 단추는 비서가 누르지 않고 탭을 넘겨 직접 눌러요 | 구매 흐름 설계의 [구현 크기와 배포 순서](../purchase-flow/design.md#구현-크기와-배포-순서)(전환 전에는 주문서에서 `ORDER_SHEET` 로 넘긴다, `AgentExecution.LAST_CHOICE_INTAKE` 가 거짓), [브라우저 조작 흐름](../../browser/agent-browser/flow.md#사람-몫-자동-멈춤)의 "사람 몫 자동 멈춤"(누르는 순간 돈이 나가는 단추는 모델이 판단해 넘기기 카드로 넘긴다. 서버는 단추 이름으로 판정하지 않고 결제 화면과 결제 주소로 막는다), [돈이 나가는 일만 승인하는 규칙](../connector-policy/README.md#돈이-나가는-일만-승인한다). 그 밖의 쓰기는 카드 없이 실행하므로 "승인을 받아요" 라고 쓰지 않는다. DECISION5 |
 | `PAYMENT`(전환 뒤) | 모든 로그인 줄 | 마지막 선택에서 구매를 맡긴 주문만 비서가 결제 단추까지 눌러요. 결제 비밀번호, 보안 키패드, 결제 앱 승인은 탭을 넘겨 직접 해요 | [ADR-20261214 / purchase-last-choice](../../../adr/ADR-20261214-purchase-last-choice.md). 아래 "결제 줄을 바꾸는 때" 를 따른다 |
 | `COOKIES_IN_PROFILE` | 모든 로그인 줄 | 로그인 상태는 나만 쓰는 브라우저에 남아요 | [사용자별 실행 경계](../../../code-architecture.md#사용자별-실행-경계)의 `내 브라우저` 중계 줄(사용자마다 브라우저 컨테이너와 프로필 디렉터리가 따로다) |
@@ -207,7 +207,7 @@ SavedLoginSafetyLine:
 
 ### 로컬 실제 검증
 
-[로컬 실제 검증 스택](../../../../infra/local/README.md)에 실제 Control Plane 과 실제 Chromium(`browser-image`)을 띄우고, 실제 사이트에 사용자 본인 계정으로 로그인해 저장한 로그인을 만든다. 가짜 사이트를 쓰지 않는다. 로그인 값과 2차 인증은 사람이 하는 단계라 그때 멈추고 코디네이터에게 알린다. 요약 원고는 로컬 DB 에 관리자 API 로 넣는다(운영에 넣는 것은 위 절차다).
+[로컬 실제 검증 스택](../../../../infra/local/README.md)에 실제 Control Plane 과 실제 Chromium(`browser`)을 띄우고, 실제 사이트에 사용자 본인 계정으로 로그인해 저장한 로그인을 만든다. 가짜 사이트를 쓰지 않는다. 로그인 값과 2차 인증은 사람이 하는 단계라 그때 멈추고 코디네이터에게 알린다. 요약 원고는 로컬 DB 에 관리자 API 로 넣는다(운영에 넣는 것은 위 절차다).
 이 흐름에는 LLM 판단 칸과 사람에게 넘기는 칸이 없어 반복은 칸마다 한 번이다. 로그인을 저장하는 길은 이미 있는 기능이라 이 기능의 칸이 아니다.
 
 | 칸 | 실제로 하는 것 | 보는 것 |

@@ -4,7 +4,7 @@ import com.bifos.assistant.user.application.dto.PersonAccess;
 import com.bifos.assistant.user.application.dto.PersonSnapshot;
 import com.bifos.assistant.user.application.port.LastUserMessages;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

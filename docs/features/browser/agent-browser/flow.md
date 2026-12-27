@@ -6,7 +6,7 @@
 
 구매를 맡긴 탭은 [새 구매 경계](../../connectors/purchase-flow/spec.md#범위)를 따른다(스펙까지 정함, 구현 전). 아래 그림과 도구의 승인, 사람 몫 단추 판정은 개정 전 구현이다.
 
-기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../../browser-image/docs/adr/ADR-20261128-agent-browser.md) 가 갖는다.
+기능의 핵심과 문서 자리는 [README](README.md) 가, 요구와 결정은 [스펙](spec.md), 구조는 [설계](design.md), 결정의 근거는 [ADR-20261128 / agent-browser](../../../../browser/docs/adr/ADR-20261128-agent-browser.md) 가 갖는다.
 
 ```mermaid
 ---

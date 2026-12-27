@@ -130,60 +130,48 @@ function resultMessages(page: Page, title: string) {
   });
 }
 
-test("미등록 MCP 서버가 켜져 있으면 살펴보기를 막되 켜진 깨우기는 끌 수 있다 @both", async ({
+test("미등록 MCP 서버가 켜져 있으면 까닭을 알리고 살펴보기를 막되 켜진 깨우기는 끌 수 있다 @both", async ({
   page,
   hermes,
   agentCode,
   agentProfile,
 }) => {
-  await test.step("미등록 MCP 서버가 켜져 있으면 까닭을 알리고 단추를 끈다", async () => {
-    await hermes.setUnknownMcp(agentProfile);
-    await page.goto(`/agents/${agentCode}`);
+  // 미등록 서버가 켜져 있으면 깨우기를 켤 수 없어 먼저 켠다.
+  const enabled = await page.request.put(
+    `/api/agents/${agentCode}/proactive-check/schedule`,
+    { data: { enabled: true, time: "08:30" } },
+  );
+  expect(enabled.ok()).toBeTruthy();
+  await hermes.setUnknownMcp(agentProfile);
+  await page.goto(`/agents/${agentCode}`);
 
-    const check = section(page);
-    await expect(
-      check.getByRole("button", { name: "지금 살펴보기" }),
-    ).toBeDisabled();
-    await expect(
-      check
-        .getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false })
-        .first(),
-    ).toBeVisible();
-    await expect(
-      check.getByText("위 도구 절에서 꺼 주세요.", { exact: false }).first(),
-    ).toBeVisible();
-    await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
-  });
+  const check = section(page);
+  await expect(
+    check.getByRole("button", { name: "지금 살펴보기" }),
+  ).toBeDisabled();
+  await expect(
+    check
+      .getByText("도구가 켜져 있어서 살펴볼 수 없어요.", { exact: false })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    check.getByText("위 도구 절에서 꺼 주세요.", { exact: false }).first(),
+  ).toBeVisible();
+  await expect(check.getByText("점검 대화 열기")).toHaveCount(0);
 
-  await test.step("켜진 깨우기가 미등록 MCP 서버 때문에 막혀도 사용자가 끌 수 있다", async () => {
-    // 앞 조건이 켠 미등록 서버가 남아 있으면 깨우기를 켤 수 없다.
-    await hermes.setUnknownMcp();
-    const enabled = await page.request.put(
-      `/api/agents/${agentCode}/proactive-check/schedule`,
-      { data: { enabled: true, time: "08:30" } },
-    );
-    expect(enabled.ok()).toBeTruthy();
-    await hermes.setUnknownMcp(agentProfile);
-    await page.goto(`/agents/${agentCode}`);
-
-    const check = section(page);
-    await expect(
-      check.getByRole("button", { name: "지금 살펴보기" }),
-    ).toBeDisabled();
-    const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
-    await expect(toggle).toBeEnabled();
-    await toggle.click();
-    const saved = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PUT" &&
-        new URL(response.url()).pathname ===
-          `/api/agents/${agentCode}/proactive-check/schedule`,
-    );
-    await check.getByRole("button", { name: "저장" }).click();
-    expect((await saved).ok()).toBeTruthy();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-  });
+  const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      new URL(response.url()).pathname ===
+        `/api/agents/${agentCode}/proactive-check/schedule`,
+  );
+  await check.getByRole("button", { name: "저장" }).click();
+  expect((await saved).ok()).toBeTruthy();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
 });
 
 test("매일 깨우기는 시각을 저장하고 Hermes 장애 중에도 끌 수 있다", async ({
@@ -191,8 +179,6 @@ test("매일 깨우기는 시각을 저장하고 Hermes 장애 중에도 끌 수
   hermes,
   agentCode,
 }) => {
-  // 실제 시간 초과를 기다리는 장애가 있어 기본 제한보다 오래 걸린다.
-  test.setTimeout(90_000);
   await test.step("매일 깨우기는 처음에는 꺼져 있고 한국 시간으로 시각을 저장한다", async () => {
     await page.goto(`/agents/${agentCode}`);
 
@@ -235,79 +221,79 @@ test("매일 깨우기는 시각을 저장하고 Hermes 장애 중에도 끌 수
     expect(body).not.toHaveProperty("timezone");
   });
 
-  for (const outage of ["busy", "unavailable", "timeout"] as const) {
-    await test.step(`Hermes ${outage} 장애 중에도 켜진 매일 깨우기를 읽고 끌 수 있다`, async () => {
-      const enabled = await page.request.put(
-        `/api/agents/${agentCode}/proactive-check/schedule`,
-        { data: { enabled: true, time: "08:30" } },
-      );
-      expect(enabled.ok()).toBeTruthy();
+  // 붐빔, 503, 시간 초과는 화면에 같은 까닭 하나로 온다. 셋을 그 까닭으로 옮기는 것은 backend 의 HermesToolsetRequestTest 와
+  // ProactiveScheduleTransactionTest 가 본다.
+  await test.step("Hermes 장애 중에도 켜진 매일 깨우기를 읽고 끌 수 있다", async () => {
+    const enabled = await page.request.put(
+      `/api/agents/${agentCode}/proactive-check/schedule`,
+      { data: { enabled: true, time: "08:30" } },
+    );
+    expect(enabled.ok()).toBeTruthy();
 
-      await hermes.setReadinessOutage(outage);
-      await page.goto(`/agents/${agentCode}`);
+    await hermes.setReadinessOutage("unavailable");
+    await page.goto(`/agents/${agentCode}`);
 
-      const check = section(page);
-      const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
-      await expect(toggle).toHaveAttribute("aria-checked", "true", {
-        timeout: 15_000,
-      });
-      await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
-        "08:30",
-      );
-      await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(0);
-      await expect(check.getByText("한국 시간 기준")).toBeVisible();
-      await expect(
-        check.getByText(
-          "지금 준비 상태를 확인하지 못했어요. 매일 깨우기는 끌 수 있어요. 다시 켜려면 설정 화면을 새로 열어 주세요.",
-        ),
-      ).toBeVisible();
-
-      await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-checked", "false");
-      await expect(check.getByRole("button", { name: "저장" })).toBeEnabled();
-      const saved = page.waitForResponse(
-        (response) =>
-          response.request().method() === "PUT" &&
-          new URL(response.url()).pathname ===
-            `/api/agents/${agentCode}/proactive-check/schedule`,
-      );
-      await check.getByRole("button", { name: "저장" }).click();
-      const savedResponse = await saved;
-      expect(savedResponse.ok()).toBeTruthy();
-      expect(await savedResponse.json()).toMatchObject({
-        enabled: false,
-        time: "08:30",
-        schedulingAvailable: false,
-        blockers: [{ code: "READINESS_UNKNOWN" }],
-      });
-      await expect(toggle).toHaveAttribute("aria-checked", "false");
-      await expect(toggle).toBeDisabled();
-
-      const whileOutage = await page.request.get(
-        `/api/agents/${agentCode}/proactive-check/schedule`,
-      );
-      expect(whileOutage.ok()).toBeTruthy();
-      expect(await whileOutage.json()).toMatchObject({
-        enabled: false,
-        time: "08:30",
-        schedulingAvailable: false,
-        blockers: [{ code: "READINESS_UNKNOWN" }],
-      });
-
-      await hermes.setReadinessOutage(undefined);
-      const persisted = await page.request.get(
-        `/api/agents/${agentCode}/proactive-check/schedule`,
-      );
-      expect(persisted.ok()).toBeTruthy();
-      expect(await persisted.json()).toMatchObject({
-        enabled: false,
-        time: "08:30",
-      });
+    const check = section(page);
+    const toggle = check.getByRole("switch", { name: "매일 깨우기 사용" });
+    await expect(toggle).toHaveAttribute("aria-checked", "true", {
+      timeout: 15_000,
     });
-  }
+    await expect(check.getByLabel("시각", { exact: true })).toHaveValue(
+      "08:30",
+    );
+    await expect(check.getByLabel("시간대", { exact: true })).toHaveCount(0);
+    await expect(check.getByText("한국 시간 기준")).toBeVisible();
+    await expect(
+      check.getByText(
+        "지금 준비 상태를 확인하지 못했어요. 매일 깨우기는 끌 수 있어요. 다시 켜려면 설정 화면을 새로 열어 주세요.",
+      ),
+    ).toBeVisible();
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(check.getByRole("button", { name: "저장" })).toBeEnabled();
+    const saved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        new URL(response.url()).pathname ===
+          `/api/agents/${agentCode}/proactive-check/schedule`,
+    );
+    await check.getByRole("button", { name: "저장" }).click();
+    const savedResponse = await saved;
+    expect(savedResponse.ok()).toBeTruthy();
+    expect(await savedResponse.json()).toMatchObject({
+      enabled: false,
+      time: "08:30",
+      schedulingAvailable: false,
+      blockers: [{ code: "READINESS_UNKNOWN" }],
+    });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(toggle).toBeDisabled();
+
+    const whileOutage = await page.request.get(
+      `/api/agents/${agentCode}/proactive-check/schedule`,
+    );
+    expect(whileOutage.ok()).toBeTruthy();
+    expect(await whileOutage.json()).toMatchObject({
+      enabled: false,
+      time: "08:30",
+      schedulingAvailable: false,
+      blockers: [{ code: "READINESS_UNKNOWN" }],
+    });
+
+    await hermes.setReadinessOutage(undefined);
+    const persisted = await page.request.get(
+      `/api/agents/${agentCode}/proactive-check/schedule`,
+    );
+    expect(persisted.ok()).toBeTruthy();
+    expect(await persisted.json()).toMatchObject({
+      enabled: false,
+      time: "08:30",
+    });
+  });
 });
 
-test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머물고 결과는 기본 대화의 결과 메시지로 남는다", async ({
+test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머물고 결과는 반응 단추 없이 기본 대화에 남으며 다시 시작할 수 있다", async ({
   page,
   hermes,
   agentCode,
@@ -327,25 +313,8 @@ test("단추 하나로 살펴보기를 시작하면 에이전트 화면에 머�
   // 결과는 점검 자리가 아니라 기본 대화에 결과 메시지 하나로 남는다.
   await page.goto("/");
   await expect(resultMessages(page, title)).toHaveCount(1);
-
-  // 에이전트 화면에서 다시 시작할 수 있다.
-  await page.goto(`/agents/${agentCode}`);
-  await startAndAwaitEnd(page, agentCode);
-});
-
-test("기본 대화의 결과 메시지 아래에 발견 반응 단추가 없고 옛 반응 경로는 404 다", async ({
-  page,
-  hermes,
-  agentCode,
-}) => {
-  const title = await nextFinding(hermes);
-  await page.clock.install();
-  await page.goto(`/agents/${agentCode}`);
-  await startAndAwaitEnd(page, agentCode);
-
-  // 반응은 지금 화면의 제안 카드와 할 일 목록에서만 받는다.
-  await page.goto("/");
   await expect(resultMessages(page, title)).toBeVisible();
+  // 반응은 지금 화면의 제안 카드와 할 일 목록에서만 받는다.
   for (const name of ["받아들임", "나중에", "관심 없음"]) {
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
       0,
@@ -355,28 +324,20 @@ test("기본 대화의 결과 메시지 아래에 발견 반응 단추가 없고
     data: { reaction: "DISMISSED" },
   });
   expect(reaction.status(), "옛 반응 경로").toBe(404);
-});
 
-test("결과를 읽지 못한 살펴보기는 마지막 살펴보기 줄에 그 까닭을 보인다", async ({
-  page,
-  hermes,
-  agentCode,
-}) => {
-  await page.clock.install();
+  // 에이전트 화면에서 다시 시작할 수 있다. 답이 비었으면 형식 탓으로 말하지 않는다.
   await page.goto(`/agents/${agentCode}`);
-
-  // 답이 비었으면 형식 탓으로 말하지 않는다.
   await hermes.setProactiveOutput("");
   await startAndAwaitEnd(page, agentCode);
   await expect(
-    section(page).getByText(/^마지막 살펴보기.*답을 받지 못했어요/),
+    check.getByText(/^마지막 살펴보기.*답을 받지 못했어요/),
   ).toBeVisible();
 
   // 블록이 없으면 형식 문제로 알린다.
   await hermes.setProactiveOutput("블록 없이 끝난 답");
   await startAndAwaitEnd(page, agentCode);
   await expect(
-    section(page).getByText(
+    check.getByText(
       /^마지막 살펴보기.*결과 형식이 맞지 않아 정리하지 못했어요/,
     ),
   ).toBeVisible();

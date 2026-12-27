@@ -37,7 +37,12 @@ test("새 답이 와도 지난 카드는 열려 있고 답하면 인용 상자�
 
   const past = page.getByTestId("ask-card").first();
   await expect(past).toHaveAttribute("data-state", "open");
+  // 답이 도는 동안 누르면 대기 저장으로 간다. 여기서는 답장으로 가는 길을 본다.
+  await expect(stopButton(page)).toHaveCount(0);
+  const request = page.waitForRequest("**/api/chat/stream");
   await past.getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
+  const body = (await request).postDataJSON();
+  expect(body.askMessageId).toBe(body.reply.messageId);
 
   await expect(page.getByTestId("user-message").last().locator("p")).toHaveText(
     "점심: 비빔밥",
@@ -96,6 +101,60 @@ test("답이 도는 동안 지난 카드에 답하면 인용 상자가 붙은 �
 
   await hermes.releaseHeldRun();
   await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("카드의 답에는 그 카드가 든 답의 번호가 붙고 입력창에 직접 쓴 글에는 붙지 않는다 @both", async ({
+  page,
+  hermes,
+}) => {
+  type Sent = { text: string; askMessageId?: number };
+  const streamed: Sent[] = [];
+  const queued: Sent[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "POST") return;
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/chat/stream") streamed.push(request.postDataJSON());
+    else if (path.endsWith("/pending")) queued.push(request.postDataJSON());
+  });
+  await openStart(page);
+  await askWith(page, ASK_QUICK_PROBE);
+  const cards = page.getByTestId("ask-card");
+  const answers = page.getByTestId("assistant-message");
+  const pick = (card: number, label: string) =>
+    cards
+      .nth(card)
+      .getByTestId("ask-option")
+      .filter({ hasText: label })
+      .click();
+
+  await test.step("마지막 카드의 답은 답장 없이 번호만 붙는다", async () => {
+    await pick(0, "비빔밥");
+    await expect(answers).toHaveCount(2);
+    await expect(stopButton(page)).toHaveCount(0);
+    expect(streamed).toHaveLength(2);
+    expect(streamed[0]).not.toHaveProperty("askMessageId");
+    expect(streamed[1]).toMatchObject({ text: "점심: 비빔밥", reply: null });
+    expect(streamed[1].askMessageId).toBeGreaterThan(0);
+  });
+
+  await test.step("답이 도는 동안의 답은 대기 저장에 붙고, 직접 쓴 글에는 붙지 않는다", async () => {
+    await askWith(page, ASK_QUICK_PROBE);
+    await expect(cards).toHaveCount(2);
+    await hermes.holdNextRun();
+    await sendText(page, "다른 일도 맡길게");
+    await hermes.waitForHeldRun();
+    await expect(stopButton(page)).toBeEnabled();
+    await pick(1, "김치찌개");
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+    await sendText(page, "점심: 김치찌개");
+    await expect.poll(() => queued.length).toBe(2);
+    expect(queued[0]).toMatchObject({ text: "점심: 김치찌개" });
+    expect(queued[0].askMessageId).toBeGreaterThan(streamed[1].askMessageId!);
+    expect(queued[1]).not.toHaveProperty("askMessageId");
+    expect(streamed.at(-1)).not.toHaveProperty("askMessageId");
+    await hermes.releaseHeldRun();
+    await expect(stopButton(page)).toHaveCount(0, { timeout: 30_000 });
+  });
 });
 
 test("답이 저장된 지 하루가 지난 카드는 흐려지고 닫힌 까닭을 보인다", async ({

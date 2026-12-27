@@ -17,7 +17,7 @@ import com.bifos.assistant.chat.turn.application.dto.SteerView;
 import com.bifos.assistant.chat.turn.application.port.TurnSteerLedger;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.RunningDelegationQueries;
+import com.bifos.assistant.usage.execution.infra.repository.RunningDelegationQueries;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import java.time.Clock;
 import java.util.ArrayList;

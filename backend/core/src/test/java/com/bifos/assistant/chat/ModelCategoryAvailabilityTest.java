@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
-import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
+import com.bifos.assistant.hermes.infra.client.ProfileModelDefaultsClient;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;

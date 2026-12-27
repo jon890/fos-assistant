@@ -68,29 +68,36 @@ export function TooltipButton({
   ...props
 }: ComponentProps<typeof Button> & { label: string; passEscape?: boolean }) {
   const [open, setOpen] = useState(false);
+  // 누르거나 초점이 떠나 닫힌 풀이는 닫히는 움직임 없이 바로 걷는다. 움직임이 남은 동안의 풀이도 `Esc` 를 받아,
+  // 그 단추로 연 서랍이나 메뉴가 첫 `Esc` 에 닫히지 않는다.
+  const [dropped, setDropped] = useState(false);
+  const drop = () => setDropped(true);
   return (
     <Tooltip
       open={open}
       onOpenChange={(next) => {
         if (next && focusingWithoutTooltip) return;
+        if (next) setDropped(false);
         setOpen(next);
       }}
     >
-      <TooltipTrigger asChild>
+      <TooltipTrigger asChild onClick={drop} onBlur={drop}>
         <Button variant={variant} size={size} aria-label={label} {...props}>
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent
-        onEscapeKeyDown={(event) => {
-          // 닫히는 움직임을 하는 동안에도 풀이는 `Esc` 를 받는다. 사용자에게는 닫을 것이 없으므로 대화 화면에 넘긴다.
-          // 창이나 메뉴가 열려 있으면 넘기지 않는다. 그 `Esc` 는 창을 닫으려던 것이라 답을 멈추면 안 된다.
-          if (passEscape || (!open && !overlayOpen()))
-            escapesPassedThrough.add(event);
-        }}
-      >
-        {label}
-      </TooltipContent>
+      {dropped ? null : (
+        <TooltipContent
+          onEscapeKeyDown={(event) => {
+            // 닫히는 움직임을 하는 동안에도 풀이는 `Esc` 를 받는다. 사용자에게는 닫을 것이 없으므로 대화 화면에 넘긴다.
+            // 창이나 메뉴가 열려 있으면 넘기지 않는다. 그 `Esc` 는 창을 닫으려던 것이라 답을 멈추면 안 된다.
+            if (passEscape || (!open && !overlayOpen()))
+              escapesPassedThrough.add(event);
+          }}
+        >
+          {label}
+        </TooltipContent>
+      )}
     </Tooltip>
   );
 }

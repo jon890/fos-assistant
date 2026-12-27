@@ -5,12 +5,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
@@ -125,6 +126,6 @@ class BriefingResumeRecordsTest {
     private static BriefingResumeRecords records(ChatMessageRepository messages, WatchResume watches, UnattendedOrigins origins) {
         return new BriefingResumeRecords(mock(BriefingResumeJudge.class), mock(BriefingStops.class),
             mock(ProactiveCheckRepository.class), messages, mock(StoppedWorkReads.class), mock(ServiceTimeProperties.class),
-            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins);
+            Clock.systemUTC(), mock(BriefingWebReads.class), watches, origins, InstructionTestSupport.sets());
     }
 }

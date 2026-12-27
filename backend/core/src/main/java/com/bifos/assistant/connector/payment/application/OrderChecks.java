@@ -64,7 +64,7 @@ class OrderChecks {
         + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
     /** 앞선 시도를 보낸 뒤 다시 준비하거나 다시 고르기를 기다리는 상태다. */
-    private static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
+    static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
     private final LastChoiceOffers offers;
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
@@ -126,7 +126,7 @@ class OrderChecks {
                 + " 이고, 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PaymentContinuations.PERIOD_FIRST + "payment_orders_report 에 lookupId=" + check.lookupId() + " 와 ordersReadable, paymentsReadable, 둘 다 읽었는지 readable 을 적는다. "
                 + "결제 내역은 읽지 않아도 되고 읽지 않았으면 paymentsReadable 은 false 다. 각 줄에 source, orderKey, product, options, quantity, orderedAt 이나 orderedOn, "
                 + "status(주문이 성립했으면 CONFIRMED, 아니면 보이는 상태), amountKrw 와 amountKind(주문 합계 ORDER_TOTAL, 청구액 CHARGE)를 보이는 대로 적는다. "
-                + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. 결제와 주문 단추는 누르지 않는다.";
+                + "내역 화면을 열어 그보다 하루 앞선 때부터 지금까지 줄이 없는 것을 본 때만 orders 를 비우고, 열지 못했으면 ordersReadable 을 false 로 둔다. " + PaymentContinuations.EMPTY_GROUND + "결제와 주문 단추는 누르지 않는다.";
         }).orElse(NOTHING_APPROVED));
     }
 
@@ -136,7 +136,7 @@ class OrderChecks {
         Instant receivedAt = clock.instant();
         // 이 확인은 주문 내역만 본다. 결제 내역을 읽지 못했다고 "없다" 를 버리지 않는다
         boolean readable = raw.ordersReadable() == null ? raw.readable() : raw.ordersReadable();
-        var report = new PaymentOrderReport(readable, raw.orders(), readable, readable);
+        var report = new PaymentOrderReport(readable, raw.orders(), readable, readable, raw.emptyHistories(), EnumSet.of(PaymentOrderReport.Source.ORDERS));
         var target = new TransactionTemplate(transactions).execute(status -> waiting(caller, lookupId).map(approved -> {
             var check = approved.choice().orderCheck();
             var expected = expected(caller, approved, check);
@@ -172,7 +172,7 @@ class OrderChecks {
                     withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
                     String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
-                    yield verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
+                    yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
                         : verdict.reason() == null || verdict.reason().isBlank() ? next
                             : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
                 }

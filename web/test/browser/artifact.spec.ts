@@ -1,6 +1,5 @@
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
 import { openStart, waitForStartComposer } from "./helpers.ts";
-import { startNextCondition } from "./next-condition.ts";
 import {
   ARTIFACT_PROBE,
   ARTIFACT_SAME_NAME_PROBE,
@@ -12,9 +11,14 @@ import type {
 import { asPage } from "./message-pages.ts";
 
 /** 새 대화에서 결과물을 만드는 글을 보내고, 답 아래 결과물 줄이 뜰 때까지 기다린다. */
-async function sendProbe(page: Page, text: string = ARTIFACT_PROBE, count = 1) {
+async function sendProbe(page: Page) {
   await openStart(page);
   await waitForStartComposer(page);
+  return askProbe(page, ARTIFACT_PROBE, 1);
+}
+
+/** 열어 둔 대화에 글을 보내고, 마지막 답 아래 결과물 줄이 그 수만큼 뜰 때까지 기다린다. */
+async function askProbe(page: Page, text: string, count: number) {
   await page.getByRole("textbox", { name: "메시지" }).fill(text);
   await page.getByRole("button", { name: "보내기" }).click();
   await expect(page).toHaveURL(CONVERSATION_URL);
@@ -37,6 +41,9 @@ async function createConversation(page: Page, text: string): Promise<string> {
   ).toBeTruthy();
   return ((await created.json()) as { conversationId: string }).conversationId;
 }
+
+/** 메일로 보낼 수 있는 크기의 상한이다. 서버가 연결마다 주는 값의 대역이다. */
+const MAIL_LIMIT = 17 * 1024 * 1024;
 
 /** 파일 줄에서 본인에게 보낸다. 확인 창을 거쳐야 보내고, 결과를 모르면 다시 보내라고 하지 않는다. */
 async function sendToSelf(page: Page, row: Locator) {
@@ -117,7 +124,7 @@ async function sendToSelf(page: Page, row: Locator) {
 test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣은 파일은 받거나 찾아갈 수 있다 @both", async ({
   page,
 }) => {
-  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 확인을 거치는 보내기로 보이고 지운 파일은 안내만 보인다", async () => {
+  await test.step("비서가 내 파일에 넣은 파일은 답 아래에 제목과 내려받기, 내 파일에서 보기, 확인을 거치는 보내기로 보이고, 보낼 수 있는 크기를 넘는 파일은 단추 대신 까닭과 내려받으라는 안내가 보이고, 지운 파일은 안내만 보인다", async () => {
     const conversationId = await createConversation(
       page,
       `파일 줄 검사 ${Date.now()}`,
@@ -149,6 +156,13 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
           answer.artifacts = [
             file({}),
             file({ path: "", vaultItemId: 32, deleted: true, title: null }),
+            file({ vaultItemId: 33, byteSize: MAIL_LIMIT, title: "딱 맞음" }),
+            file({
+              path: "발급/주민등록표-등본-전체-발급본.pdf",
+              vaultItemId: 34,
+              byteSize: MAIL_LIMIT + 1,
+              title: null,
+            }),
           ];
         await route.fulfill({ response, json: asPage(messages) });
       },
@@ -156,7 +170,11 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
     await page.route("**/api/file-sends/targets", (route) =>
       route.fulfill({
         json: [
-          { connectorId: "gmail", label: "내 Gmail 로 보내기", maxBytes: 100 },
+          {
+            connectorId: "gmail",
+            label: "내 Gmail 로 보내기",
+            maxBytes: MAIL_LIMIT,
+          },
         ],
       }),
     );
@@ -166,7 +184,7 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
       .getByTestId("assistant-message")
       .last()
       .getByTestId("message-put-file");
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(4);
     await expect(rows.nth(0)).toContainText("11월 가계부");
     await expect(rows.nth(0)).toContainText("표");
     await expect(
@@ -178,6 +196,23 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
     await expect(rows.nth(1)).toHaveText(/내 파일에서 지운 파일이에요/);
     await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
     await expect(rows.nth(1).getByRole("button")).toHaveCount(0);
+    // 상한과 같은 크기까지는 보낼 수 있다
+    await expect(rows.nth(2).getByRole("button")).toHaveText(
+      "내 Gmail 로 보내기",
+    );
+    const large = rows.nth(3);
+    await expect(large.getByTestId("file-send-too-large")).toHaveText(
+      "파일이 17.0 MB 를 넘어 「내 Gmail 로 보내기」 를 쓸 수 없어요. 내려받아 주세요.",
+    );
+    await expect(large.getByRole("button")).toHaveCount(0);
+    await expect(large.getByRole("link", { name: "내려받기" })).toHaveAttribute(
+      "href",
+      "/api/artifact-vault/34/content?download=1",
+    );
+    expect(
+      await large.evaluate((row) => row.scrollWidth <= row.clientWidth),
+      "안내가 줄 밖으로 넘친다",
+    ).toBe(true);
     await sendToSelf(page, rows.nth(0));
     // 넣은 파일은 결과물 패널로 여는 줄로 그리지 않는다.
     await expect(
@@ -279,47 +314,7 @@ test("결과물은 스크립트가 막힌 창에서 열리고 내 파일에 넣�
 test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보이고 작업 과정 패널과 겹치지 않는다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("보관에 실패한 까닭과 주소를 링크 없이 표시한다", async () => {
-    const address = "https://cdn.example.test/blocked.png?v=2";
-    await page.route("**/api/artifact-vault", (route) =>
-      route.fulfill({
-        status: 422,
-        json: {
-          code: "ARTIFACT_VAULT_UNSUPPORTED",
-          reason: "image_blocked",
-          reference: address,
-        },
-      }),
-    );
-    const rows = await sendProbe(page);
-    await rows.first().getByRole("button").click();
-    const panel = page.getByTestId("artifact-panel");
-    await panel.getByTestId("artifact-vault").click();
-    const alert = panel.getByRole("alert");
-    await expect(alert).toHaveText(
-      `서버에서 접근할 수 없는 이미지 주소예요. ${address}`,
-    );
-    await expect(alert.getByRole("link")).toHaveCount(0);
-  });
-
-  await test.step("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 같은 이름을 보인다", async () => {
-    await startNextCondition(page);
-    const rows = await sendProbe(page, ARTIFACT_SAME_NAME_PROBE, 2);
-    // 줄 순서는 Control Plane 이 정하므로 이름만 본다.
-    await expect(rows.filter({ hasText: "가/초안" })).toHaveCount(1);
-    await expect(rows.filter({ hasText: "나/초안" })).toHaveCount(1);
-
-    for (const name of ["가/초안", "나/초안"]) {
-      await rows.filter({ hasText: name }).getByRole("button").click();
-      const panel = page.getByTestId("artifact-panel");
-      await expect(panel.getByRole("heading")).toHaveText(name);
-      await panel.getByRole("button", { name: "결과물 닫기" }).click();
-      await expect(panel).toHaveCount(0);
-    }
-  });
-
   await test.step("결과물 패널을 연 채 작업 과정 패널을 열면 결과물 패널이 닫힌다", async () => {
-    await startNextCondition(page);
     const rows = await sendProbe(page);
     const block = page
       .locator('[data-testid="activity-block"][data-mode="saved"]')
@@ -339,10 +334,43 @@ test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보�
     }
     await expect(page.getByTestId("activity-panel")).toBeVisible();
     await expect(page.getByTestId("artifact-panel")).toHaveCount(0);
+    await page
+      .getByTestId("activity-panel")
+      .getByRole("button", { name: "작업 과정 닫기" })
+      .click();
+    await expect(page.getByTestId("activity-panel")).toHaveCount(0);
+  });
+
+  await test.step("보관에 실패한 까닭과 주소를 링크 없이 표시한다", async () => {
+    const address = "https://cdn.example.test/blocked.png?v=2";
+    await page.route("**/api/artifact-vault", (route) =>
+      route.fulfill({
+        status: 422,
+        json: {
+          code: "ARTIFACT_VAULT_UNSUPPORTED",
+          reason: "image_blocked",
+          reference: address,
+        },
+      }),
+    );
+    const row = page
+      .getByTestId("assistant-message")
+      .last()
+      .getByTestId("message-artifact")
+      .first();
+    await row.getByRole("button").click();
+    const panel = page.getByTestId("artifact-panel");
+    await panel.getByTestId("artifact-vault").click();
+    const alert = panel.getByRole("alert");
+    await expect(alert).toHaveText(
+      `서버에서 접근할 수 없는 이미지 주소예요. ${address}`,
+    );
+    await expect(alert.getByRole("link")).toHaveCount(0);
   });
 
   await test.step("파일 공간에 자동 보관 스위치가 없고 답 아래 결과물 옆에 보관 상태가 보인다", async () => {
-    await startNextCondition(page);
+    const conversationUrl = page.url();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.goto("/files");
     await expect(page.getByTestId("my-files")).toBeVisible();
     await expect(
@@ -351,8 +379,6 @@ test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보�
 
     // 화면 검사의 Control Plane 은 사용자 데이터 key 를 두지 않아 보관 자체는 끝나지 않는다. 보관이 끝나는 것은
     // backend 의 ArtifactAutoVaultTest 가 본다. 여기서는 스위치 없이도 결과물 옆에 상태가 보이는지만 본다.
-    await sendProbe(page);
-    const conversationUrl = page.url();
     await page.goto(conversationUrl);
     const status = page
       .getByTestId("assistant-message")
@@ -363,5 +389,20 @@ test("답 아래 결과물은 이름과 보관 상태, 실패한 까닭을 보�
     await expect(status).toHaveText(/보관 중|보관 완료|보관 실패/, {
       timeout: 10_000,
     });
+  });
+
+  await test.step("폴더 이름이 같은 결과물은 답 아래 줄과 패널 머리가 같은 이름을 보인다", async () => {
+    const rows = await askProbe(page, ARTIFACT_SAME_NAME_PROBE, 2);
+    // 줄 순서는 Control Plane 이 정하므로 이름만 본다.
+    await expect(rows.filter({ hasText: "가/초안" })).toHaveCount(1);
+    await expect(rows.filter({ hasText: "나/초안" })).toHaveCount(1);
+
+    for (const name of ["가/초안", "나/초안"]) {
+      await rows.filter({ hasText: name }).getByRole("button").click();
+      const panel = page.getByTestId("artifact-panel");
+      await expect(panel.getByRole("heading")).toHaveText(name);
+      await panel.getByRole("button", { name: "결과물 닫기" }).click();
+      await expect(panel).toHaveCount(0);
+    }
   });
 });

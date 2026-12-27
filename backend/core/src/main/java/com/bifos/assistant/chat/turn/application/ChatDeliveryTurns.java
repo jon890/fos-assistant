@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.FollowedAccount;
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.NativeResultView;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
@@ -40,6 +42,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -66,6 +69,7 @@ class ChatDeliveryTurns {
     private final ChatTurnRouting chatTurnRouting;
     private final ChatDeliveryInput chatDeliveryInput;
     private final DeliveredStarts deliveredStarts;
+    private final FollowedModelTiers followedTiers;
 
 
     /**
@@ -77,13 +81,13 @@ class ChatDeliveryTurns {
      *
      * <p>위임 결과는 알림 줄을 만들지 않고 결과 답 하나로 전한다(multi-task-card 스펙 DECISION24, 설계 DECISION16). 그 밖의 결과는 결과마다 알림 줄
      * 한 줄이고, 알림 줄 글이 없는 결과(일의 결과 답)는 줄을 만들지 않는다. 따로 전하는 출처의 결과가 있으면 그 결과 하나만 이 turn 에 넣는다. 사람이 시작한 일의
-     * 결과와 사람이 없는 실행의 결과는 한 turn 에 섞지 않는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
+     * 결과와 사람이 없는 실행의 결과, 따를 AI 계정이 다른 결과는 한 turn 에 섞지 않는다. 알림 줄 저장, 결과마다 전했다는 표시, 자동 turn 수
      * 증가, 전달 묶음과 항목과 첫 시도 저장은 한 트랜잭션이다(ADR-075). 그 뒤 Hermes 가 실패해도 같은
      * 결과로 다시 깨우지 않는다. 같은 실패를 되풀이하지 않기 위해서다. 실패는 시도에 남기고 예외로 올라간다.
      *
      * @param owner 대화 주인. 요청이 없으므로 부르는 쪽이 사용자 행으로 만든다
      * @param onEvent 알림 줄, {@code started}, 답 조각, {@code done} 이나 {@code stopped} 를 받는다
-     * @param onDeferred 사람이 시작한 일의 결과를 먼저 전하느라 다음 turn 으로 미룬 결과를 받는다. 이 turn 이 실패해도 부르는 쪽이 알게 전하기 전에 부른다
+     * @param onDeferred 사람이 시작한 일이나 첫 결과와 AI 계정이 같은 일의 결과를 먼저 전하느라 다음 turn 으로 미룬 결과를 받는다. 이 turn 이 실패해도 부르는 쪽이 알게 전하기 전에 부른다
      */
     Optional<ChatTurn> runDelegationResults(
         CurrentUser owner, Long conversationId, TurnHandle handle, Consumer<ChatEvent> onEvent, Consumer<Set<DeliveryItemRef>> onDeferred) {
@@ -105,13 +109,20 @@ class ChatDeliveryTurns {
             // 사람이 없는 실행의 결과가 섞이면 이 turn 도 사람이 없는 실행이 되어 할 일 끝내기의 제한과 확인 카드가 빠진다. 사람이 시작한 일의 결과만 먼저
             // 전하고 나머지는 이 turn 이 닫힌 뒤 다음 turn 이 전한다.
             List<AgentExecution> attended = results.stream().filter(result -> !fromUnattended(List.of(result), List.of())).toList();
+            Set<DeliveryItemRef> deferred = new LinkedHashSet<>();
             if (!attended.isEmpty() || found.values().stream().flatMap(List::stream).anyMatch(extra -> !extra.unattended())) {
-                Set<DeliveryItemRef> deferred = deferredOf(results, attended, found);
-                if (!deferred.isEmpty()) {
-                    onDeferred.accept(deferred);
-                }
-                results = attended;
-                found.replaceAll((source, its) -> its.stream().filter(extra -> !extra.unattended()).toList());
+                results = keep(results, attended::contains, found, extra -> !extra.unattended(), deferred);
+            }
+            // 한 turn 은 AI 계정 하나로 돈다. 첫 결과와 따를 계정이 같은 것만 전하고 나머지는 다음 turn 이 전한다(usage-daily-quota 설계 "시작 종류")
+            Set<FollowedAccount> accounts = new LinkedHashSet<>();
+            results.forEach(result -> accounts.add(accountOf(result)));
+            found.values().forEach(its -> its.forEach(extra -> accounts.add(accountOf(extra))));
+            if (accounts.size() > 1) {
+                FollowedAccount first = accounts.iterator().next();
+                results = keep(results, result -> accountOf(result).equals(first), found, extra -> accountOf(extra).equals(first), deferred);
+            }
+            if (!deferred.isEmpty()) {
+                onDeferred.accept(deferred);
             }
             found.forEach((source, its) -> {
                 if (!its.isEmpty()) {
@@ -142,20 +153,32 @@ class ChatDeliveryTurns {
             routed,
             input,
             new TurnIntent.DelegationResults(attempt, false, delivery.items(), fromUnattended(results, extras), delivery.memoryReadOnly(),
-                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
+                delivery.fromUnattendedWork(), delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed), delivery.followedExecutionId(), delivery.accepted()),
             handle,
             onEvent));
     }
 
 
-    /** 모은 결과 가운데 사람이 없는 실행의 것이라 이번 turn 에 넣지 않는 결과들이다. */
-    private static Set<DeliveryItemRef> deferredOf(
-        List<AgentExecution> results, List<AgentExecution> attended, Map<AutoTurnResultSource, List<AutoTurnResult>> found) {
-        Set<DeliveryItemRef> deferred = new LinkedHashSet<>();
-        results.stream().filter(result -> !attended.contains(result)).map(ChatDeliveryTurns::itemOf).forEach(deferred::add);
-        found.forEach((source, its) -> its.stream().filter(AutoTurnResult::unattended)
-            .forEach(extra -> deferred.add(new DeliveryItemRef(source.source(), extra.key()))));
-        return deferred;
+    /** 이번 turn 에 전할 결과만 남긴다. 뺀 결과는 {@code deferred} 에 더한다. {@code found} 는 그 자리에서 바꾼다. */
+    private static List<AgentExecution> keep(List<AgentExecution> results, Predicate<AgentExecution> result,
+        Map<AutoTurnResultSource, List<AutoTurnResult>> found, Predicate<AutoTurnResult> extra, Set<DeliveryItemRef> deferred) {
+        results.stream().filter(result.negate()).map(ChatDeliveryTurns::itemOf).forEach(deferred::add);
+        found.replaceAll((source, its) -> {
+            its.stream().filter(extra.negate()).forEach(it -> deferred.add(new DeliveryItemRef(source.source(), it.key())));
+            return its.stream().filter(extra).toList();
+        });
+        return results.stream().filter(result).toList();
+    }
+
+
+    /** 맡은 쪽이 아니라 일을 맡긴 turn 의 계정이다. 맡긴 답이 없는 스킬 실행은 그 실행 자신이다. */
+    private FollowedAccount accountOf(AgentExecution result) {
+        return followedTiers.accountOfRoot(result.treeRootId());
+    }
+
+
+    private FollowedAccount accountOf(AutoTurnResult result) {
+        return followedTiers.accountOfRoot(result.followedExecutionId());
     }
 
 
@@ -265,7 +288,7 @@ class ChatDeliveryTurns {
                 input,
                 // 다시 전하는 답도 같은 결과를 읽으므로 처음 전한 답과 같이 보기만 한다. 단추는 결과를 다시 보자는 뜻이지 쓰기를 고른 것이 아니다
                 new TurnIntent.DelegationResults(attempt, true, delivery.items(), false, delivery.memoryReadOnly(), delivery.fromUnattendedWork(),
-                    delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed)),
+                    delivery.viewOnly(), delivery.evaluation(), inCheckSpot(routed), delivery.followedExecutionId(), delivery.accepted()),
                 handle,
                 onEvent);
         } finally {

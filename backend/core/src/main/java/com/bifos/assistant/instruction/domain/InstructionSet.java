@@ -97,4 +97,21 @@ public final class InstructionSet {
         }
         return body;
     }
+
+
+    /** 자리가 없는 문장 하나다. */
+    public String part(InstructionDeclaration declaration, String name) {
+        return part(declaration, name, Map.of());
+    }
+
+
+    /**
+     * 그 지시문에서 {@code ## 이름} 아래의 문장 하나에 값을 채운 글이다.
+     *
+     * @param values 자리의 이름에서 넣을 값으로의 표
+     * @throws IllegalArgumentException 이 한 벌에 없는 선언이나 문장이거나 자리에 넣을 값이 없을 때. 자리가 빈 글을 모델에게 주지 않는다
+     */
+    public String part(InstructionDeclaration declaration, String name, Map<String, String> values) {
+        return declaration.part(body(declaration), name, values);
+    }
 }

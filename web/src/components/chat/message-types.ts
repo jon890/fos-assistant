@@ -12,6 +12,7 @@ import type {
 import type { AnswerReveal } from "./answer-reveal";
 import type { ReplyView } from "@/lib/reply";
 import type { NotificationView } from "@/lib/notification";
+import type { RunWrites } from "@/lib/run-writes";
 
 /** 대화에 붙은 사진 한 장이나 문서 하나다. `contentType` 이 `image/` 로 시작하면 사진, 아니면 문서다 */
 export type MessageAttachment = Schemas["AttachmentView"];
@@ -74,6 +75,10 @@ export type Turn = {
   replacesMessageId?: number | null;
   /** 로그인을 마친 뒤 이어 간 답이면 그 앞 답의 메시지 번호다. 그 밖의 줄은 null 이고 화면이 만든 임시 메시지에는 없다 */
   continuesMessageId?: number | null;
+  /** 예약 작업의 발화가 만든 답이면 그 발화의 번호다. 그 밖의 줄은 null 이고 화면이 만든 임시 메시지에는 없다 */
+  taskRunId?: string | null;
+  /** 화면이 따로 읽어 붙인, 그 발화가 바깥 서비스에 한 일이다. 읽기 전이거나 한 일이 없으면 없다(`withRunWrites`) */
+  runWrites?: RunWrites;
   /** 이 알림 줄이 결과 묶음의 마지막 알림 줄이면 그 묶음의 상태 */
   delivery?: MessageDelivery | null;
   sourceReads?: SourceReadSummary | null;

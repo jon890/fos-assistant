@@ -146,7 +146,7 @@ Control Plane MCP 서버가 `follow_up_propose` 를 둔다. 먼저 살펴보기 
 - 사람이 시작한 일의 결과와 예약 작업의 결과는 한 묶음으로 전하지 않는다. 섞이면 그 실행이 예약 작업의 실행으로 적혀 위의 제한이 모두 빠진다. 사람이 시작한 일의 결과를 먼저 전하고 나머지는 다음 자동 turn 이 전한다
 - 끝낼 수 있는 할 일이 있을 때만 결과 입력 끝에 `[결과가 온 할 일]` 구역으로 key 와 보낸 글을 준다. 합친 글의 경계가 본문과 맞지 않으면 key 만 준다. 다시 전달에도 같다
 
-판정 자리는 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md) 의 "Control Plane MCP" 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구" 가, 도구 정의와 결과 글은 `McpToolCatalog`, `McpFollowUpTools`, `McpFollowUpTools.propose` 이, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
+판정 자리는 [`docs/features/platform/mcp/flow.md`](../../platform/mcp/flow.md) 의 "Control Plane MCP" 가, 실행 출처의 판정과 대상 찾기는 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구" 가, 도구 정의와 결과 글은 도구마다 `McpFollowUpProposeTool`, `McpFollowUpListTool`, `McpFollowUpDoneTool` 이, 함께 쓰는 실패 글은 `FollowUpReplies` 가, `due_at` 형식은 `FollowUpDueAt` 이 갖는다.
 
 - **주인과 대화는 호출의 origin 실행에서 정한다.** `McpCallerResolver` 가 찾은 origin 실행의 `user_id` 가 주인이고 `conversation_id` 가 대화다. 인자로 받지 않는다. 대화가 없는 실행에서 부르면 거절한다
 - **스스로 낸 제안에는 `reason`, `source`, `offer`, `start_text` 가 모두 있어야 한다.** 서버는 있고 없음과 길이, 보이지 않는 문자만 보고 낱말로 분류하지 않는다(`ProposalText`). 빠지면 어느 칸인지 알려 모델이 고쳐 다시 부르게 한다. 살펴보기의 결과 블록도 같은 칸을 쓴다
@@ -196,7 +196,7 @@ flowchart TD
 - **제안 목록은 있을 때만 싣는다.** `WorkTreeSection` 이 작업 보드 글 뒤에 최근 것부터 붙이고, 열린 제안이 없으면 지시도 붙이지 않는다. 늘 붙는 지시문은 늘지 않는다
 - **거절이 아니라 받아들임으로 적는다.** 할 일의 반응은 `ACCEPTED`(이유 `STARTED_IN_CHAT`)라 [제안 억제](#제안-억제)에 걸리지 않는다. 내린 자리는 `decision_feedback_event` 의 `FOLLOW_UP_STARTED` 사건이 갖고, 테이블은 늘지 않는다. 열쇠는 `follow_up_started:<답 루트 실행 번호>:<할 일 공개 식별자>` 이고 내림은 `SURFACED`, 되돌림은 `RESTORED` 다. `(user_id, event_key)` 유일로 한 답이 같은 제안을 한 번만 내리고 한 번만 되돌린다. 제목은 담지 않는다
 - **끝나는 길은 "지금 바로 진행하기" 로 시작한 일과 같다.** 같은 답이나 뒤의 답에서 끝내고, 일을 맡겼으면 자동으로 온 결과에서도 끝낸다(`DeliveredStarts`). 앞서 시작한 일의 선택 카드에 답하면서 다른 제안을 내렸으면 앞 할 일도 함께 끝낼 수 있고, 어느 결과가 어느 할 일의 것인지는 비서가 고른다
-- **되돌리면 `PROPOSED` 로 돌아간다.** 비서가 이미 끝낸 할 일도 되돌린다. 살펴보기 제안의 만료는 되돌린 때부터 다시 세고, 반응은 `RESTORED` 다. 이미 시작한 일은 멈추지 않는다. 같은 답은 되돌린 제안을 다시 내리지 못한다
+- **되돌리면 `PROPOSED` 로 돌아간다.** 비서가 이미 끝낸 할 일도 되돌린다. 살펴보기 제안의 만료는 되돌린 때부터 다시 세고, 반응은 `RESTORED` 다. 그 할 일의 [확인 카드](../follow-up-confirm-card/design.md#카드-상태)가 있으면 "되돌린 제안이에요" 로 바뀐다. 이미 시작한 일은 멈추지 않는다. 같은 답은 되돌린 제안을 다시 내리지 못한다
 - 사용자가 그만둔 할 일, 이미 되돌린 줄, 같은 제목의 다른 할 일이 열려 있는 끝난 할 일은 되돌리지 못한다(409)
 - 줄은 그 답이 화면에 있을 때만 그린다. 다시 생성해 숨은 답의 줄은 보이지 않고, 그 제안은 받아들인 할 일로 남는다. 판단 피드백의 보관 기간이 지나면 줄도 없어진다
 - 경로는 `GET /api/v1/chat/conversations/{conversationId}/follow-up-chat-starts` 와 `POST /api/v1/follow-ups/{id}/chat-starts/{answerExecutionId}/undo` 다. 규칙은 `FollowUpChatStarts` 가, 화면은 `follow-up-chat-start-line.tsx` 가, 평가 문항은 품질 묶음 `suggestion-started-in-chat` 이 갖는다
@@ -253,7 +253,7 @@ flowchart TD
 | 플러그인 호출이 새 승인 줄을 만들었거나, 그 줄이 승인 기한 안에 답을 받지 못해 만료됐다 | 승인 줄의 주인 | 그 요청이 나온 대화 |
 | 정의 어긋남 점검이 다시 맞춘 바인딩에 관리자가 할 일이 남았다. 한 주기에 그룹마다 한 건이다 | 연결 주인 그룹의 차단되지 않은 관리자들 | 관리자 「연결 반영 확인」(`/admin/connections`) |
 | 예약 작업의 발화가 끝났다 | 작업 주인 | [예약 작업](../schedule/flow.md) 의 "알림(예약 작업)" 이 갖는다 |
-| 사건 감지가 연 살펴보기가 알릴 항목을 골랐다. 조용한 시간에 미룬 것은 끝난 뒤 한 건으로 묶는다 | 그 바인딩의 연결 주인 | 그 점검 대화. 언제 만들고 무엇을 싣는지는 [먼저 살펴보기](../proactive/flow.md) 의 "사건 감지" 가 갖는다 |
+| 사건 감지가 연 살펴보기가 알릴 항목을 골랐고 지금 알려도 된다. 조용한 시간의 것은 알림 없이 다음 아침 브리핑이 받는다 | 그 바인딩의 연결 주인 | 그 점검 대화. 언제 만들고 무엇을 싣는지는 [먼저 살펴보기](../proactive/flow.md) 의 "사건 감지" 가 갖는다 |
 | 사건 감지의 목록 조회가 연결 문제로 정한 횟수만큼 연달아 실패했다 | 그 바인딩의 연결 주인 | 외부 서비스 연결(`/connections`). 목록이라 공개 식별자가 없다 |
 | 단추로 만든 연결의 갱신을 서비스가 거절했다. 같은 끊김에 한 건이고 다시 연결하거나 해제하면 읽음이 된다 | 그 연결의 주인 | 외부 서비스 연결(`/connections`). 끊김의 판정은 [플러그인 OAuth 연결 설계](../../connectors/connector-oauth/design.md) 의 「끊김과 알림」 이 갖는다 |
 | 서비스가 OAuth 앱 자격을 거절했다. 같은 앱의 읽지 않은 알림이 있으면 더 만들지 않고, 관리자가 그 앱 설정을 저장하면 읽음이 된다 | 연결 주인 그룹의 차단되지 않은 관리자들 | 관리자 「서버 비밀값」. 목록이라 공개 식별자가 없다 |

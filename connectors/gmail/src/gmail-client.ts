@@ -4,9 +4,10 @@ import {
   API_BASE,
   UPLOAD_BASE,
   RESPONSE_MAX_BYTES,
+  READ_LIMIT_MS,
 } from "./constants.ts";
 import { errorClass } from "../../core/runtime/mcp-errors.ts";
-import { GmailError } from "./errors.ts";
+import { DEADLINE, deadlineError, GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
 import {
   clearProxyEnvironment,
@@ -19,6 +20,9 @@ export interface GmailOptions {
   uploadBase?: string;
   timeoutMs?: number;
   env?: Env;
+  /** 읽기 상한을 재는 시계(밀리초)와 요청을 보내는 함수다. 테스트가 바꿔 넣어 기다리지 않고 지연을 흉내 낸다. */
+  now?: () => number;
+  send?: typeof fetchWithRetry;
 }
 async function bounded(response: Response, error: string): Promise<Uint8Array> {
   const length = Number(response.headers.get("content-length") ?? 0);
@@ -65,12 +69,26 @@ function limitExceeded(data: GmailResponse | undefined) {
   );
 }
 
+/** 요청을 보낸 뒤 답을 받지 못했을 때의 코드다. 쓰기는 이미 됐을 수 있어 실패라고 하지 않는다. */
+function unansweredCode(method: string, path: string) {
+  if (method === "GET") return "GMAIL_UNAVAILABLE";
+  return path === "/messages/send"
+    ? "GMAIL_SEND_UNKNOWN"
+    : "GMAIL_WRITE_UNKNOWN";
+}
+
+/** 도구 호출 하나가 쓰는 클라이언트다. 읽기 상한을 이 값이 가지므로 호출끼리 함께 쓰지 않는다. */
 export class Gmail {
   readonly env: Env;
   readonly tokenUrl: string;
   readonly apiBase: string;
   readonly uploadBase: string;
   readonly timeoutMs: number;
+  private readonly now: () => number;
+  private readonly send: typeof fetchWithRetry;
+  private readonly startedAt: number;
+  private readLimitMs = READ_LIMIT_MS;
+  private writing = false;
   constructor(options: GmailOptions) {
     clearProxyEnvironment();
     this.env = options.env ?? process.env;
@@ -78,6 +96,28 @@ export class Gmail {
     this.apiBase = options.apiBase ?? API_BASE;
     this.uploadBase = options.uploadBase ?? UPLOAD_BASE;
     this.timeoutMs = options.timeoutMs ?? 15_000;
+    this.now = options.now ?? (() => performance.now());
+    this.send = options.send ?? fetchWithRetry;
+    this.startedAt = this.now();
+  }
+  /** 이 도구 호출의 읽기를 모두 합친 상한을 바꾼다. 부른 때가 아니라 도구 호출을 시작한 때부터 잰다. */
+  limitReads(milliseconds: number) {
+    this.readLimitMs = milliseconds;
+  }
+  /**
+   * 요청 하나에 줄 시간이다. 읽기는 읽기 상한의 남은 시간까지만 준다.
+   * 상한이 지나면 읽기와 첫 쓰기를 보내지 않고 던지므로 아무것도 바뀌지 않은 것이 분명하다.
+   * 쓰기는 요청 상한을 모두 준다. 일찍 끊으면 됐는지 모르는 결과가 늘어난다. 쓰기를 시작한 뒤의 다음 묶음도 막지 않는다.
+   */
+  private allowance(stage: string, write: boolean, timeoutMs: number) {
+    if (write && this.writing) return timeoutMs;
+    const remaining = Math.floor(
+      this.startedAt + this.readLimitMs - this.now(),
+    );
+    if (remaining <= 0) throw deadlineError(stage);
+    if (!write) return Math.min(timeoutMs, remaining);
+    this.writing = true;
+    return timeoutMs;
   }
   /**
    * 요청 하나를 보내고 JSON 객체를 돌려준다. 실패는 선언된 코드로 바꾸고, 까닭은 모델에게 보내지 않는 진단 칸에 둔다.
@@ -91,15 +131,22 @@ export class Gmail {
     timeoutMs = this.timeoutMs,
   ): Promise<GmailResponse> {
     const stage = tokenEndpoint ? "token" : "api";
+    // 토큰 갱신은 POST 지만 메일함을 바꾸지 않으므로 읽기로 센다.
+    const write = !tokenEndpoint && init.method !== "GET";
+    const allowedMs = this.allowance(stage, write, timeoutMs);
+    /** 요청 상한이 아니라 읽기 상한의 남은 시간이 요청을 끊었는가. */
+    const cut = (error: unknown) =>
+      allowedMs < timeoutMs && errorClass(error) === "timeouterror";
     let response: Response;
     clearProxyEnvironment();
     try {
-      response = await fetchWithRetry(url, {
+      response = await this.send(url, {
         ...init,
         redirect: "manual",
-        timeoutMs,
+        timeoutMs: allowedMs,
       });
     } catch (error) {
+      if (cut(error)) throw deadlineError(stage);
       throw new GmailError(unavailable, undefined, {
         stage,
         reason: "transport",
@@ -110,12 +157,18 @@ export class Gmail {
     const retry = readFailure(init.method, response);
     if (retry) {
       await response.body?.cancel().catch(() => undefined);
-      throw new GmailError(unavailable, retry, { stage, status });
+      // 남은 시간이 짧아 다시 보내지 못했을 수 있으므로 까닭에 읽기 상한을 적는다.
+      throw new GmailError(unavailable, retry, {
+        stage,
+        status,
+        reason: allowedMs < timeoutMs ? DEADLINE : undefined,
+      });
     }
     let raw: Uint8Array;
     try {
       raw = await bounded(response, unavailable);
     } catch (error) {
+      if (cut(error)) throw deadlineError(stage);
       throw new GmailError(unavailable, undefined, {
         stage,
         status,
@@ -254,9 +307,7 @@ export class Gmail {
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       false,
-      method === "POST" && path === "/messages/send"
-        ? "GMAIL_SEND_UNKNOWN"
-        : "GMAIL_UNAVAILABLE",
+      unansweredCode(method, path),
     );
   }
   /** 조립한 메일 원문을 올리기 주소로 한 번 보낸다. 보낸 뒤의 실패는 갔는지 모르는 것이라 다시 보내지 않는다. */

@@ -17,7 +17,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;

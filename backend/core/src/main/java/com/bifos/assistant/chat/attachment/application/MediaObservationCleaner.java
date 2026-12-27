@@ -1,8 +1,8 @@
 package com.bifos.assistant.chat.attachment.application;
 
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
-import com.bifos.assistant.chat.attachment.infra.MediaObservationRepository;
-import com.bifos.assistant.chat.attachment.infra.ObservationCleanupRow;
+import com.bifos.assistant.chat.attachment.infra.repository.MediaObservationRepository;
+import com.bifos.assistant.chat.attachment.infra.projection.ObservationCleanupRow;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

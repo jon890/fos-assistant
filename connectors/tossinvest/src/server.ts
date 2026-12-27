@@ -2,10 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Tossinvest, type TossinvestOptions } from "./client.ts";
 import { logStartFailure } from "./errors.ts";
-import {
-  serveWithoutProxy,
-  startServer,
-} from "../../core/runtime/mcp-runtime.ts";
+import { startConnector } from "../../core/connector/define.ts";
 import { MINIMUM_BUN_VERSION } from "./constants.ts";
 import { createToolRegistration } from "./tool-registration.ts";
 import { registerReadTools } from "./read-tools.ts";
@@ -46,16 +43,10 @@ export function createTossinvestServer(options: TossinvestOptions = {}) {
   return server;
 }
 
-export async function runTossinvestServer(options: TossinvestOptions = {}) {
-  await serveWithoutProxy(() =>
-    createTossinvestServer(options).connect(new StdioServerTransport()),
-  );
-}
-
 if (import.meta.main)
-  await startServer({
-    service: "TOSSINVEST",
+  await startConnector({
+    report: { service: "TOSSINVEST", logStartFailure },
     minimumBunVersion: MINIMUM_BUN_VERSION,
-    run: runTossinvestServer,
-    logStartFailure,
+    StdioServerTransport,
+    createServer: () => createTossinvestServer(),
   });

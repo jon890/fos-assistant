@@ -3,14 +3,17 @@ package com.bifos.assistant.connector.payment.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.EmptyHistory;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +37,7 @@ class PaymentOrderMatchTest {
 
 
     private static PaymentOrderReport report(Line... lines) {
-        return new PaymentOrderReport(true, List.of(lines));
+        return PaymentReports.read(true, List.of(lines));
     }
 
 
@@ -51,7 +54,7 @@ class PaymentOrderMatchTest {
     void ordersOnlyFollowsOrdersReadable() {
         var ordersRead = new PaymentOrderReport(false, List.of(LINE), true, false);
 
-        assertThat(ordersRead.ordersOnly()).isEqualTo(new PaymentOrderReport(true, List.of(LINE)));
+        assertThat(ordersRead.ordersOnly()).isEqualTo(new PaymentOrderReport(true, List.of(LINE), null, null, List.of(), EnumSet.of(Source.ORDERS)));
         assertThat(new PaymentOrderReport(false, List.of(LINE), false, true).ordersOnly().readable()).isFalse();
         assertThat(new PaymentOrderReport(false, List.of(LINE)).ordersOnly().readable()).isFalse();
         assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), ordersRead)).contains(Result.UNREADABLE);
@@ -59,10 +62,78 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("인증 넘기기: 읽은 내역에 줄이 하나도 없으면 판정 없이 없음이고, 줄이 있으면 표기가 달라도 판정 모델에 묻는다")
-    void emptyHistoryIsNoneAndLinesGoToJudge() {
-        assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report())).contains(Result.NONE);
+    @DisplayName("비었다고 본 근거 없이 줄이 하나도 없는 보고는 없음이 아니라 읽지 못함이고, 줄이 있으면 표기가 달라도 판정 모델에 묻는다")
+    void emptyHistoryWithoutGroundIsUnreadable() {
+        for (var flow : List.of(AUTH, sheet(39_000L), choice())) {
+            for (var grounds : List.of(List.<EmptyHistory>of(), List.of(new EmptyHistory(Source.ORDERS, null, "전체 기간"), PaymentReports.GROUNDS.getLast()),
+                List.of(new EmptyHistory(Source.ORDERS, "내역이 없습니다", " "), PaymentReports.GROUNDS.getLast()))) {
+                assertThat(PaymentOrderMatch.settled(flow, List.of(FIRST), new PaymentOrderReport(true, List.of(), true, true, grounds))).as(flow.kind() + " " + grounds)
+                    .contains(Result.UNREADABLE);
+            }
+            assertThat(PaymentOrderMatch.settled(flow, List.of(FIRST), PaymentReports.read(true, List.of(), true, true))).as("근거가 맞는지는 판정 모델이 정한다").isEmpty();
+        }
         assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report(LINE))).as("표기가 다른 같은 주문을 서버가 없음으로 정하지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("읽으라고 한 내역 가운데 하나라도 줄도 근거도 없으면 다른 내역에 줄이 있어도 없음을 받지 않는다. 주문 내역만 읽으라고 했으면 결제 내역의 근거는 없어도 된다")
+    void noneNeedsGroundForEachAskedHistory() {
+        var other = priced(5000L);
+        var ordersGround = List.of(PaymentReports.GROUNDS.getFirst());
+
+        assertThat(judgedNone(AUTH, new PaymentOrderReport(true, List.of(other)))).as("결제 내역에 줄도 근거도 없다").isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(AUTH, PaymentReports.read(true, List.of(other)))).isEqualTo(Result.NONE);
+        assertThat(judgedNone(AUTH, new PaymentOrderReport(true, List.of(), null, null, ordersGround))).isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(sheet(39_000L), new PaymentOrderReport(true, List.of(), null, null, ordersGround).ordersOnly())).isEqualTo(Result.NONE);
+        assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), new PaymentOrderReport(true, List.of(LINE)), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE))
+            .as("찾은 주문은 다른 내역의 근거를 기다리지 않는다").isEqualTo(Result.FOUND);
+    }
+
+
+    private static Result judgedNone(PaymentFlow flow, PaymentOrderReport report) {
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), report, Result.NONE, null, null, SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    @Test
+    @DisplayName("시간대 표시가 없던 줄은 한국 시각으로 읽어 결제를 보낸 때와 맞을 때만 완료로 받고, 어긋나면 애매다. 표시가 있던 줄은 판정 모델의 있음을 그대로 받는다")
+    void unmarkedTimeMustFitSubmission() {
+        // 결제를 보낸 분부터 보고를 받은 분(가게 시계가 몇 초 빠른 때)까지 맞고, 9시간 앞서거나 보고를 받은 뒤의 시각이면 어긋난다
+        var seen = Map.of(SINCE, true, SINCE.plusSeconds(90), true, SINCE.plusSeconds(125), true, SINCE.minus(Duration.ofHours(9)), false, SINCE.minusSeconds(60), false,
+            SINCE.plus(Duration.ofHours(3)), false);
+        for (var flow : List.of(AUTH, sheet(39_000L), choice())) {
+            seen.forEach((at, fits) -> {
+                assertThat(foundAt(flow, at, false)).as(flow.kind() + " 표시 없음 " + at).isEqualTo(fits ? Result.FOUND : Result.AMBIGUOUS);
+                assertThat(foundAt(flow, at, true)).as(flow.kind() + " 표시 있음 " + at).isEqualTo(Result.FOUND);
+            });
+        }
+    }
+
+
+    @Test
+    @DisplayName("시간대 표시 없이 결제보다 앞서 보이는 같은 상품의 줄은 금액이 달라도 하루 넘게 앞서야 없음을 받는다. 표시가 있거나 다른 상품이면 금액만 달라도 받는다")
+    void unmarkedTimeOfSameProductIsNotEarlierOrder() {
+        Instant shifted = SINCE.minus(Duration.ofHours(9));
+        Instant longAgo = SINCE.minus(Duration.ofHours(25));
+        for (var entry : Map.of(AUTH, "[제주] 삼다수 2L x12", sheet(39_000L), "삼다수", choice(), "[합성] 상품").entrySet()) {
+            var flow = entry.getKey();
+            assertThat(none(flow, dated(entry.getValue(), shifted, false))).as(flow.kind() + " 표시 없음").isEqualTo(Result.AMBIGUOUS);
+            assertThat(none(flow, dated(entry.getValue(), shifted, true))).as(flow.kind() + " 표시 있음").isEqualTo(Result.NONE);
+            assertThat(none(flow, dated(entry.getValue(), longAgo, false))).as(flow.kind() + " 하루 넘게 앞섬").isEqualTo(Result.NONE);
+            assertThat(none(flow, dated("무선 마우스", shifted, false))).as(flow.kind() + " 다른 상품").isEqualTo(Result.NONE);
+        }
+    }
+
+
+    private static Line dated(String product, Instant at, boolean zoneShown) {
+        return new Line(product, 5_000L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
+    }
+
+
+    private static Result foundAt(PaymentFlow flow, Instant at, boolean zoneShown) {
+        var line = new Line("삼다수 2L 12개", 16_900L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(line), true, true), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
     }
 
 
@@ -126,7 +197,7 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
+    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 시간대 표시 없이 앞서 보이는 줄은 금액이 달라도, 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
     void noneNeedsEveryLineClearlyDifferent() {
         // 값마다 "이번 결제가 아니라고 분명히 말할 수 있는가" 를 적는다. 하나라도 그러면 없음이고, 모두 아니면 애매다
         var amounts = new LinkedHashMap<Long, Boolean>();
@@ -148,11 +219,15 @@ class PaymentOrderMatchTest {
         times.put(new Seen(null, LocalDate.of(2026, 12, 11)), true);
 
         amounts.forEach((amount, otherAmount) -> times.forEach((seen, earlier) -> {
+            boolean looksEarlier = seen.at() != null && seen.at().isBefore(SINCE);
             for (var source : Arrays.asList(Source.ORDERS, Source.PAYMENTS, null)) {
                 for (var status : Arrays.asList("CONFIRMED", "배송 준비 중", "결제 취소", "", null)) {
                     for (var kind : Arrays.asList("CHARGE", "ORDER_TOTAL", null)) {
-                        var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind);
-                        assertThat(none(choice(), line)).as(line.toString()).isEqualTo(otherAmount || earlier ? Result.NONE : Result.AMBIGUOUS);
+                        for (boolean zoneShown : List.of(true, false)) {
+                            var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind, zoneShown);
+                            boolean different = earlier || otherAmount && (zoneShown || !looksEarlier);
+                            assertThat(none(choice(), line)).as(line.toString()).isEqualTo(different ? Result.NONE : Result.AMBIGUOUS);
+                        }
                     }
                 }
             }
@@ -239,7 +314,7 @@ class PaymentOrderMatchTest {
 
 
     private static Result none(PaymentFlow flow, Line... lines) {
-        return PaymentOrderMatch.accepted(flow, List.of(FIRST), new PaymentOrderReport(true, List.of(lines), true, true), Result.NONE, null, null,
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(lines), true, true), Result.NONE, null, null,
             SINCE.plusSeconds(120), ZONE);
     }
 

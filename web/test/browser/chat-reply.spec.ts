@@ -71,10 +71,6 @@ test("답에 마우스를 올려 답장하면 칩이 보이고, 보낸 메시지
   await answer.hover();
   await answer.getByRole("button", { name: "답장", exact: true }).click();
   await expect(page.getByTestId("reply-chip")).toContainText("비서의 답");
-  // 「새 대화에서 시작」 은 PR2 가 더한다(설계 chat-reference DECISION21).
-  await expect(
-    page.getByRole("button", { name: "새 대화에서 시작" }),
-  ).toHaveCount(0);
 
   await page
     .getByRole("textbox", { name: "메시지" })

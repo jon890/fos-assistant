@@ -1,5 +1,6 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.stream.Collectors;
 import java.util.List;
 import java.time.Instant;
@@ -7,9 +8,11 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -21,7 +24,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TaskKnowledgeTrail {
     /** Hermes 가 도구 시작 사건에 적는 읽기 도구의 이름이다. */
-    public static final String READ_TOOL = "mcp__fos_assistant__task_knowledge_read";
+    public static final String READ_TOOL = McpToolName.TASK_KNOWLEDGE_READ.runName();
     private static final String READ = "TASK_KNOWLEDGE_READ";
     private static final String INTERNAL = "internal";
     private static final String EXTERNAL = "external";
@@ -35,6 +38,16 @@ public class TaskKnowledgeTrail {
 
     public Set<String> readsOf(Long rootExecutionId) {
         return new HashSet<>(recorded.taskKnowledgeRefs(trees.treeIds(rootExecutionId)));
+    }
+
+
+    /** 지금 실행이 이어받은 session 이 앞 답에서 읽은 참조다. 하위 에이전트만 읽은 것과 중지되거나 실패한 실행이 읽은 것은 뺀다. 대화가 없는 실행이면 비어 있다. */
+    public Set<String> readsCarriedInto(AgentExecution origin) {
+        if (origin.conversationId() == null || origin.hermesSessionId() == null) {
+            return Set.of();
+        }
+        return recorded.taskKnowledgeReadsInSession(origin.conversationId(), origin.hermesSessionId()).stream()
+            .filter(TaskKnowledgeReadRow::carried).map(TaskKnowledgeReadRow::ref).collect(Collectors.toSet());
     }
 
 
@@ -90,6 +103,12 @@ public class TaskKnowledgeTrail {
 
     public void read(Long executionId, String ref, String version, String mode, String callId) {
         sources.append(executionId, new ContextSourceRef(READ, ref + "@" + version, mode, "UNKNOWN"), callId);
+    }
+
+
+    /** 하위 에이전트가 읽은 공용 참조다. {@link #read} 의 줄은 부모 실행에 남으므로, 부모 session 이 읽은 것과 가리려고 같은 참조와 호출 id 로 따로 남긴다. */
+    public void readBySubagent(Long executionId, String ref, String version, String callId) {
+        sources.append(executionId, new ContextSourceRef("TASK_KNOWLEDGE_SUBAGENT", ref + "@" + version, "NONE", "UNKNOWN"), callId);
     }
 
 

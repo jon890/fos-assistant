@@ -39,6 +39,8 @@ const CARD = {
   secretCopied: false,
 };
 
+// 거절된 저장, 처음 읽기의 실패, 칸이 없는 플러그인은 test/node/connection-card.test.ts 가 본다.
+
 /** 스크린샷을 남길 폴더다. 주지 않으면 테스트 출력 폴더에 남긴다. */
 function shot(
   testInfo: { outputPath: (name: string) => string },
@@ -90,108 +92,10 @@ async function openConversation(page: Page, card: Record<string, unknown>) {
   return { conversationId, state };
 }
 
-test("연결 카드는 칸이나 단추로 연결을 마치고 확인에 실패하면 닫지 않는다 @both", async ({
+test("연결 카드는 칸을 두 폭에 맞게 보이고 저장하면 연결을 마쳤다고 한 번 알린다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("등록 확인이 실패하면 연결 화면과 같은 문구를 보이고 카드를 닫지 않는다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    const { conversationId, state } = await openConversation(page, CARD);
-    await page.route("**/api/connections/career", (route) =>
-      route.fulfill({
-        status: 400,
-        json: { code: "CONNECTOR_CREDENTIAL_REJECTED" },
-      }),
-    );
-
-    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
-    const card = page.getByTestId("connection-card");
-    await card.getByLabel("GitHub token").fill(TOKEN);
-    await card.getByRole("button", { name: "저장" }).click();
-
-    await expect(card).toContainText("입력한 값을 확인하지 못했어요.");
-    await expect(card.getByLabel("GitHub token")).toHaveValue("");
-    expect(state.closes).toEqual([]);
-  });
-
-  await test.step("카드를 처음 읽지 못하면 다시 읽기와 그만할래요가 보이고, 다시 읽으면 칸이 보인다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const { conversationId } = await openConversation(page, CARD);
-    let broken = true;
-    await page.context().unroute(`**/handoffs/${ID}/connection`);
-    await page
-      .context()
-      .route(`**/handoffs/${ID}/connection`, (route) =>
-        broken
-          ? route.fulfill({ status: 502, json: { code: "INTERNAL_ERROR" } })
-          : route.fulfill({ json: CARD }),
-      );
-
-    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
-    const card = page.getByTestId("connection-card");
-    await expect(
-      card.getByRole("button", { name: "그만할래요" }),
-    ).toBeVisible();
-    const reload = card.getByRole("button", { name: "다시 읽기" });
-    await expect(reload).toBeVisible();
-
-    broken = false;
-    await reload.click();
-    await expect(card.getByLabel("GitHub token")).toBeVisible();
-    await expect(card.locator("[data-slot=notice]")).toHaveCount(0);
-  });
-
-  await test.step("칸이 없는 플러그인 카드는 연결하기 하나만 보이고, 확인이 통과하면 저장을 알아채 카드를 닫는다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const { conversationId, state } = await openConversation(page, FIELDLESS);
-    const started: string[] = [];
-    await page.route(`**/handoffs/${ID}/connection/start`, (route) => {
-      started.push(route.request().method());
-      state.saved = true;
-      return route.fulfill({ json: { result: "CONNECTED" } });
-    });
-
-    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
-    const card = page.getByTestId("connection-card");
-    await expect(
-      card.getByRole("link", { name: /외부 서비스 연결/ }),
-    ).toHaveCount(0);
-    // 예시와 넣을 비밀값이 없는 플러그인에는 그 줄이 없다
-    await expect(card.getByTestId("connection-card-explain")).toHaveText(
-      "보기만 하고 바꾸지 않아요.",
-    );
-    await expect(card.getByTestId("secret-notice")).toHaveCount(0);
-    await card.getByRole("button", { name: "연결하기" }).click();
-
-    await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "연결을 마쳤어요",
-    );
-    expect(started).toEqual(["POST"]);
-    expect(state.closes).toEqual([{ outcome: "DONE" }]);
-  });
-
-  await test.step("칸이 없는 플러그인의 확인이 로그인에서 멈추면 카드를 닫지 않고 오류도 보이지 않는다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const { conversationId, state } = await openConversation(page, FIELDLESS);
-    let started = 0;
-    await page.route(`**/handoffs/${ID}/connection/start`, (route) => {
-      started += 1;
-      return route.fulfill({ json: { result: "LOGIN" } });
-    });
-
-    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
-    const card = page.getByTestId("connection-card");
-    await card.getByRole("button", { name: "연결하기" }).click();
-
-    await expect.poll(() => started).toBe(1);
-    await expect(card.locator("[data-slot=notice]")).toHaveCount(0);
-    expect(state.closes).toEqual([]);
-  });
-
   await test.step("칸 카드는 만드는 방법을 보이고, 저장하면 등록 API 로만 값을 보낸 뒤 연결을 마쳤다는 글을 한 번 보낸다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
     const { conversationId, state } = await openConversation(page, CARD);
     const registered: unknown[] = [];
     await page.route("**/api/connections/career", (route) => {
@@ -202,12 +106,12 @@ test("연결 카드는 칸이나 단추로 연결을 마치고 확인에 실패�
       });
     });
 
+    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
     for (const [name, viewport] of [
       ["mobile", { width: 360, height: 780 }],
       ["desktop", { width: 1280, height: 900 }],
     ] as const) {
       await page.setViewportSize(viewport);
-      await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
       const card = page
         .getByTestId("assistant-message")
         .last()
@@ -400,11 +304,3 @@ test("단추 연결은 돌아온 화면이 알리면 이어 가고 실패하거�
     expect(state.closes).toHaveLength(2);
   });
 });
-
-const FIELDLESS = {
-  ...CARD,
-  oauth: null,
-  fields: [],
-  examples: [],
-  actionSummary: "READ_ONLY",
-};

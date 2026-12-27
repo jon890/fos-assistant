@@ -1,8 +1,12 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.context.application.ChangedPlaybookNotice;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -26,7 +30,6 @@ import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
@@ -80,7 +83,7 @@ public class ChatTurnRunner {
     private final WorkFolderNotice workFolder;
     private final TurnCancellation turns;
     private final SkillUseRecorder skillUses;
-    private final ModelTierService modelTiers;
+    private final TurnModels turnModels;
     private final ModelExecutionStart modelExecutionStart;
     private final HermesModelProviderCredentialClient profileCredentials;
     private final Clock clock;
@@ -93,6 +96,7 @@ public class ChatTurnRunner {
     private final DelegationTargetsInstructions delegationTargets;
     private final WaitingAsksInstructions waitingAsks;
     private final OpenWorksInput openWorks;
+    private final ChangedPlaybookNotice changedPlaybooks;
     private final AssistantNameInstructions assistantName;
     private final MentionInputs mentionInputs;
     private final RoomContext roomContext;
@@ -134,7 +138,8 @@ public class ChatTurnRunner {
         try {
             ChatMessage message = input.message();
             emit.accept(ChatEvent.user(routed.conversation().publicId(), message.id(), message.content()));
-            var intent = new TurnIntent.Fresh(List.of(), List.of(), null, null, message.id(), input.instruction());
+            var intent = new TurnIntent.Fresh(List.of(), List.of(), null, null, message.id(), input.instruction())
+                .withFollowed(List.of(input.originExecutionId()));
             var turn = runTurn(user, routed, message.content(), intent, emit, true, handle);
             emit.accept(ChatEvent.ended(turn));
         } catch (ApiException ex) {
@@ -193,6 +198,9 @@ public class ChatTurnRunner {
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
+            // 날이 바뀌면 위의 roomLead 가 session 을 먼저 바꾸므로 새 session 이 읽은 것만 본다
+            String session = RunSession.ofConversation(conversation.hermesSessionId(), conversation.hermesRootSessionId()).correlationSessionId();
+            lead = withNotice(changedPlaybooks.text(conversation.id(), session), lead, carriesRequest(intent));
             Long questionId = timing.measure(PrepPart.SAVE, () -> chatTurnRouting.saveQuestion(user, conversation, text, attachmentIds, routed.reply(), intent, onEvent));
             // 폴더를 만들기 전에 잡는다. 이 시각 뒤에 바뀐 HTML 이 이 turn 의 결과물이다.
             Instant startedAt = clock.instant();
@@ -226,7 +234,8 @@ public class ChatTurnRunner {
             String input = workFolder.preamble(conversation, user.id(), routed.agent(), noWorkFolder) + questionInput(context, lead, agentInput.text());
             // 먼저 살펴보기는 기억을 저장할 수 있고 지우기만 받지 않는다. 기억 지침은 싣지 않는다
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
-            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork);
+            context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork,
+                intent instanceof TurnIntent.ProactiveCheck chosen ? chosen.check().instructionSet() : null);
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
@@ -258,16 +267,13 @@ public class ChatTurnRunner {
 
             StartedModelExecution<PendingTurn> started;
             try {
-                // 사용자가 보낸 turn 은 대화의 범주를, 자동 turn 은 사용자 기본 범주를 읽는다(Claude 구독 설계 DECISION15)
                 AssembledContext launchContext = context;
                 started = modelExecutionStart.start(
-                    user, routed.agent(),
-                    current -> timing.measure(PrepPart.TIER, () -> TurnIntent.followsConversationModel(intent)
-                        ? modelTiers.resolve(user, conversation, current)
-                        : modelTiers.resolveAutomatic(user, conversation, current, TurnIntent.tierOf(intent))),
-                    (current, resolved) -> chatTurnLifecycle.begin(
+                    user, routed.agent(), evaluation ? StartKind.EVALUATION : TurnIntent.startKind(intent),
+                    current -> timing.measure(PrepPart.TIER, () -> turnModels.resolve(user, conversation, current, TurnIntent.modelSource(intent))),
+                    (current, resolved, scope) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext,
-                        snapshot.withQuotaScope(resolved.quotaScope(evaluation)),
+                        snapshot.withQuotaScope(scope),
                         resolved.choice(), resolved.tier(), intent, requestReceivedAt, onEvent));
             } catch (ModelResolutionFailure failure) {
                 RuntimeException ex = failure.failure();
@@ -509,6 +515,15 @@ public class ChatTurnRunner {
             return roomLead + mentionLead;
         }
         return roomLead + (mentionLead.isEmpty() ? MentionInputs.USER_MESSAGE_LABEL : mentionLead);
+    }
+
+
+    /** 바뀐 작업 지식의 알림을 앞 단락 앞에 둔다. 뒤에 앞 단락이 없고 시킨 글이 오면 사용자 메시지 머리를 붙인다. */
+    static String withNotice(String notice, String lead, boolean request) {
+        if (notice.isEmpty()) {
+            return lead;
+        }
+        return notice + "\n\n" + (lead.isEmpty() && request ? MentionInputs.USER_MESSAGE_LABEL : lead);
     }
 
 
