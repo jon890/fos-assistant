@@ -20,10 +20,12 @@ import {
 } from "@/lib/account-card";
 import { revealAccountNumber, SAVED_ACCOUNTS_PATH } from "@/lib/saved-accounts";
 import { ChatCardFrame } from "./chat-card-frame";
+import { AskSaveAccount } from "./ask-save-account";
 import { SavedAccountLine } from "./saved-account-line";
 
 const TITLES: Record<AccountCard["kind"], string> = {
   ENTER_NUMBER: "계좌번호 넣기",
+  ASK_SAVE: "이 계좌를 저장할까요?",
   CHANGE_NUMBER: "계좌번호 바꾸기",
   DELETE: "저장한 계좌 지우기",
   SHOW: "계좌번호 보기",
@@ -58,6 +60,7 @@ export function AccountCardView({
   const sending = useRef(false);
   const [pending, setPending] = useState<"confirm" | "close" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [nicknameTaken, setNicknameTaken] = useState(false);
   const open = card.state === "OPEN";
 
   // 누른 단추가 잠기거나 사라지면 초점을 잃는다. 거절되면 양식의 저장 단추로, 끝나면 카드로 되돌린다
@@ -84,12 +87,12 @@ export function AccountCardView({
     try {
       const response = await request();
       if (response.ok) next = (await response.json()) as AccountCard;
-      else
-        setFailure(
-          response.status >= 500
-            ? UNCERTAIN
-            : (await readAccountFailure(response)).message,
-        );
+      else if (response.status >= 500) setFailure(UNCERTAIN);
+      else {
+        const refused = await readAccountFailure(response);
+        setFailure(refused.message);
+        if (refused.nicknameTaken) setNicknameTaken(true);
+      }
     } catch {
       setFailure(UNCERTAIN);
     }
@@ -129,6 +132,7 @@ export function AccountCardView({
                 <Asking
                   conversationId={conversationId}
                   card={card}
+                  nicknameTaken={nicknameTaken}
                   pending={pending}
                   onConfirm={confirm}
                   onClose={close}
@@ -170,6 +174,7 @@ export function AccountCardView({
 function Asking({
   conversationId,
   card,
+  nicknameTaken,
   pending,
   onConfirm,
   onClose,
@@ -178,6 +183,8 @@ function Asking({
 }: {
   conversationId: string;
   card: AccountCard;
+  /** 별명이 겹쳐 거절된 적이 있다 */
+  nicknameTaken: boolean;
   pending: "confirm" | "close" | null;
   onConfirm(input: Record<string, string> | null): void;
   onClose(): void;
@@ -198,7 +205,7 @@ function Asking({
         <AccountForm
           account={null}
           labels={card}
-          numberOnly={saved}
+          fields={saved ? "number" : "all"}
           formId={card.cardId}
           title={TITLES.ENTER_NUMBER}
           autoFocus={false}
@@ -208,6 +215,19 @@ function Asking({
           onCancel={onClose}
         />
       </>
+    );
+  if (card.kind === "ASK_SAVE")
+    return (
+      <AskSaveAccount
+        conversationId={conversationId}
+        card={card}
+        nicknameTaken={nicknameTaken}
+        pending={pending}
+        onConfirm={onConfirm}
+        onClose={onClose}
+        onReveal={onReveal}
+        onFailed={onFailed}
+      />
     );
   if (card.kind === "SHOW")
     return (

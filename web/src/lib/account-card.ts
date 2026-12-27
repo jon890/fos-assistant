@@ -2,23 +2,19 @@ import type { ReadResult } from "@/lib/card-list";
 import { callConnectorApi } from "@/lib/connector-action";
 import type { ContractData } from "@/lib/control-plane-contract";
 
-type ServerCard = ContractData<
+/**
+ * 대화의 저장한 계좌 카드다. 계약은 `contracts/control-plane/chat.yaml` 의 `account-cards` 가 갖는다. 카드에는 번호의 뒤 네 자리만 오고, 답을 기다리는 새
+ * 번호 전체는 {@link revealCardNumber} 로만 받는다. 저장한 번호는 `@/lib/saved-accounts` 의 `revealAccountNumber` 로 받는다.
+ */
+export type AccountCard = ContractData<
   "/api/v1/chat/conversations/{conversationId}/account-cards",
   "get"
 >[number];
 
-/**
- * 대화의 저장한 계좌 카드다. 계약은 `contracts/control-plane/chat.yaml` 의 `account-cards` 가 갖는다. 카드에는 번호의 뒤 네 자리만 오고, 답을 기다리는 새
- * 번호 전체는 {@link revealCardNumber} 로만 받는다. 저장한 번호는 `@/lib/saved-accounts` 의 `revealAccountNumber` 로 받는다.
- * 저장할지 묻는 카드(`ASK_SAVE`)는 아직 그리지 않아 뺀다. 도구를 켜는 PR3b-2 가 더한다.
- */
-export type AccountCard = Omit<ServerCard, "kind"> & {
-  kind: Exclude<ServerCard["kind"], "ASK_SAVE">;
-};
-
 /** 답을 기다리는 카드에서 하지 않은 일이다. 여기에 없는 종류의 카드는 화면이 그리지 않는다. */
 const NOT_DONE: Record<AccountCard["kind"], string> = {
   ENTER_NUMBER: "저장하지 않았어요.",
+  ASK_SAVE: "저장하지 않았어요.",
   CHANGE_NUMBER: "번호를 바꾸지 않았어요.",
   DELETE: "계좌를 지우지 않았어요.",
   SHOW: "번호를 더 보이지 않아요.",
@@ -53,7 +49,7 @@ export async function readAccountCards(
   };
 }
 
-/** 카드의 동작을 한다. 번호 넣기 카드만 `input` 을 보낸다. */
+/** 카드의 동작을 한다. 번호 넣기 카드와, 이름표를 고친 저장할지 묻는 카드만 `input` 을 보낸다. */
 export function confirmAccountCard(
   conversationId: string,
   cardId: string,
@@ -115,6 +111,7 @@ export function accountCardResult(card: AccountCard): string {
     case "DONE":
       return {
         ENTER_NUMBER: `${account}를 저장했어요.`,
+        ASK_SAVE: `${account}를 저장했어요.`,
         CHANGE_NUMBER: `번호를 바꿨어요. 이제 ${account}예요.`,
         DELETE: `${account}를 지웠어요.`,
         SHOW: notDone,

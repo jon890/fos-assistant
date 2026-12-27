@@ -108,6 +108,20 @@ export const LABELS: Record<string, Label> = {
     running: "프로필을 고치고 있어요",
     done: "프로필 고치기를 마쳤어요",
   },
+  account_list: {
+    running: "저장한 계좌를 보고 있어요",
+    done: "저장한 계좌를 봤어요",
+  },
+  // 저장, 이름표 고치기, 카드 띄우기를 함께 한다. 카드만 띄운 때 저장한 것처럼 읽히지 않게 쓴다.
+  account_save: {
+    running: "계좌를 확인하고 있어요",
+    done: "계좌를 확인했어요",
+  },
+  // 카드만 띄운다. 보기와 지우기는 사용자가 카드에서 한다.
+  account_card: {
+    running: "계좌 카드를 준비하고 있어요",
+    done: "계좌 카드를 준비했어요",
+  },
   content_draft_preview: {
     running: "원고 미리보기를 만들고 있어요",
     done: "원고 미리보기를 만들었어요",
