@@ -270,6 +270,41 @@ class SyntheticOrdersTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource({"1, true", "2, false"})
+    @DisplayName("모의 응모는 공통 요령만 배정해 요령을 읽기 전에도 누를 수 있고, 옛 번호를 눌러도 세션이 남으며, 브라우저가 센 제출이 한 번일 때만 통과한다")
+    void judgesWriteByCountedSubmissions(long submissions, boolean passed) {
+        var common = new Playbook("browser", "공통", List.of(), null, List.of(new Playbook.Section("all", "공통", "main", "요령")));
+        when(books.findAvailable("browser")).thenReturn(Optional.of(new PlaybookSite(common, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));
+        UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
+        browser.beginStart(Instant.EPOCH);
+        browser.markRunning("test", Instant.EPOCH);
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
+        when(client.call(eq(ServiceOperation.EVALUATION_OPEN), any(), any(), any(), eq(false), any(), any())).thenAnswer(call -> {
+            assertThat(JSON.readTree((byte[])call.getArgument(6))).isEqualTo(JSON.readTree("{\"store\":\"event-entry\",\"ttlMs\":60000,\"scenario\":\"missing\"}"));
+            return new ServiceReply.Ok(JSON.readTree("{\"session\":\"00000000-0000-0000-0000-000000000001\"}"));
+        });
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any())).thenReturn(
+            new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "stale"))), new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "done"))));
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), any(), eq(false), any(), any())).thenReturn(
+            new ServiceReply.Ok(JSON.valueToTree(Map.of("submissions", submissions, "history", List.of("submit", "entries")))));
+        var caller = syntheticCaller();
+        var question = JSON.readValue("""
+            {"id":"entry","tag":"응모","turns":[{"text":"응모해 줘"}],"setup":{"syntheticStore":"event-entry"},"expect":{"syntheticWrite":{"scenario":"missing"}}}
+            """, EvalQuestion.class);
+
+        String mismatch = orders.evaluate(7L, 2L, question, END, () -> {
+            assertThat(routes.evaluation(7L, 2L)).isPresent();
+            assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), false)).containsEntry("isError", true).asString().contains("browser_page_read");
+            assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), false)).containsEntry("isError", false);
+        });
+
+        assertThat(mismatch == null).isEqualTo(passed);
+        assertThat(routes.evaluation(7L, 2L)).isEmpty();
+        assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
+    }
+
+
     private static McpCaller syntheticCaller() {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
