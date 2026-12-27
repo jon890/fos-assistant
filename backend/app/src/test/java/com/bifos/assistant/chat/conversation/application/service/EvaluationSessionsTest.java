@@ -168,14 +168,14 @@ class EvaluationSessionsTest {
             sessions.hold(room, check.owner(), check.since(), check.model());
             held.countDown();
             await(release);
-        }));
+        }), Thread::startVirtualThread);
         CompletableFuture<?> second = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
             // 영속성 문맥과 MySQL 스냅샷이 옛 값을 쥔 상태를 만든다
             conversations.findById(room).orElseThrow();
             loaded.countDown();
             await(held);
             sessions.hold(room, scenario.owner(), scenario.since(), scenario.model());
-        }));
+        }), Thread::startVirtualThread);
         try {
             await(held);
             Thread.sleep(300);
