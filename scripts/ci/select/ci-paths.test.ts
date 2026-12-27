@@ -21,9 +21,11 @@ import {
   JOBS,
   JS_QUALITY_OUTPUT,
   LIGHT_OUTPUT,
+  PLUGIN_VERSION_OUTPUT,
   PURE_OUTPUT,
   SLOW_JOBS,
   classify,
+  forVersionOnly,
   gate,
   jobsFor,
   needsGradleQuality,
@@ -569,6 +571,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "false",
       [JS_QUALITY_OUTPUT]: "true",
+      [PLUGIN_VERSION_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
       [ALREADY_PASSED_OUTPUT]: "false",
     });
@@ -580,6 +583,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
             (job) => [job, "true"],
           ),
         ),
+        [PLUGIN_VERSION_OUTPUT]: "false",
         [LIGHT_OUTPUT]: "false",
         [ALREADY_PASSED_OUTPUT]: "false",
       });
@@ -626,6 +630,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
+      [PLUGIN_VERSION_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
       [ALREADY_PASSED_OUTPUT]: "false",
     });
@@ -643,6 +648,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
+      [PLUGIN_VERSION_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
       [ALREADY_PASSED_OUTPUT]: "false",
     });
@@ -735,6 +741,55 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       assert.equal(guide.e2e, "false", file);
       assert.equal(guide.browser, "false", file);
     }
+
+    // 플러그인과 계약의 버전 줄만 바꾸면 백엔드와 Hermes 를 건너뛰고, 다른 줄이 섞이거나 라벨이 있으면 경로대로 돌린다.
+    const plugin = "connectors/demo-notes";
+    const contract = "contracts/control-plane/openapi.yaml";
+    const versioned = (version: string, records = "") => {
+      for (const [file, text] of Object.entries({
+        [`${plugin}/.claude-plugin/plugin.json`]: `{\n  "name": "demo-notes",\n  "version": "${version}"\n}\n`,
+        [`${plugin}/CHANGELOG.md`]: `# 바뀐 점\n\n${records && "## 새 항목\n\n- 줄\n\n"}## 옛 항목\n`,
+        [contract]: `openapi: 3.0.3\ninfo:\n  version: ${version}\n  description: |\n${records}    0.1.0 은 처음이다.\npaths: {}\n`,
+      })) {
+        mkdirSync(join(dir, file, ".."), { recursive: true });
+        writeFileSync(join(dir, file), text);
+      }
+    };
+    git("checkout", "-b", "version-base", "main");
+    versioned("0.1.0");
+    commit("versioned files added");
+    const bump = () => versioned("0.2.0", "    0.2.0 은 다음이다.\n");
+    const version = scenario("version", bump, "version-base");
+    assert.deepEqual(version, {
+      backend: "false",
+      web: "true",
+      browser: "false",
+      e2e: "false",
+      hermes: "false",
+      quality: "true",
+      [GRADLE_QUALITY_OUTPUT]: "false",
+      [PURE_OUTPUT]: "false",
+      [JS_QUALITY_OUTPUT]: "false",
+      [PLUGIN_VERSION_OUTPUT]: "true",
+      [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
+    });
+    assert.match(readFileSync(summary, "utf8"), /버전 줄과 바뀐 점만 바뀜/);
+    assert.equal(run("pull_request", "true").status, 0);
+    for (const job of ["backend", "hermes", "e2e", GRADLE_QUALITY_OUTPUT])
+      assert.equal(selected()[job], "true", job);
+    assert.equal(selected()[PLUGIN_VERSION_OUTPUT], "false");
+    const mixed = scenario(
+      "version-mixed",
+      () => {
+        bump();
+        writeFileSync(join(dir, plugin, "server.ts"), "synthetic\n");
+      },
+      "version-base",
+    );
+    for (const job of ["backend", "hermes", GRADLE_QUALITY_OUTPUT])
+      assert.equal(mixed[job], "true", job);
+    assert.equal(mixed[PLUGIN_VERSION_OUTPUT], "false");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1900,6 +1955,78 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨만 다는 job 은 따로
   // 라벨은 PR 코드를 받지 않는 claude-review 의 게시 단계가 단다.
   assert.equal(jobs.has("size-label"), false);
   assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
+});
+
+test("플러그인 버전만 바꾼 PR 은 quality 가 Python 을 준비해 버전과 바뀐 점을 읽는 테스트를 돌리고, 건너뛴 백엔드와 Hermes 를 required 가 통과로 본다", () => {
+  const jobs = workflowJobs();
+  assert.match(
+    jobs.get("changes")!,
+    /plugin-version-only: \$\{\{ steps\.paths\.outputs\.plugin-version-only \}\}/,
+  );
+  const quality = jobs.get("quality")!;
+  assert.match(
+    quality.split(/^ {6}- /m).find((step) => step.includes("setup-python@")) ??
+      "",
+    /if: needs\.changes\.outputs\.plugin-version-only == 'true'\n/,
+  );
+  assert.ok(
+    quality.includes(
+      "PLUGIN_VERSION_ONLY: ${{ needs.changes.outputs.plugin-version-only }}\n",
+    ),
+  );
+  const commands = checksFor({ PLUGIN_VERSION_ONLY: "true" })
+    .find(({ name }) => name === "플러그인 버전과 바뀐 점 읽기")!
+    .commands.map(({ args }) => args.at(-1)!);
+  assert.ok(existsSync(commands.at(-1)!), "부르는 테스트가 없다");
+
+  // 버전 봇의 두 PR 이 고른 판정 그대로 required 의 결과를 낸다.
+  for (const files of [
+    ["connectors/career/.claude-plugin/plugin.json"],
+    ["contracts/control-plane/openapi.yaml"],
+  ]) {
+    const judged = withoutSlow(forVersionOnly(classify(files)), false);
+    const outputs = Object.fromEntries([
+      ...JOBS.map((job) => [job, String(judged[job].run)]),
+      [PURE_OUTPUT, String(judged.browser.run)],
+      ["browser-related", "false"],
+    ]);
+    const needs = Object.fromEntries([
+      ["changes", { result: "success", outputs }],
+      [
+        "quality",
+        {
+          result: "success",
+          outputs: { "web-result": judged.web.run ? "success" : "skipped" },
+        },
+      ],
+      ...[
+        "backend",
+        "hermes",
+        "e2e",
+        "browser",
+        "browser-pure",
+        "browser-related",
+      ].map((job) => [job, { result: "skipped" }]),
+    ]);
+    assert.equal(judged.backend.run, false);
+    assert.equal(judged.quality.run, true);
+    assert.deepEqual(
+      judge(needs).filter(({ pass }) => !pass),
+      [],
+      files[0],
+    );
+    // 건너뛰기로 하지 않은 실행에서 같은 job 이 생략되면 실패다.
+    assert.equal(
+      judge({
+        ...needs,
+        changes: {
+          result: "success",
+          outputs: { ...outputs, backend: "true" },
+        },
+      }).find(({ name }) => name === "backend")!.pass,
+      false,
+    );
+  }
 });
 
 test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
