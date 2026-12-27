@@ -2068,6 +2068,17 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> sentPayments(Collection<ConnectorAction> handoffs) {
+        // 마지막 선택으로 산 묶음은 결제를 보낸 뒤에만 화면을 넘긴다. 주문서 묶음은 사람이 직접 결제한다
+        return handoffs.stream()
+            .filter(row -> row.handoff().need() == HandoffNeed.PAYMENT
+                && peek(row.paymentRootId()).filter(found -> found.flow().kind() == PaymentKind.LAST_CHOICE).isPresent())
+            .map(ConnectorAction::id).collect(Collectors.toSet());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs) {
         Map<Long, String> out = new HashMap<>();
         for (ConnectorAction row : handoffs) {

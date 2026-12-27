@@ -284,9 +284,11 @@ public class ConnectorHandoffs {
         // 결제 묶음은 connector.payment 가 갖고 여기서는 포트로 읽는다
         PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
         Set<Long> reopened = hooks == null ? Set.of() : hooks.reopenedPayments(paying);
+        Set<Long> sent = hooks == null ? Set.of() : hooks.sentPayments(paying);
         Map<Long, String> showtimes = hooks == null ? Map.of() : hooks.approvedShowtimes(paying);
         return open.stream().map(action -> {
             HandoffView view = view(action, answers.get(action.originExecutionId())).withShowtime(showtimes.get(action.id()));
+            view = sent.contains(action.id()) ? view.asPaymentSent() : view;
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
     }
@@ -318,7 +320,7 @@ public class ConnectorHandoffs {
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null);
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null, false);
         }).toList();
     }
 

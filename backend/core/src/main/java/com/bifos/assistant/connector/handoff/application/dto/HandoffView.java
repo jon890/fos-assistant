@@ -26,18 +26,19 @@ import java.util.UUID;
  * @param authUnconfirmed 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는가. 웹이 휴대폰을 먼저 확인하라는 안내를 {@code note} 와 따로 보인다. 자기 카드가 따로 있는
  * 로그인, 연결, 간편인증 넘기기에는 붙이지 않는다
  * @param showtime 비서가 보낸 예매 결제에서 사람이 승인한 회차의 극장, 날짜, 시각, 상영관이다. 비서가 카드에 넣은 글이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기면 null 이라 응답에서 빠진다
+ * @param paymentSent 비서가 결제를 이미 보낸 뒤 넘긴 결제 넘기기({@code PAYMENT})인가. 웹이 결제 전 안내 대신 다시 결제하지 말라고 안내한다
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
     Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName,
     String closedReason, UUID replacementId, boolean reopened, LoginReopen reopen,
     @JsonInclude(JsonInclude.Include.NON_NULL) String publicSiteName, boolean authUnconfirmed,
-    @JsonInclude(JsonInclude.Include.NON_NULL) String showtime) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) String showtime, boolean paymentSent) {
 
     public HandoffView(UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,
         Long finalAmountKrw, Long expectedTotalKrw, Long originExecutionId, String note, String guide, String siteName) {
         this(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, null, null, false, null, null, false, null);
+            siteName, null, null, false, null, null, false, null, false);
     }
 
 
@@ -57,21 +58,21 @@ public record HandoffView(
     /** 탭 번호를 비운 값이다. 웹은 탭 번호 없이 지금 화면을 연다. */
     public HandoffView withoutTab() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, null, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime);
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime, paymentSent);
     }
 
 
     /** 만료된 결제 화면 대신 새로 띄운 화면이라고 표시한 값이다. */
     public HandoffView asReopened() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, true, reopen, publicSiteName, authUnconfirmed, showtime);
+            siteName, closedReason, replacementId, true, reopen, publicSiteName, authUnconfirmed, showtime, paymentSent);
     }
 
 
     /** 사이트 이름을 채운 값이다. 이미 있는 공개 이름은 그대로 둔다. */
     public HandoffView withSiteName(String name) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            name, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime);
+            name, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime, paymentSent);
     }
 
 
@@ -80,20 +81,27 @@ public record HandoffView(
      */
     public HandoffView withPublishedName(String label, String shown) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            label, closedReason, replacementId, reopened, reopen, shown, authUnconfirmed, showtime);
+            label, closedReason, replacementId, reopened, reopen, shown, authUnconfirmed, showtime, paymentSent);
     }
 
 
     /** 앞서 보낸 인증 요청이 갔는지 모르는 사이트의 화면이라고 표시한 값이다. */
     public HandoffView asAuthUnconfirmed() {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, true, showtime);
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, true, showtime, paymentSent);
     }
 
 
     /** 사람이 승인한 회차를 채운 값이다. */
     public HandoffView withShowtime(String approved) {
         return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
-            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, approved);
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, approved, paymentSent);
+    }
+
+
+    /** 비서가 결제를 이미 보낸 뒤 넘긴 화면이라고 표시한 값이다. */
+    public HandoffView asPaymentSent() {
+        return new HandoffView(handoffId, connectorId, connectorTitle, need, tab, createdAt, finalAmountKrw, expectedTotalKrw, originExecutionId, note, guide,
+            siteName, closedReason, replacementId, reopened, reopen, publicSiteName, authUnconfirmed, showtime, true);
     }
 }
