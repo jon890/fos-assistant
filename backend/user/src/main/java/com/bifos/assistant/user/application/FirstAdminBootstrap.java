@@ -1,7 +1,7 @@
 package com.bifos.assistant.user.application;
 
 import com.bifos.assistant.user.config.FirstAdminProperties;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import lombok.RequiredArgsConstructor;

@@ -41,7 +41,7 @@ import com.bifos.assistant.hermes.domain.ConnectorSnapshotDeclaration;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.user.application.PersonAccessService;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.testsupport.ContentDraftJobRows;
 import com.bifos.assistant.testsupport.RecordingContentDraftJobStarter;
 import com.bifos.assistant.usage.execution.application.ExecutionRecorder;

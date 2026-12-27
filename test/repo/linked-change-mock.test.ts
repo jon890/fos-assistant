@@ -201,13 +201,17 @@ test("문항마다 첫 차례가 이름이 다른 모의 스크립트를 새로 
 });
 
 test("문항의 작품 이름과 시각은 지시문에 없어 지시문의 예시를 외운 답이 통과하지 않는다", () => {
-  const guide = readFileSync(
-    join(
-      ROOT,
-      "backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
-    ),
-    "utf8",
-  );
+  const guide = [
+    "memory",
+    "personal-knowledge",
+    "linked-records",
+    "next-step-habit",
+    "work-wrapup",
+  ]
+    .map((key) =>
+      readFileSync(join(ROOT, `instructions/changes/${key}/1.md`), "utf8"),
+    )
+    .join("\n");
   for (const item of questions)
     for (const turn of item.turns)
       for (const [, title, time] of turn.text.matchAll(

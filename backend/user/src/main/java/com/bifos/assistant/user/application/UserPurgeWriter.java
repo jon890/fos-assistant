@@ -9,7 +9,7 @@ import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.user.application.port.UserPurgeVault;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.NoAdminToTakeOverException;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;

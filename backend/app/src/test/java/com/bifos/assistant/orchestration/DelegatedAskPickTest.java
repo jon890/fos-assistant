@@ -27,7 +27,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;

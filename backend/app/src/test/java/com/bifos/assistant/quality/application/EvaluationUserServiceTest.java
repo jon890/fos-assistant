@@ -48,7 +48,7 @@ import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.user.application.PersonAccessService;
 import com.bifos.assistant.user.application.dto.PersonAccess;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus.Missing;
 import com.bifos.assistant.shared.auth.CurrentUser;

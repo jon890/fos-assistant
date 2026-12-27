@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, selectors } from "playwright-core";
+import { filledValues } from "../service/filled-values.ts";
 import { selectorEngine } from "../service/page-read.ts";
 import { readScreen } from "../service/screenshot.ts";
 import type { Command } from "../service/stream-cdp.ts";
@@ -349,6 +350,91 @@ test(
       },
     );
 
+    await t.test(
+      "서버가 넣은 비밀번호를 사이트가 코드 칸에 다시 보여도 코드로 주지도 찍지도 않는다",
+      async () => {
+        filledValues.note("7391pw");
+        await open(locked("7391PW".toLowerCase()));
+        const { page: read } = await look(false);
+        const [row] = read!.elements;
+        assert.equal(row.shown_code, undefined);
+        assert.equal(row.value_withheld, true);
+        assert.ok(!JSON.stringify(filledValues.mask(read)).includes("7391pw"));
+        assert.equal(await shot(), "secret_visible");
+      },
+    );
+
+    await t.test(
+      "서버가 넣은 비밀번호가 화면 어디에든 보이거나 보이는지 확인하지 못하면 찍지 않고, 가려졌거나 보이지 않으면 찍는다",
+      async () => {
+        const password = "synthetic-pw-8xY";
+        filledValues.note(password);
+        const shadow = (mode: string) =>
+          `<div id="host"></div><script>host.attachShadow({mode:"${mode}"}).innerHTML="<p>${password}</p>"</script>`;
+        await expectAll("찍힘", {
+          "넣은 값이 없는 화면": [`<p>안녕하세요</p><input value="hong">`],
+          "점으로 가려진 칸": [
+            `<input type="password" value="${password}"><input style="-webkit-text-security:disc" value="${password}">`,
+          ],
+          "보이지 않는 칸": [
+            `<input style="display:none" value="${password}"><input style="visibility:hidden" value="${password}">`,
+          ],
+          "숨은 다른 사이트": [
+            frame(OTHER, "visibility:hidden"),
+            { [OTHER]: `<p>${password}</p>` },
+          ],
+        });
+        await expectAll("secret_visible", {
+          "화면 글": [`<p>비밀번호 ${password} 가 틀렸어요</p>`],
+          "나눠 그린 글": [`<p>synthetic-<b>pw</b>-8xY</p>`],
+          "스타일로 그린 글": [
+            `<style>p::before{content:attr(data-v)}</style><p data-v="${password}"></p>`,
+          ],
+          "이름 없는 글 칸": [`<input value="${password}">`],
+          "아이디 칸": [`<label>아이디 <input value="${password}"></label>`],
+          "글 상자": [`<textarea>${password}</textarea>`],
+          "고르기 칸": [`<select><option>${password}</option></select>`],
+          "단추 이름": [`<input type="button" value="${password}">`],
+          "안내 글": [`<input placeholder="${password}">`],
+          "비밀번호 칸의 안내 글": [
+            `<input type="password" placeholder="${password}">`,
+          ],
+          "shadow DOM": [shadow("open")],
+          "닫힌 shadow DOM": [shadow("closed")],
+          "같은 사이트의 끼워진 화면": [
+            frame(SAME),
+            { [SAME]: `<input value="${password}">` },
+          ],
+          "두 겹 안의 다른 사이트": [
+            frame(SAME),
+            { [SAME]: frame(OTHER), [OTHER]: `<p>${password}</p>` },
+          ],
+          "body 가 둘인 화면": [
+            `<p>${password}</p><script>document.documentElement.append(document.createElement("body"))</script>`,
+          ],
+        });
+
+        // 처음 값이 아니라 지금 칸에 든 값으로 본다
+        await open(`<label>아이디 <input value="hong"></label>`);
+        assert.equal(await shot(), "찍힘");
+        await page.locator("input").fill(password);
+        assert.equal(await shot(), "secret_visible");
+
+        await open("<p>안녕하세요</p>");
+        const send = session.send.bind(session);
+        session.send = ((method: string, params: never) =>
+          method === "DOMSnapshot.captureSnapshot"
+            ? Promise.reject(new Error("읽지 못함"))
+            : send(method as never, params)) as never;
+        try {
+          assert.equal(await shot(), "secret_visible");
+        } finally {
+          session.send = send;
+        }
+      },
+    );
+
+    // 멈춘 화면이 남아 뒤의 화면을 열지 못하므로 마지막에 둔다
     await t.test(
       "보이는 끼워진 화면이 답하지 않아 확인하지 못하면 찍지 않는다",
       async () => {
