@@ -50,6 +50,14 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("구매를 맡긴 단계는 replaces 로 다시 하지 않고 멈춘 뒤 새 구매로 맡기라고 안내한다")
+    void restartsPurchaseAsNewWork() {
+        assertThat(description(definitions(settings(20)), "agent_delegate_steps"))
+            .contains("구매를 맡긴 단계는 replaces 로 다시 하지 않는다", "work_id 없이 purchase_scope 를 적어 새 구매로 맡긴다");
+    }
+
+
+    @Test
     @DisplayName("신규 구매는 단일 맡기기와 단계 맡기기 안내 모두 외부 화면 확인 전에 범위를 등록한다")
     void givesPurchaseRegistrationPriorityOverLoginRead() {
         var tools = definitions(settings(20));
