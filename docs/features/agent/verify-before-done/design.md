@@ -22,7 +22,7 @@ PR2 는 같은 자리를 고치는 "맡긴 일의 보고 빈틈" PR(#2830)이 �
 | --- | --- |
 | `instructions/changes/verify-before-answer/2.md` | 무엇을 보면 됐다고 하는지, 읽기 횟수, 답에 적을 것, 다시 제출하는 조건을 한 문단으로 모은다. 못 찾은 것을 답에서 빼는 규칙은 조사에만 쓴다고 나눈다 |
 | `instructions/changes/approval-card/2.md` | 쓰기 결과를 확인하라는 문장을 뺀다. 한 번만 알린다는 말은 남긴다 |
-| `browser/service/tools/agent-tools.ts` | 같은 문장이 화면 읽기와 조작의 설명에도 있었다. 화면을 처음 읽은 결과의 안내(`PERSON_ACTION`) 한 곳만 남긴다 |
+| `browser/service/tools/agent-tools.ts` | 같은 문장이 화면 읽기와 조작의 설명에도 있었다. 누르기 설명과 화면을 처음 읽은 결과의 안내가 함께 쓰는 글(`PERSON_ACTION`)에만 남긴다 |
 
 지시문이 정하는 판단은 다음과 같다.
 
