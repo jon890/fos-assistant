@@ -1363,6 +1363,15 @@ class ToolGuardTest(GuardServerFixture):
         self.assertEqual(result["args"]["command"],
                          'node a.js --run-model "HIGH:Sonnet 4.5" --also "$FOS_RUN_MODEL"')
 
+    def test_run_model_keeps_slash_in_vendor_model(self):
+        """이름에 빗금이 있으면 vendor/model 이 그대로 남는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "vendor/model",
+        }).encode())
+        command = 'node prepare.js --run-model "$FOS_RUN_MODEL"'
+        result = self.call("terminal", args={"command": command})
+        self.assertEqual(result["args"]["command"], 'node prepare.js --run-model "HIGH:vendor/model"')
+
     def test_run_model_value_is_empty_quotes_when_tier_missing(self):
         """모델 단계가 없으면 빈 큰따옴표만 넣고, 이름만 없으면 단계와 콜론을 넣는다."""
         command = 'node prepare.js --run-model "$FOS_RUN_MODEL"'

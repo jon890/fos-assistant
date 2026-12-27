@@ -58,8 +58,8 @@ GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는�
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
 # terminal 명령에서 이 글자만 서버가 준 모델 값으로 바꾼다. 앞에 --run-model 과 빈칸 하나가 없는 자리는 그대로 둔다.
 RUN_MODEL_TOKEN = '--run-model "$FOS_RUN_MODEL"'
-# 값에 남기는 글자다. 따옴표, $, 역슬래시, 괄호는 빼서 셸이 실행하지 못하게 한다.
-_RUN_MODEL_VALUE = re.compile(r"[^A-Za-z0-9가-힣 ._:\-]")
+# 값에 남기는 글자다. 따옴표, $, 역슬래시, 괄호는 빼서 셸이 실행하지 못하게 한다. 빗금은 큰따옴표 안에서 안전하다.
+_RUN_MODEL_VALUE = re.compile(r"[^A-Za-z0-9가-힣 ._:/\-]")
 
 
 # 도구 없이 답해야 하는 Control Plane 의 판단 실행 session 앞머리다. 원본은 backend `RunSession` 의 `DIRECTED_WRITE_JUDGE_PREFIX` 와 `MONEY_JUDGE_PREFIX` 다.
@@ -185,7 +185,7 @@ def run_model_command(tool_name: str, args, answer: dict):
 def _run_model_value(answer: dict) -> str:
     """단계:이름 을 큰따옴표로 감싼다. 단계가 없으면 빈 큰따옴표다.
 
-    영문, 숫자, 한글, 빈칸, 점, 콜론, 밑줄, 빼기만 남긴다.
+    영문, 숫자, 한글, 빈칸, 점, 콜론, 밑줄, 빼기, 빗금만 남긴다.
     """
     tier = answer.get("modelTier") if isinstance(answer, dict) else None
     if not isinstance(tier, str) or not tier.strip():
