@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -75,7 +76,6 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -113,7 +113,7 @@ class McpBrowserPageReadTest {
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
-    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, URI.create("http://192.0.2.10:9222"), "container");
+    private static final BrowserEndpoint ENDPOINT = new BrowserEndpoint(11L, new BrowserRef("container"));
 
 
     @BeforeEach
