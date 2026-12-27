@@ -14,6 +14,8 @@ import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import com.bifos.assistant.mcp.presentation.McpController.ToolHandler;
 import jakarta.annotation.PostConstruct;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
+import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
@@ -26,11 +28,14 @@ import java.util.UUID;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -67,6 +72,9 @@ public class McpBrowserTabCalls {
      * 없이 한다(ADR-20261128 / agent-browser, ADR-20261201 / browser-write-approval). 살펴보기는 꺼진 브라우저를 켜지 않는다.
      */
     static final Set<String> NAMES = checkTreeNames();
+    /** 답에 화면 글이 담길 수 있는 도구다. */
+    static final Set<String> SCREEN_ANSWERS = Stream.concat(NAMES.stream(), Stream.of(SIMPLE_AUTH, CONNECT, McpPaymentTools.HANDOFF))
+        .collect(Collectors.toUnmodifiableSet());
     private static final Pattern REF = Pattern.compile("^(?:f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$");
     /** 넘기는 까닭이다. {@code payment} 는 모델이 누르는 순간 돈이 나가는 단추로 판단한 것이다. 서버는 단추 이름으로 다시 판정하지 않는다. */
     static final String HANDOFF_REASON = "handoff_reason";
@@ -83,6 +91,7 @@ public class McpBrowserTabCalls {
     private final ToolPurposes purposes;
     private final McpBrowserTabDefinitions definitions;
     private final SyntheticBrowser synthetic;
+    private final LoginBoundary boundary;
     private Map<String, ToolHandler> screenHandlers;
 
 
@@ -100,6 +109,19 @@ public class McpBrowserTabCalls {
             READ, this::read, SCREENSHOT, this::screenshot, OPEN, this::open, CLICK, this::click, ACT, this::act));
         handlers.keySet().retainAll(definitions.leads().keySet());
         screenHandlers = Map.copyOf(handlers);
+    }
+
+
+    /** {@link #SCREEN_ANSWERS} 의 답을 비서에게 주기 전에 경계를 지나게 한다. 도구마다 따로 가리지 않는다. 인자 오류는 그대로다. */
+    Map<String, Object> guarded(McpCaller caller, Map<String, Object> body) {
+        if (!(body.get("result") instanceof Map<?, ?> result)) {
+            return body;
+        }
+        Map<String, Object> guarded = new LinkedHashMap<>(body);
+        Map<String, Object> answer = new LinkedHashMap<>();
+        result.forEach((key, value) -> answer.put(String.valueOf(key), value));
+        guarded.put("result", boundary.withoutIdentity(caller, answer));
+        return guarded;
     }
 
 

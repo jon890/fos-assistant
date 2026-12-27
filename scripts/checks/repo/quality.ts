@@ -78,7 +78,12 @@ function runCheck(skipBackend = false): number {
   // --continue: 앞 검사가 실패해도 나머지를 돌려 한 번에 모든 위반을 본다.
   const backend = skipBackend
     ? SKIPPED
-    : gradle(["qualityCheck", "--continue"]);
+    : gradle([
+        "qualityCheck",
+        "--continue",
+        // 모듈의 컴파일과 Checkstyle 을 함께 돌린다. 여러 작업이 도는 개발 컴퓨터에서는 CPU 를 더 다투지 않게 차례로 둔다.
+        ...(process.env.CI ? ["--parallel"] : []),
+      ]);
   // 옛 보고서를 읽어 이미 고친 위반을 보이지 않도록 지우고 시작한다.
   const lintReport = join(WEB, "build/oxlint-report.json");
   rmSync(lintReport, { force: true });
