@@ -39,7 +39,7 @@ import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

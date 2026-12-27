@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 58.4.1
+  version: 58.5.0
   description: |
+    58.5.0 은 대화에 뜬 저장한 계좌 카드의 `GET /api/v1/chat/conversations/{conversationId}/account-cards` 와 `POST .../{cardId}/confirm`, `POST .../{cardId}/close`, 답을 기다리는 새 번호 전체를 주는 `POST .../{cardId}/number` 를 더한다. 번호를 주는 경로 밖의 응답에는 뒤 네 자리만 있다
     58.4.1 은 질문 카드의 답 표시 `askMessageId` 의 설명에, 이어 하기로 본 답이 카드를 띄운 실행의 AI 계정으로 돌고 카드와 떨어져 저장되면 그 답을 가리킨 글로 남는다는 것을 더한다. 칸과 값은 바뀌지 않는다.
     58.4.0 은 공통 지침 절 `SectionView` 에 저장한 글이 설치 전체에 적용되는지 알리는 `installationWide` 를 더한다. 거짓이면 저장한 그룹에만 적용된다.
     58.3.0 은 예약 작업의 발화가 바깥 서비스에 한 일과 결과(완료, 실패, 결과 모름), 되돌리는 길을 주는 `GET /api/v1/tasks/runs/{runId}/writes` 를 더하고, 대화의 메시지 응답(`MessageView`)에 그 답을 만든 발화의 번호 `taskRunId` 를 싣는다.

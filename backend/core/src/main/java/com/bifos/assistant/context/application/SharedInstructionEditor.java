@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 관리자가 자기 그룹의 공통 지침 절을 읽고, 저장하고, 이력의 버전이나 기본값으로 되돌리고, 기본값 바뀜을 처리한다
  * ({@code docs/features/admin/shared-instructions/design.md} 의 「쓰기 규칙」 과 「관리자 API」). 실행 조립은 {@link SharedInstructions} 가 맡는다.
  *
- * <p>글을 DB 로 옮긴 절은 {@link StoredInstructionSections} 가 읽고 쓴다. 아래는 아직 옮기지 않은 절의 규칙이다.
+ * <p>글을 DB 로 옮긴 절은 {@link StoredInstructionSections} 가 읽고 쓴다. 지금은 모든 절이 그렇다. 아래는 그룹마다 고치는 절의 규칙이고 해당하는 절이 없다.
  *
  * <p>모든 쓰기는 한 트랜잭션에서 절의 줄을 잠그고 읽어 화면이 읽은 {@code revision} 과 비교한 뒤 쓴다(rule-68). 줄이 없는 절의 첫 저장 둘이 겹치면
  * 잠글 줄이 없어 중복 key 나 deadlock 으로 한쪽이 실패하고, 트랜잭션 바깥에서 충돌로 바꾼다. 저장 로그에는 본문을 남기지 않는다.

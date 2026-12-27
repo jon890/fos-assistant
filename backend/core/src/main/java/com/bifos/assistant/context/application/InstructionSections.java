@@ -14,13 +14,10 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 공통 지침의 절 목록이다. 절마다 기본값 상수, 넣는 실행, 고칠 때 보이는 경고를 둔다({@code docs/features/admin/shared-instructions/design.md} 의
- * 「절 목록」). {@link SharedInstructions} 가 쓴다.
+ * 공통 지침의 절 목록이다. 절마다 선언({@link InstructionCatalog}), 넣는 실행, 고칠 때 보이는 경고를 둔다({@code docs/features/admin/shared-instructions/design.md}
+ * 의 「절 목록」). {@link SharedInstructions} 가 쓴다.
  *
- * <p>옮기지 않은 절의 기본값은 지금 상수 파일에 그대로 둔다. 가짜 Hermes 검사가 그 파일의 텍스트 블록을 직접 읽는다. 상수의 글은 {@code # 제목\n\n본문}
- * 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 {@code ##} 하위 제목은 그 절에 남는다.
- *
- * <p>글을 DB 로 옮긴 절은 상수 대신 선언({@link InstructionCatalog})을 갖는다. 나머지 절도 차례로 옮긴다(ADR-20261226 / instructions-in-db).
+ * <p>글은 없다. 모든 절의 글은 DB 가 갖는다(ADR-20261226 / instructions-in-db). 그룹마다의 글과 코드의 기본값을 다루는 칸과 코드는 쓰는 절이 없고, 다음 변경에서 지운다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InstructionSections {
@@ -37,11 +34,11 @@ final class InstructionSections {
 
 
     /**
-     * 절 하나다. {@code defaultBody} 는 제목 줄과 빈 줄을 뺀 기본 본문이다. {@code warning} 이 null 이면 경고가 없다. {@code qualityBundles} 는 그 절을 직접
+     * 절 하나다. {@code warning} 이 null 이면 경고가 없다. {@code qualityBundles} 는 그 절을 직접
      * 보는 문항이 있는 품질 묶음 id 다(설계 DECISION10). 없으면 빈 목록이다.
      *
-     * @param defaultBody DB 로 옮긴 절이면 null 이다. 글은 DB 에만 있다
-     * @param declaration DB 로 옮긴 절의 선언. 아직 옮기지 않은 절이면 null 이다
+     * @param defaultBody 코드의 기본값. 모든 절을 DB 로 옮겨 늘 null 이다
+     * @param declaration 글이 DB 에 있는 절의 선언. 지금은 모든 절에 있다
      */
     record Section(
         InstructionSectionKey key,
@@ -103,12 +100,12 @@ final class InstructionSections {
         putStored(sections, InstructionSectionKey.VERIFY, InstructionCatalog.VERIFY, conversation, null, List.of("answer-hard"));
         putStored(sections, InstructionSectionKey.REPORTED_PROBLEM, InstructionCatalog.REPORTED_PROBLEM, conversation, null, List.of());
         putStored(sections, InstructionSectionKey.CONNECTED_FACTS, InstructionCatalog.CONNECTED_FACTS, conversation, null, List.of("connected-facts"));
-        put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
-        put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
+        putStored(sections, InstructionSectionKey.MEMORY, InstructionCatalog.MEMORY, remembering, null, List.of());
+        putStored(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, InstructionCatalog.PERSONAL_KNOWLEDGE, remembering, null, List.of());
         putStored(sections, InstructionSectionKey.CALENDAR, InstructionCatalog.CALENDAR, remembering, null, List.of());
-        put(sections, InstructionSectionKey.LINKED_RECORDS, MemoryInstructions.LINKED_RECORDS, conversation, null, List.of("linked-change"));
-        put(sections, InstructionSectionKey.NEXT_STEP_HABIT, MemoryInstructions.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
-        put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null, List.of());
+        putStored(sections, InstructionSectionKey.LINKED_RECORDS, InstructionCatalog.LINKED_RECORDS, conversation, null, List.of("linked-change"));
+        putStored(sections, InstructionSectionKey.NEXT_STEP_HABIT, InstructionCatalog.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
+        putStored(sections, InstructionSectionKey.WORK_WRAPUP, InstructionCatalog.WORK_WRAPUP, remembering, null, List.of());
         putStored(sections, InstructionSectionKey.TASK_KNOWLEDGE, InstructionCatalog.TASK_KNOWLEDGE, ALL, null, List.of("task-knowledge", "browser-playbook"));
         if (sections.size() != InstructionSectionKey.values().length) {
             throw new IllegalStateException("every instruction section key needs a section");
@@ -169,24 +166,7 @@ final class InstructionSections {
     }
 
 
-    private static void put(
-        Map<InstructionSectionKey, Section> sections,
-        InstructionSectionKey key,
-        String text,
-        Set<InstructionScope> scopes,
-        String warning,
-        List<String> qualityBundles) {
-        int split = text.indexOf(ContextBudgetWriter.SEPARATOR);
-        if (!text.startsWith(HEADING) || split < 0) {
-            throw new IllegalStateException("instruction default must start with a heading line: " + key);
-        }
-        String title = text.substring(HEADING.length(), split);
-        String body = text.substring(split + ContextBudgetWriter.SEPARATOR.length());
-        sections.put(key, new Section(key, title, body, Set.copyOf(scopes), warning, qualityBundles, null));
-    }
-
-
-    /** 글을 DB 로 옮긴 절이다. 제목은 선언이 갖는다. */
+    /** 절 하나를 더한다. 제목은 선언이 갖는다. */
     private static void putStored(
         Map<InstructionSectionKey, Section> sections,
         InstructionSectionKey key,

@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
-import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import com.bifos.assistant.usage.execution.infra.repository.ConversationSessionExecutions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

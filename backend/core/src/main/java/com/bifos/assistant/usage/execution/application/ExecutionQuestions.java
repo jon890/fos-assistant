@@ -4,7 +4,7 @@ import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionQuestionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;

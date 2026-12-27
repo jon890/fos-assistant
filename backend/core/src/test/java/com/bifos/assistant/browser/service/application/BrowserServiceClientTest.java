@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.service.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
@@ -203,6 +204,27 @@ class BrowserServiceClientTest {
             assertThat(new String(request.body(), StandardCharsets.UTF_8)).contains("ciphertext", "tag")
                 .doesNotContain("synthetic-password-only", "synthetic-otp-only", "example.com", "values");
         }
+    }
+
+
+    @Test
+    @DisplayName("저장한 값을 넣는 요청은 일을 시킨 대화의 번호를 봉인한 본문에 담고, 대화를 모르면 담지 않는다")
+    void sealsConversationOfPickedFill() {
+        List<JsonNode> bodies = new ArrayList<>();
+        BrowserServiceClient recording = mock(BrowserServiceClient.class, call -> {
+            // 보낸 뒤 본문을 지우므로 그 자리에서 읽는다
+            bodies.add(JsonMapper.builder().build().readTree((byte[])call.getArgument(6)));
+            return new ServiceReply.Ok(JsonMapper.builder().build().createObjectNode());
+        });
+        BrowserServiceLogins logins = new BrowserServiceLogins(recording);
+        Target target = new Target(CONTAINER, CDP);
+        for (Target each : List.of(target.of(9_007_199_254_740_993L), target)) {
+            logins.fillPicked(each, Map.of("tabId", "A"));
+        }
+
+        assertThat(bodies).allMatch(body -> body.path("tabId").asString().equals("A"));
+        assertThat(bodies.getFirst().path("conversation").asString()).isEqualTo("9007199254740993");
+        assertThat(bodies.getLast().has("conversation")).isFalse();
     }
 
 

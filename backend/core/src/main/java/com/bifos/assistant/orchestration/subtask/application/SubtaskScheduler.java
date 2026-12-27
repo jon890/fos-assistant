@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
@@ -16,7 +17,7 @@ import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -26,7 +27,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Instant;
@@ -110,11 +111,15 @@ public class SubtaskScheduler {
     }
 
 
-    /** 일 이름을 붙여 일 하나를 저장하고 차례를 정한다. 이름이 없으면 null 이다. */
+    /**
+     * 사람이 시킨 일을 받을 때 정한 계정을 적어 저장하고 차례를 정한다.
+     *
+     * @param accepted 그 계정. 비서가 답 안에서 맡긴 일은 null 이다
+     */
     public Long create(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, String workTitle) {
-        Long workId = creation.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle);
+        List<NewSubtask> steps, AcceptedAccount accepted) {
+        Long workId = creation.save(userId, conversationId, originExecutionId, questionMessageId, createKey, steps, null, accepted);
         schedule(userId);
         return workId;
     }

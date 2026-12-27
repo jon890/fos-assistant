@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
@@ -16,7 +16,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
@@ -65,8 +65,9 @@ class AskedWorkPromotion {
         if (!task.isBlank()) {
             name = WorkViews.clip(name + " · " + SentTextHandover.withoutNotice(task).lines().findFirst().orElse(""), WorkStepOrder.NAME_MAX_CHARS);
         }
+        QuotaScope evaluation = top.quotaScope() == QuotaScope.EVALUATION ? QuotaScope.EVALUATION : null;
         DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(top.userId(), top.conversationId(), top.agentId(),
-            top.id(), name, task, top.hermesSessionId(), top.startedAt()).inEvaluation(top.quotaScope() == QuotaScope.EVALUATION).onTier(runs.pickedTierOf(top.id())));
+            top.id(), name, task, top.hermesSessionId(), top.startedAt()).onAccount(evaluation, null).onTier(runs.pickedTierOf(top.id())));
         row.joinWork(row.id());
         texts.seal(row);
         List<Long> ids = DelegationRuns.idsUnder(top.id(), tree).stream().sorted().toList();

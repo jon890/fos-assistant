@@ -27,7 +27,7 @@ import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.PurchaseReachRepository;
+import com.bifos.assistant.user.infra.repository.PurchaseReachRepository;
 import com.bifos.assistant.user.presentation.MeController;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.Type;
