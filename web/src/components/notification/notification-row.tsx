@@ -64,40 +64,43 @@ export function NotificationRow({ item }: { item: NotificationView }) {
       >
         <Icon className="size-4.5" />
       </span>
-      <span className="min-w-0 flex-1 basis-16">
-        {unread ? <span className="sr-only">읽지 않음, </span> : null}
-        <span
-          className={cn(
-            "block text-base leading-snug break-words",
-            unread ? "font-semibold" : "text-muted-foreground",
-          )}
-        >
-          {item.title}
-        </span>
-        <span className="mt-px flex flex-wrap gap-x-3 text-sm text-muted-foreground">
-          {item.body ? (
-            <span
-              data-testid="notification-body"
-              className="max-w-max min-w-0 grow basis-16 truncate"
-            >
-              {item.body}
-            </span>
-          ) : null}
-          <time
-            dateTime={item.createdAt}
-            title={formatFullTime(item.createdAt)}
-            className="shrink-0 tabular-nums"
+      {/* 읽지 않음 점은 글 칸과 함께 내려가 늘 제목 옆에 남는다. */}
+      <span className="flex min-w-0 flex-1 basis-20 items-start gap-3">
+        <span className="min-w-0 flex-1">
+          {unread ? <span className="sr-only">읽지 않음, </span> : null}
+          <span
+            className={cn(
+              "block text-base leading-snug break-words",
+              unread ? "font-semibold" : "text-muted-foreground",
+            )}
           >
-            {formatTimeOfDay(item.createdAt)}
-          </time>
+            {item.title}
+          </span>
+          <span className="mt-px flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+            {item.body ? (
+              <span
+                data-testid="notification-body"
+                className="max-w-max min-w-0 grow basis-16 truncate"
+              >
+                {item.body}
+              </span>
+            ) : null}
+            <time
+              dateTime={item.createdAt}
+              title={formatFullTime(item.createdAt)}
+              className="shrink-0 tabular-nums"
+            >
+              {formatTimeOfDay(item.createdAt)}
+            </time>
+          </span>
         </span>
+        {unread ? (
+          <span
+            aria-hidden="true"
+            className="mt-1.5 size-2 shrink-0 rounded-full bg-signal"
+          />
+        ) : null}
       </span>
-      {unread ? (
-        <span
-          aria-hidden="true"
-          className="mt-1.5 size-2 shrink-0 rounded-full bg-signal"
-        />
-      ) : null}
     </>
   );
   return notificationHref(item) === null ? (
