@@ -126,7 +126,7 @@ record HostedVersion(String release, String commit, boolean reachable) { }
 
 `BrowserScreenLink`, `BrowserLoginLink`, `BrowserWindowLink`, `BrowserRemoteScreen`, `BrowserFileLink` 는 이름과 메서드를 그대로 두고 `Target` 이 갖던 컨테이너 번호와 주소를 `BrowserRef` 하나로 바꿨다. `Target` 자체는 남겼다. 어느 대화의 일인지도 갖고 있어 받은 파일과 구매 탭을 그 대화에 묶기 때문이다. 평가용 주문(`SyntheticOrders`)은 번호를 받는 작은 포트 `BrowserEvaluationLink` 를 지난다.
 
-원격 화면의 `connect` 는 던지지 않고 연결됨, 지원하지 않음, 닿지 못함 가운데 하나로 답한다. 파일 포트의 답에도 "지원하지 않음" 이 있다. 부르는 쪽은 지원하지 않음과 닿지 못함을 같은 실패로 옮기므로 사용자와 비서가 받는 답은 앞과 같다. 지금 이미지는 스트림 연결을 거절할 때 소켓을 끊기만 해, 스트림이 없는 옛 이미지도 닿지 못함으로 보인다.
+원격 화면의 `connect` 는 던지지 않고 연결됨, 지원하지 않음, 닿지 못함 가운데 하나로 답한다. 닿지 못함은 원인의 종류 이름을 담고, 부르는 쪽이 그 이름만 경고에 남긴다. 파일 포트의 답에도 "지원하지 않음" 이 있다. 부르는 쪽은 지원하지 않음과 닿지 못함을 같은 실패로 옮기므로 사용자와 비서가 받는 답은 앞과 같다. 지금 이미지는 스트림 연결을 거절할 때 소켓을 끊기만 해, 스트림이 없는 옛 이미지도 닿지 못함으로 보인다.
 
 구현 클래스는 그대로고, 주소와 열쇠를 얻는 길만 달라졌다.
 
