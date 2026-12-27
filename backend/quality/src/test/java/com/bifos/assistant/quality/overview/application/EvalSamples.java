@@ -8,6 +8,7 @@ import com.bifos.assistant.quality.domain.EvalResult.ServedModel;
 import com.bifos.assistant.quality.domain.EvalResult.TurnTrace;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
@@ -44,6 +45,13 @@ final class EvalSamples {
 
     static QualityRun run(long id, int daysAgo, ItemResult... items) {
         return run(id, daysAgo, "MEDIUM", null, items);
+    }
+
+
+    /** 개발자가 로컬에서 돌려 올린 평가다. */
+    static QualityRun local(QualityRun run) {
+        ReflectionTestUtils.setField(run, "source", EvalRunSource.LOCAL);
+        return run;
     }
 
 

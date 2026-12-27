@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 63.2.0
+  version: 64.0.0
   description: |
+    64.0.0 은 에이전트를 그룹에 공개하는 기능을 지운다. `PATCH /api/v1/agents/{code}/visibility` 와 에이전트 요청·응답의 `visibility`, 파일 공간 에이전트의 `shared`, 도구의 `requiresPrivate`, 정리 미리보기의 `TRANSFER`, 연결을 막는 까닭 `AGENT_NOT_PRIVATE`, 오류 code `AGENT_TOOLS_REQUIRE_PRIVATE` 와 `AGENT_CONNECTIONS_REQUIRE_PRIVATE` 를 지우고, 관리자의 에이전트 등록은 주인 메일 `ownerEmail` 을 꼭 받는다
     63.2.0 은 아침 브리핑 설정의 서비스 줄에 권한이 만료돼 다시 연결해야 하는지 알리는 `reconnectRequired` 를 더하고, 만료된 서비스도 목록에 넣는다
     63.1.0 은 할 일 응답에 결제를 이어 갈 수 없는 까닭인 `paymentWorkEnded`(맡긴 일이 끝남)와 `paymentWorkWaiting`(맡긴 일이 다른 확인을 기다림)을 더하고, 그런 결제의 "지금 하기" 를 거절하는 오류 code PAYMENT_WORK_ENDED 와 PAYMENT_WORK_WAITING(409)을 더한다.
     63.0.0 은 기억 응답에서 `MemoryView.groupId` 와 그룹 기억의 값 `MemoryScopeView.GROUP`, `MemoryListKind.GROUP` 을 지운다. 기억은 주인만 보고 고친다
@@ -696,6 +697,8 @@ paths:
     $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions'
   /api/v1/admin/quality/eval-bundles/{bundleId}/questions/{questionId}:
     $ref: './admin/quality-overview.yaml#/paths/~1api~1v1~1admin~1quality~1eval-bundles~1{bundleId}~1questions~1{questionId}'
+  /api/v1/admin/quality/eval-import-token:
+    $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1eval-import-token'
   /api/v1/admin/quality/evals:
     $ref: './admin/quality-eval.yaml#/paths/~1api~1v1~1admin~1quality~1evals'
   /api/v1/admin/quality/evals/{publicId}:
@@ -864,6 +867,8 @@ paths:
     $ref: './internal/attachment.yaml#/paths/~1internal~1hermes~1image-source'
   /internal/hermes/model-trace:
     $ref: './internal/run-trace.yaml#/paths/~1internal~1hermes~1model-trace'
+  /internal/eval-imports:
+    $ref: './internal/eval-import.yaml#/paths/~1internal~1eval-imports'
   /internal/hermes/quality-model-calls:
     $ref: './internal/run-trace.yaml#/paths/~1internal~1hermes~1quality-model-calls'
   /internal/hermes/run-trace:
