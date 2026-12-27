@@ -86,7 +86,7 @@ public class FollowUpAgentRequests {
      * 동시 호출에서도 지킨다. 같은 제목이 동시에 열려 유일 제약에
      * 걸리면 트랜잭션 밖에서 다시 읽는다.
      *
-     * <p>예약 발화의 실행이면 그 실행이 처음 만든 줄에 예약 작업의 시작 글을 붙인다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」).
+     * <p>예약 발화의 실행이면 그 실행이 처음 만들었거나 받아들인 줄 하나에만 예약 작업의 시작 글을 붙인다(docs/features/connectors/card-statement/design.md 의 「할 일에서 시작하기」).
      *
      * @param executionId 만든 origin 실행의 번호
      */
@@ -123,9 +123,7 @@ public class FollowUpAgentRequests {
         }
         FollowUp saved = followUps.saveAndFlush(
             FollowUp.openedByAgent(owner.id(), conversationId, executionId, title, key, dueAt, waiting, now));
-        if (made == 0) {
-            startText.ifPresent(text -> startDetails.write(saved, StartDetail.of(text)));
-        }
+        attachOnce(saved, executionId, startText);
         feedback.record(FollowUpService.feedbackOf(saved, FeedbackEventType.SURFACED, FeedbackActor.AGENT, now));
         feedback.record(
             FollowUpService.feedbackOf(saved, FeedbackEventType.ACCEPTED, FeedbackActor.USER, now).reason("USER_REQUESTED"));
@@ -145,12 +143,20 @@ public class FollowUpAgentRequests {
             }
             FollowUp row = followUps.findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER).orElseThrow();
             row.revise(row.title(), key, dueAt == null ? row.dueAt() : dueAt, waiting || row.waiting(), now);
-            if (followUps.countByProposedByExecutionId(executionId) == 0) {
-                startText.ifPresent(text -> startDetails.write(row, StartDetail.of(text)));
-            }
+            attachOnce(row, executionId, startText);
             followUps.saveAndFlush(row);
             return FollowUpProposalOutcome.OPENED;
         });
+    }
+
+
+    /** 예약 작업의 시작 글을 붙인다. 그 글은 할 일 하나를 위한 것이라, 이 실행이 이미 다른 줄에 붙였으면 붙이지 않는다. */
+    private void attachOnce(FollowUp row, Long executionId, Optional<String> startText) {
+        if (startText.isEmpty() || followUps.findStartableTouchedBy(row.userId(), executionId).stream().map(startDetails::read)
+            .anyMatch(detail -> detail.filter(kept -> executionId.equals(kept.attachedBy())).isPresent())) {
+            return;
+        }
+        startDetails.write(row, StartDetail.of(startText.get(), executionId));
     }
 
 

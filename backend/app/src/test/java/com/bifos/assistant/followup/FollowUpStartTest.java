@@ -217,6 +217,31 @@ class FollowUpStartTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"제안을 받아들인 뒤 새로 만든다", "제안 둘을 받아들인다", "새로 만든 뒤 제안을 받아들인다"})
+    @DisplayName("예약 실행이 할 일을 둘 남기면 제안을 받아들였든 새로 만들었든 처음 한 할 일에만 저장한 글이 붙고, 뒤에 받아들인 제안의 글은 그대로다")
+    void attachesOnceEvenWhenRunAcceptsProposal(String how) {
+        String proposed = "책 반납을 다시 알려 드릴까요?";
+        String other = "보험 서류를 정리해 드릴까요?";
+        proposal();
+        if (how.startsWith("제안 둘")) {
+            AgentExecution past = fixture.root(owner, agent, room, Instant.now(), Instant.now(), ExecutionStatus.SUCCEEDED);
+            followUps.propose(owner, room.id(), past.id(), other, null, false, TEXT);
+        }
+        AgentExecution run = scheduledRun(START_TEXT);
+        clock.set(Instant.now());
+        boolean createsFirst = how.startsWith("새로");
+
+        assertThat(open(run, createsFirst ? other : proposed)).isEqualTo(FollowUpProposalOutcome.OPENED);
+        assertThat(open(run, createsFirst ? proposed : other)).isEqualTo(FollowUpProposalOutcome.OPENED);
+
+        assertThat(row(createsFirst ? other : proposed).startText()).as("처음 한 할 일").isEqualTo(START_TEXT);
+        assertThat(row(createsFirst ? proposed : other).startText()).as("뒤에 한 할 일")
+            .isEqualTo(how.startsWith("제안을") ? null : TEXT.startText());
+        finish(run);
+    }
+
+
     @Test
     @DisplayName("예약 작업에 저장한 글은 그 실행이 남긴 제안에 붙지 않아, 받아들여도 시작 글이 없고 누르지 못한다")
     void savedTextNeverAttachesToProposal() {
