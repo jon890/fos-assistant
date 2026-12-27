@@ -1,5 +1,7 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.service;
 
+import com.bifos.assistant.subscription.application.support.AgentCredentialLocks;
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;

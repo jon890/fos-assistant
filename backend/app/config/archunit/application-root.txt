@@ -5,7 +5,6 @@ AccountPicks
 AdminOverviewService
 AgentAdminService
 AgentCapabilitiesReader
-AgentCredentialLocks
 AgentDefaultToolsets
 AgentDelegationService
 AgentEndpointProbe
@@ -691,13 +690,6 @@ ProfileSeedRunner
 ProfileSeedTurns
 ProfileSkillFilesAdapter
 ProposalHomes
-ProviderCredentialExpiryNotice
-ProviderCredentialFailures
-ProviderCredentialNotices
-ProviderCredentialReflector
-ProviderCredentialService
-ProviderCredentialStore
-ProviderCredentialUserPurge
 ProviderLogins
 ProviderRelogin
 ProviderStage
@@ -805,7 +797,6 @@ StoppedSubtaskActions
 StoppedWorkReads
 StoppedWorkRelease
 StoredInstructionSections
-StoredPersonalCredentials
 SubagentSessionRegistrar
 SubagentStopRecorder
 SubagentUsageReconciler

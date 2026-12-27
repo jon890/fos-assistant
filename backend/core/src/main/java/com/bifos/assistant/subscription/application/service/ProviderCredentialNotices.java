@@ -1,4 +1,4 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.service;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;

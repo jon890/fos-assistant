@@ -1,5 +1,6 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.service;
 
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.crypto.domain.KeyOwner;
