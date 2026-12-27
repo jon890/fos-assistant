@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -195,7 +194,6 @@ class ApprovalNotificationTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
 
         agent = agents.save(agent);

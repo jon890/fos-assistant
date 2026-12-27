@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -348,7 +347,7 @@ class ConnectorCredentialsTest {
 
     private static Agent agent(String profile, AppUser user) {
         return Agent.of("credential-" + UUID.randomUUID(), "검사", profile, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id());
+            CredentialScope.SHARED_HOUSEHOLD, user.id());
     }
 
 

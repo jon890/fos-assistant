@@ -81,6 +81,13 @@ class ChoiceCards {
     }
 
 
+    /** 결제에 쓰지 않은 카드를 거둔다. 사용자가 다시 찾기를 누른 것이 아니라 누른 시각은 적지 않는다. 동의 기록은 남아 다음 카드가 이어받는다. */
+    void release(ProductOffer row) {
+        row.retry("{}");
+        ProductOfferIntakeService.publishAfterCommit(events, row);
+    }
+
+
     /** 닫힌 카드에도 쓴다. 동의 기록만 바꾼 선택을 받는다. */
     void saveConsents(ProductOffer row, LastChoice choice) {
         var sealed = seal(row, choice);

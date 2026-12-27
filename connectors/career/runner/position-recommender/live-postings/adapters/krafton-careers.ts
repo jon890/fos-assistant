@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -167,13 +168,19 @@ export const kraftonCareersAdapter: SourceAdapter = {
   name: "krafton-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchJson(LISTING_URL);
-    if (!listing.ok)
-      errors.push(`krafton-careers listing: HTTP ${listing.status}`);
-    const jobs =
-      listing.ok && listing.data && typeof listing.data === "object"
-        ? ((listing.data as { jobs?: GreenhouseJob[] }).jobs ?? [])
-        : [];
+    let listing: ReturnType<typeof readCareersList<GreenhouseJob>>;
+    try {
+      const response = await fetchJson(LISTING_URL);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = response.data as {
+        jobs?: GreenhouseJob[];
+        meta?: { total?: number };
+      } | null;
+      listing = readCareersList(data?.jobs, data?.meta?.total);
+    } catch (error) {
+      return failedCareersList("krafton-careers", error);
+    }
+    const { rows: jobs, listComplete } = listing;
     const postings: Posting[] = [];
     let skippedCount = 0;
     for (const job of jobs) {
@@ -189,10 +196,11 @@ export const kraftonCareersAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "krafton-careers",
-        status: listing.ok ? "ok" : "failed",
+        status: errors.length > 0 ? "partial" : "ok",
+        listComplete,
         collectedCount: postings.length,
         skippedCount,
-        failedCount: listing.ok ? 0 : 1,
+        failedCount: errors.length,
         discoveryModes: ["official-listing"],
         message: `krafton-careers diagnostics: listing_jobs=${jobs.length}, accepted=${postings.length}, skipped=${skippedCount}`,
       },

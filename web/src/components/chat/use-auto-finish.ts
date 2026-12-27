@@ -42,7 +42,7 @@ export function finishReopened(id: string, message: string) {
  * 끝난 카드의 마침을 저절로 한 번 보낸다. 거절되면 사이트를 거듭 열지 않게 저절로 다시 보내지 않고 사람이 누르게 한다. 서버가 끝 아닌 단계를 알리면 앞선
  * 마침은 지난 것이라 지우고, 다음 끝에서 다시 한 번 보낸다.
  *
- * @param step 서버가 알린 상태다. 끝이면 `DONE`, 끝이 아니면 `OPEN`, 아직 모르거나 사람이 정할 것이 남았으면 null 이다
+ * @param step 서버가 알린 상태다. 끝이면 `DONE`, 끝이 아니거나 사람이 정할 것이 남았으면 `OPEN`, 아직 모르면 null 이다
  * @param send 카드를 닫고 그 결과를 돌려준다. 저절로 보낸 마침이면 참을 받는다
  */
 export function useAutoFinish(
@@ -107,6 +107,16 @@ export function useAutoFinish(
     byHand: () => {
       if (step === "DONE") run(false);
       else void latest.current(false);
+    },
+    /**
+     * 사람이 그만두기를 보냈다. 닫지 못했으면 그 까닭을 앞선 마침의 까닭 대신 보이고, 그만두려던 카드를 저절로 마치지 않는다. 카드의 상태를 읽기 전에도 누를 수 있어 끝났는지
+     * 가리지 않고 적는다. 끝나지 않은 단계면 위에서 지운다
+     */
+    stopping: (sent: Promise<FinishEnd>) => {
+      void sent.then((ended) => {
+        if (!ended.closed && ended.message)
+          put(handoffId, { by: me, end: ended });
+      });
     },
   };
 }

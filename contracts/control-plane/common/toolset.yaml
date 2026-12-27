@@ -9,7 +9,7 @@ components:
       - enabled
     ToolsetView:
       type: object
-      required: [name, label, description, tier, enabled, editable, requiresPrivate, hidden]
+      required: [name, label, description, tier, enabled, editable, hidden]
       properties:
         name:
           type: string
@@ -22,8 +22,6 @@ components:
         enabled:
           type: boolean
         editable:
-          type: boolean
-        requiresPrivate:
           type: boolean
         hidden:
           type: boolean

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -143,7 +142,7 @@ class ConversationEntryTest {
     @Test
     @DisplayName("기본 비서가 꺼졌으면 AGENT_DISABLED, 없으면 AGENT_NOT_FOUND 로 거절하고 보통 대화를 만들지 않는다")
     void rejectsWhenPrimaryUnavailable() {
-        primary.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
+        primary.changeEnabled(false);
         agents.save(primary);
         assertRejected(() -> chat.send(dad, null, "안녕", null), ErrorCode.AGENT_DISABLED);
         assertRejected(() -> chat.startEmpty(dad, null), ErrorCode.AGENT_DISABLED);
@@ -186,7 +185,6 @@ class ConversationEntryTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 }

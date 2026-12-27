@@ -52,6 +52,6 @@ public class AgentToolController {
 
     private static ToolsetView toolset(AgentToolView source) {
         return new ToolsetView(source.name(), source.label(), source.description(), ToolsetTier.valueOf(source.tier()), source.enabled(),
-            source.editable(), source.requiresPrivate(), source.hidden());
+            source.editable(), source.hidden());
     }
 }

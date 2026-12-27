@@ -657,7 +657,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 ### memory
 
-사용자와 그룹에 대해 에이전트가 알아야 할 것이나 서비스 공용 글 하나가 한 줄이다. 엔티티는 [`Memory`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java) 이고, 벡터 칸은 [`MemoryEmbedding`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryEmbedding.java) 이 갖는다.
+사용자에 대해 에이전트가 알아야 할 것이나 서비스 공용 글 하나가 한 줄이다. 엔티티는 [`Memory`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java) 이고, 벡터 칸은 [`MemoryEmbedding`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryEmbedding.java) 이 갖는다.
 
 ### memory_revision
 
@@ -682,7 +682,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 - `undeclared_tools` 는 마지막 확인에서 MCP 서버가 낸 도구 가운데 manifest 의 `tools` 에 없던 수다. `vault_stored` 는 Hermes 쪽(옛 보관 파일, 단추 연결의 옛 OAuth 파일, 원격 플러그인 바인딩의 `.env` 사본)에 값을 쓴 적이 있는 연결의 옛 표시다. 지금은 새로 참이 되지 않고 해제가 거짓으로 바꾼다. 재등록은 이 값을 거짓으로 바꾸지 않는다. 값은 이 칸과 상관없이 늘 암호문에서 읽는다. 암호문이 없는 연결은 Hermes 쪽 파일로 확인하거나 실행 밖에서 부르지 않고 다시 등록하라고 답한다
 - `listed_tools` 는 표준 플러그인(`schema: 3`) 연결의 마지막 확인에서 MCP 서버가 낸 도구의 JSON 텍스트 `{"<도구 이름>": <readOnlyHint 가 참인가>}` 다. 표준 플러그인이 아니거나 확인하기 전, 해제한 연결은 null 이다. 값을 다시 등록하면 새로 받은 목록으로 바꾼다. 참인 도구만 상시 허락을 줄 수 있고, 뜻은 [플러그인 정책](../../docs/features/connectors/connector-policy/flow.md) 의 "도구 정책" 이 갖는다([ADR-20261101 / plugin-without-assistant-json](../../connectors/docs/adr/ADR-20261101-plugin-without-assistant-json.md))
 - `secrets_sealed` 는 연결 값 JSON `{"v": 1, "values": {<칸 key>: <값>}, "oauth": {"provider", "refresh_token", "granted_scopes"}}` 을 주인의 데이터 key 로 감싼 암호문이고, `secrets_key_id` 는 감쌀 때 쓴 데이터 key 번호다. AAD 는 `connector_connection.secrets:<연결 번호>:<사용자 번호>` 라 다른 줄이나 다른 사용자로 옮긴 암호문은 풀리지 않는다. 칸이 없는 플러그인도 빈 `values` 를 감싸 둔다. 엔티티는 두 칸을 읽기만 하고 저장소의 전용 update(`ConnectorConnectionRepository.writeSecrets`, `clearSecrets`)만 쓴다. 오래된 엔티티 저장이 새 암호문을 덮지 않게 하려는 것이다. `oauth` 는 단추 연결에만 있고, 붙여 넣기 연결은 없다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "값 보관", "PR2 단추 연결")
-- `relay_tools` 는 칸 있는 원격 플러그인 연결의 마지막 확인에서 Control Plane 이 원격 서버에 값을 넣어 받은 `{"v": 1, "initialize": <initialize 결과>, "tools": <tools/list 결과>}` JSON 이다. 비밀이 아니다. 원격 서버가 값 없는 목록 요청을 거절하면 중계가 이것으로 답한다. 등록과 연결 확인이 쓰고 해제가 비운다. 로컬 연결과 칸 없는 원격 연결은 비어 있다. 칸 있는 원격 연결이 비어 있으면 바인딩을 중계 대신 값 사본으로 설치한다. TEXT 라 65535 바이트를 넘는 목록은 받지 않는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "PR3 원격 중계")
+- `relay_tools` 는 칸이나 단추 연결이 있는 원격 플러그인 연결의 마지막 목록이다. Control Plane 이 원격 서버에 값이나 단추 연결의 access token 을 넣어 받은 `{"v": 1, "initialize": <initialize 결과>, "tools": <tools/list 결과>}` JSON 이다. 비밀이 아니다. 원격 서버가 값 없는 목록 요청을 거절하면 중계가 이것으로 답한다. 등록과 단추 연결, 연결 확인이 쓰고, 선언한 도구만 받는 플러그인이면 중계가 원격 서버에서 목록을 받을 때도 쓴다. 쓰기는 `RelayToolStore.save` 만 하고 해제가 비운다. 로컬 연결과 칸도 단추 연결도 없는 원격 연결은 비어 있다. 칸 있는 원격 연결이 비어 있으면 바인딩을 중계 대신 값 사본으로 설치한다. TEXT 라 65535 바이트를 넘는 목록은 받지 않는다([사용자 비밀값 보관 설계](../../docs/features/platform/user-secret-store/design.md) 의 "PR3 원격 중계")
 - 해제해도 행은 남기고 `fields` 를 빈 `values` 와 빈 `secretPrefixes` 로 비운다. 해제는 두 암호문 칸도 비운다. 행을 지우는 경로는 사용자 정리(`ConnectorConnectionPurge`)뿐이다
 - `last_used_at` 은 비서가 이 연결의 도구를 마지막으로 성공해 쓴 시각(UTC)이다. 쓴 적이 없거나 해제했으면 비어 있다. 엔티티는 읽기만 하고 `ConnectorConnectionRepository.recordUse` 의 조건부 update 만 쓴다. 앞 시각에서 1분이 지나야 바꾸고 `updated_at` 은 바꾸지 않는다. 다른 계정의 값을 저장하면 비운다. 세는 사용은 [플러그인 연결](../../docs/features/connectors/connector/flow.md#마지막-사용-시각) 이 갖는다
 - `account_since` 는 지금 계정의 값을 저장한 때의 `updated_at`(UTC)이다. 이보다 앞서 읽은 연결이나 앞서 시작한 호출의 성공은 `last_used_at` 에 적지 않는다. 저장한 값이 앞 값과 똑같거나 단추 연결의 토큰만 저절로 갱신했으면 그대로다. 엔티티는 읽기만 하고 `ConnectorConnectionRepository.startAccount` 만 쓴다. 이 칸을 더하기 전의 연결은 비어 있고 비면 경계가 없다
@@ -995,7 +995,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_data_key
 
-사용자 한 명이나 그룹 하나의 데이터 key 를 KEK 로 감싼 것이 한 줄이다. 엔티티는 [`UserDataKey`](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java) 다.
+사용자 한 명의 데이터 key 를 KEK 로 감싼 것이 한 줄이다. 엔티티는 [`UserDataKey`](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java) 다.
 
 ### server_secret
 
