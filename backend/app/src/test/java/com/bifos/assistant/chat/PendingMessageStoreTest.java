@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -73,6 +74,22 @@ class PendingMessageStoreTest {
         assertThat(held.held()).isTrue();
         assertThat(held.items()).extracting(PendingMessage::followed)
             .containsExactly(Followed.of(7L), Followed.of(8L));
+    }
+
+
+    @Test
+    @DisplayName("대기 줄에 저장했다 보낸 카드의 답에는 이어 갈 실행과 어느 카드의 답인지가 모두 남고, 같은 글을 가리킨 보통 답장에는 카드 번호가 없다")
+    void keepsAnsweredCardThroughQueue() {
+        pendingMessages.change(conversation, current -> current
+            .append("가게: 시장", NOW, 9L, null, PlanEdit.NONE, TextSource.PERSON, null, false, Followed.of(7L))
+            .append("이건 뭐야?", NOW, 9L));
+
+        PendingMessages read = pendingMessages.read(conversation);
+        SentParts sent = SentParts.decode(read.questionParts().encode());
+
+        assertThat(read.items()).extracting(PendingMessage::followed).containsExactly(Followed.of(7L), Followed.NONE);
+        assertThat(sent.parts()).extracting(SentParts.Part::askMessageId).containsExactly(9L, null);
+        assertThat(sent.parts()).extracting(SentParts.Part::replyMessageId).containsExactly(9L, 9L);
     }
 
 

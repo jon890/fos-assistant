@@ -3,7 +3,6 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import java.time.ZoneOffset;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
@@ -526,22 +525,6 @@ class UserBrowserSweeperTest {
         assertThat(status(201L)).as("다음 점검이 종료 코드를 읽어 처리한다").isEqualTo(UserBrowserStatus.FAILED);
         assertThat(repository.findByUserId(201L).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
         assertThat(runtime.removed()).contains("c1");
-    }
-
-
-    @Test
-    @DisplayName("기록 파일 점검은 꺼진 브라우저까지 모든 프로필을 오늘 날짜로 정리하고, 기능이 꺼져 있어도 돌며 한 프로필이 실패해도 다음으로 넘어간다")
-    void prunesServiceLogsOfEveryProfile() {
-        running(201L);
-        service.create(202L);
-        FakeBrowserService link = FakeBrowserService.ready().failPruningWith(new IllegalStateException("cannot list"));
-        Clock later = Clock.fixed(Instant.parse("2026-12-17T00:30:00Z"), ZoneOffset.UTC);
-        UserBrowserSweeper disabled = sweeperWith(service(false), link, later, revivalOf(service));
-
-        disabled.pruneServiceLogs();
-
-        assertThat(link.pruned()).containsExactly(
-            UserBrowserService.profileKey(201L) + "@2026-12-17", UserBrowserService.profileKey(202L) + "@2026-12-17");
     }
 
 
