@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.service.application;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -119,20 +121,21 @@ public class BrowserServiceGate implements BrowserServiceChecks {
 
     @Override
     public void trim(BrowserRef browser) {
+        String id = MDC.get(BrowserHost.LOG_ROW);
         try {
             ServiceReply reply = client.call(ServiceOperation.STARTUP_TRIM, browser, TRIM_DEADLINE, false);
             switch (reply) {
                 case ServiceReply.Ok ok -> {
                     int closed = ok.result().path("closed").asInt(0);
                     if (closed > 0) {
-                        log.info("user browser restored tabs closed count={}", closed);
+                        log.info("user browser restored tabs closed id={} count={}", id, closed);
                     }
                 }
-                case ServiceReply.Failed failed -> log.warn("user browser restored tab cleanup failed code={}", failed.code());
-                case ServiceReply.Unreachable unreachable -> log.warn("user browser restored tab cleanup failed code=unreachable");
+                case ServiceReply.Failed failed -> log.warn("user browser restored tab cleanup failed id={} code={}", id, failed.code());
+                case ServiceReply.Unreachable unreachable -> log.warn("user browser restored tab cleanup failed id={} code=unreachable", id);
             }
         } catch (RuntimeException ex) {
-            log.warn("user browser restored tab cleanup failed kind={}", ex.getClass().getSimpleName());
+            log.warn("user browser restored tab cleanup failed id={} kind={}", id, ex.getClass().getSimpleName());
         }
     }
 }

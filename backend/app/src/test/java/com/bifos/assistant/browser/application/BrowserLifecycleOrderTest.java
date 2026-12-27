@@ -29,10 +29,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -404,6 +407,18 @@ class BrowserLifecycleOrderTest {
             servers.proxyUp();
         }
         assertThat(servers.events()).doesNotContain("stop c1", "remove c1");
+    }
+
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("켤 때의 탭 정리 로그에 어느 브라우저 줄인지 남는다")
+    void logsRowOfTrimmedBrowser(CapturedOutput output) {
+        servers.answer("startup.trim", ignored -> "{\"closed\":2}");
+
+        start();
+
+        assertThat(output.getAll()).contains("restored tabs closed id=" + row().id() + " count=2");
     }
 
 
