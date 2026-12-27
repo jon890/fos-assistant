@@ -40,6 +40,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -126,6 +127,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 실패가 아닌 결과로 끝나지만 주소는 열지 못한 이동의 원인 code 다. */
     private static final Set<String> NOT_OPENED = Set.of(McpBrowserActPlan.PAGE_WAITING, McpBrowserActPlan.DIALOG_OPEN,
         McpBrowserActPlan.NAVIGATION_CANCELED);
+    /** 링크 누르기에는 비서가 결과를 적는 칸이 없어, 판단 모델에 하려는 일만 알린다. */
+    private static final MoneyPress OPENS_LINK = new MoneyPress(MoneyPress.Kind.NONE, true, "이 링크의 주소로 옮겨 간다");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -149,6 +152,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserReadNotices readNotices;
     private final MoneyPressGate moneyGate;
     private final McpBrowserDialogAnswers dialogAnswers;
+    private final BlockedPurchaseScreens blockedScreens;
 
 
     /**
@@ -322,7 +326,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
-                return target(tab, purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null);
+                return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
@@ -610,6 +615,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money) {
+        return actPage(caller, expectedTab, requested, handoff, paymentHandoff, delegated, order, sheet, money, false);
+    }
+
+
+    /** @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가 */
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
+        boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money, boolean addressOnly) {
         Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, delegated, money);
         if (unpressable.isPresent()) {
             return unpressable.get();
@@ -703,6 +715,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return actPlan.purchaseResult(requests, caller, tabId, unsettled.get());
                 }
             }
+            if (addressOnly && !read.paymentScreen()) {
+                var unopened = clicks.purchaseRefusal(caller, screen, steps.getFirst().ref(), this);
+                if (unopened.isPresent()) {
+                    return unopened.get();
+                }
+            }
             var checked = moneyGate.check(new MoneyPressAsk(caller, screen, MoneyPressGate.pressed(steps, handoff), order != null, money),
                 unread -> readPage(caller, sites.get(), null, unread, false, null, delegated, Asked.NONE));
             if (checked.refusal() != null) {
@@ -726,6 +744,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (read.paymentScreen() && !(handoff && steps.size() == 1)) {
                 return McpBrowserActPlan.paymentRequired(resources, purchase.paymentScreenNext(caller), purchase.checkingOrders(caller).isPresent());
             }
+            if (addressOnly) {
+                return clicks.openPurchaseLink(caller, view, steps.getFirst().ref(), this);
+            }
             if (delegated) {
                 var outcome = purchase.delegated(caller, view, requested, actLog);
                 // 확인 창에서 멈췄으면 읽어도 같은 창에 막힌다. 끝낸 단계 수가 있는 조작의 결과를 그대로 돌려준다
@@ -746,10 +767,21 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty()
                 : purchase.act(caller, view, purchaseSteps, handoff, actLog, rebound);
             if (granted.isPresent()) {
+                if (granted.get().body().get("done") instanceof Integer count && count > 0) {
+                    screenActed(caller, tabId);
+                }
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
-                cover -> purchase.shown(caller, cover), dialogs -> offered(caller, dialogs));
+            var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet);
+            // 비서가 넘기려 했든 서버가 사람 몫의 단추에서 멈추든 같다. 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
+            if (request.stopLabel() != null && !read.paymentScreen()) {
+                var kept = moneyGate.checkHandoff(caller, checked.screen());
+                if (kept.refusal() != null) {
+                    return kept.refusal();
+                }
+            }
+            return actPlan.execute(acts, requests, caller, request, actLog, view,
+                cover -> purchase.shown(caller, cover), dialogs -> offered(caller, dialogs), () -> screenActed(caller, tabId));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
                 // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
@@ -814,6 +846,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public PageDialogs offered(McpCaller caller, PageDialogs dialogs) {
         return dialogs.open() != null && dialogs.open().number() != null && refuseWrite(caller).isEmpty() && actPlan.paymentHeld(caller).isEmpty()
             && dialogAnswers.answerable(caller, dialogs.open()) ? dialogs.allowAnswer() : dialogs;
+    }
+
+
+    /** 구매 단추를 막은 화면을 사용자가 직접 하겠다고 했는가. 넘기는 까닭이 그것일 때만 묻는다. */
+    public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
+        return moneyGate.userSpokeSinceBlock(caller, tabId);
     }
 
 
@@ -1033,7 +1071,21 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         frame(caller, root, screen.tabId(), read.site());
+        moneyGate.read(caller, screen);
         return screen;
+    }
+
+
+    /** 비서가 구매를 시작하는 링크라고 적은 누르기다. 화면 조작 도구와 같은 확인을 모두 지난 뒤 링크를 주소로만 연다. */
+    public Map<String, Object> purchaseClick(McpCaller caller, String ref) {
+        return runTool(caller, CLICK, () -> refuseWrite(caller).orElseGet(() -> onScreen(caller,
+            () -> actPage(caller, null, List.of(PageStep.click(ref)), false, false, false, null, null, OPENS_LINK, true))));
+    }
+
+
+    @Override
+    public void screenActed(McpCaller caller, String tabId) {
+        blockedScreens.forget(caller, tabId);
     }
 
 

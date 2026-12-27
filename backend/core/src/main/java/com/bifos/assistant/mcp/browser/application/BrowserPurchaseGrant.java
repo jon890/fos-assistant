@@ -86,6 +86,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
     /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
     private long lastForgotten;
+    /** 실행마다 구매를 시작하는 단추를 누르게 한 탭과 그때의 주소다. 그 탭을 다른 주소로 읽으면 지운다. */
+    private final Map<Long, Map<String, String>> purchasePresses = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
@@ -307,10 +309,32 @@ public class BrowserPurchaseGrant {
         if (screen.tabId() == null) {
             return;
         }
+        String url = Objects.toString(screen.documentUrl(), "");
+        Map<String, String> pressed = purchasePresses.get(executionId);
+        if (pressed != null && pressed.containsKey(screen.tabId()) && !page(pressed.get(screen.tabId())).equals(page(url))) {
+            pressed.remove(screen.tabId());
+        }
         Map<String, String> urls = addresses.computeIfAbsent(executionId, id -> new LinkedHashMap<>());
         if (urls.size() < MAX_ADDRESSES || urls.containsKey(screen.tabId())) {
-            urls.put(screen.tabId(), Objects.toString(screen.documentUrl(), ""));
+            urls.put(screen.tabId(), url);
         }
+    }
+
+
+    /** 구매를 시작하는 단추를 확인하고 누르게 했다. 확인은 누르기 전의 화면만 본 것이라, 누르다 뜬 창은 사람이 답하게 기억한다. */
+    public synchronized void pressesPurchase(McpCaller caller, ScreenRead screen) {
+        purchasePresses.computeIfAbsent(caller.executionId(), id -> new LinkedHashMap<>()).put(screen.tabId(), Objects.toString(screen.documentUrl(), ""));
+        if (purchasePresses.size() > 1024) {
+            Long expired = purchasePresses.keySet().iterator().next();
+            purchasePresses.remove(expired);
+            lastForgotten = Math.max(lastForgotten, expired);
+        }
+    }
+
+
+    /** 주소에서 {@code #} 뒤를 뺀다. */
+    private static String page(String url) {
+        return url.split("#", 2)[0];
     }
 
 
@@ -966,12 +990,12 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
-     * 판단하지 않는다.
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 이 실행이
+     * 구매를 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 동안도 그렇다고 본다. 창의 글로는 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
-            if (caller.user().id().equals(guardedTabs.get(tabId))) {
+            if (caller.user().id().equals(guardedTabs.get(tabId)) || !purchasePresses.getOrDefault(caller.executionId(), Map.of()).isEmpty()) {
                 return true;
             }
         }
@@ -989,7 +1013,7 @@ public class BrowserPurchaseGrant {
         if (seen == null) {
             return urls.size() >= MAX_ADDRESSES || caller.executionId() <= lastForgotten;
         }
-        return !seen.isEmpty() && !seen.split("#", 2)[0].equals(url.split("#", 2)[0]);
+        return !seen.isEmpty() && !page(seen).equals(page(url));
     }
 
 

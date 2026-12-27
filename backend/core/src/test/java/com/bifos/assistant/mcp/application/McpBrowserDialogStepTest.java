@@ -8,6 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -105,6 +108,8 @@ class McpBrowserDialogStepTest {
     private final BriefingBrowserScope scope = mock(BriefingBrowserScope.class);
     private final BrowserStartPolicy policy = mock(BrowserStartPolicy.class);
     private final PaymentHandoffGuard payment = mock(PaymentHandoffGuard.class);
+    private final MoneyActionJudge judge = mock(MoneyActionJudge.class);
+    private final BlockedPurchaseScreens blockedScreens = mock(BlockedPurchaseScreens.class);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(new CurrentUser(7L, "test@example.com", "테스트", 1L, UserRole.MEMBER), execution,
         new McpCallContext("root", "root", "call_1"));
@@ -144,8 +149,8 @@ class McpBrowserDialogStepTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             login, new LoginBoundary(modelScreenText), scope, new McpBrowserClicks(tabs, acts, ownedSites, login, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), modelScreenText), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null),
-            new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers));
+            new MoneyPressGate(judge, purchase, new McpBrowserRetries(), RESOURCES, toolSites, mock(SessionOwnerResolver.class), blockedScreens),
+            new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);
     }
@@ -292,6 +297,38 @@ class McpBrowserDialogStepTest {
 
 
     @Test
+    @DisplayName("구매 단추는 창보다 먼저 확인하고, 확인을 지나 누르다 뜬 창에는 그 화면을 떠날 때까지 번호를 주지 않고 답하지 않는다")
+    void keepsPurchaseCheckBeforeDialog() {
+        ScreenRead page = page("T1", false);
+        when(tabs.read(any(), any(), any())).thenReturn(page);
+        tools.read(caller);
+        MoneyPress buys = new MoneyPress(MoneyPress.Kind.NONE, true, "주문서가 열린다");
+        when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.STOPPED, 0, "T1").with(OPEN));
+
+        when(judge.judge(any(), any(), any(), any())).thenReturn(new MoneyActionVerdict(MoneyActionVerdict.Result.MAY_CHARGE, "까닭"));
+        assertThat(body(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys)).has("open_dialog")).isFalse();
+        verifyNoInteractions(acts);
+
+        when(judge.judge(any(), any(), any(), any())).thenReturn(new MoneyActionVerdict(MoneyActionVerdict.Result.NONE, ""));
+        // 막은 단추는 이 실행에서 다시 판단하지 않으므로 다른 단추로 본다
+        when(tabs.read(any(), any(), any())).thenReturn(page("T1", false, "구매하기", URL));
+        tools.read(caller);
+        assertNumber(tools.act(caller, List.of(PageStep.click("e1")), false, false, null, buys), false);
+        verify(acts).act(any(), any(), any(), any(), anyBoolean(), any());
+        shows(OPEN);
+        assertHumanOnly("구매 단추를 누르다 뜬 창");
+        verifyNoInteractions(answers);
+
+        String next = "https://shop.example.test/help";
+        when(tabs.read(any(), any(), any())).thenReturn(page("T1", false, "저장", next));
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T1", "도움말", next)));
+        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "도움말", next))));
+        tools.read(caller);
+        assertThat(tools.offered(caller, OPEN).answerable()).as("다른 화면으로 옮긴 뒤").isTrue();
+    }
+
+
+    @Test
     @DisplayName("답이 갔는지 모르면 실패로 세지 않고 다시 답하지 말고 화면을 읽게 한다")
     void readsWhenAnswerIsUnknown() {
         answers(DialogAnswerStatus.UNKNOWN);
@@ -363,8 +400,13 @@ class McpBrowserDialogStepTest {
 
 
     private static ScreenRead page(String tabId, boolean payment) {
+        return page(tabId, payment, "저장", URL);
+    }
+
+
+    private static ScreenRead page(String tabId, boolean payment, String label, String url) {
         return new ScreenRead(tabId, new PageRead(PageReadStatus.OK, "shop.example.test", "주문", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "저장")), false, "S1", "", payment, false), null, URL, "1");
+            List.of(Map.of("ref", "e1", "kind", "button", "label", label)), false, "S1", "", payment, false), null, url, "1");
     }
 
 

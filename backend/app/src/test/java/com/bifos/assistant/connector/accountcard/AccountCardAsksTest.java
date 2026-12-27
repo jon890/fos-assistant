@@ -253,6 +253,50 @@ class AccountCardAsksTest {
 
 
     @Test
+    @DisplayName("저장할지 묻는 카드에서 누구 것인지, 예금주, 은행, 별명을 고쳐 저장하고, 번호는 사용자가 말한 것 그대로다")
+    void savesCorrectedLabels() {
+        AccountCardView done = answers.confirm(user, room.id(), asked().cardId(),
+            input("{\"owner\":\"FAMILY\",\"holder\":\"\",\"bank\":\"다른은행\",\"nickname\":\"여행\"}"));
+
+        assertThat(done.state()).isEqualTo(AccountCardState.DONE);
+        assertThat(saved()).singleElement().satisfies(account -> {
+            assertThat(account.owner().name()).isEqualTo("FAMILY");
+            assertThat(account.holder()).isEmpty();
+            assertThat(account.bank()).isEqualTo("다른은행");
+            assertThat(account.nickname()).isEqualTo("여행");
+            assertThat(new String(accounts.reveal(user.id(), account.id()), StandardCharsets.US_ASCII)).isEqualTo(NUMBER);
+        });
+        assertThat(waitingNumbers()).isZero();
+    }
+
+
+    @Test
+    @DisplayName("저장할지 묻는 카드에 번호를 보내면 거절하고, 별명이 겹치거나 이름표에 번호가 있어도 카드와 번호가 남아 고쳐 다시 저장할 수 있다")
+    void keepsCardWhenLabelsRefused() {
+        UUID card = asked().cardId();
+        add("생활비", "333000009731");
+
+        assertCode(ErrorCode.VALIDATION_FAILED, () -> answers.confirm(user, room.id(), card, input("{\"nickname\":\"여행\",\"number\":\"333000009999\"}")));
+        assertCode(ErrorCode.SAVED_ACCOUNT_NICKNAME_TAKEN, () -> answers.confirm(user, room.id(), card, null));
+        assertThatThrownBy(() -> answers.confirm(user, room.id(), card, input("{\"nickname\":\"" + DASHED + "\"}"))).isInstanceOf(ApiException.class)
+            .hasMessageNotContaining(DASHED);
+        assertThat(cards().getLast().state()).isEqualTo(AccountCardState.OPEN);
+        assertThat(waitingNumbers()).isEqualTo(1);
+        assertThat(saved()).hasSize(1);
+
+        assertThat(answers.confirm(user, room.id(), card, input("{\"nickname\":\"여행\"}")).state()).isEqualTo(AccountCardState.DONE);
+        assertThat(saved()).extracting(BankAccountView::nickname).containsExactlyInAnyOrder("생활비", "여행");
+        assertThat(saved()).filteredOn(account -> account.nickname().equals("여행")).singleElement()
+            .satisfies(account -> assertThat(account.bank()).as("보내지 않은 칸은 카드에 보인 값이다").isEqualTo("가짜은행"));
+    }
+
+
+    private static BankAccountInput input(String json) {
+        return BankAccountInput.read(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+
+    @Test
     @DisplayName("로그인 카드로 멈췄다 이어 간 일은 이어 간 실행까지 끝난 뒤 그 답 아래에 한 장만 보인다")
     void waitsForResumedLogin() {
         ChatMessage question = fixture.said(room, user, SAID, clock.instant());

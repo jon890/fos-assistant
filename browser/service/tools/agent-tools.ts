@@ -94,7 +94,7 @@ const ORDER_SUMMARY =
 
 /** 합계를 보려고 결제될 수 있는 구매 단추를 사용자에게 누르게 하면 모르는 사이 결제할 수 있다. 대신 답할 것과 구매를 맡기는 길을 알린다. */
 const NO_PRESS_TO_READ =
-  "합계나 주문서를 보려던 구매 단추는 사용자에게도 넘기지 않는다. 화면에서 읽은 값과 확인하지 못한 값, 누르면 바로 결제될 수 있어 누르지 않은 것을 답하고, " +
+  "합계나 주문서를 보려던 구매 단추는 사용자에게도 넘기지 않는다. 화면에서 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답하고, " +
   "사고 싶으면 비서에게 구매를 맡기면 된다고 알린다";
 
 /**
@@ -125,6 +125,11 @@ const HUMAN_STEP =
   "사용자가 주문 준비가 아닌 목적으로 주문서 밖의 human_only 단추를 눌러 달라고 하면 직접 눌러 달라는 글로만 " +
   "답하지 않는다. 그 ref 를 마지막 단계로(그 단추 하나만이어도 된다) browser_page_act 를 불러, 누르지 않고 그 단추 앞에서 사용자에게 넘기는 " +
   "카드를 띄운다.";
+
+/** 누르는 두 도구가 함께 쓰는 purchase_button 의 뜻이다. */
+const PURCHASE_BUTTON =
+  "구매, 주문, 예매를 시작하거나 확정하는 단추나 링크인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. " +
+  "장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true.";
 
 /** 누르기의 결과를 적는 money 칸을 언제 채우는지다. 값의 뜻은 인자 스키마가 갖는다. */
 const MONEY_FIELD =
@@ -278,7 +283,7 @@ export const tools: readonly AgentTool[] = [
       "사용자가 주소를 줬거나 볼 공개 페이지의 주소를 알면 지금 화면을 먼저 읽지 않고 이 도구로 그 주소를 연 뒤 browser_page_read 로 읽는다. " +
       "승인 카드 없이 바로 열고, 사용자에게 대신 열어 달라고 하지 않는다. " +
       "결과의 url 은 실제로 도착한 주소다. url_withheld 가 참이면 개인 정보나 로그인 값이 있을 수 있어 주소를 주지 않은 것이다. " +
-      "브라우저에는 화면이 하나뿐이다. 다른 주소로 가면 지금 화면이 바뀐다. 탭 목록과 탭 정리는 없다. http, https 의 공개 웹 주소만 받는다. 금융 사이트의 공개 화면과 주문·결제 내역도 이 도구로 열고 화면을 읽는다. URL 에 계정 정보가 들어 있거나 열면 결제나 송금이 실행되는 주소는 열지 않는다. 화면에 없는 값을 알아내려고 사이트의 내부 주소나 화면 코드를 열지 않는다. " +
+      "브라우저에는 화면이 하나뿐이다. 다른 주소로 가면 지금 화면이 바뀐다. 탭 목록과 탭 정리는 없다. http, https 의 공개 웹 주소만 받는다. 금융 사이트의 공개 화면과 주문·결제 내역도 이 도구로 열고 화면을 읽는다. URL 에 계정 정보가 들어 있거나 열면 결제나 송금이 실행되는 주소는 열지 않는다. 구매를 시작하거나 주문서로 가는 링크는 browser_page_click 으로 연다. 화면에 없는 값을 알아내려고 사이트의 내부 주소나 화면 코드를 열지 않는다. " +
       "로그인은 browser_login_needed 로 저장한 로그인을 먼저 쓰고 결제와 추가 인증은 사람에게 넘긴다. " +
       "사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 web_search 나 web_extract 가 아니라 이 도구로 연다. 그 도구는 사용자 브라우저의 로그인 없이 읽으므로, 그 결과로 로그인 여부를 정하지 않는다.",
     inputSchema: {
@@ -306,9 +311,13 @@ export const tools: readonly AgentTool[] = [
       additionalProperties: false,
       properties: {
         ref: { type: "string", pattern: REF_PATTERN },
+        purchase_button: {
+          type: "boolean",
+          description: PURCHASE_BUTTON,
+        },
         purpose: PURPOSE_SCHEMA,
       },
-      required: ["ref"],
+      required: ["ref", "purchase_button"],
     },
     operations: ["screen.read", "screen.act"],
   },
@@ -393,9 +402,8 @@ export const tools: readonly AgentTool[] = [
             purchase_button: {
               type: "boolean",
               description:
-                "구매, 주문, 예매를 시작하거나 확정하는 단추인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. " +
-                "장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true. " +
-                "창에 답할 때는 고른 답으로 구매, 주문, 예매가 확정되는가.",
+                PURCHASE_BUTTON +
+                " 창에 답할 때는 고른 답으로 구매, 주문, 예매가 확정되는가.",
             },
             effect: {
               type: "string",
@@ -754,12 +762,18 @@ export const texts: Readonly<Record<string, string>> = {
   "money.changed.message": "단추를 확인하는 동안 화면이 바뀌어 누르지 않았다.",
   "money.changed.next":
     "browser_page_read 로 화면을 다시 읽는다. 구매를 맡은 일이면 상품, 옵션, 금액이 그대로일 때 같은 단추 누르기를 한 번 더 보낸다. " +
-    "달라졌거나 또 바뀌면 누르지 않는다. 후보 카드가 없으면 purchase_candidates 로 띄우고, 사용자가 후보를 골라 조건을 읽는 중이면 새로 읽은 조건을 보고해 마지막 선택 카드를 채운다. " +
+    "달라졌거나 또 바뀌면 누르지 않는다. 구매를 맡았고 후보 카드가 없으면 purchase_candidates 로 띄우고, 사용자가 후보를 골라 조건을 읽는 중이면 새로 읽은 조건을 보고해 마지막 선택 카드를 채운다. " +
+    "조회나 비교만 부탁받았으면 카드를 띄우지 않는다. " +
     "이 단추를 사용자에게 넘기지 않는다. " +
     NO_PRESS_TO_READ,
   "money.changed_card.message":
     "승인한 구매가 없고, 화면이 계속 바뀌어 이 단추를 누르면 바로 주문되는지 확인하지 못해 누르지 않았다. " +
     "사용자에게도 화면이 계속 바뀌어 확인하지 못했다고 알린다. 이 단추를 다시 누르거나 사용자에게 대신 눌러 달라고 하지 않는다.",
+  "money.blocked_handoff.message":
+    "이 화면의 구매 단추를 앞서 누르지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
+  "money.blocked_handoff.next":
+    "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매가 필요해 보이면 구매를 원하는지 사용자에게 먼저 묻는다. " +
+    "사람 확인이나 본인 인증이 필요한 화면이면 browser_handoff 에 그 type 으로 넘긴다",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다. 누르면 결제될 수 있는 단추면 그렇다고 분명히 말한다.",
   "act.refused_after_steps.next":

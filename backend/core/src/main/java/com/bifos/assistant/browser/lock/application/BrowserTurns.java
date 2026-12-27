@@ -304,7 +304,7 @@ public class BrowserTurns {
     public void keepBlocked(Long userId, String key, Instant blockedAt) {
         if (blockedAt != null && !blockedAt.plus(properties.current().giveUpAfter()).isAfter(clock.instant())) {
             change(userId, line -> {
-                line.giveUp(key);
+                line.giveUp(key, clock.instant());
                 return null;
             });
             return;
@@ -317,11 +317,12 @@ public class BrowserTurns {
 
     /**
      * 앞 열쇠의 자리를 새 열쇠가 물려받는다. 로그인을 마치고 같은 답을 이어 가는 turn 이 카드를 띄운 turn 의 자리를 잇게 한다. 쥔 쪽, 기다리는 줄, 맡아 둔
-     * 자리 어디에 있든 그 자리를 그대로 받는다. 앞 열쇠가 줄에 없으면 아무것도 하지 않는다.
+     * 자리 어디에 있든 그 자리를 그대로 받는다. 앞 열쇠가 줄에 없으면 자리를 바꾸지 않는다. 카드 뒤에 이어 가는 답은 앞 일과 같은 열쇠를 쓰므로 두 열쇠가 같을 수 있다.
+     * 그때도 붙잡은 표와 앞 실행이 기다리거나 포기한 기억을 지운다.
      */
     public void handOver(Long userId, String from, String to) {
         BrowserTurnLine line = lines.get(userId);
-        if (line == null || from.equals(to)) {
+        if (line == null) {
             return;
         }
         synchronized (line) {
@@ -343,7 +344,7 @@ public class BrowserTurns {
      * @return 붙잡은 표. 그 열쇠가 줄에 없으면 비었다
      */
     public Optional<BrowserTurnHold> hold(Long userId, String key) {
-        return hold(userId, key, false);
+        return hold(userId, key, BrowserTurnHold.Kind.RESUMING);
     }
 
 
@@ -352,14 +353,23 @@ public class BrowserTurns {
      * 없을 때 쓴다. 남겨 두면 일이 끝난 뒤에도 다음 일이 {@code resume-hold} 만큼 기다린다.
      */
     public Optional<BrowserTurnHold> holdUntilUsed(Long userId, String key) {
-        return hold(userId, key, true);
+        return hold(userId, key, BrowserTurnHold.Kind.UNTIL_USED);
     }
 
 
-    private Optional<BrowserTurnHold> hold(Long userId, String key, boolean untilUsed) {
+    /**
+     * 같은 대화의 도는 답이 끝난 뒤 이어 갈 자리를 붙잡는다. 답이 {@code resume-hold} 보다 길어도 풀리지 않으므로 답이 끝나면 꼭 {@link #release} 로 놓는다. 그 답이 자리를
+     * 받아 쓰면 끝날 때 돌려받는다.
+     */
+    public Optional<BrowserTurnHold> holdDeferred(Long userId, String key) {
+        return hold(userId, key, BrowserTurnHold.Kind.DEFERRED);
+    }
+
+
+    private Optional<BrowserTurnHold> hold(Long userId, String key, BrowserTurnHold.Kind kind) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
-            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, untilUsed, clock.instant()));
+            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, kind, clock.instant()));
         }
     }
 

@@ -51,6 +51,7 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
@@ -170,7 +171,7 @@ class EvalQuestionHistoryTest {
 
 
     @Test
-    @DisplayName("묶음 파일에 없는 옛 문항은 글 없이 결과를 주고, 결과도 없으면 찾지 못한 것이다")
+    @DisplayName("돌지 않는 옛 문항은 글 없이 결과를 주고, 결과도 없으면 찾지 못한 것이다")
     void keepsRemovedQuestion() {
         within(90, run(1, 5, passed("old", null)));
 
@@ -179,6 +180,8 @@ class EvalQuestionHistoryTest {
         assertThat(detail.text()).isNull();
         assertThat(detail.bundleTitle()).isEqualTo("demo");
         assertThat(detail.results()).hasSize(1);
+        when(bundles.titles()).thenReturn(Map.of("demo", "쉬는 묶음"));
+        assertThat(history.question(ADMIN, "demo", "old", 90).bundleTitle()).as("쉬는 묶음도 제목은 있다").isEqualTo("쉬는 묶음");
         assertThatThrownBy(() -> history.question(ADMIN, "demo", "missing", 90))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_EVAL_NOT_FOUND));
     }
@@ -190,6 +193,7 @@ class EvalQuestionHistoryTest {
             .with(ExpectKeys.MEANING, "적었다고 답한다");
         EvalQuestion first = new EvalQuestion("a", "tag", List.of(new EvalTurn("할 일을 적어 줘", null, CardAction.APPROVE)), expect, false);
         EvalQuestion second = new EvalQuestion("b", "tag", List.of(new EvalTurn("할 일을 읽어 줘", null, null)), null, false);
+        when(bundles.titles()).thenReturn(Map.of("demo", "보기 묶음"));
         when(bundles.find("demo")).thenReturn(Optional.of(new EvalBundle("demo", "보기 묶음", null, null, List.of(first, second))));
     }
 

@@ -203,6 +203,12 @@ public class HandoffLoginTurns {
     }
 
 
+    /** {@link #hold} 와 같되 대화의 도는 답이 끝날 때까지 시간이 지나도 풀리지 않는다. 답이 끝나면 꼭 {@link #release} 로 놓는다. */
+    Optional<BrowserTurnHold> holdDeferred(Long userId, Long originExecutionId) {
+        return hold(userId, originExecutionId, turns::holdDeferred);
+    }
+
+
     private Optional<BrowserTurnHold> hold(Long userId, Long originExecutionId, BiFunction<Long, String, Optional<BrowserTurnHold>> holding) {
         try {
             if (originExecutionId == null) {

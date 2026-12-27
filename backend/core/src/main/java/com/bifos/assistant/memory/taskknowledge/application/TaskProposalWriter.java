@@ -78,7 +78,7 @@ public class TaskProposalWriter {
         var proposal = TaskProposal.of(playbook.isPresent() ? Kind.FIX : Kind.NEW_PLAYBOOK, site, path, section, !visited)
             // 사이트에 가지 않은 실행은 비서가 확인했다고 해도 확인한 것이 아니다.
             .withHeard(!visited, !visited || request.unverified());
-        Set<String> reads = trail.readsOf(request.root());
+        Set<String> reads = request.reads();
         Set<String> seen = new HashSet<>(reads);
         if (request.conversationId() != null) {
             seen.addAll(trail.allReadsInConversation(request.conversationId(), request.readsSince()));

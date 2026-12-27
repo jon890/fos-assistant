@@ -21,13 +21,19 @@ public final class EvalTestDatabase {
 
     /** 아직 접속하지 않은 평가 DB 다. */
     public static EvalDatabase at(String url) {
-        return new EvalDatabase(new EvalDbProperties(url, "sa", "", Duration.ofSeconds(10), Duration.ofMillis(500)));
+        return at(url, Duration.ofMillis(500));
+    }
+
+
+    private static EvalDatabase at(String url, Duration connectionTimeout) {
+        return new EvalDatabase(new EvalDbProperties(url, "sa", "", Duration.ofSeconds(10), connectionTimeout));
     }
 
 
     /** 접속해 마이그레이션까지 마친 평가 DB 다. */
     public static EvalDatabase connected() {
-        EvalDatabase database = at(newUrl());
+        // 닿지 못하는 경우를 보는 테스트가 아니므로 느린 기계에서도 기다린다
+        EvalDatabase database = at(newUrl(), Duration.ofSeconds(10));
         database.connect(() -> {
         });
         return database;
