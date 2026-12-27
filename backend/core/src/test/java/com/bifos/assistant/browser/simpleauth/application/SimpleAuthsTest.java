@@ -269,6 +269,20 @@ class SimpleAuthsTest {
 
 
     @Test
+    @DisplayName("비서에게 창을 돌려준 뒤 이어 가지 못해 다시 열린 카드를 그만두면, 본인 정보가 든 창을 비우고 닫는다")
+    void stoppingReopenedCardClosesReturnedWindow() {
+        submit(full());
+        auths.end(key, true);
+        verify(screens, never()).clearAndClose(any(), any());
+
+        auths.reopened(key);
+        auths.end(key, false);
+
+        verify(screens).clearAndClose(eq(browser(OWNER)), any());
+    }
+
+
+    @Test
     @DisplayName("그만둬서 닫은 카드를 다시 열면 앞 기록 없이 새로 준비한다")
     void reopenedCardAfterStopStartsOver() {
         submit(full());

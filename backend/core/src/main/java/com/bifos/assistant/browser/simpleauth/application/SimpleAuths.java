@@ -156,6 +156,8 @@ public class SimpleAuths {
         private LoginTab tab;
         /** 승인을 받지 못한 채 끝냈지만 닫힌 것을 확인하지 못한 인증 탭이다. 넣은 값이 남았을 수 있어 점검이 다시 닫는다. */
         private volatile LoginTab unclosed;
+        /** 비서에게 돌려준 창이다. 비서가 이어받기 전에 사람이 그만두면 넣은 값을 비우고 닫는다. */
+        private LoginTab returned;
         private volatile SimpleAuthRequested requested;
         private Instant requestedAt;
         private String app;
@@ -720,6 +722,7 @@ public class SimpleAuths {
         tellAgreed(key, entry);
         recordEnd(entry, entry.requested.unsure() ? WorkLogResult.UNKNOWN : WorkLogResult.DONE);
         entry.tab.release().close();
+        entry.returned = entry.tab;
         entry.tab = null;
         log.info("simple auth handed back site={}", entry.site);
     }
@@ -884,6 +887,10 @@ public class SimpleAuths {
             if (entry.step == Step.APPROVAL) {
                 // 사람이 카드를 보고 스스로 닫았다. 요청이 갔는지 몰라도 따로 알리지 않는다
                 end(key, entry);
+            }
+            if (!done && entry.returned != null) {
+                // 창은 돌려줬지만 카드가 아직 열려 있었으므로 비서가 이어받지 않았다. 본인 정보가 든 창을 남기지 않는다
+                entry.unclosed = entry.returned;
             }
             closeAgain(entry);
             if (done && entry.step == Step.DONE) {
