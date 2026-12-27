@@ -1,5 +1,6 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.application.service;
 
+import com.bifos.assistant.chat.contentdraft.application.support.ContentDraftReferences;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftBlockType;

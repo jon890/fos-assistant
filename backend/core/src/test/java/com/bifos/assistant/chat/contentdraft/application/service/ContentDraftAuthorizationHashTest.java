@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.contentdraft.application;
+package com.bifos.assistant.chat.contentdraft.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

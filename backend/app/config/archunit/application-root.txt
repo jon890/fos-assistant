@@ -283,14 +283,6 @@ ConnectorUserPurge
 ConnectorValues
 ConnectorVerifier
 ConnectorWorkLogs
-ContentDraftAuthorizationHash
-ContentDraftCleaner
-ContentDraftImages
-ContentDraftInputReader
-ContentDraftReferences
-ContentDraftService
-ContentDraftSnapshotInputs
-ContentDraftSnapshots
 ContextAssembler
 ContextBudgetWriter
 ContinuedRuns

@@ -14,7 +14,7 @@ import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindin
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotInput;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
