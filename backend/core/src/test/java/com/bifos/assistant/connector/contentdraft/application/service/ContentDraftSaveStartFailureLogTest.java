@@ -1,5 +1,6 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.service;
 
+import com.bifos.assistant.connector.contentdraft.application.support.ContentDraftSaveTicket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;

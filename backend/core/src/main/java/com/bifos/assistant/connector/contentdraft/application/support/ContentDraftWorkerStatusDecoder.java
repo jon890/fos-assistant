@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.support;
 
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftWorkerStatus;
@@ -15,13 +15,13 @@ import lombok.NoArgsConstructor;
 
 /** 외부 값을 강제 변환하지 않고 정확한 stamp·타입·허용 목록으로 읽는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class ContentDraftWorkerStatusDecoder {
+public final class ContentDraftWorkerStatusDecoder {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CODE = "[a-z][a-z_]{0,63}";
     private static final Set<String> STAGES = Set.of("queued", "open", "fill", "photos", "components", "settings", "save", "state");
 
 
-    static ContentDraftWorkerStatus decode(JsonNode node, ContentDraftWorkerStamp stamp, boolean start) {
+    public static ContentDraftWorkerStatus decode(JsonNode node, ContentDraftWorkerStamp stamp, boolean start) {
         try {
             var keys = start ? Set.of("job_id", "status", "stamp", "error_code")
                 : Set.of("job_id", "status", "stamp", "stage", "save_clicked", "finished_at", "saved_before", "saved_after", "error_code");
@@ -72,7 +72,7 @@ final class ContentDraftWorkerStatusDecoder {
     }
 
 
-    static ApiException unavailable() {
+    public static ApiException unavailable() {
         return new ApiException(ErrorCode.CONTENT_DRAFT_JOB_UNAVAILABLE, "원고 저장 상태를 확인할 수 없습니다.");
     }
 

@@ -293,7 +293,7 @@ worker 시작 전송과 private 상태 조회, MCP 도구와 REST, 화면 연결
 
 ### 승인 요청과 조회 port
 
-`TopLevelPackageOrder.ORDER`에서 chat은 connector보다 아래다. port는 chat에 두고 저장 시작은 `connector.contentdraft.application` 의 `ContentDraftSaveStart`, 조회는 `ContentDraftJobs`가 구현한다.
+`TopLevelPackageOrder.ORDER`에서 chat은 connector보다 아래다. port는 chat에 두고 저장 시작은 `connector.contentdraft.application.service` 의 `ContentDraftSaveStart`, 조회는 `ContentDraftJobs`가 구현한다.
 반환 record는 `chat.contentdraft.application.dto`에 둔다. connector 엔티티·enum·catalog·ticket은 반환하지 않는다.
 
 | 계약 | 시그니처와 반환 |
@@ -456,7 +456,7 @@ Bun worker 와 브라우저 클릭까지 연결한 흐름은 CI 테스트가 아
 ### 원고 저장 승인과 worker 허가
 
 저장 시작과 job 조회 port `ContentDraftSaveRequests`, `ContentDraftJobQueries`와 반환 record는 chat에 두고 connector의 `ContentDraftSaveStart`와 `ContentDraftJobs`가 구현한다.
-저장 시작 `ContentDraftSaveStart`, 허가 `ContentDraftJobAuthorizer`, 서명 `ContentDraftSaveTicket`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application`에 둔다.
+저장 시작 `ContentDraftSaveStart`, 허가 `ContentDraftJobAuthorizer`, 공유 잠금 `ContentDraftJobLocks`는 `connector.contentdraft.application.service`에, 서명 `ContentDraftSaveTicket`은 `connector.contentdraft.application.support`에 둔다.
 worker 시작 전송은 `ContentDraftJobStarter` port이며 구현 빈이 없으면 시작을 지원하지 않는 것으로 본다.
 chat의 원고 타입은 connector와 mcp를 import하지 않는다. 검사: `ContentDraftSnapshotArchitectureTest`가 기준 파일 없이 새 타입의 층 순서, 순환과 반환 타입을 본다.
 흐름과 잠금 순서는 이 절 앞의 [승인 snapshot과 저장 job](#승인-snapshot과-저장-job) 이 갖는다.
