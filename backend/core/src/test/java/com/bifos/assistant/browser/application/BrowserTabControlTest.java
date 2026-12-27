@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -146,12 +147,12 @@ class BrowserTabControlTest {
         ownerCdp.pages.add(new BrowserWindow("P2", "", "https://accounts.momo-id.net/consent"));
         ownerCdp.openers.put("P1", "A1");
         ownerCdp.openers.put("P2", "P1");
-        BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
+        BrowserUsageHandle guard = loginHold.guard(BrowserKeys.browser(OWNER), "A1");
 
         // 잠금 없이 지키기만 하면 연 탭은 그대로 보인다
         assertThat(control.list(browser(OWNER)).tabs()).extracting(BrowserWindow::id).containsExactly("A2", "P1", "P2");
 
-        BrowserUsageHandle hold = loginHold.hold(OWNER, 11L);
+        BrowserUsageHandle hold = loginHold.hold(BrowserKeys.browser(OWNER), 11L);
         assertThat(control.list(browser(OWNER)).tabs()).extracting(BrowserWindow::id).containsExactly("A2");
         screens.current = "P1";
         assertThat(control.read(browser(OWNER), null, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
@@ -170,7 +171,7 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("로그인 카드가 지키는 로그인 탭은 지키는 동안 목록과 읽기에 없으며, 놓으면 다시 보인다")
     void hidesGuardedLoginTab() {
-        BrowserUsageHandle guard = loginHold.guard(OWNER, "A1");
+        BrowserUsageHandle guard = loginHold.guard(BrowserKeys.browser(OWNER), "A1");
 
         assertThat(control.list(browser(OWNER)).tabs()).extracting(BrowserWindow::id).containsExactly("A2");
         screens.current = "A1";
@@ -199,11 +200,11 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("현재 화면 이동은 로그인과 사람 차지를 먼저 확인하고 서비스 준비 실패 시 주소를 열지 않는다")
     void navigationRespectsLocksAndServiceReadiness() {
-        try (var ignored = loginHold.hold(OWNER, 11L)) {
+        try (var ignored = loginHold.hold(BrowserKeys.browser(OWNER), 11L)) {
             assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         }
-        when(holds.human(OWNER)).thenReturn(true, false);
+        when(holds.human(browser(OWNER))).thenReturn(true, false);
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         verify(revival, never()).ensureUsable(anyLong(), any());
@@ -307,10 +308,10 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("사람이 쥐었거나 브라우저가 꺼져 있거나 지킬 창을 읽지 못하면 서비스에 아무것도 보내지 않는다")
     void refusesBeforeCallingService() {
-        when(holds.human(OWNER)).thenReturn(true);
+        when(holds.human(browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        when(holds.human(OWNER)).thenReturn(false);
+        when(holds.human(browser(OWNER))).thenReturn(false);
 
         keptFailure = new IllegalStateException("down");
         assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("다른 작업이 쓰는 중일 수 있다고 답한다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
@@ -362,7 +363,7 @@ class BrowserTabControlTest {
     void discardsWhenHumanTakesOverDuringRead() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         screens.current = "A1";
-        screens.onRead = () -> when(holds.human(OWNER)).thenReturn(true);
+        screens.onRead = () -> when(holds.human(browser(OWNER))).thenReturn(true);
 
         assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
@@ -501,7 +502,7 @@ class BrowserTabControlTest {
         assertThat(screens.navigated).isEmpty();
         assertThat(otherCdp.blanked).isEmpty();
 
-        when(holds.human(OWNER)).thenReturn(true);
+        when(holds.human(browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> control.blankScreen(browser(OWNER)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(ownerCdp.blanked).hasSize(1);
