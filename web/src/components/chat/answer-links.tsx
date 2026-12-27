@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { createContext, useContext, useMemo } from "react";
 import type { Components } from "react-markdown";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
-  LINK_CLASS,
   NewWindowLink,
   type MarkdownLinkProps,
 } from "@/components/markdown-links";

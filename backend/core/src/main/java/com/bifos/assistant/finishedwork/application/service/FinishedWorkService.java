@@ -1,4 +1,4 @@
-package com.bifos.assistant.finishedwork.application;
+package com.bifos.assistant.finishedwork.application.service;
 
 import com.bifos.assistant.chat.artifact.application.MessageFiles;
 import com.bifos.assistant.shared.contract.common.MessageFile;

@@ -1,4 +1,4 @@
-package com.bifos.assistant.finishedwork.application;
+package com.bifos.assistant.finishedwork.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
