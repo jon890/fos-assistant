@@ -49,6 +49,7 @@ ADR 은 되돌리기 어려운 기술 결정의 까닭을 남기는 문서다. �
 ## 둘 곳
 
 그 결정을 지키는 코드가 있는 모듈에 둔다. 여러 모듈의 코드가 함께 지키면 이 디렉터리에 둔다.
+다만 "내 브라우저" 의 결정은 Control Plane 코드가 함께 지켜도 `browser/docs/adr/` 에 모은다. 차례, 저장한 로그인, 브라우저의 주인이 그 예다.
 
 | 지키는 코드 | 목록 |
 | --- | --- |
@@ -56,7 +57,7 @@ ADR 은 되돌리기 어려운 기술 결정의 까닭을 남기는 문서다. �
 | Control Plane | [`backend/docs/adr/`](../../backend/docs/adr/INDEX.md) |
 | 화면 | [`web/docs/adr/`](../../web/docs/adr/INDEX.md) |
 | Hermes 에 설치하는 plugin 과 profile 틀 | [`hermes/docs/adr/`](../../hermes/docs/adr/INDEX.md) |
-| 내 브라우저의 이미지와 서비스 | [`browser/docs/adr/`](../../browser/docs/adr/INDEX.md) |
+| "내 브라우저" 의 이미지와 서비스, Control Plane 이 브라우저를 다루는 규칙 | [`browser/docs/adr/`](../../browser/docs/adr/INDEX.md) |
 | 여러 플러그인에 걸친 플러그인 구조. 선언 형식, 묶음, 공통 검사 | [`connectors/docs/adr/`](../../connectors/docs/adr/INDEX.md) |
 | 플러그인 하나 | 그 플러그인의 `docs/adr/`. [커리어](../../connectors/career/docs/adr/INDEX.md), [Gmail](../../connectors/gmail/docs/adr/INDEX.md), [구글 캘린더](../../connectors/google-calendar/docs/adr/INDEX.md), [토스증권](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
