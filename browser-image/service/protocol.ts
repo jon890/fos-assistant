@@ -122,6 +122,8 @@ export const ERROR_CODES = {
   // 앞 화면이 보낸 이동이 아직 응답을 기다려 이번 동작은 아무것도 하지 못했다
   page_waiting: 504,
   navigation_retryable: 502,
+  // 접속하지 못한 것이 아니라 다른 이동이나 파일 받기 때문에 이번 이동이 취소됐다
+  navigation_canceled: 409,
   site_refused: 403,
   site_refused_screen: 403,
   tab_crashed: 409,

@@ -113,6 +113,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         + "이 화면만 보고 로그인이 필요하다고 판단하거나 browser_login_needed 를 부르지 않는다. browser_page_open 으로 하던 일의 주소를 다시 열고 browser_page_read 로 읽은 뒤 판단한다.";
     /** 다른 결제 신호 없이 결제 단추와 낼 금액만 보여 잠근 화면의 규칙 코드다. 브라우저 서비스가 정한다. */
     private static final String DUE_ONLY = "payment_submit:due";
+    /** 실패가 아닌 결과로 끝나지만 주소는 열지 못한 이동의 원인 code 다. */
+    private static final Set<String> NOT_OPENED = Set.of(McpBrowserActPlan.PAGE_WAITING, McpBrowserActPlan.DIALOG_OPEN,
+        McpBrowserActPlan.NAVIGATION_CANCELED);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -1079,7 +1082,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (accountCheck && "page_unreachable".equals(ex.code())) {
                 return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, ex.dialogs());
             }
-            if (McpBrowserActPlan.PAGE_WAITING.equals(ex.code()) || McpBrowserActPlan.DIALOG_OPEN.equals(ex.code())) {
+            if (NOT_OPENED.contains(ex.code())) {
                 // 실패가 아닌 결과로 끝나지만 그 주소는 열지 못했다. 결제 내역 대조가 읽은 사이트로 세지 않게 지운다
                 toolSites.forget(caller.executionId(), caller.context().toolCallId());
             }

@@ -201,64 +201,109 @@ export interface Closing {
   remaining: () => number;
 }
 
-export class OpenedWindows {
-  private readonly cdp: ScreenCdp;
-  private readonly family: Set<string>;
-  private readonly press: () => Press | undefined;
-  /** 세션 번호마다 창 하나다. */
-  private readonly children = new Map<string, Child>();
-  private kept?: Child;
-  private done = false;
-  private taken = () => false;
-  /** 연결을 끊었는가. */
-  private cut = false;
+/**
+ * 새 창을 멈춘 채 받는 연결 하나다. 앞 누르기가 아직 쓰는 동안 시작한 다음 누르기는 새로 연결하지 않고 이어 쓴다.
+ * 연결이 둘이면 한쪽이 다른 쪽의 창을 먼저 풀고, 끊기를 기다렸다 새로 켜면 그 사이에 열린 창을 아무도 받지 않는다.
+ */
+class Line {
+  readonly cdp: ScreenCdp;
+  /** 세션 번호마다 창 하나다. 앞 누르기의 창도 연결이 끊길 때까지 둔다. */
+  readonly children = new Map<string, Child>();
+  closed = false;
+  /** 지금 누르기의 감시다. 새로 열린 창은 여기로만 간다. */
+  private watching?: OpenedWindows;
+  private users = 0;
 
-  private constructor(
-    cdp: ScreenCdp,
-    openerId: string,
-    press: () => Press | undefined,
-  ) {
+  constructor(cdp: ScreenCdp) {
     this.cdp = cdp;
-    this.family = new Set([openerId]);
-    this.press = press;
     cdp.event = (method, params, session) => {
-      if (method === "Target.attachedToTarget") this.attached(params as never);
+      if (method === "Target.attachedToTarget")
+        this.watching?.attached(params as never);
       else if (method === "Target.detachedFromTarget") {
         const child = this.children.get(String(params.sessionId));
         if (child) child.gone = true;
       } else if (session) this.children.get(session)?.event(method, params);
     };
     cdp.lost = () => {
+      this.closed = true;
       for (const child of this.children.values()) child.gone = true;
     };
+  }
+
+  enter(opened: OpenedWindows): void {
+    this.users++;
+    this.watching = opened;
+  }
+
+  /** 쓰는 누르기가 더 없으면 끊는다. */
+  leave(): void {
+    if (--this.users > 0) return;
+    this.closed = true;
+    this.cdp.close();
+  }
+}
+
+export class OpenedWindows {
+  private readonly line: Line;
+  private readonly cdp: ScreenCdp;
+  private readonly family: Set<string>;
+  private readonly press: () => Press | undefined;
+  private readonly children: Child[] = [];
+  private kept?: Child;
+  private missed = false;
+  private done = false;
+  private taken = () => false;
+
+  private constructor(
+    line: Line,
+    openerId: string,
+    press: () => Press | undefined,
+  ) {
+    this.line = line;
+    this.cdp = line.cdp;
+    this.family = new Set([openerId]);
+    this.press = press;
+    line.enter(this);
   }
 
   /**
    * 누르기 전에 부른다. 켜지 못하면 던지고, 그때는 누르지 않아야 한다.
    *
+   * @param connect 브라우저 전체의 새 연결을 준다. 앞 감시의 연결이 남아 있으면 부르지 않는다
    * @param press 지금 하는 쓰기 누르기
+   * @param last 앞 누르기의 감시다
    */
   static async watch(
-    cdp: ScreenCdp,
+    connect: () => Promise<ScreenCdp>,
     openerId: string,
     press: () => Press | undefined,
+    last?: OpenedWindows,
   ): Promise<OpenedWindows> {
-    const opened = new OpenedWindows(cdp, openerId, press);
+    const shared = last && !last.line.closed;
+    const opened = new OpenedWindows(
+      shared ? last.line : new Line(await connect()),
+      openerId,
+      press,
+    );
     try {
-      await cdp.send("Target.setAutoAttach", {
-        autoAttach: true,
-        waitForDebuggerOnStart: true,
-        flatten: true,
-        filter: [{ type: "page" }, { exclude: true }],
-      });
+      // 이어 쓰는 연결은 이미 켜져 있다. 살아 있는지만 본다
+      await (shared
+        ? opened.cdp.send("Target.getTargets")
+        : opened.cdp.send("Target.setAutoAttach", {
+            autoAttach: true,
+            waitForDebuggerOnStart: true,
+            flatten: true,
+            filter: [{ type: "page" }, { exclude: true }],
+          }));
     } catch (error) {
-      cdp.close();
+      opened.done = true;
+      opened.line.leave();
       throw error;
     }
     return opened;
   }
 
-  private attached({
+  attached({
     sessionId,
     waitingForDebugger,
     targetInfo: { targetId, openerId },
@@ -280,7 +325,8 @@ export class OpenedWindows {
     const child = new Child(targetId, this.press(), (method, params) =>
       this.cdp.send(method, params as Record<string, unknown>, sessionId),
     );
-    this.children.set(sessionId, child);
+    this.children.push(child);
+    this.line.children.set(sessionId, child);
     void child.start();
   }
 
@@ -289,19 +335,23 @@ export class OpenedWindows {
     await this.cdp.send("Target.getTargets").catch(() => {});
   }
 
-  private disconnect(): void {
-    this.cdp.close();
-    this.cut = true;
-  }
-
-  /** 닫기를 시작했으면 연결이 끊길 때까지 기다린다. */
-  async ended(signal?: AbortSignal): Promise<void> {
-    while (this.done && !this.cut) await pause(TICK_MS, undefined, { signal });
-  }
-
-  /** 누르기가 창을 열었는가. */
+  /** 누르던 탭이 창을 열었는가. */
   get any(): boolean {
-    return this.children.size > 0;
+    return this.missed || this.children.length > 0;
+  }
+
+  /**
+   * 누르던 탭이 연 창 가운데 이 감시가 받지 못한 것을 준다. 감시를 켜는 동안 열려 검사 없이 풀린 창이다.
+   * 하나라도 있으면 누르기를 멈추고 어느 창도 남기지 않는다. 닫는 것은 부른 쪽이 한다.
+   */
+  async strays(ids: string[]): Promise<string[]> {
+    const asked = [...ids];
+    await this.sync();
+    const found = asked.filter(
+      (id) => !this.children.some((child) => child.id === id),
+    );
+    if (found.length) this.missed = true;
+    return found;
   }
 
   /**
@@ -318,11 +368,11 @@ export class OpenedWindows {
   }: Waiting): Promise<boolean> {
     await this.sync();
     this.taken = taken;
-    const [child] = this.children.values();
-    if (!child?.press?.ok) return false;
+    const [child] = this.children;
+    if (this.missed || !child?.press?.ok) return false;
     const end = performance.now() + ARRIVE_MS;
     const going = () =>
-      this.children.size === 1 &&
+      this.children.length === 1 &&
       !child.gone &&
       !child.refused &&
       !stopped() &&
@@ -350,7 +400,7 @@ export class OpenedWindows {
     await this.sync();
     this.done = true;
     const closing = Promise.all(
-      [...this.children.values()].map(async (child) => {
+      this.children.map(async (child) => {
         if (child === this.kept || child.gone) return;
         const show = hide(child.id);
         try {
@@ -361,8 +411,8 @@ export class OpenedWindows {
         }
       }),
     ).finally(() => {
-      if (this.kept) setTimeout(() => this.disconnect(), LEAVE_MS).unref();
-      else this.disconnect();
+      if (this.kept) setTimeout(() => this.line.leave(), LEAVE_MS).unref();
+      else this.line.leave();
     });
     await Promise.race([
       closing.catch(() => {}),

@@ -893,6 +893,7 @@ function fakeWindows(
     watchOpened: async () => ({
       any: false,
       sync: async () => {},
+      strays: async () => [],
       settle: async () => false,
       close: async () => {},
     }),
@@ -927,6 +928,63 @@ const two = [
   { ref: "e2", kind: "button", label: "둘" },
 ];
 const signal = () => new AbortController().signal;
+
+for (const [name, failing, taking, stopped, closed] of [
+  ["누르지 않고 멈추며 그 창을 닫는다", false, false, "changed", ["닫기 AD"]],
+  ["켜지 못했으면 오류로 끝내고 그 창을 닫는다", true, false, "", ["닫기 AD"]],
+  ["그사이 사람이 넘겨받았으면 닫지 않는다", false, true, "taken", []],
+] as const)
+  test(`새 창 감시를 켜는 동안 창이 열리면 ${name}`, async () => {
+    const calls: string[] = [];
+    let born!: (id: string) => boolean;
+    let any = false;
+    const windows = Object.assign(fakeWindows(two, calls), {
+      closeOpened: async (_id: string, keep: (id: string) => boolean) => {
+        born = keep;
+        return async () => 0;
+      },
+      watchOpened: async () => {
+        assert.equal(born("AD"), true, "멈춘 채일 수 있는 창을 바로 닫았다");
+        if (taking)
+          await service.run(
+            "screen.stop",
+            { actId: "act-1" },
+            "tool",
+            signal(),
+          );
+        if (failing) throw new Error("cdp");
+        return {
+          get any() {
+            return any;
+          },
+          sync: async () => {},
+          strays: async (ids: string[]) => ((any = true), ids),
+          settle: async () => false,
+          close: async () => {},
+        };
+      },
+      hide: () => () => {},
+      closeChild: async (id: string) => void calls.push("닫기 " + id),
+    });
+    const service = new ScreenService(windows as unknown as BrowserWindows);
+    const steps = actBody().steps.map((step) => ({ ...step, effect: "write" }));
+    const acting = service.run(
+      "screen.act",
+      actBody({ steps }),
+      "tool",
+      signal(),
+    );
+    if (failing) await assert.rejects(acting);
+    else {
+      const { done, stopped: why } = await acting;
+      assert.deepEqual([done, why], [0, stopped]);
+    }
+    assert.ok(!calls.includes("click"), "가려진 탭을 눌렀다");
+    assert.deepEqual(
+      [...new Set(calls.filter((call) => call.startsWith("닫기")))],
+      closed,
+    );
+  });
 
 test("멈춤이 먼저 닿은 번호의 조작은 시작하지 않고, 마감 상한이 지나면 그 번호를 잊는다", async () => {
   const calls: string[] = [];
