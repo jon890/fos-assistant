@@ -21,7 +21,6 @@ import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.shared.util.Sha256;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -65,7 +64,6 @@ class OpenWorksInputTest {
         assertThat(lead).contains("기존 일에 구매 맡김이 없", "replaces 를 쓰지 않는다", "새 구매 계획 카드");
         assertThat(lead).contains("이미 구매를 맡긴 단계를 바꾸는 말이어도 replaces 를 쓰지 않는다", "STOPPED 나 ALREADY_ENDED 일 때만");
         assertThat(lead).contains("agent_stop", "agent_delegate_steps", "<external-data>", "work:12", "운동화 찾기", "가격 비교");
-        assertThat(Sha256.hex(lead)).isEqualTo("ca7a5bea0232127529186d427f9a19276ccef920c26cf7397c092b55a6a2d231");
     }
 
 

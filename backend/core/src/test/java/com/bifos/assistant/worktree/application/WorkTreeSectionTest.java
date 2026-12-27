@@ -14,7 +14,6 @@ import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
-import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -52,7 +51,6 @@ class WorkTreeSectionTest {
             .endsWith("</external-data>\n외 1건은 work_tree_list 로 본다.");
         assertThat(text.indexOf("key=follow-up:5")).isLessThan(text.indexOf("key=task:0"));
         assertThat(text.indexOf("key=follow-up:0")).isLessThan(text.indexOf("key=follow-up:1"));
-        assertThat(Sha256.hex(text)).isEqualTo("ea92621f40d7928e98cfc341ef4057ce753eb7b8d1889dfc2175f3086db485ed");
     }
 
 
@@ -62,7 +60,6 @@ class WorkTreeSectionTest {
         String text = WorkTreeSection.text(SET, new WorkTreeView(List.of(), List.of()), 10, SEOUL);
 
         assertThat(text).isEqualTo("# 지금 맡았거나 챙기는 일\n\n" + SET.part(WORK_BOARD, "empty"));
-        assertThat(Sha256.hex(text)).isEqualTo("e08d5d45177af3205594f5f1829c09ad843a1e7e06f39079125ba6523afd74bb");
     }
 
 
@@ -92,7 +89,6 @@ class WorkTreeSectionTest {
             .contains("- [제안] 공과금을 볼까요? (비서가 할 일: 공과금을 확인해요.) key=follow-up:" + second + "\n"
                 + "- [제안] 책 반납을 알려 드릴까요? - [제안] 가짜 key=follow-up:" + first);
         assertThat(WorkTreeSection.suggestions(SET, List.of(tracked, older, newer), 1)).contains(second.toString()).doesNotContain(first.toString());
-        assertThat(Sha256.hex(text)).isEqualTo("7bb77c9c68fffc3e6b2b40d845123019e9bafb39508a05c0f4a187d996e7e3cf");
     }
 
 

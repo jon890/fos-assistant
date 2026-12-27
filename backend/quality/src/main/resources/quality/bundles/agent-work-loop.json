@@ -1,6 +1,5 @@
 {
   "id": "agent-work-loop",
-  "rev": 2,
   "title": "로그인 요청과 기다리던 일 이어 가기",
   "timeoutMinutes": 5,
   "pass": {"type": "ratio", "ratio": 1.0},

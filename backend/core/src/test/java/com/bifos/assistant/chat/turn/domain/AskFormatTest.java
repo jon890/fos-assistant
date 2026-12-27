@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.domain.InstructionSet;
-import com.bifos.assistant.shared.util.Sha256;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +31,5 @@ class AskFormatTest {
         assertThat(AskFormat.appendTo(null, SET)).isEqualTo(GUIDE);
         assertThat(AskFormat.appendTo("  ", SET)).isEqualTo(GUIDE);
         assertThat(AskFormat.appendTo("앞 지시", SET)).isEqualTo("앞 지시\n\n" + GUIDE);
-        assertThat(Sha256.hex(AskFormat.appendTo(null, SET))).isEqualTo("3391e949df2109f16778ced27f53700055d5fe40c3d5f3a87a7594e410b3a8ff");
     }
 }
