@@ -1,6 +1,6 @@
 package com.bifos.assistant.task.application;
 
-import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;

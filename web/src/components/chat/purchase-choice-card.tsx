@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
@@ -608,7 +609,7 @@ function OptionPicker({
             href={candidate.url}
             target="_blank"
             rel="noreferrer noopener"
-            className="underline underline-offset-2"
+            className={LINK_CLASS}
           >
             상품 화면
           </a>

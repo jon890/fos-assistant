@@ -48,7 +48,7 @@ public class WorkSubtaskReads {
         if (!views.owns(user.id(), conversationId, workId, subtaskId)) {
             throw notFound();
         }
-        return last == null ? steps.of(user, subtaskId) : steps.latest(user, subtaskId, Math.clamp(last, 1, MAX_LAST));
+        return last == null ? steps.of(subtaskId) : steps.latest(subtaskId, Math.clamp(last, 1, MAX_LAST));
     }
 
 

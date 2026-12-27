@@ -600,8 +600,8 @@ test("실패한 turn 의 알림 상자는 destructive 색이고, 360px 의 답 �
     ).toEqual(parseRgb(colors.softToken));
   });
 
-  await test.step("답 본문 링크는 밑줄이 있고 둘러싼 글자색이다", async () => {
-    // 안내 색이 본문 글자와 색으로 구분되지 않아 링크는 글자색에 늘 밑줄이다(docs/features/chat/warm-companion/design.md 의 「링크」).
+  await test.step("답 본문 링크는 링크 색에 밑줄이 있고, 소제목과 굵은 글, 목록 표시는 주색이다", async () => {
+    // 색의 규칙은 docs/features/platform/ui-redesign/README.md 의 "정한 규칙" 이 갖는다.
     await page.setViewportSize({ width: 360, height: 780 });
     const created = await page.request.post("/api/chat", {
       data: { text: "링크 색 검사", agentCode: "browser" },
@@ -623,7 +623,7 @@ test("실패한 turn 의 알림 상자는 destructive 색이고, 360px 의 답 �
         );
         expect(answer).toBeTruthy();
         answer!.content =
-          "자세한 내용은 [안내 문서](https://example.com/guide) 에 있어요.";
+          "## 확인한 내용\n\n자세한 내용은 [안내 문서](https://example.com/guide) 에 **모두** 있어요.\n\n- 첫째 [**굵은 링크**](https://example.com/bold)";
         await route.fulfill({ response, json: asPage(messages) });
       },
     );
@@ -644,14 +644,53 @@ test("실패한 turn 의 알림 상자는 destructive 색이고, 360px 의 답 �
       await expect(link).toBeVisible();
       await expect(link).toHaveCSS("text-decoration-line", "underline");
       const { color, background } = await readDrawnPair(link);
-      // 링크는 안내 색이 아니라 둘러싼 본문 글자색을 쓴다.
-      const parentColor = await link.evaluate(
-        (node) => getComputedStyle(node.parentElement!).color,
+      const tokens = await link.evaluate((node) => {
+        const root = getComputedStyle(document.documentElement);
+        const own = getComputedStyle(node);
+        return {
+          link: root.getPropertyValue("--link").trim(),
+          underline: root.getPropertyValue("--link-underline").trim(),
+          primary: root.getPropertyValue("--primary").trim(),
+          foreground: root.getPropertyValue("--foreground").trim(),
+          drawnUnderline: own.textDecorationColor,
+          weight: own.fontWeight,
+          paragraph: getComputedStyle(node.parentElement!).color,
+        };
+      });
+      expect(parseRgb(color), `${theme} 링크 글자색`).toEqual(
+        parseRgb(tokens.link),
       );
+      expect(parseRgb(tokens.drawnUnderline), `${theme} 밑줄 색`).toEqual(
+        parseRgb(tokens.underline),
+      );
+      expect(tokens.weight).toBe("500");
+      expect(parseRgb(tokens.paragraph), `${theme} 본문 글자색`).toEqual(
+        parseRgb(tokens.foreground),
+      );
+      const answer = page.getByTestId("assistant-message").last();
+      const accents = {
+        소제목: await answer
+          .getByRole("heading", { name: "확인한 내용" })
+          .evaluate((node) => getComputedStyle(node).color),
+        "굵은 글": await answer
+          .locator("strong", { hasText: "모두" })
+          .evaluate((node) => getComputedStyle(node).color),
+        "목록 표시": await answer
+          .getByRole("listitem")
+          .evaluate((node) => getComputedStyle(node, "::marker").color),
+      };
+      for (const [name, drawn] of Object.entries(accents))
+        expect(parseRgb(drawn), `${theme} ${name} 색`).toEqual(
+          parseRgb(tokens.primary),
+        );
       expect(
-        parseRgb(color),
-        `${theme} 링크 글자색이 둘러싼 글자색이어야 한다`,
-      ).toEqual(parseRgb(parentColor));
+        parseRgb(
+          await answer
+            .locator("strong", { hasText: "굵은 링크" })
+            .evaluate((node) => getComputedStyle(node).color),
+        ),
+        `${theme} 링크 안의 굵은 글은 링크 색이다`,
+      ).toEqual(parseRgb(tokens.link));
       expect(
         contrast(color, background),
         `${theme}: 링크 글자 ${color} / 바탕 ${background}`,

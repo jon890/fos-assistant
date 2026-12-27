@@ -59,6 +59,9 @@ export const themePack = {
     "warning-soft": "#fbebd6",
     info: "#3d4c57",
     "info-soft": "#edf4f6",
+    // 고른 값 #0a57c2 는 물결(wave-2) 위에서 4.5:1 에 못 미쳐 같은 색조로 어둡게 했다.
+    link: "#094dac",
+    "link-underline": "#8db4ec",
     "code-keyword": "#6d28d9",
     "code-string": "#166534",
     "code-number": "#9a3412",
@@ -111,6 +114,8 @@ export const themePack = {
     "warning-soft": "#3b2a15",
     info: "#d3dee3",
     "info-soft": "#13202a",
+    link: "#8fc2ff",
+    "link-underline": "#3f6796",
     "code-keyword": "#c4b5fd",
     "code-string": "#86efac",
     "code-number": "#fdba74",

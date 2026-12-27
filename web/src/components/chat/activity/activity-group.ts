@@ -3,6 +3,7 @@
  *
  * <p>바로 이은 같은 도구만 한 줄로 센다. 사이에 다른 일이 있으면 줄을 나눈다.
  * 승인, 파일 저장, 맡기기 도구, 막힌 줄, 비서 안내는 한 줄로 남긴다.
+ * 맡은 에이전트가 목적을 적은 줄은 목적까지 같아야 같은 일이다. 묶어도 그 목적이 글에 남는다.
  * 도우미가 둘 이상 바로 이어지면 "일 N개를 맡겼어요" 한 줄이고, 하나면 지금처럼 그 아래 도구도 보인다.
  */
 import {
@@ -33,6 +34,9 @@ const SINGLE_TOOLS = new Set([
 
 /** 묶음 안에서 실패로 세는 상태다. 막힌 줄은 묶음에 넣지 않는다. */
 const GROUP_FAILURES = new Set(["failed", "unfinished", "result-missing"]);
+
+/** 페이지 읽기 종류가 아니면서 페이지를 여는 브라우저 도구다. */
+const PAGE_OPEN_TOOLS = new Set(["browser_page_open", "browser_tab_open"]);
 
 const SHOWN_KINDS = 3;
 
@@ -151,6 +155,7 @@ function groupKey(item: ActivityItem): string | null {
   if (item.state === "blocked") return null;
   const name = bareName(shownToolName(item));
   if (name !== null && SINGLE_TOOLS.has(name)) return null;
+  if (item.purpose) return `purpose:${name}\0${item.purpose}`;
   if (item.connector)
     return `connector:${item.connector.service}\0${item.connector.title ?? ""}`;
   return name === null ? null : `tool:${name}`;
@@ -213,6 +218,7 @@ function countedLabel(items: ActivityItem[]): string {
   const sentence = activityLabel(sample);
   const count = items.length;
   if (count <= 1) return sentence;
+  if (sample.purpose) return `${sentence} ${count}번`;
   const counter = counterFor(sample);
   const matched = /^(.+?)(을|를) (.+)$/.exec(sentence);
   // 원래 명사의 조사가 아니라 개수 단어에 맞는 조사를 붙인다. 곳은 을, 개는 를, 번은 을이다.
@@ -228,12 +234,22 @@ function failurePhrase(items: ActivityItem[]): string | null {
   if (failed === 0) return null;
   const counter = counterFor(items[0]!);
   const particle = counter === "개" ? "는" : "은";
-  const verb = counter === "곳" ? "못 열었어요" : "실패했어요";
+  const verb = opensPage(items[0]!) ? "못 열었어요" : "실패했어요";
   return `${items.length}${counter} 중 ${failed}${counter}${particle} ${verb}`;
 }
 
+/** 페이지를 여는 일인가. 누르기나 검색의 실패는 페이지를 열지 못한 것이 아니다. */
+function opensPage(item: ActivityItem): boolean {
+  if (item.kind !== "tool" || item.purpose) return false;
+  const name = shownToolName(item);
+  return (
+    toolKind(name, item.connector).id === "page" ||
+    PAGE_OPEN_TOOLS.has(bareName(name) ?? "")
+  );
+}
+
 function counterFor(item: ActivityItem): "곳" | "개" | "번" {
-  if (item.kind !== "tool") return "번";
+  if (item.kind !== "tool" || item.purpose) return "번";
   const id = toolKind(shownToolName(item), item.connector).id;
   if (id === "search" || id === "page" || id === "browser") return "곳";
   if (id === "memory") return "개";

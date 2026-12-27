@@ -139,7 +139,9 @@ public class McpBrowserFileTool implements McpTool<BrowserFileSaveArguments> {
                 files.remove(browserKey, conversationId, file);
                 return failure(caller, refused);
             }
-            ArtifactKept kept = putFiles.putFromBrowser(userId, conversationId, file.name(), files.read(browserKey, conversationId, file), arguments.title(), WAIT);
+            ArtifactKept kept = putFiles.putFromBrowser(
+                userId, conversationId, caller.originExecution().agentId(), file.name(), files.read(browserKey, conversationId, file),
+                arguments.title(), WAIT);
             files.remove(browserKey, conversationId, file);
             return McpToolResult.json(saved(kept, file, latest.remaining()));
         } catch (ApiException ex) {

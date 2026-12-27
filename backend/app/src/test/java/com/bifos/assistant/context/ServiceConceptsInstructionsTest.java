@@ -48,7 +48,7 @@ class ServiceConceptsInstructionsTest {
     void connectRequestContinuesToTheWorkFoundInKnowledge(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
-        assertThat(instructions).containsSubsequence("외부 서비스 연결", "한마디뿐이면", "task_knowledge_read", "then 을 true 로");
+        assertThat(instructions).containsSubsequence("외부 서비스 연결", "한마디뿐이면", "task_knowledge_read", "처음 부탁을 다시 읽고");
     }
 
 
