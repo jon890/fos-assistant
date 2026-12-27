@@ -212,7 +212,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     ExecutionOutputs outputs;
     AgentExecution caller;
-    private UUID id;
+    UUID id;
     final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     String refusal;
@@ -246,7 +246,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void choose(long points) {
+    void choose(long points) {
         assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
         var card = onlyCard().lastChoice().conditions().cards().getFirst();
         offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, points, points == 18900 ? null : card.id()), ChoiceIntent.BUY);
@@ -414,7 +414,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 누르는 화면의 탭. 새 탭에서 이어 가는 경우만 바꾼다. */
-    private String screenTab = "tab";
+    String screenTab = "tab";
 
 
     boolean click(Order order, boolean auth) {
@@ -447,7 +447,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         gate.remember(actor, gate.assignedRead(actor, screen, List.of(), null));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             if (order != null) {
-                assertThat(flow().phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+                // 넘겼던 주문서가 따로 있으면 묶음이 둘이다
+                assertThat(actions.findPaymentRoots(user.id(), conversationId())).extracting(root -> codec.open(root).orElseThrow().phase()).contains(PaymentPhase.RESUBMITTING);
             }
             if (result == PageActStatus.SCREEN_CHANGED) {
                 afterClick.run();
@@ -802,7 +803,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 답을 받고 이어 가는 새 실행이 부르게 한다. */
-    private void nextRun() {
+    void nextRun() {
         jdbc.update("update agent_execution set started_at = ? where id = ?", Timestamp.from(clock.instant().plusMillis(1)), caller.id());
         caller = owners.resolve(profile, session, session);
     }
@@ -832,7 +833,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 확인 카드가 뜨면 실행이 끝나, 답을 받은 새 실행은 화면을 맡은 때를 새로 받는다. */
-    private void nextScreenTurn() {
+    void nextScreenTurn() {
         clock.advance(Duration.ofMinutes(1));
         now = clock.instant();
     }
@@ -2270,7 +2271,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 이 하위 작업의 질문에 사용자가 답했다. */
-    private void answered(Instant at) {
+    void answered(Instant at) {
         jdbc.update("update agent_execution set ask_text = '{}', asked_at = ?, ask_answered_at = ? where id = ?", Timestamp.from(at), Timestamp.from(at), caller.id());
     }
 
@@ -2434,7 +2435,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 대화의 비서가 구매의 탭을 주문서로 넘겼고, 사람이 마쳤다고 했지만 결제됐는지 읽지 못했다. */
-    private void conversationSheetReturned() {
+    void conversationSheetReturned() {
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(screens).judge(any(), any(), any(), any(), any());
         handStep(conversationRun(), "tab");
         flows.finished(handoff(), true);
@@ -4182,7 +4183,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private static JsonNode cupListing() {
+    static JsonNode cupListing() {
         return JSON.readTree("""
             {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
             """);

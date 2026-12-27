@@ -215,6 +215,30 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
     }
 
 
+    @Test
+    @DisplayName("주문서를 돌려받아 새 카드를 다시 연 구매도, 앞 결제 화면을 열었다 닫았으면 주문 내역에 주문이 없는 것을 다시 확인한 뒤에만 한 번 결제한다")
+    void openedBeforeCardReopenedAfterSheet() {
+        choosingAgain();
+        var earlier = handoff().publicId();
+        approvesAgain();
+        conversationSheetReturned();
+        clock.advance(Duration.ofMinutes(1));
+        refusal = submissions.checkOrders(caller, null);
+        assertThat(checked(true, List.of())).contains("이 주문이 없다", "ask_user");
+        answered(clock.instant());
+        openedAndClosed(earlier);
+
+        assertThat(candidates.receive(caller, cupListing())).as("내역에 없고 답도 받음").contains("를 표시했다");
+        id = offers.list(user, conversationId()).getLast().offerId();
+        choose(0);
+        nextScreenTurn();
+        nextRun();
+        screenTab = "new-tab";
+
+        paysOnlyAfterCheck();
+    }
+
+
     /** 첫 결제가 만료되고 다시 보낼 시간도 지나 새로 고르기를 기다린다. */
     private void choosingAgain() {
         approvedOnTab();
@@ -235,7 +259,12 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
 
 
     private void openedAndClosed() {
-        openScreen(handoff().publicId());
+        openedAndClosed(handoff().publicId());
+    }
+
+
+    private void openedAndClosed(UUID card) {
+        openScreen(card);
         clock.advance(Duration.ofMinutes(1));
         closeScreen();
         clock.advance(Duration.ofMinutes(1));
