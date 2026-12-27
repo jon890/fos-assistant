@@ -885,6 +885,18 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /**
+     * 이 카드 다음에 띄울 카드가 견줄, 사람이 고른 회차다. 금액이 있는 후보는 승인해야 기준이 된다. 승인하지 않았으면 달라졌다는 알림을 보지 못했을 수 있어 앞에서
+     * 고른 회차를 그대로 물려준다. 예매가 아니면 null 이다.
+     */
+    public Showtime lastShowtime(Listing listing) {
+        if (selection == null || listing.picked() != null && picked(listing).priced() && intent == null) {
+            return listing.picked();
+        }
+        return Showtime.of(picked(listing)).orElse(listing.picked());
+    }
+
+
     /** 금액이 있는 후보를 골랐는데 앞 카드에서 고른 회차와 다르면 그 후보의 회차다. */
     public Optional<Showtime> movedShowtime(Listing listing) {
         return selection == null || listing.picked() == null || !picked(listing).priced() ? Optional.empty()

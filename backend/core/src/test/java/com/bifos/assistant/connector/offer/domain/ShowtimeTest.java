@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -117,6 +118,41 @@ class ShowtimeTest {
         assertThat(selected(listing(null, priced), priced)).isEmpty();
         assertThat(selected(listing(picked, item), item)).isEmpty();
         assertThat(Showtime.of(item)).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0} 을 고른 뒤 {1} 을 누르고 승인={2} 이면 다음 카드의 기준은 {3}")
+    @CsvSource(delimiter = '|', nullValues = "없음", value = {
+        "14:30 2관|없음|false|14:30 2관",
+        "14:30 2관|16:00 3관=|false|14:30 2관",
+        "14:30 2관|16:00 3관=|true|16:00 3관",
+        "14:30 2관|16:00 3관|false|16:00 3관",
+        "14:30|14:30 3관|false|14:30 3관",
+        "없음|16:00 3관=|false|16:00 3관",
+        "없음|없음|false|없음"})
+    @DisplayName("금액이 있는 다른 회차를 누르기만 하고 승인하지 않았으면 앞에서 고른 회차를 다음 카드에 물려주고, 승인했거나 금액 없는 회차를 골랐으면 그 회차를 물려준다")
+    void keepsEarlierPickUntilApproved(String earlier, String pressed, boolean approved, String next) {
+        var before = earlier == null ? null : Showtime.of(row(earlier)).orElseThrow();
+        var now = row(pressed == null ? "16:00=" : pressed);
+        var listing = listing(before, now);
+        var choice = LastChoice.open(Instant.EPOCH.plusSeconds(60));
+        if (pressed != null) {
+            choice = choice.preview(listing, new Selection(now.id(), List.of(), 2, 0, null), Instant.EPOCH);
+        }
+        if (approved) {
+            choice = approve(choice, listing);
+        }
+        var last = choice.lastShowtime(listing);
+        assertThat(last == null ? null : last.slotLabel()).isEqualTo(next);
+    }
+
+
+    private static LastChoice approve(LastChoice choice, Listing listing) {
+        var card = new LastChoice.Card(UUID.randomUUID(), "합성카드", "1234");
+        var terms = new LastChoice.Terms(0L, 0L, null, false, null, null, true, List.of(card), true, 24000L, 24000L, 2, List.of(), null, null,
+            new LastChoice.Preferred(card.id(), 0L, null, false), List.of(new LastChoice.Combination(card.id(), 0L, 0L, 24000L, null)));
+        var ready = choice.report(listing, choice.lookupId(), terms, Instant.EPOCH);
+        return ready.choose(listing, ready.selection(), "BUY", Instant.EPOCH);
     }
 
 

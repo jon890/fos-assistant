@@ -210,7 +210,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
-            sheets.getObject().closedNote(caller).orElse(null), existing.isEmpty() ? null : lastPicked(existing.getLast()));
+            sheets.getObject().closedNote(caller).orElse(null), existing.isEmpty() ? null : cards.read(existing.getLast()).lastShowtime(cards.listing(existing.getLast())));
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (listing.picked() != null) {
@@ -246,14 +246,6 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var listing = validate(previous, task);
         var choice = cards.read(previous);
         return choice.awaitsPricedCard(listing, caller.startedAt()) ? Optional.of(choice.picked(listing)) : Optional.empty();
-    }
-
-
-    /** 새 카드가 나오기 전에 사람이 마지막으로 고른 회차다. 앞 카드에서 고르지 않았으면 그 카드가 물려받은 회차이고, 예매가 아니면 null 이다. */
-    private Showtime lastPicked(ProductOffer previous) {
-        var listing = cards.listing(previous);
-        var choice = cards.read(previous);
-        return choice.selection() == null ? listing.picked() : Showtime.of(choice.picked(listing)).orElse(listing.picked());
     }
 
 
