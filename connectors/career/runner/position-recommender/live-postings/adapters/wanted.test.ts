@@ -45,7 +45,7 @@ type ListPage = { data: unknown[]; next: string | null } | { status: number };
 
 function installFetch(
   onList: (url: URL) => ListPage,
-  onDetail?: (id: number) => Record<string, unknown>,
+  onDetail?: (id: number) => Record<string, unknown> | { status: number },
 ): string[] {
   const calls: string[] = [];
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
@@ -55,7 +55,16 @@ function installFetch(
     if (ua !== UA) throw new Error(`User-Agent ${ua}`);
     if (href.includes("/api/v4/jobs/")) {
       const id = Number(href.split("/").pop());
-      if (onDetail) return Response.json(onDetail(id));
+      if (onDetail) {
+        const body = onDetail(id);
+        if (typeof body.status === "number" && !("job" in body)) {
+          return new Response("no", {
+            status: body.status,
+            headers: { "Retry-After": "60" },
+          });
+        }
+        return Response.json(body);
+      }
       const title = id >= 900 ? "영업 매니저" : "백엔드 개발자";
       return Response.json(detailBody(title));
     }
@@ -395,4 +404,33 @@ test("중간 쪽이 실패하면 앞에서 읽은 공고는 남기고 그 요청
   });
   expect(result.errors?.join(" ")).toContain("403");
   expect(result.diagnostics.message).toContain("listed=2");
+});
+
+test("상세가 요청 제한을 받으면 남은 상세는 부르지 않고 읽은 공고는 남긴다", async () => {
+  const calls = installFetch(
+    () => ({
+      data: [listItem(1), listItem(2), listItem(3)],
+      next: null,
+    }),
+    (id) => {
+      if (id === 2) return { status: 429 };
+      return detailBody("백엔드 개발자");
+    },
+  );
+
+  const result = await collect(20);
+  expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
+    "https://www.wanted.co.kr/api/v4/jobs/1",
+    "https://www.wanted.co.kr/api/v4/jobs/2",
+  ]);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual([
+    "wanted:1",
+  ]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 1,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("429");
+  expect(result.diagnostics.message).toContain("listed=3");
 });

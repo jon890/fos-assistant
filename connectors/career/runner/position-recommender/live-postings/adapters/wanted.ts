@@ -38,7 +38,15 @@ async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
     headers: { "User-Agent": UA },
     signal: AbortSignal.timeout(20_000),
   });
-  if (!r.ok) throw new Error(`wanted detail ${pid}: HTTP ${r.status}`);
+  if (!r.ok) {
+    const failure = new Error(
+      `wanted detail ${pid}: HTTP ${r.status}`,
+    ) as Error & {
+      status?: number;
+    };
+    failure.status = r.status;
+    throw failure;
+  }
   const data = (await r.json()) as Record<string, unknown>;
   return (data.job as Record<string, unknown>) ?? {};
 }
@@ -350,6 +358,8 @@ async function fetchWanted(
         // wanted 는 후보를 가장 많이 넣는 소스라 그 실행이 정상으로 읽힌다.
         failedCount++;
         errors.push(`wanted detail ${pid}: ${error}`);
+        // 제한 응답 뒤에도 이어서 부르면 같은 호스트를 계속 두드린다. 남은 상세는 확인하지 않는다.
+        if ((error as { status?: number }).status === 429) break;
         continue;
       }
     }
