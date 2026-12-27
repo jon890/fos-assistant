@@ -51,6 +51,8 @@ import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepo
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -132,11 +134,10 @@ class HandoffButtonsLoginTabTest {
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
         String reason = "그사이 다른 작업이 브라우저 화면을 썼어요.";
         when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
-        when(continuation.resume(any())).thenAnswer(call -> {
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(call -> {
             var request = call.getArgument(0, LoginContinuationRequest.class);
             assertThat(request.text()).startsWith("[naver.com]").contains(reason).doesNotContain("네이버");
-            assertThat(request.close().getAsBoolean()).isTrue();
-            return HandoffCloseResult.RESUMED;
+            return request.close().getAsBoolean();
         });
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
@@ -218,15 +219,49 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("화면이 그대로인 기기 인증 카드는 웹이 기존 사용자 메시지를 보내 이어 간다")
-    void keepsCurrentScreenContinuation() {
+    @DisplayName("화면이 그대로인 기기 인증 카드도 서버가 카드를 띄운 실행의 번호와 사이트 이름을 붙인 글로 이어 가고, 대화가 바쁘면 미루게 한다")
+    void continuesCurrentScreenOnServer() {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(false);
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(call -> {
+            LoginContinuationRequest request = call.getArgument(0);
+            assertThat(request.originExecutionId()).isEqualTo(501L);
+            assertThat(request.card()).isEqualTo(id);
+            assertThat(request.text()).isEqualTo(HandoffNeed.DEVICE_CHECK.doneFor("naver.com"));
+            verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), any());
+            return request.close().getAsBoolean();
+        });
 
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        verify(handoffs).close(card, false, HandoffOutcome.DONE);
         verify(continuation, never()).resume(any());
+    }
+
+
+    @ParameterizedTest(name = "사람이 단추를 누름 {0}")
+    @CsvSource({"true", "false"})
+    @DisplayName("로그인 카드를 닫은 뒤 이어 가는 실행을 시작하지 못하면 카드를 다시 열고, 서버가 닫은 카드면 알림도 다시 낸다")
+    void givesLoginCardBackWhenNotStarted(boolean pressed) {
+        UUID id = goneLoginCard();
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        List<LoginContinuationRequest> requests = new ArrayList<>();
+        when(continuation.resume(any())).thenAnswer(call -> {
+            requests.add(call.getArgument(0));
+            return HandoffCloseResult.RESUMED;
+        });
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(call -> requests.add(call.getArgument(0)));
+
+        HandoffCloseResult result = pressed ? buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE) : buttons.closeByServer(OWNER, card).result();
+
+        assertThat(result).isEqualTo(HandoffCloseResult.RESUMED);
+        LoginContinuationRequest.GiveBack giveBack = requests.getFirst().giveBack();
+        assertThat(giveBack.notice()).isEqualTo(HandoffButtons.PRESS_AGAIN);
+        giveBack.reopen().run();
+        verify(handoffs, times(pressed ? 1 : 0)).giveBack(card, HandoffOutcome.DONE);
+        verify(handoffs, times(pressed ? 0 : 1)).giveBackAndNotify(card, HandoffOutcome.DONE);
     }
 
 

@@ -19,12 +19,6 @@ public record Followed(Long executionId, boolean serverAdded, boolean sendFirst)
     }
 
 
-    /** 서버가 넣어 멈춘 줄에서도 먼저 보낼 글이다. */
-    public static Followed addedByServer(Long executionId) {
-        return new Followed(executionId, true, true);
-    }
-
-
     Followed waiting() {
         return new Followed(executionId, serverAdded, false);
     }

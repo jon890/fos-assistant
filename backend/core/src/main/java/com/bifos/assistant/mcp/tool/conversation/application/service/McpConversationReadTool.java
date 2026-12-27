@@ -44,12 +44,6 @@ public class McpConversationReadTool implements McpTool<ConversationReadArgument
 
 
     @Override
-    public String lead() {
-        return "Read one past message with the lines around it.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK);
     }

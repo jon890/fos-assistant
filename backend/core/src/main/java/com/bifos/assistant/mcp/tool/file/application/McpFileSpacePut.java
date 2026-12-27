@@ -80,12 +80,6 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
 
 
     @Override
-    public String lead() {
-        return "Put an artifact or workspace file into the user file space (my files).";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.CHECK_CONVERSATION_ONLY);
     }

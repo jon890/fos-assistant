@@ -42,7 +42,8 @@ export function OAuthCallback({ query }: { query: Query }) {
       }
       if (!connectorId) {
         return setMessage(
-          oauthOutcomeMessage(outcome, reason) ?? "연결을 마치지 못했어요.",
+          oauthOutcomeMessage(outcome, reason, null) ??
+            "연결을 마치지 못했어요.",
         );
       }
       if (takeCardOAuth(connectorId)) {
@@ -51,7 +52,7 @@ export function OAuthCallback({ query }: { query: Query }) {
         setCardDone(
           outcome === "CONNECTED"
             ? "연결했어요. 이 창을 닫고 대화로 돌아가 주세요."
-            : (oauthOutcomeMessage(outcome, reason) ??
+            : (oauthOutcomeMessage(outcome, reason, null) ??
                 "연결을 마치지 못했어요. 대화로 돌아가 주세요."),
         );
         return;

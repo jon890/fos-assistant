@@ -137,7 +137,7 @@ export const RESULT_SCHEMA = {
           status: {
             enum: ["fixed", "answered", "open"],
             description:
-              "fixed: 코드가 고쳐졌다. answered: 답글의 근거가 코드와 맞아 고칠 것이 없다. open: 결함이 남아 있다",
+              "fixed: 코드가 고쳐졌다. answered: 답글의 근거가 코드와 맞아 고칠 것이 없거나, 머지를 막는 종류가 아닌 P2 를 이슈 링크와 함께 다음 PR 로 넘겼다. open: 결함이 남아 있다",
           },
           note: { type: "string", description: "판단한 근거 한 문장" },
         },

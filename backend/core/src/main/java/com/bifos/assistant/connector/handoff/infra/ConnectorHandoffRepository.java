@@ -296,6 +296,20 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
 
 
     /**
+     * 닫은 넘기기를 다시 연다. 카드를 닫은 뒤 이어 가는 실행을 시작하지 못했을 때, 닫은 그 까닭 그대로인 줄만 되돌린다. 넘긴 시각은 주문과 탭을 맞춰 보는
+     * 기준이라 바꾸지 않는다. 서버가 확인한 로그인으로 닫던 표시는 지워, 다시 누를 때 화면을 새로 본다.
+     *
+     * @return 되돌린 줄 수
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update ConnectorAction a set a.handoff.closedAt = null, a.handoff.outcome = null, a.loginDispatch = nullif(a.loginDispatch, 'CLOSING')
+            where a.id = :id and a.handoff.closedAt is not null and a.handoff.outcome = :outcome
+            """)
+    int giveBack(@Param("id") Long id, @Param("outcome") HandoffOutcome outcome);
+
+
+    /**
      * 도구 호출이 바로 낸 열린 연결 카드만 닫는다. 읽은 뒤 로그인 카드로 바뀌었으면({@link #switchNeed}) 닫지 않는다.
      *
      * @return 닫은 줄 수

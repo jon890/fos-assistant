@@ -123,7 +123,7 @@ flowchart TD
 
 ### 저장
 
-`user_purchase_reach` 에 사용자와 사이트(등록 도메인)마다 한 줄로 단계 `stage` 와 이른 시각 `reached_at` 을 적는다. 줄이 없으면 기록이 없다. 칸의 뜻은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md#user_purchase_reach) 가 갖는다.
+`user_purchase_reach` 에 사용자와 사이트(등록 도메인)마다 한 줄로 단계 `stage` 와 이른 시각 `reached_at` 을 적는다. 줄이 없으면 기록이 없다. 칸의 뜻은 [`UserPurchaseReach`](../../../../backend/user/src/main/java/com/bifos/assistant/user/domain/entity/UserPurchaseReach.java) 가 갖는다.
 
 - `stage` 는 `LOGIN`, `ITEM`, `ORDER_SHEET`, `PAY_CARD`, `PAID` 이고 적은 순서가 곧 앞뒤다. 지금보다 뒤 단계일 때만 단계와 시각을 함께 바꾼다.
 - 부르는 쪽 트랜잭션에서 한 문장으로 줄을 더하거나 올린다. 줄을 먼저 읽고 잠그지 않는다.

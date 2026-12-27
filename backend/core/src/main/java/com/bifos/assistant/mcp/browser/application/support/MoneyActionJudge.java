@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionInput;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -75,11 +77,17 @@ public class MoneyActionJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final ModelScreenText screens;
     private final Map<Long, Integer> judged = RunRetryBudget.trackedRuns();
 
 
-    /** 판단 모델에게 한 번 묻는다. 한도를 넘었거나 실패하면 모름이다. */
-    public MoneyActionVerdict judge(McpCaller caller, MoneyActionInput input) {
+    /** 판단 모델에게 한 번 묻는다. 한도를 넘었거나 실패하면 모름이다. 간편인증으로 넣은 본인 정보를 사이트가 화면에 되보일 수 있어, 글마다 가린 뒤 입력을 만든다. */
+    public MoneyActionVerdict judge(McpCaller caller, PageRead read, String ref, String effect) {
+        return judge(caller, input(read, ref, effect, text -> screens.text(caller.user().id(), text)));
+    }
+
+
+    MoneyActionVerdict judge(McpCaller caller, MoneyActionInput input) {
         Long tree = caller.originExecution().treeRootId() != null ? caller.originExecution().treeRootId() : caller.executionId();
         long started = System.nanoTime();
         MoneyActionVerdict verdict = MoneyActionVerdict.unsure();
@@ -137,30 +145,36 @@ public class MoneyActionJudge {
 
     /** 누를 요소와 그 둘레, 화면 글로 입력을 만든다. 칸의 값, 전체 주소, 대화, 비서가 고른 종류는 넣지 않는다. */
     public static MoneyActionInput input(PageRead read, String ref, String effect) {
+        return input(read, ref, effect, UnaryOperator.identity());
+    }
+
+
+    /** @param mask 글마다 가릴 것. 자르고 JSON 으로 감싸기 전의 글에 쓴다 */
+    private static MoneyActionInput input(PageRead read, String ref, String effect, UnaryOperator<String> mask) {
         List<Map<String, Object>> elements = read.elements();
         int at = IntStream.range(0, elements.size()).filter(i -> ref.equals(elements.get(i).get("ref"))).findFirst().orElse(elements.size());
         Map<String, Object> target = at < elements.size() ? elements.get(at) : Map.of();
         Map<String, Object> page = new LinkedHashMap<>();
         page.put("site", WebHosts.registeredDomain(read.site()).orElse(null));
-        page.put("button", Map.of("kind", String.valueOf(target.getOrDefault("kind", "")), "label", label(target)));
-        page.put("before", labels(elements.subList(Math.max(0, at - NEARBY), at)));
-        page.put("after", labels(elements.subList(Math.min(elements.size(), at + 1), Math.min(elements.size(), at + 1 + NEARBY))));
-        page.put("title", cut(read.title(), TITLE_MAX));
+        page.put("button", Map.of("kind", String.valueOf(target.getOrDefault("kind", "")), "label", label(target, mask)));
+        page.put("before", labels(elements.subList(Math.max(0, at - NEARBY), at), mask));
+        page.put("after", labels(elements.subList(Math.min(elements.size(), at + 1), Math.min(elements.size(), at + 1 + NEARBY)), mask));
+        page.put("title", cut(mask.apply(read.title()), TITLE_MAX));
         // 화면 글은 읽을 때 이미 상한에서 자른다
-        page.put("text", read.text());
+        page.put("text", mask.apply(read.text()));
         page.put("text_omitted", read.textTruncated());
-        return new MoneyActionInput(CLAIM_OPEN + "\n" + json(Map.of("effect", effect)) + "\n" + CLAIM_CLOSE + "\n" + OPEN + "\n" + json(page) + "\n" + CLOSE,
+        return new MoneyActionInput(CLAIM_OPEN + "\n" + json(Map.of("effect", mask.apply(effect))) + "\n" + CLAIM_CLOSE + "\n" + OPEN + "\n" + json(page) + "\n" + CLOSE,
             read.textTruncated());
     }
 
 
-    private static List<String> labels(List<Map<String, Object>> elements) {
-        return elements.stream().map(MoneyActionJudge::label).toList();
+    private static List<String> labels(List<Map<String, Object>> elements, UnaryOperator<String> mask) {
+        return elements.stream().map(element -> label(element, mask)).toList();
     }
 
 
-    private static String label(Map<String, Object> element) {
-        return cut(String.valueOf(element.getOrDefault("label", "")), LABEL_MAX);
+    private static String label(Map<String, Object> element, UnaryOperator<String> mask) {
+        return cut(mask.apply(String.valueOf(element.getOrDefault("label", ""))), LABEL_MAX);
     }
 
 

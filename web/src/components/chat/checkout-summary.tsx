@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Notice } from "@/components/ui/notice";
 import type { CheckoutSummary } from "@/lib/checkout-summary";
 
@@ -71,7 +73,7 @@ export function CheckoutSummaryView({ summary }: { summary: CheckoutSummary }) {
           href={summary.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="touch-area self-start text-sm underline underline-offset-4 hover:text-foreground-soft"
+          className={cn(LINK_CLASS, "touch-area self-start text-sm")}
         >
           상품 화면 보기
         </a>
