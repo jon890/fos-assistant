@@ -978,6 +978,7 @@ export class ScreenService {
                     command,
                     () => click(command, timeout),
                     driver.framed?.(command),
+                    () => remaining() - STEP_MARGIN_MS,
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";

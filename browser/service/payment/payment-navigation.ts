@@ -79,8 +79,8 @@ function observeSubmission(found, notify) {
 }
 
 /**
- * 끼운 화면의 확정 단추를 누른 뒤 그 화면의 이동 요청이 감시에 잡히기를 기다리는 상한이다. 누르기는 최상위 화면의 이동만 기다려, 끼운 화면의
- * 양식 요청은 누르기가 끝난 뒤에 시작한다. 기다리지 않으면 감시가 먼저 꺼져 그 요청을 검사하지 못한다.
+ * 끼운 화면의 확정 단추를 누른 뒤 제출이 시작되지 않았을 때 그 화면의 이동 요청을 기다리는 상한이다. 누르기는 최상위 화면의 이동만 기다려,
+ * 끼운 화면의 양식 요청은 누르기가 끝난 뒤에 시작한다. 제출이 시작됐으면 이 상한을 쓰지 않고 조작에 남은 시간까지 기다린다.
  */
 const REQUEST_MS = 1000;
 
@@ -96,6 +96,8 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
       command: ElementCommand,
       work: () => Promise<T>,
       framed?: { command: ElementCommand; frameId: string },
+      // 요청을 기다려도 되는 남은 시간(ms)이다
+      left: () => number = () => REQUEST_MS,
     ) {
       inside = framed?.frameId;
       requested = Promise.withResolvers<void>();
@@ -136,11 +138,17 @@ export function paymentNavigation(session: CDPSession, rules: SiteRules) {
         });
         if (exceptionDetails) throw new Error("payment observation failed");
         const outcome = await work();
-        if (inside !== undefined && outcome === "ok")
-          await Promise.race([
-            requested.promise,
-            pause(REQUEST_MS, undefined, { ref: false }),
-          ]);
+        if (inside !== undefined && outcome === "ok") {
+          const within = (ms: number) =>
+            Promise.race([
+              requested.promise,
+              pause(Math.max(0, ms), undefined, { ref: false }),
+            ]);
+          if (destination === undefined)
+            await within(Math.min(REQUEST_MS, left()));
+          // 보낼 주소를 받았으면 제출이 시작된 것이다. 요청이 끝내 오지 않아도 누른 것은 맞으므로 그대로 답한다
+          if (destination !== undefined) await within(left());
+        }
         return outcome;
       } finally {
         // 보낸 제출의 응답은 누르기보다 늦을 수 있다. 이어지는 리다이렉트를 끊지 않게 previous 는 남긴다
