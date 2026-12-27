@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.application.dto.BrowserStopped;
 import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -442,20 +443,67 @@ class UserBrowserRevivalTest {
 
 
     @Test
-    @DisplayName("서비스가 죽어 끝난 브라우저는 줄을 FAILED 로 저장한 뒤에 주인 변경을 알려, 듣는 쪽이 앞 상태를 읽지 않는다")
+    @DisplayName("서비스가 죽어 끝난 브라우저는 줄을 FAILED 로 저장한 뒤에 주인 변경을, 컨테이너까지 지운 뒤에 켤 자리가 났다고 알린다")
     void tellsOwnerChangeAfterSavingFailure() {
         service.create(USER);
         service.start(USER);
         runtime.exit("c1", 76);
-        List<UserBrowserStatus> seen = new ArrayList<>();
+        List<Object> seen = new ArrayList<>();
         ReflectionTestUtils.setField(service, "events", (ApplicationEventPublisher)event -> {
-            assertThat(event).isEqualTo(new BrowserOwnerChanged(USER));
+            seen.add(event);
             seen.add(repository.findByUserId(USER).orElseThrow().status());
+            seen.add(runtime.removed().contains("c1") ? "지웠다" : "남았다");
         });
 
         revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
 
-        assertThat(seen).containsExactly(UserBrowserStatus.FAILED);
+        assertThat(seen).containsExactly(new BrowserOwnerChanged(USER), UserBrowserStatus.FAILED, "남았다",
+            new BrowserStopped(), UserBrowserStatus.FAILED, "지웠다");
+    }
+
+
+    @Test
+    @DisplayName("브라우저의 컨테이너를 지우거나 끄지 못했으면 켤 자리가 났다고 알리지 않고, 다시 꺼서 지운 뒤에 알린다")
+    void unremovedContainerIsNotRoom() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        List<Object> seen = new ArrayList<>();
+        ReflectionTestUtils.setField(service, "events", (ApplicationEventPublisher)seen::add);
+        runtime.failingActions().add("remove");
+
+        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
+        assertThat(seen).as("죽은 컨테이너를 지우지 못했다").doesNotContain(new BrowserStopped());
+
+        runtime.failingActions().clear();
+        service.start(USER);
+        runtime.failingActions().add("remove");
+        assertThatThrownBy(() -> service.stop(USER)).isInstanceOf(ApiException.class);
+        assertThat(seen).as("끄다가 지우지 못했다").doesNotContain(new BrowserStopped());
+
+        runtime.failingActions().clear();
+        service.stop(USER);
+        assertThat(seen).as("다시 꺼서 지웠다").containsOnlyOnce(new BrowserStopped());
+    }
+
+
+    @Test
+    @DisplayName("켤 자리가 났다고 알리지 못해도 죽은 브라우저의 컨테이너는 지우고, 끄기도 끝까지 마친다")
+    void failedNoticeDoesNotStopCleaning() {
+        service.create(USER);
+        service.start(USER);
+        runtime.exit("c1", 76);
+        ReflectionTestUtils.setField(service, "events", (ApplicationEventPublisher)event -> {
+            throw new IllegalStateException("듣는 쪽이 실패했다");
+        });
+
+        assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.HANDLED);
+        assertThat(runtime.removed()).contains("c1");
+
+        service.start(USER);
+        service.stop(USER);
+        assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.STOPPED);
+        assertThat(runtime.containers()).isEmpty();
     }
 
 

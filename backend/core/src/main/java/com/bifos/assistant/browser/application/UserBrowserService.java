@@ -475,7 +475,7 @@ public class UserBrowserService {
         stopping.markStopped(clock.instant());
         UserBrowser stopped = save(stopping);
         ownerChanged(stopped.userId());
-        events.publishEvent(new BrowserStopped());
+        roomFreed();
         return stopped;
     }
 
@@ -492,7 +492,6 @@ public class UserBrowserService {
             browsers.saveAndFlush(browser);
             // 저장하기 전에 알리면 듣는 쪽이 아직 켜진 줄을 읽어 앞 판정을 그대로 둔다
             ownerChanged(browser.userId());
-            events.publishEvent(new BrowserStopped());
             return true;
         } catch (OptimisticLockingFailureException ex) {
             return false;
@@ -588,6 +587,16 @@ public class UserBrowserService {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted while waiting for the browser", ex);
+        }
+    }
+
+
+    /** 컨테이너까지 지워 켤 자리가 났다고 알린다. 지우기 전에 알리면 기다리던 일이 남은 컨테이너 때문에 또 거절당한다. 실패해도 기다리는 쪽이 주기마다 다시 켜 본다. */
+    void roomFreed() {
+        try {
+            events.publishEvent(new BrowserStopped());
+        } catch (RuntimeException ex) {
+            log.warn("browser stopped event failed kind={}", ex.getClass().getSimpleName());
         }
     }
 

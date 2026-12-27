@@ -177,6 +177,8 @@ public class UserBrowserRevival {
         try {
             // 끝난 그 컨테이너만 번호로 지운다. 열쇠 파일은 건드리지 않아, 그사이 다른 요청이 켜는 새 컨테이너의 열쇠가 남는다
             runtime.remove(dead);
+            // 지우지 못했으면 자리가 나지 않은 것이라 알리지 않는다. 기다리는 일은 알림이 없어도 주기마다 다시 켜 본다
+            browsers.roomFreed();
         } catch (RuntimeException ex) {
             // 남은 컨테이너는 다음 켜기와 상태 맞추기가 프로필 라벨로 찾아 지운다
             log.warn("user browser failed container removal failed id={} error={}", browser.id(), ex.getClass().getSimpleName());

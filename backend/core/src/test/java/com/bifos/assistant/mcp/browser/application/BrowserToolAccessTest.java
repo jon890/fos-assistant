@@ -97,6 +97,8 @@ class BrowserToolAccessTest {
     @DisplayName("켤 자리가 없어 줄로 돌아간 대화의 답은 기다리는 도구를, 맡긴 일은 멈췄다 이어 간다는 안내를 받는다")
     void fullRoomTellsHowToWait() {
         McpCaller answering = caller();
+        // 대역은 비어 있는 번호를 0 으로 답해 맡긴 일로 보인다
+        when(answering.originExecution().subtaskId()).thenReturn(null);
         when(rooms.join(any())).thenReturn(Optional.of(BrowserTurnAnswer.refused(BrowserTurnReason.FULL, 0)));
 
         assertThat(access.awaitRoom(answering).orElseThrow().toString()).contains("not_your_turn", "켤 자리가 없다", "browser_turn_wait");
