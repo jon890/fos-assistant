@@ -59,7 +59,7 @@ components:
           description: 나중에 하기로 내린 결제 할 일이지만 맡긴 일이 이미 끝났거나 사용자가 그만둬 이어 갈 수 없으면 참이다. 참이면 단추 대신 그 까닭을 보인다. paymentResumable 과 함께 참이 되지 않는다
         paymentWorkWaiting:
           type: boolean
-          description: 나중에 하기로 내린 결제 할 일이지만 맡긴 일이 사용자의 다른 확인을 기다려 바로 이어 갈 수 없으면 참이다. 참이면 단추 대신 그 까닭을 보인다. paymentResumable, paymentWorkEnded 와 함께 참이 되지 않는다
+          description: 나중에 하기로 내린 결제 할 일이지만 바로 이어 갈 수 없으면 참이다. 맡긴 일이 사용자의 다른 확인을 기다리거나, 서버가 연결한 플러그인을 준비하고 있거나, 같은 대화의 다른 결제 화면이 열려 있는 때다. 준비하는 동안에는 사용자가 마칠 것이 없다. 참이면 단추 대신 그 까닭을 보인다. paymentResumable, paymentWorkEnded 와 함께 참이 되지 않는다
         startText:
           type: string
           nullable: true
