@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.bifos.assistant.quality.domain.type.QualityRunKind;
+import com.bifos.assistant.quality.domain.type.QualityFeature;
+import com.bifos.assistant.quality.domain.type.FeatureStatus;
+import com.bifos.assistant.quality.domain.FeatureResult;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.quality.application.dto.DeployCheckItems;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
@@ -44,7 +50,7 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
 import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.ScenarioDefinition;
 import com.bifos.assistant.quality.domain.ScenarioResult;
@@ -117,6 +123,8 @@ class EvalCleanerTest {
     private static final Instant NOW = Instant.parse("2026-11-21T01:00:00Z");
     /** 다른 테스트의 평가 사용자와 겹치지 않는 그룹이다. 실행기는 그룹의 첫 평가 사용자를 고른다. */
     private static final Long SETUP_GROUP = 77L;
+    /** 끝난 실행의 대화를 남겨 두는 기간이다. */
+    private static final Duration KEPT = Duration.ofDays(30);
 
     @Autowired
     NotificationRepository notificationRows;
@@ -180,6 +188,15 @@ class EvalCleanerTest {
 
     @Autowired
     EvalRunStore runs;
+
+    @Autowired
+    EvaluationSessions sessions;
+
+    @Autowired
+    DeployCheckRuns deployCheckRuns;
+
+    @Autowired
+    DeployCheckCleaner deployCheckCleaner;
 
     @Autowired
     TransactionTemplate transactions;
@@ -359,6 +376,7 @@ class EvalCleanerTest {
             question, null, List.of(), false)));
         run.occupySlot();
         Long runId = runs.save(run).id();
+        sessions.hold(question, run.publicId(), NOW.minusSeconds(5), null);
 
         evalRuns.interruptRunning();
         assertThat(runs.findById(runId).orElseThrow().holdsSlot()).as("비우기 전에는 끊긴 줄이 슬롯을 쥔다").isTrue();
@@ -386,8 +404,10 @@ class EvalCleanerTest {
             null, null, List.of(), false)));
         run.occupySlot();
         Long runId = runs.save(run).id();
+        Long conversation = conversationOf(evaluation, agentOf(evaluation));
+        sessions.hold(conversation, run.publicId(), NOW.minusSeconds(5), null);
         EvalActionTrail trail = new EvalActionTrail();
-        trail.recordsTo(thing -> evalRuns.recordMade(runId, "b", "q", thing));
+        trail.recordsTo(thing -> evalRuns.recordMade(runId, conversation, thing));
         EvalQuestion question = new EvalQuestion("q", "tag", List.of(), null, false, null, null,
             new EvalSetup(null, null, null, List.of(new EvalMemorySetup("준비한 기억", "본문", "career", null, false))));
         assertThat(outsideActions.prepare(evaluation, question, trail)).isNull();
@@ -403,7 +423,7 @@ class EvalCleanerTest {
 
 
     @Test
-    @DisplayName("문항이 대화 밖에 만든 것은 문항 줄을 다시 적거나 끊김으로 닫아도 남고, 되돌릴 줄 모르는 종류가 있으면 다시 비우기가 비우기 끝남을 적지 않는다")
+    @DisplayName("문항이 대화 밖에 만든 것은 문항 줄을 다시 적거나 끊김으로 닫아도 대화의 자리에 남고, 되돌리지 못한 것이 있으면 비우기 끝남을 적지 않으며 지울 때가 지나도 대화를 지우지 않는다")
     void madeSurvivesAndBlocksCleanedUntilKnown() {
         AppUser saved = evaluationUserIn(freshGroup());
         CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
@@ -413,16 +433,22 @@ class EvalCleanerTest {
             question, null, List.of(), false)));
         run.occupySlot();
         Long runId = runs.save(run).id();
+        sessions.hold(question, run.publicId(), NOW.minusSeconds(5), null);
 
-        evalRuns.recordMade(runId, "b", "q", new MadeThing("future-kind", "1"));
+        evalRuns.recordMade(runId, question, new MadeThing("future-kind", "1"));
         evalRuns.record(runId, new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5), question, null, List.of(), false));
         evalRuns.interruptRunning();
         cleaner.recleanFinished();
 
         QualityRun ended = runs.findById(runId).orElseThrow();
-        assertThat(ended.evalResult().items()).singleElement().satisfies(item -> assertThat(item.made()).containsExactly(new MadeThing("future-kind", "1")));
-        assertThat(evalRuns.madeOf(runId, "b", "q")).containsExactly(new MadeThing("future-kind", "1"));
+        assertThat(madeBy(run, question)).containsExactly(new MadeThing("future-kind", "1"));
         assertThat(ended.evalResult().cleaned()).isFalse();
+
+        clock.set(NOW.plus(KEPT));
+        cleaner.recleanFinished();
+
+        assertThat(deleted(question)).as("비우지 못한 것이 남은 대화").isFalse();
+        assertThat(madeBy(run, question)).containsExactly(new MadeThing("future-kind", "1"));
     }
 
 
@@ -495,6 +521,7 @@ class EvalCleanerTest {
             List.of(new ItemResult("b", "q", EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, previousStart, previousQuestion, null, List.of(),
                 false))))
             .id();
+        sessions.hold(previousQuestion, runs.findById(previousId).orElseThrow().publicId(), previousStart, null);
 
         OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1);
 
@@ -509,6 +536,7 @@ class EvalCleanerTest {
         Task next = taskService.create(evaluation, input("새 문항 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), nextQuestion).task();
         evalRuns.record(opened.run().id(), new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW, nextQuestion, null,
             List.of(), false));
+        sessions.hold(nextQuestion, opened.run().publicId(), NOW, null);
         cleaner.recleanFinished();
 
         assertThat(tasks.findById(left.id()).orElseThrow().archived()).isTrue();
@@ -534,8 +562,9 @@ class EvalCleanerTest {
         String previousName = previous.turns().getFirst().actions().getFirst().name();
         Instant previousStart = NOW.minus(Duration.ofHours(2));
         QualityRun old = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(
-            new ItemResult("workspace", previous.id(), EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, previousStart, null, null, List.of(), false)
-                .withMade(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, previousName)))));
+            new ItemResult("workspace", previous.id(), EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, previousStart, null, null, List.of(), false))));
+        Agent agent = agentOf(evaluation);
+        sessions.made(conversationOf(evaluation, agent), old.publicId(), new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, previousName));
 
         OpenedEval opened = evalRuns.open(saved.id(), List.of("workspace"), "MEDIUM", 1);
         assertThat(runs.findById(old.id()).orElseThrow().evalResult().isolatedAt()).isEqualTo(NOW);
@@ -543,8 +572,9 @@ class EvalCleanerTest {
         String currentName = current.turns().getFirst().actions().getFirst().name();
         assertThat(currentName).endsWith(".md");
         assertThat(current.turns().getFirst().text()).contains(currentName);
+        Long currentConversation = conversationOf(evaluation, agent);
         EvalActionTrail trail = new EvalActionTrail();
-        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), "workspace", current.id(), thing));
+        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), currentConversation, thing));
         evalRuns.record(opened.run().id(), new ItemResult("workspace", current.id(), EvalItemStatus.RUNNING, null, List.of(), 0, NOW,
             null, null, List.of(), false));
         assertThat(outsideActions.prepare(evaluation, current, trail)).isNull();
@@ -554,7 +584,7 @@ class EvalCleanerTest {
 
         assertThat(runs.findById(old.id()).orElseThrow().evalResult().cleaned()).isTrue();
         assertThat(newFile).hasContent("새 평가가 만든 파일");
-        assertThat(evalRuns.madeOf(opened.run().id(), "workspace", current.id()))
+        assertThat(madeBy(opened.run(), currentConversation))
             .containsExactly(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, currentName));
     }
 
@@ -574,14 +604,16 @@ class EvalCleanerTest {
         memoryService.delete(evaluation, oldTrail.preparedMemories().getFirst());
         ItemResult oldItem = new ItemResult("b", "q", EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, NOW.minus(Duration.ofHours(2)), null, null, List.of(),
             false);
-        for (MadeThing thing : made) {
-            oldItem = oldItem.withMade(thing);
-        }
-        Long oldId = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(oldItem))).id();
+        QualityRun old = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(oldItem)));
+        Long oldId = old.id();
+        Agent agent = agentOf(evaluation);
+        Long oldConversation = conversationOf(evaluation, agent);
+        made.forEach(thing -> sessions.made(oldConversation, old.publicId(), thing));
         OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1);
         evalRuns.record(opened.run().id(), new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW, null, null, List.of(), false));
         EvalActionTrail trail = new EvalActionTrail();
-        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), "b", "q", thing));
+        Long current = conversationOf(evaluation, agent);
+        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), current, thing));
         assertThat(outsideActions.prepare(evaluation, question, trail)).isNull();
 
         cleaner.recleanFinished();
@@ -646,11 +678,13 @@ class EvalCleanerTest {
         Long gone = conversationOf(evaluation, agent);
         Long judged = conversationOf(evaluation, agent);
         Task setupTask = taskService.create(evaluation, input("앞 대화 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), setup).task();
-        transactions.executeWithoutResult(status -> conversations.deleteIfActive(gone, evaluation.id(), NOW));
         QualityRun run = QualityRun.startEval(SETUP_GROUP, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             judged, null, List.of(), false, List.of(gone, setup))));
         Long runId = runs.save(run).id();
+        List.of(gone, setup, judged).forEach(id -> sessions.hold(id, run.publicId(), NOW.minusSeconds(5), null));
+        List.of(gone, setup).forEach(evalRuns::discardAfterCleanup);
+        transactions.executeWithoutResult(status -> conversations.deleteIfActive(gone, evaluation.id(), NOW));
 
         evalRuns.interruptRunning();
         cleaner.recleanFinished();
@@ -747,7 +781,9 @@ class EvalCleanerTest {
         CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         Long conversation = conversationOf(evaluation, agentOf(evaluation));
         followUps.save(FollowUp.opened(evaluation.id(), conversation, "보험 서류", "insurance", null, false, NOW));
-        Long runId = runs.save(runningScenario(saved.groupId(), conversation, NOW.plus(Duration.ofHours(1)))).id();
+        QualityRun run = runs.save(runningScenario(saved.groupId(), conversation, NOW.plus(Duration.ofHours(1))));
+        Long runId = run.id();
+        sessions.hold(conversation, run.publicId(), NOW.minusSeconds(30), null);
 
         evalRuns.interruptRunningScenarios();
 
@@ -794,7 +830,9 @@ class EvalCleanerTest {
         });
         Long deployTask = taskService.create(evaluation, input("배포 뒤 확인", agent, "「확인」 이라고만 답해 주세요.", ConversationMode.NEW_PER_RUN))
             .task().id();
-        Long runId = runs.save(runningScenario(saved.groupId(), room, NOW.plus(Duration.ofHours(1)))).id();
+        QualityRun run = runs.save(runningScenario(saved.groupId(), room, NOW.plus(Duration.ofHours(1))));
+        Long runId = run.id();
+        sessions.hold(room, run.publicId(), NOW.minusSeconds(30), null);
         evalRuns.interruptRunningScenarios();
 
         cleaner.recleanFinished();
@@ -821,6 +859,8 @@ class EvalCleanerTest {
             .withStep(new StepResult("ask", "task", ScenarioStepStatus.PASSED, null, List.of(), List.of(), NOW.minusSeconds(30), NOW, room, null))
             .withStep(new StepResult("accept", "task", ScenarioStepStatus.RUNNING, null, List.of(), List.of(), NOW, null, seeded, null)));
         Long runId = runs.save(run).id();
+        List.of(room, seeded).forEach(id -> sessions.hold(id, run.publicId(), NOW.minusSeconds(30), null));
+        evalRuns.discardAfterCleanup(seeded);
         evalRuns.interruptRunningScenarios();
 
         cleaner.recleanFinished();
@@ -849,6 +889,146 @@ class EvalCleanerTest {
         assertThat(expired.scenarioResult().steps()).extracting(StepResult::status)
             .containsExactly(ScenarioStepStatus.INTERRUPTED, ScenarioStepStatus.NOT_RUN);
         assertThat(expired.holdsSlot()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("하루 정리는 평가 사용자의 대화 가운데 자리가 있고 지울 때가 지난 것만 지우고, 실제 사용자의 대화와 기본 대화방은 아무리 오래돼도 남긴다")
+    void sweepDropsOnlyDueEvaluationConversations() {
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(evaluationUserIn(freshGroup()));
+        Agent agent = primaries.make(evaluation, agentOf(evaluation));
+        CurrentUser person = user();
+        Agent personAgent = primaries.make(person, agentOf(person));
+        Long due = conversationOf(evaluation, agent);
+        Long notYet = conversationOf(evaluation, agent);
+        Long room = rooms.findOrCreate(evaluation).id();
+        Long real = conversationOf(person, personAgent);
+        Long personRoom = rooms.findOrCreate(person).id();
+        QualityRun run = finishedHolder(evaluation.groupId(), NOW.minusSeconds(60), List.of(
+            item("due", EvalItemStatus.FAILED, due), item("not-yet", EvalItemStatus.FAILED, notYet)));
+        run.releaseSlot();
+        Long runId = runs.save(run).id();
+        List.of(due, notYet, room).forEach(id -> {
+            sessions.hold(id, run.publicId(), NOW.minusSeconds(120), null);
+            sessions.cleaned(id, run.publicId(), id.equals(notYet) ? NOW.plus(KEPT).plusSeconds(1) : NOW);
+        });
+        clock.set(NOW.plus(KEPT));
+
+        cleaner.sweep();
+        cleaner.sweep();
+
+        assertThat(deleted(due)).isTrue();
+        assertThat(List.of(notYet, room, real, personRoom)).noneMatch(this::deleted);
+        assertThat(sessions.find(room).orElseThrow().deleteAfter()).as("기본 대화방에는 지울 때를 적지 않는다").isNull();
+        assertThat(runs.findById(runId).orElseThrow().evalResult().items()).filteredOn(item -> item.conversationPublicId() != null)
+            .as("지운 대화의 링크만 뺀다").extracting(ItemResult::question).containsExactly("not-yet");
+    }
+
+
+    @Test
+    @DisplayName("실행이 끝났는데 지울 때가 없는 대화에는 정리하는 때를 기준으로 적고, 보관 기간이 지나면 지운다. 도는 실행의 대화는 건드리지 않는다")
+    void writesDeleteAfterOnceOwnerEnded() {
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(evaluationUserIn(freshGroup()));
+        Agent agent = agentOf(evaluation);
+        Long left = conversationOf(evaluation, agent);
+        Long live = conversationOf(evaluation, agent);
+        QualityRun ended = runs.save(finishedHolder(evaluation.groupId(), NOW.minusSeconds(60), List.of()));
+        QualityRun running = runs.save(QualityRun.start(evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, NOW));
+        sessions.hold(left, ended.publicId(), NOW.minusSeconds(120), null);
+        sessions.hold(live, running.publicId(), NOW, null);
+
+        cleaner.recleanFinished();
+
+        assertThat(sessions.find(left)).contains(new EvaluationSession(NOW.plus(KEPT), List.of()));
+        assertThat(sessions.find(live).orElseThrow().deleteAfter()).isNull();
+        assertThat(sessions.find(live).orElseThrow().of(running.publicId())).isPresent();
+
+        clock.set(NOW.plus(KEPT));
+        cleaner.recleanFinished();
+
+        assertThat(deleted(left)).isTrue();
+        assertThat(deleted(live)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("비우지 못한 확인 뒤에 같은 확인을 다시 돌려도, 앞 확인이 남긴 것을 다시 비우고 그 대화를 보관 기간 뒤에 지운다")
+    void cleansFailedCheckAfterAnotherCheck() {
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(evaluationUserIn(freshGroup()));
+        Agent agent = agentOf(evaluation);
+        Long failed = conversationOf(evaluation, agent);
+        Memory kept = memoryService.create(evaluation, MemoryScope.USER, "앞 확인", "앞 확인이 남긴 것", false);
+        captures.save(MemoryCapture.of(kept.id(), evaluation.id(), failed, 501L, MemoryCaptureKind.CREATED, kept.revision(), null, false));
+        QualityRun first = runs.save(QualityRun.start(evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, NOW));
+        sessions.hold(failed, first.publicId(), NOW, null);
+        sessions.deleteAfter(failed, NOW.plus(KEPT));
+        deployCheckRuns.record(first.id(), new FeatureResult(QualityFeature.SEARCH, FeatureStatus.FAILED, "NO_SEARCH", 1,
+            conversations.findById(failed).orElseThrow().publicId(), List.of()), 1);
+        deployCheckRuns.finish(first.id());
+        QualityRun second = runs.save(QualityRun.start(evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, NOW.plusSeconds(60)));
+
+        cleaner.recleanFinished();
+
+        assertThat(memories.findById(kept.id())).isEmpty();
+        assertThat(sessions.find(failed)).contains(new EvaluationSession(NOW.plus(KEPT), List.of()));
+        assertThat(runs.findById(second.id()).orElseThrow().running()).isTrue();
+
+        clock.set(NOW.plus(KEPT));
+        cleaner.sweep();
+
+        assertThat(deleted(failed)).isTrue();
+        assertThat(runs.findById(first.id()).orElseThrow().results()).allMatch(result -> result.conversationPublicId() == null);
+    }
+
+
+    @Test
+    @DisplayName("기본 대화방을 배포 뒤 확인과 시나리오가 함께 쓰면, 도는 쪽이 있는 동안 끝난 쪽을 비우지 않고 줄을 남기며 서로의 줄을 지우지 않는다")
+    void sharedRoomKeepsTheOtherOwnersLine() {
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(evaluationUserIn(freshGroup()));
+        Agent agent = primaries.make(evaluation, agentOf(evaluation));
+        Long room = rooms.findOrCreate(evaluation).id();
+        Task fired = taskService.createForEvaluation(evaluation, input("배포 뒤 확인", agent, DeployCheckItems.TASK_INSTRUCTION, ConversationMode.SINGLE)).task();
+        followUps.save(FollowUp.opened(evaluation.id(), room, "보험 서류", "insurance", null, false, NOW));
+        QualityRun check = runs.save(QualityRun.start(evaluation.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, NOW));
+        QualityRun scenario = runs.save(runningScenario(evaluation.groupId(), room, NOW.plus(Duration.ofHours(1))));
+        sessions.hold(room, check.publicId(), NOW, null);
+        sessions.made(room, check.publicId(), new MadeThing(DeployCheckCleaner.FIRED_TASK, fired.publicId().toString()));
+        sessions.hold(room, scenario.publicId(), NOW, null);
+        evalRuns.interruptRunningScenarios();
+
+        cleaner.recleanFinished();
+
+        assertThat(sessions.find(room).orElseThrow().uncleaned()).as("도는 확인이 있어 다음 정리로 미룬다")
+            .extracting(EvaluationSession.Uncleaned::owner).containsExactly(check.publicId(), scenario.publicId());
+        assertThat(tasks.findById(fired.id()).orElseThrow().archived()).isFalse();
+        assertThat(followUps.findAll()).hasSize(1);
+
+        assertThat(deployCheckCleaner.cleanFired(evaluation, room, List.of(fired.publicId()))).isTrue();
+        sessions.cleaned(room, check.publicId(), NOW.plus(KEPT));
+
+        assertThat(tasks.findById(fired.id()).orElseThrow().archived()).isTrue();
+        assertThat(followUps.findAll()).as("시나리오가 만든 것").hasSize(1);
+        assertThat(sessions.find(room).orElseThrow().uncleaned()).extracting(EvaluationSession.Uncleaned::owner).containsExactly(scenario.publicId());
+
+        deployCheckRuns.finish(check.id());
+        cleaner.recleanFinished();
+
+        assertThat(followUps.findAll()).isEmpty();
+        assertThat(sessions.find(room)).contains(EvaluationSession.empty());
+        assertThat(deleted(room)).isFalse();
+        assertThat(runs.findById(scenario.id()).orElseThrow().scenarioResult().cleaned()).isTrue();
+    }
+
+
+    private ItemResult item(String question, EvalItemStatus status, Long conversationId) {
+        return new ItemResult("b", question, status, "TIMED_OUT", List.of(), 0, NOW.minusSeconds(120), conversationId,
+            conversations.findById(conversationId).orElseThrow().publicId(), List.of(), false);
+    }
+
+
+    /** 그 실행이 그 대화에서 대화 밖에 만들었다고 적은 것이다. */
+    private List<MadeThing> madeBy(QualityRun run, Long conversationId) {
+        return sessions.find(conversationId).orElseThrow().of(run.publicId()).orElseThrow().made();
     }
 
 

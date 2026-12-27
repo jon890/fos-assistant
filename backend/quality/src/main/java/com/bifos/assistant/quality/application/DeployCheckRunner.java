@@ -5,9 +5,10 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
-import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
@@ -92,7 +93,7 @@ class DeployCheckRunner {
     private final TurnDriver driver;
     private final ControlPlaneConnection connection;
     private final CheckModelResolver models;
-    private final EvaluationModelPins pins;
+    private final EvaluationSessions sessions;
     private final EvalCards cards;
     private final PinnedRunFailures modelFailures;
     private final LiveQualityRuns live;
@@ -113,9 +114,10 @@ class DeployCheckRunner {
         try {
             evaluation = EvaluationUserService.asCurrentUser(users.findById(evaluationUserId).orElseThrow());
             CheckModel model = modelOf(evaluation);
+            UUID owner = runs.ownerOf(runId);
             for (QualityFeature feature : QualityFeature.values()) {
                 current = feature;
-                Outcome outcome = outcomeOf(feature, evaluation, model);
+                Outcome outcome = outcomeOf(feature, evaluation, owner, model);
                 runs.record(runId, outcome.result(), outcome.modelCalls());
             }
             current = null;
@@ -152,12 +154,12 @@ class DeployCheckRunner {
     }
 
 
-    private Outcome outcomeOf(QualityFeature feature, CurrentUser evaluation, CheckModel model) {
+    private Outcome outcomeOf(QualityFeature feature, CurrentUser evaluation, UUID owner, CheckModel model) {
         if (feature == QualityFeature.IMAGE && model.skipsImage()) {
             return notSent(feature, FeatureStatus.SKIPPED, CheckReason.IMAGE_USES_OTHER_PROVIDER, model);
         }
         return model.blocked() == null
-            ? runFeature(feature, evaluation, model)
+            ? runFeature(feature, evaluation, new Attempt(owner, model))
             : notSent(feature, FeatureStatus.FAILED, model.blocked(), model);
     }
 
@@ -172,27 +174,6 @@ class DeployCheckRunner {
         return model.pinned()
             ? new PinnedModel(model.choice().provider(), model.choice().model(), model.choice().reasoningEffort())
             : null;
-    }
-
-
-    /** 기능 하나를 돌리고, 기능이 돈 대화의 모델 고정을 푼다. 열린 일을 멈추지 못한 대화는 늦은 결과 전달이 공용 모델로 돌지 않게 고정을 남긴다. */
-    private Outcome runFeature(QualityFeature feature, CurrentUser evaluation, CheckModel model) {
-        Attempt attempt = new Attempt(model);
-        try {
-            return runFeature(feature, evaluation, attempt);
-        } finally {
-            if (!attempt.workLeft) {
-                pins.release(attempt.pinnedConversationId);
-            }
-        }
-    }
-
-
-    private void pin(Attempt attempt, Long conversationId) {
-        if (attempt.model.pinned()) {
-            attempt.pinnedConversationId = conversationId;
-            pins.pin(conversationId, attempt.model.choice());
-        }
     }
 
 
@@ -231,8 +212,9 @@ class DeployCheckRunner {
         if (attempt.conversationId != null) {
             // 문항이 돌다 기억 도구로 남긴 것은 통과와 상관없이 되돌린다. 대화 번호로 찾아 함께 도는 평가의 기억은 건드리지 않는다.
             // 아래 조회가 실패해도 건너뛰지 않게 먼저 부른다.
-            cleaner.forgetCaptured(evaluation, attempt.conversationId);
+            attempt.cleaned = attempt.room || cleaner.forgetCaptured(evaluation, attempt.conversationId);
         }
+        release(evaluation, attempt);
         long elapsedMs = Duration.ofNanos(System.nanoTime() - startedNanos).toMillis();
         List<Long> executionIds;
         int modelCalls;
@@ -247,8 +229,8 @@ class DeployCheckRunner {
             modelCalls = attempt.conversationId == null ? 0 : observer.modelCalls(attempt.conversationId);
         }
         boolean passed = verdict.status() == FeatureStatus.PASSED;
-        // 기본 대화는 지우지 않는다. 지울 수도 없다
-        if (passed && attempt.conversationId != null && !attempt.room) {
+        // 기본 대화는 지우지 않는다. 지울 수도 없다. 비우지 못한 대화는 하루 정리가 비운 뒤 지운다
+        if (passed && attempt.cleaned && attempt.conversationId != null && !attempt.room) {
             cleaner.dropConversation(evaluation, attempt.conversationId);
         }
         FeatureResult result = passed
@@ -260,12 +242,35 @@ class DeployCheckRunner {
 
 
     /**
+     * 기능이 쓴 대화에서 이 확인의 줄을 없앤다. 모델 고정도 함께 풀린다. 열린 일을 멈추지 못했거나 비우지 못했으면 줄을 남겨, 늦은 결과 전달이 공용 모델로 돌지 않게 하고
+     * 하루 정리가 다시 비우게 한다.
+     */
+    private void release(CurrentUser evaluation, Attempt attempt) {
+        if (attempt.heldConversationId == null) {
+            return;
+        }
+        try {
+            boolean cleaned = attempt.fires ? cleaner.cleanFired(evaluation, attempt.heldConversationId, attempt.taskId == null ? List.of() : List.of(attempt.taskId))
+                : attempt.cleaned;
+            Instant keptUntil = clock.instant().plus(properties.current().linkRetention());
+            if (cleaned && !attempt.workLeft) {
+                sessions.cleaned(attempt.heldConversationId, attempt.owner, keptUntil);
+            } else {
+                sessions.deleteAfter(attempt.heldConversationId, keptUntil);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("확인 대화의 자리를 고치지 못했다. 하루 정리가 다시 비운다 conversationId={}", attempt.heldConversationId, ex);
+        }
+    }
+
+
+    /**
      * 고정한 대화에 남은 일이 없는가. 열린 위임이 있으면 멈추고 끝나기를 기다린다. 남겨 두면 고정을 푼 뒤 결과를 전하는 자동 turn 이 공용 모델로 돈다. 기본 대화는 다른 일이
      * 함께 있을 수 있어 멈추지 않는다.
      */
     private boolean workEnded(CurrentUser evaluation, Attempt attempt) {
-        Long conversationId = attempt.pinnedConversationId;
-        if (conversationId == null || !conversationId.equals(attempt.conversationId) || attempt.room) {
+        Long conversationId = attempt.heldConversationId;
+        if (!attempt.model.pinned() || conversationId == null || attempt.fires) {
             return true;
         }
         try {
@@ -321,9 +326,17 @@ class DeployCheckRunner {
     /** 기능 하나가 도는 동안 모으는 값이다. 예외로 끝나도 만든 대화를 결과에 남기려고 밖에 둔다. */
     @RequiredArgsConstructor
     private static final class Attempt {
+        /** 대화의 자리에 적는 주인이다. 확인의 공개 번호다. */
+        private final UUID owner;
         private final CheckModel model;
-        /** 이 기능이 도는 동안 모델을 고정한 대화다. 예약 기능은 평가 사용자의 기본 대화다. */
-        private Long pinnedConversationId;
+        /** 이 기능이 자리를 적은 대화다. 모델을 정했으면 그 자리에 고정한다. 예약 기능은 평가 사용자의 기본 대화다. */
+        private Long heldConversationId;
+        /** 기본 대화에 맡긴 예약 작업이다. */
+        private UUID taskId;
+        /** 기본 대화에 예약 작업을 맡기는 기능이다. */
+        private boolean fires;
+        /** 대화에서 기억 도구로 남긴 것을 모두 되돌렸다. */
+        private boolean cleaned;
         /** 고정한 대화의 일을 멈추지 못했다. 고정을 풀지 않는다. */
         private boolean workLeft;
         private Long conversationId;
@@ -342,10 +355,10 @@ class DeployCheckRunner {
     private CheckObservation converse(QualityFeature feature, CurrentUser evaluation, Instant deadline, Attempt attempt) {
         Agent primary = evaluationUsers.primaryAgent(evaluation)
             .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
-        Conversation conversation = chat.startEmpty(evaluation, primary.code());
+        Conversation conversation = sessions.open(() -> chat.startEmpty(evaluation, primary.code()), attempt.owner, attempt.model.choice());
         attempt.conversationId = conversation.id();
         attempt.conversationPublicId = conversation.publicId();
-        pin(attempt, conversation.id());
+        attempt.heldConversationId = conversation.id();
         switch (feature) {
             case SEARCH -> send(evaluation, attempt, DeployCheckItems.SEARCH_PROMPT, List.of(), deadline);
             case DELEGATION -> delegate(evaluation, attempt, deadline);
@@ -406,10 +419,11 @@ class DeployCheckRunner {
     private CheckObservation fireTask(CurrentUser evaluation, Instant deadline, Attempt attempt) {
         Agent primary = evaluationUsers.primaryAgent(evaluation)
             .orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
-        if (attempt.model.pinned()) {
-            // 발화는 기본 대화에서 돈다. 발화기가 대화를 고르기 전에 고정해야 하므로 먼저 연다.
-            pin(attempt, chat.openRoom(evaluation).id());
-        }
+        // 발화는 기본 대화에서 돈다. 발화기가 대화를 고르기 전에 비울 줄을 적고 모델을 고정해야 하므로 먼저 연다.
+        attempt.fires = true;
+        Long roomId = chat.openRoom(evaluation).id();
+        sessions.hold(roomId, attempt.owner, clock.instant(), attempt.model.choice());
+        attempt.heldConversationId = roomId;
         // ONCE 는 지금보다 뒤여야 한다. 분 단위로 자른 뒤 2분을 더해 늘 1분 넘게 뒤가 되게 한다.
         LocalDateTime fireAt = LocalDateTime.now(clock.withZone(serviceTime.zone())).truncatedTo(ChronoUnit.MINUTES).plusMinutes(2);
         TaskDetail created = tasks.createForEvaluation(evaluation, new TaskInput(
@@ -421,8 +435,10 @@ class DeployCheckRunner {
             NotifyPolicy.NEVER,
             null));
         UUID taskId = created.task().publicId();
+        attempt.taskId = taskId;
         Optional<TaskRunDetail> ended = Optional.empty();
         try {
+            sessions.made(attempt.heldConversationId, attempt.owner, new MadeThing(DeployCheckCleaner.FIRED_TASK, taskId.toString()));
             boolean done = driver.waitUntil(deadline, () -> latestRun(evaluation, taskId)
                 .filter(run -> TASK_RUN_ENDED.contains(run.run().status()))
                 .isPresent());

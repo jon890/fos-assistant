@@ -5,17 +5,16 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
-import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
-import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +36,7 @@ class EvalRunsCleanupTest {
     private final EvalRunStore repository = mock(EvalRunStore.class);
     private final QualityRunSlot slot = mock(QualityRunSlot.class);
     private final EvalRuns runs = new EvalRuns(repository, mock(AppUserRepository.class), slot, Clock.fixed(FINISHED_AT, ZoneOffset.UTC),
-        mock(QualityModelCalls.class), mock(ConversationWriter.class), mock(EvalResponseTimes.class), mock(TransactionTemplate.class));
+        mock(QualityModelCalls.class), mock(ConversationWriter.class), mock(EvalResponseTimes.class), mock(TransactionTemplate.class), mock(EvaluationSessions.class));
     private final QualityRun run = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1,
         EvalResult.started(null, List.of("workspace")), FINISHED_AT.minusSeconds(60));
 
@@ -64,16 +63,12 @@ class EvalRunsCleanupTest {
     @Test
     @DisplayName("다시 시도할 정리가 남아 있으면 실행 슬롯을 유지하고 다음 정리에서 요청 형식 오류만 남을 때 놓는다")
     void releasesSlotAfterRetryableCleanupFinishes() {
-        MadeThing file = new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, "eval-import-check.md");
-        MadeThing rejected = new MadeThing(EvalMadeCleaner.REJECTED_WORKSPACE_PATH, file.id());
         ItemResult item = new ItemResult("workspace", "import", EvalItemStatus.PASSED, null, List.of(), 0, null, 1L, null, List.of(), false);
-        run.recordEval(run.evalResult().withItem(item.withMade(file)));
+        run.recordEval(run.evalResult().withItem(item));
         runs.finish(RUN_ID, List.of(), false, EvalCleanupOutcome.RETRY);
-        runs.recordCleanupRejection(RUN_ID, "workspace", "import", rejected);
 
         assertThat(run.holdsSlot()).isTrue();
         assertThat(runs.uncleaned()).containsExactly(RUN_ID);
-        assertThat(runs.madeOf(RUN_ID, "workspace", "import")).containsExactly(file, rejected);
 
         runs.settleCleanup(RUN_ID, EvalCleanupOutcome.REJECTED);
 

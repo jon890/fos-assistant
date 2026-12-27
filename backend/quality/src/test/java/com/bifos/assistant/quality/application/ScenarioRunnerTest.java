@@ -193,7 +193,8 @@ class ScenarioRunnerTest {
         Conversation conversation = mock(Conversation.class);
         when(conversation.id()).thenReturn(CONVERSATION);
         when(conversation.publicId()).thenReturn(UUID.randomUUID());
-        when(runs.openConversation(any(), anyBoolean(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(2).get());
+        when(runs.openConversation(any(), anyBoolean(), any(), any())).thenAnswer(call -> call.<Supplier<Conversation>>getArgument(3).get());
+        when(cleaner.finishCleanup(any(), any(), any(), anyBoolean())).thenAnswer(call -> call.getArgument(3));
         when(chat.startEmpty(any(), eq("eval-primary"))).thenReturn(conversation);
         when(rows.findById(RUN)).thenReturn(Optional.empty());
         // 보낼 때마다 루트 실행이 하나 늘고, 첫 말에 할 일 제안 카드가 뜬다

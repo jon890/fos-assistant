@@ -149,7 +149,7 @@ public class EvalImportReader {
         turns.forEach(this::turn);
         // 어느 버전의 글로 돌았는지 로컬이 아직 보내지 않으므로 버전은 비워 둔다. 지금 버전으로 채우면 돌지 않은 글의 결과가 된다
         return new ItemResult(item.bundle(), item.question(), item.status(), item.reasonCode(), failures(item), item.elapsedMs(), item.startedAt(),
-            null, null, null, false, null, null, null, item.usage(), null, null, turns, usageByModel, null);
+            null, null, null, false, null, null, null, item.usage(), null, turns, usageByModel, null);
     }
 
 

@@ -4,11 +4,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.ArtifactVaultService;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -16,24 +16,12 @@ import com.bifos.assistant.memory.application.MemoryCaptureService;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.quality.application.dto.DeployCheckItems;
-import com.bifos.assistant.quality.config.QualityProperties;
-import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.quality.store.infra.EvalDatabase;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
-import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.domain.Task;
-import com.bifos.assistant.user.domain.AppUser;
-import java.time.Clock;
-import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,43 +29,11 @@ import org.junit.jupiter.api.Test;
 /** 서버가 다시 떠 끊긴 확인이 남긴 예약 작업을 발화하기 전에 치우는지 본다. */
 class DeployCheckLeftTaskTest {
 
-    private final EvalRunStore runs = mock(EvalRunStore.class);
     private final TaskService tasks = mock(TaskService.class);
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
     private final DeployCheckCleaner cleaner = new DeployCheckCleaner(mock(ChatService.class), mock(ArtifactVaultService.class),
-        mock(ArtifactVaultFinder.class), mock(MemoryService.class), mock(MemoryCaptureService.class), mock(MemoryForgetting.class), evaluationUsers, runs,
-        mock(EvalDatabase.class), mock(ConversationRepository.class), tasks, mock(DeployCheckRuns.class), LiveProperties.fixed(QualityProperties.class, new QualityProperties(Duration.ofMinutes(10),
-            Duration.ofMillis(10), Duration.ofDays(30), "0 15 5 * * *", "classpath:quality/bundles/", null, Duration.ofMinutes(30))),
-        Clock.systemUTC());
-
-
-    @Test
-    @DisplayName("끊긴 확인이 있으면 확인이 만든 예약 작업만 보관 처리한다")
-    void archivesOnlyTheChecksTask() {
-        QualityRun run = QualityRun.start(1L, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.ADMIN, Clock.systemUTC().instant());
-        when(runs.findRunning(QualityRunKind.DEPLOY_CHECK)).thenReturn(List.of(run));
-        when(evaluationUsers.find(1L)).thenReturn(Optional.of(AppUser.of("evaluation@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER)));
-        Task left = task(DeployCheckItems.TASK_TITLE);
-        Task other = task("다른 작업");
-        when(tasks.list(any())).thenReturn(List.of(new TaskDetail(left, null), new TaskDetail(other, null)));
-
-        UUID leftId = left.publicId();
-        UUID otherId = other.publicId();
-
-        cleaner.cleanInterrupted();
-
-        verify(tasks).archive(any(), eq(leftId));
-        verify(tasks, never()).archive(any(), eq(otherId));
-    }
-
-
-    @Test
-    @DisplayName("끊긴 확인이 없으면 예약 작업을 건드리지 않는다")
-    void leavesTasksWithoutInterruptedCheck() {
-        cleaner.cleanInterrupted();
-
-        verifyNoInteractions(tasks);
-    }
+        mock(ArtifactVaultFinder.class), mock(MemoryService.class), mock(MemoryCaptureService.class), mock(MemoryForgetting.class), evaluationUsers,
+        tasks, mock(EvaluationSessions.class), mock(ExecutionToolOutcomes.class));
 
 
     @Test
@@ -98,7 +54,6 @@ class DeployCheckLeftTaskTest {
 
         verify(tasks).archive(next, leftId);
         verify(tasks).archive(next, otherId);
-        verifyNoInteractions(runs);
     }
 
 
