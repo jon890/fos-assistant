@@ -1,8 +1,8 @@
 # 브라우저 갈아끼우기 기술 설계
 
-[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 3번까지 코드에 있다. `BrowserRef`, `BrowserServiceRoutes`, `ServiceRoute` 와 `locate` 가 그것이고, `locate` 는 4번까지 `BrowserRuntime` 에 있다. `BrowserHost` 와 `BrowserHealth` 등 나머지 새 이름은 아직 없다.
+[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 4번까지 코드에 있다. 남은 것은 5번의 `ProcessBrowserHost` 와 구조 규칙, [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
 
-**갈아끼우는 자리는 둘이다.** 브라우저를 갖고 있는 곳을 가르는 `BrowserHost` 와, 화면을 읽고 누르는 도구를 가르는 `BrowserDriver` 다. 브라우저는 본 것을 알리고 시킨 것만 한다. 무엇을 막고 가릴지는 둘의 바깥, Control Plane 의 규칙 한곳이 정한다. 앞의 계약은 옮기는 중이고, 뒤의 계약은 지울 판단을 먼저 지운 뒤에 들인다.
+**갈아끼우는 자리는 둘이다.** 브라우저를 갖고 있는 곳을 가르는 `BrowserHost` 와, 화면을 읽고 누르는 도구를 가르는 `BrowserDriver` 다. 브라우저는 본 것을 알리고 시킨 것만 한다. 무엇을 막고 가릴지는 둘의 바깥, Control Plane 의 규칙 한곳이 정한다. 앞의 계약은 코드에 있고, 뒤의 계약은 지울 판단을 먼저 지운 뒤에 들인다.
 
 ## 요구사항 연결
 
@@ -281,7 +281,7 @@
 | 화면을 다루는 도구 `BrowserDriver` | 읽기, 조작, 사진, 탭, 원격 화면, 파일. [얇은 화면 계약](#얇은-화면-계약) | 화면의 뜻, 승인, 사용자, 브라우저를 어디에 띄웠는지 | 브라우저를 다루는 도구가 바뀔 때 |
 | 우리 브라우저 서비스(`browser/service`) | `BrowserDriver` 의 첫 구현이 부르는 곳. Playwright 로 읽고, 읽을 때와 같은지 비교해 누른다 | 위와 같다 | Chromium 에 붙는 방법(CDP 주소)만 갈린다 |
 
-두 계약으로 가른 까닭은 바뀌는 까닭이 다르기 때문이다. 같은 도구로 다른 서버에 띄우면 `BrowserHost` 만, 같은 서버에서 도구를 바꾸면 `BrowserDriver` 만 새로 만든다. 지금은 `BrowserServiceLink` 하나에 열쇠 넘기기와 준비 확인, 복원된 탭 닫기가 섞여 있어 둘이 갈리지 않는다.
+두 계약으로 가른 까닭은 바뀌는 까닭이 다르기 때문이다. 같은 도구로 다른 서버에 띄우면 `BrowserHost` 만, 같은 서버에서 도구를 바꾸면 `BrowserDriver` 만 새로 만든다. [PR 나눔](#pr-나눔) 4번 전에는 포트 하나에 열쇠 넘기기와 준비 확인, 복원된 탭 닫기가 섞여 있어 둘이 갈리지 않았다.
 
 업체의 조작 도구도 `BrowserDriver` 의 구현이 될 수 있다. 우리 규칙이 그 바깥에 있어 도구를 바꿔도 승인 확인과 가리기를 잃지 않는다. 단 [화면 계약 테스트](#화면-계약-테스트) 를 모두 통과해야 하고, 스스로 판단해 누르는 기능은 쓰지 않는다.
 
@@ -333,7 +333,7 @@ public interface BrowserHost {
 sealed interface Opening {
     record Opened(BrowserRef browser) implements Opening { }
     record NotOpened(Reason reason) implements Opening { }
-    enum Reason { FAILED, EXITED, SERVICE_NOT_READY, TIMED_OUT }
+    enum Reason { FAILED, NO_CAPACITY, EXITED, SERVICE_NOT_READY, TIMED_OUT }
 }
 record HostedBrowser(BrowserRef browser, String profileKey, boolean running) { }
 record HostedVersion(String release, String commit, boolean reachable) { }
@@ -341,14 +341,14 @@ record HostedVersion(String release, String commit, boolean reachable) { }
 
 자리는 `browser.domain` 이다. 지금 브라우저 포트가 모두 거기 있다.
 
-- **켜기 하나에 넣는 것**: 프로필 폴더 준비, 같은 프로필로 남은 브라우저 치우기, 컨테이너 만들기, 열쇠 쓰기, 켜기, 서비스 준비 기다리기, 복원된 탭 닫기, 서비스가 붙기 기다리기, 열쇠 파일 지우기다. 지금 `UserBrowserService` 의 `launch` 와 `awaitReady` 가 이 순서로 부르는 것을 그대로 옮긴다. 대기 중인 쿠키 지우기와 줄을 `RUNNING` 으로 바꾸는 일은 부르는 쪽에 남고, 켜기가 돌아온 뒤 지금처럼 사용자 잠금 안에서 한다. 거기서 실패하면 부르는 쪽이 `discard` 한다.
+- **켜기 하나에 넣는 것**: 프로필 폴더 준비, 같은 프로필로 남은 브라우저 치우기, 컨테이너 만들기, 열쇠 쓰기, 켜기, 서비스 준비 기다리기, 복원된 탭 닫기, 서비스가 붙기 기다리기, 열쇠 파일 지우기다. `UserBrowserService` 가 부르던 순서를 그대로 옮겼다. `limit` 은 켠 뒤 준비를 기다리는 시간이고, 만들기와 켜기 요청에 걸린 시간은 넣지 않는다. 대기 중인 쿠키 지우기와 줄을 `RUNNING` 으로 바꾸는 일은 부르는 쪽에 남고, 켜기가 돌아온 뒤 지금처럼 사용자 잠금 안에서 한다. 거기서 실패하면 부르는 쪽이 `discard` 한다.
 - **켜기 전에 프로필 식별자가 데이터베이스에 있어야 한다**: 켜는 도중 Control Plane 이 죽으면 번호를 저장하지 못한다. `list` 가 프로필 식별자를 함께 주므로 상태 맞추기가 주인을 찾아 치운다. 지금 라벨로 찾는 방식과 같다.
 - **닫기와 버리기를 나누는 까닭**: 지금 사용자가 끄면 10초까지 기다려 닫은 뒤 지우고, 남은 컨테이너를 치울 때는 바로 강제로 지운다. 하나로 합치면 어느 한쪽의 동작이 바뀐다. 열쇠를 지우는 범위도 다르다.
 - **`close` 가 프로필 식별자를 받는 까닭**: 지금 끄기(`halt`)는 컨테이너를 지운 뒤 프로필 식별자로 열쇠 파일도 지운다. 켤 때의 삭제가 실패해 남은 파일을 여기서 치운다. 번호만 받으면 구현이 그 파일을 찾지 못한다. 순서는 지금과 같이 멈추기, 지우기, 열쇠 파일 지우기이고, 앞의 둘이 실패하면 던지고 열쇠 파일은 다음 닫기에 맡긴다. 줄에 번호가 없으면(`null`) 열쇠 파일만 지운다. 부르는 쪽은 줄을 `STOPPING` 으로 바꾼 뒤에만 부르므로, 같은 프로필의 새 켜기와 겹치지 않는다.
 - **`discard` 는 새 브라우저의 열쇠를 지우지 않는다**: 열쇠 파일의 자리는 프로필마다 하나다. 서비스가 거듭 죽은 브라우저(`serviceFailed`)나 고아를 치우는 사이에 다른 요청이 같은 프로필로 새 브라우저를 켜고 있으면, 그 자리의 파일은 새 브라우저의 것이다. 그래서 `discard` 는 프로필 식별자를 받지 않고, 구현도 번호에서 프로필을 알아내 열쇠를 지우지 않는다. 남은 파일은 다음 켜기가 바꿔 쓰거나 `close` 와 `wipe` 가 지운다. 켜기 안에서 실패한 브라우저의 열쇠 파일은 `open` 이 스스로 지운다.
 - **`release` 는 보여 주기만 한다**: Docker 에서는 이미지 태그다. 운영 조회의 응답에 그대로 싣고, 부르는 쪽은 비교하거나 뜻을 읽지 않는다. 버전이 다른지는 `health` 의 `OUTDATED` 로만 안다.
-- **`controlsEarlierBrowsers`**: 지금 `keysPersist` 와 같다. 열쇠를 저장하지 못하는 설치는 Control Plane 이 다시 뜨면 켜져 있던 브라우저를 다루지 못한다. 거짓이면 뜰 때 "다룰 수 있는 번호" 칸을 비우고, 다음에 쓸 때 한 번 껐다 켠다. 부르는 쪽은 까닭이 열쇠인지 모른다.
-- **실패**: 곳에 닿지 못하거나 답을 읽지 못하면 던진다. 켜기만 예외로, 던지지 않고 `FAILED` 로 답한다. 요청이 이미 처리됐을 수 있으므로 다시 보내지 않고 남은 것은 `list` 로 치운다. 메시지에 응답 본문과 주소를 싣지 않는다. 지금 `BrowserRuntime` 의 규칙이다.
+- **`controlsEarlierBrowsers`**: 열쇠를 저장하지 못하는 설치는 Control Plane 이 다시 뜨면 켜져 있던 브라우저를 다루지 못한다. 거짓이면 뜰 때 "다룰 수 있는 번호" 칸을 비우고, 다음에 쓸 때 한 번 껐다 켠다. 부르는 쪽은 까닭이 열쇠인지 모른다.
+- **실패**: 곳에 닿지 못하거나 답을 읽지 못하면 던진다. 켜기만 예외로, 던지지 않고 `FAILED` 로 답한다. 상한이나 메모리 부족으로 곳이 거절했으면 `NO_CAPACITY` 이고, 부르는 쪽은 줄을 `STOPPED` 로 되돌리고 `BROWSER_CAPACITY` 로 알린다. 요청이 이미 처리됐을 수 있으므로 다시 보내지 않고 남은 것은 `list` 로 치운다. 메시지에 응답 본문과 주소를 싣지 않는다.
 - **운영 조회의 기대 commit**: `GET /internal/ops/browser-images` 가 답하는 `expectedCommit` 은 배포 설정이라 계약에 넣지 않는다. 조회가 설정에서 바로 읽고, 브라우저마다의 값만 `version` 에서 받는다.
 
 ### 상태
@@ -368,10 +368,10 @@ record HostedVersion(String release, String commit, boolean reachable) { }
 - **`UNROUTABLE` 과 `UNREACHABLE` 을 합치지 않는다.** 주소가 있으면 서비스가 다시 뜰 수 있어 기다리고, 주소가 없으면 기다려도 부를 길이 생기지 않아 껐다 켠다. 합치면 주소 없는 브라우저가 복구되지 않는다.
 - **0.5초 뒤에 다시 볼 때**는 `locate` 로 길을 새로 찾고 `health` 를 묻는다. `NOT_ANSWERING`, `UNROUTABLE`, `GONE` 이면 껐다 켠다. 그사이 주소가 생겨 Chromium 이 답하거나 `UNREACHABLE` 이면 지금처럼 그대로 쓴다.
 - 사람이 쥐었거나 로그인 칸을 채우는 중이면 지금처럼 되살리지 않는다. 되살리기 상한도 그대로다.
-- 켤 때부터 commit 이 달랐던 컨테이너를 기억하는 일(`BrowserImageVersions` 의 `staleAtStart`)은 구현 안으로 들어간다. 부르는 쪽은 `OUTDATED` 하나만 본다.
+- 켤 때부터 commit 이 달랐던 컨테이너를 기억하는 일(`staleAtStart`)은 구현 안에 있다. 부르는 쪽은 `OUTDATED` 하나만 본다.
 - 비서 도구가 아닌 진입점(`ensureUsable`)은 `locate` 가 거짓이면(`UNROUTABLE`, `GONE`, `BROKEN_DOWN`) 지금처럼 `BROWSER_START_FAILED` 로 끝낸다. 주소가 없을 때의 답과 같다.
 - 외부 업체가 시간 상한으로 세션을 끝내면 `GONE` 이다. 새 값을 만들지 않는다.
-- 끝난 브라우저를 더 볼 수 없는 곳은 `GONE` 으로 답한다. 곳 자체가 답하지 않으면 `GONE` 이 아니라 예외다. 브라우저 관리 프록시가 답하지 않으면 지금도 `DockerProxyBrowserRuntime` 이 `BROWSER_UNAVAILABLE` 을 던진다([#2841](https://github.com/jon890/fos-assistant/pull/2841)). 이 예외가 그 코드를 그대로 쓴다.
+- 끝난 브라우저를 더 볼 수 없는 곳은 `GONE` 으로 답한다. 곳 자체가 답하지 않으면 `GONE` 이 아니라 예외다. 브라우저 관리 프록시가 답하지 않으면 `DockerProxyBrowserRuntime` 이 `BROWSER_UNAVAILABLE` 을 던진다([#2841](https://github.com/jon890/fos-assistant/pull/2841)). `DockerBrowserHost` 는 이 예외를 그대로 내보낸다.
 
 ### 화면을 다루는 포트
 
@@ -401,11 +401,11 @@ record ServiceRoute(URI http, URI stream, byte[] key) { }
 - **찾는 때**: `open` 과 `locate` 는 늘 곳에 새로 묻고, 찾은 주소를 번호마다 보관한다. `health` 는 보관한 길로 서비스를 부르고, 태그를 비교하는 설정이거나 보관한 길이 없거나 서비스가 답하지 않을 때만 곳에 한 번 묻는다.
 - **`route` 는 곳에 묻지 않는다**: 보관한 주소만 돌려준다. 없으면 빈 값이고 화면 동작은 "닿지 못함" 이다. 그래서 일을 하는 도중 프록시가 잠깐 답하지 않아도 이미 찾은 길로 끝까지 간다.
 - **보관하는 것**: 주소뿐이고 프로세스 메모리에만 둔다. 열쇠는 지금처럼 부를 때마다 다시 만든다. Control Plane 이 다시 뜨면 비어 있고, 다음 진입점의 `locate` 가 채운다.
-- **지우는 때**: `close` 와 `discard`, 곳이 "없다" 거나 "주소가 없다" 고 답한 때, 같은 프로필로 새로 켠 때다. 곳에 닿지 못해 던진 조회와 서비스의 "닿지 못함" 은 보관한 길을 지우지 않는다.
+- **지우는 때**: `close` 와 `discard`, 곳이 "없다" 거나 "주소가 없다" 고 답한 때, 같은 프로필로 새로 켠 때, `list` 의 답에서 돌고 있지 않거나 빠진 때다. `list` 는 묻기 전에 보관하던 번호만 견주어, 묻는 사이에 켜진 브라우저의 길을 지우지 않는다. 그래서 점검은 끝난 브라우저의 길로 서비스를 부르지 않고 곳에 한 번만 묻는다. 곳에 닿지 못해 던진 조회와 서비스의 "닿지 못함" 은 보관한 길을 지우지 않는다.
 - **낡은 길로 다른 브라우저를 다루지 않는다**: 주소와 열쇠를 늘 같은 번호로 구한다. 그 주소를 새 컨테이너가 물려받았어도 열쇠가 달라 요청이 거절되고, 서명이 맞지 않는 답은 지금처럼 닿지 못한 것으로 본다.
 - 이미 연 원격 화면과 로그인 감시는 자기 연결을 계속 쓴다. 다시 연결할 때는 진입점부터 지난다.
 
-주소가 있는지 보던 확인은 모두 `locate` 가 대신한다. `locate` 가 곳에 묻는 횟수는 자리마다 앞과 같다. 마지막 두 줄의 `health` 와 `open`, `version` 은 4번이 들이고, 그때까지는 그 자리도 `locate` 다음 `BrowserServiceLink` 를 부른다.
+주소가 있는지 보던 확인은 모두 `locate` 가 대신한다. `locate` 가 곳에 묻는 횟수는 자리마다 앞과 같다.
 
 | `cdpAddress` 를 보던 자리 | 바꾼 뒤 |
 | --- | --- |
@@ -415,9 +415,9 @@ record ServiceRoute(URI http, URI stream, byte[] key) { }
 | `BrowserLeftTabs`, `BrowserScreenLifecycle.trim` | `locate`. 거짓이면 아무것도 하지 않는다 |
 | `BrowserSiteCookies.clearRunning` | `locate`. 거짓이면 지금처럼 던진다 |
 | `UserBrowserRevival.ensureReachable` 의 0.5초 뒤 다시 보기 | `locate` 다음 `health` |
-| `UserBrowserService.awaitReady`, `BrowserImageVersions.snapshot` 의 버전 조회 | 구현 안으로 들어간다(`open`, `version`) |
+| 켜는 중의 준비 확인, 운영 조회의 버전 조회 | 구현 안에 있다(`open`, `version`) |
 
-종료 코드(`exitCode`)는 `UserBrowserService.awaitReady` 와 `UserBrowserRevival.serviceFailed` 가, 이미지 태그(`image`)는 `BrowserImageVersions` 의 `tagDiffers` 와 `snapshot` 이 묻는다. 셋 다 같은 조회 요청이라 프록시가 받는 횟수에 함께 든다.
+종료 코드와 이미지 태그, 주소는 같은 조회 요청의 답이다. `health` 는 한 번 물어 셋을 함께 본다. 비서 도구의 진입점은 `NOT_ANSWERING` 을 받으면 0.5초를 쉬기 전에 `locate` 를 한 번 부른다. 답을 받은 직후 브라우저가 끝났으면 길이 없고, 그때만 상태를 다시 물어 서비스가 거듭 죽은 것인지 가린다.
 
 CDP 이름이 붙어 있던 두 값은 부르는 쪽이 보는 이름만 바꿨다. 창 하나는 `BrowserWindow`(옛 `CdpTarget`), 화면 연결 실패의 종류는 `ScreenFailure`(옛 `CdpFailure`)다. 둘 다 CDP 주소를 담지 않는다. 실패 로그의 `cdp=` 글자는 그대로다.
 
@@ -613,6 +613,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 16 | `locate` 를 한 번 부른 뒤 화면 동작을 여러 번 해도 곳에 다시 묻지 않는다. 그사이 곳이 답하지 않아도 동작이 끝난다 |
 | 17 | 닫으면 그 프로필에 남긴 열쇠가 없다. 번호 없이 닫아도 같고, 켤 때의 열쇠 삭제가 실패했어도 같다 |
 | 18 | 같은 프로필로 새 브라우저를 켜는 사이 앞의 번호를 버려도 새 브라우저의 열쇠가 남아 켜기가 끝난다 |
+| 19 | 켜진 브라우저의 서비스만 답하지 않으면 `UNREACHABLE` 이고, 곳까지 함께 답하지 않으면 `health` 가 던진다 |
 
 ### 둘째 구현
 
@@ -647,11 +648,14 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 | 하는 일 | 클래스 | 패키지 |
 | --- | --- | --- |
-| 포트 | `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, 화면을 다루는 다섯 포트, `BrowserEvaluationLink` | `domain` |
-| 포트의 구현 | `DockerProxyBrowserRuntime`, `DockerServiceRoutes`(찾은 주소를 보관), `FileBrowserProfileStore` | `docker.infra` |
-| 우리 서비스를 부르는 쪽 | `BrowserServiceGate`(`BrowserServiceLink` 구현), `BrowserServiceClient`, `BrowserImageVersions`, `BrowserServiceScreens`, `BrowserServiceWindows`, `BrowserServiceLogins`, `BrowserServiceFiles` | `service.application` |
+| 포트 | `BrowserHost`, 화면을 다루는 다섯 포트, `BrowserEvaluationLink` | `domain` |
+| `BrowserHost` 의 구현 | `DockerBrowserHost` | `docker.infra` |
+| 그 구현의 부품 | `DockerProxyBrowserRuntime`(프록시 요청), `DockerServiceRoutes`(찾은 주소를 보관), `FileBrowserProfileStore`(프로필 폴더와 열쇠 파일) | `docker.infra` |
+| 구현이 우리 서비스에 묻는 포트 | `BrowserServiceChecks`(준비, 버전, 탭 정리), `BrowserServiceKeys`(열쇠), `BrowserServiceRoutes`(길) | `service.application.port` |
+| 우리 서비스를 부르는 쪽 | `BrowserServiceGate`(`BrowserServiceChecks` 구현), `BrowserServiceClient`, `BrowserServiceScreens`, `BrowserServiceWindows`, `BrowserServiceLogins`, `BrowserServiceFiles` | `service.application` |
 | 평가용 주문의 포트 구현 | `BrowserServiceEvaluations`(`BrowserEvaluationLink` 구현) | `service.application.service` |
 | 켜고 끄고 되살리고 점검하는 쪽 | `UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper` | `application` |
+| 운영 조회가 읽는 버전 | `BrowserImages` | `application.service` |
 | 길을 찾는 다른 자리 | `BrowserTabControl`, `BrowserLeftTabs` | `application` |
 | 길을 찾는 다른 자리 | `BrowserScreenLifecycle` | `lock.application` |
 | 길을 찾는 다른 자리 | `BrowserSiteCookies` | `login.infra` |
@@ -671,13 +675,16 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
 | 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
 
-일부러 달라지는 것은 넷이고 그 PR 본문에 적는다. 첫째는 3번, 나머지는 4번이다.
+일부러 달라지는 것은 다섯이고 그 PR 본문에 적는다. 첫째는 3번, 나머지는 4번이다.
 
 - 원격 화면을 여는 사이 같은 컨테이너의 주소만 바뀌었으면 3번 전에는 거절했지만, 이제 새로 찾은 주소로 연다. 번호와 열쇠가 같아 같은 브라우저다.
 
 - 사용자의 브라우저 줄을 처음 만들 때 프로필 폴더를 미리 만들지 않고 켤 때 만든다. 폴더를 쓸 수 없는 설치의 실패가 만들기에서 켜기로 옮겨 간다.
 - 서비스에 닿지 못했을 때 컨테이너가 끝났는지 한 번 더 묻는다. 비서 도구의 진입점은 지금도 묻고, 다른 진입점에 요청 하나가 는다. 태그를 비교하는 설정에서는 0.5초 뒤 다시 볼 때도 하나가 는다.
 - 켜기가 돌아온 뒤 줄을 저장하지 못해 버릴 때 열쇠 파일을 다시 지우지 않는다. `open` 이 이미 한 번 지웠고, 그사이 다른 요청이 새로 켜고 있으면 그 파일은 새 브라우저의 것이기 때문이다. 남았더라도 버린 컨테이너의 열쇠라 쓸 곳이 없다.
+- 서비스에 닿지 못했을 때의 답이 바뀐다. 준비를 묻는 모든 진입점(비서 도구, 원격 화면 열기, 승인한 실행, 주소 열기)이 같다. 4번 전에는 어느 경우든 지금 브라우저를 그대로 주어 다음 화면 동작이 닿지 못함으로 끝났다.
+  - 프록시도 답하지 않으면 `BROWSER_UNAVAILABLE` 로 끝난다. 곳에 닿지 못하면 던진다는 REQ4 를 따른 것이다.
+  - 그사이 컨테이너가 끝났거나 주소가 없으면 비서 도구의 진입점은 같은 호출에서 되살린다. 사람이 쥐었거나 로그인 칸을 채우는 중이면 되살리지 않는다. 나머지 진입점은 되살리지 않고 `BROWSER_START_FAILED` 로 끝난다. 서비스가 거듭 죽어 끝난 브라우저는 비서 도구가 4번 전에도 되살렸다.
 
 1번부터 5번까지 독립 verify 와 라벨은 그때의 경로 규칙을 따른다. 3번과 4번은 로그인 비밀번호와 결제 화면이 지나는 길을 고친다. 동작을 바꾸지 않더라도 머지 전에 실제 Chromium 과 실제 사이트로 켜기, 저장한 로그인 넣기, 로그인 카드의 원격 화면, 결제 확인 화면 읽기, 버전이 달라 껐다 켜기, Control Plane 재기동 뒤 이어 쓰기를 확인한다. 순서 규칙은 루트 `AGENTS.md` 의 "동작을 바꾸는 개발의 순서" 가 갖는다.
 
@@ -716,7 +723,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 구현을 고르는 설정과 층, 줄에 남기는 구현 종류 | 운영 구현이 둘이 될 때 |
 | Docker 전용 설정(`assistant.browser` 의 이미지, 망, 포트, 폴더, 자원 값)을 다른 이름으로 떼기 | 운영 구현이 둘이 될 때. 지금 떼면 운영 설정만 바뀐다 |
 | 능력 목록 | 부르기 전에 알아야 갈라지는 자리가 둘 이상이 될 때 |
-| 업체의 동시 상한에 걸렸다는 켜기 실패 값 | 업체를 붙일 때. 그 전에는 `FAILED` 다 |
+| 업체의 어느 거절을 동시 상한(`NO_CAPACITY`)으로 볼지 | 업체를 붙일 때 |
 | 우리 서비스가 멀리 있는 CDP 에 붙는 코드 | (다)를 정할 때 |
 
 ## 결정
