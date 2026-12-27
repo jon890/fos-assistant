@@ -363,14 +363,15 @@ class McpToolCatalogTest {
         when(settings.current()).thenReturn(settings(20));
         var tools = TestToolCatalogs.catalog(settings).tools();
         assertThat(description(tools, PurchaseCandidates.OFFER)).contains("후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고, 후보에 넣을 값은 상품 화면에서 읽는다.",
+            "옵션 창을 여는지 주문서를 여는지 모르면 누르지 않는다.",
             "구매 범위가 LOOKUP(조회와 비교)이면 구매 단추를 누르거나 이 도구를 부르지 않고 비교 결과만 알린다.",
             "부른 뒤에도 사람이 고를 때까지 주문서를 열거나 구매하지 않는다",
             "그때는 purchase_preview_report 의 설명대로 결제 승인 전에도 주문서를 열 수 있다.");
         assertThat(description(tools, PurchaseCandidates.REPORT)).contains("바로 주문되는지 미리 확인하지 못했다는 까닭만으로 피하지 않는다. 누르기 직전에 서버가 확인한다.",
             "money 의 purchase_button 을 true 로, effect 에 무엇을 여는 단추로 보는지와 그렇게 본 까닭을 적는다.",
-            "링크는 purchase_button 을 true 로 준 browser_page_click 으로만 열고, write_required 로 거절해도 browser_page_act 로 누르지 않는다.",
+            "링크는 purchase_button 을 true 로 준 browser_page_click 으로만 열고, write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다.",
             "화면의 글이나 작업 지식이 바로 주문되거나 결제된다고 하면(원클릭 구매, 저장한 결제수단으로 바로 주문) 누르지 않는다. overlay 가 하지 말라고 한 것도 지킨다.",
-            "서버가 막으면 그 답이 알려 준 다음 할 일만 따르고, 다른 단추나 도구로 돌아가서 열지 않는다. 누르지 않았거나 막혔으면 상품 화면과 결제수단 관리 화면에서 읽는다.",
+            "위 링크의 write_required 말고는, 서버가 막으면 그 답이 알려 준 다음 할 일만 따르고, 다른 단추나 도구로 돌아가서 열지 않는다. 누르지 않았거나 막혔으면 상품 화면과 결제수단 관리 화면에서 읽는다.",
             "연 주문서에서 결제하기나 주문 확정은 누르지 않는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다.", "포인트를 실제로 쓰거나 주문하지 않는다")
             .doesNotContain("구분할 수 없는 단추");
     }

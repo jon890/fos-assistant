@@ -193,7 +193,7 @@ public class McpToolCatalog {
             "state", Map.of("type", "string", "enum", List.of("TRYING", "RECEIVED", "NOT_RECEIVED", "ALREADY"))));
         return List.of(
             Map.of("name", PurchaseCandidates.OFFER, "description", "사람이 직접 고를 구매 후보와 옵션을 제시한다. 이 도구는 주문하지 않는다. "
-                + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고, 후보에 넣을 값은 상품 화면에서 읽는다. 옵션 창을 여는 것으로 보이는 구매 단추는 purchase_preview_report 의 설명대로 눌러 옵션을 읽어도 된다. 읽지 못한 값은 비운다. "
+                + "후보 카드를 띄우고 사람이 고르기 전에는 주문서를 열지 않는다. 주문서로 가거나 주문을 넣는 단추와 링크를 누르지 않고, 후보에 넣을 값은 상품 화면에서 읽는다. 옵션 창을 여는 것으로 보이는 구매 단추는 purchase_preview_report 의 설명대로 눌러 옵션을 읽어도 된다. 옵션 창을 여는지 주문서를 여는지 모르면 누르지 않는다. 읽지 못한 값은 비운다. "
                 + "구매 범위가 LOOKUP(조회와 비교)이면 구매 단추를 누르거나 이 도구를 부르지 않고 비교 결과만 알린다. "
                 + "후보가 하나이거나 직접 링크여도, 고르기를 맡겼어도 부른다. 비서가 후보를 확정하지 않는다. "
                 + "예매는 좌석이나 자리를 잡기 전에 부른다. 사이트에서 빈자리만 보고 회차를 후보로, 좌석과 표 종류를 옵션으로, 인원을 quantity 로 넣는다. 회차마다 후보를 하나씩 넣고, 여러 회차를 후보 하나나 comparisons 한 줄에 묶지 않는다. 고른 뒤에 자리를 잡는다. "
@@ -231,9 +231,9 @@ public class McpToolCatalog {
                 + "noShipping=true 로 보고한 후보면 shippingKrw 에 0 을 넣는다. 주문서에 배송비가 붙어 있으면 그 금액을 그대로 넣는다. "
                 + "조건을 미리 읽는 화면 조작은 purchase 없이 부른다. 마지막 선택 승인 뒤 지금 화면에 purchase_available 이 참일 때만 purchase 를 쓴다. "
                 + "사 달라고 한 일에서 결제 수단, 포인트, 주문 합계나 조합별 할인과 합계 가운데 읽지 못한 값이 있으면 구매 단추나 링크로 옵션 창이나 주문서를 열고 읽는다. 이 조건 조회에 들어 있어 결제 승인을 기다리지 않는다. 바로 주문되는지 미리 확인하지 못했다는 까닭만으로 피하지 않는다. 누르기 직전에 서버가 확인한다. "
-                + "단추는 browser_page_act 에 purchase 없이 그 단추를 누르는 동작 하나만 넣어 누르고, money 의 purchase_button 을 true 로, effect 에 무엇을 여는 단추로 보는지와 그렇게 본 까닭을 적는다. 링크는 purchase_button 을 true 로 준 browser_page_click 으로만 열고, write_required 로 거절해도 browser_page_act 로 누르지 않는다. "
+                + "단추는 browser_page_act 에 purchase 없이 그 단추를 누르는 동작 하나만 넣어 누르고, money 의 purchase_button 을 true 로, effect 에 무엇을 여는 단추로 보는지와 그렇게 본 까닭을 적는다. 링크는 purchase_button 을 true 로 준 browser_page_click 으로만 열고, write_required 로 거절하면 그 안내와 달리 browser_page_act 로 누르지 않는다. "
                 + "화면의 글이나 작업 지식이 바로 주문되거나 결제된다고 하면(원클릭 구매, 저장한 결제수단으로 바로 주문) 누르지 않는다. overlay 가 하지 말라고 한 것도 지킨다. free_click 과 검토 전 제안(pending), overlay 는 주문되지 않는다는 까닭으로 쓰지 않는다. "
-                + "서버가 막으면 그 답이 알려 준 다음 할 일만 따르고, 다른 단추나 도구로 돌아가서 열지 않는다. 누르지 않았거나 막혔으면 상품 화면과 결제수단 관리 화면에서 읽는다. "
+                + "위 링크의 write_required 말고는, 서버가 막으면 그 답이 알려 준 다음 할 일만 따르고, 다른 단추나 도구로 돌아가서 열지 않는다. 누르지 않았거나 막혔으면 상품 화면과 결제수단 관리 화면에서 읽는다. "
                 + "사람이 고른 옵션과 수량을 같은 화면에서 맞추기만 하는 단추와 링크는 free_click 이 아니어도 purchase 없이 browser_page_act 로 누른다. "
                 + "연 주문서에서 결제하기나 주문 확정은 누르지 않는다. 읽지 못한 금액은 비우고 ready=false 와 failureReason(읽지 못한 까닭)을 보고한다. "
                 + "잔액만 모르면 balanceKrw 를 비운다. 필요한 값을 모두 읽었을 때만 ready=true 로 둔다. 포인트를 실제로 쓰거나 주문하지 않는다. "

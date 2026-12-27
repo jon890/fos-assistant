@@ -36,10 +36,10 @@ class MoneyActionJudgeTest {
 
 
     @Test
-    @DisplayName("옵션 창의 구매 단추를 주문서로 가는 단추로 보는 예를 주되, 바로 결제한다는 안내나 저장한 결제수단이 보이면 막는 기준을 함께 준다")
+    @DisplayName("옵션 창의 구매 단추를 주문서로 가는 단추로 보는 예를 주되, 바로 결제한다는 안내나 정해진 결제수단, 배송지가 보이면 막는 기준을 함께 준다")
     void keepsChargeRulesBesideOptionWindowExample() {
         assertThat(MoneyActionJudge.INSTRUCTIONS).contains("옵션을 고르는 창 안의 구매 단추도 그렇다. 창에 장바구니 단추가 없어도 옵션, 수량, 합계만 보이고",
-            "그런 안내가 있거나 저장한 결제수단이 함께 보이면 `none` 이 아니다.",
+            "그런 안내가 있거나 정해진 결제수단이나 배송지가 함께 보이면 `none` 이 아니다.",
             "`payment_set` 이 `no` 가 아니면 `none` 을 고르지 않는다.",
             "원클릭이나 한 번에 결제한다는 안내가 이 단추에 걸려 있으면 `may_charge` 다.",
             "근거가 없으면 `none` 을 고르지 않는다. `unsure` 다.");
