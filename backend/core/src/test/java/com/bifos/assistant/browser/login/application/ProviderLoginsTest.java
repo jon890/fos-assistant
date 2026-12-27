@@ -200,6 +200,10 @@ class ProviderLoginsTest {
     private String approvalText = "앱에서 승인해 주세요";
     /** 비밀번호만 묻는 화면이 보이는 계정 글이다. null 이면 계정을 보이지 않는다. */
     private String accountText;
+    /** 화면 읽기가 주는 결제 화면 표시다. null 이면 읽기를 거절한다. */
+    private Boolean paymentScreen = false;
+    /** 화면 읽기가 답하는 탭이다. null 이면 가장 새 탭이다. */
+    private String readTab;
     private LoginCards cards;
     private ProviderSteps steps;
     private ProviderLogins providers;
@@ -247,6 +251,9 @@ class ProviderLoginsTest {
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
             cdp.pages.stream().map(page -> new BrowserScreenLink.Tab(page.id(), page.url())).toList())));
+        when(screens.read(any(), any())).thenAnswer(call -> paymentScreen == null ? new BrowserScreenLink.Refused<>("tab_in_use", "", "", "")
+            : new BrowserScreenLink.Done<>(new BrowserScreenLink.Screen(readTab != null ? readTab : cdp.pages.getLast().id(), List.of(), SITE_LOGIN, SITE_LOGIN,
+                SITE_LOGIN, JSON.valueToTree(Map.of("payment_screen", paymentScreen)), null)));
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         SiteDisplayRefresh displays = mock(SiteDisplayRefresh.class);
         when(displays.start(any(), any(), any())).thenReturn(CompletableFuture.completedFuture(null));
@@ -3655,6 +3662,32 @@ class ProviderLoginsTest {
             verify(saved, never()).open(OWNER, row, Set.of("password"));
         }
         assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @ParameterizedTest(name = "{0} 로그인, {1}")
+    @DisplayName("비밀번호만 묻는 로그인 탭이 결제 화면이거나, 읽지 못했거나, 다른 탭이 읽혔으면 계정이 같아도 저장한 비밀번호를 넣지 않는다")
+    @CsvSource({"사이트, 결제 화면", "사이트, 읽지 못함", "사이트, 다른 탭", "제공자, 결제 화면", "제공자, 읽지 못함", "제공자, 다른 탭"})
+    void paymentScreenIsNotFilled(String way, String read) {
+        boolean provider = way.equals("제공자");
+        paymentScreen = read.equals("읽지 못함") ? null : read.equals("결제 화면");
+        readTab = read.equals("다른 탭") ? "STUCK" : null;
+        accountText = USER;
+        savedValues(provider ? "momo-id.net" : "example.com");
+        if (provider) {
+            remembered(LABEL);
+            onProviderPress = () -> openPopup(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+        } else {
+            when(saved.available()).thenReturn(true);
+            rows.put("example.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+            pages.put("STUCK", page(SITE_LOGIN, List.of("password"), List.of()));
+        }
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
     }
 
 

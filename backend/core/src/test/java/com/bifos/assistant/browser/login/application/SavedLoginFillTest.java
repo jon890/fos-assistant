@@ -719,6 +719,7 @@ class SavedLoginFillTest {
     @Test
     @DisplayName("비밀번호만 묻는 화면이 저장한 아이디와 글자까지 같은 계정을 보이면 저장한 비밀번호를 그 아이디와 함께 넘겨 한 번 넣는다")
     void fillsPasswordForShownAccount() {
+        when(driver.paymentScreen(browser(OWNER), tab.tab())).thenReturn(Optional.of(false));
         when(loginFill.fill(any(), any(), any())).thenAnswer(call -> {
             LoginValues values = call.getArgument(1);
             filled.add(String.join(",", values.fields()) + "=" + new String(values.get("password").orElseThrow(), StandardCharsets.UTF_8));
@@ -731,6 +732,22 @@ class SavedLoginFillTest {
         fill.fillAll(entry, 11L);
 
         assertThat(filled).containsExactly("password=" + SECRET, "account=" + USER);
+    }
+
+
+    @Test
+    @DisplayName("비밀번호만 묻는 화면이 결제 화면이거나 결제 화면인지 읽지 못했으면, 계정이 같아도 저장한 값을 풀지 않고 카드로 묻는다")
+    void keepsPasswordOnPaymentScreen() {
+        for (Optional<Boolean> payment : List.of(Optional.of(true), Optional.<Boolean>empty())) {
+            when(driver.paymentScreen(browser(OWNER), tab.tab())).thenReturn(payment);
+            screens.clear();
+            screens(passwordOnly(USER, JudgeStage.CREDENTIALS));
+
+            assertThat(fill.fillAll(entry, 11L).step()).as("결제 화면 %s", payment).isEqualTo(LoginStep.CREDENTIALS);
+        }
+
+        verify(saved, never()).open(any(), anyString(), anySet());
+        verify(loginFill, never()).fill(any(), any(), any());
     }
 
 

@@ -844,6 +844,12 @@ public class BrowserLoginDriver {
     }
 
 
+    /** 로그인 탭의 지금 화면이 결제 화면인가. 읽지 못했으면 빈 값이고 부르는 쪽은 결제 화면일 수 있다고 본다. */
+    Optional<Boolean> paymentScreen(BrowserKey browserKey, String tab) {
+        return onService(browserKey, target -> reads.paymentScreen(target, tab).orElse(null));
+    }
+
+
     /** 그 사용자 브라우저의 서비스에 일을 맡긴다. 브라우저가 꺼졌거나 일이 실패하면 빈 값이다. 화면 글과 주소는 로그에 넣지 않는다. */
     public <T> Optional<T> onService(BrowserKey browserKey, Function<Target, T> work) {
         try {
