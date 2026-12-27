@@ -38,7 +38,7 @@ import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;

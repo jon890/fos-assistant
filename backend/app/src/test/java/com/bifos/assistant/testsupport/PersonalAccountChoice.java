@@ -22,7 +22,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.application.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
-import com.bifos.assistant.user.infra.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

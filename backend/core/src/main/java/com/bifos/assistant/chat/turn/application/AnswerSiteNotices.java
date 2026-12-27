@@ -8,7 +8,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SiteTerms;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.user.application.SiteNotices;
 import java.util.ArrayList;

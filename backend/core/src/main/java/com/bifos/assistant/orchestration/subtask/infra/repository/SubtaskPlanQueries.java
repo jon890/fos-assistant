@@ -1,4 +1,4 @@
-package com.bifos.assistant.orchestration.subtask.infra;
+package com.bifos.assistant.orchestration.subtask.infra.repository;
 
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Instant;

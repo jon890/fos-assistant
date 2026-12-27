@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.infra;
+package com.bifos.assistant.usage.execution.infra.repository;
 
 import com.bifos.assistant.usage.execution.domain.LoginJudgeMark;
 import java.time.Instant;

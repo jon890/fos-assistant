@@ -16,12 +16,12 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.projection.DelegatedAskRow;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
