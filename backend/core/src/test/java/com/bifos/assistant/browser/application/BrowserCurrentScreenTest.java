@@ -6,9 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 
 class BrowserCurrentScreenTest {
 
-    private static final URI CDP = URI.create("http://browser.test");
     private static final BrowserWindow BASE = page("base");
     private static final BrowserWindow POPUP = page("popup");
     private final UserBrowser browser = mock(UserBrowser.class);
@@ -35,7 +34,7 @@ class BrowserCurrentScreenTest {
 
     BrowserCurrentScreenTest() {
         when(browser.id()).thenReturn(1L);
-        when(browser.containerId()).thenReturn("container");
+        when(browser.browserRef()).thenReturn(new BrowserRef("container"));
     }
 
 
@@ -71,7 +70,7 @@ class BrowserCurrentScreenTest {
     @Test
     @DisplayName("창 맞추기와 죽은 창 정리는 서비스 동작으로 가고 Control Plane 은 탭을 닫지 않는다")
     void windowWorkGoesToService() {
-        screens.trim(browser, CDP, 2, Set.of("popup"), true);
+        screens.trim(browser, 2, Set.of("popup"), true);
         screens.crashed(running(), "base");
 
         assertThat(service.calls).containsExactly("screen.trim", "screen.recover:base");
@@ -83,7 +82,7 @@ class BrowserCurrentScreenTest {
     void windowWorkFailureKinds() {
         service.unreachable = true;
 
-        screens.trim(browser, CDP, 2, Set.of(), true);
+        screens.trim(browser, 2, Set.of(), true);
         screens.crashed(running(), "base");
 
         assertThat(service.calls).containsExactly("screen.trim", "screen.recover:base");
@@ -91,7 +90,7 @@ class BrowserCurrentScreenTest {
 
 
     private RunningBrowser running() {
-        return new RunningBrowser(browser, CDP);
+        return new RunningBrowser(browser);
     }
 
 

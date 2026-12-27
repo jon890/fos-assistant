@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { SavedLoginGuide } from "@/components/connector/saved-login-guide";
 import { SavedLoginMethod } from "@/components/connector/saved-login-method";
@@ -12,7 +12,6 @@ import { describeFailure } from "@/components/error-message";
 import { formatWhen } from "@/lib/format";
 import {
   deleteSavedLogin,
-  providerMethod,
   savedLoginStatusView,
   setSavedLoginEnabled,
   setSavedLoginMethod,
@@ -196,13 +195,11 @@ function SavedLoginRow({
 }) {
   const [open, setOpen] = useState(false);
   const status = savedLoginStatusView(item);
-  // 간편 로그인으로 들어온 사이트는 아이디와 비밀번호가 없다
-  const methodOnly = item.username === "" && providerMethod(item) !== null;
   const detailsId = `saved-login-details-${item.site}`;
   return (
     <li
       data-testid="saved-login"
-      className="space-y-3 rounded-md border border-border p-3"
+      className="space-y-3 rounded-lg border border-border bg-card p-3"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
         <button
@@ -216,7 +213,9 @@ function SavedLoginRow({
           className="touch-area flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <SiteName site={item.site} siteName={item.siteName}>
-            <Badge variant={status.variant}>{status.label}</Badge>
+            {status ? (
+              <Badge variant={status.variant}>{status.label}</Badge>
+            ) : null}
           </SiteName>
           <ChevronDown
             aria-hidden
@@ -244,18 +243,7 @@ function SavedLoginRow({
             locked={pending !== null}
             onChange={onMethod}
           />
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            {methodOnly ? null : (
-              <>
-                <dt className="text-muted-foreground">아이디</dt>
-                <dd className="break-all">{item.username || "-"}</dd>
-              </>
-            )}
-            <dt className="text-muted-foreground">저장한 때</dt>
-            <dd>{item.savedAt ? formatWhen(item.savedAt) : "-"}</dd>
-            <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
-            <dd>{item.lastUsedAt ? formatWhen(item.lastUsedAt) : "-"}</dd>
-          </dl>
+          <SavedLoginFacts item={item} />
           <EnabledSwitch
             site={item.site}
             title={item.siteName}
@@ -271,6 +259,27 @@ function SavedLoginRow({
   );
 }
 
+/** 아이디와 저장한 때, 마지막으로 쓴 때다. 값이 없는 칸은 이름표까지 그리지 않는다(ui-redesign 스펙 REQ10). */
+function SavedLoginFacts({ item }: { item: SavedLoginItem }) {
+  const facts = [
+    // 간편 로그인으로 들어온 사이트는 아이디가 없다
+    ["아이디", item.username],
+    ["저장한 때", item.savedAt ? formatWhen(item.savedAt) : null],
+    ["마지막으로 쓴 때", item.lastUsedAt ? formatWhen(item.lastUsedAt) : null],
+  ].filter(([, value]) => value);
+  if (facts.length === 0) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {facts.map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="break-all">{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
 function DeletedSavedLogins({
   deleted,
   pending,
@@ -283,10 +292,7 @@ function DeletedSavedLogins({
   onRetry(item: SavedLoginList["deleted"][number]): void;
 }) {
   return (
-    <section
-      aria-labelledby="deleted-saved-logins-title"
-      className="space-y-2 border-t border-border pt-4"
-    >
+    <section aria-labelledby="deleted-saved-logins-title" className="space-y-3">
       <h2 id="deleted-saved-logins-title" className="text-sm font-semibold">
         지운 로그인의 기록
       </h2>
@@ -295,7 +301,7 @@ function DeletedSavedLogins({
           <li
             key={item.site}
             data-testid="deleted-saved-login"
-            className="space-y-2"
+            className="space-y-2 rounded-lg border border-border bg-card p-3"
           >
             <SiteName site={item.site} siteName={item.siteName} />
             <EnabledSwitch

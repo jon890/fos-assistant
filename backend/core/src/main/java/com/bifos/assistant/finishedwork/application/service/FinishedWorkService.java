@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.handoff.application.dto.TaskCardState;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.finishedwork.application.dto.ResultAnswer;
+import com.bifos.assistant.finishedwork.domain.FirstSentence;
 import com.bifos.assistant.followup.application.ClosedFollowUps;
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -125,7 +126,7 @@ public class FinishedWorkService {
         FinishedItems items = new FinishedItems(zone, from, to, roots, executions.attendedRoots(Set.copyOf(roots.values())),
             conversations.of(user.id(), conversationIds),
             conversations.byPublicIds(user.id(), writes.stream().map(SettledWorkLog::conversationPublicId).toList()),
-            results(cards), files(user, answerOf), writeTurns.of(user.id(), writeRoots(writes, roots, from)));
+            results(user.id(), cards), files(user, answerOf), writeTurns.of(user.id(), writeRoots(writes, roots, from)));
         FinishedWorkView view = new FinishedWorkView(today, firstDay, end.minusDays(1), earlier(user, from),
             items.build(cards, closed, ended, writes));
         return new FinishedRange(view, answerOf);
@@ -153,11 +154,20 @@ public class FinishedWorkService {
     }
 
 
-    /** 끝남인 카드마다 결과 답 본문이다. 열쇠는 카드 열쇠다. 대화마다 두 번 읽는다. */
-    private Map<String, String> results(List<FinishedTaskCard> cards) {
-        Map<String, String> found = new HashMap<>();
-        cards.stream()
+    /**
+     * 끝남인 카드마다 부르는 이름과 대답 말을 뗀 결과 답의 첫 문장이다. 비서가 한 일의 제목과 같은 규칙이다. 떼고 남는 글이 없는 카드는 맵에 없다. 열쇠는 카드 열쇠다.
+     * 대화마다 두 번 읽는다.
+     */
+    private Map<String, String> results(Long userId, List<FinishedTaskCard> cards) {
+        List<FinishedTaskCard> succeeded = cards.stream()
             .filter(card -> card.state() == TaskCardState.SUCCEEDED && card.finishedAt() != null)
+            .toList();
+        if (succeeded.isEmpty()) {
+            return Map.of();
+        }
+        String name = writeTurns.callName(userId);
+        Map<String, String> found = new HashMap<>();
+        succeeded.stream()
             .collect(Collectors.groupingBy(FinishedTaskCard::conversationId))
             .forEach((conversationId, done) -> {
                 Map<Long, String> byExecution = answers.ofExecutions(conversationId,
@@ -165,8 +175,8 @@ public class FinishedWorkService {
                 Map<Long, String> byMessage = answers.ofMessages(conversationId,
                     done.stream().map(FinishedTaskCard::resultMessageId).toList());
                 done.forEach(card -> {
-                    String text = card.resultMessageId() != null ? byMessage.get(card.resultMessageId())
-                        : byExecution.get(card.resultExecutionId());
+                    String text = FirstSentence.withoutCall(card.resultMessageId() != null ? byMessage.get(card.resultMessageId())
+                        : byExecution.get(card.resultExecutionId()), name);
                     if (text != null) {
                         found.put(card.key(), text);
                     }

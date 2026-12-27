@@ -19,6 +19,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -117,6 +118,8 @@ class SharedInstructionRunTest {
         CurrentUser adminA = user("shared-a@example.com", "shared-a", groupA);
         CurrentUser userB = user("shared-b@example.com", "shared-b", groupB);
         SharedInstructionSection before = editor.section(adminA, InstructionSectionKey.MEMORY);
+        String common = sets.current().part(InstructionCatalog.MEMORY, "common");
+        String account = sets.current().part(InstructionCatalog.MEMORY, "account");
         editor.save(adminA, InstructionSectionKey.MEMORY, before.body() + "\n" + ADDED, before.revision());
 
         stub().willReturnInOrder(reply(), reply());
@@ -127,7 +130,7 @@ class SharedInstructionRunTest {
         // 관리자 미리보기는 실행 조립과 같은 함수로 만든 글이라 실행 지침에 그대로 들어 있다(설계 DECISION9)
         String preview = editor.preview(adminA, InstructionScope.CONVERSATION);
         assertThat(received).hasSize(2).allSatisfy(command -> assertThat(command.instructions())
-            .contains("# 기억\n\n" + before.body() + "\n" + ADDED + "\n\n# 개인 지식")
+            .contains("# 기억\n\n" + common + "\n" + ADDED + "\n" + account + "\n\n# 개인 지식")
             .contains(preview));
     }
 

@@ -1,11 +1,13 @@
 package com.bifos.assistant.browser.docker.infra;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -55,26 +57,31 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     private static final long MIB = 1024L * 1024L;
     private static final double NANOS_PER_CPU = 1_000_000_000d;
     private static final int NOT_FOUND = 404;
+    private static final int FORBIDDEN = 403;
+    /** 상한이나 메모리 부족으로 거절한 답의 {@code reason} 이다. */
+    private static final String CAPACITY_REASON = "capacity";
     private static final String LABEL_FILTER = "{\"label\":[\"" + BROWSER_LABEL + "=1\"]}";
 
     private final LiveProperties<BrowserProperties> properties;
+    private final DockerServiceRoutes routes;
     private final RestClient client;
 
 
     @Autowired
-    public DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties) {
-        this(properties, RestClient.builder().requestFactory(requestFactory()));
+    public DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, DockerServiceRoutes routes) {
+        this(properties, routes, RestClient.builder().requestFactory(requestFactory()));
     }
 
 
-    DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, RestClient.Builder builder) {
+    DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, DockerServiceRoutes routes, RestClient.Builder builder) {
         this.properties = properties;
+        this.routes = routes;
         this.client = builder.build();
     }
 
 
     @Override
-    public String create(String profileKey) {
+    public BrowserRef create(String profileKey) {
         JsonNode body = call(
             "create",
             () -> client.post()
@@ -86,47 +93,48 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
         if (id.isBlank()) {
             throw new IllegalStateException("browser proxy create returned no container id");
         }
-        return id;
+        return new BrowserRef(id);
     }
 
 
     @Override
-    public void start(String containerId) {
+    public void start(BrowserRef browser) {
         call(
             "start",
             () -> client.post()
-                .uri(path("/containers/{id}/start"), containerId)
+                .uri(path("/containers/{id}/start"), browser.value())
                 .retrieve()
                 .toBodilessEntity());
     }
 
 
     @Override
-    public void stop(String containerId) {
+    public void stop(BrowserRef browser) {
         ignoringMissing(
             "stop",
             () -> client.post()
-                .uri(path("/containers/{id}/stop?t=10"), containerId)
+                .uri(path("/containers/{id}/stop?t=10"), browser.value())
                 .retrieve()
                 .toBodilessEntity());
     }
 
 
     @Override
-    public void remove(String containerId) {
+    public void remove(BrowserRef browser) {
         ignoringMissing(
             "remove",
             () -> client.delete()
-                .uri(path("/containers/{id}?force=1"), containerId)
+                .uri(path("/containers/{id}?force=1"), browser.value())
                 .retrieve()
                 .toBodilessEntity());
+        routes.forget(browser);
     }
 
 
     @Override
-    public Optional<URI> cdpAddress(String containerId) {
+    public boolean locate(BrowserRef browser) {
         BrowserProperties settings = properties.current();
-        String ip = inspect(containerId)
+        String ip = inspect(browser)
             .map(body -> body.path("NetworkSettings")
                 .path("Networks")
                 .path(settings.network())
@@ -134,16 +142,18 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
                 .asString(""))
             .orElse("");
         if (ip.isBlank()) {
-            return Optional.empty();
+            routes.forget(browser);
+            return false;
         }
-        return Optional.of(URI.create("http://" + ip + ":" + settings.cdpPort()));
+        routes.found(browser, ip, settings.cdpPort());
+        return true;
     }
 
 
     /** 생성 본문의 {@code Image} 는 inspect 의 {@code Config.Image} 로 그대로 돌아온다. 태그가 다른 이미지로 옮겨 가도 글은 그대로다. */
     @Override
-    public Optional<String> image(String containerId) {
-        return inspect(containerId)
+    public Optional<String> image(BrowserRef browser) {
+        return inspect(browser)
             .map(body -> body.path("Config").path("Image").asString(""))
             .filter(name -> !name.isBlank());
     }
@@ -151,8 +161,8 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
 
     /** 끝난 컨테이너는 Docker 가 {@code exited} 나 {@code dead} 로 보여 준다. 그 밖의 상태는 아직 끝나지 않은 것이다. */
     @Override
-    public OptionalInt exitCode(String containerId) {
-        Optional<JsonNode> state = inspect(containerId).map(body -> body.path("State"));
+    public OptionalInt exitCode(BrowserRef browser) {
+        Optional<JsonNode> state = inspect(browser).map(body -> body.path("State"));
         return state.filter(node -> ContainerState.of(node.path("Status")).ended())
             .map(node -> OptionalInt.of(node.path("ExitCode").asInt(-1))).orElseGet(OptionalInt::empty);
     }
@@ -174,7 +184,7 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
         for (JsonNode node : body) {
             String key = node.path("Labels").path(USER_LABEL).asString("");
             containers.add(new RuntimeContainer(
-                node.path("Id").asString(""),
+                new BrowserRef(node.path("Id").asString("")),
                 key.isBlank() ? null : key,
                 ContainerState.of(node.path("State")) == ContainerState.RUNNING));
         }
@@ -207,6 +217,11 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     private record RestartPolicy(@JsonProperty("Name") String name) {
     }
 
+    /** proxy 가 거절한 답에서 읽는 칸이다. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Refusal(String reason) {
+    }
+
     /** Docker 가 알린 컨테이너 상태다. 여기서 가르지 않는 상태는 {@code OTHER} 다. */
     private enum ContainerState {
         RUNNING,
@@ -232,15 +247,16 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
 
 
     /** 그 컨테이너의 inspect 본문이다. proxy 가 그 컨테이너를 모르면 비어 있다. */
-    private Optional<JsonNode> inspect(String containerId) {
+    private Optional<JsonNode> inspect(BrowserRef browser) {
         try {
             return Optional.ofNullable(call(
                 "inspect",
                 () -> client.get()
-                    .uri(path("/containers/{id}/json"), containerId)
+                    .uri(path("/containers/{id}/json"), browser.value())
                     .retrieve()
                     .body(JsonNode.class)));
         } catch (MissingContainer ex) {
+            routes.forget(browser);
             return Optional.empty();
         }
     }
@@ -271,6 +287,10 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
             if (ex.getStatusCode().value() == NOT_FOUND) {
                 throw new MissingContainer(action);
             }
+            if (outOfCapacity(ex)) {
+                log.info("browser proxy has no capacity action={}", action);
+                throw new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
+            }
             throw failed(action, ex);
         } catch (RestClientResponseException ex) {
             throw failed(action, ex);
@@ -293,6 +313,20 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
         return new ApiException(ErrorCode.BROWSER_UNAVAILABLE, reached
             ? "the browser manager did not answer and the request may have been carried out, try again shortly"
             : "the browser is temporarily unavailable, try again shortly");
+    }
+
+
+    /** 켜진 수가 상한에 이르렀거나 메모리가 모자라 거절했는지 본다. 403 이어도 본문에 그 표시가 없으면 기다려도 풀리지 않는 거절이다. */
+    private static boolean outOfCapacity(HttpClientErrorException ex) {
+        if (ex.getStatusCode().value() != FORBIDDEN) {
+            return false;
+        }
+        try {
+            Refusal refusal = ex.getResponseBodyAs(Refusal.class);
+            return refusal != null && CAPACITY_REASON.equals(refusal.reason());
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
 
