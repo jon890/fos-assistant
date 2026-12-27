@@ -22,10 +22,7 @@ import {
 import type { LoginChoice } from "@/lib/handoff-login-steps";
 import {
   EMPTY_LOGIN_FORM,
-  failLogin,
-  pressLogin,
   receiveCard,
-  type LoginPress,
   type LoginValues,
 } from "@/lib/login-form-state";
 import { useLoginShare, type LoginShared } from "./use-login-share";
@@ -72,7 +69,7 @@ export function useLoginCard(
     handoffId,
     shared,
   );
-  const { form, setValues, pressed, failed } = useLoginForm(state);
+  const { form, setValues, forgetCleared } = useLoginForm(state);
   const { values, site: valuesSite, cleared } = form;
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
@@ -107,7 +104,7 @@ export function useLoginCard(
     if (screenOpening.current) return;
     screenOpening.current = true;
     setFailure(null);
-    pressed("screen");
+    forgetCleared();
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
       screenOpening.current = false;
       if (!result.ok) {
@@ -116,7 +113,7 @@ export function useLoginCard(
       }
       latest.current.onScreen();
     });
-  }, [conversationId, handoffId, setFailure, pressed]);
+  }, [conversationId, handoffId, setFailure, forgetCleared]);
 
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
@@ -225,7 +222,7 @@ export function useLoginCard(
     };
     setSending(true);
     setFailure(null);
-    pressed("submit");
+    forgetCleared();
     // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
     if (state && state.notice !== "reenter")
       setPending({ working: pressedWorking(fields), providerName: null });
@@ -287,8 +284,7 @@ export function useLoginCard(
       setPending(next);
       if (next?.providerName) setPressedProvider(next.providerName);
     },
-    pressed,
-    failed,
+    forgetCleared,
     accept,
     bump,
   );
@@ -342,12 +338,12 @@ function useLoginForm(state: LoginCardState | null) {
       setForm((current) => ({ ...current, values: change(current.values) })),
     [],
   );
-  const pressed = useCallback(
-    (press: LoginPress) => setForm((current) => pressLogin(current, press)),
+  /** 사람이 카드에서 눌렀다. 비운 안내는 읽은 것으로 보고 지운다. */
+  const forgetCleared = useCallback(
+    () => setForm((current) => ({ ...current, cleared: null })),
     [],
   );
-  const failed = useCallback(() => setForm(failLogin), []);
-  return { form, setValues, pressed, failed };
+  return { form, setValues, forgetCleared };
 }
 
 /**
@@ -443,8 +439,7 @@ function useApprovalRequests(
   setSending: (sending: boolean) => void,
   setFailure: (failure: string | null) => void,
   setPending: (pending: Pending | null) => void,
-  pressed: (press: LoginPress) => void,
-  failed: () => void,
+  forgetCleared: () => void,
   accept: (next: LoginCardState, submitted: boolean) => void,
   bump: () => void,
 ) {
@@ -457,17 +452,14 @@ function useApprovalRequests(
     setSending(true);
     setFailure(null);
     setPending(pending);
-    pressed(step === "method" ? "provider" : "step");
+    forgetCleared();
     bump();
     const result = await callLoginStep(conversationId, handoffId, step, body);
     bump();
     setSending(false);
     setPending(null);
     if (result.ok) accept(result.state, true);
-    else {
-      failed();
-      setFailure(result.message);
-    }
+    else setFailure(result.message);
   }
   const step = state?.step;
   return {

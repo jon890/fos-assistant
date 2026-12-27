@@ -68,11 +68,8 @@ export type LoginApproval = {
   actions: LoginApprovalAction[];
 };
 
-/**
- * 내기 전에 카드의 사이트가 바뀌어 웹이 비운 값이다. 값은 두지 않는다. `kind` 는 비운 것이 비밀번호인지 그 밖의 칸(인증번호, 질문의 답)인지이고
- * `site` 는 그때 바뀐 사이트의 도메인이다.
- */
-export type ClearedValues = { kind: "password" | "input"; site: string };
+/** 내기 전에 카드의 사이트가 바뀌어 웹이 비운 것의 종류다. 값은 두지 않는다. `answer` 는 보안 질문이나 그림 글자의 답이다. */
+export type ClearedKind = "password" | "code" | "answer";
 
 /** 고른 간편 로그인으로 넘어간 계정 사이트다. 계정 로그인 칸을 보이는 동안만 있다. */
 export type LoginProvider = {
@@ -518,15 +515,16 @@ export function refusedText(state: LoginCardState): string | null {
 }
 
 /**
- * 내기 전에 카드의 사이트가 바뀌어 넣던 값을 비웠다는 안내다. `site` 는 지금 카드의 사이트다. 비운 뒤 원래 사이트로 돌아왔거나 또 옮겨 갔으면
- * `refusedText` 처럼 지금 사이트를 따로 말하고, 원래 사이트를 다른 사이트라고 하지 않는다.
+ * 내기 전에 카드의 사이트가 바뀌어 넣던 값을 비웠다는 안내다. `site` 는 지금 카드의 사이트다. 사람이 간편 로그인을 골라 바뀐 때도, 사이트가 스스로
+ * 바뀐 때도, 원래 사이트로 돌아온 때도 맞는 문장이다. 앞 사이트의 값을 여기에 넣으라는 말로 읽히지 않게 "다시" 라고 쓰지 않는다.
  */
-export function clearedText(cleared: ClearedValues, site: string): string {
-  const what = cleared.kind === "password" ? "비밀번호를" : "값을";
-  const why = `로그인 화면이 다른 사이트(${cleared.site})로 바뀌어 넣던 ${what} 비웠어요.`;
-  return cleared.site === site
-    ? `${why} ${site} 이 맞을 때만 다시 넣어 주세요.`
-    : `${why} 지금은 ${site} 화면이에요. 로그인하려던 곳이 ${site} 일 때만 다시 넣어 주세요.`;
+export function clearedText(kind: ClearedKind, site: string): string {
+  const moved = `로그인 화면이 ${site} 화면으로 바뀌어`;
+  if (kind === "password")
+    return `${moved} 넣던 비밀번호를 비웠어요. 여기에는 ${site} 의 비밀번호만 넣어 주세요.`;
+  if (kind === "code")
+    return `${moved} 넣던 인증번호를 비웠어요. ${site} 에서 새로 받은 번호만 넣어 주세요.`;
+  return `${moved} 넣던 답을 비웠어요. 지금 화면의 물음에만 답해 주세요.`;
 }
 
 /** 늦게 끝난 「다 했어요」 의 거절과 사이트가 까닭 없이 받지 않은 로그인의 안내다. 머리 띠의 단계 안내를 가리지 않게 칸 위에서만 쓴다. */

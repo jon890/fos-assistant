@@ -6,8 +6,6 @@ import {
 } from "../../src/lib/handoff-login.ts";
 import {
   EMPTY_LOGIN_FORM,
-  failLogin,
-  pressLogin,
   receiveCard,
   type LoginForm,
 } from "../../src/lib/login-form-state.ts";
@@ -33,66 +31,57 @@ const typed = (form: LoginForm): LoginForm => ({
 });
 const start = typed(receiveCard(EMPTY_LOGIN_FORM, card()));
 
-test("고른 간편 로그인으로 바뀐 때만 비운 까닭이 없고, 값은 고른 것과 상관없이 비운다", () => {
-  const chosen = receiveCard(
-    pressLogin(start, "provider"),
-    account("momo-id.net"),
-  );
-  assert.equal(chosen.cleared, null);
-  assert.deepEqual(chosen.values, { username: "me" });
-
-  const moved = receiveCard(start, account("momo-id.net"));
-  assert.deepEqual(moved.cleared, { kind: "password", site: "momo-id.net" });
-  assert.deepEqual(moved.values, { username: "me" });
+test("사이트가 바뀌면 아이디만 남기고 비우며, 계정 화면이든 다른 사이트든 비운 종류를 남긴다", () => {
+  for (const next of [account("momo-id.net"), card({ site: "example.net" })]) {
+    const moved = receiveCard(start, next);
+    assert.deepEqual(moved.values, { username: "me" });
+    assert.equal(moved.cleared, "password");
+  }
 });
 
-test("고른 기록은 칸이 있는 첫 카드, 누르지 못한 카드, 실패, 제출, 화면 열기에서 끝나고 칸 없는 카드와 승인 단추에서는 남는다", () => {
-  const choosing = pressLogin(start, "provider");
-  const waiting = card({ step: "HUMAN", fields: [] });
-  assert.equal(receiveCard(choosing, waiting).choosing, true);
-  assert.equal(pressLogin(choosing, "step").choosing, true);
+test("칸이 없거나 사이트를 모르는 카드는 바뀐 것으로 보지 않아 값을 남기고, 그 뒤 다른 사이트가 오면 비운다", () => {
+  for (const between of [
+    card({ step: "HUMAN", fields: [] }),
+    card({ site: "" }),
+  ]) {
+    const kept = receiveCard(start, between);
+    assert.equal(kept.values.password, "합성값");
+    assert.equal(kept.cleared, null);
+    assert.equal(receiveCard(kept, account("momo-id.net")).cleared, "password");
+  }
+});
+
+test("비운 종류는 새 카드가 묻는 칸으로 정하고, 넣던 값이 없거나 묻지 않는 칸이면 남기지 않는다", () => {
+  const values = { username: "me", password: "합성값", code: "482913" };
+  const moved = (fields: string[], change: object = {}) =>
+    receiveCard(
+      { ...start, values },
+      card({ site: "example.net", fields, ...change }),
+    ).cleared;
+  assert.equal(moved(["code"]), "code");
+  assert.equal(moved(["username", "password", "code"]), "password");
+  assert.equal(moved(["answer"]), null, "답은 넣지 않았다");
   assert.equal(
-    receiveCard(choosing, card({ site: "" })).choosing,
-    true,
-    "사이트를 모르는 카드는 아직 도착한 것이 아니다",
-  );
-  for (const [name, form] of [
-    ["같은 사이트", receiveCard(choosing, card())],
-    ["다른 사이트", receiveCard(choosing, card({ site: "example.net" }))],
-    ["계정 화면", receiveCard(choosing, account("momo-id.net"))],
-    [
-      "칸 없이 시작한 카드의 첫 계정 화면",
-      receiveCard(
-        pressLogin(
-          receiveCard(EMPTY_LOGIN_FORM, card({ fields: [] })),
-          "provider",
-        ),
-        account("momo-id.net"),
-      ),
-    ],
-    [
-      "누르지 못함",
-      receiveCard(choosing, card({ fields: [], unpressed: "모모" })),
-    ],
-    ["실패", failLogin(choosing)],
-    ["제출", pressLogin(choosing, "submit")],
-    ["화면 열기", pressLogin(choosing, "screen")],
-  ] as const)
-    assert.equal(form.choosing, false, name);
-  assert.equal(
-    pressLogin(start, "step").choosing,
-    false,
-    "승인 단추는 새로 고른 것이 아니다",
+    moved(["username", "password"], { step: "DONE", notice: "reenter" }),
+    null,
+    "저장할지 묻는 카드는 로그인이 끝났다",
   );
 });
 
-test("사이트가 연달아 바뀌면 앞 안내의 종류와 상관없이 마지막에 비운 까닭이 남는다", () => {
+test("사이트가 연달아 바뀌면 마지막에 비운 종류가 남고, 화면을 읽는 동안 남으며, 그 칸을 더 묻지 않으면 지운다", () => {
   const code = ["username", "password", "code"];
   const first = receiveCard(
     { ...start, values: { code: "482913" } },
     card({ site: "example.net", fields: code }),
   );
-  assert.deepEqual(first.cleared, { kind: "input", site: "example.net" });
+  assert.equal(first.cleared, "code");
   const second = receiveCard(typed(first), card({ site: "third.net" }));
-  assert.deepEqual(second.cleared, { kind: "password", site: "third.net" });
+  assert.equal(second.cleared, "password");
+  const reading = receiveCard(second, card({ step: "JUDGING", fields: [] }));
+  assert.equal(reading.cleared, "password");
+  const asked = receiveCard(
+    reading,
+    card({ site: "third.net", step: "CODE", fields: ["code"] }),
+  );
+  assert.equal(asked.cleared, null);
 });

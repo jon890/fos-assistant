@@ -454,7 +454,7 @@ function formText(
 ): FormText {
   const text = serverText(state, reenter);
   return cleared !== null && text?.tone !== "error"
-    ? { text: cleared, tone: "error" }
+    ? { text: cleared, tone: "info" }
     : text;
 }
 
@@ -588,14 +588,14 @@ function doneTitle(siteName: string, failed: boolean): string {
   return siteName ? `${siteName}에 로그인했어요` : "로그인했어요";
 }
 
-/** 휴대폰 입력창의 칸 위에 둘 오류 안내다. `formText` 의 오류만 둔다. */
+/** 휴대폰 입력창의 칸 위에 둘 안내다. `formText` 의 오류와, 웹이 넣던 값을 비운 까닭만 둔다. */
 function sheetNotice(
   state: LoginCardState | null,
   reenter: boolean,
   cleared: string | null,
-): string | null {
+): FormText {
   const text = formText(state, reenter, cleared);
-  return text?.tone === "error" ? text.text : null;
+  return text?.tone === "error" || text?.text === cleared ? text : null;
 }
 
 /** 끝난 줄 아래 한 줄로 보일 저장 안내다. 저장 결과가 없으면 없다. */
