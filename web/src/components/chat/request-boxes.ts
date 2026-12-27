@@ -131,19 +131,17 @@ export function requestBoxes({
 }
 
 /**
- * 도는 차례를 연 줄 바로 뒤의 자리다. 저장된 결과 메시지는 그 차례의 답 뒤에 놓이므로, 여기부터의 결과는 도는 답과 끼워 넣은 글을 상자에서
- * 떼어 내지 않는다. 차례의 답이 모두 저장됐으면 줄의 끝이다.
+ * 도는 차례를 연 줄 바로 뒤의 자리다. 저장된 결과 메시지는 그 차례의 답 뒤에 놓이므로, 여기부터의 결과는 도는 답과 기다림 줄, 끼워 넣은 글을
+ * 상자에서 떼어 내지 않는다. 로그인을 마치고 이어 가는 답은 차례를 여는 줄이 없고 첫 글이 오기 전에는 흐르는 줄도 없으므로, 앞 답이 저장됐는지로
+ * 가르지 않는다.
  */
 function runningFrom(visible: readonly VisibleTurn[]): number {
-  const opener = visible.findLastIndex(
-    ({ turn, interjected }) =>
-      !interjected && turn.role !== "ASSISTANT" && !isSteerTurn(turn),
+  return (
+    visible.findLastIndex(
+      ({ turn, interjected }) =>
+        !interjected && turn.role !== "ASSISTANT" && !isSteerTurn(turn),
+    ) + 1
   );
-  const rest = visible.slice(opener + 1).map(({ turn }) => turn);
-  const settled =
-    rest.some((turn) => turn.role === "ASSISTANT") &&
-    rest.every((turn) => typeof turn.id === "number");
-  return opener < 0 || settled ? visible.length : opener + 1;
 }
 
 /** 이 줄이 열린 상자를 이어 가는가. */

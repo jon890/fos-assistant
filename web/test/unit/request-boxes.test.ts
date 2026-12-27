@@ -316,6 +316,12 @@ test("답이 도는 동안 온 줄은 도는 답과 한 상자에 있고, 저장
         ],
         `${name}, 도는 중: ${middle.map(({ id }) => id).join(",")}`,
       );
+    // 첫 글이 오기 전이라 흐르는 답 줄이 없다. 기다림 줄과 로그인 카드가 이 상자에 있다
+    const waiting = boxesOf([...EARLIER, ...head, result], {
+      sending: true,
+      tail: true,
+    });
+    assert.equal(waiting.tail?.box, String(ids[0]), `${name}, 첫 글이 오기 전`);
     assert.deepEqual(
       grouped([...EARLIER, ...head, result, steer(22), answer(23, extra)]),
       [[1, 2], [...ids, 22, 23], [21]],
