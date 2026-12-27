@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.payment.application;
+package com.bifos.assistant.connector.payment.application.support;
 
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class OrderDoubts {
+public class OrderDoubts {
     /** 이번 주문인지 묻는 방법이다. 번호를 넣은 질문에 사용자가 카드에서 고른 답만 서버가 근거로 쓴다. */
     private static final String ASK_DOUBT = "이번 주문이 맞는지 ask_user 로 한 번 묻는다. 그 질문의 orderCheckId 에 %s 를 넣고 options 와 reason 은 뺀다. 내역에서 읽은 주문과 선택지는 서버가 질문에 적는다. "
         + "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. ";
@@ -36,7 +36,7 @@ class OrderDoubts {
         + "모두 다른 주문이라고 골랐으면 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 모르겠다고 골랐으면 새 카드를 열지 않고, 확인하지 못했으니 주문 내역을 직접 봐 달라고 알린다. "
         + "선택지를 고르지 않고 글로 답했으면 새 카드를 열지 않고 같은 orderCheckId 로 한 번 더 물어 고르게 한다. ask_user 의 답은 결제 승인이 아니다.";
     /** 주문 줄을 읽었는데 이번 주문인지 가릴 수 없을 때의 글이다. */
-    static final String MAYBE_ORDERED = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제하지 않는다. " + ASK_DOUBT + AFTER_DOUBT;
+    public static final String MAYBE_ORDERED = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제하지 않는다. " + ASK_DOUBT + AFTER_DOUBT;
     /** 그 뒤 화면을 다시 읽거나 일을 이어 가는데 사용자가 아직 고르지 않았을 때의 글이다. */
     static final String MAYBE_ORDERED_NEXT = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀고, 사용자가 카드에서 고른 답이 아직 없다. 결제 단추를 누르거나 화면을 넘기지 않는다. " + ASK_DOUBT + AFTER_DOUBT;
     static final String DOUBT_OTHER = "사용자가 내역의 주문은 다른 주문이라고 골랐다. 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 앞선 승인으로 결제하지 않는다.";
@@ -52,7 +52,7 @@ class OrderDoubts {
 
 
     /** 질문에 적을 주문을 붙인 확인이다. 질문 하나에 다 적지 못하면 그 사실을 남겨 새 승인 뒤에 내역을 다시 확인하게 한다. */
-    OrderCheck asked(OrderCheck check, List<PaymentOrderReport.Line> lines) {
+    public OrderCheck asked(OrderCheck check, List<PaymentOrderReport.Line> lines) {
         List<AskedOrder> asked = new ArrayList<>();
         for (var line : lines) {
             var next = new AskedOrder(key(line).orElse(null), shown(line));
@@ -67,7 +67,7 @@ class OrderDoubts {
 
 
     /** 줄을 다시 알아볼 표식이다. 주문 번호가 보이지 않으면 비어 있어, 다시 보여도 새 줄로 본다. */
-    static Optional<String> key(PaymentOrderReport.Line line) {
+    public static Optional<String> key(PaymentOrderReport.Line line) {
         return line.orderKey() == null || line.orderKey().isBlank() ? Optional.empty() : Optional.of(String.join("|", String.valueOf(line.source()), line.orderKey().strip(), String.valueOf(line.amountKrw()), String.valueOf(line.orderedAt()), String.valueOf(line.orderedOn())));
     }
 
@@ -82,13 +82,13 @@ class OrderDoubts {
 
 
     /** 이 일에서 사용자가 카드에서 다른 주문이라고 고른 줄이다. */
-    Set<String> otherOrders(Long subtaskId) {
+    public Set<String> otherOrders(Long subtaskId) {
         return otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).map(AskedOrder::key).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
 
     /** 읽은 주문을 질문에 다 적지 못한 채 다른 주문이라고 고른 선택들이다. 그 뒤의 질문에 모두 적어 답을 받았으면 비어 있다. 그 선택에서 확인해야 했던 화면은 새로 승인해도 다시 확인한다. */
-    List<LastChoice> unshown(Long subtaskId) {
+    public List<LastChoice> unshown(Long subtaskId) {
         List<LastChoice> left = new ArrayList<>();
         otherChoices(subtaskId).forEach(choice -> {
             if (!choice.orderCheck().partial()) {
@@ -102,13 +102,13 @@ class OrderDoubts {
 
 
     /** 사용자가 카드에서 다른 주문이라고 고른 선택들이다. 앞선 것부터 준다. */
-    Stream<LastChoice> otherChoices(Long subtaskId) {
+    public Stream<LastChoice> otherChoices(Long subtaskId) {
         return offers.doubts(subtaskId).stream().filter(choice -> asks.pickedDoubt(subtaskId, choice.orderCheck().lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent());
     }
 
 
     /** 이번 주문인지 애매해 승인을 거둔 뒤 비서가 다음에 할 일이다. 새 카드를 열었거나 애매하지 않았으면 비어 있다. */
-    Optional<String> next(Long subtaskId) {
+    public Optional<String> next(Long subtaskId) {
         return offers.doubtful(subtaskId).map(check -> next(subtaskId, check));
     }
 
@@ -123,7 +123,7 @@ class OrderDoubts {
 
 
     /** 사용자가 카드에서 다른 주문이라고 골랐을 때만 새 카드를 연다. 비서가 답을 읽어 다른 주문이라고 밝힌 것은 세지 않는다. */
-    Optional<String> refusal(Long subtaskId) {
+    public Optional<String> refusal(Long subtaskId) {
         return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent() ? Optional.empty()
             : Optional.of("새 카드를 만들지 않았다. " + next(subtaskId, check)));
     }

@@ -7,6 +7,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
 import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
+import com.bifos.assistant.connector.payment.application.support.OrderDoubts;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
