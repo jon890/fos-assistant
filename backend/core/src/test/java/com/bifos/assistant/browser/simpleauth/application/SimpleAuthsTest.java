@@ -47,6 +47,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.concurrent.ConcurrentHashMap;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -212,6 +213,47 @@ class SimpleAuthsTest {
         assertThat(state.fields()).extracting(SimpleAuthCardState.Field::kind).containsExactly("name", "rrn_back", "carrier");
         assertThat(state.fields()).filteredOn(SimpleAuthCardState.Field::secret).extracting(SimpleAuthCardState.Field::kind).containsExactly("rrn_back");
         assertThat(state.saved()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사용자가 대화에서 앱을 말했으면 저장한 본인 정보가 없어도 카드가 앱을 묻지 않고, 앱 없이 제출해도 말한 앱으로 요청한다. 빠지면 말한 앱과 다른 앱으로 요청이 간다")
+    void doesNotAskAppSaidInConversation() {
+        SimpleAuthPlan said = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), plan.apps().get(1));
+        when(screens.request(eq(browser(OWNER)), any(), eq(said), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
+
+        SimpleAuthCardState first = auths.view(browser(OWNER), key, SITE, said);
+        SimpleAuthCardState partial = auths.submit(browser(OWNER), key, SITE, said, STUCK, values("name", "가짜이름"), null, 40L);
+        SimpleAuthCardState sent = auths.submit(browser(OWNER), key, SITE, said, STUCK,
+            values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), null, 40L);
+
+        assertThat(first.apps()).as("처음 연 카드").isEmpty();
+        assertThat(first.fields()).hasSize(3);
+        assertThat(partial.apps()).as("일부만 넣어 다시 묻는 카드").isEmpty();
+        assertThat(sent.step()).isEqualTo(Step.APPROVAL);
+        verify(screens).request(eq(browser(OWNER)), any(), eq(said), eq("가짜패스"), any());
+    }
+
+
+    @Test
+    @DisplayName("말한 앱이 화면의 앱 목록에 없거나 앱을 말하지 않았으면 카드가 앱을 묻고, 앱 없이 제출하면 서버가 짐작해 고르지 않고 다시 묻는다")
+    void asksAppWhenSaidAppIsNotOnScreen() {
+        SimpleAuthPlan.Target absent = new SimpleAuthPlan.Target("sig-app-9", "없는패스");
+        SimpleAuthPlan elsewhere = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), absent);
+        SimpleAuthPlan noList = new SimpleAuthPlan(HOST, List.of(), plan.fields(), plan.submit(), absent);
+        // 받은 값은 제출이 끝나면 지워지므로 제출마다 새로 만든다
+        Supplier<SimpleAuthValues> withoutApp = () -> values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT");
+
+        for (SimpleAuthPlan each : List.of(elsewhere, plan)) {
+            UUID card = UUID.randomUUID();
+            assertThat(auths.view(browser(OWNER), card, SITE, each).apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+            SimpleAuthCardState again = auths.submit(browser(OWNER), card, SITE, each, STUCK, withoutApp.get(), null, 40L);
+            assertThat(again.step()).isEqualTo(Step.FORM);
+            assertThat(again.apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
+        }
+        assertThat(auths.submit(browser(OWNER), UUID.randomUUID(), SITE, noList, STUCK, withoutApp.get(), null, 40L).step()).as("앱 목록이 없는 화면").isEqualTo(Step.FORM);
+        verify(screens, never()).request(any(), any(), any(), any(), any());
     }
 
 

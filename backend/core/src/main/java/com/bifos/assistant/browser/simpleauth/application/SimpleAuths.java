@@ -150,7 +150,8 @@ public class SimpleAuths {
         private volatile Instant humanActivityAt;
         /** 저장값으로 채우지 못해 사람이 넣어야 하는 칸이다. null 이면 아직 꺼내 보지 않았다. */
         private Set<String> missing;
-        private boolean appMissing = true;
+        /** 앱을 카드가 물어야 하는가. 사용자가 대화에서 앱을 말했으면 묻지 않는다. */
+        private boolean appMissing;
         /** 저장한 본인 정보를 꺼내 채울 칸이 있는가. */
         private boolean savedSeen;
         private LoginTab tab;
@@ -191,6 +192,7 @@ public class SimpleAuths {
             this.userId = browserKey.userId();
             this.site = site;
             this.plan = plan;
+            this.appMissing = SimpleAuthAsks.said(plan).isEmpty();
             this.retainedAt = now;
         }
 
@@ -226,7 +228,7 @@ public class SimpleAuths {
         }
         Entry entry = entries.get(key);
         if (entry == null || !Objects.equals(entry.userId, browserKey.userId())) {
-            return SimpleAuthAsks.form(site, plan, null, true, identities.target(browserKey.userId(), site).isPresent(),
+            return SimpleAuthAsks.form(site, plan, null, SimpleAuthAsks.said(plan).isEmpty(), identities.target(browserKey.userId(), site).isPresent(),
                 identities.saving(browserKey.userId()), null);
         }
         if (!entry.lock.tryLock()) {
@@ -380,7 +382,7 @@ public class SimpleAuths {
                 tab.get().release().close();
                 identities.record(entry.userId, SavedLoginEvent.BLOCKED, SavedLoginReason.RATE_LIMITED);
                 entry.missing = null;
-                entry.appMissing = true;
+                entry.appMissing = SimpleAuthAsks.said(plan).isEmpty();
                 entry.savedSeen = false;
                 return state(entry);
             }
