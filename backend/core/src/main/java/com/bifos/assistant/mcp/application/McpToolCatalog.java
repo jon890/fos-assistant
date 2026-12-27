@@ -89,9 +89,9 @@ public class McpToolCatalog {
 
     /** 그 도구를 부를 수 있는 조건이다. 조건은 바뀌지 않으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
     public Set<McpToolRule> rulesOf(McpToolName name) {
-        Optional<McpToolDefinition> registered = registry.find(name);
+        Optional<Set<McpToolRule>> registered = registry.rulesOf(name);
         if (registered.isPresent()) {
-            return registered.get().rules();
+            return registered.get();
         }
         Map<McpToolName, Set<McpToolRule>> collected = rules;
         if (collected == null) {
