@@ -313,10 +313,13 @@ async function fetchWanted(
         continue;
       }
     }
-    if (
-      includeDetail &&
-      (Object.keys(detail).length === 0 || !isWantedActive(detail))
-    ) {
+    if (includeDetail && Object.keys(detail).length === 0) {
+      // 본문이 없으면 모집 여부를 판단하지 못한다. 직무가 달라 건너뛴 것과 구분한다.
+      failedCount++;
+      errors.push(`wanted detail ${pid}: 상세가 비어 있다`);
+      continue;
+    }
+    if (includeDetail && !isWantedActive(detail)) {
       skippedCount++;
       continue;
     }

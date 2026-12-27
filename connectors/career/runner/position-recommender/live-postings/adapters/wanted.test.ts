@@ -45,7 +45,10 @@ type ListPage =
   | { data: ReturnType<typeof listItem>[]; next: string | null }
   | { status: number };
 
-function installFetch(onList: (url: URL) => ListPage): string[] {
+function installFetch(
+  onList: (url: URL) => ListPage,
+  onDetail?: (id: number) => Record<string, unknown>,
+): string[] {
   const calls: string[] = [];
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const href = String(input);
@@ -54,6 +57,7 @@ function installFetch(onList: (url: URL) => ListPage): string[] {
     if (ua !== UA) throw new Error(`User-Agent ${ua}`);
     if (href.includes("/api/v4/jobs/")) {
       const id = Number(href.split("/").pop());
+      if (onDetail) return Response.json(onDetail(id));
       const title = id >= 900 ? "영업 매니저" : "백엔드 개발자";
       return Response.json(detailBody(title));
     }
@@ -248,6 +252,45 @@ test("앞 쪽이 다음을 알려 준 뒤 그 쪽이 비면 읽은 공고는 남
   });
   expect(result.errors?.join(" ")).toContain("offset=2");
   expect(result.errors?.join(" ")).toContain("0건");
+  expect(result.diagnostics.message).toContain("listed=2");
+});
+
+test("상세가 비면 실패로 세고 모집이 끝난 공고만 건너뛴다", async () => {
+  const calls = installFetch(
+    () => ({
+      data: [listItem(1), listItem(2)],
+      next: null,
+    }),
+    (id) => {
+      if (id === 1) return {};
+      return {
+        job: {
+          status: "closed",
+          position: "백엔드 개발자",
+          company: { name: "가온상점" },
+          detail: { intro: "가상 상점의 주문 서버를 만듭니다." },
+          employee_type_tags: [{ title: "정규직" }],
+          skill_tags: [],
+          category_tags: [{ title: "백엔드" }],
+          due_time: "",
+        },
+      };
+    },
+  );
+
+  const result = await collect(20);
+  expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
+    "https://www.wanted.co.kr/api/v4/jobs/1",
+    "https://www.wanted.co.kr/api/v4/jobs/2",
+  ]);
+  expect(result.postings).toEqual([]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 0,
+    skippedCount: 1,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("상세가 비어");
   expect(result.diagnostics.message).toContain("listed=2");
 });
 
