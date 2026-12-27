@@ -331,6 +331,27 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | 한 번에 받는 글의 최대(시제품) | 2만 자에서 잘리고 이어 읽음 | 1,914자 |
 | 새 줄과 사라진 줄, 표시가 없는 요소의 번호, 종류, 이름을 더한 답 하나(실제 Chromium) | 재지 않음 | 4,627자에서 5,661자 |
 
+#### 끼운 화면의 사실
+
+`screen.read` 에 `frames: true` 를 주면 서비스는 끼운 화면을 최상위 화면에 합치지 않고 화면마다 `page.frames` 에 따로 준다. 어느 화면을 비서에게 보이고 어느 요소를 누를지는 Control Plane 이 정한다(사용자 결정 2026-12-27). 코드는 `browser/service/page/frames.ts` 의 `readFrames` 다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `frame`, `parent` | 이 화면과 이 화면을 끼운 화면의 번호. 문서가 새로 열리거나 주소가 바뀌면 `frame` 이 달라진다. 최상위 화면이 끼웠으면 `parent` 가 없다 |
+| `url` | 화면의 주소 |
+| `visible` | 지금 보이는가. 확인하지 못했으면 없다 |
+| `read` | 읽었는가. 거짓이면 `page` 가 없다 |
+| `names` | 이름의 재료. 부모 문서가 붙인 이름과 바로 앞의 짧은 글이다. 칸 하나만 담은 화면은 칸의 이름이 부모에 있다 |
+| `page` | 최상위 화면의 `page` 에서 `url` 을 뺀 모양. 요소의 번호는 `f<frame>e<요소>` 이고, 입력 칸에는 이름의 재료(`names`: 딸린 글, 안내 글, `name`, `autocomplete`, `inputmode`), 고르기 칸과 라디오에는 `selected` 와 `checked` 가 있다. 요소는 화면마다 50개까지다 |
+
+- **읽는 범위**: 도메인, `https`, 이체, 인증, 키패드, 플러그인이 맡는 사이트인지를 보고 빼지 않는다. 보이는 화면을 20개까지 읽고, 넘는 화면은 `read: false` 로 주소만 준다.
+- **읽지 못하는 화면**: 등록 도메인이 다른 화면은 Chromium 이 다른 렌더러에 두어 최상위 화면의 CDP 세션으로 읽거나 누르지 못한다. `url` 과 `read: false` 만 주고 번호는 없다. `https` 화면이 끼운 `http` 화면은 Chromium 이 열지 않아 `url` 도 비어 있다.
+- **값**: 글자 칸의 값은 종류와 상관없이 주지 않고 `value_present` 로 있는지만 알린다.
+- **누르기**: `screen.act` 에도 `frames: true` 를 주면 `target.ref` 의 화면을 다시 읽어 문서와 주소, 요소의 번호, 종류, 이름, 켜짐 상태가 읽은 때와 같을 때만 다룬다. 비슷한 요소를 대신 찾지 않는다. 다르면 `page_changed` 나 `stopped: "changed"` 로 돌려준다. 이름이 같은 요소가 여럿이라 `target.rows` 를 줄 때는 단계의 대상이 든 화면들의 요소만 넣는다.
+- **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen`, `authentication_required` 는 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
+
+Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화면은 지금처럼 [합쳐 읽은 것](../assistant-login/design.md#화면-읽기)만 비서에게 보인다.
+
 #### 서비스 내부 계약
 
 비서는 화면 하나 설계의 읽기와 사진 도구를 그대로 부른다. 탭 목록은 서비스 내부 동작이며 탭 번호를 비서에게 내보내지 않는다. `BrowserCurrentScreen` 은 서비스가 정한 지금 화면의 번호와 주소를 CDP 로 남아 있는 호출에 넘긴다. 지금 화면을 고르는 규칙은 [화면 하나 설계의 지금 화면](../browser-single-screen/design.md#지금-화면)이 갖는다.
@@ -338,7 +359,7 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기)의 칸을 더한 것 | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince?, frames? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기), [끼운 화면의 사실](#끼운-화면의-사실)의 칸을 더한 것 | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
