@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.library.application;
+package com.bifos.assistant.skill.library.application.service;
 
 import com.bifos.assistant.skill.library.application.dto.SkillDetail;
 import com.bifos.assistant.skill.library.application.dto.SkillFileInfo;
@@ -10,10 +10,10 @@ import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.skill.library.application.dto.SkillsChanged;
 import com.bifos.assistant.skill.usage.application.SkillUsageQuery;
 import com.bifos.assistant.skill.usage.application.dto.SkillUsageSummary;
-import static com.bifos.assistant.skill.library.application.SkillInputRules.bundleOf;
-import static com.bifos.assistant.skill.library.application.SkillInputRules.requireFiles;
-import static com.bifos.assistant.skill.library.application.SkillInputRules.requireNoStoredSecretRequests;
-import static com.bifos.assistant.skill.library.application.SkillInputRules.requireSkillMd;
+import static com.bifos.assistant.skill.library.application.service.SkillInputRules.bundleOf;
+import static com.bifos.assistant.skill.library.application.service.SkillInputRules.requireFiles;
+import static com.bifos.assistant.skill.library.application.service.SkillInputRules.requireNoStoredSecretRequests;
+import static com.bifos.assistant.skill.library.application.service.SkillInputRules.requireSkillMd;
 import static com.bifos.assistant.skill.library.domain.SkillFile.utf8Bytes;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;

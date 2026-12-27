@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.library.application;
+package com.bifos.assistant.skill.library.application.service;
 
 import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
 import com.bifos.assistant.shared.error.ApiException;

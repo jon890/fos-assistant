@@ -90,6 +90,7 @@ import {
   withRootModel,
 } from "../../infra/local/local-stack.ts";
 import { fakePluginDeclarations } from "../../infra/local/stack/fake-plugins.ts";
+import { LOCK_POLL_MS } from "../../infra/local/stack/locks.ts";
 
 const item = (question: string, status: string, failures: string[] = []) => ({
   bundle: "local-x",
@@ -184,8 +185,6 @@ async function race(
   );
 }
 
-/** 잠금을 기다리는 쪽이 다시 보는 간격이다. local-stack.ts 의 LOCK_POLL_MS 와 같다. */
-const LOCK_POLL_MS = 2_000;
 const FAST_POLL_MS = 20;
 
 /**
