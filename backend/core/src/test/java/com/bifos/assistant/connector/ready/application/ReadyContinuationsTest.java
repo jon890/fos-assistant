@@ -115,6 +115,20 @@ class ReadyContinuationsTest {
 
 
     @Test
+    @DisplayName("이어 가기로 정한 답 뒤에 중지로 판단된 글이 있으면 알림 줄 없이 기다림을 끝내고 이어 가지 않는다")
+    void lateStopEndsWaiting() {
+        ConnectorAction action = waiting(ConnectorReadiness.USABLE);
+        when(runs.stoppedLate(7L, 40L, CLOSED)).thenReturn(true);
+
+        continuations.checkAll();
+
+        verify(handoffs).endWaiting(action, HandoffOutcome.MOVED_ON);
+        verify(handoffs, never()).endWaiting(action, HandoffOutcome.DONE);
+        verify(notices, never()).post(any(), any());
+    }
+
+
+    @Test
     @DisplayName("이어 간 실행이 실패하면 로그인이 아니라 그 서비스의 연결 뒤 일을 이어 가지 못했다고 알리게 한다")
     void failureNoticeNamesConnection() {
         waiting(ConnectorReadiness.USABLE);
@@ -126,14 +140,14 @@ class ReadyContinuationsTest {
 
 
     @Test
-    @DisplayName("부탁한 글은 카드를 다시 펼친 시각이 아니라 처음 만든 때부터 닫을 때까지 모은다")
+    @DisplayName("부탁한 글은 카드를 다시 펼친 시각이 아니라 처음 만든 때부터 모으고, 닫은 뒤에 온 글도 넣는다")
     void collectsRequestsSinceCardWasCreated() {
         ConnectorAction action = waiting(ConnectorReadiness.USABLE);
         when(action.createdAt()).thenReturn(CLOSED.minusSeconds(900));
 
         continuations.checkAll();
 
-        verify(runs).requests(5L, 7L, 40L, CLOSED.minusSeconds(900), CLOSED);
+        verify(runs).requests(5L, 7L, 40L, CLOSED.minusSeconds(900), null);
     }
 
 

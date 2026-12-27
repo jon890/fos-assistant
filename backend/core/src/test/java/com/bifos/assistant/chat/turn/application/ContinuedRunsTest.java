@@ -8,6 +8,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import java.time.Instant;
@@ -122,5 +123,23 @@ class ContinuedRunsTest {
         assertThat(requests(3L)).isEmpty();
         assertThat(requests(4L)).isEmpty();
         assertThat(requests(null)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비서가 받은 글 뒤의 마지막 글이 답이 끝난 뒤 중지로 판단된 글일 때만 늦은 중지다")
+    void findsLateStop() {
+        ChatMessage asked = said(41L, ROOM, CLOSED.plusSeconds(1), "그대로 이어서 해 줘");
+        ChatMessage stop = said(42L, ROOM, CLOSED.plusSeconds(2), "아니 됐어");
+        when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
+        ChatMessage again = said(43L, ROOM, CLOSED.plusSeconds(3), "아니다, 해 줘");
+
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(asked, stop), List.of(asked, stop, again), List.of(asked), List.of(stop), List.of());
+
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isTrue();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("뒤에 다시 쓴 글이 있다").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("중지 글이 없다").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("카드를 닫은 뒤 비서가 받은 글이 없다. 닫을 때 돌던 다른 답의 중지다").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isFalse();
     }
 }

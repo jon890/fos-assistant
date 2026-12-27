@@ -151,6 +151,12 @@ public class ReadyContinuations {
     }
 
 
+    /** 이어 가기로 정한 답 뒤에 사용자가 그만두라고 했는가. 답이 먼저 끝나 비서에게 가지 않은 중지 글이다. */
+    private boolean stoppedLate(ConnectorAction action) {
+        return runs.stoppedLate(action.userId(), action.conversationId(), action.handoff().closedAt());
+    }
+
+
     private boolean expired(ConnectorAction action) {
         return action.handoff().closedAt().plus(WAIT_LIMIT).isBefore(clock.instant());
     }
@@ -159,14 +165,16 @@ public class ReadyContinuations {
     /**
      * 대화의 차례를 잡은 뒤 기다림을 끝낸다. 그사이 비서가 기다리던 일을 안내받았으면({@link WaitingConnections}) 이미 끝나 있다.
      *
-     * <p>답을 받지 못한 사용자 글이 마지막 줄이면 이어 가지 않는다. 그 글이 부탁을 그만두게 했을 수 있고, 이어 간 답이 그 글 뒤에 저장되면 다시 시도도 막힌다. 다시 시도나 새 글의 답이
+     * <p>답을 받지 못한 사용자 글이 마지막 줄이거나 차례를 기다리면 이어 가지 않는다. 대화의 차례를 놓을 때 기다리던 글의 차례가 열린다. 그 글이 부탁을 그만두게 했을 수 있고, 이어 간 답이 그 글 뒤에 저장되면 다시 시도도 막힌다. 다시 시도나 새 글의 답이
      * 안내를 받을 때까지 두고, 한도가 지나면 실행하지 않고 알림 줄만 남긴다.
      *
      * @return 이어 가도 되면 참
      */
     private boolean endForResume(ConnectorAction action) {
         if (!chat.unanswered(action.conversationId())) {
-            return handoffs.endWaiting(action, HandoffOutcome.DONE);
+            // 대기 글을 먼저 보고 중지 글을 본다. 판단을 마친 중지 글은 대기 줄에서 빠지며 함께 행으로 남는다
+            HandoffOutcome outcome = stoppedLate(action) ? HandoffOutcome.MOVED_ON : HandoffOutcome.DONE;
+            return handoffs.endWaiting(action, outcome) && outcome == HandoffOutcome.DONE;
         }
         if (expired(action) && handoffs.endWaiting(action, HandoffOutcome.MOVED_ON)) {
             notices.post(action.conversationId(), ConnectedTexts.notAutomatic(titleOf(action)));
@@ -180,7 +188,7 @@ public class ReadyContinuations {
             .map(user -> new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role())).orElseThrow();
         try {
             continuation.resume(new LoginContinuationRequest(owner, action.conversationId(), action.originExecutionId(), ConnectedTexts.resume(action, siteNames.reference(action),
-                () -> runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), action.handoff().closedAt())),
+                () -> runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), null)),
                 () -> endForResume(action)).withFailedNotice(ConnectedTexts.notContinued(titleOf(action))));
         } catch (ApiException ex) {
             if (LATER.contains(ex.code())) {

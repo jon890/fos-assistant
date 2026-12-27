@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -47,7 +48,7 @@ public class ContinuedRuns {
      *
      * @param executionId 카드를 띄운 실행. 맡긴 실행이면 그 트리의 루트부터 본다
      * @param opened 카드를 처음 만든 시각. 다시 펼치면 넘긴 시각은 바뀌므로 그것을 주지 않는다. 다시 펼치게 한 부탁이 빠진다
-     * @param until 카드를 닫은 시각. 지금 닫는 중이면 null 이고 지금까지의 글을 모두 준다
+     * @param until 카드를 닫은 시각. 지금 닫는 중이거나 닫은 뒤의 글도 볼 때면 null 이고 지금까지의 글을 모두 준다
      */
     @Transactional(readOnly = true)
     public List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until) {
@@ -61,6 +62,18 @@ public class ContinuedRuns {
             .filter(message -> start.isEmpty() || !Objects.equals(message.id(), start.get().id()))
             .forEach(message -> requests.add(String.join("\n", message.typed())));
         return requests;
+    }
+
+
+    /**
+     * 그 시각 뒤에 비서가 받은 글이 있고, 사용자가 마지막으로 쓴 글이 답이 끝난 뒤에야 중지로 판단된 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
+     * 모른다.
+     */
+    @Transactional(readOnly = true)
+    public boolean stoppedLate(Long userId, Long conversationId, Instant since) {
+        List<ChatMessage> said = typed.since(userId, conversationId, since);
+        return !said.isEmpty() && said.getLast().steerState() == SteerState.ALREADY_DONE
+            && said.stream().anyMatch(message -> message.steerState() == null || !message.steerState().unsent());
     }
 
 
