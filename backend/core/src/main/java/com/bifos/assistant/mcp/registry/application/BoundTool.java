@@ -4,6 +4,7 @@ import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.instruction.domain.ToolInstructions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
@@ -14,6 +15,7 @@ import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -52,6 +54,12 @@ final class BoundTool<A extends Record> {
             fileDescription(current);
         }
         schema(current);
+    }
+
+
+    /** 부를 수 있는 조건이다. 글을 읽지 않는다. */
+    Set<McpToolRule> rules() {
+        return tool.rules();
     }
 
 

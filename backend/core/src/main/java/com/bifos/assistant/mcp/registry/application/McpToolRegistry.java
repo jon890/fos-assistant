@@ -15,6 +15,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
@@ -69,6 +70,16 @@ public class McpToolRegistry implements SmartInitializingSingleton {
     /** 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다. */
     public Optional<McpToolDefinition> find(McpToolName name) {
         return Optional.ofNullable(tools.get(name)).map(tool -> tool.definition(instructions.current())).filter(McpToolRegistry::given);
+    }
+
+
+    /**
+     * 그 도구를 부를 수 있는 조건이다. 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다.
+     *
+     * <p>지시문을 읽지 않는다. DB 를 읽지 못해 도구가 실패했을 때도 그 실패를 비서에게 알리는 데 쓴다.
+     */
+    public Optional<Set<McpToolRule>> rulesOf(McpToolName name) {
+        return Optional.ofNullable(tools.get(name)).map(BoundTool::rules).filter(rules -> !rules.contains(McpToolRule.OFF));
     }
 
 
