@@ -519,7 +519,7 @@ class McpDeliveredStartDoneTest {
     private ChatMessage cardMessage(Long originExecutionId) {
         String text = "결제를 마쳤어요. 이어서 해 주세요";
         return messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now()).withSentParts(new SentParts(List.of(
-            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId)))));
+            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId, null)))));
     }
 
 

@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.time.Instant;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -111,8 +110,6 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
     ConnectorPaymentContexts paymentContexts;
     @Autowired
     PurchaseOrderScreens screens;
-    @Autowired
-    UserBrowserRepository browsers;
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
     JsonNode checkout;
