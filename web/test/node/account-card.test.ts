@@ -68,7 +68,7 @@ const { useAccountCards } = loadMounted<{
     conversation: string | null,
     refresh: number,
     shown: ReadonlySet<number>,
-  ): { list: List; docked: ReactNode };
+  ): { list: List; docked: ReactNode; entry: object };
 }>("src/components/chat/use-account-cards.tsx", {
   // 이 문서의 select 에는 고를 줄의 목록이 없다
   "@/components/ui/native-select": {
@@ -86,6 +86,7 @@ const { useAccountEntry } = loadMounted<{
   useAccountEntry(
     conversation: string,
     handoffOpen: boolean,
+    accounts: object,
     onEntry: (target: object) => void,
   ): void;
 }>("src/components/chat/use-account-entry.ts", {
@@ -487,27 +488,49 @@ test("저장한 줄의 지우기는 확인 창을 거치고, 그사이 바뀐 �
   assert.equal(screen.buttons().length, 0);
 });
 
-test("계좌 카드의 알림으로 들어오면 넘기기가 진입 값을 처리한 뒤, 열린 넘기기가 없을 때만 답을 기다리는 가장 새 계좌 카드를 한 번 찾는다", async (t) => {
+test("계좌 카드의 알림으로 들어오면 카드를 새로 읽은 뒤 열린 카드가 있을 때만 한 번 찾고, 없거나 읽지 못했으면 나중에 카드가 떠도 찾지 않는다", async (t) => {
   const found: object[] = [];
   const onEntry = (target: object) => void found.push(target);
-  const Entry = ({ handoffOpen }: { handoffOpen: boolean }) => {
-    useAccountEntry(CONVERSATION, handoffOpen, onEntry);
+  const Entry = ({ handoffOpen = false }: { handoffOpen?: boolean }) => {
+    const { entry } = useAccountCards(CONVERSATION, 0, new Set());
+    useAccountEntry(CONVERSATION, handoffOpen, entry, onEntry);
     return null;
   };
-  const entry = (handoffOpen: boolean) => createElement(Entry, { handoffOpen });
-  for (const [value, handoffOpen, times] of [
-    [CONVERSATION, false, 1],
-    [CONVERSATION, true, 0],
-    [OTHER, false, 0],
+  const failed = () => refused("INTERNAL_ERROR", 500);
+  for (const [name, handoff, props, late, times] of [
+    ["늦게 온 목록에 열린 카드가 있다", CONVERSATION, {}, () => [card({})], 1],
+    ["열린 카드가 없다", CONVERSATION, {}, () => [card({ state: "DONE" })], 0],
+    ["목록을 읽지 못했다", CONVERSATION, {}, failed, 0],
+    [
+      "넘기기가 열려 있다",
+      CONVERSATION,
+      { handoffOpen: true },
+      () => [card({})],
+      0,
+    ],
+    ["다른 대화의 알림이다", OTHER, {}, () => [card({})], 0],
   ] as const) {
     found.length = 0;
-    search = `handoff=${value}`;
-    const screen = await mount(t, entry(handoffOpen));
-    assert.equal(found.length, 0);
+    // 대화를 보는 중에 알림을 누른다. 있던 목록에는 그 카드가 없다
+    let reply: () => unknown = () => [];
+    answerRequests(t, () => reply());
     search = "";
-    await screen.again(entry(handoffOpen));
-    await screen.again(entry(false));
-    assert.equal(found.length, times, value);
+    const screen = await mount(t, createElement(Entry, props));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    reply = () => held.then(late);
+    search = `handoff=${handoff}`;
+    await screen.again(createElement(Entry, props));
+    search = "";
+    await screen.again(createElement(Entry, props));
+    assert.equal(found.length, 0, name);
+    release();
+    await settle();
+    assert.equal(found.length, times, name);
+    reply = () => [card({})];
+    await setVisible(true);
+    await screen.again(createElement(Entry));
+    assert.equal(found.length, times, name);
   }
 
   const { screen } = await open(t, [

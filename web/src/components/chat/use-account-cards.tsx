@@ -28,13 +28,14 @@ export function useAccountCards(
 ) {
   /** 이 화면에서 답을 기다리는 것을 본 카드다. 답하거나 기한이 지나도 결과를 알리려고 맨 아래에 남긴다 */
   const [waited, setWaited] = useState<ReadonlySet<string>>(new Set());
+  const [answers, setAnswers] = useState({ count: 0, ok: false });
   const [dock] = useState(() => new CardDock());
   const { data, reload, update } = useCardRead({
     conversationId,
     refreshKey,
     read: readAccountCards,
     rereadOn: REREAD_ON,
-    onRead: (cards) =>
+    onRead: (cards) => {
       setWaited((before) => {
         const added = cards.filter(
           ({ cardId, state }) => state === "OPEN" && !before.has(cardId),
@@ -42,9 +43,13 @@ export function useAccountCards(
         return added.length === 0
           ? before
           : new Set([...before, ...added.map(({ cardId }) => cardId)]);
-      }),
-    nextReadIn: (received, before) =>
-      working(received ?? before) ? WORKING_REREAD_MS : null,
+      });
+    },
+    // 실패한 답까지 알려 주는 자리는 여기뿐이라 답을 받은 것도 여기서 센다
+    nextReadIn: (received, before) => {
+      setAnswers(({ count }) => ({ count: count + 1, ok: received !== null }));
+      return working(received ?? before) ? WORKING_REREAD_MS : null;
+    },
   });
   const cards = useExpired(data ?? []);
   const newest = cards.findLast(({ state }) => state === "OPEN");
@@ -59,6 +64,12 @@ export function useAccountCards(
   }
 
   return {
+    /** 알림 진입이 카드를 찾을지 정하는 데 쓴다 */
+    entry: {
+      answers: answers.count,
+      open: answers.ok && newest !== undefined,
+      reload,
+    },
     list: cardList(cards, shown, {
       answerOf: (card) => card.answerExecutionId,
       looseWhen: (card) =>

@@ -418,7 +418,12 @@ export function useConversationTodo({
     seekFlowTodo({ handoff: entrySeek });
     clearEntrySeek();
   }, [entrySeek, clearEntrySeek, seekFlowTodo]);
-  useAccountEntry(conversationId, handoffs.all.length > 0, seekFlowTodo);
+  useAccountEntry(
+    conversationId,
+    handoffs.all.length > 0,
+    accounts.entry,
+    seekFlowTodo,
+  );
   useFlowEntry({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.

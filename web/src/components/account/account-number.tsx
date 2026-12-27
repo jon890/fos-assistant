@@ -31,7 +31,7 @@ export function AccountNumber({
   /** 번호 전체를 받아 온다 */
   reveal(signal: AbortSignal): Promise<Response>;
   /** 번호를 받기 시작했다. 앞서 보인 까닭을 지운다 */
-  onStart?(): void;
+  onStart(): void;
   /** 번호를 받지 못했다. 계좌가 그사이 없어졌을 수 있어 까닭은 카드가 보인다 */
   onFailed(failure: AccountFailure): void;
 }) {
@@ -53,7 +53,7 @@ export function AccountNumber({
     const controller = new AbortController();
     pending.current = controller;
     setPhase("LOADING");
-    onStart?.();
+    onStart();
     setNotice(null);
     try {
       const response = await request(controller.signal);

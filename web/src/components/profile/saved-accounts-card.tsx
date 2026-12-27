@@ -176,6 +176,7 @@ export function SavedAccountsCard() {
                           locked={locked}
                           onEdit={() => openForm(account.id)}
                           onDelete={() => setDeleting(account)}
+                          onReveal={accounts.clearNotices}
                           onFailed={(failure) => void accounts.fail(failure)}
                         />
                       )}
@@ -243,6 +244,7 @@ function AccountRow({
   locked,
   onEdit,
   onDelete,
+  onReveal,
   onFailed,
 }: {
   account: SavedAccount;
@@ -250,6 +252,8 @@ function AccountRow({
   locked: boolean;
   onEdit(): void;
   onDelete(): void;
+  /** 번호를 받기 시작했다 */
+  onReveal(): void;
   onFailed(failure: AccountFailure): void;
 }) {
   return (
@@ -260,6 +264,7 @@ function AccountRow({
           name={account.nickname}
           last4={account.last4}
           reveal={(signal) => revealAccountNumber(account.id, signal)}
+          onStart={onReveal}
           onFailed={onFailed}
         />
         <Button
