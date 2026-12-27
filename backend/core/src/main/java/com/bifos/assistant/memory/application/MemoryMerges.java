@@ -2,7 +2,6 @@ package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.dto.UndoableMerge;
-import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Mark;
 import com.bifos.assistant.memory.domain.MemoryTopics;
@@ -73,9 +72,9 @@ public class MemoryMerges {
     private static final String KEY_SUFFIX = ":key";
     /** 확정해 지운 옛 문서의 마지막 버전 까닭에서 옛 key 의 지문 앞에 붙는 글이다. */
     private static final String OLD_KEY_INFIX = ":was:";
-    /** 되돌리기 시간이다. 대화의 지우기와 같다(설계 DECISION6). */
+    /** 되돌리기 시간이다. 대화의 지우기와 달리 그 뒤에 보낸 메시지로 끝나지 않는다(스펙 DECISION55). */
     static final Duration UNDO_WINDOW = Duration.ofHours(24);
-    /** 메시지 뒤 확정이 훑는 기록의 나이다. 더 오래된 기록은 시간 정리가 이미 확정했다. */
+    /** 시간 정리가 훑는 기록의 나이다. 더 오래된 기록은 앞선 정리가 이미 확정했다. */
     private static final Duration SCAN_WINDOW = UNDO_WINDOW.plusHours(1);
 
     private final MemoryRepository memories;
@@ -83,7 +82,6 @@ public class MemoryMerges {
     private final MemoryCaptureRepository captures;
     private final MemoryRevisionWriter revisionWriter;
     private final MemoryTexts texts;
-    private final LaterUserMessages laterMessages;
     private final TransactionTemplate transactions;
     private final MemoryExecutionReads executionReads;
     private final Clock clock;
@@ -186,18 +184,15 @@ public class MemoryMerges {
 
 
     /** 그 기록이 이 기능의 합치기인가. 옛 문서를 대신한 {@code CREATED} 이고 제안을 받아들인 기록이 아니다. */
-    static boolean isMerge(MemoryCapture capture) {
+    public static boolean isMerge(MemoryCapture capture) {
         return capture.kind() == MemoryCaptureKind.CREATED && !capture.replacedMemoryIds().isEmpty()
             && capture.previousStatus() != MemoryStatus.PROPOSED;
     }
 
 
-    /** 합치기 기록을 아직 되돌릴 수 있는가. 되돌리지 않았고 24시간 안이고 같은 대화에 그 뒤 사용자 메시지가 없다. */
+    /** 합치기 기록을 아직 되돌릴 수 있는가. 되돌리지 않았고 24시간 안이다. */
     public boolean undoable(MemoryCapture capture, Instant now) {
-        if (!isMerge(capture) || capture.undone() || capture.createdAt() == null || !now.isBefore(capture.createdAt().plus(UNDO_WINDOW))) {
-            return false;
-        }
-        return capture.conversationId() == null || !laterMessages.sentAfter(capture.userId(), capture.conversationId(), capture.createdAt());
+        return isMerge(capture) && !capture.undone() && capture.createdAt() != null && now.isBefore(capture.createdAt().plus(UNDO_WINDOW));
     }
 
 
@@ -206,27 +201,39 @@ public class MemoryMerges {
      * 세지 않고, 돌아올 옛 문서가 없으면 내지 않는다. {@code GET /api/v1/memories} 의 {@code merge} 칸이 쓴다.
      */
     public Map<Long, UndoableMerge> undoableMergesOf(CurrentUser user, Collection<Memory> rows) {
-        if (rows.isEmpty()) {
+        return undoableMergesOf(user, MemoryAccess.owner(), rows.stream().map(Memory::id).toList());
+    }
+
+
+    /** 번호로 찾는 {@link #undoableMergesOf(CurrentUser, Collection)} 다. 돌아올 옛 문서 가운데 그 실행이 받지 않는 것이 있으면 내지 않는다. */
+    public Map<Long, UndoableMerge> undoableMergesOf(CurrentUser user, MemoryAccess access, Collection<Long> ids) {
+        if (ids.isEmpty()) {
             return Map.of();
         }
         Instant now = clock.instant();
         Map<Long, MemoryCapture> latest = new HashMap<>();
-        captures.findByMemoryIdInAndUserIdAndKindAndUndoneAtIsNull(rows.stream().map(Memory::id).toList(), user.id(), MemoryCaptureKind.CREATED)
+        captures.findByMemoryIdInAndUserIdAndKindAndUndoneAtIsNull(ids, user.id(), MemoryCaptureKind.CREATED)
             .stream()
             .filter(capture -> undoable(capture, now))
             .forEach(capture -> latest.merge(capture.memoryId(), capture, (left, right) -> left.id() > right.id() ? left : right));
         Map<Long, UndoableMerge> found = new HashMap<>();
         latest.forEach((memoryId, capture) -> {
-            List<Memory> olds = memories.findAllById(capture.replacedMemoryIds()).stream()
-                .filter(old -> mergedInto(old).filter(memoryId::equals).isPresent())
-                .toList();
-            if (!olds.isEmpty()) {
+            List<Memory> olds = pendingOf(capture);
+            if (!olds.isEmpty() && olds.stream().allMatch(access::allows)) {
                 List<String> keys = olds.stream().map(Memory::documentKey).filter(Objects::nonNull).distinct().sorted()
                     .filter(key -> !keyInUse(user.id(), key)).toList();
                 found.put(memoryId, new UndoableMerge(capture.id(), olds.size(), capture.createdAt().plus(UNDO_WINDOW), keys));
             }
         });
         return found;
+    }
+
+
+    /** 그 합치기가 대기로 둔 옛 문서 가운데 아직 그 합치기의 대기인 것이다. 되돌리면 이 문서들이 돌아온다. */
+    public List<Memory> pendingOf(MemoryCapture capture) {
+        return memories.findAllById(capture.replacedMemoryIds()).stream()
+            .filter(old -> mergedInto(old).filter(capture.memoryId()::equals).isPresent())
+            .toList();
     }
 
 
@@ -311,18 +318,6 @@ public class MemoryMerges {
     }
 
 
-    /** 그 대화에서 그 사용자의 되돌리지 않은 합치기 가운데 되돌리기 시간이 끝난 것을 확정한다. */
-    void settleCaptured(Long userId, Long conversationId) {
-        Instant now = clock.instant();
-        captures.findByUserIdAndConversationIdAndKindInAndUndoneAtIsNullAndCreatedAtAfter(
-            userId, conversationId, Set.of(MemoryCaptureKind.CREATED), now.minus(SCAN_WINDOW))
-            .stream()
-            .filter(MemoryMerges::isMerge)
-            .filter(capture -> !undoable(capture, now))
-            .forEach(this::settleQuietly);
-    }
-
-
     /** 되돌리기 시간이 끝난 합치기를 모두 확정한다. 한 시간마다 도는 지우기 확정이 부른다. */
     int settleExpired() {
         Instant now = clock.instant();
@@ -393,7 +388,7 @@ public class MemoryMerges {
      * 대기 줄이 합쳐 들어간 문서를 지금 쓰는 중인 문서까지 따라간다. A 를 B 로, B 를 다른 key 의 C 로 합쳤으면 key 가 남은 B 에서 멈추지 않고 C 를 낸다.
      * 확정 때 본문을 고치는 {@link #relinkTargetOf} 는 B 의 key 로 옮겨 B 의 확정이 다시 옮기게 두지만, 풀이는 지금 읽을 문서가 필요하다.
      */
-    private Optional<Memory> liveTargetOf(Memory pending) {
+    public Optional<Memory> liveTargetOf(Memory pending) {
         Set<Long> seen = new HashSet<>(Set.of(pending.id()));
         Optional<Memory> target = mergedInto(pending).flatMap(memories::findById);
         while (target.isPresent() && !MemoryTopics.personal(target.get()) && mergedInto(target.get()).isPresent() && seen.add(target.get().id())) {

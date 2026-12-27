@@ -171,7 +171,7 @@ public class MemoryCaptureService {
 
     /**
      * 새 줄을 만들기 전에 지우기 대기와 거절한 같은 글을 정리한다. 대화에서 지운 글은 지우기를 확정하고, 예전에 거절한 글은 지운다. 사용자가 다시 기억해 달라고 한 글이
-     * 옛 지우기나 거절 때문에 남지 않는 일을 막는다(설계 DECISION17). 출처별로 지운 대기는 24시간 되돌리기를 지키려고 확정하지 않는다.
+     * 옛 지우기나 거절 때문에 남지 않는 일을 막는다(설계 DECISION17). 출처별로 지운 대기와 합치기 대기는 24시간 되돌리기를 지키려고 확정하지 않는다.
      */
     private void settle(CurrentUser user, List<Memory> unsettled) {
         for (Memory memory : unsettled) {

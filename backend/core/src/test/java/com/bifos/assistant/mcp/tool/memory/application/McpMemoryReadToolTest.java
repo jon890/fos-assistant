@@ -19,6 +19,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
+import com.bifos.assistant.memory.application.MemoryMerges;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.port.EmbeddingUnavailableException;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
@@ -196,7 +197,7 @@ class McpMemoryReadToolTest {
 
 
     private McpMemorySearchTool toolWith(QueryEmbedder embedder) {
-        return new McpMemorySearchTool(memories, embedder, new ServiceTimeProperties("Asia/Seoul"));
+        return new McpMemorySearchTool(memories, mock(MemoryMerges.class), embedder, new ServiceTimeProperties("Asia/Seoul"));
     }
 
 

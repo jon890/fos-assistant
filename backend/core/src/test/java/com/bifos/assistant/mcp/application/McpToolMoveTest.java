@@ -70,7 +70,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpToolMoveTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 처음부터 {@code McpTool} 로 만들어 옛 선언이 없는 도구다. */
-    private static final Set<McpToolName> BORN_NEW = Set.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD);
+    private static final Set<McpToolName> BORN_NEW = Set.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD,
+        McpToolName.MEMORY_UNDO);
 
 
     @Test
