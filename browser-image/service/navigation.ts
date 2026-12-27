@@ -1,4 +1,4 @@
-import type { CDPSession, Page } from "playwright-core";
+import type { CDPSession, Page, Response } from "playwright-core";
 import { guardSession } from "./connection.ts";
 import { DeadlineExceeded } from "./operations.ts";
 import { ScreenFailure } from "./sites.ts";
@@ -50,6 +50,45 @@ export async function cutStalled<T>(
         .catch(() => {});
       stopped();
     }
+    throw error;
+  }
+}
+
+/**
+ * 주소를 연다. 앞 화면이 낸 양식의 화면이 그 사이에 먼저 열리면 Playwright 는 기다리기를 그만두지만 이동은 살아 있다.
+ * 다시 열면 그 이동과 부딪히므로 남은 시간 동안 이어서 기다린다.
+ * 이동이 취소됐으면 접속하지 못했다고 하지 않는다. 파일 받기와 앞 화면의 제출이 이동을 취소한다.
+ *
+ * @param blocked 사이트 규칙이 이 이동을 막았는가. 막은 이동도 취소로 끝난다
+ */
+export async function gotoThrough(
+  page: Pick<Page, "goto" | "waitForNavigation">,
+  url: string,
+  options: { waitUntil: "commit"; timeout: number; signal: AbortSignal },
+  blocked: () => boolean,
+): Promise<Response | null> {
+  const until = performance.now() + options.timeout;
+  // 같은 문서 안에서 주소만 바뀐 것은 응답이 없다
+  const arrived = async (): Promise<Response> =>
+    (await page.waitForNavigation({
+      ...options,
+      timeout: Math.max(1, until - performance.now()),
+    })) ?? arrived();
+  try {
+    return await page.goto(url, options).catch((error: Error) => {
+      if (!error.message.includes("is interrupted by another navigation"))
+        throw error;
+      return arrived();
+    });
+  } catch (error) {
+    if (
+      !options.signal.aborted &&
+      !blocked() &&
+      /^page\.\w+: (net::ERR_ABORTED\b|Download is starting)/.test(
+        (error as Error).message,
+      )
+    )
+      throw new ScreenFailure("navigation_canceled");
     throw error;
   }
 }

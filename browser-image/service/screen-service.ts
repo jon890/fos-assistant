@@ -13,6 +13,7 @@ import { isTextPlace, type TextPage, TextPages } from "./text-pages.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import {
   cutStalled,
+  gotoThrough,
   guardedNavigationFailure,
   navigateDocument,
 } from "./navigation.ts";
@@ -662,6 +663,12 @@ export class ScreenService {
         const detach = () => void selected.drop();
         ended.addEventListener("abort", detach, { once: true });
         let redirected = false;
+        // 이번에 연 주소의 요청이다. 앞 화면이 낸 양식의 요청과 섞지 않는다
+        const own = { id: "", blocked: false };
+        // 요청에는 # 뒤가 없다
+        const asked = String(body.url).startsWith("http")
+          ? new URL(String(body.url)).href.split("#")[0]
+          : body.url;
         let guard: EntryGuard | null = null;
         const watching =
           caller !== "tool"
@@ -669,10 +676,16 @@ export class ScreenService {
             : fetchGuard(
                 selected.session,
                 () => windows.closeOpened(tab.id),
-                ({ url, body: post, top, redirectedRequestId }) => {
+                ({ url, body: post, top, requestId, redirectedRequestId }) => {
                   if (top && redirectedRequestId) redirected = true;
+                  if (top && !redirectedRequestId && url === asked)
+                    own.id = requestId;
+                  const mine =
+                    top && (redirectedRequestId ?? requestId) === own.id;
+                  if (mine) own.blocked = true;
                   if (post !== undefined || !readableAddress(url)) return false;
                   allowSite(url, rules(body));
+                  if (mine) own.blocked = false;
                   return true;
                 },
               );
@@ -683,10 +696,15 @@ export class ScreenService {
           await dialogs.race(
             navigateDocument(
               {
-                goto: (...args) =>
-                  go(tab.id, selected.session, signal, args[0], () => {
+                goto: (url, options) =>
+                  go(tab.id, selected.session, signal, url, () => {
                     begin();
-                    return selected.page.goto(...args);
+                    return gotoThrough(
+                      selected.page,
+                      url,
+                      options as Parameters<typeof gotoThrough>[2],
+                      () => own.blocked,
+                    );
                   }).catch((error: Error) => {
                     // 앞 화면의 제출 때문에 끊지 않고 남긴 이동은 뒤에 열릴 수 있다. 접속하지 못한 주소로 답하면 다시 열지 못하게 막힌다
                     if (

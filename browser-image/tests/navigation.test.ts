@@ -3,6 +3,7 @@ import test from "node:test";
 import { type CDPSession, errors, type Response } from "playwright-core";
 import {
   cutStalled,
+  gotoThrough,
   guardedNavigationFailure,
   navigateDocument,
 } from "../service/navigation.ts";
@@ -204,4 +205,65 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
     );
     assert.deepEqual(sent, blocked ? [] : ["Page.stopLoading"]);
   }
+});
+
+const aborted = (by = "goto") =>
+  new Error(`page.${by}: net::ERR_ABORTED at ${URL}`);
+/** 주소를 연 결과와 이어서 기다린 결과를 차례로 내는 화면이다. */
+function through(first: Error, ...later: (Response | Error | null)[]) {
+  const calls: string[] = [];
+  const page = {
+    goto: async () => {
+      calls.push("열기");
+      throw first;
+    },
+    waitForNavigation: async () => {
+      calls.push("기다리기");
+      const next = later.shift();
+      if (next instanceof Error) throw next;
+      return next!;
+    },
+  };
+  const run = (signal = new AbortController().signal, blocked = false) =>
+    gotoThrough(
+      page,
+      URL,
+      { waitUntil: "commit", timeout: 1000, signal },
+      () => blocked,
+    );
+  return { run, calls };
+}
+const interrupted = new Error(
+  `page.goto: Navigation to "${URL}" is interrupted by another navigation to "${URL}sent"`,
+);
+
+test("앞 화면의 제출이 먼저 열려 기다림이 끊기면 다시 열지 않고 요청한 주소가 열리기를 이어서 기다린다", async () => {
+  const response = { status: () => 200 } as Response;
+  // null 은 먼저 열린 화면이 문서는 두고 주소만 바꾼 것이다
+  const { run, calls } = through(interrupted, null, response);
+  assert.equal(await run(), response);
+  assert.deepEqual(calls, ["열기", "기다리기", "기다리기"]);
+});
+
+test("취소된 이동과 파일 받기는 다시 열지 않고, 접속하지 못했다가 아니라 이동이 취소됐다고 알린다", async () => {
+  for (const { run, calls } of [
+    through(aborted()),
+    through(new Error("page.goto: Download is starting")),
+    through(interrupted, aborted("waitForNavigation")),
+  ]) {
+    await assert.rejects(run(), { code: "navigation_canceled" });
+    assert.equal(calls.filter((each) => each === "열기").length, 1);
+  }
+});
+
+test("사이트 규칙이 막은 이동과 마감에 끊긴 이동은 취소됐다고 알리지 않고 원래 오류를 돌려준다", async () => {
+  const error = aborted();
+  await assert.rejects(
+    through(error).run(undefined, true),
+    (each) => each === error,
+  );
+  await assert.rejects(
+    through(error).run(AbortSignal.abort()),
+    (each) => each === error,
+  );
 });

@@ -8,6 +8,7 @@ import type { CDPSession } from "playwright-core";
 import { type ElementCommand, playwrightDriver } from "../service/acts.ts";
 import { BrowserConnection, guardSession } from "../service/connection.ts";
 import { fetchGuard, type NavigationRequest } from "../service/entry.ts";
+import { gotoThrough } from "../service/navigation.ts";
 import { submittableAddress } from "../service/page-address.ts";
 import { paymentNavigation } from "../service/payment-navigation.ts";
 import { screenRows } from "../service/targets.ts";
@@ -919,5 +920,57 @@ test(
       await until(async () => (await tools.read()).answer.ok, 10_000, name);
       await screen.close();
     }
+  },
+);
+
+test(
+  "실제 Chromium 에서 주소를 여는 동안 앞 화면이 낸 양식의 화면이 먼저 열려도, 양식과 주소를 다시 보내지 않고 요청한 주소를 연다",
+  live,
+  async (t) => {
+    const { page, session, site } = await attach(t);
+    // 응답은 왔지만 떠나는 화면이 바빠 아직 바뀌지 못한 때에 다른 주소를 연다
+    site.pages.set(
+      "/form",
+      `<form method="post" action="/sent"><button>보내기</button></form><script>setTimeout(()=>{document.forms[0].submit();setTimeout(()=>{const end=Date.now()+1500;while(Date.now()<end);},20)},300)</script>`,
+    );
+    site.pages.set("/sent", "<p>보냈습니다</p>");
+    site.delays.set("/sent", 200);
+    site.pages.set("/wanted", "<p>찾던 화면</p>");
+    await page.goto(SHOP + "form");
+    await until(async () => site.requests.includes("POST /sent"));
+    await pause(500);
+    const opened: string[] = [];
+    page.on("framenavigated", (frame) => opened.push(frame.url()));
+    const { signal } = new AbortController();
+    const response = await gotoThrough(
+      page,
+      SHOP + "wanted",
+      { waitUntil: "commit", timeout: 10_000, signal },
+      () => false,
+    );
+    assert.equal(response?.url(), SHOP + "wanted");
+    assert.deepEqual(opened, [SHOP + "sent", SHOP + "wanted"]);
+    const sent = site.requests.filter((each) => /sent|wanted/.test(each));
+    assert.deepEqual(sent, ["POST /sent", "GET /wanted"]);
+    await session.detach();
+  },
+);
+
+test(
+  "실제 Chromium 에서 파일을 받는 주소는 다시 열지 않고, 접속하지 못했다가 아니라 이동이 취소됐다고 알린다",
+  live,
+  async (t) => {
+    const { live: site, go, texts, fresh } = await desk(t);
+    await fresh();
+    assert.equal((await go("")).answer.ok, true);
+    site.attachments.set("/statement", {
+      name: "명세서.txt",
+      body: Buffer.from("합성 파일"),
+    });
+    const { answer } = await go("statement");
+    assert.equal(answer.code, "navigation_canceled", JSON.stringify(answer));
+    assert.match(await texts(), /기본 화면/);
+    const asked = site.requests.filter((each) => each.endsWith("/statement"));
+    assert.deepEqual(asked, ["GET /statement"]);
   },
 );
