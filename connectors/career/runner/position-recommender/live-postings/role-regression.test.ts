@@ -372,6 +372,11 @@ for (const category of [
   "Software Engineering",
   "Data/AI",
   "SRE",
+  "IT개발",
+  "웹 개발자",
+  "SW 개발",
+  "Web Development",
+  "AI 연구",
 ]) {
   test(`직무 분류 "${category}" 만으로 공통 직무 필터를 통과한다`, () => {
     expect(policy.evaluate(posting({ ...plain, category }), now)).toEqual({
@@ -392,6 +397,10 @@ for (const category of [
   "상품기획",
   "식품 품질",
   "상품개발",
+  "인재개발",
+  "식품연구",
+  "Product Development",
+  "Market Research",
   "사업개발",
   "Business Development",
   "마케팅 플랫폼",

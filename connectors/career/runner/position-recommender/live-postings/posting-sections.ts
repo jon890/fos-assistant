@@ -55,7 +55,7 @@ const HEADINGS: readonly [SectionKind, RegExp][] = [
  * "(c)" 는 글자 번호로도 쓰므로 연도나 copyright 가 이어질 때만 저작권 표시로 본다.
  */
 const PAGE_FOOTER =
-  /^(?:copyright\b|©|ⓒ|\(c\)\s*(?:copyright\b|(?:19|20)\d{2}(?!\d|\s*년)))|^사업자\s*등록\s*번호|all\s+rights\s+reserved/i;
+  /^(?:copyright\b|©|ⓒ|\(c\)\s*(?:copyright\b|(?:19|20)\d{2}(?![\d\p{L}]|\s*년)))|^사업자\s*등록\s*번호|all\s+rights\s+reserved/iu;
 /** 화면 단추의 이름으로만 된 줄이다. */
 const BUTTONS =
   /^(?:(?:관심\s*공고(?:\s*등록)?|공유(?:하기)?|(?:입사\s*)?지원하기|스크랩|인쇄(?:하기)?|닫기|목록(?:으로|보기)?|이전|다음|로그인|맨\s*위로|top|버튼)\s*)+$/i;
