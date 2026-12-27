@@ -19,7 +19,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
 import java.util.ArrayList;
 import java.util.List;
