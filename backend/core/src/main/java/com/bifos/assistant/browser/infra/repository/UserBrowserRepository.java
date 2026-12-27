@@ -17,7 +17,7 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>,
 
     /** 그 사람의 첫 자리다. 자리를 나누기 전부터 쓰던 브라우저다. */
     default Optional<UserBrowser> findByUserId(Long userId) {
-        return findByUserIdAndSeatNo(userId, 1);
+        return findByUserIdAndSeatNo(userId, UserBrowser.FIRST_SEAT);
     }
 
 

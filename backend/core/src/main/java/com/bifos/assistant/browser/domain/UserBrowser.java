@@ -25,11 +25,13 @@ import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
 
 /**
- * 사용자 한 사람의 브라우저 한 줄이다.
+ * 사용자의 브라우저 하나가 한 줄이다. 한 사람의 브라우저는 자리 번호로 구별한다.
  *
  * <p>상태 전이는 {@code docs/features/browser/user-browser/flow.md} 의 「상태 전이」 가 갖는다. 쿠키와 저장소, 열린 주소는 이 줄에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
  *
- * <p>한 줄이 일에 배정하는 자리 하나다. {@code work_key} 가 있으면 그 일이 쓰는 중이고, 없으면 빈 자리다. 배정과 반환은 {@code BrowserSeats} 만 한다.
+ * <p>한 줄이 일에 배정하는 자리 하나다. 도는 동안 어느 일이 어느 자리를 쓰는지는 메모리의 차례 줄이 갖고, {@code work_key} 는 서버가 다시 뜰 때만 읽는다.
+ *
+ * <p>사람이 쥔 화면은 열린 넘기기 카드에서 읽고(일마다 브라우저 스펙 DECISION5), 비서의 조작 스위치는 {@code app_user.browser_agent_off_at} 이다.
  *
  * <p>전이는 {@link Version} 의 낙관적 잠금으로 하나씩만 일어난다. 허용하지 않는 전이는 {@link ErrorCode#BROWSER_BUSY} 다.
  */
@@ -46,6 +48,9 @@ public class UserBrowser extends CreatedAtEntity {
 
     /** {@code last_active_at} 을 다시 쓰기까지의 최소 간격이다. 화면 입력마다 줄을 고치지 않게 한다. */
     public static final Duration TOUCH_INTERVAL = Duration.ofMinutes(1);
+
+    /** 자리를 나누기 전부터 쓰던 브라우저의 자리다. */
+    public static final int FIRST_SEAT = 1;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -123,7 +128,7 @@ public class UserBrowser extends CreatedAtEntity {
 
     /** 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
     public static UserBrowser create(Long userId, String profileKey, Instant now) {
-        return seat(userId, 1, profileKey, now);
+        return seat(userId, FIRST_SEAT, profileKey, now);
     }
 
 
