@@ -100,7 +100,8 @@ public class PaymentOrderJudge {
 
 
     /**
-     * 판정 모델에게 한 번 묻는다. 실패하면 애매다.
+     * 판정 모델에게 묻는다. 시간 안에 답을 받지 못하면 같은 입력으로 한 번 더 묻고, 그래도 받지 못하면 애매다. 애매면 결제됐는지 모르는 채 닫혀 사람이 내역을 직접 봐야 하므로, 잠깐
+     * 늦은 것으로 그렇게 끝내지 않으려는 것이다. 받은 답이 모르겠다이거나 모양이 틀렸으면 다시 묻지 않는다. 한 번이 20초를 넘지 않아 두 번 물어도 보고 도구의 제한 시간 안이다.
      *
      * @param executionId 그 보고를 한 실행. 그 실행의 에이전트 profile 로 판단하고 사용자 한도의 자식 자리로 센다
      * @param expected {@link PaymentOrderMatch#expected} 가 만든 기대값
@@ -114,8 +115,11 @@ public class PaymentOrderJudge {
                 log.warn("결제 내역 판정 실패: failure=too_large");
                 return PaymentOrderVerdict.unsure();
             }
-            verdict = runs.run(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get())).map(PaymentOrderJudge::parse)
-                .orElseGet(PaymentOrderVerdict::unsure);
+            var run = new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get());
+            verdict = runs.run(run).or(() -> {
+                log.info("결제 내역 판정의 답을 받지 못해 한 번 더 묻는다 executionId={}", executionId);
+                return runs.run(run);
+            }).map(PaymentOrderJudge::parse).orElseGet(PaymentOrderVerdict::unsure);
         } catch (RuntimeException ex) {
             // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
             log.warn("결제 내역 판정 실패: failure={}", ex.getClass().getSimpleName());
