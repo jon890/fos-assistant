@@ -44,8 +44,10 @@ type Box = {
   key: string;
   /** 상자 안 메시지의 번호다. 답장이 이 상자를 가리키는지 본다 */
   ids: Set<number>;
-  /** 예약 작업이 연 상자다. 그 지시와 답이 들어온다 */
+  /** 예약 작업이 연 상자다. 그 답이 들어온다 */
   scheduled: boolean;
+  /** 예약 작업의 시작 알림까지만 왔다. 이어 저장된 사용자 줄 하나는 내 말이 아니라 그 지시다 */
+  awaitsInstruction: boolean;
   /** 결과 메시지처럼 혼자 서는 상자다. 내가 그 상자의 메시지에 답장할 때만 이어진다 */
   alone: boolean;
 };
@@ -83,6 +85,7 @@ export function requestBoxes({
         key,
         ids: new Set(),
         scheduled: false,
+        awaitsInstruction: false,
         alone: false,
         ...kind,
       });
@@ -94,7 +97,7 @@ export function requestBoxes({
     return place;
   };
   const running = sending ? runningFrom(visible) : visible.length;
-  const lines = visible.map(({ turn }, index) => {
+  const lines = visible.map(({ turn, interjected }, index) => {
     const open = gapAfter.has(index - 1) ? undefined : boxes.at(-1);
     const alone = stands(turn) && index < running;
     const place = put(
@@ -105,6 +108,8 @@ export function requestBoxes({
     );
     const box = boxes[boxes.length - 1];
     if (typeof turn.id === "number") box.ids.add(turn.id);
+    // 끼어든 알림 줄은 시작 알림과 지시 사이를 끊지 않는다
+    if (!interjected) box.awaitsInstruction = opensSchedule(turn);
     if (turn.role === "USER") box.alone = false;
     return place;
   });
@@ -125,21 +130,29 @@ export function requestBoxes({
   };
 }
 
-/** 아직 저장된 답이 없는 마지막 부탁 바로 뒤의 자리다. 저장된 답이 있으면 줄의 끝이다 */
+/**
+ * 도는 차례를 연 줄 바로 뒤의 자리다. 저장된 결과 메시지는 그 차례의 답 뒤에 놓이므로, 여기부터의 결과는 도는 답과 끼워 넣은 글을 상자에서
+ * 떼어 내지 않는다. 차례의 답이 모두 저장됐으면 줄의 끝이다.
+ */
 function runningFrom(visible: readonly VisibleTurn[]): number {
-  const asked = visible.findLastIndex(({ turn }) => turn.role === "USER");
-  const answered = visible
-    .slice(asked + 1)
-    .some(
-      ({ turn }) => turn.role === "ASSISTANT" && typeof turn.id === "number",
-    );
-  return asked < 0 || answered ? visible.length : asked + 1;
+  const opener = visible.findLastIndex(
+    ({ turn, interjected }) =>
+      !interjected && turn.role !== "ASSISTANT" && !isSteerTurn(turn),
+  );
+  const rest = visible.slice(opener + 1).map(({ turn }) => turn);
+  const settled =
+    rest.some((turn) => turn.role === "ASSISTANT") &&
+    rest.every((turn) => typeof turn.id === "number");
+  return opener < 0 || settled ? visible.length : opener + 1;
 }
 
 /** 이 줄이 열린 상자를 이어 가는가. */
 function joinsBox(open: Box, turn: Turn): boolean {
-  if (turn.role === "USER")
-    return isSteerTurn(turn) || open.scheduled || followsBox(open, turn);
+  if (turn.role === "USER") {
+    // 이 창이 방금 띄운 줄(임시 번호)은 예약 작업의 지시가 아니다
+    if (open.awaitsInstruction && typeof turn.id === "number") return true;
+    return isSteerTurn(turn) ? !open.alone : followsBox(open, turn);
+  }
   if (opensSchedule(turn)) return false;
   // 예약 작업의 답은 그 예약이 연 상자에만 들어간다
   if (isScheduledAnswer(turn) && !open.scheduled) return false;
@@ -153,8 +166,9 @@ function joinsBox(open: Box, turn: Turn): boolean {
 function followsBox(open: Box, turn: Turn): boolean {
   return sentBubbles(turn).every(
     (bubble) =>
-      bubble.card === true ||
-      bubble.line === "CARRIED_OVER" ||
+      // 결과 메시지의 상자는 가리킨 글만 잇는다. 카드와 넘어온 글은 그 앞 부탁의 것이다
+      (!open.alone &&
+        (bubble.card === true || bubble.line === "CARRIED_OVER")) ||
       pointsInto(open, bubble.replyMessageId ?? turn.reply?.messageId),
   );
 }

@@ -238,3 +238,112 @@ test("상자의 시각은 차례가 열린 때가 아니라 보낸 때이고, �
     "2025년 12월 27일 18:20",
   );
 });
+
+/*
+ * 글의 종류와 때를 곱한 표다. 앞 상자는 1과 2, 지금 상자는 11부터다. 값은 그 줄이 지금 상자를 잇는지다. 그때 올 수 없는 줄은 null 이다.
+ * 답이 도는 동안에는 끼워 넣은 글과 결과만 줄로 오고, 나머지 글은 대기 말풍선이었다가 답이 끝난 뒤 저장된다.
+ */
+const KINDS = {
+  "새 글": () => ask(21),
+  "끼워 넣은 글": () => ask(21, { steer: { state: "DELIVERED", child: null } }),
+  "카드 단추가 만든 글": () =>
+    ask(21, { parts: [part("부탁 21", { card: true })] }),
+  "이 상자에 한 답장": () => ask(21, { reply: reply(13) }),
+  "앞 상자에 한 답장": () => ask(21, { reply: reply(2) }),
+  "예약 작업": () => turn(21, "SYSTEM", "예약 작업 「뉴스」 을 시작했어요"),
+  "결과 메시지": () => turn(21, "SYSTEM", RESULT),
+};
+const START = turn(11, "SYSTEM", "예약 작업 「브리핑」 을 시작했어요");
+const EARLIER = [ask(1), answer(2)];
+const RUN = { taskRunId: "run" };
+const SAVED_TIMES: Record<string, { now: Turn[]; joins: boolean[] }> = {
+  "내 부탁의 답이 끝난 뒤": {
+    now: [ask(12), answer(13)],
+    joins: [false, true, true, true, false, false, false],
+  },
+  "예약 답이 끝난 뒤": {
+    now: [START, ask(12), answer(13, RUN)],
+    joins: [false, true, true, true, false, false, false],
+  },
+  "결과 메시지 뒤": {
+    now: [turn(13, "SYSTEM", RESULT)],
+    joins: [false, false, false, true, false, false, false],
+  },
+};
+
+test("보낸 글의 종류와 때마다 지금 상자를 잇는지가 표와 같다", () => {
+  for (const [time, { now, joins }] of Object.entries(SAVED_TIMES))
+    Object.entries(KINDS).forEach(([kind, line], index) => {
+      const { ids, lines } = boxesOf([...EARLIER, ...now, line()]);
+      const own = lines[ids.indexOf(13)].box;
+      // 끼워 넣은 글은 그 차례의 답 옆에 놓이므로 번호로 찾는다
+      assert.equal(
+        lines[ids.indexOf(21)].box === own,
+        joins[index],
+        `${time}: ${kind}`,
+      );
+    });
+});
+
+test("답이 도는 동안 온 줄은 도는 답과 한 상자에 있고, 저장된 뒤에도 끼워 넣은 글과 답은 그 상자에 남는다", () => {
+  const result = KINDS["결과 메시지"]();
+  const steer = (id: Turn["id"]) => ({ ...KINDS["끼워 넣은 글"](), id });
+  const live = turn("assistant-1", "ASSISTANT", "답");
+  const openers: Record<string, { head: Turn[]; extra?: Partial<Turn> }> = {
+    "내 부탁": { head: [ask(12)] },
+    "예약 작업": { head: [START, ask(12)], extra: RUN },
+    "맡긴 일의 결과로 연 차례": {
+      head: [ask(12), answer(13), turn(14, "SYSTEM", "맡긴 일이 끝났어요")],
+    },
+    "이어 간 답": {
+      head: [ask(12), answer(13)],
+      extra: { continuesMessageId: 13 },
+    },
+  };
+  for (const [name, { head, extra }] of Object.entries(openers)) {
+    const ids = head.map(({ id }) => id);
+    for (const middle of [
+      [],
+      [result],
+      [steer("steer-22")],
+      [result, steer("steer-22")],
+    ])
+      assert.deepEqual(
+        grouped([...EARLIER, ...head, ...middle, live], { sending: true }),
+        [
+          [1, 2],
+          [...ids, ...middle.map(({ id }) => id), live.id],
+        ],
+        `${name}, 도는 중: ${middle.map(({ id }) => id).join(",")}`,
+      );
+    assert.deepEqual(
+      grouped([...EARLIER, ...head, result, steer(22), answer(23, extra)]),
+      [[1, 2], [...ids, 22, 23], [21]],
+      `${name}, 저장된 뒤`,
+    );
+  }
+});
+
+test("답이 도는 중 보낸 글은 이 상자에 한 답장일 때만 상자를 잇고, 예약 작업 바로 뒤에 띄운 내 글은 지시로 보지 않는다", () => {
+  const createdAt = "2026-12-27T09:30:00Z";
+  for (const head of [
+    [ask(12), answer(13)],
+    [START, ask(12), answer(13, RUN)],
+  ])
+    for (const [replyMessageId, joins] of [
+      [undefined, false],
+      [13, true],
+      [2, false],
+    ] as const) {
+      const { queued, tail } = boxesOf([...EARLIER, ...head], {
+        sending: true,
+        tail: true,
+        queued: [{ createdAt, replyMessageId }],
+      });
+      assert.equal(queued?.box === tail?.box, joins, String(replyMessageId));
+    }
+  assert.deepEqual(grouped([START, turn("pending-1", "USER", "내 글")]), [
+    [11],
+    ["pending-1"],
+  ]);
+});
