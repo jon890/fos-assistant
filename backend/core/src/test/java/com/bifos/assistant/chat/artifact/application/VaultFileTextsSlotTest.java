@@ -11,7 +11,7 @@ import com.bifos.assistant.chat.artifact.application.dto.VaultFileText;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultBodies;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultMeta;
-import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;

@@ -3,8 +3,6 @@ package com.bifos.assistant.mcp.tool.report.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportArguments;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportFailure;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportResult;
@@ -13,6 +11,8 @@ import com.bifos.assistant.orchestration.subtask.application.dto.ReportOutcome;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import org.springframework.stereotype.Component;
 
 /**
  * 맡은 에이전트가 일을 끝내거나 멈추기 직전에 남기는 결과 보고 도구 {@code agent_report} 다(docs/features/agent/multi-task-card/design.md 의
@@ -21,16 +21,39 @@ import lombok.RequiredArgsConstructor;
  * <p>하위 작업 자신의 실행만 보고한다. Hermes 내장 하위 에이전트는 자기 session 이 하위 작업 실행에 묶여 같은 실행으로 풀리므로, 루트 session 에서 부른
  * 호출만 받아 보고를 덮지 못하게 한다(spec DECISION55).
  */
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpReportTool {
-
+public class McpReportTool implements McpTool<ReportArguments> {
     private final WorkViews works;
 
 
+    @Override
+    public McpToolName name() {
+        return McpToolName.AGENT_REPORT;
+    }
+
+
+    @Override
+    public int order() {
+        return 100;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Report whether delegated work achieved its goal, the summary and changed fields.";
+    }
+
+
+    @Override
+    public Class<ReportArguments> arguments() {
+        return ReportArguments.class;
+    }
+
+
     /** 보고를 저장하고 결과를 돌려준다. */
-    @McpTool(name = McpToolName.AGENT_REPORT, order = 100, lead = "Report whether delegated work achieved its goal, the summary and changed fields.")
-    public McpToolResult report(McpCaller caller, ReportArguments arguments) {
+    @Override
+    public McpToolResult call(McpCaller caller, ReportArguments arguments) {
         ReportOutcome outcome = Objects.equals(caller.context().sessionId(), caller.context().rootSessionId())
             ? works.recordReport(caller.user().id(), caller.executionId(), arguments.toReport(), arguments.closesConnection())
             : ReportOutcome.notSubtask();

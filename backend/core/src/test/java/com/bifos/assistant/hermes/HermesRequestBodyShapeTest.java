@@ -10,7 +10,7 @@ import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import com.bifos.assistant.hermes.infra.HttpHermesConnectorClient;
 import com.bifos.assistant.hermes.infra.HttpHermesDashboardClient;
-import com.bifos.assistant.hermes.infra.HttpHermesRunsClient;
+import com.bifos.assistant.hermes.infra.client.HttpHermesRunsClient;
 import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.runtime.application.dto.RunImage;
 import com.bifos.assistant.testsupport.TestHermesProperties;

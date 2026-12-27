@@ -26,6 +26,8 @@ public enum McpToolName {
     MEMORY_FORGET("memory_forget"),
     USER_PROFILE_READ("user_profile_read"),
     USER_PROFILE_UPDATE("user_profile_update"),
+    ACCOUNT_LIST("account_list"),
+    ACCOUNT_SAVE("account_save"),
     KNOWLEDGE_WRITE("knowledge_write"),
     KNOWLEDGE_ARCHIVE("knowledge_archive"),
     TASK_KNOWLEDGE_READ("task_knowledge_read"),
@@ -116,5 +118,11 @@ public enum McpToolName {
     /** 실행 사건에 적히는 이름이다. 예: {@code mcp__fos_assistant__memory_read} */
     public String runName() {
         return RUN_PREFIX + wire;
+    }
+
+
+    /** 실행 기록의 이름이 이 도구인가. 맨 이름과 서버 이름이 앞에 붙은 이름을 함께 받는다. */
+    public boolean recordedAs(String toolName) {
+        return toolName != null && (toolName.equals(wire) || toolName.endsWith("__" + wire));
     }
 }

@@ -2,10 +2,10 @@ package com.bifos.assistant.chat.artifact.application;
 
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
-import com.bifos.assistant.chat.artifact.infra.ArtifactImportedVaults;
+import com.bifos.assistant.chat.artifact.infra.repository.ArtifactImportedVaults;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultMeta;
-import com.bifos.assistant.chat.artifact.infra.ArtifactVaultMetaRow;
-import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
+import com.bifos.assistant.chat.artifact.infra.projection.ArtifactVaultMetaRow;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import com.bifos.assistant.crypto.domain.SealedText;
 import java.util.HashSet;
 import java.util.List;

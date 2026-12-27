@@ -5,7 +5,7 @@ import com.bifos.assistant.feedback.domain.MaintenanceDetail;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
-import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
+import com.bifos.assistant.feedback.infra.repository.FeedbackEventRepository;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;

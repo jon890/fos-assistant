@@ -4,6 +4,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.connector.action.application.RunWrites;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
@@ -33,6 +34,7 @@ class TaskRunFinisher {
     private final ConversationNotices conversationNotices;
     private final TransactionTemplate transactions;
     private final Clock clock;
+    private final RunWrites runWrites;
 
 
     /**
@@ -40,7 +42,8 @@ class TaskRunFinisher {
      * 닫는다.
      *
      * <p>답 전체가 {@link TaskRunStarter#NOTHING_TO_REPORT} 면 「보고할 것 없음」 으로 닫는다. 기본 대화는 숨기지 않는다. 화면이 그 묶음을 한 줄로
-     * 접는다.
+     * 접는다. 바깥 서비스에 쓴 것이 있으면 그 답이어도 보통 완료로 닫는다. 한 일을 사용자에게 보여야 한다
+     * (docs/features/proactive/scheduled-write-permission/design.md 의 「한 일 목록과 되돌리기」).
      *
      * @param answer turn 의 마지막 답 글. 실패했거나 답이 없으면 null
      */
@@ -68,7 +71,8 @@ class TaskRunFinisher {
                     return conversationNotices.save(run.conversationId(), "맡긴 일이 질문을 남겼어요").orElse(null);
                 }
                 Task task = tasks.findById(run.taskId()).orElseThrow();
-                boolean silent = answer != null && TaskRunStarter.NOTHING_TO_REPORT.equals(answer.strip());
+                boolean silent = answer != null && TaskRunStarter.NOTHING_TO_REPORT.equals(answer.strip())
+                    && !runWrites.any(run.ownerUserId(), executionId);
                 if (failed) {
                     run.fail(TaskRunReason.FAILED, executionId, now);
                 } else if (cancelled) {

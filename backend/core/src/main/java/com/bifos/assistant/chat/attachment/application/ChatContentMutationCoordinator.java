@@ -1,7 +1,7 @@
 package com.bifos.assistant.chat.attachment.application;
 
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

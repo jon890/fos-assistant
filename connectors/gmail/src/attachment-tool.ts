@@ -4,7 +4,7 @@ import { GmailError, id } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import { attachmentParts, attachmentSummary } from "./message.ts";
 import { fetchPart } from "./read-tools.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 import {
   chooseFormat,
   declaredCharset,
@@ -35,7 +35,7 @@ function decodeBytes(data: unknown) {
   }
 }
 
-export function registerAttachmentTool(register: RegisterTool, gmail: Gmail) {
+export function registerAttachmentTool(register: RegisterTool<Gmail>) {
   register(
     "read_attachment",
     {
@@ -44,8 +44,7 @@ export function registerAttachmentTool(register: RegisterTool, gmail: Gmail) {
       start_page: z.number().int().default(1),
       start_char: z.number().int().default(0),
     },
-    { readOnlyHint: true },
-    async ({ message_id, attachment_index, start_page, start_char }) => {
+    async ({ message_id, attachment_index, start_page, start_char }, gmail) => {
       const messageId = id(message_id);
       if (attachment_index < 1 || start_page < 1 || start_char < 0)
         throw new GmailError("GMAIL_INVALID_INPUT");

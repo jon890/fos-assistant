@@ -528,17 +528,15 @@ test("git mode가 symlink거나 index가 다른 SHA의 목록이면 거절한다
   await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
 });
 
-// 서비스 전용 모듈 안에 둔 플러그인이다. 커리어처럼 id, 디렉터리 이름, MCP 서버 이름이 다르고 dist 파일이 둘이다.
-// 모듈 디렉터리 svc/ 는 묶음 root 바로 아래에 있지만 플러그인이 아니다.
-async function externalFixture() {
-  const work = await mkdtemp(join(tmpdir(), "connector-package-external-"));
+// 커리어처럼 id 가 디렉터리 이름 앞에 fos- 를 붙인 이름이고, dist 파일이 둘이며 실행기 소스 runner/ 를 함께 갖는 플러그인이다.
+async function runnerFixture() {
+  const work = await mkdtemp(join(tmpdir(), "connector-package-runner-"));
   temporary.push(work);
   const repo = join(work, "repo");
   const root = join(repo, "connectors");
-  const plugin = join(repo, "connectors/svc/plugin");
-  const external = ["svc/plugin"];
+  const plugin = join(repo, "connectors/svc");
   const build = (name: string, source: string) =>
-    `await (async () => { const result = await Bun.build({ entrypoints: [new URL("../src/${source}", import.meta.url).pathname], target: "bun", format: "esm", minify: true, outdir, naming: "${name}" }); if (!result.success) throw new Error("BUILD_FAILED"); })();`;
+    `await (async () => { const result = await Bun.build({ entrypoints: [new URL("../${source}", import.meta.url).pathname], target: "bun", format: "esm", minify: true, outdir, naming: "${name}" }); if (!result.success) throw new Error("BUILD_FAILED"); })();`;
   const files: Record<string, string> = {
     "assistant.json": '{"id":"fos-svc"}\n',
     ".mcp.json":
@@ -552,11 +550,15 @@ async function externalFixture() {
       }) + "\n",
     ".claude-plugin/plugin.json": '{"name":"fos-svc"}\n',
     "src/server.ts": 'console.log("svc ready");\n',
-    "src/local.ts": 'console.log("svc local");\n',
     "agent-skills/svc/SKILL.md": "# Svc\n",
-    "scripts/build.ts": `export async function buildBundle(outdir: string) { ${build("svc-mcp.js", "server.ts")} }\nexport async function buildLocal(outdir: string) { ${build("svc-local.js", "local.ts")} }\nexport const distBuilds = { "svc-mcp.js": buildBundle, "svc-local.js": buildLocal };\n`,
+    "scripts/build.ts": `export async function buildBundle(outdir: string) { ${build("svc-mcp.js", "src/server.ts")} }\nexport async function buildLocal(outdir: string) { ${build("svc-local.js", "runner/local.ts")} }\nexport const distBuilds = { "svc-mcp.js": buildBundle, "svc-local.js": buildLocal };\n`,
   };
-  for (const [name, body] of Object.entries(files)) {
+  // 실행기는 자기 package.json 을 갖는 소스다. 설치본에는 이 소스로 만든 dist 파일만 들어간다.
+  const runner: Record<string, string> = {
+    "runner/local.ts": 'console.log("svc local");\n',
+    "runner/package.json": '{"name":"svc-runner"}\n',
+  };
+  for (const [name, body] of Object.entries({ ...files, ...runner })) {
     await mkdir(join(plugin, name, ".."), { recursive: true });
     await writeFile(join(plugin, name), body);
   }
@@ -583,16 +585,16 @@ async function externalFixture() {
   );
   const commit = git("rev-parse", "HEAD").trim();
   const output = join(work, "bundle");
-  return { work, repo, root, plugin, external, commit, output, git, files };
+  return { work, repo, root, plugin, commit, output, git, files };
 }
 
-test("밖에 둔 플러그인을 assistant.json 의 id 자리에 dist 파일 둘과 함께 묶는다", async () => {
-  const f = await externalFixture();
+test("실행기를 가진 플러그인을 assistant.json 의 id 자리에 dist 파일 둘과 함께 묶고 runner/ 소스는 넣지 않는다", async () => {
+  const f = await runnerFixture();
   // 오래된 생성 파일은 묶음에 들어가지 않는다.
   await mkdir(join(f.plugin, "dist"));
   await writeFile(join(f.plugin, "dist/svc-local.js"), "stale\n");
-  await buildPackage(f.root, f.output, f.commit, f.external);
-  await verifyPackage(f.root, f.output, f.commit, f.external);
+  await buildPackage(f.root, f.output, f.commit);
+  await verifyPackage(f.root, f.output, f.commit);
   const manifest = JSON.parse(
     await readFile(join(f.output, "manifest.json"), "utf8"),
   );
@@ -601,6 +603,9 @@ test("밖에 둔 플러그인을 assistant.json 의 id 자리에 dist 파일 둘
   const installed = join(f.output, "hermes/connectors/fos-svc");
   for (const [name, content] of Object.entries(f.files))
     expect(await readFile(join(installed, name), "utf8")).toBe(content);
+  expect(Object.keys(manifest.connectors["fos-svc"].files).sort()).toEqual(
+    [...Object.keys(f.files), "dist/svc-local.js", "dist/svc-mcp.js"].sort(),
+  );
   expect(
     execFileSync(process.execPath, [join(installed, "dist/svc-mcp.js")], {
       encoding: "utf8",
@@ -617,47 +622,73 @@ test("밖에 둔 플러그인을 assistant.json 의 id 자리에 dist 파일 둘
   manifest.connectors["fos-svc"].files["agent-skills/svc/SKILL.md"] =
     new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
   await writeFile(join(f.output, "manifest.json"), JSON.stringify(manifest));
-  await expect(
-    verifyPackage(f.root, f.output, f.commit, f.external),
-  ).rejects.toThrow("BUNDLE_SOURCE_MISMATCH");
+  await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "BUNDLE_SOURCE_MISMATCH",
+  );
 });
 
-test("밖에 둔 플러그인이 묶음에서 빠지거나 생성 파일을 잃으면 verify 가 거절한다", async () => {
-  const f = await externalFixture();
-  await buildPackage(f.root, f.output, f.commit, f.external);
-  await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
+test("실행기로 만든 dist 파일이 묶음에서 빠지면 verify 가 거절한다", async () => {
+  const f = await runnerFixture();
+  await buildPackage(f.root, f.output, f.commit);
   await rm(join(f.output, "hermes/connectors/fos-svc/dist/svc-local.js"));
-  await expect(
-    verifyPackage(f.root, f.output, f.commit, f.external),
-  ).rejects.toThrow();
+  await expect(verifyPackage(f.root, f.output, f.commit)).rejects.toThrow();
 });
 
 test("dist 목록에 MCP entry 가 없으면 INVALID_BUILD_DEFINITION 으로 거절한다", async () => {
-  const f = await externalFixture();
+  const f = await runnerFixture();
   const source = f.files["scripts/build.ts"].replace(
     'export const distBuilds = { "svc-mcp.js": buildBundle, ',
     "export const distBuilds = { ",
   );
   await writeFile(join(f.plugin, "scripts/build.ts"), source);
-  await expect(
-    buildPackage(f.root, f.output, f.commit, f.external),
-  ).rejects.toThrow("INVALID_BUILD_DEFINITION");
+  await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "INVALID_BUILD_DEFINITION",
+  );
 });
 
 test("plugin.json 의 name 이 id 와 다르면 CONNECTOR_ID_MISMATCH 로 거절한다", async () => {
-  const f = await externalFixture();
+  const f = await runnerFixture();
   await writeFile(
     join(f.plugin, ".claude-plugin/plugin.json"),
     '{"name":"svc"}\n',
   );
-  await expect(
-    buildPackage(f.root, f.output, f.commit, f.external),
-  ).rejects.toThrow("CONNECTOR_ID_MISMATCH");
+  await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "CONNECTOR_ID_MISMATCH",
+  );
 });
 
-test("같은 id 를 두 번 묶으면 DUPLICATE_CONNECTOR_ID 로 거절한다", async () => {
-  const f = await externalFixture();
-  await expect(
-    buildPackage(f.root, f.output, f.commit, [...f.external, ...f.external]),
-  ).rejects.toThrow("DUPLICATE_CONNECTOR_ID");
+test("id 가 디렉터리 이름도 fos- 를 붙인 이름도 아니면 CONNECTOR_ID_MISMATCH 로 거절한다", async () => {
+  const f = await runnerFixture();
+  await writeFile(join(f.plugin, "assistant.json"), '{"id":"other-svc"}\n');
+  await writeFile(
+    join(f.plugin, ".claude-plugin/plugin.json"),
+    '{"name":"other-svc"}\n',
+  );
+  await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "CONNECTOR_ID_MISMATCH",
+  );
+});
+
+test("두 디렉터리가 같은 id 를 쓰면 DUPLICATE_CONNECTOR_ID 로 거절한다", async () => {
+  const f = await runnerFixture();
+  const other = join(f.root, "fos-svc");
+  const files = {
+    "assistant.json": '{"id":"fos-svc"}\n',
+    ".claude-plugin/plugin.json": '{"name":"fos-svc"}\n',
+    ".mcp.json": JSON.stringify({
+      mcpServers: {
+        "fos-svc": {
+          command: "bun",
+          args: ["${CLAUDE_PLUGIN_ROOT}/dist/fos-svc-mcp.js"],
+        },
+      },
+    }),
+  };
+  for (const [name, body] of Object.entries(files)) {
+    await mkdir(join(other, name, ".."), { recursive: true });
+    await writeFile(join(other, name), body);
+  }
+  await expect(buildPackage(f.root, f.output, f.commit)).rejects.toThrow(
+    "DUPLICATE_CONNECTOR_ID",
+  );
 });

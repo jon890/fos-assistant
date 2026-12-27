@@ -13,7 +13,7 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.seed.domain.type.KnowledgeSeedState;
-import com.bifos.assistant.proactive.seed.infra.KnowledgeSeedRepository;
+import com.bifos.assistant.proactive.seed.infra.repository.KnowledgeSeedRepository;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;

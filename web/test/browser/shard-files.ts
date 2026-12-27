@@ -78,6 +78,7 @@ export const PURE_SPECS = [
   "login-keep-script.spec.ts",
   "login-screen-script.spec.ts",
   "provider-targets.spec.ts",
+  "saved-accounts-card.spec.ts",
 ];
 
 /** 휴대폰 폭에서도 돌릴 테스트의 제목 끝에 붙이는 태그다. 표시가 없는 테스트는 데스크톱에서만 돈다. */
