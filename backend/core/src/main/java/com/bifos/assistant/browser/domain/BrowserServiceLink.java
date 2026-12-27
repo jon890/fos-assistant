@@ -2,7 +2,6 @@ package com.bifos.assistant.browser.domain;
 
 import java.net.URI;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -65,10 +64,6 @@ public interface BrowserServiceLink {
 
     /** 켠 직후 빈 화면 하나만 남기고 복원된 탭을 닫는다. 실패는 종류만 경고 로그에 남기고 던지지 않는다. */
     void trim(Long browserId, String containerId, URI cdp);
-
-
-    /** 그 프로필 폴더에서 보존 기간이 지난 동작 기록 파일을 지운다. 지우지 못하면 던진다. */
-    void pruneLogs(String profileKey, LocalDate todayUtc);
 
 
     /** 앞 기동이 넘긴 열쇠를 이번 기동이 다시 만들 수 있는가. 서버 비밀값을 이번에 새로 만들었으면 거짓이고, 그러면 뜰 때 넘긴 표시를 모두 비운다. */

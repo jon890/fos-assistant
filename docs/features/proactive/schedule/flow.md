@@ -188,7 +188,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 | 그보다 늦었고 놓친 발화가 `RUN_ONCE` 다 | 지금 앞의 예정 시각 가운데 가장 늦은 것 하나로 `QUEUED` 를 만든다 |
 | 그보다 늦었고 `SKIP` 이다. 지금 앞의 예정 시각 가운데 가장 늦은 것은 `missed-grace` 안이다 | 여러 회차가 밀렸어도 가장 늦은 회차는 제때이므로 그 시각으로 `QUEUED` 를 만든다. 그 앞의 놓친 회차는 줄을 남기지 않는다 |
 | 그보다 늦었고 `SKIP` 이다. 가장 늦은 예정 시각도 `missed-grace` 를 넘겼다 | 처음 놓친 시각으로 `SKIPPED`(`MISSED`)를 하나 남긴다. 몇 회차가 밀렸든 하나다. 알리지 않는다 |
-| 그 사용자의 24시간 안 발화와 모델을 부른 사건 실행([먼저 살펴보기](../proactive/flow.md) 의 "사건 감지")을 합친 수가 `assistant.task.max-runs-per-day` 에 닿았다 | `SKIPPED`(`DAILY_LIMIT`)로 남기고 알린다 |
+| 그 사용자의 24시간 안 발화와 모델을 부른 사건 실행을 합친 수가 `assistant.task.max-runs-per-day` 에 닿았다. [중요한 메일 설계](../mail-watch/design.md#지금-감지에서-바뀌는-것)를 적용하면 메일 판단 호출은 이 수에서 빠진다 | `SKIPPED`(`DAILY_LIMIT`)로 남기고 알린다 |
 | 같은 `(task_id, scheduled_for)` 줄이 이미 있다 | 새로 만들지 않는다. `next_fire_at` 만 옮긴다 |
 
 어느 경우든 같은 트랜잭션에서 `next_fire_at` 을 지금 뒤의 첫 예정 시각으로 옮긴다. `ONCE` 는 비운다.

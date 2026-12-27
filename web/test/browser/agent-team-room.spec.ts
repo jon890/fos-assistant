@@ -145,11 +145,9 @@ test("기본 비서의 상세에는 지우기 단추가 없고 지울 수 없다
 
   await page.goto(`/agents/${primary[0]!.code}`);
 
-  const section = page.getByRole("region", { name: "공개와 삭제" });
+  const section = page.getByRole("region", { name: "지우기" });
   await expect(section.getByText("기본 비서는 지울 수 없어요.")).toBeVisible();
   await expect(
     section.getByRole("button", { name: "에이전트 지우기" }),
   ).toHaveCount(0);
-  // 공개 범위 변경은 그대로 쓸 수 있다.
-  await expect(section.getByRole("button", { name: /변경$/ })).toBeVisible();
 });

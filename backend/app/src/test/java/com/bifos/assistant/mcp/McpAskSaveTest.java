@@ -175,9 +175,6 @@ class McpAskSaveTest {
     void setUp() {
         stub().reset();
         stub().willAnswer(McpAskSaveTest::completed);
-        jdbc.update("DELETE FROM delegated_subtask");
-        jdbc.update("DELETE FROM hermes_session_binding");
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, PROFILE));
         captures.deleteAll();
         revisions.deleteAll();
         memories.deleteAll();
@@ -185,7 +182,6 @@ class McpAskSaveTest {
         tokenRepository.deleteAll();
         // 다른 검사의 사용자는 지우지 않는다. 같은 MySQL 을 쓰는 검사가 남긴 줄이 외래 키로 가리키면 지우지 못한다
         users.findByEmail(EMAIL).ifPresent(old -> {
-            clearNotifications(old);
             users.delete(old);
         });
         user = users.save(AppUser.of(EMAIL, "가", 1L, UserRole.MEMBER));
@@ -202,13 +198,6 @@ class McpAskSaveTest {
             .noneMatch(row -> row.status() == ExecutionStatus.RUNNING && row.subtaskId() != null && !row.id().equals(asking.id())),
             "이어 간 실행이 끝났다");
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
-        clearNotifications(user);
-    }
-
-
-    /** 질문 알림은 사용자를 외래 키로 가리켜, 남기면 같은 MySQL 을 쓰는 검사가 사용자를 지우지 못한다. */
-    private void clearNotifications(AppUser owner) {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
     }
 
 
