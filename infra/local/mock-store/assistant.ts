@@ -31,12 +31,12 @@ export type Room = {
 };
 /**
  * 사용자의 차례면 답하고 `true` 를 돌려준다. 할 일이 없으면 `undefined`, 더 갈 수 없으면 까닭을 돌려준다.
- * `say` 는 대화에 글을 보낸다.
+ * `false` 는 비서가 할 일을 마치고 되묻는 것이라 여기서 끝낸다는 뜻이다. `say` 는 대화에 글을 보낸다.
  */
 export type Answer = (
   room: Room,
   say: (text: string) => void,
-) => Promise<true | string | undefined>;
+) => Promise<boolean | string | undefined>;
 
 export type Pace = {
   pollMs: number;
@@ -137,6 +137,7 @@ export async function visit(
       asked: busy ? undefined : await asked(),
     };
     const did = await answer(room, say);
+    if (did === false) return { finish: "끝남" };
     if (typeof did === "string") return { finish: "막힘", note: did };
     if (did || busy) active = Date.now();
     else if (Date.now() - active >= pace.quietMs) {

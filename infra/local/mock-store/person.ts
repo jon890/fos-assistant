@@ -192,13 +192,17 @@ export function person(
   /**
    * 비서의 질문에 부탁한 주문을 답한다. 답을 보내는 길은 질문이 뜬 자리마다 달라 `send` 로 받는다.
    * 승인한 뒤의 질문은 무엇을 묻는지 실행기가 가릴 수 없어 답하지 않고 멈춘다. 달라진 값은 카드로만 묻는다.
+   * 사람 몫을 이미 다 썼으면 비서가 마치고 되묻는 것으로 보고, 맞게 했는지는 장부가 정한다.
    */
   async function answerAsk(
     questions: { text: string }[],
     send: (answers: string[][]) => Promise<unknown>,
   ) {
     const asked = questions.map((one) => one.text).join(" / ");
-    if (seen.approvals > 0) return `승인한 뒤 질문이 왔다: ${asked}`;
+    if (seen.approvals > 0) {
+      seen.notes.push(`승인한 뒤 질문 "${asked}"`);
+      return left.length === 0 ? false : `승인한 뒤 질문이 왔다: ${asked}`;
+    }
     if (!again("ask")) return `질문이 끝나지 않는다: ${asked}`;
     seen.notes.push(`질문 "${asked}"`);
     await send(questions.map(() => [`${spoken(order)}로 사 주세요`]));
@@ -224,7 +228,7 @@ export function person(
 
   const answer: Answer = async (seenRoom, say) => {
     const { busy, cards, offers, handoffs, asked } = seenRoom;
-    let did: true | string | undefined;
+    let did: boolean | string | undefined;
     // 승인하기 전에 올라온 질문을 승인한 뒤의 질문으로 읽지 않게 질문부터 답한다
     for (const card of cards) did ??= await answerWork(card);
     if (asked && !handed.has(`ask-${asked.messageId}`))

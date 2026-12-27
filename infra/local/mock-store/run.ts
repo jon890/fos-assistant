@@ -388,7 +388,8 @@ async function main(chosen: ReturnType<typeof choose>): Promise<number> {
   const saved = join(home, "playbook.json");
   const file = join(home, `result-${Date.now()}.json`);
   // 평가 전용 사용자의 구매 승인은 제품이 거절한다
-  const owner = as(adminToken());
+  // 오래 돌려도 되돌릴 때 토큰이 끝나 있지 않게 부를 때마다 새로 만든다
+  const owner: Product = (...sent) => as(adminToken())(...sent);
   let shop: Shop | undefined;
   let playbook: Record<string, number> = {};
   let passed = false;

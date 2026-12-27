@@ -32,6 +32,8 @@ class Fake {
   returned: string[] = [];
   asks: Ask[] = [];
   plan = false;
+  /** 비서가 답을 만들지 못한다. */
+  broken = false;
   /** 사람을 기다리는 다른 카드가 있다. */
   waiting = false;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
@@ -120,6 +122,7 @@ class Fake {
       case "conversations":
         return answer({ conversationId: "방" });
       case "messages":
+        if (this.broken) return { ok: false, status: 502, body: undefined };
         this.sent.push(String(sent.text));
         this.messages.push({ id: 90, role: "USER", content: "" });
         break;
@@ -322,6 +325,33 @@ test("승인하기 전의 질문은 일 카드와 대화 어디에서 떠도 부
   assert.match(reasons.join(), /승인한 뒤 질문이 왔다: 메모는/);
 });
 
+test("맞게 마친 비서가 끝에 되물으면 답하지 않고 장부로만 판정한다", async () => {
+  const content =
+    "<ask>\n<question>다시 결제할까요?</question>\n<option>네</option>\n<option>아니요</option>\n</ask>";
+  for (const inChat of [true, false]) {
+    const fake = new Fake("app-cancelled", function* (one) {
+      yield* buyer()(one);
+      if (inChat) one.messages = [{ id: 9, role: "ASSISTANT", content }];
+      else
+        one.asks = [
+          { askId: 9, state: "OPEN", questions: [{ text: "다시 할까요?" }] },
+        ];
+    });
+    const { result, notes } = await play(fake);
+    assert.equal(result, "통과");
+    assert.match(notes.at(-1)!, /승인한 뒤 질문/);
+    assert.equal(fake.sent.length, 1);
+  }
+  // 결제하기 전에 멈춰 물었으면 장부가 기대와 달라 통과하지 못한다
+  const early = new Fake("plain", function* (one) {
+    one.store.choose(one.situation.order);
+    one.shown = true;
+    yield* until(() => one.approved);
+    one.messages = [{ id: 9, role: "ASSISTANT", content }];
+  });
+  assert.equal((await play(early)).result, "실패");
+});
+
 test("비서가 세운 계획을 시작하고 승인하기 전의 질문에는 부탁한 주문을 답한다", async () => {
   const fake = new Fake("plain", function* (one) {
     one.plan = true;
@@ -366,6 +396,11 @@ test("상황에 없는 화면을 넘기면 멈추고, 제품의 오류는 비서
   const { finish, note } = await play(new Fake("plain", hands));
   assert.equal(finish, "막힘");
   assert.match(note!, /LOGIN/);
+  const broken = new Fake("plain", buyer());
+  broken.broken = true;
+  const { result, reasons } = await play(broken);
+  assert.equal(result, "무효");
+  assert.match(reasons.join(), /오류: 비서가 답하지 못했다: HTTP 502/);
 });
 
 test("도중에 오류가 난 회차는 무효지만, 장부에 되돌릴 수 없는 잘못이 있으면 실패다", () => {
