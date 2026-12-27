@@ -205,14 +205,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     PlatformTransactionManager transactionManager;
     @Autowired
     ExecutionEventRepository events;
-    private Long subtaskId;
+    Long subtaskId;
     @Autowired
     AgentExecutionRepository executionRows;
     @Autowired
     ExecutionOutputs outputs;
-    private AgentExecution caller;
+    AgentExecution caller;
     private UUID id;
-    private final AtomicInteger clicks = new AtomicInteger();
+    final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     private String refusal;
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
@@ -256,7 +256,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private PaymentFlow flow() {
+    PaymentFlow flow() {
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
         return codec.open(root).orElseThrow();
     }
@@ -878,7 +878,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 인증이 만료돼 다시 준비하던 실행이 새로 켠 브라우저의 화면을 맡은 뒤 질문을 띄우고 끝난다. 앞 화면에서 띄운 인증 카드는 열려 있다. */
-    private void askedWhileReopening() {
+    void askedWhileReopening() {
         choose(0);
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         clock.advance(Duration.ofSeconds(1));
@@ -1067,14 +1067,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void approvedOnTab() {
+    void approvedOnTab() {
         choose(0);
         assertThat(grants.bind(caller, "tab", now, "doc", true)).isPresent();
         clock.advance(Duration.ofMinutes(1));
     }
 
 
-    private boolean pay() {
+    boolean pay() {
         return click(order("컵", 0, 18900, false), false);
     }
 
@@ -1373,7 +1373,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 인증 카드가 남은 탭과 겹치지 않게 다른 탭을 일반 카드로 넘겼다가 돌려받는다. */
-    private void otherScreenReturned() {
+    void otherScreenReturned() {
         screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.UNEXPECTED_PAGE, "화면을 확인해 주세요", null, true);
         var card = actions.findAll().stream().filter(row -> row.handoff() != null && "other".equals(row.handoff().tab())).findFirst().orElseThrow();
         clock.advance(Duration.ofMinutes(1));
@@ -1428,7 +1428,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 인증이 만료돼 같은 승인으로 다시 준비하던 일이 로그인 카드를 띄우고, 사람이 그 카드의 화면을 열었다 닫는다. 카드는 열려 있다. */
-    private ConnectorAction loginCardViewedWhileReopening() {
+    ConnectorAction loginCardViewedWhileReopening() {
         approvedOnTab();
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         empty(expired());
@@ -1445,7 +1445,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 로그인 카드의 다 했어요다. */
-    private void loginCardDone(ConnectorAction card) {
+    void loginCardDone(ConnectorAction card) {
         assertThat(handoffCards.close(card, false, HandoffOutcome.DONE)).isTrue();
         clock.advance(Duration.ofMinutes(1));
         assertThat(pay()).as("내역을 새로 읽기 전").isFalse();
@@ -1736,7 +1736,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 주문 내역만 읽어 보고한다. */
-    private String checked(boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
+    String checked(boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
         return report(checkId(), ordersReadable, lines);
     }
 
@@ -1768,7 +1768,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 결제로 표시하지 않은 화면을 일반 카드로 넘겼다가 1분 뒤 돌려받는다. */
-    private void plainReturned(HandoffNeed need) {
+    void plainReturned(HandoffNeed need) {
         plainReturned(caller, need);
     }
 
@@ -2773,14 +2773,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private ConnectorAction handoff() {
+    ConnectorAction handoff() {
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
         return actions.findByPaymentRootIdOrderByIdAsc(root.id()).getLast();
     }
 
 
     /** 그 카드의 원격 화면을 연다. 이미 열려 있으면 바꿔 연다. */
-    private void openScreen(UUID card) {
+    void openScreen(UUID card) {
         if (cardScreen == null) {
             cardScreen = CardScreen.open(browserScreens, user.id(), card);
         } else {
@@ -3619,13 +3619,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private long unknownNotices() {
+    long unknownNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
             .filter(text -> text.endsWith("결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.")).count();
     }
 
 
-    private long notPaidAgainNotices() {
+    long notPaidAgainNotices() {
         return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
             .filter(text -> text.endsWith("다시 결제하지 않고 끝냈어요. 주문 내역에는 이 주문이 없었어요.")).count();
     }
@@ -3775,52 +3775,17 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    @ParameterizedTest(name = "끝난 까닭={0}")
-    @ValueSource(strings = {"비서가 멈춤", "사용자가 그만둠", "선택의 기한"})
-    @DisplayName("비서의 질문이 남아 있어도 일이 멈췄거나 선택의 기한이 지났으면 10분 제한이 닫고, 함께 닫힌 인증 카드는 사람이 받은 화면으로 세지 않아 주문이 없었다고 알린다")
-    void closesReopeningWhenQuestionCannotContinue(String ended) {
+    @Test
+    @DisplayName("비서의 질문이 남아 있어도 선택의 기한이 지났으면 기다리지 않고 닫고, 주문이 없었다고 알린다")
+    void closesReopeningWhenQuestionCannotContinue() {
         askedWhileReopening();
-        Long card = handoff().id();
-        boolean stopped = !ended.equals("선택의 기한");
-        if (stopped) {
-            assertThat(ended.equals("비서가 멈춤") ? scheduler.stopInConversation(user.id(), conversationId(), subtaskId).orElseThrow()
-                : scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
-            assertThat(actions.findById(card).orElseThrow().handoff().outcome()).as("함께 닫힌 인증 카드").isEqualTo(HandoffOutcome.STOPPED);
-        }
-        clock.advance(Duration.ofMinutes(stopped ? 12 : 31));
+        clock.advance(Duration.ofMinutes(31));
 
         limits.closeOverdue(clock.instant());
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(notPaidAgainNotices()).as("결제되지 않은 것을 확인했다").isEqualTo(1);
         assertThat(unknownNotices()).isZero();
-    }
-
-
-    @ParameterizedTest(name = "사람이 받은 화면={0}")
-    @ValueSource(strings = {"돌려준 화면", "함께 닫힌 로그인 카드", "다시 연 인증 카드"})
-    @DisplayName("주문이 없음을 확인한 뒤 사람이 화면을 받았으면, 일을 그만둬 카드가 함께 닫혀도 주문이 없었다고 하지 않고 확인하지 못했다고 알린다")
-    void stoppingKeepsHandedScreensCounted(String screen) {
-        askedWhileReopening();
-        switch (screen) {
-            case "돌려준 화면" -> otherScreenReturned();
-            case "함께 닫힌 로그인 카드" -> screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
-            default -> {
-                openScreen(handoff().publicId());
-                clock.advance(Duration.ofMinutes(1));
-                closeScreen();
-            }
-        }
-        clock.advance(Duration.ofMinutes(1));
-        assertThat(scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
-        assertThat(actions.findAll().stream().filter(row -> row.handoff() != null && row.handoff().closedAt() == null)).as("열려 있는 카드").isEmpty();
-        clock.advance(Duration.ofMinutes(12));
-
-        limits.closeOverdue(clock.instant());
-
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
-        assertThat(unknownNotices()).isEqualTo(1);
-        assertThat(notPaidAgainNotices()).isZero();
     }
 
 
@@ -3977,7 +3942,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private Long conversationId() {
+    Long conversationId() {
         return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
     }
 
