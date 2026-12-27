@@ -1,3 +1,4 @@
+import { readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -263,19 +264,15 @@ export const samsungCareersAdapter: SourceAdapter = {
     const postings: Posting[] = [];
     const errors: string[] = [];
     let collectedRaw = 0;
+    let listComplete = true;
     let skippedCount = 0;
     let failedCount = 0;
 
     for (const companyCode of TARGET_COMPANIES) {
       try {
         const list = await fetchList(companyCode);
-        if (!list.ok) {
-          failedCount++;
-          errors.push(
-            `samsung-careers list ${companyCode}: HTTP ${list.status}`,
-          );
-          continue;
-        }
+        if (!list.ok) throw new Error(`HTTP ${list.status}`);
+        readCareersList(list.items);
         collectedRaw += list.items.length;
         for (const item of list.items) {
           // fetchDetail 은 요청 실패와 파싱 실패에 null 을 돌려준다.
@@ -293,7 +290,8 @@ export const samsungCareersAdapter: SourceAdapter = {
         }
       } catch (error) {
         failedCount++;
-        errors.push(`samsung-careers fetch failed: ${error}`);
+        listComplete = false;
+        errors.push(`samsung-careers 목록 ${companyCode}: ${error}`);
       }
     }
 
@@ -301,7 +299,9 @@ export const samsungCareersAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "samsung-careers",
-        status: failedCount > 0 ? "partial" : "ok",
+        status:
+          collectedRaw === 0 ? "failed" : failedCount > 0 ? "partial" : "ok",
+        listComplete,
         // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
         collectedCount: postings.length,
         skippedCount,

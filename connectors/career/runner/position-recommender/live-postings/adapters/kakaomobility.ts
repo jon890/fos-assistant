@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -146,14 +147,18 @@ export const kakaomobilityAdapter: SourceAdapter = {
   name: "kakaomobility",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchHtml(LISTING_URL);
-    const urls = listing.ok ? extractDetailUrls(listing.text) : [];
-    if (!listing.ok)
-      errors.push(`kakaomobility listing: HTTP ${listing.status}`);
+    let urls: string[];
+    try {
+      const listing = await fetchHtml(LISTING_URL);
+      if (!listing.ok) throw new Error(`HTTP ${listing.status}`);
+      urls = readCareersList(extractDetailUrls(listing.text)).rows;
+    } catch (error) {
+      return failedCareersList("kakaomobility", error);
+    }
 
     const postings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = listing.ok ? 0 : 1;
+    let failedCount = 0;
     for (const url of urls) {
       try {
         const detail = await fetchHtml(url);
@@ -178,6 +183,7 @@ export const kakaomobilityAdapter: SourceAdapter = {
       diagnostics: {
         source: "kakaomobility",
         status: failedCount > 0 ? "partial" : "ok",
+        listComplete: true,
         collectedCount: postings.length,
         skippedCount,
         failedCount,

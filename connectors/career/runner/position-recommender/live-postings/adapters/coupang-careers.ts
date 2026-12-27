@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 import { execFileSync } from "node:child_process";
 import { XMLParser } from "fast-xml-parser";
 import type {
@@ -395,29 +396,22 @@ export const coupangCareersAdapter: SourceAdapter = {
   id: "coupang-careers",
   name: "coupang-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const sitemap = await fetchText(SITEMAP_URL);
-    if (!sitemap.ok) {
-      return {
-        postings: [],
-        diagnostics: {
-          source: "coupang-careers",
-          status: "failed",
-          collectedCount: 0,
-          skippedCount: 0,
-          failedCount: 1,
-          discoveryModes: ["official-sitemap"],
-          message: `coupang-careers sitemap: HTTP ${sitemap.status}`,
-        },
-        errors: [`coupang-careers sitemap: HTTP ${sitemap.status}`],
-      };
+    let sitemapUrls: SitemapUrl[];
+    let candidates: Posting[];
+    try {
+      const sitemap = await fetchText(SITEMAP_URL);
+      if (!sitemap.ok) throw new Error(`HTTP ${sitemap.status}`);
+      sitemapUrls = readCareersList(parseSitemap(sitemap.text)).rows;
+      candidates = readCareersList(
+        sitemapUrls
+          .map(postingFromSitemapUrl)
+          .filter((posting): posting is Posting => posting !== null),
+      ).rows;
+    } catch (error) {
+      return failedCareersList("coupang-careers", error, "official-sitemap");
     }
-
-    const sitemapUrls = parseSitemap(sitemap.text);
-    const candidates = sitemapUrls
-      .map(postingFromSitemapUrl)
-      .filter((posting): posting is Posting => posting !== null)
-      .slice(0, MAX_POSTINGS);
-    const enriched = await enrichPostings(candidates);
+    const items = candidates.slice(0, MAX_POSTINGS);
+    const enriched = await enrichPostings(items);
     const koreaPostings = enriched.postings.filter(isKoreaPosting);
 
     return {
@@ -425,6 +419,7 @@ export const coupangCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "coupang-careers",
         status: enriched.failedCount > 0 ? "partial" : "ok",
+        listComplete: candidates.length === items.length,
         collectedCount: koreaPostings.length,
         skippedCount: Math.max(0, sitemapUrls.length - koreaPostings.length),
         failedCount: enriched.failedCount,

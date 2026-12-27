@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 // 당근 채용 수집기.
 // 채용 사이트는 클라이언트 렌더라 HTML 파싱이 불안정하지만, Greenhouse job board API가 공개돼 있어 이걸 단일 출처로 쓴다.
 import type {
@@ -167,25 +168,18 @@ export const daangnCareersAdapter: SourceAdapter = {
   id: "daangn-careers",
   name: "daangn-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const board = await fetchJson<{ jobs?: GreenhouseJob[] }>(BOARD_URL);
-    if (!board.ok || !board.data) {
-      const message = `daangn-careers board: HTTP ${board.status}`;
-      return {
-        postings: [],
-        diagnostics: {
-          source: "daangn-careers",
-          status: "failed",
-          collectedCount: 0,
-          skippedCount: 0,
-          failedCount: 1,
-          discoveryModes: ["official-listing"],
-          message,
-        },
-        errors: [message],
-      };
+    let listing: ReturnType<typeof readCareersList<GreenhouseJob>>;
+    try {
+      const board = await fetchJson<{
+        jobs?: GreenhouseJob[];
+        meta?: { total?: number };
+      }>(BOARD_URL);
+      if (!board.ok) throw new Error(`HTTP ${board.status}`);
+      listing = readCareersList(board.data?.jobs, board.data?.meta?.total);
+    } catch (error) {
+      return failedCareersList("daangn-careers", error);
     }
-
-    const jobs = board.data.jobs ?? [];
+    const { rows: jobs, listComplete } = listing;
     const postings = jobs
       .map(parseDaangnJob)
       .filter((posting): posting is Posting => posting !== null);
@@ -195,6 +189,7 @@ export const daangnCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "daangn-careers",
         status: "ok",
+        listComplete,
         collectedCount: postings.length,
         skippedCount: jobs.length - postings.length,
         failedCount: 0,

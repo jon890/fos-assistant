@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -30,9 +31,7 @@ async function fetchHtml(
   return { ok: r.ok, status: r.status, text: await r.text() };
 }
 
-async function fetchJobListJson(): Promise<
-  Array<{ id: string; title: string; empType: string }>
-> {
+async function fetchJobListJson() {
   // NAVER Careers listing page renders cards via JavaScript AJAX (/rcrt/loadJobList.do JSON API).
   // HTML regex over the listing page only finds JS template placeholders, not real card data.
   const r = await fetch(`${LIST_API}?firstIndex=0`, {
@@ -47,17 +46,23 @@ async function fetchJobListJson(): Promise<
   if (!r.ok) throw new Error(`loadJobList.do HTTP ${r.status}`);
   const data = (await r.json()) as {
     result: string;
+    totalSize?: number;
     list: Array<{ annoId: number; annoSubject: string; empTypeCdNm: string }>;
   };
-  if (data.result !== "Y" || !Array.isArray(data.list))
+  if (data?.result !== "Y")
     throw new Error(
-      `loadJobList.do unexpected response: result=${data.result}`,
+      `loadJobList.do unexpected response: result=${data?.result}`,
     );
-  return data.list.map((item) => ({
-    id: String(item.annoId),
-    title: decodeHtml(item.annoSubject ?? ""),
-    empType: item.empTypeCdNm ?? "",
-  }));
+  const { rows, listComplete } = readCareersList(data.list, data.totalSize);
+  return {
+    items: rows.map((item) => ({
+      id: String(item.annoId),
+      title: decodeHtml(item.annoSubject ?? ""),
+      empType: item.empTypeCdNm ?? "",
+    })),
+    listComplete,
+    totalSize: data.totalSize,
+  };
 }
 
 function htmlText(html: string): string {
@@ -179,15 +184,13 @@ export const naverCareersAdapter: SourceAdapter = {
   name: "naver-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    let listingFailed = 0;
-    let rawItems: Array<{ id: string; title: string; empType: string }> = [];
-
+    let listing: Awaited<ReturnType<typeof fetchJobListJson>>;
     try {
-      rawItems = await fetchJobListJson();
+      listing = await fetchJobListJson();
     } catch (error) {
-      listingFailed++;
-      errors.push(`naver-careers listing (JSON API) failed: ${error}`);
+      return failedCareersList("naver-careers", error);
     }
+    const { items: rawItems } = listing;
 
     // Pre-filter obvious non-candidates from API metadata before fetching detail pages.
     const filtered = rawItems.filter((item) => {
@@ -200,7 +203,7 @@ export const naverCareersAdapter: SourceAdapter = {
 
     const postings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = listingFailed;
+    let failedCount = 0;
 
     for (const item of items) {
       const url = `${HOST}/rcrt/view.do?annoId=${item.id}&lang=ko`;
@@ -220,13 +223,14 @@ export const naverCareersAdapter: SourceAdapter = {
       }
     }
 
-    const message = `naver-careers diagnostics: listing_candidates=${rawItems.length}, detail_candidates=${items.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`;
+    const message = `naver-careers diagnostics: listing_candidates=${rawItems.length}, total=${listing.totalSize ?? "미확인"}, detail_candidates=${items.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`;
     naverCareersAdapter.note = message;
     return {
       postings,
       diagnostics: {
         source: "naver-careers",
         status: failedCount > 0 ? "partial" : "ok",
+        listComplete: listing.listComplete && items.length === filtered.length,
         collectedCount: postings.length,
         skippedCount,
         failedCount,

@@ -1,3 +1,4 @@
+import { readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -551,7 +552,7 @@ async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
   const data = (await tossJson(TOSS_JOB_GROUPS_API)) as {
     success?: TossJobGroup[];
   };
-  const groups = data.success ?? [];
+  const { rows: groups } = readCareersList(data?.success);
   const postings: Posting[] = [];
   let totalJobs = 0;
 
@@ -570,6 +571,7 @@ async function collectTossJobGroups(targetRoleOnly: boolean): Promise<{
     }
   }
 
+  if (totalJobs === 0) throw new Error("목록에 공고가 없다");
   return { postings, totalJobs, rejected };
 }
 
@@ -692,6 +694,7 @@ export const tossAdapter: SourceAdapter = {
     const out: Posting[] = [];
     let apiAccepted = 0;
     let apiTotalJobs = 0;
+    let listingError = "";
 
     // 0. Official listing API. This is the main Toss careers source; it exposes
     // grouped positions and sub-positions such as AI Engineer (Platform/Model/etc).
@@ -703,7 +706,8 @@ export const tossAdapter: SourceAdapter = {
       for (const [reason, count] of Object.entries(api.rejected)) {
         rejected[reason] = (rejected[reason] ?? 0) + count;
       }
-    } catch {
+    } catch (error) {
+      listingError = `토스 공식 공고 목록: ${error}`;
       reject("job_groups_api_http");
     }
 
@@ -771,6 +775,7 @@ export const tossAdapter: SourceAdapter = {
       0,
     );
     const message =
+      (listingError ? `${listingError}, ` : "") +
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
       `article_candidates=${articleUrls.size}, ` +
       `job_detail_urls=${jobIds.size}, accepted=${out.length}, rejected={${rejectSummary}}`;
@@ -779,13 +784,19 @@ export const tossAdapter: SourceAdapter = {
       postings: out,
       diagnostics: {
         source: "toss-careers",
+        listComplete:
+          !listingError &&
+          htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
+          jobIds.size <= TOSS_MAX_JOB_DETAILS,
         status:
-          rejected.http ||
-          rejected.post_api_http ||
-          rejected.feed_http ||
-          rejected.job_groups_api_http
-            ? "partial"
-            : "ok",
+          listingError && out.length === 0
+            ? "failed"
+            : rejected.http ||
+                rejected.post_api_http ||
+                rejected.feed_http ||
+                rejected.job_groups_api_http
+              ? "partial"
+              : "ok",
         collectedCount: out.length,
         skippedCount,
         failedCount:
@@ -796,7 +807,7 @@ export const tossAdapter: SourceAdapter = {
         discoveryModes: ["official-listing", "official-detail"],
         message,
       },
-      errors: [],
+      errors: listingError ? [listingError] : [],
     };
   },
 };

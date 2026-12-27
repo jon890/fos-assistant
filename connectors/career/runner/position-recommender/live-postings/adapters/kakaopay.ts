@@ -1,3 +1,5 @@
+import { readCareersList } from "./careers-list.ts";
+import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -136,17 +138,28 @@ function isActiveKakaoCareersJob(job: KakaoCareersJob): boolean {
   );
 }
 
-async function fetchKakaoPayJobs(): Promise<KakaoCareersJob[]> {
-  const jobs: KakaoCareersJob[] = [];
-  for (let page = 1; page <= MAX_KAKAO_CAREERS_PAGES; page++) {
-    const data = await fetchJson<{ jobList?: KakaoCareersJob[] }>(
-      `${KAKAO_CAREERS_LIST_API}&page=${page}`,
-    );
-    const pageJobs = Array.isArray(data.jobList) ? data.jobList : [];
-    jobs.push(...pageJobs.filter(isActiveKakaoCareersJob));
-    if (pageJobs.length === 0) break;
+async function readKakaoPayPage(page: number) {
+  const data = await fetchJson<{
+    jobList?: KakaoCareersJob[];
+    totalJobCount?: number;
+    totalPage?: number;
+  }>(`${KAKAO_CAREERS_LIST_API}&page=${page}`);
+  if (
+    !Array.isArray(data?.jobList) ||
+    typeof data.totalJobCount !== "number" ||
+    !Number.isSafeInteger(data.totalJobCount) ||
+    data.totalJobCount < 0 ||
+    typeof data.totalPage !== "number" ||
+    !Number.isSafeInteger(data.totalPage) ||
+    data.totalPage < 0
+  ) {
+    throw new Error("목록 응답의 꼴이 다르다");
   }
-  return jobs;
+  return {
+    rows: data.jobList,
+    totalCount: data.totalJobCount,
+    totalPages: data.totalPage,
+  };
 }
 
 function postingFromKakaoCareersDetail(job: KakaoCareersJob): Posting | null {
@@ -261,19 +274,22 @@ export const kakaopayAdapter: SourceAdapter = {
   id: "kakaopay",
   name: "kakaopay",
   async collect(): Promise<AdapterCollectionResult> {
-    const errors: string[] = [];
-    let apiJobs: KakaoCareersJob[] = [];
-    let apiFailed = 0;
-    try {
-      apiJobs = await fetchKakaoPayJobs();
-    } catch (error) {
-      apiFailed++;
-      errors.push(`kakao-careers API listing failed: ${error}`);
-    }
-
+    const api = await readPagedCareers(
+      MAX_KAKAO_CAREERS_PAGES,
+      readKakaoPayPage,
+      (job) =>
+        typeof job?.realId === "string" &&
+        job.realId.trim() &&
+        typeof job.jobOfferTitle === "string" &&
+        job.jobOfferTitle.trim()
+          ? job.realId
+          : undefined,
+    );
+    const apiJobs = api.rows.filter(isActiveKakaoCareersJob);
+    const errors = api.errors.map((error) => `카카오페이 API ${error}`);
     const apiPostings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = apiFailed;
+    let failedCount = api.failedCount;
     for (const listedJob of apiJobs) {
       try {
         const detail = await fetchJson<KakaoCareersJob>(
@@ -294,12 +310,19 @@ export const kakaopayAdapter: SourceAdapter = {
       }
     }
 
-    const listing = await fetchHtml(LISTING_URL);
-    const urls = listing.ok ? extractDetailUrls(listing.text) : [];
-    if (!listing.ok) errors.push(`kakaopay listing: HTTP ${listing.status}`);
+    let urls: string[] = [];
+    let htmlFailed = false;
+    try {
+      const listing = await fetchHtml(LISTING_URL);
+      if (!listing.ok) throw new Error(`HTTP ${listing.status}`);
+      urls = readCareersList(extractDetailUrls(listing.text)).rows;
+    } catch (error) {
+      htmlFailed = true;
+      failedCount++;
+      errors.push(`카카오페이 채용 페이지 목록: ${error}`);
+    }
 
     const postings: Posting[] = [...apiPostings];
-    if (!listing.ok) failedCount++;
     for (const url of urls) {
       try {
         const detail = await fetchHtml(url);
@@ -319,12 +342,18 @@ export const kakaopayAdapter: SourceAdapter = {
       }
     }
 
-    const message = `kakaopay diagnostics: kakao_api_candidates=${apiJobs.length}, greetinghr_detail_candidates=${urls.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`;
+    const message = `kakaopay: ${api.message}, kakao_api_candidates=${apiJobs.length}, greetinghr_detail_candidates=${urls.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`;
     return {
       postings,
       diagnostics: {
         source: "kakaopay",
-        status: failedCount > 0 ? "partial" : "ok",
+        status:
+          api.listingFailed && htmlFailed
+            ? "failed"
+            : failedCount > 0
+              ? "partial"
+              : "ok",
+        listComplete: api.listComplete && !htmlFailed,
         collectedCount: postings.length,
         skippedCount,
         failedCount,
