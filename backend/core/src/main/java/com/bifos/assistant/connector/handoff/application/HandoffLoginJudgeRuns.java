@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.handoff.application;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -29,6 +30,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -54,6 +56,8 @@ import org.springframework.stereotype.Service;
 public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
     private static final String SESSION_PREFIX = "login-judge-";
+    /** 결과를 받지 못한 실행 가운데 시간 초과와 연결 실패의 오류 코드다. */
+    private static final Set<String> NO_ANSWER = Set.of(ErrorCode.HERMES_RUN_TIMEOUT.name(), ErrorCode.HERMES_UNAVAILABLE.name(), ErrorCode.REMOTE_RUN_LOST.name());
 
     private final AgentExecutionRepository executions;
     private final AgentService agents;
@@ -110,6 +114,12 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
 
     @Override
     public Optional<String> run(LoginJudgeRun run) {
+        return Optional.ofNullable(ask(run).text());
+    }
+
+
+    @Override
+    public LoginJudgeAnswer ask(LoginJudgeRun run) {
         ExecutionRecorder recorder = recorders.getObject();
         Optional<AgentExecution> origin = executions.findById(run.originExecutionId()).filter(found -> Objects.equals(found.userId(), run.userId()));
         Optional<Agent> agent = origin.map(AgentExecution::agentId).flatMap(agents::findById);
@@ -117,7 +127,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             .map(found -> new CurrentUser(found.id(), found.email(), found.displayName(), found.groupId(), found.role()));
         if (agent.isEmpty() || user.isEmpty() || agent.get().runtimeTarget().kind() != RuntimeKind.HERMES) {
             log.info("login judge skipped reason=origin");
-            return Optional.empty();
+            return LoginJudgeAnswer.NONE;
         }
         PreparedJudge prepared;
         try {
@@ -133,7 +143,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
         } catch (RuntimeException ex) {
             // 사용자 실행 한도(USER_BUSY)나 칸 해석 실패다. 판단 실패로 본다
             log.info("login judge not started code={}", ex instanceof ApiException api ? api.code().name() : ex.getClass().getSimpleName());
-            return Optional.empty();
+            return LoginJudgeAnswer.NONE;
         }
         AgentExecution execution = prepared.execution();
         try {
@@ -142,7 +152,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             // 판단 표시가 없으면 session 정리 대상에서 빠진다. 보내지 않는다
             recorder.fail(execution, "LOGIN_JUDGE_MARK_FAILED");
             log.warn("login judge mark failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
-            return Optional.empty();
+            return LoginJudgeAnswer.NONE;
         }
         return submit(execution, prepared.agent(), user.get(), prepared.resolved(), run);
     }
@@ -168,7 +178,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     }
 
 
-    private Optional<String> submit(AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
+    private LoginJudgeAnswer submit(AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
         RunningJudge judge = new RunningJudge(run.originExecutionId(), agent.runtimeTarget());
         running.put(execution.id(), judge);
         ModelAnswer<String> answer;
@@ -190,7 +200,16 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
         if (answer.result() != null) {
             purge.purgeNow(execution, agent);
         }
-        return Optional.ofNullable(answer.value());
+        return unanswered(judge, answer) ? LoginJudgeAnswer.UNANSWERED : LoginJudgeAnswer.of(answer.value());
+    }
+
+
+    /**
+     * 물었지만 시간 초과나 연결 실패로 결과를 받지 못했는가. 실패로 끝난 실행은 한도, 잔액, 없는 모델이 섞여 있고 글로 나누지 않으므로 들지 않는다. 사람이 멈춘 판단과
+     * 거절당한 요청도 다시 물어도 소용없거나 한도를 더 밀어붙이므로 들지 않는다.
+     */
+    private static boolean unanswered(RunningJudge judge, ModelAnswer<String> answer) {
+        return !judge.stopped() && answer.result() == null && !answer.rejected() && answer.failureCode() != null && NO_ANSWER.contains(answer.failureCode());
     }
 
 

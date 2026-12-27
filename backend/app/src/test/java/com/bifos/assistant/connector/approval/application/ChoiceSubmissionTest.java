@@ -1285,6 +1285,29 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("결제 전 확인의 판정을 다시 묻는 사이 그 구매를 그만두면, 늦은 있음 답으로 완료하거나 승인을 거두지 않고 결제도 하지 않는다")
+    void stoppedWhileJudgingBeforePaymentChangesNothing() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        var asked = new AtomicInteger();
+        judgeRuns.answer(run -> {
+            if (asked.incrementAndGet() == 1) {
+                return null;
+            }
+            jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+            return "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}";
+        });
+
+        assertThat(checked(true, List.of(seen("컵", 18900L)))).contains("멈춰 보고를 반영하지 않았다");
+
+        assertThat(asked).hasValue(2);
+        assertThat(reached("example.com")).isNotEqualTo("PAID");
+        assertThat(clicks).hasValue(0);
+    }
+
+
     @ParameterizedTest(name = "승인 뒤 화면을 도운 적이 있음={0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("승인한 선택으로 비서가 제출한 결제가 내역에서 확인되면, 결과를 전하는 비서에게 비서가 제출한 결제라는 사실과 금액을 준다")

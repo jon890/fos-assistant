@@ -1,8 +1,10 @@
 package com.bifos.assistant.connector.payment.application;
 
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.shared.util.ModelAnswerJson;
@@ -34,8 +36,6 @@ public class PaymentOrderJudge {
 
     /** 보내는 입력의 바이트 상한이다. 넘으면 줄을 덜어 내지 않고 애매로 본다. 덜어 낸 줄에 이 주문이 있으면 다시 누를 수 있기 때문이다. */
     static final int MAX_INPUT = 32 * 1024;
-    /** 묻는 횟수의 상한이다. 둘째는 답을 받지 못했을 때만 묻는다. */
-    private static final int ASKS = 2;
     /** 근거 글의 길이 상한이다. 비서에게 돌려주는 도구 결과에 붙는다. */
     static final int REASON_MAX = 200;
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -101,54 +101,53 @@ public class PaymentOrderJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final OriginStops stops;
 
 
     /**
-     * 판정 모델에게 묻는다. 두 번 물어도 답을 받지 못하면 애매다.
+     * 판정 모델에게 묻는다. 시간 초과나 연결 실패로 결과를 받지 못한 때만 한 번 더 묻고, 그래도 받지 못하면 애매다.
      *
      * @param executionId 그 보고를 한 실행. 그 실행의 에이전트 profile 로 판단하고 사용자 한도의 자식 자리로 센다
      * @param expected {@link PaymentOrderMatch#expected} 가 만든 기대값
      */
     public PaymentOrderVerdict judge(Long userId, Long executionId, Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
         long started = System.nanoTime();
-        PaymentOrderVerdict verdict = question(expected, report, zone).flatMap(input -> answer(new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input)))
-            .map(PaymentOrderJudge::parse).orElseGet(PaymentOrderVerdict::unsure);
-        log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
-        return verdict;
-    }
-
-
-    /** 보낼 입력이다. 너무 길거나 만들지 못하면 비어 있고, 다시 물어도 같으므로 묻지 않는다. */
-    private static Optional<String> question(Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
+        PaymentOrderVerdict verdict;
+        boolean unanswered = false;
         try {
             Optional<String> input = input(expected, report, zone);
             if (input.isEmpty()) {
                 log.warn("결제 내역 판정 실패: failure=too_large");
+                return PaymentOrderVerdict.unsure();
             }
-            return input;
+            var run = new LoginJudgeRun(userId, executionId, true, INSTRUCTIONS, input.get());
+            LoginJudgeAnswer answer = runs.ask(run);
+            unanswered = answer.text() == null;
+            if (answer.unanswered()) {
+                answer = askAgain(run);
+            }
+            verdict = Optional.ofNullable(answer.text()).map(PaymentOrderJudge::parse).orElseGet(PaymentOrderVerdict::unsure);
         } catch (RuntimeException ex) {
+            // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
             log.warn("결제 내역 판정 실패: failure={}", ex.getClass().getSimpleName());
-            return Optional.empty();
+            verdict = PaymentOrderVerdict.unsure();
         }
+        log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
+        return unanswered ? verdict.afterUnanswered() : verdict;
     }
 
 
-    /** 판정 모델의 답 글이다. 답을 받으면 내용과 상관없이 그 답을 쓰고, 받지 못했을 때만 한 번 더 묻는다. */
-    private Optional<String> answer(LoginJudgeRun run) {
-        for (int ask = 1; ask <= ASKS; ask++) {
-            String failure = "no_answer";
-            try {
-                Optional<String> answer = runs.run(run);
-                if (answer.isPresent()) {
-                    return answer;
-                }
-            } catch (RuntimeException ex) {
-                // 예외 글에는 내역 글이 들 수 있어 종류만 남긴다
-                failure = ex.getClass().getSimpleName();
-            }
-            log.warn("결제 내역 판정 실패: failure={}, ask={}", failure, ask);
+    /**
+     * 첫 물음의 결과를 받지 못한 때만 같은 입력으로 한 번 더 묻는다. 잠깐 느렸을 뿐인데 사용자가 주문 내역을 직접 확인하지 않게 한다. 사람이 그사이 일을 멈췄으면 다시 묻지
+     * 않는다.
+     */
+    private LoginJudgeAnswer askAgain(LoginJudgeRun run) {
+        if (stops.stopped(run.originExecutionId())) {
+            log.info("결제 내역 판정이 답을 받지 못했지만 사람이 일을 멈춰 다시 묻지 않는다 userId={} executionId={}", run.userId(), run.originExecutionId());
+            return LoginJudgeAnswer.NONE;
         }
-        return Optional.empty();
+        log.info("결제 내역 판정이 답을 받지 못해 한 번 더 묻는다 userId={} executionId={}", run.userId(), run.originExecutionId());
+        return runs.ask(run);
     }
 
 

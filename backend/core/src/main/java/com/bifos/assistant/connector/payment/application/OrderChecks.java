@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
+import com.bifos.assistant.connector.payment.application.support.OriginStops;
 import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -72,6 +73,7 @@ class OrderChecks {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentOrderJudge judge;
+    private final OriginStops stops;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactions;
     private final Clock clock;
@@ -154,6 +156,9 @@ class OrderChecks {
         var result = PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
         // 판정은 트랜잭션 밖에서 돈다. 다시 잠가 같은 확인을 아직 기다릴 때만 적는다(rule-68)
         return Optional.of(new TransactionTemplate(transactions).execute(status -> {
+            if (verdict.unanswered() && stops.stopped(caller.id())) {
+                return PaymentFlows.REPORT_STOPPED;
+            }
             var approved = waiting(caller, lookupId).orElse(null);
             if (approved == null) {
                 return PaymentFlows.REPORT_IGNORED;

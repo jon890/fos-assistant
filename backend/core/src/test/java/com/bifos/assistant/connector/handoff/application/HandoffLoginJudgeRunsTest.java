@@ -15,10 +15,14 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.browser.login.application.dto.LoginJudgeAnswer;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
+import com.bifos.assistant.hermes.application.dto.HermesRunResult;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
+import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
@@ -27,6 +31,7 @@ import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.port.AgentRuntime;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.runtime.domain.RuntimeTarget;
+import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -48,6 +53,10 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
@@ -168,6 +177,64 @@ class HandoffLoginJudgeRunsTest {
         verify(limiter).holdUntilRemoteEnds(USER, 90L, HERMES, "run-1", false);
         verify(recorder).fail(judge, "HERMES_RUN_TIMEOUT");
         verify(purge, never()).purgeNow(any(), any());
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"HERMES_RUN_TIMEOUT", "HERMES_UNAVAILABLE", "REMOTE_RUN_LOST", "HERMES_BUSY"})
+    @DisplayName("시간 초과, 연결 실패, 잃은 실행은 답을 받지 못했다고 알리고, 붐벼서 거절당한 것은 다시 물을 일로 알리지 않는다")
+    void tellsUnansweredFromRefused(ErrorCode code) {
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenThrow(new ApiException(code, "no answer"));
+
+        assertThat(runs.ask(request(true)).unanswered()).isEqualTo(code != ErrorCode.HERMES_BUSY);
+        verify(runtime).submit(any());
+    }
+
+
+    @Test
+    @DisplayName("Hermes 에 보내지 못한 연결 실패도 답을 받지 못한 것이고, 사용자 실행 한도에 막힌 것은 아니다")
+    void submitFailureIsUnansweredButBusyUserIsNot() {
+        when(runtime.submit(any())).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
+        assertThat(runs.ask(request(true)).unanswered()).isTrue();
+
+        when(recorder.startJudgment(any(), any(), any(), any(), anyString(), any(ExecutionAdmission.class), eq(origin), any()))
+            .thenThrow(new ApiException(ErrorCode.USER_BUSY, "busy"));
+        assertThat(runs.ask(request(true)).unanswered()).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "상태={0}, 오류={1}")
+    @CsvSource({"failed, provider said: quota exhausted (429)", "failed, ⚠️ Provider authentication failed: key", "failed, insufficient balance",
+        "failed, model not found", "cancelled, ", "interrupted, "})
+    @DisplayName("Hermes 가 끝났다고 답한 실행은 사용 한도, 막힌 계정, 잔액, 없는 모델, 취소 가운데 무엇이든 다시 물을 일로 알리지 않는다")
+    void finishedRunIsNotUnanswered(String status, String error) {
+        RunResult result = HermesRunOutcomes.toRunResult(new HermesRunResult("run-1", "s", status, null, "m1", "p1", error, TokenUsage.empty(), null));
+        assertThat(result.succeeded()).isFalse();
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenReturn(result);
+
+        assertThat(runs.ask(request(true))).isEqualTo(LoginJudgeAnswer.NONE);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 401, 409})
+    @DisplayName("Hermes 가 요청을 거절했으면 다시 보내도 같으므로 다시 물을 일로 알리지 않는다")
+    void rejectedRequestIsNotUnanswered(int status) {
+        when(runtime.submit(any())).thenThrow(new HermesRequestRejected(ErrorCode.HERMES_UNAVAILABLE, "rejected", status, null));
+
+        assertThat(runs.ask(request(true))).isEqualTo(LoginJudgeAnswer.NONE);
+    }
+
+
+    @Test
+    @DisplayName("기다리는 동안 사람이 멈춘 판단은 시간 초과로 끝나도 다시 물을 일로 알리지 않는다")
+    void stoppedJudgeIsNotUnanswered() {
+        when(runtime.awaitCompletion(any(), eq("run-1"), eq(RunWait.LOGIN_JUDGMENT))).thenAnswer(invocation -> {
+            runs.stopFor(ORIGIN);
+            throw new ApiException(ErrorCode.HERMES_RUN_TIMEOUT, "timeout");
+        });
+
+        assertThat(runs.ask(request(true)).unanswered()).isFalse();
     }
 
 
