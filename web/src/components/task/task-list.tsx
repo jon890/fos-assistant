@@ -11,7 +11,7 @@ import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { agentLabel } from "@/lib/format";
 import { PAGE_HEADS } from "@/lib/page-head";
 import { fetchTasks } from "@/lib/task-api";
-import { describeSchedule, type TaskOverview } from "@/lib/task";
+import { describeSchedule, type TaskOverview, type TaskView } from "@/lib/task";
 import { WatchList } from "./watch-list";
 
 export function formatDateTime(value: string): string {
@@ -34,6 +34,21 @@ async function readTasks(): Promise<TaskOverview | string> {
   } catch {
     return "예약 작업을 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   }
+}
+
+/**
+ * 다음 실행 한 줄이다. 멈춘 작업은 배지가, 한 번 하는 작업은 시각 줄이 이미 말하므로 그리지 않는다. 켜져 있어도 다시 돌지 않는 작업은 알린다
+ */
+function NextRun({ task }: { task: TaskView }) {
+  if (task.state !== "ACTIVE") return null;
+  if (task.nextFireAt && task.schedule.type === "ONCE") return null;
+  return (
+    <span className="mt-0.5 block text-xs text-muted-foreground">
+      {task.nextFireAt
+        ? `다음 실행 ${formatDateTime(task.nextFireAt)}`
+        : "다음 실행 없음"}
+    </span>
+  );
 }
 
 /**
@@ -85,6 +100,10 @@ export function TaskList({
   const watches = overview?.tasks.filter((task) => task.kind === "WATCH") ?? [];
   const tasks = overview?.tasks.filter((task) => task.kind !== "WATCH") ?? [];
 
+  // 모두 같은 에이전트가 하면 이름이 고르는 데 도움이 되지 않는다. 지운 에이전트는 알린다(ui-redesign 스펙 REQ10).
+  const agents = new Set(tasks.map((task) => task.agentName));
+  const showsAgent = agents.size > 1 || agents.has(null);
+
   return (
     <section
       ref={sectionRef}
@@ -110,20 +129,20 @@ export function TaskList({
         />
       ) : (
         <>
-          <p
-            data-testid="daily-runs"
-            className="mb-4 text-sm text-muted-foreground"
-          >
-            하루 {overview.dailyLimit}번 가운데 {overview.dailyUsed}번을 쓰고
-            있어요
-          </p>
+          {overview.dailyUsed > 0 ? (
+            <p
+              data-testid="daily-runs"
+              className="mb-4 text-sm text-muted-foreground"
+            >
+              하루 {overview.dailyLimit}번 가운데 {overview.dailyUsed}번을 쓰고
+              있어요
+            </p>
+          ) : null}
           {watches.length > 0 ? (
             <WatchList watches={watches} onChanged={load} />
           ) : null}
           {watches.length > 0 && tasks.length > 0 ? (
-            <h3 className="mb-2 text-sm font-semibold">
-              {PAGE_HEADS.tasks.title}
-            </h3>
+            <h3 className="mb-2 text-sm font-semibold">정한 시각에 하는 일</h3>
           ) : null}
           <ul className="flex flex-col gap-2">
             {tasks.map((task) => (
@@ -131,7 +150,7 @@ export function TaskList({
                 <Link
                   href={`/tasks/${task.id}`}
                   prefetch={false}
-                  className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-border px-4 py-3 hover:bg-accent"
+                  className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3 hover:bg-accent"
                 >
                   {/* 글자를 키워 폭이 모자라면 배지가 아래 줄로 내려가 제목이 줄의 폭을 다 쓴다. */}
                   <span className="min-w-0 flex-1 basis-32">
@@ -139,20 +158,14 @@ export function TaskList({
                       {task.title}
                     </span>
                     <span className="mt-0.5 block text-sm text-muted-foreground">
-                      {agentLabel(task.agentName)} ·{" "}
+                      {showsAgent ? `${agentLabel(task.agentName)} · ` : null}
                       {describeSchedule(task.schedule)}
                     </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {task.nextFireAt
-                        ? `다음 실행 ${formatDateTime(task.nextFireAt)}`
-                        : "다음 실행 없음"}
-                    </span>
+                    <NextRun task={task} />
                   </span>
-                  <Badge
-                    variant={task.state === "ACTIVE" ? "success" : "outline"}
-                  >
-                    {task.state === "ACTIVE" ? "켜짐" : "멈춤"}
-                  </Badge>
+                  {task.state === "ACTIVE" ? null : (
+                    <Badge variant="outline">멈춤</Badge>
+                  )}
                 </Link>
               </li>
             ))}

@@ -38,7 +38,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,7 +61,6 @@ class EventWatchControllerTest extends EventWatchTestSupport {
     EventWatchService service;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
-    private CurrentUser stranger;
     private MockMvc mvc;
 
 
@@ -73,17 +71,6 @@ class EventWatchControllerTest extends EventWatchTestSupport {
             .alwaysExpect(matchesContract("proactive"))
             .build();
         when(currentUser.require()).thenAnswer(invocation -> user);
-    }
-
-
-    @AfterEach
-    void unbindStranger() {
-        if (stranger == null) {
-            return;
-        }
-        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
-            + " (SELECT id FROM connector_connection WHERE user_id = ?)", stranger.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", stranger.id());
     }
 
 
@@ -213,7 +200,7 @@ class EventWatchControllerTest extends EventWatchTestSupport {
     @Test
     @DisplayName("요청자가 읽을 수 있는 에이전트라도 다른 사용자의 연결은 싣지 않고 켜지 못하며, 실을 것이 없으면 Hermes 를 부르지 않는다")
     void otherUsersConnectionsAreInvisible() throws Exception {
-        stranger = newUser();
+        CurrentUser stranger = newUser();
         Agent shared = agents.save(Agent.of("loop-" + UUID.randomUUID().toString().substring(0, 8), "공유", "공유",
             "http://agent-runtime.test/p/shared", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.GROUP, stranger.id()));
