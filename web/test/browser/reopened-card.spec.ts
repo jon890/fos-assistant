@@ -81,7 +81,7 @@ async function openCard(page: Page, kind: Kind) {
   const closes: unknown[] = [];
   let current: object = api === null ? {} : KINDS[kind].state;
   let refusedSubmit = false;
-  let refusedClose = false;
+  let refusedClose: string | null = null;
   // 이어 가기를 미루는 동안이나 다시 연 뒤나 서버 목록에는 열린 카드로 있다
   await page.route(`${base}/handoffs`, (route: Route) =>
     route.fulfill({
@@ -101,10 +101,10 @@ async function openCard(page: Page, kind: Kind) {
   await page.route(`**/handoffs/${ID}/close`, async (route: Route) => {
     closes.push(route.request().postDataJSON());
     if (closes.length === 1) await answer.opened;
-    if (refusedClose)
+    if (refusedClose !== null)
       return route.fulfill({
         status: 409,
-        json: { code: "CONVERSATION_BUSY", message: "busy" },
+        json: { code: refusedClose, message: "refused" },
       });
     return route.fulfill({ json: { result: "RESUMED" } });
   });
@@ -157,8 +157,8 @@ async function openCard(page: Page, kind: Kind) {
     refuseSubmit: () => {
       refusedSubmit = true;
     },
-    refuseClose: () => {
-      refusedClose = true;
+    refuseClose: (code = "CONVERSATION_BUSY") => {
+      refusedClose = code;
     },
     setState: (next: object) => {
       current = next;
@@ -253,6 +253,7 @@ test("다시 열린 로그인 카드는 서버가 다른 단계를 알려도 다
 
 const SUBMIT_FAILED = "로그인하는 중이에요. 잠시 뒤 다시 해 주세요.";
 const CLOSE_REFUSED = "답변이 끝나면 다시 눌러 주세요.";
+const STOP_FAILED = "업데이트 중이에요. 잠시 뒤 다시 해 주세요.";
 const APPROVAL = {
   ...KINDS.간편인증.state,
   step: "APPROVAL",
@@ -377,6 +378,21 @@ for (const kind of ["로그인", "간편인증", "연결"] as const)
         await again.click();
         await expect.poll(() => closes.length).toBe(2);
       });
+
+    test(`${kind} 카드의 저절로 보낸 마침이 ${when} 그만두기도 실패하면 앞 까닭 대신 그만두지 못한 까닭을 보이고 다시 누를 수 있다`, async ({
+      page,
+    }) => {
+      const { card, again, closes, refuseClose } = await leaveOpen(page);
+      const stop = card.getByRole("button", { name: "그만할래요" });
+      refuseClose("SERVICE_UPDATING");
+      await stop.click();
+      await expect.poll(() => closes.length).toBe(2);
+      expect(closes[1]).toEqual({ outcome: "STOP" });
+      await expect(card).toContainText(STOP_FAILED);
+      await expect(card).not.toContainText(reason);
+      await expect(again).toBeVisible();
+      await expect(stop).toBeVisible();
+    });
 
     test(`${kind} 카드의 저절로 보낸 마침이 ${when} 새로 고치면 저절로 한 번만 더 보낸다`, async ({
       page,

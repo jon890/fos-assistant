@@ -108,5 +108,15 @@ export function useAutoFinish(
       if (step === "DONE") run(false);
       else void latest.current(false);
     },
+    /**
+     * 끝난 카드에서 사람이 그만두기를 보냈다. 닫지 못했으면 그 까닭을 앞선 마침의 까닭 대신 보인다. 끝나지 않은 카드의 까닭은 위쪽이 보인다
+     */
+    stopping: (sent: Promise<FinishEnd>) => {
+      if (step !== "DONE") return;
+      void sent.then((ended) => {
+        if (!ended.closed && ended.message)
+          put(handoffId, { by: me, end: ended });
+      });
+    },
   };
 }
