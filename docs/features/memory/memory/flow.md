@@ -554,7 +554,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 - 사건은 문서 주인의 것이다. 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 보관하기 전 버전은 `subject_version` 이다. 제목과 본문은 남기지 않는다
 - `detail` 은 규칙 버전(`ruleVersion`), 모드(`mode`, 바로 보관은 `APPLY`), 그때의 신호 값(`evidence`)이다. 옛 확인 사건은 확인한 후보 사건의 번호(`candidateId`)를 담는다
-- 반응을 읽을 때 정비 사건은 읽지 않는다(`FeedbackEventType.marksMemoryUse`)
+- 지울 대화가 제안한 것의 열쇠를 찾을 때 정비 사건은 뺀다(`FeedbackEventRepository.findSubjectKeysOfConversation`)
 - 사건은 마지막 사건 뒤 365일이 지나면 보관 기간 정리가 지운다. 기억을 제안한 대화를 지울 때는 같은 열쇠의 정비 사건을 남긴다
 
 ### 규칙
