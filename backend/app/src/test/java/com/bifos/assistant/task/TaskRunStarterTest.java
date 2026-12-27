@@ -1,5 +1,6 @@
 package com.bifos.assistant.task;
 
+import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
@@ -25,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
@@ -149,6 +151,9 @@ class TaskRunStarterTest {
     private static final String INSTRUCTION = "지난달 기록을 보고 정리해 줘";
 
     /** 답 조각은 이 검사가 보지 않는다. 실제 스트림 주소로 연결하지 않게 대역으로 둔다. */
+    @Autowired
+    DailyQuotaService quotas;
+
     @Autowired
     HermesRunEventStream eventStream;
 
@@ -286,6 +291,77 @@ class TaskRunStarterTest {
         ConversationTierChoice.clear(groupSettings, new TransactionTemplate(transactionManager), 1L);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> createdUsers.forEach(notifications::deleteAllOfUser));
         createdUsers.clear();
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했고 넘길 구독이 없으면 예약 작업은 쓰기 판단도 하지 않고 대화에 아무것도 남기지 않은 채 새 까닭으로 건너뛰며, 한도가 채워져도 다시 열지 않는다")
+    void skipsWhenSharedQuotaIsExhausted() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
+        quotas.changeLimit(fixture.owner().id(), 0L);
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        assertQuotaSkipped(fixture, awaitFinished(run));
+        quotas.changeLimit(fixture.owner().id(), null);
+        assertThat(starter.startQueued(NOW.plusSeconds(60))).as("다시 열지 않는다").isZero();
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 예약 작업의 스킬 맡기기도 질문을 남기지 않고 새 까닭으로 건너뛴다")
+    void skipsDelegatedSkillWhenSharedQuotaIsExhausted() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        Agent career = agents.save(Agent.of(
+            "career-" + UUID.randomUUID().toString().substring(0, 8), "한도 커리어", "career-profile-" + UUID.randomUUID(),
+            "http://agent-runtime.test/p/career", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
+            fixture.owner().id()));
+        doReturn(new SkillList(List.of(new SkillListItem("position-recommender", "", SkillSource.UPLOADED, true, null)), false, true, 30))
+            .when(skillService).commandList(argThat(agent -> agent != null && career.code().equals(agent.code())));
+        withInstruction(fixture, "/한도 커리어 · position-recommender 이번 주 공고");
+        quotas.changeLimit(fixture.owner().id(), 0L);
+        TaskRun run = queued(fixture, SCHEDULED, NOW);
+
+        starter.startQueued(NOW);
+
+        assertQuotaSkipped(fixture, awaitFinished(run));
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 매일 깨우기는 새 까닭으로 건너뛴 살펴보기를 남기고 발화도 같은 까닭으로 닫는다")
+    void skipsCheckWhenSharedQuotaIsExhausted() {
+        Fixture fixture = fixture(ConversationMode.SINGLE, NotifyPolicy.NEVER);
+        Task checkTask = Task.check(fixture.owner().id(), fixture.task().agentId(), "매일 먼저 살펴보기");
+        checkTask.reschedule(TriggerType.CRON, "0 9 * * *", null, SCHEDULED);
+        checkTask.changeMissedPolicy(MissedPolicy.SKIP);
+        tasks.save(checkTask);
+        TaskRun run = runs.save(TaskRun.queued(checkTask.id(), fixture.owner().id(), SCHEDULED, NOW));
+        quotas.changeLimit(fixture.owner().id(), 0L);
+
+        starter.startQueued(NOW);
+        TaskRun linked = awaitCheckLinked(run);
+        createdChecks.add(linked.proactiveCheckId());
+        starter.startQueued(NOW.plusSeconds(1));
+
+        TaskRun finished = awaitFinished(run);
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(finished.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(checks.findById(linked.proactiveCheckId()).orElseThrow().skippedReason()).isEqualTo(CheckSkippedReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(stub().received()).isEmpty();
+    }
+
+
+    private void assertQuotaSkipped(Fixture fixture, TaskRun finished) {
+        assertThat(finished.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(finished.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(finished.conversationId()).as("대화에 남긴 것이 없다").isNull();
+        assertThat(conversations.findAll().stream().filter(conversation -> conversation.userId().equals(fixture.owner().id())))
+            .allSatisfy(conversation -> assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).isEmpty());
+        assertThat(executions.findAll()).noneMatch(execution -> execution.userId().equals(fixture.owner().id()));
+        assertThat(stub().received()).isEmpty();
+        assertThat(stub().judged()).as("시킨 쓰기 판단").isEmpty();
     }
 
 

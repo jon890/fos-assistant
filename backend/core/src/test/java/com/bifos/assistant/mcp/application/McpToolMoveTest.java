@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
@@ -393,10 +394,10 @@ class McpToolMoveTest {
         public ToolVariant variantOf(McpToolName tool) {
             DelegationProperties current = TestToolCatalogs.SETTINGS;
             return switch (tool) {
-                case TASK_CREATE -> ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
-                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"), new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
-                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
-                    .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
+                case TASK_CREATE -> ToolVariant.builder().shared(List.of(new ToolVariant.Shared("write-rules", InstructionCatalog.TASK_WRITE_RULES)))
+                    .fills(List.of(new ToolVariant.Fill("service-time", "Asia/Seoul"), new ToolVariant.Fill("start-text-max", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
+                case TASK_UPDATE -> ToolVariant.builder().shared(List.of(new ToolVariant.Shared("write-rules", InstructionCatalog.TASK_WRITE_RULES)))
+                    .fills(ToolVariant.fill("start-text-max", TaskToolInput.START_TEXT_MAX)).build();
                 case ASK_USER -> ToolVariant.builder().fills(List.of(new ToolVariant.Fill("titleRange", "1~40"), new ToolVariant.Fill("contentRange", "1~2000"),
                     new ToolVariant.Fill("questionsRange", "1~4"), new ToolVariant.Fill("optionsRange", "1~6"))).build();
                 case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
