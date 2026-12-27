@@ -180,8 +180,8 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @Test
-    @DisplayName("앞서 보낸 결제가 없어도, 질문에 주문을 다 적지 못했으면 새로 승인한 뒤 내역을 다시 확인하고, 모든 주문을 물은 뒤에만 한 번 결제한다")
-    void partialQuestionChecksAgainWithoutEarlierPayment() {
+    @DisplayName("읽은 주문을 모두 묻고 답을 받을 때까지 내역을 다시 확인하고, 그 뒤에 한 번만 결제한다")
+    void checksAgainUntilEveryOrderIsAnswered() {
         approvedOnTab();
         plainReturned(HandoffNeed.LOGIN);
         assertThat(pay()).isFalse();
