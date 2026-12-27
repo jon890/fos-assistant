@@ -141,7 +141,7 @@ public class ContinuedRuns {
     public List<String> waiting(Long conversationId) {
         try {
             return pending.read(conversationId).items().stream()
-                .filter(item -> item.source() == TextSource.PERSON && !item.followed().serverAdded())
+                .filter(item -> item.source() == TextSource.PERSON)
                 .map(PendingMessage::content).toList();
         } catch (UnreadablePendingMessagesException ex) {
             log.warn("대기 줄을 읽지 못해 기다리는 글 없이 이어 간다 conversationId={}", conversationId, ex);

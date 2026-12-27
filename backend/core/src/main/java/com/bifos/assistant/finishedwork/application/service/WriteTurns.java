@@ -48,11 +48,17 @@ class WriteTurns {
         Map<Long, String> answerOf = answers.readableOfExecutions(kept, succeeded);
         Map<Long, List<String>> typedOf = answers.typedByUser(kept,
             roots.values().stream().map(RootTurn::questionMessageId).filter(Objects::nonNull).toList());
-        String name = profiles.activeQuietly(userId)
-            .flatMap(snapshot -> snapshot.profile().value(UserProfileField.NAME, String.class)).orElse(null);
+        String name = callName(userId);
         Map<Long, WriteTurn> found = new HashMap<>();
         roots.forEach((id, root) -> found.put(id, new WriteTurn(FirstSentence.withoutCall(answerOf.get(id), name),
             root.questionMessageId() == null ? null : AskSummary.of(typedOf.getOrDefault(root.questionMessageId(), List.of())))));
         return found;
+    }
+
+
+    /** 켜진 사용자 프로필의 「부를 이름」이다. 없으면 null 이다. */
+    String callName(Long userId) {
+        return profiles.activeQuietly(userId)
+            .flatMap(snapshot -> snapshot.profile().value(UserProfileField.NAME, String.class)).orElse(null);
     }
 }

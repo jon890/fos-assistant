@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
@@ -65,7 +66,7 @@ class BrowserOwnershipTest {
     void setUp() {
         browser = UserBrowser.create(USER, "p7", clock.instant());
         browser.beginStart(clock.instant());
-        browser.markRunning("c1", clock.instant());
+        browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", BROWSER_ID);
         when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock);

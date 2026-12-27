@@ -161,13 +161,15 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
     /**
      * {@code memory_remember} 을 받는 실행에 넣는 「기억」 절이다(ADR-20261204 / memory-auto-save). 남길 것과 남기지 않을 것의 원본은
      * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
+     *
+     * <p>{@code account} 는 계좌 도구가 받는 사람이 시작한 대화의 답에만 넣는다. 맡긴 실행과 예약 실행은 {@code common} 만 받는다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 2),
+        new InstructionId("memory", 3),
         "기억",
+        Set.of("common", "account"),
         Set.of(),
-        Set.of(),
-        Set.of("memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
+        Set.of("account_save", "account_list", "asked", "memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
 
     /** 「개인 지식」 절이다. {@link #MEMORY} 바로 뒤에 둔다. 근거는 ADR-20261204 / memory-auto-save 가 갖는다. */
     public static final InstructionDeclaration PERSONAL_KNOWLEDGE = new InstructionDeclaration(

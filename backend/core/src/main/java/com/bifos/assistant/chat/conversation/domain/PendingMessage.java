@@ -25,7 +25,7 @@ import java.util.Objects;
  * @param source 이 글을 누가 만들었는가. 단추가 만든 글이면 저장한 질문 행의 조각에 그 표시를 남긴다
  * @param originExecutionId 카드 글이면 그 카드를 띄운 실행이다. 모르거나 카드 글이 아니면 null 이다
  * @param evaluation 품질 평가가 넣었거나 평가 실행의 카드에서 이어진 글이다
- * @param followed 이미 시작한 일을 잇는 글인지와 서버가 넣은 글인지
+ * @param followed 이미 시작한 일을 잇는 글인지
  */
 public record PendingMessage(
     Long id, String content, Instant createdAt, Long messageId, boolean steering, Long replyMessageId, ResumeRef resume,
@@ -143,7 +143,7 @@ public record PendingMessage(
 
     /** 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답이다. 그런 글은 대기 줄에 넣을 때 그 답을 가리키게 한다. 아니면 null 이다. */
     public Long askMessageId() {
-        return followed.executionId() == null || followed.serverAdded() ? null : replyMessageId;
+        return followed.executionId() == null ? null : replyMessageId;
     }
 
 

@@ -2,10 +2,13 @@ package com.bifos.assistant.browser.service.application;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
+import com.bifos.assistant.browser.service.application.dto.ServiceRoute;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
 import com.bifos.assistant.browser.service.application.support.BrowserActionLog;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
@@ -15,7 +18,6 @@ import com.bifos.assistant.shared.concurrent.CallerLogContext;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.browser.service.domain.LoginCipher;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,17 +56,14 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     static final Duration POLL_INTERVAL = Duration.ofMillis(500);
     /** {@code ready} 한 번의 마감이다. */
     static final Duration READY_DEADLINE = Duration.ofSeconds(2);
-    /** 기존 기준 포트의 다음 포트가 Chromium 의 loopback CDP 이고 그 다음 포트가 서비스다. */
-    static final int PORT_OFFSET = 2;
 
     private static final Duration TRANSPORT_MARGIN = Duration.ofSeconds(1);
     private static final int NONCE_BYTES = 16;
-    private static final int DEFAULT_PORT = 80;
     private static final byte[] NO_BODY = new byte[0];
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final BrowserServiceSecret secret;
+    private final BrowserServiceRoutes routes;
     private final BrowserServiceTransport transport;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
@@ -75,13 +74,12 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     /**
      * 동작 하나를 부른다.
      *
-     * @param containerId 열쇠를 만들 컨테이너 번호
-     * @param cdp 그 컨테이너의 기준 주소. 서비스 주소를 여기서 계산하고 기준 주소에는 연결하지 않는다
+     * @param browser 부를 브라우저. 찾아 둔 길이 없으면 보내지 않고 닿지 못한 것으로 답한다
      * @param deadline 서비스가 동작을 멈출 마감
      * @param awaitRestart 닿지 못했을 때 서비스가 다시 뜨기를 기다려 한 번 다시 보낼지. 켜는 중에는 부르는 쪽이 스스로 되풀이하므로 거짓이다
      */
-    public ServiceReply call(ServiceOperation operation, String containerId, URI cdp, Duration deadline, boolean awaitRestart) {
-        return call(operation, containerId, cdp, deadline, awaitRestart, CALLER, NO_BODY);
+    public ServiceReply call(ServiceOperation operation, BrowserRef browser, Duration deadline, boolean awaitRestart) {
+        return call(operation, browser, deadline, awaitRestart, CALLER, NO_BODY);
     }
 
 
@@ -92,19 +90,24 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
      * @param body JSON 본문
      */
     public ServiceReply call(
-        ServiceOperation operation, String containerId, URI cdp, Duration deadline, boolean awaitRestart, String caller, byte[] body) {
-        byte[] key = ServiceKeys.containerKey(secret.secret(), containerId);
-        ServiceReply first = once(operation, key, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
+        ServiceOperation operation, BrowserRef browser, Duration deadline, boolean awaitRestart, String caller, byte[] body) {
+        Optional<ServiceRoute> found = routes.route(browser);
+        if (found.isEmpty()) {
+            BrowserActionLog.replied(operation, caller, System.nanoTime(), ServiceReply.UNREACHABLE);
+            return ServiceReply.UNREACHABLE;
+        }
+        ServiceRoute route = found.get();
+        ServiceReply first = once(operation, route, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
         if (!(first instanceof ServiceReply.Unreachable) || !awaitRestart || !operation.retryable()) {
             return first;
         }
         Instant until = clock.instant().plus(properties.current().serviceRestartWait());
         while (clock.instant().isBefore(until)) {
             pause.accept(POLL_INTERVAL);
-            ServiceReply ready = once(ServiceOperation.READY, key, cdp, READY_DEADLINE, READY_DEADLINE.plus(TRANSPORT_MARGIN), CALLER, NO_BODY);
+            ServiceReply ready = once(ServiceOperation.READY, route, READY_DEADLINE, READY_DEADLINE.plus(TRANSPORT_MARGIN), CALLER, NO_BODY);
             if (!(ready instanceof ServiceReply.Unreachable)) {
                 return operation == ServiceOperation.READY ? ready
-                    : once(operation, key, cdp, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
+                    : once(operation, route, deadline, deadline.plus(TRANSPORT_MARGIN), caller, body);
             }
         }
         return ServiceReply.UNREACHABLE;
@@ -113,7 +116,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
 
     /** 준비 응답으로 선택 동작만 확인한다. 이전 이미지의 기동과 사용 판정은 바꾸지 않는다. */
     boolean supports(BrowserScreenLink.Target target, ServiceOperation operation, Duration deadline) {
-        if (!(call(ServiceOperation.READY, target.containerId(), target.cdp(), deadline, false) instanceof ServiceReply.Ok ok)) {
+        if (!(call(ServiceOperation.READY, target.browser(), deadline, false) instanceof ServiceReply.Ok ok)) {
             return false;
         }
         for (JsonNode name : ok.result().path("operations")) {
@@ -126,16 +129,19 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
 
 
     @Override
-    public Channel connect(BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
+    public Connection connect(BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
         return connect(ServiceOperation.SCREEN_STREAM, BrowserScreenLink.SCREEN, target, receive, lost);
     }
 
 
-    Channel connect(ServiceOperation operation, String caller, BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
-        byte[] key = ServiceKeys.containerKey(secret.secret(), target.containerId());
+    Connection connect(ServiceOperation operation, String caller, BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
+        Optional<ServiceRoute> route = routes.route(target.browser());
+        if (route.isEmpty()) {
+            BrowserActionLog.refused(operation, caller, System.nanoTime(), "NoRoute");
+            return new Unreachable("NoRoute");
+        }
         Duration deadline = Duration.ofSeconds(5);
-        ServiceRequest request = signed(operation, key, target.cdp(), deadline,
-            deadline, caller, NO_BODY);
+        ServiceRequest request = signed(operation, route.get().stream(), route.get().key(), deadline, deadline, caller, NO_BODY);
         long started = System.nanoTime();
         // 닫기와 끊김, 서비스가 알린 닫힘이 겹쳐도 먼저 온 하나만 남긴다. 다른 스레드에서 끝나도 연 실행의 번호가 붙는다
         AtomicReference<Optional<String>> ended = new AtomicReference<>();
@@ -150,27 +156,25 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
                 record.run();
             }
         };
-        Channel channel;
-        try {
-            channel = transport.connect(request, key, event -> {
-                String type = event.path("type").asString("");
-                if (readyEvent.equals(type)) {
-                    ready.set(true);
-                }
-                if ("closed".equals(type)) {
-                    end.accept(Optional.of(event.path("reason").asString("")));
-                }
-                receive.accept(event);
-            }, () -> {
-                end.accept(Optional.empty());
-                lost.run();
-            });
-        } catch (RuntimeException ex) {
-            BrowserActionLog.refused(operation, caller, started, ex);
-            throw ex;
+        Connection connection = transport.connect(request, route.get().key(), event -> {
+            String type = event.path("type").asString("");
+            if (readyEvent.equals(type)) {
+                ready.set(true);
+            }
+            if ("closed".equals(type)) {
+                end.accept(Optional.of(event.path("reason").asString("")));
+            }
+            receive.accept(event);
+        }, () -> {
+            end.accept(Optional.empty());
+            lost.run();
+        });
+        if (!(connection instanceof Connected(Channel channel))) {
+            BrowserActionLog.refused(operation, caller, started, connection instanceof Unreachable(String kind) ? kind : "Unsupported");
+            return connection;
         }
         BrowserActionLog.opened(operation, caller, started);
-        return new Channel() {
+        return new Connected(new Channel() {
             @Override
             public void send(Map<String, ?> message) {
                 channel.send(message);
@@ -182,14 +186,15 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
                 end.accept(Optional.of(reason == null ? "stopped" : reason));
                 channel.close(reason);
             }
-        };
+        });
     }
 
 
     private ServiceReply once(
-        ServiceOperation operation, byte[] key, URI cdp, Duration deadline, Duration timeout, String caller, byte[] body) {
+        ServiceOperation operation, ServiceRoute route, Duration deadline, Duration timeout, String caller, byte[] body) {
         long started = System.nanoTime();
-        ServiceRequest request = signed(operation, key, cdp, deadline, timeout, caller, body);
+        byte[] key = route.key();
+        ServiceRequest request = signed(operation, route.http(), key, deadline, timeout, caller, body);
         String nonce = request.headers().get(ServiceSignature.NONCE);
         Optional<ServiceResponse> sent = transport.send(request).filter(response -> verified(operation, key, nonce, response));
         if (sent.isEmpty()) {
@@ -221,7 +226,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     }
 
 
-    private ServiceRequest signed(ServiceOperation operation, byte[] key, URI cdp, Duration deadline, Duration timeout,
+    private ServiceRequest signed(ServiceOperation operation, URI base, byte[] key, Duration deadline, Duration timeout,
         String caller, byte[] body) {
         String time = Long.toString(clock.millis());
         String deadlineMillis = Long.toString(deadline.toMillis());
@@ -237,7 +242,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
             ServiceSignature.CALLER, caller,
             ServiceSignature.DEADLINE, deadlineMillis,
             ServiceSignature.SIGNATURE, signature);
-        return new ServiceRequest(address(cdp, operation), operation.method(), headers, body, timeout);
+        return new ServiceRequest(base.resolve(operation.path()), operation.method(), headers, body, timeout);
     }
 
 
@@ -258,16 +263,6 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
                 : new ServiceReply.Failed("login_failed", JSON.createObjectNode());
         } catch (JacksonException | IllegalArgumentException ex) {
             return ServiceReply.UNREACHABLE;
-        }
-    }
-
-
-    private static URI address(URI cdp, ServiceOperation operation) {
-        int relay = cdp.getPort() < 0 ? DEFAULT_PORT : cdp.getPort();
-        try {
-            return new URI(operation == ServiceOperation.SCREEN_STREAM || operation == ServiceOperation.LOGIN_WATCH ? "ws" : "http", null, cdp.getHost(), relay + PORT_OFFSET, operation.path(), null, null);
-        } catch (URISyntaxException ex) {
-            throw new IllegalStateException("browser service address is not valid", ex);
         }
     }
 

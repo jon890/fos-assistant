@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.tool.taskknowledge.application.service;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
+import com.bifos.assistant.mcp.tool.account.application.service.SecretRefusals;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWrite;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -21,7 +22,6 @@ import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
-import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.dto.KnowledgeWriteRequest;
 import com.bifos.assistant.memory.domain.MemorySecrets;
@@ -56,6 +56,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
     private final McpCaptureJudge judge;
     private final TurnQuestions turnQuestions;
     private final TaskProposalWriter proposals;
+    private final SecretRefusals refusals;
 
 
     @Override
@@ -113,7 +114,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
         String title = write.title();
         String body = write.content();
         if (MemorySecrets.present(title, body, topic)) {
-            return McpToolResult.text(McpToolService.SECRET_REFUSED);
+            return McpToolResult.text(refusals.textFor(caller, title, body, topic));
         }
         Optional<Playbook> site = playbooks.named(topic);
         if (site.isPresent()) {
@@ -130,7 +131,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
             case KEY_EXISTS -> McpToolResult.text("같은 자리에 개인 요령이 있다. 번호는 " + saved.memoryId()
                 + " 이다. 고치려면 먼저 다시 읽고 item_id 와 expected_revision 을 준다.");
             case KEY_FORGOTTEN -> McpToolResult.failed(ToolFailureText.askUser("같은 자리의 개인 요령을 사용자가 방금 지웠다. 되돌릴 수 있게 남겨 두었으니 새로 남기지 않는다."));
-            case SECRET_REFUSED -> McpToolResult.text(McpToolService.SECRET_REFUSED);
+            case SECRET_REFUSED -> McpToolResult.text(refusals.textFor(caller, title, body, topic));
             default -> throw new IllegalStateException("unexpected task knowledge write outcome");
         };
     }
@@ -154,7 +155,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
         return switch (saved.outcome()) {
             case UPDATED -> McpToolResult.text("개인 요령을 고쳤다. 번호는 " + id + " 이다.");
             case ALREADY_KNOWN -> McpToolResult.text("같은 내용이 이미 있다.");
-            case SECRET_REFUSED -> McpToolResult.text(McpToolService.SECRET_REFUSED);
+            case SECRET_REFUSED -> McpToolResult.text(refusals.textFor(caller, write.content()));
             default -> throw new IllegalStateException("unexpected task knowledge revise outcome");
         };
     }
