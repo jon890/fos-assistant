@@ -20,7 +20,7 @@ import org.springframework.data.domain.Persistable;
 /**
  * 서버 비밀값 한 줄이다(ADR-20261120 / server-secret).
  *
- * <p>값은 KEK 로 감싼 암호문이다. 값을 지워도 줄은 남긴다. 줄이 있다는 것이 「옛 설정 가져오기를 이미 했다」 는 표지다.
+ * <p>값은 데이터 key 없이 KEK 로 바로 감싼 암호문이다. 값을 지워도 줄은 남긴다. 줄이 있다는 것이 「옛 설정 가져오기를 이미 했다」 는 표지다.
  */
 @Entity
 @Table(name = "server_secret")
@@ -30,6 +30,7 @@ import org.springframework.data.domain.Persistable;
 public class ServerSecret extends AuditedEntity implements Persistable<String> {
 
     @Id
+    /** 쓰는 기능이 정한다. {@code browser_gateway} 는 없어진 브라우저 중계의 줄이라 읽지 않는다. */
     @Column(name = "name", nullable = false, length = 160)
     private String name;
 
@@ -43,11 +44,12 @@ public class ServerSecret extends AuditedEntity implements Persistable<String> {
     @Column(name = "prefix", length = 16)
     private String prefix;
 
-    /** 비밀이 아닌 부가 값이다. 없으면 비어 있다. */
+    /** 비밀이 아닌 부가 값이다. 원문이나 앞부분을 넣지 않는다. 없으면 비어 있다. */
     @Convert(converter = ServerSecretMetaConverter.class)
     @Column(name = "meta_json", columnDefinition = "TEXT")
     private Map<String, String> meta = Map.of();
 
+    /** 바꾼 사용자 번호다. 기동 때 옛 설정에서 가져온 값이면 null 이다. 외래 키는 없다. */
     @Column(name = "updated_by")
     private Long updatedBy;
 

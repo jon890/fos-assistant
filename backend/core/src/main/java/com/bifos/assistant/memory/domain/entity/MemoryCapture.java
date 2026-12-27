@@ -21,10 +21,9 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 에이전트가 {@code memory_remember} 로 남긴 기록 한 줄이다(ADR-20261204 / memory-auto-save).
+ * 에이전트가 {@code memory_remember}, 지식 문서 도구, {@code memory_forget} 으로 남긴 기록 한 줄이다(ADR-20261204 / memory-auto-save).
  *
- * <p>대화의 답 아래에 「기억했어요」 와 제안 카드를 그리고, 되돌리기가 무엇을 되돌릴지 정한다. 칸의 뜻은
- * {@code backend/docs/data-schema.md} 의 「memory_capture」 가 갖는다.
+ * <p>대화의 답 아래에 「기억했어요」, 「지웠어요」 와 제안 카드를 그리고, 되돌리기가 무엇을 되돌릴지 정한다. 가리키는 기억이 지워질 수 있어 기억 번호에 외래 키를 걸지 않는다.
  */
 @Entity
 @Table(name = "memory_capture")
@@ -47,6 +46,7 @@ public class MemoryCapture extends CreatedAtEntity {
     @Column(name = "conversation_id")
     private Long conversationId;
 
+    /** 한 실행이 남길 수 있는 기록의 상한을 이 칸으로 센다. 지우기 기록은 세지 않는다. */
     @Column(name = "execution_id", nullable = false)
     private Long executionId;
 
@@ -55,18 +55,19 @@ public class MemoryCapture extends CreatedAtEntity {
     private MemoryCaptureKind kind;
 
     /**
-     * 되돌릴 때 견주는 판 번호다. {@code CREATED} 는 저장한 때의 판, {@code UPDATED} 는 고치기 전의 판이다. {@code PROPOSED}
-     * 는 null 이다.
+     * 되돌릴 때 견주는 판 번호다. {@code CREATED} 는 저장한 때의 판, {@code UPDATED} 는 고치기 전의 판, {@code FORGOTTEN} 과 {@code FORGOTTEN_PART} 는
+     * 지우기 직전의 판이다. 그 뒤에 사람이 다시 고쳤으면 판이 어긋나 되돌리지 않는다. {@code PROPOSED} 는 null 이고, 고치기 제안만 고칠 항목의 판이다. 받아들일 때 그 항목의
+     * 판이 이 값과 다르면 막는다.
      */
     @Column(name = "base_revision")
     private Integer baseRevision;
 
-    /** 기존 제안을 받아들인 기록이면 승인 전 상태다. 새 항목과 본문 수정은 null 이다. */
+    /** 기존 제안을 받아들인 기록이면 승인 전 상태({@code PROPOSED})다. 되돌리면 항목을 지우지 않고 제안으로 돌린다. 새 항목과 본문 수정은 null 이다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "previous_status", length = 20)
     private MemoryStatus previousStatus;
 
-    /** 기록을 남긴 대화가 그 전에 바깥 글을 읽는 도구를 불렀는가. 승인 카드가 「바깥 글을 읽은 대화에서 나온 제안」 이라고 보인다. */
+    /** 기록을 남긴 대화가 그 전에 바깥 글을 읽는 도구를 불렀는가. 승인 카드가 「바깥 글을 읽은 대화에서 나온 제안」 이라고 보인다. 이 칸이 생기기 전의 줄은 거짓이다. */
     @Column(name = "external_read", nullable = false)
     private boolean externalRead;
 
