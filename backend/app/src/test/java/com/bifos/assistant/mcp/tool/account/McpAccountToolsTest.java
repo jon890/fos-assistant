@@ -226,6 +226,8 @@ class McpAccountToolsTest {
                     assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(null, 77L), arguments), "not_human_turn");
                 }
             }
+            when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(asked).withSentParts(SentParts.ofServer(asked, clock.instant()))));
+            assertRefused(registry.call(McpToolName.ACCOUNT_CARD, caller(null, 77L), arguments), "not_human_turn");
         }
         verifyNoInteractions(cards);
 
