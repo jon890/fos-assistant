@@ -7,6 +7,7 @@ import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeW
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import java.util.stream.Collectors;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.OverlayWriteRequ
 import com.bifos.assistant.memory.taskknowledge.application.TaskOverlays;
 import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -55,6 +57,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
     private final TaskKnowledgeTrail trail;
     private final McpCaptureJudge judge;
     private final TurnQuestions turnQuestions;
+    private final ContinuedRuns continuedRuns;
     private final TaskProposalWriter proposals;
     private final SecretRefusals refusals;
 
@@ -141,7 +144,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
         long id = write.itemId();
         int revision = write.expectedRevision();
         var origin = caller.originExecution();
-        if (!trail.readsOf(origin.treeRootId()).contains("memory:" + id + "@r" + revision)) {
+        if (!readsOf(origin).contains("memory:" + id + "@r" + revision)) {
             return McpToolResult.failed(ToolFailureText.alternative("이 실행에서 읽은 개인 요령의 버전이 아니다.",
                 "task_knowledge_read 로 고칠 요령을 읽는다"));
         }
@@ -190,7 +193,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
         OverlayWriteResult saved;
         try {
             saved = overlays.write(caller.user(), new OverlayWriteRequest(site, section, visible, new TaskOverlay(write.overlay()),
-                write.expectedRevision(), trail.readsOf(origin.treeRootId()),
+                write.expectedRevision(), readsOf(origin),
                 origin.id(), origin.conversationId(), source.externalRead(), source.marks()));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.MEMORY_ENCRYPTION_UNAVAILABLE) {
@@ -233,7 +236,7 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
             // 기본 대화는 끝없이 이어지므로 대화 전체를 보면 한 번 읽은 표시가 영영 붙는다. 앞 session 은 요약이 지금 입력에 있어 함께 본다.
             Instant readsSince = origin.conversationId() == null ? null : turnQuestions.followUpReadSince(origin.conversationId()).orElse(null);
             ProposalSubmission sent = proposals.submitFromExecution(caller.user(), new ProposalRequest(origin.treeRootId(), origin.conversationId(),
-                readsSince, site, section, write.proposal(), judge.spoken(caller, origin), write.includesUnverified()));
+                readsSince, readsOf(origin), site, section, write.proposal(), judge.spoken(caller, origin), write.includesUnverified()));
             return switch (sent) {
                 case STORED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. 그 전에는 이 사용자에게만 돌아온다.");
                 case STORED_NOT_RETURNED -> Part.done("공용 제안을 저장했다. 관리자가 검토한 뒤 모두가 쓴다. "
@@ -254,6 +257,17 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
             log.warn("공용 작업 지식 제안 저장 실패 executionId={} type={}", caller.executionId(), ex.getClass().getSimpleName());
             return Part.failed(ToolFailureText.alternative("지금은 공용 제안을 저장할 수 없다.", "제안 없이 하던 일을 이어 간다"));
         }
+    }
+
+
+    /**
+     * 이 실행이 읽은 것으로 볼 참조다. 카드를 마친 뒤 이어 간 실행은 같은 일을 하는 것이라 같은 session 에서 돈 그 앞 실행이 읽은 것도 넣는다. 참조에 버전이 들어 있어, 읽은 뒤
+     * 문서가 바뀌었으면 읽지 않은 것이 된다.
+     */
+    private Set<String> readsOf(AgentExecution origin) {
+        Set<String> reads = trail.readsOf(origin.treeRootId());
+        reads.addAll(trail.readsCarriedFrom(origin, continuedRuns.before(origin)));
+        return reads;
     }
 
 
