@@ -17,13 +17,13 @@ import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackActor;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
-import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
+import com.bifos.assistant.feedback.infra.repository.FeedbackEventRepository;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -32,13 +32,12 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -110,19 +109,6 @@ class MemoryUseReactionTest {
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         messages.save(ChatMessage.fromAssistant(conversation.id(), "답", run.id(), Instant.now()));
         contextSources.save(ExecutionContextSource.of(run.id(), 0, "MEMORY_READ", "memory:" + used.id(), "INLINE", "FRESH"));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id = ?", run.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM agent_execution WHERE id = ?", run.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM app_user WHERE id = ?", dad.id());
     }
 
 

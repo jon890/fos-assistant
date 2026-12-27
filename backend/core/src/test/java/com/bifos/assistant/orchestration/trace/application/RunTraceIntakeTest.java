@@ -22,7 +22,7 @@ import com.bifos.assistant.orchestration.trace.application.dto.ToolCallSucceeded
 import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.port.PluginSecretArguments;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
@@ -33,7 +33,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.ModelCallExtras;
 import com.bifos.assistant.usage.execution.domain.ModelTraceFacts;
-import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.RunningExecutionRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -369,8 +369,8 @@ class RunTraceIntakeTest {
         // 성공한 MCP 도구는 연결의 마지막 사용 시각을 적는 사건도 낸다.
         verify(events).publishEvent(new ToolCallSucceeded(PROFILE, "mcp__shop__search", STARTED.minusSeconds(1)));
         assertThat(ended.getAllValues()).containsExactly(
-            new PluginCallEnded(PROFILE, "root-1", "child-1", "call_2", false),
-            new PluginCallEnded(PROFILE, "root-1", "root-1", "call_1", true));
+            new PluginCallEnded(PROFILE, "root-1", "child-1", "call_2", false, null, false),
+            new PluginCallEnded(PROFILE, "root-1", "root-1", "call_1", true, "tool_error", false));
     }
 
 

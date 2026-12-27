@@ -42,12 +42,12 @@ export const RULES = [
   // 스킬 본문은 실행에 주입하므로 설명 문서와 달리 Hermes 관련 검사를 돌린다.
   [/^hermes\/.*\/skills\/.*\.md$/, ["backend", "e2e", "hermes", "quality"]],
   [
-    /^connectors\/(?!career\/)[^/]+\/(?:.*\/)?skills\/.*\.md$/,
+    /^connectors\/[^/]+\/(?:.*\/)?skills\/.*\.md$/,
     ["backend", "e2e", "hermes", "quality"],
   ],
   // Hermes 계약 문서와 커넥터 README 존재 여부는 hermes 테스트의 입력이다.
   [/^hermes\/docs\/contract\/[^/]+\.md$/, ["hermes"]],
-  [/^connectors\/(?!career\/)[^/]+\/README\.md$/, ["hermes"]],
+  [/^connectors\/[^/]+\/README\.md$/, ["hermes"]],
   [/^\.github\/CODEOWNERS$/, ["hermes"]],
 
   // 지시문의 사본과 변경 파일은 서버 이미지에 들어가 빈 DB 를 채운다. README 는 빼므로 아래의 README 규칙보다 위에 두되 이름으로 가른다.
@@ -64,7 +64,7 @@ export const RULES = [
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
-  [/^(backend|web|hermes|browser-image|connectors)\/docs\//, NONE],
+  [/^(backend|web|hermes|browser|connectors)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,
@@ -90,9 +90,9 @@ export const RULES = [
   // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
   [/^\.github\/workflows\/mock-store\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
-  [/^browser-image\/tests\/fixtures\//, ["backend"]],
-  [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
-  [/^browser-image\//, NONE],
+  [/^browser\/tests\/fixtures\//, ["backend"]],
+  [/^browser\/service\/synthetic\/synthetic-stores\.json$/, ["backend"]],
+  [/^browser\//, NONE],
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],
@@ -133,8 +133,8 @@ export const RULES = [
   // 브라우저 검사가 Control Plane 을, E2E 가 Control Plane 과 web/src 를 띄운다.
   [/^backend\//, ["backend", "browser", "e2e", "quality"]],
   [/^web\//, ["web", "browser", "e2e", "quality"]],
-  // 커리어 모듈의 설치 단위(plugin/)와 로컬 실행기 소스(scripts/, config/, public/)는 hermes-python 이 검사한다.
-  [/^connectors\/career\//, ["hermes"]],
+  // 플러그인의 노트북 실행기 소스(runner/)는 hermes-python 이 검사하고 backend 테스트는 읽지 않는다.
+  [/^connectors\/[^/]+\/runner\//, ["hermes"]],
   // 플러그인 카드 검사가 실제 manifest 와 아이콘을 읽는다.
   [
     /^connectors\/[^/]+\/(assistant\.json|[^/]+\.svg)$/,

@@ -86,7 +86,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다. `quality` 의 설정은 `quality.config.QualityLivePropertiesConfig` 가 맡는다 |
 | `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`) |
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
-| `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
+| `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값과, 도구를 부르는 쪽과 실행 기록을 읽는 쪽이 함께 쓰는 비서 도구의 이름(`McpToolName`) |
 | `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
 | `shared/purge` | 사용자 정리에서 `user` 가 부르고 `crypto` 가 구현하는 port(`UserPurgeKeys`) |
 | `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
@@ -252,7 +252,7 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 대화 카드를 그릴 자리는 `chat.conversation.application` 의 `CardPlaceMessages` 가 정한다. 승인, 넘기기, 상품 고르기, 사이트 변경, 할 일 카드 목록은 카드를 띄운 실행만 넘기고, 아래에 그릴 답을 실행 한 번 읽기로 받는다. 카드 종류를 더할 때 실행 트리를 직접 읽어 자리를 셈하지 않는다.
 대화의 주인 확인은 `ConversationAccess` 가 맡는다. 받은 답 아래나 대화 맨 아래에 카드를 놓는 규칙은 웹의 `web/src/lib/card-list.ts` 가 갖는다.
 
-**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `attention` 은 지웠고 지금은 `connector` 보다 아래 층의 패키지 모두에 걸리는 규칙이다. 다른 문서가 이 이름으로 가리켜 이름만 남긴다. `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `quality.taskoutcome` 은 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 이 동작은 사람이 없는 실행 트리에서는 거절한다.
+**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `attention` 은 지웠고 지금은 `connector` 보다 아래 층의 패키지 모두에 걸리는 규칙이다. 다른 문서가 이 이름으로 가리켜 이름만 남긴다. `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `quality.taskoutcome` 은 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.tool.task.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 이 동작은 사람이 없는 실행 트리에서는 거절한다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
 ### 합계 질의는 다른 도메인의 엔티티를 조인해도 된다

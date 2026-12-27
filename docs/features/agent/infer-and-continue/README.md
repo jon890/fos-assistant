@@ -2,16 +2,16 @@
 
 상태: 구현됨
 
-covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java`, `backend/quality/src/main/resources/quality/bundles/infer-and-continue.json`
+covers: `instructions/changes/reported-problem/1.md`, `backend/quality/src/main/resources/quality/bundles/infer-and-continue.json`
 
 사용자가 결과물의 문제를 말하면 비서가 원인 설명에서 멈추지 않고 고치는 도구를 부르거나, 그 일을 할 수 있는 에이전트에게 맡기는 기능이다. 요구와 결정은 [스펙](spec.md) 이 갖는다.
 
 ## 지금 동작
 
-- 대화 실행의 공통 지시에 "문제를 말하면 고치기" 절이 "확인을 마치고 답하기" 절 바로 뒤에 든다. 원본은 `ReportedProblemInstructions` 다. 예약 작업과 먼저 살펴보기에는 넣지 않는다. 사람이 문제를 말하는 turn 이 아니기 때문이다.
-- 공통 "답변 형식" 절은 답 끝의 할 일에 비서가 도구로 할 수 있는 일을 넣지 않고, 사용자만 할 수 있는 일(승인, 로그인, 결제, 직접 고르기)을 적게 한다(`AnswerFormatInstructions`).
+- 대화 실행의 공통 지시에 "문제를 말하면 고치기" 절이 "확인을 마치고 답하기" 절 바로 뒤에 든다. 글의 원본은 DB 이고 선언은 `InstructionCatalog.REPORTED_PROBLEM` 이다. 예약 작업과 먼저 살펴보기에는 넣지 않는다. 사람이 문제를 말하는 turn 이 아니기 때문이다.
+- 공통 "답변 형식" 절은 답 끝의 할 일에 비서가 도구로 할 수 있는 일을 넣지 않고, 사용자만 할 수 있는 일(승인, 로그인, 결제, 직접 고르기)을 적게 한다(`InstructionCatalog.ANSWER_FORMAT`).
 - 맡길 수 있는 에이전트 구역은 문제 지적으로 생긴 고칠 일도 시킨 일로 보고, 도구 설명이 이 에이전트에서는 부르지 말라는 도구(셸 실행 공간이 없을 때 커리어 쓰기 도구)는 없는 것으로 보고 맡기게 한다. 구역의 나머지 규칙은 [에이전트 팀](../agent-team/flow.md) 의 "비서에서 뗀 서비스 맡기기" 가 갖는다.
-- 커리어 플러그인 스킬은 변경안을 보인 같은 turn 에 쓰기 도구를 불러 승인 카드를 띄우고, 올라간 GitHub 프로필 README 를 바로 고치는 절차를 갖는다. 스킬 원본은 `connectors/career/plugin/agent-skills/career-connector/SKILL.md` 다.
+- 커리어 플러그인 스킬은 변경안을 보인 같은 turn 에 쓰기 도구를 불러 승인 카드를 띄우고, 올라간 GitHub 프로필 README 를 바로 고치는 절차를 갖는다. 스킬 원본은 `connectors/career/agent-skills/career-connector/SKILL.md` 다.
 
 쓰기의 승인 카드는 [돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)을 따른다. 지시의 글은 카드가 뜨는 경우와 뜨지 않는 경우를 함께 말한다.
 

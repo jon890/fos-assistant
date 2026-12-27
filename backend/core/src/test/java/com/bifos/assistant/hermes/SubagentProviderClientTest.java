@@ -1,6 +1,6 @@
 package com.bifos.assistant.hermes;
 
-import com.bifos.assistant.hermes.infra.SubagentProviderClient;
+import com.bifos.assistant.hermes.infra.client.SubagentProviderClient;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.hermes.application.dto.SubagentProviderLookup;

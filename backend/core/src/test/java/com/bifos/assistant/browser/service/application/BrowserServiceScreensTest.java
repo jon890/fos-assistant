@@ -77,7 +77,7 @@ class BrowserServiceScreensTest {
     void sendsPurchaseAssignmentToSelectedTab() {
         var target = new ActTarget("e1", "button", "결제", true, "", null);
         var act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
-            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, false, "delegated")));
+            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, "delegated")));
         screens.read(TARGET, RULES);
         screens.act(TARGET, act, RULES);
         screens.read(TARGET, RULES.assigned("A"));
@@ -241,7 +241,7 @@ class BrowserServiceScreensTest {
     @Test
     @DisplayName("확인 창이 떠 있다는 거절과 닫은 알림창, 누르다 뜬 창의 종류와 글을 읽고, 모양이 틀린 창은 버린다")
     void readsDialogs() {
-        PageDialogs confirm = new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?"), List.of());
+        PageDialogs confirm = new PageDialogs(new PageDialog("confirm", "주문을 취소할까요?", 7L, "B"), List.of());
         service.answerWith("screen.read", "dialog_open");
         assertThat(screens.read(TARGET, RULES)).isEqualTo(new Refused<>("dialog_open", "", "", "A", confirm));
 
@@ -255,13 +255,46 @@ class BrowserServiceScreensTest {
             Acted acted = (Acted)done.value();
             assertThat(acted.done()).isZero();
             assertThat(acted.steps()).as("누르기를 시작했다").hasSize(1);
-            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?"));
+            assertThat(acted.dialogs().open()).isEqualTo(new PageDialog("confirm", "저장할까요?", 7L, "A"));
         });
 
         service.answerResult("screen.navigate", JSON.readTree("""
             {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":"열림","dialogs":[1,{"message":"종류가 없다"}]}"""));
         assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
             done -> assertThat(((BrowserScreenLink.Navigated)done.value()).dialogs()).isEqualTo(PageDialogs.NONE));
+    }
+
+
+    @Test
+    @DisplayName("창의 답은 대화 번호와 함께 단계 하나로 한 번만 보내고, 서비스가 답한 창과 거절을 읽으며, 보낸 것과 다른 답은 결과를 모르는 것으로 본다")
+    void answersDialogOnce() {
+        BrowserScreenLink.DialogAnswer accept = new BrowserScreenLink.DialogAnswer("act-9", "A", 7, true, "점심");
+        service.answerWith("screen.act", "screen.act_answered");
+        assertThat(screens.answer(TARGET.of(77L), accept, RULES.closingAlerts()))
+            .isEqualTo(new Done<>(new BrowserScreenLink.Answered("A", new PageDialog("confirm", "저장할까요?"), null)));
+        JsonNode body = service.bodies().getFirst();
+        assertThat(body.path("steps").toString()).satisfies(steps -> assertThat(JSON.readTree(steps))
+            .isEqualTo(JSON.readTree("[{\"action\":\"dialog\",\"dialog\":7,\"accept\":true,\"text\":\"점심\"}]")));
+        assertThat(body.path("conversation").asString()).isEqualTo("77");
+        assertThat(body.path("closeAlerts").asBoolean()).isTrue();
+        assertThat(body.path("excludedTabIds").toString()).isEqualTo("[\"K1\"]");
+
+        BrowserScreenLink.DialogAnswer cancel = new BrowserScreenLink.DialogAnswer("act-9", "A", 7, false, null);
+        assertThat(screens.answer(TARGET, cancel, RULES)).as("고른 답이 다르다").isInstanceOf(Unreachable.class);
+        service.answerResult("screen.act", JSON.readTree("""
+            {"tabId":"A","done":0,"stopped":"unknown","steps":[],"answered":{"kind":"confirm","message":"","accept":false}}"""));
+        assertThat(screens.answer(TARGET, cancel, RULES))
+            .isEqualTo(new Done<>(new BrowserScreenLink.Answered("A", new PageDialog("confirm", ""), BrowserScreenLink.UNKNOWN)));
+        service.answerResult("screen.act", JSON.readTree("{\"tabId\":\"A\",\"done\":0,\"stopped\":\"taken\",\"steps\":[]}"));
+        assertThat(screens.answer(TARGET, cancel, RULES)).isEqualTo(new Done<>(new BrowserScreenLink.Answered("A", null, BrowserScreenLink.TAKEN)));
+        for (String code : List.of("dialog_changed", "dialog_watched")) {
+            service.answerWith("screen.act", code);
+            assertThat(screens.answer(TARGET, cancel, RULES)).isEqualTo(new Refused<>(code, "", "", ""));
+        }
+        int before = sent.size();
+        unreachable = 1;
+        assertThat(screens.answer(TARGET, cancel, RULES)).isInstanceOf(Unreachable.class);
+        assertThat(sent).as("답이 전해졌을 수 있어 다시 보내지 않는다").hasSize(before + 1);
     }
 
 
@@ -371,6 +404,25 @@ class BrowserServiceScreensTest {
 
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.act");
         assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).isEqualTo("120000");
+    }
+
+
+    @Test
+    @DisplayName("파일을 받을 수 있는 가기와 조작, 여는 항목 누르기에만 시킨 대화의 번호를 싣고, 모르면 싣지 않는다")
+    void sendsConversationOfTheWork() {
+        ActTarget button = new ActTarget("e1", "button", "내려받기", false, "", null);
+        Act act = new Act("act-9", "A", "https://screen.example/", "1", List.of(
+            new ActStep(BrowserScreenLink.CLICK, button, null, null, null, false, false)));
+        Entry entry = new Entry("act-10", "A", "https://screen.example/", "1", button, "screen.example");
+        for (Target target : List.of(TARGET.of(9_007_199_254_740_993L), TARGET)) {
+            screens.navigate(target, "https://screen.example/", OWNED, Set.of());
+            screens.act(target, act, RULES);
+            screens.entry(target, entry, RULES);
+        }
+        screens.read(TARGET.of(7L), RULES);
+
+        assertThat(service.bodies().subList(0, 3)).extracting(body -> body.path("conversation").asString()).containsOnly("9007199254740993");
+        assertThat(service.bodies().subList(3, 7)).noneMatch(body -> body.has("conversation"));
     }
 
 

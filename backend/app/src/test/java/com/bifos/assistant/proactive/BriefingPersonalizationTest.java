@@ -41,7 +41,7 @@ import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
@@ -55,7 +55,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -125,12 +124,6 @@ class BriefingPersonalizationTest extends EventWatchTestSupport {
         primary = primaries.make(user, newAgent(user));
         when(connector.readToolGuard(anyString())).thenReturn(true);
         task = briefings.ensure(user.id()).orElseThrow();
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
     }
 
 

@@ -8,7 +8,7 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.infra.HermesAgentRuntime;
 import com.bifos.assistant.hermes.infra.InMemoryHermesProfileRunGate;
 import com.bifos.assistant.hermes.infra.HermesRunEventKinds;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.hermes.infra.HermesRunOutcomes;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunEvent;

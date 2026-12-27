@@ -138,17 +138,25 @@ async function routeTasks(
   );
 }
 
+/** 띠가 뜨기를 기다린다. 띠는 0.4초 뒤에 뜨는데 기본 대기는 갈수록 드물게 다시 봐 0.8초에 알아챈다. */
+const stripShown = (strip: Locator) =>
+  expect.poll(() => strip.isVisible(), { intervals: [20] }).toBe(true);
+
 test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 기록이라도 그 카드로 간다 @both", async ({
   page,
 }) => {
+  // 카드만 다르고 기록은 같아 한 대화를 카드만 바꿔 다시 연다.
+  const conversationId = await longConversation(page);
+  let cards: TaskCard[] = [];
+  await routeTasks(page, conversationId, () => cards);
+
   await test.step("맡긴 답 아래 진행 중 카드가 화면 밖이면 입력창 위에 띠 한 줄이 뜨고, 누르면 그 카드로 가며 카드가 보이면 띠가 숨는다", async () => {
-    const conversationId = await longConversation(page);
-    await routeTasks(page, conversationId, () => [
+    cards = [
       work(1, 60, "RUNNING", {
         title: "구매 준비",
         progress: { text: "판매처 옵션 목록을 읽는 중", toolName: null },
       }),
-    ]);
+    ];
     await page.goto(`/chat/${conversationId}`);
 
     const strip = page.getByTestId("work-strip");
@@ -156,7 +164,7 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
       '[data-testid="task-card"][data-task-key="work:1"]',
     );
     await expect(card).toHaveCount(1);
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await expect(strip).toHaveAttribute(
       "aria-label",
       "구매 준비, 판매처 옵션 목록을 읽는 중, 4분째, 카드로 가기",
@@ -173,40 +181,45 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
     await expect(card.getByTestId("task-card-name")).toBeInViewport();
     await expect(strip).toHaveCount(0);
 
+    // 띠를 누른 뒤 몇 그림 동안은 카드가 밀려나면 화면이 다시 그 카드로 간다(`scrollWhenDrawn`). 그 사이에 입력창을 키우면 가려지지 않는다.
+    // 기다리는 그림 수는 `scrollWhenDrawn` 의 `settle`(10)보다 커야 한다.
+    await page.evaluate(async () => {
+      for (let frame = 0; frame < 15; frame += 1)
+        await new Promise(requestAnimationFrame);
+    });
     // 카드 머리가 입력창 바로 위에 보일 때 여러 줄을 써 입력창이 커지면 머리가 그 뒤로 가린다. 스크롤하지 않아도 띠가 다시 뜬다.
     const shell = page.getByTestId("composer-shell");
     await expect
-      .poll(async () => {
-        const top = (await shell.boundingBox())!.y;
-        const gap = await card
-          .getByTestId("task-card-name")
-          .evaluate((head, top) => {
-            const off = top - 24 - head.getBoundingClientRect().bottom;
-            head.closest('[data-testid="message-scroll"]')!.scrollTop -= off;
-            return Math.abs(off);
-          }, top);
-        return gap;
-      })
+      .poll(
+        async () => {
+          const top = (await shell.boundingBox())!.y;
+          const gap = await card
+            .getByTestId("task-card-name")
+            .evaluate((head, top) => {
+              const off = top - 24 - head.getBoundingClientRect().bottom;
+              head.closest('[data-testid="message-scroll"]')!.scrollTop -= off;
+              return Math.abs(off);
+            }, top);
+          return gap;
+        },
+        { intervals: [20] },
+      )
       .toBeLessThan(2);
     await expect(strip).toHaveCount(0);
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("한 줄\n두 줄\n세 줄\n네 줄\n다섯 줄");
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await page.getByRole("textbox", { name: "메시지" }).fill("");
   });
 
   await test.step("앞 기록에 있는 진행 중 카드는 대화 끝에 그리지 않고 띠가 알리며, 띠를 누르면 앞 기록을 불러와 그 카드로 간다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await longConversation(page);
-    await routeTasks(page, conversationId, () => [
-      work(1, 10, "RUNNING", { title: "영화 예매" }),
-    ]);
+    cards = [work(1, 10, "RUNNING", { title: "영화 예매" })];
     await page.goto(`/chat/${conversationId}`);
 
     await expect(page.locator('[data-message-id="80"]')).toBeVisible();
     const strip = page.getByTestId("work-strip");
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await expect(strip).toContainText("영화 예매");
     // 맡긴 답(10번)을 받지 않아 카드는 어디에도 그려지지 않는다(DECISION18).
     await expect(page.getByTestId("task-card")).toHaveCount(0);
@@ -221,19 +234,17 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
   });
 
   await test.step("화면 밖 일이 둘이고 그 가운데 사람 차례인 일이 있으면 띠는 그 일을 먼저 확인이 필요해요로 보이고 나머지를 외 1건으로 붙인다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const conversationId = await longConversation(page);
-    await routeTasks(page, conversationId, () => [
+    cards = [
       work(1, 56, "RUNNING", { title: "구매 준비" }),
       work(2, 58, "NEEDS_ACTION", {
         title: "영화 예매",
         movedAt: new Date().toISOString(),
       }),
-    ]);
+    ];
     await page.goto(`/chat/${conversationId}`);
 
     const strip = page.getByTestId("work-strip");
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await expect(strip).toHaveAttribute("data-needs-action", "true");
     await expect(strip).toHaveAttribute("data-task-key", "work:2");
     await expect(strip).toHaveAttribute(

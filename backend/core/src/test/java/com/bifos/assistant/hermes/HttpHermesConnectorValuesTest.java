@@ -171,7 +171,7 @@ class HttpHermesConnectorValuesTest {
             .andExpect(content().json("{\"profile\":\"user-demo\",\"since\":0,\"values\":{\"token\":\"" + SECRET + "\"}}"))
             .andRespond(withSuccess("{\"ok\":true,\"items\":[],\"truncated\":false}", MediaType.APPLICATION_JSON));
 
-        assertThat(feed.listEvents(DEMO, PROFILE, Instant.EPOCH).error()).isNull();
+        assertThat(feed.listEvents(DEMO, PROFILE, Instant.EPOCH, List.of()).error()).isNull();
         server.verify();
     }
 

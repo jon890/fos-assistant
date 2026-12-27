@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -55,6 +56,21 @@ class ChoicePaymentTest {
 
 
     @Test
+    @DisplayName("앞 시도마다 결제되지 않은 것을 확인한 기록이 있고 이번 결제가 마지막 시도의 것일 때만 앞 시도가 결제되지 않았다고 본다")
+    void earlierAttempts() {
+        var once = submitted().withPhase(PaymentPhase.REOPENING);
+        var next = once.choice().current();
+        assertThat(once.unpaid(true).choice().earlier(true)).as("한 번 제출").isNull();
+        assertThat(once.unpaid(true).sendingAgain(next).choice().earlier(true)).isEqualTo(PaymentSettlement.Earlier.UNPAID);
+        assertThat(once.unpaid(true).sendingAgain(next).choice().earlier(false)).isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+        assertThat(once.sendingAgain(next).choice().earlier(true)).as("확인한 기록이 없음").isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+        assertThat(once.unpaid(true).unpaid(false).sendingAgain(next).choice().earlier(true)).as("기록을 지움").isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+        var third = once.unpaid(true).choice().append(next).append(next);
+        assertThat(third.earlier(true)).as("둘째 시도의 결과를 모름").isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+    }
+
+
+    @Test
     @DisplayName("사람이 화면에서 결제하는 주문서처럼 제출을 기록하지 않는 결제는 횟수를 적지 않는다")
     void submitCountUnrecorded() {
         assertThat(PaymentFlow.orderSheet(new PaymentFlow.Scope(1L, 2L), NOW, null).submitCountFact()).isEmpty();
@@ -74,11 +90,11 @@ class ChoicePaymentTest {
 
 
     @Test
-    @DisplayName("두 내역을 모두 읽고 줄이 없을 때만 판정 없이 없음이고, 결제 내역을 못 읽었으면 빈 주문 내역도 읽지 못함이다")
+    @DisplayName("두 내역을 모두 읽고 비었다고 본 근거를 적었을 때만 판정 모델에 묻고, 결제 내역을 못 읽었으면 근거를 적은 빈 주문 내역도 읽지 못함이다")
     void emptyHistory() {
         var flow = submitted();
-        assertThat(settled(flow, new PaymentOrderReport(true, List.of(), true, true))).contains(Result.NONE);
-        assertThat(settled(flow, new PaymentOrderReport(false, List.of(), true, false))).contains(Result.UNREADABLE);
+        assertThat(settled(flow, PaymentReports.read(true, List.of(), true, true))).isEmpty();
+        assertThat(settled(flow, PaymentReports.read(false, List.of(), true, false))).contains(Result.UNREADABLE);
         assertThat(settled(flow, new PaymentOrderReport(true, List.of(order("A", 18900, "ORDER_TOTAL")), true, true))).isEmpty();
     }
 
@@ -91,7 +107,7 @@ class ChoicePaymentTest {
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.UNREADABLE);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.FOUND, 1, 1, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.FOUND);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), ordersOnly, Result.AMBIGUOUS, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.AMBIGUOUS);
-        var both = new PaymentOrderReport(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
+        var both = PaymentReports.read(true, List.of(order("A", 5000, "ORDER_TOTAL")), true, true);
         assertThat(PaymentOrderMatch.accepted(flow, List.of(), both, Result.NONE, null, null, NOW.plusSeconds(120), ZoneId.of("Asia/Seoul"))).isEqualTo(Result.NONE);
     }
 

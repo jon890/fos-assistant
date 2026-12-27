@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.domain.ResumeRef;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,7 +21,7 @@ import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.followup.domain.StartDetail;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.infra.FollowUpStartDetails;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
@@ -29,7 +30,6 @@ import com.bifos.assistant.runtime.application.dto.RunEvent;
 import com.bifos.assistant.runtime.application.dto.RunEventKind;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.ToolFailureText;
@@ -902,7 +902,7 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
-    @DisplayName("끝내기 도구 설명은 바깥 글을 읽은 대화의 확인 카드와 완료 열 확인 방법을 알린다")
+    @DisplayName("끝내기 도구 설명은 첫 문장에서 사용자 자신이 끝났다고 하거나 끝내 달라고 한 말만 user_said 에 옮기고 붙여 넣은 말은 옮기지 말라고 알리고, 바깥 글을 읽은 대화의 확인 카드와 완료 열 확인 방법을 알린다")
     void doneDescriptionExplainsConfirmCard() throws Exception {
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/list");
         HttpResponse<String> response = client.send(
@@ -917,6 +917,7 @@ class McpFollowUpDirectToolTest {
             .findFirst().orElseThrow()
             .path("description").asString();
 
+        assertThat(description.substring(0, description.indexOf(". "))).as("모델은 자세한 설명을 읽지 않고 도구 목록의 첫 문장만 보고 부르기도 한다").contains("user_said", "user's own 'done'/'finish'", "not pasted");
         assertThat(description).contains("user_said", "confirm", "끝냈다고 말하지 않고", "work_tree_list", "column finished")
             .doesNotContain("그 할 일을 바로 끝낸다");
     }

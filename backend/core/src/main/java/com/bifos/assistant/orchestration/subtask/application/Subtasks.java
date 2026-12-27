@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkFinished;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
@@ -8,13 +9,13 @@ import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.application.port.SubtaskSlots;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -102,6 +103,35 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      */
     public StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
         return locked(userId, now -> stopLocked(userId, workId, subtaskIds, whole, continueDependents, now));
+    }
+
+
+    /** 비서가 멈춘다. {@link #sentPaymentLocked} 가 있으면 아무것도 바꾸지 않고 그 상태를 준다. 끝난 줄도 결제는 확인하는 중일 수 있어 함께 본다. */
+    StoppedSubtasks stopByAssistant(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+        return lockedWithPayments(userId, now -> {
+            List<DelegatedSubtask> rows = subtasks.findAllById(subtaskIds);
+            SentPayment sent = sentPaymentLocked(rows);
+            if (sent != SentPayment.NONE) {
+                return StoppedSubtasks.keeping(sent);
+            }
+            List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
+            return open.isEmpty() ? StoppedSubtasks.NONE : stopLocked(userId, workId, open, whole, false, now);
+        });
+    }
+
+
+    /** 그 하위 작업에서 비서가 그대로 둬야 하는 보낸 결제다. 멈출 것이 없는 끝난 실행을 물을 때 쓴다. */
+    SentPayment sentPayment(Long userId, Long subtaskId) {
+        return lockedWithPayments(userId, now -> sentPaymentLocked(subtasks.findAllById(List.of(subtaskId))));
+    }
+
+
+    /**
+     * 이 줄들에서 비서가 멈추거나 고치면 안 되는 보낸 결제다. 멈추기와 고치기가 함께 쓴다. 사용자가 그만둔 줄의 결제는 보지 않는다. {@link #lockedWithPayments}
+     * 안에서 부른다.
+     */
+    public SentPayment sentPaymentLocked(Collection<DelegatedSubtask> rows) {
+        return waits.sentPayment(rows.stream().filter(row -> row.status() != SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
     }
 
 
@@ -282,6 +312,18 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     /** 사용자 잠금 안에서 트랜잭션 하나로 돌리고 잠금을 놓기 전에 커밋한다. 계획 만들기와 고치기(plan-preview)도 쓴다. */
     public <T> T locked(Long userId, Function<Instant, T> work) {
         return limiter.underUserLock(userId, () -> transactions.execute(status -> work.apply(now())));
+    }
+
+
+    /**
+     * {@link #locked} 에 더해 사용자 행을 가장 먼저 잠근다. 사용자 잠금은 이 서버의 메모리에만 있고 결제를 보내는 쪽은 사용자 행만 잠근다. 줄이나 결제를 먼저 읽으면
+     * 기다린 뒤에도 그사이 커밋된 결제를 보지 못한다(rule-68).
+     */
+    public <T> T lockedWithPayments(Long userId, Function<Instant, T> work) {
+        return locked(userId, now -> {
+            waits.lockUser(userId);
+            return work.apply(now);
+        });
     }
 
 

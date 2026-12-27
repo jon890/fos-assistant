@@ -14,6 +14,7 @@ import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -46,7 +47,7 @@ class ModelExecutionStartTest {
         lockedReads(current);
         AtomicBoolean begun = new AtomicBoolean();
 
-        assertThatThrownBy(() -> start.start(MEMBER, stale, agent -> shared(), (agent, tier) -> begun.getAndSet(true)))
+        assertThatThrownBy(() -> start.start(MEMBER, stale, StartKind.NEW_REQUEST, agent -> shared(), (agent, tier, scope) -> begun.getAndSet(true)))
             .isInstanceOf(ModelResolutionFailure.class)
             .satisfies(ex -> assertThat(((ApiException)((ModelResolutionFailure)ex).failure()).code())
                 .isEqualTo(ErrorCode.AGENT_NOT_FOUND));
@@ -60,7 +61,7 @@ class ModelExecutionStartTest {
         Agent current = agent(AgentVisibility.GROUP);
         lockedReads(current);
 
-        Agent started = start.start(MEMBER, agent(AgentVisibility.GROUP), agent -> shared(), (agent, tier) -> agent).execution();
+        Agent started = start.start(MEMBER, agent(AgentVisibility.GROUP), StartKind.NEW_REQUEST, agent -> shared(), (agent, tier, scope) -> agent).execution();
 
         assertThat(started).isSameAs(current);
     }

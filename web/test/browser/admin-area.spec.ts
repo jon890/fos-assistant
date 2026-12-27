@@ -50,14 +50,27 @@ test("관리자 입구로 들어가 메뉴와 탭으로 옮기고 사용 화면�
       await page.keyboard.press("Escape");
       await expect(menu).toHaveCount(0);
 
-      await opener.focus();
+      await expect(opener).toBeFocused();
+
       await page.keyboard.press("Enter");
       await expect(menu).toBeVisible();
-      // 초점을 받은 단추의 풀이(Tooltip)가 떠 있는 동안에는 Esc 를 풀이가 가져간다. 풀이가 뜨는 때가 일정하지 않아 닫힐 때까지 누른다.
-      await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(opener).toBeFocused();
+
+      // 단추의 풀이(Tooltip)가 걷히기 전에 누른 Esc 를 풀이가 가져가면 서랍이 남는다. 그 틈이 짧아 CPU 를 늦추고 연 직후에 누른다.
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+      for (const key of ["Enter", "Space"]) {
+        await opener.blur();
+        await opener.focus();
+        await expect(page.getByRole("tooltip")).toBeVisible();
+        await page.keyboard.press(key);
         await page.keyboard.press("Escape");
-        await expect(menu).toHaveCount(0, { timeout: 500 });
-      }).toPass({ timeout: 5000 });
+        await expect(menu).toHaveCount(0);
+        await expect(opener).toBeFocused();
+      }
+      await cdp.detach();
     });
 
   await test.step("줄을 누르면 첫 탭이 열리고, 탭을 누르면 그 탭으로 옮긴다", async () => {

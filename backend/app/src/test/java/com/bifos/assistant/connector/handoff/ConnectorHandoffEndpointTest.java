@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -115,7 +116,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -142,7 +142,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 실제 HTTP 경계에서 화면 넘기기 알림의 인증과 판정 줄 대조, 한 번만 적기, 알림, 대화의 카드 목록을 보고, 카드의 단추와 같은 플러그인의 다음
  * 호출로 닫기를 본다(docs/features/chat/mobile-default-chat/design.md).
  *
- * <p>계약은 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이다. 판정 줄은 판정 경로가 남긴 모양으로 직접 넣는다.
+ * <p>계약은 {@code browser/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이다. 판정 줄은 판정 경로가 남긴 모양으로 직접 넣는다.
  */
 @BackendIntegrationTest
 class ConnectorHandoffEndpointTest {
@@ -1384,7 +1384,7 @@ class ConnectorHandoffEndpointTest {
 
     /** fos-ctx 의 도구 기록이 알린 호출의 끝이다. 최상위 run 이라 루트와 session 이 같다. */
     private void ended(String root, String call, boolean failed) {
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed, failed ? "tool_error" : null, false));
     }
 
 

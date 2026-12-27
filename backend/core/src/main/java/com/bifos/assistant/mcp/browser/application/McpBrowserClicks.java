@@ -8,8 +8,9 @@ import com.bifos.assistant.browser.application.BrowserWorkPages;
 import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
@@ -64,7 +65,7 @@ public class McpBrowserClicks {
      * @param replies 다른 화면 도구와 같은 글의 결과를 만드는 쪽
      * @param expectedTab 누르려던 탭 번호. 지금 화면이 그 탭이 아니면 누르지 않는다. 지금 화면에 그대로 누르면 null 이다
      * @param root 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)의 루트. 범위가 없으면 null 이다. 범위가 있으면 지금 서비스의 사이트 화면에서만 누르고, 링크
-     * 목적지도 그 사이트여야 하며, 넓힌 누르기(탭 모양, 정할 수 없는 단추)를 카드 없이 받는다. 그 로그인 화면의 누르기는 로그인 화면 판정이 거절한다
+     * 목적지도 그 사이트여야 하며, {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 그 로그인 화면의 누르기는 로그인 화면 판정이 거절한다
      */
     public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -80,6 +81,7 @@ public class McpBrowserClicks {
             String clickRef = ref;
             // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
             ScreenRead seen = tabs.read(caller.browserKey(), null, sites.get());
+            purchase.guard(caller, seen);
             if (seen.connectorId() != null) {
                 return ownedSites.refusalFor(caller, seen.connectorId());
             }
@@ -105,14 +107,23 @@ public class McpBrowserClicks {
                 }
             }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
+                // 비서가 읽을 때와 같은 읽기로 비교한다. 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
+                ScreenRead observed = root == null && expectedTab == null ? replies.observedView(caller, seen, sites.get()) : seen;
+                if (observed != seen && !BrowserPurchaseGrant.sameScreen(observed, seen, List.of(ref))) {
+                    return replies.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
+                }
+                // 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
+                if (observed != seen && seen.read().paymentScreen() && !observed.read().paymentScreen()) {
+                    return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false, null);
+                }
                 if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
                     && (purchase.choiceTab(caller) || !purchase.restrictFreeClick(caller, target, seen.documentUrl()))) {
-                    var found = purchase.clickRef(caller, seen, ref);
+                    var found = purchase.clickRef(caller, observed, ref);
                     if (found.isEmpty()) {
                         return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                     }
                     clickRef = found.get().ref();
-                } else if (purchase.stale(caller, seen, List.of(ref))) {
+                } else if (purchase.stale(caller, observed, List.of(ref))) {
                     return replies.readFailure(PageReadStatus.PAGE_CHANGED);
                 }
                 // 인증 화면은 비서가 누르지 않는다. 결제 인증이면 결제 넘기기의 인증 단계로 먼저 보낸다
@@ -149,8 +160,8 @@ public class McpBrowserClicks {
             }
             return replies.humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_CLICKED));
         } catch (RuntimeException ex) {
-            log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            if (CdpFailure.crashed(ex)) {
+            log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), ScreenFailure.describe(ex));
+            if (ScreenFailure.crashed(ex)) {
                 String crashedTab = ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId;
                 if (crashedTab != null) {
                     tabs.crashed(caller.browserKey(), crashedTab);

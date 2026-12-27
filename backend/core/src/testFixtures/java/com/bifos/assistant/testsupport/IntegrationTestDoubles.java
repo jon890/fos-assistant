@@ -1,6 +1,6 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import java.util.List;
 import java.util.Map;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
@@ -235,11 +235,11 @@ public class IntegrationTestDoubles {
     }
 
 
-    /** 브라우저가 받은 파일의 대역이다. */
+    /** 브라우저가 받은 파일의 대역이다. 실제 서비스처럼 마지막으로 화면을 바꾼 대화가 받은 것으로 적는다. */
     @Bean
     @Primary
-    FakeBrowserFiles fakeBrowserFiles() {
-        return new FakeBrowserFiles();
+    FakeBrowserFiles fakeBrowserFiles(FakeBrowserScreens screens) {
+        return new FakeBrowserFiles(() -> screens.actedBy);
     }
 
 
@@ -260,7 +260,7 @@ public class IntegrationTestDoubles {
         screens.documentIsTab = true;
         screens.moved = (tabId, url) -> {
             String arrived = cdp.navigationDestination == null ? url : cdp.navigationDestination;
-            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new CdpTarget(tabId, page.title(), arrived) : page);
+            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new BrowserWindow(tabId, page.title(), arrived) : page);
             return arrived;
         };
         return screens;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.room.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.agent.domain.Agent;
@@ -26,7 +27,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.responsetime.domain.PrepPart;
 import com.bifos.assistant.usage.responsetime.domain.PrepTimer;
-import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import com.bifos.assistant.usage.execution.infra.repository.ConversationSessionExecutions;
 import com.bifos.assistant.usage.execution.application.LostRunRelease;
 import com.bifos.assistant.usage.execution.application.ModelAskRuns;
 import com.bifos.assistant.usage.execution.application.dto.ModelAsk;
@@ -230,9 +231,9 @@ public class RoomContext {
         try {
             StartedModelExecution<AgentExecution> started;
             try {
-                started = modelExecutionStart.start(user, agent,
+                started = modelExecutionStart.start(user, agent, evaluation ? StartKind.EVALUATION : StartKind.PART_OF_RUN,
                     current -> modelTiers.resolveAutomatic(user, conversation, current, null),
-                    (current, resolved) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), resolved.quotaScope(evaluation)));
+                    (current, resolved, scope) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), scope));
             } catch (ModelResolutionFailure failure) {
                 execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();

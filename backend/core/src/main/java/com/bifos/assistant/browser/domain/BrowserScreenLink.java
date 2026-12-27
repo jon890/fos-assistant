@@ -32,14 +32,31 @@ public interface BrowserScreenLink {
     String CLEARED = "cleared";
     String TAKEN = "taken";
     String FAILED = "failed";
+    /** 창에 답을 보냈지만 전해졌는지 모른다. 다시 보내지 않는다. */
+    String UNKNOWN = "unknown";
 
     /** 여는 항목 누르기만 내는 까닭이다. 다시 읽은 요소나 목적지가 여는 항목의 경계 밖이다, 이동을 끊는 장치나 새 창 감시를 켜지 못했다. */
     String REFUSED = "refused";
     String UNGUARDED = "unguarded";
 
 
-    /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다. */
-    record Target(String containerId, URI cdp) {
+    /**
+     * 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다.
+     *
+     * @param conversationId 이 요청을 시킨 대화의 번호. 서버가 아는 값으로만 채운다. 브라우저 서비스가 받은 파일을 그 대화의 것으로 적는다. 모르면 null 이고
+     * 그때 받은 파일은 어느 대화에도 저장하지 못한다
+     */
+    record Target(String containerId, URI cdp, Long conversationId) {
+
+        public Target(String containerId, URI cdp) {
+            this(containerId, cdp, null);
+        }
+
+
+        /** 같은 컨테이너를 그 대화의 일로 부른다. */
+        public Target of(Long conversation) {
+            return new Target(containerId, cdp, conversation);
+        }
     }
 
     /**
@@ -92,8 +109,13 @@ public interface BrowserScreenLink {
      *
      * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
+     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고 아니면 null 이다
+     * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
      */
-    record PageDialog(String kind, String message) {
+    record PageDialog(String kind, String message, Long number, String tabId) {
+        public PageDialog(String kind, String message) {
+            this(kind, message, null, null);
+        }
     }
 
     /**
@@ -175,18 +197,11 @@ public interface BrowserScreenLink {
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
-     * @param wide 읽기만 하는 범위의 넓힌 누르기인가. {@code free} 와 함께 보낸다. 서비스는 그 요소가 승인 없이 눌러도 되는 요소가 아니어도 넓힌 누르기 종류가
-     * 그대로면 누른다. 이 칸을 모르는 옛 서비스는 받지 않는다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide, String effect) {
-
-        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide) {
-            this(action, target, text, option, href, free, allowHuman, wide, null);
-        }
-
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
-            this(action, target, text, option, href, free, allowHuman, false);
+            this(action, target, text, option, href, free, allowHuman, null);
         }
     }
 
@@ -250,6 +265,26 @@ public interface BrowserScreenLink {
     }
 
     /**
+     * 사이트가 띄운 창 하나에 답하라는 요청이다.
+     *
+     * @param actId 이 답의 번호. 멈춤({@link #stop})이 이 번호로 간다
+     * @param tabId Control Plane 이 읽은 지금 화면의 탭
+     * @param dialog 답할 창의 번호({@link PageDialog#number()})
+     * @param text {@code prompt} 에 확인으로 답할 때 넣을 글. 없으면 null 이고 사이트의 기본값이 들어간다
+     */
+    record DialogAnswer(String actId, String tabId, long dialog, boolean accept, String text) {
+    }
+
+    /**
+     * 창에 답한 결과다.
+     *
+     * @param dialog 답한 창의 종류와 글. 답을 보내지 않았으면 null 이다
+     * @param stopped {@link #TAKEN} 이면 보내지 않았고 {@link #UNKNOWN} 이면 보냈지만 결과를 모른다. 창이 답을 받았으면 null 이다
+     */
+    record Answered(String tabId, PageDialog dialog, String stopped) {
+    }
+
+    /**
      * 간편인증 화면을 여는 항목 하나를 누르라는 요청이다(docs/features/connectors/chat-service-connection/design.md 의 「PR8c 여는 항목 대신 누르기」).
      *
      * @param actId 이 누르기의 번호. 멈춤({@link #stop})이 이 번호로 간다
@@ -295,7 +330,7 @@ public interface BrowserScreenLink {
      * 서명이 확인된 실패다.
      *
      * @param code 서비스의 원인 code
-     * @param kind 브라우저 오류의 종류. {@code CdpFailure.Kind} 의 소문자 이름이거나 빈 글
+     * @param kind 브라우저 오류의 종류. {@code ScreenFailure.Kind} 의 소문자 이름이거나 빈 글
      * @param connectorId {@code owned_site} 일 때 일치한 플러그인 번호. 없으면 빈 글
      * @param tabId {@code tab_crashed} 일 때 복구할 탭 번호이거나 {@code dialogs} 를 본 탭 번호. 없으면 빈 글
      * @param dialogs 동작이 만난 창. {@code dialog_open} 이면 닫지 않은 창이 있다
@@ -341,6 +376,13 @@ public interface BrowserScreenLink {
      * 않는다. 단계가 실제로 됐을 수 있다.
      */
     Reply<Acted> act(Target target, Act act, Rules rules);
+
+
+    /**
+     * 사이트가 띄운 창에 고른 답을 한 번 전한다. 조작과 같은 서비스 동작을 쓴다. 서비스는 번호가 지금 열린 창이고, 읽어도 되는 사이트이며, 사람이 그 탭을 보고 있지
+     * 않을 때만 답한다. 닿지 못해도 다시 보내지 않는다. 답이 전해졌을 수 있다.
+     */
+    Reply<Answered> answer(Target target, DialogAnswer answer, Rules rules);
 
 
     /**

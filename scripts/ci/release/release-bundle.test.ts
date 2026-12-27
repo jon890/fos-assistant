@@ -77,7 +77,7 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
   assert.equal(gatewayInputs(dir, other), value);
 
   for (const file of [
-    "connectors/career/plugin/a.ts",
+    "connectors/career/a.ts",
     "connectors/gmail/a.ts",
     "hermes/plugins/fos-ctx/__init__.py",
   ]) {
@@ -169,7 +169,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
     backend_digest: DIGEST,
     web_digest: DIGEST,
     gateway_inputs: "hermes/plugins=c",
-    browser_image_inputs: `browser-image=${"d".repeat(40)}`,
+    browser_image_inputs: `browser=${"d".repeat(40)}`,
     connector_runtime: {
       gmail: { command: "bun", operator_env: [] },
       career: { command: "bun", operator_env: ["B_URL", "A_URL"] },
@@ -219,11 +219,7 @@ test("release.json 은 정한 아홉 키만 내고 commit, digest, 브라우저 
     () => releaseJson({ ...release, gateway_inputs: "" }),
     /gateway_inputs/,
   );
-  for (const value of [
-    "",
-    "browser-image=abc",
-    `connectors=${"d".repeat(40)}`,
-  ]) {
+  for (const value of ["", "browser=abc", `connectors=${"d".repeat(40)}`]) {
     assert.throws(
       () => releaseJson({ ...release, browser_image_inputs: value }),
       /browser_image_inputs/,
@@ -324,23 +320,23 @@ test("toolset 묶음과 Hermes 버전, provider 커밋은 저장소의 원본 �
   );
 });
 
-test("브라우저 이미지 입력은 browser-image 아래가 바뀔 때만 달라지고, 경로가 없으면 실패한다", (t) => {
+test("브라우저 이미지 입력은 browser 아래가 바뀔 때만 달라지고, 경로가 없으면 실패한다", (t) => {
   const { dir, commit } = gitRepo(t);
   const missing = commit("notes/a.txt", "a\n");
-  assert.throws(() => browserImageInputs(dir, missing), /browser-image/);
+  assert.throws(() => browserImageInputs(dir, missing), /browser/);
 
-  const first = commit("browser-image/Dockerfile", "a\n");
+  const first = commit("browser/Dockerfile", "a\n");
   const value = browserImageInputs(dir, first);
-  assert.match(value, /^browser-image=[0-9a-f]{40}$/);
+  assert.match(value, /^browser=[0-9a-f]{40}$/);
 
   const other = commit("backend/a.txt", "b\n");
   assert.equal(browserImageInputs(dir, other), value);
 
   // 이미지에 들어가지 않는 문서만 바꾸면 이미지를 다시 만들지 않는다.
-  const documented = commit("browser-image/docs/adr/INDEX.md", "d\n");
+  const documented = commit("browser/docs/adr/INDEX.md", "d\n");
   assert.equal(browserImageInputs(dir, documented), value);
 
-  const changed = commit("browser-image/service/a.ts", "c\n");
+  const changed = commit("browser/service/a.ts", "c\n");
   assert.notEqual(browserImageInputs(dir, changed), value);
 });
 

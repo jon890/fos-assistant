@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import java.net.URI;
 import java.util.Optional;
@@ -29,12 +29,12 @@ public class BrowserCurrentScreen {
      *
      * @throws IllegalStateException 서비스에 닿지 못했거나 서비스가 거절했다
      */
-    Optional<CdpTarget> forTool(RunningBrowser running) {
+    Optional<BrowserWindow> forTool(RunningBrowser running) {
         return switch (service.tabs(target(running))) {
             case BrowserScreenLink.Done<BrowserScreenLink.Tabs> done -> done.value().tabs().stream()
                 .filter(tab -> tab.id().equals(done.value().currentTabId()))
                 .findFirst()
-                .map(tab -> new CdpTarget(tab.id(), "", tab.url()));
+                .map(tab -> new BrowserWindow(tab.id(), "", tab.url()));
             case BrowserScreenLink.Refused<BrowserScreenLink.Tabs> refused -> throw new IllegalStateException("browser service refused code=" + refused.code());
             case BrowserScreenLink.Unreachable<BrowserScreenLink.Tabs> unreachable -> throw new IllegalStateException("browser service unreachable");
         };

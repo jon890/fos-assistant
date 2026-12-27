@@ -6,11 +6,11 @@ import { vaultContentUrl } from "@/lib/artifact-vault-api";
 import { putFileKind, putFileName } from "@/lib/put-file";
 import { formatSize } from "@/lib/workspace-file";
 import type { MessageArtifact } from "@/components/chat/message-types";
-import { FileSendButton, useFileSendTargets } from "./file-send";
+import { FileSend, useFileSendTargets } from "./file-send";
 
 /**
  * 비서가 이 답에서 「내 파일」 에 넣은 파일들이다(`kind: "FILE"`). 대화 폴더의 파일이 아니라 보관본이라 결과물 패널로 열지 않고,
- * 내려받기와 「내 파일에서 보기」 를 준다. 본인에게 보낼 수 있는 연결이 있으면 보내기 단추도 준다. 내 파일에서 지운 파일은 안내 한 줄만 보인다.
+ * 내려받기와 「내 파일에서 보기」 를 준다. 본인에게 보낼 수 있는 연결이 있으면 보내기 단추도 주고, 그 연결의 상한을 넘으면 단추 대신 까닭을 보인다. 내 파일에서 지운 파일은 안내 한 줄만 보인다.
  */
 export function PutFiles({ files }: { files: MessageArtifact[] }) {
   const targets = useFileSendTargets(
@@ -51,11 +51,12 @@ export function PutFiles({ files }: { files: MessageArtifact[] }) {
                 내 파일에서 보기
               </Link>
               {targets.map((target) => (
-                <FileSendButton
+                <FileSend
                   key={target.connectorId}
                   target={target}
                   fileId={file.vaultItemId!}
                   fileName={putFileName(file)}
+                  byteSize={file.byteSize}
                 />
               ))}
             </>

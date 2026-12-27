@@ -10,7 +10,7 @@ import com.bifos.assistant.proactive.check.domain.WatchResult;
 import com.bifos.assistant.proactive.check.domain.WatchResultBlock;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.util.ExternalData;
 import java.util.LinkedHashMap;
 import java.util.Map;

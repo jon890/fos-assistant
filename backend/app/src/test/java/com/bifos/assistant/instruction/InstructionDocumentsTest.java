@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 import com.bifos.assistant.context.application.SharedInstructionEditor;
+import com.bifos.assistant.context.application.SharedInstructions;
 import com.bifos.assistant.context.application.dto.DefaultChangeAction;
+import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.context.application.dto.SharedInstructionSection;
 import com.bifos.assistant.context.application.dto.SharedInstructionState;
@@ -21,7 +23,9 @@ import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,6 +36,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -44,11 +50,23 @@ class InstructionDocumentsTest {
     /** 코드가 쓰는 두 이름을 담은 글이다. 이름이 빠지면 저장되지 않는다. */
     private static final String NAMES = " agent_report 에 connection_not_needed 를 적는다.";
 
+    /** 고칠 때 화면이 경고를 보이는 절이다. */
+    private static final Set<InstructionSectionKey> WARNED = EnumSet.of(
+        InstructionSectionKey.RESULT_BLOCK,
+        InstructionSectionKey.TOOL_CALL,
+        InstructionSectionKey.TOOL_FAILURE,
+        InstructionSectionKey.APPROVAL_CARD,
+        InstructionSectionKey.RELOGIN,
+        InstructionSectionKey.CONNECTION_CARD);
+
     /** 다른 테스트가 쓰지 않는 그룹 번호에서 시작한다. */
     private static final AtomicLong NEXT_GROUP = new AtomicLong(7_513_000_000L);
 
     @Autowired
     SharedInstructionEditor editor;
+
+    @Autowired
+    SharedInstructions shared;
 
     @Autowired
     InstructionSets sets;
@@ -163,6 +181,53 @@ class InstructionDocumentsTest {
         assertCode(() -> editor.save(admin, KEY, "{{모르는 자리}}" + NAMES, 1), ErrorCode.VALIDATION_FAILED);
 
         assertThat(editor.section(admin, KEY).versions()).hasSize(1);
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(value = InstructionSectionKey.class, names = {
+        "ANSWER_FORMAT", "RESULT_BLOCK", "TOOL_CALL", "TOOL_FAILURE", "APPROVAL_CARD", "RELOGIN", "CONNECTION_CARD", "TASK_KNOWLEDGE", "SERVICE_CONCEPTS", "SEARCH", "VERIFY", "REPORTED_PROBLEM", "CALENDAR", "MEMORY", "PERSONAL_KNOWLEDGE", "LINKED_RECORDS", "NEXT_STEP_HABIT", "WORK_WRAPUP"})
+    @DisplayName("옮긴 절은 첫 버전이 보이고, 잘못 고치면 위험한 절에만 경고가 있으며, 저장하면 모든 그룹에서 그 절을 넣는 실행에만 들고, 되돌리면 첫 글이다")
+    void savesAndRestoresMovedSections(InstructionSectionKey moved) {
+        SharedInstructionSection seeded = editor.section(admin, moved);
+        assertThat(seeded.state()).isEqualTo(SharedInstructionState.DEFAULT);
+        assertThat(seeded.revision()).isEqualTo(1);
+        assertThat(seeded.warning() != null).as("경고가 있는 절").isEqualTo(WARNED.contains(moved));
+
+        String edited = seeded.body() + "\n관리자가 더한 줄이다.";
+        SharedInstructionSection saved = editor.save(admin, moved, edited, 1);
+
+        assertThat(saved).extracting(SharedInstructionSection::state, SharedInstructionSection::revision, SharedInstructionSection::body, SharedInstructionSection::defaultBody)
+            .containsExactly(SharedInstructionState.MODIFIED, 2L, edited, seeded.body());
+        for (InstructionScope scope : InstructionScope.values()) {
+            // 딸린 기록 맞추기와 이어서 할 일 절은 사람이 시작한 일의 답에만 든다
+            assertThat(shared.compose(groupId + 500_000, scope, scope == InstructionScope.CONVERSATION).text().contains("# " + seeded.title() + "\n\n" + edited)).as(scope.name())
+                .isEqualTo(seeded.scopes().contains(scope));
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, moved.settingKey())).isZero();
+        assertThat(editor.restore(admin, moved, null, 2).body()).isEqualTo(seeded.body());
+    }
+
+
+    @Test
+    @DisplayName("작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄이 모든 실행에서 바로 뒤에 붙는다")
+    void browserGuideSurvivesTaskKnowledgeEdit() {
+        String edited = editor.section(admin, InstructionSectionKey.TASK_KNOWLEDGE).body() + "\n관리자가 더한 줄이다.";
+        editor.save(admin, InstructionSectionKey.TASK_KNOWLEDGE, edited, 1);
+
+        for (InstructionScope scope : InstructionScope.values()) {
+            assertThat(shared.compose(groupId, scope, false).text()).contains(edited + "\n" + sets.current().body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ");
+        }
+    }
+
+
+    @Test
+    @DisplayName("승인 판정을 가리키는 이름이 빠진 승인 카드 글은 저장되지 않는다")
+    void rejectsApprovalCardWithoutVerdictName() {
+        String broken = editor.section(admin, InstructionSectionKey.APPROVAL_CARD).body().replace("[승인 대기]", "승인 판정");
+
+        assertCode(() -> editor.save(admin, InstructionSectionKey.APPROVAL_CARD, broken, 1), ErrorCode.VALIDATION_FAILED);
+        assertThat(editor.section(admin, InstructionSectionKey.APPROVAL_CARD).versions()).hasSize(1);
     }
 
 
