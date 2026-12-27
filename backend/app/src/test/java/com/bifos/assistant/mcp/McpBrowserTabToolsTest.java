@@ -3195,7 +3195,7 @@ class McpBrowserTabToolsTest {
     private String takeover(LoginJudgeRun run) {
         takeoversAsked.incrementAndGet();
         String last = run.input().substring(run.input().lastIndexOf("\"picked\""));
-        return "{\"takes_over\": " + (last.contains("내가 할게") || last.contains("내가 직접 할게") || last.contains("내가 누를게")) + "}";
+        return "{\"presser\": \"" + (last.contains("내가 할게") || last.contains("내가 직접 할게") || last.contains("내가 누를게") ? "user" : "nobody") + "\"}";
     }
 
 
@@ -3211,7 +3211,7 @@ class McpBrowserTabToolsTest {
                 return NOT_LOGIN;
             }
             jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", worker.id());
-            return "{\"takes_over\": true}";
+            return "{\"presser\": \"user\"}";
         });
 
         assertThat(text(call(tool, "browser_handoff".equals(tool) ? screenHandoff("user_asked") : handLast("payment")))).doesNotContain("handed_off");
@@ -3233,7 +3233,7 @@ class McpBrowserTabToolsTest {
         answerCard(other.id(), first, now.plusMillis(5), now.plusMillis(answered));
         answerCard(worker.id(), second, now.plusMillis(10), now.plusMillis(30));
         judgeRuns.answer(run -> TakeoverJudge.INSTRUCTIONS.equals(run.instructions())
-            ? "{\"takes_over\": " + run.input().substring(run.input().lastIndexOf("\"picked\"")).contains("내가 직접 할게") + "}" : NOT_LOGIN);
+            ? "{\"presser\": \"" + (run.input().substring(run.input().lastIndexOf("\"picked\"")).contains("내가 직접 할게") ? "user" : "nobody") + "\"}" : NOT_LOGIN);
 
         assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains(handed ? "handed_off" : "직접 하겠다고 한 말이 없어");
     }
