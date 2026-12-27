@@ -38,8 +38,8 @@ import tools.jackson.databind.json.JsonMapper;
 class ChoiceCards {
     /** 금액을 모르는 회차를 고른 답을 비서에게 넘기는 글이다. 새 카드의 승인을 받기 전에는 결제로 이어지지 않는다. */
     private static final String UNPRICED_PICKED = "사람이 이 회차를 골랐다. 결제 승인이 아니다. 일을 처음부터 다시 시작하거나 회차를 다시 묻지 않는다. 자리를 잡거나 결제하지 않고 이 회차의 빈자리와 금액을 읽는다. "
-        + "purchase_candidates 에 이 회차를 후보로, slotGroup 과 slotLabel 은 받은 값 그대로, 금액을 priceKrw 로, 좌석을 옵션으로 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
-        + "받은 slotLabel 에 상영관이 없으면 확인한 상영관만 뒤에 붙인다. 그때 같은 시각에 상영관이 둘 이상이면 대신 고르지 않는다. 매진된 상영관은 available=false 로, 나머지는 priceKrw 를 비워 모두 후보로 넣고 어느 상영관인지 고르게 한다. "
+        + "purchase_candidates 에 이 회차를 후보로, title, slotGroup 과 slotLabel 은 받은 값 그대로, 금액을 priceKrw 로, 좌석을 옵션으로 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
+        + "받은 slotLabel 에 상영관이 없으면 확인한 상영관만 뒤에 붙인다. 그때 같은 시각에 상영관이 둘 이상이거나, 고른 상영관이 매진이고 같은 시각의 다른 상영관이 남았으면 대신 고르지 않는다. 매진된 상영관은 available=false 로, 금액을 읽지 못한 상영관은 priceKrw 를 비워 모두 후보로 넣고 어느 상영관인지 고르게 한다. "
         + "읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TextCipher cipher;

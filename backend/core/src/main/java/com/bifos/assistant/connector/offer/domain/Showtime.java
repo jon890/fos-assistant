@@ -65,8 +65,8 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
-    /** 앞뒤의 괄호와 쉼표를 뺀 낱말이다. */
+    /** 앞뒤의 괄호와 쉼표를 뺀 낱말이다. 이름과 회차 사이의 줄표처럼 글자와 숫자가 없는 낱말은 버린다. */
     private static Stream<String> bare(String value) {
-        return Arrays.stream(value.strip().split("\\s+")).map(word -> word.replaceAll("^[(\\[,·]+|[)\\],·]+$", "")).filter(word -> !word.isEmpty());
+        return Arrays.stream(value.strip().split("\\s+")).map(word -> word.replaceAll("^[(\\[,·]+|[)\\],·]+$", "")).filter(word -> word.codePoints().anyMatch(Character::isLetterOrDigit));
     }
 }
