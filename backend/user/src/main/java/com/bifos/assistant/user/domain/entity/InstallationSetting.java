@@ -51,7 +51,7 @@ public class InstallationSetting {
     @Column(name = "setting_value", nullable = false, columnDefinition = "MEDIUMTEXT")
     private String settingValue;
 
-    /** 옛 표에서 옮겨 온 줄은 바꾼 시각을 몰라 비어 있다. */
+    /** 옮겨 온 줄은 옛 표의 시각을 그대로 갖는다. 옛 표에서도 시각을 몰랐던 줄만 비어 있다. */
     @Column(name = "updated_at")
     private Instant updatedAt;
 

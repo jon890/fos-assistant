@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 그룹 설정의 칸 하나가 정한 provider, 모델, effort 를 가리키게 하고 대화가 그 칸을 고르게 한다.
+ * 단계표의 칸 하나가 정한 provider, 모델, effort 를 가리키게 하고 대화가 그 칸을 고르게 한다.
  *
  * <p>대화의 모델 선택은 칸으로만 정한다. 실행이 어떤 값을 싣는지 보려는 검사는 그 값을 가리키는 칸을 만들어 고른다.
  * 칸 고르기 API 는 Hermes 목록에 없는 모델을 거절하므로 저장소로 직접 고른다. 실행 경로는 목록에 없어도 경고만

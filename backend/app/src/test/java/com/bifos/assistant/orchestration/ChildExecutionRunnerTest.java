@@ -167,7 +167,7 @@ class ChildExecutionRunnerTest {
 
     @AfterEach
     void clearModelSetting() {
-        // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
+        // 칸 정의는 설치 전체 설정 줄이라 다른 검사에 남는다.
         ConversationTierChoice.clear(installationSettings, transaction);
     }
 

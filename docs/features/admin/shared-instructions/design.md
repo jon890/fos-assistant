@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필 도구의 설명만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필 도구의 설명만 구현했다. 뒤의 "지금 구조" 는 공통 지침의 절 목록과 조립 순서, 관리자 API, 화면을 적는다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -748,7 +748,7 @@ PR 마다 이렇게 한다.
 | 실행을 여는 세 곳 | `ChatTurnRunner`, `AgentRunner`, `ProactiveCheckInput` 이 이미 쥔 `CurrentUser` 를 넘긴다. 범위 판정(`TurnIntent.scope`, `AgentRunner.scopeOf`)은 그대로다 |
 | `web` | `/admin/instructions` 화면, `web/src/app/api/admin/shared-instructions/**` 서버 라우트([rule-55](../../../code-rules/rule-55.md)), `web/packages/admin/src/lib/shared-instructions-api.ts`, 줄 비교 함수. `QualityEvalStart` 는 처음 고른 묶음을 받는 속성 하나를 더한다. 그 창은 처음 고른 값을 첫 마운트 때만 읽으므로 절 화면은 창을 열 때마다 `key` 로 다시 마운트한다. 묶음 목록(`EvalBundle[]`)은 절 화면이 지금 묶음 API 로 읽는다 |
 
-Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 글 하나를 보낸다. 실행 기록의 `context_chars` 와 `instructions_hash` 는 그룹의 글로 계산되므로 고친 그룹은 지문이 바뀐다(스펙 DECISION13).
+Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 글 하나를 보낸다. 실행 기록의 `context_chars` 와 `instructions_hash` 는 지금 글로 계산되므로 관리자가 글을 고치면 지문이 바뀐다(스펙 DECISION13).
 
 ### 지금의 인터페이스와 데이터
 
@@ -790,7 +790,7 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 #### 관리자 API
 
-모두 `requireAdmin` 뒤 관리자의 그룹만 다룬다. `{절}` 은 위 열쇠다. 경로 변수를 문자열로 받아 직접 바꾸고, 모르는 열쇠는 404 `SHARED_INSTRUCTION_UNKNOWN` 이다. enum 으로 바로 받으면 Spring 이 400 을 낸다.
+모두 `requireAdmin` 을 거치고 설치 전체에 하나인 글을 다룬다. `{절}` 은 위 열쇠다. 경로 변수를 문자열로 받아 직접 바꾸고, 모르는 열쇠는 404 `SHARED_INSTRUCTION_UNKNOWN` 이다. enum 으로 바로 받으면 Spring 이 400 을 낸다.
 저장 로그에는 그룹, 절, `revision` 만 남기고 본문은 남기지 않는다.
 
 | 요청 | 응답 |

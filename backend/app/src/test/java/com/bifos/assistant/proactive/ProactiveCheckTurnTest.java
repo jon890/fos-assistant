@@ -212,7 +212,7 @@ class ProactiveCheckTurnTest {
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        // 다른 검사가 남긴 그룹 설정이 섞이지 않게 새 그룹에 둔다
+        // 다른 검사의 사용자와 섞이지 않게 새 그룹에 둔다
         long group = 1_000L + Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L);
         AppUser user = users.save(AppUser.of("check-" + suffix + "@example.com", "점검", group, UserRole.MEMBER));
         owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());

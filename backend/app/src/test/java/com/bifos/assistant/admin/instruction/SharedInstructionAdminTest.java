@@ -32,7 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 관리자가 공통 지침 절을 읽고, 저장하고, 되돌리고, 미리 보는 것을 확인한다. 버전과 충돌의 나머지는 {@code InstructionDocumentsTest} 가 본다
- * (스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ1, REQ3-REQ5, REQ7, 설계의 「쓰기 규칙」).
+ * (스펙 {@code docs/features/admin/shared-instructions/spec.md} 의 REQ1, REQ3-REQ5, REQ7, 설계의 「저장할 곳」).
  */
 @BackendIntegrationTest
 class SharedInstructionAdminTest {

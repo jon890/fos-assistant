@@ -196,7 +196,7 @@ class ModelSelectionTest {
 
     @AfterEach
     void tearDown() {
-        // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
+        // 칸 정의는 설치 전체 설정 줄이라 다른 검사에 남는다.
         ConversationTierChoice.clear(installationSettings, transactions);
     }
 
@@ -490,7 +490,7 @@ class ModelSelectionTest {
     }
 
 
-    /** 숨김을 바꾸는 관리자다. 숨김은 그룹 설정이라 같은 그룹이면 된다. */
+    /** 숨김을 바꾸는 관리자다. 숨김은 설치 전체 설정이라 어느 그룹이든 된다. */
     private CurrentUser admin() {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), UserRole.ADMIN);
     }
