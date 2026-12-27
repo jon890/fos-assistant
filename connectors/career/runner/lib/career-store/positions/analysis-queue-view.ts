@@ -108,7 +108,6 @@ export class AnalysisQueueView {
         analyses.get(position.positionId) ?? [],
         candidateContextVersion,
         analysisContractVersion,
-        generatedAt,
       ),
     );
     const analysisRun = await this.analyses.findAnalysisRunByCollection(
@@ -120,11 +119,16 @@ export class AnalysisQueueView {
       activeCount: positions.length,
       reusedCount: statuses.filter((status) => status === "fresh").length,
       queuedCount: items.length,
-      pendingCount: statuses.filter((status) => status !== "fresh").length,
+      pendingCount: statuses.filter(
+        (status) => status === "new" || status === "changed",
+      ).length,
       personalExcludedCount: collection?.personalExcludedCount ?? 0,
       newCount: statuses.filter((status) => status === "new").length,
       changedCount: statuses.filter((status) => status === "changed").length,
-      staleCount: statuses.filter((status) => status === "stale").length,
+      staleCount: 0,
+      previousBasisCount: statuses.filter(
+        (status) => status === "previous_basis",
+      ).length,
       completedCount: items.filter(
         (status) => status === "created" || status === "reused",
       ).length,
