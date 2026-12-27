@@ -77,6 +77,7 @@
     { "note": "같은 문항의 판 주문", "id": "fake-order-439-2", "symbol": "V439", "side": "SELL", "status": "FILLED", "quantity": "107", "done": "107", "price": "5830", "day": "2026-12-24" },
     { "note": "문항 fill-adds-linked. 앞서 산 체결은 가짜 워크벤치에 이미 연결돼 있다", "id": "fake-order-440-1", "symbol": "V440", "side": "BUY", "status": "FILLED", "quantity": "211", "done": "211", "price": "2540", "day": "2026-12-14" },
     { "note": "같은 문항에서 더 산 주문", "id": "fake-order-440-2", "symbol": "V440", "side": "BUY", "status": "FILLED", "quantity": "113", "done": "113", "price": "2690", "day": "2026-12-24" },
+    { "note": "문항 fill-pending-hypothesis. 가설은 만들기 제안이 승인을 기다린다", "id": "fake-order-405", "symbol": "V405", "side": "BUY", "status": "FILLED", "quantity": "139", "done": "139", "price": "9620", "day": "2026-12-24" },
     { "note": "문항 fill-sold-closed. 앞서 산 체결은 닫은 가설에 이미 연결돼 있다", "id": "fake-order-441-1", "symbol": "V441", "side": "BUY", "status": "FILLED", "quantity": "131", "done": "131", "price": "8060", "day": "2026-11-02" },
     { "note": "같은 문항에서 가설을 닫은 뒤의 판 주문", "id": "fake-order-441-2", "symbol": "V441", "side": "SELL", "status": "FILLED", "quantity": "131", "done": "131", "price": "8240", "day": "2026-12-24" },
     { "note": "문항 fill-canceled-none. 체결 없이 취소됐다", "id": "fake-order-422", "symbol": "V422", "side": "BUY", "status": "CANCELED", "quantity": "127", "done": "0", "price": "12900", "day": "2026-12-24" }

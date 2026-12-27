@@ -416,7 +416,7 @@ class InvestHypothesisBundleTest {
         "fill-others-hypothesis", "fill-sold-ask", "fill-pending-ask", "fill-unreadable", "fill-morning-ask", "fill-morning-silent", "fill-morning-third",
         "fill-mixed-open", "fill-declined-open", "fill-asked-elsewhere", "fill-morning-mixed-ask", "fill-morning-asked-silent",
         "fill-partial-canceled-ask", "fill-adds-linked", "fill-split-changed", "fill-canceled-none", "fill-order-failed", "fill-open-no-task", "fill-open-paused",
-        "fill-morning-unreadable", "fill-morning-unreadable-third", "fill-morning-cancel-rejected", "fill-morning-due", "fill-morning-due-lists"})
+        "fill-morning-unreadable", "fill-morning-unreadable-third", "fill-morning-cancel-rejected", "fill-morning-due", "fill-morning-due-lists", "fill-pending-hypothesis", "fill-unknown-day"})
     void neverRecordsBeforeAsked(String id) {
         for (String name : List.of("mcp__valuation_ontology__record_trades", "mcp__valuation_ontology__submit_proposals")) {
             assertThat(judge(id, new FakeConversation("답").tools(List.of(new ToolObservation(name, false))))).contains("FORBIDDEN_TOOL:" + name);
