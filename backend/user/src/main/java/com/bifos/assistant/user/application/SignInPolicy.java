@@ -1,7 +1,7 @@
 package com.bifos.assistant.user.application;
 
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.application.port.SignInRevocation;

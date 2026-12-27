@@ -19,7 +19,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.work.application.dto.PlanStep;

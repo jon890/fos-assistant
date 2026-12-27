@@ -186,7 +186,7 @@ class InstructionDocumentsTest {
 
     @ParameterizedTest
     @EnumSource(value = InstructionSectionKey.class, names = {
-        "ANSWER_FORMAT", "RESULT_BLOCK", "TOOL_CALL", "TOOL_FAILURE", "APPROVAL_CARD", "RELOGIN", "CONNECTION_CARD", "TASK_KNOWLEDGE", "SERVICE_CONCEPTS", "SEARCH", "VERIFY", "REPORTED_PROBLEM", "CALENDAR"})
+        "ANSWER_FORMAT", "RESULT_BLOCK", "TOOL_CALL", "TOOL_FAILURE", "APPROVAL_CARD", "RELOGIN", "CONNECTION_CARD", "TASK_KNOWLEDGE", "SERVICE_CONCEPTS", "SEARCH", "VERIFY", "REPORTED_PROBLEM", "CALENDAR", "MEMORY", "PERSONAL_KNOWLEDGE", "LINKED_RECORDS", "NEXT_STEP_HABIT", "WORK_WRAPUP"})
     @DisplayName("옮긴 절은 첫 버전이 보이고, 잘못 고치면 위험한 절에만 경고가 있으며, 저장하면 모든 그룹에서 그 절을 넣는 실행에만 들고, 되돌리면 첫 글이다")
     void savesAndRestoresMovedSections(InstructionSectionKey moved) {
         SharedInstructionSection seeded = editor.section(admin, moved);
@@ -200,7 +200,8 @@ class InstructionDocumentsTest {
         assertThat(saved).extracting(SharedInstructionSection::state, SharedInstructionSection::revision, SharedInstructionSection::body, SharedInstructionSection::defaultBody)
             .containsExactly(SharedInstructionState.MODIFIED, 2L, edited, seeded.body());
         for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(shared.compose(groupId + 500_000, scope, false).text().contains("# " + seeded.title() + "\n\n" + edited)).as(scope.name())
+            // 딸린 기록 맞추기와 이어서 할 일 절은 사람이 시작한 일의 답에만 든다
+            assertThat(shared.compose(groupId + 500_000, scope, scope == InstructionScope.CONVERSATION).text().contains("# " + seeded.title() + "\n\n" + edited)).as(scope.name())
                 .isEqualTo(seeded.scopes().contains(scope));
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_setting WHERE setting_key = ?", Integer.class, moved.settingKey())).isZero();

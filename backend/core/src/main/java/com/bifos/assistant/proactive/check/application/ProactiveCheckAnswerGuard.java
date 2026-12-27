@@ -2,7 +2,7 @@ package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.chat.recovery.application.port.RecoveredAnswerGuard;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
