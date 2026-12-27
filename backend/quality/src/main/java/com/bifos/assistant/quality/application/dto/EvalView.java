@@ -4,9 +4,11 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * 평가 한 번이다. 관리자 API, 품질 화면과 코디네이터의 실행 스크립트가 읽는다. 질문과 답 본문은 담지 않는다.
@@ -19,6 +21,7 @@ import java.util.UUID;
  * @param items 문항 결과. 도는 동안에는 시작했거나 끝난 문항만 있다
  * @param environmentError 통과하지 못한 문항이 있고 모두 평가 비서의 Control Plane 연결이 없던 환경 오류(까닭 {@code ENVIRONMENT})다. 규칙 미달과 섞이면
  * 거짓이고, 읽는 쪽은 문항의 까닭으로 「일부 환경 오류」 를 따로 본다
+ * @param source 결과가 온 곳. 올린 결과({@code LOCAL})에는 같은 문항이 회차마다 한 줄씩 있을 수 있다
  */
 public record EvalView(
     UUID publicId,
@@ -35,7 +38,8 @@ public record EvalView(
     List<BundleView> bundles,
     List<ItemView> items,
     boolean environmentError,
-    EvalResult.PinnedModel model) {
+    EvalResult.PinnedModel model,
+    EvalRunSource source) {
 
 
     /** 환경 오류로 끝난 문항의 까닭 코드다. 실행기의 {@code EvalRunner.ENVIRONMENT} 와 같다. */
@@ -49,6 +53,7 @@ public record EvalView(
 
     public static EvalView of(QualityRun run) {
         EvalResult result = run.evalResult();
+        List<Integer> attempts = result.attempts();
         return new EvalView(
             run.publicId(),
             run.trigger().name(),
@@ -62,9 +67,10 @@ public record EvalView(
             run.modelCallsComplete(),
             result.cleaned(),
             result.bundles().stream().map(BundleView::of).toList(),
-            result.items().stream().map(ItemView::of).toList(),
+            IntStream.range(0, attempts.size()).mapToObj(index -> ItemView.of(result.items().get(index), attempts.get(index))).toList(),
             onlyEnvironmentErrors(result.items()),
-            result.model());
+            result.model(),
+            run.source());
     }
 
 
@@ -104,6 +110,7 @@ public record EvalView(
      * @param turns 시작한 차례들과 하던 일. 도는 문항이면 지금 자리다. 옛 기록은 빈 목록
      * @param usageByModel 모델마다의 합. 채점 모델은 {@code judge} 가 참인 줄로 따로 있다. 옛 기록은 빈 목록
      * @param cause 통과하지 못한 까닭의 나눔. 통과했거나 건너뛰었거나 도는 중이면 null
+     * @param attempt 이 평가에서 같은 문항을 돌린 회차. 1 부터다. 한 평가의 문항은 묶음, 문항, 회차로 하나가 정해진다
      */
     public record ItemView(
         String bundle,
@@ -121,12 +128,13 @@ public record EvalView(
         EvalResult.ItemUsage usage,
         List<EvalResult.TurnTrace> turns,
         List<EvalResult.ModelUsage> usageByModel,
-        EvalCause cause) {
+        EvalCause cause,
+        int attempt) {
 
-        static ItemView of(EvalResult.ItemResult item) {
+        static ItemView of(EvalResult.ItemResult item, int attempt) {
             return new ItemView(item.bundle(), item.question(), item.status().name(), item.reasonCode(), item.failures(), item.elapsedMs(),
                 item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer(), item.tag(), item.usage(),
-                item.turns(), item.usageByModel(), item.cause());
+                item.turns(), item.usageByModel(), item.cause(), attempt);
         }
     }
 }
