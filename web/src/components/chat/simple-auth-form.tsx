@@ -1,17 +1,20 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
+  simpleAuthAppName,
   simpleAuthFieldName,
   simpleAuthKeepText,
   type SimpleAuthField,
 } from "@/lib/handoff-simple-auth";
+import { withRo } from "@/lib/handoff-login";
 import { cn } from "@/lib/utils";
 import { BRAND_BUTTON, LoginInput } from "./login-card-parts";
 import type { useSimpleAuthCard } from "./use-simple-auth-card";
 
-/** 앱 고르기와 화면이 묻는 칸, 「인증 요청」 이다. 저장한 본인 정보로 채울 칸은 서버가 빼고 보낸다. */
+/** 앱 고르기와 화면이 묻는 칸, 「인증 요청」 이다. 대화에서 말한 앱이 있으면 그 이름만 보이고 「바꾸기」 로 선택지를 편다. 저장한 본인 정보로 채울 칸은 서버가 빼고 보낸다. */
 export function SimpleAuthForm({
   handoffId,
   auth,
@@ -20,10 +23,14 @@ export function SimpleAuthForm({
   auth: ReturnType<typeof useSimpleAuthCard>;
 }) {
   const { state, values, setValues, sending } = auth;
+  const [changing, setChanging] = useState(false);
   if (!state) return null;
   const set = (key: string, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
-  const asked = state.apps.length > 0 || state.fields.length > 0;
+  const said = state.app;
+  const picking = state.apps.length > 0 && (said === null || changing);
+  const asked =
+    (state.apps.length > 0 && said === null) || state.fields.length > 0;
   return (
     <form
       className="space-y-3"
@@ -50,14 +57,39 @@ export function SimpleAuthForm({
             : "저장한 본인 정보로 인증을 요청해요."}
         </p>
       ) : null}
-      {state.apps.length > 0 ? (
+      {said !== null && !picking ? (
+        <div
+          data-testid="simple-auth-said-app"
+          className="flex items-center justify-between gap-2 rounded-xl bg-muted py-1 pr-1 pl-3"
+        >
+          <p className="text-sm text-foreground-soft">
+            {withRo(simpleAuthAppName(said))} 요청해요
+          </p>
+          {state.apps.length > 1 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11"
+              disabled={sending}
+              aria-label="인증 앱 바꾸기"
+              onClick={() => setChanging(true)}
+            >
+              바꾸기
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {picking ? (
         <fieldset className="space-y-1.5">
           <legend className="text-sm font-semibold text-foreground-soft">
             인증 앱
           </legend>
           <div className="flex flex-wrap gap-2">
             {state.apps.map((app) => {
-              const chosen = values.app === app.id;
+              const chosen =
+                values.app === undefined
+                  ? app.name === said
+                  : values.app === app.id;
               return (
                 <label
                   key={app.id}

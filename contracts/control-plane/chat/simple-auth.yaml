@@ -166,7 +166,7 @@ components:
           $ref: '#/components/schemas/SimpleAuthStep'
         apps:
           type: array
-          description: 고를 인증 앱이다. 저장한 앱을 그대로 쓰면 빈 목록이다
+          description: 고를 인증 앱이다. FORM 에서 app 이 있으면 그 앱 대신 고를 수 있는 선택지라 묻지 않아도 된다. 저장한 앱을 그대로 쓰면 빈 목록이다
           items:
             $ref: '#/components/schemas/SimpleAuthApp'
         fields:
@@ -176,7 +176,7 @@ components:
             $ref: '#/components/schemas/SimpleAuthField'
         app:
           type: string
-          description: 요청에 쓴 인증 앱의 화면 이름이다. 요청 전에는 없다
+          description: 요청에 쓴 인증 앱의 화면 이름이다. FORM 에서는 사용자가 대화에서 말해 요청할 앱이고, 본문에 app 을 보내지 않으면 이 앱으로 요청한다. 말하지 않았으면 FORM 에 없다
         saved:
           type: boolean
           description: 저장한 본인 정보로 채울 칸이 있는가. FORM 에서 참이면 빈 객체를 보내 저장값으로 요청할 수 있다

@@ -54,6 +54,7 @@ export type SimpleAuthCardState = {
   step: SimpleAuthStep;
   apps: SimpleAuthApp[];
   fields: SimpleAuthField[];
+  /** 요청에 쓴 앱이다. FORM 이면 사용자가 대화에서 말해 요청할 앱이고, `apps` 는 바꿀 수 있는 선택지다. */
   app: string | null;
   saved: boolean;
   /** 이 카드에 넣은 값을 인증 요청이 나가면 저장하는가. FORM 에서만 뜻이 있다. */

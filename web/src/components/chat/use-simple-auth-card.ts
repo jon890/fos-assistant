@@ -155,7 +155,10 @@ export function useSimpleAuthCard(
   const fields = state?.fields ?? [];
   const ready =
     state?.step === "FORM" &&
-    (apps.length === 0 || apps.some((app) => app.id === values.app)) &&
+    (apps.length === 0 ||
+      (values.app === undefined
+        ? state.app !== null
+        : apps.some((app) => app.id === values.app))) &&
     fields.every((field) => (values[field.kind] ?? "").trim() !== "") &&
     (apps.length > 0 || fields.length > 0 || state.saved);
 
@@ -163,7 +166,8 @@ export function useSimpleAuthCard(
     if (!ready || sending) return;
     // 카드가 물은 칸과 고른 앱만 보낸다. 묻지 않은 칸은 저장한 본인 정보로 서버가 채운다
     const body: SimpleAuthValues = {};
-    if (apps.length > 0) body.app = values.app;
+    // 대화에서 말한 앱을 바꾸지 않았으면 보내지 않는다. 서버가 말한 앱으로 요청한다
+    if (apps.length > 0 && values.app !== undefined) body.app = values.app;
     for (const field of fields) body[field.kind] = values[field.kind] ?? "";
     patchEntry(handoffId, { sending: true });
     setFailure(null);

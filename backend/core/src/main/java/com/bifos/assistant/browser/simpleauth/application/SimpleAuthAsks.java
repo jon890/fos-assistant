@@ -72,16 +72,17 @@ final class SimpleAuthAsks {
     }
 
 
-    /** 값을 받는 카드다. {@code missing} 이 null 이면 화면이 묻는 칸을 모두, 아니면 그 칸만 보인다. */
+    /** 값을 받는 카드다. 말한 앱이 있으면 그 이름과 바꿀 수 있는 선택지를 함께 준다. {@code missing} 이 null 이면 화면이 묻는 칸을 모두, 아니면 그 칸만 보인다. */
     static SimpleAuthCardState form(String site, SimpleAuthPlan plan, Set<String> missing, boolean apps, boolean saved, boolean saving, String notice) {
         List<SimpleAuthCardState.App> shownApps = new ArrayList<>();
-        for (int i = 0; apps && i < plan.apps().size(); i++) {
+        Optional<String> said = said(plan);
+        for (int i = 0; (apps || said.isPresent()) && i < plan.apps().size(); i++) {
             shownApps.add(new SimpleAuthCardState.App(APP_ID + i, plan.apps().get(i).label()));
         }
         List<SimpleAuthCardState.Field> fields = plan.fields().stream().filter(field -> missing == null || missing.contains(field.kind()))
             .map(SimpleAuthAsks::shown)
             .toList();
-        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, null, saved, saving, notice, null);
+        return new SimpleAuthCardState(site, LoginSites.name(site), Step.FORM, shownApps, fields, said.orElse(null), saved, saving, notice, null);
     }
 
 

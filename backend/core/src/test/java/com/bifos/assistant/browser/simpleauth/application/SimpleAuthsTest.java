@@ -217,7 +217,7 @@ class SimpleAuthsTest {
 
 
     @Test
-    @DisplayName("사용자가 대화에서 앱을 말했으면 저장한 본인 정보가 없어도 카드가 앱을 묻지 않고, 앱 없이 제출해도 말한 앱으로 요청한다. 빠지면 말한 앱과 다른 앱으로 요청이 간다")
+    @DisplayName("사용자가 대화에서 앱을 말했으면 저장한 본인 정보가 없어도 카드가 그 앱을 알리고, 앱 없이 제출해도 말한 앱으로 요청한다. 빠지면 말한 앱과 다른 앱으로 요청이 간다")
     void doesNotAskAppSaidInConversation() {
         SimpleAuthPlan said = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), plan.apps().get(1));
         when(screens.request(eq(browser(OWNER)), any(), eq(said), anyString(), any()))
@@ -228,11 +228,27 @@ class SimpleAuthsTest {
         SimpleAuthCardState sent = auths.submit(browser(OWNER), key, SITE, said, STUCK,
             values("name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), null, 40L);
 
-        assertThat(first.apps()).as("처음 연 카드").isEmpty();
+        assertThat(first.app()).as("처음 연 카드").isEqualTo("가짜패스");
+        assertThat(first.apps()).as("바꿀 수 있는 선택지").extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
         assertThat(first.fields()).hasSize(3);
-        assertThat(partial.apps()).as("일부만 넣어 다시 묻는 카드").isEmpty();
+        assertThat(partial.app()).as("일부만 넣어 다시 묻는 카드").isEqualTo("가짜패스");
         assertThat(sent.step()).isEqualTo(Step.APPROVAL);
         verify(screens).request(eq(browser(OWNER)), any(), eq(said), eq("가짜패스"), any());
+    }
+
+
+    @Test
+    @DisplayName("말한 앱이 있어도 카드에서 다른 앱으로 바꿔 제출하면 바꾼 앱으로 요청한다")
+    void changedAppWinsOverSaidApp() {
+        SimpleAuthPlan said = new SimpleAuthPlan(HOST, plan.apps(), plan.fields(), plan.submit(), plan.apps().get(1));
+        when(screens.request(eq(browser(OWNER)), any(), eq(said), anyString(), any()))
+            .thenReturn(Optional.of(new SimpleAuthRequested(1001, "https://" + HOST + "/simple", "F1", false)));
+
+        SimpleAuthCardState sent = auths.submit(browser(OWNER), key, SITE, said, STUCK,
+            values("app", "a0", "name", "가짜이름", "rrn_back", SECRET_BACK, "carrier", "SKT"), null, 40L);
+
+        assertThat(sent.app()).isEqualTo("가짜톡");
+        verify(screens).request(eq(browser(OWNER)), any(), eq(said), eq("가짜톡"), any());
     }
 
 
@@ -247,6 +263,7 @@ class SimpleAuthsTest {
 
         for (SimpleAuthPlan each : List.of(elsewhere, plan)) {
             UUID card = UUID.randomUUID();
+            assertThat(auths.view(browser(OWNER), card, SITE, each).app()).as("알릴 앱이 없다").isNull();
             assertThat(auths.view(browser(OWNER), card, SITE, each).apps()).extracting(SimpleAuthCardState.App::id).containsExactly("a0", "a1");
             SimpleAuthCardState again = auths.submit(browser(OWNER), card, SITE, each, STUCK, withoutApp.get(), null, 40L);
             assertThat(again.step()).isEqualTo(Step.FORM);

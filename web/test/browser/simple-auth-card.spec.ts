@@ -268,6 +268,38 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
   });
 });
 
+test("대화에서 말한 인증 앱은 묻지 않고 어느 앱인지 알리며, 바꾸면 고른 앱을 보낸다 @both", async ({
+  page,
+}) => {
+  const said = { ...FORM, app: "카카오톡", fields: [FORM.fields[0]] };
+
+  await test.step("앱을 고르지 않아도 어느 앱으로 요청하는지 보이고, 앱 칸 없이 보낸다", async () => {
+    /** 카드가 앱을 다시 묻거나, 어느 앱인지 알리지 않으면 깨진다. */
+    const { card, posts } = await cardWith(page, said);
+    await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+    await expect(card.getByTestId("simple-auth-said-app")).toContainText(
+      "카카오톡으로 요청해요",
+    );
+    await expect(card.getByRole("radio")).toHaveCount(0);
+    await card.getByLabel("이름").fill("가나다");
+    await card.getByRole("button", { name: "인증 요청" }).click();
+    await expect.poll(() => posts).toEqual([{ name: "가나다" }]);
+  });
+
+  await test.step("바꾸기를 누르면 말한 앱이 골라진 선택지가 펴지고, 다른 앱을 고르면 그 앱을 보낸다", async () => {
+    const { card, posts } = await cardWith(page, said);
+    await card.getByRole("button", { name: /정부24 간편인증하기/ }).click();
+    await card.getByRole("button", { name: "인증 앱 바꾸기" }).click();
+    await expect(card.getByRole("radio", { name: "카카오톡" })).toBeChecked();
+    await card.getByText("네이버", { exact: true }).click();
+    await card.getByLabel("이름").fill("가나다");
+    await card.getByRole("button", { name: "인증 요청" }).click();
+    await expect
+      .poll(() => posts)
+      .toEqual([{ app: "app-naver", name: "가나다" }]);
+  });
+});
+
 test("간편인증 카드를 채우지 못하거나 승인받지 못하거나 닫기에 실패하면 다음에 할 일을 보인다 @both", async ({
   page,
 }) => {
