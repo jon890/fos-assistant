@@ -311,6 +311,39 @@ class TaskRunStarterTest {
 
 
     @Test
+    @DisplayName("한 사용자의 예약 작업 여럿이 하루 한도로 건너뛰어도 알림은 까닭과 다시 되는 때를 적은 하나이고, 알림을 끈 작업은 그 하나로 세지 않는다")
+    void announcesOneQuotaSkipForManyTasks() {
+        Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
+        Long owner = fixture.owner().id();
+        quotas.changeLimit(owner, 0L);
+        List<TaskRun> queued = new ArrayList<>(List.of(queued(fixture, SCHEDULED, NOW)));
+        for (NotifyPolicy policy : List.of(NotifyPolicy.ON_FAILURE, NotifyPolicy.ALWAYS)) {
+            Task other = Task.create(owner, fixture.task().agentId(), policy.name(), INSTRUCTION, ConversationMode.NEW_PER_RUN, policy);
+            other.reschedule(TriggerType.CRON, "0 9 1 * *", null, SCHEDULED);
+            other.changeMissedPolicy(MissedPolicy.RUN_ONCE);
+            queued.add(runs.save(TaskRun.queued(tasks.save(other).id(), owner, SCHEDULED, NOW)));
+        }
+
+        for (TaskRun run : queued) {
+            // 한 사용자의 발화는 하나씩 연다. 앞 발화가 자리를 놓기 전의 tick 은 열지 않으므로 열릴 때까지 돌린다
+            long deadline = System.nanoTime() + WAIT_LIMIT.toNanos();
+            while (runs.findById(run.id()).orElseThrow().status() == TaskRunStatus.QUEUED && System.nanoTime() < deadline) {
+                starter.startQueued(NOW);
+                pause();
+            }
+            assertThat(awaitFinished(run).reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        }
+
+        assertThat(notificationsOf(owner)).singleElement().satisfies(notification -> {
+            assertThat(notification.kind()).isEqualTo(NotificationKind.TASK_SKIPPED);
+            assertThat(notification.title()).isEqualTo("「" + NotifyPolicy.ON_FAILURE.name() + "」 실행을 건너뛰었어요");
+            assertThat(notification.body()).contains("공용 사용량을 다 썼어요", "한국 시간 0시부터");
+            assertThat(notification.targetType()).isEqualTo(NotificationTargetType.TASK);
+        });
+    }
+
+
+    @Test
     @DisplayName("주인의 하루 한도가 다했으면 예약 작업의 스킬 맡기기도 질문을 남기지 않고 새 까닭으로 건너뛴다")
     void skipsDelegatedSkillWhenSharedQuotaIsExhausted() {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
@@ -327,6 +360,7 @@ class TaskRunStarterTest {
         starter.startQueued(NOW);
 
         assertQuotaSkipped(fixture, awaitFinished(run));
+        assertThat(notificationsOf(fixture.owner().id())).as("알림을 끈 작업").isEmpty();
     }
 
 
@@ -350,6 +384,7 @@ class TaskRunStarterTest {
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SKIPPED);
         assertThat(finished.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
         assertThat(checks.findById(linked.proactiveCheckId()).orElseThrow().skippedReason()).isEqualTo(CheckSkippedReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(notificationsOf(fixture.owner().id())).as("매일 깨우기는 알리지 않는다").isEmpty();
         assertThat(stub().received()).isEmpty();
     }
 
@@ -359,7 +394,8 @@ class TaskRunStarterTest {
         assertThat(finished.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
         assertThat(finished.conversationId()).as("대화에 남긴 것이 없다").isNull();
         assertThat(conversations.findAll().stream().filter(conversation -> conversation.userId().equals(fixture.owner().id())))
-            .allSatisfy(conversation -> assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).isEmpty());
+            .allSatisfy(conversation -> assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("건너뛰었다는 알림 줄 말고 남은 글")
+                .allMatch(message -> message.notificationId() != null));
         assertThat(executions.findAll()).noneMatch(execution -> execution.userId().equals(fixture.owner().id()));
         assertThat(stub().received()).isEmpty();
         assertThat(stub().judged()).as("시킨 쓰기 판단").isEmpty();
