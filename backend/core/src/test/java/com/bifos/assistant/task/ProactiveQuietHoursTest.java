@@ -13,7 +13,7 @@ import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.task.application.ProactiveQuietHours;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;
 import java.util.Optional;

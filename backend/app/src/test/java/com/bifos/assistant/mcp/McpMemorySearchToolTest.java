@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp;
 
-import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
+import com.bifos.assistant.mcp.tool.memory.application.service.McpMemorySearchTool;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +23,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -148,7 +148,7 @@ class McpMemorySearchToolTest {
                     item.freshness().name()))
                 .toList());
 
-        Logger logger = (Logger)LoggerFactory.getLogger(McpMemoryReadTool.class);
+        Logger logger = (Logger)LoggerFactory.getLogger(McpMemorySearchTool.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);

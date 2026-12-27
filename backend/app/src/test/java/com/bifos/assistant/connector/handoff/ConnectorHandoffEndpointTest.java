@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff;
 
 import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -115,7 +116,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -1384,7 +1384,7 @@ class ConnectorHandoffEndpointTest {
 
     /** fos-ctx 의 도구 기록이 알린 호출의 끝이다. 최상위 run 이라 루트와 session 이 같다. */
     private void ended(String root, String call, boolean failed) {
-        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed));
+        events.publishEvent(new PluginCallEnded(PROFILE, root, root, call, failed, failed ? "tool_error" : null, false));
     }
 
 

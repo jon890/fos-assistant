@@ -4,6 +4,7 @@ import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatu
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
+import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
@@ -16,7 +17,6 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
-import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;

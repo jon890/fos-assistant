@@ -16,7 +16,7 @@ import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.GroupSettingId;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog.Provider;
 import com.bifos.assistant.model.domain.ModelChoice;

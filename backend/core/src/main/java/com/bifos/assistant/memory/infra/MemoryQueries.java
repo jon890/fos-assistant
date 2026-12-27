@@ -124,8 +124,8 @@ public final class MemoryQueries {
     }
 
 
-    static final String NOT_NEXT_STEP_HABIT = " and (m.documentKey is null or m.documentKey not like '" + MemoryTopics.NEXT_STEP_KEY_PREFIX + "%')";
-    static final String NOT_TASK_KNOWLEDGE = " and m.collection <> '" + MemoryCollection.TASK_KNOWLEDGE + "'";
+    public static final String NOT_NEXT_STEP_HABIT = " and (m.documentKey is null or m.documentKey not like '" + MemoryTopics.NEXT_STEP_KEY_PREFIX + "%')";
+    public static final String NOT_TASK_KNOWLEDGE = " and m.collection <> '" + MemoryCollection.TASK_KNOWLEDGE + "'";
 
 
     /** 일반 기억과 도구 전용 문서를 나눈다. */

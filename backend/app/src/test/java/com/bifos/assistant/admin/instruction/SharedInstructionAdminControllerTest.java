@@ -83,10 +83,10 @@ class SharedInstructionAdminControllerTest {
         mvc.perform(get("/api/v1/admin/shared-instructions/NO_SUCH"))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("SHARED_INSTRUCTION_UNKNOWN"));
-        mvc.perform(put("/api/v1/admin/shared-instructions/SERVICE_CONCEPTS")
+        mvc.perform(put("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT")
             .contentType("application/json").content("{\"body\":\"고친 글\"}"))
             .andExpect(status().isBadRequest());
-        mvc.perform(get("/api/v1/admin/shared-instructions/SERVICE_CONCEPTS"))
+        mvc.perform(get("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT"))
             .andExpect(jsonPath("$.revision").value(0));
     }
 
@@ -95,25 +95,25 @@ class SharedInstructionAdminControllerTest {
     @DisplayName("목록 줄에는 versions 칸이 없고 한 절과 저장 응답에는 새것부터의 versions 가 있다")
     void listOmitsVersionsAndDetailHasThem() throws Exception {
         signIn(admin);
-        mvc.perform(put("/api/v1/admin/shared-instructions/SERVICE_CONCEPTS")
+        mvc.perform(put("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT")
             .contentType("application/json").content("{\"body\":\"고친 글\",\"revision\":0}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("MODIFIED"))
             .andExpect(jsonPath("$.versions[0].revision").value(1))
             .andExpect(jsonPath("$.versions[0].savedByName").value("관리자"));
 
-        String serviceSection = "$[" + InstructionSectionKey.SERVICE_CONCEPTS.ordinal() + "]";
+        String habitSection = "$[" + InstructionSectionKey.NEXT_STEP_HABIT.ordinal() + "]";
         mvc.perform(get("/api/v1/admin/shared-instructions"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(InstructionSectionKey.values().length))
-            .andExpect(jsonPath(serviceSection + ".key").value("SERVICE_CONCEPTS"))
-            .andExpect(jsonPath(serviceSection + ".body").value("고친 글"))
-            .andExpect(jsonPath(serviceSection + ".lastSavedByName").value("관리자"))
-            .andExpect(jsonPath(serviceSection + ".scopes.length()").value(3))
-            .andExpect(jsonPath(serviceSection + ".qualityBundles[0]").value("service-concepts"))
-            .andExpect(jsonPath(serviceSection + ".versions").doesNotExist())
-            .andExpect(jsonPath(serviceSection + ".baseDefault").doesNotExist());
-        mvc.perform(put("/api/v1/admin/shared-instructions/SERVICE_CONCEPTS")
+            .andExpect(jsonPath(habitSection + ".key").value("NEXT_STEP_HABIT"))
+            .andExpect(jsonPath(habitSection + ".body").value("고친 글"))
+            .andExpect(jsonPath(habitSection + ".lastSavedByName").value("관리자"))
+            .andExpect(jsonPath(habitSection + ".scopes.length()").value(1))
+            .andExpect(jsonPath(habitSection + ".qualityBundles[0]").value("next-step-habit"))
+            .andExpect(jsonPath(habitSection + ".versions").doesNotExist())
+            .andExpect(jsonPath(habitSection + ".baseDefault").doesNotExist());
+        mvc.perform(put("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT")
             .contentType("application/json").content("{\"body\":\"늦은 글\",\"revision\":0}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("SHARED_INSTRUCTION_CONFLICT"));
@@ -144,7 +144,7 @@ class SharedInstructionAdminControllerTest {
     @DisplayName("이력 복원과 기본값 채택은 새 버전과 기본값 상태를 계약대로 돌려준다")
     void restoreAndAdoptReturnSection() throws Exception {
         signIn(admin);
-        String path = "/api/v1/admin/shared-instructions/SERVICE_CONCEPTS";
+        String path = "/api/v1/admin/shared-instructions/NEXT_STEP_HABIT";
 
         mvc.perform(put(path).contentType("application/json").content("{\"body\":\"첫 글\",\"revision\":0}"))
             .andExpect(status().isOk());

@@ -1326,6 +1326,145 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/chat/conversations/{conversationId}/follow-ups
+  /api/v1/chat/conversations/{conversationId}/account-cards:
+    get:
+      tags:
+      - chat
+      operationId: accountCards
+      description: 본인의 쓰기 가능한 대화에 뜬 저장한 계좌 카드를 만든 순으로 최근 50개까지 읽는다. 번호는 뒤 네 자리만 준다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/chat/conversations/{conversationId}/account-cards
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/confirm:
+    post:
+      tags:
+      - chat
+      operationId: confirmAccountCard
+      description: 카드의 동작을 한 번만 한다. 본문은 ENTER_NUMBER 만 받는다. 다른 사용자나 다른 대화의 카드와 없는 카드는 CONNECTOR_ACTION_NOT_FOUND, 이미 답했거나 만료했거나 답을 받지 않는 카드는 CONNECTOR_ACTION_NOT_PENDING 이다. 카드를 띄운 뒤 계좌가 바뀌었거나 없어졌으면 아무것도 바꾸지 않고 state 가 CHANGED 인 카드를 준다. 저장이 거절하면 그 SAVED_ACCOUNT 오류나 VALIDATION_FAILED 이고 다시 누를 수 있다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountCardConfirmRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/confirm
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/close:
+    post:
+      tags:
+      - chat
+      operationId: closeAccountCard
+      description: 하지 않고 닫는다. 오류는 confirm 과 같다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/close
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/number:
+    post:
+      tags:
+      - chat
+      operationId: revealAccountCard
+      description: 답을 기다리는 CHANGE_NUMBER 카드의 새 번호 전체를 준다. 풀기 전에 작업 기록 한 줄을 남긴다. 다른 카드와 답한 카드는 CONNECTOR_ACTION_NOT_PENDING 이다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              description: 늘 no-store 다
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: platform.yaml#/components/schemas/SavedAccountNumberView
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/number
   /api/v1/chat/conversations/{conversationId}/login/site-changes:
     get:
       tags:
@@ -3757,7 +3896,7 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 흐르는 보내기만 받는다. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버는 그 답이 이 대화의 것이고, 24시간이 지나지 않았고, 아직 답하지 않은 카드의 답 꼴과 글이 맞고, 이 글이 그 답을 가리킨 답장이거나 답장 없이 카드 바로 다음에 놓이는 글일 때만 이어 하기로 보고, 아니면 새 요청으로 본다. 저장하는 글과 실행 입력은 같다
+          description: 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 흐르는 보내기만 받는다. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버는 그 답이 이 대화의 것이고, 24시간이 지나지 않았고, 아직 답하지 않은 카드의 답 꼴과 글이 맞고, 이 글이 그 답을 가리킨 답장이거나 답장 없이 카드 바로 다음에 놓이는 글일 때만 이어 하기로 보고, 아니면 새 요청으로 본다. 이어 하기로 본 답은 카드를 띄운 실행이 쓴 AI 계정으로 돈다. 답장 없는 답이 대기 줄에서 기다리거나 카드와 답 사이에 다른 글이 먼저 저장되면, 카드가 열린 채 남지 않게 그 답을 가리킨 글로 저장한다
     SendMessageResponse:
       type: object
       required: [conversationId, executionId, assistantText]
@@ -4400,7 +4539,7 @@ components:
           type: integer
           format: int64
           nullable: true
-          description: 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버는 그 답이 이 대화의 것이고, 24시간이 지나지 않았고, 아직 답하지 않은 카드의 답 꼴과 글이 맞고, 이 글이 그 답을 가리킨 답장이거나 답장 없이 카드 바로 다음에 놓이는 글일 때만 이어 하기로 보고, 아니면 새 요청으로 본다. 저장하는 글과 실행 입력은 같다
+          description: 질문 카드(선택 카드)의 답이면 그 카드가 든 답의 번호. 하루 한도를 다 써도 이 답을 막지 않으려고 받는다. 서버는 그 답이 이 대화의 것이고, 24시간이 지나지 않았고, 아직 답하지 않은 카드의 답 꼴과 글이 맞고, 이 글이 그 답을 가리킨 답장이거나 답장 없이 카드 바로 다음에 놓이는 글일 때만 이어 하기로 보고, 아니면 새 요청으로 본다. 이어 하기로 본 답은 카드를 띄운 실행이 쓴 AI 계정으로 돈다. 답장 없는 답이 대기 줄에서 기다리거나 카드와 답 사이에 다른 글이 먼저 저장되면, 카드가 열린 채 남지 않게 그 답을 가리킨 글로 저장한다
       required:
       - text
     Action:
@@ -5304,7 +5443,7 @@ components:
           type: boolean
     MessageView:
       type: object
-      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId]
+      required: [id, role, content, senderName, executionId, hasChildren, switchedTo, replacesMessageId, createdAt, attachments, artifacts, activity, status, delivery, sourceReads, delegations, deliveredResults, answeredBy, delegatedTo, steer, nativeResult, reply, notice, parts, continuesMessageId, taskRunId]
       properties:
         id:
           type: integer
@@ -5397,6 +5536,11 @@ components:
           nullable: true
           format: int64
           description: 로그인이나 연결을 마친 뒤 사용자 메시지 없이 이어 간 답이면 잇는 앞 답의 번호다. 아니면 null 이다
+        taskRunId:
+          type: string
+          format: uuid
+          nullable: true
+          description: 예약 작업의 발화가 만든 답이면 그 발화의 번호다. GET /api/v1/tasks/runs/{runId}/writes 로 한 일을 읽는다. 아니면 null 이다
     NativeResultView:
       type: object
       required: [status]
@@ -5599,6 +5743,97 @@ components:
           type: string
           nullable: true
           description: 다음 페이지가 없으면 null 이다
+    AccountCardKind:
+      type: string
+      description: 번호 넣기, 번호 바꾸기, 지우기, 번호 보기, 저장한 줄이다. SHOW 의 번호는 저장한 계좌의 번호 보기 API 로 받는다
+      enum:
+      - ENTER_NUMBER
+      - CHANGE_NUMBER
+      - DELETE
+      - SHOW
+      - SAVED
+    AccountCardState:
+      type: string
+      description: OPEN 은 답을 기다리고, WORKING 은 처리하고 있고, DONE 은 했고, ALREADY_SAVED 는 넣은 번호가 이미 저장한 계좌라 더하지 않고 그 계좌를 보이고, CLOSED 는 사람이 하지 않기로 했고, EXPIRED 는 답 없이 지났고, CHANGED 는 그사이 계좌가 바뀌어 하지 않았고, UNKNOWN 은 처리하다 끊겨 됐는지 모른다
+      enum:
+      - OPEN
+      - WORKING
+      - DONE
+      - ALREADY_SAVED
+      - CLOSED
+      - EXPIRED
+      - CHANGED
+      - UNKNOWN
+    AccountCardView:
+      type: object
+      required: [cardId, kind, state, accountId, owner, holder, bank, nickname, last4, newLast4, expiresAt, answerExecutionId]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/AccountCardKind'
+        state:
+          $ref: '#/components/schemas/AccountCardState'
+        accountId:
+          type: string
+          nullable: true
+          description: 저장한 계좌. 아직 저장하지 않았으면 null 이다
+        owner:
+          description: 모르면 null 이다
+          oneOf:
+          - $ref: platform.yaml#/components/schemas/SavedAccountOwner
+          - type: string
+            nullable: true
+            enum: [null]
+        holder:
+          type: string
+          nullable: true
+          description: 예금주. 모르면 null 이고 비웠으면 빈 글이다
+        bank:
+          type: string
+          nullable: true
+          description: 은행. 모르면 null 이다
+        nickname:
+          type: string
+          nullable: true
+          description: 별명. 모르면 null 이다
+        last4:
+          type: string
+          nullable: true
+          description: 저장한 번호의 뒤 네 자리
+        newLast4:
+          type: string
+          nullable: true
+          description: 답을 기다리는 새 번호의 뒤 네 자리
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 답을 받는 마지막 시각. SAVED 는 null 이다
+        answerExecutionId:
+          type: integer
+          format: int64
+          description: 카드를 아래에 그릴 답의 실행
+    AccountCardConfirmRequest:
+      type: object
+      required: [number]
+      description: ENTER_NUMBER 의 답이다. number 가 꼭 있고, 새 계좌일 때만 이름표를 함께 받는다. 주지 않은 이름표는 카드에 보인 값을 쓴다. 이름표의 규칙은 저장한 계좌를 더할 때와 같다
+      properties:
+        owner:
+          $ref: platform.yaml#/components/schemas/SavedAccountOwner
+        holder:
+          type: string
+          description: 예금주. 20자까지이고 비울 수 있다
+        bank:
+          type: string
+          description: 은행 이름. 20자까지
+        nickname:
+          type: string
+          description: 별명. 20자까지
+        number:
+          type: string
+          description: 계좌번호. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다
     SiteChangeRequest:
       type: object
       additionalProperties: false

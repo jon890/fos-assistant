@@ -12,7 +12,8 @@ import java.util.function.Function;
  * 로그인 판단 실행의 대역이다. 답을 정하지 않으면 운영 구현({@link HandoffLoginJudgeRuns})에 넘겨 다른 테스트가 지금처럼 돈다. 비서 탭의 조작 앞 판단처럼
  * 판단 답을 정해야 하는 테스트만 {@link #answer} 로 정하고, {@code IntegrationTestIsolation} 이 테스트마다 되돌린다.
  *
- * <p>결제 내역 판정은 답을 정하지 않으면 테스트를 실패시킨다. 운영 구현에 넘기면 판정 실패가 애매로 바뀌어, 판정이 필요한 줄을 준 테스트가 까닭 없이 통과할 수 있다.
+ * <p>결제 내역 판정은 답을 정하지 않으면 테스트를 실패시킨다. 운영 구현에 넘기면 판정 실패가 애매로 바뀌어, 판정이 필요한 줄을 준 테스트가 까닭 없이 통과할 수 있다. 근거를 적은
+ * 빈 내역만 정하지 않아도 비었다고 답한다.
  */
 public final class SwitchableLoginJudgeRuns implements LoginJudgeRuns {
 
@@ -49,6 +50,9 @@ public final class SwitchableLoginJudgeRuns implements LoginJudgeRuns {
             return Optional.ofNullable(fixed.apply(run));
         }
         if (PaymentOrderJudge.INSTRUCTIONS.equals(run.instructions())) {
+            if (run.input().contains("\"lines\":[]")) {
+                return Optional.of("{\"verdict\": \"NONE\", \"reason\": \"두 내역이 비었다\"}");
+            }
             throw new AssertionError("결제 내역 판정의 답을 정하지 않았다. 내역 줄을 보고하는 테스트는 판정 답을 먼저 정한다");
         }
         return real.run(run);

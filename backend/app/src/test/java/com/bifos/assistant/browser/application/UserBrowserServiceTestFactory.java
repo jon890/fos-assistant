@@ -1,12 +1,12 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.net.URI;

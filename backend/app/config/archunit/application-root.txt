@@ -30,13 +30,11 @@ AgentUserPurge
 AllowedPersonProfileNames
 AllowedUserAccessPolicy
 AllowedUserResolver
-AnswerFormatInstructions
 AnswerPhotoService
 AnswerQualityJudge
 AnswerSiteNotices
 AnswerTexts
 ApprovalAcknowledgeSteps
-ApprovalCardInstructions
 ApprovalRetries
 ApprovalRetryText
 ArtifactAutoVault
@@ -140,7 +138,6 @@ BrowserTurns
 BrowserUsage
 BrowserWebAddress
 BrowserWorkPages
-CalendarInstructions
 CardBrowserKeys
 CardLoginFinish
 CardMemories
@@ -532,9 +529,6 @@ McpCallerResolver
 McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
-McpContentDraftSnapshots
-McpContentDraftTools
-McpConversationTools
 McpCurrentCallerGuard
 McpDelegateStatusTools
 McpDelegateTools
@@ -542,8 +536,6 @@ McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
 McpFollowUpTools
-McpKnowledgeTools
-McpMediaObservationTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
@@ -560,8 +552,6 @@ McpToolCatalog
 McpToolListSessions
 McpToolRegistry
 McpToolService
-McpUserProfileTools
-McpWorkTreeTools
 MediaObservationCleaner
 MediaObservationInputReader
 MediaObservationPages
@@ -771,13 +761,11 @@ ReloginGate
 RepeatAskFacts
 ReplyInput
 ReplyTargets
-ReportedProblemInstructions
 ResponseKinds
 ResponseTimeBundles
 ResponseTimeLedger
 ResponseTimeRecorder
 ResponseTimeRoundTripJob
-ResultBlockInstructions
 ResultDeliveryReads
 ResultDeliveryRecorder
 ResultDeliveryRecovery
@@ -807,7 +795,6 @@ SentOrigins
 SentTextAttachments
 ServerSecretAdminService
 ServerSecretService
-ServiceConceptsInstructions
 ServiceConnectTabs
 ServiceConnects
 ServicePlaybookEdits
@@ -875,7 +862,6 @@ TaskDispatcher
 TaskFiring
 TaskKnowledge
 TaskKnowledgeCleanup
-TaskKnowledgeInstructions
 TaskKnowledgeOrigins
 TaskKnowledgeTrail
 TaskLabelSource
@@ -907,7 +893,6 @@ ThemePackService
 TierMappingRules
 ToolArguments
 ToolDenialReport
-ToolFailureInstructions
 ToolPurposes
 ToolTraceLedger
 ToolTraceRows
@@ -935,7 +920,6 @@ UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
-UserProfileChanges
 UserProfileInstructions
 UserProfileNoticeVoices
 UserProfileOnboarding
@@ -947,7 +931,6 @@ UserPurgeWriter
 UserPurger
 VapidKeyService
 VaultFileTexts
-VerifyBeforeAnswerInstructions
 WaitingApprovals
 WaitingAsksInstructions
 WaitingCostCloser

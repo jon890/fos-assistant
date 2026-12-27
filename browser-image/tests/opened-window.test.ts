@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import type { BrowserConnection } from "../service/connection.ts";
 import { OpenedWindows, type Press } from "../service/opened-window.ts";
-import { cdpHttp, DeadlineExceeded } from "../service/operations.ts";
+import { cdpHttp } from "../service/operations.ts";
 import type { ScreenCdp } from "../service/stream-cdp.ts";
 import { BrowserWindows } from "../service/windows.ts";
 import { desk } from "./dialog-desk.ts";
@@ -22,7 +22,7 @@ async function faked(
   refuse?: string,
   answer: (method: string) => Promise<unknown> = async () => ({}),
   watch = (cdp: ScreenCdp, press: () => Press) =>
-    OpenedWindows.watch(cdp, "A", press),
+    OpenedWindows.watch(async () => cdp, "A", press),
 ) {
   const sent: string[] = [];
   const cdp = {
@@ -152,56 +152,98 @@ test("닫기를 시작한 뒤에 열린 창은 붙잡지도 닫지도 않는다"
 });
 
 test("남은 시간이 모자라면 먼저 답하고, 닫힐 창은 숨긴 채 요청을 붙잡은 뒤에 닫는다", async () => {
-  const { attach, request, close, closed, hidden, opened } = await faked();
+  const { attach, request, close, closed, hidden } = await faked();
   await attach("B", "A");
   await close(100);
   assert.deepEqual(closed(), []);
   assert.deepEqual([...hidden], ["B"]);
-  // 다음 누르기의 감시는 이 연결이 끊긴 뒤에 켠다. 겹치면 이 연결이 다음 창을 먼저 풀어 요청이 나간다
-  let ended = false;
-  const ending = opened.ended().then(() => (ended = true));
-  await pause(20);
-  assert.equal(ended, false, "연결이 남았는데 끝났다고 알렸다");
   request("B");
   await until(async () => closed().length === 2);
   assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
   assert.equal(hidden.size, 0);
-  await ending;
 });
 
-test("다음 누르기는 앞 누르기의 연결이 끊긴 뒤에 감시를 켜고, 마감까지 끊기지 않으면 켜지 않는다", async (t) => {
+test("앞 누르기의 창을 닫는 동안 시작한 다음 누르기는 기다리거나 새로 연결하지 않고, 그때 열린 창을 처음부터 검사한다", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "fos-opened-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  let next!: (signal: AbortSignal) => Promise<OpenedWindows>;
-  const { sent, attach, request, close } = await faked(
+  let connected = 0;
+  let next!: () => Promise<OpenedWindows>;
+  const { sent, attach, request, close, closed } = await faked(
     undefined,
     undefined,
     (cdp, press) => {
-      const connection = { whole: async () => cdp };
+      const connection = { whole: async () => (connected++, cdp) };
       const windows = new BrowserWindows(
         cdpHttp(0),
         connection as unknown as BrowserConnection,
         directory,
       );
-      next = (signal) => windows.watchOpened("A", press, signal);
-      return next(new AbortController().signal);
+      const { signal } = new AbortController();
+      next = () => windows.watchOpened("A", press, signal);
+      return next();
     },
   );
-  const watches = () =>
-    sent.filter((each) => /^(Target.setAutoAttach|연결)/.test(each));
   await attach("B", "A");
   await close(0);
-  await assert.rejects(next(AbortSignal.timeout(100)), DeadlineExceeded);
-  const watching = next(new AbortController().signal);
-  await pause(100);
-  assert.deepEqual(watches(), ["Target.setAutoAttach"]);
+  const second = await next();
+  assert.equal(connected, 1);
+  assert.deepEqual(closed(), []);
+
+  await attach("C", "A");
+  assert.ok(second.any, "다음 누르기가 연 창을 앞 감시가 가져갔다");
+  assert.ok(
+    sent.indexOf("sC Fetch.enable") >= 0 &&
+      sent.indexOf("sC Fetch.enable") <
+        sent.indexOf("sC Runtime.runIfWaitingForDebugger"),
+    "검사를 걸기 전에 풀었다",
+  );
+  // 앞 누르기의 창은 다음 누르기가 연결을 이어 써도 끝까지 붙잡고 닫는다
   request("B");
-  await watching;
-  assert.deepEqual(watches(), [
-    "Target.setAutoAttach",
-    "연결 끊기",
-    "Target.setAutoAttach",
-  ]);
+  await until(async () => closed().includes("닫기 B"));
+  assert.deepEqual(closed(), ["닫기 B"]);
+
+  request("C");
+  await second.close({
+    shut: async (id) => void sent.push("닫기 " + id),
+    hide: () => () => {},
+    remaining: () => 5000,
+  });
+  assert.deepEqual(closed(), ["닫기 B", "닫기 C", "연결 끊기"]);
+  await next();
+  assert.equal(connected, 2);
+});
+
+test("감시를 켜는 동안 열려 감시가 받지 못한 창이 있으면 골라 주고, 누르기를 멈추며 받은 창도 남기지 않는다", async () => {
+  const { sent, open, opened, settle } = await faked();
+  await open("B", "A");
+  assert.deepEqual(await opened.strays(["B"]), []);
+  assert.deepEqual(await opened.strays(["B", "E"]), ["E"]);
+  assert.equal(opened.any, true);
+  assert.equal(await settle(), false);
+  assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
+});
+
+test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는다", async () => {
+  let dead = false;
+  const { attach, close, opened, closed } = await faked(
+    undefined,
+    async (method) => {
+      if (dead && method === "Target.getTargets") throw new Error("cdp");
+      return {};
+    },
+  );
+  await attach("B", "A");
+  await close(0);
+  dead = true;
+  await assert.rejects(
+    OpenedWindows.watch(
+      () => assert.fail("새로 연결했다"),
+      "A",
+      () => undefined,
+      opened,
+    ),
+  );
+  assert.deepEqual(closed(), [], "앞 누르기의 창을 닫기 전에 끊었다");
 });
 
 test("검사를 걸지 못한 창이 닫기에 답하지 않아도 상한까지만 기다리고 연결을 끊는다", async () => {
@@ -456,6 +498,31 @@ test(
     );
 
     await t.test(
+      "창을 남긴 바로 다음 누르기가 준비하는 동안 창이 열려도 누르던 탭이 멈추지 않고, 그 창은 요청을 보내지 못한 채 닫힌다",
+      async () => {
+        for (const wait of [150, 400, 650, 900]) {
+          await press(viewer);
+          const tab = await fresh();
+          live.pages.set(
+            "/start",
+            `<button>열기</button><div style="position:fixed;inset:0;background:#fff">광고</div>`,
+          );
+          await go("start");
+          const seen = (await read()).answer;
+          live.requests.length = 0;
+          const pressing = act(seen, ["열기"], {}, "write", 4000);
+          await pause(wait);
+          const began = performance.now();
+          await live.evaluate(tab, viewer + ";0");
+          assert.ok(performance.now() - began < 2000, `탭이 멈췄다: ${wait}ms`);
+          assert.equal((await pressing).answer.ok, true);
+          await until(async () => (await live.tabs()).length === 1);
+          assert.ok(!live.requests.includes("GET /viewer"), `${wait}ms`);
+        }
+      },
+    );
+
+    await t.test(
       "다른 요소에 덮여 누르지 못한 동안 열린 창은 남기지 않는다",
       async () => {
         live.pages.set(
@@ -483,14 +550,17 @@ test(
     });
 
     await t.test("읽기만 하는 누르기가 연 창은 지금처럼 닫는다", async () => {
-      live.pages.set("/start", `<button onclick="${viewer}">더보기</button>`);
+      live.pages.set(
+        "/start",
+        `<button aria-expanded="false" onclick="${viewer}">더보기</button>`,
+      );
       await fresh();
       await go("start");
       const seen = (await read()).answer;
       const { effect } = seen.result!.page.elements.find(
         ({ label }) => label === "더보기",
       )!;
-      assert.match(String(effect), /^wide:/);
+      assert.match(String(effect), /^expand:/);
       const step = (await act(seen, ["더보기"], {}, effect!)).answer;
       assert.equal(step.ok, true);
       assert.equal((await live.tabs()).length, 1);

@@ -30,6 +30,8 @@ public enum BrowserToolText {
     PAGE_CHANGED_MESSAGE("page_changed.message"),
     PAGE_UNREACHABLE_MESSAGE("page_unreachable.message"),
     PAGE_UNREACHABLE_NEXT("page_unreachable.next"),
+    NAVIGATION_CANCELED_MESSAGE("navigation_canceled.message"),
+    NAVIGATION_CANCELED_NEXT("navigation_canceled.next"),
     PAGE_WAITING_MESSAGE("page_waiting.message"),
     PAGE_WAITING_ACT_MESSAGE("page_waiting.act.message"),
     PAGE_WAITING_NEXT("page_waiting.next"),

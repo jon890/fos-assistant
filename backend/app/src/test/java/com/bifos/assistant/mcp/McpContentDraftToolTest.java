@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.testsupport.LogCapture;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.MysqlCase;
@@ -26,15 +25,17 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
 import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationCallRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRevisionRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationCallRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRevisionRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftReadTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftWriteTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.infra.AllowedPersonRepository;
@@ -277,8 +278,10 @@ class McpContentDraftToolTest {
             jdbc.update("update agent set enabled=false where id=?", origin.agentId());
             return result;
         });
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
-        var result = json.valueToTree(tools.write(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER))));
+        var calls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var writeTool = new McpContentDraftWriteTool(fake, new ContentDraftInputReader(), calls);
+        var readTool = new McpContentDraftReadTool(fake, calls);
+        var result = json.valueToTree(writeTool.call(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER))));
         assertThat(result.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain(MARKER, "currentRevision");
         assertThat(drafts.count()).isEqualTo(1);
         jdbc.update("update agent set enabled=true where id=?", origin.agentId());
@@ -287,9 +290,9 @@ class McpContentDraftToolTest {
             throw new ContentDraftException(
                 ErrorCode.CONTENT_DRAFT_CONFLICT, 17L);
         });
-        var denied = json.valueToTree(tools.read(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
+        var denied = json.valueToTree(readTool.call(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
         assertThat(denied.toString()).contains("호출 맥락을 확인할 수 없습니다").doesNotContain("currentRevision", "17");
-        tools.write(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER)));
+        writeTool.call(caller, new ContentDraftWriteArguments(UUID.randomUUID(), null, null, body(MARKER)));
         Mockito.verify(fake, Mockito.times(1)).createIdempotent(any(), any(), any(), any());
     }
 
@@ -301,10 +304,11 @@ class McpContentDraftToolTest {
         var caller = new McpCaller(user, origin, new McpCallContext(root, root, "call_1"));
         var fake = mock(ContentDraftService.class);
         when(fake.read(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var calls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var readTool = new McpContentDraftReadTool(fake, calls);
 
-        try (LogCapture logs = LogCapture.of(McpContentDraftTools.class)) {
-            var result = json.valueToTree(tools.read(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
+        try (LogCapture logs = LogCapture.of(ContentDraftCalls.class)) {
+            var result = json.valueToTree(readTool.call(caller, new ContentDraftReadArguments(UUID.randomUUID(), null)));
 
             assertThat(result.toString()).contains("INTERNAL_ERROR", "remaining_attempts", "retry_after_seconds").doesNotContain(MARKER);
             assertThat(logs.messages(Level.WARN)).singleElement().asString()
@@ -416,11 +420,12 @@ class McpContentDraftToolTest {
         var fake = mock(ContentDraftService.class);
         when(fake.createIdempotent(any(), any(), any(), any())).thenThrow(new IllegalStateException(MARKER));
         when(fake.revise(any(), any(), any(), anyLong(), any())).thenThrow(new IllegalStateException(MARKER));
-        var tools = new McpContentDraftTools(fake, mock(ContentDraftImages.class), new ContentDraftInputReader(), guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var calls = new ContentDraftCalls(guard, new ServiceTimeJson(json, new ServiceTimeProperties("Asia/Seoul")));
+        var writeTool = new McpContentDraftWriteTool(fake, new ContentDraftInputReader(), calls);
         UUID request = UUID.randomUUID();
 
-        assertThat(tools.write(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
-        assertThat(tools.write(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("retry_exhausted");
-        assertThat(tools.write(caller, new ContentDraftWriteArguments(null, UUID.randomUUID(), 1L, body(MARKER))).toString()).doesNotContain("remaining_attempts", MARKER);
+        assertThat(writeTool.call(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("remaining_attempts", "요청 번호").doesNotContain(MARKER);
+        assertThat(writeTool.call(caller, new ContentDraftWriteArguments(request, null, null, body(MARKER))).toString()).contains("retry_exhausted");
+        assertThat(writeTool.call(caller, new ContentDraftWriteArguments(null, UUID.randomUUID(), 1L, body(MARKER))).toString()).doesNotContain("remaining_attempts", MARKER);
     }
 }

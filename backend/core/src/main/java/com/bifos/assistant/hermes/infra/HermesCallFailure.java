@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 사람이 정한다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class HermesCallFailure {
+public final class HermesCallFailure {
 
     /** 격리 실행 공간이 준비되지 않았을 때 plugin 이 409 응답의 {@code code} 칸에 싣는 값이다. */
     private static final String SANDBOX_UNAVAILABLE_CODE = "sandbox_unavailable";
@@ -45,7 +45,7 @@ final class HermesCallFailure {
     private static final int MAX_CAUSE_DEPTH = 8;
 
 
-    static ApiException of(RestClientException cause, String message) {
+    public static ApiException of(RestClientException cause, String message) {
         return new ApiException(codeOf(cause), message, cause);
     }
 
@@ -55,7 +55,7 @@ final class HermesCallFailure {
      *
      * <p>거절과 닿지 못함을 부르는 쪽이 갈라야 할 때 쓴다. 오류 코드는 어느 쪽이든 같다.
      */
-    static ApiException ofDistinguishingRejection(RestClientException cause, String message) {
+    public static ApiException ofDistinguishingRejection(RestClientException cause, String message) {
         if (cause instanceof RestClientResponseException response
             && response.getStatusCode().is4xxClientError()) {
             return new HermesRequestRejected(codeOf(cause), message, response);
@@ -72,7 +72,7 @@ final class HermesCallFailure {
      * 거절이라는 사실을 지키고 오류 코드만 {@link ErrorCode#AGENT_SANDBOX_UNAVAILABLE} 로 바꾼다. 본문의 {@code reason} 이
      * {@code unlisted} 면 정책 밖 표시를 켠다.
      */
-    static Optional<HermesRequestRejected> sandboxRejection(RestClientException cause) {
+    public static Optional<HermesRequestRejected> sandboxRejection(RestClientException cause) {
         if (!(cause instanceof RestClientResponseException response)
             || response.getStatusCode().value() != HttpStatus.CONFLICT.value()) {
             return Optional.empty();
@@ -100,7 +100,7 @@ final class HermesCallFailure {
      * <p>400 이고 응답 본문 JSON 의 {@code code} 칸이 {@link #CONFIG_CONFLICT_CODE} 일 때만 값이 있다. 오류 코드는
      * {@link #of} 와 같아 화면이 보는 응답은 달라지지 않는다. 이 칸을 모르는 옛 plugin 의 같은 거절은 값이 없다.
      */
-    static Optional<HermesRequestRejected> configConflict(RestClientException cause, String message) {
+    public static Optional<HermesRequestRejected> configConflict(RestClientException cause, String message) {
         if (!(cause instanceof RestClientResponseException response)
             || response.getStatusCode().value() != HttpStatus.BAD_REQUEST.value()) {
             return Optional.empty();
