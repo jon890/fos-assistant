@@ -357,6 +357,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
             scheduler.sweepOnce();
         }
         eventually(() -> row(work.id(), 0).status() == SubtaskStatus.SUCCEEDED, "이어 가 끝난다");
+        assertThat(works.missingReport(row(work.id(), 0))).as("보고하라는 안내를 받지 않은 일에 보고가 없다고 하지 않는다").isEmpty();
     }
 
 

@@ -43,10 +43,13 @@ public class WorkStates {
     private static final String LATER_NOTE = "결과는 이 대화의 다음 차례에 따로 온다. 결과를 짐작해 쓰지 않는다.";
     /** 질문 카드만 보고는 맡긴 일이 어디서 멈췄는지 알 수 없다. 비서의 글이 멈춘 까닭을 한 문장으로 갖게 한다. */
     static final String ASKED_NEXT = "답에 두 가지를 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. (2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하면 이어 간다. 선택지는 되풀이하지 않는다.";
+    /** 질문한 줄이 로그인 같은 사람 손도 함께 기다릴 때의 안내다. 답만 해서는 이어 가지 않는다. */
+    private static final String ASKED_AND_WAITING_NEXT = "답에 두 가지를 모두 적는다. (1) questions 를 보고 무엇을 아직 못 했고 왜 묻는지 한 문장. "
+        + "(2) 사용자의 다음 행동: 일 카드에서 고르거나 이 대화에 답하고, waiting_for 에 적힌 것도 일 카드에서 마쳐야 이어 간다. 둘 가운데 하나만 해서는 이어 가지 않는다. 선택지는 되풀이하지 않는다.";
     /** 맡은 에이전트가 질문 카드를 올렸을 때의 안내다(docs/features/agent/delegated-ask/spec.md 의 DECISION16). */
-    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. " + ASKED_NEXT + " "
+    private static final String ASKED_NOTE = "맡은 에이전트가 일 카드에 질문을 올렸다. %s "
         + "나머지 하위 작업은 계속 돌고 결과는 이 대화에 따로 온다.";
-    private static final String TIMED_OUT_NOTE = "사용자가 카드에서 정하지 않은 채 선택 기한이 지나 멈췄다. 사용자의 다음 행동: 일 카드의 「다시 찾기」를 누르면 이어 가고, 이 대화에 새로 부탁해도 된다. "
+    private static final String TIMED_OUT_NOTE = "카드의 기한이 지나 멈췄다. 사용자의 다음 행동: 일 카드의 「다시 찾기」를 누르면 이어 가고, 이 대화에 새로 부탁해도 된다. "
         + "이 일을 답할 때는 멈춘 까닭과 이 다음 행동을 함께 적는다. 새 사용자 구매 요청은 새 일로 바로 맡긴다. 사용자가 옛 카드를 다시 찾겠다고 고르면 그때만 이어 간다.";
     /** 상태 조회에서 로그인이나 승인처럼 사람 손을 기다리는 줄의 안내다. */
     private static final String PERSON_NOTE = "사용자의 다음 행동: 일 카드에서 waiting_for 에 적힌 것을 마치면 이어 간다. 이 일을 답할 때는 무엇을 기다리는지와 이 다음 행동을 함께 적는다.";
@@ -77,17 +80,25 @@ public class WorkStates {
         boolean timedOut = waiting != null && waiting.timedOut() && !waiting.human() && !waiting.executing() && line.asking() == null;
         boolean failed = line.status() == SubtaskStatus.FAILED;
         return WorkSubtask.builder().subtaskId(line.subtaskId()).name(line.name()).agentCode(line.agentCode())
-            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(timedOut ? TIMED_OUT_NOTE : line.asking() != null ? ASKED_NEXT : waiting != null && waiting.human() ? PERSON_NOTE : null)
+            .status(timedOut ? WorkSubtaskStatus.TIMED_OUT : WorkSubtaskStatus.of(line.status())).note(timedOut ? TIMED_OUT_NOTE : line.asking() != null ? askedNext(List.of(line)) : waiting != null && waiting.human() ? PERSON_NOTE : null)
             .after(line.after().isEmpty() ? null : line.after()).error(failed ? line.result() : null).output(failed ? null : line.result())
             .ask(line.asking() == null ? null : askLabel(AskState.OPEN)).questions(line.asking())
             .waitingFor(timedOut ? null : waitingFor(List.of(line)).orElse(null)).build();
     }
 
 
-    /** 멈춘 줄이 무엇을 기다리는지다. 카드에 쓴 글은 맡은 에이전트가 바깥 화면을 보고 쓴 글이라 감싼다. */
+    /** 질문한 줄의 다음 행동이다. 그 줄이 로그인이나 승인도 함께 기다리면 둘 다 마쳐야 한다고 알린다. */
+    private String askedNext(List<WorkLine> lines) {
+        boolean waiting = lines.stream().filter(line -> line.asking() != null).anyMatch(line -> !waits.waitingOn(line.subtaskId()).isEmpty());
+        return waiting ? ASKED_AND_WAITING_NEXT : ASKED_NEXT;
+    }
+
+
+    /** 멈춘 줄이 무엇을 기다리는지다. 질문한 줄은 실행이 정리되는 동안에도 준다. 카드에 쓴 글은 맡은 에이전트가 바깥 화면을 보고 쓴 글이라 감싼다. */
     public Optional<String> waitingFor(List<WorkLine> lines) {
         List<String> waiting = lines.stream().flatMap(line -> switch (line.status()) {
             case PAUSED -> waits.waitingOn(line.subtaskId()).stream();
+            case RUNNING -> line.asking() == null ? Stream.empty() : waits.waitingOn(line.subtaskId()).stream();
             case BROWSER_WAIT -> Stream.of(BROWSER_TURN);
             default -> Stream.empty();
         }).distinct().toList();
@@ -128,7 +139,7 @@ public class WorkStates {
     }
 
 
-    private static Optional<String> noteOf(@Nullable WorkWait waited, List<WorkLine> lines) {
+    private Optional<String> noteOf(@Nullable WorkWait waited, List<WorkLine> lines) {
         if (waited == null || !waited.waited()) {
             return Optional.empty();
         }
@@ -145,7 +156,7 @@ public class WorkStates {
             return Optional.of(waited.delivered() ? (WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE).strip() : LATER_NOTE);
         }
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
-            return Optional.of(ASKED_NOTE);
+            return Optional.of(ASKED_NOTE.formatted(askedNext(lines)));
         }
         return Optional.of(waited.needsPerson() ? NEEDS_USER_NOTE : RUNNING_NOTE);
     }
