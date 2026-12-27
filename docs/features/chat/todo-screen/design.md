@@ -92,8 +92,8 @@ flowchart LR
 | `items[].kind` | `TASK`(맡긴 일), `FOLLOW_UP`(할 일), `APPROVAL`(승인한 일), `AGENT`(비서가 한 일) |
 | `items[].state` | `DONE`(끝남), `FAILED`(실패), `DROPPED`(그만둠), `UNKNOWN`(결과 모름) |
 | `items[].finishedAt`, `items[].day` | 끝난 시각과 그 서비스 시간대 날짜 |
-| `items[].title` | 줄 제목. 아래 표. 맡긴 일은 null 이다 |
-| `items[].agent` | 맡긴 일을 맡은 에이전트 이름표. 화면이 대화 카드와 같은 함수로 머리 글을 만든다. 다른 종류는 null |
+| `items[].title` | 줄 제목. 아래 표. 맡긴 일은 null 이고 화면이 `detail` 과 `files` 의 글로 제목을 고른다(스펙 DECISION26) |
+| `items[].agent` | 맡긴 일을 맡은 에이전트 이름표. 제목으로 쓸 글이 없으면 화면이 대화 카드와 같은 함수로 머리 글을 만든다. 다른 종류는 null |
 | `items[].detail` | 펼친 내용. 아래 "펼친 내용(PR1)" |
 | `items[].chat` | "대화에서 보기" 갈 곳 `{conversationId, executionId, messageId, card}`. 답의 실행 번호와 메시지 번호 가운데 하나만 찬다. 갈 곳이 없으면 null |
 
@@ -118,7 +118,7 @@ flowchart LR
 
 | 종류 | 원본과 조건 | 끝난 시각 | 제목 |
 | --- | --- | --- | --- |
-| 맡긴 일(`TASK`) | `FinishedTaskCards`. 지금 카드가 되는 조건(넘기기, 이어 간 turn, 30초 넘은 맡김, 승인 줄)을 지나고 상태가 끝남, 실패, 그만둠인 카드. 사람이 있는 카드여야 한다. 일 카드(큰 작업)는 일 하나가 한 줄이고 결과 답을 정리하는 중이면 아직 끝나지 않은 것이다 | 맡긴 일 카드는 카드에 묶인 실행(기준 실행과 그 아래, 이어 간 turn 과 그 아래)의 `finished_at`, 넘기기 닫은 시각, 카드 안 승인의 `executed_at` 과 `decided_at`(그만두기가 승인을 거절한 시각도 여기 적힌다) 가운데 가장 늦은 것. 카드가 끝 상태면 묶인 실행이 모두 끝났으므로 기준 실행과 이어 간 turn 만 볼 때와 같거나 더 늦다. 일 카드는 결과 답 정리가 끝난 때(`result_delivery.last_attempt_finished_at`)이고, 결과 답 없이 끝난 일(모두 그만둠)은 `work_stopped_at`, 그 밖은 `work_finished_at` 이다. 결과 정리가 자정을 넘겨도 카드가 끝 상태로 보인 날에 묶인다 | 대화의 카드 머리와 같은 글. 맡긴 일 카드는 "<에이전트>에게 맡긴 일", 일 카드는 큰 작업 카드 화면(큰 작업 카드 PR2)의 머리 글을 같은 웹 함수로 만든다. 서버는 `title` 을 비우고 `agent` 를 준다 |
+| 맡긴 일(`TASK`) | `FinishedTaskCards`. 지금 카드가 되는 조건(넘기기, 이어 간 turn, 30초 넘은 맡김, 승인 줄)을 지나고 상태가 끝남, 실패, 그만둠인 카드. 사람이 있는 카드여야 한다. 일 카드(큰 작업)는 일 하나가 한 줄이고 결과 답을 정리하는 중이면 아직 끝나지 않은 것이다 | 맡긴 일 카드는 카드에 묶인 실행(기준 실행과 그 아래, 이어 간 turn 과 그 아래)의 `finished_at`, 넘기기 닫은 시각, 카드 안 승인의 `executed_at` 과 `decided_at`(그만두기가 승인을 거절한 시각도 여기 적힌다) 가운데 가장 늦은 것. 카드가 끝 상태면 묶인 실행이 모두 끝났으므로 기준 실행과 이어 간 turn 만 볼 때와 같거나 더 늦다. 일 카드는 결과 답 정리가 끝난 때(`result_delivery.last_attempt_finished_at`)이고, 결과 답 없이 끝난 일(모두 그만둠)은 `work_stopped_at`, 그 밖은 `work_finished_at` 이다. 결과 정리가 자정을 넘겨도 카드가 끝 상태로 보인 날에 묶인다 | 결과 답의 첫 문장 등 무슨 일이었는지 알리는 글(스펙 DECISION26). 없으면 대화의 카드 머리와 같은 글이다. 그때 맡긴 일 카드는 "<에이전트>에게 맡긴 일", 일 카드는 큰 작업 카드 화면(큰 작업 카드 PR2)의 머리 글을 같은 웹 함수로 만든다. 서버는 `title` 을 비우고 `agent` 를 준다 |
 | 할 일(`FOLLOW_UP`) | `follow_up` 의 `DONE`, `DROPPED`. 대화와 계기를 가리지 않는다. `REJECTED` 와 `PROPOSED` 는 들지 않는다 | `closed_at` | 할 일 제목 |
 | 승인한 일(`APPROVAL`) | `connector_action` 가운데 `decided_at` 이 있고 상태가 `SUCCEEDED`, `FAILED`, `UNKNOWN` 인 줄. 사람이 승인을 누른 것이라 origin 실행의 계기를 가리지 않는다(스펙 DECISION24). 위 표대로 카드에 묶인 줄은 그 맡긴 일 줄에 든다. 거절, 만료, 원고가 바뀌어 거절된 줄(`REJECTED`, `EXPIRED`)은 들지 않는다. 기억 지우기처럼 플러그인이 아닌 동작도 승인 줄이면 같다 | `executed_at` | 카드의 제목(`ConnectorActionView.titleOf` 와 같은 규칙) |
 | 비서가 한 일(`AGENT`) | `work_log` 가운데 종류가 `WRITE`, `SEND`, `BROWSER` 이고 `result` 가 찼으며 키가 승인 카드 앞붙임(`connector-card:`, `browser-card:`)이 아닌 줄. 그 실행이 사람이 있는 실행이어야 한다. 위 표대로 카드에 묶인 줄은 그 맡긴 일 줄에 든다 | `result_at`. 묶음이면 가장 늦은 것 | 그 답의 첫 문장. 없으면 작업 기록의 `summary`(예: "Gmail에서 메일 보내기를 했다"). 아래 "비서가 한 일의 제목과 묶음" |
