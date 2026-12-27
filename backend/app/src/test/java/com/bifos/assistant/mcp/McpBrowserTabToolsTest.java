@@ -3047,6 +3047,27 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("맡긴 일이 구매 단추를 막힌 뒤, 일을 맡긴 비서가 같은 차례에서 그 화면을 넘기려 해도 거절한다")
+    void refusesHandingByDelegatorInSameTurn() throws Exception {
+        String delegator = root;
+        startPurchasePlan();
+        judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        var worker = owners.resolve(PROFILE, root, root);
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = NOW(6) WHERE id = ?", worker.id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'SUCCEEDED' WHERE id = ?", worker.subtaskId());
+        browserTurns.refresh(dad.id());
+        root = delegator;
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("누르지 않은 까닭");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("일의 결과를 전하던 차례가 다시 맡긴 일이 구매 단추를 막혔어도, 그 결과를 전하는 다음 차례가 화면을 넘기지 못한다")
     void refusesHandingAfterSecondDelegation() throws Exception {
         productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");

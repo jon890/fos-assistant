@@ -4,8 +4,8 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.shared.util.Sha256;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 public class BlockedPurchaseScreens {
     /** 기억하는 화면 수다. 넘으면 오래된 것부터 비운다. */
     private static final int LIMIT = 1024;
-    private final AgentExecutionRepository executions;
+    private final ExecutionQuestions questions;
     private final Map<Tab, Blocked> screens = new LinkedHashMap<>() {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Tab, Blocked> eldest) {
@@ -102,8 +102,7 @@ public class BlockedPurchaseScreens {
 
     private Ask ask(McpCaller caller) {
         AgentExecution origin = caller.originExecution();
-        AgentExecution root = origin.rootExecutionId() == null ? origin : executions.findById(origin.rootExecutionId()).orElse(origin);
-        return new Ask(origin.conversationId(), root.questionMessageId());
+        return new Ask(origin.conversationId(), questions.messageIdOf(origin.treeRootId()).orElse(null));
     }
 
 
