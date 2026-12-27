@@ -259,6 +259,8 @@ export class ValueFills {
             throw new Refused("covered");
           throw error;
         });
+    // 확인하는 사이에 누가 화면을 조작했으면 계정이 보일 때만 넣는다
+    if (justEntered && !windows.entered) await allowedScreen(page, r, false);
     // 누르기 전에 적는다. 내는 동안 사람이 조작하면 지워진 채로 남는다
     const username = r.fields.some((each) => each.secret === "username");
     if (username) windows.entered = { fill: key, account: r.account };

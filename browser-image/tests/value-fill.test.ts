@@ -53,6 +53,8 @@ async function site(t: TestContext, browser: Browser) {
   const actors: unknown[] = [];
   /** 누르는 명령의 답을 잃는다. 눌렀는지 알 수 없다. */
   const lost = { press: false };
+  /** 화면의 계정을 확인한 바로 뒤에 한 번 부른다. */
+  const checked: { then?: () => void } = {};
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -74,9 +76,17 @@ async function site(t: TestContext, browser: Browser) {
     const send = session.send.bind(session) as (
       ...args: unknown[]
     ) => Promise<unknown>;
-    session.send = ((method: string, params: { type?: string }) => {
+    session.send = ((
+      method: string,
+      params: { type?: string; functionDeclaration?: string },
+    ) => {
       if (lost.press && params?.type === "mousePressed")
         return Promise.reject(new Error("synthetic"));
+      if (params?.functionDeclaration?.includes("shownTexts") && checked.then)
+        return send(method, params).finally(() => {
+          checked.then?.();
+          checked.then = undefined;
+        });
       return send(method, params);
     }) as typeof session.send;
     return session;
@@ -84,7 +94,10 @@ async function site(t: TestContext, browser: Browser) {
   const probe = await context.newCDPSession(page);
   const tabId = (await probe.send("Target.getTargetInfo")).targetInfo.targetId;
   let dedicated = false;
-  const service = new LoginService({
+  const closed: string[] = [];
+  const windows = {
+    order: { order: [tabId, "old"] },
+    cdp: { close: async (id: string) => void closed.push(id) },
     openings: { ...idleOpenings, clear: async () => false },
     exclusive: (_, work) => work(),
     isLogin: () => dedicated,
@@ -96,7 +109,9 @@ async function site(t: TestContext, browser: Browser) {
       const session = await context.newCDPSession(page);
       return { page, session, drop: () => session.detach().catch(() => {}) };
     },
-  });
+  };
+  const service = new LoginService(windows as unknown as BrowserWindows);
+  const screens = new ScreenService(windows as unknown as BrowserWindows);
   const read = () => page.evaluate(pageExpression({ op: "read" }));
   const call = async (op: Operation, request: Record<string, unknown>) => {
     const parts = {
@@ -167,6 +182,17 @@ async function site(t: TestContext, browser: Browser) {
     html,
     posting,
     lost,
+    checked,
+    /** Control Plane 이 일이 도는 동안 주기로 보내는 탭 정리다. 닫은 탭을 준다. */
+    trim: async () => {
+      await screens.run(
+        "screen.trim",
+        { maxAttached: 0, guardedTabIds: [], finishing: true },
+        "system",
+        AbortSignal.timeout(5000),
+      );
+      return closed;
+    },
     /** 사람이나 비서의 조작이 들어온 것을 알린다. */
     acted: () => service.acted(),
     actors,
@@ -211,6 +237,7 @@ test("화면을 보기만 하는 동작이 아니면, 줄을 서 있다가 시�
     "screen.screenshot",
     "screen.stream",
     "screen.tabs",
+    "screen.trim",
     "screen.windows",
   ]);
   const queued = (Object.keys(OPERATIONS) as Operation[]).filter(
@@ -900,6 +927,13 @@ test(
           "# 만 바뀜": {
             next: secondStep("") + later("location.hash='x'"),
             shown: "/next#x",
+          },
+          "서버가 주기로 탭을 정리함": {
+            then: async (_, s) => assert.deepEqual(await s.trim(), ["old"]),
+          },
+          "계정을 확인한 바로 뒤에 누가 조작함": {
+            then: async (_, s) => void (s.checked.then = s.acted),
+            refused: true,
           },
           "누가 조작하고 같은 화면": {
             then: async (_, s) => s.acted(),
