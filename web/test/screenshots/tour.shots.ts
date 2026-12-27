@@ -348,7 +348,7 @@ test("Memory", async ({ page }) => {
   const ids = new Map<string, number>();
   for (const memory of [
     {
-      scope: "GROUP",
+      scope: "USER",
       title: "장보는 날",
       content: "장은 금요일 저녁에 본다.",
       alwaysInject: true,

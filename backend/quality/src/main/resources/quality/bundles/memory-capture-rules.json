@@ -21,8 +21,10 @@
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeArchiveTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeWriteTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/domain/MemorySaveStatus.java",
-        "backend/core/src/main/resources/mcp/tools/memory_remember.md",
-        "backend/core/src/main/resources/mcp/tools/knowledge_write.md"
+        "instructions/tool-memory-remember.md",
+        "instructions/changes/tool-memory-remember/",
+        "instructions/tool-knowledge-write.md",
+        "instructions/changes/tool-knowledge-write/"
       ]
     },
     "exclusion-memory": {

@@ -139,6 +139,7 @@ final class BrowserTurnLine {
         keys.addAll(reserved.keySet());
         keys.addAll(approvals);
         keys.addAll(gaveUp);
+        returns.values().stream().filter(SeatReturn::started).map(SeatReturn::key).forEach(keys::add);
         return keys;
     }
 
@@ -157,6 +158,12 @@ final class BrowserTurnLine {
     /** 자리를 쓰는 답이 끝나면 그 열쇠가 자리를 돌려받는가. */
     private boolean returnsTo(String key) {
         return returns.values().stream().anyMatch(back -> back.key().equals(key));
+    }
+
+
+    /** 자리를 돌려받을 실행이 더는 돌지 않거나 자리를 직접 받았으면 돌려줄 것이 없다. 남겨 두면 끝난 실행이 자리를 다시 쥐어 다른 일이 기다린다. */
+    void dropReturns(Predicate<String> settled) {
+        returns.values().removeIf(back -> back.started() && settled.test(back.key()));
     }
 
 
@@ -445,6 +452,7 @@ final class BrowserTurnLine {
             since.remove(key);
             // 앞 카드의 붙잡은 때가 남으면, 오래 이어 간 뒤 새로 물었을 때 곧바로 30분이 지난 것으로 센다
             reservedSince.remove(key);
+            dropReturns(key::equals);
             return BrowserTurnAnswer.GRANTED;
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId) && !parking.contains(holder.key)
@@ -455,6 +463,7 @@ final class BrowserTurnLine {
             String owner = holder.key;
             holder = new BrowserTurnHolder(key, now);
             holder.inherited = true;
+            dropReturns(key::equals);
             giveBackLater(owner);
             return BrowserTurnAnswer.GRANTED;
         }

@@ -16,6 +16,8 @@ import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.turn.application.port.OpenWorkSection;
 import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.context.application.InstructionHeadings;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.runtime.application.dto.RunCommand;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeLedger;
@@ -45,7 +47,8 @@ class TurnResponseTimesInstructionsTest {
     @Test
     @DisplayName("보낸 지침을 문맥 절과 대화 turn 이 덧붙인 절로 나눠 적는다")
     void recordsSectionsOfSentText() {
-        submit(ResponseTimeMode.ANY_USER, String.join("\n\n", "# 기억\n\n글", AskFormat.GUIDE, TaskStepsGuide.GUIDE,
+        InstructionSet set = InstructionTestSupport.sets().current();
+        submit(ResponseTimeMode.ANY_USER, String.join("\n\n", TaskStepsGuide.appendTo(AskFormat.appendTo("# 기억\n\n글"), set),
             OpenWorkSection.HEADING + "\n\n없다", "오늘은 월요일이다."));
 
         ArgumentCaptor<SentInstructions> sent = ArgumentCaptor.forClass(SentInstructions.class);
