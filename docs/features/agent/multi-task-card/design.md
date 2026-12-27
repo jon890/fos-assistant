@@ -417,7 +417,7 @@ stateDiagram-v2
 | API | 응답 |
 | --- | --- |
 | `GET .../works/{workId}/subtasks/{subtaskId}/result` | `subtaskId`, `status`(하위 작업의 저장 상태), `text`. `text` 는 결과 답과 앞 결과 넘기기가 쓰는 같은 결과 글(`WorkViews.resultOf`)이고 결과 실행이 없으면 비어 있다. 결과 보기의 서버 가림처럼 비밀값 규칙과 개인 식별 값 형식에 걸린 부분만 `[가림]` 으로 바꾼다(스펙 DECISION57). 맡은 에이전트가 쓴 글이라 웹은 바깥 글로 그린다 |
-| `GET .../works/{workId}/subtasks/{subtaskId}/steps` | `steps` 와 `truncated`. 줄마다 `toolName`(다리 도구면 실제 이름), `connector`(플러그인 도구의 이름), `purpose`, `detail`(실행 기록 화면과 같은 `ToolDetailPolicy` 로 싣고 개인 식별 값 형식을 가림), `failed`, `blocked` 다. 카드의 조작 수와 같은 도구 완료 줄을 일어난 순서로 300줄까지 주고, 넘으면 `truncated` 가 참이다. 시각은 싣지 않는다 |
+| `GET .../works/{workId}/subtasks/{subtaskId}/steps` | `steps` 와 `truncated`. 줄마다 `toolName`(다리 도구면 실제 이름), `connector`(플러그인 도구의 이름), `purpose`, `detail`(비서가 한 일의 줄과 같은 `ToolDetailPolicy.shown` 이 고른 덧붙임), `durationMs`(걸린 시간, 모르면 비움), `failed`, `blocked` 다. 덧붙임은 검색어와 읽은 사이트 이름(호스트), 브라우저 도구와 작업 지식 읽기에 서버가 적은 글뿐이고 개인 식별 값 형식을 가린다. 역할과 상관없이 같아 관리자에게도 명령 원문과 도구 결과를 주지 않는다. 검색어와 읽은 주소는 시작 줄에만 저장되어 있어 실행 번호와 도구 호출 번호가 같은 시작 줄에서 읽고, 찾지 못하면 비운다. 카드의 조작 수와 같은 도구 완료 줄을 일어난 순서로 300줄까지 주고, 넘으면 `truncated` 가 참이다. 시각은 싣지 않는다 |
 
 목적을 맡겨 두는 표(`ToolPurposes`)는 사이트 이름 기록처럼 프로세스 안의 최근 1000건이다. 그 사이 Control Plane 이 다시 뜨면 그 호출의 목적은 남지 않고 줄은 지금 문구로 보인다. 목적은 끝 줄을 저장한 뒤 따로 적으므로, 지운 대화의 실행 줄에는 적지 않고 대화를 지우면 `detail` 과 함께 비운다.
 
