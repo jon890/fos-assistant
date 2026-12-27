@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -121,7 +120,7 @@ class EmptyConversationTest {
         agentOf(kid, "kid");
         // dad 의 첫 에이전트라 기본 비서다
         Agent off = agentOf(dad, "off");
-        off.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
+        off.changeEnabled(false);
         agents.save(off);
 
         assertThatThrownBy(() -> chat.startEmpty(dad, "kid"))
@@ -146,7 +145,6 @@ class EmptyConversationTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id())));
         return saved;
     }

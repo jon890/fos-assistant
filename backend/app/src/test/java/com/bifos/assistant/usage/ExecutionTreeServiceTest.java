@@ -9,7 +9,6 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -97,7 +96,6 @@ class ExecutionTreeServiceTest {
                 "http://127.0.0.1:1/p/tree-dad",
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 OWNER_ID)));
     }
 
@@ -218,7 +216,7 @@ class ExecutionTreeServiceTest {
         Agent career = agents.findByCode("tree-career")
             .orElseGet(() -> agents.save(Agent.of(
                 "tree-career", "트리 커리어", "tree-career", "http://127.0.0.1:1/p/tree-career", CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER_ID)));
+                CredentialScope.SHARED_HOUSEHOLD, OWNER_ID)));
         AgentExecution root = execution(OWNER_ID, null, null);
         Instant at = Instant.parse("2026-11-23T01:00:00Z");
         timedEvent(root, 1, ExecutionEventType.TOOL_STARTED, "mcp__fos__agent_delegate", at);
@@ -254,7 +252,7 @@ class ExecutionTreeServiceTest {
         Agent career = agents.findByCode("tree-career")
             .orElseGet(() -> agents.save(Agent.of(
                 "tree-career", "트리 커리어", "tree-career", "http://127.0.0.1:1/p/tree-career", CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER_ID)));
+                CredentialScope.SHARED_HOUSEHOLD, OWNER_ID)));
         AgentExecution root = execution(OWNER_ID, null, null);
         Instant at = Instant.parse("2026-11-23T02:00:00Z");
         String delegate = "mcp__fos__agent_delegate";
@@ -291,7 +289,6 @@ class ExecutionTreeServiceTest {
             "http://127.0.0.1:1/p/tree-gone",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             OWNER_ID));
         AgentExecution child = executions.save(AgentExecution.builder()
             .userId(OWNER_ID)

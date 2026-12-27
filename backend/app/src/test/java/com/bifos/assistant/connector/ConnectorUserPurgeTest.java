@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -77,7 +76,7 @@ class ConnectorUserPurgeTest {
         owner = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
         String code = "cpurge-" + UUID.randomUUID().toString().substring(0, 8);
         Agent agent = agents.saveAndFlush(Agent.of(code, "연결을 붙인 에이전트", code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         Instant now = Instant.parse("2026-11-02T00:00:00Z");
         connection = connections.saveAndFlush(ConnectorConnection.pending(owner.id(), CONNECTOR, now));
         binding = bindings.saveAndFlush(ConnectorBinding.pending(agent, connection, CONNECTOR, now));

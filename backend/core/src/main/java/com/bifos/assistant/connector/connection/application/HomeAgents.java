@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -26,7 +25,7 @@ class HomeAgents {
     /** 연결이 적어 둔 번호의 에이전트를 지금도 붙일 수 있으면 그 에이전트다. 기본 비서는 독립 기능의 자리가 아니라 뺀다. */
     Optional<Agent> attachable(CurrentUser user, Long agentId) {
         return agents.findById(agentId)
-            .filter(agent -> !agent.isDeleted() && user.id().equals(agent.ownerUserId()) && agent.visibility() == AgentVisibility.PRIVATE)
+            .filter(agent -> !agent.isDeleted() && user.id().equals(agent.ownerUserId()))
             .filter(agent -> !isPrimary(user, agent));
     }
 

@@ -19,7 +19,6 @@ import static org.hamcrest.Matchers.not;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -110,7 +109,6 @@ class UsageControllerTest {
                 "http://127.0.0.1:1/p/list-dad",
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 USER_ID)));
         controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries, new ServiceTimeProperties("Asia/Seoul"),
             new ModelProviderDeclarations(List::of, Clock.systemUTC()));
@@ -498,7 +496,6 @@ class UsageControllerTest {
             "http://127.0.0.1:1/p/gone",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             USER_ID));
         AgentExecution kept = execution(null, null);
         AgentExecution orphaned = executions.save(AgentExecution.builder()

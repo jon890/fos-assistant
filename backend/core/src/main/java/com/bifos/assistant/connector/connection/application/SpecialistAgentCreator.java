@@ -7,7 +7,6 @@ import com.bifos.assistant.agent.application.PersonaService;
 import com.bifos.assistant.agent.application.dto.PersonaSnapshot;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.SpecialistIntroductions;
@@ -129,7 +128,7 @@ public class SpecialistAgentCreator {
     private Agent create(CurrentUser user, ConnectorManifest manifest) {
         AgentIntroduction introduction = SpecialistIntroductions.introduction(
             SpecialistIntroductions.name(manifest.title()), manifest.title());
-        Agent agent = lifecycle.create(user, introduction, AgentVisibility.PRIVATE);
+        Agent agent = lifecycle.create(user, introduction);
         try {
             writePersona(user, agent.code(), introduction, manifest.title());
             // 붙이기 앞에 기본 도구를 켠다. 대시보드가 붙이기 때 셸 설정으로 스킬 설치를 판정한다. 실패는 로그만 남긴다.

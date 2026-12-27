@@ -10,7 +10,6 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
 import com.bifos.assistant.agent.domain.type.AgentColor;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -86,10 +85,10 @@ class AgentIntroductionApiTest {
 
 
     @Test
-    @DisplayName("주인이 소개, 아이콘, 색을 저장하면 다시 읽어도 같고 공개 범위와 주인은 그대로다")
+    @DisplayName("주인이 소개, 아이콘, 색을 저장하면 다시 읽어도 같고 주인은 그대로다")
     void ownerSavesIntroductionWithoutTouchingAccess() {
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent agent = agent(owner.id());
 
         lifecycle.changeIntroduction(owner, agent.code(), AgentIntroduction.of(" 쇼핑 담당 ", "쇼핑을 맡아요", "🛍️", AgentColor.ROSE));
 
@@ -98,7 +97,6 @@ class AgentIntroductionApiTest {
         assertThat(saved.description()).isEqualTo("쇼핑을 맡아요");
         assertThat(saved.icon()).isEqualTo("🛍️");
         assertThat(saved.color()).isEqualTo(AgentColor.ROSE);
-        assertThat(saved.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(saved.ownerUserId()).isEqualTo(owner.id());
         assertThat(saved.enabled()).isTrue();
     }
@@ -108,7 +106,7 @@ class AgentIntroductionApiTest {
     @DisplayName("빈 칸으로 저장하면 소개, 아이콘, 색이 비워진다")
     void blankFieldsClearIntroduction() {
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent agent = agent(owner.id());
         lifecycle.changeIntroduction(owner, agent.code(), AgentIntroduction.of("쇼핑 담당", "쇼핑을 맡아요", "🛍️", AgentColor.ROSE));
 
         lifecycle.changeIntroduction(owner, agent.code(), AgentIntroduction.of("쇼핑 담당", "", null, null));
@@ -125,7 +123,7 @@ class AgentIntroductionApiTest {
     void adminEditsOthersPrivateAgent() {
         CurrentUser owner = user(UserRole.MEMBER);
         CurrentUser admin = user(UserRole.ADMIN);
-        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent agent = agent(owner.id());
 
         lifecycle.changeIntroduction(admin, agent.code(), AgentIntroduction.of("집안일 담당", null, "🏠", null));
 
@@ -134,19 +132,16 @@ class AgentIntroductionApiTest {
 
 
     @Test
-    @DisplayName("주인이 아닌 사용자는 그룹 공개 에이전트를 고치지 못하고 남의 비공개 에이전트는 찾지 못한다")
+    @DisplayName("주인이 아닌 사용자는 남의 에이전트를 찾지 못해 고치지 못한다")
     void otherMemberCannotEdit() {
         CurrentUser owner = user(UserRole.MEMBER);
         CurrentUser other = user(UserRole.MEMBER);
-        Agent shared = agent(owner.id(), AgentVisibility.GROUP);
-        Agent hidden = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent hidden = agent(owner.id());
         AgentIntroduction introduction = AgentIntroduction.of("바꾼 이름", null, null, null);
 
-        assertThatThrownBy(() -> lifecycle.changeIntroduction(other, shared.code(), introduction))
-            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.FORBIDDEN));
         assertThatThrownBy(() -> lifecycle.changeIntroduction(other, hidden.code(), introduction))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_NOT_FOUND));
-        assertThat(agents.findByCode(shared.code()).orElseThrow().name()).isNotEqualTo("바꾼 이름");
+        assertThat(agents.findByCode(hidden.code()).orElseThrow().name()).isNotEqualTo("바꾼 이름");
     }
 
 
@@ -155,8 +150,8 @@ class AgentIntroductionApiTest {
     void capabilitiesListOnlyUsableConnectors() {
         when(connector.readCatalog()).thenReturn(List.of(SHOP_MANIFEST));
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent ready = agent(owner.id(), AgentVisibility.PRIVATE);
-        Agent pending = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent ready = agent(owner.id());
+        Agent pending = agent(owner.id());
         ConnectorConnection connection = readyConnection(owner);
         ConnectorBinding readyBinding = ConnectorBinding.pending(ready, connection, "shop", Instant.now());
         readyBinding.ready(Instant.now());
@@ -177,17 +172,17 @@ class AgentIntroductionApiTest {
         CurrentUser owner = user(UserRole.MEMBER);
         ConnectorConnection connection = readyConnection(owner);
         Instant now = clock.instant();
-        Agent scheduled = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent scheduled = agent(owner.id());
         ConnectorBinding due = ConnectorBinding.pending(scheduled, connection, "shop", now);
         due.scheduleApply(now.plusSeconds(120));
-        Agent restarting = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent restarting = agent(owner.id());
         ConnectorBinding restart = ConnectorBinding.pending(restarting, connection, "shop", now);
         restart.installed(true, now);
-        Agent failing = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent failing = agent(owner.id());
         ConnectorBinding failed = ConnectorBinding.pending(failing, connection, "shop", now);
         failed.scheduleApply(now.plusSeconds(120));
         failed.markApplyFailed(now);
-        Agent stopped = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent stopped = agent(owner.id());
         ConnectorBinding stalled = ConnectorBinding.pending(stopped, connection, "shop", now);
         bindings.saveAll(List.of(due, restart, failed, stalled));
 
@@ -205,7 +200,7 @@ class AgentIntroductionApiTest {
     void capabilitiesSurviveCatalogFailure() {
         when(connector.readCatalog()).thenThrow(new IllegalStateException("dashboard down"));
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent ready = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent ready = agent(owner.id());
         ConnectorBinding binding = ConnectorBinding.pending(ready, readyConnection(owner), "shop", Instant.now());
         binding.ready(Instant.now());
         bindings.save(binding);
@@ -222,10 +217,10 @@ class AgentIntroductionApiTest {
     void marksAgentsWhoseConnectorsAllLeftCatalog() {
         when(connector.readCatalog()).thenReturn(List.of(SHOP_MANIFEST));
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent listed = agent(owner.id(), AgentVisibility.PRIVATE);
-        Agent removed = agent(owner.id(), AgentVisibility.PRIVATE);
-        Agent mixed = agent(owner.id(), AgentVisibility.PRIVATE);
-        Agent unbound = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent listed = agent(owner.id());
+        Agent removed = agent(owner.id());
+        Agent mixed = agent(owner.id());
+        Agent unbound = agent(owner.id());
         ConnectorConnection shop = readyConnection(owner);
         ConnectorConnection gone = readyConnection(owner, "train-removed-test");
         bindings.save(ConnectorBinding.pending(listed, shop, "shop", Instant.now()));
@@ -249,7 +244,7 @@ class AgentIntroductionApiTest {
     void doesNotMarkRemovedWhenCatalogUnreadable() {
         when(connector.readCatalog()).thenThrow(new IllegalStateException("dashboard down"));
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent agent = agent(owner.id());
         bindings.save(ConnectorBinding.pending(agent, readyConnection(owner, "train-removed-test"), "train", Instant.now()));
 
         assertThat(capabilities.read(List.of(agent)).get(agent.id()).connectorRemoved()).isFalse();
@@ -261,7 +256,7 @@ class AgentIntroductionApiTest {
     void doesNotMarkRemovedWhenCatalogEmpty() {
         when(connector.readCatalog()).thenReturn(List.of());
         CurrentUser owner = user(UserRole.MEMBER);
-        Agent agent = agent(owner.id(), AgentVisibility.PRIVATE);
+        Agent agent = agent(owner.id());
         bindings.save(ConnectorBinding.pending(agent, readyConnection(owner), "shop", Instant.now()));
 
         assertThat(capabilities.read(List.of(agent)).get(agent.id()).connectorRemoved()).isFalse();
@@ -280,10 +275,10 @@ class AgentIntroductionApiTest {
     }
 
 
-    private Agent agent(Long ownerId, AgentVisibility visibility) {
+    private Agent agent(Long ownerId) {
         String code = "intro-" + UUID.randomUUID().toString().substring(0, 8);
         return agents.save(Agent.of(
-            code, "검사용 " + code, code, "http://hermes.test/" + code, CostMode.API, CredentialScope.SHARED_HOUSEHOLD, visibility, ownerId));
+            code, "검사용 " + code, code, "http://hermes.test/" + code, CostMode.API, CredentialScope.SHARED_HOUSEHOLD, ownerId));
     }
 
 

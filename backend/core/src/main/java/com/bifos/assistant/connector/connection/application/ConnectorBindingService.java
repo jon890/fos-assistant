@@ -3,7 +3,6 @@ package com.bifos.assistant.connector.connection.application;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorErrors;
 import com.bifos.assistant.agent.application.port.AgentConnectorDetacher;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.dto.AgentConnectionView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorBindingAttempt;
@@ -54,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>붙이고 떼는 사람은 그 에이전트의 주인이고 자기 연결만 붙인다. 관리자도 남의 에이전트에는 붙이거나 떼지 못한다.
  * 재시작 없이 반영될 설치는 반영 예정 시각이 지나면 {@link ConnectorBindingApplier#applyDue()} 가 스스로
  * 확인한다(ADR-20261204 / connector-apply). 관리자는 자동 반영이 실패한 바인딩만 다시 확인한다. 붙이기와 떼기,
- * 반영 완료, 예약 확인은 사용자 행을 먼저, 에이전트 행을 다음에 잠근다. 공개 범위 변경과 관리자 수정도 같은 에이전트 행을
+ * 반영 완료, 예약 확인은 사용자 행을 먼저, 에이전트 행을 다음에 잠근다. 관리자 수정도 같은 에이전트 행을
  * 잠그므로 동시에 와도 한쪽이 다른 쪽의 커밋을 보고 판정한다.
  *
  * <p>설치 외부 호출은 시작 상태를 커밋한 뒤 트랜잭션 밖에서 한다. 순서와 실패 처리는
@@ -126,8 +125,6 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
 
     /**
      * 그 에이전트에서 본 내 연결들이다. 해제한 연결은 빠진다. 주인만 읽는다.
-     *
-     * <p>붙일 수 없는 에이전트면 까닭을 함께 준다. 화면이 붙이기 단추를 막고 안내한다.
      */
     @Transactional(readOnly = true)
     public AgentConnectionsView listForAgent(CurrentUser user, String agentCode) {
@@ -141,7 +138,7 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             .sorted(Comparator.comparing(ConnectorConnection::connectorId))
             .map(connection -> view(connection, bound.get(connection.id()), manifests.get(connection.connectorId())))
             .toList();
-        return new AgentConnectionsView(views, blockedReason(agent));
+        return new AgentConnectionsView(views, null);
     }
 
 
@@ -231,10 +228,6 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
         Optional<ConnectorManifest> manifest, String profile, Set<String> taken) {
         attempts.lockOwner(user.id());
         Agent agent = requireOwned(user, agentCode, true);
-        if (agent.visibility() != AgentVisibility.PRIVATE) {
-            throw new ApiException(
-                ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE, "connections can be attached to a private agent only");
-        }
         ConnectorConnection connection = connections
             .findByUserIdAndConnectorId(user.id(), connectorId)
             .filter(found -> found.status() == ConnectionStatus.READY && found.valuesStored())
@@ -461,11 +454,11 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
     /**
      * 요청자가 주인인 에이전트를 읽는다. {@code AgentLifecycleService} 의 관리 규칙과 같다.
      *
-     * <p>읽을 수 없는 에이전트는 없는 에이전트와 같게 {@code AGENT_NOT_FOUND} 다. {@code ADMIN} 은 남의 비공개 에이전트도
-     * 번호로 찾는다. 읽을 수 있어도 주인이 아니면 {@code FORBIDDEN} 이고 관리자도 같다. 남이 주인의 계정을 쓰게 되기 때문이다.
+     * <p>남의 에이전트는 없는 에이전트와 같게 {@code AGENT_NOT_FOUND} 다. {@code ADMIN} 은 남의 에이전트도 번호로 찾지만 연결은 다루지
+     * 못해 {@code FORBIDDEN} 이다. 남이 주인의 계정을 쓰게 되기 때문이다.
      */
     private Agent requireOwned(CurrentUser user, String code, boolean forUpdate) {
-        // 잠금은 기다린다. 공개 범위 변경이나 주인 변경이 잠금을 쥐고 있으면 그 커밋을 보고 판정한다. 엔티티를 먼저 읽지
+        // 잠금은 기다린다. 지우기가 잠금을 쥐고 있으면 그 커밋을 보고 판정한다. 엔티티를 먼저 읽지
         // 않고 id 로 잠그며 처음 읽어야 기다린 뒤의 값을 본다.
         Optional<Agent> found = forUpdate ? agents.findIdByCode(code).flatMap(agents::findByIdForUpdate) : agents.findByCode(code);
         Agent agent = found.filter(candidate -> !candidate.isDeleted())
@@ -475,11 +468,6 @@ public class ConnectorBindingService implements AgentConnectorDetacher {
             throw new ApiException(ErrorCode.FORBIDDEN, "only the owner can manage connections of this agent");
         }
         return agent;
-    }
-
-
-    private static String blockedReason(Agent agent) {
-        return agent.visibility() == AgentVisibility.PRIVATE ? null : AgentConnectionsView.AGENT_NOT_PRIVATE;
     }
 
 

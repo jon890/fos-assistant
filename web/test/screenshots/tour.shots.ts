@@ -8,7 +8,6 @@ import {
   hermesBaseUrl,
   PERSONA_AGENT_CODE,
   PERSONA_EMPTY_AGENT_CODE,
-  PERSONA_GROUP_AGENT_CODE,
   SWITCH_AGENT_CODE,
   setSession,
   test,
@@ -56,7 +55,6 @@ const SEEDED_AGENT_CODES = [
   "browser",
   SWITCH_AGENT_CODE,
   PERSONA_AGENT_CODE,
-  PERSONA_GROUP_AGENT_CODE,
   PERSONA_EMPTY_AGENT_CODE,
 ];
 
@@ -153,7 +151,6 @@ async function disableSeededAgents(): Promise<void> {
         },
         body: JSON.stringify({
           enabled: false,
-          visibility: "PRIVATE",
           ownerEmail: TEST_EMAIL,
         }),
       },

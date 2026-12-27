@@ -14,7 +14,7 @@ import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.port.BrowserWorkConversations;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.ScreenFailure;
@@ -61,7 +61,7 @@ public class BrowserTabControl {
 
     private final UserBrowserRepository repository;
     private final UserBrowserService browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserWindowLink targets;
     private final BrowserAgentTabs agentTabs;
     private final BrowserKeptTabs keptTabs;
@@ -385,7 +385,7 @@ public class BrowserTabControl {
         return loginHold.exclusive(browserKey, () -> repository.findByUserId(browserKey.userId())
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
             .filter(browser -> !startupCookies.pending(browserKey.userId()))
-            .filter(browser -> runtime.locate(browser.browserRef()))
+            .filter(browser -> host.locate(browser.browserRef()))
             .map(RunningBrowser::new));
     }
 
