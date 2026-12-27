@@ -80,11 +80,16 @@ const as =
     return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
   };
 
-type Card = { state: string; workId?: number; taskId?: number };
+type Tasks = {
+  cards: { state: string; workId?: number; taskId?: number }[];
+  /** 막 맡겨 아직 카드가 되지 않은 일이 있으면 다시 볼 때다. */
+  recheckAt?: string | null;
+};
+type Offers = { offerId: string; status: string }[];
 
 /**
- * 대화 하나의 도는 답과 끝나지 않은 일을 그만두게 하고, 그만둘 것이 있었으면 그 수를 돌려준다.
- * 카드의 답을 기다리는 일도 그만둔다. 나중에 답하면 그 구매가 실제 브라우저에서 이어진다.
+ * 대화 하나의 도는 답과 끝나지 않은 일을 그만두게 하고, 다시 확인해야 할 것의 수를 돌려준다.
+ * 답을 기다리는 카드도 닫는다. 나중에 답하면 그 구매가 실제 브라우저에서 이어진다.
  */
 export async function stopRoom(owner: Product, id: string): Promise<number> {
   const room = `/chat/conversations/${id}`;
@@ -97,30 +102,44 @@ export async function stopRoom(owner: Product, id: string): Promise<number> {
     running: boolean;
     executionId: number;
   };
-  const { cards } = (await read("/tasks")) as { cards: Card[] };
-  const live = cards.filter((one) =>
-    ["RUNNING", "NEEDS_ACTION"].includes(one.state),
-  );
-  if (turn.running)
+  let left = 0;
+  if (turn.running) {
+    left += 1;
     await owner("POST", `/chat/executions/${turn.executionId}/stop`);
-  for (const { workId, taskId } of live)
-    await owner(
-      "POST",
-      `${room}/${workId ? `works/${workId}` : `tasks/${taskId}`}/stop`,
-    );
-  return live.length + (turn.running ? 1 : 0);
+  }
+  const { cards, recheckAt } = (await read("/tasks")) as Tasks;
+  if (recheckAt) left += 1;
+  for (const { state, workId, taskId } of cards) {
+    const live = ["RUNNING", "NEEDS_ACTION"].includes(state);
+    if (!live && !["TIMED_OUT", "PLAN"].includes(state)) continue;
+    const card = workId ? `works/${workId}` : `tasks/${taskId}`;
+    const { body } = await owner("POST", `${room}/${card}/stop`);
+    // 시간이 지난 카드는 이미 끝났어도 상태가 그대로라 이번에 그만둔 것만 센다
+    const { result } = (body ?? {}) as { result?: string };
+    if (live || result === "STOPPED") left += 1;
+  }
+  // 비서가 맡기지 않고 직접 띄운 상품 카드는 일 카드에 나오지 않는다
+  for (const { offerId, status } of (await read("/product-offers")) as Offers)
+    if (status === "OPEN") {
+      left += 1;
+      await owner("POST", `/product-offers/${offerId}/cancel`);
+    }
+  return left;
 }
 
 const query = (sql: string) =>
   slotQuery(`${CONTAINER_PREFIX}mysql`, sql).split("\n").filter(Boolean);
 
-/** 이 슬롯의 모든 대화를 멈추고, 아직 남은 일의 수를 돌려준다. 예약 작업처럼 대화 밖에서 도는 실행도 센다. */
+/**
+ * 이 슬롯의 모든 대화를 멈추고, 아직 남은 일의 수를 돌려준다. 예약 작업처럼 대화 밖에서 도는 실행도 센다.
+ * 막은 사용자는 카드에 답할 수 없고 제품이 읽기도 거절하므로 대화를 보지 않는다.
+ */
 async function stopRooms(): Promise<number> {
   let left = query(
     "SELECT id FROM agent_execution WHERE status = 'RUNNING';",
   ).length;
   for (const row of query(
-    "SELECT BIN_TO_UUID(c.public_id), u.email FROM conversation c JOIN app_user u ON u.id = c.user_id WHERE c.deleted_at IS NULL;",
+    "SELECT BIN_TO_UUID(c.public_id), u.email FROM conversation c JOIN app_user u ON u.id = c.user_id LEFT JOIN allowed_person p ON LOWER(p.email) = LOWER(u.email) WHERE c.deleted_at IS NULL AND COALESCE(p.enabled, TRUE);",
   )) {
     const [id = "", email = ""] = row.split("\t");
     left += await stopRoom(as(userToken(email)), id);
@@ -227,6 +246,9 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
           if (callStoreBrowser("GET").program !== program)
             throw new Error("브라우저 중계가 모의 가게용 브라우저를 껐다");
         }
+      } catch (error) {
+        // 멈추라고 하면 그때 돌던 docker 명령도 함께 끊긴다
+        if (!stop) throw error;
       } finally {
         // 늦은 제출이 장부에서 빠지지 않게 먼저 멈춘다. 멈추지 못한 것은 되돌릴 때 다시 멈추고 알린다
         await quiet().catch(() => {});
@@ -239,8 +261,7 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   );
   if (failure) console.error(`끝까지 돌리지 못했다: ${reason(failure)}`);
   for (const one of kept) console.error(`끄거나 되돌리지 못했다: ${one}`);
-  // 멈추라고 하면 그때 돌던 docker 명령도 함께 끊겨 던질 수 있다
-  return (failure && !stop) || kept.length > 0 ? 2 : 0;
+  return failure || kept.length > 0 ? 2 : 0;
 }
 
 if (import.meta.main)

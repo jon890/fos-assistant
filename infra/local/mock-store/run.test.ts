@@ -150,26 +150,52 @@ test("멈추라고 하면 다음 것을 켜지 않고 켠 것을 끈다", async 
   assert.deepEqual(done, ["켬", "끔"]);
 });
 
-test("대화의 도는 답과, 카드의 답을 기다리는 일까지 그만두게 한다", async () => {
+test("대화의 도는 답과, 답을 기다리는 일과 카드까지 그만두게 하고 이미 끝난 것은 세지 않는다", async () => {
   const sent: string[] = [];
   const cards = [
     { state: "NEEDS_ACTION", workId: 3 },
     { state: "RUNNING", taskId: 4 },
     { state: "SUCCEEDED", workId: 5 },
+    { state: "TIMED_OUT", workId: 6 },
+    { state: "PLAN", workId: 8 },
   ];
+  const bodies: Record<string, unknown> = {
+    "/running": { running: true, executionId: 7 },
+    "/tasks": { cards },
+    "/product-offers": [
+      { offerId: "가", status: "OPEN" },
+      { offerId: "나", status: "CANCELLED" },
+    ],
+    "/works/6/stop": { result: "ALREADY_ENDED" },
+    "/works/8/stop": { result: "STOPPED" },
+  };
+  const room = "/chat/conversations/방";
   const owner: Product = async (method, route) => {
     if (method === "POST") sent.push(route);
-    const body = route.endsWith("/tasks")
-      ? { cards }
-      : { running: true, executionId: 7 };
-    return { ok: true, status: 200, body };
+    return { ok: true, status: 200, body: bodies[route.replace(room, "")] };
   };
-  assert.equal(await stopRoom(owner, "방"), 3);
+  assert.equal(await stopRoom(owner, "방"), 5);
   assert.deepEqual(sent, [
     "/chat/executions/7/stop",
-    "/chat/conversations/방/works/3/stop",
-    "/chat/conversations/방/tasks/4/stop",
+    `${room}/works/3/stop`,
+    `${room}/tasks/4/stop`,
+    `${room}/works/6/stop`,
+    `${room}/works/8/stop`,
+    "/product-offers/가/cancel",
   ]);
+});
+
+test("막 맡겨 카드가 되지 않은 일이 있으면 아직 남은 것으로 센다", async () => {
+  const bodies: Record<string, unknown> = {
+    running: { running: false },
+    tasks: { cards: [], recheckAt: "2026-12-27T00:00:00Z" },
+    "product-offers": [],
+  };
+  const owner: Product = async (_method, route) => ({
+    ...{ ok: true, status: 200 },
+    body: bodies[route.split("/").at(-1)!],
+  });
+  assert.equal(await stopRoom(owner, "방"), 1);
 });
 
 test("브라우저를 끄는 사이 새로 시작한 일도 멈추고, 멈추지 않으면 알린다", async () => {
