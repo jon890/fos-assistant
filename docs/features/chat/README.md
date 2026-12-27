@@ -17,7 +17,7 @@
 | [대화와 대기열](chat/README.md) | 구현됨 | [스펙](chat/spec.md), [설계](chat/design.md) |
 | [확인할 카드는 대화 흐름에 두기](chat-flow-only/README.md) | 구현됨 | [스펙](chat-flow-only/spec.md) |
 | [대화 기록 나눠 불러오기](chat-paging/README.md) | 구현됨 | [스펙](chat-paging/spec.md), [설계](chat-paging/design.md) |
-| [대화 답장](chat-reference/README.md) | 일부 구현 | [스펙](chat-reference/spec.md), [설계](chat-reference/design.md) |
+| [대화 답장](chat-reference/README.md) | 구현됨 | [스펙](chat-reference/spec.md), [설계](chat-reference/design.md) |
 | [사진 참조를 고정한 원고와 단계별 검증](content-draft/README.md) | 구현됨 | 없음 |
 | [지난 대화 찾기](conversation-search/README.md) | 구현됨 | [스펙](conversation-search/spec.md), [설계](conversation-search/design.md) |
 | [비서가 만든 이미지](generated-image/README.md) | 구현됨 | [스펙](generated-image/spec.md), [설계](generated-image/design.md) |
