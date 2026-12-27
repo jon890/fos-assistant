@@ -2,6 +2,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
+import { resumeByServer } from "./server-resume.ts";
+import { HANDOFF_PRESS_AGAIN } from "../../src/lib/handoff.ts";
 
 const ID = "0190f5b4-0000-7000-8000-0000000000c5";
 const TOKEN = "github_pat_FAKE_CARD_0000000000";
@@ -79,10 +81,15 @@ async function openConversation(page: Page, card: Record<string, unknown>) {
     .route(`**/handoffs/${ID}/connection`, (route) =>
       route.fulfill({ json: { ...card, saved: state.saved } }),
     );
-  await page.route(`**/handoffs/${ID}/close`, (route) => {
+  await page.route(`**/handoffs/${ID}/close`, async (route) => {
     state.closes.push(route.request().postDataJSON());
     state.open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    await resumeByServer(
+      page,
+      conversationId,
+      "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    );
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   // 대화로 나가는 요청 본문에 넣은 값이 섞이지 않는지 본다
   page.on("request", (request) => {
@@ -270,7 +277,7 @@ test("단추 연결은 돌아온 화면이 알리면 이어 가고 실패하거�
     });
     let fail = true;
     await page.unroute(`**/handoffs/${ID}/close`);
-    await page.route(`**/handoffs/${ID}/close`, (route) => {
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
       state.closes.push(route.request().postDataJSON());
       if (fail)
         return route.fulfill({
@@ -278,7 +285,12 @@ test("단추 연결은 돌아온 화면이 알리면 이어 가고 실패하거�
           json: { code: "CONVERSATION_BUSY" },
         });
       state.open = false;
-      return route.fulfill({ json: { result: "CONTINUE" } });
+      await resumeByServer(
+        page,
+        conversationId,
+        "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+      );
+      return route.fulfill({ json: { result: "RESUMED" } });
     });
 
     await page.clock.install();
@@ -304,3 +316,64 @@ test("단추 연결은 돌아온 화면이 알리면 이어 가고 실패하거�
     expect(state.closes).toHaveLength(2);
   });
 });
+
+for (const [when, afterFold] of [
+  ["닫기 응답보다 먼저", false],
+  ["카드가 접힌 뒤에", true],
+] as const)
+  test(`서버가 이어 가지 못해 다시 연 연결 카드는, 실패 알림이 ${when} 와도 새로 고침 없이 다시 보이고 다시 누를 수 있다`, async ({
+    page,
+  }) => {
+    const { conversationId, state } = await openConversation(page, CARD);
+    state.saved = true;
+    const closes: unknown[] = [];
+    let refuse = () => {};
+    const refused = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    // 서버는 카드를 닫았다가 이어 가지 못해 다시 열었다. 목록에는 열린 카드로 남는다
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/handoffs`,
+      (route) => route.fulfill({ json: [HANDOFF] }),
+    );
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
+      closes.push(route.request().postDataJSON());
+      if (closes.length === 1) await answered;
+      return route.fulfill({ json: { result: "RESUMED" } });
+    });
+    let reads = 0;
+    await page.route(
+      `**/api/chat/conversations/${conversationId}/events`,
+      async (route) => {
+        reads += 1;
+        if (reads > 1) return new Promise(() => {});
+        await refused;
+        await route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: `data: ${JSON.stringify({ type: "system", messageId: 90_200_002, text: HANDOFF_PRESS_AGAIN })}\n\n`,
+        });
+      },
+    );
+    await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
+    const card = page.getByTestId("connection-card");
+    // 저장이 끝난 카드는 스스로 닫기를 한 번 보낸다
+    await expect.poll(() => closes.length).toBe(1);
+    if (afterFold) {
+      answer();
+      await expect(card).toHaveCount(0);
+      refuse();
+    } else {
+      refuse();
+      await expect(page.getByText(HANDOFF_PRESS_AGAIN).first()).toBeVisible();
+      answer();
+    }
+
+    await expect(card).toContainText(HANDOFF_PRESS_AGAIN);
+    await card.getByRole("button", { name: "다 했어요", exact: true }).click();
+    await expect.poll(() => closes.length).toBe(2);
+  });

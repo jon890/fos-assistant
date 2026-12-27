@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { joinCardLists, looseInOrder } from "@/lib/card-list";
+import { HANDOFF_PRESS_AGAIN } from "@/lib/handoff";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -80,7 +81,6 @@ export function useConversationTodo({
   conversationId,
   refreshKey,
   setPanelTarget,
-  submit,
   turns,
   selectedVersions,
   sending,
@@ -100,7 +100,6 @@ export function useConversationTodo({
   refreshKey: number;
   /** 맡긴 일 카드의 「진행 내역 보기」 가 작업 과정 패널을 연다 */
   setPanelTarget: Dispatch<SetStateAction<SidePanelTarget | null>>;
-  submit: (text: string, originExecutionId?: number) => void;
   turns: Turn[];
   selectedVersions: Record<number, number>;
   sending: boolean;
@@ -294,10 +293,14 @@ export function useConversationTodo({
   const handoffs = useConversationHandoffs({
     conversationId,
     refreshKey: `${refreshKey}:${changes.revision}`,
-    submit,
     attached: attachedHandoffs,
     shownAnswers,
     placesReady: !messagesLoading && tasks.answered,
+    keptLine:
+      turns.findLast(
+        (turn) =>
+          turn.role === "SYSTEM" && turn.content === HANDOFF_PRESS_AGAIN,
+      )?.id ?? null,
     writable: conversation?.writable !== false,
     onReopened: tasks.reload,
   });

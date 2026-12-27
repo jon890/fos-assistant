@@ -236,16 +236,16 @@ async function closeHandoff(
   );
 }
 
-test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 사이트 이름만 돌려준다", async () => {
+test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답만 돌려준다", async () => {
   const calls: unknown[] = [];
   const done = await closeHandoff(
     { outcome: "DONE" },
-    { result: "CONTINUE" },
+    { result: "RESUMED" },
     calls,
   );
 
   assert.equal(done.status, 200);
-  assert.deepEqual(await done.json(), { result: "CONTINUE" });
+  assert.deepEqual(await done.json(), { result: "RESUMED" });
   // 라우트가 다른 vm 영역에서 만든 객체라 JSON 으로 옮겨 비교한다.
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     {
@@ -255,14 +255,11 @@ test("닫기 라우트는 정한 단추 값만 넘기고 계약 안의 답과 �
   ]);
   const named = await closeHandoff(
     { outcome: "DONE" },
-    { result: "CONTINUE", siteName: " 네이버 ", extra: 1 },
+    { result: "RESUMED", extra: 1 },
   );
-  assert.deepEqual(await named.json(), {
-    result: "CONTINUE",
-    siteName: "네이버",
-  });
+  assert.deepEqual(await named.json(), { result: "RESUMED" });
   assert.equal(
-    (await closeHandoff({ outcome: "LATER" }, { result: "CONTINUE" })).status,
+    (await closeHandoff({ outcome: "LATER" }, { result: "RESUMED" })).status,
     400,
   );
   assert.equal(

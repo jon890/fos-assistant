@@ -10,6 +10,7 @@ import {
 import { advanceClockUntil } from "./helpers.ts";
 import { fakeScreen, FRAME } from "./fake-screen.ts";
 import { enterLogin } from "./login-input.ts";
+import { resumeByServer } from "./server-resume.ts";
 
 /** 비서가 로그인 알림에 쓴 40자 글이다. 서버가 이미 40자로 잘라 「…」 를 붙였다. */
 const GUIDE =
@@ -36,10 +37,16 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
           json: open ? [{ ...HANDOFF, originExecutionId: executionId }] : [],
         }),
     );
-    await page.route(`**/handoffs/${ID}/close`, (route) => {
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
       closes.push(route.request().postDataJSON());
       open = false;
-      return route.fulfill({ json: { result: "CONTINUE" } });
+      await resumeByServer(
+        page,
+        conversationId,
+        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        executionId,
+      );
+      return route.fulfill({ json: { result: "RESUMED" } });
     });
     // 로그인 탭을 열 수 없는 화면이라 서버가 멈춘 탭을 돌려주고, 제출 감지가 없어 마치면 저장할 것이 없다
     await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
