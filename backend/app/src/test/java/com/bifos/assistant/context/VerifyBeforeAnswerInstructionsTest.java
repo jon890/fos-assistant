@@ -78,6 +78,19 @@ class VerifyBeforeAnswerInstructionsTest {
 
 
     @Test
+    @DisplayName("사이트에서 한 쓰기는 내역에서 본 것으로 됐다고 하고, 못 찾은 것을 빼는 조사 규칙을 쓰지 않으며, 제출은 한 번만 한다")
+    void checksSiteWritesBeforeSayingDone() {
+        assertThat(instructions(InstructionScope.CONVERSATION))
+            .contains("사이트에서 한 쓰기의 결과는 확인하지 못했어도 답에 적는다")
+            .contains("완료 문구만 보이면 내역이나 목록을 한 번 더 읽는다")
+            .contains("내역에서 확인한 것은 아니라고 함께 적는다")
+            .contains("제출은 한 번만 한다")
+            .doesNotContain("쓰기를 마치면 화면이나 조회로 결과를 확인하고");
+        assertThat(instructions(InstructionScope.SCHEDULED)).doesNotContain("제출은 한 번만 한다");
+    }
+
+
+    @Test
     @DisplayName("모든 실행은 확인하지 않은 값을 지어내지 않고, 결제하거나 더할 금액과 배송비, 배송지를 모르면 미확인으로 알린다")
     void keepsMoneyUnknownsInEveryScope() {
         for (InstructionScope scope : InstructionScope.values()) {

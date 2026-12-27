@@ -71,7 +71,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 모든 실행에 넣는 「승인 카드」 절이다. Control Plane 이 플러그인 도구 호출을 막고 돌려준 {@code [승인 대기]} 판정 글을 읽는 법을 말한다. */
     public static final InstructionDeclaration APPROVAL_CARD = new InstructionDeclaration(
-        new InstructionId("approval-card", 1),
+        new InstructionId("approval-card", 2),
         "승인 카드",
         Set.of(),
         Set.of(),
@@ -140,7 +140,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 1),
+        new InstructionId("verify-before-answer", 2),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
