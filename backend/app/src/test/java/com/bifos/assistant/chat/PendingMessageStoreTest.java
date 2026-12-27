@@ -63,8 +63,8 @@ class PendingMessageStoreTest {
     @DisplayName("이어 가는 실행과 서버가 넣은 글이라는 표시는 저장한 뒤에도 남고, 보내다 실패하면 그 글의 먼저 보낸다는 표시만 지운다")
     void keepsFollowedAndClearsSendFirstOfFailedText() {
         PendingMessages queue = pendingMessages.change(conversation, current -> current
-            .append("하나", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, Followed.addedByServer(7L))
-            .append("둘", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 8L, false, Followed.addedByServer(8L)));
+            .append("하나", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, new Followed(7L, true, true))
+            .append("둘", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 8L, false, new Followed(8L, true, true)));
         assertThat(pendingMessages.read(conversation)).isEqualTo(queue);
 
         pendingMessages.holdIfAnyLeft(conversation, List.of(queue.items().getFirst().id()));
@@ -72,7 +72,7 @@ class PendingMessageStoreTest {
         PendingMessages held = pendingMessages.read(conversation);
         assertThat(held.held()).isTrue();
         assertThat(held.items()).extracting(PendingMessage::followed)
-            .containsExactly(new Followed(7L, true, false), Followed.addedByServer(8L));
+            .containsExactly(new Followed(7L, true, false), new Followed(8L, true, true));
     }
 
 
