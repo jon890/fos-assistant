@@ -49,7 +49,7 @@ class MemorySaveTargets {
         CurrentUser user, MemoryAccess access, String documentKey, String title, String content, Collection<Long> replaces) {
         return lockedWithText(user, title, content, Set.of(MemoryStatus.ACCEPTED)).stream()
             .filter(memory -> MemoryTopics.comparable(memory.documentKey(), documentKey))
-            .filter(memory -> !(replaces.contains(memory.id()) && merges.replaceable(user, access, memory, null)))
+            .filter(memory -> !(replaces.contains(memory.id()) && merges.replaceable(user, access, memory, null, documentKey)))
             .min(Comparator.comparing((Memory memory) -> preference(fit(user, access, memory))).thenComparing(Memory::id));
     }
 

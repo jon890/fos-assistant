@@ -1,6 +1,6 @@
 // 브라우저 컨테이너의 렌더러와 프로세스 수, 서비스 메모리가 상한 안에 있는지 확인한다.
 
-import { SERVICE_HEAP_MB } from "../entrypoint.ts";
+import { SERVICE_HEAP_MB } from "../entrypoint/supervisor.ts";
 import { sleepMs } from "./probe-docker.ts";
 import { cgroup, inside, tabs } from "./probe-inside.ts";
 import { emit } from "./probe-output.ts";

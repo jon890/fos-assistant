@@ -13,15 +13,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Notice } from "@/components/ui/notice";
 import { describeError, describeFailure } from "@/components/error-message";
-import {
-  GROUP_VISIBILITY,
-  PRIVATE_VISIBILITY,
-  type AdminAgent,
-  type AgentView,
-} from "@/lib/agent";
+import type { AgentView } from "@/lib/agent";
 import { createAgent } from "@/lib/agent-api";
 
 /** 대화상자에서만 뜻이 정해지는 오류 코드의 문구다. 나머지는 공용 문구를 쓴다. */
@@ -35,7 +29,7 @@ const CREATE_FAILURES: Record<string, string> = {
 const MAX_NAME_CHARS = 100;
 
 /**
- * 「새 에이전트」 단추와 그 대화상자다. 이름과 공개 범위만 받고, 성격과 도구는 만든 뒤 상세에서 고친다.
+ * 「새 에이전트」 단추와 그 대화상자다. 이름만 받고, 성격과 도구는 만든 뒤 상세에서 고친다.
  *
  * <p>만드는 데 몇 초 걸리므로 요청이 도는 동안 단추를 막고 창도 닫히지 않게 한다. 성공하면 상세로 옮겨 가며
  * 이 창이 사라지므로 그때까지 진행 중인 채로 둔다.
@@ -54,8 +48,6 @@ export function CreateAgentDialog({
     if (defaultOpen) router.replace("/agents", { scroll: false });
   }, [defaultOpen, router]);
   const [name, setName] = useState("");
-  const [visibility, setVisibility] =
-    useState<AdminAgent["visibility"]>(PRIVATE_VISIBILITY);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +56,6 @@ export function CreateAgentDialog({
     setOpen(next);
     if (next) return;
     setName("");
-    setVisibility(PRIVATE_VISIBILITY);
     setError(null);
   }
 
@@ -73,7 +64,7 @@ export function CreateAgentDialog({
     setCreating(true);
     setError(null);
     try {
-      const response = await createAgent({ name: name.trim(), visibility });
+      const response = await createAgent({ name: name.trim() });
       if (!response.ok) {
         setError(await describeFailure(response, CREATE_FAILURES));
         setCreating(false);
@@ -110,20 +101,6 @@ export function CreateAgentDialog({
                 disabled={creating}
                 onChange={(event) => setName(event.target.value)}
               />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={`${id}-visibility`}>공개 범위</Label>
-              <NativeSelect
-                id={`${id}-visibility`}
-                value={visibility}
-                disabled={creating}
-                onChange={(event) =>
-                  setVisibility(event.target.value as AdminAgent["visibility"])
-                }
-              >
-                <option value={PRIVATE_VISIBILITY}>나만</option>
-                <option value={GROUP_VISIBILITY}>그룹 공개</option>
-              </NativeSelect>
             </div>
             {error ? (
               <Notice variant="error" role="alert">

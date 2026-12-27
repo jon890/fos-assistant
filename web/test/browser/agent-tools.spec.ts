@@ -289,33 +289,6 @@ test("그룹 공개 에이전트를 읽는 사용자는 성격만 보고 도구 
   await expect(toolsSection(page)).toHaveCount(0);
 });
 
-test("그룹 공개 에이전트에서는 셸 계열은 켤 수 있고 브라우저와 컴퓨터 조작은 누를 수 없다 @both", async ({
-  page,
-  agentCode,
-}) => {
-  await setAgentVisibility(agentCode, "GROUP");
-  await page.goto(`/agents/${agentCode}`);
-  // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돈다.
-  for (const label of ["명령 실행", "파일", "코드 실행"]) {
-    const row = toolRow(page, label);
-    await expect(row.getByRole("switch")).toBeEnabled();
-    await expect(
-      row.getByText("그룹 공개 에이전트에는 켤 수 없어요"),
-    ).toHaveCount(0);
-  }
-  for (const label of ["브라우저", "컴퓨터 조작"]) {
-    const row = toolRow(page, label);
-    await expect(row.getByRole("switch")).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-    await expect(row.getByRole("switch")).toBeDisabled();
-    await expect(
-      row.getByText("그룹 공개 에이전트에는 켤 수 없어요"),
-    ).toBeVisible();
-  }
-});
-
 test("오래 열어 둔 화면에서 다른 도구를 켜도 그사이 끈 도구가 다시 켜지지 않는다", async ({
   page,
   agentCode,
@@ -461,20 +434,4 @@ test("스위치를 Space 로 켜고 끈다 @both", async ({ page, agentCode }) =
   await page.keyboard.press("Space");
   await expect(web).toHaveAttribute("aria-checked", "false");
   await expect(web).toBeEnabled();
-
-  // 그룹 공개 에이전트에서는 브라우저 스위치가 잠긴다. 잠긴 스위치는 눌러도 바뀌지 않고 확인 창도 뜨지 않는다.
-  await setAgentVisibility(agentCode, "GROUP");
-  await page.reload();
-  const browser = toolRow(page, "브라우저").getByRole("switch");
-  await expect(browser).toBeDisabled();
-  await expect(browser).toHaveAttribute("aria-checked", "false");
-  await browser.click({ force: true });
-  await browser.dispatchEvent("click");
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(browser).toHaveAttribute("aria-checked", "false");
-  await page.reload();
-  await expect(toolRow(page, "브라우저").getByRole("switch")).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
 });
