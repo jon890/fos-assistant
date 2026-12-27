@@ -25,7 +25,6 @@ export type WantedRecheckCounts = {
 
 type PoolFile = {
   wantedListedIdentityHashes?: string[];
-  wantedRecheck?: WantedRecheckCounts;
   sourceDiagnostics?: Array<{
     source?: string;
     listComplete?: boolean;
@@ -138,7 +137,6 @@ export async function recheckStoredWanted(
     } catch (error) {
       warnings.add(`저장소: ${failureReason(error)}`);
     }
-    pool.wantedRecheck = counts;
     const summary = Object.entries(counts)
       .map(([name, value]) => `${name}=${value}`)
       .join(" ");

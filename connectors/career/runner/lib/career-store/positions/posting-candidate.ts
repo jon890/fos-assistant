@@ -137,18 +137,6 @@ export const postingCandidatePoolSchema = z
     candidates: z.array(postingCandidateSchema),
     sourceDiagnostics: z.array(sourceDiagnosticSchema),
     wantedListedIdentityHashes: z.array(z.string()).optional(),
-    wantedRecheck: z
-      .object({
-        attempted: z.number().int().nonnegative(),
-        active: z.number().int().nonnegative(),
-        ended: z.number().int().nonnegative(),
-        unknown: z.number().int().nonnegative(),
-        notFound: z.number().int().nonnegative(),
-        failed: z.number().int().nonnegative(),
-        unchecked: z.number().int().nonnegative(),
-      })
-      .strict()
-      .optional(),
     filterSummary: z
       .object({
         personalExcludedCount: z.number().int().nonnegative(),
