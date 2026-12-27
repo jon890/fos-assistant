@@ -109,7 +109,7 @@ class BrowserHtmlReadTest {
     void skipsStoppedHeldAndInvalid() {
         assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         when(tabs.running(browser(7L))).thenReturn(Optional.of(running));
-        when(humans.human(7L)).thenReturn(true, false);
+        when(humans.human(browser(7L))).thenReturn(true, false);
         assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         assertThat(subject.read(browser(7L), "http://shop.example.com/item", OWNED).outcome()).isEqualTo("blocked");
         assertThat(service.calls).isEmpty();
@@ -120,7 +120,7 @@ class BrowserHtmlReadTest {
     @DisplayName("로그인 잠금이 걸린 브라우저에서는 서비스에 요청을 보내지 않는다")
     void skipsLoginHold() {
         when(tabs.running(browser(7L))).thenReturn(Optional.of(running));
-        when(login.held(7L)).thenReturn(true);
+        when(login.held(browser(7L))).thenReturn(true);
         assertThat(subject.read(browser(7L), URL.toString(), OWNED).outcome()).isEqualTo("unavailable");
         assertThat(service.calls).isEmpty();
     }

@@ -49,7 +49,8 @@ public class ToolGuardController {
             ShellArgs args = request.args() == null ? null : new ShellArgs(request.args(), request.argsBytes(), request.argsSha256());
             ToolGuardAnswer answer = guard.decide(
                 mcp.profileName(), request.rootSessionId(), request.sessionId(), request.hermesTool(), request.toolCallId(), args);
-            return answer.allowed() ? ToolGuardResponse.allow() : ToolGuardResponse.block(answer.message());
+            return answer.allowed() ? ToolGuardResponse.allow(answer.modelTier(), answer.modelLabel())
+                : ToolGuardResponse.block(answer.message());
         } catch (RuntimeException ex) {
             // 판정이 던지는 *_NOT_FOUND 가 404 로 나가면 hook 이 통과시킨다. 막는 답으로 바꾼다.
             log.warn("도구 판정이 실패해 막았다 profile={}", mcp.profileName(), ex);

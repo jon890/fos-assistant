@@ -97,7 +97,7 @@ class WorkTreeSectionTest {
 
 
     private static FollowUpSnapshot snapshot(UUID id, String title, FollowUpStatus status, StartDetail.Proposal proposal) {
-        return new FollowUpSnapshot(id, 1L, null, title, null, false, status, true, 1L, NOW, NOW, null, null, false, null, proposal);
+        return new FollowUpSnapshot(id, 1L, null, title, null, false, status, true, 1L, NOW, NOW, null, null, false, false, false, null, proposal);
     }
 
 

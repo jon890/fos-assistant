@@ -234,7 +234,7 @@ public class ChatTurnRunner {
                 conversation.id(), routed.attached(), embedded -> stoppedQuestion + reply.text().apply(embedded) + asking, reply.extras(), reply.labels(),
                 runtimes.maxImages(routed.agent().runtimeTarget()));
             // 사용자가 보낸 글만 질문으로 넘긴다. 자동 turn 의 글은 Control Plane 이 정한 것이라 기억을 고르는 데 쓰지 않는다
-            // 하루 정리 실행은 그룹 기억을 빼고 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
+            // 하루 정리 실행은 그 실행의 collection 집합의 개인 기억만 받는다(ADR-20261214 / memory-organize-all-areas)
             Set<String> organizeCollections = intent instanceof TurnIntent.ProactiveCheck check ? check.check().memoryCollections() : null;
             timing.start(PrepPart.CONTEXT);
             // 문맥 조립과 도구 호출이 같은 값을 보게 한 번만 정해 실행 줄에 함께 적는다
@@ -249,7 +249,8 @@ public class ChatTurnRunner {
             // 먼저 살펴보기는 기억을 저장할 수 있고 지우기만 받지 않는다. 기억 지침은 싣지 않는다
             boolean proactiveCheck = intent instanceof TurnIntent.ProactiveCheck;
             context = contextAssembler.withResponseInstructions(context, user, TurnIntent.scope(intent), !fromUnattendedWork,
-                !(intent instanceof TurnIntent.DelegationResults), set);
+                !(intent instanceof TurnIntent.DelegationResults), set,
+                !(intent instanceof TurnIntent.ProactiveCheck listing) || listing.check().listsPlaybooks());
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
@@ -277,7 +278,8 @@ public class ChatTurnRunner {
                 context.omittedItems(),
                 sourceRefs(context, intent),
                 fromUnattendedWork,
-                viewOnly);
+                viewOnly)
+                    .continuingBrowserOf(intent instanceof TurnIntent.LoginContinuation continuation ? continuation.originExecutionId() : null);
 
             StartedModelExecution<PendingTurn> started;
             try {
