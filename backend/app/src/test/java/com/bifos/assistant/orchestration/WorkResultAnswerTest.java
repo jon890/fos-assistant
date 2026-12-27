@@ -216,6 +216,8 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
             .contains("못 한 까닭: 실행이 오류로 끝났다. 오류 코드 FAILED")
             .contains("<external-data>\n[모두 실패] 결과\n</external-data>")
             .contains("다시 맡기기는 1번까지")
+            .as("구매로 맡기지 않은 일에도 구매 단추를 눌러 보라고 권하지 않게 한다")
+            .contains("구매 단추를 누르지 않은 일이면 알 방법 대신", "사고 싶으면 구매를 맡기면 된다고 알린다")
             .doesNotContain("[그만둘 일]");
         assertThat(deliveries.findByConversationId(origin.conversationId())).as("그만둔 일은 묶음이 없다").hasSize(1);
     }
