@@ -38,14 +38,22 @@ public class LoginWorks {
     }));
 
 
-    /** 이어 가는 실행을 Hermes 로 보내기 전에, 앞 실행이 적혀 있는지 본다. 던지지 않는다. */
-    public void continued(Long rootId) {
+    /**
+     * 이어 가는 실행을 Hermes 로 보내기 전에, 앞 실행이 적혀 있는지 본다. 적혀 있지 않으면 한 번 더 적어 서버가 다시 떠도 같은 일로 센다. 던지지 않는다.
+     *
+     * @param originId 카드를 띄운 앞 실행
+     */
+    public void continued(Long rootId, Long originId) {
         try {
             if (questions.continuedFrom(rootId).isPresent()) {
                 return;
             }
+            questions.continueFrom(rootId, originId);
+            if (questions.continuedFrom(rootId).isPresent()) {
+                return;
+            }
         } catch (RuntimeException ex) {
-            log.warn("이어 가는 실행의 앞 실행을 읽지 못했다 executionId={} kind={}", rootId, ex.getClass().getSimpleName());
+            log.warn("이어 가는 실행의 앞 실행을 적지 못했다 executionId={} kind={}", rootId, ex.getClass().getSimpleName());
         }
         unknown.add(rootId);
     }
