@@ -2,12 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { BrowserSection } from "@/components/connector/browser-section";
 import { ConnectorCard } from "@/components/connector/connector-catalog-card";
 import { useConnectorExamples } from "@/components/connector/connector-examples";
 import { usePluginDisconnect } from "@/components/connector/plugin-disconnect";
-import { SavedLoginSection } from "@/components/connector/saved-login-rows";
+import {
+  SAVED_LOGINS_TITLE_ID,
+  SavedLoginSection,
+} from "@/components/connector/saved-login-rows";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
@@ -158,6 +167,18 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
   useEffect(load, [load]);
   useEffect(loadSaved, [loadSaved]);
 
+  // 위 목록과 저장한 로그인을 다 읽었는지다. 읽는 동안은 위 목록이 길어져 링크가 닿을 자리가 밀린다.
+  const ready = (connectors !== null || error !== null) && saved !== undefined;
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current || !ready) return;
+    moved.current = true;
+    if (window.location.hash === `#${SAVED_LOGINS_TITLE_ID}`)
+      document
+        .getElementById(SAVED_LOGINS_TITLE_ID)
+        ?.scrollIntoView({ block: "start" });
+  }, [ready]);
+
   const sections = connectors
     ? tierSections(connectors.filter((item) => pluginShown(filter, item)))
     : [];
@@ -188,6 +209,14 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     load();
     examples.reload();
   });
+
+  /** 끊기나 다시 읽기로 바뀐 저장한 로그인 목록을 그리고, 거기 없는 로그인은 끊은 결과의 안내에서도 뺀다. */
+  function showSaved(next: SavedLoginList | null) {
+    if (next) disconnect.loginsRead(next.items.map(({ siteName }) => siteName));
+    setSaved(next);
+  }
+
+  const reloadSaved = () => void readSavedLogins().then(showSaved);
 
   return (
     <PageFrame {...PAGE_HEADS.connections}>
@@ -265,27 +294,25 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
             list={saved}
             showItems={savedLoginsShown(filter)}
             showDeleted={deletedLoginsShown(filter)}
-            onList={setSaved}
+            onList={showSaved}
             onGuide={(site, guide) =>
               setSaved((current) =>
                 current ? withGuide(current, site, guide) : current,
               )
             }
-            onReload={loadSaved}
+            onReload={reloadSaved}
           />
         ) : null}
         {saved === null && savedLoginsShown(filter) ? (
           <Notice variant="error" role="alert">
             저장한 로그인을 읽지 못했어요.{" "}
-            <Button variant="link" onClick={loadSaved}>
+            <Button variant="link" onClick={reloadSaved}>
               다시 읽기
             </Button>
           </Notice>
         ) : null}
         {/* 브라우저 칸은 필터와 상관없이 맨 아래에 둔다(handoff-screen 스펙 REQ10) */}
-        <BrowserSection
-          ready={(connectors !== null || error !== null) && saved !== undefined}
-        />
+        <BrowserSection ready={ready} />
       </div>
       {examples.view}
     </PageFrame>

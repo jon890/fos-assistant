@@ -1,4 +1,5 @@
 import type { SkippedSkill } from "./skipped-skill.ts";
+import type { RemainingBrowserLogin } from "./connection-browser-login.ts";
 import type { ScheduledTaskState } from "./connection-scheduled-tasks.ts";
 import type { ConnectorRelease } from "./connection-release.ts";
 import type { components } from "../../build/contracts/control-plane.ts";
@@ -126,6 +127,8 @@ export type ConnectorConnection = {
   readOnlyTools: number | null;
   auth: ConnectionAuth;
   oauthRevoke: ConnectionOAuthRevoke | null;
+  /** 방금 해제한 서비스의 로그인이 비서 쪽에 남았는지다. 해제 응답에만 있다. */
+  browserLogin: RemainingBrowserLogin | null;
   /** 등록과 「연결 다시 확인」 이 방금 붙였거나 붙이지 못했을 때, 다시 붙이기를 멈춘 연결을 읽을 때 있고 그 밖에는 null 이다. */
   attachment: ConnectionAttachment | null;
   /** 그 플러그인이 선언한 정기 작업의 상태다. */
