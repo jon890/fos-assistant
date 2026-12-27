@@ -6,6 +6,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryReadArguments;
+import com.bifos.assistant.mcp.tool.memory.domain.MemoryFingerprint;
 import com.bifos.assistant.mcp.tool.memory.domain.MemoryKindArguments;
 import com.bifos.assistant.memory.application.KnowledgeDocuments;
 import com.bifos.assistant.memory.application.MemoryService;
@@ -64,9 +65,11 @@ public class McpMemoryReadTool implements McpTool<MemoryReadArguments> {
         try {
             MemoryAccess access = caller.memoryAccess(memories::accessOf);
             Memory memory = memories.bodyFor(user, access, id);
-            // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다
-            String content = memories.contentOf(memory) + knowledge.appendixOf(user, access, memory)
-                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "") + MemoryKindArguments.lineOf(memory.kinds());
+            // 지식 문서면 본문의 [[key]] 를 번호로 푼 줄을 덧붙인다. 지문은 본문만 해시하고 덧붙인 줄 뒤에 둔다
+            String body = memories.contentOf(memory);
+            String content = body + knowledge.appendixOf(user, access, memory)
+                + (caller.organizing() ? knowledge.selfLinkOf(memory) : "") + MemoryKindArguments.lineOf(memory.kinds())
+                + (arguments.fingerprint() ? MemoryFingerprint.lineOf(body) : "");
             log.info("memory read userId={} memoryId={} executionId={}", user.id(), id, caller.executionId());
             // 본문을 낸 호출만 도구 호출 id 와 함께 남긴다. 작업 과정의 「기억을 떠올렸어요」 줄이 이 줄로 제목을 붙인다
             ContextSourceRef read = new ContextSourceRef("MEMORY_READ", "memory:" + id, "INLINE", "UNKNOWN");

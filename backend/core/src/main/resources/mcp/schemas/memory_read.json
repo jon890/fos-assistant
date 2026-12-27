@@ -1,5 +1,11 @@
 {
   "type": "object",
-  "properties": {"id": {"type": "integer"}},
+  "properties": {
+    "id": {"type": "integer"},
+    "fingerprint": {
+      "type": "boolean",
+      "description": "참이면 본문 지문 한 줄을 끝에 붙인다. 그 줄은 본문이 아니다."
+    }
+  },
   "required": ["id"]
 }
