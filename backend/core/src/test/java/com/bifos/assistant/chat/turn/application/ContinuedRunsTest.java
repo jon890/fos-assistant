@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
@@ -157,5 +158,38 @@ class ContinuedRunsTest {
 
     private static PendingMessage waiting(Long id, String text, TextSource source, Followed followed) {
         return new PendingMessage(id, text, OPENED, null, false, null, null, null, null, null, PlanEdit.NONE, false, false, source, null, false, followed);
+    }
+
+
+    private AgentExecution answered(Long id, Long messageId, ExecutionStatus status) {
+        AgentExecution run = mock(AgentExecution.class);
+        when(run.id()).thenReturn(id);
+        when(run.questionMessageId()).thenReturn(messageId);
+        when(run.status()).thenReturn(status);
+        return run;
+    }
+
+
+    @Test
+    @DisplayName("사용자가 답을 멈춘 글에는 멈췄다고 적는다. 함께 넘어온 글과 멈춘 답에 끼워 넣은 글도 같고, 다시 시도해 답을 받은 글에는 적지 않는다")
+    void marksStoppedMessages() {
+        run(1L, 1L, DAD);
+        ChatMessage first = said(31L, ROOM, OPENED.minusSeconds(60), "메일함 정리해 줘");
+        ChatMessage stopped = said(32L, ROOM, OPENED.plusSeconds(1), "항공권 찾아 줘");
+        ChatMessage carried = said(33L, ROOM, OPENED.plusSeconds(2), "숙소도");
+        ChatMessage steered = said(34L, ROOM, OPENED.plusSeconds(3), "창가로");
+        ChatMessage retried = said(35L, ROOM, OPENED.plusSeconds(4), "날씨 알려 줘");
+        when(steered.steerExecutionId()).thenReturn(12L);
+        List<AgentExecution> runsOfLater = List.of(answered(12L, 32L, ExecutionStatus.CANCELLED),
+            answered(13L, 35L, ExecutionStatus.CANCELLED), answered(14L, 35L, ExecutionStatus.SUCCEEDED));
+        when(executions.findByConversationIdAndQuestionMessageIdIn(ROOM, List.of(32L, 33L, 34L, 35L))).thenReturn(runsOfLater);
+        when(executions.findById(12L)).thenReturn(Optional.of(runsOfLater.getFirst()));
+        when(executionQuestions.carriedInto(List.of(12L))).thenReturn(List.of(33L));
+        when(executionQuestions.messageIdOf(1L)).thenReturn(Optional.of(31L));
+        when(questions.saidByUser(1L, DAD)).thenReturn(Optional.of("메일함 정리해 줘"));
+        when(typed.since(DAD, ROOM, OPENED.minusSeconds(60))).thenReturn(List.of(first, stopped, carried, steered, retried));
+
+        assertThat(requests(1L)).containsExactly("메일함 정리해 줘", ContinuedRuns.STOPPED + " 항공권 찾아 줘", ContinuedRuns.STOPPED + " 숙소도",
+            ContinuedRuns.STOPPED + " 창가로", "날씨 알려 줘");
     }
 }

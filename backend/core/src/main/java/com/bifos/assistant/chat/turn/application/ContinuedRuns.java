@@ -2,8 +2,10 @@ package com.bifos.assistant.chat.turn.application;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +34,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ContinuedRuns {
+
+    /** 사용자가 답을 멈춘 글 앞에 붙이는 표시다. 비서가 하지 않은 부탁으로 보고 다시 하지 않게 한다. */
+    public static final String STOPPED = "[사용자가 답을 멈춘 글]";
 
     private final ExecutionQuestions questions;
     private final ChatMessageRepository messages;
@@ -48,7 +54,8 @@ public class ContinuedRuns {
 
 
     /**
-     * 그 실행이 하던 일을 부탁한 글부터 {@code until} 까지 사용자가 그 대화에 쓴 글이다. 보낸 순서다. 카드가 열린 뒤에 덧붙인 부탁도 든다. 어느 글이 할 일인지는 가려내지 않는다.
+     * 그 실행이 하던 일을 부탁한 글부터 {@code until} 까지 사용자가 그 대화에 쓴 글이다. 보낸 순서다. 카드가 열린 뒤에 덧붙인 부탁도 든다. 어느 글이 할 일인지는 가려내지 않는다. 사용자가 답을
+     * 멈춘 글이면 앞에 {@link #STOPPED} 를 붙인다.
      *
      * <p>처음 글에서 비서가 쓴 시작 글은 뺀다. 처음 글을 하나로 정하지 못하거나 다른 대화에 있으면 카드가 열린 뒤의 글만 함께 준다.
      *
@@ -59,15 +66,48 @@ public class ContinuedRuns {
     @Transactional(readOnly = true)
     public List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until) {
         Optional<AgentExecution> first = firstRun(executionId, userId);
-        Optional<ChatMessage> start = first.flatMap(run -> questions.messageIdOf(run.id())).flatMap(messages::findById)
-            .filter(message -> Objects.equals(message.conversationId(), conversationId));
+        Optional<ChatMessage> asking = first.flatMap(run -> questions.messageIdOf(run.id())).flatMap(messages::findById);
+        Optional<ChatMessage> start = asking.filter(message -> Objects.equals(message.conversationId(), conversationId));
         List<String> requests = new ArrayList<>();
-        first.flatMap(run -> asked.saidByUser(run.id(), userId)).ifPresent(requests::add);
-        typed.since(userId, conversationId, start.map(ChatMessage::createdAt).orElse(opened)).stream()
+        first.flatMap(run -> asked.saidByUser(run.id(), userId))
+            .map(text -> asking.map(message -> marked(message, text, stopped(message.conversationId(), List.of(message)))).orElse(text)).ifPresent(requests::add);
+        List<ChatMessage> later = typed.since(userId, conversationId, start.map(ChatMessage::createdAt).orElse(opened)).stream()
             .filter(message -> until == null || !message.createdAt().isAfter(until))
             .filter(message -> start.isEmpty() || !Objects.equals(message.id(), start.get().id()))
-            .forEach(message -> requests.add(String.join("\n", message.typed())));
+            .toList();
+        Set<Long> stopped = stopped(conversationId, later);
+        later.forEach(message -> requests.add(marked(message, String.join("\n", message.typed()), stopped)));
         return requests;
+    }
+
+
+    private static String marked(ChatMessage message, String text, Set<Long> stopped) {
+        return stopped.contains(message.id()) ? STOPPED + " " + text : text;
+    }
+
+
+    /** 마지막 답을 사용자가 멈춘 글의 번호다. 다시 시도한 글은 마지막 실행으로 본다. 도는 답에 끼워 넣었거나 다른 글과 함께 넘어온 글은 그 답을 따른다. */
+    private Set<Long> stopped(Long conversationId, List<ChatMessage> said) {
+        if (said.isEmpty()) {
+            return Set.of();
+        }
+        Map<Long, AgentExecution> last = new HashMap<>();
+        executions.findByConversationIdAndQuestionMessageIdIn(conversationId, said.stream().map(ChatMessage::id).toList())
+            .forEach(run -> last.merge(run.questionMessageId(), run, (one, other) -> one.id() > other.id() ? one : other));
+        said.stream().filter(message -> message.steerExecutionId() != null && !last.containsKey(message.id()))
+            .forEach(message -> executions.findById(message.steerExecutionId()).ifPresent(run -> last.put(message.id(), run)));
+        Set<Long> stopped = new HashSet<>();
+        Set<Long> runs = new HashSet<>();
+        last.forEach((message, run) -> {
+            if (run.status() == ExecutionStatus.CANCELLED) {
+                stopped.add(message);
+                runs.add(run.id());
+            }
+        });
+        if (!runs.isEmpty()) {
+            stopped.addAll(questions.carriedInto(List.copyOf(runs)));
+        }
+        return stopped;
     }
 
 
