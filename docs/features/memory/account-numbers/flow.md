@@ -2,56 +2,15 @@
 
 계좌번호를 말한 때부터 저장하고, 다음 일에서 그 계좌를 골라 화면의 칸에 넣을 때까지의 흐름이다.
 
-대조: 2026-12-26 (main d82c58047)
+대조: 2026-12-27 (main adcbf787f)
 
-요구와 결정은 [스펙](spec.md) 이 갖는다. 앞 그림이 지금 동작이고, 뒤의 두 그림은 사용자가 2026-12-27 에 정한 대로 바꿀 흐름이다. 저장과 API(설계의 PR1), 설정의 「내 프로필」 에서 계좌를 보고 더하고 고치고 지우는 카드(PR2), 바로 저장과 이름표 고치기 도구(PR3a-1), 번호 넣기, 바꾸기, 지우기, 보기 카드의 도구와 서버 쪽(PR3a-2), 그 카드와 저장한 줄의 화면(PR3b-1), 말만 한 번호를 저장할지 묻는 카드의 서버 쪽(PR3a-3)을 구현했다. 저장할지 묻는 카드의 화면은 PR3b-2 가 만든다. 그림은 대화에서 시작하는 흐름이다. 도구를 아직 비서에게 주지 않아 대화의 지금 동작은 앞 그림 그대로다.
+요구와 결정은 [스펙](spec.md) 이 갖는다. 첫 그림이 지금 동작이다. 둘째 그림은 사용자가 2026-12-27 에 정한 대로 바꿀 흐름이고, 목록과 번호 보기까지 구현했다. 화면의 칸에 넣기는 [설계](design.md#pr-나눔) 의 PR4 와 PR5 가 만든다. 설정의 「내 프로필」 에서 계좌를 다루는 길은 그림에 없다.
 
 마름모는 판단하는 쪽이다. 파랑 마름모는 서버 규칙, 주황 마름모는 모델, 회색 마름모는 사람이다.
 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서다. 점선 네모는 새로 만들 자리다.
 빨간 선은 서버 규칙이 모델 판단을 덮어쓰는 자리다.
 
 ## 지금 흐름
-
-```mermaid
----
-config:
-  look: handDrawn
----
-flowchart TD
-  say[사용자가 계좌번호를 말하고 기억해 달라고 한다]:::web
-  want{기억할 것인가}:::llm
-  refuse[기억하지 않는다고 답한다]:::hermes
-  shape{계좌번호 모양이 들어 있는가}:::rule
-  reject[저장을 거절한다]:::cp
-  save[기억에 저장한다]:::cp
-  next[다음에 계좌가 필요한 일을 부탁한다]:::web
-  again{사람이 번호를 다시 말한다}:::human
-  type[비서가 받은 번호를 화면의 칸에 적는다]:::hermes
-
-  say --> want
-  want -- "{계좌번호라 남기지 않음}" --> refuse
-  want -- "{제목, 본문, 요약}" --> shape
-  shape -- 예 --> reject --> refuse
-  shape -- "아니오(모양을 놓침)" --> save
-  refuse --> next --> again
-  again -- "메시지에 적은 번호 전체" --> type
-
-  classDef web fill:#dbeafe,stroke:#1d4ed8
-  classDef cp fill:#dcfce7,stroke:#15803d
-  classDef hermes fill:#fef3c7,stroke:#b45309
-  classDef rule fill:#e0e7ff,stroke:#4338ca
-  classDef llm fill:#ffedd5,stroke:#c2410c
-  classDef human fill:#f5f5f4,stroke:#44403c
-  linkStyle 3 stroke:#dc2626,stroke-width:3px
-```
-
-| 단계 | 맡는 층 | 지금 코드 |
-| --- | --- | --- |
-| 기억할지 정하기 | 비서 | `InstructionCatalog.MEMORY` 의 글과 `memory_remember` 의 설명이 계좌번호를 남기지 말라고 한다 |
-| 번호 모양 보기 | Control Plane | `MemorySecrets.present`. 거절 글은 `McpToolService.SECRET_REFUSED` 다 |
-| 칸에 적기 | 비서, 브라우저 서비스 | `browser_page_act` 의 `type`. 번호가 도구 인자에 들어간다 |
-
-## 바꿀 흐름
 
 ### 저장하고 고치기
 
@@ -66,15 +25,15 @@ flowchart TD
   tail{이번 메시지에서 그 네 자리로 끝나는 번호를 하나로 정했는가}:::rule
   said{말만 한 번호를 하나로 정했는가}:::rule
   known{이미 저장했거나 저장하지 않기로 한 번호인가}:::rule
-  blank[번호를 넣는 카드를 띄운다]:::future
-  offer[부탁한 일이 끝나면 저장할지 묻는 카드를 보인다]:::future
+  blank[번호를 넣는 카드를 띄운다]:::web
+  offer[부탁한 일이 끝나면 저장할지 묻는 카드를 보인다]:::web
   input{사람이 카드에 번호를 넣는다}:::human
   yes{사람이 저장을 고른다}:::human
-  store[번호를 암호화해 저장한다]:::future
-  line[저장한 줄을 보인다: 번호 보기, 고치기, 지우기]:::future
-  edit[이름표를 바로 고친다]:::future
+  store[번호를 암호화해 저장한다]:::cp
+  line[저장한 줄을 보인다: 번호 보기, 고치기, 지우기]:::web
+  edit[이름표를 바로 고친다]:::cp
   confirm{사람이 번호 바꾸기나 지우기를 확인한다}:::human
-  apply[번호를 바꾸거나 계좌를 지운다]:::future
+  apply[번호를 바꾸거나 계좌를 지운다]:::cp
   keep[저장한 계좌를 그대로 둔다]:::cp
 
   say --> what
@@ -98,12 +57,21 @@ flowchart TD
 
   classDef web fill:#dbeafe,stroke:#1d4ed8
   classDef cp fill:#dcfce7,stroke:#15803d
-  classDef future fill:#f3f4f6,stroke:#6b7280,stroke-dasharray: 4 3
   classDef rule fill:#e0e7ff,stroke:#4338ca
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
   linkStyle 9,13 stroke:#dc2626,stroke-width:3px
 ```
+
+| 단계 | 맡는 층 | 지금 코드 |
+| --- | --- | --- |
+| 무엇을 부탁했는지 가르기 | 비서 | `InstructionCatalog.MEMORY` 의 `account` 부분과 `account_save`, `account_card` 의 설명 |
+| 이번 메시지에서 번호 꺼내기 | Control Plane | `TypedAccountNumber` |
+| 카드 띄우기와 답 받기 | Control Plane, 화면 | `AccountCardAnswers`, `AccountCardAsks`, `account-card.tsx`, `ask-save-account.tsx` |
+| 암호화해 저장하기 | Control Plane | `BankAccounts` |
+| 기억에 남기려 한 계좌번호 돌려보내기 | Control Plane | `MemorySecrets`, `SecretRefusals` |
+
+## 바꿀 흐름
 
 ### 골라서 쓰기
 
@@ -114,13 +82,13 @@ config:
 ---
 flowchart TD
   task[사용자가 계좌가 필요한 일을 부탁한다]:::web
-  list[저장한 계좌를 뒤 네 자리까지 읽는다]:::future
+  list[저장한 계좌를 뒤 네 자리까지 읽는다]:::cp
   which{어느 계좌인가}:::llm
   pick{사람이 계좌를 고른다}:::human
   use{번호를 어디에 쓰는가}:::llm
-  show[번호 보기 카드를 띄운다]:::future
+  show[번호 보기 카드를 띄운다]:::web
   look{사람이 번호 보기를 누른다}:::human
-  reveal[화면이 서버에서 번호를 받아 보인다]:::future
+  reveal[화면이 서버에서 번호를 받아 보인다]:::web
   first{이 계좌를 이 사이트에 넣기로 허락한 적이 있는가}:::rule
   allow{사람이 이 사이트에 넣기를 허락한다}:::human
   fill[서버가 번호를 칸에 넣고 한 줄로 알린다]:::future

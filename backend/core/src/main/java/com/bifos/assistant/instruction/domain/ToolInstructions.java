@@ -34,8 +34,8 @@ public final class ToolInstructions {
             "memory_search")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
             "memory_read", "query", "kinds", "id", "nextCursor", "cursor")),
-        Map.entry(McpToolName.MEMORY_REMEMBER, tool("tool-memory-remember", "도구: 기억 남기기",
-            "knowledge_write", "task_knowledge_write", "user_profile_update", "memory_read", "memory_search", "memory_set_kinds", "content",
+        Map.entry(McpToolName.MEMORY_REMEMBER, tool(2, "tool-memory-remember", "도구: 기억 남기기",
+            "account_save", "knowledge_write", "task_knowledge_write", "user_profile_update", "memory_read", "memory_search", "memory_set_kinds", "content",
             "summary", "collection", "memory_id", "kinds", "replaces", "saved", "status", "similar_found", "profile_field", "kinds_updated",
             "already_saved", "unknown")),
         Map.entry(McpToolName.MEMORY_FORGET, tool("tool-memory-forget", "도구: 기억 지우기",
@@ -66,6 +66,11 @@ public final class ToolInstructions {
 
 
     private static InstructionDeclaration tool(String key, String title, String... names) {
-        return new InstructionDeclaration(new InstructionId(key, 1), title, Set.of(), Set.of(), Set.of(names));
+        return tool(1, key, title, names);
+    }
+
+
+    private static InstructionDeclaration tool(int contract, String key, String title, String... names) {
+        return new InstructionDeclaration(new InstructionId(key, contract), title, Set.of(), Set.of(), Set.of(names));
     }
 }

@@ -1045,17 +1045,17 @@
   },
   "rejected: agent_list 1": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n인자에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 1": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. agent_code\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 2": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. task\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 3": {
@@ -1065,17 +1065,17 @@
   },
   "rejected: agent_delegate 4": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\ntask 칸은 필수입니다. 값을 채워 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 5": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nagent_code 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 6": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n인자에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 7": {
@@ -1085,12 +1085,12 @@
   },
   "rejected: agent_delegate 8": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwith_user_message 칸은 참 또는 거짓이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 9": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\ntitle 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 10": {
@@ -1100,102 +1100,102 @@
   },
   "rejected: agent_delegate_steps 1": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. steps\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 2": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps 칸은 항목 수가 허용 범위를 벗어났습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 3": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps 칸은 목록이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 4": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0] 칸은 객체여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 5": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. steps[0].name\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 6": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0] 에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 7": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].summary 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 8": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].purchase_scope 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 9": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].purchase_scope 칸은 도구 설명에 나온 값 중 하나여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 10": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].replaces 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 11": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].after 칸은 목록이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 12": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].after[0] 칸은 같은 요청의 단계 키(문자열) 또는 하위 작업 번호(정수)여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 13": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nquestions 칸은 목록이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 14": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 15": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\ntitle 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 16": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwith_user_message 칸은 참 또는 거짓이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 17": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps 칸은 항목 수가 허용 범위를 벗어났습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 18": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\npreview 칸은 참 또는 거짓이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 19": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\npreview 칸은 참 또는 거짓이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 20": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].summary 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 21": {
@@ -1210,52 +1210,52 @@
   },
   "rejected: agent_delegate_steps 23": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].agent_code 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 24": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].purchase_scope 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 25": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps 칸은 항목 수가 허용 범위를 벗어났습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 26": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nplan_only 칸은 참 또는 거짓이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 27": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nknown[0] 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 28": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. questions[0].label\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 29": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nquestions 칸은 목록이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 30": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n인자에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_status 1": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n인자에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_status 2": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nexecution_id 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_status 3": {
@@ -1275,12 +1275,12 @@
   },
   "rejected: agent_status 6": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwait_seconds 칸은 숫자가 허용 범위를 벗어났습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_status 7": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nexecution_id 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 1": {
@@ -1295,72 +1295,72 @@
   },
   "rejected: agent_stop 3": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nexecution_id 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 4": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsubtask_id 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 5": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 6": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 7": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 8": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n인자에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 1": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. work_id\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 2": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n빠진 칸입니다. answers\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 3": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nanswers 칸은 항목 수가 허용 범위를 벗어났습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 4": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nanswers 칸은 필수입니다. 값을 채워 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 5": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nanswers[0] 칸은 목록이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 6": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nanswers[0][0] 칸은 문자열이어야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 7": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 8": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\n인자에 없는 칸입니다. x\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   }
 }
