@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
@@ -166,7 +168,7 @@ export function ProductOfferCard({
               href={snapshot.compare_url}
               target="_blank"
               rel="noreferrer noopener"
-              className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
+              className={cn(LINK_CLASS, "inline-flex min-h-11 items-center")}
               data-testid="product-offer-compare"
             >
               가격비교 보기
@@ -212,7 +214,7 @@ export function ProductOfferCard({
               href={other.url}
               target="_blank"
               rel="noreferrer noopener"
-              className="touch-area min-w-0 underline underline-offset-2"
+              className={cn(LINK_CLASS, "touch-area min-w-0")}
             >
               <span className="block break-words">{other.store}</span>
             </a>
@@ -342,7 +344,7 @@ function SellerRow({
           href={seller.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="touch-area min-w-0 text-sm underline underline-offset-2"
+          className={cn(LINK_CLASS, "touch-area min-w-0 text-sm")}
         >
           <span className="block break-words">{seller.store}</span>
         </a>

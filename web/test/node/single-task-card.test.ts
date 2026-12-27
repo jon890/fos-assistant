@@ -115,6 +115,19 @@ test("카드는 상태마다 정한 글과 그 상태의 단추만 보인다", (
   }
 });
 
+test("끝난 카드는 초록, 확인이 필요한 카드는 노란 알약이고 나머지 상태와 일부만 끝난 카드는 글자다", () => {
+  const pill = (state: TaskCard["state"], extra: Partial<TaskCard> = {}) => {
+    const { html } = draw(state, extra);
+    const [tag] = /<span[^>]*data-testid="task-card-state"[^>]*>/.exec(html)!;
+    return /data-variant="([^"]*)"/.exec(tag)?.[1];
+  };
+  assert.equal(pill("SUCCEEDED"), "success");
+  assert.equal(pill("NEEDS_ACTION"), "warning");
+  assert.equal(pill("SUCCEEDED", { ...WORK, partial: true }), undefined);
+  for (const state of ["RUNNING", "FAILED", "STOPPED", "TIMED_OUT"] as const)
+    assert.equal(pill(state), undefined, state);
+});
+
 test("카드 머리는 작업 이름이고 없으면 에이전트 이름이며, 지난 시간은 끝나지 않은 카드에만 있다", () => {
   assert.equal(draw("RUNNING").name, "쇼핑 담당에게 맡긴 일");
   const named = draw("RUNNING", { title: "두유 주문" });

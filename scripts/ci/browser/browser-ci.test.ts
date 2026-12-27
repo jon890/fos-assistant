@@ -11,7 +11,18 @@ import {
   publicError,
   HANDLING,
   publishFailures,
+  requireMainFullCheck,
 } from "./browser-ci.mjs";
+
+test("실패 이슈는 main 의 정기 실행과 수동 실행에서만 등록한다", () => {
+  const check = (GITHUB_EVENT_NAME: string, GITHUB_REF = "refs/heads/main") =>
+    requireMainFullCheck({ GITHUB_EVENT_NAME, GITHUB_REF });
+  check("schedule");
+  check("workflow_dispatch");
+  assert.throws(() => check("push"));
+  assert.throws(() => check("pull_request"));
+  assert.throws(() => check("workflow_dispatch", "refs/heads/other"));
+});
 
 test("실패한 job 만 재실행하면 이전 성공과 최신 재실행 결과로 판정한다", () => {
   const previous = Array.from({ length: 4 }, (_, index) => ({

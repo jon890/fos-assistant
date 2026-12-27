@@ -108,7 +108,7 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
         listing.put("differentOrder", true);
 
         assertThat(candidates.receive(caller, listing)).contains("새 카드를 만들지 않았다", "orderCheckId");
-        assertThat(asksDoubt()).containsEntry("isError", false);
+        assertThat(asksDoubt().error()).isFalse();
         assertThat(candidates.receive(caller, listing)).contains("새 카드를 만들지 않았다");
         assertThat(clicks).hasValue(1);
     }
@@ -282,7 +282,7 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     @DisplayName("이번 주문인지 묻는 동안에는 시간 제한이 결제를 닫지 않고, 늦게 다른 주문이라고 골라도 새 카드를 승인한 뒤 한 번 결제한다")
     void lateAnswerStillPays() {
         doubtful(line("one", 18900L));
-        assertThat(asksDoubt()).containsEntry("isError", false);
+        assertThat(asksDoubt().error()).isFalse();
         clock.advance(Duration.ofMinutes(12));
         limits.closeOverdue(clock.instant());
         assertThat(flow().phase()).as("답을 기다리는 동안").isEqualTo(PaymentPhase.REAPPROVING);

@@ -22,6 +22,7 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.feedback.application.ReactionLedger;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
+import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.proactive.check.application.dto.CheckReadiness;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.application.dto.CheckStatusView;
@@ -60,6 +61,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ProactiveCheckService {
 
+    private final InstructionSets instructions;
     private final AgentService agents;
     private final ProactiveCheckReadiness readiness;
     private final CheckConversations checkConversations;
@@ -136,7 +138,7 @@ public class ProactiveCheckService {
     private void wake(CurrentUser user, String agentCode, CheckTrigger trigger, boolean evaluation, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.check(agent));
-        open(user, agent, new WakeCheck(user, agent.id(), trigger, deps()), evaluation, beforeRun);
+        open(user, agent, new WakeCheck(instructions.current(), user, agent.id(), trigger, deps()), evaluation, beforeRun);
     }
 
 
@@ -150,7 +152,7 @@ public class ProactiveCheckService {
         CurrentUser user, String agentCode, EventBatch batch, Consumer<ProactiveCheck> beforeRun) {
         Agent agent = agents.requireStartable(user, agentCode);
         requireReady(readiness.checkEvent());
-        open(user, agent, new EventCheck(user, agent.id(), batch, deps()), false, beforeRun);
+        open(user, agent, new EventCheck(instructions.current(), user, agent.id(), batch, deps()), false, beforeRun);
     }
 
 

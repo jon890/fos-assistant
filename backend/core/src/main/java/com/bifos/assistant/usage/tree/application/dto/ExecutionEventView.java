@@ -25,6 +25,9 @@ import java.time.Instant;
  *
  * <p>{@code blocked} 는 Control Plane 이 막아 실행하지 않은 도구의 완료 줄이면 참이다. 오류 종류는 관리자에게만 보내지만 막혔다는 사실은
  * 작업 과정이 실패와 나눠 그리도록 누구에게나 보낸다. 막은 까닭은 담지 않는다.
+ *
+ * <p>{@code shownDetail} 은 작업 과정 줄에 붙여도 되는 덧붙임(검색어, 읽은 사이트 이름 등)이다. 역할과 상관없이 {@link ToolDetailPolicy#shown} 이
+ * 고르고 가린 값이라 관리자에게도 명령 원문이 들어가지 않는다.
  */
 public record ExecutionEventView(
     int sequence,
@@ -46,7 +49,8 @@ public record ExecutionEventView(
     String errorSummary,
     String toolCallId,
     String calledToolName,
-    boolean blocked) {
+    boolean blocked,
+    String shownDetail) {
 
     /**
      * 사건 한 줄을 보는 사람에게 맞춰 옮긴다.
@@ -77,7 +81,8 @@ public record ExecutionEventView(
     public static ExecutionEventView from(
         ExecutionEvent event, CurrentUser viewer, SubagentUsageMark subagentUsageStatus, ConnectorToolName connector,
         String delegatedAgentName) {
-        boolean hidden = event.eventType().isTool() && !ToolDetailPolicy.visibleTo(viewer, event.toolName(), event.eventType() == ExecutionEventType.TOOL_COMPLETED);
+        boolean tool = event.eventType().isTool();
+        boolean completed = event.eventType() == ExecutionEventType.TOOL_COMPLETED;
         boolean internal = InternalValuePolicy.visibleTo(viewer);
         return new ExecutionEventView(
             event.sequence(),
@@ -87,7 +92,7 @@ public record ExecutionEventView(
             event.hermesSessionId(),
             event.durationMs(),
             event.failed(),
-            hidden ? null : event.detail(),
+            tool ? ToolDetailPolicy.detailFor(viewer, event.toolName(), event.detail(), completed) : event.detail(),
             internal ? event.model() : null,
             internal ? event.inputTokens() : null,
             internal ? event.outputTokens() : null,
@@ -99,6 +104,7 @@ public record ExecutionEventView(
             internal ? event.errorSummary() : null,
             event.toolCallId(),
             event.calledToolName(),
-            event.blockedTool());
+            event.blockedTool(),
+            tool ? ToolDetailPolicy.shown(event.toolName(), event.detail(), completed) : null);
     }
 }

@@ -1,67 +1,75 @@
-package com.bifos.assistant.mcp.presentation;
+package com.bifos.assistant.mcp.tool.ask.application.dto;
 
-import static com.bifos.assistant.mcp.presentation.McpRpc.INVALID_ARGUMENTS;
-import static com.bifos.assistant.mcp.presentation.McpRpc.invalidParams;
-import static com.bifos.assistant.mcp.presentation.McpRpc.response;
-
-import com.bifos.assistant.mcp.application.McpAskTool;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.AskSave;
 import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * {@code ask_user} 의 인자 모양을 확인하고 {@link McpAskTool} 로 넘긴다. 모르는 키나 틀린 타입은 JSON-RPC 인자 오류다. 빠진 {@code why},
- * {@code recommended}, {@code reason} 과 상한은 도구가 고칠 칸을 적어 거절한다(docs/features/agent/delegated-ask/design.md 의 「질문 올리기」).
+ * {@code ask_user} 의 인자다. 모르는 칸이나 틀린 타입은 인자 오류다. 빠진 {@code why}, {@code recommended}, {@code reason} 과 상한은 도구가 고칠 칸을 적어
+ * 거절해야 해서 인자 전체를 받는다(docs/features/agent/delegated-ask/design.md 의 「질문 올리기」).
  */
-@Component
-@RequiredArgsConstructor
-public class McpAskCalls {
-
+@ToolBody
+public record AskUserArguments(JsonNode body) {
     /** 받는 질문과 선택지 수의 겉 상한이다. 카드 상한을 넘는 목록은 도구가 고칠 칸으로 답하도록 여기서는 넉넉히 받는다. */
     private static final int LIST_PARSE_MAX = 20;
     private static final Set<String> ASK_FIELDS = Set.of("questions");
     private static final Set<String> QUESTION_FIELDS = Set.of("header", "text", "why", "multiple", "options", "reason", "orderCheckId");
     private static final Set<String> OPTION_FIELDS = Set.of("label", "description", "emoji", "recommended", "save");
     private static final Set<String> SAVE_FIELDS = Set.of("title", "content", "collection");
-    private final McpAskTool tool;
 
 
-    Map<String, Object> ask(McpCaller caller, JsonNode id, JsonNode arguments) {
-        JsonNode questions = arguments.get("questions");
-        if (!ASK_FIELDS.containsAll(arguments.propertyNames()) || questions == null || !questions.isArray()
+    /** @throws McpArgumentsRejected 질문 카드로 읽을 수 없는 모양일 때 */
+    public AskContent content() {
+        JsonNode questions = body.get("questions");
+        if (!ASK_FIELDS.containsAll(body.propertyNames()) || questions == null || !questions.isArray()
             || questions.size() > LIST_PARSE_MAX) {
-            return invalidParams(id, INVALID_ARGUMENTS);
+            throw new McpArgumentsRejected();
         }
         List<AskContent.Question> parsed = new ArrayList<>();
         List<AskSave> saves = new ArrayList<>();
-        List<OrderDoubt> doubts = new ArrayList<>();
         for (JsonNode question : questions) {
-            Optional<AskContent.Question> value = questionOf(question);
-            if (value.isEmpty()) {
-                return invalidParams(id, INVALID_ARGUMENTS);
-            }
+            AskContent.Question value = questionOf(question).orElseThrow(McpArgumentsRejected::new);
             collectSaves(question, parsed.size(), saves);
-            String check = blankToNull(textOrNull(question, "orderCheckId"));
+            parsed.add(value);
+        }
+        return AskContent.of(parsed, saves);
+    }
+
+
+    /**
+     * 내역의 주문이 이번 주문인지 묻는 질문들이다. {@link #content()} 로 모양을 확인한 뒤에 부른다.
+     *
+     * @throws McpArgumentsRejected 확인 번호가 번호 꼴이 아닐 때
+     */
+    public List<OrderDoubt> doubts() {
+        List<OrderDoubt> doubts = new ArrayList<>();
+        JsonNode questions = body.path("questions");
+        for (int at = 0; at < questions.size(); at++) {
+            String check = blankToNull(textOrNull(questions.get(at), "orderCheckId"));
             if (check != null) {
                 try {
-                    doubts.add(OrderDoubt.asked(parsed.size(), UUID.fromString(check)));
+                    doubts.add(OrderDoubt.asked(at, UUID.fromString(check)));
                 } catch (IllegalArgumentException ex) {
-                    return invalidParams(id, INVALID_ARGUMENTS);
+                    throw new McpArgumentsRejected();
                 }
             }
-            parsed.add(value.get());
         }
-        return response(id, tool.ask(caller, AskContent.of(parsed, saves), doubts));
+        return doubts;
+    }
+
+
+    /** 사람에게 묻는 글과 저장할 내용을 로그에 남기지 않는다. */
+    @Override
+    public String toString() {
+        return "AskUserArguments[]";
     }
 
 

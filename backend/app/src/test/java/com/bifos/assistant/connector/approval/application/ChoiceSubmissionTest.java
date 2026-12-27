@@ -1,8 +1,9 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
-import com.bifos.assistant.mcp.application.McpAskTool;
-import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.ask.application.dto.AskUserArguments;
+import com.bifos.assistant.mcp.tool.ask.application.service.McpAskTool;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
@@ -137,6 +138,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 실제 카드와 결제 저장소를 쓰고, 격리한 브라우저 대역에 도착한 클릭만 센다. */
@@ -1860,7 +1862,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     /** 비서가 이번 주문인지 묻고 사용자가 카드에서 고른다. 답을 받은 새 실행이 이어 간다. */
     void picksDoubt(OrderDoubt.Answer answer) {
-        assertThat(asksDoubt()).containsEntry("isError", false);
+        assertThat(asksDoubt().error()).isFalse();
         answersDoubt(answer);
     }
 
@@ -1872,14 +1874,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 받은 번호로 이번 주문인지 묻는다. */
-    Map<String, Object> asksDoubt() {
+    McpToolResult asksDoubt() {
         return asksDoubt(submissions.doubtfulOrders(caller).orElseThrow().checkId());
     }
 
 
-    Map<String, Object> asksDoubt(UUID checkId) {
-        var question = new AskContent.Question(null, "이번 주문인가요?", "비슷한 주문이 있어요", false, List.of(), null);
-        return askTool.ask(new McpCaller(user, caller, new McpCallContext(session, session, "call-ask")), AskContent.of(List.of(question)), List.of(OrderDoubt.asked(0, checkId)));
+    McpToolResult asksDoubt(UUID checkId) {
+        var body = JsonMapper.builder().build().valueToTree(Map.of("questions", List.of(Map.of("text", "이번 주문인가요?", "why", "비슷한 주문이 있어요", "orderCheckId", checkId.toString()))));
+        return askTool.call(new McpCaller(user, caller, new McpCallContext(session, session, "call-ask")), new AskUserArguments(body));
     }
 
 
