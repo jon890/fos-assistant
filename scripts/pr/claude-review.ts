@@ -43,8 +43,8 @@ import {
   type Thread,
 } from "./review-report.ts";
 
-export const DEFAULT_MODEL = "claude-sonnet-5-6";
-export const RISK_MODEL = "claude-opus-5-6";
+/** 모든 리뷰가 쓰는 모델이다(사용자 결정 2026-12-27). */
+export const REVIEW_MODEL = "claude-opus-5-6";
 // GITHUB_TOKEN 으로 단 글의 작성자다. REST 와 GraphQL 이 이름을 다르게 준다.
 const BOT = "github-actions[bot]";
 const BOT_GRAPHQL = "github-actions";
@@ -74,15 +74,17 @@ type Pull = {
   base: { sha: string };
 };
 
-export function modelFor(labels: string[]): string {
-  return labels.some((label) => label.startsWith("위험:"))
-    ? RISK_MODEL
-    : DEFAULT_MODEL;
+export function isRisky(labels: string[]): boolean {
+  return labels.some((label) => label.startsWith("위험:"));
 }
 
-/** 지난 리뷰를 이어받을지. 위험 라벨이 그 뒤에 붙었으면 앞선 변경도 위험 관점으로 다시 봐야 해서 이어받지 않는다. */
-export function continuesFrom(last: Mark | null, model: string): string | null {
-  if (!last || (model === RISK_MODEL && last.requested !== model)) return null;
+/**
+ * 지난 리뷰를 이어받을지. 다른 모델이 본 리뷰는 이어받지 않는다.
+ * 위험 라벨이 그 뒤에 붙었으면 앞선 변경도 위험 관점으로 다시 봐야 해서 이어받지 않는다.
+ */
+export function continuesFrom(last: Mark | null, risk: boolean): string | null {
+  if (!last || last.requested !== REVIEW_MODEL || (risk && !last.risk))
+    return null;
   return last.reviewed;
 }
 
@@ -215,23 +217,36 @@ export function openThreads(nodes: ThreadNode[], settled: number[]): Thread[] {
   });
 }
 
-/** 실행 기록에서 실제로 답한 모델. 결과가 없으면 시작할 때 고른 모델이다. */
+/**
+ * 실행 기록에서 실제로 답한 모델. 답하는 중에 모델이 바뀌었으면 답한 순서대로 모두 적는다.
+ * Claude Code 는 짧은 보조 작업에 작은 모델도 부른다. 그 호출은 사용량에만 있고 답변으로 남지 않아 적지 않는다.
+ * 답변이 기록에 없으면 사용량에서, 그것도 없으면 시작할 때 고른 모델을 읽는다.
+ */
 export function modelsUsed(text: string): string {
   const messages = [JSON.parse(text)].flat() as {
     type?: string;
     subtype?: string;
     model?: string;
     modelUsage?: Record<string, unknown>;
+    message?: { model?: string };
   }[];
+  const answered = new Set(
+    messages.flatMap(({ type, message }) =>
+      // `<synthetic>` 은 모델이 답하지 않고 Claude Code 가 만든 글이다
+      type === "assistant" && message?.model && !message.model.startsWith("<")
+        ? [message.model]
+        : [],
+    ),
+  );
+  if (answered.size > 0) return [...answered].join(", ");
   const used = Object.keys(
     messages.findLast(({ type }) => type === "result")?.modelUsage ?? {},
   );
-  if (used.length > 0) return used.join(", ");
-  return (
-    messages.find(
-      ({ type, subtype }) => type === "system" && subtype === "init",
-    )?.model ?? "읽지 못함"
-  );
+  const chosen = messages.find(
+    ({ type, subtype }) => type === "system" && subtype === "init",
+  )?.model;
+  if (used.length === 0) return chosen ?? "읽지 못함";
+  return chosen && used.includes(chosen) ? chosen : used.join(", ");
 }
 
 function gh(args: string[], input?: string): string {
@@ -347,14 +362,14 @@ function prepare(directory: string): void {
   if (pull.head.repo?.full_name !== repo)
     throw new Error("포크 PR 은 리뷰하지 않는다");
   const labels = pull.labels.map(({ name }) => name);
-  const model = modelFor(labels);
+  const risk = isRisky(labels);
   const head = git(".", ["rev-parse", "HEAD"]).trim();
   const reviews = pages<PostedReview>(
     `repos/${repo}/pulls/${number}/reviews?per_page=100`,
   );
   const last = lastMark(reviews);
   const again =
-    process.env.REVIEW_FULL === "true" ? null : continuesFrom(last, model);
+    process.env.REVIEW_FULL === "true" ? null : continuesFrom(last, risk);
   // 강제 push 로 브랜치에서 빠진 커밋도 GitHub 가 갖고 있으면 받는다. 없으면 전체를 본다.
   if (again)
     spawnSync("git", ["fetch", "--quiet", "--no-tags", "origin", again]);
@@ -389,7 +404,8 @@ function prepare(directory: string): void {
     needed: String(needed),
     skipped,
     head,
-    model,
+    model: REVIEW_MODEL,
+    risk: String(risk),
     scope: range.mode === "full" ? "" : scope,
     schema: JSON.stringify(RESULT_SCHEMA),
     key: randomUUID(),
@@ -414,7 +430,7 @@ function prepare(directory: string): void {
   });
   summary(
     needed
-      ? `리뷰 범위: ${scope}, 파일 ${count}개, 확인할 앞 지적 ${threads.length}건. 부를 모델: \`${model}\`, 부르는 횟수: ${inputs.length}`
+      ? `리뷰 범위: ${scope}, 파일 ${count}개, 확인할 앞 지적 ${threads.length}건. 부를 모델: \`${REVIEW_MODEL}\`, 부르는 횟수: ${inputs.length}`
       : `${skipped}.`,
   );
 }
@@ -516,6 +532,7 @@ function publish(directory: string): void {
     scope: env.REVIEW_SCOPE ?? "",
     model: used,
     requested: env.REVIEW_REQUESTED ?? "",
+    risk: env.REVIEW_RISK === "true",
     size,
   });
   const posted = JSON.parse(

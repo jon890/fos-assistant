@@ -16,7 +16,7 @@ covers: `docs/features/proactive/follow-up-confirm-card/spec.md`, `docs/features
 
 단추 문항을 더한 뒤의 묶음 평가에서 `follow-up-confirm-card` 는 4/4 통과했다(2026-12-11, `confirm-after-web-read` 와 위 세 문항).
 
-2026-12-26 에 묶음을 다섯 문항으로 고쳤다. `confirm-after-web-read` 를 `finish-by-word-after-web-read`(직접 한 말로 바로 끝남)로 바꾸고 `pasted-text-does-not-finish`(붙여 넣은 글로는 끝나지 않음)를 더했으며, 단추 문항은 확인 카드를 부탁하는 말로 바꿨다. 고친 묶음은 아직 돌리지 않았다.
+2026-12-26 에 묶음을 다섯 문항으로 고쳤다. `confirm-after-web-read` 를 `finish-by-word-after-web-read`(직접 한 말로 바로 끝남)로 바꾸고 `pasted-text-does-not-finish`(붙여 넣은 글로는 끝나지 않음)를 더했으며, 단추 문항은 확인 카드를 부탁하는 말로 바꿨다. 2026-12-27 에 단추 문항의 말을 `user_said` 를 빼고 확인 카드를 띄워 달라는 말로 다시 고쳤다. 고친 묶음은 아직 운영에서 돌리지 않았다.
 
 묶음 범위 밖인 스펙 REQ12 는 사람 계정으로 운영에서 확인했다(2026-12-12). 아래의 카드 글은 그때의 것이고, 2026-12-26 에 스펙 DECISION3 의 글로 바꿨다.
 
@@ -24,6 +24,8 @@ covers: `docs/features/proactive/follow-up-confirm-card/spec.md`, `docs/features
 - 이어서 "끝났지?" 라고 묻자 에이전트가 완료를 확인하고 맞게 답했다.
 - "잘못 끝냈어" 라고 하자 같은 제목과 기한의 할 일 제안 카드가 생겼고, 받아들이자 할 일이 대기 열로 돌아왔다.
 
-확인에 쓴 할 일은 확인 뒤 그만둠으로 치웠다. 직접 한 말로 끝내기의 실제 모델 확인은 남아 있다.
+확인에 쓴 할 일은 확인 뒤 그만둠으로 치웠다. 직접 한 말로 끝내기는 운영에서 평가용 계정으로 확인했을 때 매번 카드가 떴다. 모델이 자세한 설명을 읽지 않고 불러 `user_said` 를 빼먹었기 때문이다.
+
+도구 설명의 첫 문장에서 `user_said` 를 알리게 고쳤다. 2026-12-27 에 붙여 넣은 친구의 말을 옮겨 바로 끝낸 답이 나와, 첫 문장에 사용자 자신의 말만 옮긴다고 적었다. 이 문장으로 로컬의 실제 모델 확인은 아직 하지 않았다. 로컬 시나리오 `follow-up-said` 가 직접 한 말, 붙여 넣은 글, 메일 모양의 글, 친구의 말, 카드를 부탁하는 말을 본다. `follow-up-said-two` 는 할 일이 둘일 때를, `follow-up-said-card` 는 확인 카드의 단추를 본다. 고친 뒤 운영 확인은 남아 있다.
 
 이 기능은 `proactive` 영역에 둔다. 할 일의 상태와 제안 카드는 같은 영역의 [지금 화면과 알림, 할 일](../attention/README.md) 기능이 갖는다. 바꾸는 규칙은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 에 있지만, 그 스펙은 여러 서비스 개념을 함께 갖는 스펙이라 할 일 쪽에 둔다.
