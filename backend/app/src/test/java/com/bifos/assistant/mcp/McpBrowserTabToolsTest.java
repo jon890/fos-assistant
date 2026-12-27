@@ -181,7 +181,7 @@ class McpBrowserTabToolsTest {
     /** 구매를 시작하는 곳이 링크인 상품 화면이다. 둘째는 페이지의 동작이 함께 도는 링크다. */
     private static final String PURCHASE_LINKS = page("https://shop.example.com/product", """
         {"ref":"e1","kind":"link","effect":"link:test","label":"구매하기","href":"https://shop.example.com/order?item=1","free_click":true},
-        {"ref":"e2","kind":"link","effect":"link:test","label":"바로구매","href":"https://shop.example.com/order?item=1"}""");
+        {"ref":"e2","kind":"link","effect":"blocked","label":"바로구매","href":"https://shop.example.com/order?item=1","free_click":true}""");
     private static final String NOT_LOGIN = "{\"login\": false}";
     /** 로그인 제공자의 OAuth 승인 요청 주소로 가는 링크가 있는 화면이다. */
     private static final String OAUTH_LINK = """
@@ -737,6 +737,50 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("purchase_page", "browser_page_act");
 
         assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("본인 인증 화면의 링크는 구매라고 적어도 판단하지 않고, 구매가 아니라고 적었을 때와 똑같이 본인 인증 넘기기로 안내한다")
+    void handsIdentityScreenEvenWhenLinkIsMarkedPurchase() throws Exception {
+        List<LoginJudgeRun> asked = purchaseLinks(PRESSABLE);
+        cdp.pageRead = PURCHASE_LINKS.replace("\"elements\":[", "\"authentication_required\":true,\"elements\":[");
+        readBeforeAction();
+
+        String marked = text(call("browser_page_click", click("e1").put("purchase_button", true)));
+
+        assertThat(marked).contains("identity_handoff_required").isEqualTo(text(call("browser_page_click", click("e1"))));
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("넘긴 주문서의 결제가 정리되지 않았으면 구매 링크를 판단하지 않고 열지 않는다")
+    void refusesPurchaseLinkBeforeJudgingWhenSheetWasHanded() throws Exception {
+        answeredSheet(PaymentPhase.CHECKING);
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = PURCHASE_LINKS;
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("purchase_already_handed");
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작하지 않은 실행에서 바로 주문될 수 있는 구매 링크는 열지 않고 구매 카드도 안내하지 않는다")
+    void refusesUnattendedPurchaseLink() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = PURCHASE_LINKS;
+        readBeforeAction();
+        judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+
+        assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("purchase_unattended").doesNotContain("purchase_candidates");
+
         assertThat(service.acts).isEmpty();
     }
 

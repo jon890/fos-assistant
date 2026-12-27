@@ -142,8 +142,7 @@ public class McpBrowserClicks {
                 }
                 if (root == null && !codeClick && seen.read().authenticationRequired()) {
                     // 로그인도 결제도 아닌 본인 인증 화면은 일반 본인 인증 넘기기로 보낸다(화면 넘기기와 같은 판정)
-                    toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
-                    return McpBrowserActPlan.identityRequired();
+                    return identityRequired(caller, seen);
                 }
                 // 누르기 직전의 화면을 작업 주소로 기억한다. 누른 뒤 로그인 화면으로 넘어가도 로그인이 끝나면 이 화면으로 돌아간다
                 workPages.visit(caller.browserKey(), target, seen.documentUrl());
@@ -177,7 +176,10 @@ public class McpBrowserClicks {
         if (purchase.restrictFreeClick(caller, seen.tabId(), seen.documentUrl())) {
             return Optional.of(purchasePage());
         }
-        return seen.read().element(ref).filter(element -> !("link".equals(element.get("kind")) && Boolean.TRUE.equals(element.get("free_click"))))
+        if (seen.read().authenticationRequired() && !seen.read().codeClickable(List.of(ref))) {
+            return Optional.of(identityRequired(caller, seen));
+        }
+        return seen.read().element(ref).filter(element -> !byAddress(element))
             .map(element -> result(caller, new PageClick(Boolean.TRUE.equals(element.get("human_only")) ? PageClick.Status.HUMAN_ONLY
                 : PageClick.Status.WRITE_REQUIRED, ""), seen.tabId(), replies, null, false, false, false));
     }
@@ -194,6 +196,19 @@ public class McpBrowserClicks {
         workPages.visit(caller.browserKey(), seen.tabId(), seen.documentUrl());
         PageClick click = acts.click(caller.browserKey(), view, ref, LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)));
         return result(caller, click, seen.tabId(), replies, null, oauth.get(), false, false);
+    }
+
+
+    /** 누르지 않고 주소로만 열 수 있는 링크인가. 클릭 처리가 붙은 링크는 {@code free_click} 이어도 화면 읽기가 효과를 막음으로 준다. */
+    private static boolean byAddress(Map<String, Object> element) {
+        return "link".equals(element.get("kind")) && Boolean.TRUE.equals(element.get("free_click"))
+            && element.get("effect") instanceof String effect && effect.startsWith("link:");
+    }
+
+
+    private Map<String, Object> identityRequired(McpCaller caller, ScreenRead seen) {
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), McpBrowserActPlan.identityRule(caller, seen.read()));
+        return McpBrowserActPlan.identityRequired();
     }
 
 
