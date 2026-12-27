@@ -160,7 +160,7 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
       await expect(items.first()).toBeVisible();
       await expectReadable(page, await items.all());
       // 뒤의 조건이 입력창을 쓰게 메뉴를 닫는다.
-      await page.getByTestId("reply-menu-backdrop").click();
+      await page.keyboard.press("Escape");
       await expect(items).toHaveCount(0);
     }
   });
