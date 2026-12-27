@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.library.application;
+package com.bifos.assistant.skill.library.application.service;
 
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.library.infra.PreviousSkillStore;
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 /** 이전 버전의 보관과 시각 조회가 실패해도 이미 끝난 게시와 원문 읽기를 유지한다. */
 @Component
 @RequiredArgsConstructor
-@Slf4j(topic = "com.bifos.assistant.skill.library.application.SkillService")
+@Slf4j(topic = "com.bifos.assistant.skill.library.application.service.SkillService")
 class PreviousSkillVersions {
 
     private final PreviousSkillStore store;
