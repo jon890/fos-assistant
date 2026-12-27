@@ -496,6 +496,20 @@ class LoginFillTest {
     }
 
 
+    @Test
+    @DisplayName("판단이 고른 자리의 계정이 바뀌었으면 저장한 아이디가 화면의 다른 자리에 남아 있어도 넣지 않는다")
+    void refusesWhenAccountRemainsElsewhere() {
+        elements = credentials().subList(1, 3);
+        texts = List.of(text(USER, false));
+        LoginEntry entry = shown("{\"login\":true,\"stage\":\"credentials\",\"passwordField\":1,\"submit\":2,\"signedOutAccount\":0}");
+        texts = List.of(text("other@example.com", false), text(USER, false));
+
+        assertThat(fill.fill(entry, password(), USER.getBytes(StandardCharsets.UTF_8)).orElseThrow().submitted()).isFalse();
+
+        assertThat(service.requests(BrowserLoginLink.Action.FILL)).isEmpty();
+    }
+
+
     private static LoginValues password() {
         return new LoginValues(Map.of("password", SECRET.getBytes(StandardCharsets.UTF_8)));
     }

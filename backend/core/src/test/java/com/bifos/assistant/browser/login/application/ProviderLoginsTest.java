@@ -3688,6 +3688,24 @@ class ProviderLoginsTest {
     }
 
 
+    @Test
+    @DisplayName("다른 사이트에 로그인하는 제공자에 직접 들어간 화면이 비밀번호만 물으면, 판단이 로그인 화면이라고 답하고 계정이 같아도 저장한 값을 풀지 않고 카드로 묻는다")
+    void directProviderScreenIsNotFilled() {
+        when(saved.available()).thenReturn(true);
+        when(saved.usedAsProvider(OWNER, "example.com")).thenReturn(true);
+        savedValues("example.com");
+        accountText = USER;
+        rows.put("example.com", new ReloginOrder.Row(true, true, LoginMethod.site(), 0));
+        pages.put("STUCK", page(SITE_LOGIN, List.of("password"), List.of()));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
     /** 그 줄에 아이디 {@link #USER} 와 비밀번호 {@link #SECRET} 을 저장해 둔다. */
     private void savedValues(String site) {
         when(saved.target(OWNER, site)).thenReturn(Optional.of(new SavedLoginTarget("accounts." + site, 0, null)));

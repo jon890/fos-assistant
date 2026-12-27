@@ -178,7 +178,7 @@ public class LoginFill {
                 }
             } else if (picks.isEmpty()) {
                 blocked = new Blocked(missed, null, null, true);
-            } else if (account != null && !(SignedOutAccount.matches(source, account) && SignedOutAccount.shows(digest, account))) {
+            } else if (account != null && !(SignedOutAccount.matches(source, account) && SignedOutAccount.matches(source, digest, account))) {
                 // 저장한 아이디의 화면이 아니다. 다른 계정의 화면에 비밀번호를 넣지 않는다
                 blocked = new Blocked("account_unmatched", null, null, false);
             } else {

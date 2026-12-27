@@ -16,17 +16,20 @@ public final class SignedOutAccount {
 
     /** 판단이 고른 계정 글이 그 아이디와 글자까지 같은가. 고른 글이 없거나 아이디가 비었으면 거짓이다. */
     public static boolean matches(JudgeSlot.Result shown, byte[] username) {
+        return shown != null && matches(shown, shown.digest(), username);
+    }
+
+
+    /**
+     * 판단이 고른 그 글 번호의 글이 {@code now} 에서 그 아이디와 글자까지 같은가. 판단한 뒤 계정이 바뀐 화면에 넣지 않게 넣기 직전에 다시 읽은 화면으로 본다. 같은
+     * 아이디가 화면의 다른 자리에 남아 있는 것은 보지 않는다.
+     */
+    public static boolean matches(JudgeSlot.Result shown, LoginScreenDigest now, byte[] username) {
         if (shown == null || shown.judgment() == null || shown.judgment().flow() == null) {
             return false;
         }
         Integer picked = shown.judgment().flow().signedOutAccount();
-        return picked != null && same(shown.digest().text(picked), username);
-    }
-
-
-    /** 그 화면이 지금도 그 아이디를 글 덩어리로 보이는가. 판단한 뒤 계정이 바뀐 화면에 넣지 않게 넣기 직전에 본다. */
-    public static boolean shows(LoginScreenDigest now, byte[] username) {
-        return now.texts().stream().anyMatch(text -> same(Optional.of(text), username));
+        return picked != null && same(now.text(picked), username);
     }
 
 

@@ -229,7 +229,7 @@ public class SavedLoginFill {
             List<String> fields = shown.map(JudgeSlot.Result::judgment).filter(found -> found.login() && found.captcha() == null
                 && (found.stage() == JudgeStage.CREDENTIALS || (first && found.stage() == JudgeStage.WRONG))).map(SavedLoginFill::fields).orElse(List.of());
             // 아이디를 넣지 않았는데 비밀번호만 묻는다. 화면이 보인 계정이 저장한 아이디와 같을 때만 넣는다(설계 DECISION4)
-            boolean accountShown = first && fields.equals(List.of("password")) && shown.map(JudgeSlot.Result::judgment)
+            boolean accountShown = first && fields.equals(List.of("password")) && asksForLogin(entry, site) && shown.map(JudgeSlot.Result::judgment)
                 .filter(found -> found.stage() == JudgeStage.CREDENTIALS && found.flow().signedOutAccount() != null).isPresent();
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled || accountShown)
                 && !(passwordFilled && fields.contains("password"));
@@ -291,6 +291,17 @@ public class SavedLoginFill {
             shown = afterSubmit(entry, tab, judgeNow(entry, tab.tab()));
         }
         return new Judged(stepOf(entry, shown, entry.submits > 0), judged.form(), entry.progress, judged.submitted());
+    }
+
+
+    /**
+     * 비밀번호만 묻는 화면에 넣어도 되는 자리인가. 제공자의 화면은 원래 사이트에서 그 제공자의 단추를 눌러 시작한 간편 로그인의 계정 탭일 때만이다. 직접 들어간
+     * 제공자 화면이면 판단의 답과 상관없이 넣지 않는다(설계 DECISION4).
+     */
+    private boolean asksForLogin(LoginEntry entry, String site) {
+        ProviderStage stage = entry.provider;
+        return stage == null ? !savedLogins.usedAsProvider(entry.userId, site)
+            : !stage.sameSite && stage.returned == null && stage.account != null && site.equals(stage.accountSite);
     }
 
 
