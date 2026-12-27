@@ -443,7 +443,7 @@ public enum ErrorCode {
     BROWSER_STOP_FAILED(HttpStatus.BAD_GATEWAY),
     /** 요청자의 브라우저에 열린 로그인 화면이 없다. 입력을 보내기 전에 화면을 연다. */
     BROWSER_SCREEN_CLOSED(HttpStatus.CONFLICT),
-    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못한다(ADR-20261116 / browser-lock). */
+    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못한다(ADR-20261208 / browser-owner). */
     BROWSER_HUMAN_HELD(HttpStatus.LOCKED),
     /**
      * Control Plane 이 그 브라우저의 로그인 칸에 넣는 중이거나, 그 로그인 카드에 다른 요청이 진행 중이다(docs/features/browser/in-chat-login/design.md 의

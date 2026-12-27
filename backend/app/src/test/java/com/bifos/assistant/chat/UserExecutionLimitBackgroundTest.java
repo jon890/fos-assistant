@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +27,7 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -159,6 +160,7 @@ class UserExecutionLimitBackgroundTest {
             dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", agent.id(), Instant.now()));
         starters = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             starterProperties,
             agentService,
             conversations,

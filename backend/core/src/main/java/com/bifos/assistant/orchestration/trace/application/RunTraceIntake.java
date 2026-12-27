@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.trace.application;
 
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.orchestration.trace.application.dto.ModelTraceRecord;
@@ -7,10 +8,12 @@ import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.trace.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.port.PluginSecretArguments;
+import com.bifos.assistant.orchestration.trace.application.port.ToolFieldNames;
 import com.bifos.assistant.orchestration.trace.domain.TaskTextArguments;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.runtime.domain.ArgumentNames;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
+import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
 import com.bifos.assistant.usage.execution.application.ToolTraceWriter;
@@ -18,7 +21,7 @@ import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
-import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.RunningExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -70,6 +73,7 @@ public class RunTraceIntake {
     private final LoginJudgeExecutions judges;
     private final ModelTraceWriter modelTraces;
     private final PluginSecretArguments secretArguments;
+    private final ToolFieldNames toolFields;
 
     /**
      * Hermes 와 Control Plane 의 시계 차이를 감안하는 폭이다. turn 경계에 걸린 기록은 후보가 둘이 되어 버려진다.
@@ -278,12 +282,17 @@ public class RunTraceIntake {
     /**
      * 실패한 호출의 가린 인자다. 저장과 WARN 로그가 이 값 하나를 함께 쓴다.
      *
+     * <p>내용을 남기지 않는 Control Plane 도구는 그 도구가 선언한 칸의 이름만 남긴다.
+     *
      * <p>중계 도구({@code tool_call})의 인자에는 어느 플러그인의 것인지 확인하지 못한 안쪽 인자가 들어 있어 선언을 찾지 못한 것으로 다룬다.
      */
     private String failedArguments(ToolTraceRecord record, ToolDetailScope scope) {
         String tool = record.toolName();
         boolean bridge = bridgeTool(tool);
         if (record.arguments() == null || record.arguments().isBlank() || !bridge && !pluginTool(tool, scope)) {
+            if (WithheldToolContent.withholdsErrorText(tool)) {
+                return ArgumentNames.withheld(record.arguments(), toolFields.of(tool));
+            }
             return ToolDetailRedactor.redactFailedArguments(TaskTextArguments.mask(record.arguments(), tool), tool);
         }
         return (bridge ? Optional.<Set<String>>empty() : secretArguments.of(tool))

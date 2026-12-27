@@ -9,24 +9,28 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.quality.application.DeployCheckCleaner;
 import com.bifos.assistant.quality.application.DeployCheckRuns;
 import com.bifos.assistant.quality.application.EvalCleaner;
 import com.bifos.assistant.quality.application.EvalRuns;
 import com.bifos.assistant.quality.application.QualityModelCalls;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
+import com.bifos.assistant.task.application.TaskRunRecovery;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.Order;
 
 /** 기동과 따로 평가 DB 에 붙는 것을 본다. */
 class EvalStartupTest {
 
     private final BackgroundTasks background = mock(BackgroundTasks.class);
-    private final EvalRuns evals = mock(EvalRuns.class);
-    private final EvalCleaner cleaner = mock(EvalCleaner.class);
+    private final DeployCheckCleaner deployCheckCleaner = mock(DeployCheckCleaner.class);
+    private final LiveQualityRuns live = mock(LiveQualityRuns.class);
 
 
     @Test
@@ -38,8 +42,41 @@ class EvalStartupTest {
         startup.afterStart();
         startup.connectInBackground();
 
-        verifyNoInteractions(background, evals, cleaner);
+        verifyNoInteractions(background);
         assertThat(database.open()).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("앞 확인이 남긴 예약 작업은 평가 DB 없이도, 발화기를 여는 기동 정리보다 먼저 치운다")
+    void archivesLeftTasksBeforeTasksFire() throws NoSuchMethodException {
+        startup(EvalTestDatabase.at("")).archiveLeftTasks();
+
+        verify(deployCheckCleaner).archiveLeftTasks();
+        assertThat(EvalStartup.class.getMethod("archiveLeftTasks").getAnnotation(Order.class).value())
+            .isLessThan(TaskRunRecovery.class.getMethod("onReady").getAnnotation(Order.class).value());
+    }
+
+
+    @Test
+    @DisplayName("이 서버의 실행기가 아직 돌면 다시 붙지 않고, 끝난 뒤의 간격에 붙는다")
+    void waitsForLiveRunners() {
+        runInline();
+        EvalDatabase database = EvalTestDatabase.at(EvalTestDatabase.newUrl());
+        EvalStartup startup = startup(database);
+        when(live.any()).thenReturn(true);
+
+        startup.connectInBackground();
+
+        assertThat(database.open()).isFalse();
+        verifyNoInteractions(deployCheckCleaner);
+
+        when(live.any()).thenReturn(false);
+        startup.connectInBackground();
+
+        assertThat(database.open()).isTrue();
+        verify(deployCheckCleaner).cleanInterrupted();
+        database.destroy();
     }
 
 
@@ -51,14 +88,13 @@ class EvalStartupTest {
 
         assertThatCode(startup(database)::afterStart).doesNotThrowAnyException();
 
-        verifyNoInteractions(evals, cleaner);
         assertThat(database.open()).isFalse();
         database.destroy();
     }
 
 
     @Test
-    @DisplayName("닿으면 표를 만들고 끊긴 평가를 닫은 뒤 열며, 연 뒤에는 간격이 와도 다시 접속하지 않는다")
+    @DisplayName("닿으면 표를 만들고 열며, 연 뒤에는 간격이 와도 다시 접속하지 않는다")
     void connectsOnce() {
         runInline();
         EvalDatabase database = EvalTestDatabase.at(EvalTestDatabase.newUrl());
@@ -68,9 +104,6 @@ class EvalStartupTest {
         assertThat(database.open()).isTrue();
         assertThat(database.<Integer>query(jdbc -> jdbc.sql("select count(*) from eval_item").query(Integer.class).single())).isZero();
 
-        verify(evals).interruptRunning();
-        verify(cleaner).recleanFinished();
-
         clearInvocations(background);
         startup.connectInBackground();
         verifyNoInteractions(background);
@@ -79,8 +112,8 @@ class EvalStartupTest {
 
 
     private EvalStartup startup(EvalDatabase database) {
-        return new EvalStartup(database, mock(DeployCheckCleaner.class), mock(DeployCheckRuns.class), evals, mock(QualityModelCalls.class), cleaner,
-            mock(LegacyEvalConversations.class), background);
+        return new EvalStartup(database, deployCheckCleaner, mock(DeployCheckRuns.class), mock(EvalRuns.class), mock(QualityModelCalls.class),
+            mock(EvalCleaner.class), mock(LegacyEvalConversations.class), live, background);
     }
 
 

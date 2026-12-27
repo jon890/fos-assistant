@@ -38,15 +38,11 @@ const DEPLOY_REASON_LABELS: Record<string, string> = {
   CHANGE: "배포로 바뀜",
 };
 
-/** 절 화면의 설명이다. 고친 글이 누구에게 적용되는지 함께 알린다. */
+/** 절 화면의 설명이다. 넣는 실행과, 고친 글이 모두에게 적용되는 것을 알린다. */
 export function sectionDescription(
   scopes: readonly InstructionScopeCode[],
-  installationWide: boolean,
 ): string {
-  const target = installationWide
-    ? "고치면 이 그룹만이 아니라 모두에게 적용돼요."
-    : "고치면 이 그룹에 적용돼요.";
-  return `${scopeLabel(scopes)}에 들어가요. ${target}`;
+  return `${scopeLabel(scopes)}에 들어가요. 고치면 모두에게 적용돼요.`;
 }
 
 const STATE_LABELS: Record<SharedInstructionState, string> = {

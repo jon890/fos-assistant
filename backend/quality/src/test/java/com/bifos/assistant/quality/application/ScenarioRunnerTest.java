@@ -72,9 +72,9 @@ import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.TestAgentProfileChanges;
 import com.bifos.assistant.testsupport.TestClock;
@@ -178,7 +178,7 @@ class ScenarioRunnerTest {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
                 new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures),
-            mock(BackgroundTasks.class), rooms, briefings, briefingNews,
+            mock(LiveQualityRuns.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),
             pastAsks, clock);

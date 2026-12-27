@@ -27,7 +27,7 @@ class QualityInterruptibleWork implements InterruptibleWork {
     }
 
 
-    /** 평가 DB 에 닿지 못하면 도는 평가도 멈추므로 0 이다. 평가 DB 때문에 배포를 막지 않는다. */
+    /** 평가 DB 에 닿지 못하면 도는 평가도 결과를 적지 못하고 곧 멈추므로 0 이다. 평가 DB 때문에 배포를 막지 않는다. */
     private int running() {
         try {
             return database.open() ? runs.countRunning() : 0;

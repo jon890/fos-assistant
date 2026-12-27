@@ -1,6 +1,9 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import java.time.Clock;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -23,6 +26,7 @@ import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
@@ -31,6 +35,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -124,8 +129,9 @@ class PageReadSurrogateTest {
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
-            new BrowserWorkPages(), new BrowserReadNotices());
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), TestBrowserScopes.none(), mock(McpBrowserClicks.class),
+            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
+            new BrowserWorkPages(), new BrowserReadNotices(), mock(MoneyPressGate.class));
     }
 
 

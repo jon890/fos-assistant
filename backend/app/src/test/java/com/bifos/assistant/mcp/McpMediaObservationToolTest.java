@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
@@ -37,10 +38,9 @@ import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

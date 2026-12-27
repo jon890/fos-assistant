@@ -95,7 +95,9 @@ function Room() {
     loading: rows === null,
     sending,
     streamedAnswer: sending,
-    tailVersion: JSON.stringify([rows, cards, handoffs.loginVersion]),
+    tailVersion: JSON.stringify(rows),
+    cardsVersion: handoffs.loginVersion,
+    tasksVersion: JSON.stringify(cards),
     placeVersion: cards
       .filter((card) => card.movedAfter !== undefined)
       .map((card) => `${card.id}>${card.movedAfter}`)

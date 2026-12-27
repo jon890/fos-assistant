@@ -33,6 +33,6 @@
 - **status**: `accepted`
 - 날짜: 2026-12-14. 사본을 내보내는 것은 2026-12-22, 폴더 이름 `playbook/` 은 2026-12-24 에 정했다.
 - 절차: [공용 playbook 추가와 수정](../features/memory/task-knowledge/README.md#공용-playbook-추가와-수정)
-- 설계와 API: [관리자 편집 설계](../features/memory/task-knowledge/design.md#공용-playbook-관리), [관리자 API 계약](../../contracts/control-plane/admin.yaml)
+- 설계와 API: [관리자 편집 설계](../features/memory/task-knowledge/design.md#공용-playbook-관리), [관리자 API 계약](../../contracts/control-plane/admin/task-knowledge.yaml)
 - 검사: [`migration-immutable.test.ts`](../../test/repo/migration-immutable.test.ts)
 - 함께 볼 결정: [작업 지식](ADR-20261204-task-knowledge.md)

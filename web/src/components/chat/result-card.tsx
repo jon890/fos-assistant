@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
   deltaDirection,
   RESULT_LIST_PREVIEW_ITEMS,
@@ -38,7 +39,7 @@ export function ResultCard({
       data-testid="result-card"
       data-layout={layout}
       aria-label={block.title}
-      className="my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
+      className="flow-card my-3 flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       {layout === "lines" ? (
         <LinesBody
@@ -343,7 +344,7 @@ function ItemName({
       href={item.href}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(textClass, "touch-area w-fit underline underline-offset-2")}
+      className={cn(LINK_CLASS, textClass, "touch-area w-fit")}
     >
       {item.label}
     </a>

@@ -1,0 +1,596 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login:
+    get:
+      tags:
+      - chat
+      operationId: login
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login
+    post:
+      tags:
+      - chat
+      operationId: submitLogin
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: 칸 이름은 username, password, code 이고, 그 값을 받은 카드의 사이트를 site 로 함께 보낸다. 본문은 4096 바이트까지고 모르는 칸, 글이 아닌 값, 같은 칸 두 번은 거절한다
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginSubmitRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action:
+    post:
+      tags:
+      - chat
+      operationId: loginAction
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: 본문은 1KB 까지만 받는다
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/action
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done:
+    post:
+      tags:
+      - chat
+      operationId: loginDone
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/done
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method:
+    post:
+      tags:
+      - chat
+      operationId: loginMethod
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: 본문은 1KB 까지만 받는다
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginMethodRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/method
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen:
+    post:
+      tags:
+      - chat
+      operationId: loginReopen
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: 다시 열었거나, 이미 여는 중이거나, 이미 다시 열었다
+        4XX:
+          description: 요청이 거절됐다. 막힌 카드이거나 이어 갈 일이 없으면 409(BROWSER_LOGIN_NOT_REOPENABLE), 그 대화의 시간이 지나 닫힌 로그인 카드가 아니면 404 다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/reopen
+      description: 시간이 지나 닫힌 로그인 카드(closedReason 이 LOGIN_EXPIRED)를 다시 열어 멈춘 일을 이어 간다. 본문이 없다. 여러 번 보내도 한 번만 이어 간다. 닫힌 카드는 그대로 두고, 로그인이 필요하면 새 카드가 뜬다
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry:
+    post:
+      tags:
+      - chat
+      operationId: loginRetry
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/retry
+      description: 사람 할 일(HUMAN) 가운데 휴대폰 승인 기다림의 다시 요청과, 사이트 거부(REJECTED)의 "다시 해 보기" 를 받는다. 앞의 것은 접지 않고, 뒤의 것은 로그인 화면부터 다시 넣고 WORKING 을 돌려준다. 그 밖의 단계면 지금 상태를 돌려준다
+  /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen:
+    post:
+      tags:
+      - chat
+      operationId: loginScreen
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: handoffId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginCardState'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/handoffs/{handoffId}/login/screen
+components:
+  schemas:
+    Action:
+      type: object
+      required: [id, label, resend, use]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        resend:
+          type: boolean
+        use:
+          description: 판단이 고른 단추의 쓰임. 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginButtonUse'
+          - {type: string, nullable: true, enum: [null]}
+    LoginButtonUse:
+      type: string
+      description: 판단이 고른 화면 단추의 쓰임이다. 웹은 쓰임과 상관없이 화면 글(label)을 보인다. PAYMENT, WITHDRAW, CONSENT, SECRET 은 금지 쓰임이라 카드에 오지 않는다
+      enum:
+      - RESEND
+      - OTHER_METHOD
+      - CODE_LOGIN
+      - CANCEL
+      - CONTINUE
+      - PAYMENT
+      - WITHDRAW
+      - CONSENT
+      - SECRET
+    LoginApproval:
+      type: object
+      required: [guide, remaining, expired, actions]
+      nullable: true
+      description: 휴대폰 앱 승인을 기다리는 카드에만 있고 그 밖은 null 이다
+      properties:
+        guide:
+          type: array
+          items:
+            type: string
+        remaining:
+          type: integer
+          nullable: true
+          format: int32
+        expired:
+          type: boolean
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+    LoginScreenWeight:
+      type: string
+      description: '"화면에서 직접 할게요" 단추의 무게다. primary 면 큰 기본 단추, secondary 면 맨 아래 작은 글 단추다'
+      enum:
+      - primary
+      - secondary
+    LoginCardState:
+      type: object
+      required: [site, siteName, step, fields, notice, tab, approval, providers, provider, method, screen, codeRequests, question, captcha, consent, accounts, working, siteMessage, saved, humanMethod, humanTitle, choices]
+      properties:
+        savesLogin:
+          type: boolean
+          description: 이 로그인에서 받은 아이디와 비밀번호를 저장해 다음에 다시 쓰는가. 저장을 쓸 수 없거나 사용자가 그 사이트의 저장 스위치를 껐으면 false 다. 간편 로그인의 계정 화면이면 그 제공자의 값이다. 카드의 사이트를 모르면 필드를 생략한다
+        site:
+          type: string
+        markSite:
+          type: string
+          description: 카드 색과 글자 아이콘을 찾을 이름표의 등록 도메인이다. 이름표가 없으면 site와 같다. 입력과 저장에 쓰지 않는다
+        siteName:
+          type: string
+          description: 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 웹은 publicSiteName 이 없을 때 이 이름으로 부른다.
+        publicSiteName:
+          type: string
+          description: 공개로 확인한 사이트 이름이다. 있으면 웹이 카드에서 이 이름으로 부르고 이름 아래에 site 를 함께 보인다. 확인하지 못했거나 siteName 이나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다.
+        faviconDataUri:
+          type: string
+          description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
+        step:
+          type: string
+          enum:
+          - CREDENTIALS
+          - USERNAME
+          - CODE
+          - WRONG
+          - DONE
+          - HUMAN
+          - QUESTION
+          - CAPTCHA
+          - UNKNOWN
+          - JUDGING
+          - NOT_LOGIN
+          - CONSENT
+          - ACCOUNT
+          - WORKING
+          - REJECTED
+          description: WORKING 은 사람이 누른 일을 서버가 하는 동안이고 카드는 한 줄로 접힌다. 서버가 뒤에서 따라가 끝이면 DONE, 사람이 할 단계면 그 단계가 된다. REJECTED 는 제출 뒤 사이트가 로그인을 받지 않은 화면이고 screen 이 primary 다. HUMAN 은 비서의 판단이 사람이 할 일(휴대폰이나 앱 승인, 퍼즐 같은 확인)이 남았다고 본 화면이고 siteMessage 가 판단이 쓴 안내 한 줄이다. CAPTCHA 의 siteMessage 는 판단이 화면의 물음(그림의 글자, 그림에 대한 질문)을 옮긴 한 줄이고 없을 수 있다. 로그인이 끝났는지는 판단만 정한다
+        fields:
+          type: array
+          items:
+            type: string
+        notice:
+          type: string
+          nullable: true
+          description: 안내가 없으면 null 이다. `unfilled` 는 보낸 값을 사이트 화면에 넣지 못해 카드를 접지 않은 카드다. 칸을 그대로 두고 "값을 넣지 못했어요" 를 보이며 screen 이 primary 다. 다음 제출까지 읽을 때마다 붙는다.
+        unpressed:
+          type: string
+          description: 사람이 카드에서 고른 간편 로그인 단추를 사이트 화면에서 누르지 못했으면 그 방식의 이름이다(예 "네이버"). "<이름> 단추를 누르지 못했어요" 를 보이며 screen 이 primary 다. 지금 로그인 탭을 다시 읽는 동안은 칸과 선택지가 비고(JUDGING), 다 읽으면 그 화면의 것이 온다. 사람이 다른 방식을 고르거나 값을 내거나 화면을 열 때까지 읽을 때마다 붙는다. 기억한 방식을 웹이 저절로 고른 때는 붙지 않는다. 없으면 필드를 생략한다. 모르는 notice 값을 받지 않는 앞 버전의 웹에서도 카드가 그려지도록 notice 와 따로 둔다
+        hint:
+          type: string
+          description: 카드에 덧붙이는 안내다. `checking` 은 원격 화면의 "다 했어요" 를 서버가 아직 확인하는 중이고(WORKING), 끝나면 다시 누르지 않아도 다음 단계가 된다. `not_done` 은 그 확인이 뒤늦게 끝났는데 로그인이 끝나지 않았거나 확인하지 못한 카드다. 다음에 값을 내거나 단추를 누르거나 화면을 열거나 "다 했어요" 를 다시 누를 때까지 읽을 때마다 붙고, 화면을 다시 읽는 동안(JUDGING)은 붙지 않는다. `not_accepted` 는 카드로 제출했는데 같은 칸으로 돌아왔고 사이트가 까닭을 보이지 않은 카드이고 screen 이 primary 다. `no_response` 는 사이트 거부 카드의 "다시 해 보기" 로 로그인 화면을 다시 열었는데 사이트가 응답하지 않아 값을 넣지 않은 카드(REJECTED)다. 다시 해 보기를 누르거나 화면을 열 때까지 읽을 때마다 붙는다. `no_response_blocked` 는 앞서 사이트가 로그인을 막은 카드의 `no_response` 이고, 웹은 다시 해 보기를 권하지 않는 글을 보인다. 없으면 필드를 생략한다. 웹은 모르는 값을 안내 없이 그린다
+        refusedReason:
+          type: string
+          enum: [site_changed]
+          description: 사람이 낸 값을 사이트에 넣지 않은 까닭이다. `site_changed` 는 값을 받은 카드가 보이던 사이트와 지금 로그인 화면의 사이트가 등록 도메인부터 달라 값을 넣거나 저장하지 않고 지웠다는 뜻이다. 카드는 지금 사이트의 것이고, 확인 창이 떠 지금 화면을 읽지 못하면 원래 사이트의 칸 없는 카드다. 열어 둔 로그인 탭이 스스로 다른 사이트로 옮겨 간 것이면 fields 가 비고 screen 이 primary 다. 사람이 다시 제출하거나 단추를 누르거나 화면을 열거나 "다 했어요" 를 누를 때까지 읽을 때마다 붙고, 로그인이 끝난 카드에는 붙지 않는다. 이미 간편 로그인을 따라가는 중에 앞 카드의 다른 로그인 방법을 누르면 새로 누르는 단추가 없으므로 계속 붙는다. 이 필드가 있으면 웹은 기억한 간편 로그인(method)을 저절로 고르지 않는다. 없으면 필드를 생략한다
+        refusedSite:
+          type: string
+          description: 값을 넣지 않을 때 로그인 화면이 옮겨 가 있던 등록 도메인이다. refusedReason 과 함께 붙는다. 지금 카드의 사이트(provider 가 있으면 그 site)와 같으면 화면이 아직 그 사이트다. 다르면 화면이 그 뒤 다른 사이트로 바뀌었거나, 지금 화면을 읽지 못한 것이다. 읽지 못한 카드에는 fields 와 method 가 없다. 없으면 필드를 생략한다
+        tab:
+          type: string
+          nullable: true
+          description: 늘 null 이다. 웹은 탭 번호 없이 지금 화면을 연다
+        approval:
+          $ref: '#/components/schemas/LoginApproval'
+        providers:
+          type: array
+          description: 로그인 화면의 간편 로그인 단추다. 고를 때 그 번호를 보낸다
+          items:
+            $ref: '#/components/schemas/LoginChoice'
+        provider:
+          $ref: '#/components/schemas/Provider'
+        method:
+          description: 그 사이트에 기억한 간편 로그인이다. 없으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginChoice'
+          - {type: string, nullable: true, enum: [null]}
+        screen:
+          $ref: '#/components/schemas/LoginScreenWeight'
+        codeRequests:
+          type: array
+          description: 인증번호를 보내 달라는 화면의 단추다
+          items:
+            $ref: '#/components/schemas/LoginCodeRequest'
+        question:
+          type: string
+          nullable: true
+          description: 보안 질문 글이다. 보안 질문 단계가 아니면 null 이다
+        captcha:
+          description: 서버가 자른 그림 글자 보안문자다. 그림 글자 단계가 아니면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginCaptcha'
+          - {type: string, nullable: true, enum: [null]}
+        consent:
+          description: 제공자의 정보 제공 동의 안내다. 동의(CONSENT) 화면과 동의 안내가 함께 있는 계정 고르기(ACCOUNT) 화면에만 있고 그 밖은 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/LoginConsent'
+          - {type: string, nullable: true, enum: [null]}
+        accounts:
+          type: array
+          description: 계정 고르기(ACCOUNT) 화면의 계정 항목이다. 그 밖의 단계는 빈 배열이다
+          items:
+            $ref: '#/components/schemas/LoginAccount'
+        working:
+          type: string
+          nullable: true
+          description: WORKING 일 때 사람이 누른 종류다. 웹이 접힌 줄의 글을 이 값으로 정한다. 원격 화면의 "다 했어요" 를 아직 확인하는 중이면 request 이고 hint 가 checking 이다. 그 밖의 단계는 null 이다
+          enum: [credentials, code, answer, provider, consent, account, request, null]
+        siteMessage:
+          type: string
+          nullable: true
+          description: REJECTED 의 사이트 문구, 제출한 칸으로 돌아온 CREDENTIALS 나 WRONG 이면 판단이 옮긴 사이트 안내, HUMAN 이나 NOT_LOGIN 이면 판단이 쓴 안내나 물음 한 줄, CAPTCHA 면 판단이 화면의 물음을 옮긴 한 줄이다. 넣은 아이디나 비밀번호가 든 글이면 null 이다. 100자까지다
+        saved:
+          type: string
+          nullable: true
+          description: 사이트가 받지 않은 이 카드의 값을 쥐고 있어, 끝나지 않고 카드가 닫히면 확인 안 됨으로 저장할 것이면 unverified 다. 아직 저장한 것은 아니다. 저장하지 않을 값이거나 쥔 값이 없으면 null 이다
+          enum: [unverified, null]
+        humanMethod:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: HUMAN 이면 판단이 쓴 사람 할 일의 방식이다(예 "휴대폰 앱 승인", "끌어 맞추는 퍼즐"). 넣은 값으로 가린 글이고 100자까지다. 카드 제목이 무엇이 떴는지로 쓴다. 그 밖에는 null 이다
+        humanTitle:
+          type: string
+          nullable: true
+          description: HUMAN 이면 판단이 고른 그 화면의 이름 글이다(예 "이미 가입한 계정이 있어요"). 화면 글을 넣은 값으로 가린 것이고, 판단이 고르지 않았거나 그 밖에는 null 이다. 카드 제목이 화면 글 그대로 무엇이 떴는지를 보인다
+        choices:
+          type: array
+          description: 승인 화면 밖의 사람 할 일에서 판단이 고른 화면 단추다. 결제, 탈퇴, 동의, 비밀 드러냄 쓰임은 빠진다. 사람이 고르면 그 id 로 action 입구를 부른다. 없으면 빈 목록이다
+          items:
+            $ref: '#/components/schemas/Action'
+    LoginConsent:
+      type: object
+      required: [items, allow]
+      properties:
+        items:
+          type: array
+          description: 화면이 알려 줄 정보로 적은 항목 글이다
+          items:
+            type: string
+        allow:
+          type: string
+          nullable: true
+          description: 허용 단추의 번호다. 사람이 "동의하고 계속" 을 누르면 이 번호로 login/action 을 부른다. 계정 고르기 화면은 항목을 누르는 것이 동의라 null 이다
+    LoginAccount:
+      type: object
+      required: [id, texts]
+      properties:
+        id:
+          type: string
+          description: 사람이 이 항목을 고르면 이 번호로 login/action 을 부른다
+        texts:
+          type: array
+          description: 항목 안의 글 덩어리다(이름, 이메일 등). 화면 차례이고 3개까지다
+          items:
+            type: string
+    LoginChoice:
+      type: object
+      required: [id, name, label, site]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        label:
+          type: string
+        site:
+          type: string
+          nullable: true
+          description: 판단이 정한 간편 로그인 제공자의 등록 도메인. 화면이 이 도메인으로 로고를 찾는다. 정하지 못했으면 null 이다
+    LoginCodeRequest:
+      type: object
+      required: [id, label, resend]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        resend:
+          type: boolean
+    LoginCaptcha:
+      type: object
+      required: [image, refresh]
+      properties:
+        image:
+          type: string
+          description: PNG data URL 이다
+        refresh:
+          type: string
+          nullable: true
+          description: '"다른 그림" 단추의 번호다. 없으면 null 이다'
+    Provider:
+      type: object
+      required: [site, siteName, name]
+      nullable: true
+      description: 간편 로그인 제공자다. 일반 계정 로그인이면 null 이다
+      properties:
+        site:
+          type: string
+        siteName:
+          type: string
+          description: 이름표가 있으면 그 이름이고, 없으면 등록 도메인이다. 웹은 publicSiteName 이 없을 때 이 이름으로 부른다.
+        publicSiteName:
+          type: string
+          description: 공개로 확인한 제공자 이름이다. 있으면 웹이 제공자 계정 단계의 카드에서 이 이름으로 부르고 이름 아래에 site 를 함께 보인다. 확인하지 못했거나 siteName 이나 등록 도메인과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다.
+        faviconDataUri:
+          type: string
+          description: 공개로 확인해 다시 만든 작은 정지 PNG의 data URI다. 확인한 그림이 없으면 필드를 생략한다.
+        name:
+          type: string
+        confirmSite:
+          type: boolean
+          description: 열린 제공자 화면의 도메인(site)이 고른 단추의 서비스인지 확인하지 못했으면 true 다. 웹은 실제 도메인을 보이고 확인해 달라고 한다. 확인했으면 필드를 생략한다.
+    LoginSubmitRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          maxLength: 512
+          description: UTF-8 로 512 바이트까지다
+        password:
+          type: string
+          maxLength: 512
+          description: UTF-8 로 512 바이트까지다
+        code:
+          type: string
+          maxLength: 512
+          description: UTF-8 로 512 바이트까지다
+        site:
+          type: string
+          minLength: 1
+          maxLength: 253
+          description: 값을 받은 카드가 보이던 사이트다. 카드 응답의 provider 가 있으면 provider.site, 없으면 site 를 그대로 보낸다. 지금 로그인 탭의 사이트와 다르면 값을 넣지 않고 지금 사이트의 카드를 돌려준다. 보내지 않으면 비교하지 않는다
+    LoginActionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - action
+      properties:
+        action:
+          type: string
+          pattern: ^[0-9a-f]{8,64}$
+          description: 카드 응답이 준 단추 번호다
+    LoginMethodRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - label
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+          description: 카드 응답이 준 선택지의 이름이다. 공백만 있거나 제어 문자가 있으면 거절한다
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: '^[^\u0000-\u001f\u007f-\u009f]*[^ \u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$'
+          description: 카드 응답이 준 선택지의 글이다. 공백만 있거나 제어 문자가 있으면 거절한다

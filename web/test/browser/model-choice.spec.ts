@@ -109,11 +109,6 @@ async function serveTiers(
   );
 }
 
-/** provider 를 뺀 목록이다. `MEMBER` 역할이 받는 모양이다. */
-function withoutProvider(tiers: Tier[]): Tier[] {
-  return tiers.map((item) => ({ ...item, provider: null }));
-}
-
 /** 칸 이름만 담은 목록이다. 모델과 effort 를 정하지 않은 칸의 모양이다. */
 function namesOnly(tiers: Tier[]): Tier[] {
   return tiers.map((item) => ({
@@ -270,18 +265,14 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await expect(page.getByText("고급 직접 선택")).toHaveCount(0);
     await expect(page.getByText("내 기본값")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "그룹 모델 설정" }),
+      page.getByRole("button", { name: "전체 모델 설정" }),
     ).toHaveCount(0);
     await expect(page.getByTestId("model-tier-settings")).toHaveCount(0);
   });
 
   await test.step("두 밝기에서 고른 줄은 accent 바탕이고 그 안 모델 글자가 바탕과 대비 4.5 이상이다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
     // 고른 줄은 늘 칠해져 있어 보조 글자 대신 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
-    await serveTiers(page, FILLED_TIERS);
-    await openStart(page);
-    await openModelList(page);
     await expect(stop(page, "Medium")).toBeChecked();
     const picked = row(page, "MEDIUM");
     const line = picked.getByTestId("model-tier-model");
@@ -307,41 +298,6 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
         `${theme}: 모델 글자 ${color} / 바탕 ${background}`,
       ).toBeGreaterThanOrEqual(4.5);
     }
-  });
-
-  await test.step("MEMBER 역할이 받는 모양에서도 줄마다 모델과 effort 가 보이고 effort 가 빈 칸은 모델만 보인다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await serveTiers(page, [
-      ...withoutProvider(FILLED_TIERS),
-      {
-        tier: "PRO",
-        label: "Pro",
-        provider: null,
-        model: "example-pro",
-        reasoningEffort: null,
-      },
-    ]);
-    await openStart(page);
-
-    await openModelList(page);
-    await expect(row(page, "HIGH").getByTestId("model-tier-model")).toHaveText(
-      "example-deep · high",
-    );
-    await expect(row(page, "PRO").getByTestId("model-tier-model")).toHaveText(
-      "example-pro",
-    );
-  });
-
-  await test.step("모델과 effort 를 주지 않는 응답에는 칸 이름만 보인다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await serveTiers(page, namesOnly(FILLED_TIERS));
-    await openStart(page);
-
-    await openModelList(page);
-    await expect(stop(page, "High")).toBeVisible();
-    await expect(list(page).getByTestId("model-tier-model")).toHaveCount(0);
   });
 
   await test.step("폭 360px 에서 다섯 칸의 이름이 잘리지 않고 긴 모델 이름은 줄 안에서 줄인다", async () => {

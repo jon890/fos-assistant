@@ -1,7 +1,7 @@
 package com.bifos.assistant.connector.workloop.application;
 
 import com.bifos.assistant.connector.handoff.application.dto.SiteChangeTarget;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import java.util.Collection;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
@@ -29,10 +29,10 @@ public class WorkLoopLoginWaits {
     @EventListener
     public void onChanged(ConnectorActionChanged event) {
         handoffs.findByPublicId(event.actionId()).filter(a -> a.handoff() != null && a.handoff().closedAt() != null)
-            .filter(a -> HandoffOutcome.continues(a.handoff().outcome()) || a.handoff().outcome() == HandoffOutcome.STOPPED)
+            .filter(a -> HandoffOutcome.finished(a.handoff().outcome()) || a.handoff().outcome() == HandoffOutcome.STOPPED)
             .ifPresent(a -> tasks.start("login-waits", () -> subtasks.loginFollowers(a.userId(), a.publicId(), a.originExecutionId())
                 .forEach(row -> {
-                    if (HandoffOutcome.continues(a.handoff().outcome()) || handoffs.droppedWithOtherConversation(a.id(), row.id())) {
+                    if (HandoffOutcome.finished(a.handoff().outcome()) || handoffs.droppedWithOtherConversation(a.id(), row.id())) {
                         // 카드가 있던 다른 대화를 지워 닫혔으면 이 일을 그만둔 것이 아니다. 이어 가며 로그인을 다시 청한다
                         scheduler.requestResume(a.userId(), row.id());
                     } else {

@@ -8,14 +8,13 @@ import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
-import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -59,7 +58,6 @@ class DeployCheckCleanerTest {
         captures.deleteAll();
         revisions.deleteAll();
         memories.deleteAll();
-        EvalRunRows.clear(runs);
     }
 
 

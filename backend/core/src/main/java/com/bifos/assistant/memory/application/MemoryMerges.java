@@ -15,9 +15,9 @@ import com.bifos.assistant.memory.domain.type.MemoryChangeType;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
-import com.bifos.assistant.memory.infra.MemoryRepository;
-import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -90,10 +90,13 @@ public class MemoryMerges {
 
 
     /**
-     * 그 줄을 새 문서가 대신할 수 있는가. 가림이 있는 기억은 대신하지 못한다(user-profile 설계 「합치기」). 예매마다 하나인 묶음도 대신하지 못한다(linked-change
-     * 설계 「합쳐지지 않게 하기」). 새 문서를 넣기 전이면 {@code newId} 는 null 이다.
+     * 그 줄을 새 문서가 대신할 수 있는가. 가림이 있는 기억은 대신하지 못한다(user-profile 설계 「합치기」). 예매와 딸린 기록의 묶음은 묶음만 대신한다. 일반 문서나
+     * 기억이 대신하면 묶음으로 받던 보호를 잃는다(linked-change 설계 「묶음의 비교와 합치기」).
+     *
+     * @param newId 새 문서의 번호. 넣기 전이면 null 이다
+     * @param newKey 새 문서의 key. 기억처럼 key 를 받지 않는 새 글이거나 새 글을 정하기 전이면 null 이고, 그때 묶음은 대신하지 못한다
      */
-    public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, Long newId) {
+    public boolean replaceable(CurrentUser user, MemoryAccess access, Memory memory, Long newId, String newKey) {
         return memory.scope() == MemoryScope.USER
             && Objects.equals(memory.ownerUserId(), user.id())
             && (memory.entryType() == MemoryEntryType.MEMORY || memory.entryType() == MemoryEntryType.DOCUMENT)
@@ -101,7 +104,7 @@ public class MemoryMerges {
             && memory.supersededByMemoryId() == null
             && memory.readable()
             && MemoryTopics.personal(memory)
-            && !MemoryTopics.linkedRecord(memory.documentKey())
+            && (!MemoryTopics.linkedRecord(memory.documentKey()) || MemoryTopics.linkedRecord(newKey))
             && access.allows(memory)
             && !memory.id().equals(newId) && !executionReads.held(memory);
     }
@@ -120,7 +123,7 @@ public class MemoryMerges {
             if (!ids.contains(id)) {
                 continue;
             }
-            memories.findByIdForUpdate(id).filter(memory -> replaceable(user, access, memory, null)).ifPresent(memory -> {
+            memories.findByIdForUpdate(id).filter(memory -> replaceable(user, access, memory, null, key)).ifPresent(memory -> {
                 memory.assignTopicKey(null);
                 memories.saveAndFlush(memory);
                 released.add(memory.id());
@@ -139,7 +142,7 @@ public class MemoryMerges {
             .filter(ids::contains)
             .map(memories::findByIdForUpdate)
             .flatMap(Optional::stream)
-            .anyMatch(memory -> replaceable(user, access, memory, null));
+            .anyMatch(memory -> replaceable(user, access, memory, null, key));
     }
 
 
@@ -155,7 +158,7 @@ public class MemoryMerges {
         MemoryKinds kinds = created.kinds();
         for (Long id : ids.stream().distinct().sorted().toList()) {
             Optional<Memory> found = memories.findByIdForUpdate(id)
-                .filter(memory -> replaceable(user, access, memory, created.id()));
+                .filter(memory -> replaceable(user, access, memory, created.id(), created.documentKey()));
             if (found.isEmpty()) {
                 continue;
             }

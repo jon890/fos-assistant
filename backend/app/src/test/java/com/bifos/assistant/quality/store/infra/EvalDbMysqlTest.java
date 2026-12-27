@@ -11,7 +11,6 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.upload.application.EvalImportReader;
 import com.bifos.assistant.quality.upload.application.EvalImportService;
@@ -68,11 +67,7 @@ class EvalDbMysqlTest {
         assertThat(evalTables).contains("eval_run", "eval_item").doesNotContain("app_user", "quality_model_call");
         assertThat(assistant.queryForList(TABLES, String.class)).contains("app_user", "quality_model_call")
             .doesNotContain("eval_run", "eval_item", "quality_run");
-        try {
-            writesAndReads(runs);
-        } finally {
-            EvalRunRows.clear(runs);
-        }
+        writesAndReads(runs);
     }
 
 
@@ -103,17 +98,13 @@ class EvalDbMysqlTest {
     @DisplayName("올린 결과를 다시 보내면 앞 줄을 주고, 같은 번호로 내용이 다르면 거절한다")
     void receivesLocalResultOnce() {
         UUID key = UUID.randomUUID();
-        try {
-            ImportedEval first = imports.receive(1L, imported(key, 1000));
+        ImportedEval first = imports.receive(1L, imported(key, 1000));
 
-            assertThat(first.created()).isTrue();
-            assertThat(imports.receive(1L, imported(key, 1000))).isEqualTo(new ImportedEval(first.publicId(), false));
-            assertThatThrownBy(() -> imports.receive(1L, imported(key, 1001)))
-                .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_EVAL_IMPORT_CONFLICT));
-            assertThat(runs.findRecent(1L, QualityRunKind.EVAL, 10)).extracting(QualityRun::publicId).containsExactly(first.publicId());
-        } finally {
-            EvalRunRows.clear(runs);
-        }
+        assertThat(first.created()).isTrue();
+        assertThat(imports.receive(1L, imported(key, 1000))).isEqualTo(new ImportedEval(first.publicId(), false));
+        assertThatThrownBy(() -> imports.receive(1L, imported(key, 1001)))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_EVAL_IMPORT_CONFLICT));
+        assertThat(runs.findRecent(1L, QualityRunKind.EVAL, 10)).extracting(QualityRun::publicId).containsExactly(first.publicId());
     }
 
 

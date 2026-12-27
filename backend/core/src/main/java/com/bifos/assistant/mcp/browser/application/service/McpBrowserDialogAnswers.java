@@ -1,0 +1,89 @@
+package com.bifos.assistant.mcp.browser.application.service;
+
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.DialogAnswerStatus;
+import com.bifos.assistant.browser.application.dto.DialogAnswered;
+import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.service.BrowserDialogAnswers;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserWindow;
+import com.bifos.assistant.browser.domain.OwnedSite;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import java.util.List;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * 비서가 고른 답을 사이트가 띄운 창에 전하기 전의 경계다(docs/features/browser/assistant-login/design.md 의 「확인 창」).
+ *
+ * <p>구매를 맡긴 일, 그 일이 쓰던 탭, 마지막에 결제나 인증 화면으로 읽은 탭의 창은 답을 보내기 전에 사람 몫으로 거절한다. 창의 글을 낱말로 판단하지 않는다. 브라우저
+ * 사용 허락과 차례는 다른 화면 도구처럼 부르는 쪽이 먼저 본다. 아직 비서의 도구에 잇지 않아 부르는 곳이 없다.
+ */
+@Service
+@RequiredArgsConstructor
+public class McpBrowserDialogAnswers {
+    private final BrowserTabControl tabs;
+    private final BrowserPurchaseGrant purchase;
+    private final BrowserOwnedSites ownedSites;
+    private final BrowserDialogAnswers answers;
+
+
+    /**
+     * @param number 비서가 읽은 창의 번호
+     * @param text {@code prompt} 에 넣을 글. 없으면 null 이다
+     */
+    public DialogAnswered answer(McpCaller caller, long number, boolean accept, String text, PageActLog actLog) {
+        Optional<BrowserWindow> current = tabs.current(caller.browserKey());
+        if (current.isEmpty()) {
+            return DialogAnswered.refused(DialogAnswerStatus.BROWSER_STOPPED, accept);
+        }
+        if (purchase.dialogHumanOnly(caller, current.get().id(), current.get().url())) {
+            return DialogAnswered.refused(DialogAnswerStatus.HUMAN_ONLY, accept);
+        }
+        Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
+        if (sites.isEmpty()) {
+            return DialogAnswered.refused(DialogAnswerStatus.NOT_ALLOWED, accept);
+        }
+        // 번호만으로는 어느 탭의 창인지 모른다. 다시 읽어 그 창이 아직 화면을 막고 있는지와 뜬 탭을 함께 본다
+        ScreenRead screen = tabs.read(caller.browserKey(), null, sites.get());
+        purchase.guard(caller, screen);
+        PageDialog open = screen.dialogs().open();
+        DialogAnswerStatus refusal = refusal(screen, open, number);
+        if (refusal != null) {
+            return DialogAnswered.refused(refusal, accept).with(screen.dialogs());
+        }
+        // 읽는 사이 지금 화면이 바뀌었거나 창이 다른 탭에 떴을 수 있다. 두 탭을 모두 본다
+        for (String tab : List.of(screen.tabId(), open.tabId())) {
+            if (!tab.equals(current.get().id()) && purchase.dialogHumanOnly(caller, tab, url(caller, tab))) {
+                return DialogAnswered.refused(DialogAnswerStatus.HUMAN_ONLY, accept);
+            }
+        }
+        return answers.answer(caller.browserKey(), screen.tabId(), open, accept, text, sites.get(), actLog);
+    }
+
+
+    private static DialogAnswerStatus refusal(ScreenRead screen, PageDialog open, long number) {
+        PageReadStatus status = screen.read().status();
+        if (status == PageReadStatus.BROWSER_STOPPED) {
+            return DialogAnswerStatus.BROWSER_STOPPED;
+        }
+        boolean hidden = status == PageReadStatus.DIALOG_OPEN && open != null && open.number() == null;
+        if (screen.connectorId() != null || status == PageReadStatus.UNKNOWN_TAB || status == PageReadStatus.NON_PUBLIC_ADDRESS || hidden) {
+            return DialogAnswerStatus.NOT_ALLOWED;
+        }
+        // 방금 닫은 알림창의 글을 비서가 보지 못했으면 그 글까지 읽고 다시 고르게 한다
+        return status != PageReadStatus.DIALOG_OPEN || open == null || open.number() != number || !screen.dialogs().closed().isEmpty()
+            ? DialogAnswerStatus.CHANGED : null;
+    }
+
+
+    private String url(McpCaller caller, String tabId) {
+        return tabs.list(caller.browserKey(), caller.browserTabScope()).tabs().stream().filter(tab -> tab.id().equals(tabId)).findFirst()
+            .map(BrowserWindow::url).orElse("");
+    }
+}

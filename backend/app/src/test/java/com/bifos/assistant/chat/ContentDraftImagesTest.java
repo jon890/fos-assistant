@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.chat.artifact.application.GeneratedImageService;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
 import com.bifos.assistant.chat.attachment.domain.ChatAttachment;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftImages;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftImages;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftImageView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftInput;
 import com.bifos.assistant.shared.error.ApiException;

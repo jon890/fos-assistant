@@ -4,10 +4,13 @@ import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope
 import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
-import com.bifos.assistant.mcp.application.McpTaskTools;
-import com.bifos.assistant.mcp.application.dto.TaskToolInput;
-import com.bifos.assistant.mcp.application.dto.TaskToolResult;
-import com.bifos.assistant.mcp.application.port.TaskRequests;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskOutsideAccess;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
+import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -18,7 +21,7 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.dto.TaskTarget;
 import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.task.config.TaskProperties;
-import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
@@ -37,7 +40,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -81,13 +83,13 @@ public class TaskAgentRequests implements TaskRequests {
 
     @Override
     public TaskToolResult list(CurrentUser user) {
-        return TaskToolResult.ok(lookup.list(user));
+        return lookup.list(user);
     }
 
 
     @Override
     public TaskToolResult read(CurrentUser user, String ref) {
-        return withTarget(user, ref, taskId -> TaskToolResult.ok(lookup.read(user, taskId)));
+        return withTarget(user, ref, taskId -> lookup.read(user, taskId));
     }
 
 
@@ -99,7 +101,7 @@ public class TaskAgentRequests implements TaskRequests {
     public TaskToolResult create(CurrentUser user, Long originExecutionId, TaskToolInput input, boolean instructedByPerson) {
         Optional<AgentExecution> origin = executions.findById(originExecutionId);
         if (origin.isEmpty()) {
-            return TaskToolResult.failed("agent_unavailable", "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
+            return new TaskToolFailure(TaskToolStatus.AGENT_UNAVAILABLE, "이 실행을 찾지 못해 만들지 않았다. /tasks/new 화면에서 만들라고 안내한다.");
         }
         if (input.watch() && input.startText() != null) {
             return startTextOnWatch();
@@ -116,14 +118,14 @@ public class TaskAgentRequests implements TaskRequests {
                 return request.isEmpty() ? unquoted("만들지")
                     : createdWatch(user, tasks.createWatch(user, input.title(), input.instruction(), schedule, request).task());
             }
-            Optional<TaskToolResult> tooMany = dailyLimit(schedule);
+            Optional<TaskToolFailure> tooMany = dailyLimit(schedule);
             if (tooMany.isPresent()) {
                 return tooMany.get();
             }
             TaskInput created = new TaskInput(input.title(), input.instruction(), schedule,
                 ConversationMode.NEW_PER_RUN, null, notifyOf(input.notifyPolicy()), null);
             TaskDetail detail = tasks.createWithStartText(user, created, input.startText(), source(instructedByPerson));
-            return withOutsideAccess(done("created", user, detail.task().publicId()), user, detail.task());
+            return withOutsideAccess(done(TaskToolStatus.CREATED, user, detail.task().publicId()), user, detail.task());
         } catch (ApiException ex) {
             return failure(user, ex);
         }
@@ -146,20 +148,20 @@ public class TaskAgentRequests implements TaskRequests {
             Task task = current.task();
             boolean watch = task.kind() == TaskKind.WATCH;
             if (watch && unattended) {
-                return TaskToolResult.failed("user_only", "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
+                return new TaskToolFailure(TaskToolStatus.USER_ONLY, "사람이 없는 실행에서는 지켜보는 일을 고칠 수 없다.");
             }
             if (watch && changes.startText() != null) {
                 return startTextOnWatch();
             }
             if (watch && changes.notifyPolicy() != null && notifyOf(changes.notifyPolicy()) != task.notifyPolicy()) {
-                return TaskToolResult.failed("notify_on_watch", "지켜보는 일의 알림 설정은 바꿀 수 없다. 조건이 맞으면 늘 알린다. 아무것도 바꾸지 않았다.");
+                return new TaskToolFailure(TaskToolStatus.NOTIFY_ON_WATCH, "지켜보는 일의 알림 설정은 바꿀 수 없다. 조건이 맞으면 늘 알린다. 아무것도 바꾸지 않았다.");
             }
             if (changes.instruction() != null && !task.contentHash().equals(changes.baseHash())) {
                 return stale();
             }
             List<Long> stored = task.requestMessageIds();
             if (!stored.containsAll(changes.dropRequestIds())) {
-                return TaskToolResult.failed("request_ids", "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");
+                return new TaskToolFailure(TaskToolStatus.REQUEST_IDS, "drop_request_ids 에 이 작업에 저장하지 않은 번호가 있어 고치지 않았다.");
             }
             List<Long> added = watch && changes.instruction() != null
                 ? executions.findById(originExecutionId).map(origin -> requested(user, origin, changes, false)).orElse(List.of())
@@ -169,15 +171,15 @@ public class TaskAgentRequests implements TaskRequests {
                 return unquoted("고치지");
             }
             List<Long> request = Stream.concat(stored.stream().filter(id -> !changes.dropRequestIds().contains(id)), added.stream()).distinct().toList();
-            if (watch && (request.isEmpty() || request.size() > McpTaskTools.REQUESTS_MAX)) {
-                return TaskToolResult.failed("request_ids", "저장하는 부탁은 1개부터 " + McpTaskTools.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
+            if (watch && (request.isEmpty() || request.size() > TaskToolInput.REQUESTS_MAX)) {
+                return new TaskToolFailure(TaskToolStatus.REQUEST_IDS, "저장하는 부탁은 1개부터 " + TaskToolInput.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
                     + request.size() + "개라 고치지 않았다. 더는 맞지 않는 글만 빼고, 남는 글이 없으면 사용자의 새 부탁으로 instruction 도 함께 고친다.");
             }
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null
                 ? stored(task)
                 : schedule(changes.cron(), changes.fireAt(), serviceTime.zone());
             if (!watch && (changes.cron() != null || changes.fireAt() != null)) {
-                Optional<TaskToolResult> tooMany = dailyLimit(schedule);
+                Optional<TaskToolFailure> tooMany = dailyLimit(schedule);
                 if (tooMany.isPresent()) {
                     return tooMany.get();
                 }
@@ -195,7 +197,7 @@ public class TaskAgentRequests implements TaskRequests {
                 ? tasks.update(user, taskId, edited, baseHash, request, source(instructedByPerson))
                 : tasks.updateWithStartText(
                     user, taskId, edited, baseHash, changes.startText().isEmpty() ? null : changes.startText(), source(instructedByPerson));
-            return withOutsideAccess(done("updated", user, taskId), user, updated.task());
+            return withOutsideAccess(done(TaskToolStatus.UPDATED, user, taskId), user, updated.task());
         });
     }
 
@@ -208,7 +210,7 @@ public class TaskAgentRequests implements TaskRequests {
             } else {
                 tasks.resume(user, taskId, unattended);
             }
-            return done(paused ? "paused" : "active", user, taskId);
+            return done(paused ? TaskToolStatus.PAUSED : TaskToolStatus.ACTIVE, user, taskId);
         });
     }
 
@@ -220,14 +222,9 @@ public class TaskAgentRequests implements TaskRequests {
     @Override
     public TaskToolResult delete(CurrentUser user, String ref) {
         return withTarget(user, ref, taskId -> {
-            Map<String, Object> summary = lookup.summary(user, taskId);
+            TaskChangeReply deleted = done(TaskToolStatus.DELETED, user, taskId);
             tasks.archive(user, taskId);
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("status", "deleted");
-            if (summary != null) {
-                body.put("task", summary);
-            }
-            return TaskToolResult.ok(body);
+            return deleted;
         });
     }
 
@@ -237,12 +234,12 @@ public class TaskAgentRequests implements TaskRequests {
      * 정하게 한다. 지시문에는 화면에서 읽은 글이 섞일 수 있어 감싼다(rule-55).
      */
     private TaskToolResult existingWatch(CurrentUser user, UUID taskId) {
-        Map<String, Object> body = new LinkedHashMap<>(done("exists", user, taskId).body());
         TaskDetail found = tasks.get(user, taskId);
-        body.put("instruction", ExternalData.wrap(found.task().instruction()));
-        body.put("message", stoppedNote(found) + "이름과 시각이 같은 지켜보기가 이미 있어 새로 만들지 않았다. instruction 의 볼 곳이나 조건이 이번 부탁과 다르면 이 지켜보기는 이번 부탁을 보지 않는다. "
-            + "그때는 걸려 있다고 답하지 않고, title 에 볼 곳이나 날짜처럼 다른 점을 넣어 다시 만든다.");
-        return TaskToolResult.ok(body);
+        return done(TaskToolStatus.EXISTS, user, taskId).toBuilder()
+            .instruction(ExternalData.wrap(found.task().instruction()))
+            .message(stoppedNote(found) + "이름과 시각이 같은 지켜보기가 이미 있어 새로 만들지 않았다. instruction 의 볼 곳이나 조건이 이번 부탁과 다르면 이 지켜보기는 이번 부탁을 보지 않는다. "
+                + "그때는 걸려 있다고 답하지 않고, title 에 볼 곳이나 날짜처럼 다른 점을 넣어 다시 만든다.")
+            .build();
     }
 
 
@@ -277,19 +274,19 @@ public class TaskAgentRequests implements TaskRequests {
 
     /** 지켜보기의 확인은 보기만 하고 할 일을 남기지 않아 시작 글이 붙을 곳이 없다. 받은 글을 말없이 버리지 않는다. */
     private static TaskToolResult startTextOnWatch() {
-        return TaskToolResult.failed("start_text_on_watch", "지켜보는 일은 할 일을 남기지 않아 start_text 를 저장할 수 없다. 아무것도 바꾸지 않았다.");
+        return new TaskToolFailure(TaskToolStatus.START_TEXT_ON_WATCH, "지켜보는 일은 할 일을 남기지 않아 start_text 를 저장할 수 없다. 아무것도 바꾸지 않았다.");
     }
 
 
     /** 읽은 지문이 없거나 지금 작업과 다르다. */
     private static TaskToolResult stale() {
-        return TaskToolResult.failed("stale", "base_hash 가 없거나 그사이 작업이 바뀌어 아무것도 고치지 않았다. 앞에서 읽은 지시문은 옛것일 수 있어 쓰지 않는다. "
+        return new TaskToolFailure(TaskToolStatus.STALE, "base_hash 가 없거나 그사이 작업이 바뀌어 아무것도 고치지 않았다. 앞에서 읽은 지시문은 옛것일 수 있어 쓰지 않는다. "
             + "task_read 로 지금 지시문을 다시 읽고 고친다.");
     }
 
 
     private static TaskToolResult unquoted(String action) {
-        return TaskToolResult.failed("request_quotes", "request_quotes 의 글이 이 대화에서 사용자가 직접 쓴 새 글에 그대로 들어 있지 않거나, 이번 메시지가 사용자가 직접 쓴 글이 아니어서 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
+        return new TaskToolFailure(TaskToolStatus.REQUEST_QUOTES, "request_quotes 의 글이 이 대화에서 사용자가 직접 쓴 새 글에 그대로 들어 있지 않거나, 이번 메시지가 사용자가 직접 쓴 글이 아니어서 " + action + " 않았다. 제안의 시작하기나 다시 시도 같은 단추가 대신 넣은 글은 사용자가 직접 쓴 글로 세지 않는다.");
     }
 
 
@@ -297,13 +294,10 @@ public class TaskAgentRequests implements TaskRequests {
         TaskTarget found = lookup.find(user, ref);
         if (found.taskId() == null) {
             if (found.candidates().isEmpty()) {
-                return TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 이름을 확인하거나 사용자에게 되묻는다.");
+                return new TaskToolFailure(TaskToolStatus.NOT_FOUND, "그런 예약 작업이 없다. task_list 로 이름을 확인하거나 사용자에게 되묻는다.");
             }
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("status", "ambiguous");
-            body.put("message", "이름이 같은 작업이 여럿이라 아무것도 하지 않았다. 어느 작업인지 사용자에게 되묻고 그 id 로 다시 부른다.");
-            body.put("candidates", found.candidates());
-            return new TaskToolResult(true, body);
+            return new TaskToolFailure(TaskToolStatus.AMBIGUOUS, "이름이 같은 작업이 여럿이라 아무것도 하지 않았다. 어느 작업인지 사용자에게 되묻고 그 id 로 다시 부른다.",
+                found.candidates(), null);
         }
         try {
             return action.apply(found.taskId());
@@ -316,18 +310,16 @@ public class TaskAgentRequests implements TaskRequests {
     /** 이미 있는 작업에는 받은 시작 글을 저장하지 않는다. 저장한 글과 다르면 고치는 길을 알려 모델이 저장했다고 말하지 않게 한다. */
     private TaskToolResult exists(CurrentUser user, UUID taskId, String startText) {
         Task task = tasks.get(user, taskId).task();
-        TaskToolResult found = withOutsideAccess(done("exists", user, taskId), user, task);
+        TaskChangeReply found = withOutsideAccess(done(TaskToolStatus.EXISTS, user, taskId), user, task);
         if (startText == null || startText.equals(task.startText())) {
             return found;
         }
-        Map<String, Object> body = new LinkedHashMap<>(found.body());
-        body.merge("message", START_TEXT_NOT_SAVED, (before, added) -> added + " " + before);
-        return TaskToolResult.ok(body);
+        return found.toBuilder().message(joined(START_TEXT_NOT_SAVED, found.message())).build();
     }
 
 
     private TaskToolResult createdWatch(CurrentUser user, Task watch) {
-        return withOutsideAccess(done("created", user, watch.publicId()), user, watch);
+        return withOutsideAccess(done(TaskToolStatus.CREATED, user, watch.publicId()), user, watch);
     }
 
 
@@ -340,26 +332,25 @@ public class TaskAgentRequests implements TaskRequests {
      * 이 작업이 바깥 서비스에 쓰는지를 실제 값으로 더한다. 모델이 짐작해 묻지 않고 한다고 말하지 않게 한다(docs/features/proactive/scheduled-write-permission/design.md 의
      * 「모델에게 주는 글」). 연 도구가 없거나 사용자가 확인해도 열리지 않는 작업이면 여는 방법을 말하지 않게 값만 준다.
      */
-    private TaskToolResult withOutsideAccess(TaskToolResult result, CurrentUser user, Task task) {
+    private TaskChangeReply withOutsideAccess(TaskChangeReply result, CurrentUser user, Task task) {
         List<ScheduledWriteTool> open = DirectedWriteScope.of(task).openable() ? writes.openTools(user) : List.of();
         boolean directed = !open.isEmpty() && DirectedWriteScope.of(task).directed();
-        Map<String, Object> body = new LinkedHashMap<>(result.body());
-        body.put("outside_access", directed ? "directed_writes" : "read_only");
-        if (directed) {
-            body.put("scheduled_writes", open.stream().map(tool -> tool.title() == null ? tool.name() : tool.title()).toList());
-        }
-        if (!open.isEmpty()) {
-            body.merge("message", directed ? DIRECTED : CLOSED, (before, added) -> before + " " + added);
-        }
-        return TaskToolResult.ok(body);
+        return result.toBuilder()
+            .outsideAccess(directed ? TaskOutsideAccess.DIRECTED_WRITES : TaskOutsideAccess.READ_ONLY)
+            .scheduledWrites(directed ? open.stream().map(tool -> tool.title() == null ? tool.name() : tool.title()).toList() : null)
+            .message(joined(result.message(), open.isEmpty() ? null : directed ? DIRECTED : CLOSED))
+            .build();
     }
 
 
-    private TaskToolResult done(String status, CurrentUser user, UUID taskId) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", status);
-        body.put("task", lookup.summary(user, taskId));
-        return TaskToolResult.ok(body);
+    /** 두 안내를 이어 붙인다. 없는 쪽은 뺀다. 둘 다 없으면 null 이다. */
+    private static String joined(String first, String second) {
+        return first == null ? second : second == null ? first : first + " " + second;
+    }
+
+
+    private TaskChangeReply done(TaskToolStatus status, CurrentUser user, UUID taskId) {
+        return TaskChangeReply.builder().status(status).task(lookup.summary(user, taskId)).build();
     }
 
 
@@ -386,7 +377,7 @@ public class TaskAgentRequests implements TaskRequests {
      * cron 이 앞으로 7일 가운데 어느 하루(작업 시간대의 달력 하루)라도 하루 발화 수 상한보다 많이 돌면 거절한다(설계 DECISION10). 식이 틀렸으면 여기서 보지 않고
      * {@link TaskService} 의 검사에 맡긴다.
      */
-    private Optional<TaskToolResult> dailyLimit(ScheduleInput schedule) {
+    private Optional<TaskToolFailure> dailyLimit(ScheduleInput schedule) {
         if (schedule.type() != TriggerType.CRON) {
             return Optional.empty();
         }
@@ -407,7 +398,7 @@ public class TaskAgentRequests implements TaskRequests {
         while (next != null && next.isBefore(end)) {
             int fires = perDay.merge(next.atZone(zone).toLocalDate(), 1, Integer::sum);
             if (fires > properties.maxRunsPerDay()) {
-                return Optional.of(TaskToolResult.failed("daily_limit", "이 주기는 하루 " + properties.maxRunsPerDay()
+                return Optional.of(new TaskToolFailure(TaskToolStatus.DAILY_LIMIT, "이 주기는 하루 " + properties.maxRunsPerDay()
                     + "번 발화 한도를 넘어 만들지 않았다. 간격을 넓히자고 사용자에게 제안한다."));
             }
             next = TaskSchedule.nextAfter(cron, zone, next);
@@ -424,23 +415,24 @@ public class TaskAgentRequests implements TaskRequests {
     /** 화면이 내는 오류를 도구의 까닭으로 바꾼다. 모르는 오류는 그대로 내 도구가 일시 장애로 답한다. */
     private TaskToolResult failure(CurrentUser user, ApiException ex) {
         return switch (ex.code()) {
-            case TASK_DAILY_LIMIT_REACHED -> new TaskToolResult(true, lookup.dailyRoom(user,
+            case TASK_DAILY_LIMIT_REACHED -> new TaskToolFailure(TaskToolStatus.DAILY_LIMIT,
                 "켜진 되풀이 작업과 합쳐 하루 발화 한도를 넘어 하지 않았다. 남은 횟수 안이면 간격을 넓혀 다시 부르고 넓힌 간격을 알린다. "
-                    + "남은 횟수로 볼 수 없으면 watches 를 보이고 무엇을 멈출지 사용자에게 묻는다. 스스로 골라 멈추지 않는다."));
-            case TASK_WATCH_BLOCKED -> TaskToolResult.failed("site_blocked",
+                    + "남은 횟수로 볼 수 없으면 watches 를 보이고 무엇을 멈출지 사용자에게 묻는다. 스스로 골라 멈추지 않는다.",
+                null, lookup.dailyRoom(user));
+            case TASK_WATCH_BLOCKED -> new TaskToolFailure(TaskToolStatus.SITE_BLOCKED,
                 "사이트가 접근을 막아 멈춘 지켜보기라 켜지 않았다. 사용자만 다시 켤 수 있다. 다시 부르지 않는다.");
-            case TASK_NOT_FOUND -> TaskToolResult.failed("not_found", "그런 예약 작업이 없다. task_list 로 확인한다.");
+            case TASK_NOT_FOUND -> new TaskToolFailure(TaskToolStatus.NOT_FOUND, "그런 예약 작업이 없다. task_list 로 확인한다.");
             case TASK_STALE -> stale();
-            case TASK_LIMIT_REACHED -> TaskToolResult.failed("task_limit",
+            case TASK_LIMIT_REACHED -> new TaskToolFailure(TaskToolStatus.TASK_LIMIT,
                 "예약 작업이 이미 상한만큼 있어 만들지 않았다. /tasks 에서 쓰지 않는 작업을 지우라고 안내한다.");
-            case TASK_SCHEDULE_INVALID -> TaskToolResult.failed("invalid_schedule",
+            case TASK_SCHEDULE_INVALID -> new TaskToolFailure(TaskToolStatus.INVALID_SCHEDULE,
                 "시각이 올바르지 않거나 반복 간격이 15분보다 짧거나 이미 지난 시각이라 하지 않았다. 시각을 다시 확인한다.");
-            case TASK_INSTRUCTION_HIDDEN_CHARACTERS -> TaskToolResult.failed("instruction_hidden_characters",
+            case TASK_INSTRUCTION_HIDDEN_CHARACTERS -> new TaskToolFailure(TaskToolStatus.INSTRUCTION_HIDDEN_CHARACTERS,
                 "instruction 에 화면에 보이지 않는 문자가 있어 저장하지 않았다. 사용자가 보고 확인할 수 있게 그 문자 없이 다시 쓴다.");
-            case VALIDATION_FAILED -> TaskToolResult.failed("invalid", "이름은 1자부터 100자까지, 지시는 8000자까지다.");
-            case SKILL_COMMAND_UNKNOWN -> TaskToolResult.failed("unknown_skill",
+            case VALIDATION_FAILED -> new TaskToolFailure(TaskToolStatus.INVALID, "이름은 1자부터 100자까지, 지시는 8000자까지다.");
+            case SKILL_COMMAND_UNKNOWN -> new TaskToolFailure(TaskToolStatus.UNKNOWN_SKILL,
                 "지시 맨 앞의 /스킬을 기본 비서가 쓸 수 없어 하지 않았다. 지시를 그 스킬 없이 고쳐 다시 부른다.");
-            case AGENT_NOT_FOUND, AGENT_DISABLED -> TaskToolResult.failed("agent_unavailable",
+            case AGENT_NOT_FOUND, AGENT_DISABLED -> new TaskToolFailure(TaskToolStatus.AGENT_UNAVAILABLE,
                 "기본 비서를 쓸 수 없어 하지 않았다. 관리자에게 알리라고 안내한다.");
             default -> throw ex;
         };

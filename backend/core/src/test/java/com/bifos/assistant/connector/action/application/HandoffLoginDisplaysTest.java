@@ -145,7 +145,7 @@ class HandoffLoginDisplaysTest {
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.toolName()).thenReturn(ControlPlaneActions.BROWSER_LOGIN);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
-        when(action.argsJson()).thenReturn(new ServiceConnectArgs(SITE, true).withLoginHost(HOST).json());
+        when(action.argsJson()).thenReturn(new ServiceConnectArgs(SITE).withLoginHost(HOST).json());
         when(current.forSite(SITE, HOST)).thenReturn(new LoginSiteDisplay("공개 이름", ICON));
 
         HandoffLoginDisplays first = service();

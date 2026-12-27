@@ -25,7 +25,7 @@
 | --- | --- |
 | `backend` 의 `memory.taskknowledge` | 예약 key `browser` 의 형식 검사, 공통 항목 읽기, 공통 항목 편집 검증, 고침 제안 대상 확인, 남은 겹침 표시 칸의 읽기와 지우기, 관리자 목록의 정리 후보에 겹침 까닭 더하기 |
 | `backend` 의 `mcp` | `task_knowledge_read` 가 `browser` 에서 본문 전체를 내기, 브라우저 화면 도구가 실행 기록에 `browser` 방문 줄을 남기기, 도구 설명과 성공 결과 글에서 화면 요령 빼기. 화면 도구 이름 목록을 `mcp.domain` 의 공개 상수 하나로 둔다 |
-| `backend` 의 `context` | "# 작업 지식" 절의 고정 줄, `AnswerFormatInstructions` 와 작업 지식 절의 기본값에서 빼는 줄. 그룹이 고친 글은 덮지 않는다 |
+| `backend` 의 `context` | "# 작업 지식" 절의 고정 줄, 답변 형식 절과 작업 지식 절의 기본값에서 빼는 줄. 그룹이 고친 글은 덮지 않는다 |
 | 서버의 승인 실행과 네이버 쇼핑 플러그인 | [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)에 따라 우회 절과 브라우저 공통 요령으로 안내한다 |
 | `backend` 의 `quality` 새 하위 기능 `quality.browserguide` | 실행 하나가 공통 요령을 먼저 읽었는지의 판정 함수, 주별 집계. 평가의 `browserGuideFirst` 판정도 같은 함수를 부른다 |
 | 서버 `admin` 모듈의 `admin.quality` | `GET /api/v1/admin/quality/browser-guide` 와 응답 모양. core 의 `quality.browserguide` 를 부른다(rule-79) |
@@ -49,7 +49,7 @@
 - **조회.** `ServicePlaybooks` 의 사이트 목록과 `find` 는 공통 항목을 `domains` 가 빈 `Playbook` 으로 함께 낸다. 그래서 제안 저장, 제안 검토, 관리자 편집과 이력, 정리 후보, 개인 작업 지식 목록의 제목은 지금 코드를 그대로 탄다. 공통 항목을 빼야 하는 곳은 둘이다. 공통 지침의 "공용 playbook:" 사이트 목록, 그리고 구매 품질의 플러그인별 변경일(`PlaybookChangeDates.since`)이다. `connector` 가 없어 이미 빠진다.
 - **사이트 key 정하기.** `PlaybookFormat.siteKey` 는 입력이 `browser` 와 같으면 그대로 돌려준다. 주소나 호스트 입력은 지금처럼 등록 도메인으로 간다.
 - **관리자 목록.** 목록 응답의 사이트 항목에 `common` 참/거짓을 더하고 공통 항목을 맨 앞에 둔다. 경로 목록은 `PLAYBOOK.md` 하나다.
-- **API 계약.** 관리자 공용 playbook API 의 응답이 바뀐다. 목록의 `common` 칸, 정리 후보 까닭 값 `COMMON_OVERLAP` 과 겹친 줄 목록 `overlapLines`, 이력 줄의 `deployed` 칸이다. 정확한 응답 모양과 값은 [관리자 API](../../../../contracts/control-plane/admin.yaml)와 [기억 API](../../../../contracts/control-plane/memory.yaml)에 있다.
+- **API 계약.** 관리자 공용 playbook API 의 응답이 바뀐다. 목록의 `common` 칸, 정리 후보 까닭 값 `COMMON_OVERLAP` 과 겹친 줄 목록 `overlapLines`, 이력 줄의 `deployed` 칸이다. 정확한 응답 모양과 값은 [관리자 API](../../../../contracts/control-plane/admin/task-knowledge.yaml)와 [기억 API](../../../../contracts/control-plane/memory/task-knowledge.yaml)에 있다.
 
 ### 첫 본문
 
@@ -104,7 +104,7 @@
 | `browser_page_act` | "화면이 바뀌면 다음 조작 전에 새로 읽는다." | 비밀번호와 인증, 카드 칸에 넣지 않는다, 결제 단추의 `handoff_required`, 쓰기 결과 확인과 한 번 알리기, 체크 칸과 스위치는 원하는 상태와 다를 때만 누른다 |
 
 `browser_page_click` 의 성공 결과 글 "눌렀다. 바뀐 화면은 browser_page_read 로 다시 읽는다." 도 "눌렀다." 로 줄인다. 같은 요령이 매 누르기 결과로 다시 들어가지 않게 한다. 실패 결과의 "다음 방법:" 줄(`ToolFailureText.alternative`)은 [도구 실패 대처](../../agent/tool-fallback/spec.md) 의 계약이라 그대로 둔다.
-도구의 민감한 조작 안내와 읽기와 사진 결과에 붙이는 안내는 안전 경계로 둔다. `browser-image/service/agent-tools.ts` 의 설명과 `texts` 가 그 안내를 갖는다.
+도구의 민감한 조작 안내와 읽기와 사진 결과에 붙이는 안내는 안전 경계로 둔다. `browser/service/tools/agent-tools.ts` 의 설명과 `texts` 가 그 안내를 갖는다.
 
 전용 도구가 실패했을 때 모델에 전하는 문구와 다시 시도하는 횟수는 [작업 지식의 실패 대처](../../memory/task-knowledge/design.md#실패-harnesspr2)를 따른다.
 
@@ -155,7 +155,7 @@
 
 판정 함수는 한 실행의 도구 사건(시작과 완료) 목록과 읽기 줄 목록을 받아 먼저 읽음, 건너뜀, 판정 불가 가운데 하나를 내는 순수 함수다. 집계와 평가 판정이 이 함수 하나를 부른다.
 
-**API.** `GET /api/v1/admin/quality/browser-guide` 는 관리자에게 모든 그룹을 합친 주별 수치를 돌려준다. 실행을 서비스 시간대의 월요일을 기준으로 묶고, 공통 파일이 처음 들어간 날과 관리자가 저장하거나 되돌린 날을 해당 주에 표시한다. 판정한 실행이 없는 주의 비율은 비어 있다. 정확한 응답 칸과 조회 범위는 [관리자 API](../../../../contracts/control-plane/admin.yaml)에 있다.
+**API.** `GET /api/v1/admin/quality/browser-guide` 는 관리자에게 모든 그룹을 합친 주별 수치를 돌려준다. 실행을 서비스 시간대의 월요일을 기준으로 묶고, 공통 파일이 처음 들어간 날과 관리자가 저장하거나 되돌린 날을 해당 주에 표시한다. 판정한 실행이 없는 주의 비율은 비어 있다. 정확한 응답 칸과 조회 범위는 [관리자 API](../../../../contracts/control-plane/admin/browser-guide.yaml)에 있다.
 
 ### 품질 묶음
 

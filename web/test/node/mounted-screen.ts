@@ -89,6 +89,18 @@ class FakeNode extends EventTarget {
     child.parentNode = null;
     return child;
   }
+  append(child: FakeNode) {
+    this.appendChild(child);
+  }
+  hasChildNodes() {
+    return this.childNodes.length > 0;
+  }
+  get parentElement() {
+    return this.parentNode;
+  }
+  querySelector(selector: string): FakeNode | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
   contains(other: FakeNode | null): boolean {
     return (
       other !== null && (other === this || this.contains(other.parentNode))
@@ -381,6 +393,21 @@ export class Screen {
         stopPropagation() {},
       }),
     );
+    await settle();
+  }
+  /** 하나뿐인 양식을 `times` 번 잇달아 보내고 그 결과가 다 그려질 때까지 기다린다. */
+  async submit(times = 1): Promise<void> {
+    const form = this.one((node) => node.nodeName === "FORM").root;
+    const key = Object.keys(form).find((name) =>
+      name.startsWith("__reactProps$"),
+    )!;
+    const { onSubmit } = (
+      form as unknown as Record<string, { onSubmit(event: object): void }>
+    )[key]!;
+    await act(() => {
+      for (let press = 0; press < times; press += 1)
+        onSubmit({ preventDefault() {}, currentTarget: null });
+    });
     await settle();
   }
 }

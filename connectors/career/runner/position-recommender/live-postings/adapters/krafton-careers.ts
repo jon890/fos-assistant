@@ -84,19 +84,6 @@ async function fetchJson(
   };
 }
 
-function htmlText(content: string, limit = 6000): string {
-  // Greenhouse content는 엔티티로 인코딩된 HTML이라 cleanDetail이 &lt;→< 로 되돌린 뒤
-  // 태그를 제거한다. script/style 잔재도 함께 정리한다.
-  const decoded = cleanDetail(content, content.length);
-  return cleanDetail(
-    decoded
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " "),
-    limit,
-  );
-}
-
 function section(
   text: string,
   start: string,
@@ -131,7 +118,8 @@ export function parseKraftonJob(job: GreenhouseJob): Posting | null {
   const dept = norm(job.departments?.map((d) => d.name).join(", "));
   if (isNonTargetTitle(title) || !isTargetRole(`${title} ${dept}`)) return null;
 
-  const text = htmlText(job.content);
+  // Greenhouse content는 엔티티로 인코딩된 HTML이다. 한 번에 정리해야 본문의 꺾쇠가 남는다.
+  const text = cleanDetail(job.content, 6000);
   const fullText = `${title} ${dept} ${text}`;
 
   const deadline = norm(job.application_deadline ?? "");

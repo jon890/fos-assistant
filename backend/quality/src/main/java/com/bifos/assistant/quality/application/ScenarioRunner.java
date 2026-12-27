@@ -24,9 +24,9 @@ import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.pastask.application.PastAsks;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
@@ -82,7 +82,7 @@ class ScenarioRunner {
     private final ChatService chat;
     private final FollowUpService followUps;
     private final ScenarioMeaningJudge judge;
-    private final BackgroundTasks background;
+    private final LiveQualityRuns live;
     private final RoomConversations rooms;
     private final BriefingSchedules briefings;
     private final ScenarioBriefingNews briefingNews;
@@ -93,7 +93,7 @@ class ScenarioRunner {
 
     /** 시나리오 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#openScenario} 이 먼저 만든다. */
     void launch(Long runId, Long evaluationUserId, ScenarioDefinition definition) {
-        background.start("scenario-run-" + runId, () -> run(runId, evaluationUserId, definition));
+        live.start("scenario-run-" + runId, () -> run(runId, evaluationUserId, definition));
     }
 
 

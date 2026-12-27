@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.application.dto.TaskDetail;
@@ -75,6 +77,28 @@ class DeployCheckLeftTaskTest {
         cleaner.cleanInterrupted();
 
         verifyNoInteractions(tasks);
+    }
+
+
+    @Test
+    @DisplayName("서버가 뜰 때는 평가 DB 를 읽지 않고 평가 사용자의 확인 작업과 문항이 만든 작업을 모두 보관 처리하며, 한 사람이나 한 작업의 실패가 다음 것을 막지 않는다")
+    void archivesAtStartWithoutEvalDb() {
+        CurrentUser broken = new CurrentUser(1L, "a@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
+        CurrentUser next = new CurrentUser(2L, "b@quality.invalid", "평가 사용자", 2L, UserRole.MEMBER);
+        when(evaluationUsers.all()).thenReturn(List.of(broken, next));
+        Task left = task(DeployCheckItems.TASK_TITLE);
+        Task other = task("매일 아침 7시");
+        when(tasks.list(broken)).thenThrow(new IllegalStateException("읽지 못했다"));
+        when(tasks.list(next)).thenReturn(List.of(new TaskDetail(left, null), new TaskDetail(other, null)));
+        UUID leftId = left.publicId();
+        UUID otherId = other.publicId();
+        doThrow(new IllegalStateException("보관하지 못했다")).when(tasks).archive(next, leftId);
+
+        cleaner.archiveLeftTasks();
+
+        verify(tasks).archive(next, leftId);
+        verify(tasks).archive(next, otherId);
+        verifyNoInteractions(runs);
     }
 
 

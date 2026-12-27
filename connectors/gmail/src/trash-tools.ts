@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ADDRESS } from "./constants.ts";
+import { ADDRESS, TRASH_BY_QUERY_READ_LIMIT_MS } from "./constants.ts";
 import { GmailError, id, logFailure, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "../../core/connector/define.ts";
@@ -197,6 +197,7 @@ async function trashByQuery(
     !/^(?:0|[1-9][0-9]{0,5})$/.test(input.expected_count)
   )
     throw new GmailError("GMAIL_INVALID_INPUT");
+  gmail.limitReads(TRASH_BY_QUERY_READ_LIMIT_MS);
   // 이미 휴지통이나 스팸에 있는 메일은 묶음을 되살릴 때 섞이지 않게 처음부터 세지 않는다.
   const query = `(${input.query}) -in:trash -in:spam`;
   const expected = Number(input.expected_count);

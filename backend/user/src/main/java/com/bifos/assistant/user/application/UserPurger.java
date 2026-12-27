@@ -4,7 +4,7 @@ import com.bifos.assistant.user.application.dto.UserPurgeOutcome;
 import com.bifos.assistant.user.application.dto.UserPurgeStep;
 import com.bifos.assistant.user.domain.AllowedPerson;
 import com.bifos.assistant.user.domain.NoAdminToTakeOverException;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;

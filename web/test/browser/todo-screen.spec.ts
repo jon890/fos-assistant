@@ -1,4 +1,5 @@
 import { taskCardFixture } from "./task-card-fixture.ts";
+import { clippedText } from "./clipped-text.ts";
 import { expect, setSession, test } from "./fixtures.ts";
 import {
   clickAndWaitForResponse,
@@ -11,6 +12,7 @@ import {
   type LargeTextWay,
 } from "./large-text.ts";
 import { messagePages, sliceMessages } from "./message-pages.ts";
+import { horizontalOverflow } from "./screens.ts";
 import type {
   Locator,
   Page,
@@ -487,4 +489,56 @@ test("글자를 200% 로 키우거나 큰 글자 팩을 써도 할 일 보드의
   await expect(finishedSection(page)).toContainText("장보기 목록 정리");
   for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
     expect.soft(await largeTextProblems(page, way), way).toEqual([]);
+});
+
+test("글자를 200% 로 키운 320px 폭에서 할 일의 두 탭이 대기 수와 상관없이 화면 안에 보이고, 수가 늦게 와도 추천이 밀리지 않는다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  let waiting = 0;
+  let hold = Promise.resolve();
+  await page.route("**/api/work-tree", async (route: Route) => {
+    await hold;
+    await route.fulfill({
+      json: {
+        waiting: Array.from({ length: waiting }, (_, index) =>
+          work(`approval:w${index}`, "APPROVAL", "WAITING", {
+            now: nowOf({ wait: "APPROVAL", label: "장바구니 담기" }),
+          }),
+        ),
+        running: [],
+      },
+    });
+  });
+  const recommend = page.getByTestId("todo-tab-recommend");
+  const count = page.getByTestId("todo-waiting-count");
+  const html = page.locator("html");
+
+  for (const next of [0, 3, 12]) {
+    await test.step(`대기 ${next}건`, async () => {
+      waiting = next;
+      let release = () => {};
+      hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.goto("/todo");
+      await expect(recommend).toBeVisible();
+      await expect(count).toHaveCount(0);
+      // 보통 글자에서는 두 탭이 한 줄이다.
+      const progress = page.getByTestId("todo-tab-progress");
+      expect((await recommend.boundingBox())!.y).toBe(
+        (await progress.boundingBox())!.y,
+      );
+
+      await html.evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+      const before = await recommend.boundingBox();
+      release();
+      if (next === 0)
+        await expect(openSection(page)).toContainText("기다리는 일이 없어요");
+      else await expect(count).toContainText(String(next));
+      expect(await recommend.boundingBox()).toEqual(before);
+      expect(await clippedText(page, '[role="tablist"]')).toEqual([]);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
 });

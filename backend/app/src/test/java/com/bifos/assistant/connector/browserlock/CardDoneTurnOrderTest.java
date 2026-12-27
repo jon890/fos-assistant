@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.browserlock;
 
-import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,7 +16,6 @@ import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
-import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
@@ -28,14 +26,11 @@ import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
-import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -43,11 +38,10 @@ import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.testsupport.PendingQueueFixtures;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -61,7 +55,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -96,9 +89,6 @@ class CardDoneTurnOrderTest {
 
     @Autowired
     AgentExecutionRepository executions;
-
-    @Autowired
-    ChatMessageRepository messages;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -137,13 +127,7 @@ class CardDoneTurnOrderTest {
     TurnCancellation chatTurns;
 
     @Autowired
-    PendingMessageService pendingMessages;
-
-    @Autowired
     DelegatedSubtaskRepository subtasks;
-
-    @Autowired
-    PendingMessageStore pending;
 
     private AppUser owner;
     private Agent agent;
@@ -158,7 +142,6 @@ class CardDoneTurnOrderTest {
         now = Instant.now();
         owner = users.save(AppUser.of("card-done-turn@example.com", "주인", 1L, UserRole.MEMBER));
         agent = McpCallSigner.agentFor(agents, PROFILE);
-        // 사람이 이어 쓸 수 있는 기본 대화다. 서버가 넣은 글은 대기 메시지로 간다
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(2))));
         origin = executions.save(AgentExecution.builder()
             .userId(owner.id())
@@ -296,13 +279,14 @@ class CardDoneTurnOrderTest {
     }
 
 
-    @Test
-    @DisplayName("읽기 전용 대화의 카드를 마쳤는데 이어 가는 답이 시작하지 못하면, 기다리던 다른 대화의 일이 바로 차례를 받는다")
-    void failedReadOnlyContinuationReleasesTurn() throws Exception {
+    @ParameterizedTest(name = "{0} 카드, {1}")
+    @CsvSource({"CAPTCHA, 그만둠", "LOGIN, 10분 지남"})
+    @DisplayName("카드를 마쳤는데 이어 가는 답이 시작하지 못하면 카드가 다시 열려 다른 대화의 일이 계속 기다리고, 카드를 그만두면 기다리던 일이, 로그인 카드의 10분이 지나면 새로 온 일이 받는다")
+    void reopenedCardKeepsOthersWaitingUntilItEnds(String need, String end) throws Exception {
         Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), readOnly.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(stopped).granted()).isTrue();
-        UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), stopped, readOnly);
+        UUID card = card(need, clock.instant().plusSeconds(1), stopped, readOnly);
         browserTurns.refresh(owner.id());
         AgentExecution other = waitingElsewhere();
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
@@ -312,7 +296,21 @@ class CardDoneTurnOrderTest {
         background.awaitIdle(Duration.ofSeconds(20));
 
         verify(chat).runContinuation(any(), any(), any(), anyString(), any(), any());
-        assertThat(turnRequests.request(other).granted()).isTrue();
+        assertThat(outcomeOf(card)).as("카드가 다시 열렸다").isNull();
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("다시 열린 카드가 있다").isFalse();
+
+        if (end.equals("그만둠")) {
+            buttons.close(user(), readOnly.id(), card, HandoffCloseOutcome.STOP);
+            background.awaitIdle(Duration.ofSeconds(20));
+        } else {
+            clock.advance(Duration.ofMinutes(11));
+            // 기다리던 일은 그사이 기다림 한도를 넘겨 포기했다. 새로 온 일이 받는지 본다
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", other.id());
+            other = McpCallSigner.running(executions, agents, owner.id(), other.conversationId(), PROFILE, "fos-" + UUID.randomUUID());
+        }
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as(end).isTrue();
     }
 
 
@@ -377,8 +375,8 @@ class CardDoneTurnOrderTest {
 
 
     @Test
-    @DisplayName("답이 도는 중에 확인 카드를 마치고 그 답이 브라우저를 더 쓴 뒤 끝나면, 기다리던 다른 대화의 일이 바로 받고 마침 글로 열린 답은 그 뒤에 받는다")
-    void queuedCardAnswerWaitsBehindOthers() throws Exception {
+    @DisplayName("답이 도는 중에 확인 카드를 마치고 그 답이 브라우저를 더 쓴 뒤 끝나도, 서버가 이어 간 답이 기다리던 다른 대화의 일보다 먼저 받는다")
+    void deferredCardAnswerKeepsSeat() throws Exception {
         TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
         AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(asking).granted()).isTrue();
@@ -386,22 +384,45 @@ class CardDoneTurnOrderTest {
         UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), asking, conversation);
         AgentExecution other = waitingElsewhere();
 
-        assertThat(finish(card)).isEqualTo(HandoffCloseResult.CONTINUE);
-        // 웹이 CONTINUE 를 받고 대화가 바빠 대기 줄에 넣는 글이다
-        pendingMessages.enqueueCard(user(), conversation.id(), HandoffNeed.CAPTCHA.done(), asking.id(), false);
+        assertThat(finish(card)).isEqualTo(HandoffCloseResult.RESUMED);
         assertThat(turnRequests.request(asking).granted()).as("돌던 답이 브라우저를 더 쓴다").isTrue();
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
         chatTurns.close(handle);
-        assertThat(sent()).filteredOn(text -> text.contains(HandoffNeed.CAPTCHA.done())).hasSize(1);
         background.awaitIdle(Duration.ofSeconds(20));
 
         AgentExecution resumed = resumedAfter(other);
         browserTurns.refresh(owner.id());
-        assertThat(turnRequests.request(other).granted()).as("먼저 기다리던 일이 3분을 기다리지 않고 받는다").isTrue();
-        assertThat(turnRequests.request(resumed).granted()).as("마침 글로 열린 답은 그 뒤에 선다").isFalse();
-        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", other.id());
+        assertThat(turnRequests.request(other).granted()).as("다른 대화의 일").isFalse();
+        assertThat(turnRequests.request(resumed).granted()).as("이어 가는 답").isTrue();
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", resumed.id());
         browserTurns.refresh(owner.id());
-        assertThat(turnRequests.request(resumed).granted()).as("기다리던 일이 끝났다").isTrue();
+        assertThat(turnRequests.request(other).granted()).as("이어 가는 답이 끝났다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("보안 확인 카드를 둔 채 같은 대화에 보낸 글의 답이 그 카드를 기다릴 때 다 했어요를 누르면, 그 답이 바로 브라우저를 받고 끝난 뒤 카드의 일을 이어 간다")
+    void pressedCardLetsWaitingAnswerOfSameConversationRun() throws Exception {
+        AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(asking).granted()).isTrue();
+        UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), asking, conversation);
+        browserTurns.refresh(owner.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
+        TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
+        AgentExecution next = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(next).granted()).as("새 답은 열린 카드를 기다린다").isFalse();
+        browserTurns.refresh(owner.id());
+
+        assertThat(finish(card)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(outcomeOf(card)).as("새 답이 도는 동안 카드는 닫지 않는다").isNull();
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(next).granted()).as("마침을 누른 카드는 새 답을 막지 않는다").isTrue();
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", next.id());
+        chatTurns.close(handle);
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        resumedAfter(next);
     }
 
 
@@ -418,10 +439,8 @@ class CardDoneTurnOrderTest {
         AgentExecution other = waitingElsewhere();
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
 
-        assertThat(finish(captcha)).isEqualTo(HandoffCloseResult.CONTINUE);
-        pendingMessages.enqueueCard(user(), conversation.id(), HandoffNeed.CAPTCHA.done(), asking.id(), false);
+        assertThat(finish(captcha)).isEqualTo(HandoffCloseResult.RESUMED);
         chatTurns.close(handle);
-        assertThat(sent()).filteredOn(text -> text.contains(HandoffNeed.CAPTCHA.done())).hasSize(1);
         background.awaitIdle(Duration.ofSeconds(20));
 
         AgentExecution resumed = resumedAfter(other);
@@ -432,7 +451,7 @@ class CardDoneTurnOrderTest {
     }
 
 
-    /** 마침 글로 열린 답이다. 가짜 런타임은 답을 끝내지 않고 예외를 내므로 그 실행은 도는 채로 남는다. */
+    /** 서버가 이어 간 답이다. 가짜 런타임은 답을 끝내지 않고 예외를 내므로 그 실행은 도는 채로 남는다. */
     private AgentExecution resumedAfter(AgentExecution other) {
         AgentExecution resumed = executions.findAll().stream()
             .filter(run -> conversation.id().equals(run.conversationId()) && run.id() > other.id())
@@ -488,22 +507,6 @@ class CardDoneTurnOrderTest {
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
         jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
         jdbc.update("DELETE FROM app_user WHERE email = 'card-done-turn@example.com'");
-    }
-
-
-    /** 서버가 이 대화에 넣은 글이다. 대기 줄의 글이 다음 turn 으로 나가 사람 메시지로 저장되기를 잠시 기다린 뒤, 남은 대기 글과 사람 메시지를 모은다. */
-    private List<String> sent() {
-        Instant until = Instant.now().plusSeconds(5);
-        while (!PendingQueueFixtures.rows(pending, conversation.id()).isEmpty() && Instant.now().isBefore(until)) {
-            Thread.onSpinWait();
-        }
-        List<String> texts = new ArrayList<>();
-        PendingQueueFixtures.rows(pending, conversation.id()).forEach(row -> texts.add(row.content()));
-        messages.findByConversationIdOrderByIdAsc(conversation.id()).stream()
-            .filter(message -> message.role() == MessageRole.USER)
-            .map(ChatMessage::content)
-            .forEach(texts::add);
-        return texts.stream().flatMap(text -> Stream.ofNullable(text)).toList();
     }
 
 

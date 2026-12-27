@@ -12,12 +12,12 @@ covers: `backend/core/src/main/java/com/bifos/assistant/followup/`, `backend/cor
 
 처음 볼 곳은 이렇다.
 
-- 할 일: `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpService.java`, 제안 도구는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/McpFollowUpTools.java`, 대화에서 시작한 제안은 `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpChatStarts.java`
+- 할 일: `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpService.java`, 제안 도구는 `backend/core/src/main/java/com/bifos/assistant/mcp/tool/followup/application/service/McpFollowUpProposeTool.java`, 대화에서 시작한 제안은 `backend/core/src/main/java/com/bifos/assistant/followup/application/FollowUpChatStarts.java`
 - 알림: `backend/core/src/main/java/com/bifos/assistant/notification/application/NotificationService.java`, 웹 푸시는 `backend/core/src/main/java/com/bifos/assistant/notification/application/PushDispatcher.java`
 
 ## 정한 규칙
 
-- **먼저 알리기의 기본값은 알리지 않음이다**(2026-10-04). 모든 변화를 보이면 사용자가 직접 걸러야 한다. 아침 브리핑은 예외로 기본이 켜짐이다([먼저 살펴보기](../proactive/README.md#정한-규칙)).
+- **먼저 알리기의 기본값은 알리지 않음이다**(2026-10-04). 모든 변화를 보이면 사용자가 직접 걸러야 한다. 아침 브리핑은 기본이 켜짐이고, 설계 중인 중요한 메일은 Gmail 에 연결하면 켜진다. 중요한 메일은 조용한 시간이 끝난 뒤 모아서 한 번 보낸다. [아침 브리핑 규칙](../proactive/README.md#아침-브리핑-규칙) [중요한 메일의 규칙](../mail-watch/README.md#정한-규칙)
 - **알림과 할 일은 다르다**(사용자 결정 2026-10-04). 알림은 일어난 일의 목록이고, 할 일은 아직 남은 일이다. 할 일을 끝내도 알림의 읽음 상태는 바뀌지 않는다.
 - **비서가 스스로 떠올린 할 일은 제안으로만 만든다**(사용자 결정 2026-10-04). 잘못 뽑은 일이 바로 챙길 목록에 들어가지 않게 한다. 사용자가 직접 시킨 할 일은 바로 만든다(2026-11-20).
 - **제안은 사용자가 누를 때만 시작한다**(사용자 결정 2026-12-25). 누르면 카드에 보인 글을 사용자 메시지로 보낸다. 누르지 않은 제안은 비서가 시작하지 않는다([스펙](spec.md#비서의-제안을-바로-진행하기)).

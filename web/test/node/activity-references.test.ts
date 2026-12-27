@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
-import vm from "node:vm";
 import { renderToStaticMarkup } from "../../node_modules/react-dom/server.js";
-import ts from "../../node_modules/typescript/lib/typescript.js";
+import { loadScreenModule } from "./avatar-sheet.ts";
 
 type SourceReadSummary = {
   completedCount: number;
@@ -18,35 +16,16 @@ type ActivityReferences = (input: {
   sourceReads?: SourceReadSummary | null;
 }) => React.ReactNode;
 
-const FILE = new URL(
-  "../../src/components/chat/activity/activity-references.tsx",
-  import.meta.url,
+const { ActivityReferences } = loadScreenModule<{
+  ActivityReferences: ActivityReferences;
+}>(
+  join(
+    import.meta.dirname,
+    "../../src/components/chat/activity/activity-references.tsx",
+  ),
 );
 
-async function loadActivityReferences(): Promise<ActivityReferences> {
-  const source = await readFile(FILE, "utf8");
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const module = { exports: {} as { ActivityReferences?: ActivityReferences } };
-  vm.runInNewContext(compiled, {
-    module,
-    exports: module.exports,
-    require: createRequire(FILE),
-  });
-  assert.ok(
-    module.exports.ActivityReferences,
-    "ActivityReferences를 불러오지 못했다",
-  );
-  return module.exports.ActivityReferences;
-}
-
-async function render(input: Parameters<ActivityReferences>[0]) {
-  const ActivityReferences = await loadActivityReferences();
+function render(input: Parameters<ActivityReferences>[0]) {
   return renderToStaticMarkup(ActivityReferences(input));
 }
 
@@ -57,7 +36,7 @@ const NO_URLS = {
   observationComplete: true,
 };
 
-test("주소가 없으면 관측 상태와 관계없이 아무것도 그리지 않는다", async () => {
+test("주소가 없으면 관측 상태와 관계없이 아무것도 그리지 않는다", () => {
   for (const sourceReads of [
     NO_URLS,
     { ...NO_URLS, observationComplete: false },
@@ -66,12 +45,12 @@ test("주소가 없으면 관측 상태와 관계없이 아무것도 그리지 �
     null,
     undefined,
   ]) {
-    assert.equal(await render({ sourceReads }), "");
+    assert.equal(render({ sourceReads }), "");
   }
 });
 
-test("결과 주소와 요청 주소를 한 목록으로 합치고 같은 주소는 한 번만 둔다", async () => {
-  const html = await render({
+test("결과 주소와 요청 주소를 한 목록으로 합치고 같은 주소는 한 번만 둔다", () => {
+  const html = render({
     sourceReads: {
       ...NO_URLS,
       urls: ["https://example.com/a"],

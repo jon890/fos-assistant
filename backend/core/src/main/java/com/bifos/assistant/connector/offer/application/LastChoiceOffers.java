@@ -23,7 +23,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Configuratio
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.error.ApiException;
@@ -74,8 +74,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private static final String LOGIN_WAITING = "로그인을 기다리는 중이라 보고를 받지 않았다. 로그인한 뒤 이어서 조건을 읽는다.";
     /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
-    private static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
+    public static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
         + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    private static final String PREPARE_CHOSEN = "이 일에는 사람이 주문서 준비만 맡긴 카드가 있어 새 카드를 만들지 않았다. 구매를 승인받은 것이 아니라 결제하지 않는다. 새 카드가 떠 있다고 말하지 않는다. "
+        + "준비한 주문서까지 알리고, 구매하거나 다시 고르려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    private static final String ALREADY_SUBMITTED = "이 카드로 이미 결제를 보냈으므로 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않고 다시 결제하지 않는다. "
+        + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
+    /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
+    private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
+        + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
     private final PurchaseRequests requests;
     private final PurchaseOrigins origins;
     private final AppUserRepository users;
@@ -147,10 +154,20 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var task = lockTask(caller.userId(), caller.conversationId(), caller.subtaskId());
         require(current(caller, task) && origins.allows(caller.userId(), caller.id(), caller.conversationId()));
         var existing = offers.findOfSubtask(task.id());
+        ProductOffer answered = null;
         if (!existing.isEmpty()) {
             var previous = existing.getLast();
             require(previous.lastChoice() && previous.bindingId() == null);
-            if (previous.status() != OfferStatus.RETRIED) {
+            if (expiredPick(previous, task)) {
+                return PICK_EXPIRED;
+            }
+            var picked = pickedUnpriced(caller, previous, task);
+            if (picked.isPresent()) {
+                if (candidates.stream().anyMatch(row -> row.asksAgain(picked.get()))) {
+                    return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
+                }
+                answered = previous;
+            } else if (previous.status() != OfferStatus.RETRIED) {
                 require(previous.status() == OfferStatus.OPEN || previous.status() == OfferStatus.CHOSEN);
                 buying.addAll(buyingSites(validate(previous, task)));
                 var choice = cards.read(previous);
@@ -158,25 +175,47 @@ public class LastChoiceOffers implements PurchaseCandidates {
                     return SubtaskOfferWaits.PRICE_DECLINED;
                 }
                 // 승인한 카드에서 사람이 더 누를 것은 오른 금액의 확인뿐이다
-                return previous.status() == OfferStatus.CHOSEN && ChoiceCards.stage(previous, choice, clock.instant()) != ChoiceStage.PRICE ? ALREADY_APPROVED : waiting(previous);
+                if (previous.status() == OfferStatus.OPEN || ChoiceCards.stage(previous, choice, clock.instant()) == ChoiceStage.PRICE) {
+                    return waiting(previous);
+                }
+                if (!PurchaseScope.BUY.name().equals(choice.intent())) {
+                    return PREPARE_CHOSEN;
+                }
+                if (previous.actionId() != null && !choice.reopening()) {
+                    return ALREADY_SUBMITTED;
+                }
+                // 새 카드를 받지 못할 일이면 앞 승인도 거두지 않는다
+                var kept = sheets.getObject().refusal(caller, differentOrder).or(() -> unselectable(candidates))
+                    .or(() -> sheets.getObject().withdrawHanded(caller));
+                if (kept.isPresent()) {
+                    return kept.get();
+                }
+                buying.clear();
+            } else {
+                // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
+                var check = cards.read(previous).orderCheck();
+                require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
             }
-            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
-            var check = cards.read(previous).orderCheck();
-            require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
         var refusal = sheets.getObject().refusal(caller, differentOrder);
         if (refusal.isPresent()) {
             return refusal.get();
         }
-        if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
-            return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
-                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
+        var unselectable = unselectable(candidates);
+        if (unselectable.isPresent()) {
+            return unselectable.get();
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
             sheets.getObject().closedNote(caller).orElse(null));
         listing.requireUnitPrices();
+        listing.requireDistinctSlots();
+        if (answered != null) {
+            listing.requireShowtimes();
+            // 고른 회차의 금액이 적힌 새 카드가 앞 카드를 대신한다. 앞 카드의 선택은 새 카드로 옮기지 않아 새 카드에서 처음부터 승인받는다
+            answered.foldIfOpen(clock.instant());
+        }
         String key = Sha256.hex("purchase-choice:" + task.purchaseQuestionId() + ":" + task.id() + ":" + existing.size());
         ProductOffer created = ProductOffer.forChoice(caller.userId(), caller.conversationId(), caller.id(),
             "browser", null, key, clock.instant().plus(Duration.ofMinutes(30)));
@@ -184,6 +223,31 @@ public class LastChoiceOffers implements PurchaseCandidates {
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         buying.addAll(buyingSites(listing));
         return waiting(row);
+    }
+
+
+    /** @return 고를 수 있는 값이 없는 후보를 고칠 방법이다. 모두 고를 수 있으면 비어 있다 */
+    private static Optional<String> unselectable(List<Candidate> candidates) {
+        return candidates.stream().allMatch(candidate -> !candidate.available() || candidate.selectableOptions()) ? Optional.empty()
+            : Optional.of("구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
+                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.");
+    }
+
+
+    /** 사람이 금액을 모르는 후보를 골라 두었고, 이 실행이 그 선택을 받아 시작했으면 고른 후보다. 카드를 띄운 실행은 새 카드로 바꾸지 못한다. */
+    private Optional<Candidate> pickedUnpriced(AgentExecution caller, ProductOffer previous, DelegatedSubtask task) {
+        if (!previous.openAt(clock.instant()) || previous.originExecutionId().equals(caller.id())) {
+            return Optional.empty();
+        }
+        var listing = validate(previous, task);
+        var choice = cards.read(previous);
+        return choice.awaitsPricedCard(listing, caller.startedAt()) ? Optional.of(choice.picked(listing)) : Optional.empty();
+    }
+
+
+    /** 금액을 모르는 회차를 골라 둔 채 기한이 지난 카드인가. */
+    private boolean expiredPick(ProductOffer previous, DelegatedSubtask task) {
+        return previous.statusAt(clock.instant()) == OfferStatus.EXPIRED && cards.read(previous).unpricedPick(validate(previous, task));
     }
 
 
@@ -232,6 +296,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             require(current(caller, state.task()) && state.choice().lookupId() != null && state.choice().lookupId().equals(lookupId));
             if (!terms.ready() && actions.existsOpenLoginOfSubtask(caller.userId(), state.task().id())) {
                 return LOGIN_WAITING;
+            }
+            if (terms.ready() && !state.choice().picked(state.listing()).priced()) {
+                return "금액을 모르는 채 고른 회차라 이 카드에서는 구매를 맡길 수 없다. 읽은 금액을 priceKrw 에, 좌석을 옵션에 넣어 purchase_candidates 로 새 카드를 띄운다.";
             }
             if (terms.ready() && !terms.completeTotal()) {
                 return "실제 주문 합계를 읽어 orderSubtotalKrw (할인 전 상품 합계), shippingKrw, discountKrw, orderTotalKrw (포인트 차감 전 실제 주문 합계)를 다시 보고한다.";
@@ -662,6 +729,20 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var check = cards.read(rows.getLast()).orderCheck();
         return check != null && check.maybeOrdered();
+    }
+
+
+    /** 결제를 보낸 카드에서 사람이 승인한 상품 이름과 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<String> approvedShowtime(Long userId, UUID offerId) {
+        try {
+            return offers.findByPublicIdAndUserId(offerId, userId).filter(ProductOffer::lastChoice)
+                .flatMap(row -> cards.read(row).picked(cards.listing(row)).namedShowtime());
+        } catch (RuntimeException ex) {
+            // 보이기만 하는 값이라 읽지 못해도 넘기기를 막지 않는다
+            log.warn("보낸 결제의 회차를 읽지 못했다 offerId={} error={}", offerId, ex.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
 

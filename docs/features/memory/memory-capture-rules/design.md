@@ -29,7 +29,7 @@
 | `backend` 의 `memory` | 출처 표시의 저장과 합치기 상속, 비밀값 판정(`MemorySecrets`), 지우기 대기와 확정(`MemoryForgetting`), 합치기와 옛 문서 지우기, 비슷한 주제 찾기, 주제 문서 목록과 이력, 보관과 되살리기, 출처별 지우기, 요약 구역 후보, 하루 정리의 코드 단계 |
 | `backend` 의 `memory.maintenance` | 정비 규칙의 바로 보관(PR3). 모델 실행과 알림 줄은 맡지 않는다. 후보 API 를 지운다 |
 | `backend` 의 `mcp` | 기억 도구의 정의, 인자, 호출자 확인. 출처 표시의 재료(`McpCaptureJudge`)를 계산해 `memory` 로 넘긴다. 기록 상한 |
-| `backend` 의 `context` | 공통 지침의 기억 절(`MemoryInstructions`)과 요약 구역 조립(`ContextAssembler`) |
+| `backend` 의 `context` | 공통 지침의 기억 절(`InstructionCatalog.MEMORY`, 글은 DB)과 요약 구역 조립(`ContextAssembler`) |
 | `backend` 의 `proactive` | 먼저 살펴보기 트리에서 기억 쓰기를 막는 판정, 하루 정리 실행기(`MemoryOrganizeRunner`)와 그날의 알림 줄 |
 | `backend` 의 `connector` | 기억 지우기 승인 카드(`MemoryForgetRequester`, `MemoryForgetRunner`)를 지운다(PR1). |
 | `backend` 의 `chat` | 기억 기록 API 의 되돌리기 가능 여부, 사용자 메시지를 받은 뒤 지우기 대기를 확정하는 호출, 출처 표시의 대화 링크를 푸는 port 구현 |
@@ -177,7 +177,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 > 개정(2026-12-07): [사용자 프로필](../user-profile/design.md) 이 켜진 사용자는 부를 이름, 말투, 사는 곳과 시간대, 본인의 생일과 기념일, 지금의 직업과 회사를 기억으로 남기지 않고 `user_profile_update` 로 쓴다. 그 지시 줄은 공통 지침의 "# 기억" 절이 아니라 프로필 구역(`UserProfileInstructions`)에 있어 꺼진 사용자는 옛 글을 받는다. 두 도구 설명에도 같은 한 줄이 있다. 근거는 그 설계의 "기억 저장 기준의 변경" 이 갖는다.
 
-`MemoryInstructions` 의 세 절과 도구 설명(`McpMemoryRemember`, `McpKnowledgeTools`, `McpMemoryForgetTool`)을 새 기준으로 다시 쓴다. 내용의 원본은 스펙 REQ1, REQ4, REQ6 과 DECISION10, DECISION22, DECISION45 다.
+`InstructionCatalog` 의 `MEMORY`, `PERSONAL_KNOWLEDGE`, `WORK_WRAPUP` 세 절의 글과 도구 설명(`McpMemoryRemember`, `McpKnowledgeWriteTool`, `McpMemoryForgetTool`)을 새 기준으로 다시 쓴다. 내용의 원본은 스펙 REQ1, REQ4, REQ6 과 DECISION10, DECISION22, DECISION45 다.
 
 - **남길 것과 자리.** 사실, 취향, 관계, 건강 같은 사용자에 관한 것은 `memory_remember`. 목표, 마감, 반복하는 일, 진행 중인 일, 모든 일에 걸리는 작업 스타일은 `knowledge_write`. [작업 지식](../task-knowledge/README.md)의 개인 요령 저장이 들어온 뒤 일의 절차와 작업 사실은 `task_knowledge_write` 로 남긴다(스펙 DECISION21)
 - **긴 문서를 기억할 때.** 남길 내용을 주제별로 나눠 모두 저장한다. 답에 실제로 저장한 항목을 한 줄씩 알린다(스펙 DECISION19)
@@ -189,7 +189,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 - **지우기와 보관.** "기억에서 지워", "잊어 줘" 는 `memory_forget` 으로 바로 지운다. 일부만이면 남길 본문을 준다. 일이 끝났다고 하면 `knowledge_archive` 로 보관한다
 - `propose_only`, `archivable`, "제안으로 남았다" 를 알리라는 줄을 지운다. `archivable` 은 PR3 까지 인자로 받지만 지시는 더 쓰지 않는다
 
-공통 지침의 절을 그룹이 고쳐 둔 경우는 [공통 지침 스펙](../../admin/shared-instructions/spec.md) REQ6 대로 고친 글을 계속 쓰고 기본값이 바뀌었다는 표시가 붙는다. 권한과 승인의 경계는 지시가 아니라 코드가 지키므로 고친 글이 경계를 약하게 하지 못한다.
+공통 지침의 글은 [DB 가 원본](../../admin/shared-instructions/README.md)이고 관리자가 고치면 모든 그룹에 적용된다. 권한과 승인의 경계는 지시가 아니라 코드가 지키므로 고친 글이 경계를 약하게 하지 못한다.
 
 ### 블로그 문체 스킬(PR1)
 
@@ -252,7 +252,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 `memory.application` 의 `MemoryTopicSimilarity` 가 새 문서를 만드는 호출(`memory_remember` 의 새 줄, `knowledge_write` 의 새 key) 앞에서 돈다. 번호로 고치는 호출과 `replaces` 가 있는 합치기는 보지 않는다(스펙 DECISION15).
 
-1. 후보는 요청자의 쓰는 중인 개인 맥락 주제 문서 가운데 그 에이전트가 받는 collection 의 것이다(스펙 DECISION25). 두 도구 모두 기억과 지식 문서를 함께 본다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)를 새로 쓰면 습관 문서만, 그 밖의 글은 습관 문서가 아닌 것만 후보다. 예매나 구매와 딸린 기록의 묶음(`linked-record-`)도 묶음끼리만 비교한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "합쳐지지 않게 하기")
+1. 후보는 요청자의 쓰는 중인 개인 맥락 주제 문서 가운데 그 에이전트가 받는 collection 의 것이다(스펙 DECISION25). 두 도구 모두 기억과 지식 문서를 함께 본다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)를 새로 쓰면 습관 문서만, 그 밖의 글은 습관 문서가 아닌 것만 후보다. 예매나 구매와 딸린 기록의 묶음(`linked-record-`)도 묶음끼리만 비교한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "묶음의 비교와 합치기")
 2. 지금 검색의 `MemoryRelevance.score` 로 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의 삼아 점수를 매긴다. 키워드 범위와 의미 유사도의 기준값은 지금 설정(`assistant.memory.relevance.*`)을 그대로 쓴다. 질의 벡터는 지금 검색처럼 트랜잭션 밖에서 만들고, 임베딩을 못 쓰면 키워드만 본다
 3. 기준을 넘는 문서 가운데 같은 origin 실행의 `execution_context_source` 에 `MEMORY_SIMILAR` 줄로 이미 보인 문서를 뺀다. 남는 것이 없으면 만든다. 같은 답에서 같은 문서로 돌려보낸 뒤 다시 부르면 문구가 달라도 만든다(스펙 DECISION26)
 4. 남는 문서가 있으면 만들지 않는다. 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)와 "같은 주제면 그 도구에 memory_id 로 주어 고치고, 기억 여럿은 memory_remember 의 replaces 로 합치고, 다른 주제면 같은 호출을 다시 부른다" 를 `saved=false status=similar_found` 로 돌려준다. 그 문서들을 `MEMORY_SIMILAR` 줄(`source_ref=memory:<번호>`, 제목만 보였다)로 남긴다.

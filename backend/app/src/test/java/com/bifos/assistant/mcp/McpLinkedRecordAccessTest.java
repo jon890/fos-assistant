@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
-import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.ContextItem;
@@ -17,12 +17,12 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -61,6 +61,7 @@ class McpLinkedRecordAccessTest {
     private static final String PROFILE = "mcp-linked-record";
     private static final String LINKED_KEY = "linked-record-movie-20261226";
     private static final String LINKED_BODY = "영화 별빛 항해 15시, 장부에 19,000원이 있다";
+    private static final String MERGED_BODY = "영화 별빛 항해 15시, 장부에 19,000원이 있고 달력에 15시 일정이 있다";
 
     @LocalServerPort
     int port;
@@ -161,6 +162,45 @@ class McpLinkedRecordAccessTest {
         assertThat(isError(rewrite(linked, "영화 별빛 항해 17시 15분"))).isFalse();
         assertThat(isError(archive(linked))).isFalse();
         assertThat(stored(linked).retrieval()).isEqualTo(MemoryRetrieval.ARCHIVE);
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작한 실행은 묶음 둘을 새 묶음 하나로 합치고, 함께 준 다른 사용자의 묶음은 대신하지 못한 번호로만 알리고 그대로 둔다")
+    void humanRunMergesOnlyOwnLinkedRecords() throws Exception {
+        origin(false);
+        Memory second = secondLinked();
+        Memory hers = memoryService.createDocument(currentMom(), "knowledge", "linked-record-movie-mom", "딸린 기록: 영화 별빛 항해(엄마 예매)", "엄마 장부 21,000원");
+
+        String result = text(mergeLinked("linked-record-movie-one", linked, second, hers));
+
+        assertThat(result).startsWith("saved=true status=created").contains(" not_replaced=" + hers.id() + "\n").doesNotContain("엄마");
+        assertThat(ownedBy(dad)).singleElement().satisfies(merged -> {
+            assertThat(merged.documentKey()).isEqualTo("linked-record-movie-one");
+            assertThat(merged.content()).isEqualTo(MERGED_BODY);
+        });
+        assertThat(List.of(stored(linked), stored(second))).extracting(Memory::status).containsOnly(MemoryStatus.FORGOTTEN);
+        assertThat(stored(hers).status()).isEqualTo(MemoryStatus.ACCEPTED);
+        assertThat(stored(hers).content()).isEqualTo("엄마 장부 21,000원");
+    }
+
+
+    @Test
+    @DisplayName("사람이 시작하지 않은 실행과 하루 정리는 묶음 둘을 새 묶음으로도 합치지 못하고 둘 다 그대로 남는다")
+    void unattendedRunsCannotMergeLinkedRecords() throws Exception {
+        Memory second = secondLinked();
+
+        origin(true);
+        assertThat(text(mergeLinked("linked-record-movie-one", linked, second))).startsWith("saved=false status=not_allowed\n");
+        assertThat(text(mergeLinked(LINKED_KEY, linked, second))).startsWith("saved=false status=not_allowed\n");
+
+        organizeAllAreas();
+        assertThat(text(mergeLinked("linked-record-movie-one", linked, second))).startsWith("saved=false status=linked_record\n");
+        assertThat(text(mergeLinked(LINKED_KEY, linked, second))).startsWith("saved=false status=linked_record\n");
+
+        assertThat(ownedBy(dad)).extracting(Memory::id).containsExactlyInAnyOrder(linked.id(), second.id());
+        assertThat(stored(linked).content()).isEqualTo(LINKED_BODY);
+        assertThat(stored(second).content()).isEqualTo(second.content());
     }
 
 
@@ -412,6 +452,22 @@ class McpLinkedRecordAccessTest {
     private JsonNode write(String key) throws Exception {
         return call("knowledge_write", json.createObjectNode().put("document_key", key).put("title", "기차 예매 묶음").put("content", "부산행 기차 9시")
             .put("collection", "knowledge"));
+    }
+
+
+    /** 같은 예매로 하나 더 생긴 묶음이다. */
+    private Memory secondLinked() {
+        return memoryService.createDocument(currentDad(), "knowledge", "linked-record-movie-calendar", "딸린 기록: 별빛 항해 일정", "달력에 15시 일정이 있다");
+    }
+
+
+    private JsonNode mergeLinked(String key, Memory... olds) throws Exception {
+        ObjectNode merge = json.createObjectNode().put("document_key", key).put("title", "딸린 기록: 영화 별빛 항해").put("content", MERGED_BODY)
+            .put("collection", "knowledge");
+        for (Memory old : olds) {
+            merge.withArray("replaces").add(old.id());
+        }
+        return call("knowledge_write", merge);
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,7 +15,6 @@ import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -103,7 +103,6 @@ class McpArtifactWriteToolTest {
     void setUp() throws Exception {
         // 이 서버는 따로 뜬 메모리 데이터베이스를 써서 대화 번호가 겹칠 수 있다. 다른 테스트가 남긴 폴더와 링크를 비운다.
         deleteTree(Path.of(properties.root()).toAbsolutePath());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         conversations.deleteAll();
         users.deleteAll();
@@ -115,10 +114,9 @@ class McpArtifactWriteToolTest {
 
 
     @Test
-    @DisplayName("본인 대화에 HTML을 쓰고 공개 결과만 돌려준다")
+    @DisplayName("본인 대화에 HTML을 쓰고 공개 결과만 돌려주며 만든 에이전트를 답에 묶이지 않은 행에 남긴다")
     void writesHtmlToOwnConversationAndReturnsOnlyPublicResult() throws Exception {
         Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "", null, Instant.now()));
-        long artifactCountBefore = artifacts.count();
 
         JsonNode result = body(call(dadToken, conversation.publicId().toString(), "test/index.html", "<h1>안녕</h1>"));
 
@@ -128,7 +126,14 @@ class McpArtifactWriteToolTest {
         assertThat(output.path("path").asString()).isEqualTo("test/index.html");
         assertThat(output.path("byteSize").asLong()).isEqualTo("<h1>안녕</h1>".getBytes(StandardCharsets.UTF_8).length);
         assertThat(store.resolveInside(conversation.id(), "test/index.html")).isPresent();
-        assertThat(artifacts.count()).isEqualTo(artifactCountBefore);
+        // 답에 묶이지 않은 행 하나에 도구를 부른 실행의 에이전트가 남는다.
+        assertThat(artifacts.findAll())
+            .filteredOn(row -> conversation.id().equals(row.conversationId()))
+            .singleElement()
+            .satisfies(row -> {
+                assertThat(row.messageId()).isNull();
+                assertThat(row.agentId()).isEqualTo(dadRun.agentId());
+            });
     }
 
 

@@ -39,6 +39,7 @@ import java.util.UUID;
  * @param detailKind {@code browser_turn_wait} 의 끝 {@code tool} 사건이 담는 기다리는 까닭({@code browser_human}, {@code browser_other},
  * {@code browser_held}, {@code browser_gave_up}). 다른 사건은 null(browser-lock 설계 「PR2 화면과 API」)
  * @param detailConversationId {@code detailKind} 가 {@code browser_held} 일 때 화면을 붙잡은 일의 대화 공개 번호. 요청자가 열 수 없으면 null
+ * @param shownDetail 도구 사건의 작업 과정 줄에 붙여도 되는 덧붙임. {@link #forViewer} 가 {@link ToolDetailPolicy#shown} 으로 채운다. 역할과 상관없이 가린 값이다
  */
 public record ChatEvent(
     String type,
@@ -71,7 +72,8 @@ public record ChatEvent(
     Long continuesMessageId,
     List<Long> goneAttachmentIds,
     String detailKind,
-    UUID detailConversationId) {
+    UUID detailConversationId,
+    String shownDetail) {
 
     public ChatEvent(String type, String text, String toolName, String detail, UUID conversationId,
         Long messageId, Long executionId, String code, String message,
@@ -81,7 +83,7 @@ public record ChatEvent(
         ConnectorToolName connector, RoomNoticeLink notice, List<SentParts.Part> parts, Long continuesMessageId) {
         this(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId,
-            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null, null);
+            delegation, deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, null, null, null, null);
     }
 
 
@@ -192,15 +194,15 @@ public record ChatEvent(
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId);
+            detailConversationId, shownDetail);
     }
 
 
     /**
      * 이 사건을 보는 사람에게 맞춰 돌려준다.
      *
-     * <p>{@code tool} 사건의 {@code detail} 은 {@link ToolDetailPolicy} 가 허락할 때만 싣는다. 허락하지
-     * 않으면 {@code detail} 만 비운 새 사건을 돌려준다. 근거는 ADR-038 에 있다.
+     * <p>{@code tool} 사건의 {@code detail} 은 {@link ToolDetailPolicy} 가 허락할 때만 싣고, 작업 과정
+     * 줄에 보일 덧붙임은 {@code shownDetail} 에 채운다. 근거는 ADR-038 에 있다.
      *
      * <p>{@link InternalValuePolicy} 가 허락하지 않는 사람에게는 {@code subagent} 사건의 모델과 토큰을 비우고,
      * {@code switched} 사건은 보내지 않는다. 보내지 않는 사건은 빈 값으로 돌려준다.
@@ -208,8 +210,10 @@ public record ChatEvent(
      * <p>그 밖에는 이 사건을 그대로 돌려준다.
      */
     public Optional<ChatEvent> forViewer(CurrentUser viewer) {
-        if (("tool".equals(type) || "delegation_activity".equals(type)) && !ToolDetailPolicy.visibleTo(viewer, toolName, COMPLETED.equals(phase))) {
-            return Optional.of(redacted(null, model, inputTokens, outputTokens));
+        if ("tool".equals(type) || "delegation_activity".equals(type)) {
+            boolean completed = COMPLETED.equals(phase);
+            return Optional.of(redacted(ToolDetailPolicy.detailFor(viewer, toolName, detail, completed), model, inputTokens, outputTokens,
+                ToolDetailPolicy.shown(toolName, detail, completed)));
         }
         if (InternalValuePolicy.visibleTo(viewer)) {
             return Optional.of(this);
@@ -218,18 +222,18 @@ public record ChatEvent(
             return Optional.empty();
         }
         if ("subagent".equals(type)) {
-            return Optional.of(redacted(detail, null, null, null));
+            return Optional.of(redacted(detail, null, null, null, shownDetail));
         }
         return Optional.of(this);
     }
 
 
     /** 보는 사람에 따라 빼는 칸만 바꾼 새 사건이다. 나머지 칸은 그대로 옮긴다. */
-    private ChatEvent redacted(String detail, String model, Long inputTokens, Long outputTokens) {
+    private ChatEvent redacted(String detail, String model, Long inputTokens, Long outputTokens, String shownDetail) {
         return new ChatEvent(type, text, toolName, detail, conversationId, messageId, executionId, code, message, phase, durationMs,
             failed, subagentId, goal, model, inputTokens, outputTokens, alreadyStreamed, streamedPrefixLength, interimId, delegation,
             deliveredResults, steer, nativeResult, connector, notice, parts, continuesMessageId, goneAttachmentIds, detailKind,
-            detailConversationId);
+            detailConversationId, shownDetail);
     }
 
 
@@ -281,11 +285,6 @@ public record ChatEvent(
      */
     public static ChatEvent reset() {
         return new ChatEvent("reset", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
-
-    public boolean completesTurn() {
-        return "done".equals(type) || "stopped".equals(type);
     }
 
 
@@ -496,6 +495,6 @@ public record ChatEvent(
     /** {@code goneAttachmentIds} 는 하루 정리로 지운 첨부를 보내려 한 거절에만 있다. */
     public static ChatEvent error(String code, String message, List<Long> goneAttachmentIds) {
         return new ChatEvent("error", null, null, null, null, null, null, code, message, null, null, null, null, null,
-            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null, null);
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null, goneAttachmentIds, null, null, null);
     }
 }

@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 등록해 두었는지 서버는 알 수 없으므로 추측하지 않는다. 이 프로세스가 알린 적 없는 연결이면 정의가 바뀌었는지 묻지 않고 알린다. 기억은 메모리에만 두고, 모르는 세션도 거절하지
  * 않는다. 근거는 {@code hermes/docs/contract/mcp-connectors.md} 의 「도구 정의의 갱신」 이 갖는다.
  */
+@Slf4j
 @Service
 public class McpToolListSessions {
 
@@ -64,6 +66,8 @@ public class McpToolListSessions {
     /**
      * 이 요청의 답에 목록 변경 알림을 함께 보낼지 정한다. 참을 돌려주면 보낸 것으로 적는다.
      *
+     * <p>도구 정의를 읽지 못하면 알리지 않고 다음 요청에서 다시 정한다. 이미 만든 답이 이 실패로 사라지면 비서가 끝난 일을 다시 한다.
+     *
      * <p>연결하며 읽는 첫 목록에는 알리지 않는다. Hermes 가 그 목록으로 도구를 처음 등록하는 일과 알림의 처리가 겹치기 때문이다.
      *
      * @param sessionId 요청의 {@code Mcp-Session-Id}. 없거나 이 서버가 만든 모양이 아니면 알리지 않는다
@@ -75,7 +79,13 @@ public class McpToolListSessions {
             return false;
         }
         // 정의를 모아 지문을 내는 일은 오래 걸리므로 연결의 기억을 고치기 전에 끝낸다.
-        Notice sending = new Notice(fingerprint(), clock.instant(), false);
+        Notice sending;
+        try {
+            sending = new Notice(fingerprint(), clock.instant(), false);
+        } catch (RuntimeException ex) {
+            log.warn("도구 정의를 읽지 못해 이번 답에는 목록 변경을 알리지 않는다", ex);
+            return false;
+        }
         return notices.asMap().compute(session.get(), (id, last) -> next(last, sending, listing)) == sending;
     }
 

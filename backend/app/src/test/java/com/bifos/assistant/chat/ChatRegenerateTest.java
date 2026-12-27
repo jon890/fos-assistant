@@ -32,15 +32,17 @@ import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentReposi
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
-import com.bifos.assistant.user.infra.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.runtime.domain.TokenUsage;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -234,9 +236,10 @@ class ChatRegenerateTest {
         List<ChatMessage> history = messages.findByConversationIdOrderByIdAsc(conversationId);
         assertThat(history).extracting(ChatMessage::role).containsExactly(MessageRole.USER, MessageRole.ASSISTANT);
         assertThat(history.getLast().replacesMessageId()).isNull();
+        InstructionSet set = InstructionTestSupport.sets().current();
         assertThat(stub().received().getLast().instructions())
             .contains("GFM", "| --- | --- |")
-            .contains(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + WorkTreeSection.TITLE)
+            .contains(TaskStepsGuide.appendTo(AskFormat.GUIDE, set) + "\n\n" + WorkTreeSection.TITLE)
             .contains(WorkTreeSection.EMPTY + "\n\n오늘은 ");
     }
 

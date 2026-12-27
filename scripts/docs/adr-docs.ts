@@ -13,7 +13,7 @@ export const ADR_DIRECTORIES = [
   "backend/docs/adr",
   "web/docs/adr",
   "hermes/docs/adr",
-  "browser-image/docs/adr",
+  "browser/docs/adr",
   "connectors/docs/adr",
   "connectors/career/docs/adr",
   "connectors/gmail/docs/adr",
@@ -21,21 +21,7 @@ export const ADR_DIRECTORIES = [
   "connectors/tossinvest/docs/adr",
 ];
 
-/**
- * 아직 새 모양으로 다시 쓰지 않은 문서와, 옛 목록의 상태 칸에만 있던 설명이다.
- * 열쇠는 ADR 디렉터리 기준 경로다(`ADR-….md`, `archive/ADR-….md`). 모듈을 옮겨도 열쇠가 바뀌지 않는다.
- */
-export const OLD_FORM_FILE = "scripts/docs/adr-old-form.json";
-
-/** 이 날짜부터 정한 ADR 은 처음부터 새 모양으로 쓴다. 그 앞의 ADR 만 옛 모양 목록에 있을 수 있다. */
-export const NEW_FORM_SINCE = "20261226";
-/** 새 모양을 만든 날 이미 있던, 같은 날짜의 옛 모양 문서다. 더하지 않는다. */
-const OLD_FORM_ON_FIRST_DAY = [
-  "ADR-20261226-admin-eval-service.md",
-  "ADR-20261226-instructions-in-db.md",
-];
-
-/** 새 모양의 문서에서 한 줄의 글자 수 상한이다. 다시 쓴 문서 123개의 가장 긴 줄이 열에 아홉은 142자 안이었다. */
+/** 문서에서 한 줄의 글자 수 상한이다. 다시 쓴 문서 123개의 가장 긴 줄이 열에 아홉은 142자 안이었다. */
 export const LINE_LIMIT = 140;
 
 export const SECTIONS = ["왜", "정한 것", "고르지 않은 방법", "감수하는 점"];
@@ -198,7 +184,7 @@ function sectionProblems(lines: string[]): string[] {
   return problems;
 }
 
-/** 새 모양과 다른 점이다. 비었으면 새 모양을 지킨 문서다. */
+/** 정한 모양과 다른 점이다. 비었으면 모양을 지킨 문서다. */
 export function formProblems(markdown: string): string[] {
   const lines = linesOutsideCode(markdown);
   const sentences = conclusionOf(markdown).length;
@@ -211,62 +197,17 @@ export function formProblems(markdown: string): string[] {
   ];
 }
 
-/** 옛 모양 목록에 있을 수 있는 문서인지 본다. 새 ADR 을 목록에 더해 검사를 피하지 못하게 한다. */
-export function mayUseOldForm(target: string): boolean {
-  const name = baseName(target);
-  if (OLD_FORM_ON_FIRST_DAY.includes(name)) return true;
-  const date = /^ADR-(\d{8})-/.exec(name)?.[1];
-  return date ? date < NEW_FORM_SINCE : /^ADR-\d{3}-/.test(name);
-}
-
-/** 옛 모양 목록을 줄마다 읽는다. 충돌 표시가 남아 있어도 양쪽의 줄을 모두 받는다. */
-export function parseOldForm(text: string): Map<string, string> {
-  const entries = new Map<string, string>();
-  for (const line of text.split(/\r?\n/)) {
-    if (!/^\s*"/.test(line)) continue;
-    const parsed = JSON.parse(`{${line.trim().replace(/,$/, "")}}`);
-    for (const [target, note] of Object.entries(parsed))
-      entries.set(target, String(note));
-  }
-  return entries;
-}
-
-export function readOldForm(): Map<string, string> {
-  return parseOldForm(readFileSync(join(REPO_ROOT, OLD_FORM_FILE), "utf8"));
-}
-
-/** 없는 문서와 새 모양으로 다시 쓴 문서를 뺀 목록이다. 줄을 더하지는 않는다. */
-export function pruneOldForm(
-  oldForm: Map<string, string>,
-  files: AdrFile[],
-): Map<string, string> {
-  const remaining = new Set(
-    files
-      .filter((file) => formProblems(file.markdown).length > 0)
-      .map((file) => file.target),
-  );
-  return new Map(
-    [...oldForm]
-      .filter(([target]) => remaining.has(target))
-      .sort(([a], [b]) => (a < b ? -1 : 1)),
-  );
-}
-
-export function renderOldForm(oldForm: Map<string, string>): string {
-  return `${JSON.stringify(Object.fromEntries(oldForm), null, 2)}\n`;
-}
-
 const BEGIN =
   "<!-- adr-list begin: scripts/docs/adr-index.ts 가 만든다. 고치지 말고 ADR 을 고친 뒤 그 스크립트를 돌린다. -->";
 const END = "<!-- adr-list end -->";
 
-function renderTable(files: AdrFile[], oldForm: Map<string, string>): string[] {
+function renderTable(files: AdrFile[]): string[] {
   const rows = files.map((file) => {
     const status = statusOf(file.markdown) ?? "없음";
     const cells = [
       `[${identifierOf(baseName(file.target))}](${file.target})`,
       titleOf(file) ?? "제목 확인 필요",
-      oldForm.has(file.target) ? "-" : (conclusionOf(file.markdown)[0] ?? "-"),
+      conclusionOf(file.markdown)[0] ?? "-",
       status.charAt(0).toUpperCase() + status.slice(1),
     ];
     return `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
@@ -279,26 +220,15 @@ function renderTable(files: AdrFile[], oldForm: Map<string, string>): string[] {
 }
 
 /** 표시 줄 사이에 두는 목록이다. 보관한 문서가 남아 있을 때만 「보관」 표를 둔다. */
-export function renderList(
-  directory: string,
-  files: AdrFile[],
-  oldForm: Map<string, string>,
-): string {
+export function renderList(directory: string, files: AdrFile[]): string {
   const own = files.filter((file) => file.directory === directory);
   const archived = own.filter((file) => file.target.startsWith("archive/"));
   const current = own.filter((file) => !archived.includes(file));
   const lines = [BEGIN, "", "## 결정 목록", ""];
-  const root = "../".repeat(directory.split("/").length);
-  const guide = directory === "docs/adr" ? "" : `${root}docs/adr/INDEX.md`;
-  if (own.some((file) => oldForm.has(file.target)))
-    lines.push(
-      `결론이 \`-\` 인 문서는 아직 [새 모양](${guide}#문서-하나의-모양)으로 다시 쓰지 않았다. 다른 ADR 이 고친 부분은 \`${OLD_FORM_FILE}\` 의 설명을 본다.`,
-      "",
-    );
-  if (current.length > 0) lines.push(...renderTable(current, oldForm));
+  if (current.length > 0) lines.push(...renderTable(current));
   else lines.push("아직 없다.");
   if (archived.length > 0)
-    lines.push("", "## 보관", "", ...renderTable(archived, oldForm));
+    lines.push("", "## 보관", "", ...renderTable(archived));
   return [...lines, "", END].join("\n");
 }
 

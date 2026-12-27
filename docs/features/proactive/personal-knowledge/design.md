@@ -60,7 +60,7 @@
 - `document_key` 형식과 본문 상한은 문서 API와 같다. 받아들인 같은 key 문서가 있으면 새 문서 대신 "그 문서를 memory_id 로 고친다" 는 결과 글을 준다. 같은 key 의 새 문서 제안이 이미 있으면 "같은 제안이 이미 있다" 다.
 - 한 답의 저장 수에는 상한을 두지 않는다([기억 저장 기준 스펙](../../memory/memory-capture-rules/spec.md) DECISION19, 사용자 결정 2026-12-10). 멈추기 전의 처음 채우기(`KNOWLEDGE_SEED`) 실행은 상한을 5 로 두었다. 아래 "처음 채우기"
 - 도구 인자와 결과는 `memory_remember` 처럼 실행 사건에 남기지 않는다(`HermesRunEventStream` 의 비우기 목록에 더한다).
-- 지시는 기억 절(`ContextAssembler.MEMORY_INSTRUCTIONS`)과 살펴보기 지시(`ProactiveCheckInstructions`)에 개인 지식 단락을 더한다. 목표, 마감, 반복하는 일, 관계, 관심사, 작업 선호(예: 보고서는 표로), 작업 사실(예: 회사 휴가 신청 위치)은 예로만 쓴다(스펙 DECISION3). 새로 알게 된 작업 선호와 작업 사실은 `memory_remember` 보다 `knowledge_write` 로 먼저 남기라고 하고(스펙 DECISION17), 답하기 전에 그 일과 관련된 지식 문서를 `memory_read` 로 읽으라고 한다. 문구는 구현 계획에서 정함.
+- 지시는 기억 절(`ContextAssembler.MEMORY_INSTRUCTIONS`)과 살펴보기 지시(`proactive-check` 지시문)에 개인 지식 단락을 더한다. 목표, 마감, 반복하는 일, 관계, 관심사, 작업 선호(예: 보고서는 표로), 작업 사실(예: 회사 휴가 신청 위치)은 예로만 쓴다(스펙 DECISION3). 새로 알게 된 작업 선호와 작업 사실은 `memory_remember` 보다 `knowledge_write` 로 먼저 남기라고 하고(스펙 DECISION17), 답하기 전에 그 일과 관련된 지식 문서를 `memory_read` 로 읽으라고 한다. 문구는 구현 계획에서 정함.
 
 | 기록 | 언제 | 대화 카드 | 되돌리기 |
 | --- | --- | --- | --- |
@@ -151,6 +151,8 @@
 - 브리핑의 답 글에는 붙이지 않는다(스펙 DECISION21). 브리핑이 `follow_up_propose` 로 낸 제안 카드에는 붙는다.
 
 ### 하루 3번(PR2)
+
+아래는 현재 구현이다. 메일이 하루 알림 한도와 브리핑 보류에서 빠지는 구조는 [중요한 메일 설계](../mail-watch/design.md#알림과-브리핑)가 갖는다.
 
 - `proactive_check.announced_at` 은 매일 깨우기나 사건 감지의 결과를 지금 알리기로 한 시각이다. 결과 메시지를 적고 알림을 내기 직전에 전용 갱신으로 채운다. 단추와 브리핑, 품질 평가는 채우지 않는다. 실행 하나가 결과 메시지와 알림을 함께 남겨도 한 번이다.
 - 셈은 그 사용자의 줄 가운데 `announced_at` 이 서비스 시간대의 오늘인 줄의 수다. 상한 3 은 `ProactiveCheckProperties` 의 `max-notices-per-day` 다(스펙 DECISION8 "운영에서 보고 바꾸는 값"). 색인은 `(user_id, announced_at)` 이다.

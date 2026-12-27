@@ -9,7 +9,7 @@
 | --- | --- |
 | REQ1 | PR1. `web/src/app/globals.css` 의 `:root` 와 `.dark` 값을 아래 "색 토큰" 표로 바꾼다. 토큰 이름은 그대로 두어 모든 화면이 한 번에 바뀐다. 밝기 설정(`next-themes`)은 건드리지 않는다 |
 | REQ2 | PR1. 색 짝마다 대비를 브라우저 테스트가 계산한다. 누르는 자리 44px 는 PR2(선택지, 승인 단추)와 PR4(탭)가 각자 높이를 잰다 |
-| REQ3 | PR2. `web/src/lib/ask.ts` 가 선택지의 `emoji`, `recommended` 를 읽고, 순수 함수 `askLayout` 이 질문마다 목록 행, 알약 칩, 이모지 타일을 고른다. `ask-card.tsx` 는 고른 모양을 그리기만 한다 |
+| REQ3 | PR2. `web/src/lib/ask.ts` 가 선택지의 `emoji`, `recommended` 를 읽고, 순수 함수 `askLayout` 이 질문마다 목록 행이나 알약 칩을 고른다. `ask-card.tsx` 는 고른 모양을 그리기만 한다 |
 | REQ4 | PR2. 순수 함수 `quickAnswer(ask)` 가 참이면 선택지가 단추가 되어 누르면 바로 `onSubmit` 을 부른다 |
 | REQ5 | PR2. 카드 상태를 열림, 답함, 닫힘, 읽기 전용 넷으로 나누고 메시지 목록이 닫힘 여부를 넘긴다. 아래 "선택 카드" |
 | REQ6 | PR2. `approval-card.tsx` 의 단추 줄을 같은 폭의 두 칸으로 바꾸고 승인 단추 글을 `approveLabel(action)` 이 고른다. 구매 요약(`checkout-summary.tsx`)을 큰 상품 이름과 예상 합계, 초록 띠로 다시 그린다. 맡긴 일 그만두기 확인 창의 두 단추도 같은 폭으로 둔다 |
@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | 색, 둥글기, 그림자 값 | 색과 그림자는 살구 팩 `web/src/themes/packs/apricot.ts`(2026-12-24 에 옮김), 둥글기는 `web/src/app/globals.css`(rule-56) | 값과 그림자 토큰 하나 |
 | 선택 카드의 형식 | Control Plane `AskFormat`(안내)과 `web/src/lib/ask.ts`(파서). ADR-026 대로 두 곳이 같은 형식을 말한다 | 선택지 속성 둘 |
-| 결과 블록의 형식 | Control Plane `ResultBlockInstructions`(안내, 새 클래스)와 `web/src/lib/result-block.ts`(파서, 새 파일) | 새 블록 |
+| 결과 블록의 형식 | Control Plane `InstructionCatalog.RESULT_BLOCK`(안내의 선언. 글은 DB)와 `web/src/lib/result-block.ts`(파서, 새 파일) | 새 블록 |
 | 모양 판정 | 웹의 순수 함수(`askLayout`, `quickAnswer`, `resultLayout`, `approveLabel`) | 새 함수. 에이전트는 모양을 고르지 않는다(스펙 DECISION2, DECISION4) |
 | 승인 줄과 그 요약 | Control Plane 승인 줄 응답(ADR-050). 바뀌지 않는다 | 화면이 이미 받는 칸으로 단추 글을 고른다 |
 
@@ -70,7 +70,7 @@
 보조 글자(`muted-foreground`)는 바탕, 면, `muted` 위에만 둔다. 옅은 바탕(`primary-soft` 4.09:1, `pill` 4.27:1, `accent` 4.04:1) 위의 설명과 시각은 `foreground-soft` 로 쓴다. `accent` 는 마우스를 올린 동안만 보이는 바탕이라 그 사이 보조 글자는 바꾸지 않는다. 스펙 REQ2 가 꼽은 옅은 바탕(옅은 주색, 띠, 알약)에 들지 않는다.
 입력칸 테두리(`input`)는 바탕과 면 위에만 둔다. `muted` 위에서는 2.97:1 이다.
 
-**링크.** 답 본문의 링크(`markdown-components.tsx` 의 `a`)는 지금 `text-info` 에 마우스를 올릴 때만 밑줄이다. 새 `info` 는 본문 글자와 1.6:1 이라 색으로 구분되지 않으므로, PR1 이 링크를 본문 글자색에 늘 밑줄(`underline underline-offset-2`)로 바꾼다. 새 팔레트 ADR 에도 적는다.
+**링크.** 답 본문의 링크(`markdown-components.tsx` 의 `a`)는 지금 `text-info` 에 마우스를 올릴 때만 밑줄이다. 새 `info` 는 본문 글자와 1.6:1 이라 색으로 구분되지 않으므로, PR1 이 링크를 본문 글자색에 늘 밑줄(`underline underline-offset-2`)로 바꾼다. 새 팔레트 ADR 에도 적는다. 지금 링크의 색은 [화면 테마 기능의 "정한 규칙"](../../platform/ui-redesign/README.md#정한-규칙) 이 갖는다(사용자 2026-12-27).
 
 **낮은 표면으로 상태를 보이던 곳.** 새 `muted` 는 라이트 바탕과 거의 같아, 바탕 위에서 `bg-muted` 로 상태를 보이던 곳이 보이지 않는다. PR1 은 `hover:bg-muted`, `data-[...]:bg-muted`(원래 메시지로 갔을 때의 강조), 뼈대 표시, `components/ui/tabs.tsx` 의 탭 목록, `components/ui/button.tsx` 의 `ghost` 와 `outline` 마우스 올림과 비활성 단추의 바탕(`disabled:...:bg-muted`)을 `accent` 로 옮긴다. 비활성 단추 글자(`muted-foreground`)는 `accent` 위 4.04:1 이지만 비활성 요소라 대비 기준에서 빠진다. 카드 안의 낮은 상자(승인 인자 같은 것)는 흰 면 위 옅은 미색 상자로 그대로 둔다(1.08:1, 지금 1.13:1). 시안도 카드 안 구역을 바탕색 상자로 옅게 나눴고, 그 상자는 글을 묶을 뿐 상태를 알리지 않는다. 띠와 알약처럼 바탕이 보여야 하는 것은 `muted` 를 쓰지 않는다(아래 차이 알약).
 
@@ -80,8 +80,8 @@
 | `radius-md` | 0.5rem | 단추, 입력칸, 목록 행 선택지, 알림 상자 |
 | `radius-lg` | 0.875rem | 카드, 결과 카드, 작업 과정 상자, 대화상자 |
 | `radius-xl` | 1rem | 말풍선 |
-| `radius-2xl` | 1.125rem | 대화 입력창 |
-| `radius-full` | 9999px | 알약, 칩, 탭의 골라진 바탕, 원형 단추, 얼굴 |
+| `radius-2xl` | 1.125rem | 대화 입력창, 선택 카드의 칩 |
+| `radius-full` | 9999px | 알약, 그 밖의 칩, 탭의 골라진 바탕, 원형 단추, 얼굴 |
 
 | 그림자 토큰 | 라이트 | 다크 | 쓰는 곳 |
 | --- | --- | --- | --- |
@@ -108,7 +108,7 @@
 
 | 함수 | 판정 |
 | --- | --- |
-| `askLayout(question)` | 선택지가 없으면 `free`(입력칸만). 설명이 하나라도 있으면 `rows`, 여러 개 고르기면 `chips`, 모든 선택지에 이모지가 있으면 `tiles`, 그 밖은 `chips`. 스펙 "선택 카드의 고르는 기준" 의 위 줄부터다 |
+| `askLayout(question)` | 선택지가 없으면 `free`(입력칸만). 설명이 하나라도 있으면 `rows`, 그 밖은 `chips`. 스펙 "선택 카드의 고르는 기준" 의 위 줄부터다 |
 | `quickAnswer(ask)` | 질문이 하나이고, 여러 개 고르기가 아니고, 선택지가 있으면 참 |
 | `orderedOptions(question)` | 추천 선택지를 원래 순서대로 맨 앞에, 나머지를 원래 순서대로 뒤에 둔다 |
 | `initialChoices(ask)` | 하나 고르기 질문은 첫 추천 하나, 여러 개 고르기 질문은 추천 모두를 골라 둔다 |
@@ -121,7 +121,8 @@
 - 그 밖의 카드는 지금처럼 `radio` 와 `checkbox` 를 쓰고 보내기 단추를 둔다. 여러 개 고르기 질문 하나뿐인 카드의 보내기 단추 글은 "다 골랐어요 (N개)" 다.
 - 고른 선택지는 `border-primary` 테두리, `bg-primary-soft` 바탕, 본문 글자색과 체크 표시(`lucide-react` 의 `Check`)를 함께 쓴다. 설명 글은 `foreground-soft` 다.
 - 추천 선택지에는 "추천" 알약(`rounded-full border border-input bg-card text-foreground font-semibold`)을 붙인다. 주색 면은 쓰지 않는다(rule-56). 고른 선택지의 옅은 주색 위에서도 보이게 면 바탕과 테두리를 둔다.
-- 모든 선택지와 "직접 입력" 의 높이는 44px 이상이다. 타일은 두 칸 격자이고, 개수가 홀수면 마지막 타일이 두 칸을 채운다.
+- 선택지와 "직접 입력" 의 보이는 높이는 손가락으로 누르는 화면에서 44px 이상, 마우스 화면(`pointer: fine`)에서 36px 이상이다. 마우스 화면에서도 누르는 자리는 `touch-area` 로 44px 를 지킨다. "직접 입력" 은 선택지와 같은 모양에 점선 테두리로 선택지 뒤에 이어 놓는다.
+- 칩의 이름이 길면 칩 안에서 줄을 바꾼다. 칩의 모서리는 여러 줄에서도 글자를 자르지 않게 `rounded-2xl` 이다.
 
 카드 상태는 `AnswerBody` 가 정해 넘긴다.
 열림과 닫힘의 조건과 닫힘 문구는 [지난 선택 카드 설계](../open-ask-cards/design.md) 가 바꿨다. 지금 조건은 그 설계의 상태 표가 갖고, 아래 표는 이 PR 때의 기록이다.
@@ -207,9 +208,9 @@
 
 Control Plane 의 안내는 이렇게 둔다.
 
-- `context/application/ResultBlockInstructions` 를 새로 두고 `ContextAssembler.withResponseInstructions` 가 "답변 형식" 절 바로 뒤에 넣는다. 모든 실행(대화, 전문 에이전트, 살펴보기, 브리핑)에 같은 글이 들어가므로 프롬프트 캐시와 `instructions_hash` 가 실행마다 같다.
-- `AnswerFormatInstructions` 의 "셋 이상을 두 기준 이상으로 비교하면 표로 쓴다" 줄에 "가져온 기록을 세고 더하는 답은 표 대신 결과 블록을 쓴다" 는 예외를 같은 PR 에서 더한다. 그러지 않으면 결제 3건을 날짜와 금액으로 보이는 답이 두 지시에 함께 걸린다.
-- 안내 글은 형식, 상한, 쓰는 자리(도구로 가져오거나 사용자가 대화에 준 기록을 세고 더하는 답과 아침 브리핑), 쓰지 않는 자리(계획 답의 비용 표, 비교 표, 바뀐 내용 표는 지금처럼 표), 결론 문장을 블록 앞에 쓴다는 것, 합계와 차이는 계산한 값을 쓴다는 것을 담는다. 기준은 이 기능의 스펙이고, 답 모양의 나머지 규칙은 지금처럼 `AnswerFormatInstructions` 가 갖는다.
+- 「정리된 결과」 절(`InstructionCatalog.RESULT_BLOCK`)을 두고 `ContextAssembler.withResponseInstructions` 가 "답변 형식" 절 바로 뒤에 넣는다. 모든 실행(대화, 전문 에이전트, 살펴보기, 브리핑)에 같은 글이 들어가므로 프롬프트 캐시와 `instructions_hash` 가 실행마다 같다.
+- 「답변 형식」 절의 "셋 이상을 두 기준 이상으로 비교하면 표로 쓴다" 줄에 "가져온 기록을 세고 더하는 답은 표 대신 결과 블록을 쓴다" 는 예외를 같은 PR 에서 더한다. 그러지 않으면 결제 3건을 날짜와 금액으로 보이는 답이 두 지시에 함께 걸린다.
+- 안내 글은 형식, 상한, 쓰는 자리(도구로 가져오거나 사용자가 대화에 준 기록을 세고 더하는 답과 아침 브리핑), 쓰지 않는 자리(계획 답의 비용 표, 비교 표, 바뀐 내용 표는 지금처럼 표), 결론 문장을 블록 앞에 쓴다는 것, 합계와 차이는 계산한 값을 쓴다는 것을 담는다. 기준은 이 기능의 스펙이고, 답 모양의 나머지 규칙은 지금처럼 「답변 형식」 절이 갖는다.
 - 기록을 보여 주는 답의 `focus` 는 모델이 블록마다 적고 서버가 답 원문으로 전달한다. 아침 브리핑과 상품 후보에는 `focus` 를 두지 않는다.
 - `briefing` 지시문 의 답 줄을 "짧은 인사 한 줄 뒤에 고른 것을 결과 블록 하나에 중요한 순서로 담는다. 항목은 값 없이 이모지, 이름, 왜 지금 봐야 하는지 한 문장이다" 로 바꾼다. 모델이 비우거나 `[SILENT]` 로 답해 Control Plane 이 브리핑 줄로 만드는 답은 지금처럼 글 목록이다.
 - 옮긴 줄(`system-message.tsx`)의 펼친 본문은 지금 `Markdown` 을 바로 쓴다. PR3 은 이 본문도 `AnswerBody` 를 답할 수 없는 상태로 써서 결과 카드와 선택 카드가 원문 태그로 보이지 않게 한다. PR3 은 `AnswerBody` 에 `density` 속성만 더하고 옮긴 줄은 지금처럼 `compact` 로 그린다. 말풍선을 고르는 `bubbles` 속성은 PR4 가 더하고 옮긴 줄에서는 켜지 않는다. 관리자 품질 화면의 대화(`quality-eval-conversation.tsx`)는 모델이 쓴 원문을 보는 곳이라 그대로 둔다.
@@ -253,12 +254,12 @@ Control Plane 의 안내는 이렇게 둔다.
 | --- | --- |
 | REQ1 | 브라우저 테스트(`design-tokens.spec.ts`): 대화, 설정, 연결, 사용 사례, 관리자 화면의 바탕과 주 단추의 계산된 색이 그 밝기의 `--background`, `--primary` 값과 같다. 색 값을 테스트에 박지 않고 토큰과 비교한다. 밝기 설정을 바꾸면 두 값이 함께 바뀐다. Node 테스트(`design-tokens.test.ts`): 새 `float-shadow` 를 두 밝기에서 선언한다 |
 | REQ2 | 토큰 짝: `CONTRAST_PAIRS`(지금은 단위 테스트의 `web/test/unit/theme-contrast.ts`)에 본문 글자 7:1 짝(`foreground` 와 바탕, 면, `muted`, `primary-soft`, `accent`), `foreground-soft` 와 옅은 바탕 짝, `primary-foreground` 와 `destructive-foreground` 짝을 더한다. 새 목록을 따로 만들지 않는다. 그린 짝: 각 화면 PR 의 브라우저 테스트가 360px 에서 실제 요소의 계산된 글자색과 그 요소에서 위로 올라가며 처음 칠해진 바탕을 읽어 대비를 계산한다(`color.ts`). 대상은 링크(PR1), 고른 선택지와 그 설명, 추천 알약(PR2), 차이 알약과 결과 카드 글(PR3), 사람 말풍선 안 글과 버전 단추, 작업 과정 알약 안 글(PR4)이다. 높이는 같은 테스트가 경계 상자로 잰다 |
-| REQ3 | Node 테스트(`ask.test.ts`): `askLayout` 의 다섯 줄과 질문마다 다른 모양, 이모지 버림, 추천 순서와 처음 고름. 브라우저 테스트(`ask-card.spec.ts`, 360px, 두 밝기): 세 모양, 고른 선택지의 테두리와 체크 표시, 선택지 높이 44px |
+| REQ3 | Node 테스트(`ask.test.ts`): `askLayout` 의 세 모양과 질문마다 다른 모양, 이모지 버림, 추천 순서와 처음 고름. Node 테스트(`ask-card-view.test.ts`): 답 글이 목록 행이나 칩으로 그려지고 답한 카드가 한 줄로 줄어든다. 브라우저 테스트(`ask-card.spec.ts`, 360px, 두 밝기): 고른 선택지의 테두리와 체크 표시, 손가락 화면의 선택지 높이 44px. 1280px 마우스 화면에서 칩과 "직접 입력" 이 같은 줄에 40px 이하로 놓이고, 긴 이름이 두 폭에서 넘치지 않는다 |
 | REQ4 | 브라우저 테스트: 빠른 답 카드의 선택지를 누르면 보내기 단추 없이 사용자 메시지가 가고 그 글이 지금 형식이다. 질문 둘 카드는 둘 다 고르고 보내기를 눌러야 간다. "다 골랐어요 (N개)" |
-| REQ5 | 브라우저 테스트(가짜 Hermes): 답한 뒤 한 줄로 줄고 "선택했어요"와 고른 답, 답하지 않고 다른 글을 보내 새 답이 오면 닫힘 문구, 빠른 답 카드의 직접 입력 칸과 그 옆 보내기. 카드와 사용자 답 사이에 알림 줄이 끼어도 답함으로 보인다 |
-| REQ6 | Node 테스트(`connector-action.test.ts`): `approveLabel` 의 표 줄. 브라우저 테스트(`approval-card.spec.ts`, 360px): 구매 카드의 큰 상품 이름과 합계, 초록 띠, 두 단추의 같은 높이와 폭(경계 상자 비교), 금융 카드에 띠가 없음, 막힌 줄의 한 단추, 원고 저장 카드의 단추 순서와 글, 계속 허용과 묻지 않기가 남음. 그만두기 확인 창의 두 단추 폭 |
+| REQ5 | Node 테스트(`ask-card-view.test.ts`): 답한 카드의 "선택했어요"와 고른 답, 카드의 답 꼴이 아닌 다른 글을 보내면 열려 있음. 브라우저 테스트(가짜 Hermes): 답한 뒤 한 줄로 줄어듦, 빠른 답 카드의 직접 입력 칸과 그 옆 보내기. 카드와 사용자 답 사이에 알림 줄이 끼어도 답함으로 보인다 |
+| REQ6 | Node 테스트(`connector-action.test.ts`): `approveLabel` 의 표 줄. Node 테스트(`approval-card-view.test.ts`): 줄마다 카드의 글과 단추. 브라우저 테스트(`approval-card.spec.ts`, 360px): 구매 카드의 큰 상품 이름과 합계, 초록 띠, 두 단추의 같은 높이와 폭(경계 상자 비교), 금융 카드에 띠가 없음, 막힌 줄의 한 단추, 원고 저장 카드의 단추 순서와 글, 계속 허용과 묻지 않기가 남음. 그만두기 확인 창의 두 단추 폭 |
 | REQ7 | Control Plane 검사에서 모든 범위의 결과 블록 안내와 브리핑 지시를 확인한다. 실제 모델과 배포 뒤 품질 묶음 `warm-companion` 은 결제 내역 질문과 총액 질문의 `focus` 를 대조한다 |
-| REQ8 | Node 테스트(`result-block.test.ts`, `answer-blocks.test.ts`): `focus` 와 예외 판정, 값 섞임, 상한, 닫히지 않은 블록과 어긋난 블록의 코드 블록, 코드 블록 안 예시, 흐르는 중 여는 줄 숨김, 블록 여럿의 순서. 브라우저 테스트: 앞 5건과 작은 합계, 더 보기와 접기, 카드마다 독립된 조작, 짧아도 접힌 총액 카드, 예전 답, 표의 둥근 카드와 가로 넘김 |
+| REQ8 | Node 테스트(`result-block.test.ts`, `answer-blocks.test.ts`): `focus` 와 예외 판정, 값 섞임, 상한, 닫히지 않은 블록과 어긋난 블록의 코드 블록, 코드 블록 안 예시, 흐르는 중 여는 줄 숨김, 블록 여럿의 순서. Node 테스트(`result-card-view.test.ts`): 네 모양의 카드가 보이는 글과 링크, 사진 주소. 브라우저 테스트: 앞 5건과 작은 합계, 더 보기와 접기, 카드마다 독립된 조작, 짧아도 접힌 총액 카드, 예전 답, 표의 둥근 카드와 가로 넘김 |
 | REQ9 | 브라우저 테스트(360px): 위 막대의 얼굴과 앱 이름, 브라우저 상태 줄이 있으면 앱 이름만 숨고 얼굴은 남음(에이전트 아바타 스펙 DECISION20), 보관함 대화, 사용 사례와 연결 화면의 위 막대에 얼굴 없음, 기본 비서 답 옆 이름표 없음 |
 | REQ10 | Node 테스트(`web/test/node/chat-markdown-plugins.test.ts`): 말풍선 묶기의 안과 밖 표. 브라우저 테스트(360px): 사람 말풍선 `primary` 바탕과 오른쪽, 답 말풍선 `card` 바탕과 왼쪽, 표와 결과 카드가 말풍선 밖, 도는 동안 청록 알약과 펼치기, 끝나면 접힌 줄 |
 | REQ11 | 브라우저 테스트(360px, 넓은 화면): 입력창 모서리와 그림자, 골라진 탭에만 알약, 탭 높이 44px, 옆 막대의 알약. 키보드 위 탭 바는 지금 테스트(`use-keyboard-viewport`)를 그대로 돌린다 |
@@ -284,7 +285,7 @@ PR1 은 모든 화면을 바꾸므로 브라우저 검사 전체를 돌리게 `�
 | --- | --- | --- |
 | PR1 | `web/src/app/globals.css`(값, `float-shadow`), `chat/markdown-components.tsx`(링크 밑줄), 낮은 표면으로 상태를 보이던 곳(`hover:bg-muted`, 강조 줄, 뼈대, `ui/tabs.tsx`, `ui/button.tsx` 의 마우스 올림), `web/test/unit/design-tokens.test.ts`, `web/test/browser/design-tokens.spec.ts`, `.github/workflows/ci.yml`(스크린샷 올리기). 라임 점을 전제로 한 클래스(`text-signal`, `ring-pill`)가 새 값에서 어긋나는 곳만 고친다 | 색의 규칙(지금은 [화면 테마 기능의 "정한 규칙"](../../platform/ui-redesign/README.md#정한-규칙) 이 갖는다), `web/docs/code-architecture.md` 의 "우리 화면의 정체성"(팔레트 이름, 토큰 표, 비서 얼굴 바탕), `docs/code-rules/rule-56.md` 의 primary 쓰임(주 단추, 선택, 초점에 사람 말풍선을 더한다). 말풍선을 칠하는 PR4 보다 먼저 규칙이 바뀌어 있게 PR1 이 고친다 |
 | PR2 | `web/src/lib/ask.ts`, `chat/ask-card.tsx`, `chat/answer-body.tsx`, `chat/message-list.tsx`, `chat/message-bubble.tsx`, `chat/approval-card.tsx`, `chat/checkout-summary.tsx`, `chat/content-draft-save-card.tsx`, `chat/approval-group.tsx`, `chat/task-card-menu.tsx`, `web/src/lib/connector-action.ts`, Control Plane `AskFormat`, 품질 묶음 | `docs/features/chat/chat/README.md` 의 선택 카드, `docs/features/connectors/connector-policy/flow.md` 의 승인 카드 단추 |
-| PR3 | `web/src/lib/answer-blocks.ts`(옮김), 새 `web/src/lib/result-block.ts`, 새 `chat/result-card.tsx`, `chat/answer-body.tsx`, `chat/markdown-components.tsx`, `chat/system-message.tsx`, `web/src/lib/todo.ts`(import 경로), Control Plane 새 `ResultBlockInstructions`, `ContextAssembler`, `AnswerFormatInstructions`(표 줄의 예외), `ProactiveCheckInstructions`, `ReplyViews`(인용 미리보기), `web/src/lib/reply.ts`(입력창 인용 상자의 `excerptOf`), 품질 묶음 | 새 ADR `docs/adr/ADR-20261203-result-block.md`, `docs/adr/INDEX.md`, `docs/features/proactive/proactive/flow.md` 의 "아침 브리핑" 지시와 입력 줄, `docs/features/chat/answer-quality/README.md` 에 결과 블록 안내를 가리키는 한 줄 |
+| PR3 | `web/src/lib/answer-blocks.ts`(옮김), 새 `web/src/lib/result-block.ts`, 새 `chat/result-card.tsx`, `chat/answer-body.tsx`, `chat/markdown-components.tsx`, `chat/system-message.tsx`, `web/src/lib/todo.ts`(import 경로), Control Plane 새 「정리된 결과」 절, `ContextAssembler`, 「답변 형식」 절(표 줄의 예외), `ProactiveCheckInstructions`, `ReplyViews`(인용 미리보기), `web/src/lib/reply.ts`(입력창 인용 상자의 `excerptOf`), 품질 묶음 | 새 ADR `docs/adr/ADR-20261203-result-block.md`, `docs/adr/INDEX.md`, `docs/features/proactive/proactive/flow.md` 의 "아침 브리핑" 지시와 입력 줄, `docs/features/chat/answer-quality/README.md` 에 결과 블록 안내를 가리키는 한 줄 |
 | PR4 | `shell/mobile-top-bar.tsx`, `shell/app-shell.tsx`, 새 `shell/assistant-face.tsx`, `shell/places.tsx`, `chat/message-bubble.tsx`, `chat/version-switcher.tsx`, `chat/markdown.tsx`, `chat/markdown-plugins.ts`, `chat/answer-body.tsx`, `chat/activity/activity-block.tsx`, `globals.css`(알약 반짝임), `chat/composer.tsx` | `web/docs/code-architecture.md` 의 "화면 틀" 그림과 위 막대 문단, 대화 화면 구조 표(내가 보낸 줄, 비서가 답한 줄, 입력창, 작업 과정), `docs/features/chat/single-chat-ui/README.md` 의 위 막대 한 줄 |
 
 PR 마다 이 기능 README 의 `covers:` 줄에 고친 부품을 더한다. PR1 이 상태를 "일부 구현" 으로, 네 PR 가운데 마지막에 머지하는 PR 이 "구현됨" 으로 바꾸고 `node scripts/docs/area-index.ts` 를 돌린다.
@@ -295,7 +296,7 @@ ADR 은 결정을 지키는 코드와 한 PR 로 간다(저장소 `AGENTS.md` "�
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
 | 화면 팔레트를 따뜻한 동반자로 바꾸고 주색을 사람 말풍선에도 쓴다(스펙 DECISION10, DECISION17, DECISION26, 이 설계의 DECISION1, DECISION2, DECISION3) | architecture | PR1 이 정했고 지금은 [화면 테마 기능의 "정한 규칙"](../../platform/ui-redesign/README.md#정한-규칙) 이 갖는다. 팔레트, 강조 색을 쓰는 곳, 모서리 값을 새로 정하고 움직임은 남긴다 | `web/src/app/globals.css`, `web/docs/code-architecture.md` 의 "우리 화면의 정체성", rule-56 |
-| 정리된 결과를 답 안의 태그 블록으로 받고 화면이 모양을 고른다(스펙 DECISION4, DECISION13, DECISION19, 이 설계의 DECISION4, DECISION5) | architecture | 루트 `docs/adr/ADR-20261203-result-block.md`(PR3, 층 backend, frontend). ADR-026 의 선택 카드 방식을 둘째 블록에 넓힌다. 기각한 대안(마크다운만 꾸미기, 코드 블록 속 JSON, MCP 도구로 따로 저장)과 되돌릴 때 저장된 답이 원문으로 보이는 비용을 적는다 | `ResultBlockInstructions`, `web/src/lib/result-block.ts` |
+| 정리된 결과를 답 안의 태그 블록으로 받고 화면이 모양을 고른다(스펙 DECISION4, DECISION13, DECISION19, 이 설계의 DECISION4, DECISION5) | architecture | 루트 `docs/adr/ADR-20261203-result-block.md`(PR3, 층 backend, frontend). ADR-026 의 선택 카드 방식을 둘째 블록에 넓힌다. 기각한 대안(마크다운만 꾸미기, 코드 블록 속 JSON, MCP 도구로 따로 저장)과 되돌릴 때 저장된 답이 원문으로 보이는 비용을 적는다 | `InstructionCatalog.RESULT_BLOCK`, `web/src/lib/result-block.ts` |
 | 대화 화면 구조(답 말풍선, 얼굴의 자리, 작업 과정 알약) | 대화 화면 구조 | 필요 없음. 스펙 "결정 기록 연결" 대로 화면 구조 표를 고친다 | `web/docs/code-architecture.md` 의 대화 화면 구조 표 |
 
 | ID | 결정 | 답 | 누가 | 근거 |
@@ -311,6 +312,6 @@ ADR 은 결정을 지키는 코드와 한 PR 로 간다(저장소 `AGENTS.md` "�
 | DECISION9 | 이모지가 어긋난 선택지 | 그 이모지만 버리고 카드는 그린다 | 작성자 | 이모지는 꾸밈이라 하나가 틀렸다고 카드 전체를 코드 블록으로 바꾸면 고를 수 없게 된다. 구조가 어긋난 블록은 지금처럼 코드 블록이다 |
 | DECISION10 | 입력창 테두리 | 시안의 옅은 테두리 대신 `input`(바탕 위 3:1 이상)을 쓰고 그림자로 떠 있게 한다 | 작성자 | 글을 넣는 자리의 경계는 3:1 을 넘어야 한다. 앞서 입력칸 테두리 대비 1.26:1 을 문제로 고쳤다 |
 | DECISION11 | 시안과 스크린샷 | 시안은 저장소에 넣지 않는다. 브라우저 테스트가 찍은 `warm-*.png` 를 CI 가 통과해도 올리게 하고, 픽셀 비교 기준 이미지는 두지 않는다 | 작성자 | 스펙 DECISION16 이 설계에 맡겼다. 지금 CI 는 실패한 실행의 결과만 올려 통과한 PR 의 모양 증거가 남지 않는다. 기준 이미지는 글꼴 렌더링 차이로 실패만 늘린다 |
-| DECISION12 | 링크 | 본문 글자색에 늘 밑줄 | 작성자 | 안내 색을 중립 갈색으로 바꾸면 색만으로 링크를 구분하지 못한다(본문과 1.6:1). 링크는 글자색에 밑줄을 긋는다는 규칙으로 돌아간다 |
+| DECISION12 | 링크 | 본문 글자색에 늘 밑줄. 사용자 2026-12-27 결정이 링크 색에 밑줄로 바꿨다([화면 테마 스펙](../../platform/ui-redesign/spec.md) 의 DECISION14) | 작성자 | 안내 색을 중립 갈색으로 바꾸면 색만으로 링크를 구분하지 못한다(본문과 1.6:1). 링크는 글자색에 밑줄을 긋는다는 규칙으로 돌아간다 |
 | DECISION13 | 옅은 바탕 위 보조 글 | 옅은 주색, 알약, 고른 줄 위 설명과 시각은 `foreground-soft` 다. 낮은 표면만으로 상태를 보이던 곳은 `accent` 로 옮긴다 | 작성자 | 팔레트의 보조 글자색은 옅은 바탕 위에서 4.1:1 안팎이라 스펙 REQ2 의 4.5:1 에 못 미친다. 낮은 표면은 보조 글자 대비를 지키려고 바탕과 거의 같아졌다 |
 | DECISION14 | 결과 블록의 긴 글 칸 | 글 칸이 상한을 넘으면 자르고, 숫자 칸이 넘거나 구조가 어긋나면 코드 블록이다 | 작성자 | 설명 한 줄 때문에 매일 아침의 브리핑 카드가 통째로 코드 블록이 되지 않게 한다. 숫자를 자르면 틀린 금액이 보이므로 숫자 칸은 자르지 않는다 |

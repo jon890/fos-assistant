@@ -15,7 +15,7 @@ import com.bifos.assistant.quality.taskoutcome.domain.TaskSignals;
 import com.bifos.assistant.quality.taskoutcome.domain.type.TaskOutcomeKind;
 import com.bifos.assistant.quality.taskoutcome.infra.repository.TaskOutcomeRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;

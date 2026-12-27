@@ -256,6 +256,7 @@ test("작업 과정 라우트는 서버의 작업 과정 경로를 읽어 계약
         connector: null,
         purpose: "소개 수정 창 열기",
         detail: null,
+        durationMs: 1200,
         failed: false,
         blocked: false,
       },

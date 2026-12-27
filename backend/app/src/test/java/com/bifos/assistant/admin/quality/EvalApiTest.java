@@ -87,7 +87,6 @@ class EvalApiTest {
 
     @BeforeEach
     void setUp() {
-        EvalRunRows.clear(runs);
         agents.deleteAll();
         users.deleteAll();
         admin = users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN));

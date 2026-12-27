@@ -87,7 +87,7 @@
 
 ### 읽기 API
 
-모두 관리자만 부른다. 경로는 `/api/v1/admin/quality` 아래다. 계약은 `contracts/control-plane/admin.yaml` 에 먼저 더한다.
+모두 관리자만 부른다. 경로는 `/api/v1/admin/quality` 아래다. 계약은 `contracts/control-plane/admin/quality-overview.yaml` 에 먼저 더한다.
 
 ```text
 GET  evals/overview?days=14&source=OPERATIONS
@@ -125,7 +125,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 ### 새로 저장할 값
 
-문항 결과(`ItemResult`, `eval_item.detail`)에 칸을 더한다. 칸이 생기기 전의 결과에서는 비어 있고 화면은 "기록 없음" 으로 보인다.
+문항 결과(`ItemResult`, `eval_item.detail`)에 칸을 더한다. 값을 얻지 못한 문항에서는 비어 있고 화면은 "기록 없음" 으로 보인다.
 
 | 칸 | 모양 | 적는 때 |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 | PR | 계약 | 바뀌는 곳 | 테스트 |
 | --- | --- | --- | --- |
-| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. 실행 저장소에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
+| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin/quality-overview.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. 실행 저장소에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
 | 1-2 차례와 모델별 비용 저장 | `ItemView` 에 `turns`, `usageByModel`, `cause` | `EvalResult`, `EvalRunner`, `EvalRuns`, `EvalUsageReader`, `ScenarioMeaningJudge`, `EvalObservations`, `EvalView` | 아래 "서버 테스트" |
 | 1-3 탭과 막힌 곳 | 없음 | 이동만 하는 커밋으로 `quality-checks.tsx` 의 칸을 탭마다의 페이지로 나눈다. 다음 커밋이 막힌 곳 화면, `quality-api.ts`, 새 API 의 웹 라우트를 더한다. `admin-shell.tsx` 의 품질 줄에 탭을 더한다 | 아래 "화면 테스트" |
 | 1-4 실행 하나와 문항 하나 | 없음 | 실행 하나, 문항 하나, 도는 중 칸 | 아래 "화면 테스트" |
@@ -165,7 +165,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 - `EvalRunnerTest`: 둘째 차례에서 시간 초과, 승인 카드 실패, 보내기 거절, 규칙 미달이 각각 맞는 차례와 `step` 을 남긴다. 맡긴 일을 기다리던 중에 서버가 다시 뜨면 그 차례가 `STOPPED`, `DELEGATED` 로 남고 `RUNNING` 인 차례가 없다.
 - `EvalUsageReaderTest`: 모델마다의 합을 모두 더하면 채점을 뺀 문항 합계와 같다.
 - `QualityAdminControllerTest`: 관리자가 아니면 403 이다. 다른 그룹의 실행은 404 다. `days` 가 0 이나 91 이면 400 이다.
-- 옛 `result_json` 을 읽어도 실패하지 않는다. `QualityResultConverterTest` 에 새 칸이 없는 JSON 을 둔다.
+- 뒤에 더한 칸이 없는 결과를 읽어도 실패하지 않는다. `EvalResultJsonTest` 에 새 칸이 없는 JSON 을 둔다.
 
 화면 테스트
 
@@ -220,7 +220,7 @@ Hermes 가 보내는 모델 호출의 순번(`QualityModelCall`)은 비서 DB �
 - 평가 DB 의 접속은 `EvalDatabase` 안에만 있다. `DataSource` 와 트랜잭션, Flyway 를 빈으로 내지 않아 JPA 와 상태 확인, 자동 설정이 고를 수 없다. 이 계정에는 표를 지우는 권한이 없으므로 마이그레이션에 `DROP` 을 쓰지 않는다. `check-migration-versions.mjs` 가 거절한다.
 - 호출 순번은 평가 줄에 센 수를 적은 뒤에 비운다. 그 사이에 멈추면 다음 접속이 남은 순번을 비운다.
 - 배포 뒤 확인은 실패 알림을 먼저 적고 줄을 닫는다. 그 사이에 멈추면 다음 접속이 줄만 닫는다. 같은 확인의 알림은 한 번만 적는다.
-- 접속은 기동과 따로 돌고 실패하면 정한 간격으로 다시 한다. 도는 중에 끊기면 평가 주소가 곧바로 503 이 되고, 다시 붙을 때 기동 처리를 처음부터 한다. 그때 도는 중이던 실행은 끊긴 것으로 닫는다.
+- 접속은 기동과 따로 돌고 실패하면 정한 간격으로 다시 한다. 도는 중에 끊기면 평가 주소가 곧바로 503 이 되고, 다시 붙을 때 기동 처리를 처음부터 한다. 이 서버에서 돌던 실행기는 하던 문항이 끝나고 평가 DB 를 쓸 때 멈추므로, 모두 끝난 뒤에 다시 붙는다. 그때 도는 중이던 실행은 끊긴 것으로 닫는다.
 - 평가 DB 에 접속하지 못하면 비서 서버는 그대로 뜬다. 평가 주소만 503 이다. 접속되면 그때 Flyway, 문항 반영, 끊긴 실행을 닫는 기동 처리를 차례로 한 뒤 평가를 받는다.
 
 ## 문항의 저장과 개발 PR
@@ -421,7 +421,7 @@ DELETE checks/{checkId}
 
 | 순서 | 하는 일 | 지금 자리 |
 | --- | --- | --- |
-| 1 | 도는 배포 뒤 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다 | `DeployCheckCleaner.archiveLeftTasks` |
+| 1 | 평가 전용 사용자에게 남은 예약 작업을 모두 보관 처리한다. 두면 모델 고정 없이 발화한다 | `DeployCheckCleaner.archiveLeftTasks` |
 | 2 | 도는 배포 뒤 확인을 닫는다. 끝내지 못한 기능은 `INTERRUPTED` 다. 관리자에게 알린다 | `DeployCheckRuns.interruptRunning` |
 | 3 | 도는 시나리오를 닫는다. 시작한 단계는 끊김, 시작하지 않은 단계는 미실행이다 | `EvalRuns.interruptRunningScenarios` |
 | 4 | 열린 자리의 차례를 끊김으로 바꾼다 | `EvalRuns.interruptRunning` |

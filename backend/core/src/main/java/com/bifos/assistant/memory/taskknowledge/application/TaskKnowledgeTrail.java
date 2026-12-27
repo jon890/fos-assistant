@@ -8,9 +8,11 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.usage.execution.application.ExecutionContextSourceWriter;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +38,16 @@ public class TaskKnowledgeTrail {
 
     public Set<String> readsOf(Long rootExecutionId) {
         return new HashSet<>(recorded.taskKnowledgeRefs(trees.treeIds(rootExecutionId)));
+    }
+
+
+    /** 지금 실행이 이어받은 session 이 앞 답에서 읽은 참조다. 하위 에이전트만 읽은 것과 중지되거나 실패한 실행이 읽은 것은 뺀다. 대화가 없는 실행이면 비어 있다. */
+    public Set<String> readsCarriedInto(AgentExecution origin) {
+        if (origin.conversationId() == null || origin.hermesSessionId() == null) {
+            return Set.of();
+        }
+        return recorded.taskKnowledgeReadsInSession(origin.conversationId(), origin.hermesSessionId()).stream()
+            .filter(TaskKnowledgeReadRow::carried).map(TaskKnowledgeReadRow::ref).collect(Collectors.toSet());
     }
 
 

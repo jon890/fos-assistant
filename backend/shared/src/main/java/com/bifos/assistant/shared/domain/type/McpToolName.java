@@ -28,6 +28,7 @@ public enum McpToolName {
     USER_PROFILE_UPDATE("user_profile_update"),
     ACCOUNT_LIST("account_list"),
     ACCOUNT_SAVE("account_save"),
+    ACCOUNT_CARD("account_card"),
     KNOWLEDGE_WRITE("knowledge_write"),
     KNOWLEDGE_ARCHIVE("knowledge_archive"),
     TASK_KNOWLEDGE_READ("task_knowledge_read"),

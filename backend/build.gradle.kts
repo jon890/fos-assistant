@@ -266,13 +266,15 @@ subprojects {
     val testForks = 2
     // CI 가 app 테스트를 runner 여러 대에 나눌 때의 묶음이다(-PtestShard=<이름>). 항목은 패키지이고, `*` 로 끝나면 클래스 이름의 앞부분이다.
     // 한 클래스가 여러 묶음에 걸리면 가장 긴 항목의 묶음에 든다. 새 패키지는 rest 에 든다. 한 묶음이 크게 길어지면 여기를 고친다.
-    // 2026-12-14 CI 측정(C1 컴파일러, JVM 2개)의 테스트 구간: connector 203초, rest 171초, chat 122초, admin 과 mcp 66초.
-    // admin 묶음은 CI 에서 shared, user, core, quality 와 한 job 에서 돈다. connector 의 금융 왕복 테스트 셋(JUnit 합 약 98초)은 chat 묶음으로 옮겨 균형을 맞춘다.
+    // 따로 두었던 admin 과 mcp 는 JUnit 합이 141초로 rest 의 절반이 안 되는데도 테스트 구간이 150초였다(2026-12-27 CI, JVM 2개). 묶음마다 문맥을 띄우는 데 드는 시간이 커서다. 그래서 다른 묶음에 합친다.
+    // mcp 를 connector 에 모두 두면 그 테스트 구간이 432초가 됐다. runner 마다 빠르기가 달라 묶음의 균형은 벽시계가 아니라 JUnit 합으로 맞춘다.
+    // mcp 는 합이 가장 작던 chat 에 두고, 혼자 43초인 McpBrowserTabToolsTest 만 connector 에 둔다.
+    // connector 의 금융 왕복 테스트 셋(JUnit 합 약 78초)은 chat 묶음으로 옮겨 균형을 맞춘다.
     val testShardPackages = mapOf(
-        "connector" to listOf("connector"),
-        "admin" to listOf("admin", "mcp"),
+        "connector" to listOf("connector", "mcp/McpBrowserTabToolsTest*"),
         "chat" to listOf(
             "chat",
+            "mcp",
             "architecture",
             "connector/ConnectorGuardBindingRoundTripTest*",
             "connector/approval/application/FinancialConditionalProducerRoundTripTest*",
@@ -347,7 +349,7 @@ subprojects {
         // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
         // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
         // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
-        // 이름 묶음은 app 과 admin 만 나눈다. shared, user, core, quality 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
+        // 이름 묶음은 app 과 admin 만 나눈다. CI 에서 shared, user, core, quality 는 한 job 에서 통째로 돈다.
         // 그래서 로컬에서 루트에 -PtestShard=<이름> 을 주면(./gradlew test -PtestShard=chat) 그 네 모듈의 테스트는 거르지 않고 모두 돈다. app 묶음만 보려면 :app:test :admin:test 에 준다.
         providers.gradleProperty("testShard").orNull?.takeIf { '/' in it || project.name in listOf("app", "admin") }?.let { shard ->
             val inShard = testShardFilter(shard, testShardPackages)
@@ -456,6 +458,9 @@ subprojects {
     }
 
     tasks.withType<Checkstyle>().configureEach {
+        // Checkstyle 은 소스만 읽고 타입을 풀지 않는다. 기본 classpath 를 두면 컴파일이 끝나야 시작하고,
+        // core 를 한 줄 고쳐도 모든 모듈의 결과가 빌드 캐시를 잃는다. 컴파일은 qualityCheck 가 따로 부른다.
+        classpath = files()
         reports {
             xml.required.set(true)
             html.required.set(false)
@@ -539,10 +544,10 @@ fun Project.sharedTestFixtures() {
 }
 
 /**
- * 계약(contracts/control-plane)의 영역 파일 하나에서 응답 record 와 enum 을 만들어 main source set 에 넣는다.
- * 패키지는 com.bifos.assistant.shared.contract.<영역 파일 이름> 이고 결과는 build/generated/openapi/<영역> 에 두며 커밋하지 않는다.
+ * 계약(contracts/control-plane)의 영역 폴더 하나에서 응답 record 와 enum 을 만들어 main source set 에 넣는다.
+ * 패키지는 com.bifos.assistant.shared.contract.<영역 폴더 이름> 이고 결과는 build/generated/openapi/<영역> 에 두며 커밋하지 않는다.
  * 요청 스키마(이름이 Request 로 끝나는 것)는 만들지 않는다. 요청 record 는 Bean Validation 을 달아 직접 쓴다.
- * 다른 영역 파일이나 common.yaml 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. 그 영역의 생성 작업을 먼저 더하고 importMappings 로 가리킨다.
+ * 공용 폴더 common 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. common 의 생성 작업에 먼저 더하고 importMappings 로 가리킨다.
  * 근거는 docs/features/platform/api-contracts/design.md 의 「2단계: record DTO 생성 (REQ6)」 이 갖는다.
  */
 fun Project.contractModels(
@@ -550,28 +555,34 @@ fun Project.contractModels(
     selectedModels: Set<String>? = null,
     commonModels: Set<String> = emptySet(),
     requestOnly: Set<String> = emptySet(),
-    externalModels: Map<String, String> = emptyMap(),
     propertyNames: Map<String, String> = emptyMap(),
     modelNames: Map<String, String> = emptyMap(),
     schemaNames: Map<String, String> = emptyMap(),
 ) {
     val contracts = rootProject.layout.projectDirectory.dir("../contracts")
     val specs = contracts.dir("control-plane")
-    val contract = specs.file("$area.yaml")
+    val areaDir = specs.dir(area)
+    val commonDir = specs.dir("common")
     val templates = contracts.dir("templates/java-record")
     val generated = layout.buildDirectory.dir("generated/openapi/$area")
     val taskSuffix = area.replaceFirstChar(Char::uppercase)
-    // 영역 파일은 진입 파일이 묶는 조각이라 openapi, info 줄이 없어 생성기가 그대로는 읽지 못한다.
-    // 계약 폴더를 build 아래에 복사하고 머리 줄을 붙인 사본을 읽게 한다. 다른 파일을 가리키는 상대 $ref 는 복사본 옆에서 그대로 풀린다.
+    val models = providers.provider {
+        selectedModels ?: contractSchemas(areaDir.asFile).keys.filterNot { it.endsWith("Request") || it in requestOnly }
+    }
+    // 생성기가 쓰는 파서는 폴더로 나뉜 파일 사이의 배열 항목 $ref 를 풀지 못하고 Object 로 만든다(2026-12-25 확인).
+    // 그래서 영역 폴더와 공용 폴더를 build 아래에 파일 하나씩으로 합쳐 읽게 한다.
     val staged = layout.buildDirectory.dir("contract-specs/$area")
-    val stage = tasks.register<Sync>("stageContract$taskSuffix") {
-        description = "계약 폴더를 복사하고 $area 영역 파일에 생성기가 읽을 머리 줄을 붙인다."
-        from(specs)
-        into(staged)
+    val stage = tasks.register("stageContract$taskSuffix") {
+        description = "$area 영역에서 만들 스키마와 공용 스키마를 생성기가 읽을 파일로 합친다."
+        inputs.dir(areaDir).withPropertyName("area").withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.dir(commonDir).withPropertyName("common").withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property("models", models)
+        outputs.dir(staged)
         doLast {
-            val paths = if (area == "common") "paths: {}\n" else ""
+            val common = contractSchemas(commonDir.asFile)
+            staged.get().file("common.yaml").asFile.writeText(mergedContract("common", common, common.keys))
             staged.get().file("$area.spec.yaml").asFile
-                .writeText("openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\n" + paths + contract.asFile.readText())
+                .writeText(mergedContract(area, contractSchemas(areaDir.asFile), models.get()))
         }
     }
     val generate = tasks.register<GenerateTask>("generateContract$taskSuffix") {
@@ -585,10 +596,7 @@ fun Project.contractModels(
         templateDir.set(templates.asFile.absolutePath)
         modelPackage.set("com.bifos.assistant.shared.contract.$area")
         globalProperties.set(
-            providers.provider {
-                val models = selectedModels ?: contractResponseModels(contract.asFile).filterNot { it in requestOnly }
-                mapOf("models" to models.joinToString(","), "modelDocs" to "false", "modelTests" to "false")
-            }
+            models.map { mapOf("models" to it.joinToString(","), "modelDocs" to "false", "modelTests" to "false") }
         )
         configOptions.set(
             mapOf(
@@ -604,13 +612,12 @@ fun Project.contractModels(
         typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
         schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode") + schemaNames)
         importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant") +
-            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" } +
-            externalModels)
+            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" })
         // 응답 칸 이름이 자바 메서드와 겹치면 JSON 이름은 두고 레코드 칸 이름만 바꾼다. 실행 트리의 wait 가 Object.wait 와 겹친다.
         nameMappings.set(propertyNames)
         // 스키마 이름은 응답 JSON 과 웹 타입이 그대로 쓰고, 자바 클래스 이름만 바꾼다. 손글씨 클래스와 단순 이름이 겹치지 않게 하려는 것이다.
         modelNameMappings.set(modelNames)
-        // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
+        // 영역 파일이 공용 스키마를 가리킬 수 있어 합친 파일을 모두 입력으로 둔다.
         inputs.dir(staged).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir(templates).withPropertyName("templates").withPathSensitivity(PathSensitivity.RELATIVE)
         // 계약에서 지운 스키마의 생성 소스가 남지 않게 한다.
@@ -631,18 +638,40 @@ fun Project.contractModels(
     }
 }
 
-/** 영역 파일의 스키마 가운데 생성할 이름이다. 줄 머리 들여쓰기로 components.schemas 바로 아래 키만 읽는다. */
-fun contractResponseModels(contract: File): List<String> {
-    val lines = contract.readLines()
-    val start = lines.indexOf("  schemas:")
-    if (start < 0) {
-        throw GradleException("${contract.name} 에 components.schemas 가 없다.")
-    }
+/** 영역 폴더의 도메인 파일에 적힌 스키마다. 줄 머리 들여쓰기로 components.schemas 바로 아래 키마다 글을 자른다. 같은 이름이 두 파일에 있을 수 있다. */
+fun contractSchemas(areaDir: File): Map<String, List<String>> {
     val name = Regex("^    ([A-Za-z0-9_]+):")
-    return lines.drop(start + 1)
-        .takeWhile { it.isBlank() || it.startsWith("    ") }
-        .mapNotNull { name.find(it)?.groupValues?.get(1) }
-        .filterNot { it.endsWith("Request") }
+    val schemas = linkedMapOf<String, MutableList<String>>()
+    areaDir.listFiles { file -> file.extension == "yaml" }?.sortedBy { it.name }.orEmpty().forEach { file ->
+        var current: MutableList<String>? = null
+        file.readLines().dropWhile { it != "  schemas:" }.drop(1)
+            .takeWhile { it.isBlank() || it.startsWith("    ") }
+            .forEach { line ->
+                name.find(line)?.let { current = schemas.getOrPut(it.groupValues[1]) { mutableListOf() }.apply { add("") } }
+                current?.let { it[it.lastIndex] += line + "\n" }
+            }
+    }
+    return schemas
+}
+
+/** models 와 그것이 가리키는 같은 영역의 스키마를 한 파일로 합친다. 같은 영역의 $ref 는 그 파일 안을, 공용 폴더의 $ref 는 합친 common.yaml 을 가리킨다. */
+fun mergedContract(area: String, schemas: Map<String, List<String>>, models: Collection<String>): String {
+    val ref = Regex("""[$]ref: *['"]?([^'"#\s]*)#/components/schemas/(\w+)['"]?""")
+    val merged = linkedMapOf<String, String>()
+    val waiting = ArrayDeque(models)
+    while (waiting.isNotEmpty()) {
+        val name = waiting.removeFirst()
+        if (name in merged) continue
+        val text = schemas[name]?.singleOrNull()
+            ?: throw GradleException("contracts/control-plane/$area 의 스키마 $name 이 없거나 여러 파일에 있다.")
+        merged[name] = ref.replace(text) { match ->
+            val (file, target) = match.destructured
+            val shared = file.startsWith("../common/")
+            if (!shared) waiting += target
+            "\$ref: '${if (shared) "./common.yaml" else ""}#/components/schemas/$target'"
+        }
+    }
+    return "openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\npaths: {}\ncomponents:\n  schemas:\n" + merged.values.joinToString("")
 }
 
 /**
@@ -669,29 +698,24 @@ project(":shared") {
         "FollowUpProposalView", "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState", "FollowUpChatStartView",
         "FollowUpStartView", "FollowUpStartOutcome",
         "ToolsetView", "ToolsetsView", "ToolsetTier",
+        "ChatPlace", "BrowserWaitReasonView", "BrowserWaitView",
     )
     contractModels(
         "common",
-        selectedModels = commonModels + setOf("ConnectorToolName"),
-        modelNames = mapOf("ConnectorToolName" to "ConnectorToolNameView"),
+        selectedModels = commonModels + setOf("ConnectorToolName", "TaskCardProgress"),
+        modelNames = mapOf("ConnectorToolName" to "ConnectorToolNameView", "TaskCardProgress" to "TaskCardProgressView"),
     )
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
     contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
     val chatModels = setOf(
         "RoomFollowUpView",
-        "ChatPlace",
         "FinishedKindView", "FinishedStateView",
         "FinishedLine", "FinishedMember", "FinishedDetail", "FinishedItem", "FinishedWorkView",
-        "BrowserWaitReasonView", "BrowserWaitView", "TaskCardProgress",
     )
     contractModels(
         "chat",
         selectedModels = chatModels,
         commonModels = commonModels,
-        modelNames = mapOf("TaskCardProgress" to "TaskCardProgressView"),
-        schemaNames = mapOf(
-            "ConnectorToolName" to "com.bifos.assistant.shared.contract.common.ConnectorToolNameView",
-        ),
     )
     contractModels(
         "agent",
@@ -701,17 +725,14 @@ project(":shared") {
             "ApprovalRetryView",
         ),
         commonModels = commonModels,
-        externalModels = mapOf(
-            "ChatPlace" to "com.bifos.assistant.shared.contract.chat.ChatPlace",
-        ),
         schemaNames = mapOf(
-            "TaskCardProgress" to "com.bifos.assistant.shared.contract.chat.TaskCardProgressView",
+            "TaskCardProgress" to "com.bifos.assistant.shared.contract.common.TaskCardProgressView",
         ),
         propertyNames = mapOf("wait" to "waitFor"),
     )
     contractModels(
         "admin",
-        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView"),
+        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView", "TaskKnowledgeCleanupReason"),
     )
     contractModels("memory")
 
@@ -775,7 +796,7 @@ project(":core") {
 project(":quality") {
     // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
     tasks.named<ProcessResources>("processResources") {
-        from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
+        from(rootProject.file("../browser/service/synthetic/synthetic-stores.json")) {
             into("quality")
         }
     }
@@ -904,15 +925,16 @@ tasks.register("rewriteChanged") {
 }
 
 /**
- * 코드 규칙과 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
+ * 코드 규칙과 포맷을 한 번에 검사하고 모든 소스를 컴파일한다. 파일을 바꾸지 않는다.
+ * Draft PR 과 main push 는 백엔드 테스트를 돌리지 않아, 컴파일이 깨졌는지를 이 태스크만 본다.
  * scripts/checks/repo/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
  * ArchUnit 구조 규칙은 test 가 다른 테스트와 함께 돌리므로 여기에 넣지 않는다. 넣으면 CI 의 한 run 에서 두 번 돈다.
  * 구조 규칙만 볼 때는 archTest 를 따로 부른다.
  */
 tasks.register("qualityCheck") {
     group = "verification"
-    description = "Checkstyle 코드 규칙과 Spotless 포맷을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
-    val names = listOf("checkstyleMain", "checkstyleTest", "checkstyleTestFixtures", "spotlessCheck")
+    description = "Checkstyle 코드 규칙과 Spotless 포맷, 컴파일을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
+    val names = listOf("checkstyleMain", "checkstyleTest", "checkstyleTestFixtures", "spotlessCheck", "testClasses", "testFixturesClasses")
     dependsOn(subprojects.flatMap { sub ->
         names.mapNotNull { name -> sub.tasks.findByName(name)?.path }
     })

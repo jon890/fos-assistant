@@ -116,7 +116,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
 | `taskcatalog` | 할 일 화면의 개인화 API. 보드 대기 카드의 이어 하기 열쇠와 [이어 하기], "추천" 탭의 비서의 제안과 그 시작, 숨기기, 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
-| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 평가 DB 접속(`quality.store`)과 접속 뒤 처리(`quality.startup`), 확인 한 번의 기록(`eval_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
+| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 평가 DB 접속(`quality.store`)과 접속 뒤 처리(`quality.startup`), 도는 실행기 세기(`quality.liverun`), 확인 한 번의 기록(`eval_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
 
@@ -252,7 +252,7 @@ port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는
 대화 카드를 그릴 자리는 `chat.conversation.application` 의 `CardPlaceMessages` 가 정한다. 승인, 넘기기, 상품 고르기, 사이트 변경, 할 일 카드 목록은 카드를 띄운 실행만 넘기고, 아래에 그릴 답을 실행 한 번 읽기로 받는다. 카드 종류를 더할 때 실행 트리를 직접 읽어 자리를 셈하지 않는다.
 대화의 주인 확인은 `ConversationAccess` 가 맡는다. 받은 답 아래나 대화 맨 아래에 카드를 놓는 규칙은 웹의 `web/src/lib/card-list.ts` 가 갖는다.
 
-**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `attention` 은 지웠고 지금은 `connector` 보다 아래 층의 패키지 모두에 걸리는 규칙이다. 다른 문서가 이 이름으로 가리켜 이름만 남긴다. `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `quality.taskoutcome` 은 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 이 동작은 사람이 없는 실행 트리에서는 거절한다.
+**`attention` 밖의 패키지는 `connector` 를 import 하지 않는다.** `attention` 은 지웠고 지금은 `connector` 보다 아래 층의 패키지 모두에 걸리는 규칙이다. 다른 문서가 이 이름으로 가리켜 이름만 남긴다. `connector` 가 `agent`, `hermes`, `mcp`, `orchestration`, `usage`, `user` 를 부른다. 붙일 때 스킬 이름이 겹치는지 보려고 `skill` 도 부른다. 승인 줄의 대화 권한을 확인하고 알림이 가리킬 대화의 공개 식별자를 찾으려고 `chat` 도 부른다. 승인 요청과 만료의 알림을 같은 트랜잭션에서 만들려고 `notification` 도 부른다. 넘기기 카드가 남긴 창을 확인하려고 `browser`의 `BrowserLeftTabs`도 부른다. `connector` 가 `mcp` 를 쓰므로 `mcp` 가 `connector` 를 부르면 순환이 된다. `chat` 이 승인 결과를 읽어야 할 때는 `chat` 에 port 를 두고 `connector` 가 구현한다. `mcp` 의 도구가 커넥터의 값을 읽거나 바꿔야 할 때도 `mcp.application.port` 에 port 를 두고 `connector` 가 구현한다(예: `ConnectorListing`). `quality.taskoutcome` 은 `connector` 보다 위라 구매 일의 판정 근거(고른 카드, 위험도 `PURCHASE` 승인 줄, 플러그인 도구 판정 줄)를 읽으려고 `connector.offer.application.PurchaseTaskFacts` 를 부른다. 읽기만 하고 판정은 `quality` 가 한다. 예약 작업은 `mcp.tool.task.application.port.TaskRequests` 를 `task` 가 구현해 직접 지운다. 이 동작은 사람이 없는 실행 트리에서는 거절한다.
 검사: `ArchitectureRules.TOP_LEVEL_PACKAGES_FOLLOW_LAYER_ORDER`
 
 ### 합계 질의는 다른 도메인의 엔티티를 조인해도 된다
@@ -390,6 +390,7 @@ class UserExecutionLimitBackgroundTest { ... }
 - **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
   `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
   컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
+  평가 DB 처럼 비서 DB 가 아닌 것은 `ExtraTestDatabase` 빈으로 두면 함께 되돌린다.
   백그라운드 작업의 join 과 `@Transactional` 검사의 되돌리기가 끝난 뒤에 돈다.
   검사가 붙잡은 대역(`holdSubmits()` 등), 메모리 상태, 파일은 지금처럼 `@AfterEach` 가 정리한다.
 - **검사가 띄운 백그라운드 작업은 그 검사 안에서 끝난다.**
@@ -496,6 +497,22 @@ Checkstyle 의 기존 위반 목록은 두지 않는다([rule-45](../../docs/cod
 - 경로 구분자는 `[\\/]` 로 쓴다
 - 내장 규칙은 `checks` 로 걸고 끝을 `(Check)?$` 로 고정한다. 고정하지 않으면 `ParameterName` 이 `LambdaParameterName` 까지 억제한다
 - 정규식 규칙과 `id` 를 붙인 규칙(`RightCurly` 둘)은 `id` 로 건다. `checks` 로 걸면 같은 종류의 규칙이 모두 억제된다. `RightCurly` 를 `checks` 로 걸면 `rightCurlyAlone` 과 `rightCurlySame` 이 함께 꺼진다
+
+### 타입 없는 코드의 기준 파일
+
+`config/untyped-code/baseline.json` 이 타입 없는 Map 과 글자 비교의 지금 수를 파일마다 갖는다([rule-45](../../docs/code-rules/rule-45.md)).
+기준에 없는 파일의 상한은 0 이다. 파일의 수가 늘어도 종류마다 전체 합이 늘지 않으면 늘어난 것으로 보지 않는다. 타입 없는 Map 이 늘면 실패하고, 글자 비교가 늘면 알리기만 한다. 무엇을 어떻게 세는지는 `scripts/checks/check-untyped-code.ts` 가 갖는다.
+
+| 언제 | 어떻게 |
+| --- | --- |
+| 수를 줄였다 | 기준을 고치지 않는다. 검사는 알리기만 하고 통과한다 |
+| 타입 정리가 모두 끝났다 | 저장소 root 에서 `node scripts/checks/check-untyped-code.ts fix` 로 기준을 한 번에 낮춘다 |
+| 파일을 이름 그대로 다른 패키지나 Gradle 모듈로 옮겼다 | 기준을 고치지 않는다. 앞 경로의 수와 예외를 이어받는다 |
+| 파일을 나누거나 합치거나 이름까지 바꿔 옮겼다 | 기준을 고치지 않는다. 종류마다 전체 합이 늘지 않으면 늘어난 파일이 줄어든 수를 이어받는다. 예외 파일이면 `exceptions` 의 경로를 직접 고친다 |
+| 이 검사를 처음 넣거나 여러 PR 을 한 묶음으로 합친다 | `node scripts/checks/check-untyped-code.ts rebuild` 로 기준 전체를 지금 수로 새로 쓴다. 출력된 늘어난 파일과 앞뒤 수를 확인한다. 다른 때에는 쓰지 않는다 |
+| 타입 없는 Map 이 늘었다 | 실패 메시지대로 record 로 바꾼다. `fix` 도 실패하고 기준을 쓰지 않는다 |
+| 글자 비교가 늘었다 | 검사는 통과한다. 알림대로 enum 으로 바꿀 수 있는지 본다. `fix` 는 줄어든 파일만 낮추고 늘어난 파일의 기준을 올리지 않는다 |
+| 외부 JSON 을 우리 타입으로 바꾸는 경계 파일이다 | `exceptions` 에 경로와 까닭을 직접 적는다. `counts` 의 줄은 뒤에 `fix` 가 뺀다 |
 
 ### 파일 길이
 

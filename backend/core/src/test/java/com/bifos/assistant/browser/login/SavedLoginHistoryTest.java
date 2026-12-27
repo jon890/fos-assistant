@@ -20,6 +20,52 @@ class SavedLoginHistoryTest {
 
 
     @Test
+    @DisplayName("한 일은 저장한 비밀번호를 24시간 안에 세 번까지 넣고, 다른 일은 따로 센다")
+    void countsAttemptsPerWork() {
+        SavedLoginHistory history = SavedLoginHistory.empty().attemptOf("turn:1", NOW).attemptOf("turn:1", NOW.plus(Duration.ofHours(2)))
+            .attemptOf("turn:1", NOW.plus(Duration.ofHours(4)));
+        SavedLoginHistory stored = SavedLoginHistory.parse(history.toJson());
+
+        assertThat(stored.allows("turn:1", NOW.plus(Duration.ofHours(5)))).isFalse();
+        assertThat(stored.attemptsLeft("turn:2", NOW.plus(Duration.ofHours(5)))).isEqualTo(3);
+        assertThat(stored.allows("turn:1", NOW.plus(Duration.ofHours(25)))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("값을 넣지 않고 끝난 시도는 저장했다 읽은 뒤에도 되돌린다")
+    void undoesAttempt() {
+        Instant at = NOW.plusNanos(123_456_789);
+        SavedLoginHistory stored = SavedLoginHistory.parse(SavedLoginHistory.empty().attemptOf("turn:1", at).toJson());
+
+        assertThat(stored.withoutAttempt("turn:1", at).attemptsLeft("turn:1", at)).isEqualTo(3);
+    }
+
+
+    @Test
+    @DisplayName("로그인을 마친 뒤 풀리면 같은 일에서 한 번만 더 넣는다")
+    void allowsOneMoreAfterSignIn() {
+        SavedLoginHistory done = SavedLoginHistory.parse(SavedLoginHistory.empty().attemptOf("turn:1", NOW).signedIn("turn:1").toJson());
+
+        assertThat(done.attemptsLeft("turn:1", NOW)).isEqualTo(1);
+        assertThat(done.attemptOf("turn:1", NOW).signedIn("turn:1").allows("turn:1", NOW)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("사람이 할 단계가 나왔다는 표시는 JSON 으로 저장했다 읽어도 남고, 다른 사건이나 시도로 지워지지 않으며, 사람 없이 로그인했을 때만 꺼진다")
+    void needsPersonStaysUntilSignedInAlone() {
+        SavedLoginHistory asked = SavedLoginHistory.parse(SavedLoginHistory.empty().needsPerson(true).toJson());
+
+        assertThat(asked.needsPerson()).isTrue();
+        assertThat(asked.isEmpty()).isFalse();
+        assertThat(asked.add(SavedLoginEvent.REPLACED, null, NOW).attemptOf("turn:1", NOW).signedIn("turn:1").needsPerson()).isTrue();
+        assertThat(asked.needsPerson(false).needsPerson()).isFalse();
+        assertThat(SavedLoginHistory.parse("{\"days\":[]}").needsPerson()).as("표시가 없던 기록").isFalse();
+    }
+
+
+    @Test
     @DisplayName("사이트 차단 기록은 90일이 지난 뒤에도 당시 사유와 횟수가 목록에 보인다")
     void preservesLegacyBlockedHistory() {
         SavedLoginHistory history = SavedLoginHistory.parse("""

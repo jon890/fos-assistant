@@ -3,6 +3,7 @@ import {
   ADDRESS,
   FILE_NAME_MAX_CHARS,
   FILE_SEND_MAX_BYTES,
+  FILE_SEND_READ_LIMIT_MS,
   FILE_SEND_TIMEOUT_MS,
   FILE_TYPE,
   INVISIBLE,
@@ -104,6 +105,7 @@ export function registerFileTools(register: RegisterTool<Gmail>) {
       address: z.string().default(""),
     },
     async (input, gmail) => {
+      gmail.limitReads(FILE_SEND_READ_LIMIT_MS);
       if (!input.name || !FILE_TYPE.test(input.type) || !input.address)
         throw new GmailError("GMAIL_INVALID_INPUT");
       const content = decode(input.content_base64);
