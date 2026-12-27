@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.payment.domain;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -97,6 +98,25 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
 
         public Line {
             options = options == null ? null : List.copyOf(options);
+        }
+
+
+        /**
+         * 이 줄이 가장 늦게 주문됐을 수 있는 시각이다. 결제를 보낸 때는 초보다 잘게 적히므로, 화면이 보인 단위의 끝까지로 넓혀야 같은 때의 주문이 앞선 것으로 보이지
+         * 않는다. 보고에는 어디까지 보였는지가 없어, 초가 0이면 분까지만 보인 것으로 본다. 시각이 보이지 않으면 null 이다.
+         */
+        public Instant latestAt() {
+            if (orderedAt == null || orderedAt.getNano() != 0) {
+                return orderedAt;
+            }
+            boolean minute = orderedAt.equals(orderedAt.truncatedTo(ChronoUnit.MINUTES));
+            return orderedAt.plus(1, minute ? ChronoUnit.MINUTES : ChronoUnit.SECONDS).minusNanos(1);
+        }
+
+
+        /** 두 줄이 화면이 보인 단위 안에서 같은 때일 수 있는가. 시각이 보이지 않는 줄은 아니다. */
+        boolean sameTime(Line other) {
+            return orderedAt != null && other.orderedAt != null && !orderedAt.isAfter(other.latestAt()) && !other.orderedAt.isAfter(latestAt());
         }
     }
 }
