@@ -9,7 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { BrowserConnection } from "../service/connection.ts";
 import { OpenedWindows, type Press } from "../service/opened-window.ts";
 import { cdpHttp } from "../service/operations.ts";
-import type { ScreenCdp } from "../service/stream-cdp.ts";
+import { connectBrowser, type ScreenCdp } from "../service/stream-cdp.ts";
 import { BrowserWindows } from "../service/windows.ts";
 import { desk } from "./dialog-desk.ts";
 import { SHOP, until } from "./live-browser.ts";
@@ -222,6 +222,81 @@ test("감시를 켜는 동안 열려 감시가 받지 못한 창이 있으면 �
   assert.equal(opened.any, true);
   assert.equal(await settle(), false);
   assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
+});
+
+test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 뒤에 끊으며, 다음 누르기는 그 뒤에 새로 연결한다", async () => {
+  const held = Promise.withResolvers<void>();
+  const { sent, opened, open, close } = await faked(
+    undefined,
+    async (method) => {
+      if (method === "Target.getTargets")
+        return {
+          targetInfos: [
+            { type: "page", targetId: "A" },
+            { type: "page", targetId: "Z" },
+            { type: "page", targetId: "B" },
+            { type: "worker", targetId: "W" },
+          ],
+        };
+      if (method !== "Target.attachToTarget") return {};
+      await held.promise;
+      return { sessionId: "s" };
+    },
+  );
+  // 누르기가 연 창은 목록에 남아 있어도 풀지 않는다
+  await open("B", "A");
+  sent.length = 0;
+  const closing = close();
+  await pause(20);
+  let connected = false;
+  const next = OpenedWindows.watch(
+    async () => {
+      connected = true;
+      throw new Error("cdp");
+    },
+    "A",
+    () => undefined,
+    opened,
+  );
+  await pause(20);
+  assert.equal(connected, false, "앞 연결이 창을 푸는 동안 새로 연결했다");
+  assert.ok(!sent.includes("연결 끊기"));
+  held.resolve();
+  await closing;
+  await assert.rejects(next);
+  assert.equal(connected, true);
+  assert.deepEqual(sent, [
+    "Target.getTargets",
+    "닫기 B",
+    "Target.setAutoAttach",
+    "Target.getTargets",
+    "Target.attachToTarget",
+    "Target.attachToTarget",
+    "s Runtime.runIfWaitingForDebugger",
+    "s Runtime.runIfWaitingForDebugger",
+    "연결 끊기",
+  ]);
+});
+
+test("멈춘 창을 푸는 명령에 답이 없어도 상한까지만 기다리고 끊으며, 다음 누르기는 새로 연결해 이어 간다", async () => {
+  let ending = false;
+  const { opened, close, closed } = await faked(undefined, (method) =>
+    ending && method === "Target.setAutoAttach"
+      ? new Promise(() => {})
+      : Promise.resolve({}),
+  );
+  ending = true;
+  const began = performance.now();
+  const closing = close();
+  await pause(20);
+  const next = await faked(undefined, undefined, (cdp, press) =>
+    OpenedWindows.watch(async () => cdp, "A", press, opened),
+  );
+  assert.ok(performance.now() - began < 1500);
+  assert.deepEqual(closed(), ["연결 끊기"]);
+  await closing;
+  await next.attach("C", "A");
+  assert.ok(next.sent.includes("sC Fetch.enable"));
 });
 
 test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는다", async () => {
@@ -542,6 +617,37 @@ test(
           (await live.tabs()).map(({ id }) => id),
           [tab],
         );
+      },
+    );
+
+    await t.test(
+      "감시를 끝내는 순간에 사람이 연 창은 그대로 열리고 원래 탭도 멈추지 않는다",
+      async () => {
+        // 창을 연 직후에 끊어야 멈춘다. 고치기 전에는 이 구간에서 다섯 번에 한 번쯤 멈췄다
+        for (let i = 0; i < 24; i++) {
+          const tab = await fresh();
+          await go("start");
+          const opened = await OpenedWindows.watch(
+            () => connectBrowser(live.cdpPort, new AbortController().signal),
+            "다른 탭",
+            () => undefined,
+          );
+          await live.evaluate(
+            tab,
+            "setTimeout(()=>{window.open('/viewer');document.title='열림'},60);0",
+          );
+          await pause(58 + (i % 4));
+          await opened.close({
+            shut: (id) => live.close(id),
+            hide: () => () => {},
+            remaining: () => 5000,
+          });
+          await until(
+            async () => (await live.evaluate(tab, "document.title")) === "열림",
+            3000,
+          );
+          assert.equal((await live.tabs()).length, 2);
+        }
       },
     );
 

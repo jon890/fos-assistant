@@ -29,6 +29,8 @@ const GUARD_MS = 2000;
 const FIRST_MS = 2000;
 /** 검사를 끈 뒤 연결을 두는 시간이다. 끄기 직전에 멈춘 요청에 답해야 그 화면이 열린다. */
 const LEAVE_MS = 1000;
+/** 끊기 전에 멈춘 창을 푸는 상한이다. 답하지 않는 창 하나가 다음 누르기를 붙잡지 않게 한다. */
+const FREE_MS = 500;
 const TICK_MS = 50;
 
 /** 누르기 하나다. 끝까지 눌렀는지는 나중에 안다. */
@@ -210,6 +212,8 @@ class Line {
   /** 세션 번호마다 창 하나다. 앞 누르기의 창도 연결이 끊길 때까지 둔다. */
   readonly children = new Map<string, Child>();
   closed = false;
+  /** 끊기를 시작했으면 다 끊긴 때다. */
+  ended?: Promise<void>;
   /** 지금 누르기의 감시다. 새로 열린 창은 여기로만 간다. */
   private watching?: OpenedWindows;
   private users = 0;
@@ -235,11 +239,42 @@ class Line {
     this.watching = opened;
   }
 
-  /** 쓰는 누르기가 더 없으면 끊는다. */
-  leave(): void {
+  /** 쓰는 누르기가 더 없으면 멈춘 창을 풀고 끊는다. */
+  async leave(): Promise<void> {
     if (--this.users > 0) return;
     this.closed = true;
-    this.cdp.close();
+    this.ended = Promise.race([
+      this.free().catch(() => {}),
+      pause(FREE_MS, undefined, { ref: false }),
+    ]).then(() => this.cdp.close());
+    await this.ended;
+  }
+
+  /**
+   * 끊는 순간에 만들어지던 창은 멈춘 채 남아 그 창을 연 탭까지 멈춘다. 풀라는 명령을 보냈어도 끊기면 버려진다.
+   * 그래서 더 멈추지 않게 끈 뒤, 그때까지 생긴 창에 새로 붙어 푼다. 누르기가 연 창은 검사를 걸지 못했을 수 있어 풀지 않는다.
+   */
+  private async free(): Promise<void> {
+    const pressed = new Set([...this.children.values()].map(({ id }) => id));
+    await this.cdp.send("Target.setAutoAttach", {
+      autoAttach: false,
+      waitForDebuggerOnStart: false,
+      flatten: true,
+    });
+    const { targetInfos } = await this.cdp.send("Target.getTargets");
+    await Promise.allSettled(
+      targetInfos
+        .filter(
+          ({ type, targetId }) => type === "page" && !pressed.has(targetId),
+        )
+        .map(async ({ targetId }) => {
+          const { sessionId } = await this.cdp.send("Target.attachToTarget", {
+            targetId,
+            flatten: true,
+          });
+          await this.cdp.send("Runtime.runIfWaitingForDebugger", {}, sessionId);
+        }),
+    );
   }
 }
 
@@ -280,6 +315,8 @@ export class OpenedWindows {
     press: () => Press | undefined,
     last?: OpenedWindows,
   ): Promise<OpenedWindows> {
+    // 끊는 중인 연결은 멈춘 창을 모두 푼다. 겹치면 이번에 열릴 창을 검사하기 전에 푼다
+    await last?.line.ended;
     const shared = last && !last.line.closed;
     const opened = new OpenedWindows(
       shared ? last.line : new Line(await connect()),
@@ -298,7 +335,7 @@ export class OpenedWindows {
           }));
     } catch (error) {
       opened.done = true;
-      opened.line.leave();
+      void opened.line.leave();
       throw error;
     }
     return opened;
@@ -413,8 +450,8 @@ export class OpenedWindows {
         }
       }),
     ).finally(() => {
-      if (this.kept) setTimeout(() => this.line.leave(), LEAVE_MS).unref();
-      else this.line.leave();
+      if (this.kept) setTimeout(() => void this.line.leave(), LEAVE_MS).unref();
+      else return this.line.leave();
     });
     await Promise.race([
       closing.catch(() => {}),
