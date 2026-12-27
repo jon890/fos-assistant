@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.accountcard.application.dto;
 
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
+import com.bifos.assistant.browser.bankaccount.application.dto.RememberedAccount;
 import com.bifos.assistant.connector.accountcard.domain.type.AccountCardState;
 import com.bifos.assistant.mcp.tool.account.application.dto.AccountCardKind;
 import java.util.Objects;
@@ -24,6 +25,12 @@ public record AccountCardFace(AccountCardKind kind, AccountCardState state, Bank
 
     public AccountCardFace done(BankAccountView result) {
         return new AccountCardFace(kind, AccountCardState.DONE, result, null);
+    }
+
+
+    /** 새 계좌를 더한 결과다. 같은 번호가 이미 있었으면 적은 이름표 대신 그 계좌를 보인다. */
+    public AccountCardFace remembered(RememberedAccount result) {
+        return new AccountCardFace(kind, result.added() ? AccountCardState.DONE : AccountCardState.ALREADY_SAVED, result.account(), null);
     }
 
 

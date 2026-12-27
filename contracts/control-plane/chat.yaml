@@ -5754,11 +5754,12 @@ components:
       - SAVED
     AccountCardState:
       type: string
-      description: OPEN 은 답을 기다리고, WORKING 은 처리하고 있고, DONE 은 했고, CLOSED 는 사람이 하지 않기로 했고, EXPIRED 는 답 없이 지났고, CHANGED 는 그사이 계좌가 바뀌어 하지 않았고, UNKNOWN 은 처리하다 끊겨 됐는지 모른다
+      description: OPEN 은 답을 기다리고, WORKING 은 처리하고 있고, DONE 은 했고, ALREADY_SAVED 는 넣은 번호가 이미 저장한 계좌라 더하지 않고 그 계좌를 보이고, CLOSED 는 사람이 하지 않기로 했고, EXPIRED 는 답 없이 지났고, CHANGED 는 그사이 계좌가 바뀌어 하지 않았고, UNKNOWN 은 처리하다 끊겨 됐는지 모른다
       enum:
       - OPEN
       - WORKING
       - DONE
+      - ALREADY_SAVED
       - CLOSED
       - EXPIRED
       - CHANGED

@@ -46,8 +46,8 @@ public interface AccountCardRepository extends Repository<ConnectorAction, Long>
     List<ConnectorAction> expired(@Param("now") Instant now, Pageable limit);
 
 
-    /** 답을 잡고 끝내지 못한 카드다. */
-    @Query("select a from ConnectorAction a where a.connectorId = 'fos-assistant' and a.toolName = 'account_card' and a.status is null and a.bodyErasedAt is null and a.decidedAt < :before and a.executedAt is null order by a.id")
+    /** 답을 잡고 끝내지 못한 카드다. 답을 받는 카드에는 늘 만료 시각이 있어 그것으로 읽는 줄을 좁힌다. */
+    @Query("select a from ConnectorAction a where a.connectorId = 'fos-assistant' and a.toolName = 'account_card' and a.status is null and a.bodyErasedAt is null and a.expiresAt is not null and a.decidedAt < :before and a.executedAt is null order by a.id")
     List<ConnectorAction> stuck(@Param("before") Instant before, Pageable limit);
 
 

@@ -391,6 +391,20 @@ class AccountCardsTest {
 
 
     @Test
+    @DisplayName("이미 저장한 번호를 새 계좌 카드에 넣으면 더하지 않고, 했다고 하지 않으며 있던 계좌를 보인다")
+    void tellsAlreadySaved() {
+        String id = add("생활비", NUMBER).id();
+        save("엄마 계좌 저장해 줘", "{}");
+
+        assertAnswered(answer(only(), "confirm", "{\"owner\":\"FAMILY\",\"bank\":\"가짜은행\",\"nickname\":\"엄마\",\"number\":\"" + DASHED + "\"}"), "ALREADY_SAVED");
+
+        assertThat(only().path("accountId").asString()).isEqualTo(id);
+        assertThat(only().path("nickname").asString()).isEqualTo("생활비");
+        assertThat(saved()).extracting(BankAccountView::nickname).containsExactly("생활비");
+    }
+
+
+    @Test
     @DisplayName("번호를 적지 않고 바꾸거나 다시 보여 달라고 하면 번호 넣기 카드와 번호 보기 카드를 띄우고 번호는 그대로다")
     void opensNumberCards() {
         String id = add("생활비", NUMBER).id();

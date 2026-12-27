@@ -8,6 +8,8 @@ public enum AccountCardState {
     WORKING,
     /** 누른 대로 했다. */
     DONE,
+    /** 넣은 번호가 이미 저장한 계좌라 더하지 않았다. */
+    ALREADY_SAVED,
     /** 사람이 하지 않기로 했다. */
     CLOSED,
     /** 답 없이 시간이 지났다. */

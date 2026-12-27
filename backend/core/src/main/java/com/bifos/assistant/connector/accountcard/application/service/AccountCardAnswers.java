@@ -124,8 +124,8 @@ public class AccountCardAnswers {
         Long userId = card.userId();
         Long execution = card.originExecutionId();
         return switch (face.kind()) {
-            case ENTER_NUMBER -> face.done(face.account().id() == null ? remember(card, face.filled(typed))
-                : accounts.replaceNumber(userId, execution, face.account(), typed.number()));
+            case ENTER_NUMBER -> face.account().id() == null ? face.remembered(accounts.remember(userId, execution, face.filled(typed)))
+                : face.done(accounts.replaceNumber(userId, execution, face.account(), typed.number()));
             case CHANGE_NUMBER -> face.done(accounts.replaceNumber(userId, execution, face.account(), waitingNumber(card)));
             case DELETE -> {
                 accounts.deleteShown(userId, execution, face.account());
@@ -133,11 +133,6 @@ public class AccountCardAnswers {
             }
             case SHOW, SAVED -> throw notPending();
         };
-    }
-
-
-    private BankAccountView remember(ConnectorAction card, BankAccountInput input) {
-        return accounts.remember(card.userId(), card.originExecutionId(), input).account();
     }
 
 
