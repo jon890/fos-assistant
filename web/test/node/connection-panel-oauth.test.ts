@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createElement, type ComponentType } from "react";
 import {
+  act,
   answerRequests,
   loadMounted,
   mount,
@@ -303,10 +304,20 @@ test("입력 칸이 없는데 관리자가 앱을 설정하지 않았으면 단�
 });
 
 test("단추가 대신하지 않는 칸만 있는 플러그인은 그 칸과 단추를 보이고 직접 입력은 두지 않는다", async (t) => {
-  const { screen } = await openButtonOnly(t, DISCONNECTED, {
-    fields: [field("folder", "폴더", {})],
+  const { asked, screen } = await openButtonOnly(t, DISCONNECTED, {
+    fields: [field("folder", "폴더", { required: false })],
   });
   noManualEntry(screen);
   assert.equal(screen.tags("input").length, 1);
   assert.equal(screen.buttons("Google 으로 연결").length, 1);
+  // 칸에서 Enter 를 눌러 폼이 제출돼도 값을 저장하지 않는다.
+  const form = screen.tags("form")[0]!.root as unknown as Record<
+    string,
+    { onSubmit(event: object): void }
+  >;
+  const props = Object.keys(form).find((key) =>
+    key.startsWith("__reactProps$"),
+  )!;
+  await act(() => form[props]!.onSubmit({ preventDefault() {} }));
+  assert.equal(asked.filter(({ method }) => method !== "GET").length, 0);
 });

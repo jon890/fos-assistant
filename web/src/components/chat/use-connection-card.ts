@@ -5,6 +5,7 @@ import { registerConnection } from "@/lib/connection";
 import {
   CARD_OAUTH_CHANNEL,
   oauthOutcomeMessage,
+  oauthStartFailure,
   rememberCardOAuth,
   safeCardOAuthResult,
   startOAuth,
@@ -126,7 +127,7 @@ export function useConnectionCard(
     setBusy(false);
     if (!result.ok) {
       popup?.close();
-      return setFailure(result.message);
+      return setFailure(oauthStartFailure(card.oauth, result));
     }
     if (popup) {
       rememberCardOAuth(card.connectorId);

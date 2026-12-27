@@ -4,6 +4,7 @@ import {
   isOAuthOutcome,
   isOAuthReason,
   oauthOutcomeMessage,
+  oauthStartFailure,
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
@@ -116,6 +117,23 @@ test("돌아온 결과는 정한 값만 받고, 다시 보낼 주소가 없는 R
     safeCompletion({ outcome: "REAUTHORIZE", authorizeUrl: null }),
   );
   assert.throws(() => safeCompletion({ outcome: "SOMETHING" }));
+});
+
+test("앱이 없어 시작하지 못하면 단추로만 연결하는 플러그인에만 관리자에게 부탁하라고 한다", () => {
+  const failure = {
+    code: "CONNECTOR_OAUTH_NOT_CONFIGURED",
+    message: "값을 직접 입력해 연결해 주세요.",
+  };
+  const google = { provider: "google", fields: [] as string[] };
+  assert.match(oauthStartFailure(google, failure), /관리자에게 부탁해 주세요/);
+  assert.equal(
+    oauthStartFailure({ ...google, fields: ["client_id"] }, failure),
+    failure.message,
+  );
+  assert.equal(
+    oauthStartFailure(google, { code: "OTHER", message: "다른 까닭" }),
+    "다른 까닭",
+  );
 });
 
 test("결과 검색어는 정한 값만 받는다", () => {

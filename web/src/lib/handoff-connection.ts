@@ -132,11 +132,14 @@ export function safeConnectionCard(value: unknown): ConnectionCard | null {
   const fields = row.fields.map(field);
   if (fields.some((item) => item === null)) return null;
   const oauthRow = record(row.oauth);
+  // 적힌 칸이 모두 틀려 비게 된 목록을 단추로만 연결하는 선언(빈 목록)으로 읽지 않는다.
   const oauth =
     oauthRow &&
     typeof oauthRow.provider === "string" &&
     typeof oauthRow.ready === "boolean" &&
-    Array.isArray(oauthRow.fields)
+    Array.isArray(oauthRow.fields) &&
+    (oauthRow.fields.length === 0 ||
+      oauthRow.fields.some((key) => typeof key === "string"))
       ? {
           provider: oauthRow.provider,
           ready: oauthRow.ready,

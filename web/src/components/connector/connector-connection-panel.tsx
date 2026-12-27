@@ -43,6 +43,7 @@ import {
 } from "@/lib/connection";
 import {
   oauthButtonOnly,
+  oauthStartFailure,
   providerName,
   safeAuth,
   startOAuth,
@@ -136,7 +137,7 @@ export function ConnectorConnectionPanel({
     const started = await startOAuth(id, startValues);
     if (!started.ok) {
       setPending(null);
-      return setError(started);
+      return setError(oauthStartFailure(oauth, started));
     }
     window.location.assign(started.data.authorizeUrl);
   }
@@ -194,7 +195,8 @@ export function ConnectorConnectionPanel({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !complete) return;
+    // 저장 단추가 없어도 칸에서 Enter 를 누르면 폼이 제출된다.
+    if (busy || !complete || buttonOnly) return;
     const submitted: Record<string, string> = {};
     for (const field of fields) {
       const value = values[field.key]?.trim();

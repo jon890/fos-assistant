@@ -77,6 +77,17 @@ export function oauthSetupMessage(provider: string | null | undefined): string {
   return `관리자가 아직 ${providerName(provider)} 연결을 설정하지 않았어요. 관리자에게 부탁해 주세요.`;
 }
 
+/** 단추 연결을 시작하지 못한 까닭이다. 단추로만 연결하면 값을 직접 넣으라고 하지 않는다. */
+export function oauthStartFailure(
+  oauth: { provider: string; fields: readonly string[] } | null,
+  failure: { code: string; message: string },
+): string {
+  return failure.code === "CONNECTOR_OAUTH_NOT_CONFIGURED" &&
+    oauthButtonOnly(oauth)
+    ? oauthSetupMessage(oauth?.provider)
+    : failure.message;
+}
+
 export function isOAuthOutcome(value: unknown): value is OAuthOutcome {
   return (
     typeof value === "string" &&
