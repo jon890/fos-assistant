@@ -89,15 +89,14 @@ public class DelegatedModelTiers {
 
 
     /**
-     * 사람이 시킨 일을 받을 때 그 일이 쓸 계정을 정한다. 지금 바로 시작하면 돌 범주와 같다. 부르는 쪽이 하위 작업 줄에 적어 시작과 결과가 이 계정을 따르게 한다.
+     * 사람이 맡긴 스킬을 받을 때 그 일이 쓸 계정을 정한다. 대화가 고른 범주이고, 지금 바로 시작하면 돌 범주와 같다. 부르는 쪽이 하위 작업 줄에 적어 시작과 결과가 이 계정을 따르게 한다.
      *
-     * @param agent 그 범주를 쓸 수 있는지 볼 에이전트. 스킬은 맡을 에이전트, 계획은 계획을 만든 비서다
-     * @param madeBy 계획을 만든 실행. 스킬은 null 이고 대화의 범주를 본다
+     * @param agent 스킬을 맡을 에이전트. 그 범주를 쓸 수 없으면 공용이다
      */
     @Transactional(readOnly = true)
-    public AcceptedAccount accept(CurrentUser user, Long conversationId, Agent agent, Long madeBy) {
+    public AcceptedAccount accept(CurrentUser user, Long conversationId, Agent agent) {
         Conversation conversation = conversations.findById(conversationId).orElse(null);
-        return new AcceptedAccount(runningCategory(user, settings.read(user.groupId()), conversation, agent, madeBy));
+        return new AcceptedAccount(runningCategory(user, settings.read(user.groupId()), conversation, agent, null));
     }
 
 

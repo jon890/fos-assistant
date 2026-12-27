@@ -18,6 +18,8 @@ import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.application.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.user.infra.GroupSettingRepository;
@@ -93,6 +95,18 @@ public final class PersonalAccountChoice {
     /** 이 사용자의 구독 토큰을 지우는 중으로 바꾼다. */
     public void removeSubscription() {
         context.getBean(ProviderCredentialStore.class).markRemoving(user.id(), CATEGORY);
+    }
+
+
+    /** Hermes 의 모델 목록을 읽지 못하게 하고 들고 있던 목록도 버린다. */
+    public void failCatalog(Agent... agents) {
+        HermesModelClient client = context.getBean(HermesModelClient.class);
+        ApiException failure = new ApiException(ErrorCode.HERMES_UNAVAILABLE, "model catalog unavailable");
+        when(client.readCatalog(anyString(), anyString())).thenThrow(failure);
+        when(client.readCatalog(anyString(), anyString(), anyBoolean())).thenThrow(failure);
+        for (Agent agent : agents) {
+            context.getBean(ModelOptionsService.class).invalidate(agent);
+        }
     }
 
 

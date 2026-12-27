@@ -144,7 +144,7 @@ public class SkillDelegations {
         Long workId;
         try {
             // 줄을 서는 동안 대화의 계정을 바꿔도 받을 때 정한 계정으로 끝낸다(usage-daily-quota 설계 "스킬 맡기기")
-            AcceptedAccount accepted = delegatedTiers.accept(user, question.conversation().id(), agent, null);
+            AcceptedAccount accepted = delegatedTiers.accept(user, question.conversation().id(), agent);
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
                 List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())), accepted);
         } catch (RuntimeException ex) {

@@ -192,6 +192,43 @@ class AcceptedAccountTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("자기 구독으로 만든 계획은 시작을 누르기 전에 구독이 없어져도 공용으로 정하지 않고, 단계와 결과 답이 모두 공용으로 돌지 않는다")
+    void planStartedWithoutSubscriptionDoesNotTurnShared() {
+        originOn(true);
+        Long work = plan(planStep("a", "[구독 없는 시작]", WORKER));
+        account.removeSubscription();
+
+        start(work);
+
+        assertAccepted(work, true);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.FAILED, "공용으로 돌지 않고 실패한다");
+        deliverRemaining();
+        assertThat(stub().received()).noneMatch(command -> command.input().contains("[구독 없는 시작]"));
+        assertThat(executions.findById(row(work, 0).currentExecutionId()).orElseThrow().errorCode())
+            .as("단계의 실행 기록에 까닭이 남는다").isEqualTo(ErrorCode.MODEL_CATEGORY_UNAVAILABLE.name());
+        eventually(() -> jdbc.queryForObject("SELECT COUNT(*) FROM result_delivery WHERE conversation_id = ? AND status = 'FAILED'", Long.class,
+            conversationId) == 1, "결과 답은 다시 보낼 수 있는 실패로 남는다");
+    }
+
+
+    @Test
+    @DisplayName("모델 목록을 읽지 못하는 때에 시작해도 계획의 계정은 계획을 만든 답의 구독으로 적는다")
+    void planStartKeepsSubscriptionWhenCatalogIsUnreadable() {
+        originOn(true);
+        Long work = plan(planStep("a", "[목록 없는 시작]", WORKER));
+        account.failCatalog(worker, agents.findById(origin.agentId()).orElseThrow());
+
+        start(work);
+
+        assertAccepted(work, true);
+        eventually(() -> row(work, 0).status().terminal(), "단계가 끝난다");
+        deliverRemaining();
+        assertThat(stub().received().stream().filter(command -> command.input().contains("[목록 없는 시작]")).map(HermesRunCommand::provider))
+            .doesNotContain(SHARED_PROVIDER);
+    }
+
+
+    @Test
     @DisplayName("자기 구독으로 시작한 계획에서 공유 에이전트가 맡은 단계만 공용으로 돌고, 줄에는 같은 계정을 적는다")
     void sharedAgentStepRunsOnSharedAccount() {
         originOn(true);
@@ -301,7 +338,7 @@ class AcceptedAccountTest extends SubtaskTestSupport {
                 }
             } catch (ApiException ex) {
                 // 구독이 없어 실패한 묶음이거나 깨우기가 먼저 연 답이 도는 중이다
-                assertThat(ex.code()).isIn(ErrorCode.MODEL_CATEGORY_UNAVAILABLE, ErrorCode.CONVERSATION_BUSY, ErrorCode.USER_BUSY);
+                assertThat(ex.code()).isIn(ErrorCode.MODEL_CATEGORY_UNAVAILABLE, ErrorCode.HERMES_UNAVAILABLE, ErrorCode.CONVERSATION_BUSY, ErrorCode.USER_BUSY);
             }
             return subtasks.findFinishedWithUndeliveredRuns(Instant.EPOCH).isEmpty();
         }, "남은 결과를 모두 전해 본다");
