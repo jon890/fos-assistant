@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.concurrent.Callable;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
@@ -205,7 +206,7 @@ class WorkTaskCardsTest {
         answer = execution(null, null, NOW.minusSeconds(5), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
         var browser = UserBrowser.create(owner.id(), UUID.randomUUID().toString(), NOW);
         browser.beginStart(NOW);
-        browser.markRunning("test-browser", NOW);
+        browser.markRunning(new BrowserRef("test-browser"), NOW);
         browsers.saveAndFlush(browser);
     }
 

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -360,24 +361,25 @@ class UserBrowserVersionMatchTest {
 
         ReachableBrowser reached = revival(service).ensureReachable(USER);
 
-        assertThat(reached.endpoint().containerId()).isEqualTo("c2");
+        assertThat(reached.endpoint().browser().value()).isEqualTo("c2");
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.removed()).containsExactly("c1");
     }
 
 
     private void assertConcurrentRestart(boolean addressAlreadyRead) throws Exception {
+        BrowserRef firstBrowser = new BrowserRef("c1");
         start();
         lacking.add("c1");
         CountDownLatch lookup = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
         BrowserRuntime delayed = mock(BrowserRuntime.class, delegatesTo(runtime));
         doAnswer(call -> {
-            var address = addressAlreadyRead ? runtime.cdpAddress("c1") : null;
+            boolean located = addressAlreadyRead && runtime.locate(firstBrowser);
             lookup.countDown();
             assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
-            return addressAlreadyRead ? address : runtime.cdpAddress("c1");
-        }).when(delayed).cdpAddress("c1");
+            return addressAlreadyRead ? located : runtime.locate(firstBrowser);
+        }).when(delayed).locate(firstBrowser);
         UserBrowserRevival slow = revival(service(Duration.ofSeconds(5), delayed));
         FutureTask<ReachableBrowser> first = new FutureTask<>(() -> slow.ensureUsable(USER, BrowserUse.AUTOMATION));
         new Thread(first).start();
@@ -392,10 +394,10 @@ class UserBrowserVersionMatchTest {
 
         ReachableBrowser one = first.get(10, TimeUnit.SECONDS);
         assertThat(one.endpoint()).isEqualTo(two.endpoint());
-        assertThat(one.endpoint().containerId()).isEqualTo("c2");
+        assertThat(one.endpoint().browser().value()).isEqualTo("c2");
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
-        assertThat(row().containerId()).isEqualTo("c2");
+        assertThat(row().browserRef().value()).isEqualTo("c2");
     }
 
 
@@ -423,7 +425,7 @@ class UserBrowserVersionMatchTest {
         release.countDown();
 
         assertThat(screen.get(10, TimeUnit.SECONDS).restarted()).isTrue();
-        assertThat(tool.get(10, TimeUnit.SECONDS).endpoint().containerId()).as("기다린 도구 호출이 본 브라우저").isEqualTo("c2");
+        assertThat(tool.get(10, TimeUnit.SECONDS).endpoint().browser().value()).as("기다린 도구 호출이 본 브라우저").isEqualTo("c2");
         assertThat(runtime.containers()).as("기다린 호출은 브라우저를 다시 끄지 않는다").containsOnlyKeys("c2");
     }
 

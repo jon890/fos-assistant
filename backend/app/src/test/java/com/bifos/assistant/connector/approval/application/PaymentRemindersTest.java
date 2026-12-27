@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -245,7 +246,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         Instant started = now.minusSeconds(60);
         var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
         browser.beginStart(started);
-        browser.markRunning("container-" + user.id(), started);
+        browser.markRunning(new BrowserRef("container-" + user.id()), started);
         browserRows.saveAndFlush(browser);
 
         assertThat(resumes.endStale(now.plus(Duration.ofMinutes(1)))).as("브라우저가 켜져 있고 수명이 남았으면 그대로 둔다").isZero();

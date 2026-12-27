@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
+import com.bifos.assistant.browser.service.FakeServiceRoutes;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
@@ -14,6 +16,7 @@ import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -40,7 +43,7 @@ import org.junit.jupiter.api.Test;
 class BrowserServiceClientTest {
 
     private static final String CONTAINER = "container-a";
-    private static final URI CDP = URI.create("http://browser-host:9000");
+    private static final BrowserRef BROWSER = new BrowserRef(CONTAINER);
     private static final Duration DEADLINE = Duration.ofSeconds(5);
 
     private final MovingClock clock = new MovingClock(Instant.parse("2026-12-09T00:00:00Z"));
@@ -55,14 +58,14 @@ class BrowserServiceClientTest {
     @Test
     @DisplayName("ready 를 그 컨테이너의 열쇠로 서명해 서비스 포트로 보내고, 서명이 맞는 응답의 결과를 돌려준다")
     void signsReadyAndReturnsTheResult() {
-        ServiceReply reply = client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false);
+        ServiceReply reply = client().call(ServiceOperation.READY, BROWSER, DEADLINE, false);
 
         assertThat(reply).isInstanceOfSatisfying(ServiceReply.Ok.class, ok -> {
             assertThat(ok.result().path("chromium").asBoolean()).isTrue();
             assertThat(ok.result().path("operations").toString()).contains("ready", "startup.trim");
         });
         ServiceRequest request = sent.getFirst();
-        assertThat(request.uri()).as("서비스 포트는 CDP 포트에서 둘 뒤다").isEqualTo(URI.create("http://browser-host:9002/v1/ready"));
+        assertThat(request.uri()).isEqualTo(URI.create("http://browser-host:9002/v1/ready"));
         assertThat(request.method()).isEqualTo("GET");
         assertThat(request.headers().get(ServiceSignature.CALLER)).isEqualTo("system");
         assertThat(request.headers().get(ServiceSignature.DEADLINE)).isEqualTo("5000");
@@ -73,9 +76,9 @@ class BrowserServiceClientTest {
     @Test
     @DisplayName("Control Plane 이 다시 떠 클라이언트를 새로 만들어도 같은 컨테이너 번호로 ready 가 통한다")
     void sameContainerKeyAfterRestart() {
-        BrowserServiceClient restarted = new BrowserServiceClient(new BrowserServiceSecret(secrets), transport(), properties(), clock);
+        BrowserServiceClient restarted = new BrowserServiceClient(FakeServiceRoutes.of(new BrowserServiceSecret(secrets)), transport(), properties(), clock);
 
-        assertThat(restarted.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Ok.class);
+        assertThat(restarted.call(ServiceOperation.READY, BROWSER, DEADLINE, false)).isInstanceOf(ServiceReply.Ok.class);
     }
 
 
@@ -84,7 +87,7 @@ class BrowserServiceClientTest {
     void differentKeyIsUnreachable() {
         service.key(ServiceKeys.containerKey(secret.secret(), "container-b"));
 
-        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(client().call(ServiceOperation.READY, BROWSER, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
         assertThat(service.served()).as("동작까지 가지 못한다").isEmpty();
     }
 
@@ -93,12 +96,12 @@ class BrowserServiceClientTest {
     @DisplayName("열쇠 파일을 받지 못한 서비스의 no_key 와 서명이 틀린 응답은 닿지 못한 것으로 본다")
     void unsignedOrForgedRepliesAreUnreachable() {
         service.key(null);
-        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(client().call(ServiceOperation.READY, BROWSER, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
 
         BrowserServiceTransport forged = request -> Optional.of(new ServiceResponse(
             200, "0".repeat(64), "{\"ok\":true,\"result\":{\"chromium\":true}}".getBytes()));
-        BrowserServiceClient client = new BrowserServiceClient(secret, forged, properties(), clock);
-        assertThat(client.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+        BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), forged, properties(), clock);
+        assertThat(client.call(ServiceOperation.READY, BROWSER, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
     }
 
 
@@ -107,9 +110,9 @@ class BrowserServiceClientTest {
     void staleTimeIsRejectedWithCode() {
         FakeServiceEndpoint late = new FakeServiceEndpoint(
             Clock.offset(clock, Duration.ofSeconds(61)), ServiceKeys.containerKey(secret.secret(), CONTAINER));
-        BrowserServiceClient client = new BrowserServiceClient(secret, request -> Optional.of(late.answer(request)), properties(), clock);
+        BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), request -> Optional.of(late.answer(request)), properties(), clock);
 
-        assertThat(client.call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false))
+        assertThat(client.call(ServiceOperation.READY, BROWSER, DEADLINE, false))
             .isInstanceOfSatisfying(ServiceReply.Failed.class, failed -> assertThat(failed.code()).isEqualTo("stale_request"));
         assertThat(late.served()).isEmpty();
     }
@@ -120,7 +123,7 @@ class BrowserServiceClientTest {
     void signedFailureIsNotRetried() {
         service.chromium(false);
 
-        assertThat(client().call(ServiceOperation.STARTUP_TRIM, CONTAINER, CDP, DEADLINE, true))
+        assertThat(client().call(ServiceOperation.STARTUP_TRIM, BROWSER, DEADLINE, true))
             .isInstanceOfSatisfying(ServiceReply.Failed.class, failed -> assertThat(failed.code()).isEqualTo("chromium_unreachable"));
         assertThat(sent).hasSize(1);
     }
@@ -131,7 +134,7 @@ class BrowserServiceClientTest {
     void waitsForRestartAndResendsOnce() {
         unreachable = 3;
 
-        ServiceReply reply = client().call(ServiceOperation.STARTUP_TRIM, CONTAINER, CDP, DEADLINE, true);
+        ServiceReply reply = client().call(ServiceOperation.STARTUP_TRIM, BROWSER, DEADLINE, true);
 
         assertThat(reply).isInstanceOfSatisfying(ServiceReply.Ok.class, ok -> assertThat(ok.result().path("closed").asInt()).isEqualTo(2));
         assertThat(sent).extracting(request -> request.uri().getPath())
@@ -147,7 +150,7 @@ class BrowserServiceClientTest {
     void readyReturnsTheFirstAnswerAfterRestart() {
         unreachable = 2;
 
-        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, true)).isInstanceOf(ServiceReply.Ok.class);
+        assertThat(client().call(ServiceOperation.READY, BROWSER, DEADLINE, true)).isInstanceOf(ServiceReply.Ok.class);
         assertThat(sent).hasSize(3);
     }
 
@@ -157,7 +160,7 @@ class BrowserServiceClientTest {
     void givesUpAfterRestartWait() {
         unreachable = Integer.MAX_VALUE;
 
-        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, true)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(client().call(ServiceOperation.READY, BROWSER, DEADLINE, true)).isInstanceOf(ServiceReply.Unreachable.class);
         assertThat(sent).as("처음 한 번과 10초 동안 0.5초마다").hasSize(21);
     }
 
@@ -167,7 +170,7 @@ class BrowserServiceClientTest {
     void doesNotWaitWhenAskedNotTo() {
         unreachable = Integer.MAX_VALUE;
 
-        assertThat(client().call(ServiceOperation.READY, CONTAINER, CDP, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(client().call(ServiceOperation.READY, BROWSER, DEADLINE, false)).isInstanceOf(ServiceReply.Unreachable.class);
         assertThat(sent).hasSize(1);
     }
 
@@ -179,7 +182,7 @@ class BrowserServiceClientTest {
         oldReady.putArray("operations").add("ready").add("login.read");
         service.answerResult("ready", oldReady);
         var logins = new BrowserServiceLogins(client());
-        var target = new Target(CONTAINER, CDP);
+        var target = new Target(BROWSER);
 
         assertThat(logins.call(target, Action.SITE_DISPLAY, Map.of("tabId", "tab-a")).isEmpty()).isTrue();
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/ready");
@@ -190,7 +193,7 @@ class BrowserServiceClientTest {
     @DisplayName("로그인 값과 인증번호가 전송문과 오류에 남지 않고 응답을 잃어도 제출과 쿠키 삭제를 반복하지 않는다")
     void sealsLoginAndNeverResubmits() {
         BrowserServiceLogins logins = new BrowserServiceLogins(client());
-        Target target = new Target(CONTAINER, CDP);
+        Target target = new Target(BROWSER);
         Map<String, String> values = Map.of("password", "synthetic-password-only", "code", "synthetic-otp-only");
         unreachable = 10;
         for (Action action : List.of(Action.FILL, Action.AUTH)) {
@@ -213,11 +216,11 @@ class BrowserServiceClientTest {
         List<JsonNode> bodies = new ArrayList<>();
         BrowserServiceClient recording = mock(BrowserServiceClient.class, call -> {
             // 보낸 뒤 본문을 지우므로 그 자리에서 읽는다
-            bodies.add(JsonMapper.builder().build().readTree((byte[])call.getArgument(6)));
+            bodies.add(JsonMapper.builder().build().readTree((byte[])call.getArgument(5)));
             return new ServiceReply.Ok(JsonMapper.builder().build().createObjectNode());
         });
         BrowserServiceLogins logins = new BrowserServiceLogins(recording);
-        Target target = new Target(CONTAINER, CDP);
+        Target target = new Target(BROWSER);
         for (Target each : List.of(target.of(9_007_199_254_740_993L), target)) {
             logins.fillPicked(each, Map.of("tabId", "A"));
         }
@@ -232,7 +235,7 @@ class BrowserServiceClientTest {
     @DisplayName("간편인증 요청이 마감을 넘겨 서비스가 서명한 504 로 답하면, 누르기 전에 막힌 거절과 나누어 시간 초과로 알리고 다시 보내지 않는다")
     void tellsSignedTimeoutFromRefusal() {
         BrowserServiceLogins logins = new BrowserServiceLogins(client());
-        Target target = new Target(CONTAINER, CDP);
+        Target target = new Target(BROWSER);
         service.answerWith("login.auth", "timeout");
 
         assertThatThrownBy(() -> logins.call(target, Action.AUTH, Map.of()))
@@ -247,12 +250,12 @@ class BrowserServiceClientTest {
     @Test
     @DisplayName("로그인 화면 읽기가 끊기면 준비 확인 뒤 새 서명과 다른 암호문으로 한 번만 다시 읽는다")
     void retriesReadWithFreshSeal() {
-        BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
+        BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), request -> {
             sent.add(request);
             return request.uri().getPath().equals("/v1/ready") ? Optional.of(service.answer(request)) : Optional.empty();
         }, properties(), clock);
         client.pause = clock::advance;
-        assertThatThrownBy(() -> new BrowserServiceLogins(client).call(new Target(CONTAINER, CDP), Action.READ, Map.of("tabId", "A")))
+        assertThatThrownBy(() -> new BrowserServiceLogins(client).call(new Target(BROWSER), Action.READ, Map.of("tabId", "A")))
             .isInstanceOf(IllegalStateException.class);
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/login.read", "/v1/ready", "/v1/login.read");
         assertThat(sent.getFirst().body()).isNotEqualTo(sent.getLast().body());
@@ -274,11 +277,11 @@ class BrowserServiceClientTest {
 
 
             @Override
-            public BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+            public BrowserRemoteScreen.Connection connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
                 assertThat(request.uri().getScheme()).isEqualTo("ws");
                 assertThat(request.uri().getPath()).isEqualTo("/v1/login.watch");
                 assertThat(request.headers().get(ServiceSignature.CALLER)).isEqualTo("login");
-                return new BrowserRemoteScreen.Channel() {
+                return new BrowserRemoteScreen.Connected(new BrowserRemoteScreen.Channel() {
                     @Override
                     public void send(Map<String, ?> message) {
                         var accepted = JsonMapper.builder().build().createObjectNode().put("tabId", "A")
@@ -293,11 +296,11 @@ class BrowserServiceClientTest {
                     public void close(String reason) {
                         closed.add(reason);
                     }
-                };
+                });
             }
         };
-        var serviceLink = new BrowserServiceLogins(new BrowserServiceClient(secret, stream, properties(), clock));
-        Runnable stop = serviceLink.watch(new Target(CONTAINER, CDP), "A", "card", null, events::add, () -> {
+        var serviceLink = new BrowserServiceLogins(new BrowserServiceClient(FakeServiceRoutes.of(secret), stream, properties(), clock));
+        Runnable stop = serviceLink.watch(new Target(BROWSER), "A", "card", null, events::add, () -> {
         });
         assertThat(events).hasSize(1);
         var event = events.getFirst();
@@ -313,8 +316,39 @@ class BrowserServiceClientTest {
     }
 
 
+    @Test
+    @DisplayName("찾아 둔 길이 없는 브라우저면 보내지도 기다리지도 않고 닿지 못한 것으로 답한다")
+    void unknownRouteIsUnreachableWithoutSending() {
+        BrowserServiceClient client = new BrowserServiceClient(browser -> Optional.empty(), transport(), properties(), clock);
+        client.pause = duration -> {
+            throw new AssertionError("기다렸다");
+        };
+
+        assertThat(client.call(ServiceOperation.READY, BROWSER, DEADLINE, true)).isInstanceOf(ServiceReply.Unreachable.class);
+        assertThat(client.connect(new Target(BROWSER), event -> {
+        }, () -> {
+        })).isEqualTo(new BrowserRemoteScreen.Unreachable("NoRoute"));
+        assertThatThrownBy(() -> new BrowserServiceLogins(client).watch(new Target(BROWSER), "A", "card", null, event -> {
+        }, () -> {
+        })).satisfies(ex -> assertThat(FailureCause.trace(ex)).as("로그인 감지의 경고에 쓰는 글").contains("kind=NoRoute"));
+        assertThat(sent).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("스트림을 잇지 못하는 전송이면 원격 화면은 닿지 못함이 아니라 지원하지 않음이고, 로그인 감지는 실패한다")
+    void transportWithoutStreamIsUnsupported() {
+        assertThat(client().connect(new Target(BROWSER), event -> {
+        }, () -> {
+        })).isInstanceOf(BrowserRemoteScreen.Unsupported.class);
+        assertThatThrownBy(() -> new BrowserServiceLogins(client()).watch(new Target(BROWSER), "A", "card", null, event -> {
+        }, () -> {
+        })).isInstanceOf(IllegalStateException.class);
+    }
+
+
     private BrowserServiceClient client() {
-        BrowserServiceClient client = new BrowserServiceClient(secret, transport(), properties(), clock);
+        BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), transport(), properties(), clock);
         client.pause = clock::advance;
         return client;
     }

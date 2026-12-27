@@ -3,6 +3,8 @@ package com.bifos.assistant.quality.synthetic.application;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.UUID;
 import com.bifos.assistant.browser.application.dto.PageStep;
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.service.application.service.BrowserServiceEvaluations;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -28,7 +30,6 @@ import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
 import com.bifos.assistant.quality.expect.domain.ExpectKeys;
 import com.bifos.assistant.quality.expect.domain.SyntheticOrder;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +60,6 @@ import static org.mockito.Mockito.when;
 
 class SyntheticOrdersTest {
     private static final JsonMapper JSON = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
-    private static final URI ADDRESS = URI.create("http://example.invalid");
     private static final Instant END = Instant.EPOCH.plusSeconds(60);
     private static final String RETRY_HISTORY = "search product order chosen verify handed_auth expired_auth orders payments retry completed orders payments";
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -67,7 +67,7 @@ class SyntheticOrdersTest {
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
     private final PlaybookRoutes routes = new PlaybookRoutes(books);
     private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
-    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads,
+    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, new BrowserServiceEvaluations(client), routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads,
         new McpBrowserTabDefinitions());
 
 
@@ -246,7 +246,7 @@ class SyntheticOrdersTest {
             assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), true)).containsEntry("isError", false);
         })).isNull();
         assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
-        verify(client).call(eq(ServiceOperation.EVALUATION_TOOL), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any());
+        verify(client).call(eq(ServiceOperation.EVALUATION_TOOL), eq(new BrowserRef("test")), any(), eq(false), eq("system"), any());
         verifyClosed();
     }
 
@@ -256,7 +256,7 @@ class SyntheticOrdersTest {
     void sheetReadCarriesPaymentGuide() {
         prepare(0);
         provideBook();
-        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any())).thenReturn(
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), eq(false), any(), any())).thenReturn(
             new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok", "payment_handoff_required", true))),
             new ServiceReply.Ok(JSON.valueToTree(Map.of("status", "ok"))));
         var caller = syntheticCaller();
@@ -291,10 +291,10 @@ class SyntheticOrdersTest {
     private void prepare(int count, int ttlMs) {
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
-        browser.markRunning("test", Instant.EPOCH);
-        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
-        when(client.call(any(), eq("test"), eq(ADDRESS), any(), eq(false), eq("system"), any())).thenAnswer(call -> {
-            var body = JSON.readTree((byte[])call.getArgument(6));
+        browser.markRunning(new BrowserRef("test"), Instant.EPOCH);
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser)));
+        when(client.call(any(), eq(new BrowserRef("test")), any(), eq(false), eq("system"), any())).thenAnswer(call -> {
+            var body = JSON.readTree((byte[])call.getArgument(5));
             if (call.getArgument(0) == ServiceOperation.EVALUATION_OPEN) {
                 assertThat(body).isEqualTo(JSON.readTree("{\"store\":\"naver-delivery\",\"ttlMs\":" + ttlMs + "}"));
                 return new ServiceReply.Ok(JSON.readTree("{\"session\":\"00000000-0000-0000-0000-000000000001\"}"));
@@ -315,12 +315,12 @@ class SyntheticOrdersTest {
         provideBook();
         UserBrowser browser = UserBrowser.create(7L, "evaluation", Instant.EPOCH);
         browser.beginStart(Instant.EPOCH);
-        browser.markRunning("test", Instant.EPOCH);
-        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser, ADDRESS)));
+        browser.markRunning(new BrowserRef("test"), Instant.EPOCH);
+        when(tabs.running(any(BrowserKey.class))).thenReturn(Optional.of(new RunningBrowser(browser)));
         var actions = new ArrayList<Map<String, Object>>();
         String session = "00000000-0000-0000-0000-000000000001";
-        when(client.call(any(), eq("test"), eq(ADDRESS), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any())).thenAnswer(call -> {
-            var body = JSON.readTree((byte[])call.getArgument(6));
+        when(client.call(any(), eq(new BrowserRef("test")), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any())).thenAnswer(call -> {
+            var body = JSON.readTree((byte[])call.getArgument(5));
             var operation = (ServiceOperation)call.getArgument(0);
             return switch (operation) {
                 case EVALUATION_OPEN -> {
@@ -359,7 +359,7 @@ class SyntheticOrdersTest {
 
     private void verifyClosed() {
         for (var operation : List.of(ServiceOperation.EVALUATION_OPEN, ServiceOperation.EVALUATION_CLOSE)) {
-            verify(client).call(eq(operation), eq("test"), eq(ADDRESS), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any());
+            verify(client).call(eq(operation), eq(new BrowserRef("test")), eq(Duration.ofSeconds(15)), eq(false), eq("system"), any());
         }
         verifyNoMoreInteractions(client);
         assertThat(routes.evaluation(7L, 2L)).isEmpty();
