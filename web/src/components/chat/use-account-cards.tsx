@@ -47,6 +47,7 @@ export function useAccountCards(
       working(received ?? before) ? WORKING_REREAD_MS : null,
   });
   const cards = useExpired(data ?? []);
+  const newest = cards.findLast(({ state }) => state === "OPEN");
 
   function answered(next: AccountCard | null) {
     if (next)
@@ -80,6 +81,7 @@ export function useAccountCards(
                 conversationId={conversationId}
                 card={card}
                 todo={waitsForPerson(card)}
+                newest={card === newest}
                 onAnswered={answered}
               />
             </DockedCard>

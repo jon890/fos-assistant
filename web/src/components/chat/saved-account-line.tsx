@@ -86,6 +86,7 @@ export function SavedAccountLine({ card }: { card: AccountCard }) {
                 name={name}
                 last4={last4}
                 reveal={(signal) => revealAccountNumber(accountId, signal)}
+                onStart={() => setFailure(null)}
                 onFailed={({ message }) => setFailure(message)}
               />
               <Button size="sm" variant="outline" asChild>

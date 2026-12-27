@@ -80,6 +80,18 @@ const { useAccountCards } = loadMounted<{
   },
 });
 
+/** 화면의 주소다 */
+let search = "";
+const { useAccountEntry } = loadMounted<{
+  useAccountEntry(
+    conversation: string,
+    handoffOpen: boolean,
+    onEntry: (target: object) => void,
+  ): void;
+}>("src/components/chat/use-account-entry.ts", {
+  "next/navigation": { useSearchParams: () => new URLSearchParams(search) },
+});
+
 type RoomProps = {
   conversation?: string | null;
   refresh?: number;
@@ -345,6 +357,10 @@ test("번호 보기로 받은 번호는 화면의 글자로만 있다가 다른 
   await screen.click("번호 보기");
   assert.doesNotMatch(screen.text, /220111119930/);
   assert.match(screen.role("alert")[0]!.text, /번호가 바뀌어/);
+  number = NUMBER;
+  await screen.click("번호 보기");
+  assert.match(screen.text, new RegExp(NUMBER));
+  assert.equal(screen.role("alert").length, 0);
 });
 
 test("번호 바꾸기의 새 번호는 카드의 번호 보기로 받는다", async (t) => {
@@ -469,4 +485,39 @@ test("저장한 줄의 지우기는 확인 창을 거치고, 그사이 바뀐 �
   );
   assert.match(screen.one("account-card").text, /지운 계좌예요/);
   assert.equal(screen.buttons().length, 0);
+});
+
+test("계좌 카드의 알림으로 들어오면 넘기기가 진입 값을 처리한 뒤, 열린 넘기기가 없을 때만 답을 기다리는 가장 새 계좌 카드를 한 번 찾는다", async (t) => {
+  const found: object[] = [];
+  const onEntry = (target: object) => void found.push(target);
+  const Entry = ({ handoffOpen }: { handoffOpen: boolean }) => {
+    useAccountEntry(CONVERSATION, handoffOpen, onEntry);
+    return null;
+  };
+  const entry = (handoffOpen: boolean) => createElement(Entry, { handoffOpen });
+  for (const [value, handoffOpen, times] of [
+    [CONVERSATION, false, 1],
+    [CONVERSATION, true, 0],
+    [OTHER, false, 0],
+  ] as const) {
+    found.length = 0;
+    search = `handoff=${value}`;
+    const screen = await mount(t, entry(handoffOpen));
+    assert.equal(found.length, 0);
+    search = "";
+    await screen.again(entry(handoffOpen));
+    await screen.again(entry(false));
+    assert.equal(found.length, times, value);
+  }
+
+  const { screen } = await open(t, [
+    card({ cardId: OTHER }),
+    card({ kind: "SHOW" }),
+    card({ cardId: CONVERSATION, state: "DONE" }),
+  ]);
+  const targets = screen.all((node) =>
+    node.attributes.has("data-account-open"),
+  );
+  assert.equal(targets.length, 1);
+  assert.match(targets[0]!.text, /계좌번호 보기/);
 });

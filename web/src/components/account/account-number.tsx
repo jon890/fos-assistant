@@ -21,6 +21,7 @@ export function AccountNumber({
   name,
   last4,
   reveal: request,
+  onStart,
   onFailed,
 }: {
   /** 단추를 읽어 줄 때 앞에 붙는 이름이다 */
@@ -29,6 +30,8 @@ export function AccountNumber({
   last4: string;
   /** 번호 전체를 받아 온다 */
   reveal(signal: AbortSignal): Promise<Response>;
+  /** 번호를 받기 시작했다. 앞서 보인 까닭을 지운다 */
+  onStart?(): void;
   /** 번호를 받지 못했다. 계좌가 그사이 없어졌을 수 있어 까닭은 카드가 보인다 */
   onFailed(failure: AccountFailure): void;
 }) {
@@ -50,6 +53,7 @@ export function AccountNumber({
     const controller = new AbortController();
     pending.current = controller;
     setPhase("LOADING");
+    onStart?.();
     setNotice(null);
     try {
       const response = await request(controller.signal);

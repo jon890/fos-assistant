@@ -41,12 +41,15 @@ export function AccountCardView({
   conversationId,
   card,
   todo,
+  newest,
   onAnswered,
 }: {
   conversationId: string;
   card: AccountCard;
-  /** 알림 진입과 위 막대가 찾아갈 카드인가 */
+  /** 위 막대가 찾아갈 카드인가 */
   todo: boolean;
+  /** 계좌 카드의 알림이 찾아갈, 답을 기다리는 가장 새 카드인가 */
+  newest: boolean;
   /** 답의 결과다. 결과를 받지 못했거나 거절되면 null 이고, 서버의 상태를 다시 읽는다 */
   onAnswered(next: AccountCard | null): void;
 }) {
@@ -109,6 +112,7 @@ export function AccountCardView({
       ref={place}
       tabIndex={-1}
       data-flow-todo={todo || undefined}
+      data-account-open={newest || undefined}
       className="outline-none"
     >
       <ChatCardFrame
@@ -128,6 +132,7 @@ export function AccountCardView({
                   pending={pending}
                   onConfirm={confirm}
                   onClose={close}
+                  onReveal={() => setFailure(null)}
                   onFailed={({ message }) => setFailure(message)}
                 />
                 {failure ? (
@@ -168,6 +173,7 @@ function Asking({
   pending,
   onConfirm,
   onClose,
+  onReveal,
   onFailed,
 }: {
   conversationId: string;
@@ -175,6 +181,8 @@ function Asking({
   pending: "confirm" | "close" | null;
   onConfirm(input: Record<string, string> | null): void;
   onClose(): void;
+  /** 번호를 다시 받기 시작했다 */
+  onReveal(): void;
   onFailed(failure: AccountFailure): void;
 }) {
   const saved = card.accountId !== null;
@@ -210,6 +218,7 @@ function Asking({
             name={name}
             last4={card.last4}
             reveal={(signal) => revealAccountNumber(card.accountId!, signal)}
+            onStart={onReveal}
             onFailed={onFailed}
           />
         ) : null}
@@ -236,6 +245,7 @@ function Asking({
             reveal={(signal) =>
               revealCardNumber(conversationId, card.cardId, signal)
             }
+            onStart={onReveal}
             onFailed={onFailed}
           />
         </>

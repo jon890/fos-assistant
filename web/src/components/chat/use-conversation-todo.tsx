@@ -30,6 +30,7 @@ import { useFlowEntry } from "./use-flow-entry";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { useSiteChanges } from "./site-change-card";
 import { useAccountCards } from "./use-account-cards";
+import { useAccountEntry } from "./use-account-entry";
 import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
@@ -417,6 +418,7 @@ export function useConversationTodo({
     seekFlowTodo({ handoff: entrySeek });
     clearEntrySeek();
   }, [entrySeek, clearEntrySeek, seekFlowTodo]);
+  useAccountEntry(conversationId, handoffs.all.length > 0, seekFlowTodo);
   useFlowEntry({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
