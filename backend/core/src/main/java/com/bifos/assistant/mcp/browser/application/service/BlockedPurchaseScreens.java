@@ -3,9 +3,9 @@ package com.bifos.assistant.mcp.browser.application.service;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.chat.conversation.application.UserWords;
+import com.bifos.assistant.chat.conversation.application.service.UserWords;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
-import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge.Words;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.shared.util.Sha256;
@@ -119,9 +119,9 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
             return false;
         }
         Long userId = caller.user().id();
-        Stream<Words> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> Words.written(said.at(), said.text()));
-        Stream<Words> answered = blocked.subtaskId() == null ? Stream.empty()
-            : asks.answeredSince(userId, blocked.subtaskId(), blocked.since()).stream().flatMap(ask -> Words.answered(ask.answeredAt(), ask.card()));
+        Stream<TakeoverWords> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> TakeoverWords.written(said.at(), said.text()));
+        Stream<TakeoverWords> answered = blocked.subtaskId() == null ? Stream.empty()
+            : asks.answeredSince(userId, blocked.subtaskId(), blocked.since()).stream().flatMap(ask -> TakeoverWords.answered(ask.answeredAt(), ask.card()));
         return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
     }
 
@@ -130,7 +130,7 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     public boolean askedToTakeOver(McpCaller caller) {
         Ask ask = ask(caller);
         return ask.question() != null && ask.conversationId() != null && takeovers.takesOver(caller,
-            words.from(caller.user().id(), ask.conversationId(), ask.question()).stream().map(said -> Words.written(said.at(), said.text())).toList());
+            words.from(caller.user().id(), ask.conversationId(), ask.question()).stream().map(said -> TakeoverWords.written(said.at(), said.text())).toList());
     }
 
 

@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
-import com.bifos.assistant.chat.conversation.application.UserWords;
+import com.bifos.assistant.chat.conversation.application.service.UserWords;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;

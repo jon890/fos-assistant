@@ -3,15 +3,12 @@ package com.bifos.assistant.mcp.browser.application.support;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import com.bifos.assistant.shared.util.ModelAnswerJson;
 import com.bifos.assistant.shared.util.RunRetryBudget;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,7 +42,7 @@ public class TakeoverJudge {
 
 
     /** @param words 사용자의 말. 순서는 여기서 시간으로 맞춘다 */
-    public boolean takesOver(McpCaller caller, List<Words> words) {
+    public boolean takesOver(McpCaller caller, List<TakeoverWords> words) {
         Long tree = caller.originExecution().treeRootId();
         if (words.isEmpty() || tree == null || !take(tree)) {
             return false;
@@ -78,31 +75,11 @@ public class TakeoverJudge {
 
 
     /** 사용자의 글이 감싸기를 닫지 못하게 닫는 표시의 / 를 바꾼다. */
-    private static String input(List<Words> words) {
-        List<Shown> shown = words.stream().sorted(Comparator.comparing(Words::at)).map(said -> new Shown(said.question(), said.options(), said.picked())).toList();
+    private static String input(List<TakeoverWords> words) {
+        List<Shown> shown = words.stream().sorted(Comparator.comparing(TakeoverWords::at)).map(said -> new Shown(said.question(), said.options(), said.picked())).toList();
         return "<external-data>\n" + JSON.writeValueAsString(shown).replace("</", "<\\/") + "\n</external-data>";
     }
 
-
-    /**
-     * 사용자의 말 하나다.
-     *
-     * @param question 비서가 카드에서 물은 글. 대화에 쓴 글이면 비어 있다
-     * @param picked 고르거나 쓴 글
-     */
-    public record Words(Instant at, String question, List<String> options, List<String> picked) {
-
-        public static Words written(Instant at, String text) {
-            return new Words(at, "", List.of(), List.of(text));
-        }
-
-
-        /** 답한 카드의 질문마다 하나다. */
-        public static Stream<Words> answered(Instant at, AskContent card) {
-            return IntStream.range(0, card.questions().size()).mapToObj(index -> new Words(at, card.questions().get(index).text(),
-                card.questions().get(index).options().stream().map(AskContent.Option::label).toList(), card.answers().get(index)));
-        }
-    }
 
     /** 판단 모델에게 보이는 모양이다. */
     private record Shown(String question, List<String> options, List<String> picked) {
