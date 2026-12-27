@@ -1,9 +1,8 @@
-package com.bifos.assistant.mcp.tool.taskknowledge.application;
+package com.bifos.assistant.mcp.tool.taskknowledge.application.service;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeFound;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgePiece;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeReadArguments;
@@ -37,13 +36,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
 
 /** 공용 playbook 의 차례나 고른 한 절을 실행에 돌려준다. */
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpTaskKnowledgeRead {
+public class McpTaskKnowledgeReadTool implements McpTool<TaskKnowledgeReadArguments> {
 
     private final ServicePlaybooks playbooks;
     private final TaskKnowledge knowledge;
@@ -55,8 +56,38 @@ public class McpTaskKnowledgeRead {
     private final SessionOwnerResolver owners;
 
 
-    @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
-    public McpToolResult read(McpCaller caller, TaskKnowledgeReadArguments arguments) {
+    @Override
+    public McpToolName name() {
+        return McpToolName.TASK_KNOWLEDGE_READ;
+    }
+
+
+    @Override
+    public int order() {
+        return 600;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Read site or topic task knowledge before starting work on a website.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.RETRYABLE);
+    }
+
+
+    @Override
+    public Class<TaskKnowledgeReadArguments> arguments() {
+        return TaskKnowledgeReadArguments.class;
+    }
+
+
+    @Override
+    public McpToolResult call(McpCaller caller, TaskKnowledgeReadArguments arguments) {
         var call = new ReadCall(caller);
         McpToolResult result = read(call, arguments);
         trail.origin(caller.executionId(), call.external, caller.context().toolCallId());

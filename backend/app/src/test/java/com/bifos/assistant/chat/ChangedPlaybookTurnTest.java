@@ -18,7 +18,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeResultTool;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments.Outcome;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
@@ -102,7 +102,7 @@ class ChangedPlaybookTurnTest {
     ServicePlaybooks playbooks;
 
     @Autowired
-    McpTaskKnowledgeWrites results;
+    McpTaskKnowledgeResultTool results;
 
     @Autowired
     TaskProposalWriter writer;
@@ -417,7 +417,7 @@ class ChangedPlaybookTurnTest {
     private String result(Outcome outcome, String reason, String... refs) {
         AgentExecution run = lastRun();
         McpCallContext context = new McpCallContext(run.hermesSessionId(), run.hermesSessionId(), "call-" + UUID.randomUUID());
-        return results.record(new McpCaller(dad, run, context, false), new TaskKnowledgeResultArguments(List.of(refs), outcome, reason)).text();
+        return results.call(new McpCaller(dad, run, context, false), new TaskKnowledgeResultArguments(List.of(refs), outcome, reason)).text();
     }
 
 

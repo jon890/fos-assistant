@@ -30,6 +30,9 @@ import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftPre
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftReadArguments;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftSaveArguments;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftWriteArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeReadArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -230,6 +233,24 @@ class McpToolMoveTest {
         @McpToolMethod(name = McpToolName.CONTENT_DRAFT_SAVE, order = 180, lead = "Start saving a draft preview to the connected service as a draft.",
             rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
         public McpToolResult contentDraftSave(McpCaller caller, ContentDraftSaveArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
+        public McpToolResult taskKnowledgeWrite(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
+        public McpToolResult taskKnowledgeResult(McpCaller caller, TaskKnowledgeResultArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult taskKnowledgeRead(McpCaller caller, TaskKnowledgeReadArguments arguments) {
             return null;
         }
     }
