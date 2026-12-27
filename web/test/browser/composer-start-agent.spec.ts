@@ -130,11 +130,6 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
   });
 
   await test.step("비어 있는 기본 대화는 인사 위에 비서 캐릭터와 이름을 보이고 위 막대와 머리 줄 가운데는 비며 고르는 목록이 없다", async () => {
-    await startNextCondition(page);
-    await narrowOnMobile(page, testInfo);
-    await page.goto("/");
-    await waitForStartComposer(page);
-
     // 검사용 기본 비서는 이름을 지어 두어 새 대화 캐릭터 아래 그 이름이 보인다(assistant-presence spec REQ5, DECISION21).
     await expect(page.getByTestId("start-assistant-name")).toHaveText(
       "브라우저 비서",
@@ -149,12 +144,21 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
     await expect(page.getByRole("menuitemradio")).toHaveCount(0);
   });
 
-  await test.step("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 화면 머리 줄에 비서 이름표가 없다", async () => {
-    await startNextCondition(page);
-    await narrowOnMobile(page, testInfo);
-    await page.goto("/");
-    await waitForStartComposer(page);
+  await test.step("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 칸에 초점이 남는다", async () => {
+    await page
+      .getByTestId("composer-shell")
+      .getByRole("button", { name: "더하기" })
+      .click();
+    await expect(page.getByRole("menuitem", { name: "사진" })).toBeVisible();
+    const input = page.getByRole("textbox", { name: "메시지" });
+    await input.click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await input.pressSequentially("바로 쓴다");
+    await expect(input).toHaveValue("바로 쓴다");
+  });
 
+  await test.step("새 대화에서 보내면 기본 비서의 대화가 시작되고 넓은 화면 머리 줄에 비서 이름표가 없다", async () => {
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill(`기본 비서 대화 ${testInfo.project.name}`);
@@ -186,11 +190,6 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
   });
 
   await test.step("「＋」 메뉴의 「사진」 을 누르면 사진을 고르는 창이 열리고 고른 사진이 붙는다", async () => {
-    await startNextCondition(page);
-    await narrowOnMobile(page, testInfo);
-    await page.goto("/");
-    await waitForStartComposer(page);
-
     await page
       .getByTestId("composer-shell")
       .getByRole("button", { name: "더하기" })
@@ -228,25 +227,6 @@ test("새 대화의 입력창 줄과 「＋」 메뉴, 비서 캐릭터가 자�
         .getByRole("button", { name: "더하기" }),
     ).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
-  });
-
-  await test.step("「＋」 메뉴를 연 채 글 칸을 누르면 메뉴가 닫히고 글 칸에 초점이 남는다", async () => {
-    await startNextCondition(page);
-    await narrowOnMobile(page, testInfo);
-    await page.goto("/");
-    await waitForStartComposer(page);
-
-    await page
-      .getByTestId("composer-shell")
-      .getByRole("button", { name: "더하기" })
-      .click();
-    await expect(page.getByRole("menuitem", { name: "사진" })).toBeVisible();
-    const input = page.getByRole("textbox", { name: "메시지" });
-    await input.click();
-    await expect(page.getByRole("menu")).toHaveCount(0);
-    await expect(input).toBeFocused();
-    await input.pressSequentially("바로 쓴다");
-    await expect(input).toHaveValue("바로 쓴다");
   });
 
   await test.step("에이전트 목록을 읽지 못하면 새 대화 화면에 비서 캐릭터 없이 다시 읽기 안내만 있다", async () => {

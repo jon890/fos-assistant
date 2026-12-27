@@ -21,4 +21,17 @@ public interface AccountCards {
      * @throws ApiException 암호화를 쓸 수 없으면 {@code SAVED_ACCOUNT_UNAVAILABLE}
      */
     void open(AgentExecution origin, AccountCardKind kind, BankAccountView account, byte @Nullable [] number);
+
+
+    /** 같은 번호를 저장할지 묻는 그 사용자의 카드가 숨어 있거나 답을 기다리는가. 답을 처리하는 카드도 든다. 받은 번호는 그대로 둔다. */
+    boolean asking(AgentExecution origin, byte[] number);
+
+
+    /**
+     * 저장할지 묻는 카드를 숨긴 채 만들고 받은 번호를 지운다. 부탁한 일이 끝나면 구현이 보인다. 같은 번호의 카드가 이미 있으면 만들지 않는다.
+     *
+     * @param account 카드에 보일 이름표. {@code id} 와 {@code last4} 는 null 이다
+     * @throws ApiException 암호화를 쓸 수 없으면 {@code SAVED_ACCOUNT_UNAVAILABLE}
+     */
+    void ask(AgentExecution origin, BankAccountView account, byte[] number);
 }

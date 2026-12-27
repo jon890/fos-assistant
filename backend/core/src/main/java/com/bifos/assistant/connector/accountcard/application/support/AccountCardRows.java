@@ -113,6 +113,23 @@ public class AccountCardRows {
     }
 
 
+    /** 숨긴 카드를 그 답 아래에 보이고 알린다. 답을 받는 시간은 지금부터 센다. 그사이 없앤 카드면 아무것도 하지 않는다. */
+    public void reveal(ConnectorAction card, AccountCardFace face, Long answerExecutionId) {
+        SealedText sealed = seal(card, face.shownUnder(answerExecutionId));
+        own.executeWithoutResult(status -> {
+            if (cards.reveal(card.id(), AccountCardRepository.HIDDEN, deadline(), sealed.content(), sealed.keyId()) == 1) {
+                announce(card);
+            }
+        });
+    }
+
+
+    /** 답을 받지 않고 카드를 없애며 봉인한 번호를 지운다. 사람이 먼저 답했으면 그대로 둔다. */
+    public void drop(ConnectorAction card) {
+        own.executeWithoutResult(status -> replaced(card));
+    }
+
+
     /** 사람의 답 하나를 잡는다. 이미 답했거나 시간이 지났으면 거짓이다. */
     public boolean claim(ConnectorAction card) {
         return inOwn(() -> cards.claim(card.id(), card.userId(), card.conversationId(), clock.instant()) == 1);
@@ -148,7 +165,7 @@ public class AccountCardRows {
     }
 
 
-    /** 새 카드에 자리를 내준 앞 카드를 없앤다. 새 카드를 만드는 트랜잭션 안에서 부른다. */
+    /** 새 카드에 자리를 내준 앞 카드를 없앤다. 새 카드를 만드는 트랜잭션 안에서 부른다. 밖에서는 {@link #drop} 을 쓴다. */
     public void replaced(ConnectorAction card) {
         if (cards.take(card.id(), clock.instant()) == 1) {
             write(card, null);

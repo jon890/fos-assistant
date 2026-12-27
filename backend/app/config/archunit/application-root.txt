@@ -534,7 +534,6 @@ McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
-McpFollowUpTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
