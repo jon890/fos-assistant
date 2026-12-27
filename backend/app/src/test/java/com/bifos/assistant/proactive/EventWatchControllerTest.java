@@ -38,7 +38,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,17 +72,6 @@ class EventWatchControllerTest extends EventWatchTestSupport {
             .alwaysExpect(matchesContract("proactive"))
             .build();
         when(currentUser.require()).thenAnswer(invocation -> user);
-    }
-
-
-    @AfterEach
-    void unbindStranger() {
-        if (stranger == null) {
-            return;
-        }
-        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
-            + " (SELECT id FROM connector_connection WHERE user_id = ?)", stranger.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", stranger.id());
     }
 
 

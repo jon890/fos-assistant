@@ -28,7 +28,6 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthVerdict;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,7 +55,6 @@ import tools.jackson.databind.node.ObjectNode;
 class SimpleAuthScreensTest {
 
     private static final Long OWNER = 7L;
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String PAGE = "https://auth.example.com/simple";
     private static final String TAB = "AUTH1";
     private static final String NAME = "가짜이름";
@@ -126,7 +124,7 @@ class SimpleAuthScreensTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-05T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         BrowserLoginHold hold = new BrowserLoginHold();
         LoginReads reads = new LoginReads(tabs, new BrowserUsage(), hold, service, mock(BrowserScreenLink.class));
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),

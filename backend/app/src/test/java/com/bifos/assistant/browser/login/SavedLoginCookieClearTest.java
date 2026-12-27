@@ -4,9 +4,7 @@ import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
@@ -19,7 +17,6 @@ import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -43,7 +40,6 @@ import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
@@ -102,11 +98,11 @@ class SavedLoginCookieClearTest {
     void prepare() {
         owner = user();
         other = user();
-        BrowserRuntime runtime = runtime();
+        FakeBrowserRuntime runtime = new FakeBrowserRuntime();
         BrowserLoginLink service = mock(BrowserLoginLink.class);
         doAnswer(call -> {
             Target target = call.getArgument(0);
-            assertThat(target.cdp().getHost()).isEqualTo("owner.example");
+            assertThat(runtime.containers().get(target.browser().value()).profileKey()).isEqualTo(UserBrowserService.profileKey(owner));
             if (starting) {
                 assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.STARTING);
             }
@@ -147,7 +143,7 @@ class SavedLoginCookieClearTest {
             saved.delete(owner, SITE);
         }
 
-        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
+        assertThat(cleared).extracting(Target::browser).containsExactly(browser(owner).browserRef());
         assertThat(domains).containsExactly(List.of(SITE, "wanted.co.kr"));
         assertThat(row(other).hasMethod()).isTrue();
         assertThat(row(owner).hasValues()).isFalse();
@@ -166,7 +162,7 @@ class SavedLoginCookieClearTest {
         starting = true;
         browserService.start(owner);
 
-        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
+        assertThat(cleared).extracting(Target::browser).containsExactly(browser(owner).browserRef());
         assertThat(row(owner).cookieClearPending()).isFalse();
         assertThat(browser(owner).status()).isEqualTo(UserBrowserStatus.RUNNING);
     }
@@ -224,7 +220,7 @@ class SavedLoginCookieClearTest {
     @DisplayName("켜진 브라우저에 쿠키 삭제 대기가 남아 있으면 중계에 넘기기 전에 다시 켜서 지운다")
     void clearsPendingBeforeReusingAnAlreadyRunningBrowser() {
         browserService.start(owner);
-        String oldContainer = browser(owner).containerId();
+        String oldContainer = browser(owner).browserRef().value();
         BrowserSavedLogin pending = row(owner);
         pending.clearValues();
         pending.clearMethod();
@@ -234,8 +230,8 @@ class SavedLoginCookieClearTest {
         starting = true;
         browserService.ensureRunning(owner);
 
-        assertThat(browser(owner).containerId()).isNotEqualTo(oldContainer);
-        assertThat(cleared).extracting(Target::containerId).containsExactly(browser(owner).containerId());
+        assertThat(browser(owner).browserRef().value()).isNotEqualTo(oldContainer);
+        assertThat(cleared).extracting(Target::browser).containsExactly(browser(owner).browserRef());
         assertThat(row(owner).cookieClearPending()).isFalse();
     }
 
@@ -270,19 +266,6 @@ class SavedLoginCookieClearTest {
         assertThat(row(owner).history()).isEqualTo(before);
         assertThat(row(owner).cookieClearPending()).isFalse();
         assertThat(cleared).isEmpty();
-    }
-
-
-    private BrowserRuntime runtime() {
-        FakeBrowserRuntime delegate = new FakeBrowserRuntime();
-        BrowserRuntime runtime = mock(BrowserRuntime.class, delegatesTo(delegate));
-        doAnswer(call -> {
-            String id = call.getArgument(0);
-            return delegate.cdpAddress(id).map(ignored -> URI.create(
-                delegate.containers().get(id).profileKey().equals(UserBrowserService.profileKey(owner))
-                    ? "http://owner.example" : "http://other.example"));
-        }).when(runtime).cdpAddress(anyString());
-        return runtime;
     }
 
 
