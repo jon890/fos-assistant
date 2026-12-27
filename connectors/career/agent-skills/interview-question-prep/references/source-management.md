@@ -54,7 +54,7 @@
 
 - `feed`: RSS 나 Atom 피드를 읽는다. `--feed-url` 이 필요하다.
 - `page`: 글 목록 화면의 링크를 읽는다.
-- `youtube`: YouTube 채널 주소를 읽는다. 주소는 채널 화면이어야 한다.
+- `youtube`: YouTube 채널 주소를 읽는다. `/@이름`, `/channel/<id>`, `/c/<이름>`, `/user/<이름>` 만 받고 뒤에 붙은 `/videos` 같은 탭 이름은 떼어 저장한다. 재생목록과 동영상 하나의 주소는 거절한다.
 - `static`: 글을 모으지 않고 주소 하나를 후보로 올린다. `open-source-guide` 는 이것만 쓴다.
 
 ### 주소
