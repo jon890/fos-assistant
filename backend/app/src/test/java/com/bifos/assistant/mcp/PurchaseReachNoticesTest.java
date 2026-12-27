@@ -106,12 +106,12 @@ class PurchaseReachNoticesTest {
 
 
     @Test
-    @DisplayName("같은 그룹에서 가장 멀리 간 단계를 주고 사람과 시각은 주지 않으며, 다른 그룹의 기록은 쓰지 않는다")
-    void usesFarthestStageOfGroup() {
+    @DisplayName("내가 가장 멀리 간 단계를 주고 사람과 시각은 주지 않으며, 같은 그룹이라도 다른 사용자의 기록은 쓰지 않는다")
+    void usesOwnFarthestStage() {
         reach(me, "example.com", PurchaseStage.ITEM);
-        reach(user(GROUP), "example.com", PurchaseStage.ORDER_SHEET);
-        reach(user(GROUP), "example.com", PurchaseStage.LOGIN);
-        reach(user(GROUP + 1), "example.com", PurchaseStage.PAID);
+        reach(me, "example.com", PurchaseStage.ORDER_SHEET);
+        reach(me, "example.com", PurchaseStage.LOGIN);
+        reach(user(GROUP), "example.com", PurchaseStage.PAID);
 
         JsonNode site = body(notices.claim(turn(me), List.of("example.com"))).path("sites").get(0);
 
@@ -121,24 +121,15 @@ class PurchaseReachNoticesTest {
 
 
     @Test
-    @DisplayName("그룹의 누구든 실제 결제가 확인된 사이트는 알리지 않는다")
+    @DisplayName("내 실제 결제가 확인된 사이트는 알리지 않고, 다른 사용자만 결제한 사이트는 기록이 없는 사이트로 알린다")
     void paidSiteIsNotTold() {
-        reach(user(GROUP), "example.com", PurchaseStage.PAID);
+        reach(me, "example.com", PurchaseStage.PAID);
+        reach(user(GROUP), "example.org", PurchaseStage.PAID);
 
-        assertThat(notices.claim(turn(me), List.of("example.com", "example.org")).sites()).containsExactly("example.org");
-    }
+        JsonNode sites = body(notices.claim(turn(me), List.of("example.com", "example.org"))).path("sites");
 
-
-    @Test
-    @DisplayName("평가 전용 사용자의 기록은 다른 사용자에게 쓰지 않고, 평가 전용 사용자는 자기 기록만 읽는다")
-    void separatesEvaluationUser() {
-        AppUser evaluation = user(GROUP);
-        jdbc.update("update app_user set evaluation = true where id = ?", evaluation.id());
-        reach(evaluation, "example.com", PurchaseStage.PAID);
-        reach(me, "example.org", PurchaseStage.PAID);
-
-        assertThat(notices.claim(turn(me), List.of("example.com")).sites()).containsExactly("example.com");
-        assertThat(notices.claim(turn(evaluation), List.of("example.com", "example.org")).sites()).containsExactly("example.org");
+        assertThat(sites).extracting(site -> site.path("site").asString()).containsExactly("example.org");
+        assertThat(sites).noneMatch(site -> site.has("reached"));
     }
 
 

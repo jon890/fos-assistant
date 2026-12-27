@@ -76,10 +76,6 @@ test("Pretendard와 테마별 브랜드 색을 자체 글꼴 단추에 적용한
     })
     .toEqual(parseRgb((await readColors()).primary));
   expect((await readColors()).background).not.toBe("rgba(0, 0, 0, 0)");
-  await expect(
-    page
-      .getByRole("region", { name: "공개와 삭제" })
-      .getByRole("button", { name: "그룹 공개로 변경" }),
-  ).toHaveAttribute("type", "button");
+  await expect(primaryButton).toHaveAttribute("type", "button");
   expect(externalFontRequests).toEqual([]);
 });

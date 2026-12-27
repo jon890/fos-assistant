@@ -193,7 +193,7 @@ function claude(page: Page) {
 
 function saveAll(page: Page) {
   return page
-    .getByRole("region", { name: "그룹 모델 설정" })
+    .getByRole("region", { name: "전체 모델 설정" })
     .getByRole("button", { name: "저장" });
 }
 

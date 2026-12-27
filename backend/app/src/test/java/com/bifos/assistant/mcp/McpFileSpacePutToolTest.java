@@ -136,7 +136,6 @@ class McpFileSpacePutToolTest {
     @BeforeEach
     void setUp() throws Exception {
         deleteTree(Path.of(artifactProperties.root()).toAbsolutePath());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         dad = users.save(AppUser.of("put-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("put-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));

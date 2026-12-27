@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { filterEligiblePostings } from "../validator.ts";
 import { cjCareersAdapter, parseCjPosting } from "./cj-careers.ts";
 
 // 회사와 공고의 내용은 모두 지어냈다.
@@ -51,4 +52,13 @@ test("CJ 상세에 공고 본문이 없으면 문장을 지어내지 않고 비�
     postings: [{ mainTasks: "", requirements: "", preferred: "" }],
     errors: ["cj-careers detail T2: 업무와 자격을 찾지 못했다"],
   });
+});
+
+test("CJ 직무 분류로만 고른 공고가 공통 필터에서도 남는다", () => {
+  const posting = parseCjPosting(
+    { ...job, zz_title: "주문 시스템 담당" },
+    "<h2>주문 시스템 담당</h2><p>담당업무</p><p>가상 주문 흐름을 돌봅니다.</p><p>지원자격</p><p>가상 경력</p>",
+  );
+  expect(posting?.mainTasks).toBe("가상 주문 흐름을 돌봅니다.");
+  expect(filterEligiblePostings([posting!]).eligible).toHaveLength(1);
 });

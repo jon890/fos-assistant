@@ -16,11 +16,7 @@ import { Button } from "../ui/button.tsx";
 import { ConnectorDetailsFold } from "../connector/connector-identity.tsx";
 import { useBindingPoll } from "../connector/use-binding-poll.ts";
 import { Notice } from "../ui/notice.tsx";
-import {
-  GROUP_VISIBILITY,
-  type AdminAgent,
-  type AgentToolsView,
-} from "../../lib/agent.ts";
+import type { AgentToolsView } from "../../lib/agent.ts";
 import {
   agentConnectionLabel,
   bindAgentConnection,
@@ -45,8 +41,8 @@ import {
 type Props = {
   code: string;
   initialConnections: readonly AgentConnectionView[];
-  initialBlockedReason: AgentConnectionBlock | null;
-  visibility: AdminAgent["visibility"] | undefined;
+  /** 붙일 수 없는 까닭이다. 붙일 수 있으면 null 이다. */
+  blockedReason: AgentConnectionBlock | null;
   /** 실제 활성 상태다. 도구를 읽지 못했으면 null 이고 도구에 따른 안내를 하지 않는다. */
   toolState: AgentToolsView | null;
 };
@@ -268,8 +264,7 @@ function ConnectionRow({
 export function AgentConnectionsSection({
   code,
   initialConnections,
-  initialBlockedReason,
-  visibility,
+  blockedReason,
   toolState,
 }: Props) {
   const [connections, setConnections] = useState(initialConnections);
@@ -278,14 +273,6 @@ export function AgentConnectionsSection({
   const [confirming, setConfirming] = useState<AgentConnectionView | null>(
     null,
   );
-  // 공개 범위는 이 화면에서 바뀔 수 있다. 그룹 공개를 비공개로 되돌리면 다시 붙일 수 있다.
-  // 공개 범위를 모르거나 기본 비서면 서버가 준 까닭을 그대로 쓴다.
-  const blockedReason: AgentConnectionBlock | null =
-    initialBlockedReason === "PRIMARY_AGENT" || visibility === undefined
-      ? initialBlockedReason
-      : visibility === GROUP_VISIBILITY
-        ? "AGENT_NOT_PRIVATE"
-        : null;
   const primary = blockedReason === "PRIMARY_AGENT";
   // 비서에 붙은 옛 독립 기능 연결은 서버가 떼기를 받는다. 읽지 못하면 떼기를 보이지 않는다.
   const [standalone, setStandalone] = useState<readonly string[]>([]);

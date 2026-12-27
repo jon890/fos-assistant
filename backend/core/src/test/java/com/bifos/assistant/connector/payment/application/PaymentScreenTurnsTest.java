@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -33,7 +35,9 @@ import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** 만료된 결제 화면을 사람이 보는 동안과 닫은 뒤에 비서의 내역 읽기를 언제 시키는지 본다. */
 class PaymentScreenTurnsTest {
@@ -92,7 +97,8 @@ class PaymentScreenTurnsTest {
         when(user.id()).thenReturn(OWNER);
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
-            new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, events);
+            new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, mock(UserBrowserRepository.class),
+            mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events);
         turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, background);
     }
 
@@ -122,14 +128,14 @@ class PaymentScreenTurnsTest {
         reading(null);
         when(screens.viewing(OWNER, CARD)).thenReturn(true);
         continuations.request(ROOT, ORDERS);
-        verify(conversations, never()).continueQuietly(any(), any(), any(), anyString());
+        verify(conversations, never()).continueQuietly(any(), any(), any(), anyString(), any());
 
         when(screens.viewing(OWNER, CARD)).thenReturn(false);
         turns.closed(OWNER, CARD);
         turns.closed(OWNER, CARD);
 
         verify(events, times(2)).publishEvent(new BrowserOwnerChanged(OWNER));
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 
@@ -141,10 +147,22 @@ class PaymentScreenTurnsTest {
         continuations.request(ROOT, ORDERS);
         InOrder order = inOrder(events, conversations);
         order.verify(events).publishEvent(new BrowserOwnerChanged(OWNER));
-        order.verify(conversations).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        order.verify(conversations).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
         turns.closed(OWNER, CARD);
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
+    }
+
+
+    @Test
+    @DisplayName("브라우저 차례를 다시 읽다가 실패해도 비서에게 결제 내역을 읽으라는 지시는 그대로 보낸다")
+    void continuesWhenReadingOwnerFails() {
+        reading(null);
+        doThrow(new IllegalStateException("차례 읽기 실패")).when(events).publishEvent(any(Object.class));
+
+        continuations.request(ROOT, ORDERS);
+
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 
@@ -195,7 +213,7 @@ class PaymentScreenTurnsTest {
             finish(NOW.plusSeconds(5));
             turns.closed(OWNER, CARD);
 
-            verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+            verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
         }
     }
 
@@ -209,7 +227,7 @@ class PaymentScreenTurnsTest {
 
         continuations.screenClosed(ROOT);
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 
@@ -221,7 +239,7 @@ class PaymentScreenTurnsTest {
 
         finish(NOW.plusSeconds(5));
 
-        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(1)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 
@@ -235,7 +253,7 @@ class PaymentScreenTurnsTest {
 
         continuations.finishedWhileReading(ROOT, askedAgain);
 
-        verify(conversations, times(2)).continueQuietly(any(), eq(CONVERSATION), any(), anyString());
+        verify(conversations, times(2)).continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any());
     }
 
 

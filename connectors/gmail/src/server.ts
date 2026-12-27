@@ -3,6 +3,7 @@ import manifest from "../assistant.json";
 import {
   defineConnector,
   startConnector,
+  type RegisterTool,
 } from "../../core/connector/define.ts";
 import { registerAttachmentTool } from "./attachment-tool.ts";
 import { isExtractProcess, runExtractProcess } from "./attachment-process.ts";
@@ -27,6 +28,18 @@ class GmailStdioTransport extends StdioServerTransport {
   }
 }
 
+/** 도구가 던진 실패에 메일함이 바뀌었는지를 더해 등록한다. 요청의 실패와 응답 모양이 틀린 실패가 모두 여기를 지난다. */
+const withChangeCount =
+  (register: RegisterTool<Gmail>): RegisterTool<Gmail> =>
+  (name, schema, run) =>
+    register(name, schema, async (input, gmail) => {
+      try {
+        return await run(input, gmail);
+      } catch (error) {
+        throw gmail.failure(error);
+      }
+    });
+
 const connector = defineConnector({
   manifest,
   report,
@@ -49,7 +62,10 @@ const connector = defineConnector({
     registerFilterTools,
     registerTrashTools,
     registerFileTools,
-  ],
+  ].map(
+    (tools) => (register: RegisterTool<Gmail>) =>
+      tools(withChangeCount(register)),
+  ),
 });
 
 export const createGmailServer = connector.createServer;
