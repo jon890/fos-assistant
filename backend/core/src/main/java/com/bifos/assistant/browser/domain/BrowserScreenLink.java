@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
  */
 public interface BrowserScreenLink {
 
-    /** 서비스가 답한 부른 쪽이다. 서명에 들어가고 동작 기록에 남는다. */
+    /** 서비스가 답한 부른 쪽이다. 서명에 들어가고 동작 로그에 남는다. */
     String TOOL = "tool";
     String SCREEN = "screen";
     String LOGIN = "login";
