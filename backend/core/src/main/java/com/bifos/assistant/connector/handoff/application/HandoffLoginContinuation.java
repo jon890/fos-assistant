@@ -169,7 +169,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 throw ex;
             }
             Deferred waiting = new Deferred(continuation, onClosed,
-                loginTurns.hold(continuation.user().id(), continuation.originExecutionId()));
+                loginTurns.holdDeferred(continuation.user().id(), continuation.originExecutionId()));
             if (!defer(continuation.conversationId(), waiting, false)) {
                 release(waiting);
             }

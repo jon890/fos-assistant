@@ -122,7 +122,7 @@ final class BrowserTurnRefresh {
         }
         switch (state) {
             case HOLDING -> line.holdForAnswer(now);
-            case GONE, PARKED, IDLE -> line.holder = null;
+            case GONE, PARKED, IDLE -> line.releaseHolder(now);
             case HANDED -> line.reserveHolder(BrowserSeatCause.HANDED);
             case ACTIVE -> {
                 if (holder.used) {
@@ -134,7 +134,7 @@ final class BrowserTurnRefresh {
                     return;
                 }
                 if (!parks) {
-                    line.holder = null;
+                    line.releaseHolder(now);
                 } else if (!line.waiting.isEmpty()) {
                     // 받은 차례를 자리가 없어 쓰지 못한 하위 작업이다. 놓고 줄의 맨 앞 다음에 다시 선다
                     String key = holder.key;

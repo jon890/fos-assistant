@@ -343,7 +343,7 @@ public class BrowserTurns {
      * @return 붙잡은 표. 그 열쇠가 줄에 없으면 비었다
      */
     public Optional<BrowserTurnHold> hold(Long userId, String key) {
-        return hold(userId, key, false);
+        return hold(userId, key, BrowserTurnHold.Kind.RESUMING);
     }
 
 
@@ -352,14 +352,23 @@ public class BrowserTurns {
      * 없을 때 쓴다. 남겨 두면 일이 끝난 뒤에도 다음 일이 {@code resume-hold} 만큼 기다린다.
      */
     public Optional<BrowserTurnHold> holdUntilUsed(Long userId, String key) {
-        return hold(userId, key, true);
+        return hold(userId, key, BrowserTurnHold.Kind.UNTIL_USED);
     }
 
 
-    private Optional<BrowserTurnHold> hold(Long userId, String key, boolean untilUsed) {
+    /**
+     * 같은 대화의 도는 답이 끝난 뒤 이어 갈 자리를 붙잡는다. 답이 {@code resume-hold} 보다 길어도 풀리지 않으므로 답이 끝나면 꼭 {@link #release} 로 놓는다. 그 답이 자리를
+     * 받아 쓰면 끝날 때 돌려받는다.
+     */
+    public Optional<BrowserTurnHold> holdDeferred(Long userId, String key) {
+        return hold(userId, key, BrowserTurnHold.Kind.DEFERRED);
+    }
+
+
+    private Optional<BrowserTurnHold> hold(Long userId, String key, BrowserTurnHold.Kind kind) {
         BrowserTurnLine line = line(userId);
         synchronized (line) {
-            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, untilUsed, clock.instant()));
+            return line.passing || !line.inLine(key) ? Optional.empty() : Optional.of(line.holdForResume(key, kind, clock.instant()));
         }
     }
 
