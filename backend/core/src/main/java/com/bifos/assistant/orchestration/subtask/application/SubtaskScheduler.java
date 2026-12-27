@@ -417,8 +417,24 @@ public class SubtaskScheduler {
     public Optional<SubtaskStopResult> stopInConversation(Long userId, Long conversationId, Long subtaskId) {
         return subtasks.findById(subtaskId)
             .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId))
-            .map(row -> stop(userId, SubtaskOrder.withDependents(owned(userId, conversationId, row.workId()), subtaskId),
-                open -> store.stopByAssistant(userId, row.workId(), open, false)));
+            .map(this::stopByAssistant);
+    }
+
+
+    /**
+     * {@code agent_stop} 의 {@code execution_id} 가 하위 작업의 지금 실행이면 {@link #stopInConversation} 처럼 그 하위 작업을 멈춘다. 실행만 멈추면 이미 돌던 결제 누르기가
+     * 그 사이 결제를 보낼 수 있다. 하위 작업이 다시 맡긴 실행처럼 지금 실행이 아니면 비어 있다. 그 실행은 결제를 보내지 못한다.
+     */
+    public Optional<SubtaskStopResult> stopCurrentExecution(Long userId, Long subtaskId, Long executionId) {
+        return subtasks.findById(subtaskId)
+            .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.currentExecutionId(), executionId))
+            .map(this::stopByAssistant);
+    }
+
+
+    private SubtaskStopResult stopByAssistant(DelegatedSubtask row) {
+        return stop(row.userId(), SubtaskOrder.withDependents(owned(row.userId(), row.conversationId(), row.workId()), row.id()),
+            open -> store.stopByAssistant(row.userId(), row.workId(), open, false));
     }
 
 

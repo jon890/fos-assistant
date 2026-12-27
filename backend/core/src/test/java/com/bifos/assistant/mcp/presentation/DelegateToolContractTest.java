@@ -346,12 +346,9 @@ class DelegateToolContractTest {
         all.put("stop: 실행을 멈추는 중", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, true)));
         all.put("stop: 보내지 못한 중지", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, false)));
         all.put("stop: 멈춘 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.CANCELLED, true)));
-        all.put("stop: 결제를 보내고 결과를 기다리는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
-            AgentExecution paying = execution(ExecutionStatus.RUNNING);
-            when(paying.subtaskId()).thenReturn(11L);
-            when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(paying));
-            when(calls.waits.paymentSent(List.of(11L))).thenReturn(true);
-        }));
+        all.put("stop: 결제를 보내고 결과를 기다리는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_SENT)));
+        all.put("stop: 멈춘 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.STOPPED)));
+        all.put("stop: 승인한 작업이 도는 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.APPROVED_RUNNING)));
         all.put("stop: 없는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
         }));
         for (SubtaskStopResult result : SubtaskStopResult.values()) {
@@ -467,6 +464,15 @@ class DelegateToolContractTest {
         AgentExecution execution = execution(status);
         when(calls.delegations.status(any(), any(), any(), any())).thenReturn(Optional.of(execution));
         return execution;
+    }
+
+
+    /** 하위 작업의 지금 실행을 멈추라고 했고, 답을 만들 때 실행은 아직 끝나지 않았다. */
+    private static void stopsSubtask(DelegateToolCalls calls, SubtaskStopResult result) {
+        AgentExecution running = execution(ExecutionStatus.RUNNING);
+        when(running.subtaskId()).thenReturn(11L);
+        when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(running));
+        when(calls.scheduler.stopCurrentExecution(7L, 11L, 5L)).thenReturn(Optional.of(result));
     }
 
 

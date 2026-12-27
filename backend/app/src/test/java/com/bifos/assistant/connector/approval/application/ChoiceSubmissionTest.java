@@ -55,6 +55,10 @@ import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.tool.delegate.application.DelegateToolBeans;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
+import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
+import com.bifos.assistant.orchestration.delegation.application.dto.DelegationStop;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffGuard;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -2798,6 +2802,56 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(edited.refusal()).as("고쳐 맡기기, %s", phase).isEqualTo(Refusal.APPROVED_RUNNING);
         assertThat(subtaskStatus()).isEqualTo("RUNNING");
         assertThat(flow().phase()).as("결제 묶음도 그대로다").isEqualTo(phase);
+    }
+
+
+    @ParameterizedTest(name = "멈추기 전에 보냄={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비서가 실행 번호로 멈추면 이미 보낸 결제는 보냈다고 알리고, 보내지 않은 결제는 멈춘 뒤에 나가지 않는다")
+    void stopByExecutionTellsSentPayment(boolean sent) {
+        choose(0);
+        if (sent) {
+            click(order("컵", 0, 18900, true), true);
+        }
+        var delegated = mock(AgentDelegationService.class);
+        when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(caller.id()));
+        when(delegated.stop(any(), any(), any())).thenAnswer(call -> {
+            clickWhileStopping();
+            return Optional.of(new DelegationStop(executionRows.findById(caller.id()).orElseThrow(), true));
+        });
+        var tools = DelegateToolBeans.builder().delegations(delegated).waits(waits).scheduler(scheduler).clock(clock).build().status();
+
+        String reply = tools.stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
+        clickWhileStopping();
+
+        assertThat(clicks).hasValue(sent ? 1 : 0);
+        assertThat(reply.contains("결제를 이미 보냈")).isEqualTo(sent);
+        assertThat(subtaskStatus()).isEqualTo(sent ? "RUNNING" : "STOPPED");
+    }
+
+
+    /** 멈추기와 겹쳐 이미 돌던 결제 누르기가 끝난다. 거절되면 결제는 나가지 않는다. */
+    private void clickWhileStopping() {
+        try {
+            click(order("컵", 0, 18900, true), true);
+        } catch (RuntimeException refused) {
+            assertThat(refused).as("멈춘 하위 작업의 거절").isNotInstanceOf(NullPointerException.class);
+        }
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제의 주문인지 묻는 중인 구매는 비서가 멈추지 못하고, 새 카드로 넘어가면 다시 멈춘다")
+    void assistantKeepsPaymentInDoubt() {
+        var late = paidBeforeHandoff();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        assertThat(checked(true, List.of(late))).contains("ask_user 로 한 번 묻는다");
+
+        assistantCannotStop(PaymentPhase.REAPPROVING);
+
+        assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).contains(SubtaskStopResult.STOPPED);
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
     }
 
 

@@ -12,9 +12,10 @@ import com.bifos.assistant.orchestration.delegation.application.AgentDelegationS
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult.Failure;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
-import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
 import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
@@ -28,7 +29,6 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -50,7 +50,7 @@ class SingleDelegations {
 
     private final AgentDelegationService delegations;
     private final DelegationWaiter waiter;
-    private final SubtaskWaits waits;
+    private final SubtaskScheduler scheduler;
     private final ExecutionDeliveryWriter deliveries;
     private final ExecutionOutputs outputs;
     private final ExecutionProgress progress;
@@ -108,13 +108,19 @@ class SingleDelegations {
      * 맡긴 실행 하나를 멈추고 그 뒤의 상태를 준다. 이미 끝난 실행은 멈추지 않고 끝난 상태를 준다.
      *
      * <p>짧게 기다려도 아직 {@code RUNNING} 이고 이번 호출이 실제로 중지 표시를 켰거나 Hermes 에 중지를 보냈을 때만 {@code stop_requested} 가 참이다. run 번호가 없어 아무것도 보내지
-     * 못한 끊긴 실행은 {@code RUNNING} 만 준다. 결제를 보내고 결과를 기다리는 하위 작업의 실행은 멈추지 않고 {@code RUNNING} 과 까닭을 준다.
+     * 못한 끊긴 실행은 {@code RUNNING} 만 준다. 하위 작업의 지금 실행이면 그 하위 작업을 멈춘다. 결제를 보내고 결과를
+     * 기다리면 멈추지 않고 {@code RUNNING} 과 까닭을, 승인한 작업이 돌면 멈추지 못한 {@code RUNNING} 을 준다.
      */
     McpToolResult stop(McpCaller caller, Long executionId) {
-        Optional<AgentExecution> paying = delegations.status(caller.user(), caller.originExecution(), executionId)
-            .filter(execution -> execution.status() == ExecutionStatus.RUNNING && execution.subtaskId() != null && waits.paymentSent(List.of(execution.subtaskId())));
-        if (paying.isPresent()) {
-            return McpToolResult.json(stateOf(paying.get()).toBuilder().note(PAYMENT_SENT).build());
+        SubtaskStopResult stopped = delegations.status(caller.user(), caller.originExecution(), executionId)
+            .filter(execution -> execution.status() == ExecutionStatus.RUNNING && execution.subtaskId() != null)
+            .flatMap(execution -> scheduler.stopCurrentExecution(caller.user().id(), execution.subtaskId(), executionId)).orElse(null);
+        if (stopped != null && stopped != SubtaskStopResult.ALREADY_ENDED) {
+            return delegations.status(caller.user(), caller.originExecution(), executionId).map(execution -> {
+                boolean running = execution.status() == ExecutionStatus.RUNNING;
+                return McpToolResult.json(stateOf(execution).toBuilder().note(stopped == SubtaskStopResult.PAYMENT_SENT ? PAYMENT_SENT : null)
+                    .stopRequested(running && stopped == SubtaskStopResult.STOPPED ? true : null).build());
+            }).orElseGet(SingleDelegations::notFound);
         }
         return delegations.stop(caller.user(), caller.originExecution(), executionId).map(stop -> {
             AgentExecution execution = stop.execution();
