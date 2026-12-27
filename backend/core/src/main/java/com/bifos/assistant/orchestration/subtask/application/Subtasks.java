@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
 import com.bifos.assistant.chat.purge.application.port.ConversationSubtaskPurge;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkFinished;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
@@ -23,7 +24,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -106,31 +106,32 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
     }
 
 
-    /** 비서가 멈춘다. {@link #paymentSentLocked} 면 아무것도 바꾸지 않고 빈 값을 준다. 끝난 줄도 결제는 확인하는 중일 수 있어 함께 본다. */
-    Optional<StoppedSubtasks> stopByAssistant(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+    /** 비서가 멈춘다. {@link #sentPaymentLocked} 가 있으면 아무것도 바꾸지 않고 그 상태를 준다. 끝난 줄도 결제는 확인하는 중일 수 있어 함께 본다. */
+    StoppedSubtasks stopByAssistant(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
         return lockedWithPayments(userId, now -> {
             List<DelegatedSubtask> rows = subtasks.findAllById(subtaskIds);
-            if (paymentSentLocked(rows)) {
-                return Optional.empty();
+            SentPayment sent = sentPaymentLocked(rows);
+            if (sent != SentPayment.NONE) {
+                return StoppedSubtasks.keeping(sent);
             }
             List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
-            return Optional.of(open.isEmpty() ? StoppedSubtasks.NONE : stopLocked(userId, workId, open, whole, false, now));
+            return open.isEmpty() ? StoppedSubtasks.NONE : stopLocked(userId, workId, open, whole, false, now);
         });
     }
 
 
-    /** 그 하위 작업에 비서가 그대로 둬야 하는 보낸 결제가 있는가. 멈출 것이 없는 끝난 실행을 물을 때 쓴다. */
-    boolean paymentSent(Long userId, Long subtaskId) {
-        return lockedWithPayments(userId, now -> paymentSentLocked(subtasks.findAllById(List.of(subtaskId))));
+    /** 그 하위 작업에서 비서가 그대로 둬야 하는 보낸 결제다. 멈출 것이 없는 끝난 실행을 물을 때 쓴다. */
+    SentPayment sentPayment(Long userId, Long subtaskId) {
+        return lockedWithPayments(userId, now -> sentPaymentLocked(subtasks.findAllById(List.of(subtaskId))));
     }
 
 
     /**
-     * 비서가 멈추거나 고치면 안 되는 보낸 결제가 이 줄들에 있는가. 멈추기와 고치기가 함께 쓴다. 사용자가 그만둔 줄의 결제는 보지 않는다. {@link #lockedWithPayments}
+     * 이 줄들에서 비서가 멈추거나 고치면 안 되는 보낸 결제다. 멈추기와 고치기가 함께 쓴다. 사용자가 그만둔 줄의 결제는 보지 않는다. {@link #lockedWithPayments}
      * 안에서 부른다.
      */
-    public boolean paymentSentLocked(Collection<DelegatedSubtask> rows) {
-        return waits.paymentSent(rows.stream().filter(row -> row.status() != SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
+    public SentPayment sentPaymentLocked(Collection<DelegatedSubtask> rows) {
+        return waits.sentPayment(rows.stream().filter(row -> row.status() != SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
     }
 
 
