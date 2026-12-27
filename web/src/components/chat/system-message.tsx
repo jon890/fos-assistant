@@ -1,5 +1,6 @@
 "use client";
 
+import { LINK_CLASS } from "@/lib/link-class";
 import { useAnswerAgent } from "@/components/agent/agent-badge";
 import { Button } from "@/components/ui/button";
 import { DeliveryRetry } from "./delivery-retry";
@@ -116,7 +117,7 @@ export function SystemMessage({
                 href={noticeHref}
                 prefetch={false}
                 data-testid="room-notice-link"
-                className="underline underline-offset-2"
+                className={LINK_CLASS}
               >
                 {lineLink ? lineLink.label : "열기"}
               </Link>

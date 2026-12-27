@@ -1,5 +1,6 @@
 "use client";
 
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import {
@@ -214,7 +215,7 @@ function CandidateFacts({
           href={candidate.url}
           target="_blank"
           rel="noreferrer noopener"
-          className="touch-area underline underline-offset-2 hover:text-foreground"
+          className={cn(LINK_CLASS, "touch-area")}
         >
           {candidate.store}
         </a>
@@ -295,7 +296,7 @@ function CandidateFacts({
           href={candidate.compareUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="mb-1.5 inline-flex min-h-11 items-center underline underline-offset-2 hover:text-foreground"
+          className={cn(LINK_CLASS, "mb-1.5 inline-flex min-h-11 items-center")}
         >
           가격비교 보기
         </a>
