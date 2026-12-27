@@ -182,6 +182,7 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
     await expect(strip).toHaveCount(0);
 
     // 띠를 누른 뒤 몇 그림 동안은 카드가 밀려나면 화면이 다시 그 카드로 간다(`scrollWhenDrawn`). 그 사이에 입력창을 키우면 가려지지 않는다.
+    // 기다리는 그림 수는 `scrollWhenDrawn` 의 `settle`(10)보다 커야 한다.
     await page.evaluate(async () => {
       for (let frame = 0; frame < 15; frame += 1)
         await new Promise(requestAnimationFrame);
