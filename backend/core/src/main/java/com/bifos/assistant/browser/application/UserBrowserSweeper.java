@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
@@ -96,7 +97,7 @@ public class UserBrowserSweeper {
             if (serviceLink.keysPersist()) {
                 return;
             }
-            Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearServiceContainers());
+            Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearControlledRefs());
             log.info("user browser service keys forgotten count={}", cleared);
         } catch (RuntimeException ex) {
             log.warn("user browser service key reset failed error={}", name(ex));
@@ -227,7 +228,7 @@ public class UserBrowserSweeper {
 
     /** 끄다 실패해 컨테이너가 남은 {@code FAILED} 를 다시 끈다. 남은 컨테이너가 동시 수와 메모리를 쥐고 있지 않게 한다. */
     void retryFailedStops() {
-        for (UserBrowser browser : browsers.findByStatusAndContainerIdIsNotNull(UserBrowserStatus.FAILED)) {
+        for (UserBrowser browser : browsers.findByStatusAndBrowserRefIsNotNull(UserBrowserStatus.FAILED)) {
             try {
                 service.stopById(browser.id());
                 log.info("user browser leftover container stopped id={}", browser.id());
@@ -275,7 +276,7 @@ public class UserBrowserSweeper {
             switch (browser.status()) {
                 case RUNNING -> {
                     boolean alive = own.stream()
-                        .anyMatch(container -> container.running() && container.id().equals(browser.containerId()));
+                        .anyMatch(container -> container.running() && container.id().equals(browser.browserRef()));
                     // 지우면 종료 코드를 다시 읽지 못한다. 서비스가 거듭 죽어 끝났는지를 지우기 전에 본다
                     if (!alive && !changedAfterListing) {
                         ServiceFailure failure = revival.serviceFailed(browser);
@@ -324,15 +325,15 @@ public class UserBrowserSweeper {
         UserBrowser browser = row.get();
         return switch (browser.status()) {
             case STOPPED -> true;
-            case RUNNING, FAILED -> !container.id().equals(browser.containerId());
+            case RUNNING, FAILED -> !container.id().equals(browser.browserRef());
             case STARTING, STOPPING -> false;
         };
     }
 
 
-    private void removeQuietly(String containerId) {
+    private void removeQuietly(BrowserRef browser) {
         try {
-            runtime.remove(containerId);
+            runtime.remove(browser);
             log.info("orphan browser container removed");
         } catch (RuntimeException ex) {
             log.warn("orphan browser container removal failed error={}", name(ex));

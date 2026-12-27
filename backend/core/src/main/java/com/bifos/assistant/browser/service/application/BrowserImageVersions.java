@@ -2,15 +2,14 @@ package com.bifos.assistant.browser.service.application;
 
 import com.bifos.assistant.browser.service.application.dto.BrowserImageSnapshot;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.domain.ServiceVersion;
 import com.bifos.assistant.shared.config.LiveProperties;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +32,7 @@ public class BrowserImageVersions {
     private final BrowserRuntime runtime;
     private final BrowserServiceLink service;
     /** 켤 때부터 기대와 다른 commit 을 알린 컨테이너다. 다시 켜도 나아지지 않아 버전 맞추기에서 뺀다. 그런 켜기는 드물어 지우지 않는다. */
-    private final Set<String> staleAtStart = ConcurrentHashMap.newKeySet();
+    private final Set<BrowserRef> staleAtStart = ConcurrentHashMap.newKeySet();
 
 
     /** 기대 commit 이 설정돼 태그와 commit 을 비교하는가. */
@@ -43,24 +42,24 @@ public class BrowserImageVersions {
 
 
     /** 비교할 때 그 컨테이너의 태그가 설정과 다른가. 태그를 읽지 못하면 다르다고 보지 않는다. */
-    public boolean tagDiffers(String containerId) {
+    public boolean tagDiffers(BrowserRef browser) {
         BrowserProperties settings = properties.current();
         if (settings.imageCommit() == null) {
             return false;
         }
-        return runtime.image(containerId).filter(image -> !image.equals(settings.image())).isPresent();
+        return runtime.image(browser).filter(image -> !image.equals(settings.image())).isPresent();
     }
 
 
     /** 켤 때부터 기대와 다른 commit 을 알린 컨테이너로 적는다. */
-    public void startedStale(String containerId) {
-        staleAtStart.add(containerId);
+    public void startedStale(BrowserRef browser) {
+        staleAtStart.add(browser);
     }
 
 
     /** 켤 때부터 기대와 다른 commit 을 알린 컨테이너인가. */
-    public boolean wasStaleAtStart(String containerId) {
-        return staleAtStart.contains(containerId);
+    public boolean wasStaleAtStart(BrowserRef browser) {
+        return staleAtStart.contains(browser);
     }
 
 
@@ -83,10 +82,9 @@ public class BrowserImageVersions {
     }
 
 
-    private BrowserImageSnapshot.Running running(String containerId) {
-        String image = runtime.image(containerId).orElse(null);
-        Optional<URI> address = runtime.cdpAddress(containerId);
-        ServiceVersion version = address.map(cdp -> service.version(containerId, cdp)).orElse(ServiceVersion.UNREACHABLE);
+    private BrowserImageSnapshot.Running running(BrowserRef browser) {
+        String image = runtime.image(browser).orElse(null);
+        ServiceVersion version = runtime.locate(browser) ? service.version(browser) : ServiceVersion.UNREACHABLE;
         return new BrowserImageSnapshot.Running(image, version.commit(), version.reachable());
     }
 }

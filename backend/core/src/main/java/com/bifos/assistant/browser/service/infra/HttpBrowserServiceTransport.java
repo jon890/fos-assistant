@@ -72,7 +72,14 @@ public class HttpBrowserServiceTransport implements BrowserServiceTransport {
 
 
     @Override
-    public BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
-        return new ScreenSocket(client, request, key, receive, lost);
+    public BrowserRemoteScreen.Connection connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+        try {
+            return new BrowserRemoteScreen.Connected(new ScreenSocket(client, request, key, receive, lost));
+        } catch (RuntimeException ex) {
+            // 서비스는 거절할 때도 까닭 없이 끊어, 스트림이 없는 이미지와 닿지 못한 것을 가르지 못한다
+            Throwable kind = ex.getCause() != null ? ex.getCause() : ex;
+            log.debug("browser service stream failed kind={}", kind.getClass().getSimpleName());
+            return new BrowserRemoteScreen.Unreachable();
+        }
     }
 }

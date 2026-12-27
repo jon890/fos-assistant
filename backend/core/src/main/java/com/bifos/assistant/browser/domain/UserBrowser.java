@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -58,15 +59,17 @@ public class UserBrowser extends CreatedAtEntity {
     private String profileKey;
 
     /** 켜져 있을 때만 있다. */
+    @Convert(converter = BrowserRefConverter.class)
     @Column(name = "container_id", length = 80)
-    private String containerId;
+    private BrowserRef browserRef;
 
     /**
-     * 서비스 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. {@link #containerId} 와 같을 때만 그 컨테이너가 지금 열쇠를 갖고 있다. 열쇠는 이 줄에 두지
-     * 않는다.
+     * 지금 다룰 수 있는 브라우저의 번호다. 서비스 열쇠 파일을 넘겨받고 떴다는 뜻이고, {@link #browserRef} 와 같을 때만 지금 열쇠를 갖고 있다. 열쇠는
+     * 이 줄에 두지 않는다.
      */
+    @Convert(converter = BrowserRefConverter.class)
     @Column(name = "service_container_id", length = 80)
-    private String serviceContainerId;
+    private BrowserRef controlledRef;
 
     /** {@code FAILED} 의 까닭이다. Control Plane 이 정한 코드만 넣는다. */
     @Column(name = "last_error", length = 40)
@@ -111,19 +114,19 @@ public class UserBrowser extends CreatedAtEntity {
     public void beginStart(Instant now) {
         require(UserBrowserStatus.STOPPED, UserBrowserStatus.FAILED);
         this.status = UserBrowserStatus.STARTING;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.lastError = null;
         this.updatedAt = now;
     }
 
 
     /** 서비스가 준비됐다고 답했다. 켠 시각과 마지막 활동 시각을 지금으로 두고, 열쇠를 넘긴 컨테이너로 같은 번호를 적는다. */
-    public void markRunning(String containerId, Instant now) {
+    public void markRunning(BrowserRef browser, Instant now) {
         require(UserBrowserStatus.STARTING);
         this.status = UserBrowserStatus.RUNNING;
-        this.containerId = containerId;
-        this.serviceContainerId = containerId;
+        this.browserRef = browser;
+        this.controlledRef = browser;
         this.startedAt = now;
         this.lastActiveAt = now;
         this.lastError = null;
@@ -147,8 +150,8 @@ public class UserBrowser extends CreatedAtEntity {
     public void markServiceFailed(String code, Instant now) {
         require(UserBrowserStatus.RUNNING);
         this.status = UserBrowserStatus.FAILED;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.startedAt = null;
         this.lastError = code;
         this.updatedAt = now;
@@ -158,8 +161,8 @@ public class UserBrowser extends CreatedAtEntity {
     /** 끄다 실패해 남은 컨테이너를 지웠다. 줄은 {@code FAILED} 로 두고 컨테이너 번호만 비운다. */
     public void clearLeftoverContainer(Instant now) {
         require(UserBrowserStatus.FAILED);
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.updatedAt = now;
     }
 
@@ -176,8 +179,8 @@ public class UserBrowser extends CreatedAtEntity {
     public void markStopped(Instant now) {
         require(UserBrowserStatus.STOPPING);
         this.status = UserBrowserStatus.STOPPED;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.startedAt = null;
         this.lastError = null;
         this.updatedAt = now;
@@ -193,8 +196,8 @@ public class UserBrowser extends CreatedAtEntity {
     public void resetStopped(Instant now) {
         require(UserBrowserStatus.RUNNING, UserBrowserStatus.STARTING, UserBrowserStatus.STOPPING);
         this.status = UserBrowserStatus.STOPPED;
-        this.containerId = null;
-        this.serviceContainerId = null;
+        this.browserRef = null;
+        this.controlledRef = null;
         this.startedAt = null;
         this.lastError = null;
         this.updatedAt = now;
@@ -218,7 +221,7 @@ public class UserBrowser extends CreatedAtEntity {
 
     /** 지금 컨테이너가 서비스 열쇠 파일을 받고 떴는가. Control Plane 이 열쇠를 잃고 줄을 비웠으면 거짓이다. */
     public boolean keyHanded() {
-        return containerId != null && containerId.equals(serviceContainerId);
+        return browserRef != null && browserRef.equals(controlledRef);
     }
 
 

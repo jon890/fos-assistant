@@ -9,7 +9,6 @@ import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
-import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.ProviderFill;
@@ -155,7 +154,7 @@ public class ProviderSteps {
             return Optional.empty();
         }
         try (BrowserUsageHandle ignored = usage.open(browser.browser().id());
-            ProviderWatch watch = ProviderWatch.open(service, new Target(browser.browser().containerId(), browser.cdp()), entry.tab.tab(), entry.site,
+            ProviderWatch watch = ProviderWatch.open(service, browser.target(), entry.tab.tab(), entry.site,
                 System::nanoTime)) {
             // 비서의 다시 로그인이면 간편 로그인 단추를 누르기 전에 사람이 카드의 화면을 열었는지 다시 본다. 카드에서 사람이 고른 누르기는 늘 지나간다
             if (!watch.ready() || entry.taken.getAsBoolean()) {

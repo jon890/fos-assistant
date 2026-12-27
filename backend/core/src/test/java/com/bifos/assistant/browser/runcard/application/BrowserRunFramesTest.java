@@ -16,7 +16,6 @@ import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.runcard.application.dto.RunCard;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -29,7 +28,6 @@ class BrowserRunFramesTest {
 
     private static final long OWNER = 7L;
     private static final BrowserKey KEY = BrowserKeys.browser(OWNER);
-    private static final URI CDP = URI.create("http://cdp.invalid");
 
     private final BrowserRunTabs runTabs = new BrowserRunTabs(FakeRunCards.allRunning(), Clock.systemUTC());
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
@@ -41,11 +39,11 @@ class BrowserRunFramesTest {
     @Test
     @DisplayName("적은 브라우저가 지금 요청자의 브라우저면 켜진 카드를 주고, 다시 만들어진 다른 브라우저면 꺼진 카드이고 그림이 없다")
     void onlyOwnBrowser() {
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L))));
         frames.record(KEY, 50L, "T1", "news.example.com");
         assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
 
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(12L), CDP)));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(12L))));
         assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", false, false));
         assertThat(frames.frame(OWNER, 50L)).isEmpty();
         verify(usage, never()).open(any());
@@ -56,7 +54,7 @@ class BrowserRunFramesTest {
     @DisplayName("같은 실행이 맡긴 하위 작업이 화면을 다뤘으면 그 하위 작업의 브라우저를 보이고, 다른 사용자에게는 카드도 그림도 주지 않는다")
     void showsBrowserOfTheWorkThatUsedIt() {
         BrowserKey subtask = BrowserKeys.browser(OWNER, "subtask:3");
-        when(tabs.running(subtask)).thenReturn(Optional.of(new RunningBrowser(browser(13L), CDP)));
+        when(tabs.running(subtask)).thenReturn(Optional.of(new RunningBrowser(browser(13L))));
         frames.record(subtask, 50L, "T1", "news.example.com");
 
         assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
@@ -72,7 +70,7 @@ class BrowserRunFramesTest {
     void changedAfterScreenPassed() {
         UserBrowser browser = browser(11L);
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser)));
         frames.record(KEY, 50L, "T1", "news.example.com");
         assertThat(frames.card(OWNER, 50L)).contains(new RunCard("news.example.com", true, false));
 
@@ -89,7 +87,7 @@ class BrowserRunFramesTest {
     void changedAfterRestart() {
         UserBrowser browser = browser(11L);
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().minusSeconds(600));
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser)));
         frames.record(KEY, 50L, "T1", "news.example.com");
 
         ReflectionTestUtils.setField(browser, "startedAt", Instant.now().plusSeconds(60));
@@ -114,7 +112,7 @@ class BrowserRunFramesTest {
     @Test
     @DisplayName("그림을 받는 동안 같은 브라우저의 다음 요청은 건너뛰고 실패 뒤에는 다시 찍는다")
     void skipsOverlappingFrames() {
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L))));
         frames.record(KEY, 60L, "T1", null);
         when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
             assertThat(frames.frame(OWNER, 60L)).isEmpty();
@@ -128,7 +126,7 @@ class BrowserRunFramesTest {
     @Test
     @DisplayName("그림을 받는 사이 브라우저가 꺼지면 그림을 버린다")
     void dropsLateFrames() {
-        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L), CDP)));
+        when(tabs.running(KEY)).thenReturn(Optional.of(new RunningBrowser(browser(11L))));
         frames.record(KEY, 60L, "T1", null);
         when(targets.frame(any(), eq("T1"))).thenAnswer(invocation -> {
             when(tabs.running(KEY)).thenReturn(Optional.empty());

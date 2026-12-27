@@ -64,7 +64,7 @@ public class BrowserServiceLogins implements BrowserLoginLink {
         }
         CompletableFuture<Boolean> accepted = new CompletableFuture<>();
         AtomicBoolean closed = new AtomicBoolean();
-        BrowserRemoteScreen.Channel channel = client.connect(ServiceOperation.LOGIN_WATCH, BrowserScreenLink.LOGIN, target, event -> {
+        BrowserRemoteScreen.Connection connection = client.connect(ServiceOperation.LOGIN_WATCH, BrowserScreenLink.LOGIN, target, event -> {
             synchronized (closed) {
                 if (closed.get()) {
                     return;
@@ -88,6 +88,9 @@ public class BrowserServiceLogins implements BrowserLoginLink {
                 lost.run();
             }
         });
+        if (!(connection instanceof BrowserRemoteScreen.Connected(BrowserRemoteScreen.Channel channel))) {
+            throw new IllegalStateException("login watch unavailable");
+        }
         Runnable stop = () -> {
             synchronized (closed) {
                 if (closed.compareAndSet(false, true)) {
@@ -121,7 +124,7 @@ public class BrowserServiceLogins implements BrowserLoginLink {
         byte[] bytes = JSON.writeValueAsBytes(request);
         try {
             Duration deadline = operation == ServiceOperation.LOGIN_SITE_DISPLAY ? DISPLAY_DEADLINE : DEADLINE;
-            ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), deadline, operation.retryable(), caller, bytes);
+            ServiceReply reply = client.call(operation, target.browser(), deadline, operation.retryable(), caller, bytes);
             if (reply instanceof ServiceReply.Ok ok) {
                 return ok.result();
             }

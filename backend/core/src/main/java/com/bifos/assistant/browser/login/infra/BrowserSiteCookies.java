@@ -17,8 +17,10 @@ public class BrowserSiteCookies {
 
 
     public void clearRunning(UserBrowser browser, String site) {
-        String container = browser.containerId();
-        clear(new Target(container, runtime.cdpAddress(container).orElseThrow()), site);
+        if (!runtime.locate(browser.browserRef())) {
+            throw new IllegalStateException("running browser has no route");
+        }
+        clear(new Target(browser.browserRef()), site);
     }
 
 
