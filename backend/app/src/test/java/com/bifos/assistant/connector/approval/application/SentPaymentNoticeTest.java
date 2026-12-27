@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
-import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
@@ -24,10 +23,6 @@ import org.springframework.data.domain.Sort;
 /** 비서가 결제를 보낸 뒤의 휴대폰 알림과 비서가 읽는 기다림 글이 다시 결제하라고 하지 않는지 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
 @ExtendWith(OwnCasesOnly.class)
 class SentPaymentNoticeTest extends ChoiceSubmissionTest {
-    @Autowired
-    private PaymentHandoffs handedPayments;
-    @Autowired
-    private PaymentHandoffReminders paymentReminders;
     @Autowired
     private NotificationRepository sentNotices;
     @Autowired
@@ -50,7 +45,7 @@ class SentPaymentNoticeTest extends ChoiceSubmissionTest {
         browser.markRunning("container-" + user.id(), started);
         browserRows.saveAndFlush(browser);
         paymentSent();
-        paymentReminders.remind(clock.instant().plus(Duration.ofMinutes(3)));
+        reminders.remind(clock.instant().plus(Duration.ofMinutes(3)));
 
         assertThat(notices()).hasSize(2).allSatisfy(notice -> {
             assertThat(notice.title()).isEqualTo("결제 인증 화면이 떴어요");
@@ -64,7 +59,7 @@ class SentPaymentNoticeTest extends ChoiceSubmissionTest {
     @DisplayName("사람이 직접 결제하는 주문서를 넘기면 알림은 전과 같이 결제를 마쳐 달라고 한다")
     void orderSheetAsksForPayment() {
         sheetHanded();
-        paymentReminders.remind(clock.instant().plus(Duration.ofMinutes(3)));
+        reminders.remind(clock.instant().plus(Duration.ofMinutes(3)));
 
         assertThat(notices()).hasSize(2).allSatisfy(notice -> assertThat(notice.title()).isEqualTo("결제 차례예요"));
         assertThat(notices().getLast().body()).isEqualTo("결제 화면이 아직 기다리고 있어요. 열어서 결제를 마쳐 주세요.");
@@ -97,13 +92,13 @@ class SentPaymentNoticeTest extends ChoiceSubmissionTest {
 
     private void sheetHanded() {
         Long run = jdbc.queryForObject("select current_execution_id from delegated_subtask where user_id = ?", Long.class, user.id());
-        assertThat(handedPayments.open(user.id(), run, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
+        assertThat(paymentHandoffs.open(user.id(), run, "TAB7", PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 18900L)).opened()).isTrue();
     }
 
 
     private List<String> waitingOn() {
-        return waits.waitingOn(jdbc.queryForObject("select id from delegated_subtask where user_id = ?", Long.class, user.id()));
+        return waits.waitingOn(subtaskId);
     }
 
 
