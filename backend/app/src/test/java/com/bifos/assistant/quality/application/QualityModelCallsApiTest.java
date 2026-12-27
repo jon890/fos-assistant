@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.quality.application.dto.ModelCallNotice;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;

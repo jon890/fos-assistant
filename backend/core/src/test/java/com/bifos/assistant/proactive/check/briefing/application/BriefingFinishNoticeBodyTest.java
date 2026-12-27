@@ -17,7 +17,7 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;

@@ -1,5 +1,8 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
@@ -29,10 +32,13 @@ public class WorkPlanStarts {
     private final DelegatedSubtaskRepository rows;
     private final WorkPlans plans;
     private final Clock clock;
+    private final FollowedModelTiers followedTiers;
 
 
     /** 사람이 조건에 답해 계획을 시작한다. 이미 시작한 계획이면 아무것도 하지 않는다. */
     public void request(CurrentUser user, Long conversationId, Long workId, Instant plannedAt, Map<String, String> choices) {
+        // 모델 선언을 읽을 수 있어 사용자 잠금을 잡기 전에 정한다. 계획을 만든 실행은 계획을 고쳐도 바뀌지 않는다
+        AcceptedAccount accepted = accountOf(requireWork(user, conversationId, workId).getFirst());
         boolean queued = store.locked(user.id(), now -> {
             List<DelegatedSubtask> work = requireWork(user, conversationId, workId);
             DelegatedSubtask first = work.getFirst();
@@ -43,7 +49,11 @@ public class WorkPlanStarts {
             if (!first.plannedAt().equals(plannedAt)) {
                 throw new ApiException(ErrorCode.PLAN_CHANGED, "계획이 바뀌었습니다. 바뀐 계획을 확인해 주세요.");
             }
-            queue(work, plan, conditions(plan, choices), true);
+            String conditions = conditions(plan, choices);
+            if (accepted != null) {
+                rows.acceptPlan(workId, ResolvedModelTier.scopeOf(accepted.category()), accepted.category());
+            }
+            queue(work, plan, conditions, true);
             return true;
         });
         if (queued) {
@@ -80,6 +90,15 @@ public class WorkPlanStarts {
             scheduler.schedule(user.id());
         }
         return queued;
+    }
+
+
+    /**
+     * 사람이 시작하는 계획의 모든 단계와 결과가 쓸 계정이다. 계획을 만든 답이 돈 계정이고, 지금 쓸 수 있는지는 보지 않는다. 쓸 수 없으면 공용을 적지 않고 실행이 오류로 멈춘다. 그 실행을 모르면
+     * null 이고 정해 두지 않는다.
+     */
+    private AcceptedAccount accountOf(DelegatedSubtask first) {
+        return followedTiers.choice(first.originExecutionId(), null).map(choice -> new AcceptedAccount(choice.category())).orElse(null);
     }
 
 

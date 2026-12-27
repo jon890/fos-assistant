@@ -4,9 +4,11 @@ import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTie
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -34,7 +36,6 @@ import com.bifos.assistant.runtime.domain.RunWait;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.orchestration.delegation.domain.ChildResult;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -334,13 +335,19 @@ public class AgentRunner {
     }
 
 
-    /** 앞 실행을 이어 하는 시도가 그 실행의 계정에서 돌 값이다. 단계는 {@link #resolveModel} 과 같은 차례로 정한다. 이어 하기가 아니면 비어 있다. */
+    /** 받을 때 정한 계정이나 이어 하는 앞 실행의 계정에서 돌 값이다. 단계는 {@link #resolveModel} 과 같은 차례로 정한다. 둘 다 아니면 비어 있다. */
     private Optional<ResolvedModelTier> followedModel(
         CurrentUser user, Conversation conversation, Agent agent, Long parentExecutionId, RunInput input, ModelTier tier, boolean unattended) {
-        if (input.followed() == null) {
+        if (input.accepted() == null && input.followed() == null) {
             return Optional.empty();
         }
+        // 부모가 있는 일은 계획의 단계다. 스킬은 맡을 에이전트가 쓸 수 있는 계정만 받았다
+        AcceptedAccount accepted = input.accepted() == null || parentExecutionId == null
+            ? input.accepted() : followedTiers.accountOfStep(user, agent, input.accepted());
         if (input.picked() != null) {
+            if (accepted != null) {
+                return Optional.of(followedTiers.resolveAccepted(user, conversation, agent, accepted, input.picked().tier(), true));
+            }
             return followedTiers.resolvePicked(user, conversation, agent, input.followed(), input.picked().tier());
         }
         ModelTier current;
@@ -351,7 +358,9 @@ public class AgentRunner {
         } else {
             current = executionRepository.findById(parentExecutionId).map(parent -> DelegatedModelTiers.tierOf(parent.modelTier())).orElse(null);
         }
-        return followedTiers.resolve(user, conversation, agent, input.followed(), current);
+        return accepted != null
+            ? Optional.of(followedTiers.resolveAccepted(user, conversation, agent, accepted, current, false))
+            : followedTiers.resolve(user, conversation, agent, input.followed(), current);
     }
 
 

@@ -22,7 +22,7 @@ import com.bifos.assistant.orchestration.trace.application.dto.ToolCallSucceeded
 import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.port.PluginSecretArguments;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
 import com.bifos.assistant.usage.execution.application.ModelTraceWriter;
