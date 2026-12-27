@@ -56,7 +56,7 @@ public class WorkResultSource implements AutoTurnResultSource {
         + "사용자가 답해도 풀리지 않으면 못 한 것과 까닭을 알린다. 그 밖에 다시 맡길 때도 앞 에이전트가 멈춘 까닭을 task 에 적는다. ";
 
     /** 누르지 않은 구매 단추를 사용자에게 권하면 모르는 사이 결제할 수 있어, 대신 답할 것을 알린다. 도구가 바로 주는 결과에도 같은 글을 쓴다. */
-    public static final String NOT_PRESSED_NOTE = "바로 결제될 수 있어 구매 단추를 누르지 않은 일이면 알 방법 대신 읽은 값과 확인하지 못한 값, 누르면 바로 결제될 수 있어 누르지 않은 것을 말하고, 사고 싶으면 구매를 맡기면 된다고 알린다. ";
+    public static final String NOT_PRESSED_NOTE = "구매 단추를 누르지 않은 일이면(바로 결제될 수 있거나 화면이 계속 바뀐 때) 알 방법 대신 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 말하고, 사고 싶으면 구매를 맡기면 된다고 알린다. ";
 
     static final String HEADER = "맡긴 일이 모두 끝났다. 결과를 합친 답 하나를 쓴다. 끝났다는 안내 문장 없이 결과부터 쓰고, 하지 못한 일이 있으면 무엇을 못 했는지 말한다. "
         + STOPPED_NOTE
