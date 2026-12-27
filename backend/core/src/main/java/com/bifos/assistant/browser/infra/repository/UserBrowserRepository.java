@@ -54,7 +54,19 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>,
     }
 
 
-    /** 일에 배정한 자리를 먼저 배정한 순서로 돌려준다. 서버가 다시 뜰 때 읽는다. */
+    /** 그 자리를 받은 일을 적는다. 아직 브라우저를 만들지 않은 자리면 바꾸는 줄이 없다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update UserBrowser b set b.workKey = :workKey, b.assignedAt = :assignedAt where b.userId = :userId and b.seatNo = :seatNo")
+    int assignSeat(@Param("userId") Long userId, @Param("seatNo") int seatNo, @Param("workKey") String workKey, @Param("assignedAt") Instant assignedAt);
+
+
+    /** 그 일이 앞서 쓰던 다른 자리에서 그 일의 열쇠를 지운다. 한 일이 두 자리에 적히지 않게 새 자리를 적기 전에 부른다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update UserBrowser b set b.workKey = null, b.assignedAt = null where b.userId = :userId and b.workKey = :workKey and b.seatNo <> :seatNo")
+    int clearOtherSeats(@Param("userId") Long userId, @Param("seatNo") int seatNo, @Param("workKey") String workKey);
+
+
+    /** 받은 일이 적힌 자리를 먼저 받은 순서로 돌려준다. 서버가 다시 뜰 때 읽는다. */
     List<UserBrowser> findByWorkKeyIsNotNullOrderByAssignedAtAscIdAsc();
 
 

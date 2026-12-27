@@ -217,6 +217,10 @@ public class ConnectorApprovalBrowser {
 
 
     private boolean screenPassedSince(BrowserKey browserKey, Instant observedAt) {
+        // 자리를 잃은 일은 첫 자리의 브라우저로 이어진다. 그 화면은 이 일이 확인한 화면이 아니다
+        if (owners.lostSeat(browserKey)) {
+            return true;
+        }
         return browsers.get(browserKey).map(browser -> browser.screenSince() != null && browser.screenSince().isAfter(observedAt)).orElse(false);
     }
 

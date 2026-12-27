@@ -69,6 +69,12 @@ public class BrowserOwnership {
     }
 
 
+    /** 자리가 여럿인데 그 일의 자리를 모르는가. 그 일이 확인한 화면이 어느 브라우저에 있었는지 알 수 없다. */
+    public boolean lostSeat(BrowserKey browserKey) {
+        return turns.lostSeat(browserKey);
+    }
+
+
     /** 지금 사람이 그 일의 브라우저를 쥐었는가. 같은 사람의 다른 브라우저를 쥔 것은 세지 않는다. DB 를 읽는다. */
     public boolean human(BrowserKey browserKey) {
         return turns.seatCharge(browserKey.userId(), browserKey.work(), charge.read(browserKey.userId())).human();

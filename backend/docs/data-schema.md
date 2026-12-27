@@ -849,7 +849,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_browser
 
-사용자의 일에 배정하는 브라우저 자리 하나가 한 줄이다. `work_key` 가 비어 있으면 빈 자리다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
+사용자의 일에 배정하는 브라우저 자리 하나가 한 줄이다. `work_key` 는 그 자리를 마지막으로 받은 일이고 서버가 다시 뜰 때만 읽는다. 도는 동안 어느 일이 어느 자리를 쓰는지는 메모리의 차례 줄이 갖는다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
 
 ### browser_login_site_display
 

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserSeatProperties;
@@ -19,6 +20,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
+import java.util.Map;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -45,6 +47,10 @@ class BrowserSeatsTest {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    /** 앱이 쓰는 배정기다. 트랜잭션을 여는 동작은 이것으로 본다 */
+    @Autowired
+    BrowserSeats registered;
 
 
     @BeforeEach
@@ -121,6 +127,36 @@ class BrowserSeatsTest {
     }
 
 
+    @Test
+    @DisplayName("자리를 받은 일을 적어 두면 서버가 다시 뜰 때 먼저 받은 순서로 되찾고, 다른 자리로 옮긴 일은 새 자리에만 남는다")
+    void remembersWhoReceivedEachSeat() {
+        repository.saveAndFlush(UserBrowser.seat(OWNER, 1, UserBrowserService.profileKey(OWNER, 1), NOW));
+        repository.saveAndFlush(UserBrowser.seat(OWNER, 2, UserBrowserService.profileKey(OWNER, 2), NOW));
+        BrowserSeat first = new BrowserSeat(OWNER, 1);
+        BrowserSeat second = new BrowserSeat(OWNER, 2);
+
+        registered.received(first, "turn:1", NOW);
+        registered.received(second, "turn:1", NOW.plusSeconds(1));
+        assertThat(registered.lastReceived()).containsExactly(Map.entry(second, "turn:1"));
+
+        registered.received(first, "turn:3", NOW.plusSeconds(2));
+        assertThat(registered.lastReceived()).containsExactly(Map.entry(second, "turn:1"), Map.entry(first, "turn:3"));
+    }
+
+
+    @Test
+    @DisplayName("켜기나 끄기가 앞서 읽은 줄을 늦게 저장해도 그사이 자리를 받은 일을 지우지 않는다")
+    void lateSaveKeepsTheReceiver() {
+        UserBrowser read = repository.saveAndFlush(UserBrowser.create(OWNER, UserBrowserService.profileKey(OWNER), NOW));
+        registered.received(new BrowserSeat(OWNER, 1), "turn:1", NOW);
+
+        read.beginStart(NOW);
+        repository.saveAndFlush(read);
+
+        assertThat(repository.findByUserId(OWNER).orElseThrow().workKey()).isEqualTo("turn:1");
+    }
+
+
     private void browser(Long userId, String status, String container) {
         repository.saveAndFlush(UserBrowser.create(userId, UserBrowserService.profileKey(userId), NOW));
         jdbc.update("UPDATE user_browser SET status = ?, container_id = ? WHERE user_id = ?", status, container, userId);
@@ -136,7 +172,7 @@ class BrowserSeatsTest {
         BrowserProperties settings = mock(BrowserProperties.class);
         when(settings.maxRunning()).thenReturn(serverMax);
         return new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(perUser)),
-            LiveProperties.fixed(BrowserProperties.class, settings));
+            LiveProperties.fixed(BrowserProperties.class, settings), null);
     }
 
 

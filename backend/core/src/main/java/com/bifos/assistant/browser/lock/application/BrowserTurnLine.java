@@ -69,6 +69,8 @@ final class BrowserTurnLine {
     private final Set<String> received = new HashSet<>();
     /** 이 자리를 마지막으로 받은 열쇠다. 줄에서 빠진 뒤 다시 와도 다른 일이 받기 전이면 탭이 남아 있는 이 자리로 돌아온다 */
     private String lastReceived;
+    /** DB 에 적은 이 자리의 주인이다 */
+    private String recorded;
     /** 마지막으로 준 붙잡음 표의 번호다 */
     private long lastHold;
 
@@ -91,6 +93,29 @@ final class BrowserTurnLine {
         received.add(next.key);
         // 승인한 실행은 그 승인을 낸 일의 자리를 잠깐 쓴다. 자리의 주인은 그대로다
         lastReceived = approvalOrigins.getOrDefault(next.key, next.key);
+    }
+
+
+    /** 서버가 다시 뜨기 전에 이 자리를 마지막으로 받은 일을 되살린다. */
+    void restore(String key) {
+        lastReceived = key;
+        recorded = key;
+    }
+
+
+    /** 이 자리의 주인이 DB 에 적은 뒤로 바뀌었으면 그 일이고, 적은 것으로 표시한다. 승인한 실행이 쥐었으면 그 승인을 낸 일이 주인이다. */
+    Optional<String> takeUnrecordedOwner() {
+        if (lastReceived == null || lastReceived.equals(recorded)) {
+            return Optional.empty();
+        }
+        recorded = lastReceived;
+        return Optional.of(lastReceived);
+    }
+
+
+    /** 적지 못했다. 다음에 다시 적는다. */
+    void forgetRecorded() {
+        recorded = null;
     }
 
 

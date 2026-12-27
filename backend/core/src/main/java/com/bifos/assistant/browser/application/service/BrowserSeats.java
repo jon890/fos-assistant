@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.service;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserSeatProperties;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -7,11 +8,15 @@ import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,6 +38,7 @@ public class BrowserSeats {
     private final UserBrowserRepository browsers;
     private final LiveProperties<BrowserSeatProperties> seats;
     private final LiveProperties<BrowserProperties> properties;
+    private final TransactionTemplate transactions;
 
 
     /**
@@ -42,10 +48,33 @@ public class BrowserSeats {
      */
     public Optional<Integer> next(Long userId, Set<Integer> opened) {
         // 상한이 하나인 동안은 DB 를 읽지 않는다
-        if (opened.size() >= seats.current().maxPerUser() || !hasRoom(userId)) {
+        if (opened.size() >= limit() || !hasRoom(userId)) {
             return Optional.empty();
         }
         return IntStream.iterate(1, no -> no + 1).filter(no -> !opened.contains(no)).boxed().findFirst();
+    }
+
+
+    /** 한 사람이 함께 쓰는 자리의 상한이다. */
+    public int limit() {
+        return seats.current().maxPerUser();
+    }
+
+
+    /** 자리를 받은 일을 적는다. 서버가 다시 뜬 뒤 그 일의 카드와 이어 갈 실행이 같은 브라우저로 돌아가게 한다. */
+    public void received(BrowserSeat seat, String work, Instant at) {
+        transactions.executeWithoutResult(status -> {
+            browsers.clearOtherSeats(seat.userId(), seat.no(), work);
+            browsers.assignSeat(seat.userId(), seat.no(), work, at);
+        });
+    }
+
+
+    /** 자리마다 마지막으로 받은 일이다. 먼저 받은 순서다. */
+    public Map<BrowserSeat, String> lastReceived() {
+        Map<BrowserSeat, String> works = new LinkedHashMap<>();
+        browsers.findByWorkKeyIsNotNullOrderByAssignedAtAscIdAsc().forEach(browser -> works.put(browser.seat(), browser.workKey()));
+        return works;
     }
 
 

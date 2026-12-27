@@ -1552,7 +1552,7 @@ class BrowserTurnsTest {
     @DisplayName("같은 대화의 답이 카드 주인의 자리를 받으면 제가 맡아 둔 자리도 함께 빠져, 이어 가는 답에 넘긴 뒤 줄에 남지 않는다")
     void takingSeatDropsOwnReservedSeat() {
         for (boolean promoted : new boolean[] {true, false}) {
-            BrowserTurnLine line = new BrowserSeatLines().open(BrowserSeatLines.FIRST_SEAT);
+            BrowserTurnLine line = new BrowserSeatLines(() -> 1).open(BrowserSeatLines.FIRST_SEAT);
             line.remember("turn:1", 10L);
             line.remember("turn:2", 10L);
             line.reserved.put("turn:1", BrowserTurnLine.BrowserSeatCause.HANDED);

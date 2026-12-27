@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,7 +51,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class BrowserTurns implements BrowserSeatMap {
+public class BrowserTurns implements BrowserSeatMap, SmartInitializingSingleton {
 
     /** 옛 사람 차지를 버리고 다시 훑는 횟수의 상한이다 */
     private static final int MAX_REFRESHES = 3;
@@ -150,7 +151,24 @@ public class BrowserTurns implements BrowserSeatMap {
                     received.inherited = true;
                 }
             }
+            recordOwner(seat, received);
         }
+    }
+
+
+    /** 자리의 주인이 바뀌었으면 DB 에 적는다. 이어 가는 답이 앞 답의 자리를 이름만 바꿔 물려받은 때도 적는다. 적지 못하면 다음 청하기에 다시 적는다. */
+    private void recordOwner(BrowserSeat seat, BrowserTurnHolder received) {
+        read(seat.userId(), received.key, Optional.<String>empty(), BrowserTurnLine::takeUnrecordedOwner).ifPresent(owner -> {
+            try {
+                allocator.received(seat, owner, received.grantedAt);
+            } catch (RuntimeException ex) {
+                log.warn("browser seat owner not recorded userId={} kind={}", seat.userId(), ex.getClass().getSimpleName());
+                read(seat.userId(), received.key, null, line -> {
+                    line.forgetRecorded();
+                    return null;
+                });
+            }
+        });
     }
 
 
@@ -219,6 +237,12 @@ public class BrowserTurns implements BrowserSeatMap {
     @Override
     public BrowserSeat seat(BrowserKey browserKey) {
         return new BrowserSeat(browserKey.userId(), lines(browserKey.userId(), BrowserSeatLines.FIRST_SEAT, seats -> seats.of(browserKey.work()).seatNo));
+    }
+
+
+    /** 자리가 여럿인데 그 일의 자리를 모르는가. 다른 일이 그 자리를 받았거나, 서버가 다시 뜨기 전에 자리를 물려준 일이다. */
+    public boolean lostSeat(BrowserKey browserKey) {
+        return lines(browserKey.userId(), false, seats -> seats.seatOf(browserKey.work()).isEmpty());
     }
 
 
@@ -364,6 +388,18 @@ public class BrowserTurns implements BrowserSeatMap {
         synchronized (seats) {
             return reader.apply(seats);
         }
+    }
+
+
+    /** 서버가 다시 뜨기 전에 자리를 받은 일을 되살린다. 웹 요청을 받기 전에 돌아, 열린 카드가 다른 일의 브라우저로 이어지지 않는다. */
+    @Override
+    public void afterSingletonsInstantiated() {
+        allocator.lastReceived().forEach((seat, work) -> {
+            BrowserSeatLines seats = lines(seat.userId());
+            synchronized (seats) {
+                seats.open(seat.no()).restore(work);
+            }
+        });
     }
 
 
@@ -721,6 +757,6 @@ public class BrowserTurns implements BrowserSeatMap {
      * 자리만큼이라 메모리가 늘지 않는다.
      */
     private BrowserSeatLines lines(Long userId) {
-        return lines.computeIfAbsent(userId, id -> new BrowserSeatLines());
+        return lines.computeIfAbsent(userId, id -> new BrowserSeatLines(allocator::limit));
     }
 }

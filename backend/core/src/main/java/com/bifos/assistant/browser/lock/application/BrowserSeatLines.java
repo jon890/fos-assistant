@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import java.util.function.IntSupplier;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -23,11 +24,14 @@ final class BrowserSeatLines {
     static final int FIRST_SEAT = 1;
 
     private final TreeMap<Integer, BrowserTurnLine> lines = new TreeMap<>();
+    private final IntSupplier limit;
     /** 기다리는 쪽을 깨운 횟수다. 차례를 확인하고 기다리기 전에 늘었으면 그 신호를 놓치지 않도록 기다리지 않고 다시 확인한다 */
     long signals;
 
 
-    BrowserSeatLines() {
+    /** @param limit 한 사람의 상한. 상한을 낮춘 뒤에도 남은 자리는 쓰던 일만 쓰고 새 일은 받지 않는다 */
+    BrowserSeatLines(IntSupplier limit) {
+        this.limit = limit;
         open(FIRST_SEAT);
     }
 
@@ -70,8 +74,8 @@ final class BrowserSeatLines {
     BrowserTurnLine place(String key, Long conversationId, boolean parks, Predicate<BrowserTurnLine> human) {
         return known(key)
             .or(() -> parks ? Optional.empty() : find(line -> line.keepsSeatOf(conversationId)))
-            .or(() -> find(line -> line.free() && !human.test(line)))
-            .or(() -> find(line -> line.reserved.isEmpty() && !human.test(line)))
+            .or(() -> find(line -> takesNew(line) && line.free() && !human.test(line)))
+            .or(() -> find(line -> takesNew(line) && line.reserved.isEmpty() && !human.test(line)))
             .orElseGet(() -> lines.get(FIRST_SEAT));
     }
 
@@ -90,13 +94,16 @@ final class BrowserSeatLines {
     Optional<Set<Integer>> crowded(Predicate<BrowserTurnLine> human) {
         boolean waiting = lines.values().stream().anyMatch(line -> line.newcomers().findAny().isPresent());
         // 새 일이 서 있는 줄도 쥔 쪽이 없으면 곧 그 일이 받는다
-        boolean room = lines.values().stream().anyMatch(line -> line.idle() && !human.test(line));
+        boolean room = lines.values().stream().anyMatch(line -> takesNew(line) && line.idle() && !human.test(line));
         return waiting && !room ? Optional.of(Set.copyOf(lines.keySet())) : Optional.empty();
     }
 
 
     /** 이 줄의 자리가 비었을 때 다른 줄에서 더 오래 기다린 새 일을 이 줄의 맨 앞으로 데려온다. 이 줄의 맨 앞이 더 오래 기다렸으면 그대로다. */
     void bringOldest(BrowserTurnLine to) {
+        if (!takesNew(to)) {
+            return;
+        }
         record Waiter(BrowserTurnLine line, String key) {
             Instant since() {
                 // 서버가 다시 뜬 뒤 다시 세운 하위 작업은 시각이 없다. 뜨기 전부터 기다렸으므로 가장 앞이다
@@ -117,6 +124,12 @@ final class BrowserSeatLines {
     }
 
 
+    /** 자리를 받은 적 없는 새 일을 받는 줄인가. */
+    private boolean takesNew(BrowserTurnLine line) {
+        return line.seatNo == FIRST_SEAT || line.seatNo <= limit.getAsInt();
+    }
+
+
     /** 연 자리의 수다. */
     int count() {
         return lines.size();
@@ -132,7 +145,7 @@ final class BrowserSeatLines {
     /** 이 줄의 자리가 비면 받을 일이 있는가. 다른 줄에 선 새 일도 센다. */
     boolean awaited(BrowserTurnLine line) {
         return !line.waiting.isEmpty() || !line.approvals.isEmpty()
-            || lines.values().stream().filter(other -> other != line).anyMatch(other -> other.newcomers().findAny().isPresent());
+            || takesNew(line) && lines.values().stream().filter(other -> other != line).anyMatch(other -> other.newcomers().findAny().isPresent());
     }
 
 

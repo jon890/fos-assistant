@@ -59,12 +59,12 @@ public class UserBrowser extends CreatedAtEntity {
     @Column(name = "seat_no", nullable = false, updatable = false)
     private int seatNo;
 
-    /** 지금 이 자리를 쓰는 일의 열쇠다. 빈 자리면 null 이다. */
-    @Column(name = "work_key", length = 80)
+    /** 이 자리를 마지막으로 받은 일의 열쇠다. 서버가 다시 뜰 때만 읽는다. 오래된 엔티티 저장과 겹쳐도 조건부 갱신만 이 값을 쓴다. */
+    @Column(name = "work_key", length = 80, insertable = false, updatable = false)
     private String workKey;
 
-    /** 지금 일에 자리를 배정한 시각이다. 빈 자리면 null 이다. */
-    @Column(name = "assigned_at")
+    /** 그 일이 자리를 받은 시각이다. */
+    @Column(name = "assigned_at", insertable = false, updatable = false)
     private Instant assignedAt;
 
     @Enumerated(EnumType.STRING)

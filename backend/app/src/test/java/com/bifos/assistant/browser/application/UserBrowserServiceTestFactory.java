@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.config.BrowserSeatProperties;
 import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
+import java.time.Instant;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.function.BiConsumer;
@@ -102,8 +103,19 @@ public final class UserBrowserServiceTestFactory {
         return new UserBrowserService(
             browsers, runtime, profiles, service, properties, clock, screens, new BrowserActivityTracker(browsers, clock), event -> {
             }, loginHold, startupCookies,
-            images, new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(1)), properties),
+            images, seats(browsers, properties),
             browserKey -> new BrowserSeat(browserKey.userId(), 1));
+    }
+
+
+    /** 자리가 하나인 배정기다. 트랜잭션 없이 만들므로 자리를 받은 일은 적지 않는다. */
+    private static BrowserSeats seats(UserBrowserRepository browsers, LiveProperties<BrowserProperties> properties) {
+        return new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(1)), properties, null) {
+            @Override
+            public void received(BrowserSeat seat, String work, Instant at) {
+                // 이 도우미를 쓰는 검사는 재기동을 보지 않는다
+            }
+        };
     }
 
 

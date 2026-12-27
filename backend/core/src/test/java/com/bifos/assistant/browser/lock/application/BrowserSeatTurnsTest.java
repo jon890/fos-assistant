@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -40,6 +42,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,6 +73,7 @@ class BrowserSeatTurnsTest {
     @BeforeEach
     void setUp() {
         clock.set(Instant.parse("2026-12-05T00:00:00Z"));
+        when(allocator.limit()).thenReturn(2);
         when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
         when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> states.getOrDefault(call.getArgument(1), HolderState.ACTIVE));
@@ -195,6 +199,74 @@ class BrowserSeatTurnsTest {
     }
 
 
+    @Test
+    @DisplayName("자리를 받은 일은 한 번만 적고, 승인한 실행은 그 승인을 낸 일로, 이어 가는 답은 새 이름으로 적는다")
+    void recordsTheOwnerOnceUntilItChanges() {
+        ask("turn:1", 10L);
+        ask("turn:1", 10L);
+        verify(allocator).received(new BrowserSeat(USER, 1), "turn:1", clock.instant());
+
+        seats.release(USER, "turn:1");
+        when(holders.approvalOrigin(USER, "action:a")).thenReturn(Optional.of("turn:1"));
+        approvals.enter(USER, "action:a", () -> true, () -> {
+        });
+        verify(allocator, never()).received(any(), eq("action:a"), any());
+
+        turns.handOver(USER, "turn:1", "turn:9");
+        assertThat(ask("turn:9", 10L).granted()).isTrue();
+        verify(allocator).received(eq(new BrowserSeat(USER, 1)), eq("turn:9"), any());
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 떠도 둘째 브라우저를 쓰던 일은 둘째 브라우저로 돌아오고, 새 일은 빈 첫 자리를 받는다")
+    void worksReturnToTheirSeatsAfterRestart() {
+        when(allocator.lastReceived()).thenReturn(Map.of(new BrowserSeat(USER, 2), "turn:2"));
+        turns = firstSeatOnly.apply(allocator);
+        turns.afterSingletonsInstantiated();
+
+        assertThat(turns.seat(new BrowserKey(USER, "turn:2"))).isEqualTo(new BrowserSeat(USER, 2));
+        assertThat(ask("turn:3", 30L).granted()).isTrue();
+        assertThat(seatOf("turn:3")).isEqualTo(1);
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("상한을 하나로 되돌리면 둘째 브라우저는 쓰던 일만 이어 쓰고, 새 일은 비어 있어도 받지 못해 첫 자리를 기다린다")
+    void loweredLimitKeepsOnlyTheFormerWork() {
+        when(allocator.limit()).thenReturn(1);
+        when(allocator.lastReceived()).thenReturn(Map.of(new BrowserSeat(USER, 2), "turn:2"));
+        turns = firstSeatOnly.apply(allocator);
+        turns.afterSingletonsInstantiated();
+
+        assertThat(ask("turn:3", 30L).granted()).isTrue();
+        assertThat(ask("turn:4", 40L).granted()).isFalse();
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:4")).isFalse();
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("자리가 하나면 어느 일도 자리를 잃지 않고, 둘이면 다른 일에 자리를 내준 일만 잃은 것으로 본다")
+    void knowsWhichWorkLostItsSeat() {
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+        finish("turn:1");
+        ask("turn:3", 30L);
+
+        assertThat(turns.lostSeat(new BrowserKey(USER, "turn:1"))).isTrue();
+        assertThat(turns.lostSeat(new BrowserKey(USER, "turn:2"))).isFalse();
+
+        turns = firstSeatOnly.apply(allocator);
+        ask("turn:1", 10L);
+        assertThat(turns.lostSeat(new BrowserKey(USER, "turn:9"))).isFalse();
+    }
+
+
     private static BrowserSeats counting(int perUser, AtomicInteger running) {
         return counting(perUser, running::longValue);
     }
@@ -207,7 +279,7 @@ class BrowserSeatTurnsTest {
         BrowserProperties server = mock(BrowserProperties.class);
         when(server.maxRunning()).thenReturn(SERVER_MAX);
         return new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(perUser)),
-            LiveProperties.fixed(BrowserProperties.class, server));
+            LiveProperties.fixed(BrowserProperties.class, server), mock(TransactionTemplate.class));
     }
 
 

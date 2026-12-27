@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -90,6 +91,19 @@ class ConnectorApprovalBrowserTest {
         approvalBrowser.require(USER, ACTION);
 
         verify(revival).ensureUsable(new BrowserKey(7L, "subtask:5"), BrowserUse.AUTOMATION);
+    }
+
+
+    @Test
+    @DisplayName("브라우저가 둘인데 카드를 낸 일이 자기 브라우저를 잃었으면, 다른 일의 화면에서 실행하지 않도록 화면이 바뀐 것으로 본다")
+    void lostSeatCountsAsPassedScreen() {
+        row(7L, "naver-shopping", ActionStatus.PENDING, NOW.plus(Duration.ofMinutes(5)));
+        ConnectorAction card = actions.findByPublicId(ACTION).orElseThrow();
+        assertThat(approvalBrowser.screenPassedSince(card, NOW)).isFalse();
+
+        when(holds.lostSeat(any())).thenReturn(true);
+
+        assertThat(approvalBrowser.screenPassedSince(card, NOW)).isTrue();
     }
 
 

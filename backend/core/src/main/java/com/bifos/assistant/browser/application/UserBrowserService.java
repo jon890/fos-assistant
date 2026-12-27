@@ -261,7 +261,10 @@ public class UserBrowserService {
         startLock.lock();
         try {
             if (browsers.find(browserKey).isEmpty()) {
-                create(seatMap.seat(browserKey));
+                BrowserSeat seat = seatMap.seat(browserKey);
+                create(seat);
+                // 이 일이 자리를 받을 때는 적을 줄이 없었다
+                seats.received(seat, browserKey.work(), clock.instant());
             }
         } catch (ApiException ex) {
             // 잠금 밖의 API 만들기가 먼저 만들었다. 그 줄을 켠다
