@@ -9,8 +9,7 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  handoffCloseSends,
-  handoffDoneText,
+  HANDOFF_PRESS_AGAIN,
   handoffKey,
   handoffsInOrder,
   inChatHandoff,
@@ -33,6 +32,7 @@ import { InChatHandoffCard } from "./in-chat-handoff-card";
 import { useHandoffResumes } from "./use-handoff-resumes";
 import { loginCardSlots } from "./login-card-slots";
 import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-share";
+import { finishReopened, type FinishEnd } from "./use-auto-finish";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
 type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
@@ -66,6 +66,14 @@ function stopFollowing(conversationId: string | null) {
     ?.dispatchEvent(new Event(FLOW_SEEK_EVENT));
 }
 
+/** 마침을 누른 카드다. `after` 는 누를 때까지 받은 가장 큰 메시지 번호다 */
+type Pressed = { conversationId: string; handoff: Handoff; after: number };
+
+/** 카드를 누른 뒤에 생긴 실패 알림 줄이 있는가. */
+function keptAfter(keptLine: number | null, after: number): boolean {
+  return keptLine !== null && keptLine > after;
+}
+
 /**
  * 대화의 화면 넘기기 카드와 그 카드 자리의 원격 화면을 잇는다. 동작은 `docs/features/browser/user-browser/flow.md` 의 「대화 위 화면」 이 갖는다.
  *
@@ -80,21 +88,25 @@ function stopFollowing(conversationId: string | null) {
 export function useConversationHandoffs({
   conversationId,
   refreshKey,
-  submit,
   attached,
   shownAnswers,
   placesReady,
+  keptLine,
+  lastLine,
   writable,
   onReopened,
 }: {
   conversationId: string | null;
   refreshKey: string;
-  submit: (text: string, originExecutionId?: number) => void;
   /** 맡긴 일 카드 안에 그리는 넘기기다. 답 아래나 대화 맨 아래의 따로 선 카드와 수에서 뺀다 */
   attached: ReadonlySet<string>;
   shownAnswers: ReadonlySet<number>;
   /** 메시지와 맡긴 일 목록을 한 번씩 받아(실패 포함) 카드의 첫 자리가 정해졌는가 */
   placesReady: boolean;
+  /** 서버가 이어 가지 못해 카드를 남겼다는 알림 줄 가운데 가장 큰 번호다. 없으면 null 이다 */
+  keptLine: number | null;
+  /** 받은 메시지의 가장 큰 번호다. 없으면 0 이다 */
+  lastLine: number;
   writable: boolean;
   /** 로그인 카드를 다시 연 뒤 맡긴 일 카드를 다시 읽게 한다 */
   onReopened: () => void;
@@ -105,6 +117,8 @@ export function useConversationHandoffs({
     id: string;
     message: string;
     code?: string;
+    /** 카드의 단계가 바뀌어도 남긴다. 서버가 다시 연 카드는 새 단계로 바뀌지만 다시 눌러야 하는 까닭은 그대로다. 사람이 새로 누르면 지운다 */
+    kept?: boolean;
   } | null>(null);
   const [loginJump, setLoginJump] = useState<string | null>(null);
   /** 원격 화면을 펼친 넘기기 번호다. 한 번에 하나만 펼친다 */
@@ -136,6 +150,60 @@ export function useConversationHandoffs({
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const resumes = useHandoffResumes(conversationId, attached);
   const { start: startResume, cancel: cancelResume } = resumes;
+  // 마침을 누른 카드와 그때까지 받은 가장 큰 메시지 번호다. 그 뒤에 생긴 알림 줄만 그 카드의 실패로 본다. 위로 스크롤해 불러온 옛 줄이나
+  // 누르기 전부터 있던 줄은 번호가 작아 걸리지 않는다
+  const [pressed, setPressed] = useState<Pressed[]>([]);
+  const failed = pressed.filter(
+    (press) =>
+      press.conversationId === conversationId &&
+      keptAfter(keptLine, press.after),
+  );
+  if (failed.length > 0) {
+    const ids = new Set(failed.map((press) => press.handoff.handoffId));
+    setPressed((previous) =>
+      previous.filter((press) => !failed.includes(press)),
+    );
+    // 서버가 카드를 다시 열었다. 감춘 카드를 다시 보이고 접히던 카드는 멈춘다. 다 접힌 뒤 감추면 새로 고칠 때까지 보이지 않는다
+    setHidden((previous) =>
+      previous === null
+        ? null
+        : {
+            ...previous,
+            ids: new Set([...previous.ids].filter((id) => !ids.has(id))),
+          },
+    );
+    setLeaving((previous) =>
+      previous === null
+        ? null
+        : {
+            ...previous,
+            handoffs: new Map(
+              [...previous.handoffs].filter(([id]) => !ids.has(id)),
+            ),
+          },
+    );
+    // 이어 간 실행이 없으므로 일하는 중으로 두지 않는다
+    for (const press of failed) cancelResume(press.handoff);
+    // 닫힌 사이에 읽은 목록이 남아 있을 수 있어 다시 읽는다
+    setLoginRevision((value) => value + 1);
+    const inChat = failed.findLast((press) =>
+      inChatHandoff(press.handoff.need),
+    );
+    if (inChat)
+      setLoginError({
+        id: inChat.handoff.handoffId,
+        message: HANDOFF_PRESS_AGAIN,
+        kept: true,
+      });
+  }
+  // 서버가 다시 연 카드는 마침의 기록에도 적는다. 끝난 카드의 단추와 까닭은 그 기록만 본다
+  useEffect(() => {
+    if (loginError?.kept) finishReopened(loginError.id, loginError.message);
+  }, [loginError]);
+  const linesRef = useRef({ keptLine, lastLine });
+  useEffect(() => {
+    linesRef.current = { keptLine, lastLine };
+  }, [keptLine, lastLine]);
   /** 처음 성공한 읽기부터 본 번호다. 여기에 없는 번호가 새 카드다. */
   const seen = useRef<Ids | null>(null);
   const hiddenRef = useRef(hidden);
@@ -286,18 +354,20 @@ export function useConversationHandoffs({
     router.replace(query ? `${pathname}?${query}` : pathname);
   }, [entry, ready, router, pathname, searchParams, dock, followId]);
 
-  // 카드의 단추다. 서버가 그 카드 하나만 닫고, 처음 닫은 「다 했어요」 일 때만 사이트 이름을 붙인 이어 가는 글을 보낸다(mobile-default-chat spec REQ3, REQ4).
-  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남기므로 여기서는 보내지 않는다. 그만두는 글을 보내면 비서가 다른 일을 멈출 수 있다.
+  // 카드의 단추다. 서버가 그 카드 하나만 닫고, 멈춘 일을 이어 간다(mobile-default-chat spec REQ3, REQ4).
+  // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남긴다. 화면은 글을 보내지 않는다.
   // 로그인과 연결 카드는 닫기 응답을 받을 때까지 감추지 않는다. 감췄다가 거절되어 다시 보이면 카드가 새로 그려져 깜박이고, 새 카드가 끝난 상태를
   // 이어받아 마침을 다시 보낸다. 대신 응답을 기다리는 동안 같은 카드의 닫기를 한 번만 보낸다
-  const closing = useRef(new Set<string>());
+  const closing = useRef(new Map<string, Promise<FinishEnd>>());
   const done = useCallback(
-    (handoff: Handoff, action: HandoffAction) => {
-      if (conversationId === null) return;
+    (handoff: Handoff, action: HandoffAction): Promise<FinishEnd> => {
+      if (conversationId === null)
+        return Promise.resolve({ closed: false, message: "" });
       const id = handoff.handoffId;
       const inChat = inChatHandoff(handoff.need);
-      if (inChat && closing.current.has(id)) return;
-      if (inChat) closing.current.add(id);
+      const underway = inChat ? closing.current.get(id) : undefined;
+      if (underway) return underway;
+      const after = linesRef.current.lastLine;
       setLoginError(null);
       const hide = () =>
         setHidden((previous) => ({
@@ -309,47 +379,61 @@ export function useConversationHandoffs({
       // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
       if (action.outcome !== "STOP" && action.outcome !== "RETRY")
         startResume(handoff);
-      void closeHandoff(conversationId, id, action.outcome).then((result) => {
-        closing.current.delete(id);
-        if (!result.ok) {
-          cancelResume(handoff);
-          setLoginError({
-            id,
-            message: handoffCloseError(action, result),
-            code: result.code,
-          });
-          if (!inChat)
-            setHidden((previous) => {
-              const ids = idsFor(previous, conversationId);
-              ids.delete(id);
-              return { conversationId, ids };
-            });
-          return;
-        }
-        // 이어지는 답이나 변경 알림이 없어도 서버가 확정한 결과를 읽는다.
-        if (handoff.need === "LOGIN") setLoginRevision((value) => value + 1);
-        // 대화 안 카드는 바로 지우지 않고 접은 뒤 지운다(`FoldAway`)
-        if (inChat)
-          setLeaving((previous) => ({
-            conversationId,
-            handoffs: new Map([
-              ...(previous?.conversationId === conversationId
-                ? previous.handoffs
-                : NO_LEAVING),
-              [id, handoff],
-            ]),
-          }));
-        // 보관함 대화(`writable` 거짓)에는 이어 가는 글을 보낼 수 없다. 서버가 그 대화에서 이어 간다.
-        const sends = writable && handoffCloseSends(result.data.result);
-        if (!sends && result.data.result !== "RESUMED") cancelResume(handoff);
-        if (sends)
-          submit(
-            handoffDoneText(handoff, result.data.siteName ?? null),
-            handoff.originExecutionId ?? undefined,
-          );
-      });
+      setPressed((previous) => [
+        ...previous.filter((press) => press.handoff.handoffId !== id),
+        { conversationId, handoff, after },
+      ]);
+      const forget = () =>
+        setPressed((previous) =>
+          previous.filter((press) => press.handoff.handoffId !== id),
+        );
+      const sent = closeHandoff(conversationId, id, action.outcome).then(
+        (result): FinishEnd => {
+          closing.current.delete(id);
+          if (!result.ok) {
+            cancelResume(handoff);
+            forget();
+            const message = handoffCloseError(action, result);
+            setLoginError({ id, message, code: result.code });
+            if (!inChat)
+              setHidden((previous) => {
+                const ids = idsFor(previous, conversationId);
+                ids.delete(id);
+                return { conversationId, ids };
+              });
+            return { closed: false, message };
+          }
+          // 이어 가지 못했다는 알림 줄이 닫기 응답보다 먼저 왔다. 서버가 카드를 다시 열었으므로 접지 않고 다시 누르게 한다
+          if (
+            inChat &&
+            result.data.result === "RESUMED" &&
+            keptAfter(linesRef.current.keptLine, after)
+          )
+            return { closed: false, message: HANDOFF_PRESS_AGAIN };
+          // 이어지는 답이나 변경 알림이 없어도 서버가 확정한 결과를 읽는다.
+          if (handoff.need === "LOGIN") setLoginRevision((value) => value + 1);
+          // 대화 안 카드는 바로 지우지 않고 접은 뒤 지운다(`FoldAway`)
+          if (inChat)
+            setLeaving((previous) => ({
+              conversationId,
+              handoffs: new Map([
+                ...(previous?.conversationId === conversationId
+                  ? previous.handoffs
+                  : NO_LEAVING),
+                [id, handoff],
+              ]),
+            }));
+          if (result.data.result !== "RESUMED") {
+            cancelResume(handoff);
+            forget();
+          }
+          return { closed: true };
+        },
+      );
+      if (inChat) closing.current.set(id, sent);
+      return sent;
     },
-    [cancelResume, conversationId, startResume, submit, writable],
+    [cancelResume, conversationId, startResume],
   );
 
   /**
@@ -472,7 +556,16 @@ export function useConversationHandoffs({
             }
             onErrorClear={() =>
               setLoginError((previous) =>
-                previous?.id === handoff.handoffId ? null : previous,
+                previous?.id === handoff.handoffId && !previous.kept
+                  ? null
+                  : previous,
+              )
+            }
+            onActed={() =>
+              setLoginError((previous) =>
+                previous?.id === handoff.handoffId && previous.kept
+                  ? null
+                  : previous,
               )
             }
             onScreenChange={(open) =>
