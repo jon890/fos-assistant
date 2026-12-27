@@ -17,7 +17,7 @@
 - **다시 뜬 뒤**: 서버가 다시 뜨면 멈춰 있던 하위 작업으로 줄을 다시 세운다. 그 밖의 실행은 서버와 함께 끝나므로 되살리지 않는다.
 - **기다림의 상한**: 끝없이 기다리지 않는다. 값은 `application.yml` 의 `assistant.browser-turn` 이 갖는다.
 
-사람이 화면을 쥔 동안의 줄과 승인한 실행의 차례는 [ADR-20261208 / browser-owner](../../../docs/adr/ADR-20261208-browser-owner.md) 가 갖는다.
+사람이 화면을 쥔 동안의 줄과 승인한 실행의 차례는 [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) 가 갖는다.
 
 ## 고르지 않은 방법
 

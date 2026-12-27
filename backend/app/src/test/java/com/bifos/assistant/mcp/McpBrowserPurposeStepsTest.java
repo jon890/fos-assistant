@@ -11,7 +11,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.handoff.application.WorkSubtaskReads;
@@ -149,7 +149,7 @@ class McpBrowserPurposeStepsTest {
         browsers.create(dad.id());
         browsers.start(dad.id());
         control.setUser(current(dad), true);
-        cdp.pages.add(new CdpTarget("TAB1", "프로필", "https://www.linkedin.com/in/me"));
+        cdp.pages.add(new BrowserWindow("TAB1", "프로필", "https://www.linkedin.com/in/me"));
     }
 
 
