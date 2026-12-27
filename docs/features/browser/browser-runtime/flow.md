@@ -2,13 +2,13 @@
 
 비서의 코드가 브라우저를 켜고 화면을 다룰 때 거치는 자리를, 지금 구조와 바꿀 구조로 나란히 보인다.
 
-대조: 2026-12-26 (main fcd3f1a05)
+대조: 2026-12-27 ([PR 나눔](design.md#pr-나눔) 3번)
 
-요구는 [스펙](spec.md), 계약의 메서드와 PR 순서는 [설계](design.md) 가 갖는다. 바꿀 구조는 아직 구현하지 않았다.
+요구는 [스펙](spec.md), 계약의 메서드와 PR 순서는 [설계](design.md) 가 갖는다. 번호 하나로 가리키는 것까지 구현했고, 켜는 곳을 `BrowserHost` 계약 하나로 합치는 일이 남았다.
 
 ## 지금 구조
 
-부르는 쪽이 컨테이너 번호와 주소를 들고 다닌다. 켜는 순서도 부르는 쪽이 안다.
+부르는 쪽은 번호 하나만 들고 다니고, 주소와 열쇠는 화면 구현이 번호로 찾는다. 켜는 순서는 아직 부르는 쪽이 안다.
 
 ```mermaid
 ---
@@ -18,21 +18,25 @@ config:
 flowchart TD
   tool[비서 도구, 로그인, 원격 화면, 승인한 실행]:::cp
   life[켜기, 되살리기, 점검]:::cp
-  runtime[BrowserRuntime. 만들기, 켜기, 주소, 종료 코드, 이미지 태그]:::cp
+  runtime[BrowserRuntime. 만들기, 켜기, 길 찾기, 종료 코드, 이미지 태그]:::cp
   link[BrowserServiceLink. 열쇠 넘기기, 준비 확인, 버전]:::cp
   store[BrowserProfileStore. 같은 서버의 폴더와 열쇠 파일]:::cp
   screen[화면 포트. 읽기, 조작, 로그인, 원격 화면]:::cp
+  routes[번호를 서비스 주소와 열쇠로 바꾸기. 구현만 본다]:::cp
   docker[브라우저 관리 프록시와 Docker]:::image
   service[컨테이너 안의 브라우저 서비스]:::image
   chromium[컨테이너 안의 Chromium]:::image
 
   tool -- 켜 달라고 한다 --> life
-  life -- 컨테이너 번호와 주소를 돌려준다 --> tool
+  life -- 번호 하나 --> tool
   life --> runtime --> docker
   life --> link --> service
   life --> store
   link --> store
-  tool -- 컨테이너 번호와 주소를 넘긴다 --> screen --> service
+  link --> routes
+  runtime -- 찾은 주소를 둔다 --> routes
+  tool -- 번호 하나 --> screen --> service
+  screen --> routes
   service -- 컨테이너 안 CDP --> chromium
 
   classDef cp fill:#dcfce7,stroke:#15803d

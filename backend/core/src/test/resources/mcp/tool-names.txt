@@ -43,6 +43,9 @@ conversation_read
 memory_forget
 user_profile_read
 user_profile_update
+account_list
+account_save
+account_card
 service_connect
 browser_turn_wait
 browser_login_needed

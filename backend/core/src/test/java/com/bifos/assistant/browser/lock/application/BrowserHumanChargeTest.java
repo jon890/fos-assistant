@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
@@ -183,7 +184,7 @@ class BrowserHumanChargeTest {
     private UserBrowser browser() {
         UserBrowser browser = UserBrowser.create(USER, "p7", clock.instant());
         browser.beginStart(clock.instant());
-        browser.markRunning("c1", clock.instant());
+        browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", 11L);
         return browser;
     }
