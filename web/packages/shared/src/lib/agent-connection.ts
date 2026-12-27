@@ -17,18 +17,9 @@ export type AgentConnectionBlock = NonNullable<
 export type AgentConnectionsList =
   components["schemas"]["AgentConnectionsResponse"];
 
-/**
- * 셸이나 파일에 닿는 도구다. 사용자별 실행 공간에서만 돌지만 읽은 내용을 인터넷으로 보낼 수 있다(ADR-086).
- */
-export const SHELL_OR_FILE_TOOLSETS = ["terminal", "file", "code_execution"];
-
 /** 연결 완료 안내의 셸 경고다. */
 export const SHELL_TOOL_RISK_MESSAGE =
   "이 도구들은 실행 공간 안의 파일과 허용된 서비스를 이용하고, 파일이나 읽은 내용을 인터넷으로 보낼 수 있어요.";
-
-export function hasShellOrFileTool(enabled: readonly string[]): boolean {
-  return enabled.some((name) => SHELL_OR_FILE_TOOLSETS.includes(name));
-}
 
 /** 줄의 상태를 화면 말로 바꾼다. 붙었지만 아직 쓸 수 있다고 확인되지 않았으면 붙이는 중이고, 자동 반영이 실패했으면 반영 실패, 첫 설치가 실패해 멈췄으면 붙이지 못함, 쓸 수 있는지 확인하지 못한 채 멈췄으면 확인하지 못함이다. */
 export function agentConnectionLabel(view: AgentConnectionView): string {

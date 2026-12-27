@@ -119,16 +119,3 @@ export function sameHiddenEntry(
 export function modelKey(provider: string, model: string): string {
   return JSON.stringify([provider, model]);
 }
-
-/** 그 모델이 숨김 목록에 걸리는가. provider 전체를 숨긴 것도 포함한다 */
-export function hidesModel(
-  entries: readonly HiddenModelEntry[],
-  provider: string,
-  model: string,
-): boolean {
-  return entries.some(
-    (entry) =>
-      entry.provider === provider &&
-      (entry.model === null || entry.model === model),
-  );
-}
