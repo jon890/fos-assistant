@@ -6,6 +6,8 @@ public enum AccountCardKind {
     ENTER_NUMBER,
     /** 있는 계좌의 번호를 사용자가 적은 새 번호로 바꾼다. */
     CHANGE_NUMBER,
+    /** 말만 한 번호를 저장할지 묻는다. 숨긴 채 만들고 부탁한 일이 끝난 뒤 보인다. */
+    ASK_SAVE,
     DELETE,
     /** 저장한 번호를 다시 보인다. */
     SHOW,
@@ -15,6 +17,6 @@ public enum AccountCardKind {
 
     /** 답을 기다리는 동안 새 번호를 봉인해 두는가. */
     public boolean keepsNumber() {
-        return this == CHANGE_NUMBER;
+        return this == CHANGE_NUMBER || this == ASK_SAVE;
     }
 }

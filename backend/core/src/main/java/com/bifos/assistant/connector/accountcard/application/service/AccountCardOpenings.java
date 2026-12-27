@@ -5,8 +5,8 @@ import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.application.service.WaitingAccountNumbers;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccount;
 import com.bifos.assistant.connector.accountcard.application.dto.AccountCardFace;
+import com.bifos.assistant.connector.accountcard.application.dto.AskedNumber;
 import com.bifos.assistant.connector.accountcard.application.support.AccountCardRows;
-import com.bifos.assistant.connector.accountcard.domain.type.AccountCardState;
 import com.bifos.assistant.connector.accountcard.infra.repository.AccountCardRepository;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -40,6 +40,7 @@ public class AccountCardOpenings implements AccountCards {
     private final AccountCardRepository cards;
     private final ConnectorActionRepository actions;
     private final AccountCardRows rows;
+    private final AccountCardAsks asks;
     private final WaitingAccountNumbers numbers;
     private final AppUserRepository users;
     private final Clock clock;
@@ -65,6 +66,38 @@ public class AccountCardOpenings implements AccountCards {
     }
 
 
+    @Override
+    public boolean asking(AgentExecution origin, byte[] number) {
+        return asks.find(origin.userId(), origin.id(), number).same();
+    }
+
+
+    @Override
+    public void ask(AgentExecution origin, BankAccountView account, byte[] number) {
+        try {
+            if (!numbers.enabled()) {
+                throw BankAccounts.unavailable();
+            }
+            // 번호를 풀면 작업 기록을 다른 트랜잭션으로 남긴다. 그 줄이 사용자 줄을 가리키므로 사용자 잠금 밖에서 견준다
+            AskedNumber seen = asks.find(origin.userId(), origin.id(), number);
+            if (seen.same()) {
+                return;
+            }
+            String newLast4 = BankAccount.last4(number);
+            rows.inOwn(() -> {
+                users.findByIdForUpdate(origin.userId()).orElseThrow();
+                // 견준 뒤 생긴 뒤 네 자리가 같은 카드는 같은 번호로 본다. 둘을 함께 만드는 것은 한 메시지를 두 번 부른 때뿐이다
+                if (asks.withTail(origin.userId(), newLast4).stream().allMatch(card -> seen.others().contains(card.id()))) {
+                    create(origin, AccountCardKind.ASK_SAVE, account, newLast4, number);
+                }
+                return null;
+            });
+        } finally {
+            Arrays.fill(number, (byte)0);
+        }
+    }
+
+
     private void create(AgentExecution origin, AccountCardKind kind, BankAccountView account, @Nullable String newLast4, byte @Nullable [] number) {
         Instant now = clock.instant();
         cards.waiting(origin.userId()).stream().filter(card -> origin.conversationId().equals(card.conversationId()))
@@ -74,10 +107,10 @@ public class AccountCardOpenings implements AccountCards {
         ConnectorAction card = ConnectorAction.decided(origin.userId(), ControlPlaneActions.CONNECTOR_ID, origin.agentId(), origin, ControlPlaneActions.hermesTool(TOOL),
             TOOL, new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE), false, key, key, now);
         if (kind != AccountCardKind.SAVED) {
-            card.siteChoiceUntil(rows.deadline());
+            card.siteChoiceUntil(kind == AccountCardKind.ASK_SAVE ? AccountCardRepository.HIDDEN : rows.deadline());
         }
         actions.saveAndFlush(card);
-        AccountCardFace face = new AccountCardFace(kind, AccountCardState.OPEN, account, newLast4);
+        AccountCardFace face = AccountCardFace.open(kind, account, newLast4);
         if (kind == AccountCardKind.SAVED) {
             cards.take(card.id(), now);
             rows.finishNew(card, face.done(account));
@@ -90,6 +123,8 @@ public class AccountCardOpenings implements AccountCards {
         SealedText sealedFace = rows.seal(card, face);
         card.sealResult(sealedFace.content(), sealedFace.keyId());
         actions.saveAndFlush(card);
-        rows.announce(card);
+        if (kind != AccountCardKind.ASK_SAVE) {
+            rows.announce(card);
+        }
     }
 }
