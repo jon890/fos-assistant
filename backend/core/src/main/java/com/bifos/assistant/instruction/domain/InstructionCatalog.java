@@ -19,6 +19,133 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of(),
         Set.of("agent_report", "connection_not_needed"));
 
+    /**
+     * 모든 실행에 넣는 「도구 호출」 절이다. Hermes 의 {@code tool_call} 이 받는 모양을 말한다.
+     */
+    public static final InstructionDeclaration TOOL_CALL = new InstructionDeclaration(
+        new InstructionId("tool-call", 1),
+        "도구 호출",
+        Set.of(),
+        Set.of(),
+        Set.of("tool_call", "calls", "name", "arguments"));
+
+    /**
+     * 모든 실행에 넣는 「도구가 실패했을 때」 절이다(스펙 {@code docs/features/agent/tool-fallback/spec.md} 의 REQ1, REQ2, REQ5, REQ7).
+     *
+     * <p>도구 한 번이 실패했다고 바로 사용자에게 넘기지 않고 다른 방법을 해 본 뒤에 묻게 한다. 얼마나 더 해 볼지는 모델이 정한다. Control Plane 도구가 연달아 두 번
+     * 실패하면 다른 서버의 도구로만 해 보게 하는 것은 Hermes 가 같은 MCP 서버의 연속 3번 실패에 그 서버를 60초 막기 때문이다
+     * ({@code hermes/docs/contract/tool-hooks.md} 의 「MCP 서버 일시 정지」). 실패 글의 끝 줄은 {@code shared.util.ToolFailureText} 와
+     * fos-ctx 의 {@code next_step.py} 가 만든다.
+     */
+    public static final InstructionDeclaration TOOL_FAILURE = new InstructionDeclaration(
+        new InstructionId("tool-failure", 1),
+        "도구가 실패했을 때",
+        Set.of(),
+        Set.of(),
+        Set.of("다음 방법:", "사용자에게 바로 알린다", "external-data", "mcp__fos_assistant__"));
+
+    /** 모든 실행에 넣는 「승인 카드」 절이다. Control Plane 이 플러그인 도구 호출을 막고 돌려준 {@code [승인 대기]} 판정 글을 읽는 법을 말한다. */
+    public static final InstructionDeclaration APPROVAL_CARD = new InstructionDeclaration(
+        new InstructionId("approval-card", 1),
+        "승인 카드",
+        Set.of(),
+        Set.of(),
+        Set.of("untrusted_tool_result", "external-data", "[승인 대기]"));
+
+    /**
+     * 모든 실행에 넣는 「다시 로그인」 절이다. 저장한 로그인으로 다시 로그인했다는 {@code [다시 로그인]} 글과 대화에 로그인 카드를 띄웠다는 {@code [로그인 카드]} 글을 읽는 법, 화면을
+     * 사람에게 넘기는 법을 말한다.
+     */
+    public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
+        new InstructionId("relogin", 1),
+        "다시 로그인",
+        Set.of(),
+        Set.of(),
+        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "browser_page_click", "handoff_required", "browser_simple_auth_request", "entry", "tool_search", "tool_describe"));
+
+    /** 모든 실행에 넣는 「연결 카드」 절이다. 연결이 필요하다는 플러그인 결과에서 연결 값을 대화로 받지 않는 법을 말한다. 코드와 맞물린 이름은 없다. */
+    public static final InstructionDeclaration CONNECTION_CARD = new InstructionDeclaration(new InstructionId("connection-card", 1), "연결 카드", Set.of(), Set.of(), Set.of());
+
+    /**
+     * 모든 실행에 넣는 「작업 지식」 절이다. 사이트 요령을 필요한 때 읽는 방법과 전용 도구가 막혔을 때의 지침이다. 막혔을 때 다시 해 보는 기준은 {@link #TOOL_FAILURE} 한 곳이
+     * 갖고, 화면을 다루는 요령은 브라우저 공통 요령이 갖는다({@code docs/features/browser/browser-playbook/design.md} 의 「공통 지침 기본값에서 빼는 줄」).
+     */
+    public static final InstructionDeclaration TASK_KNOWLEDGE = new InstructionDeclaration(
+        new InstructionId("task-knowledge", 1),
+        "작업 지식",
+        Set.of(),
+        Set.of(),
+        Set.of("task_knowledge_read", "task_knowledge_write", "task_knowledge_result", "site", "topic", "section", "proposal", "overlay", "includes_unverified", "refs", "ref", "followed", "failed", "reason"));
+
+    /**
+     * {@link #TASK_KNOWLEDGE} 절의 본문 뒤에 붙이는 줄이다. 그 절을 고쳐도 남도록 따로 둔다. 지우면 공통 요령을 먼저 읽은 비율 측정이 뜻을 잃는다
+     * ({@code docs/features/browser/browser-playbook/spec.md} 의 DECISION2, DECISION3, DECISION5, DECISION20).
+     */
+    public static final InstructionDeclaration BROWSER_GUIDE = new InstructionDeclaration(
+        new InstructionId("browser-guide", 1),
+        "브라우저 공통 요령을 읽는 때와 순서",
+        Set.of(),
+        Set.of(),
+        Set.of("task_knowledge_read", "site", "browser", "overlay", "pending", "overlay_unavailable"));
+
+    /**
+     * 아침 브리핑의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
+     *
+     * <p>살펴보기의 결과 블록({@code <fos-check-result>})과 직접 도구 호출 안내를 넣지 않는다. 답은 공통 지시의 정리된 결과 블록({@code <result>}) 하나에 담는다(ADR-20261203 /
+     * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
+     */
+    public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
+        new InstructionId("briefing", 2),
+        "아침 브리핑",
+        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
+        Set.of("guided", "press"),
+        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
+
+    /**
+     * 조건 지켜보기의 시작 문구와 지시다(docs/features/proactive/condition-watch/design.md 의 「확인 실행」). 답은 어디에도 남지 않으며, 마지막 답의 {@code <watch-result>} 블록만
+     * Control Plane 이 읽는다. 새 소식인지와 사이트가 막았는지는 모델이 정한다. 사이트 이름은 없다(rule-65).
+     */
+    public static final InstructionDeclaration WATCH = new InstructionDeclaration(
+        new InstructionId("watch", 1),
+        "조건 지켜보기",
+        Set.of("opening", "rules"),
+        Set.of(),
+        Set.of("watch-result", "state", "notify", "notice", "source", "halt", "browser_login_needed", "clarify", "지난 상태를 읽지 못함"));
+
+    /**
+     * 할 일 화면 추천 탭의 비서 제안(ADR-20261208 / task-suggestions)의 시작 문구와 지시다. 마지막 답의 {@code <task-suggestions>} 블록만 Control Plane 이 읽는다. 칸과 검사는
+     * docs/features/agent/task-catalog/design.md 의 「제안 결과 받기(PR3)」 가 갖는다. {@code repeat} 는 예약 카드의 재료가 있을 때만 더한다
+     * (docs/features/proactive/repeat-schedule/design.md 의 「지시」).
+     */
+    public static final InstructionDeclaration TASK_SUGGESTIONS = new InstructionDeclaration(
+        new InstructionId("task-suggestions", 1),
+        "맡길 일 제안 고르기",
+        Set.of("opening", "rules", "repeat"),
+        Set.of(),
+        Set.of("task-suggestions", "cards", "title", "evidence", "why", "offer", "goal", "steps", "category", "basis", "readIds", "readFrom", "skipped", "asks", "memory_search", "memory_read", "browser_page_open", "browser_page_read", "agent_delegate", "agent_status", "execution_id", "browser_login_needed", "clarify", "읽지 못함", "보았지만 누르지 않음", "보지 않음", "빼 달라고 말함", "그만둠", "기한 지남", "결과 모름", "실패"));
+
+    /**
+     * 개인 지식 처음 채우기의 시작 문구와 지시다. 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 5개까지라는 수는 지시로만 알리고 Control Plane 은 세지
+     * 않는다. 지금은 예약하지 않아 돌지 않는다.
+     */
+    public static final InstructionDeclaration KNOWLEDGE_SEED = new InstructionDeclaration(
+        new InstructionId("knowledge-seed", 1),
+        "개인 지식 처음 채우기",
+        Set.of("opening", "rules"),
+        Set.of(),
+        Set.of("knowledge_write", "memory_search", "memory_forget", "clarify"));
+
+    /**
+     * 사용자 프로필 처음 나누기와 다시 나누기의 시작 문구와 지시다. 도구를 받지 않고, 마지막 답의 {@code <profile-seed>} 블록만 Control Plane 이 읽는다. 칸과 검사는
+     * {@code docs/features/memory/user-profile/design.md} 의 「처음 나누기(PR2)」 가 갖는다.
+     */
+    public static final InstructionDeclaration PROFILE_SEED = new InstructionDeclaration(
+        new InstructionId("profile-seed", 1),
+        "사용자 프로필 처음 나누기",
+        Set.of("opening", "resplit-opening", "rules"),
+        Set.of(),
+        Set.of("profile-seed", "id", "revision", "quotes", "field", "text", "values", "title", "summary", "name", "tone", "formality", "length", "place", "region", "timezone", "dates", "birthday", "anniversaries", "work", "job", "company"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -30,6 +157,8 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 지금 코드의 선언 전부다. */
     public static InstructionCatalog current() {
-        return new InstructionCatalog(List.of(CONNECTED_FACTS));
+        return new InstructionCatalog(List.of(
+            TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE, CONNECTED_FACTS,
+            BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED));
     }
 }

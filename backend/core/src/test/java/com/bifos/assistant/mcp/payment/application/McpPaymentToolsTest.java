@@ -22,6 +22,7 @@ import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
@@ -69,11 +70,12 @@ class McpPaymentToolsTest {
 
 
     @Test
-    @DisplayName("내역 보고의 시각 칸은 화면에 시각이 보이면 반드시 넣고 한국 시각이 아니면 시간대를 붙이며, 어느 나라 시각인지 모르면 두 칸을 모두 빼고, 날짜 칸은 시각이 없을 때만 넣으라고 설명한다")
+    @DisplayName("내역 보고의 시각 칸은 화면에 적힌 숫자를 그대로 넣고 시간대는 화면에 적혀 있을 때만 붙이며, 날짜 칸은 시각이 없을 때만 넣고, 줄이 없는 내역은 근거를 적으라고 설명한다")
     void reportDescribesTimeFields() {
         for (boolean choice : List.of(false, true)) {
             String schema = McpPaymentTools.reportDefinition(choice).toString();
-            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "한국 시각이 아닌 것을 알면", "어느 나라 시각인지 모르면 짐작하지 말고 orderedAt 과 orderedOn 을 모두 뺀다", "날짜만 보이고 시각이 없을 때만");
+            assertThat(schema).contains("시각이 보이면 반드시 넣는다", "화면에 적힌 숫자를 그대로 옮긴다", "적혀 있지 않으면 짐작해서 붙이지 않는다", "날짜만 보이고 시각이 없을 때만",
+                "이 근거가 없으면 보고를 받지 않거나 읽지 못한 것으로 본다");
         }
     }
 
@@ -99,7 +101,7 @@ class McpPaymentToolsTest {
         for (McpCaller caller : List.of(caller(true, null), caller(false, 9L))) {
             assertThat(String.valueOf(tools.handoff(caller, "TAB1", PaymentHandoffs.Stage.ORDER_SHEET)))
                 .contains("refused", McpPaymentTools.UNATTENDED);
-            assertThat(String.valueOf(tools.report(caller, UUID.randomUUID(), true, List.of()))).contains("refused");
+            assertThat(String.valueOf(tools.report(caller, UUID.randomUUID(), PaymentReports.handed(true, List.of())))).contains("refused");
         }
         verifyNoInteractions(handoffs);
     }
@@ -111,12 +113,13 @@ class McpPaymentToolsTest {
         McpCaller caller = caller(false, null);
         UUID lookupId = UUID.randomUUID();
         var line = new PaymentHandoffs.Line("두유", 18900L, 2, null, null, "ORDERS", "결제완료");
-        when(handoffs.report(7L, 5L, lookupId, true, List.of(line))).thenReturn("결제 완료로 닫았다.");
+        var read = PaymentReports.handed(true, List.of(line));
+        when(handoffs.report(7L, 5L, lookupId, read)).thenReturn("결제 완료로 닫았다.");
 
-        Map<String, Object> result = tools.report(caller, lookupId, true, List.of(line));
+        Map<String, Object> result = tools.report(caller, lookupId, read);
 
         assertThat(String.valueOf(result)).contains("결제 완료로 닫았다.");
-        verify(handoffs).report(7L, 5L, lookupId, true, List.of(line));
+        verify(handoffs).report(7L, 5L, lookupId, read);
     }
 
 

@@ -52,6 +52,15 @@ public class TurnQuestions {
 
 
     /**
+     * 그 질문 가운데 사용자가 직접 쓴 글이다. 여럿이면 줄바꿈으로 잇는다. 단추나 서버가 대신 넣은 글만 있으면 비어 있다({@link ChatMessage#typed}). 글에서 값을 꺼내 저장하는
+     * 도구가 본다. 입력창에 붙여 넣은 글은 직접 쓴 글과 가리지 못한다.
+     */
+    public Optional<String> typedByUser(Long executionId, Long userId) {
+        return question(executionId, userId).map(message -> String.join("\n", message.typed())).filter(text -> !text.isBlank());
+    }
+
+
+    /**
      * 옮긴 글이 그 질문 가운데 사용자가 직접 쓴 글에 그대로 있는가. 단추나 서버가 대신 넣은 글과 답장으로 집은 글은 직접 쓴 글이 아니다({@link ChatMessage#typed}).
      * 입력창에 붙여 넣은 글은 직접 쓴 글과 따로 저장하지 않아 여기서 가리지 못한다.
      *

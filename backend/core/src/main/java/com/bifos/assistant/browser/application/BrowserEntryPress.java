@@ -128,7 +128,7 @@ public class BrowserEntryPress {
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, ActTarget target, String site, BrowserScreenLink.Rules rules) {
         Long browserId = browser.browser().id();
-        BrowserScreenLink.Target container = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        BrowserScreenLink.Target container = tabs.acting(browserKey, browser);
         String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());

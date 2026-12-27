@@ -32,6 +32,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 기능은 `<기능>[.<하위 기능>].<역할>` 로 나누고 관리자 전용 화면은 `admin` 으로 모은다.
 
 - 결정과 근거는 [ADR-20261015 / package-layout](docs/adr/ADR-20261015-package-layout.md), 층 방향과 하위 기능의 순서는 [`code-architecture.md`](docs/code-architecture.md) 의 「패키지 배치 규칙」 이 갖는다.
+- 새 빈은 `application` 직하가 아니라 `application.service` 나 `application.support` 에 둔다([rule-70](../docs/code-rules/rule-70.md)).
 - 하위 기능의 경계와 한 서비스의 일이 관리자 전용인지는 규칙이 판정하지 못한다. 리뷰가 본다([rule-79](../docs/code-rules/rule-79.md)).
 
 ### `mcp` 의 패키지
@@ -46,13 +47,15 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 
 지금은 `mcp.registry` 와 `mcp.tool` 만 있고, 나머지 파일은 `mcp` 바로 아래의 층 패키지와 `mcp.browser` 같은 옛 하위 기능에 있다. 주제마다 PR 하나로 옮긴다.
 
-도구를 더할 때는 `mcp.tool.<주제>` 에 아래 셋만 만든다. 카탈로그와 컨트롤러는 고치지 않는다([ADR-20261225 / mcp-tool-registry](docs/adr/ADR-20261225-mcp-tool-registry.md)).
+도구를 더할 때는 `McpToolName` 에 이름 하나를 더하고 `mcp.tool.<주제>` 에 아래 셋만 만든다. 카탈로그와 컨트롤러는 고치지 않는다([ADR-20261225 / mcp-tool-registry](docs/adr/ADR-20261225-mcp-tool-registry.md)).
 
-1. `application` 의 도구 클래스. `@McpToolBean` 을 붙이고, 도구 메서드에 `@McpTool` 로 이름, 순서, 영어 요지, 조건을 적는다. 메서드는 `McpCaller` 와 인자 record 를 받고 `McpToolResult` 를 돌려준다.
-2. `application.dto` 의 인자 record. 필수가 아닌 칸에 `@Nullable` 이나 기본값(`@ToolField(defaults)`), 설명과 한도가 있는 칸에 `@ToolField` 를 붙인다. 칸 사이의 조건은 생성자가 `McpArgumentsRejected` 로 거절한다. 틀린 값을 인자 오류가 아니라 도구의 결과로 거절해야 하면 그 칸에 `asGiven` 을 준다. 본문을 읽고 검사하는 클래스가 따로 있는 칸은 `JsonNode` 로 받고 `@ToolField(schema)` 로 `resources/mcp/schemas/` 의 JSON Schema 를 가리킨다. 칸을 빼는 것과 `null` 의 뜻이 다르면 record 에 `@ToolBody` 를 붙여 인자 전체를 받고 생성자가 모양을 본다. 인자가 없으면 만들지 않는다.
+1. `application.service` 의 도구 클래스. 도구마다 클래스 하나로 `McpTool<인자 record>` 를 구현하고 `@Component` 를 붙인다. 이름(`McpToolName`), 순서, 영어 요지, 조건을 메서드로 돌려주고, `call` 이 `McpCaller` 와 인자 record 를 받아 `McpToolResult` 를 돌려준다. 여러 도구가 함께 쓰는 처리는 같은 패키지의 서비스로 둔다.
+2. `application.dto` 의 인자 record. 필수가 아닌 칸에 `@Nullable` 이나 기본값(`@ToolField(defaults)`), 설명과 한도가 있는 칸에 `@ToolField` 를 붙인다. 칸 사이의 조건은 생성자가 `McpArgumentsRejected` 로 거절한다. 틀린 값을 인자 오류가 아니라 도구의 결과로 거절해야 하면 그 칸에 `asGiven` 을 준다. 본문을 읽고 검사하는 클래스가 따로 있는 칸은 `JsonNode` 로 받고 `@ToolField(schema)` 로 `resources/mcp/schemas/` 의 JSON Schema 를 가리킨다. 칸을 빼는 것과 `null` 의 뜻이 다르면 record 에 `@ToolBody` 를 붙여 인자 전체를 받고 생성자가 모양을 본다. 인자가 없으면 만들지 않고 `NoArguments` 를 쓴다.
 3. `resources/mcp/tools/<도구 이름>.md` 의 한국어 설명. 줄과 빈 줄은 빈칸 하나로 이어진다. 모델에게 줄바꿈으로 보일 곳은 글자 `\n` 으로 적는다.
 
-설정에 따라 설명이나 스키마가 달라지는 도구는 도구 클래스가 `VariableTools` 를 구현해, 지금 설정에서 이을 지시문 파일과 스키마 파일, 자리에 넣을 값을 준다. 그 설정이 꺼졌을 때 받지 않을 인자는 도구 메서드가 거절한다.
+설정에 따라 설명이나 스키마가 달라지는 도구는 도구 클래스가 `variant()` 를 다시 정의해, 지금 설정에서 이을 지시문 파일과 스키마 파일, 자리에 넣을 값을 준다. 그 설정이 꺼졌을 때 받지 않을 인자는 `call` 이 거절한다.
+
+메서드에 `@McpToolMethod` 표시를 붙인 도구는 옛 방식이다. 새로 만들지 않고 묶음마다 PR 하나로 옮긴다. 옮길 때 지운 표시 줄을 `McpToolMoveTest` 의 `Before` 에 가져와, 비서가 받는 목록이 옮기기 전과 같은지 본다.
 
 결과는 record 와 상태 enum 으로 만든다. `Map` 은 컴파일되지 않거나 구조 규칙이 거절한다.
 
@@ -65,7 +68,7 @@ Control Plane 이다. Spring Boot 와 MySQL 을 쓴다. 버전은 `gradle/libs.v
 저장소 root 에서 `mise install`(또는 `asdf install`)로 Java 버전을 맞춘 뒤 Gradle 을 돌린다.
 
 코드 규칙과 포맷은 `./gradlew qualityCheck` 하나가 묶어 검사한다. 파일을 바꾸지 않는다.
-`node scripts/checks/quality.ts check` 끝의 「경고 목록(실패 아님)」 은 실패시키지 않지만 모두 고칠 후보다.
+`node scripts/checks/repo/quality.ts check` 끝의 「경고 목록(실패 아님)」 은 실패시키지 않지만 모두 고칠 후보다.
 
 기준 파일을 갱신하거나 규칙을 뺄 때는 [`backend/docs/code-architecture.md`](docs/code-architecture.md) 를 읽는다.
 

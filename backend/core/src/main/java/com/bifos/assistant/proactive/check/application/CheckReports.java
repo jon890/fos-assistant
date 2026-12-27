@@ -5,12 +5,16 @@ import com.bifos.assistant.chat.turn.application.port.CheckReportErasure;
 import com.bifos.assistant.chat.turn.application.port.CheckReportReads;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
+import com.bifos.assistant.proactive.check.domain.CheckNews;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.CheckReportJsonConverter;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -34,6 +38,7 @@ public class CheckReports implements CheckReportErasure, CheckReportReads {
     private final ConversationRepository conversations;
     private final TextCipher cipher;
     private final TransactionTemplate transactions;
+    private final Clock clock;
 
 
     /**
@@ -46,6 +51,33 @@ public class CheckReports implements CheckReportErasure, CheckReportReads {
         if (report == null) {
             return;
         }
+        store(check, report, stored -> checks.recordReport(check.id(), stored.content(), stored.keyId()));
+    }
+
+
+    /**
+     * 알리지 않고 아침 브리핑에 넘기는 살펴보기의 보고에 브리핑이 읽을 글을 더한다. 플러그인 도구만 실패한 실행처럼 보고가 없던 실행은 이 글만 담은 보고를 만들고 연 것으로 적는다. 열지 않은
+     * 것으로 두면 다음 매일 깨우기가 막힌다. 적었던 보고를 풀지 못하면 덮지 않는다.
+     */
+    void recordNews(ProactiveCheck check, CheckNews news) {
+        ProactiveCheck saved = news.isEmpty() ? null : checks.findById(check.id()).orElse(null);
+        if (saved == null) {
+            return;
+        }
+        if (!saved.hasReport()) {
+            CheckReport onlyNews = new CheckReport(List.of(), List.of(), List.of(), List.of(), List.of()).withNews(news);
+            store(saved, onlyNews, stored -> {
+                checks.recordReport(saved.id(), stored.content(), stored.keyId());
+                checks.findById(saved.id()).ifPresent(each -> each.openReport(clock.instant()));
+            });
+            return;
+        }
+        of(saved).ifPresent(report -> store(saved, report.withNews(news),
+            stored -> checks.replaceReport(saved.id(), stored.content(), stored.keyId())));
+    }
+
+
+    private void store(ProactiveCheck check, CheckReport report, Consumer<SealedText> write) {
         try {
             String plain = CheckReportJsonConverter.write(report);
             SealedText stored = cipher.seal(check.userId(), aad(check), plain).orElseGet(() -> new SealedText(plain, null));
@@ -54,7 +86,7 @@ public class CheckReports implements CheckReportErasure, CheckReportReads {
                     .filter(conversation -> conversation.deletedAt() != null)
                     .isPresent();
                 if (!deleted) {
-                    checks.recordReport(check.id(), stored.content(), stored.keyId());
+                    write.accept(stored);
                 }
             });
         } catch (RuntimeException ex) {

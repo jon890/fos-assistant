@@ -248,7 +248,7 @@ export function SharedInstructionEditor({
   return (
     <PageFrame
       title={section.title}
-      description={sectionDescription(section.key, section.scopes)}
+      description={sectionDescription(section.scopes, section.installationWide)}
       back={{ href: "/admin/instructions", label: "공통 지침" }}
     >
       <div className="space-y-6">

@@ -1,14 +1,17 @@
-import { fetchWithRetry, readFailure } from "../../retry.ts";
+import { fetchWithRetry, readFailure } from "../../core/runtime/retry.ts";
 import {
   TOKEN_URL,
   API_BASE,
   UPLOAD_BASE,
   RESPONSE_MAX_BYTES,
 } from "./constants.ts";
-import { errorClass } from "../../mcp-errors.ts";
+import { errorClass } from "../../core/runtime/mcp-errors.ts";
 import { GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
-import { clearProxyEnvironment, type Env } from "../../mcp-runtime.ts";
+import {
+  clearProxyEnvironment,
+  type Env,
+} from "../../core/runtime/mcp-runtime.ts";
 
 export interface GmailOptions {
   tokenUrl?: string;
@@ -60,6 +63,14 @@ function limitExceeded(data: GmailResponse | undefined) {
     Array.isArray(error?.errors) &&
     error.errors.some((item) => LIMIT_REASONS.has(item?.reason))
   );
+}
+
+/** 요청을 보낸 뒤 답을 받지 못했을 때의 코드다. 쓰기는 이미 됐을 수 있어 실패라고 하지 않는다. */
+function unansweredCode(method: string, path: string) {
+  if (method === "GET") return "GMAIL_UNAVAILABLE";
+  return path === "/messages/send"
+    ? "GMAIL_SEND_UNKNOWN"
+    : "GMAIL_WRITE_UNKNOWN";
 }
 
 export class Gmail {
@@ -251,9 +262,7 @@ export class Gmail {
         body: body === undefined ? undefined : JSON.stringify(body),
       },
       false,
-      method === "POST" && path === "/messages/send"
-        ? "GMAIL_SEND_UNKNOWN"
-        : "GMAIL_UNAVAILABLE",
+      unansweredCode(method, path),
     );
   }
   /** 조립한 메일 원문을 올리기 주소로 한 번 보낸다. 보낸 뒤의 실패는 갔는지 모르는 것이라 다시 보내지 않는다. */

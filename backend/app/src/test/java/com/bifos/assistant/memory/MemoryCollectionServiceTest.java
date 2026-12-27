@@ -7,7 +7,6 @@ import com.bifos.assistant.memory.domain.MemoryCollection;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,12 +24,6 @@ class MemoryCollectionServiceTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-
-    @BeforeEach
-    void setUp() {
-        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'MEMORY_COLLECTIONS'");
-    }
 
 
     @Test

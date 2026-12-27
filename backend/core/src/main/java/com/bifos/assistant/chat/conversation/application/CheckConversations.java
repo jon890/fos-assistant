@@ -2,12 +2,14 @@ package com.bifos.assistant.chat.conversation.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
@@ -75,6 +77,12 @@ public class CheckConversations {
         } finally {
             lock.unlock();
         }
+    }
+
+
+    /** 그 대화들 가운데 점검 종류가 아닌 것이 있는가. 살펴보기끼리는 서로 미루지 않게 점검 자리를 뺀다. */
+    public boolean talking(List<Long> conversationIds) {
+        return !conversationIds.isEmpty() && conversations.existsByIdInAndPurposeNotIn(conversationIds, ConversationPurpose.CHECKS);
     }
 
 

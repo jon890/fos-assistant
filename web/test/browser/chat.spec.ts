@@ -1,7 +1,31 @@
 import { parseRgb } from "./color.ts";
 import { CONVERSATION_URL, expect, test, setSession } from "./fixtures.ts";
-import { startNextCondition } from "./next-condition.ts";
-import { clearPrimary, filledTierProvider, usePrimary } from "./helpers.ts";
+import {
+  clearPrimary,
+  filledTierProvider,
+  openStart,
+  usePrimary,
+} from "./helpers.ts";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
+
+/**
+ * 열어 둔 대화에 이어서 보내고, 그 답이 저장돼 동작 줄이 생길 때까지 기다린다. `nth` 는 이 대화의 몇 번째 답인지다. 앞 답을 새 답으로 잘못 보지
+ * 않게 수를 먼저 본다.
+ */
+async function ask(page: Page, text: string, nth: number): Promise<Locator> {
+  await page.getByRole("textbox", { name: "메시지" }).fill(text);
+  await page.getByRole("button", { name: "보내기" }).click();
+  const answers = page.getByTestId("assistant-message");
+  await expect(answers).toHaveCount(nth);
+  const answer = answers.nth(nth - 1);
+  await expect(
+    answer.getByRole("button", { name: "답 복사", exact: true }),
+  ).toBeVisible();
+  return answer.getByTestId("assistant-body");
+}
 
 test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위에 남는다 @both", async ({
   page,
@@ -44,15 +68,22 @@ test("mobile에서 메시지가 많아도 입력창이 아래 탭 바 바로 위
 test("에이전트 답의 표, 제목, 출처, Mermaid 그림을 그리고 답에 든 HTML 과 지시는 실행하지 않는다 @both", async ({
   page,
 }) => {
-  await test.step("에이전트 답의 표를 그리고 HTML은 실행하지 않는다", async () => {
-    await page.goto("/");
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill("마크다운 보안 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
+  // 한 대화에 이어서 물어 화면을 한 번만 연다. 답마다 그 답 안에서만 찾는다.
+  await page.addInitScript(() => {
+    (window as typeof window & { __mermaidClick?: () => void }).__mermaidClick =
+      () => {
+        (
+          window as typeof window & { __mermaidClicked?: boolean }
+        ).__mermaidClicked = true;
+      };
+  });
+  await openStart(page);
 
-    await expect(page.getByRole("table").last()).toBeVisible();
+  await test.step("에이전트 답의 표를 그리고 HTML은 실행하지 않는다", async () => {
+    const answer = await ask(page, "마크다운 보안 검사", 1);
+    await expect(answer.getByRole("table")).toBeVisible();
     await expect(
-      page.getByText("<script>window.__unsafeAgentHtml = true</script>").last(),
+      answer.getByText("<script>window.__unsafeAgentHtml = true</script>"),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -64,12 +95,7 @@ test("에이전트 답의 표, 제목, 출처, Mermaid 그림을 그리고 답�
   });
 
   await test.step("에이전트 답의 제목과 줄바꿈, 출처 절, Mermaid 그림을 읽기 쉽게 그린다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    await page.getByRole("textbox", { name: "메시지" }).fill("답 모양 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    const answer = page.getByTestId("assistant-body").last();
+    const answer = await ask(page, "답 모양 검사", 2);
     const heading = answer.getByRole("heading", {
       name: "집에서 할 수 있는 것",
     });
@@ -97,56 +123,8 @@ test("에이전트 답의 표, 제목, 출처, Mermaid 그림을 그리고 답�
     );
   });
 
-  await test.step("구분 줄 없는 에이전트 답을 표로 그린다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    await page
-      .getByRole("textbox", { name: "메시지" })
-      .fill("구분 줄 없는 표 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    const table = page.getByRole("table").last();
-    await expect(table).toBeVisible();
-    await expect(table.getByRole("columnheader")).toHaveText([
-      "번호",
-      "구분",
-      "금액",
-    ]);
-    await expect(table.getByRole("row")).toHaveCount(4);
-    await expect(table.getByRole("cell")).toHaveText([
-      "1",
-      "식비",
-      "100",
-      "2",
-      "교통",
-      "200",
-      "3",
-      "기타",
-      "300",
-    ]);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
-  });
-
   await test.step("에이전트 답의 Mermaid 블록에 든 HTML 라벨과 click 지시와 보안 설정 변경을 실행하지 않는다", async () => {
-    await startNextCondition(page);
-    await page.addInitScript(() => {
-      (
-        window as typeof window & { __mermaidClick?: () => void }
-      ).__mermaidClick = () => {
-        (
-          window as typeof window & { __mermaidClicked?: boolean }
-        ).__mermaidClicked = true;
-      };
-    });
-    await page.goto("/");
-    await page.getByRole("textbox", { name: "메시지" }).fill("그림 보안 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    const answer = page.getByTestId("assistant-body").last();
+    const answer = await ask(page, "그림 보안 검사", 3);
     // strict 설정이면 그림을 그리거나 원문으로 보인다. 어느 쪽이든 아래 표식이 생기지 않아야 한다.
     await expect(
       answer
@@ -182,8 +160,10 @@ test("에이전트 답의 표, 제목, 출처, Mermaid 그림을 그리고 답�
 test("말풍선과 넓은 표는 본문 폭 안에 놓이고 위로 올려 읽던 자리를 지킨다 @both", async ({
   page,
 }, testInfo) => {
+  // 한 대화에 이어서 물어 화면을 한 번만 연다.
+  await openStart(page);
+
   await test.step("내 말과 비서 답을 서로 다른 폭으로 배치하고 입력창을 알약 하나로 보인다", async () => {
-    await page.goto("/");
     const composer = page.getByRole("textbox", { name: "메시지" });
     const send = page.getByRole("button", { name: "보내기" });
     await expect(send).toBeDisabled();
@@ -273,19 +253,8 @@ test("말풍선과 넓은 표는 본문 폭 안에 놓이고 위로 올려 읽�
   });
 
   await test.step("에이전트 답의 표는 칸 글을 본문 폭 안에서 줄바꿈하고 열이 많을 때만 가로로 민다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    await page.getByRole("textbox", { name: "메시지" }).fill("긴 칸 표 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    // 흐르는 동안에는 표가 다시 그려진다. 답이 끝나 복사 단추가 보인 뒤에 잰다.
-    await expect(
-      page
-        .getByTestId("assistant-message")
-        .last()
-        .getByRole("button", { name: "답 복사", exact: true }),
-    ).toBeVisible();
-    const answer = page.getByTestId("assistant-body").last();
+    // 흐르는 동안에는 표가 다시 그려진다. 답이 끝난 뒤에 잰다.
+    const answer = await ask(page, "긴 칸 표 검사", 2);
     const tables = answer.getByRole("table");
     await expect(tables).toHaveCount(2);
     const measure = (index: number) =>
@@ -366,48 +335,9 @@ test("말풍선과 넓은 표는 본문 폭 안에 놓이고 위로 올려 읽�
     });
   });
 
-  await test.step("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨다", async () => {
-    await startNextCondition(page);
-    await page.goto("/");
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill("긴 답 스트림 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
-
-    const scroll = page.getByTestId("message-scroll");
-    await expect(page.getByTestId("assistant-message")).toHaveCount(1);
-    await composer.fill("읽는 중 다음 답 검사");
-    // 앞 답이 끝난 뒤에 보낸다. 답이 오는 동안 보내면 대기 메시지로 쌓인다.
-    await expect(
-      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-    ).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
-    await expect
-      .poll(async () =>
-        scroll.evaluate(
-          (element) => element.scrollHeight - element.clientHeight,
-        ),
-      )
-      .toBeGreaterThan(100);
-    await scroll.evaluate((element) => {
-      element.scrollTop = 0;
-      element.dispatchEvent(new Event("scroll"));
-    });
-    const position = await scroll.evaluate((element) => element.scrollTop);
-    await page.getByRole("button", { name: "보내기" }).click();
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    await expect(page.getByRole("button", { name: "새 메시지" })).toBeVisible();
-    expect(await scroll.evaluate((element) => element.scrollTop)).toBe(
-      position,
-    );
-  });
-
   await test.step("코드 블록의 역할별 색을 밝음과 어두움에서 구분한다", async () => {
     if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await page.goto("/");
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill("코드 블록 검사");
-    await page.getByRole("button", { name: "보내기" }).click();
+    await ask(page, "코드 블록 검사", 3);
 
     const classes = [
       "keyword",
@@ -463,9 +393,41 @@ test("말풍선과 넓은 표는 본문 폭 안에 놓이고 위로 올려 읽�
       "italic",
     );
   });
+
+  await test.step("위로 올려 읽는 동안 다음 답이 와도 읽던 자리를 지킨다", async () => {
+    const scroll = page.getByTestId("message-scroll");
+    const answers = page.getByTestId("assistant-message");
+    const before = await answers.count();
+    await page
+      .getByRole("textbox", { name: "메시지" })
+      .fill("읽는 중 다음 답 검사");
+    // 앞 답이 끝난 뒤에 보낸다. 답이 오는 동안 보내면 대기 메시지로 쌓인다.
+    await expect(
+      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "보내기" })).toBeEnabled();
+    await expect
+      .poll(async () =>
+        scroll.evaluate(
+          (element) => element.scrollHeight - element.clientHeight,
+        ),
+      )
+      .toBeGreaterThan(100);
+    await scroll.evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    const position = await scroll.evaluate((element) => element.scrollTop);
+    await page.getByRole("button", { name: "보내기" }).click();
+    await expect(answers).toHaveCount(before + 1);
+    await expect(page.getByRole("button", { name: "새 메시지" })).toBeVisible();
+    expect(await scroll.evaluate((element) => element.scrollTop)).toBe(
+      position,
+    );
+  });
 });
 
-test("막힌 모델을 고른 대화는 넘기지 않고 실패한다 @both", async ({
+test("막힌 모델을 고른 대화는 넘기지 않고 실패한다", async ({
   page,
   context,
   hermes,

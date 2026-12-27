@@ -6,7 +6,7 @@ import com.bifos.assistant.hermes.application.port.HermesModelProviderCredential
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

@@ -12,6 +12,7 @@ import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.InstructionScope;
 import com.bifos.assistant.context.application.dto.MemorySearchPlacement;
 import com.bifos.assistant.context.config.ContextProperties;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.application.port.MemoryContextBudgets;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
@@ -58,13 +59,6 @@ import org.springframework.stereotype.Service;
 public class ContextAssembler implements OmittedMemories {
     static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
     static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
-    static final String TOOL_CALL_INSTRUCTIONS = """
-            # 도구 호출
-
-            로컬 MCP 등록 이름이 mcp__... 인 도구를 tool_call 로 호출할 때 calls 배열에는 name 과 arguments 를 담은 정확히 한 항목만 넣는다.
-            같은 서버의 읽기 도구도 여러 개를 묶지 말고 도구마다 별도 호출한다.
-            MCP 서버 연결이 HTTP 여도 로컬 등록 이름이면 이 단건 규칙을 따른다. connectors__... HTTP 원격 도구 서버는 해당 서버의 계약을 따른다.
-            """.stripTrailing();
     /**
      * 대화 실행에 넣는 검색과 출처 지침이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만
      * 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다({@code docs/features/chat/answer-quality/flow.md} 의 「지침」).
@@ -154,8 +148,19 @@ public class ContextAssembler implements OmittedMemories {
      * @param personStartedAnswer 「딸린 기록 맞추기」 와 「이어서 할 일」 절을 넣는가. 사람이 시작한 일의 대화 답과 결과 답이면 범위와 상관없이 참이다
      */
     public AssembledContext withResponseInstructions(AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer) {
+        return withResponseInstructions(context, user, scope, personStartedAnswer, null);
+    }
+
+
+    /**
+     * 실행의 다른 글을 이미 만든 지시문 한 벌로 공통 지침도 만드는 조립이다.
+     *
+     * @param set 이 실행이 고른 한 벌. null 이면 지금 판이다
+     */
+    public AssembledContext withResponseInstructions(
+        AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer, InstructionSet set) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer);
+        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer, set);
         String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();

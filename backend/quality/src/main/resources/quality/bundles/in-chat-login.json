@@ -19,7 +19,13 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/browser/login/",
         "backend/core/src/main/resources/browser/login-judge.txt",
-        "web/src/components/chat/login"
+        "web/src/components/chat/login",
+        "instructions/relogin.md",
+        "instructions/changes/relogin/",
+        "instructions/task-knowledge.md",
+        "instructions/changes/task-knowledge/",
+        "instructions/browser-guide.md",
+        "instructions/changes/browser-guide/"
       ],
       "timeoutMinutes": 20,
       "questions": [

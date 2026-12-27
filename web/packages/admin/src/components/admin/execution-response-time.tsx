@@ -15,6 +15,7 @@ import {
   formatDuration,
   formatTokens,
   formatWhen,
+  shortSession,
 } from "@fos/shared/lib/format.ts";
 
 type ResponseTime = components["schemas"]["ExecutionResponseTime"];
@@ -40,11 +41,6 @@ const PREP_PARTS: ReadonlyArray<[keyof PrepTimes, string]> = [
 
 function duration(ms: number | null): string {
   return ms === null ? "-" : formatDuration(ms);
-}
-
-/** 긴 session 번호는 끝 여덟 글자만 보인다. 전체는 title 로 둔다. */
-function shortSession(sessionId: string): string {
-  return sessionId.length > 8 ? `…${sessionId.slice(-8)}` : sessionId;
 }
 
 /** session 의 보고가 완전한지 알린다. 끝 보고가 없는 것과 왕복이 모자란 것을 나눈다. */

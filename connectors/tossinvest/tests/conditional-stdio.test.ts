@@ -10,7 +10,7 @@ import {
   sensitiveExtension,
   sensitiveMarker,
 } from "./conditional-boundary-fixture.ts";
-import { buildBundle as buildPluginBundle } from "../../plugin-build.ts";
+import { buildBundle as buildPluginBundle } from "../../core/bundle/plugin-build.ts";
 import manifest from "../assistant.json";
 import type {
   ConditionalOrderDetailResponse,

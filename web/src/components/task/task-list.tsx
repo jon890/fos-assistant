@@ -131,10 +131,11 @@ export function TaskList({
                 <Link
                   href={`/tasks/${task.id}`}
                   prefetch={false}
-                  className="flex items-start gap-3 rounded-md border border-border px-4 py-3 hover:bg-accent"
+                  className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-border px-4 py-3 hover:bg-accent"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">
+                  {/* 글자를 키워 폭이 모자라면 배지가 아래 줄로 내려가 제목이 줄의 폭을 다 쓴다. */}
+                  <span className="min-w-0 flex-1 basis-32">
+                    <span className="block text-sm font-semibold break-words">
                       {task.title}
                     </span>
                     <span className="mt-0.5 block text-sm text-muted-foreground">
