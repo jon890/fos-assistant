@@ -25,6 +25,8 @@ type PageValue = {
   elements_truncated: boolean;
   document: string;
   mergeable?: boolean;
+  /** 승인한 구매의 탭에서 합친 화면의 번호다. 제출 직전에 Control Plane 이 앞서 읽은 것과 비교한다. */
+  frames?: number[];
 };
 
 /** 읽은 끼워진 화면 하나다. rows 는 상한으로 자르기 전의 요소라 선택자 엔진이 세는 수와 같다. */
@@ -41,9 +43,14 @@ export interface InnerFrame {
 const MAX_FRAMES = 5;
 const FRAME_REF = /^f([1-9][0-9]{0,5})(e[1-9][0-9]{0,3})$/;
 /** 최상위 문서만 보고 정한 완화다. 끼워진 화면의 요소에는 붙이지 않아 일반 쓰기의 누르기로만 다룬다. */
-const RELAXED = ["free_click", "click_key", "expanded", "delegatable"];
+const RELAXED = ["free_click", "click_key", "expanded"];
+/** 승인한 구매에서 끼워진 칸이 비밀 칸인지 보는 이름이다. 칸의 이름표가 바깥 화면에 있을 수 있어 최상위 칸의 이름 판정보다 넓게 본다. */
+const GUARDED =
+  /비밀\s*번호|패스워드|암호(?!화)|인증\s*(?:번호|코드)|보안\s*(?:번호|코드)|핀\s*번호|(?:카드|계좌|주민(?:\s*등록)?)\s*번호|유효\s*기간|\bpin\b|\bpw\b|cv[cv]|\botp\b|one-time-code|\bcc-|pass(?:word|code|wd)|pwd|verification.?code|card.?(?:no|num)|acc(?:(?:oun)?t)?.?(?:no|num)/i;
+/** 이름이 숫자 한 글자이거나 빈 단추가 끼워진 화면에 이만큼 있으면 키패드로 본다. */
+const MIN_KEYS = 10;
 
-/** 끼워진 화면의 번호다. 같은 화면이라도 문서가 새로 열리면 달라진다. */
+/** 끼워진 화면의 번호다. 같은 화면이라도 문서가 새로 열리면 달라진다. 승인한 구매의 탭에서는 loader 에 주소를 이어 줘 주소만 바뀌어도 달라진다. */
 export function frameNumber(id: string, loader: string): number {
   return (
     (parseInt(sha256Hex(id + "\n" + loader).slice(0, 10), 16) % 999_999) + 1
@@ -113,10 +120,42 @@ function outside(
     };
   });
 }
-const outsideSource = `function (points) {
+
+/** 부모 문서에서 끼워진 화면을 가리키는 이름과 바로 둘레의 짧은 글이다. 칸 하나만 담은 화면은 이름표가 부모에 있다. */
+function ownerNames(this: Element): string[] {
+  // @ts-expect-error 이 자리에 공통 판정 함수의 글을 끼워 넣는다
+  const { dom } = SCREEN_PARTS();
+  const FIELDS = "input,select,textarea,iframe,frame";
+  const texts = ["title", "aria-label", "name", "id"].map((each) =>
+    dom.attr(this, each),
+  );
+  for (const id of (dom.attr(this, "aria-labelledby") || "").split(/\s+/))
+    texts.push(id && document.getElementById(id)?.textContent);
+  const before = dom.get(this, "previousSibling");
+  const beside = dom.previous(this);
+  const near = [
+    before?.nodeType === 3 && dom.content(before),
+    // 앞 요소가 다른 칸이나 화면을 담았으면 그 글은 그쪽의 이름표다
+    beside &&
+      !dom.matches(beside, FIELDS) &&
+      !dom.one(beside, FIELDS) &&
+      dom.text(beside),
+  ];
+  let area = dom.parent(this);
+  while (area && !(dom.text(area) || "").trim()) area = dom.parent(area);
+  // 다른 칸이나 화면도 담은 묶음의 글은 어느 쪽의 이름표인지 알 수 없다
+  if (area && dom.all(area, FIELDS).length === 1) near.push(dom.text(area));
+  const short = near.filter((text) => text && text.trim().length <= 40);
+  return [...texts, ...short].filter(Boolean);
+}
+const parentSource = (
+  work: (...args: never[]) => unknown,
+) => `function (points) {
   const SCREEN_PARTS = ${screenParts.toString()};
-  return (${outside.toString()}).call(this, points);
+  return (${work.toString()}).call(this, points);
 }`;
+const outsideSource = parentSource(outside);
+const ownerSource = parentSource(ownerNames);
 
 /** 그 화면의 격리된 실행 공간에서 식을 돌린다. 답이 없으면 던진다. */
 export async function evaluateIn(
@@ -138,11 +177,12 @@ export async function evaluateIn(
   return filledValues.whole(answer.result.value);
 }
 
-async function fromParent(
+async function onOwner(
   session: CDPSession,
   frameId: string,
   parentId: string,
-  points: Point[],
+  functionDeclaration: string,
+  value: Point[] = [],
 ) {
   const { backendNodeId } = await session.send("DOM.getFrameOwner", {
     frameId,
@@ -159,16 +199,35 @@ async function fromParent(
   try {
     const reply = await session.send("Runtime.callFunctionOn", {
       objectId: object.objectId,
-      functionDeclaration: outsideSource,
-      arguments: [{ value: points }],
+      functionDeclaration,
+      arguments: [{ value }],
       returnByValue: true,
     });
     if (reply.exceptionDetails) throw new Error("frame_changed");
-    return reply.result.value as ReturnType<typeof outside>;
+    return reply.result.value;
   } finally {
     await session.send("Runtime.releaseObject", { objectId: object.objectId });
   }
 }
+
+const fromParent = async (
+  session: CDPSession,
+  frameId: string,
+  parentId: string,
+  points: Point[],
+): Promise<ReturnType<typeof outside>> =>
+  onOwner(session, frameId, parentId, outsideSource, points);
+
+/** 부모 문서가 비밀 칸이라고 적은 화면인가. */
+const guardedOwner = async (
+  session: CDPSession,
+  { id, parent }: { id: string; parent: string },
+) =>
+  (
+    (await onOwner(session, id, parent, ownerSource)) as ReturnType<
+      typeof ownerNames
+    >
+  ).some((name) => GUARDED.test(name));
 
 function allowed(url: string, rules: SiteRules): boolean {
   try {
@@ -181,9 +240,14 @@ function allowed(url: string, rules: SiteRules): boolean {
 
 /**
  * 읽을 화면을 문서 차례(깊이 우선)로 고른다. 다른 사이트이거나 보이지 않는 화면, 최상위로 열어도 거절되는 화면(플러그인이 맡는 사이트)은 그
- * 안까지 보지 않는다.
+ * 안까지 보지 않는다. 승인한 구매의 탭에서는 비밀 칸을 담았다고 적힌 화면도 보지 않는다.
  */
-async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
+async function visibleFrames(
+  session: CDPSession,
+  top: Tree,
+  rules: SiteRules,
+  purchaseAssigned: boolean,
+) {
   const found: { tree: Tree; chain: { id: string; parent: string }[] }[] = [];
   const visit = async (
     parent: Tree,
@@ -194,6 +258,7 @@ async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
       if (!sameSite(top, tree) || !allowed(tree.frame.url, rules)) continue;
       const link = { id: tree.frame.id, parent: parent.frame.id };
       if (!(await fromParent(session, link.id, link.parent, []))) continue;
+      if (purchaseAssigned && (await guardedOwner(session, link))) continue;
       const chain = [link, ...above];
       found.push({ tree, chain });
       await visit(tree, chain);
@@ -203,9 +268,49 @@ async function visibleFrames(session: CDPSession, top: Tree, rules: SiteRules) {
   return found;
 }
 
+const secretIn = (rows: Row[]) => rows.some((row) => row.reason === "secret");
+
+/**
+ * 승인한 구매에서 합칠 화면들에 키패드가 있는가. 비밀 칸과 키, 안내가 서로 다른 화면에 있으면 화면마다의 판정이 놓치므로 모아서 본다. 요소를
+ * 만든 방법은 보지 않고, 확실하지 않으면 키패드로 본다.
+ */
+function keypadAmong(top: Row[], frames: Row[][]): boolean {
+  const keys = frames.map((rows) =>
+    rows.filter(
+      (row) =>
+        (row.kind === "button" || row.kind === "link") &&
+        /^\d?$/.test(String(row.label).trim()),
+    ),
+  );
+  return (
+    keys.flat().length >= MIN_KEYS ||
+    keys.some(
+      (each, index) =>
+        (each.length > 1 || each.some((row) => row.label !== "")) &&
+        [top, ...frames.filter((_, at) => at !== index)].some(secretIn),
+    )
+  );
+}
+
+/** 승인한 구매에서 합칠 칸이 비밀 칸이거나 이름을 알 수 없으면 사람 몫으로 바꾼다. */
+function guardField(row: Row) {
+  const { names } = row as { names?: string[] };
+  delete row.names;
+  if (!names || (row.label && !names.some((name) => GUARDED.test(name))))
+    return;
+  row.human_only = true;
+  row.reason = "secret";
+  row.effect = "locked";
+  row.value_withheld = true;
+  delete row.delegatable;
+}
+
 /**
  * 최상위 화면의 읽기 값에 끼워진 화면의 글과 요소를 더한다. 어느 화면이든 결제, 주문, 이체, 인증 신호가 있거나 읽지 못한 화면이 있으면 더하지
  * 않는다. 바깥에 이체 금액이 있고 안쪽에 확인 단추만 있는 화면을 나눠 판정하면 잠글 단추를 놓치기 때문이다. maxText 는 합친 글의 상한이다.
+ *
+ * <p>purchaseAssigned 는 Control Plane 이 승인한 구매의 탭이라고 확인한 읽기와 조작에서만 참이다. 그때는 주문서와 결제 화면도 합치고 구매로 누를 수
+ * 있는 표시(delegatable)를 남긴다. 이체, 인증, 키패드가 있으면 그때도 더하지 않는다.
  */
 export async function mergeFrames(
   session: CDPSession,
@@ -213,6 +318,7 @@ export async function mergeFrames(
   value: PageValue,
   rules: SiteRules,
   maxText: number = limits.MAX_TEXT,
+  purchaseAssigned = false,
 ): Promise<InnerFrame[]> {
   const inner: InnerFrame[] = [];
   const { mergeable } = value;
@@ -220,14 +326,20 @@ export async function mergeFrames(
   if (!mergeable || !top.childFrames?.length) return inner;
   const reads: { frame: InnerFrame; page: PageValue }[] = [];
   try {
-    for (const { tree, chain } of await visibleFrames(session, top, rules)) {
+    for (const { tree, chain } of await visibleFrames(
+      session,
+      top,
+      rules,
+      purchaseAssigned,
+    )) {
       const { id, loaderId } = tree.frame;
       const page = (await evaluateIn(
         session,
         id,
-        pageExpression({ op: "read", inner: true, maxText }),
+        pageExpression({ op: "read", inner: true, maxText, purchaseAssigned }),
       )) as PageValue;
       if (!page.mergeable) return [];
+      if (purchaseAssigned) page.elements.forEach(guardField);
       let points = page.elements.map((row) => row.at ?? null);
       for (const { id: child, parent } of chain) {
         const seen = await fromParent(session, child, parent, points);
@@ -240,14 +352,18 @@ export async function mergeFrames(
         });
         points = seen.map(({ at }) => at);
       }
-      const number = frameNumber(id, loaderId);
+      const url = frameUrl(tree);
+      const number = frameNumber(
+        id,
+        purchaseAssigned ? `${loaderId}\n${url}` : loaderId,
+      );
       // 번호가 겹치면 어느 화면의 요소인지 알 수 없다
       if (reads.some(({ frame }) => frame.number === number)) return [];
       const frame = {
         number,
         id,
         loader: loaderId,
-        url: frameUrl(tree),
+        url,
         document: page.document,
         rows: page.elements,
       };
@@ -257,6 +373,15 @@ export async function mergeFrames(
     // 읽는 사이 화면이 바뀌었다. 최상위 화면만 준다
     return [];
   }
+  if (
+    purchaseAssigned &&
+    keypadAmong(
+      value.elements,
+      reads.map(({ page }) => page.elements),
+    )
+  )
+    return [];
+  if (purchaseAssigned) value.frames = reads.map(({ frame }) => frame.number);
   let room = limits.MAX_FRAME_ELEMENTS;
   for (const { frame, page } of reads) {
     inner.push(frame);
@@ -264,9 +389,13 @@ export async function mergeFrames(
       const copy: Row = { ...row, ref: `f${frame.number}${row.ref}` };
       delete copy.at;
       for (const name of RELAXED) delete copy[name];
-      // 무엇을 골랐는지는 주지 않고 골랐는지만 알린다. 체크 칸의 checked 는 켜졌는지만 뜻해 그대로 준다
-      delete copy.selected;
-      if (copy.radio) delete copy.checked;
+      if (!purchaseAssigned) delete copy.delegatable;
+      // 무엇을 골랐는지는 주지 않고 골랐는지만 알린다. 체크 칸의 checked 는 켜졌는지만 뜻해 그대로 준다.
+      // 승인한 구매의 탭에서는 고른 결제 수단을 승인한 것과 비교하도록 비밀 칸이 아니면 알린다
+      if (!purchaseAssigned || copy.value_withheld) {
+        delete copy.selected;
+        if (copy.radio) delete copy.checked;
+      }
       // 이름이 붙은 안전 동작(검색, 수량)도 최상위 문서만 보고 정한 것이다
       if (copy.effect !== "locked") copy.effect = "write";
       return copy;

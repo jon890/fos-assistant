@@ -93,7 +93,14 @@ export async function readScreen(
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
   if (!photo) {
-    await mergeFrames(session, frameTree, value, rules, maxText);
+    await mergeFrames(
+      session,
+      frameTree,
+      value,
+      rules,
+      maxText,
+      purchaseAssigned,
+    );
     for (const row of value.elements) {
       const code = String(row.shown_code ?? "");
       if (!code || !(typedCodes.has(code) || filledValues.shown(code)))

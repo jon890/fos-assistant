@@ -40,7 +40,15 @@ const readScreen = (command, functions, parts) => {
   const { transferArea, paymentArea } = heading;
   const authSignals = functions.pageAuthentication({ parts, traits });
   const { authenticationRules, authenticationSignal } = authSignals;
-  if (!hasSecret && !authenticationSignal && !paymentArea && !transferArea)
+  // 승인한 구매에서 합치는 끼워진 화면은 비밀번호 안내가 바깥 화면에 있을 수 있어 키패드의 예외를 두지 않는다
+  const framed = purchaseAssigned && command?.inner === true;
+  if (
+    !framed &&
+    !hasSecret &&
+    !authenticationSignal &&
+    !paymentArea &&
+    !transferArea
+  )
     exemptLineKeys();
   const payment = functions.pagePayment({
     purchaseAssigned,
@@ -109,6 +117,7 @@ const readScreen = (command, functions, parts) => {
   const loginFields = functions.pageValues({
     command,
     limits,
+    purchaseAssigned,
     authentication,
     submittableAddress,
     parts,
@@ -138,8 +147,10 @@ const readScreen = (command, functions, parts) => {
   return {
     payment_screen: paymentScreen,
     ...(paymentRule ? { payment_rule: paymentRule } : {}),
-    // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다
-    mergeable: !purchaseAssigned && !authentication && !orderScreen(),
+    // 끼워진 화면과 합쳐 읽어도 되는가. frames.ts 만 보고 응답에는 넣지 않는다. 승인한 구매의 탭은 주문서와 결제 화면도 합친다
+    mergeable:
+      !authentication &&
+      (purchaseAssigned ? !paymentScreen && !transferArea : !orderScreen()),
     authentication_required: authentication,
     // 어느 규칙이 막았는지 정해 둔 코드로만 알린다. 화면 글은 넣지 않는다
     ...(authentication

@@ -933,15 +933,18 @@ export class ScreenService {
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
+            const assigned = body.purchaseAssigned === true;
+            const purchasing = delegated === true && assigned;
             const driver = untilExpired(
               playwrightDriver(
                 selected.page,
                 session,
                 selected.engine,
-                delegated === true && body.purchaseAssigned === true,
+                purchasing,
                 remaining,
                 ended,
-                body.purchaseAssigned === true ? null : siteRules,
+                // 맡긴 탭의 읽기는 구매용 판정으로 합쳤다. 구매 조작이 아니면 같은 판정으로 읽지 못하므로 합치지 않는다
+                assigned && !purchasing ? null : siteRules,
               ),
               () => ended.aborted,
               begin,

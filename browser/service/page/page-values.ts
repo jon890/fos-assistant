@@ -3,6 +3,7 @@
 export const pageValues = ({
   command,
   limits,
+  purchaseAssigned,
   authentication,
   submittableAddress,
   parts,
@@ -20,6 +21,32 @@ export const pageValues = ({
   const loginFields = [];
   // 끼워진 화면의 읽기다. 칸의 값은 주지 않고 값이 있는지만 알린다
   const inner = command?.inner === true;
+  // 승인한 구매에서 합칠 칸의 이름과 둘레의 짧은 글이다. 비밀 칸인지는 frames.ts 가 보고 응답에는 넣지 않는다
+  const namesOf = (el, row) => {
+    const { label, context, name, id, autocomplete } = fieldContext(el, row);
+    const parent = dom.parent(el);
+    const before = dom.get(el, "previousSibling");
+    const labels = [dom.previous(el), parent && dom.previous(parent)].filter(
+      (each) =>
+        each &&
+        !dom.matches(each, "input,select,textarea") &&
+        !dom.one(each, "input,select,textarea"),
+    );
+    const around = [
+      before?.nodeType === 3 && dom.content(before),
+      ...labels.map((each) => dom.text(each)),
+    ].map((each) => (each || "").trim());
+    return [
+      label,
+      dom.attr(el, "placeholder") || "",
+      dom.attr(el, "title") || "",
+      name,
+      id,
+      autocomplete,
+      ...context,
+      ...around.filter((each) => each.length <= 40),
+    ].filter(Boolean);
+  };
   if (command?.fieldValues === true || inner) {
     // 요약이 보지 못하는 끼워진 문서나 shadow DOM 에 입력 칸이 있으면 값은 주지 않는다.
     const uninspected = (root, depth) =>
@@ -69,8 +96,22 @@ export const pageValues = ({
         row.shown_code = code;
         continue;
       }
-      // 고른 값은 통신사나 성별처럼 본인 정보일 수 있다. 고른 이름과 라디오의 checked 는 frames.ts 가 응답에서 뺀다
-      if (inner && el && (row.kind === "select" || row.radio)) {
+      if (
+        inner &&
+        purchaseAssigned &&
+        el &&
+        !row.toggle &&
+        ["input", "textarea", "select", "editor"].includes(row.kind)
+      )
+        row.names = namesOf(el, row);
+      // 고른 값은 통신사나 성별처럼 본인 정보일 수 있다. 고른 이름과 라디오의 checked 는 frames.ts 가 응답에서 뺀다.
+      // 승인한 구매의 탭에서는 최상위 주문서처럼 고른 결제 수단을 알려야 승인한 것과 맞는지 비교할 수 있다
+      if (
+        inner &&
+        !purchaseAssigned &&
+        el &&
+        (row.kind === "select" || row.radio)
+      ) {
         row.value_withheld = true;
         if (row.radio ? answered(el) : el.value !== "")
           row.value_present = true;

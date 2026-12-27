@@ -30,6 +30,8 @@ type Row = {
   options?: string[];
   checked?: boolean;
   human_only?: boolean;
+  reason?: string;
+  delegatable?: boolean;
 };
 
 test("끼워진 화면의 번호는 문서가 새로 열리면 달라지고, 요소 번호를 화면과 그 안의 번호로 나눈다", () => {
@@ -86,6 +88,7 @@ test(
         text: string;
         elements: Row[];
         mergeable?: boolean;
+        frames?: number[];
       };
     const labels = async (purchaseAssigned = false) =>
       (await read(purchaseAssigned)).elements.map((row) => row.label);
@@ -390,7 +393,7 @@ test(
     );
 
     await t.test(
-      "다른 등록 도메인이거나 보이지 않거나 구매를 맡긴 탭이면 끼워진 화면을 더하지 않는다",
+      "다른 등록 도메인이거나 보이지 않으면 끼워진 화면을 더하지 않는다",
       async () => {
         const other = "https://ads.example.net/";
         await open(
@@ -398,8 +401,6 @@ test(
           { [other]: button("광고"), [INNER]: button("숨김") },
         );
         assert.deepEqual(await labels(), ["바깥"]);
-        await open(`${button("바깥")}${frame()}`, { [INNER]: button("안쪽") });
-        assert.deepEqual(await labels(), ["바깥", "안쪽"]);
         assert.deepEqual(await labels(true), ["바깥"]);
       },
     );
@@ -477,6 +478,370 @@ test(
           [50, 200],
         );
         assert.equal((await act(inside)).done, 1);
+      },
+    );
+
+    // 승인한 구매의 탭인지는 Control Plane 이 정해 purchaseAssigned 로만 알린다. 맡기지 않은 탭, 승인 전, 제출 뒤에는 모두 이 표시가 없다
+    const SHEET = `<h1>주문/결제</h1><p>상품 1개 12,000원</p>`;
+    const METHODS = `<p>결제 수단을 골라 주세요</p>
+      <label><input type="radio" name="pay" checked>신용카드</label><label><input type="radio" name="pay">간편결제</label>
+      <select aria-label="할부"><option>일시불</option><option selected>3개월</option></select>
+      ${button("쿠폰 적용")}${button("12,000원 결제하기")}<input aria-label="카드번호">`;
+    const KEYPAD = `<p>숫자를 눌러 주세요</p>${Array.from({ length: 10 }, (_, n) => button(String(n))).join("")}`;
+    const driverOf = (purchaseAssigned: boolean) =>
+      playwrightDriver(
+        page,
+        session,
+        "fosframes",
+        purchaseAssigned,
+        () => 1_500,
+        undefined,
+        rules,
+      );
+    type Shown = { url: string; document: string; elements: Row[] };
+    /** 승인한 구매의 읽기로 본 화면이다. */
+    const assignedView = async () =>
+      (await driverOf(true).read()) as unknown as Shown;
+    /** 본 화면의 요소 하나를 구매 조작으로 다룬다. 실제로 했으면 참이다. */
+    const pressed = async (
+      seen: Shown,
+      row: Row,
+      purchaseAssigned = true,
+      step: {
+        action: "click" | "type" | "select";
+        text?: string;
+        option?: string;
+      } = { action: "click" },
+      effect = "delegated",
+    ) => {
+      const target = screenRows(seen, () => true).find(
+        ({ ref }) => ref === row.ref,
+      )!;
+      const { ref, kind, label, human, state } = target;
+      try {
+        const { done } = await runAct(
+          driverOf(purchaseAssigned),
+          {
+            documentUrl: seen.url,
+            document: seen.document,
+            steps: [
+              {
+                ...step,
+                target: { ref, kind, label, human, state },
+                effect,
+                free: false,
+                allowHuman: false,
+              },
+            ],
+          },
+          rules,
+          () => false,
+          () => 1_500,
+        );
+        return done === 1;
+      } catch (error) {
+        assert.equal((error as { code?: string }).code, "page_changed");
+        return false;
+      }
+    };
+    const named = ({ elements }: { elements: Row[] }, label: string) =>
+      elements.find((row) => row.label === label)!;
+    const framed = ({ elements }: { elements: Row[] }) =>
+      elements.filter((row) => row.ref[0] === "f");
+    const PAY = "12,000원 결제하기";
+
+    await t.test(
+      "승인한 구매의 탭에서만 끼워진 결제 화면을 합쳐 읽고, 고른 결제 수단을 알리고, 결제 단추와 일반 단추를 한 번 누른다",
+      async () => {
+        await open(`${SHEET}${frame()}`, { [INNER]: METHODS });
+        const plain = await read();
+        assert.deepEqual(framed(plain), [], "승인한 구매가 아닌 탭의 요소");
+        assert.doesNotMatch(plain.text, /결제 수단을 골라/);
+        const approved = await read(true);
+        assert.match(approved.text, /상품 1개[\s\S]*결제 수단을 골라/);
+        assert.equal(approved.mergeable, undefined);
+        assert.deepEqual(
+          framed(approved).map((row) => [
+            row.label,
+            row.delegatable === true,
+            row.reason,
+            row.selected ?? row.checked,
+          ]),
+          [
+            ["신용카드", true, undefined, true],
+            ["간편결제", true, undefined, false],
+            ["할부", true, undefined, "3개월"],
+            ["쿠폰 적용", true, undefined, undefined],
+            [PAY, true, undefined, undefined],
+            ["카드번호", false, "secret", undefined],
+          ],
+        );
+        const seen = await assignedView();
+        // 승인한 구매의 표시가 없으면 앞에서 본 번호를 그대로 보내도 어느 조작으로도 누르지 않는다
+        for (const effect of ["delegated", "write", "approved"])
+          for (const label of ["쿠폰 적용", PAY])
+            assert.equal(
+              await pressed(seen, named(seen, label), false, undefined, effect),
+              false,
+            );
+        assert.deepEqual(await titles(), ["", ""]);
+        for (const label of ["쿠폰 적용", PAY])
+          assert.equal(await pressed(seen, named(seen, label)), true, label);
+        assert.deepEqual(await titles(), ["", `쿠폰 적용|${PAY}|`]);
+        assert.equal(await pressed(seen, named(seen, "간편결제")), true);
+        assert.equal(
+          await pressed(seen, named(seen, "할부"), true, {
+            action: "select",
+            option: "일시불",
+          }),
+          true,
+        );
+        const after = await read(true);
+        assert.deepEqual(
+          [
+            named(after, "신용카드").checked,
+            named(after, "간편결제").checked,
+            named(after, "할부").selected,
+          ],
+          [false, true, "일시불"],
+        );
+      },
+    );
+
+    await t.test(
+      "승인한 구매여도 다른 등록 도메인이나 https 가 아닌 화면은 합치지 않는다",
+      async () => {
+        for (const other of [
+          "https://pay.example.net/",
+          "http://auth.example.org/inner",
+        ]) {
+          await open(`${SHEET}${frame(other)}`, { [other]: METHODS });
+          const value = await read(true);
+          assert.deepEqual(framed(value), [], other);
+          assert.doesNotMatch(value.text, /결제 수단을 골라/, other);
+        }
+      },
+    );
+
+    await t.test(
+      "읽은 뒤 끼워진 화면이 새로 열리거나 다른 주소로 옮겨 가면 이름이 같은 결제 단추가 있어도 누르지 않는다",
+      async () => {
+        const next = "https://auth.example.org/next";
+        const inner = () => page.frames()[1];
+        const moves: [string, () => Promise<unknown>][] = [
+          ["같은 주소로 새로 열림", () => inner().goto(INNER)],
+          ["다른 주소로 감", () => inner().goto(next)],
+          [
+            "문서는 두고 주소만 바뀜",
+            () => inner().evaluate(() => history.pushState(null, "", "/next")),
+          ],
+          [
+            "주소의 조각만 바뀜",
+            () => inner().evaluate(() => void (location.hash = "other")),
+          ],
+        ];
+        for (const [name, move] of moves) {
+          await open(`${SHEET}${frame()}`, {
+            [INNER]: METHODS,
+            [next]: METHODS,
+          });
+          const seen = await assignedView();
+          await move();
+          for (const label of ["쿠폰 적용", PAY])
+            assert.equal(
+              await pressed(seen, named(seen, label)),
+              false,
+              `${name}: ${label}`,
+            );
+          assert.deepEqual(await titles(), ["", ""], name);
+          // 다시 읽으면 새 번호로 누른다
+          const again = await assignedView();
+          assert.equal(await pressed(again, named(again, PAY)), true, name);
+        }
+      },
+    );
+
+    await t.test(
+      "승인한 구매의 읽기는 금액 글만 있는 끼워진 화면도 번호로 알려, 옮겨 간 것을 제출 전에 안다",
+      async () => {
+        const amount = "<p>결제 금액 12,000원</p>";
+        await open(`${button(PAY)}${frame()}`, { [INNER]: amount });
+        assert.equal((await read()).frames, undefined);
+        const { frames, elements } = await read(true);
+        assert.equal(frames?.length, 1);
+        assert.deepEqual(framed({ elements }), []);
+        assert.deepEqual((await read(true)).frames, frames);
+        await page.frames()[1].goto(INNER);
+        assert.notDeepEqual((await read(true)).frames, frames);
+      },
+    );
+
+    await t.test(
+      "누르려고 찾는 사이에 끼워진 화면의 주소가 바뀌어도 누르지 않는다",
+      async () => {
+        await open(`${SHEET}${frame()}`, { [INNER]: METHODS });
+        const seen = await assignedView();
+        const driver = driverOf(true);
+        await driver.read();
+        const { ref, kind, label } = named(seen, PAY);
+        await page
+          .frames()[1]
+          .evaluate(() => history.pushState(null, "", "/next"));
+        const command = {
+          ref,
+          kind,
+          label,
+          effect: "delegated",
+          seen: { document: seen.document, state: "" as const, same: 1 },
+        };
+        assert.equal(await driver.click(command, 1_000), "changed");
+        assert.deepEqual(await titles(), ["", ""]);
+      },
+    );
+
+    await t.test(
+      "승인한 구매여도 끼워진 화면의 비밀번호, 인증번호, 카드번호, 계좌번호 칸은 값을 주지 않고 글자를 넣지 않는다",
+      async () => {
+        const field = (attributes: string, before = "") =>
+          `<div>${before}<input value="12345678" ${attributes}></div>`;
+        const cases: [string, string, string?][] = [
+          ["비밀번호 칸", field(`type="password" aria-label="로그인"`)],
+          ["카드번호", field(`aria-label="카드 번호"`)],
+          ["계좌번호", field(`aria-label="계좌번호"`)],
+          ["이름만 카드번호인 칸", field(`aria-label="번호" name="cardNo1"`)],
+          ["앞의 글이 계좌번호인 칸", field(`aria-label="숫자만"`, "계좌번호")],
+          [
+            "유효기간 고르기",
+            `<select aria-label="월" id="card-number-exp" ><option>1</option><option selected>12</option></select>`,
+          ],
+          ["이름을 알 수 없는 칸", field("")],
+          [
+            "편집기",
+            `<div contenteditable aria-label="계좌번호">12345678</div>`,
+          ],
+        ];
+        for (const [name, body] of cases) {
+          await open(`${SHEET}${frame()}`, {
+            [INNER]: `${body}<p>안내</p>${button("쿠폰 적용")}`,
+          });
+          const seen = await assignedView();
+          const [row] = framed(seen);
+          assert.ok(row, name);
+          assert.deepEqual(
+            [row.human_only, row.reason, row.delegatable, row.value],
+            [true, "secret", undefined, undefined],
+            name,
+          );
+          assert.equal(row.selected, undefined, name);
+          assert.equal((row as { names?: unknown }).names, undefined, name);
+          for (const action of ["click", "type"] as const)
+            assert.equal(
+              await pressed(seen, row, true, { action, text: "99" }),
+              false,
+              name,
+            );
+          assert.doesNotMatch(
+            (await page
+              .frames()[1]
+              .evaluate(
+                () =>
+                  document.querySelector("input,select")?.value ??
+                  document.querySelector("[contenteditable]")!.textContent,
+              )) as string,
+            /99/,
+            name,
+          );
+          assert.equal(
+            await pressed(seen, named(seen, "쿠폰 적용")),
+            true,
+            name,
+          );
+        }
+      },
+    );
+
+    await t.test(
+      "승인한 구매여도 인증, 이체, 키패드가 어느 한 화면에 있으면 끼워진 화면을 하나도 합치지 않는다",
+      async () => {
+        const second = "https://pay.example.org/";
+        const links = (from: number, to: number) =>
+          Array.from(
+            { length: to - from },
+            (_, n) => `<a href="#" onclick="return false">${from + n}</a> `,
+          ).join("");
+        const secret = `<input type="password" aria-label="비밀번호">`;
+        const cases: [string, string, Record<string, string>][] = [
+          ["안쪽 키패드", SHEET, { [INNER]: KEYPAD }],
+          ["안쪽 링크 키패드", SHEET, { [INNER]: links(0, 10) }],
+          [
+            "두 화면에 나뉜 키",
+            `${SHEET}${frame(second)}`,
+            { [INNER]: links(0, 5), [second]: links(5, 10) },
+          ],
+          [
+            "바깥의 비밀 칸과 안쪽의 키",
+            `${SHEET}${secret}`,
+            { [INNER]: links(0, 4) },
+          ],
+          [
+            "안쪽의 비밀 칸과 다른 화면의 키",
+            `${SHEET}${frame(second)}`,
+            { [INNER]: secret, [second]: links(0, 4) },
+          ],
+          [
+            "한 줄로 놓인 이름 없는 키",
+            `${SHEET}<p>비밀번호를 입력해 주세요</p>`,
+            {
+              [INNER]: `<div style="display:flex">${"<button style='width:20px;height:20px'></button>".repeat(10)}</div>`,
+            },
+          ],
+          [
+            "안쪽 인증번호",
+            SHEET,
+            { [INNER]: `<input aria-label="인증번호">${button(PAY)}` },
+          ],
+          [
+            "바깥 결제 비밀번호",
+            `<h2>결제 비밀번호 입력</h2>`,
+            { [INNER]: button("확인") },
+          ],
+          [
+            "바깥 이체",
+            `<h1>이체 확인</h1><p>50,000원</p>`,
+            { [INNER]: button("확인") },
+          ],
+          [
+            "안쪽 이체",
+            SHEET,
+            { [INNER]: `<h1>이체 확인</h1>${button("확인")}` },
+          ],
+        ];
+        for (const [name, top, inner] of cases) {
+          await open(`${top}${frame()}`, inner);
+          assert.deepEqual(framed(await assignedView()), [], name);
+          assert.deepEqual(framed(await read(true)), [], name);
+        }
+      },
+    );
+
+    await t.test(
+      "바깥 화면이 비밀 칸이라고 적은 끼워진 화면은 그 화면만 빼고 합친다",
+      async () => {
+        const second = "https://pay.example.org/";
+        const card = `<iframe title="카드번호 입력" src="${second}" style="width:200px;height:40px"></iframe>`;
+        for (const owner of [
+          card,
+          `<div><span>유효기간</span>${card.replace(/ title="[^"]*"/, "")}</div>`,
+        ]) {
+          await open(`${SHEET}${owner}${frame()}`, {
+            [INNER]: button(PAY),
+            [second]: `<input aria-label="숫자">`,
+          });
+          assert.deepEqual(
+            framed(await read(true)).map((row) => row.label),
+            [PAY],
+          );
+        }
       },
     );
   },

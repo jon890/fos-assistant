@@ -655,7 +655,7 @@ export function playwrightDriver(
   purchaseAssigned = false,
   remaining: () => number = () => STEP_TIMEOUT_MS,
   signal?: AbortSignal,
-  // 끼워진 화면을 합칠 때 따를 사이트 규칙이다. 읽기가 합치지 않은 탭(구매를 맡긴 탭)이면 null 을 줘 조작도 합치지 않는다
+  // 끼워진 화면을 합칠 때 따를 사이트 규칙이다. 읽기가 합치지 않은 화면이면 null 을 줘 조작도 합치지 않는다
   merging: SiteRules | null = null,
 ): ActDriver {
   // 마지막으로 읽은 끼워진 화면이다. 번호의 화면 부분으로 그 요소가 든 화면을 찾는다
@@ -697,7 +697,17 @@ export function playwrightDriver(
         ? read.checked
         : command.seen?.state;
     const seen = { ...command.seen, document: inner.document, same, state };
-    return { command: { ...command, ref: ref.ref, seen }, inner };
+    return {
+      command: {
+        ...command,
+        ref: ref.ref,
+        seen,
+        // 읽기와 같은 판정으로 요소를 세고, 승인한 구매면 누르기 직전에도 그 화면의 주소가 그대로인지 본다
+        inner: true,
+        ...(purchaseAssigned ? { url: inner.url } : {}),
+      },
+      inner,
+    };
   }
   // 주소가 같은 화면이 여럿이어도 선택자 엔진이 문서가 열린 시각까지 맞는 화면에서만 요소를 돌려준다
   async function rootOf(inner: InnerFrame | undefined, selector: string) {
@@ -776,7 +786,14 @@ export function playwrightDriver(
         return value;
       }
       const { frameTree } = await session.send("Page.getFrameTree");
-      frames = await mergeFrames(session, frameTree, value, merging);
+      frames = await mergeFrames(
+        session,
+        frameTree,
+        value,
+        merging,
+        undefined,
+        purchaseAssigned,
+      );
       find = typeof value.find === "string" ? value.find : "";
       return value;
     },
