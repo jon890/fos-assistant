@@ -797,6 +797,12 @@ test("앞 이미지가 남긴 동작 기록 폴더만 지우고, 폴더가 링�
   removeOldLogs(profile);
   assert.equal(existsSync(log), false);
   assert.ok(existsSync(join(outside, "keep")));
+
+  const linked = tempDir(t);
+  mkdirSync(join(outside, "log"));
+  symlinkSync(outside, join(linked, ".fos-service"));
+  removeOldLogs(linked);
+  assert.ok(existsSync(join(outside, "log")));
 });
 
 test("서비스가 끝나면 다른 자식을 끄지 않고 0.5초, 1초 뒤에 다시 띄운다", async (t) => {
