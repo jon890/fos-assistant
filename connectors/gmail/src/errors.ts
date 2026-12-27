@@ -14,7 +14,8 @@ export class GmailError extends Error {
   }
 }
 
-const DEADLINE = "deadline";
+/** 읽기 상한에 닿은 실패의 진단 까닭이다. */
+export const DEADLINE = "deadline";
 
 /** 읽기 상한에 닿아 멈췄다. 쓰기를 보내기 전에만 생기므로 아무것도 바뀌지 않았다. */
 export const deadlineError = (stage: string) =>

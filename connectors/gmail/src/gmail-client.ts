@@ -7,7 +7,7 @@ import {
   READ_LIMIT_MS,
 } from "./constants.ts";
 import { errorClass } from "../../core/runtime/mcp-errors.ts";
-import { deadlineError, GmailError } from "./errors.ts";
+import { DEADLINE, deadlineError, GmailError } from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
 import {
   clearProxyEnvironment,
@@ -157,9 +157,12 @@ export class Gmail {
     const retry = readFailure(init.method, response);
     if (retry) {
       await response.body?.cancel().catch(() => undefined);
-      // 남은 시간이 짧아 다시 보내지 못했을 수 있으므로 읽기 상한에 닿은 것으로 끝낸다.
-      if (allowedMs < timeoutMs) throw deadlineError(stage);
-      throw new GmailError(unavailable, retry, { stage, status });
+      // 남은 시간이 짧아 다시 보내지 못했을 수 있으므로 까닭에 읽기 상한을 적는다.
+      throw new GmailError(unavailable, retry, {
+        stage,
+        status,
+        reason: allowedMs < timeoutMs ? DEADLINE : undefined,
+      });
     }
     let raw: Uint8Array;
     try {

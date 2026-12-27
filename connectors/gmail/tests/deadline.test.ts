@@ -192,16 +192,25 @@ describe("도구 호출 하나의 읽기 상한", () => {
     });
     fake.routes.set(`GET ${part}`, json({}, 429, { "retry-after": "13" }));
     try {
-      await withMcp(server, (client) =>
-        expectFailure(client, "GMAIL_UNAVAILABLE", "get_message", {
+      await withMcp(server, async (client) => {
+        const { result, body } = await tool(client, "get_message", {
           message_id: "m1",
-        }),
-      );
+        });
+        expect(result.isError).toBe(true);
+        expect(body).toEqual({
+          error: {
+            code: "GMAIL_UNAVAILABLE",
+            reason: "retry_exhausted",
+            remaining_attempts: 0,
+            retry_after_seconds: 13,
+          },
+        });
+      });
       expect(calls(`GET ${part}`)).toEqual([
         { call: `GET ${part}`, timeoutMs: 12_000 },
       ]);
       expect(fake.seen("GET", part)).toHaveLength(1);
-      expect(diagnostics()).toMatchObject([DEADLINE]);
+      expect(diagnostics()).toMatchObject([{ ...DEADLINE, status: "429" }]);
     } finally {
       fake.stop();
     }
@@ -337,6 +346,27 @@ describe("파일을 자신에게 보내기의 상한", () => {
       expect(clock.now).toBe(15_000);
       expect(calls(SEND_FILE)).toHaveLength(0);
       expect(diagnostics()).toMatchObject([DEADLINE]);
+    } finally {
+      fake.stop();
+    }
+  });
+
+  test("내 주소를 읽다가 503 을 거듭 받으면 상태와 재시도 정보를 남기고 보내지 않는다", async () => {
+    const { fake, server, calls } = setup(() => 1);
+    fake.on("GET", "/gmail/profile", {}, 503);
+    try {
+      await withMcp(server, (client) =>
+        expectFailure(
+          client,
+          "GMAIL_UNAVAILABLE",
+          "send_file_to_self",
+          file,
+          true,
+        ),
+      );
+      expect(fake.seen("GET", "/gmail/profile")).toHaveLength(2);
+      expect(calls(SEND_FILE)).toHaveLength(0);
+      expect(diagnostics()).toMatchObject([{ status: "503" }]);
     } finally {
       fake.stop();
     }
