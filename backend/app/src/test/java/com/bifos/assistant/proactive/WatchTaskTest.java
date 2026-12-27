@@ -55,8 +55,8 @@ import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.MysqlCase;
@@ -78,7 +78,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -166,15 +165,6 @@ class WatchTaskTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", user.id());
-        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
     }
 
 

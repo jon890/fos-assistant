@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.tool.connector.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -10,6 +11,7 @@ import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.connector.application.port.ConnectorListing;
@@ -37,7 +39,7 @@ class McpConnectorListToolTest {
             new ConnectorListItem("calendar", "캘린더", true, Attachment.READY, null, null, "/connections/calendar"),
             new ConnectorListItem("mail", "메일", false, Attachment.STOPPED, "까닭", 3, "/connections/mail")));
 
-        McpToolResult result = tool.list(caller);
+        McpToolResult result = tool.call(caller, new NoArguments());
 
         assertThat(result.error()).isFalse();
         assertThat(result.text()).isEqualTo("""
@@ -51,18 +53,18 @@ class McpConnectorListToolTest {
     void failureTellsToGuideConnectionsScreen() {
         when(listing.list(any(), any())).thenThrow(new IllegalStateException("catalog"));
 
-        McpToolResult result = tool.list(caller());
+        McpToolResult result = tool.call(caller(), new NoArguments());
 
         assertThat(result.error()).isTrue();
         assertThat(result.text()).contains("/connections", "연결했다고 말하지 않는다", "remaining_attempts");
-        assertThat(tool.list(caller()).text()).contains("retry_exhausted");
+        assertThat(tool.call(caller(), new NoArguments()).text()).contains("retry_exhausted");
     }
 
 
     @Test
     @DisplayName("정의는 인자를 받지 않고 목록에 없는 사이트도 공식 주소로 연결을 시도하라고 안내한다")
     void definitionTakesNoArgumentsAndSaysNotToClaimConnection() {
-        McpToolDefinition definition = TestToolCatalogs.registryOf(tool).find("connector_list").orElseThrow();
+        McpToolDefinition definition = TestToolCatalogs.registryOf(tool).find(McpToolName.CONNECTOR_LIST).orElseThrow();
 
         assertThat(definition.description()).contains("link", "연결했다고 말하지 않는다", "service_connect", "공식 웹 주소",
             "사이트 연결을 부탁하면 그 서비스가 목록에 없어도 이어 간다", "연결 기록을 찾도록 안내한다",

@@ -1,12 +1,14 @@
 package com.bifos.assistant.connector.secret.infra;
 
 import com.bifos.assistant.connector.connection.application.port.ConnectorRelayProbe;
+import com.bifos.assistant.connector.connection.domain.RelayTools;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.io.IOException;
 import java.net.http.HttpTimeoutException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -27,10 +29,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class RemoteMcpProbe implements ConnectorRelayProbe {
     /** 마지막 목록을 받을 때 알리는 protocol 버전이다. 서버가 다른 버전으로 답하면 그 버전을 쓴다. */
     public static final String PROTOCOL_VERSION = "2025-06-18";
-    /** {@code relay_tools} 칸({@code TEXT})에 들어가는 바이트 수의 상한이다. */
-    static final int SNAPSHOT_MAX_BYTES = 65_535;
     private static final Duration SNAPSHOT_TIMEOUT = Duration.ofSeconds(30);
-    private static final int TOOL_PAGES = 5;
+    /** 목록을 이어 받는 쪽 수의 상한이다. */
+    public static final int TOOL_PAGES = 5;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final RemoteMcpTransport transport;
@@ -41,7 +42,9 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
      * {@value #TOOL_PAGES} 쪽까지 이어 받는다. 원격 session 이 있으면 끝에 닫는다.
      */
     @Override
-    public Optional<String> snapshot(String connectorId, ConnectorRemote remote, Map<String, String> values) {
+    public Optional<String> snapshot(ConnectorManifest manifest, Map<String, String> values) {
+        String connectorId = manifest.id();
+        ConnectorRemote remote = manifest.remoteServer();
         Optional<Map<String, String>> credentials = remote == null ? Optional.empty() : RemoteMcpTransport.credentialHeaders(remote, values);
         if (credentials.isEmpty()) {
             log.warn("connector {} relay snapshot failed: missing_values", connectorId);
@@ -63,14 +66,11 @@ public class RemoteMcpProbe implements ConnectorRelayProbe {
                 reply.body().readNBytes(RemoteMcpTransport.MESSAGE_MAX_BYTES);
             }
             JsonNode tools = tools(remote, credentials.get(), session, version);
-            ObjectNode snapshot = JSON.createObjectNode().put("v", 1);
-            snapshot.set("initialize", initialized);
-            snapshot.set("tools", tools);
-            String text = JSON.writeValueAsString(snapshot);
-            if (text.getBytes(StandardCharsets.UTF_8).length > SNAPSHOT_MAX_BYTES) {
-                throw new RemoteMcpFailure("too_large");
+            List<String> missing = RelayTools.missing(manifest, tools);
+            if (!missing.isEmpty()) {
+                log.warn("connector {} relay snapshot lacks {} declared tools: {}", connectorId, missing.size(), missing);
             }
-            return Optional.of(text);
+            return Optional.of(RelayTools.stored(manifest, initialized, tools).orElseThrow(() -> new RemoteMcpFailure("too_large")));
         } catch (RemoteMcpFailure ex) {
             log.warn("connector {} relay snapshot failed: {}", connectorId, ex.getMessage());
             return Optional.empty();

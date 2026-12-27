@@ -10,6 +10,8 @@ import { MessageList } from "./message-list";
 import { ActivityPanel } from "./activity/activity-panel";
 import { ArtifactPanel } from "./artifact/artifact-panel";
 import { Notice } from "@/components/ui/notice";
+import { SHARED_QUOTA_EXHAUSTED_MESSAGE } from "@/components/error-message";
+import { ConnectSubscription } from "./connect-subscription";
 import { ConversationNotFound } from "./conversation-not-found";
 import { RoomTopBar, useRoomChrome } from "./live-line";
 import { cn } from "cn";
@@ -17,6 +19,7 @@ import { useSideSlot } from "@/components/browser/use-side-slot";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useAssistantFace } from "./use-assistant-face";
 import { useComposerInset } from "./use-composer-inset";
+import { useRunWrites } from "./use-run-writes";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
@@ -30,7 +33,7 @@ import type { Props } from "./conversation-session-view-types";
 export function ConversationSessionView({
   notFound,
   messagesLoading,
-  turns,
+  turns: savedTurns,
   sending,
   activity,
   liveExpanded,
@@ -96,6 +99,7 @@ export function ConversationSessionView({
   jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
+  const { turns, retry: retryRunWrites } = useRunWrites(savedTurns);
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
@@ -245,6 +249,8 @@ export function ConversationSessionView({
             todos={todo.resultTodos}
             resume={resume}
             startedInChat={startedInChat}
+            setDraft={readOnly ? null : setDraft}
+            retryRunWrites={retryRunWrites}
             conversationId={conversationId}
             onOpenPlace={(messageId) => void paging.moveTo({ messageId })}
           >
@@ -319,8 +325,8 @@ export function ConversationSessionView({
               onAnswer={
                 readOnly
                   ? undefined
-                  : (text, replyMessageId) => {
-                      void answerCard(text, replyMessageId);
+                  : (text, replyMessageId, askMessageId) => {
+                      void answerCard(text, replyMessageId, askMessageId);
                     }
               }
               onReply={readOnly ? undefined : setReplyTo}
@@ -342,6 +348,9 @@ export function ConversationSessionView({
                 {error || retryError ? (
                   <Notice variant="error" className="mb-2">
                     {error ?? retryError}
+                    {error === SHARED_QUOTA_EXHAUSTED_MESSAGE ? (
+                      <ConnectSubscription />
+                    ) : null}
                   </Notice>
                 ) : null}
                 {/* 다른 창이 보낸 turn 을 보는 중이면 안내 없이 기다리는 표시만 보인다(사용자 결정 2026-12-03). */}

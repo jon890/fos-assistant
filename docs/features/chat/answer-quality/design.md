@@ -55,7 +55,7 @@
 | `hermes/docs/contract/delegation.md` | 위 "upstream 소스로 확인한 사실" |
 | `test/model-eval/answer/` | 질문 세트(`questions.json`), 명령(`run.ts`), 판정(`score.ts`)과 그 단위 테스트 |
 | 이전 공통 평가 클라이언트 | 두 평가가 함께 쓰는 Control Plane 클라이언트. `test/support/` 가 이미 있어 `support` 폴더를 하나 더 만들지 않는다 |
-| `scripts/ci/ci-paths.mjs` | `test/model-eval/` 아래의 단위 테스트를 블로그 평가와 같은 규칙(언제나 도는 unit 만)으로 둔다. 지금 규칙은 `blog` 폴더만 가리킨다 |
+| `scripts/ci/select/ci-paths.mjs` | `test/model-eval/` 아래의 단위 테스트를 블로그 평가와 같은 규칙(언제나 도는 unit 만)으로 둔다. 지금 규칙은 `blog` 폴더만 가리킨다 |
 | `docs/features/chat/answer-quality/README.md` | 지금 동작과 평가의 실행 방법, 숫자. `covers:` 에 `test/model-eval/answer/` 를 더한다 |
 | `fos-home-infra` | 기존 profile 에 `web` 값 넣기, 기본 에이전트에 `web` 켜기, 평가를 돌리는 접속 값 |
 
@@ -164,8 +164,8 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ15 | `ContextAssembler.SEARCH_INSTRUCTIONS` 의 「출처」 문장을 `### 출처` 와 `- [기관 · 문서 이름](주소)` 꼴, 주소를 글자로 쓰지 않기, 목록 안 한 번으로 바꾼다 |
-| REQ16 | `AnswerFormatInstructions.RESPONSE_INSTRUCTIONS`(모든 실행 공통)에 답 모양 규칙을 더한다. 표 구분 줄 규칙과 예시는 그대로 둔다. `ContextAssembler` 가 파일 길이 상한을 넘어 이 글을 따로 뗐다 |
+| REQ15 | `InstructionCatalog.SEARCH` 의 「출처」 문장을 `### 출처` 와 `- [기관 · 문서 이름](주소)` 꼴, 주소를 글자로 쓰지 않기, 목록 안 한 번으로 바꾼다 |
+| REQ16 | `InstructionCatalog.ANSWER_FORMAT`(모든 실행 공통)에 답 모양 규칙을 더한다. 표 구분 줄 규칙과 예시는 그대로 둔다. |
 | REQ17 | 채팅 마크다운 부품에 글 안의 줄바꿈 한 번을 `br` 로 바꾸는 작은 rehype 플러그인을 더한다. 코드 안과 블록 사이는 건드리지 않는다. 흐림 플러그인이 글자의 원문 위치로 구간을 찾으므로 그 뒤에 돈다 |
 | REQ18 | 채팅 마크다운 부품에 제목, 인용, 구분선, 굵은 글자 요소와 본문 글자 토큰을 더한다. 작업 과정 블록은 `density="compact"` 로 지금 크기와 간격을 쓴다. 출처 절은 rehype 플러그인이 최상위의 글이 「출처」 인 제목부터 다음 제목 앞까지를 `section` 하나로 감싸고 그 `section` 에 모양을 준다 |
 | REQ19 | `MermaidBlock` 과 `mermaidRenderId` 를 공용 자리에 두고 채팅 마크다운 부품이 쓴다. remark 플러그인이 닫는 줄이 없는 코드 블록에 `data-open` 을 달고, 채팅 부품은 `streaming` 이면서 그 표시가 있으면 코드로 둔다. 부품 묶음은 `density` 와 `streaming` 으로 고정해 흐르는 동안 그림이 다시 붙지 않게 한다 |
@@ -175,7 +175,7 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 | 자리 | 맡는 것 |
 | --- | --- |
-| `context/application/AnswerFormatInstructions` | 「답변 형식」 절 글 |
+| `InstructionCatalog.ANSWER_FORMAT` | 「답변 형식」 절의 선언. 글은 DB |
 | `context/application/ContextAssembler` | 「최신 정보와 출처」 절 글과 범위마다 절을 잇는 순서 |
 | `web/packages/shared/src/components/ui/mermaid-block.tsx`, `web/packages/shared/src/lib/mermaid.ts` | Mermaid 그리기와 id 만들기 |
 | `web/packages/shared/src/components/chat/markdown.tsx` | 채팅 마크다운 부품, 플러그인 순서 |
@@ -210,8 +210,8 @@ Hermes 내장 위임(`delegate_task`)의 자식은 부모의 `instructions` 를 
 
 | 스펙 결정 | 지침과 검증 |
 | --- | --- |
-| DECISION35 | `ContextAssembler.SEARCH_INSTRUCTIONS`에 국내 출처와 진료기관 안내를 더한다. `ContextAssemblerTest`에서 대화 실행에만 지침이 들어가는지 확인한다 |
-| DECISION36 | `AnswerFormatInstructions.RESPONSE_INSTRUCTIONS`에 본문을 끝맺는 행동을 더한다. 출처가 있으면 그 목록 앞에 행동을 적는다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
+| DECISION35 | `InstructionCatalog.SEARCH`에 국내 출처와 진료기관 안내를 더한다. `ContextAssemblerTest`에서 대화 실행에만 지침이 들어가는지 확인한다 |
+| DECISION36 | `InstructionCatalog.ANSWER_FORMAT`에 본문을 끝맺는 행동을 더한다. 출처가 있으면 그 목록 앞에 행동을 적는다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
 | DECISION37 | 같은 답변 형식 절에 전후 값과 변화량, 종가와 등락률의 우선순위를 더한다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
 | DECISION38, DECISION39 | 같은 답변 형식 절에 계획 답의 서로 다른 안과 「항목 \| 금액 \| 근거」 표, 조건 확인 줄, 마감 주제의 날짜 순 할 일과 뉴스 답의 「다음에 볼 일정」 을 더한다. `ContextAssemblerTest`에서 모든 실행 범위에 들어가는지 확인한다 |
 | DECISION40 | `ContextAssembler.FACTS_HEADER`에 계획과 세금 답이 요약의 사실을 먼저 반영하고 반영한 사실을 밝힌다는 글을 더한다. 요약 구역이 있을 때만 든다 |

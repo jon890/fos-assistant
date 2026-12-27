@@ -107,11 +107,13 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
      * @param userProfile 사용자 프로필의 준비. 없으면 켜진 빈 프로필로 돈다
      * @param syntheticStore 합성 판매처 자료의 이름. 합성 주문 기대와 함께 적는다
      * @param taskKnowledge 문항 앞에 만들 개인 요령. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
+     * @param memories 문항 앞에 만들 기억. 만든 것은 문항 끝에 지운다. 없으면 빈 목록이다
      */
-    public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore) {
+    public record EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge, String syntheticStore,
+        List<EvalMemorySetup> memories) {
 
         public EvalSetup(EvalProfileSetup userProfile, List<EvalTaskKnowledgeSetup> taskKnowledge) {
-            this(userProfile, taskKnowledge, null);
+            this(userProfile, taskKnowledge, null, null);
         }
 
 
@@ -120,6 +122,7 @@ public record EvalBundle(String id, String title, Integer timeoutMinutes, PassRu
 
         public EvalSetup {
             taskKnowledge = taskKnowledge == null ? List.of() : List.copyOf(taskKnowledge);
+            memories = memories == null ? List.of() : List.copyOf(memories);
         }
 
 

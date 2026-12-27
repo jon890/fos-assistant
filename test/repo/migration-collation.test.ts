@@ -3,10 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-const MIGRATION_DIR = join(
-  import.meta.dirname,
+/** 비서 DB 와 평가 DB 의 마이그레이션 폴더다. */
+const MIGRATION_DIRS = [
   "../../backend/core/src/main/resources/db/migration",
-);
+  "../../backend/quality/src/main/resources/db/eval-migration",
+].map((path) => join(import.meta.dirname, path));
 
 /**
  * 이 번호까지의 파일은 검사하지 않는다. 이미 적용돼 고칠 수 없고, 그 표들의 정렬 규칙은 V58 부터 V65 까지가 맞췄다.
@@ -63,13 +64,16 @@ test("정렬 규칙을 적지 않은 CREATE TABLE 은 표 이름으로 잡힌다
 
 test(`V${LAST_UNCHECKED_VERSION} 뒤의 마이그레이션은 CREATE TABLE 에 문자 집합과 정렬 규칙을 적는다`, () => {
   const violations: string[] = [];
-  for (const name of readdirSync(MIGRATION_DIR)) {
+  const files = MIGRATION_DIRS.flatMap((directory) =>
+    readdirSync(directory).map((name) => ({ directory, name })),
+  );
+  for (const { directory, name } of files) {
     const version = Number(/^V(\d+)__.*\.sql$/.exec(name)?.[1]);
     if (!(version > LAST_UNCHECKED_VERSION)) {
       continue;
     }
     for (const table of tablesWithoutCollation(
-      readFileSync(join(MIGRATION_DIR, name), "utf8"),
+      readFileSync(join(directory, name), "utf8"),
     )) {
       violations.push(`${name}: ${table}`);
     }

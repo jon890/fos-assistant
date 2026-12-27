@@ -75,8 +75,8 @@ public class WorkPlanDrafts {
         WorkOrigin kind = works.kindOf(origin);
         if (kind != WorkOrigin.WORK) {
             return WorkCreated.refused(Refusal.NOT_ALLOWED, kind == WorkOrigin.INSIDE_SUBTASK
-                ? "하위 작업 안에서는 계획 없이 맡은 일을 한다. preview 를 쓰지 않는다"
-                : "여기서는 계획 카드를 보일 수 없다. 사람이 없는 실행은 preview 없이 바로 맡긴다");
+                ? "하위 작업 안에서는 계획 없이 맡은 일을 한다. 나눠 맡길 것이 있으면 agent_delegate 로 하나씩 맡긴다"
+                : "여기서는 계획 카드를 보일 수 없다. agent_delegate 로 하나씩 맡긴다");
         }
         Optional<DelegatedSubtask> existing = subtasks.findByCreateKey(createKey + ":0");
         if (existing.isPresent()) {

@@ -43,8 +43,7 @@ import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.infra.BriefingItems;
-import com.bifos.assistant.task.infra.TaskRepository;
-import org.junit.jupiter.api.AfterEach;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,7 +129,6 @@ class WakeWriteBoundaryContractTest {
     private String root;
     private Conversation conversation;
     private ProactiveCheck check;
-    private Agent primary;
 
 
     @BeforeEach
@@ -149,28 +147,6 @@ class WakeWriteBoundaryContractTest {
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "wakedemo", Instant.now());
         binding.ready(Instant.now());
         bindings.save(binding);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM task WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", owner.id());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
-        if (primary != null) {
-            agents.deleteById(primary.id());
-        }
-        users.deleteById(owner.id());
     }
 
 
@@ -215,7 +191,7 @@ class WakeWriteBoundaryContractTest {
     void briefingTreeDeniesConnectorWrites() throws Exception {
         // 예약 작업은 요청자의 기본 비서로 돈다.
         String primaryCode = "wake-chief-" + UUID.randomUUID().toString().substring(0, 8);
-        primary = primaries.make(owner, agents.save(Agent.of(primaryCode, "기본 비서", primaryCode, "http://runtime.test/p/" + primaryCode,
+        Agent primary = primaries.make(owner, agents.save(Agent.of(primaryCode, "기본 비서", primaryCode, "http://runtime.test/p/" + primaryCode,
             CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id())));
         Task briefing = Task.briefing(owner.id(), agent.id(), "아침 브리핑");
         briefing.edit(agent.id(), "아침 브리핑", "일정이 있으면 바로 메모에 적어 줘", briefing.conversationMode(), briefing.notifyPolicy());

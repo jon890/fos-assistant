@@ -38,8 +38,23 @@ public interface BrowserScreenLink {
     String UNGUARDED = "unguarded";
 
 
-    /** 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다. */
-    record Target(String containerId, URI cdp) {
+    /**
+     * 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다.
+     *
+     * @param conversationId 이 요청을 시킨 대화의 번호. 서버가 아는 값으로만 채운다. 브라우저 서비스가 받은 파일을 그 대화의 것으로 적는다. 모르면 null 이고
+     * 그때 받은 파일은 어느 대화에도 저장하지 못한다
+     */
+    record Target(String containerId, URI cdp, Long conversationId) {
+
+        public Target(String containerId, URI cdp) {
+            this(containerId, cdp, null);
+        }
+
+
+        /** 같은 컨테이너를 그 대화의 일로 부른다. */
+        public Target of(Long conversation) {
+            return new Target(containerId, cdp, conversation);
+        }
     }
 
     /**
@@ -175,18 +190,11 @@ public interface BrowserScreenLink {
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
-     * @param wide 읽기만 하는 범위의 넓힌 누르기인가. {@code free} 와 함께 보낸다. 서비스는 그 요소가 승인 없이 눌러도 되는 요소가 아니어도 넓힌 누르기 종류가
-     * 그대로면 누른다. 이 칸을 모르는 옛 서비스는 받지 않는다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide, String effect) {
-
-        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, boolean wide) {
-            this(action, target, text, option, href, free, allowHuman, wide, null);
-        }
-
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
-            this(action, target, text, option, href, free, allowHuman, false);
+            this(action, target, text, option, href, free, allowHuman, null);
         }
     }
 

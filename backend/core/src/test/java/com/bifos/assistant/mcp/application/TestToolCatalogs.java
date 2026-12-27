@@ -4,11 +4,15 @@ import com.bifos.assistant.mcp.tool.delegate.application.McpAgentListTool;
 import com.bifos.assistant.mcp.tool.delegate.application.McpAskAnswerTool;
 import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
 import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateTools;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
+import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
 import com.bifos.assistant.mcp.tool.artifact.application.McpArtifactTool;
 import com.bifos.assistant.mcp.tool.followup.application.McpFollowUpTools;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryReadTool;
+import com.bifos.assistant.mcp.tool.memory.application.service.McpMemorySearchTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
-import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
+import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeArchiveTool;
+import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeWriteTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
 import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
@@ -37,13 +41,24 @@ import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeRead;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.McpTaskKnowledgeWrites;
-import com.bifos.assistant.mcp.tool.userprofile.application.McpUserProfileTools;
+import com.bifos.assistant.mcp.tool.userprofile.application.service.McpUserProfileReadTool;
+import com.bifos.assistant.mcp.tool.userprofile.application.service.McpUserProfileUpdateTool;
+import com.bifos.assistant.mcp.tool.userprofile.application.support.UserProfileReplies;
 import com.bifos.assistant.mcp.tool.report.application.McpReportTool;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeListTool;
+import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeReadTool;
+import com.bifos.assistant.mcp.tool.worktree.application.support.WorkTreeCalls;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.time.Duration;
+import java.util.Set;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,38 +86,109 @@ public final class TestToolCatalogs {
     /**
      * 실제 도구의 정의를 가진 등록부다. 도구가 쓰는 서비스는 비워 두어 부르면 실패한다.
      *
-     * @param stubs 부른 것을 확인할 가짜 도구. 같은 클래스의 도구 자리에 들어간다
+     * @param stubs 부른 것을 확인할 가짜 도구. 같은 클래스의 도구 자리에 들어간다. {@link McpTool} 이면 정의는 실제 도구가 답하고 호출만 받는다
      */
     public static McpToolRegistry registry(Object... stubs) {
         return registry(LiveProperties.fixed(DelegationProperties.class, SETTINGS), stubs);
     }
 
 
-    private static McpToolRegistry registry(LiveProperties<DelegationProperties> properties, Object... stubs) {
-        List<Object> tools = new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
-            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileTools(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null, null, null), new McpKnowledgeTools(null, null, null, null),
+    /** 인터페이스로 옮긴 도구를 모두 빼고 그 옛 선언을 넣은 등록부다. */
+    static McpToolRegistry registryBefore(Object moved) {
+        List<Object> tools = tools(LiveProperties.fixed(DelegationProperties.class, SETTINGS));
+        tools.removeIf(McpTool.class::isInstance);
+        tools.add(moved);
+        return registryOf(tools.toArray());
+    }
+
+
+    private static List<Object> tools(LiveProperties<DelegationProperties> properties) {
+        return new ArrayList<>(List.of(new McpConnectorListTool(mock(ConnectorListing.class)), new McpMemoryKindsTool(null, null),
+            new McpMemoryForgetTool(null, null, null, null), new McpUserProfileReadTool(null, new UserProfileReplies()), new McpUserProfileUpdateTool(null, null, new UserProfileReplies()), new McpAccountListTool(null), new McpAccountSaveTool(null, null), new McpMemoryRemember(null, null, null, null), new McpMemoryReadTool(null, null, null), new McpMemorySearchTool(null, null, null), new McpKnowledgeWriteTool(null, null, null, null), new McpKnowledgeArchiveTool(null, null, null),
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, null, null, null, null, null, null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
-            new McpConversationTools(null, null, null), new McpWorkTreeTools(null), new McpFileSpacePut(null, null, null),
-            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null),
+            new McpConversationTools(null, null, null), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpFileSpacePut(null, null, null),
+            new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null, null),
             new McpMediaObservationTools(null, null, null, null, null), new McpContentDraftTools(null, null, null, null, null),
             new McpContentDraftSnapshots(null, null, null, null), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties)));
+    }
+
+
+    private static McpToolRegistry registry(LiveProperties<DelegationProperties> properties, Object... stubs) {
+        List<Object> tools = tools(properties);
         for (Object stub : stubs) {
-            tools.replaceAll(tool -> tool.getClass().isInstance(stub) ? stub : tool);
+            tools.replaceAll(tool -> !tool.getClass().isInstance(stub) ? tool : tool instanceof McpTool<?> real ? new Stubbed<>(real, stub) : stub);
         }
         return registryOf(tools.toArray());
     }
 
 
-    /** 준 bean 만 훑어 시작을 마친 등록부다. */
+    /** 준 도구만으로 시작을 마친 등록부다. */
     public static McpToolRegistry registryOf(Object... tools) {
+        List<McpTool<?>> implemented = new ArrayList<>();
         var beans = new StaticListableBeanFactory();
         for (int i = 0; i < tools.length; i++) {
-            beans.addBean("tool" + i, tools[i]);
+            if (tools[i] instanceof McpTool<?> tool) {
+                implemented.add(tool);
+            } else {
+                beans.addBean("tool" + i, tools[i]);
+            }
         }
-        var registry = new McpToolRegistry(beans);
+        var registry = new McpToolRegistry(implemented, beans);
         registry.afterSingletonsInstantiated();
         return registry;
+    }
+
+
+    /** 정의는 실제 도구가 답하고 호출은 가짜가 받는다. */
+    private record Stubbed<A extends Record>(McpTool<A> real, McpTool<A> stub) implements McpTool<A> {
+
+        @SuppressWarnings("unchecked")
+        Stubbed(McpTool<A> real, Object stub) {
+            this(real, (McpTool<A>)stub);
+        }
+
+
+        @Override
+        public McpToolName name() {
+            return real.name();
+        }
+
+
+        @Override
+        public int order() {
+            return real.order();
+        }
+
+
+        @Override
+        public String lead() {
+            return real.lead();
+        }
+
+
+        @Override
+        public Set<McpToolRule> rules() {
+            return real.rules();
+        }
+
+
+        @Override
+        public Class<A> arguments() {
+            return real.arguments();
+        }
+
+
+        @Override
+        public ToolVariant variant() {
+            return real.variant();
+        }
+
+
+        @Override
+        public McpToolResult call(McpCaller caller, A arguments) {
+            return stub.call(caller, arguments);
+        }
     }
 
 

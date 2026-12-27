@@ -10,7 +10,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.crypto.domain.entity.UserDataKey;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
-import com.bifos.assistant.crypto.infra.UserDataKeyRepository;
+import com.bifos.assistant.crypto.infra.repository.UserDataKeyRepository;
 import com.bifos.assistant.shared.purge.UserPurgeKeys;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

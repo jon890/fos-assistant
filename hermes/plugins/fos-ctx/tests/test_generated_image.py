@@ -309,6 +309,19 @@ class PublishTest(GeneratedImageFixture):
 
         self.assertNotIn("found_links", json.loads(self.uploads[0]["parts"]["meta"]))
 
+    def test_other_candidate_adds_one_line_to_the_result(self):
+        """대표 사진이 아닌 후보를 쓴 그림은 결과 글 끝에 한 줄이 붙는다. 결과는 여전히 JSON 이다(스펙 tool-fallback REQ5)."""
+        sources = sys.modules[self.plugin.__name__ + ".image_source"]
+        saved = sys.modules[self.plugin.__name__ + ".generated_image"].SAVED_MESSAGE
+        sources._remember(base.VECTOR_SESSION, "call_1", [], LINKS, (), ["json-ld"])
+
+        noted = json.loads(self.transform(self.result(self.image())))
+        plain = json.loads(self.transform(self.result(self.image()), call="call_2"))
+
+        self.assertEqual(noted["message"],
+                         saved + " 페이지의 대표 사진을 쓰지 못해 다른 사진(상품 정보의 사진)을 썼다. 답에 한 줄 알린다.")
+        self.assertEqual(plain["message"], saved)
+
     def test_upload_without_links_has_no_source_links(self):
         """링크가 없는 그림은 `source_links` 없이 지금 일곱 줄 서명으로 올린다."""
         self.transform(self.result(self.image()), prompt="제목: 수채화 고양이\n" + PROMPT)
