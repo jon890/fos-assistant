@@ -658,7 +658,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = order.totalUnread() ? choice.compareItems(order.orderTotalKrw()) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
+        var compared = order.totalUnread() ? choice.compareItems(order.orderTotalKrw(), order.chargeKrw()) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {

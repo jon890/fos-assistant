@@ -264,7 +264,7 @@ public class McpToolCatalog {
             Map.entry("matchedOptions", Map.of("type", "array", "maxItems", OPTIONS_MAX, "items", Map.of("type", "string", "maxLength", 401))), Map.entry("quantity", number),
             Map.entry("card", text), Map.entry("destination", text), Map.entry("pointsKrw", number), Map.entry("orderTotalKrw", number),
             Map.entry("chargeKrw", number), Map.entry("humanConfirms", Map.of("type", "boolean")),
-            Map.entry("totalUnread", Map.of("type", "boolean", "description", "주문 합계를 읽지 못했으면 true. orderTotalKrw와 chargeKrw에 배송비를 뺀 상품 금액을 적는다")));
+            Map.entry("totalUnread", Map.of("type", "boolean", "description", "주문 합계를 읽지 못했으면 true. orderTotalKrw는 배송비를 뺀 상품 금액, chargeKrw는 거기서 적용된 포인트를 뺀 금액이다")));
         var schema = new LinkedHashMap<String, Object>();
         ((Map<?, ?>)tool.get("inputSchema")).forEach((key, value) -> schema.put(key.toString(), value));
         var properties = new LinkedHashMap<String, Object>();

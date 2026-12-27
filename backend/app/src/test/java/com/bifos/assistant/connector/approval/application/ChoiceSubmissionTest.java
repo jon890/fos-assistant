@@ -729,6 +729,25 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "실제 금액={0}")
+    @ValueSource(longs = {18900, 21900})
+    @DisplayName("주문 합계를 모르고 누른 구매의 실제 금액이 승인한 금액보다 크면 완료로 닫고 실제 금액과 차이를 함께 알리게 한다. 크지 않으면 덧붙이지 않는다")
+    void tellsActualAmountAboveApproval(long paid) {
+        choose(0);
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        clock.advance(Duration.ofMinutes(1));
+        judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"matchedSite\": null, \"reason\": \"테스트 판정\"}");
+        String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(
+            new PaymentOrderReport.Line("컵", paid, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL")), true, true));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
+        assertThat(reply).contains("결제 완료로 닫았다");
+        String over = "실제 금액은 21,900원으로, 승인한 18,900원보다 3,000원 많다";
+        assertThat(reply.contains(over)).isEqualTo(paid > 18900);
+        assertThat(paymentFact().contains(over)).as("이어 가는 비서가 읽는 글").isEqualTo(paid > 18900);
+    }
+
+
     @ParameterizedTest(name = "새로 열린 탭={0}")
     @NullSource
     @ValueSource(strings = "SHEET")

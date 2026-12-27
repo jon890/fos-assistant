@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /** 주문서와 선택은 모델이 비교한다. 서버가 보고받은 조건과 시도를 먼저 기록한 호출만 주문을 전송한다. */
 public interface PurchaseSubmissions {
-    /** @param totalUnread 주문 합계를 읽지 못했는가. 참이면 두 금액은 배송비를 뺀 상품 금액이다 */
+    /** @param totalUnread 주문 합계를 읽지 못했는가. 참이면 합계는 배송비를 뺀 상품 금액이고 청구액은 거기서 포인트를 뺀 금액이다 */
     record Order(UUID offerId, long revision, String product, String store, List<String> options, List<String> matchedOptions, int quantity,
         long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean humanConfirms, boolean totalUnread) {
         /** 주문 합계를 읽은 주문이다. */

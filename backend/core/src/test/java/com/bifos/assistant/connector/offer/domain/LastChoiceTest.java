@@ -329,19 +329,36 @@ class LastChoiceTest {
 
 
     @Test
-    @DisplayName("주문 합계가 없는 화면에서는 배송비를 뺀 상품 금액끼리 비교하고, 오르면 읽은 배송비를 더한 금액으로 한 번만 다시 묻는다")
+    @DisplayName("주문 합계가 없는 화면에서는 승인한 금액에서 배송비를 뺀 값과 비교하고, 오르면 읽은 배송비를 더한 금액으로 한 번만 다시 묻는다")
     void comparesItemsWithoutTotal() {
-        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        var chosen = ready().choose(LISTING, item(0, CARD.id()), "BUY", NOW);
         long shipping = chosen.terms().shippingKrw();
-        long items = chosen.terms().orderSubtotalKrw();
-        assertThat(chosen.compareItems(items)).isSameAs(chosen);
+        long approved = chosen.price().orderTotalKrw() - shipping;
+        assertThat(chosen.compareItems(approved, approved)).isSameAs(chosen);
+        assertThat(chosen.compareItems(approved - 1, approved - 1)).as("내린 금액은 묻지 않는다").isSameAs(chosen);
 
-        var raised = chosen.compareItems(items + 1000);
+        long undiscounted = chosen.terms().orderSubtotalKrw();
+        assertThat(undiscounted).isGreaterThan(approved);
+        var raised = chosen.compareItems(undiscounted, undiscounted);
         assertThat(raised.change().pending()).isTrue();
-        assertThat(raised.change().after()).isEqualTo(new Price(items + 1000 + shipping, items + 1000 + shipping - 2000));
+        assertThat(raised.change().after()).isEqualTo(new Price(undiscounted + shipping, undiscounted + shipping));
+        assertThatThrownBy(() -> raised.compareItems(approved, approved)).as("답을 기다리는 동안").isInstanceOf(IllegalArgumentException.class);
         var accepted = raised.confirm(true, NOW);
-        assertThat(accepted.compareItems(items + 1000)).isSameAs(accepted);
-        assertThat(accepted.compareItems(items + 1001).change().pending()).isTrue();
+        assertThat(accepted.compareItems(undiscounted, undiscounted)).isSameAs(accepted);
+        assertThat(accepted.compareItems(undiscounted + 1, undiscounted + 1).change().pending()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("포인트를 쓰기로 한 승인은 주문 합계가 없는 화면에서도 청구액을 함께 비교해, 포인트가 적용되지 않았으면 다시 묻는다")
+    void comparesChargeWithoutTotal() {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        long approved = chosen.price().orderTotalKrw() - chosen.terms().shippingKrw();
+        assertThat(chosen.compareItems(approved, approved - 2000)).isSameAs(chosen);
+
+        var unapplied = chosen.compareItems(approved, approved);
+        assertThat(unapplied.change().pending()).isTrue();
+        assertThat(unapplied.change().after()).isEqualTo(new Price(chosen.price().orderTotalKrw(), chosen.price().orderTotalKrw()));
     }
 
 

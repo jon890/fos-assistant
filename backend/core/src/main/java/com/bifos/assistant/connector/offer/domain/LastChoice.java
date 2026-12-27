@@ -1039,7 +1039,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /** 주문 합계나 청구액이 승인한 금액보다 1원이라도 오르면 늘 사람의 확인을 기다린다. 내린 금액은 알리기만 하고 기준으로 삼지 않는다. 가격을 보고하는 쪽은 사람의 입력 API와 분리한다. */
     public LastChoice compare(Price observed) {
-        require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
+        requireComparable();
         if (current().equals(observed)) {
             return this;
         }
@@ -1049,17 +1049,23 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
     /**
-     * 주문 합계를 읽지 못한 화면에서 누를 때의 비교다. 읽은 상품 금액이 승인한 금액의 상품 몫보다 오르면 사람의 확인을 기다린다. 물을 금액은 읽은 상품 금액에 승인할 때 읽은
-     * 배송비를 더한 것이다. 오르지 않았으면 승인한 금액을 그대로 둔다.
+     * 주문 합계를 읽지 못한 화면에서 누를 때의 비교다. 기준은 승인한 금액에서 승인할 때 읽은 배송비를 뺀 값 하나다. 읽은 금액에 그 배송비를 더해 합계와 청구액을 모두
+     * 비교하고, 하나라도 오르면 그 금액으로 사람의 확인을 기다린다. 오르지 않았으면 승인한 금액을 그대로 둔다.
+     *
+     * @param itemsKrw 화면에서 읽은, 배송비를 뺀 상품 금액
+     * @param chargeKrw 거기서 화면에 적용된 포인트를 뺀 금액
      */
-    public LastChoice compareItems(long itemsKrw) {
+    public LastChoice compareItems(long itemsKrw, long chargeKrw) {
+        requireComparable();
         long shipping = Objects.requireNonNullElse(terms.shippingKrw(), 0L);
-        long approved = Math.max(price.orderTotalKrw() - shipping, Objects.requireNonNullElse(terms.orderSubtotalKrw(), 0L));
-        if (itemsKrw <= approved) {
-            return this;
-        }
-        long total = Math.addExact(itemsKrw, shipping);
-        return compare(new Price(total, total - (price.orderTotalKrw() - price.chargeKrw())));
+        var observed = new Price(Math.addExact(itemsKrw, shipping), Math.addExact(chargeKrw, shipping));
+        return raised(observed) ? compare(observed) : this;
+    }
+
+
+    /** 구매를 맡긴 선택이고, 답을 기다리거나 거절한 금액이 없는가. */
+    private void requireComparable() {
+        require("BUY".equals(intent) && (change == null || !change.pending() && !change.declined()));
     }
 
 

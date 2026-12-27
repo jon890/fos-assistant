@@ -18,7 +18,7 @@ public record ChoicePayment(List<Attempt> attempts) {
     /**
      * @param unpaid 이 시도가 결제되지 않은 것을 내역에서 확인했는가. 내역을 새로 읽거나 이번 주문일 수 있는 줄이 나오면 거짓으로 되돌린다
      * @param viewedAt 새로 고르는 동안 사람이 이 시도의 결제 화면을 마지막으로 연 때. 열지 않았으면 null 이다
-     * @param totalUnread 주문 합계를 읽지 못하고 보냈는가. 참이면 두 금액은 상품 금액이라 내역의 금액과 비교하지 않는다. 이 칸이 없던 기록은 거짓이다
+     * @param totalUnread 주문 합계를 읽지 못하고 보냈는가. 참이면 두 금액에 배송비가 빠져 있어 내역의 금액과 비교하지 않는다. 이 칸이 없던 기록은 거짓이다
      */
     public record Attempt(UUID id, UUID offerId, long revision, Instant sentAt, String product, String store, List<String> options,
         int quantity, long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean unpaid, Instant viewedAt, Boolean totalUnread) {
