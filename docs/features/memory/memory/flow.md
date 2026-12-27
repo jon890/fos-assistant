@@ -346,7 +346,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 도구 계약(Memory)
 
-인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 `backend/core/src/main/resources/mcp/tools/memory_remember.md`, 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
+인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 DB 의 지시문 `tool-memory-remember`(처음 글은 `instructions/changes/tool-memory-remember/1.md`), 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
 
 - **저장 결과.** `memory_remember` 와 `knowledge_write` 의 글로 된 결과는 첫 줄이 `saved=true status=created memory_id=<번호>` 꼴이고 둘째 줄부터 할 일을 적는다. `memory_set_kinds` 도 같다. 문서에 종류가 있으면 첫 줄에 `kinds=career,resume` 처럼 key 를 적는다
   - 상태의 목록은 `MemorySaveStatus` 가, 상태마다의 뜻은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "저장 결과" 가 갖는다. 결과 enum 마다의 짝은 두 도구의 `statusOf` 가 정한다
