@@ -125,7 +125,7 @@ class ContinuedBrowserWorkTest {
             .costMode(CostMode.SUBSCRIPTION)
             .status(ExecutionStatus.RUNNING)
             .startedAt(now)
-            .browserWorkKey(origin.browserWork())
+            .browserWorkKey(AgentExecution.browserWork(origin))
             .build());
     }
 

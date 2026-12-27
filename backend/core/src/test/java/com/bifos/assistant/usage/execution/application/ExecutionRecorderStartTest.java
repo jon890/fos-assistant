@@ -141,12 +141,12 @@ class ExecutionRecorderStartTest {
     void continuationKeepsFirstBrowserWork() {
         stored(ROOT, AgentExecution.builder().build());
         AgentExecution first = recorder.start(MEMBER, CONVERSATION, agent, null, null, CONTEXT.continuingBrowserOf(ROOT));
-        assertThat(first.browserWork()).isEqualTo("turn:" + ROOT);
+        assertThat(AgentExecution.browserWork(first)).isEqualTo("turn:" + ROOT);
         when(executions.findById(SAVED)).thenReturn(Optional.of(first));
 
         AgentExecution second = recorder.start(MEMBER, CONVERSATION, agent, null, null, CONTEXT.continuingBrowserOf(SAVED));
 
-        assertThat(second.browserWork()).isEqualTo("turn:" + ROOT);
+        assertThat(AgentExecution.browserWork(second)).isEqualTo("turn:" + ROOT);
     }
 
 
@@ -154,11 +154,11 @@ class ExecutionRecorderStartTest {
     @DisplayName("이어 가는 답이 맡긴 실행은 같은 브라우저를 쓰고, 새 답이 맡긴 실행은 자기 답의 브라우저를 쓴다")
     void childFollowsParentBrowserWork() {
         stored(PARENT, AgentExecution.builder().browserWorkKey("turn:3").build());
-        assertThat(recorder.start(MEMBER, CONVERSATION, agent, PARENT, PARENT, CONTEXT).browserWork()).isEqualTo("turn:3");
+        assertThat(AgentExecution.browserWork(recorder.start(MEMBER, CONVERSATION, agent, PARENT, PARENT, CONTEXT))).isEqualTo("turn:3");
 
         stored(PARENT, AgentExecution.builder().build());
         AgentExecution child = recorder.start(MEMBER, CONVERSATION, agent, PARENT, PARENT, CONTEXT);
-        assertThat(child.browserWork()).isEqualTo("turn:" + PARENT);
+        assertThat(AgentExecution.browserWork(child)).isEqualTo("turn:" + PARENT);
         assertThat(child.browserWorkKey()).as("이어받지 않은 일은 적지 않는다").isNull();
     }
 
@@ -172,8 +172,8 @@ class ExecutionRecorderStartTest {
 
         AgentExecution continued = recorder.start(MEMBER, CONVERSATION, agent, null, null, CONTEXT.continuingBrowserOf(ROOT));
 
-        assertThat(inSubtask.browserWork()).isEqualTo("subtask:" + SUBTASK);
-        assertThat(continued.browserWork()).isEqualTo("turn:" + SAVED);
+        assertThat(AgentExecution.browserWork(inSubtask)).isEqualTo("subtask:" + SUBTASK);
+        assertThat(AgentExecution.browserWork(continued)).isEqualTo("turn:" + SAVED);
     }
 
 
