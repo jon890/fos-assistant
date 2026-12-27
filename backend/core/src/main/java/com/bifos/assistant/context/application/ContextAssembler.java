@@ -139,7 +139,7 @@ public class ContextAssembler implements OmittedMemories {
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();
         }
-        return context.withInstructions(instructions).withInstructionSet(shared.instructionSetRef());
+        return context.withInstructions(instructions).withInstructionSet(shared.set());
     }
 
 

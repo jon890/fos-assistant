@@ -1,6 +1,7 @@
 package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.domain.UnattendedInstructions;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -22,7 +23,7 @@ public class InstructionHeadings {
         keys.put(headingOf(ContextAssembler.USER_HEADER), "USER_MEMORY");
         keys.put(headingOf(ContextAssembler.FACTS_HEADER), "MEMORY_SUMMARY");
         keys.put(headingOf(ContextAssembler.INDEX_HEADER), "MEMORY_INDEX");
-        keys.put(headingOf(PlanPreviewInstructions.SECTION), "PLAN_PREVIEW");
+        keys.put(InstructionCatalog.PLAN_PREVIEW.heading(), "PLAN_PREVIEW");
         keys.put(headingOf(UnattendedInstructions.SECTION), "UNATTENDED");
         keys.put(headingOf(AssistantNameInstructions.HEADER), "ASSISTANT_NAME");
         return keys;
