@@ -18,10 +18,15 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
 /**
- * 에이전트가 한 turn 안에 대화의 결과물 폴더에 만들거나 고친 HTML 파일 하나다.
+ * 에이전트가 한 turn 안에 대화의 결과물 폴더에 만들거나 고친 HTML 파일 하나, 비서가 만든 그림 하나({@link #isGeneratedImage}), 또는 "내 파일" 에 둔
+ * 보관 사본 하나({@link #isVaulted})다.
  *
- * <p>본문은 파일로 두고 이 행은 그 파일을 가리키기만 한다. 행을 지우지 않는다. 보관 기간이 지나 파일을 지우면
+ * <p>본문은 파일로 두고 이 행은 그 파일을 가리키기만 한다. 보관 사본만 본문을 이 행에 둔다. 보관 기간이 지나 파일을 지우면
  * {@code deletedAt} 을 적어, 지난 대화에 그 자리에 파일이 있었다는 것을 남긴다. 근거는 ADR-027 에 있다.
+ *
+ * <p>같은 파일을 다음 turn 이 다시 고치면 그 답에 새 행이 생긴다. 파일은 하나라 옛 답에서 열어도 지금 내용이 보인다.
+ *
+ * <p>대화를 지우면 정리 작업이 결과물 행을 지운다. 보관 사본은 남아야 하므로 외래 키를 두지 않는다.
  *
  * <p>보관 사본 행({@code vaultUserId} 가 채워진 행)의 {@code deletedAt} 은 사용자가 그 보관본을 지운 시각이다. 지운 뿌리 행은
  * 본문과 경로를 비우고 지문만 남겨, 자동 보관이 같은 보관본을 다시 만들지 못하게 한다(ADR-20261101 / artifact-vault).
@@ -47,12 +52,15 @@ public class ChatArtifact extends CreatedAtEntity {
     @Getter
     private Long messageId;
 
-    /** 대화 폴더 안의 상대 경로. {@code /} 로 나눈다. */
+    /**
+     * 대화 폴더 안의 상대 경로. {@code /} 로 나눈다. 보관 사본은 들어온 길마다 기준이 다르다({@link VaultOrigin}). 만든 그림은
+     * {@code generated/<제목>.<확장자>} 다.
+     */
     @Column(name = "path", nullable = false, length = 500)
     @Getter
     private String path;
 
-    /** 찾았을 때의 크기. */
+    /** 찾았을 때의 크기. 보관 사본은 평문의 크기이고 사용자의 용량을 셀 때 쓴다. */
     @Column(name = "byte_size", nullable = false)
     @Getter
     private long byteSize;
@@ -72,12 +80,15 @@ public class ChatArtifact extends CreatedAtEntity {
     @Getter
     private Long vaultKeyId;
 
-    /** 암호화한 보관 본문. 평문은 어디에도 두지 않는다. */
+    /** 암호화한 보관 본문. 평문은 어디에도 두지 않는다. 암호문이 묶인 자리는 {@code ArtifactVaultBodies} 가 갖는다. */
     @Column(name = "vault_body", columnDefinition = "LONGTEXT")
     @Getter
     private String vaultBody;
 
-    /** 같은 사용자의 같은 보관 요청을 한 건으로 만드는 지문. */
+    /**
+     * 같은 사용자의 같은 보관 요청을 한 건으로 만드는 지문. 대화 번호, 경로, 본문으로 만들고 묶음 안 파일은 묶음 지문과 경로로 만든다. 경로 앞에
+     * 실행 공간의 파일은 {@code /workspace/}, 브라우저가 받은 파일은 {@code /browser/} 를 붙여 대화 폴더의 같은 경로와 나눈다.
+     */
     @Column(name = "vault_fingerprint", length = 64)
     @Getter
     private String vaultFingerprint;
@@ -122,12 +133,17 @@ public class ChatArtifact extends CreatedAtEntity {
     @Getter
     private VaultOrigin vaultOrigin;
 
-    /** 넣기 도구가 넣은 보관 뿌리 행을 내준 답 메시지. turn 이 끝날 때 채운다. */
+    /** 넣기 도구가 넣은 보관 뿌리 행을 내준 답 메시지. turn 이 끝날 때 채운다. 보관본을 지워도 남아 답 아래 줄이 지운 파일이라고 보인다. */
     @Column(name = "vault_message_id")
     @Getter
     private Long vaultMessageId;
 
-    /** 비서가 이미지 도구에 넘긴 그림 지시문. {@link #generationPromptKeyId} 가 있으면 암호문이다. 만든 그림 행에만 있다. */
+    /** 파일을 만든 에이전트(스펙 workspace REQ28). 모르면 비어 있다. 에이전트 행이 지워져도 남는다. 묶음 안 파일의 행은 비어 있다. */
+    @Column(name = "agent_id")
+    @Getter
+    private Long agentId;
+
+    /** 비서가 이미지 도구에 넘긴 그림 지시문. {@link #generationPromptKeyId} 가 있으면 암호문이다. 만든 그림 행에만 있고 파일을 지운 뒤에도 남는다. */
     @Column(name = "generation_prompt", columnDefinition = "LONGTEXT")
     @Getter
     private String generationPrompt;
@@ -152,13 +168,13 @@ public class ChatArtifact extends CreatedAtEntity {
 
     /**
      * {@link #generationSourceLinks} 의 링크마다 비서가 찾은 것이면 {@code 1}, 사용자가 보낸 것이면 {@code 0} 을 같은 순서로 이은 글.
-     * 찾은 링크가 없으면 비어 있다(ADR-20261121 / found-link-image-source).
+     * 찾은 링크가 없으면 비어 있다. 칸의 길이가 링크 상한(16개)이다(ADR-20261121 / found-link-image-source).
      */
     @Column(name = "generation_found_link_flags", length = 16)
     @Getter
     private String generationFoundLinkFlags;
 
-    /** 같은 올리기가 다시 와도 한 행이 되게 하는 값. 만든 그림 행에만 있다. */
+    /** 같은 올리기가 다시 와도 한 행이 되게 하는 값. 올린 호출의 session, {@code tool_call_id}, 그림의 SHA-256 을 묶은 해시다. 만든 그림 행에만 있다. */
     @Column(name = "generation_call_key", length = 64, columnDefinition = "CHAR(64)")
     @Getter
     private String generationCallKey;
@@ -220,16 +236,23 @@ public class ChatArtifact extends CreatedAtEntity {
     }
 
 
+    /** 파일을 만든 에이전트를 적는다. 행을 넣기 전에만 부른다. 모르면 null 이다. */
+    public ChatArtifact madeBy(Long agentId) {
+        this.agentId = agentId;
+        return this;
+    }
+
+
     /**
-     * {@code artifact_write} 가 제목을 받은 HTML 의 결과물 행이다. 답 메시지는 turn 이 끝날 때 묶는다.
+     * {@code artifact_write} 가 쓴 HTML 의 결과물 행이다. 답 메시지는 turn 이 끝날 때 묶는다.
      *
-     * @param meta 암호화한 제목·설명
+     * @param meta 암호화한 제목·설명. 받지 않았으면 null
      */
-    public static ChatArtifact titled(Long conversationId, String path, long byteSize, String meta, Long metaKeyId) {
-        ChatArtifact titled = new ChatArtifact(conversationId, null, path, byteSize);
-        titled.vaultMeta = meta;
-        titled.vaultMetaKeyId = metaKeyId;
-        return titled;
+    public static ChatArtifact written(Long conversationId, String path, long byteSize, String meta, Long metaKeyId) {
+        ChatArtifact written = new ChatArtifact(conversationId, null, path, byteSize);
+        written.vaultMeta = meta;
+        written.vaultMetaKeyId = metaKeyId;
+        return written;
     }
 
 

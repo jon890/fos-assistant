@@ -6,7 +6,6 @@ import {
   reportPending,
   safeSubtaskSteps,
   safeWorkReport,
-  stepText,
   workElapsedText,
 } from "../../src/lib/work-report.ts";
 
@@ -170,7 +169,7 @@ test("일 카드의 지난 시간은 「방금 맡김」, 「N분째」, 「N시
   assert.equal(workElapsedText("어제", at(0)), null);
 });
 
-test("작업 과정 줄은 맡은 에이전트가 적은 목적, 없으면 지금 도구 문구이고, 모양이 틀린 줄은 버린다", () => {
+test("작업 과정 읽기는 목적과 덧붙임, 걸린 시간을 읽고, 모양이 틀린 줄은 버린다", () => {
   const read = safeSubtaskSteps({
     steps: [
       {
@@ -186,6 +185,7 @@ test("작업 과정 줄은 맡은 에이전트가 적은 목적, 없으면 지�
         connector: null,
         purpose: null,
         detail: "제철 과일",
+        durationMs: 1_200,
         failed: true,
         blocked: false,
       },
@@ -196,9 +196,10 @@ test("작업 과정 줄은 맡은 에이전트가 적은 목적, 없으면 지�
   assert.ok(read);
   assert.equal(read.truncated, true);
   assert.equal(read.steps.length, 2);
-  assert.equal(stepText(read.steps[0]), "소개 수정 창 열기");
-  assert.notEqual(stepText(read.steps[1]), "");
-  assert.notEqual(stepText(read.steps[1]), "web_search");
+  assert.equal(read.steps[0].purpose, "소개 수정 창 열기");
+  assert.equal(read.steps[0].durationMs, null);
+  assert.equal(read.steps[1].detail, "제철 과일");
+  assert.equal(read.steps[1].durationMs, 1_200);
   assert.equal(read.steps[1].failed, true);
   assert.equal(safeSubtaskSteps({ truncated: false }), null);
 });

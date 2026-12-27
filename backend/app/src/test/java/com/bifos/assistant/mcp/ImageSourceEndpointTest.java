@@ -120,7 +120,6 @@ class ImageSourceEndpointTest {
                 }
             }
         }
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         user = member();
         conversation = conversation(user);
         token = tokens.issue(PROFILE, "검사").rawToken();

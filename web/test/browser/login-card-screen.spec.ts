@@ -476,7 +476,7 @@ test("원격 화면이 열린 동안 상태를 읽지 않고 값을 받지 못�
         site: "naver.com",
       },
     ]);
-    expect(closes).toEqual([{ outcome: "DONE" }]);
+    expect(closes).toEqual([{ outcome: "DONE_AUTO" }]);
   });
 });
 
@@ -573,7 +573,7 @@ test("원격 화면의 「다 했어요」 는 서버의 확인을 기다리고 
       () => closes.length > 0,
       "끝난 로그인을 다시 읽어 넘기기를 닫지 않았다",
     );
-    await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
+    await expect.poll(() => closes).toEqual([{ outcome: "DONE_AUTO" }]);
     expect(dones).toBe(1);
     // 마친 카드는 대화를 이어 간다. 그 답이 끝난 뒤에 다음 조건의 대화를 만든다.
     await expect(page.getByTestId("assistant-message").last()).toContainText(

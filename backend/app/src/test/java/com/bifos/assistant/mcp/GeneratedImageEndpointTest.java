@@ -127,12 +127,6 @@ class GeneratedImageEndpointTest {
 
     @BeforeEach
     void setUp() {
-        String ofProfile = "(SELECT id FROM agent WHERE hermes_profile = ?)";
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_artifact WHERE conversation_id IN (SELECT id FROM conversation WHERE agent_id IN " + ofProfile + ")", PROFILE);
-        jdbc.update("DELETE FROM conversation WHERE agent_id IN " + ofProfile, PROFILE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
         owner = users.save(AppUser.of("image-owner-" + UUID.randomUUID() + "@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of(
             "bifos-" + UUID.randomUUID(),
@@ -193,6 +187,9 @@ class GeneratedImageEndpointTest {
         assertThat(response.statusCode()).as("응답: %s", response.body()).isEqualTo(200);
         ChatArtifact row = rows.findAll().stream().filter(it -> it.conversationId().equals(conversation.id())).findFirst().orElseThrow();
         assertThat(row.generationFoundLinkFlags()).isEqualTo("01");
+        assertThat(jdbc.queryForObject("SELECT agent_id FROM chat_artifact WHERE id = ?", Long.class, row.id()))
+            .as("그림을 올린 실행의 에이전트가 남는다")
+            .isEqualTo(agent.id());
 
         ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "그렸어요", null, NOW));
         artifactService.recordTurn(conversation.id(), answer.id(), NOW);

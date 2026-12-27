@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,7 +16,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ListSkeleton, LoadFailure } from "@/components/ui/page-state";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
-import type { VaultItem, VaultKind, VaultList } from "@/lib/artifact-vault-api";
+import type {
+  VaultAgent,
+  VaultItem,
+  VaultKind,
+  VaultUsage,
+} from "@/lib/artifact-vault-api";
+import { agentLabel } from "@/lib/format";
 import { withParticle } from "@/lib/korean-particle";
 import { KIND_LABELS, roundSize } from "@/lib/my-files";
 import { formatSize } from "@/lib/workspace-file";
@@ -32,11 +38,7 @@ const KIND_CHOICES: { value: FileKindChoice; label: string }[] = [
 ];
 
 /** 쓴 용량과 전체 용량 한 줄이다. 가득 차면 새 파일이 들어오지 않는다는 안내를 붙인다(스펙 workspace REQ17). */
-export function UsageLine({
-  usage,
-}: {
-  usage: Omit<VaultList, "items" | "nextCursor">;
-}) {
+export function UsageLine({ usage }: { usage: VaultUsage }) {
   return (
     <div className="space-y-2">
       <p data-testid="my-files-usage" className="text-sm text-muted-foreground">
@@ -63,7 +65,7 @@ export function FilesToolbar({
   canSelect,
   onSelecting,
 }: {
-  usage: Omit<VaultList, "items" | "nextCursor"> | null;
+  usage: VaultUsage | null;
   selecting: boolean;
   canSelect: boolean;
   onSelecting(value: boolean): void;
@@ -103,6 +105,43 @@ export function FileSearch({
       maxLength={100}
       className="sm:max-w-sm"
     />
+  );
+}
+
+/**
+ * 만든 에이전트 고르기다(스펙 workspace REQ29). 사진과 파일에 함께 적용한다. 고를 에이전트는 서버가 지금 있는 파일에서 뽑아 준다.
+ * 하나뿐이면 고를 것이 없어 보이지 않는다. 고른 채 하나만 남으면 전체로 돌아갈 수 있게 그대로 둔다.
+ */
+export function AgentChoice({
+  agents,
+  agent,
+  onAgent,
+}: {
+  agents: readonly VaultAgent[];
+  agent: string | null;
+  onAgent(value: string | null): void;
+}) {
+  if (agents.length < 2 && agent === null) return null;
+  return (
+    <div className="relative min-w-0 sm:w-56">
+      <select
+        aria-label="만든 에이전트"
+        className="focus-visible:control-focus h-11 w-full appearance-none truncate rounded-md border border-input bg-card pl-3 pr-8 text-base text-card-foreground md:text-sm"
+        value={agent ?? ""}
+        onChange={(event) => onAgent(event.target.value || null)}
+      >
+        <option value="">모든 에이전트</option>
+        {agents.map(({ key, name }) => (
+          <option key={key} value={key}>
+            {agentLabel(name)}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
   );
 }
 
@@ -255,11 +294,7 @@ export function ListState({
   return filtered ? (
     <EmptyState
       title={photos ? "찾은 사진이 없어요" : "찾은 파일이 없어요"}
-      description={
-        photos
-          ? "다른 낱말로 찾거나 대화 필터를 풀어 보세요."
-          : "다른 낱말로 찾거나 종류를 「전체」 로 바꿔 보세요."
-      }
+      description="다른 낱말로 찾거나 고른 조건을 풀어 보세요."
     />
   ) : photos ? (
     <EmptyState

@@ -12,12 +12,20 @@ import java.time.Instant;
  * @param limit 한 쪽의 줄 수
  * @param since 이 시각 뒤(포함)에 넣은 것만 본다. null 이면 처음부터다
  * @param until 이 시각 앞(제외)에 넣은 것만 본다. null 이면 끝까지다
+ * @param agent 이 에이전트가 만든 파일만 본다. {@link ArtifactVaultAgent#key} 의 값이다. null 이면 만든 에이전트를 모르는 파일까지 전체다
  */
 public record ArtifactVaultQuery(
-    VaultListKind kind, String text, Long conversationId, Long before, int limit, Instant since, Instant until) {
+    VaultListKind kind, String text, Long conversationId, Long before, int limit, Instant since, Instant until, String agent) {
 
     /** 넣은 시각으로 거르지 않는 목록 조건이다. 「내 파일」 화면이 쓴다. */
-    public ArtifactVaultQuery(VaultListKind kind, String text, Long conversationId, Long before, int limit) {
-        this(kind, text, conversationId, before, limit, null, null);
+    public ArtifactVaultQuery(VaultListKind kind, String text, Long conversationId, String agent, Long before, int limit) {
+        this(kind, text, conversationId, before, limit, null, null, agent);
+    }
+
+
+    /** 만든 에이전트로 거르지 않는 조건이다. 에이전트의 찾기 도구가 쓴다. */
+    public ArtifactVaultQuery(
+        VaultListKind kind, String text, Long conversationId, Long before, int limit, Instant since, Instant until) {
+        this(kind, text, conversationId, before, limit, since, until, null);
     }
 }

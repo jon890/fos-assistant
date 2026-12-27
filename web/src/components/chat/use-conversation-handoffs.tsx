@@ -371,7 +371,7 @@ export function useConversationHandoffs({
       if (!inChat) hide();
       setScreen((current) => (current === id ? null : current));
       // 이어 간 실행이 닫기 응답보다 먼저 보일 수 있어 닫기 전에 남기고, 이어 가지 않으면 지운다.
-      if (action.outcome === "DONE" || action.outcome === "DONE_UNCONFIRMED")
+      if (action.outcome !== "STOP" && action.outcome !== "RETRY")
         startResume(handoff);
       setPressed((previous) => [
         ...previous.filter((press) => press.handoff.handoffId !== id),
