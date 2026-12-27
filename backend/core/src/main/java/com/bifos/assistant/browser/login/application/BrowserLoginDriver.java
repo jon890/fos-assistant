@@ -205,13 +205,13 @@ public class BrowserLoginDriver {
             }
             String sourceHost = WebHosts.host(url);
             AtomicReference<String> loginHost = new AtomicReference<>();
-            BrowserUsageHandle hold = loginHold.hold(browserKey.userId(), browser.browser().id(),
+            BrowserUsageHandle hold = loginHold.hold(browserKey, browser.browser().id(),
                 each -> loginHost.get() == null || LoginSites.cookieDomain(each, loginHost.get()) || LoginSites.cookieDomain(each, sourceHost));
             String created = null;
             BrowserUsageHandle guard = null;
             try {
                 created = create(target, Map.of("tabId", stuckTab, "purpose", WORK, "site", site, "host", LoginReads.host(url), "url", url));
-                guard = loginHold.guard(browserKey.userId(), created);
+                guard = loginHold.guard(browserKey, created);
                 LoginForm form = load(browserKey, target, created, url).form()
                     .orElseThrow(() -> new IllegalStateException("login tab did not load"));
                 loginHost.set(form.host());
@@ -444,7 +444,7 @@ public class BrowserLoginDriver {
             request.put("values", sent);
             JsonNode answer;
             try {
-                if (!loginHold.guarded(browserKey.userId()).contains(tab.tab())) {
+                if (!loginHold.guarded(browserKey).contains(tab.tab())) {
                     return new Judged(step, form, progress);
                 }
                 answer = service.call(target, BrowserLoginLink.Action.FILL, request);
@@ -638,7 +638,7 @@ public class BrowserLoginDriver {
      * @return 닫은 탭 수
      */
     public int closeLeftLoginTabs(BrowserKey browserKey, Set<String> paymentTabs) {
-        if (loginHold.held(browserKey.userId())) {
+        if (loginHold.held(browserKey)) {
             return 0;
         }
         return onService(browserKey, target -> {
@@ -650,8 +650,8 @@ public class BrowserLoginDriver {
                 if (tab.isEmpty() || paymentTabs.contains(tab) || hasPaymentPopup(target, tab, paymentTabs)) {
                     continue;
                 }
-                if (loginHold.withScreen(browserKey.userId(),
-                    () -> !loginHold.held(browserKey.userId()) && !loginHold.guarded(browserKey.userId()).contains(tab) && closeLeft(target, tab))) {
+                if (loginHold.withScreen(browserKey,
+                    () -> !loginHold.held(browserKey) && !loginHold.guarded(browserKey).contains(tab) && closeLeft(target, tab))) {
                     closed++;
                 }
             }
