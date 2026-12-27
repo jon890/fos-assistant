@@ -4,18 +4,10 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createMemory } from "@/lib/memory-api";
 
-export function MemoryForm({
-  isAdmin,
-  onCreated,
-}: {
-  isAdmin: boolean;
-  onCreated(): Promise<void>;
-}) {
-  const [scope, setScope] = useState("");
+export function MemoryForm({ onCreated }: { onCreated(): Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const id = useId();
@@ -28,7 +20,7 @@ export function MemoryForm({
     setError("");
     try {
       const response = await createMemory({
-        scope,
+        scope: "USER",
         title: form.get("title"),
         content: form.get("content"),
         alwaysInject: form.get("alwaysInject") === "on",
@@ -39,7 +31,6 @@ export function MemoryForm({
         );
       else {
         element.reset();
-        setScope("");
         await onCreated();
       }
     } catch {
@@ -56,22 +47,6 @@ export function MemoryForm({
     >
       <h2 className="font-semibold">새 기억</h2>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-scope`}>범위</Label>
-          <NativeSelect
-            id={`${id}-scope`}
-            name="scope"
-            value={scope}
-            onChange={(event) => setScope(event.target.value)}
-            required
-          >
-            <option value="" disabled>
-              고르세요
-            </option>
-            <option value="USER">나만</option>
-            {isAdmin ? <option value="GROUP">그룹 공용</option> : null}
-          </NativeSelect>
-        </div>
         <div className="grid gap-1.5">
           <Label htmlFor={`${id}-title`}>제목</Label>
           <Input id={`${id}-title`} name="title" required maxLength={200} />
@@ -95,7 +70,6 @@ export function MemoryForm({
       {error ? <p className="mt-3 text-sm">{error}</p> : null}
       <Button
         type="submit"
-        disabled={!scope}
         loading={busy}
         loadingText="저장 중"
         className="mt-4"
