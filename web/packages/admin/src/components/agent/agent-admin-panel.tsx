@@ -43,7 +43,6 @@ export function AgentAdminPanel({
     setError(null);
     try {
       const form = new FormData(formElement);
-      const visibility = String(form.get("visibility"));
       const response = await createAdminAgent({
         code: form.get("code"),
         name: form.get("name"),
@@ -51,9 +50,8 @@ export function AgentAdminPanel({
         apiBaseUrl: form.get("apiBaseUrl"),
         costMode: form.get("costMode"),
         credentialScope: form.get("credentialScope"),
-        visibility,
-        ownerEmail:
-          visibility === PRIVATE_VISIBILITY ? form.get("ownerEmail") : null,
+        visibility: PRIVATE_VISIBILITY,
+        ownerEmail: form.get("ownerEmail"),
       });
       if (response.ok) {
         formElement.reset();
@@ -71,12 +69,7 @@ export function AgentAdminPanel({
 
   return (
     <div className="mx-auto w-full max-w-4xl">
-      <h1 className="mb-2 text-xl font-semibold">에이전트</h1>
-      <p className="mb-6 max-w-2xl text-sm leading-6 text-muted-foreground">
-        공개 범위는 보안 설정이에요. 그룹에 공개하면 그룹의 모든 사용자가 이
-        에이전트로 대화할 수 있어요. 연결된 도구와 자료를 함께 써도 되는지
-        확인해 주세요.
-      </p>
+      <h1 className="mb-6 text-xl font-semibold">에이전트</h1>
       <AgentForm
         ownerEmail={ownerEmail}
         busy={creating}
