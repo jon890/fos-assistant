@@ -5,13 +5,14 @@ import {
   dayHeading,
   foldAgentRows,
   groupByDay,
+  hasDetail,
   innerTexts,
   itemTitle,
-  kindText,
   lineText,
   memberText,
   resultLines,
-  stateText,
+  rowKindText,
+  rowStateText,
   type FinishedItem,
   type FinishedKind,
   type FinishedState,
@@ -101,27 +102,85 @@ test("비서가 한 일만 다섯 줄을 넘으면 접고 다른 종류는 접�
   assert.equal(foldAgentRows(rows.slice(0, 6), false).hidden, 0);
 });
 
-test("종류와 상태 글은 스펙의 이름이다", () => {
+test("종류 글은 스펙의 이름이고, 상태는 완료 열이 이미 말한 끝남만 빼고 보인다", () => {
   assert.deepEqual(
-    (["TASK", "FOLLOW_UP", "APPROVAL", "AGENT"] as const).map(kindText),
+    (["TASK", "FOLLOW_UP", "APPROVAL", "AGENT"] as const).map((kind) =>
+      rowKindText(item("t", kind, "2026-12-04")),
+    ),
     ["맡긴 일", "할 일", "승인한 일", "비서가 한 일"],
   );
   assert.deepEqual(
-    (["DONE", "FAILED", "DROPPED", "UNKNOWN"] as const).map(stateText),
-    ["끝남", "실패", "그만둠", "결과 모름"],
+    (["DONE", "FAILED", "DROPPED", "UNKNOWN"] as const).map((state) =>
+      rowStateText(item("t", "TASK", "2026-12-04", { state })),
+    ),
+    [null, "실패", "그만둠", "결과 모름"],
   );
 });
 
-test("맡긴 일 제목은 대화 카드 머리 글이고 지운 에이전트도 이름이 있다", () => {
+test("맡긴 일 제목은 결과의 첫 문장, 안에서 한 첫 일, 결과물 이름 순서이고, 셋 다 없으면 대화 카드 머리 글이며 종류를 다시 보이지 않는다", () => {
   const agent = { code: "shop", name: "쇼핑 담당", icon: null, color: null };
-  assert.equal(
-    itemTitle(item("t", "TASK", "2026-12-04", { title: null, agent })),
-    "쇼핑 담당에게 맡긴 일",
-  );
+  const bare = item("t", "TASK", "2026-12-04", { title: null, agent });
+  const line = {
+    kind: "AGENT" as const,
+    title: "지출 기록 수정",
+    target: "가계부",
+    state: "DONE" as const,
+    finishedAt: "",
+  };
+  const files = [
+    {
+      id: 1,
+      title: "가격 비교",
+      path: "a.html",
+      type: "HTML" as const,
+      deleted: false,
+    },
+  ];
+  const result = "운동화 세 켤레를 찾았어요.";
+  const named = [
+    { ...bare, detail: { ...bare.detail, result, lines: [line] }, files },
+    { ...bare, detail: { ...bare.detail, lines: [line] }, files },
+    { ...bare, files },
+  ];
+  assert.deepEqual(named.map(itemTitle), [
+    result,
+    "가계부 · 지출 기록 수정",
+    "가격 비교",
+  ]);
+  assert.deepEqual(named.map(rowKindText), ["맡긴 일", "맡긴 일", "맡긴 일"]);
+  // 제목으로 올린 문장은 펼친 자리에 되풀이하지 않는다.
+  assert.deepEqual(resultLines(named[0]!, when), []);
+
+  assert.equal(itemTitle(bare), "쇼핑 담당에게 맡긴 일");
+  assert.equal(rowKindText(bare), null);
   assert.match(
     itemTitle(item("t", "TASK", "2026-12-04", { title: null })),
     /에게 맡긴 일$/,
   );
+});
+
+test("펼쳐서 더 볼 것이 없는 맡긴 일과 비서가 한 일은 펼치지 않는다", () => {
+  const bare = item("t", "TASK", "2026-12-04", { title: null });
+  const told = {
+    ...bare,
+    detail: { ...bare.detail, result: "장보기를 마쳤어요." },
+  };
+  assert.equal(hasDetail(told), false);
+  assert.equal(hasDetail({ ...told, state: "FAILED" }), true);
+  assert.equal(
+    hasDetail({
+      ...told,
+      chat: {
+        conversationId: "c1",
+        executionId: 1,
+        messageId: null,
+        card: null,
+      },
+    }),
+    true,
+  );
+  assert.equal(hasDetail(item("l", "AGENT", "2026-12-04")), false);
+  assert.equal(hasDetail(item("f", "FOLLOW_UP", "2026-12-04")), true);
 });
 
 test("맡긴 일을 펼친 결과는 끝남이면 첫 문장, 실패면 까닭, 그만둠이면 그만뒀어요다", () => {

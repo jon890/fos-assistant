@@ -169,7 +169,7 @@ async function board(t: TestContext, given: Partial<Server> = {}) {
 }
 const texts = (all: Screen[]) => all.map((item) => item.text);
 
-test("보드는 열마다 수와 빈 글을 보이고, 카드는 종류와 제목, 지금 단계 한 줄이며 승인 단추가 없다", async (t) => {
+test("보드는 열마다 수와 빈 글을 보이고, 카드는 종류와 제목, 종류가 말하지 않은 지금 단계 한 줄이며 승인 단추가 없다", async (t) => {
   const { column, card, screen } = await board(t, {
     waiting: [
       work("approval:w1", "APPROVAL", {
@@ -218,7 +218,7 @@ test("보드는 열마다 수와 빈 글을 보이고, 카드는 종류와 제�
     (["waiting", "running", "finished"] as const).map(
       (name) => column(name).tags("h2")[0]!.text,
     ),
-    ["대기 2", "진행 중 1", "완료 0"],
+    ["대기2", "진행 중1", "완료"],
   );
   assert.match(column("finished").text, /최근 7일 동안 끝난 일이 없어요/);
   assert.equal(screen.one("todo-waiting-count").text, "대기 2건");
@@ -231,7 +231,9 @@ test("보드는 열마다 수와 빈 글을 보이고, 카드는 종류와 제�
   const approval = card("approval:w1");
   assert.equal(approval.one("work-kind").text, "승인할 일");
   assert.match(approval.text, /장바구니 담기/);
-  assert.equal(approval.one("work-now").text, "승인을 기다려요");
+  // 「승인할 일」 이 이미 말한 기다림은 다시 적지 않고, 펼쳐서 볼 것이 없으면 누르는 자리가 없다.
+  assert.equal(approval.all("work-now").length, 0);
+  assert.equal(approval.buttons().length, 0);
   assert.equal(approval.attr("draggable"), null);
   assert.equal(approval.buttons("승인").length, 0);
 
@@ -395,12 +397,12 @@ test("완료한 일을 누르면 종류에 맞는 결과와 안의 줄을 펼치
     ],
   });
   const rows = column("finished").all("finished-row");
-  // 머리의 제목과 「종류 · 상태」 다.
+  // 머리의 제목과 「종류 · 상태」 다. 끝남과 제목이 말한 종류는 적지 않는다.
   assert.deepEqual(texts(rows), [
-    "쇼핑 담당에게 맡긴 일맡긴 일 · 끝남",
-    "메일 보내기승인한 일 · 끝남",
+    "운동화 세 켤레를 찾았어요.맡긴 일",
+    "메일 보내기승인한 일",
     "원고 저장승인한 일 · 결과 모름",
-    "쇼핑 담당에게 맡긴 일맡긴 일 · 실패",
+    "쇼핑 담당에게 맡긴 일실패",
     "허니플로를 간식으로 바꿨어비서가 한 일 · 결과 모름",
     "약 챙기기할 일 · 그만둠",
   ]);
@@ -412,12 +414,15 @@ test("완료한 일을 누르면 종류에 맞는 결과와 안의 줄을 펼치
     texts(detail.one("finished-lines").tags("li"));
 
   const task = await open(0);
-  assert.match(task.text, /운동화 세 켤레를 찾았어요\./);
+  assert.ok(
+    !task.text.includes("운동화"),
+    "제목이 된 결과는 되풀이하지 않는다",
+  );
   assert.equal(inner(task).length, 5);
   assert.equal(inner(task)[0], "메일 보내기, Gmail · 했어요");
   await task.click("2건 더 보기");
   assert.equal(inner(task).length, 7);
-  await rows[0]!.click(/쇼핑 담당에게 맡긴 일/);
+  await rows[0]!.click(/운동화 세 켤레/);
   assert.equal(rows[0]!.all("finished-detail").length, 0);
 
   assert.deepEqual(inner(await open(1)), [
@@ -467,7 +472,7 @@ test("완료한 맡긴 일의 결과물은 종류마다 다른 주소로 열고 
     ],
   });
   const row = column("finished").one("finished-row");
-  await row.click(/쇼핑 담당에게 맡긴 일/);
+  await row.click(/가격 비교/);
   const files = row.all("finished-file");
   assert.deepEqual(texts(files), [
     "가격 비교",
@@ -555,7 +560,11 @@ test("보드는 새 알림이 오거나 화면이 다시 보이면 다시 읽어
       work("work:88", "TASK", { title, now: nowOf({ wait: "APPROVAL" }) }),
     ],
   });
-  assert.match(column("waiting").text, /승인을 기다려요/);
+  assert.equal(
+    column("waiting").one("work-now").text,
+    "승인을 기다려요",
+    "맡긴 일은 무엇을 기다리는지 보인다",
+  );
   assert.match(column("waiting").text, new RegExp(title));
   assert.match(column("running").text, /진행 중인 일이 없어요/);
 
@@ -622,6 +631,7 @@ test("실행하지 못한 승인은 까닭과 닫기가 있고 정책이 막은 
   });
   const retryable = card(`approval:${RETRY}`);
   assert.equal(retryable.one("work-kind").text, "승인한 일 · 실패");
+  assert.equal(retryable.all("work-now").length, 0, "까닭은 한 번만 보인다");
   assert.match(
     retryable.one("work-failed").text,
     /연결이 바뀌어 실행하지 않았어요/,

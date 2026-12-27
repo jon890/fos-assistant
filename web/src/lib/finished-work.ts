@@ -110,18 +110,47 @@ const OUTCOME_TEXT: Record<FinishedState, string> = {
   UNKNOWN: "결과를 모르겠어요",
 };
 
-export function kindText(kind: FinishedKind): string {
-  return KIND_TEXT[kind];
+/**
+ * 맡긴 일이 무슨 일이었는지 알리는 글이다. 서버는 맡긴 일의 제목을 주지 않으므로 결과 답의 첫 문장, 그 안에서 한 첫 일, 결과물 파일의 이름
+ * 순서로 고른다. 모두 없으면 null 이다(todo-screen 스펙 DECISION26).
+ */
+function taskName(item: FinishedItem): string | null {
+  const [line] = item.detail.lines;
+  const [file] = item.files;
+  return (
+    item.title?.trim() ||
+    item.detail.result?.trim() ||
+    (line ? lineHead(line) : "") ||
+    (file ? fileTitle(file) : null)
+  );
 }
 
-export function stateText(state: FinishedState): string {
-  return STATE_TEXT[state];
-}
-
-/** 줄 제목이다. 맡긴 일은 대화 카드의 머리 글과 같다 */
+/** 줄 제목이다. 맡긴 일은 무슨 일이었는지이고, 알 수 없으면 대화 카드의 머리 글과 같다 */
 export function itemTitle(item: FinishedItem): string {
-  if (item.kind === "TASK") return taskHeadText(item.agent);
+  if (item.kind === "TASK") return taskName(item) ?? taskHeadText(item.agent);
   return item.title ?? KIND_TEXT[item.kind];
+}
+
+/** 제목 아래의 종류 이름이다. 제목이 이미 종류를 말하면 null 이다(ui-redesign 스펙 REQ10) */
+export function rowKindText(item: FinishedItem): string | null {
+  const named = item.kind === "TASK" ? taskName(item) : item.title;
+  return named === null ? null : KIND_TEXT[item.kind];
+}
+
+/** 줄에 보일 상태다. 완료 열의 끝난 일은 열 이름이 이미 말하므로 null 이다(ui-redesign 스펙 REQ10) */
+export function rowStateText(item: FinishedItem): string | null {
+  return item.state === "DONE" ? null : STATE_TEXT[item.state];
+}
+
+/** 줄을 펼치면 더 볼 것이 있는가. 할 일과 승인한 일은 늘 결과 글이 있다 */
+export function hasDetail(item: FinishedItem): boolean {
+  if (item.kind === "FOLLOW_UP" || item.kind === "APPROVAL") return true;
+  return (
+    item.chat !== null ||
+    item.files.length > 0 ||
+    item.detail.lines.length > 0 ||
+    resultLines(item, String).length > 0
+  );
 }
 
 /** 날짜 머리다. 「오늘」, 「어제」 는 응답의 `today` 와 비교하고 기기 시계를 쓰지 않는다 */
@@ -209,7 +238,10 @@ export function resultLines(
     case "TASK":
       if (item.state === "FAILED") return [failureText(detail.errorCode)];
       if (item.state === "DROPPED") return ["그만뒀어요"];
-      return detail.result ? [detail.result] : [];
+      // 결과 답의 첫 문장이 제목이면 같은 글을 두 번 보이지 않는다.
+      return detail.result && detail.result.trim() !== itemTitle(item)
+        ? [detail.result]
+        : [];
     case "FOLLOW_UP":
       return [
         ...(detail.dueAt ? [`기한 ${when(detail.dueAt)}`] : []),
@@ -231,13 +263,16 @@ function joined(title: string | null, target: string | null): string {
   return [title, target].filter((part) => part).join(", ");
 }
 
-/** 쓰기나 승인한 일 한 줄의 글이다. 쓰기는 「대상 · 동작」, 승인은 「제목, 대상」 이고 뒤에 결과를 붙인다 */
+/** 쓰기나 승인한 일의 이름이다. 쓰기는 「대상 · 동작」, 승인은 「제목, 대상」 이다 */
+function lineHead(line: FinishedLine): string {
+  return line.kind === "APPROVAL"
+    ? joined(line.title, line.target)
+    : [line.target, line.title].filter((part) => part).join(" · ");
+}
+
+/** 쓰기나 승인한 일 한 줄의 글이다. 이름 뒤에 결과를 붙인다 */
 export function lineText(line: FinishedLine): string {
-  const head =
-    line.kind === "APPROVAL"
-      ? joined(line.title, line.target)
-      : [line.target, line.title].filter((part) => part).join(" · ");
-  return `${head} · ${OUTCOME_TEXT[line.state]}`;
+  return `${lineHead(line)} · ${OUTCOME_TEXT[line.state]}`;
 }
 
 /**

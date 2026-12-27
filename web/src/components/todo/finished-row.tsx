@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -10,15 +9,17 @@ import {
   fileHref,
   fileTitle,
   FOLD_LIMIT,
+  hasDetail,
   innerTexts,
   itemTitle,
-  kindText,
   resultLines,
-  stateText,
+  rowKindText,
+  rowStateText,
   type FinishedFile,
   type FinishedItem,
 } from "@/lib/finished-work";
 import { formatWhen } from "@/lib/format";
+import { RowHead } from "./row-head";
 
 /**
  * 완료한 일 한 줄이다. 누르면 그 자리에서 펼쳐 결과 한두 줄이나 부탁한 말, 안의 쓰기와 승인 줄이나 승인 묶음의 건, 「대화에서 보기」 를 보이고 다시 누르면
@@ -27,6 +28,8 @@ import { formatWhen } from "@/lib/format";
 export function FinishedRow({ item }: { item: FinishedItem }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
+  const kind = rowKindText(item);
+  const state = rowStateText(item);
   return (
     <div
       data-testid="finished-row"
@@ -34,30 +37,23 @@ export function FinishedRow({ item }: { item: FinishedItem }) {
       data-state={item.state}
       className="rounded-lg border border-border bg-card text-sm"
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)}
-        className="flex min-h-11 w-full items-start gap-2 rounded-lg px-3 py-2 text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      <RowHead
+        more={hasDetail(item)}
+        open={open}
+        panelId={panelId}
+        onToggle={() => setOpen((value) => !value)}
       >
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium break-words whitespace-pre-wrap">
-            {itemTitle(item)}
-          </span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">
-            {kindText(item.kind)} ·{" "}
-            <span data-testid="finished-state">{stateText(item.state)}</span>
-          </span>
+        <span className="block font-medium break-words whitespace-pre-wrap">
+          {itemTitle(item)}
         </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn(
-            "mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform",
-            open && "rotate-180",
-          )}
-        />
-      </button>
+        {kind || state ? (
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            {kind}
+            {kind && state ? " · " : null}
+            {state ? <span data-testid="finished-state">{state}</span> : null}
+          </span>
+        ) : null}
+      </RowHead>
       {open ? (
         <div
           id={panelId}
