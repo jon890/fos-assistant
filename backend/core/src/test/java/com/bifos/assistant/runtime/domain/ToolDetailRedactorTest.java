@@ -769,4 +769,30 @@ class ToolDetailRedactorTest {
 
         assertThat(redacted).doesNotContain("v1aa", "v2bb", "v3cc", "v4dd", "v5ee").contains("keep1", "keep2", "--client-secret [가림]");
     }
+
+
+    @Test
+    @DisplayName("내용을 남기지 않는 도구의 실패한 인자는 맨 바깥 칸의 이름만 남기고, 값과 안쪽 칸, 이름 자리에 온 값은 남기지 않는다")
+    void keepsOnlyFieldNamesOfWithheldTool() {
+        String tool = "mcp__fos_assistant__browser_page_act";
+        String args = """
+            {"steps":[{"kind":"type","ref":7,"text":"합성비밀-1!"}],"money":"mina.han@example.com","tab_id":"T-481516",
+             "01000005821":true,"mina.han@example.com":1,"Hanbit-Pass1":null}
+            """;
+
+        String kept = ToolDetailRedactor.redactFailedArguments(args, tool);
+
+        assertThat(kept).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN + " 칸: steps, money, tab_id 외 3개");
+    }
+
+
+    @Test
+    @DisplayName("내용을 남기지 않는 도구의 인자가 객체가 아니거나 깨졌거나 너무 길면 이름도 남기지 않고 가린 까닭만 남긴다")
+    void keepsNoNamesWhenWithheldArgumentsAreNotAnObject() {
+        String tool = "mcp__fos_assistant__browser_page_act";
+        for (String args : List.of("[\"합성비밀-1!\"]", "\"합성비밀-1!\"", "{\"text\":\"합성비밀-1!", "{\"text\":\"" + "가".repeat(70_000) + "\"}")) {
+            assertThat(ToolDetailRedactor.redactFailedArguments(args, tool)).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN);
+        }
+        assertThat(ToolDetailRedactor.redactFailedArguments("{}", tool)).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN + " 칸: 없음");
+    }
 }
