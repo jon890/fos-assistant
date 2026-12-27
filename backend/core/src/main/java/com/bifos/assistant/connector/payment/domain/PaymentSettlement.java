@@ -81,7 +81,9 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, 
         return switch (payer) {
             case ASSISTANT -> "사람이 승인한 대로 비서가 제출한 결제다.";
             case PERSON -> "사람이 넘겨받은 화면에서 낸 결제고, 비서가 제출한 결제가 아니다.";
-            case UNKNOWN -> (submitted ? "비서가 결제를 제출한 기록은 있지만, " : "") + "이 주문을 비서가 냈는지 사람이 냈는지는 기록으로 알 수 없다. 짐작해서 전하지 않는다.";
+            case UNKNOWN -> submitted ? "비서가 결제를 제출한 기록은 있지만, 이 주문을 비서가 냈는지 사람이 냈는지는 기록으로 알 수 없다. 짐작해서 전하지 않는다."
+                // 방금 직접 결제한 사용자에게 누가 냈는지 모른다고 전하지 않게, 아는 것과 모르는 것을 나눠 적는다
+                : "비서가 결제를 제출한 기록은 없다. 사용자가 이번에 직접 낸 결제일 수도, 전부터 있던 주문일 수도 있어 어느 쪽인지는 기록으로 알 수 없다. 사용자에게는 주문이 확인됐고 비서가 대신 낸 결제는 아니라고 전한다.";
         } + seen;
     }
 }
