@@ -44,7 +44,7 @@ export type AskCardState = "open" | "answered" | "closed" | "readonly";
 /**
  * 에이전트가 답 끝에 둔 질문을 선택 카드로 그린다.
  *
- * 질문마다 선택지의 모양을 보고 목록 행, 알약 칩, 이모지 타일 가운데 하나로 그린다(`askLayout`).
+ * 질문마다 선택지의 모양을 보고 목록 행이나 알약 칩으로 그린다(`askLayout`).
  * 질문이 하나이고 하나만 고르는 카드는 선택지를 누르면 바로 보낸다(`quickAnswer`).
  * 질문마다 고른 값을 `onSubmit` 으로 낸다. 비서 카드는 그 값을 평범한 사용자 메시지로 보내고, 맡은 에이전트의 질문 카드는 답 API 로
  * 보낸다(`delegated-ask-card.tsx`). 맡은 에이전트의 질문에는 질문 위에 왜 묻는지 한 줄, 선택지 아래에 추천 이유가 있다.
@@ -124,7 +124,7 @@ export function AskCard({
         data-testid="ask-card"
         data-state={state}
         data-ask-index={askIndex}
-        className="my-2 rounded-lg border border-border text-card-foreground data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
+        className="flow-card my-2 rounded-lg border border-border text-card-foreground data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
       >
         <AnsweredAsk ask={ask} answered={answered} />
       </div>
@@ -137,7 +137,7 @@ export function AskCard({
       // 답을 기다리는 질문 카드는 위 막대 한 줄과 알림 진입이 찾는 대화 흐름의 카드다.
       data-flow-todo={state === "open" ? "true" : undefined}
       data-ask-index={askIndex}
-      className="my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-card data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
+      className="flow-card my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-card data-[highlight=true]:ring-2 data-[highlight=true]:ring-ring"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -222,7 +222,7 @@ function QuestionField({
   const customOpen = layout === "free" || chosen.includes(CUSTOM);
   const customLabel = `${question.header ?? question.text} 직접 입력`;
   const whyId = useId();
-  const reasonAfter = reasonIndex(question, options, layout);
+  const reasonAfter = reasonIndex(question, options);
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -255,14 +255,7 @@ function QuestionField({
           >
             {options.map((option, index) => {
               const selected = chosen.includes(option.label);
-              const className = optionClass({
-                layout,
-                selected,
-                wide:
-                  layout === "tiles" &&
-                  options.length % 2 === 1 &&
-                  index === options.length - 1,
-              });
+              const className = optionClass({ layout, selected });
               const face = (
                 <OptionFace
                   option={option}
@@ -308,16 +301,15 @@ function QuestionField({
                 </Fragment>
               );
             })}
+            <CustomChoice
+              layout={layout}
+              quick={quick}
+              type={type}
+              name={name}
+              selected={chosen.includes(CUSTOM)}
+              onToggle={() => onToggle(CUSTOM)}
+            />
           </div>
-        )}
-        {layout === "free" ? null : (
-          <CustomChoice
-            quick={quick}
-            type={type}
-            name={name}
-            selected={chosen.includes(CUSTOM)}
-            onToggle={() => onToggle(CUSTOM)}
-          />
         )}
         {customOpen ? (
           <CustomAnswer

@@ -18,7 +18,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Arrays;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -197,12 +196,6 @@ public class FeedbackEvent {
         this.untilAt = untilAt == null ? null : untilAt.truncatedTo(ChronoUnit.MICROS);
         this.eventKey = eventKey;
         return this;
-    }
-
-
-    /** 바뀐 칸 이름의 목록이다. 없으면 빈 목록이다. */
-    public List<String> changedFieldList() {
-        return changedFields == null ? List.of() : Arrays.asList(changedFields.split(","));
     }
 
 

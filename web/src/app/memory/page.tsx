@@ -65,7 +65,6 @@ export default async function MemoryPage({
     <PersonalMemoryFrame>
       <MemoryList
         initialMemories={result.data}
-        isAdmin={me?.role === "ADMIN"}
         currentUserId={me?.id}
         readAt={readAt}
         collections={collections.ok ? collections.data : []}
