@@ -58,3 +58,23 @@ export function movedFiles(
   }
   return places;
 }
+
+/** 파일마다의 값을 옮긴 경로로 바꾼다. 값은 그대로 둔다. */
+export function withMoved<T>(
+  record: Record<string, T>,
+  places: Map<string, string>,
+): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(record).map(([file, value]) => [
+      places.get(file) ?? file,
+      value,
+    ]),
+  );
+}
+
+/** 기준 파일의 diff 가 작게 남도록 경로 순서로 놓는다. */
+export function sortedByPath<T>(record: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}

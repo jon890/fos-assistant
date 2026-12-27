@@ -25,10 +25,12 @@ import { fileURLToPath } from "node:url";
 import {
   isWord,
   movedFiles,
+  sortedByPath,
   startsAt,
   STRING_OBJECT_MAP,
   tokensOf,
   type Token,
+  withMoved,
 } from "./untyped-code/java-source.ts";
 import { runSignatures } from "./untyped-code/signatures.ts";
 
@@ -261,16 +263,9 @@ function relocated(
     [...Object.keys(baseline.counts), ...Object.keys(baseline.exceptions)],
     Object.keys(current),
   );
-  const move = <T>(record: Record<string, T>): Record<string, T> =>
-    Object.fromEntries(
-      Object.entries(record).map(([file, value]) => [
-        places.get(file) ?? file,
-        value,
-      ]),
-    );
   return {
-    exceptions: move(baseline.exceptions),
-    counts: move(baseline.counts),
+    exceptions: withMoved(baseline.exceptions, places),
+    counts: withMoved(baseline.counts, places),
   };
 }
 
@@ -380,13 +375,7 @@ export function rebuilt(
     }
     if (Object.keys(kept).length > 0) counts[file] = kept;
   }
-  return { exceptions: sorted(exceptions), counts: sorted(counts) };
-}
-
-function sorted<T>(record: Record<string, T>): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)),
-  );
+  return { exceptions: sortedByPath(exceptions), counts: sortedByPath(counts) };
 }
 
 /** 파일마다 한 줄로 써서 diff 를 읽기 쉽게 한다. */
@@ -520,7 +509,7 @@ function runCounts(root: string, mode: string): number {
       `${KINDS[kind].label} 가 ${added} 늘었지만 다른 파일에서 줄어든 수(${freed})를 이어받아 통과했다. 옮긴 코드인지 본다.`,
   );
   if (grown.length + unexplained.length > 0) return 1;
-  console.log("타입 없는 Map 이 기준보다 늘지 않았다.");
+  console.log("운영 코드의 타입 없는 Map 이 기준보다 늘지 않았다.");
   return 0;
 }
 

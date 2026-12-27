@@ -14,9 +14,11 @@ import { join } from "node:path";
 import {
   isWord,
   movedFiles,
+  sortedByPath,
   startsAt,
   STRING_OBJECT_MAP,
   tokensOf,
+  withMoved,
 } from "./java-source.ts";
 
 export const SIGNATURES = "backend/config/untyped-code/signatures.json";
@@ -128,11 +130,7 @@ function countSignatures(root: string): Record<string, number> {
 }
 
 function render({ exceptions, files }: Signatures): string {
-  const sorted = <T>(record: Record<string, T>) =>
-    Object.fromEntries(
-      Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)),
-    );
-  return `${JSON.stringify({ exceptions: sorted(exceptions), files: sorted(files) }, null, 2)}\n`;
+  return `${JSON.stringify({ exceptions: sortedByPath(exceptions), files: sortedByPath(files) }, null, 2)}\n`;
 }
 
 /** fix 는 줄어든 만큼만 낮추고, rebuild 는 늘어난 수도 받아들인다. 둘 다 예외는 셀 것이 없어진 것만 뺀다. */
@@ -164,16 +162,9 @@ export function runSignatures(
     [...Object.keys(stored.files), ...Object.keys(stored.exceptions)],
     Object.keys(current),
   );
-  const move = <T>(record: Record<string, T>): Record<string, T> =>
-    Object.fromEntries(
-      Object.entries(record).map(([file, value]) => [
-        places.get(file) ?? file,
-        value,
-      ]),
-    );
   let listed: Signatures = {
-    exceptions: move(stored.exceptions),
-    files: move(stored.files),
+    exceptions: withMoved(stored.exceptions, places),
+    files: withMoved(stored.files, places),
   };
   if (mode !== "check") {
     const next = rewritten(listed, current, mode);
