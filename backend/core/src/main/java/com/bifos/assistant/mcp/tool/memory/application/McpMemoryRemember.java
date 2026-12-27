@@ -81,12 +81,6 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
 
 
     @Override
-    public String lead() {
-        return "Remember a lasting fact or preference about the user as a memory.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE);
     }

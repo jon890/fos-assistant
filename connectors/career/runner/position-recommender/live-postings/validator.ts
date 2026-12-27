@@ -14,6 +14,13 @@ const ACTIVE_POSTING_STATUSES: ReadonlySet<Posting["postingStatus"]> = new Set([
   "open",
 ]);
 
+/** `category` 에 직무 분류가 아니라 부서 이름을 담는 소스. "AI Platform" 부서의 운영 직무까지 통과시키지 않는다. */
+const DEPARTMENT_CATEGORY_SOURCES: ReadonlySet<Posting["source"]> = new Set([
+  "toss-careers",
+  "daangn-careers",
+  "krafton-careers",
+]);
+
 export function dedupe(posts: Posting[]): Posting[] {
   const seen = new Set<string>();
   const officialRoleKeys = new Set(
@@ -73,7 +80,13 @@ export function createPostingEligibilityPolicy(
       }
       if (
         targetRoleOnly &&
-        !isTargetPostingRole(posting.title, posting.mainTasks)
+        !isTargetPostingRole(
+          posting.title,
+          posting.mainTasks,
+          DEPARTMENT_CATEGORY_SOURCES.has(posting.source)
+            ? ""
+            : posting.category,
+        )
       ) {
         return { eligible: false, rejectionCode: "not_target_role" };
       }

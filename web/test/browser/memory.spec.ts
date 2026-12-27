@@ -1,6 +1,5 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import { expect, setSession, test } from "./fixtures.ts";
-import { TEST_EMAIL } from "./settings.ts";
+import { expect, test } from "./fixtures.ts";
 import { clickAndWaitForResponse } from "./helpers.ts";
 import {
   cleanupMemories,
@@ -177,36 +176,6 @@ test("목록에서 기억을 눌러 열고 고치면 이력에 고치기 전 값
   }
 });
 
-test("MEMBER 역할은 그룹 기억을 열어도 고치기와 지우기를 보지 않는다", async ({
-  context,
-  page,
-  isolatedMember,
-}, testInfo) => {
-  const title = `MEMBER 편집 금지 ${testInfo.project.name} ${Date.now()}`;
-  try {
-    await createMemory(page, {
-      scope: "GROUP",
-      title,
-      content: "그룹만 아는 내용",
-    });
-    await setSession(context, isolatedMember);
-    // 화면의 병렬 조회보다 먼저 사용자를 준비하고 이 시험에서 쓸 권한을 확인한다.
-    const me = await page.request.get("/api/me");
-    expect(me.ok()).toBeTruthy();
-    expect((await me.json()).role).toBe("MEMBER");
-    await page.goto("/memory");
-    const row = memoryRow(page, title);
-    await openRow(page, title);
-    await expect(row.getByText("그룹", { exact: true })).toBeVisible();
-    await expect(row.getByText("그룹만 아는 내용")).toBeVisible();
-    await expect(row.getByRole("button", { name: "고치기" })).toHaveCount(0);
-    await expect(row.getByRole("button", { name: "지우기" })).toHaveCount(0);
-  } finally {
-    await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-    await cleanupMemories(page, [title]);
-  }
-});
-
 test("기억마다 누가 어디서 남겼는지 보이고, 한 줄씩 펼치며, 남긴 쪽으로 거른다 @both", async ({
   page,
 }, testInfo) => {
@@ -224,7 +193,7 @@ test("기억마다 누가 어디서 남겼는지 보이고, 한 줄씩 펼치며
       proposedByExecutionId: 13,
       sourceAgentDeleted: true,
     }),
-    stub(943, "직접 남긴 기억", { scope: "GROUP" }),
+    stub(943, "직접 남긴 기억"),
     stub(950, "바깥 글에서 온 기억", {
       provenance: [
         {
@@ -297,11 +266,6 @@ test("기억마다 누가 어디서 남겼는지 보이고, 한 줄씩 펼치며
   await expect(memoryRow(page, "보이는 에이전트 기억")).toBeVisible();
   await expect(memoryRow(page, "직접 남긴 기억")).toHaveCount(0);
 
-  await page
-    .getByRole("combobox", { name: "기억 거르기" })
-    .selectOption("GROUP");
-  await expect(memoryRow(page, "직접 남긴 기억")).toBeVisible();
-  await expect(memoryRow(page, "보이는 에이전트 기억")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -744,7 +708,10 @@ test("영역을 고르면 주소에 남아 종류를 바꿔 비어도 그대로�
       state: "ARCHIVED",
       content: "가마의 온도를 기록한다.",
     }),
-    stub(1021, "함께 기른 화분", { collection: "garden", scope: "GROUP" }),
+    stub(1021, "함께 기른 화분", {
+      collection: "garden",
+      proposedByExecutionId: 14,
+    }),
     stub(1015, "보관한 도구", { collection: "craft", state: "ARCHIVED" }),
   ]);
   const pageRequests: string[] = [];
@@ -762,7 +729,7 @@ test("영역을 고르면 주소에 남아 종류를 바꿔 비어도 그대로�
   await test.step("고른 영역이 비어도 영역과 주소를 유지한다", async () => {
     await page
       .getByRole("combobox", { name: "기억 거르기" })
-      .selectOption("GROUP");
+      .selectOption("AGENT");
     await expect(page).toHaveURL(/\?area=craft$/);
     await expect(
       page.getByText("craft 영역에 표시할 기억이 없어요."),

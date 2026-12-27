@@ -265,7 +265,7 @@ test("모델 목록은 채운 칸만 모델과 effort 로 보이고 좁은 폭�
     await expect(page.getByText("고급 직접 선택")).toHaveCount(0);
     await expect(page.getByText("내 기본값")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "그룹 모델 설정" }),
+      page.getByRole("button", { name: "전체 모델 설정" }),
     ).toHaveCount(0);
     await expect(page.getByTestId("model-tier-settings")).toHaveCount(0);
   });
