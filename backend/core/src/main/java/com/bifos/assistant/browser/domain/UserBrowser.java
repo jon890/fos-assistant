@@ -139,44 +139,6 @@ public class UserBrowser extends CreatedAtEntity {
     }
 
 
-    /** 빈 자리를 그 일에 배정한다. 끄는 중이거나 끄지 못해 컨테이너가 남은 자리는 배정하지 않는다. */
-    public void assign(String work, Instant now) {
-        if (!free()) {
-            throw new ApiException(ErrorCode.BROWSER_BUSY, "browser seat is not free");
-        }
-        this.workKey = work;
-        this.assignedAt = now;
-        this.updatedAt = now;
-    }
-
-
-    /** 일이 자리를 돌려준다. 컨테이너와 프로필은 건드리지 않는다. */
-    public void release(Instant now) {
-        this.workKey = null;
-        this.assignedAt = null;
-        this.updatedAt = now;
-    }
-
-
-    /** 일에 배정할 수 있는 빈 자리인가. */
-    public boolean free() {
-        return workKey == null && status != UserBrowserStatus.STOPPING && status != UserBrowserStatus.STARTING && !leftover();
-    }
-
-
-    /** 상한에 세는 자리인가. 배정했거나 컨테이너가 돌고 있을 수 있으면 센다. */
-    public boolean occupied() {
-        return workKey != null || leftover() || status == UserBrowserStatus.STARTING || status == UserBrowserStatus.RUNNING
-            || status == UserBrowserStatus.STOPPING;
-    }
-
-
-    /** 끄다 실패해 컨테이너가 남았을 수 있는가. */
-    private boolean leftover() {
-        return status == UserBrowserStatus.FAILED && browserRef != null;
-    }
-
-
     /** 켜기를 시작한다. 멈춰 있거나 실패한 줄만 켠다. */
     public void beginStart(Instant now) {
         require(UserBrowserStatus.STOPPED, UserBrowserStatus.FAILED);

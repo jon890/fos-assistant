@@ -888,7 +888,7 @@ class UserBrowserServiceTest {
         // 처음 STOPPED 를 읽은 직후 다른 요청이 잠금을 먼저 잡아 STARTING 으로 저장한 것처럼 바꾼다. 돌려주는 줄은 읽은 그대로다.
         // 줄이 없는 채로 시작해 그 첫 읽기가 기다리기의 읽기가 되게 한다
         doAnswer(call -> {
-            Optional<UserBrowser> read = repository.findByUserId(call.getArgument(0));
+            Optional<UserBrowser> read = repository.find(call.getArgument(0));
             boolean stopped = read.map(browser -> browser.status() == UserBrowserStatus.STOPPED)
                 .orElse(false);
             if (stopped && raced.compareAndSet(false, true)) {
@@ -897,7 +897,7 @@ class UserBrowserServiceTest {
             return read;
         })
             .when(racing)
-            .findByUserId(any());
+            .find(any());
         UserBrowserService service = service(true, 1, racing, fixedClock());
         service.sleeper = pause -> {
             runtime.plant("other-start", UserBrowserService.profileKey(101L), true);

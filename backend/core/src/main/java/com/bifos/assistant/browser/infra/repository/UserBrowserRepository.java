@@ -13,14 +13,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> {
+public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long>, UserBrowserLookup {
 
-    Optional<UserBrowser> findByUserId(Long userId);
-
-
-    /** 그 일이 쓰는 브라우저다. 한 사람의 브라우저가 하나인 동안은 어느 일이든 그 사람의 줄이다. 자리를 일에 배정하면 여기만 바꾼다. */
-    default Optional<UserBrowser> find(BrowserKey browserKey) {
-        return findByUserId(browserKey.userId());
+    /** 그 사람의 첫 자리다. 자리를 나누기 전부터 쓰던 브라우저다. */
+    default Optional<UserBrowser> findByUserId(Long userId) {
+        return findByUserIdAndSeatNo(userId, 1);
     }
 
 
@@ -45,24 +42,6 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     long countRunningOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
 
 
-    /** 평가 전용 사용자의 자리 가운데 상한에 세는 수다. 배정했지만 아직 켜지 않은 자리도 센다. 인자는 {@link #countRunningOfEvaluation} 과 같다. */
-    @Query("""
-            select count(b) from UserBrowser b
-             where (b.workKey is not null or b.status in :counted or (b.status = :failed and b.browserRef is not null))
-               and exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
-            """)
-    long countOccupiedOfEvaluation(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
-
-
-    /** 평가 몫이 아닌 자리 가운데 상한에 세는 수다. 주인 행이 없는 줄도 센다. */
-    @Query("""
-            select count(b) from UserBrowser b
-             where (b.workKey is not null or b.status in :counted or (b.status = :failed and b.browserRef is not null))
-               and not exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
-            """)
-    long countOccupiedOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
-
-
     List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
 
 
@@ -73,9 +52,6 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     default Optional<UserBrowser> findSeat(BrowserSeat seat) {
         return findByUserIdAndSeatNo(seat.userId(), seat.no());
     }
-
-
-    Optional<UserBrowser> findByUserIdAndWorkKey(Long userId, String workKey);
 
 
     /** 일에 배정한 자리를 먼저 배정한 순서로 돌려준다. 서버가 다시 뜰 때 읽는다. */

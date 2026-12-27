@@ -8,7 +8,10 @@ import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.config.BrowserSeatProperties;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
 import java.time.Clock;
@@ -99,7 +102,8 @@ public final class UserBrowserServiceTestFactory {
         return new UserBrowserService(
             browsers, runtime, profiles, service, properties, clock, screens, new BrowserActivityTracker(browsers, clock), event -> {
             }, loginHold, startupCookies,
-            images);
+            images, new BrowserSeats(browsers, LiveProperties.fixed(BrowserSeatProperties.class, new BrowserSeatProperties(1)), properties),
+            browserKey -> new BrowserSeat(browserKey.userId(), 1));
     }
 
 

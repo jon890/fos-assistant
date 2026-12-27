@@ -19,6 +19,9 @@ import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.application.service.BrowserSeats;
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.config.BrowserProperties;
@@ -47,7 +50,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>상태 저장은 저장소의 짧은 트랜잭션 하나씩이다. proxy 호출과 준비 기다리기는 트랜잭션 밖에서 한다. 같은 줄을 다른 요청이 먼저 바꿨으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
  *
- * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 가족 몫과 평가 몫으로 나눠 센다({@link BrowserShares}). Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
+ * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 가족 몫과 평가 몫으로 나눠 센다({@link BrowserSeats}). Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
  */
 @Slf4j
 @Service
@@ -69,6 +72,8 @@ public class UserBrowserService {
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
     private final BrowserImageVersions images;
+    private final BrowserSeats seats;
+    private final BrowserSeatMap seatMap;
     /** 중계가 다른 전이를 기다리는 동안 쉬는 함수다. 시험이 바꿔 끼워 그 사이에 줄을 바꾼다. */
     Consumer<Duration> sleeper = UserBrowserService::sleep;
 
@@ -121,44 +126,54 @@ public class UserBrowserService {
 
 
     /**
-     * 브라우저를 만든다. 남은 프로필 디렉터리를 비우고 새로 만든 뒤 {@code STOPPED} 로 저장한다.
+     * 그 사람의 첫 자리 브라우저를 만든다. 남은 프로필 디렉터리를 비우고 새로 만든 뒤 {@code STOPPED} 로 저장한다.
      *
      * @throws ApiException 이미 있으면 {@code BROWSER_EXISTS}
      */
     public UserBrowserSnapshot create(Long userId) {
+        return create(new BrowserSeat(userId, 1));
+    }
+
+
+    private UserBrowserSnapshot create(BrowserSeat seat) {
         requireEnabled();
-        if (browsers.findByUserId(userId).isPresent()) {
+        if (browsers.findByUserIdAndSeatNo(seat.userId(), seat.no()).isPresent()) {
             throw new ApiException(ErrorCode.BROWSER_EXISTS, "user browser already exists");
         }
-        String key = profileKey(userId);
+        String key = profileKey(seat.userId(), seat.no());
         // 줄이 없는데 디렉터리가 남아 있으면 지우다 만 프로필이다. 남은 쿠키로 로그인된 채 켜지지 않게 비운다
         profiles.delete(key);
         profiles.ensure(key);
         try {
-            return UserBrowserSnapshot.of(browsers.saveAndFlush(UserBrowser.create(userId, key, clock.instant())));
+            return UserBrowserSnapshot.of(browsers.saveAndFlush(UserBrowser.seat(seat.userId(), seat.no(), key, clock.instant())));
         } catch (DataIntegrityViolationException ex) {
             throw new ApiException(ErrorCode.BROWSER_EXISTS, "user browser already exists", ex);
         }
     }
 
 
-    /** 브라우저를 켠다. 이미 켜져 있으면 쿠키 삭제 대기가 없을 때 그대로 돌려준다. */
+    /** 그 사람의 첫 자리 브라우저를 켠다. 이미 켜져 있으면 쿠키 삭제 대기가 없을 때 그대로 돌려준다. */
     public UserBrowserSnapshot start(Long userId) {
         requireEnabled();
-        UserBrowser browser = loginHold.exclusive(userId, () -> beginStart(userId));
+        return start(owned(userId));
+    }
+
+
+    private UserBrowserSnapshot start(UserBrowser target) {
+        UserBrowser browser = loginHold.exclusive(target.userId(), () -> beginStart(target.userId(), target.id()));
         return browser.status() == UserBrowserStatus.RUNNING ? UserBrowserSnapshot.of(browser) : launch(browser);
     }
 
 
-    private UserBrowser beginStart(Long userId) {
-        UserBrowser current = owned(userId);
+    private UserBrowser beginStart(Long userId, Long id) {
+        UserBrowser current = byId(id);
         clearFailedContainer(current);
         if (current.status() == UserBrowserStatus.RUNNING && startupCookies.pending(userId)) {
             halt(current);
         }
         startLock.lock();
         try {
-            UserBrowser browser = owned(userId);
+            UserBrowser browser = byId(id);
             if (browser.status() == UserBrowserStatus.RUNNING) {
                 return browser;
             }
@@ -167,7 +182,7 @@ public class UserBrowserService {
                 throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser is changing");
             }
             // 끄다 실패해 컨테이너가 남은 FAILED 도 돌고 있을 수 있어 주인 쪽 몫에 함께 센다. 평가 전용 사용자는 가족과 따로 센다
-            BrowserShares.requireRoom(browsers, userId, properties.current().maxRunning());
+            seats.requireRoom(userId);
             browser.beginStart(clock.instant());
             return save(browser);
         } finally {
@@ -246,7 +261,7 @@ public class UserBrowserService {
         startLock.lock();
         try {
             if (browsers.find(browserKey).isEmpty()) {
-                create(browserKey.userId());
+                create(seatMap.seat(browserKey));
             }
         } catch (ApiException ex) {
             // 잠금 밖의 API 만들기가 먼저 만들었다. 그 줄을 켠다
@@ -297,7 +312,7 @@ public class UserBrowserService {
             }
             if (status != UserBrowserStatus.STARTING && status != UserBrowserStatus.STOPPING) {
                 try {
-                    start(userId);
+                    start(browser);
                     continue;
                 } catch (ApiException ex) {
                     if (ex.code() != ErrorCode.BROWSER_BUSY) {

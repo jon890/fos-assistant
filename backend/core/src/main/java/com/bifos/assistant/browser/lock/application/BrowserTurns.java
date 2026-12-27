@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.lock.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserSeatMap;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
@@ -47,7 +48,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class BrowserTurns {
+public class BrowserTurns implements BrowserSeatMap {
 
     /** 옛 사람 차지를 버리고 다시 훑는 횟수의 상한이다 */
     private static final int MAX_REFRESHES = 3;
@@ -201,6 +202,7 @@ public class BrowserTurns {
 
 
     /** 그 일이 쓰는 자리다. 자리를 받지 않은 일이면 첫 자리다. */
+    @Override
     public BrowserSeat seat(BrowserKey browserKey) {
         return new BrowserSeat(browserKey.userId(), lines(browserKey.userId(), BrowserSeatLines.FIRST_SEAT, seats -> seats.of(browserKey.work()).seatNo));
     }

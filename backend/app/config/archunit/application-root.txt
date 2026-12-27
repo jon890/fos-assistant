@@ -119,7 +119,6 @@ BrowserServiceLogins
 BrowserServiceScreens
 BrowserServiceSecret
 BrowserServiceWindows
-BrowserShares
 BrowserShownCodes
 BrowserSimpleAuthRequester
 BrowserSiteTerms
