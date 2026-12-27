@@ -147,7 +147,33 @@ test("요청 상한에 이르면 다음 쪽이 있어도 멈추고 마지막 요
   ]);
   expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
   expect(result.postings).toHaveLength(25);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 25,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("다음 쪽");
   expect(result.diagnostics.message).toContain("listed=25");
+});
+
+test("쪽 수 상한에 닿았는데 다음 쪽이 있으면 읽은 공고는 남기고 부분 실패로 남긴다", async () => {
+  const calls = installFetch((url) => {
+    const offset = Number(url.searchParams.get("offset"));
+    return {
+      data: [listItem(offset + 1)],
+      next: "https://evil.example/more",
+    };
+  });
+
+  const result = await collect(100);
+  expect(listCalls(calls)).toHaveLength(6);
+  expect(result.postings).toHaveLength(6);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 6,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("다음 쪽");
 });
 
 test("두 쪽에 같은 공고가 있으면 한 번만 센다", async () => {

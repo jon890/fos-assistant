@@ -212,6 +212,8 @@ async function readWantedPages(
   // 겹친 공고로 한 쪽이 줄어들면 그다음 쪽을 한 번 더 읽는다.
   const maxPages = Math.ceil(wantedLimit / WANTED_PAGE_SIZE) + 1;
   let offset = 0;
+  // 다음이 없다는 쪽을 보기 전에 상한이나 쪽 수에서 멈추면 목록의 끝이 아니다.
+  let listEnded = false;
   for (
     let pageNumber = 0;
     pageNumber < maxPages && items.length < wantedLimit;
@@ -262,8 +264,22 @@ async function readWantedPages(
       }
       items.push(item);
     }
-    if (!page.hasNext) break;
+    if (!page.hasNext) {
+      listEnded = true;
+      break;
+    }
     offset += page.items.length;
+  }
+  if (!listEnded) {
+    // 정상으로 두면 저장 단계가 아직 읽지 않은 공고를 이번 수집에서 빠진 공고로 내린다.
+    errors.push(`wanted list: ${items.length}건을 읽었고 다음 쪽이 남아 있다`);
+    return {
+      items,
+      listedCount: items.length,
+      failedCount: 1,
+      listBroken: false,
+      errors,
+    };
   }
   return {
     items,
