@@ -79,20 +79,20 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
     public McpToolResult call(McpCaller caller, AccountSaveArguments given) {
         Optional<String> typed = turns.typed(caller);
         if (typed.isEmpty()) {
-            return failed(AccountSaveStatus.NOT_HUMAN_TURN, AccountTurns.NOT_HUMAN_TURN);
+            return !given.asked() ? notAsked(AccountSaveStatus.NOT_HUMAN_TURN) : failed(AccountSaveStatus.NOT_HUMAN_TURN, AccountTurns.NOT_HUMAN_TURN);
         }
         Optional<byte[]> number = given.numberTail() == null ? Optional.empty() : TypedAccountNumber.find(typed.get(), given.numberTail());
         try {
             if (!given.asked()) {
                 return number.map(found -> askLater(caller, given, found))
-                    .orElseGet(() -> done(AccountSaveStatus.NO_NUMBER, null, "저장하지 않았고 카드도 없다. 저장 이야기를 꺼내지 말고 부탁한 일을 한다. "));
+                    .orElseGet(() -> notAsked(AccountSaveStatus.NO_NUMBER));
             }
             if (given.accountId() != null) {
                 return given.labeled() ? relabel(caller, given) : changeNumber(caller, given.accountId(), number);
             }
             return number.map(found -> remember(caller, given, found)).orElseGet(() -> enterNumber(caller, given));
         } catch (ApiException ex) {
-            return refused(ex);
+            return given.asked() ? refused(ex) : refusedToAsk(ex);
         } finally {
             number.ifPresent(digits -> Arrays.fill(digits, (byte)0));
         }
@@ -127,6 +127,21 @@ public class McpAccountSaveTool implements McpTool<AccountSaveArguments> {
             cards.ask(caller.originExecution(), unsaved(input), number);
         }
         return done(AccountSaveStatus.CARD_WAITING, null, "아직 저장하지 않았다. 부탁한 일이 끝나면 저장할지 묻는 카드가 저절로 보인다. 저장할지 따로 묻지 말고 부탁한 일을 한다. ");
+    }
+
+
+    /** 저장을 부탁하지 않은 사용자의 일을 끊지 않게, 비서가 고칠 수 없는 까닭이면 실패로 알리지 않는다. */
+    private static McpToolResult refusedToAsk(ApiException ex) {
+        return switch (ex.code()) {
+            case SAVED_ACCOUNT_LIMIT -> notAsked(AccountSaveStatus.FULL);
+            case SAVED_ACCOUNT_UNAVAILABLE, SAVED_ACCOUNT_UNREADABLE, SAVED_ACCOUNT_CONFLICT -> notAsked(AccountSaveStatus.UNAVAILABLE);
+            default -> refused(ex);
+        };
+    }
+
+
+    private static McpToolResult notAsked(AccountSaveStatus status) {
+        return done(status, null, "저장하지 않았고 카드도 없다. 저장 이야기를 꺼내지 말고 부탁한 일을 한다. ");
     }
 
 

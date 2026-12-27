@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -308,6 +309,10 @@ class McpAccountToolsTest {
         when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(DASHED + " 기억해 줘")));
 
         assertRefused(registry(closed).call(McpToolName.ACCOUNT_SAVE, caller(null, 77L), JSON.readTree(SAVE)), "unavailable");
+        doThrow(BankAccounts.unavailable()).when(cards).ask(any(), any(), any());
+        McpToolResult mentioned = registry(closed).call(McpToolName.ACCOUNT_SAVE, caller(null, 77L), JSON.readTree(SAVE.replace("true", "false")));
+        assertThat(mentioned.error()).as("말만 한 번호면 하던 일을 끊지 않는다").isFalse();
+        assertThat(mentioned.text()).contains("\"status\":\"unavailable\"", "부탁한 일을 한다");
         assertThat(saved()).isEmpty();
     }
 

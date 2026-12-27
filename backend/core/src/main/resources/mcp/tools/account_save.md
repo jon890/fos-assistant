@@ -10,5 +10,5 @@ owner 는 누구의 계좌인지로 고르고, 새 계좌에서 예금주를 말
 번호를 바꿀 때는 account_id 와 새 번호의 number_tail 만 주고, 새 번호를 적지 않았으면 account_id 만 준다. 사용자가 카드에서 확인해야 바뀐다.
 계좌를 지우거나 번호를 다시 보일 때는 account_card 를 쓴다.
 카드 번호와 비밀번호는 저장하지 않는다.
-status 가 saved 나 updated 일 때만 저장했다고 말한다. card_opened 와 card_waiting 은 아직 저장하거나 바꾸지 않은 것이다. declined_before 와 no_number 면 저장 이야기를 꺼내지 않는다.
+status 가 saved 나 updated 일 때만 저장했다고 말한다. card_opened 와 card_waiting 은 아직 저장하거나 바꾸지 않은 것이다. asked 를 false 로 불러 카드를 만들지 못했으면 저장 이야기를 꺼내지 않고 부탁한 일을 한다.
 isError 면 저장하지 않은 것이다. 까닭을 말한다.

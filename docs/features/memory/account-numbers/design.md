@@ -115,7 +115,7 @@ account_card
 | --- | --- |
 | `asked` 가 참, 새 계좌, 메시지에서 번호를 하나로 찾음 | 바로 저장하고 결과 줄을 남긴다. `saved`. 같은 번호가 이미 있으면 새로 만들지 않고 이름표도 바꾸지 않는다. `already_saved` |
 | `asked` 가 참, 새 계좌, 번호가 없거나 하나로 정하지 못함 | 번호를 넣는 카드를 띄운다. `card_opened` |
-| `asked` 가 거짓 | 저장할지 묻는 카드를 만들고, 부탁한 일이 끝나면 보인다. `card_waiting`. 이미 저장한 번호면 `already_saved`, 전에 저장하지 않기로 한 번호면 `declined_before` 이고 카드가 없다. 같은 번호의 카드가 숨김이나 답 대기 상태로 이미 있으면 새로 만들지 않고 `card_waiting` 을 준다. 번호를 하나로 정하지 못했으면 `no_number` 이고 카드가 없다 |
+| `asked` 가 거짓 | 저장할지 묻는 카드를 만들고, 부탁한 일이 끝나면 보인다. `card_waiting`. 이미 저장한 번호면 `already_saved`, 전에 저장하지 않기로 한 번호면 `declined_before` 이고 카드가 없다. 같은 번호의 카드가 숨김이나 답 대기 상태로 이미 있으면 새로 만들지 않고 `card_waiting` 을 준다. 번호를 하나로 정하지 못했으면 `no_number` 이고 카드가 없다. 자리가 찼거나 암호화를 쓸 수 없거나 사람이 보낸 turn 이 아니면 `full`, `unavailable`, `not_human_turn` 을 실패가 아닌 결과로 주어, 저장을 부탁하지 않은 사용자의 일을 끊지 않는다 |
 | `account_id` 와 이름표만 | 바로 고친다. `updated`. 다른 사용자의 계좌와 없는 계좌는 똑같이 `not_found` 다 |
 | `account_id` 와 `number_tail`, 또는 `account_id` 만 | 옛 뒤 네 자리와 새 번호를 보이는 카드를 띄운다. 새 번호를 하나로 정하지 못했으면 그 계좌의 새 번호를 넣는 카드를 띄운다. `card_opened` |
 

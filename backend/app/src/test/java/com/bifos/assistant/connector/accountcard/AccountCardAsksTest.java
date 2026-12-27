@@ -399,6 +399,52 @@ class AccountCardAsksTest {
 
 
     @Test
+    @DisplayName("끝자리가 같은 계좌가 이미 있어도, 거절한 번호를 저장하면 목록에서 빼고 지운 뒤 다시 묻는다")
+    void forgetsDeclinedWithSameTail() {
+        add("여행", "333000004821");
+        answers.close(user, room.id(), asked().cardId());
+        assertThat(accounts.wasDeclined(user.id(), "4821")).isTrue();
+        accounts.edit(user.id(), saved().getFirst().id(), BankAccountInput.read("{\"nickname\":\"월세\"}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(accounts.wasDeclined(user.id(), "4821")).as("이름표만 고쳤다").isTrue();
+
+        call(turn(DASHED + " 저장해 줘"), true, "4821", "생활비");
+
+        assertThat(accounts.wasDeclined(user.id(), "4821")).isFalse();
+        accounts.delete(user.id(), saved().getLast().id());
+        assertThat(mention(turn(SAID))).isEqualTo("card_waiting");
+    }
+
+
+    @Test
+    @DisplayName("끝자리가 같은 계좌가 이미 있어도, 다른 계좌의 번호를 거절한 번호로 바꾸면 목록에서 뺀다")
+    void forgetsDeclinedWhenNumberChanged() {
+        add("여행", "333000004821");
+        add("월세", "220000009731");
+        answers.close(user, room.id(), asked().cardId());
+
+        accounts.edit(user.id(), saved().getLast().id(), BankAccountInput.read(("{\"number\":\"" + NUMBER + "\"}").getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(accounts.wasDeclined(user.id(), "4821")).isFalse();
+        assertThat(mention(turn(SAID))).isEqualTo("already_saved");
+    }
+
+
+    @Test
+    @DisplayName("자리가 차서 묻지 못하면 실패로 알리지 않고 부탁한 일을 하라고 하며, 저장해 달라고 했으면 실패로 알린다")
+    void keepsWorkingWhenFull() {
+        for (int i = 0; i < 10; i++) {
+            add("별명" + (char)('가' + i), "22000000100" + i);
+        }
+        AgentExecution run = turn(SAID);
+
+        assertThat(mention(run)).isEqualTo("full");
+        assertThat(call(run, false, "4821", "생활비").text()).contains("부탁한 일을 한다");
+        assertThat(waitingNumbers()).isZero();
+        assertThat(call(run, true, "4821", "생활비").error()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("뒤 네 자리가 같은 두 번호는 저마다 묻고, 같은 번호는 다른 대화에서 말해도 한 장이다")
     void asksEachNumberOnce() {
         mention(turn(SAID));

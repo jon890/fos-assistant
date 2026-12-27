@@ -60,6 +60,14 @@ public interface AccountCardRepository extends Repository<ConnectorAction, Long>
     List<ConnectorAction> hidden(@Param("hidden") Instant hidden);
 
 
+    /** 그 대화의 숨긴 카드다. {@link #HIDDEN} 을 준다. */
+    @Query("""
+        select a from ConnectorAction a where a.connectorId = 'fos-assistant' and a.toolName = 'account_card' and a.status is null and a.bodyErasedAt is null
+        and a.conversationId = :conversationId and a.decidedAt is null and a.expiresAt = :hidden order by a.id
+        """)
+    List<ConnectorAction> hiddenIn(@Param("conversationId") Long conversationId, @Param("hidden") Instant hidden);
+
+
     /** 숨긴 카드를 보인다. 그사이 없앴으면 0 이다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

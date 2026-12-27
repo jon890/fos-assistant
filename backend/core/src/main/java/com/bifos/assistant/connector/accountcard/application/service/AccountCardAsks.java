@@ -78,7 +78,7 @@ public class AccountCardAsks {
 
 
     private void settle(Long conversationId) {
-        each(cards.hidden(AccountCardRepository.HIDDEN).stream().filter(card -> conversationId.equals(card.conversationId())).toList(), this::settle);
+        each(cards.hiddenIn(conversationId, AccountCardRepository.HIDDEN), this::settle);
     }
 
 

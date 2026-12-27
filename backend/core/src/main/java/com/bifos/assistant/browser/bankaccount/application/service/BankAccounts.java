@@ -322,15 +322,17 @@ public class BankAccounts {
             throw new OptimisticLockingFailureException("accounts were saved concurrently");
         }
         BankAccountEntries entries = replaced ? open(found.get()) : new BankAccountEntries();
+        // 뒤 네 자리만 견주면 끝자리가 같은 계좌가 이미 있을 때 새 번호를 놓친다
+        List<byte[]> before = entries.accounts().stream().map(account -> account.number().clone()).toList();
         try {
-            Set<String> before = tails(entries);
             T result = edit.apply(entries);
-            Set<String> added = tails(entries);
-            added.removeAll(before);
+            Set<String> added = entries.accounts().stream().filter(account -> before.stream().noneMatch(number -> Arrays.equals(number, account.number())))
+                .map(BankAccount::last4).collect(Collectors.toSet());
             BrowserSavedLogin row = found.orElseGet(() -> newRow(userId, now));
             store(row, entries, added, now);
             return result;
         } finally {
+            before.forEach(number -> Arrays.fill(number, (byte)0));
             entries.wipe();
         }
     }
@@ -338,11 +340,6 @@ public class BankAccounts {
 
     private BrowserSavedLogin newRow(Long userId, Instant now) {
         return repository.saveAndFlush(BrowserSavedLogin.emptyAccounts(userId, AccountNotes.empty().toJson(), now));
-    }
-
-
-    private static Set<String> tails(BankAccountEntries entries) {
-        return entries.accounts().stream().map(BankAccount::last4).collect(Collectors.toSet());
     }
 
 
