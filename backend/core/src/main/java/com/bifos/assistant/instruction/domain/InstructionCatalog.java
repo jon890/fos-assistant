@@ -2,6 +2,7 @@ package com.bifos.assistant.instruction.domain;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** 이 코드가 쓰는 지시문의 선언 목록이다. 여기 없는 지시문은 읽지 않고, 여기 있는데 DB 에 없는 지시문이 있으면 서버가 뜨지 않는다. */
 public record InstructionCatalog(List<InstructionDeclaration> declarations) {
@@ -288,10 +289,10 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 지금 코드의 선언 전부다. */
     public static InstructionCatalog current() {
-        return new InstructionCatalog(List.of(
+        return new InstructionCatalog(Stream.concat(Stream.of(
             ANSWER_FORMAT, RESULT_BLOCK, TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE,
             SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
-            BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED));
+            BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED), ToolInstructions.all().stream()).toList());
     }
 }

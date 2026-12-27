@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
@@ -156,7 +157,7 @@ public final class TestToolCatalogs {
                 beans.addBean("tool" + i, tools[i]);
             }
         }
-        var registry = new McpToolRegistry(implemented, beans);
+        var registry = new McpToolRegistry(implemented, beans, InstructionTestSupport.sets());
         registry.afterSingletonsInstantiated();
         return registry;
     }

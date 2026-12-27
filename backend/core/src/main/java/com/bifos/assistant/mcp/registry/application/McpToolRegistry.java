@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
@@ -26,12 +28,14 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class McpToolRegistry implements SmartInitializingSingleton {
     private final ListableBeanFactory beans;
+    private final InstructionSets instructions;
     private Map<McpToolName, BoundTool<?>> tools;
 
 
     /** @throws IllegalStateException 이름이 겹치거나 정의가 맞지 않을 때. 서버가 시작하지 않는다 */
-    public McpToolRegistry(List<McpTool<?>> tools, ListableBeanFactory beans) {
+    public McpToolRegistry(List<McpTool<?>> tools, ListableBeanFactory beans, InstructionSets instructions) {
         this.beans = beans;
+        this.instructions = instructions;
         this.tools = joined(Map.of(), tools);
     }
 
@@ -54,16 +58,17 @@ public class McpToolRegistry implements SmartInitializingSingleton {
     }
 
 
-    /** 모델이 받는 도구와 순서다. {@link McpToolRule#OFF} 인 도구는 뺀다. */
+    /** 지금 판의 글로 만든, 모델이 받는 도구와 순서다. {@link McpToolRule#OFF} 인 도구는 뺀다. */
     public List<McpToolDefinition> definitions() {
-        return tools.values().stream().map(BoundTool::definition).filter(McpToolRegistry::given)
+        InstructionSet current = instructions.current();
+        return tools.values().stream().map(tool -> tool.definition(current)).filter(McpToolRegistry::given)
             .sorted(Comparator.comparingInt(McpToolDefinition::order).thenComparing(tool -> tool.name().wire())).toList();
     }
 
 
     /** 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다. */
     public Optional<McpToolDefinition> find(McpToolName name) {
-        return Optional.ofNullable(tools.get(name)).map(BoundTool::definition).filter(McpToolRegistry::given);
+        return Optional.ofNullable(tools.get(name)).map(tool -> tool.definition(instructions.current())).filter(McpToolRegistry::given);
     }
 
 
