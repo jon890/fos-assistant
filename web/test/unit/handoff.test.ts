@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   HANDOFF_NEEDS,
+  HANDOFF_PRESS_AGAIN,
   HANDOFF_TITLE,
   handoffActions,
+  handoffLines,
   opensScreen,
   handoffDoneHint,
   inChatHandoff,
@@ -329,5 +331,24 @@ test("서버가 최신 것부터 준 넘기기를 만든 차례로 놓고, 시�
   assert.deepEqual(
     handoffsInOrder(rows).map((row) => row.id),
     ["소수 초", "같은 시각 앞", "같은 시각 뒤", "지금"],
+  );
+});
+
+test("실패 알림 줄은 받은 순서와 상관없이 가장 큰 번호를 고르고, 번호 없는 보내는 중 말풍선은 뺀다", () => {
+  const line = (id: number | string, content: string, role = "SYSTEM") => ({
+    id,
+    role,
+    content,
+  });
+  assert.deepEqual(handoffLines([]), { keptLine: null, lastLine: 0 });
+  assert.deepEqual(
+    handoffLines([
+      line(3, HANDOFF_PRESS_AGAIN),
+      line(9, HANDOFF_PRESS_AGAIN),
+      line(5, HANDOFF_PRESS_AGAIN),
+      line(12, HANDOFF_PRESS_AGAIN, "ASSISTANT"),
+      line("sending", HANDOFF_PRESS_AGAIN),
+    ]),
+    { keptLine: 9, lastLine: 12 },
   );
 });

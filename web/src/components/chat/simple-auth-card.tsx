@@ -81,7 +81,10 @@ export function SimpleAuthCard({
     conversationId,
     handoff.handoffId,
     expanded,
-    () => onDone(handoff, done),
+    // 닫지 못한 까닭을 보이는 동안에는 저절로 다시 마치지 않는다. 다시 열린 카드가 끝난 상태로 그려지면 거절을 되풀이하기 때문이다
+    () => {
+      if (error === undefined) onDone(handoff, done);
+    },
   );
   const { state, sending } = auth;
   const step = state?.step;

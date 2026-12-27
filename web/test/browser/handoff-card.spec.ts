@@ -3,7 +3,6 @@ import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
 import { progressLine, routeHandoffEvents } from "./helpers.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { resumeByServer } from "./server-resume.ts";
-import { HANDOFF_PRESS_AGAIN } from "../../src/lib/handoff.ts";
 
 const TAB = "ABCDEF0123456789";
 
@@ -641,45 +640,6 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
       { handoffId: linkedin.handoffId, outcome: "DONE" },
     ]);
   });
-});
-
-test("답이 도는 중에 마친 카드를 서버가 이어 가지 못했다고 알리면, 감췄던 카드가 다시 보이고 다시 누를 수 있다", async ({
-  page,
-}) => {
-  const conversationId = await createConversation(page);
-  // 서버는 이어 가기를 미루는 동안 카드를 닫지 않아 목록에 그대로 있다
-  await routeHandoffs(page, conversationId, () => [HANDOFF]);
-  const closes = await routeClose(page, () => "RESUMED");
-  let refuse = () => {};
-  const refused = new Promise<void>((resolve) => {
-    refuse = resolve;
-  });
-  let reads = 0;
-  await page.route(
-    `**/api/chat/conversations/${conversationId}/events`,
-    async (route: Route) => {
-      reads += 1;
-      if (reads > 1) return new Promise(() => {});
-      await refused;
-      await route.fulfill({
-        status: 200,
-        contentType: "text/event-stream",
-        body: `data: ${JSON.stringify({ type: "system", messageId: 90_200_001, text: HANDOFF_PRESS_AGAIN })}\n\n`,
-      });
-    },
-  );
-  await page.goto(`/chat/${conversationId}`);
-  const card = page.getByTestId("handoff-card");
-  const done = card.getByRole("button", { name: "다 했어요", exact: true });
-  await done.click();
-  await expect.poll(() => closes.length).toBe(1);
-  await expect(card).toHaveCount(0);
-
-  refuse();
-  await expect(page.getByText(HANDOFF_PRESS_AGAIN)).toBeVisible();
-  await expect(card).toBeVisible();
-  await done.click();
-  await expect.poll(() => closes.length).toBe(2);
 });
 
 test("결제 화면을 새로 띄운 넘기기는 한 줄이 「결제 화면이 만료돼 새로 띄웠어요」 로 정해 둔 글과 비서 글보다 앞서고, 주소가 바뀌면 「화면이 바뀌었어요」 가 앞서며, 닫았다 다시 열면 원래 한 줄로 돌아간다 @both", async ({

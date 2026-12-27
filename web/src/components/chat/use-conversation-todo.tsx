@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { joinCardLists, looseInOrder } from "@/lib/card-list";
-import { HANDOFF_PRESS_AGAIN } from "@/lib/handoff";
+import { handoffLines } from "@/lib/handoff";
 import { activeAskAnswer, needsCount, progressLine } from "@/lib/todo";
 import { askDeadline } from "@/lib/ask-state";
 import { useAskExpired } from "./use-ask-expired";
@@ -296,11 +296,7 @@ export function useConversationTodo({
     attached: attachedHandoffs,
     shownAnswers,
     placesReady: !messagesLoading && tasks.answered,
-    keptLine:
-      turns.findLast(
-        (turn) =>
-          turn.role === "SYSTEM" && turn.content === HANDOFF_PRESS_AGAIN,
-      )?.id ?? null,
+    ...handoffLines(turns),
     writable: conversation?.writable !== false,
     onReopened: tasks.reload,
   });

@@ -94,14 +94,10 @@ export function fetchPendingQueue(
 }
 
 /**
- * 카드나 단추가 만든 글의 표시다. 사용자가 직접 쓴 글이면 없다. `card` 는 카드가 만든 이어 가기 글이라 말풍선을 그리지 않고, `button` 은 제안의
- * 「시작하기」 처럼 단추가 대신 넣은 글이라 말풍선은 그대로 그린다. 요청 본문에 그대로 싣는다.
- * `originExecutionId` 는 그 카드를 띄운 실행이다. 서버가 이어 간 답을 그 카드의 일로 본다.
+ * 단추가 만든 글의 표시다. 사용자가 직접 쓴 글이면 없다. `button` 은 제안의 「시작하기」 처럼 단추가 대신 넣은 글이고 말풍선은 그대로 그린다.
+ * 요청 본문에 그대로 싣는다.
  */
-export type PressedText =
-  | { card: true; originExecutionId?: number }
-  | { button: true }
-  | AskAnswerMark;
+export type PressedText = { button: true } | AskAnswerMark;
 
 /**
  * 질문 카드의 답이라는 표시다. 카드가 든 답의 번호이고, 서버가 하루 한도를 다 쓴 뒤에도 이 답을 이어 하기로 볼지 확인한다
@@ -117,18 +113,6 @@ export function askFields(body: {
   return Number.isSafeInteger(id) && (id as number) > 0
     ? { askMessageId: id as number }
     : {};
-}
-
-/** 보내기와 대기 저장 라우트가 받은 카드 글의 칸만 골라 낸다. 카드 글이 아니면 비어 있고, 실행 번호의 모양이 틀리면 뺀다. */
-export function cardFields(body: {
-  card?: unknown;
-  originExecutionId?: unknown;
-}): { card?: true; originExecutionId?: number } {
-  if (body.card !== true) return {};
-  const origin = body.originExecutionId;
-  return Number.isSafeInteger(origin) && (origin as number) > 0
-    ? { card: true, originExecutionId: origin as number }
-    : { card: true };
 }
 
 /**

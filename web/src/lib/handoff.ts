@@ -193,6 +193,24 @@ export const HANDOFF_OTHERS_KEPT = "다른 일은 그대로 두세요.";
 export const HANDOFF_PRESS_AGAIN =
   "작업을 이어 가지 못했어요. 카드에서 다시 눌러 주세요.";
 
+/**
+ * 받은 메시지에서 실패 알림 줄의 가장 큰 번호(`keptLine`)와 모든 줄의 가장 큰 번호(`lastLine`)를 고른다. 보내는 중인 말풍선처럼 번호가 없는
+ * 줄은 뺀다.
+ */
+export function handoffLines(
+  turns: readonly { id: number | string; role: string; content: string }[],
+): { keptLine: number | null; lastLine: number } {
+  let keptLine: number | null = null;
+  let lastLine = 0;
+  for (const { id, role, content } of turns) {
+    if (typeof id !== "number") continue;
+    lastLine = Math.max(lastLine, id);
+    if (role === "SYSTEM" && content === HANDOFF_PRESS_AGAIN)
+      keptLine = Math.max(keptLine ?? 0, id);
+  }
+  return { keptLine, lastLine };
+}
+
 /** 닫기 API 의 응답을 읽는다. 모양이 틀리면 null 이다. */
 export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
