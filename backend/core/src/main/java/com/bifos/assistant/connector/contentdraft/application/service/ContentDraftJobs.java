@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.contentdraft.application.service;
 
+import com.bifos.assistant.connector.contentdraft.application.support.ContentDraftWorkerStatusDecoder;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftSnapshotHash;

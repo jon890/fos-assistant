@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.contentdraft.application.service;
+package com.bifos.assistant.connector.contentdraft.application.support;
 
 import java.util.List;
 import java.util.Map;
