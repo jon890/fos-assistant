@@ -206,7 +206,6 @@ test("이동의 기다림이 마감보다 먼저 끝나도 다른 탭의 확인 
         stopped: () => {},
         watch: () => () => {},
         dismiss: async () => false,
-        reply: async () => false,
         agentAnswer: async () => "changed",
       },
     );

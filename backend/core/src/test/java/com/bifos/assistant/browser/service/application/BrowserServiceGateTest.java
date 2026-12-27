@@ -80,7 +80,7 @@ class BrowserServiceGateTest {
     @DisplayName("끝난 인증 탭을 일반 탭으로 바꾸는 동작이 없는 옛 이미지도 도는 브라우저를 끄지 않고 자동 조작과 새 기동에 쓴다")
     void readyWithoutTabRelease() {
         assertThat(OPERATIONS).doesNotContain("login.release");
-        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.dialog\",\"screen.stream\"]"));
+        transport = readyAnswering("null", true, OPERATIONS.replace("]", ",\"screen.stream\"]"));
 
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
         assertThat(gate().state(CONTAINER, CDP, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.READY);

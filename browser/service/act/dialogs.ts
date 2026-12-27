@@ -33,12 +33,11 @@ type Request = Selection &
     | { type: "watch" | "forget" }
     | { type: "answer"; id: number; accept: boolean }
   );
-// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫고, confirm 은 맡긴 구매의 답(reply)만, beforeunload 는 비서가 고른 답(leave)만 전한다.
+// 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫는다.
 // 비서가 번호로 가리킨 창의 답(agent_answer)은 종류를 가리지 않고 결과를 요청에 바로 답한다. 사람의 answer 는 결과를 알림으로 따로 준다.
 type ToolRequest =
   | { type: "sync" }
   | { type: "dismiss"; tabId: string; id: number }
-  | { type: "reply" | "leave"; tabId: string; id: number; accept: boolean }
   | {
       type: "agent_answer";
       tabId: string;
@@ -56,7 +55,7 @@ type ToolNotice =
   | { type: "moving"; tabId: string; moving: boolean }
   | { type: "waiting"; tabId: string; id?: number }
   | { type: "sending"; tabId: string; sending: boolean }
-  | { type: "dismissed" | "replied"; id: number; ok: boolean }
+  | { type: "dismissed"; id: number; ok: boolean }
   | { type: "agent_answered"; id: number; result: AgentAnswer };
 
 /** 서비스에 넘기는 창 글의 상한이다. 넣은 값은 서비스만 알아, 가리고 자르는 것은 받은 쪽(shown)이 한다. 넣은 값 하나가 잘리지 않게 넉넉히 둔다. */
@@ -338,12 +337,7 @@ export class Dialogs {
           this.send({ type: "sending", tabId, sending: true });
         return;
       }
-      if (m.type === "dismiss")
-        return this.settle(m.tabId, m.id, "alert", true);
-      if (m.type === "reply")
-        return this.settle(m.tabId, m.id, "confirm", m.accept);
-      if (m.type === "leave")
-        return this.settle(m.tabId, m.id, "beforeunload", m.accept);
+      if (m.type === "dismiss") return this.dismiss(m.tabId, m.id);
       if (m.type === "agent_answer")
         return void this.agentAnswer(m.tabId, m.id, m.accept, m.text).then(
           (result) => {
@@ -384,28 +378,22 @@ export class Dialogs {
         );
     });
   }
-  // 닫기는 답이 하나뿐인 alert 에만, 답 전하기는 요청이 가리킨 종류(confirm, beforeunload)의 창에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
-  private settle(
-    tabId: string,
-    id: number,
-    kind: "alert" | "confirm" | "beforeunload",
-    accept: boolean,
-  ) {
+  // 닫기는 답이 하나뿐인 alert 에만 한다. 사람이 원격 화면으로 보는 탭의 창은 사람이 답한다.
+  private dismiss(tabId: string, id: number) {
     const child = this.child;
-    const type = kind === "alert" ? "dismissed" : "replied";
     const reply = (ok: boolean) => {
-      if (child === this.child) this.send({ type, id, ok });
+      if (child === this.child) this.send({ type: "dismissed", id, ok });
     };
     const page = this.pages.get(tabId);
     const view = this.open.get(tabId)?.view;
     if (
       !page ||
       view?.id !== id ||
-      view.kind !== kind ||
+      view.kind !== "alert" ||
       this.selected?.tabId === tabId
     )
       return reply(false);
-    void page.send("Page.handleJavaScriptDialog", { accept }).then(
+    void page.send("Page.handleJavaScriptDialog", { accept: true }).then(
       () => reply(true),
       () => reply(false),
     );
@@ -462,8 +450,6 @@ export interface OpenDialogs {
   watch(changed: () => void): () => void;
   /** alert 를 확인으로 닫는다. 시작 프로세스가 거절하면 false 다. */
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
-  /** 비서가 고른 답을 confirm 이나 beforeunload 에 전한다. 시작 프로세스가 거절하면 false 다. */
-  reply(tabId: string, dialog: Dialog, accept: boolean): Promise<boolean>;
   /** 비서가 번호로 가리킨 창에 답을 한 번 전한다. 제때 결과가 오지 않으면 unknown 이다. */
   agentAnswer(
     tabId: string,
@@ -512,7 +498,7 @@ export function openDialogs(): OpenDialogs {
   };
   if (process.connected) {
     process.on("message", (m: Notice | ToolNotice) => {
-      if (m.type === "dismissed" || m.type === "replied") {
+      if (m.type === "dismissed") {
         waiting.get(m.id)?.(m.ok);
         waiting.delete(m.id);
       } else if (m.type === "agent_answered") {
@@ -534,12 +520,6 @@ export function openDialogs(): OpenDialogs {
     });
     send({ type: "sync" });
   }
-  const ask = (m: Exclude<ToolRequest, { type: "sync" | "agent_answer" }>) => {
-    const job = Promise.withResolvers<boolean>();
-    waiting.set(m.id, job.resolve);
-    send(m);
-    return job.promise;
-  };
   return {
     current: (tabId) => open.get(tabId),
     moving: (tabId) => moving.has(tabId),
@@ -550,14 +530,12 @@ export function openDialogs(): OpenDialogs {
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
-    dismiss: (tabId, { id }) => ask({ type: "dismiss", tabId, id }),
-    reply: (tabId, { id, kind }, accept) =>
-      ask({
-        type: kind === "beforeunload" ? "leave" : "reply",
-        tabId,
-        id,
-        accept,
-      }),
+    dismiss(tabId, { id }) {
+      const job = Promise.withResolvers<boolean>();
+      waiting.set(id, job.resolve);
+      send({ type: "dismiss", tabId, id });
+      return job.promise;
+    },
     async agentAnswer(tabId, { id }, accept, text) {
       if (!process.connected) return "changed";
       const job = Promise.withResolvers<AgentAnswer>();

@@ -56,7 +56,6 @@ const MAX_CLOSE = 50;
 const RENDERER: ReadonlySet<Operation> = new Set([
   "screen.navigate",
   "screen.blank",
-  "screen.dialog",
   "screen.frame",
   "screen.read",
   "screen.screenshot",
@@ -91,7 +90,6 @@ const NO_DIALOGS: OpenDialogs = {
   stopped: () => {},
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
-  reply: () => Promise.resolve(false),
   agentAnswer: () => Promise.resolve("changed"),
 };
 /**
@@ -600,32 +598,6 @@ export class ScreenService {
         } finally {
           ended.removeEventListener("abort", detach);
         }
-      }
-      case "screen.dialog": {
-        // 비서가 읽은 창에 고른 답을 전한다. 창에 막힌 렌더러는 기다리지 않는다.
-        // 맡긴 구매의 confirm 은 글이 같은 창이 지금도 떠 있을 때만이다. 떠나기 확인(beforeunload)은 글이 늘 같아 종류만 본다
-        const { tabId, kind = "confirm", message, accept } = body;
-        const leaving = kind === "beforeunload";
-        if (
-          !isString(tabId) ||
-          (!leaving &&
-            (kind !== "confirm" || !isString(message) || !message)) ||
-          typeof accept !== "boolean"
-        )
-          invalid();
-        if (page?.id !== tabId) throw new ScreenFailure("page_changed");
-        for (const each of [tabId, ...family(tabId)]) {
-          const dialog = this.dialogs.current(each);
-          if (
-            dialog?.kind !== kind ||
-            (!leaving && dialog.message !== message) ||
-            !readable(each, dialog)
-          )
-            continue;
-          if (await this.dialogs.reply(each, dialog, accept)) return { tabId };
-          break;
-        }
-        throw new ScreenFailure("page_changed");
       }
       case "screen.frame": {
         if (!isString(body.tabId)) invalid();

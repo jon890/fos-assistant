@@ -1083,7 +1083,6 @@ const waitingTab: OpenDialogs = {
   stopped: () => {},
   watch: () => () => {},
   dismiss: async () => false,
-  reply: async () => false,
   agentAnswer: async () => "changed",
 };
 

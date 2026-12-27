@@ -578,7 +578,6 @@ test("마감에 걸린 순간 닫는 중이던 알림창은 닫혔다는 답을 
         sending: () => false,
         stopped: () => {},
         watch: () => () => {},
-        reply: async () => false,
         agentAnswer: async () => "changed",
         dismiss: () =>
           new Promise((done) =>
