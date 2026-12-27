@@ -332,6 +332,26 @@ test("본인 정보 카드는 이름과 휴대폰 뒤 네 자리, 인증 앱만 
     await expect(card).not.toContainText("19990102");
   });
 
+  await test.step("성별을 골라 저장하면 다시 열어도 저장됐다는 것만 보이고, 비워 두고 다른 칸을 고쳐도 남는다", async () => {
+    await card.getByRole("button", { name: "고치기" }).click();
+    await card.getByLabel("성별").selectOption({ label: "여" });
+    await clickAndWaitForResponse(
+      page,
+      card.getByRole("button", { name: "저장" }),
+      "PATCH",
+      /^\/api\/me\/identity$/,
+    );
+    await expect(card).toContainText("생년월일, 성별, 통신사");
+    await page.reload();
+    await expect(card).toContainText("생년월일, 성별, 통신사");
+    await card.getByRole("button", { name: "고치기" }).click();
+    await expect(card.getByLabel("성별")).toHaveValue("");
+    await card.getByLabel("인증 앱").fill("가짜패스");
+    await card.getByRole("button", { name: "저장" }).click();
+    await expect(card).toContainText("가짜패스");
+    await expect(card).toContainText("생년월일, 성별, 통신사");
+  });
+
   await test.step("틀린 번호는 까닭을 보이고 저장한 값을 바꾸지 않으며, 맞게 고치면 그 칸만 바뀐다", async () => {
     await card.getByRole("button", { name: "고치기" }).click();
     await card.getByLabel("휴대폰 번호").fill("123");

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { showCard } from "./card-hold";
 import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
@@ -88,8 +89,7 @@ export function SimpleAuthCard({
   if (step === "APPROVAL" && !expanded) setExpanded(true);
 
   useEffect(() => {
-    if (jump || jumpFromNotice)
-      card.current?.scrollIntoView({ block: "nearest" });
+    if (jump || jumpFromNotice) showCard(card.current);
   }, [jump, jumpFromNotice]);
 
   const siteName = state?.siteName ?? "";

@@ -19,7 +19,7 @@ const source = readFileSync(join(ROOT, ENUM_FILE), "utf8");
 /** 표의 한 줄에서 종류, 제목, 마침 글을 읽는다. */
 function serverTexts(): Record<string, { title: string; done: string }> {
   const rows = source.matchAll(
-    /^\s+([A-Z_]+)\("[a-z_]+",\s*(?:true|false),\s*"([^"]+)",\s*"[^"]+",\s*Place\.[A-Z_]+,\s*"([^"]+)",\s*AfterDone\./gm,
+    /^\s+([A-Z_]+)\("[a-z_]+",\s*(?:true|false),\s*"([^"]+)",\s*"[^"]+",\s*Place\.[A-Z_]+,\s*"([^"]+)",\s*Tab\./gm,
   );
   return Object.fromEntries(
     [...rows].map(([, need, title, done]) => [need, { title, done }]),

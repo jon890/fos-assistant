@@ -162,7 +162,6 @@ class McpTaskOverlayTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         TestPlaybookData.seed(jdbc);
         owner = users.save(AppUser.of("overlay-owner-" + UUID.randomUUID() + "@example.com", "검사사용자", 1L, UserRole.ADMIN));
         other = users.save(AppUser.of("overlay-other-" + UUID.randomUUID() + "@example.com", "다른사용자", 1L, UserRole.ADMIN));
@@ -178,24 +177,16 @@ class McpTaskOverlayTest {
 
     @AfterEach
     void tearDown() {
-        jdbc.update("DELETE FROM memory WHERE scope = 'SERVICE' AND task_proposal IS NOT NULL");
-        for (Long id : List.of(owner.id(), other.id())) {
-            jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", id);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", id);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", id);
-        }
         allowedPeople.delete(ownerEntry);
         allowedPeople.delete(otherEntry);
-        clear();
     }
 
 
     @Test
     @DisplayName("쓰기 도구의 스키마 파일이 알리는 overlay 한도는 저장이 보는 설정 값과 같다. 다르면 schemas/task_knowledge_write.json 을 설정에 맞춘다")
     void schemaStatesConfiguredOverlayLimits() {
-        JsonNode overlay = json.valueToTree(registry.find(McpToolName.TASK_KNOWLEDGE_WRITE).orElseThrow().inputSchema()).path("properties").path("overlay");
+        JsonNode overlay = json.valueToTree(registry.definitions().stream()
+            .filter(tool -> tool.name() == McpToolName.TASK_KNOWLEDGE_WRITE).findFirst().orElseThrow().inputSchema()).path("properties").path("overlay");
         JsonNode line = overlay.path("items").path("properties");
 
         assertThat(new TaskOverlayProperties(overlay.path("maxItems").asInt(), line.path("about").path("maxLength").asInt(), line.path("text").path("maxLength").asInt()))
@@ -923,16 +914,12 @@ class McpTaskOverlayTest {
     void readsBrowserCommon() throws Exception {
         TestPlaybookData.seedCommon(jdbc);
         Long id = jdbc.queryForObject("SELECT id FROM memory WHERE document_key = 'browser--file--main'", Long.class);
-        try {
-            assertThat(write(overlay("popups", "광고 창", "다시 보지 않기를 고른다").put("site", "browser"))).contains("overlay 를 남겼다");
-            assertThat(read(json.createObjectNode().put("site", "browser")))
-                .contains("## 먼저 화면 읽기", "\"overlays\"", "다시 보지 않기를 고른다", "file:" + id + "#all@r1");
-            trail.visitScreen(run.id(), "https://www.example.com/");
-            assertThat(write(proposal("popups", "닫기 단추가 아래에 있을 수 있다.").put("site", "browser"))).contains("공용 제안을 저장했다");
-            assertThat(read(json.createObjectNode().put("site", "browser"))).contains("\"pendings\"", "닫기 단추가 아래에");
-        } finally {
-            jdbc.update("DELETE FROM memory WHERE id = ?", id);
-        }
+        assertThat(write(overlay("popups", "광고 창", "다시 보지 않기를 고른다").put("site", "browser"))).contains("overlay 를 남겼다");
+        assertThat(read(json.createObjectNode().put("site", "browser")))
+            .contains("## 먼저 화면 읽기", "\"overlays\"", "다시 보지 않기를 고른다", "file:" + id + "#all@r1");
+        trail.visitScreen(run.id(), "https://www.example.com/");
+        assertThat(write(proposal("popups", "닫기 단추가 아래에 있을 수 있다.").put("site", "browser"))).contains("공용 제안을 저장했다");
+        assertThat(read(json.createObjectNode().put("site", "browser"))).contains("\"pendings\"", "닫기 단추가 아래에");
     }
 
 
@@ -1173,9 +1160,4 @@ class McpTaskOverlayTest {
         return new CurrentUser(account.id(), account.email(), account.displayName(), account.groupId(), account.role());
     }
 
-
-    private void clear() {
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-    }
 }

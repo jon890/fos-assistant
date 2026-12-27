@@ -27,6 +27,13 @@ public interface SubtaskStepRow {
     String getDetail();
 
 
+    /** 같은 호출의 시작 줄에 저장된 덧붙임이다. 검색어나 읽은 주소가 시작 줄에만 있는 도구일 때만 읽는다. */
+    String getStartedDetail();
+
+
+    Long getDurationMs();
+
+
     Boolean getFailed();
 
 

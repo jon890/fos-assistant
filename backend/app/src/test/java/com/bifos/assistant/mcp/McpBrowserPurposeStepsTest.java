@@ -135,7 +135,6 @@ class McpBrowserPurposeStepsTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         dad = users.save(AppUser.of("purpose-dad-" + UUID.randomUUID() + "@example.com", "아빠", 4474L, UserRole.MEMBER));
         dadAccess = people.save(AllowedPerson.of(dad.email(), dad.displayName(), "purpose-dad-" + dad.id()));
         token = tokens.issue(PROFILE, "browser-purpose").rawToken();
@@ -155,12 +154,8 @@ class McpBrowserPurposeStepsTest {
 
     @AfterEach
     void tearDown() {
-        try {
-            clean();
-        } finally {
-            if (dadAccess != null) {
-                people.delete(dadAccess);
-            }
+        if (dadAccess != null) {
+            people.delete(dadAccess);
         }
     }
 
@@ -256,6 +251,27 @@ class McpBrowserPurposeStepsTest {
 
 
     @Test
+    @DisplayName("맡긴 일의 줄은 걸린 시간과 시작 줄의 검색어, 읽은 사이트 이름, 사진 질문을 가려 주고, 명령과 도구 결과는 관리자에게도 주지 않는다")
+    void stepsCarryDurationAndMaskedTargets() {
+        attachRunToLine();
+        toolCall(1, "web_search", "call-search", "010-1234-5678 제주 날씨", "검색 결과 글", 1_200L);
+        toolCall(3, "web_extract", "call-extract", "https://example.com/private/path?token=abc", "페이지 본문", 900L);
+        toolCall(5, "terminal", "call-command", "cat /srv/private/file", "파일 내용", null);
+        toolCall(7, "web_search", null, "호출 번호가 없는 검색어", null, 300L);
+        toolCall(9, "vision_analyze", "call-photo", "010-1234-5678 이 적힌 간판인가요?", "사진 설명 글", 700L);
+        CurrentUser admin = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), UserRole.ADMIN);
+
+        for (CurrentUser viewer : List.of(current(dad), admin)) {
+            List<SubtaskStepView> all = reads.steps(viewer, conversation.id(), line.workId(), line.id()).steps();
+            assertThat(all).extracting(SubtaskStepView::detail).containsExactly("[가림] 제주 날씨", "example.com", null, null, "[가림] 이 적힌 간판인가요?");
+            assertThat(all).extracting(SubtaskStepView::durationMs).containsExactly(1_200L, 900L, null, 300L, 700L);
+            assertThat(reads.steps(viewer, conversation.id(), line.workId(), line.id(), 3).steps()).extracting(SubtaskStepView::detail)
+                .containsExactly(null, null, "[가림] 이 적힌 간판인가요?");
+        }
+    }
+
+
+    @Test
     @DisplayName("HTTP 로는 대화의 공개 번호로 읽고, 남의 대화는 404 이며, 상한을 넘는 줄은 자르고 알리고, 마지막 줄 요청은 20줄까지로 맞추고, 풀지 못한 목적은 비운다")
     void stepsOverHttp() throws Exception {
         attachRunToLine();
@@ -309,6 +325,14 @@ class McpBrowserPurposeStepsTest {
     }
 
 
+    private void toolCall(int sequence, String tool, String callId, String target, String result, Long durationMs) {
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(sequence).eventType(ExecutionEventType.TOOL_STARTED)
+            .toolName(tool).toolCallId(callId).detail(target).occurredAt(Instant.now()).build());
+        events.save(ExecutionEvent.builder().executionId(run.id()).sequence(sequence + 1).eventType(ExecutionEventType.TOOL_COMPLETED)
+            .toolName(tool).toolCallId(callId).detail(result).durationMs(durationMs).occurredAt(Instant.now()).build());
+    }
+
+
     private void attachRunToLine() {
         jdbc.update("UPDATE agent_execution SET subtask_id = ? WHERE id = ?", line.id(), run.id());
     }
@@ -336,17 +360,6 @@ class McpBrowserPurposeStepsTest {
             HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return json.readTree(response.body());
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'purpose-%@example.com'");
     }
 
 

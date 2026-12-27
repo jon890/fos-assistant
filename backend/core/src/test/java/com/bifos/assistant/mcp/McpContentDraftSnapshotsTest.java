@@ -8,7 +8,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -94,7 +93,7 @@ class McpContentDraftSnapshotsTest {
             callers,
             mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class),
-            mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         when(origin.conversationId()).thenReturn(41L);
@@ -236,8 +235,8 @@ class McpContentDraftSnapshotsTest {
     @DisplayName("두 도구 schema 는 소유자·경로 없이 필요한 인자만 받는다")
     void definesStrictSchemas() {
         var registry = TestToolCatalogs.registry();
-        JsonNode preview = json.valueToTree(registry.find(McpToolName.CONTENT_DRAFT_PREVIEW).orElseThrow().inputSchema());
-        JsonNode save = json.valueToTree(registry.find(McpToolName.CONTENT_DRAFT_SAVE).orElseThrow().inputSchema());
+        JsonNode preview = json.valueToTree(TestToolCatalogs.definition(registry, McpToolName.CONTENT_DRAFT_PREVIEW).inputSchema());
+        JsonNode save = json.valueToTree(TestToolCatalogs.definition(registry, McpToolName.CONTENT_DRAFT_SAVE).inputSchema());
 
         assertThat(preview.path("properties").propertyNames()).containsExactlyInAnyOrder("draftId", "revision", "bindingId");
         assertThat(preview.path("required")).hasSize(2);

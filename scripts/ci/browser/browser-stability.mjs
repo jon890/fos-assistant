@@ -55,7 +55,8 @@ function main() {
     : [];
   const specs = selectSpecs(
     files,
-    process.env.GITHUB_EVENT_NAME === "schedule",
+    // 전체 검사는 정기 실행과 수동 실행이 돈다.
+    ["schedule", "workflow_dispatch"].includes(process.env.GITHUB_EVENT_NAME),
   ).filter((spec) => existsSync(resolve("web/test/browser", spec)));
   if (specs.length === 0) {
     console.log("반복할 브라우저 spec이 없다.");

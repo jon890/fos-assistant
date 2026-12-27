@@ -21,9 +21,11 @@ import {
   JOBS,
   JS_QUALITY_OUTPUT,
   LIGHT_OUTPUT,
+  PLUGIN_VERSION_OUTPUT,
   PURE_OUTPUT,
   SLOW_JOBS,
   classify,
+  forVersionOnly,
   gate,
   jobsFor,
   needsGradleQuality,
@@ -146,7 +148,7 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
       ".github/workflows/browser-image.yml",
       "browser/Dockerfile",
       "browser/entrypoint.ts",
-      "browser/tests/server/entrypoint.test.ts",
+      "browser/tests/entrypoint/entrypoint.test.ts",
     ]),
     [],
   );
@@ -569,6 +571,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "false",
       [JS_QUALITY_OUTPUT]: "true",
+      [PLUGIN_VERSION_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
       [ALREADY_PASSED_OUTPUT]: "false",
     });
@@ -580,6 +583,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
             (job) => [job, "true"],
           ),
         ),
+        [PLUGIN_VERSION_OUTPUT]: "false",
         [LIGHT_OUTPUT]: "false",
         [ALREADY_PASSED_OUTPUT]: "false",
       });
@@ -626,6 +630,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
+      [PLUGIN_VERSION_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
       [ALREADY_PASSED_OUTPUT]: "false",
     });
@@ -643,6 +648,7 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       [GRADLE_QUALITY_OUTPUT]: "true",
       [PURE_OUTPUT]: "true",
       [JS_QUALITY_OUTPUT]: "false",
+      [PLUGIN_VERSION_OUTPUT]: "false",
       [LIGHT_OUTPUT]: "false",
       [ALREADY_PASSED_OUTPUT]: "false",
     });
@@ -735,12 +741,61 @@ test("changes 명령은 PR 밖에서 전체를 고르고, PR 은 merge 부모 �
       assert.equal(guide.e2e, "false", file);
       assert.equal(guide.browser, "false", file);
     }
+
+    // 플러그인과 계약의 버전 줄만 바꾸면 백엔드와 Hermes 를 건너뛰고, 다른 줄이 섞이거나 라벨이 있으면 경로대로 돌린다.
+    const plugin = "connectors/demo-notes";
+    const contract = "contracts/control-plane/openapi.yaml";
+    const versioned = (version: string, records = "") => {
+      for (const [file, text] of Object.entries({
+        [`${plugin}/.claude-plugin/plugin.json`]: `{\n  "name": "demo-notes",\n  "version": "${version}"\n}\n`,
+        [`${plugin}/CHANGELOG.md`]: `# 바뀐 점\n\n${records && "## 새 항목\n\n- 줄\n\n"}## 옛 항목\n`,
+        [contract]: `openapi: 3.0.3\ninfo:\n  version: ${version}\n  description: |\n${records}    0.1.0 은 처음이다.\npaths: {}\n`,
+      })) {
+        mkdirSync(join(dir, file, ".."), { recursive: true });
+        writeFileSync(join(dir, file), text);
+      }
+    };
+    git("checkout", "-b", "version-base", "main");
+    versioned("0.1.0");
+    commit("versioned files added");
+    const bump = () => versioned("0.2.0", "    0.2.0 은 다음이다.\n");
+    const version = scenario("version", bump, "version-base");
+    assert.deepEqual(version, {
+      backend: "false",
+      web: "true",
+      browser: "false",
+      e2e: "false",
+      hermes: "false",
+      quality: "true",
+      [GRADLE_QUALITY_OUTPUT]: "false",
+      [PURE_OUTPUT]: "false",
+      [JS_QUALITY_OUTPUT]: "false",
+      [PLUGIN_VERSION_OUTPUT]: "true",
+      [LIGHT_OUTPUT]: "false",
+      [ALREADY_PASSED_OUTPUT]: "false",
+    });
+    assert.match(readFileSync(summary, "utf8"), /버전 줄과 바뀐 점만 바뀜/);
+    assert.equal(run("pull_request", "true").status, 0);
+    for (const job of ["backend", "hermes", "e2e", GRADLE_QUALITY_OUTPUT])
+      assert.equal(selected()[job], "true", job);
+    assert.equal(selected()[PLUGIN_VERSION_OUTPUT], "false");
+    const mixed = scenario(
+      "version-mixed",
+      () => {
+        bump();
+        writeFileSync(join(dir, plugin, "server.ts"), "synthetic\n");
+      },
+      "version-base",
+    );
+    for (const job of ["backend", "hermes", GRADLE_QUALITY_OUTPUT])
+      assert.equal(mixed[job], "true", job);
+    assert.equal(mixed[PLUGIN_VERSION_OUTPUT], "false");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검사도 고르지 않고, 다른 실행은 표시가 있어도 그대로 돈다", () => {
+test("전체 검사는 이미 통과한 커밋의 표시를 받으면 아무 검사도 고르지 않고, push 는 표시가 있어도 그대로 돈다", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-already-passed-"));
   const script = fileURLToPath(new URL("./ci-paths.mjs", import.meta.url));
   const outputs = (event: string, passed: string) => {
@@ -764,20 +819,21 @@ test("정기 실행은 이미 전체 검사를 통과한 커밋이면 아무 검
     );
   };
   try {
-    const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
-      "schedule",
-      "true",
-    );
-    assert.equal(already, "true");
-    assert.deepEqual([...new Set(Object.values(skipped))], ["false"]);
-    // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없다.
-    for (const passed of ["", "false"]) {
-      const full = outputs("schedule", passed);
-      assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
-      for (const job of JOBS) assert.equal(full[job], "true", job);
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      const { [ALREADY_PASSED_OUTPUT]: already, ...skipped } = outputs(
+        event,
+        "true",
+      );
+      assert.equal(already, "true", event);
+      assert.deepEqual([...new Set(Object.values(skipped))], ["false"], event);
+      // 조회하지 못했거나 표시가 없으면 돌린다. 실패한 커밋에는 표시가 없고, 사람이 시작한 실행은 표시를 찾지 않는다.
+      for (const passed of ["", "false"]) {
+        const full = outputs(event, passed);
+        assert.equal(full[ALREADY_PASSED_OUTPUT], "false", passed);
+        for (const job of JOBS) assert.equal(full[job], "true", job);
+      }
     }
-    for (const event of ["workflow_dispatch", "push"])
-      assert.deepEqual(outputs(event, "true"), outputs(event, ""), event);
+    assert.deepEqual(outputs("push", "true"), outputs("push", ""));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -795,7 +851,15 @@ test("전체 검사를 통과한 main 커밋에만 표시를 남기고, 정기 �
   )!;
   const required = steps("required");
   const save = required.at(-1)!;
-  assert.match(lookup, /if: github\.event_name == 'schedule'\n/);
+  // 사람이 시작한 수동 실행은 skip-passed 의 기본값이 거짓이라 표시를 찾지 않는다.
+  assert.match(
+    lookup,
+    /if: github\.event_name == 'schedule' \|\| inputs\.skip-passed\n/,
+  );
+  assert.match(
+    readFileSync(".github/workflows/ci.yml", "utf8"),
+    /^ {6}skip-passed:\n(?: {8}.*\n)* {8}default: false\n/m,
+  );
   assert.match(lookup, /uses: actions\/cache\/restore@/);
   assert.match(lookup, /lookup-only: true/);
   assert.match(lookup, /continue-on-error: true/);
@@ -905,7 +969,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
   );
   assert.ok(
     changes.includes(
-      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)", "size=\\([.labels[].name | select(startswith("size/") or . == "규모:큼")] | join(","))"'`,
+      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)"'`,
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
@@ -1611,10 +1675,7 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   // 새 검사 job 을 더하고 판정에 빠뜨리면 여기서 실패한다.
   assert.deepEqual(
     needs.toSorted(),
-    // size-label 은 라벨만 바꾸고 검사하지 않아 판정이 기다리지 않는다.
-    [...jobs.keys()]
-      .filter((id) => !["required", "size-label"].includes(id))
-      .toSorted(),
+    [...jobs.keys()].filter((id) => id !== "required").toSorted(),
   );
   assert.deepEqual(
     needs.toSorted(),
@@ -1879,11 +1940,11 @@ test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설�
         );
 });
 
-test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR 코드를 받지 않는 쓰기 job 이 돈다", () => {
+test("PR 크기는 경로 판정 job 이 재고, 라벨만 다는 job 은 따로 두지 않는다", () => {
   const jobs = workflowJobs();
   const changes = jobs.get("changes")!;
   const size =
-    changes.split(/^ {6}- /m).find((step) => step.includes("id: size\n")) ??
+    changes.split(/^ {6}- /m).find((step) => step.includes("pr-size.mjs")) ??
     assert.fail("크기를 재는 단계가 없다");
   // 깊이 2 로 받은 merge 커밋에서 비교하고, D 인 PR 만 이력을 더 받는다. 재지 못하거나 늘어져도 다른 job 을 막지 않는다.
   assert.match(size, /run: node scripts\/pr\/pr-size\.mjs HEAD\^1 HEAD\n/);
@@ -1891,45 +1952,81 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   assert.match(size, /timeout-minutes: 1\n/);
   assert.match(size, /if: .*github\.event_name == 'pull_request'/);
   assert.doesNotMatch(changes, /: write$/m);
-  const label = jobs.get("size-label") ?? assert.fail("size-label job 이 없다");
-  assert.doesNotMatch(label, /checkout|secrets\.|^ {8}run:/m);
-  assert.match(label, /pull-requests: write\n {6}issues: write\n/);
-  // 라벨 API 가 한 번 실패해도 CI 실행의 결론은 실패가 되지 않는다.
-  assert.match(label, /^ {8}continue-on-error: true$/m);
-  const condition = /^ {4}if: >-\n {6}\$\{\{ ([\s\S]+?) \}\}\n/m.exec(
-    label,
-  )![1];
-  const runs = (grade: string, labeled: string, fork = false) =>
-    new Function(
-      "outputs",
-      "github",
-      "cancelled",
-      "format",
-      `return ${condition
-        .replaceAll("needs.changes.outputs.pr-size-labels", "outputs.labeled")
-        .replaceAll("needs.changes.outputs.pr-size", "outputs.grade")};`,
-    )(
-      { grade, labeled },
-      {
-        repository: "o/r",
-        event: {
-          pull_request: {
-            head: { repo: { full_name: fork ? "f/r" : "o/r" } },
-          },
-        },
-      },
-      () => false,
-      (text: string, value: string) => text.replace("{0}", value),
-    );
-  assert.equal(runs("D", ""), true);
-  assert.equal(runs("B", "size/C"), true);
-  assert.equal(runs("D", "size/D"), false);
-  // 옛 라벨이나 앞 등급이 함께 남아 있으면 돌아서 뗀다.
-  assert.equal(runs("D", "규모:큼,size/D"), true);
-  // 크기를 재지 못했거나 포크, PR 밖이면 돌지 않는다.
-  assert.equal(runs("", "size/A"), false);
-  assert.equal(runs("D", "", true), false);
+  // 라벨은 PR 코드를 받지 않는 claude-review 의 게시 단계가 단다.
+  assert.equal(jobs.has("size-label"), false);
   assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
+});
+
+test("플러그인 버전만 바꾼 PR 은 quality 가 Python 을 준비해 버전과 바뀐 점을 읽는 테스트를 돌리고, 건너뛴 백엔드와 Hermes 를 required 가 통과로 본다", () => {
+  const jobs = workflowJobs();
+  assert.match(
+    jobs.get("changes")!,
+    /plugin-version-only: \$\{\{ steps\.paths\.outputs\.plugin-version-only \}\}/,
+  );
+  const quality = jobs.get("quality")!;
+  assert.match(
+    quality.split(/^ {6}- /m).find((step) => step.includes("setup-python@")) ??
+      "",
+    /if: needs\.changes\.outputs\.plugin-version-only == 'true'\n/,
+  );
+  assert.ok(
+    quality.includes(
+      "PLUGIN_VERSION_ONLY: ${{ needs.changes.outputs.plugin-version-only }}\n",
+    ),
+  );
+  const commands = checksFor({ PLUGIN_VERSION_ONLY: "true" })
+    .find(({ name }) => name === "플러그인 버전과 바뀐 점 읽기")!
+    .commands.map(({ args }) => args.at(-1)!);
+  assert.ok(existsSync(commands.at(-1)!), "부르는 테스트가 없다");
+
+  // 버전 봇의 두 PR 이 고른 판정 그대로 required 의 결과를 낸다.
+  for (const files of [
+    ["connectors/career/.claude-plugin/plugin.json"],
+    ["contracts/control-plane/openapi.yaml"],
+  ]) {
+    const judged = withoutSlow(forVersionOnly(classify(files)), false);
+    const outputs = Object.fromEntries([
+      ...JOBS.map((job) => [job, String(judged[job].run)]),
+      [PURE_OUTPUT, String(judged.browser.run)],
+      ["browser-related", "false"],
+    ]);
+    const needs = Object.fromEntries([
+      ["changes", { result: "success", outputs }],
+      [
+        "quality",
+        {
+          result: "success",
+          outputs: { "web-result": judged.web.run ? "success" : "skipped" },
+        },
+      ],
+      ...[
+        "backend",
+        "hermes",
+        "e2e",
+        "browser",
+        "browser-pure",
+        "browser-related",
+      ].map((job) => [job, { result: "skipped" }]),
+    ]);
+    assert.equal(judged.backend.run, false);
+    assert.equal(judged.quality.run, true);
+    assert.deepEqual(
+      judge(needs).filter(({ pass }) => !pass),
+      [],
+      files[0],
+    );
+    // 건너뛰기로 하지 않은 실행에서 같은 job 이 생략되면 실패다.
+    assert.equal(
+      judge({
+        ...needs,
+        changes: {
+          result: "success",
+          outputs: { ...outputs, backend: "true" },
+        },
+      }).find(({ name }) => name === "backend")!.pass,
+      false,
+    );
+  }
 });
 
 test("Gradle을 뺄 때만 Java 준비와 포맷 회귀, 패키지 크기 알림을 함께 빼고 계약과 웹 품질 검사는 유지한다", () => {
@@ -2119,7 +2216,7 @@ test("웹 빌드는 같은 입력의 캐시를 쓰고 캐시가 비면 각 검�
   );
   assert.match(
     quality,
-    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name == 'schedule'\n +uses: actions\/cache\/save@/,
+    /steps\.checks\.outputs\.web == 'success' && steps\.web-build\.outputs\.cache-hit != 'true'\n +&& github\.event_name != 'push' && github\.ref == 'refs\/heads\/main'\n +uses: actions\/cache\/save@/,
   );
 });
 

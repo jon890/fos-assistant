@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { describeError } from "../error-message.ts";
 import { Notice } from "../ui/notice.tsx";
 import { PageFrame } from "../ui/page-frame.tsx";
-import { AgentAccessSection } from "./agent-access-section";
 import { AgentConnectionsSection } from "./agent-connections-section";
+import { AgentDeleteSection } from "./agent-delete-section";
 import { AgentProactiveCheckSection } from "./agent-proactive-check-section";
 import { AgentEventWatchSection } from "./agent-event-watch-section";
 import { AgentProactiveScheduleSection } from "./agent-proactive-schedule-section";
@@ -18,12 +17,9 @@ import {
 } from "./agent-introduction-section";
 import {
   CONNECTOR_REMOVED_NOTICE,
-  GROUP_VISIBILITY,
-  type AgentView,
   type AgentToolsView,
   type PersonaView,
 } from "../../lib/agent.ts";
-import { fetchPersona } from "../../lib/agent-api.ts";
 import type { AgentConnectionsList } from "../../lib/agent-connection.ts";
 import type { ProactiveCheckStatus } from "../../lib/proactive-check.ts";
 import { PAGE_HEADS } from "../../lib/page-head.ts";
@@ -45,10 +41,9 @@ export type AgentDetailProps = {
   proactiveCheck: Loaded<ProactiveCheckStatus> | null;
   /** 「이 에이전트가 쓰는 연결」 절을 그리지 않으면 null 이다. 주인에게만 그린다. */
   connections?: Loaded<AgentConnectionsList> | null;
-  initialVisibility: AgentView["visibility"] | undefined;
-  /** 요청자가 이 에이전트의 공개 범위를 바꾸고 지울 수 있으면 참이다. 「공개와 삭제」 절을 그릴지 정한다. */
-  canManageAccess: boolean;
-  /** 이 에이전트가 요청자의 기본 비서이면 참이다. 「공개와 삭제」 절이 지우기 단추를 감춘다. */
+  /** 요청자가 이 에이전트를 관리할 수 있으면 참이다. 「지우기」 절을 그릴지와 소개를 고칠 수 있는지 정한다. */
+  canManage: boolean;
+  /** 이 에이전트가 요청자의 기본 비서이면 참이다. 「지우기」 절이 단추를 감춘다. */
   primary?: boolean;
   /** 비서 모습으로 그린다. 요청자의 기본 비서이거나 관리자가 연 다른 사용자의 비서다. 소개 절이 고르기를 숨긴다. */
   assistant?: boolean;
@@ -63,31 +58,7 @@ export type AgentDetailProps = {
   connectorRemoved?: boolean;
 };
 
-type ErrorPayload = { code: string; message: string };
-
-async function readPersona(code: string): Promise<Loaded<PersonaView>> {
-  try {
-    const response = await fetchPersona(code);
-    if (response.ok)
-      return { ok: true, data: (await response.json()) as PersonaView };
-    const payload = (await response.json()) as ErrorPayload;
-    return { ok: false, message: describeError(payload.code, payload.message) };
-  } catch {
-    return {
-      ok: false,
-      message: describeError("HERMES_UNAVAILABLE", "불러오지 못했어요."),
-    };
-  }
-}
-
-/**
- * 에이전트 상세 화면에서 공개 범위에 따라 달라지는 절을 한곳에서 그린다.
- *
- * <p>「공개와 삭제」 절이 공개 범위를 바꾸면 그 응답으로 이웃 절을 곧바로 바꾼다. 다른 사람의 비공개 에이전트를 그룹에
- * 공개하면 성격을 여기서 다시 읽는다. 전에는 `router.refresh()` 로 서버가 다시 그리게 했는데,
- * 빌드한 서버에서 refresh 에 대한 서버 응답이 맞게 나와도 화면에 반영되지 않은 채 옛 안내가 남는 일이
- * 있었다(Next 16.0.10). refresh 에 기대지 않고 이 화면이 가진 상태로 바꾼다.
- */
+/** 에이전트 상세 화면의 절을 한곳에서 그린다. 일반 화면과 관리자 영역이 함께 쓴다. */
 export function AgentDetailBody({
   code,
   name: initialName,
@@ -96,9 +67,8 @@ export function AgentDetailBody({
   skills,
   proactiveCheck,
   connections = null,
-  initialVisibility,
-  renderExtraSections,
-  canManageAccess,
+  extraSections,
+  canManage,
   primary = false,
   assistant = false,
   adminError,
@@ -107,30 +77,17 @@ export function AgentDetailBody({
   introduction,
   connectorRemoved = false,
 }: AgentDetailProps & {
-  renderExtraSections?: (
-    visibility: AgentDetailProps["initialVisibility"],
-  ) => ReactNode;
+  /** 「지우기」 절 바로 위에 그릴 절이다. 관리자 영역이 관리 절을 넘긴다. */
+  extraSections?: ReactNode;
 }) {
-  const [visibility, setVisibility] = useState(initialVisibility);
   // 「소개」 절에서 이름을 바꾸면 제목도 함께 바꾼다.
   const [name, setName] = useState(initialName);
   // 연결 절이 켜진 도구에 따른 위험을 알린다. 도구 절이 켜진 도구를 알려 준다.
   const [toolState, setToolState] = useState<AgentToolsView | null>(
     tools?.ok ? tools.data.initialTools : null,
   );
-  const [persona, setPersona] = useState<Loaded<PersonaView> | null>(
-    initialPersona ? { ok: true, data: initialPersona } : null,
-  );
-
-  async function changeVisibility(next: AgentView["visibility"]) {
-    setVisibility(next);
-    // 그룹에 공개하면 관리자도 성격을 읽을 수 있다. 비공개로 되돌리면 요청자가 주인이 되므로 그대로 읽힌다.
-    if (persona !== null || next !== GROUP_VISIBILITY) return;
-    setPersona(await readPersona(code));
-  }
-
   const adminNotice =
-    persona !== null && adminError ? (
+    initialPersona !== null && adminError ? (
       <Notice variant="error" role="alert" className="mb-8">
         관리 정보를 불러오지 못했어요. {adminError}
       </Notice>
@@ -141,36 +98,30 @@ export function AgentDetailBody({
       {connectorRemoved ? (
         <Notice variant="warning" className="mb-8">
           {CONNECTOR_REMOVED_NOTICE}.
-          {canManageAccess && !primary
-            ? " 필요 없으면 아래 「공개와 삭제」 에서 지워 주세요."
+          {canManage && !primary
+            ? " 필요 없으면 아래 「지우기」 에서 지워 주세요."
             : null}
         </Notice>
       ) : null}
-      {persona === null ? (
+      {initialPersona === null ? (
         <Notice variant="info">
           이 에이전트의 성격은 주인만 볼 수 있어요.
         </Notice>
       ) : (
         <>
           {admin ? null : adminNotice}
-          {persona.ok ? (
-            <PersonaEditor
-              code={code}
-              name={name}
-              initialPersona={persona.data}
-            />
-          ) : (
-            <Notice variant="error" role="alert">
-              {persona.message}
-            </Notice>
-          )}
+          <PersonaEditor
+            code={code}
+            name={name}
+            initialPersona={initialPersona}
+          />
         </>
       )}
       {introduction ? (
         <AgentIntroductionSection
           code={code}
           initial={introduction}
-          editable={canManageAccess}
+          editable={canManage}
           primary={primary}
           assistant={assistant}
           onSaved={setName}
@@ -180,8 +131,7 @@ export function AgentDetailBody({
         <AgentConnectionsSection
           code={code}
           initialConnections={connections.data.connections}
-          initialBlockedReason={connections.data.blockedReason}
-          visibility={visibility}
+          blockedReason={connections.data.blockedReason}
           toolState={toolState}
         />
       ) : (
@@ -200,7 +150,6 @@ export function AgentDetailBody({
           code={code}
           initialTools={tools.data.initialTools}
           admin={tools.data.admin}
-          visibility={visibility}
           onToolsChange={setToolState}
         />
       ) : (
@@ -245,15 +194,13 @@ export function AgentDetailBody({
           <AgentEventWatchSection code={code} />
         </section>
       )}
-      {renderExtraSections?.(visibility)}
-      {canManageAccess && visibility ? (
-        <AgentAccessSection
+      {extraSections}
+      {canManage ? (
+        <AgentDeleteSection
           code={code}
           name={name}
-          visibility={visibility}
           primary={primary}
           listHref={listHref}
-          onVisibilityChange={(next) => void changeVisibility(next)}
         />
       ) : null}
     </>
@@ -265,7 +212,7 @@ export function AgentDetailBody({
         {/* 관리자 영역은 전처럼 관리 정보 오류가 제목 위다. */}
         {adminNotice}
         <h1
-          className={`text-xl font-semibold ${persona?.ok ? "mb-2" : "mb-4"}`}
+          className={`text-xl font-semibold ${initialPersona ? "mb-2" : "mb-4"}`}
         >
           {name}
         </h1>

@@ -239,6 +239,7 @@ const CLIENT_LISTS = [
       usedBytes: 0,
       quotaBytes: 5 * GIB,
       full: false,
+      agents: [],
     },
     // 사진과 파일 묶음이 저마다 안내를 보인다(스펙 workspace DECISION43).
     emptyText: "아직 사진이 없어요",

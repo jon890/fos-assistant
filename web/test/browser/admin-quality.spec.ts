@@ -1108,7 +1108,7 @@ test("확인 모델 칸은 켠 구독의 단계만 보여 저장하고, 저장�
     await expect(select).toHaveValue("claude:MEDIUM");
     await select.selectOption("claude:HIGH");
     await expect(box.getByRole("alert")).toContainText(
-      "그룹에서 끈 범주이거나 그 단계에 모델이 없어요",
+      "관리자가 끈 범주이거나 그 단계에 모델이 없어요",
     );
     await expect(select).toHaveValue("claude:MEDIUM");
     await expect(select).toBeDisabled();
