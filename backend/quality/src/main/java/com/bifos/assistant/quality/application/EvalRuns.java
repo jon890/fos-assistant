@@ -22,7 +22,7 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.AppUser;
@@ -33,17 +33,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 평가 한 줄({@code kind} {@code EVAL})과 시나리오 한 줄({@code SCENARIO})의 쓰기를 맡는다. 쓰기마다 짧은 트랜잭션 하나다. 실행 슬롯을 바꾸는 쓰기는 {@link QualityRunSlot} 의 공통 시작
+ * 평가 한 줄({@code kind} {@code EVAL})과 시나리오 한 줄({@code SCENARIO})의 쓰기를 맡는다. 쓰기마다 평가 DB 의 짧은 트랜잭션 하나다. 실행 슬롯을 바꾸는 쓰기는 {@link QualityRunSlot} 의 공통 시작
  * 잠금 아래에서 한다.
  *
  * <p>실행기는 Hermes 를 기다리는 동안 트랜잭션을 쥐지 않는다. 문항을 시작할 때 대화 번호를 먼저 적고 끝날 때 결과를 적어, 도중에 서버가 다시 떠도
@@ -56,18 +54,19 @@ public class EvalRuns {
 
     static final String INTERRUPTED = "INTERRUPTED";
 
-    private final QualityRunRepository runs;
+    private final EvalRunStore runs;
     private final AppUserRepository users;
     private final QualityRunSlot slot;
     private final Clock clock;
     private final QualityModelCalls modelCalls;
     private final ConversationWriter conversationWriter;
     private final EvalResponseTimes responseTimes;
+    private final TransactionTemplate transactions;
 
 
     /** 수신과 평가 종료가 같은 잠금을 써서 이미 끝난 평가에 기록이 붙지 않는다. */
     public boolean receiveModelCall(String profile, ModelCallNotice notice) {
-        return slot.underLock(() -> modelCalls.receive(profile, notice));
+        return slot.exclusively(() -> modelCalls.receive(profile, notice));
     }
 
 
@@ -80,21 +79,24 @@ public class EvalRuns {
     }
 
 
-    /** 평가가 방금 연 대화에 첫 session을 정한다. 모든 후속 turn이 이 대화의 루트 session을 이어 쓴다. */
-    void markConversation(Long runId, Conversation conversation) {
-        markConversation(runId, conversation, false);
-    }
-
-
-    void markConversation(Long runId, Conversation conversation, boolean synthetic) {
-        String session = newModelSession(runId);
-        if (synthetic) {
-            session = RunSession.syntheticSession(session);
-        }
-        if (conversationWriter.assignSessionIfAbsent(conversation.id(), session) != 1) {
-            throw new IllegalStateException("quality conversation already has a session");
-        }
-        conversation.assignNewSession(session);
+    /**
+     * 평가의 대화를 열고 첫 session 을 같은 비서 DB 트랜잭션에서 정한다. 모든 후속 turn 이 이 session 을 루트로 이어 쓴다. session 에 평가의 공개 번호가 들어
+     * 있어, 평가 DB 에 대화 번호를 적기 전에 서버가 멈춰도 {@link EvalCleaner} 가 이 대화를 찾아 지운다.
+     *
+     * @param synthetic 격리한 합성 문항의 session 으로 연다
+     */
+    Conversation openConversation(Long runId, boolean synthetic, Supplier<Conversation> opening) {
+        String quality = newModelSession(runId);
+        String session = synthetic ? RunSession.syntheticSession(quality) : quality;
+        Conversation opened = transactions.execute(status -> {
+            Conversation conversation = opening.get();
+            if (conversationWriter.assignSessionIfAbsent(conversation.id(), session) != 1) {
+                throw new IllegalStateException("quality conversation already has a session");
+            }
+            return conversation;
+        });
+        opened.assignNewSession(session);
+        return opened;
     }
 
 
@@ -106,18 +108,17 @@ public class EvalRuns {
      * @throws ApiException {@code EVALUATION_USER_MISSING}. 평가 사용자 행이 없다. {@code QUALITY_RUN_BUSY}. 다른 그룹의 실행이나 비우기를 마치지
      * 못한 실행이 슬롯을 쥐었다. 그 줄은 응답에 넣지 않는다
      */
-    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, int itemCount, Long requestedByUserId) {
-        return open(evaluationUserId, bundleIds, tier, null, itemCount, requestedByUserId, null);
+    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, int itemCount) {
+        return open(evaluationUserId, bundleIds, tier, null, itemCount, null);
     }
 
 
     /**
-     * 모델을 고정하고 실행 마감을 정한 평가도 여는 {@link #open(Long, List, String, int, Long)} 이다. {@code model} 은 결과에 적고 실행기가 쓴다.
+     * 모델을 고정하고 실행 마감을 정한 평가도 여는 {@link #open(Long, List, String, int)} 이다. {@code model} 은 결과에 적고 실행기가 쓴다.
      *
      * @param deadline 실행 마감. 지나도 돌면 다음 시작이 끝내고 슬롯을 놓는다. 없으면 null
      */
-    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, PinnedModel model, int itemCount, Long requestedByUserId,
-        Instant deadline) {
+    public OpenedEval open(Long evaluationUserId, List<String> bundleIds, String tier, PinnedModel model, int itemCount, Instant deadline) {
         return slot.underLock(() -> {
             AppUser evaluation = users.findById(evaluationUserId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
@@ -131,10 +132,8 @@ public class EvalRuns {
                 if (!slot.isolateIfExpired(held)) {
                     throw new ApiException(ErrorCode.QUALITY_RUN_BUSY, "another quality run holds the slot");
                 }
-                // 놓은 슬롯을 같은 트랜잭션에서 다시 쥐면 쓰기 순서에 따라 유일 제약에 걸릴 수 있어 먼저 반영한다
-                runs.flush();
             }
-            QualityRun created = QualityRun.startEval(evaluation.groupId(), QualityRunTrigger.ADMIN, requestedByUserId, itemCount,
+            QualityRun created = QualityRun.startEval(evaluation.groupId(), QualityRunTrigger.ADMIN, itemCount,
                 EvalResult.started(tier, model, bundleIds), clock.instant());
             created.limitUntil(deadline);
             created.occupySlot();
@@ -156,6 +155,7 @@ public class EvalRuns {
         slot.underLock(() -> {
             QualityRun run = runs.findById(runId).orElseThrow();
             run.recordEval(run.evalResult().withItem(recorded));
+            runs.save(run);
             return null;
         });
     }
@@ -184,6 +184,7 @@ public class EvalRuns {
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no running eval item " + bundle + "/" + question));
             run.recordEval(run.evalResult().withItem(change.apply(line)));
+            runs.save(run);
             return null;
         });
     }
@@ -208,6 +209,7 @@ public class EvalRuns {
                 run.replaceEval(result.withItems(item -> item.bundle().equals(bundle) && item.question().equals(question)
                     ? item.withMade(rejected)
                     : item));
+                runs.save(run);
             }
             return null;
         });
@@ -248,6 +250,7 @@ public class EvalRuns {
             || AnswerQualityJudge.PENDING_COMPARE.equals(bundle.status()));
         modelCalls.finish(run, !stopped && cleanup == EvalCleanupOutcome.CLEANED);
         run.finish(passed ? QualityRunStatus.PASSED : QualityRunStatus.FAILED, clock.instant());
+        runs.save(run);
         settleCleanup(run, cleanup);
         return run;
     }
@@ -272,22 +275,27 @@ public class EvalRuns {
         }
         run.replaceEval(cleanup == EvalCleanupOutcome.CLEANED ? result.markCleaned() : result.abandonCleanup(clock.instant()));
         run.releaseSlot();
+        runs.save(run);
     }
 
 
     /** 보관 기간이 지나 지운 대화의 링크를 비운다. 정리 결과와 같은 잠금으로 결과 JSON 을 함께 보호한다. */
     public void dropLinks(Long runId, Set<UUID> removed) {
         slot.underLock(() -> {
-            runs.findById(runId).ifPresent(run -> run.replaceEval(run.evalResult().withItems(item -> item.conversationPublicId() != null && removed.contains(item.conversationPublicId()) ? item.withoutLinks() : item)));
+            runs.findById(runId).ifPresent(run -> {
+                run.replaceEval(run.evalResult().withItems(item -> item.conversationPublicId() != null && removed.contains(item.conversationPublicId())
+                    ? item.withoutLinks()
+                    : item));
+                runs.save(run);
+            });
             return null;
         });
     }
 
 
     /** 비우기가 끝나지 않은 끝난 평가 줄이다. 다음 시작, 재기동, 하루 정리가 다시 비운다. */
-    @Transactional(readOnly = true)
     public List<Long> uncleaned() {
-        return runs.findByKindAndStatusNot(QualityRunKind.EVAL, QualityRunStatus.RUNNING).stream()
+        return runs.findEnded(QualityRunKind.EVAL).stream()
             .filter(run -> run.evalResult().needsCleanup())
             .map(QualityRun::id)
             .toList();
@@ -295,20 +303,19 @@ public class EvalRuns {
 
 
     /**
-     * 서버가 다시 떠 끊긴 평가를 끝낸다. 끝내지 못한 문항은 실패, 까닭 {@code INTERRUPTED} 로 적고 다시 돌리지 않는다(스펙 DECISION37). 알림은 보내지
+     * 서버가 다시 뜨거나 평가 DB 를 잃어 끊긴 평가를 끝낸다. 평가 DB 에 접속한 뒤 평가를 받기 전에 {@code EvalStartup} 이 부른다. 끝내지 못한 문항은 실패, 까닭 {@code INTERRUPTED} 로 적고 다시 돌리지 않는다(스펙 DECISION37). 알림은 보내지
      * 않는다. 실행 슬롯은 쥔 채 두고, 남은 것은 {@link EvalCleaner} 가 이어 비운 뒤 비우기 끝남과 함께 놓는다.
      */
-    @EventListener(ApplicationReadyEvent.class)
-    @Order(0)
     public void interruptRunning() {
         slot.underLock(() -> {
-            for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.EVAL, QualityRunStatus.RUNNING)) {
+            for (QualityRun run : runs.findRunning(QualityRunKind.EVAL)) {
                 EvalResult result = run.evalResult().withItems(item -> item.status() == EvalItemStatus.RUNNING
                     ? item.closedAs(INTERRUPTED)
                     : item);
                 run.recordEval(result);
                 modelCalls.finish(run, false);
                 run.finish(QualityRunStatus.FAILED, clock.instant());
+                runs.save(run);
                 log.warn("서버가 다시 떠 끊긴 평가를 실패로 끝냈다 runId={}", run.id());
             }
             return null;
@@ -322,7 +329,7 @@ public class EvalRuns {
      *
      * @throws ApiException {@code QUALITY_RUN_BUSY}. 다른 그룹의 실행, 같은 그룹의 묶음 평가, 비우기를 마치지 못한 실행이 슬롯을 쥐었다. 그 줄은 응답에 넣지 않는다
      */
-    OpenedScenario openScenario(Long evaluationUserId, ScenarioDefinition definition, Instant deadline, Long requestedByUserId) {
+    OpenedScenario openScenario(Long evaluationUserId, ScenarioDefinition definition, Instant deadline) {
         return slot.underLock(() -> {
             AppUser evaluation = users.findById(evaluationUserId)
                 .orElseThrow(() -> new ApiException(ErrorCode.EVALUATION_USER_MISSING, "the evaluation user is missing"));
@@ -336,10 +343,8 @@ public class EvalRuns {
                 if (!slot.isolateIfExpired(held)) {
                     throw new ApiException(ErrorCode.QUALITY_RUN_BUSY, "another quality run holds the slot");
                 }
-                // 놓은 슬롯을 같은 트랜잭션에서 다시 쥐면 쓰기 순서에 따라 유일 제약에 걸릴 수 있어 먼저 반영한다
-                runs.flush();
             }
-            QualityRun created = QualityRun.startScenario(evaluation.groupId(), QualityRunTrigger.ADMIN, requestedByUserId,
+            QualityRun created = QualityRun.startScenario(evaluation.groupId(), QualityRunTrigger.ADMIN,
                 ScenarioResult.started(definition), deadline, clock.instant());
             created.occupySlot();
             return new OpenedScenario(runs.save(created), true);
@@ -359,6 +364,7 @@ public class EvalRuns {
                 return false;
             }
             run.recordScenario(run.scenarioResult().withStep(step));
+            runs.save(run);
             return true;
         });
     }
@@ -394,7 +400,7 @@ public class EvalRuns {
             if (cleaned) {
                 releaseIfCleaned(run);
             }
-            return run;
+            return runs.save(run);
         });
     }
 
@@ -402,7 +408,10 @@ public class EvalRuns {
     /** 시나리오가 만든 것을 모두 지웠다고 적는다. 끝난 줄이면 슬롯도 놓는다. */
     void markScenarioCleaned(Long runId) {
         slot.underLock(() -> {
-            runs.findById(runId).ifPresent(EvalRuns::releaseIfCleaned);
+            runs.findById(runId).ifPresent(run -> {
+                releaseIfCleaned(run);
+                runs.save(run);
+            });
             return null;
         });
     }
@@ -421,15 +430,14 @@ public class EvalRuns {
         slot.underLock(() -> runs.findById(runId).map(run -> {
             run.replaceScenario(run.scenarioResult().withSteps(step -> step.conversationPublicId() != null
                 && removed.contains(step.conversationPublicId()) ? step.withoutLinks() : step));
-            return run;
+            return runs.save(run);
         }));
     }
 
 
     /** 비우기가 끝나지 않은 끝난 시나리오 줄이다. */
-    @Transactional(readOnly = true)
     public List<Long> uncleanedScenarios() {
-        return runs.findByKindAndStatusNot(QualityRunKind.SCENARIO, QualityRunStatus.RUNNING).stream()
+        return runs.findEnded(QualityRunKind.SCENARIO).stream()
             .filter(run -> !run.cleaned())
             .map(QualityRun::id)
             .toList();
@@ -437,17 +445,16 @@ public class EvalRuns {
 
 
     /**
-     * 서버가 다시 떠 끊긴 시나리오를 끝낸다. 시작한 단계는 끊김, 시작하지 않은 단계는 미실행으로 남겨 제품의 기대 불일치와 나눈다. 다시 돌리지 않는다. 슬롯은
+     * 서버가 다시 뜨거나 평가 DB 를 잃어 끊긴 시나리오를 끝낸다. 시작한 단계는 끊김, 시작하지 않은 단계는 미실행으로 남겨 제품의 기대 불일치와 나눈다. 다시 돌리지 않는다. 슬롯은
      * 쥔 채 두고 {@link EvalCleaner} 가 이어 비운 뒤 놓는다.
      */
-    @EventListener(ApplicationReadyEvent.class)
-    @Order(0)
     public void interruptRunningScenarios() {
         slot.underLock(() -> {
             Instant now = clock.instant();
-            for (QualityRun run : runs.findByKindAndStatus(QualityRunKind.SCENARIO, QualityRunStatus.RUNNING)) {
+            for (QualityRun run : runs.findRunning(QualityRunKind.SCENARIO)) {
                 modelCalls.finish(run, false);
                 run.expire(INTERRUPTED, now);
+                runs.save(run);
                 log.warn("서버가 다시 떠 끊긴 시나리오를 실패로 끝냈다 runId={}", run.id());
             }
             return null;

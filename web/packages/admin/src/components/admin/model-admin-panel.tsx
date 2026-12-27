@@ -176,7 +176,7 @@ export function ModelAdminPanel() {
       <h1 className="mb-6 text-xl font-semibold">모델</h1>
       <div className="grid grid-cols-1 gap-6">
         <p className="text-sm text-muted-foreground">
-          그룹 모델 설정과 모델 숨김은 그룹의 모든 에이전트에 걸려요.
+          전체 모델 설정과 모델 숨김은 모든 에이전트에 걸려요.
         </p>
         <CatalogRefreshSection
           refreshing={refreshing}
@@ -184,10 +184,10 @@ export function ModelAdminPanel() {
           onRefresh={() => void refresh()}
         />
         <section
-          aria-label="그룹 모델 설정"
+          aria-label="전체 모델 설정"
           className="rounded-md border border-border bg-card p-4"
         >
-          <h2 className="font-semibold">그룹 모델 설정</h2>
+          <h2 className="font-semibold">전체 모델 설정</h2>
           <GroupTierSettings refreshedCatalog={tierCatalog} />
         </section>
         <section

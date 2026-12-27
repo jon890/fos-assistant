@@ -167,9 +167,6 @@ class ApprovalRetriesTest {
     void tearDown() {
         stub().releaseSubmits();
         awaitIdle(room.id());
-        PendingQueueFixtures.clearAll(jdbc);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
-        fixture.cleanup();
     }
 
 

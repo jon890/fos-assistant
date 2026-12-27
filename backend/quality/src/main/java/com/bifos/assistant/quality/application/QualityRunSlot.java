@@ -2,8 +2,9 @@ package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -12,12 +13,11 @@ import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 묶음 평가와 시나리오가 설치 전체에서 함께 쓰는 실행 슬롯이다(backend/docs/adr/ADR-20261203-quality-run-slot.md).
  *
- * <p>슬롯을 쥔 줄은 {@code quality_run.run_slot} 의 유일 제약으로 하나뿐이다. 점유, 반납, 격리는 공통 시작 잠금을 쥔 채 트랜잭션을 커밋까지 끝낸다. Control
+ * <p>슬롯을 쥔 줄은 {@code eval_run.run_slot} 의 유일 제약으로 하나뿐이다. 점유, 반납, 격리는 공통 시작 잠금을 쥔 채 평가 DB 의 트랜잭션을 커밋까지 끝낸다. Control
  * Plane 한 대를 전제로 하고, 잠금을 건너뛴 쓰기는 유일 제약이 거절한다. 배포 뒤 확인은 슬롯에 참여하지 않는다.
  */
 @Slf4j
@@ -26,21 +26,32 @@ import org.springframework.transaction.support.TransactionTemplate;
 class QualityRunSlot {
 
     private final ReentrantLock startLock = new ReentrantLock();
-    private final QualityRunRepository runs;
-    private final TransactionTemplate transactions;
+    private final EvalRunStore runs;
+    private final EvalDatabase database;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
     private final QualityModelCalls modelCalls;
 
 
     /**
-     * 공통 시작 잠금 아래 트랜잭션 하나로 실행한다. 트랜잭션이 커밋되거나 되돌려진 뒤 잠금을 놓는다. 이미 트랜잭션 안에서 부르면 그 트랜잭션에 합류하므로, 슬롯을
-     * 바꾸는 쪽은 트랜잭션 밖에서 부른다.
+     * 공통 시작 잠금 아래 평가 DB 의 트랜잭션 하나로 실행한다. 커밋되거나 되돌려진 뒤 잠금을 놓는다. 읽은 줄을 고쳤으면 {@code EvalRunStore.save} 로 다시
+     * 적어야 남는다. 비서 DB 의 쓰기는 이 트랜잭션에 묶이지 않으므로 이 안에서 하지 않는다.
      */
     <T> T underLock(Supplier<T> work) {
         startLock.lock();
         try {
-            return transactions.execute(status -> work.get());
+            return database.inTransaction(work);
+        } finally {
+            startLock.unlock();
+        }
+    }
+
+
+    /** 평가 DB 를 쓰지 않고 공통 시작 잠금만 쥔다. 실행을 닫는 쪽과 겹치면 안 되는 비서 DB 의 쓰기가 쓴다. */
+    <T> T exclusively(Supplier<T> work) {
+        startLock.lock();
+        try {
+            return work.get();
         } finally {
             startLock.unlock();
         }
@@ -49,7 +60,7 @@ class QualityRunSlot {
 
     /** 슬롯을 쥔 줄이다. {@link #underLock} 안에서 읽는다. */
     Optional<QualityRun> holder() {
-        return runs.findByRunSlot(QualityRun.SLOT);
+        return runs.findSlotHolder();
     }
 
 
@@ -77,6 +88,7 @@ class QualityRunSlot {
         }
         holder.markIsolated(now);
         holder.releaseSlot();
+        runs.save(holder);
         return true;
     }
 

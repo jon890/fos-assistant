@@ -13,15 +13,23 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -63,7 +71,7 @@ class LastChoiceTest {
 
     /** 금액을 모르는 회차다. */
     private static Candidate showtime(String id, String time, Long price, boolean available, Boolean noShipping, List<Variant> options, String group) {
-        return new Candidate(id, "합성 영화", "극장 A", "https://example.com/" + id, null, null, price, null, noShipping, null, null, null, available, options, group, time);
+        return new Candidate(id, "합성 영화", "극장 A", "https://example.com/" + id, null, null, price, null, noShipping, null, null, null, available, options, group, time, null);
     }
 
 
@@ -131,18 +139,40 @@ class LastChoiceTest {
     }
 
 
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-        "달빛 정거장|극장 A, 화요일|달빛 정거장 · 극장 A, 화요일 14:30 2관",
-        "달빛 정거장 (극장 A 화요일 14:30)|극장 A, 화요일|달빛 정거장 · 극장 A, 화요일 14:30 2관",
-        "화요일 밤|극장 A, 화요일|화요일 밤 · 극장 A, 화요일 14:30 2관",
-        "달빛 정거장|달빛 정거장, 극장 A 화요일|달빛 정거장, 극장 A 화요일 14:30 2관",
-        "극장|극장A, 화요일|극장 · 극장A, 화요일 14:30 2관",
-        "14:30 2관|극장 A, 화요일|극장 A, 화요일 14:30 2관"})
-    @DisplayName("회차 앞에 승인 카드에 보이는 이름을 붙이고, 회차 글에 이미 있는 이름은 두 번 쓰지 않는다")
-    void namesShowtimeOnce(String title, String group, String shown) {
-        var row = new Candidate("a", title, "극장 A", "https://example.com/a", null, null, 12000L, null, true, null, null, null, true, List.of(), group, "14:30 2관");
-        assertThat(row.namedShowtime()).contains(shown);
+    @TestFactory
+    @DisplayName("회차 앞에 붙는 영화 이름은 웹과 같은 표를 따른다")
+    Stream<DynamicTest> namesShowtimeLikeWeb() {
+        return showtimeTable("cases").map(row -> DynamicTest.dynamicTest(row.get("name").asString(), () -> assertThat(
+            titled("a", row.get("title").asString(), row.get("slotGroup").asString(), row.get("slotLabel").asString()).namedShowtime()).contains(row.get("handoff").asString())));
+    }
+
+
+    @TestFactory
+    @DisplayName("단추 글이 같은 두 회차가 이름으로 구별될 때만 받는 것은 웹과 같은 표를 따른다")
+    Stream<DynamicTest> distinguishesSlotsLikeWeb() {
+        return showtimeTable("pairs").map(row -> DynamicTest.dynamicTest(row.get("name").asString(), () -> {
+            String label = row.get("slotLabel").asString();
+            var listing = slots(titled("a", row.get("titles").get(0).asString(), "극장 A, 화요일", label), titled("b", row.get("titles").get(1).asString(), "극장 A, 화요일", label));
+            if (row.get("distinct").asBoolean()) {
+                assertThatCode(listing::requireDistinctSlots).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(listing::requireDistinctSlots).isInstanceOf(LastChoice.FieldMismatch.class);
+            }
+        }));
+    }
+
+
+    private static Stream<JsonNode> showtimeTable(String part) {
+        try {
+            return JsonMapper.builder().build().readTree(Files.readString(Path.of("../test/fixtures/showtime-names.json"))).get(part).valueStream();
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+
+    private static Candidate titled(String id, String title, String group, String label) {
+        return new Candidate(id, title, "극장 A", "https://example.com/a", null, null, null, null, true, null, null, null, true, List.of(), group, label, null);
     }
 
 
@@ -805,12 +835,37 @@ class LastChoiceTest {
             """.formatted(CARD.id()), LastChoice.class);
         assertThat(listing.comparisons().getFirst().candidateId()).isNull();
         assertThat(listing.candidates().getFirst().noShipping()).as("알리지 않았으면 배송이 있는 상품이다").isNull();
+        assertThat(listing.candidates().getFirst().difference()).isNull();
+        assertThat(listing.quantityUnit()).isNull();
         assertThat(choice.consents()).isEmpty();
         assertThat(choice.terms().rewards()).isEmpty();
         assertThat(choice.terms().preferred()).isNull();
         assertThat(choice.selectable(listing)).isFalse();
         assertThatThrownBy(() -> choice.choose(listing, item(0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
         assertThat(choice.preview(listing, item(0, CARD.id()), NOW).asked()).isEqualTo(CARD);
+    }
+
+
+    @Test
+    @DisplayName("우선 카드와 다르다는 표시는 비서가 고른 카드가 남을 때만 남고, 비웠거나 목록에 없거나 사람이 고른 카드로 바뀌면 버린다")
+    void keepsCardChangedOnlyWithItsCard() {
+        var changed = new LastChoice.Preferred(CARD.id(), 0L, "우선 카드가 없어 바꿨어요", false, null, true);
+        var ready = reported(LISTING, with(null, changed));
+        assertThat(ready.terms().preferred().cardChanged()).isTrue();
+        assertThat(reported(LISTING, with(null, new LastChoice.Preferred(CARD.id(), 5001L, null, false, null, true))).terms().preferred().cardChanged())
+            .as("한도를 넘는 포인트만 버리면 카드는 그대로다").isTrue();
+        assertThat(reported(LISTING, with(null, new LastChoice.Preferred(UUID.randomUUID(), 0L, null, false, null, true))).terms().preferred().cardChanged()).isNull();
+        assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, true, null, true).cardChanged()).isNull();
+        assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, false, null, false).cardChanged()).isNull();
+
+        var asked = ready.preview(LISTING, item(1000, CARD.id()), NOW);
+        assertThat(asked.report(LISTING, asked.lookupId(), with(null, changed), NOW).terms().preferred().cardChanged())
+            .as("포인트만 바꿔 다시 읽으면 카드는 그대로다").isTrue();
+        var other = new Terms(2000L, 100L, "집", true, 20000L, 5000L, true, List.of(CARD, OTHER), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null,
+            new LastChoice.Preferred(OTHER.id(), 0L, null, false, null, true), SAME);
+        assertThat(asked.report(LISTING, asked.lookupId(), other, NOW).terms().preferred())
+            .extracting(LastChoice.Preferred::cardId, LastChoice.Preferred::cardChanged)
+            .as("사람이 고른 카드가 비서의 기본값과 다르다").containsExactly(CARD.id(), null);
     }
 
 

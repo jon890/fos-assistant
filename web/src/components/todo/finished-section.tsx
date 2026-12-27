@@ -82,10 +82,15 @@ export function FinishedColumn({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 lg:min-h-11">
         <h2 id="todo-finished-heading" className="text-base font-semibold">
-          완료{" "}
-          <span className="text-muted-foreground" data-testid="column-count">
-            {loaded.status === "ready" ? count : ""}
-          </span>
+          완료
+          {count > 0 ? (
+            <span
+              className="ml-1 text-muted-foreground"
+              data-testid="column-count"
+            >
+              {count}
+            </span>
+          ) : null}
         </h2>
         {/* 비서가 한 일의 자세한 기록이다(open-agent-tools spec REQ14). 완료한 일을 읽지 못해도 열 수 있다. */}
         <Link

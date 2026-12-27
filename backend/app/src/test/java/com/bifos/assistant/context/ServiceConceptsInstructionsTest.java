@@ -48,7 +48,18 @@ class ServiceConceptsInstructionsTest {
     void connectRequestContinuesToTheWorkFoundInKnowledge(InstructionScope scope) {
         String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
 
-        assertThat(instructions).containsSubsequence("외부 서비스 연결", "한마디뿐이면", "task_knowledge_read", "then 을 true 로");
+        assertThat(instructions).containsSubsequence("외부 서비스 연결", "한마디뿐이면", "task_knowledge_read", "처음 부탁을 다시 읽고");
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(InstructionScope.class)
+    @DisplayName("내 파일에 넣어 준 파일을 메일로 달라면 직접 보내지 않고 파일 줄의 단추와 연결할 곳을 알리며, 단추가 없는 그림과 HTML 은 내려받게 한다")
+    void mailingMyFileIsGuidedToTheButton(InstructionScope scope) {
+        String instructions = assembler.withResponseInstructions(AssembledContext.empty(), TestContextAssemblers.USER, scope).instructions();
+
+        assertThat(blockStartingWith(instructions, "- 파일 공간"))
+            .containsSubsequence("직접 보내지 않고", "보냈다고 말하지도", "file_space_put", "「내 Gmail 로 보내기」", "단추가 안 보이면 /connections", "HTML 에는 그 단추가 없으니");
     }
 
 

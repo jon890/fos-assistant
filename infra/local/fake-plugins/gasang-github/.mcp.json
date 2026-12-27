@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "gasang-github": {
+      "command": "bun",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server.js"],
+      "env": {
+        "GASANG_GITHUB_KEY": "${GASANG_GITHUB_KEY}"
+      }
+    }
+  }
+}

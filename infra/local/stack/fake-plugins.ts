@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { LOCAL_DIR, ROOT } from "./paths.ts";
 
 /**
- * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌 도구는 없다.
- * 주문 준비 도구는 승인 카드가 뜨는지, 뜨지 않아야 할 때 부르지 않았는지 보려고 둔다. 주문 실행 도구는 카드를 만들려면 선언해야 해서 두고, 가짜 서버는 늘 실패로 답한다.
+ * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌에서는 지어낸 주문 내역만 읽는다.
+ * 주문 준비 도구는 승인 카드가 뜨는지, 뜨지 않아야 할 때 부르지 않았는지 보려고 둔다. 주문 실행 도구는 카드를 만들려면 선언해야 해서 두고, 가짜 서버는 정해 둔 주문 하나만 체결된 것처럼 답하고 나머지는 실패로 답한다. 주문은 어디에도 나가지 않는다.
  */
 const FAKE_QUOTE_TOOLS = [
   "get_quotes",
@@ -19,6 +19,8 @@ const FAKE_QUOTE_TOOLS = [
   "get_market_calendar",
   "prepare_trade",
   "create_order",
+  "list_orders",
+  "get_order",
 ];
 
 /** 가짜 시세에 원문을 함께 설치하는 토스증권 플러그인의 스킬이다. */
@@ -26,6 +28,17 @@ const FAKE_QUOTE_SKILLS = [
   "investment-study",
   "investment-hypothesis",
   "tossinvest",
+];
+
+/** 가짜 GitHub 이 GitHub 플러그인의 선언에서 가져다 쓰는 도구다. `feedback` 스킬이 쓰는 이슈 도구만 둔다. */
+const FAKE_GITHUB_TOOLS = [
+  "check_github_connection",
+  "list_github_repositories",
+  "search_github_issues",
+  "get_github_issue",
+  "list_github_labels",
+  "create_github_issue",
+  "add_github_issue_comment",
 ];
 
 /**
@@ -52,6 +65,10 @@ export function fakePluginDeclarations(): Record<
     execution_guard: Record<string, unknown> & {
       operations: Record<string, string>;
     };
+  };
+  const github = declaration("connectors/github/assistant.json") as {
+    tools: Record<string, unknown>;
+    errors: Record<string, unknown>;
   };
   return {
     "valuation-ontology": {
@@ -145,6 +162,30 @@ export function fakePluginDeclarations(): Record<
         INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
       },
     },
+    "gasang-github": {
+      schema: 2,
+      id: "gasang-github",
+      title: "가상 GitHub",
+      description: "저장소의 이슈를 찾고 읽고, 등록하고 댓글을 답니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_GITHUB_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "check_github_connection" },
+      default_tool_policy: "deny",
+      tools: Object.fromEntries(
+        FAKE_GITHUB_TOOLS.map((name) => [name, github.tools[name]]),
+      ),
+      errors: github.errors,
+    },
   };
 }
 
@@ -164,6 +205,12 @@ export function stageFakePlugins(staging: string): string[] {
         join(LOCAL_DIR, "fake-study-site", file),
         join(staging, "valuation-ontology/originals", file),
       );
+  // 이슈를 쓰는 지침도 원문을 설치한다
+  cpSync(
+    join(ROOT, "connectors/github/skills"),
+    join(staging, "gasang-github/skills"),
+    { recursive: true },
+  );
   // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
   for (const skill of FAKE_QUOTE_SKILLS)
     cpSync(

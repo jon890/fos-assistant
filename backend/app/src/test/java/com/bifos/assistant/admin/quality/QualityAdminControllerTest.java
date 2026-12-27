@@ -28,7 +28,7 @@ import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
@@ -95,7 +95,7 @@ class QualityAdminControllerTest {
     TrackingBackgroundTasks backgroundTasks;
 
     @Autowired
-    QualityRunRepository runs;
+    EvalRunStore runs;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -108,7 +108,6 @@ class QualityAdminControllerTest {
 
     @BeforeEach
     void setUp() {
-        runs.deleteAll();
         agents.deleteAll();
         users.deleteAll();
         people.deleteAll();
@@ -314,7 +313,7 @@ class QualityAdminControllerTest {
         ItemResult item = new ItemResult("demo", "q", EvalItemStatus.FAILED, "MODEL_MISMATCH", List.of(), 1000, startedAt, null, null, List.of(),
             false, List.of(), null, "tag", usage)
                 .withTurns(List.of(new TurnTrace(1, startedAt, 1000L, EvalTurnState.STOPPED, EvalTurnStep.ANSWER)));
-        QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, admin.id(), 1,
+        QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, 1,
             new EvalResult(null, List.of(), List.of(item), true, null, new PinnedModel("provider-a", "model-a", null)), startedAt);
         run.finish(QualityRunStatus.FAILED, Instant.now());
         return runs.save(run);

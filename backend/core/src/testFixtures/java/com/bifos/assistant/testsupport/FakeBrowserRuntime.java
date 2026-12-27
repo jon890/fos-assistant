@@ -1,8 +1,8 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,22 +40,23 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public synchronized String create(String profileKey) {
+    public synchronized BrowserRef create(String profileKey) {
         fail("create");
         String id = "c" + (++sequence);
-        containers.put(id, new RuntimeContainer(id, profileKey, false));
+        containers.put(id, new RuntimeContainer(new BrowserRef(id), profileKey, false));
         if (nextImage != null) {
             images.put(id, nextImage);
         }
-        return id;
+        return new BrowserRef(id);
     }
 
 
     @Override
-    public synchronized void start(String containerId) {
+    public synchronized void start(BrowserRef browser) {
+        String containerId = browser.value();
         fail("start");
         RuntimeContainer found = containers.get(containerId);
-        containers.put(containerId, new RuntimeContainer(containerId, found.profileKey(), exitOnStart == null));
+        containers.put(containerId, new RuntimeContainer(found.id(), found.profileKey(), exitOnStart == null));
         if (exitOnStart != null) {
             exits.put(containerId, exitOnStart);
         }
@@ -63,20 +64,22 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public synchronized void stop(String containerId) {
+    public synchronized void stop(BrowserRef browser) {
+        String containerId = browser.value();
         fail("stop");
         if (failingStops.contains(containerId)) {
             throw new IllegalStateException("browser proxy stop failed with status 500");
         }
         RuntimeContainer found = containers.get(containerId);
         if (found != null) {
-            containers.put(containerId, new RuntimeContainer(containerId, found.profileKey(), false));
+            containers.put(containerId, new RuntimeContainer(found.id(), found.profileKey(), false));
         }
     }
 
 
     @Override
-    public synchronized void remove(String containerId) {
+    public synchronized void remove(BrowserRef browser) {
+        String containerId = browser.value();
         calls.add("remove:" + containerId);
         fail("remove");
         containers.remove(containerId);
@@ -85,16 +88,14 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public synchronized Optional<URI> cdpAddress(String containerId) {
-        return containers.containsKey(containerId) && !exits.containsKey(containerId)
-            ? Optional.of(URI.create("http://192.0.2.10:9999"))
-            : Optional.empty();
+    public synchronized boolean locate(BrowserRef browser) {
+        return containers.containsKey(browser.value()) && !exits.containsKey(browser.value());
     }
 
 
     @Override
-    public synchronized Optional<String> image(String containerId) {
-        return containers.containsKey(containerId) ? Optional.ofNullable(images.get(containerId)) : Optional.empty();
+    public synchronized Optional<String> image(BrowserRef browser) {
+        return containers.containsKey(browser.value()) ? Optional.ofNullable(images.get(browser.value())) : Optional.empty();
     }
 
 
@@ -111,7 +112,8 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public synchronized OptionalInt exitCode(String containerId) {
+    public synchronized OptionalInt exitCode(BrowserRef browser) {
+        String containerId = browser.value();
         fail("exitCode");
         calls.add("exitCode:" + containerId);
         Integer code = containers.containsKey(containerId) ? exits.get(containerId) : null;
@@ -159,7 +161,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     /** 켜져 있던 컨테이너가 이 코드로 스스로 끝난 것으로 둔다. 지울 때까지 목록에 남는다. */
     public synchronized void exit(String containerId, int code) {
         RuntimeContainer found = containers.get(containerId);
-        containers.put(containerId, new RuntimeContainer(containerId, found.profileKey(), false));
+        containers.put(containerId, new RuntimeContainer(found.id(), found.profileKey(), false));
         exits.put(containerId, code);
     }
 
@@ -172,7 +174,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
     /** 표에 없는 컨테이너를 심는다. */
     public synchronized void plant(String id, String profileKey, boolean running) {
-        containers.put(id, new RuntimeContainer(id, profileKey, running));
+        containers.put(id, new RuntimeContainer(new BrowserRef(id), profileKey, running));
     }
 
 

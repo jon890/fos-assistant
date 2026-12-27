@@ -61,7 +61,7 @@ class HandoffLoginContinuationTest {
     /** 카드를 띄운 turn 의 루트 실행이다. 이어 간 답이 그 답을 잇는다. */
     private static final Long ORIGIN_ID = 5L;
     private static final UUID CARD = UUID.randomUUID();
-    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, false);
+    private static final BrowserTurnHold HOLD = new BrowserTurnHold("turn:5", 1L, BrowserTurnHold.Kind.RESUMING);
 
     private final ConversationAccess access = mock(ConversationAccess.class);
     private final AgentService agents = mock(AgentService.class);
@@ -158,7 +158,25 @@ class HandoffLoginContinuationTest {
 
 
     @Test
-    @DisplayName("닫은 카드는 루트 실행이 생기기 전에 실패하면 되돌리고 다시 누르라고 알리며, 실행이 생긴 뒤의 실패는 되돌리지 않는다")
+    @DisplayName("연결 카드처럼 실패 글을 따로 준 이어 가기가 실패하면 로그인 글 대신 그 글을 화면과 대화에 한 번 남긴다")
+    void failureUsesGivenNotice() {
+        when(close.getAsBoolean()).thenReturn(true);
+        doThrow(new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed")).when(chat)
+            .runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
+
+        continuation.resume(login(HandoffNeed.CONNECTION).withFailedNotice("Gmail 일을 이어 가지 못했어요."));
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(tasks).start(anyString(), task.capture());
+        task.getValue().run();
+
+        verify(events).publish(CONVERSATION_ID, ChatEvent.error(ErrorCode.HERMES_RUN_FAILED.name(), "Gmail 일을 이어 가지 못했어요."));
+        verify(notices).post(CONVERSATION_ID, "Gmail 일을 이어 가지 못했어요.");
+        verify(turns).close(handle);
+    }
+
+
+    @Test
+    @DisplayName("닫은 카드는 루트 실행이 생기기 전에 실패하면 되돌리고 다시 누르라고 알리며, 실행이 생긴 뒤에 실패하면 되돌리지 않고 따로 준 실패 글을 남긴다")
     void givesCardBackOnlyBeforeExecutionStarts() {
         for (boolean started : List.of(false, true)) {
             clearInvocations(tasks, notices);
@@ -171,14 +189,14 @@ class HandoffLoginContinuationTest {
                 throw new ApiException(ErrorCode.HERMES_RUN_FAILED, "failed");
             }).when(chat).runContinuation(eq(OWNER), eq(CONVERSATION_ID), eq(handle), anyString(), eq(ORIGIN_ID), any());
 
-            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "이어 갈 글", close, CARD, new GiveBack(notStarted, "다시 눌러 주세요.")));
+            continuation.resume(new LoginContinuationRequest(OWNER, CONVERSATION_ID, ORIGIN_ID, "이어 갈 글", close, CARD, new GiveBack(notStarted, "다시 눌러 주세요."))
+                .withFailedNotice("Gmail 일을 이어 가지 못했어요."));
             ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
             verify(tasks).start(anyString(), task.capture());
             task.getValue().run();
 
             verify(notStarted, times(started ? 0 : 1)).run();
-            verify(notices).post(CONVERSATION_ID, started ? "작업을 이어 가지 못했어요. 다시 맡겨 주세요."
-                : "다시 눌러 주세요.");
+            verify(notices).post(CONVERSATION_ID, started ? "Gmail 일을 이어 가지 못했어요." : "다시 눌러 주세요.");
         }
     }
 
@@ -291,7 +309,7 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("미룬 이어 가기를 바쁨이나 배포 밖의 까닭으로 열지 못하면 붙잡은 브라우저 자리를 놓고 카드를 띄우는 일을 부르고 버린다")
     void announcesWhenDeferredContinuationCannotStart() {
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
+        when(loginTurns.holdDeferred(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD));
         when(turns.open(OWNER.id(), CONVERSATION_ID)).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"));
         when(turns.markOf(CONVERSATION_ID)).thenReturn(new TurnMark(true, null));
         Runnable announce = mock(Runnable.class);
@@ -341,8 +359,8 @@ class HandoffLoginContinuationTest {
     @Test
     @DisplayName("답이 도는 중에 같은 카드를 두 번 누르면 이어 가기를 하나만 미루고, 두 번째가 붙잡은 브라우저 자리는 바로 놓는다")
     void defersSameCardOnce() {
-        BrowserTurnHold second = new BrowserTurnHold("turn:5", 2L, false);
-        when(loginTurns.hold(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD), Optional.of(second));
+        BrowserTurnHold second = new BrowserTurnHold("turn:5", 2L, BrowserTurnHold.Kind.RESUMING);
+        when(loginTurns.holdDeferred(OWNER.id(), ORIGIN_ID)).thenReturn(Optional.of(HOLD), Optional.of(second));
         when(turns.open(OWNER.id(), CONVERSATION_ID))
             .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))
             .thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "busy"))

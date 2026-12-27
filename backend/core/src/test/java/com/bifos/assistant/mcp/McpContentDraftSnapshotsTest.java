@@ -119,7 +119,7 @@ class McpContentDraftSnapshotsTest {
 
 
     @Test
-    @DisplayName("인자는 draftId·revision·bindingId 와 snapshotId 뿐이고 그 밖의 모양은 인자 오류 고정 문구다")
+    @DisplayName("인자는 draftId·revision·bindingId 와 snapshotId 뿐이고 틀린 칸을 주면 고칠 방법과 함께 거절한다")
     void rejectsUnknownNullAndMistypedArguments() {
         List<ObjectNode> previews = List.of(
             previewArgs().put("ownerUserId", 7),
@@ -133,13 +133,15 @@ class McpContentDraftSnapshotsTest {
             previewArgs().put("draftId", DRAFT.toString().toUpperCase()),
             (ObjectNode)previewArgs().without("revision"));
         for (ObjectNode args : previews) {
-            assertThat(error(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            assertThat(error(call(McpToolName.CONTENT_DRAFT_PREVIEW.wire(), args))).as(args.toString()).startsWith("인자 형식이 올바르지 않습니다.\n")
+                .endsWith("\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
         }
         List<ObjectNode> savesArgs = List.of(json.createObjectNode(), saveArgs().put("draftId", DRAFT.toString()),
             json.createObjectNode().putNull("snapshotId"), json.createObjectNode().put("snapshotId", "not-a-uuid"),
             json.createObjectNode().put("snapshotId", 5));
         for (ObjectNode args : savesArgs) {
-            assertThat(error(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), args))).as(args.toString()).isEqualTo("인자 형식이 올바르지 않습니다.\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            assertThat(error(call(McpToolName.CONTENT_DRAFT_SAVE.wire(), args))).as(args.toString()).startsWith("인자 형식이 올바르지 않습니다.\n")
+                .endsWith("\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
         }
         verifyNoInteractions(snapshots, saves);
     }

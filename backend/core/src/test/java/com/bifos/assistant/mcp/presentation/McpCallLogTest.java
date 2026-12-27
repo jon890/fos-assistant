@@ -71,7 +71,8 @@ class McpCallLogTest {
         ListAppender<ILoggingEvent> appender = capture();
 
         McpCallLog.bind(caller);
-        McpCallLog.rejected(params, "invalid_arguments");
+        var rejection = McpArgumentsRejected.unknownField("steps[0]", "known");
+        McpCallLog.rejected(params, rejection.reason());
 
         assertThat(appender.list).hasSize(1);
         ILoggingEvent event = appender.list.getFirst();
@@ -81,7 +82,7 @@ class McpCallLogTest {
         assertThat(fields).containsEntry("tool_name", "browser_page_read")
             .containsEntry("argument_keys", "purpose,focus")
             .containsEntry("reject_reason", "invalid_arguments");
-        assertThat(event.getFormattedMessage()).contains("10100", "call_aac474be").doesNotContain("가격", "본문", "_fos_ctx");
+        assertThat(event.getFormattedMessage()).contains("10100", "call_aac474be").doesNotContain("가격", "본문", "_fos_ctx", "steps[0]", "known");
     }
 
 
