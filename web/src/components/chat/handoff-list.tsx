@@ -54,12 +54,14 @@ export function HandoffCard({
   onOpen?: () => void;
   onDone?: (action: HandoffAction) => void;
 }) {
-  // 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
-  const title = needsVerification(handoff)
-    ? HANDOFF_TEXT.PAYMENT_AUTH.title
-    : uncertainPaymentStage(handoff)
-      ? "결제 전 화면이에요"
-      : HANDOFF_TEXT[handoff.need].title;
+  // 비서가 결제를 보낸 화면이 먼저다. 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
+  const title = handoff.paymentSent
+    ? "결제를 보냈어요"
+    : needsVerification(handoff)
+      ? HANDOFF_TEXT.PAYMENT_AUTH.title
+      : uncertainPaymentStage(handoff)
+        ? "결제 전 화면이에요"
+        : HANDOFF_TEXT[handoff.need].title;
   return (
     <>
       <ChatCardFrame
@@ -224,6 +226,8 @@ function handoffLead(handoff: Handoff): string {
       return "먼저 뜬 카드에서 부탁한 일을 해 주세요.";
     // 사람이 직접 결제하는 지금 동작의 문구다. 신규 접수 전환(PR4) 뒤에는 비서가 결제 단추까지 누르고 결제 카드 대신 결제 인증 카드만 쓴다(사용자 결정 2026-12-16)
     case "PAYMENT":
+      if (handoff.paymentSent)
+        return "결제 요청은 이미 보냈어요. 화면을 열어 인증 같은 남은 단계를 마쳐 주세요. 다시 결제하지 마세요.";
       if (needsVerification(handoff))
         return "화면을 열어 비밀번호나 휴대폰 인증을 직접 해 주세요. 비서는 인증 화면을 조작하지 않아요.";
       if (uncertainPaymentStage(handoff))

@@ -146,6 +146,7 @@ export function HandoffScreen({
     changed,
     doneLabel: left.label,
     reopened,
+    paymentSent: handoff.paymentSent,
   });
 
   return (

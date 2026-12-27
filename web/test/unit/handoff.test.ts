@@ -58,6 +58,19 @@ test("카드에 보일 한 줄은 글이면 받고 빈 글이나 글이 아니�
     assert.equal(safeHandoff({ ...stuck, reopened })?.reopened, undefined);
 });
 
+test("비서가 결제를 이미 보냈다는 표시는 참일 때만 남고, 없으면 결제 전 안내를 그대로 쓴다", () => {
+  const payment = { ...row, need: "PAYMENT" };
+  assert.equal(
+    safeHandoff({ ...payment, paymentSent: true })?.paymentSent,
+    true,
+  );
+  for (const paymentSent of [false, "true", undefined])
+    assert.equal(
+      safeHandoff({ ...payment, paymentSent })?.paymentSent,
+      undefined,
+    );
+});
+
 test("앞서 보낸 인증 요청이 갔는지 모른다는 표시는 참일 때만 남고 비서의 한 줄을 바꾸지 않는다", () => {
   const stuck = { ...row, need: "UNEXPECTED_PAGE", note: "진행하지 못했어요" };
   const unsure = safeHandoff({ ...stuck, authUnconfirmed: true });

@@ -68,6 +68,8 @@ export type Handoff = {
   note?: string;
   /** 비서가 보낸 예매 결제에서 사람이 승인한 회차의 극장, 날짜, 시각, 상영관이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기에는 칸이 없다. */
   showtime?: string;
+  /** 비서가 결제를 이미 보낸 뒤 넘긴 결제 화면이다. 결제 전이라고 안내하지 않는다. 아니면 칸이 없다. */
+  paymentSent?: boolean;
   /** 만료된 결제 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내나 앞서 닫은 결제의 글이 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
   /** 이 사이트에 앞서 보낸 간편인증 요청이 갔는지 서버가 모른다. 휴대폰을 먼저 확인하라는 안내를 보인다. 아니면 칸이 없다. */
@@ -346,6 +348,7 @@ export function safeHandoff(value: unknown): Handoff | null {
     ...(shortText(row.showtime, 401)
       ? { showtime: shortText(row.showtime, 401)! }
       : {}),
+    ...(row.paymentSent === true ? { paymentSent: true } : {}),
     ...(row.reopened === true ? { reopened: true } : {}),
     ...(row.authUnconfirmed === true ? { authUnconfirmed: true } : {}),
     ...(typeof row.originExecutionId === "number"
