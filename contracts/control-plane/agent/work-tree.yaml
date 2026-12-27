@@ -1,0 +1,234 @@
+paths:
+  /api/v1/work-tree:
+    get:
+      tags:
+      - agent
+      operationId: workTree
+      description: 웹 토큰 사용자의 대기와 진행 중 작업이다. 지금 기록(맡긴 일 카드, 승인 줄과 넘기기, 열린 할 일, 기본 대화의 답하지 않은 선택 카드)에서 읽을 때마다 만든다. 완료 열은 GET /api/v1/finished-work 가 준다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkTreeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/work-tree
+  /api/v1/work-tree/approvals/{actionId}/retry:
+    post:
+      tags:
+      - agent
+      operationId: retryApproval
+      description: 실행하지 못한 승인 한 줄의 다시 시도다. 서버가 작업 트리에서 그 줄을 찾아 지금 화면과 같은 다시 시도 글과 답장 대상을 만들고, 그 글을 요청 대화의 대기 줄에 더한 뒤 그 승인 줄을 확인한다. 둘은 함께 되돌려진다. 도는 turn 이 없으면 대기 줄의 글이 곧 간다. 다시 시도할 수 없는 줄(정책이 막음, 확인함, 하위 작업이 도는 중)은 CONNECTOR_ACTION_NOT_RETRYABLE, 없는 줄과 남의 줄은 CONNECTOR_ACTION_NOT_FOUND 다
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRetryRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRetryView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/work-tree/approvals/{actionId}/retry
+components:
+  schemas:
+    ApprovalRetryRequest:
+      type: object
+      required: [conversationId]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+          description: 다시 시도 글을 보낼 대화의 공개 번호. 대화 카드면 그 대화, 보드 카드면 기본 대화다. 요청자가 쓸 수 있는 대화여야 한다
+    ApprovalRetryView:
+      type: object
+      required: [pendingId, action]
+      properties:
+        pendingId:
+          type: integer
+          format: int64
+          description: 대기 줄에 더한 다시 시도 글의 번호
+        action:
+          $ref: '../common/approval.yaml#/components/schemas/ActionView'
+    WorkTreeView:
+      type: object
+      required: [waiting, running]
+      properties:
+        waiting:
+          type: array
+          description: 사람이 답해야 멈춘 작업(승인, 넘기기, 선택 카드, 확인 필요 맡긴 일)을 changedAt 최근 것부터, 그 뒤 할 일을 기한 이른 것부터(기한 없는 것은 뒤)
+          items:
+            $ref: '#/components/schemas/WorkTreeItem'
+        running:
+          type: array
+          description: changedAt 최근 것부터
+          items:
+            $ref: '#/components/schemas/WorkTreeItem'
+    WorkTreeKindView:
+      type: string
+      enum: [TASK, FOLLOW_UP, APPROVAL, HANDOFF, ASK]
+    WorkTreeColumnView:
+      type: string
+      enum: [WAITING, RUNNING]
+    WorkTreeWaitView:
+      type: string
+      nullable: true
+      description: 사람이 할 일의 종류다. 진행 중이면 null 이다. 실행하지 못한 승인을 확인할 일은 APPROVAL 이고 refusal 이 찬다
+      enum: [APPROVAL, ASK, HANDOFF, FOLLOW_UP, null]
+    WorkTreeStepKindView:
+      type: string
+      enum: [APPROVAL, HANDOFF, SUBTASK, QUESTION]
+    WorkTreeItem:
+      type: object
+      required: [key, kind, column, now, steps, elsewhere, ended, files]
+      properties:
+        key:
+          type: string
+          description: task:<번호>, work:<번호>, follow-up:<공개 번호>, approval:<공개 번호>, approvals:<첫 줄 공개 번호>, handoff:<공개 번호>, ask:<메시지 번호>. 완료한 일 줄과 같은 규칙이다
+        kind:
+          $ref: '#/components/schemas/WorkTreeKindView'
+        column:
+          $ref: '#/components/schemas/WorkTreeColumnView'
+        title:
+          type: string
+          nullable: true
+          description: 맡긴 일 카드는 작업 이름이나 큰 작업의 일 이름이고 없으면 null 이라 화면이 카드 머리 함수로 만든다
+        agent:
+          description: TASK 만 찬다. 모양은 AgentLabel 과 같고, 아니면 null 이다
+          oneOf:
+          - $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+          - {type: string, nullable: true, enum: [null]}
+        changedAt:
+          type: string
+          nullable: true
+          format: date-time
+        now:
+          $ref: '#/components/schemas/WorkTreeNow'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkTreeStep'
+        chat:
+          $ref: '../common/conversation.yaml#/components/schemas/ChatPlace'
+        elsewhere:
+          type: boolean
+          description: 기본 대화가 아닌 살아 있는 대화(점검 대화, 보관함 대화)의 작업이다. 화면은 단추 대신 다른 대화 줄 안내를 보인다
+        ended:
+          type: boolean
+          description: 맡긴 일 카드가 끝났는데 확인하지 않은 실행하지 못한 승인이 남아 대기에 있다
+        files:
+          type: array
+          description: 대기와 진행 중에는 늘 비어 있다
+          items:
+            $ref: '../common/attachment.yaml#/components/schemas/MessageFile'
+        resumeKey:
+          type: string
+          nullable: true
+          description: 대기 열에서 사람을 기다리며 멈춘 비서의 일이면 그 일의 대표 멈춤 열쇠(action:<공개 번호>, ask:<메시지 번호>, question:<실행 번호>)다. 이어 하기(POST /api/v1/task-catalog/resume)의 id 로 보낸다. 할 일, 실행하지 못한 승인이 있는 항목, 진행 중 열은 null 이다
+    WorkTreeNow:
+      type: object
+      required: [retry]
+      properties:
+        wait:
+          $ref: '#/components/schemas/WorkTreeWaitView'
+        need:
+          type: string
+          nullable: true
+          description: 넘기기 단계(HandoffNeed 의 소문자 이름). 넘기기를 기다릴 때만 찬다
+        label:
+          type: string
+          nullable: true
+          description: 기다리는 것의 이름. 승인 제목, 넘기기의 플러그인 이름, 질문 첫 글, 큰 작업 안이면 기다리는 하위 작업 이름
+        progress:
+          $ref: '../common/delegated-work.yaml#/components/schemas/TaskCardProgress'
+        done:
+          type: integer
+          nullable: true
+          format: int32
+          description: 큰 작업의 끝난 하위 작업 수. 하위 작업이 둘 이상일 때만 찬다
+        total:
+          type: integer
+          nullable: true
+          format: int32
+        dueAt:
+          type: string
+          nullable: true
+          format: date-time
+        refusal:
+          type: string
+          nullable: true
+          description: 확인하지 않은 실행하지 못한 승인의 까닭 코드(policy_denied, not_executable, hidden_args, connection_changed). 그 승인 때문에 대기일 때만 찬다
+        retry:
+          type: boolean
+          description: 그 승인을 다시 시도할 수 있다. 정책이 막은 것이 아니고 그 카드가 돌고 있지 않을 때 참이다
+        loginExpiredSubtaskId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 로그인 기한이 지나 끝난 하위 작업 번호
+    WorkTreeStep:
+      type: object
+      required: [kind, retry, answered]
+      properties:
+        kind:
+          $ref: '#/components/schemas/WorkTreeStepKindView'
+        title:
+          type: string
+          nullable: true
+          description: 승인 카드 제목(승인 묶음의 한 건이면 대상 이름), 넘기기의 플러그인 이름, 하위 작업 이름, 질문의 이름표
+        text:
+          type: string
+          nullable: true
+          description: 하위 작업의 마지막 보고 한 줄이나 질문 글
+        state:
+          type: string
+          nullable: true
+          description: 승인 줄은 ActionStatus, 하위 작업은 SubtaskLineState, 넘기기는 OPEN 이나 CLOSED. 질문은 null
+        need:
+          type: string
+          nullable: true
+        agent:
+          description: 하위 작업을 맡은 에이전트. 모양은 AgentLabel 과 같고, 하위 작업이 아니면 null 이다
+          oneOf:
+          - $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+          - {type: string, nullable: true, enum: [null]}
+        actionId:
+          type: string
+          nullable: true
+          format: uuid
+          description: 승인과 넘기기 줄의 공개 번호. 하위 작업이면 그 줄의 확인하지 않은 실행하지 못한 승인
+        refusal:
+          type: string
+          nullable: true
+          description: 실행하지 못한 승인의 까닭 코드
+        retry:
+          type: boolean
+          description: 다시 시도할 수 있다. 확인하지 않았고 정책이 막은 것이 아니고 그 하위 작업이나 카드가 돌고 있지 않다
+        question:
+          type: string
+          nullable: true
+          description: 하위 작업이 올린 첫 질문의 글
+        answered:
+          type: boolean

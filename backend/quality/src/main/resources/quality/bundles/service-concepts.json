@@ -6,7 +6,13 @@
   "localScenarios": {
     "skill-schedule": {
       "title": "다른 에이전트의 스킬을 정한 때에 돌리는 예약 만들기",
-      "paths": ["backend/core/src/main/resources/mcp/tools/task_"],
+      "paths": [
+        "backend/core/src/main/resources/mcp/tools/task_create.md",
+        "backend/core/src/main/resources/mcp/tools/task_create_end.md",
+        "backend/core/src/main/resources/mcp/tools/task_update.md",
+        "backend/core/src/main/resources/mcp/tools/task_update_end.md",
+        "backend/core/src/main/resources/mcp/tools/task_write_rules.md"
+      ],
       "pass": {"type": "ratio", "ratio": 1.0},
       "questions": ["schedule-agent-skill"]
     },

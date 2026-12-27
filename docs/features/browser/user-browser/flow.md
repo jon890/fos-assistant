@@ -298,7 +298,7 @@ Docker proxy 는 chunked 요청을 거절한다. 그래서 Control Plane 은 작
 프로필을 만들거나 켤 때 `Default/Preferences` 가 없으면 「이전 세션 이어서 열기」 설정을 주인만 읽는 권한으로 써 둔다. 정상 종료한 뒤 다음 기동에서 세션 쿠키도 돌아오게 하려는 것이다. Chromium 은 쿠키를 약 30초마다 저장하고, SIGTERM 으로 끄면 그 사이에 받은 쿠키를 버린다. 그래서 시작 스크립트가 닫기를 요청해, 끄기 직전에 한 로그인도 저장한 뒤 끝나게 한다.
 이미 있는 설정 파일은 Chrome 이 고쳐 쓰는 것이라 건드리지 않고, 그 자리의 링크도 따라가지 않는다.
 
-프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
+프로필을 만들거나 켤 때마다 Chrome 이 저장한 비밀번호 파일(`Default/` 의 `Login Data`, `Login Data For Account` 와 그 journal)을 지운다. 로그인 정보는 Control Plane 이 암호문으로만 갖는다([ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md)). 그 자리가 링크면 링크만 지운다.
 Chrome 의 비밀번호 관리자를 끄는 정책은 이미지에 넣은 관리 정책 파일이고 `browser/password-policy.json` 이 갖는다.
 
 QR 로그인은 세션 쿠키만 준다(2026-10-08 실측). 그래서 QR 로그인의 유지는 이 설정에 기댄다.

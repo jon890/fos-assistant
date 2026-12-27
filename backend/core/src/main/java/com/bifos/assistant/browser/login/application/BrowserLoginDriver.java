@@ -15,7 +15,7 @@ import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginJudgment;
 import com.bifos.assistant.browser.login.domain.JudgeSlot;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
@@ -512,8 +512,8 @@ public class BrowserLoginDriver {
      *
      * @throws IllegalStateException 서비스가 거절했거나 닿지 못했다
      */
-    List<CdpTarget> loginPages(BrowserKey browserKey, String tab) {
-        return loginTabs(browserKey, tab).stream().map(each -> new CdpTarget(each.path("id").asString(""), "", each.path("url").asString(""))).toList();
+    List<BrowserWindow> loginPages(BrowserKey browserKey, String tab) {
+        return loginTabs(browserKey, tab).stream().map(each -> new BrowserWindow(each.path("id").asString(""), "", each.path("url").asString(""))).toList();
     }
 
 

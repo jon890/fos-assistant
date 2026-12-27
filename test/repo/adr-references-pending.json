@@ -116,7 +116,7 @@
   "backend/core/src/main/java/com/bifos/assistant/mcp/presentation/McpBrowserTabCalls.java": [
     "ADR-20261201-browser-write-approval"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/SingleDelegations.java": [
+  "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/support/SingleDelegations.java": [
     "ADR-20261121-delegate-wait"
   ],
   "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java": [

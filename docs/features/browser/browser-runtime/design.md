@@ -166,7 +166,7 @@ record ServiceRoute(URI http, URI stream, byte[] key) { }
 
 종료 코드(`exitCode`)는 `UserBrowserService.awaitReady` 와 `UserBrowserRevival.serviceFailed` 가, 이미지 태그(`image`)는 `BrowserImageVersions` 의 `tagDiffers` 와 `snapshot` 이 묻는다. 셋 다 같은 조회 요청이라 프록시가 받는 횟수에 함께 든다.
 
-CDP 이름이 붙은 두 값도 부르는 쪽이 보는 이름만 바꾼다. `CdpTarget` 은 창 하나, `CdpFailure` 는 화면 연결 실패의 종류라는 뜻으로 쓰이고 있고 CDP 주소나 명령을 담지 않는다.
+CDP 이름이 붙어 있던 두 값은 부르는 쪽이 보는 이름만 바꿨다. 창 하나는 `BrowserWindow`(옛 `CdpTarget`), 화면 연결 실패의 종류는 `ScreenFailure`(옛 `CdpFailure`)다. 둘 다 CDP 주소를 담지 않는다. 실패 로그의 `cdp=` 글자는 그대로다.
 
 ## 못 하는 일을 값으로 답하기
 
@@ -381,7 +381,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 새 번호를 만들지 않고 [rule-11](../../../code-rules/rule-11.md) 에 검사 둘을 더한다. 실행 런타임의 구현을 직접 부르지 못하게 하는 규칙과 까닭이 같다.
 
-- Docker 구현의 패키지(`browser.docker`)는 그 패키지 밖에서 쓰지 못한다.
+- Docker 구현의 패키지(`browser.docker`)는 그 패키지 밖에서 쓰지 못한다. 클래스는 역할 패키지 `browser.docker.infra` 에 둔다. `browser.docker` 바로 아래에 두면 층 방향 검사([rule-5](../../../code-rules/rule-5.md))가 보지 않는다.
 - `BrowserServiceRoutes` 와 `ServiceRoute`, `BrowserServiceClient` 는 `browser.service` 와 `BrowserHost` 구현의 패키지만 쓴다.
 
 `BrowserRef.value` 는 엔티티에 저장하는 자리와 구현만 부르는지 리뷰가 본다.
@@ -393,7 +393,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 하는 일 | 클래스 | 패키지 |
 | --- | --- | --- |
 | 포트 | `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, 화면을 다루는 다섯 포트 | `domain` |
-| 포트의 구현 | `DockerProxyBrowserRuntime`, `FileBrowserProfileStore` | `infra` |
+| 포트의 구현 | `DockerProxyBrowserRuntime`, `FileBrowserProfileStore` | `docker.infra` |
 | 우리 서비스를 부르는 쪽 | `BrowserServiceGate`(`BrowserServiceLink` 구현), `BrowserServiceClient`, `BrowserImageVersions`, `BrowserServiceScreens`, `BrowserServiceWindows`, `BrowserServiceLogins`, `BrowserServiceFiles` | `service.application` |
 | 켜고 끄고 되살리고 점검하는 쪽 | `UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper` | `application` |
 | 주소를 묻는 다른 자리 | `BrowserTabControl`, `BrowserLeftTabs` | `application` |
@@ -410,7 +410,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 번호 | 종류 | 하는 일 | 동작이 바뀌지 않음을 확인하는 방법 |
 | --- | --- | --- | --- |
 | 1 | 테스트만 | 켜기, 끄기, 켜다 실패, 버전 때문에 껐다 켜기, 되살리기(Chromium 이 답하지 않음, **도는데 주소가 없음**, 컨테이너가 없음), 서비스가 거듭 죽음, 점검이 Docker 프록시와 서비스, 프로필 폴더에 보내는 요청의 순서를 고정하는 테스트를 더한다. **화면 동작도 고정한다**: 도구 호출 하나가 읽기와 조작을 여러 번 할 때, 원격 화면 열기, 저장한 로그인 넣기, 남은 탭 닫기, 창 수 맞추기, 쿠키 지우기, 파일 받기가 Docker 프록시에 묻는 횟수와 자리다. 프록시가 일하는 도중 답하지 않는 경우와, 열쇠 파일이 남은 브라우저를 끄는 경우도 넣는다 | 운영 코드의 diff 가 없다. 지금 코드에서 통과한다 |
-| 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 과 `CdpFailure` 의 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
+| 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 은 `BrowserWindow`, `CdpFailure` 는 `ScreenFailure` 로 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
 | 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
 | 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
