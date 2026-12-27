@@ -277,7 +277,7 @@ export function checks(
         cmd(
           "npm",
           ["ci", "--omit=dev", "--ignore-scripts"],
-          join(ROOT, "browser-image"),
+          join(ROOT, "browser"),
         )(out),
       () =>
         cmd(
@@ -285,7 +285,7 @@ export function checks(
           [
             "--test",
             `--test-concurrency=${UNIT_CONCURRENCY}`,
-            "browser-image/**/*.test.ts",
+            "browser/**/*.test.ts",
           ],
           ROOT,
         )(out),

@@ -37,7 +37,7 @@
 | `browser.login`, `connector.handoff` | 짧은 판단 실행(`LoginJudgeRuns`, `HandoffLoginJudgeRuns`) | 돈 판단의 지시문. 부르는 쪽이 갖는다 |
 | `fos-ctx`, `orchestration`, `mcp` | 돈 판단 실행의 [도구 거절](#다시-보는-모델의-도구) | 판단 결과 |
 | `connector.offer` | 구매 승인 카드와 그 상태(`LastChoiceOffers`) | 다시 보기 |
-| `browser-image/service` | 화면 읽기, 누르기 직전의 요소 대조 | 승인 확인 |
+| `browser/service` | 화면 읽기, 누르기 직전의 요소 대조 | 승인 확인 |
 
 ## 다시 보기를 부르는 때
 
@@ -306,7 +306,7 @@ flowchart LR
 | --- | --- |
 | 2-1 backend, hermes | [아래 목록](#2-1-에서-바뀌는-파일) |
 | 2-2 backend | 2-1 의 도구와 판단 파일, `McpPurchaseDialogTool`(#2297) |
-| 2-3 infra, backend | `browser-image/service/page-read.ts`, `acts.ts`, `screen-service.ts`. `BrowserServiceScreens`, `McpBrowserTabTools`, `BrowserPurchaseGrant`, 구매 안내 글 |
+| 2-3 infra, backend | `browser/service/page/page-read.ts`, `acts.ts`, `screen-service.ts`. `BrowserServiceScreens`, `McpBrowserTabTools`, `BrowserPurchaseGrant`, 구매 안내 글 |
 | 1 backend | `contracts/` 의 구매 카드 계약을 먼저 고친다. `LastChoice`, `LastChoiceOffers`, `ChoiceCards`, `PurchaseSubmissions`, `McpToolCatalog`, `McpBrowserTabCalls` |
 | 1 web | `web/src/lib/last-choice.ts`, `web/src/components/chat/purchase-choice-card.tsx` |
 | 3 infra, backend | `page-keypad.ts`(`keypad`, 달력과 그림 목록 예외), `page-secret.ts`(인증 화면 판정), `page-read.ts`(`authentication_required`), `acts.ts`. `PageRead`, `PageReadScript`, `BrowserPageActs`, `McpBrowserTabTools`, `McpBrowserClicks`, `BrowserPurchaseGrant` |
@@ -318,7 +318,7 @@ flowchart LR
 - 판단: 새 `…/mcp/browser/application/support/MoneyActionJudge.java`, `LoginJudgeRun`, `HandoffLoginJudgeRuns`
 - 도구 거절: 앞붙임을 갖는 `RunSession`, `hermes/plugins/fos-ctx/tool_guard.py`. 앞붙임을 이미 보는 `McpCallerResolver`, `ConnectorPolicyService`, `EventToolGuard` 는 고치지 않는다
 - 누르기: `McpBrowserTabTools`, `McpBrowserActPlan`, `McpBrowserRetries`, `McpBrowserTabCalls`
-- 도구 글: 원본 `browser-image/service/agent-tools.ts`, 생성물 `browser-tools.json`, `BrowserToolText`
+- 도구 글: 원본 `browser/service/tools/agent-tools.ts`, 생성물 `browser-tools.json`, `BrowserToolText`
 
 #### PR 마다 확인할 것
 
