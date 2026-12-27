@@ -40,4 +40,14 @@ class AccountSaveArgumentsTest {
         assertThatThrownBy(() -> TestToolCatalogs.registry().call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree(arguments)))
             .isInstanceOfSatisfying(McpArgumentsRejected.class, ex -> assertThat(ex.guide().text() + ex.getMessage()).doesNotContain("4821", "가짜은행"));
     }
+
+
+    @Test
+    @DisplayName("저장을 부탁한 새 계좌의 이름표가 빠졌으면 이름표를 모를 때도 번호 입력 카드를 띄우도록 안내한다")
+    void suggestsEntryCardWhenAskedForSaveWithMissingLabels() {
+        String arguments = "{\"asked\": true, \"number_tail\": \"4821\", \"bank\": \"가짜은행\"}";
+        assertThatThrownBy(() -> TestToolCatalogs.registry().call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree(arguments)))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, ex -> assertThat(ex.guide().text())
+                .contains("number_tail 을 빼고", "번호 입력 카드"));
+    }
 }
