@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
   deltaDirection,
   RESULT_LIST_PREVIEW_ITEMS,
@@ -343,7 +344,7 @@ function ItemName({
       href={item.href}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(textClass, "touch-area w-fit underline underline-offset-2")}
+      className={cn(LINK_CLASS, textClass, "touch-area w-fit")}
     >
       {item.label}
     </a>

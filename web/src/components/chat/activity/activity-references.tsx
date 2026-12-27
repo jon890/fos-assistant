@@ -1,3 +1,5 @@
+import { cn } from "cn";
+import { LINK_CLASS } from "../../../../packages/shared/src/lib/link-class.ts";
 import type { SourceReadSummary } from "@/components/chat/message-types";
 
 /** 결과에서 확인한 주소와 요청 주소를 한 목록으로 합친다. 같은 주소는 한 번만 둔다. */
@@ -32,7 +34,7 @@ export function ActivityReferences({
                 href={url}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="flex min-h-11 items-center underline"
+                className={cn(LINK_CLASS, "flex min-h-11 items-center")}
               >
                 {url}
               </a>

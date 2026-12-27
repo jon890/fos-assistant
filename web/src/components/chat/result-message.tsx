@@ -14,6 +14,8 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { ConnectorIcon } from "@/components/connector/connector-identity";
 import {
@@ -230,7 +232,7 @@ function LineLink({
   rootExecutionId: number | null | undefined;
 }) {
   const kind = roomResultLinkKind(line);
-  const className = "ml-1.5 underline underline-offset-2";
+  const className = cn(LINK_CLASS, "ml-1.5");
   if (kind === "ORIGINAL") {
     const href = originalHref(line.link?.url);
     return href ? (
