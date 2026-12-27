@@ -451,7 +451,7 @@ public class BrowserTabControl {
 
 
     private void requireNotHeld(BrowserKey browserKey) {
-        if (owners.human(browserKey.userId())) {
+        if (owners.human(browserKey)) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
     }

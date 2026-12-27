@@ -204,7 +204,7 @@ class BrowserTabControlTest {
             assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_LOGIN_BUSY));
         }
-        when(holds.human(OWNER)).thenReturn(true, false);
+        when(holds.human(browser(OWNER))).thenReturn(true, false);
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         verify(revival, never()).ensureUsable(anyLong(), any());
@@ -308,10 +308,10 @@ class BrowserTabControlTest {
     @Test
     @DisplayName("사람이 쥐었거나 브라우저가 꺼져 있거나 지킬 창을 읽지 못하면 서비스에 아무것도 보내지 않는다")
     void refusesBeforeCallingService() {
-        when(holds.human(OWNER)).thenReturn(true);
+        when(holds.human(browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
-        when(holds.human(OWNER)).thenReturn(false);
+        when(holds.human(browser(OWNER))).thenReturn(false);
 
         keptFailure = new IllegalStateException("down");
         assertThat(control.read(browser(OWNER), null, List.of()).read().status()).as("다른 작업이 쓰는 중일 수 있다고 답한다").isEqualTo(PageReadStatus.UNKNOWN_TAB);
@@ -363,7 +363,7 @@ class BrowserTabControlTest {
     void discardsWhenHumanTakesOverDuringRead() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
         screens.current = "A1";
-        screens.onRead = () -> when(holds.human(OWNER)).thenReturn(true);
+        screens.onRead = () -> when(holds.human(browser(OWNER))).thenReturn(true);
 
         assertThatThrownBy(() -> control.read(browser(OWNER), null, List.of()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
@@ -502,7 +502,7 @@ class BrowserTabControlTest {
         assertThat(screens.navigated).isEmpty();
         assertThat(otherCdp.blanked).isEmpty();
 
-        when(holds.human(OWNER)).thenReturn(true);
+        when(holds.human(browser(OWNER))).thenReturn(true);
         assertThatThrownBy(() -> control.blankScreen(browser(OWNER)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_HUMAN_HELD));
         assertThat(ownerCdp.blanked).hasSize(1);

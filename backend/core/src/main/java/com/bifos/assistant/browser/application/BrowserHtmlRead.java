@@ -43,7 +43,7 @@ public class BrowserHtmlRead {
      */
     public BrowserHtmlResponse read(BrowserKey browserKey, String url, List<OwnedSite> ownedSites) {
         Optional<RunningBrowser> running = tabs.running(browserKey);
-        if (running.isEmpty() || owners.human(browserKey.userId()) || loginHold.held(browserKey)) {
+        if (running.isEmpty() || owners.human(browserKey) || loginHold.held(browserKey)) {
             return BrowserHtmlResponse.unavailable();
         }
         try {
@@ -53,7 +53,7 @@ public class BrowserHtmlRead {
             }
             BrowserHtmlResponse response = readInService(running.get(), page, ownedSites);
             // 읽는 사이 사람이 가져갔으면 결과를 주지 않는다
-            return owners.human(browserKey.userId()) ? BrowserHtmlResponse.unavailable() : response;
+            return owners.human(browserKey) ? BrowserHtmlResponse.unavailable() : response;
         } catch (PublicUrlRejectedException | IllegalArgumentException ex) {
             return BrowserHtmlResponse.blocked();
         } catch (UnknownHostException ex) {
