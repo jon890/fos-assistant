@@ -44,7 +44,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
-import com.bifos.assistant.mcp.tool.browserfile.application.McpBrowserFileTool;
+import com.bifos.assistant.mcp.tool.browserfile.application.service.McpBrowserFileTool;
 import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationReadTool;
 import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
 import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;

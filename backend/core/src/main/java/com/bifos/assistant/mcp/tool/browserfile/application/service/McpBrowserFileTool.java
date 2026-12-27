@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.tool.browserfile.application;
+package com.bifos.assistant.mcp.tool.browserfile.application.service;
 
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserReceivedFiles;
@@ -12,8 +12,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileEarlier;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaveArguments;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaved;
@@ -24,8 +23,10 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 /**
  * 브라우저가 방금 받은 파일을 요청자의 「내 파일」 에 넣고 답 아래 파일 줄로 보이게 하는 MCP 도구다(docs/features/browser/browser-files/design.md).
@@ -34,9 +35,9 @@ import lombok.extern.slf4j.Slf4j;
  * 결과에는 파일의 이름, 형식, 크기만 있고 내용은 없다. 이름에 개인 정보가 들 수 있어 로그에 적지 않는다.
  */
 @Slf4j
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpBrowserFileTool {
+public class McpBrowserFileTool implements McpTool<BrowserFileSaveArguments> {
 
     /** 앞서 받은 파일만 있을 때의 까닭이다. 파일의 이름과 받은 때를 함께 알려야 해 {@link Reason} 과 따로 둔다. */
     private static final String EARLIER_FILE = "EARLIER_FILE";
@@ -73,9 +74,39 @@ public class McpBrowserFileTool {
     private final ArtifactPutFiles putFiles;
 
 
+    @Override
+    public McpToolName name() {
+        return McpToolName.BROWSER_FILE_SAVE;
+    }
+
+
+    @Override
+    public int order() {
+        return 575;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Give the user the file just downloaded or printed in the browser.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.NOT_IN_CHECK);
+    }
+
+
+    @Override
+    public Class<BrowserFileSaveArguments> arguments() {
+        return BrowserFileSaveArguments.class;
+    }
+
+
     /** 가장 최근에 받은 파일을 요청자의 「내 파일」 에 넣는다. */
-    @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
-    public McpToolResult save(McpCaller caller, BrowserFileSaveArguments arguments) {
+    @Override
+    public McpToolResult call(McpCaller caller, BrowserFileSaveArguments arguments) {
         Long conversationId = caller.originExecution().conversationId();
         if (conversationId == null) {
             // 대화 밖 실행은 파일을 보일 답이 없다

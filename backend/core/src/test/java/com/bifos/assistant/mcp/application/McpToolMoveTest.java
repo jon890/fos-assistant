@@ -25,6 +25,7 @@ import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationRea
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationListArguments;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
+import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaveArguments;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftImageArguments;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftPreviewArguments;
 import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftReadArguments;
@@ -251,6 +252,12 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
         public McpToolResult taskKnowledgeRead(McpCaller caller, TaskKnowledgeReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
+        public McpToolResult browserFileSave(McpCaller caller, BrowserFileSaveArguments arguments) {
             return null;
         }
     }
