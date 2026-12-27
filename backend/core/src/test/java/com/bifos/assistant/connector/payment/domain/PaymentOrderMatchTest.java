@@ -246,6 +246,24 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("같은 때 똑같은 주문이 둘이어도 사용자가 하나를 다른 주문이라고 답했으면 남은 주문으로 확정하고, 답을 받기 전에는 확정하지 않는다")
+    void answeredTwinIsNotCounted() {
+        Instant at = SINCE.plusSeconds(15);
+        var one = twin(at, "one", 16_900L);
+        var report = PaymentReports.read(true, List.of(one, twin(at, "two", 16_900L)), true, true);
+        var answers = OrderAnswers.NONE.asking(1L, List.of(one), List.of(one), SINCE, ZONE).differentOrders();
+
+        assertThat(judgedFound(report)).as("답을 받기 전").isEqualTo(Result.AMBIGUOUS);
+        assertThat(judgedFound(answers.without(report))).as("하나를 다른 주문이라고 답함").isEqualTo(Result.FOUND);
+    }
+
+
+    private static Result judgedFound(PaymentOrderReport report) {
+        return PaymentOrderMatch.accepted(AUTH, List.of(FIRST), report, Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    @Test
     @DisplayName("결제 내역만 읽었을 때도 같은 때에 똑같은 결제가 둘이면 결제 확인으로 받지 않는다")
     void twinPaymentsAreNotConfirmed() {
         Instant at = SINCE.plusSeconds(15);

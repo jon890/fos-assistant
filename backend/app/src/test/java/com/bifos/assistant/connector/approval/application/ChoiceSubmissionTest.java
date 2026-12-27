@@ -48,6 +48,7 @@ import com.bifos.assistant.followup.application.FollowUpService;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffView;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
@@ -219,6 +220,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     private String refusal;
+    private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
     private static final String CARD = "가족카드 •••• 1234";
 
@@ -503,7 +505,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void lateVerificationAfterRetryIsReopened() {
         choose(0);
         click(order("컵", 0, 18900, true), true);
-        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
+        assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> {
+            assertThat(card.reopened()).isFalse();
+            assertThat(card.showtime()).as("예매가 아닌 결제").isNull();
+        });
         empty(expired());
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), false)).isTrue();
@@ -520,6 +525,70 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         clock.advance(Duration.ofMinutes(1));
         assertThat(submissions.handVerification(caller, "NEXT")).isTrue();
         assertThat(handoffCards.open(user, conversationId())).singleElement().satisfies(card -> assertThat(card.reopened()).isFalse());
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 상품 이름과 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 그대로 뜬다")
+    void sentPaymentCarriesApprovedShowtime() {
+        approveShowtime("BUY");
+        click(order("컵", 0, 18900, true), true);
+        assertThat(handedShowtimes()).containsExactly(SHOWTIME);
+
+        jdbc.update("update product_offer set snapshot = 'broken' where public_id = ?", id);
+        assertThat(handedShowtimes()).containsOnlyNulls().hasSize(1);
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"BUY,컵,false", "PREPARE,컵,false", "BUY,팝콘,false", "BUY,팝콘,true"})
+    @DisplayName("결제를 보내기 전에 넘긴 주문서에는 승인한 영화든 다른 주문이든 회차를 싣지 않는다")
+    void unsentSheetHasNoShowtime(String scope, String product, boolean differentOrder) {
+        approveShowtime(scope);
+        openSheet(caller, "tab", product, differentOrder);
+        assertThat(handedShowtimes()).containsOnlyNulls().hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("영화 결제를 보낸 뒤 다른 탭의 다른 주문을 넘기면 영화 카드에만 회차를 싣는다")
+    void otherSheetAfterSentPaymentHasNoShowtime() {
+        approveShowtime("BUY");
+        click(order("컵", 0, 18900, true), true);
+        UUID sent = handoffCards.open(user, conversationId()).getFirst().handoffId();
+        openSheet(conversationRun(), "other", "팝콘", true);
+        assertThat(handoffCards.open(user, conversationId())).hasSize(2)
+            .allSatisfy(card -> assertThat(card.showtime()).isEqualTo(card.handoffId().equals(sent) ? SHOWTIME : null));
+    }
+
+
+    /** 처음 띄운 카드를 지우고 회차가 있는 카드를 승인한다. */
+    private void approveShowtime(String scope) {
+        jdbc.update("delete from product_offer where user_id = ?", user.id());
+        id = null;
+        caller = withChoice(scope);
+        var listing = (ObjectNode)cupListing();
+        ((ObjectNode)listing.path("candidates").get(0)).put("slotGroup", "합성극장 별관, 화요일").put("slotLabel", "14:30 2관");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        id = onlyCard().offerId();
+        if ("BUY".equals(scope)) {
+            choose(0);
+            return;
+        }
+        assertThat(candidates.report(caller, preview(id, 1))).contains("조건을 카드에");
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, null), ChoiceIntent.PREPARE);
+    }
+
+
+    private void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
+        var opened = paymentHandoffs.open(user.id(), origin.id(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
+        assertThat(opened.opened()).as(opened.toString()).isTrue();
+    }
+
+
+    private List<String> handedShowtimes() {
+        return handoffCards.open(user, conversationId()).stream().map(HandoffView::showtime).toList();
     }
 
 

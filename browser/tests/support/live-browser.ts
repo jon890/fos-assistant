@@ -20,7 +20,7 @@ import {
   authKey,
   signRequest,
 } from "../../service/server/protocol.ts";
-import { sealLogin } from "../../service/login/login-codec.ts";
+import { openLogin, sealLogin } from "../../service/login/login-codec.ts";
 import { StreamCodec } from "../../service/stream/stream-codec.ts";
 import { Dialogs } from "../../service/act/dialogs.ts";
 import {
@@ -412,26 +412,46 @@ export class LiveBrowser {
     return (await response.json()) as Answer;
   }
 
+  /** 저장한 값 넣기를 서명하고 봉해 보낸다. 넣었으면 결과의 상태를, 거절이면 오류 코드를 준다. */
+  async fill(given: object, deadline = 20_000): Promise<string> {
+    const request = {
+      method: "POST",
+      path: "/v1/secret.fill",
+      caller: "login",
+      deadline,
+      body: "",
+    };
+    const { headers, body, parts } = this.sign(request, given);
+    const response = await this.request(
+      `http://127.0.0.1:${this.port}${request.path}`,
+      { method: "POST", body, headers },
+    );
+    const answer = (await response.json()) as Answer;
+    if (!answer.ok) return answer.code!;
+    const opened = openLogin(
+      Buffer.from(this.key, "base64"),
+      parts,
+      "response",
+      Buffer.from(JSON.stringify(answer.result)),
+    );
+    return (opened as { status: string }).status;
+  }
+
   /** 서비스가 이 비밀번호를 넣은 값으로 기억하게 한다. 없는 탭에 넣기를 부탁해 화면에는 넣지 않는다. */
   async remember(password: string): Promise<void> {
     const target = { ref: "e1", kind: "input", label: "비밀번호" };
-    const given = {
-      tabId: "0".repeat(32),
-      work: "1",
-      site: "example.org",
-      document: "1",
-      account: "tester",
-      fields: [{ ...target, secret: "password" }],
-      values: { password },
-    };
-    const path = "/v1/secret.fill";
-    const { headers, body } = this.sign(
-      { method: "POST", path, caller: "login", deadline: 5000, body: "" },
-      given,
+    const code = await this.fill(
+      {
+        tabId: "0".repeat(32),
+        work: "1",
+        site: "example.org",
+        document: "1",
+        account: "tester",
+        fields: [{ ...target, secret: "password" }],
+        values: { password },
+      },
+      5000,
     );
-    const url = `http://127.0.0.1:${this.port}${path}`;
-    const answer = await this.request(url, { method: "POST", body, headers });
-    const { code } = (await answer.json()) as Answer;
     // 요청의 모양이 틀리면 기억하기 전에 invalid_request 로 거절된다
     if (code !== "page_changed") throw new Error(`기억하지 못했다: ${code}`);
   }
@@ -457,6 +477,7 @@ export class LiveBrowser {
         sealLogin(Buffer.from(this.key, "base64"), parts, "request", sealed),
       );
     return {
+      parts,
       body: parts.body,
       nonce: parts.nonce,
       headers: {
