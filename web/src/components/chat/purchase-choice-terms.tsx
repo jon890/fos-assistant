@@ -14,13 +14,17 @@ import {
   type OtherCombination,
 } from "@/lib/choice-benefit";
 import {
+  cardWarning,
   chargeOf,
   combinationOf,
   orderShipping,
+  partlyBuyable,
   partlyRead,
   pointsBlocked,
   pointsLimit,
   pointsOver,
+  shipped,
+  shippingWarning,
   totalOf,
   won,
   type ChoicePick,
@@ -33,7 +37,7 @@ import { ConsentLines, RewardLines } from "./purchase-choice-benefit";
  * 가린 등록 카드, 카드 청구액을 보인다. 지원하지 않는 항목은 생략한다. 포인트를 전액 쓰면 카드를 고르지 않는다. 그 아래에 고른 카드와
  * 포인트에서 읽은 적립과 체감가를 보인다. 체감가는 포인트를 쓰기 전 주문 합계로 계산하고 결제 금액으로 보내지 않는다. 할인과 합계는 고른
  * 카드와 포인트에서 읽은 값만 보이고, 읽지 않은 조합이면 금액을 숨긴다. 포인트를 얼마를 써도 카드와 함께 쓸 수 없으면 입력 대신, 고른
- * 금액만 안 되면 입력 아래에 까닭과 가능한 조합을 보인다. 조건을 다 읽지 못한 채 승인받는 카드면 모르는 배송지와 배송비, 결제수단을
+ * 금액만 안 되면 입력 아래에 까닭과 가능한 조합을 보인다. 조건을 다 읽지 못한 카드면 맡길 수 있는지와 상관없이 모르는 배송지와 배송비, 결제수단을
  * 모른다고 적고 포인트는 받지 않는다.
  */
 export function PurchaseChoiceTerms({
@@ -62,9 +66,8 @@ export function PurchaseChoiceTerms({
   const reward = total === null ? null : rewardOf(choice, pick);
   const shipping = orderShipping(choice);
   const partly = partlyRead(choice);
-  const shipped = !choice.candidates.find(
-    (row) => row.id === choice.candidateId,
-  )?.noShipping;
+  const delivered = shipped(choice);
+  const warnings = [shippingWarning(choice), cardWarning(choice)];
   return (
     <>
       <dl
@@ -73,12 +76,12 @@ export function PurchaseChoiceTerms({
       >
         {terms.destination ? (
           <Row name="배송지">{terms.destination}</Row>
-        ) : partly && shipped ? (
+        ) : partly && delivered ? (
           <Row name="배송지">{NOT_READ}</Row>
         ) : null}
         {shipping !== null ? (
           <Row name="배송비">{shipping}</Row>
-        ) : partly && shipped ? (
+        ) : partly && delivered ? (
           <Row name="배송비">{NOT_READ}</Row>
         ) : null}
         {discount > 0 ? (
@@ -128,7 +131,7 @@ export function PurchaseChoiceTerms({
             <OtherCombinations rows={others} />
           </Row>
         ) : null}
-        {partly && terms.cards.length === 0 ? (
+        {partly && buying && terms.cards.length === 0 ? (
           <Row name="결제수단">{NOT_READ}</Row>
         ) : buying && terms.cardsSupported && charge !== 0 ? (
           <Row name="카드">
@@ -154,14 +157,25 @@ export function PurchaseChoiceTerms({
           </Row>
         ) : null}
       </dl>
-      {partly ? (
+      {warnings.map((warning) =>
+        warning === null ? null : (
+          <p
+            key={warning}
+            className="text-xs break-words"
+            data-testid="purchase-choice-unread-warning"
+          >
+            {warning}
+          </p>
+        ),
+      )}
+      {partlyBuyable(choice) ? (
         <p
           className="text-xs break-words text-muted-foreground"
           data-testid="purchase-choice-partly"
         >
           {terms.failureReason ? `${terms.failureReason} ` : ""}
-          모르는 값이 있어도 이 금액으로 구매를 맡길 수 있어요. 화면에서 더 큰
-          금액을 보면 다시 물어봐요.
+          모르는 값이 있어도 구매를 맡길 수 있어요. 누르기 전에 더 큰 금액을
+          보면 다시 물어봐요.
         </p>
       ) : null}
       <RewardLines

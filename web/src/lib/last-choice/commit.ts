@@ -7,6 +7,7 @@ import {
 } from "./combination.ts";
 import type { LastChoice } from "./contract.ts";
 import { pointsLimit, readPoints } from "./points.ts";
+import { shipped } from "./shipping.ts";
 import { won } from "./won.ts";
 
 const UNREAD =
@@ -14,14 +15,51 @@ const UNREAD =
 
 const PICK_CARD = "결제할 카드를 골라 주세요.";
 
+/** 결제 조건을 다 읽지 못한 카드인가. 이때 금액은 읽은 만큼이라 주문 합계가 아닐 수 있다. 맡길 수 있는지와 상관없다 */
+export function partlyRead(choice: Pick<LastChoice, "conditions">): boolean {
+  return choice.conditions?.ready === false;
+}
+
 /** 합계나 결제수단을 다 읽지 못했지만 읽은 금액으로 구매를 맡길 수 있는 카드인가 */
-export function partlyRead(choice: LastChoice): boolean {
+export function partlyBuyable(choice: LastChoice): boolean {
   return (
+    partlyRead(choice) &&
     choice.stage === "READY" &&
     choice.intent === "BUY" &&
-    choice.canCommit &&
-    choice.conditions?.ready === false
+    choice.canCommit
   );
+}
+
+/** 배송비가 있을 수 있는데 읽지 못했을 때의 안내다. 예산이 있으면 배송비를 더해 넘을 수 있다고 함께 알린다 */
+export function shippingWarning(
+  choice: Pick<
+    LastChoice,
+    "candidates" | "candidateId" | "conditions" | "budgetKrw" | "intent"
+  >,
+): string | null {
+  if (
+    choice.intent !== "BUY" ||
+    !partlyRead(choice) ||
+    choice.conditions?.shippingKrw !== undefined ||
+    !shipped(choice)
+  )
+    return null;
+  const budget =
+    choice.budgetKrw === undefined
+      ? ""
+      : ` 배송비를 더하면 예산 ${won(choice.budgetKrw)}을 넘을 수도 있어요.`;
+  return `배송비를 확인하지 못했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요.${budget}`;
+}
+
+/** 결제수단을 읽지 못해 어느 카드로 결제될지 모를 때의 안내다 */
+export function cardWarning(
+  choice: Pick<LastChoice, "conditions" | "intent">,
+): string | null {
+  return choice.intent === "BUY" &&
+    partlyRead(choice) &&
+    choice.conditions?.cards.length === 0
+    ? "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요."
+    : null;
 }
 
 /** 고른 포인트가 읽은 합계보다 커서 고를 수 없을 때의 한도 안내다 */
@@ -47,7 +85,7 @@ export function commitBlocked(
 ): string | null {
   const terms = choice.conditions;
   const picked = terms?.cards.some((card) => card.id === pick.cardId) ?? false;
-  if (partlyRead(choice))
+  if (partlyBuyable(choice))
     return picked || !terms?.cards.length ? null : PICK_CARD;
   if (choice.intent === "PREPARE" || choice.stage !== "READY" || !terms?.ready)
     return choice.canCommit ? null : blockedReason(choice);

@@ -13,7 +13,10 @@ import {
   needsOptionStep,
   personStage,
   orderShipping,
+  cardWarning,
+  partlyBuyable,
   partlyRead,
+  shippingWarning,
   pointsLimit,
   prefilledOptions,
   safeCommitBody,
@@ -357,7 +360,7 @@ test("합계나 결제수단을 다 읽지 못해도 서버가 단추를 켰으�
     });
   const none = { pointsKrw: 0, cardId: null };
   const cardless = partly({});
-  assert.equal(partlyRead(cardless), true);
+  assert.equal(partlyBuyable(cardless), true);
   assert.equal(commitBlocked(cardless, none), null);
   assert.equal(commitLabel(cardless, none), "17,000원 구매 진행");
   const carded = partly({
@@ -374,7 +377,7 @@ test("합계나 결제수단을 다 읽지 못해도 서버가 단추를 켰으�
     { failureReason: "주문서를 열지 못했어요." },
     { canCommit: false, orderTotalKrw: undefined, chargeKrw: undefined },
   );
-  assert.equal(partlyRead(off), false);
+  assert.equal(partlyBuyable(off), false);
   assert.equal(commitBlocked(off, none), "주문서를 열지 못했어요.");
   assert.match(
     commitBlocked(
@@ -383,6 +386,56 @@ test("합계나 결제수단을 다 읽지 못해도 서버가 단추를 켰으�
     ) ?? "",
     /예산 20,000원/,
   );
+});
+
+test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는 배송비와 결제수단, 예산을 넘을 수 있음을 알린다", () => {
+  const read = (conditions: Record<string, unknown>, rest = {}) =>
+    parsed({
+      budgetKrw: undefined,
+      conditions: {
+        pointsSupported: false,
+        cardsSupported: false,
+        cards: [],
+        ready: false,
+        ...conditions,
+      },
+      ...rest,
+    });
+  const unknown =
+    "배송비를 확인하지 못했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요.";
+  const card = "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요.";
+  for (const canCommit of [true, false]) {
+    const choice = read({}, { canCommit });
+    assert.equal(partlyRead(choice), true);
+    assert.equal(shippingWarning(choice), unknown);
+    assert.equal(cardWarning(choice), card);
+  }
+  assert.equal(
+    shippingWarning(read({}, { budgetKrw: 20000 })),
+    `${unknown} 배송비를 더하면 예산 20,000원을 넘을 수도 있어요.`,
+  );
+  const known = read({
+    shippingKrw: 0,
+    cardsSupported: true,
+    cards: [{ id: CARD, label: "합성카드 •••• 1234" }],
+  });
+  assert.equal(shippingWarning(known), null);
+  assert.equal(cardWarning(known), null);
+  const whole = parsed();
+  assert.equal(partlyRead(whole), false);
+  assert.equal(shippingWarning(whole), null);
+  assert.equal(cardWarning(whole), null);
+  const prepare = read({}, { intent: "PREPARE" });
+  assert.equal(shippingWarning(prepare), null);
+  assert.equal(cardWarning(prepare), null);
+  const noShipping = {
+    ...read({}),
+    candidates: read({}).candidates.map((row) => ({
+      ...row,
+      noShipping: true,
+    })),
+  };
+  assert.equal(shippingWarning(noShipping), null);
 });
 
 test("합계를 읽고 등록 카드만 읽지 못했으면 카드 없이 진행한다", () => {

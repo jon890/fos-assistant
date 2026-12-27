@@ -18,8 +18,10 @@ import {
   commitLabel,
   missingOptionText,
   needsOptionStep,
+  partlyRead,
   prefilledOptions,
   selectableOption,
+  shippingWarning,
   shownTotal,
   showtimeTitle,
   unpriced,
@@ -768,7 +770,7 @@ function ChosenSummary({
   if (handed)
     lines.push(
       choice.intent === "BUY"
-        ? `${won(choice.chargeKrw ?? 0)} 구매를 맡겼어요. 비서가 주문서를 채우고 결제 단추까지 눌러요.`
+        ? `${partlyRead(choice) ? "읽은 금액 " : ""}${won(choice.chargeKrw ?? 0)} 구매를 맡겼어요. 비서가 주문서를 채우고 결제 단추까지 눌러요.`
         : "주문서 준비를 맡겼어요. 결제하지 않아요.",
     );
   if (stage === "DECLINED")
@@ -776,8 +778,10 @@ function ChosenSummary({
   const change = choice.change;
   if (change && (handed || stage === "PRICE" || stage === "DECLINED"))
     lines.push(
-      `주문 합계 ${won(change.previousTotalKrw)} → ${won(change.orderTotalKrw)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
+      `${partlyRead(choice) ? "읽은 금액" : "주문 합계"} ${won(change.previousTotalKrw)} → ${won(change.orderTotalKrw)}, 카드 청구 ${won(change.previousChargeKrw)} → ${won(change.chargeKrw)}`,
     );
+  const warning = stage === "PRICE" ? shippingWarning(choice) : null;
+  if (warning !== null) lines.push(warning);
   if (lines.length === 0 && !confirm) return null;
   return (
     <>
