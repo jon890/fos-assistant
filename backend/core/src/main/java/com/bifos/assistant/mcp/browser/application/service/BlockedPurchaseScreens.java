@@ -111,19 +111,19 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
 
 
     /** 막은 뒤 사용자가 대화의 글이나 막힌 일의 질문 카드에서 직접 하겠다고 했는가. 말의 뜻은 판단 모델이 정한다. */
-    public boolean userSpokeSince(McpCaller caller, String tabId) {
+    public TakeoverVerdict userSpokeSince(McpCaller caller, String tabId) {
         Blocked blocked;
         synchronized (screens) {
             blocked = screens.get(tab(caller, tabId));
         }
         if (blocked == null || blocked.ask().conversationId() == null) {
-            return false;
+            return TakeoverVerdict.NO;
         }
         Long userId = caller.user().id();
         Stream<TakeoverWords> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> TakeoverWords.written(said.at(), said.text()));
         Stream<TakeoverWords> answered = blocked.subtaskId() == null ? Stream.empty()
             : asks.answeredSince(userId, blocked.subtaskId(), blocked.since()).stream().flatMap(ask -> TakeoverWords.answered(ask.answeredAt(), ask.card()));
-        return takeovers.takesOver(caller, Stream.concat(written, answered).toList()) == TakeoverVerdict.YES;
+        return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
     }
 
 

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -803,7 +804,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 구매 단추를 막은 화면을 사용자가 직접 하겠다고 했는가. 넘기는 까닭이 그것일 때만 묻는다. */
-    public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
+    public TakeoverVerdict userSpokeSinceBlock(McpCaller caller, String tabId) {
         return moneyGate.userSpokeSinceBlock(caller, tabId);
     }
 

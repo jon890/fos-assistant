@@ -678,7 +678,7 @@ export const texts: Readonly<Record<string, string>> = {
   "money.blocked_handoff.message":
     "이 화면의 구매 단추를 누르거나 넘기지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
   "money.blocked_handoff.next":
-    "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매를 부탁받았으면 agent_delegate_steps 로 맡기고, 맡은 일이면 purchase_candidates 로 후보 카드를 띄운다. 아니면 구매를 원하는지 먼저 묻는다. " +
+    "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매를 부탁받았으면 agent_delegate_steps 로 맡기고, 맡은 일이면 purchase_candidates 로 후보 카드를 띄운다. 아니면 사고 싶으면 비서에게 구매를 맡기면 된다고 알린다. " +
     "사람 확인이나 본인 인증이 필요한 화면이면 browser_handoff 에 그 type 으로 넘긴다",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다. 누르면 결제될 수 있는 단추면 그렇다고 분명히 말한다.",

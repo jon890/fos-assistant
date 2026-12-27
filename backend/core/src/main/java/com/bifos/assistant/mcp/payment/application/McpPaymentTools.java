@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
@@ -53,7 +54,9 @@ public class McpPaymentTools {
     /** 구매 단추를 막은 화면을 진행할 수 없다며 넘기려 할 때의 글이다. 사람이 눌러도 모르는 사이 결제될 수 있다. */
     static final String PURCHASE_BLOCKED = "구매 단추를 막은 화면이라 사람에게 넘기지 않는다. 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 사용자에게 대신 눌러 달라고 하지 않는다.";
     static final String PURCHASE_NOT_ASKED = "구매 단추를 막은 뒤 사용자가 직접 하겠다고 한 말이 없어 넘기지 않는다. 읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. "
-        + "구매를 부탁받았으면 agent_delegate_steps 로 맡기고, 맡은 일이면 purchase_candidates 로 후보 카드를 띄운다. 아니면 구매를 원하는지 먼저 묻는다.";
+        + "구매를 부탁받았으면 agent_delegate_steps 로 맡기고, 맡은 일이면 purchase_candidates 로 후보 카드를 띄운다. 아니면 사고 싶으면 비서에게 구매를 맡기면 된다고 알린다.";
+    /** 판단이 실패했을 뿐인데 거절로 답하면, 직접 하겠다고 한 사용자에게 구매를 맡기라고 하게 된다. */
+    static final String TAKEOVER_UNKNOWN = "사용자의 말을 확인하지 못해 넘기지 않았다. 같은 값으로 한 번 더 부른다.";
     /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
     static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
@@ -171,8 +174,11 @@ public class McpPaymentTools {
             return refused(PURCHASE_BLOCKED);
         }
         boolean userAsked = USER_ASKED.equals(type);
-        if (userAsked && target.purchaseBlocked() && !browser.userSpokeSinceBlock(caller, target.tab())) {
-            return refused(PURCHASE_NOT_ASKED);
+        if (userAsked && target.purchaseBlocked()) {
+            TakeoverVerdict asked = browser.userSpokeSinceBlock(caller, target.tab());
+            if (asked != TakeoverVerdict.YES) {
+                return refused(asked == TakeoverVerdict.UNKNOWN ? TAKEOVER_UNKNOWN : PURCHASE_NOT_ASKED);
+            }
         }
         // 이미 넘긴 탭은 사람이 쥐고 있어 다시 읽지 않는다
         ShownCode shown = requests.handedOff(caller.user(), target.tab()) ? NO_CODE : shownCodes.before(caller, target.tab(), message, userAsked);

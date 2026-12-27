@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import java.util.stream.Stream;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -1233,15 +1234,19 @@ class McpBrowserTabToolsTest {
                         human.run();
                         return moved.apply(tab, url);
                     };
+
                     yield url("https://www.example.com/");
                 }
-                case "browser_page_click" -> click("e1");
+                case "browser_page_click" ->
+
+                    click("e1");
                 case "browser_page_act" -> act("e2", "type", "안녕하세요");
                 default -> {
                     service.onRead = human;
                     yield json.createObjectNode().put("entry", "e1");
                 }
             });
+
         } finally {
             // 이동 대역은 검사 사이에 비워지지 않아 되돌린다
             service.moved = moved;
@@ -1324,6 +1329,12 @@ class McpBrowserTabToolsTest {
             };
             return FakeBrowserScreens.allDone(act);
         };
+        return submission(offer);
+    }
+
+
+    /** 승인한 컵 주문의 결제를 보낼 인자다. */
+    private ObjectNode submission(OfferView offer) {
         ObjectNode submit = act("e1", "click", null).put("purchase", true);
         var order = submit.putObject("submission").put("offerId", offer.offerId().toString())
             .put("revision", offer.lastChoice().revision().longValue()).put("product", "컵").put("store", "가게").put("quantity", 1)
@@ -3117,7 +3128,7 @@ class McpBrowserTabToolsTest {
         say("합계만 알려 줘");
         blockPurchase();
 
-        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어", "먼저 묻는다");
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어", "비서에게 구매를 맡기면 된다고 알린다");
 
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
@@ -3344,6 +3355,45 @@ class McpBrowserTabToolsTest {
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
 
         assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 사 달라고 답하고 카드를 승인하면, 화면을 넘기지 않고 비서가 결제를 한 번만 보낸다")
+    void submitsOnceWhenUserAsksToBuyAfterBlock() throws Exception {
+        var worker = blockInSubtask();
+        answerCard(worker.id(), "사 줘", Instant.now().plusMillis(5), Instant.now().plusMillis(10));
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("직접 하겠다고 한 말이 없어");
+
+        choosePurchaseInCurrentTask(worker);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        ObjectNode submit = submission(offers.list(current(dad), conversation.id()).getFirst());
+        call("browser_page_act", submit);
+        assertThat(service.acts).as("승인한 결제를 보낸다").hasSize(1);
+
+        call("browser_page_act", submit);
+        assertThat(service.acts).as("같은 결제를 다시 시켜도 누르지 않는다").hasSize(1);
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"browser_handoff", "browser_page_act"})
+    @DisplayName("막은 뒤 사용자가 직접 하겠다고 했는데 그 말을 보는 판단이 한 번 실패하면, 거절 대신 한 번 더 부르게 하고 다시 부르면 넘긴다")
+    void asksAgainWhenJudgeFailsAfterBlock(String tool) throws Exception {
+        blockPurchase();
+        say("그 단추는 내가 누를게");
+        readBeforeAction();
+        AtomicInteger asked = new AtomicInteger();
+        judgeRuns.answer(run -> !TakeoverJudge.INSTRUCTIONS.equals(run.instructions()) ? NOT_LOGIN : asked.incrementAndGet() == 1 ? "" : takeover(run));
+
+        assertThat(text(call(tool, "browser_handoff".equals(tool) ? screenHandoff("user_asked") : handLast("payment"))))
+            .contains("사용자의 말을 확인하지 못해", "한 번 더").doesNotContain("직접 하겠다고 한 말이 없어");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+
+        assertThat(text(call(tool, "browser_handoff".equals(tool) ? screenHandoff("user_asked") : handLast("payment")))).contains("handed_off");
     }
 
 
