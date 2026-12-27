@@ -36,7 +36,8 @@ public class ArtifactMakers {
 
     /**
      * 보관할 파일을 만든 에이전트다. 그 경로의 가장 새 결과물 행이 지금 내용을 가리키면 그 행의 에이전트이고, 모르는 행이면 null 이다.
-     * 행을 쓴 뒤 파일이 바뀌었으면, 바뀐 때부터 같은 대화에서 다른 에이전트가 일하지 않았을 때만 {@code otherwise} 다.
+     * 행을 쓴 뒤 파일이 바뀌었으면, {@code otherwise} 가 그 행의 에이전트이거나 바뀐 때부터 같은 대화에서
+     * 다른 에이전트가 일하지 않았을 때만 {@code otherwise} 다.
      *
      * @param otherwise 그 경로의 행이 없을 때의 값. 넣기 도구를 부른 에이전트이고, 자동 보관과 「보관」 단추는 null 이다
      */
@@ -54,7 +55,14 @@ public class ArtifactMakers {
         if (!changedAt.get().isAfter(row.get().createdAt())) {
             return row.get().agentId();
         }
-        return otherwise != null && workedAlone(conversationId, otherwise, changedAt.get()) ? otherwise : null;
+        if (otherwise == null) {
+            return null;
+        }
+        // 맡은 에이전트가 자기 파일을 고쳐 넣는 동안 맡긴 비서의 실행은 결과를 기다리며 돌고 있다. 그래서 다른 실행을 보기 전에 가린다.
+        if (otherwise.equals(row.get().agentId())) {
+            return otherwise;
+        }
+        return workedAlone(conversationId, otherwise, changedAt.get()) ? otherwise : null;
     }
 
 

@@ -258,6 +258,21 @@ class ArtifactMakersTest {
 
 
     @Test
+    @DisplayName("맡긴 비서가 결과를 기다리는 사이 맡은 에이전트가 자기 HTML 을 고쳐 직접 넣으면 맡은 에이전트의 파일로 남는다")
+    void recordsDelegatedAgentPuttingItsOwnEditedFile() throws Exception {
+        AgentExecution waiting = execution(secretary, turnStartedAt, Instant.now());
+        jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where id = ?", waiting.id());
+        writeByTool(helper, "edited.html", null);
+        Thread.sleep(20);
+        write("edited.html");
+
+        Long put = putFiles.putFromFolder(owner.id(), conversation.id(), helper.id(), "edited.html", null, null, Duration.ofSeconds(5)).item().id();
+
+        assertThat(makerOf(put)).isEqualTo(helper.id());
+    }
+
+
+    @Test
     @DisplayName("보관 기간이 지나 지운 표시가 있는 경로에 HTML 을 다시 쓰면 지운 파일로 보이지 않고 자동 보관 차례에 든다")
     void rewritesPathWithExpiredRow() {
         writeByTool(secretary, "again.html", "처음 제목");
