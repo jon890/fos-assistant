@@ -209,6 +209,25 @@ public final class PaymentOrderMatch {
 
 
     /**
+     * 내역을 제대로 읽지 못한 보고에 이번 마지막 선택의 주문일 수 있는 줄이 있는가. 상품과 금액이 모두 분명히 다르거나 보낸 때보다 분명히 앞선 줄만 다른 주문으로 본다. 상품이나
+     * 금액이 보이지 않으면 이번 주문일 수 있다.
+     */
+    public static boolean maybeThis(PaymentFlow flow, PaymentOrderReport report, ZoneId zone) {
+        List<Sent> sent = sent(flow.choice());
+        return report.orders().stream().anyMatch(line -> maybePaid(sent, line, zone)
+            || sent.stream().anyMatch(payment -> maybeSameProduct(payment.product(), line.product()) && !before(line, payment.at(), zone)));
+    }
+
+
+    /** 내역은 상품 이름을 줄이거나 덧붙여 보일 수 있어, 한쪽이 다른 쪽을 담으면 같은 상품일 수 있다고 본다. */
+    private static boolean maybeSameProduct(String left, String right) {
+        String a = normalize(left);
+        String b = normalize(right);
+        return a.contains(b) || b.contains(a);
+    }
+
+
+    /**
      * 고른 줄이 마지막 시도의 주문이고, 이번 구매로 나갔을 수 있는 다른 주문이 내역에 없는가. 앞 시도의 주문이 늦게 나타났을 수 있으므로 하나라도 가릴 수 없으면 거짓이다. 다른
      * 주문일 수 있는 줄의 기준은 "없다" 를 받을 때와 같다.
      *

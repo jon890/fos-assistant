@@ -18,6 +18,7 @@ import { HANDOFF, ID, STATE } from "./login-card-values.ts";
  */
 const FIRST = ID;
 const SECOND = "0190f5b4-0000-7000-8000-0000000000ab";
+const THIRD = "0190f5b4-0000-7000-8000-0000000000ac";
 const ROWS = [1, 2, 3, 4, 5, 6].map((id) => ({ id, height: 260 }));
 const LAST = 6;
 const SECRET = "fos-test-secret-Wb1";
@@ -133,13 +134,19 @@ const attached = () => page.getByTestId("task-card").locator(cardOf());
 /** 답 `origin` 이 띄운 카드로 알림에서 들어와, 맡긴 일 목록이 늦는 동안 그 답 아래의 펼친 카드를 본다. */
 async function enterFromNotice(
   origin: number,
-  { need = "LOGIN", ...scene }: Partial<Scene> & { need?: string } = {},
+  {
+    need = "LOGIN",
+    id = FIRST,
+    ...scene
+  }: Partial<Scene> & { need?: string; id?: string } = {},
 ) {
   await open(
-    { tasks: null, handoffs: [handoff(origin, FIRST, need)], ...scene },
+    { tasks: null, handoffs: [handoff(origin, id, need)], ...scene },
     { notice: true },
   );
-  const card = page.locator(`[data-message-id="${origin}"]`).locator(cardOf());
+  const card = page
+    .locator(`[data-message-id="${origin}"]`)
+    .locator(cardOf(id));
   await expect(card).toBeInViewport();
   await expect(card).toHaveAttribute("data-expanded", "true");
   await still(page);
@@ -226,6 +233,59 @@ test.describe("옮겨진 카드를 화면이 따라간다", () => {
     await set({ css: "" });
     await settle(page);
     await expect(cardOf()).toBeInViewport({ ratio: 0.9 });
+  });
+});
+
+test.describe("알림으로 간 카드가 입력창에 가리지 않는다", () => {
+  /** 카드가 입력창에 가리지 않는 자리에 다 들어 있는지 본다. 가리는 높이는 목록이 스크롤을 비켜 멈추는 여백이다. */
+  const uncovered = (id = FIRST) =>
+    cardOf(id).evaluate((card) => {
+      const scroll = card.closest('[data-testid="message-scroll"]')!;
+      const covered = Number.parseFloat(
+        getComputedStyle(scroll).scrollPaddingBottom,
+      );
+      const box = card.getBoundingClientRect();
+      const area = scroll.getBoundingClientRect();
+      return box.top >= area.top && box.bottom <= area.bottom - covered + 1;
+    });
+
+  for (const [need, name] of [
+    ["LOGIN", "로그인"],
+    ["SIMPLE_AUTH", "간편인증"],
+    ["CONNECTION", "서비스 연결"],
+  ])
+    test(`${name} 카드가 상태를 늦게 받아 길어져도 아래쪽까지 보인다${need === "LOGIN" ? " @both" : ""}`, async () => {
+      // 간편인증은 받은 상태를 넘기기 번호마다 화면에 남겨, 앞 시나리오가 받은 번호를 쓰면 처음부터 긴 카드다
+      await enterFromNotice(LAST, {
+        need,
+        id: THIRD,
+        tasks: [],
+        states: null,
+      });
+      const height = async () => (await cardOf(THIRD).boundingBox())!.height;
+      const before = await height();
+      await set({ states: STATES });
+      await expect.poll(height).toBeGreaterThan(before);
+      await still(page);
+      expect(await uncovered(THIRD)).toBe(true);
+      await expect(newMessage()).toHaveCount(0);
+    });
+
+  test("입력창 위에 안내가 떠서 가리는 자리가 늘어도 아래쪽까지 보인다", async () => {
+    // 뒤에 답이 더 있어 맨 아래를 따라가지 않는 자리다
+    await open({ handoffs: [], tasks: [] });
+    await still(page);
+    await list.evaluate((element) => element.scrollTo({ top: 0 }));
+    await still(page);
+    await set({ handoffs: [handoff(4)], revision: 1 });
+    await expect(passwordOf(cardOf())).toHaveCount(1);
+    await still(page);
+    expect(await uncovered()).toBe(true);
+    await set({
+      css: '[data-testid="message-scroll"] { padding-bottom: 232px !important; scroll-padding-bottom: 220px !important }',
+    });
+    await still(page);
+    expect(await uncovered()).toBe(true);
   });
 });
 

@@ -46,7 +46,12 @@ function chat(t: TestContext, shown: (keyof typeof CARDS)[]) {
     dispatchEvent: () => true,
     querySelector: (selector: string) => {
       const name = shown.find((card) => selector.includes(CARDS[card]));
-      return name ? { scrollIntoView: () => visited.push(name) } : null;
+      return name
+        ? {
+            scrollIntoView: () => visited.push(name),
+            dispatchEvent: () => true,
+          }
+        : null;
     },
   };
   Object.defineProperty(globalThis, "document", {

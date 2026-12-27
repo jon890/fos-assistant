@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
   readAccountFailure,
   type AccountFailure,
@@ -151,7 +152,7 @@ export function AccountCardView({
                     <Link
                       href={SAVED_ACCOUNTS_PATH}
                       prefetch={false}
-                      className="underline underline-offset-4"
+                      className={LINK_CLASS}
                     >
                       저장한 계좌 열기
                     </Link>
