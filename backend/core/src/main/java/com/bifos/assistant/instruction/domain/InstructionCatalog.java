@@ -163,7 +163,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 1),
+        new InstructionId("memory", 2),
         "기억",
         Set.of(),
         Set.of(),
@@ -206,7 +206,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
      */
     public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
-        new InstructionId("next-step-habit", 1),
+        new InstructionId("next-step-habit", 2),
         "이어서 할 일",
         Set.of(),
         Set.of(),
