@@ -178,7 +178,7 @@ async function run(
   // 동작을 시작하기 전에 거절하면 아무도 마감을 기다리지 않는다. 받지 않은 거절은 서비스 프로세스를 끝낸다
   deadline.catch(() => {});
   try {
-    // 줄을 서는 동작은 시작할 때 한 번 더 지운다
+    // 줄을 서는 동작은 시작할 때 한 번 더 센다
     if (operation !== "secret.fill" && !LOOKS.has(operation))
       options.login?.acted();
     if (/^(?:login|secret)\.|^cookies\.clear$/.test(operation)) {

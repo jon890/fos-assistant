@@ -54,7 +54,7 @@ async function site(t: TestContext, browser: Browser) {
   /** 누르는 명령의 답을 잃는다. 눌렀는지 알 수 없다. */
   const lost = { press: false };
   /** 화면의 계정을 확인한 바로 뒤와 글자를 치는 도중에 한 번 부른다. */
-  const checked: { then?: () => void } = {};
+  const checked: { then?: () => unknown } = {};
   const typing: { then?: () => void } = {};
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
@@ -89,8 +89,9 @@ async function site(t: TestContext, browser: Browser) {
       }
       if (params?.functionDeclaration?.includes("shownTexts") && checked.then)
         return send(method, params).finally(() => {
-          checked.then?.();
+          const { then } = checked;
           checked.then = undefined;
+          return then?.();
         });
       return send(method, params);
     }) as typeof session.send;
@@ -101,6 +102,7 @@ async function site(t: TestContext, browser: Browser) {
   let dedicated = false;
   const closed: string[] = [];
   const windows = {
+    acts: 0,
     order: { order: [tabId, "old"] },
     cdp: { close: async (id: string) => void closed.push(id) },
     openings: { ...idleOpenings, clear: async () => false },
@@ -226,7 +228,7 @@ async function site(t: TestContext, browser: Browser) {
   };
 }
 
-test("화면을 보기만 하는 동작이 아니면, 줄을 서 있다가 시작할 때 저장한 아이디를 낸 기억을 지운다", async () => {
+test("화면을 보기만 하는 동작이 아니면, 줄을 서 있다가 시작할 때 화면을 조작한 횟수를 올린다", async () => {
   // 새 동작은 여기 적지 않으면 조작으로 본다. 화면을 바꾸지 않는 것을 확인하고 적는다
   assert.deepEqual([...LOOKS].sort(), [
     "file.latest",
@@ -255,11 +257,11 @@ test("화면을 보기만 하는 동작이 아니면, 줄을 서 있다가 시�
     const fill = Promise.withResolvers<void>();
     let pending: Promise<unknown> = fill.promise;
     const windows = {
-      entered: undefined as BrowserWindows["entered"],
+      acts: 0,
       openings: idleOpenings,
       exclusive: (_: AbortSignal, work: () => Promise<unknown>) =>
         (pending = pending.then(work)),
-      // 기억을 지운 뒤의 일은 보지 않는다
+      // 횟수를 올린 뒤의 일은 보지 않는다
       snapshot: () => Promise.reject(new Error("synthetic")),
     };
     const real = windows as unknown as BrowserWindows;
@@ -280,10 +282,10 @@ test("화면을 보기만 하는 동작이 아니면, 줄을 서 있다가 시�
       done = new LoginService(real).run(op, key, parts, signal);
     } else done = new ScreenService(real).run(op, {}, "tool", signal);
     // 값 넣기가 도는 동안 도착했고, 그 넣기가 아이디를 낸다
-    windows.entered = { fill: "7", account };
+    const before = windows.acts;
     fill.resolve();
     await done.catch(() => {});
-    assert.equal(windows.entered !== undefined, LOOKS.has(op), op);
+    assert.equal(windows.acts === before, LOOKS.has(op), op);
   }
 });
 
@@ -844,12 +846,15 @@ test(
     );
 
     await t.test(
-      "비밀번호를 치는 도중 누가 화면을 조작하면 내지 않고 비우며, 다시 넣을 때는 저장한 계정이 보일 때만 넣는다",
+      "비밀번호를 치는 도중 누가 화면을 조작하면 넣기만 하는 때에도 칸을 비우고 내지 않으며, 다시 넣을 때는 저장한 계정이 보일 때만 넣는다",
       async (t) => {
-        for (const [shown, again] of [
-          ["", "other_account"],
-          [account, "submitted"],
-        ]) {
+        for (const [shown, again, submit] of [
+          ["", "other_account", "다음"],
+          [account, "submitted", "다음"],
+          // 단추를 누르지 않고 넣기만 한다
+          ["", "other_account", undefined],
+          [account, "filled", undefined],
+        ] as const) {
           const s = await site(t, browser);
           s.html.set("/", firstStep);
           s.html.set("/next", secondStep(shown));
@@ -857,13 +862,74 @@ test(
           await s.fill({ username: "아이디", submit: "다음" });
           await s.page.waitForURL(at("/next"));
           s.typing.then = s.acted;
-          const fill = () => s.fill({ password: "비밀번호", submit: "다음" });
+          const fill = () => s.fill({ password: "비밀번호", submit });
           assert.equal((await fill()).status, "page_changed", shown);
           assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
           assert.equal((await fill()).status, again, shown);
           if (again === "submitted") await s.page.waitForURL(at("/done"));
           else assert.deepEqual(s.posted(), []);
         }
+      },
+    );
+
+    await t.test(
+      "넣기로 한 뒤 누가 화면을 바꾸면 칸에 치지도 내지도 않는다",
+      async (t) => {
+        for (const submit of ["다음", undefined]) {
+          const s = await site(t, browser);
+          const seen = "oninput=\"document.title='침'\" name";
+          s.html.set(
+            "/",
+            secondStep(`<b>${account}</b>`).replace("name", seen),
+          );
+          await s.page.goto(at("/"));
+          s.checked.then = () => {
+            s.acted();
+            return s.page.evaluate(
+              () => (document.querySelector("b")!.textContent = "other"),
+            );
+          };
+          const names = { password: "비밀번호", submit };
+          assert.equal((await s.fill(names)).status, "page_changed");
+          assert.equal(await s.page.title(), "");
+          assert.equal(await s.page.inputValue("[name=pw]"), "");
+          assert.deepEqual(s.posted(), []);
+        }
+      },
+    );
+
+    await t.test(
+      "비밀번호를 넣는 사이 화면의 계정이 바뀌면 내지 않고 비우며, 계정이 그대로면 다른 글이나 칸이 바뀌어도 넣는다",
+      async (t) => {
+        const name = 'name="pw" type="password"';
+        for (const [typed, status] of [
+          ["document.querySelector('b').textContent='other@example.test'"],
+          ["document.querySelector('b').textContent=''"],
+          // 비밀번호를 옆 칸에 글자로 보여 준다
+          ["document.querySelector('u input').value=this.value", "submitted"],
+          ["document.querySelector('i').textContent='입력 중'", "submitted"],
+        ])
+          for (const submit of ["다음", undefined]) {
+            const s = await site(t, browser);
+            s.html.set(
+              "/",
+              secondStep(
+                `<b>${account}</b><i>안내</i><u><input aria-label=보기></u>`,
+              ).replace(name, `${name} oninput="${typed}"`),
+            );
+            await s.page.goto(at("/"));
+            const names = { password: "비밀번호", submit };
+            const where = `${typed} ${submit}`;
+            const filled = submit ? "submitted" : "filled";
+            assert.equal(
+              (await s.fill(names)).status,
+              status ? filled : "page_changed",
+              where,
+            );
+            if (status) continue;
+            assert.equal(await s.page.inputValue("[name=pw]"), "", where);
+            assert.deepEqual(s.posted(), [], where);
+          }
       },
     );
 
@@ -920,7 +986,7 @@ test(
           inside?: number;
           /** 비밀번호를 묻는 화면의 주소다. */
           shown?: string;
-          refused?: true;
+          refused?: true | "page_changed";
         };
         // 처음 낸 때는 화면을 옮기지 않는다
         const stays = js("if(window.n)location.href='/next';window.n=1");
@@ -972,7 +1038,7 @@ test(
           },
           "계정을 확인한 바로 뒤에 누가 조작함": {
             then: async (_, s) => void (s.checked.then = s.acted),
-            refused: true,
+            refused: "page_changed",
           },
           "누가 조작하고 같은 화면": {
             then: async (_, s) => s.acted(),
@@ -1055,10 +1121,11 @@ test(
         const all = Object.keys(cases);
         const work = async () => {
           for (let name = all.shift(); name; name = all.shift()) {
+            const { refused } = cases[name];
             const { status } = await check(name);
             assert.equal(
               status,
-              cases[name].refused ? "other_account" : "submitted",
+              refused === true ? "other_account" : (refused ?? "submitted"),
               name,
             );
           }

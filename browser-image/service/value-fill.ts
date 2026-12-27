@@ -3,6 +3,7 @@
 
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession, Page } from "playwright-core";
+import { filledValues } from "./filled-values.ts";
 import { evaluateIn, mergeFrames } from "./frames.ts";
 import { requireLogin } from "./login-codec.ts";
 import { fill } from "./login-fill.ts";
@@ -170,8 +171,8 @@ type Fresh = { tab: string; end: () => void };
 export class ValueFills {
   /** 일, 탭, 등록 도메인마다 새로 연 뒤인가. 그동안 캐시와 서비스 워커를 끄고 있는 세션을 갖는다. */
   private readonly fresh = new Map<string, Fresh>();
-  private readonly windows: Pick<BrowserWindows, "entered">;
-  constructor(windows: Pick<BrowserWindows, "entered">) {
+  private readonly windows: Pick<BrowserWindows, "entered" | "acts">;
+  constructor(windows: Pick<BrowserWindows, "entered" | "acts">) {
     this.windows = windows;
   }
 
@@ -237,8 +238,15 @@ export class ValueFills {
     }
     const { page, picks } = now;
     const { windows } = this;
-    let justEntered =
-      windows.entered?.fill === key && windows.entered.account === r.account;
+    // 계정을 확인하기 전의 횟수다. 달라졌으면 그사이 누가 다른 계정의 화면으로 바꿨을 수 있다
+    const { acts, entered } = windows;
+    const untouched = () => {
+      if (windows.acts !== acts) throw new Refused("page_changed");
+    };
+    const justEntered =
+      entered?.fill === key &&
+      entered.account === r.account &&
+      entered.acts === acts;
     await allowedScreen(page, r, justEntered);
     Object.assign(page.request, {
       documents: page.documents,
@@ -259,24 +267,28 @@ export class ValueFills {
             throw new Refused("covered");
           throw error;
         });
-    // 확인하는 사이에 누가 화면을 조작했으면 계정이 보일 때만 넣는다
-    if (justEntered && !windows.entered) {
-      justEntered = false;
-      await allowedScreen(page, r, false);
-    }
-    // 누르기 전에 적는다. 내는 동안 사람이 조작하면 지워진 채로 남는다
+    untouched();
     const username = r.fields.some((each) => each.secret === "username");
-    windows.entered = { fill: key, account: r.account };
+    const submitting = async () => {
+      // 앞선 조작이나 사이트가 늦게 계정을 바꾸면 횟수로는 알 수 없다. 계정이 보여 넣는 화면은 내기 바로 전에 다시 본다
+      if (!username && !justEntered)
+        await allowedScreen(page, r, false).catch((error) => {
+          throw error instanceof Refused ? new Refused("page_changed") : error;
+        });
+      untouched();
+    };
     // 던지면 제출을 누르기 전이다. 같은 계정의 비밀번호는 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
-    const result = await fill(page, values, undefined, () => {
-      // 비밀번호를 치는 사이에 다른 계정의 화면으로 바뀌었을 수 있다
-      if (!username && !windows.entered) throw new Refused("page_changed");
-    }).catch((error) => {
-      if (username || !justEntered) windows.entered = undefined;
-      throw error;
-    });
-    if (!username || !r.submit || "unknown" in result)
-      windows.entered = undefined;
+    const result = await fill(page, values, undefined, submitting).catch(
+      (error) => {
+        if (username || !justEntered) windows.entered = undefined;
+        throw error;
+      },
+    );
+    // 내는 동안 누가 조작했으면 횟수가 이미 달라져 다음 화면에서 쓰지 못한다
+    windows.entered =
+      username && r.submit && !("unknown" in result)
+        ? { fill: key, account: r.account, acts }
+        : undefined;
     if ("unknown" in result) return { status: "submitted_unknown" };
     return {
       status: r.submit ? "submitted" : "filled",
@@ -402,6 +414,8 @@ async function allowedScreen(
         otherAccount(text, account) ||
         (typed &&
           bare(text) !== "" &&
+          // 넣은 비밀번호를 글자로 보이는 칸이다
+          !filledValues.shown(text) &&
           !MASKED.test(text) &&
           bare(text) !== bare(account)),
     );

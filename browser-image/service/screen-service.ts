@@ -212,7 +212,7 @@ export class ScreenService {
     }
     const until = this.clock() + deadlineMs;
     return this.windows.exclusive(signal, async () => {
-      if (!LOOKS.has(op)) this.windows.entered = undefined;
+      if (!LOOKS.has(op)) this.windows.acts++;
       const dialogs = new DialogGuard(this.dialogs);
       guarded?.(dialogs);
       const expired = Promise.withResolvers<never>();

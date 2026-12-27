@@ -513,10 +513,15 @@ export class LoginPage {
     return { x: point.x, y: point.y };
   }
   /** @param pressing 누르는 명령을 보내기 직전에 부른다. 부른 뒤의 실패는 눌렸는지 알 수 없다 */
-  async click(el: ElementInfo, located?: Point, pressing?: () => void) {
+  async click(
+    el: ElementInfo,
+    located?: Point,
+    pressing?: () => void | Promise<void>,
+  ) {
     const point = await this.point(el, false, located);
     this.signal.throwIfAborted();
-    pressing?.();
+    await pressing?.();
+    this.signal.throwIfAborted();
     await this.session.send("Input.dispatchMouseEvent", {
       ...point,
       type: "mousePressed",
