@@ -296,7 +296,7 @@ PR4 와 PR5 는 `browser_secret_fill` 과 넣은 값 가리기가 들어온 뒤�
 | PR3a-3 backend (구현됨) | `account_save` 의 `asked`, 저장할지 묻기 카드와 그것을 숨겼다 보이기, 저장하지 않기로 한 번호 | REQ4 의 저장할지 묻기 | PR3a-2 |
 | PR3b-1 web (구현됨) | 번호 넣기, 바꾸기, 지우기, 보기 카드와 저장한 줄의 화면. 도구가 꺼져 있어 아직 뜨지 않는다 | REQ4 의 번호 넣기, REQ5, REQ6, REQ8 의 화면 | PR2, PR3a-2 |
 | PR3b-2 backend, web | 저장할지 묻기 카드의 화면. 도구를 켜고, `MemorySecrets` 거절 글과 기억 지시문이 `account_save` 를 가리키게 한다 | REQ3 부터 REQ6, REQ8 | PR3a-3, PR3b-1 |
-| PR4 browser-image | `account_number` 종류를 칸에 넣기, 붙이거나 나눠 다시 보인 번호 가리기 | REQ9, REQ12 | `browser_secret_fill` |
+| PR4 browser | `account_number` 종류를 칸에 넣기, 붙이거나 나눠 다시 보인 번호 가리기 | REQ9, REQ12 | `browser_secret_fill` |
 | PR5 backend, web | 넣기의 허락 카드와 허락한 사이트, 대화의 한 줄, 도구 설명 | REQ9, REQ10, REQ11, REQ14 | PR3b-2, PR4 |
 
 PR3a-1 부터 PR3b-2 까지와 PR5 는 비밀값을 다루므로 `위험:보안` 라벨을 붙이고 독립 verify 를 받는다. 번호 지우기가 들어오는 PR 은 로컬 실제 검증을 머지 전에 마친다.

@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { OPERATIONS, RETRYABLE } from "../../browser-image/service/protocol.ts";
+import {
+  OPERATIONS,
+  RETRYABLE,
+} from "../../browser/service/server/protocol.ts";
 
 /**
- * 브라우저 서비스의 동작 이름과 메서드, 다시 보내도 되는지의 원본은 이미지의 `browser-image/service/protocol.ts` 다.
+ * 브라우저 서비스의 동작 이름과 메서드, 다시 보내도 되는지의 원본은 이미지의 `browser/service/server/protocol.ts` 다.
  * Control Plane 의 `ServiceOperation` 은 그 목록 안의 동작만 같은 값으로 갖는다.
  * 이미지에 없는 동작을 부르거나 다시 보내면 안 되는 동작을 다시 보내는 일을 머지 전에 막는다.
  */

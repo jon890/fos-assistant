@@ -26,6 +26,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -86,6 +87,12 @@ public class DelegatedAsks implements WaitingAsksSource {
      */
     public boolean asking(Collection<DelegatedSubtask> rows) {
         return rows.stream().filter(row -> !row.status().terminal()).anyMatch(row -> !blockingIn(row).isEmpty());
+    }
+
+
+    /** 그 줄이 지금 지시로 올린 질문에 사람이 마지막으로 답한 때다. */
+    public Optional<Instant> answeredAt(DelegatedSubtask row) {
+        return current(row).stream().map(DelegatedAskRow::getAnsweredAt).filter(Objects::nonNull).max(Comparator.naturalOrder());
     }
 
 
