@@ -177,7 +177,7 @@ PR1 은 API, 사건, 저장 데이터를 바꾸지 않는다. 바뀌는 것은 �
 색      [자동●] [보라●] [파랑●] ...
 ```
 
-`IntroductionPickers({ code, icon, color, onIcon, onColor })` 의 첫 `Choice` 는 `label="이모지 없음"` 이고 내용은 `AgentAvatar agent={{ name: "", code, icon: null, color }} primary={false} mood="idle" motion="still" className="size-5"` 다. `color` 는 부모의 상태라 색 칸을 누르면 저장 전에도 바로 바뀐다(스펙 DECISION20).
+`IntroductionPickers({ name, code, icon, color, onIcon, onColor })` 의 첫 `Choice` 는 `label="이모지 없음"` 이고 내용은 `AgentAvatar agent={{ name, code, icon: null, color }} primary={false} mood="idle" motion="still" className="size-5"` 다. `name` 은 위 미리보기의 이름이라 이름마다 다른 아바타 팩에서도 미리보기와 같은 모습이다. `color` 는 부모의 상태라 색 칸을 누르면 저장 전에도 바로 바뀐다(스펙 DECISION20).
 비서 소개 절은 `assistant` 면 고르기를 그리지 않는다. 이미 저장된 `icon`, `color` 는 지우지 않고 저장할 때 그대로 다시 보낸다(스펙 DECISION14). 비서 캐릭터는 어디서나 기본 비서 판정으로 살구빛이라 그 값을 읽지 않는다.
 
 ### 관리자 응답의 비서 표시(PR2)
