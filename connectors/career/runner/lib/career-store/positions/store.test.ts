@@ -316,9 +316,7 @@ describe("공고 추천 저장 모듈", () => {
     truncatedDiagnostic.listComplete = false;
     truncatedDiagnostic.collectedCount = 0;
     truncatedDiagnostic.importedCount = 0;
-    (
-      truncated.pool as { wantedEndedIdentityHashes?: string[] }
-    ).wantedEndedIdentityHashes = ["wanted-identity-1"];
+    truncatedDiagnostic.endedIdentityHashes = ["wanted-identity-1"];
     await store.saveCollection(truncated, "collect:run-b");
 
     const rows = await db.queryRaw<

@@ -31,8 +31,6 @@ export interface AdapterOptions {
 export interface AdapterCollectionResult {
   postings: Posting[];
   diagnostics: Omit<SourceDiagnostic, "importedCount">;
-  /** 상세가 close 인 원티드 공고 식별자. 저장 단계만 이 공고를 내린다. */
-  wantedEndedIdentityHashes?: string[];
   errors?: string[];
 }
 
@@ -74,7 +72,6 @@ export interface CollectionDiagnostics {
   wantedLimit: number;
   includeTossArticles: boolean;
   sourceDiagnostics: SourceDiagnostic[];
-  wantedEndedIdentityHashes?: string[];
   errors: string[];
 }
 

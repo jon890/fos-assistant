@@ -101,6 +101,8 @@ export const postingCandidateSchema = postingSchema
  *
  * 원본 목록 건수처럼 소스마다 다른 값은 `message` 에 적는다.
  * `listComplete` 는 저장 단계가 읽는다. 없으면 목록을 끝까지 읽은 것이다.
+ * `endedIdentityHashes` 는 상세로 끝난 것을 확인한 공고 식별자다.
+ * 저장은 이 소스의 활성 공고만 내린다. 없으면 내리지 않는다.
  */
 export const sourceDiagnosticSchema = z
   .object({
@@ -113,6 +115,7 @@ export const sourceDiagnosticSchema = z
     discoveryModes: z.array(discoveryModeSchema),
     message: z.string(),
     listComplete: z.boolean().optional(),
+    endedIdentityHashes: z.array(z.string()).optional(),
   })
   .strict();
 
@@ -133,7 +136,6 @@ export const postingCandidatePoolSchema = z
       .strict(),
     candidates: z.array(postingCandidateSchema),
     sourceDiagnostics: z.array(sourceDiagnosticSchema),
-    wantedEndedIdentityHashes: z.array(z.string()).optional(),
     filterSummary: z
       .object({
         personalExcludedCount: z.number().int().nonnegative(),

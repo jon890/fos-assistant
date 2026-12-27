@@ -217,17 +217,18 @@ export class CollectionRepository {
   }
 
   /**
-   * 상세가 close 로 확인된 원티드 공고만 내린다.
+   * 상세로 끝난 것을 확인한 공고만 내린다.
    * 목록을 끝까지 읽지 않은 날에도 이 공고는 내린다. 목록에 없는 공고는 건드리지 않는다.
    */
-  async markWantedIdentitiesNotSeen(
+  async markIdentitiesNotSeen(
+    sourceKey: string,
     identityHashes: string[],
     tx: DbClient,
   ): Promise<void> {
     if (identityHashes.length === 0) return;
     await tx.executeRaw`
       UPDATE positions SET lifecycle = 'not_seen'
-      WHERE source_key = 'wanted' AND lifecycle = 'active'
+      WHERE source_key = ${sourceKey} AND lifecycle = 'active'
         AND identity_hash IN (${Sql.join(identityHashes)})
     `;
   }

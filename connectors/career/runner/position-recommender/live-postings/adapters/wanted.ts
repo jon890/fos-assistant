@@ -99,6 +99,8 @@ export function postingFromWantedDetail(
   if (isIneligibleEmployment(title, employeeType)) return null;
   if (targetRoleOnly && isNonTargetTitle(title)) return null;
   if (targetRoleOnly && !isTargetRole(fullText)) return null;
+  const identityHash = wantedIdentity(pid);
+  if (identityHash === null) return null;
 
   const skillTags = (detail.skill_tags as unknown[]) ?? [];
   const skills = skillTags
@@ -132,7 +134,7 @@ export function postingFromWantedDetail(
     title,
     employmentType: employeeType || undefined,
     url: `https://www.wanted.co.kr/wd/${pid}`,
-    identityHash: `wanted:${pid}`,
+    identityHash,
     linkType: "direct_posting",
     postingStatus: "active",
     activeEvidence: `Wanted API detail status=active (${discoveryMode})`,
@@ -478,9 +480,9 @@ export const wantedAdapter: SourceAdapter = {
         failedCount,
         discoveryModes: ["broad"],
         listComplete,
+        ...(endedIdentityHashes.length > 0 ? { endedIdentityHashes } : {}),
         message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}, unchecked=${uncheckedCount}, complete=${listComplete}`,
       },
-      wantedEndedIdentityHashes: endedIdentityHashes,
       errors,
     };
   },
