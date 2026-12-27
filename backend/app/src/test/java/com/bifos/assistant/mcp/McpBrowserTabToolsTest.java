@@ -4181,7 +4181,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest(name = "{0}, {2} 에서 {1}, {3} 로")
-    @CsvSource({"10:30 예매, 13:00 예매, 본문, 본문", "예매, 예매, 10:30 회차, 13:00 회차", "예매, 예매, 마감까지 01:59:59, 마감까지 01:59:58"})
+    @CsvSource({"10:30 예매, 13:00 예매, 본문, 본문", "예매, 예매, 10:30 회차, 13:00 회차", "예매, 예매, 10:30:00 회차, 13:00:00 회차",
+        "예매, 예매, 18900원 마감까지 01:59:59, 19900원 마감까지 01:59:58"})
     @DisplayName("판단하는 동안 같은 번호의 단추 이름이나 화면 글의 시각이 바뀌면 누르지 않는다")
     void dropsAnswerWhenShowtimeChanged(String was, String now, String wasText, String nowText) throws Exception {
         BinaryOperator<String> show = (label, body) -> page("https://ticket.example.com/show",
@@ -4195,6 +4196,26 @@ class McpBrowserTabToolsTest {
 
         assertThat(text(call("browser_page_act", buy()))).contains("page_changed");
         assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0} 에서 {1} 로, 시계 {2}, 누름 {3}")
+    @CsvSource({"18900원 마감 59:59, 18900원 마감 59:58, 59:59, true", "18900원 마감 59:59, 18900원 마감 59:58, , false",
+        "18900원 마감 59:59, 19900원 마감 59:58, 59:59, false", "13:30 회차, 13:29 회차, 13:30, false"})
+    @DisplayName("판단 모델이 답한 남은 시간만 줄었으면 구매 단추를 누르고, 답이 없거나 금액이 바뀌었거나 단추 이름에 있는 시각이면 누르지 않는다")
+    void pressesWhenOnlyCountdownTicked(String was, String now, String clock, boolean pressed) throws Exception {
+        UnaryOperator<String> show = body -> PRODUCT_ON_SALE.replace("화면 본문", body).replace("장바구니", "13:30 회차 담기");
+        List<LoginJudgeRun> asked = productScreen(run -> {
+            cdp.pageRead = show.apply(now);
+            return PRESSABLE.replace("{", clock == null ? "{" : "{\"remaining_time\": \"" + clock + "\", ");
+        });
+        cdp.pageRead = show.apply(was);
+        readBeforeAction();
+
+        assertThat(isError(call("browser_page_act", buy()))).isEqualTo(!pressed);
+
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).hasSize(pressed ? 1 : 0);
     }
 
 

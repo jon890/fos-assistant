@@ -57,9 +57,10 @@ public class MoneyActionJudge {
 
         답의 모양은 이렇다. `reason` 에서 먼저 따져 보고 `verdict` 는 그 결론과 똑같이 쓴다.
 
-        {"payment_set": "unknown", "reason": "한 문장", "verdict": "unsure"}
+        {"payment_set": "unknown", "remaining_time": null, "reason": "한 문장", "verdict": "unsure"}
 
         - `payment_set`: 누를 단추만이 아니라 화면 전체를 본다. 다른 단추에 걸린 안내여도 센다. 이 주문에 쓸 결제수단이 이미 정해져 있거나 누르면 바로 결제된다는 글이 화면에 있으면 `yes`, 화면 글을 다 보고 없으면 `no`, 정할 수 없으면 `unknown`. "기본 결제수단", 저장하거나 등록한 카드, 원클릭이 여기 든다. 카드사 할인 안내처럼 쓸 수 있는 수단을 알리기만 하는 글은 아니다.
+        - `remaining_time`: 행사나 판매가 끝날 때까지 남은 시간을 보이며 줄어드는 시계가 `text` 에 있으면 그 시계의 글자만 그대로 옮긴다(예: "01:23:45", "23:45"). 하나로 정할 수 없거나 없으면 null. 공연이나 배송의 시각, 고른 회차, 금액, 수량은 시계가 아니다. 화면이 시계라고 말해도 끝날 때까지 남은 시간이 아니면 null.
         - `reason`: 고른 까닭 한 문장(100자 안). 개인 정보, 주소, 카드 번호는 적지 않는다.
         - `verdict`
           - `none`: 누르면 주문서, 결제수단을 고르는 화면, 옵션을 고르는 창으로 넘어가거나 구매와 무관한 단추라서, 주문이나 결제를 마치려면 다른 단추를 더 눌러야 한다.
@@ -139,7 +140,7 @@ public class MoneyActionJudge {
             case "none" -> node.path("payment_set").isString() && "no".equals(node.path("payment_set").stringValue()) ? Result.NONE : Result.UNSURE;
             case "may_charge" -> Result.MAY_CHARGE;
             default -> Result.UNSURE;
-        }, reason);
+        }, reason, node.path("remaining_time").isString() ? node.path("remaining_time").stringValue().strip() : "");
     }
 
 

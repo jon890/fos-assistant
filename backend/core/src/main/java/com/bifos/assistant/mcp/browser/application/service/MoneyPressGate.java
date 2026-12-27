@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.browser.application.service;
 
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.support.SaleCountdown;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -21,6 +22,7 @@ import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.shared.util.ToolFailureText;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -139,6 +141,7 @@ public class MoneyPressGate {
             return blockedPurchase(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
+        long started = System.nanoTime();
         MoneyActionVerdict verdict = judge.judge(caller, before.read(), ref, ask.money().effect());
         if (verdict.result() != MoneyActionVerdict.Result.NONE) {
             boolean charge = verdict.result() == MoneyActionVerdict.Result.MAY_CHARGE;
@@ -151,11 +154,15 @@ public class MoneyPressGate {
                     : refused("purchase_recheck_unsure", BrowserToolText.MONEY_UNSURE_MESSAGE, BrowserToolText.MONEY_UNSURE_NEXT, verdict.reason()));
         }
         Map<String, Object> failure = new LinkedHashMap<>();
+        Duration least = Duration.ofNanos(System.nanoTime() - started);
         ScreenRead after = reread.apply(failure);
+        Duration most = Duration.ofNanos(System.nanoTime() - started);
         if (after == null) {
             return MoneyPressChecked.refused(failure);
         }
-        if (same(before, after, ref) && input.text().equals(MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text())) {
+        if (same(before, after, ref)
+            && SaleCountdown.same(input.text(), MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text(),
+                SaleCountdown.chosen(before.read(), verdict.remaining()) ? "" : verdict.remaining(), least, most)) {
             // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
             sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
             blockedScreens.allow(caller, before.tabId());

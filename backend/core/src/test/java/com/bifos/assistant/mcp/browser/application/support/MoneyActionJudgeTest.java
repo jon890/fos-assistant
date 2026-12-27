@@ -43,6 +43,9 @@ class MoneyActionJudgeTest {
 
         assertThat(judged.result()).isEqualTo(expected);
         assertThat(judged.reason()).isEqualTo("주문서로 넘어간다");
+        assertThat(judged.remaining()).isEmpty();
+        assertThat(judge("{\"payment_set\": \"no\", \"remaining_time\": \"23:45\", \"verdict\": \"" + verdict + "\"}").remaining()).isEqualTo("23:45");
+        assertThat(judge("{\"payment_set\": \"no\", \"remaining_time\": null, \"verdict\": \"" + verdict + "\"}").remaining()).isEmpty();
     }
 
 
