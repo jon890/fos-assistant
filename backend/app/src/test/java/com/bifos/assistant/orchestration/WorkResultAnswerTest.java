@@ -2,11 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.STOPPED;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Answers.RETURNS_DEEP_STUBS;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
@@ -26,8 +22,6 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -56,9 +50,6 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @Autowired
     FollowUpService followUps;
-
-    @Autowired
-    BlockedPurchaseScreens blockedScreens;
 
     @Autowired
     ResultDeliveryReads deliveryReads;
@@ -275,12 +266,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         Long work = create(origin, step("[합계 확인]"));
         jdbc.update("update delegated_subtask set purchase_scope = ? where work_id = ?", scope, work);
         eventually(() -> submitted("[합계 확인]") && row(work, 0).currentExecutionId() != null, "합계 확인을 시작한다");
-        var caller = mock(McpCaller.class, RETURNS_DEEP_STUBS);
-        when(caller.user().id()).thenReturn(dad.id());
-        when(caller.originExecution()).thenReturn(executions.findById(row(work, 0).currentExecutionId()).orElseThrow());
-        var screen = mock(ScreenRead.class);
-        when(screen.tabId()).thenReturn("TAB1");
-        blockedScreens.block(caller, screen);
+        blockPurchase(row(work, 0).currentExecutionId());
 
         release("[합계 확인]");
 

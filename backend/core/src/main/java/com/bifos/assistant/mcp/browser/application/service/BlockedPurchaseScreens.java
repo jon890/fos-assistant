@@ -10,6 +10,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -55,8 +56,12 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     /**
      * @param page 주소의 해시. 원문은 남기지 않는다
      * @param since 이 대화에서 이 화면을 처음 막은 시각. 되풀이해 막아도 그대로라, 그 사이 사용자가 보낸 글을 놓치지 않는다
+     * @param released 막은 뒤 다른 조작이 성공했거나 새 질문으로 연 차례가 읽었는가. 막힌 화면으로 보지 않되, 같은 단추를 또 막으면 처음 막은 시각을 이어 쓰게 남긴다
      */
-    private record Blocked(String page, Ask ask, Instant since) {
+    private record Blocked(String page, Ask ask, Instant since, boolean released) {
+        private Blocked release() {
+            return new Blocked(page, ask, since, true);
+        }
     }
 
     /** @param question 실행의 뿌리를 연 사용자 글. 맡긴 일의 결과를 전하는 차례처럼 질문 없이 열렸으면 null 이다 */
@@ -65,15 +70,21 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
         private boolean continues(Ask before) {
             return Objects.equals(conversationId, before.conversationId()) && (question == null || question.equals(before.question()));
         }
+
+
+        /** 막은 부탁 뒤에 같은 대화의 새 질문으로 연 차례인가. 다른 대화의 일은 이 부탁을 끝내지 않는다. */
+        private boolean renews(Ask before) {
+            return Objects.equals(conversationId, before.conversationId()) && !continues(before);
+        }
     }
 
 
     public void block(McpCaller caller, ScreenRead screen) {
-        Blocked blocked = new Blocked(page(screen), ask(caller), clock.instant());
+        Blocked blocked = new Blocked(page(screen), ask(caller), clock.instant(), false);
         Long subtaskId = caller.originExecution().subtaskId();
         synchronized (screens) {
             screens.merge(tab(caller, screen.tabId()), blocked, (before, now) -> before.page().equals(now.page())
-                && Objects.equals(before.ask().conversationId(), now.ask().conversationId()) ? new Blocked(now.page(), now.ask(), before.since()) : now);
+                && Objects.equals(before.ask().conversationId(), now.ask().conversationId()) ? new Blocked(now.page(), now.ask(), before.since(), false) : now);
             if (subtaskId != null) {
                 subtasks.put(subtaskId, caller.user().id());
             }
@@ -87,7 +98,7 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
         synchronized (screens) {
             blocked = screens.get(tab(caller, screen.tabId()));
         }
-        return blocked != null && blocked.page().equals(page(screen)) && ask(caller).continues(blocked.ask());
+        return blocked != null && !blocked.released() && blocked.page().equals(page(screen)) && ask(caller).continues(blocked.ask());
     }
 
 
@@ -110,10 +121,29 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     }
 
 
-    /** 화면을 읽었다. 다른 주소로 옮겨 갔으면 지운다. */
-    public void read(McpCaller caller, ScreenRead screen) {
+    @Override
+    public void restarted(Collection<Long> subtaskIds) {
         synchronized (screens) {
-            screens.computeIfPresent(tab(caller, screen.tabId()), (tab, blocked) -> blocked.page().equals(page(screen)) ? blocked : null);
+            subtasks.keySet().removeAll(subtaskIds);
+        }
+    }
+
+
+    /** 화면을 읽었다. 다른 주소로 옮겨 갔으면 지우고, 같은 대화의 새 질문으로 연 차례가 읽었으면 막힌 화면으로 보지 않는다. */
+    public void read(McpCaller caller, ScreenRead screen) {
+        Tab tab = tab(caller, screen.tabId());
+        Blocked blocked;
+        synchronized (screens) {
+            blocked = screens.get(tab);
+        }
+        if (blocked == null) {
+            return;
+        }
+        boolean moved = !blocked.page().equals(page(screen));
+        if (moved || ask(caller).renews(blocked.ask())) {
+            synchronized (screens) {
+                screens.computeIfPresent(tab, (key, now) -> !now.equals(blocked) ? now : moved ? null : now.release());
+            }
         }
     }
 
@@ -129,7 +159,7 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     /** 그 탭에서 조작이 성공했다. 구매 단추를 누른 것은 아니라 맡은 일의 기록은 남긴다. */
     public void forget(McpCaller caller, String tabId) {
         synchronized (screens) {
-            screens.remove(tab(caller, tabId));
+            screens.computeIfPresent(tab(caller, tabId), (tab, blocked) -> blocked.release());
         }
     }
 
