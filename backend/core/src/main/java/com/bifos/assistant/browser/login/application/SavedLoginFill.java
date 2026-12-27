@@ -233,6 +233,10 @@ public class SavedLoginFill {
                 .filter(found -> found.stage() == JudgeStage.CREDENTIALS && found.flow().signedOutAccount() != null).isPresent();
             boolean fillable = !fields.isEmpty() && (fields.contains("username") || usernameFilled || accountShown)
                 && !(passwordFilled && fields.contains("password"));
+            if (fields.contains("username") && entry.provider != null && entry.provider.passwordOnly) {
+                // 사람이 고른 계정이 저장한 계정이 아닐 수 있다. 고리가 본 뒤 화면이 바뀌었어도 아이디를 넣지 않고 카드로 묻는다
+                break;
+            }
             // 비서의 다시 로그인이면 넣기마다 사람이 카드의 화면을 열었는지 다시 본다. 열었으면 저장한 값을 더 꺼내지 않는다
             if (!fillable || entry.taken.getAsBoolean()) {
                 break;

@@ -3735,6 +3735,33 @@ class ProviderLoginsTest {
 
 
     @Test
+    @DisplayName("사람이 계정을 고른 뒤 비밀번호만 묻던 화면이 넣기 직전에 아이디부터 묻는 화면으로 바뀌면 저장한 값을 넣지 않고 카드로 묻는다")
+    void screenAskingUsernameBeforeFillIsNotFilled() {
+        savedValues("momo-id.net");
+        when(saved.available()).thenReturn(true);
+        accountText = USER;
+        answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0]}");
+        onProviderPress = () -> {
+            openPopup(POPUP, page(ACCOUNT_CHOICE, List.of(), List.of("모모 계정")));
+            onProviderPress = () -> {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+                replaceTarget(POPUP, ACCOUNT_LOGIN);
+            };
+        };
+        // 시도를 세는 것은 고리가 넣기로 정한 뒤, 넣는 함수가 화면을 다시 읽기 전이다
+        doAnswer(call -> pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("username", "password"), List.of()))).when(saved).markAttempt(OWNER, "momo-id.net");
+        LoginCardState choice = choose(LABEL);
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.action(browser(OWNER), KEY, "STUCK", choice.accounts().getFirst().id()));
+
+        verify(saved).markAttempt(OWNER, "momo-id.net");
+        assertThat(card.step()).as("넣지 않은 화면을 카드로 묻는다").isEqualTo(LoginStep.CREDENTIALS);
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
+    @Test
     @DisplayName("계정 고르기 뒤 제공자에 넣은 비밀번호가 틀렸으면 다시 넣지 않고, 추가 인증이 나오면 사람에게 넘긴다")
     void providerPasswordIsFilledOnce() {
         for (String after : List.of("틀림", "추가 인증")) {
