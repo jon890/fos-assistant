@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import java.util.ArrayList;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
@@ -134,6 +136,25 @@ class McpBrowserPageReadTest {
         BrowserKey browserKey = caller.browserKey();
         verify(runFrames).record(browserKey, 30L, "A1", "mail.example.com");
         verifyNoMoreInteractions(runFrames);
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드가 사람을 기다리는 화면에는 저장한 값을 넣지 않고, 카드를 마친 뒤 하라고 답한다")
+    void fillStopsWhileCardWaits() {
+        screenOn("A1", shopPage(""));
+        when(loginBoundary.heldByCard(caller, "A1")).thenReturn(Optional.of(Map.of("held", true)));
+        List<ScreenRead> asked = new ArrayList<>();
+        List<Map<String, Object>> stopped = new ArrayList<>();
+
+        var filled = tools.fill(caller, List.of(), (screen, humanHeld) -> {
+            asked.add(screen);
+            return ValueFillStatus.SUBMITTED;
+        }, stopped::add);
+
+        assertThat(filled).isEmpty();
+        assertThat(asked).as("횟수를 세는 자리까지 가지 않는다").isEmpty();
+        assertThat(stopped).containsExactly(Map.of("held", true));
     }
 
 

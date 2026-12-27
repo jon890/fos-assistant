@@ -21,6 +21,8 @@ public enum ValueFillStatus {
     OTHER_ACCOUNT,
     PAGE_CHANGED,
     COVERED,
+    /** 로그인 카드가 그 화면에서 사람을 기다린다. */
+    HUMAN_HELD,
     ATTEMPTS_USED,
     ALREADY_REJECTED;
 

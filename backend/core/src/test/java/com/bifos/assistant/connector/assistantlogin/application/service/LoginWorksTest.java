@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.assistantlogin.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -56,9 +57,23 @@ class LoginWorksTest {
     @DisplayName("앞 실행을 적지 못한 이어 가기는 번호가 없어 저장한 비밀번호를 넣지 못한다")
     void unknownWhenLinkMissing() {
         AgentExecution next = execution(30L, 30L, null);
-        works.continued(30L);
+        works.continued(30L, 10L);
 
         assertThat(works.of(next)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("앞 실행이 적혀 있지 않으면 한 번 더 적어, 서버가 다시 떠도 처음 실행의 번호로 센다")
+    void writesMissingLink() {
+        execution(10L, 10L, null);
+        AgentExecution next = execution(30L, 30L, null);
+        when(questions.continuedFrom(30L)).thenReturn(Optional.empty(), Optional.of(10L));
+
+        works.continued(30L, 10L);
+
+        verify(questions).continueFrom(30L, 10L);
+        assertThat(new LoginWorks(questions, executions).of(next)).contains("turn:10");
     }
 
 
@@ -68,7 +83,7 @@ class LoginWorksTest {
         execution(10L, 10L, null);
         AgentExecution next = execution(30L, 30L, null);
         when(questions.continuedFrom(30L)).thenReturn(Optional.of(10L));
-        works.continued(30L);
+        works.continued(30L, 10L);
 
         assertThat(works.of(next)).contains("turn:10");
     }

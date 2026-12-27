@@ -107,6 +107,29 @@ class McpLoginResultsTest {
 
         verify(fills).signedIn(USER, WORK, OTHER_SITE);
         verify(fills, never()).signedIn(USER, WORK, PROVIDER_SITE);
+        verify(progress).signedIn(any(), any(), eq("TAB"), eq(OTHER_SITE), eq(false));
+    }
+
+
+    @Test
+    @DisplayName("쇼핑몰의 링크로 간 다른 사이트에 값을 넣고 결과를 모른 채 쇼핑몰 주소를 다시 열었으면, 쇼핑몰이 로그인돼 있어도 넣은 값을 확인됨으로 적지 않고, 그 로그인을 기다리던 곳에는 한 번 알린다")
+    void reopenedFirstSiteDoesNotConfirm() {
+        results.opened(caller, SHOP);
+        results.hint(caller, SHOP);
+        results.hint(caller, PROVIDER);
+        results.filled(caller, PROVIDER);
+        results.opened(caller, SHOP);
+        results.hint(caller, SHOP);
+        on(SHOP);
+
+        results.report(caller, "signed_in");
+
+        verify(fills, never()).signedIn(USER, WORK, PROVIDER_SITE);
+        verify(progress).signedIn(any(), any(), eq("TAB"), eq(SHOP_SITE), eq(true));
+
+        results.report(caller, "signed_in");
+
+        verify(progress).signedIn(any(), any(), eq("TAB"), eq(SHOP_SITE), eq(false));
     }
 
 

@@ -73,7 +73,9 @@ public class McpLoginResults {
             }
             if (signedIn) {
                 scope.signedIn(caller);
-                site.ifPresent(each -> progress.signedIn(caller.user(), caller.originExecution(), page.get().id(), each, written));
+                // 어느 값이 맞았는지 몰라 저장한 값에 적지 않았어도, 값을 넣은 뒤의 로그인이면 기다리는 곳에 알린다
+                boolean filled = work.isPresent() && site.isPresent() && trail.settled(userId, work.get(), site.get()) || written;
+                site.ifPresent(each -> progress.signedIn(caller.user(), caller.originExecution(), page.get().id(), each, filled));
                 site.ifPresent(each -> cards.signedIn(caller.originExecution(), each));
                 work.flatMap(each -> trail.filled(userId, each)).ifPresent(each -> cards.signedIn(caller.originExecution(), each));
             }
@@ -109,7 +111,7 @@ public class McpLoginResults {
     }
 
 
-    /** 비서가 주소를 새로 연다. 앞 로그인과 상관없는 사이트면 그 로그인의 결과를 이 화면에서 읽지 않는다. 던지지 않는다. */
+    /** 비서가 주소를 새로 연다. 값을 넣은 사이트가 아니면 그 값의 결과를 이 화면에서 읽지 않는다. 던지지 않는다. */
     public void opened(McpCaller caller, String url) {
         trace(caller, url, trail::opened);
     }

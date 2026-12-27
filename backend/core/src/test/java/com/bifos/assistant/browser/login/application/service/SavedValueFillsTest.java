@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,6 +81,7 @@ class SavedValueFillsTest {
     private final List<JsonNode> sent = new ArrayList<>();
     private final List<char[]> given = new ArrayList<>();
     private String answer = "{\"status\":\"submitted\"}";
+    private final AtomicBoolean humanHeld = new AtomicBoolean();
 
 
     @BeforeEach
@@ -105,11 +107,11 @@ class SavedValueFillsTest {
     }
 
 
-    private static ValueFillRequest request(String url, String work, Field... fields) {
+    private ValueFillRequest request(String url, String work, Field... fields) {
         List<Map<String, Object>> elements = List.of(Map.of("ref", "e1", "kind", "text", "label", "아이디"),
             Map.of("ref", "e2", "kind", "password", "label", "비밀번호"), Map.of("ref", "e3", "kind", "button", "label", "로그인"));
         PageRead read = new PageRead(PageReadStatus.OK, SITE, "", "", false, elements, false, "주소를 섞은 지문");
-        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null);
+        return new ValueFillRequest(browser(OWNER), work, 11L, new ScreenRead("T1", read, null, url, "D1"), List.of(fields), "e3", null, humanHeld::get);
     }
 
 
@@ -137,6 +139,21 @@ class SavedValueFillsTest {
 
 
     @Test
+    @DisplayName("값을 꺼내는 사이에 로그인 카드가 그 화면에서 사람을 기다리게 됐으면 내지 않고, 시도로 세지 않는다")
+    void stopsWhenCardAppears() {
+        when(saved.open(eq(OWNER), eq(SITE), anySet())).thenAnswer(ignored -> {
+            humanHeld.set(true);
+            return Optional.of(new LoginCredentials("synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8)));
+        });
+
+        assertThat(fill(USERNAME, PASSWORD)).isEqualTo(ValueFillStatus.HUMAN_HELD);
+
+        verifyNoInteractions(service);
+        verify(saved).undoAttempt(OWNER, SITE, WORK, AT);
+    }
+
+
+    @Test
     @DisplayName("이 일을 시킨 대화의 번호를 서비스에 함께 주어, 로그인한 바로 뒤에 받은 파일을 그 대화에서 저장할 수 있다")
     void tellsConversation() {
         fill(USERNAME, PASSWORD);
@@ -151,7 +168,7 @@ class SavedValueFillsTest {
         JsonNode sample = ServiceFixtures.fill();
         ScreenRead screen = ServiceScreens.read("T1", sample.path("page"));
 
-        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null));
+        fills.fill(new ValueFillRequest(browser(OWNER), WORK, 11L, screen, List.of(USERNAME, PASSWORD), "e4", null, () -> false));
 
         assertThat(sent.getFirst()).isEqualTo(sample.path("request"));
     }

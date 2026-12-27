@@ -164,7 +164,7 @@ public class HandoffLoginTurns {
             var next = executions.findById(executionId).filter(execution -> userId.equals(execution.userId()));
             if (origin.isPresent() && next.isPresent()) {
                 // 브리핑 웹 서비스의 읽기 turn 이 띄운 카드면 이어 가는 turn 도 같은 브라우저 범위다
-                works.continued(next.get().treeRootId());
+                works.continued(next.get().treeRootId(), originExecutionId);
                 continuedRoots.continued(userId, origin.get().treeRootId(), next.get().treeRootId());
                 judged = true;
                 turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));

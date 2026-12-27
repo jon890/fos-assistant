@@ -1,11 +1,19 @@
 package com.bifos.assistant.orchestration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.mcp.browser.application.port.EarlierLoginCards;
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
+import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
-import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
-import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.application.service.SavedValueFills;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
@@ -16,13 +24,18 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.port.LoginProgress;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
+import com.bifos.assistant.mcp.browser.application.support.LoginTrail;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,6 +51,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 @BackendIntegrationTest
 @OverrideProperties({"assistant.user-execution.max-running=5", "assistant.delegation.max-running-subtasks=3"})
 class MovedOnLoginFlowTest extends SubtaskTestSupport {
+
+    @Autowired
+    EarlierLoginCards earlierCards;
 
     @Autowired
     BrowserTurnRequests requests;
@@ -56,6 +72,18 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
     @Autowired
     McpBrowserTabTools tabTools;
+
+    @Autowired
+    SavedValueFills fills;
+
+    @Autowired
+    SavedLogins saved;
+
+    @Autowired
+    LoginProgress progress;
+
+    @Autowired
+    BriefingBrowserScope scope;
 
 
     @Test
@@ -99,6 +127,55 @@ class MovedOnLoginFlowTest extends SubtaskTestSupport {
 
         assertThat(unavailable).as("카드 뒤로 메시지가 없으면 지금처럼 이어 갈 수 없다").isEqualTo(HandoffCloseResult.UNAVAILABLE);
         assertThat(outcomeOf(waiting)).isEqualTo("UNAVAILABLE");
+    }
+
+
+    @Test
+    @DisplayName("다른 일이 제공자 창에 저장한 값을 넣고 원래 사이트 주소를 다시 열어 로그인을 확인하면, 그 사이트의 로그인을 기다리던 카드가 닫힌다")
+    void providerLoginClosesWaitingCard() {
+        runningBrowser();
+        UUID waiting = insertLogin(originTurn(), "example.com", "LOGIN-TAB", Instant.now());
+        UUID otherSite = insertLogin(originTurn(), "example.net", "OTHER-TAB", Instant.now());
+        AgentExecution other = originTurn();
+        McpCaller caller = new McpCaller(dad, other, new McpCallContext("root-" + other.id(), "session-" + other.id(), "call_1"));
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget("WORK-TAB", "", "https://www.example.com/my")));
+        McpLoginResults results = new McpLoginResults(fills, saved, progress, tabs, scope, new LoginTrail(), earlierCards);
+
+        results.opened(caller, "https://www.example.com/");
+        results.filled(caller, "https://accounts.example.org/login");
+        results.opened(caller, "https://www.example.com/my");
+        results.report(caller, "signed_in");
+
+        assertThat(outcomeOf(waiting)).isEqualTo("DONE");
+        assertThat(outcomeOf(otherSite)).as("다른 사이트를 기다리는 카드는 그대로다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("제공자 화면에서 로그인됐다고 먼저 알린 뒤 원래 사이트에서 또 알려도 원래 사이트의 카드가 닫히고, 값을 넣기 전에 보지 않은 사이트의 카드는 그대로다")
+    void providerThenSiteClosesWaitingCard() {
+        runningBrowser();
+        UUID waiting = insertLogin(originTurn(), "example.com", "LOGIN-TAB", Instant.now());
+        UUID unseen = insertLogin(originTurn(), "example.net", "OTHER-TAB", Instant.now());
+        AgentExecution other = originTurn();
+        McpCaller caller = new McpCaller(dad, other, new McpCallContext("root-" + other.id(), "session-" + other.id(), "call_1"));
+        BrowserTabControl tabs = mock(BrowserTabControl.class);
+        McpLoginResults results = new McpLoginResults(fills, saved, progress, tabs, scope, new LoginTrail(), earlierCards);
+
+        results.opened(caller, "https://www.example.com/");
+        results.filled(caller, "https://accounts.example.org/login");
+        when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget("WORK-TAB", "", "https://accounts.example.org/done")));
+        results.report(caller, "signed_in");
+        assertThat(outcomeOf(waiting)).as("제공자 화면만으로는 원래 사이트의 카드를 닫지 않는다").isNull();
+
+        when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget("WORK-TAB", "", "https://www.example.net/my")));
+        results.report(caller, "signed_in");
+        assertThat(outcomeOf(unseen)).isNull();
+
+        when(tabs.current(any())).thenReturn(Optional.of(new CdpTarget("WORK-TAB", "", "https://www.example.com/my")));
+        results.report(caller, "signed_in");
+        assertThat(outcomeOf(waiting)).isEqualTo("DONE");
     }
 
 
