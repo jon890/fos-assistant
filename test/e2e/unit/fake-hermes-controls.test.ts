@@ -32,13 +32,9 @@ const SERVICE_CONCEPTS_GUIDE =
   "# 이 서비스의 기능\n\n개념 목록 안내\n- 파일 공간: /files";
 const MEMORY_GUIDE = "# 기억\n\nmemory_remember 안내";
 const MEMORY_BODY = "# 지금 묻는 사람에 대해 아는 것\n\n- Memory 본문";
-/** DB 로 옮긴 절의 선언이다. 제목 줄은 선언의 이름으로 만든다. */
+/** 공통 지침 절의 선언이다. 제목 줄은 선언의 이름으로 만든다. */
 const INSTRUCTION_CATALOG = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/instruction/domain/InstructionCatalog.java",
-  import.meta.url,
-);
-const MEMORY_INSTRUCTIONS = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
   import.meta.url,
 );
 
@@ -69,45 +65,36 @@ test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승
   assert.equal(withoutResponseGuide(instructions), MEMORY_BODY);
 });
 
-test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // SharedInstructions 는 답변 형식, 정리된 결과, 도구 호출, 도구 실패, 승인 카드, 다시 로그인, 연결 카드, 작업 지식, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식(MemoryInstructions), 일정, 딸린 기록 맞추기와 이어서 할 일과 작업 마무리(MemoryInstructions)를 이 순서로 잇는다.
-  // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
-  const parts: [URL, string][] = [
-    [INSTRUCTION_CATALOG, "ANSWER_FORMAT"],
-    [INSTRUCTION_CATALOG, "RESULT_BLOCK"],
-    [INSTRUCTION_CATALOG, "TOOL_CALL"],
-    [INSTRUCTION_CATALOG, "TOOL_FAILURE"],
-    [INSTRUCTION_CATALOG, "APPROVAL_CARD"],
-    [INSTRUCTION_CATALOG, "RELOGIN"],
-    [INSTRUCTION_CATALOG, "CONNECTION_CARD"],
-    [INSTRUCTION_CATALOG, "TASK_KNOWLEDGE"],
-    [INSTRUCTION_CATALOG, "SERVICE_CONCEPTS"],
-    [INSTRUCTION_CATALOG, "SEARCH"],
-    [INSTRUCTION_CATALOG, "VERIFY"],
-    [INSTRUCTION_CATALOG, "REPORTED_PROBLEM"],
-    [INSTRUCTION_CATALOG, "CONNECTED_FACTS"],
-    [MEMORY_INSTRUCTIONS, "SECTION"],
-    [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
-    [INSTRUCTION_CATALOG, "CALENDAR"],
-    [MEMORY_INSTRUCTIONS, "LINKED_RECORDS"],
-    [MEMORY_INSTRUCTIONS, "NEXT_STEP_HABIT"],
-    [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
+test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 선언의 제목과 순서가 같다", () => {
+  // InstructionSectionKey 의 순서다. SharedInstructions 가 이 순서로 잇는다.
+  const names = [
+    "ANSWER_FORMAT",
+    "RESULT_BLOCK",
+    "TOOL_CALL",
+    "TOOL_FAILURE",
+    "APPROVAL_CARD",
+    "RELOGIN",
+    "CONNECTION_CARD",
+    "TASK_KNOWLEDGE",
+    "SERVICE_CONCEPTS",
+    "SEARCH",
+    "VERIFY",
+    "REPORTED_PROBLEM",
+    "CONNECTED_FACTS",
+    "MEMORY",
+    "PERSONAL_KNOWLEDGE",
+    "CALENDAR",
+    "LINKED_RECORDS",
+    "NEXT_STEP_HABIT",
+    "WORK_WRAPUP",
   ];
-  const headers = parts.flatMap(([file, name]) => {
-    if (file === INSTRUCTION_CATALOG) {
-      const declared = new RegExp(
-        `${name} = new InstructionDeclaration\\(\\s*new InstructionId\\([^)]*\\),\\s*"([^"]+)"`,
-      ).exec(readFileSync(file, "utf8"));
-      assert.ok(declared, `${name} 선언을 찾지 못했다`);
-      return [`# ${declared[1]!}`];
-    }
-    const block = new RegExp(`${name} = """([\\s\\S]*?)"""`).exec(
-      readFileSync(file, "utf8"),
-    );
-    assert.ok(block, `${name} 상수를 찾지 못했다`);
-    return [...block[1]!.matchAll(/^\s*(# \S.*)$/gm)].map((match) =>
-      match[1]!.trim(),
-    );
+  const catalog = readFileSync(INSTRUCTION_CATALOG, "utf8");
+  const headers = names.map((name) => {
+    const declared = new RegExp(
+      `${name} = new InstructionDeclaration\\(\\s*new InstructionId\\([^)]*\\),\\s*"([^"]+)"`,
+    ).exec(catalog);
+    assert.ok(declared, `${name} 선언을 찾지 못했다`);
+    return `# ${declared[1]!}`;
   });
 
   assert.deepEqual(headers, [...MODEL_GUIDE_HEADERS]);
