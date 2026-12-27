@@ -9,7 +9,7 @@ import java.util.concurrent.TimeoutException;
  *
  * <p>메시지와 {@link #describe(Throwable)} 에는 종류와 CDP 명령 이름, 오류 번호만 넣는다. 명령 인자, 주소, 화면 글은 넣지 않는다.
  */
-public final class CdpFailure extends IllegalStateException {
+public final class ScreenFailure extends IllegalStateException {
 
     /** 원인 사슬을 따라 내려가는 깊이의 상한이다. */
     private static final int MAX_DEPTH = 10;
@@ -37,12 +37,12 @@ public final class CdpFailure extends IllegalStateException {
     private final String method;
 
 
-    public CdpFailure(Kind kind, String method) {
+    public ScreenFailure(Kind kind, String method) {
         this(kind, method, null, null);
     }
 
 
-    public CdpFailure(Kind kind, String method, String detail, Throwable cause) {
+    public ScreenFailure(Kind kind, String method, String detail, Throwable cause) {
         super(message(kind, method, detail), cause);
         this.kind = kind;
         this.method = method == null ? "" : method;
@@ -61,14 +61,14 @@ public final class CdpFailure extends IllegalStateException {
 
     /** 원인 사슬에 탭 렌더러가 죽은 실패가 있는가. */
     public static boolean crashed(Throwable error) {
-        CdpFailure failure = find(error);
+        ScreenFailure failure = find(error);
         return failure != null && failure.kind == Kind.CRASHED;
     }
 
 
     /** 원인 사슬에 있는 이 실패의 종류다. 없으면 빈 값이다. */
     public static Optional<Kind> kindOf(Throwable error) {
-        return Optional.ofNullable(find(error)).map(CdpFailure::kind);
+        return Optional.ofNullable(find(error)).map(ScreenFailure::kind);
     }
 
 
@@ -77,7 +77,7 @@ public final class CdpFailure extends IllegalStateException {
      * 이름을 {@code cdp=none cause=HttpTimeoutException} 꼴로 쓴다. 예외 메시지는 넣지 않는다.
      */
     public static String describe(Throwable error) {
-        CdpFailure failure = find(error);
+        ScreenFailure failure = find(error);
         if (failure != null) {
             String text = "cdp=" + failure.kind.name().toLowerCase(Locale.ROOT) + (failure.method.isEmpty() ? "" : " method=" + failure.method);
             return failure.getCause() == null ? text : text + " cause=" + failure.getCause().getClass().getSimpleName();
@@ -93,10 +93,10 @@ public final class CdpFailure extends IllegalStateException {
     }
 
 
-    private static CdpFailure find(Throwable error) {
+    private static ScreenFailure find(Throwable error) {
         Throwable current = error;
         for (int depth = 0; current != null && depth < MAX_DEPTH; depth++) {
-            if (current instanceof CdpFailure failure) {
+            if (current instanceof ScreenFailure failure) {
                 return failure;
             }
             current = current.getCause();

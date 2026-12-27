@@ -40,7 +40,7 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.mcp.application.dto.LoginCardResult;
 import java.util.List;
 import java.util.Map;
@@ -96,7 +96,7 @@ class ServiceConnectsTest {
         when(executions.findById(31L)).thenReturn(Optional.of(origin));
         when(owners.owner(eq(OWNER), anyString())).thenReturn(Optional.empty());
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of());
-        when(tabs.navigate(browser(7L, "turn:30"), URL, true)).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
+        when(tabs.navigate(browser(7L, "turn:30"), URL, true)).thenReturn(Optional.of(new BrowserWindow("T1", "", URL)));
         when(transactions.execute(any())).thenAnswer(call -> ((TransactionCallback<Object>)call.getArgument(0)).doInTransaction(
             mock(TransactionStatus.class)));
     }
@@ -365,7 +365,7 @@ class ServiceConnectsTest {
         when(origin.subtaskId()).thenReturn(6L);
         when(actions.findOpenHandoffsOfTool(7L, ControlPlaneActions.CONNECTOR_ID, ControlPlaneActions.SERVICE_CONNECT)).thenReturn(List.of(open));
         when(pages.settle(any(), eq("T1"))).thenReturn(Optional.of(new LoginPage("https://timetreeapp.com/", "timetreeapp.com")));
-        when(tabs.navigate(any(), eq(URL), eq(true))).thenReturn(Optional.of(new CdpTarget("T1", "", URL)));
+        when(tabs.navigate(any(), eq(URL), eq(true))).thenReturn(Optional.of(new BrowserWindow("T1", "", URL)));
 
         assertThat(connects.connect(OWNER, 31L, URL, true, NO_CODE)).doesNotContainKey("reused");
         verify(tabs).navigate(any(), eq(URL), eq(true));
