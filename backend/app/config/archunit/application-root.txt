@@ -923,7 +923,6 @@ EvalStartup
 EvaluationMemories
 HeldChecks
 HeldIdentities
-LegacyEvalConversations
 LoginBoundary
 McpWorkTools
 ReadyContinuations
