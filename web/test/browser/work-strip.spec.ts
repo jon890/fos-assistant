@@ -138,6 +138,10 @@ async function routeTasks(
   );
 }
 
+/** 띠가 뜨기를 기다린다. 띠는 0.4초 뒤에 뜨는데 기본 대기는 갈수록 드물게 다시 봐 0.8초에 알아챈다. */
+const stripShown = (strip: Locator) =>
+  expect.poll(() => strip.isVisible(), { intervals: [20] }).toBe(true);
+
 test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 기록이라도 그 카드로 간다 @both", async ({
   page,
 }) => {
@@ -160,7 +164,7 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
       '[data-testid="task-card"][data-task-key="work:1"]',
     );
     await expect(card).toHaveCount(1);
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await expect(strip).toHaveAttribute(
       "aria-label",
       "구매 준비, 판매처 옵션 목록을 읽는 중, 4분째, 카드로 가기",
@@ -204,7 +208,7 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
     await page
       .getByRole("textbox", { name: "메시지" })
       .fill("한 줄\n두 줄\n세 줄\n네 줄\n다섯 줄");
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await page.getByRole("textbox", { name: "메시지" }).fill("");
   });
 
@@ -214,7 +218,7 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
 
     await expect(page.locator('[data-message-id="80"]')).toBeVisible();
     const strip = page.getByTestId("work-strip");
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await expect(strip).toContainText("영화 예매");
     // 맡긴 답(10번)을 받지 않아 카드는 어디에도 그려지지 않는다(DECISION18).
     await expect(page.getByTestId("task-card")).toHaveCount(0);
@@ -239,7 +243,7 @@ test("화면 밖의 진행 중 카드는 띠 한 줄로 알리고 누르면 앞 
     await page.goto(`/chat/${conversationId}`);
 
     const strip = page.getByTestId("work-strip");
-    await expect(strip).toBeVisible();
+    await stripShown(strip);
     await expect(strip).toHaveAttribute("data-needs-action", "true");
     await expect(strip).toHaveAttribute("data-task-key", "work:2");
     await expect(strip).toHaveAttribute(

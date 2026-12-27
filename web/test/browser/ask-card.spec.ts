@@ -219,7 +219,7 @@ test("질문 카드에서 고르거나 직접 입력해 답하고 답한 카드�
       "식당 이름: 행복담\n먹은 메뉴: 국밥, 만두",
     );
     // 답이 온 뒤 지난 카드에도 고른 답이 남고 누를 수 없다.
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+    await soon(() => page.getByTestId("assistant-message").count()).toBe(2);
     await expect(summary).toHaveCount(0);
     await expectFolded(card, "행복담 / 국밥, 만두");
     await expectAnswerEnded(page);
@@ -234,7 +234,7 @@ test("질문 카드에서 고르거나 직접 입력해 답하고 답한 카드�
 
     // 보내는 글은 지금 형식이고 이모지가 없다.
     await expect(lastSent(page)).toHaveText("점심: 비빔밥");
-    await expect(page.getByTestId("assistant-message")).toHaveCount(4);
+    await soon(() => page.getByTestId("assistant-message").count()).toBe(4);
     await expect(answered).toHaveAttribute("data-state", "answered");
     const answeredLine = answered.getByTestId("ask-answered");
     await expect(answeredLine).toContainText("비빔밥");
@@ -284,7 +284,7 @@ test("질문 카드에서 고르거나 직접 입력해 답하고 답한 카드�
       page.getByTestId("user-message").last().locator("p"),
     ).toHaveText("출발: 저녁에");
     await expect(card).toHaveAttribute("data-state", "answered");
-    await expect(page.getByTestId("assistant-message")).toHaveCount(6);
+    await soon(() => page.getByTestId("assistant-message").count()).toBe(6);
     await expectAnswerEnded(page);
   });
 
