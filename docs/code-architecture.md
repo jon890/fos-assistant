@@ -266,6 +266,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 본인 정보(이름, 생년월일, 휴대폰 번호 등) | 같은 표의 `SIMPLE_AUTH` 줄에 사람마다 한 벌을 주인의 데이터 key 로 감싼 암호문 하나로 둔다. 사람이 연 대화의 본인 확인 화면에만 넣고, 프로필은 이름과 휴대폰 뒤 네 자리, 앱 이름만 보인다. 주민등록번호 뒷자리는 저장하지 않는다([서비스 연결 설계](features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장") |
 | 저장한 계좌(번호, 은행, 예금주, 별명) | 같은 표의 `BANK_ACCOUNT` 줄에 사람마다 한 줄을 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 목록은 뒤 네 자리까지만 보이고, 번호 전체는 주인이 보기를 누를 때만 준다([저장한 계좌 설계](features/memory/account-numbers/design.md)) |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
+| 로컬 평가 결과를 올리는 인증값 | 서버 비밀값 `server_secret` 의 `eval_import:` 줄. 그룹마다 하나이고 관리자가 넣는다. 결과를 더하는 일만 할 수 있다. 로컬은 환경 변수로만 읽는다([평가 서비스 설계](features/admin/admin-eval-service/design.md) 의 「로컬 결과 모으기」) |
 | 단추 연결 서명 비밀 | 서버 비밀값 `server_secret` 의 `connector_oauth_signing`. 처음 쓸 때 Control Plane 이 만든다(같은 「서버 비밀값 줄」) |
 
 데이터베이스에는 어떤 비밀값도 원문으로 넣지 않는다.
