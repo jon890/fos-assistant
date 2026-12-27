@@ -247,7 +247,10 @@ export const pageList = ({
     const row = { ref: "e" + seen, kind, label };
     if (kind === "input")
       row.input_type = cut(
-        (el.getAttribute("type") || "text").toLowerCase(),
+        parts.altered(
+          el.getAttribute("type") || "",
+          (el.getAttribute("type") || "text").toLowerCase(),
+        ),
         20,
       );
     if (dom.get(el, "disabled")) row.disabled = true;

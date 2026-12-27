@@ -6,6 +6,7 @@ import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
 import com.bifos.assistant.chat.modelchoice.application.ModelCategoryAvailability;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.FollowedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
@@ -49,9 +50,42 @@ public class FollowedModelTiers {
         if (conversation != null && pins.find(conversation.id()).isPresent()) {
             return Optional.of(modelTiers.resolveShared(user, conversation, agent, tier));
         }
-        return choice(executionId, tier).map(followed -> followed.category() == null
-            ? modelTiers.resolveShared(user, conversation, agent, tier)
-            : modelTiers.resolveFollowed(user, agent, followed));
+        return choice(executionId, tier).map(followed -> resolveIn(user, conversation, agent, followed));
+    }
+
+
+    /**
+     * 받을 때 정한 계정에서 그 단계로 돌 값이다. 그 구독을 더 쓸 수 없으면 공용으로 바꾸지 않고 {@link ModelTierService#resolveFollowed} 의 오류로 멈춘다.
+     *
+     * @param tier 맡기며 고른 단계이거나 지금 규칙으로 정한 단계. 고른 적이 없으면 null
+     * @param picked 맡기며 고른 단계다. 그 단계가 비었으면 다른 단계로 바꾸지 않고 {@code MODEL_NOT_CONFIGURED} 로 거절한다
+     */
+    @Transactional(readOnly = true)
+    public ResolvedModelTier resolveAccepted(
+        CurrentUser user, Conversation conversation, Agent agent, AcceptedAccount accepted, ModelTier tier, boolean picked) {
+        if (conversation != null && pins.find(conversation.id()).isPresent()) {
+            return modelTiers.resolveShared(user, conversation, agent, tier);
+        }
+        CategoryChoice choice = new CategoryChoice(accepted.category(), tier);
+        if (picked) {
+            delegatedTiers.requireFilled(user, choice);
+        }
+        return resolveIn(user, conversation, agent, choice);
+    }
+
+
+    /**
+     * 받은 계획의 단계 하나가 쓸 계정이다. 공개 에이전트처럼 개인 구독을 처음부터 쓸 수 없는 에이전트가 맡은 단계만 공용이다. 비서가 개인 구독으로 돌며 그런 에이전트에게 맡긴 일과 같다.
+     */
+    public AcceptedAccount accountOfStep(CurrentUser user, Agent agent, AcceptedAccount accepted) {
+        return availability.ownedPrivately(user, agent) ? accepted : new AcceptedAccount(null);
+    }
+
+
+    private ResolvedModelTier resolveIn(CurrentUser user, Conversation conversation, Agent agent, CategoryChoice choice) {
+        return choice.category() == null
+            ? modelTiers.resolveShared(user, conversation, agent, choice.tier())
+            : modelTiers.resolveFollowed(user, agent, choice);
     }
 
 

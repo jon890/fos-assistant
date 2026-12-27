@@ -2,7 +2,7 @@ package com.bifos.assistant.user.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
 import com.bifos.assistant.notification.infra.repository.PushDeviceRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;

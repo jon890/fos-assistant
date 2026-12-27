@@ -5,7 +5,7 @@ import com.bifos.assistant.memory.application.port.ConversationRefs;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
-import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.HashMap;
 import java.util.List;

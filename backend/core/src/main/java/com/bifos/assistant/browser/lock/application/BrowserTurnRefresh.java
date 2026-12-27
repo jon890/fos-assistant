@@ -105,7 +105,10 @@ final class BrowserTurnRefresh {
                 // 이어 갈 실행을 기다리는 표시가 있으면 그 표시의 시간으로 센다. 앞 답이 3분 넘게 돌아도 끝난 뒤부터 센다
                 return;
             }
-            if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
+            if (state == HolderState.HOLDING) {
+                // 카드의 사람 차지는 끝났어도 함께 띄운 질문이 열려 있다. 이어 갈 실행을 잠깐 기다리는 자리로 두면 답하기 전에 놓는다
+                line.holdForAnswer(now);
+            } else if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
                 log.info("browser turn resume seat lapsed");
                 line.holder = null;
             } else if (state == HolderState.GONE || state == HolderState.PARKED || state == HolderState.IDLE) {
@@ -118,10 +121,7 @@ final class BrowserTurnRefresh {
             return;
         }
         switch (state) {
-            case HOLDING -> {
-                line.reserveHolder(BrowserSeatCause.PENDING);
-                line.reservedSince.putIfAbsent(holder.key, now);
-            }
+            case HOLDING -> line.holdForAnswer(now);
             case GONE, PARKED, IDLE -> line.holder = null;
             case HANDED -> line.reserveHolder(BrowserSeatCause.HANDED);
             case ACTIVE -> {

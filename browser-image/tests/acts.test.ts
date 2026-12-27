@@ -23,6 +23,7 @@ import {
 } from "../service/page-read.ts";
 import type { OpenDialogs } from "../service/dialogs.ts";
 import { DeadlineExceeded } from "../service/operations.ts";
+import { FilledValues } from "../service/filled-values.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import { readScreen } from "../service/screenshot.ts";
 import { allowSite } from "../service/sites.ts";
@@ -119,6 +120,36 @@ test("Control Plane 과 공유하는 견본에서 읽기 식의 원값이 같은
       each.rows,
       each.name,
     );
+  }
+});
+
+test("주소와 이름에 넣은 값이 보이는 화면도 가려서 읽고 이어서 누르며, 그 사이 이름이 바뀌었으면 누르지 않는다", async () => {
+  const filled = new FilledValues();
+  filled.note("acts-pw-1");
+  for (const [renamed, done] of [
+    [false, 1],
+    [true, 0],
+  ] as const) {
+    const screen = fakeScreen([
+      { ref: "e1", kind: "button", label: "acts-pw-1 지우기" },
+    ]);
+    screen.page.url = "https://shop.example.org/form?pw=acts-pw-1";
+    const read = filled.mask(structuredClone(screen.page));
+    assert.ok(!JSON.stringify(read).includes("acts-pw-1"));
+    const act = {
+      ...request([
+        {
+          action: "click",
+          target: target("e1", "button", String(read.elements[0].label)),
+        },
+      ]),
+      documentUrl: read.url,
+    };
+    if (renamed) screen.page.elements[0].label = "다른 단추";
+    const acted = run(screen.driver, filled.restore(act));
+    if (renamed) await assert.rejects(acted, { code: "page_changed" });
+    else assert.equal((await acted).done, done);
+    assert.equal(screen.calls.length, done);
   }
 });
 
