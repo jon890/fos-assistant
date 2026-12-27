@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -93,7 +92,6 @@ class EvalObservationTest {
             "http://agent-runtime.test/p/eval-observe-" + suffix,
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             user.id()));
         conversation = conversations.save(Conversation.startedBy(user.id(), "평가 관찰", assistant.id(), NOW));
         root = executions.save(AgentExecution.builder()

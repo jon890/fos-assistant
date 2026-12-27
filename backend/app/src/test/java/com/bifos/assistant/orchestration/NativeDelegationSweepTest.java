@@ -3,7 +3,6 @@ package com.bifos.assistant.orchestration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -252,7 +251,7 @@ class NativeDelegationSweepTest {
             AppUser dad = users.save(AppUser.of(EMAIL, "아빠", 1L, UserRole.MEMBER));
             Agent chief = agents.save(Agent.of(
                 PROFILE, "비서", PROFILE, "http://agent-runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+                CredentialScope.SHARED_HOUSEHOLD, dad.id()));
             Conversation conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", chief.id(), now.minusSeconds(86_400)));
             return new Fixture(dad, chief, conversation, executions, now);
         }

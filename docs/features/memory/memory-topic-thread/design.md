@@ -53,7 +53,7 @@
 
 ### 주제 문서 범위 넓히기(PR1)
 
-- `MemoryTopics.personal` 과 그 질의 꼴 `MemoryQueries.activePersonalTopics` 가 "`knowledge` 의 `DOCUMENT`" 대신 "`task-knowledge` 밖의 개인 `DOCUMENT`" 를 받는다. 화면에서 쓴 문서와 가져온 문서(`source_type=brain`)가 여기 든다. 그룹 문서는 들지 않는다(스펙 DECISION12)
+- `MemoryTopics.personal` 과 그 질의 꼴 `MemoryQueries.activePersonalTopics` 가 "`knowledge` 의 `DOCUMENT`" 대신 "`task-knowledge` 밖의 개인 `DOCUMENT`" 를 받는다. 화면에서 쓴 문서와 가져온 문서(`source_type=brain`)가 여기 든다(스펙 DECISION12)
 - 그래서 따라 넓어지는 것: 요약 구역 후보, 비슷한 주제 막기의 후보, `knowledge_write` 의 `memory_id` 고치기와 `replaces`, `knowledge_archive`, `memory_read` 의 "가리키는 문서" 풀이, 하루 정리의 대상. 같은 질의를 쓰는 정비 작업(`MemoryMaintenanceJob` 의 보관과 중복 정리)과 사용자 프로필 처음 나누기(`UserProfileSeeding.candidates`)의 후보도 넓어진다. 의도한 것이다. 정비 작업의 보관은 사람이 부정 단추를 누른 문서만 보고, 프로필 나누기는 넓힌 문서도 사용자 사정의 근거라서다. 두 경로의 테스트에 넓힌 문서 한 건씩을 더한다
 - 같은 범위를 쓰는 곳 셋을 함께 넓힌다. 하나라도 빠지면 넓힌 문서가 한쪽에서만 주제 문서가 된다
   - `Memory.requireSummary` 는 지금 `knowledge` 의 `DOCUMENT` 만 요약을 받는다. 넓힌 범위의 개인 `DOCUMENT` 도 받게 한다. 빠지면 `knowledge_write(collection=health, summary=...)` 가 저장 전에 예외로 끝난다
@@ -145,7 +145,7 @@ PR2 는 하루 정리 실행의 지시(영역을 넘는 합치기, 깨진 연결
 | --- | --- | --- |
 | 실행이 받는 영역(`AgentMemoryAccessTest`) | 주인과 공개 범위가 다른 어느 에이전트든 요청자의 모든 영역을 신원까지 목록, 읽기, 검색으로 읽는다. 다른 사람의 기억은 어느 길로도 읽지 못한다. 하루 정리가 같은 집합을 쓴다 | 1 |
 | 조립 | 요약과 색인 줄의 영역 key, 받는 영역 목록 줄 | 1 |
-| `knowledge_write`, `memory_remember` | 고른 영역에 저장하고 받지 않는 영역은 거절한다. 넓힌 문서가 요약을 받고 목록에서 `kind=TOPIC`, `entryType=DOCUMENT` 로 나온다. 다른 영역에 같은 key 가 있으면 새 문서를 거절하고, 화면과 도구가 동시에 같은 key 를 만들어도 하나만 남는다. 화면 문서와 가져온 문서를 `memory_id` 로 고치고 같은 영역 안에서 합친다. 그룹 문서는 고치지 못한다 | 1 |
+| `knowledge_write`, `memory_remember` | 고른 영역에 저장하고 받지 않는 영역은 거절한다. 넓힌 문서가 요약을 받고 목록에서 `kind=TOPIC`, `entryType=DOCUMENT` 로 나온다. 다른 영역에 같은 key 가 있으면 새 문서를 거절하고, 화면과 도구가 동시에 같은 key 를 만들어도 하나만 남는다. 화면 문서와 가져온 문서를 `memory_id` 로 고치고 같은 영역 안에서 합친다 | 1 |
 | `MemoryMerges` | 영역을 넘는 합치기, key 넘겨받기와 다른 영역의 같은 key, 배포 전부터 같은 key 를 쓰는 두 문서 가운데 하나만 합칠 때 확정이 그 key 를 바꾸지 않고 `replacedKeys` 에도 넣지 않음, 되돌리기 동안 옛 key 풀이, 확정 때 연결 고치기, 받지 않는 영역 거절 | 2 |
 | 하루 정리 | 출처 없는 쓰기 거절, 하루 상한, 쓰기 범위 제한을 받고 조립이 그 영역 집합으로 돈다, 영역 집합이 빈 줄은 쓰기를 모두 거절한다, 사용자마다 신원까지 보는 한 실행, 열 때 남긴 영역 집합만 마무리에서 지우기, 모델이 고른 영역에 새 문서(집합 밖과 빈 값은 거절), 집합 안 여러 영역의 출처, 하루 셈, 마무리의 제안 지우기, 깨진 연결 재료와 그 고치기만 받기 | 2 |
 | 화면 | 영역 고르기, 종류와 검색, 문서 수, 빈 영역 선택 유지, 주소 쿼리, 옛 연결과 카드 펼침. 데스크톱과 모바일 브라우저에서 확인한다 | 3 |

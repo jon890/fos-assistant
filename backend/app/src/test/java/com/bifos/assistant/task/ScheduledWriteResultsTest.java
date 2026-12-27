@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -148,7 +147,7 @@ class ScheduledWriteResultsTest {
         when(connector.readCatalog()).thenReturn(List.of(MANIFEST));
         owner = users.save(AppUser.of("scheduled-results@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("results-" + UUID.randomUUID(), "비서", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         ConnectorConnection connection = ConnectorConnection.pending(owner.id(), DEMO, NOW);
         connection.ready(NOW);
         ConnectorBinding binding = ConnectorBinding.pending(agent, connections.save(connection), "demo_mail", NOW);

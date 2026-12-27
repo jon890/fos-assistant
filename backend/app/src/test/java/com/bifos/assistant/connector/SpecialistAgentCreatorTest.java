@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -177,7 +176,6 @@ class SpecialistAgentCreatorTest {
         assertThat(stored.name()).isEqualTo("셸 메모 담당");
         assertThat(stored.description()).isEqualTo("셸 메모 일을 맡아요");
         assertThat(stored.icon()).isEqualTo("🤖");
-        assertThat(stored.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(stored.ownerUserId()).isEqualTo(owner.id());
         assertThat(bindingsOf(stored)).hasSize(1);
         verify(dashboard).putSoul(
@@ -313,7 +311,6 @@ class SpecialistAgentCreatorTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
     }
 

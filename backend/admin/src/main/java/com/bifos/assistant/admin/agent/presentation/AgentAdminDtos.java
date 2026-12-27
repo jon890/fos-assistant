@@ -1,7 +1,6 @@
 package com.bifos.assistant.admin.agent.presentation;
 
 import com.bifos.assistant.agent.application.dto.ManagedAgent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import jakarta.validation.constraints.NotBlank;
@@ -22,12 +21,11 @@ public final class AgentAdminDtos {
         @NotBlank String apiBaseUrl,
         @NotNull CostMode costMode,
         @NotNull CredentialScope credentialScope,
-        @NotNull AgentVisibility visibility,
-        String ownerEmail) {
+        @NotBlank String ownerEmail) {
     }
 
     /**
-     * 에이전트의 접근 범위와 Hermes 주소를 고치는 요청이다.
+     * 에이전트의 사용 여부와 Hermes 주소를 고치는 요청이다.
      *
      * @param apiBaseUrl 새 Hermes API 주소. 비어 있으면 지금 값을 그대로 둔다. 다른 것만 고치는 요청이
      * 주소를 지우면 안 되기 때문이다
@@ -35,7 +33,6 @@ public final class AgentAdminDtos {
      */
     public record UpdateAgentRequest(
         @NotNull Boolean enabled,
-        @NotNull AgentVisibility visibility,
         String apiBaseUrl,
         String runtime) {
     }
@@ -45,7 +42,7 @@ public final class AgentAdminDtos {
      *
      * <p>그룹 모델 설정은 별도 관리자 경로에서 다룬다(ADR-20261101 / model-setting).
      *
-     * @param description 한 줄 소개. 관리자 영역 상세가 남의 비공개 에이전트의 소개를 이 값으로 그린다. 없으면 null
+     * @param description 한 줄 소개. 관리자 영역 상세가 남의 에이전트의 소개를 이 값으로 그린다. 없으면 null
      * @param icon 아이콘. 없으면 null
      * @param color 색 이름. 없으면 null
      * @param runtime 이 에이전트의 새 실행이 도는 런타임. 관리자 전용 값이라 사용자 응답에는 넣지 않는다
@@ -62,7 +59,6 @@ public final class AgentAdminDtos {
         String apiBaseUrl,
         String costMode,
         String credentialScope,
-        String visibility,
         Long ownerUserId,
         boolean enabled,
         String description,
@@ -81,7 +77,6 @@ public final class AgentAdminDtos {
                 agent.apiBaseUrl(),
                 agent.costMode(),
                 agent.credentialScope(),
-                agent.visibility(),
                 agent.ownerUserId(),
                 agent.enabled(),
                 agent.description(),

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -462,7 +461,7 @@ class ConnectorScheduledTasksTest {
         CurrentUser current = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         String code = "rt-" + UUID.randomUUID().toString().substring(0, 8);
         Agent agent = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, saved.id()));
+            CredentialScope.SHARED_HOUSEHOLD, saved.id()));
         primaries.make(current, agent);
         return current;
     }

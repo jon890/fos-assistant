@@ -17,10 +17,8 @@ AgentPurgeWriter
 AgentPurger
 AgentRegistrationService
 AgentRunner
-AgentRunningExecutionLookup
 AgentRuntimeSetting
 AgentRuntimes
-AgentSandboxRelocation
 AgentSandboxSweep
 AgentService
 AgentTokenService
@@ -86,7 +84,6 @@ BrowserHandoffCards
 BrowserHtmlRead
 BrowserHumanCharge
 BrowserHumanStops
-BrowserImageVersions
 BrowserLeftTabs
 BrowserLoginDriver
 BrowserLoginHold

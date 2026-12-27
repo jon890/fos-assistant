@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -87,7 +87,7 @@ class BrowserTabControlTest {
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
     private final UserBrowserService browsers = mock(UserBrowserService.class);
     private final UserBrowserRevival revival = mock(UserBrowserRevival.class);
-    private final BrowserRuntime runtime = mock(BrowserRuntime.class);
+    private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserOwnership holds = mock(BrowserOwnership.class);
     private final BrowserLoginHold loginHold = new BrowserLoginHold();
     private final BrowserStartupCookies startupCookies = mock(BrowserStartupCookies.class);
@@ -114,7 +114,7 @@ class BrowserTabControlTest {
         otherCdp.pages.add(new BrowserWindow("B1", "남의 은행", "https://bank.example.com/"));
         when(revival.ensureUsable(OWNER, BrowserUse.AUTOMATION)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
         agentTabs = new BrowserAgentTabs();
-        control = new BrowserTabControl(repository, browsers, runtime, routed(), agentTabs,
+        control = new BrowserTabControl(repository, browsers, host, routed(), agentTabs,
             keptTabs(), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(screens), revival,
             screens, key -> conversation.get());
     }
@@ -639,7 +639,7 @@ class BrowserTabControlTest {
         browser.markRunning(ref, NOW);
         ReflectionTestUtils.setField(browser, "id", browserId);
         when(repository.findByUserId(userId)).thenReturn(Optional.of(browser));
-        when(runtime.locate(ref)).thenReturn(true);
+        when(host.locate(ref)).thenReturn(true);
     }
 
 
