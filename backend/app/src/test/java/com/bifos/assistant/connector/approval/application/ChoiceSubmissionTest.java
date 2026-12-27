@@ -2699,7 +2699,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         String reply = flows.report(user.id(), conversationId(), caller.id(), expired(), PaymentReports.read(true, List.of(), true, true));
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
-        assertThat(reply).contains("서버가 같은 승인으로 이어서 다시 결제하게 한다", "답을 기다리지 않으면서 다시 결제할지 묻거나 말해 달라고 적지 않는다", "ask_user 로 묻고 답을 기다린다");
+        assertThat(reply).contains("서버가 같은 승인으로 이어서 다시 결제하게 한다", "금액이 오르면 사용자에게 다시 확인받는다",
+            "답을 기다리지 않으면서 다시 결제할지 묻거나 말해 달라고 적지 않는다", "ask_user 로 묻고 답을 기다린다");
     }
 
 
