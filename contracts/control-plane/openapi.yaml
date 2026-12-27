@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 59.0.0
+  version: 59.0.1
   description: |
+    59.0.1 은 계약 파일을 영역 폴더와 도메인 파일로 나눈다. 경로와 스키마, 설명은 그대로다.
     59.0.0 은 구매 후보의 `priceKrw`가 선택 칸이 된다. 자리를 골라야 금액이 나오는 예매 회차면 생략하고, 화면에서 묶을 이름 `slotGroup`과 단추 글 `slotLabel`을 함께 보낸다. 금액이 있는 예매 회차에도 두 칸이 올 수 있다. 결제 넘기기 `HandoffView`에 승인한 상품 이름과 회차 `showtime`을 더한다. 결제를 보낸 뒤의 넘기기에만 있다.
     58.6.0 은 저장한 계좌 카드의 종류 `AccountCardKind` 에 말만 한 번호를 저장할지 묻는 `ASK_SAVE` 를 더한다. 부탁한 일이 끝난 뒤에만 목록에 나오고, `confirm` 은 본문 없이 저장하며, `number` 는 이 카드의 번호도 준다
     58.5.0 은 대화에 뜬 저장한 계좌 카드의 `GET /api/v1/chat/conversations/{conversationId}/account-cards` 와 `POST .../{cardId}/confirm`, `POST .../{cardId}/close`, 답을 기다리는 새 번호 전체를 주는 `POST .../{cardId}/number` 를 더한다. 번호를 주는 경로 밖의 응답에는 뒤 네 자리만 있다

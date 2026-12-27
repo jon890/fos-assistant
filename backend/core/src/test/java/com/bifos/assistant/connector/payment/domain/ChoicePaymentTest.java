@@ -56,6 +56,21 @@ class ChoicePaymentTest {
 
 
     @Test
+    @DisplayName("앞 시도마다 결제되지 않은 것을 확인한 기록이 있고 이번 결제가 마지막 시도의 것일 때만 앞 시도가 결제되지 않았다고 본다")
+    void earlierAttempts() {
+        var once = submitted().withPhase(PaymentPhase.REOPENING);
+        var next = once.choice().current();
+        assertThat(once.unpaid(true).choice().earlier(true)).as("한 번 제출").isNull();
+        assertThat(once.unpaid(true).sendingAgain(next).choice().earlier(true)).isEqualTo(PaymentSettlement.Earlier.UNPAID);
+        assertThat(once.unpaid(true).sendingAgain(next).choice().earlier(false)).isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+        assertThat(once.sendingAgain(next).choice().earlier(true)).as("확인한 기록이 없음").isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+        assertThat(once.unpaid(true).unpaid(false).sendingAgain(next).choice().earlier(true)).as("기록을 지움").isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+        var third = once.unpaid(true).choice().append(next).append(next);
+        assertThat(third.earlier(true)).as("둘째 시도의 결과를 모름").isEqualTo(PaymentSettlement.Earlier.UNKNOWN);
+    }
+
+
+    @Test
     @DisplayName("사람이 화면에서 결제하는 주문서처럼 제출을 기록하지 않는 결제는 횟수를 적지 않는다")
     void submitCountUnrecorded() {
         assertThat(PaymentFlow.orderSheet(new PaymentFlow.Scope(1L, 2L), NOW, null).submitCountFact()).isEmpty();

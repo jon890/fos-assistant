@@ -39,7 +39,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -219,7 +219,7 @@ class BriefingBrowserToolsTest {
         conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, agent.id(), NOW));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-        cdp.pages.add(new CdpTarget("TAB1", "새 탭", "about:blank"));
+        cdp.pages.add(new BrowserWindow("TAB1", "새 탭", "about:blank"));
         cdp.pageRead = CALENDAR;
         judgeRuns.answer(NOT_LOGIN);
         briefings.ensure(dad.id()).orElseThrow();
