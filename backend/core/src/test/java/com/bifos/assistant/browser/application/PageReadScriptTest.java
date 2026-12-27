@@ -37,6 +37,27 @@ class PageReadScriptTest {
 
 
     @Test
+    @DisplayName("읽기 번호와 이미 준 링크의 표시처럼 아직 쓰지 않는 칸이 와도 없을 때와 똑같이 읽고 모델에 주지 않는다")
+    void readsSameWithReadNumberAndSeenLinks() {
+        String answer = """
+            {"url":"https://example.com/","text":"가게 1","text_truncated":true,"text_next":"0a1b2c3d-19990",%s
+            "payment_screen":false,"authentication_required":false,"elements":[
+            {"ref":"e1","kind":"link","label":"가게 1","href":"https://example.com/1"%s}]}
+            """;
+        JsonNode before = JSON.readTree(answer.formatted("", ""));
+        JsonNode now = JSON.readTree(answer.formatted("""
+            "text_id":"0a1b2c3d","text_added":[{"before":"","text":"가게 2","after":""}],"text_gone":["가게 0"],"text_whole":{"reason":"changed"},
+            """, ",\"seen\":true"));
+
+        PageRead read = PageReadScript.parseValue(now, "example.com", url -> true);
+
+        assertThat(read).isEqualTo(PageReadScript.parseValue(before, "example.com", url -> true));
+        assertThat(read.modelElements().getFirst()).containsEntry("label", "가게 1").doesNotContainKey("seen");
+        assertThat(PageReadScript.rest(now)).isEqualTo(PageReadScript.rest(before));
+    }
+
+
+    @Test
     @DisplayName("허용한 글 칸만 공개하고 민감한 형식은 글의 일부만 가린다")
     void publishesOnlyAllowedFieldValues() {
         PageRead read = PageReadScript.parseValue(JSON.readTree("""
