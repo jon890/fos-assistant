@@ -389,7 +389,8 @@ public final class PaymentOrderMatch {
     }
 
 
-    static String normalize(String value) {
+    /** 글자와 숫자만 소문자로 남긴다. 띄어쓰기와 기호가 달라도 같은 글로 본다. */
+    public static String normalize(String value) {
         if (value == null) {
             return "";
         }

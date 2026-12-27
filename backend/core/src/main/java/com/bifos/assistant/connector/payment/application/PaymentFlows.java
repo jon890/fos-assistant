@@ -146,6 +146,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         + "모든 줄을 한 번 더 보고한다. 목록에 날짜만 보이면 그 주문의 상세에서 시각을 찾아본다. 그래도 보이지 않으면 시각을 지어내지 말고 orderedOn 만 넣어 그대로 다시 보고한다. 결제 단추와 주문 단추는 누르지 않는다.";
     static final String REPORT_NOT_RULED_OUT = "처음 보고에 이번 결제일 수 있는 주문이 있어 결제가 없다고 정하지 않았다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_TOLD_OTHER = "찾은 줄이 사용자가 다른 주문이라고 고른 주문인지 가릴 수 없어 완료로 닫지 않았다. 사용자에게 주문 내역을 확인해 달라고 알린다.";
+    static final String REPORT_TOLD_NONE = "사용자가 다른 주문이라고 고른 주문이 있어 이번 결제가 없다고 정하지 않았다. 결제되지 않았다고 전하지 않는다.";
     static final String REPORT_MAYBE_PAID = "결제를 보내기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄, 또는 금액이 달라도 시간대 표시가 없어 앞선 주문이라고 정할 수 없는 같은 상품의 줄이 있어 "
         + "이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
     /** 이 실행이 끝나면 서버가 같은 승인으로 이어 간다. 알리지 않으면 비서가 일이 멈춘 줄 알고, 답을 받지 않을 질문을 보고에 적는다. */
@@ -1114,7 +1115,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             boolean found = result == PaymentOrderMatch.Result.FOUND || result == PaymentOrderMatch.Result.PAYMENT_FOUND;
             boolean maybeTold = target.told() != null && found && !target.told().apartFrom(verdict.line(target.report()), locked.flow().choice().current().sentAt());
-            if (maybeTold || target.told() != null && result == PaymentOrderMatch.Result.NONE) {
+            boolean toldNone = target.told() != null && result == PaymentOrderMatch.Result.NONE;
+            if (maybeTold || toldNone) {
                 // 사용자가 잘못 골랐으면 그 주문이 이번 결제다. 그 줄이 보이지 않아도 없다고 보고 다시 결제하는 길로 가지 않는다
                 result = PaymentOrderMatch.Result.AMBIGUOUS;
             }
@@ -1144,6 +1146,9 @@ public class PaymentFlows implements PaymentFlowHooks {
             }
             if (maybeTold) {
                 return text + "\n" + REPORT_TOLD_OTHER;
+            }
+            if (toldNone) {
+                return text + "\n" + REPORT_TOLD_NONE;
             }
             if (notRuledOut) {
                 return text + "\n" + REPORT_NOT_RULED_OUT;

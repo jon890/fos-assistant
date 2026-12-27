@@ -4,6 +4,7 @@ import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.AskedOrder;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
@@ -118,7 +119,7 @@ public class OrderDoubts {
 
         /** 번호를 글자와 숫자만 남긴 꼴이다. 목록과 상세가 같은 번호를 하이픈이나 대소문자만 다르게 보일 수 있다. */
         private static String plain(String number) {
-            String letters = number.replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase(Locale.ROOT);
+            String letters = PaymentOrderMatch.normalize(number);
             return letters.isEmpty() ? number.strip() : letters;
         }
 
@@ -130,15 +131,17 @@ public class OrderDoubts {
 
 
         /**
-         * 고른 주문이 아닌 것이 분명한 줄인가. 번호로 가릴 수 없으면 마지막 결제를 보낸 뒤의 시각이 보여야 한다. 고른 주문은 그 결제보다 앞서 읽은 것이다. 결제 내역의 번호는 주문
-         * 번호와 다를 수 있어 번호로 가리지 않는다.
+         * 고른 주문이 아닌 것이 분명한 줄인가. 고른 주문은 마지막 결제보다 앞서 읽은 것이라, 시각이 보이면 그 결제를 보낸 뒤의 줄이어야 한다. 비서가 번호를 다르게 읽을 수 있어 번호가
+         * 달라도 앞선 줄은 받지 않는다. 시각이 보이지 않으면 주문 내역의 번호로 가린다. 결제 내역의 번호는 주문 번호와 다를 수 있어 쓰지 않는다.
          */
         public boolean apartFrom(PaymentOrderReport.Line line, Instant lastSentAt) {
             if (line == null || includes(line)) {
                 return false;
             }
-            boolean numbered = !numberless && line.source() == PaymentOrderReport.Source.ORDERS && line.orderKey() != null && !line.orderKey().isBlank();
-            return numbered || line.orderedAt() != null && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(lastSentAt.truncatedTo(ChronoUnit.MINUTES));
+            if (line.orderedAt() != null) {
+                return !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(lastSentAt.truncatedTo(ChronoUnit.MINUTES));
+            }
+            return !numberless && line.source() == PaymentOrderReport.Source.ORDERS && line.orderKey() != null && !line.orderKey().isBlank();
         }
     }
 
