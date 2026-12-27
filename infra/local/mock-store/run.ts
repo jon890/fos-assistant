@@ -81,6 +81,7 @@ const as =
     return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
   };
 
+type Turn = { running: boolean; executionId: number };
 type Tasks = {
   cards: { state: string; workId?: number; taskId?: number }[];
   /** 막 맡겨 아직 카드가 되지 않은 일이 있으면 다시 볼 때다. */
@@ -104,10 +105,7 @@ export async function stopRoom(owner: Product, id: string): Promise<number> {
     if (!ok) throw new Error(`대화를 읽지 못했다${route}: HTTP ${status}`);
     return body;
   };
-  const turn = (await read("/running")) as {
-    running: boolean;
-    executionId: number;
-  };
+  const turn = (await read("/running")) as Turn;
   let left = 0;
   if (turn.running) {
     left += 1;
@@ -121,8 +119,7 @@ export async function stopRoom(owner: Product, id: string): Promise<number> {
     const card = workId ? `works/${workId}` : `tasks/${taskId}`;
     const { body } = await owner("POST", `${room}/${card}/stop`);
     // 시간이 지났거나 나중에 하기로 한 카드는 이미 끝났어도 상태가 그대로라 이번에 그만둔 것만 센다
-    const { result } = (body ?? {}) as { result?: string };
-    if (live || result === "STOPPED") left += 1;
+    if (live || (body as { result?: string })?.result === "STOPPED") left += 1;
   }
   // 비서가 맡기지 않고 직접 띄운 상품 카드는 일 카드에 나오지 않는다
   for (const offer of (await read("/product-offers")) as Offers) {
@@ -160,9 +157,8 @@ const query = (sql: string) =>
  * 막은 사용자는 카드에 답할 수 없고 제품이 읽기도 거절하므로 대화를 보지 않는다.
  */
 async function stopRooms(): Promise<number> {
-  let left = query(
-    "SELECT id FROM agent_execution WHERE status = 'RUNNING';",
-  ).length;
+  const running = "SELECT id FROM agent_execution WHERE status = 'RUNNING';";
+  let left = query(running).length;
   const rows = query(
     "SELECT u.email, BIN_TO_UUID(c.public_id) FROM conversation c JOIN app_user u ON u.id = c.user_id LEFT JOIN allowed_person p ON LOWER(p.email) = LOWER(u.email) WHERE c.deleted_at IS NULL AND COALESCE(p.enabled, TRUE);",
   ).map((row) => row.split("\t") as [email: string, id: string]);
@@ -210,6 +206,8 @@ export function shopStages(steps: {
   quiet: () => unknown;
 }): Stage[] {
   let begun = false;
+  /** 붙이기 전에 떠 있던 브라우저까지 껐으면 참이다. */
+  let cleared = false;
   let checked = false;
   return [
     { name: "가게 서버", on: steps.open, off: steps.close },
@@ -221,6 +219,7 @@ export function shopStages(steps: {
         await steps.attach();
         // 붙이기 전에 뜬 브라우저는 실제 사이트를 연다
         await steps.quiet();
+        cleared = true;
         await steps.check();
         checked = true;
       },
@@ -229,12 +228,15 @@ export function shopStages(steps: {
         try {
           // 붙인 채로 멈춘다. 멈추지 못하거나 확인하지 못했으면 떼지 않는다
           await steps.quiet();
+          cleared = true;
           if (!checked) throw new Error("격리를 확인하지 못했다");
         } catch (error) {
-          let left = "실제 사이트를 열 수 있다. 구매를 부탁하지 않는다";
-          try {
-            if (steps.attached()) left = "모의 가게만 여는 상태로 둔다";
-          } catch {}
+          // 읽지 못하면 붙지 않은 것으로 본다
+          const safe =
+            cleared && (await Promise.try(steps.attached).catch(() => false));
+          const left = safe
+            ? "모의 가게만 여는 상태로 둔다"
+            : "실제 사이트를 열 수 있다. 구매를 부탁하지 않는다";
           throw new Error(`${reason(error)}. ${left}`);
         }
         await steps.detach();
@@ -276,9 +278,6 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   const program = join(home, "chromium.sh");
   const file = join(home, `ledger-${Date.now()}.json`);
   let shop: Shop | undefined;
-  const going = () => {
-    if (stop) throw new Error("실행기를 멈췄다");
-  };
   const stages = shopStages({
     open: async () => {
       shop = await startShop(id);
@@ -300,8 +299,7 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   const { failure, kept } = await withStages(
     stages,
     async () => {
-      console.log(`상황: ${id}`);
-      console.log(`가게: ${at("market", "/")}`);
+      console.log(`상황: ${id}, 가게: ${at("market", "/")}`);
       console.log("이 슬롯의 web 에서 부탁한다. Ctrl+C 를 누르면 끝난다");
       try {
         // 가게가 도중에 꺼지면 여기서 던져 나머지도 끈다
@@ -321,7 +319,9 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
         console.log(`장부: ${file}`);
       }
     },
-    going,
+    () => {
+      if (stop) throw new Error("실행기를 멈췄다");
+    },
   );
   if (failure) console.error(`끝까지 돌리지 못했다: ${reason(failure)}`);
   for (const one of kept) console.error(`끄거나 되돌리지 못했다: ${one}`);

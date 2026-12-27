@@ -223,24 +223,29 @@ test("부탁을 받기 전에, 붙이기 전에 뜬 실제 브라우저를 모�
   );
 });
 
-test("격리를 확인하지 못하거나 멈추지 못하면 모의 가게만 여는 상태로 두고 알린다", async () => {
-  for (const broken of ["격리 확인", "멈추기"]) {
+test("격리를 확인하지 못하거나 멈추지 못하면 붙이기를 떼지 않고 알린다", async () => {
+  for (const [broken, told] of [
+    ["격리 확인", /모의 가게만 여는 상태로 둔다/],
+    // 붙이기 전에 뜬 브라우저가 남았을 수 있다
+    ["멈추기", /실제 사이트를 열 수 있다/],
+  ] as const) {
     const { stages, seen, now } = slot("옛 가게", broken);
     const { failure, kept } = await withStages(stages, async () =>
       assert.fail("부탁하면 안 된다"),
     );
     assert.match(String(failure), new RegExp(`${broken} 실패`));
-    assert.match(kept.join(), /모의 가게만 여는 상태로 둔다/);
+    assert.match(kept.join(), told);
     assert.equal(now().program, "새 가게");
     assert.ok(!seen.includes("실제 사이트"));
   }
 });
 
-test("붙이지 못했거나 붙었는지 읽지 못하면 실제 사이트를 열 수 있다고 알린다", async () => {
+test("붙이지 못했거나, 붙었는지 읽지 못하거나, 먼저 뜬 브라우저를 끄지 못하면 실제 사이트를 열 수 있다고 알린다", async () => {
   const work = async () => assert.fail("부탁하면 안 된다");
   for (const { stages } of [
     slot("", "붙이기"),
     slot("옛 가게", "붙이기", true),
+    slot("", "멈추기"),
   ]) {
     const { kept } = await withStages(stages, work);
     assert.match(kept.join(), /실제 사이트를 열 수 있다/);

@@ -149,9 +149,9 @@ export function leaks(seen: {
 export async function checkIsolation(shop: Shop, program: string) {
   const { host, address, port, controlPort } = shop.opened;
   const backend = `${CONTAINER_PREFIX}backend`;
-  const image = sh("docker", [
-    ...["exec", backend, "printenv", "ASSISTANT_BROWSER_IMAGE"],
-  ]);
+  const ask = (...command: string[]) =>
+    sh("docker", ["exec", backend, ...command]);
+  const image = ask("printenv", "ASSISTANT_BROWSER_IMAGE");
   const probe = sh("docker", [
     ...["run", "--rm", "--network", NETWORK],
     ...["--volume", `${program}:/usr/local/bin/chromium:ro`],
@@ -166,7 +166,7 @@ export async function checkIsolation(shop: Shop, program: string) {
   const { Ports, Networks } = JSON.parse(
     sh("docker", ["inspect", "--format", "{{json .NetworkSettings}}", host]),
   );
-  const backendNow = Number(sh("docker", ["exec", backend, "date", "+%s"]));
+  const backendNow = Number(ask("date", "+%s"));
   const found = leaks({
     probe: JSON.parse(probe),
     ports: Ports,
