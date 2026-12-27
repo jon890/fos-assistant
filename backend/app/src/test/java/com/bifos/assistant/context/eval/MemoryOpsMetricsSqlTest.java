@@ -12,7 +12,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +20,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * {@code docs/features/memory/memory/flow.md} 의 「운영 집계」 가 갖는다.
  *
  * <p>같은 데이터베이스를 쓰는 다른 검사가 남긴 줄이 있을 수 있어, 줄을 넣기 전과 뒤에 쿼리를 돌려 그 차이로 견준다. 넣는 줄은 이 검사만 쓰는 큰
- * 번호를 쓰고 끝나면 지운다.
+ * 번호를 쓴다. 넣은 줄은 검사가 끝난 뒤 공통 리스너가 지운다.
  */
 @BackendIntegrationTest
 @MysqlCase(MysqlCase.Reason.QUERY_OUTSIDE_REPOSITORY)
@@ -61,26 +59,6 @@ class MemoryOpsMetricsSqlTest {
 
     @Autowired
     JdbcTemplate jdbc;
-
-    private final Map<String, List<Long>> inserted = new LinkedHashMap<>();
-
-
-    @AfterEach
-    void tearDown() {
-        List<String> tables = new ArrayList<>(inserted.keySet());
-        Collections.reverse(tables);
-        for (String table : tables) {
-            String key = switch (table) {
-                case "execution_context_source" -> "execution_id";
-                case "memory_revision" -> "memory_id";
-                default -> "id";
-            };
-            List<Long> ids = new ArrayList<>(inserted.get(table));
-            Collections.reverse(ids);
-            ids.forEach(id -> jdbc.update("DELETE FROM " + table + " WHERE " + key + " = ?", id));
-        }
-        inserted.clear();
-    }
 
 
     @Test
@@ -270,7 +248,7 @@ class MemoryOpsMetricsSqlTest {
         row.put("freshness", "FRESH");
         row.put("selector", selector);
         row.put("created_at", at(at));
-        insert("execution_context_source", row, execution);
+        insert("execution_context_source", row);
     }
 
 
@@ -307,7 +285,7 @@ class MemoryOpsMetricsSqlTest {
         row.put("status", "ACCEPTED");
         row.put("retrieval", "SEARCH");
         row.put("changed_at", at(changedAt));
-        insert("memory_revision", row, memory);
+        insert("memory_revision", row);
     }
 
 
@@ -336,18 +314,11 @@ class MemoryOpsMetricsSqlTest {
     }
 
 
-    private void insert(String table, Map<String, Object> values) {
-        insert(table, values, (Long)values.get("id"));
-    }
-
-
     /**
      * 줄 하나를 넣는다. 주어지지 않은 필수 컬럼은 타입에 맞는 빈 값으로 채운다. 엔티티로 만든 스키마와 Flyway 스키마가 필수 컬럼 몇 개에서 달라도 같은 코드로
      * 넣으려는 것이다.
-     *
-     * @param key 끝나고 지울 때 쓰는 번호
      */
-    private void insert(String table, Map<String, Object> values, Long key) {
+    private void insert(String table, Map<String, Object> values) {
         Map<String, Object> row = new LinkedHashMap<>(values);
         for (Map<String, Object> column : jdbc.queryForList(
             "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
@@ -363,10 +334,6 @@ class MemoryOpsMetricsSqlTest {
         String sql = "INSERT INTO " + table + " (" + String.join(", ", names) + ") VALUES ("
             + names.stream().map(name -> "?").collect(Collectors.joining(", ")) + ")";
         jdbc.update(sql, names.stream().map(row::get).toArray());
-        List<Long> keys = inserted.computeIfAbsent(table, ignored -> new ArrayList<>());
-        if (!keys.contains(key)) {
-            keys.add(key);
-        }
     }
 
 
