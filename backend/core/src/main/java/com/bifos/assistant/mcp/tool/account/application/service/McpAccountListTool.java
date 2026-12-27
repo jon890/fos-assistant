@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 /**
  * 저장한 계좌의 이름표와 뒤 네 자리를 주는 MCP 도구 {@code account_list} 다. 규칙은 docs/features/memory/account-numbers/design.md 의 「비서 도구」 가 갖는다.
  *
- * <p>번호를 풀지 않는다. 카드의 화면이 들어올 때까지 {@link McpToolRule#OFF} 로 비서에게 주지 않는다.
+ * <p>번호를 풀지 않는다. 사람이 연 대화와 그 대화가 맡긴 하위 작업이 받는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -52,7 +52,7 @@ public class McpAccountListTool implements McpTool<NoArguments> {
 
     @Override
     public Set<McpToolRule> rules() {
-        return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY, McpToolRule.OFF);
+        return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }
 
 

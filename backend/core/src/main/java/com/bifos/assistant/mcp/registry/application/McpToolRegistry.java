@@ -1,7 +1,6 @@
 package com.bifos.assistant.mcp.registry.application;
 
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
@@ -54,21 +53,16 @@ public class McpToolRegistry implements SmartInitializingSingleton {
     }
 
 
-    /** 모델이 받는 도구와 순서다. {@link McpToolRule#OFF} 인 도구는 뺀다. */
+    /** 모델이 받는 도구와 순서다. */
     public List<McpToolDefinition> definitions() {
-        return tools.values().stream().map(BoundTool::definition).filter(McpToolRegistry::given)
+        return tools.values().stream().map(BoundTool::definition)
             .sorted(Comparator.comparingInt(McpToolDefinition::order).thenComparing(tool -> tool.name().wire())).toList();
     }
 
 
-    /** 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다. */
+    /** 등록하지 않은 이름이면 빈 값이다. */
     public Optional<McpToolDefinition> find(McpToolName name) {
-        return Optional.ofNullable(tools.get(name)).map(BoundTool::definition).filter(McpToolRegistry::given);
-    }
-
-
-    private static boolean given(McpToolDefinition tool) {
-        return !tool.rules().contains(McpToolRule.OFF);
+        return Optional.ofNullable(tools.get(name)).map(BoundTool::definition);
     }
 
 

@@ -81,7 +81,7 @@ public class SharedInstructions {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
-                String body = section.stored()
+                String body = section.key() == InstructionSectionKey.MEMORY ? memoryBody(set, scope, personStartedAnswer) : section.stored()
                     ? set.body(section.declaration())
                     : currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
@@ -94,6 +94,13 @@ public class SharedInstructions {
             }
         }
         return String.join(ContextBudgetWriter.SEPARATOR, parts);
+    }
+
+
+    /** 계좌 도구를 말하는 문장은 그 도구가 받는 실행에만 넣는다. 맡긴 실행과 예약 실행은 없는 도구를 가리키는 글을 받지 않는다. */
+    private static String memoryBody(InstructionSet set, InstructionScope scope, boolean personStartedAnswer) {
+        String common = set.part(InstructionCatalog.MEMORY, "common");
+        return personStartedAnswer && scope.conversation() ? common + "\n" + set.part(InstructionCatalog.MEMORY, "account") : common;
     }
 
 

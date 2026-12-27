@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.tool.knowledge.application.service;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.account.application.service.SecretRefusals;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.knowledge.application.support.KnowledgeFailures;
 import com.bifos.assistant.mcp.application.McpToolService;
@@ -50,6 +51,7 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
     private final MemoryService memories;
     private final McpSimilarTopics similarTopics;
     private final McpCaptureJudge judge;
+    private final SecretRefusals refusals;
 
 
     @Override
@@ -131,7 +133,10 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
                 "같은 document_key 의 지식 문서가 이미 있다.", "memory_search 로 그 문서의 번호를 찾아 memory_id 로 고친다")).after(MemorySaveStatus.KEY_EXISTS.line());
         }
         log.info("knowledge write userId={} executionId={} outcome={}", caller.user().id(), origin.id(), result.outcome());
-        return writeResult(result).after(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), result.notReplaced()));
+        McpToolResult written = result.outcome() == Outcome.SECRET_REFUSED
+            ? done(refusals.textFor(caller, title, summary, content))
+            : writeResult(result);
+        return written.after(statusOf(result.outcome()).line(result.memoryId(), result.kinds().keys(), result.notReplaced()));
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.tool.memory.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
+import com.bifos.assistant.mcp.tool.account.application.service.SecretRefusals;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArguments;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
@@ -66,6 +67,7 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
     private final MemoryCaptureService memoryCaptures;
     private final McpCaptureJudge judge;
     private final McpSimilarTopics similarTopics;
+    private final SecretRefusals refusals;
 
 
     @Override
@@ -171,8 +173,10 @@ public class McpMemoryRemember implements McpTool<MemoryRememberArguments> {
             return McpToolResult.failed(heldFailure(refused)).after(MemorySaveStatus.HELD.line());
         }
         log.info("memory remember userId={} executionId={} outcome={}", caller.user().id(), origin.id(), remembered.outcome());
-        return resultOf(remembered, caller.organizing())
-            .after(statusOf(remembered.outcome()).line(remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced()));
+        McpToolResult result = remembered.outcome() == MemoryRememberOutcome.SECRET_REFUSED
+            ? done(refusals.textFor(caller, title, summary, content))
+            : resultOf(remembered, caller.organizing());
+        return result.after(statusOf(remembered.outcome()).line(remembered.memoryId(), remembered.kinds().keys(), remembered.notReplaced()));
     }
 
 
