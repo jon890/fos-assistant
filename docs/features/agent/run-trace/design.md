@@ -32,7 +32,7 @@ PR2 부터는 같은 경계를 쓰고, 그 PR 이 바꾸는 결정만 이 문서
 | `usage.execution.application.ToolTraceLedger` | 메모리의 짝짓기 장부. 같은 도구 호출의 사건 줄과 hook 기록이 어느 쪽이 먼저 와도 한 줄에 모이게 한다 |
 | `usage.execution.application.ToolTraceWriter` | 장부를 보고 hook 기록을 완료 줄에 옮긴다. 실패 규칙과 이름 확인을 갖는다 |
 | `usage.execution.application.ExecutionEventRecorder` | `TOOL_COMPLETED` 를 만들 때 기다리던 기록을 채운다. 사건을 저장하는 두 자리(`ChatRunEvents.store`, `ChildRunEvents.store`)가 저장 직후 `saved` 를 부른다 |
-| `hermes.infra.HermesRunEventStream`, `ToolElapsed` | `tool_call_id` 와 `timestamp` 를 읽고 걸린 시간을 계산한다. 끝나기 전에 같은 번호가 다시 시작되면 그 번호의 시간을 비운다 |
+| `hermes.infra.client.HermesRunEventStream`, `ToolElapsed` | `tool_call_id` 와 `timestamp` 를 읽고 걸린 시간을 계산한다. 끝나기 전에 같은 번호가 다시 시작되면 그 번호의 시간을 비운다 |
 | `hermes.application.dto.HermesRunEvent`, `runtime.application.dto.RunEvent` | `toolCallId` 칸을 더한다 |
 | `runtime.domain.WithheldToolContent` | 실행 기록에 내용을 남기지 않는 도구의 이름(사진·OCR, 원고, Memory, 할 일). 사건 스트림과 오류 요약이 같은 목록을 쓴다 |
 | `usage.tree` | 응답에 `errorType`, `errorSummary` 를 역할에 맞춰 넣고 짝짓기용 `toolCallId` 를 넣는다 |

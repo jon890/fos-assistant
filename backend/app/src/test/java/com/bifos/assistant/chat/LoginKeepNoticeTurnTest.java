@@ -28,7 +28,7 @@ import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.DelegationWakeEnabled;
 import com.bifos.assistant.testsupport.TestPlaybookData;
@@ -520,6 +520,12 @@ class LoginKeepNoticeTurnTest {
             @Override
             public String startNotice() {
                 return "살펴보기를 시작했어요";
+            }
+
+
+            @Override
+            public boolean startedByPerson() {
+                return false;
             }
 
 

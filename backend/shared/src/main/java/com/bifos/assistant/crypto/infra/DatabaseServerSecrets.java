@@ -5,6 +5,7 @@ import com.bifos.assistant.crypto.domain.SecretPrefix;
 import com.bifos.assistant.crypto.domain.ServerSecretRecord;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
+import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;

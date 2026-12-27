@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.dto.McpToolDeclaration;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -34,7 +35,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class McpAskTool {
 
-    public static final String NAME = "ask_user";
+    public static final String NAME = McpToolName.ASK_USER.wire();
 
     /** 저장 선택지의 설명이다. 예약 작업과 브리핑에서 올라온 일은 이 길로만 기억을 남긴다. */
     private static final String SAVE = "사용자가 고르면 기억에 남길 선택지에는 save 로 title(1~" + AskSave.MAX_TITLE + "자)과 content(1~" + AskSave.MAX_CONTENT

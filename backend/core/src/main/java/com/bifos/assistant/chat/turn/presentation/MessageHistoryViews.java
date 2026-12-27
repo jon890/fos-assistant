@@ -23,6 +23,7 @@ import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
 import com.bifos.assistant.chat.turn.application.dto.NativeResultView;
 import com.bifos.assistant.chat.turn.application.dto.RoomNoticeLink;
 import com.bifos.assistant.chat.turn.application.dto.SteerView;
+import com.bifos.assistant.chat.turn.application.port.ScheduledRunIds;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.ArtifactView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.AttachmentView;
 import com.bifos.assistant.chat.turn.presentation.ChatDtos.DeliveryView;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +62,7 @@ public class MessageHistoryViews {
     private final NotificationService notifications;
     private final ResultDeliveryRecorder deliveries;
     private final MessagePages pages;
+    private final ScheduledRunIds scheduledRuns;
 
 
     /**
@@ -96,7 +99,9 @@ public class MessageHistoryViews {
         MentionMarks mentions = chat.mentionMarks(user, conversationId, history);
         Map<Long, String> nativeStatuses = noticeStatuses.byNotice(conversationId, noticeIds);
         Map<Long, RoomNoticeLink> links = noticeLinks(user, history);
-        return new Lookups(userNames.find(user.id()), byId, withChildren, switched, activity, statuses, attached, produced, images, put, deliveryStates, answerStates, sourceReadByMessage, delegations, deliveredResults, mentions, nativeStatuses, links);
+        Map<Long, UUID> taskRuns = scheduledRuns.byExecution(user.id(), history.stream().filter(it -> it.role() == MessageRole.ASSISTANT)
+            .map(ChatMessage::executionId).filter(Objects::nonNull).distinct().toList());
+        return new Lookups(userNames.find(user.id()), byId, withChildren, switched, activity, statuses, attached, produced, images, put, deliveryStates, answerStates, sourceReadByMessage, delegations, deliveredResults, mentions, nativeStatuses, links, taskRuns);
     }
 
 
@@ -141,7 +146,8 @@ public class MessageHistoryViews {
             // 알림이 보관 기간으로 지워져도 알림 줄임은 남긴다. 화면이 끼어든 줄로 알아보고 링크만 그리지 않는다
             it.notificationId() == null ? null : found.links().getOrDefault(it.notificationId(), RoomNoticeLink.GONE),
             it.sentParts() == null || it.sentParts().byServer() ? null : it.sentParts().parts(),
-            it.continuesMessageId());
+            it.continuesMessageId(),
+            it.role() == MessageRole.ASSISTANT && it.executionId() != null ? found.taskRuns().get(it.executionId()) : null);
     }
 
 
@@ -164,7 +170,8 @@ public class MessageHistoryViews {
         Map<Long, List<DelegationLine>> deliveredResults,
         MentionMarks mentions,
         Map<Long, String> nativeStatuses,
-        Map<Long, RoomNoticeLink> links) {
+        Map<Long, RoomNoticeLink> links,
+        Map<Long, UUID> taskRuns) {
     }
 
 

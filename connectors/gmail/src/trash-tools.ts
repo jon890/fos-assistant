@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ADDRESS } from "./constants.ts";
 import { GmailError, id, logFailure, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 import { header, labels } from "./message.ts";
 import { collectMessageIds, QUERY_MAX_MESSAGES } from "./query-targets.ts";
 
@@ -46,10 +46,12 @@ function batchHash(ids: string[]) {
 
 /** Gmail 이 요청을 거절해 아무것도 바뀌지 않은 것이 확실한 실패인가. 시간 초과, 5xx, 읽지 못한 성공 응답은 결과를 모른다. */
 function refused(error: unknown) {
-  if (!(error instanceof GmailError)) return false;
-  if (error.code !== "GMAIL_UNAVAILABLE") return true;
-  const status = Number(error.diagnostic?.status);
-  return status >= 300 && status < 500;
+  return error instanceof GmailError && error.code !== "GMAIL_WRITE_UNKNOWN";
+}
+
+/** 옮기라는 호출이 아무 메일도 옮기지 않고 멈췄다. 성공으로 답하면 한 일 기록에 옮긴 것으로 남는다. 까닭과 다음에 볼 값은 오류에 함께 준다. */
+function notMoved(reason: string, fields: Record<string, unknown>) {
+  return new GmailError("GMAIL_NOT_MOVED", { reason, ...fields });
 }
 
 /** 줄바꿈과 이어진 공백을 공백 하나로 바꾸고 앞뒤 공백을 뗀다. */
@@ -234,8 +236,8 @@ function senderCounts(moved: string[], senders: Map<string, string>) {
 
 /**
  * 검색식에 맞는 메일을 휴지통으로 옮긴다. 메일을 옮기기 전에 셀 것과 읽을 것을 모두 끝내, 읽기가 실패하면 아무것도 옮기지 않는다.
- * 수만 세었거나, 센 수가 달라졌거나, 상한을 넘은 것은 오류가 아니라 `moved: false` 인 결과다.
- * Hermes 는 한 플러그인의 오류가 이어지면 그 플러그인을 잠시 막으므로, 다시 세거나 나누면 되는 일을 오류로 내지 않는다.
+ * 수만 세라는 호출(`expected_count` 가 `0`)은 `moved: false` 인 결과다. Hermes 는 한 플러그인의 오류가 이어지면 그 플러그인을 잠시 막으므로 세기를 오류로 내지 않는다.
+ * 옮기라는 호출이 센 수가 달라졌거나 상한을 넘어 옮기지 않으면 `GMAIL_NOT_MOVED` 오류다.
  */
 async function trashByQuery(
   gmail: Gmail,
@@ -256,37 +258,34 @@ async function trashByQuery(
     accessToken,
   );
   const overLimit = matched.length > QUERY_MAX_MESSAGES;
-  if (overLimit || expected === 0 || matched.length !== expected)
-    return {
-      moved: false,
-      reason: overLimit
-        ? "over_limit"
-        : expected === 0
-          ? "count_only"
-          : "count_changed",
+  if (overLimit || expected === 0 || matched.length !== expected) {
+    const counted = {
       matched_count: matched.length,
       // 상한을 넘으면 끝까지 세지 않는다. 참이면 실제 수는 이보다 많다.
       matched_count_is_minimum: more,
       over_limit: overLimit,
       max_count: QUERY_MAX_MESSAGES,
     };
+    // 수만 세라는 호출은 시킨 일을 한 것이다. 기간을 나누며 여러 번 세어도 Hermes 의 연속 실패로 치지 않게 결과로 답한다.
+    if (expected === 0)
+      return {
+        moved: false,
+        reason: overLimit ? "over_limit" : "count_only",
+        ...counted,
+      };
+    throw notMoved(overLimit ? "over_limit" : "count_changed", counted);
+  }
   const keptResult = await keptMessages(gmail, query, matched, accessToken);
   if (!keptResult)
-    return {
-      moved: false,
-      reason: "label_scan_limit",
-      matched_count: matched.length,
-    };
+    throw notMoved("label_scan_limit", { matched_count: matched.length });
   const { kept, byLabel } = keptResult;
   const ids = matched.filter((messageId) => !kept.has(messageId));
   if (!ids.length)
-    return {
-      moved: false,
-      reason: "all_skipped",
+    throw notMoved("all_skipped", {
       matched_count: matched.length,
       skipped_count: kept.size,
       skipped_by_label: byLabel,
-    };
+    });
   const { samples, senders } = await describeTargets(
     gmail,
     query,
@@ -300,9 +299,16 @@ async function trashByQuery(
     TO_TRASH,
     accessToken,
   );
+  // 옮긴 것이 확인된 메일이 하나도 없으면 됐는지 모르는 호출이다. 되살릴 때 쓸 번호는 오류에 함께 준다.
+  if (!moved.length)
+    throw new GmailError("GMAIL_WRITE_UNKNOWN", {
+      unconfirmed_count: unconfirmed.length,
+      unconfirmed_message_ids: unconfirmed.join(","),
+      unconfirmed_batch_hash: batchHash(unconfirmed),
+      not_moved_count: untouched.length,
+    });
   const counted = senderCounts(moved, senders);
   return {
-    // 첫 묶음의 답을 받지 못했으면 count 가 0 이어도 옮겨졌을 수 있어 참으로 둔다. 거짓은 확실히 옮기지 않은 결과에만 쓴다.
     moved: true,
     complete: moved.length === ids.length,
     count: moved.length,
@@ -351,18 +357,16 @@ async function restoreBatch(
     await gmail.token(),
   );
   const remaining = [...unconfirmed, ...untouched];
-  return {
-    complete: !remaining.length,
-    count: moved.length,
-    ...(remaining.length
-      ? {
-          unconfirmed_count: unconfirmed.length,
-          remaining_count: remaining.length,
-          remaining_message_ids: remaining.join(","),
-          remaining_batch_hash: batchHash(remaining),
-        }
-      : {}),
-  };
+  const left = remaining.length
+    ? {
+        unconfirmed_count: unconfirmed.length,
+        remaining_count: remaining.length,
+        remaining_message_ids: remaining.join(","),
+        remaining_batch_hash: batchHash(remaining),
+      }
+    : {};
+  if (!moved.length) throw new GmailError("GMAIL_WRITE_UNKNOWN", left);
+  return { complete: !remaining.length, count: moved.length, ...left };
 }
 
 /**
@@ -370,9 +374,10 @@ async function restoreBatch(
  * 휴지통 라벨은 이 도구들만 붙이고 뗀다. 라벨 변경, 필터, 일괄 변경은 `TRASH` 를 계속 거절한다.
  * 영구 삭제와 스팸 처리 도구는 두지 않는다(connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md).
  */
-export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
+export function registerTrashTools(register: RegisterTool<Gmail>) {
   // batchModify 는 한 요청이라 일부만 옮겨진 채 끝나지 않는다.
   const move = async (
+    gmail: Gmail,
     ids: string[],
     change: LabelChange,
     accessToken: string,
@@ -389,8 +394,7 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
   register(
     "trash_messages",
     { ...schema, include_starred: z.string().default("") },
-    { readOnlyHint: false, destructiveHint: false },
-    async (input) => {
+    async (input, gmail) => {
       const accessToken = await gmail.token();
       const { ids, starred } = await confirmedTargets(
         gmail,
@@ -400,13 +404,14 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
       // 별표는 사용자가 남기려고 붙인 표시라 묶어서 지울 때 함께 옮기지 않는다.
       // IMPORTANT 는 Gmail 이 저절로 붙이기도 해 여기서는 보지 않는다.
       if (starred.length && input.include_starred !== "true")
-        return {
-          moved: false,
-          reason: "starred",
+        throw notMoved("starred", {
           starred_count: starred.length,
           starred_subjects: starred,
-        };
-      return { moved: true, ...(await move(ids, TO_TRASH, accessToken)) };
+        });
+      return {
+        moved: true,
+        ...(await move(gmail, ids, TO_TRASH, accessToken)),
+      };
     },
   );
   register(
@@ -415,21 +420,19 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
       query: z.string().default(""),
       expected_count: z.string().default(""),
     },
-    { readOnlyHint: false, destructiveHint: false },
-    (input) => trashByQuery(gmail, input),
+    (input, gmail) => trashByQuery(gmail, input),
   );
   register(
     "restore_messages",
     { ...schema, batch_hash: z.string().default("") },
-    { readOnlyHint: false, destructiveHint: false },
-    async (input) => {
+    async (input, gmail) => {
       if (input.batch_hash) {
         if (input.subjects) throw new GmailError("GMAIL_INVALID_INPUT");
         return restoreBatch(gmail, input);
       }
       const accessToken = await gmail.token();
       const { ids } = await confirmedTargets(gmail, input, accessToken);
-      return move(ids, FROM_TRASH, accessToken);
+      return move(gmail, ids, FROM_TRASH, accessToken);
     },
   );
 }

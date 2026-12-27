@@ -8,7 +8,7 @@ import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionProgressRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionQuestionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
-import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
+import com.bifos.assistant.usage.subagent.infra.repository.SubagentUsageJobRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;

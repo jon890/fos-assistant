@@ -2,7 +2,7 @@ package com.bifos.assistant.worklog.application;
 
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

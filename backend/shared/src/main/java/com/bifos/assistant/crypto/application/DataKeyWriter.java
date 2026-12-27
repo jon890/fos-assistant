@@ -3,7 +3,7 @@ package com.bifos.assistant.crypto.application;
 import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.domain.KeyOwner;
 import com.bifos.assistant.crypto.domain.entity.UserDataKey;
-import com.bifos.assistant.crypto.infra.UserDataKeyRepository;
+import com.bifos.assistant.crypto.infra.repository.UserDataKeyRepository;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Optional;

@@ -110,7 +110,7 @@ class McpProfileFieldSimilarityTest {
         MemoryCaptureService captures = mock(MemoryCaptureService.class);
         McpMemoryRemember remember = new McpMemoryRemember(memories, captures, mock(McpCaptureJudge.class), topics);
 
-        McpToolResult result = remember.remember(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null));
+        McpToolResult result = remember.call(caller, new MemoryRememberArguments("호칭", "앞으로 지수라고 불러 달라고 했다", "앞으로 지수라고 불러 달라고 했다", 12L, null, null, null, null, null, null, null));
 
         assertThat(result.text()).contains("status=profile_field");
         verify(captures, never()).remember(any(), any(), any());

@@ -77,7 +77,7 @@ class BrowserServiceScreensTest {
     void sendsPurchaseAssignmentToSelectedTab() {
         var target = new ActTarget("e1", "button", "결제", true, "", null);
         var act = new Act("act-1", "A", "https://screen.example/", "1", List.of(
-            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, false, "delegated")));
+            new ActStep(BrowserScreenLink.CLICK, target, null, null, null, false, false, "delegated")));
         screens.read(TARGET, RULES);
         screens.act(TARGET, act, RULES);
         screens.read(TARGET, RULES.assigned("A"));
@@ -371,6 +371,25 @@ class BrowserServiceScreensTest {
 
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.act");
         assertThat(sent.getFirst().headers().get(ServiceSignature.DEADLINE)).isEqualTo("120000");
+    }
+
+
+    @Test
+    @DisplayName("파일을 받을 수 있는 가기와 조작, 여는 항목 누르기에만 시킨 대화의 번호를 싣고, 모르면 싣지 않는다")
+    void sendsConversationOfTheWork() {
+        ActTarget button = new ActTarget("e1", "button", "내려받기", false, "", null);
+        Act act = new Act("act-9", "A", "https://screen.example/", "1", List.of(
+            new ActStep(BrowserScreenLink.CLICK, button, null, null, null, false, false)));
+        Entry entry = new Entry("act-10", "A", "https://screen.example/", "1", button, "screen.example");
+        for (Target target : List.of(TARGET.of(9_007_199_254_740_993L), TARGET)) {
+            screens.navigate(target, "https://screen.example/", OWNED, Set.of());
+            screens.act(target, act, RULES);
+            screens.entry(target, entry, RULES);
+        }
+        screens.read(TARGET.of(7L), RULES);
+
+        assertThat(service.bodies().subList(0, 3)).extracting(body -> body.path("conversation").asString()).containsOnly("9007199254740993");
+        assertThat(service.bodies().subList(3, 7)).noneMatch(body -> body.has("conversation"));
     }
 
 
