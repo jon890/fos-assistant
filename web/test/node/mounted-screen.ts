@@ -395,6 +395,21 @@ export class Screen {
     );
     await settle();
   }
+  /** 하나뿐인 양식을 `times` 번 잇달아 보내고 그 결과가 다 그려질 때까지 기다린다. */
+  async submit(times = 1): Promise<void> {
+    const form = this.one((node) => node.nodeName === "FORM").root;
+    const key = Object.keys(form).find((name) =>
+      name.startsWith("__reactProps$"),
+    )!;
+    const { onSubmit } = (
+      form as unknown as Record<string, { onSubmit(event: object): void }>
+    )[key]!;
+    await act(() => {
+      for (let press = 0; press < times; press += 1)
+        onSubmit({ preventDefault() {}, currentTarget: null });
+    });
+    await settle();
+  }
 }
 
 /** 부품을 띄우고 첫 요청의 답까지 그린다. 테스트가 끝나면 치운다. */

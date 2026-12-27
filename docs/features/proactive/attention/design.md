@@ -56,7 +56,7 @@ Hermes 는 이 기능에 닿지 않는다.
 - `push_devices` 의 `auth` 와 주소는 운영 조회 계정에 주지 않는다. 「운영 조회 계정의 계약」 표에 이 칸을 더한다
 - `push_devices` 가 모르는 버전이거나 깨진 JSON 이면 기기 없음으로 보지 않고 오류로 올린다. 없음으로 보면 다음 쓰기가 기기를 지운다
 - `push_settings` 는 읽지 못하면 경고를 남기고 처음 값을 쓴다. 오류로 올리면 그 사용자의 알림이 모두 멈춘다
-- 근거와 관례는 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `app_user` 절에 「푸시 기기와 설정 컬럼」 으로 적는다
+- 칸의 뜻은 [`AppUser`](../../../../backend/user/src/main/java/com/bifos/assistant/user/domain/AppUser.java) 가 갖는다
 
 ### Control Plane API
 
