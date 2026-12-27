@@ -255,11 +255,12 @@ async function run(
               )
             : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
+    const { answered } = result as { answered?: { kind: string } };
     return {
       status: 200,
       body: { ok: true, result: filledValues.mask(result) },
-      // 누르다 창 때문에 멈춘 것도 성공 응답이다. 글 없이 종류만 기록한다
-      kind: "dialog" in result ? "dialog" : undefined,
+      // 누르다 창 때문에 멈춘 것도 성공 응답이다. 창에 답한 것은 그 창의 종류를 남긴다. 어느 쪽도 글은 남기지 않는다
+      kind: answered?.kind ?? ("dialog" in result ? "dialog" : undefined),
     };
   } catch (error) {
     if (error instanceof ScreenFailure) {

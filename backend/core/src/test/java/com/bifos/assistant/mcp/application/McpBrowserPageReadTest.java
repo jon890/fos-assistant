@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
@@ -626,6 +627,8 @@ class McpBrowserPageReadTest {
         assertThat(message(tools.read(caller))).contains("화면을 넘겨 달라고 했으면 notice", "조회만 맡았으면").doesNotContain("browser_handoff");
         assertThat(text(tools.read(caller))).doesNotContain("tickets.example.com/next");
         assertThat(text(tools.click(caller, "e1"))).contains("payment_handoff_required");
+        // 읽기 두 번과 누르기 앞의 읽기
+        verify(purchase, times(3)).guard(eq(caller), argThat(seen -> seen.read().paymentScreen()));
 
         screenOn("A1", new PageRead(PageReadStatus.OK, "tickets.example.com", "좌석", "", false, seat, false, "S1", "", true, false, "payment_submit:due,dialog", ""));
         assertThat(text(tools.read(caller))).contains("payment_handoff_required").doesNotContain("조회만 맡았으면");

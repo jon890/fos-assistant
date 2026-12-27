@@ -80,6 +80,7 @@ public class McpBrowserClicks {
             String clickRef = ref;
             // 누르기는 구매를 이어 가는 탭에 하지 않는다. 그 탭을 지킬 창으로 두고 읽는다
             ScreenRead seen = tabs.read(caller.browserKey(), null, sites.get());
+            purchase.guard(caller, seen);
             if (seen.connectorId() != null) {
                 return ownedSites.refusalFor(caller, seen.connectorId());
             }
