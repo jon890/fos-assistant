@@ -4,7 +4,7 @@ import com.bifos.assistant.memory.domain.TaskProposal;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.domain.entity.MemoryRevisionId;
-import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.dto.SectionRead;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
