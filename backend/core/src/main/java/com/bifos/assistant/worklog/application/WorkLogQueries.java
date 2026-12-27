@@ -8,7 +8,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogPage;
 import com.bifos.assistant.worklog.application.dto.WorkLogPage.Entry;
 import com.bifos.assistant.worklog.application.port.VisibleWorkLogEntries;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
-import com.bifos.assistant.worklog.infra.WorkLogReadRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogReadRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

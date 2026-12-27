@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.bankaccount.application.service;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
+import com.bifos.assistant.browser.bankaccount.application.dto.RememberedAccount;
 import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
 import com.bifos.assistant.browser.bankaccount.domain.AccountLabels;
 import com.bifos.assistant.browser.bankaccount.domain.AccountNotes;
@@ -75,9 +76,22 @@ public class BankAccounts {
             if (!input.complete()) {
                 throw BankAccountInput.invalid();
             }
-            String holder = Objects.requireNonNullElse(input.holder(), "");
-            return change(userId, entries -> BankAccountView.of(
-                AccountLabels.requireNoNumber(entries.add(input.owner(), holder, input.bank(), input.nickname(), input.number()))));
+            return change(userId, () -> workLogs.editing(userId), entries -> added(entries, input));
+        } finally {
+            input.wipe();
+        }
+    }
+
+
+    /** 대화의 실행이 사용자가 적은 계좌를 더하고 받은 번호를 지운다. 같은 번호가 이미 있으면 더하지 않아, 이어 간 실행이 다시 불러도 계좌가 하나다. */
+    public RememberedAccount remember(Long userId, Long executionId, BankAccountInput input) {
+        try {
+            if (!input.complete()) {
+                throw BankAccountInput.invalid();
+            }
+            return change(userId, () -> workLogs.editingInChat(userId, executionId), entries -> entries.findNumber(input.number())
+                .map(saved -> new RememberedAccount(BankAccountView.of(saved), false))
+                .orElseGet(() -> new RememberedAccount(added(entries, input), true)));
         } finally {
             input.wipe();
         }
@@ -86,12 +100,27 @@ public class BankAccounts {
 
     /** 온 칸만 바꾸고 받은 번호를 지운다. */
     public BankAccountView edit(Long userId, String id, BankAccountInput input) {
+        return edit(userId, id, input, () -> workLogs.editing(userId));
+    }
+
+
+    /** 대화의 실행이 온 이름표만 바꾼다. 번호는 받지 않는다. */
+    public BankAccountView relabel(Long userId, Long executionId, String id, BankAccountInput input) {
+        if (input.number() != null) {
+            input.wipe();
+            throw BankAccountInput.invalid();
+        }
+        return edit(userId, id, input, () -> workLogs.editingInChat(userId, executionId));
+    }
+
+
+    private BankAccountView edit(Long userId, String id, BankAccountInput input, Supplier<Long> opening) {
         try {
             if (input.isEmpty()) {
                 throw BankAccountInput.invalid();
             }
             requireListed(userId, id);
-            return change(userId,
+            return change(userId, opening,
                 entries -> BankAccountView.of(AccountLabels.requireNoNumber(
                     entries.change(find(entries, id), input.owner(), input.holder(), input.bank(), input.nickname(), input.number()))));
         } finally {
@@ -103,7 +132,7 @@ public class BankAccounts {
     /** 계좌 하나를 지운다. 나머지를 다시 암호화해야 하므로 암호화를 쓸 수 있어야 한다. */
     public void delete(Long userId, String id) {
         requireListed(userId, id);
-        change(userId, entries -> {
+        change(userId, () -> workLogs.editing(userId), entries -> {
             entries.remove(find(entries, id));
             return null;
         });
@@ -138,13 +167,23 @@ public class BankAccounts {
     }
 
 
-    /** 목록을 풀고 바꾸고 다시 암호화하는 한 트랜잭션이다. 있던 값을 풀어야 하면 그 전에 작업 기록을 바깥에서 커밋한다. */
-    private <T> T change(Long userId, Function<BankAccountEntries, T> edit) {
+    private static BankAccountView added(BankAccountEntries entries, BankAccountInput input) {
+        String holder = Objects.requireNonNullElse(input.holder(), "");
+        return BankAccountView.of(AccountLabels.requireNoNumber(entries.add(input.owner(), holder, input.bank(), input.nickname(), input.number())));
+    }
+
+
+    /**
+     * 목록을 풀고 바꾸고 다시 암호화하는 한 트랜잭션이다. 있던 값을 풀어야 하면 그 전에 작업 기록을 바깥에서 커밋한다.
+     *
+     * @param opening 작업 기록을 남기고 그 번호를 준다
+     */
+    private <T> T change(Long userId, Supplier<Long> opening, Function<BankAccountEntries, T> edit) {
         if (!cipher.enabled()) {
             throw unavailable();
         }
         return guarded(userId, () -> retrying(() -> {
-            Long workLog = filled(userId).isPresent() ? workLogs.editing(userId) : null;
+            Long workLog = filled(userId).isPresent() ? opening.get() : null;
             boolean done = false;
             try {
                 T result = transactions.execute(status -> write(userId, edit, workLog != null));

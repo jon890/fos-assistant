@@ -10,7 +10,7 @@ import {
 import { codePoints, GmailError } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
 import { encodeSubjectHeader } from "./message.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 
 const base64 = (value: string) =>
   new TextEncoder().encode(value).toBase64({ alphabet: "base64" });
@@ -94,7 +94,7 @@ function decode(value: string): Uint8Array {
  * `address` 는 사용자가 확인한 주소다. 그사이 연결한 계정이 바뀌었는지 대조할 때만 쓰고 받는 사람으로 쓰지 않는다.
  * 모델에게는 보이지 않는다(`control_plane_only`).
  */
-export function registerFileTools(register: RegisterTool, gmail: Gmail) {
+export function registerFileTools(register: RegisterTool<Gmail>) {
   register(
     "send_file_to_self",
     {
@@ -103,8 +103,7 @@ export function registerFileTools(register: RegisterTool, gmail: Gmail) {
       content_base64: z.string().default(""),
       address: z.string().default(""),
     },
-    { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    async (input) => {
+    async (input, gmail) => {
       if (!input.name || !FILE_TYPE.test(input.type) || !input.address)
         throw new GmailError("GMAIL_INVALID_INPUT");
       const content = decode(input.content_base64);

@@ -18,7 +18,7 @@ import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBindin
 import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.hermes.infra.HermesSessionFilesClient;
+import com.bifos.assistant.hermes.infra.client.HermesSessionFilesClient;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.application.dto.RunLookup;
 import com.bifos.assistant.runtime.application.dto.SubagentSessionLookup;

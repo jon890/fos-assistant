@@ -9,6 +9,13 @@ import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceReadArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchArguments;
+import com.bifos.assistant.mcp.tool.artifact.application.dto.ArtifactWriteArguments;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryForgetArguments;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryReadArguments;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArguments;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySearchArguments;
+import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySetKindsArguments;
+import com.bifos.assistant.mcp.tool.report.application.dto.ReportArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -60,6 +67,60 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.FILE_SPACE_READ, order = 260, lead = "Read the text of one file in the user file space (my files) by its link.", rules = McpToolRule.RETRYABLE)
         public McpToolResult fileRead(McpCaller caller, FileSpaceReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.MEMORY_READ, order = 10, lead = "Read the full body of a saved memory item by its id.",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB})
+        public McpToolResult memoryRead(McpCaller caller, MemoryReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.MEMORY_SEARCH, order = 290, lead = "Search saved memories and documents by text, or list career documents by kind.",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB})
+        public McpToolResult memorySearch(McpCaller caller, MemorySearchArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.MEMORY_REMEMBER, order = 280, lead = "Remember a lasting fact or preference about the user as a memory.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
+        public McpToolResult memoryRemember(McpCaller caller, MemoryRememberArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.MEMORY_SET_KINDS, order = 300, lead = "Set the career document kinds of a saved memory without changing its text.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.REPORTS_SAVE})
+        public McpToolResult memorySetKinds(McpCaller caller, MemorySetKindsArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.MEMORY_FORGET, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK})
+        public McpToolResult memoryForget(McpCaller caller, MemoryForgetArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONNECTOR_LIST, order = 270, lead = "List plugins and their connection status when the user wants to connect one.",
+            rules = McpToolRule.RETRYABLE)
+        public McpToolResult connectorList(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_REPORT, order = 100, lead = "Report whether delegated work achieved its goal, the summary and changed fields.")
+        public McpToolResult agentReport(McpCaller caller, ReportArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
+        public McpToolResult artifactWrite(McpCaller caller, ArtifactWriteArguments arguments) {
             return null;
         }
     }

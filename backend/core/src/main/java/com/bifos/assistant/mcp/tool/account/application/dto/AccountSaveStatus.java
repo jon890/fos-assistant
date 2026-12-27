@@ -1,0 +1,28 @@
+package com.bifos.assistant.mcp.tool.account.application.dto;
+
+import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.Locale;
+
+/** 저장 도구가 모델에게 주는 상태다. */
+public enum AccountSaveStatus {
+    SAVED,
+    UPDATED,
+    /** 같은 번호가 이미 있어 더하지 않았다. */
+    ALREADY_SAVED,
+    /** 이번 메시지에서 번호를 하나로 정하지 못했다. */
+    NO_NUMBER,
+    /** 사람이 직접 쓴 메시지로 시작한 실행이 아니다. */
+    NOT_HUMAN_TURN,
+    /** 이름표에 번호가 있거나 이름표의 모양이 틀렸다. */
+    LABEL_REJECTED,
+    NICKNAME_TAKEN,
+    FULL,
+    NOT_FOUND,
+    UNAVAILABLE;
+
+
+    @JsonValue
+    public String wire() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+}

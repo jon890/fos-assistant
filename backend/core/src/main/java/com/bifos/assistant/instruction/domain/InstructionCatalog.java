@@ -174,13 +174,13 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 아침 브리핑의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
      *
      * <p>살펴보기의 결과 블록({@code <fos-check-result>})과 직접 도구 호출 안내를 넣지 않는다. 답은 공통 지시의 정리된 결과 블록({@code <result>}) 하나에 담는다(ADR-20261203 /
-     * result-block). 웹 서비스의 경계는 Control Plane 의 브라우저 도구가 코드로 지키고, {@code web} 은 모델이 거절을 받는 왕복을 줄인다. 사이트 이름은 없다(rule-65).
+     * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 1),
+        new InstructionId("briefing", 2),
         "아침 브리핑",
-        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "excluded", "user-guides", "delegate-guides"),
-        Set.of("guided"),
+        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
+        Set.of("guided", "press"),
         Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
 
     /**
