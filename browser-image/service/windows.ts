@@ -121,6 +121,12 @@ export class BrowserWindows {
     renameSync(this.ledger + ".new", this.ledger);
   }
 
+  /**
+   * 저장한 아이디를 넣어 낸 일과 계정이다. 다음 화면이 계정을 보이지 않아도 그 계정의 비밀번호를 넣는다.
+   * 그 뒤에 누가 화면을 조작하면 다른 계정의 화면일 수 있어 지운다.
+   */
+  entered?: { fill: string; account: string };
+
   exclusive<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     const result = this.pending.then(() => {
       if (signal.aborted) throw new DeadlineExceeded();

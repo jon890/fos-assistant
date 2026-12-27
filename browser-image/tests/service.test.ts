@@ -409,7 +409,10 @@ test("누르기 전의 로그인 화면 확인은 화면을 움직인 일로 적
   const files = new ReceivedFiles(directory, () => now);
   const service = await startService(t, {
     files,
-    login: { run: async () => ({}) } as unknown as ServiceOptions["login"],
+    login: {
+      run: async () => ({}),
+      acted: () => {},
+    } as unknown as ServiceOptions["login"],
   });
   const latest = async () => {
     const { body } = await service.call("file.latest", {
@@ -489,17 +492,7 @@ test("가려서 내보낸 주소와 이름으로 온 조작 요청은 원래 글
     documentUrl: url,
     steps: [{ target: { label }, text: shown }],
   });
-  // 비서가 직접 적거나 고르면 저장한 아이디를 낸 기억을 지우고, 누르기만 하면 둔다
-  for (const [action, times] of [
-    ["click", 0],
-    ["type", 1],
-    ["select", 2],
-  ] as const) {
-    await service.call("screen.act", {
-      body: JSON.stringify({ steps: [{ action }] }),
-    });
-    assert.equal(acted, times, action);
-  }
+  assert.equal(acted, 1, "읽기는 조작이 아니고 누르기는 조작이다");
 });
 
 test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async (t) => {

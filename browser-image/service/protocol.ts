@@ -57,6 +57,28 @@ export const OPERATIONS = {
 
 export type Operation = keyof typeof OPERATIONS;
 
+/**
+ * 화면을 보기만 하는 동작이다. 나머지는 누가 화면을 조작한 것으로 보고, 앞서 저장한 아이디를 낸 기억을 지운다.
+ * 새 동작을 여기 적지 않으면 비밀번호를 넣지 않는 쪽으로 끝난다.
+ */
+export const LOOKS: ReadonlySet<Operation> = new Set<Operation>([
+  "ready",
+  "screen.tabs",
+  "screen.read",
+  "screen.screenshot",
+  "screen.windows",
+  "screen.frame",
+  "screen.stream",
+  "login.read",
+  "login.site-display",
+  "login.picture",
+  "login.watch",
+  "login.tabs",
+  "login.marked",
+  "file.latest",
+  "file.read",
+]);
+
 /** 동작마다 닿지 못했을 때 다시 보내도 되는지다. Control Plane 의 서비스 클라이언트가 같은 표를 갖는다. */
 export const RETRYABLE: Record<Operation, boolean> = {
   ready: true,

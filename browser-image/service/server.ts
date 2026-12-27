@@ -41,6 +41,7 @@ import {
   ERROR_CODES,
   type ErrorCode,
   HEADERS,
+  LOOKS,
   OPERATIONS,
   type Operation,
   UNSIGNED_CODES,
@@ -94,15 +95,6 @@ const OPENS_FILE = new Set<Operation>([
   "screen.navigate",
   "screen.act",
   "screen.entry",
-]);
-
-/** 화면을 읽기만 하는 로그인 동작이다. 비서가 누르기 전마다 부르므로 화면을 움직인 일로 적으면 제 대화의 파일도 모르는 파일이 된다. */
-const LOOKS_ONLY = new Set<Operation>([
-  "login.read",
-  "login.site-display",
-  "login.picture",
-  "login.tabs",
-  "login.marked",
 ]);
 
 export interface ServiceOptions {
@@ -186,9 +178,13 @@ async function run(
   // 동작을 시작하기 전에 거절하면 아무도 마감을 기다리지 않는다. 받지 않은 거절은 서비스 프로세스를 끝낸다
   deadline.catch(() => {});
   try {
+    // 줄을 서는 동작은 시작할 때 한 번 더 지운다
+    if (operation !== "secret.fill" && !LOOKS.has(operation))
+      options.login?.acted();
     if (/^(?:login|secret)\.|^cookies\.clear$/.test(operation)) {
       // 값 넣기는 대화 번호가 봉인한 본문에 있어, 푼 뒤에 그 대화의 조작으로 적는다
-      if (operation !== "secret.fill" && !LOOKS_ONLY.has(operation))
+      // 비서가 누르기 전마다 부르는 읽기까지 적으면 제 대화의 파일도 모르는 파일이 된다
+      if (operation !== "secret.fill" && !LOOKS.has(operation))
         options.files?.touched();
       const parts = {
         method: request.method!,
@@ -230,15 +226,6 @@ async function run(
       acted = options.files?.acted(
         JSON.parse(body.toString("utf8")).conversation,
       );
-    // 비서가 직접 적거나 고른 아이디로 옮겨 갈 수 있다
-    if (
-      operation === "screen.act" &&
-      JSON.parse(body.toString("utf8")).steps?.some(
-        (step: { action?: unknown }) =>
-          step.action === "type" || step.action === "select",
-      )
-    )
-      options.login?.acted();
     const screen = operation !== "ready" && operation !== "startup.trim";
     const work =
       operation === "evaluation.open" ||

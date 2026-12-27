@@ -2,7 +2,7 @@
 // 화면이 무엇인지와 어느 칸, 어느 단추인지는 비서가 정했다. 여기서는 비밀값을 넣어도 되는 문서와 칸인지만 본다.
 
 import { setTimeout as pause } from "node:timers/promises";
-import type { CDPSession, Frame, Page } from "playwright-core";
+import type { CDPSession, Page } from "playwright-core";
 import { evaluateIn, mergeFrames } from "./frames.ts";
 import { requireLogin } from "./login-codec.ts";
 import { fill } from "./login-fill.ts";
@@ -19,6 +19,7 @@ import { readableAddress } from "./page-address.ts";
 import { pageExpression } from "./page-read.ts";
 import { ScreenFailure } from "./sites.ts";
 import { screenRows } from "./targets.ts";
+import type { BrowserWindows } from "./windows.ts";
 
 const KINDS = ["username", "password"] as const;
 const MAX_BYTES = 512;
@@ -164,77 +165,15 @@ function shownTexts() {
 type Active = { page: Page; session: CDPSession; drop: () => Promise<void> };
 type Picks = { fields: Picked[]; submit?: Picked; keep?: Picked };
 type Navigate = (page: LoginPage, url: string) => Promise<unknown>;
-/**
- * 저장한 아이디를 넣어 제출한 기억이다. 바로 다음 화면이 비밀번호만 물을 때 같은 계정으로 본다. 그 뒤에 누가 화면을 직접 조작하면 다른
- * 아이디를 냈을 수 있어 지운다(forget).
- */
-type Entered = {
-  account: string;
-  /** 제출한 화면의 방문 기록 번호다. 옮겨 갔다가 돌아왔으면 없다. 거기서 다시 나간 화면은 다른 계정의 것일 수 있다. */
-  entry?: number;
-  /** 바로 다음 화면의 번호다. 아직 옮기지 않았으면 제출한 화면이다. */
-  next: number;
-  /** 최상위 화면이 지금 next 인가. */
-  near: boolean;
-};
-type Fresh = {
-  tab: string;
-  end: () => void;
-  entered?: Entered;
-  /** 최상위 화면이 옮겨 간 것을 모두 살핀 때다. */
-  followed: Promise<void>;
-};
-
-/** 화면이 바뀌는 순간에 기록을 읽을 수 있을 때까지 기다리는 상한이다. */
-const SETTLE_MS = 5000;
-
-/** 화면이 막 바뀌는 동안 Chromium 은 기록을 주지 않는다. 옮겨 간 화면을 모르는 것이 아니므로 기다렸다가 다시 읽는다. 다른 오류는 던진다. */
-function settling(error: Error) {
-  if (!error.message.includes("Not attached to an active page")) throw error;
-}
-
-/** 탭의 방문 기록에서 지금 화면과 바로 앞 화면, 앞으로 가면 나올 화면의 번호다. 기록이 차면 자리는 그대로여서 자리로 비교하지 않는다. */
-async function entriesOf(session: CDPSession) {
-  const read = () => session.send("Page.getNavigationHistory").catch(settling);
-  const until = performance.now() + SETTLE_MS;
-  let history = await read();
-  for (; !history; history = await read()) {
-    if (performance.now() > until) throw new ScreenFailure("page_changed");
-    await pause(10);
-  }
-  const { currentIndex, entries } = history;
-  const ids = entries.map((each) => each.id);
-  return {
-    now: ids[currentIndex],
-    last: ids[currentIndex - 1],
-    ahead: ids.slice(currentIndex + 1),
-  };
-}
-
-/**
- * 최상위 화면이 옮겨 간 바로 그때의 기록으로 바로 다음 화면을 정한다. 끼워진 화면의 이동도 기록에 번호를 더하고 앞으로 갈 화면을 지우므로,
- * 값을 넣을 때의 기록으로는 알 수 없다.
- *
- * @returns 기억을 계속 둘 것인가. 다음 화면 없이 뒤로 갔으면 false 다
- */
-function follow(
-  entered: Entered,
-  { now, last, ahead }: Awaited<ReturnType<typeof entriesOf>>,
-) {
-  const { entry, next } = entered;
-  if (next === entry) {
-    if (ahead.includes(entry)) return false;
-    entered.next = now;
-  } else if (now === entry) entered.entry = undefined;
-  // 중간 화면이 자리를 넘겨주고 옮겼다
-  else if (entry !== undefined && last === entry) entered.next = now;
-  entered.near = now === entered.next;
-  return true;
-}
+type Fresh = { tab: string; end: () => void };
 
 export class ValueFills {
   /** 일, 탭, 등록 도메인마다 새로 연 뒤인가. 그동안 캐시와 서비스 워커를 끄고 있는 세션을 갖는다. */
   private readonly fresh = new Map<string, Fresh>();
+  private readonly windows: Pick<BrowserWindows, "entered">;
+  constructor(windows: Pick<BrowserWindows, "entered">) {
+    this.windows = windows;
+  }
 
   async run(
     active: Active,
@@ -259,11 +198,6 @@ export class ValueFills {
     } finally {
       values.wipe();
     }
-  }
-
-  /** 사람이나 비서가 화면을 직접 조작했거나 값을 새로 넣는다. 앞서 낸 아이디로 이어지는 화면이라고 볼 수 없다. */
-  forget() {
-    for (const each of this.fresh.values()) each.entered = undefined;
   }
 
   private async steps(
@@ -302,11 +236,10 @@ export class ValueFills {
       now = found;
     }
     const { page, picks } = now;
-    const fresh = this.fresh.get(key);
-    const { now: entry } = await entriesOf(session);
-    await fresh?.followed;
-    const before = fresh?.entered;
-    await allowedScreen(page, r, before?.account === r.account && before.near);
+    const { windows } = this;
+    const justEntered =
+      windows.entered?.fill === key && windows.entered.account === r.account;
+    await allowedScreen(page, r, justEntered);
     Object.assign(page.request, {
       documents: page.documents,
       mode: "judged",
@@ -326,17 +259,17 @@ export class ValueFills {
             throw new Refused("covered");
           throw error;
         });
-    // 제출하는 동안 이미 옮겨 가므로 누르기 전에 적는다. 아이디를 넣어 제출한 화면만 기억한다
+    // 누르기 전에 적는다. 내는 동안 사람이 조작하면 지워진 채로 남는다
     const username = r.fields.some((each) => each.secret === "username");
-    if (username || before?.account !== r.account) this.forget();
-    if (fresh && r.submit && username)
-      fresh.entered = { account: r.account, entry, next: entry, near: true };
-    // 던지면 제출을 누르기 전이다. 비밀번호는 같은 화면에 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
+    if (username) windows.entered = { fill: key, account: r.account };
+    else if (!justEntered) windows.entered = undefined;
+    // 던지면 제출을 누르기 전이다. 같은 계정의 비밀번호는 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
     const result = await fill(page, values).catch((error) => {
-      if (username) this.forget();
+      if (username) windows.entered = undefined;
       throw error;
     });
-    if ("unknown" in result || (r.submit && !username)) this.forget();
+    if (!username || !r.submit || "unknown" in result)
+      windows.entered = undefined;
     if ("unknown" in result) return { status: "submitted_unknown" };
     return {
       status: r.submit ? "submitted" : "filled",
@@ -358,27 +291,15 @@ export class ValueFills {
         this.fresh.delete(other);
         end();
       }
+    this.windows.entered = undefined;
     // 요청이 끝나면 떼는 세션과 따로 둔다. 다음 로그인 화면도 캐시와 서비스 워커를 거치지 않게 한다
     const guard = await active.page.context().newCDPSession(active.page);
     const fresh: Fresh = {
       tab: r.tabId,
-      followed: Promise.resolve(),
       end: () => {
-        active.page.off("framenavigated", moved);
         void guard.detach().catch(() => {});
       },
     };
-    const moved = (frame: Frame) => {
-      const { entered, followed } = fresh;
-      if (!entered || frame !== active.page.mainFrame()) return;
-      const at = entriesOf(guard).catch(() => null);
-      fresh.followed = followed.then(async () => {
-        const seen = await at;
-        if (!(seen && follow(entered, seen)) && fresh.entered === entered)
-          fresh.entered = undefined;
-      });
-    };
-    active.page.on("framenavigated", moved);
     try {
       await guard.send("Network.enable");
       await guard.send("Network.setCacheDisabled", { cacheDisabled: true });

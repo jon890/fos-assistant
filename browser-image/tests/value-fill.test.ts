@@ -15,9 +15,11 @@ import { LoginService } from "../service/login-service.ts";
 import { loginWatch } from "../service/login-watch.ts";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { pageExpression } from "../service/page-read.ts";
-import type { Operation } from "../service/protocol.ts";
+import { LOOKS, OPERATIONS, type Operation } from "../service/protocol.ts";
+import { ScreenService } from "../service/screen-service.ts";
 import { typedCodes } from "../service/typed-codes.ts";
 import { otherAccount, validateFill } from "../service/value-fill.ts";
+import type { BrowserWindows } from "../service/windows.ts";
 import fixture from "./fixtures/service/fill.json" with { type: "json" };
 import { desk, RULES } from "./dialog-desk.ts";
 import { everywhere, left, SHAPES } from "./filled-screens.ts";
@@ -50,7 +52,7 @@ async function site(t: TestContext, browser: Browser) {
   /** 화면을 조작했다고 서비스에 알린 대화의 번호다. */
   const actors: unknown[] = [];
   /** 누르는 명령의 답을 잃는다. 눌렀는지 알 수 없다. */
-  const lost = { press: false, history: 0 };
+  const lost = { press: false };
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -75,16 +77,6 @@ async function site(t: TestContext, browser: Browser) {
     session.send = ((method: string, params: { type?: string }) => {
       if (lost.press && params?.type === "mousePressed")
         return Promise.reject(new Error("synthetic"));
-      if (
-        method === "Page.getNavigationHistory" &&
-        lost.history > 0 &&
-        lost.history--
-      )
-        return Promise.reject(
-          new Error(
-            `Protocol error (${method}): Not attached to an active page`,
-          ),
-        );
       return send(method, params);
     }) as typeof session.send;
     return session;
@@ -175,7 +167,7 @@ async function site(t: TestContext, browser: Browser) {
     html,
     posting,
     lost,
-    /** 사람의 입력이나 비서의 글 넣기가 들어온 것을 알린다. */
+    /** 사람이나 비서의 조작이 들어온 것을 알린다. */
     acted: () => service.acted(),
     actors,
     requests,
@@ -201,6 +193,66 @@ async function site(t: TestContext, browser: Browser) {
     dedicate: () => (dedicated = true),
   };
 }
+
+test("화면을 보기만 하는 동작이 아니면, 줄을 서 있다가 시작할 때 저장한 아이디를 낸 기억을 지운다", async () => {
+  // 새 동작은 여기 적지 않으면 조작으로 본다. 화면을 바꾸지 않는 것을 확인하고 적는다
+  assert.deepEqual([...LOOKS].sort(), [
+    "file.latest",
+    "file.read",
+    "login.marked",
+    "login.picture",
+    "login.read",
+    "login.site-display",
+    "login.tabs",
+    "login.watch",
+    "ready",
+    "screen.frame",
+    "screen.read",
+    "screen.screenshot",
+    "screen.stream",
+    "screen.tabs",
+    "screen.windows",
+  ]);
+  const queued = (Object.keys(OPERATIONS) as Operation[]).filter(
+    (op) =>
+      /^(login|screen|document|cookies)\./.test(op) &&
+      !["screen.stream", "login.watch", "screen.stop"].includes(op),
+  );
+  for (const op of queued) {
+    const fill = Promise.withResolvers<void>();
+    let pending: Promise<unknown> = fill.promise;
+    const windows = {
+      entered: undefined as BrowserWindows["entered"],
+      openings: idleOpenings,
+      exclusive: (_: AbortSignal, work: () => Promise<unknown>) =>
+        (pending = pending.then(work)),
+      // 기억을 지운 뒤의 일은 보지 않는다
+      snapshot: () => Promise.reject(new Error("synthetic")),
+    };
+    const real = windows as unknown as BrowserWindows;
+    const signal = AbortSignal.timeout(5000);
+    let done: Promise<unknown>;
+    if (/^(login|cookies)/.test(op)) {
+      const caller = op === "cookies.clear" ? "system" : "login";
+      const parts = {
+        method: "POST",
+        path: "/v1/" + op,
+        caller,
+        time: "1",
+        nonce: "test",
+        deadline: "1",
+        body: "",
+      };
+      parts.body = JSON.stringify(sealLogin(key, parts, "request", {}));
+      done = new LoginService(real).run(op, key, parts, signal);
+    } else done = new ScreenService(real).run(op, {}, "tool", signal);
+    // 값 넣기가 도는 동안 도착했고, 그 넣기가 아이디를 낸다
+    windows.entered = { fill: "7", account };
+    fill.resolve();
+    await done.catch(() => {});
+    assert.equal(windows.entered !== undefined, LOOKS.has(op), op);
+  }
+});
 
 test("넣기 요청은 비서의 로그인 요청만 받고 종류와 값, 요소 번호가 맞지 않으면 화면에 닿기 전에 거절한다", () => {
   const target = { ref: "e1", kind: "input", label: "비밀번호" };
@@ -770,7 +822,7 @@ test(
     );
 
     await t.test(
-      "아이디를 내고 간 바로 다음 화면에는 사이트가 어떻게 옮기든 비밀번호를 넣고, 뒤로 가거나 다른 화면을 거쳤으면 넣지 않는다",
+      "아이디를 낸 뒤 사이트가 어떻게 옮기든 비밀번호를 넣고, 그 사이 누가 화면을 조작했으면 넣지 않는다",
       { timeout: 240_000 },
       async (t) => {
         const js = (code: string) =>
@@ -793,20 +845,17 @@ test(
         type Case = {
           first?: string;
           next?: string;
-          /** 값을 넣기 전에 사람이나 비서가 하는 일이다. */
+          /** 비밀번호를 넣기 전에 하는 일이다. */
           then?: (
             page: Page,
             s: Awaited<ReturnType<typeof site>>,
           ) => Promise<unknown>;
           /** 끼워진 화면이 옮기는 횟수다. */
           inside?: number;
-          /** 화면이 바뀔 때마다 방문 기록을 바로 읽지 못한다. */
-          unread?: true;
           /** 비밀번호를 묻는 화면의 주소다. */
           shown?: string;
           refused?: true;
         };
-        const back = (page: Page) => page.goBack();
         // 처음 낸 때는 화면을 옮기지 않는다
         const stays = js("if(window.n)location.href='/next';window.n=1");
         const again = async (page: Page) => {
@@ -827,18 +876,6 @@ test(
         };
         const cases: Record<string, Case> = {
           보통: {},
-          "바뀌는 순간 기록을 읽지 못함": { unread: true },
-          "바뀌는 순간 기록을 읽지 못하고 뒤로 감": {
-            first: js(""),
-            then: back,
-            shown: "/",
-            unread: true,
-            refused: true,
-          },
-          "새로 고침": { then: (page) => page.reload() },
-          "새로 고침 두 번": {
-            then: (page) => page.reload().then(() => page.reload()),
-          },
           "같은 주소로 제출": {
             first: firstStep.replace("/next", "/"),
             shown: "/",
@@ -856,57 +893,28 @@ test(
             first: js("location.replace('/next')"),
             inside: 2,
           },
-          "뒤로 갔다가 앞으로": {
-            then: (page) => back(page).then(() => page.goForward()),
-          },
-          // 다른 화면을 거친 것과 구분하지 못한다. 넣지 않고 사람에게 맡긴다
           "늦게 옮기는 중간 화면": {
             next: later("location.href='/pw'"),
             shown: "/pw",
-            refused: true,
           },
           "# 만 바뀜": {
             next: secondStep("") + later("location.hash='x'"),
             shown: "/next#x",
+          },
+          "누가 조작하고 같은 화면": {
+            then: async (_, s) => s.acted(),
             refused: true,
           },
-          "뒤로 감": { first: js(""), then: back, shown: "/", refused: true },
-          "뒤로 간 화면의 끼워진 화면이 옮김": {
-            first: js(""),
-            then: back,
+          "사이트가 되돌린 화면에서 누가 다른 계정을 고름": {
+            next: `<script>if(!sessionStorage.n){sessionStorage.n=1;history.back()}</script>${secondStep("")}`,
             shown: "/",
-            inside: 1,
-            refused: true,
-          },
-          "뒤로 갔다가 다른 화면으로": {
-            first: js(""),
-            then: (page) => back(page).then(() => page.goto(at("/other"))),
-            shown: "/",
-            refused: true,
-          },
-          "두 화면 뒤로 갔다가 다른 화면으로": {
-            then: async (page) => {
-              await page.evaluate(() => history.go(-2));
-              await page.waitForURL(at("/before"));
-              await page.goto(at("/other"));
-            },
-            refused: true,
-          },
-          "비서가 뒤로 가 다른 계정을 고름": {
-            then: (page) => back(page).then(() => again(page)),
-            refused: true,
-          },
-          "옮기지 않은 화면에서 다른 아이디를 적어 냄": {
-            first: stays,
             then: async (page, s) => {
               s.acted();
-              await page.fill("[name=id]", "someone-else");
               await again(page);
             },
-            shown: "/",
             refused: true,
           },
-          "저장한 다른 아이디를 넣기만 하고 냄": {
+          "저장한 다른 아이디를 넣기만 함": {
             first: stays,
             then: async (page, s) => {
               const other = "other@example.test";
@@ -919,11 +927,12 @@ test(
             shown: "/",
             refused: true,
           },
-          "비밀번호를 넣기만 하고 다시 넣어 냄": {
+          "비밀번호를 넣기만 하고 다시 넣음": {
             then: async (_, s) => {
               const { status } = await s.fill({ password: "비밀번호" });
               assert.equal(status, "filled");
             },
+            refused: true,
           },
           "제출하기 전에 실패하고 다시 넣음": {
             next: redrawn,
@@ -937,14 +946,6 @@ test(
             },
             refused: true,
           },
-          "제출하기 전에 실패한 사이에 다른 화면으로 감": {
-            next: redrawn,
-            then: async (page, s) => {
-              await failed(s);
-              await page.goto(at("/other"));
-            },
-            refused: true,
-          },
           "눌렀는지 모르게 실패하고 다시 넣음": {
             then: async (_, s) => {
               s.lost.press = true;
@@ -953,36 +954,19 @@ test(
             },
             refused: true,
           },
-          "사람이 보안문자를 풂": {
-            then: async (_, s) => s.acted(),
-            refused: true,
-          },
           "사람이 보안문자를 풀고 계정이 화면에 보임": {
             next: secondStep(account),
             then: async (_, s) => s.acted(),
           },
-          "다른 화면을 거침": {
-            then: (page) =>
-              page.goto(at("/middle")).then(() => page.goto(at("/other"))),
-            refused: true,
-          },
         };
-        const check = async (full: boolean, name: string) => {
+        const check = async (name: string) => {
           const { first, next, then, inside, shown } = cases[name];
           const s = await site(t, browser);
           const asks = secondStep("") + (inside ? framed(inside) : "");
           s.html.set("/", first ?? firstStep);
           s.html.set("/next", next ?? asks);
-          for (const path of ["/pw", "/before", "/other"])
-            s.html.set(path, asks);
-          if (full)
-            for (let i = 0; i < 52; i++) await s.page.goto(at("/p" + i));
-          await s.page.goto(at("/before"));
+          s.html.set("/pw", asks);
           await s.page.goto(at("/"));
-          if (cases[name].unread)
-            s.page.on("framenavigated", (frame) => {
-              if (frame.url() !== at("/")) s.lost.history = 1;
-            });
           const now = await s.read();
           if (name === "같은 주소로 제출") s.posting.set("/", asks);
           await s.fill({ username: "아이디", submit: "다음" }, {}, now);
@@ -995,17 +979,14 @@ test(
             );
           return s.fill({ password: "비밀번호", submit: "다음" });
         };
-        const all = [false, true].flatMap((full) =>
-          Object.keys(cases).map((name) => ({ full, name })),
-        );
+        const all = Object.keys(cases);
         const work = async () => {
-          for (let each = all.shift(); each; each = all.shift()) {
-            const { full, name } = each;
-            const { status } = await check(full, name);
+          for (let name = all.shift(); name; name = all.shift()) {
+            const { status } = await check(name);
             assert.equal(
               status,
               cases[name].refused ? "other_account" : "submitted",
-              `${full ? "가득 찬 기록" : "빈 기록"}, ${name}`,
+              name,
             );
           }
         };
@@ -1014,7 +995,7 @@ test(
     );
 
     await t.test(
-      "아이디를 넣기만 하고 제출하지 않았거나, 제출한 뒤 다른 화면을 거쳤거나, 다른 일이 넣은 아이디면 비밀번호를 넣지 않는다",
+      "아이디를 넣기만 하고 제출하지 않았거나, 제출한 뒤 누가 화면을 조작했거나, 다른 일이 넣은 아이디면 비밀번호를 넣지 않는다",
       async (t) => {
         for (const how of ["not_submitted", "other_screen", "other_work"]) {
           const s = await site(t, browser);
@@ -1030,7 +1011,7 @@ test(
           if (submits) await s.page.waitForURL(at("/next"));
           else await s.page.goto(at("/later"));
           if (how === "other_screen") {
-            await s.page.goto(at("/middle"));
+            s.acted();
             await s.page.goto(at("/later"));
           }
           assert.equal(

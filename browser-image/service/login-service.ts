@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from "playwright-core";
-import { type Operation, type RequestParts } from "./protocol.ts";
+import { LOOKS, type Operation, type RequestParts } from "./protocol.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenFailure } from "./sites.ts";
 import { invalid, openLogin, sealLogin } from "./login-codec.ts";
@@ -249,13 +249,14 @@ export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
   readonly keeping = new Set<string>();
-  private readonly fills = new ValueFills();
+  private readonly fills: ValueFills;
   /** 사람이나 비서가 화면을 직접 조작했다. */
   acted() {
-    this.fills.forget();
+    this.windows.entered = undefined;
   }
   constructor(windows: BrowserWindows) {
     this.windows = windows;
+    this.fills = new ValueFills(windows);
   }
 
   // 기존 창 변경 대기열 안에서만 연다. 대기와 중단 때문에 평문을 보관하지 않는다.
@@ -268,6 +269,8 @@ export class LoginService {
     acted?: (conversation: unknown) => void,
   ) {
     return this.windows.exclusive(signal, async () => {
+      // 값 넣기는 어느 계정의 화면인지 스스로 본다
+      if (op !== "secret.fill" && !LOOKS.has(op)) this.acted();
       if (
         parts.caller !== "login" &&
         !(op === "login.read" && ["tool", "system"].includes(parts.caller)) &&

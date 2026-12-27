@@ -17,7 +17,7 @@ import {
   guardedNavigationFailure,
   navigateDocument,
 } from "./navigation.ts";
-import { MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
+import { LOOKS, MAX_DEADLINE_MS, type Operation } from "./protocol.ts";
 import {
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
@@ -211,6 +211,7 @@ export class ScreenService {
     }
     const until = this.clock() + deadlineMs;
     return this.windows.exclusive(signal, async () => {
+      if (!LOOKS.has(op)) this.windows.entered = undefined;
       const dialogs = new DialogGuard(this.dialogs);
       guarded?.(dialogs);
       const expired = Promise.withResolvers<never>();

@@ -73,7 +73,7 @@ export class ScreenOutput {
 
 /** 화면을 보기만 하는 입력인가. */
 const looks = (input: ScreenInput) =>
-  ["wheel", "scroll", "resize", "reload"].includes(input.type) ||
+  ["wheel", "scroll", "resize"].includes(input.type) ||
   (input.type === "mouse" && input.action === "move");
 
 export function installStream(
@@ -125,6 +125,8 @@ export function installStream(
     const outbound = new StreamCodec(options.key!, nonce, "response");
     let session: ScreenSession | undefined;
     let ended = false;
+    /** 아직 화면에 다 들어가지 않은 사람의 조작이다. */
+    const hands = new Set<number>();
     const start = performance.now();
     let timer = setTimeout(() => finish("timeout", true), deadline);
     const record = (kind: string, failed = false) =>
@@ -184,6 +186,9 @@ export function installStream(
             port,
             windows,
             (event) => {
+              // 줄을 서던 입력이 그 사이 넣은 아이디 뒤에 들어갔을 수 있다
+              if (event.type === "ack" && hands.delete(event.seq))
+                options.login?.acted();
               if (!ended) output.push(event);
             },
             () => finish("stopped", true),
@@ -196,7 +201,10 @@ export function installStream(
           // 화면을 열거나 탭 목록을 묻는 것, 화면 크기는 페이지를 움직인 일이 아니다
           if (message.type === "input" && message.input.type !== "resize") {
             options.files?.touched();
-            if (!looks(message.input)) options.login?.acted();
+            if (!looks(message.input)) {
+              hands.add(message.seq);
+              options.login?.acted();
+            }
           }
           session!.receive(message);
         }

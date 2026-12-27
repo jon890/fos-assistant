@@ -388,8 +388,8 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
     live.send(outbound.seal(message));
   while (touched < 4) await new Promise((done) => setTimeout(done, 5));
   assert.equal(touched, 4);
-  // 보기만 한 입력은 비서가 낸 아이디의 기억을 지우지 않는다
-  assert.equal(acted, 2);
+  // 보기만 한 입력은 비서가 낸 아이디의 기억을 지우지 않는다. 누르기와 글은 도착했을 때와 다 들어갔을 때 지운다
+  assert.equal(acted, 4);
   const closed = once(live, "close");
   server.close();
   await closed;
