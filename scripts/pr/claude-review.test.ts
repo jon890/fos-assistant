@@ -12,12 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  DEFAULT_MODEL,
-  RISK_MODEL,
+  REVIEW_MODEL,
   continuesFrom,
+  isRisky,
   lastMark,
   measureSize,
-  modelFor,
   modelsUsed,
   needsModel,
   openThreads,
@@ -32,27 +31,27 @@ const [prepareJob, modelJob, publishJob] = workflow
   .split(/^ {2}(?:prepare|model|publish):\n/m)
   .slice(1);
 const marked = (sha: string) =>
-  `<!-- claude-review {"reviewed":"${sha.repeat(40)}","requested":"${DEFAULT_MODEL}","settled":[1]} -->`;
+  `<!-- claude-review {"reviewed":"${sha.repeat(40)}","requested":"${REVIEW_MODEL}","settled":[1]} -->`;
 
-test("위험 라벨이 붙은 PR 만 Opus 로 리뷰한다", () => {
-  assert.equal(modelFor(["검사:전체", "규모:큼"]), DEFAULT_MODEL);
-  assert.equal(modelFor(["검사:전체", "위험:보안"]), RISK_MODEL);
+test("위험 라벨이 없는 PR 도 Opus 로 리뷰한다", () => {
+  assert.equal(REVIEW_MODEL, "claude-opus-5-6");
+  assert.equal(isRisky(["검사:전체"]), false);
+  assert.equal(isRisky(["검사:전체", "위험:보안"]), true);
 });
 
-test("위험 라벨이 나중에 붙으면 지난 리뷰를 이어받지 않고 전체를 다시 본다", () => {
-  const last = (requested: string) => ({
-    reviewed: "a".repeat(40),
-    requested,
-    settled: [],
-  });
-  assert.equal(continuesFrom(null, DEFAULT_MODEL), null);
+test("위험 라벨이 나중에 붙거나 다른 모델이 본 리뷰면 이어받지 않고 전체를 다시 본다", () => {
+  const reviewed = "a".repeat(40);
+  const last = { reviewed, requested: REVIEW_MODEL, settled: [] };
+  const risky = { ...last, risk: true as const };
+  assert.equal(continuesFrom(null, false), null);
+  assert.equal(continuesFrom(last, false), reviewed);
+  assert.equal(continuesFrom(last, true), null);
+  assert.equal(continuesFrom(risky, true), reviewed);
+  assert.equal(continuesFrom(risky, false), reviewed);
   assert.equal(
-    continuesFrom(last(DEFAULT_MODEL), DEFAULT_MODEL),
-    "a".repeat(40),
+    continuesFrom({ ...risky, requested: "claude-sonnet-5-6" }, true),
+    null,
   );
-  assert.equal(continuesFrom(last(DEFAULT_MODEL), RISK_MODEL), null);
-  assert.equal(continuesFrom(last(RISK_MODEL), RISK_MODEL), "a".repeat(40));
-  assert.equal(continuesFrom(last(RISK_MODEL), DEFAULT_MODEL), "a".repeat(40));
 });
 
 test("볼 변경이 없어도 확인하지 않은 닫힌 지적이 있으면 모델을 부른다", () => {
@@ -268,6 +267,8 @@ test("실행 기록에서 실제로 쓴 모델 이름을 읽는다", () => {
   const result = { type: "result", modelUsage: { "답한 모델": {} } };
   assert.equal(modelsUsed(JSON.stringify([init, result])), "답한 모델");
   assert.equal(modelsUsed(JSON.stringify([init])), "고른 모델");
+  const helped = { type: "result", modelUsage: { 보조: {}, "고른 모델": {} } };
+  assert.equal(modelsUsed(JSON.stringify([init, helped])), "고른 모델");
 });
 
 test("모델을 부르는 job 에는 쓰기 권한과 명령 실행 도구가 없다", () => {
