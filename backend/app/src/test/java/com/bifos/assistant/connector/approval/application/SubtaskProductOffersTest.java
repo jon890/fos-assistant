@@ -694,7 +694,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(view.orderTotalKrw()).isNull();
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
             .contains("이 회차를 골랐다", "결제 승인이 아니다", "회차를 다시 묻지 않는다", "09:20", "극장 A, 화요일", "purchase_candidates", "수량을 세는 말을 quantityUnit 으로 다시 넣어", "\"quantityUnit\":\"명\"",
-                "그대로인 회차는 title, slotGroup, slotLabel 을 받은 값 그대로", "다른 시각으로 옮겨졌거나 없어졌으면 읽지 못한 것이 아니다", "어느 회차로 할지 ask_user 로 묻지 않는다");
+                "그대로인 회차는 title, slotGroup, slotLabel 을 받은 값 그대로", "다른 시각으로 옮겨졌거나 없어졌으면 읽지 못한 것이 아니다", "같은 영화, 극장, 날짜에서 지금 파는 회차",
+                "어느 회차로 할지 ask_user 로 묻지 않는다", "넣을 회차가 하나도 없거나 읽지 못했으면");
 
         var report = readyReport(id);
         report.put("quantity", 2);

@@ -41,8 +41,8 @@ class ChoiceCards {
         + "purchase_candidates 에 이 회차를 후보로, 금액을 priceKrw 로, 좌석을 옵션으로, 수량을 세는 말을 quantityUnit 으로 다시 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
         + "그대로인 회차는 title, slotGroup, slotLabel 을 받은 값 그대로 넣고 없던 상영관만 뒤에 붙인다. "
         + "상영관 없이 골랐는데 같은 시각에 둘 이상이거나, 고른 상영관이 매진이고 같은 시각의 다른 상영관이 남았으면 대신 고르지 않고 모두 후보로 넣는다. 매진은 available=false 로, 모르는 금액은 priceKrw 를 비운다. "
-        + "고른 회차가 다른 시각으로 옮겨졌거나 없어졌으면 읽지 못한 것이 아니다. 지금 파는 회차를 실제 시각과 금액으로 넣어 새 카드를 띄우고, 어느 회차로 할지 ask_user 로 묻지 않는다. "
-        + "읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
+        + "고른 회차가 다른 시각으로 옮겨졌거나 없어졌으면 읽지 못한 것이 아니다. 같은 영화, 극장, 날짜에서 지금 파는 회차를 실제 시각과 금액으로 넣어 새 카드를 띄우고, 어느 회차로 할지 ask_user 로 묻지 않는다. "
+        + "넣을 회차가 하나도 없거나 읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TextCipher cipher;
     private final ApplicationEventPublisher events;
