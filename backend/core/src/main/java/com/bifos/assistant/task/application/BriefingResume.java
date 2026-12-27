@@ -14,7 +14,7 @@ import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.connector.handoff.application.dto.StopReleaseResult;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;

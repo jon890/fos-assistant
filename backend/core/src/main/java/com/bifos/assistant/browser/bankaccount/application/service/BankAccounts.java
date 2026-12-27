@@ -12,7 +12,7 @@ import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
@@ -38,7 +38,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용자가 저장한 계좌다(docs/features/memory/account-numbers/design.md 의 「저장」). 번호를 푸는 곳은 여기뿐이다.
+ * 사용자가 저장한 계좌다(docs/features/memory/account-numbers/design.md 의 「저장」). 저장한 번호를 푸는 곳은 여기뿐이다.
  *
  * <p>{@code browser_saved_login} 의 {@link SavedLoginKind#BANK_ACCOUNT} 줄이 사용자마다 하나이고, 계좌 목록의 암호문과 번호를 뺀 요약의 암호문을 함께
  * 바꾼다. 목록은 요약만 푼다. 번호를 풀기 전에 작업 기록을 남기고, 남기지 못하면 풀지 않는다. 줄은 늘 요청자의 번호로 찾아, 다른 사용자의 계좌는 없는 계좌와 같다.
@@ -95,6 +95,55 @@ public class BankAccounts {
         } finally {
             input.wipe();
         }
+    }
+
+
+    /** 요약에서 계좌 하나를 찾는다. 번호를 풀지 않는다. 없으면 {@code SAVED_ACCOUNT_NOT_FOUND} 다. */
+    public BankAccountView get(Long userId, String id) {
+        return readable(userId).stream().filter(account -> account.id().equals(id)).findFirst().orElseThrow(BankAccounts::notFound);
+    }
+
+
+    /**
+     * 카드를 띄우기 전에 그 이름표로 새 계좌를 더할 수 있는지 본다. 저장할 때 다시 본다.
+     *
+     * @throws ApiException 가득 찼거나, 별명이 겹치거나, 이름표에 번호가 있거나, 저장한 값을 읽지 못할 때
+     */
+    public void requireRoom(Long userId, BankAccountInput input) {
+        List<BankAccountView> saved = readable(userId);
+        if (saved.size() >= BankAccountEntries.MAX_ACCOUNTS) {
+            throw BankAccountEntries.full();
+        }
+        if (input.nickname() != null && saved.stream().anyMatch(account -> BankAccount.sameNickname(account.nickname(), input.nickname()))) {
+            throw BankAccountEntries.nicknameTaken();
+        }
+        AccountLabels.requireNoNumber(input.number(), input.holder(), input.bank(), input.nickname());
+    }
+
+
+    /**
+     * 카드에서 사람이 누른 번호 바꾸기다. 카드에 보인 계좌가 그대로일 때만 바꾸고 받은 번호를 지운다.
+     *
+     * @param shown 카드에 보인 계좌. 그 뒤 바뀌었거나 없어졌으면 {@code SAVED_ACCOUNT_NOT_FOUND} 이고 아무것도 바꾸지 않는다
+     */
+    public BankAccountView replaceNumber(Long userId, Long executionId, BankAccountView shown, byte[] number) {
+        try {
+            requireListed(userId, shown.id());
+            return change(userId, () -> workLogs.editingInChat(userId, executionId),
+                entries -> BankAccountView.of(AccountLabels.requireNoNumber(entries.change(findShown(entries, shown), null, null, null, null, number))));
+        } finally {
+            Arrays.fill(number, (byte)0);
+        }
+    }
+
+
+    /** 카드에서 사람이 누른 지우기다. {@link #replaceNumber} 처럼 카드에 보인 계좌가 그대로일 때만 지운다. */
+    public void deleteShown(Long userId, Long executionId, BankAccountView shown) {
+        requireListed(userId, shown.id());
+        change(userId, () -> workLogs.editingInChat(userId, executionId), entries -> {
+            entries.remove(findShown(entries, shown));
+            return null;
+        });
     }
 
 
@@ -283,13 +332,16 @@ public class BankAccounts {
 
     /** 없는 계좌면 번호를 풀거나 작업 기록을 남기기 전에 거절한다. */
     private void requireListed(Long userId, String id) {
+        get(userId, id);
+    }
+
+
+    private List<BankAccountView> readable(Long userId) {
         BankAccountsView listed = list(userId);
         if (!listed.readable()) {
             throw listed.available() ? unreadable() : unavailable();
         }
-        if (listed.accounts().stream().noneMatch(account -> account.id().equals(id))) {
-            throw notFound();
-        }
+        return listed.accounts();
     }
 
 
@@ -305,6 +357,15 @@ public class BankAccounts {
 
     private static BankAccount find(BankAccountEntries entries, String id) {
         return entries.find(id).orElseThrow(BankAccounts::notFound);
+    }
+
+
+    private static BankAccount findShown(BankAccountEntries entries, BankAccountView shown) {
+        BankAccount now = find(entries, shown.id());
+        if (!BankAccountView.of(now).equals(shown)) {
+            throw notFound();
+        }
+        return now;
     }
 
 
@@ -351,7 +412,7 @@ public class BankAccounts {
     }
 
 
-    private static ApiException unavailable() {
+    public static ApiException unavailable() {
         return new ApiException(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, "지금은 계좌를 암호화할 수 없어 저장하거나 열지 않았어요. 관리자에게 문의해 주세요.");
     }
 

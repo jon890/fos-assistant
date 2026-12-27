@@ -1,7 +1,7 @@
 package com.bifos.assistant.memory.taskknowledge.application;
 
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
-import com.bifos.assistant.memory.infra.MemoryRevisionRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import java.time.Instant;

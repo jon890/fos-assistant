@@ -527,9 +527,6 @@ McpCallerResolver
 McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
-McpContentDraftSnapshots
-McpContentDraftTools
-McpConversationTools
 McpCurrentCallerGuard
 McpDelegateStatusTools
 McpDelegateTools
@@ -537,8 +534,6 @@ McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
 McpFollowUpTools
-McpKnowledgeTools
-McpMediaObservationTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
@@ -555,8 +550,6 @@ McpToolCatalog
 McpToolListSessions
 McpToolRegistry
 McpToolService
-McpUserProfileTools
-McpWorkTreeTools
 MediaObservationCleaner
 MediaObservationInputReader
 MediaObservationPages
@@ -922,7 +915,6 @@ UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
-UserProfileChanges
 UserProfileInstructions
 UserProfileNoticeVoices
 UserProfileOnboarding

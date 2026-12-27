@@ -152,7 +152,8 @@ class HermesRunEventStreamTest {
         var mapper = JsonMapper.builder().build();
         String marker = "dad.kim@example.com";
         for (String tool : List.of("agent_report", "mcp__fos_assistant__agent_report", "ask_user", "mcp__fos_assistant__ask_user",
-            "account_list", "mcp__fos_assistant__account_list", "account_save", "mcp__fos_assistant__account_save")) {
+            "account_list", "mcp__fos_assistant__account_list", "account_save", "mcp__fos_assistant__account_save", "account_card",
+            "mcp__fos_assistant__account_card")) {
             for (String event : List.of("tool.started", "tool.completed", "tool.failed")) {
                 for (String field : List.of("preview", "detail", "result")) {
                     var root = mapper.createObjectNode().put("event", event).put("tool", tool).put(field, marker);

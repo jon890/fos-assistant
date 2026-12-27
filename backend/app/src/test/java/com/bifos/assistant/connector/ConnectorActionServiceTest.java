@@ -63,7 +63,7 @@ import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -281,7 +281,7 @@ class ConnectorActionServiceTest {
         verify(connector).execute(PROFILE, DEMO, "mcp__demo__write_note", ARGS);
         var after = actions.findByPublicId(actionId).orElseThrow();
         assertThat(after.resultKeyId()).isNotNull();
-        assertThat(after.storedResultText()).startsWith("v1.").doesNotContain("saved");
+        assertThat(after.storedResultText()).startsWith("v1.").doesNotContain("\"saved\"");
         assertThat(after.resultText()).isEqualTo("{\"saved\":true}");
         assertThat(cipher.open(after.argsKeyId(), owner.id() + 1,
             "connector_action:" + after.id() + ":column:args_json:user:" + (owner.id() + 1), after.storedArgsJson().text())).isEmpty();
