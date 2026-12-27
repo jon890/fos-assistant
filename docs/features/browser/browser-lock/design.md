@@ -404,7 +404,7 @@ BrowserTurnGranted("action:..", "offer:..") 를 BrowserQueuedApprovals 가 듣�
 | REQ10 | 상한과 남은 시간 포기의 단위 테스트(`McpBrowserTurnWaitToolTest`), 하위 작업 시간 지남의 카드 응답 테스트 |
 | REQ11 | 승인 줄 서기 통합 테스트: 차례가 오면 실행, 차례와 실행 사이에 훑기가 놓지 않음, 상한이 지나면 줄 그대로 `GAVE_UP`, 사람이 쥔 동안 `CONNECTOR_BROWSER_HELD`. 두 전이의 호출 자리가 표와 같은지 보는 테스트 |
 
-실제 브라우저 탭 닫기와 중계 4423 은 지금 `browser` 검사와 fake CDP 로 본다. 사람의 가져오기와 돌려주기는 묶음 문항이 할 수 없어 PR 마다 사람 계정 왕복 한 번으로 확인하고 까닭을 PR 본문에 적는다.
+실제 브라우저 탭 닫기와 중계 4423 은 지금 브라우저 이미지 검사와 fake CDP 로 본다. 사람의 가져오기와 돌려주기는 묶음 문항이 할 수 없어 PR 마다 사람 계정 왕복 한 번으로 확인하고 까닭을 PR 본문에 적는다.
 
 ## PR 나눔
 

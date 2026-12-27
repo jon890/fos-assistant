@@ -107,8 +107,8 @@ process.stdin.once("data", async () => {
 /** 이미지 검사의 측정기를 넣은 프로세스가 할당하기 전에 남은 힙과, 할당하는 동안 남은 힙의 최대를 잰다. */
 async function measureHeap(keep: number) {
   const folder = mkdtempSync(join(tmpdir(), "probe-heap-test-"));
-  const script = join(folder, "browser-service", "server.ts");
-  mkdirSync(join(folder, "browser-service"));
+  const script = join(folder, "browser-service/server/server.ts");
+  mkdirSync(join(folder, "browser-service/server"), { recursive: true });
   writeFileSync(script, ALLOCATOR);
   const child = spawn(
     process.execPath,

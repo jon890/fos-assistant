@@ -549,7 +549,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 
 #### 원본의 자리와 모양
 
-원본은 `browser/service/tools/agent-tools.ts` 한 파일이다(DECISION27). 계약 원본 `protocol.ts` 와 같은 폴더이고, 같은 규칙으로 값만 담는다. 이미지의 node 가 타입 제거로 바로 읽으므로 enum 을 쓰지 않는다.
+원본은 `browser/service/tools/agent-tools.ts` 한 파일이다(DECISION27). 계약 원본 `browser/service/server/protocol.ts` 와 같은 `browser/service/` 아래이고, 같은 규칙으로 값만 담는다. 이미지의 node 가 타입 제거로 바로 읽으므로 enum 을 쓰지 않는다.
 
 ```text
 tools    목록 순서가 비서에게 보이는 순서다(읽기, 사진, 주소로 가기, 누르기, 묶음 조작)
@@ -1042,7 +1042,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 | DECISION24 | 브라우저 수의 가정 | 새 동작과 멈춤은 대상 컨테이너로 부르고 Control Plane 의 새 기억은 브라우저 번호를 열쇠로 쓴다 | 작성자 | 하위 작업마다 브라우저를 따로 쓰는 기능이 3단계 뒤에 스펙을 시작한다. 사용자 하나에 브라우저 하나를 새 코드에 굳히지 않는다 |
 | DECISION25 | `screen.trim` 의 `onlyOverflow` | 칸을 지운다 | 작성자 | 서비스가 받기만 하고 쓰지 않았고, 일 끝이 아닌 맞추기가 이미 넘는 만큼만 닫는다 |
 | DECISION26 | 원본에 넣는 도구의 범위 | 화면을 다루는 다섯 도구(`browser_page_open`, `browser_page_read`, `browser_page_screenshot`, `browser_page_click`, `browser_page_act`)다. 로그인 알림, 간편인증 요청, 차례 기다리기, 서비스 연결은 넣지 않는다 | 작성자 | 스펙의 범위 절이 옮기는 도구의 동작을 주소로 가기, 화면 읽기, 화면 사진, 누르기, 묶음 조작으로 적었다. 나머지 넷은 서비스 동작이 아니라 Control Plane 의 카드와 차례 줄을 다루고, 규칙은 로그인과 서비스 연결의 스펙이 갖는다 |
-| DECISION27 | 원본의 자리와 모양 | `browser/service/tools/agent-tools.ts` 한 파일에 값만 담는다. 도구마다 이름, 영어 요지, 설명, 인자 스키마, 쓰는 서비스 동작을 두고, 인자의 상한과 결과 글을 함께 둔다 | 작성자 | 스펙 DECISION2 가 서비스 쪽 TypeScript 로 정했다. 계약 원본 `protocol.ts` 와 같은 폴더라 이미지 빌드와 서비스 테스트가 이미 그 폴더를 읽는다. 영어 요지는 비서가 보는 설명의 첫 문장이라 설명과 한 곳에 둔다 |
+| DECISION27 | 원본의 자리와 모양 | `browser/service/tools/agent-tools.ts` 한 파일에 값만 담는다. 도구마다 이름, 영어 요지, 설명, 인자 스키마, 쓰는 서비스 동작을 두고, 인자의 상한과 결과 글을 함께 둔다 | 작성자 | 스펙 DECISION2 가 서비스 쪽 TypeScript 로 정했다. 계약 원본 `browser/service/server/protocol.ts` 와 같은 `browser/service/` 아래라 이미지 빌드와 서비스 테스트가 이미 그 폴더를 읽는다. 영어 요지는 비서가 보는 설명의 첫 문장이라 설명과 한 곳에 둔다 |
 | DECISION28 | Control Plane 이 원본을 가져가는 방법 | 생성 스크립트가 원본에서 만든 JSON 파일을 backend 리소스로 커밋하고, 늘 도는 저장소 테스트가 다시 만든 것과 바이트로 대조한다 | 작성자 | 읽기 식 리소스(`scripts/dev/generate-page-read.ts`, `test/repo/browser-read-values.test.ts`)가 같은 방식으로 돌고 있다. 버린 쪽은 backend 빌드가 node 를 돌려 만드는 것이다. backend 의 빌드와 이미지 빌드, CI 가 node 를 갖춰야 한다. 스펙 REQ5 와 DECISION7 의 "빌드할 때 같은 원본을 가져간다" 는 커밋한 파일이 원본과 다르면 머지되지 않는 것으로 지킨다. 스펙 머리의 고침 줄과 ADR 의 개정 줄에 적는다 |
 | DECISION29 | 원본에 넣는 결과 글의 범위 | 다섯 도구의 결과로 나갈 수 있는 고정 글은 어느 클래스에 있든 모두 넣는다. Control Plane 만 아는 값은 글의 자리로 두고 Control Plane 이 채운다. 상태 값, 결과의 칸 이름, 어느 상태에서 어느 글을 쓰는지는 Control Plane 에 둔다 | 작성자 | 스펙 REQ5 가 결과 글을 원본 한 곳에 둔다고 정했다. 글을 가진 클래스로 범위를 나누면 다섯 도구의 결과 글이 원본과 Java 에 나뉘어 남는다. 어느 글을 쓰는지는 Control Plane 의 판정이라 스펙이 Control Plane 에 남긴 안전 경계다. 실행 중에 다른 부품이 만드는 글은 고정 글이 아니라 대상이 아니다 |
 | DECISION30 | 안전 표의 자리와 값 | `mcp.domain.BrowserScreenTools` 에 도구마다 종류(읽기, 바꾸기), 쓰기 판정을 받는지, 승인이 필요한지를 둔다. 승인이 필요하다고 적은 도구는 도구 전체를 승인받는 길이 생기기 전까지 거절한다 | 작성자 | 그 클래스가 이미 다섯 도구의 이름 목록을 갖고 공통 요령의 판정이 그것을 쓴다. 쓰기 판정은 지금 묶음 조작만 받는 거절(`read_only_run`, `no_conversation`)이고, 표가 가지면 받는 자리 한 곳에서 지켜진다. 승인 값은 지금 쓰는 도구가 없지만 스펙 REQ5 가 표의 값으로 정했다. 뜻 없는 값으로 두지 않으려고 닫힌 쪽으로 거절한다 |
