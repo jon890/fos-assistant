@@ -276,6 +276,8 @@ class Line {
   }
 
   private attached({ sessionId, waitingForDebugger, targetInfo }: Attached) {
+    // 끊는 중에 오는 것은 free 가 새로 붙은 창이거나 free 의 목록에 있을 창이다. 풀렸는지는 free 만 적는다
+    if (this.closed) return;
     const { targetId } = targetInfo;
     const { lines } = this;
     // 앞 연결이 멈춘 채 두고 끊은 창도 멈추지 않았다고 온다

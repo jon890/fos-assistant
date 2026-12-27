@@ -27,6 +27,7 @@ async function faked(
   answer: (
     method: string,
     params?: object,
+    session?: string,
   ) => Promise<unknown> = async () => ({}),
   watch?: (cdp: ScreenCdp, press: () => Press) => Promise<OpenedWindows>,
   lines = new WindowLines(),
@@ -39,7 +40,17 @@ async function faked(
     send: async (method: string, params?: object, session = "") => {
       sent.push(`${session} ${method}`.trim());
       if (method === refuse) throw new Error("cdp");
-      return answer(method, params);
+      const result = await answer(method, params, session);
+      // Chromium 은 붙었다는 답보다 사건을 먼저 보내고, 멈춘 창도 멈추지 않았다고 알린다
+      if (method === "Target.attachToTarget")
+        cdp.event("Target.attachedToTarget", {
+          sessionId: (result as { sessionId: string }).sessionId,
+          waitingForDebugger: false,
+          targetInfo: {
+            targetId: (params as { targetId: string }).targetId,
+          },
+        });
+      return result;
     },
   };
   const press = { ok: true };
@@ -434,6 +445,27 @@ test("켜는 중인 연결은 이어 쓰지 않는다. 켜기가 실패하면 �
   enabling.reject(new Error("cdp"));
   await failed;
   assert.ok((await second).sent.includes("Target.setAutoAttach"));
+});
+
+test("끊기 전에 푸는 명령을 보냈어도 답이 상한까지 오지 않은 창은 다음 감시가 다시 푼다", async () => {
+  const answer = (method: string, params?: object, session?: string) =>
+    session === "free"
+      ? new Promise(() => {})
+      : Promise.resolve(
+          method === "Target.getTargets"
+            ? { targetInfos: [{ type: "page", targetId: "Z" }] }
+            : method === "Target.attachToTarget"
+              ? { sessionId: "free" }
+              : {},
+        );
+  const { lines, sent, close } = await faked(undefined, answer);
+  await close();
+  assert.ok(sent.includes("free Runtime.runIfWaitingForDebugger"));
+  assert.ok(!lines.running.has("Z"), "답을 받기 전에 풀렸다고 적었다");
+  const next = await faked(undefined, answer, undefined, lines);
+  await next.attach("Z", "", false);
+  assert.ok(next.sent.includes("sZ Runtime.runIfWaitingForDebugger"));
+  assert.ok(lines.running.has("Z"));
 });
 
 test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는다", async () => {
