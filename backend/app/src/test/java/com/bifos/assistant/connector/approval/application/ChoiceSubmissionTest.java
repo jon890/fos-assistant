@@ -1,5 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
@@ -118,6 +120,8 @@ import tools.jackson.databind.node.ObjectNode;
 class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Autowired
     BrowserScreens browserScreens;
+    @Autowired
+    BrowserTurns turns;
     private CardScreen cardScreen;
     @Autowired
     ProductOffers offers;
@@ -895,6 +899,72 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(order("컵", 0, 18901, true), true)).as("다시 제출한 뒤 다시 맡은 화면").isFalse();
         assertThat(flow().choice().attempts()).extracting(a -> a.orderTotalKrw()).containsExactly(18900L, 18901L);
         assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("지난 화면의 인증 카드가 열린 채 다시 준비하던 비서가 묻고 답을 받으면, 보던 화면 그대로 이어 가 한 번만 제출한다")
+    void resumesOnSameScreenAfterQuestion() {
+        askedWhileReopening();
+        answered();
+
+        assertThat(click(order("컵", 0, 18900, true), true)).as("답을 받고 이어 간 실행").isTrue();
+        assertThat(click(order("컵", 0, 18900, true), true)).as("이미 다시 제출한 뒤").isFalse();
+        assertThat(clicks).as("처음 제출과 다시 제출").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("묻고 답을 기다리는 사이 화면을 다른 일에 내줬으면, 답을 받아도 앞선 승인으로 제출하지 않는다")
+    void doesNotSubmitWhenScreenPassedDuringQuestion() {
+        askedWhileReopening();
+        jdbc.update("update user_browser set screen_passed_at = ? where user_id = ?", Timestamp.from(clock.instant()), user.id());
+        answered();
+
+        assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
+        assertThat(clicks).as("처음 제출 한 번").hasValue(1);
+    }
+
+
+    /** 인증이 만료돼 다시 준비하던 실행이 새로 켠 브라우저의 화면을 맡은 뒤 질문을 띄우고 끝난다. 앞 화면에서 띄운 인증 카드는 열려 있다. */
+    private void askedWhileReopening() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(handoff().handoff().closedAt()).as("앞 화면의 인증 카드").isNull();
+        clock.advance(Duration.ofMinutes(1));
+        Timestamp started = Timestamp.from(clock.instant());
+        jdbc.update("delete from user_browser where user_id = ?", user.id());
+        jdbc.update("insert into user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " values (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", user.id(), "c".repeat(64), started, started, started, started);
+        clock.advance(Duration.ofMinutes(1));
+        takeScreen();
+        assertThat(grants.bind(caller, "tab", now, "doc", true)).as("묻기 전 실행이 맡은 화면").isPresent();
+
+        clock.advance(Duration.ofMinutes(1));
+        jdbc.update("update agent_execution set ask_text = '{}', asked_at = ?, status = 'SUCCEEDED' where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        turns.refresh(user.id());
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    private void answered() {
+        jdbc.update("update agent_execution set ask_answered_at = ?, status = 'RUNNING' where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        turns.refresh(user.id());
+        nextRun();
+        clock.advance(Duration.ofMinutes(1));
+        takeScreen();
+    }
+
+
+    /** 하위 작업이 브라우저 차례를 받고, 지금 화면이 시작된 시각을 읽는다. */
+    private void takeScreen() {
+        assertThat(turns.request(user.id(), BrowserTurnKeys.subtask(subtaskId), conversationId(), true).granted()).isTrue();
+        now = jdbc.queryForObject("select greatest(started_at, coalesce(screen_passed_at, started_at)) from user_browser where user_id = ?", Timestamp.class,
+            user.id()).toInstant();
     }
 
 

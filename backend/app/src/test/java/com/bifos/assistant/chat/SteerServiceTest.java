@@ -40,7 +40,7 @@ import com.bifos.assistant.runtime.application.dto.SteerOutcome;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;

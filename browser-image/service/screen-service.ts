@@ -13,6 +13,7 @@ import { isTextPlace, type TextPage, TextPages } from "./text-pages.ts";
 import { firstDocument, checkedDocument } from "./document.ts";
 import {
   cutStalled,
+  gotoThrough,
   guardedNavigationFailure,
   navigateDocument,
 } from "./navigation.ts";
@@ -662,6 +663,12 @@ export class ScreenService {
         const detach = () => void selected.drop();
         ended.addEventListener("abort", detach, { once: true });
         let redirected = false;
+        // 이번에 연 주소의 요청이다. 앞 화면이 낸 양식의 요청과 섞지 않는다
+        const own = { id: "", blocked: false };
+        // 요청에는 # 뒤가 없다
+        const asked = String(body.url).startsWith("http")
+          ? new URL(String(body.url)).href.split("#")[0]
+          : body.url;
         let guard: EntryGuard | null = null;
         const watching =
           caller !== "tool"
@@ -669,10 +676,18 @@ export class ScreenService {
             : fetchGuard(
                 selected.session,
                 () => windows.closeOpened(tab.id),
-                ({ url, body: post, top, redirectedRequestId }) => {
+                ({ url, body: post, top, requestId, redirectedRequestId }) => {
                   if (top && redirectedRequestId) redirected = true;
+                  if (top && !redirectedRequestId && url === asked)
+                    own.id = requestId;
+                  const mine =
+                    top && (redirectedRequestId ?? requestId) === own.id;
+                  // 넘어갈 때마다 요청 번호가 새로 붙는다
+                  if (mine)
+                    Object.assign(own, { id: requestId, blocked: true });
                   if (post !== undefined || !readableAddress(url)) return false;
                   allowSite(url, rules(body));
+                  if (mine) own.blocked = false;
                   return true;
                 },
               );
@@ -683,10 +698,15 @@ export class ScreenService {
           await dialogs.race(
             navigateDocument(
               {
-                goto: (...args) =>
-                  go(tab.id, selected.session, signal, args[0], () => {
+                goto: (url, options) =>
+                  go(tab.id, selected.session, signal, url, () => {
                     begin();
-                    return selected.page.goto(...args);
+                    return gotoThrough(
+                      selected.page,
+                      url,
+                      options as Parameters<typeof gotoThrough>[2],
+                      () => own.blocked,
+                    );
                   }).catch((error: Error) => {
                     // 앞 화면의 제출 때문에 끊지 않고 남긴 이동은 뒤에 열릴 수 있다. 접속하지 못한 주소로 답하면 다시 열지 못하게 막힌다
                     if (
@@ -794,6 +814,26 @@ export class ScreenService {
           // 일반 쓰기의 누르기가 연 창이다. 첫 요청부터 검사하고 하나만 남긴다.
           // 응답에 번호를 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
           let opened: OpenedWindows | undefined;
+          const actId = body.actId as string;
+          /** 쓰기 누르기를 준비하기 시작한 뒤 누르는 탭이 연 창이다. */
+          const born: string[] = [];
+          const shut = async (child: string) => {
+            if (!crashesOnClose(this.dialogs.current(child)))
+              await windows.closeChild(child);
+          };
+          const shutAll = async (children: string[]) => {
+            // 넘겨받은 사람이 연 창일 수 있어 닫지 않는다
+            if (this.taken(actId)) return;
+            await Promise.all(
+              children.map((child) => shut(child).finally(windows.hide(child))),
+            );
+          };
+          /** 감시가 받지 못한 창을 닫는다. 마감까지만 기다린다. */
+          const shutStrays = async (watching: OpenedWindows) =>
+            Promise.race([
+              watching.strays(born).then(shutAll),
+              expired.promise,
+            ]);
           const abort = () => {
             for (const guard of guards) void guard.stop().catch(() => {});
             void selected.drop();
@@ -805,7 +845,6 @@ export class ScreenService {
           dialogs.signal.addEventListener("abort", detach, { once: true });
           try {
             signal.throwIfAborted();
-            const actId = body.actId as string;
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
@@ -886,6 +925,7 @@ export class ScreenService {
                   writing = false;
                 }
               };
+              const writes = act.steps.some((step) => step.effect === "write");
               const guard = await fetchGuard(
                 session,
                 () =>
@@ -896,8 +936,9 @@ export class ScreenService {
                       openedTabId = child;
                       return true;
                     }
-                    // 쓰기 누르기가 연 창은 opened 가 남기거나 닫는다
-                    return opened !== undefined;
+                    // 쓰기 누르기가 연 창은 opened 가 남기거나 닫는다. 멈춘 채로 닫으면 그 창을 연 탭이 누르기가 끝날 때까지 멈춘다
+                    if (writes) born.push(child);
+                    return writes;
                   }),
                 confirmation?.allowed ??
                   (({ url, body, method, ...request }) => {
@@ -927,8 +968,15 @@ export class ScreenService {
               );
               guards.push(guard);
               signal.throwIfAborted();
-              if (act.steps.some((step) => step.effect === "write"))
-                opened = await windows.watchOpened(id, () => press, signal);
+              if (writes)
+                try {
+                  opened = await windows.watchOpened(id, () => press, signal);
+                  await shutStrays(opened);
+                } catch (error) {
+                  // 켜지 못했으면 그동안 열린 창은 모두 검사 없이 풀렸다. 답을 늦추지 않고 뒤에서 닫는다
+                  if (!opened) void shutAll(born);
+                  throw error;
+                }
               signal.throwIfAborted();
             }
             const running: Promise<object> = act
@@ -968,6 +1016,8 @@ export class ScreenService {
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
             if (delegated || opened)
               await Promise.all(guards.map((guard) => guard.stop()));
+            // 창이 열렸다는 사건이 감시를 켠 뒤에 늦게 왔을 수 있다
+            if (opened) await shutStrays(opened);
             if (openedTabId && !dialogs.left) {
               // 새 창은 열리자마자 빈 문서일 수 있다. 후속 읽기가 최초 이동보다 앞서지 않게 한다.
               const child = await windows.session(openedTabId, signal);
@@ -1010,10 +1060,7 @@ export class ScreenService {
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
             // 창이 떠 있는 탭을 닫으면 Chromium 이 통째로 죽는 경우가 있다. 그 탭은 일이 끝날 때의 정리가 맡는다
             await opened?.close({
-              shut: async (child) => {
-                if (!crashesOnClose(this.dialogs.current(child)))
-                  await windows.closeChild(child);
-              },
+              shut,
               hide: (child) => windows.hide(child),
               remaining: () => remaining() - STEP_MARGIN_MS,
             });
