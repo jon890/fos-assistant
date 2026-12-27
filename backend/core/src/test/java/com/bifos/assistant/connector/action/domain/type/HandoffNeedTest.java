@@ -29,12 +29,12 @@ class HandoffNeedTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(HandoffNeed.class)
-    @DisplayName("보안 확인과 마지막 단추를 마친 글만 카드가 닫혔으니 남은 일은 새 카드로 넘기라고 적고, 결제 화면이 아닌 것을 확인하지 못한 카드와 결제, 로그인, 화면 확인 카드에는 적지 않는다")
+    @DisplayName("보안 확인과 마지막 단추를 마친 글만 카드가 닫혔으니 남은 일은 화면을 넘기는 카드로 다시 넘기라고 적고, 결제 화면이 아닌 것을 확인하지 못한 카드와 결제, 로그인, 화면 확인 카드에는 적지 않는다")
     void onlyNonPaymentStepsAskForNewCard(HandoffNeed need) {
         boolean asks = EnumSet.of(HandoffNeed.CAPTCHA, HandoffNeed.DEVICE_CHECK, HandoffNeed.BOT_CHECK, HandoffNeed.HUMAN_STEP)
             .contains(need);
         assertThat(need.doneText(true).contains("이 카드는 닫혔어요")).isEqualTo(asks);
-        assertThat(need.doneText(true).contains("새 카드를 띄워")).isEqualTo(asks);
+        assertThat(need.doneText(true).contains("화면을 넘기는 카드를 새로 띄워")).isEqualTo(asks);
         assertThat(need.doneText(false)).as("결제 화면이었을 수 있는 카드").isEqualTo(need.done());
     }
 

@@ -98,7 +98,7 @@ public enum HandoffNeed {
     }
 
     /**
-     * 마친 뒤에도 사람이 할 일이 남았을 때 새 카드를 띄우라고 적는 종류인가. 결제는 이미 했을 수 있어 새 카드가 두 번 결제하게 할 수 있고, 로그인과 간편인증은 따로 정한
+     * 마친 뒤에도 사람이 할 일이 남았을 때 화면을 넘기는 카드를 새로 띄우라고 적는 종류인가. 결제는 이미 했을 수 있어 새 카드가 두 번 결제하게 할 수 있고, 로그인과 간편인증은 따로 정한
      * 글이 있어 적지 않는다. 화면 확인은 어떤 화면인지 모르고 넘긴 것이라 적지 않는다.
      */
     private enum Left {
@@ -126,8 +126,8 @@ public enum HandoffNeed {
     /** 대화에 멈춘 일이 여럿이어도 그 사이트의 일만 이어 가게 하는 끝 말이다. 웹의 {@code HANDOFF_OTHERS_KEPT} 와 같다. */
     private static final String OTHERS_KEPT = "다른 일은 그대로 두세요.";
 
-    /** 닫힌 카드를 다시 누르라고 안내하지 않게 하는 말이다. 이미 게시했거나 보냈을 수 있어, 모르면 묻게 한다. */
-    private static final String CLOSED = "이 카드는 닫혔어요. 사람이 할 일이 남았으면 지금 화면을 다시 읽고 새 카드를 띄워 주세요. 이미 했는지 알 수 없으면 먼저 물어봐 주세요.";
+    /** 닫힌 카드를 다시 누르라고 안내하지 않게 하는 말이다. 이미 게시했거나 보냈을 수 있어, 모르면 묻게 한다. 구매에서 「새 카드」 는 상품을 다시 고르는 카드라 화면을 넘기는 카드라고 적는다. */
+    private static final String CLOSED = "이 카드는 닫혔어요. 이 화면에서 사람이 할 일이 남았으면 지금 화면을 다시 읽고 화면을 넘기는 카드를 새로 띄워 주세요. 이미 했는지 알 수 없으면 먼저 물어봐 주세요.";
 
     private final String wire;
     private final boolean fromPlugin;
@@ -194,7 +194,7 @@ public enum HandoffNeed {
     /**
      * 사람이 마친 뒤 비서에게 주는 글이다. 하위 작업은 자기 일 하나만 하므로 이 글만 받는다.
      *
-     * @param outsidePayment 결제 화면이 아닌 것을 서버가 확인하고 띄운 카드인가({@code ConnectorAction.handedOutsidePayment}). 거짓이면 새 카드를 띄우라고 적지 않는다
+     * @param outsidePayment 결제 화면이 아닌 것을 서버가 확인하고 띄운 카드인가({@code ConnectorAction.handedOutsidePayment}). 거짓이면 카드를 새로 띄우라고 적지 않는다
      */
     public String doneText(boolean outsidePayment) {
         return left == Left.NEW_CARD && outsidePayment ? done + " " + CLOSED : done;

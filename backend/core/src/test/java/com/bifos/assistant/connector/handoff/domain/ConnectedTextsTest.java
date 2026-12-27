@@ -40,7 +40,7 @@ class ConnectedTextsTest {
         ConnectorAction order = card(HandoffNeed.HUMAN_STEP);
         when(post.handedOutsidePayment()).thenReturn(true);
 
-        assertThat(ConnectedTexts.resume(post, "예시 게시판", List::of)).contains("이 카드는 닫혔어요", "새 카드를 띄워").endsWith("다른 일은 그대로 두세요.");
+        assertThat(ConnectedTexts.resume(post, "예시 게시판", List::of)).contains("이 카드는 닫혔어요", "화면을 넘기는 카드를 새로 띄워").endsWith("다른 일은 그대로 두세요.");
         assertThat(ConnectedTexts.resume(order, "예시 쇼핑", List::of)).isEqualTo("[예시 쇼핑] 마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요. 다른 일은 그대로 두세요.");
     }
 
