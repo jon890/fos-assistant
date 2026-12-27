@@ -17,7 +17,14 @@ type OpenDialog = {
   urls: string[];
   framed: boolean;
   defaultPrompt?: string;
+  /** 비서의 답을 보냈다. 결과를 몰라도 같은 창에 다시 보내지 않는다. */
+  sent?: boolean;
 };
+/**
+ * 비서의 답을 전한 결과다. answered 는 창이 답을 받았다, changed 는 그 번호의 창이 지금 없다, watched 는 사람이 원격 화면으로 그 탭을 보고 있다,
+ * unknown 은 보냈지만 결과를 모른다. changed 와 watched 는 아무것도 보내지 않았거나 Chromium 이 받지 않은 것이다.
+ */
+export type AgentAnswer = "answered" | "changed" | "watched" | "unknown";
 type Frame = { parentId?: string; url: string };
 type FrameTree = { frame: Frame & { id: string }; childFrames?: FrameTree[] };
 type Selection = { tabId: string; watch: string };
@@ -27,10 +34,18 @@ type Request = Selection &
     | { type: "answer"; id: number; accept: boolean }
   );
 // 화면 동작이 쓰는 요청이다. 사람의 구독과 달리 모든 탭의 창을 받는다. 스스로는 alert 만 닫고, confirm 은 맡긴 구매의 답(reply)만, beforeunload 는 비서가 고른 답(leave)만 전한다.
+// 비서가 번호로 가리킨 창의 답(agent_answer)은 종류를 가리지 않고 결과를 요청에 바로 답한다. 사람의 answer 는 결과를 알림으로 따로 준다.
 type ToolRequest =
   | { type: "sync" }
   | { type: "dismiss"; tabId: string; id: number }
-  | { type: "reply" | "leave"; tabId: string; id: number; accept: boolean };
+  | { type: "reply" | "leave"; tabId: string; id: number; accept: boolean }
+  | {
+      type: "agent_answer";
+      tabId: string;
+      id: number;
+      accept: boolean;
+      text?: string;
+    };
 type Notice = Selection &
   (
     | { type: "dialog"; dialog?: Dialog }
@@ -41,7 +56,8 @@ type ToolNotice =
   | { type: "moving"; tabId: string; moving: boolean }
   | { type: "waiting"; tabId: string; id?: number }
   | { type: "sending"; tabId: string; sending: boolean }
-  | { type: "dismissed" | "replied"; id: number; ok: boolean };
+  | { type: "dismissed" | "replied"; id: number; ok: boolean }
+  | { type: "agent_answered"; id: number; result: AgentAnswer };
 
 /** 서비스에 넘기는 창 글의 상한이다. 넣은 값은 서비스만 알아, 가리고 자르는 것은 받은 쪽(shown)이 한다. 넣은 값 하나가 잘리지 않게 넉넉히 둔다. */
 const SENT_CHARS = STREAM.dialogChars + 5_000;
@@ -328,6 +344,13 @@ export class Dialogs {
         return this.settle(m.tabId, m.id, "confirm", m.accept);
       if (m.type === "leave")
         return this.settle(m.tabId, m.id, "beforeunload", m.accept);
+      if (m.type === "agent_answer")
+        return void this.agentAnswer(m.tabId, m.id, m.accept, m.text).then(
+          (result) => {
+            if (child === this.child)
+              this.send({ type: "agent_answered", id: m.id, result });
+          },
+        );
       const { tabId, watch } = m;
       if (m.type === "watch") {
         this.selected = { tabId, watch };
@@ -387,7 +410,42 @@ export class Dialogs {
       () => reply(false),
     );
   }
+  /** 비서가 번호로 가리킨 창에 답한다. alert 는 서비스가 닫으므로 받지 않는다. */
+  private async agentAnswer(
+    tabId: string,
+    id: number,
+    accept: boolean,
+    text?: string,
+  ): Promise<AgentAnswer> {
+    const page = this.pages.get(tabId);
+    const open = this.open.get(tabId);
+    if (!page || open?.view.id !== id || open.view.kind === "alert")
+      return "changed";
+    if (this.selected?.tabId === tabId) return "watched";
+    if (open.sent) return "unknown";
+    open.sent = true;
+    // 글을 주지 않으면 사람이 그대로 확인을 누를 때처럼 사이트의 기본값을 돌려준다. 그 값은 비서에게 알리지 않는다
+    const promptText =
+      accept && open.view.kind === "prompt"
+        ? (text ?? open.defaultPrompt)
+        : undefined;
+    try {
+      await page.send("Page.handleJavaScriptDialog", {
+        accept,
+        ...(promptText === undefined ? {} : { promptText }),
+      });
+      return "answered";
+    } catch (error) {
+      // 답을 기다리다 연결이 끊긴 것만 결과를 모른다. 나머지는 보내지 못했거나 Chromium 이 창이 없다고 거절했다
+      if ((error as Error).message === "disconnected") return "unknown";
+      open.sent = false;
+      return "changed";
+    }
+  }
 }
+
+/** 비서의 답이 전해졌다는 말을 기다리는 상한이다. 답은 몇 ms 안에 온다. */
+const ANSWER_MS = 2000;
 
 /** 화면 동작이 보는, 탭마다 열린 창이다. */
 export interface OpenDialogs {
@@ -406,6 +464,13 @@ export interface OpenDialogs {
   dismiss(tabId: string, dialog: Dialog): Promise<boolean>;
   /** 비서가 고른 답을 confirm 이나 beforeunload 에 전한다. 시작 프로세스가 거절하면 false 다. */
   reply(tabId: string, dialog: Dialog, accept: boolean): Promise<boolean>;
+  /** 비서가 번호로 가리킨 창에 답을 한 번 전한다. 제때 결과가 오지 않으면 unknown 이다. */
+  agentAnswer(
+    tabId: string,
+    dialog: Dialog,
+    accept: boolean,
+    text?: string,
+  ): Promise<AgentAnswer>;
 }
 
 /**
@@ -441,6 +506,7 @@ export function openDialogs(): OpenDialogs {
   const sends = new Set<string>();
   const listeners = new Set<() => void>();
   const waiting = new Map<number, (ok: boolean) => void>();
+  const answering = new Map<number, (result: AgentAnswer) => void>();
   const send = (m: ToolRequest) => {
     if (process.connected) process.send?.(m, () => {});
   };
@@ -449,6 +515,8 @@ export function openDialogs(): OpenDialogs {
       if (m.type === "dismissed" || m.type === "replied") {
         waiting.get(m.id)?.(m.ok);
         waiting.delete(m.id);
+      } else if (m.type === "agent_answered") {
+        answering.get(m.id)?.(m.result);
       } else if (m.type === "waiting") {
         if (m.id) waits.set(m.tabId, m.id);
         else waits.delete(m.tabId);
@@ -466,7 +534,7 @@ export function openDialogs(): OpenDialogs {
     });
     send({ type: "sync" });
   }
-  const ask = (m: Exclude<ToolRequest, { type: "sync" }>) => {
+  const ask = (m: Exclude<ToolRequest, { type: "sync" | "agent_answer" }>) => {
     const job = Promise.withResolvers<boolean>();
     waiting.set(m.id, job.resolve);
     send(m);
@@ -490,6 +558,19 @@ export function openDialogs(): OpenDialogs {
         id,
         accept,
       }),
+    async agentAnswer(tabId, { id }, accept, text) {
+      if (!process.connected) return "changed";
+      const job = Promise.withResolvers<AgentAnswer>();
+      answering.set(id, job.resolve);
+      const late = setTimeout(() => job.resolve("unknown"), ANSWER_MS);
+      send({ type: "agent_answer", tabId, id, accept, text });
+      try {
+        return await job.promise;
+      } finally {
+        clearTimeout(late);
+        answering.delete(id);
+      }
+    },
   };
 }
 
