@@ -980,6 +980,26 @@ test("지원 준비 스킬이 적은 package, resume, workspace 하위 명령은
     expect([...seen], command).toContain(command);
 });
 
+test("면접 출처는 까닭과 주소를 보이고 확인받은 뒤에만 추가하고, 문서의 하위 명령은 번들 사용법에 있다", () => {
+  const skill = readFileSync(
+    join(agentRoot, "interview-question-prep", "SKILL.md"),
+    "utf8",
+  );
+  expect(skill).toContain(
+    "새 출처는 까닭과 주소를 사용자에게 보이고 확인받은 뒤에만 추가한다.",
+  );
+  const usage = runLocal(["interview-sources"]);
+  const seen = new Set<string>();
+  for (const { file, text } of markdownOf("interview-question-prep"))
+    for (const match of text.matchAll(
+      /<CAREER_LOCAL> interview-sources ([a-z]+)/g,
+    )) {
+      seen.add(match[1]!);
+      expect(usage, file).toContain(`  ${match[1]}`);
+    }
+  expect([...seen].sort()).toEqual(["add", "collect", "disable", "list"]);
+});
+
 test("프로필 스킬의 설명은 비서의 목록에 보이는 앞부분에 LinkedIn 이 나온다", () => {
   const skill = readFileSync(
     join(agentRoot, "career-connector", "SKILL.md"),
