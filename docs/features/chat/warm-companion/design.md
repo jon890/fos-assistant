@@ -9,7 +9,7 @@
 | --- | --- |
 | REQ1 | PR1. `web/src/app/globals.css` 의 `:root` 와 `.dark` 값을 아래 "색 토큰" 표로 바꾼다. 토큰 이름은 그대로 두어 모든 화면이 한 번에 바뀐다. 밝기 설정(`next-themes`)은 건드리지 않는다 |
 | REQ2 | PR1. 색 짝마다 대비를 브라우저 테스트가 계산한다. 누르는 자리 44px 는 PR2(선택지, 승인 단추)와 PR4(탭)가 각자 높이를 잰다 |
-| REQ3 | PR2. `web/src/lib/ask.ts` 가 선택지의 `emoji`, `recommended` 를 읽고, 순수 함수 `askLayout` 이 질문마다 목록 행, 알약 칩, 이모지 타일을 고른다. `ask-card.tsx` 는 고른 모양을 그리기만 한다 |
+| REQ3 | PR2. `web/src/lib/ask.ts` 가 선택지의 `emoji`, `recommended` 를 읽고, 순수 함수 `askLayout` 이 질문마다 목록 행이나 알약 칩을 고른다. `ask-card.tsx` 는 고른 모양을 그리기만 한다 |
 | REQ4 | PR2. 순수 함수 `quickAnswer(ask)` 가 참이면 선택지가 단추가 되어 누르면 바로 `onSubmit` 을 부른다 |
 | REQ5 | PR2. 카드 상태를 열림, 답함, 닫힘, 읽기 전용 넷으로 나누고 메시지 목록이 닫힘 여부를 넘긴다. 아래 "선택 카드" |
 | REQ6 | PR2. `approval-card.tsx` 의 단추 줄을 같은 폭의 두 칸으로 바꾸고 승인 단추 글을 `approveLabel(action)` 이 고른다. 구매 요약(`checkout-summary.tsx`)을 큰 상품 이름과 예상 합계, 초록 띠로 다시 그린다. 맡긴 일 그만두기 확인 창의 두 단추도 같은 폭으로 둔다 |
@@ -108,7 +108,7 @@
 
 | 함수 | 판정 |
 | --- | --- |
-| `askLayout(question)` | 선택지가 없으면 `free`(입력칸만). 설명이 하나라도 있으면 `rows`, 여러 개 고르기면 `chips`, 모든 선택지에 이모지가 있으면 `tiles`, 그 밖은 `chips`. 스펙 "선택 카드의 고르는 기준" 의 위 줄부터다 |
+| `askLayout(question)` | 선택지가 없으면 `free`(입력칸만). 설명이 하나라도 있으면 `rows`, 그 밖은 `chips`. 스펙 "선택 카드의 고르는 기준" 의 위 줄부터다 |
 | `quickAnswer(ask)` | 질문이 하나이고, 여러 개 고르기가 아니고, 선택지가 있으면 참 |
 | `orderedOptions(question)` | 추천 선택지를 원래 순서대로 맨 앞에, 나머지를 원래 순서대로 뒤에 둔다 |
 | `initialChoices(ask)` | 하나 고르기 질문은 첫 추천 하나, 여러 개 고르기 질문은 추천 모두를 골라 둔다 |
@@ -121,7 +121,8 @@
 - 그 밖의 카드는 지금처럼 `radio` 와 `checkbox` 를 쓰고 보내기 단추를 둔다. 여러 개 고르기 질문 하나뿐인 카드의 보내기 단추 글은 "다 골랐어요 (N개)" 다.
 - 고른 선택지는 `border-primary` 테두리, `bg-primary-soft` 바탕, 본문 글자색과 체크 표시(`lucide-react` 의 `Check`)를 함께 쓴다. 설명 글은 `foreground-soft` 다.
 - 추천 선택지에는 "추천" 알약(`rounded-full border border-input bg-card text-foreground font-semibold`)을 붙인다. 주색 면은 쓰지 않는다(rule-56). 고른 선택지의 옅은 주색 위에서도 보이게 면 바탕과 테두리를 둔다.
-- 모든 선택지와 "직접 입력" 의 높이는 44px 이상이다. 타일은 두 칸 격자이고, 개수가 홀수면 마지막 타일이 두 칸을 채운다.
+- 선택지와 "직접 입력" 의 높이는 손가락으로 누르는 화면에서 44px 이상, 마우스 화면(`pointer: fine`)에서 36px 이상이다. "직접 입력" 은 선택지와 같은 모양에 점선 테두리로 선택지 뒤에 이어 놓는다.
+- 칩의 이름이 길면 칩 안에서 줄을 바꾼다. 칩의 모서리는 여러 줄에서도 글자를 자르지 않게 `rounded-2xl` 이다.
 
 카드 상태는 `AnswerBody` 가 정해 넘긴다.
 열림과 닫힘의 조건과 닫힘 문구는 [지난 선택 카드 설계](../open-ask-cards/design.md) 가 바꿨다. 지금 조건은 그 설계의 상태 표가 갖고, 아래 표는 이 PR 때의 기록이다.
@@ -253,7 +254,7 @@ Control Plane 의 안내는 이렇게 둔다.
 | --- | --- |
 | REQ1 | 브라우저 테스트(`design-tokens.spec.ts`): 대화, 설정, 연결, 사용 사례, 관리자 화면의 바탕과 주 단추의 계산된 색이 그 밝기의 `--background`, `--primary` 값과 같다. 색 값을 테스트에 박지 않고 토큰과 비교한다. 밝기 설정을 바꾸면 두 값이 함께 바뀐다. Node 테스트(`design-tokens.test.ts`): 새 `float-shadow` 를 두 밝기에서 선언한다 |
 | REQ2 | 토큰 짝: `CONTRAST_PAIRS`(지금은 단위 테스트의 `web/test/unit/theme-contrast.ts`)에 본문 글자 7:1 짝(`foreground` 와 바탕, 면, `muted`, `primary-soft`, `accent`), `foreground-soft` 와 옅은 바탕 짝, `primary-foreground` 와 `destructive-foreground` 짝을 더한다. 새 목록을 따로 만들지 않는다. 그린 짝: 각 화면 PR 의 브라우저 테스트가 360px 에서 실제 요소의 계산된 글자색과 그 요소에서 위로 올라가며 처음 칠해진 바탕을 읽어 대비를 계산한다(`color.ts`). 대상은 링크(PR1), 고른 선택지와 그 설명, 추천 알약(PR2), 차이 알약과 결과 카드 글(PR3), 사람 말풍선 안 글과 버전 단추, 작업 과정 알약 안 글(PR4)이다. 높이는 같은 테스트가 경계 상자로 잰다 |
-| REQ3 | Node 테스트(`ask.test.ts`): `askLayout` 의 다섯 줄과 질문마다 다른 모양, 이모지 버림, 추천 순서와 처음 고름. Node 테스트(`ask-card-view.test.ts`): 답 글이 세 모양 가운데 하나로 그려지고 답한 카드가 한 줄로 줄어든다. 브라우저 테스트(`ask-card.spec.ts`, 360px, 두 밝기): 고른 선택지의 테두리와 체크 표시, 선택지 높이 44px |
+| REQ3 | Node 테스트(`ask.test.ts`): `askLayout` 의 세 모양과 질문마다 다른 모양, 이모지 버림, 추천 순서와 처음 고름. Node 테스트(`ask-card-view.test.ts`): 답 글이 목록 행이나 칩으로 그려지고 답한 카드가 한 줄로 줄어든다. 브라우저 테스트(`ask-card.spec.ts`, 360px, 두 밝기): 고른 선택지의 테두리와 체크 표시, 손가락 화면의 선택지 높이 44px. 1280px 마우스 화면에서 칩과 "직접 입력" 이 같은 줄에 40px 이하로 놓이고, 긴 이름이 두 폭에서 넘치지 않는다 |
 | REQ4 | 브라우저 테스트: 빠른 답 카드의 선택지를 누르면 보내기 단추 없이 사용자 메시지가 가고 그 글이 지금 형식이다. 질문 둘 카드는 둘 다 고르고 보내기를 눌러야 간다. "다 골랐어요 (N개)" |
 | REQ5 | Node 테스트(`ask-card-view.test.ts`): 답한 카드의 "선택했어요"와 고른 답, 카드의 답 꼴이 아닌 다른 글을 보내면 열려 있음. 브라우저 테스트(가짜 Hermes): 답한 뒤 한 줄로 줄어듦, 빠른 답 카드의 직접 입력 칸과 그 옆 보내기. 카드와 사용자 답 사이에 알림 줄이 끼어도 답함으로 보인다 |
 | REQ6 | Node 테스트(`connector-action.test.ts`): `approveLabel` 의 표 줄. Node 테스트(`approval-card-view.test.ts`): 줄마다 카드의 글과 단추. 브라우저 테스트(`approval-card.spec.ts`, 360px): 구매 카드의 큰 상품 이름과 합계, 초록 띠, 두 단추의 같은 높이와 폭(경계 상자 비교), 금융 카드에 띠가 없음, 막힌 줄의 한 단추, 원고 저장 카드의 단추 순서와 글, 계속 허용과 묻지 않기가 남음. 그만두기 확인 창의 두 단추 폭 |
