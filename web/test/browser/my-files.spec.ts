@@ -862,6 +862,29 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
   });
 });
 
+/**
+ * 요소마다 좌우 끝과, 가운데를 눌렀을 때 막는 것을 한 번에 잰다. 막는 것이 없으면 `blocked` 가 null 이다.
+ * 요소마다 누르기를 흉내 내면 매번 멈추기를 기다려 수십 개를 재는 데 몇 초가 든다.
+ */
+function pressable(controls: Locator) {
+  return controls.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      node.scrollIntoView({ block: "center", behavior: "instant" });
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        (left + right) / 2,
+        (top + bottom) / 2,
+      );
+      const blocked = node.matches(":disabled")
+        ? "꺼져 있다"
+        : hit !== null && node.contains(hit)
+          ? null
+          : `${node.textContent} 을 ${hit?.outerHTML.slice(0, 120) ?? "창 밖이라"} 가 막는다`;
+      return { left, right, blocked };
+    }),
+  );
+}
+
 test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이름, 단추가 화면 안에 모두 보이고 눌린다", async ({
   page,
 }) => {
@@ -913,26 +936,28 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
       ),
     ).toEqual([]);
     for (const control of controls) {
-      const box = (await control.boundingBox())!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      await control.click({ trial: true });
+      await expect(control).toHaveCount(1);
+      for (const { left, right, blocked } of await pressable(control)) {
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(width);
+        expect(blocked).toBeNull();
+      }
     }
     // 다음 줄로 내려간 단추의 넓힌 자리가 위의 탭을 덮지 않는다.
     expect(await touchProblems(page, '[data-testid="my-files"]')).toEqual([]);
   };
-  /** 줄 안의 단추가 그 줄을 벗어나지 않는지 본다. */
+  /** 줄 안의 단추가 그 줄을 벗어나지 않는지 본다. 넓힌 자리는 줄을 품은 `expectInside` 가 함께 쟀다. */
   const expectInsideRows = async () => {
     for (const row of await rows(page).all()) {
       const box = (await row.boundingBox())!;
-      for (const control of await row.locator("a, button").all()) {
-        const inner = (await control.boundingBox())!;
-        expect(inner.x).toBeGreaterThanOrEqual(box.x);
-        expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
-        await control.click({ trial: true });
+      const controls = await pressable(row.locator("a, button"));
+      expect(controls.length).toBeGreaterThan(0);
+      for (const { left, right, blocked } of controls) {
+        expect(left).toBeGreaterThanOrEqual(box.x);
+        expect(right).toBeLessThanOrEqual(box.x + box.width);
+        expect(blocked).toBeNull();
       }
     }
-    expect(await touchProblems(page, '[data-testid="my-file"]')).toEqual([]);
   };
   const tabs = page.getByRole("tab");
   const kinds = page.getByRole("group", { name: "종류" }).getByRole("button");

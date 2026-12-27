@@ -479,9 +479,6 @@ export function specialOutputFor(input: string): string | null {
       "- [NHS · 소아 발열 안내](https://example.com/fever)",
     ].join("\n");
   }
-  if (input === "구분 줄 없는 표 검사") {
-    return "번호 | 구분 | 금액\n1 | 식비 | 100\n2 | 교통 | 200\n3 | 기타 | 300";
-  }
   if (input === "긴 칸 표 검사") {
     // 2026-12-03 운영 답처럼 칸에 문장이 든 3열 표와, 짧은 값이 든 열 여덟 개의 표다.
     const sentence =
