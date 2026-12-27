@@ -232,6 +232,7 @@
     },
     {
       "id": "direct-read-blocked-service",
+      "rev": 2,
       "tag": "직접 읽다 막힘",
       "turns": [
         {
