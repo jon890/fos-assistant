@@ -1938,9 +1938,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         Long rootId = locked.first().id();
         Long userId = locked.first().userId();
         Long conversationId = locked.first().conversationId();
-        // 사람이 인증 화면이나 주문서를 다뤘으면 거기서 결제했을 수 있다
-        boolean notPaidAgain = !done && flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REOPENING && !flow.resumed()
-            && !answeredAttempt(rootId, flow) && !sheetHanded(locked);
+        boolean notPaidAgain = !done && surelyNotPaid(locked);
         revokeRetry(locked);
         if (flow.kind() != PaymentKind.AUTH) {
             openHandoffs(rootId).forEach(row -> handoffs.close(row, false, done ? HandoffOutcome.DONE : HandoffOutcome.UNAVAILABLE));
@@ -1962,6 +1960,19 @@ public class PaymentFlows implements PaymentFlowHooks {
                     : notPaidAgain ? NOT_PAID_AGAIN : ORDER_UNKNOWN));
         }
         log.info("결제 묶음 닫음 userId={} rootId={} done={}", userId, rootId, done);
+    }
+
+
+    /**
+     * 다시 결제하려던 마지막 선택이 결제되지 않은 것이 분명한가. 내역에 이 주문이 없음을 확인하기 시작한 뒤로 사람이 받은 화면이 하나도 없을 때만 그렇다. 사람은 어느 화면에서든
+     * 주문했을 수 있다.
+     */
+    private boolean surelyNotPaid(PaymentRoot locked) {
+        var flow = locked.flow();
+        Long userId = locked.first().userId();
+        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REOPENING && !flow.resumed()
+            && choices.choice(userId, flow.choice().current().offerId()).map(LastChoice::orderCheck).filter(LastChoice.OrderCheck::absent)
+                .filter(check -> !actions.mayHaveHandedSince(userId, locked.first().id(), check.startedAt())).isPresent();
     }
 
 

@@ -3430,6 +3430,33 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "사람이 받은 화면={0}")
+    @ValueSource(strings = {"돌려줌", "열려 있음", "다른 하위 작업의 카드"})
+    @DisplayName("주문이 없음을 확인한 뒤 사람이 어떤 화면이든 받았으면, 다시 결제하지 않고 닫을 때 주문이 없었다고 하지 않고 확인하지 못했다고 알린다")
+    void doesNotDenyOrderAfterAnyScreenHanded(String screen) {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        clock.advance(Duration.ofMinutes(1));
+        if (screen.equals("돌려줌")) {
+            otherScreenReturned();
+        } else {
+            screenApprovals.handOffScreen(user, caller.id(), "other", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+        }
+        if (screen.equals("다른 하위 작업의 카드")) {
+            inSubtask("PAUSED");
+        }
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
+    }
+
+
     @Test
     @DisplayName("다른 하위 작업이 올린 질문은 이 결제의 10분 제한을 늘리지 않는다")
     void ignoresQuestionOfOtherSubtask() {
