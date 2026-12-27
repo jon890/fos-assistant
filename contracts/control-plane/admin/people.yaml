@@ -1,0 +1,306 @@
+paths:
+  /api/v1/admin/people:
+    get:
+      tags:
+      - admin
+      operationId: list_6
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/people
+    post:
+      tags:
+      - admin
+      operationId: create_9
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePersonRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/people
+  /api/v1/admin/people/{id}:
+    patch:
+      tags:
+      - admin
+      operationId: update_7
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePersonRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PATCH /api/v1/admin/people/{id}
+  /api/v1/admin/people/{id}/purge-preview:
+    get:
+      tags:
+      - admin
+      operationId: purgePreview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurgePreview'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/people/{id}/purge-preview
+  /api/v1/admin/people/{id}/purge-schedule:
+    post:
+      tags:
+      - admin
+      operationId: schedulePurge
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/people/{id}/purge-schedule
+    delete:
+      tags:
+      - admin
+      operationId: cancelPurge
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/admin/people/{id}/purge-schedule
+  /api/v1/admin/people/{id}/daily-quota:
+    put:
+      tags:
+      - admin
+      operationId: changeDailyQuota
+      description: 공용 계정으로 쓰는 하루 한도를 바꾼다. 다음에 읽을 때부터 새 한도다. 아직 들어온 적이 없는 사람은 400 으로 거절한다
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeDailyQuotaRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/people/{id}/daily-quota
+components:
+  schemas:
+    PurgePreviewItem:
+      type: object
+      required: [table, action, rows]
+      properties:
+        table:
+          type: string
+        action:
+          type: string
+          enum:
+          - DELETE
+          - TRANSFER
+        rows:
+          type: integer
+          format: int64
+    CreatePersonRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          minLength: 0
+        displayName:
+          type: string
+          maxLength: 100
+          minLength: 0
+        hermesProfile:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+      required:
+      - displayName
+      - email
+      - hermesProfile
+    PersonView:
+      type: object
+      required:
+        [id, email, displayName, hermesProfile, enabled, joined, lastLoginAt, lastConversationAt,
+         purgeScheduledAt, evaluation, dailyQuota]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+        displayName:
+          type: string
+        hermesProfile:
+          type: string
+        enabled:
+          type: boolean
+        joined:
+          type: boolean
+        lastLoginAt:
+          type: string
+          nullable: true
+          format: date-time
+        lastConversationAt:
+          type: string
+          nullable: true
+          format: date-time
+        purgeScheduledAt:
+          type: string
+          nullable: true
+          format: date-time
+        evaluation:
+          type: boolean
+        dailyQuota:
+          $ref: '#/components/schemas/DailyQuotaView'
+    DailyQuotaView:
+      type: object
+      nullable: true
+      description: 오늘 공용 계정으로 쓴 금액과 하루 한도다. 아직 들어온 적이 없는 사람은 null 이다. 오늘은 서비스 시간대의 0시부터 다음 0시까지다. 금액은 API 가격으로 환산한 백만분의 1달러 단위다
+      required: [usedMicros, limitMicros, defaultLimit, unpricedCount]
+      properties:
+        usedMicros:
+          type: integer
+          format: int64
+        limitMicros:
+          type: integer
+          format: int64
+        defaultLimit:
+          type: boolean
+          description: 관리자가 따로 정하지 않아 서버 설정의 기본값을 쓰면 참이다
+        unpricedCount:
+          type: integer
+          format: int64
+          description: 금액을 확인하지 못해 0원으로 센 실행과 하위 에이전트의 수다
+    ChangeDailyQuotaRequest:
+      type: object
+      required: [limitMicros]
+      properties:
+        limitMicros:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: 백만분의 1달러 단위의 하루 한도다. null 이면 서버 설정의 기본값으로 되돌린다
+    UpdatePersonRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    PurgePreview:
+      type: object
+      required: [personId, items]
+      properties:
+        personId:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurgePreviewItem'

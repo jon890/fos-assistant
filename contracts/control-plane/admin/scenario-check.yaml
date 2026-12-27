@@ -1,0 +1,217 @@
+paths:
+  /api/v1/admin/quality/scenario-runs:
+    get:
+      tags:
+      - admin
+      operationId: scenarioRuns
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioPage'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/scenario-runs
+    post:
+      tags:
+      - admin
+      operationId: startScenario
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartScenarioRequest'
+        required: true
+      responses:
+        '202':
+          description: 새로 시작했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
+        '200':
+          description: 이미 도는 것을 돌려준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/admin/quality/scenario-runs
+  /api/v1/admin/quality/scenario-runs/{publicId}:
+    get:
+      tags:
+      - admin
+      operationId: scenarioRun
+      parameters:
+      - name: publicId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioRunView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/scenario-runs/{publicId}
+  /api/v1/admin/quality/scenarios:
+    get:
+      tags:
+      - admin
+      operationId: scenarios
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScenarioDefinitionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/scenarios
+components:
+  schemas:
+    StartScenarioRequest:
+      type: object
+      properties:
+        scenario:
+          type: string
+          minLength: 1
+          pattern: '[a-z0-9][a-z0-9-]{0,63}'
+      required:
+      - scenario
+    ScenarioRunView:
+      type: object
+      required:
+        [modelCallCount, modelCallsComplete, publicId, scenarioId, version, title, trigger, status,
+         startedAt, finishedAt, elapsedMs, interrupted, steps]
+      properties:
+        modelCallCount: { type: integer, format: int32 }
+        modelCallsComplete: { type: boolean, nullable: true }
+        publicId:
+          type: string
+          format: uuid
+        scenarioId:
+          type: string
+        version:
+          type: integer
+          format: int32
+        title:
+          type: string
+        trigger:
+          $ref: './common.yaml#/components/schemas/QualityRunTrigger'
+        status:
+          type: string
+          enum: [RUNNING, PASSED, FAILED]
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+        elapsedMs:
+          type: integer
+          nullable: true
+          format: int64
+        interrupted:
+          type: boolean
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepView'
+    StepView:
+      type: object
+      required: [id, action, status, reason, expected, observed, startedAt, finishedAt, conversationPublicId]
+      properties:
+        id:
+          type: string
+        action:
+          type: string
+          description: 단계의 행동이다. send 는 말 보내기, press 는 카드 누르기, brief 는 가상 소식으로 아침 브리핑을 한 번 발화하기, task 는 평가 사용자의 예약 작업 하나를 한 번 발화하기다
+          enum: [send, press, brief, task]
+        status:
+          type: string
+          enum: [NOT_RUN, RUNNING, PASSED, FAILED, TIMED_OUT, ERROR, INTERRUPTED]
+        reason:
+          type: string
+          nullable: true
+        expected:
+          type: array
+          items:
+            type: string
+        observed:
+          type: array
+          items:
+            type: string
+        startedAt:
+          type: string
+          nullable: true
+          format: date-time
+        finishedAt:
+          type: string
+          nullable: true
+          format: date-time
+        conversationPublicId:
+          type: string
+          nullable: true
+          format: uuid
+    ScenarioDefinitionView:
+      type: object
+      required: [id, title, version, stepCount, stable]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        version:
+          type: integer
+          format: int32
+        stepCount:
+          type: integer
+          format: int32
+        stable:
+          type: boolean
+    ScenarioPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScenarioRunView'
+        nextCursor:
+          type: string
+          nullable: true

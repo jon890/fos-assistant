@@ -14,7 +14,7 @@ import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 「내 프로필」 과 온보딩 API 의 응답이다. 모양은 {@code contracts/control-plane/platform.yaml} 이 갖는다. */
+/** 「내 프로필」 과 온보딩 API 의 응답이다. 모양은 {@code contracts/control-plane/platform/user-profile.yaml} 이 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class UserProfileDtos {
 

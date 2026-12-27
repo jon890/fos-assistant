@@ -1,0 +1,678 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/tasks:
+    get:
+      tags:
+      - chat
+      operationId: tasks
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCardsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/tasks
+  /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stop_2
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/tasks/{taskId}/stop
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/start:
+    post:
+      tags:
+      - chat
+      operationId: startWorkPlan
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartWorkPlanRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCardView'
+        "409":
+          description: 계획이 바뀌거나 접혔으면 현재 일 카드를 함께 준다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartWorkPlanConflict'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/start
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stopWork
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/stop
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop:
+    post:
+      tags:
+      - chat
+      operationId: stopSubtask
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: subtaskId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskStopView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/subtasks/{subtaskId}/stop
+components:
+  schemas:
+    StartWorkPlanRequest:
+      type: object
+      required:
+      - plannedAt
+      properties:
+        plannedAt:
+          type: string
+          format: date-time
+        choices:
+          type: object
+          maxProperties: 3
+          additionalProperties:
+            type: string
+            maxLength: 100
+    StartWorkPlanConflict:
+      type: object
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        card:
+          $ref: '#/components/schemas/TaskCardView'
+    DeliveryRef:
+      type: object
+      required: [deliveryId, status]
+      nullable: true
+      description: 결과 전달이 없으면 null 이다
+      properties:
+        deliveryId:
+          type: integer
+          format: int64
+        status:
+          $ref: './common.yaml#/components/schemas/DeliveryStatus'
+        afterMessageId:
+          type: integer
+          format: int64
+          nullable: true
+          description: failedDeliveries 에서만 쓴다. 실패하거나 멈춘 시각에 그 대화의 마지막이던 메시지 번호다. 그 전 메시지가 없으면 null 이다
+    SubtaskLineView:
+      type: object
+      required: [subtaskId, name, agent, state, progress, handoffIds, approvalIds, offerIds, asks, report, stepCount, lastStepAt]
+      properties:
+        subtaskId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        agent:
+          $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+        state:
+          type: string
+          enum:
+          - RUNNING
+          - QUEUED
+          - WAITING_PREVIOUS
+          - BROWSER_WAIT
+          - NEEDS_ACTION
+          - TIMED_OUT
+          - SUCCEEDED
+          - FAILED
+          - SKIPPED
+          - STOPPED
+          description: TIMED_OUT 은 멈췄고 사람 손은 없고 수명이 지난 상품 고르기 카드나 구매 승인 카드가 있는 줄이거나, 브라우저 차례를 너무 오래 기다려 포기한 줄(timedOut 이 BROWSER)이다
+        progress:
+          $ref: '../common/delegated-work.yaml#/components/schemas/TaskCardProgress'
+        handoffIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        offerIds:
+          type: array
+          description: 이 줄의 하위 작업 실행이 띄운 상품 고르기 카드 번호. 만든 차례다
+          items:
+            type: string
+            format: uuid
+        asks:
+          type: array
+          description: 이 줄의 하위 작업 실행(자신과 손자)이 올린 질문. 올린 순서다
+          items:
+            $ref: '#/components/schemas/WorkAskView'
+        report:
+          $ref: '#/components/schemas/SubtaskReportView'
+        stepCount:
+          type: integer
+          format: int64
+          description: 이 하위 작업의 모든 실행(손자 포함)이 마친 도구 호출 수
+        lastStepAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 이 하위 작업의 모든 실행(손자 포함)이 마지막으로 도구 호출을 마친 시각. 화면의 진행 띠가 가장 최근에 움직인 일을 고를 때 쓴다. 마친 도구 호출이 없으면 null 이다
+        loginExpiredSubtaskId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 로그인 기한이 지나 끝난 줄 또는 그 결과를 기다리다 못 한 줄의 최초 만료 작업 번호
+        timedOut:
+          type: string
+          nullable: true
+          enum:
+          - BROWSER
+          - LOGIN
+          description: LOGIN 은 로그인 만료로 끝나 다시 요청해야 하는 줄이다. 시간 지남 줄의 까닭이다. BROWSER 는 브라우저 차례를 너무 오래 기다려 포기한 줄이다. 그 밖에는 null 이다
+        expiredLogin:
+          description: 로그인 기한이 지나 끝난 줄(timedOut 이 LOGIN)의 로그인 카드다. 그 밖에는 null 이거나 칸이 없다
+          oneOf:
+          - $ref: '#/components/schemas/ExpiredLoginView'
+          - {type: string, nullable: true, enum: [null]}
+    TaskCardView:
+      type: object
+      required: [taskId, answerExecutionId, state, agent, startedAt, handoffIds, approvalIds, resultMessageId, resultExecutionId, progress, workId, anchorMessageId, summarizing, resultDelivery, subtasks, delegationIds, title, asks, workTitle, partial, plan, conditions, movedAt, movedAfterMessageId, orderExecutionId]
+      description: 예약 작업과 아침 브리핑의 질문으로 생긴 일 카드는 workId만으로 식별한다. answerExecutionId와 anchorMessageId가 모두 비어 있으므로 대화 끝에 표시한다.
+      properties:
+        taskId:
+          type: integer
+          nullable: true
+          format: int64
+        answerExecutionId:
+          type: integer
+          nullable: true
+          format: int64
+        state:
+          type: string
+          enum:
+          - NEEDS_ACTION
+          - RUNNING
+          - TIMED_OUT
+          - SUCCEEDED
+          - FAILED
+          - STOPPED
+          - PLAN
+          - DEFERRED
+          description: TIMED_OUT 은 확인 필요와 진행 중인 줄이 없고 시간 지남 줄이 있는 카드다. DEFERRED 는 카드의 결제를 나중에 하기로 내려 결제 할 일로 옮긴 카드다("나중에 하기로 했어요")
+        agent:
+          $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+        startedAt:
+          type: string
+          format: date-time
+        handoffIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        approvalIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        resultMessageId:
+          type: integer
+          nullable: true
+          format: int64
+        resultExecutionId:
+          type: integer
+          nullable: true
+          format: int64
+        progress:
+          $ref: '../common/delegated-work.yaml#/components/schemas/TaskCardProgress'
+        workId:
+          type: integer
+          nullable: true
+          format: int64
+        anchorMessageId:
+          type: integer
+          nullable: true
+          format: int64
+        summarizing:
+          type: boolean
+        resultDelivery:
+          $ref: '#/components/schemas/DeliveryRef'
+        subtasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtaskLineView'
+        delegationIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        title:
+          type: string
+          nullable: true
+          description: 맡길 때 모델이 준 작업 이름이다. 없으면 null 이고 화면은 맡은 에이전트 이름을 보인다
+        asks:
+          type: array
+          description: 일 카드의 질문. 줄마다의 것을 모은 것이다. 맡긴 일 카드는 비어 있다
+          items:
+            $ref: '#/components/schemas/WorkAskView'
+        workTitle:
+          type: string
+          nullable: true
+          description: 큰 작업 카드의 일 이름. 하위 작업이 둘 이상인 일 카드만 차고 그 밖은 null 이다
+        partial:
+          type: boolean
+          description: 끝난 일 카드에서 보고에 반영하지 않은 칸이 남았다. 화면은 일부 끝남으로 보인다
+        plan:
+          $ref: '#/components/schemas/WorkPlanCard'
+        conditions:
+          type: string
+          nullable: true
+          description: 계획으로 시작한 일 카드의 "조건:" 줄. 계획 없이 만든 일이나 조건이 없는 일은 null 이다
+        movedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 카드가 마지막으로 사람 차례가 된 시각. 일 카드는 하위 작업이 실행을 마치고 사람 손을 기다리며 멈춘 가장 늦은 시각, 맡긴 일 카드는 넘기기를 띄운 가장 늦은 시각이고 사람 차례가 끝나도 남는다. 사람 차례가 없었던 카드와 계획 카드는 null 이다
+        movedAfterMessageId:
+          type: integer
+          format: int64
+          nullable: true
+          description: movedAt 에 대화의 마지막이던 메시지 번호. 답은 그 답을 만든 실행이 시작한 시각으로 본다. 화면은 이 메시지가 카드의 원래 자리보다 뒤면 카드를 이 메시지 아래로 옮긴다. movedAt 이 없으면 null 이다
+        orderExecutionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: anchorMessageId 가 있는 일 카드를 맡긴 시각까지 그 대화에서 시작한 마지막 실행 번호. 화면이 다른 답의 카드와 순서를 견준다. 그런 실행이 없거나 다른 카드면 null 이다
+    WorkPlanCard:
+      type: object
+      required: [state, plannedAt, expiresAt, questions, known, steps]
+      nullable: true
+      description: 계획으로 만든 일의 단계와 조건이다. 시작한 일의 계획 상태는 STARTED 이다. 단계마다 줄 하나이고 조건 질문은 줄이 아니다
+      properties:
+        state:
+          $ref: '#/components/schemas/WorkPlanState'
+        plannedAt:
+          type: string
+          format: date-time
+          description: 계획을 마지막으로 만들거나 고친 시각
+        expiresAt:
+          type: string
+          format: date-time
+          description: 접히는 시각. plannedAt 부터 24시간 뒤다
+        questions:
+          type: array
+          description: 시작 전에 고를 조건 질문. 0~3개이고 화면이 1번 단계로 그린다
+          items:
+            $ref: '#/components/schemas/WorkPlanQuestion'
+        known:
+          type: array
+          description: 비서가 대화에서 읽은 조건 글
+          items:
+            type: string
+        steps:
+          type: array
+          description: 줄 순서대로의 단계. 시작하면 같은 이름과 순서의 하위 작업 줄이 된다
+          items:
+            $ref: '#/components/schemas/WorkPlanStep'
+    WorkPlanState:
+      type: string
+      description: PLANNED 조건이나 재시도를 기다리는 중, STARTED 실행 대기열에 들어간 뒤, EXPIRED 기한이 지났는데 아직 접지 않음, UNSTARTED 시작하지 않고 접음
+      enum:
+      - PLANNED
+      - STARTED
+      - EXPIRED
+      - UNSTARTED
+    WorkPlanQuestion:
+      type: object
+      required: [key, label, chips]
+      properties:
+        key:
+          type: string
+          description: 같은 뜻의 질문이면 계획을 고쳐도 같은 값이다
+        label:
+          type: string
+        chips:
+          type: array
+          items:
+            type: string
+    WorkPlanStep:
+      type: object
+      required: [subtaskId, name, summary]
+      properties:
+        subtaskId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        summary:
+          type: string
+          nullable: true
+          description: 무엇을 하는지 한 줄
+    WorkAskView:
+      type: object
+      required: [askId, agent, questions, state, closedReason, answers, askedAt]
+      description: 일 카드와 하위 작업 줄 안의 질문 카드 하나다
+      properties:
+        askId:
+          type: integer
+          format: int64
+          description: 물은 실행 번호. 답하기 경로에 쓴다
+        agent:
+          $ref: '../common/agent.yaml#/components/schemas/AgentLabelView'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskQuestion'
+        state:
+          $ref: './common.yaml#/components/schemas/AskState'
+        closedReason:
+          type: string
+          nullable: true
+          description: 닫힘일 때만 있고 그 밖은 null 이다
+          enum:
+          - STOPPED
+          - ENDED
+          - null
+        answers:
+          type: array
+          nullable: true
+          description: 답한 뒤의 답. 그 밖은 null 이다
+          items:
+            type: array
+            items:
+              type: string
+        askedAt:
+          type: string
+          format: date-time
+    AskQuestion:
+      type: object
+      required: [header, text, why, multiple, options, reason]
+      properties:
+        header:
+          type: string
+          nullable: true
+        text:
+          type: string
+        why:
+          type: string
+        multiple:
+          type: boolean
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskOption'
+        reason:
+          type: string
+          nullable: true
+          description: 권장 선택지의 이유. 선택지가 있는 질문에만 있다
+    AskOption:
+      type: object
+      required: [label, emoji, description, recommended]
+      properties:
+        label:
+          type: string
+        emoji:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        recommended:
+          type: boolean
+    SubtaskReportView:
+      type: object
+      required: [kind, basis, summary, fields, nextAction, view, steps]
+      nullable: true
+      description: '일 카드 줄에 보이는 맡은 에이전트의 마지막 보고다. 보고가 없으면 null 이다'
+      properties:
+        kind:
+          type: string
+          nullable: true
+        basis:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtaskReportField'
+        nextAction:
+          $ref: '#/components/schemas/SubtaskReportLink'
+        view:
+          $ref: '#/components/schemas/SubtaskReportSiteLink'
+        steps:
+          type: boolean
+          description: 칸이 차례로 하는 단계면 참이다. 웹은 칸 목록 대신 단계 줄로 그린다
+    SubtaskReportField:
+      type: object
+      required: [name, before, after, state, waitLabel, sensitive, stage]
+      description: 바꾼 칸 하나다. 가린 칸은 before, after 가 null 이고 sensitive 가 참이다
+      properties:
+        name:
+          type: string
+        before:
+          type: string
+          nullable: true
+        after:
+          type: string
+          nullable: true
+        state:
+          $ref: '#/components/schemas/SubtaskReportFieldState'
+        waitLabel:
+          type: string
+          nullable: true
+        sensitive:
+          type: boolean
+        stage:
+          type: string
+          nullable: true
+          description: 단계 종류 코드(find, pick, options, seller, checkout, review, approve, result). 모르면 null 이다. 웹은 플러그인 카드를 놓을 단계를 고르는 데만 쓴다
+    SubtaskReportFieldState:
+      type: string
+      description: 바꾼 칸의 상태다. applied 반영함, waiting 기다림, not_yet 아직
+      enum:
+      - applied
+      - waiting
+      - not_yet
+    SubtaskReportLink:
+      type: object
+      required: [label, url]
+      nullable: true
+      description: 단추가 없으면 null 이다
+      properties:
+        label:
+          type: string
+        url:
+          type: string
+    SubtaskReportSiteLink:
+      type: object
+      required: [site, url]
+      nullable: true
+      description: 단추가 없으면 null 이다
+      properties:
+        site:
+          type: string
+        url:
+          type: string
+    TaskStopView:
+      type: object
+      required: [result, card]
+      properties:
+        result:
+          type: string
+          enum:
+          - STOPPED
+          - ALREADY_ENDED
+          - APPROVED_RUNNING
+        card:
+          oneOf:
+          - $ref: '#/components/schemas/TaskCardView'
+          - {type: string, nullable: true, enum: [null]}
+    ElsewhereWaiting:
+      type: object
+      required: [conversationId, title, approvals, handoffs]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        approvals:
+          type: integer
+          format: int32
+        handoffs:
+          type: integer
+          format: int32
+    TaskCardsView:
+      type: object
+      required: [cards, recheckAt, elsewhere, failedDeliveries]
+      properties:
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskCardView'
+        recheckAt:
+          type: string
+          nullable: true
+          format: date-time
+        elsewhere:
+          type: array
+          items:
+            $ref: '#/components/schemas/ElsewhereWaiting'
+        failedDeliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryRef'
+    ExpiredLoginView:
+      type: object
+      required: [handoffId, siteName, reopen]
+      properties:
+        handoffId:
+          type: string
+          format: uuid
+        siteName:
+          type: string
+          nullable: true
+          description: 닫힌 로그인 카드의 사이트 이름이다. 모르면 null 이다
+        reopen:
+          oneOf:
+          - $ref: './common.yaml#/components/schemas/LoginReopenView'
+          - {type: string, nullable: true, enum: [null]}
