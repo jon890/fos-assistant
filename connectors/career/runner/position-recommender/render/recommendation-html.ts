@@ -317,7 +317,7 @@ export function renderReportContent(
       { title: "추천 요약" },
       {
         content: list(assets, [
-          `활성 공고 ${run.analysisSummary.activeCount}건 중 이번 실행 분석 ${run.analysisSummary.analyzedNowCount}건, 재사용 ${run.analysisSummary.reusedCount}건, 대기 ${pendingSummary(run.pendingCandidates)}입니다.`,
+          `활성 공고 ${run.analysisSummary.activeCount}건 중 이번 실행 분석 ${run.analysisSummary.analyzedNowCount}건, 재사용 ${run.analysisSummary.reusedCount}건, 이전 기준 ${run.analysisSummary.previousBasisCount}건, 대기 ${pendingSummary(run.pendingCandidates)}입니다.`,
           `회사 평가 실패 ${run.companyTierSummary.assessmentFailedCount}건입니다.`,
         ]),
       },

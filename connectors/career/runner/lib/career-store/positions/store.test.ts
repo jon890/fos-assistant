@@ -1246,6 +1246,42 @@ describe("추천의 분석 대기 까닭", () => {
     expect(await store.saveNudgeShown(third.analysisRunId)).toBe(false);
   });
 
+  test("분석 날짜는 서울 날짜이고, 저장 권유 옵션만 바꿔 다시 불러도 같은 추천을 준다", async () => {
+    const { store, db } = setup();
+    const queue = await runCollection(
+      store,
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+    );
+    const [first, second] = queue.candidates;
+    const setAnalyzedAt = (positionId: string, at: string) =>
+      db.run(
+        "UPDATE position_analyses SET analyzed_at = ? WHERE position_id = ?",
+        [at, positionId],
+      );
+    setAnalyzedAt(first!.positionId, "2026-09-17T14:59:59.000Z");
+    setAnalyzedAt(second!.positionId, "2026-09-17T15:00:00.000Z");
+
+    const plain = await store.createRecommendation(
+      queue.analysisRunId,
+      "recommend:run-a",
+    );
+    expect(
+      Object.fromEntries(
+        plain.ranking.map((item) => [item.candidateId, item.analyzedAt]),
+      ),
+    ).toEqual({
+      [first!.candidateId]: "2026-09-17",
+      [second!.candidateId]: "2026-09-18",
+    });
+    expect(
+      await store.createRecommendation(
+        queue.analysisRunId,
+        "recommend:run-a",
+        true,
+      ),
+    ).toEqual(plain);
+  });
+
   test("분석 실행의 모델은 멱등 본문 밖에 두고, 새 분석에만 옮긴다", async () => {
     const { store, db } = setup();
     const firstModel: StoredRunModel = { model: "Sonnet 4.5", tier: "HIGH" };
@@ -1405,6 +1441,7 @@ describe("다시 볼 공고의 하루 몫", () => {
       ),
     );
     expect(storedRelookItems(db, "run-b")).toHaveLength(2);
+    await failQueue(store, "run-b", "model_unavailable");
 
     const third = contextVersion("position-preferences", "- 데이터 플랫폼");
     await collectAndJudgeCompanies(
@@ -1421,6 +1458,57 @@ describe("다시 볼 공고의 하루 몫", () => {
         )
       ).candidates,
     ).toEqual([]);
+  });
+
+  test("고르기만 하고 끊긴 다시 보기는 하루 몫을 쓰지 않는다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(TWO_SLOT_POLICY, "policy");
+    await runCollection(store, collection("run-a", "2026-09-17T00:00:00.000Z"));
+    for (const [runId, at] of [
+      ["run-b", "2026-09-18T01:00:00.000Z"],
+      ["run-c", "2026-09-18T02:00:00.000Z"],
+    ] as const) {
+      await collectAndJudgeCompanies(
+        store,
+        collection(runId, at, undefined, OTHER_PREFERENCES),
+      );
+      expect(storedRelookItems(db, runId)).toHaveLength(2);
+    }
+  });
+
+  test("본문 부족으로 보류한 이전 기준 공고는 다시 보기에서 빠진다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(TWO_SLOT_POLICY, "policy");
+    await runCollection(store, collection("run-a", "2026-09-17T00:00:00.000Z"));
+    for (const [runId, at] of [
+      ["run-b", "2026-09-18T00:00:00.000Z"],
+      ["run-open", "2026-09-18T01:00:00.000Z"],
+    ] as const) {
+      await collectAndJudgeCompanies(
+        store,
+        collection(runId, at, undefined, OTHER_PREFERENCES),
+      );
+      expect(storedRelookItems(db, runId)).toHaveLength(2);
+    }
+    await failQueue(store, "run-b", "posting_body_missing");
+
+    // 이미 골라 둔 실행의 대기열에서도, 다음 날 새로 고를 때도 빠진다.
+    const queue = await store.createPositionAnalysisRun(
+      "run-open",
+      "analysis:run-open",
+      ALL_IDS,
+    );
+    expect(queue.candidates).toEqual([]);
+    await collectAndJudgeCompanies(
+      store,
+      collection(
+        "run-c",
+        "2026-09-19T00:00:00.000Z",
+        undefined,
+        OTHER_PREFERENCES,
+      ),
+    );
+    expect(storedRelookItems(db, "run-c")).toEqual([]);
   });
 
   test("다른 실행이 지금 기준으로 끝낸 공고는 대기열에서 빠지고 다시 고르지 않는다", async () => {

@@ -6,7 +6,6 @@ import {
   priorNewOnlyRunCount,
   relookShare,
   relookStillOpen,
-  seoulDate,
   selectRelook,
   type RelookAnalysisRow,
   type RelookCandidate,
@@ -187,12 +186,7 @@ describe("다시 볼 공고 고르기", () => {
   });
 });
 
-describe("서울 날짜와 앞선 실행", () => {
-  test("서울 자정을 기준으로 날짜를 나눈다", () => {
-    expect(seoulDate("2026-09-18T14:59:59.000Z")).toBe("2026-09-18");
-    expect(seoulDate("2026-09-18T15:00:00.000Z")).toBe("2026-09-19");
-  });
-
+describe("앞선 실행", () => {
   test("다시 보기가 없던 확정 선호만 이어 센다", () => {
     expect(
       priorNewOnlyRunCount([

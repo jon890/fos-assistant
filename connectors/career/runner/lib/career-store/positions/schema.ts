@@ -207,8 +207,7 @@ export const analysisQueueResponseSchema = z
     collectionRunId: nonEmpty,
     analysisRunId: nonEmpty,
     generatedAt: isoDateTime,
-    // 새 공고 상한 20건에 다시 보기 몫(상한의 4분의 1)을 더한다.
-    candidates: z.array(analysisQueueCandidateSchema).max(25),
+    candidates: z.array(analysisQueueCandidateSchema).max(20),
     summary: analysisQueueSummarySchema,
   })
   .strict();

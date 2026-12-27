@@ -179,11 +179,10 @@ export class PositionStore {
   createRecommendation(
     analysisRunId: string,
     idempotencyKey: string,
+    /** 멱등 본문 밖이다. 이 값만 바꿔 다시 불러도 앞 추천을 돌려준다. */
     preferencesMissing = false,
   ): Promise<RecommendationResponse> {
-    const body = preferencesMissing
-      ? { schemaVersion: 1, analysisRunId, preferencesMissing: true }
-      : { schemaVersion: 1, analysisRunId };
+    const body = { schemaVersion: 1, analysisRunId };
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () => {
       if (typeof analysisRunId !== "string") {
         throw new CareerStoreError(

@@ -773,7 +773,7 @@ export async function runPositionCommand(
     parsed.preferencesMissing,
   );
   writeLine(
-    `최종화 완료: 순위 ${result.rankingCount}건, 이번 실행 분석 ${result.analyzedNowCount}건, 재사용 ${result.reusedCount}건, 대기 ${result.pendingSummary}`,
+    `최종화 완료: 순위 ${result.rankingCount}건, 이번 실행 분석 ${result.analyzedNowCount}건, 재사용 ${result.reusedCount}건, 이전 기준 ${result.previousBasisCount}건, 대기 ${result.pendingSummary}`,
   );
   if (result.saveNudge) writeLine("저장하면 다음 날부터 이어 쓴다");
   for (const warning of result.collectionWarnings) writeLine(warning);

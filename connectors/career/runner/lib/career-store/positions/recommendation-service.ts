@@ -38,17 +38,17 @@ import type {
 import { companyTierProvenanceFields } from "./tier-provenance.ts";
 import { groupAnalyses, pendingAnalysisStatusOf } from "./analysis-status.ts";
 import { AnalysisQueueView, publicDiagnostics } from "./analysis-queue-view.ts";
+import { formatSeoulIsoDate } from "../../date-format.ts";
 import { UNKNOWN_RUN_MODEL_LABEL } from "./run-model.ts";
 
-/** 리포트에 보이는 모델 이름과 분석 날짜다. 모델이 비었으면 "기록 없음" 이고 날짜는 UTC 날짜다. */
+/** 리포트에 보이는 모델 이름과 서울 기준 분석 날짜다. 모델이 비었으면 "기록 없음" 이다. */
 function publicAnalysisStamp(
-  model: string | null | undefined,
-  analyzedAt: string | null | undefined,
+  model: string | null,
+  analyzedAt: string,
 ): { analyzedModel: string; analyzedAt: string } {
-  const date = analyzedAt?.slice(0, 10) ?? "";
   return {
-    analyzedModel: model?.trim() ? model.trim() : UNKNOWN_RUN_MODEL_LABEL,
-    analyzedAt: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "1970-01-01",
+    analyzedModel: model?.trim() || UNKNOWN_RUN_MODEL_LABEL,
+    analyzedAt: formatSeoulIsoDate(analyzedAt),
   };
 }
 

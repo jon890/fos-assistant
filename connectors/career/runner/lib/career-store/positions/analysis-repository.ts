@@ -1,3 +1,4 @@
+import { formatSeoulIsoDate } from "../../date-format.ts";
 import type { PostingCandidate } from "./posting-candidate.ts";
 import { Sql, type SqlFragment } from "../database.ts";
 import type { DbClient } from "./client.ts";
@@ -20,7 +21,6 @@ import {
   priorNewOnlyRunCount,
   relookedCountOnDate,
   relookStillOpen,
-  seoulDate,
   type StoredRelook,
   type StoredRelookItem,
 } from "./relook.ts";
@@ -545,6 +545,7 @@ export class AnalysisRepository {
       SELECT * FROM (${this.analysisCandidateRowsSql(
         spec,
         Sql.sql`pci.position_version_id IN (${Sql.join(remain.map((item) => item.positionVersionId))})
+          AND pci.position_version_id NOT IN (${this.bodyMissingVersionsSql()})
           AND NOT (p.lifecycle = 'not_seen' AND p.detail_asked_at IS NOT NULL)`,
       )}) c
     `;
@@ -597,6 +598,7 @@ export class AnalysisRepository {
         ON pa.position_version_id = pci.position_version_id
        AND pa.contract_version = ${input.analysisContractVersion}
       WHERE pci.run_id = ${input.collectionRunId}
+        AND pci.position_version_id NOT IN (${this.bodyMissingVersionsSql()})
       ORDER BY pa.analyzed_at ASC, pa.analysis_id ASC
     `;
     const failures = await tx.queryRaw<RawRow[]>`
@@ -614,7 +616,14 @@ export class AnalysisRepository {
           JOIN position_analysis_runs a ON a.analysis_run_id = i.analysis_run_id
           WHERE a.collection_run_id = c.run_id
             AND i.result_status IN ('created', 'reused', 'failed')
-        ) AS analyzed_new
+        ) AS analyzed_new,
+        (
+          SELECT COUNT(*) FROM position_analysis_run_items i
+          JOIN position_analysis_runs a ON a.analysis_run_id = i.analysis_run_id
+          WHERE a.collection_run_id = c.run_id
+            AND i.analysis_status IN ('previous_basis', 'model_upgrade')
+            AND i.result_status IN ('created', 'reused', 'failed')
+        ) AS relooked
       FROM position_collection_runs c
       WHERE c.run_id <> ${input.collectionRunId} AND c.relook_json IS NOT NULL
       ORDER BY c.collected_at DESC
@@ -635,7 +644,8 @@ export class AnalysisRepository {
         basis: parsed?.basis ?? "unknown",
         itemCount: parsed?.items.length ?? 1,
         analyzedNew: number(row.analyzed_new) > 0,
-        day: seoulDate(iso(row.collected_at)),
+        relookedCount: number(row.relooked),
+        day: formatSeoulIsoDate(iso(row.collected_at)),
       };
     });
     const plan = buildRelookPlan({
@@ -663,7 +673,7 @@ export class AnalysisRepository {
       newCandidateIds: new Set(open.map((row) => String(row.candidate_id))),
       alreadyRelookedToday: relookedCountOnDate(
         history,
-        seoulDate(input.collectedAt),
+        formatSeoulIsoDate(input.collectedAt),
       ),
       priorNewOnlyRuns: priorNewOnlyRunCount(history),
     });

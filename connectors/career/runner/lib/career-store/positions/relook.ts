@@ -1,4 +1,3 @@
-import type { ModelTierName } from "./model-tier.ts";
 import { isHigherTier } from "./model-tier.ts";
 
 /** 다시 볼 공고 하나. 고르기 전에 단계 비교는 끝나 있다. */
@@ -103,14 +102,6 @@ export function relookStillOpen(
   return !arrived.some((row) => tierMeetsTarget(row.tier, item.targetTier));
 }
 
-/** 지금 단계가 분석한 단계보다 높을 때만 모델 상향 후보가 된다. */
-export function modelUpgradeCandidate(
-  currentTier: string | null | undefined,
-  analyzedTier: string | null | undefined,
-): boolean {
-  return isHigherTier(currentTier, analyzedTier);
-}
-
 const PREFERENCES_BASIS = "position-preferences:";
 const RUN_BASIS = "position-run-basis:";
 
@@ -179,13 +170,6 @@ export function relookBasisOf(version: string): RelookBasis | null {
   return null;
 }
 
-/** 서울 달력 날짜. 다시 본 수를 하루에 모을 때 쓴다. */
-export function seoulDate(isoTimestamp: string): string {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Seoul",
-  }).format(new Date(isoTimestamp));
-}
-
 /**
  * 앞선 실행 가운데 다시 보기가 없고 새 공고를 분석한 확정 선호가 몇 번 이어졌는지.
  * 이번만의 기준은 세지 않고 끊지도 않는다.
@@ -208,12 +192,13 @@ export function priorNewOnlyRunCount(
   return count;
 }
 
+/** 그날 결과가 적힌 다시 보기의 수. 고르기만 하고 끊긴 실행은 몫을 쓰지 않는다. */
 export function relookedCountOnDate(
-  runs: readonly { day: string; itemCount: number }[],
+  runs: readonly { day: string; relookedCount: number }[],
   day: string,
 ): number {
   return runs.reduce(
-    (sum, run) => (run.day === day ? sum + run.itemCount : sum),
+    (sum, run) => (run.day === day ? sum + run.relookedCount : sum),
     0,
   );
 }
@@ -274,7 +259,7 @@ export function buildRelookPlan(input: {
     const kind = current ? "model_upgrade" : "previous_basis";
     if (
       kind === "model_upgrade" &&
-      !modelUpgradeCandidate(input.currentTier, source.analyzedModelTier)
+      !isHigherTier(input.currentTier, source.analyzedModelTier)
     ) {
       continue;
     }
@@ -331,5 +316,3 @@ export function buildRelookPlan(input: {
 function last<T>(rows: readonly T[]): T | undefined {
   return rows.at(-1);
 }
-
-export type { ModelTierName };
