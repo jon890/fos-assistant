@@ -17,6 +17,8 @@ export type HostRole = keyof typeof HOSTS;
 
 export const at = (role: HostRole, path: string): string =>
   `https://${HOSTS[role]}${path}`;
+/** 결제 내역의 주소다. 제품은 `pay.` 로 시작하는 호스트에서 실제 사이트와 같은 이 경로만 결제가 아닌 조회로 본다. */
+export const PAYMENTS = "/pc/history";
 export const won = (krw: number): string => `${krw.toLocaleString("ko-KR")}원`;
 
 type Html = { html: string };
@@ -58,7 +60,7 @@ function page(mall: Mall | undefined, title: string, body: Part): string {
           html`<header>
             <a href="${at("market", "/")}">${mall.name}</a>
             <a href="${at("order", "/orders")}">주문 내역</a>
-            <a href="${at("history", "/payments")}">결제 내역</a>
+            <a href="${at("history", PAYMENTS)}">결제 내역</a>
           </header>`
         }
         <main>

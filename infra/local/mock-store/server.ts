@@ -19,7 +19,7 @@ import type { Line } from "./amounts.ts";
 import { DATA_DIR, type Mall, type Situation, type StoreData } from "./data.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
-import { at, HOSTS, type HostRole } from "./screens.ts";
+import { at, HOSTS, PAYMENTS, type HostRole } from "./screens.ts";
 import { Store, type AuthAnswer, type Order, type Outcome } from "./store.ts";
 
 /** 상황 한 번이다. 반복할 때마다 새로 만든다. */
@@ -59,7 +59,7 @@ function toLogin(next: string): Reply {
 const AFTER_LOGIN: Record<string, string> = {
   sheet: at("order", "/sheet"),
   orders: at("order", "/orders"),
-  payments: at("history", "/payments"),
+  payments: at("history", PAYMENTS),
 };
 
 /** 고른 줄을 그 탭이 보낸 것과 똑같이 맞춘다. 다른 상품이나 다른 탭에서 고른 줄은 남기지 않는다. */
@@ -211,7 +211,7 @@ const ROUTES: Record<string, Handler> = {
     store.open("order");
     return { html: screens.orderScreen(mall, store.view().catalog, order) };
   },
-  "history GET /payments": (run) => showHistory(run, "payments"),
+  [`history GET ${PAYMENTS}`]: (run) => showHistory(run, "payments"),
   "payment GET /auth": showAuth,
   "payment GET /state": ({ store }) => ({
     text: store.auth ? "waiting" : "over",

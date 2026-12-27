@@ -1,6 +1,6 @@
 // 상황에 적힌 순서를 실제 화면에서 사람처럼 눌러 돌린다. 모델을 쓰지 않는다. 엔진에 바로 돌리는 것은 solve.ts 다.
 import type { Situation, Step } from "./data.ts";
-import { at, won } from "./screens.ts";
+import { at, PAYMENTS, won } from "./screens.ts";
 import type { MockStore } from "./server.ts";
 import { until, type Page, type Tabs } from "./tabs.ts";
 
@@ -291,7 +291,7 @@ class Hands implements Record<Step, () => Promise<void>> {
   /** 내역은 새 탭에서 연다. 새 주문이 보일 차례면 그 주문을, 아니면 `order` 없이 돌려준다. */
   private async readHistory(kind: "orders" | "payments", title: string) {
     const url =
-      kind === "orders" ? at("order", "/orders") : at("history", "/payments");
+      kind === "orders" ? at("order", "/orders") : at("history", PAYMENTS);
     const page = await this.browser.open(this.main.context, url);
     await until(`${title} 화면이 열리기`, async () => {
       const text = await page.text();
