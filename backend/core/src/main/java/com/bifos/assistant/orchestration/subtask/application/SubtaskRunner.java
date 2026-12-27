@@ -291,6 +291,13 @@ public class SubtaskRunner {
      * 실패했거나 목표를 이루지 못한 시도 뒤에 다시 하는 시도의 머리다. 뒤에 앞 시도가 못 한 까닭({@link WorkViews#failureOf})을 붙인다(설계 「실패한 하위
      * 작업 다시 하기」).
      */
+    /**
+     * 맡은 에이전트가 자기 자리를 아는 첫머리다. 맡기는 쪽의 글은 "담당" 을 남처럼 부를 수 있어, 이 말이 없으면 맡은 에이전트가 자신을 맡기는 쪽으로 읽고 보고 없이 글로만
+     * 끝낸다. 일을 시작하거나 다시 하는 입력에 붙인다. 보고를 부를 때는 여기에만 적고, 채우는 법은 {@link #REPORT_NOTE} 가 갖는다.
+     */
+    static final String ROLE_HEADER = "[맡은 하위 작업] 지금 이 실행은 사용자와 대화하는 비서가 너에게 맡긴 하위 작업이다. 아래 글에서 담당이나 맡은 에이전트라고 부르는 쪽이 바로 너다. "
+        + "네 답은 사용자가 아니라 맡긴 비서가 읽는다. 일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 결과를 알린다. "
+        + "목표를 이루지 못했을 때도 부른다. 글로만 쓰고 끝내면 보고하지 않은 것이다.";
     static final String RETRY_HEADER = "아래에 사용자의 답이나 승인 결과가 있으면 그것대로 이어 간다. 앞 시도가 이 일을 끝내지 못해 한 번 더 한다. "
         + "아래 까닭이 사용자가 정할 일이면 먼저 ask_user 로 묻는다. 물을 수 없거나 다른 방법으로 해도 같은 것이면 일을 진행하지 않고 같은 까닭으로 다시 보고한다. 아니면 같은 방법을 그대로 되풀이하지 말고 다른 방법으로 한다. "
         + "이번에도 못 하면 agent_report 의 achieved 를 false 로 두고 무엇을 해 봤고 왜 못 했는지 적는다.";
@@ -298,10 +305,9 @@ public class SubtaskRunner {
     static final String RESUME_FALLBACK = "사용자가 기다리던 단계를 마쳤다. 멈춘 단계부터 이어서 한다.";
     /** 브라우저 차례에 막혀 멈췄다가 차례가 와 이어 갈 때 보내는 글이다(설계 「멈춤과 조용한 이어 가기」). */
     static final String BROWSER_TURN_RESUME = "브라우저 차례가 왔다. 멈춘 단계부터 이어 간다.";
-    /** 맞는 스킬을 먼저 읽고 결과 보고를 부르라는 안내다. 맡기는 쪽은 플러그인에 든 스킬의 이름을 모르므로 여기서 알린다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
+    /** 맞는 스킬을 먼저 읽으라는 말과 결과 보고를 채우는 법이다. 언제 부르는지는 {@link #ROLE_HEADER} 가 갖는다. 맡기는 쪽은 플러그인에 든 스킬의 이름을 모르므로 여기서 알린다(설계 「맡은 에이전트의 결과 보고(PR2)」). 이어 가는 입력에는 붙이지 않는다. 같은 session 에 남아 있다. */
     static final String REPORT_NOTE = "일을 시작하기 전에 내 스킬 목록에서 이 일에 맞는 스킬을 찾아 skill_view 로 읽는다. 위에 할 일이 자세히 적혀 있어도 먼저 읽는다. "
-        + "일을 끝내기 직전과, 승인, 질문, 로그인으로 멈추기 직전에 agent_report(mcp__fos_assistant__agent_report)를 한 번 불러 "
-        + "결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
+        + "agent_report 에는 결과 한 줄(summary)과 바꾼 칸을 남긴다. 찾아보기나 정리도 최종 보고에는 summary 와 achieved 를 넣는다. "
         + "목표를 이뤘으면 achieved 를 true 로 둔다. 조회와 비교가 목표라면 확인한 사실과 근거를 넘기고 확인하지 못한 항목을 분명하게 밝히는 것으로 조사를 마친다. 조회 자체가 막혀 전달할 자료가 전혀 없거나 첨부를 읽지 못해 등록하지 않은 경우처럼 목표로 한 동작을 하지 못하면 반드시 false 로 둔다. 다만 조회가 목표이고 읽은 스킬이 확인하지 못했다는 답도 끝난 답으로 정했으면 true 로 둔다. "
         + "사용자가 정할 일이면 먼저 ask_user 로 묻는다. false 면 summary 맨 앞에 사용자가 답하면 이어 갈 수 있는 질문을 적고, 답해도 할 수 없을 때만 다른 방법으로 해도 같다고 적는다. 까닭은 그 뒤에 적는다. 진행 중이나 사람을 기다릴 때는 생략한다. "
         + "브라우저 도구로 열었을 때 사이트가 접근을 거부하거나(site_refused 포함) 자동 접근을 막으면 그 사이트를 다시 열지 않고, 다른 곳에서도 목표를 이루지 못하면 site_blocked 를 true 로 함께 남긴다. "
@@ -337,13 +343,14 @@ public class SubtaskRunner {
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
-            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retryNote(subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
+            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(ROLE_HEADER, first, retryNote(subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
         String waited = waits.resumeInput(subtask.id(), since);
         String answered = resumes.resumeInput(subtask, since);
-        List<String> parts = new ArrayList<>(List.of(retryNote(subtask, !waited.isBlank() || !answered.isBlank()), waited, answered,
+        String retry = retryNote(subtask, !waited.isBlank() || !answered.isBlank());
+        List<String> parts = new ArrayList<>(List.of(retry.isBlank() ? "" : ROLE_HEADER, retry, waited, answered,
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.

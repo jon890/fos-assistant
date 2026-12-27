@@ -70,7 +70,7 @@ public class WorkResultSource implements AutoTurnResultSource {
      * 다시 하기」). 상한은 {@link RedelegationLimit} 이 지킨다.
      */
     static final String FAILED_NOTE = " 승인을 거절했거나 기한이 지난 동작과 결과를 모르는 결제는 다시 시도하거나 맡기지 않는다.%s 그 밖의 실패는 까닭을 보고 직접 다른 방법으로 하거나, 방법을 고친 지시로 새 일을 맡겨 다시 하게 한다. "
-        + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭을 사용자에게 말한다.";
+        + "같은 지시를 그대로 다시 맡기지 않는다. 이렇게 다시 맡기기는 %d번까지이고, 거절되거나 또 실패하면 못 한 것과 까닭, 사용자가 할 다음 행동을 사용자에게 말한다.";
 
     /** 사용자가 결제를 닫은 줄이 실패했으면 넣는다. 그런 줄만 실패했으면 다시 맡기라는 {@link #FAILED_NOTE} 대신 이것만 보낸다. */
     static final String CLOSED_PAYMENT_NOTE = " 사용자가 결제를 마쳤거나 그만뒀다고 알리고 닫은 구매는 실패로 끝났어도 다른 방법으로 다시 하거나 새 일로 맡기지 않고, 결제 칸이나 못 한 까닭에 적은 사실만 전한다. 함께 부탁했고 아직 사지 않은 다른 상품은 그 상품만 새 일로 맡길 수 있다.";
@@ -274,6 +274,7 @@ public class WorkResultSource implements AutoTurnResultSource {
                 .append("\n상태: ").append(statusText(row.status()));
             if (row.status() == SubtaskStatus.SUCCEEDED) {
                 input.append('\n').append(ExternalData.wrap(WorkViews.clip(views.resultOf(row), maxChars)));
+                views.missingReport(row).ifPresent(fact -> input.append("\n보고: ").append(fact));
                 // 결과 글은 화면에 남은 결제 전 주문서만 볼 수 있고, 앞에서 확인한 결제를 빠뜨릴 수 있다. 결제의 사실은 서버가 따로 준다
                 views.paymentFacts(row).ifPresent(fact -> input.append("\n결제: ").append(fact));
             } else if (row.status() == SubtaskStatus.FAILED) {

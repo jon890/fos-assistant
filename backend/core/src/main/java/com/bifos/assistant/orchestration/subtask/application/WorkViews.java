@@ -57,6 +57,8 @@ public class WorkViews {
     static final String UNCONFIRMED_PAYMENT_NOTE = "결과를 확인하지 못한 결제는 새로 맡기지 않고 그렇다고 알린다.";
 
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
+    /** 목표를 이뤘는지 보고하지 않고 끝난 줄의 결과에 붙인다. */
+    static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답의 내용으로 정한다.";
     static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
 
     private final DelegatedSubtaskRepository subtasks;
@@ -295,7 +297,8 @@ public class WorkViews {
             return null;
         }
         return switch (row.status()) {
-            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + paymentFacts(row).map(fact -> "\n" + fact).orElse("");
+            case SUCCEEDED -> ExternalData.wrap(clip(resultOf(row), maxChars)) + Stream.of(missingReport(row), paymentFacts(row)).flatMap(Optional::stream)
+                .map(fact -> "\n" + fact).collect(Collectors.joining());
             case FAILED -> failureOf(row, maxChars).orElse("하위 작업을 시작하지 못했다.");
             default -> null;
         };
@@ -393,6 +396,18 @@ public class WorkViews {
         String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
         List<String> parts = Stream.of(cause, blocked, note.orElse(null)).filter(Objects::nonNull).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    /**
+     * 끝난 줄의 결과를 낸 실행이 목표를 이뤘는지 보고하지 않았다는 사실이다. 실행이 답을 내면 줄은 끝남이 되므로, 이 말이 없으면 비서가 끝남을 목표를 이룬 것으로 읽는다. 서버는
+     * 답의 글을 보고 짐작하지 않는다.
+     *
+     * @return 보고했으면 빈 값
+     */
+    public Optional<String> missingReport(DelegatedSubtask row) {
+        boolean reported = report(row).filter(found -> found.achieved() != null && Objects.equals(found.executionId(), row.resultExecutionId())).isPresent();
+        return reported ? Optional.empty() : Optional.of(NO_REPORT_NOTE);
     }
 
 

@@ -58,6 +58,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
     private static final String RETRY_HEADER = "앞 시도가 이 일을 끝내지 못해 한 번 더 한다";
 
+    private static final String ROLE_HEADER = "[맡은 하위 작업] 지금 이 실행은 사용자와 대화하는 비서가 너에게 맡긴 하위 작업이다";
     private static final AskContent QUESTION = AskContent.of(List.of(new AskContent.Question(
         "받는 곳", "어느 주소로 보낼까요?", "주소가 둘이에요", false,
         List.of(new AskContent.Option("집", null, null, true), new AskContent.Option("회사", null, null, false)), "지난번에 집으로 받았어요")));
@@ -170,11 +171,46 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         List<HermesRunCommand> attempts = stub().received().stream().filter(command -> !command.input().contains(RESULT_ANSWER)
             && !command.input().contains("맡길 일을 정한다")).toList();
         assertThat(attempts).hasSize(2);
-        assertThat(attempts.get(1).input())
-            .contains(RETRY_HEADER)
+        assertThat(attempts.get(0).input()).as("첫 시도는 지시보다 먼저 자기 자리와 보고를 안다")
+            .containsSubsequence(ROLE_HEADER, "담당이나 맡은 에이전트라고 부르는 쪽이 바로 너다", "agent_report", "[막힌 조회] 를 한다").containsOnlyOnce("mcp__fos_assistant__agent_report");
+        assertThat(attempts.get(1).input()).as("다시 하는 시도도 같은 첫머리를 받는다").containsOnlyOnce(ROLE_HEADER)
+            .containsSubsequence(ROLE_HEADER, RETRY_HEADER)
             .contains("목표를 이루지 못했다고 보고했다")
             .contains("<external-data>\n사이트가 막아 조회하지 못했다\n</external-data>");
         assertThat(attempts.get(1).sessionId()).isEqualTo(attempts.get(0).sessionId());
+    }
+
+
+    @ParameterizedTest(name = "이뤘다고 보고={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("답만 내고 목표를 이뤘는지 보고하지 않은 일은 끝남으로 두되 결과 답과 도구 결과에 보고가 없다고 전하고, 보고했으면 전하지 않는다")
+    void tellsMissingReport(boolean reports) {
+        AgentExecution origin = originTurn();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            // 단계만 적은 보고는 목표를 이뤘는지 말하지 않는다
+            SubtaskReport report = new SubtaskReport(null, null, "가격을 읽는다", List.of(), null, null, null, null, false, reports ? true : null);
+            assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", "가격을 읽지 못해 등록하지 못했다");
+        });
+
+        Long work = create(origin, step("[가격 등록]"));
+
+        eventually(() -> delivered(work), "결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED);
+        String missing = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다";
+        String answer = stub().received().stream().map(HermesRunCommand::input).filter(input -> input.contains(RESULT_ANSWER)).findFirst().orElseThrow();
+        String line = views.work(dad.id(), origin.conversationId(), work, 500).orElseThrow().getFirst().result();
+        if (reports) {
+            assertThat(answer).doesNotContain(missing);
+            assertThat(line).doesNotContain(missing);
+        } else {
+            assertThat(answer).containsSubsequence("가격을 읽지 못해 등록하지 못했다", "보고: " + missing);
+            assertThat(line).containsSubsequence("가격을 읽지 못해 등록하지 못했다", missing);
+        }
     }
 
 
@@ -207,7 +243,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(attempts).hasSize(3);
         assertThat(attempts.get(1).input()).as("실패해 다시 하는 시도").contains(RETRY_HEADER, "오류 코드 FAILED");
         assertThat(attempts.get(2).input()).as("답을 받아 이어 가는 시도").contains("사람이 질문 카드에 답했다", "받는 곳: 집")
-            .doesNotContain(RETRY_HEADER, "다른 방법으로", "마지막 답", "어느 쪽인지 물었다", "목표를 이루지 못했다");
+            .doesNotContain(ROLE_HEADER, RETRY_HEADER, "다른 방법으로", "마지막 답", "어느 쪽인지 물었다", "목표를 이루지 못했다");
         assertThat(retryCount(row(work, 0).id())).isEqualTo(1);
     }
 
