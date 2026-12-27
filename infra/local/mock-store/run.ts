@@ -351,6 +351,7 @@ async function runAll(
     forget: () => forgetMemos(),
     gapMs: () => clockGapMs(shop),
   };
+  console.log(`결과와 장부, 비서의 답을 회차마다 남긴다: ${file}`);
   const results = await repeat(
     plan.rounds,
     async (id) => {
@@ -379,7 +380,6 @@ async function runAll(
     console.log(
       `${id}: ${passed}/${times} 통과, 실패 ${failed}, 무효 ${invalid}`,
     );
-  console.log(`결과와 장부, 비서의 답: ${file}`);
   return results;
 }
 
