@@ -83,7 +83,7 @@ Control Plane은 **사람이 연 대화에서 맡긴 구매와 탭, 비밀 입�
   | 비서가 보내는 칸 | 화면이 받는 칸 | 받는 값 |
   | --- | --- | --- |
   | 후보 보고의 `quantityUnit` | `LastChoiceView.quantityUnit` | 수량을 세는 말. 10자까지의 한 줄 글. 화면이 수량을 앞에 붙이므로 "2명"처럼 숫자가 들면 카드를 만들지 않고 까닭을 답한다 |
-  | 후보마다 `difference` | `OfferCandidate.difference` | 추천과 다른 점 한 줄. 200자까지. 금액을 모르는 회차에는 금액 차이를 적지 않는다 |
+  | 후보마다 `difference` | `OfferCandidate.difference` | 추천과 다른 점 한 줄. 200자까지. 확인한 차이만 적고 읽지 못했거나 확인하지 못한 항목은 적지 않는다. 금액을 모르는 회차에는 금액 차이를 적지 않는다 |
   | 조건 조회 보고의 `preferred.cardChanged` | `ChoiceConditions.defaultCardChanged` | 우선 카드가 주문서에 없어 다른 카드를 골랐으면 참. 이번 요청에서 사용자가 말한 카드를 고른 것이면 보내지 않는다 |
 
   `cardChanged`는 고른 카드에 딸린 값이다. 카드를 비웠거나 버렸거나, 사람이 합계를 읽어 달라고 고른 카드로 바꿨으면 함께 버린다. 포인트만 비웠으면 카드가 그대로라 남긴다.
