@@ -376,10 +376,18 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    /** 결제를 보내지 않고 끝나 묶음이 없는 구매도 사용자가 답한 사실을 결과에 함께 준다. */
+    /** 결제를 보내지 않고 끝나 묶음이 없는 구매도 사용자가 답한 사실을 결과에 함께 준다. 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. */
     private Optional<String> withDoubt(Long subtaskId, Optional<String> payments) {
-        var parts = Stream.of(payments, doubts.told(subtaskId)).flatMap(Optional::stream).toList();
+        var told = doubts.told(subtaskId).filter(fact -> choices.doubtful(subtaskId).filter(check -> settledSince(subtaskId, check.startedAt())).isEmpty());
+        var parts = Stream.of(payments, told).flatMap(Optional::stream).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    private boolean settledSince(Long subtaskId, Instant since) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .map(flow -> flow.phase().confirmed() ? flow.confirmedAt() : flow.phase().closedByUser() ? flow.stoppedAt() : null)
+            .anyMatch(at -> at != null && at.isAfter(since));
     }
 
 
