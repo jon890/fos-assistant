@@ -18,12 +18,14 @@ import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
 import com.bifos.assistant.connector.handoff.application.dto.SubtaskWaitRead;
 import com.bifos.assistant.connector.offer.application.dto.PreparationHandoff;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -217,9 +219,10 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean paymentSent(Collection<Long> subtaskIds) {
+    public SentPayment sentPayment(Collection<Long> subtaskIds) {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        return payments != null && subtaskIds.stream().anyMatch(payments::sentUnsettled);
+        return payments == null ? SentPayment.NONE
+            : subtaskIds.stream().map(payments::sentPayment).max(Comparator.naturalOrder()).orElse(SentPayment.NONE);
     }
 
 
