@@ -718,9 +718,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(storedStatus(id)).isEqualTo("OPEN");
 
         for (String missing : List.of("slotGroup", "slotLabel")) {
-            var hidden = movieForTwo(12000, 24000);
-            ((ObjectNode)hidden.path("candidates").get(0)).remove(missing);
-            assertThat(candidates.receive(resumed, hidden)).contains("candidates[0]." + missing, "사람이 고른 회차", "지점, 별관까지", "시각과 상영관");
+            var hidden = pricedMovie("slotGroup".equals(missing) ? null : "합성극장 별관, 화요일", "slotLabel".equals(missing) ? null : "19:30 2관");
+            assertThat(receive(resumed, hidden)).contains("candidates[0]." + missing, "사람이 고른 회차", "지점, 별관까지", "시각과 상영관");
             assertThat(storedStatus(id)).as("앞 카드를 접지 않는다").isEqualTo("OPEN");
         }
 
@@ -738,15 +737,28 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 고른 09:20 과 같은 시각의 상영관들이다. 금액을 읽지 못했다. */
-    private static JsonNode halls(String... halls) {
-        var report = JSON.createObjectNode().put("quantity", 2);
-        var rows = report.putArray("candidates");
-        for (String hall : halls) {
-            rows.addObject().put("id", hall).put("title", "합성 영화 09:20 " + hall).put("store", "극장 A").put("url", "https://example.com/early")
-                .put("noShipping", true).put("available", true).put("slotGroup", "극장 A, 화요일").put("slotLabel", "09:20 " + hall).putArray("options");
-        }
-        return report;
+    /** 비서가 {@code purchase_candidates} 로 보내는 후보 보고다. */
+    private record CandidateReport(int quantity, List<LastChoice.Candidate> candidates) {
+    }
+
+
+    /** 도구가 받는 JSON 으로 바꾸는 한곳이다. */
+    private String receive(AgentExecution caller, LastChoice.Candidate... rows) {
+        return candidates.receive(caller, JSON.valueToTree(new CandidateReport(2, List.of(rows))));
+    }
+
+
+    /** 고른 09:20 과 같은 시각의 상영관이다. 금액을 읽지 못했다. */
+    private static LastChoice.Candidate hall(String hall) {
+        return new LastChoice.Candidate(hall, "합성 영화 09:20 " + hall, "극장 A", "https://example.com/early", null, null, null, null, true, null, null, null, true,
+            List.of(), "극장 A, 화요일", "09:20 " + hall);
+    }
+
+
+    /** 금액을 읽은 19:30 회차다. */
+    private static LastChoice.Candidate pricedMovie(String slotGroup, String slotLabel) {
+        return new LastChoice.Candidate("movie", "합성 영화 19:30", "합성극장", "https://example.com/movie", null, null, 12000L, null, true, null, null, null, true,
+            List.of(), slotGroup, slotLabel);
     }
 
 
@@ -755,8 +767,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     void asksForHallOnceThenTellsMovedShowtime() {
         UUID first = pickShowtime(withChoice("BUY"));
         var resumed = resumedChoice();
-        assertThat(candidates.receive(resumed, halls("2관"))).contains("이미 고른 회차", "상영관이 둘 이상이면");
-        assertThat(candidates.receive(resumed, halls("2관", "3관"))).contains("사람이 고를 카드");
+        assertThat(receive(resumed, hall("2관"))).contains("이미 고른 회차", "상영관이 둘 이상이면");
+        assertThat(receive(resumed, hall("2관"), hall("3관"))).contains("사람이 고를 카드");
         assertThat(storedStatus(first)).isEqualTo("FOLDED");
         var second = offers.list(user, conversationId()).stream().filter(card -> !card.offerId().equals(first)).findFirst().orElseThrow();
         assertThat(second.lastChoice().canCommit()).isFalse();
@@ -767,8 +779,8 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         // 상영관 카드를 띄운 실행도 끝난 뒤에 다음 실행이 이어 간다
         jdbc.update("update agent_execution set status = 'SUCCEEDED' where id = ?", resumed.id());
         var again = resumedChoice();
-        assertThat(candidates.receive(again, halls("2관", "3관"))).contains("이미 고른 회차");
-        assertThat(candidates.receive(again, movieForTwo(12000, 24000))).contains("사람이 고를 카드");
+        assertThat(receive(again, hall("2관"), hall("3관"))).contains("이미 고른 회차");
+        assertThat(receive(again, pricedMovie("합성극장 별관, 화요일", "19:30 2관"))).contains("사람이 고를 카드");
         var third = offers.list(user, conversationId()).stream().filter(card -> !card.offerId().equals(first) && !card.offerId().equals(second.offerId())).findFirst().orElseThrow();
         assertThat(third.lastChoice().changedShowtime()).isNull();
         var moved = offers.preview(user, third.offerId(), third.lastChoice().revision(), new LastChoice.Selection("movie", List.of(), 2, 0, null)).lastChoice();
