@@ -41,7 +41,7 @@ export function showtimeText(row: ChoiceCandidate): string | undefined {
 
 /**
  * 회차 줄과 함께 보일 후보 이름이다. 회차 줄에 있는 시각과 상영관을 빼고, 극장과 날짜는 이름에 모두 있을 때만 뺀다. 일부만 같으면
- * 영화 이름의 낱말일 수 있어 그대로 둔다. 남는 이름이 없으면 후보 이름을 그대로 준다
+ * 영화 이름의 낱말일 수 있어 그대로 둔다. 남는 이름이 없으면 후보 이름을 그대로 준다. 서버가 넘기기 카드의 회차에 붙이는 이름과 같은 규칙이다
  */
 export function nameBesideShowtime(row: ChoiceCandidate): string {
   if (!showtimeText(row)) return row.title;

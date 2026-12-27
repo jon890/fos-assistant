@@ -384,10 +384,39 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 승인 카드에 보이는 후보 이름을 앞에 붙인 회차다. 회차 글에 이름이 이미 들어 있으면 붙이지 않는다. */
+        public Optional<String> namedShowtime() {
+            return showtime().map(showtime -> {
+                String name = titleBesideShowtime();
+                return (" " + bareWords(showtime) + " ").contains(" " + bareWords(name) + " ") ? showtime : name + " · " + showtime;
+            });
+        }
+
+
+        /** 승인 카드가 회차 줄과 함께 보이는 후보 이름이다. 웹 {@code nameBesideShowtime} 과 같은 규칙이라 함께 고친다. */
+        private String titleBesideShowtime() {
+            String name = titleBesideSlot();
+            var inName = words(name).stream().map(Candidate::bare).toList();
+            boolean repeated = words(slotGroup).stream().map(Candidate::bare).allMatch(inName::contains);
+            String shown = repeated ? without(name, slotGroup) : name;
+            return shown.isEmpty() ? oneSpaced(title) : shown;
+        }
+
+
         /** 후보 이름에서 단추 글과 겹치는 낱말을 뺀 나머지다. 화면이 영화가 다른 회차의 단추에 이 이름을 함께 쓴다. */
         private String titleBesideSlot() {
-            var slot = words(slotLabel).stream().map(Candidate::bare).toList();
-            return Arrays.stream(oneSpaced(title).split(" ")).filter(word -> !slot.contains(bare(word))).collect(Collectors.joining(" "));
+            return without(title, slotLabel);
+        }
+
+
+        private static String without(String value, String drop) {
+            var dropped = words(drop).stream().map(Candidate::bare).toList();
+            return Arrays.stream(oneSpaced(value).split(" ")).filter(word -> !dropped.contains(bare(word))).collect(Collectors.joining(" "));
+        }
+
+
+        private static String bareWords(String value) {
+            return Arrays.stream(oneSpaced(value).split(" ")).map(Candidate::bare).collect(Collectors.joining(" "));
         }
 
 

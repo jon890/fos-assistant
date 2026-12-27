@@ -131,6 +131,28 @@ class LastChoiceTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "달빛 정거장|극장 A, 화요일|달빛 정거장 · 극장 A, 화요일 14:30 2관",
+        "달빛 정거장 (극장 A 화요일 14:30)|극장 A, 화요일|달빛 정거장 · 극장 A, 화요일 14:30 2관",
+        "화요일 밤|극장 A, 화요일|화요일 밤 · 극장 A, 화요일 14:30 2관",
+        "달빛 정거장|달빛 정거장, 극장 A 화요일|달빛 정거장, 극장 A 화요일 14:30 2관",
+        "극장|극장A, 화요일|극장 · 극장A, 화요일 14:30 2관",
+        "14:30 2관|극장 A, 화요일|극장 A, 화요일 14:30 2관"})
+    @DisplayName("회차 앞에 승인 카드에 보이는 이름을 붙이고, 회차 글에 이미 있는 이름은 두 번 쓰지 않는다")
+    void namesShowtimeOnce(String title, String group, String shown) {
+        var row = new Candidate("a", title, "극장 A", "https://example.com/a", null, null, 12000L, null, true, null, null, null, true, List.of(), group, "14:30 2관");
+        assertThat(row.namedShowtime()).contains(shown);
+    }
+
+
+    @Test
+    @DisplayName("회차가 없는 상품에는 이름만 따로 주지 않는다")
+    void namesNothingWithoutShowtime() {
+        assertThat(showtime("a", null, 12000L, true, true, List.of(), null).namedShowtime()).isEmpty();
+    }
+
+
     private static Listing slots(Candidate... rows) {
         return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(rows), null, List.of());
     }

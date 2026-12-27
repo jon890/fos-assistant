@@ -704,12 +704,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 결제를 보낸 카드에서 사람이 승인한 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다. */
+    /** 결제를 보낸 카드에서 사람이 승인한 상품 이름과 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<String> approvedShowtime(Long userId, UUID offerId) {
         try {
             return offers.findByPublicIdAndUserId(offerId, userId).filter(ProductOffer::lastChoice)
-                .flatMap(row -> cards.read(row).picked(cards.listing(row)).showtime());
+                .flatMap(row -> cards.read(row).picked(cards.listing(row)).namedShowtime());
         } catch (RuntimeException ex) {
             // 보이기만 하는 값이라 읽지 못해도 넘기기를 막지 않는다
             log.warn("보낸 결제의 회차를 읽지 못했다 offerId={} error={}", offerId, ex.getClass().getSimpleName());
