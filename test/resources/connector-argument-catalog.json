@@ -265,12 +265,13 @@
         "outbound": false,
         "conversation_grant": false,
         "identifiers": [
-          "message_id"
+          "message_ids"
         ],
-        "description": "Add or remove labels on one Gmail message, including archive. message_id가 가리키는 메일 한 통에 라벨을 붙이거나 뗍니다. add_labels와 remove_labels는 쉼표로 구분한 라벨 ID 또는 이름이며 둘 중 하나는 필요합니다. 예를 들어 remove_labels에 INBOX를 넣으면 받은편지함에서 보관합니다. TRASH와 SPAM 라벨은 추가와 제거 모두 허용하지 않습니다. 휴지통 이동과 되살리기는 trash_messages, trash_messages_by_query와 restore_messages가 맡습니다. 변경한 메일 ID와 라벨 목록을 돌려줍니다.",
-        "summary": "메일 한 통에 라벨을 붙이거나 떼요. 보관과 읽음 표시도 여기서 하고, 부탁하면 바로 바꿔요.",
+        "description": "Add or remove labels on the listed Gmail messages, including archive. message_ids는 쉼표로 구분한 메일 ID이며 한 번에 1통에서 25통까지 받습니다. subjects에는 같은 순서로 검색 결과의 subject를 한 줄에 하나씩 그대로 적습니다. 서버는 각 메일의 실제 제목과 대조하고 하나라도 다르면 아무 메일도 바꾸지 않습니다. 여러 통에 같은 라벨 변경을 할 때는 한 통씩 부르지 않고 한 번에 넣습니다. add_labels와 remove_labels는 쉼표로 구분한 라벨 ID 또는 이름이며 둘 중 하나는 필요합니다. 예를 들어 remove_labels에 INBOX를 넣으면 받은편지함에서 보관합니다. TRASH와 SPAM 라벨은 추가와 제거 모두 허용하지 않습니다. 휴지통 이동과 되살리기는 trash_messages, trash_messages_by_query와 restore_messages가 맡습니다. 바꾼 메일 수 count와 message_ids를 돌려줍니다. 바꾼 뒤에는 어떤 메일을 바꿨는지 제목으로 답합니다.",
+        "summary": "고른 메일 25통까지 라벨을 붙이거나 떼요. 보관과 읽음 표시도 여기서 하고, 부탁하면 바로 바꿔요. 제목이 실제 메일과 다르면 아무것도 바꾸지 않아요.",
         "arg_labels": {
-          "message_id": "메일 ID",
+          "message_ids": "메일 ID",
+          "subjects": "바꿀 메일 제목",
           "add_labels": "붙일 라벨",
           "remove_labels": "뗄 라벨"
         }

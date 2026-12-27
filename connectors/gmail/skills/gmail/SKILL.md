@@ -57,7 +57,11 @@ PDF, 텍스트, CSV, HTML, 일정(.ics), 워드(.docx), 엑셀(.xlsx)을 읽는�
   `subject` 에 `Re: 원래 제목` 을 직접 넣는다
 - `create_draft`: 초안함에 초안을 만든다. 보내지 않는다. 사용자가 Gmail 에서 고쳐서 보낼 수 있다.
   `reply_to_message_id` 를 주면 그 메일에 대한 답장 초안이 된다
-- `modify_labels`: 메일 하나에 라벨을 더하고 뗀다
+- `modify_labels`: 고른 메일 25통까지 라벨을 더하고 뗀다. 여러 통을 똑같이 바꿀 때는 한 통씩 부르지 않고 한 번에 넣는다
+  - `message_ids` 에 쉼표로 나눈 메일 ID 를, `subjects` 에 같은 순서로 검색 결과의 `subject` 를 한 줄에 하나씩 글자 그대로 넣는다. 제목에 줄바꿈이 있으면 공백 하나로 이어 한 줄로 적는다
+  - 제목이 실제 메일과 하나라도 다르면 `GMAIL_INVALID_INPUT` 으로 아무 메일도 바꾸지 않는다. 다시 검색해 번호와 제목을 그대로 옮겨 적는다
+  - 고른 메일이 26통 이상이면 25통씩 나눠 부른다. 검색식 하나로 묶이면 `apply_labels_to_query` 를 쓴다
+  - 바꾼 뒤에는 어떤 메일을 바꿨는지 제목으로 답한다
   - 보관: `remove_labels: "INBOX"`
   - 읽음 처리: `remove_labels: "UNREAD"`
   - 별표: `add_labels: "STARRED"`
