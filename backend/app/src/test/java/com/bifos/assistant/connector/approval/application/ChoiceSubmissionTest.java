@@ -970,15 +970,6 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 그 사용자의 브라우저가 그 시각부터 켜져 있다. */
-    private void browserRunning(Instant since) {
-        Timestamp started = Timestamp.from(since);
-        jdbc.update("delete from user_browser where user_id = ?", user.id());
-        jdbc.update("insert into user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " values (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", user.id(), "c".repeat(64), started, started, started, started);
-    }
-
-
     private void answered() {
         jdbc.update("update agent_execution set ask_answered_at = ?, status = 'RUNNING' where id = ?", Timestamp.from(clock.instant()), caller.id());
         jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);

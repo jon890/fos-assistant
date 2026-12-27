@@ -1,8 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.time.Instant;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
@@ -114,8 +111,6 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
     @Autowired
     PurchaseOrderScreens screens;
     @Autowired
-    UserBrowserRepository browsers;
-    @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
     JsonNode checkout;
     ObjectNode offer;
@@ -167,16 +162,6 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
             return CallResult.success(prepared);
         }).when(hermes).prepare(anyString(), anyString(), anyString(), anyString());
         resetCache();
-    }
-
-
-    /** 그 사용자의 브라우저가 1분 전부터 켜져 있다. 그 뒤에 넘긴 카드는 지금 화면의 카드다. */
-    void browserRunning() {
-        Instant started = clock.instant().minusSeconds(60);
-        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
-        browser.beginStart(started);
-        browser.markRunning("container-" + user.id(), started);
-        browsers.saveAndFlush(browser);
     }
 
 
