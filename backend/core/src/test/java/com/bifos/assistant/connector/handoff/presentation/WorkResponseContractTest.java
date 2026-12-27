@@ -186,7 +186,7 @@ class WorkResponseContractTest {
             new HandoffView(UUID.randomUUID(), "shop", "쇼핑몰", HandoffNeed.UNEXPECTED_PAGE, "TAB3", NOW, null, null, 3L, null, null, null).asAuthUnconfirmed(),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null, null, "네이버", "LOGIN_EXPIRED", null, false,
                 LoginReopen.BLOCKED, null, false, null, false)));
-        when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
+        when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.RESUMED));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
                 List.of(new ConnectionCardView.Field("key", "키", "", true, true, null, false, null, null),
@@ -269,8 +269,8 @@ class WorkResponseContractTest {
     void subtaskReadsAndAnswersMatchContract() throws Exception {
         when(reads.result(USER, 10L, 7L, 8L)).thenReturn(new SubtaskResultView(8L, "SUCCEEDED", null));
         when(reads.steps(USER, 10L, 7L, 8L, null)).thenReturn(new SubtaskStepsView(List.of(
-            new SubtaskStepView("shop_search", new ConnectorToolName("쇼핑", "검색", "shop"), "찾기", "두유", false, false),
-            new SubtaskStepView(null, null, null, null, true, true)), true));
+            new SubtaskStepView("shop_search", new ConnectorToolName("쇼핑", "검색", "shop"), "찾기", "두유", 1200L, false, false),
+            new SubtaskStepView(null, null, null, null, null, true, true)), true));
         when(answers.answer(anyLong(), anyLong(), anyLong(), anyLong(), any())).thenReturn(
             new DelegatedAskView(9L, 8L, 2L, List.of(question()), AskState.ANSWERED, null, List.of(List.of("예")), NOW));
 

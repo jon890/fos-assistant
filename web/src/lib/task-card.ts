@@ -136,6 +136,27 @@ export type TaskCards = {
 };
 
 /**
+ * 맡긴 일 응답에 함께 오는 확인할 것의 열쇠다. 다른 대화에서 기다리는 승인과 넘기기, 다시 전달할 결과다. 입력창 위 진행 띠가 알리지 않아
+ * 앞에 없던 열쇠가 생기면 「새 메시지」 를 켠다. 수가 줄면 열쇠가 빠지기만 한다.
+ */
+export function waitingKeys({
+  elsewhere,
+  failedDeliveries,
+}: Pick<TaskCards, "elsewhere" | "failedDeliveries">): string[] {
+  const each = (count: number, key: string) =>
+    Array.from({ length: count }, (_, index) => `${key}:${index}`);
+  return [
+    ...elsewhere.flatMap(({ conversationId, approvals, handoffs }) => [
+      ...each(approvals, `approval:${conversationId}`),
+      ...each(handoffs, `handoff:${conversationId}`),
+    ]),
+    ...failedDeliveries.map(
+      ({ deliveryId, status }) => `delivery:${deliveryId}:${status}`,
+    ),
+  ];
+}
+
+/**
  * 「맡긴 일 N건」 에 세는 카드인가. 끝난 카드는 한 줄로 접혀 수에서 빠진다(spec DECISION5). 시간이 지난 카드도 세지 않는다
  * (multi-task-card design 「플러그인 카드 기다림과 단계 보기」 의 위 막대 셈)
  */

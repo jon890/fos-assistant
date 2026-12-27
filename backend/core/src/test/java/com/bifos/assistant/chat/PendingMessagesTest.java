@@ -322,6 +322,6 @@ class PendingMessagesTest {
 
 
     private static PendingMessages finish(PendingMessages queue, String text) {
-        return queue.append(text, NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, Followed.addedByServer(7L));
+        return queue.append(text, NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, new Followed(7L, true, true));
     }
 }

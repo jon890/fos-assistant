@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.payment.domain;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -26,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  * @param reapprovalCard {@code REAPPROVING} 에서 새 승인 카드가 묶음에 붙었는가
  * @param lookup 내역을 기다리면 그 요청. 내역을 읽은 뒤 완료나 결과 모름으로 닫혔으면 그 마지막 요청이고, 늦게 온 보고가 어느 결제의 것인지 번호로 찾는다. 그 밖에는 null
  * @param wrapClicks 이번 {@code WRAPPING} 에서 카드 없이 누른 팝업 거절 단추 수. 다른 상태로 가면 0 이다
- * @param resumed 지금 시도가 할 일의 "지금 하기" 로 이어 간 시도인가. 새 넘기기가 생기면 거짓이다
+ * @param resumed 지금 시도가 할 일의 "지금 하기" 로 이어 간 시도인가. 새 넘기기가 생기거나 새 결제를 보내면 거짓이다
  * @param opened 지금 넘기기를 사람이 한 번이라도 열었는가. 새 넘기기가 생기면 거짓이다
  * @param followUpId 할 일로 내렸으면 그 할 일 번호. 할 일이 열린 동안 남는다
  * @param choice 마지막 선택으로 구매할 때 제출한 시도와 금액. 이전 결제 방식이면 null
@@ -72,6 +73,8 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
         // 이 칸이 생기기 전에 봉인한 묶음에는 값이 없다. 열지 못하면 진행 중인 결제를 끝난 것으로 보므로 거짓으로 읽는다
         timeAsked = Boolean.TRUE.equals(timeAsked);
         reopenFailed = Boolean.TRUE.equals(reopenFailed);
+        // 이어 간 뒤 새로 결제를 보냈으면 그 결제의 확인이다. 할 일로 돌리면 결과를 모르는 결제를 다시 시작하게 된다
+        resumed = resumed && (lookup == null || lookup.entry() == PaymentEntry.RESUME);
     }
 
 
@@ -279,9 +282,22 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /** 지금 시도가 결제되지 않은 것을 내역에서 확인했는지 적는다. 제출을 시도마다 기록하지 않는 결제면 그대로다. */
+    public PaymentFlow unpaid(boolean seen) {
+        return choice == null ? this : new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
+            wrapClicks, resumed, opened, followUpId, deferredOnce, choice.unpaid(seen), stoppedAt, confirmedAt).facts(timeAsked, reopenFailed).settled(settlement);
+    }
+
+
+    /** 내역을 새로 읽는 동안은 앞서 결제되지 않았다고 본 기록을 쓰지 않는다. */
+    private ChoicePayment reading() {
+        return choice == null ? null : choice.unpaid(false);
+    }
+
+
     /** 내역 읽기를 시작한다. */
     public PaymentFlow lookingUp(Lookup request) {
-        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0, resumed, opened, followUpId, deferredOnce, choice).facts(timeAsked, false);
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0, resumed, opened, followUpId, deferredOnce, reading()).facts(timeAsked, false);
     }
 
 
@@ -350,9 +366,13 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     /**
      * 할 일의 "지금 하기" 로 내역 읽기부터 이어 간다. 기존 방식은 다시 누르기나 다시 열기 한 번을 새로 세고, 마지막 선택의 재시도 기록은 유지한다. 주문 하한은 그대로다.
      */
-    public PaymentFlow resumedLookup(Lookup request) {
+    public PaymentFlow resumedLookup(Instant now) {
+        var sources = kind == PaymentKind.ORDER_SHEET ? EnumSet.of(PaymentOrderReport.Source.ORDERS)
+            : EnumSet.of(PaymentOrderReport.Source.PAYMENTS, PaymentOrderReport.Source.ORDERS);
+        // 같은 승인으로 다시 누르지 않으므로 다시 누르기 창은 늘 닫힌 것으로 둔다
+        var request = new Lookup(UUID.randomUUID(), sources, PaymentEntry.RESUME, now, false);
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, kind == PaymentKind.LAST_CHOICE && retried, PaymentPhase.LOOKUP, null, false,
-            Objects.requireNonNull(request), 0, true, opened, followUpId, deferredOnce, choice);
+            request, 0, true, opened, followUpId, deferredOnce, reading());
     }
 
 

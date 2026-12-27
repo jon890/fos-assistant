@@ -53,6 +53,7 @@ jobs:
       skipped: ${{ steps.prepare.outputs.skipped }}
       head: ${{ steps.prepare.outputs.head }}
       requested: ${{ steps.prepare.outputs.model }}
+      risk: ${{ steps.prepare.outputs.risk }}
       scope: ${{ steps.prepare.outputs.scope }}
       schema: ${{ steps.prepare.outputs.schema }}
       key: ${{ steps.prepare.outputs.key }}
@@ -220,6 +221,7 @@ jobs:
           REVIEW_SKIPPED: ${{ needs.prepare.outputs.skipped }}
           REVIEW_HEAD: ${{ needs.prepare.outputs.head }}
           REVIEW_REQUESTED: ${{ needs.prepare.outputs.requested }}
+          REVIEW_RISK: ${{ needs.prepare.outputs.risk }}
           REVIEW_SCOPE: ${{ needs.prepare.outputs.scope }}
           REVIEW_KEY: ${{ needs.prepare.outputs.key }}
           REVIEW_PARTS: ${{ needs.prepare.outputs.parts }}

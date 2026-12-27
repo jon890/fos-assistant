@@ -97,7 +97,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      *
      * @param startedAt 확인을 시작한 때. 이 뒤에 다시 돌려받은 화면은 확인하지 않은 것이다
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
-     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거뒀는가. 새 카드를 열기 전에 사람에게 먼저 묻는다
+     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없었는가. 새 카드를 열기 전에 사람에게 먼저 묻거나, 돌려받은 주문서의 구매면 새 카드를 열지 않는다
      * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
      */
     public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price) {

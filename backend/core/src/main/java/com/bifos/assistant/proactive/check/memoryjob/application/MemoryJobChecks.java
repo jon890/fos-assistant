@@ -22,7 +22,7 @@ public class MemoryJobChecks {
     public CheckKind of(CheckTrigger trigger) {
         return switch (trigger) {
             case KNOWLEDGE_SEED -> new KnowledgeSeedCheck(instructions.current(), followUps);
-            case MEMORY_ORGANIZE -> new MemoryOrganizeCheck(organizing);
+            case MEMORY_ORGANIZE -> new MemoryOrganizeCheck(instructions.current(), organizing);
             case PROFILE_SEED -> new ProfileSeedCheck(instructions.current(), profileSeeds);
             default -> throw new IllegalArgumentException("기억 작업이 아닌 계기다: " + trigger);
         };

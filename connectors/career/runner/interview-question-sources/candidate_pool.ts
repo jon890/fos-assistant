@@ -1,24 +1,21 @@
 import { createHash } from "node:crypto";
 import { collectReadingCandidatePool } from "../study-topic-recommender/reading_candidate_pool.ts";
 import { normalizeReadingSources } from "../study-topic-recommender/reading_sources.ts";
+import type { InterviewSource } from "../lib/career-store/interview/source-schema.ts";
 import {
   interviewSourceCandidatePoolSchema,
-  type InterviewQuestionSource,
   type InterviewSourceCandidate,
   type InterviewSourceCandidatePool,
 } from "./contracts.ts";
-import { activeInterviewQuestionSources } from "./sources.ts";
 
 function candidateId(sourceKey: string, url: string): string {
   return `${sourceKey}:${createHash("sha256").update(url).digest("hex").slice(0, 16)}`;
 }
 
-function staticCandidate(
-  source: InterviewQuestionSource,
-): InterviewSourceCandidate {
+function staticCandidate(source: InterviewSource): InterviewSourceCandidate {
   return {
-    id: candidateId(source.key, source.url),
-    sourceKey: source.key,
+    id: candidateId(source.sourceKey, source.url),
+    sourceKey: source.sourceKey,
     sourceTitle: source.title,
     sourceClass: source.sourceClass,
     usages: source.usages,
@@ -30,41 +27,44 @@ function staticCandidate(
   };
 }
 
-export function buildStaticInterviewCandidates(
-  sources: InterviewQuestionSource[],
+function buildStaticInterviewCandidates(
+  sources: readonly InterviewSource[],
 ): InterviewSourceCandidate[] {
   return sources
     .filter((source) => source.adapter === "static")
     .map(staticCandidate);
 }
 
-function toReadingCategory(source: InterviewQuestionSource) {
+function toReadingCategory(source: InterviewSource) {
   if (source.sourceClass === "conference-talk") return "video" as const;
   if (source.sourceClass === "official-reference") return "ai" as const;
   return "techBlog" as const;
 }
 
 export async function collectInterviewSourceCandidatePool(input: {
-  config: unknown;
+  /** 켜진 출처만 넘긴다. */
+  sources: readonly InterviewSource[];
   cacheDir: string;
   maxCandidatesPerSource?: number;
   cacheTtlHours?: number;
   timeoutMs?: number;
 }): Promise<InterviewSourceCandidatePool> {
-  const sources = activeInterviewQuestionSources(input.config);
+  const { sources } = input;
   const dynamicSources = sources.filter(
     (source) => source.adapter !== "static",
   );
-  const sourceByKey = new Map(sources.map((source) => [source.key, source]));
+  const sourceByKey = new Map(
+    sources.map((source) => [source.sourceKey, source]),
+  );
   const maxCandidatesPerSource = input.maxCandidatesPerSource ?? 24;
 
   const readingSources = normalizeReadingSources(
     dynamicSources.map((source) => ({
-      key: source.key,
+      key: source.sourceKey,
       title: source.title,
       category: toReadingCategory(source),
       url: source.url,
-      feedUrl: source.feedUrl,
+      feedUrl: source.feedUrl ?? undefined,
       adapter: source.adapter === "static" ? undefined : source.adapter,
       enabled: true,
     })),
@@ -87,7 +87,7 @@ export async function collectInterviewSourceCandidatePool(input: {
         );
       return {
         id: candidate.id,
-        sourceKey: source.key,
+        sourceKey: source.sourceKey,
         sourceTitle: source.title,
         sourceClass: source.sourceClass,
         usages: source.usages,

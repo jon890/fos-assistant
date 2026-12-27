@@ -121,6 +121,10 @@ const MESSAGES: Record<string, string> = {
   FOLLOW_UP_NOT_FOUND: "이미 지워졌거나 없는 할 일이에요.",
   FOLLOW_UP_STATE_CONFLICT:
     "이미 처리했거나 같은 할 일이 있어요. 화면을 다시 열어 주세요.",
+  PAYMENT_WORK_ENDED:
+    "맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요.",
+  PAYMENT_WORK_WAITING:
+    "맡긴 일이 다른 확인을 기다리고 있어요. 대화에서 그 확인을 먼저 마쳐 주세요.",
   BROWSER_NOT_FOUND: "브라우저가 없어요. 화면을 다시 열어 주세요.",
   BROWSER_AGENT_CONTROL_OFF: "관리자가 에이전트의 브라우저 조작을 꺼 두었어요.",
   SAVED_LOGIN_NOT_FOUND:

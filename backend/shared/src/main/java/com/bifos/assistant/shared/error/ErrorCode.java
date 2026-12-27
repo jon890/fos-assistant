@@ -391,6 +391,10 @@ public enum ErrorCode {
     TASK_SUGGESTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 할 일의 지금 상태에서 허용하지 않는 전이이거나, 바꾼 제목이 같은 사용자의 다른 열린 할 일과 같다(ADR-073). */
     FOLLOW_UP_STATE_CONFLICT(HttpStatus.CONFLICT),
+    /** 결제 할 일의 "지금 하기" 를 눌렀지만 그 결제를 맡은 일이 이미 끝났거나 그만둔 일이라 이어 갈 수 없다. 할 일은 그대로 둔다. */
+    PAYMENT_WORK_ENDED(HttpStatus.CONFLICT),
+    /** 결제를 맡은 일이 다른 확인을 기다려 결제 할 일의 "지금 하기" 를 바로 시작할 수 없다 */
+    PAYMENT_WORK_WAITING(HttpStatus.CONFLICT),
     /** 없는 작업, 남의 작업, 지운 작업을 같은 응답으로 숨긴다(ADR-076). */
     TASK_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 화면이나 도구가 작업을 읽은 뒤 다른 곳에서 그 작업의 내용을 고쳤다. */
@@ -443,7 +447,7 @@ public enum ErrorCode {
     BROWSER_STOP_FAILED(HttpStatus.BAD_GATEWAY),
     /** 요청자의 브라우저에 열린 로그인 화면이 없다. 입력을 보내기 전에 화면을 연다. */
     BROWSER_SCREEN_CLOSED(HttpStatus.CONFLICT),
-    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못한다(ADR-20261116 / browser-lock). */
+    /** 사람이 브라우저를 쥐고 있어 비서가 쓰지 못한다(ADR-20261208 / browser-owner). */
     BROWSER_HUMAN_HELD(HttpStatus.LOCKED),
     /**
      * Control Plane 이 그 브라우저의 로그인 칸에 넣는 중이거나, 그 로그인 카드에 다른 요청이 진행 중이다(docs/features/browser/in-chat-login/design.md 의

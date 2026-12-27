@@ -1,20 +1,24 @@
 package com.bifos.assistant.connector.payment.application;
 
-import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
-import com.bifos.assistant.connector.payment.domain.PaymentKind;
-import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
 import com.bifos.assistant.followup.application.dto.PaymentTodo;
 import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
+import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -22,16 +26,19 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -46,14 +53,34 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentTodos implements PaymentTodoStates {
+public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
 
     /** "지금 하기" 가 다시 시작할 수 있는 상태다. 이미 다시 시작한 묶음(LOOKUP 등)은 두 번째 누름을 상태 충돌로 막는다. */
     private static final Set<PaymentPhase> RESUMED_WAITING = EnumSet.of(PaymentPhase.LOOKUP, PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
 
+    /** 실패한 까닭 가운데 사용자가 알면 다음에 할 일이 달라지는 것이다. 나머지는 {@link #OTHER_FAILURE} 로 알린다. */
+    private static final Map<String, String> FAILURES = Map.of(
+        ErrorCode.HERMES_RUN_TIMEOUT.name(), "시간이 너무 오래 걸려",
+        ErrorCode.HERMES_UNAVAILABLE.name(), "비서 서버에 연결하지 못해",
+        ErrorCode.PROVIDER_BLOCKED.name(), "AI 모델이 요청을 받지 않아",
+        ErrorCode.MODEL_QUOTA_EXHAUSTED.name(), "AI 모델의 사용 한도가 차서");
+    private static final String OTHER_FAILURE = "오류가 나서";
+    private static final String NOT_STARTED = "비서가 일을 시작하지 못해";
+    /** 시간 제한이 지난 까닭이다. */
+    static final String OVERDUE = "기다리는 시간이 지나";
+    /** 서버가 다시 뜬 까닭이다. */
+    static final String RESTARTED = "서비스가 다시 시작돼";
+    private static final String RETURNED = " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요.";
+    static final String RETURNED_NOTICE = RETURNED + " 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+    /** 사람이 쥔 화면이 열려 있는 동안에는 할 일에 단추가 없다. 그 화면을 마쳐야 보이므로 순서대로 알린다. */
+    static final String RETURNED_WAITING_NOTICE = RETURNED + " 먼저 뜬 카드에서 로그인 같은 확인을 마친 뒤 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
+    private final DelegatedSubtaskRepository subtasks;
+    private final SubtaskScheduler scheduler;
+    private final SubtaskWaits waits;
     private final PaymentFlows flows;
     private final PaymentFollowUps followUps;
     private final PaymentContinuations continuations;
@@ -66,7 +93,8 @@ public class PaymentTodos implements PaymentTodoStates {
      * 결제 할 일의 "지금 하기" 다. 할 일로 내려가 있는 묶음만 받고, 주문 내역 읽기를 시작한 뒤 비서를 깨운다.
      *
      * @throws ApiException 남의 할 일이거나 결제 할 일이 아니면 {@code FOLLOW_UP_NOT_FOUND}, 닫혔거나 묶음이 할 일로 내려가 있지 않으면
-     * {@code FOLLOW_UP_STATE_CONFLICT}, 배포 중이면 {@code SERVICE_UPDATING}
+     * {@code FOLLOW_UP_STATE_CONFLICT}, 맡긴 일이 끝나 이어 갈 수 없으면 {@code PAYMENT_WORK_ENDED},
+     * 맡긴 일이 다른 확인을 기다려 바로 시작할 수 없으면 {@code PAYMENT_WORK_WAITING}, 배포 중이면 {@code SERVICE_UPDATING}
      */
     public void resume(Long userId, UUID followUpPublicId) {
         PaymentTodo todo = followUps.paymentOf(userId, followUpPublicId)
@@ -87,12 +115,14 @@ public class PaymentTodos implements PaymentTodoStates {
                     || !Objects.equals(flow.followUpId(), todo.id()) || !followUps.isOpen(todo.id())) {
                     throw conflict();
                 }
+                switch (readiness(rootId, flow)) {
+                    case WORK_ENDED -> throw new ApiException(ErrorCode.PAYMENT_WORK_ENDED, "payment work already ended");
+                    case WORK_WAITING -> throw new ApiException(ErrorCode.PAYMENT_WORK_WAITING, "payment work is waiting for the user");
+                    case READY -> {
+                    }
+                }
                 Instant now = clock.instant();
-                Set<PaymentOrderReport.Source> sources = flow.kind() != PaymentKind.ORDER_SHEET
-                    ? EnumSet.of(PaymentOrderReport.Source.PAYMENTS, PaymentOrderReport.Source.ORDERS)
-                    : EnumSet.of(PaymentOrderReport.Source.ORDERS);
-                // 같은 승인으로 다시 누르지 않으므로 다시 누르기 창은 늘 닫힌 것으로 둔다
-                flows.seal(locked.first(), flow.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.RESUME, now, false)), now);
+                flows.seal(locked.first(), flow.resumedLookup(now), now);
                 log.info("결제 할 일의 지금 하기로 주문 내역 읽기를 시작 userId={} rootId={} kind={}", userId, rootId, flow.kind());
             });
             continuations.request(rootId, Set.of());
@@ -130,15 +160,72 @@ public class PaymentTodos implements PaymentTodoStates {
         if (flow.phase().ended() || !Objects.equals(flow.followUpId(), event.followUpId())) {
             return false;
         }
-        boolean waiting = flow.phase() == PaymentPhase.DEFERRED
-            || flow.resumed() && RESUMED_WAITING.contains(flow.phase()) && !(flow.phase() == PaymentPhase.REAPPROVING && flow.reapprovalCard());
-        if (waiting) {
+        if (flow.phase() == PaymentPhase.DEFERRED || waitingAssistant(flow)) {
             end(locked, event.done(), clock.instant());
             return true;
         }
         // 사람이 화면이나 새 승인 카드를 쥐고 있다. 그 결과는 묶음이 정하고 할 일과의 연결만 지운다
         codec.seal(locked.first(), flow.withFollowUp(null), locked.first().paymentWaitSince());
         return false;
+    }
+
+
+    /** "지금 하기" 로 이어 간 뒤 비서의 일을 기다리는 묶음인가. 새 승인 카드가 붙었으면 사람 차례다. */
+    private static boolean waitingAssistant(PaymentFlow flow) {
+        return flow.resumed() && RESUMED_WAITING.contains(flow.phase()) && !(flow.phase() == PaymentPhase.REAPPROVING && flow.reapprovalCard());
+    }
+
+
+    private boolean todoOpen(PaymentFlow flow) {
+        return flow.followUpId() != null && followUps.isOpen(flow.followUpId());
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean returnToTodo(Long userId, Long subtaskId, String errorCode) {
+        Instant now = clock.instant();
+        boolean returned = false;
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            PaymentRoot locked = flows.lock(first.id()).filter(root -> waitingAssistant(root.flow())).orElse(null);
+            if (locked == null || flows.awaitingPerson(locked, now) || flows.choosing(locked, now) || !todoOpen(locked.flow())) {
+                continue;
+            }
+            flows.redefer(locked, now);
+            flows.postNotice(locked.first(), (errorCode == null ? NOT_STARTED : FAILURES.getOrDefault(errorCode, OTHER_FAILURE)) + RETURNED_NOTICE);
+            log.info("이어 가던 실행이 실패한 결제 묶음을 할 일로 돌려 둠 userId={} rootId={} code={}", userId, locked.first().id(), errorCode);
+            returned = true;
+        }
+        return returned;
+    }
+
+
+    /**
+     * "지금 하기" 로 이어 간 묶음을 실행의 끝과 상관없이 할 일로 돌린다. 하위 작업이 사람이 쥔 화면을 기다리며 멈춰 있었으면 그 화면을 마쳐도 이어 가지 않으므로 대화에 알린다. 시간 제한
+     * 일정과 기동 정리가 사용자 줄과 묶음 첫 줄을 잠근 트랜잭션에서 부른다.
+     *
+     * @param cause {@link #OVERDUE} 나 {@link #RESTARTED}
+     */
+    void returnInterrupted(PaymentRoot locked, String cause, Instant now) {
+        boolean waiting = todoOpen(locked.flow()) && pausedForPerson(locked.flow().scope().subtaskId(), now);
+        flows.redefer(locked, now);
+        if (waiting) {
+            flows.postNotice(locked.first(), cause + RETURNED_WAITING_NOTICE);
+        }
+    }
+
+
+    private boolean pausedForPerson(Long subtaskId, Instant now) {
+        return subtaskId != null && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.PAUSED).isPresent()
+            && waits.of(subtaskId, now).human();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean resuming(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .anyMatch(flow -> waitingAssistant(flow) && todoOpen(flow));
     }
 
 
@@ -187,10 +274,29 @@ public class PaymentTodos implements PaymentTodoStates {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<Long> resumable(Collection<Long> paymentActionIds) {
-        return new LinkedHashSet<>(paymentActionIds).stream().filter(Objects::nonNull)
-            .filter(rootId -> actions.findById(rootId).flatMap(codec::open).map(flow -> flow.phase() == PaymentPhase.DEFERRED).orElse(false))
-            .collect(Collectors.toSet());
+    public Map<Long, PaymentTodoReadiness> readiness(Collection<Long> paymentActionIds) {
+        Map<Long, PaymentTodoReadiness> found = new HashMap<>();
+        for (Long rootId : new LinkedHashSet<>(paymentActionIds)) {
+            actions.findById(rootId).flatMap(codec::open).filter(flow -> flow.phase() == PaymentPhase.DEFERRED)
+                .ifPresent(flow -> found.put(rootId, readiness(rootId, flow)));
+        }
+        return found;
+    }
+
+
+    /**
+     * 할 일로 내려간 결제를 지금 이어 갈 수 있는가. 할 일 응답과 누른 요청이 함께 써서, 단추가 보이면 눌렀을 때 시작한다. 비서가 대화에서 직접 하던 결제는 새 답으로 이어 가므로 늘
+     * 이어 갈 수 있다.
+     */
+    private PaymentTodoReadiness readiness(Long rootId, PaymentFlow flow) {
+        Long subtaskId = flow.scope().subtaskId();
+        if (subtaskId == null) {
+            return PaymentTodoReadiness.READY;
+        }
+        if (subtasks.findById(subtaskId).filter(row -> !row.status().terminal()).isEmpty()) {
+            return PaymentTodoReadiness.WORK_ENDED;
+        }
+        return scheduler.startsWithPayment(subtaskId, rootId) ? PaymentTodoReadiness.READY : PaymentTodoReadiness.WORK_WAITING;
     }
 
 

@@ -25,13 +25,27 @@ public record ScreenRead(String tabId, PageRead read, String connectorId, String
      * @param next 다음에 읽을 위치. 이어 줄 글이 없으면 빈 글이다
      * @param restarted 이어 읽으려 했지만 화면이 달라져 처음부터 다시 준 글인가
      * @param changed 이어 줬지만 처음 읽은 뒤 화면의 일부 줄이 바뀌었는가. 글은 처음 읽은 때의 것이다
+     * @param before 나눠 준 글 바로 앞의 짧은 글. 나눈 자리에 걸린 값을 찾는 데만 쓰고 비서 도구에 내보내지 않는다
+     * @param after 나눠 준 글 바로 뒤의 짧은 글. {@code before} 와 같게 쓴다
      */
-    public record TextRest(String next, boolean restarted, boolean changed) {
+    public record TextRest(String next, boolean restarted, boolean changed, String before, String after) {
 
 
         public static final TextRest NONE = new TextRest("", false, false);
         /** 서비스가 만드는 위치의 모양이다. */
         private static final Pattern PLACE = Pattern.compile("[0-9a-f]{8}-[1-9][0-9]{0,6}");
+
+        public TextRest(String next, boolean restarted, boolean changed) {
+            this(next, restarted, changed, "", "");
+        }
+
+
+        /** 앞뒤 글은 화면 글이라 내지 않는다. */
+        @Override
+        public String toString() {
+            return "TextRest[next=" + next + ", restarted=" + restarted + ", changed=" + changed + "]";
+        }
+
 
         public static boolean isPlace(String text) {
             return PLACE.matcher(text).matches();

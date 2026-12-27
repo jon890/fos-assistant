@@ -163,10 +163,6 @@
   "backend/core/src/main/java/com/bifos/assistant/proactive/check/memoryjob/application/KnowledgeSeedCheck.java": [
     "ADR-20261203-personal-knowledge"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/proactive/check/memoryjob/application/MemoryJobInstructions.java": [
-    "ADR-20261203-personal-knowledge",
-    "ADR-20261214-memory-organize-all-areas"
-  ],
   "backend/core/src/main/java/com/bifos/assistant/runtime/domain/WithheldToolContent.java": [
     "ADR-20261203-personal-knowledge"
   ],
@@ -270,8 +266,5 @@
   "scripts/checks/plugins/plugin-versions.test.ts": [
     "ADR-20261203-career",
     "ADR-20261203-mail"
-  ],
-  "scripts/docs/adr-old-form.json": [
-    "ADR-068"
   ]
 }

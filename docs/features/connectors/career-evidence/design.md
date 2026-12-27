@@ -11,7 +11,7 @@
 | --- | --- |
 | REQ1 | 새 에이전트 스킬 `career-evidence` 가 받기, 목록, 새 버전, 지우기, 링크 다시 받기를 시킨다. 근거는 `<작업 폴더>/evidence/` 아래 원본, 읽을 사본, 목록 파일로 둔다. 세부 구성은 스킬이 정한다. 기본 비서는 `skill_view career-evidence` 로 스킬을 읽고 셸과 파일 도구를 사용해 근거를 직접 저장한다. 붙여 넣은 글은 원문 그대로 쓰고 문서 첨부는 실행 입력의 경로로 읽는다(「인터페이스와 데이터」 의 「근거 받는 길」) |
 | REQ2 | 근거 위치는 실행기 `workspace paths` 가 늘 `<작업 폴더>/evidence` 로 낸다. `CAREER_EVIDENCE_DIR` 과 git 최신 검사(`package check-sources`)를 지운다 |
-| REQ3 | 스킬과 판정 기준 문서에서 특정 사용자의 저장소, 폴더, 회사 이름 전제를 지운다. 예시는 가상의 일반 예시로 바꾼다. `agent-skills.ts` 의 금지 표현 검사에 그 낱말을 더한다 |
+| REQ3 | 스킬과 판정 기준 문서에서 특정 사용자의 저장소, 폴더, 회사 이름 전제를 지운다. 예시는 가상의 일반 예시로 바꾼다. `agent-skills.test.ts` 의 금지 표현 검사에 그 낱말을 더한다 |
 | REQ4 | `career-evidence` 스킬이 같은 문서인지를 모델 판단으로 정하고 사용자에게 묻는다. 대신하면 이전 버전을 `evidence/` 안 지난 버전 자리로 옮기고 목록에서 뺀다. 링크 근거는 `application-package-writer` 와 `resume-preparer` 가 시작할 때 다시 받고, 실패하면 마지막으로 받은 날을 알린다 |
 | REQ5 | 시작 단계의 내용과 「청한 일에 필요한 정보」 표(스펙 DECISION28)는 `career-evidence` 스킬에 둔다. 다른 커리어 스킬은 시작할 때 그 표를 보고 빠진 것만 묻게 한다. 역할 선호는 기억 「커리어: 역할 선호」 에, 보고 싶은 회사는 실행기 `position configure-companies` 로 공고 추천의 회사 선호에 쓴다. 기억 쓰기는 지금의 기억 도구와 저장 규칙([기억의 정한 규칙](../../memory/memory/README.md#정한-규칙))을 쓴다(「시작 단계의 답이 추천에 반영되는 길」) |
 | REQ6 | MCP 서버가 연결한 token 으로 `GET /user` 를 불러 `<login>/<login>` 을 프로필 저장소로 쓴다. 운영 값 `CAREER_GITHUB_PROFILE_REPO` 와 `operator_env` 를 지운다. 저장소가 없거나 권한 밖이면 지금의 `CAREER_GITHUB_FORBIDDEN` 으로 끝내고 도구 설명이 안내를 시킨다 |
@@ -168,7 +168,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 | 요구 | 경계와 환경 |
 | --- | --- |
 | REQ1, REQ2, REQ4, REQ5 | 실행기 단위 테스트(`evidence extract`, `workspace paths`), `agent-skills.test.ts` 의 스킬 검사. 품질 묶음 `career-evidence` 로 비서가 직접 근거를 읽고 받는 흐름, 근거 없음, 새 버전 대체, 원문 저장, 삭제, 시작 단계 뒤 역할 선호와 회사 선호가 다음 공고 추천에 쓰이는지 본다. 문서 업로드는 사람 계정으로 확인한다(스펙 DECISION22) |
-| REQ3 | `agent-skills.ts` 의 금지 표현 검사. 묶음의 두 평가 사용자가 서로 다른 근거로 다른 답을 받는 문항 |
+| REQ3 | `agent-skills.test.ts` 의 금지 표현 검사. 묶음의 두 평가 사용자가 서로 다른 근거로 다른 답을 받는 문항 |
 | REQ6 | MCP 서버 테스트의 GitHub 대역(`/user`, 404, 403) |
 | REQ7 | `role-regression.test.ts` 에 기술 PM, QA, 연구직, 제목만으로 모르는 공고, 영업·마케팅, 계약직·인턴 표본을 더한다 |
 | REQ8 | Control Plane 통합 테스트(형식 판정, 일반 ZIP 을 `.docx` 로 올린 거절, 남의 대화, 장수와 크기, 입력 구역), 브라우저 테스트(문서 칩, 실행 공간 없는 안내) |
