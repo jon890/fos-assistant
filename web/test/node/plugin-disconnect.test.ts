@@ -61,7 +61,9 @@ test("목록에서 끊으면 허락 취소 결과가 없어도 남은 로그인�
   assert.deepEqual(await disconnect(), []);
 });
 
-test("목록에서 안내한 로그인을 지우면 그 이름을 안내에서 빼고, 모두 지우면 안내를 거둔다", async (t) => {
+test("목록에서 안내한 로그인을 지우면 그 이름을 안내에서 빼고, 모두 지우면 다시 읽기에 실패한 뒤에도 안내를 거둔다", async (t) => {
+  // 켜면 끊기는 값을 지운 뒤 실패하고, 목록도 읽지 못한다.
+  let broken = false;
   let sites = ["가 사이트", "나 사이트", "다른 사이트"];
   const list = () => ({
     available: true,
@@ -107,6 +109,7 @@ test("목록에서 안내한 로그인을 지우면 그 이름을 안내에서 �
       sites = sites.filter(
         (site) => !decodeURIComponent(path).endsWith(`/${site}`),
       );
+    if (broken) return Response.json({ code: "INTERNAL" }, { status: 500 });
     return list();
   });
   // 화면은 안내 링크로 왔는지 주소의 해시로 본다. 시험 도구의 window 에는 주소가 없다.
@@ -133,5 +136,10 @@ test("목록에서 안내한 로그인을 지우면 그 이름을 안내에서 �
     /가 사이트, 나 사이트 로그인은/,
   );
   assert.match((await remove("가 사이트"))[0]!, /저장한 나 사이트 로그인은/);
-  assert.deepEqual(await remove("나 사이트"), []);
+  // 지운 뒤 실패하고 다시 읽기도 실패하면 모르므로 안내를 둔다. 다시 읽어 없는 것을 알면 거둔다.
+  broken = true;
+  assert.match((await remove("나 사이트"))[0]!, /저장한 나 사이트 로그인은/);
+  broken = false;
+  await screen.click("다시 읽기");
+  assert.equal(screen.all("browser-login-remains").length, 0);
 });

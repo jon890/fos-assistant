@@ -50,12 +50,12 @@ export function usePluginDisconnect(onChanged: () => void) {
     });
   }
 
-  /** 안내한 로그인을 이 화면에서 지웠으면 그 이름을 안내에서 뺀다. 모두 지웠으면 안내를 거둔다. */
-  function loginsRemoved(names: string[]) {
+  /** 새로 읽은 저장한 로그인 이름이다. 거기 없는 로그인은 지워진 것이라 안내에서 빼고, 하나도 없으면 안내를 거둔다. */
+  function loginsRead(names: string[]) {
     setDone((current) => {
       if (current?.browserLogin?.status !== "REMAINS") return current;
-      const siteNames = current.browserLogin.siteNames.filter(
-        (name) => !names.includes(name),
+      const siteNames = current.browserLogin.siteNames.filter((name) =>
+        names.includes(name),
       );
       return {
         ...current,
@@ -89,5 +89,5 @@ export function usePluginDisconnect(onChanged: () => void) {
       ) : null}
     </>
   );
-  return { ask: setConfirming, busy, view, loginsRemoved };
+  return { ask: setConfirming, busy, view, loginsRead };
 }

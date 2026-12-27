@@ -210,18 +210,13 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     examples.reload();
   });
 
-  /** 끊기나 다시 읽기로 바뀐 저장한 로그인 목록을 그리고, 없어진 로그인은 끊은 결과의 안내에서도 뺀다. */
+  /** 끊기나 다시 읽기로 바뀐 저장한 로그인 목록을 그리고, 거기 없는 로그인은 끊은 결과의 안내에서도 뺀다. */
   function showSaved(next: SavedLoginList | null) {
-    if (saved && next) {
-      const left = new Set(next.items.map(({ siteName }) => siteName));
-      disconnect.loginsRemoved(
-        saved.items
-          .map(({ siteName }) => siteName)
-          .filter((name) => !left.has(name)),
-      );
-    }
+    if (next) disconnect.loginsRead(next.items.map(({ siteName }) => siteName));
     setSaved(next);
   }
+
+  const reloadSaved = () => void readSavedLogins().then(showSaved);
 
   return (
     <PageFrame {...PAGE_HEADS.connections}>
@@ -305,13 +300,13 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
                 current ? withGuide(current, site, guide) : current,
               )
             }
-            onReload={() => void readSavedLogins().then(showSaved)}
+            onReload={reloadSaved}
           />
         ) : null}
         {saved === null && savedLoginsShown(filter) ? (
           <Notice variant="error" role="alert">
             저장한 로그인을 읽지 못했어요.{" "}
-            <Button variant="link" onClick={loadSaved}>
+            <Button variant="link" onClick={reloadSaved}>
               다시 읽기
             </Button>
           </Notice>
