@@ -31,14 +31,18 @@ const sites = [
       const page = url.searchParams.get("page");
       return page === null ? null : Number(page) + 1;
     },
-    list(ids: number[], page: number, total: number) {
+    list(ids: (number | null)[], page: number, total: number) {
       return {
         code: "2000",
         data: {
-          list: ids.map((id) => ({
-            recruitNumber: String(id),
-            recruitName: title,
-          })),
+          list: ids.map((id) =>
+            id === null
+              ? null
+              : {
+                  recruitNumber: String(id),
+                  recruitName: title,
+                },
+          ),
           pageNumber: page,
           totalSize: total,
           totalPageNumber: Math.ceil(total / this.pageSize),
@@ -66,19 +70,23 @@ const sites = [
         ? Number((init?.body as URLSearchParams).get("pageVal"))
         : null;
     },
-    list(ids: number[], _page: number, total: number) {
+    list(ids: (number | null)[], _page: number, total: number) {
       return {
         ErrorCode: 0,
-        ds_newRecruitList: ids.map((id) => ({
-          zz_jo_num: String(id),
-          zz_title: title,
-          zz_open_yn: "Y",
-          zz_close_yn: "N",
-          zz_till_hire: "Y",
-          company: "F97",
-          compnm: "가온상점",
-          tot_cnt: total,
-        })),
+        ds_newRecruitList: ids.map((id) =>
+          id === null
+            ? null
+            : {
+                zz_jo_num: String(id),
+                zz_title: title,
+                zz_open_yn: "Y",
+                zz_close_yn: "N",
+                zz_till_hire: "Y",
+                company: "F97",
+                compnm: "가온상점",
+                tot_cnt: total,
+              },
+        ),
       };
     },
     detail() {
@@ -95,15 +103,19 @@ const sites = [
         ? (JSON.parse(String(init?.body)).pageNumber as number)
         : null;
     },
-    list(ids: number[], page: number, total: number) {
+    list(ids: (number | null)[], page: number, total: number) {
       return {
-        list: ids.map((id) => ({
-          recruitNoticeSn: id,
-          recruitNoticeName: title,
-          recruitClassName: "서버 개발",
-          receiveStartDatetime: "",
-          receiveEndDatetime: "",
-        })),
+        list: ids.map((id) =>
+          id === null
+            ? null
+            : {
+                recruitNoticeSn: id,
+                recruitNoticeName: title,
+                recruitClassName: "서버 개발",
+                receiveStartDatetime: "",
+                receiveEndDatetime: "",
+              },
+        ),
         paging: {
           pageNumber: page,
           totalPages: Math.ceil(total / this.pageSize),
@@ -125,7 +137,10 @@ async function collect(
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const url = new URL(String(input));
     const page = site.page(url, init);
-    if (page !== null) return Response.json(listing(page));
+    if (page !== null) {
+      const response = listing(page);
+      return response instanceof Response ? response : Response.json(response);
+    }
     if (failDetail) return new Response("{}", { status: 503 });
     return site.detail(url);
   }) as typeof fetch;
@@ -175,6 +190,101 @@ async function save(
 }
 
 for (const site of sites) {
+  test(`${site.name}는 필수 항목이 빠진 행만 건너뛰고 어제 공고를 유지한다`, async () => {
+    const { db } = createCareerWorkspace();
+    const store = new PositionStore(db);
+    const yesterday = await collect(site, (page) => site.list([9], page, 1));
+    await save(store, yesterday, "2026-08-01T00:00:00.000Z");
+    const result = await collect(site, (page) => site.list([null, 1], page, 2));
+    expect(result.diagnostics).toMatchObject({
+      status: "partial",
+      listComplete: false,
+      failedCount: 1,
+    });
+    expect(result.errors?.[0]).toContain("필수 항목이 빠진 공고 1건");
+    expect(result.postings.map(({ identityHash }) => identityHash)).toEqual([
+      `${site.adapter.id}:1`,
+    ]);
+    await save(store, result, "2026-08-02T00:00:00.000Z");
+    const rows = await db.queryRaw<Array<{ lifecycle: string }>>`
+      SELECT lifecycle FROM positions WHERE identity_hash = ${`${site.adapter.id}:9`}
+    `;
+    expect(rows).toEqual([{ lifecycle: "active" }]);
+  });
+
+  test(`${site.name}는 둘째 쪽이 막혀도 첫 쪽 공고를 저장하고 어제 공고를 유지한다`, async () => {
+    const { db } = createCareerWorkspace();
+    const store = new PositionStore(db);
+    const yesterday = await collect(site, (page) => site.list([9], page, 1));
+    await save(store, yesterday, "2026-08-01T00:00:00.000Z");
+    const result = await collect(site, (page) =>
+      page === 1
+        ? site.list([1], page, site.pageSize + 1)
+        : new Response("", { status: 403 }),
+    );
+    expect(result.diagnostics).toMatchObject({
+      status: "partial",
+      listComplete: false,
+      failedCount: 1,
+    });
+    expect(result.errors?.[0]).toContain("목록 2쪽: Error: HTTP 403");
+    expect(result.postings.map(({ identityHash }) => identityHash)).toEqual([
+      `${site.adapter.id}:1`,
+    ]);
+    await save(store, result, "2026-08-02T00:00:00.000Z");
+    const rows = await db.queryRaw<Array<{ lifecycle: string }>>`
+      SELECT lifecycle FROM positions ORDER BY identity_hash
+    `;
+    expect(rows).toEqual([{ lifecycle: "active" }, { lifecycle: "active" }]);
+  });
+
+  test(`${site.name}는 읽은 건수가 전체와 다르거나 전체 건수가 바뀌면 읽은 공고를 유지한다`, async () => {
+    const fewer = await collect(site, (page) => site.list([1], page, 2));
+    expect(fewer.diagnostics).toMatchObject({
+      status: "ok",
+      listComplete: false,
+      failedCount: 0,
+    });
+    expect(fewer.diagnostics.message).toContain(
+      "읽은 공고 수와 전체 건수가 다르다",
+    );
+    expect(fewer.postings).toHaveLength(1);
+
+    const changed = await collect(site, (page) =>
+      site.list([page], page, site.pageSize + page),
+    );
+    expect(changed.diagnostics).toMatchObject({
+      status: "ok",
+      listComplete: false,
+      failedCount: 0,
+    });
+    expect(changed.diagnostics.message).toContain(
+      "전체 건수나 쪽 수가 달라졌다",
+    );
+    expect(changed.postings.map(({ identityHash }) => identityHash)).toEqual([
+      `${site.adapter.id}:1`,
+      `${site.adapter.id}:2`,
+    ]);
+  });
+
+  test(`${site.name}는 같은 공고만 다시 나오는 쪽에서 읽기를 멈춘다`, async () => {
+    const seenPages: number[] = [];
+    const result = await collect(site, (page) => {
+      seenPages.push(page);
+      return site.list([1], page, site.pageSize * 3);
+    });
+    expect(seenPages).toEqual([1, 2]);
+    expect(result.diagnostics).toMatchObject({
+      status: "ok",
+      listComplete: false,
+      failedCount: 0,
+    });
+    expect(result.diagnostics.message).toContain(
+      "같은 공고가 목록에 다시 나왔다",
+    );
+    expect(result.postings).toHaveLength(1);
+  });
+
   test(`${site.name}의 빈 목록과 응답 형식 변경, 상세 요청 실패는 어제 공고를 내리지 않는다`, async () => {
     const { db } = createCareerWorkspace();
     const store = new PositionStore(db);

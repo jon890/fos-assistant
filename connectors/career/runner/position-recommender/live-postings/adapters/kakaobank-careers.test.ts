@@ -52,27 +52,26 @@ test("공고 목록을 마지막 쪽까지 읽고 겹친 공고는 한 번만 �
       })),
     },
   }));
-  expect(read.notices.map((row) => row.recruitNoticeSn)).toEqual([1, 2, 3]);
-  expect(read.listComplete).toBe(true);
+  expect(read.rows.map((row) => row.recruitNoticeSn)).toEqual([1, 2, 3]);
+  expect(read.listComplete).toBe(false);
+  expect(read.failedCount).toBe(0);
 });
 
 test("목록이 404 이거나 꼴이 다르면 공고 0건으로 보지 않고 실패로 알린다", async () => {
-  await expect(
-    readKakaoBankNotices(async () => ({ ok: false, status: 404, data: {} })),
-  ).rejects.toThrow("HTTP 404");
-  await expect(
-    readKakaoBankNotices(async () => ({ ok: true, status: 200, data: {} })),
-  ).rejects.toThrow("꼴이 다르다");
-  await expect(
-    readKakaoBankNotices(async () => ({
-      ok: true,
-      status: 200,
-      data: {
-        paging: { pageNumber: 1, totalPages: 1, totalElements: 1 },
-        list: [{}],
-      },
-    })),
-  ).rejects.toThrow("꼴이 다르다");
+  const missing = await readKakaoBankNotices(async () => ({
+    ok: false,
+    status: 404,
+    data: {},
+  }));
+  expect(missing).toMatchObject({ listingFailed: true, listComplete: false });
+  expect(missing.errors[0]).toContain("HTTP 404");
+  const malformed = await readKakaoBankNotices(async () => ({
+    ok: true,
+    status: 200,
+    data: {},
+  }));
+  expect(malformed).toMatchObject({ listingFailed: true, listComplete: false });
+  expect(malformed.errors[0]).toContain("꼴이 다르다");
 });
 
 test("진행 중인 공고가 정말 없으면 실패 없이 0건이다", async () => {
@@ -85,5 +84,5 @@ test("진행 중인 공고가 정말 없으면 실패 없이 0건이다", async 
         list: [],
       },
     })),
-  ).toEqual({ notices: [], listComplete: true });
+  ).toMatchObject({ rows: [], listComplete: true });
 });

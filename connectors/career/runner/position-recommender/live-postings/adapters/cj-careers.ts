@@ -1,3 +1,4 @@
+import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -29,7 +30,7 @@ interface CjListResponse {
 
 interface CjJob {
   tot_cnt?: number | string;
-  zz_jo_num?: string;
+  zz_jo_num?: string | number;
   gubun?: string;
   compnm?: string;
   company?: string;
@@ -87,52 +88,50 @@ async function fetchList(page: number): Promise<CjListResponse> {
   return JSON.parse(res.text) as CjListResponse;
 }
 
-async function readCjList() {
-  const jobs = new Map<string, CjJob>();
-  let expectedTotal: number | undefined;
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const data = await fetchList(page);
-    if (data?.ErrorCode !== 0)
-      throw new Error(`CJ Recruit ErrorCode=${data?.ErrorCode}`);
-    const rows = data.ds_newRecruitList;
-    if (!Array.isArray(rows)) throw new Error("목록 응답의 꼴이 다르다");
-    // 전체 건수는 공고 행에만 있어 빈 배열만으로는 정상 0건인지 알 수 없다.
-    if (rows.length === 0) throw new Error("목록이 비어 있다");
-    for (const job of rows) {
-      const id = norm(job?.zz_jo_num);
-      const count = job?.tot_cnt;
-      const total =
-        typeof count === "string" && /^\d+$/.test(count)
-          ? Number(count)
-          : count;
-      if (
-        !id ||
-        !normalizeTitle(job) ||
-        !norm(job.company) ||
-        !norm(job.zz_open_yn) ||
-        !norm(job.zz_close_yn) ||
-        typeof total !== "number" ||
-        !Number.isSafeInteger(total) ||
-        total < 1
-      ) {
-        throw new Error("목록 공고의 꼴이 다르다");
-      }
-      expectedTotal ??= total;
-      if (total !== expectedTotal)
-        throw new Error("공고마다 전체 건수가 다르다");
-      if (jobs.has(id)) throw new Error("목록에 같은 공고가 다시 나왔다");
-      jobs.set(id, job);
-    }
-    if (jobs.size === expectedTotal)
-      return { jobs: [...jobs.values()], listComplete: true };
-    if (
-      expectedTotal === undefined ||
-      rows.length < PAGE_SIZE ||
-      jobs.size > expectedTotal
-    )
-      throw new Error("읽은 공고 수와 전체 건수가 다르다");
+function cjTotalCount(job: CjJob): number | undefined {
+  const count = job?.tot_cnt;
+  const total =
+    typeof count === "string" && /^[0-9]+$/.test(count) ? Number(count) : count;
+  return typeof total === "number" && Number.isSafeInteger(total) && total > 0
+    ? total
+    : undefined;
+}
+
+async function readCjPage(pageNumber: number) {
+  const data = await fetchList(pageNumber);
+  if (data?.ErrorCode !== 0)
+    throw new Error(`CJ Recruit ErrorCode=${data?.ErrorCode}`);
+  const rows = data.ds_newRecruitList;
+  if (!Array.isArray(rows)) throw new Error("목록 응답의 꼴이 다르다");
+  // 전체 건수는 공고 행에만 있어 빈 배열의 0건 여부는 확인할 수 없다.
+  const totals = rows.map(cjTotalCount);
+  const totalCount = totals.find((total) => total !== undefined);
+  return {
+    rows,
+    totalCount,
+    totalPages:
+      totalCount === undefined ? undefined : Math.ceil(totalCount / PAGE_SIZE),
+    inconsistentTotals: totals.some((total) => total !== totalCount),
+  };
+}
+
+function cjListKey(job: CjJob) {
+  if (
+    !job ||
+    (typeof job.zz_jo_num !== "string" &&
+      !Number.isSafeInteger(job.zz_jo_num)) ||
+    typeof (job.many_lng_zz_title || job.zz_title) !== "string" ||
+    !normalizeTitle(job) ||
+    typeof job.company !== "string" ||
+    !norm(job.company) ||
+    typeof job.compnm !== "string" ||
+    !norm(job.compnm) ||
+    (job.zz_open_yn !== "Y" && job.zz_open_yn !== "N") ||
+    (job.zz_close_yn !== "Y" && job.zz_close_yn !== "N")
+  ) {
+    return undefined;
   }
-  return { jobs: [...jobs.values()], listComplete: false };
+  return norm(job.zz_jo_num) || undefined;
 }
 
 async function fetchDetailHtml(jobId: string): Promise<string> {
@@ -218,50 +217,39 @@ export const cjCareersAdapter: SourceAdapter = {
   id: "cj-careers",
   name: "cj-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const errors: string[] = [];
-    let rawCount = 0;
+    const listing = await readPagedCareers(MAX_PAGES, readCjPage, cjListKey);
+    const { rows: jobs, listComplete, listingFailed } = listing;
+    const errors = listing.errors.map((error) => `cj-careers ${error}`);
     let skippedCount = 0;
-    let failedCount = 0;
-    let listComplete = false;
-    let listingFailed = false;
+    let failedCount = listing.failedCount;
     const postings: Posting[] = [];
 
-    try {
-      const listing = await readCjList();
-      const { jobs } = listing;
-      listComplete = listing.listComplete;
-      rawCount = jobs.length;
-      for (const job of jobs) {
+    for (const job of jobs) {
+      try {
+        if (!parseCjPosting(job, "")) {
+          skippedCount++;
+          continue;
+        }
+        let detailHtml = "";
         try {
-          if (!parseCjPosting(job, "")) {
-            skippedCount++;
-            continue;
-          }
-          let detailHtml = "";
-          try {
-            detailHtml = await fetchDetailHtml(norm(job.zz_jo_num));
-          } catch (error) {
-            failedCount++;
-            errors.push(`cj-careers detail ${job.zz_jo_num ?? ""}: ${error}`);
-          }
-          const posting = parseCjPosting(job, detailHtml);
-          if (!posting) continue;
-          if (detailHtml && !posting.mainTasks && !posting.requirements) {
-            failedCount++;
-            errors.push(
-              `cj-careers detail ${job.zz_jo_num ?? ""}: 업무와 자격을 찾지 못했다`,
-            );
-          }
-          postings.push(posting);
+          detailHtml = await fetchDetailHtml(norm(job.zz_jo_num));
         } catch (error) {
           failedCount++;
-          errors.push(`cj-careers parse ${job.zz_jo_num ?? ""}: ${error}`);
+          errors.push(`cj-careers detail ${job.zz_jo_num ?? ""}: ${error}`);
         }
+        const posting = parseCjPosting(job, detailHtml);
+        if (!posting) continue;
+        if (detailHtml && !posting.mainTasks && !posting.requirements) {
+          failedCount++;
+          errors.push(
+            `cj-careers detail ${job.zz_jo_num ?? ""}: 업무와 자격을 찾지 못했다`,
+          );
+        }
+        postings.push(posting);
+      } catch (error) {
+        failedCount++;
+        errors.push(`cj-careers parse ${job.zz_jo_num ?? ""}: ${error}`);
       }
-    } catch (error) {
-      listingFailed = true;
-      failedCount++;
-      errors.push(`cj-careers list failed: ${error}`);
     }
 
     return {
@@ -270,14 +258,12 @@ export const cjCareersAdapter: SourceAdapter = {
         source: "cj-careers",
         status: listingFailed ? "failed" : failedCount > 0 ? "partial" : "ok",
         listComplete,
-        // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
+        // 원본 목록 건수는 message에 남기고, 이 칸에는 넘긴 공고 수를 넣는다.
         collectedCount: postings.length,
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: listingFailed
-          ? errors[0]
-          : `cj-careers diagnostics: target_companies=${TARGET_COMPANY_CODES.join(",")}, raw=${rawCount}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
+        message: `cj-careers: ${listing.message}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
       },
       errors,
     };

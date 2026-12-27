@@ -1,3 +1,4 @@
+import { readPagedCareers } from "./paged-careers.ts";
 // 우아한형제들 채용 수집기.
 // 채용 사이트는 SPA라 HTML에 공고가 없지만, 화면이 쓰는 /w1/recruits API가 공개돼 있어 이걸 단일 출처로 쓴다.
 import type {
@@ -51,63 +52,41 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function readWoowahanList() {
-  const recruits = new Map<string, WoowaRecruit>();
-  let expectedTotal: number | undefined;
-  let expectedPages: number | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const response = await fetchJson<WoowaListResponse>(
-      `${HOST}/w1/recruits?page=${page}&size=${PAGE_SIZE}`,
-    );
-    const data = response?.data;
-    if (
-      response?.code !== "2000" ||
-      !data ||
-      !Array.isArray(data.list) ||
-      data.pageNumber !== page + 1 ||
-      !Number.isSafeInteger(data.totalSize) ||
-      data.totalSize < 0 ||
-      !Number.isSafeInteger(data.totalPageNumber) ||
-      data.totalPageNumber < 0
-    ) {
-      throw new Error("목록 응답의 꼴이 다르다");
-    }
-    if (
-      page === 0 &&
-      data.totalSize === 0 &&
-      data.totalPageNumber <= 1 &&
-      data.list.length === 0
-    ) {
-      return { list: [], listComplete: true };
-    }
-    if (data.list.length === 0) throw new Error("목록이 비어 있다");
-    if (data.totalSize === 0 || data.totalPageNumber === 0)
-      throw new Error("공고가 있지만 전체 건수나 쪽 수가 0이다");
-    expectedTotal ??= data.totalSize;
-    expectedPages ??= data.totalPageNumber;
-    if (
-      data.totalSize !== expectedTotal ||
-      data.totalPageNumber !== expectedPages
-    )
-      throw new Error("쪽마다 전체 건수나 쪽 수가 다르다");
-    for (const recruit of data.list) {
-      if (
-        typeof recruit?.recruitNumber !== "string" ||
-        !recruit.recruitNumber.trim() ||
-        typeof recruit.recruitName !== "string" ||
-        !recruit.recruitName.trim()
-      ) {
-        throw new Error("목록 공고에 식별자나 제목이 없다");
-      }
-      recruits.set(recruit.recruitNumber, recruit);
-    }
-    if (page + 1 >= data.totalPageNumber) {
-      if (recruits.size !== expectedTotal)
-        throw new Error("읽은 공고 수와 전체 건수가 다르다");
-      return { list: [...recruits.values()], listComplete: true };
-    }
+async function readWoowahanPage(pageNumber: number) {
+  // 요청의 쪽 번호는 0부터, 응답은 1부터 센다.
+  const response = await fetchJson<WoowaListResponse>(
+    `${HOST}/w1/recruits?page=${pageNumber - 1}&size=${PAGE_SIZE}`,
+  );
+  const data = response?.data;
+  if (
+    response?.code !== "2000" ||
+    !data ||
+    !Array.isArray(data.list) ||
+    data.pageNumber !== pageNumber ||
+    !Number.isSafeInteger(data.totalSize) ||
+    data.totalSize < 0 ||
+    !Number.isSafeInteger(data.totalPageNumber) ||
+    data.totalPageNumber < 0
+  ) {
+    throw new Error("목록 응답의 꼴이 다르다");
   }
-  return { list: [...recruits.values()], listComplete: false };
+  return {
+    rows: data.list,
+    totalCount: data.totalSize,
+    totalPages: data.totalPageNumber,
+  };
+}
+
+function woowahanListKey(recruit: WoowaRecruit) {
+  if (
+    typeof recruit?.recruitNumber !== "string" ||
+    !recruit.recruitNumber.trim() ||
+    typeof recruit.recruitName !== "string" ||
+    !recruit.recruitName.trim()
+  ) {
+    return undefined;
+  }
+  return recruit.recruitNumber;
 }
 
 /** 상시 채용은 종료일이 9999-12-31로 들어온다. 그대로 쓰면 마감일 오표기가 된다. */
@@ -237,33 +216,16 @@ export const woowahanCareersAdapter: SourceAdapter = {
   id: "woowahan-careers",
   name: "woowahan-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const errors: string[] = [];
-    let listing: Awaited<ReturnType<typeof readWoowahanList>>;
-    try {
-      listing = await readWoowahanList();
-    } catch (error) {
-      const message = `woowahan-careers listing: ${error}`;
-      return {
-        postings: [],
-        diagnostics: {
-          source: "woowahan-careers",
-          status: "failed",
-          listComplete: false,
-          collectedCount: 0,
-          skippedCount: 0,
-          failedCount: 1,
-          discoveryModes: ["official-listing"],
-          message,
-        },
-        errors: [message],
-      };
-    }
-
-    const { list, listComplete } = listing;
+    const listing = await readPagedCareers(
+      MAX_PAGES,
+      readWoowahanPage,
+      woowahanListKey,
+    );
+    const { rows: list, listComplete, listingFailed } = listing;
+    const errors = listing.errors.map((error) => `woowahan-careers ${error}`);
     const candidates = woowahanListCandidates(list);
-
     const postings: Posting[] = [];
-    let failedCount = 0;
+    let failedCount = listing.failedCount;
     let skippedCount = list.length - candidates.length;
     for (const recruit of candidates) {
       try {
@@ -301,13 +263,13 @@ export const woowahanCareersAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "woowahan-careers",
-        status: failedCount > 0 ? "partial" : "ok",
+        status: listingFailed ? "failed" : failedCount > 0 ? "partial" : "ok",
         listComplete,
         collectedCount: postings.length,
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `woowahan-careers diagnostics: listing_jobs=${list.length}, detail_candidates=${candidates.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
+        message: `woowahan-careers: ${listing.message}, detail_candidates=${candidates.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
       },
       errors,
     };

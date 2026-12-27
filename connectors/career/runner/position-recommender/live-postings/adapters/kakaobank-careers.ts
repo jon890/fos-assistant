@@ -1,3 +1,4 @@
+import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -47,73 +48,52 @@ async function fetchJson(
   };
 }
 
-/** 진행 중인 공고를 마지막 쪽까지 읽는다. 목록의 꼴이 다르면 0건으로 보지 않고 실패로 던진다. */
-export async function readKakaoBankNotices(
+export function readKakaoBankNotices(
   readPage: (pageNumber: number) => Promise<{
     ok: boolean;
     status: number;
     data: unknown;
   }>,
 ) {
-  const notices = new Map<number, RecruitNotice>();
-  let expectedTotal: number | undefined;
-  let expectedPages: number | undefined;
-  for (let pageNumber = 1; pageNumber <= MAX_PAGES; pageNumber++) {
-    const page = await readPage(pageNumber);
-    if (!page.ok) throw new Error(`HTTP ${page.status}`);
-    const { list, paging } = (page.data ?? {}) as {
-      list?: RecruitNotice[];
-      paging?: {
-        pageNumber?: number;
-        totalPages?: number;
-        totalElements?: number;
+  return readPagedCareers(
+    MAX_PAGES,
+    async (pageNumber) => {
+      const page = await readPage(pageNumber);
+      if (!page.ok) throw new Error(`HTTP ${page.status}`);
+      const { list, paging } = (page.data ?? {}) as {
+        list?: RecruitNotice[];
+        paging?: {
+          pageNumber?: number;
+          totalPages?: number;
+          totalElements?: number;
+        };
       };
-    };
-    const { totalElements, totalPages } = paging ?? {};
-    if (
-      !Array.isArray(list) ||
-      paging?.pageNumber !== pageNumber ||
-      typeof totalPages !== "number" ||
-      !Number.isSafeInteger(totalPages) ||
-      totalPages < 0 ||
-      typeof totalElements !== "number" ||
-      !Number.isSafeInteger(totalElements) ||
-      totalElements < 0
-    ) {
-      throw new Error("목록 응답의 꼴이 다르다");
-    }
-    if (
-      pageNumber === 1 &&
-      totalElements === 0 &&
-      totalPages <= 1 &&
-      list.length === 0
-    ) {
-      return { notices: [], listComplete: true };
-    }
-    if (list.length === 0) throw new Error("목록이 비어 있다");
-    if (totalElements === 0 || totalPages === 0)
-      throw new Error("공고가 있지만 전체 건수나 쪽 수가 0이다");
-    expectedTotal ??= totalElements;
-    expectedPages ??= totalPages;
-    if (totalElements !== expectedTotal || totalPages !== expectedPages)
-      throw new Error("쪽마다 전체 건수나 쪽 수가 다르다");
-    for (const notice of list) {
+      const { totalElements, totalPages } = paging ?? {};
+      if (
+        !Array.isArray(list) ||
+        paging?.pageNumber !== pageNumber ||
+        typeof totalPages !== "number" ||
+        !Number.isSafeInteger(totalPages) ||
+        totalPages < 0 ||
+        typeof totalElements !== "number" ||
+        !Number.isSafeInteger(totalElements) ||
+        totalElements < 0
+      ) {
+        throw new Error("목록 응답의 꼴이 다르다");
+      }
+      return { rows: list, totalCount: totalElements, totalPages };
+    },
+    (notice) => {
       if (
         !Number.isSafeInteger(notice?.recruitNoticeSn) ||
         typeof notice.recruitNoticeName !== "string" ||
         !notice.recruitNoticeName.trim()
       ) {
-        throw new Error("목록 응답의 꼴이 다르다");
+        return undefined;
       }
-      notices.set(notice.recruitNoticeSn, notice);
-    }
-    if (pageNumber >= totalPages) {
-      if (notices.size !== expectedTotal)
-        throw new Error("읽은 공고 수와 전체 건수가 다르다");
-      return { notices: [...notices.values()], listComplete: true };
-    }
-  }
-  return { notices: [...notices.values()], listComplete: false };
+      return notice.recruitNoticeSn;
+    },
+  );
 }
 
 function htmlText(html: string): string {
@@ -221,31 +201,21 @@ export const kakaobankCareersAdapter: SourceAdapter = {
   id: "kakaobank-careers",
   name: "kakaobank-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const errors: string[] = [];
+    const listing = await readKakaoBankNotices((pageNumber) =>
+      fetchJson(`${NOTICE_API}/search`, {
+        method: "POST",
+        body: JSON.stringify({
+          receiptFilterType: "ONGOING",
+          pageNumber,
+          pageSize: PAGE_SIZE,
+        }),
+      }),
+    );
+    const { rows: list, listComplete, listingFailed } = listing;
+    const errors = listing.errors.map((error) => `kakaobank-careers ${error}`);
     const postings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = 0;
-    let listingFailed = false;
-    let listComplete = false;
-    let list: RecruitNotice[] = [];
-    try {
-      const listing = await readKakaoBankNotices((pageNumber) =>
-        fetchJson(`${NOTICE_API}/search`, {
-          method: "POST",
-          body: JSON.stringify({
-            receiptFilterType: "ONGOING",
-            pageNumber,
-            pageSize: PAGE_SIZE,
-          }),
-        }),
-      );
-      list = listing.notices;
-      listComplete = listing.listComplete;
-    } catch (error) {
-      listingFailed = true;
-      failedCount++;
-      errors.push(`kakaobank-careers listing: ${error}`);
-    }
+    let failedCount = listing.failedCount;
     for (const notice of list) {
       try {
         const detail = await fetchJson(
@@ -286,9 +256,7 @@ export const kakaobankCareersAdapter: SourceAdapter = {
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: listingFailed
-          ? errors[0]
-          : `kakaobank-careers diagnostics: detail_candidates=${list.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
+        message: `kakaobank-careers: ${listing.message}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
       },
       errors,
     };
