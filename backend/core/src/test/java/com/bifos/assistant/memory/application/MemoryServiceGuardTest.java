@@ -12,8 +12,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.feedback.application.DecisionFeedbackRecorder;
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.memory.domain.MemoryPlacement;
-import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
@@ -27,7 +25,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -80,22 +77,6 @@ class MemoryServiceGuardTest {
             ErrorCode.VALIDATION_FAILED);
 
         verifyNoInteractions(texts);
-    }
-
-
-    @Test
-    @DisplayName("MEMBER 역할은 그룹 항목을 만들거나 고치거나 지우지 못한다")
-    void memberCannotCreateEditOrDeleteGroupItems() {
-        Memory group = Memory.accepted(
-            MemoryScope.GROUP, null, MEMBER.groupId(), "그룹", "내용", MemoryPlacement.core(MemoryRetrieval.SEARCH), ADMIN.id(), NOW);
-        when(memories.findByIdForUpdate(7L)).thenReturn(Optional.of(group));
-
-        assertCode(() -> service.create(MEMBER, MemoryScope.GROUP, "새 그룹", "내용", false), ErrorCode.FORBIDDEN);
-        assertCode(() -> service.update(MEMBER, 7L, "수정", true, 1), ErrorCode.FORBIDDEN);
-        assertCode(() -> service.delete(MEMBER, 7L), ErrorCode.FORBIDDEN);
-
-        verifyNoInteractions(texts, revisionWriter);
-        verify(memories, never()).delete(any(Memory.class));
     }
 
 

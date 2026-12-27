@@ -109,8 +109,8 @@ async function fakeWorkspaceRoutes(page: Page, state: FakeWorkspace) {
         exists: true,
         runningExecutions: state.runningExecutions ?? 0,
         agents: [
-          { code: "writer", name: "글쓰기 도우미", shared: false },
-          { code: "family", name: "가족 비서", shared: false },
+          { code: "writer", name: "글쓰기 도우미" },
+          { code: "family", name: "가족 비서" },
         ],
       }),
   );

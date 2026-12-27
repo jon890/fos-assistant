@@ -10,8 +10,6 @@ public enum MemoryRememberOutcome {
     UPDATED_HELD,
     /** 본문을 그대로 두고 종류만 바꿨거나 이미 그 종류다. */
     KINDS_UPDATED,
-    /** 종류를 붙일 번호가 그룹 기억이다. 종류는 개인 기억과 문서에만 붙인다. */
-    KIND_NOT_ALLOWED,
     /** 같은 제목과 본문이 이미 저장돼 있다. */
     ALREADY_KNOWN,
     /**

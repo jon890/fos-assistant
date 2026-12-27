@@ -7,7 +7,6 @@ import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatu
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
@@ -43,7 +42,7 @@ class SubtaskChainTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("하위 작업 입력에는 보낸 문서만 붙고 공유 에이전트에게는 이름과 경로도 넘기지 않는다")
+    @DisplayName("하위 작업 입력에는 보낸 문서만 붙고 남의 에이전트에게는 이름과 경로도 넘기지 않는다")
     void passesSentDocumentsOnlyToPrivateAgent() {
         AgentExecution origin = originTurn();
         Long conversation = origin.conversationId();
@@ -59,8 +58,8 @@ class SubtaskChainTest extends SubtaskTestSupport {
                 .findFirst().orElseThrow().input())
                     .contains("[이 대화의 문서 참조]", "/memo.txt", "메모.txt")
                     .doesNotContain("미전송.txt", "draft.txt", "다른 사용자.txt", "other.txt");
-            Agent shared = Agent.of("shared-test", "공유", "shared-test", "http://agent-runtime.test/p/shared-test",
-                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, dad.id());
+            Agent shared = Agent.of("shared-test", "남의 에이전트", "shared-test", "http://agent-runtime.test/p/shared-test",
+                CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, other.id());
             assertThat(attachments.delegatedDocuments(dad.id(), conversation, shared)).isEmpty();
         } finally {
             files.deleteAllById(List.of(memo.id(), draft.id(), foreign.id()));

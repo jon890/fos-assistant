@@ -11,8 +11,7 @@ import org.springframework.stereotype.Component;
  * 대화 turn 의 실행 입력 맨 앞 단락들이다. {@link ArtifactService#agentPreamble} 의 결과물 폴더와 스킬 단락 뒤에 "작업 폴더" 단락을 붙인다
  * (docs/features/agent/file-space-read/design.md 의 「"작업 폴더" 단락」, 스펙 REQ8).
  *
- * <p>작업 폴더 단락은 요청자 혼자 쓰는 에이전트에게만 넣는다(스펙 DECISION19). 그룹 공개 에이전트의 파일 도구는 요청자의 작업 폴더가 아니라 그 에이전트
- * 전용 공간을 본다. 켜진 toolset 을 읽지 못하면 넣지 않는다. 일시 장애 때 "읽을 수 없다" 는 틀린 안내를 넣지 않으려는 것이다.
+ * <p>작업 폴더 단락은 요청자가 주인인 에이전트에게만 넣는다(스펙 DECISION19). 켜진 toolset 을 읽지 못하면 넣지 않는다. 일시 장애 때 "읽을 수 없다" 는 틀린 안내를 넣지 않으려는 것이다.
  *
  * <p>{@code agentPreamble} 은 에이전트의 주인을 보지 않는 결과물 폴더 단락이라 그 메서드에 주인 판정을 넣지 않고 이 클래스가 붙인다.
  */

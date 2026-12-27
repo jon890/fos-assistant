@@ -19,7 +19,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingApplier;
 import com.bifos.assistant.connector.connection.application.ConnectorBindingLookup;
@@ -242,7 +241,7 @@ class EvaluationUserServiceTest {
 
 
     @Test
-    @DisplayName("준비하면 평가 사용자와 비공개 에이전트 둘, 미리 넣는 기억과 요약 구역에 들 가상 사실이 생기고 기본 도구와 그림·사진 도구가 켜져 준비됨이다")
+    @DisplayName("준비하면 평가 사용자와 에이전트 둘, 미리 넣는 기억과 요약 구역에 들 가상 사실이 생기고 기본 도구와 그림·사진 도구가 켜져 준비됨이다")
     void prepareCreatesEverything() throws InterruptedException {
         service.prepare(admin, PROFILE);
         awaitBackground();
@@ -250,7 +249,7 @@ class EvaluationUserServiceTest {
         AppUser evaluation = evaluationUser();
         assertThat(evaluation.email()).isEqualTo(EvaluationUserService.EMAIL);
         assertThat(evaluation.role()).isEqualTo(UserRole.MEMBER);
-        assertThat(agentsOf(evaluation)).hasSize(2).allMatch(agent -> agent.visibility() == AgentVisibility.PRIVATE);
+        assertThat(agentsOf(evaluation)).hasSize(2);
         assertThat(agentsOf(evaluation)).extracting(Agent::name).contains(EvaluationUserService.DELEGATE_AGENT_NAME);
         assertThat(memories.findAll()).filteredOn(memory -> evaluation.id().equals(memory.ownerUserId()))
             .hasSize(1 + EvaluationFacts.FACTS.size());
@@ -434,7 +433,6 @@ class EvaluationUserServiceTest {
         assertThat(connections.findAll()).filteredOn(connection -> evaluation.id().equals(connection.userId())).hasSize(1);
         Agent primary = service.primaryAgent(EvaluationUserService.asCurrentUser(evaluation)).orElseThrow();
         Agent specialist = agentsOf(evaluation).stream().filter(agent -> "커리어 담당".equals(agent.name())).findFirst().orElseThrow();
-        assertThat(specialist.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(specialist.description()).contains("공고 추천", "면접 연습");
         assertThat(agentsOf(evaluation)).filteredOn(agent -> "커리어 담당".equals(agent.name())).hasSize(1);
         assertThat(bindings.findByAgentId(primary.id())).hasSize(1);

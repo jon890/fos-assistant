@@ -74,7 +74,7 @@ public interface MemoryEmbeddingRepository {
         return memories.stream()
             .filter(Memory::readable)
             .map(memory -> new MemoryEmbeddingSource(
-                memory.id(), memory.scope(), memory.stored().ownerId(), memory.title(), memory.content()))
+                memory.id(), memory.stored().ownerId(), memory.title(), memory.content()))
             .toList();
     }
 

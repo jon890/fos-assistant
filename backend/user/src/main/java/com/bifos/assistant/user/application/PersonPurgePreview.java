@@ -45,8 +45,7 @@ public class PersonPurgePreview {
         new Target("connector_connection", "ConnectorConnection", "e.userId = :userId", Action.DELETE),
         new Target("user_browser", "UserBrowser", "e.userId = :userId", Action.DELETE),
         new Target("user_data_key", "UserDataKey", "e.userId = :userId", Action.DELETE),
-        new Target("agent", "Agent", "e.ownerUserId = :userId and e.deletedAt is null and e.visibility = PRIVATE", Action.DELETE),
-        new Target("agent", "Agent", "e.ownerUserId = :userId and e.deletedAt is null and e.visibility = GROUP", Action.TRANSFER));
+        new Target("agent", "Agent", "e.ownerUserId = :userId and e.deletedAt is null", Action.DELETE));
 
     private final AllowedPersonRepository people;
     private final AppUserRepository users;

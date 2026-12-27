@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -73,7 +72,7 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code agent_list} 와 {@code agent_status} 가 origin 실행의 사용자와 그 대화 안에서만 답하는 것을 실제
  * {@code /mcp} 경계에서 고정한다(ADR-20261204 / agent-delegate-tools, ADR-032, ADR-037).
  *
- * <p>같은 GROUP profile 을 사용자 A 와 B 가 함께 써도 각자의 목록과 각자의 위임 실행만 받는다.
+ * <p>같은 profile 로 사용자 A 와 B 의 실행이 돌아도 각자의 목록과 각자의 위임 실행만 받는다.
  * {@code conversationId} 없이 만든 origin 은 대화가 없을 때의 대체 규칙인 실행 트리로 판정된다.
  * 대화 규칙은 origin 과 위임 실행에 대화 번호를 준 검사가 고정한다. {@code conversation_id} 에는 외래 키가 없어
  * 대화 줄을 만들지 않고 번호만 준다.
@@ -91,20 +90,20 @@ class McpAgentToolsTest {
     private static final String PRIVATE_A = "tools-private-a";
     private static final String TARGET = "tools-target";
     private static final String INVALID_CONTEXT = "호출 맥락을 확인할 수 없습니다. 새 대화에서 다시 시도해 주세요.\n사용자에게 바로 알린다.";
-    private static final String GROUP_CODE = "tools-group";
+    private static final String HELPER_CODE = "tools-helper";
     private static final String OWN_A_CODE = "tools-own-a";
     private static final String OWN_B_CODE = "tools-own-b";
     private static final String OFF_CODE = "tools-off";
     /** 검사가 그 자리에서 만드는 origin 에이전트다. 연결용 에이전트이거나 그 대조군인 일반 에이전트다. */
     private static final String ORIGIN_CODE = "tools-origin";
 
-    private static final List<String> CODES = List.of(GROUP_CODE, OWN_A_CODE, OWN_B_CODE, OFF_CODE, ORIGIN_CODE);
+    private static final List<String> CODES = List.of(HELPER_CODE, OWN_A_CODE, OWN_B_CODE, OFF_CODE, ORIGIN_CODE);
     /** 검사가 실행 줄을 남기는 profile 이다. 위임 자식은 에이전트의 profile 로 돈다. */
     private static final List<String> PROFILES = List.of(
         SHARED,
         PRIVATE_A,
         TARGET,
-        profileOf(GROUP_CODE),
+        profileOf(HELPER_CODE),
         profileOf(OWN_A_CODE),
         profileOf(OWN_B_CODE),
         profileOf(OFF_CODE),
@@ -188,11 +187,11 @@ class McpAgentToolsTest {
         userB = users.save(AppUser.of("tools-b@example.com", "나", 1L, UserRole.MEMBER));
         sharedToken = tokens.issue(SHARED, "shared").rawToken();
         privateAToken = tokens.issue(PRIVATE_A, "private").rawToken();
-        agents.save(agent(GROUP_CODE, "함께 쓰는 조사원", AgentVisibility.GROUP, userA.id()));
-        agents.save(agent(OWN_A_CODE, "가의 비서", AgentVisibility.PRIVATE, userA.id()));
-        agents.save(agent(OWN_B_CODE, "나의 비서", AgentVisibility.PRIVATE, userB.id()));
-        Agent off = agent(OFF_CODE, "꺼진 조사원", AgentVisibility.GROUP, userA.id());
-        off.changeAccess(false, AgentVisibility.GROUP, userA.id());
+        agents.save(agent(HELPER_CODE, "가의 조사원", userA.id()));
+        agents.save(agent(OWN_A_CODE, "가의 비서", userA.id()));
+        agents.save(agent(OWN_B_CODE, "나의 비서", userB.id()));
+        Agent off = agent(OFF_CODE, "꺼진 조사원", userA.id());
+        off.changeEnabled(false);
         agents.save(off);
     }
 
@@ -228,16 +227,16 @@ class McpAgentToolsTest {
     @Test
     @DisplayName("agent list 는 소개가 있는 에이전트에 description 을 싣고 없는 에이전트에는 싣지 않는다")
     void agentListCarriesDescriptionOnlyWhenPresent() throws Exception {
-        Agent group = agents.findByCode(GROUP_CODE).orElseThrow();
-        group.changeIntroduction(AgentIntroduction.of(group.name(), "자료를 찾아 정리해요", null, null));
-        agents.save(group);
+        Agent helper = agents.findByCode(HELPER_CODE).orElseThrow();
+        helper.changeIntroduction(AgentIntroduction.of(helper.name(), "자료를 찾아 정리해요", null, null));
+        agents.save(helper);
         String root = McpCallSigner.newRoot();
         McpCallSigner.running(executions, userA.id(), null, PRIVATE_A, root);
 
         JsonNode listed = agentList(privateAToken, root);
 
-        assertThat(find(listed, GROUP_CODE).propertyNames()).containsExactly("code", "name", "description");
-        assertThat(find(listed, GROUP_CODE).path("description").asString()).isEqualTo("자료를 찾아 정리해요");
+        assertThat(find(listed, HELPER_CODE).propertyNames()).containsExactly("code", "name", "description");
+        assertThat(find(listed, HELPER_CODE).path("description").asString()).isEqualTo("자료를 찾아 정리해요");
         assertThat(find(listed, OWN_A_CODE).propertyNames()).containsExactly("code", "name");
     }
 
@@ -250,10 +249,10 @@ class McpAgentToolsTest {
 
         JsonNode listed = agentList(privateAToken, root);
 
-        assertThat(codes(listed)).contains(GROUP_CODE, OWN_A_CODE).doesNotContain(OWN_B_CODE, OFF_CODE);
+        assertThat(codes(listed)).contains(HELPER_CODE, OWN_A_CODE).doesNotContain(OWN_B_CODE, OFF_CODE);
         listed.forEach(item -> assertThat(item.propertyNames()).containsExactly("code", "name"));
-        JsonNode group = find(listed, GROUP_CODE);
-        assertThat(group.path("name").asString()).isEqualTo("함께 쓰는 조사원");
+        JsonNode helper = find(listed, HELPER_CODE);
+        assertThat(helper.path("name").asString()).isEqualTo("가의 조사원");
     }
 
 
@@ -268,14 +267,14 @@ class McpAgentToolsTest {
         List<String> listedA = codes(agentList(sharedToken, rootA));
         List<String> listedB = codes(agentList(sharedToken, rootB));
 
-        assertThat(listedA).contains(GROUP_CODE, OWN_A_CODE).doesNotContain(OWN_B_CODE, OFF_CODE);
-        assertThat(listedB).contains(GROUP_CODE, OWN_B_CODE).doesNotContain(OWN_A_CODE, OFF_CODE);
+        assertThat(listedA).contains(HELPER_CODE, OWN_A_CODE).doesNotContain(OWN_B_CODE, OFF_CODE);
+        assertThat(listedB).contains(OWN_B_CODE).doesNotContain(HELPER_CODE, OWN_A_CODE, OFF_CODE);
     }
 
 
     @Test
-    @DisplayName("agent list 응답에는 profile 과 주소와 공개 범위가 없다")
-    void agentListResponseHasNoProfileUrlOrVisibility() throws Exception {
+    @DisplayName("agent list 응답에는 profile 과 주소와 주인이 없다")
+    void agentListResponseHasNoProfileUrlOrOwner() throws Exception {
         String root = McpCallSigner.newRoot();
         McpCallSigner.running(executions, userA.id(), null, SHARED, root);
 
@@ -284,14 +283,14 @@ class McpAgentToolsTest {
             StreamSupport.stream(json.readTree(resultText(agentListCall(sharedToken, root))).spliterator(), false)
                 .filter(row -> CODES.contains(row.path("code").asString()))
                 .toList()));
-        assertThat(text).as("이 검사가 만든 에이전트가 목록에 있다").contains(GROUP_CODE);
+        assertThat(text).as("이 검사가 만든 에이전트가 목록에 있다").contains(HELPER_CODE);
 
         for (String code : CODES) {
             assertThat(text).doesNotContain(profileOf(code), "agent-runtime.test");
         }
         assertThat(text)
             .doesNotContain(
-                "GROUP", "PRIVATE", "visibility", "owner", "credential", "hermesProfile", "apiBaseUrl", "id\"");
+                "visibility", "owner", "credential", "hermesProfile", "apiBaseUrl", "id\"");
     }
 
 
@@ -348,7 +347,7 @@ class McpAgentToolsTest {
     void agentStatusWrapsOutputOfConnectorAgentAsExternalData() throws Exception {
         String root = McpCallSigner.newRoot();
         AgentExecution parent = McpCallSigner.running(executions, userA.id(), null, SHARED, root);
-        Agent connectorAgent = agent(ORIGIN_CODE, "연결용 에이전트", AgentVisibility.PRIVATE, userA.id());
+        Agent connectorAgent = agent(ORIGIN_CODE, "연결용 에이전트", userA.id());
         connectorAgent = agents.save(connectorAgent);
         ConnectorConnection connection = connections.save(ConnectorConnection.pending(userA.id(), "demo-mail", Instant.now()));
         createdConnections.add(connection.id());
@@ -386,7 +385,7 @@ class McpAgentToolsTest {
         // 커넥터 READ 흐름 판정 표의 RF-15 다. 붙은 커넥터로 읽은 글이 답에 실려 부르는 쪽의 지시로 읽히지 않게 한다.
         String root = McpCallSigner.newRoot();
         AgentExecution parent = McpCallSigner.running(executions, userA.id(), null, SHARED, root);
-        Agent bound = agents.save(agent(ORIGIN_CODE, "메일 비서", AgentVisibility.PRIVATE, userA.id()));
+        Agent bound = agents.save(agent(ORIGIN_CODE, "메일 비서", userA.id()));
         ConnectorConnection connection = connections.save(ConnectorConnection.pending(userA.id(), "demo-mail", Instant.now()));
         createdConnections.add(connection.id());
         createdBindings.add(bindings.save(ConnectorBinding.pending(bound, connection, "mail", Instant.now()))
@@ -687,7 +686,7 @@ class McpAgentToolsTest {
 
         JsonNode listed = agentList(token, root);
 
-        assertThat(codes(listed)).as("일반 에이전트 origin 이 받은 목록").contains(GROUP_CODE, OWN_A_CODE);
+        assertThat(codes(listed)).as("일반 에이전트 origin 이 받은 목록").contains(HELPER_CODE, OWN_A_CODE);
     }
 
 
@@ -799,7 +798,7 @@ class McpAgentToolsTest {
         String body = resultText(send(sharedToken, toolCall("memory_read", memoryArguments)));
         HttpResponse<String> status = agentStatus(sharedToken, root, finished.id());
 
-        assertThat(listed).contains(GROUP_CODE, OWN_A_CODE);
+        assertThat(listed).contains(HELPER_CODE, OWN_A_CODE);
         assertThat(body).isEqualTo("가의 본문");
         assertStatus(status, "{\"execution_id\":" + finished.id() + ",\"status\":\"SUCCEEDED\",\"output\":\"살펴본 결과\"}");
     }
@@ -862,7 +861,7 @@ class McpAgentToolsTest {
         String toolCallId = "call_" + UUID.randomUUID();
         long messagesBefore = messages.count();
 
-        JsonNode started = started(delegateCall(sharedToken, root, root, toolCallId, delegateArguments(GROUP_CODE, "자료를 찾아 줘")));
+        JsonNode started = started(delegateCall(sharedToken, root, root, toolCallId, delegateArguments(HELPER_CODE, "자료를 찾아 줘")));
 
         assertThat(started.propertyNames()).containsExactly("execution_id", "status");
         assertThat(started.path("status").asString()).isEqualTo("RUNNING");
@@ -871,7 +870,7 @@ class McpAgentToolsTest {
         assertThat(child.rootExecutionId()).isEqualTo(parent.id());
         assertThat(child.userId()).isEqualTo(userA.id());
         assertThat(child.conversationId()).isEqualTo(parent.conversationId());
-        assertThat(child.profileName()).isEqualTo(profileOf(GROUP_CODE));
+        assertThat(child.profileName()).isEqualTo(profileOf(HELPER_CODE));
         assertThat(child.hermesSessionId()).startsWith("fos-").isNotEqualTo(parent.hermesSessionId());
         assertThat(child.delegationKey())
             .isEqualTo(DelegationKey.of(SHARED, root, root, toolCallId).value());
@@ -927,7 +926,7 @@ class McpAgentToolsTest {
             root,
             subagent,
             "call_" + UUID.randomUUID(),
-            delegateArguments(GROUP_CODE, "하위 에이전트가 맡긴다")));
+            delegateArguments(HELPER_CODE, "하위 에이전트가 맡긴다")));
         AgentExecution child = awaitFinished(started.path("execution_id").asLong());
 
         assertThat(child.parentExecutionId()).isEqualTo(parent.id());
@@ -947,13 +946,13 @@ class McpAgentToolsTest {
         turn(userA, root);
 
         Map<String, ObjectNode> invalid = new LinkedHashMap<>();
-        invalid.put("profile 을 넣었다", delegateArguments(GROUP_CODE, "일").put("profile", profileOf(OWN_B_CODE)));
-        invalid.put("사용자를 넣었다", delegateArguments(GROUP_CODE, "일").put("user_id", userB.id()));
-        invalid.put("부모를 넣었다", delegateArguments(GROUP_CODE, "일").put("parent_execution_id", 1));
-        invalid.put("task 가 없다", json.createObjectNode().put("agent_code", GROUP_CODE));
-        invalid.put("task 가 비었다", delegateArguments(GROUP_CODE, ""));
-        invalid.put("task 가 공백뿐이다", delegateArguments(GROUP_CODE, "  \n "));
-        invalid.put("task 가 8,000자를 넘는다", delegateArguments(GROUP_CODE, "가".repeat(8_001)));
+        invalid.put("profile 을 넣었다", delegateArguments(HELPER_CODE, "일").put("profile", profileOf(OWN_B_CODE)));
+        invalid.put("사용자를 넣었다", delegateArguments(HELPER_CODE, "일").put("user_id", userB.id()));
+        invalid.put("부모를 넣었다", delegateArguments(HELPER_CODE, "일").put("parent_execution_id", 1));
+        invalid.put("task 가 없다", json.createObjectNode().put("agent_code", HELPER_CODE));
+        invalid.put("task 가 비었다", delegateArguments(HELPER_CODE, ""));
+        invalid.put("task 가 공백뿐이다", delegateArguments(HELPER_CODE, "  \n "));
+        invalid.put("task 가 8,000자를 넘는다", delegateArguments(HELPER_CODE, "가".repeat(8_001)));
         invalid.put(
             "agent_code 가 문자열이 아니다",
             json.createObjectNode().put("agent_code", 3).put("task", "일"));
@@ -973,7 +972,7 @@ class McpAgentToolsTest {
         String root = McpCallSigner.newRoot();
         turn(userA, root);
 
-        JsonNode started = started(delegate(sharedToken, root, GROUP_CODE, "가".repeat(8_000)));
+        JsonNode started = started(delegate(sharedToken, root, HELPER_CODE, "가".repeat(8_000)));
 
         assertThat(started.path("status").asString()).as("응답: %s", started).isEqualTo("RUNNING");
         awaitFinished(started.path("execution_id").asLong());
@@ -1009,8 +1008,8 @@ class McpAgentToolsTest {
         String shallowRoot = McpCallSigner.newRoot();
         AgentExecution shallow = running(top, shallowRoot);
 
-        assertFailure(delegate(sharedToken, deepRoot, GROUP_CODE, "더 맡긴다"), "DEPTH_EXCEEDED");
-        JsonNode started = started(delegate(sharedToken, shallowRoot, GROUP_CODE, "맡긴다"));
+        assertFailure(delegate(sharedToken, deepRoot, HELPER_CODE, "더 맡긴다"), "DEPTH_EXCEEDED");
+        JsonNode started = started(delegate(sharedToken, shallowRoot, HELPER_CODE, "맡긴다"));
 
         AgentExecution child = awaitFinished(started.path("execution_id").asLong());
         assertThat(child.parentExecutionId()).isEqualTo(shallow.id());
@@ -1031,12 +1030,12 @@ class McpAgentToolsTest {
         delegated(userA.id(), parent, ExecutionStatus.SUCCEEDED, "끝난 위임", null);
         child(userA.id(), parent, ExecutionStatus.RUNNING);
 
-        JsonNode fourth = started(delegate(sharedToken, root, GROUP_CODE, "넷째"));
+        JsonNode fourth = started(delegate(sharedToken, root, HELPER_CODE, "넷째"));
         assertThat(fourth.path("status").asString()).as("넷째: %s", fourth).isEqualTo("RUNNING");
         awaitFinished(fourth.path("execution_id").asLong());
         delegated(userA.id(), parent, ExecutionStatus.RUNNING, null, null);
 
-        assertFailure(delegate(sharedToken, root, GROUP_CODE, "다섯째"), "TOO_MANY_CHILDREN");
+        assertFailure(delegate(sharedToken, root, HELPER_CODE, "다섯째"), "TOO_MANY_CHILDREN");
         assertThat(stub().received()).hasSize(1);
     }
 
@@ -1051,10 +1050,10 @@ class McpAgentToolsTest {
         registrar.register(SHARED, root, root, subagent);
         String toolCallId = "call_" + UUID.randomUUID();
 
-        JsonNode first = started(delegateCall(sharedToken, root, root, toolCallId, delegateArguments(GROUP_CODE, "한 번")));
+        JsonNode first = started(delegateCall(sharedToken, root, root, toolCallId, delegateArguments(HELPER_CODE, "한 번")));
         awaitFinished(first.path("execution_id").asLong());
-        JsonNode again = started(delegateCall(sharedToken, root, root, toolCallId, delegateArguments(GROUP_CODE, "한 번")));
-        JsonNode otherSession = started(delegateCall(sharedToken, root, subagent, toolCallId, delegateArguments(GROUP_CODE, "한 번")));
+        JsonNode again = started(delegateCall(sharedToken, root, root, toolCallId, delegateArguments(HELPER_CODE, "한 번")));
+        JsonNode otherSession = started(delegateCall(sharedToken, root, subagent, toolCallId, delegateArguments(HELPER_CODE, "한 번")));
         awaitFinished(otherSession.path("execution_id").asLong());
 
         assertThat(again.path("execution_id").asLong())
@@ -1074,7 +1073,7 @@ class McpAgentToolsTest {
         AgentExecution parent = turn(userA, root);
         String toolCallId = "call_" + UUID.randomUUID();
 
-        HttpResponse<String> response = delegateCall(sharedToken, root, root, toolCallId, delegateArguments(GROUP_CODE, "일"));
+        HttpResponse<String> response = delegateCall(sharedToken, root, root, toolCallId, delegateArguments(HELPER_CODE, "일"));
 
         assertFailure(response, "SUBMIT_FAILED");
         assertThat(response.body()).doesNotContain("down", "HERMES_UNAVAILABLE");
@@ -1094,7 +1093,7 @@ class McpAgentToolsTest {
         String root = McpCallSigner.newRoot();
         AgentExecution parent = McpCallSigner.running(executions, userA.id(), null, SHARED, root);
 
-        assertFailure(delegate(sharedToken, root, GROUP_CODE, "일"), "SUBMIT_FAILED");
+        assertFailure(delegate(sharedToken, root, HELPER_CODE, "일"), "SUBMIT_FAILED");
 
         assertThat(executions.findByRootExecutionId(parent.id())).isEmpty();
         assertThat(stub().received()).isEmpty();
@@ -1107,15 +1106,15 @@ class McpAgentToolsTest {
         String root = McpCallSigner.newRoot();
         AgentExecution parent = turn(userA, root);
 
-        assertInvalidContext(send(sharedToken, toolCall("agent_delegate", delegateArguments(GROUP_CODE, "일"))));
+        assertInvalidContext(send(sharedToken, toolCall("agent_delegate", delegateArguments(HELPER_CODE, "일"))));
         assertInvalidContext(send(
             sharedToken,
             toolCall(
                 "agent_delegate",
                 withContext(
-                    delegateArguments(GROUP_CODE, "일"),
+                    delegateArguments(HELPER_CODE, "일"),
                     McpCallSigner.context(privateAToken, "agent_delegate", root)))));
-        assertInvalidContext(delegate(privateAToken, root, GROUP_CODE, "일"));
+        assertInvalidContext(delegate(privateAToken, root, HELPER_CODE, "일"));
 
         assertThat(executions.findByRootExecutionId(parent.id())).isEmpty();
         assertThat(stub().received()).isEmpty();
@@ -1152,7 +1151,7 @@ class McpAgentToolsTest {
         holdUntilStopped();
         String root = McpCallSigner.newRoot();
         turn(userA, root);
-        long executionId = started(delegate(sharedToken, root, GROUP_CODE, "멈출 일"))
+        long executionId = started(delegate(sharedToken, root, HELPER_CODE, "멈출 일"))
             .path("execution_id")
             .asLong();
         String runId = executions.findById(executionId).orElseThrow().hermesRunId();
@@ -1190,7 +1189,7 @@ class McpAgentToolsTest {
         String root = McpCallSigner.newRoot();
         AgentExecution parent = McpCallSigner.running(executions, userA.id(), null, SHARED, root);
         AgentExecution orphan = delegated(userA.id(), parent, ExecutionStatus.RUNNING, null, null);
-        Long agentId = agents.findByCode(GROUP_CODE).orElseThrow().id();
+        Long agentId = agents.findByCode(HELPER_CODE).orElseThrow().id();
         jdbc.update(
             "UPDATE agent_execution SET hermes_run_id = ?, agent_id = ? WHERE id = ?",
             "run-orphan-1",
@@ -1293,15 +1292,15 @@ class McpAgentToolsTest {
     void callFromSubagentWhoseOriginIsStoppedDelegatedRunIsCallContextError() throws Exception {
         stub().willAnswer(McpAgentToolsTest::completed);
         holdUntilStopped();
-        String groupToken = tokens.issue(profileOf(GROUP_CODE), "group").rawToken();
+        String groupToken = tokens.issue(profileOf(HELPER_CODE), "group").rawToken();
         String root = McpCallSigner.newRoot();
         AgentExecution parent = turn(userA, root);
-        long executionId = started(delegate(sharedToken, root, GROUP_CODE, "하위 에이전트를 띄울 일"))
+        long executionId = started(delegate(sharedToken, root, HELPER_CODE, "하위 에이전트를 띄울 일"))
             .path("execution_id")
             .asLong();
         String childSession = executions.findById(executionId).orElseThrow().hermesSessionId();
         String subagent = "하위-" + UUID.randomUUID();
-        registrar.register(profileOf(GROUP_CODE), childSession, childSession, subagent);
+        registrar.register(profileOf(HELPER_CODE), childSession, childSession, subagent);
         HttpResponse<String> before = send(
             groupToken,
             toolCall(
@@ -1377,7 +1376,7 @@ class McpAgentToolsTest {
      * <p>Memory 를 읽을 수 있게 기본 collection 을 받은 일반 에이전트의 실행으로 둔다.
      */
     private AgentExecution checkTurn(AppUser user, String root) {
-        Long agentId = agents.findByCode(GROUP_CODE).orElseThrow().id();
+        Long agentId = agents.findByCode(HELPER_CODE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedForCheckRun(user.id(), "점검 대화", agentId, Instant.now()));
         AgentExecution turn = executions.save(AgentExecution.builder()
             .userId(user.id())
@@ -1396,7 +1395,7 @@ class McpAgentToolsTest {
 
     /** 기존 위임 자식의 상태 조회를 확인할 루트에 살펴보기 기록을 붙인다. */
     private void markCheck(AppUser user, AgentExecution turn, String root) {
-        Long agentId = agents.findByCode(GROUP_CODE).orElseThrow().id();
+        Long agentId = agents.findByCode(HELPER_CODE).orElseThrow().id();
         ProactiveCheck check = ProactiveCheck.started(user.id(), agentId, turn.conversationId(), CheckTrigger.MANUAL, false, STARTED);
         check.attachRoot(turn.id(), root);
         createdChecks.add(checks.save(check).id());
@@ -1454,7 +1453,7 @@ class McpAgentToolsTest {
 
     /** 대화 줄 하나와 그 대화에서 루트 session {@code root} 로 도는 turn 실행을 만든다. */
     private AgentExecution turn(AppUser user, String root) {
-        Long agentId = agents.findByCode(GROUP_CODE).orElseThrow().id();
+        Long agentId = agents.findByCode(HELPER_CODE).orElseThrow().id();
         Conversation conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기", agentId, Instant.now()));
         AgentExecution turn = McpCallSigner.running(executions, user.id(), conversation.id(), SHARED, root);
         // 사람이 있는 대화 turn 의 맡김은 일을 만든다(McpWorkToolsTest). 이 클래스는 맡긴 실행 하나로 맡기는 길을 보므로 사람이 없는 실행으로 적는다.
@@ -1544,7 +1543,7 @@ class McpAgentToolsTest {
      * <p>연결용인지만 다르고 나머지 준비는 같다. 거절이 준비 탓이 아니라 연결용이어서 난 것임을 대조군이 보인다.
      */
     private String originRun() {
-        Agent origin = agent(ORIGIN_CODE, "origin 에이전트", AgentVisibility.PRIVATE, userA.id());
+        Agent origin = agent(ORIGIN_CODE, "origin 에이전트", userA.id());
         origin = agents.save(origin);
         String root = McpCallSigner.newRoot();
         executions.save(AgentExecution.builder()
@@ -1560,7 +1559,7 @@ class McpAgentToolsTest {
     }
 
 
-    private static Agent agent(String code, String name, AgentVisibility visibility, Long ownerUserId) {
+    private static Agent agent(String code, String name, Long ownerUserId) {
         return Agent.of(
             code,
             name,
@@ -1568,7 +1567,6 @@ class McpAgentToolsTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.API,
             CredentialScope.DEDICATED,
-            visibility,
             ownerUserId);
     }
 
@@ -1585,7 +1583,7 @@ class McpAgentToolsTest {
     private AgentExecution delegated(
         Long userId, AgentExecution parent, ExecutionStatus status, String output, String errorCode) {
         return delegated(
-            userId, parent, agents.findByCode(GROUP_CODE).orElseThrow().id(), status, output, errorCode);
+            userId, parent, agents.findByCode(HELPER_CODE).orElseThrow().id(), status, output, errorCode);
     }
 
 

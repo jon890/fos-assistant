@@ -5,26 +5,22 @@ import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.application.dto.BrowserEndpoint;
-import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
 import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.application.dto.UserBrowserSnapshot;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.BrowserServiceLink;
-import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
-import com.bifos.assistant.browser.domain.ServiceState;
+import com.bifos.assistant.browser.domain.Opening;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Duration;
@@ -33,19 +29,19 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.OptionalInt;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 /**
- * 사용자 브라우저를 만들고 켜고 끄고 지운다. 전이 규칙은 {@link UserBrowser} 가 갖고 이 서비스는 순서와 proxy 호출을 맡는다.
+ * 사용자 브라우저를 만들고 켜고 끄고 지운다. 전이 규칙은 {@link UserBrowser} 가 갖고 이 서비스는 순서를 맡고 브라우저는 {@link BrowserHost} 에 시킨다.
  *
- * <p>상태 저장은 저장소의 짧은 트랜잭션 하나씩이다. proxy 호출과 준비 기다리기는 트랜잭션 밖에서 한다. 같은 줄을 다른 요청이 먼저 바꿨으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
+ * <p>상태 저장은 저장소의 짧은 트랜잭션 하나씩이다. {@link BrowserHost} 를 부르는 일은 트랜잭션 밖에서 한다. 같은 줄을 다른 요청이 먼저 바꿨으면 낙관적 잠금이 걸려 {@code BROWSER_BUSY} 다.
  *
  * <p>동시 수는 {@code STARTING} 과 {@code RUNNING} 을 가족 몫과 평가 몫으로 나눠 센다({@link BrowserShares}). Control Plane 은 한 프로세스이므로 세기와 {@code STARTING} 저장을 JVM 잠금 하나로 묶는다. 잠금 안에서 컨테이너를 기다리지 않는다.
  */
@@ -57,9 +53,7 @@ public class UserBrowserService {
     private static final Duration POLL_INTERVAL = Duration.ofMillis(500);
 
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
-    private final BrowserProfileStore profiles;
-    private final BrowserServiceLink service;
+    private final BrowserHost host;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
     private final BrowserScreens screens;
@@ -68,7 +62,6 @@ public class UserBrowserService {
     private final ApplicationEventPublisher events;
     private final BrowserLoginHold loginHold;
     private final BrowserStartupCookies startupCookies;
-    private final BrowserImageVersions images;
     /** 중계가 다른 전이를 기다리는 동안 쉬는 함수다. 시험이 바꿔 끼워 그 사이에 줄을 바꾼다. */
     Consumer<Duration> sleeper = UserBrowserService::sleep;
 
@@ -103,7 +96,7 @@ public class UserBrowserService {
 
 
     /**
-     * 브라우저를 만든다. 남은 프로필 디렉터리를 비우고 새로 만든 뒤 {@code STOPPED} 로 저장한다.
+     * 브라우저를 만든다. 남은 로그인 상태를 지운 뒤 {@code STOPPED} 로 저장한다. 프로필은 켤 때 만든다.
      *
      * @throws ApiException 이미 있으면 {@code BROWSER_EXISTS}
      */
@@ -113,9 +106,8 @@ public class UserBrowserService {
             throw new ApiException(ErrorCode.BROWSER_EXISTS, "user browser already exists");
         }
         String key = profileKey(userId);
-        // 줄이 없는데 디렉터리가 남아 있으면 지우다 만 프로필이다. 남은 쿠키로 로그인된 채 켜지지 않게 비운다
-        profiles.delete(key);
-        profiles.ensure(key);
+        // 줄이 없는데 프로필이 남아 있으면 지우다 만 것이다. 남은 쿠키로 로그인된 채 켜지지 않게 지운다
+        host.wipe(key);
         try {
             return UserBrowserSnapshot.of(browsers.saveAndFlush(UserBrowser.create(userId, key, clock.instant())));
         } catch (DataIntegrityViolationException ex) {
@@ -214,7 +206,7 @@ public class UserBrowserService {
         UserBrowser browser = browsers.find(browserKey)
             .filter(row -> row.status() == UserBrowserStatus.RUNNING && row.id().equals(endpoint.browserId()))
             .filter(row -> endpoint.browser().equals(row.browserRef()))
-            .filter(row -> runtime.locate(row.browserRef()))
+            .filter(row -> host.locate(row.browserRef()))
             .orElseThrow(() -> new ApiException(ErrorCode.BROWSER_START_FAILED, "browser changed before screen open"));
         touch(browserKey);
         screens.open(browser.id(), browserKey.userId(), card, new Target(browser.browserRef()), sink);
@@ -262,7 +254,7 @@ public class UserBrowserService {
 
 
     private boolean located(UserBrowser browser) {
-        return browser.browserRef() != null && runtime.locate(browser.browserRef());
+        return browser.browserRef() != null && host.locate(browser.browserRef());
     }
 
 
@@ -315,99 +307,71 @@ public class UserBrowserService {
     }
 
 
-    /** 컨테이너를 만들어 서비스 열쇠를 넘기고 켠 뒤 준비를 기다린다. 실패하면 컨테이너를 지우고 {@code FAILED} 로 둔다. */
+    /** 브라우저를 켜고, 아직 {@code STARTING} 인 동안 대기 쿠키를 지운 뒤 열어 준다. 실패하면 켠 브라우저를 버리고 {@code FAILED} 로 둔다. */
     private UserBrowserSnapshot launch(UserBrowser browser) {
-        BrowserRef started = null;
-        String failure = BrowserFailureCode.START_FAILED;
-        try {
-            profiles.ensure(browser.profileKey());
-            removeLeftovers(browser.profileKey());
-            started = runtime.create(browser.profileKey());
-            service.handKey(browser.profileKey(), started);
-            runtime.start(started);
-            Optional<String> notReady = awaitReady(browser, started);
-            if (notReady.isEmpty()) {
-                return UserBrowserSnapshot.of(browser);
-            }
-            failure = notReady.get();
-        } catch (ApiException ex) {
-            if (ex.code() == ErrorCode.BROWSER_BUSY) {
-                // 다른 전이가 이 줄을 먼저 바꿨다. 띄운 컨테이너만 거두고 그 전이의 결과를 둔다
-                removeQuietly(started, browser.profileKey());
-                throw ex;
-            }
-            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
-                // 켜지 못한 까닭이 상한이라 실패로 남기지 않는다. 다른 브라우저가 꺼지면 다시 켤 수 있다
-                removeQuietly(started, browser.profileKey());
-                browser.resetStopped(clock.instant());
-                save(browser);
-                throw ex;
-            }
-            log.warn("user browser start failed id={} code={}", browser.id(), ex.code());
-        } catch (RuntimeException ex) {
-            log.warn("user browser start failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+        Opening opening;
+        try (var ignored = MDC.putCloseable(BrowserHost.LOG_ROW, String.valueOf(browser.id()))) {
+            opening = host.open(browser.profileKey(), properties.current().startTimeout());
         }
-        removeQuietly(started, browser.profileKey());
+        return switch (opening) {
+            case Opening.Opened(BrowserRef opened) -> release(browser, opened);
+            case Opening.NotOpened(Opening.Reason reason) when reason == Opening.Reason.NO_CAPACITY -> throw noCapacity(browser);
+            case Opening.NotOpened(Opening.Reason reason) -> throw startFailed(browser, failureCode(reason));
+        };
+    }
+
+
+    private UserBrowserSnapshot release(UserBrowser browser, BrowserRef opened) {
+        try {
+            return loginHold.exclusive(browser.userId(), () -> {
+                startupCookies.clearPending(browser.userId(), new Target(opened));
+                browser.markRunning(opened, clock.instant());
+                return UserBrowserSnapshot.of(save(browser));
+            });
+        } catch (RuntimeException ex) {
+            // 버리지 못한 브라우저는 상태 맞추기가 프로필 식별자로 찾아 치운다
+            discardQuietly(browser, opened);
+            if (ex instanceof ApiException failure && failure.code() == ErrorCode.BROWSER_BUSY) {
+                // 다른 전이가 이 줄을 먼저 바꿨다. 켠 브라우저만 거두고 그 전이의 결과를 둔다
+                throw ex;
+            }
+            log.warn("user browser start failed id={} error={}", browser.id(), FailureCause.summarize(ex));
+        }
+        throw startFailed(browser, BrowserFailureCode.START_FAILED);
+    }
+
+
+    /** 켜지 못한 까닭이 상한이라 실패로 남기지 않는다. 다른 브라우저가 꺼지면 다시 켤 수 있다. */
+    private ApiException noCapacity(UserBrowser browser) {
+        browser.resetStopped(clock.instant());
+        save(browser);
+        return new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
+    }
+
+
+    private ApiException startFailed(UserBrowser browser, String failure) {
+        log.warn("user browser start failed id={} reason={}", browser.id(), failure);
         browser.markFailed(failure, clock.instant());
         save(browser);
-        throw new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser did not start: " + failure);
+        return new ApiException(ErrorCode.BROWSER_START_FAILED, "user browser did not start: " + failure);
     }
 
 
-    /** 두 Chrome 이 같은 프로필을 쓰지 않도록 남은 컨테이너를 먼저 지운다. 지우지 못하면 켜기를 멈춘다. */
-    private void removeLeftovers(String profileKey) {
-        for (RuntimeContainer container : runtime.list()) {
-            if (profileKey.equals(container.profileKey())) {
-                runtime.remove(container.id());
-            }
-        }
+    private static String failureCode(Opening.Reason reason) {
+        return switch (reason) {
+            case FAILED, NO_CAPACITY -> BrowserFailureCode.START_FAILED;
+            case EXITED -> BrowserFailureCode.START_EXITED;
+            case SERVICE_NOT_READY -> BrowserFailureCode.SERVICE_UNREADY;
+            case TIMED_OUT -> BrowserFailureCode.START_TIMEOUT;
+        };
     }
 
 
-    /**
-     * 서비스가 서명이 확인되고 동작 목록이 맞는 준비 응답을 주면(commit 만 다른 응답도 같다) 아직 {@code STARTING} 인 동안 복원된 탭을 닫고 대기 쿠키를 지운 뒤 열어 준다.
-     * 컨테이너가 끝났으면 다 기다리지 않는다. 시간이 지났을 때 서비스의 마지막 답이 맞지 않거나 닿지 못함이면 {@code service_unready} 다.
-     */
-    private Optional<String> awaitReady(UserBrowser browser, BrowserRef started) {
-        Instant deadline = clock.instant().plus(properties.current().startTimeout());
-        ServiceState last = null;
-        while (true) {
-            boolean located = runtime.locate(started);
-            if (located) {
-                last = service.state(started, BrowserUse.STARTUP, false);
-            }
-            if (located && last == ServiceState.STALE) {
-                // 새로 켠 브라우저가 이미 다른 commit 을 알린다. 지금 태그의 이미지가 그렇다. 켜기는 막지 않고 운영 배포 검사가 알아채게 둔다
-                log.warn("user browser started with unexpected image commit id={}", browser.id());
-                images.startedStale(started);
-            }
-            if (located && (last == ServiceState.READY || last == ServiceState.STALE)) {
-                service.trim(browser.id(), started);
-                // 끝내 붙지 않아도 켜기를 실패로 두지 않는다. 원격 화면은 서비스가 붙지 않아도 보인다
-                if (!service.awaitAttached(started, () -> Duration.between(clock.instant(), deadline), POLL_INTERVAL, sleeper)) {
-                    log.warn("user browser service did not attach during start id={}", browser.id());
-                }
-                service.dropKey(browser.profileKey());
-                return loginHold.exclusive(browser.userId(), () -> {
-                    startupCookies.clearPending(browser.userId(), new Target(started));
-                    browser.markRunning(started, clock.instant());
-                    save(browser);
-                    return Optional.empty();
-                });
-            }
-            if (!located) {
-                // 끝난 컨테이너는 망 주소가 비어 있다. 종료 코드만 남기고 Chrome 의 출력은 남기지 않는다
-                OptionalInt exit = runtime.exitCode(started);
-                if (exit.isPresent()) {
-                    log.warn("user browser container exited during start id={} exitCode={}", browser.id(), exit.getAsInt());
-                    return Optional.of(BrowserFailureCode.START_EXITED);
-                }
-            }
-            Duration left = Duration.between(clock.instant(), deadline);
-            if (left.isNegative() || left.isZero()) {
-                return Optional.of(last == ServiceState.MISMATCH || last == ServiceState.UNREACHABLE ? BrowserFailureCode.SERVICE_UNREADY : BrowserFailureCode.START_TIMEOUT);
-            }
-            sleep(left.compareTo(POLL_INTERVAL) < 0 ? left : POLL_INTERVAL);
+    private void discardQuietly(UserBrowser browser, BrowserRef opened) {
+        try {
+            host.discard(opened);
+        } catch (RuntimeException ex) {
+            log.warn("user browser cleanup failed id={} error={}", browser.id(), FailureCause.summarize(ex));
         }
     }
 
@@ -424,13 +388,11 @@ public class UserBrowserService {
             return save(browser);
         });
         try {
-            if (stopping.browserRef() != null) {
-                runtime.stop(stopping.browserRef());
-                runtime.remove(stopping.browserRef());
+            try (var ignored = MDC.putCloseable(BrowserHost.LOG_ROW, String.valueOf(stopping.id()))) {
+                host.close(stopping.profileKey(), stopping.browserRef());
             }
-            service.dropKey(stopping.profileKey());
         } catch (RuntimeException ex) {
-            log.warn("user browser stop failed id={} error={}", stopping.id(), ex.getClass().getSimpleName());
+            log.warn("user browser stop failed id={} error={}", stopping.id(), FailureCause.summarize(ex));
             stopping.markFailed(BrowserFailureCode.STOP_FAILED, clock.instant());
             save(stopping);
             throw new ApiException(ErrorCode.BROWSER_STOP_FAILED, "user browser did not stop", ex);
@@ -473,42 +435,28 @@ public class UserBrowserService {
         } catch (OptimisticLockingFailureException ex) {
             throw new ApiException(ErrorCode.BROWSER_BUSY, "user browser changed concurrently", ex);
         }
-        profiles.delete(stopped.profileKey());
+        host.wipe(stopped.profileKey());
     }
 
 
     /**
      * 끄다 실패한 줄에 컨테이너가 남아 있으면 켜기 전에 지운다. {@code beginStart} 가 번호를 지우면 그 컨테이너를 다시 찾지 못한다.
      *
-     * <p>proxy 가 그 컨테이너를 모르면 지운 것으로 본다. 지우지 못하면 번호를 남긴 채 거절한다.
+     * <p>이미 없으면 지운 것으로 본다. 지우지 못하면 번호를 남긴 채 거절한다.
      */
     private void clearFailedContainer(UserBrowser browser) {
         if (browser.status() != UserBrowserStatus.FAILED || browser.browserRef() == null) {
             return;
         }
         try {
-            runtime.remove(browser.browserRef());
+            host.discard(browser.browserRef());
         } catch (RuntimeException ex) {
-            log.warn("user browser leftover removal failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+            log.warn("user browser leftover removal failed id={} error={}", browser.id(), FailureCause.summarize(ex));
             throw new ApiException(ErrorCode.BROWSER_STOP_FAILED, "user browser leftover container not removed", ex);
         }
         // 번호를 비워야 동시 수를 셀 때 이미 지운 자기 컨테이너가 들지 않는다
         browser.clearLeftoverContainer(clock.instant());
         save(browser);
-    }
-
-
-    /** 켜다 만 컨테이너와 넘긴 열쇠 파일을 지운다. 남은 컨테이너는 상태 맞추기가 라벨로 찾아 지운다. */
-    private void removeQuietly(BrowserRef started, String profileKey) {
-        if (started == null) {
-            return;
-        }
-        try {
-            runtime.remove(started);
-        } catch (RuntimeException ex) {
-            log.warn("user browser container cleanup failed error={}", ex.getClass().getSimpleName());
-        }
-        service.dropKey(profileKey);
     }
 
 
