@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
@@ -73,6 +75,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
@@ -92,13 +95,19 @@ public final class TestToolCatalogs {
 
 
     public static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
+        return catalog(registry(properties));
+    }
+
+
+    /** 준 등록부의 도구와 아직 옮기지 않은 도구를 모은 목록이다. */
+    public static McpToolCatalog catalog(McpToolRegistry registry) {
         var resources = new McpBrowserTabDefinitions();
         return new McpToolCatalog(
             new McpApprovalResumeTool(mock(ApprovalResumes.class), mock(BrowserToolAccess.class), mock(AnsweredStuckCards.class)),
             new McpServiceConnectTool(null, null, null, null, null, null, null, new McpBrowserRetries(), resources, null), new McpBrowserTurnWaitTool(null, null, null),
             new McpBrowserLoginNeededTool(null, null, null, null, null, null, null, null, resources, null, null),
             new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null, null, null, new ServiceTimeProperties("Asia/Seoul")),
-            registry(properties), resources);
+            registry, resources);
     }
 
 
@@ -109,6 +118,18 @@ public final class TestToolCatalogs {
      */
     public static McpToolRegistry registry(Object... stubs) {
         return registry(LiveProperties.fixed(DelegationProperties.class, SETTINGS), stubs);
+    }
+
+
+    /** 그 도구의 지금 정의다. 비서가 받는 목록에 없으면 실패한다. */
+    public static McpToolDefinition definition(McpToolRegistry registry, McpToolName name) {
+        return registry.definitions().stream().filter(tool -> tool.name() == name).findFirst().orElseThrow();
+    }
+
+
+    /** 준 자리에서 지시문을 읽는 등록부다. 도구와 {@code stubs} 는 {@link #registry(Object...)} 와 같다. */
+    public static McpToolRegistry registryReading(InstructionSets sets, Object... stubs) {
+        return started(sets, stubbed(LiveProperties.fixed(DelegationProperties.class, SETTINGS), stubs));
     }
 
 
@@ -139,16 +160,26 @@ public final class TestToolCatalogs {
 
 
     private static McpToolRegistry registry(LiveProperties<DelegationProperties> properties, Object... stubs) {
+        return registryOf(stubbed(properties, stubs));
+    }
+
+
+    private static Object[] stubbed(LiveProperties<DelegationProperties> properties, Object... stubs) {
         List<Object> tools = tools(properties);
         for (Object stub : stubs) {
             tools.replaceAll(tool -> !tool.getClass().isInstance(stub) ? tool : tool instanceof McpTool<?> real ? new Stubbed<>(real, stub) : stub);
         }
-        return registryOf(tools.toArray());
+        return tools.toArray();
     }
 
 
     /** 준 도구만으로 시작을 마친 등록부다. */
     public static McpToolRegistry registryOf(Object... tools) {
+        return started(InstructionTestSupport.sets(), tools);
+    }
+
+
+    private static McpToolRegistry started(InstructionSets sets, Object... tools) {
         List<McpTool<?>> implemented = new ArrayList<>();
         var beans = new StaticListableBeanFactory();
         for (int i = 0; i < tools.length; i++) {
@@ -158,7 +189,7 @@ public final class TestToolCatalogs {
                 beans.addBean("tool" + i, tools[i]);
             }
         }
-        var registry = new McpToolRegistry(implemented, beans);
+        var registry = new McpToolRegistry(implemented, beans, sets);
         registry.afterSingletonsInstantiated();
         return registry;
     }

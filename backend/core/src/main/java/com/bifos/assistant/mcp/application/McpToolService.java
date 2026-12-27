@@ -177,11 +177,6 @@ public class McpToolService {
     }
 
 
-    public static Map<String, Object> recheckFailure(RunRetryBudget budget, McpCaller caller, String tool, String code, String message, String next) {
-        return retryFailure(budget, caller, tool, Map.of("code", code), "state_changed", message, next);
-    }
-
-
     private static Map<String, Object> retryFailure(RunRetryBudget budget, McpCaller caller, String key, Map<String, String> fields, String reason, String message, String next) {
         boolean retry = budget.take(caller.executionId(), key + "/" + reason);
         return retryResult(fields, retry, reason, message, retry ? ToolFailureText.alternative(message, next) : ToolFailureText.askUser(message));

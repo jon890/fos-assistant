@@ -62,7 +62,7 @@ export const ASK_GUIDE_HEADER = "# 사용자에게 물을 때";
 export const ASK_GUIDE_LAST_LINE = "- 왜 묻는지는";
 
 /**
- * 사람이 보낸 대화 turn 의 지시 끝(오늘 날짜 줄 앞)에 붙는 단계가 붙은 부탁의 안내 첫 줄이다. `TaskStepsGuide.GUIDE` 와 같아야 한다.
+ * 사람이 보낸 대화 turn 의 지시 끝(오늘 날짜 줄 앞)에 붙는 단계가 붙은 부탁의 안내 첫 줄이다. `InstructionCatalog.TASK_STEPS` 의 제목과 같아야 한다.
  * 되돌리는 답에 섞이지 않게 뺀다. 안내가 붙었는지는 `lastSubmittedInstructions()` 로 따로 본다.
  */
 export const TASK_STEPS_GUIDE_HEADER = "# 단계가 붙은 부탁";
@@ -232,7 +232,7 @@ export const DEFAULT_PROACTIVE_TOOLS = ["web_search", "web_extract"];
 /** 묻는 카드를 그리는지 보는 검사가 보내는 글이다. 이 글에는 답 끝에 `<ask>` 를 둔 답을 준다. */
 export const ASK_CARD_PROBE = "묻는 카드 검사";
 
-/** 질문 하나, 하나 고르기, 모든 선택지에 이모지가 있어 이모지 타일 빠른 답 카드가 되는 답을 받는 글이다. 둘째 선택지가 추천이다. */
+/** 질문 하나, 하나 고르기, 모든 선택지에 이모지가 있어 이모지 붙은 칩 빠른 답 카드가 되는 답을 받는 글이다. 둘째 선택지가 추천이다. */
 export const ASK_QUICK_PROBE = "빠른 답 카드 검사";
 
 /** 여러 개 고르기 질문 하나, 이모지 일부라 알약 칩 카드가 되는 답을 받는 글이다. */
@@ -541,7 +541,7 @@ export function withoutTaskStepsGuide(instructions: string): string {
   const last = instructions.indexOf(TASK_STEPS_GUIDE_LAST_LINE, start);
   if (last < 0) {
     throw new Error(
-      `단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. TaskStepsGuide.GUIDE 와 맞춘다`,
+      `단계 안내의 끝 줄 "${TASK_STEPS_GUIDE_LAST_LINE}" 을 찾지 못했다. instructions/changes/task-steps 의 글과 맞춘다`,
     );
   }
   const lineEnd = instructions.indexOf("\n", last);
@@ -750,12 +750,12 @@ export function withoutTurnDate(instructions: string): string {
 }
 
 /**
- * 대화 turn 의 지시문 끝에 붙는 맡길 수 있는 에이전트 구역의 제목이다. `DelegationTargetsInstructions.HEADER` 와 같아야 한다.
+ * 대화 turn 의 지시문 끝에 붙는 맡길 수 있는 에이전트 구역의 제목이다. `InstructionCatalog.DELEGATION_TARGETS` 의 제목과 같아야 한다.
  * 구역은 제목, 빈 줄, 규칙 단락, 빈 줄, `- [` 로 시작하는 목록 줄과 잘렸을 때의 안내 줄이다.
  */
 export const DELEGATION_TARGETS_HEADER = "# 맡길 수 있는 에이전트";
 
-/** 잘렸을 때 구역 끝에 붙는 안내 줄이다. `DelegationTargetsInstructions.TRUNCATED` 와 같아야 한다. */
+/** 잘렸을 때 구역 끝에 붙는 안내 줄이다. 지시문 `delegation-targets` 의 `truncated` 와 같아야 한다. */
 export const DELEGATION_TARGETS_TRUNCATED =
   "목록에 없는 에이전트는 agent_list 로 본다.";
 

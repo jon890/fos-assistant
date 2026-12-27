@@ -1,6 +1,7 @@
 package com.bifos.assistant.context.application.dto;
 
 import com.bifos.assistant.context.domain.ContextFreshness;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.application.dto.ContextSourceRef;
 import java.util.List;
@@ -19,10 +20,10 @@ import java.util.stream.Stream;
  * {@code chars} 는 이 실행에 넣은 문맥의 양이라 지침과 이 글을 함께 센다. 지문은 지침만 센다.
  *
  * @param turnMemory 이번 입력 앞에 붙일 기억 글. 없으면 null 이다
- * @param instructionSetRef 공통 지침을 만든 지시문의 판. 공통 지침을 붙이기 전이면 null 이다
+ * @param instructionSet 공통 지침을 만든 지시문 한 벌. 이 실행의 나머지 글도 이 한 벌로 만든다. 공통 지침을 붙이기 전이면 null 이다
  */
 public record AssembledContext(
-    String instructions, long chars, List<Long> omittedMemoryIds, ContextBundle bundle, String turnMemory, String instructionSetRef) {
+    String instructions, long chars, List<Long> omittedMemoryIds, ContextBundle bundle, String turnMemory, InstructionSet instructionSet) {
 
 
     /** 실행 기록에서 지시문의 판을 적은 줄의 출처 이름이다. */
@@ -66,13 +67,13 @@ public record AssembledContext(
     /** 지침만 바꾼 문맥이다. 빠진 항목, 묶음, 입력 앞의 기억 글은 그대로 둔다. 길이는 새 지침과 입력 앞 기억 글을 합친 길이다. */
     public AssembledContext withInstructions(String replaced) {
         long length = (replaced == null ? 0 : replaced.length()) + (turnMemory == null ? 0 : turnMemory.length());
-        return new AssembledContext(replaced, length, omittedMemoryIds, bundle, turnMemory, instructionSetRef);
+        return new AssembledContext(replaced, length, omittedMemoryIds, bundle, turnMemory, instructionSet);
     }
 
 
-    /** 공통 지침을 만든 지시문의 판을 적은 문맥이다. */
-    public AssembledContext withInstructionSet(String ref) {
-        return new AssembledContext(instructions, chars, omittedMemoryIds, bundle, turnMemory, ref);
+    /** 공통 지침을 만든 지시문 한 벌을 든 문맥이다. */
+    public AssembledContext withInstructionSet(InstructionSet set) {
+        return new AssembledContext(instructions, chars, omittedMemoryIds, bundle, turnMemory, set);
     }
 
 
@@ -88,8 +89,8 @@ public record AssembledContext(
     /** 묶음에 넣은 순서 그대로 옮긴, 실행 기록에 남길 참조다. 공통 지침을 붙였으면 끝에 그 지시문의 판 한 줄을 더한다. 대화 turn 과 {@code orchestration} 의 실행이 함께 쓴다. */
     public List<ContextSourceRef> sourceRefs() {
         Stream<ContextSourceRef> items = bundle.items().stream().map(ContextItem::sourceRef);
-        Stream<ContextSourceRef> edition = Stream.ofNullable(instructionSetRef)
-            .map(ref -> new ContextSourceRef(INSTRUCTION_SET, ref, ContextBodyMode.INLINE.name(), ContextFreshness.FRESH.name()));
+        Stream<ContextSourceRef> edition = Stream.ofNullable(instructionSet)
+            .map(set -> new ContextSourceRef(INSTRUCTION_SET, set.sourceRef(), ContextBodyMode.INLINE.name(), ContextFreshness.FRESH.name()));
         return Stream.concat(items, edition).toList();
     }
 

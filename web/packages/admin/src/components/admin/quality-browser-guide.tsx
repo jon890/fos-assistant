@@ -72,7 +72,7 @@ export function QualityBrowserGuide() {
         <p className="text-sm text-muted-foreground">
           화면 도구를 쓴 실행 가운데 첫 화면 도구를 쓰기 전에 브라우저 공통
           요령을 읽은 비율이에요. 같은 대화의 앞 답에서 읽었어도 읽은 것으로
-          세요. 모든 그룹을 합쳤고, 평가 사용자의 실행은 빼요.
+          세요. 모든 사용자를 합쳤고, 평가 사용자의 실행은 빼요.
         </p>
       </div>
       {failed ? (

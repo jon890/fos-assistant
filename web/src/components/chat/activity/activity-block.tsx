@@ -181,7 +181,7 @@ export function ActivityBlock(props: Props) {
       className={cn(
         "min-w-0 text-foreground-soft",
         // 도는 동안은 상자 없이 청록 알약 한 줄이고, 끝나면 접힌 상자 줄이다(warm-companion 스펙 REQ10).
-        !running && "rounded-lg border border-border bg-card",
+        !running && "flow-card rounded-lg border border-border bg-card",
       )}
     >
       {/* 캐릭터 줄은 끝난 뒤에도 남겨 단추가 새로 만들어지지 않게 한다(rule-61). 캐릭터만 도는 동안 그린다. */}
@@ -198,7 +198,9 @@ export function ActivityBlock(props: Props) {
           }
           className={cn(
             "flex min-h-11 w-full min-w-0 flex-1 items-center gap-2 px-3 text-left text-sm font-medium",
-            running && "rounded-full bg-pill px-4 text-pill-foreground",
+            running
+              ? "rounded-full bg-pill px-4 text-pill-foreground"
+              : "in-data-[request-box]:px-0",
           )}
         >
           <span className="sr-only">작업 과정: </span>
@@ -240,9 +242,9 @@ export function ActivityBlock(props: Props) {
         <div aria-hidden={!expanded} inert={!expanded}>
           <div
             className={cn(
-              "min-w-0 px-3 py-2",
+              "min-w-0 px-3 py-2 in-data-[request-box]:px-0",
               running
-                ? "mt-2 rounded-lg border border-border bg-card"
+                ? "flow-card mt-2 rounded-lg border border-border bg-card"
                 : "border-t border-border",
             )}
           >

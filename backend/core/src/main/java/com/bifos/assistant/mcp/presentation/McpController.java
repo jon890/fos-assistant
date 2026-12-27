@@ -110,7 +110,7 @@ public class McpController {
 
 
     private ToolHandler handlerFor(McpToolName name) {
-        if (registry.find(name).isPresent()) {
+        if (registry.rulesOf(name).isPresent()) {
             return (caller, id, args) -> registered(name, caller, id, args);
         }
         ToolHandler handler = handlers.get(name);

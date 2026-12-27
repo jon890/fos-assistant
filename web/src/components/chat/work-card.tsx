@@ -71,7 +71,7 @@ export function WorkCardView({
       data-work-card="true"
       data-flow-todo={active ? "true" : undefined}
       className={cn(
-        "mt-2 rounded-lg border border-border text-sm",
+        "flow-card mt-2 rounded-lg border border-border text-sm",
         // 접히는 높이와 함께 여백도 움직여 카드가 한 번에 줄어든다.
         "transition-[padding] duration-slow ease-out",
         rowsShown ? "bg-card p-3" : "px-3 py-2",

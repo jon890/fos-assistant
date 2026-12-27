@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import com.bifos.assistant.usage.execution.domain.InternalHosts;
 import com.bifos.assistant.usage.execution.domain.type.EventObservation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -19,7 +20,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,7 +32,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class SourceReadSummaries {
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Pattern IPV4 = Pattern.compile("(?:\\d{1,3}\\.){3}\\d{1,3}");
     private final AgentExecutionRepository executions;
     private final ExecutionEventRepository events;
 
@@ -299,13 +298,7 @@ public class SourceReadSummaries {
             if (host.endsWith(".")) {
                 host = host.substring(0, host.length() - 1);
             }
-            if (!host.contains(".")
-                || host.equals("localhost")
-                || host.endsWith(".localhost")
-                || host.endsWith(".local")
-                || host.endsWith(".internal")
-                || IPV4.matcher(host).matches()
-                || host.contains(":")) {
+            if (InternalHosts.contains(host)) {
                 return null;
             }
             String port = uri.getPort() < 0 ? "" : ":" + uri.getPort();

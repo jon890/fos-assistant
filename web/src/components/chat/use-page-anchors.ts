@@ -17,6 +17,7 @@ import {
   CARD_MOVED_EVENT,
   CARD_PLACED_EVENT,
 } from "./card-dock";
+import { CARD_SHOWN_EVENT, holdCard } from "./card-hold";
 
 type Options = {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -25,8 +26,14 @@ type Options = {
   loading: boolean;
   sending: boolean;
   streamedAnswer: boolean;
-  /** 끝부분 신호다. 이것이 바뀔 때만 맨 아래를 따라가거나 「새 메시지」 단추를 켠다 */
+  /** 메시지의 끝부분 신호다. 바뀌면 맨 아래를 따라가거나 「새 메시지」 단추를 켠다 */
   tailVersion: string;
+  /** 맡긴 일 밖의 카드 신호다. 확인할 카드가 새로 오면 「새 메시지」 를 켠다. 맡긴 일 목록과 함께 바뀌면 카드의 자리만 바뀐 것이라 켜지 않는다 */
+  cardsVersion?: string;
+  /** 맡긴 일 목록 신호다. 맨 아래를 따라가는 중이면 다시 맞추고 「새 메시지」 는 켜지 않는다. 화면 밖의 일은 진행 띠가 알린다 */
+  tasksVersion?: string;
+  /** 맡긴 일 응답에 함께 온 확인할 것의 열쇠를 쉼표로 이은 값이다. 앞에 없던 열쇠가 생기면 맡긴 일 목록과 함께 바뀌어도 「새 메시지」 를 켠다 */
+  waitingVersion?: string;
   /**
    * 대화 흐름의 카드 자리 신호다. 사람 차례가 된 일 카드를 옮기면 바뀐다. 메시지가 그대로여도 원래 자리가 한 줄로 줄어 위쪽 높이가 바뀌므로
    * 읽던 위치를 다시 맞추고, 펼쳐지며 나타나는 동안의 높이 변화도 따라간다(work-in-view design "실패와 일관성")
@@ -78,6 +85,12 @@ function movedUpFar(element: HTMLElement, lastTop: number): boolean {
   );
 }
 
+/** 쉼표로 이은 열쇠에 앞에 없던 것이 생겼는가. */
+function hasNewKey(before: string, now: string): boolean {
+  const known = new Set(before.split(","));
+  return now !== "" && now.split(",").some((key) => !known.has(key));
+}
+
 /** 감시 요소의 `data-page-edge` 값을 커서로 읽는다. */
 function cursorOf(value: string | undefined): EdgeCursor | null {
   const match = /^(before|after):(\d+)$/.exec(value ?? "");
@@ -102,6 +115,9 @@ export function usePageAnchors({
   sending,
   streamedAnswer,
   tailVersion,
+  cardsVersion = "",
+  tasksVersion = "",
+  waitingVersion = "",
   placeVersion = "",
   turns,
   paging,
@@ -157,16 +173,36 @@ export function usePageAnchors({
   useLayoutEffect(() => {
     shouldFollow.current = true;
   }, [conversationId]);
+  /** 바로 앞에 그린 신호다. 처음 읽는 동안에는 없다 */
+  const drawn = useRef<{
+    tail: string;
+    cards: string;
+    tasks: string;
+    waiting: string;
+  }>(null);
   useLayoutEffect(() => {
     const element = scrollRef.current;
+    const before = drawn.current;
+    drawn.current = loading
+      ? null
+      : {
+          tail: tailVersion,
+          cards: cardsVersion,
+          tasks: tasksVersion,
+          waiting: waitingVersion,
+        };
     if (!element || loading) return;
     if (shouldFollow.current) {
       element.scrollTop = element.scrollHeight;
       setHasNewMessage(false);
-    } else {
+    } else if (
+      before?.tail !== tailVersion ||
+      (before.cards !== cardsVersion && before.tasks === tasksVersion) ||
+      hasNewKey(before.waiting, waitingVersion)
+    ) {
       setHasNewMessage(true);
     }
-  }, [tailVersion, loading]);
+  }, [tailVersion, cardsVersion, tasksVersion, waitingVersion, loading]);
   /** 맨 아래를 따라가는 중이면 맨 아래에, 아니면 읽던 메시지를 적어 둔 자리에 둔다. */
   const keepPlace = () => {
     const element = scrollRef.current;
@@ -210,10 +246,19 @@ export function usePageAnchors({
     const focused = (event: Event) => show(event, "center");
     // 알림이나 새 카드로 간 카드가 첫 자리를 찾아 옮겨졌다.
     const moved = (event: Event) => show(event, "nearest");
+    // 알림이나 새 카드로 화면이 간 카드다. 뒤늦게 길어지거나 입력창이 높아져 가려지면 `moved` 로 다시 맞춘다.
+    let drop = () => {};
+    const shown = ({ target }: Event) => {
+      drop();
+      if (target instanceof HTMLElement) drop = holdCard(target, element);
+    };
+    element.addEventListener(CARD_SHOWN_EVENT, shown);
     element.addEventListener(CARD_PLACED_EVENT, placed);
     element.addEventListener(CARD_FOCUS_EVENT, focused);
     element.addEventListener(CARD_MOVED_EVENT, moved);
     return () => {
+      drop();
+      element.removeEventListener(CARD_SHOWN_EVENT, shown);
       element.removeEventListener(CARD_PLACED_EVENT, placed);
       element.removeEventListener(CARD_FOCUS_EVENT, focused);
       element.removeEventListener(CARD_MOVED_EVENT, moved);
