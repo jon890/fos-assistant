@@ -12,9 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
+import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.connector.action.application.HandoffLoginDisplays;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;

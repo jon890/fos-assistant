@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.infra;
+package com.bifos.assistant.browser.infra.repository;
 
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;

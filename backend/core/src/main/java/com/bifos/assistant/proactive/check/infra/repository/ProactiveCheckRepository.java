@@ -1,4 +1,4 @@
-package com.bifos.assistant.proactive.check.infra;
+package com.bifos.assistant.proactive.check.infra.repository;
 
 import java.util.Collection;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
