@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
+import com.bifos.assistant.chat.artifact.application.support.ArtifactMakers;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.VaultLabel;
@@ -78,6 +79,9 @@ class ArtifactVaultFileTypeTest {
 
     @Autowired
     ArtifactVaultTitles titles;
+
+    @Autowired
+    ArtifactMakers makers;
 
     @Autowired
     ArtifactVaultMeta metas;
@@ -216,11 +220,11 @@ class ArtifactVaultFileTypeTest {
         ArtifactVaultService small = service(new ArtifactVaultProperties(5_368_709_120L, 4096L, 104_857_600L, 1_000, Duration.ofSeconds(60)));
 
         ArtifactKept atLimit = small.keep(
-            dad.id(), conversation.id(), VaultOrigin.PUT_WORKSPACE, "limit.xlsx", zip(4096), null, null, null);
+            dad.id(), conversation.id(), null, VaultOrigin.PUT_WORKSPACE, "limit.xlsx", zip(4096), null, null, null);
 
         assertThat(vault.read(dad.id(), atLimit.item().id()).body()).hasSize(4096);
         assertRejected(
-            () -> small.keep(dad.id(), conversation.id(), VaultOrigin.PUT_WORKSPACE, "over.xlsx", zip(4097), null, null, null),
+            () -> small.keep(dad.id(), conversation.id(), null, VaultOrigin.PUT_WORKSPACE, "over.xlsx", zip(4097), null, null, null),
             "this file is larger than the vault limit");
     }
 
@@ -259,10 +263,10 @@ class ArtifactVaultFileTypeTest {
     void rejectsOnlyNewFileOverQuota() {
         ArtifactVaultService small = service(new ArtifactVaultProperties(100L, 26_214_400L, 104_857_600L, 1_000, Duration.ofSeconds(60)));
         ArtifactKept first = small.keep(
-            dad.id(), conversation.id(), VaultOrigin.PUT_WORKSPACE, "a.csv", "a".repeat(60).getBytes(), null, null, null);
+            dad.id(), conversation.id(), null, VaultOrigin.PUT_WORKSPACE, "a.csv", "a".repeat(60).getBytes(), null, null, null);
 
         assertThatThrownBy(() -> small.keep(
-            dad.id(), conversation.id(), VaultOrigin.PUT_WORKSPACE, "b.csv", "b".repeat(60).getBytes(), null, null, null))
+            dad.id(), conversation.id(), null, VaultOrigin.PUT_WORKSPACE, "b.csv", "b".repeat(60).getBytes(), null, null, null))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ARTIFACT_VAULT_FULL));
 
         assertThat(small.read(dad.id(), first.item().id()).body()).hasSize(60);
@@ -294,25 +298,25 @@ class ArtifactVaultFileTypeTest {
         SealedText sealed = metas
             .seal(dad.id(), conversation.id(), "report/index.html", VaultLabel.of("주간 보고서", "이번 주 요약").orElseThrow())
             .orElseThrow();
-        rows.save(ChatArtifact.titled(conversation.id(), "report/index.html", 10, sealed.content(), sealed.keyId()));
+        rows.save(ChatArtifact.written(conversation.id(), "report/index.html", 10, sealed.content(), sealed.keyId()));
 
         ArtifactVaultItem vaulted = vault.vault(dad.id(), conversation.id(), "report/index.html");
 
         assertThat(vaulted.title()).isEqualTo("주간 보고서");
         assertThat(vaulted.description()).isEqualTo("이번 주 요약");
         vault.delete(dad.id(), vaulted.id());
-        ArtifactKept put = vault.keepBundle(dad.id(), conversation.id(), "report/index.html", "넣을 때 준 제목", null, null);
+        ArtifactKept put = vault.keepBundle(dad.id(), conversation.id(), null, "report/index.html", "넣을 때 준 제목", null, null);
         assertThat(put.item().title()).isEqualTo("넣을 때 준 제목");
     }
 
 
     private ArtifactKept keep(VaultOrigin origin, String path, byte[] bytes, String title, String description) {
-        return vault.keep(dad.id(), conversation.id(), origin, path, bytes, title, description, null);
+        return vault.keep(dad.id(), conversation.id(), null, origin, path, bytes, title, description, null);
     }
 
 
     private ArtifactVaultService service(ArtifactVaultProperties limits) {
-        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, limits, transactions, Clock.systemUTC());
+        return new ArtifactVaultService(reader, rows, writer, bodies, titles, metas, makers, limits, transactions, Clock.systemUTC());
     }
 
 

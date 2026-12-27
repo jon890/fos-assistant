@@ -54,12 +54,13 @@ public class ArtifactVaultController {
 
 
     /**
-     * 「내 파일」 목록 한 쪽이다(스펙 workspace REQ10~REQ13, REQ17). 대화로 거를 때 그 대화가 내 것이 아니거나 지웠으면 없는 대화와 같은
+     * 「내 파일」 목록 한 쪽이다(스펙 workspace REQ10~REQ13, REQ17, REQ29). 대화로 거를 때 그 대화가 내 것이 아니거나 지웠으면 없는 대화와 같은
      * 응답이다.
      *
      * @param kind {@code IMAGE}, {@code FILE}, {@code DOCUMENT}, {@code TABLE}. 비면 전체다
      * @param q 찾을 낱말. 제목, 설명, 파일 경로, 대화 제목에서 찾는다
      * @param conversation 이 대화에서 나온 파일만 본다
+     * @param agent 이 에이전트가 만든 파일만 본다. 응답의 {@code agents} 에 있는 {@code key} 다
      * @param before 앞 쪽의 {@code nextCursor}
      * @param limit 한 쪽의 줄 수
      */
@@ -68,11 +69,12 @@ public class ArtifactVaultController {
         @RequestParam(required = false) String kind,
         @RequestParam(required = false) String q,
         @RequestParam(required = false) UUID conversation,
+        @RequestParam(required = false) String agent,
         @RequestParam(required = false) Long before,
         @RequestParam(required = false) Integer limit) {
         CurrentUser user = currentUser.require();
         Long conversationId = conversation == null ? null : access.requireOwnId(user, conversation);
-        ArtifactVaultQuery query = VaultListView.query(kind, q, conversationId, before, limit);
+        ArtifactVaultQuery query = VaultListView.query(kind, q, conversationId, agent, before, limit);
         return VaultListView.of(finder.page(user.id(), query));
     }
 
