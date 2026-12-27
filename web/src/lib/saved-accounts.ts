@@ -1,7 +1,7 @@
 import type { ContractData } from "@/lib/control-plane-contract";
 
 /**
- * 「내 프로필」 의 저장한 계좌 카드다. 계약은 `contracts/control-plane/platform.yaml` 의 `/api/v1/me/accounts` 가 갖는다. 목록에는 번호의 뒤 네 자리만
+ * 「내 프로필」 의 저장한 계좌 카드다. 계약은 `contracts/control-plane/platform/bank-account.yaml` 의 `/api/v1/me/accounts` 가 갖는다. 목록에는 번호의 뒤 네 자리만
  * 오고, 번호 전체는 {@link revealAccountNumber} 로만 받는다.
  */
 export type SavedAccounts = ContractData<"/api/v1/me/accounts", "get">;
@@ -76,6 +76,11 @@ export function accountInput(
   return input;
 }
 
+/** 이미 저장한 계좌에 번호만 넣는 양식에서 보낼 칸이다. */
+export function numberInput(form: FormData): Record<string, string> {
+  return { number: String(form.get("number") ?? "").trim() };
+}
+
 const PATH = "/api/me/accounts";
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -113,6 +118,9 @@ export function revealAccountNumber(
     signal,
   });
 }
+
+/** 설정의 「저장한 계좌」 카드로 가는 주소다. */
+export const SAVED_ACCOUNTS_PATH = "/settings/profile#saved-accounts-heading";
 
 /** 번호 응답을 읽는다. 받은 쪽은 화면의 글자로만 옮기고 다른 곳에 두지 않는다. */
 export async function readAccountNumber(response: Response): Promise<string> {

@@ -14,7 +14,7 @@ import com.bifos.assistant.user.application.PersonAccessService;
 import com.bifos.assistant.user.application.SignInPolicy;
 import com.bifos.assistant.user.application.dto.PersonAccess;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;

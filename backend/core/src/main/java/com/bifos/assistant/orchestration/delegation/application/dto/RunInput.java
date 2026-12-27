@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.delegation.application.dto;
 
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 
 /**
  * 맡긴 실행 하나의 입력이다. 서버가 붙인 안내는 모델에게만 보이고, 관련 기억을 고르는 질문({@link #task})에는 들어가지 않는다. 안내가 섞이면 질문의 낱말이 늘어 짧은
@@ -10,12 +11,14 @@ import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
  * @param text 모델에 보내는 글. 안내를 붙이지 않았으면 {@code stored} 와 같다
  * @param task 관련 기억을 고르는 글. 원문 파일 안내를 뗀 맡긴 글이고, 스킬을 부르는 머리 글이 붙은 입력이면 사용자의 지시만이다
  * @param picked 비서가 맡기며 고른 모델 단계. 고르지 않았으면 null 이고 부모를 따른다
+ * @param followed 이 실행이 이어 하는 앞 실행. 그 실행의 AI 계정으로 돈다. 새로 맡긴 일이면 null 이다
+ * @param accepted 사람이 시킨 일을 받을 때 정한 AI 계정. {@code followed} 보다 먼저 본다. 없으면 null 이다
  */
-public record RunInput(String stored, String text, String task, PickedModel picked) {
+public record RunInput(String stored, String text, String task, PickedModel picked, Long followed, AcceptedAccount accepted) {
 
     /** 맡긴 글에서 원문 파일 안내만 떼어 관련 기억을 고르는 입력이다. */
     public RunInput(String stored, String text) {
-        this(stored, text, SentTextHandover.withoutNotice(stored), null);
+        this(stored, text, SentTextHandover.withoutNotice(stored), null, null, null);
     }
 
 
@@ -33,18 +36,30 @@ public record RunInput(String stored, String text, String task, PickedModel pick
 
     /** 관련 기억을 이 지시로만 고른다. 지시가 비었으면 그대로 둔다. */
     public RunInput askedAs(String instruction) {
-        return instruction.isBlank() ? this : new RunInput(stored, text, instruction, picked);
+        return instruction.isBlank() ? this : new RunInput(stored, text, instruction, picked, followed, accepted);
     }
 
 
     /** 모델에 보내는 글 앞에만 덧붙인다. */
     public RunInput prefixed(String prefix) {
-        return new RunInput(stored, prefix + text, task, picked);
+        return new RunInput(stored, prefix + text, task, picked, followed, accepted);
     }
 
 
     /** 고른 단계로 돈다. null 이면 부모를 따른다. */
     public RunInput on(PickedModel model) {
-        return new RunInput(stored, text, task, model);
+        return new RunInput(stored, text, task, model, followed, accepted);
+    }
+
+
+    /** 앞 실행을 이어 하는 입력이다. null 이면 새로 맡긴 일이다. */
+    public RunInput following(Long executionId) {
+        return new RunInput(stored, text, task, picked, executionId, accepted);
+    }
+
+
+    /** 받을 때 정한 계정으로 도는 입력이다. null 이면 정해 두지 않은 일이다. */
+    public RunInput onAccount(AcceptedAccount account) {
+        return new RunInput(stored, text, task, picked, followed, account);
     }
 }

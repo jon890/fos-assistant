@@ -23,7 +23,7 @@
 
 ## 책임과 경계
 
-1번과 2번은 웹이 대부분이다. 넘기기의 계약([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md)), 주인 판정과 가져오기와 돌려주기([브라우저 잠금 설계](../browser-lock/design.md)), 화면 중계와 입력(`GET /api/v1/browser/screen`, `POST /api/v1/browser/screen/input`)은 그대로다.
+1번과 2번은 웹이 대부분이다. 넘기기의 계약([ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md)), 주인 판정과 가져오기와 돌려주기([브라우저 잠금 설계](../browser-lock/design.md)), 화면 중계와 입력(`GET /api/v1/browser/screen`, `POST /api/v1/browser/screen/input`)은 그대로다.
 
 | 자리 | 책임 |
 | --- | --- |
@@ -188,7 +188,7 @@ entry = { kind: "handoff"; handoff } | { kind: "login"; doneLabel; busy }
 5. 화면 사건 `tabs` 의 항목마다 `site`(nullable, 등록 도메인)를 더한다. `LoginSites.site(host)` 가 정하고, 못 정하면 null 이다
 
 데이터: `connector_action` 에 `handoff_guide`(봉인한 글, 길이는 `handoff_note` 와 같게)와 `handoff_guide_key_id` 두 컬럼을 더한다. 새 테이블은 없다. 기존 `handoff_note` 컬럼을 쓰지 않는 까닭은 DECISION3 이다.
-계약: `contracts/control-plane/chat.yaml` 의 `HandoffView.guide` 와 `siteName`, `browser.yaml` 의 `BrowserScreenTabs` 항목 `site`. 둘 다 더하기만 하므로 `contracts/changes/` 에 minor 로 적는다.
+계약: `contracts/control-plane/chat/handoff.yaml` 의 `HandoffView.guide` 와 `siteName`, `browser/browser.yaml` 의 `BrowserScreenTabs` 항목 `site`. 둘 다 더하기만 하므로 `contracts/changes/` 에 minor 로 적는다.
 
 ### 웹의 비서 글(4번)
 
@@ -240,7 +240,7 @@ flowchart TD
   class B,D,E human
 ```
 
-`browser-image/tests/reconnect-image.mjs` 는 실제 Chromium 의 합성 화면에서 원격 화면을 열기 전에 `alert`, `confirm`, `prompt` 를 띄운 다음 열고, 접었다 다시 열어 사람의 선택이 페이지의 반환값으로 이어지는지 본다. `BrowserScreenSessionTest` 는 첫 그림 전에도 창을 전달하고 사람의 선택만 보내는지 본다.
+`browser/tests/image/reconnect-image.mjs` 는 실제 Chromium 의 합성 화면에서 원격 화면을 열기 전에 `alert`, `confirm`, `prompt` 를 띄운 다음 열고, 접었다 다시 열어 사람의 선택이 페이지의 반환값으로 이어지는지 본다. `BrowserScreenSessionTest` 는 첫 그림 전에도 창을 전달하고 사람의 선택만 보내는지 본다.
 
 ## 실패와 일관성
 

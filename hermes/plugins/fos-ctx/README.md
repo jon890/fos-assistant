@@ -216,7 +216,7 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 
 ### 화면 넘기기를 알린다
 
-플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../docs/adr/ADR-20261116-browser-lock.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
+플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../browser/docs/adr/ADR-20261116-browser-lock.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과에서 두 모양 가운데 하나를 찾는다. 옛 설치 profile 과 바인딩 profile 이 같다.
 
 - 새 모양: 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}`. 플러그인이 낸다. Hermes 는 이 결과를 `{"result": "<플러그인 글>"}` 로 바꾸므로 바깥 `result` 가 글이면 한 번 더 읽는다
@@ -366,7 +366,7 @@ Hermes 가 옮긴 모듈은 `moved_modules.py` 로 새 이름을 먼저 부르�
 
 **바깥에 닿는 안전 목록 도구는 session 마다 한 번 묻는다(1.29.0 부터).** `web_search`, `web_extract`, 원격 이미지의 `vision_analyze`(`OUTWARD_TOOLS`)는 그 session 에서 처음 부를 때 같은 질의로 묻고, `allow` 를 받으면 그 session 동안 기억해 다시 묻지 않는다. 막는 답, 오류(404 포함), 토큰과 주소 없음은 막고 기억하지 않는다. 이 질의는 도구 호출 번호 앞에 `outward:`(`OUTWARD_CALL_PREFIX`)를 붙여 서명한다. 같은 이름이라도 안전 목록 밖의 호출(로컬 이미지를 읽는 `vision_analyze`)은 접두사 없이 보통 판정을 받는다. Control Plane 은 접두사가 있는 질의만 다른 판정보다 앞에서 따로 답해 사용자 프로필을 처음 나누는 실행(실행을 풀지 못했으면 그 profile 에서 하루 기억 정리나 프로필 처음 나누기가 도는 동안)만 막는다. 그 실행은 입력으로 받은 글만 보고 답하므로 바깥 글을 읽거나 바깥 주소로 요청을 보내는 길을 남기지 않는다(fos-assistant [기억 저장 기준 설계](../../../docs/features/memory/memory-capture-rules/design.md) 의 "하루 정리 실행").
 
-**도구 없이 답하는 판단 실행은 안전 목록 도구까지 막는다(1.46.0 부터).** session 이 `scheduled-write-judge-` 로 시작하면 묻지 않고 막는다. 예약 작업의 지시만 보고 [시킨 쓰기](../../../docs/features/proactive/scheduled-write-permission/design.md#시킨-쓰기-읽기)를 고르는 실행이다. 앞머리의 원본은 backend 의 `RunSession` 이고 `test_tool_guard_contract.py` 가 둘을 대조한다.
+**도구 없이 답하는 판단 실행은 안전 목록 도구까지 막는다(1.46.0 부터).** session 이 `scheduled-write-judge-` 로 시작하면 묻지 않고 막는다. 예약 작업의 지시만 보고 [시킨 쓰기](../../../docs/features/proactive/scheduled-write-permission/design.md#시킨-쓰기-읽기)를 고르는 실행이다. 1.48.0 부터 `money-judge-` 로 시작하는 session 도 막는다. 화면 글을 읽고 [구매 단추](../../../docs/features/connectors/money-screen-judgment/spec.md#승인-전의-구매-단추)를 다시 보는 실행이다. 앞머리의 원본은 backend 의 `RunSession` 이고 `test_tool_guard_contract.py` 가 둘을 대조한다.
 
 **코드 실행 안의 호출도 session 으로 권한을 확인한다.** `hermes/tests/contract/test_tool_guard_contract.py` 가 두 호출 지점(`execute_code` 의 RPC, 상주 kernel)의 식별 칸을 고정한다. 안전 목록 밖 호출에 session 이 없으면 막는다.
 

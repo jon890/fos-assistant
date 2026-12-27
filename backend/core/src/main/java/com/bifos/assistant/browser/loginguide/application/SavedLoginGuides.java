@@ -9,7 +9,7 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginSafety;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.loginguide.application.port.PurchaseHandoffMode;
 import com.bifos.assistant.browser.loginguide.application.port.SiteGuides;
 import com.bifos.assistant.browser.loginguide.domain.SiteGuide;

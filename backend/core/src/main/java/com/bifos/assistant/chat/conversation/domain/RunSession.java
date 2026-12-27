@@ -19,6 +19,7 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
     private static final String PREFIX = "fos-";
     private static final String QUALITY_PREFIX = "fos-quality-";
     private static final String DIRECTED_WRITE_JUDGE_PREFIX = "scheduled-write-judge-";
+    private static final String MONEY_JUDGE_PREFIX = "money-judge-";
     private static final int UUID_LENGTH = 36;
 
 
@@ -51,9 +52,15 @@ public record RunSession(String runtimeSessionId, String correlationSessionId) {
     }
 
 
+    /** 구매 단추를 다시 보는 판단 실행의 session 이다. 화면 글을 읽으므로 이 session 이 부르는 도구도 모두 거절한다. */
+    public static String newMoneyJudgeSession() {
+        return MONEY_JUDGE_PREFIX + UUID.randomUUID();
+    }
+
+
     /** 도구를 하나도 쓰지 못하는 판단 실행의 session 인가. 지시 밖의 글을 읽고 판단하지 않게 한다. */
     public static boolean withoutTools(String session) {
-        return session != null && session.startsWith(DIRECTED_WRITE_JUDGE_PREFIX);
+        return session != null && (session.startsWith(DIRECTED_WRITE_JUDGE_PREFIX) || session.startsWith(MONEY_JUDGE_PREFIX));
     }
 
 

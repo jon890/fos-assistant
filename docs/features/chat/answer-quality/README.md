@@ -4,7 +4,7 @@
 
 최신 정보를 검색해 확인하고 출처를 붙여 답하게 하는 지침과, 답변 품질을 운영에서 재는 평가를 다룬다.
 
-covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/quality/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/quality/src/main/resources/quality/bundles/answer-quality.json`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatRunEvents.java`
+covers: `backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java`, `instructions/changes/answer-format/1.md`, `instructions/changes/result-block/1.md`, `instructions/changes/search/1.md`, `instructions/changes/verify-before-answer/1.md`, `backend/core/src/main/java/com/bifos/assistant/context/application/TurnDate.java`, `backend/core/src/main/java/com/bifos/assistant/context/application/dto/InstructionScope.java`, `backend/quality/src/main/java/com/bifos/assistant/quality/application/AnswerQualityJudge.java`, `backend/quality/src/main/resources/quality/bundles/answer-quality.json`, `backend/core/src/main/java/com/bifos/assistant/chat/turn/application/ChatRunEvents.java`
 
 요구와 결정은 스펙 [`answer-quality/spec.md`](spec.md), 구조는 설계 [`answer-quality/design.md`](design.md)가 갖는다.
 지금은 지침과 평가까지 들어갔다. 검색 서비스는 값을 정하지 않고 Hermes 자동 선택을 유지하기로 했다. 출처 문항이 기준에 아직 모자라 PR1 은 끝나지 않았고, 「깊이 조사」 와 조사 진행 표시, 맥락과 기억은 뒤 PR 이 한다.
@@ -13,7 +13,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/context/application/Cont
 
 처음 볼 곳은 이렇다.
 
-- 공통 답변 지침: `ContextAssembler`, `VerifyBeforeAnswerInstructions`, `TurnDate`
+- 공통 답변 지침: `ContextAssembler`, `InstructionCatalog` 의 `ANSWER_FORMAT`, `SEARCH`, `VERIFY`(글은 DB), `TurnDate`
 - 답의 마크다운 그리기: `web/packages/shared/src/components/chat/markdown.tsx`
 
 ## 정한 규칙

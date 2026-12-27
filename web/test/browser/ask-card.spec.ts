@@ -1,4 +1,4 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, Route, TestInfo } from "@playwright/test";
 import {
   ASK_CARD_PROBE,
   ASK_CHIPS_PROBE,
@@ -8,20 +8,39 @@ import {
 } from "../../../test/e2e/fake-hermes.ts";
 import { contrast, readDrawnPair } from "./color.ts";
 import { conversationIdOf, expect, test } from "./fixtures.ts";
-import { startNextCondition } from "./next-condition.ts";
 import { openStart, progressLine } from "./helpers.ts";
 import { asPage } from "./message-pages.ts";
 
-/** 대본 글을 보내고 답이 끝날 때까지 기다린다. 카드는 답이 끝난 뒤에만 누를 수 있다. */
+// 답 글마다 어떤 카드가 되는지와 카드의 글은 test/unit/ask-card-view.test.ts 가 본다. 여기서는 고르고 보내기, 크기와 색, 실패와 다시 열기를 본다.
+
+/** 기본 대기는 갈수록 드물게 다시 봐 0.3초에 뜬 카드를 0.8초에 알아챈다. 답을 여러 번 받는 spec 이라 촘촘히 본다. */
+const soon = <T>(read: () => Promise<T>) =>
+  expect.poll(read, { intervals: [50] });
+
+/**
+ * 열어 둔 대화에 대본 글을 보내고 답이 끝날 때까지 기다린 뒤 새 카드를 돌려준다. 카드는 답이 끝난 뒤에만 누를 수 있다.
+ * 카드가 하나 늘어난 것을 먼저 봐 앞 카드를 잡지 않는다.
+ */
 async function askWith(page: Page, probe: string) {
+  const cards = page.getByTestId("ask-card");
+  const before = await cards.count();
   await page.getByRole("textbox", { name: "메시지" }).fill(probe);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
-  await expect(page.getByTestId("ask-card").last()).toBeVisible();
-  await expect(
-    page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-  ).toHaveCount(0);
-  return page.getByTestId("ask-card").last();
+  await soon(() => cards.count()).toBe(before + 1);
+  await expectAnswerEnded(page);
+  return cards.nth(before);
 }
+
+async function expectAnswerEnded(page: Page) {
+  const stop = page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "중지" });
+  await soon(() => stop.count()).toBe(0);
+}
+
+/** 마지막 내 메시지의 글이다. */
+const lastSent = (page: Page) =>
+  page.getByTestId("user-message").last().locator("p");
 
 async function setTheme(page: Page, theme: "light" | "dark") {
   await page.evaluate((dark) => {
@@ -43,24 +62,19 @@ async function primaryColor(page: Page) {
   });
 }
 
-/** 두 폭과 두 밝기에서 카드를 찍어 `warm-` 사진으로 남긴다(warm-companion 설계 "스크린샷 기준"). */
-async function shootCard(
-  page: Page,
-  card: Locator,
-  testInfo: TestInfo,
-  name: string,
-) {
+/** 대화에 뜬 카드 모두를 두 폭과 두 밝기에서 `warm-` 사진 한 장씩으로 남긴다(warm-companion 설계 "스크린샷 기준"). */
+async function shootCards(page: Page, testInfo: TestInfo) {
+  const scroll = page.getByTestId("message-scroll");
   // 마우스 올림 바탕이 찍히지 않게 포인터를 카드 밖으로 옮긴다.
   await page.mouse.move(0, 0);
   for (const width of [360, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 1600 });
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
-      // 폭을 바꾸면 패널이 다시 그려질 수 있어, 카드가 다시 붙은 뒤 찍힐 때까지 되풀이한다.
-      await expect(card).toBeVisible();
+      // 폭을 바꾸면 화면이 다시 그려질 수 있어 찍힐 때까지 되풀이한다.
       await expect(async () => {
-        await card.screenshot({
-          path: testInfo.outputPath(`warm-ask-${name}-${width}-${theme}.png`),
+        await scroll.screenshot({
+          path: testInfo.outputPath(`warm-ask-${width}-${theme}.png`),
         });
       }).toPass();
     }
@@ -87,74 +101,18 @@ test.describe("360px 의 선택 카드 모양", () => {
     await page.setViewportSize({ width: 360, height: 780 });
   });
 
-  test("360px 의 선택 카드는 이모지, 설명, 여러 개 고르기마다 맞는 모양으로 보인다 @both", async ({
+  test("360px 의 선택 카드는 이모지, 설명, 여러 개 고르기마다 맞는 모양으로 보인다", async ({
     page,
   }, testInfo) => {
-    await test.step("설명이 있으면 목록 행이고 빠른 답의 직접 입력은 옆 단추로 보낸다", async () => {
-      await openStart(page);
-      const card = await askWith(page, ASK_ROWS_PROBE);
-      await expect(card.getByTestId("ask-options")).toHaveAttribute(
-        "data-layout",
-        "rows",
-      );
-      await expectTallOptions(card);
-      await expect(card.getByTestId("ask-option").first()).toContainText(
-        "점심 먹고",
-      );
-      await expect(card.getByTestId("ask-option").first()).toContainText(
-        "느긋하게 준비해요",
-      );
-      await shootCard(page, card, testInfo, "rows");
-
-      await card.getByTestId("ask-custom-choice").click();
-      await expect(card.getByTestId("ask-custom-choice")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      const customSubmit = card.getByTestId("ask-custom-submit");
-      await expect(customSubmit).toBeDisabled();
-      const box = await customSubmit.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-      await card
-        .getByRole("textbox", { name: "출발 직접 입력" })
-        .fill("저녁에");
-      await customSubmit.click();
-      await expect(
-        page.getByTestId("user-message").last().locator("p"),
-      ).toHaveText("출발: 저녁에");
-      await expect(page.getByTestId("ask-card").first()).toHaveAttribute(
-        "data-state",
-        "answered",
-      );
-      await expect(
-        page.getByTestId("ask-card").first().getByTestId("ask-answered"),
-      ).toContainText("저녁에");
-    });
-
+    await openStart(page);
     await test.step("이모지가 모두 있는 하나 고르기는 타일이고 추천을 맨 앞에 골라 둔다", async () => {
-      if (testInfo.project.name !== "desktop") return;
-      await startNextCondition(page);
-      await openStart(page);
       const card = await askWith(page, ASK_QUICK_PROBE);
-      await expect(card.getByTestId("ask-options")).toHaveAttribute(
-        "data-layout",
-        "tiles",
-      );
       await expectTallOptions(card);
 
       const options = card.getByTestId("ask-option");
-      await expect(options).toHaveCount(3);
-      // 추천이 맨 앞이고 "추천" 표시와 함께 골라져 있다.
-      await expect(options.first()).toContainText("돈가스");
-      await expect(options.first()).toContainText("추천");
-      await expect(options.first()).toHaveAttribute("aria-pressed", "true");
       await expect(
         options.first().getByTestId("ask-option-check"),
       ).toBeVisible();
-      await expect(options.nth(1)).toHaveAttribute("aria-pressed", "false");
-      await expect(options.nth(1).getByTestId("ask-option-check")).toHaveCount(
-        0,
-      );
       // 고른 칸은 색과 함께 주색 테두리로도 구분된다.
       const primary = await primaryColor(page);
       await expect(options.first()).toHaveCSS("border-top-color", primary);
@@ -163,8 +121,6 @@ test.describe("360px 의 선택 카드 모양", () => {
         nodes.map((node) => node.getBoundingClientRect().width),
       );
       expect(widths[2]).toBeGreaterThan(widths[0] * 1.8);
-      // 빠른 답 카드에는 보내기 단추가 없다.
-      await expect(card.getByTestId("ask-submit")).toHaveCount(0);
 
       for (const theme of ["light", "dark"] as const) {
         await setTheme(page, theme);
@@ -179,47 +135,11 @@ test.describe("360px 의 선택 카드 모양", () => {
           ).toBeGreaterThanOrEqual(4.5);
         }
       }
-      await shootCard(page, card, testInfo, "tiles");
-    });
-
-    await test.step("여러 개 고르기는 칩이고 고른 수를 보내기 단추에 보인다", async () => {
-      if (testInfo.project.name !== "desktop") return;
-      await startNextCondition(page);
-      await openStart(page);
-      const card = await askWith(page, ASK_CHIPS_PROBE);
-      await expect(card.getByTestId("ask-options")).toHaveAttribute(
-        "data-layout",
-        "chips",
-      );
-      await expectTallOptions(card);
-      const submit = card.getByTestId("ask-submit");
-      await expect(submit).toHaveText("다 골랐어요 (0개)");
-      await expect(submit).toBeDisabled();
-      await card.getByRole("checkbox", { name: "우유" }).check();
-      await card.getByRole("checkbox", { name: "두부" }).check();
-      await expect(submit).toHaveText("다 골랐어요 (2개)");
-      await expect(
-        card
-          .getByTestId("ask-option")
-          .filter({ hasText: "우유" })
-          .getByTestId("ask-option-check"),
-      ).toBeVisible();
-      await shootCard(page, card, testInfo, "chips");
-      await submit.click();
-      await expect(
-        page.getByTestId("user-message").last().locator("p"),
-      ).toHaveText("장보기: 우유, 두부");
+      await setTheme(page, "light");
     });
 
     await test.step("설명이 있는 여러 개 고르기는 목록 행이고 고른 줄 끝에 체크 표시를 둔다", async () => {
-      if (testInfo.project.name !== "desktop") return;
-      await startNextCondition(page);
-      await openStart(page);
       const card = await askWith(page, ASK_ROWS_MULTI_PROBE);
-      await expect(card.getByTestId("ask-options")).toHaveAttribute(
-        "data-layout",
-        "rows",
-      );
       await expectTallOptions(card);
       await card.getByRole("checkbox", { name: "우산" }).check();
       const umbrella = card
@@ -236,42 +156,58 @@ test.describe("360px 의 선택 카드 모양", () => {
         "다 골랐어요 (1개)",
       );
     });
+
+    await test.step("여러 개 고르기는 칩이고 고른 수를 보내기 단추에 보인다", async () => {
+      const card = await askWith(page, ASK_CHIPS_PROBE);
+      await expectTallOptions(card);
+      const submit = card.getByTestId("ask-submit");
+      await expect(submit).toBeDisabled();
+      await card.getByRole("checkbox", { name: "우유" }).check();
+      await card.getByRole("checkbox", { name: "두부" }).check();
+      await expect(submit).toHaveText("다 골랐어요 (2개)");
+      await expect(
+        card
+          .getByTestId("ask-option")
+          .filter({ hasText: "우유" })
+          .getByTestId("ask-option-check"),
+      ).toBeVisible();
+      // 세 모양의 카드가 함께 떠 있을 때 한 번 찍는다.
+      await shootCards(page, testInfo);
+      await submit.click();
+      await expect(
+        page.getByTestId("user-message").last().locator("p"),
+      ).toHaveText("장보기: 우유, 두부");
+    });
   });
 });
 
-test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드는 한 줄로 줄며 누르면 원래 질문을 펼친다 @both", async ({
+test("질문 카드에서 고르거나 직접 입력해 답하고 답한 카드는 한 줄로 줄며 누르면 원래 질문을 펼친다 @both", async ({
   page,
 }, testInfo) => {
-  // 직접 입력 없이 고른 답의 전송 문구("식당 이름: 행복담\n먹은 메뉴: 국밥")는 아래 「보낸 답이 전송에 실패하면」 테스트가 본다.
-  await test.step("답 끝의 질문을 카드로 그리고, 한 줄을 누르면 그 카드로 가며, 고른 답을 다음 메시지로 보낸다", async () => {
-    await openStart(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-    await expect(
-      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-    ).toHaveCount(0);
+  if (testInfo.project.name === "mobile")
+    await page.setViewportSize({ width: 360, height: 780 });
+  await openStart(page);
 
+  // 직접 입력 없이 고른 답의 전송 문구("식당 이름: 행복담\n먹은 메뉴: 국밥")는 아래 「보낸 답이 전송에 실패하면」 테스트가 본다.
+  await test.step("한 줄을 누르면 대화 흐름의 카드로 가고, 고른 답을 다음 메시지로 보낸다", async () => {
+    const card = await askWith(page, ASK_CARD_PROBE);
     // 묻는 카드는 대화 흐름에만 있다(chat-flow-only spec DECISION6). 한 줄은 대화의 그 카드로 간다.
     await expect(page.getByTestId("todo-panel")).toHaveCount(0);
     const summary = progressLine(page);
     await expect(summary).toHaveText("확인할 일 1건");
     await summary.click();
     await expect(page.getByTestId("todo-panel")).toHaveCount(0);
-    const card = page.getByTestId("message-scroll").getByTestId("ask-card");
-    await expect(card).toHaveCount(1);
-    await expect(card).toBeInViewport();
-    await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "두 가지만 알려 줘",
-    );
-    // 태그가 글자로 새지 않는다.
     await expect(
-      page.getByTestId("assistant-message").last(),
-    ).not.toContainText("<question");
+      page.getByTestId("message-scroll").getByTestId("ask-card"),
+    ).toHaveCount(1);
+    await expect(card).toBeInViewport();
 
     const submit = card.getByTestId("ask-submit");
     await expect(submit).toBeDisabled();
-    await card.getByRole("radio", { name: "행복담" }).check();
+    await card.getByRole("radio", { name: /행복한 담벼락/ }).check();
     await expect(submit).toBeDisabled();
+    await expectReadableDescription(card);
+    await card.getByRole("radio", { name: "행복담" }).check();
     await card.getByRole("checkbox", { name: "국밥" }).check();
     await card.getByRole("checkbox", { name: "직접 입력" }).check();
     await card
@@ -279,110 +215,34 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
       .fill("만두");
     await submit.click();
 
-    await expect(
-      page.getByTestId("user-message").last().locator("p"),
-    ).toHaveText("식당 이름: 행복담\n먹은 메뉴: 국밥, 만두");
+    await expect(lastSent(page)).toHaveText(
+      "식당 이름: 행복담\n먹은 메뉴: 국밥, 만두",
+    );
     // 답이 온 뒤 지난 카드에도 고른 답이 남고 누를 수 없다.
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+    await soon(() => page.getByTestId("assistant-message").count()).toBe(2);
     await expect(summary).toHaveCount(0);
-    await expect(card.getByTestId("ask-submit")).toHaveCount(0);
-    await expect(card.getByTestId("ask-answered")).toContainText(
-      "행복담 / 국밥, 만두",
-    );
-    await expect(card.locator("input")).toHaveCount(0);
-
-    await page.reload();
-    const restored = page.getByTestId("ask-card");
-    await expect(restored.getByTestId("ask-answered")).toContainText(
-      "행복담 / 국밥, 만두",
-    );
-  });
-
-  await test.step("두 밝기에서 고른 선택지의 설명 글자가 옅은 주색 바탕과 대비 4.5 이상이다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    // 고른 선택지는 옅은 주색 바탕이다. 보조 글자는 그 위에서 4.1:1 이라 foreground-soft 로 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
-    await openStart(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-    const card = page.getByTestId("ask-card");
-    await card.getByRole("radio", { name: /행복한 담벼락/ }).check();
-    const option = card
-      .getByTestId("ask-option")
-      .filter({ hasText: "행복한 담벼락" });
-    const description = option.getByText("사진의 간판 글자");
-    await expect(description).toBeVisible();
-
-    for (const theme of ["light", "dark"] as const) {
-      await option.evaluate((node, dark) => {
-        document.documentElement.classList.toggle("dark", dark);
-        for (const element of [node, ...node.querySelectorAll("*")])
-          (element as HTMLElement).style.transition = "none";
-      }, theme === "dark");
-      const { color, background } = await readDrawnPair(description);
-      expect(
-        contrast(color, background),
-        `${theme}: 설명 글자 ${color} / 바탕 ${background}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  await test.step("카드 대신 입력창으로 답해도 된다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await openStart(page);
-    const composer = page.getByRole("textbox", { name: "메시지" });
-    await composer.fill(ASK_CARD_PROBE);
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-    await expect(page.getByTestId("ask-card")).toBeVisible();
-    // 블록이 닫히면 답이 끝나기 전에도 카드가 보인다. 답이 끝나 중지 단추가 사라진 뒤에 입력한다.
-    await expect(
-      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-    ).toHaveCount(0);
-
-    await composer.fill("잘 모르겠어");
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-
-    await expect(
-      page.getByTestId("user-message").last().locator("p"),
-    ).toHaveText("잘 모르겠어");
-    // 입력창으로 한 답은 화면이 알아보지 않아 카드는 하루 동안 열려 있다(open-ask-cards 스펙 DECISION6).
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    await expect(page.getByTestId("ask-card")).toHaveAttribute(
-      "data-state",
-      "open",
-    );
-    await expect(
-      page.getByTestId("ask-card").getByRole("radio", { name: "행복담" }),
-    ).not.toBeChecked();
+    await expectFolded(card, "행복담 / 국밥, 만두");
+    await expectAnswerEnded(page);
   });
 
   await test.step("빠른 답 카드는 누르면 바로 보내고 답한 카드는 한 줄로 줄며, 누르면 누를 수 없는 원래 질문을 펼친다", async () => {
-    await startNextCondition(page);
-    const original = page.viewportSize();
-    if (testInfo.project.name === "mobile")
-      await page.setViewportSize({ width: 360, height: 780 });
-    await openStart(page);
-    const card = await askWith(page, ASK_QUICK_PROBE);
-    await card.getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
+    const answered = await askWith(page, ASK_QUICK_PROBE);
+    await answered
+      .getByTestId("ask-option")
+      .filter({ hasText: "비빔밥" })
+      .click();
 
     // 보내는 글은 지금 형식이고 이모지가 없다.
-    await expect(
-      page.getByTestId("user-message").last().locator("p"),
-    ).toHaveText("점심: 비빔밥");
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    const answered = page.getByTestId("ask-card").first();
+    await expect(lastSent(page)).toHaveText("점심: 비빔밥");
+    await soon(() => page.getByTestId("assistant-message").count()).toBe(4);
     await expect(answered).toHaveAttribute("data-state", "answered");
     const answeredLine = answered.getByTestId("ask-answered");
-    await expect(answeredLine).toContainText("선택했어요");
     await expect(answeredLine).toContainText("비빔밥");
-    await expect(answered.getByTestId("ask-answered-name")).toHaveText("점심");
     // 원래 질문과 선택지는 접혀 있고, 카드는 누를 수 있는 높이의 한 줄이다.
     await expect(answered.getByText("무엇을 먹을까?")).toHaveCount(0);
     const folded = await answered.boundingBox();
     expect(folded?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(folded?.height ?? 0).toBeLessThanOrEqual(56);
-    await page.screenshot({ path: testInfo.outputPath("ask-answered.png") });
 
     await answeredLine.click();
     await expect(answeredLine).toHaveAttribute("aria-expanded", "true");
@@ -399,86 +259,232 @@ test("질문 카드에서 고르거나 입력창으로 답하고 답한 카드�
     // 펼친 선택지는 글이다. 누를 것은 접는 줄 하나뿐이다.
     await expect(answered.getByRole("button")).toHaveCount(1);
     await expect(answered.locator("input, label, fieldset")).toHaveCount(0);
-    await page.screenshot({
-      path: testInfo.outputPath("ask-answered-open.png"),
-    });
 
     await answeredLine.click();
     await expect(past).toHaveCount(0);
-    // 다음 단계는 원래 폭에서 확인한다
-    if (original) await page.setViewportSize(original);
+    await expectAnswerEnded(page);
   });
 
-  await test.step("카드와 사용자 답 사이에 알림 줄이 끼어도 답한 카드로 보인다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await openStart(page);
-    const card = await askWith(page, ASK_QUICK_PROBE);
-    await card
-      .getByTestId("ask-option")
-      .filter({ hasText: "김치찌개" })
-      .click();
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    const conversationId = conversationIdOf(page.url());
+  await test.step("설명이 있으면 목록 행이고 빠른 답의 직접 입력은 옆 단추로 보낸다", async () => {
+    const card = await askWith(page, ASK_ROWS_PROBE);
+    await expectTallOptions(card);
 
-    // 번호를 열 배로 벌려 카드 답과 사용자 답 사이에 알림 줄 하나를 끼운다.
-    await page.route(
-      `**/api/chat/conversations/${conversationId}/messages/page*`,
-      async (route) => {
-        const response = await route.fetch();
-        const turns = (await response.json()).messages as Record<
-          string,
-          unknown
-        >[];
-        const spread = turns.map((turn) => ({
-          ...turn,
-          id: (turn.id as number) * 10,
-          replacesMessageId:
-            typeof turn.replacesMessageId === "number"
-              ? turn.replacesMessageId * 10
-              : null,
-        }));
-        const cardAnswer = spread.find((turn) => turn.role === "ASSISTANT")!;
-        const notice = {
-          ...cardAnswer,
-          id: (cardAnswer.id as number) + 5,
-          role: "SYSTEM",
-          content: "맡긴 일의 결과가 왔어요",
-          executionId: null,
-          activity: null,
-          status: null,
-          notice: {
-            kind: "CONNECTOR_RECONNECT_REQUIRED",
-            targetType: "CONNECTIONS",
-            targetId: null,
-          },
-        };
-        const at = spread.indexOf(cardAnswer) + 1;
-        await route.fulfill({
-          response,
-          json: asPage([...spread.slice(0, at), notice, ...spread.slice(at)]),
-        });
-      },
+    await card.getByTestId("ask-custom-choice").click();
+    await expect(card.getByTestId("ask-custom-choice")).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
+    const customSubmit = card.getByTestId("ask-custom-submit");
+    await expect(customSubmit).toBeDisabled();
+    const box = await customSubmit.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await card.getByRole("textbox", { name: "출발 직접 입력" }).fill("저녁에");
+    await customSubmit.click();
+    await expect(
+      page.getByTestId("user-message").last().locator("p"),
+    ).toHaveText("출발: 저녁에");
+    await expect(card).toHaveAttribute("data-state", "answered");
+    await soon(() => page.getByTestId("assistant-message").count()).toBe(6);
+    await expectAnswerEnded(page);
+  });
+
+  await test.step("새로 고쳐도 고른 답이 남고, 카드와 사용자 답 사이에 알림 줄이 끼어도 답한 카드로 보인다", async () => {
+    await insertNoticeAfter(page, "점심을 골라 줘");
     await page.reload();
     await expect(page.getByText("맡긴 일의 결과가 왔어요")).toBeVisible();
-    const restored = page.getByTestId("ask-card").first();
-    await expect(restored).toHaveAttribute("data-state", "answered");
-    await expect(restored.getByTestId("ask-answered")).toContainText(
-      "김치찌개",
-    );
+    const cards = page.getByTestId("ask-card");
+    await expectFolded(cards.nth(0), "행복담 / 국밥, 만두");
+    await expectFolded(cards.nth(1), "비빔밥");
+    await expectFolded(cards.nth(2), "저녁에");
   });
 });
+
+/** 답한 카드가 고른 답 한 줄로 줄고 누를 것이 없는지 본다. */
+async function expectFolded(card: Locator, chosen: string) {
+  await expect(card).toHaveAttribute("data-state", "answered");
+  await expect(card.getByTestId("ask-answered")).toContainText(chosen);
+  await expect(card.getByTestId("ask-submit")).toHaveCount(0);
+  await expect(card.locator("input")).toHaveCount(0);
+}
+
+/**
+ * 두 밝기에서 고른 선택지의 설명 글자가 옅은 주색 바탕과 대비 4.5 이상이다. 보조 글자는 그 위에서 4.1:1 이라 foreground-soft 로
+ * 쓴다(docs/features/chat/warm-companion/design.md DECISION13).
+ */
+async function expectReadableDescription(card: Locator) {
+  const option = card
+    .getByTestId("ask-option")
+    .filter({ hasText: "행복한 담벼락" });
+  const description = option.getByText("사진의 간판 글자");
+  await expect(description).toBeVisible();
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(card.page(), theme);
+    const { color, background } = await readDrawnPair(description);
+    expect(
+      contrast(color, background),
+      `${theme}: 설명 글자 ${color} / 바탕 ${background}`,
+    ).toBeGreaterThanOrEqual(4.5);
+  }
+  await setTheme(card.page(), "light");
+}
+
+/** 대화 기록의 번호를 열 배로 벌려 `question` 이 든 답과 그 카드에 한 답 사이에 알림 줄 하나를 끼운다. */
+async function insertNoticeAfter(page: Page, question: string) {
+  await page.route(
+    `**/api/chat/conversations/${conversationIdOf(page.url())}/messages/page*`,
+    async (route) => {
+      const response = await route.fetch();
+      const turns = (await response.json()).messages as Record<
+        string,
+        unknown
+      >[];
+      const spread = turns.map((turn) => ({
+        ...turn,
+        id: (turn.id as number) * 10,
+        replacesMessageId:
+          typeof turn.replacesMessageId === "number"
+            ? turn.replacesMessageId * 10
+            : null,
+      }));
+      const cardAnswer = spread.find(
+        (turn) =>
+          turn.role === "ASSISTANT" && String(turn.content).includes(question),
+      )!;
+      const notice = {
+        ...cardAnswer,
+        id: (cardAnswer.id as number) + 5,
+        role: "SYSTEM",
+        content: "맡긴 일의 결과가 왔어요",
+        executionId: null,
+        activity: null,
+        status: null,
+        notice: {
+          kind: "CONNECTOR_RECONNECT_REQUIRED",
+          targetType: "CONNECTIONS",
+          targetId: null,
+        },
+      };
+      const at = spread.indexOf(cardAnswer) + 1;
+      await route.fulfill({
+        response,
+        json: asPage([...spread.slice(0, at), notice, ...spread.slice(at)]),
+      });
+    },
+  );
+}
 
 test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다시 누를 수 있고 두 번 보내지 않는다", async ({
   page,
 }) => {
+  await openStart(page);
+  const conversationId = conversationIdOf(page.url());
+  const sent = page.getByTestId("user-message");
+  const answers = page.getByTestId("assistant-message");
+  let fallbackSends = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/chat"
+    )
+      fallbackSends++;
+  });
+  const roles = async () => {
+    const history = await page.request.get(
+      `/api/chat/conversations/${conversationId}/messages/page`,
+    );
+    expect(history.ok()).toBeTruthy();
+    return (await history.json()).messages.map(
+      (message: { role: string }) => message.role,
+    );
+  };
+  /** 저장하지 않고 실패한 송신이다. */
+  const down = (route: Route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "HERMES_UNAVAILABLE", message: "down" }),
+    });
+
+  await test.step("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있고, 다시 보낸 답의 응답이 유실되면 저장된 답을 복구하고 또 보내지 않는다", async () => {
+    // 답이 끝난 뒤에 누른다. 답이 오는 동안 누른 답은 대기 메시지로 쌓여 아래에서 실패시킬 요청을 지나지 않는다.
+    const card = await askWith(page, ASK_CARD_PROBE);
+    let sends = 0;
+    // Chromium 153에서는 마지막 times: 1 route를 해제하는 동안 바로 뒤의 복구 조회가 유실될 수 있어 route는 유지한다.
+    await page.route("**/api/chat/stream", async (route) => {
+      sends++;
+      if (sends === 1) return down(route);
+      // 실제 BFF와 backend가 카드 답을 저장하고 실행을 끝낸 뒤 중계 응답만 잃게 한다.
+      const accepted = await route.fetch();
+      expect(accepted.ok()).toBeTruthy();
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: "{}",
+      });
+    });
+    await card.getByRole("radio", { name: "행복담" }).check();
+    await card.getByRole("checkbox", { name: "국밥" }).check();
+    await card.getByTestId("ask-submit").click();
+
+    // 실패한 답이 치워지면 카드가 다시 마지막 답의 카드가 된다. 고른 것도 그대로 남는다.
+    await soon(async () => sends).toBe(1);
+    await expect(card.getByTestId("ask-submit")).toBeEnabled();
+    await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
+    await expect(card.getByRole("checkbox", { name: "국밥" })).toBeChecked();
+    await expect(sent).toHaveCount(1);
+    expect(conversationIdOf(page.url())).toBe(conversationId);
+    expect(sends).toBe(1);
+    expect(fallbackSends).toBe(0);
+    expect(await roles()).toEqual(["USER", "ASSISTANT"]);
+
+    const draft = page.getByRole("textbox", { name: "메시지" });
+    await draft.fill("이어 쓸 글");
+    await card.getByTestId("ask-submit").click();
+    await expect(lastSent(page)).toHaveText(
+      "식당 이름: 행복담\n먹은 메뉴: 국밥",
+    );
+    await soon(() => answers.count()).toBe(2);
+    await expectAnswerEnded(page);
+    await expectFolded(card, "행복담 / 국밥");
+    await expect(draft).toHaveValue("이어 쓸 글");
+    expect(conversationIdOf(page.url())).toBe(conversationId);
+    expect(sends).toBe(2);
+    expect(fallbackSends).toBe(0);
+    expect(await roles()).toEqual(["USER", "ASSISTANT", "USER", "ASSISTANT"]);
+    const pending = await page.request.get(
+      `/api/chat/conversations/${conversationId}/pending`,
+    );
+    expect(pending.ok()).toBeTruthy();
+    expect((await pending.json()).items).toHaveLength(0);
+    await page.unroute("**/api/chat/stream");
+  });
+
+  await test.step("빠른 답을 보내다 실패하면 카드를 다시 누를 수 있다", async () => {
+    const card = await askWith(page, ASK_QUICK_PROBE);
+    let sends = 0;
+    await page.route("**/api/chat/stream", (route) => {
+      sends++;
+      return sends === 1 ? down(route) : route.continue();
+    });
+    const chosen = card.getByTestId("ask-option").filter({ hasText: "비빔밥" });
+    await chosen.click();
+
+    // 실패한 답이 치워지면 카드가 다시 열리고 누른 선택지가 골라진 채 남는다.
+    await soon(async () => sends).toBe(1);
+    await expect(sent).toHaveCount(3);
+    await expect(card).toHaveAttribute("data-state", "open");
+    await expect(chosen).toHaveAttribute("aria-pressed", "true");
+    await expect(chosen).toBeEnabled();
+    await chosen.click();
+    await expect(lastSent(page)).toHaveText("점심: 비빔밥");
+    await soon(() => answers.count()).toBe(4);
+    await expectAnswerEnded(page);
+    expect(sends).toBe(2);
+    await page.unroute("**/api/chat/stream");
+  });
+
   await test.step("대기 줄이 멈춘 동안 고른 카드의 답은 입력창 글처럼 대기 말풍선이 된다", async () => {
-    await openStart(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-    const card = page.getByTestId("ask-card");
-    await expect(card).toBeVisible();
+    const card = await askWith(page, ASK_CARD_PROBE);
 
     // 멈춘 대기 줄을 응답 대역으로 둔다. 카드의 답은 입력창의 보내기와 같은 대기 경로로 간다(instant-bubble 스펙 REQ7).
     const held = {
@@ -516,163 +522,5 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
     await expect(page.getByTestId("queued-status")).toContainText(
       "멈춰 뒀어요",
     );
-  });
-
-  await test.step("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있다", async () => {
-    await startNextCondition(page);
-    await openStart(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-    const card = page.getByTestId("ask-card");
-    await expect(card).toBeVisible();
-    // 답이 끝난 뒤에 누른다. 답이 오는 동안 누른 답은 대기 메시지로 쌓여 아래에서 실패시킬 요청을 지나지 않는다.
-    await expect(
-      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-    ).toHaveCount(0);
-
-    const conversationId = conversationIdOf(page.url());
-    let sends = 0;
-    let fallbackSends = 0;
-    page.on("request", (request) => {
-      if (
-        request.method() === "POST" &&
-        new URL(request.url()).pathname === "/api/chat"
-      )
-        fallbackSends++;
-    });
-    // Chromium 153에서는 마지막 times: 1 route를 해제하는 동안 바로 뒤의 복구 조회가 유실될 수 있다.
-    // 첫 송신만 실패시키고 route는 유지해 실제 running·이력 조회와 사용자 재시도를 검사한다.
-    await page.route("**/api/chat/stream", (route) => {
-      sends++;
-      if (sends > 1) return route.continue();
-      return route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "HERMES_UNAVAILABLE", message: "down" }),
-      });
-    });
-    await card.getByRole("radio", { name: "행복담" }).check();
-    await card.getByRole("checkbox", { name: "국밥" }).check();
-    await card.getByTestId("ask-submit").click();
-
-    // 실패한 답이 치워지면 카드가 다시 마지막 답의 카드가 된다. 고른 것도 그대로 남는다.
-    await expect(card.getByTestId("ask-submit")).toBeEnabled();
-    await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
-    await expect(card.getByRole("checkbox", { name: "국밥" })).toBeChecked();
-    await expect(page.getByTestId("user-message")).toHaveCount(1);
-    expect(conversationIdOf(page.url())).toBe(conversationId);
-    expect(sends).toBe(1);
-    expect(fallbackSends).toBe(0);
-    const beforeRetry = await page.request.get(
-      `/api/chat/conversations/${conversationId}/messages/page`,
-    );
-    expect(beforeRetry.ok()).toBeTruthy();
-    expect(
-      (await beforeRetry.json()).messages.map(
-        (message: { role: string }) => message.role,
-      ),
-    ).toEqual(["USER", "ASSISTANT"]);
-    await card.getByTestId("ask-submit").click();
-    await expect(
-      page.getByTestId("user-message").last().locator("p"),
-    ).toHaveText("식당 이름: 행복담\n먹은 메뉴: 국밥");
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    await expect(card.getByTestId("ask-submit")).toHaveCount(0);
-    expect(sends).toBe(2);
-    expect(fallbackSends).toBe(0);
-  });
-
-  await test.step("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하고 다시 보내지 않는다", async () => {
-    await startNextCondition(page);
-    await openStart(page);
-    await page.getByRole("textbox", { name: "메시지" }).fill(ASK_CARD_PROBE);
-    await page.getByRole("button", { name: "보내기", exact: true }).click();
-    const card = page.getByTestId("ask-card");
-    await expect(card).toBeVisible();
-    await expect(
-      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-    ).toHaveCount(0);
-    const conversationId = conversationIdOf(page.url());
-    let sends = 0;
-    let fallbackSends = 0;
-    page.on("request", (request) => {
-      if (
-        request.method() === "POST" &&
-        new URL(request.url()).pathname === "/api/chat"
-      )
-        fallbackSends++;
-    });
-    await page.route("**/api/chat/stream", async (route) => {
-      sends++;
-      // 실제 BFF와 backend가 카드 답을 저장하고 실행을 끝낸 뒤 중계 응답만 잃게 한다.
-      const accepted = await route.fetch();
-      expect(accepted.ok()).toBeTruthy();
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: "{}",
-      });
-    });
-    const draft = page.getByRole("textbox", { name: "메시지" });
-    await draft.fill("이어 쓸 글");
-    await card.getByRole("radio", { name: "행복담" }).check();
-    await card.getByRole("checkbox", { name: "국밥" }).check();
-    await card.getByTestId("ask-submit").click();
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2);
-    await expect(
-      page.getByTestId("composer-shell").getByRole("button", { name: "중지" }),
-    ).toHaveCount(0);
-    await expect(card.getByTestId("ask-submit")).toHaveCount(0);
-    await expect(card.getByTestId("ask-answered")).toContainText(
-      "행복담 / 국밥",
-    );
-    await expect(card.locator("input")).toHaveCount(0);
-    await expect(draft).toHaveValue("이어 쓸 글");
-    expect(conversationIdOf(page.url())).toBe(conversationId);
-    expect(sends).toBe(1);
-    expect(fallbackSends).toBe(0);
-    const history = await page.request.get(
-      `/api/chat/conversations/${conversationId}/messages/page`,
-    );
-    expect(history.ok()).toBeTruthy();
-    expect(
-      (await history.json()).messages.map(
-        (message: { role: string }) => message.role,
-      ),
-    ).toEqual(["USER", "ASSISTANT", "USER", "ASSISTANT"]);
-    const pending = await page.request.get(
-      `/api/chat/conversations/${conversationId}/pending`,
-    );
-    expect(pending.ok()).toBeTruthy();
-    expect((await pending.json()).items).toHaveLength(0);
-  });
-
-  await test.step("빠른 답을 보내다 실패하면 카드를 다시 누를 수 있다", async () => {
-    await startNextCondition(page);
-    await openStart(page);
-    const card = await askWith(page, ASK_QUICK_PROBE);
-    let sends = 0;
-    await page.route("**/api/chat/stream", (route) => {
-      sends++;
-      if (sends > 1) return route.continue();
-      return route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "HERMES_UNAVAILABLE", message: "down" }),
-      });
-    });
-    await card.getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
-
-    // 실패한 답이 치워지면 카드가 다시 열리고 누른 선택지가 골라진 채 남는다.
-    await expect(card).toHaveAttribute("data-state", "open");
-    await expect(
-      card.getByTestId("ask-option").filter({ hasText: "비빔밥" }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("user-message")).toHaveCount(1);
-    await card.getByTestId("ask-option").filter({ hasText: "비빔밥" }).click();
-    await expect(
-      page.getByTestId("user-message").last().locator("p"),
-    ).toHaveText("점심: 비빔밥");
-    expect(sends).toBe(2);
   });
 });

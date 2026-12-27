@@ -72,7 +72,7 @@ test("문서와 계획서만 바꾸면 무거운 job 을 모두 건너뛴다", (
     "backend/AGENTS.md",
     "web/docs/code-architecture.md",
     "web/AGENTS.md",
-    "browser-image/docs/adr/INDEX.md",
+    "browser/docs/adr/INDEX.md",
     "connectors/docs/adr/INDEX.md",
     ".github/prompts/architecture-audit.md",
     ".github/workflows/claude-review.yml",
@@ -144,9 +144,9 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
   assert.deepEqual(
     running([
       ".github/workflows/browser-image.yml",
-      "browser-image/Dockerfile",
-      "browser-image/entrypoint.ts",
-      "browser-image/tests/entrypoint.test.ts",
+      "browser/Dockerfile",
+      "browser/entrypoint.ts",
+      "browser/tests/server/entrypoint.test.ts",
     ]),
     [],
   );
@@ -172,27 +172,27 @@ test("지시문의 사본과 변경 파일은 서버의 입력이고 그 README 
 });
 
 test("합성 판매처 자료만 바꿔도 같은 파일을 읽는 서버 검사가 돈다", () => {
-  assert.deepEqual(running(["browser-image/service/synthetic-stores.json"]), [
-    "backend",
-  ]);
+  assert.deepEqual(
+    running(["browser/service/synthetic/synthetic-stores.json"]),
+    ["backend"],
+  );
 });
 
 test("브라우저 서비스의 응답 견본이 바뀌면 그 견본을 읽는 backend 테스트가 돈다", () => {
-  assert.deepEqual(
-    running(["browser-image/tests/fixtures/service/responses.json"]),
-    ["backend"],
-  );
+  assert.deepEqual(running(["browser/tests/fixtures/service/responses.json"]), [
+    "backend",
+  ]);
   assert.deepEqual(
     running([
-      "browser-image/service/server.ts",
-      "browser-image/tests/service.test.ts",
+      "browser/service/server/server.ts",
+      "browser/tests/server/service.test.ts",
     ]),
     [],
   );
 });
 
 test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
-  assert.deepEqual(running(["contracts/control-plane/chat.yaml"]), [
+  assert.deepEqual(running(["contracts/control-plane/chat/turn.yaml"]), [
     "backend",
     "web",
     "quality",
@@ -208,6 +208,7 @@ test("계약만 바뀌어도 backend, web, quality 가 돈다", () => {
     "quality",
   ]);
   assert.deepEqual(running(["contracts/README.md"]), []);
+  assert.deepEqual(running(["contracts/control-plane/chat/README.md"]), []);
   assert.deepEqual(
     running([
       "scripts/contracts/changes.ts",
@@ -467,7 +468,7 @@ test("JavaScript, TypeScript 또는 웹 포맷 대상이 바뀌면 별도로 lin
   for (const file of [
     "scripts/pr/pr-size.mjs",
     "test/repo/a.test.ts",
-    "browser-image/service/a.ts",
+    "browser/service/a.ts",
     "web/src/a.tsx",
     "connectors/gmail/src/a.mts",
     "web/test/browser/fixture/fixture.yaml",

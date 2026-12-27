@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftCleaner;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftReferences;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.support.ContentDraftReferences;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftInput;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftView;
 import com.bifos.assistant.chat.attachment.application.dto.MediaObservationInput;

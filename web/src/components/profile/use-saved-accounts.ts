@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   readAccountFailure,
   type AccountFailure,
-} from "@/components/profile/account-failure";
+} from "@/components/account/account-failure";
 import {
   deleteAccount,
   deleteAllAccounts,

@@ -1,0 +1,189 @@
+paths:
+  /api/v1/connector-actions/{actionId}/acknowledge:
+    post:
+      tags:
+      - connectors
+      operationId: acknowledge
+      description: 결과를 모르는(UNKNOWN) 승인 줄이나 시스템이 실행하지 못하고 닫은 REJECTED 줄(errorCode 가 not_executable, hidden_args, connection_changed, policy_denied)을 주인이 확인했다고 적는다. 상태는 그대로이고 acknowledgedAt 만 찬다. 그 밖의 줄은 CONNECTOR_ACTION_NOT_PENDING 이다
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/approval.yaml#/components/schemas/ActionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/connector-actions/{actionId}/acknowledge
+  /api/v1/connector-actions/{actionId}/approve:
+    post:
+      tags:
+      - connectors
+      operationId: approve
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/approval.yaml#/components/schemas/ActionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/connector-actions/{actionId}/approve
+  /api/v1/connector-actions/{actionId}/reject:
+    post:
+      tags:
+      - connectors
+      operationId: reject_2
+      parameters:
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/approval.yaml#/components/schemas/ActionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/connector-actions/{actionId}/reject
+  /api/v1/connector-grants:
+    get:
+      tags:
+      - connectors
+      operationId: grants
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GrantView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/connector-grants
+  /api/v1/connector-grants/{grantId}:
+    delete:
+      tags:
+      - connectors
+      operationId: revokeGrant
+      parameters:
+      - name: grantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/connector-grants/{grantId}
+components:
+  schemas:
+    ApproveRequest:
+      type: object
+      properties:
+        grant:
+          type: string
+          nullable: true
+          enum:
+          - HOUR
+          - TODAY
+          - DAYS_30
+          - null
+        conversationGrant:
+          type: boolean
+    GrantView:
+      type: object
+      required: [grantId, connectorId, toolName, title, expiresAt]
+      properties:
+        grantId:
+          type: integer
+          format: int64
+        connectorId:
+          type: string
+        toolName:
+          type: string
+        title:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time

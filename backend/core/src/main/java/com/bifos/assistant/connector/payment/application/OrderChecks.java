@@ -22,7 +22,7 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.OrdersUnchec
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.util.ExternalData;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumSet;
@@ -79,7 +79,7 @@ class OrderChecks {
         + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
     /** 앞선 시도를 보낸 뒤 다시 준비하거나 다시 고르기를 기다리는 상태다. */
-    private static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
+    static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
     private final LastChoiceOffers offers;
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
@@ -167,9 +167,18 @@ class OrderChecks {
     }
 
 
-    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
+    /**
+     * 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다.
+     *
+     * @throws HandoffOpen 사람이 앞 결제 화면을 보는 중이면. 확인을 시작하지 않는다
+     */
     String request(AgentExecution caller, Order order) {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
+            // 화면을 보는지 묻기 전의 시각이어야, 그 사이에 연 화면이 이 확인보다 나중으로 남는다
+            Instant now = clock.instant();
+            if (offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).filter(screen -> screen.returnedAt() == null).isPresent()) {
+                throw new HandoffOpen();
+            }
             var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
             // 가리지 못한 구매는 다시 읽어도 정해지지 않는다. 사용자가 직접 확인하고 새로 부탁한다
@@ -179,7 +188,7 @@ class OrderChecks {
             Instant returned = lastReturn(handed);
             var price = approved.choice().orderPrice(price(order));
             if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
-                check = OrderCheck.of(UUID.randomUUID(), clock.instant(), false, price);
+                check = OrderCheck.of(UUID.randomUUID(), now, false, price);
                 offers.saveCheck(approved, check);
             }
             return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
@@ -241,8 +250,9 @@ class OrderChecks {
                     String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
                     yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
-                        : verdict.reason() == null || verdict.reason().isBlank() ? next
-                            : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
+                        : PaymentOrderMatch.twin(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder()) ? next + "\n" + PaymentFlows.REPORT_TWIN
+                            : verdict.reason() == null || verdict.reason().isBlank() ? next
+                                : next + "\n애매한 까닭(내역 판정의 글):\n" + ExternalData.wrap(verdict.reason());
                 }
             };
         }));
@@ -352,10 +362,13 @@ class OrderChecks {
     }
 
 
-    /** 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. */
+    /**
+     * 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. 새로 고르는 동안 연 앞 결제의 화면은 새 카드를 언제 승인했든 센다.
+     */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
-        return flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
-            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt())).toList();
+        var handed = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
+            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
+        return Stream.concat(handed, offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).stream()).toList();
     }
 
 

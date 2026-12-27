@@ -17,14 +17,14 @@ import com.bifos.assistant.browser.application.port.BrowserWorkConversations;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -42,7 +42,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 /**
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
@@ -91,7 +90,7 @@ public class BrowserTabControl {
      *
      * @throws IllegalStateException 서비스에 닿지 못했다
      */
-    public Optional<CdpTarget> current(BrowserKey browserKey) {
+    public Optional<BrowserWindow> current(BrowserKey browserKey) {
         return running(browserKey).flatMap(screens::forTool);
     }
 
@@ -138,7 +137,7 @@ public class BrowserTabControl {
         if (running.isEmpty()) {
             return new BrowserTabs(false, List.of());
         }
-        List<CdpTarget> pages = targets.windows(running.get().target());
+        List<BrowserWindow> pages = targets.windows(running.get().target());
         Set<String> blocked = blocked(browserKey, running.get(), pages, scope);
         return new BrowserTabs(true, pages.stream()
             .filter(page -> !blocked.contains(page.id()) && !nonPublicAddress(page.url()))
@@ -184,7 +183,7 @@ public class BrowserTabControl {
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 여는 사이 카드로 넘겨받았을 때도 던진다. 로그인 진행 중이면 {@code BROWSER_LOGIN_BUSY}
      * @throws IllegalStateException 서비스에 닿지 못했거나 그 주소에 접속하지 못했다. 닿지 못해도 다시 보내지 않는다. 렌더러가 죽었으면 {@link CrashedTabException} 이다
      */
-    public Optional<CdpTarget> navigate(BrowserKey browserKey, String url, boolean start) {
+    public Optional<BrowserWindow> navigate(BrowserKey browserKey, String url, boolean start) {
         return withScreenAccess(browserKey, () -> navigateCurrent(browserKey, url, start, List.of(), null).map(PageOpened::tab));
     }
 
@@ -203,14 +202,19 @@ public class BrowserTabControl {
 
 
     /** 화면을 바꾸는 요청이 부를 컨테이너다. 그 뒤에 받은 파일이 어느 대화의 것인지 가리도록 이 일을 시킨 대화를 함께 담는다. */
-    BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+    public BrowserScreenLink.Target acting(BrowserKey browserKey, BrowserScreenLink.Target target) {
         try {
-            return browser.target().of(conversations.conversationOf(browserKey).orElse(null));
+            return target.of(conversations.conversationOf(browserKey).orElse(null));
         } catch (RuntimeException ex) {
             // 대화를 몰라도 화면은 쓸 수 있다. 그때 받은 파일만 저장하지 못한다
             log.warn("browser work conversation lookup failed kind={}", ex.getClass().getSimpleName());
-            return browser.target();
+            return target;
         }
+    }
+
+
+    BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+        return acting(browserKey, browser.target());
     }
 
 
@@ -235,7 +239,7 @@ public class BrowserTabControl {
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
                     browsers.touch(browserKey.userId());
-                    yield new PageOpened(new CdpTarget(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
+                    yield new PageOpened(new BrowserWindow(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
         });
@@ -249,7 +253,7 @@ public class BrowserTabControl {
      * @param scope 그 범위에 구매를 이어 가도록 넘긴 탭은 읽을 수 있다
      * @param ownedSites 플러그인이 맡는 사이트. 지금 화면이 여기 걸리면 {@link ScreenRead#connectorId()} 에 그 플러그인을 담아 돌려준다
      * @throws ApiException 사람이 쥐고 있으면 {@code BROWSER_HUMAN_HELD}. 읽는 사이 가져갔을 때도 결과를 버리고 던진다
-     * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link CdpFailure} 다
+     * @throws IllegalStateException 서비스에 닿지 못했다. 렌더러가 죽었으면 원인이 {@code CRASHED} 인 {@link ScreenFailure} 다
      */
     public ScreenRead read(BrowserKey browserKey, BrowserTabScope scope, List<OwnedSite> ownedSites) {
         return onScreen(browserKey, scope, ownedSites, false, null, null, true, UnaryOperator.identity());
@@ -343,14 +347,9 @@ public class BrowserTabControl {
         if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
-        PageRead read = BrowserScreenReplies.page(screen);
+        ScreenRead read = BrowserScreenReplies.read(screen);
         browsers.touch(browserKey.userId());
-        JsonNode page = screen.page();
-        // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
-        return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
-            : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
-                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
-                    PageReadScript.rest(page));
+        return read;
     }
 
 
@@ -358,7 +357,7 @@ public class BrowserTabControl {
      * 읽기와 사진, 조작에 붙일 판정 목록이다. 지킬 창은 이번 켜기 이후의 넘기기와 사람 기다림, 로그인이 지키는 탭이다. 지킬 창을 읽지 못하면 빈 값이고 부르는 쪽은 서비스에
      * 보내지 않는다.
      */
-    Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+    public Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
         if (running.browser().screenSince() == null) {
             return Optional.empty();
         }
@@ -391,14 +390,14 @@ public class BrowserTabControl {
 
 
     /** 에이전트가 쥔 탭과 지킬 탭, Control Plane 이 로그인 칸에 넣는 로그인 탭이다. 지킬 탭을 판정하지 못하면 그 탭을 지킨다. */
-    Set<String> blocked(BrowserKey browserKey, RunningBrowser running, List<CdpTarget> pages) {
+    Set<String> blocked(BrowserKey browserKey, RunningBrowser running, List<BrowserWindow> pages) {
         return blocked(browserKey, running, pages, null);
     }
 
 
-    private Set<String> blocked(BrowserKey browserKey, RunningBrowser running, List<CdpTarget> pages, BrowserTabScope scope) {
+    private Set<String> blocked(BrowserKey browserKey, RunningBrowser running, List<BrowserWindow> pages, BrowserTabScope scope) {
         Set<String> blocked = busyTabs(browserKey, running, pages);
-        for (CdpTarget page : pages) {
+        for (BrowserWindow page : pages) {
             if (!blocked.contains(page.id()) && protection(browserKey, running, page.id(), scope) == BrowserTabProtection.KEPT) {
                 blocked.add(page.id());
             }
@@ -408,7 +407,7 @@ public class BrowserTabControl {
 
 
     /** 구매 허락으로 조작하기 직전에도 이 범위가 이어 갈 탭인지 확인한다. */
-    Optional<CdpTarget> purchaseTarget(BrowserKey browserKey, RunningBrowser running, List<CdpTarget> pages, String tabId, BrowserTabScope scope) {
+    Optional<BrowserWindow> purchaseTarget(BrowserKey browserKey, RunningBrowser running, List<BrowserWindow> pages, String tabId, BrowserTabScope scope) {
         if (busyTabs(browserKey, running, pages).contains(tabId) || protection(browserKey, running, tabId, scope) != BrowserTabProtection.PURCHASE) {
             return Optional.empty();
         }
@@ -416,7 +415,7 @@ public class BrowserTabControl {
     }
 
 
-    private Set<String> busyTabs(BrowserKey browserKey, RunningBrowser running, List<CdpTarget> pages) {
+    private Set<String> busyTabs(BrowserKey browserKey, RunningBrowser running, List<BrowserWindow> pages) {
         Set<String> roots = new HashSet<>(agentTabs.direct(running.browser().id()));
         Set<String> guarded = loginHold.guarded(browserKey.userId());
         if (loginHold.held(browserKey.userId())) {
@@ -424,8 +423,8 @@ public class BrowserTabControl {
         }
         Set<String> blocked = new HashSet<>(guarded);
         blocked.addAll(roots);
-        Map<String, String> parents = pages.stream().collect(Collectors.toMap(CdpTarget::id, CdpTarget::openerTabId));
-        for (CdpTarget page : pages) {
+        Map<String, String> parents = pages.stream().collect(Collectors.toMap(BrowserWindow::id, BrowserWindow::openerTabId));
+        for (BrowserWindow page : pages) {
             String parent = page.openerTabId();
             for (int depth = 0; parent != null && !parent.isEmpty() && depth < MAX_LOGIN_OPENER_DEPTH; depth++) {
                 if (roots.contains(parent)) {

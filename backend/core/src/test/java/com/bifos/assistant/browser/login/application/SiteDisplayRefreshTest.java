@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.login.domain.PublicSiteDisplay;
 import com.bifos.assistant.browser.login.domain.SiteDisplayCandidate;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.browser.login.infra.PublicLoginSiteDisplay;
+import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
 import java.time.Clock;
 import java.time.Instant;

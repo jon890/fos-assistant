@@ -2,7 +2,7 @@ package com.bifos.assistant.orchestration.work.application;
 
 import com.bifos.assistant.chat.nextturn.application.port.RoomCards;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

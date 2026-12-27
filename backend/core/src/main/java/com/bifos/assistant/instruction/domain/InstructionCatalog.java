@@ -20,6 +20,31 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("agent_report", "connection_not_needed"));
 
     /**
+     * 모든 실행에 넣는 「답변 형식」 절이다. 답의 목표와 하지 않을 것, 화면이 읽는 형식만 적는다. 표를 쓸지, 안을 몇 개 낼지, 확신을 어떻게 적을지는 모델이 정한다(
+     * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION51). 내가 할 수 있는 일을 사용자에게 넘기지 않는 규칙은 infer-and-continue 스펙 DECISION2 다.
+     */
+    public static final InstructionDeclaration ANSWER_FORMAT = new InstructionDeclaration(
+        new InstructionId("answer-format", 1),
+        "답변 형식",
+        Set.of(),
+        Set.of(),
+        Set.of("follow_up_list", "mermaid", "result"));
+
+    /**
+     * 모든 실행에 넣는 「정리된 결과」 절이다. 가져온 기록을 세고 더하는 답이 결론 문장 뒤에 결과 블록을 두게 한다. 아침 브리핑이 이 블록 하나에 답을 담으라는 규칙은
+     * {@link #BRIEFING} 만 갖는다. 모든 실행에 브리핑을 적으면 같은 기본 대화의 예약 작업 답이 브리핑 형식을 따라 한다.
+     *
+     * <p>쓰는 자리와 모양은 {@code docs/features/chat/warm-companion/spec.md} 의 REQ7, REQ8 과 ADR-20261203 / result-block 이, 상품 후보와 사진 칸은
+     * {@code docs/features/chat/result-photo/spec.md} 가 갖는다. {@code web/src/lib/result-block.ts} 가 이 블록을 결과 카드로 그리므로 형식을 바꾸면 그 파서도 함께 바꾼다.
+     */
+    public static final InstructionDeclaration RESULT_BLOCK = new InstructionDeclaration(
+        new InstructionId("result-block", 1),
+        "정리된 결과",
+        Set.of(),
+        Set.of(),
+        Set.of("result", "item", "title", "focus", "list", "total", "delta", "since", "emoji", "note", "value", "href", "image", "product_page_read"));
+
+    /**
      * 모든 실행에 넣는 「도구 호출」 절이다. Hermes 의 {@code tool_call} 이 받는 모양을 말한다.
      */
     public static final InstructionDeclaration TOOL_CALL = new InstructionDeclaration(
@@ -89,6 +114,112 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("task_knowledge_read", "site", "browser", "overlay", "pending", "overlay_unavailable"));
 
     /**
+     * 모든 실행에 넣는 「이 서비스의 기능」 절이다(스펙 {@code docs/features/agent/service-concepts/spec.md} REQ1-REQ5, REQ7, REQ11-REQ14). 개념마다 이름, 사용자가 부르는 말, 화면
+     * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
+     */
+    public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
+        new InstructionId("service-concepts", 1),
+        "이 서비스의 기능",
+        Set.of(),
+        Set.of(),
+        Set.of("task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "then", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+
+    /**
+     * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
+     * 답마다 Hermes 조회가 하나 더 든다({@code docs/features/chat/answer-quality/flow.md} 의 「지침」).
+     */
+    public static final InstructionDeclaration SEARCH = new InstructionDeclaration(
+        new InstructionId("search", 1),
+        "최신 정보와 출처",
+        Set.of(),
+        Set.of(),
+        Set.of("web_search", "web_extract", "execute_code"));
+
+    /**
+     * 대화 실행에 넣는 「확인을 마치고 답하기」 절이다. 사용자가 물은 기준에 답하는 사실을 찾을 때까지 조사하고, 끝내 못 찾은 것은 손해를 볼 수 있을 때만 알리게 한다. 요구와 결정은
+     * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
+     */
+    public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
+        new InstructionId("verify-before-answer", 1),
+        "확인을 마치고 답하기",
+        Set.of(),
+        Set.of(),
+        Set.of("web_search"));
+
+    /**
+     * 대화 실행에 넣는 「문제를 말하면 고치기」 절이다. 원인 설명만 하고 멈추지 않고, 고치는 도구를 부르거나 그 도구를 가진 에이전트에게 맡기는 데까지 가게 한다. 쓰기는 승인 카드가 뜨는
+     * 경우와 뜨지 않는 경우를 함께 말해, 카드를 받는 도구가 줄어도 글이 그대로 맞다. 요구와 결정은 {@code docs/features/agent/infer-and-continue/spec.md} 가 갖는다.
+     */
+    public static final InstructionDeclaration REPORTED_PROBLEM = new InstructionDeclaration(
+        new InstructionId("reported-problem", 1),
+        "문제를 말하면 고치기",
+        Set.of(),
+        Set.of(),
+        Set.of("task_delete", "task_set_state", "agent_delegate"));
+
+    /**
+     * {@code memory_remember} 을 받는 실행에 넣는 「기억」 절이다(ADR-20261204 / memory-auto-save). 남길 것과 남기지 않을 것의 원본은
+     * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
+     */
+    public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
+        new InstructionId("memory", 1),
+        "기억",
+        Set.of(),
+        Set.of(),
+        Set.of("memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
+
+    /** 「개인 지식」 절이다. {@link #MEMORY} 바로 뒤에 둔다. 근거는 ADR-20261204 / memory-auto-save 가 갖는다. */
+    public static final InstructionDeclaration PERSONAL_KNOWLEDGE = new InstructionDeclaration(
+        new InstructionId("personal-knowledge", 1),
+        "개인 지식",
+        Set.of(),
+        Set.of(),
+        Set.of("memory_remember", "knowledge_write", "knowledge_archive", "memory_id", "memory_read", "content", "key"));
+
+    /**
+     * 기억을 남기는 실행에 넣는 「일정」 절이다. 요구와 결정은 {@code docs/features/connectors/calendar-link/spec.md} 가 갖는다.
+     *
+     * <p>어느 캘린더에 넣을지는 비서가 정하고 서버는 규칙을 두지 않는다. 기억과 개인 지식 절의 규칙에 예외를 두므로 그 뒤에 둔다. 맡긴 실행에도 들어가므로 누가 고르고 기억하는지를 글로
+     * 나눈다. 캘린더 서비스의 이름은 적지 않는다(rule-65).
+     */
+    public static final InstructionDeclaration CALENDAR = new InstructionDeclaration(
+        new InstructionId("calendar", 1),
+        "일정",
+        Set.of(),
+        Set.of(),
+        Set.of("calendar_id", "id", "etag", "title", "start", "memory_remember"));
+
+    /**
+     * 「딸린 기록 맞추기」 절이다. {@link #NEXT_STEP_HABIT} 바로 앞에 두고 같은 실행에만 들어간다. 목적과 판단에 필요한 사실, 지킬 경계만 적고 무엇을 어떻게 맞출지는 모델이
+     * 정한다({@code docs/features/proactive/linked-change/spec.md} 의 DECISION26). 질문을 올린 일의 결과 답은 개인 지식 절을 받지 않으므로 묶음을 남기는 법을 여기 적는다.
+     */
+    public static final InstructionDeclaration LINKED_RECORDS = new InstructionDeclaration(
+        new InstructionId("linked-records", 1),
+        "딸린 기록 맞추기",
+        Set.of(),
+        Set.of(),
+        Set.of("knowledge_write", "document_key", "linked-record-", "title", "딸린 기록:"));
+
+    /**
+     * 「이어서 할 일」 절이다. {@link #LINKED_RECORDS} 바로 뒤, {@link #WORK_WRAPUP} 바로 앞에 둔다. 사람이 시작한 일의 대화 답과 결과 답에만 들어간다. 근거는
+     * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
+     */
+    public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
+        new InstructionId("next-step-habit", 1),
+        "이어서 할 일",
+        Set.of(),
+        Set.of(),
+        Set.of("knowledge_write", "memory_read", "memory_id", "document_key", "next-step-", "title", "summary", "multiple", "이어서 할 일:"));
+
+    /** 「작업 마무리」 절이다. {@link #NEXT_STEP_HABIT} 바로 뒤에 둔다. */
+    public static final InstructionDeclaration WORK_WRAPUP = new InstructionDeclaration(
+        new InstructionId("work-wrapup", 1),
+        "작업 마무리",
+        Set.of(),
+        Set.of(),
+        Set.of("knowledge_write", "saved"));
+
+    /**
      * 아침 브리핑의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
      *
      * <p>살펴보기의 결과 블록({@code <fos-check-result>})과 직접 도구 호출 안내를 넣지 않는다. 답은 공통 지시의 정리된 결과 블록({@code <result>}) 하나에 담는다(ADR-20261203 /
@@ -118,7 +249,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * (docs/features/proactive/repeat-schedule/design.md 의 「지시」).
      */
     public static final InstructionDeclaration TASK_SUGGESTIONS = new InstructionDeclaration(
-        new InstructionId("task-suggestions", 1),
+        new InstructionId("task-suggestions", 2),
         "맡길 일 제안 고르기",
         Set.of("opening", "rules", "repeat"),
         Set.of(),
@@ -158,7 +289,9 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
     /** 지금 코드의 선언 전부다. */
     public static InstructionCatalog current() {
         return new InstructionCatalog(List.of(
-            TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE, CONNECTED_FACTS,
+            ANSWER_FORMAT, RESULT_BLOCK, TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE,
+            SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
+            MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED));
     }
 }

@@ -7,7 +7,7 @@
     "browser-public-page": {
       "title": "공개 페이지 읽기",
       "paths": [
-        "browser-image/",
+        "browser/",
         "backend/core/src/main/java/com/bifos/assistant/browser/",
         "backend/core/src/main/resources/mcp/",
         "instructions/task-knowledge.md",
@@ -25,7 +25,7 @@
     "browser-screen-state": {
       "title": "접힌 로그인 탭 펼치기, 검색 화면 사진, 로그인 카드",
       "paths": [
-        "browser-image/service/",
+        "browser/service/",
         "backend/core/src/main/resources/browser/login-judge.txt",
         "instructions/relogin.md",
         "instructions/changes/relogin/",

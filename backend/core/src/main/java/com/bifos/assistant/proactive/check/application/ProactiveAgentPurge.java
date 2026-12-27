@@ -1,7 +1,7 @@
 package com.bifos.assistant.proactive.check.application;
 
 import com.bifos.assistant.agent.application.port.AgentPurgeParticipant;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;

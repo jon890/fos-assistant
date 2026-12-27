@@ -5,7 +5,7 @@ import {
   tools,
   limits,
   texts,
-} from "../../browser-image/service/agent-tools.ts";
+} from "../../browser/service/tools/agent-tools.ts";
 
 export const RESOURCE = new URL(
   "../../backend/core/src/main/resources/mcp/browser-tools.json",

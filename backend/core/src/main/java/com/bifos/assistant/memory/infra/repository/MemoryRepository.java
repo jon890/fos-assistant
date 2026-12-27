@@ -1,0 +1,183 @@
+package com.bifos.assistant.memory.infra.repository;
+
+import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.infra.MemoryQueries;
+import com.bifos.assistant.memory.domain.MemoryKinds;
+import com.bifos.assistant.memory.domain.StoredMemoryText;
+import com.bifos.assistant.memory.domain.type.MemoryEntryType;
+import com.bifos.assistant.memory.domain.type.MemoryScope;
+import com.bifos.assistant.memory.domain.type.MemoryStatus;
+import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.context.annotation.Primary;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/** 기억 엔티티의 기본 저장소다. 작업 지식의 전용 저장소도 같은 엔티티를 사용한다. */
+@Primary
+public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecificationExecutor<Memory>, MemoryEmbeddingRepository {
+
+    /**
+     * 그 주인의 작업 지식 밖 개인 기억과 문서에 저장된 글이다. 같은 글을 찾을 때 엔티티로 올리지 않고 풀어 비교하고, 찾은 줄은 잠가 다시 읽는다(rule-68).
+     */
+    @Query("select new com.bifos.assistant.memory.domain.StoredMemoryText("
+        + "m.id, m.scope, m.ownerUserId, m.storedTitle, m.storedContent, m.storedSummary, m.dataKeyId) from Memory m"
+        + " where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :ownerUserId and m.status in :statuses"
+        + " and m.entryType in (com.bifos.assistant.memory.domain.type.MemoryEntryType.MEMORY,"
+        + " com.bifos.assistant.memory.domain.type.MemoryEntryType.DOCUMENT)"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE + " order by m.id")
+    List<StoredMemoryText> findPersonalTopicTexts(@Param("ownerUserId") Long ownerUserId, @Param("statuses") Collection<MemoryStatus> statuses);
+
+
+    /** 엔티티를 먼저 읽지 않고 그 주인, collection, key 의 개인 문서 번호만 찾는다. 쓰기 전에 잠가 다시 읽는다(rule-68). */
+    @Query("select m.id from Memory m where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.ownerUserId = :ownerUserId and m.collection = :collection and m.documentKey = :documentKey")
+    Optional<Long> findUserDocumentId(
+        @Param("ownerUserId") Long ownerUserId, @Param("collection") String collection, @Param("documentKey") String documentKey);
+
+
+    /** 엔티티를 먼저 읽지 않고 그 주인의 그 key 를 가진 개인 줄 번호를 모든 collection 에서 찾는다. 영역을 넘는 합치기의 key 넘겨받기가 잠가 다시 읽는다(rule-68). */
+    @Query("select m.id from Memory m where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.ownerUserId = :ownerUserId and m.documentKey = :documentKey order by m.id")
+    List<Long> findUserDocumentIdsByKey(@Param("ownerUserId") Long ownerUserId, @Param("documentKey") String documentKey);
+
+
+    /** 그 주인의 그 key 를 가진 줄이다. key 는 collection 마다 유일하므로 여럿일 수 있다. {@code [[key]]} 풀이가 쓴다. */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope scope, Long ownerUserId, String documentKey);
+
+
+    /**
+     * 그 주인의 그 key 를 가진 줄 가운데 그 collection 밖의 것이다. 영역을 넘는 key 검사가 쓴다. 같은 collection 의 줄은 뒤에서 잠가 읽으므로 잠그지 않고 먼저 올리지
+     * 않는다(rule-68).
+     */
+    List<Memory> findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(
+        MemoryScope scope, Long ownerUserId, String documentKey, String collection);
+
+
+    List<Memory> findByScopeAndOwnerUserIdAndEntryTypeOrderByCollectionAscDocumentKeyAsc(
+        MemoryScope scope, Long ownerUserId, MemoryEntryType entryType);
+
+
+    List<Memory> findByScopeAndOwnerUserIdAndStatusOrderByIdAsc(
+        MemoryScope scope, Long ownerUserId, MemoryStatus status);
+
+
+    Optional<Memory> findByScopeAndOwnerUserIdAndCollectionAndDocumentKey(
+        MemoryScope scope, Long ownerUserId, String collection, String documentKey);
+
+
+    /**
+     * 항목 한 줄을 쓰기 잠금으로 읽는다.
+     *
+     * <p>고치거나 지울 때 그 전의 값을 판으로 남기는데, 두 요청이 같은 판 번호를 읽으면 같은 판을 두 번 남기려 한다.
+     * 한 번에 하나씩 돌려 둘째가 첫째가 올린 판 번호를 읽게 한다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Memory m where m.id = :id")
+    Optional<Memory> findByIdForUpdate(@Param("id") Long id);
+
+
+    /**
+     * 그 사용자가 볼 수 있는 줄이 있는 collection 이다. 그 사용자의 {@code USER} 줄과 그 그룹의 {@code GROUP} 줄을 보고 작업 지식은 뺀다. 에이전트 실행이 받는 영역에
+     * 그룹 목록에서 빠진 영역을 더할 때 쓴다.
+     *
+     * @param groupId 그 사용자의 그룹. null 이면 {@code GROUP} 조건이 참이 되지 않는다
+     */
+    @Query("select distinct m.collection from Memory m"
+        + " where ((m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId)"
+        + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
+        + MemoryQueries.NOT_TASK_KNOWLEDGE)
+    List<String> findReadableCollections(@Param("userId") Long userId, @Param("groupId") Long groupId);
+
+
+    /** 그 사용자의 개인 줄이 있는 collection 이다. 하루 정리가 정리할 collection 을 고른다. */
+    @Query("select distinct m.collection from Memory m where m.ownerUserId = :userId"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER")
+    List<String> findPersonalCollections(@Param("userId") Long userId);
+
+
+    /** 그 사용자의 그 collection 개인 줄 번호다. 하루 정리의 코드 단계와 남은 제안 처리가 훑는다. */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER order by m.id")
+    List<Long> findPersonalIdsIn(@Param("userId") Long userId, @Param("collection") String collection);
+
+
+    /** 그 사용자의 그 collection 에 남은 개인 제안 번호다. 엔티티를 읽지 않으므로 지우는 쪽이 잠근 뒤 상태를 다시 본다. */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED order by m.id")
+    List<Long> findPersonalProposalIdsIn(@Param("userId") Long userId, @Param("collection") String collection);
+
+
+    /** 그 사용자의 그 collection 에 그 시각까지 생긴 남은 개인 제안 번호다. 하루 정리의 마무리가 그 실행이 본 제안만 지운다. */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.PROPOSED and m.createdAt <= :before order by m.id")
+    List<Long> findPersonalProposalIdsInBefore(
+        @Param("userId") Long userId, @Param("collection") String collection, @Param("before") Instant before);
+
+
+    /** 그 사용자의 그 collection 에서 그 시각 뒤에 바뀐 받아들인 개인 줄이 있는가. 습관 문서는 뺀다. 하루 정리가 그날 다시 볼지 정한다. */
+    @Query("select count(m) > 0 from Memory m where m.ownerUserId = :userId and m.collection = :collection"
+        + " and m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER"
+        + " and m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.ACCEPTED and m.updatedAt > :since"
+        + MemoryQueries.NOT_NEXT_STEP_HABIT)
+    boolean existsChangedSince(@Param("userId") Long userId, @Param("collection") String collection, @Param("since") Instant since);
+
+
+    /** 그 사용자의 개인 기억 번호다. 사용자 정리가 딸린 줄을 지우는 데 쓴다(ADR-20261101 / user-purge). */
+    @Query("select m.id from Memory m where m.ownerUserId = :userId and m.scope = :scope")
+    List<Long> findIdsByOwnerAndScope(@Param("userId") Long userId, @Param("scope") MemoryScope scope);
+
+
+    /** 그 항목을 대신한 것으로 적힌 옛 항목의 번호다. 대화의 기억 지우기가 옛 대체 줄을 함께 지우기 대기로 바꿀 때 쓴다. */
+    @Query("select m.id from Memory m where m.supersededByMemoryId = :newerId order by m.id")
+    List<Long> findIdsSupersededByMemory(@Param("newerId") Long newerId);
+
+
+    /** 지우기 대기로 {@code before} 이전에 바뀐 줄의 번호다. 시간 정리가 확정한다. */
+    @Query("select m.id from Memory m where m.status = com.bifos.assistant.memory.domain.type.MemoryStatus.FORGOTTEN and m.updatedAt <= :before")
+    List<Long> findForgottenIdsBefore(@Param("before") Instant before);
+
+
+    /** 사용자 정리 때 그 번호의 기억 항목을 지운다. 지운 행 수를 돌려준다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Memory m where m.id in :ids")
+    int deleteAllByIds(@Param("ids") Collection<Long> ids);
+
+
+    /**
+     * 그 항목을 대신한 것으로 적힌 옛 항목의 칸을 비운다. 이 기능 전에 대체 칸으로 합친 기록을 되돌릴 때 옛 항목이 다시 실리게 한다.
+     *
+     * @return 비운 줄 수
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update Memory m set m.supersededByMemoryId = null where m.supersededByMemoryId = :newerId")
+    int clearSupersededBy(@Param("newerId") Long newerId);
+
+
+    /** 종류만 바꾼다. 판 번호와 고친 때는 그대로다. 부르는 쪽이 그 줄을 쓰기 잠금으로 읽은 트랜잭션에서 부른다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Memory m set m.kinds = :kinds where m.id = :id")
+    int updateKinds(@Param("id") Long id, @Param("kinds") MemoryKinds kinds);
+
+
+    /** key 가 빈 문서에 key 를 준다. 합치기를 되돌릴 때 옛 문서에 key 를 돌려준다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Memory m set m.documentKey = :documentKey where m.id = :id and m.documentKey is null")
+    int assignDocumentKey(@Param("id") Long id, @Param("documentKey") String documentKey);
+
+
+    /** 그 새 문서가 대신한 옛 문서에 key 를 돌려준다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Memory m set m.documentKey = :documentKey where m.supersededByMemoryId = :newerId"
+        + " and m.entryType = com.bifos.assistant.memory.domain.type.MemoryEntryType.DOCUMENT and m.documentKey is null")
+    int restoreDocumentKey(@Param("newerId") Long newerId, @Param("documentKey") String documentKey);
+}

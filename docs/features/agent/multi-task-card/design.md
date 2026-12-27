@@ -164,6 +164,7 @@ stateDiagram-v2
 - 사람의 turn 과 결과 답 자동 turn 의 루트 실행, `/` 스킬 맡기기는 처음부터 일을 만든다. 예약 작업 turn, 예약 작업의 스킬, 아침 브리핑이 맡긴 실행은 질문을 올릴 때 부모 없는 일이 된다(DECISION14). 손자는 부모의 `subtask_id` 를 물려받아 같은 줄로 보인다(스펙 DECISION18)
 - 검사는 지금 순서(대화, 에이전트)에 더해 `key` 가 겹치지 않는지, `after` 가 같은 요청의 `key` 나 같은 일의 그만둠이 아닌 하위 작업만 가리키는지, 순환이 없는지, 그만둠이 아닌 줄이 8개를 넘지 않는지 본다. 하나라도 어기면 아무것도 저장하지 않고 고칠 방법을 담은 글로 거절한다. 8개를 넘으면 "하위 작업을 더 크게 묶어 다시 나눈다" 이다
 - `work_id`, `replaces`, `subtask_id` 와 `after` 의 하위 작업 번호는 요청자의 같은 대화의 일만 받는다. 다른 사용자나 다른 대화의 번호는 없는 번호와 같은 답이다(rule-47). 줄 결과 API 와 그만두기 API 도 같다
+- 열린 일에서 구매를 바꾸거나 더하는 요청은 아무것도 바꾸지 않고 거절한다. 시작하지 않은 계획과 승인한 작업이 도는 줄의 거절을 먼저 본다. 하던 구매는 멈춘 결과가 `STOPPED` 나 `ALREADY_ENDED` 일 때만 새 일로 맡기라고 안내한다([쇼핑 구매 설계](../../connectors/purchase-flow/design.md) 의 "이전 승인 흐름의 실패와 일관성")
 - 하위 작업의 실행이나 그 아래 실행이 `agent_delegate_steps` 를 부르면 거절하고 "하위 작업 안에서는 `agent_delegate` 로 맡긴다" 고 안내한다. 하위 작업 안의 `agent_delegate` 는 손자 위임이다
 - `agent_delegate_steps` 는 `preview` 가 없거나 거짓이어도 값이 있는 계획 칸(`known`, `questions`, `plan_only`, 단계의 `summary`)이 있으면 [계획](../plan-preview/design.md#계획-만들기)으로 읽는다. 비서가 `preview` 를 자주 빠뜨리기 때문이다. 바로 맡기기가 이 칸을 받지 않는 까닭은 조건(`known`)을 맡은 에이전트에게 전하고 주문서 준비를 맡긴 표지를 남기는 곳이 계획뿐이어서다
   - `replaces` 나 번호로 적은 `after` 와 함께 온 `summary` 는 시작한 일을 고치는 단계의 설명으로 보고 그대로 고친다. `summary` 는 저장하지 않는다
@@ -365,7 +366,7 @@ stateDiagram-v2
 
 줄을 그만두는 트랜잭션은 승인과 이어 가기와 같은 순서(사용자 행, 승인 줄)로 잠근 뒤 승인한 실행이 있는지 보고 `PENDING` 을 거절한다. 그래서 확인과 그만두기 사이에 결제가 시작하지 않는다. 사람 화면에서 멈춘 `WAITING` 승인은 그 뒤 따로 끝내고, 그 틈에는 이어 가기가 그만둔 하위 작업의 줄을 시작하지 않는다. 실행 취소로 먼저 그만둠이 된 줄(맡긴 답의 중지, `agent_stop`)도 실행이 끝난 뒤 같은 정리를 한다.
 
-답은 지금 카드 그만두기와 같은 셋이다. 이미 모두 끝났으면 "이미 끝났어요", 그만둘 줄에 승인한 실행(`EXECUTING`)이 돌면 아무것도 바꾸지 않고 "승인한 작업을 마무리하는 중이에요" 다. 요청자의 대화와 일이 아니면 지금처럼 `CONVERSATION_NOT_FOUND` 다(rule-47).
+답은 지금 카드 그만두기와 같은 셋이다. 이미 모두 끝났으면 "이미 끝났어요", 그만둘 줄에 승인한 실행(`EXECUTING`)이 돌면 아무것도 바꾸지 않고 "승인한 작업을 마무리하는 중이에요" 다. 비서가 멈추거나 고쳐 맡기려는 줄에 보낸 결제의 결과가 정해지지 않았으면 아무것도 바꾸지 않고, 멈추기는 `PAYMENT_SENT`(그 결제를 할 일로 옮겼으면 `PAYMENT_DEFERRED`), 고치기는 `APPROVED_RUNNING`(할 일로 옮겼으면 `PURCHASE_NOT_REPLACEABLE`)으로 답한다. 끝난 줄도 결과를 확인하는 중일 수 있어 함께 보고, 사용자가 그만둔 줄은 뺀다. 두 길은 사용자 행을 먼저 잠근 뒤 같은 함수(`Subtasks.sentPaymentLocked`)로 본다. 비서는 새로 맡기기 전에 그 사실을 사용자에게 알린다. 카드의 그만두기는 이 검사를 하지 않아 사용자는 언제나 그만둘 수 있다. 요청자의 대화와 일이 아니면 지금처럼 `CONVERSATION_NOT_FOUND` 다(rule-47).
 
 **그만두는 입구는 셋이고 모두 `orchestration` 의 같은 그만두기를 거친다.** 카드 API, `agent_stop` 의 `subtask_id`, 맡긴 답의 중지다. `agent_delegate_steps` 의 `replaces` 로 다시 하는 줄도 같은 정리(`SubtaskWaits`)로 남은 넘기기와 승인을 끝낸다. 그래서 어느 입구로 그만둬도 남은 승인(`PENDING` 과 `WAITING`)이 끝나, 그만둔 일의 외부 동작이 나중에 승인이나 `approval_resume` 으로 실행되지 않는다. 사용자가 맡긴 답을 그 답이 도는 동안 멈추면(지금 위임 실행도 함께 멈춘다) 그 답이 만든 일을 카드 머리 그만두기처럼 그만둔다.
 
@@ -457,7 +458,7 @@ stateDiagram-v2
 | Control Plane 브라우저 도구(`McpBrowserTabTools` 등) | 같다 |
 | 기다리는 도구 `browser_turn_wait`(새 MCP 도구) | 차례가 오거나 `assistant.browser-turn.wait-max` 가 지날 때까지 기다린다. 상한은 `agent_status` 의 기다림 상한처럼 짧게 둔다(20초 안팎). 그 답의 작업 과정에는 기다리는 동안 `브라우저 차례를 기다리고 있어요` 가, 상한이 지나 끝난 호출 줄마다 `브라우저 차례를 기다렸어요 · 앞에 N건` 이 보인다. 모델이 되풀이해 부르므로 건수는 20초마다 새로 보인다. 도구 줄의 덧붙임 글은 끝난 줄에만 붙어서, 기다리는 줄에는 건수가 없다. 차례가 오면 그 열쇠에 맡겨 두어 다음 호출이 받게 한다. 시간이 지나면 "아직 차례가 아니다. 다시 부른다" 를 답한다 |
 
-`browser_turn_wait` 이 기다리는 동안은 같은 profile 의 다른 Control Plane MCP 호출이 뒤에 선다(fos-ctx 의 "호출은 profile 마다 하나씩 나간다"). profile 을 여럿이 함께 쓰면 다른 사용자의 실행도 그만큼 늦는다. 상한을 짧게 두어 한 번에 막는 시간을 줄이고, 이 위험과 대안은 [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md)이 갖는다(DECISION12).
+`browser_turn_wait` 이 기다리는 동안은 같은 profile 의 다른 Control Plane MCP 호출이 뒤에 선다(fos-ctx 의 "호출은 profile 마다 하나씩 나간다"). profile 을 여럿이 함께 쓰면 다른 사용자의 실행도 그만큼 늦는다. 상한을 짧게 두어 한 번에 막는 시간을 줄이고, 이 위험과 대안은 [ADR-20261205 / browser-turn](../../../../browser/docs/adr/ADR-20261205-browser-turn.md)이 갖는다(DECISION12).
 
 | 차례를 놓는 때 | |
 | --- | --- |
@@ -469,7 +470,7 @@ stateDiagram-v2
 
 **로그인 탭은 차례와 따로 10분까지 남는다**(스펙 DECISION36). 로그인 탭과 잠금을 닫는 때(`BrowserLogins` 의 10분)는 바꾸지 않는다. 그래서 5분에 차례를 넘겨받은 쪽의 플러그인 중계는 로그인 탭이 닫히거나 로그인이 끝날 때까지 409 `BROWSER_LOGIN_BUSY` 를 받는다. 차례 청하기는 차례를 쥔 열쇠라도 그 브라우저에 로그인 잠금이 있으면 "차례가 아니다" 와 같게 답한다. 하위 작업은 `BROWSER_WAIT` 로, 그 밖의 실행은 `browser_turn_wait` 로 기다린다. 앞에 선 일이 없으므로 줄과 작업 과정에는 건수 없이 `브라우저 차례를 기다려요` 를 보인다(스펙 REQ8). 로그인 잠금이 풀리면 `BrowserTurns` 가 차례를 쥔 쪽에 `BrowserTurnGranted` 를 다시 낸다. 로그인 잠금이 차례를 쥔 쪽의 것(그 로그인 넘기기)이면 지금처럼 그 쪽이 쓴다.
 
-**사람의 원격 화면은 줄 밖이다**(스펙 DECISION28). 사람 잠금([ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md))은 지금처럼 차례와 상관없이 바로 잡히고, 그동안 차례를 쥔 쪽의 플러그인 중계는 지금처럼 사람이 쓰는 중으로 막힌다. 차례는 사람 잠금 때문에 넘어가지 않는다.
+**사람의 원격 화면은 줄 밖이다**(스펙 DECISION28). 사람 잠금([ADR-20261116 / browser-lock](../../../../browser/docs/adr/ADR-20261116-browser-lock.md))은 지금처럼 차례와 상관없이 바로 잡히고, 그동안 차례를 쥔 쪽의 플러그인 중계는 지금처럼 사람이 쓰는 중으로 막힌다. 차례는 사람 잠금 때문에 넘어가지 않는다.
 
 기다리는 줄에서 빼는 때도 정한다. turn 이 닫히면 그 turn 열쇠를, 하위 작업을 그만두면 그 하위 작업 열쇠를 줄에서 뺀다. 차례를 넘겨받은 turn 열쇠가 `assistant.browser-turn.grant-hold`(1분 안팎) 안에 브라우저 호출을 하지 않으면 놓는다.
 
@@ -661,7 +662,7 @@ PR1-3 이 상한에 가까워 plan 이 도구 켜기와 문서를 뗐고, 구현
 | --- | --- | --- | --- |
 | Control Plane 이 비서가 정한 하위 작업 목록과 앞뒤를 저장해 차례대로 시작한다 | architecture | PR1-1 이 backend ADR 을 새로 쓰고 [ADR-20261204 / agent-boundary](../../../adr/ADR-20261204-agent-boundary.md) 의 "workflow engine 이 되지 않는다" 를 부분 대체로 적는다. 스펙 DECISION10 이 비서를 다시 부르지 않고 저절로 시작하기를 골라 생긴 결정이다 | 이 설계의 "차례 정하기", 코드 |
 | 맡긴 일의 결과는 일 하나가 모두 끝났을 때 결과 답 하나로 전한다 | architecture | [ADR-040](../../../../backend/docs/adr/ADR-040-위임-결과는-control-plane-이-부모-대화의-다음-turn-을-열어-전한다.md) 이 갖고 ADR-075 의 묶음 규칙을 부분 대체한다. PR1-3 이 정했고, 맡긴 답의 기다림은 PR1-6 이 일 단위로 바꿨다 | 이 설계의 "일 하나의 결과 답" |
-| 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | [ADR-20261205 / browser-turn](../../../../browser-image/docs/adr/ADR-20261205-browser-turn.md). 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
+| 브라우저를 쓰는 실행은 사용자마다 한 줄에 서서 한 건씩 쓴다 | architecture | [ADR-20261205 / browser-turn](../../../../browser/docs/adr/ADR-20261205-browser-turn.md). 판정 자리와 메모리 줄, 짧게 기다리는 도구를 고른 까닭과 같은 profile 호출이 뒤에 서는 위험, 차례(5분)와 로그인 탭(10분)이 따로인 까닭을 남긴다. [ADR-20261116 / browser-lock](../../../../browser/docs/adr/ADR-20261116-browser-lock.md) 의 사람 잠금은 그대로이고 차례 줄 밖이다 | 이 설계의 "브라우저 차례(PR3)" |
 | 비서 답의 로그인을 마치면 사용자 메시지 없이 같은 답이 이어진다 | architecture | 필요 없음. 지금 읽기 전용 대화가 쓰는 서버 이어 가기 길을 모든 대화로 넓히는 것이고 새 경계나 계약을 만들지 않는다 | [대화 안 로그인](../../browser/in-chat-login/README.md) |
 | 하위 작업을 새 테이블 한 줄로 둔다 | architecture | 필요 없음. 테이블을 더하는 기준과 DECISION1 의 근거로 충분하고 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 칸을 갖는다 | `data-schema.md` |
 
