@@ -154,6 +154,37 @@ class PaymentOrderMatchTest {
     }
 
 
+    @Test
+    @DisplayName("같은 때에 상품과 금액이 같아도 두 줄에 모두 보이는 옵션이나 수량이 다르면 다른 주문으로 가려 확정하고, 한쪽이 보이지 않거나 옵션의 순서만 다르면 확정하지 않는다")
+    void twinWithDifferentVisibleOptionsIsDistinguished() {
+        Instant at = SINCE.plusSeconds(15);
+        var black = option(at, "one", List.of("검정", "L"), 1);
+        var others = Map.of(option(at, "two", List.of("흰색", "L"), 1), Result.FOUND, option(at, null, List.of("흰색", "L"), 1), Result.FOUND,
+            option(at, "two", List.of("검정", "L"), 2), Result.FOUND, option(at, "two", null, 1), Result.AMBIGUOUS, option(at, "two", List.of("L", "검정"), 1), Result.AMBIGUOUS,
+            option(at, "two", List.of("검정", "L"), null), Result.AMBIGUOUS);
+        others.forEach((other, expected) -> assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), PaymentReports.read(true, List.of(black, other), true, true), Result.FOUND, 1, 1,
+            SINCE.plusSeconds(120), ZONE)).as(other.toString()).isEqualTo(expected));
+    }
+
+
+    @Test
+    @DisplayName("결제 내역만 읽었을 때도 같은 때에 똑같은 결제가 둘이면 결제 확인으로 받지 않는다")
+    void twinPaymentsAreNotConfirmed() {
+        Instant at = SINCE.plusSeconds(15);
+        var one = new Line("합성 상품", 16_900L, 1, at, null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE", true);
+        var two = new Line("합성 상품", 16_900L, 1, at, null, Source.PAYMENTS, "CONFIRMED", "two", List.of(), "CHARGE", true);
+        for (var entry : Map.of(List.of(one), Result.PAYMENT_FOUND, List.of(one, two), Result.AMBIGUOUS).entrySet()) {
+            assertThat(PaymentOrderMatch.accepted(choice(), List.of(), new PaymentOrderReport(false, entry.getKey(), false, true), Result.PAYMENT_FOUND, 1, 1,
+                SINCE.plusSeconds(120), ZONE)).as(entry.getKey().size() + "건").isEqualTo(entry.getValue());
+        }
+    }
+
+
+    private static Line option(Instant at, String orderKey, List<String> options, Integer quantity) {
+        return new Line("삼다수 2L 12개", 16_900L, quantity, at, null, Source.ORDERS, "CONFIRMED", orderKey, options, "ORDER_TOTAL", true);
+    }
+
+
     private static Line twin(Instant at, String orderKey, long amount) {
         return new Line("삼다수 2L 12개", amount, 1, at, null, Source.ORDERS, "CONFIRMED", orderKey, List.of(), "ORDER_TOTAL", true);
     }
