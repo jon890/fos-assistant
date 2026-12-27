@@ -1,7 +1,7 @@
 package com.bifos.assistant.admin.workspace.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.workspace.application.WorkspaceUsageService;
+import com.bifos.assistant.workspace.application.service.WorkspaceUsageService;
 import com.bifos.assistant.admin.workspace.presentation.WorkspaceAdminDtos.AdminUsageView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

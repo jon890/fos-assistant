@@ -281,7 +281,8 @@ public class McpController {
             purchases.beforeRead(caller.originExecution());
         }
         try {
-            return handler.handle(caller, id, McpCallContext.strip(arguments));
+            Map<String, Object> body = handler.handle(caller, id, McpCallContext.strip(arguments));
+            return McpBrowserTabCalls.SCREEN_ANSWERS.contains(toolName.wire()) ? browserTabs.guarded(caller, body) : body;
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
             if (McpToolService.temporaryFailure(ex) && rules.contains(McpToolRule.RETRYABLE)) {

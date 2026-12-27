@@ -31,9 +31,12 @@ WORKDIR /app
 
 # uid 100, gid 101 은 앞선 Alpine 이미지(addgroup/adduser -S)가 주던 값이다. 운영 저장소가 이 id 로 마운트를
 # 소유해 번호를 그대로 고정한다. curl 은 HEALTHCHECK 가 쓴다.
+# 기본 이미지는 보안 수정보다 늦게 다시 만들어진다. 빌드할 때마다 우분투가 고친 패키지를 받는다.
+# pebble 은 우분투 이미지에 패키지 없이 든 서비스 관리자다. 쓰지 않고 apt 로 고칠 수도 없어 지운다.
 RUN apt-get update \
+ && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends curl \
- && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /var/lib/apt/lists/* /usr/bin/pebble \
  && groupadd -r -g 101 assistant \
  && useradd -r -u 100 -g 101 -M -s /usr/sbin/nologin assistant
 
