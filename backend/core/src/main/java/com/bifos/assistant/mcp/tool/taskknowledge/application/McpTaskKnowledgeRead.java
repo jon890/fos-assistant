@@ -2,7 +2,7 @@ package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeFound;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgePiece;
@@ -27,6 +27,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.Playbook.Section;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
@@ -51,9 +52,10 @@ public class McpTaskKnowledgeRead {
     private final PlaybookRoutes routes;
     private final PurchaseRequests purchases;
     private final PersonalLayers layers;
+    private final SessionOwnerResolver owners;
 
 
-    @McpTool(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
     public McpToolResult read(McpCaller caller, TaskKnowledgeReadArguments arguments) {
         var call = new ReadCall(caller);
         McpToolResult result = read(call, arguments);
@@ -258,6 +260,9 @@ public class McpTaskKnowledgeRead {
     private String record(McpCaller caller, PlaybookFile file, String section, String title, String mode) {
         String ref = file.ref(section);
         String callId = caller.context().toolCallId();
+        if (owners.subagentSession(caller.originExecution(), caller.context().sessionId())) {
+            trail.readBySubagent(caller.executionId(), ref, file.version(), callId);
+        }
         trail.read(caller.executionId(), ref, file.version(), mode, callId);
         details.record(caller.executionId(), callId, title);
         return ref + "@" + file.version();

@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 58.2.0
+  version: 58.4.0
   description: |
+    58.4.0 은 공통 지침 절 `SectionView` 에 저장한 글이 설치 전체에 적용되는지 알리는 `installationWide` 를 더한다. 거짓이면 저장한 그룹에만 적용된다.
+    58.3.0 은 예약 작업의 발화가 바깥 서비스에 한 일과 결과(완료, 실패, 결과 모름), 되돌리는 길을 주는 `GET /api/v1/tasks/runs/{runId}/writes` 를 더하고, 대화의 메시지 응답(`MessageView`)에 그 답을 만든 발화의 번호 `taskRunId` 를 싣는다.
     58.2.0 은 저장한 계좌의 `GET`, `POST`, `DELETE /api/v1/me/accounts` 와 `PATCH`, `DELETE /api/v1/me/accounts/{id}`, 번호 전체를 주는 `POST /api/v1/me/accounts/{id}/number` 를 더한다. 목록에는 번호의 뒤 네 자리만 있다. 오류 code `SAVED_ACCOUNT_NOT_FOUND`, `SAVED_ACCOUNT_LIMIT`, `SAVED_ACCOUNT_NICKNAME_TAKEN`, `SAVED_ACCOUNT_UNAVAILABLE`, `SAVED_ACCOUNT_UNREADABLE`, `SAVED_ACCOUNT_CONFLICT` 를 더한다
     58.1.0 은 보내기와 대기 저장 요청에 질문 카드의 답이 가리키는 답 번호 `askMessageId`(선택)를, 오류 코드에 사용자가 오늘 공용 사용량을 다 썼다는 `SHARED_QUOTA_EXHAUSTED` 를 더한다. 서버는 아직 이 오류를 내지 않는다.
     58.0.0 은 먼저 살펴보기의 건너뛴 까닭 `CheckSkippedReason` 에 `NOTICE_LIMIT`(먼저 알리는 하루 횟수를 다 썼다)을 더한다.

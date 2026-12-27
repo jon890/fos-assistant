@@ -28,12 +28,12 @@ import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryAttemptStatus;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.context.application.ContextAssembler;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
@@ -334,7 +334,7 @@ class ResultDeliveryRecordTest {
     void refusesReadOnlyTurnWhenAttachingExecutionFails() {
         doReturn(false).doCallRealMethod().when(recorder).attachExecution(any(), any());
         AgentExecution done = delegated(ExecutionStatus.SUCCEEDED, "조사 결과");
-        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true, false, false));
+        testResults.offer(conversation.id(), new AutoTurnResult("읽기 전용 결과", null, "질문 답에 맞춰 조사했다", null, false, null, true, true, false, false, null));
 
         finished(done);
         awaitIdle(conversation.id());

@@ -34,7 +34,7 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.domain.ConnectorUnknownErrors;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;

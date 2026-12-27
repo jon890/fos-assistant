@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { GmailError, id, strings, blocked } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 import { countedTargets, expectedCount } from "./query-targets.ts";
 
 /** `create_filter` 의 입력 가운데 검색 조건이 되는 칸이다. */
@@ -64,8 +64,8 @@ function filterCriteria(input: Record<CriteriaField | "forward", string>) {
   return criteria;
 }
 
-export function registerFilterTools(register: RegisterTool, gmail: Gmail) {
-  register("list_filters", {}, { readOnlyHint: true }, async () => {
+export function registerFilterTools(register: RegisterTool<Gmail>) {
+  register("list_filters", {}, async (_input, gmail) => {
     try {
       return { filters: (await gmail.api("/settings/filters")).filter ?? [] };
     } catch (error) {
@@ -89,8 +89,7 @@ export function registerFilterTools(register: RegisterTool, gmail: Gmail) {
       remove_labels: z.string().default(""),
       forward: z.string().default(""),
     },
-    { readOnlyHint: false, destructiveHint: false },
-    async (input) => {
+    async (input, gmail) => {
       const criteria = filterCriteria(input);
       const add = strings(input.add_labels),
         remove = strings(input.remove_labels);
@@ -125,8 +124,7 @@ export function registerFilterTools(register: RegisterTool, gmail: Gmail) {
   register(
     "delete_filter",
     { filter_id: z.string().default("") },
-    { readOnlyHint: false, destructiveHint: true },
-    async ({ filter_id }) => {
+    async ({ filter_id }, gmail) => {
       try {
         await gmail.api(`/settings/filters/${id(filter_id)}`, "DELETE");
         return { deleted: true, filter_id };
@@ -145,8 +143,7 @@ export function registerFilterTools(register: RegisterTool, gmail: Gmail) {
       remove_labels: z.string().default(""),
       expected_count: z.string().default(""),
     },
-    { readOnlyHint: false, destructiveHint: false },
-    async (input) => {
+    async (input, gmail) => {
       const expected = expectedCount(input);
       const add = strings(input.add_labels),
         remove = strings(input.remove_labels);

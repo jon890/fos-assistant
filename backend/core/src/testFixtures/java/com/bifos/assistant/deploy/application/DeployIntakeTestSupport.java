@@ -3,7 +3,7 @@ package com.bifos.assistant.deploy.application;
 import com.bifos.assistant.deploy.application.port.InterruptibleWork;
 import com.bifos.assistant.deploy.config.DeployIntakeProperties;
 import com.bifos.assistant.deploy.domain.entity.DeployPause;
-import com.bifos.assistant.deploy.infra.DeployPauseRepository;
+import com.bifos.assistant.deploy.infra.repository.DeployPauseRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Optional;

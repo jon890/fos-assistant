@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.nextturn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.nextturn.application.dto.WakeRetryDue;
 import com.bifos.assistant.chat.nextturn.application.port.HeldContinuations;
@@ -75,6 +76,7 @@ public class NextTurnDispatcher {
     private final ConversationEventHub hub;
     private final BackgroundTasks backgroundTasks;
     private final TurnSteers steers;
+    private final FollowedModelTiers followedTiers;
     private final ConversationEntry entry;
     private final DeployIntake intake;
     private final List<HeldContinuations> held;
@@ -259,14 +261,14 @@ public class NextTurnDispatcher {
      * turn 이 닫힐 때 다시 온다. 사용자 실행 한도로 대기 줄을 멈춘 때도 참이다
      */
     private boolean tryPending(Long conversationId) {
-        PendingMessages queue = pendingMessages.read(conversationId);
-        if (queue.blockedBySteering()) {
+        PendingMessages waiting = pendingMessages.read(conversationId);
+        if (waiting.blockedBySteering()) {
             // 끼우기 답이나 판단, 멈춤을 기다리는 사용자 글이 있다. 위임 결과 turn 이 그 글을 앞지르지 않게 차례를 붙잡는다.
             // 답을 받은 쪽이 다시 이 자리를 부른다(ADR-20261116 / run-steer, mid-turn-message 설계 DECISION7). 판단 스레드가 없는데 오래 남은 표시는 정리한다
             sweepJudgments(conversationId);
             return true;
         }
-        if (!queue.sendable()) {
+        if (!waiting.sendable()) {
             return false;
         }
         if (inFailureBackoff(conversationId)) {
@@ -283,7 +285,8 @@ public class NextTurnDispatcher {
             return false;
         }
         AppUser owner = user.get();
-        List<Long> ids = queue.batchIds();
+        // 쓸 계정이 다른 글은 줄에 남아 이 turn 이 닫힐 때 다시 여기로 온다. 보내는 쪽(ChatService)도 같은 규칙으로 고른다
+        List<Long> ids = waiting.forOneAccount(followedTiers::accountOfRoot).batchIds();
         CurrentUser current = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
         if (!entry.writable(current, conversation)) {
             // 보관함 대화에 배포 전부터 남은 대기 줄은 보내지 않고 멈춘다(single-chat-ui design DECISION31). 사람이 그 대화에서 보고

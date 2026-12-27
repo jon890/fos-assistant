@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -47,7 +49,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     /**
-     * 이번에 보낼 글 묶음이다(mid-turn-message 설계 「대기 글의 판단 상태」 의 「이번에 보낼 글 묶음」). 멈추지 않은 줄은 줄 전체, 멈춘 줄은 먼저 보낼
+     * 이번에 보낼 글 묶음이다(mid-turn-message 설계 「대기 글의 판단 상태」 의 「이번에 보낼 글 묶음」). 쓸 계정으로 더 좁히는 것은 {@link #forOneAccount} 다. 멈추지 않은 줄은 줄 전체, 멈춘 줄은 먼저 보낼
      * 글({@link PendingJudgment#SEND_FIRST}, {@link Followed#sendFirst})만이다. 멈춘 다른 글은 사람이 「보내기」 나 「취소」 를 고를 때까지 남는다.
      */
     public List<PendingMessage> nextBatch() {
@@ -55,6 +57,24 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
             return items;
         }
         return items.stream().filter(item -> item.judgment() == PendingJudgment.SEND_FIRST || item.followed().sendFirst()).toList();
+    }
+
+
+    /**
+     * 이번에 보낼 묶음을 쓸 계정이 같은 글로 좁힌 줄이다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류"). 이미 시작한 일을 잇는 글이 있으면 그 글부터 줄 순서대로 보내고,
+     * 새 글은 다음 turn 으로 남긴다. 잇는 글끼리도 첫 글과 계정이 같은 데까지만 묶는다. 보내기 전에 읽는 값이고 저장하지 않는다.
+     *
+     * @param accountOf 원래 실행이 돈 계정을 준다. 같은 계정이면 같은 값이다
+     */
+    public PendingMessages forOneAccount(Function<Long, ?> accountOf) {
+        List<PendingMessage> following = nextBatch().stream().filter(item -> item.followed().executionId() != null).toList();
+        if (following.isEmpty()) {
+            return this;
+        }
+        Object first = accountOf.apply(following.getFirst().followed().executionId());
+        return new PendingMessages(held, following.stream()
+            .takeWhile(item -> Objects.equals(first, accountOf.apply(item.followed().executionId())))
+            .toList());
     }
 
 

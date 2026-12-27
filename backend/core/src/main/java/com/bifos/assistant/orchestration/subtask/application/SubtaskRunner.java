@@ -171,6 +171,8 @@ public class SubtaskRunner {
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
             AgentExecution current = subtask.currentExecutionId() == null ? null : executions.findById(subtask.currentExecutionId()).orElse(null);
             StartKind kind = startKind(subtask, current, unparented, grandchild.isPresent());
+            input = input.following(grandchild.map(DelegatedAskRow::getExecutionId)
+                .orElseGet(() -> kind == StartKind.CONTINUATION ? subtaskExecutions.findLastOwnSinceQueued(subtaskId) : null));
             handedOff = true;
             if (unparented) {
                 runner.runUnparented(

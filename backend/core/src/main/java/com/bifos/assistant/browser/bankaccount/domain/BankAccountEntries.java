@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,12 @@ public final class BankAccountEntries {
 
     public Optional<BankAccount> find(String id) {
         return accounts.stream().filter(account -> account.id().equals(id)).findFirst();
+    }
+
+
+    /** 같은 번호의 계좌다. */
+    public Optional<BankAccount> findNumber(byte[] number) {
+        return accounts.stream().filter(account -> Arrays.equals(account.number(), number)).findFirst();
     }
 
 

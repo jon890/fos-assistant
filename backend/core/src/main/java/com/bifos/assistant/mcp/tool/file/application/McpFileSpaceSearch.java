@@ -3,8 +3,6 @@ package com.bifos.assistant.mcp.tool.file.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.chat.artifact.application.dto.VaultListKind;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFailure;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceFound;
@@ -28,6 +26,9 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import java.util.Set;
+import org.springframework.stereotype.Component;
 
 /**
  * 에이전트가 요청자의 「내 파일」 을 찾아 링크를 받는 MCP 도구다(스펙 workspace REQ19, REQ20, 설계의 「{@code file_space_search} 도구(PR3a)」).
@@ -37,9 +38,9 @@ import lombok.extern.slf4j.Slf4j;
  * 결과를 바깥 글로 감싼다.
  */
 @Slf4j
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpFileSpaceSearch {
+public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
     private final RunRetryBudget retries = new RunRetryBudget();
 
     /** 한 번에 주는 파일 수다. 더 있으면 {@code more} 가 참이다. 넘기는 cursor 는 두지 않는다(설계 DECISION19). */
@@ -56,8 +57,38 @@ public class McpFileSpaceSearch {
     private final ServiceTimeProperties serviceTime;
 
 
-    @McpTool(name = McpToolName.FILE_SPACE_SEARCH, order = 250, lead = "Search the user file space (my files) by words, kind, or date.", rules = McpToolRule.RETRYABLE)
-    public McpToolResult search(McpCaller caller, FileSpaceSearchArguments arguments) {
+    @Override
+    public McpToolName name() {
+        return McpToolName.FILE_SPACE_SEARCH;
+    }
+
+
+    @Override
+    public int order() {
+        return 250;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Search the user file space (my files) by words, kind, or date.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.RETRYABLE);
+    }
+
+
+    @Override
+    public Class<FileSpaceSearchArguments> arguments() {
+        return FileSpaceSearchArguments.class;
+    }
+
+
+    @Override
+    public McpToolResult call(McpCaller caller, FileSpaceSearchArguments arguments) {
         Long userId = caller.user().id();
         if (!allowed(agents, caller)) {
             log.info("file space search refused userId={} executionId={}", userId, caller.executionId());

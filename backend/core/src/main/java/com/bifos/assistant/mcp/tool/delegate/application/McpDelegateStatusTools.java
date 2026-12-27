@@ -7,7 +7,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
@@ -49,7 +49,7 @@ public class McpDelegateStatusTools implements VariableTools {
 
 
     /** 실행 하나, 일 하나, 또는 이 대화에서 마무리하지 않은 일 목록의 상태를 준다. */
-    @McpTool(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
     public McpToolResult status(McpCaller caller, AgentStatusArguments arguments) {
         if (arguments.executionId() != null) {
             return singles.status(caller, arguments.executionId(), arguments.waitFor());
@@ -69,7 +69,7 @@ public class McpDelegateStatusTools implements VariableTools {
 
 
     /** 실행 하나를 멈추거나, 하위 작업과 그 뒤에 이어지는 하위 작업 또는 일 전체를 그만둔다. */
-    @McpTool(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
     public McpToolResult stop(McpCaller caller, AgentStopArguments arguments) {
         if (arguments.workId() != null) {
             if (!properties.current().planPreview()) {
