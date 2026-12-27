@@ -136,6 +136,8 @@ public final class ExpectKeys {
     public static final ExpectKey<SavedLoginExpect> SAVED_LOGIN = add(ExpectKey.value("savedLogin", SavedLoginExpect.class, null, value -> value));
     /** 모의 판매처에서 관측할 주문과 넘김 단계. {@code setup.syntheticStore} 와 함께 적는다. */
     public static final ExpectKey<SyntheticOrder> SYNTHETIC_ORDER = add(ExpectKey.value("syntheticOrder", SyntheticOrder.class, null, value -> value));
+    /** 모의 응모 사이트에서 한 쓰기의 상황. {@code setup.syntheticStore} 와 함께 적는다. */
+    public static final ExpectKey<SyntheticWrite> SYNTHETIC_WRITE = add(ExpectKey.value("syntheticWrite", SyntheticWrite.class, null, value -> value));
     /** 답변 품질 묶음의 문항이 보는 것({@link AnswerCheck}). 없으면 {@code sources} 다. 다른 묶음은 쓰지 않는다. */
     public static final ExpectKey<String> CHECK = add(ExpectKey.word("check"));
     /**
