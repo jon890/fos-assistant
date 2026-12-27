@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -18,7 +19,6 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -89,7 +89,7 @@ class MidTurnJudgeRunsTest {
         AppUser user = users.save(AppUser.of("dad@example.com", "dad", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         agent = agents.save(Agent.of(PROFILE, "비서", PROFILE, "http://agent-runtime.test/p/dad", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         rootId = executions.saveAndFlush(AgentExecution.builder().userId(dad.id()).agentId(agent.id()).profileName(PROFILE)
             .costMode(CostMode.SUBSCRIPTION).provider("personal-provider").status(ExecutionStatus.RUNNING).startedAt(Instant.now()).build()).id();
     }
@@ -181,7 +181,7 @@ class MidTurnJudgeRunsTest {
         AppUser stranger = users.save(AppUser.of("stranger@example.com", "사용자", 1L, UserRole.MEMBER));
         CurrentUser foreign = new CurrentUser(stranger.id(), stranger.email(), stranger.displayName(), stranger.groupId(), stranger.role());
         assertThat(judgeRuns.judge(foreign, rootId, "글", Set.of()).executionId()).isNull();
-        agent.changeAccess(true, AgentVisibility.PRIVATE, stranger.id());
+        ReflectionTestUtils.setField(agent, "ownerUserId", stranger.id());
         agents.save(agent);
         assertThat(judgeRuns.judge(dad, rootId, "글", Set.of()).executionId()).isNull();
         assertThat(stub().judged()).isEmpty();
@@ -191,7 +191,7 @@ class MidTurnJudgeRunsTest {
     @Test
     @DisplayName("원래 에이전트가 꺼졌으면 Hermes 에 보내지 않고도 실패한 판단 줄을 남긴다")
     void notReadyProfileStillLeavesRow() {
-        agent.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
+        agent.changeEnabled(false);
         agents.save(agent);
 
         MidTurnJudged judged = judgeRuns.judge(dad, rootId, "새 글", Set.of());

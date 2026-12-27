@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code OFF} 바인딩은 꺼진 지 {@code apply-delay} 가 지나면 보통 설치로 켠다. 켠 설치의 반영 예정은
  * {@link ConnectorBindingApplier#applyDue()} 가 확인해 {@code READY} 로 만든다. 단계는 설치의 답이 정한다.
  *
- * <p>주인이 바쁜지는 {@link UserExecutionLimiter#used} 로 본다. 바인딩이 붙은 에이전트는 비공개라 그 profile 의 실행은 모두 주인의
+ * <p>주인이 바쁜지는 {@link UserExecutionLimiter#used} 로 본다. 에이전트는 주인만 쓰므로 그 profile 의 실행은 모두 주인의
  * 실행이다. 주인의 다른 에이전트 실행도 세므로 기다림이 길어질 수 있지만 대화를 끊지 않는 쪽이다.
  * 자동 시도가 실패하면 실패 표시가 남고 이 컴포넌트는 그 바인딩을 다시 집지 않는다. 관리자 반영 완료가 실패 표시를 비우고 잇는다.
  *

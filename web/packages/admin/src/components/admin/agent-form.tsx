@@ -49,6 +49,7 @@ export function AgentForm({ ownerEmail, busy, creating, onCreate }: Props) {
             id={`${id}-owner`}
             name="ownerEmail"
             defaultValue={ownerEmail}
+            required
           />
         </div>
         <div className="grid gap-1.5">

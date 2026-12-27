@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -60,6 +59,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -79,6 +79,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -98,6 +99,12 @@ class StarterSuggestionServiceTest {
     private static final CurrentUser DAD = new CurrentUser(81L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final CurrentUser KID = new CurrentUser(82L, "kid@example.com", "아이", 1L, UserRole.MEMBER);
     private static final List<String> FOUR = List.of("일정 정리해 줘", "장보기 목록 만들어 줘", "날씨 알려 줘", "가계부 요약해 줘");
+
+    @Autowired
+    DailyQuotaService quotas;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     LiveProperties<StarterProperties> properties;
@@ -157,6 +164,11 @@ class StarterSuggestionServiceTest {
         executionRows.deleteAll();
         agents.deleteAll();
         stub().reset();
+        // 만들기 전에 그 사용자의 하루 한도를 읽는다
+        for (CurrentUser each : List.of(DAD, KID)) {
+            jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, 1, 'MEMBER', CURRENT_TIMESTAMP)",
+                each.id(), each.email(), each.displayName());
+        }
         family = agents.save(Agent.of(
             "starter-family",
             "가족",
@@ -164,7 +176,6 @@ class StarterSuggestionServiceTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.GROUP,
             DAD.id()));
         service = new StarterSuggestionService(
             InstructionTestSupport.sets(),
@@ -179,6 +190,25 @@ class StarterSuggestionServiceTest {
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 쓴 사용자의 추천은 실행 줄 없이 건너뛰고 실패로 적지 않아, 한도가 채워지면 바로 다시 만든다")
+    void skipsQuietlyWhenSharedQuotaIsExhausted() {
+        quotas.changeLimit(DAD.id(), 0L);
+        answerWith(json(FOUR));
+
+        service.read(DAD, "starter-family");
+        executor.awaitAll();
+
+        assertThat(executionRows.findAll()).isEmpty();
+        assertThat(stub().received()).isEmpty();
+
+        quotas.changeLimit(DAD.id(), null);
+        service.read(DAD, "starter-family");
+        executor.awaitAll();
+        assertThat(service.read(DAD, "starter-family").status()).isEqualTo(StarterStatus.READY);
     }
 
 
@@ -407,7 +437,6 @@ class StarterSuggestionServiceTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.GROUP,
             DAD.id()));
         conversationOf(DAD, other, "다른 에이전트와 나눈 질문");
         answerWith(json(FOUR));
@@ -705,20 +734,6 @@ class StarterSuggestionServiceTest {
     }
 
 
-    @Test
-    @DisplayName("사용자마다 추천을 따로 만든다")
-    void buildsSuggestionsPerUser() {
-        answerWith(json(FOUR));
-
-        service.read(DAD, "starter-family");
-        executor.awaitAll();
-
-        assertThat(service.read(KID, "starter-family").status()).isEqualTo(StarterStatus.GENERATING);
-        executor.awaitAll();
-        assertThat(stub().received()).hasSize(2);
-    }
-
-
     /** 꺼 둔 에이전트는 새 실행을 막는다. 볼 수는 있으므로 오류 대신 추천이 없다고 답한다. */
     @Test
     @DisplayName("꺼진 에이전트의 추천은 NONE 이고 만들지 않는다")
@@ -728,13 +743,11 @@ class StarterSuggestionServiceTest {
         executor.awaitAll();
         assertThat(stub().received()).hasSize(1);
 
-        family.changeAccess(false, AgentVisibility.GROUP, DAD.id());
+        family.changeEnabled(false);
         family = agents.save(family);
         clock.advance(Duration.ofHours(25));
 
         assertThat(service.read(DAD, "starter-family"))
-            .isEqualTo(new StarterSuggestions(List.of(), StarterStatus.NONE));
-        assertThat(service.read(KID, "starter-family"))
             .isEqualTo(new StarterSuggestions(List.of(), StarterStatus.NONE));
         service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
@@ -752,7 +765,6 @@ class StarterSuggestionServiceTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             DAD.id()));
         answerWith(json(FOUR));
 

@@ -19,7 +19,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.application.AgentPurgeWriter;
 import com.bifos.assistant.agent.application.dto.AgentPurgeOutcome;
 import com.bifos.assistant.agent.domain.type.CostMode;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.connector.approval.application.ConnectorActionService;
 import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter;
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
@@ -397,8 +396,8 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
 
 
     @ParameterizedTest
-    @ValueSource(strings = {"hermes_profile", "credential_scope", "owner_user_id", "visibility"})
-    @DisplayName("결과의 profile과 credential·소유자·공개 범위가 현재 값과 다르면 READY로 올리지 않는다")
+    @ValueSource(strings = {"hermes_profile", "credential_scope", "owner_user_id"})
+    @DisplayName("결과의 profile과 credential·소유자가 현재 값과 다르면 READY로 올리지 않는다")
     void discardsChangedInstallContext(String column) throws Exception {
         Target target = readyTarget();
         ConnectorBindingAttempt attempt = capture(target);
@@ -406,8 +405,6 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
             jdbc.update("UPDATE agent SET hermes_profile = ? WHERE id = ?", "changed-" + target.agent().id(), target.agent().id());
         } else if (column.equals("credential_scope")) {
             jdbc.update("UPDATE agent SET credential_scope = 'DEDICATED' WHERE id = ?", target.agent().id());
-        } else if (column.equals("visibility")) {
-            jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", target.agent().id());
         } else {
             CurrentUser next = user(UserRole.MEMBER, 1L);
             jdbc.update("UPDATE agent SET owner_user_id = ? WHERE id = ?", next.id(), target.agent().id());
@@ -423,7 +420,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     void preservesNewBindingAfterEarlierBindIsRejected() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         requests.register(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger calls = new AtomicInteger();
@@ -464,7 +461,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     void blocksLateInstallAfterDetachOrAgentPurge(boolean purgeAgent) throws Exception {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         requests.register(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         String session = "fos-" + UUID.randomUUID();
         policyRunId = executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id())
             .profileName(agent.hermesProfile()).hermesSessionId(session).costMode(CostMode.SUBSCRIPTION)
@@ -621,7 +618,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     private Target readyTarget() {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         requests.register(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         Long bindingId = bindings.findByAgentId(agent.id()).getFirst().id();
         jdbc.update("UPDATE agent_connector_binding SET status = 'READY', restart_required = FALSE, restart_required_since = NULL WHERE id = ?", bindingId);

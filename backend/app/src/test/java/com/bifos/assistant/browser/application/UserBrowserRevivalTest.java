@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
@@ -22,7 +23,7 @@ import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserStrainedException;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.ServiceState;
@@ -130,8 +131,7 @@ class UserBrowserRevivalTest {
             return probe.test(address);
         });
         revival = new UserBrowserRevival(
-            service, repository, runtime, link, loginHold, charge, clock, (userId, since) -> false,
-            UserBrowserServiceTestFactory.noVersionCheck(runtime, link));
+            service, repository, UserBrowserServiceTestFactory.host(runtime, link), loginHold, charge, clock, (userId, since) -> false);
         // 다시 확인하기 전에 쉬지 않는다
         revival.pause = pause -> {
         };
@@ -150,7 +150,7 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isFalse();
         assertThat(probes.get()).as("되살리기가 CDP 를 확인한 횟수").isEqualTo(1);
@@ -166,7 +166,7 @@ class UserBrowserRevivalTest {
         service.start(USER);
         refusing.add("c1");
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -185,7 +185,7 @@ class UserBrowserRevivalTest {
         service.start(USER);
         link.answer(ServiceState.UNREACHABLE);
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isFalse();
         assertThat(link.stateCalls()).as("닿지 못하면 다시 확인하지 않는다").isEqualTo(1);
@@ -203,7 +203,7 @@ class UserBrowserRevivalTest {
         AtomicInteger calls = new AtomicInteger();
         link.answer(address -> calls.getAndIncrement() == 0 ? ServiceState.CHROMIUM_DOWN : ServiceState.UNREACHABLE);
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.removed()).isEmpty();
@@ -218,7 +218,7 @@ class UserBrowserRevivalTest {
         // 대역 proxy 가 그 컨테이너를 모르면 주소가 비어 있다. 줄은 RUNNING 그대로다
         runtime.containers().remove("c1");
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -232,14 +232,14 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         refusing.add("c1");
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         now.set(now.get().plus(Duration.ofMinutes(2)));
         refusing.add("c2");
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         now.set(now.get().plus(Duration.ofMinutes(2)));
         refusing.add("c3");
 
-        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER))).isInstanceOf(BrowserStrainedException.class);
 
         assertThat(runtime.containers()).containsOnlyKeys("c3");
         assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
@@ -252,11 +252,11 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         refusing.add("c1");
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         now.set(now.get().plusSeconds(20));
         refusing.add("c2");
 
-        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER))).isInstanceOf(BrowserStrainedException.class);
 
         assertThat(runtime.containers()).containsOnlyKeys("c2");
     }
@@ -277,7 +277,7 @@ class UserBrowserRevivalTest {
             return null;
         }).when(screens).close(anyLong());
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(bumped).as("첫 끄기가 버전 충돌을 만났다").isTrue();
         assertThat(reached.restarted()).isTrue();
@@ -285,7 +285,7 @@ class UserBrowserRevivalTest {
         // 실패한 시도를 세지 않았으면 2분 뒤 되살리기는 1분 간격과 상한(10분 안 2번)에 걸리지 않는다
         now.set(now.get().plus(Duration.ofMinutes(2)));
         refusing.add("c2");
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c3");
     }
 
@@ -298,7 +298,7 @@ class UserBrowserRevivalTest {
         refusing.add("c1");
         runtime.failingActions().add("create");
 
-        assertThatThrownBy(() -> revival.ensureReachable(USER))
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER)))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(repository.findByUserId(USER).orElseThrow().status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(runtime.containers()).doesNotContainKey("c1");
@@ -313,7 +313,7 @@ class UserBrowserRevivalTest {
         AtomicInteger calls = new AtomicInteger();
         probe = address -> calls.incrementAndGet() > 1;
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isFalse();
         assertThat(probes.get()).as("처음 확인과 다시 확인").isEqualTo(2);
@@ -336,7 +336,7 @@ class UserBrowserRevivalTest {
             return false;
         };
 
-        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER))).isInstanceOf(ApiException.class);
         assertThat(runtime.containers()).containsOnlyKeys("c1");
         assertThat(runtime.removed()).isEmpty();
         assertThat(repository.findByUserId(USER).orElseThrow())
@@ -366,7 +366,7 @@ class UserBrowserRevivalTest {
             return null;
         }).when(screens).close(anyLong());
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(checked).as("끄기가 화면을 닫았다").isTrue();
         assertThat(reached.restarted()).isTrue();
@@ -382,8 +382,8 @@ class UserBrowserRevivalTest {
         refusing.add("c1");
         Long browserId = repository.findByUserId(USER).orElseThrow().id();
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
-            ReachableBrowser reached = revival.ensureReachable(USER);
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
+            ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
             assertThat(reached.restarted()).isFalse();
         }
@@ -400,7 +400,7 @@ class UserBrowserRevivalTest {
         when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         refusing.add("c1");
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isFalse();
         assertThat(runtime.containers()).containsOnlyKeys("c1");
@@ -422,8 +422,8 @@ class UserBrowserRevivalTest {
             }
             return true;
         };
-        FutureTask<ReachableBrowser> first = new FutureTask<>(() -> revival.ensureReachable(USER));
-        FutureTask<ReachableBrowser> second = new FutureTask<>(() -> revival.ensureReachable(USER));
+        FutureTask<ReachableBrowser> first = new FutureTask<>(() -> revival.ensureReachable(BrowserKeys.browser(USER)));
+        FutureTask<ReachableBrowser> second = new FutureTask<>(() -> revival.ensureReachable(BrowserKeys.browser(USER)));
         new Thread(first).start();
         new Thread(second).start();
 
@@ -470,7 +470,7 @@ class UserBrowserRevivalTest {
             .satisfies(browser -> assertThat(browser.lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED));
         assertThat(runtime.removed()).contains("c1");
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -486,7 +486,7 @@ class UserBrowserRevivalTest {
         runtime.exit("c1", 76);
         UserBrowser stale = repository.findByUserId(USER).orElseThrow();
         // 다른 호출이 먼저 고치고 새 브라우저를 켰다
-        revival.ensureReachable(USER);
+        revival.ensureReachable(BrowserKeys.browser(USER));
         clearInvocations(screens);
         // 늦은 호출은 옛 컨테이너의 종료 코드를 이미 읽은 것으로 둔다
         runtime.plant("c1", UserBrowserService.profileKey(USER), false);
@@ -511,7 +511,7 @@ class UserBrowserRevivalTest {
         when(charge.cached(USER)).thenReturn(new HumanCharge(true, false, null, null, Set.of(new HumanCard("turn:1", 99L))));
         runtime.exit("c1", 76);
 
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -525,11 +525,11 @@ class UserBrowserRevivalTest {
         service.create(USER);
         service.start(USER);
         runtime.exit("c1", 76);
-        assertThat(revival.ensureReachable(USER).restarted()).isTrue();
+        assertThat(revival.ensureReachable(BrowserKeys.browser(USER)).restarted()).isTrue();
         runtime.exit("c2", 76);
 
-        assertThatThrownBy(() -> revival.ensureReachable(USER)).isInstanceOf(BrowserStrainedException.class);
-        assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.AUTOMATION)).isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(USER))).isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureUsable(BrowserKeys.browser(USER), BrowserUse.AUTOMATION)).isInstanceOf(BrowserStrainedException.class);
 
         assertThat(runtime.containers()).as("상한에 걸리면 켜지 않는다").isEmpty();
         assertThat(repository.findByUserId(USER).orElseThrow().lastError()).isEqualTo(BrowserFailureCode.SERVICE_FAILED);
@@ -546,7 +546,7 @@ class UserBrowserRevivalTest {
         runtime.exit("c1", 1);
 
         assertThat(revival.serviceFailed(repository.findByUserId(USER).orElseThrow())).isEqualTo(ServiceFailure.NOT_SERVICE);
-        ReachableBrowser reached = revival.ensureReachable(USER);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(USER));
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -562,7 +562,7 @@ class UserBrowserRevivalTest {
         runtime.exit("c1", 76);
         revival.serviceFailed(repository.findByUserId(USER).orElseThrow());
 
-        ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
+        ReachableBrowser reached = revival.ensureUsable(BrowserKeys.browser(USER), BrowserUse.AUTOMATION);
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
@@ -589,7 +589,7 @@ class UserBrowserRevivalTest {
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
             null, Duration.ofSeconds(10), 4, null);
-        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
+        FileBrowserProfileStore profiles = new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
                 // 디렉터리를 만들지 않는다

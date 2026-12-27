@@ -46,9 +46,13 @@ import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
 import com.bifos.assistant.task.application.TaskFiring;
+import com.bifos.assistant.connector.briefing.application.BriefingConnections;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.testsupport.PersonalAccountChoice;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.util.Map;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
@@ -69,6 +73,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.json.JsonMapper;
 import org.springframework.http.MediaType;
@@ -85,7 +91,14 @@ class BriefingRunTest extends EventWatchTestSupport {
     /** Asia/Seoul 2026-11-03 07:00 이다. */
     private static final Instant SEVEN = Instant.parse("2026-11-02T22:00:00Z");
     private static final String SECOND = "agenda-notes";
+    private static final String RECONNECT_REQUIRED = "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}";
     private static final String BRIEFING = "좋은 아침이에요. 오늘 10시 회의 전에 답장할 메일이 하나 있어요.";
+
+    @Autowired
+    DailyQuotaService quotas;
+
+    @Autowired
+    ApplicationContext context;
 
     @Autowired
     NotificationRepository notifications;
@@ -98,6 +111,9 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     @Autowired
     BriefingSchedules briefings;
+
+    @Autowired
+    BriefingConnections connected;
 
     @Autowired
     BriefingWebReads webSettings;
@@ -142,6 +158,30 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("주인의 하루 한도가 다했으면 브리핑은 살펴보기 줄 없이 새 까닭으로 건너뛰고, 자기 구독이 있으면 그 구독으로 돈다")
+    void skipsOrSwitchesWhenSharedQuotaIsExhausted() throws InterruptedException {
+        quotas.changeLimit(user.id(), 0L);
+
+        TaskRun skipped = fire(SEVEN);
+
+        assertThat(skipped.status()).isEqualTo(TaskRunStatus.SKIPPED);
+        assertThat(skipped.reason()).isEqualTo(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
+        assertThat(skipped.proactiveCheckId()).isNull();
+        assertThat(stub().received()).isEmpty();
+
+        PersonalAccountChoice account = new PersonalAccountChoice(context, user, primary);
+        try {
+            answerWith(BRIEFING);
+            assertThat(fire(SEVEN.plusSeconds(86_400)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+            assertThat(stub().received()).extracting(HermesRunCommand::provider).containsOnly(PersonalAccountChoice.PERSONAL_PROVIDER);
+        } finally {
+            awaitIdle();
+            account.clear();
+        }
+    }
+
+
+    @Test
     @DisplayName("7시 브리핑은 기본 대화에 답 하나와 첫 안내 줄을 남기고 MORNING_BRIEFING 한 건을 만든다. 옮긴 줄과 알림 줄은 없고 둘째 날은 안내 줄이 없다")
     void leavesAnswerAndPushInRoom() throws InterruptedException {
         answerWith(BRIEFING);
@@ -171,6 +211,7 @@ class BriefingRunTest extends EventWatchTestSupport {
             .doesNotContain(primary.code() + ",");
         assertThat(sent.instructions()).contains("아침 브리핑", "# 맡길 수 있는 에이전트", "줄 목록 결과 블록(<result>) 하나에", "# 정리된 결과")
             .doesNotContain("<fos-check-result>");
+        assertThat(sent.instructions()).as("연결하지 않은 사이트가 든 목록은 넣지 않는다").contains("# 작업 지식").doesNotContain("공용 playbook: ");
         ProactiveCheck check = checks.findById(finished.proactiveCheckId()).orElseThrow();
         assertThat(check.trigger()).isEqualTo(CheckTrigger.BRIEFING);
         assertThat(check.conversationId()).isEqualTo(room.id());
@@ -318,7 +359,7 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("다른 서비스가 켜진 날 끈 서비스의 안내는 입력에 없고 보지 않는 서비스로 적히며, 다시 켜면 안내가 들어간다")
+    @DisplayName("다른 서비스가 켜진 날 끈 서비스의 안내는 입력에 없고 보지 않는 서비스로 적히며, 다시 켜면 안내가 들어간다. 권한이 만료된 서비스를 꺼도 같다")
     void disabledConnectionGuideLeavesInput() throws InterruptedException {
         lineTool("{\"lines\":[]}");
         ConnectorConnection second = ConnectorConnection.pending(user.id(), SECOND, SEVEN);
@@ -351,6 +392,12 @@ class BriefingRunTest extends EventWatchTestSupport {
 
         assertThat(stub().received().getLast().input()).contains("플러그인 브리핑 안내", "새 소식을 읽는다.")
             .doesNotContain("브리핑에서 보지 않는 서비스");
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING', fields = ? WHERE id = ?", RECONNECT_REQUIRED,
+            connections.findByUserIdAndConnectorId(user.id(), CONNECTOR).orElseThrow().id());
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+        fire(SEVEN.plusSeconds(2 * 86_400));
+        assertThat(stub().received().getLast().input()).as("만료된 서비스도 끄면 다시 연결하라고 하지 않고 읽지 않게 한다")
+            .contains("브리핑에서 보지 않는 서비스: 메모").doesNotContain("다시 연결해야 하는 서비스: ");
     }
 
 
@@ -436,6 +483,59 @@ class BriefingRunTest extends EventWatchTestSupport {
         assertThat(finished.reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
         assertThat(stub().received()).isEmpty();
         assertThat(notificationCount(user)).isZero();
+    }
+
+
+    /** 하나뿐인 연결이 놓인 자리다. 붙은 에이전트가 있고 켜져 있고 브리핑에 켜 둔 것만 브리핑이 닿는다. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+        켜진 에이전트에 붙은 연결           | SELECT 1 | true
+        에이전트에서 직접 뗀 연결           | DELETE FROM agent_connector_binding WHERE agent_id = :agent | false
+        꺼진 에이전트에만 붙은 연결         | UPDATE agent SET enabled = false WHERE id = :agent | false
+        지운 에이전트에만 붙은 연결         | UPDATE agent SET deleted_at = created_at WHERE id = :agent | false
+        브리핑에서 끈 연결                  | UPDATE connector_connection SET briefing_enabled = false WHERE user_id = :user | false
+        """)
+    @DisplayName("브리핑이 닿는 연결이면 준비된 것은 읽고 권한이 만료된 것은 다시 연결하라고 알리며, 닿지 않는 연결은 읽지도 알리지도 않는다")
+    void readsAndTellsBySameReach(String place, String change, boolean reached) throws InterruptedException {
+        if (!change.startsWith("SELECT")) {
+            jdbc.update(change.replace(":agent", agent.id().toString()).replace(":user", user.id().toString()));
+        }
+        answerWith(BRIEFING);
+
+        TaskRun ready = fire(SEVEN);
+
+        assertThat(ready.reason()).as("준비된 연결").isEqualTo(reached ? null : TaskRunReason.NO_CONNECTIONS);
+        if (reached) {
+            assertThat(stub().received().getLast().input()).contains(agent.code()).doesNotContain("다시 연결해야 하는 서비스: ");
+        }
+        expire();
+
+        TaskRun expired = fire(SEVEN.plusSeconds(86_400));
+
+        assertThat(expired.reason()).as("만료된 연결").isEqualTo(reached ? null : TaskRunReason.NO_CONNECTIONS);
+        if (reached) {
+            assertThat(stub().received().getLast().input()).contains("다시 연결해야 하는 서비스: ").doesNotContain(agent.code());
+        }
+        assertThat(connected.listed(user.id())).as("만료된 연결도 설정에 남아 끄거나 켤 수 있다").singleElement()
+            .satisfies(connection -> assertThat(connection.reconnectRequired()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("연결을 마친 적 없거나 사용자가 끊은 연결은 설정에 보이지 않고 브리핑이 알리지도 않는다")
+    void unfinishedOrDisconnectedConnectionIsNotTold() throws InterruptedException {
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", user.id());
+        assertThat(fire(SEVEN).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(connected.listed(user.id())).isEmpty();
+        expire();
+        jdbc.update("UPDATE connector_connection SET status = 'DISCONNECTED' WHERE user_id = ?", user.id());
+        assertThat(fire(SEVEN.plusSeconds(86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(connected.listed(user.id())).isEmpty();
+    }
+
+
+    private void expire() {
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING', fields = ? WHERE user_id = ?", RECONNECT_REQUIRED, user.id());
     }
 
 

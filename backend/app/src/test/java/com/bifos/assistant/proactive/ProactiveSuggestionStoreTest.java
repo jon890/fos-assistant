@@ -9,7 +9,7 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.ConversationWriter;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.chat.purge.application.ConversationPurger;
+import com.bifos.assistant.chat.purge.application.service.ConversationPurger;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;

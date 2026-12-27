@@ -16,6 +16,8 @@ public enum EventWatchResult {
     BLOCKED,
     /** 그날의 사건 실행 상한에 닿았다. */
     DAILY_LIMIT,
+    /** 사용자가 오늘 공용 사용량을 다 썼고 이어 갈 자기 구독이 없어 깨우지 않았다. 확인 지점은 옮기지 않는다. */
+    SHARED_QUOTA_EXHAUSTED,
     /** 목록을 받지 못했다. */
     FAILED
 }

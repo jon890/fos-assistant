@@ -196,7 +196,7 @@ public class ArtifactAutoVault {
     }
 
 
-    /** 대화 요청자다. 대화를 지웠으면 빈 값이다. 그룹 공개 에이전트를 써도 에이전트 주인이 아니라 대화 주인이다. */
+    /** 대화 요청자다. 대화를 지웠으면 빈 값이다. */
     private Optional<Long> ownerOf(Long conversationId) {
         return conversations.findById(conversationId)
             .filter(conversation -> conversation.deletedAt() == null)

@@ -8,11 +8,9 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.presentation.AgentDtos.AgentView;
 import com.bifos.assistant.agent.presentation.AgentDtos.ChangeIntroductionRequest;
-import com.bifos.assistant.agent.presentation.AgentDtos.ChangeVisibilityRequest;
 import com.bifos.assistant.agent.presentation.AgentDtos.CreateOwnAgentRequest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,7 +60,7 @@ public class AgentController {
     @ResponseStatus(HttpStatus.CREATED)
     public AgentView create(@RequestBody CreateOwnAgentRequest request) {
         CurrentUser user = currentUser.require();
-        return view(user, lifecycle.create(user, request.name(), request.visibility()));
+        return view(user, lifecycle.create(user, request.name()));
     }
 
 
@@ -72,14 +70,6 @@ public class AgentController {
         CurrentUser user = currentUser.require();
         boolean primary = primaryAgents.of(user).map(Agent::code).filter(code::equals).isPresent();
         return view(user, lifecycle.changeIntroduction(user, code, request.toIntroduction(primary)));
-    }
-
-
-    /** 주인이나 {@code ADMIN} 이 공개 범위를 바꾼다. 주인은 그대로 남는다. */
-    @PatchMapping("/{code}/visibility")
-    public AgentView changeVisibility(@PathVariable String code, @Valid @RequestBody ChangeVisibilityRequest request) {
-        CurrentUser user = currentUser.require();
-        return view(user, lifecycle.changeVisibility(user, code, request.visibility()));
     }
 
 

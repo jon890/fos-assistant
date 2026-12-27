@@ -192,22 +192,6 @@ class MemoryMaintenanceTest {
 
 
     @Test
-    @DisplayName("그룹 기억은 같은 규칙에 걸려도 보관하지 않고 관리자에게 사건도 남기지 않는다")
-    void skipsGroupMemory() {
-        Memory shared = memoryService.create(
-            dad, MemoryScope.GROUP, "정비 테스트 그룹", "오래된 그룹 상태", "core", MemoryRetrieval.SEARCH);
-        jdbc.update("UPDATE memory SET created_at = ? WHERE id = ?", Timestamp.from(now.minus(Duration.ofDays(100))), shared.id());
-        marked(dad, shared, FeedbackEventType.MARKED_WRONG);
-
-        job.runFor(now, owners());
-
-        assertThat(memories.findById(shared.id()).orElseThrow().retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
-        assertThat(appliedOf(dad, shared)).isEmpty();
-        assertThat(appliedOf(mom, shared)).isEmpty();
-    }
-
-
-    @Test
     @DisplayName("한 번 보관한 문서를 사람이 되살린 그대로 두면 다음 날 같은 규칙이 다시 보관하지 않는다")
     void restoredMemoryIsNotArchivedAgain() {
         Memory stale = oldMemory(dad, "정비 테스트 되살림", "오래된 상태", 100);

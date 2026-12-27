@@ -148,11 +148,7 @@ export async function createPrivateAgent(
     await call(context, "/agents", { method: "POST", token, body: { name } }),
     201,
     `에이전트 ${name} 만들기`,
-  ).json<{ code: string; visibility: string }>();
-  expect(
-    created.visibility === "PRIVATE",
-    `만든 에이전트가 비공개가 아니다: ${JSON.stringify(created)}`,
-  );
+  ).json<{ code: string }>();
   const profile = expectStatus(
     await call(context, "/admin/agents", { token: context.tokens.dad }),
     200,

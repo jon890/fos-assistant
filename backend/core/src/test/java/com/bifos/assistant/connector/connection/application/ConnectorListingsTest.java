@@ -9,7 +9,6 @@ import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectorListItem.
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
@@ -43,7 +42,7 @@ class ConnectorListingsTest {
     @Test
     @DisplayName("붙은 연결의 상태를 나누고 쓸 수 없는 항목을 빼며, 링크에는 에이전트 번호를 붙이지 않는다")
     void ownPrivateAgentGetsAgentLinkAndBindingStates() {
-        agent(AgentVisibility.PRIVATE, OWNER.id());
+        agent(OWNER.id());
         when(connections.catalog(OWNER)).thenReturn(List.of(
             summary("calendar", ConnectionStatus.READY, true, List.of(bound(CODE, BindingStatus.READY, false))),
             summary("mail", ConnectionStatus.READY, true, List.of(bound(CODE, BindingStatus.READY, true))),
@@ -61,13 +60,10 @@ class ConnectorListingsTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트와 남의 에이전트도 같은 링크를 받는다")
-    void groupAgentAndOthersAgentGetPlainLink() {
-        agent(AgentVisibility.GROUP, OWNER.id());
+    @DisplayName("남의 에이전트도 같은 링크를 받는다")
+    void othersAgentGetsPlainLink() {
         when(connections.catalog(OWNER)).thenReturn(List.of(summary("calendar", ConnectionStatus.DISCONNECTED, true, List.of())));
-        assertThat(listings.list(OWNER, AGENT_ID).getFirst()).returns("/connections/calendar", ConnectorListItem::link);
-
-        agent(AgentVisibility.PRIVATE, 99L);
+        agent(99L);
         assertThat(listings.list(OWNER, AGENT_ID).getFirst()).returns("/connections/calendar", ConnectorListItem::link);
     }
 
@@ -131,7 +127,7 @@ class ConnectorListingsTest {
     void ownerDetachedShellPluginPointsToItsAgent() {
         primary();
         Agent detached = Agent.of("career-agent", "커리어 담당", "profile", "http://hermes.invalid", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, OWNER.id());
+            CredentialScope.SHARED_HOUSEHOLD, OWNER.id());
         when(attachments.detachedByOwner(OWNER, "career")).thenReturn(Optional.of(detached));
         when(connections.catalog(OWNER)).thenReturn(List.of(shell("career", List.of())));
 
@@ -145,7 +141,7 @@ class ConnectorListingsTest {
     @Test
     @DisplayName("비서가 아닌 에이전트에는 저절로 붙지 않으므로 기다리는 중이라고 하지 않고, 설치가 끊긴 줄은 멈춤으로 준다")
     void otherAgentNeverWaitsForAutomaticAttach() {
-        agent(AgentVisibility.PRIVATE, OWNER.id());
+        agent(OWNER.id());
         when(connections.catalog(OWNER)).thenReturn(List.of(
             summary("calendar", ConnectionStatus.READY, true, List.of()),
             summary("mail", ConnectionStatus.READY, true, List.of(stalled(CODE)))));
@@ -224,15 +220,14 @@ class ConnectorListingsTest {
 
 
     private void primary() {
-        agent(AgentVisibility.PRIVATE, OWNER.id());
+        agent(OWNER.id());
         Optional<Agent> own = agents.findById(AGENT_ID);
         when(primaryAgents.of(OWNER)).thenReturn(own);
     }
 
 
-    private void agent(AgentVisibility visibility, Long ownerUserId) {
-        Agent agent = Agent.of(CODE, "내 에이전트", "profile", "http://hermes.invalid", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            visibility, ownerUserId);
+    private void agent(Long ownerUserId) {
+        Agent agent = Agent.of(CODE, "내 에이전트", "profile", "http://hermes.invalid", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, ownerUserId);
         when(agents.findById(AGENT_ID)).thenReturn(Optional.of(agent));
     }
 

@@ -10,7 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -88,8 +87,7 @@ class ChatResponseContractTest {
         String name = "chat-contract-" + UUID.randomUUID().toString().substring(0, 8);
         owner = users.save(AppUser.of(name + "@example.com", name, 1L, UserRole.MEMBER));
         primaries.make(owner, agents.save(Agent.of(
-            name, name, name, "http://agent-runtime.test/p/" + name, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE, owner.id())));
+            name, name, name, "http://agent-runtime.test/p/" + name, CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id())));
         current = new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
     }
 

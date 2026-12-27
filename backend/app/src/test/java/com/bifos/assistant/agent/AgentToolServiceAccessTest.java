@@ -13,7 +13,6 @@ import com.bifos.assistant.agent.application.dto.AgentToolsetsView;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentToolPolicy;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -217,9 +216,9 @@ class AgentToolServiceAccessTest {
 
 
     @Test
-    @DisplayName("주인이 없는 그룹 에이전트의 도구를 바꾸면 그 에이전트만의 실행 공간 주인을 보낸다")
-    void writeOnOwnerlessGroupAgentSendsAgentSandboxOwner() {
-        String code = randomCode("group-tools");
+    @DisplayName("주인이 없는 옛 에이전트의 도구를 바꾸면 그 에이전트만의 실행 공간 주인을 보낸다")
+    void writeOnOwnerlessAgentSendsAgentSandboxOwner() {
+        String code = randomCode("ownerless-tools");
         Agent agent = saved(Agent.of(
             code,
             code,
@@ -227,7 +226,6 @@ class AgentToolServiceAccessTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
             null));
         stubHermesApplying(agent, "web");
 
@@ -303,7 +301,6 @@ class AgentToolServiceAccessTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             agentOwner.id());
     }
 }

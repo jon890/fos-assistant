@@ -9,18 +9,19 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.cost;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.failed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.interrupted;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.item;
+import static com.bifos.assistant.quality.overview.application.EvalSamples.local;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.passed;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.run;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.served;
 import static com.bifos.assistant.quality.overview.application.EvalSamples.skipped;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.quality.application.EvalBundles;
+import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
@@ -42,6 +43,7 @@ import com.bifos.assistant.quality.overview.application.dto.EvalQuestionDetail;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionResult;
 import com.bifos.assistant.quality.overview.application.dto.EvalQuestionRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalTurnView;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -54,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -111,6 +114,35 @@ class EvalQuestionHistoryTest {
         earlier(page.getLast(), run(3, 3, passed("q", null)));
 
         assertThat(history.comparison(ADMIN, run.publicId()).items().getFirst().previous().runPublicId()).isEqualTo(run(3, 3).publicId());
+    }
+
+
+    @Test
+    @DisplayName("앞 평가가 같은 문항을 여러 번 돌렸으면 마지막 회차와 견준다")
+    void comparesLastAttempt() {
+        QualityRun run = local(run(9, 1, passed("q", null)));
+        earlier(run, local(run(8, 2, passed("q", cost(1L, "USD")), passed("other", null), failed("q", "RULES", cost(2L, "USD")))),
+            local(run(7, 3, passed("q", cost(3L, "USD")))));
+
+        EvalPreviousResult previous = history.comparison(ADMIN, run.publicId()).items().getFirst().previous();
+
+        assertThat(previous.runPublicId()).isEqualTo(run(8, 2).publicId());
+        assertThat(previous.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(previous.costMicros()).isEqualTo(2L);
+    }
+
+
+    @Test
+    @DisplayName("한 평가가 같은 문항을 여러 번 돌린 결과는 회차로 가르고 마지막 회차부터 준다. 평가 하나의 응답도 같은 회차를 준다")
+    void tellsAttemptsApart() {
+        bundle();
+        QualityRun repeated = local(run(1, 3, passed("a", null), passed("b", null), failed("a", "RULES", null, "RULE")));
+        within(90, repeated);
+
+        assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::attempt, EvalQuestionResult::status)
+            .containsExactly(tuple(2, EvalItemStatus.FAILED), tuple(1, EvalItemStatus.PASSED));
+        assertThat(EvalView.of(repeated).items()).extracting(EvalView.ItemView::question, EvalView.ItemView::attempt)
+            .containsExactly(tuple("a", 1), tuple("b", 1), tuple("a", 2));
     }
 
 
@@ -187,6 +219,19 @@ class EvalQuestionHistoryTest {
     }
 
 
+    @Test
+    @DisplayName("문항 목록의 마지막 결과는 운영 것만 보고, 문항 하나의 결과에는 로컬 것도 온 곳과 함께 보인다")
+    void marksLocalResults() {
+        bundle();
+        QualityRun operations = run(1, 3, passed("a", null));
+        within(90, operations, local(run(2, 2, failed("a", "RULES", null, "RULE"))));
+
+        assertThat(history.questions(ADMIN, "demo").getFirst().lastResult().runPublicId()).isEqualTo(operations.publicId());
+        assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::source)
+            .containsExactly(EvalRunSource.LOCAL, EvalRunSource.OPERATIONS);
+    }
+
+
     /** 문항 a 와 b 가 있는 묶음이다. */
     private void bundle() {
         EvalExpect expect = EvalExpect.NONE.with(ExpectKeys.TOOLS, List.of("save", "read")).with(ExpectKeys.ASKS, true)
@@ -201,8 +246,7 @@ class EvalQuestionHistoryTest {
     /** 이 평가보다 앞선 평가다. 최근 것부터다. */
     private void earlier(QualityRun run, QualityRun... found) {
         when(rows.findByPublicId(run.publicId())).thenReturn(Optional.of(run));
-        when(rows.findRecentBefore(eq(ADMIN.groupId()), eq(QualityRunKind.EVAL), eq(run.id()), anyInt()))
-            .thenReturn(List.of(found));
+        when(rows.findStartedEarlier(run, EvalQuestionHistory.PAGE_SIZE)).thenReturn(List.of(found));
     }
 
 
@@ -210,5 +254,7 @@ class EvalQuestionHistoryTest {
     private void within(int days, QualityRun... found) {
         when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(days)))).thenReturn(List.of(found));
+        when(rows.findOperationsStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
+            NOW.minus(Duration.ofDays(days)))).thenReturn(Stream.of(found).filter(run -> run.source() == EvalRunSource.OPERATIONS).toList());
     }
 }

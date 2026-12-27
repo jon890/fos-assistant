@@ -54,6 +54,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
      * 동안의 인증은 예전 시도의 화면이라 넘기지 않는다. 넘기면 새 승인 카드가 묶음 없는 승인이 되어 두 번째 결제가 추적 없이 나갈 수 있다.
      */
     static final Set<PaymentPhase> AFTER_SENT = EnumSet.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP);
+    private static final String CHECK_ORDERS_FIRST = "할 일에서 이어 간 결제의 주문 내역을 아직 확인하지 않았다. 받은 지시대로 내역을 읽고 payment_orders_report 로 먼저 보고한다. "
+        + "보고한 답이 새 카드를 열라고 할 때만 다시 연다. 새로 주문하거나 결제하지 않는다.";
 
 
     @Override
@@ -113,6 +115,9 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     public Optional<String> refusal(AgentExecution caller, boolean differentOrder) {
+        if (flows.checkingResumed(caller)) {
+            return Optional.of(CHECK_ORDERS_FIRST);
+        }
         return flows.unsettledSheet(caller).or(() -> differentOrder ? Optional.empty() : PaymentHandoffService.closedChoice(flows.closedPayments(caller)));
     }
 

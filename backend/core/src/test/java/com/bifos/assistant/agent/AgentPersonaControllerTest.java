@@ -11,7 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.application.PersonaService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -62,11 +61,8 @@ class AgentPersonaControllerTest {
     @BeforeEach
     void setUp() {
         when(agents.findByCode("dad"))
-            .thenReturn(Optional.of(agent("dad", "dad-profile", AgentVisibility.PRIVATE, OWNER.id())));
-        when(agents.findByCode("home"))
-            .thenReturn(Optional.of(agent("home", "home-profile", AgentVisibility.GROUP, null)));
+            .thenReturn(Optional.of(agent("dad", "dad-profile", OWNER.id())));
         dashboard.seedSoul("dad-profile", SOUL);
-        dashboard.seedSoul("home-profile", SOUL);
         when(currentUser.require()).thenReturn(OWNER);
     }
 
@@ -95,37 +91,27 @@ class AgentPersonaControllerTest {
 
 
     @Test
-    @DisplayName("그룹 공용 에이전트를 MEMBER 가 읽으면 고칠 수 없다")
-    void memberCannotEditGroupSharedAgent() throws Exception {
+    @DisplayName("남의 에이전트에 쓰면 없는 것과 같은 응답을 주고 쓰지 않는다")
+    void writingOthersAgentRespondsAsMissingWithoutWrite() throws Exception {
         when(currentUser.require()).thenReturn(OTHER);
 
-        mvc.perform(get("/api/v1/agents/home/persona"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.editable").value(false));
-    }
-
-
-    @Test
-    @DisplayName("그룹 공용 에이전트를 MEMBER 가 쓰면 거절하고 쓰지 않는다")
-    void memberWritingGroupSharedAgentIsRejectedWithoutWrite() throws Exception {
-        when(currentUser.require()).thenReturn(OTHER);
-
-        mvc.perform(write("home", "새 성격", Sha256.hex16(SOUL)))
-            .andExpect(status().isForbidden())
-            .andExpect(jsonPath("$.code").value(ErrorCode.FORBIDDEN.name()));
+        mvc.perform(write("dad", "새 성격", Sha256.hex16(SOUL)))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value(ErrorCode.AGENT_NOT_FOUND.name()));
 
         Assertions.assertThat(dashboard.soulWrites()).isEmpty();
     }
 
 
     @Test
-    @DisplayName("그룹 공용 에이전트를 ADMIN 은 쓸 수 있다")
-    void adminCanWriteGroupSharedAgent() throws Exception {
+    @DisplayName("ADMIN 도 남의 에이전트의 성격은 읽거나 쓰지 못한다")
+    void adminCannotReadOrWriteOthersPersona() throws Exception {
         when(currentUser.require()).thenReturn(ADMIN);
 
-        mvc.perform(write("home", "새 성격", Sha256.hex16(SOUL)))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.body").value("새 성격"));
+        mvc.perform(get("/api/v1/agents/dad/persona")).andExpect(status().isNotFound());
+        mvc.perform(write("dad", "새 성격", Sha256.hex16(SOUL))).andExpect(status().isNotFound());
+
+        Assertions.assertThat(dashboard.soulWrites()).isEmpty();
     }
 
 
@@ -163,7 +149,7 @@ class AgentPersonaControllerTest {
     }
 
 
-    private static Agent agent(String code, String profile, AgentVisibility visibility, Long ownerUserId) {
+    private static Agent agent(String code, String profile, Long ownerUserId) {
         return Agent.of(
             code,
             code,
@@ -171,7 +157,6 @@ class AgentPersonaControllerTest {
             "http://127.0.0.1:1/p/" + profile,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             ownerUserId);
     }
 }

@@ -84,14 +84,14 @@ public class MemoryTopicSimilarity {
             .stream()
             .filter(memory -> memory.readable() && access.allows(memory))
             .filter(memory -> MemoryTopics.comparable(memory.documentKey(), documentKey))
-            .toList(), access.personalOnly());
+            .toList(), access.organizing());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
             return List.of();
         }
         Map<Long, Memory> byId = candidates.stream().collect(Collectors.toMap(Memory::id, Function.identity()));
         List<RelevanceCandidate> scored = candidates.stream()
             .map(memory -> new RelevanceCandidate(
-                memory.id(), memory.title(), memory.content(), memory.scope(), memory.stored().ownerId(), memory.heldView()))
+                memory.id(), memory.title(), memory.content(), memory.stored().ownerId(), memory.heldView()))
             .toList();
         return relevance.score(query, queryVector, scored).ranked().stream()
             .map(RelevanceScore::memoryId)
@@ -113,7 +113,7 @@ public class MemoryTopicSimilarity {
         List<RelevanceCandidate> fields = new ArrayList<>();
         for (int i = 0; i < PROFILE_KEYS.size(); i++) {
             String key = PROFILE_KEYS.get(i);
-            fields.add(new RelevanceCandidate(-(i + 1L), key, PROFILE_FIELDS.get(key), null, null));
+            fields.add(new RelevanceCandidate(-(i + 1L), key, PROFILE_FIELDS.get(key), null));
         }
         return relevance.score(query, Optional.empty(), fields).ranked().stream()
             .map(score -> PROFILE_KEYS.get((int)(-score.memoryId() - 1)))

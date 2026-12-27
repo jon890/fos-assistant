@@ -294,14 +294,16 @@ export function fetchEvalQuestion(
   );
 }
 
-/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를 펼쳐 보인다. */
+/** 문항 하나의 화면 주소다. `runPublicId` 를 주면 그 평가의 결과를, 같은 문항을 여러 번 돌린 평가면 `attempt` 회차를 펼쳐 보인다. */
 export function evalQuestionHref(
   bundleId: string,
   questionId: string,
   runPublicId?: string,
+  attempt = 1,
 ): string {
   const path = `/admin/quality/questions/${encodeURIComponent(bundleId)}/${encodeURIComponent(questionId)}`;
-  return runPublicId ? `${path}?run=${runPublicId}` : path;
+  if (!runPublicId) return path;
+  return `${path}?run=${runPublicId}${attempt > 1 ? `&attempt=${attempt}` : ""}`;
 }
 
 /** 평가를 시작한다. `bundles` 가 비면 전체, `tier` 가 null 이면 평가 사용자에게 걸리는 기본 단계다. */

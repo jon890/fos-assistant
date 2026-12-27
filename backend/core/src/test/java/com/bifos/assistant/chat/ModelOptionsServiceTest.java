@@ -14,7 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -94,9 +93,8 @@ class ModelOptionsServiceTest {
             "http://agent-runtime.test/p/" + profile,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             dad.id());
-        agent.changeAccess(enabled, AgentVisibility.PRIVATE, dad.id());
+        agent.changeEnabled(enabled);
         when(agentRepository.findByCode(code)).thenReturn(Optional.of(agent));
     }
 

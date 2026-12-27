@@ -16,13 +16,11 @@ import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
-import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -31,21 +29,17 @@ import org.junit.jupiter.api.Test;
 class BrowserServiceGateTest {
 
     private static final String CONTAINER = "container-a";
-    private static final String PROFILE = "a".repeat(64);
     private static final BrowserRef BROWSER = new BrowserRef(CONTAINER);
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
     private final BrowserServiceSecret secret = new BrowserServiceSecret(new InMemoryServerSecrets());
     private final byte[] containerKey = ServiceKeys.containerKey(secret.secret(), CONTAINER);
     private final FakeServiceEndpoint service = new FakeServiceEndpoint(clock, containerKey);
-    private final List<String> written = new ArrayList<>();
-    private final List<String> deleted = new ArrayList<>();
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.windows\",\"screen.blank\",\"screen.frame\",\"screen.close\",\"screen.read\",\"screen.screenshot\","
         + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.navigate\","
         + "\"screen.act\",\"screen.stop\",\"screen.entry\",\"login.open\",\"login.reopen\",\"login.read\",\"login.picture\",\"login.press\",\"login.keep\",\"login.fill\",\"login.auth\",\"login.watch\",\"login.tabs\",\"login.resume\",\"login.clear\",\"login.close\",\"login.marked\",\"cookies.clear\"]";
     private BrowserServiceTransport transport = request -> Optional.of(service.answer(request));
-    private boolean deleteFails;
     /** 설정의 기대 commit 이다. 비어 있으면 비교하지 않는다. */
     private String expectedCommit;
 
@@ -221,7 +215,6 @@ class BrowserServiceGateTest {
     @Test
     @DisplayName("옛 이미지의 자동 조작은 허용하고 화면 열기와 새 기동에는 화면 연결을 요구한다")
     void matchesByUse() {
-        assertThat(gate().uses(BrowserUse.HUMAN_SCREEN)).isTrue();
         assertThat(gate().state(BROWSER, BrowserUse.STARTUP, false)).isEqualTo(ServiceState.READY);
         transport = readyAnswering("null", true);
         assertThat(gate().state(BROWSER, BrowserUse.AUTOMATION, false)).isEqualTo(ServiceState.READY);
@@ -239,51 +232,19 @@ class BrowserServiceGateTest {
 
 
     @Test
-    @DisplayName("넘기는 열쇠 파일의 내용은 그 컨테이너 열쇠의 base64 한 줄이고, 그 열쇠로 서비스가 요청을 받아들인다")
-    void handsTheContainerKeyLine() {
-        gate().handKey(PROFILE, BROWSER);
-
-        assertThat(written).containsExactly(PROFILE + ":" + ServiceKeys.keyLine(containerKey));
-    }
-
-
-    @Test
     @DisplayName("탭 정리는 startup.trim 을 한 번 부르고, 실패하거나 닿지 못해도 던지지 않는다")
     void trimsAndSwallowsFailures() {
-        gate().trim(1L, BROWSER);
+        gate().trim(BROWSER);
         assertThat(service.served()).containsExactly("/v1/startup.trim");
 
         service.chromium(false);
-        assertThatCode(() -> gate().trim(1L, BROWSER)).doesNotThrowAnyException();
+        assertThatCode(() -> gate().trim(BROWSER)).doesNotThrowAnyException();
         transport = request -> Optional.empty();
-        assertThatCode(() -> gate().trim(1L, BROWSER)).doesNotThrowAnyException();
+        assertThatCode(() -> gate().trim(BROWSER)).doesNotThrowAnyException();
         transport = request -> {
             throw new IllegalStateException("boom");
         };
-        assertThatCode(() -> gate().trim(1L, BROWSER)).doesNotThrowAnyException();
-    }
-
-
-    @Test
-    @DisplayName("열쇠 파일 지우기는 실패해도 던지지 않는다")
-    void dropKeyNeverThrows() {
-        gate().dropKey(PROFILE);
-        deleteFails = true;
-
-        assertThatCode(() -> gate().dropKey(PROFILE)).doesNotThrowAnyException();
-        assertThat(deleted).containsExactly(PROFILE);
-    }
-
-
-    @Test
-    @DisplayName("이번 기동에서 서버 비밀값을 새로 만들었으면 앞 열쇠를 다시 만들지 못한다고 답하고, 저장된 값을 읽은 기동은 만들 수 있다고 답한다")
-    void keysPersistOnlyWhenSecretWasStoredBefore() {
-        InMemoryServerSecrets stored = new InMemoryServerSecrets();
-        BrowserServiceGate firstBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore(), null);
-        BrowserServiceGate nextBoot = new BrowserServiceGate(null, new BrowserServiceSecret(stored), new NoopBrowserProfileStore(), null);
-
-        assertThat(firstBoot.keysPersist()).isFalse();
-        assertThat(nextBoot.keysPersist()).isTrue();
+        assertThatCode(() -> gate().trim(BROWSER)).doesNotThrowAnyException();
     }
 
 
@@ -298,21 +259,7 @@ class BrowserServiceGateTest {
             false, null, null, null, null, null, null, null, 1024, null, null, null, 2,
             Duration.ofMinutes(10), Duration.ofSeconds(30), Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, null)
                 .withImageCommit(expectedCommit);
-        return new BrowserServiceGate(client, secret, new NoopBrowserProfileStore() {
-            @Override
-            public void writeServiceKey(String profileKey, String keyLine) {
-                written.add(profileKey + ":" + keyLine);
-            }
-
-
-            @Override
-            public void deleteServiceKey(String profileKey) {
-                if (deleteFails) {
-                    throw new IllegalStateException("cannot delete");
-                }
-                deleted.add(profileKey);
-            }
-        }, LiveProperties.fixed(BrowserProperties.class, settings));
+        return new BrowserServiceGate(client, LiveProperties.fixed(BrowserProperties.class, settings));
     }
 
 

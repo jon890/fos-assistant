@@ -30,8 +30,6 @@ export type NameRow = [string, string, string, boolean];
 export interface Target extends TargetRow {
   rows?: NameRow[];
   clickMatch?: { key: string; names: number };
-  /** 읽은 때의 aria-expanded 값이다. 읽기 식이 펼치기 요소로 본 대상에만 온다. */
-  expanded?: "true" | "false";
 }
 
 /** 지금 화면의 요소 하나다. 대상 줄에 서비스가 단계를 해도 되는지 볼 칸을 더했다. */
@@ -43,7 +41,6 @@ export interface ScreenRow extends TargetRow {
   /** 링크의 지금 목적지다. 링크가 아니면 빈 글이다. */
   href: string;
   clickKey?: string;
-  expanded?: "true" | "false";
   /** 앞의 읽기에서 이 요소의 번호다. 같은 요소이고 종류와 이름, 둘레 글이 그대로일 때만 있다. */
   was?: string;
 }
@@ -74,18 +71,22 @@ export function screenRows(
   const out: ScreenRow[] = [];
   let payments = 0;
   let others = 0;
-  let framed = 0;
+  /** 끼워진 화면마다 담은 요소의 수다. */
+  const framed = new Map<string, number>();
+  let top = 0;
   for (const raw of Array.isArray(elements) ? elements : []) {
     const row = (raw ?? {}) as Record<string, unknown>;
     const kind = typeof row.kind === "string" ? row.kind : "";
     const ref = typeof row.ref === "string" ? row.ref : "";
     if (!KINDS.includes(kind) || !REF.test(ref)) continue;
     const reason = typeof row.reason === "string" ? row.reason : "";
-    if (frameOf(ref)) {
-      // 끼워진 화면의 요소는 최상위 요소의 상한과 따로 센다. Control Plane 과 같다
-      if (framed >= limits.MAX_FRAME_ELEMENTS) continue;
-      framed++;
-    } else if (out.length - framed >= limits.MAX_ELEMENTS) {
+    const place = frameOf(ref);
+    if (place) {
+      // 끼워진 화면의 요소는 최상위 요소의 상한과 따로, 화면마다 센다. 합쳐 읽은 값은 mergeFrames 가 이미 모두 합해 이 수로 잘랐다
+      const count = framed.get(place) ?? 0;
+      if (count >= limits.MAX_FRAME_ELEMENTS) continue;
+      framed.set(place, count + 1);
+    } else if (top >= limits.MAX_ELEMENTS) {
       // 상한 뒤의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)는 결제 단추와 같은 몫이다. Control Plane 과 같다
       const purchase = row.delegatable === true && row.human_only !== true;
       if (!purchase && row.human_only !== true) continue;
@@ -98,6 +99,7 @@ export function screenRows(
         others++;
       else continue;
     }
+    if (!place) top++;
     const href =
       kind === "link" && typeof row.href === "string" ? row.href : "";
     const human = (href !== "" && !publicUrl(href)) || row.human_only === true;
@@ -116,9 +118,6 @@ export function screenRows(
       href,
       ...(typeof row.click_key === "string" ? { clickKey: row.click_key } : {}),
       ...(typeof row.was === "string" ? { was: row.was } : {}),
-      ...(row.expanded === "true" || row.expanded === "false"
-        ? { expanded: row.expanded }
-        : {}),
       free:
         !human &&
         row.free_click === true &&
@@ -271,29 +270,6 @@ export function locateSame(now: ScreenRow[], target: Target): ScreenRow | null {
   return row?.was === target.ref ? row : null;
 }
 
-/**
- * 펼치기 요소의 단일 누르기에서만 쓴다. 화면의 다른 곳이 바뀌어 번호가 밀려도, 종류와 이름이 같은 요소의 수가 그대로면 그 가운데 읽은
- * 때와 같은 차례의 요소를 고른다. 그 요소의 펼침 값, 사람 몫 여부, 켜짐 상태도 같아야 한다.
- */
-export function locateExpander(
-  now: ScreenRow[],
-  target: Target,
-): { row: ScreenRow; ordinal: number } | null {
-  if (target.expanded === undefined || target.human) return null;
-  const before = target.rows?.filter(
-    ([, kind, label]) => kind === target.kind && label === target.label,
-  );
-  const ordinal = before ? before.findIndex(([ref]) => ref === target.ref) : 0;
-  const names = now.filter((each) => sameName(each, target));
-  if (ordinal < 0 || names.length !== (before?.length ?? 1)) return null;
-  const row = names[ordinal];
-  return !row.human &&
-    row.state === target.state &&
-    row.expanded === target.expanded
-    ? { row, ordinal }
-    : null;
-}
-
 /** 일반 클릭은 기존 번호를 먼저 대조한다. 번호가 밀렸으면 주변 글까지 일치하는 단추 하나를 찾는다. */
 export function locateClick(
   now: ScreenRow[],
@@ -338,10 +314,6 @@ export function parseTarget(input: unknown): Target | null {
     human: target.human,
     state,
   };
-  if (target.expanded !== undefined) {
-    if (target.expanded !== "true" && target.expanded !== "false") return null;
-    parsed.expanded = target.expanded;
-  }
   if (target.clickMatch !== undefined) {
     const match = target.clickMatch as Partial<
       NonNullable<Target["clickMatch"]>

@@ -1,0 +1,263 @@
+/*
+ * 이름에서 태어나는 판화 생물 알콩의 색과 움직임이다(docs/features/chat/assistant-avatars/design.md 의 「팩」, 「이름마다 다른 모습」).
+ * 그림은 figure.tsx 다. 자세는 상태마다 figure.tsx 가 그리고, 여기서는 이름이 고른 색 조합과 움직임만 정한다.
+ */
+:root {
+  --hatch-paper: #fffdf7;
+  --hatch-press: #1c1030;
+}
+
+.dark {
+  --hatch-paper: #f6f1e6;
+  --hatch-press: #1c1030;
+}
+
+/* 이름이 고른 색 조합이다. 차례는 몸, 어두운 색, 포인트이고 수는 traits.ts 의 INKS 와 같다. */
+[data-avatar-pack="hatch"] .hatch-ink-0 {
+  --hatch-own-body: #ff69ab;
+  --hatch-own-dark: #2b5bc2;
+  --hatch-own-point: #ffc31f;
+}
+[data-avatar-pack="hatch"] .hatch-ink-1 {
+  --hatch-own-body: #ffb62e;
+  --hatch-own-dark: #00757f;
+  --hatch-own-point: #ff5a4c;
+}
+[data-avatar-pack="hatch"] .hatch-ink-2 {
+  --hatch-own-body: #59c6de;
+  --hatch-own-dark: #953a62;
+  --hatch-own-point: #ffcf3a;
+}
+[data-avatar-pack="hatch"] .hatch-ink-3 {
+  --hatch-own-body: #ff7d42;
+  --hatch-own-dark: #2c4f9e;
+  --hatch-own-point: #6fd3c0;
+}
+[data-avatar-pack="hatch"] .hatch-ink-4 {
+  --hatch-own-body: #6ccfb2;
+  --hatch-own-dark: #5f45a8;
+  --hatch-own-point: #ff7d48;
+}
+[data-avatar-pack="hatch"] .hatch-ink-5 {
+  --hatch-own-body: #8bc751;
+  --hatch-own-dark: #374a94;
+  --hatch-own-point: #ff70a6;
+}
+[data-avatar-pack="hatch"] .hatch-ink-6 {
+  --hatch-own-body: #ad90e6;
+  --hatch-own-dark: #00704f;
+  --hatch-own-point: #ffb72c;
+}
+[data-avatar-pack="hatch"] .hatch-ink-7 {
+  --hatch-own-body: #ff6d60;
+  --hatch-own-dark: #35399a;
+  --hatch-own-point: #6bd0e2;
+}
+[data-avatar-pack="hatch"] .hatch-ink-8 {
+  --hatch-own-body: #74b3ee;
+  --hatch-own-dark: #a63e3b;
+  --hatch-own-point: #ffc946;
+}
+[data-avatar-pack="hatch"] .hatch-ink-9 {
+  --hatch-own-body: #ffa766;
+  --hatch-own-dark: #61419a;
+  --hatch-own-point: #47b878;
+}
+[data-avatar-pack="hatch"] .hatch-ink-10 {
+  --hatch-own-body: #c3bca9;
+  --hatch-own-dark: #23405f;
+  --hatch-own-point: #ff5c38;
+}
+[data-avatar-pack="hatch"] .hatch-ink-11 {
+  --hatch-own-body: #f79aa4;
+  --hatch-own-dark: #1b664d;
+  --hatch-own-point: #ffb300;
+}
+/* 어두운 화면에서는 먼 다리와 뿔이 바탕에 묻히지 않게 어두운 색만 밝힌다. */
+.dark [data-avatar-pack="hatch"] .hatch-ink-0 {
+  --hatch-own-dark: #5d8cf0;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-1 {
+  --hatch-own-dark: #12a3ad;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-2 {
+  --hatch-own-dark: #cf5f8d;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-3 {
+  --hatch-own-dark: #5b85e0;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-4 {
+  --hatch-own-dark: #9177e6;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-5 {
+  --hatch-own-dark: #6b85e0;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-6 {
+  --hatch-own-dark: #1aa57b;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-7 {
+  --hatch-own-dark: #6d73ea;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-8 {
+  --hatch-own-dark: #e2665f;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-9 {
+  --hatch-own-dark: #9a76dd;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-10 {
+  --hatch-own-dark: #5f8bb8;
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink-11 {
+  --hatch-own-dark: #38a37f;
+}
+
+/* 전문 에이전트는 이름표의 주색에서 색조만 가져온다. 주색이 없으면 tint 가 비어 이름이 고른 색을 쓴다. 포인트는 이름의 색을 그대로 둔다. */
+[data-avatar-pack="hatch"] {
+  --hatch-tint-body: oklch(from var(--avatar-main) 0.72 c h);
+  --hatch-tint-dark: oklch(from var(--avatar-main) 0.42 c h);
+}
+.dark [data-avatar-pack="hatch"] {
+  --hatch-tint-body: oklch(from var(--avatar-main) 0.74 calc(c * 1.6) h);
+  --hatch-tint-dark: oklch(from var(--avatar-main) 0.56 calc(c * 1.6) h);
+}
+/* 밝은 화면에서는 몸과 포인트가 바탕에 묻히지 않게 밝기를 누른다. */
+[data-avatar-pack="hatch"] .hatch-ink {
+  --hatch-body: var(
+    --hatch-tint-body,
+    oklch(from var(--hatch-own-body) min(l, 0.74) c h)
+  );
+  --hatch-dark: var(--hatch-tint-dark, var(--hatch-own-dark));
+  --hatch-point: oklch(from var(--hatch-own-point) min(l, 0.81) c h);
+  --hatch-over: color-mix(in oklab, var(--hatch-dark) 78%, var(--hatch-press));
+}
+.dark [data-avatar-pack="hatch"] .hatch-ink {
+  --hatch-body: var(--hatch-tint-body, var(--hatch-own-body));
+  --hatch-point: var(--hatch-own-point);
+  --hatch-over: color-mix(in oklab, var(--hatch-dark) 48%, var(--hatch-press));
+}
+
+/* 판화의 망점은 작은 자리에서 뭉개져 감춘다. */
+@container (max-width: 40px) {
+  [data-avatar-pack="hatch"] .hatch-fine {
+    display: none;
+  }
+}
+
+/* 움직임이다. 기준점은 묶음마다 옮겨 둔 0, 0 이다(print.ts 의 `movable`). */
+[data-avatar-pack="hatch"] * {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+[data-avatar-pack="hatch"] .hatch-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-eye,
+[data-avatar-pack="hatch"][data-motion="blink"] .hatch-eye {
+  animation: hatch-blink 4.2s infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-body {
+  animation: hatch-breathe 2.8s ease-in-out infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-tail {
+  animation: hatch-sway 2.4s ease-in-out infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-hammer {
+  animation: hatch-knock 1.2s infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-thought {
+  animation: hatch-pop 1.5s ease-in-out infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-late-1 {
+  animation-delay: 0.2s;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-late-2 {
+  animation-delay: 0.4s;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-scroll {
+  animation: hatch-scroll 2.6s ease-in-out infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"] .hatch-burst {
+  animation: hatch-shine 9s linear infinite;
+}
+[data-avatar-pack="hatch"][data-motion="loop"][data-mood="done"] .hatch-body {
+  animation: hatch-hop 1.3s infinite;
+}
+[data-avatar-pack="hatch"][data-motion="once"][data-mood="done"] .hatch-body {
+  animation: hatch-hop 1.3s 1;
+}
+[data-avatar-pack="hatch"][data-motion="once"][data-mood="done"] .hatch-burst {
+  animation: hatch-open 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+[data-avatar-pack="hatch"][data-motion="once"][data-mood="failed"] .hatch-body {
+  animation: hatch-flop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+@keyframes hatch-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes hatch-breathe {
+  50% {
+    transform: scale(1.015, 0.97);
+  }
+}
+@keyframes hatch-sway {
+  50% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes hatch-knock {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  54%,
+  64% {
+    transform: rotate(62deg);
+  }
+}
+@keyframes hatch-pop {
+  50% {
+    transform: scale(1.4);
+  }
+}
+@keyframes hatch-scroll {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes hatch-shine {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes hatch-open {
+  from {
+    transform: scale(0.4);
+  }
+}
+@keyframes hatch-hop {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  12% {
+    transform: scale(1.06, 0.92);
+  }
+  34% {
+    transform: translateY(-7px) scale(0.98, 1.03);
+  }
+}
+@keyframes hatch-flop {
+  from {
+    transform: scale(0.85, 1.35);
+  }
+}

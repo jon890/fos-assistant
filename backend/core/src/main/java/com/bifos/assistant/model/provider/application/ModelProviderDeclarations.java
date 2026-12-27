@@ -30,7 +30,7 @@ public class ModelProviderDeclarations {
     private final HermesModelProviderClient client;
     private final Clock clock;
 
-    private List<ModelProviderDeclaration> known;
+    private volatile List<ModelProviderDeclaration> known;
 
     private Instant askedAt;
 
@@ -62,6 +62,22 @@ public class ModelProviderDeclarations {
             return Optional.empty();
         }
         return current().flatMap(list -> list.stream().filter(it -> hermesProvider.equals(it.hermesProvider())).findFirst());
+    }
+
+
+    /**
+     * 이미 읽어 둔 선언이다. 대시보드를 다시 묻지 않고 잠금도 기다리지 않는다.
+     * 도구 판정처럼 답이 없으면 호출이 막히는 길이 쓴다.
+     */
+    public Optional<ModelProviderDeclaration> cachedByHermesProvider(String hermesProvider) {
+        if (hermesProvider == null) {
+            return Optional.empty();
+        }
+        List<ModelProviderDeclaration> list = known;
+        if (list == null) {
+            return Optional.empty();
+        }
+        return list.stream().filter(it -> hermesProvider.equals(it.hermesProvider())).findFirst();
     }
 
 

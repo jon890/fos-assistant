@@ -72,7 +72,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 모든 실행에 넣는 「승인 카드」 절이다. Control Plane 이 플러그인 도구 호출을 막고 돌려준 {@code [승인 대기]} 판정 글을 읽는 법을 말한다. */
     public static final InstructionDeclaration APPROVAL_CARD = new InstructionDeclaration(
-        new InstructionId("approval-card", 1),
+        new InstructionId("approval-card", 2),
         "승인 카드",
         Set.of(),
         Set.of(),
@@ -141,7 +141,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION14, DECISION31, DECISION52 가 갖는다.
      */
     public static final InstructionDeclaration VERIFY = new InstructionDeclaration(
-        new InstructionId("verify-before-answer", 1),
+        new InstructionId("verify-before-answer", 2),
         "확인을 마치고 답하기",
         Set.of(),
         Set.of(),
@@ -229,9 +229,9 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 2),
+        new InstructionId("briefing", 3),
         "아침 브리핑",
-        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
+        Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "lost", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
         Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
 
@@ -364,6 +364,16 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("purchase"),
         Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
 
+    /**
+     * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
+     */
+    public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
+        new InstructionId("task-write-rules", 1),
+        "예약 작업의 지시문 쓰는 법",
+        Set.of(),
+        Set.of("start-text-max"),
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -381,6 +391,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
     }
 }

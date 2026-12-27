@@ -1,7 +1,6 @@
 package com.bifos.assistant.agent.application;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.runtime.application.AgentRuntimes;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.error.ApiException;
@@ -23,8 +22,7 @@ public class AgentRuntimeSetting {
 
 
     /**
-     * 접근 범위와 주인을 이미 바꾼 에이전트에 부른다. 그래서 런타임을 건드리지 않는 수정도 새 런타임의 에이전트를 그룹에 공개하거나 다른
-     * 사용자에게 넘기지 못한다. Hermes 로 되돌리는 것은 늘 된다. 서버 설정에서 꺼 둔 런타임은 새로 고르지 못한다.
+     * 관리자 자신이나 평가 전용 사용자가 주인인 에이전트만 Hermes 밖에 둔다. Hermes 로 되돌리는 것은 늘 된다. 서버 설정에서 꺼 둔 런타임은 새로 고르지 못한다.
      *
      * @param runtime 새 런타임의 이름. 비어 있으면 지금 값을 그대로 둔다
      * @param adminUserId 요청한 관리자
@@ -35,10 +33,10 @@ public class AgentRuntimeSetting {
         if (next != RuntimeKind.HERMES) {
             Long owner = agent.ownerUserId();
             boolean ownedByAdminOrEvaluation = owner != null && (owner.equals(adminUserId) || owner.equals(evaluationUserId));
-            if (agent.visibility() != AgentVisibility.PRIVATE || !ownedByAdminOrEvaluation) {
+            if (!ownedByAdminOrEvaluation) {
                 throw new ApiException(
                     ErrorCode.AGENT_RUNTIME_NOT_ALLOWED,
-                    "only a private agent of the admin or the evaluation user can leave Hermes");
+                    "only an agent of the admin or the evaluation user can leave Hermes");
             }
             if (next != agent.runtime() && !runtimes.supports(next)) {
                 throw new ApiException(ErrorCode.AGENT_RUNTIME_NOT_ALLOWED, "this runtime is turned off");

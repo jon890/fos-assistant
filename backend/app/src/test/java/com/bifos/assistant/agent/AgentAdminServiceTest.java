@@ -26,18 +26,16 @@ import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentRegistrationService;
 import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.application.dto.ManagedAgent;
-import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
-import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.UserIds;
+import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
@@ -45,7 +43,6 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /** 관리자가 에이전트를 등록하고 고치는 유스케이스의 결과와 검사 순서를 본다. */
 class AgentAdminServiceTest {
@@ -54,13 +51,13 @@ class AgentAdminServiceTest {
 
     private static final CurrentUser ADMIN = new CurrentUser(ADMIN_ID, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
 
-    private static final String API_BASE_URL = "http://127.0.0.1:2/p/group";
+    private static final String OWNER_EMAIL = "kid@example.com";
+
+    private static final String API_BASE_URL = "http://127.0.0.1:2/p/kid";
 
     private final AgentRepository agents = mock(AgentRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
-    private final AgentLifecycleService lifecycle = mock(AgentLifecycleService.class);
     private final AgentEndpointProbe endpointProbe = mock(AgentEndpointProbe.class);
-    private final AgentConnectorBindings connectorBindings = mock(AgentConnectorBindings.class);
 
     private final AgentRuntime acp = mock(AgentRuntime.class);
     private final EvaluationUserService evaluationUsers = mock(EvaluationUserService.class);
@@ -78,11 +75,14 @@ class AgentAdminServiceTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트를 만들면 저장된 에이전트를 돌려준다")
-    void returnsSavedAgentWhenCreatingGroupAgent() {
-        when(agents.findByCode("group")).thenReturn(Optional.empty());
+    @DisplayName("주인 메일로 등록하면 그 사용자가 주인인 에이전트를 돌려준다")
+    void returnsSavedAgentOwnedByGivenUser() {
+        when(agents.findByCode("kid")).thenReturn(Optional.empty());
+        AppUser owner = mock(AppUser.class);
+        when(owner.id()).thenReturn(7L);
+        when(users.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
 
-        ManagedAgent created = service.create(groupCommand());
+        ManagedAgent created = service.create(registration(OWNER_EMAIL));
 
         assertThat(created)
             .extracting(
@@ -90,24 +90,49 @@ class AgentAdminServiceTest {
                 ManagedAgent::name,
                 ManagedAgent::hermesProfile,
                 ManagedAgent::apiBaseUrl,
-                ManagedAgent::visibility,
                 ManagedAgent::ownerUserId)
-            .containsExactly("group", "Group", "group-profile", API_BASE_URL, "GROUP", null);
+            .containsExactly("kid", "Kid", "kid-profile", API_BASE_URL, 7L);
         ArgumentCaptor<Agent> saved = ArgumentCaptor.forClass(Agent.class);
         verify(agents).save(saved.capture());
-        verify(endpointProbe).requireReachable(API_BASE_URL, "group-profile");
-        verify(lifecycle).requireGroupSafe(API_BASE_URL, "group-profile");
-        verify(lifecycle).rewriteSandbox(saved.getValue(), saved.getValue().sandboxOwner());
+        verify(endpointProbe).requireReachable(API_BASE_URL, "kid-profile");
+        verify(defaultToolsets).rewriteSandbox(saved.getValue());
         verify(defaultToolsets).applyConfiguredAfterCommit(saved.getValue());
+    }
+
+
+    @Test
+    @DisplayName("주인 메일이 없으면 VALIDATION FAILED 로 거절하고 저장하지 않는다")
+    void rejectsRegistrationWithoutOwner() {
+        when(agents.findByCode("kid")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(registration(null)))
+            .isInstanceOf(ApiException.class)
+            .extracting(ex -> ((ApiException)ex).code())
+            .isEqualTo(ErrorCode.VALIDATION_FAILED);
+
+        verifyNoInteractions(endpointProbe);
+        verify(agents, never()).save(any(Agent.class));
+    }
+
+
+    @Test
+    @DisplayName("관리자는 남의 에이전트를 끄고, 주인 없이 등록한 옛 에이전트도 끈다")
+    void adminDisablesOthersAndOwnerlessAgents() {
+        Agent others = privateAgent(7L);
+        assertThat(service.update("dad", new AgentUpdateCommand(false, null, null, ADMIN)).enabled()).isFalse();
+        assertThat(others.ownerUserId()).isEqualTo(7L);
+
+        privateAgent(null);
+        assertThat(service.update("dad", new AgentUpdateCommand(false, null, null, ADMIN)).enabled()).isFalse();
     }
 
 
     @Test
     @DisplayName("이미 쓰는 코드면 VALIDATION FAILED 로 거절하고 주소가 닿는지 묻지 않는다")
     void rejectsUsedCodeBeforeProbingEndpoint() {
-        when(agents.findByCode("group")).thenReturn(Optional.of(mock(Agent.class)));
+        when(agents.findByCode("kid")).thenReturn(Optional.of(mock(Agent.class)));
 
-        assertThatThrownBy(() -> service.create(groupCommand()))
+        assertThatThrownBy(() -> service.create(registration(OWNER_EMAIL)))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -142,102 +167,38 @@ class AgentAdminServiceTest {
 
 
     @Test
-    @DisplayName("연결이 붙은 에이전트를 그룹으로 바꾸면 AGENT CONNECTIONS REQUIRE PRIVATE 로 거절한다")
-    void rejectsGroupVisibilityOfAgentWithConnections() {
-        Agent agent = privateAgent(1L);
-        when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
-
-        assertThatThrownBy(() -> service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null)))
-            .isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code())
-            .isEqualTo(ErrorCode.AGENT_CONNECTIONS_REQUIRE_PRIVATE);
-
-        assertThat(agent.visibility()).isEqualTo(AgentVisibility.PRIVATE);
-        verify(agents, never()).save(any(Agent.class));
-        verifyNoInteractions(lifecycle);
-    }
-
-
-    @Test
-    @DisplayName("연결이 붙은 에이전트도 주인과 공개 범위를 그대로 두는 수정은 저장한다")
-    void savesUpdateKeepingOwnerOfAgentWithConnections() {
-        Agent agent = privateAgent(1L);
-        when(connectorBindings.hasBindings(agent.id())).thenReturn(true);
-
-        ManagedAgent updated = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
-
-        assertThat(updated.enabled()).isFalse();
-        assertThat(updated.ownerUserId()).isEqualTo(1L);
-        verify(agents).save(agent);
-    }
-
-
-    @Test
     @DisplayName("끄는 접근 변경은 Hermes 의 실행 공간을 다시 저장하지 않는다")
     void keepsAccessChangeWithSameOwner() {
         Agent agent = privateAgent(1L);
 
-        ManagedAgent saved = service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
+        ManagedAgent saved = service.update("dad", new AgentUpdateCommand(false, null, null, null));
 
         assertThat(saved.enabled()).isFalse();
         assertThat(saved.ownerUserId()).isEqualTo(1L);
         verify(agents).save(agent);
-        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
-        verify(lifecycle, never()).rewriteSandbox(any(Agent.class), any());
+        verify(defaultToolsets, never()).rewriteSandbox(any(Agent.class));
     }
 
 
     @Test
-    @DisplayName("그룹 공개를 끄면서 비공개로 바꾸면 Hermes 는 쓰지 않고 끝나지 않은 실행만 본다")
-    void checksRunsWhenTurningPrivateWhileDisabling() {
-        Agent agent = privateAgent(1L);
-        ReflectionTestUtils.setField(agent, "id", 42L);
-        agent.changeAccess(true, AgentVisibility.GROUP, 1L);
-
-        service.update("dad", new AgentUpdateCommand(false, AgentVisibility.PRIVATE, null, null, null));
-
-        verify(lifecycle).requireIdleLeavingAgentSpace(agent, "a42");
-        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
-        verify(lifecycle, never()).rewriteSandbox(any(Agent.class), any());
-    }
-
-
-    @Test
-    @DisplayName("꺼진 에이전트를 켜면 꺼진 동안 바뀐 공개 범위까지 맞추도록 지금 키로 실행 공간을 다시 저장한다")
+    @DisplayName("꺼진 에이전트를 켜면 지금 주인 키로 실행 공간을 다시 저장한다")
     void rewritesSandboxWhenEnabling() {
         Agent agent = privateAgent(1L);
-        ReflectionTestUtils.setField(agent, "id", 42L);
-        agent.changeAccess(false, AgentVisibility.GROUP, 1L);
+        agent.changeEnabled(false);
 
-        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null));
+        service.update("dad", new AgentUpdateCommand(true, null, null, null));
 
         assertThat(agent.enabled()).isTrue();
-        verify(lifecycle).rewriteSandbox(agent, "a42");
-        verify(lifecycle, never()).rewriteSandboxForOwner(any(Agent.class), any());
+        verify(defaultToolsets).rewriteSandbox(agent);
     }
 
 
     @Test
-    @DisplayName("주인이 그대로여도 그룹으로 바꾸면 에이전트 전용 공간으로 실행 공간을 다시 저장한다")
-    void rewritesSandboxWhenChangedToGroup() {
-        Agent agent = privateAgent(1L);
-        ReflectionTestUtils.setField(agent, "id", 42L);
-
-        service.update("dad", new AgentUpdateCommand(true, AgentVisibility.GROUP, null, null, null));
-
-        assertThat(agent.sandboxOwner()).isEqualTo("a42");
-        verify(lifecycle).requireGroupSafe(API_BASE_URL, "dad-profile");
-        verify(lifecycle).rewriteSandboxForOwner(agent, "u1");
-        verify(agents).save(agent);
-    }
-
-
-    @Test
-    @DisplayName("관리자 자신의 비공개 에이전트는 런타임을 바꾼다")
+    @DisplayName("관리자 자신의 에이전트는 런타임을 바꾼다")
     void changesRuntimeOfAdminOwnedPrivateAgent() {
         Agent agent = privateAgent(ADMIN_ID);
 
-        ManagedAgent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
+        ManagedAgent saved = service.update("dad", runtimeUpdate("ACP"));
 
         assertThat(saved.runtime()).isEqualTo("ACP");
         verify(agents).save(agent);
@@ -245,12 +206,12 @@ class AgentAdminServiceTest {
 
 
     @Test
-    @DisplayName("평가 전용 사용자의 비공개 에이전트는 런타임을 바꾼다")
+    @DisplayName("평가 전용 사용자의 에이전트는 런타임을 바꾼다")
     void changesRuntimeOfEvaluationOwnedAgent() {
         privateAgent(7L);
         when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(7L));
 
-        ManagedAgent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
+        ManagedAgent saved = service.update("dad", runtimeUpdate("ACP"));
 
         assertThat(saved.runtime()).isEqualTo("ACP");
     }
@@ -262,28 +223,8 @@ class AgentAdminServiceTest {
         Agent agent = privateAgent(7L);
         when(evaluationUsers.idIn(ADMIN.groupId())).thenReturn(Optional.of(8L));
 
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
+        assertRuntimeRejected(runtimeUpdate("ACP"));
         assertThat(agent.runtime()).isEqualTo(RuntimeKind.HERMES);
-    }
-
-
-    @Test
-    @DisplayName("그룹 공개 에이전트는 런타임을 바꾸지 못한다")
-    void rejectsRuntimeChangeOfGroupAgent() {
-        Agent agent = privateAgent(ADMIN_ID);
-
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, "ACP"));
-        assertThat(agent.runtime()).isEqualTo(RuntimeKind.HERMES);
-    }
-
-
-    @Test
-    @DisplayName("새 런타임의 에이전트는 런타임을 건드리지 않는 수정으로도 그룹에 공개하지 못한다")
-    void rejectsPublishingAgentOnAnotherRuntime() {
-        Agent agent = privateAgent(ADMIN_ID);
-        agent.changeRuntime(RuntimeKind.ACP);
-
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.GROUP, null));
     }
 
 
@@ -292,7 +233,7 @@ class AgentAdminServiceTest {
     void rejectsUnknownRuntimeName() {
         privateAgent(ADMIN_ID);
 
-        assertThatThrownBy(() -> service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "nanobot")))
+        assertThatThrownBy(() -> service.update("dad", runtimeUpdate("nanobot")))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -305,10 +246,10 @@ class AgentAdminServiceTest {
         service = serviceWith(List.of());
         Agent agent = privateAgent(ADMIN_ID);
 
-        assertRuntimeRejected(runtimeUpdate(AgentVisibility.PRIVATE, "ACP"));
+        assertRuntimeRejected(runtimeUpdate("ACP"));
 
         agent.changeRuntime(RuntimeKind.ACP);
-        ManagedAgent saved = service.update("dad", runtimeUpdate(AgentVisibility.PRIVATE, "HERMES"));
+        ManagedAgent saved = service.update("dad", runtimeUpdate("HERMES"));
         assertThat(saved.runtime()).isEqualTo("HERMES");
     }
 
@@ -322,8 +263,8 @@ class AgentAdminServiceTest {
     }
 
 
-    private static AgentUpdateCommand runtimeUpdate(AgentVisibility visibility, String runtime) {
-        return new AgentUpdateCommand(true, visibility, null, runtime, ADMIN);
+    private static AgentUpdateCommand runtimeUpdate(String runtime) {
+        return new AgentUpdateCommand(true, null, runtime, ADMIN);
     }
 
 
@@ -331,9 +272,7 @@ class AgentAdminServiceTest {
         return new AgentAdminService(
             new AgentRegistrationService(
                 agents,
-                lifecycle,
                 endpointProbe,
-                connectorBindings,
                 new AgentRuntimeSetting(new AgentRuntimes(runtimes)),
                 defaultToolsets,
                 TestAgentProfileChanges.passthrough(),
@@ -352,7 +291,6 @@ class AgentAdminServiceTest {
             API_BASE_URL,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
             null);
     }
 
@@ -365,7 +303,6 @@ class AgentAdminServiceTest {
             API_BASE_URL,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
         when(agents.findByCodeForUpdate("dad")).thenReturn(Optional.of(agent));
         return agent;
@@ -373,19 +310,18 @@ class AgentAdminServiceTest {
 
 
     private static AgentUpdateCommand privateUpdate() {
-        return new AgentUpdateCommand(true, AgentVisibility.PRIVATE, null, null, null);
+        return new AgentUpdateCommand(true, null, null, null);
     }
 
 
-    private static AgentCreateCommand groupCommand() {
+    private static AgentCreateCommand registration(String ownerEmail) {
         return new AgentCreateCommand(
-            "group",
-            "Group",
-            "group-profile",
+            "kid",
+            "Kid",
+            "kid-profile",
             API_BASE_URL,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null);
+            ownerEmail);
     }
 }
