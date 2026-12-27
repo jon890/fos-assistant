@@ -459,3 +459,29 @@ for (const kind of ["로그인", "간편인증", "연결"] as const)
     await page.clock.runFor(5_000);
     expect(closes).toEqual([{ outcome: "STOP" }]);
   });
+
+test("다시 넣어 달라는 로그인 카드는 앞서 실패한 그만두기를 지워, 값을 저장하면 저절로 한 번 마친다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const opened = await openCard(page, "로그인");
+  const { card, closes } = opened;
+  await page.goto(page.url().replace(/\?.*$/, ""));
+  opened.setState({ ...STATE, step: "DONE", notice: "reenter" });
+  opened.refuseClose("SERVICE_UPDATING");
+  opened.answer();
+  await card.getByRole("button", { name: "그만할래요" }).click();
+  await expect.poll(() => closes.length).toBe(1);
+  await expect(card).toContainText(STOP_FAILED);
+  opened.openState();
+  await card.getByRole("button", { name: "네이버 로그인하기" }).click();
+  await card.getByLabel("아이디").fill("user");
+  await card.getByLabel("비밀번호", { exact: true }).fill("not-a-secret");
+  opened.setState(LOGIN_DONE);
+  await card.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(card).toContainText("로그인했어요");
+  await expect(card).not.toContainText(STOP_FAILED);
+  await page.clock.runFor(5_000);
+  await expect.poll(() => closes.length).toBe(2);
+  expect(closes).toEqual([{ outcome: "STOP" }, { outcome: "DONE_AUTO" }]);
+});
