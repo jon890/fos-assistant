@@ -7,12 +7,10 @@ import java.util.regex.Pattern;
  * 도구 인자를 받지 않는다는 뜻이다. 인자 record 의 생성자나 도구 메서드가 던지면 모델은 고칠 방법이 든 인자 오류 결과를 받는다.
  */
 public class McpArgumentsRejected extends RuntimeException {
-    private static final String MALFORMED_MESSAGE = "인자 형식이 올바르지 않습니다.";
-    private static final String MALFORMED_NEXT = "도구 설명의 인자 형식에 맞게 고쳐 다시 부른다";
     private static final Pattern SAFE_FIELD_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
 
     /** 거절 사유를 따로 정하지 않은 인자 오류의 글이다. */
-    public static final ToolFailureText MALFORMED = ToolFailureText.alternative(MALFORMED_MESSAGE, MALFORMED_NEXT);
+    public static final ToolFailureText MALFORMED = malformed("");
     /** 거절 사유를 따로 정하지 않은 인자 오류의 사유 코드다. */
     public static final String MALFORMED_REASON = "invalid_arguments";
 
@@ -27,7 +25,16 @@ public class McpArgumentsRejected extends RuntimeException {
 
     /** @param detail 입력값 없이 인자를 고칠 자리와 까닭만 담은 한 줄 */
     public McpArgumentsRejected(String detail) {
-        this(ToolFailureText.alternative(MALFORMED_MESSAGE + "\n" + detail, MALFORMED_NEXT), MALFORMED_REASON);
+        this(malformed(detail), MALFORMED_REASON);
+    }
+
+
+    private static ToolFailureText malformed(String detail) {
+        String message = "인자 형식이 올바르지 않습니다.";
+        if (!detail.isEmpty()) {
+            message += "\n" + detail;
+        }
+        return ToolFailureText.alternative(message, "도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
     }
 
 
