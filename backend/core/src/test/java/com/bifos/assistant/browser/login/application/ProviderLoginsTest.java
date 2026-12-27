@@ -3690,6 +3690,50 @@ class ProviderLoginsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}, 계정 {1}, 제출 뒤 {2}: {3}")
+    @DisplayName("사람이 카드에서 제공자의 계정을 고른 뒤에도 비밀번호만 묻고 그 계정이 저장한 아이디와 같으면 저장한 비밀번호를 한 번만 넣고, 다르거나 보이지 않거나 아이디부터 묻거나 결제 화면이면 카드로 묻는다")
+    @CsvSource({"비밀번호만, 같음, 로그인됨, 넣음", "비밀번호만, 같음, 틀림, 한 번만", "비밀번호만, 다름, 로그인됨, 카드", "비밀번호만, 보이지 않음, 로그인됨, 카드",
+        "아이디와 비밀번호, 같음, 로그인됨, 카드", "비밀번호만인 결제 화면, 같음, 로그인됨, 카드"})
+    void personPicksAccountOnCard(String screen, String account, String after, String expected) {
+        savedValues("momo-id.net");
+        when(saved.available()).thenReturn(true);
+        accountText = account.equals("같음") ? USER : account.equals("다름") ? "other@example.net" : null;
+        paymentScreen = screen.contains("결제");
+        answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0]}");
+        List<String> kinds = screen.startsWith("아이디") ? List.of("username", "password") : List.of("password");
+        onProviderPress = () -> {
+            openPopup(POPUP, page(ACCOUNT_CHOICE, List.of(), List.of("모모 계정")));
+            onProviderPress = () -> {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, kinds, List.of()));
+                replaceTarget(POPUP, ACCOUNT_LOGIN);
+            };
+        };
+        onFormSubmit = () -> {
+            if (after.equals("틀림")) {
+                answers.put(ACCOUNT_LOGIN, "{\"login\": true, \"stage\": \"wrong\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+                return;
+            }
+            closePopup(POPUP);
+            loginTabReturns();
+        };
+        LoginCardState choice = choose(LABEL);
+        assertThat(choice.accounts()).as("계정은 사람이 고른다").hasSize(1);
+        assertThat(typed).isEmpty();
+
+        LoginCardState card = CardFollows.unfold(logins, OWNER, KEY, approvals.action(browser(OWNER), KEY, "STUCK", choice.accounts().getFirst().id()));
+
+        assertThat(typed).isEqualTo(expected.equals("카드") ? List.of() : List.of(POPUP + ":" + SECRET));
+        if (expected.equals("넣음")) {
+            assertThat(card.step()).isEqualTo(LoginStep.DONE);
+        } else {
+            assertThat(card.step()).isNotEqualTo(LoginStep.DONE);
+        }
+        verify(saved, times(expected.equals("카드") ? 0 : 1)).open(OWNER, "momo-id.net", Set.of("password"));
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
     @Test
     @DisplayName("계정 고르기 뒤 제공자에 넣은 비밀번호가 틀렸으면 다시 넣지 않고, 추가 인증이 나오면 사람에게 넘긴다")
     void providerPasswordIsFilledOnce() {
