@@ -17,13 +17,21 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ShowtimeName {
     private static final Pattern TIME = Pattern.compile("\\d:\\d\\d|\\d시");
+    private static final Pattern ONLY_TIME = Pattern.compile("\\d{1,2}(:\\d\\d|시)");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 시각이나 "2관" 처럼 숫자와 글자가 섞인 낱말이다. */
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");
 
 
-    /** 회차 줄과 함께 보일 영화 이름이다. 회차 글뿐인 이름은 그대로 준다. */
+    /** 회차 글에 덧붙일 영화 이름이다. 회차 글뿐이거나 회차 글에 이미 든 이름이면 비어 있다. */
     static String of(String title, String slotGroup, String slotLabel) {
+        String name = withoutShowtime(title, slotGroup, slotLabel);
+        return within(slotGroup + " " + slotLabel, name) ? "" : name;
+    }
+
+
+    /** 되풀이한 회차 글을 뺀 나머지다. 회차 글뿐이면 비어 있다. */
+    private static String withoutShowtime(String title, String slotGroup, String slotLabel) {
         List<String> words = split(title);
         // 이름과 회차 글 사이의 가운뎃점은 견주지 않는다
         List<Integer> places = IntStream.range(0, words.size()).filter(i -> !bare(words.get(i)).isEmpty()).boxed().toList();
@@ -57,17 +65,20 @@ final class ShowtimeName {
                 }
             }
         }
-        if (from >= to || groupLeft && labelLeft) {
+        if (from >= to) {
+            return "";
+        }
+        if (groupLeft && labelLeft) {
             return String.join(" ", words);
         }
         return String.join(" ", words.subList(places.get(from), places.get(to - 1) + 1));
     }
 
 
-    /** 회차 글에 이 이름이 이미 들어 있는가. 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 들어 있다고 보지 않는다. */
-    static boolean within(String showtime, String name) {
+    /** 이름이 따로 없는가. 회차 글에 이미 들어 있거나 시각 하나뿐인 이름이다. 그 밖의 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 이름으로 본다. */
+    private static boolean within(String showtime, String name) {
         List<String> words = bareWords(name);
-        return words.size() > 1 && Collections.indexOfSubList(bareWords(showtime), words) >= 0;
+        return words.size() == 1 ? ONLY_TIME.matcher(words.getFirst()).matches() : Collections.indexOfSubList(bareWords(showtime), words) >= 0;
     }
 
 

@@ -227,7 +227,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             Set<List<String>> seen = new HashSet<>();
             for (int i = 0; i < candidates.size(); i++) {
                 Candidate row = candidates.get(i);
-                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()), row.nameBesideSlot())), "candidates[" + i + "].slotLabel",
+                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()), ShowtimeName.of(row.title(), row.slotGroup(), row.slotLabel()))), "candidates[" + i + "].slotLabel",
                     "같은 slotGroup 안에서 서로 다른 글. " + SLOT_LABEL + ". 영화가 다르면 title 에 영화 이름을 넣어 구분한다. 같은 회차를 두 번 넣었으면 하나만 남긴다");
             }
         }
@@ -383,19 +383,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
-        /** 승인 카드에 보이는 후보 이름을 앞에 붙인 회차다. 회차 글에 이름이 이미 들어 있으면 붙이지 않는다. */
+        /** 영화 이름을 앞에 붙인 회차다. 이름이 따로 없거나 회차 글에 이미 들어 있으면 붙이지 않는다. */
         public Optional<String> namedShowtime() {
             return showtime().map(showtime -> {
                 String name = ShowtimeName.of(title, slotGroup, slotLabel);
-                return ShowtimeName.within(showtime, name) ? showtime : name + " · " + showtime;
+                return name.isEmpty() ? showtime : name + " · " + showtime;
             });
-        }
-
-
-        /** 영화가 다른 회차의 단추에서 단추 글 앞에 보이는 이름이다. 단추 글에 이름이 이미 들어 있으면 비어 있다. */
-        private String nameBesideSlot() {
-            String name = ShowtimeName.of(title, slotGroup, slotLabel);
-            return ShowtimeName.within(slotLabel, name) ? "" : name;
         }
 
 
