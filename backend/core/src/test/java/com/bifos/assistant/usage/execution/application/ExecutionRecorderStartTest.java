@@ -61,7 +61,7 @@ class ExecutionRecorderStartTest {
     private static final ExecutionConversation CONVERSATION = new ExecutionConversation(3L);
     private static final DelegationKey KEY = new DelegationKey("a".repeat(64));
     private static final ModelChoice CHOICE = ModelChoice.of("p1", "m1", "high");
-    private static final ExecutionContextSnapshot CONTEXT = new ExecutionContextSnapshot(12L, "print", "hash", 2, List.of(), true, false, QuotaScope.SHARED);
+    private static final ExecutionContextSnapshot CONTEXT = new ExecutionContextSnapshot(12L, "print", "hash", 2, List.of(), true, false, QuotaScope.SHARED, null);
 
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final UserExecutionLimiter limiter = mock(UserExecutionLimiter.class);
@@ -133,6 +133,47 @@ class ExecutionRecorderStartTest {
 
         assertThat(admission()).isEqualTo(ExecutionAdmission.CHILD);
         assertThat(started.delegationKey()).isEqualTo(KEY.value());
+    }
+
+
+    @Test
+    @DisplayName("카드 뒤에 이어 가는 답은 카드를 띄운 답의 브라우저를 쓰고, 이어 간 답을 다시 이어도 처음 답의 브라우저를 쓴다")
+    void continuationKeepsFirstBrowserWork() {
+        stored(ROOT, AgentExecution.builder().build());
+        AgentExecution first = recorder.start(MEMBER, CONVERSATION, agent, null, null, CONTEXT.continuingBrowserOf(ROOT));
+        assertThat(AgentExecution.browserWork(first)).isEqualTo("turn:" + ROOT);
+        when(executions.findById(SAVED)).thenReturn(Optional.of(first));
+
+        AgentExecution second = recorder.start(MEMBER, CONVERSATION, agent, null, null, CONTEXT.continuingBrowserOf(SAVED));
+
+        assertThat(AgentExecution.browserWork(second)).isEqualTo("turn:" + ROOT);
+    }
+
+
+    @Test
+    @DisplayName("이어 가는 답이 맡긴 실행은 같은 브라우저를 쓰고, 새 답이 맡긴 실행은 자기 답의 브라우저를 쓴다")
+    void childFollowsParentBrowserWork() {
+        stored(PARENT, AgentExecution.builder().browserWorkKey("turn:3").build());
+        assertThat(AgentExecution.browserWork(recorder.start(MEMBER, CONVERSATION, agent, PARENT, PARENT, CONTEXT))).isEqualTo("turn:3");
+
+        stored(PARENT, AgentExecution.builder().build());
+        AgentExecution child = recorder.start(MEMBER, CONVERSATION, agent, PARENT, PARENT, CONTEXT);
+        assertThat(AgentExecution.browserWork(child)).isEqualTo("turn:" + PARENT);
+        assertThat(child.browserWorkKey()).as("이어받지 않은 일은 적지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업의 실행을 잇는 대화의 답은 하위 작업의 브라우저 열쇠를 쓰지 않는다")
+    void continuationOfSubtaskUsesOwnWork() {
+        AgentExecution inSubtask = AgentExecution.builder().build();
+        ReflectionTestUtils.setField(inSubtask, "subtaskId", SUBTASK);
+        stored(ROOT, inSubtask);
+
+        AgentExecution continued = recorder.start(MEMBER, CONVERSATION, agent, null, null, CONTEXT.continuingBrowserOf(ROOT));
+
+        assertThat(AgentExecution.browserWork(inSubtask)).isEqualTo("subtask:" + SUBTASK);
+        assertThat(AgentExecution.browserWork(continued)).isEqualTo("turn:" + SAVED);
     }
 
 
@@ -262,5 +303,11 @@ class ExecutionRecorderStartTest {
         ArgumentCaptor<ExecutionAdmission> admission = ArgumentCaptor.captor();
         verify(limiter).admit(eq(USER), admission.capture(), any(), any());
         return admission.getValue();
+    }
+
+
+    private void stored(long id, AgentExecution execution) {
+        ReflectionTestUtils.setField(execution, "id", id);
+        when(executions.findById(id)).thenReturn(Optional.of(execution));
     }
 }
