@@ -114,7 +114,7 @@ public class DirectedWriteReader {
     /** 대화에서 적은 지시면 근거가 된 사용자의 글, 사용자가 화면에서 정한 지시면 빈 목록이다. 근거 글을 하나도 읽지 못하면 null 이다. */
     private List<String> requests(CurrentUser owner, TaskRun run) {
         Task task = tasks.findById(run.taskId()).orElseThrow();
-        if (!task.instructionUnconfirmed() && task.requestMessageIds().isEmpty()) {
+        if (!task.instructionConfirmable()) {
             return List.of();
         }
         List<String> said = List.copyOf(typed.originals(owner.id(), task.requestMessageIds()).values());

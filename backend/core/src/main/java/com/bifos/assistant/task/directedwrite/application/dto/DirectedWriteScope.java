@@ -19,6 +19,6 @@ public record DirectedWriteScope(boolean openable, boolean directed, boolean awa
     public static DirectedWriteScope of(Task task) {
         boolean openable = task.kind() == TaskKind.TURN && task.connectorOrigin() == null
             && DelegatedSkillCommand.parse(task.instruction()).isEmpty() && !HiddenCharacters.in(task.instruction());
-        return new DirectedWriteScope(openable, openable && task.userInstructedAt() != null, openable && task.instructionUnconfirmed());
+        return new DirectedWriteScope(openable, openable && task.userInstructedAt() != null, openable && task.instructionConfirmable());
     }
 }

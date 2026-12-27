@@ -462,6 +462,15 @@ class TaskControllerTest {
         view = body(send(put("/api/v1/tasks/{id}", id), confirming(view)), 200);
         assertThat(view.path("instructionUnconfirmed").asBoolean()).isFalse();
         assertThat(stored(id).userInstructedAt()).isNotNull();
+
+        Task asked = stored(id);
+        asked.instructedBy(InstructionSource.MESSAGE, true, List.of(7L), Instant.now());
+        tasks.saveAndFlush(asked);
+        view = body(mvc.perform(get("/api/v1/tasks/{id}", id)).andReturn().getResponse(), 200);
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).as("근거가 있는 예약도 확인할 수 있다").isTrue();
+        view = body(send(put("/api/v1/tasks/{id}", id), confirming(view)), 200);
+        assertThat(view.path("instructionUnconfirmed").asBoolean()).isFalse();
+        assertThat(stored(id).requestMessageIds()).isEmpty();
     }
 
 

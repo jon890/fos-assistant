@@ -38,7 +38,7 @@ class TaskInstructedByTest {
         task.instructedBy(InstructionSource.MESSAGE, false, List.of(), FIRST);
         assertThat(task.userInstructedAt()).isNull();
         task.instructedBy(InstructionSource.MESSAGE, true, List.of(7L), FIRST);
-        assertThat(DirectedWriteScope.of(task)).isEqualTo(new DirectedWriteScope(true, true, false));
+        assertThat(DirectedWriteScope.of(task)).isEqualTo(new DirectedWriteScope(true, true, true));
         assertThat(task.requestMessageIds()).containsExactly(7L);
         task.instructedBy(InstructionSource.SCREEN, false, List.of(), LATER);
         assertThat(task.requestMessageIds()).as("시각만 고친 저장은 근거를 지우지 않는다").containsExactly(7L);
@@ -85,12 +85,17 @@ class TaskInstructedByTest {
 
 
     @Test
-    @DisplayName("이미 사용자가 정한 지시를 확인하면 앞의 때를 둔다")
+    @DisplayName("화면에서 정한 지시를 확인하면 앞의 때를 두고, 지켜보기를 확인해도 저장한 부탁을 지우지 않는다")
     void confirmingKnownInstructionKeepsTime() {
         Task task = task();
         task.instructedBy(InstructionSource.SCREEN, true, List.of(), FIRST);
         task.instructionConfirmed(LATER);
         assertThat(task.userInstructedAt()).isEqualTo(FIRST);
+
+        Task watch = Task.watch(1L, 2L, "표 지켜보기", "표가 나오면 알려 줘", List.of(7L));
+        watch.instructionConfirmed(LATER);
+        assertThat(watch.userInstructedAt()).isNull();
+        assertThat(watch.requestMessageIds()).containsExactly(7L);
     }
 
 

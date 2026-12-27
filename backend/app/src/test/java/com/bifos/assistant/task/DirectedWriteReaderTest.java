@@ -289,7 +289,30 @@ class DirectedWriteReaderTest {
         written(InstructionSource.MESSAGE, List.of(summary.id(), trash.id()));
         assertThat(read()).containsExactly(TRASH);
         assertThat(stored()).containsExactly(TRASH);
-        assertThat(tasks.findById(task.id()).orElseThrow().instructionUnconfirmed()).as("확인을 새로 묻지 않는다").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("비서의 물음에 그러라고만 답해 만든 예약은 닫히고 여는 방법을 주며, 화면에서 확인하면 지시만 보고 연다")
+    void shortConsentOpensAfterConfirming() {
+        stub().willJudge(command -> JsonMapper.builder().build().readTree(command.input()).path("requests").isEmpty() ? ANSWER : "{\"writes\": []}");
+        Conversation room = conversations.save(Conversation.startedBy(owner.id(), "방", agent.id(), NOW.minusSeconds(120)));
+        messages.save(ChatMessage.fromAssistant(room.id(), "광고 메일을 매일 휴지통으로 옮길까요?", null, NOW.minusSeconds(110)));
+        ChatMessage consent = messages.save(ChatMessage.fromUser(room.id(), owner.id(), "응, 그렇게 해 줘", NOW.minusSeconds(100)));
+        written(InstructionSource.MESSAGE, List.of(consent.id()));
+
+        assertThat(reading()).isEqualTo(DirectedWriting.NONE);
+        assertThat(stub().judged()).singleElement().satisfies(sent -> assertThat(sent.input()).contains("응, 그렇게 해 줘").doesNotContain("옮길까요"));
+        TaskToolInput rename = new TaskToolInput("광고 메일 정리", null, null, null, null, null);
+        var reply = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
+        assertThat(reply.message()).contains("「이대로 하기」 를 누르면 지시대로 한다고 안내한다");
+
+        Task confirmed = tasks.findById(task.id()).orElseThrow();
+        assertThat(DirectedWriteScope.of(confirmed).awaitsConfirmation()).as("화면이 확인 단추를 보인다").isTrue();
+        confirmed.instructionConfirmed(NOW.minusSeconds(30));
+        tasks.saveAndFlush(confirmed);
+        assertThat(read()).containsExactly(TRASH);
+        assertThat(DirectedWriteScope.of(tasks.findById(task.id()).orElseThrow()).awaitsConfirmation()).isFalse();
     }
 
 

@@ -592,9 +592,15 @@ public class Task extends AuditedEntity {
     }
 
 
-    /** 사용자가 화면에서 지금 지시를 보고 맞다고 확인했다. 이미 정한 지시면 그대로 둔다. */
+    /** 비서가 적은 지시라 사용자가 화면에서 확인하면 지시 자체가 근거가 되는가. 근거로 저장한 사용자의 글이 있어도 그 글에 없는 일은 열리지 않으므로 확인을 받는다. 지켜보기의 부탁은 근거가 아니다. */
+    public boolean instructionConfirmable() {
+        return kind == TaskKind.TURN && connectorOrigin == null && (instructionUnconfirmed || requestMessageIds != null);
+    }
+
+
+    /** 사용자가 화면에서 지금 지시를 보고 맞다고 확인했다. 이미 사용자가 정한 지시면 그대로 둔다. */
     public void instructionConfirmed(Instant now) {
-        if (instructionUnconfirmed) {
+        if (instructionConfirmable()) {
             confirmInstruction(now);
         }
     }
