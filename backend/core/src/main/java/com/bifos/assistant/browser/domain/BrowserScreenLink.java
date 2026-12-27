@@ -196,8 +196,15 @@ public interface BrowserScreenLink {
      * @param href 링크의 목적지. {@code goto} 에만 있다. 서비스는 그 링크의 지금 목적지가 같을 때만 간다
      * @param free 승인 없는 누르기인가. 서비스는 그 요소가 승인 없이 눌러도 되는 요소일 때만 한다
      * @param allowHuman 구매 허락이 연 마지막 사람 몫 단추인가. 까닭이 결제인 단추의 누르기에만 통한다
+     * @param submit 결제 확정이 양식을 보내도 되는 주소. 결제 확정에만 있다. 없으면 서비스는 어떤 양식도 보내지 않는다
      */
-    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
+    record ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect,
+        String submit) {
+
+        public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman, String effect) {
+            this(action, target, text, option, href, free, allowHuman, effect, null);
+        }
+
 
         public ActStep(String action, ActTarget target, String text, String option, String href, boolean free, boolean allowHuman) {
             this(action, target, text, option, href, free, allowHuman, null);
@@ -261,6 +268,14 @@ public interface BrowserScreenLink {
         public Acted(String tabId, int done, String stopped, List<ActedStep> steps) {
             this(tabId, done, stopped, steps, null);
         }
+    }
+
+    /**
+     * 멈춤의 결과다.
+     *
+     * @param refused 결제 확정 뒤에 서비스가 승인한 주소와 달라 보내지 않은 요청의 수
+     */
+    record Stopped(int refused) {
     }
 
     /**
@@ -397,8 +412,11 @@ public interface BrowserScreenLink {
     Reply<Entered> entry(Target target, Entry entry, Rules rules);
 
 
-    /** 그 번호의 조작이나 여는 항목 누르기가 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. */
-    Reply<Void> stop(Target target, String actId);
+    /**
+     * 그 번호의 조작이나 여는 항목 누르기가 남은 일을 하지 않게 한다. 아직 오지 않은 요청이면 와도 시작하지 않는다. 그 번호가 결제 확정이면 누른 뒤에 이어 가던 요청
+     * 확인도 끝낸다.
+     */
+    Reply<Stopped> stop(Target target, String actId);
 
 
     /** 딸린 창을 상한에 맞추거나 일이 끝나 지금 화면만 남긴다. */

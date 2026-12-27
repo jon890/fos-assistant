@@ -201,10 +201,11 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Void> stop(Target target, String actId) {
+    public Reply<Stopped> stop(Target target, String actId) {
         byte[] body = json(Map.of("actId", actId));
         return reply(ServiceOperation.SCREEN_STOP, client.call(
-            ServiceOperation.SCREEN_STOP, target.browser(), STOP_DEADLINE, true, TOOL, body), List.of(), result -> Optional.empty());
+            ServiceOperation.SCREEN_STOP, target.browser(), STOP_DEADLINE, true, TOOL, body), List.of(),
+            result -> Optional.of(new Stopped(Math.max(0, result.path("refused").asInt(0)))));
     }
 
 
@@ -240,8 +241,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
                     tabId(failed.body().path("tabId")).orElse(""), readDialogs(failed.body()));
             }
             case ServiceReply.Ok ok -> {
-                boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER
-                    || operation == ServiceOperation.SCREEN_STOP;
+                boolean empty = operation == ServiceOperation.SCREEN_TRIM || operation == ServiceOperation.SCREEN_RECOVER;
                 Optional<T> value = empty ? Optional.empty() : read.apply(ok.result());
                 if (!empty && value.isEmpty()) {
                     log.warn("browser service reply has an unexpected shape op={}", operation.operationName());
@@ -530,6 +530,9 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         }
         if (step.effect() != null) {
             row.put("effect", step.effect());
+        }
+        if (step.submit() != null) {
+            row.put("submit", step.submit());
         }
         if (step.allowHuman()) {
             row.put("allowHuman", true);

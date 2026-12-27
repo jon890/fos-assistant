@@ -52,6 +52,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public volatile Function<DialogAnswer, Reply<Answered>> answering = FakeBrowserScreens::received;
     /** 멈춤을 받은 조작 번호다. */
     public final List<String> stops = new CopyOnWriteArrayList<>();
+    /** 멈춤에 답할, 보내지 않은 결제 요청의 수다. */
+    public volatile int refused;
     /** 주소로 가기가 이 답으로 끝난다. 판정을 하지 않는다. */
     public volatile Reply<Navigated> navigateAnswer;
     /** 조작이 이 답으로 끝난다. 판정을 하지 않는다. */
@@ -139,6 +141,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         acts.clear();
         actRules.clear();
         stops.clear();
+        refused = 0;
         entries.clear();
         dialogAnswers.clear();
         answering = FakeBrowserScreens::received;
@@ -373,10 +376,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
 
     @Override
-    public Reply<Void> stop(Target target, String actId) {
+    public Reply<Stopped> stop(Target target, String actId) {
         calls.add("screen.stop");
         stops.add(actId);
-        return unreachable ? new Unreachable<>() : new Done<>(null);
+        return unreachable ? new Unreachable<>() : new Done<>(new Stopped(refused));
     }
 
 

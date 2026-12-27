@@ -33,6 +33,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import java.time.Duration;
 import java.util.List;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -85,6 +86,7 @@ public class PaymentSubmissions implements PaymentSubmission {
     private final PurchaseSubmissionTurn submitting;
     private final PurchaseSubmissionRetries retries;
     private final PaymentJudgeExecutor executor;
+    private final BackgroundTasks background;
 
 
     /** 다시 준비에 쓰는 처음 승인값이다. */
@@ -266,7 +268,32 @@ public class PaymentSubmissions implements PaymentSubmission {
             : executions.findById(pressing.originExecutionId()).map(workLogs::of).orElse(null);
         PageActLog actLog = new PageActLog(context != null ? context : new WorkLogContext(pressing.userId(), null, null, null, null),
             "payment:confirm:" + pressing.publicId());
-        return acts.confirmPayment(keyOf(pressing), seen, ref, screen, actLog, pressing.scope());
+        return acts.confirmPayment(keyOf(pressing), seen, ref, screen, actLog, pressing.scope(), pressing.publicId());
+    }
+
+
+    @Override
+    public void ended(Long rootId, Long approvalActionId) {
+        background.start("payment-confirm-end-" + rootId, () -> endConfirm(rootId, approvalActionId));
+    }
+
+
+    private void endConfirm(Long rootId, Long approvalActionId) {
+        if (contents.findById(approvalActionId).filter(row -> row.confirmClaimedAt() != null).isEmpty()) {
+            return;
+        }
+        ConnectorAction approval = actions.findById(approvalActionId).orElse(null);
+        if (approval == null) {
+            return;
+        }
+        try {
+            int refused = acts.endPayment(keys.of(approval.userId(), approval.originExecutionId(), approval.publicId()), approval.publicId());
+            if (refused > 0) {
+                log.warn("확정 뒤 승인한 주소와 다른 결제 요청을 보내지 않음 rootId={} approvalId={} count={}", rootId, approvalActionId, refused);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("확정 뒤의 요청 확인을 끝내지 못함 rootId={} approvalId={} kind={}", rootId, approvalActionId, ex.getClass().getSimpleName());
+        }
     }
 
 

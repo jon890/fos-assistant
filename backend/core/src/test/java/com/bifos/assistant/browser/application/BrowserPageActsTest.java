@@ -64,6 +64,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -96,6 +97,7 @@ class BrowserPageActsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final PageActLog LOG = new PageActLog(new WorkLogContext(OWNER, null, null, null, null), "browser-card:test");
     private static final BrowserTabScope PURCHASE_SCOPE = new BrowserTabScope(30L, null);
+    private static final UUID PAYMENT = UUID.fromString("00000000-0000-4000-8000-000000000001");
     /** 서비스의 요청을 다시 보내는 길은 이 테스트의 대역보다 아래에 있다. 여기서는 조작 요청이 한 번만 갔는지로 본다. */
     private static final BackgroundTasks INLINE = new BackgroundTasks() {
         @Override
@@ -974,12 +976,12 @@ class BrowserPageActsTest {
         String screen = screen(elements, steps);
         assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, true, URL, LOG, PURCHASE_SCOPE).done()).isZero();
         assertThat(acts.act(browser(OWNER), unread(), screen, steps, false, LOG).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isOne();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", "다른 문서", LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE, PAYMENT).done()).isOne();
         when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.FREE);
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", screen, LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
     }
 
@@ -996,17 +998,44 @@ class BrowserPageActsTest {
         cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
         ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
         assertThat(seen.read().paymentConfirmation("e1")).isTrue();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE).done()).isZero();
-        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isOne();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e2", seen.read().screen(List.of("e2")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e3", seen.read().screen(List.of("e3")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isOne();
         assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).extracting(ActStep::effect).containsExactly("payment-confirm"));
 
         // 같은 단추라도 결제 화면이 아니면 확정으로 받지 않는다
         show(elements);
         ScreenRead plain = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
         assertThat(plain.read().paymentConfirmation("e1")).isFalse();
-        assertThat(acts.confirmPayment(browser(OWNER), plain, "e1", plain.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE).done()).isZero();
+        assertThat(acts.confirmPayment(browser(OWNER), plain, "e1", plain.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isZero();
         assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("결제 확정은 읽은 화면에서 양식을 보낼 주소와 결제 번호를 함께 보내고, 그 번호로 확정 뒤의 요청 확인을 끝낸다")
+    void confirmSendsApprovedAddressAndEnds() {
+        allowPurchaseTab();
+        when(checkoutPages.blocked()).thenReturn(url -> true);
+        String form = "{\"ref\":\"e%d\",\"kind\":\"button\",\"label\":\"결제 %d\",\"effect\":\"locked\",\"submits\":{\"url\":\"%s\",\"method\":\"%s\",\"target\":\"%s\"}}";
+        String url = "https://shop.example.org/submit";
+        String elements = "[" + String.join(",", form.formatted(1, 1, url, "post", ""), form.formatted(2, 2, url, "get", ""),
+            form.formatted(3, 3, url, "post", "_top"), form.formatted(4, 4, "http://shop.example.org/submit", "post", ""),
+            form.formatted(5, 5, "https://127.0.0.1/submit", "post", "")) + "]";
+        cdp.responses.put("Runtime.evaluate", read(elements).replace("\"title\"", "\"payment_screen\":true,\"title\""));
+        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE, List.of());
+        assertThat(seen.read().elements()).extracting(each -> each.get(PageRead.SUBMITS)).containsExactly(url, null, null, null, null);
+        assertThat(seen.read().modelElements()).noneMatch(each -> each.containsKey(PageRead.SUBMITS));
+
+        assertThat(acts.confirmPayment(browser(OWNER), seen, "e1", seen.read().screen(List.of("e1")), LOG, PURCHASE_SCOPE, PAYMENT).done()).isOne();
+        assertThat(service.acts).singleElement().satisfies(act -> {
+            assertThat(act.actId()).isEqualTo(PAYMENT.toString());
+            assertThat(act.steps()).extracting(ActStep::submit).containsExactly(url);
+        });
+
+        service.refused = 2;
+        assertThat(acts.endPayment(browser(OWNER), PAYMENT)).isEqualTo(2);
+        assertThat(service.stops).containsExactly(PAYMENT.toString());
     }
 
 

@@ -553,15 +553,18 @@ class BrowserServiceScreensTest {
 
 
     @Test
-    @DisplayName("멈춤은 조작 번호만 보내고 결과 없이 성공이며, 닿지 못하면 준비 확인을 기다렸다가 한 번 다시 보낸다")
+    @DisplayName("멈춤은 조작 번호만 보내고 보내지 않은 결제 요청의 수를 받으며, 닿지 못하면 준비 확인을 기다렸다가 한 번 다시 보낸다")
     void stopIsResentOnce() {
-        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<Void>(null));
+        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<>(new BrowserScreenLink.Stopped(0)));
         assertThat(service.bodies().getFirst().toString()).isEqualTo("{\"actId\":\"act-1\"}");
 
         sent.clear();
         unreachable = 1;
-        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<Void>(null));
+        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<>(new BrowserScreenLink.Stopped(0)));
         assertThat(sent).extracting(request -> request.uri().getPath()).containsExactly("/v1/screen.stop", "/v1/ready", "/v1/screen.stop");
+
+        service.answerResult("screen.stop", JSON.readTree("{\"refused\":3}"));
+        assertThat(screens.stop(TARGET, "act-1")).isEqualTo(new Done<>(new BrowserScreenLink.Stopped(3)));
     }
 
 

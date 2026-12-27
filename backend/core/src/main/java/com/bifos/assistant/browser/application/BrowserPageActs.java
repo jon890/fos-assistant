@@ -134,10 +134,23 @@ public class BrowserPageActs {
     }
 
 
-    /** 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. */
-    public PageActResult confirmPayment(BrowserKey browserKey, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope) {
-        var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of());
+    /**
+     * 결제 묶음이 승인 조건을 대조하고 일회 확정 권한을 소비한 뒤 그 탭의 단추 하나만 누른다. 서비스는 누른 뒤에도 그 탭에서 나가는 결제 요청을 읽은 화면의 주소와
+     * 비교하고, {@link #endPayment} 를 받거나 다음 화면이 열리면 끝낸다.
+     *
+     * @param payment 이 확정의 번호. 끝낼 때 같은 번호를 준다
+     */
+    public PageActResult confirmPayment(BrowserKey browserKey, ScreenRead seen, String ref, String screen, PageActLog actLog, BrowserTabScope scope,
+        UUID payment) {
+        var command = new Approved(screen, List.of(PageStep.click(ref)), false, Authority.PAYMENT_CONFIRM, actLog, List.of(), payment.toString());
         return act(browserKey, PageActScreen.seen(seen, List.of()), command, seen.documentUrl(), Objects.requireNonNull(scope));
+    }
+
+
+    /** 결제의 결과가 정해져 확정 뒤의 요청 확인을 끝낸다. 보내지 않은 결제 요청의 수를 준다. 브라우저가 꺼져 있거나 닿지 못하면 0 이다. */
+    public int endPayment(BrowserKey browserKey, UUID payment) {
+        return tabs.running(browserKey).map(browser -> service.stop(browser.target(), payment.toString()))
+            .map(reply -> reply instanceof BrowserScreenLink.Done<BrowserScreenLink.Stopped> done ? done.value().refused() : 0).orElse(0);
     }
 
 
@@ -238,7 +251,7 @@ public class BrowserPageActs {
             return PageActResult.blocked(tabId, block);
         }
         PageActResult result = sending.isEmpty() ? new PageActResult(PageActStatus.DONE, 0, tabId)
-            : send(browserKey, browser, seen, rules, sending, approved.actLog(), ownedSites);
+            : send(browserKey, browser, seen, rules, sending, approved, ownedSites);
         if (result.status() != PageActStatus.DONE) {
             return result;
         }
@@ -314,7 +327,8 @@ public class BrowserPageActs {
                 || (confirm ? !seen.read().paymentConfirmation(step.target().ref()) : step.target().human())) {
                 return null;
             }
-            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, confirm ? "payment-confirm" : "payment-dismiss");
+            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, confirm ? "payment-confirm" : "payment-dismiss",
+                confirm ? (String)row.get(PageRead.SUBMITS) : null);
         }
         if (authority == Authority.SHOPPING) {
             if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
@@ -411,19 +425,19 @@ public class BrowserPageActs {
      * @return 다 했으면 {@link PageActStatus#DONE}. 넘길지와 남은 단계는 부르는 쪽이 본다
      */
     private PageActResult send(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps,
-        PageActLog actLog, List<OwnedSite> ownedSites) {
+        Approved approved, List<OwnedSite> ownedSites) {
         String tabId = seen.tabId();
         List<Long> lines = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) {
             try {
-                lines.add(logBefore(actLog, i, seen.read().site(), steps.get(i)));
+                lines.add(logBefore(approved.actLog(), i, seen.read().site(), steps.get(i)));
             } catch (RuntimeException ex) {
                 // 이미 남긴 앞 줄은 하지 않은 단계다. 확인 중으로 남기지 않는다
                 settle(lines, 0, WorkLogResult.FAILED);
                 return new PageActResult(PageActStatus.NOT_LOGGED, 0, tabId);
             }
         }
-        Sent sent = exchange(browserKey, browser, seen, rules, steps);
+        Sent sent = exchange(browserKey, browser, seen, rules, steps, approved.actId());
         if (sent.taken() && !(sent.reply() instanceof BrowserScreenLink.Done<Acted>)) {
             // 멈춤을 보낸 뒤 답을 받지 못했거나 거절됐다. 거절이면 아무것도 하지 않았고, 답이 없으면 어디까지 했는지 모른다
             settle(lines, 0, sent.reply() instanceof BrowserScreenLink.Refused<Acted> ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN);
@@ -498,10 +512,10 @@ public class BrowserPageActs {
      * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 사람 차지 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
-    private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
+    private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps,
+        String actId) {
         Long browserId = browser.browser().id();
         BrowserScreenLink.Target target = tabs.acting(browserKey, browser);
-        String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());
             BrowserUsageHandle watched = stops.watch(browserId, () -> {
@@ -520,7 +534,7 @@ public class BrowserPageActs {
 
     private void stop(BrowserScreenLink.Target target, String actId) {
         try {
-            if (!(service.stop(target, actId) instanceof BrowserScreenLink.Done<Void>)) {
+            if (!(service.stop(target, actId) instanceof BrowserScreenLink.Done<BrowserScreenLink.Stopped>)) {
                 log.warn("browser page act stop was not delivered");
             }
         } catch (RuntimeException ex) {
@@ -632,7 +646,7 @@ public class BrowserPageActs {
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
-            Sent sent = exchange(browserKey, browser, seen, rules.get(), List.of(step));
+            Sent sent = exchange(browserKey, browser, seen, rules.get(), List.of(step), UUID.randomUUID().toString());
             PageClick.Status status = BrowserScreenReplies.clicked(sent, seen, step, view.ownedSites(), owned);
             if (status == PageClick.Status.CLICKED && owners.human(browserKey.userId())) {
                 status = PageClick.Status.TAKEN_OVER;
@@ -658,7 +672,11 @@ public class BrowserPageActs {
     }
 
     private record Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog,
-        List<String> checkoutPages) {
+        List<String> checkoutPages, String actId) {
+
+        private Approved(String screen, List<PageStep> steps, boolean stop, Authority authority, PageActLog actLog, List<String> checkoutPages) {
+            this(screen, steps, stop, authority, actLog, checkoutPages, UUID.randomUUID().toString());
+        }
     }
 
 

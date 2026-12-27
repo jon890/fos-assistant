@@ -2276,6 +2276,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             Long conversationId = first.conversationId();
             afterCommit(() -> continuations.resumeHeldLater(conversationId));
         }
+        if (flow.phase().ended() && flow.attemptActionId() != null) {
+            Long rootId = first.id();
+            afterCommit(() -> submissions.getObject().ended(rootId, flow.attemptActionId()));
+        }
     }
 
 

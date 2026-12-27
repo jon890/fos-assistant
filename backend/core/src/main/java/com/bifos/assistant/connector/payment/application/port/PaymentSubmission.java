@@ -24,4 +24,8 @@ public interface PaymentSubmission {
      * @return 누른 결과. {@link ConfirmPress#BUSY} 면 아무것도 누르거나 적지 않았다
      */
     ConfirmPress confirm(Long rootId, Long approvalActionId, String target);
+
+
+    /** 결제의 결과가 정해졌다. 확정 단추를 누른 승인 줄이면 브라우저가 누른 뒤에 이어 가던 요청 확인을 끝낸다. 커밋한 뒤 부르고, 브라우저의 답을 기다리지 않는다. */
+    void ended(Long rootId, Long approvalActionId);
 }

@@ -149,7 +149,7 @@ public class BrowserEntryPress {
 
     private void stop(BrowserScreenLink.Target container, String actId) {
         try {
-            if (!(service.stop(container, actId) instanceof BrowserScreenLink.Done<Void>)) {
+            if (!(service.stop(container, actId) instanceof BrowserScreenLink.Done<BrowserScreenLink.Stopped>)) {
                 log.warn("browser entry press stop was not delivered");
             }
         } catch (RuntimeException ex) {
