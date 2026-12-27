@@ -123,9 +123,10 @@ public class SyntheticOrders implements SyntheticBrowser {
         if (site == null || order == null || !order.acceptsTurns(question.turns().size())) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
-        revival.ensureUsable(userId, BrowserUse.AUTOMATION);
-        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
-        BrowserRef browser = tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow().browser().browserRef();
+        // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 켜고 찾는다
+        BrowserKey browserKey = new BrowserKey(userId, "evaluation:" + conversationId);
+        revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
+        BrowserRef browser = tabs.running(browserKey).orElseThrow().browser().browserRef();
         Duration remaining = Duration.between(clock.instant(), deadline);
         if (remaining.toMillis() <= 0) {
             throw new IllegalStateException("문항 시간이 끝났습니다.");
