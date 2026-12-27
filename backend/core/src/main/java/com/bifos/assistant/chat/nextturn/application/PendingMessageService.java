@@ -237,7 +237,7 @@ public class PendingMessageService {
         try {
             PendingMessages changed = pendingMessages.change(conversation.id(), queue -> {
                 Followed followed = following.apply(queue);
-                if (!followed.serverAdded() && (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS)) {
+                if (queue.countable() >= MAX_ITEMS || queue.mergedLength(text) > MAX_MERGED_CHARS) {
                     throw new ApiException(ErrorCode.PENDING_QUEUE_FULL, "the pending queue is full");
                 }
                 Long pointed = replyMessageId == null && followed.executionId() != null ? askMessageId : replyMessageId;
