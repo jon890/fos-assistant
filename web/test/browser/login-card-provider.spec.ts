@@ -920,6 +920,83 @@ test("비밀번호를 넣지 않았거나 이미 낸 뒤에 카드의 사이트�
   await expect(text).toHaveCount(0);
 });
 
+test("사람이 간편 로그인을 골라 계정 화면으로 바뀌면 비밀번호만 비우고 다시 넣으라는 안내는 없으며, 고르지 않았는데 바뀌면 안내한다", async ({
+  page,
+}) => {
+  const choices = {
+    ...STATE,
+    providers: [{ id: MOMO, name: "모모", label: "모모로 로그인" }],
+  };
+  const { card, show, kept, text } = await typedCard(page);
+  await page.route(`**/handoffs/${ID}/login/method`, (route) =>
+    route.fulfill({ json: MOMO_ACCOUNT }),
+  );
+
+  await test.step("고르지 않았는데 계정 화면으로 바뀌면 안내한다", async () => {
+    await show(MOMO_ACCOUNT);
+    await expect(kept).toHaveValue("");
+    await expect(text).toContainText(
+      "다른 사이트(momo-id.net)로 바뀌어 넣던 비밀번호를 비웠어요.",
+    );
+  });
+
+  await test.step("사람이 고른 이동이면 안내하지 않는다", async () => {
+    await show(choices);
+    await typeLogin(page, card, "fos-test-secret-Cl3");
+    await card.getByRole("button", { name: "모모로 계속" }).click();
+    await show(MOMO_ACCOUNT);
+    await expect(card.getByTestId("login-card-provider")).toHaveText(
+      "모모 계정으로 로그인",
+    );
+    await expect(kept).toHaveValue("");
+    await expect(text).toHaveCount(0);
+  });
+
+  await test.step("그 뒤 고르지 않은 다른 계정 화면으로 또 바뀌면 안내한다", async () => {
+    await typeLogin(page, card, "fos-test-secret-Cl4");
+    await show({
+      ...MOMO_ACCOUNT,
+      provider: { ...MOMO_ACCOUNT.provider, site: "other-id.net" },
+    });
+    await expect(kept).toHaveValue("");
+    await expect(text).toContainText(
+      "다른 사이트(other-id.net)로 바뀌어 넣던 비밀번호를 비웠어요.",
+    );
+  });
+});
+
+test("로그인을 마친 뒤 저장할지 묻는 카드가 다른 사이트로 와도 비운 안내가 저장을 묻는 글을 가리지 않는다", async ({
+  page,
+}) => {
+  const { card, kept, text } = await typedCard(page);
+  // 끝난 카드는 다시 읽지 않으므로 `show` 대신 다음 읽기 한 번만 바꾼다
+  await page.route(`**/handoffs/${ID}/login`, (route) =>
+    route.fulfill({ json: { ...MOVED, step: "DONE", notice: "reenter" } }),
+  );
+  await page.clock.runFor(POLL_MS);
+
+  await expect(text).toHaveText(
+    "다음에 자동으로 로그인하도록 아이디와 비밀번호를 저장할까요?",
+  );
+  await expect(kept).toHaveValue("");
+  await expect(card).not.toContainText("비웠어요");
+});
+
+test("앞 단계의 비밀번호가 남아 있어도 넣던 인증번호를 비우면 까닭을 알린다", async ({
+  page,
+}) => {
+  const { card, show, text } = await typedCard(page);
+  await show({ ...STATE, step: "CODE", fields: ["code"] });
+  const code = card.getByLabel("인증번호");
+  await code.fill("482913");
+  await show({ ...MOVED, step: "CODE", fields: ["code"] });
+
+  await expect(code).toHaveValue("");
+  await expect(text).toHaveText(
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 넣던 값을 비웠어요. example.net 이 맞을 때만 다시 넣어 주세요.",
+  );
+});
+
 test("비운 안내와 서버가 값을 넣지 않았다는 안내가 겹치면 서버의 안내 하나만 보인다 @both", async ({
   page,
 }) => {

@@ -69,7 +69,7 @@ export function useLoginCard(
     handoffId,
     shared,
   );
-  const { values, setValues, valuesSite, cleared, forgetCleared } =
+  const { values, setValues, valuesSite, cleared, pressed, missed } =
     useLoginValues(state);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
@@ -104,7 +104,7 @@ export function useLoginCard(
     if (screenOpening.current) return;
     screenOpening.current = true;
     setFailure(null);
-    forgetCleared();
+    pressed(false);
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
       screenOpening.current = false;
       if (!result.ok) {
@@ -113,14 +113,15 @@ export function useLoginCard(
       }
       latest.current.onScreen();
     });
-  }, [conversationId, handoffId, setFailure, forgetCleared]);
+  }, [conversationId, handoffId, setFailure, pressed]);
 
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
+      if (next.unpressed) missed();
       setState(next);
       updateClock(next, submitted);
     },
-    [setState, updateClock],
+    [setState, updateClock, missed],
   );
 
   // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다.
@@ -222,7 +223,7 @@ export function useLoginCard(
     };
     setSending(true);
     setFailure(null);
-    forgetCleared();
+    pressed(false);
     // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
     if (state && state.notice !== "reenter")
       setPending({ working: pressedWorking(fields), providerName: null });
@@ -283,7 +284,7 @@ export function useLoginCard(
     (next) => {
       setPending(next);
       // 접지 않는 누르기(「다른 그림」, 승인의 「다시 요청」)도 안내를 지운다
-      forgetCleared();
+      pressed(next === null ? null : next.providerName !== null);
       if (next?.providerName) setPressedProvider(next.providerName);
     },
     accept,
@@ -334,25 +335,38 @@ export function useLoginCard(
  * 카드 칸에 넣던 값이다. 칸을 보이는 카드의 사이트가 앞과 달라지면 앞 사이트의 비밀번호와 인증번호가 새 사이트로 가지 않게 아이디만 남기고
  * 비운다. 화면을 읽는 중처럼 칸이 없는 카드와 서버가 주소를 읽지 못해 사이트가 빈 글인 카드는 사이트가 바뀐 것으로 보지 않아, 같은 사이트의
  * 칸이 다시 오면 넣던 값이 남는다. `valuesSite` 는 값을 넣던 카드의 사이트이고 아직 모르면 null 이다. 제출할 때 이 사이트를 보낸다.
- * `cleared` 는 아이디 밖에 넣던 값이 있어 비웠을 때 그 종류와 바뀐 사이트다. 카드가 까닭을 알리게 다음 제출이나 누르기, 화면 열기까지 두고,
- * 카드가 그 칸을 더 묻지 않으면 그 전에도 지운다.
+ * `cleared` 는 새 카드가 묻는 칸에 넣던 값이 있어 비웠을 때 그 종류와 바뀐 사이트다. 카드가 까닭을 알리게 다음 제출이나 누르기, 화면 열기까지
+ * 두고, 카드가 그 칸을 더 묻지 않으면 그 전에도 지운다. 사람이 이 카드에서 간편 로그인을 골라 계정 화면으로 간 것이면 앞 사이트의 비밀번호를
+ * 계정 칸에 넣으라는 말로 읽히므로 만들지 않는다. 고르지 않았는데 계정 화면으로 바뀌었으면 만든다.
  */
 function useLoginValues(state: LoginCardState | null) {
   const [values, setValues] = useState<LoginValues>({});
   const [valuesSite, setValuesSite] = useState<string | null>(null);
   const [cleared, setCleared] = useState<ClearedValues | null>(null);
-  const forgetCleared = useCallback(() => setCleared(null), []);
+  const [chose, setChose] = useState(false);
+  /** 사람이 카드에서 눌렀다. 비운 안내를 지우고, 누른 것이 간편 로그인인지 적는다. 요청이 끝난 때와 접지 않는 단추는 `null` 이고 적은 것을 바꾸지 않는다. */
+  const pressed = useCallback((provider: boolean | null) => {
+    setCleared(null);
+    if (provider !== null) setChose(provider);
+  }, []);
   const site =
     state !== null && state.fields.length > 0
       ? shownLoginSite(state) || null
       : null;
   if (site !== null && site !== valuesSite) {
     setValuesSite(site);
-    if (valuesSite !== null) {
-      const { username, ...rest } = values;
-      if (Object.values(rest).some(Boolean))
-        setCleared({ kind: rest.password ? "password" : "input", site });
-      setValues({ username });
+    if (valuesSite !== null && state !== null) {
+      const lost = state.fields.filter(
+        (field) => field !== "username" && values[field],
+      );
+      if (lost.length > 0 && !(chose && state.provider))
+        setCleared({
+          kind: lost.includes("password") ? "password" : "input",
+          site,
+        });
+      setValues({ username: values.username });
+      // 고른 것은 그 이동 한 번에만 쓴다. 뒤에 다른 계정 창으로 바뀌면 사람이 고른 것이 아니다
+      setChose(false);
     }
   }
   // 다른 기기에서 낸 로그인이 다음 단계로 넘어간 것처럼 비운 칸을 더 묻지 않으면 안내를 지운다. 화면을 읽는 중이면 곧 칸이 오므로 남긴다
@@ -363,15 +377,17 @@ function useLoginValues(state: LoginCardState | null) {
     !asksCleared(state, cleared.kind)
   )
     setCleared(null);
-  return { values, setValues, valuesSite, cleared, forgetCleared };
+  /** 고른 단추를 누르지 못했다. 그 뒤의 이동은 사람이 고른 것이 아니다. */
+  const missed = useCallback(() => setChose(false), []);
+  return { values, setValues, valuesSite, cleared, pressed, missed };
 }
 
-/** 비운 종류의 칸을 카드가 아직 묻는가. 기억한 간편 로그인이 있는 카드는 칸을 숨긴다. */
+/** 비운 종류의 칸을 카드가 아직 묻는가. 기억한 간편 로그인이 있는 카드는 칸을 숨기고, 저장할지 묻는 카드(`reenter`)는 이미 로그인이 끝나 다시 로그인하라고 하지 않는다. */
 function asksCleared(
   state: LoginCardState,
   kind: ClearedValues["kind"],
 ): boolean {
-  if (state.method !== null) return false;
+  if (state.method !== null || state.notice === "reenter") return false;
   return kind === "password"
     ? state.fields.includes("password")
     : state.fields.some(
