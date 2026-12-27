@@ -167,6 +167,23 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     @Override
+    public Reply<Answered> answer(Target target, DialogAnswer answer, Rules rules) {
+        Map<String, Object> step = new LinkedHashMap<>(Map.of("action", "dialog", "dialog", answer.dialog(), "accept", answer.accept()));
+        if (answer.text() != null) {
+            step.put("text", answer.text());
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("actId", answer.actId());
+        body.put("tabId", answer.tabId());
+        body.put("steps", List.of(step));
+        judged(body, rules);
+        by(target, body);
+        return reply(ServiceOperation.SCREEN_ACT, client.call(ServiceOperation.SCREEN_ACT, target.containerId(), target.cdp(), DEADLINE, false, TOOL,
+            json(body)), rules.ownedSites(), result -> readAnswered(result, answer));
+    }
+
+
+    @Override
     public Reply<Entered> entry(Target target, Entry entry, Rules rules) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("actId", entry.actId());
@@ -325,6 +342,24 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     }
 
 
+    /** 창에 답한 결과를 읽는다. 답했거나 결과를 모르면 답한 창과 고른 답이 있어야 하고, 고른 답은 보낸 것과 같아야 한다. */
+    private static Optional<Answered> readAnswered(JsonNode result, DialogAnswer sent) {
+        Optional<String> tab = tabId(result.path("tabId")).filter(sent.tabId()::equals);
+        String stopped = result.has("stopped") ? result.path("stopped").asString("") : null;
+        if (tab.isEmpty() || result.path("done").asInt(-1) != (stopped == null ? 1 : 0)) {
+            return Optional.empty();
+        }
+        if (TAKEN.equals(stopped)) {
+            return Optional.of(new Answered(tab.get(), null, stopped));
+        }
+        JsonNode accept = result.path("answered").path("accept");
+        if (stopped != null && !UNKNOWN.equals(stopped) || !accept.isBoolean() || accept.asBoolean() != sent.accept()) {
+            return Optional.empty();
+        }
+        return readDialog(result.path("answered")).map(dialog -> new Answered(tab.get(), dialog, stopped));
+    }
+
+
     /** 누르려던 요소를 덮은 요소다. 이 칸을 모르는 앞 이미지이거나 모양이 틀리면 null 이고, 가려진 것을 모르는 실패로 다룬다. */
     private static Cover readCover(JsonNode cover) {
         if (!cover.isObject() || !cover.path("role").isString() || !cover.path("name").isString() || !cover.path("elements").isArray()) {
@@ -418,9 +453,13 @@ public class BrowserServiceScreens implements BrowserScreenLink {
     private static Optional<PageDialog> readDialog(JsonNode dialog) {
         String kind = dialog.path("kind").asString("");
         String message = dialog.path("message").asString("");
-        return DIALOG_KINDS.contains(kind)
-            ? Optional.of(new PageDialog(kind, message.length() > MAX_DIALOG_MESSAGE ? message.substring(0, MAX_DIALOG_MESSAGE) : message))
-            : Optional.empty();
+        if (!DIALOG_KINDS.contains(kind)) {
+            return Optional.empty();
+        }
+        long number = dialog.path("id").asLong(0);
+        Optional<String> tab = tabId(dialog.path("tabId")).filter(id -> number > 0);
+        return Optional.of(new PageDialog(kind, message.length() > MAX_DIALOG_MESSAGE ? message.substring(0, MAX_DIALOG_MESSAGE) : message,
+            tab.isPresent() ? number : null, tab.orElse(null)));
     }
 
 
