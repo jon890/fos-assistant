@@ -9,7 +9,7 @@
 2026-12-02 실측에서 Hermes 실행 계정 하나가 모든 사용자의 profile 환경 파일, 플러그인 연결 보관 파일, 그 보관 파일을 푸는 key 를 함께 읽었다.
 그래서 한 사용자의 플러그인 코드나 의존 패키지가 뚫리면 모든 사용자의 플러그인 토큰을 읽을 수 있다([`code-architecture.md`](../../../code-architecture.md) 의 "경계 없음" 1번).
 사용자는 2026-12-02 에 사용자 연동 값을 Hermes 쪽 보관 파일이 아니라 데이터베이스의 사용자별 암호화 자리에 두고, 비밀값을 가능한 한 데이터베이스로 모으기로 정했다. KEK 와 데이터베이스 비밀번호는 예외다.
-대화 본문과 저장한 사이트 로그인이 이미 같은 구조(KEK 로 감싼 사용자별 데이터 key)를 쓴다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md), [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)).
+대화 본문과 저장한 사이트 로그인이 이미 같은 구조(KEK 로 감싼 사용자별 데이터 key)를 쓴다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md), [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md)).
 
 ## 범위
 

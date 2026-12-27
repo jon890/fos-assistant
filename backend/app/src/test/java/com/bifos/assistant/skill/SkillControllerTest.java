@@ -30,7 +30,7 @@ import com.bifos.assistant.skill.library.application.dto.SkillFileInfo;
 import com.bifos.assistant.skill.library.application.dto.SkillFileInput;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.admin.skill.presentation.SkillAdminController;
 import com.bifos.assistant.skill.library.presentation.SkillController;

@@ -1,6 +1,6 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import java.util.List;
 import java.util.Map;
 import com.bifos.assistant.browser.application.FakeBrowserScreens;
@@ -260,7 +260,7 @@ public class IntegrationTestDoubles {
         screens.documentIsTab = true;
         screens.moved = (tabId, url) -> {
             String arrived = cdp.navigationDestination == null ? url : cdp.navigationDestination;
-            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new CdpTarget(tabId, page.title(), arrived) : page);
+            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new BrowserWindow(tabId, page.title(), arrived) : page);
             return arrived;
         };
         return screens;

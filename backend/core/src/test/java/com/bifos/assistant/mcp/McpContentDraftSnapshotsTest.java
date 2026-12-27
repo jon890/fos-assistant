@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftBindingChoiceException;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.application.dto.CanonicalDraft;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotView;

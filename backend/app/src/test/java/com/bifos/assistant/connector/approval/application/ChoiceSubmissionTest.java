@@ -91,7 +91,7 @@ import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import org.springframework.test.util.AopTestUtils;
@@ -219,7 +219,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private UUID id;
     final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
-    private String refusal;
+    String refusal;
     private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
     private static final String CARD = "가족카드 •••• 1234";
@@ -257,7 +257,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private Order order(String product, long points, long total, boolean verify) {
+    Order order(String product, long points, long total, boolean verify) {
         return new Order(id, onlyCard().lastChoice().revision(), product, "가게", List.of(), List.of(), 1, points, points == total ? null : CARD, "집", total, total - points, verify);
     }
 
@@ -421,7 +421,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private String screenTab = "tab";
 
 
-    private boolean click(Order order, boolean auth) {
+    boolean click(Order order, boolean auth) {
         return click(order, auth, () -> {
         });
     }
@@ -1020,7 +1020,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         assertThat(changed(order("컵", 0, 18900, true))).isFalse();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
-        assertThat(flow().choice().attempts()).containsExactly(original);
+        assertThat(flow().choice().attempts()).containsExactly(original.unpaid(true));
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         assertThat(flow().retried()).isTrue();
         assertThat(clicks).hasValue(2);
@@ -1456,14 +1456,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
-    private void foundOrder(PaymentHandoffs.Line line) {
+    void foundOrder(PaymentHandoffs.Line line) {
         judgeRuns.answer(FOUND_FIRST);
         paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, List.of(line), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
     }
 
 
-    private String paymentFact() {
+    String paymentFact() {
         return waits.paymentFacts(subtaskId, null).map(Object::toString).orElseThrow();
     }
 
@@ -1856,7 +1856,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private PaymentHandoffs.Line seen(String product, long amount) {
+    PaymentHandoffs.Line seen(String product, long amount) {
         return new PaymentHandoffs.Line(product, amount, 1, clock.instant(), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
     }
 
@@ -1870,7 +1870,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 새 카드를 열어 다시 고른다. */
-    private void approvesAgain() {
+    void approvesAgain() {
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         id = offers.list(user, conversationId()).getLast().offerId();
         approvedOnTab();
@@ -2928,7 +2928,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private UUID expired() {
+    UUID expired() {
         doReturn(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null)).when(screens).judge(any(), any(), any(), any(), any());
         flows.view(user.id(), conversationId(), handoff().publicId(), true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
@@ -2937,7 +2937,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void empty(UUID lookup) {
+    void empty(UUID lookup) {
         flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
     }
 
@@ -3135,13 +3135,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var delegated = mock(AgentDelegationService.class);
         when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId));
         when(delegated.stop(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId).map(row -> new DelegationStop(row, false)));
-        return stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
+        return stopTool(delegated).call(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
             new AgentStopArguments(executionId, null, null)).toString();
     }
 
 
-    private McpDelegateStatusTools stopTool(AgentDelegationService delegated) {
-        return DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(scheduler).clock(clock).build().status();
+    private McpAgentStopTool stopTool(AgentDelegationService delegated) {
+        return DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(scheduler).clock(clock).build().stop();
     }
 
 
@@ -3172,7 +3172,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return Optional.of(new DelegationStop(executionRows.findById(caller.id()).orElseThrow(), true));
         });
 
-        String reply = stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
+        String reply = stopTool(delegated).call(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
         clickWhileStopping();
 
         assertThat(clicks).hasValue(sent ? 1 : 0);

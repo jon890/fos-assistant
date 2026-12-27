@@ -1,7 +1,7 @@
 package com.bifos.assistant.skill.upload.application.service;
 
-import com.bifos.assistant.skill.library.application.NewSkillRules;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.NewSkillRules;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillDetail;
 import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
 import com.bifos.assistant.skill.library.application.dto.SkillPackagePreview;

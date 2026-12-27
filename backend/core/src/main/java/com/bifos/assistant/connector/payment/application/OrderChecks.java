@@ -115,15 +115,24 @@ class OrderChecks {
     }
 
 
-    /** 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다. */
+    /**
+     * 비서에게 내역을 읽으라고 한다. 돌려받은 뒤 같은 금액으로 이미 시작한 확인이 있으면 같은 번호를 다시 준다.
+     *
+     * @throws HandoffOpen 사람이 앞 결제 화면을 보는 중이면. 확인을 시작하지 않는다
+     */
     String request(AgentExecution caller, Order order) {
         return new TransactionTemplate(transactions).execute(status -> offers.approved(caller).map(approved -> {
+            // 화면을 보는지 묻기 전의 시각이어야, 그 사이에 연 화면이 이 확인보다 나중으로 남는다
+            Instant now = clock.instant();
+            if (offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).filter(screen -> screen.returnedAt() == null).isPresent()) {
+                throw new HandoffOpen();
+            }
             var handed = handedSince(caller, approved.choice());
             var check = approved.choice().orderCheck();
             Instant returned = lastReturn(handed);
             var price = approved.choice().orderPrice(price(order));
             if (check == null || check.absent() || !price.equals(check.price()) || returned != null && !check.startedAt().isAfter(returned)) {
-                check = OrderCheck.of(UUID.randomUUID(), clock.instant(), false, price);
+                check = OrderCheck.of(UUID.randomUUID(), now, false, price);
                 offers.saveCheck(approved, check);
             }
             return "[결제 전 주문 확인] 승인한 뒤 화면을 사람에게 넘겼다가 돌려받았다. 사람이 거기서 이미 주문했을 수 있어 결제 단추를 누르지 않았다. "
@@ -274,19 +283,22 @@ class OrderChecks {
         if (row.actionId() == null) {
             offers.withdraw(approved);
             // 다시 고르고 화면을 돌려받는 사이 기다림 시각이 오래됐다. 그대로 두면 새 카드를 열기 전에 시간 제한이 묶음을 닫아, 새로 승인해도 제출하지 못한다
-            reapproving(caller).flatMap(flows::lock).ifPresent(root -> flows.seal(root.first(), root.flow(), now));
+            reapproving(caller).flatMap(flows::lock).ifPresent(root -> flows.seal(root.first(), root.flow().unpaid(false), now));
             return;
         }
         var locked = flows.lock(row.actionId()).orElseThrow();
         offers.recover(row.userId(), row.publicId(), row.actionId(), now, null, null);
-        flows.seal(locked.first(), locked.flow().reapproving(), now);
+        flows.seal(locked.first(), locked.flow().reapproving().unpaid(false), now);
     }
 
 
-    /** 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. */
+    /**
+     * 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. 새로 고르는 동안 연 앞 결제의 화면은 새 카드를 언제 승인했든 센다.
+     */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
-        return flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
-            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt())).toList();
+        var handed = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
+            .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
+        return Stream.concat(handed, offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).stream()).toList();
     }
 
 

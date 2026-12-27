@@ -6,6 +6,16 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.attachment.application.SentTextAttachments;
 import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.tool.delegate.application.port.WaitingAskReplies;
+import com.bifos.assistant.mcp.tool.delegate.application.support.DelegationCalls;
+import com.bifos.assistant.mcp.tool.delegate.application.support.PlannedWorks;
+import com.bifos.assistant.mcp.tool.delegate.application.support.SingleDelegations;
+import com.bifos.assistant.mcp.tool.delegate.application.support.WorkStates;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateStepsTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAskAnswerTool;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
@@ -31,18 +41,28 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
     WorkDelegations works, WorkViews views, SubtaskScheduler scheduler, DelegatedAsks asks, WorkMembership membership, SubtaskWaits waits, PurchaseReachNotices notices,
     WorkPlanDrafts drafts, WorkPlanStarts starts, WaitingAskReplies replies, LiveProperties<DelegationProperties> properties, Clock clock) {
 
-    public McpDelegateTools delegate() {
-        return new McpDelegateTools(singles(), plans(), states(), works, waiter, sentTexts, notices, properties);
+    public McpAgentDelegateTool delegate() {
+        return new McpAgentDelegateTool(singles(), states(), works, waiter, new DelegationCalls(sentTexts), properties);
     }
 
 
-    public McpDelegateStatusTools status() {
-        return new McpDelegateStatusTools(singles(), plans(), states(), works, views, scheduler, properties);
+    public McpAgentDelegateStepsTool delegateSteps() {
+        return new McpAgentDelegateStepsTool(plans(), states(), works, waiter, new DelegationCalls(sentTexts), notices, properties);
+    }
+
+
+    public McpAgentStatusTool status() {
+        return new McpAgentStatusTool(singles(), states(), works, views, properties);
+    }
+
+
+    public McpAgentStopTool stop() {
+        return new McpAgentStopTool(singles(), plans(), works, scheduler, properties);
     }
 
 
     public Object[] all() {
-        return new Object[] {new McpAgentListTool(delegations, capabilities), delegate(), status(), new McpAskAnswerTool(works, replies)};
+        return new Object[] {new McpAgentListTool(delegations, capabilities), delegate(), delegateSteps(), status(), stop(), new McpAskAnswerTool(works, replies)};
     }
 
 

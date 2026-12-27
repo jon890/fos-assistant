@@ -262,7 +262,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 사용자의 개인 구독 토큰(Claude 구독) | `app_user.provider_credentials` 에 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않는다([Claude 구독 설계](features/admin/claude-subscription/design.md) "토큰 보관") |
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |
 | 브라우저 서비스에 보낼 요청의 서명 | 서버 비밀값 `server_secret` 의 `browser_service`. 처음 쓸 때 Control Plane 이 만들어 KEK 로 감싼 채로 둔다. 관리자 화면에서 새로 만들지 않는다. 여기서 컨테이너마다의 열쇠를 계산해 그 컨테이너를 켜기 직전에 사용자 프로필 폴더의 주인만 읽는 파일로 넘기고, 이미지의 시작 스크립트가 읽은 뒤 지운다. 값과 열쇠, 서명은 로그와 응답에 넣지 않는다. KEK 가 없는 설치는 저장하지 않고 프로세스 메모리에만 둔다([브라우저 서비스 설계](features/browser/browser-service/design.md) 의 "열쇠") |
-| 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](adr/ADR-20261201-saved-login.md)) |
+| 사이트 로그인 아이디와 비밀번호 | `browser_saved_login` 에 주인의 데이터 key 로 감싼 암호문만 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 비밀번호는 어느 웹 응답에도 없고, 주인의 「저장한 로그인」 목록만 아이디를 보인다([ADR-20261201 / saved-login](../browser/docs/adr/ADR-20261201-saved-login.md)) |
 | 본인 정보(이름, 생년월일, 휴대폰 번호 등) | 같은 표의 `SIMPLE_AUTH` 줄에 사람마다 한 벌을 주인의 데이터 key 로 감싼 암호문 하나로 둔다. 사람이 연 대화의 본인 확인 화면에만 넣고, 프로필은 이름과 휴대폰 뒤 네 자리, 앱 이름만 보인다. 주민등록번호 뒷자리는 저장하지 않는다([서비스 연결 설계](features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장") |
 | 저장한 계좌(번호, 은행, 예금주, 별명) | 같은 표의 `BANK_ACCOUNT` 줄에 사람마다 한 줄을 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 를 쓸 수 없으면 저장하지 않는다. 목록은 뒤 네 자리까지만 보이고, 번호 전체는 주인이 보기를 누를 때만 준다([저장한 계좌 설계](features/memory/account-numbers/design.md)) |
 | 플러그인 OAuth 앱 client secret | 서버 비밀값 `server_secret` 의 `oauth_app:` 줄. 관리자가 넣는다. 줄 이름은 [플러그인 OAuth 연결 설계](features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다 |
@@ -299,7 +299,7 @@ profile key 와 AI credential 은 아직 운영 서버의 파일과 Hermes 쪽�
 
 | 모듈 | 표준 출력 모양 | 정하는 곳 |
 | --- | --- | --- |
-| Control Plane | 운영 이미지만 logstash JSON 한 줄 한 항목. `level`, `logger_name`, 요청마다 서버가 만든 `request_id` 가 칸이고 예외는 `stack_trace` 칸 하나다. MCP 도구 호출은 `execution_id`, `tool_call_id` 칸이 더 붙는다([인자 오류](features/platform/mcp/flow.md#인자-오류)). 로그에 붙인 key-value 도 칸이 된다. 로컬 bootRun 과 검사는 평문 | `backend/Dockerfile` 의 `SPRING_PROFILES_ACTIVE=prod`, `application-prod.yml`, `RequestIdFilter` |
+| Control Plane | 운영 이미지만 logstash JSON 한 줄 한 항목. `level`, `logger_name`, 요청마다 서버가 만든 `request_id` 가 칸이고 예외는 `stack_trace` 칸 하나다. MCP 도구 호출은 `execution_id`, `tool_call_id` 칸이 더 붙는다([인자 오류](features/platform/mcp/flow.md#인자-오류)). 로그에 붙인 key-value 도 칸이 된다. 로컬 bootRun 과 검사는 평문. Flyway 의 `outOfOrder` 안내 한 문장은 어느 모양에서도 남기지 않는다 | `backend/Dockerfile` 의 `SPRING_PROFILES_ACTIVE=prod`, `application-prod.yml`, `logback-spring.xml`, `RequestIdFilter` |
 | Hermes gateway | INFO 이상, 줄 앞에 `[profile=<이름>]`. 대화 내용을 INFO 로 찍는 로거는 WARNING 이상만 | [fos-ctx README](../hermes/plugins/fos-ctx/README.md) 의 「표준 출력 로그」 |
 
 `request_id` 는 요청을 받은 스레드의 로그에만 붙는다. SSE 전송과 백그라운드 작업처럼 다른 스레드로 넘긴 일에는 이어지지 않는다.
