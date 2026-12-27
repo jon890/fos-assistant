@@ -1,0 +1,251 @@
+import { afterEach, expect, test } from "bun:test";
+import { judgeCollectionHealth } from "../collection_health.ts";
+import type { AdapterCollectionResult } from "../types.ts";
+import { wantedAdapter } from "./wanted.ts";
+
+// 회사와 공고의 내용은 모두 지어냈다.
+const UA = "Mozilla/5.0 (fos-assistant position recommender)";
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function listItem(id: number, title = "백엔드 개발자") {
+  return {
+    id,
+    position: title,
+    company: { name: "가온상점" },
+    category_tag: { text: title.includes("영업") ? "영업" : "서버 개발" },
+    address: { location: "가상시" },
+  };
+}
+
+function detailBody(title: string) {
+  return {
+    job: {
+      status: "active",
+      position: title,
+      company: { name: "가온상점" },
+      detail: {
+        intro: "가상 상점의 주문 서버를 만듭니다.",
+        main_tasks: "주문 API를 만듭니다.",
+        requirements: "서버 개발 경험",
+        preferred_points: "",
+      },
+      employee_type_tags: [{ title: "정규직" }],
+      skill_tags: [],
+      category_tags: [{ title: "백엔드" }],
+      due_time: "",
+    },
+  };
+}
+
+type ListPage =
+  | { data: ReturnType<typeof listItem>[]; next: string | null }
+  | { status: number };
+
+function installFetch(onList: (url: URL) => ListPage): string[] {
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const href = String(input);
+    calls.push(href);
+    const ua = new Headers(init?.headers).get("User-Agent");
+    if (ua !== UA) throw new Error(`User-Agent ${ua}`);
+    if (href.includes("/api/v4/jobs/")) {
+      const id = Number(href.split("/").pop());
+      const title = id >= 900 ? "영업 매니저" : "백엔드 개발자";
+      return Response.json(detailBody(title));
+    }
+    if (!href.includes("navigation/v1/results")) {
+      throw new Error(`unexpected ${href}`);
+    }
+    const url = new URL(href);
+    const limit = Number(url.searchParams.get("limit"));
+    if (limit > 20) throw new Error(`limit ${limit}`);
+    const page = onList(url);
+    if ("status" in page) return new Response("no", { status: page.status });
+    return Response.json({ data: page.data, links: { next: page.next } });
+  }) as typeof fetch;
+  return calls;
+}
+
+async function collect(wantedLimit: number): Promise<AdapterCollectionResult> {
+  const result = await wantedAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit,
+  });
+  if (!("diagnostics" in result)) throw new Error("진단이 없다");
+  return result;
+}
+
+function listCalls(calls: string[]): URL[] {
+  return calls
+    .filter((href) => href.includes("navigation/v1/results"))
+    .map((href) => new URL(href));
+}
+
+test("다음 쪽 공고를 앞 쪽에 더하고 next 주소는 부르지 않는다", async () => {
+  const calls = installFetch((url) => {
+    const offset = url.searchParams.get("offset");
+    if (offset === "0") {
+      return {
+        data: Array.from({ length: 20 }, (_, index) => listItem(index + 1)),
+        next: "https://evil.example/next",
+      };
+    }
+    return {
+      data: [listItem(21), listItem(22)],
+      next: null,
+    };
+  });
+
+  const result = await collect(40);
+  const pages = listCalls(calls);
+  expect(pages).toHaveLength(2);
+  expect(pages[0]?.searchParams.get("limit")).toBe("20");
+  expect(pages[0]?.searchParams.get("offset")).toBe("0");
+  expect(pages[1]?.searchParams.get("limit")).toBe("20");
+  expect(pages[1]?.searchParams.get("offset")).toBe("20");
+  expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual(
+    Array.from({ length: 22 }, (_, index) => `wanted:${index + 1}`),
+  );
+  expect(result.diagnostics).toMatchObject({
+    status: "ok",
+    collectedCount: 22,
+    failedCount: 0,
+  });
+  expect(result.diagnostics.message).toContain("listed=22");
+});
+
+test("요청 상한에 이르면 다음 쪽이 있어도 멈추고 마지막 요청은 남은 건수만 한다", async () => {
+  const calls = installFetch((url) => {
+    const offset = Number(url.searchParams.get("offset"));
+    const limit = Number(url.searchParams.get("limit"));
+    return {
+      data: Array.from({ length: limit }, (_, index) =>
+        listItem(offset + index + 1),
+      ),
+      next: "https://evil.example/more",
+    };
+  });
+
+  const result = await collect(25);
+  const pages = listCalls(calls);
+  expect(pages.map((url) => url.searchParams.get("limit"))).toEqual([
+    "20",
+    "5",
+  ]);
+  expect(pages.map((url) => url.searchParams.get("offset"))).toEqual([
+    "0",
+    "20",
+  ]);
+  expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
+  expect(result.postings).toHaveLength(25);
+  expect(result.diagnostics.message).toContain("listed=25");
+});
+
+test("두 쪽에 같은 공고가 있으면 한 번만 센다", async () => {
+  const calls = installFetch((url) => {
+    if (url.searchParams.get("offset") === "0") {
+      return {
+        data: [listItem(1), listItem(2)],
+        next: "https://evil.example/next",
+      };
+    }
+    return { data: [listItem(2), listItem(3)], next: null };
+  });
+
+  const result = await collect(30);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual([
+    "wanted:1",
+    "wanted:2",
+    "wanted:3",
+  ]);
+  const details = calls.filter((href) => href.includes("/api/v4/jobs/"));
+  expect(details).toEqual([
+    "https://www.wanted.co.kr/api/v4/jobs/1",
+    "https://www.wanted.co.kr/api/v4/jobs/2",
+    "https://www.wanted.co.kr/api/v4/jobs/3",
+  ]);
+  expect(result.diagnostics.message).toContain("listed=3");
+});
+
+test("첫 쪽이 0건이면 실패로 남기고 수집 0건과 실패가 있는 소스로 본다", async () => {
+  const calls = installFetch(() => ({
+    data: [],
+    next: "https://evil.example/next",
+  }));
+
+  const result = await collect(120);
+  expect(listCalls(calls)).toHaveLength(1);
+  expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
+  expect(result.postings).toEqual([]);
+  expect(result.errors?.join(" ")).toContain("첫 쪽이 0건");
+  expect(result.diagnostics).toMatchObject({
+    status: "failed",
+    collectedCount: 0,
+    failedCount: 1,
+  });
+  expect(result.diagnostics.message).toContain("listed=0");
+  const health = judgeCollectionHealth(
+    [{ ...result.diagnostics, importedCount: 0 }],
+    2,
+    10,
+  );
+  expect(health.failedSources).toEqual(["wanted"]);
+});
+
+test("목록은 왔지만 직무에 맞는 공고가 없으면 정상이다", async () => {
+  const calls = installFetch(() => ({
+    data: [listItem(901, "영업 매니저"), listItem(902, "영업 매니저")],
+    next: null,
+  }));
+
+  const result = await collect(20);
+  expect(calls.some((href) => href.includes("/api/v4/jobs/"))).toBe(false);
+  expect(result.postings).toEqual([]);
+  expect(result.diagnostics).toMatchObject({
+    status: "ok",
+    collectedCount: 0,
+    skippedCount: 2,
+    failedCount: 0,
+  });
+  expect(result.diagnostics.message).toContain("listed=2");
+  const health = judgeCollectionHealth(
+    [{ ...result.diagnostics, importedCount: 0 }],
+    2,
+    10,
+  );
+  expect(health.failedSources).toEqual([]);
+});
+
+test("중간 쪽이 실패하면 앞에서 읽은 공고는 남기고 그 요청은 다시 하지 않는다", async () => {
+  const calls = installFetch((url) => {
+    if (url.searchParams.get("offset") === "0") {
+      return {
+        data: [listItem(1), listItem(2)],
+        next: "https://evil.example/next",
+      };
+    }
+    return { status: 403 };
+  });
+
+  const result = await collect(40);
+  const pages = listCalls(calls);
+  expect(pages).toHaveLength(2);
+  expect(pages[1]?.searchParams.get("offset")).toBe("2");
+  expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual([
+    "wanted:1",
+    "wanted:2",
+  ]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 2,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("403");
+  expect(result.diagnostics.message).toContain("listed=2");
+});

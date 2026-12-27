@@ -16,6 +16,8 @@ import {
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 // Wanted의 개발 전체 직군이다. 백엔드와 AI Platform 후보는 후속 역할 경계에서 선별한다.
 const WANTED_DEVELOPMENT_JOB_GROUP_ID = 518;
+// limit 이 20 을 넘으면 HTTP 200 에 빈 data 를 준다. 50 이상에서 확인했다.
+const WANTED_PAGE_SIZE = 20;
 
 function isWantedActive(job: Record<string, unknown>): boolean {
   const status = norm(job.status ?? "").toLowerCase();
@@ -133,7 +135,134 @@ interface WantedCollection {
   postings: Posting[];
   /** 상세 요청이나 파싱이 실패해 판단하지 못한 공고 수. */
   failedCount: number;
+  skippedCount: number;
+  /** 목록에서 중복을 빼고 읽은 수. 직무 필터 전이다. */
+  listedCount: number;
+  /** 첫 쪽이 비었거나 첫 요청이 실패했다. 개발 직군 목록이 0건이면 API 가 달라진 것이다. */
+  listBroken: boolean;
   errors: string[];
+}
+
+interface WantedListPage {
+  items: Record<string, unknown>[];
+  hasNext: boolean;
+}
+
+interface WantedPageRead {
+  items: Record<string, unknown>[];
+  listedCount: number;
+  failedCount: number;
+  listBroken: boolean;
+  errors: string[];
+}
+
+function wantedListUrl(
+  jobGroupId: number,
+  limit: number,
+  offset: number,
+): string {
+  const params = new URLSearchParams({
+    job_group_id: String(jobGroupId),
+    country: "kr",
+    job_sort: "job.latest_order",
+    locations: "all",
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return `https://www.wanted.co.kr/api/chaos/navigation/v1/results?${params}`;
+}
+
+function wantedHasNext(body: unknown): boolean {
+  if (typeof body !== "object" || body === null) return false;
+  const links = (body as { links?: unknown }).links;
+  if (typeof links !== "object" || links === null) return false;
+  const next = (links as { next?: unknown }).next;
+  return typeof next === "string" && next.length > 0;
+}
+
+async function readWantedListPage(url: string): Promise<WantedListPage> {
+  const response = await fetch(url, {
+    headers: { "User-Agent": UA },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = (await response.json()) as { data?: unknown };
+  if (!Array.isArray(body.data)) throw new Error("data 가 배열이 아니다");
+  return {
+    items: body.data as Record<string, unknown>[],
+    hasNext: wantedHasNext(body),
+  };
+}
+
+/**
+ * 20건씩 offset 을 늘려 `wantedLimit` 건까지 읽는다.
+ * `links.next` 는 다음 쪽이 있다는 표시만 쓰고, 그 주소는 부르지 않는다.
+ */
+async function readWantedPages(
+  jobGroupId: number,
+  wantedLimit: number,
+): Promise<WantedPageRead> {
+  const items: Record<string, unknown>[] = [];
+  const seen = new Set<number>();
+  const errors: string[] = [];
+  if (wantedLimit <= 0) {
+    return { items, listedCount: 0, failedCount: 0, listBroken: false, errors };
+  }
+
+  // 겹친 공고로 한 쪽이 줄어들면 그다음 쪽을 한 번 더 읽는다.
+  const maxPages = Math.ceil(wantedLimit / WANTED_PAGE_SIZE) + 1;
+  let offset = 0;
+  for (
+    let pageNumber = 0;
+    pageNumber < maxPages && items.length < wantedLimit;
+    pageNumber++
+  ) {
+    const limit = Math.min(WANTED_PAGE_SIZE, wantedLimit - items.length);
+    let page: WantedListPage;
+    try {
+      page = await readWantedListPage(wantedListUrl(jobGroupId, limit, offset));
+    } catch (error) {
+      errors.push(`wanted navigation offset=${offset}: ${error}`);
+      return {
+        items,
+        listedCount: items.length,
+        failedCount: 1,
+        listBroken: pageNumber === 0,
+        errors,
+      };
+    }
+    if (page.items.length === 0) {
+      if (pageNumber === 0) {
+        errors.push("wanted list: 첫 쪽이 0건이다");
+        return {
+          items,
+          listedCount: 0,
+          failedCount: 1,
+          listBroken: true,
+          errors,
+        };
+      }
+      break;
+    }
+    for (const item of page.items) {
+      if (items.length >= wantedLimit) break;
+      const id = item.id;
+      if (typeof id === "number") {
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      items.push(item);
+    }
+    if (!page.hasNext) break;
+    offset += page.items.length;
+  }
+  return {
+    items,
+    listedCount: items.length,
+    failedCount: 0,
+    listBroken: false,
+    errors,
+  };
 }
 
 async function fetchWanted(
@@ -142,37 +271,26 @@ async function fetchWanted(
   targetRoleOnly = true,
   includeDetail = true,
 ): Promise<WantedCollection> {
-  const params = new URLSearchParams({
-    job_group_id: String(jobGroupId),
-    country: "kr",
-    job_sort: "job.latest_order",
-    locations: "all",
-    limit: String(limit),
-  });
-  const r = await fetch(
-    `https://www.wanted.co.kr/api/chaos/navigation/v1/results?${params}`,
-    {
-      headers: { "User-Agent": UA },
-      signal: AbortSignal.timeout(20_000),
-    },
-  );
-  if (!r.ok) throw new Error(`wanted navigation: HTTP ${r.status}`);
-  const data = (await r.json()) as { data?: unknown[] };
-
+  const read = await readWantedPages(jobGroupId, limit);
   const out: Posting[] = [];
-  const errors: string[] = [];
-  let failedCount = 0;
-  for (const rawItem of data.data ?? []) {
-    const item = rawItem as Record<string, unknown>;
+  const errors = [...read.errors];
+  let failedCount = read.failedCount;
+  let skippedCount = 0;
+  for (const item of read.items) {
     const companyObj = (item.company ?? {}) as Record<string, unknown>;
     const catTagObj = (item.category_tag ?? {}) as Record<string, unknown>;
     const company = norm(companyObj.name);
     const title = norm(item.position);
     const categoryText = norm(catTagObj.text);
     const text = `${company} ${title} ${categoryText}`;
-    if (targetRoleOnly && isNonTargetTitle(`${title} ${categoryText}`))
+    if (targetRoleOnly && isNonTargetTitle(`${title} ${categoryText}`)) {
+      skippedCount++;
       continue;
-    if (targetRoleOnly && !isTargetRole(text)) continue;
+    }
+    if (targetRoleOnly && !isTargetRole(text)) {
+      skippedCount++;
+      continue;
+    }
     const pid = item.id as number;
     let detail: Record<string, unknown> = {};
     if (includeDetail && pid) {
@@ -189,8 +307,10 @@ async function fetchWanted(
     if (
       includeDetail &&
       (Object.keys(detail).length === 0 || !isWantedActive(detail))
-    )
+    ) {
+      skippedCount++;
       continue;
+    }
 
     const addressObj = (item.address ?? {}) as Record<string, unknown>;
     const posting = postingFromWantedDetail(
@@ -206,8 +326,16 @@ async function fetchWanted(
       },
     );
     if (posting) out.push(posting);
+    else skippedCount++;
   }
-  return { postings: out, failedCount, errors };
+  return {
+    postings: out,
+    failedCount,
+    skippedCount,
+    listedCount: read.listedCount,
+    listBroken: read.listBroken,
+    errors,
+  };
 }
 
 export const wantedAdapter: SourceAdapter = {
@@ -217,7 +345,14 @@ export const wantedAdapter: SourceAdapter = {
     targetRoleOnly,
     wantedLimit,
   }): Promise<AdapterCollectionResult> {
-    const { postings, failedCount, errors } = await fetchWanted(
+    const {
+      postings,
+      failedCount,
+      skippedCount,
+      listedCount,
+      listBroken,
+      errors,
+    } = await fetchWanted(
       WANTED_DEVELOPMENT_JOB_GROUP_ID,
       wantedLimit,
       targetRoleOnly,
@@ -227,12 +362,12 @@ export const wantedAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "wanted",
-        status: failedCount > 0 ? "partial" : "ok",
+        status: listBroken ? "failed" : failedCount > 0 ? "partial" : "ok",
         collectedCount: postings.length,
-        skippedCount: 0,
+        skippedCount,
         failedCount,
         discoveryModes: ["broad"],
-        message: `wanted diagnostics: broad=${postings.length}, failed=${failedCount}`,
+        message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}`,
       },
       errors,
     };
