@@ -38,10 +38,19 @@ test("feedback 이 이름을 적은 도구는 모두 선언에 있고, 두 스�
   expect(read("github")).toContain("`feedback` 스킬");
 });
 
-test("맡길 일의 예시가 부르는 스킬 커맨드는 이 플러그인의 스킬이다", () => {
-  const commands = manifest.use_cases.flatMap(
-    ({ prompt }) => prompt.match(/^\/([a-z0-9-]+)(?:\s|$)/)?.[1] ?? [],
+test("feedback 은 저장소에 쓸 수 없는 계정에 앱 설치 대신 관리자에게 알리라고 하고, 다시 제안하지 않게 한다", () => {
+  const line = feedback
+    .split("\n")
+    .find((item) => item.includes("`GITHUB_REPO_NOT_ACCESSIBLE`"));
+  expect(line).toContain("`GITHUB_PERMISSION_MISSING`");
+  expect(line).toContain("관리자에게 직접 알려 달라고");
+  expect(line).toContain("다시 제안하지 않는다");
+});
+
+test("맡길 일의 예시는 기본 비서에 스킬이 없어도 거절되지 않게 스킬 커맨드 없이 쓴다", () => {
+  expect(manifest.use_cases.find(({ id }) => id === "feedback")?.prompt).toBe(
+    "비서를 쓰다가 방금 불편했던 점을 이슈로 올려 줘",
   );
-  expect(commands).toEqual(["feedback"]);
-  expect(names).toContain(commands[0]!);
+  for (const { prompt } of manifest.use_cases)
+    expect(prompt.startsWith("/")).toBe(false);
 });

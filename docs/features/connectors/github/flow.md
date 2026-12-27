@@ -77,7 +77,7 @@ flowchart TD
   create[create_github_issue 로 등록한다]:::plugin
   title{같은 제목의 열린 이슈가 있는가}:::rule
   answer[제목과 링크를 알린다]:::hermes
-  fail[오류 코드의 안내를 하고 올렸다고 말하지 않는다]:::hermes
+  fail[올렸다고 말하지 않는다. 저장소에 쓸 수 없는 계정이면 관리자에게 직접 알리라고 하고 다시 제안하지 않는다. 그 밖은 오류 코드의 안내를 한다]:::hermes
 
   blocked -- 그렇다 --> offer --> yes
   yes -- 아니오 --> none

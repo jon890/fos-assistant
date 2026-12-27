@@ -242,6 +242,6 @@
     {"id": "create-issue", "title": "이슈 등록하기", "prompt": "GitHub 저장소에 이슈를 등록해 줘. 저장소와 제목, 내용은 내가 말할게", "description": "브라우저 없이 이슈를 등록하고 링크를 알려 줘요", "category": "other", "icon": "pen-line", "steps": ["저장소와 내용 정하기", "같은 제목의 이슈 확인", "등록하고 링크 알리기"]},
     {"id": "find-issues", "title": "이슈 찾아 요약하기", "prompt": "GitHub 저장소의 열린 이슈를 찾아서 요약해 줘", "description": "저장소의 이슈를 찾아 번호와 제목, 링크로 정리해요", "category": "other", "icon": "file-text", "steps": ["저장소 정하기", "이슈 찾기", "번호와 링크로 요약"]},
     {"id": "review-pull-request", "title": "PR 리뷰하기", "prompt": "GitHub PR 을 읽고 바뀐 내용을 요약한 뒤 리뷰 댓글을 달아 줘. 저장소와 PR 번호는 내가 말할게", "description": "PR 의 바뀐 파일을 읽어 요약하고 댓글 종류의 리뷰를 올려요", "category": "other", "icon": "reply", "steps": ["PR 정보와 바뀐 파일 읽기", "변경 요약", "총평과 줄 댓글로 리뷰 올리기"]},
-    {"id": "feedback", "title": "비서의 불편한 점 알리기", "prompt": "/feedback 이 대화에서 방금 불편했던 점을 이슈로 올려 줘", "description": "이 대화에서 겪은 불편을 정리해 개발 저장소에 바로 올려요", "category": "other", "icon": "pen-line", "steps": ["겪은 일 모으기", "같은 이슈 찾기", "올리고 링크 알리기"]}
+    {"id": "feedback", "title": "비서의 불편한 점 알리기", "prompt": "비서를 쓰다가 방금 불편했던 점을 이슈로 올려 줘", "description": "이 대화에서 겪은 불편을 정리해 개발 저장소에 바로 올려요", "category": "other", "icon": "pen-line", "steps": ["겪은 일 모으기", "같은 이슈 찾기", "올리고 링크 알리기"]}
   ]
 }
