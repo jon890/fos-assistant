@@ -4,6 +4,8 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -34,6 +36,8 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     private static final int LIMIT = 1024;
     private final ExecutionQuestions questions;
     private final LaterUserMessages messages;
+    private final DelegatedAsks asks;
+    private final TakeoverJudge takeovers;
     private final Clock clock;
     private final Map<Tab, Blocked> screens = new LinkedHashMap<>() {
         @Override
@@ -56,11 +60,12 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     /**
      * @param page 주소의 해시. 원문은 남기지 않는다
      * @param since 이 대화에서 이 화면을 처음 막은 시각. 되풀이해 막아도 그대로라, 그 사이 사용자가 보낸 글을 놓치지 않는다
+     * @param subtaskId 막힌 하위 작업. 하위 작업이 아닌 실행이면 null 이다
      * @param released 막은 뒤 다른 조작이 성공했거나 새 질문으로 연 차례가 읽었는가. 막힌 화면으로 보지 않되, 같은 단추를 또 막으면 처음 막은 시각을 이어 쓰게 남긴다
      */
-    private record Blocked(String page, Ask ask, Instant since, boolean released) {
+    private record Blocked(String page, Ask ask, Instant since, Long subtaskId, boolean released) {
         private Blocked release() {
-            return new Blocked(page, ask, since, true);
+            return new Blocked(page, ask, since, subtaskId, true);
         }
     }
 
@@ -80,11 +85,11 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
 
 
     public void block(McpCaller caller, ScreenRead screen) {
-        Blocked blocked = new Blocked(page(screen), ask(caller), clock.instant(), false);
         Long subtaskId = caller.originExecution().subtaskId();
+        Blocked blocked = new Blocked(page(screen), ask(caller), clock.instant(), subtaskId, false);
         synchronized (screens) {
             screens.merge(tab(caller, screen.tabId()), blocked, (before, now) -> before.page().equals(now.page())
-                && Objects.equals(before.ask().conversationId(), now.ask().conversationId()) ? new Blocked(now.page(), now.ask(), before.since(), false) : now);
+                && Objects.equals(before.ask().conversationId(), now.ask().conversationId()) ? new Blocked(now.page(), now.ask(), before.since(), now.subtaskId(), false) : now);
             if (subtaskId != null) {
                 subtasks.put(subtaskId, caller.user().id());
             }
@@ -102,14 +107,18 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     }
 
 
-    /** 막은 뒤 그 대화에 사용자가 보낸 글이 있는가. 글의 뜻은 보지 않는다. */
-    public boolean userSpokeSince(McpCaller caller, ScreenRead screen) {
+    /** 막은 뒤 사용자가 그 대화에 글을 보냈거나, 막힌 일의 질문 카드에서 직접 하겠다고 골랐는가. 글의 뜻은 보지 않고, 고른 답의 뜻은 판단 모델이 정한다. */
+    public boolean userSpokeSince(McpCaller caller, String tabId) {
         Blocked blocked;
         synchronized (screens) {
-            blocked = screens.get(tab(caller, screen.tabId()));
+            blocked = screens.get(tab(caller, tabId));
         }
-        return blocked != null && blocked.ask().conversationId() != null
-            && messages.sentAfter(caller.user().id(), blocked.ask().conversationId(), blocked.since());
+        if (blocked == null || blocked.ask().conversationId() == null) {
+            return false;
+        }
+        Long userId = caller.user().id();
+        return messages.sentAfter(userId, blocked.ask().conversationId(), blocked.since())
+            || blocked.subtaskId() != null && takeovers.takesOver(caller, asks.answeredSince(userId, blocked.subtaskId(), blocked.since()));
     }
 
 

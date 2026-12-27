@@ -1,5 +1,8 @@
 package com.bifos.assistant.mcp;
 
+import java.util.stream.Stream;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.Map;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -3107,7 +3110,7 @@ class McpBrowserTabToolsTest {
         say("합계만 알려 줘");
         blockPurchase();
 
-        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "사용자가 보낸 글이 없어", "사용자에게 먼저 묻는다");
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어", "사용자에게 먼저 묻는다");
 
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
@@ -3119,7 +3122,7 @@ class McpBrowserTabToolsTest {
         productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
         assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
 
-        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "사용자가 보낸 글이 없어");
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어");
     }
 
 
@@ -3151,6 +3154,77 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
 
         assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("handed_off");
+    }
+
+
+    @ParameterizedTest(name = "고른 답={0}")
+    @CsvSource({"내가 직접 할게,true", "여기서 마치기,false", "그만둘게,false"})
+    @DisplayName("구매 단추를 막힌 일의 질문 카드에서 사용자가 직접 하겠다고 골랐을 때만 대화에 글이 없어도 화면을 넘기고, 마치거나 그만두겠다는 답이면 거절한다")
+    void handsWhenPersonPickedTakeoverOnCard(String picked, boolean handed) throws Exception {
+        var worker = blockInSubtask();
+        answerCard(worker.id(), picked, Instant.now().plusMillis(5), Instant.now().plusMillis(10));
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains(handed ? "handed_off" : "직접 하겠다고 한 말이 없어");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막기 전에 답한 질문 카드와 다른 일의 질문 카드에서 직접 하겠다고 한 답은 세지 않는다")
+    void ignoresCardAnswerBeforeBlockOrOfOtherWork() throws Exception {
+        var worker = blockInSubtask();
+        answerCard(worker.id(), "내가 직접 할게", Instant.now().minus(Duration.ofMinutes(5)), Instant.now().minus(Duration.ofMinutes(4)));
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("직접 하겠다고 한 말이 없어");
+
+        var other = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+        answerCard(other.id(), "내가 직접 할게", Instant.now().plusMillis(5), Instant.now().plusMillis(10));
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("직접 하겠다고 한 말이 없어");
+        assertThat(takeoversAsked).as("셀 답이 없으면 판단 모델을 부르지 않는다").hasValue(0);
+    }
+
+
+    private final AtomicInteger takeoversAsked = new AtomicInteger();
+
+
+    /** 맡은 일의 실행이 구매 단추를 누르려다 막힌 상태를 만든다. */
+    private AgentExecution blockInSubtask() throws Exception {
+        startPurchasePlan();
+        judgeRuns.answer(run -> {
+            if (TakeoverJudge.INSTRUCTIONS.equals(run.instructions())) {
+                takeoversAsked.incrementAndGet();
+                return "{\"takes_over\": " + run.input().contains("\"picked\":[\"내가 직접 할게\"]") + "}";
+            }
+            return MoneyActionJudge.INSTRUCTIONS.equals(run.instructions()) ? "{\"reason\": \"\", \"verdict\": \"may_charge\"}" : NOT_LOGIN;
+        });
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        return owners.resolve(PROFILE, root, root);
+    }
+
+
+    private void answerCard(Long executionId, String picked, Instant askedAt, Instant answeredAt) {
+        var options = Stream.of("내가 직접 할게", "여기서 마치기").map(label -> new AskContent.Option(label, null, null, false)).toList();
+        var card = AskContent.of(List.of(new AskContent.Question(null, "주문서를 열지 못했어요. 어떻게 할까요?", null, false, options, null)))
+            .answered(List.of(List.of(picked)));
+        jdbc.update("UPDATE agent_execution SET ask_text = ?, asked_at = ?, ask_answered_at = ? WHERE id = ?", json.writeValueAsString(card),
+            Timestamp.from(askedAt), Timestamp.from(answeredAt), executionId);
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 화면에서 사람만 누르는 단추를 만나 서버가 스스로 멈춰도 화면을 넘기지 않고, 앞 단계도 하지 않는다")
+    void refusesServerStopOnBlockedPurchase() throws Exception {
+        blockPurchase();
+        cdp.pageRead = page("https://shop.example.com/product?secret=1", """
+            {"ref":"e2","kind":"button","label":"장바구니","effect":"cart:test"},
+            {"ref":"e3","kind":"button","label":"바로구매","human_only":true,"reason":"submit","effect":"locked"}""");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", act("e3", "click", null)))).contains("purchase_handoff_refused");
+
+        assertThat(service.acts).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
 
 
@@ -3213,7 +3287,7 @@ class McpBrowserTabToolsTest {
         var other = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, conversation.agentId(), Instant.now()));
         messages.saveAndFlush(ChatMessage.fromUser(other.id(), dad.id(), "그 화면은 내가 할게", Instant.now()));
 
-        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "사용자가 보낸 글이 없어");
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어");
     }
 
 

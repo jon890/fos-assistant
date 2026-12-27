@@ -222,9 +222,9 @@ public class MoneyPressGate {
     }
 
 
-    /** 마지막 단추를 누르지 않고 사람에게 넘기려는 조작이 구매 단추를 막은 화면 그대로면 거절한다. 넘기기 도구와 같은 조건이라, 막은 뒤 사용자가 글을 보냈으면 넘긴다. */
+    /** 사람이 누를 단추 앞에서 멈춰 넘기는 조작이 구매 단추를 막은 화면 그대로면 거절한다. 넘기기 도구와 같은 조건이라, 막은 뒤 사용자가 직접 하겠다고 했으면 넘긴다. */
     public MoneyPressChecked checkHandoff(McpCaller caller, ScreenRead screen) {
-        if (!blockedPage(caller, screen) || userSpokeSinceBlock(caller, screen)) {
+        if (!blockedPage(caller, screen) || userSpokeSinceBlock(caller, screen.tabId())) {
             return MoneyPressChecked.press(screen);
         }
         toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_press:blocked_handoff");
@@ -232,9 +232,9 @@ public class MoneyPressGate {
     }
 
 
-    /** 구매 단추를 막은 뒤 사용자가 그 대화에 글을 보냈는가. 사용자가 넘기라고 했다는 까닭은 이때만 받는다. */
-    public boolean userSpokeSinceBlock(McpCaller caller, ScreenRead screen) {
-        return blockedScreens.userSpokeSince(caller, screen);
+    /** 구매 단추를 막은 뒤 사용자가 그 대화에 글을 보냈거나 질문 카드에서 직접 하겠다고 골랐는가. 사용자가 넘기라고 했다는 까닭은 이때만 받는다. */
+    public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
+        return blockedScreens.userSpokeSince(caller, tabId);
     }
 
 

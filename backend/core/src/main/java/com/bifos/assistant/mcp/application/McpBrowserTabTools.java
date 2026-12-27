@@ -321,9 +321,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
-                boolean blocked = moneyGate.blockedPage(caller, screen);
                 return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
-                    : new ScreenTarget(tab, null, null, blocked, blocked && moneyGate.userSpokeSinceBlock(caller, screen));
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
@@ -710,13 +709,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return actPlan.purchaseResult(requests, caller, tabId, unsettled.get());
                 }
             }
-            // 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
-            if (handoff && !read.paymentScreen()) {
-                var kept = moneyGate.checkHandoff(caller, screen);
-                if (kept.refusal() != null) {
-                    return kept.refusal();
-                }
-            }
             if (addressOnly && !read.paymentScreen()) {
                 var unopened = clicks.purchaseRefusal(caller, screen, steps.getFirst().ref(), this);
                 if (unopened.isPresent()) {
@@ -775,7 +767,15 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
+            var request = McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet);
+            // 비서가 넘기려 했든 서버가 사람 몫의 단추에서 멈추든 같다. 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
+            if (request.stopLabel() != null && !read.paymentScreen()) {
+                var kept = moneyGate.checkHandoff(caller, checked.screen());
+                if (kept.refusal() != null) {
+                    return kept.refusal();
+                }
+            }
+            return actPlan.execute(acts, requests, caller, request, actLog, view,
                 cover -> purchase.shown(caller, cover), () -> screenActed(caller, tabId));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
@@ -792,6 +792,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             return actUnavailable();
         }
+    }
+
+
+    /** 구매 단추를 막은 화면을 사용자가 직접 하겠다고 했는가. 넘기는 까닭이 그것일 때만 묻는다. */
+    public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
+        return moneyGate.userSpokeSinceBlock(caller, tabId);
     }
 
 

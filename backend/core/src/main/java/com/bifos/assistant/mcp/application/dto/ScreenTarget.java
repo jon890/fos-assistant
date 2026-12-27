@@ -9,9 +9,8 @@ import java.util.Map;
  * @param refusal 넘기지 않는 까닭. 넘기거나 {@code stopped} 가 있으면 null
  * @param stopped 넘기기 전에 이미 멈춘 도구 결과. 있으면 그대로 비서에게 준다. 없으면 null
  * @param purchaseBlocked 이 화면의 구매 단추를 확인하다 막았는가. 진행할 수 없다는 까닭으로는 넘기지 않는다
- * @param userSpoke 구매 단추를 막은 뒤 사용자가 그 대화에 글을 보냈는가. 막은 화면이 아니면 거짓이다. 막은 화면을 사용자가 넘기라고 했다는 까닭으로는 참일 때만 넘긴다
  */
-public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped, boolean purchaseBlocked, boolean userSpoke) {
+public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped, boolean purchaseBlocked) {
 
     public ScreenTarget(String tab, Refusal refusal) {
         this(tab, refusal, null);
@@ -19,7 +18,7 @@ public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stop
 
 
     public ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped) {
-        this(tab, refusal, stopped, false, false);
+        this(tab, refusal, stopped, false);
     }
 
 
