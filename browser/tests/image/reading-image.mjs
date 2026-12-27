@@ -100,6 +100,9 @@ try {
   assert.equal(read.code, undefined);
   assert.equal(read.result.tabId, target.id);
   assert.ok(expected.text.includes("probe-private-screen"));
+  // 읽기 번호는 서비스가 읽은 뒤에 붙인다
+  assert.match(read.result.page.text_id, /^[0-9a-f]{8}$/);
+  delete read.result.page.text_id;
   assert.ok(
     Buffer.from(JSON.stringify(expected)).equals(
       Buffer.from(JSON.stringify(read.result.page)),
