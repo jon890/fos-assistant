@@ -105,10 +105,15 @@ handler 사이에서는 지금처럼 `McpRpc.invalidParams` 의 `-32602` 모양�
 | --- | --- |
 | `code` | 늘 `invalid_params`. fos-ctx 실행 기록이 이 값을 오류 종류로 보낸다 |
 | `reason` | 영문 거절 사유 코드. 따로 정하지 않은 거절은 `invalid_arguments`, 결과물 쓰기는 `bad_path` 같은 종류, 기억 검색의 순위가 바뀐 커서는 `search_restart` |
-| `message` | 무엇이 틀렸는지 한 줄 |
+| `message` | 기본 오류 안내. 공통 인자 검사에서 오류 위치와 까닭을 찾으면 한 줄을 덧붙인다 |
 | `next` | "다음 방법: …" 이나 "사용자에게 바로 알린다." 끝 줄([도구 실패 스펙](../../agent/tool-fallback/spec.md)의 REQ3) |
 
 Hermes 는 이 결과를 `{"error": "<글>"}` 로 바꿔 모델에 주고, 같은 서버 연결의 연속 실패 횟수에 도구 반환 오류로 센다([도구 hook 계약](../../../../hermes/docs/contract/tool-hooks.md)).
+
+예를 들어 첫 단계에 선언하지 않은 `known` 칸을 보내면 `steps[0]`에 없는 칸이라고 안내한다.
+입력값은 안내에 넣지 않는다. 모르는 이름이 아래 서버 로그와 같은 표시 기준을 벗어나면 "이름을 알 수 없는 칸"으로 안내한다.
+필수 칸에 `null`을 보내면 값을 채우고, 생략할 수 있으나 `null`을 받지 않는 칸이면 그 칸을 빼도록 안내한다.
+기본값이 있는 칸은 생략하면 기본값을 쓰며, 그 칸에 `null`을 보내도 칸을 빼도록 안내한다.
 
 **거절마다 서버 로그에 WARN 한 줄을 남긴다.** 칸은 `tool_name`, `argument_keys`(받은 인자의 키 이름을 쉼표로 이은 것), `reject_reason` 이고, 실행 번호 `execution_id` 와 도구 호출 번호 `tool_call_id` 는 MDC 칸으로 붙는다.
 인자 값, 대화 본문, 사용자 번호, 대화 번호는 남기지 않는다. 키 이름은 `[A-Za-z_][A-Za-z0-9_]` 64자까지만 그대로 두고 나머지는 `?` 로, 20개를 넘는 키는 `+N` 으로 센다. 모델이 지어낸 키에 자유 글을 넣어도 로그로 가지 않는다.
@@ -250,7 +255,7 @@ Memory 제목 검색과 본문 읽기, 기억과 개인 지식 문서 남기기�
 | `follow_up_propose`, `follow_up_list`, `follow_up_done` | [`docs/features/proactive/attention/flow.md`](../../proactive/attention/flow.md) 의 "제안 도구" 와 [서비스 개념 설계](../../agent/service-concepts/design.md) 의 "PR3 할 일과 기억 도구". 사용자가 직접 시킨 할 일만 바로 만들고 끝낸다. 대화가 바깥 글을 읽었으면 바로 하지 않는다. 그때 사람 메시지 실행의 끝내기는 사용자가 이번 메시지에서 직접 한 말(`user_said`)이 확인되면 바로 끝내고, 아니면 할 일을 바꾸지 않고 확인 카드를 만든다(`confirm`). 기본 대화는 지금과 바로 앞 session 에서, 그 밖의 대화는 대화 전체에서 본다([확인 카드 설계](../../proactive/follow-up-confirm-card/design.md) 의 "실행 나누기") |
 | `work_tree_list`, `work_tree_read` | [작업 트리 설계](../../agent/work-tree/design.md) 의 "조회 도구(PR1)". 요청자의 작업 보드(대기, 진행 중, 완료)를 찾고 작업 하나의 단계와 결과 한 줄, 링크 글을 읽는다. 실행 트리의 루트에서 부른 호출만 받는다. 결과는 바깥 글로 감싸고 출처 판정과 할 일 바로 만들기 판정의 내부 도구가 아니다 |
 | `conversation_search`, `conversation_read` | [지난 대화 찾기 설계](../../chat/conversation-search/design.md) 의 "인터페이스와 데이터". 요청자 자신의 지난 메시지를 찾고 그 앞뒤를 읽는다. 사용자가 시작한 turn 과 사용자가 등록한 예약 작업의 루트에서 부른 호출만 받고, 맡긴 일의 결과를 전하는 turn 과 살펴보기 트리를 비롯한 나머지는 거절한다. 남의 것, 없는 것, 지운 것은 응답이 같다. 결과는 바깥 글로 감싸고 출처 판정의 내부 도구가 아니다. 검색어와 찾은 글은 실행 기록과 로그에 남기지 않는다 |
-| `account_list`, `account_save`, `account_card` | [저장한 계좌 설계](../../memory/account-numbers/design.md) 의 "비서 도구". 번호를 받거나 돌려주는 칸이 없고, 서버가 사용자가 이번 메시지에 직접 쓴 글에서 번호를 꺼낸다. 번호 바꾸기와 지우기, 말만 한 번호는 카드만 띄운다. 아직 비서에게 주지 않는다(`McpToolRule.OFF`) |
+| `account_list`, `account_save`, `account_card` | [저장한 계좌 설계](../../memory/account-numbers/design.md) 의 "비서 도구". 번호를 받거나 돌려주는 칸이 없고, 서버가 사용자가 이번 메시지에 직접 쓴 글에서 번호를 꺼낸다. 번호 바꾸기와 지우기, 말만 한 번호는 카드만 띄운다. `account_save` 와 `account_card` 는 사람이 직접 쓴 메시지에 답하는 루트 실행만, `account_list` 는 그 대화가 맡긴 하위 작업까지 받는다. 사람이 시작하지 않은 일에서 이어진 실행은 셋 다 받지 않는다 |
 | `memory_forget` | [`docs/features/memory/memory/flow.md`](../../memory/memory/flow.md) 의 "대화에서 기억 지우기". 사람이 직접 지우라고 한 turn 에서만 승인 카드 없이 지운다. 결과에 기억의 글이 없다 |
 | `content_draft_write`, `content_draft_read` | [원고 저장 계약](../../chat/content-draft/flow.md#mcp와-배치) |
 | `content_draft_preview`, `content_draft_save` | [원고 MCP 도구와 화면 연결](../../chat/content-draft/flow.md#mcp-도구와-화면-연결) |

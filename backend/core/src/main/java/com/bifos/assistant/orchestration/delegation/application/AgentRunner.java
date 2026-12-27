@@ -172,7 +172,7 @@ public class AgentRunner {
         InstructionScope scope = scopeOf(rootExecutionId, proactiveTree || memoryReadOnly || promotedTree);
         // 브리핑이 맡긴 실행도 브리핑처럼 연결하지 않은 사이트가 든 목록을 받지 않는다
         context = check.map(ProactiveCheck::trigger).filter(CheckTrigger.BRIEFING::equals).isPresent()
-            ? contextAssembler.withResponseInstructions(context, user, scope, false, null, false)
+            ? contextAssembler.withResponseInstructions(context, user, scope, false, false, null, false)
             : contextAssembler.withResponseInstructions(context, user, scope);
         // 바깥 서비스를 보기만 하는 실행이 맡긴 일도 보기만 한다. 사용자가 단추로 연 살펴보기는 그 실행 줄의 값이 거짓이라 받지 않는다
         boolean viewOnly = unattended || known.viewOnly() || origins.viewOnly(parentExecutionId);

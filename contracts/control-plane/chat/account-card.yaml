@@ -33,7 +33,7 @@ paths:
       tags:
       - chat
       operationId: confirmAccountCard
-      description: 카드의 동작을 한 번만 한다. 본문은 ENTER_NUMBER 만 받는다. 다른 사용자나 다른 대화의 카드와 없는 카드는 CONNECTOR_ACTION_NOT_FOUND, 이미 답했거나 만료했거나 답을 받지 않는 카드는 CONNECTOR_ACTION_NOT_PENDING 이다. 카드를 띄운 뒤 계좌가 바뀌었거나 없어졌으면 아무것도 바꾸지 않고 state 가 CHANGED 인 카드를 준다. 저장이 거절하면 그 SAVED_ACCOUNT 오류나 VALIDATION_FAILED 이고 다시 누를 수 있다
+      description: 카드의 동작을 한 번만 한다. 본문은 ENTER_NUMBER 와 ASK_SAVE 만 받고, ASK_SAVE 는 본문이 없으면 카드에 보인 이름표로 저장한다. 다른 사용자나 다른 대화의 카드와 없는 카드는 CONNECTOR_ACTION_NOT_FOUND, 이미 답했거나 만료했거나 답을 받지 않는 카드는 CONNECTOR_ACTION_NOT_PENDING 이다. 카드를 띄운 뒤 계좌가 바뀌었거나 없어졌으면 아무것도 바꾸지 않고 state 가 CHANGED 인 카드를 준다. 저장이 거절하면 그 SAVED_ACCOUNT 오류나 VALIDATION_FAILED 이고 다시 누를 수 있다
       parameters:
       - name: conversationId
         in: path
@@ -215,8 +215,7 @@ components:
           description: 카드를 아래에 그릴 답의 실행
     AccountCardConfirmRequest:
       type: object
-      required: [number]
-      description: ENTER_NUMBER 의 답이다. number 가 꼭 있고, 새 계좌일 때만 이름표를 함께 받는다. 주지 않은 이름표는 카드에 보인 값을 쓴다. 이름표의 규칙은 저장한 계좌를 더할 때와 같다
+      description: ENTER_NUMBER 와 ASK_SAVE 의 답이다. ENTER_NUMBER 는 number 가 꼭 있고 새 계좌일 때만 이름표를 함께 받는다. ASK_SAVE 는 고친 이름표만 받고 number 가 있으면 VALIDATION_FAILED 다. 주지 않은 이름표는 카드에 보인 값을 쓴다. 이름표의 규칙은 저장한 계좌를 더할 때와 같다
       properties:
         owner:
           $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountOwner'
@@ -231,4 +230,4 @@ components:
           description: 별명. 20자까지
         number:
           type: string
-          description: 계좌번호. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다
+          description: 계좌번호. ENTER_NUMBER 만 받는다. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다

@@ -26,11 +26,7 @@ export const SERVICE_HEAP_MB = 112;
 const NODE_FLAGS = ["--v8-pool-size=1"];
 
 /** 브라우저 서비스의 실행 명령이다. 열쇠는 인자와 환경 변수에 넣지 않고 fd 3 의 파이프로 넘긴다. */
-export function serviceCommand(
-  profile: string,
-  port: number,
-  allowed: string,
-): string[] {
+export function serviceCommand(port: number, allowed: string): string[] {
   return [
     process.execPath,
     ...NODE_FLAGS,
@@ -42,8 +38,6 @@ export function serviceCommand(
     String(port + 1),
     "--allow",
     allowed,
-    "--profile",
-    profile,
   ];
 }
 

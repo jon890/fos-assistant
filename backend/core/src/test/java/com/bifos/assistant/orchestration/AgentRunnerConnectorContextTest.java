@@ -136,8 +136,9 @@ class AgentRunnerConnectorContextTest {
         ReflectionTestUtils.setField(contextAssembler, "profileInstructions", UserProfileInstructions.none());
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
-        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any())).thenCallRealMethod();
-        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any(), anyBoolean())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), anyBoolean()))
+            .thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
@@ -258,10 +259,10 @@ class AgentRunnerConnectorContextTest {
         when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)), Optional.of(check(CheckTrigger.BRIEFING)));
 
         runTreeChild();
-        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any(), eq(true));
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), eq(true));
         runTreeChild();
 
-        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any(), eq(false));
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), eq(false));
     }
 
 

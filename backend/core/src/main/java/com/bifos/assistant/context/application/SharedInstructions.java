@@ -51,17 +51,18 @@ public class SharedInstructions {
      * @param personStartedAnswer 사람이 시작한 일의 대화 답이나 결과 답인가
      */
     public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer) {
-        return compose(groupId, scope, personStartedAnswer, null);
+        return compose(groupId, scope, personStartedAnswer, personStartedAnswer, null);
     }
 
 
     /**
      * 실행의 다른 글과 같은 한 벌로 만든 공통 지침 글이다.
      *
+     * @param accountGuide 기억 절에 계좌를 저장하고 찾는 문장을 넣는가. 사용자의 글 없이 맡긴 일의 결과를 전하는 답이면 거짓이다
      * @param chosen 이 실행이 이미 고른 한 벌. null 이면 지금 판이다
      */
-    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer, InstructionSet chosen) {
-        return compose(groupId, scope, personStartedAnswer, chosen, true);
+    public ComposedInstructions compose(Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen) {
+        return compose(groupId, scope, personStartedAnswer, accountGuide, chosen, true);
     }
 
 
@@ -71,10 +72,10 @@ public class SharedInstructions {
      * @param listPlaybooks 「작업 지식」 절 끝에 사이트 목록을 붙이는가. 사용자가 연결하지 않은 사이트도 드는 목록이라, 연결한 서비스만 말해야 하는 아침 브리핑은 거짓이다
      */
     public ComposedInstructions compose(
-        Long groupId, InstructionScope scope, boolean personStartedAnswer, InstructionSet chosen, boolean listPlaybooks) {
+        Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen, boolean listPlaybooks) {
         Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
-        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, set, listPlaybooks), set);
+        return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
     }
 
 
@@ -84,16 +85,17 @@ public class SharedInstructions {
      * @param rows 설정 종류에서 줄 값으로의 표. 고친 절의 줄만 있다
      */
     String compose(Long groupId, Map<String, String> rows, InstructionScope scope) {
-        return compose(groupId, rows, scope, InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope), instructionSets.current(), true);
+        boolean personStartedAnswer = InstructionSections.of(InstructionSectionKey.NEXT_STEP_HABIT).appliesTo(scope);
+        return compose(groupId, rows, scope, personStartedAnswer, personStartedAnswer, instructionSets.current(), true);
     }
 
 
-    private String compose(
-        Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, InstructionSet set, boolean listPlaybooks) {
+    private String compose(Long groupId, Map<String, String> rows, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide,
+        InstructionSet set, boolean listPlaybooks) {
         List<String> parts = new ArrayList<>();
         for (InstructionSections.Section section : InstructionSections.all()) {
             if (PERSON_STARTED.contains(section.key()) ? personStartedAnswer : section.appliesTo(scope)) {
-                String body = section.stored()
+                String body = section.key() == InstructionSectionKey.MEMORY ? memoryBody(set, personStartedAnswer && accountGuide && scope.conversation()) : section.stored()
                     ? set.body(section.declaration())
                     : currentBody(groupId, section, rows.get(section.key().settingKey()));
                 if (section.key() == InstructionSectionKey.TASK_KNOWLEDGE) {
@@ -109,6 +111,13 @@ public class SharedInstructions {
             }
         }
         return String.join(ContextBudgetWriter.SEPARATOR, parts);
+    }
+
+
+    /** 계좌 도구를 말하는 문장은 그 도구가 받는 실행에만 넣는다. 맡긴 실행, 예약 실행, 맡긴 일의 결과를 전하는 답은 쓰지 못할 도구를 가리키는 글을 받지 않는다. */
+    private static String memoryBody(InstructionSet set, boolean accountGuide) {
+        String common = set.part(InstructionCatalog.MEMORY, "common");
+        return accountGuide ? common + "\n" + set.part(InstructionCatalog.MEMORY, "account") : common;
     }
 
 

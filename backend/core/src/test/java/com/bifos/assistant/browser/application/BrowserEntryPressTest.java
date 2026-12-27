@@ -24,7 +24,6 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Rules;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -79,7 +78,7 @@ class BrowserEntryPressTest {
     void setUp() {
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-12T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        RunningBrowser running = new RunningBrowser(browser, URI.create("http://192.0.2.10:9222"));
+        RunningBrowser running = new RunningBrowser(browser);
         when(tabs.running(browser(OWNER))).thenReturn(Optional.of(running));
         when(tabs.acting(browser(OWNER), running)).thenReturn(running.target().of(77L));
         when(tabs.rules(eq(browser(OWNER)), any(), any(), any())).thenReturn(Optional.of(new Rules(List.of(), Set.of(), Set.of())));
