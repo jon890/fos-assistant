@@ -15,7 +15,7 @@ PR 마다 그 PR 의 절만 구현 근거로 삼는다. 뒤 PR 의 절은 그 PR
 | REQ5 | PR1 | 프로필 구역이 모든 실행 범위(대화, 예약 작업, 먼저 살펴보기와 아침 브리핑)에 들어가 모델이 쓰는 글이 따른다. 서버가 만드는 알림 본문은 문구마다 존댓말과 반말 두 벌을 두고 저장할 때 호칭을 붙인다. 아래 "알림 본문의 호칭과 말투" |
 | REQ6 | PR1 | API 는 `/api/v1/me` 아래에만 두고 요청자 자신의 줄만 읽고 쓴다. 구역은 실행을 요청한 사용자의 프로필로 만든다. 관리자 경로는 두지 않는다 |
 | REQ7 | PR2 | 기억의 새 칸 `memory.profile_hold` 에 칸별 조각을 두고, 실행용 읽기가 그 칸 조각을 뺀 글로 읽는다. 처음 나누기 실행 `PROFILE_SEED` 가 미리 채운다. 확인, 고침, 지우기, 건너뛰기는 아래 "확인과 고침, 지우기, 건너뛰기" |
-| REQ8 | PR1 | `MemoryInstructions` 의 남길 것 절과 도구 설명에 프로필 칸을 더하고, 비슷한 주제 검사가 프로필 칸 설명과도 점수를 매겨 `status=profile_field` 로 돌려보낸다. 아래 "기억 저장 기준의 변경" |
+| REQ8 | PR1 | `InstructionCatalog.MEMORY` 글의 남길 것 줄과 도구 설명에 프로필 칸을 더하고, 비슷한 주제 검사가 프로필 칸 설명과도 점수를 매겨 `status=profile_field` 로 돌려보낸다. 아래 "기억 저장 기준의 변경" |
 | REQ9 | PR1, PR2 | `PATCH` 의 `null` 이 그 칸을 비운다. 옮겨 온 값이면 기억의 그 조각도 지운다(되살리지 않는다). 빈 칸은 구역에 "없음" 과 기본 동작으로 들어간다 |
 | REQ10 | PR1 | 시간대는 IANA 이름으로 저장하고 구역에 적기만 한다. 예약 작업, 매일 깨우기, 조용한 시간은 `ServiceTimezone` 을 그대로 쓴다. 코드의 시각 해석은 바뀌지 않는다 |
 | REQ11 | PR1 | 진행 상태의 건너뛴 칸과 물어본 칸(`asked`)으로 구역에 "물어볼 수 있는 빈 칸" 한 줄을 넣는다. 묻는 기준은 지시가 갖고, 물었다는 표시는 `user_profile_update` 의 `asked` 로 남긴다. 품질 묶음에 문항을 넉넉히 둔다 |
@@ -38,7 +38,7 @@ PR 마다 그 PR 의 절만 구현 근거로 삼는다. 뒤 PR 의 절은 그 PR
 
 - **프로필 코드는 `memory` 아래 하위 패키지에 둔다.** 확인할 때 기억을 고쳐야 하므로 `memory` 보다 아래인 `user` 에는 둘 수 없다. 기능 문서도 기억 영역(`docs/features/memory/`)에 있다. 새 최상위 패키지를 만들지 않는다. `context` 와 `mcp` 는 `memory` 보다 위라 그대로 부른다.
 - **코드 이름은 `user_profile`, `UserProfile` 이다.** 저장소에서 영문 profile 은 Hermes 격리 단위다([docs/glossary.md](../../../glossary.md)). 코드에서는 늘 `user_` 를 붙이고, 사람이 읽는 글은 "사용자 프로필" 또는 화면 이름 "내 프로필" 로 쓴다. 지금 `people.infra.UserProfileRow` 는 Hermes profile 의 projection 이라 PR1 이 `UserHermesProfileRow` 로 이름을 바꾸고, [docs/glossary.md](../../../glossary.md) 에 한 줄을 더한다.
-- `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra` 의 전용 저장소가 전용 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
+- `app_user` 의 칸은 `push_devices` 와 같은 방식으로 `memory.userprofile.infra.repository` 의 전용 저장소가 전용 쿼리로만 읽고 쓴다. `AppUser` 엔티티는 넣기와 고치기에서 빼는 매핑만 둔다.
 
 ## 인터페이스와 데이터
 
@@ -124,7 +124,7 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 - `field` 와 `step` 은 같은 다섯 키(`name`, `tone`, `place`, `dates`, `work`)다
 - `expected` 는 "내 프로필" 화면이 보낸다. 칸 전체를 바꾸는 `PATCH` 가 그사이 대화가 더한 기념일을 옛 화면 값으로 지우지 않게 한다(rule-68). 대화 도구는 잠근 뒤 읽은 값에 합치므로 보내지 않는다
 - 모두 요청자 자신의 줄만 다룬다. 다른 사용자의 프로필을 여는 경로는 없다(스펙 REQ6)
-- PR2 가 기억 목록 응답(`memory.yaml` 의 기억 항목)에 `profileMoving` 을 더한다: `{fields: [키], whole: boolean}`. `whole` 이 참이면 그 기억 전체가 칸 내용이다. `alwaysInjected` 와 요약 사용량은 아래 "가린 글로 읽기" 의 실행용 읽기로 계산해, `whole` 인 기억은 "늘 아는 것" 에서 빠진다
+- PR2 가 기억 목록 응답(`memory/memory.yaml` 의 기억 항목)에 `profileMoving` 을 더한다: `{fields: [키], whole: boolean}`. `whole` 이 참이면 그 기억 전체가 칸 내용이다. `alwaysInjected` 와 요약 사용량은 아래 "가린 글로 읽기" 의 실행용 읽기로 계산해, `whole` 인 기억은 "늘 아는 것" 에서 빠진다
 
 ### 온보딩 진행(PR1)
 

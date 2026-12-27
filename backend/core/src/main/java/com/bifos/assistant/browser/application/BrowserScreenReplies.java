@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.application.dto.PageClick;
@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 브라우저 서비스가 읽기와 사진에 준 답을 도구가 쓰는 읽기 결과로 옮긴다(docs/features/browser/browser-service/design.md 의 「사이트 판정 순서와 응답」).
@@ -67,10 +68,22 @@ final class BrowserScreenReplies {
     /** 서명된 실패가 Chromium 연결의 끊김이면 되살리기의 끊김 신호로 세도록 그 종류를 담는다. 그 밖은 닿지 못함이다. */
     private static IllegalStateException failure(BrowserScreenLink.Refused<BrowserScreenLink.Screen> refused) {
         return switch (refused.kind()) {
-            case "closed" -> new CdpFailure(CdpFailure.Kind.CLOSED, "");
-            case "connect" -> new CdpFailure(CdpFailure.Kind.CONNECT, "");
+            case "closed" -> new ScreenFailure(ScreenFailure.Kind.CLOSED, "");
+            case "connect" -> new ScreenFailure(ScreenFailure.Kind.CONNECT, "");
             default -> new IllegalStateException("browser service failed code=" + refused.code());
         };
+    }
+
+
+    /** 서비스가 성공으로 답한 화면을 뒤따르는 조작까지 쓸 결과로 옮긴다. */
+    static ScreenRead read(BrowserScreenLink.Screen screen) {
+        PageRead read = page(screen);
+        JsonNode page = screen.page();
+        // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
+        return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
+            : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
+                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
+                    PageReadScript.rest(page));
     }
 
 
@@ -194,8 +207,8 @@ final class BrowserScreenReplies {
         return switch (refused.code()) {
             case "tab_crashed" -> new CrashedTabException(refused.tabId());
             default -> switch (refused.kind()) {
-                case "closed" -> new CdpFailure(CdpFailure.Kind.CLOSED, "");
-                case "connect" -> new CdpFailure(CdpFailure.Kind.CONNECT, "");
+                case "closed" -> new ScreenFailure(ScreenFailure.Kind.CLOSED, "");
+                case "connect" -> new ScreenFailure(ScreenFailure.Kind.CONNECT, "");
                 default -> new IllegalStateException("browser service failed code=" + refused.code());
             };
         };

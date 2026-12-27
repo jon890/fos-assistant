@@ -6,8 +6,8 @@ import {
   readOnlyOperations,
   texts,
   tools,
-} from "../../browser-image/service/agent-tools.ts";
-import { RETRYABLE } from "../../browser-image/service/protocol.ts";
+} from "../../browser/service/tools/agent-tools.ts";
+import { RETRYABLE } from "../../browser/service/server/protocol.ts";
 import { render, RESOURCE } from "../../scripts/dev/generate-browser-tools.ts";
 
 const java = (file: string) =>

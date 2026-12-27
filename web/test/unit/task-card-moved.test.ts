@@ -46,7 +46,11 @@ test("맡긴 답 뒤에 메시지가 쌓인 뒤 사람 차례가 되면 그때�
 });
 
 test("사람 차례가 된 때의 마지막 메시지가 맡긴 답이면 이미 맨 아래라 옮기지 않는다", () => {
-  assert.deepEqual(placed([card({ movedAfterMessageId: 2 })]).moved, []);
+  // 옮긴 자리에도 넣지 않아야 카드가 두 번 그려지지 않는다.
+  assert.deepEqual(placed([card({ movedAfterMessageId: 2 })]), {
+    byMessage: {},
+    moved: [],
+  });
 });
 
 test("사람 차례가 없었던 카드는 옮기지 않는다", () => {

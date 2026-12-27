@@ -2,8 +2,8 @@ package com.bifos.assistant.workspace.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.util.SandboxedContentPolicy;
-import com.bifos.assistant.workspace.application.WorkspaceImportService;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceImportService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.application.dto.WorkspaceFile;
 import com.bifos.assistant.workspace.presentation.WorkspaceDtos.DeletionView;
 import com.bifos.assistant.workspace.presentation.WorkspaceDtos.WorkspaceImportRequest;

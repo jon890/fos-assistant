@@ -2,10 +2,12 @@ package com.bifos.assistant.orchestration.subtask.application;
 
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
+import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
@@ -37,14 +39,18 @@ public class SubtaskCreation {
     private final Clock clock;
 
 
-    /** 일 하나를 저장한다. 차례 정하기는 {@link SubtaskScheduler#create} 가 한다. */
+    /**
+     * 일 하나를 저장한다. 차례 정하기는 {@link SubtaskScheduler#create} 가 한다.
+     *
+     * @param accepted 사람이 시킨 일을 받을 때 정한 계정. 비서가 답 안에서 맡긴 일은 null 이다
+     */
     public Long save(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, String workTitle) {
+        List<NewSubtask> steps, String workTitle, AcceptedAccount accepted) {
         WorkStepOrder.requireOrdered(steps);
         try {
             return transactions.execute(status -> insert(
-                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now()));
+                userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now(), accepted));
         } catch (DataIntegrityViolationException ex) {
             log.info("같은 요청의 일이 먼저 저장됐다 userId={}", userId);
             return subtasks.findByCreateKey(keyOf(createKey, 0)).map(DelegatedSubtask::workId).orElseThrow(() -> ex);
@@ -71,12 +77,12 @@ public class SubtaskCreation {
 
     private Long insert(
         Long userId, Long conversationId, Long originExecutionId, Long questionMessageId, String createKey,
-        List<NewSubtask> steps, String workTitle, Instant now) {
+        List<NewSubtask> steps, String workTitle, Instant now, AcceptedAccount accepted) {
         var existing = subtasks.findByCreateKey(keyOf(createKey, 0));
         if (existing.isPresent()) {
             return existing.get().workId();
         }
-        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now, null)
+        return insertRows(null, 0, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now, null, accepted)
             .getFirst().id();
     }
 
@@ -85,11 +91,27 @@ public class SubtaskCreation {
     public List<DelegatedSubtask> insertRows(
         Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
         String createKey, List<NewSubtask> steps, String workTitle, Instant now, String planJson) {
+        return insertRows(workId, firstSeq, userId, conversationId, originExecutionId, questionMessageId, createKey, steps, workTitle, now, planJson, null);
+    }
+
+
+    /** 더하는 줄은 그 일의 첫 줄에 적힌 계정을 그대로 적는다. 결과를 전하는 답이 어느 줄을 봐도 같은 계정이다. */
+    private List<DelegatedSubtask> insertRows(
+        Long workId, int firstSeq, Long userId, Long conversationId, Long originExecutionId, Long questionMessageId,
+        String createKey, List<NewSubtask> steps, String workTitle, Instant now, String planJson, AcceptedAccount accepted) {
         Long purchaseQuestion = workId == null && steps.stream().anyMatch(step -> step.purchaseScope() != null)
             ? purchases.register(userId, conversationId, originExecutionId).orElse(null) : null;
-        boolean evaluation = workId == null
-            ? originExecutionId != null && executions.findById(originExecutionId).map(AgentExecution::quotaScope).orElse(null) == QuotaScope.EVALUATION
-            : subtasks.findByWorkIdOrderBySeqAsc(workId).stream().allMatch(DelegatedSubtask::evaluation);
+        QuotaScope scope = accepted == null ? null : ResolvedModelTier.scopeOf(accepted.category());
+        String category = accepted == null ? null : accepted.category();
+        if (workId != null) {
+            DelegatedSubtask first = subtasks.findByWorkIdOrderBySeqAsc(workId).getFirst();
+            scope = first.quotaScope();
+            category = first.modelCategory();
+        } else if (originExecutionId != null
+            && executions.findById(originExecutionId).map(AgentExecution::quotaScope).orElse(null) == QuotaScope.EVALUATION) {
+            scope = QuotaScope.EVALUATION;
+            category = null;
+        }
         List<DelegatedSubtask> saved = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++) {
             NewSubtask step = steps.get(index);
@@ -99,7 +121,7 @@ public class SubtaskCreation {
             DelegatedSubtask fresh = DelegatedSubtask.waiting(
                 rowWorkId, firstSeq + index, keyOf(createKey, index), userId, conversationId, originExecutionId, questionMessageId,
                 step.agentId(), step.name(), step.task(), dependsOn, RunSession.newSessionId(), workTitle, now)
-                .inEvaluation(evaluation).onTier(step.modelTier());
+                .onAccount(scope, category).onTier(step.modelTier());
             if (purchaseQuestion != null && step.purchaseScope() != null) {
                 fresh.registerPurchase(purchaseQuestion, step.purchaseScope());
                 purchaseQuestion = null;

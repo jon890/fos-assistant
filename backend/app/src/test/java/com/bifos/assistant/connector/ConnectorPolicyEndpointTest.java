@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
-import com.bifos.assistant.task.infra.TaskRunRepository;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.InstructionSource;
@@ -16,7 +18,6 @@ import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.hermes.domain.ConnectorScheduledWrite;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
@@ -47,7 +48,6 @@ import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
@@ -1285,6 +1285,23 @@ class ConnectorPolicyEndpointTest {
         assertThat(jdbc.queryForList("SELECT deny_reason FROM connector_action WHERE tool_name IN ('append_note', 'write_note')", String.class))
             .containsExactly("READ_ONLY_RUN", "READ_ONLY_RUN", "READ_ONLY_RUN", "READ_ONLY_RUN");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL", Integer.class)).as("승인 줄").isZero();
+        assertThat(notifications.count()).as("승인 알림").isZero();
+    }
+
+
+    @Test
+    @DisplayName("돈 판단 session 의 플러그인 도구는 읽기와 쓰기를 모두 거절하고 승인 줄을 만들지 않는다")
+    void moneyJudgeSessionBlocksPluginTools() throws Exception {
+        connect(true);
+        String judgeRoot = "money-judge-" + UUID.randomUUID();
+        jdbc.update("UPDATE agent_execution SET hermes_session_id = ? WHERE id = ?", judgeRoot, run.id());
+
+        for (String tool : List.of("list_scopes", "write_note", "share_note", "pay_invoice")) {
+            assertBlocked(askIn(judgeRoot, "mcp__demo__" + tool, tool, ARGS), CONTEXT_MESSAGE);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM connector_action WHERE status IS NOT NULL OR passed = TRUE", Integer.class)).as("승인 줄과 허용 줄")
+            .isZero();
         assertThat(notifications.count()).as("승인 알림").isZero();
     }
 

@@ -30,8 +30,8 @@ export type ChoiceConfiguration = {
 
 /** 후보 옆에 보이는 값이다 */
 export type CandidateOffer = {
-  /** 결제 예상액이다. 맞는 비교가 없으면 단가, 수량, 배송비로 계산한다 */
-  totalKrw: number;
+  /** 결제 예상액이다. 맞는 비교가 없으면 단가, 수량, 배송비로 계산한다. 금액을 모르는 회차는 없다 */
+  totalKrw: number | undefined;
   /** 지금 수량과 구성에 맞는 비교다. 없으면 적립과 체감가를 확인하지 못한 것이다 */
   comparison: ChoiceComparison | null;
 };
@@ -123,21 +123,27 @@ export function candidateOffer(
   const extra = candidate.options
     .filter((option) => shown.has(option.id))
     .reduce((sum, option) => sum + (option.extraKrw ?? 0), 0);
+  const unit = candidateTotal(candidate, configuration.quantity);
   return {
     totalKrw:
-      comparison?.expectedTotalKrw ??
-      candidateTotal(candidate, configuration.quantity) +
-        extra * configuration.quantity,
+      unit === undefined
+        ? undefined
+        : (comparison?.expectedTotalKrw ??
+          unit + extra * configuration.quantity),
     comparison,
   };
 }
 
-/** 후보에 보이는 합계가 예산을 넘는가. 넘는 후보는 고를 수 없다(스펙 REQ3) */
+/** 후보에 보이는 합계가 예산을 넘는가. 넘는 후보는 고를 수 없다(스펙 REQ3). 금액을 모르는 회차는 금액이 적힌 카드에서 본다 */
 export function overBudget(
   choice: Pick<LastChoice, "budgetKrw">,
-  totalKrw: number,
+  totalKrw: number | undefined,
 ): boolean {
-  return choice.budgetKrw !== undefined && totalKrw > choice.budgetKrw;
+  return (
+    choice.budgetKrw !== undefined &&
+    totalKrw !== undefined &&
+    totalKrw > choice.budgetKrw
+  );
 }
 
 /** 어느 구성의 값인지 알리는 이름이다. 구성이 하나뿐인 후보는 이름을 붙이지 않는다 */

@@ -31,13 +31,31 @@ public class BankAccountWorkLogs {
 
     /** 계좌를 더하거나 고치거나 지우려고 꺼낸다. */
     public Long editing(Long userId) {
-        return opening(userId, "내 프로필에서 저장한 계좌를 바꾸려고 꺼냈다");
+        return opening(userId, null, "내 프로필에서 저장한 계좌를 바꾸려고 꺼냈다");
+    }
+
+
+    /** 대화의 실행이나 그 대화의 카드가 계좌를 더하거나 고치거나 지우려고 꺼낸다. */
+    public Long editingInChat(Long userId, Long executionId) {
+        return opening(userId, executionId, "대화에서 저장한 계좌를 바꾸려고 꺼냈다");
+    }
+
+
+    /** 대화에서 말한 번호가 이미 저장한 계좌인지 보려고 꺼낸다. */
+    public Long comparing(Long userId, Long executionId) {
+        return opening(userId, executionId, "대화에서 저장한 계좌를 말한 번호와 견주려고 꺼냈다");
     }
 
 
     /** 사용자에게 번호 전체를 보이려고 꺼낸다. */
     public Long revealing(Long userId) {
-        return opening(userId, "저장한 계좌번호를 사용자에게 보이려고 꺼냈다");
+        return opening(userId, null, "저장한 계좌번호를 사용자에게 보이려고 꺼냈다");
+    }
+
+
+    /** 답을 기다리는 카드의 번호를 저장하거나 사용자에게 보이려고 꺼낸다. */
+    public Long openingCard(Long userId, Long executionId) {
+        return opening(userId, executionId, "대화의 카드에 둔 계좌번호를 꺼냈다");
     }
 
 
@@ -51,7 +69,7 @@ public class BankAccountWorkLogs {
     }
 
 
-    private Long opening(Long userId, String summary) {
-        return writer.record(new WorkLogEntry(contexts.of(userId, null), WorkLogKind.SECRET, TARGET, summary, KEY_PREFIX + UUID.randomUUID(), null)).id();
+    private Long opening(Long userId, Long executionId, String summary) {
+        return writer.record(new WorkLogEntry(contexts.of(userId, executionId), WorkLogKind.SECRET, TARGET, summary, KEY_PREFIX + UUID.randomUUID(), null)).id();
     }
 }

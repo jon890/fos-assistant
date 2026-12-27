@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeReadArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeReadTool;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalLayer;
 import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -13,6 +14,7 @@ import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookFile;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PlaybookSite;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
+import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -27,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class McpTaskKnowledgeReadTest {
@@ -37,8 +41,8 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var routes = new PlaybookRoutes(books);
         var layers = mock(PersonalLayers.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
-            mock(PurchaseRequests.class), layers);
+        var reader = new McpTaskKnowledgeReadTool(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
+            mock(PurchaseRequests.class), layers, mock(SessionOwnerResolver.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);
@@ -55,13 +59,13 @@ class McpTaskKnowledgeReadTest {
         var index = new TaskKnowledgeReadArguments("store", null, null);
         var old = new TaskKnowledgeReadArguments("store", null, "old");
         var search = new TaskKnowledgeReadArguments("store", null, "browser-find");
-        assertThat(reader.read(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
-        assertThat(reader.read(caller, old).text()).doesNotContain("플러그인 본문");
-        assertThat(reader.read(caller, search).text()).contains("브라우저 본문");
+        assertThat(reader.call(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
+        assertThat(reader.call(caller, old).text()).doesNotContain("플러그인 본문");
+        assertThat(reader.call(caller, search).text()).contains("브라우저 본문");
         routes.withBrowser(7L, 3L, "store", () -> {
-            assertThat(reader.read(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
-            assertThat(reader.read(caller, old).error()).isTrue();
-            assertThat(reader.read(caller, search).text()).contains("브라우저 본문").doesNotContain("플러그인 본문");
+            assertThat(reader.call(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
+            assertThat(reader.call(caller, old).error()).isTrue();
+            assertThat(reader.call(caller, search).text()).contains("브라우저 본문").doesNotContain("플러그인 본문");
         });
     }
 
@@ -73,8 +77,8 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var purchases = mock(PurchaseRequests.class);
         var layers = mock(PersonalLayers.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
-            new PlaybookRoutes(books), purchases, layers);
+        var reader = new McpTaskKnowledgeReadTool(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
+            new PlaybookRoutes(books), purchases, layers, mock(SessionOwnerResolver.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
         var execution = mock(AgentExecution.class);
@@ -96,13 +100,46 @@ class McpTaskKnowledgeReadTest {
         var common = new TaskKnowledgeReadArguments(PlaybookFormat.COMMON, null, null);
         var choice = new TaskKnowledgeReadArguments("store", null, "browser-checkout-choice");
 
-        assertThat(reader.read(caller, index).text()).contains("주문서 넘기기").doesNotContain("주문서 채우고 제출");
-        assertThat(reader.read(caller, choice).text()).doesNotContain("결제 단추를 누른다");
-        assertThat(reader.read(caller, common).text()).contains("ORDER_SHEET 로 넘긴다").doesNotContain("인증 화면만 넘긴다");
+        assertThat(reader.call(caller, index).text()).contains("주문서 넘기기").doesNotContain("주문서 채우고 제출");
+        assertThat(reader.call(caller, choice).text()).doesNotContain("결제 단추를 누른다");
+        assertThat(reader.call(caller, common).text()).contains("ORDER_SHEET 로 넘긴다").doesNotContain("인증 화면만 넘긴다");
 
         when(purchases.usesChoice(execution)).thenReturn(true);
-        assertThat(reader.read(caller, index).text()).contains("주문서 채우고 제출").doesNotContain("주문서 넘기기");
-        assertThat(reader.read(caller, choice).text()).contains("결제 단추를 누른다");
-        assertThat(reader.read(caller, common).text()).contains("인증 화면만 넘긴다").doesNotContain("ORDER_SHEET 로 넘긴다");
+        assertThat(reader.call(caller, index).text()).contains("주문서 채우고 제출").doesNotContain("주문서 넘기기");
+        assertThat(reader.call(caller, choice).text()).contains("결제 단추를 누른다");
+        assertThat(reader.call(caller, common).text()).contains("인증 화면만 넘긴다").doesNotContain("ORDER_SHEET 로 넘긴다");
+    }
+
+
+    @Test
+    @DisplayName("등록된 하위 에이전트가 읽은 공용 요령에만 하위 에이전트 표시를 남기고, 읽은 줄은 둘 다 남긴다")
+    void marksOnlySubagentReads() {
+        var books = mock(ServicePlaybooks.class);
+        var trail = mock(TaskKnowledgeTrail.class);
+        var layers = mock(PersonalLayers.class);
+        var owners = mock(SessionOwnerResolver.class);
+        var reader = new McpTaskKnowledgeReadTool(books, mock(TaskKnowledge.class), trail, mock(BrowserToolSites.class), new PlaybookRoutes(books),
+            mock(PurchaseRequests.class), layers, owners);
+        var user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(7L);
+        var execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(5L);
+        when(execution.conversationId()).thenReturn(3L);
+        when(owners.subagentSession(execution, "child")).thenReturn(true);
+        var main = PlaybookFormat.MAIN;
+        var file = new PlaybookFile(1L, main, "", 2, null);
+        when(books.findAvailable("store")).thenReturn(Optional.of(new PlaybookSite(
+            new Playbook("store", "쇼핑", List.of(), null, List.of(new Playbook.Section("find", "검색", main, "본문"))), Map.of(main, file))));
+        when(layers.of(eq(user), eq("store"), any())).thenReturn(PersonalLayer.EMPTY);
+        when(layers.resolveSite(user, "store")).thenReturn(Optional.of("store"));
+        var find = new TaskKnowledgeReadArguments("store", null, "find");
+
+        reader.call(new McpCaller(user, execution, new McpCallContext("root", "compacted", "call-parent")), find);
+        verify(trail, never()).readBySubagent(any(), any(), any(), any());
+        verify(trail).read(5L, file.ref("find"), file.version(), "INLINE", "call-parent");
+
+        reader.call(new McpCaller(user, execution, new McpCallContext("root", "child", "call-child")), find);
+        verify(trail).readBySubagent(5L, file.ref("find"), file.version(), "call-child");
+        verify(trail).read(5L, file.ref("find"), file.version(), "INLINE", "call-child");
     }
 }

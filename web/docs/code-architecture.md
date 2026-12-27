@@ -25,7 +25,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 ## 새 파일을 둘 자리
 
 `app/` 은 경로와 서버에서 읽는 것만 담고, 화면을 이루는 부품은 `components/` 에 둔다.
-`components/ui/` 는 어느 화면에도 속하지 않는 조각이고, 그 밖의 파일은 한 화면의 부품이다.
+`components/ui/` 는 어느 화면에도 속하지 않는 조각이고, 그 밖의 파일은 한 화면의 부품이다. `components/account/` 는 「내 프로필」 과 대화 카드가 함께 쓰는 저장한 계좌의 양식과 번호 보기다.
 
 **서버에서 데이터를 읽는 화면 경로는 `loading.tsx` 를 함께 둔다.** 옮기는 동안 보일 뼈대다.
 뼈대는 그 화면의 바깥 틀(최대 폭, 제목 자리, 목록이나 표의 줄 높이)을 `page.tsx` 와 같게 둔다.
@@ -60,7 +60,7 @@ Next.js가 두 패키지의 소스를 앱과 함께 컴파일하고 하나의 �
 | `/settings/notifications` | 설정의 "알림". 이 기기에서 웹 푸시를 받을지와 내 기기 목록, 조용한 시간([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "웹 푸시") |
 | `/settings/briefing` | 설정의 "아침 브리핑". 켜짐과 시각(한국 시간)을 바꾼다([`docs/features/proactive/proactive/flow.md`](../../docs/features/proactive/proactive/flow.md) 의 "아침 브리핑") |
 | `/settings/appearance` | 설정의 "화면 모양". 테마 팩, 비서 모습(고를 팩이 둘 이상일 때), 화면 밝기, 투명도 줄이기를 고르고 저장 단추 없이 바로 바뀐다([`docs/features/platform/ui-redesign/spec.md`](../../docs/features/platform/ui-redesign/spec.md) 의 REQ3, REQ4) |
-| `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)") |
+| `/settings/profile` | 설정의 "내 프로필". 사용자 프로필의 다섯 칸을 칸마다 저장하고 비우며, 기억에서 가져온 확인 전 칸을 확인한다. `?confirm=<칸 키>` 는 기억 화면 표시에서 온 주소이고 그 칸으로 스크롤해 강조한다([`docs/features/memory/user-profile/design.md`](../../docs/features/memory/user-profile/design.md) 의 "화면(PR3)"). 아래에 본인 정보 카드와 저장한 계좌 카드([`docs/features/memory/account-numbers/design.md`](../../docs/features/memory/account-numbers/design.md) 의 "API 와 화면")가 있다 |
 | `/n/{id}` | 푸시를 누르면 여는 주소. 알림을 읽음으로 바꾸고 그 알림이 가리키는 곳으로 넘긴다. 화면을 그리지 않는다 |
 | `/now` | 전의 "지금 볼 것" 주소. `/` 로 넘긴다([`docs/features/proactive/attention/flow.md`](../../docs/features/proactive/attention/flow.md) 의 "주소와 화면") |
 | `/chat/{id}` | 대화 하나. `{id}` 는 대화의 공개 식별자 |

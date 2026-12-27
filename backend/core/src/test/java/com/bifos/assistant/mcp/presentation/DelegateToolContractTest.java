@@ -346,17 +346,27 @@ class DelegateToolContractTest {
         all.put("stop: 실행을 멈추는 중", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, true)));
         all.put("stop: 보내지 못한 중지", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, false)));
         all.put("stop: 멈춘 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.CANCELLED, true)));
+        all.put("stop: 결제를 보내고 결과를 기다리는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_SENT)));
+        all.put("stop: 결제를 보내고 끝난 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
+            AgentExecution failed = execution(ExecutionStatus.FAILED);
+            when(failed.subtaskId()).thenReturn(11L);
+            when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(failed));
+            when(calls.scheduler.keptByEnded(7L, 11L, 5L)).thenReturn(Optional.of(SubtaskStopResult.PAYMENT_SENT));
+        }));
+        all.put("stop: 결제를 할 일로 옮긴 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_DEFERRED)));
+        all.put("stop: 멈춘 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.STOPPED)));
+        all.put("stop: 승인한 작업이 도는 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.APPROVED_RUNNING)));
         all.put("stop: 없는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
         }));
         for (SubtaskStopResult result : SubtaskStopResult.values()) {
             all.put("stop: 하위 작업 " + result, new Case("agent_stop", "{\"subtask_id\":11}",
                 calls -> when(calls.scheduler.stopInConversation(7L, 9L, 11L)).thenReturn(Optional.of(result))));
-            all.put("stop: 일 " + result, new Case("agent_stop", "{\"work_id\":1}", calls -> when(calls.scheduler.stopWork(7L, 9L, 1L)).thenReturn(result)));
+            all.put("stop: 일 " + result, new Case("agent_stop", "{\"work_id\":1}", calls -> when(calls.scheduler.stopWorkByAssistant(7L, 9L, 1L)).thenReturn(result)));
         }
         all.put("stop: 없는 하위 작업", new Case("agent_stop", "{\"subtask_id\":11}", calls -> {
         }));
         all.put("stop: 없는 일", new Case("agent_stop", "{\"work_id\":1}",
-            calls -> doThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "private")).when(calls.scheduler).stopWork(7L, 9L, 1L)));
+            calls -> doThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "private")).when(calls.scheduler).stopWorkByAssistant(7L, 9L, 1L)));
         for (String target : List.of("subtask_id", "work_id")) {
             all.put("stop: 일을 만들지 않는 실행의 " + target, new Case("agent_stop", "{\"" + target + "\":11}",
                 calls -> when(calls.works.kindOf(calls.origin)).thenReturn(WorkOrigin.INSIDE_SUBTASK)));
@@ -461,6 +471,15 @@ class DelegateToolContractTest {
         AgentExecution execution = execution(status);
         when(calls.delegations.status(any(), any(), any(), any())).thenReturn(Optional.of(execution));
         return execution;
+    }
+
+
+    /** 하위 작업의 지금 실행을 멈추라고 했고, 답을 만들 때 실행은 아직 끝나지 않았다. */
+    private static void stopsSubtask(DelegateToolCalls calls, SubtaskStopResult result) {
+        AgentExecution running = execution(ExecutionStatus.RUNNING);
+        when(running.subtaskId()).thenReturn(11L);
+        when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(running));
+        when(calls.scheduler.stopCurrentExecution(7L, 11L, 5L)).thenReturn(Optional.of(result));
     }
 
 

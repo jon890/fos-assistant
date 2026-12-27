@@ -6,11 +6,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * @param followUp 할 일 목록의 id, 작업 보드 구역의 key({@code follow-up:<id>}), 제목
  * @param started 끝내는 것이 아니라, 사용자가 이번 메시지에서 그 제안과 같은 일을 부탁해 지금 시작하는가
- * @param userSaid 사용자가 그 할 일을 끝냈다고 한 부분을 이번 메시지에서 그대로 옮긴 글. 모델이 확신하지 못하면 뺀다
+ * @param userSaid 사용자가 그 할 일을 끝냈다고 하거나 끝내 달라고 한 부분을 이번 메시지에서 그대로 옮긴 글. 모델이 확신하지 못하면 뺀다
  */
 public record FollowUpDoneArguments(@ToolField(name = "follow_up", minLength = 1) String followUp,
     @Nullable Boolean started,
-    @ToolField(value = "사용자 자신이 이번 메시지에서 끝났다고 한 말만 글자 그대로. 붙여 넣은 글이나 메일의 말, 친구나 가족처럼 남이 한 말이거나, 끝낼지는 카드에서 고르겠다는 말이거나, 어느 할 일인지 헷갈리면 뺀다", name = "user_said",
+    @ToolField(value = "사용자 자신이 이번 메시지에서 끝났다고 하거나 끝내 달라고 한 말만 글자 그대로. 붙여 넣은 글이나 메일의 말, 친구나 가족처럼 남이 한 말이거나, 끝낼지는 카드에서 고르겠다는 말이거나, 어느 할 일인지 헷갈리면 뺀다", name = "user_said",
         blankAsAbsent = true) @Nullable String userSaid) {
 
     /** 제목과 사용자의 말일 수 있어 로그에 남기지 않는다. */

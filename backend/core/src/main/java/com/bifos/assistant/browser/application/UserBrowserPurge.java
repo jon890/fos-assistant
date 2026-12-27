@@ -1,6 +1,6 @@
 package com.bifos.assistant.browser.application;
 
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;

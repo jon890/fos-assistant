@@ -13,7 +13,7 @@ config:
 ---
 flowchart TD
   ask[사용자가 그 할 일 끝내 줘 를 보낸다]:::web
-  tool[모델이 follow_up_done 을 할 일마다 부른다. 직접 끝났다고 한 말이 있으면 user_said 에 옮긴다]:::hermes
+  tool[모델이 follow_up_done 을 할 일마다 부른다. 직접 끝났다고 하거나 끝내 달라고 한 말이 있으면 user_said 에 옮긴다]:::hermes
   split{실행 나누기}:::cp
   said{user_said 가 이번 메시지의 직접 쓴 글에 있나}:::cp
   direct[바로 끝낸다. 결과 done]:::cp

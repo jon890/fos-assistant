@@ -1,0 +1,97 @@
+paths:
+  /api/v1/chat/skill-delegations:
+    post:
+      tags:
+      - chat
+      operationId: delegate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillDelegationRequest'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDelegationResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/skill-delegations
+  /api/v1/chat/skill-delegations/targets:
+    get:
+      tags:
+      - chat
+      operationId: targets
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkillDelegationTargetResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/skill-delegations/targets
+components:
+  schemas:
+    SkillDelegationRequest:
+      type: object
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        agentCode:
+          type: string
+          maxLength: 64
+          minLength: 0
+        text:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        button:
+          type: boolean
+          description: 제안의 「시작하기」 처럼 단추가 대신 넣은 글이다. 저장한 질문에 표시만 남긴다
+      required:
+      - agentCode
+      - text
+    SkillDelegationResponse:
+      type: object
+      required: [conversationId, executionId]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        executionId:
+          type: integer
+          format: int64
+          nullable: true
+          description: 사용자 실행 한도가 차서 대기열에 들어갔으면 아직 실행이 없어 null 이다
+    SkillDelegationTargetResponse:
+      type: object
+      required: [agentCode, agentName, skills, skillDescriptions]
+      properties:
+        agentCode:
+          type: string
+        agentName:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        skillDescriptions:
+          type: object
+          additionalProperties:
+            type: string

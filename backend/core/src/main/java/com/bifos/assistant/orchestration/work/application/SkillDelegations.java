@@ -1,5 +1,7 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
@@ -24,13 +26,13 @@ import com.bifos.assistant.orchestration.work.application.dto.SkillDelegationTar
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillCommandCatalog;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
 import com.bifos.assistant.skill.library.application.dto.SkillSource;
@@ -83,6 +85,7 @@ public class SkillDelegations {
     private final SubtaskScheduler scheduler;
     private final DelegatedSubtaskRepository subtasks;
     private final LiveProperties<DelegationProperties> properties;
+    private final DelegatedModelTiers delegatedTiers;
 
 
     /**
@@ -140,8 +143,10 @@ public class SkillDelegations {
         SkillDelegationQuestion question = questions.ask(user, conversationId, text, source);
         Long workId;
         try {
+            // 줄을 서는 동안 대화의 계정을 바꿔도 받을 때 정한 계정으로 끝낸다(usage-daily-quota 설계 "스킬 맡기기")
+            AcceptedAccount accepted = delegatedTiers.accept(user, question.conversation().id(), agent);
             workId = scheduler.create(user.id(), question.conversation().id(), null, question.messageId(), "skill:" + question.messageId(),
-                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())));
+                List.of(new NewSubtask(command.command().name(), agent.id(), command.command().hermesInput(), List.of(), List.of())), accepted);
         } catch (RuntimeException ex) {
             questions.withdraw(question);
             throw ex;

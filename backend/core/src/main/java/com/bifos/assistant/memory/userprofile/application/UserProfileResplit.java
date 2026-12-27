@@ -1,7 +1,7 @@
 package com.bifos.assistant.memory.userprofile.application;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.profilehold.application.MemoryHeldRelease;
 import com.bifos.assistant.memory.profilehold.application.MemoryProfileHolds;
 import com.bifos.assistant.memory.profilehold.domain.MemoryProfileHold;

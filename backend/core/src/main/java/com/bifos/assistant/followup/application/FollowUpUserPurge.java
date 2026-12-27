@@ -1,6 +1,6 @@
 package com.bifos.assistant.followup.application;
 
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;

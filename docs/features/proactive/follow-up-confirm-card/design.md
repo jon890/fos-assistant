@@ -9,7 +9,7 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 
 | ID | 해결 방법 |
 | --- | --- |
-| REQ1 | (PR3) `McpFollowUpTools.done` 이 실행을 셋으로 나눈다. 바깥 글을 읽은 대화의 사람 메시지 루트 실행이고 사용자가 직접 한 말을 확인하지 못했으면 할 일을 바꾸지 않고 `FollowUpConfirmCards.show` 로 카드 사건을 남긴다. (PR1) 카드 목록 API. (PR2) 그 답 아래 카드. 아래 "실행 나누기" 와 "카드 저장" |
+| REQ1 | (PR3) `McpFollowUpDoneTool` 이 실행을 셋으로 나눈다. 바깥 글을 읽은 대화의 사람 메시지 루트 실행이고 사용자가 직접 한 말을 확인하지 못했으면 할 일을 바꾸지 않고 `FollowUpConfirmCards.show` 로 카드 사건을 남긴다. (PR1) 카드 목록 API. (PR2) 그 답 아래 카드. 아래 "실행 나누기" 와 "카드 저장" |
 | REQ2 | (PR2) "다 했어요" 는 지금 할 일 끝냄 API(`POST /api/v1/follow-ups/{id}/done`)를 그대로 부른다. 끝난 시각은 그 API 가 정하는 누른 시각이다. (PR1) "아직이에요" 는 새 API 가 "그대로 둠" 사건을 남긴다. 아래 "API" |
 | REQ3 | (PR3) 카드를 만든 도구 결과가 `status` `confirm` 과 "끝내지 않았다. 끝냈다고 말하지 않고 답 아래 카드에서 "다 했어요" 를 눌러 달라고 안내한다" 를 준다. 도구 설명에도 같은 규칙을 둔다 |
 | REQ4 | (PR1) 카드 목록 API 가 제목과 기한을 읽는 때의 할 일 줄에서 준다. 카드 사건에는 할 일의 공개 번호만 있고 글이 없다 |
@@ -30,7 +30,7 @@ PR 은 넷이다. PR1 은 카드의 저장과 API, PR2 는 대화의 카드 화�
 | --- | --- |
 | `followup` | (PR1) 카드를 만들고 읽고 "그대로 둠" 을 받는 `FollowUpConfirmCards`(새, `followup.application`). 카드 목록과 그대로 둠 API 의 컨트롤러. (PR3) `FollowUpAgentRequests` 의 찾기를 끝내기와 카드가 함께 쓰도록 나눈다 |
 | `feedback` | (PR1) 사건 주제 종류 `FOLLOW_UP_CONFIRM`(새 enum 값)과, 그 종류를 보관 기간 정리에서 빼는 것 |
-| `mcp` | (PR3) `McpFollowUpTools` 의 실행 나누기와 결과 글, 도구 설명. (PR4) 할 일 판정의 바깥 글 범위(`McpCaptureJudge` 의 공용 판정) |
+| `mcp` | (PR3) `McpFollowUpDoneTool` 의 실행 나누기와 결과 글, 도구 설명. (PR4) 할 일 판정의 바깥 글 범위(`McpCaptureJudge` 의 공용 판정) |
 | `chat` | (PR4) 바로 앞 session 의 시작 시각(`RoomContext` 의 새 메서드, `TurnQuestions` 가 거쳐 준다)과 그 session 을 찾는 `ConversationSessionExecutions` 의 쿼리. 그 쿼리가 쓰는 칸(`conversation_id`, `hermes_session_id`, 시작 시각)의 색인이 지금 있는지 PR4 가 확인하고 없으면 더한다 |
 | `quality` 리소스 | (PR3) 이 기능의 묶음 파일 |
 | web | (PR2) 대화의 카드 컴포넌트와 읽기 훅, API 도우미 |
@@ -76,7 +76,7 @@ PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은
 | 긴 붙여넣기와 첨부 파일의 글 | 세지 않는다 | 화면이 첨부로 바꾸고 본문에 넣지 않는다 |
 | 입력창에 남은 짧은 붙여넣기 | 서버는 나누지 못한다 | 저장된 표시가 없다. 도구 설명이 옮기지 말라고 하고 모델이 가린다 |
 
-**`user_said` 는 설명의 첫 문장에서 알린다.** Hermes 가 매 실행에 넣는 도구 목록에는 설명의 첫 문장만 들어간다. 모델은 `tool_describe` 로 자세한 설명을 읽지 않고 부르기도 하고, 그때 이 인자를 모르면 직접 끝났다고 한 말에도 카드가 뜬다. 그래서 `McpFollowUpTools` 의 영어 요지가 인자 이름과 채울 때(사용자 자신이 끝났다고 한 말만, 붙여 넣은 말은 빼고)를 함께 적고, 언제 빼는지는 자세한 설명의 앞쪽과 인자 설명이 갖는다. 끝났다는 뜻인지 서버가 낱말로 정하지 않는다.
+**`user_said` 는 설명의 첫 문장에서 알린다.** Hermes 가 매 실행에 넣는 도구 목록에는 설명의 첫 문장만 들어간다. 모델은 `tool_describe` 로 자세한 설명을 읽지 않고 부르기도 하고, 그때 이 인자를 모르면 직접 끝났다고 한 말에도 카드가 뜬다. 그래서 `McpFollowUpDoneTool` 의 영어 요지가 인자 이름과 채울 때(사용자 자신이 끝났다고 하거나 끝내 달라고 한 말만, 붙여 넣은 말은 빼고)를 함께 적고, 언제 빼는지는 자세한 설명의 앞쪽과 인자 설명이 갖는다. 끝났다는 뜻인지 서버가 낱말로 정하지 않는다.
 
 할 일 적기(`follow_up_propose`)와 사람의 질문이 없는 실행의 판정은 이 값을 보지 않는다.
 
@@ -96,7 +96,7 @@ PR4 가 이 조건을 기억 판정의 `McpCaptureJudge.externalRead` 와 같은
 
 ### 도구 결과
 
-`follow_up_done` 은 `follow_up` 과 선택 인자 `user_said`(사용자가 끝났다고 한 부분을 이번 메시지에서 그대로 옮긴 글)를 받는다. 찾기 규칙은 그대로라 직접 한 말을 옮겨도 맞는 할 일이 여럿이면 `ambiguous` 다. 카드 실행의 결과만 아래가 새로 생긴다.
+`follow_up_done` 은 `follow_up` 과 선택 인자 `user_said`(사용자가 끝났다고 하거나 끝내 달라고 한 부분을 이번 메시지에서 그대로 옮긴 글)를 받는다. 찾기 규칙은 그대로라 직접 한 말을 옮겨도 맞는 할 일이 여럿이면 `ambiguous` 다. 카드 실행의 결과만 아래가 새로 생긴다.
 
 | `status` | 언제 | 오류 표시 | 모델에게 주는 것 |
 | --- | --- | --- | --- |

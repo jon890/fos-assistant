@@ -19,6 +19,7 @@ import { useSideSlot } from "@/components/browser/use-side-slot";
 import { assistantNameOf, primaryCode } from "@/lib/agent";
 import { useAssistantFace } from "./use-assistant-face";
 import { useComposerInset } from "./use-composer-inset";
+import { useRunWrites } from "./use-run-writes";
 import { useChatPlaceEntry } from "./use-chat-place-entry";
 import { useApprovalRetry, useRetryEntry } from "./use-approval-retry";
 import { useConversationTodo } from "./use-conversation-todo";
@@ -32,7 +33,7 @@ import type { Props } from "./conversation-session-view-types";
 export function ConversationSessionView({
   notFound,
   messagesLoading,
-  turns,
+  turns: savedTurns,
   sending,
   activity,
   liveExpanded,
@@ -98,6 +99,7 @@ export function ConversationSessionView({
   jumpTarget,
 }: Props) {
   const { replyTo, replyRef, setReplyTo } = useReplyTarget();
+  const { turns, retry: retryRunWrites } = useRunWrites(savedTurns);
   const readOnly = currentConversation?.writable === false;
   const room = currentConversation?.purpose === "ROOM";
   const assistantName = assistantNameOf(agents);
@@ -247,6 +249,8 @@ export function ConversationSessionView({
             todos={todo.resultTodos}
             resume={resume}
             startedInChat={startedInChat}
+            setDraft={readOnly ? null : setDraft}
+            retryRunWrites={retryRunWrites}
             conversationId={conversationId}
             onOpenPlace={(messageId) => void paging.moveTo({ messageId })}
           >
@@ -447,7 +451,7 @@ export function ConversationSessionView({
         />
       ) : null}
       {/* 카드는 여기서 그려 답 아래나 맡긴 일 카드의 자리에 보인다. 조건 없이 두어 자리가 바뀌어도 넣던 값이 남는다 */}
-      {todo.dockedLogins}
+      {todo.dockedCards}
     </section>
   );
 }

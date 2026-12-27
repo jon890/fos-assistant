@@ -219,6 +219,22 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     List<ConnectorAction> findPlainHandoffs(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("tabs") Collection<String> tabs);
 
 
+    /**
+     * 그때부터 사람이 받은 화면이 있었을 수 있는가. 어느 일이 어떤 종류로 넘겼든 아직 열려 있거나 그때부터 닫힌 카드가 있으면 참이다. 대화가 없는 넘기기는 사람에게 보이는
+     * 카드가 없어 세지 않는다.
+     *
+     * <p>그 묶음의 카드는 그 뒤에 다시 열거나 단추로 닫으면 내역부터 다시 읽는다. 그래서 열려 있는 것과, 그 전에 넘긴 카드가 일을 그만둘 때 함께 닫힌 것은 세지 않는다.
+     */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.conversationId is not null and a.handoff.need is not null
+              and (a.handoff.closedAt >= :since or a.handoff.closedAt is null)
+              and (a.paymentRootId is null or a.paymentRootId <> :rootId
+                or a.handoff.closedAt is not null and (a.handoff.at >= :since or a.handoff.outcome is null or a.handoff.outcome <> STOPPED))
+            """)
+    boolean mayHaveHandedSince(@Param("userId") Long userId, @Param("rootId") Long rootId, @Param("since") Instant since);
+
+
     /** 그 탭에서 넘긴 결제 묶음의 첫 줄 번호다. 어느 대화나 하위 작업이 넘겼는지 가리지 않는다. */
     @Query("select distinct a.paymentRootId from ConnectorAction a where a.userId = :userId and a.paymentRootId is not null and a.handoff.tab in :tabs")
     List<Long> findPaymentRootIdsOnTabs(@Param("userId") Long userId, @Param("tabs") Collection<String> tabs);

@@ -5,7 +5,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import java.util.List;
 
 /**
- * 지식 문서 쓰기나 보관 한 번의 결과와 그 문서 번호다. 도구 결과 글은 {@code McpKnowledgeTools} 가 갖는다.
+ * 지식 문서 쓰기나 보관 한 번의 결과와 그 문서 번호다. 도구 결과 글은 {@code McpKnowledgeWriteTool} 과 {@code McpKnowledgeArchiveTool} 이 갖는다.
  *
  * @param memoryId 만들거나 고치거나 이미 있던 문서의 번호. 저장하지 않은 결과면 null 이다
  * @param replaced 합쳐 지우기 대기로 둔 옛 문서 번호

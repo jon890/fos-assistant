@@ -4,7 +4,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 import com.bifos.assistant.crypto.infra.DatabaseServerSecrets;
-import com.bifos.assistant.crypto.infra.ServerSecretRepository;
+import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
 import com.bifos.assistant.notification.infra.GeneratedVapidKeys;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import java.util.Map;

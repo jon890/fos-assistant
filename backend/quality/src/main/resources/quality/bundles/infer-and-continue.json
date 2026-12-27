@@ -8,9 +8,12 @@
       "title": "예약 작업 지우기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/task/",
+        "backend/core/src/main/resources/mcp/tools/task_delete.md",
+        "instructions/reported-problem.md",
+        "instructions/changes/reported-problem/",
+        "instructions/service-concepts.md",
+        "instructions/changes/service-concepts/",
         "instructions/approval-card.md",
         "instructions/changes/approval-card/"
       ],
@@ -31,7 +34,8 @@
     "reported-problem-github": {
       "title": "GitHub 프로필의 문제를 말하면 고치기 시작하기",
       "paths": [
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
+        "instructions/reported-problem.md",
+        "instructions/changes/reported-problem/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
         "connectors/career/agent-skills/career-connector/",
         "instructions/tool-call.md",

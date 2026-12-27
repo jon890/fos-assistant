@@ -6,8 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 const REPO_ROOT = join(import.meta.dirname, "../../");
-const CONCEPTS =
-  "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java";
+/** 새 DB 를 처음 채우는 글이다. 관리자가 화면에서 고친 글은 DB 에만 있어 여기서 보지 못한다. */
+const CONCEPTS = "instructions/changes/service-concepts/1.md";
 const APP = "web/src/app";
 const MCP_TOOL_NAMES = "backend/core/src/test/resources/mcp/tool-names.txt";
 
@@ -15,11 +15,10 @@ function read(relative: string): string {
   return readFileSync(join(REPO_ROOT, relative), "utf8");
 }
 
-/** 개념 목록 글(텍스트 블록) 안의 서비스 안 주소다. 질의 문자열은 뗀다. */
+/** 개념 목록 글 안의 서비스 안 주소다. 질의 문자열은 뗀다. */
 export function conceptPaths(source: string): string[] {
-  const block = source.slice(source.indexOf('"""'), source.lastIndexOf('"""'));
   const found = new Set<string>();
-  for (const match of block.matchAll(
+  for (const match of source.matchAll(
     /(?<![\w/.])(\/[a-z][a-z0-9/_\-{}<>]*)(?:\?[^\s,.]*)?/g,
   ))
     found.add(match[1].replace(/\/$/, ""));
@@ -89,7 +88,7 @@ test("개념 목록에 사용량이 없고, 모델 단계나 에이전트를 바
 test("주소 맞추기는 질의 문자열을 떼고 틀 자리를 동적 경로와 맞춘다", () => {
   assert.deepEqual(
     conceptPaths(
-      '"""\n/new?agent=<code> 와 /tasks/new, /connections/{id}.\n11/20 은 아니다\n"""',
+      "/new?agent=<code> 와 /tasks/new, /connections/{id}.\n11/20 은 아니다",
     ),
     ["/new", "/tasks/new", "/connections/{id}"],
   );

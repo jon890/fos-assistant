@@ -50,11 +50,15 @@ async function send(page: Page, text: string) {
 
 /** 보낸 글의 답이 끝나 복사 단추가 보일 때까지 기다린 뒤 그 답 줄을 돌려준다. */
 async function answerOf(page: Page, text: string): Promise<Locator> {
+  const answers = page.getByTestId("assistant-message");
+  const before = await answers.count();
   await send(page, text);
   await expect(
     page.getByTestId("user-message").filter({ hasText: text }),
   ).toBeVisible();
-  const answer = page.getByTestId("assistant-message").last();
+  // 앞 답의 복사 단추를 새 답의 것으로 보지 않는다.
+  await expect(answers).toHaveCount(before + 1, { timeout: 30_000 });
+  const answer = answers.last();
   await expect(
     answer.getByRole("button", { name: "답 복사", exact: true }),
   ).toBeVisible({ timeout: 30_000 });
@@ -155,12 +159,13 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
       const items = page.getByTestId("reply-menu").getByRole("menuitem");
       await expect(items.first()).toBeVisible();
       await expectReadable(page, await items.all());
+      // 뒤의 조건이 입력창을 쓰게 메뉴를 닫는다.
+      await page.keyboard.press("Escape");
+      await expect(items).toHaveCount(0);
     }
   });
 
   await test.step("결과 카드가 든 답은 결론 문장만 말풍선이고 카드는 말풍선 아래 대화 폭이다", async () => {
-    await startNextCondition(page);
-    await openRoom(page, testInfo);
     const answer = await answerOf(page, RESULT_RECEIPT_PROBE);
 
     const card = answer.getByTestId("result-card");
@@ -180,7 +185,6 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
   });
 
   await test.step("답이 도는 동안 작업 과정은 청록 알약 한 줄이고 누르면 펼쳐지며 끝나면 접힌 상자 줄이다", async () => {
-    await startNextCondition(page);
     const input = `작업 과정 알약 검사 ${testInfo.project.name} ${Date.now()}`;
     await script(input, `${input} 답`, [
       { event: "tool.started", tool: "web_search", preview: "서울 날씨" },
@@ -194,7 +198,8 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
     ]);
     let paused = 1;
     try {
-      await openRoom(page, testInfo);
+      const answers = page.getByTestId("assistant-message");
+      const before = await answers.count();
       await send(page, input);
       const live = page.locator(
         '[data-testid="activity-block"][data-mode="live"]',
@@ -225,6 +230,8 @@ test("말풍선과 표, 결과 카드, 작업 과정 알약이 저마다 정한 
 
       await hermes.releaseLongActivity();
       paused--;
+      await expect(live).toHaveCount(0, { timeout: 30_000 });
+      await expect(answers).toHaveCount(before + 1);
       await expect(
         page
           .getByTestId("assistant-message")

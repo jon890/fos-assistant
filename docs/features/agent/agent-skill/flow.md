@@ -309,8 +309,10 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 | `wait_seconds` 를 줬는데 살펴보기 트리가 아니거나 이 서버가 돌리지 않는 실행이다 | 기다리지 않는다 |
 | `agent_stop` 이 도는 실행에 온다 | 중지 표시를 켜고 Hermes 에 중지를 보낸다. run 번호가 붙기 전이면 붙는 자리에서 보낸다. 정한 시간 안에 `CANCELLED` 가 적히지 않으면 `RUNNING` 과 `stop_requested: true` 다 |
 | `agent_stop` 이 이 서버가 돌리지 않는 `RUNNING` 위임 실행에 온다(서버가 다시 떠 끊긴 실행) | run 번호가 있으면 중지만 보내고 기다리지 않는다. 그 줄은 기동 정리가 끝낸다 |
+| `agent_stop` 이 결제를 보내고 결과를 기다리는 하위 작업에 온다 | 멈추지 않는다. `subtask_id` 와 `work_id` 는 `PAYMENT_SENT`, `execution_id` 는 실행의 상태와 까닭(`note`)이다. 하위 작업이나 실행이 이미 끝났어도 같다. 그 결제를 할 일로 옮겨 두었으면 `PAYMENT_SENT` 대신 `PAYMENT_DEFERRED` 이고, 일 카드의 그만두기 대신 할 일의 "끝냄"이나 "그만둠"을 안내하게 한다 |
+| `agent_stop` 의 `execution_id` 가 하위 작업의 지금 실행이다 | `subtask_id` 로 부른 것과 같게 그 하위 작업을 멈춘다. 하위 작업이 다시 맡긴 실행이면 그 실행만 멈춘다 |
 | `agent_stop` 이 끝난 실행에 오거나 멈추기와 끝나기가 겹친다 | 먼저 적힌 쪽이 남고 끝난 상태를 그대로 돌려준다. 멈춘 실행이 그때까지 받은 답은 `CANCELLED` 와 같은 저장에서 적는다 |
-| 멈춘 실행이 다시 맡긴 실행이 있다 | 그 실행은 멈추지 않는다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
+| 멈춘 실행이 다시 맡긴 실행이 있다 | 멈춘 것이 하위 작업의 지금 실행이면 다시 맡긴 실행도 함께 멈춘다. 그 밖의 실행이면 다시 맡긴 실행은 계속 돈다. 멈춘 실행이 origin 인 Hermes 하위 에이전트의 MCP 호출은 거절된다([ADR-037](../../../../backend/docs/adr/ADR-037-hermes-하위-에이전트-session-의-주인은-만들-때-등록한-줄로-정한다.md)) |
 | 사용자가 그 turn 을 중지한다 | turn 이 도는 동안 맡긴 자식은 run 번호가 붙을 때 그 turn 에 붙어 함께 멈춘다. turn 이 끝난 뒤 맡긴 자식은 `agent_stop` 으로만 멈춘다. 자식은 Hermes 가 turn 의 중지를 받아 확정된 뒤에만 `CANCELLED` 로 적힌다 |
 | 먼저 살펴보기가 끝난다 | 그 트리의 위임 결과를 전했다고 적고 도는 위임 자식을 멈춘다([`docs/features/proactive/proactive/flow.md`](../../proactive/proactive/flow.md) 의 "끝날 때") |
 | 서버가 다시 뜬다 | 도는 위임 실행은 기동 정리가 Hermes 에 물어 정하고, 아직 돌면 다시 붙어 결과를 적는다([`docs/features/chat/chat/flow.md`](../../chat/chat/flow.md) 의 "기동할 때 남은 실행 정리") |
@@ -516,7 +518,7 @@ plugin 은 셸 설정을 쓸 때 `<skill_root>/<profile>` 을 Hermes 의 스킬 
 
 #### 이전 버전을 다루는 클래스
 
-`skill.library.application.SkillService`는 권한, 에이전트 행 잠금, 트랜잭션과 스킬 게시 순서, `SkillsChanged` 사건을 맡는다.
+`skill.library.application.service.SkillService`는 권한, 에이전트 행 잠금, 트랜잭션과 스킬 게시 순서, `SkillsChanged` 사건을 맡는다.
 같은 패키지 안의 `PreviousSkillVersions`는 기존 `PreviousSkillStore`를 사용해 게시 뒤 이전 버전을 쓰고 지우며 보관 시각을 읽는다.
 이 세 작업의 실패는 기존 경고를 남기고 저장, 삭제, 원문 읽기를 계속한다. 시각이 없거나 읽지 못하면 `previousSavedAt`은 `null`이다.
 되돌리기의 엄격한 이전 본문 읽기는 `SkillService`에 남는다. 이전 버전이 없으면 `SKILL_NOT_FOUND`이며 읽기 실패를 무시하지 않는다.

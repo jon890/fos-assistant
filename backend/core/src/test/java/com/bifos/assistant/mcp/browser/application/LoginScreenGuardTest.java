@@ -19,7 +19,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
@@ -56,8 +56,8 @@ class LoginScreenGuardTest {
         when(caller.user()).thenReturn(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER));
         when(caller.originExecution()).thenReturn(origin);
         BrowserKey browserKey = caller.browserKey();
-        when(tabs.list(eq(browserKey), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"),
-            new CdpTarget("T2", "화면", "https://news.example.com/"))));
+        when(tabs.list(eq(browserKey), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "화면", "https://login.example.com/"),
+            new BrowserWindow("T2", "화면", "https://news.example.com/"))));
     }
 
 

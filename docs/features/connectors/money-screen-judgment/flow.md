@@ -4,7 +4,7 @@
 
 대조: 2026-12-25 (main 139c2291)
 
-요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤의 그림은 **아직 구현하지 않았다.**
+요구와 결정은 [스펙](spec.md)이 갖는다. 앞 그림이 지금 동작이고, 뒤의 그림은 [스펙의 PR 나눔](spec.md#pr-나눔) 가운데 **2-1 만 구현했다.**
 구매에서 상품과 결제 조건을 고르는 앞부분은 [구매 흐름](../purchase-flow/flow.md)이, 인증을 넘긴 뒤의 시간 제한과 다시 알림은 [결제 넘기기](../payment-handoff/spec.md)가 갖는다.
 
 색은 이렇다. 마름모는 판단하는 쪽이다. 파랑 마름모는 서버 규칙, 주황 마름모는 모델, 회색 마름모는 사람이다. 네모는 맡는 층이다. 하늘색은 화면, 초록은 Control Plane, 노랑은 비서다. 점선 네모는 새로 만들 자리다. 빨간 선은 서버 규칙이 모델 판단을 덮어쓰는 자리다.
@@ -54,8 +54,8 @@ flowchart TD
 
 | 단계 | 맡는 층 | 지금 코드 |
 | --- | --- | --- |
-| 숫자 단추와 인증 안내 찾기 | 브라우저 서비스 | `browser-image/service/page-keypad.ts` 의 `keypad`, `browser-image/service/page-secret.ts` 의 `authenticationSignal`. 달력과 한 줄짜리 상품 그림 목록은 뺀다. 결과는 `authentication_required` 다 |
-| 결제와 송금 화면 찾기 | 브라우저 서비스 | `browser-image/service/page-payment.ts` 의 `submitLike`, `paymentRule`, `browser-image/service/page-heading.ts` 의 `confirmsTransfer`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
+| 숫자 단추와 인증 안내 찾기 | 브라우저 서비스 | `browser/service/page/page-keypad.ts` 의 `keypad`, `browser/service/page/page-secret.ts` 의 `authenticationSignal`. 달력과 한 줄짜리 상품 그림 목록은 뺀다. 결과는 `authentication_required` 다 |
+| 결제와 송금 화면 찾기 | 브라우저 서비스 | `browser/service/page/page-payment.ts` 의 `submitLike`, `paymentRule`, `browser/service/page/page-heading.ts` 의 `confirmsTransfer`. 결과는 `payment_screen` 이다. 맡긴 구매의 탭에서는 결제 이름 규칙은 빼고 송금 이름 규칙은 그대로 본다 |
 | 조작 거절과 넘기기 | Control Plane | `McpBrowserTabTools.actPage`, `McpBrowserClicks.click` |
 | 금액 대조 | Control Plane | `LastChoice.compare`. 주문 합계와 청구액만 보고 포인트는 보지 않는다. 하나라도 오르면 사람에게 묻는다 |
 

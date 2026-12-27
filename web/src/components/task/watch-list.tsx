@@ -64,13 +64,14 @@ export function WatchList({
           <li
             key={task.id}
             data-testid="watch-item"
-            className="flex items-start gap-3 rounded-md border border-border px-4 py-3"
+            className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-border px-4 py-3"
           >
-            <div className="min-w-0 flex-1">
+            {/* 글자를 키워 폭이 모자라면 단추가 아래 줄로 내려가 제목이 줄의 폭을 다 쓴다. */}
+            <div className="min-w-0 flex-1 basis-32">
               <Link
                 href={`/tasks/${task.id}`}
                 prefetch={false}
-                className="touch-area block truncate text-sm font-semibold hover:underline"
+                className="touch-area block text-sm font-semibold break-words hover:underline"
               >
                 {task.title}
               </Link>

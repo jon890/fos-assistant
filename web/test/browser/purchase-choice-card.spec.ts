@@ -2183,3 +2183,282 @@ for (const way of Object.keys(LARGE_TEXT_WAYS) as LargeTextWay[])
       expect.soft(await largeTextProblems(page, way), name).toEqual([]);
     }
   });
+
+/** 금액을 모르는 회차다. 극장과 시각은 합성이다 */
+const showtime = (group: string, time: string, available = true) => ({
+  id: `${group}-${time}`,
+  title: `합성 영화 ${time}`,
+  store: group.split(",")[0],
+  url: "https://shop.example/movie",
+  noShipping: true,
+  available,
+  options: [],
+  slotGroup: group,
+  slotLabel: time,
+});
+
+test("한 묶음에 영화나 상영관이 여럿이면 단추에서 구분되고, 360px 폭에서도 긴 이름이 넘치지 않는다 @both", async ({
+  page,
+}) => {
+  const group = "극장 A, 화요일";
+  const long = "아주긴합성영화이름".repeat(6);
+  const hall = "14:30 SYNTHETICPREMIUMLASERHALL".padEnd(70, "X");
+  const candidates = [
+    { ...showtime(group, "14:30 1관"), title: "합성 영화" },
+    { ...showtime(group, "14:30 2관"), title: "다른 영화" },
+    { ...showtime(group, hall), title: long },
+    showtime("극장 B, 화요일", "14:30 1관"),
+    showtime("극장 B, 화요일", "14:30 2관"),
+  ];
+  // 연 뒤에 폭을 바꾸면 자리 잡기 전의 화면을 잴 수 있어 먼저 정한다
+  await page.setViewportSize({
+    width: 360,
+    height: page.viewportSize()!.height,
+  });
+  await openWith(page, [offer(choice({ candidates, quantity: 2 }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  for (const name of [
+    "합성 영화 14:30 1관",
+    "다른 영화 14:30 2관",
+    `${long} ${hall}`,
+    "14:30 1관",
+    "14:30 2관",
+  ])
+    await expect(card.getByRole("button", { name, exact: true })).toHaveCount(
+      1,
+    );
+  await expect(
+    card
+      .getByTestId("purchase-choice-showtimes")
+      .nth(1)
+      .getByTestId("purchase-choice-showtime-name"),
+  ).toHaveCount(0);
+  expect(
+    await card.evaluate((element) => {
+      const spills = (node: Element) =>
+        node.scrollWidth > node.clientWidth ||
+        node.scrollHeight > node.clientHeight + 1;
+      return {
+        page: document.documentElement.scrollWidth > window.innerWidth,
+        card: element.scrollWidth > element.clientWidth,
+        buttons: [
+          ...element.querySelectorAll(
+            '[data-testid="purchase-choice-showtime"]',
+          ),
+        ].filter(spills).length,
+      };
+    }),
+  ).toEqual({ page: false, card: false, buttons: 0 });
+  expect(
+    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+  ).toEqual([]);
+});
+
+test("금액을 모르는 회차는 묶음마다 시간 단추로 보이고, 골라도 결제 단추 없이 자리와 금액을 찾는다 @both", async ({
+  page,
+}) => {
+  const times = Array.from(
+    { length: 9 },
+    (_, index) => `${String(9 + index).padStart(2, "0")}:20`,
+  );
+  const candidates = [
+    { ...cup, id: "visible", title: "합성 영화 15:00", noShipping: true },
+    ...times.map((time) => showtime("극장 A, 화요일", time, time !== "11:20")),
+    showtime("극장 B, 화요일", "14:30"),
+  ];
+  const picked = { candidates, quantity: 2, candidateId: candidates[1].id };
+  let next = choice({
+    ...picked,
+    stage: "READING",
+    revision: 2,
+    loading: true,
+    canPreview: false,
+  });
+  await openWith(page, [offer(choice({ candidates, quantity: 2 }))]);
+  const card = page.getByTestId("purchase-choice-card");
+  const groups = card.getByTestId("purchase-choice-showtimes");
+  await expect(groups).toHaveCount(2);
+  await expect(
+    groups.nth(0).getByText("금액은 자리를 고르면 알려 드려요"),
+  ).toHaveCount(1);
+  await expect(card.getByTestId("purchase-choice-candidate")).toHaveCount(1);
+  const buttons = groups.nth(0).getByTestId("purchase-choice-showtime");
+  await expect(buttons).toHaveCount(times.length);
+  await expect(buttons.nth(2)).toBeDisabled();
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  await expect(groups.nth(0)).not.toContainText("원");
+  // 폭을 바꾼 직후에는 화면이 자리 잡기 전이라 눌리는 크기가 0 으로 나올 수 있어 먼저 잰다
+  expect(
+    await touchProblems(page, '[data-testid="purchase-choice-card"]'),
+  ).toEqual([]);
+  const size = page.viewportSize()!;
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: size.height });
+    expect(
+      await card.evaluate(
+        (element) =>
+          element.scrollWidth > element.clientWidth ||
+          document.documentElement.scrollWidth > window.innerWidth,
+      ),
+    ).toBe(false);
+  }
+  await page.setViewportSize(size);
+
+  const sent = await answer(page, "preview", () => offer(next));
+  await clickAndWaitForResponse(page, buttons.nth(0), "POST", /\/preview$/);
+  expect(sent[0]).toEqual({
+    revision: 1,
+    candidateId: candidates[1].id,
+    optionIds: [],
+    quantity: 2,
+    pointsKrw: 0,
+  });
+  await expect(card).toContainText("자리와 금액을 찾고 있어요");
+  await expect(card.getByTestId("purchase-choice-slot")).toHaveText(
+    "극장 A, 화요일 09:20",
+  );
+  await expect(card.getByTestId("purchase-choice-total")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+
+  next = choice({
+    ...picked,
+    stage: "READY",
+    revision: 3,
+    conditions: {
+      cards: [],
+      ready: false,
+      failureReason: "좌석 화면을 읽지 못함",
+    },
+  });
+  await openWith(page, [offer(next)]);
+  await expect(card.getByTestId("purchase-choice-unread")).toHaveText(
+    "좌석 화면을 읽지 못함",
+  );
+  await expect(card.getByTestId("purchase-choice-commit")).toHaveCount(0);
+  await expect(card.getByTestId("purchase-choice-notice")).toHaveCount(0);
+  await clickAndWaitForResponse(
+    page,
+    card.getByRole("button", { name: "자리와 금액 다시 읽기" }),
+    "POST",
+    /\/preview$/,
+  );
+  expect(sent[1]).toMatchObject({ revision: 3, candidateId: candidates[1].id });
+});
+
+test("영화 두 편의 회차를 고르기 전에는 카드 제목이 한 편의 이름이 아니라 물음이고, 고르면 그 회차의 이름이다 @both", async ({
+  page,
+}) => {
+  const group = "극장 A, 화요일";
+  const same = [showtime(group, "09:20"), showtime(group, "11:50")];
+  const two = [same[0], { ...same[1], title: "다른 영화 11:50" }];
+  const snapshot = { snapshot: { title: same[0].title } };
+  // 카드의 글은 제목으로 시작하고 상태가 뒤따른다
+  const title = (card: Locator, head: RegExp) => expect(card).toHaveText(head);
+  await checkEach(page, [
+    {
+      name: "영화가 둘이면 묻는다",
+      offers: [offer(choice({ candidates: two }), snapshot)],
+      check: async (card) => {
+        await title(card, /^어느 회차로 볼까요\?후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "영화가 하나면 공통인 이름이다",
+      offers: [offer(choice({ candidates: same }), snapshot)],
+      check: async (card) => {
+        await title(card, /^합성 영화후보를 골라 주세요/);
+      },
+    },
+    {
+      name: "고른 뒤에는 고른 회차의 이름이다",
+      offers: [
+        offer(
+          choice({
+            candidates: two,
+            candidateId: two[1].id,
+            stage: "READING",
+            loading: true,
+          }),
+          snapshot,
+        ),
+      ],
+      check: (card) => title(card, /^다른 영화 11:50/),
+    },
+  ]);
+});
+
+for (const width of [360, 1280])
+  test(`금액이 적힌 회차 카드는 ${width}px 폭에서 승인 단추 위와 맡긴 뒤에 극장, 날짜, 시각, 상영관을 한 번만 보인다`, async ({
+    page,
+  }) => {
+    const slot = "합성극장 별관, 12월 29일 화요일 14:30 2관";
+    const movie = {
+      ...showtime("합성극장 별관, 12월 29일 화요일", "14:30 2관"),
+      title: "합성 영화 14:30 2관",
+      store: "합성예매",
+      priceKrw: 15000,
+    };
+    const last = {
+      candidates: [movie],
+      candidateId: movie.id,
+      optionIds: [],
+      quantity: 2,
+      budgetKrw: undefined,
+      conditions: { ...conditions, shippingKrw: 0 },
+      orderTotalKrw: 30000,
+      chargeKrw: 30000,
+    };
+    // 연 뒤에 폭을 바꾸면 자리 잡기 전의 화면을 잴 수 있어 먼저 정한다
+    await page.setViewportSize({ width, height: 800 });
+    const shown = async (card: Locator) => {
+      const line = card.getByTestId("purchase-choice-slot");
+      await expect(line).toHaveText(slot);
+      await expect(line).toBeVisible();
+      await expect(card.getByText("합성 영화", { exact: true })).toBeVisible();
+      expect(
+        await card.evaluate(
+          (element) =>
+            element.scrollWidth > element.clientWidth ||
+            document.documentElement.scrollWidth > window.innerWidth,
+        ),
+      ).toBe(false);
+      return (await line.boundingBox())!;
+    };
+    await checkEach(page, [
+      {
+        name: "고르기 전",
+        offers: [
+          offer(choice({ candidates: [movie], quantity: 2 }), {
+            snapshot: { title: movie.title },
+          }),
+        ],
+        check: async (card) => void (await shown(card)),
+      },
+      {
+        name: "승인하기 전",
+        offers: [offer(ready(last))],
+        check: async (card) => {
+          const line = await shown(card);
+          const commit = card.getByTestId("purchase-choice-commit").first();
+          await expect(commit).toBeVisible();
+          expect(line.y + line.height).toBeLessThanOrEqual(
+            (await commit.boundingBox())!.y,
+          );
+        },
+      },
+      {
+        name: "맡긴 뒤",
+        offers: [
+          offer(
+            ready({
+              ...last,
+              stage: "CHOSEN",
+              canCommit: false,
+              committed: true,
+            }),
+          ),
+        ],
+        check: async (card) => void (await shown(card)),
+      },
+    ]);
+  });
