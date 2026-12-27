@@ -6,9 +6,13 @@ import { NAMES } from "./character-names.ts";
 
 /** 겹쳐 바꿔 적은 글을 푸는 횟수다. 두 번 바꿔 적은 주소를 문서 원문이 번호로 적은 것이 세 겹이다. */
 const LAYERS = 3;
+/** 번호의 자릿수 상한이다. 앞에 0 을 붙인 번호도 이 안에 든다. 없으면 번호로 적은 숫자가 이어진 글을 자리마다 끝까지 읽는다. */
+const MAX_DIGITS = 32;
 /** 이보다 짧은 값은 여느 글에도 있어 가리면 화면을 읽지 못한다. */
 export const SHORTEST = 4;
 const BLANK = /^[\s\u00ad\u200b-\u200d\u2060]$/;
+const OUTER_BLANKS =
+  /^[\s\u00ad\u200b-\u200d\u2060]+|[\s\u00ad\u200b-\u200d\u2060]+$/g;
 /** 이 글자들로만 다른 글자를 바꿔 적는다. */
 const LEADS = new Set(["&", "%", "\\"]);
 const SCRIPT_BLANKS = new Map([
@@ -72,13 +76,14 @@ export function wanted(value: string): Wanted {
   // 화면은 앞뒤의 빈칸을 빼고 보이기도 한다. 남는 글자가 너무 적으면 여느 글과 겹쳐 빈칸까지 본다
   const first = tokens[0] === "blank" ? 1 : 0;
   const last = tokens.length - (tokens.at(-1) === "blank" ? 1 : 0);
-  return {
-    tokens,
-    ...(last - first < SHORTEST
-      ? { first: 0, last: tokens.length }
-      : { first, last }),
-    digits: /^\d+$/.test(value),
-  };
+  return last - first < SHORTEST
+    ? { tokens, first: 0, last: tokens.length, digits: /^\d+$/.test(value) }
+    : {
+        tokens,
+        first,
+        last,
+        digits: /^\d+$/.test(value.replace(OUTER_BLANKS, "")),
+      };
 }
 
 /** 글의 한 자리에서 읽을 수 있는 글자를 모두 준다. bytes 면 바이트를 글자 하나씩으로 적은 문서 원문이다. */
@@ -124,13 +129,14 @@ class Letters {
     if (seen) return seen;
     const units: Unit[] = [];
     const add = (more: Unit[]) => {
-      for (const unit of more)
-        if (
-          !units.some(
-            ({ letter, end }) => letter === unit.letter && end === unit.end,
-          )
-        )
-          units.push(unit);
+      for (const unit of more) {
+        const same = units.findIndex(
+          ({ letter, end }) => letter === unit.letter && end === unit.end,
+        );
+        if (same < 0) units.push(unit);
+        // 두 가지로 읽을 수 있으면 %XX 가 아닌 쪽으로 둔다. 글자 사이의 빈칸으로도 보기 때문이다
+        else if (!unit.percent) units[same] = unit;
+      }
     };
     const inner = layers - 1;
     const leads = inner ? this.at(at, inner) : [plain];
@@ -151,7 +157,7 @@ class Letters {
     const over =
       !inner &&
       !this.nested &&
-      units.every((unit) => unit === plain || !LEADS.has(unit.letter));
+      units.every((unit) => unit.end === plain.end || !LEADS.has(unit.letter));
     if (over) this.settled.set(at, units);
     else this.seen.set(key, units);
     return units;
@@ -173,19 +179,30 @@ class Letters {
       );
     return found;
   }
-  /** 자릿수가 정해지지 않은 번호다. 브라우저처럼 이어진 숫자를 모두 갖는다. */
-  private number(at: number, layers: number, base: 10 | 16) {
+  /** 자릿수가 정해지지 않은 번호다. 브라우저처럼 이어진 숫자를 모두 갖는다. 다음 자리를 숫자로도 아닌 것으로도 읽을 수 있으면 둘 다 준다. */
+  private numbers(at: number, layers: number, base: 10 | 16) {
     const digit = base === 10 ? /^\d$/ : /^[\da-f]$/i;
-    let value = 0;
-    let end = at;
-    for (;;) {
-      const next = this.at(end, layers).find(({ letter }) =>
-        digit.test(letter),
-      );
-      if (!next) return end === at ? undefined : { value, end };
-      value = Math.min(value * base + parseInt(next.letter, base), 0x110000);
-      end = next.end;
+    const found: { value: number; end: number }[] = [];
+    let open = [{ value: 0, end: at }];
+    for (let digits = 0; digits <= MAX_DIGITS && open.length; digits++) {
+      const next = new Map<string, { value: number; end: number }>();
+      for (const { value, end } of open) {
+        const units = this.at(end, layers);
+        if (
+          digits &&
+          !(units.length && units.every((u) => digit.test(u.letter)))
+        )
+          found.push({ value, end });
+        for (const unit of units) {
+          if (!digit.test(unit.letter)) continue;
+          const more = value * base + parseInt(unit.letter, base);
+          if (more <= 0x10ffff)
+            next.set(more + ":" + unit.end, { value: more, end: unit.end });
+        }
+      }
+      open = [...next.values()];
     }
+    return found;
   }
   /** % 뒤다. 여러 바이트의 글자는 뒤의 %XX 까지 함께 읽는다. */
   private percent(at: number, layers: number): Unit[] {
@@ -235,11 +252,10 @@ class Letters {
         /^x$/i.test(letter),
       );
       for (const number of [
-        this.number(end, layers, 10),
-        ...marks.map((mark) => this.number(mark.end, layers, 16)),
+        ...this.numbers(end, layers, 10),
+        ...marks.flatMap((mark) => this.numbers(mark.end, layers, 16)),
       ])
-        if (number && number.value < 0x110000)
-          found.push({ letters: numbered(number.value), end: number.end });
+        found.push({ letters: numbered(number.value), end: number.end });
     }
     let names = [{ name: "", end: at }];
     while (names.length) {
@@ -272,16 +288,14 @@ class Letters {
             percent: false,
           });
       if (letter === "u")
-        for (const open of this.only(end, layers, "{")) {
-          const number = this.number(open.end, layers, 16);
-          if (!number || number.value > 0x10ffff) continue;
-          for (const close of this.only(number.end, layers, "}"))
-            units.push({
-              letter: String.fromCodePoint(number.value),
-              end: close.end,
-              percent: false,
-            });
-        }
+        for (const open of this.only(end, layers, "{"))
+          for (const number of this.numbers(open.end, layers, 16))
+            for (const close of this.only(number.end, layers, "}"))
+              units.push({
+                letter: String.fromCodePoint(number.value),
+                end: close.end,
+                percent: false,
+              });
       units.push({
         letter: SCRIPT_BLANKS.get(letter) ?? letter,
         end,
@@ -313,9 +327,7 @@ const numbered = (code: number) => [
     : []),
 ];
 
-/** 숫자뿐인 값이 더 긴 번호나 금액의 일부인가이다. 주소가 바꿔 적은 글자(%80)의 끝 숫자는 세지 않는다. */
-const joinedBefore = (text: string, at: number) =>
-  /(?:(?<!%[\da-f])\d|\d[.,])$/i.test(text.slice(Math.max(0, at - 3), at));
+/** 숫자뿐인 값의 뒤에 번호나 금액이 이어지는가이다. 바꿔 적은 글자는 숫자로 시작하지 않으므로 원래 글로 본다. */
 const joinedAfter = (text: string, at: number) =>
   /^(?:\d|[.,]\d)/.test(text.slice(at, at + 2));
 
@@ -374,14 +386,28 @@ function one(
     waiting.set(at, states);
     if (!(states.get(count)! <= from)) states.set(count, from);
   };
+  // 숫자뿐인 값은 앞에 이어진 번호가 없을 때만 찾는다. 푼 글자로 본다. 원래 글로 보면 바꿔 적은 따옴표(%22)의 끝 숫자를 번호로 안다
+  const after = { other: 1, apart: 2 };
+  const before = new Uint8Array(whole ? text.length + 1 : 0);
+  if (whole) before[0] = after.other | after.apart;
+  const pass = (at: number, { letter, end }: Unit) => {
+    if (/\d/.test(letter)) return;
+    before[end] |= after.other;
+    // 쉼표와 점은 그 앞이 숫자가 아닐 때만 번호를 끊는다
+    if (!/[.,]/.test(letter) || before[at] & after.other)
+      before[end] |= after.apart;
+  };
   let inLetter = 0;
   for (let at = 0; at < text.length; at++) {
     const code = text.charCodeAt(at);
     const states = waiting.get(at);
+    const letterStart = inLetter;
     let start = at >= inLetter && (code >= 128 || starts[code]);
     if (code >= 128 && at >= inLetter && (bytes || code >= 0xd800))
       inLetter = letters.plain(at).end;
-    if (start && whole && joinedBefore(text, at)) start = false;
+    if (whole && at >= letterStart)
+      for (const unit of letters.at(at)) pass(at, unit);
+    if (whole && !(before[at] & after.apart)) start = false;
     if (!start && !states) continue;
     waiting.delete(at);
     for (const unit of letters.at(at)) {
