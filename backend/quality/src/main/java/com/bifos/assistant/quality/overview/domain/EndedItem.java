@@ -10,17 +10,23 @@ import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-/** 끝난 문항 결과 하나와 그 문항을 돌린 평가다. 모아 세는 쪽이 문항을 가르는 기준을 한 곳에서 읽는다. */
-public record EndedItem(QualityRun run, EvalResult eval, ItemResult item) {
+/**
+ * 끝난 문항 결과 하나와 그 문항을 돌린 평가다. 모아 세는 쪽이 문항을 가르는 기준을 한 곳에서 읽는다.
+ *
+ * @param attempt 그 평가에서 같은 문항을 돌린 회차. 1 부터다
+ */
+public record EndedItem(QualityRun run, EvalResult eval, ItemResult item, int attempt) {
 
-    /** 평가의 끝난 문항이다. 도는 문항은 뺀다. */
+    /** 평가의 끝난 문항이다. 도는 문항은 뺀다. 같은 문항은 회차 순서다. */
     public static Stream<EndedItem> of(QualityRun run) {
         EvalResult eval = run.evalResult();
-        return eval.items().stream()
-            .filter(item -> item.status() != EvalItemStatus.RUNNING)
-            .map(item -> new EndedItem(run, eval, item));
+        List<Integer> attempts = eval.attempts();
+        return IntStream.range(0, attempts.size())
+            .mapToObj(index -> new EndedItem(run, eval, eval.items().get(index), attempts.get(index)))
+            .filter(ended -> ended.item().status() != EvalItemStatus.RUNNING);
     }
 
 

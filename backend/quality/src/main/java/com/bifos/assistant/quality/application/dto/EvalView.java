@@ -8,6 +8,7 @@ import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * 평가 한 번이다. 관리자 API, 품질 화면과 코디네이터의 실행 스크립트가 읽는다. 질문과 답 본문은 담지 않는다.
@@ -52,6 +53,7 @@ public record EvalView(
 
     public static EvalView of(QualityRun run) {
         EvalResult result = run.evalResult();
+        List<Integer> attempts = result.attempts();
         return new EvalView(
             run.publicId(),
             run.trigger().name(),
@@ -65,7 +67,7 @@ public record EvalView(
             run.modelCallsComplete(),
             result.cleaned(),
             result.bundles().stream().map(BundleView::of).toList(),
-            result.items().stream().map(ItemView::of).toList(),
+            IntStream.range(0, attempts.size()).mapToObj(index -> ItemView.of(result.items().get(index), attempts.get(index))).toList(),
             onlyEnvironmentErrors(result.items()),
             result.model(),
             run.source());
@@ -108,6 +110,7 @@ public record EvalView(
      * @param turns 시작한 차례들과 하던 일. 도는 문항이면 지금 자리다. 옛 기록은 빈 목록
      * @param usageByModel 모델마다의 합. 채점 모델은 {@code judge} 가 참인 줄로 따로 있다. 옛 기록은 빈 목록
      * @param cause 통과하지 못한 까닭의 나눔. 통과했거나 건너뛰었거나 도는 중이면 null
+     * @param attempt 이 평가에서 같은 문항을 돌린 회차. 1 부터다. 한 평가의 문항은 묶음, 문항, 회차로 하나가 정해진다
      */
     public record ItemView(
         String bundle,
@@ -125,12 +128,13 @@ public record EvalView(
         EvalResult.ItemUsage usage,
         List<EvalResult.TurnTrace> turns,
         List<EvalResult.ModelUsage> usageByModel,
-        EvalCause cause) {
+        EvalCause cause,
+        int attempt) {
 
-        static ItemView of(EvalResult.ItemResult item) {
+        static ItemView of(EvalResult.ItemResult item, int attempt) {
             return new ItemView(item.bundle(), item.question(), item.status().name(), item.reasonCode(), item.failures(), item.elapsedMs(),
                 item.startedAt(), item.conversationPublicId(), item.executionIds(), item.keep(), item.answer(), item.tag(), item.usage(),
-                item.turns(), item.usageByModel(), item.cause());
+                item.turns(), item.usageByModel(), item.cause(), attempt);
         }
     }
 }

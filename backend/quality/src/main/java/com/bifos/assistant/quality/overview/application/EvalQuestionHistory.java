@@ -116,7 +116,8 @@ public class EvalQuestionHistory {
         QualityRun before = run;
         while (found.size() < wanted.size()) {
             List<QualityRun> page = rows.findStartedEarlier(before, PAGE_SIZE);
-            page.stream().flatMap(EndedItem::of)
+            // 최근 평가부터 오므로, 한 평가 안에서도 마지막 회차부터 본다
+            page.stream().flatMap(earlier -> EndedItem.of(earlier).toList().reversed().stream())
                 .filter(item -> item.sent() && item.planned().equals(planned) && wanted.contains(item.key()))
                 .forEach(item -> found.putIfAbsent(item.key(), previous(item)));
             if (page.size() < PAGE_SIZE) {
@@ -138,7 +139,7 @@ public class EvalQuestionHistory {
 
     private static EvalQuestionResult result(EndedItem found) {
         ItemUsage usage = found.item().usage();
-        return new EvalQuestionResult(found.run().publicId(), found.run().source(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
+        return new EvalQuestionResult(found.run().publicId(), found.attempt(), found.run().source(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
             found.rule(), found.item().failures(), found.item().stoppedTurn(), found.planned().tier(), found.planned().model(), found.served(), found.mismatched(),
             found.item().elapsedMs(), usage == null ? null : usage.inputTokens(), usage == null ? null : usage.outputTokens(),
             usage == null ? null : usage.costMicros(), usage == null ? null : usage.currency());

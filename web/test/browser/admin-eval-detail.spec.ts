@@ -63,6 +63,7 @@ const turn = (index: number, state: string, step: string, elapsedMs: unknown) =>
 const TIMED_OUT = {
   bundle: "service-concepts",
   question: LONG_QUESTION,
+  attempt: 1,
   tag: "files",
   status: "TIMED_OUT",
   cause: "TIMED_OUT",
@@ -170,6 +171,7 @@ const COMPARISON = {
 };
 
 const RESULT = {
+  attempt: 1,
   runPublicId: RUN_ID,
   startedAt: "2026-12-20T01:00:00Z",
   status: "TIMED_OUT",
@@ -542,6 +544,56 @@ test("문항 하나는 고른 결과의 차례와 지난번과의 차이, 문항
     await expectNoSideScroll(page);
   });
   await expectAdminPlace(page, testInfo, "품질", "문항");
+});
+
+test("한 평가가 같은 문항을 여러 번 돌렸으면 누른 회차의 결과를 보인다", async ({
+  page,
+}) => {
+  await fakeRun(page);
+  const passed = { status: "PASSED", cause: null, reasonCode: null };
+  await page.route(RUN_API, (route) =>
+    route.fulfill({
+      json: {
+        ...RUN,
+        items: [
+          { ...TIMED_OUT, ...passed, turns: [turn(1, "DONE", "ANSWER", 10)] },
+          { ...TIMED_OUT, attempt: 2 },
+        ],
+      },
+    }),
+  );
+  await page.route(QUESTION_API, (route) =>
+    route.fulfill({
+      json: {
+        ...QUESTION,
+        results: [
+          { ...RESULT, attempt: 2 },
+          { ...RESULT, ...passed, stoppedTurn: null },
+        ],
+      },
+    }),
+  );
+  await page.goto(`/admin/quality/questions/service-concepts/${LONG_QUESTION}`);
+
+  const chosen = page.getByTestId("eval-chosen-result");
+  const rows = page.getByTestId("eval-question-result").getByRole("link");
+  await expect(chosen.getByTestId("eval-turn")).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute("aria-current", "true");
+  await expect(rows.nth(1)).not.toHaveAttribute("aria-current", "true");
+
+  await rows.nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`run=${RUN_ID}$`));
+  await expect(chosen.getByTestId("eval-turn")).toHaveCount(1);
+  await expect(rows.nth(1)).toHaveAttribute("aria-current", "true");
+
+  await rows.nth(0).click();
+  await expect(page).toHaveURL(new RegExp(`run=${RUN_ID}&attempt=2$`));
+  await expect(chosen.getByTestId("eval-turn")).toHaveCount(2);
+
+  await page.goto(`/admin/quality/runs/${RUN_ID}`);
+  await expect(
+    page.getByTestId("quality-eval-item").nth(1).getByRole("link").first(),
+  ).toHaveAttribute("href", /&attempt=2$/);
 });
 
 test("문항 하나는 서버의 문항 글을 읽고, 결과와 글이 없는 때와 없는 문항, 읽지 못한 때를 나눠 알린다", async ({

@@ -113,7 +113,7 @@ function ItemCard({
         title={
           <h3 className="min-w-0 font-medium wrap-anywhere">
             <Link
-              href={evalQuestionHref(item.bundle, item.question, publicId)}
+              href={evalQuestionHref(item.bundle, item.question, publicId, item.attempt)}
               prefetch={false}
               className="touch-area underline underline-offset-4"
             >
@@ -292,7 +292,7 @@ function RunBody({
               <ul className="space-y-2">
                 {items.map((item) => (
                   <ItemCard
-                    key={item.question}
+                    key={`${item.question}/${item.attempt}`}
                     item={item}
                     publicId={run.publicId}
                     comparison={comparison}

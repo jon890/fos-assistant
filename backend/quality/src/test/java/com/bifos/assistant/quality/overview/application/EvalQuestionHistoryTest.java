@@ -16,10 +16,12 @@ import static com.bifos.assistant.quality.overview.application.EvalSamples.serve
 import static com.bifos.assistant.quality.overview.application.EvalSamples.skipped;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.quality.application.EvalBundles;
+import com.bifos.assistant.quality.application.dto.EvalView;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
@@ -110,6 +112,35 @@ class EvalQuestionHistoryTest {
         earlier(page.getLast(), run(3, 3, passed("q", null)));
 
         assertThat(history.comparison(ADMIN, run.publicId()).items().getFirst().previous().runPublicId()).isEqualTo(run(3, 3).publicId());
+    }
+
+
+    @Test
+    @DisplayName("앞 평가가 같은 문항을 여러 번 돌렸으면 마지막 회차와 견준다")
+    void comparesLastAttempt() {
+        QualityRun run = local(run(9, 1, passed("q", null)));
+        earlier(run, local(run(8, 2, passed("q", cost(1L, "USD")), passed("other", null), failed("q", "RULES", cost(2L, "USD")))),
+            local(run(7, 3, passed("q", cost(3L, "USD")))));
+
+        EvalPreviousResult previous = history.comparison(ADMIN, run.publicId()).items().getFirst().previous();
+
+        assertThat(previous.runPublicId()).isEqualTo(run(8, 2).publicId());
+        assertThat(previous.status()).isEqualTo(EvalItemStatus.FAILED);
+        assertThat(previous.costMicros()).isEqualTo(2L);
+    }
+
+
+    @Test
+    @DisplayName("한 평가가 같은 문항을 여러 번 돌린 결과는 회차로 가르고 마지막 회차부터 준다. 평가 하나의 응답도 같은 회차를 준다")
+    void tellsAttemptsApart() {
+        bundle();
+        QualityRun repeated = local(run(1, 3, passed("a", null), passed("b", null), failed("a", "RULES", null, "RULE")));
+        within(90, repeated);
+
+        assertThat(history.question(ADMIN, "demo", "a", 90).results()).extracting(EvalQuestionResult::attempt, EvalQuestionResult::status)
+            .containsExactly(tuple(2, EvalItemStatus.FAILED), tuple(1, EvalItemStatus.PASSED));
+        assertThat(EvalView.of(repeated).items()).extracting(EvalView.ItemView::question, EvalView.ItemView::attempt)
+            .containsExactly(tuple("a", 1), tuple("b", 1), tuple("a", 2));
     }
 
 

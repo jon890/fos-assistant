@@ -45,10 +45,12 @@ function ChosenResult({
   bundleId,
   questionId,
   runPublicId,
+  attempt,
 }: {
   bundleId: string;
   questionId: string;
   runPublicId: string;
+  attempt: number;
 }) {
   const readRun = useCallback(
     () => fetchQualityEval(runPublicId),
@@ -72,7 +74,9 @@ function ChosenResult({
   const run = read.kind === "ready" ? read.value : null;
   const item = run?.items.find(
     (candidate) =>
-      candidate.bundle === bundleId && candidate.question === questionId,
+      candidate.bundle === bundleId &&
+      candidate.question === questionId &&
+      candidate.attempt === attempt,
   );
   if (run === null || item === undefined)
     return (
@@ -191,6 +195,7 @@ function ResultRow({
           detail.bundle,
           detail.question,
           result.runPublicId,
+          result.attempt,
         )}
         prefetch={false}
         aria-current={chosen ? "true" : undefined}
@@ -248,11 +253,16 @@ function ResultRow({
 function QuestionBody({
   detail,
   runPublicId,
+  attempt,
 }: {
   detail: EvalQuestionDetail;
   runPublicId: string | null;
+  attempt: number;
 }) {
-  const chosen = runPublicId ?? detail.results[0]?.runPublicId ?? null;
+  const chosen =
+    runPublicId === null
+      ? (detail.results[0] ?? null)
+      : { runPublicId, attempt };
   return (
     <div className="space-y-6">
       <section aria-labelledby="eval-question-chosen" className="space-y-3">
@@ -266,10 +276,11 @@ function QuestionBody({
           />
         ) : (
           <ChosenResult
-            key={chosen}
+            key={`${chosen.runPublicId}/${chosen.attempt}`}
             bundleId={detail.bundle}
             questionId={detail.question}
-            runPublicId={chosen}
+            runPublicId={chosen.runPublicId}
+            attempt={chosen.attempt}
           />
         )}
       </section>
@@ -287,10 +298,13 @@ function QuestionBody({
           <ul className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card text-sm">
             {detail.results.map((result) => (
               <ResultRow
-                key={result.runPublicId}
+                key={`${result.runPublicId}/${result.attempt}`}
                 detail={detail}
                 result={result}
-                chosen={result.runPublicId === chosen}
+                chosen={
+                  result.runPublicId === chosen?.runPublicId &&
+                  result.attempt === chosen.attempt
+                }
               />
             ))}
           </ul>
@@ -308,10 +322,12 @@ export function QualityQuestionDetail({
   bundleId,
   questionId,
   runPublicId,
+  attempt,
 }: {
   bundleId: string;
   questionId: string;
   runPublicId: string | null;
+  attempt: number;
 }) {
   const readQuestion = useCallback(
     () => fetchEvalQuestion(bundleId, questionId),
@@ -337,7 +353,11 @@ export function QualityQuestionDetail({
           description="묶음에 없고 최근 90일 안의 결과도 없는 문항이에요."
         />
       ) : (
-        <QuestionBody detail={read.value} runPublicId={runPublicId} />
+        <QuestionBody
+          detail={read.value}
+          runPublicId={runPublicId}
+          attempt={attempt}
+        />
       )}
     </PageFrame>
   );

@@ -619,6 +619,7 @@ components:
       description: 문항 하나를 한 번 돌린 결과다
       required:
       - runPublicId
+      - attempt
       - source
       - startedAt
       - status
@@ -642,6 +643,11 @@ components:
         runPublicId:
           type: string
           format: uuid
+        attempt:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 그 평가에서 이 문항을 돌린 회차
         startedAt:
           type: string
           format: date-time
