@@ -10,13 +10,13 @@ import org.springframework.validation.annotation.Validated;
  * @param maxPerUser 한 사용자의 일이 동시에 받을 수 있는 자리 수
  */
 @Validated
-@ConfigurationProperties(prefix = "assistant.browser")
+@ConfigurationProperties(prefix = "assistant.browser-seats")
 public record BrowserSeatProperties(int maxPerUser) {
 
     /** 1 보다 작으면 기동을 멈춘다. 0 이면 아무 일도 브라우저를 받지 못한다. */
     public BrowserSeatProperties {
         if (maxPerUser < 1) {
-            throw new IllegalStateException("assistant.browser.max-per-user must be at least 1: " + maxPerUser);
+            throw new IllegalStateException("assistant.browser-seats.max-per-user must be at least 1: " + maxPerUser);
         }
     }
 }

@@ -1,6 +1,5 @@
 package com.bifos.assistant.browser.application.service;
 
-import com.bifos.assistant.browser.application.BrowserShares;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.config.BrowserSeatProperties;
@@ -22,13 +21,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 일에 브라우저 자리를 배정하고 돌려받는다(docs/features/browser/browser-per-subtask/design.md 의 「배정과 대기」). 한 사람은
  * {@link BrowserSeatProperties#maxPerUser}, 가족은 {@link BrowserProperties#maxRunning}, 평가 전용 사용자는 모두 합쳐
- * {@link BrowserShares#EVALUATION_MAX_RUNNING} 까지다.
+ * {@link #EVALUATION_MAX_RUNNING} 까지다.
  *
  * <p>배정한 자리는 켜기 전부터 센다. 세기와 배정 사이에 다른 배정이 끼지 않게 이 빈이 배정을 하나씩 처리한다. Control Plane 이 하나라 메모리 잠금으로 충분하다.
  */
 @Component
 @RequiredArgsConstructor
 public class BrowserSeats {
+
+    /** 평가 전용 사용자 전체가 함께 켤 수 있는 브라우저 수다(evaluation-user-access 스펙 DECISION13). 설정 값으로 두지 않는다. */
+    public static final int EVALUATION_MAX_RUNNING = 1;
 
     private static final List<UserBrowserStatus> COUNTED = List.of(UserBrowserStatus.STARTING, UserBrowserStatus.RUNNING, UserBrowserStatus.STOPPING);
 
@@ -102,7 +104,7 @@ public class BrowserSeats {
 
     private boolean hasRoom(Long userId) {
         return browsers.ownerIsEvaluation(userId)
-            ? browsers.countOccupiedOfEvaluation(COUNTED, UserBrowserStatus.FAILED) < BrowserShares.EVALUATION_MAX_RUNNING
+            ? browsers.countOccupiedOfEvaluation(COUNTED, UserBrowserStatus.FAILED) < EVALUATION_MAX_RUNNING
             : browsers.countOccupiedOfFamily(COUNTED, UserBrowserStatus.FAILED) < properties.current().maxRunning();
     }
 

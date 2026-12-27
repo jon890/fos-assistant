@@ -509,6 +509,9 @@ assistant:
   work-tree:
     # 비서의 매 turn 지시에 넣는 대기와 진행 중 작업의 상한. 넘치면 「외 N건」 줄을 둔다. 측정 근거가 없는 스펙의 임시 값이다(work-tree 스펙 DECISION7)
     section-limit: 10
+  browser-seats:
+    # 한 사람의 일이 동시에 쓸 수 있는 브라우저 수. 넘으면 앞의 일이 자리를 돌려줄 때까지 기다린다. 서버 전체의 수는 browser.max-running 이 정한다
+    max-per-user: ${ASSISTANT_BROWSER_MAX_PER_USER:1}
   browser-turn:
     # 브라우저 차례를 기다리는 도구 browser_turn_wait 한 번의 상한. 그동안 같은 profile 의 다른 MCP 호출이 뒤에 서므로 짧게 둔다
     wait-max: 20s
@@ -549,8 +552,6 @@ assistant:
     shm-mb: ${ASSISTANT_BROWSER_SHM_MB:}
     # 동시에 켜 둘 수 있는 브라우저 수. 넘으면 켜기를 거절하고 다른 브라우저를 멈추지 않는다
     max-running: ${ASSISTANT_BROWSER_MAX_RUNNING:2}
-    # 한 사람의 일이 동시에 쓸 수 있는 브라우저 수. 넘으면 앞의 일이 자리를 돌려줄 때까지 기다린다
-    max-per-user: ${ASSISTANT_BROWSER_MAX_PER_USER:1}
     # 화면도 중계 연결도 없이 이만큼 지나면 자동으로 멈춘다
     idle-timeout: ${ASSISTANT_BROWSER_IDLE_TIMEOUT:10m}
     # 사람을 기다리는 일(질문, 구매 카드, 열린 화면 넘기기, 끝나지 않은 결제, 브라우저 플러그인의 기다리는 승인)이 있을 때 자동 중지까지의 유휴 시간. idle-timeout 보다 짧으면 idle-timeout 으로 끌어올린다
