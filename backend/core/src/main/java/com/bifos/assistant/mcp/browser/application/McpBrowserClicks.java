@@ -242,6 +242,9 @@ public class McpBrowserClicks {
                 runFrames.record(caller.browserKey(), caller.originExecution().treeRootId(), tabId, click.site());
             }
         }
+        if (click.status() == PageClick.Status.CLICKED || click.acted()) {
+            replies.screenActed(caller, tabId);
+        }
         if (click.dialogs().open() != null && !click.status().taken()) {
             return replies.dialogOpen(click.dialogs(), click.acted());
         }

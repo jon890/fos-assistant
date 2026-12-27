@@ -57,6 +57,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -67,6 +69,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.net.URI;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -82,6 +85,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ChatMessageRepository.class), Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);
@@ -1192,7 +1196,7 @@ class McpBrowserPageReadTest {
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
             loginGuard, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
-            new MoneyPressGate(null, purchase, new McpBrowserRetries(), RESOURCES, sites, null));
+            new MoneyPressGate(null, purchase, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), blockedScreens);
     }
 
 

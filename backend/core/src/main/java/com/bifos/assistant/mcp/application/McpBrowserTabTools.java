@@ -38,6 +38,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeRoot;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -144,6 +145,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserWorkPages workPages;
     private final BrowserReadNotices readNotices;
     private final MoneyPressGate moneyGate;
+    private final BlockedPurchaseScreens blockedScreens;
 
 
     /**
@@ -318,18 +320,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
                 return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
-                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(screen));
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
         }
-    }
-
-
-    /** 화면을 사람에게 넘겼다. */
-    public void screenTaken(String tab) {
-        moneyGate.taken(tab);
     }
 
 
@@ -764,14 +760,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             Optional<PurchaseActOutcome> granted = purchase.usesChoice(caller) ? Optional.empty()
                 : purchase.act(caller, view, purchaseSteps, handoff, actLog, rebound);
             if (granted.isPresent()) {
+                if (granted.get().body().get("done") instanceof Integer count && count > 0) {
+                    screenActed(caller, tabId);
+                }
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            Map<String, Object> done = actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
-                cover -> purchase.shown(caller, cover));
-            if (handoff && requests.handedOff(caller.user(), tabId)) {
-                screenTaken(tabId);
-            }
-            return done;
+            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
+                cover -> purchase.shown(caller, cover), () -> screenActed(caller, tabId));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
                 // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
@@ -1005,7 +1000,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         frame(caller, root, screen.tabId(), read.site());
-        moneyGate.opened(screen);
+        blockedScreens.read(caller, screen);
         return screen;
     }
 
@@ -1014,6 +1009,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     public Map<String, Object> purchaseClick(McpCaller caller, String ref) {
         return runTool(caller, CLICK, () -> refuseWrite(caller).orElseGet(() -> onScreen(caller,
             () -> actPage(caller, null, List.of(PageStep.click(ref)), false, false, false, null, null, OPENS_LINK, true))));
+    }
+
+
+    @Override
+    public void screenActed(McpCaller caller, String tabId) {
+        blockedScreens.forget(caller, tabId);
     }
 
 

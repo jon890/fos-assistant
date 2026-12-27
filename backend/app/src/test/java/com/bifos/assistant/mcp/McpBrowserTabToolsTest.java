@@ -2856,7 +2856,7 @@ class McpBrowserTabToolsTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"no_progress", "unknown_screen"})
-    @DisplayName("구매 단추를 막은 화면은 결과를 받아 답하는 다른 실행이 진행할 수 없다며 넘겨도 거절하고, 읽은 값과 누르지 않은 까닭을 답하게 한다")
+    @DisplayName("구매 단추를 막은 화면은 결과를 받아 답하는, 뿌리가 다른 실행이 진행할 수 없다며 넘겨도 거절하고, 읽은 값과 누르지 않은 까닭을 답하게 한다")
     void refusesHandingBlockedPurchaseScreen(String type) throws Exception {
         blockPurchase();
 
@@ -2918,6 +2918,85 @@ class McpBrowserTabToolsTest {
             {"ref":"e1","kind":"button","label":"다음","effect":"write"}""");
         readBeforeAction();
         cdp.pageRead = PRODUCT_ON_SALE;
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 구매를 승인했으면, 같은 화면을 팝업이 덮어 진행하지 못할 때 그대로 넘긴다")
+    void handsBlockedScreenAfterPurchaseApproved() throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        assertThat(text(call("browser_handoff", screenHandoff("unknown_screen")))).contains("누르지 않은 까닭");
+
+        choosePurchaseInCurrentTask(caller);
+        readBeforeAction();
+
+        assertThat(text(call("browser_handoff", screenHandoff("unknown_screen")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 그 탭에서 다른 조작이 하나라도 성공했으면 막은 화면으로 보지 않는다")
+    void forgetsBlockedPurchaseAfterAnotherActionSucceeds() throws Exception {
+        blockPurchase();
+        readBeforeAction();
+        assertThat(isError(call("browser_page_act", act("e2", "click", null)))).isFalse();
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("화면이 흘러 구매 단추를 거듭 눌러도 모두 막혔으면 기록이 남아 넘기지 않는다")
+    void keepsBlockedPurchaseWhenEveryPressWasRefused() throws Exception {
+        AtomicInteger left = new AtomicInteger(500);
+        productScreen(run -> {
+            cdp.pageRead = PRODUCT_ON_SALE.replace("화면 본문", "화면 본문 남은 시간 " + left.decrementAndGet() + "초");
+            return PRESSABLE;
+        });
+        for (int press = 0; press < 4; press++) {
+            assertThat(isError(call("browser_page_act", buy()))).isTrue();
+            readBeforeAction();
+        }
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("누르지 않은 까닭");
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 새 글로 다른 일을 부탁했으면 같은 탭의 같은 화면도 넘길 수 있다")
+    void forgetsBlockedPurchaseForNextAsk() throws Exception {
+        blockPurchase();
+        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "이 화면의 후기를 보여 줘", Instant.now()));
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 로그인 카드로 다녀왔으면 같은 주소로 돌아와도 넘길 수 있다")
+    void forgetsBlockedPurchaseAfterLoginCard() throws Exception {
+        blockPurchase();
+        String url = "https://shop.example.com/product?secret=1";
+        cdp.pageRead = page(url, "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
+        cdp.loginForm = form(url, "username", "password");
+        judgeRuns.answer(LOGIN);
+        readBeforeAction();
+        assertThat(text(call("browser_login_needed", json.createObjectNode().put("message", "로그인해 주세요")))).contains("로그인 카드");
+        var open = handoffs.open(current(dad), conversation.id());
+        handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        cdp.pageRead = PRODUCT_ON_SALE;
+        readBeforeAction();
 
         assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
     }

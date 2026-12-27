@@ -181,9 +181,6 @@ public class McpPaymentTools {
         Optional<Instant> previous = unconfirmed(caller, target.tab());
         var result = requests.handOffScreen(caller.user(), caller.originExecution().id(), target.tab(), SCREEN_TYPES.get(type), message, reason,
             userAsked);
-        if (result == BrowserTabRequests.ScreenHandoff.OPENED) {
-            browser.screenTaken(target.tab());
-        }
         return switch (result) {
             case OPENED, ALREADY_OPEN -> handedOff(type, shown.code(), checkPhone(previous));
             case NO_CONVERSATION -> refused(UNATTENDED_SCREEN);
