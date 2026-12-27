@@ -414,7 +414,7 @@ function AddWebServiceForm({
   }
 
   return (
-    <div className="space-y-3 rounded-md border p-3">
+    <div className="space-y-3 rounded-lg border border-border bg-card p-4">
       <h3 className="font-semibold">웹 서비스 더하기</h3>
       {logins === null ? (
         <p className="text-sm text-muted-foreground">
