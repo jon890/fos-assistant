@@ -438,7 +438,6 @@ function settling(...urls: (string | null)[]) {
     state as unknown as BrowserWindows,
     () => now,
   );
-  const inspected: string[] = [];
   const run = (op: Operation, more: object = {}) =>
     service.run(
       op,
@@ -451,9 +450,8 @@ function settling(...urls: (string | null)[]) {
       },
       "tool",
       new AbortController().signal,
-      (url) => inspected.push(url),
     );
-  return { run, inspected, asked: () => asked };
+  return { run, asked: () => asked };
 }
 
 const PRESS = {
@@ -485,7 +483,6 @@ test("이동 직후 목록의 주소가 비어 있으면 적힐 때까지 기다
     // screen.frame 은 목록에서 탭을 찾으며 한 번 더 읽는다
     const open = settling("", "", "https://example.org/");
     await assert.rejects(open.run(op, more), { code: "tab_crashed" }, op);
-    assert.deepEqual(open.inspected, ["https://example.org/"], op);
     // 기다린 끝에 적힌 주소에도 막는 규칙은 그대로다
     for (const [url, code] of [
       ["http://127.0.0.1/", "blocked_site"],

@@ -31,6 +31,8 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 - **조용한 시간에 생긴 결과는 다음 아침 브리핑이 받는다**(사용자 결정 2026-12-03). 밤사이 알림을 따로 내지 않고 아침에 하나로 모은다. 브리핑을 끈 사용자에게는 알리지 않는다.
 - **사용자의 대화가 도는 동안에는 시작하지 않는다**(사용자 결정 2026-12-03). 새 대기열을 만들지 않고 다음 확인에서 다시 본다.
 
+[중요한 메일 설계](../mail-watch/design.md)를 적용하면 하루 3번은 매일 깨우기에만 적용한다. 조용한 시간의 중요한 메일은 브리핑 설정과 상관없이 그 시간이 끝난 뒤 모아 알린다. 급한 메일은 사용자의 다른 대화가 도는 중에도 그 대화를 멈추지 않고 알린다.
+
 ## 처음 볼 곳
 
 - 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeWriteTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeArchiveTool.java`

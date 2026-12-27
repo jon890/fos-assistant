@@ -113,14 +113,10 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
         ask(family, theirs, elsewhere, "선물 가게 찾아 줘", clock.instant().minus(Duration.ofDays(1)));
         fixture.followUp(family, elsewhere, null, "가족의 열린 할 일", "OPEN", null);
 
-        try {
-            String input = open();
+        String input = open();
 
-            assertThat(section(input, "지난 부탁")).isEqualTo("a1 2026-10-31 토 09:00 " + BIKE);
-            assertThat(input).doesNotContain("비밀 선물", "선물 가게", "가족의 열린 할 일");
-        } finally {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", family.id());
-        }
+        assertThat(section(input, "지난 부탁")).isEqualTo("a1 2026-10-31 토 09:00 " + BIKE);
+        assertThat(input).doesNotContain("비밀 선물", "선물 가게", "가족의 열린 할 일");
     }
 
 

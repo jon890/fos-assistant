@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { fetchWithRetry } from "../../core/runtime/retry.ts";
+import { Gmail } from "../src/gmail-client.ts";
+import type { GmailError } from "../src/errors.ts";
 import { createGmailServer } from "../src/server.ts";
 import {
   FakeGoogle,
@@ -203,6 +205,7 @@ describe("도구 호출 하나의 읽기 상한", () => {
             reason: "retry_exhausted",
             remaining_attempts: 0,
             retry_after_seconds: 13,
+            changed_count: 0,
           },
         });
       });
@@ -454,4 +457,39 @@ describe("실제 요청을 끊는 읽기 상한", () => {
       fake.stop();
     }
   });
+
+  test.each([
+    ["거절된 첫 쓰기 뒤", 429, 0],
+    ["된 쓰기 뒤", 200, undefined],
+    ["답을 모르는 쓰기 뒤", 503, undefined],
+  ])(
+    "%s의 읽기 실패에는 메일함이 그대로일 때만 바뀐 메일 0통을 적는다",
+    async (_when, status, expected) => {
+      const fake = new FakeGoogle();
+      fake.routes.set("POST /gmail/messages/batchModify", json({}, status));
+      fake.on("GET", "/gmail/profile", {}, 429);
+      const gmail = new Gmail({
+        apiBase: `${fake.url}/gmail`,
+        env: credentials,
+      });
+      const call = (path: string, method: string) =>
+        gmail
+          .api(
+            path,
+            method,
+            undefined,
+            method === "POST" ? {} : undefined,
+            accessToken,
+          )
+          .catch((error: unknown) => gmail.failure(error));
+      try {
+        await call("/messages/batchModify", "POST");
+        const failed = (await call("/profile", "GET")) as GmailError;
+        expect(failed.code).toBe("GMAIL_UNAVAILABLE");
+        expect(failed.extra?.changed_count).toBe(expected);
+      } finally {
+        fake.stop();
+      }
+    },
+  );
 });
