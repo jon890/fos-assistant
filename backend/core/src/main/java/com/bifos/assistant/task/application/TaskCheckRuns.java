@@ -81,7 +81,7 @@ public class TaskCheckRuns {
             return true;
         }
         if (check.skippedReason() != null) {
-            run.skip(check.skippedReason() == CheckSkippedReason.NOTICE_LIMIT ? TaskRunReason.NOTICE_LIMIT : TaskRunReason.UNREAD_REPORT, now);
+            run.skip(reasonOf(check.skippedReason()), now);
         } else if (check.status() == CheckStatus.SUCCEEDED) {
             run.succeed(check.rootExecutionId(), now);
         } else {
@@ -89,6 +89,15 @@ public class TaskCheckRuns {
         }
         notices.announce(task, run);
         return true;
+    }
+
+
+    private static TaskRunReason reasonOf(CheckSkippedReason skipped) {
+        return switch (skipped) {
+            case NOTICE_LIMIT -> TaskRunReason.NOTICE_LIMIT;
+            case SHARED_QUOTA_EXHAUSTED -> TaskRunReason.SHARED_QUOTA_EXHAUSTED;
+            case NO_CHANGE, UNREAD_REPORT, QUIET_HOURS -> TaskRunReason.UNREAD_REPORT;
+        };
     }
 
 

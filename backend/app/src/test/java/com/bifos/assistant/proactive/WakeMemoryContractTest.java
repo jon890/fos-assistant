@@ -17,6 +17,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +35,9 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
 
     private static final String AREA = "core";
     private static final String OTHER_AREA = "health";
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     MemoryService memories;
@@ -134,6 +138,27 @@ class WakeMemoryContractTest extends ProactiveTestSupport {
 
         List<HermesRunCommand> received = stub.received();
         assertThat(received.getLast().input()).contains("앞표식");
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 써 건너뛴 깨우기는 경계를 옮기지 않아 그 전에 바뀐 기억을 다음 깨우기가 싣는다")
+    void quotaSkippedWakeDoesNotMoveWindow() throws InterruptedException {
+        CurrentUser user = newUser();
+        Agent agent = newAgent(user);
+        clock.set(BASE.minus(Duration.ofDays(1)));
+        create(user, "앞표식 건너뛰기 전에 바뀐 기억", AREA);
+        clock.set(BASE);
+        quotas.changeLimit(user.id(), 0L);
+        checkService.startScheduled(user, agent.code(), false, saved -> {
+        });
+        awaitIdle();
+        quotas.changeLimit(user.id(), null);
+
+        clock.set(BASE.plus(Duration.ofDays(1)));
+        wake(user, agent, nothingNewOutput());
+
+        assertThat(onlyInput()).contains("앞표식");
     }
 
 
