@@ -146,8 +146,7 @@ class ChoicePaymentTest {
         assertThat((List<?>)withSites.get("orders")).as("정한 사이트만 시도에 담는다").extracting(order -> (Object)((Map<?, ?>)order).get("site"))
             .containsExactly("example.com", null);
         assertThat(withSites.keySet()).as("읽은 사이트는 판정에 주지 않는다").isEqualTo(expected.keySet());
-        assertThat(retry.resumedLookup(new PaymentFlow.Lookup(UUID.randomUUID(), Set.of(Source.ORDERS, Source.PAYMENTS),
-            PaymentEntry.RESUME, NOW, false)).retried()).isTrue();
+        assertThat(retry.resumedLookup(NOW).retried()).isTrue();
     }
 
 
