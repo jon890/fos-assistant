@@ -226,6 +226,7 @@ export const woowahanCareersAdapter: SourceAdapter = {
     const candidates = woowahanListCandidates(list);
     const postings: Posting[] = [];
     let failedCount = listing.failedCount;
+    let detailWarnings = 0;
     let skippedCount = list.length - candidates.length;
     for (const recruit of candidates) {
       try {
@@ -243,12 +244,22 @@ export const woowahanCareersAdapter: SourceAdapter = {
           throw new Error("상세 응답의 꼴이 다르다");
         }
         if (
-          typeof item.recruitContents !== "string" ||
-          !item.recruitContents.trim()
+          item.recruitContents != null &&
+          typeof item.recruitContents !== "string"
         ) {
-          throw new Error("본문이 없다");
+          throw new Error("본문 응답의 꼴이 다르다");
         }
-        const posting = parseWoowahanRecruit(item, item.recruitContents);
+        const contents = item.recruitContents ?? "";
+        const posting = parseWoowahanRecruit(item, contents);
+        if (
+          !contents.trim() ||
+          (posting && !posting.mainTasks && !posting.requirements)
+        ) {
+          detailWarnings++;
+          errors.push(
+            `woowahan-careers detail ${recruit.recruitNumber}: 업무와 자격을 찾지 못했다`,
+          );
+        }
         if (posting) postings.push(posting);
         else skippedCount++;
       } catch (error) {
@@ -269,7 +280,7 @@ export const woowahanCareersAdapter: SourceAdapter = {
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `woowahan-careers: ${listing.message}, detail_candidates=${candidates.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
+        message: `woowahan-careers: ${listing.message}, detail_candidates=${candidates.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, detail_warnings=${detailWarnings}, complete=${listComplete}`,
       },
       errors,
     };

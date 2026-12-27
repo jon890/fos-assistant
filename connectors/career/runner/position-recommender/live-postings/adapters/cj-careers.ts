@@ -139,7 +139,6 @@ async function fetchDetailHtml(jobId: string): Promise<string> {
     `${HOST}/recruit/ko/recruit/recruit/detail.fo?zz_jo_num=${encodeURIComponent(jobId)}`,
   );
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  if (!res.text.trim()) throw new Error("본문이 없다");
   return res.text;
 }
 
@@ -222,6 +221,7 @@ export const cjCareersAdapter: SourceAdapter = {
     const errors = listing.errors.map((error) => `cj-careers ${error}`);
     let skippedCount = 0;
     let failedCount = listing.failedCount;
+    let detailWarnings = 0;
     const postings: Posting[] = [];
 
     for (const job of jobs) {
@@ -230,17 +230,21 @@ export const cjCareersAdapter: SourceAdapter = {
           skippedCount++;
           continue;
         }
-        let detailHtml = "";
+        let detailHtml: string | undefined;
         try {
           detailHtml = await fetchDetailHtml(norm(job.zz_jo_num));
         } catch (error) {
           failedCount++;
           errors.push(`cj-careers detail ${job.zz_jo_num ?? ""}: ${error}`);
         }
-        const posting = parseCjPosting(job, detailHtml);
+        const posting = parseCjPosting(job, detailHtml ?? "");
         if (!posting) continue;
-        if (detailHtml && !posting.mainTasks && !posting.requirements) {
-          failedCount++;
+        if (
+          detailHtml !== undefined &&
+          !posting.mainTasks &&
+          !posting.requirements
+        ) {
+          detailWarnings++;
           errors.push(
             `cj-careers detail ${job.zz_jo_num ?? ""}: 업무와 자격을 찾지 못했다`,
           );
@@ -263,7 +267,7 @@ export const cjCareersAdapter: SourceAdapter = {
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `cj-careers: ${listing.message}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
+        message: `cj-careers: ${listing.message}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, detail_warnings=${detailWarnings}, complete=${listComplete}`,
       },
       errors,
     };

@@ -132,7 +132,7 @@ const sites = [
 async function collect(
   site: (typeof sites)[number],
   listing: (page: number) => unknown,
-  failDetail = false,
+  detailOverride?: (url: URL) => Response,
 ) {
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -141,8 +141,7 @@ async function collect(
       const response = listing(page);
       return response instanceof Response ? response : Response.json(response);
     }
-    if (failDetail) return new Response("{}", { status: 503 });
-    return site.detail(url);
+    return detailOverride ? detailOverride(url) : site.detail(url);
   }) as typeof fetch;
   const result = await site.adapter.collect({
     targetRoleOnly: true,
@@ -187,6 +186,46 @@ async function save(
     },
     `collection:${pool.collectionRunId}`,
   );
+}
+
+for (const site of sites.filter(
+  ({ adapter }) => adapter.id !== "kakaobank-careers",
+)) {
+  test(`${site.name}의 본문 절을 확인하지 못해도 이번 공고는 남기고 목록에서 빠진 공고는 내린다`, async () => {
+    const { db } = createCareerWorkspace();
+    const store = new PositionStore(db);
+    const yesterday = await collect(site, (page) => site.list([1, 2], page, 2));
+    await save(store, yesterday, "2026-08-01T00:00:00.000Z");
+
+    const result = await collect(
+      site,
+      (page) => site.list([1], page, 1),
+      () =>
+        site.adapter.id === "woowahan-careers"
+          ? Response.json({
+              code: "2000",
+              data: {
+                recruitNumber: "1",
+                recruitName: title,
+                recruitContents: null,
+              },
+            })
+          : new Response('<img alt="" src="/poster.png">'),
+    );
+    expect(result.diagnostics).toMatchObject({
+      status: "ok",
+      listComplete: true,
+      failedCount: 0,
+    });
+    expect(result.errors?.[0]).toContain("업무와 자격을 찾지 못했다");
+    expect(result.diagnostics.message).toContain("detail_warnings=1");
+    await save(store, result, "2026-08-02T00:00:00.000Z");
+
+    const rows = await db.queryRaw<Array<{ lifecycle: string }>>`
+      SELECT lifecycle FROM positions ORDER BY identity_hash
+    `;
+    expect(rows).toEqual([{ lifecycle: "active" }, { lifecycle: "not_seen" }]);
+  });
 }
 
 for (const site of sites) {
@@ -301,7 +340,7 @@ for (const site of sites) {
     const detailFailed = await collect(
       site,
       (page) => site.list([2], page, 1),
-      true,
+      () => new Response("{}", { status: 503 }),
     );
     for (const [index, result] of [empty, malformed, detailFailed].entries()) {
       expect(result.diagnostics).toMatchObject(
