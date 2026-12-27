@@ -25,7 +25,6 @@ public record TaskUpdateArguments(
         nulls = ToolField.Nulls.REJECTED) @Nullable List<Long> dropRequestIds,
     @ToolField(name = "base_hash", value = "task_read 결과의 base_hash. instruction 을 바꿀 때 꼭 준다.", nulls = ToolField.Nulls.REJECTED) @Nullable String baseHash) {
 
-
     public TaskUpdateArguments {
         startText = startText == null ? null : startText.strip();
         if (startText != null && startText.codePointCount(0, startText.length()) > TaskToolInput.START_TEXT_MAX

@@ -19,8 +19,9 @@ public record TaskCreateArguments(
     @ToolField(value = "조건이 맞는지 되풀이해 확인하는 지켜보기면 true. cron 이 있어야 하고 notify 와 start_text 는 주지 않는다.", nulls = ToolField.Nulls.REJECTED) @Nullable Boolean watch,
     @ToolField(name = "request_quotes", value = QUOTES, minItems = 1, maxItems = TaskToolInput.QUOTES_MAX, minLength = 1,
         maxLength = TaskToolInput.INSTRUCTION_MAX, nulls = ToolField.Nulls.REJECTED) @Nullable List<String> requestQuotes) {
-    static final String QUOTES = "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기의 부탁이 앞선 글에 있을 때만 준다. 주지 않으면 서버가 사용자의 이번 글을 붙인다. 보통 예약 작업에는 주지 않는다.";
 
+
+    static final String QUOTES = "이 대화에서 사용자가 직접 쓴 글을 그대로 옮긴 인용. 지켜보기의 부탁이 앞선 글에 있을 때만 준다. 주지 않으면 서버가 사용자의 이번 글을 붙인다. 보통 예약 작업에는 주지 않는다.";
 
     public TaskCreateArguments {
         boolean watching = Boolean.TRUE.equals(watch);
