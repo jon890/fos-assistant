@@ -518,7 +518,6 @@ McpAskAnswerTool
 McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
-McpBrowserFileTool
 McpBrowserLoginNeededTool
 McpBrowserRetries
 McpBrowserSimpleAuthRequestTool
