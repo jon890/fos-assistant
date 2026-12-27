@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.approval.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
@@ -42,7 +43,7 @@ class SentPaymentNoticeTest extends ChoiceSubmissionTest {
         Instant started = clock.instant().minusSeconds(60);
         var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
         browser.beginStart(started);
-        browser.markRunning("container-" + user.id(), started);
+        browser.markRunning(new BrowserRef("container-" + user.id()), started);
         browserRows.saveAndFlush(browser);
         paymentSent();
         reminders.remind(clock.instant().plus(Duration.ofMinutes(3)));
