@@ -989,7 +989,10 @@ for (const [name, failing, taking, stopped, closed] of [
             return any;
           },
           sync: async () => {},
-          strays: async (ids: string[]) => ((any = true), ids),
+          strays: async (ids: string[]) => {
+            any = true;
+            return ids.splice(0);
+          },
           settle: async () => false,
           close: async () => {},
         };
@@ -1012,7 +1015,7 @@ for (const [name, failing, taking, stopped, closed] of [
     }
     assert.ok(!calls.includes("click"), "가려진 탭을 눌렀다");
     assert.deepEqual(
-      [...new Set(calls.filter((call) => call.startsWith("닫기")))],
+      calls.filter((call) => call.startsWith("닫기")),
       closed,
     );
   });
