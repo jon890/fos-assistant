@@ -64,8 +64,7 @@ export const PERSONA_AGENT_CODE = "browserpersona";
  *
  * <p>씨 뿌릴 때는 다른 에이전트와 같이 `PRIVATE` 이고 주인이 `TEST_EMAIL` 이다. 그 검사가
  * `setAgentVisibility` 로 `GROUP` 으로 바꿔 `MEMBER` 세션에서 읽기 전용으로 열고, 끝나면 되돌린다.
- * 여기서 바로 `GROUP` 으로 씨 루트면 관리 화면에 그룹 공개 에이전트가 하나 늘어, 정확히 하나만
- * 있다고 가정하는 `identity.spec.ts` 가 어긋난다.
+ * 여기서 바로 `GROUP` 으로 씨 루트면 다른 사용자의 에이전트 목록에도 보여 다른 검사가 어긋난다.
  */
 export const PERSONA_GROUP_AGENT_CODE = "browserpersonagroup";
 
@@ -487,9 +486,7 @@ async function seedAgents(hermesBaseUrl: string): Promise<void> {
       profile: "browserpersona",
       visibility: "PRIVATE" as const,
     },
-    // 그룹에 공개할 에이전트다. 검사가 실행 중에만 GROUP 으로 바꿨다 되돌린다. 여기서 바로 GROUP 으로
-    // 씨 루트면 관리 화면에 "그룹 공개로 변경"/"나만으로 변경" 단추가 하나 더 생겨, 정확히 하나만
-    // 있다고 가정하는 identity.spec.ts 가 어긋난다.
+    // 그룹에 공개할 에이전트다. 검사가 실행 중에만 GROUP 으로 바꿨다 되돌린다.
     {
       code: PERSONA_GROUP_AGENT_CODE,
       name: "그룹 성격 비서",

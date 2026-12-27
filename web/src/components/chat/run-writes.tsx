@@ -89,7 +89,7 @@ export function RunWritesList({
     <section
       data-testid="run-writes"
       aria-label="예약 작업이 한 일"
-      className="mt-2 rounded-md border border-border bg-card px-4 py-3 text-sm"
+      className="flow-card mt-2 rounded-md border border-border bg-card px-4 py-3 text-sm"
     >
       <h3 className="font-medium">예약 작업이 한 일</h3>
       <ul className="mt-2 flex flex-col gap-3">

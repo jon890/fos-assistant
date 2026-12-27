@@ -249,9 +249,6 @@ export type ReadingSourceAdapterId = z.infer<
   typeof readingSourceAdapterIdSchema
 >;
 export type ReadingCandidateKind = z.infer<typeof readingCandidateKindSchema>;
-export type ReadingCollectionStatus = z.infer<
-  typeof readingCollectionStatusSchema
->;
 export type ReadingSource = z.infer<typeof readingSourceSchema>;
 export type ReadingCandidate = z.infer<typeof readingCandidateSchema>;
 export type ReadingCollectionLog = z.infer<typeof readingCollectionLogSchema>;

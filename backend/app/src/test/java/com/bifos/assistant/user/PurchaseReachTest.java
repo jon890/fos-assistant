@@ -11,6 +11,7 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,6 +85,26 @@ class PurchaseReachTest {
 
         assertThat(stored()).containsExactly("example.com:PAID", "example.org:ITEM");
         assertThat(jdbc.queryForObject("select count(*) from user_purchase_reach where user_id = ?", Long.class, Long.MAX_VALUE)).isZero();
+    }
+
+
+    @Test
+    @DisplayName("읽을 때는 그 사용자가 사이트마다 가장 멀리 간 단계만 주고, 같은 그룹의 다른 사용자가 간 단계는 섞지 않는다")
+    void readsOnlyOwnFarthestStage() {
+        Long otherId = users.save(AppUser.of("purchase-reach-" + UUID.randomUUID() + "@example.com", "purchase-reach", 1L, UserRole.MEMBER)).id();
+        try {
+            reach(userId, "example.com", PurchaseStage.ITEM);
+            reach(userId, "example.com", PurchaseStage.ORDER_SHEET);
+            reach(userId, "example.com", PurchaseStage.LOGIN);
+            reach(userId, "example.org", PurchaseStage.LOGIN);
+            reach(otherId, "example.com", PurchaseStage.PAID);
+            reach(otherId, "example.net", PurchaseStage.PAID);
+
+            assertThat(reach.farthest(userId)).isEqualTo(Map.of("example.com", PurchaseStage.ORDER_SHEET, "example.org", PurchaseStage.LOGIN));
+        } finally {
+            jdbc.update("delete from user_purchase_reach where user_id = ?", otherId);
+            users.deleteById(otherId);
+        }
     }
 
 

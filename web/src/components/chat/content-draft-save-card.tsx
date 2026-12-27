@@ -164,7 +164,7 @@ export function ContentDraftSaveCard({
     <section
       data-testid="content-draft-card"
       data-status={status}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
+      className="flow-card flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-medium">블로그 임시저장</h3>
