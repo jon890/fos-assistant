@@ -1,5 +1,6 @@
 import { cleanMarkupText } from "../../../lib/text.ts";
 import {
+  BROAD_CATEGORY_WORDS,
   NON_TARGET_TITLE_KEYWORDS,
   ROLE_QUALIFICATION_HEADING,
   TECH_ROLE_PATTERNS,
@@ -70,12 +71,29 @@ export function extractPostingRoleDuties(
   return [introduction, responsibilities].filter(Boolean).join(" ");
 }
 
+/** 공고의 직무 분류가 기술 직무를 가리키는지 본다. 넓은 낱말을 뺀 나머지에 기술 직무 신호가 있어야 한다. */
+function isTechCategory(category: string): boolean {
+  return (
+    !isNonTargetTitle(category) &&
+    hasTechRole(category.replace(BROAD_CATEGORY_WORDS, " "))
+  );
+}
+
 /**
- * 공통 직무 필터. 비기술 제목이 아니고, 제목이나 지원 조건 앞의 소개와 업무에 기술 직무 신호가 있으면 통과한다.
+ * 공통 직무 필터. 비기술 제목이 아니고, 제목이나 지원 조건 앞의 소개와 업무, 직무 분류에 기술 직무 신호가 있으면 통과한다.
  * 제목만으로 직무를 알 수 없고 업무 칸도 비었으면 후보로 남긴다.
  */
-export function isTargetPostingRole(title: string, mainTasks: string): boolean {
+export function isTargetPostingRole(
+  title: string,
+  mainTasks: string,
+  category = "",
+): boolean {
   if (isNonTargetTitle(title)) return false;
   const duties = postingRoleDuties(mainTasks);
-  return hasTechRole(title) || hasTechRole(duties) || duties.trim() === "";
+  return (
+    hasTechRole(title) ||
+    hasTechRole(duties) ||
+    duties.trim() === "" ||
+    isTechCategory(category)
+  );
 }

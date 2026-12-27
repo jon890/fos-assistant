@@ -359,3 +359,76 @@ test("우아한형제들 목록은 서버 제목이 아닌 기술 공고도 상�
   expect(item).not.toBeNull();
   expect(policy.evaluate(item!, now)).toEqual({ eligible: true });
 });
+
+// 제목과 업무 어디에도 기술 낱말이 없는 공고다. 직무 분류만 바꿔 본다.
+const plain = {
+  title: "주문 시스템 담당",
+  mainTasks: "가상 주문 흐름을 돌본다.",
+};
+
+for (const category of [
+  "백엔드개발",
+  "서버 개발자",
+  "Software Engineering",
+  "Data/AI",
+  "SRE",
+]) {
+  test(`직무 분류 "${category}" 만으로 공통 직무 필터를 통과한다`, () => {
+    expect(policy.evaluate(posting({ ...plain, category }), now)).toEqual({
+      eligible: true,
+    });
+  });
+}
+
+// 수집기가 모든 공고에 똑같이 넣는 값과, 기술 직무라고 볼 수 없는 분류다.
+for (const category of [
+  "",
+  "기타",
+  "기술",
+  "Tech",
+  "Engineering",
+  "Engineering & Technology",
+  "경영기획",
+  "상품기획",
+  "식품 품질",
+  "상품개발",
+  "사업개발",
+  "Business Development",
+  "마케팅 플랫폼",
+]) {
+  test(`직무 분류 "${category}" 는 제목과 업무의 판정을 바꾸지 않는다`, () => {
+    expect(
+      policy.evaluate(posting({ ...plain, category }), now).rejectionCode,
+    ).toBe("not_target_role");
+    expect(
+      policy.evaluate(
+        posting({ ...plain, mainTasks: "가상 서버를 돌본다.", category }),
+        now,
+      ),
+    ).toEqual({ eligible: true });
+  });
+}
+
+for (const source of [
+  "toss-careers",
+  "daangn-careers",
+  "krafton-careers",
+] as const) {
+  test(`${source} 의 category 는 부서 이름이라 직무 신호로 보지 않는다`, () => {
+    expect(
+      policy.evaluate(
+        posting({ ...plain, source, category: "AI Platform" }),
+        now,
+      ).rejectionCode,
+    ).toBe("not_target_role");
+  });
+}
+
+test("직무 분류가 기술 직무여도 비기술 제목은 제외한다", () => {
+  expect(
+    policy.evaluate(
+      posting({ ...plain, title: "브랜드 마케터", category: "백엔드개발" }),
+      now,
+    ).rejectionCode,
+  ).toBe("not_target_role");
+});
