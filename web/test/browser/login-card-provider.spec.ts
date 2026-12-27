@@ -791,6 +791,12 @@ test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비�
   page,
 }) => {
   const { card, posts, show, kept, text } = await typedCard(page);
+  // 비우기 전부터 빈 자리가 있어야 글이 바뀐 것으로 읽힌다
+  const live = page.locator(
+    '[data-testid="login-notice-live"][role="status"]:visible, [data-testid="login-notice-live"][role="status"]:empty',
+  );
+  await expect(live).toHaveCount(1);
+  await expect(live).toHaveText("");
 
   await test.step("사이트를 잠시 읽지 못하면 값을 남기므로 안내도 없다", async () => {
     await show(UNKNOWN_SITE);
@@ -802,8 +808,9 @@ test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비�
     await show(MOVED);
     await expect(kept).toHaveValue("");
     await expect(text).toHaveText(CLEARED_TEXT);
-    // 오류가 아니지만 화면 읽기 프로그램이 읽는다
-    await expect(text).toHaveRole("status");
+    // 오류가 아니지만 화면 읽기 프로그램이 읽는다. 휴대폰은 카드를 덮은 입력창에서만 읽어 두 번 읽지 않는다
+    await expect(live).toHaveCount(1);
+    await expect(live).toHaveText(CLEARED_TEXT);
     await expect(card.getByRole("alert")).toHaveCount(0);
     expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,

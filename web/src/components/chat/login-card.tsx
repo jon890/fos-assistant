@@ -296,6 +296,7 @@ export function LoginCard({
             handoffId={handoff.handoffId}
             login={login}
             text={text}
+            sheetOpen={sheet.open}
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
             onContinue={
