@@ -577,8 +577,8 @@ class SavedLoginsTest {
         Long owner = user();
         savedLogins.save(owner, "naver.com", "nid.naver.com", credentials(USERNAME, PASSWORD));
         savedLogins.rememberProvider(owner, "oliveyoung.co.kr", "www.oliveyoung.co.kr", LoginMethod.provider("Google 로 계속", "Google", "google.com",
-            List.of(new LoginMethod.Option("Google", "Google 로 계속", "google.com"), new LoginMethod.Option("Apple", "Apple 로 계속", "apple.com"))));
-        savedLogins.rememberProvider(owner, "coupang.com", "login.coupang.com", LoginMethod.provider("카카오로 로그인", "카카오", List.of()));
+            List.of(new LoginMethod.Option("Google", "Google 로 계속", "google.com"), new LoginMethod.Option("Apple", "Apple 로 계속", "apple.com"))).confirmedByUser());
+        savedLogins.rememberProvider(owner, "coupang.com", "login.coupang.com", LoginMethod.provider("카카오로 로그인", "카카오", List.of()).confirmedByUser());
         savedLogins.setEnabled(owner, "oliveyoung.co.kr", false);
 
         assertThat(List.of("google.com", "apple.com", "kakao.com")).allMatch(site -> savedLogins.usedAsProvider(owner, site));
