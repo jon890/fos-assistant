@@ -49,10 +49,13 @@ public final class BrowserActionLog {
     }
 
 
-    /** 이어 두는 연결을 열지 못했다. */
-    public static void refused(ServiceOperation operation, String caller, long startedNanos, Throwable failure) {
-        Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
-        write(operation, caller, startedNanos, UNREACHABLE, null, cause.getClass().getSimpleName());
+    /**
+     * 이어 두는 연결을 열지 못했다.
+     *
+     * @param kind 원인의 종류 이름
+     */
+    public static void refused(ServiceOperation operation, String caller, long startedNanos, String kind) {
+        write(operation, caller, startedNanos, UNREACHABLE, null, word(kind));
     }
 
 

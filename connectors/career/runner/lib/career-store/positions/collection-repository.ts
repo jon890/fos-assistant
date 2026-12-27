@@ -208,7 +208,10 @@ export class CollectionRepository {
     return String(rows[0]!.position_version_id);
   }
 
-  /** 이번 수집에서 보이지 않은 공고를 `not_seen` 으로 내린다. 수집이 성공한 소스만 대상이다. */
+  /**
+   * 이번 수집에서 보이지 않은 공고를 `not_seen` 으로 내린다.
+   * 수집이 성공하고 목록을 끝까지 읽은 소스만 대상이다.
+   */
   async markMissingPositionsNotSeen(
     okSources: string[],
     seenPositionIds: string[],
@@ -222,6 +225,23 @@ export class CollectionRepository {
     await tx.executeRaw`
       UPDATE positions SET lifecycle = 'not_seen'
       WHERE lifecycle = 'active' AND source_key IN (${Sql.join(okSources)}) ${seen}
+    `;
+  }
+
+  /**
+   * 상세로 끝난 것을 확인한 공고만 내린다.
+   * 목록을 끝까지 읽지 않은 날에도 이 공고는 내린다. 목록에 없는 공고는 건드리지 않는다.
+   */
+  async markIdentitiesNotSeen(
+    sourceKey: string,
+    identityHashes: string[],
+    tx: DbClient,
+  ): Promise<void> {
+    if (identityHashes.length === 0) return;
+    await tx.executeRaw`
+      UPDATE positions SET lifecycle = 'not_seen'
+      WHERE source_key = ${sourceKey} AND lifecycle = 'active'
+        AND identity_hash IN (${Sql.join(identityHashes)})
     `;
   }
 

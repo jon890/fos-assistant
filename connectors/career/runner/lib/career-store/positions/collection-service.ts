@@ -219,11 +219,25 @@ export class CollectionService {
     );
     await this.collections.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
-        .filter((diagnostic) => diagnostic.status === "ok")
+        .filter(
+          (diagnostic) =>
+            diagnostic.status === "ok" && diagnostic.listComplete !== false,
+        )
         .map((diagnostic) => diagnostic.source),
       upserted.map((entry) => entry.positionId),
       tx,
     );
+    // 목록을 끝까지 읽지 않았으면 빠진 공고는 내리지 않는다.
+    // 이번 수집에서 상세로 끝난 것을 확인한 공고만 그 소스에서 내린다.
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      const ended = diagnostic.endedIdentityHashes ?? [];
+      if (ended.length === 0) continue;
+      await this.collections.markIdentitiesNotSeen(
+        diagnostic.source,
+        ended,
+        tx,
+      );
+    }
     return upserted;
   }
 

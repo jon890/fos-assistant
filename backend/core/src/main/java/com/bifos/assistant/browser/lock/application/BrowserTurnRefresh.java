@@ -34,7 +34,7 @@ final class BrowserTurnRefresh {
         if (!line.reserved.isEmpty()) {
             List.copyOf(line.heldSince.keySet()).stream()
                 .filter(key -> !line.heldSince.get(key).plus(properties.heldGiveUpAfter()).isAfter(now))
-                .forEach(line::giveUp);
+                .forEach(key -> line.giveUp(key, now));
         } else {
             line.heldSince.clear();
         }
@@ -44,13 +44,15 @@ final class BrowserTurnRefresh {
         if (line.holder != null) {
             states.remove(line.approvalOrigins.get(line.holder.key));
         }
+        // 카드나 질문을 남기고 끝난 답도 더는 돌지 않는다. 남긴 것의 종류로 나누지 않는다
+        line.dropReturns(key -> states.containsKey(key) && states.get(key) != HolderState.ACTIVE);
         line.waiting.removeIf(key -> BrowserTurnLine.leaves(states.get(key)));
         line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
         line.approvals.removeIf(key -> states.get(key) == HolderState.GONE);
         line.gaveUp.removeIf(key -> states.get(key) == HolderState.GONE);
         line.blocked.removeIf(key -> states.get(key) == HolderState.GONE);
         boolean finishedSeat = line.reserved.keySet().stream().anyMatch(key -> states.get(key) == HolderState.GONE);
-        line.reserved.keySet().removeIf(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
+        line.dropReserved(key -> states.containsKey(key) && states.get(key) != HolderState.HANDED
             && states.get(key) != HolderState.ACTIVE && states.get(key) != HolderState.HOLDING);
         boolean finished = line.holder != null && (line.holder.used || line.holder.seat) && states.get(line.holder.key) == HolderState.GONE;
         if (line.holder != null) {
@@ -110,10 +112,10 @@ final class BrowserTurnRefresh {
                 line.holdForAnswer(now);
             } else if (!holder.grantedAt.plus(current.resumeHold()).isAfter(now)) {
                 log.info("browser turn resume seat lapsed");
-                line.holder = null;
+                line.releaseHolder(now);
             } else if (state == HolderState.GONE || state == HolderState.PARKED || state == HolderState.IDLE) {
                 // 표시가 없으면 카드가 어떤 까닭으로 닫혔든 받을 실행이 없다
-                line.holder = null;
+                line.releaseHolder(now);
             }
             return;
         }
@@ -122,7 +124,7 @@ final class BrowserTurnRefresh {
         }
         switch (state) {
             case HOLDING -> line.holdForAnswer(now);
-            case GONE, PARKED, IDLE -> line.holder = null;
+            case GONE, PARKED, IDLE -> line.releaseHolder(now);
             case HANDED -> line.reserveHolder(BrowserSeatCause.HANDED);
             case ACTIVE -> {
                 if (holder.used) {
@@ -134,7 +136,7 @@ final class BrowserTurnRefresh {
                     return;
                 }
                 if (!parks) {
-                    line.holder = null;
+                    line.releaseHolder(now);
                 } else if (!line.waiting.isEmpty()) {
                     // 받은 차례를 자리가 없어 쓰지 못한 하위 작업이다. 놓고 줄의 맨 앞 다음에 다시 선다
                     String key = holder.key;

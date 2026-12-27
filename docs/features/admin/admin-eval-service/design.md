@@ -121,11 +121,11 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 문항 하나의 응답은 문항의 글(차례, 기대, 시간 상한)과 최근 결과 목록이다. 기대는 화면이 줄로 보일 수 있게 `{key, value}` 목록으로 준다.
 
-집계는 `quality_run` 의 줄을 기간으로 읽어 서버 메모리에서 센다. 새 표와 미리 센 값을 두지 않는다. 두 주에 문항 실행이 천 번이 안 되고 2단계에서 표로 바뀐다. 묶음 파일에 없는 옛 문항도 결과에는 남기고 제목 대신 식별자를 보인다.
+집계는 `eval_run` 과 `eval_item` 의 줄을 기간으로 읽어 서버 메모리에서 센다. 미리 센 값을 두지 않는다. 두 주에 문항 실행이 천 번이 안 된다. 묶음 파일에 없는 옛 문항도 결과에는 남기고 제목 대신 식별자를 보인다.
 
 ### 새로 저장할 값
 
-`quality_run.result_json` 의 문항 결과(`ItemResult`)에 칸을 더한다. 마이그레이션은 없다. 옛 결과에서는 비어 있고 화면은 "기록 없음" 으로 보인다.
+문항 결과(`ItemResult`, `eval_item.detail`)에 칸을 더한다. 값을 얻지 못한 문항에서는 비어 있고 화면은 "기록 없음" 으로 보인다.
 
 | 칸 | 모양 | 적는 때 |
 | --- | --- | --- |
@@ -148,7 +148,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 
 | PR | 계약 | 바뀌는 곳 | 테스트 |
 | --- | --- | --- | --- |
-| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin/quality-overview.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. `QualityRunRepository` 에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
+| 1-1 읽기 API | 위 네 경로와 응답을 `contracts/control-plane/admin/quality-overview.yaml` 에 더하고 변경 조각을 둔다 | 새 `EvalOverviewService`, `EvalCause`, 응답 dto. 실행 저장소에 기간 조회 하나. `QualityAdminController` 에 경로 넷 | 아래 "서버 테스트" |
 | 1-2 차례와 모델별 비용 저장 | `ItemView` 에 `turns`, `usageByModel`, `cause` | `EvalResult`, `EvalRunner`, `EvalRuns`, `EvalUsageReader`, `ScenarioMeaningJudge`, `EvalObservations`, `EvalView` | 아래 "서버 테스트" |
 | 1-3 탭과 막힌 곳 | 없음 | 이동만 하는 커밋으로 `quality-checks.tsx` 의 칸을 탭마다의 페이지로 나눈다. 다음 커밋이 막힌 곳 화면, `quality-api.ts`, 새 API 의 웹 라우트를 더한다. `admin-shell.tsx` 의 품질 줄에 탭을 더한다 | 아래 "화면 테스트" |
 | 1-4 실행 하나와 문항 하나 | 없음 | 실행 하나, 문항 하나, 도는 중 칸 | 아래 "화면 테스트" |
@@ -165,7 +165,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 - `EvalRunnerTest`: 둘째 차례에서 시간 초과, 승인 카드 실패, 보내기 거절, 규칙 미달이 각각 맞는 차례와 `step` 을 남긴다. 맡긴 일을 기다리던 중에 서버가 다시 뜨면 그 차례가 `STOPPED`, `DELEGATED` 로 남고 `RUNNING` 인 차례가 없다.
 - `EvalUsageReaderTest`: 모델마다의 합을 모두 더하면 채점을 뺀 문항 합계와 같다.
 - `QualityAdminControllerTest`: 관리자가 아니면 403 이다. 다른 그룹의 실행은 404 다. `days` 가 0 이나 91 이면 400 이다.
-- 옛 `result_json` 을 읽어도 실패하지 않는다. `QualityResultConverterTest` 에 새 칸이 없는 JSON 을 둔다.
+- 뒤에 더한 칸이 없는 결과를 읽어도 실패하지 않는다. `EvalResultJsonTest` 에 새 칸이 없는 JSON 을 둔다.
 
 화면 테스트
 
@@ -185,7 +185,7 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 | --- | --- | --- |
 | `eval_definition` | 묶음이나 문항 하나의 지금 상태 | `kind`, `bundle_key`, `question_key`, `position`, `state`, `local_only`, `current_version`, 개발 PR 반영에 쓰는 네 칸 |
 | `eval_definition_version` | 고친 기록 하나 | `definition_id`, `version`, `body`(JSON), `body_hash`, `reason`(`SEED`, `EDIT`, `RESTORE`, `DEPLOY`), `restored_from`, `author`, `created_at` |
-| `eval_run` | 평가, 시나리오, 배포 뒤 확인 한 번 | 지금 `quality_run` 의 칸, `source`(`OPERATIONS`, `LOCAL`), `external_key`, `commit_sha`, `planned_provider`, `planned_model`, `tier`, `run_slot` |
+| `eval_run` | 평가, 시나리오, 배포 뒤 확인 한 번 | 옛 `quality_run` 의 칸, `source`(`OPERATIONS`, `LOCAL`), `external_key`, `commit_sha`, `planned_provider`, `planned_model`, `tier`, `run_slot` |
 | `eval_item` | 실행 안의 문항 하나를 한 번 돌린 결과 | `run_id`, `bundle_key`, `question_key`, `attempt`, `definition_version`, 상태와 까닭, 시간, 토큰, 비용, `detail`(JSON) |
 
 - `eval_definition` 의 `kind` 는 `BUNDLE` 과 `QUESTION`, `state` 는 `ACTIVE` 와 `RESTING` 이다. 개발 PR 반영에는 `applied_rev`, `applied_hash`, `pending_body`, `pending_rev` 를 쓴다.
@@ -194,6 +194,10 @@ GET  eval-bundles/{bundleId}/questions/{questionId}?days=90
 - 집계와 정렬에 쓰는 값만 칸으로 두고 차례, 모델별 비용, 답변 품질 숫자, 만든 것의 목록은 `detail` 에 둔다. 차례와 모델마다의 표는 만들지 않는다.
 - 유일 제약은 `(bundle_key, question_key)`, `(definition_id, version)`, `(source, external_key)`, `(run_id, bundle_key, question_key, attempt)`, `run_slot` 이다. 묶음 줄의 `question_key` 는 빈 글자로 둔다. NULL 이면 유일 제약이 막지 못한다.
 - 사람은 표시 이름이나 메일이 아니라 비서 사용자의 공개 번호로 적는다. 두 DB 사이에 외래 키를 두지 않는다.
+- `detail` 과 `result_json` 이 결과의 원본이고 나머지 칸은 저장할 때 거기서 뽑는다. 읽을 때는 원본만 쓴다. 시나리오의 단계와 배포 뒤 확인의 기능은 `eval_item` 이 아니라 `result_json` 에 둔다. 묶음과 문항이 없어 집계에 들지 않는다.
+- 이 서버가 돌린 실행의 `external_key` 는 공개 번호와 같고 `commit_sha` 는 비어 있다. 결과 올리기(2-2)가 두 칸을 채운다.
+- `definition_version` 은 돈 글의 `eval_definition_version.version` 이다. 이 칸을 채우기 전의 결과는 비어 있다. `{store}` 로 펼친 문항은 펼치기 전 글의 버전을 함께 쓴다.
+- 시작한 사람의 칸은 두지 않는다. 옛 `requested_by_user_id` 는 읽는 곳이 없었고, 비서 사용자에게 아직 공개 번호가 없다.
 - 결과는 지우지 않고 쌓는다. 한 해에 몇만 줄이고, 지난번과의 비교에 쓴다. 실패 대화의 보관 기간은 지금 규칙 그대로다.
 
 Hermes 가 보내는 모델 호출의 순번(`QualityModelCall`)은 비서 DB 에 남는다. 비서의 실행 기록과 대조해야 셀 수 있기 때문이다. 줄의 실행 번호는 `quality_run` 의 내부 번호 대신 평가 실행의 공개 번호로 바꾸고, `quality_run` 을 가리키는 외래 키를 없앤다. 센 줄은 지금처럼 지운다. 평가를 끝낼 때 비서가 센 수를 한 번 받아 `eval_run` 에 적고, 그 뒤에 온 순번은 저장하지 않는다. 3단계에서는 `observation` 이 이 수를 준다.
@@ -214,6 +218,10 @@ Hermes 가 보내는 모델 호출의 순번(`QualityModelCall`)은 비서 DB �
 - 한 트랜잭션이 두 DB 를 함께 쓰지 않는다. 쓰는 순서는 아래 하나로 정한다. 어디서 멈춰도 다음 기동이 다시 찾아 이어 할 수 있는 순서다.
   - 시작할 때는 평가 DB 가 먼저다. 문항 줄을 적고, 대화를 열고, 대화 번호를 적는다. 그 사이에 멈추면 대화에 붙인 평가 실행 번호로 찾아 비운다.
   - 끝낼 때는 비서 DB 가 먼저다. 대화를 비우거나 지울 때를 적고, 그 다음 평가 DB 의 줄을 닫는다. 그 사이에 멈추면 줄이 도는 중으로 남아 다음 기동이 다시 한다. 두 번 해도 결과가 같다.
+- 평가 DB 의 접속은 `EvalDatabase` 안에만 있다. `DataSource` 와 트랜잭션, Flyway 를 빈으로 내지 않아 JPA 와 상태 확인, 자동 설정이 고를 수 없다. 이 계정에는 표를 지우는 권한이 없으므로 마이그레이션에 `DROP` 을 쓰지 않는다. `check-migration-versions.mjs` 가 거절한다.
+- 호출 순번은 평가 줄에 센 수를 적은 뒤에 비운다. 그 사이에 멈추면 다음 접속이 남은 순번을 비운다.
+- 배포 뒤 확인은 실패 알림을 먼저 적고 줄을 닫는다. 그 사이에 멈추면 다음 접속이 줄만 닫는다. 같은 확인의 알림은 한 번만 적는다.
+- 접속은 기동과 따로 돌고 실패하면 정한 간격으로 다시 한다. 도는 중에 끊기면 평가 주소가 곧바로 503 이 되고, 다시 붙을 때 기동 처리를 처음부터 한다. 이 서버에서 돌던 실행기는 하던 문항이 끝나고 평가 DB 를 쓸 때 멈추므로, 모두 끝난 뒤에 다시 붙는다. 그때 도는 중이던 실행은 끊긴 것으로 닫는다.
 - 평가 DB 에 접속하지 못하면 비서 서버는 그대로 뜬다. 평가 주소만 503 이다. 접속되면 그때 Flyway, 문항 반영, 끊긴 실행을 닫는 기동 처리를 차례로 한 뒤 평가를 받는다.
 
 ## 문항의 저장과 개발 PR
@@ -246,7 +254,7 @@ POST   eval-definitions/{bundleKey}/{questionKey}/pending
 
 ### 개발 PR 의 문항이 들어가는 길
 
-저장소의 묶음 파일은 남는다. 원본이 아니라 "PR 이 보내는 글" 과 "사본" 이다. 문항마다 `rev` 라는 수를 더한다. PR 이 문항을 더하면 1 이고, 고치면 1 올린다.
+저장소의 묶음 파일은 남는다. 원본이 아니라 "PR 이 보내는 글" 과 "사본" 이다. 문항마다 `rev` 라는 수를 둔다. 적지 않으면 1 이다. PR 이 문항을 더할 때는 적지 않아도 되고, 고치면 1 올린다. 묶음의 글(제목, 상한, 통과 기준)도 묶음에 적은 `rev` 로 똑같이 다룬다.
 
 서버는 기동한 뒤 평가를 받기 전에 파일의 문항마다 아래를 한다.
 
@@ -264,9 +272,13 @@ POST   eval-definitions/{bundleKey}/{questionKey}/pending
 - 파일에서 문항이 사라진 것은 아무 뜻이 없다. 앞 이미지로 되돌린 것과 구별되지 않는다. PR 로 쉬게 하려면 `resting: true` 를 적고 `rev` 를 올린다.
 - CI 는 글이 바뀐 문항의 `rev` 가 main 보다 크지 않으면 실패한다. PR 을 `git revert` 해 `rev` 가 낮아져도 실패하고, 글만 되돌리고 `rev` 는 올리게 알린다. main 에 있던 문항이 파일에서 사라져도 실패한다.
 - 비교할 main 은 검사가 도는 때의 최신 커밋이다. 두 PR 이 같은 문항을 같은 `rev` 로 올려 차례로 머지될 수 있어, main 에 push 될 때도 앞 커밋과 견줘 다시 본다.
+- CI 의 검사는 `node scripts/eval/definitions.ts --check <기준 커밋>` 이다. 공통 조상 뒤에 이 브랜치가 바꾼 것만 본다. 기준 커밋에 이 스크립트가 없으면 모양만 본다. 검사가 생기기 전에 머지된 문항은 `rev` 를 올릴 수 없었기 때문이다. 옛 CI 결과로 머지된 PR 때문에 main 에서 실패하면, 출력에 적힌 문항의 `rev` 를 올린 PR 하나로 푼다. 칸마다의 형식은 서버의 검사를 그대로 부르는 `EvalBundlesTest` 가 본다. 서버와 스크립트의 해시가 같은지는 두 테스트가 함께 읽는 예시 파일로 본다.
+- 도는 순서(`position`)는 새 글을 하나라도 반영한 파일의 순서를 따르고, 파일에 없는 문항은 그 뒤에 둔다. 순서만 바꾸는 PR 은 묶음의 `rev` 를 올린다. CI 가 올리지 않은 것을 거절한다. 묶음을 화면에서 고친 때는 순서만 바꾼 PR 이 반영되지 않는다.
+- 로컬 스택은 슬롯의 묶음을 준비할 때마다 커지는 `rev` 를 적는다. 고치는 동안 `rev` 를 올리지 않아도 새 글로 돈다. 앞서 준비한 묶음과 문항이 파일에서 사라졌으면 쉬는 것으로 적는다. 로컬에서만 그렇게 한다.
 - 그래도 `rev` 는 반영한 것과 같은데 글의 해시가 다르면 서버는 글을 바꾸지 않고, 화면과 로그에 "같은 번호의 다른 글" 로 남긴다. 조용히 지나치지 않게 하려는 것이다.
+- 문항의 id 는 `{store}` 를 펼친 뒤에도 묶음 안에서 겹치지 않아야 한다. 겹친 새 글은 반영하지 않는다. 쉬는 문항은 세지 않는다.
 - 파일의 글이 검사에 걸리면 그 문항만 반영하지 않고 화면과 로그에 남긴다. CI 가 같은 검사를 하므로 보통은 여기까지 오지 않는다.
-- `run-eval.ts` 처럼 묶음 파일을 읽는 스크립트와 테스트는 그대로 파일을 읽는다. 내보내기 스크립트에 `--export` 와 `--check` 를 두어 DB 의 글을 파일로 옮기고 `rev` 를 올린다.
+- `run-eval.ts` 처럼 묶음 파일을 읽는 스크립트와 테스트는 그대로 파일을 읽는다. DB 의 글을 파일로 옮기고 `rev` 를 올리는 `--export` 는 문항을 읽는 API 가 생기는 2-4 에서 같은 스크립트에 더한다.
 
 [지시문 설계](../shared-instructions/design.md) 와 같은 점은 DB 가 원본이고, 파일은 빈 DB 를 채우고, 번호로 새 글을 알아보고, 앞 이미지로 되돌려도 글이 돌아가지 않는 것이다. 다르게 한 점은 셋이다.
 
@@ -287,7 +299,7 @@ POST   eval-definitions/{bundleKey}/{questionKey}/pending
 | 시나리오와 배포 뒤 확인의 정의 | 비서의 코드와 리소스 | 단계마다 코드가 있다. 결과만 평가 DB 에 둔다. 3단계의 길은 [시나리오와 배포 뒤 확인](#시나리오와-배포-뒤-확인) 이 갖는다 |
 | 기억 평가의 자료 | 테스트 자료 | 서버가 아니라 테스트가 돌린다 |
 
-로컬에서만 도는 문항(`local: true`)은 DB 에도 둔다. 화면에서 보고 고칠 수 있고, 로컬 결과가 올라왔을 때 문항과 이어진다. 운영 평가는 `local_only` 인 문항을 고르지 않는다.
+로컬에서만 도는 문항(`local: true`)은 DB 에도 둔다. 이 문항은 시나리오가 정한 통과 기준으로 돌므로, 묶음의 기준에 맞지 않아도 비율 기준에 맞으면 받는다. 화면에서 보고 고칠 수 있고, 로컬 결과가 올라왔을 때 문항과 이어진다. 운영 평가는 `local_only` 인 문항을 고르지 않는다.
 
 ## 로컬 결과 모으기
 
@@ -410,7 +422,7 @@ DELETE checks/{checkId}
 
 | 순서 | 하는 일 | 지금 자리 |
 | --- | --- | --- |
-| 1 | 도는 배포 뒤 확인이 남긴 예약 작업을 보관 처리한다. 두면 모델 고정 없이 한 번 발화한다 | `DeployCheckCleaner.archiveLeftTasks` |
+| 1 | 평가 전용 사용자에게 남은 예약 작업을 모두 보관 처리한다. 두면 모델 고정 없이 발화한다 | `DeployCheckCleaner.archiveLeftTasks` |
 | 2 | 도는 배포 뒤 확인을 닫는다. 끝내지 못한 기능은 `INTERRUPTED` 다. 관리자에게 알린다 | `DeployCheckRuns.interruptRunning` |
 | 3 | 도는 시나리오를 닫는다. 시작한 단계는 끊김, 시작하지 않은 단계는 미실행이다 | `EvalRuns.interruptRunningScenarios` |
 | 4 | 열린 자리의 차례를 끊김으로 바꾼다 | `EvalRuns.interruptRunning` |
@@ -426,7 +438,7 @@ DELETE checks/{checkId}
 
 #### 남긴 대화와 비우지 못한 것
 
-지금은 하루 정리가 지난 `quality_run` 줄을 모두 읽어 지울 대화를 찾는다. 3단계의 비서는 그 줄을 읽지 못하므로, 지울 근거를 평가 대화 자신의 칸에 둔다. 자리가 쓰는 `conversation` 의 JSON 칸과 같은 칸이고, `checks` 가 연 대화에도 적는다.
+지금은 하루 정리가 지난 `eval_run` 줄을 모두 읽어 지울 대화를 찾는다. 3단계의 비서는 그 줄을 읽지 못하므로, 지울 근거를 평가 대화 자신의 칸에 둔다. 자리가 쓰는 `conversation` 의 JSON 칸과 같은 칸이고, `checks` 가 연 대화에도 적는다.
 
 - `deleteAfter`: 남긴 대화를 지울 때다. 실패해서 남기거나 `keep` 으로 남길 때, 기동 처리나 5분 규칙이 끊긴 것을 닫을 때 적는다. 보관 기간은 지금 설정 그대로다. 평가 사용자의 늘 이어지는 기본 대화방은 지우지 않으므로 적지 않는다.
 - `uncleaned`: 아직 비우지 않은 것이다. 비우지 못했을 때가 아니라 **대화를 여는 트랜잭션에서 바로** 적고, 다 비우면 없앤다. 그래서 어느 때 끊겨도 표시가 남는다. 대화 밖에 만든 것은 만들 때마다 이 줄에 더한다.
@@ -481,7 +493,7 @@ DELETE checks/{checkId}
 | 1 | 1-4 실행 하나, 문항 하나, 도는 중 | 멈춘 차례와 지난번과의 차이를 본다 | 1-2, 1-3 |
 | 2 | 2-1 평가 DB 와 결과 저장. `quality_run` 삭제 | 평가 결과가 비서 DB 를 키우지 않는다 | 1단계 끝. 운영에 새 DB 와 계정이 있다 |
 | 2 | 2-2 로컬 결과 받기와 올리기 | 로컬 평가도 같은 화면에서 본다 | 2-1 |
-| 2 | 2-3 문항을 DB 에서 읽기, 파일 반영, CI 검사 | 앞 이미지로 되돌려도 문항이 바뀌지 않는다. 버전이 결과에 남는다 | 2-1. PR 2835 가 먼저 머지되면 해시와 내보내기 코드를 함께 쓴다 |
+| 2 | 2-3 문항을 DB 에서 읽기, 파일 반영, CI 검사 | 앞 이미지로 되돌려도 문항이 바뀌지 않는다. 버전이 결과에 남는다 | 2-1. PR 2835 의 해시 코드(`Sha256`)를 함께 쓴다 |
 | 2 | 2-4 문항 편집과 되돌리기 화면 | 배포 없이 문항을 고친다 | 2-3 |
 | 3 | 3-1 자리와 지울 때를 대화의 칸에 저장. 기동 처리를 하나로 모으고 하루 정리를 이 칸으로 바꾸기 | 비서가 다시 떠도 고정한 모델과 비울 것을 잃지 않는다 | 2단계 끝 |
 | 3 | 3-2 비서의 평가용 주소 | 로컬 스크립트가 서버를 고치지 않고 문항 하나를 보내고 관측한다 | 3-1 |

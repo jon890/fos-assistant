@@ -166,10 +166,15 @@ function Column({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 lg:min-h-11">
         <h2 id={`${id}-heading`} className="text-base font-semibold">
-          {title}{" "}
-          <span className="text-muted-foreground" data-testid="column-count">
-            {state === "ready" ? count : ""}
-          </span>
+          {title}
+          {state === "ready" && count > 0 ? (
+            <span
+              className="ml-1 text-muted-foreground"
+              data-testid="column-count"
+            >
+              {count}
+            </span>
+          ) : null}
         </h2>
         {action}
       </div>
