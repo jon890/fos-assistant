@@ -24,6 +24,7 @@ const MAX_CHANGED_SHARE = 0.01;
 const MAX_LINE_GAP = 2;
 
 interface Row {
+  ref?: string;
   kind: string;
   label: string;
   href?: string;
@@ -96,13 +97,15 @@ const withoutFragment = (url: string) => url.split("#")[0];
 
 /**
  * 다시 주지 않아도 되는 링크들이다. 종류와 이름, 주소가 모두 같아야 같은 링크다. 주소가 없거나 같은 문서를 가리키는 링크, 켜거나 펼치는 링크는
- * 더보기 같은 단추로 쓰이고 줄이 늘면 번호가 바뀌어 늘 새로 줘야 하므로 뺀다.
+ * 더보기 같은 단추로 쓰이고 줄이 늘면 번호가 바뀌어 늘 새로 줘야 하므로 뺀다. 끼워진 화면(번호가 f 로 시작)의 링크는 그 화면의 주소와 펼치기
+ * 표시가 여기까지 오지 않아(frames.ts) 단추로 쓰는지 알 수 없으므로 모두 뺀다.
  */
 function linksOf(page: TextPage): [string, Row][] {
   const here = withoutFragment(page.url ?? "");
   return (page.elements ?? []).flatMap((row): [string, Row][] =>
     row.kind === "link" &&
     row.href &&
+    !row.ref?.startsWith("f") &&
     withoutFragment(row.href) !== here &&
     !row.toggle &&
     row.expanded === undefined

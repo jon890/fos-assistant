@@ -341,7 +341,7 @@ test("맡긴 구매의 확인 읽기가 끼어도 앞 번호가 남는다", () =
   }
 });
 
-test("이미 준 링크에만 표시가 붙고 단추와 입력 칸, 단추로 쓰는 링크에는 붙지 않는다", () => {
+test("이미 준 링크에만 표시가 붙고 단추와 입력 칸, 단추로 쓰는 링크, 끼워진 화면의 링크에는 붙지 않는다", () => {
   const link = (label: string, href?: string, more = {}) => ({
     kind: "link",
     label,
@@ -356,6 +356,8 @@ test("이미 준 링크에만 표시가 붙고 단추와 입력 칸, 단추로 �
     link("더보기"),
     link("위로", URL_NOW + "#top"),
     link("펼치기", "https://usage.example.org/more", { expanded: "false" }),
+    // 끼워진 화면의 더보기다. 주소가 그 화면의 문서를 가리키지만 최상위 주소와는 다르다
+    link("더보기", "https://usage.example.org/frame#", { ref: "f12e3" }),
   ];
   const pages = new TextPages(() => 0);
   const text = history(rows(1));
@@ -368,7 +370,7 @@ test("이미 준 링크에만 표시가 붙고 단추와 입력 칸, 단추로 �
   const now = read(pages, text, first.text_id, next);
   assert.deepEqual(
     now.elements!.map((row) => row.seen === true),
-    [true, false, false, false, false, false, false, false, false],
+    [true, ...Array(9).fill(false)],
     "이름이 같고 주소가 다르거나, 주소가 같고 이름이 다르면 다른 링크다",
   );
   const again = read(pages, text, now.text_id, {
@@ -376,7 +378,7 @@ test("이미 준 링크에만 표시가 붙고 단추와 입력 칸, 단추로 �
   });
   assert.deepEqual(
     again.elements!.map((row) => row.seen === true),
-    [true, true, false, false, false, false, false, false],
+    [true, true, ...Array(7).fill(false)],
   );
   const other = read(pages, text, again.text_id, {
     document: "2",
