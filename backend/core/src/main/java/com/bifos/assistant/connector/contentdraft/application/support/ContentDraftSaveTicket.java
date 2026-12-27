@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.support;
 
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.hermes.config.HermesProperties;

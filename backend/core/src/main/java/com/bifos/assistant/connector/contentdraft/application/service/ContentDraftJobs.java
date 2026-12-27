@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.service;
 
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;

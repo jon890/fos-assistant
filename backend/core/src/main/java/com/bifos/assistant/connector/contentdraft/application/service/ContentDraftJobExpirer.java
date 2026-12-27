@@ -1,5 +1,6 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.service;
 
+import com.bifos.assistant.connector.contentdraft.application.support.ContentDraftSaveTicket;
 import java.time.Clock;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
