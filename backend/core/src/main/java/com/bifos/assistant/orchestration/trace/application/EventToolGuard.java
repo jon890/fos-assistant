@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.trace.application;
 
+import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
@@ -71,6 +72,8 @@ public class EventToolGuard {
     private final SessionOwnerResolver owners;
     private final RunWorkLogs shellLogs;
     private final LoginJudgeExecutions judges;
+    /** 허용 답에 실을 모델 이름을 선언에서 만든다. 선언을 읽지 못하면 저장된 이름을 쓴다. */
+    private final ModelProviderDeclarations providers;
 
 
     /**
@@ -167,7 +170,7 @@ public class EventToolGuard {
     private ToolGuardAnswer outwardFrom(String profileName, AgentExecution execution) {
         return checks.restrictedMemoryTree(execution)
             ? blocked(profileName, MEMORY_JOB_MESSAGE, "바깥 도구를 부른 실행이 프로필 처음 나누기 트리다")
-            : ToolGuardAnswer.allow();
+            : allow(execution);
     }
 
 
@@ -208,7 +211,24 @@ public class EventToolGuard {
         if ("clarify".equals(hermesTool) && owners.unattendedTree(execution)) {
             return blocked(profileName, UNATTENDED_MESSAGE, via + "가 사람이 없는 실행인데 되물으려 했다");
         }
-        return ToolGuardAnswer.allow();
+        return allow(execution);
+    }
+
+
+    /** 푼 실행의 모델 단계와 이름을 허용 답에 싣는다. 단계가 없으면 두 칸을 비운다. 부모 실행은 다시 찾지 않는다. */
+    private ToolGuardAnswer allow(AgentExecution execution) {
+        String tier = execution.modelTier();
+        if (tier == null || tier.isBlank()) {
+            return ToolGuardAnswer.allow();
+        }
+        String stored = execution.model();
+        String label = providers.byHermesProvider(execution.provider())
+            .map(declaration -> declaration.modelLabel(stored))
+            .orElse(null);
+        if (label == null) {
+            label = stored;
+        }
+        return ToolGuardAnswer.allow(tier, label);
     }
 
 
