@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
+import { cn } from "cn";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { describeFailure } from "@/components/error-message";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,7 +104,7 @@ export function MyIdentityCard() {
   return (
     <section
       aria-labelledby="my-identity-heading"
-      className="mt-4 rounded-lg border border-border p-4"
+      className={cn("mt-4", SETTINGS_CARD)}
     >
       <h2 id="my-identity-heading" className="font-semibold">
         본인 정보
@@ -161,6 +166,7 @@ export function MyIdentityCard() {
             <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
               <Button
                 type="button"
+                className={SETTINGS_BUTTON}
                 disabled={busy || !identity.available}
                 onClick={() => {
                   setEditing(true);
@@ -173,6 +179,7 @@ export function MyIdentityCard() {
                 <Button
                   type="button"
                   variant="outline"
+                  className={SETTINGS_BUTTON}
                   disabled={busy}
                   onClick={() => setDeleting(true)}
                 >
@@ -205,25 +212,28 @@ export function MyIdentityCard() {
   );
 }
 
-/** 저장한 값 가운데 보이는 칸이다. */
+/** 저장한 값 가운데 보이는 칸이다. 값이 없는 칸은 이름표까지 그리지 않는다(ui-redesign 스펙 REQ10). */
 function SavedValues({ identity }: { identity: MyIdentity }) {
-  const hidden = hiddenSavedLabels(identity);
+  const rows = [
+    ["이름", identity.name],
+    ["휴대폰", identity.phoneLast4 && `뒤 네 자리 ${identity.phoneLast4}`],
+    ["인증 앱", identity.app],
+    ["함께 저장됨", hiddenSavedLabels(identity).join(", ")],
+    [
+      "마지막으로 쓴 때",
+      identity.lastUsedAt && formatWhen(identity.lastUsedAt),
+    ],
+  ] as const;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-      <dt className="text-muted-foreground">이름</dt>
-      <dd className="break-all">{identity.name || "-"}</dd>
-      <dt className="text-muted-foreground">휴대폰</dt>
-      <dd>{identity.phoneLast4 ? `뒤 네 자리 ${identity.phoneLast4}` : "-"}</dd>
-      <dt className="text-muted-foreground">인증 앱</dt>
-      <dd className="break-all">{identity.app || "-"}</dd>
-      {hidden.length > 0 ? (
-        <>
-          <dt className="text-muted-foreground">함께 저장됨</dt>
-          <dd>{hidden.join(", ")}</dd>
-        </>
-      ) : null}
-      <dt className="text-muted-foreground">마지막으로 쓴 때</dt>
-      <dd>{identity.lastUsedAt ? formatWhen(identity.lastUsedAt) : "-"}</dd>
+      {rows.map(([label, value]) =>
+        value ? (
+          <Fragment key={label}>
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 break-words">{value}</dd>
+          </Fragment>
+        ) : null,
+      )}
     </dl>
   );
 }
@@ -290,12 +300,13 @@ function IdentityForm({
         })}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" className={SETTINGS_BUTTON} disabled={busy}>
           {busy ? "저장하는 중" : "저장"}
         </Button>
         <Button
           type="button"
           variant="outline"
+          className={SETTINGS_BUTTON}
           disabled={busy}
           onClick={onCancel}
         >

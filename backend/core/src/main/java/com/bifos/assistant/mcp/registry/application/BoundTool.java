@@ -11,7 +11,6 @@ import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -101,18 +100,7 @@ final class BoundTool<A extends Record> {
 
     /** @throws McpArgumentsRejected 인자를 받지 않을 때 */
     McpToolResult call(McpCaller caller, JsonNode received) {
-        return tool.call(caller, read(received));
-    }
-
-
-    private A read(JsonNode received) {
-        if (tool.arguments() != NoArguments.class) {
-            return ToolArguments.read(tool.arguments(), received);
-        }
-        if (!received.isEmpty()) {
-            throw new McpArgumentsRejected();
-        }
-        return tool.arguments().cast(NoArguments.NONE);
+        return tool.call(caller, ToolArguments.read(tool.arguments(), received));
     }
 
 

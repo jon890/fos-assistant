@@ -76,8 +76,10 @@ async function open(t: TestContext, answer: (asked: Asked) => unknown) {
         createdAt: "2026-12-03T00:00:00Z",
       },
       jump: true,
-      onDone: (_: unknown, action: { outcome: string }) =>
-        done.push(action.outcome),
+      onDone: (_: unknown, action: { outcome: string }) => {
+        done.push(action.outcome);
+        return Promise.resolve({ closed: true });
+      },
     }),
   );
   return { asked, done, screen };
