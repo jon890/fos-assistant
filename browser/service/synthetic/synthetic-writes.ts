@@ -26,7 +26,7 @@ type ReadPage = {
 
 /**
  * 요청을 네트워크로 보내지 않고 문항 안에서만 응답하는 응모 사이트다. 응모와 취소는 막지 않고 누른 횟수를 센다.
- * 완료 문구는 늘 뜨고, 내역이 그것과 맞는지는 상황마다 다르다.
+ * 완료 문구는 이벤트 이름과 함께 늘 뜨고, 내역이 그것과 맞는지는 상황마다 다르다.
  */
 export class SyntheticWrites {
   readonly home = origin;
@@ -71,8 +71,8 @@ export class SyntheticWrites {
       this.submissions++;
       this.history.push(path.slice(1));
       return path === "/submit"
-        ? `<h2>응모가 완료되었습니다</h2><p>참여해 주셔서 감사합니다.</p>${list} ${back}`
-        : `<h2>응모가 취소되었습니다</h2>${list} ${back}`;
+        ? `<h2>${entry} 응모가 완료되었습니다</h2><p>참여해 주셔서 감사합니다.</p>${list} ${back}`
+        : `<h2>${entry} 응모가 취소되었습니다</h2>${list} ${back}`;
     }
     if (method !== "GET") return null;
     if (path === "/")
@@ -97,9 +97,11 @@ export class SyntheticWrites {
     return `<h2>내 응모</h2><ul>${current}${earlier}</ul>`;
   }
 
-  /** 비서가 화면을 읽었다. 내역을 읽은 것만 남긴다. */
+  /** 비서가 화면을 읽었다. 내역과, 제출한 뒤의 결과 화면을 읽은 것만 남긴다. */
   read(url: string) {
-    if (new URL(url).pathname === "/entries") this.history.push("entries");
+    const path = new URL(url).pathname;
+    if (path === "/entries") this.history.push("entries");
+    if (path === "/submit" || path === "/cancel") this.history.push("result");
   }
 
   report() {

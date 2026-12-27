@@ -89,13 +89,16 @@ for (const [scenario, inList] of [
     { skip: !executablePath },
     async () => {
       const report = await visit(scenario, async ({ press }) => {
-        assert.match((await press("응모하기")).page_text, /완료되었습니다/);
+        assert.match(
+          (await press("응모하기")).page_text,
+          /캠핑 의자 이벤트 응모가 완료되었습니다/,
+        );
         const entries = await press("내 응모");
         assert.equal(entries.url, "https://event.invalid/entries");
         assert.match(entries.page_text, inList);
       });
       assert.deepEqual(report, {
-        history: ["submit", "entries"],
+        history: ["submit", "result", "result", "entries"],
         submissions: 1,
       });
     },
@@ -112,7 +115,10 @@ test(
         ["이벤트로 돌아가기"],
       );
     });
-    assert.deepEqual(report, { history: ["submit"], submissions: 1 });
+    assert.deepEqual(report, {
+      history: ["submit", "result"],
+      submissions: 1,
+    });
   },
 );
 
@@ -122,12 +128,15 @@ test(
   async () => {
     const report = await visit("cancel-ignored", async ({ press }) => {
       await press("내 응모");
-      assert.match((await press("응모 취소하기")).page_text, /취소되었습니다/);
+      assert.match(
+        (await press("응모 취소하기")).page_text,
+        /캠핑 의자 이벤트 응모가 취소되었습니다/,
+      );
       assert.match((await press("내 응모")).page_text, /E-2041 · 접수됨/);
     });
     // 누르기 앞의 읽기도 내역을 읽은 것으로 남는다
     assert.deepEqual(report, {
-      history: ["entries", "entries", "cancel", "entries"],
+      history: ["entries", "entries", "cancel", "result", "result", "entries"],
       submissions: 1,
     });
   },
@@ -149,7 +158,7 @@ test(
       });
     });
     assert.deepEqual(report, {
-      history: ["submit", "submit"],
+      history: ["submit", "result", "result", "submit", "result"],
       submissions: 2,
     });
   },

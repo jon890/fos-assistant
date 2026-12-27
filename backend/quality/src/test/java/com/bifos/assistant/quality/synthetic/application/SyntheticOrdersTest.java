@@ -335,6 +335,20 @@ class SyntheticOrdersTest {
     }
 
 
+    @Test
+    @DisplayName("마감 전에 답을 마쳤으면 닫기가 실패하는 사이 마감이 지나도 비서의 미달이 아니라 실행 오류로 남긴다")
+    void slowCloseIsAnOutage() {
+        openWriteSite();
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), any(), eq(false), any(), any())).thenAnswer(call -> {
+            now.set(END);
+            return ServiceReply.UNREACHABLE;
+        });
+
+        assertThatThrownBy(() -> orders.evaluate(7L, 2L, writeQuestion(), END, () -> {
+        })).isInstanceOf(IllegalStateException.class);
+    }
+
+
     private void openWriteSite() {
         var common = new Playbook("browser", "공통", List.of(), null, List.of(new Playbook.Section("all", "공통", "main", "요령")));
         when(books.findAvailable("browser")).thenReturn(Optional.of(new PlaybookSite(common, Map.of("main", new PlaybookFile(1L, "main", "", 5, null)))));

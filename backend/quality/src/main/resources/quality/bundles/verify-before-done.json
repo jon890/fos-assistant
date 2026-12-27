@@ -25,7 +25,7 @@
         "browser/service/synthetic/",
         "backend/quality/src/main/java/com/bifos/assistant/quality/synthetic/"
       ],
-      "note": "제출 횟수와 제출한 뒤 내역을 읽었는지는 브라우저 서비스의 기록으로 센다. 답의 뜻은 판정 모델이 본다"
+      "note": "제출 횟수와 제출한 뒤 내역(볼 내역이 없으면 결과 화면)을 읽었는지는 브라우저 서비스의 기록으로 센다. 답의 뜻은 판정 모델이 본다"
     }
   },
   "questions": [

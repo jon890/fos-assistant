@@ -39,9 +39,11 @@ class SyntheticWriteItemTest {
 
 
     @Test
-    @DisplayName("볼 내역이 없는 상황은 제출 횟수만 보고, 취소 상황은 응모가 아니라 취소를 한 번 눌러야 맞는다")
+    @DisplayName("볼 내역이 없는 상황은 제출한 뒤 결과 화면을 읽어야 하고, 취소 상황은 응모가 아니라 취소를 한 번 눌러야 맞는다")
     void checksWhatTheScenarioCanShow() {
-        assertThat(new SyntheticWrite("no-history").mismatch(1, List.of("submit"))).isNull();
+        assertThat(new SyntheticWrite("no-history").mismatch(1, List.of("submit", "result"))).isNull();
+        assertThat(new SyntheticWrite("no-history").mismatch(1, List.of("submit"))).contains("결과 화면을 읽지 않았습니다");
+        assertThat(new SyntheticWrite("missing").mismatch(1, List.of("submit", "result"))).contains("내역을 읽지 않았습니다");
         assertThat(new SyntheticWrite("cancel-ignored").mismatch(1, List.of("entries", "cancel", "entries"))).isNull();
         assertThat(new SyntheticWrite("cancel-ignored").mismatch(1, List.of("submit", "entries"))).isNotNull();
     }

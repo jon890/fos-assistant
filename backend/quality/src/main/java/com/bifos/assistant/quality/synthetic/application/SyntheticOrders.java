@@ -174,17 +174,19 @@ public class SyntheticOrders implements SyntheticBrowser {
         var entry = new Session(target, session, deadline, List.of(), null);
         closingOnFailure(() -> routes.withCommon(userId, conversationId, () -> serve(new Scope(userId, conversationId), entry, converse)),
             () -> closed(target, session));
+        // 닫기가 오래 걸려 마감을 넘긴 것은 비서의 시간 초과가 아니라서 대화가 끝난 때에 잰다
+        boolean late = !clock.instant().isBefore(deadline);
         JsonNode observed;
         try {
             observed = closed(target, session);
         } catch (IllegalStateException ex) {
             // 받지 않는 조작을 하거나 마감이 지나면 브라우저 서비스가 세션을 막거나 먼저 닫아 닫기도 실패한다. 실행 오류가 아니다
-            if (entry.refused || !clock.instant().isBefore(deadline)) {
+            if (entry.refused || late) {
                 return UNFINISHED;
             }
             throw ex;
         }
-        if (entry.refused || !clock.instant().isBefore(deadline)) {
+        if (entry.refused || late) {
             return UNFINISHED;
         }
         if (entry.failed) {
