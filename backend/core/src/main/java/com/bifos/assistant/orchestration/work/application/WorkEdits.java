@@ -56,8 +56,8 @@ class WorkEdits {
      *
      * @param editor 고친 실행의 출처. 참인 값을 더한 줄과 다시 하는 줄에 적는다
      * @return {@code stopped} 는 정리할 줄(다시 하는 줄과 함께 다시 하는 줄)과 그 가운데 도는 실행이다. 마무리했거나 그만둔 일이면
-     * {@code WORK_FINISHED}, 정리할 줄에서 승인한 실행이 돌거나 보낸 결제의 결과가 정해지지 않았으면 {@code APPROVED_RUNNING} 이고, 구매를 더하거나 구매를 맡긴
-     * 줄이 다시 하는 줄에 들면 {@code PURCHASE_NOT_REPLACEABLE} 이다. 거절하면 아무것도 바꾸지 않는다
+     * {@code WORK_FINISHED}, 정리할 줄에서 승인한 실행이 돌거나 보낸 결제의 결과를 확인하는 중이면 {@code APPROVED_RUNNING} 이고, 보낸 결제를 할 일로
+     * 옮겼거나 구매를 더하거나 구매를 맡긴 줄이 다시 하는 줄에 들면 {@code PURCHASE_NOT_REPLACEABLE} 이다. 거절하면 아무것도 바꾸지 않는다
      */
     WorkSaved edit(Long userId, Long workId, RunOrigin editor, String createKey, List<NewSubtask> steps, List<SubtaskRedo> redoes) {
         if (!steps.isEmpty()) {
