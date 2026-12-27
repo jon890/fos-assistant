@@ -47,7 +47,7 @@
 
 ---
 
-- **Date**: 2026-12-09. 판단을 서비스에서 빼는 것은 2026-12-27 에 정했고 아직 구현하지 않았다. 지금은 가리기와 막기가 서비스에 있다. 순서는 [갈아끼우기 설계](../../../docs/features/browser/browser-runtime/design.md#판단을-걷어-내는-pr) 가 갖는다.
+- **Date**: 2026-12-09. 판단을 서비스에서 빼는 것은 2026-12-27 에 정했고 아직 구현하지 않았다. 지금은 가리기와 막기가 서비스에 있다. 도구 정의를 Control Plane 이 갖는 것도 그때 정했고, 원본은 아직 `browser/service/tools/agent-tools.ts` 다. 순서는 [갈아끼우기 설계](../../../docs/features/browser/browser-runtime/design.md#판단을-걷어-내는-pr) 가 갖는다.
 - **status**: `accepted`
 - **정한 사람**: 사용자([스펙](../../../docs/features/browser/browser-service/spec.md) 의 결정 표)
 - **관련 코드**: `browser/service/`, `backend/core/src/main/java/com/bifos/assistant/browser/service/`
