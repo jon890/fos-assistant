@@ -68,6 +68,13 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean endsWithoutBrowser(Long userId, String key) {
+        return BrowserTurnKeys.subtaskId(key).filter(id -> subtasks.existsInDeletedConversation(id, userId)).isPresent();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<HandoffSeat> handoffSeat(Long userId, HumanCharge charge) {
         if (!charge.human() || charge.startedAt() == null) {
             return Optional.empty();

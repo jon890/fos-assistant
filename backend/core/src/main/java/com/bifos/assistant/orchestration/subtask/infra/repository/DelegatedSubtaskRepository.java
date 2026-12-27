@@ -65,6 +65,14 @@ public interface DelegatedSubtaskRepository extends JpaRepository<DelegatedSubta
     boolean existsByUserIdAndStatus(Long userId, SubtaskStatus status);
 
 
+    /** 그 사용자의 하위 작업이 지운 대화에 있는가. 이런 하위 작업은 다시 시작해도 실행 없이 그만둠으로 끝난다. */
+    @Query("""
+            select count(s) > 0 from DelegatedSubtask s, Conversation c
+            where s.id = :id and s.userId = :userId and c.id = s.conversationId and c.deletedAt is not null
+            """)
+    boolean existsInDeletedConversation(@Param("id") Long id, @Param("userId") Long userId);
+
+
     /** 마무리하지 않은 일의 줄이다. 훑기가 일마다 정리한다. */
     List<DelegatedSubtask> findByUserIdAndWorkFinishedAtIsNull(Long userId);
 

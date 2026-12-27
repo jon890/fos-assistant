@@ -52,6 +52,7 @@ class BrowserRoomWaitsTest {
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     /** 켤 자리가 없다고 거절할 일이다 */
     private final Set<BrowserKey> refused = ConcurrentHashMap.newKeySet();
+    private final BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
     private BrowserTurns turns;
     private BrowserTurnSeats seats;
     private BrowserRoomWaits rooms;
@@ -63,7 +64,6 @@ class BrowserRoomWaitsTest {
         BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
         when(charge.known(anyLong())).thenReturn(Optional.of(HumanCharge.NOBODY));
         when(charge.read(anyLong())).thenReturn(HumanCharge.NOBODY);
-        BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
         when(holders.state(anyLong(), anyString(), any())).thenAnswer(call -> states.getOrDefault(call.getArgument(1), HolderState.ACTIVE));
         turns = new BrowserTurns(charge, holders, mock(ApplicationEventPublisher.class),
             LiveProperties.fixed(BrowserTurnProperties.class, new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1),
@@ -76,7 +76,7 @@ class BrowserRoomWaitsTest {
             }
             return null;
         });
-        rooms = new BrowserRoomWaits(turns, revival, new SameThread(), clock);
+        rooms = new BrowserRoomWaits(turns, holders, revival, new SameThread(), clock);
     }
 
 
@@ -193,7 +193,7 @@ class BrowserRoomWaitsTest {
 
 
     @Test
-    @DisplayName("기다리던 일을 멈추거나 대화를 지우면 줄의 점검이 돌기 전이라도 그 일의 브라우저를 켜지 않고, 줄의 다음 일이 받는다")
+    @DisplayName("기다리던 일을 멈추면 줄의 점검이 돌기 전이라도 그 일의 브라우저를 켜지 않고, 줄의 다음 일이 받는다")
     void finishedWorkIsNotStarted() {
         ask(DADS);
         rooms.join(DADS);
@@ -204,6 +204,24 @@ class BrowserRoomWaitsTest {
 
         verify(revival, never()).ensureReachable(any());
         assertThat(turns.usable(DAD, "turn:3")).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("대화를 지운 하위 작업은 브라우저를 켜지 않고 차례만 받아 끝나며, 줄의 다음 일이 이어서 받는다")
+    void deletedConversationGetsTheTurnWithoutBrowser() {
+        BrowserKey deleted = new BrowserKey(DAD, "subtask:5");
+        ask(deleted);
+        rooms.join(deleted);
+        turns.request(DAD, "turn:3", null, false);
+        when(holders.endsWithoutBrowser(DAD, deleted.work())).thenReturn(true);
+
+        rooms.onStopped(new BrowserStopped());
+
+        verify(revival, never()).ensureReachable(any());
+        assertThat(turns.usable(DAD, deleted.work())).as("차례를 받아 스스로 끝난다").isTrue();
+        finish(deleted.work());
+        assertThat(turns.usable(DAD, "turn:3")).as("뒤의 일").isTrue();
     }
 
 

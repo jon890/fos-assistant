@@ -18,6 +18,12 @@ public interface BrowserTurnHolders {
     HolderState state(Long userId, String key, HumanCharge charge);
 
 
+    /** 차례를 주어도 브라우저를 쓰지 않고 끝날 일인가. 대화를 지운 하위 작업이다. 서버가 대신 브라우저를 켜기 직전에 묻는다. */
+    default boolean endsWithoutBrowser(Long userId, String key) {
+        return false;
+    }
+
+
     /** 승인 카드를 띄운 실행의 차례 열쇠다. 해당하는 카드가 없으면 비어 있다. */
     default Optional<String> approvalOrigin(Long userId, String key) {
         return Optional.empty();

@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application.service;
 
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.BrowserRoomWait;
 import com.bifos.assistant.browser.application.dto.BrowserStopped;
@@ -35,6 +36,7 @@ public class BrowserRoomWaits {
     static final Duration RETRY = Duration.ofSeconds(30);
 
     private final BrowserTurns turns;
+    private final BrowserTurnHolders holders;
     private final UserBrowserRevival browsers;
     private final BackgroundTasks tasks;
     private final Clock clock;
@@ -110,7 +112,7 @@ public class BrowserRoomWaits {
     }
 
 
-    /** 켤 자리를 가장 오래 기다린 일이다. 그사이 멈추거나 대화를 지운 일의 브라우저를 켜지 않도록, 그 사람의 줄에서 끝난 일을 먼저 뺀다. */
+    /** 켤 자리를 가장 오래 기다린 일이다. 그사이 멈춘 일의 브라우저를 켜지 않도록, 그 사람의 줄에서 끝난 일을 먼저 뺀다. */
     private Optional<BrowserRoomWait> oldestAlive() {
         Optional<BrowserRoomWait> found = turns.oldestRoomWait();
         while (found.isPresent()) {
@@ -128,7 +130,10 @@ public class BrowserRoomWaits {
     /** @return 아직도 켤 자리가 없으면 거짓 */
     private boolean start(BrowserKey browserKey) {
         try {
-            browsers.ensureReachable(browserKey);
+            // 대화를 지운 하위 작업은 켜지 않고 차례만 준다. 다시 시작하는 쪽이 지운 대화를 보고 실행 없이 끝내며 줄에서 빠진다
+            if (!holders.endsWithoutBrowser(browserKey.userId(), browserKey.work())) {
+                browsers.ensureReachable(browserKey);
+            }
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
                 return false;

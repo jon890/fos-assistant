@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.service.BrowserRoomWaits;
@@ -57,6 +58,9 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
     @Autowired
     BrowserTurns turns;
+
+    @Autowired
+    BrowserTurnHolders holders;
 
     @Autowired
     TrackingBackgroundTasks background;
@@ -134,12 +138,13 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
         DelegatedSubtask waiting = row(workId, 0);
         AgentExecution run = executions.findById(waiting.currentExecutionId()).orElseThrow();
         UserBrowserRevival revival = mock(UserBrowserRevival.class);
-        BrowserRoomWaits rooms = new BrowserRoomWaits(turns, revival, background, Clock.systemUTC());
+        BrowserRoomWaits rooms = new BrowserRoomWaits(turns, holders, revival, background, Clock.systemUTC());
         assertThat(requests.refusal(run)).as("차례를 받는다").isEmpty();
         assertThat(rooms.join(BrowserTurnKeys.browser(run))).as("켤 자리가 없어 줄로 돌아간다").isPresent();
         release(mark);
         eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "켤 자리를 기다리며 멈춘다");
 
+        long executionsBefore = executions.count();
         if (way.equals("대화 지우기")) {
             chat.delete(dad, origin.conversationId());
         } else {
@@ -149,7 +154,8 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
         rooms.onStopped(new BrowserStopped());
         background.awaitIdle(WAIT_LIMIT);
 
-        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.STOPPED, "실행 없이 그만둠으로 끝난다");
+        assertThat(executions.count()).as("지우거나 멈춘 일이 다시 돌지 않는다").isEqualTo(executionsBefore);
         assertThat(turns.oldestRoomWait()).isEmpty();
         verify(revival, never()).ensureReachable(any());
     }
