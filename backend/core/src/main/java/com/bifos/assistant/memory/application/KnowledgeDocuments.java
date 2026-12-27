@@ -19,9 +19,9 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemorySaveFit;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
 import com.bifos.assistant.memory.domain.MemoryTopics;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.memory.profilehold.application.MemoryHeldRevisions;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -271,7 +271,7 @@ public class KnowledgeDocuments {
         }
         // 같은 collection 의 같은 key 문서는 이번에 합쳐 대신할 때만 key 를 넘겨준다
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED
-            && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null))) {
+            && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null, key))) {
             // 보관한 문서의 번호를 주면 모델이 고치는데, 고쳐도 보관 상태라 다음 실행에 보이지 않는다. 번호 없이 알려 다른 key 로 새로 쓰게 한다
             return new KnowledgeResult(Outcome.KEY_EXISTS,
                 sameKey.get().retrieval() == MemoryRetrieval.ARCHIVE ? null : sameKey.get().id());
@@ -474,7 +474,7 @@ public class KnowledgeDocuments {
         CurrentUser user, MemoryAccess access, String collection, String documentKey, Collection<Long> replaces) {
         return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection).stream()
             .filter(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE)
-            .filter(found -> !(replaces.contains(found.id()) && merges.replaceable(user, access, found, null)))
+            .filter(found -> !(replaces.contains(found.id()) && merges.replaceable(user, access, found, null, documentKey)))
             .findFirst();
     }
 

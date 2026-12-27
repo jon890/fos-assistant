@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.service.application;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import java.time.Duration;
@@ -32,10 +32,10 @@ public class BrowserServiceWindows implements BrowserWindowLink {
 
 
     @Override
-    public List<CdpTarget> windows(Target target) {
+    public List<BrowserWindow> windows(Target target) {
         JsonNode tabs = call(target, ServiceOperation.SCREEN_WINDOWS, Map.of()).path("tabs");
         require(tabs.isArray());
-        List<CdpTarget> pages = new ArrayList<>();
+        List<BrowserWindow> pages = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         for (JsonNode tab : tabs) {
             String id = tab.path("id").asString("");
@@ -43,7 +43,7 @@ public class BrowserServiceWindows implements BrowserWindowLink {
             require(tab.path("id").isString() && TAB_ID.matcher(id).matches() && ids.add(id)
                 && tab.path("url").isString() && tab.path("openerTabId").isString()
                 && (parent.isEmpty() || TAB_ID.matcher(parent).matches()));
-            pages.add(new CdpTarget(id, "", tab.path("url").asString(), parent));
+            pages.add(new BrowserWindow(id, "", tab.path("url").asString(), parent));
         }
         return List.copyOf(pages);
     }

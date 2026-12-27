@@ -78,6 +78,15 @@ test("경로 판정이 고른 품질과 웹 검사만 더하고, Gradle 은 뺀�
   );
 });
 
+test("플러그인 버전만 바꿔 hermes job 을 건너뛰었다고 분명히 정했을 때만 버전과 바뀐 점을 읽는 테스트를 더한다", () => {
+  for (const value of ["false", "", undefined])
+    assert.deepEqual(names({ PLUGIN_VERSION_ONLY: value }), ALWAYS);
+  assert.deepEqual(names({ PLUGIN_VERSION_ONLY: "true" }), [
+    ...ALWAYS,
+    "플러그인 버전과 바뀐 점 읽기",
+  ]);
+});
+
 test("웹 검사는 테스트, 타입 검사, 빌드를 차례로 돌고, 같은 입력의 빌드가 캐시에 있으면 빌드만 뺀다", () => {
   const web = (cached: string) =>
     checksFor({ RUN_WEB: "true", WEB_BUILD_CACHED: cached })

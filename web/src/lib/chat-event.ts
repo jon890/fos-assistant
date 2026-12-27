@@ -59,6 +59,8 @@ export type ChatEvent = {
   /** 실행 트리에서 옮긴 `tool_call` 사건이 실제로 부른 도구의 등록 이름이다. 흐르는 사건에는 없다 */
   calledToolName?: string | null;
   detail?: string | null;
+  /** 도구 사건의 작업 과정 줄에 붙일 덧붙임이다. 서버가 역할과 상관없이 고르고 가린 값이라 명령 원문이 들어 있지 않다 */
+  shownDetail?: string | null;
   /** `browser_turn_wait` 끝 사건의 기다리는 까닭이다. `browser_held` 면 붙잡은 대화의 링크를 붙인다 */
   detailKind?: string | null;
   /** `browser_held` 일 때 브라우저를 붙잡은 대화의 공개 번호다. 열 수 없는 대화면 비어 온다 */
@@ -105,6 +107,8 @@ export type SentPart = {
   sentAt: string;
   /** 그 글이 가리킨 메시지 번호다. 지난 선택 카드에 한 답이면 그 카드가 든 답이다(open-ask-cards 설계). 가리킨 메시지가 없으면 없다 */
   replyMessageId?: number | null;
+  /** 서버가 질문 카드의 답으로 확인한 글이면 그 카드가 든 답의 번호다. 답장이 아닌 답에도 있다. 아니면 없다 */
+  askMessageId?: number | null;
   /** [이어 하기] 로 보낸 글이면 그 브리핑 답의 항목이나 할 일 보드 대기 카드의 멈춘 일이다. 아니면 없다 */
   resume?: components["schemas"]["ResumeRef"];
   /** 답 중 글 판단을 거쳐 이 차례로 온 글의 한 줄이다. `CARRIED_OVER` 나 `STOPPED`, 아니면 없다(mid-turn-message 설계) */

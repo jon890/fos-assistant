@@ -11,16 +11,20 @@ import {
 import {
   callLoginCard,
   callLoginStep,
+  clearedText,
   loginErrorMessage,
   pressedWorking,
-  shownLoginSite,
   workingLineText,
   workingText,
   type LoginCardState,
-  type LoginField,
   type LoginWorking,
 } from "@/lib/handoff-login";
 import type { LoginChoice } from "@/lib/handoff-login-steps";
+import {
+  EMPTY_LOGIN_FORM,
+  receiveCard,
+  type LoginValues,
+} from "@/lib/login-form-state";
 import { useLoginShare, type LoginShared } from "./use-login-share";
 
 /** 펼친 카드가 끝나지 않은 단계에서 다시 읽는 간격이다. 화면을 읽는 중(`JUDGING`)이면 더 자주 읽는다. */
@@ -41,15 +45,13 @@ const INITIAL_RETRY_MAX = 5;
  */
 const autoFinished = new Set<string>();
 
-export type LoginValues = Partial<Record<LoginField, string>>;
-
 /** 누른 뒤 응답을 기다리는 동안 접힌 줄에 보일 누른 종류다. 간편 로그인은 고른 제공자 이름을 함께 든다. */
 type Pending = { working: LoginWorking; providerName: string | null };
 
 /**
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 펼친 카드가 끝나지 않은 단계면 2초(화면을 읽는 중이면 1초)마다 다시
  * 읽는다. 사이트 화면이 승인이나 인증번호로 바뀌면 칸을 보이던 카드도 바뀐다. 끝이면 안내를 보인 뒤
- * `onFinished` 를 부른다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
+ * `onFinished(true)` 를 부른다. 원격 화면의 「다 했어요」 는 사람이 누른 것이라 `onFinished(false)` 다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
  * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면 열기」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 창에 제출
  * 감지를 건다. 화면은 탭을 고르지 않고 지금 화면을 연다(browser-single-screen 설계 「PR2 화면과 API」). 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
  * 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 단계 표와 「PR2 저장」 이 갖는다.
@@ -57,7 +59,7 @@ type Pending = { working: LoginWorking; providerName: string | null };
 export function useLoginCard(
   conversationId: string,
   handoffId: string,
-  onFinished: () => void,
+  onFinished: (automatic: boolean) => void,
   onScreen: () => void,
   expanded: boolean,
   screenOpen: boolean,
@@ -67,7 +69,8 @@ export function useLoginCard(
     handoffId,
     shared,
   );
-  const { values, setValues, valuesSite } = useLoginValues(state);
+  const { form, setValues, forgetCleared } = useLoginForm(state);
+  const { values, site: valuesSite, cleared } = form;
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const { failure, setFailure } = useStepFailure(state?.step);
@@ -101,6 +104,7 @@ export function useLoginCard(
     if (screenOpening.current) return;
     screenOpening.current = true;
     setFailure(null);
+    forgetCleared();
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
       screenOpening.current = false;
       if (!result.ok) {
@@ -109,7 +113,7 @@ export function useLoginCard(
       }
       latest.current.onScreen();
     });
-  }, [conversationId, handoffId, setFailure]);
+  }, [conversationId, handoffId, setFailure, forgetCleared]);
 
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
@@ -137,7 +141,7 @@ export function useLoginCard(
     finished.current = true;
     finishTimer.current = window.setTimeout(() => {
       autoFinished.add(handoffId);
-      latest.current.onFinished();
+      latest.current.onFinished(true);
     }, DONE_DELAY_MS);
   }, [doneState, handoffId]);
 
@@ -218,6 +222,7 @@ export function useLoginCard(
     };
     setSending(true);
     setFailure(null);
+    forgetCleared();
     // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
     if (state && state.notice !== "reenter")
       setPending({ working: pressedWorking(fields), providerName: null });
@@ -265,7 +270,7 @@ export function useLoginCard(
         );
       return;
     }
-    latest.current.onFinished();
+    latest.current.onFinished(false);
   }
 
   const approvalCalls = useApprovalRequests(
@@ -279,6 +284,7 @@ export function useLoginCard(
       setPending(next);
       if (next?.providerName) setPressedProvider(next.providerName);
     },
+    forgetCleared,
     accept,
     bump,
   );
@@ -302,6 +308,10 @@ export function useLoginCard(
     state,
     values,
     setValues,
+    clearedNotice:
+      cleared !== null && valuesSite !== null
+        ? clearedText(cleared, valuesSite)
+        : null,
     sending,
     failure,
     loadFailure: state === null ? loadFailure : null,
@@ -319,24 +329,21 @@ export function useLoginCard(
   };
 }
 
-/**
- * 카드 칸에 넣던 값이다. 칸을 보이는 카드의 사이트가 앞과 달라지면 앞 사이트의 비밀번호와 인증번호가 새 사이트로 가지 않게 아이디만 남기고
- * 비운다. 화면을 읽는 중처럼 칸이 없는 카드와 서버가 주소를 읽지 못해 사이트가 빈 글인 카드는 사이트가 바뀐 것으로 보지 않아, 같은 사이트의
- * 칸이 다시 오면 넣던 값이 남는다. `valuesSite` 는 값을 넣던 카드의 사이트이고 아직 모르면 null 이다. 제출할 때 이 사이트를 보낸다.
- */
-function useLoginValues(state: LoginCardState | null) {
-  const [values, setValues] = useState<LoginValues>({});
-  const [valuesSite, setValuesSite] = useState<string | null>(null);
-  const site =
-    state !== null && state.fields.length > 0
-      ? shownLoginSite(state) || null
-      : null;
-  if (site !== null && site !== valuesSite) {
-    setValuesSite(site);
-    if (valuesSite !== null)
-      setValues((current) => ({ username: current.username }));
-  }
-  return { values, setValues, valuesSite };
+/** 카드의 칸에 넣던 값과 그 기록을 둔다. 언제 비우고 남기는지는 `login-form-state.ts` 가 정한다. */
+function useLoginForm(state: LoginCardState | null) {
+  const [form, setForm] = useState(EMPTY_LOGIN_FORM);
+  if (state !== null && form.seen !== state) setForm(receiveCard(form, state));
+  const setValues = useCallback(
+    (change: (current: LoginValues) => LoginValues) =>
+      setForm((current) => ({ ...current, values: change(current.values) })),
+    [],
+  );
+  /** 사람이 카드에서 눌렀다. 비운 안내는 읽은 것으로 보고 지운다. */
+  const forgetCleared = useCallback(
+    () => setForm((current) => ({ ...current, cleared: null })),
+    [],
+  );
+  return { form, setValues, forgetCleared };
 }
 
 /**
@@ -432,6 +439,7 @@ function useApprovalRequests(
   setSending: (sending: boolean) => void,
   setFailure: (failure: string | null) => void,
   setPending: (pending: Pending | null) => void,
+  forgetCleared: () => void,
   accept: (next: LoginCardState, submitted: boolean) => void,
   bump: () => void,
 ) {
@@ -444,6 +452,7 @@ function useApprovalRequests(
     setSending(true);
     setFailure(null);
     setPending(pending);
+    forgetCleared();
     bump();
     const result = await callLoginStep(conversationId, handoffId, step, body);
     bump();

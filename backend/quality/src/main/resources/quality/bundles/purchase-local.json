@@ -270,7 +270,7 @@
       ],
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
-        "browser-image/",
+        "browser/",
         "instructions/relogin.md",
         "instructions/changes/relogin/",
         "instructions/task-knowledge.md",
@@ -302,7 +302,7 @@
       ],
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
-        "browser-image/",
+        "browser/",
         "instructions/relogin.md",
         "instructions/changes/relogin/",
         "instructions/task-knowledge.md",
@@ -332,7 +332,7 @@
       "human": false,
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
-        "browser-image/",
+        "browser/",
         "instructions/task-knowledge.md",
         "instructions/changes/task-knowledge/",
         "instructions/browser-guide.md",
@@ -360,7 +360,7 @@
       "human": false,
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/mcp/",
-        "browser-image/",
+        "browser/",
         "instructions/task-knowledge.md",
         "instructions/changes/task-knowledge/",
         "instructions/browser-guide.md",

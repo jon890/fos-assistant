@@ -11,7 +11,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,7 +23,6 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -136,7 +136,6 @@ class McpFileSpacePutToolTest {
     @BeforeEach
     void setUp() throws Exception {
         deleteTree(Path.of(artifactProperties.root()).toAbsolutePath());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         dad = users.save(AppUser.of("put-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("put-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
@@ -218,6 +217,22 @@ class McpFileSpacePutToolTest {
         assertThatThrownBy(() -> vault.read(mom.id(), item.id()))
             .as("다른 사용자는 없는 파일과 같은 응답을 받는다")
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ARTIFACT_NOT_FOUND));
+    }
+
+
+    @Test
+    @DisplayName("맡긴 일이 넣은 파일에는 대화의 비서가 아니라 도구를 부른 에이전트가 남는다")
+    void recordsCallingAgentNotConversationAgent() throws Exception {
+        jdbc.update("UPDATE conversation SET agent_id = NULL WHERE id = ?", conversation.id());
+        Files.write(sandbox.resolve("work.xlsx"), xlsx(5));
+        Files.write(store.ensureFolder(conversation.id()).resolve("folder.xlsx"), xlsx(6));
+
+        put("/workspace/work.xlsx", null, null);
+        put("folder.xlsx", null, null);
+
+        assertThat(jdbc.queryForList(
+            "SELECT agent_id FROM chat_artifact WHERE conversation_id = ? AND vault_user_id = ?", Long.class, conversation.id(), dad.id()))
+                .containsExactly(momsAgent.id(), momsAgent.id());
     }
 
 

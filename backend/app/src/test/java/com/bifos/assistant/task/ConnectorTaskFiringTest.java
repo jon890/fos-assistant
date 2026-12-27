@@ -36,7 +36,7 @@ import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
 import com.bifos.assistant.skill.library.application.dto.SkillSource;

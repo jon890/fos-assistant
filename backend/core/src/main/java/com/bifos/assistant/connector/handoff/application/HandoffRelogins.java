@@ -9,10 +9,11 @@ import com.bifos.assistant.connector.action.application.SavedLoginAlerts;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest.GiveBack;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -265,7 +266,8 @@ public class HandoffRelogins {
             return false;
         }
         var continuation = new LoginContinuationRequest(owner.get(), action.conversationId(), action.originExecutionId(),
-            RELOGGED_MESSAGE, () -> handoffs.close(action, false, HandoffOutcome.DONE));
+            RELOGGED_MESSAGE, () -> handoffs.close(action, false, HandoffOutcome.DONE), action.publicId(),
+            new GiveBack(() -> handoffs.giveBackAndNotify(action, HandoffOutcome.DONE), HandoffButtons.PRESS_AGAIN));
         try {
             if (!this.continuation.resumeWhenIdle(continuation, () -> handoffs.announce(action))) {
                 return false;

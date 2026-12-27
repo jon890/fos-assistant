@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { versionOnly } from "./version-only.ts";
 
 // public-safe 와 quality 의 저장소 단위 검사, 문서 길이 알림은 언제나 돌아 여기에 두지 않는다.
 // 여기의 quality 는 그 job 안의 품질 검사(Gradle, lint, 포맷)를 돌릴지만 정한다.
@@ -27,8 +28,10 @@ export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
 // Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 관련 브라우저 테스트를 고르지 않는다.
 export const LIGHT_OUTPUT = "light";
-// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 정기 실행인지 내는 출력 이름.
+// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 실행인지 내는 출력 이름.
 export const ALREADY_PASSED_OUTPUT = "already-passed";
+// 플러그인의 버전 줄만 바꾼 PR 인지 내는 출력 이름. true 면 hermes 대신 quality 가 버전과 바뀐 점을 읽는 테스트만 돌린다.
+export const PLUGIN_VERSION_OUTPUT = "plugin-version-only";
 const NONE = [];
 
 // 위에서부터 처음 맞는 규칙 하나만 쓴다. 좁은 규칙을 넓은 규칙보다 위에 둔다.
@@ -64,7 +67,7 @@ export const RULES = [
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
-  [/^(backend|web|hermes|browser-image|connectors)\/docs\//, NONE],
+  [/^(backend|web|hermes|browser|connectors)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,
@@ -77,6 +80,9 @@ export const RULES = [
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
+  // main 의 CI 가 끝난 뒤 전체 검사를 시작할지 정한다. 모양과 판정은 저장소 단위 테스트가 검사한다.
+  [/^\.github\/workflows\/main-full-check\.yml$/, NONE],
+  [/^scripts\/ci\/run\/main-full-check\.ts$/, NONE],
   // 손으로 부를 때만 고른 테스트를 돌린다. CI job 이 읽지 않고, 모양과 입력 검사는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/pick-tests\.yml$/, NONE],
   [/^scripts\/ci\/run\/pick-tests\.ts$/, NONE],
@@ -90,9 +96,9 @@ export const RULES = [
   // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
   [/^\.github\/workflows\/mock-store\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
-  [/^browser-image\/tests\/fixtures\//, ["backend"]],
-  [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
-  [/^browser-image\//, NONE],
+  [/^browser\/tests\/fixtures\//, ["backend"]],
+  [/^browser\/service\/synthetic\/synthetic-stores\.json$/, ["backend"]],
+  [/^browser\//, NONE],
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],
@@ -252,6 +258,21 @@ export function classify(files) {
 }
 
 /**
+ * 버전 줄과 바뀐 점만 바꾼 PR 의 판정에서 그 값으로 결과가 달라질 수 없는 검사를 뺀다.
+ * 남기는 것은 계약 lint, 포맷과 lint 를 도는 quality 와, 계약에서 타입을 만드는 web 이다. 까닭은 ADR 의 「버전만 바꾼 PR」 이 갖는다.
+ */
+export function forVersionOnly(result) {
+  return Object.fromEntries(
+    Object.entries(result).map(([job, judged]) => [
+      job,
+      judged.run && !LIGHT_JOBS.includes(job)
+        ? { run: false, because: "(버전 줄과 바뀐 점만 바뀜)" }
+        : judged,
+    ]),
+  );
+}
+
+/**
  * 필수 검사 이름 하나의 통과 여부. 돌려야 했으면 성공만, 돌리지 않기로 했으면 생략만 통과다.
  * 판정 job 이 실패하거나 취소되면 그 뒤 job 도 생략되므로 판정 job 의 성공을 먼저 본다.
  */
@@ -315,26 +336,53 @@ export function lightOnly(result) {
   );
 }
 
+const git = (...args) =>
+  execFileSync("git", args, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+/** 커밋 하나에 있는 파일의 내용. 없으면 null 이다. */
+const readAt = (rev) => (path) =>
+  git("ls-tree", "--name-only", rev, "--", path) === ""
+    ? null
+    : git("show", `${rev}:${path}`);
+
 /** PR 의 merge 커밋이 첫 부모(base) 에 대해 바꾼 파일. 이름 변경은 옛 경로와 새 경로를 모두 낸다. */
 function changedFiles() {
-  const parents = execFileSync(
-    "git",
-    ["rev-list", "--parents", "-n", "1", "HEAD"],
-    { encoding: "utf8" },
-  )
+  const parents = git("rev-list", "--parents", "-n", "1", "HEAD")
     .trim()
     .split(" ");
   if (parents.length !== 3)
     throw new Error(
       `PR merge 커밋이 아니다(부모 ${parents.length - 1}개). checkout 의 ref 와 fetch-depth 를 확인한다`,
     );
-  return execFileSync(
-    "git",
-    ["diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"],
-    { encoding: "utf8" },
-  )
+  const fields = git("diff", "--raw", "--no-renames", "-z", "HEAD^1", "HEAD")
     .split("\0")
     .filter(Boolean);
+  const files = [];
+  for (let at = 0; at < fields.length; at += 2) {
+    const [before, after] = fields[at].slice(1).split(" ");
+    files.push({ path: fields[at + 1], sameMode: before === after });
+  }
+  return files;
+}
+
+/** 버전 줄과 바뀐 점만 바꾼 PR 인지. 경로가 맞을 때만 내용을 읽는다. */
+function isVersionOnly(files) {
+  const mayBe = /^(?:connectors|contracts|plugin-changes)\//;
+  if (files.length === 0 || !files.every(({ path }) => mayBe.test(path)))
+    return false;
+  const read = { before: readAt("HEAD^1"), after: readAt("HEAD") };
+  return versionOnly(
+    files.map((file) => ({
+      ...file,
+      before: read.before(file.path),
+      after: read.after(file.path),
+    })),
+    read,
+  );
 }
 
 function main() {
@@ -348,16 +396,26 @@ function main() {
     let jsQuality = true;
     let gradleQuality = true;
     let light = false;
-    // 표시는 정기 실행에서만 본다. 사람이 시작한 수동 실행은 같은 커밋이어도 다시 돌린다.
+    let pluginVersion = false;
+    // ci.yml 은 정기 실행과 저절로 시작한 실행에서만 표시를 찾는다. 사람이 시작한 수동 실행은 값이 비어 같은 커밋이어도 다시 돌린다.
     const alreadyPassed =
-      event === "schedule" && process.env.ALREADY_PASSED === "true";
+      ["schedule", "workflow_dispatch"].includes(event ?? "") &&
+      process.env.ALREADY_PASSED === "true";
     if (event === "pull_request") {
-      const files = changedFiles();
-      const classified = classify(files);
+      const changes = changedFiles();
+      const files = changes.map(({ path }) => path);
       jsQuality = needsJsQuality(files);
       gradleQuality = needsGradleQuality(files);
       // 느린 검사는 라벨이 있을 때만 PR 에서 돈다. 위험한 PR 은 작성자가 라벨로 미리 돌린다.
       const full = process.env.FULL_LABEL === "true";
+      // 라벨로 전체를 고른 PR 은 버전만 바꿨어도 경로대로 모두 돌린다.
+      const version = !full && isVersionOnly(changes);
+      const classified = version
+        ? forVersionOnly(classify(files))
+        : classify(files);
+      if (version) gradleQuality = false;
+      pluginVersion =
+        version && files.some((file) => file.startsWith("connectors/"));
       result = withoutSlow(classified, full);
       // 서버 없는 브라우저 spec 은 몇 분 걸리는 shard 와 달리 짧아, 브라우저 검사의 입력이 바뀐 PR 이면 라벨 없이도 돌린다.
       pure = classified.browser.run;
@@ -395,6 +453,7 @@ function main() {
       `${PURE_OUTPUT}=${pure}`,
       `${JS_QUALITY_OUTPUT}=${jsQuality}`,
       `${GRADLE_QUALITY_OUTPUT}=${gradleQuality}`,
+      `${PLUGIN_VERSION_OUTPUT}=${pluginVersion}`,
       `${LIGHT_OUTPUT}=${light}`,
       `${ALREADY_PASSED_OUTPUT}=${alreadyPassed}`,
     ];

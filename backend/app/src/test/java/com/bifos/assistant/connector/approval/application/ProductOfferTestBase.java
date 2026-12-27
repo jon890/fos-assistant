@@ -5,7 +5,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.testsupport.LockWaitQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -111,8 +110,6 @@ abstract class ProductOfferTestBase extends FinancialConnectorTestBase {
     ConnectorPaymentContexts paymentContexts;
     @Autowired
     PurchaseOrderScreens screens;
-    @Autowired
-    UserBrowserRepository browsers;
     @Autowired
     SwitchableLoginJudgeRuns judgeRuns;
     JsonNode checkout;

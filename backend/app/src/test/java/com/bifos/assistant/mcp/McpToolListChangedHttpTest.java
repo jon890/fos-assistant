@@ -2,7 +2,12 @@ package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.instruction.application.InstructionDocuments;
+import com.bifos.assistant.instruction.application.dto.InstructionVersion;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
+import com.bifos.assistant.instruction.domain.ToolInstructions;
 import com.bifos.assistant.mcp.application.AgentTokenService;
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -32,6 +37,9 @@ class McpToolListChangedHttpTest {
 
     @Autowired
     AgentTokenService tokens;
+
+    @Autowired
+    InstructionDocuments documents;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -88,6 +96,30 @@ class McpToolListChangedHttpTest {
         assertThat(contentType(send("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ping\"}", session))).startsWith("text/event-stream");
         assertThat(contentType(send(LIST, session))).startsWith("application/json");
         assertThat(contentType(send(LIST, session))).startsWith("application/json");
+    }
+
+
+    @Test
+    @DisplayName("관리자가 도구 설명을 저장하면 이미 목록을 읽은 연결이 다음 요청에서 알림을 받고, 다시 읽은 목록에 고친 글이 있다")
+    void savedDescriptionReachesConnectedList() throws Exception {
+        InstructionDeclaration declaration = ToolInstructions.of(McpToolName.CONVERSATION_SEARCH).orElseThrow();
+        String session = UUID.randomUUID().toString();
+        send(LIST, session);
+        String before = description(send(LIST, session));
+        InstructionVersion current = documents.versions(declaration).getFirst();
+
+        documents.save(declaration, current.body() + "\n\n관리자가 더한 문장이다.", current.revision(), null);
+
+        assertThat(contentType(send("{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"ping\"}", session))).startsWith("text/event-stream");
+        assertThat(description(send(LIST, session))).isEqualTo(before + " 관리자가 더한 문장이다.");
+        assertThat(contentType(send(LIST, session))).as("한 번 알린 뒤에는 다시 알리지 않는다").startsWith("application/json");
+    }
+
+
+    private String description(HttpResponse<String> listed) {
+        assertThat(contentType(listed)).startsWith("application/json");
+        return json.readTree(listed.body()).path("result").path("tools").valueStream()
+            .filter(tool -> tool.path("name").asString().equals(McpToolName.CONVERSATION_SEARCH.wire())).findFirst().orElseThrow().path("description").asString();
     }
 
 

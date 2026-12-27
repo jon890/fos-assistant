@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuthJudge;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthJudged;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
@@ -32,7 +33,7 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
@@ -178,7 +179,7 @@ class MyIdentityTest {
         when(screens.after(eq(browser(owner)), any(), any(), anyBoolean())).thenReturn(Optional.of(new LoginScreenDigest(List.of(), List.of())));
         // 요청 뒤의 화면은 요청이 나간 것으로 판단한다
         SimpleAuthJudge judge = mock(SimpleAuthJudge.class, call -> new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
-        return new SimpleAuths(driver, screens, judge, identities, workLogs, clock, mock(ApplicationEventPublisher.class));
+        return new SimpleAuths(driver, screens, judge, identities, workLogs, new HeldIdentities(clock), clock, mock(ApplicationEventPublisher.class));
     }
 
 
@@ -489,6 +490,63 @@ class MyIdentityTest {
             edit(mvc, bad).andExpect(status().isBadRequest());
         }
         mvc.perform(get(PATH)).andExpect(jsonPath("$.name").value("가짜이름")).andExpect(jsonPath("$.phoneLast4").value("5678"));
+    }
+
+
+    private String openedGender() {
+        return identities.open(owner, null, "first.example").orElseThrow().values().get("gender").map(value -> new String(value, StandardCharsets.UTF_8)).orElse("");
+    }
+
+
+    @Test
+    @DisplayName("프로필에서 고른 성별은 저장됐다는 것만 보이고 다시 꺼내면 고른 값이며, 다른 칸만 고치면 남고, 지우면 사라진다")
+    void savesGender() throws Exception {
+        MockMvc mvc = mvc();
+        String body = edit(mvc, "{\"gender\":\"FEMALE\",\"gender_digit\":\"1\"}").andExpect(status().isOk()).andExpect(matchesContract("platform"))
+            .andExpect(jsonPath("$.saved.length()").value(2)).andExpect(jsonPath("$.saved[0]").value("GENDER"))
+            .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(body).doesNotContain("FEMALE");
+        assertThat(sealed()).singleElement().asString().isNotBlank().doesNotContain("FEMALE");
+        assertThat(openedGender()).as("성별 숫자와 어긋나도 고른 그대로다").isEqualTo("FEMALE");
+
+        edit(mvc, "{\"name\":\"가짜이름\"}").andExpect(status().isOk());
+        assertThat(openedGender()).isEqualTo("FEMALE");
+        edit(mvc, "{\"gender\":\"MALE\"}").andExpect(status().isOk());
+        assertThat(openedGender()).isEqualTo("MALE");
+        assertThat(summaries()).noneMatch(summary -> summary.contains("MALE"));
+
+        mvc.perform(delete(PATH)).andExpect(status().isOk()).andExpect(jsonPath("$.saved.length()").value(0));
+        assertThat(sealed()).containsOnlyNulls();
+    }
+
+
+    @Test
+    @DisplayName("성별을 비워 두면 성별 숫자가 있어도 짐작해 채우지 않고, 모르는 성별은 거절하며 답에 그 값을 넣지 않는다")
+    void leavesGenderEmpty() throws Exception {
+        MockMvc mvc = mvc();
+        edit(mvc, "{\"gender_digit\":\"1\"}").andExpect(status().isOk());
+        assertThat(openedGender()).isEmpty();
+
+        for (String bad : List.of("여자사람", "")) {
+            String refused = edit(mvc, "{\"gender\":\"" + bad + "\"}").andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertThat(refused).doesNotContain("여자사람");
+        }
+        assertThat(openedGender()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 사용자가 저장한 성별은 다른 사용자의 프로필에 보이지 않고 꺼내지지 않는다")
+    void hidesGenderFromOtherUser() throws Exception {
+        edit(mvc(), "{\"gender\":\"FEMALE\"}").andExpect(status().isOk());
+        Long other = owner + 1_000_000;
+
+        CurrentUser user = new CurrentUser(other, "other@example.com", "other@example.com", 1L, UserRole.MEMBER);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
+
+        mvc().perform(get(PATH)).andExpect(status().isOk()).andExpect(jsonPath("$.saved.length()").value(0));
+        assertThat(identities.open(other, null, "first.example")).isEmpty();
     }
 
 

@@ -6,6 +6,7 @@ import {
   ConnectionLoading,
   ConnectionSummary,
 } from "@/components/connector/connection-summary";
+import { BrowserLoginNotice } from "@/components/connector/browser-login-notice";
 import { ConnectionEntryFold } from "@/components/connector/connection-entry-fold";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -42,6 +43,8 @@ import {
   type ConnectorOption,
 } from "@/lib/connection";
 import {
+  oauthButtonOnly,
+  oauthFailureMessage,
   providerName,
   safeAuth,
   startOAuth,
@@ -106,6 +109,8 @@ export function ConnectorConnectionPanel({
   const auth = safeAuth(connection.auth);
   // 단추를 쓸 수 있으면 단추가 대신하는 칸을 「직접 입력」 아래 접는다.
   const folded = new Set(oauth?.ready ? oauth.fields : []);
+  // 단추로만 연결하는 플러그인은 값을 저장해 연결할 수 없어 「직접 입력」 과 저장 단추를 그리지 않는다.
+  const buttonOnly = oauthButtonOnly(oauth);
   const title = connector?.title ?? id;
   const secretsFilled = fields
     .filter((field) => field.secret)
@@ -133,7 +138,7 @@ export function ConnectorConnectionPanel({
     const started = await startOAuth(id, startValues);
     if (!started.ok) {
       setPending(null);
-      return setError(started);
+      return setError(oauthFailureMessage(oauth, started));
     }
     window.location.assign(started.data.authorizeUrl);
   }
@@ -191,7 +196,8 @@ export function ConnectorConnectionPanel({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !complete) return;
+    // 저장 단추가 없어도 칸에서 Enter 를 누르면 폼이 제출된다.
+    if (busy || !complete || buttonOnly) return;
     const submitted: Record<string, string> = {};
     for (const field of fields) {
       const value = values[field.key]?.trim();
@@ -259,9 +265,9 @@ export function ConnectorConnectionPanel({
         setLoaded({ kind: "ready", connector, connection: fresh.data });
       }
       return setError(
-        result.code === "CONNECTOR_NOT_CONNECTED"
+        result.code === "CONNECTOR_NOT_CONNECTED" && !buttonOnly
           ? "값을 다시 입력해 연결해 주세요."
-          : result,
+          : oauthFailureMessage(oauth, result),
       );
     }
     setPending(null);
@@ -338,10 +344,12 @@ export function ConnectorConnectionPanel({
             returned={notices.returned}
             revoke={notices.revoke}
             provider={oauth?.provider ?? auth.provider}
+            oauth={oauth}
             canRetry={oauth?.ready === true}
             busy={busy || !canStart}
             onRetry={() => void connectWithOAuth()}
           />
+          <BrowserLoginNotice login={connection.browserLogin} />
           {!available ? (
             <Notice variant="info" role="status">
               지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.
@@ -352,7 +360,7 @@ export function ConnectorConnectionPanel({
           ) : null}
           {available ? (
             <form onSubmit={save} className="space-y-3">
-              {folded.size > 0 ? buttonFields.map(renderField) : null}
+              {oauth?.ready ? buttonFields.map(renderField) : null}
               {oauth ? (
                 <OAuthConnect
                   oauth={oauth}
@@ -371,17 +379,19 @@ export function ConnectorConnectionPanel({
                   provider={providerName(oauth.provider)}
                 />
               ) : null}
-              <ConnectionEntryFold
-                key={saveRound}
-                byButton={folded.size > 0}
-                folded={status === "READY" && !auth.reconnectRequired}
-              >
-                {manualFields.map(renderField)}
-                {manualFields.some((field) => field.secret) ? (
-                  <SecretNotice secretCopied={connection.secretCopied} />
-                ) : null}
-                {manualSubmit}
-              </ConnectionEntryFold>
+              {buttonOnly ? null : (
+                <ConnectionEntryFold
+                  key={saveRound}
+                  byButton={folded.size > 0}
+                  folded={status === "READY" && !auth.reconnectRequired}
+                >
+                  {manualFields.map(renderField)}
+                  {manualFields.some((field) => field.secret) ? (
+                    <SecretNotice secretCopied={connection.secretCopied} />
+                  ) : null}
+                  {manualSubmit}
+                </ConnectionEntryFold>
+              )}
             </form>
           ) : null}
           {available && status !== "DISCONNECTED" ? (

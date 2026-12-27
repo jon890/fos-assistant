@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 일곱 절("도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "선택을 바꿀 사실 알리기")과 작업 지식 뒤에 붙는 브라우저 안내, 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 맡길 에이전트와 단계가 붙은 부탁, 계획의 글, 지난 대화와 내 파일, 기억과 개인 지식, 프로필 도구의 설명만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -76,52 +76,50 @@ Java 파일 73개, 85,535자다.
 | `chat/contentdraft/domain/ContentDraftBindingChoiceException.java` | 117 | 대화 답 | `bindingId` | 아니오 |
 | `chat/reply/application/ReplyInput.java` | 572 | 대화 답 | 없음 | 아니오 |
 | `chat/room/application/RoomContext.java` | 267 | 대화 요약 | 없음 | 일부 문장: 바깥 글 |
-| `chat/starter/application/StarterSuggestionService.java` | 160 | 추천 질문 | 없음 | 아니오 |
+| `instructions/changes/starter-suggestions/1.md`(옮김) | 178 | 추천 질문 | 없음 | 일부 문장: 승인 |
 | `chat/turn/application/ChatDeliveryInput.java` | 184 | 대화 답 | 없음 | 일부 문장: 바깥 글 |
 | `chat/turn/application/ChatRunEvents.java` | 109 | 대화 답 | 없음 | 아니오 |
 | `chat/turn/application/ChatService.java` | 174 | 대화 답 | 없음 | 아니오 |
-| `chat/turn/application/DelegationTargetsInstructions.java` | 3,217 | 대화 답 | `agent_delegate`, `agent_code`, `agent_delegate_steps` 외 3 | 일부 문장: 승인, 결제, 바깥 글 |
+| `instructions/changes/delegation-targets/1.md`(옮김) | 2,697 | 대화 답, 아침 브리핑 | `agent_delegate`, `agent_code`, `agent_delegate_steps` 외 6 | 일부 문장: 승인, 개인 정보, 바깥 글 |
+| `chat/turn/application/DelegationTargetsInstructions.java` 의 로그인과 구매 문장 | 340 | 대화 답, 아침 브리핑 | `agent_delegate_steps`, `purchase_scope` | 일부 문장: 결제 |
 | `chat/turn/application/DeliveredStarts.java` | 384 | 대화 답 | `follow_up_done`, `follow_up` | 일부 문장: 승인 |
 | `chat/turn/application/MentionInputs.java` | 134 | 대화 답 | 없음 | 아니오 |
 | `chat/turn/application/OpenWorksInput.java` | 727 | 대화 답 | `agent_stop`, `agent_status`, `agent_delegate_steps` 외 3 | 일부 문장: 바깥 글 |
 | `chat/turn/application/WaitingAsksInstructions.java` | 687 | 대화 답 | `agent_ask_answer`, `agent_status`, `agent_delegate_steps` 외 1 | 일부 문장: 바깥 글 |
 | `chat/turn/application/dto/SkillCommand.java` | 83 | 대화 답 | `skill_view` | 아니오 |
-| `chat/turn/application/dto/TaskStepsGuide.java` | 447 | 대화 답 | 없음 | 아니오 |
+| `instructions/changes/task-steps/1.md`(옮김) | 357 | 대화 답 | 없음 | 아니오 |
 | `chat/turn/application/dto/TurnIntent.java` | 1,887 | 대화 답 | `SILENT` | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `chat/turn/domain/AskFormat.java` | 1,227 | 대화 답 | 없음 | 아니오 |
-| `context/application/AnswerFormatInstructions.java` | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
+| `instructions/changes/answer-format/1.md`(옮김) | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
 | `instructions/changes/approval-card/1.md`, `relogin/1.md`, `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
 | `context/application/AssistantNameInstructions.java` | 117 | 대화, 예약, 살펴보기 | 없음 | 예: 바깥 글(이름 속 지시) |
-| `context/application/CalendarInstructions.java` | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 아니오 |
+| `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
-| `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
-| `context/application/MemoryInstructions.java` | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
+| `instructions/changes/memory/1.md`, `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
-| `context/application/PlanPreviewInstructions.java` | 2,604 | 대화, 예약, 살펴보기 | `agent_delegate_steps`, `purchase_scope`, `purchase_sites` 외 9 | 일부 문장: 승인, 결제 |
-| `context/application/ReportedProblemInstructions.java` | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
-| `context/application/ResultBlockInstructions.java` | 2,778 | 대화, 예약, 살펴보기 | `product_page_read` | 일부 문장: 결제 |
-| `context/application/ServiceConceptsInstructions.java` | 4,145 | 대화, 예약, 살펴보기 | `task_create`, `task_delete`, `memory_forget` 외 11 | 일부 문장: 승인 |
+| `instructions/changes/plan-preview/1.md`(옮김) | 1,136 | 대화 답 | `agent_delegate_steps`, `plan_only`, `agent_stop` 외 8 | 일부 문장: 승인 |
+| `context/application/PlanPreviewInstructions.java` 의 구매 문장 | 1,338 | 대화 답 | `purchase_scope`, `purchase_sites`, `purchase_reach` 외 4 | 일부 문장: 승인, 결제 |
+| `instructions/changes/reported-problem/1.md`(옮김) | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
+| `instructions/changes/result-block/1.md`(옮김) | 2,778 | 대화, 예약, 살펴보기 | `product_page_read` | 일부 문장: 결제 |
+| `instructions/changes/service-concepts/`(옮김) | 4,145 | 대화, 예약, 살펴보기 | `task_create`, `task_delete`, `memory_forget` 외 11 | 일부 문장: 승인 |
 | `instructions/changes/browser-guide/1.md`(옮김) | 560 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `overlay_unavailable` | 예: 승인, 결제, 비밀값 |
 | `instructions/changes/task-knowledge/1.md`(옮김) | 1,522 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `task_knowledge_write`, `includes_unverified` 외 1 | 일부 문장: 승인, 결제, 비밀값 |
 | `instructions/changes/tool-failure/1.md`(옮김) | 1,746 | 대화, 예약, 살펴보기 | 없음 | 예: 승인, 결제, 바깥 글 |
 | `context/application/TurnDate.java` | 87 | 대화, 예약, 살펴보기 | `EEEE` | 아니오 |
 | `context/application/UserProfileInstructions.java` | 705 | 대화, 예약, 살펴보기 | `memory_remember`, `knowledge_write`, `user_profile_update` 외 1 | 아니오 |
-| `context/application/VerifyBeforeAnswerInstructions.java` | 1,077 | 대화, 예약, 살펴보기 | `web_search` | 아니오 |
+| `instructions/changes/verify-before-answer/1.md`(옮김) | 1,077 | 대화, 예약, 살펴보기 | `web_search` | 아니오 |
 | `context/domain/ResultHeader.java` | 64 | 대화, 예약, 살펴보기 | 없음 | 아니오 |
 | `context/domain/UnattendedInstructions.java` | 1,371 | 사람 없는 실행 | `follow_up_propose`, `follow_up_list`, `work_tree_list` | 예: 승인(사람 없는 실행) |
 | `followup/domain/ProposalText.java` | 383 | 도구 설명과 결과 | 없음 | 아니오 |
 | `memory/taskknowledge/application/TaskOverlayRules.java` | 191 | 도구 결과 | 없음 | 일부 문장: 비밀값 |
-| `proactive/check/application/EventCheck.java` | 49 | 먼저 살펴보기 | 없음 | 아니오 |
 | `proactive/check/application/ProactiveCheckInput.java` | 435 | 먼저 살펴보기 | 없음 | 아니오 |
-| `proactive/check/application/ProactiveCheckInstructions.java` | 5,412 | 먼저 살펴보기 | `agent_delegate`, `startText`, `changeSinceLast` 외 23 | 일부 문장: 바깥 글 |
-| `proactive/check/application/WakeCheck.java` | 63 | 먼저 살펴보기 | 없음 | 아니오 |
-| `proactive/check/application/WakeMemoryRead.java` | 286 | 먼저 살펴보기 | `memory_read` | 아니오 |
+| `instructions/changes/proactive-check/1.md`(옮김) | 5,119 | 먼저 살펴보기 | `fos-check-result` 블록과 칸 이름, `agent_delegate`, `memory_read` | 일부 문장: 승인, 바깥 글, 개인 정보 |
 | `proactive/check/briefing/application/BriefingInput.java` | 180 | 아침 브리핑 | 없음 | 아니오 |
 | `instructions/changes/briefing/`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `proactive/check/domain/CheckSafetyRule.java` | 183 | 먼저 살펴보기 | 없음 | 예: 승인 |
+| `instructions/changes/check-safety/1.md`(옮김) | 219 | 먼저 살펴보기, 아침 브리핑 | `clarify` | 일부 문장: 승인, 결제, 비밀값 |
 | `instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 1,675 | 기억 정리 | `document_key`, `memory_search` 등 | 일부 문장: 바깥 글 |
-| `proactive/check/memoryjob/application/MemoryOrganizeCheck.java` | 311 | 기억 정리 | 없음 | 일부 문장: 비밀값 |
+| `instructions/changes/memory-organize/1.md`(옮김) | 1,818 | 기억 정리 | `knowledge_archive`, `memory_remember`, `replaces` 외 15 | 일부 문장: 승인, 비밀값, 바깥 글, 개인 정보, 삭제 |
 | `instructions/changes/profile-seed/1.md`(옮김) | 1,637 | 기억 정리 | `profile-seed` 블록과 칸 이름 | 일부 문장: 바깥 글 |
 | `instructions/changes/task-suggestions/1.md`(옮김) | 6,819 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 21 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `instructions/changes/watch/1.md`(옮김) | 1,757 | 지켜보기 | `browser_login_needed`, `clarify`, `watch-result` 외 6 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
@@ -143,7 +141,7 @@ Java 파일 51개, 51,732자다.
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
 | `mcp/application/McpApprovalResumeTool.java` | 475 | 도구 설명과 결과 | `pointsMode`, `cardId` | 예: 승인, 결제, 비밀값 |
-| `mcp/application/McpAskTool.java` | 2,290 | 도구 설명과 결과 | `ask_user` | 일부 문장: 비밀값 |
+| `mcp/tool/ask/application/service/McpAskTool.java` | 2,290 | 도구 설명과 결과 | `ask_user` | 일부 문장: 비밀값 |
 | `mcp/application/McpBrowserActPlan.java` | 380 | 도구 설명과 결과 | `browser_handoff` | 예: 승인, 결제 |
 | `mcp/application/McpBrowserTabTools.java` | 1,116 | 도구 설명과 결과 | `browser_login_needed`, `browser_page_open`, `browser_page_read` 외 2 | 일부 문장: 결제 |
 | `mcp/application/McpSimilarTopics.java` | 303 | 도구 설명과 결과 | `user_profile_update`, `memory_id`, `memory_remember` 외 1 | 아니오 |
@@ -173,12 +171,12 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/connector/application/McpConnectorListTool.java` | 138 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/contentdraft/application/McpContentDraftTools.java` | 369 | 도구 설명과 결과 | `bindingId`, `currentRevision`, `snapshotId` | 아니오 |
 | `mcp/tool/conversation/application/McpConversationTools.java` | 771 | 도구 설명과 결과 | `conversation_read`, `conversation_search`, `searchedFrom` | 아니오 |
-| `mcp/tool/delegate/application/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
-| `mcp/tool/delegate/application/McpDelegateStatusTools.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/McpDelegateTools.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
-| `mcp/tool/delegate/application/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |
-| `mcp/tool/delegate/application/WorkStates.java` | 734 | 도구 설명과 결과 | `waiting_for` | 일부 문장: 결제 |
+| `mcp/tool/delegate/application/service/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
+| `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
+| `mcp/tool/delegate/application/support/DelegationCalls.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
+| `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
+| `mcp/tool/delegate/application/support/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |
+| `mcp/tool/delegate/application/support/WorkStates.java` | 734 | 도구 설명과 결과 | `waiting_for` | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceRead.java` | 695 | 도구 설명과 결과 | `next_offset`, `file_space_search` | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceSearch.java` | 325 | 도구 설명과 결과 | `file_space_read` | 아니오 |
@@ -290,28 +288,28 @@ Java 파일 32개, 30,105자다.
 | `content_draft_read.md` | 49 | 도구 설명 | 없음 | 아니오 |
 | `content_draft_save.md` | 313 | 도구 설명 | `content_draft_preview`, `snapshotId`, `SUCCEEDED` 외 1 | 일부 문장: 승인 |
 | `content_draft_write.md` | 313 | 도구 설명 | `requestId`, `assetId` | 아니오 |
-| `conversation_read.md` | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
-| `conversation_search.md` | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `file_space_put.md` | 425 | 도구 설명 | `image_generate` | 아니오 |
-| `file_space_read.md` | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
-| `file_space_search.md` | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
+| `instructions/changes/tool-conversation-read/1.md`(옮김) | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
+| `instructions/changes/tool-conversation-search/1.md`(옮김) | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `instructions/changes/tool-file-space-put/1.md`(옮김) | 425 | 도구 설명 | `image_generate` | 아니오 |
+| `instructions/changes/tool-file-space-read/1.md`(옮김) | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
+| `instructions/changes/tool-file-space-search/1.md`(옮김) | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
 | `follow_up_done.md` | 934 | 도구 설명 | `follow_up_list`, `start_text`, `already_closed` 외 4 | 아니오 |
 | `follow_up_list.md` | 309 | 도구 설명 | `due_at`, `start_text`, `follow_up_propose` | 아니오 |
 | `follow_up_propose.md` | 691 | 도구 설명 | `start_text`, `due_at`, `isError` | 아니오 |
-| `knowledge_archive.md` | 143 | 도구 설명 | `memory_id` | 아니오 |
-| `knowledge_write.md` | 2,101 | 도구 설명 | `memory_remember`, `document_key`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
+| `instructions/changes/tool-knowledge-archive/1.md`(옮김) | 143 | 도구 설명 | `memory_id` | 아니오 |
+| `instructions/changes/tool-knowledge-write/1.md`(옮김) | 2,101 | 도구 설명 | `memory_remember`, `document_key`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
 | `list_media_observations.md` | 136 | 도구 설명 | 없음 | 아니오 |
-| `memory_forget.md` | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
-| `memory_read.md` | 111 | 도구 설명 | `memory_search` | 아니오 |
-| `memory_remember.md` | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
-| `memory_search.md` | 301 | 도구 설명 | 없음 | 아니오 |
-| `memory_set_kinds.md` | 401 | 도구 설명 | `memory_id`, `memory_search` | 일부 문장: 승인 |
+| `instructions/changes/tool-memory-forget/1.md`(옮김) | 470 | 도구 설명 | `memory_id`, `memory_search`, `remaining_content` 외 3 | 일부 문장: 승인 |
+| `instructions/changes/tool-memory-read/1.md`(옮김) | 111 | 도구 설명 | `memory_search` | 아니오 |
+| `instructions/changes/tool-memory-remember/1.md`(옮김) | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
+| `instructions/changes/tool-memory-search/1.md`(옮김) | 301 | 도구 설명 | 없음 | 아니오 |
+| `instructions/changes/tool-memory-set-kinds/1.md`(옮김) | 401 | 도구 설명 | `memory_id`, `memory_search` | 일부 문장: 승인 |
 | `record_media_observation.md` | 175 | 도구 설명 | 없음 | 아니오 |
 | `task_knowledge_read.md` | 288 | 도구 설명 | 없음 | 아니오 |
 | `task_knowledge_result.md` | 391 | 도구 설명 | 없음 | 아니오 |
 | `task_knowledge_write.md` | 1,485 | 도구 설명 | `task_knowledge_read`, `includes_unverified`, `expected_revision` 외 4 | 일부 문장: 결제 |
-| `user_profile_read.md` | 111 | 도구 설명 | 없음 | 아니오 |
-| `user_profile_update.md` | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
+| `instructions/changes/tool-user-profile-read/1.md`(옮김) | 111 | 도구 설명 | 없음 | 아니오 |
+| `instructions/changes/tool-user-profile-update/1.md`(옮김) | 492 | 도구 설명 | `anniversaries_set`, `anniversaries_remove`, `isError` 외 5 | 일부 문장: 승인 |
 | `work_tree_list.md` | 482 | 도구 설명 | `work_tree_read`, `follow_up_list`, `isError` | 일부 문장: 승인 |
 | `work_tree_read.md` | 345 | 도구 설명 | `work_tree_list`, `work_id`, `subtask_id` 외 3 | 아니오 |
 
@@ -461,7 +459,7 @@ accepted-names: [calendar_sync]
 - plugin 과 Control Plane 이 다른 때에 배포되므로 plugin 은 자기가 쓰는 모양 번호를 함께 묻는다. 서버에 그 번호가 없으면 위와 같이 다룬다. plugin 의 모양 번호도 아래의 확인에 넣는다.
 - plugin 이 등록하는 도구의 설명(`attachment_inspect`, `product_page_read`)은 등록할 때 한 번 정해진다. 등록한 뒤 설명을 바꿀 수 있는지는 그 PR 이 Hermes 의 계약으로 먼저 확인한다. 안 되면 plugin 을 다시 시작한 뒤부터 쓰이고, 화면이 그 지시문에 그렇게 적는다.
 
-`browser-image/service/agent-tools.ts` 의 화면 도구는 이름, 칸, 한도, 자리의 선언만 남기고 설명과 결과 글을 뺀다. 도구 목록은 지금도 Control Plane 이 준다.
+`browser/service/tools/agent-tools.ts` 의 화면 도구는 이름, 칸, 한도, 자리의 선언만 남기고 설명과 결과 글을 뺀다. 도구 목록은 지금도 Control Plane 이 준다.
 
 ## 저장할 때 확인하는 것
 
@@ -550,7 +548,7 @@ contract: 2
 >>>
 ```
 
-보호 문장을 바꾸는 짝은 `<<< 앞 guard` 로 시작하고 `keeps:` 한 줄을 더한다. 본문과 저장된 보호 문장을 함께 바꾼다. PR 의 리뷰를 거쳤으므로 기동할 때 확인된 것으로 다룬다. `guard` 로 적지 않은 보호 문장이 이번 변경 파일 때문에 바뀌거나 모르는 이름이 남으면 CI 와 배포 전 확인이 막는다. 관리자가 앞서 확인하고 뺀 문장은 막지 않는다. 기동하면서 사람의 확인을 기다리는 길은 두지 않는다.
+보호 문장을 바꾸는 짝은 `<<< 앞 guard` 로 시작하고 `keeps:` 한 줄을 더한다. 본문과 저장된 보호 문장을 함께 바꾼다. 지금 글에 이미 있는 문장을 새로 보호할 때는 변경 파일의 머리에 `guards` 를 적는다. 이때는 짝이 없어도 된다. PR 의 리뷰를 거쳤으므로 기동할 때 확인된 것으로 다룬다. `guard` 로 적지 않은 보호 문장이 이번 변경 파일 때문에 바뀌거나 모르는 이름이 남으면 CI 와 배포 전 확인이 막는다. 관리자가 앞서 확인하고 뺀 문장은 막지 않는다. 기동하면서 사람의 확인을 기다리는 길은 두지 않는다.
 
 "앞" 문장이 DB 의 글에 꼭 한 번 나와야 한다. 관리자가 그 문장을 고쳐 두었으면 찾지 못하고 멈춘다. 서버가 비슷한 문장을 골라 바꾸지 않는다.
 
@@ -686,12 +684,12 @@ contract: 2
 | 순서 | 범위 | 앞에 둔 까닭 | 겹치는 열린 PR |
 | --- | --- | --- | --- |
 | 1 | 토대. 선언, `memory` 의 collection, 판 번호, 한 벌 읽기, 사본과 첫 채우기, 기동 확인, 변경 파일, 실행 기록의 판. 공통 지침 가운데 안전 문장이 없는 "선택을 바꿀 사실 알리기" 한 절로 끝까지 돌린다. 이 절의 저장은 지금 화면이 새 자리에 쓴다 | 뒤의 모든 PR 이 쓴다. 글 하나로 길 전체를 확인한다 | #2814 는 품질 모듈이라 겹치지 않는다 |
-| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 안전을 다루는 여섯 절과 `BROWSER_GUIDE` 는 옮겼다. 남은 것은 안전 문장이 일부이거나 없는 나머지 절과 그룹별 글과 기본값 개념, `INSTRUCTION.` 줄 지우기. 저장할 때의 확인과 보호 문장 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
+| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 저장할 때의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
-| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
-| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기는 옮겼다. 먼저 살펴보기(`CheckSafetyRule` 포함)와 하루 정리, 추천 질문이 남았다 | 없음 |
-| 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다 | #2658 이 계획과 주문 제안 글을 고친다 |
+| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림. 지난 대화 도구 둘과 내 파일 도구 셋(`file_space_*`), 기억 도구 다섯(`memory_*`), 개인 지식 도구 둘(`knowledge_*`), 프로필 도구 둘(`user_profile_*`)을 옮겼고 저장하면 갱신을 알린다. 남은 도구는 주제마다 나눠 옮긴다 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
+| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 모두 옮겼다. 살펴보기와 브리핑이 함께 싣는 안전 경계 줄은 `check-safety` 다. 제안 칸의 설명(`ProposalText`)은 제안 도구의 설명도 쓰므로 순서 8 까지 코드에 두고 자리로 채운다 | 없음 |
+| 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다. 맡길 에이전트, 단계가 붙은 부탁, 계획을 옮겼다. 섞여 있던 로그인과 구매 문장은 순서 9, 10 까지 코드에 두고 자리로 채운다. 질문 형식과 열린 일, 첨부와 사진은 다음 PR 로 나눴다 | #2658 이 계획과 주문 제안 글을 고친다 |
 | 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
 | 9 | 화면 도구, 로그인 화면 판단, 간편인증 도구 | 로그인 PR 이 끝난 뒤에 옮긴다 | #2817, #2812, #2807, #2804, #2803, #2763, #2743, #2742, #2732, #2699, #2615, #2611 |
 | 10 | 결제와 승인의 도구, 판단, 이어 가기 | 틀리면 손해가 가장 크다. 앞의 길이 충분히 확인된 뒤에 옮긴다 | #2800, #2799, #2797, #2795, #2785, #2783, #2774, #2676, #2656, #2654, #2639, #2471, #2297 |
@@ -738,7 +736,7 @@ PR 마다 이렇게 한다.
 
 ## 지금 구조
 
-공통 지침 절의 지금 구조다. DB 로 옮긴 절은 아래 "절 목록" 표의 상수 칸에 `InstructionCatalog` 의 선언을 적었고, 그룹마다의 글과 기본값에 관한 설명은 옮기지 않은 절의 것이다. 2026-12-04 에 설계해 구현했다. "옮기는 PR" 의 2번이 아래를 지운다. 여기서 "설계 DECISIONn" 은 "지금 구조의 결정" 의 번호다. 글의 "스펙 DECISION" 가운데 2, 4, 5, 6, 13, 14, 15, 17 은 2026-12-26 전의 답을 따른 구현이다.
+공통 지침 절의 지금 구조다. 모든 절의 글이 DB 에 있어, 그룹마다의 글과 코드의 기본값에 관한 설명("저장", "쓰기 규칙", "기본값을 따라잡은 절")은 쓰는 절이 없는 코드의 것이다. 2026-12-04 에 설계해 구현했다. "옮기는 PR" 의 2번이 아래를 지운다. 여기서 "설계 DECISIONn" 은 "지금 구조의 결정" 의 번호다. 글의 "스펙 DECISION" 가운데 2, 4, 5, 6, 13, 14, 15, 17 은 2026-12-26 전의 답을 따른 구현이다.
 
 ### 지금의 책임과 경계
 
@@ -759,33 +757,33 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 #### 절 목록
 
-순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 `##` 하위 제목은 그 절에 남는다. 가짜 Hermes 는 그 절을 다음 알려진 절 앞에서 벗긴다. 경계는 제목 다음이 빈 줄인 절만 해당한다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다. 알려진 제목이 더 없으면 그룹이 함께 아는 것, 질문과 관련된 기억, 다른 기억 구역과 제목 없는 뒤 글 앞에서 멈춘다. 제목이 여럿인 `MemoryInstructions` 는 제목마다 상수로 나눈다(스펙 DECISION16). 기본값에 제목이 늘면 같은 방식으로 절을 더한다.
+순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 제목은 선언이, 본문은 DB 가 갖고 `# 제목\n\n본문` 으로 넣는다. 본문 안의 빈 줄과 `##` 하위 제목은 그 절에 남는다. 가짜 Hermes 는 그 절을 다음 알려진 절 앞에서 벗긴다. 경계는 제목 다음이 빈 줄인 절만 해당한다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다. 알려진 제목이 더 없으면 그룹이 함께 아는 것, 질문과 관련된 기억, 다른 기억 구역과 제목 없는 뒤 글 앞에서 멈춘다. 제목이 늘면 선언과 절을 하나씩 더한다(스펙 DECISION16).
 
-| 열쇠 | 제목 | 기본값 상수 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
+| 열쇠 | 제목 | 선언과 글 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
 | --- | --- | --- | --- | --- | --- |
-| `ANSWER_FORMAT` | 답변 형식 | `AnswerFormatInstructions.RESPONSE_INSTRUCTIONS` | 모두 | | `answer-quality` |
-| `RESULT_BLOCK` | 정리된 결과 | `ResultBlockInstructions.SECTION` | 모두 | 있음 | `warm-companion` |
+| `ANSWER_FORMAT` | 답변 형식 | `InstructionCatalog.ANSWER_FORMAT`, 글은 DB | 모두 | | `answer-quality` |
+| `RESULT_BLOCK` | 정리된 결과 | `InstructionCatalog.RESULT_BLOCK`, 글은 DB | 모두 | 있음 | `warm-companion` |
 | `TOOL_CALL` | 도구 호출 | `InstructionCatalog.TOOL_CALL`, 글은 DB | 모두 | 있음 | |
 | `TOOL_FAILURE` | 도구가 실패했을 때 | `InstructionCatalog.TOOL_FAILURE`, 글은 DB | 모두 | 있음 | `answer-quality` |
 | `APPROVAL_CARD` | 승인 카드 | `InstructionCatalog.APPROVAL_CARD`, 글은 DB | 모두 | 있음 | `service-concepts` |
 | `RELOGIN` | 다시 로그인 | `InstructionCatalog.RELOGIN`, 글은 DB | 모두 | 있음 | |
 | `CONNECTION_CARD` | 연결 카드 | `InstructionCatalog.CONNECTION_CARD`, 글은 DB | 모두 | 있음 | `in-chat-login` |
-| `SERVICE_CONCEPTS` | 이 서비스의 기능 | `ServiceConceptsInstructions.SECTION` | 모두 | | `service-concepts` |
-| `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
-| `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
-| `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `ReportedProblemInstructions.SECTION` | `CONVERSATION` | | |
+| `SERVICE_CONCEPTS` | 이 서비스의 기능 | `InstructionCatalog.SERVICE_CONCEPTS`, 글은 DB | 모두 | | `service-concepts` |
+| `SEARCH` | 최신 정보와 출처 | `InstructionCatalog.SEARCH`, 글은 DB | `CONVERSATION` | | `answer-quality` |
+| `VERIFY` | 확인을 마치고 답하기 | `InstructionCatalog.VERIFY`, 글은 DB | `CONVERSATION` | | `answer-hard` |
+| `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `InstructionCatalog.REPORTED_PROBLEM`, 글은 DB | `CONVERSATION` | | |
 | `CONNECTED_FACTS` | 선택을 바꿀 사실 알리기 | `InstructionCatalog.CONNECTED_FACTS`, 글은 DB | `CONVERSATION` | | `connected-facts` |
-| `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
-| `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
-| `CALENDAR` | 일정 | `CalendarInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
-| `LINKED_RECORDS` | 딸린 기록 맞추기 | `MemoryInstructions.LINKED_RECORDS` | `CONVERSATION`. 이어서 할 일과 같은 판정을 쓴다 | | `linked-change` |
-| `NEXT_STEP_HABIT` | 이어서 할 일 | `MemoryInstructions.NEXT_STEP_HABIT` | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
-| `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
+| `MEMORY` | 기억 | `InstructionCatalog.MEMORY`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
+| `PERSONAL_KNOWLEDGE` | 개인 지식 | `InstructionCatalog.PERSONAL_KNOWLEDGE`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
+| `CALENDAR` | 일정 | `InstructionCatalog.CALENDAR`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
+| `LINKED_RECORDS` | 딸린 기록 맞추기 | `InstructionCatalog.LINKED_RECORDS`, 글은 DB | `CONVERSATION`. 이어서 할 일과 같은 판정을 쓴다 | | `linked-change` |
+| `NEXT_STEP_HABIT` | 이어서 할 일 | `InstructionCatalog.NEXT_STEP_HABIT`, 글은 DB | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
+| `WORK_WRAPUP` | 작업 마무리 | `InstructionCatalog.WORK_WRAPUP`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
 | `TASK_KNOWLEDGE` | 작업 지식 | `InstructionCatalog.TASK_KNOWLEDGE`, 글은 DB | 모두 | | `task-knowledge`, `browser-playbook` |
 
 경고 글은 스펙 "범위" 표의 "고칠 때 보이는 경고" 를 그대로 쓰고, 절 목록이 갖는다. "넣는 실행" 의 "모두" 는 `InstructionScope` 셋 모두다.
 "딸린 기록 맞추기" 와 "이어서 할 일" 절은 범위만으로 정하지 않는다. 대화 답을 여는 쪽이 사람이 시작한 일인지 판정해 넣거나 빼고, 맡긴 하위 실행에는 넣지 않는다. 관리자 미리보기는 대화 실행에서 두 절을 보인다. 판정은 [이어서 할 일 설계](../../proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기" 가 갖는다.
-옮기지 않은 절의 상수는 지금 파일에 그대로 둔다. `test/repo/service-concepts.test.ts` 와 `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다.
+가짜 Hermes 가 아는 절 제목과 순서가 이 선언과 같은지는 `test/e2e/unit/fake-hermes-controls.test.ts` 가 본다.
 
 #### 조립
 
@@ -896,7 +894,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 - **읽지 못한 줄.** 모르는 `version` 이나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 그 그룹의 목록 읽기(미리보기 포함)와 그 절의 한 절 읽기와 쓰기를 500 `SHARED_INSTRUCTION_UNREADABLE` 로 올리고 쓰지 않는다. 다른 절의 한 절 읽기와 쓰기는 막지 않는다. 줄 하나만 깨져도 목록 전체가 오류이므로 화면(PR2)이 그 오류를 안내한다. 되돌린 배포의 옛 코드가 새 모양의 줄을 덮어 이력을 잃지 않게 하려는 것이다. 실행을 멈추지 않는 까닭은 설계 DECISION4 다.
 - **줄 크기.** 길이 상한이 없으므로(스펙 DECISION6) 이론상 한 절의 20 버전이 `MEDIUMTEXT`(16MB)를 넘을 수 있다. 그때는 DB 가 쓰기를 거절해 저장이 500 으로 실패하고 지금 글은 그대로다. 가족 규모에서는 일어나지 않을 크기라 따로 막지 않는다.
 - **실행 트리.** 실행마다 조립할 때 읽으므로 대화 실행 도중의 저장은 그 뒤에 시작하는 맡긴 실행에만 들어간다(스펙 DECISION18). 먼저 살펴보기가 지난 실행과 지문을 비교하는 `ProactiveCheckInput.memorySignal` 은 지침을 고친 뒤 한 번 "바뀜" 을 낸다. 지문이 지침과 기억을 함께 덮는 지금 뜻 그대로다.
-- **기본값 상수를 지우거나 이름을 바꾸는 개발 PR.** 열쇠가 절 목록에서 빠지면 그 열쇠의 줄은 읽히지 않고 남는다. 그런 PR 은 남은 줄을 옮기거나 지우는 마이그레이션을 함께 낸다. 이 규칙은 `data-schema.md` 의 `group_setting` 절에 적는다.
+- **기본값 상수를 지우거나 이름을 바꾸는 개발 PR.** 열쇠가 절 목록에서 빠지면 그 열쇠의 줄은 읽히지 않고 남는다. 그런 PR 은 남은 줄을 옮기거나 지우는 마이그레이션을 함께 낸다. 이 규칙은 `InstructionSectionKey` 의 주석에 적는다.
 - **배포 순서.** PR1 의 마이그레이션은 컬럼을 넓히기만 해 옛 코드와 함께 돈다. PR2 는 PR1 이 배포된 뒤에 머지한다. 되돌릴 때 옛 코드는 `INSTRUCTION.` 줄을 모르므로 고친 지침 없이 기본값으로 돈다.
 
 ### 지금 구조의 결정

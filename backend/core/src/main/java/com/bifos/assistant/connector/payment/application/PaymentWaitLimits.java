@@ -21,7 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>기다림 시각({@code payment_wait_since})이 {@code wait-limit} 보다 앞선 첫 줄만 골라 묶음 상태를 풀고 {@code phase} 를 조건으로 닫는다(rule-68).
  * 서버가 쥔 {@code CHECKING} 과 {@code RESUBMITTING} 은 건너뛴다. 그 둘은 기동 정리와 실행 줄 정리가 맡는다. 할 일로 내린 {@code DEFERRED} 는 할 일 닫힘을 놓쳤는지
- * 본다({@link PaymentTodos#settleMissedClose}). 사람이 카드에서 다시 고르거나 오른 금액을 확인하는 동안은 카드가 살아 있는 한 닫지 않는다.
+ * 본다({@link PaymentTodos#settleMissedClose}). 사람이 카드에서 다시 고르거나, 오른 금액을 확인하거나, 다시 결제하기 전에 비서가 올린
+ * 질문에 답하는 동안은 카드의 기한까지 닫지 않는다.
  */
 @Slf4j
 @Component
@@ -30,6 +31,7 @@ public class PaymentWaitLimits {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentTodos todos;
+    private final PaymentContinuations continuations;
     private final PaymentHandoffProperties properties;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
@@ -44,6 +46,7 @@ public class PaymentWaitLimits {
 
     /** {@code now} 기준으로 시간 제한이 지난 묶음을 닫는다. 한 묶음이 실패해도 나머지는 닫는다. */
     public void closeOverdue(Instant now) {
+        continuations.resumeHeld();
         Instant before = now.minus(properties.waitLimit());
         for (Long rootId : actions.findPaymentRootsWaitingBefore(before)) {
             try {
@@ -70,10 +73,17 @@ public class PaymentWaitLimits {
         }
         PaymentFlow flow = locked.flow();
         switch (flow.phase()) {
-            case LOOKUP, WRAPPING -> close(locked, now);
+            case LOOKUP -> {
+                // 다른 결제 화면이 열려 있던 동안은 비서가 내역을 읽지 못한다. 그 화면이 끝난 때부터 다시 세되, 화면을 열지 않은 결제를 할 일로 내리는 시간까지만 미룬다
+                if (continuations.lookupHeldSince(locked.first(), flow.lookup().startedAt(), before, properties.deferAfter())) {
+                    return false;
+                }
+                close(locked, now);
+            }
+            case WRAPPING -> close(locked, now);
             case REOPENING -> {
-                // 사람이 오른 금액을 확인하는 동안은 카드 기한까지 기다리고, 받은 뒤에는 받은 때부터 다시 센다
-                if (flows.awaitingPrice(locked, now) || flows.reopenedAt(locked, now).filter(at -> !at.isBefore(before)).isPresent()) {
+                // 사람이 오른 금액을 확인하거나 비서의 질문에 답하는 동안은 카드 기한까지 기다리고, 답한 뒤에는 그때부터 다시 센다
+                if (flows.awaitingPerson(locked, now) || flows.reopenedAt(locked, now).filter(at -> !at.isBefore(before)).isPresent()) {
                     return false;
                 }
                 close(locked, now);

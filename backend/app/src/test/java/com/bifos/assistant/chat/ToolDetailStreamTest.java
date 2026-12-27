@@ -46,7 +46,7 @@ import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.runtime.domain.TokenUsage;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -300,6 +300,8 @@ class ToolDetailStreamTest {
 
         assertThat(toolEvent(events, "terminal").path("detail").asString()).isEqualTo(COMMAND);
         assertThat(toolEvent(events, "web_search").path("detail").asString()).isEqualTo(QUERY);
+        assertThat(toolEvent(events, "terminal").hasNonNull("shownDetail")).as("작업 과정 줄의 덧붙임에는 명령 원문이 없다").isFalse();
+        assertThat(toolEvent(events, "web_search").path("shownDetail").asString()).isEqualTo(QUERY);
         assertThat(storedDetails(events)).containsExactly(COMMAND, QUERY);
     }
 

@@ -780,6 +780,18 @@ class EvalBundlesTest {
     }
 
 
+    @Test
+    @DisplayName("준비할 요령의 사이트 이름에 비밀값 모양이 있으면 묶음을 읽지 않는다")
+    void refusesSecretInTaskKnowledgeSite() {
+        EvalActionChecks checks = new EvalActionChecks();
+
+        checks.setup("b.json", knowledgeQuestion("shop-2902525199"));
+        assertThatThrownBy(() -> checks.setup("b.json", knowledgeQuestion("shop-2902525199357")))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("b.json");
+    }
+
+
     private static EvalQuestion knowledgeQuestion(String site) {
         return new EvalQuestion("q", "tag", List.of(new EvalTurn("x", null, null)), null, false, null, null,
             new EvalSetup(null, List.of(new EvalTaskKnowledgeSetup(site, "first",

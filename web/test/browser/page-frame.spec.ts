@@ -1,4 +1,10 @@
-import { expect, PERSONA_AGENT_CODE, setSession, test } from "./fixtures.ts";
+import {
+  expect,
+  PERSONA_AGENT_CODE,
+  setSession,
+  test,
+  waitForStreamedContentAfterLoad,
+} from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 // 메뉴에서 여는 화면이 같은 머리 틀과 같은 안내를 쓰는지 본다(docs/features/chat/app-shell/spec.md 의 REQ19, REQ20).
@@ -233,8 +239,9 @@ const CLIENT_LISTS = [
       usedBytes: 0,
       quotaBytes: 5 * GIB,
       full: false,
+      agents: [],
     },
-    // 처음 여는 기기는 사진 탭이다(스펙 workspace DECISION39, DECISION43).
+    // 사진과 파일 묶음이 저마다 안내를 보인다(스펙 workspace DECISION43).
     emptyText: "아직 사진이 없어요",
   },
 ] as const;
@@ -243,11 +250,15 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
   page,
   context,
 }, testInfo) => {
+  // 뒤의 화면들이 견줄 첫 목록 화면의 자리다.
+  let list: Awaited<ReturnType<typeof measure>>;
   await test.step("같은 틀의 화면을 차례로 열면 제목의 왼쪽 끝과 본문의 폭이 모두 같고 주 단추가 같은 자리에 있다", async () => {
     test.slow();
-    const first = await measure(page, SCREENS[0]);
+    list = await measure(page, SCREENS[0]);
+    const first = list;
     for (const screen of SCREENS) {
-      const measured = await measure(page, screen);
+      const measured =
+        screen === SCREENS[0] ? first : await measure(page, screen);
       expect(
         Math.abs(measured.title.x - first.title.x),
         `${screen.title} 의 제목 왼쪽 끝`,
@@ -287,7 +298,6 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
     expect(created.ok()).toBeTruthy();
     const taskId = ((await created.json()) as { id: string }).id;
     try {
-      const list = await measure(page, SCREENS[0]);
       const details = [
         {
           url: `/agents/${PERSONA_AGENT_CODE}`,
@@ -302,44 +312,53 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
           back: "외부 서비스 연결",
           listUrl: /\/connections$/,
         },
-        // 「내 파일」 은 탭을 정해 주소에 `view` 를 붙인다(스펙 workspace REQ22).
         {
           url: "/files/workspace",
           back: "내 파일",
-          listUrl: /\/files(\?view=(photos|files))?$/,
+          listUrl: /\/files$/,
         },
       ];
-      for (const detail of details) {
-        await page.goto(detail.url);
-        const back = frame(page).locator('[data-slot="page-back"]');
-        await expect(back, `${detail.url} 의 뒤로 가기`).toHaveText(
-          detail.back,
-        );
-        await expect(
-          frame(page).getByRole("heading", { level: 1 }),
-        ).toBeVisible();
-        const backBox = await boxOf(page, '[data-slot="page-back"]');
-        const title = await boxOf(page, "h1");
-        const body = await boxOf(page, '[data-slot="page-body"]');
-        expect(
-          Math.abs(backBox.x - list.title.x),
-          `${detail.url} 의 뒤로 가기 왼쪽 끝`,
-        ).toBeLessThanOrEqual(1);
-        expect(
-          Math.abs(title.x - list.title.x),
-          `${detail.url} 의 제목 왼쪽 끝`,
-        ).toBeLessThanOrEqual(1);
-        expect(
-          backBox.y,
-          `${detail.url} 의 뒤로 가기는 제목 위다`,
-        ).toBeLessThan(title.y);
-        expect(
-          Math.abs(body.width - list.body.width),
-          `${detail.url} 의 본문 폭`,
-        ).toBeLessThanOrEqual(1);
-        await back.click();
-        await expect(page).toHaveURL(detail.listUrl);
-      }
+      // 읽기만 하는 화면이라 탭 둘이 나눠 연다.
+      const visit = async (tab: Page, part: typeof details) => {
+        for (const detail of part) {
+          await tab.goto(detail.url);
+          const back = frame(tab).locator('[data-slot="page-back"]');
+          await expect(back, `${detail.url} 의 뒤로 가기`).toHaveText(
+            detail.back,
+          );
+          await expect(
+            frame(tab).getByRole("heading", { level: 1 }),
+          ).toBeVisible();
+          const backBox = await boxOf(tab, '[data-slot="page-back"]');
+          const title = await boxOf(tab, "h1");
+          const body = await boxOf(tab, '[data-slot="page-body"]');
+          expect(
+            Math.abs(backBox.x - list.title.x),
+            `${detail.url} 의 뒤로 가기 왼쪽 끝`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            Math.abs(title.x - list.title.x),
+            `${detail.url} 의 제목 왼쪽 끝`,
+          ).toBeLessThanOrEqual(1);
+          expect(
+            backBox.y,
+            `${detail.url} 의 뒤로 가기는 제목 위다`,
+          ).toBeLessThan(title.y);
+          expect(
+            Math.abs(body.width - list.body.width),
+            `${detail.url} 의 본문 폭`,
+          ).toBeLessThanOrEqual(1);
+          await back.click();
+          await expect(tab).toHaveURL(detail.listUrl);
+        }
+      };
+      const second = await context.newPage();
+      waitForStreamedContentAfterLoad(second);
+      await Promise.all([
+        visit(page, details.slice(0, 3)),
+        visit(second, details.slice(3)),
+      ]);
+      await second.close();
     } finally {
       await page.request.delete(`/api/tasks/${taskId}`);
     }
@@ -370,9 +389,9 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
         },
       );
       expect(renamed.ok()).toBeTruthy();
+      await page.goto("/agents");
       for (const width of [360, 390, 1440]) {
         await page.setViewportSize({ width, height: 800 });
-        await page.goto("/agents");
         const card = page
           .getByRole("list", { name: "쓸 수 있는 에이전트" })
           .getByRole("link")

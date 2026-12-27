@@ -1,0 +1,232 @@
+package com.bifos.assistant.mcp.browser.application.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.bifos.assistant.browser.application.BrowserTabControl;
+import com.bifos.assistant.browser.application.dto.BrowserTabs;
+import com.bifos.assistant.browser.application.dto.DialogAnswerStatus;
+import com.bifos.assistant.browser.application.dto.DialogAnswered;
+import com.bifos.assistant.browser.application.dto.PageActLog;
+import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.application.service.BrowserDialogAnswers;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
+import com.bifos.assistant.browser.domain.BrowserWindow;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
+import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
+import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.runtime.application.BrowserToolSites;
+import com.bifos.assistant.shared.auth.CurrentUser;
+import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** 비서가 고른 답을 브라우저 서비스로 보내기 전의 경계를 본다. 구매 판정은 실제 {@link BrowserPurchaseGrant} 로 한다. */
+class McpBrowserDialogAnswersTest {
+    private static final String URL = "https://shop.example.test/orders";
+    private static final PageActLog LOG = new PageActLog(new WorkLogContext(7L, null, null, null, null), "browser:mcp:test");
+    private static final PageDialog CONFIRM = new PageDialog("confirm", "로그아웃 하시겠습니까?", 3L, "T1");
+
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final PurchasePreparationGrants preparation = mock(PurchasePreparationGrants.class);
+    private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
+    private final BrowserDialogAnswers answers = mock(BrowserDialogAnswers.class);
+    private final AgentExecution execution = execution(31L);
+    private final McpCaller caller = caller(7L, execution);
+    private BrowserPurchaseGrant purchase = grant();
+
+
+    @BeforeEach
+    void setUp() {
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T1", "주문", URL)));
+        when(tabs.list(caller.browserKey(), caller.browserTabScope())).thenReturn(new BrowserTabs(true,
+            List.of(new BrowserWindow("T1", "주문", URL), new BrowserWindow("T2", "주문서", URL))));
+        when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
+        when(answers.answer(any(), any(), any(), any(Boolean.class), any(), any(), any()))
+            .thenReturn(new DialogAnswered(DialogAnswerStatus.ANSWERED, CONFIRM, true, PageDialogs.NONE));
+        shows(CONFIRM);
+    }
+
+
+    @Test
+    @DisplayName("구매와 이어지지 않은 화면의 창은 글에 결제나 삭제 낱말이 있어도 낱말로 막지 않고 고른 답을 그대로 전한다")
+    void answersOrdinaryDialog() {
+        PageDialog worded = new PageDialog("prompt", "결제 내역을 삭제할까요?", 3L, "T1");
+        shows(worded);
+
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.ANSWERED);
+        verify(answers).answer(caller.browserKey(), "T1", worded, true, "점심", List.of(), LOG);
+    }
+
+
+    @Test
+    @DisplayName("구매로 등록한 일의 창은 사람만 답한다")
+    void refusesRegisteredPurchase() {
+        when(preparation.registered(execution)).thenReturn(true);
+
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("구매가 쓰던 탭의 창은 구매와 무관한 다음 실행도 답하지 못한다")
+    void refusesTabUsedByPurchase() {
+        AgentExecution buying = execution(30L);
+        when(preparation.registered(buying)).thenReturn(true);
+        purchase.remember(caller(7L, buying), page("T1", false, false));
+
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭의 창은 답하지 않고, 다른 화면으로 다시 읽으면 답한다")
+    void refusesTabLastReadAsPaymentOrAuthentication() {
+        McpCaller before = caller(7L, execution(30L));
+        for (boolean payment : List.of(true, false)) {
+            purchase.remember(before, page("T1", payment, !payment));
+            refusedForHuman();
+        }
+        purchase.remember(before, page("T1", false, false));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.ANSWERED);
+    }
+
+
+    @Test
+    @DisplayName("모델에 보여 주지 않고 조작 앞뒤에만 읽은 결제나 인증 화면도 그 탭의 창에 답하지 않고, 보통 화면을 읽은 것만으로는 풀지 않는다")
+    void refusesTabReadAsPaymentAroundAction() {
+        purchase.remember(caller, page("T1", false, false));
+        purchase.guard(caller, page("T1", true, false));
+        refusedForHuman();
+        purchase.guard(caller, page("T1", false, false));
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("답하려다 창이 사라지고 결제 화면이 보였으면, 이어서 뜬 새 창에도 답하지 않는다")
+    void refusesNextDialogAfterPaymentSeenWhileAnswering() {
+        reads(page("T1", true, false));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.CHANGED);
+        shows(CONFIRM);
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("서버가 다시 떠 탭의 기억이 없어도 그 브라우저로 구매한 대화의 창은 사람만 답한다")
+    void refusesPurchasedConversationAfterRestart() {
+        Instant since = Instant.parse("2026-12-27T00:00:00Z");
+        when(tabs.screenSince(caller.browserKey())).thenReturn(Optional.of(since));
+        when(preparation.afterPurchase(execution, since)).thenReturn(true);
+        purchase = grant();
+
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("지금 화면을 막은 창이 결제 화면으로 읽은 다른 탭에 떠 있으면 답하지 않는다")
+    void refusesDialogOnGuardedOtherTab() {
+        purchase.remember(caller(7L, execution(30L)), page("T2", true, false));
+        shows(new PageDialog("confirm", "주문할까요?", 3L, "T2"));
+
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("번호가 다르거나 창이 사라졌거나 방금 닫은 알림창이 있으면 답하지 않고, 읽으면 안 되는 화면이나 번호 없는 창이면 허락하지 않는다")
+    void refusesWhenScreenMoved() {
+        assertThat(answer(4)).satisfies(refused -> {
+            assertThat(refused.status()).isEqualTo(DialogAnswerStatus.CHANGED);
+            assertThat(refused.dialogs().open()).as("지금 떠 있는 창을 알린다").isEqualTo(CONFIRM);
+        });
+        reads(page("T1", false, false));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.CHANGED);
+        reads(blocked(new PageDialogs(CONFIRM, List.of(new PageDialog("alert", "점검 안내")))));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.CHANGED);
+        shows(new PageDialog("confirm", ""));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.NOT_ALLOWED);
+        reads(ScreenRead.failed(PageReadStatus.UNKNOWN_TAB));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.NOT_ALLOWED);
+        reads(ScreenRead.failed(PageReadStatus.BROWSER_STOPPED));
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.BROWSER_STOPPED);
+        when(ownedSites.sites(caller)).thenReturn(Optional.empty());
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.NOT_ALLOWED);
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.empty());
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.BROWSER_STOPPED);
+        verifyNoInteractions(answers);
+    }
+
+
+    private void refusedForHuman() {
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.HUMAN_ONLY);
+        verify(answers, never()).answer(any(), any(), any(), any(Boolean.class), any(), any(), any());
+    }
+
+
+    private DialogAnswered answer(long number) {
+        return new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers).answer(caller, number, true, "점심", LOG);
+    }
+
+
+    private void shows(PageDialog open) {
+        reads(blocked(new PageDialogs(open, List.of())));
+    }
+
+
+    private void reads(ScreenRead screen) {
+        when(tabs.read(caller.browserKey(), null, List.of())).thenReturn(screen);
+    }
+
+
+    private static ScreenRead blocked(PageDialogs dialogs) {
+        return new ScreenRead("T1", PageRead.failed(PageReadStatus.DIALOG_OPEN), null).with(dialogs);
+    }
+
+
+    private static ScreenRead page(String tabId, boolean payment, boolean authentication) {
+        return new ScreenRead(tabId, new PageRead(PageReadStatus.OK, "shop.example.test", "주문", "", false, List.of(), false, "S1", "",
+            payment, authentication), null, URL, "1");
+    }
+
+
+    private BrowserPurchaseGrant grant() {
+        return new BrowserPurchaseGrant(mock(PurchaseTabGrants.class), preparation, tabs, null, new McpBrowserTabDefinitions(),
+            mock(DelegationOutput.class), mock(PurchaseSubmissions.class), new BrowserToolSites());
+    }
+
+
+    private static AgentExecution execution(Long id) {
+        AgentExecution execution = mock(AgentExecution.class);
+        when(execution.id()).thenReturn(id);
+        return execution;
+    }
+
+
+    private static McpCaller caller(Long userId, AgentExecution execution) {
+        return new McpCaller(new CurrentUser(userId, "test@example.com", "테스트", 1L, UserRole.MEMBER), execution,
+            new McpCallContext("root", "root", "call"));
+    }
+}

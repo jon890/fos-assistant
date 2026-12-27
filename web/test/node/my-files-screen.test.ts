@@ -34,6 +34,7 @@ const load = <T>(name: string) =>
 
 type Screen = Record<string, ComponentType<Record<string, unknown>>>;
 const parts = load<Screen>("my-files-parts.tsx");
+const sections = load<Screen>("my-files-sections.tsx");
 const { MyFilePreview } = load<Screen>("my-file-preview.tsx");
 const { MyFilesGroups } = load<{
   MyFilesGroups(props: object): ReactElement[];
@@ -123,7 +124,7 @@ test("파일 줄은 날짜 구분 아래에 제목, 설명, 대화 이름, 종�
     item(4, { title: "회의록", vaultedAt: "2026-11-03T12:00:00" }),
     item(3, { title: "지난 메모", vaultedAt: "2026-10-10T12:00:00" }),
   ]);
-  assert.deepEqual(each(markup, "h2"), [
+  assert.deepEqual(each(markup, "h3"), [
     "오늘",
     "이번 주",
     "이번 달",
@@ -243,7 +244,21 @@ test("용량 줄은 쓴 만큼과 전체를 보이고 가득 찼을 때만 새 �
   assert.match(text(usage(true)), /가득 찼어요. 새 파일이 들어오지 않으니/);
 });
 
-test("빈 목록은 탭과 필터마다 다른 안내를, 실패는 까닭과 다시 읽기를 보인다", () => {
+test("에이전트 고르기는 파일이 있는 에이전트가 둘 이상일 때만 보이고 고른 채 하나만 남으면 풀 수 있게 남는다", () => {
+  const career = { key: "career", name: "커리어 도우미" };
+  const deleted = { key: "~deleted", name: null };
+  const choice = (agents: object[], agent: string | null = null) =>
+    text(draw("AgentChoice", { agents, agent, onAgent: () => {} }));
+  assert.equal(choice([]), "");
+  assert.equal(choice([career]), "");
+  assert.match(
+    choice([career, deleted]),
+    /모든 에이전트.*커리어 도우미.*지운 에이전트/,
+  );
+  assert.match(choice([career], "career"), /모든 에이전트/);
+});
+
+test("빈 목록은 사진과 파일, 필터마다 다른 안내를, 실패는 까닭과 다시 읽기를 보인다", () => {
   const state = (props: object) =>
     text(
       draw("ListState", {
@@ -261,17 +276,79 @@ test("빈 목록은 탭과 필터마다 다른 안내를, 실패는 까닭과 �
   assert.match(state({ photos: true }), /아직 사진이 없어요/);
   assert.match(state({ filtered: true }), /찾은 파일이 없어요/);
   assert.match(
+    state({ photos: true, filtered: true }),
+    /찾은 사진이 없어요.*고른 조건을 풀어/,
+  );
+  assert.match(
     state({ failure: "지금은 보관하거나 열 수 없어요" }),
     /지금은 보관하거나 열 수 없어요.*다시 읽기/,
   );
   assert.equal(state({ items: [item(1)] }), "");
 });
 
-test("종류 고르기는 파일 탭에만 있고 그림을 두지 않는다", () => {
-  const kinds = (kind: string | null) =>
-    each(draw("FileFilters", { text: "", kind }), "button");
-  assert.deepEqual(kinds("FILE"), ["전체", "문서", "표"]);
-  assert.deepEqual(kinds(null), []);
+/** 다 읽은 목록이다. */
+const listOf = (items: VaultItem[], extra: object = {}) => ({
+  items,
+  failure: null,
+  nextCursor: null,
+  hasMore: false,
+  moreBusy: false,
+  moreFailed: false,
+  ...extra,
+});
+const section = (name: string, items: VaultItem[], extra: object = {}) =>
+  html(
+    createElement(sections[name]!, {
+      list: listOf(items),
+      filtered: false,
+      groups: { now: NOW, selecting: false, selected: [], previewId: null },
+      ...extra,
+    }),
+  );
+
+test("종류 고르기는 파일 묶음에만 있고 그림을 두지 않는다", () => {
+  const buttons = (name: string, extra: object) =>
+    each(section(name, [], extra), "button");
+  assert.deepEqual(buttons("FilesSection", { kind: "FILE" }), [
+    "전체",
+    "문서",
+    "표",
+  ]);
+  assert.deepEqual(buttons("PhotosSection", { all: true }), []);
+});
+
+test("한 화면의 사진 묶음은 최근 사진만 날짜 구분 없이 보이고 모두 보기를 둔다", () => {
+  const items = Array.from({ length: 30 }, (_, index) => photo(100 - index));
+  const recent = section("PhotosSection", items, { all: false });
+  assert.deepEqual(each(recent, "h3"), []);
+  assert.match(text(recent), /^사진 모두 보기/);
+  // 휴대폰은 여섯 장, 넓은 화면은 열두 장이다.
+  assert.equal(recent.match(/data-testid="my-files-photo"/g)!.length, 12);
+  assert.equal(recent.match(/max-sm:hidden/g)!.length, 6);
+
+  const all = section("PhotosSection", items, { all: true });
+  assert.deepEqual(each(all, "h3"), ["오늘"]);
+  assert.equal(all.match(/data-testid="my-files-photo"/g)!.length, 30);
+  assert.doesNotMatch(text(all), /모두 보기/);
+});
+
+test("한 화면의 사진 묶음은 두 줄을 채우지 못할 때만 다음 쪽을 읽는 자리를 둔다", () => {
+  const more = (count: number, all: boolean) =>
+    /더 보기/.test(
+      text(
+        section("PhotosSection", [], {
+          all,
+          list: listOf(
+            Array.from({ length: count }, (_, index) => photo(100 - index)),
+            { nextCursor: 1, hasMore: true },
+          ),
+        }),
+      ),
+    );
+  assert.deepEqual(
+    [more(12, false), more(11, false), more(12, true)],
+    [false, true, true],
+  );
 });
 
 test("대화 필터 줄은 대화 이름과 그 대화로 가는 링크를 보인다", () => {

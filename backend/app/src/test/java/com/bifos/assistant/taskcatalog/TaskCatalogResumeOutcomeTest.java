@@ -27,11 +27,11 @@ import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingResume;
@@ -152,7 +152,6 @@ class TaskCatalogResumeOutcomeTest {
 
     @BeforeEach
     void setUp() {
-        PendingQueueFixtures.clearAll(jdbc);
         ((StubHermesRunsClient)hermes).reset();
         ((StubHermesRunsClient)hermes).willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider",
             TokenUsage.empty()));
@@ -169,12 +168,6 @@ class TaskCatalogResumeOutcomeTest {
     void tearDown() {
         ((StubHermesRunsClient)hermes).releaseSubmits();
         awaitIdle();
-        PendingQueueFixtures.clearAll(jdbc);
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
-        fixture.cleanup();
     }
 
 

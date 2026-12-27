@@ -117,10 +117,10 @@ import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -210,7 +210,7 @@ class EvalRunnerTest {
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
-            new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class)), connection, mock(BackgroundTasks.class),
+            new EvalSlots(evaluationUsers, connections, mock(ConnectorManifests.class), mock(MidTurnSwitch.class)), connection, mock(LiveQualityRuns.class),
             LiveProperties.fixed(QualityProperties.class, properties), Clock.systemUTC(), pins, usageReader,
             new EvalPrimaryName(evaluationUsers, runs), syntheticOrders);
         // 판정은 문항마다 계획 카드의 모양을 읽는다. 카드를 따로 정하지 않은 문항은 카드가 없는 대화다.

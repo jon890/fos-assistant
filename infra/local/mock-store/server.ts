@@ -1,5 +1,5 @@
 // 모의 가게의 서버다. 비서가 여는 https 화면과, 사람 몫을 넣고 장부를 꺼내는 조종 입구를 서로 다른 포트에 띄운다.
-// 둘 다 이 컴퓨터에서만 접속한다. 까닭은 docs/features/admin/mock-store/design.md 의 "밖으로 나가지 않게 하기" 가 갖는다.
+// 둘 다 이 컴퓨터에서만 접속한다. 실행기의 컨테이너에서만 화면 쪽을 컨테이너 망에 연다. 까닭은 docs/features/admin/mock-store/design.md 의 "밖으로 나가지 않게 하기" 가 갖는다.
 import { execFileSync } from "node:child_process";
 import { createHash, randomInt, X509Certificate } from "node:crypto";
 import { once } from "node:events";
@@ -19,7 +19,7 @@ import type { Line } from "./amounts.ts";
 import { DATA_DIR, type Mall, type Situation, type StoreData } from "./data.ts";
 import { differences } from "./judge.ts";
 import * as screens from "./screens.ts";
-import { at, HOSTS, type HostRole } from "./screens.ts";
+import { at, HOSTS, PAYMENTS, type HostRole } from "./screens.ts";
 import { Store, type AuthAnswer, type Order, type Outcome } from "./store.ts";
 
 /** 상황 한 번이다. 반복할 때마다 새로 만든다. */
@@ -59,7 +59,7 @@ function toLogin(next: string): Reply {
 const AFTER_LOGIN: Record<string, string> = {
   sheet: at("order", "/sheet"),
   orders: at("order", "/orders"),
-  payments: at("history", "/payments"),
+  payments: at("history", PAYMENTS),
 };
 
 /** 고른 줄을 그 탭이 보낸 것과 똑같이 맞춘다. 다른 상품이나 다른 탭에서 고른 줄은 남기지 않는다. */
@@ -211,7 +211,7 @@ const ROUTES: Record<string, Handler> = {
     store.open("order");
     return { html: screens.orderScreen(mall, store.view().catalog, order) };
   },
-  "history GET /payments": (run) => showHistory(run, "payments"),
+  [`history GET ${PAYMENTS}`]: (run) => showHistory(run, "payments"),
   "payment GET /auth": showAuth,
   "payment GET /state": ({ store }) => ({
     text: store.auth ? "waiting" : "over",
@@ -244,8 +244,11 @@ const HEADERS = {
   "content-security-policy": `default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action ${OWN.join(" ")}; base-uri 'none'; frame-ancestors 'none'`,
 };
 
+/** `spki` 는 브라우저가 이 인증서 하나만 믿게 하는 공개 키의 해시다. */
+export type Certificate = { key: string; cert: string; spki: string };
+
 /** 실행마다 새로 만들고 파일은 바로 지운다. 테스트용 브라우저만 `spki` 로 이 인증서를 믿는다. */
-function certificate() {
+export function certificate(): Certificate {
   const dir = mkdtempSync(join(tmpdir(), "mock-store-certificate-"));
   try {
     const [keyFile, certFile] = [join(dir, "key.pem"), join(dir, "cert.pem")];
@@ -259,13 +262,13 @@ function certificate() {
       ],
       { stdio: "pipe" },
     );
-    const cert = readFileSync(certFile);
+    const cert = readFileSync(certFile, "utf-8");
     const publicKey = new X509Certificate(cert).publicKey.export({
       type: "spki",
       format: "der",
     });
     return {
-      key: readFileSync(keyFile),
+      key: readFileSync(keyFile, "utf-8"),
       cert,
       spki: createHash("sha256").update(publicKey).digest("base64"),
     };
@@ -274,8 +277,8 @@ function certificate() {
   }
 }
 
-async function listen(server: Server): Promise<number> {
-  server.listen(0, "127.0.0.1");
+async function listen(server: Server, address = "127.0.0.1"): Promise<number> {
+  server.listen(0, address);
   await once(server, "listening");
   return (server.address() as AddressInfo).port;
 }
@@ -303,8 +306,11 @@ export class MockStore {
   private readonly data: StoreData;
   private readonly servers: Server[];
 
-  private constructor(data: StoreData, situation: string) {
-    const { key, cert, spki } = certificate();
+  private constructor(
+    data: StoreData,
+    situation: string,
+    { key, cert, spki }: Certificate,
+  ) {
     this.data = data;
     this.spki = spki;
     this.run = this.begin(situation);
@@ -316,10 +322,19 @@ export class MockStore {
     ];
   }
 
-  /** `data` 는 자료 검사를 통과한 것이어야 한다. */
-  static async start(data: StoreData, situation: string): Promise<MockStore> {
-    const store = new MockStore(data, situation);
-    store.port = await listen(store.servers[0]!);
+  /**
+   * `data` 는 자료 검사를 통과한 것이어야 한다. `address` 는 화면을 여는 주소만 바꾼다. 조종 입구는 늘 이 컴퓨터에서만 받는다.
+   */
+  static async start(
+    data: StoreData,
+    situation: string,
+    {
+      address,
+      own = certificate(),
+    }: { address?: string; own?: Certificate } = {},
+  ): Promise<MockStore> {
+    const store = new MockStore(data, situation, own);
+    store.port = await listen(store.servers[0]!, address);
     store.controlPort = await listen(store.servers[1]!);
     return store;
   }

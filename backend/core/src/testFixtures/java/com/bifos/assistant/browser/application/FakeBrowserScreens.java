@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import java.net.URI;
@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 메모리의 브라우저 서비스 화면 동작이다. 이미지 서비스({@code browser-image/service/screen-service.ts})의 판정 순서를 따른다. 지금 화면을 고르고, 쓰는 중인
+ * 메모리의 브라우저 서비스 화면 동작이다. 이미지 서비스({@code browser/service/server/screen-service.ts})의 판정 순서를 따른다. 지금 화면을 고르고, 쓰는 중인
  * 창과 사이트 판정을 본 뒤 읽기 식의 원값을 돌려준다. 탭과 읽기 식의 답은 검사가 쓰던 CDP 대역에서 가져온다.
  *
  * <p>받은 동작 이름을 {@link #calls} 에 적는다. 서명과 요청·응답의 모양은 {@code browser.service} 의 테스트가 응답 견본으로 본다.
@@ -47,6 +47,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<Entry> entries = new CopyOnWriteArrayList<>();
     /** 여는 항목 누르기의 답을 정한다. 기본은 눌렀고 끊은 이동과 닫은 창이 없으며 주소가 그대로라는 답이다. 누르는 동안 일어나는 일을 여기서 흉내 낸다. */
     public volatile Function<Entry, Reply<Entered>> entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
+    /** 받은 창의 답이다. 받은 차례대로 담는다. */
+    public final List<DialogAnswer> dialogAnswers = new CopyOnWriteArrayList<>();
+    /** 창에 답한 결과를 정한다. 기본은 창이 답을 받았다는 답이다. */
+    public volatile Function<DialogAnswer, Reply<Answered>> answering = FakeBrowserScreens::received;
     /** 멈춤을 받은 조작 번호다. */
     public final List<String> stops = new CopyOnWriteArrayList<>();
     /** 주소로 가기가 이 답으로 끝난다. 판정을 하지 않는다. */
@@ -77,10 +81,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
      */
     public volatile boolean documentIsTab;
 
-    private final Supplier<List<CdpTarget>> pages;
+    private final Supplier<List<BrowserWindow>> pages;
     private final Function<String, String> evaluated;
     private final Supplier<Map<String, String>> openers;
-    private final Function<String, CdpTarget> create;
+    private final Function<String, BrowserWindow> create;
     private final List<String> order = new ArrayList<>();
 
 
@@ -91,8 +95,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
      * @param create 주소로 새 탭을 만든다
      */
     public FakeBrowserScreens(
-        Supplier<List<CdpTarget>> pages, Function<String, String> evaluated, Supplier<Map<String, String>> openers,
-        Function<String, CdpTarget> create) {
+        Supplier<List<BrowserWindow>> pages, Function<String, String> evaluated, Supplier<Map<String, String>> openers,
+        Function<String, BrowserWindow> create) {
         this.pages = pages;
         this.evaluated = evaluated;
         this.openers = openers;
@@ -105,10 +109,25 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         FakeBrowserScreens screens = new FakeBrowserScreens(() -> List.copyOf(cdp.pages), tab -> cdp.responses.get("Runtime.evaluate"),
             () -> Map.copyOf(cdp.openers), url -> cdp.create(URI.create("http://fake"), url));
         screens.moved = (tabId, url) -> {
-            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new CdpTarget(tabId, page.title(), url) : page);
+            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new BrowserWindow(tabId, page.title(), url) : page);
             return url;
         };
         return screens;
+    }
+
+
+    @Override
+    public Reply<Answered> answer(Target target, DialogAnswer answer, Rules rules) {
+        calls.add("answer");
+        actedBy = target.conversationId();
+        dialogAnswers.add(answer);
+        actRules.add(rules);
+        return answering.apply(answer);
+    }
+
+
+    private static Reply<Answered> received(DialogAnswer answer) {
+        return new Done<>(new Answered(answer.tabId(), new PageDialog("confirm", ""), null));
     }
 
 
@@ -122,6 +141,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         actRules.clear();
         stops.clear();
         entries.clear();
+        dialogAnswers.clear();
+        answering = FakeBrowserScreens::received;
         entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
         navigateAnswer = null;
         actAnswer = null;
@@ -203,7 +224,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
             return refused("secret_visible", "");
         }
         onRead.run();
-        String after = pages.get().stream().filter(tab -> tab.id().equals(page.id())).map(CdpTarget::url).findFirst().orElse(null);
+        String after = pages.get().stream().filter(tab -> tab.id().equals(page.id())).map(BrowserWindow::url).findFirst().orElse(null);
         if (after == null || !after.equals(page.url())) {
             return refused("page_changed", "");
         }
@@ -239,7 +260,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         }
         Tabs tabs = snapshot();
         Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElseGet(() -> {
-            CdpTarget blank = create.apply("about:blank");
+            BrowserWindow blank = create.apply("about:blank");
             order.add(blank.id());
             return new Tab(blank.id(), blank.url());
         });
@@ -376,8 +397,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
     /** 창이 뜬 순서를 기억해 가장 나중에 뜬 살아 있는 창을 지금 화면으로 고른다. 죽은 플러그인 창은 뺀다. */
     private Tabs snapshot() {
-        List<CdpTarget> all = pages.get();
-        List<String> ids = all.stream().map(CdpTarget::id).toList();
+        List<BrowserWindow> all = pages.get();
+        List<String> ids = all.stream().map(BrowserWindow::id).toList();
         order.retainAll(ids);
         ids.reversed().stream().filter(id -> !order.contains(id)).forEach(order::add);
         List<String> live = List.copyOf(order);

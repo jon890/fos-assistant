@@ -26,8 +26,8 @@ import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryCaptureRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -46,7 +46,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -126,7 +125,6 @@ class McpMemoryReplacesToolTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-replaces-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("mcp-replaces-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         dadToken = tokens.issue(PROFILE, "memory-replaces").rawToken();
@@ -134,23 +132,6 @@ class McpMemoryReplacesToolTest {
         conversation = conversations.save(Conversation.startedBy(dad.id(), "합치기 검사 대화", agent.id(), Instant.now()));
         dadRoot = McpCallSigner.newRoot();
         dadRun = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, dadRoot);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (AppUser user : List.of(dad, mom)) {
-            jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
-        }
-        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -349,14 +330,6 @@ class McpMemoryReplacesToolTest {
     private void askedInThisTurn() {
         ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), QUESTION, Instant.now()));
         questions.link(dadRun.id(), question.id());
-    }
-
-
-    private void clear() {
-        jdbc.update(
-            "DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)",
-            PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

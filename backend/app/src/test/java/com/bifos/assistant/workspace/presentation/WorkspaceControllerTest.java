@@ -26,8 +26,8 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.shared.util.SandboxedContentPolicy;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
-import com.bifos.assistant.workspace.application.WorkspaceImportService;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceImportService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceCursor;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
@@ -37,7 +37,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +47,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -80,11 +78,6 @@ class WorkspaceControllerTest {
 
     @Autowired
     UserExecutionLimiter limiter;
-
-    @Autowired
-    JdbcTemplate jdbc;
-
-    private final List<String> createdAgents = new ArrayList<>();
 
 
     @Test
@@ -146,7 +139,6 @@ class WorkspaceControllerTest {
 
     @AfterEach
     void tearDown() {
-        createdAgents.forEach(code -> jdbc.update("DELETE FROM agent WHERE code = ?", code));
         SecurityContextHolder.clearContext();
     }
 
@@ -348,7 +340,6 @@ class WorkspaceControllerTest {
             CredentialScope.SHARED_HOUSEHOLD,
             visibility,
             ownerUserId));
-        createdAgents.add(code);
         return code;
     }
 }

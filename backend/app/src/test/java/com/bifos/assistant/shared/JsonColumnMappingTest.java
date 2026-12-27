@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftRevision;
 import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
-import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.SkippedSkill;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;

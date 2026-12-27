@@ -66,6 +66,8 @@ export type Handoff = {
   expectedTotalKrw: number | null;
   /** 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글이나 확인 안내다. 없으면 칸이 없다. */
   note?: string;
+  /** 비서가 보낸 예매 결제에서 사람이 승인한 회차의 상품 이름, 극장, 날짜, 시각, 상영관이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기에는 칸이 없다. */
+  showtime?: string;
   /** 만료된 결제 화면 대신 새로 띄운 화면이다. `note` 는 확인 안내나 앞서 닫은 결제의 글이 써서 따로 온다. 아니면 칸이 없다. */
   reopened?: boolean;
   /** 이 사이트에 앞서 보낸 간편인증 요청이 갔는지 서버가 모른다. 휴대폰을 먼저 확인하라는 안내를 보인다. 아니면 칸이 없다. */
@@ -99,7 +101,7 @@ export const USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
 
 /**
  * 단계마다 카드 제목과 「다 했어요」 가 보내는 글의 가운데 문장이다. 보낼 때는 `handoffDoneText` 가 사이트 이름과 끝 말을 붙인다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
- * 어휘는 `browser-image/docs/adr/ADR-20261111-connector-handoff.md` 의 「정한 것」 이 갖는다.
+ * 어휘는 `browser/docs/adr/ADR-20261111-connector-handoff.md` 의 「정한 것」 이 갖는다.
  */
 export const HANDOFF_TEXT: Record<
   HandoffNeed,
@@ -160,9 +162,14 @@ export const HANDOFF_TEXT: Record<
  * 카드의 단추가 서버에 알리는 것이다. `DONE` 은 마쳤으니 이어 가라는 것이고 `STOP` 은 그만둔다는 것이다. 동작은
  * `docs/features/chat/mobile-default-chat/design.md` 의 「단추 닫기 API」 가 갖는다. `RETRY` 는 하위 작업의 막힌 주문서 준비 넘기기만
  * 받는 「다시 하기」 다(purchase-flow design 「막힌 넘기기의 다시 하기」). `DONE_UNCONFIRMED` 는 로그인됐는지 확인하지 못한 로그인 카드를 그대로
- * 이어 가는 것이다(in-chat-login design 「마침 단추의 화면 확인」).
+ * 이어 가는 것이다(in-chat-login design 「마침 단추의 화면 확인」). `DONE_AUTO` 는 로그인이 끝난 카드를 사람이 누르지 않아도 닫는 마침이다.
  */
-export type HandoffOutcome = "DONE" | "STOP" | "RETRY" | "DONE_UNCONFIRMED";
+export type HandoffOutcome =
+  | "DONE"
+  | "STOP"
+  | "RETRY"
+  | "DONE_UNCONFIRMED"
+  | "DONE_AUTO";
 
 /** 닫기 본문의 `outcome` 이 서버가 받는 값인가. */
 export function isHandoffOutcome(value: unknown): value is HandoffOutcome {
@@ -170,7 +177,8 @@ export function isHandoffOutcome(value: unknown): value is HandoffOutcome {
     value === "DONE" ||
     value === "STOP" ||
     value === "RETRY" ||
-    value === "DONE_UNCONFIRMED"
+    value === "DONE_UNCONFIRMED" ||
+    value === "DONE_AUTO"
   );
 }
 
@@ -339,6 +347,10 @@ export function safeHandoff(value: unknown): Handoff | null {
     expectedTotalKrw: won(row.expectedTotalKrw),
     ...(typeof row.note === "string" && row.note.trim()
       ? { note: row.note.slice(0, 200) }
+      : {}),
+    // 상품 이름, 묶음 이름, 단추 글이 저마다 200자까지라 셋을 이은 글을 모두 받는다
+    ...(shortText(row.showtime, 604)
+      ? { showtime: shortText(row.showtime, 604)! }
       : {}),
     ...(row.reopened === true ? { reopened: true } : {}),
     ...(row.authUnconfirmed === true ? { authUnconfirmed: true } : {}),

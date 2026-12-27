@@ -22,7 +22,7 @@ PR3 는 PR1 의 옆 패널을 「할 일」 과 「내 브라우저」 두 탭�
 
 ## 책임과 경계
 
-PR1 은 웹만 바꾼다. Control Plane, fos-ctx, 플러그인과 넘기기 계약([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 의 결과 모양, `/internal/hermes/connector-handoff`, `GET /api/v1/chat/conversations/{id}/handoffs`)은 그대로다.
+PR1 은 웹만 바꾼다. Control Plane, fos-ctx, 플러그인과 넘기기 계약([ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md) 의 결과 모양, `/internal/hermes/connector-handoff`, `GET /api/v1/chat/conversations/{id}/handoffs`)은 그대로다.
 
 | 자리 | 책임 |
 | --- | --- |
@@ -64,7 +64,7 @@ useConversationHandoffs({ conversationId, refreshKey, panelTarget, setPanelTarge
 - 읽기와 실패 처리는 지금 `HandoffList` 와 같다. 실패하면 앞 목록을 두고, 대화가 바뀌면 비운다
 - `seen`: 대화마다 처음 성공한 읽기의 번호 집합. 그 뒤 읽기에서 `seen` 에 없는 번호가 보이면 가장 최근 것으로 패널을 한 번 열고 `seen` 에 더한다. 스펙 REQ2 의 「대화를 연 뒤에 생긴」 을 서버 시각과 브라우저 시계를 비교하지 않고 판정한다. 첫 읽기가 도는 사이 몇 밀리초 안에 생긴 넘기기와, 첫 읽기가 실패하고 다음 읽기가 성공하기 전에 생긴 넘기기만 「이미 있던 것」 으로 보이는 차이는 받아들인다(카드는 보이고 패널만 저절로 열리지 않는다)
 - 알림 진입: 주소의 `handoff=open` 이 참이고 성공한 읽기가 있을 때 처리한다. 이미 성공한 읽기가 있으면 바로, 없으면 다음 성공한 읽기에서 목록의 첫 줄(서버가 최신 것부터 준다)로 패널을 열고, 있든 없든 주소에서 그 값만 지운다(`router.replace`, 다른 검색어는 둔다). 읽기가 계속 실패해도 처리할 때까지 값이 남을 뿐 새로 고침마다 한 번 시도하는 것은 받아들인다
-- `done(handoff)`: 감춘 목록에 더하고 `onDone(HANDOFF_TEXT[need].done)`. 카드와 패널이 같은 함수를 쓴다
+- `done(handoff)`: 감춘 목록에 더하고 닫기 API 를 부른다. 이어 가는 일은 서버가 한다. 카드와 패널이 같은 함수를 쓴다
 - 다시 읽은 목록에 패널의 넘기기가 없으면 패널을 닫는다(REQ6). 감춘 넘기기도 없는 것으로 본다. 다른 패널을 닫지 않게 함수형 갱신으로 넘기기 패널일 때만 닫는다(`setPanelTarget(prev => prev?.kind === "handoff" && !open.has(prev.handoff.handoffId) ? null : prev)`). 같은 읽기 결과에서 새 카드 자동 열기를 먼저 정하고 닫기를 그 뒤에 본다
 
 다시 읽는 때는 지금처럼 `approvalRefresh` 다. 넘기기를 적을 때와 닫을 때 Control Plane 이 대화 SSE 로 `approval` 사건을 보내고(`ConnectorHandoffs` 의 `afterCommit` → `ConnectorActionListener`), 웹은 이 사건을 보류하지 않고 이 창이 보낸 turn 이 도는 중에도 다시 읽는다. 끊긴 동안 생긴 것은 재연결이 올린다. 그래서 패널은 turn 이 끝날 때가 아니라 넘기기가 적힌 순간에 열린다. 새 다시 읽기는 더하지 않는다.
@@ -127,18 +127,18 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | DECISION2 | 화면 부품 | `BrowserScreen` 을 그대로 쓰고 선택 속성 `onTabs` 와 `onReopen` 만 더한다 | 작성자 | 스펙 DECISION20 이 `/browser` 와 같은 도구 줄이다. 입력 변환, 확인 창, 다시 열기를 두 벌로 두지 않는다 |
 | DECISION3 | 새 카드 판정 | 처음 성공한 읽기의 번호 집합에 없는 번호 | 작성자 | 서버 시각(`createdAt`)과 브라우저 시계를 비교하면 시계가 어긋난 기기에서 열리지 않거나 이미 있던 것이 열린다. 번호 집합은 같은 뜻을 시계 없이 판정한다 |
 | DECISION4 | 알림 진입의 표시 | 주소 검색어 `?handoff=open` | 작성자 | 알림 응답에 넘기기 번호가 없고(스펙 DECISION14) Control Plane 을 바꾸지 않는다. 검색어는 같은 대화에서 다시 눌러도 바뀌어 받을 수 있다 |
-| DECISION5 | ADR | 넘기기 화면의 자리를 정하는 결정을 따로 적고(지금은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙)), [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 의 카드 행 가운데 "새 창을 열고" 를 대체된 부분으로 적는다 | 작성자 | 받아들인 결정의 일부(카드가 새 창을 연다)를 바꾸므로 덮어쓰지 않고 대체로 남긴다. 결정을 지키는 코드가 웹에만 있다 |
+| DECISION5 | ADR | 넘기기 화면의 자리를 정하는 결정을 따로 적고(지금은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙)), [ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md) 의 카드 행 가운데 "새 창을 열고" 를 대체된 부분으로 적는다 | 작성자 | 받아들인 결정의 일부(카드가 새 창을 연다)를 바꾸므로 덮어쓰지 않고 대체로 남긴다. 결정을 지키는 코드가 웹에만 있다 |
 | DECISION6 | 밀린 뒤 「다시 열기」 | 패널에서는 `onReopen` 으로 `BrowserScreen` 을 새로 만들어 넘긴 탭으로 다시 옮긴다. `/browser` 는 지금처럼 지금 탭에 머문다 | 작성자 | 스펙 DECISION18 로 창마다 패널이 열려 밀리는 일이 흔하다. 다시 열었을 때 다른 탭이 보이면 REQ1 의 「그 카드의 탭」 과 어긋난다 |
 
 ## 결정 기록 연결
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 넘기기 카드가 대화 위 패널을 연다 | architecture | 지금 결정은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙). [ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md) 의 카드 행 일부를 대체한다 | 이 설계의 "인터페이스와 데이터", `docs/features/browser/user-browser/flow.md` 의 "대화 위 화면" |
+| 넘기기 카드가 대화 위 패널을 연다 | architecture | 지금 결정은 [넘겨받은 화면의 규칙](../handoff-screen/README.md#정한-규칙). [ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md) 의 카드 행 일부를 대체한다 | 이 설계의 "인터페이스와 데이터", `docs/features/browser/user-browser/flow.md` 의 "대화 위 화면" |
 
 ## PR2 넘기기 어휘 확장과 블로그 넘기기
 
-결과 모양, 서명할 글, 알리는 주소, 카드와 닫기 규칙([ADR-20261111 / connector-handoff](../../../../browser-image/docs/adr/ADR-20261111-connector-handoff.md))은 그대로다. `need` 에 봇 탐지와 예상 밖 화면을 추가한다.
+결과 모양, 서명할 글, 알리는 주소, 카드와 닫기 규칙([ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md))은 그대로다. `need` 에 봇 탐지와 예상 밖 화면을 추가한다.
 
 ### 어휘
 
@@ -154,7 +154,7 @@ state = { phase: "waiting" } | { phase: "watching", base: string } | { phase: "o
 | Control Plane `HandoffNeed` | `BOT_CHECK("bot_check")`, `UNEXPECTED_PAGE("unexpected_page")`. `connector_action.handoff_need`(`VARCHAR(20)`)에 그대로 들어가 마이그레이션이 없다 |
 | Control Plane `HandoffNeed.title()` | 위 카드 제목. 알림 제목도 같다 |
 | fos-ctx `handoff.py` 의 `NEEDS` | 두 낱말을 더한다. 버전 1.8.0 |
-| 웹 `handoff.ts` | `HANDOFF_NEEDS`, `HANDOFF_TEXT` 에 두 값. 카드, 패널, 「다 했어요」 는 이 표를 읽으므로 화면 코드는 바뀌지 않는다 |
+| 웹 `handoff.ts` | `HANDOFF_NEEDS`, `HANDOFF_TEXT` 에 두 값. 카드, 패널, "다 했어요" 는 이 표를 읽으므로 화면 코드는 바뀌지 않는다 |
 
 모르는 낱말은 지금처럼 fos-ctx 가 보내지 않고 Control Plane 이 받지 않으며 웹이 버린다.
 

@@ -114,7 +114,7 @@ flowchart TD
 | --- | --- |
 | 기억에서 꺼내기 | 구현했다. 모든 살펴보기의 입력에 싣는다 |
 | 도구 호출 | 살펴보기를 시작한 계기로 판정한다. 단추 살펴보기에서 허용한 플러그인 쓰기는 작업 기록에 남긴다 |
-| 제안 저장 | 구현했다. 결과 블록의 `suggestions` 를 `follow_up` 의 `PROPOSED` 줄로 저장한다. 깨우기 지시(`ProactiveCheckInstructions.COMMON_RULES`)가 이 배열을 알린다. 아래 「제안 저장」 이다 |
+| 제안 저장 | 구현했다. 결과 블록의 `suggestions` 를 `follow_up` 의 `PROPOSED` 줄로 저장한다. 깨우기 지시(`proactive-check` 지시문)가 이 배열을 알린다. 아래 「제안 저장」 이다 |
 | 제안 카드 | 구현했다. 만료되지 않은 `PROPOSED` 줄을 기본 대화의 제안 카드로 보인다([지금 화면과 알림, 할 일](../attention/flow.md) 의 "할 일") |
 | 반응을 신호로 | 아직 만들지 않았다. 지금은 판단 피드백 사건이다. 반응을 기억 정비의 신호로 읽는 일은 아직 없다 |
 
@@ -144,7 +144,7 @@ flowchart TD
 ### 제안 저장
 
 살펴보기가 답을 저장한 뒤 결과 블록의 `suggestions`(최대 5개, `id`, `title`, `reason`, `source`, `offer`, `startText`)를 `FollowUpService.proposeSuggestion` 으로 넘긴다. 항목마다 따로 저장해 한 항목의 실패가 나머지를 막지 않는다.
-칸과 상한은 "결과 계약" 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultFields` 가 갖는다. 제안은 사용자가 카드의 "지금 바로 진행하기" 를 누르거나([제안 카드](../attention/flow.md#제안-카드)) 같은 일을 대화에서 부탁해야 시작한다([대화에서 시작한 제안](../attention/flow.md#대화에서-시작한-제안)). 대화에서 시작한 제안의 반응은 받아들임이고, 되돌리면 되돌림이다. 살펴보기의 도구 실행 여부는 아래 "읽기 경계" 에서 따로 판단한다.
+칸과 상한은 "결과 계약" 과 같이 `proactive-check` 지시문과 `CheckResultFields` 가 갖는다. 제안은 사용자가 카드의 "지금 바로 진행하기" 를 누르거나([제안 카드](../attention/flow.md#제안-카드)) 같은 일을 대화에서 부탁해야 시작한다([대화에서 시작한 제안](../attention/flow.md#대화에서-시작한-제안)). 대화에서 시작한 제안의 반응은 받아들임이고, 되돌리면 되돌림이다. 살펴보기의 도구 실행 여부는 아래 "읽기 경계" 에서 따로 판단한다.
 
 - 사용자는 넘긴 실행의 실행 줄에서 정한다. 요청 본문이 사용자를 정하지 못한다. 살펴보기 실행(점검 종류 대화의 실행)의 제안은 그 사용자의 기본 대화에 둔다. 점검 자리에 두면 자리를 지울 때 제안이 함께 지워져서다. 기본 대화를 만들 수 없으면 모든 항목이 `INVALID` 다(`ProposalHomes`)
 - 제목은 1자부터 200자까지다. `reason`, `source`, `offer`, `startText` 는 모두 있어야 하고 길이는 `ProposalText` 가 갖는다. 서버는 이 크기와 소유만 검사하고 근거의 가치를 보지 않는다. 긴 글을 자르지 않고, 어긋난 항목은 건너뛰고 나머지를 저장한다
@@ -241,12 +241,14 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 #### 사건 감지
 
+아래는 현재 구현이다. 자동으로 켜는 조건, 작은 모델 판단과 결과를 전달하는 새 흐름은 [중요한 메일 흐름](../mail-watch/flow.md#바꿀-흐름)이 갖는다.
+
 붙인 플러그인에 새 항목이 생기면 에이전트가 스스로 살펴본다. 첫 원천은 Gmail 새 메일이다. 결정은 [ADR-20261105 / event-watch](../../../adr/ADR-20261105-event-watch.md), 요구사항과 설계는 [스펙](spec.md) 과 [설계](design.md) 가 갖는다.
 기본은 꺼짐이고 사용자가 에이전트 상세의 「새 항목 살펴보기」 소절에서 켠다. 실제 Gmail 로 한 번 왕복하는 운영 확인은 배포 뒤에 한다.
 
 - **확인은 모델 없이 돈다.** `EventWatchPoller` 가 `assistant.event-watch.check-cron`(기본 15분)마다 사건 감지를 켠 바인딩을 차례로 본다. 대시보드 plugin 의 `events` 경로가 그 profile 의 연결 값으로 플러그인의 `event_watch` 조회 도구를 부르고 식별자, 받은 시각, 라벨만 돌려준다. 새 항목이 없으면 살펴보기 줄과 실행 줄을 만들지 않고 바인딩 줄의 상태만 덮어쓴다
 - **같은 항목으로 두 번 깨우지 않는다.** 확인 지점은 결과를 다 쓴 마지막 조회를 시작한 Control Plane 의 시각이다. 다음 조회는 지점보다 `overlap`(30분) 앞부터 받고, 그 구간에서 이미 본 식별자를 뺀다. 메일의 `Date` 머리는 보낸 사람이 쓰는 값이라 지점으로 쓰지 않는다. 처음 켜면 지점은 켠 시각이다. 한 번에 싣지 못했거나 목록의 쪽 상한에 걸린 항목은 본 것으로 적지 않고 지점을 두어 다음 확인이 이어서 받는다(이미 본 식별자 500개까지)
-- **새 항목이 있으면 `EVENT` 살펴보기 하나를 연다.** 사용자의 메인 에이전트에서 돈다. 입력의 「새 사건」 절에 원천 이름, 새 항목 수, 식별자와 원문 링크를 `<external-data>` 로 싣는다(20개까지). 지시는 사건 실행 규칙(`ProactiveCheckInstructions.EVENT_RULES`)을 더하고, 쓸 수 있는 도구를 적는다. 알릴 항목은 결과 블록의 `findings` 한 칸씩이고 `topicKey` 가 항목 식별자다. 지점과 이미 본 식별자는 살펴보기 줄과 같은 트랜잭션에서 옮긴다
+- **새 항목이 있으면 `EVENT` 살펴보기 하나를 연다.** 사용자의 메인 에이전트에서 돈다. 입력의 「새 사건」 절에 원천 이름, 새 항목 수, 식별자와 원문 링크를 `<external-data>` 로 싣는다(20개까지). 지시는 사건 실행 규칙(`proactive-check` 지시문의 `event-rules`)을 더하고, 쓸 수 있는 도구를 적는다. 알릴 항목은 결과 블록의 `findings` 한 칸씩이고 `topicKey` 가 항목 식별자다. 지점과 이미 본 식별자는 살펴보기 줄과 같은 트랜잭션에서 옮긴다
 - **사건 실행의 도구.** 준비 판정은 설정 꺼짐만 보고 실행의 실제 도구 호출은 아래 [읽기 경계](#읽기-경계)를 따른다. 판정과 작업 기록을 위한 plugin 확인은 유지한다.
 - **판정 plugin 이 없거나 gateway 가 옛 판을 쥐었을 수 있으면 깨우지 않는다.** 깨울 때마다 그 바인딩의 설치 상태를 읽어 `tool_guard` 와 `policy_hook` 을 요구하고, 그 에이전트의 바인딩 가운데 gateway 재시작을 기다리는 것이 없어야 한다. 아니면 `BLOCKED` 로 적고 지점을 둔다
 - **바쁘거나 막히면 지점을 옮기지 않는다.** 사용자에게 도는 turn 이 있거나 같은 에이전트의 살펴보기가 돌면 `BUSY`, 바인딩, 연결, 에이전트, 도구 조건이 맞지 않으면 `BLOCKED` 로 적고 다음 확인에서 같은 항목을 다시 받는다. 읽지 않은 보고로는 건너뛰지 않는다
@@ -315,7 +317,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 변화 신호의 "지난 살펴보기" 와 기억 경계는 같은 사용자와 에이전트의 단추와 매일 깨우기 살펴보기로 읽고, "그 뒤 사용자가 보낸 메시지" 는 기본 대화에서 센다. 아침 브리핑은 기본 비서의 번호로 돌아 섞이지 않게 뺀다.
 모델이 쓴 글(제목, 주제 키, 문제 키)은 `<external-data>` 로 감싼다. 다른 대화의 내용은 싣지 않는다.
 까닭은 ADR-080, [문제 후보 규칙](README.md#문제-후보-규칙), [ADR-20261101 / proactive-suggestion](../../../adr/ADR-20261101-proactive-suggestion.md) 이 갖는다.
-그 위에 모든 살펴보기에 같은 지시가 붙는다. 단추, 매일 깨우기, 사건 실행의 글은 `ProactiveCheckInstructions` 가, 하루 정리의 글은 `MemoryJobInstructions` 가 갖는다. 나머지 종류의 글은 DB 의 지시문(`briefing`, `task-suggestions`, `watch`, `knowledge-seed`, `profile-seed`)이고, 실행을 열 때 고른 한 벌을 그 실행이 끝까지 쓴다.
+그 위에 모든 살펴보기에 같은 지시가 붙는다. 글은 모두 DB 의 지시문이 갖는다. 단추, 매일 깨우기, 사건 실행은 `proactive-check`, 하루 정리는 `memory-organize` 이고, 안전 경계 줄(`check-safety`)은 아침 브리핑과 함께 쓴다. 나머지 종류도 자기 지시문(`briefing`, `task-suggestions`, `watch`, `knowledge-seed`, `profile-seed`)이 있고, 실행을 열 때 고른 한 벌을 그 실행이 끝까지 쓴다.
 실행을 시작한 계기로 쓰기 지시를 고른다. 필요한 도구의 직접 호출을 우선하고, 위임이 허용된 때는 `agent_delegate` 로 맡긴다. 사용자에게 물을 것은 결과 블록의 질문 칸에 적는다.
 
 ### 대화에 남는 것
@@ -389,7 +391,7 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 ### 결과 계약
 
 답 끝에 `<fos-check-result>` 블록 하나를 둔다. 블록 밖의 글은 버리고, 블록이 여럿이면 마지막 것을 읽는다.
-칸과 상한은 모든 살펴보기가 모델에 보내는 `ProactiveCheckInstructions.COMMON_RULES` 와, 그것을 읽는 `CheckResultFields`, `CheckResultBlock` 이 갖는다.
+칸과 상한은 모든 살펴보기가 모델에 보내는 `proactive-check` 지시문과, 그것을 읽는 `CheckResultFields`, `CheckResultBlock` 이 갖는다.
 버전 1, 2, 3을 읽는다. 1은 보고 카드를, 1과 2는 문제 후보를 만들지 않는다.
 상한을 넘는 글은 잘라 읽고 넘는 배열 원소는 버린다. 블록 전체를 거절하지 않는다.
 읽지 못하면 `INVALID_RESULT` 와 까닭(`CheckInvalidReason`)을 적는다. 답은 개인 맥락을 담을 수 있어 로그에 본문을 남기지 않는다.
@@ -409,13 +411,13 @@ backend 의 읽기 기준(`AgentService.requireReadable`)은 바꾸지 않는다
 
 ### 문제 후보
 
-규칙과 까닭은 [문제 후보 규칙](README.md#문제-후보-규칙) 이 갖는다. 칸과 상한은 「결과 계약」 과 같이 `ProactiveCheckInstructions.COMMON_RULES` 와 `CheckResultBlock` 이 갖는다.
+규칙과 까닭은 [문제 후보 규칙](README.md#문제-후보-규칙) 이 갖는다. 칸과 상한은 「결과 계약」 과 같이 `proactive-check` 지시문과 `CheckResultBlock` 이 갖는다.
 목표, 근거, 중복, 이미 챙기는 일인지는 모델이 입력을 보고 정한다. 서버는 `ProblemJudgement` 로 칸 모양만 보고 어긋나면 `INCOMPLETE` 로 버린다. `problemKey` 는 앞뒤 공백을 지우고 소문자로 맞춰 담는다.
 살펴보기는 문제 후보를 따로 저장하지 않는다. 받아들인 후보의 문제 키만 보고에 담아 다음 살펴보기의 입력에 쓴다. 가치 평가나 행동 정책을 잇지 않는다.
 
 ### 공통 지침
 
-옛 분야 지침 스킬이 지키던 것은 모든 살펴보기의 Control Plane 지시(`ProactiveCheckInstructions.COMMON_RULES`)가 갖는다. 글은 그 상수가 원본이다.
+옛 분야 지침 스킬이 지키던 것은 모든 살펴보기의 Control Plane 지시(`proactive-check` 지시문)가 갖는다. 글의 원본은 DB 다.
 
 - 매번 무엇을 조사할지 맥락을 보고 고른다. 고를 것이 없으면 조사하지 않고 `NOTHING_NEW` 로 끝낸다
 - 저장된 후보는 출발점이다. 후보가 없어도 허용된 웹 조사로 새 근거를 찾을 수 있다

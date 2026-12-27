@@ -18,15 +18,15 @@ const GUIDE =
 test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내와 주소를 보이며 접거나 마친다 @both", async ({
   page,
 }) => {
+  const created = await page.request.post("/api/chat", {
+    data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { conversationId, executionId } = await created.json();
+  expect(typeof executionId).toBe("number");
+
   await test.step("로그인 카드는 원래 답 아래에 원격 화면을 열고 완료하면 대화를 한 번 이어 간다", async () => {
     const fake = await fakeScreen(page);
-    const created = await page.request.post("/api/chat", {
-      data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
-    });
-    expect(created.ok()).toBeTruthy();
-    const { conversationId, executionId } = await created.json();
-    expect(typeof executionId).toBe("number");
-
     let open = true;
     const closes: unknown[] = [];
     await page.route(
@@ -136,11 +136,6 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
   await test.step("비서 글이 있는 로그인 넘기기의 넘겨받은 화면은 한 줄을 그 글로 바꿔 위에 「비서의 안내」, 아래에 「로그인」 과 지금 화면의 사이트 주소를 보이고, 주소는 화면을 따라 바뀌며 정하지 못하면 「주소를 확인할 수 없어요」 다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     const fake = await fakeScreen(page);
-    const created = await page.request.post("/api/chat", {
-      data: { text: "사이트에서 확인해 줘", agentCode: "browser" },
-    });
-    expect(created.ok()).toBeTruthy();
-    const { conversationId, executionId } = await created.json();
     await page.route(
       `**/api/chat/conversations/${conversationId}/handoffs`,
       (route) =>
@@ -169,10 +164,8 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
     );
 
     await page.goto(`/chat/${conversationId}?handoff=${conversationId}`);
-    const card = page
-      .getByTestId("assistant-message")
-      .last()
-      .getByTestId("login-card");
+    // 앞 조건이 끝낸 답이 뒤에 있어, 카드가 달린 답을 카드로 찾는다.
+    const card = page.getByTestId("login-card");
     // 비서 글은 카드 제목을 바꾸지 않는다(handoff-screen 스펙 DECISION22).
     await expect(card).toContainText("로그인이 필요해요");
     await expect(card).not.toContainText(GUIDE);
@@ -251,68 +244,21 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
     await expect(line).toHaveText(GUIDE);
   });
 
-  await test.step("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면 열기」 를 누르면 지금 화면을 그 자리에 연다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const fake = await fakeScreen(page);
-    const { card } = await cardWithLogin(page, STATE, [
-      { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
-    ]);
-    await enterLogin(
-      page,
-      card,
-      [
-        ["아이디", "fos-test-user"],
-        ["비밀번호", "fos-test-secret-Wb1"],
-      ],
-      "로그인",
-      false,
-    );
-    // 제출 전 칸 화면에도 작은 「화면 열기」 가 있다. 칸이 사라져 바뀐 화면을 그린 뒤에 잰다
-    await expect(card.getByLabel("아이디")).toHaveCount(0);
-
-    // 스펙 DECISION64: 원격 화면은 사람이 누를 때만 연다
-    const direct = card.getByRole("button", { name: "화면 열기" });
-    await expect(direct).toBeVisible();
-    // 큰 단추 하나만 있고 맨 아래 작은 글 단추는 없다
-    await expect(direct).toHaveCount(1);
-    await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
-    expect(await fake.opens()).toHaveLength(0);
-    // 카드로 할 수 없는 화면이라 카드 폭을 채우는 기본 단추다
-    const [directWidth, formWidth] = await Promise.all([
-      direct.evaluate((element) => element.getBoundingClientRect().width),
-      card
-        .locator("form")
-        .evaluate((element) => element.getBoundingClientRect().width),
-    ]);
-    expect(directWidth).toBe(formWidth);
-    await direct.click();
-
-    await expect(page.getByTestId("login-card-screen")).toBeVisible();
-    await expect.poll(fake.opens).toHaveLength(1);
-    await fake.push([
-      ["frame", { data: FRAME, width: 400, height: 600 }],
-      [
-        "screen",
-        { title: "로그인", url: "https://example.com/login", attached: false },
-      ],
-    ]);
-    await expect(
-      page.getByRole("img", { name: "내 브라우저 화면" }),
-    ).toBeVisible();
-    expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
+  // 접었다 다시 연 카드에서 값을 내, 뒤의 두 조건이 한 카드를 이어 본다.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  const fake = await fakeScreen(page);
+  const { card, closes } = await cardWithLogin(page, STATE, [
+    { ...STATE, step: "UNKNOWN", fields: [], tab: "LOGIN1" },
+  ]);
+  const dones: string[] = [];
+  await page.route(`**/handoffs/${ID}/login/done`, (route) => {
+    dones.push(route.request().method());
+    return route.fulfill({
+      json: { ...STATE, step: "DONE", fields: [], tab: null },
+    });
   });
 
   await test.step("넘겨받은 화면의 「그만할래요」 는 서버를 부르지 않고 화면만 접어 카드의 칸으로 돌아가고, 넘기기는 닫지 않는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    const fake = await fakeScreen(page);
-    const { card, closes } = await cardWithLogin(page, STATE, []);
-    const dones: string[] = [];
-    await page.route(`**/handoffs/${ID}/login/done`, (route) => {
-      dones.push(route.request().method());
-      return route.fulfill({
-        json: { ...STATE, step: "DONE", fields: [], tab: null },
-      });
-    });
     await card.getByRole("button", { name: "화면 열기" }).click();
     const screen = page.getByTestId("login-card-screen");
     await expect(screen).toBeVisible();
@@ -338,6 +284,54 @@ test("로그인 카드는 그 자리에 원격 화면을 열고 비서의 안내
     await expect.poll(fake.opens).toHaveLength(2);
     await page.keyboard.press("Escape");
     await expect(screen).toHaveCount(0);
+  });
+
+  await test.step("제출 뒤 칸을 알아보지 못하는 화면이면 원격 화면을 저절로 열지 않고, 큰 「화면 열기」 를 누르면 지금 화면을 그 자리에 열며, 접은 카드의 「그만할래요」 는 넘기기를 한 번만 닫는다", async () => {
+    await enterLogin(
+      page,
+      card,
+      [
+        ["아이디", "fos-test-user"],
+        ["비밀번호", "fos-test-secret-Wb1"],
+      ],
+      "로그인",
+      false,
+    );
+    // 제출 전 칸 화면에도 작은 「화면 열기」 가 있다. 칸이 사라져 바뀐 화면을 그린 뒤에 잰다
+    await expect(card.getByLabel("아이디")).toHaveCount(0);
+
+    // 스펙 DECISION64: 원격 화면은 사람이 누를 때만 연다
+    const direct = card.getByRole("button", { name: "화면 열기" });
+    await expect(direct).toBeVisible();
+    // 큰 단추 하나만 있고 맨 아래 작은 글 단추는 없다
+    await expect(direct).toHaveCount(1);
+    await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
+    expect(await fake.opens()).toHaveLength(2);
+    // 카드로 할 수 없는 화면이라 카드 폭을 채우는 기본 단추다
+    const [directWidth, formWidth] = await Promise.all([
+      direct.evaluate((element) => element.getBoundingClientRect().width),
+      card
+        .locator("form")
+        .evaluate((element) => element.getBoundingClientRect().width),
+    ]);
+    expect(directWidth).toBe(formWidth);
+    await direct.click();
+
+    await expect(page.getByTestId("login-card-screen")).toBeVisible();
+    await expect.poll(fake.opens).toHaveLength(3);
+    await fake.push([
+      ["frame", { data: FRAME, width: 400, height: 600 }],
+      [
+        "screen",
+        { title: "로그인", url: "https://example.com/login", attached: false },
+      ],
+    ]);
+    await expect(
+      page.getByRole("img", { name: "내 브라우저 화면" }),
+    ).toBeVisible();
+    expect(fake.inputs.filter((input) => input.type === "tab")).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("login-card-screen")).toHaveCount(0);
 
     // 접은 카드의 「그만할래요」 는 넘기기를 한 번만 닫는다
     await card.getByRole("button", { name: "그만할래요" }).click();
@@ -475,7 +469,7 @@ test("원격 화면이 열린 동안 상태를 읽지 않고 값을 받지 못�
         site: "naver.com",
       },
     ]);
-    expect(closes).toEqual([{ outcome: "DONE" }]);
+    expect(closes).toEqual([{ outcome: "DONE_AUTO" }]);
   });
 });
 
@@ -572,7 +566,7 @@ test("원격 화면의 「다 했어요」 는 서버의 확인을 기다리고 
       () => closes.length > 0,
       "끝난 로그인을 다시 읽어 넘기기를 닫지 않았다",
     );
-    await expect.poll(() => closes).toEqual([{ outcome: "DONE" }]);
+    await expect.poll(() => closes).toEqual([{ outcome: "DONE_AUTO" }]);
     expect(dones).toBe(1);
     // 마친 카드는 대화를 이어 간다. 그 답이 끝난 뒤에 다음 조건의 대화를 만든다.
     await expect(page.getByTestId("assistant-message").last()).toContainText(

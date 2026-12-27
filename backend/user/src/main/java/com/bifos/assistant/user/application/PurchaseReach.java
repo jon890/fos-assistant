@@ -1,15 +1,14 @@
 package com.bifos.assistant.user.application;
 
+import com.bifos.assistant.user.domain.entity.UserPurchaseReach;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.PurchaseReachRepository;
-import com.bifos.assistant.user.infra.projection.SiteStageRow;
+import com.bifos.assistant.user.infra.repository.PurchaseReachRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,10 +39,9 @@ public class PurchaseReach {
     }
 
 
-    /** 요청자의 그룹이 사이트마다 가장 멀리 간 단계다. 누가 언제 했는지는 주지 않는다. */
+    /** 그 사용자가 사이트마다 가장 멀리 간 단계다. 다른 사용자의 기록은 읽지 않는다. */
     @Transactional(readOnly = true)
     public Map<String, PurchaseStage> farthest(Long userId) {
-        return reaches.findOfGroup(userId).stream()
-            .collect(Collectors.toMap(SiteStageRow::getSite, SiteStageRow::getStage, BinaryOperator.maxBy(PurchaseStage::compareTo)));
+        return reaches.findByIdUserId(userId).stream().collect(Collectors.toMap(row -> row.id().site(), UserPurchaseReach::stage));
     }
 }

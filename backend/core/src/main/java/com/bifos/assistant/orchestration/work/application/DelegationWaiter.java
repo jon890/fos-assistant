@@ -10,9 +10,10 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
 import com.bifos.assistant.orchestration.work.application.dto.WorkWait;
+import com.bifos.assistant.orchestration.work.application.support.DelegatorWaits;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -63,6 +64,7 @@ public class DelegationWaiter {
     private final WorkResultSource works;
     private final AgentService agents;
     private final DelegatedAsks asks;
+    private final DelegatorWaits waits;
 
     /** 루트 실행 번호마다 첫 기다림을 시작한 시각이다. */
     private final Map<Long, Instant> startedAt = new ConcurrentHashMap<>();
@@ -87,6 +89,11 @@ public class DelegationWaiter {
             // 이 기다림 뒤에 서서 끝날 수 없다(hermes/plugins/fos-ctx/README.md 「호출은 profile 마다 하나씩 나간다」)
             return NOT_WAITED;
         }
+        return waits.during(origin.id(), () -> waitFor(origin, executionId, max));
+    }
+
+
+    private DelegationWait waitFor(AgentExecution origin, Long executionId, Duration max) {
         Long rootId = origin.treeRootId();
         Duration remaining = remaining(rootId, max);
         RunningDelegation delegation = delegations.running(executionId);
@@ -125,6 +132,12 @@ public class DelegationWaiter {
             // 같은 profile 의 맡은 에이전트는 이 기다림 뒤에 서서 끝날 수 없다(fos-ctx 「호출은 profile 마다 하나씩 나간다」)
             return new WorkWait(views.lines(rows, 0), false, ended(rows), needsPerson(rows), false);
         }
+        return waits.during(origin.id(), () -> waitForWork(origin, workId, max, rows));
+    }
+
+
+    private WorkWait waitForWork(AgentExecution origin, Long workId, Duration max, List<DelegatedSubtask> found) {
+        List<DelegatedSubtask> rows = found;
         Long rootId = origin.treeRootId();
         Instant deadline = clock.instant().plus(remaining(rootId, max));
         boolean delivered = false;

@@ -15,12 +15,12 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
-import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
+import com.bifos.assistant.mcp.tool.account.application.port.AccountCards;
+import com.bifos.assistant.mcp.tool.account.application.support.AccountTurns;
 import com.bifos.assistant.mcp.tool.knowledge.application.LinkedRecordWrites;
 import com.bifos.assistant.mcp.toollist.application.McpToolListSessions;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
@@ -40,11 +40,14 @@ class McpAccountToolsOffTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private final BankAccounts accounts = mock(BankAccounts.class);
     private final TurnQuestions questions = mock(TurnQuestions.class);
-    private final McpToolRegistry registry = TestToolCatalogs.registry(new McpAccountListTool(accounts), new McpAccountSaveTool(accounts, questions));
+    private final AccountTurns turns = new AccountTurns(questions);
+    private final AccountCards cards = mock(AccountCards.class);
+    private final McpToolRegistry registry = TestToolCatalogs.registry(new McpAccountListTool(accounts), new McpAccountSaveTool(accounts, cards, turns),
+        new McpAccountCardTool(accounts, cards, turns));
 
 
     @ParameterizedTest
-    @EnumSource(value = McpToolName.class, names = {"ACCOUNT_LIST", "ACCOUNT_SAVE"})
+    @EnumSource(value = McpToolName.class, names = {"ACCOUNT_LIST", "ACCOUNT_SAVE", "ACCOUNT_CARD"})
     @DisplayName("켜지 않은 계좌 도구는 목록에 없고, 이름을 알고 불러도 없는 도구로 답하며 저장소에 닿지 않는다")
     void neitherListsNorCalls(McpToolName tool) {
         McpToolService tools = mock(McpToolService.class, CALLS_REAL_METHODS);
@@ -52,7 +55,7 @@ class McpAccountToolsOffTest {
         McpCallerResolver callers = mock(McpCallerResolver.class);
         when(callers.resolve(any(), any(), any())).thenThrow(new AssertionError("요청자를 정하기 전에 거절해야 한다"));
         var controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class), mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), registry,
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry,
             mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool.wire()).putObject("arguments");
@@ -60,8 +63,8 @@ class McpAccountToolsOffTest {
         JsonNode answer = json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
 
         assertThat(registry.definitions()).extracting(definition -> definition.name()).isNotEmpty().doesNotContain(tool);
-        assertThat(registry.find(tool)).isEmpty();
+        assertThat(registry.rulesOf(tool)).isEmpty();
         assertThat(answer.toString()).contains("Method not found");
-        verifyNoInteractions(accounts, questions);
+        verifyNoInteractions(accounts, cards, questions);
     }
 }

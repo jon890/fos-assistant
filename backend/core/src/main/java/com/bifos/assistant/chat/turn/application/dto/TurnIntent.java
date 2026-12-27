@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.TurnModelSource;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.turn.application.port.CheckTurn;
@@ -148,7 +149,7 @@ public sealed interface TurnIntent {
      * @param firstSentAt 합친 대기 글 가운데 가장 먼저 보낸 글의 시각. 응답 시간의 시작이다. 대기 줄에서 연 turn 이 아니면 null 이다
      * @param evaluation 품질 평가가 보낸 글이다. 평가용 사용자가 화면에서 직접 보낸 글은 거짓이다
      * @param followedExecutionIds 글이 모두 질문 카드의 답처럼 이미 시작한 일을 이으면 그 원래 실행들이다. 새 요청이 하나라도 있으면 비어 있다
-     * @param answeredCardId 답장 표시 없이 바로 보낸 카드의 답이면 그 카드가 든 답. 카드와 이 글 사이에 다른 글이 먼저 저장됐을 때만 답장으로 남긴다. 아니면 null 이다
+     * @param answeredCardId 바로 보낸 글이 열린 질문 카드의 답이면 그 카드가 든 답. 질문 줄의 경계에 남긴다. 아니면 null 이다
      */
     record Fresh(List<Long> pendingIds, List<Long> carriedMessageIds, String questionText, SentParts parts, Long savedQuestionId, String cardInstruction,
         String planEdit, Instant firstSentAt, boolean evaluation, List<Long> followedExecutionIds, Long answeredCardId)
@@ -246,9 +247,10 @@ public sealed interface TurnIntent {
      * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다. 다시 전하는 답도 같다
      * @param checkSpot 먼저 살펴보기의 점검 자리에서 도는 turn 이다. 지시에 {@link #CHECK_SPOT_RULE} 이 든다
      * @param followedExecutionId 일을 맡기거나 승인을 청한 실행. 이 turn 이 그 실행의 AI 계정으로 돈다. 모르면 null 이다
+     * @param accepted 그 일을 받을 때 정한 AI 계정. 있으면 {@code followedExecutionId} 보다 먼저 본다. 없으면 null 이다
      */
     record DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended, boolean memoryReadOnly,
-        boolean fromUnattendedWork, boolean viewOnly, boolean evaluation, boolean checkSpot, Long followedExecutionId)
+        boolean fromUnattendedWork, boolean viewOnly, boolean evaluation, boolean checkSpot, Long followedExecutionId, AcceptedAccount accepted)
         implements
             TurnIntent {
         public DelegationResults {
@@ -257,13 +259,13 @@ public sealed interface TurnIntent {
 
 
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items, boolean fromUnattended) {
-            this(attempt, retry, items, fromUnattended, false, true, false, false, false, null);
+            this(attempt, retry, items, fromUnattended, false, true, false, false, false, null, null);
         }
 
 
         /** 사람이 연 트리의 결과만 전하는 turn 이다. 결과가 어떤 일에서 나왔는지는 모른다고 본다. */
         public DelegationResults(DeliveryAttemptRef attempt, boolean retry, List<ContextItem> items) {
-            this(attempt, retry, items, false, false, true, false, false, false, null);
+            this(attempt, retry, items, false, false, true, false, false, false, null, null);
         }
     }
 
@@ -335,13 +337,14 @@ public sealed interface TurnIntent {
 
     /** 이 turn 이 AI 계정과 단계를 읽을 곳이다. 그만둔 뒤의 마무리 답은 그만둔 실행을, 나머지 이어 하기는 그 일을 맡기거나 카드를 띄운 turn 을 따른다. */
     static TurnModelSource modelSource(TurnIntent intent) {
-        return new TurnModelSource(followedExecutionId(intent), intent instanceof StopReply, followsConversationModel(intent), tierOf(intent));
+        AcceptedAccount accepted = intent instanceof DelegationResults results ? results.accepted() : null;
+        return new TurnModelSource(accepted, followedExecutionId(intent), intent instanceof StopReply, followsConversationModel(intent), tierOf(intent));
     }
 
 
     /**
      * 이 turn 이 AI 계정을 따를 원래 실행이다(docs/features/admin/usage-daily-quota/design.md 의 "이어 하기" 표). 대기 줄에서 합친 글은 계정이 같은 것끼리라 첫 실행이면 된다. 이어 하기가 아니거나
-     * 모르면 null 이다. 상품 고르기 카드가 저장한 글은 카드를 띄운 실행을 아직 받지 못해 null 이다.
+     * 모르면 null 이다.
      */
     static Long followedExecutionId(TurnIntent intent) {
         return switch (intent) {

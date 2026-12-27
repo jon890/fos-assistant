@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.port.CheckKind;
@@ -10,8 +11,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 /** 단추나 매일 깨우기가 연 살펴보기다({@link CheckTrigger#WAKE_TRIGGERS}). */
 class WakeCheck implements CheckKind {
 
-    static final String OPENING = "먼저 살펴보기를 시작한다. 아래 맥락을 보고 이번에 살펴볼 것을 골라 Control Plane 지시대로 살펴본다.";
-
+    private final InstructionSet set;
     private final CurrentUser owner;
     private final Long agentId;
     private final CheckTrigger trigger;
@@ -19,7 +19,8 @@ class WakeCheck implements CheckKind {
     private final ProactiveCheckResults results;
 
 
-    WakeCheck(CurrentUser owner, Long agentId, CheckTrigger trigger, ProactiveCheckRun.Deps deps) {
+    WakeCheck(InstructionSet set, CurrentUser owner, Long agentId, CheckTrigger trigger, ProactiveCheckRun.Deps deps) {
+        this.set = set;
         this.owner = owner;
         this.agentId = agentId;
         this.trigger = trigger;
@@ -35,14 +36,20 @@ class WakeCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return ProactiveCheckInstructions.instructions(trigger.viewOnly());
+        return ProactiveCheckInstructions.wake(set, trigger.viewOnly());
     }
 
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return new ProactiveCheckInput(owner, agentId, check, null, deps).buildInput(now);
+        return new ProactiveCheckInput(set, owner, agentId, check, null, deps).buildInput(now);
     }
 
 

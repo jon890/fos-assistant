@@ -13,11 +13,11 @@ import tools.jackson.databind.JsonNode;
 /**
  * fos-ctx 의 {@code transform_tool_result} hook 이 보낸 화면 넘기기 알림에서 서명을 확인한 값이다.
  *
- * <p>계약은 {@code browser-image/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이 갖는다. 서명은
+ * <p>계약은 {@code browser/docs/adr/ADR-20261111-connector-handoff.md} 의 「정한 것」 이 갖는다. 서명은
  * {@link McpCallContext} 와 같은 HMAC-SHA256 이고 key 도 같다. 서명할 글은 {@code v1-connector-handoff},
  * {@code hermes_tool}, {@code root_session_id}, {@code session_id}, {@code tool_call_id}, {@code code}, {@code need},
  * {@code tab} 을 이 순서로 {@code \n} 하나로 이은 UTF-8 이다. 탭이 없는 넘기기({@code tab} 이 없거나 {@code null})는 그 자리에 빈 글을
- * 넣는다(ADR-20261116 / browser-lock). 탭 없는 넘기기는 {@code human_browser} 와 {@code connection} 이고, {@code connection} 은 탭을 받지
+ * 넣는다. 탭 없는 넘기기는 {@code human_browser} 와 {@code connection} 이고, {@code connection} 은 탭을 받지
  * 않는다.
  *
  * <p>어떤 이유로 거절하든 밖에는 {@link ErrorCode#CONNECTOR_POLICY_REJECTED} 하나만 보인다. 이유는 서버 로그에만 남긴다.

@@ -7,8 +7,7 @@ import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookReadRef;
 import com.bifos.assistant.memory.taskknowledge.infra.TaskKnowledgeRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.usage.execution.infra.projection.TaskKnowledgeReadRow;
 import java.util.Collection;
 import java.util.HashSet;
@@ -31,9 +30,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ChangedPlaybooks {
-    /** 답이 남지 않은 실행이 새 버전을 읽었어도 다음 답이 그 글을 이어받는지 알 수 없다. */
-    private static final Set<ExecutionStatus> UNSETTLED = Set.of(ExecutionStatus.CANCELLED, ExecutionStatus.FAILED);
-
     private final ExecutionContextSourceRepository recorded;
     private final TaskKnowledgeRepository entries;
     private final PlaybookRoutes routes;
@@ -46,7 +42,7 @@ public class ChangedPlaybooks {
         if (read.isEmpty()) {
             return List.of();
         }
-        Set<PlaybookReadRef> settled = files(rows.stream().filter(row -> !UNSETTLED.contains(row.status())));
+        Set<PlaybookReadRef> settled = files(rows.stream().filter(TaskKnowledgeReadRow::carried));
         Map<Long, List<PlaybookReadRef>> byFile = read.stream().collect(Collectors.groupingBy(PlaybookReadRef::fileId));
         Map<String, Set<PlaybookReadRef>> bySite = new TreeMap<>();
         byFile.forEach((fileId, refs) -> entries.publicFile(fileId).map(row -> PlaybookFormat.siteOf(row.documentKey()))

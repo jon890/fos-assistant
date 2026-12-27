@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,7 +15,6 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -99,7 +99,6 @@ class McpFollowUpToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         String email = "mcp-follow-up-" + UUID.randomUUID() + "@example.com";
         dad = users.save(AppUser.of(email, "아빠", 1L, UserRole.ADMIN));
         createdUsers.add(dad.id());
@@ -113,12 +112,7 @@ class McpFollowUpToolTest {
 
     @AfterEach
     void tearDown() {
-        for (Long userId : createdUsers) {
-            jdbc.update("DELETE FROM follow_up WHERE user_id = ?", userId);
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", userId);
-        }
         createdUsers.clear();
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

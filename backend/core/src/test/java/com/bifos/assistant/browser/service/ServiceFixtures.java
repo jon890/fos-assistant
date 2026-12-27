@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class ServiceFixtures {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String DIRECTORY = "browser-image/tests/fixtures/service";
+    private static final String DIRECTORY = "browser/tests/fixtures/service";
 
 
     public static JsonNode login() {
@@ -42,6 +42,12 @@ public final class ServiceFixtures {
     /** 읽기 식의 원값에서 조작 대상 줄을 만드는 규칙의 견본이다. 서비스 테스트가 같은 파일을 읽는다. */
     public static JsonNode targets() {
         return read("targets.json");
+    }
+
+
+    /** 비서가 고른 칸에 값을 넣는 요청의 견본이다. 서비스 테스트가 이 요청을 실제 화면에 보낸다. */
+    public static JsonNode fill() {
+        return read("fill.json");
     }
 
 

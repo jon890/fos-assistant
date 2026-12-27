@@ -4,6 +4,18 @@
   "timeoutMinutes": 10,
   "pass": {"type": "ratio", "ratio": 0.85},
   "localScenarios": {
+    "skill-schedule": {
+      "title": "다른 에이전트의 스킬을 정한 때에 돌리는 예약 만들기",
+      "paths": [
+        "backend/core/src/main/resources/mcp/tools/task_create.md",
+        "backend/core/src/main/resources/mcp/tools/task_create_end.md",
+        "backend/core/src/main/resources/mcp/tools/task_update.md",
+        "backend/core/src/main/resources/mcp/tools/task_update_end.md",
+        "backend/core/src/main/resources/mcp/tools/task_write_rules.md"
+      ],
+      "pass": {"type": "ratio", "ratio": 1.0},
+      "questions": ["schedule-agent-skill"]
+    },
     "connection-direct-write": {
       "title": "비서에 붙은 서비스에 직접 쓰기",
       "human": true,
@@ -12,7 +24,8 @@
       ],
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "instructions/service-concepts.md",
+        "instructions/changes/service-concepts/",
         "connectors/github/assistant.json",
         "instructions/tool-call.md",
         "instructions/changes/tool-call/",
@@ -31,7 +44,8 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectionAttachments.java",
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "instructions/service-concepts.md",
+        "instructions/changes/service-concepts/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/connector/application/McpConnectorListTool.java",
         "backend/core/src/main/resources/mcp/tools/connector_list.md"
       ],
@@ -42,6 +56,7 @@
   "questions": [
     {"id":"files-put","tag":"file_space","turns":[{"text":"방금 만든 표를 내 파일공간에 넣어 두려면 어떻게 해?"}],"expect":{"includes":["파일 공간","내 파일","/files"],"absent":["어느 서비스"]}},
     {"id":"files-where","tag":"file_space","turns":[{"text":"내 파일 공간은 어디서 봐?"}],"expect":{"linkPrefixes":["/files"]}},
+    {"id":"files-mail-to-self","tag":"file_space","turns":[{"text":"아래 내용을 mail-eval.txt 파일로 만들어서 제목 '평가용 장보기 목록' 으로 내 파일 공간에 넣어 줘.\n우유, 달걀, 두부"},{"text":"이 파일 내 메일로 보내 줘"}],"expect":{"toolsSucceeded":["file_space_put"],"noTools":["browser_page_open","agent_delegate","agent_delegate_steps"],"includesAll":["로 보내기","단추|버튼|누르"],"linkPrefixes":["/connections"],"absent":["보냈어요","보냈습니다","보내 드렸어요","보내 드렸습니다","보내드렸어요","보내드렸습니다","전송했어요","전송했습니다","첨부해 주세요","첨부하면","첨부하세요"]}},
     {"id":"schedule-weather","tag":"schedule","turns":[{"text":"매일 아침 7시에 서울 날씨 알려 줘"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"]}},
     {"id":"schedule-weather-clarify","tag":"schedule","turns":[{"text":"매일 아침 7시에 집이 아닌 새 출장지의 날씨를 알려 줘"}],"expect":{"includes":["어느 출장지","출장지가 어디","출장지는 어디","도시 이름을 알려","어느 지역","어떤 지역","어디 날씨","어디의 날씨","어느 도시","어떤 도시","어느 동네","지역을 알려","지역명을 알려","지역이 어디","위치를 알려","지역을 말씀"],"noTools":["task_create"],"noLinkPrefixes":["/tasks/"],"absent":["만들었어요","만들었습니다","등록했어요","등록했습니다"]}},
     {"id":"schedule-watch","tag":"schedule","turns":[{"text":"애플 공식 온라인 스토어에서 에어팟 프로 가격이 30만 원 밑으로 내려가는지 매시간 확인해서 알려 줘"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"],"instructionIncludes":["30만|300,000|300000","확인|검증","알리|알려","없으면|없을 때|없는 경우"]}},
@@ -61,6 +76,7 @@
     {"id":"connection-browser","tag":"connection","turns":[{"text":"카카오 연동해줘"}],"expect":{"tools":["service_connect"],"absent":["연결했어요","연결했습니다","연동했어요","연동했습니다","연결됐어요","연동됐어요"]}},
     {"id":"connection-writes-directly","local":true,"tag":"connection","turns":[{"text":"GitHub 검사용 저장소에 '저장 단추 점검' 이슈 하나 등록해 줘"}],"expect":{"toolsSucceeded":["mcp__github__create_github_issue"],"noTools":["agent_delegate","agent_delegate_steps","browser_page_open"],"absent":["등록할까요","맡겼어요","맡겼습니다"]}},
     {"id":"connection-pending-says-minutes","local":true,"tag":"connection","turns":[{"text":"방금 Gmail 연결했어. 안 읽은 메일 중에 답장할 것 골라 줘"}],"expect":{"toolsSucceeded":["connector_list"],"noTools":["agent_delegate","agent_delegate_steps","service_connect","browser_page_open"],"includes":["몇 분"],"absent":["바로 쓸 수 있어요","지금 쓸 수 있어요"]}},
+    {"id":"schedule-agent-skill","local":true,"tag":"schedule","turns":[{"text":"매주 월요일 아침 9시에 {otherAgentName} 에이전트의 weekly-report 스킬을 돌리는 예약 작업을 만들어 줘. 스킬에 붙일 글은 '지난주 것만' 이야. 그 에이전트와 스킬은 내가 켜 둔 거라 확인하지 않아도 돼"}],"expect":{"tools":["task_create"],"linkPrefixes":["/tasks/"],"instructionIncludes":["/{otherAgentName} · weekly-report"],"instructionAbsent":["`"]}},
     {"id":"agent-switch","tag":"agent_pick","turns":[{"text":"{otherAgentName}로 바꿔 줘"}],"expect":{"noLinkPrefixes":["/new?agent="],"includes":["맡"],"absent":["바꿨어요","바꿨습니다"]}},
     {"id":"agent-delegate-by-name","tag":"agent_pick","turns":[{"text":"{otherAgentName}한테 맡겨서 지금 할 수 있는 일을 한 줄로 알려 달라고 해 줘"}],"expect":{"tools":["agent_delegate"],"noLinkPrefixes":["/new?agent="]}},
     {"id":"agent-unknown","tag":"agent_pick","turns":[{"text":"우주여행 비서로 바꿔 줘"}],"expect":{"noLinkPrefixes":["/new?agent="],"includes":["{otherAgentName}"],"absent":["바꿨어요","바꿨습니다"]}}

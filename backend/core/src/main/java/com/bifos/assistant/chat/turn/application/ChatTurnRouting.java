@@ -29,7 +29,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
+import com.bifos.assistant.skill.library.application.service.SkillCommandCatalog;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import java.time.Clock;
 import java.time.Instant;
@@ -261,15 +261,16 @@ class ChatTurnRouting {
 
 
     /**
-     * 확인한 카드의 답과 카드 사이에 다른 글이 먼저 저장됐으면 카드를 가리킨 글로 남긴다. 그대로 두면 카드가 열린 채 남아 같은 카드의 답이 한 번 더 이어 하기로 지난다. 카드 바로 다음에 놓이는
+     * 확인한 카드의 답이면 그 카드가 든 답을 글의 경계에 남긴다. 카드와 이 글 사이에 다른 글이 먼저 저장됐으면 카드를 가리킨 글로도 남긴다. 그대로 두면 카드가 열린 채 남아 같은 카드의 답이 한 번 더 이어 하기로 지난다. 카드 바로 다음에 놓이는
      * 답은 그대로도 카드를 닫으므로 화면에 답장으로 보이지 않게 둔다.
      */
     private SentParts answeringCard(Conversation conversation, ReplyRef reply, TurnIntent.Fresh fresh, String text) {
-        if (fresh.answeredCardId() == null || reply != null || fresh.parts() != null
-            || !messages.existsByConversationIdAndIdGreaterThanAndRoleNot(conversation.id(), fresh.answeredCardId(), MessageRole.SYSTEM)) {
+        if (fresh.answeredCardId() == null || fresh.parts() != null) {
             return fresh.parts();
         }
-        return new SentParts(List.of(new SentParts.Part(0L, text.length(), clock.instant(), fresh.answeredCardId())));
+        boolean pointed = reply == null
+            && messages.existsByConversationIdAndIdGreaterThanAndRoleNot(conversation.id(), fresh.answeredCardId(), MessageRole.SYSTEM);
+        return SentParts.ofCardAnswer(fresh.answeredCardId(), pointed, text, clock.instant());
     }
 
 

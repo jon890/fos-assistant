@@ -18,6 +18,7 @@ export const FAKE_CONNECTION_VALUES: Record<string, Record<string, string>> = {
   "valuation-ontology": { token: `fwb_${"0".repeat(43)}` },
   "gasang-securities": { key: "placeholder", account: FAKE_ACCOUNT_SEQ },
   "gasang-ledger": { key: "placeholder" },
+  "gasang-github": { key: "placeholder" },
 };
 /**
  * 붙인 연결은 Control Plane 이 반영 지연(기본 150초) 뒤에 스스로 확인해 준비됨으로 바꾼다.

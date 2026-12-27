@@ -6,7 +6,7 @@ import com.bifos.assistant.mcp.purchase.application.dto.PurchaseReachText;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.user.application.PurchaseReach;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;

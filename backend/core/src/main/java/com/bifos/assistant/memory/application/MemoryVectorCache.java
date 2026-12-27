@@ -4,7 +4,7 @@ import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
 import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.domain.MemoryEmbeddingVector;
-import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryEmbeddingRepository;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;

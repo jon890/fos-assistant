@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector;
 
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -45,7 +46,7 @@ import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -79,6 +80,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -303,7 +305,7 @@ class ConnectorGuardBindingRoundTripTest {
         remote.release.set(new CountDownLatch(1));
         var result = new ConnectorInstallResult(null, failure ? ResyncOutcome.CALL_FAILED : ResyncOutcome.READY, null);
         var recreated = new ConnectorInstallAttempts(bindings, agents, users, installs, access,
-            new TransactionTemplate(manager), new ConnectorExecutionGuard());
+            new TransactionTemplate(manager), new ConnectorExecutionGuard(), mock(ApplicationEventPublisher.class));
         try (var pool = Executors.newSingleThreadExecutor()) {
             var first = pool.submit(() -> attempts.execute(previous));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();

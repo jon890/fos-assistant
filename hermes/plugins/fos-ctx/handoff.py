@@ -1,6 +1,6 @@
 """플러그인 도구 결과의 화면 넘기기 칸을 Control Plane 에 알린다.
 
-계약의 정본은 fos-assistant `browser-image/docs/adr/ADR-20261111-connector-handoff.md` 의 「정한 것」 과
+계약의 정본은 fos-assistant `browser/docs/adr/ADR-20261111-connector-handoff.md` 의 「정한 것」 과
 `hermes/plugins/fos-ctx/README.md` 의 「화면 넘기기를 알린다」 다. 서비스 이름을 모른다. 결과 글이 정해 둔 모양일 때만 보낸다.
 """
 
@@ -21,7 +21,7 @@ HANDOFF_VERSION = "v1-connector-handoff"
 HANDOFF_PATH = "connector-handoff"
 # 이 PR 이 받는 어휘다. Control Plane 의 `HandoffNeed` 와 같아야 한다. 모르는 값은 보내지 않는다.
 NEEDS = frozenset({"login", "captcha", "device_check", "bot_check", "unexpected_page", "human_browser", "connection"})
-# 탭 없이 보낼 수 있는 단계다. 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 호출(ADR-20261116 / browser-lock)과,
+# 탭 없이 보낼 수 있는 단계다. 사람이 브라우저를 쥐어 탭을 만들기 전에 거절된 호출(ADR-20261111 / connector-handoff)과,
 # 플러그인 연결 칸이 비었거나 서비스가 거절해 대화의 연결 카드로 받는 호출이다(in-chat-login 설계 「PR5 연결 칸을 대화에서 받기」).
 TABLESS_NEEDS = frozenset({"human_browser", "connection"})
 CODE_RE = re.compile(r"^[A-Z0-9_]{1,64}$")

@@ -29,7 +29,7 @@ test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () =
     "web/docs/**",
     "hermes/docs/**",
     "connectors/*/docs/**",
-    "browser-image/docs/**",
+    "browser/docs/**",
     "connectors/docs/**",
     "**/README.md",
     "**/AGENTS.md",
@@ -194,7 +194,16 @@ test("main push 의 CI 와 게시는 저마다 묶음 하나를 쓰고, 도는 �
   assert.doesNotMatch(group[1], /github\.sha/);
   assert.match(group[1], /\|\| github\.ref \}\}$/);
   // 실행 종류를 묶음에 넣어 push 가 정기 실행이나 수동 실행을 밀어내지 않는다.
-  assert.match(group[1], /\$\{\{ github\.event_name \}\}/);
+  // 정기 실행과 수동 실행은 한 묶음이라 main 의 전체 검사는 동시에 하나만 돈다.
+  const kind =
+    /\$\{\{ (github\.event_name == .+? \|\| github\.event_name) \}\}/.exec(
+      group[1],
+    )!;
+  const kindOf = (event_name: string) =>
+    new Function("github", `return ${kind[1]};`)({ event_name });
+  assert.equal(kindOf("schedule"), kindOf("workflow_dispatch"));
+  assert.equal(kindOf("push"), "push");
+  assert.equal(kindOf("pull_request"), "pull_request");
   assert.equal(group[2], "${{ github.event_name == 'pull_request' }}");
   assert.match(
     text,

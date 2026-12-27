@@ -171,6 +171,15 @@ final class BrowserTurnLine {
     }
 
 
+    /** 쥔 쪽을 답을 기다리는 자리로 옮긴다. 카드에서 돌아온 자리여도 까닭을 바꿔, 답할 때까지 지킨다. */
+    void holdForAnswer(Instant now) {
+        String key = holder.key;
+        holder.seat = false;
+        reserveHolder(BrowserSeatCause.PENDING);
+        reservedSince.putIfAbsent(key, now);
+    }
+
+
     /**
      * 맡아 둔 자리마다 사람 차지를 만든 카드가 그 일의 것인지 다시 적는다. 남의 카드에 밀린 일을 {@code HANDED} 로 두면 마칠 카드가 없는데도 끝내 이어 가지
      * 못한다. 같은 대화의 앞 답이 띄운 카드({@code EARLIER_CARD})면 짧게 끝낸다. 기다리면 도는 답 때문에 사람이 카드를 마쳐도 그 대화가 이어 가지 못한다. 승인한 실행은 그 승인을 낸 일의 카드도 자기 카드로 본다. 확인을 기다리는 자리({@code PENDING})는 그대로 둔다.
@@ -360,6 +369,8 @@ final class BrowserTurnLine {
         if (holder.key.equals(key)) {
             holder.seat = false;
             since.remove(key);
+            // 앞 카드의 붙잡은 때가 남으면, 오래 이어 간 뒤 새로 물었을 때 곧바로 30분이 지난 것으로 센다
+            reservedSince.remove(key);
             return BrowserTurnAnswer.GRANTED;
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId) && !parking.contains(holder.key)

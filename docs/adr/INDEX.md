@@ -43,12 +43,10 @@ ADR 은 되돌리기 어려운 기술 결정의 까닭을 남기는 문서다. �
 다른 ADR 을 읽어야 통하는 문장은 뜻을 풀어 쓴다. 코드가 가진 값(칸 이름, 목록, 개수)은 옮겨 적지 않고 링크한다.
 `test/repo/adr-index.test.ts` 가 결론과 네 절, 한 줄의 길이, 개정 이력 줄을 검사한다. 값과 조건은 `scripts/docs/adr-docs.ts` 가 갖는다.
 
-아직 이 모양으로 다시 쓰지 않은 문서는 `scripts/docs/adr-old-form.json` 에 있다. 옛 목록의 상태 칸에만 있던 설명도 그 줄이 갖는다.
-다시 쓸 때 그 설명을 본문에 합치면 아래 스크립트가 줄을 지운다. 이 파일에 새 문서를 더하지 않는다.
-
 ## 둘 곳
 
 그 결정을 지키는 코드가 있는 모듈에 둔다. 여러 모듈의 코드가 함께 지키면 이 디렉터리에 둔다.
+다만 "내 브라우저" 의 결정은 Control Plane 코드가 함께 지켜도 `browser/docs/adr/` 에 모은다. 차례, 저장한 로그인, 브라우저의 주인이 그 예다.
 
 | 지키는 코드 | 목록 |
 | --- | --- |
@@ -56,7 +54,7 @@ ADR 은 되돌리기 어려운 기술 결정의 까닭을 남기는 문서다. �
 | Control Plane | [`backend/docs/adr/`](../../backend/docs/adr/INDEX.md) |
 | 화면 | [`web/docs/adr/`](../../web/docs/adr/INDEX.md) |
 | Hermes 에 설치하는 plugin 과 profile 틀 | [`hermes/docs/adr/`](../../hermes/docs/adr/INDEX.md) |
-| 내 브라우저의 이미지와 서비스 | [`browser-image/docs/adr/`](../../browser-image/docs/adr/INDEX.md) |
+| "내 브라우저" 의 이미지와 서비스, Control Plane 이 브라우저를 다루는 규칙 | [`browser/docs/adr/`](../../browser/docs/adr/INDEX.md) |
 | 여러 플러그인에 걸친 플러그인 구조. 선언 형식, 묶음, 공통 검사 | [`connectors/docs/adr/`](../../connectors/docs/adr/INDEX.md) |
 | 플러그인 하나 | 그 플러그인의 `docs/adr/`. [커리어](../../connectors/career/docs/adr/INDEX.md), [Gmail](../../connectors/gmail/docs/adr/INDEX.md), [구글 캘린더](../../connectors/google-calendar/docs/adr/INDEX.md), [토스증권](../../connectors/tossinvest/docs/adr/INDEX.md) |
 
@@ -74,7 +72,7 @@ ADR 폴더를 새로 만들면 목록 표시 줄을 둔 `INDEX.md` 를 함께 �
 ## 목록 만들기
 
 아래 목록은 ADR 문서의 제목, 결론, 상태에서 만든다. 손으로 고치지 않는다. ADR 을 더하거나 고치거나 지우면 돌린다.
-머지 충돌이 목록이나 `scripts/docs/adr-old-form.json` 에서 나면, 충돌 표시를 그대로 두고 돌리면 풀린다.
+머지 충돌이 목록에서 나면, 충돌 표시를 그대로 두고 돌리면 풀린다.
 
 ```bash
 # cwd: 저장소 root
@@ -84,8 +82,6 @@ node scripts/docs/adr-index.ts
 <!-- adr-list begin: scripts/docs/adr-index.ts 가 만든다. 고치지 말고 ADR 을 고친 뒤 그 스크립트를 돌린다. -->
 
 ## 결정 목록
-
-결론이 `-` 인 문서는 아직 [새 모양](#문서-하나의-모양)으로 다시 쓰지 않았다. 다른 ADR 이 고친 부분은 `scripts/docs/adr-old-form.json` 의 설명을 본다.
 
 | 식별자 | 제목 | 결론 | 상태 |
 | --- | --- | --- | --- |
@@ -115,9 +111,8 @@ node scripts/docs/adr-index.ts
 | [ADR-20261101 / artifact-vault](ADR-20261101-artifact-vault.md) | 보관한 파일은 암호화한 사본을 결과물 표의 새 행에 두고 대화와 따로 남긴다 | "내 파일" 에 보관하면 그 순간의 내용을 암호화해 `chat_artifact` 의 별도 행에 복사한다. | Accepted |
 | [ADR-20261101 / model-setting](ADR-20261101-model-setting.md) | 모델은 그룹 설정 한 곳에서만 정하고, 모든 에이전트가 그 설정을 따른다 | 관리자가 단계마다 모델과 추론 강도를 정하고, 사용자는 단계만 고른다. | Accepted |
 | [ADR-20261101 / proactive-suggestion](ADR-20261101-proactive-suggestion.md) | 비서의 제안은 할 일 줄로, 반응은 반응 기록으로 저장하고, 무엇이 중요한지는 모델에게 맡긴다 | 제안을 위한 새 표를 만들지 않고 `follow_up` 의 `PROPOSED` 줄을 쓴다. | Accepted |
-| [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) | 새 메일이 왔는지는 모델 없이 확인하고, 새로 온 것이 있을 때만 비서를 깨운다 | Control Plane 이 정한 간격마다 플러그인에 목록을 묻고, 식별자와 받은 시각, 라벨만 받는다. | Accepted |
+| [ADR-20261105 / event-watch](ADR-20261105-event-watch.md) | 새 메일 목록 조회와 알릴 메일의 판단을 나눈다 | Control Plane 은 플러그인에서 새 메일 목록만 받는다. | Accepted |
 | [ADR-20261113 / purchase-checkout](ADR-20261113-purchase-checkout.md) | 구매는 금융 승인의 틀을 함께 쓰되 위험도를 `PURCHASE` 로 나눈다 | 쇼핑과 예매의 구매는 금융 주문의 준비, 승인, 일회용 권한, 결과 판정을 그대로 쓴다. | Accepted |
-| [ADR-20261116 / browser-lock](ADR-20261116-browser-lock.md) | "내 브라우저" 는 에이전트와 사람 가운데 하나만 쓰고, 사람이 쓰는 동안 에이전트의 조작은 거절해 사람에게 화면을 넘긴다 | - | Accepted |
 | [ADR-20261116 / run-steer](ADR-20261116-run-steer.md) | 도는 답에 글을 끼워 넣을 때는 먼저 저장하고, 전달되지 않은 글은 대기열로 되돌린다 | 답이 도는 중 보낸 글을 Hermes `steer` 로 도는 실행에 넣되, 글의 원본은 끝까지 Control Plane 이 갖는다. | Accepted |
 | [ADR-20261117 / native-delegation-wake](ADR-20261117-native-delegation-wake.md) | Hermes 안에서 맡긴 하위 작업의 끝은 plugin 이 알리고 Control Plane 이 다음 답을 연다 | Hermes 의 `delegate_task` 로 맡긴 하위 작업이 끝나면 `fos-ctx` plugin 이 Control Plane 에 알린다. | Accepted |
 | [ADR-20261119 / file-space-put](ADR-20261119-file-space-put.md) | 에이전트는 경로만 넘기고 Control Plane 이 파일을 읽어 "내 파일" 에 넣는다 | 에이전트는 `file_space_put` 에 파일 경로를 적고, Control Plane 이 작업 폴더나 대화 결과물 폴더에서 직접 읽어 요청자의 "내 파일" 에 암호화해 넣는다. | Accepted |
@@ -132,7 +127,6 @@ node scripts/docs/adr-index.ts
 | [ADR-20261201 / message-pages](ADR-20261201-message-pages.md) | 긴 대화는 메시지 번호를 기준으로 30개씩 나눠 받고, 한 묶음은 자르지 않는다 | 어디까지 받았는지는 메시지 번호로 가리킨다. | Accepted |
 | [ADR-20261201 / personal-subscription](ADR-20261201-personal-subscription.md) | 개인 구독 모델은 주인의 토큰으로, 주인의 비공개 에이전트에서만 돈다 | 모델을 공용과 개인 구독이라는 범주로 나누고, 관리자가 범주마다 단계표를 정한다. | Accepted |
 | [ADR-20261201 / publish-images](ADR-20261201-publish-images.md) | 운영 이미지는 main 의 CI 를 통과한 커밋에서만 만들어 GHCR 에 올린다 | main 커밋의 backend, web, 배포 묶음 이미지를 GitHub Actions 가 만들고, 검사를 통과하면 출처 증명과 태그를 붙인다. | Accepted |
-| [ADR-20261201 / saved-login](ADR-20261201-saved-login.md) | 사이트 로그인 정보는 주인의 데이터 key 로 감싸 보관하고, 꺼낼 때마다 값 없이 기록한다 | - | Accepted |
 | [ADR-20261201 / service-timezone](ADR-20261201-service-timezone.md) | 모든 시각을 서버 설정 하나의 시간대로 해석하고, 작업마다 시간대를 저장하지 않는다 | 예약 작업, 브리핑, 조용한 시간, 하루의 경계는 모두 `Asia/Seoul` 로 센다. | Accepted |
 | [ADR-20261202 / attachment-inspect-tool](ADR-20261202-attachment-inspect-tool.md) | 사진 원본은 지금 실행에 묶인 plugin 도구가 이미지로 다시 보여 준다 | `fos-ctx` 가 등록한 `attachment_inspect` 도구가 대화의 사진 원본을 읽어 모델에게 이미지로 돌려준다. | Accepted |
 | [ADR-20261202 / ci-job-selection](ADR-20261202-ci-job-selection.md) | PR 은 바뀐 파일에 걸리는 검사만 돌리고, 결과는 판정 job 하나가 모아 본다 | PR 의 바뀐 경로로 돌릴 검사를 고르고, `required` 하나가 돌린 검사의 성공과 건너뛴 검사의 까닭을 함께 확인한다. | Accepted |
@@ -143,7 +137,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 작업 기록을 먼저 남기고, 남기지 못하면 실행하지 않는다 | 플러그인 쓰기, 화면 조작의 쓰기, 셸 명령, 비밀값 꺼내기는 실행 직전에 `work_log` 에 한 줄을 커밋한다. | Accepted |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
-| [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | Control Plane API 는 저장소의 OpenAPI 계약이 원본이고 서버는 API 문서를 내지 않는다 | - | Accepted |
+| [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | API 의 모양은 저장소의 계약 파일이 원본이고, 백엔드는 응답을 그 파일과 대조하고 웹은 그 파일에서 만든 타입을 쓴다 | API 를 바꿀 때는 저장소의 OpenAPI 계약을 먼저 고치고, 백엔드와 웹이 그 계약에 맞는지 테스트로 확인한다. | Accepted |
 | [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) | 비서가 남기는 기억은 승인 없이 저장하고, 출처 표시와 되돌리기로 지킨다 | 비서가 남기는 개인 기억과 지식 문서는 어디서 알았든 사람 승인 없이 바로 저장한다. | Accepted |
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 사용자마다 한 번, 쓰고 버리는 session 에서 모든 개인 영역을 본다 | 하루 기억 정리는 기본 비서의 profile 로 돌되 새 Hermes session 을 쓰고, 끝나면 그 session 을 지운다. | Accepted |
 | [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) | 기억과 개인 문서는 주제마다 문서 하나로 보고, 새 테이블 없이 고쳐 쓴다 | 기억과 개인 지식 문서를 「주제 문서」 라는 한 꼴로 다루고, 새 테이블 없이 `memory` 의 줄에서 조건으로 고른다. | Accepted |
@@ -151,9 +145,8 @@ node scripts/docs/adr-index.ts
 | [ADR-20261205 / admin-module-split](ADR-20261205-admin-module-split.md) | 관리자 코드는 서버 모듈과 웹 패키지로 떼어 사용자 기능이 부르지 못하게 한다 | 서버의 관리자 코드는 Gradle 모듈 `admin` 에, 웹의 관리자 화면은 pnpm 패키지 `@fos/admin` 에 둔다. | Accepted |
 | [ADR-20261207 / mid-turn-intent](ADR-20261207-mid-turn-intent.md) | 답이 도는 중 보낸 글의 뜻은 모델이 판단하고, 멈추는 일은 서버가 한다 | 글을 받으면 모델을 따로 한 번 불러 새 요청, 방향 바꾸기, 중지 가운데 하나로 판단한다. | Accepted |
 | [ADR-20261207 / user-profile-source](ADR-20261207-user-profile-source.md) | 호칭과 생일 같은 사실은 사용자 프로필에서만 읽고, 기억에 남은 같은 내용은 가린다 | 부를 이름, 말투, 사는 곳, 생일, 직업 같은 프로필 칸의 사실은 Control Plane 의 사용자 프로필만 원본이다. | Accepted |
-| [ADR-20261208 / browser-owner](ADR-20261208-browser-owner.md) | 브라우저는 사람 차지와 차례 줄의 쥔 쪽으로 정한 주인 하나만 조작한다 | - | Accepted |
 | [ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md) | 공용 playbook 은 DB 를 원본으로 두고 관리자 기능으로만 고친다 | 사이트 요령을 담은 공용 playbook 은 관리자 화면이나 API 로만 만들고 고친다. | Accepted |
-| [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) | 구매의 마지막 선택을 한 주문의 결제 권한으로 쓴다 | - | Accepted |
+| [ADR-20261214 / purchase-last-choice](ADR-20261214-purchase-last-choice.md) | 사람이 카드에서 한 마지막 선택을 그 주문 하나의 결제 권한으로 쓴다 | 사람이 상품과 결제 조건을 고르고 구매를 맡기면, 비서는 그 주문 하나를 결제 단추까지 누를 수 있다. | Accepted |
 | [ADR-20261225 / career-document-kinds](ADR-20261225-career-document-kinds.md) | 커리어 문서의 종류는 Control Plane 이 정한 여섯 가지만 쓰고 기억 줄에 평문으로 적는다 | 경력, 역할 선호, 지원 이력, 이력서, 공부, 면접 준비의 여섯 종류를 Control Plane 코드가 갖는다. | Accepted |
 | [ADR-20261226 / admin-eval-service](ADR-20261226-admin-eval-service.md) | 어드민과 평가를 비서와 따로 배포하는 한 서비스로 떼어 낸다 | 어드민 화면과 평가 서버를 비서와 따로 배포하는 한 서비스로 만들고, 평가의 문항과 결과는 비서와 다른 DB 에 둔다. | Accepted |
 | [ADR-20261226 / instructions-in-db](ADR-20261226-instructions-in-db.md) | 비서의 지시문은 DB 하나를 원본으로 하고 소스에 두지 않는다 | 비서와 판단 모델에게 시키는 글(지시문)은 DB 의 글 하나만 원본으로 두고, 코드에는 그 글을 찾아 쓰는 데 필요한 선언만 남긴다. | Accepted |

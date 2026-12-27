@@ -9,6 +9,7 @@ import { useLatch } from "@/components/agent/use-latch";
 import { resultLook } from "@/lib/avatar-look";
 import { cn } from "cn";
 import { useAnswerNameHidden } from "./assistant-row";
+import { StateLabel } from "./state-label";
 import {
   delegationStatusLabel,
   labelIdentity,
@@ -50,12 +51,13 @@ export function DelegationLines({ lines }: { lines: DelegationLine[] }) {
               {agent.name}에게 맡김
             </span>
             <span aria-hidden="true">·</span>
-            <span
-              data-testid="delegation-status"
+            <StateLabel
+              testId="delegation-status"
+              state={line.status}
               className="shrink-0 font-medium"
             >
               {delegationStatusLabel(line.status)}
-            </span>
+            </StateLabel>
           </li>
         );
       })}
@@ -83,9 +85,13 @@ export function MentionLine({ line }: { line: MentionDelegation }) {
       />
       <span className="min-w-0 truncate">나 → {agent.name}에게 맡김</span>
       <span aria-hidden="true">·</span>
-      <span data-testid="mention-status" className="shrink-0 font-medium">
+      <StateLabel
+        testId="mention-status"
+        state={line.status}
+        className="shrink-0 font-medium"
+      >
         {delegationStatusLabel(line.status)}
-      </span>
+      </StateLabel>
     </p>
   );
 }

@@ -10,7 +10,7 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemorySaveFit;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.util.Collection;
 import java.util.Comparator;
@@ -49,7 +49,7 @@ class MemorySaveTargets {
         CurrentUser user, MemoryAccess access, String documentKey, String title, String content, Collection<Long> replaces) {
         return lockedWithText(user, title, content, Set.of(MemoryStatus.ACCEPTED)).stream()
             .filter(memory -> MemoryTopics.comparable(memory.documentKey(), documentKey))
-            .filter(memory -> !(replaces.contains(memory.id()) && merges.replaceable(user, access, memory, null)))
+            .filter(memory -> !(replaces.contains(memory.id()) && merges.replaceable(user, access, memory, null, documentKey)))
             .min(Comparator.comparing((Memory memory) -> preference(fit(user, access, memory))).thenComparing(Memory::id));
     }
 

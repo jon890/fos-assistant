@@ -8,7 +8,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.browser.domain.BrowserNavigationException;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
@@ -33,7 +33,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,6 +68,8 @@ public class McpBrowserActPlan {
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
     static final String PAGE_WAITING = "page_waiting";
+    /** 접속하지 못한 것이 아니라 다른 이동이나 파일 받기 때문에 이번 이동이 취소됐다. */
+    static final String NAVIGATION_CANCELED = "navigation_canceled";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
     /** 조작하는 도중 사람이 카드로 브라우저를 넘겨받아 멈춘 상태 값이다. */
@@ -85,7 +87,7 @@ public class McpBrowserActPlan {
     public static final String PURCHASE_ORDERS_UNCHECKED = "purchase_orders_unchecked";
     private static final String NO_CARD = "handoff_card_unavailable";
     /** 화면을 다시 읽고 이어서 조작하라고 답하는 거절의 상태다. */
-    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "unknown_element", TAKEN_OVER,
+    private static final Set<String> REREAD = Set.of("page_changed", "purchase_page_changed", "purchase_recheck_unsure", "unknown_element", TAKEN_OVER,
         BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK);
     private static final List<String> DIALOG_FIELDS = List.of("open_dialog", "open_dialog_notice", "closed_alerts", "closed_alerts_notice");
     private static final Map<PageReadStatus, BrowserToolText> READ_FAILURES = Map.of(
@@ -141,7 +143,7 @@ public class McpBrowserActPlan {
 
 
     /** 정리 중인 결제 화면이 있을 때만 주소를 열기 전의 화면을 읽는다. 없거나 읽지 못하면 빈 값이다. */
-    Optional<CdpTarget> paymentTabBefore(McpCaller caller, BrowserTabControl tabs) {
+    Optional<BrowserWindow> paymentTabBefore(McpCaller caller, BrowserTabControl tabs) {
         PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
         if (grant == null || !grant.guarding(caller.originExecution())) {
             return Optional.empty();
@@ -155,7 +157,7 @@ public class McpBrowserActPlan {
 
 
     /** 비서가 그 탭에 주소를 열었다고 결제 뒤 정리에 알린다. {@code before} 는 열기 전의 화면이다. */
-    void paymentTabOpened(McpCaller caller, CdpTarget before, String requested, CdpTarget opened) {
+    void paymentTabOpened(McpCaller caller, BrowserWindow before, String requested, BrowserWindow opened) {
         PaymentPopupGrant grant = popupGrant == null ? null : popupGrant.getIfAvailable();
         if (grant != null) {
             grant.opened(caller.originExecution(), opened.id(), before != null && opened.id().equals(before.id()) ? before.url() : null, requested,
@@ -427,6 +429,12 @@ public class McpBrowserActPlan {
             case PAGE_WAITING -> {
                 // 주소의 잘못이 아니라 앞 화면이 응답을 기다리기 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return readFailure(PageReadStatus.PAGE_WAITING, failure.dialogs());
+            }
+            case NAVIGATION_CANCELED -> {
+                // 주소의 잘못이 아니다. 지금 화면을 읽고 다시 열 수 있게 그 주소를 막지 않는다
+                return McpToolService.waiting(withDialogs(
+                    Map.of("status", NAVIGATION_CANCELED, "message", resources.text(BrowserToolText.NAVIGATION_CANCELED_MESSAGE)), failure.dialogs()),
+                    ToolFailureText.alternative(NAVIGATION_CANCELED, resources.text(BrowserToolText.NAVIGATION_CANCELED_NEXT)));
             }
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());
@@ -897,7 +905,7 @@ public class McpBrowserActPlan {
      * @param repeated 탭 렌더러 종료가 연달아 났는가
      */
     Map<String, Object> cdpFailure(McpCaller caller, Throwable error, String done, boolean repeated) {
-        return CdpFailure.crashed(error) ? crashed(caller, done, false, repeated) : unavailable();
+        return ScreenFailure.crashed(error) ? crashed(caller, done, false, repeated) : unavailable();
     }
 
 

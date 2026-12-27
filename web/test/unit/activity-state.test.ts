@@ -370,17 +370,17 @@ test("formatSeconds 는 1초가 안 되면 null 이고 그 밖에는 초와 분�
   assert.equal(formatSeconds(72_000), "1분 12초");
 });
 
-test("끝 사건의 빈 detail 은 시작 사건의 검색어를 지우지 않는다", () => {
+test("끝 사건의 빈 덧붙임은 시작 사건의 검색어를 지우지 않는다", () => {
   let state = applyChatEvent(emptyActivity(0), {
     type: "tool",
     toolName: "web_search",
-    detail: "서울 날씨",
+    shownDetail: "서울 날씨",
     phase: "started",
   });
   state = applyChatEvent(state, {
     type: "tool",
     toolName: "web_search",
-    detail: "",
+    shownDetail: "",
     phase: "completed",
   });
   assert.equal(state.items[0]!.detail, "서울 날씨");
@@ -396,13 +396,13 @@ const SHOPPER = {
 function delegatedTool(
   phase: "started" | "completed",
   toolName: string,
-  detail: string | null,
+  shownDetail: string | null,
 ): ChatEvent {
   return {
     type: "delegation_activity",
     executionId: 91,
     toolName,
-    detail,
+    shownDetail,
     phase,
     durationMs: phase === "completed" ? 300 : null,
     failed: phase === "completed" ? false : null,

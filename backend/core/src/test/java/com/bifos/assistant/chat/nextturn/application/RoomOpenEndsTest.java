@@ -12,7 +12,7 @@ import com.bifos.assistant.chat.nextturn.application.port.RoomCards;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.chat.turn.application.dto.WaitingAsk;
 import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
-import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import com.bifos.assistant.usage.execution.infra.repository.ConversationSessionExecutions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;

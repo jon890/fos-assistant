@@ -1,8 +1,10 @@
 package com.bifos.assistant.browser.simpleauth.application;
 
+import com.bifos.assistant.browser.bankaccount.domain.AccountJson;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityCarrier;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityGender;
 import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -15,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -29,6 +32,32 @@ final class IdentityValues {
     private static final int LONG_BIRTH = 8;
     /** 연도 두 자리만 적은 생년월일의 길이다. */
     private static final int SHORT_BIRTH = 6;
+    private static final Set<String> FIELDS = Arrays.stream(IdentityKind.values()).map(IdentityKind::field).collect(Collectors.toUnmodifiableSet());
+
+
+    /**
+     * 프로필의 고치는 본문과 저장한 JSON 에서 칸을 바이트로 꺼낸다. 저장하는 칸만 받는다. 카드 본문은 받는 칸이 달라 {@link SimpleAuthValues#read} 가 읽는다.
+     *
+     * @throws ApiException 모르는 칸, 글이 아닌 값, 같은 칸 두 번, 상한을 넘는 값이면 {@code VALIDATION_FAILED}. 메시지에 본문 조각을 넣지 않는다
+     */
+    static SimpleAuthValues read(byte[] json) {
+        Map<String, byte[]> fields;
+        try {
+            fields = AccountJson.read(json, FIELDS);
+        } catch (IllegalArgumentException ex) {
+            throw invalid();
+        }
+        if (fields.values().stream().anyMatch(value -> value.length > SimpleAuthValues.MAX_VALUE_BYTES)) {
+            AccountJson.wipe(fields);
+            throw invalid();
+        }
+        return new SimpleAuthValues(fields);
+    }
+
+
+    private static ApiException invalid() {
+        return new ApiException(ErrorCode.VALIDATION_FAILED, "identity body is invalid");
+    }
 
 
     /** 카드로 받은 값에서 저장할 것만 고른 새 값이다. 주민등록번호 뒷자리와, 다른 사이트에 다시 쓸 수 없는 모양의 칸은 뺀다. */
@@ -51,7 +80,7 @@ final class IdentityValues {
         boolean longBirth = kept.get(IdentityKind.BIRTH.field()).map(value -> value.length == LONG_BIRTH).orElse(true);
         if (given.size() == 0 || kept.size() != given.size() || !longBirth) {
             kept.wipe();
-            throw new ApiException(ErrorCode.VALIDATION_FAILED, "identity body is invalid");
+            throw invalid();
         }
         return kept;
     }
@@ -96,7 +125,7 @@ final class IdentityValues {
             boolean keepOld = fresh.isEmpty() || newer.contains(kind.field()) || switch (kind) {
                 case BIRTH -> old.isPresent() && sameDay(old.get(), fresh.get());
                 case CARRIER -> !IdentityCarrier.complete(offered);
-                case NAME, GENDER_DIGIT, PHONE, APP -> false;
+                case NAME, GENDER, GENDER_DIGIT, PHONE, APP -> false;
             };
             (keepOld ? old : fresh).ifPresent(value -> kept.put(kind.field(), value.clone()));
         }
@@ -121,6 +150,7 @@ final class IdentityValues {
         return switch (kind) {
             case NAME, APP -> value.filter(IdentityValues::written).filter(found -> found.length <= SimpleAuthValues.MAX_VALUE_BYTES).map(byte[]::clone);
             case BIRTH -> digits(value, IdentityValues::birthday);
+            case GENDER -> value.flatMap(found -> IdentityGender.fromName(new String(found, StandardCharsets.UTF_8))).map(gender -> bytes(gender.name()));
             case GENDER_DIGIT -> digits(value, found -> found.length == 1);
             case PHONE -> digits(value, found -> (found.length == 10 || found.length == 11) && found[0] == '0' && found[1] == '1');
             case CARRIER -> value.flatMap(found -> IdentityCarrier.of(new String(found, StandardCharsets.UTF_8))).map(carrier -> bytes(carrier.name()));

@@ -20,7 +20,7 @@
 
 | 판단 | 누가 | 자리 |
 | --- | --- | --- |
-| 어느 영역에 남길지, 어느 문서를 고치거나 합칠지, 문서 모양과 나누기, 맡기기 전 무엇을 읽고 물을지 | 모델 | 기억 지시 절(`MemoryInstructions`)과 도구 설명 |
+| 어느 영역에 남길지, 어느 문서를 고치거나 합칠지, 문서 모양과 나누기, 맡기기 전 무엇을 읽고 물을지 | 모델 | 기억 지시 절(`InstructionCatalog.MEMORY`, 글은 DB)과 도구 설명 |
 | 실행이 받는 영역, 받지 않는 영역 거절, 비밀값 거절, 비슷한 주제 후보 돌려주기, 하루 상한, 사람이 되살린 문서 보관 막기 | Control Plane | `MemoryService`, `MemoryCaptureService`, `McpSimilarTopics`, `MemoryMerges`, `MemoryOrganizing` |
 | 돈이 나가는 동작의 승인 | 사람 | 지금 승인 흐름 그대로([돈이 나가는 일만 승인하는 규칙](../../connectors/connector-policy/README.md#돈이-나가는-일만-승인한다)) |
 
@@ -108,7 +108,7 @@ PR2 전의 코드는 한 실행이 영역 하나라는 가정을 여러 곳에 �
 
 ### 지시 글(PR1, PR2)
 
-기억 지시 절(`MemoryInstructions.SECTION`, `PERSONAL_KNOWLEDGE`)에 아래 뜻을 더한다. 절의 정확한 글은 구현 PR 이 정하고 품질 묶음 문항으로 확인한다.
+기억 지시 절(`InstructionCatalog.MEMORY`, `PERSONAL_KNOWLEDGE`)에 아래 뜻을 더한다. 절의 정확한 글은 구현 PR 이 정하고 품질 묶음 문항으로 확인한다.
 
 - 남길 때 받는 영역 가운데 주제에 맞는 영역을 `collection` 으로 고른다. 맞는 영역이 없거나 받지 않으면 가장 가까운 받는 영역, 그것도 없으면 기본 영역이다
 - 상태가 바뀌는 이슈는 이슈마다 문서 하나다. 새 소식은 새 문서가 아니라 그 문서를 고쳐 지금 상태를 바꾸고 날짜와 함께 경과를 더한다. 맨 위에 지금 상태, 다음 할 일과 확인할 것, 지킬 것, 최근 경과를 두는 것은 권장 예시다(스펙 DECISION5)

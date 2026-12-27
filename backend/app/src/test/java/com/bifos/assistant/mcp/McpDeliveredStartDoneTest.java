@@ -26,7 +26,7 @@ import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -519,7 +519,7 @@ class McpDeliveredStartDoneTest {
     private ChatMessage cardMessage(Long originExecutionId) {
         String text = "결제를 마쳤어요. 이어서 해 주세요";
         return messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), text, Instant.now()).withSentParts(new SentParts(List.of(
-            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId)))));
+            new SentParts.Part(1L, text.length(), Instant.now(), null, null, null, true, null, originExecutionId, null)))));
     }
 
 

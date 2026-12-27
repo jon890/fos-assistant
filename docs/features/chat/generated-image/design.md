@@ -104,7 +104,7 @@
 - 파일은 대화 결과물 폴더의 `generated/<제목>.<확장자>` 다
 - 제목은 글자와 숫자, 공백, `-`, `_`, `(`, `)`, `,` 만 남긴다. 주소에서 방화벽이 거절하는 `%` 와 `;`, 경로 글자, 제어 문자가 빠진다. 앞뒤의 공백과 점을 떼고 code point 60개로 자른다. 남는 것이 없으면 만든 날짜와 시각이다
 - 겹침은 그 대화의 그림 행(지워진 것 포함)에서 확장자를 뗀 이름으로 본다. 행이 없어도 그 경로에 파일이 이미 있으면 겹친 것으로 본다. 에이전트가 파일 도구로 써 둔 파일을 덮어쓰지 않는다. 같은 이름이 있으면 `<제목> 2`, `<제목> 3` 을 차례로 본다. 보관 기간 정리 뒤에도 경로를 다시 쓰지 않으므로 지워진 그림의 보관본을 경로로 찾을 수 있다. 이름 정하기부터 행 만들기까지 대화마다 한 번에 하나만 돈다
-- `chat_artifact` 에 행을 만든다. `message_id` 는 비워 두고 turn 이 끝날 때 채운다. 새 칸은 지시문 암호문 `generation_prompt`, 그 key 번호 `generation_prompt_key_id`, 되풀이 요청을 한 건으로 만드는 `generation_call_key`(session, `tool_call_id`, 그림 SHA-256 을 묶은 SHA-256, 유일) 셋이다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다
+- `chat_artifact` 에 행을 만든다. `message_id` 는 비워 두고 turn 이 끝날 때 채운다. 새 칸은 지시문 암호문 `generation_prompt`, 그 key 번호 `generation_prompt_key_id`, 되풀이 요청을 한 건으로 만드는 `generation_call_key`(session, `tool_call_id`, 그림 SHA-256 을 묶은 SHA-256, 유일) 셋이다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다
 - 지시문은 대화 주인의 데이터 key 로 암호화한다([ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)). 암호화를 쓸 수 없는 설치는 메시지 본문과 같이 평문으로 둔다
 - 그림 행인지는 `generation_call_key` 가 있는지로 가린다. HTML 이 부르는 사진은 지금처럼 행이 없다
 
@@ -364,7 +364,7 @@ Hermes v1.0.8 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목
 
 ### 도구
 
-`content_draft_image` 를 Control Plane MCP 에 더한다. 원고 도구와 같은 사전·사후 검사(`McpContentDraftTools.guarded`)와 오류 변환을 쓴다. 살펴보기 대화와 메시지 없는 자동 작업 대화에는 원고 도구처럼 쓸 수 없다.
+`content_draft_image` 를 Control Plane MCP 에 더한다. 원고 도구와 같은 사전·사후 검사(`ContentDraftCalls.guarded`)와 오류 변환을 쓴다. 살펴보기 대화와 메시지 없는 자동 작업 대화에는 원고 도구처럼 쓸 수 없다.
 
 | 인자 | 뜻 |
 | --- | --- |

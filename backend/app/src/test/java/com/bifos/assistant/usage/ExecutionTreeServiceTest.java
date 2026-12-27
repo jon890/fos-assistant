@@ -445,6 +445,8 @@ class ExecutionTreeServiceTest {
         assertThat(tree.root().events())
             .extracting(ExecutionEventView::detail)
             .containsExactly("python3 run.py", "제주 날씨", "숙소를 찾는다");
+        assertThat(tree.root().events()).extracting(ExecutionEventView::shownDetail).as("작업 과정 줄에는 관리자에게도 명령 원문을 보이지 않는다")
+            .containsExactly(null, "제주 날씨", null);
     }
 
 
