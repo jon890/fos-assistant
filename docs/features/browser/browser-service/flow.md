@@ -64,6 +64,7 @@ flowchart TD
 | `tab_in_use`, `page_changed`, `tab_crashed`, `secret_visible` | 409 | 있음 |
 | `too_large` | 413 | 있음 |
 | `page_unreachable`, `navigation_retryable` | 502 | 있음 |
+| `navigation_canceled` | 409 | 있음 |
 | `site_refused`, `site_refused_screen` | 403 | 있음 |
 
 ## Control Plane 쪽
