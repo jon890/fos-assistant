@@ -136,6 +136,8 @@ class AgentRunnerConnectorContextTest {
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), anyBoolean()))
+            .thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(completed.id()).thenReturn(3L);
         when(modelTiers.resolve(any(), any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
@@ -247,6 +249,19 @@ class AgentRunnerConnectorContextTest {
         assertThat(submitted().input()).isEqualTo(turnMemory + "\n\n[맡은 작업]\n일");
         assertThat(submitted().instructions()).contains(MEMORY).doesNotContain("화요일은 바쁘다");
         assertThat(recordedSnapshot().contextChars()).isGreaterThanOrEqualTo(MEMORY.length() + turnMemory.length());
+    }
+
+
+    @Test
+    @DisplayName("브리핑이 맡긴 자식은 공용 playbook 의 사이트 목록을 받지 않고, 다른 살펴보기가 맡긴 자식은 받는다")
+    void leavesPlaybookListOutOfBriefingChild() {
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)), Optional.of(check(CheckTrigger.BRIEFING)));
+
+        runTreeChild();
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), eq(true));
+        runTreeChild();
+
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), eq(false));
     }
 
 
@@ -576,6 +591,18 @@ class AgentRunnerConnectorContextTest {
             CostMode.API,
             CredentialScope.DEDICATED,
             1L);
+    }
+
+
+    private void runTreeChild() {
+        runner.run(user, Conversation.startedBy(user.id(), "대화", 2L, Instant.now()), agent(), RunInput.of("일"), 10L, 10L, RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            null,
+            null);
     }
 
 
