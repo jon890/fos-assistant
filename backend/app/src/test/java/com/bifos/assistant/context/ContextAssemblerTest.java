@@ -1,6 +1,5 @@
 package com.bifos.assistant.context;
 
-import org.junit.jupiter.api.AfterEach;
 import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.MemorySummaryRows;
 import com.bifos.assistant.memory.application.dto.MemoryContextBudget;
@@ -118,12 +117,6 @@ class ContextAssemblerTest {
                 AgentVisibility.GROUP,
                 null)))
             .id();
-    }
-
-
-    @AfterEach
-    void clearBudget() {
-        MemorySummaryRows.clearBudget(jdbc, ADMIN.groupId());
     }
 
 

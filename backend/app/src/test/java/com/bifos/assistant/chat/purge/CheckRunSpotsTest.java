@@ -24,7 +24,6 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,16 +75,6 @@ class CheckRunSpotsTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             user.id()));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM connector_action WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", user.id());
-        agents.deleteById(agent.id());
-        users.deleteById(user.id());
     }
 
 

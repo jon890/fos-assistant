@@ -51,7 +51,6 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,9 +135,7 @@ class McpTaskToolsTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
-        clean();
         dad = users.save(AppUser.of("task-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.MEMBER));
         // 작업은 요청자의 기본 비서로 돈다(스펙 assistant-hub REQ7). 아빠의 기본 비서를 둔다.
         String dadCode = "task-dad-" + UUID.randomUUID().toString().substring(0, 8);
@@ -164,12 +161,6 @@ class McpTaskToolsTest {
             .status(ExecutionStatus.RUNNING)
             .startedAt(Instant.parse("2026-11-20T00:00:00Z"))
             .build());
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        clean();
     }
 
 
@@ -737,13 +728,6 @@ class McpTaskToolsTest {
         ((ObjectNode)request.path("params").path("arguments")).set("_fos_ctx",
             McpCallSigner.context(token, tool, root, session, "call_" + UUID.randomUUID()));
         return request.toString();
-    }
-
-
-    private void clean() {
-        actions.deleteAll();
-        runs.deleteAll();
-        tasks.deleteAll();
     }
 
 

@@ -486,9 +486,6 @@ class BriefingRunTest extends EventWatchTestSupport {
 
         assertThat(finished.status()).isEqualTo(TaskRunStatus.SUCCEEDED);
         assertThat(stub().received().getLast().input()).doesNotContain("other-notes", "브리핑에서 보지 않는 서비스");
-        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
-            + " (SELECT id FROM connector_connection WHERE user_id = ?)", other.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", other.id());
     }
 
 

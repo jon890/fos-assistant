@@ -169,14 +169,10 @@ class McpAskToolTest {
                 Thread.currentThread().interrupt();
             }
         });
-        jdbc.update("DELETE FROM delegated_subtask");
-        jdbc.update("DELETE FROM hermes_session_binding");
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, TARGET_PROFILE));
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
         tokenRepository.deleteAll();
         users.deleteAll();
         user = users.save(AppUser.of("ask-a@example.com", "가", 1L, UserRole.MEMBER));
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
         sharedToken = tokens.issue(SHARED, "shared").rawToken();
         targetToken = tokens.issue(TARGET_PROFILE, "target").rawToken();
         agents.save(Agent.of(TARGET_CODE, "가계부 담당", TARGET_PROFILE, "http://agent-runtime.test/p/" + TARGET_CODE,

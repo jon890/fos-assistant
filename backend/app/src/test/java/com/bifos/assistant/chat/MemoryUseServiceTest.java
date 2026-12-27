@@ -25,10 +25,8 @@ import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,8 +71,6 @@ class MemoryUseServiceTest {
     private CurrentUser dad;
     private CurrentUser kid;
     private Conversation conversation;
-    private final List<Long> createdMemoryIds = new ArrayList<>();
-    private final List<Long> conversationIds = new ArrayList<>();
 
 
     @BeforeEach
@@ -83,24 +79,6 @@ class MemoryUseServiceTest {
         dad = new CurrentUser(suffix, "dad-" + suffix + "@example.com", "아빠", 1L, UserRole.ADMIN);
         kid = new CurrentUser(suffix + 1, "kid-" + suffix + "@example.com", "아이", 1L, UserRole.MEMBER);
         conversation = newConversation(dad);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        for (Long conversationId : conversationIds) {
-            jdbc.update(
-                "DELETE FROM execution_context_source WHERE execution_id IN"
-                    + " (SELECT id FROM agent_execution WHERE conversation_id = ?)",
-                conversationId);
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversationId);
-            jdbc.update("DELETE FROM agent_execution WHERE conversation_id = ?", conversationId);
-            jdbc.update("DELETE FROM conversation WHERE id = ?", conversationId);
-        }
-        for (Long memoryId : createdMemoryIds) {
-            jdbc.update("DELETE FROM memory_revision WHERE memory_id = ?", memoryId);
-        }
-        memories.deleteAllById(createdMemoryIds);
     }
 
 
@@ -316,7 +294,6 @@ class MemoryUseServiceTest {
 
     private Conversation newConversation(CurrentUser owner) {
         Conversation saved = conversations.save(Conversation.startedBy(owner.id(), "참고한 기억 검사", null, Instant.now()));
-        conversationIds.add(saved.id());
         return saved;
     }
 
@@ -344,7 +321,6 @@ class MemoryUseServiceTest {
         String content,
         MemoryRetrieval retrieval) {
         Memory saved = memoryService.create(owner, scope, title, content, collection, retrieval);
-        createdMemoryIds.add(saved.id());
         return saved;
     }
 

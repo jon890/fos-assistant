@@ -805,7 +805,6 @@ class EvalCleanerTest {
         assertThat(tasks.findById(stepTask).orElseThrow().archived()).isTrue();
         assertThat(tasks.findById(deployTask).orElseThrow().archived()).as("배포 뒤 확인의 작업").isFalse();
         assertThat(runs.findById(runId).orElseThrow().scenarioResult().cleaned()).isTrue();
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", evaluation.id());
     }
 
 

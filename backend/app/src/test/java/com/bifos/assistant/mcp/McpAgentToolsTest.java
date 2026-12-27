@@ -180,7 +180,6 @@ class McpAgentToolsTest {
     @BeforeEach
     void setUp() {
         stub().reset();
-        McpCallSigner.clearRuns(jdbc, PROFILES);
         CODES.forEach(code -> agents.findByCode(code).ifPresent(agents::delete));
         tokenRepository.deleteAll();
         users.deleteAll();

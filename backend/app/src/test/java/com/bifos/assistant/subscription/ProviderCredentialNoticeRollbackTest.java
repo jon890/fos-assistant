@@ -15,7 +15,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -59,13 +58,6 @@ class ProviderCredentialNoticeRollbackTest {
     void setUp() {
         userId = users.save(AppUser.of("rollback-" + UUID.randomUUID() + "@example.com", "구독", 1L, UserRole.MEMBER)).id();
         store.put(userId, ProviderCredential.saved(PROVIDER, 1L, "sealed", "sk-a", SAVED_AT, REVISION));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", userId);
-        users.deleteById(userId);
     }
 
 

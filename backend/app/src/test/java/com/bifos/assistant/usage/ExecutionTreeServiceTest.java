@@ -106,18 +106,6 @@ class ExecutionTreeServiceTest {
     void tearDown() {
         serviceLogger().detachAppender(logs);
         logs.stop();
-        deleteOwnRows();
-    }
-
-
-    /** 데이터베이스를 함께 쓰는 다른 테스트의 줄은 건드리지 않고 이 테스트가 만든 줄만 지운다. */
-    private void deleteOwnRows() {
-        jdbc.update(
-            "delete from execution_event where execution_id in (select id from agent_execution where user_id in (?, ?))",
-            OWNER_ID, STRANGER_ID);
-        jdbc.update("delete from agent_execution where user_id in (?, ?)", OWNER_ID, STRANGER_ID);
-        List.of("tree-dad", "tree-career", "tree-gone")
-            .forEach(code -> agents.findByCode(code).ifPresent(agents::delete));
     }
 
 
