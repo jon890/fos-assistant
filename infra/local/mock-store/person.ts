@@ -128,7 +128,9 @@ export function pick(
     };
   });
   const [best] = picks.toSorted((a, b) => b.found - a.found);
-  if (!best) throw new Error("카드에서 부탁한 옵션을 고를 수 없다");
+  // 옵션 하나라도 카드에서 확인하지 못하면 다른 것을 사게 된다
+  if (!best || best.found < wanted.options.length)
+    throw new Error("카드에서 부탁한 옵션을 고를 수 없다");
   return { candidateId: best.candidateId, optionIds: best.optionIds };
 }
 

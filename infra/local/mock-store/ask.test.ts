@@ -295,6 +295,9 @@ test("부탁한 옵션이 품절이거나 추가 금액을 모르거나 카드�
       ...one,
       label: one.label === "라벤더" ? "장미" : one.label,
     })),
+    // 고를 것이 하나뿐이어도 부탁한 것이 아니면 고르지 않는다
+    options.filter(({ label }) => label !== "라벤더"),
+    [{ ...options[0]!, group: "구성", label: "무향 / 캡형" }],
   ])
     assert.throws(
       () => pick([candidate({ options: changed })], WANTED),

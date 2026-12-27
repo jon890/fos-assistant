@@ -2,7 +2,7 @@
 // 이 슬롯의 DB 만 고친다. 앞 실행이 되돌리지 못했으면 이력에서 원문을 찾아 이어 쓴다.
 import type { Mall } from "./data.ts";
 import { HOSTS, type HostRole } from "./screens.ts";
-import type { Product } from "./product.ts";
+import { read, type Product } from "./product.ts";
 
 /** 실제 사이트의 호스트마다 그 화면을 대신하는 가게의 호스트다. 실제 도메인은 가게의 자료에 두지 않는다. */
 const STANDS_FOR: Record<string, HostRole> = {
@@ -77,7 +77,7 @@ export class Knowledge {
       for (const path of PATHS) {
         const route = `/admin/task-knowledge/playbooks/${site}`;
         const query = `?path=${encodeURIComponent(path)}`;
-        const now = await this.read(route + query);
+        const now = await read<Playbook>(this.admin, route + query);
         const left = OWN.some((host) => now.content.includes(host));
         const original = left
           ? now.revisions
@@ -88,6 +88,11 @@ export class Knowledge {
         if (!original)
           throw new Error(`${name} 의 원문을 이력에서 찾지 못했다`);
         const text = toStore(original.content);
+        // 앞 실행이 바꾼 글을 누가 고쳤다. 이어 쓰면 고친 내용이 사라진다
+        if (left && now.content !== text)
+          throw new Error(
+            `${name} 에 모의 가게의 주소가 남았는데 앞 실행이 바꾼 글과 다르다. 관리자 화면에서 실제 주소로 고친 뒤 다시 돌린다`,
+          );
         if (text === original.content) continue;
         this.swapped.push({
           ...{ route: route + query, name, text },
@@ -106,11 +111,13 @@ export class Knowledge {
     const kept: string[] = [];
     for (const { route, name, original, text } of this.swapped)
       try {
-        const now = await this.read(route);
+        const now = await read<Playbook>(this.admin, route);
         // 저장되지 않아 원문 그대로다
         if (now.revision === original) continue;
         if (now.content !== text)
-          throw new Error(`${name}: 도는 동안 누가 고쳐 덮지 않았다`);
+          throw new Error(
+            `${name}: 도는 동안 누가 고쳐 덮지 않았다. 관리자 화면에서 실제 주소로 고친다`,
+          );
         await this.send("POST", route.replace("?", "/restore?"), name, {
           expectedRevision: now.revision,
           restoreRevision: original,
@@ -120,14 +127,8 @@ export class Knowledge {
       }
     if (kept.length > 0)
       throw new Error(
-        `${kept.join(", ")}. 이 슬롯의 비서는 모의 가게의 주소를 읽는다. 같은 명령을 다시 돌리면 되돌린다`,
+        `${kept.join(", ")}. 이 슬롯의 비서는 모의 가게의 주소를 읽는다. 누가 고치지 않은 것은 같은 명령을 다시 돌리면 되돌린다`,
       );
-  }
-
-  private async read(route: string): Promise<Playbook> {
-    const { ok, status, body } = await this.admin("GET", route);
-    if (!ok) throw new Error(`${route} 를 읽지 못했다: HTTP ${status}`);
-    return body as Playbook;
   }
 
   private async send(

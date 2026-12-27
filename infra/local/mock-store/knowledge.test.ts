@@ -100,6 +100,25 @@ test("앞 실행이 되돌리지 못한 것은 이력의 원문으로 되돌린�
   assert.equal(text(MAIN), original(MAIN));
 });
 
+test("앞 실행이 바꾼 글을 사람이 고쳤으면 덮지 않고 알린다. 실제 주소로 고치면 그 글로 돈다", async () => {
+  const { admin, files, text } = library();
+  await new Knowledge(admin, MALLS).swap();
+  const edited = `${text(MAIN)}\n사람이 더한 요령`;
+  files.get(MAIN)!.push({ revision: 9, content: edited });
+  await assert.rejects(
+    new Knowledge(admin, MALLS).swap(),
+    /PLAYBOOK\.md 에 모의 가게의 주소가 남았는데/,
+  );
+  assert.equal(text(MAIN), edited);
+
+  const fixed = `${original(MAIN)}\n사람이 더한 요령`;
+  files.get(MAIN)!.push({ revision: 10, content: fixed });
+  const next = new Knowledge(admin, MALLS);
+  await next.swap();
+  await next.restore();
+  assert.equal(text(MAIN), fixed);
+});
+
 test("바꾸다가 실패해도 이미 바꾼 파일을 되돌린다", async () => {
   const { admin, text } = library((_method, path) => path === FLOW);
   const knowledge = new Knowledge(admin, MALLS);
