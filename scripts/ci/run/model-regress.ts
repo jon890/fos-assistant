@@ -98,6 +98,7 @@ const FAKE_CONNECTORS = new Set([
   "valuation-ontology",
   "gasang-securities",
   "gasang-ledger",
+  "gasang-github",
 ]);
 const RESERVED_HOST =
   /^(?:(?:.+\.)?example\.(?:com|net|org)|(?:.+\.)?(?:example|test|invalid|localhost))$/i;

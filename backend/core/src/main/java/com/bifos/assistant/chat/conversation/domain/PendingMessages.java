@@ -50,13 +50,13 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
     /**
      * 이번에 보낼 글 묶음이다(mid-turn-message 설계 「대기 글의 판단 상태」 의 「이번에 보낼 글 묶음」). 쓸 계정으로 더 좁히는 것은 {@link #forOneAccount} 다. 멈추지 않은 줄은 줄 전체, 멈춘 줄은 먼저 보낼
-     * 글({@link PendingJudgment#SEND_FIRST}, {@link Followed#sendFirst})만이다. 멈춘 다른 글은 사람이 「보내기」 나 「취소」 를 고를 때까지 남는다.
+     * 글({@link PendingJudgment#SEND_FIRST})만이다. 멈춘 다른 글은 사람이 「보내기」 나 「취소」 를 고를 때까지 남는다.
      */
     public List<PendingMessage> nextBatch() {
         if (!held) {
             return items;
         }
-        return items.stream().filter(item -> item.judgment() == PendingJudgment.SEND_FIRST || item.followed().sendFirst()).toList();
+        return items.stream().filter(item -> item.judgment() == PendingJudgment.SEND_FIRST).toList();
     }
 
 
@@ -108,14 +108,14 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    /** 상한을 세는 글의 수다. 말풍선이 이미 있는 글(ADR-20261116 / run-steer)과 서버가 넣은 글은 세지 않는다. */
+    /** 상한을 세는 글의 수다. 말풍선이 이미 있는 글(ADR-20261116 / run-steer)은 세지 않는다. */
     public int countable() {
         return (int)counted().count();
     }
 
 
     private Stream<PendingMessage> counted() {
-        return items.stream().filter(item -> !item.carried() && !item.followed().serverAdded());
+        return items.stream().filter(item -> !item.carried());
     }
 
 
@@ -170,7 +170,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
             .filter(item -> !item.carried())
             .map(item -> new SentParts.Part(
                 item.id(), item.content().length(), item.createdAt(), item.replyMessageId(), item.resume(), lineOf(item.judgment()),
-                item.source().card(), item.source().button(), item.originExecutionId()))
+                item.source().card(), item.source().button(), item.originExecutionId(), item.askMessageId()))
             .toList();
         if (parts.isEmpty()) {
             return null;
@@ -219,7 +219,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     /**
-     * 새 사용자 메시지가 될 글을 이은 것에 {@code added} 를 더 이었을 때의 길이다. 말풍선이 이미 있는 글과 서버가 넣은 글은 세지 않는다.
+     * 새 사용자 메시지가 될 글을 이은 것에 {@code added} 를 더 이었을 때의 길이다. 말풍선이 이미 있는 글은 세지 않는다.
      *
      * <p>{@code added} 가 null 이면 지금 글만 센다. 셀 글이 없으면 사이에 넣을 것이 없어 {@code added} 의 길이만 센다.
      */
@@ -270,7 +270,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    /** 위와 같고, 이미 시작한 일을 잇는 글인지와 서버가 넣은 글인지를 함께 둔다. */
+    /** 위와 같고, 이미 시작한 일을 잇는 글인지를 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
         TextSource source, Long originExecutionId, boolean evaluation, Followed followed) {
         List<PendingMessage> next = new ArrayList<>(items);
@@ -362,13 +362,6 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
     public PendingMessages withHeld(boolean value) {
         return new PendingMessages(value, items);
-    }
-
-
-    /** {@code ids} 의 글에서 멈춘 줄에서도 먼저 보낸다는 표시를 지운다. 다른 멈춘 글처럼 「보내기」 를 기다린다. */
-    public PendingMessages withoutSendFirst(Collection<Long> ids) {
-        return new PendingMessages(held,
-            items.stream().map(item -> ids.contains(item.id()) ? item.withFollowed(item.followed().waiting()) : item).toList());
     }
 
 

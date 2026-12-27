@@ -152,7 +152,6 @@ class TaskCatalogResumeOutcomeTest {
 
     @BeforeEach
     void setUp() {
-        PendingQueueFixtures.clearAll(jdbc);
         ((StubHermesRunsClient)hermes).reset();
         ((StubHermesRunsClient)hermes).willReturn(HermesRunResult.of("run", "session", "completed", "답", "model", "provider",
             TokenUsage.empty()));
@@ -169,12 +168,6 @@ class TaskCatalogResumeOutcomeTest {
     void tearDown() {
         ((StubHermesRunsClient)hermes).releaseSubmits();
         awaitIdle();
-        PendingQueueFixtures.clearAll(jdbc);
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM proactive_check WHERE user_id = ?", owner.id());
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE user_id = ?)", owner.id());
-        fixture.cleanup();
     }
 
 

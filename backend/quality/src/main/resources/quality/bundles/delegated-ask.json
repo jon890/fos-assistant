@@ -1,5 +1,6 @@
 {
   "id": "delegated-ask",
+  "rev": 2,
   "title": "맡은 에이전트의 질문 카드",
   "timeoutMinutes": 15,
   "pass": {

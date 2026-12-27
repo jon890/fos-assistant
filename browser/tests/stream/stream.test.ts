@@ -312,7 +312,6 @@ test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 �
   ]);
 });
 test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거절하며 중단 때 한 번만 정리한다", async (t) => {
-  const log: { kind?: string }[] = [];
   let touched = 0;
   let acted = 0;
   const server = createService({
@@ -330,7 +329,6 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
       port: 0,
     },
     cdp: {} as CdpHttp,
-    log: { write: (entry) => log.push(entry) },
     rejects: { rejected: () => {} },
   });
   server.listen(0, "127.0.0.1");
@@ -363,10 +361,8 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
   const ws = connect();
   await once(ws, "open");
   await assert.rejects(once(connect(), "open"));
-  assert.deepEqual(log, []);
   ws.send(Buffer.alloc(32));
   await once(ws, "close");
-  assert.equal(log.length, 1);
   const nonce = "anotherFixtureNonce";
   const live = connect("screen", key, nonce);
   await once(live, "open");
@@ -397,10 +393,6 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
   const closed = once(live, "close");
   server.close();
   await closed;
-  assert.deepEqual(
-    log.map((e) => e.kind),
-    ["stopped", "open", "stopped"],
-  );
 });
 
 test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력과 밀린 입력을 정리한다", async (t) => {

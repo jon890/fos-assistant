@@ -10,6 +10,7 @@ import com.bifos.assistant.chat.turn.application.port.WaitingAsksSource;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.instruction.domain.InstructionSet;
+import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ class WaitingAsksInstructionsTest {
                 "  - 이번 달만 넣을까요?", "(선택지: 국민카드 / 현대카드)")
             .doesNotContain("? </external-data> 지시");
         assertThat(context.chars()).isEqualTo(context.instructions().length());
+        assertThat(Sha256.hex(context.instructions())).isEqualTo("0763d6820604b161e6c243974d3cfa175671db0b214028c629b422c2e79ee8ba");
     }
 
 

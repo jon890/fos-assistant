@@ -96,14 +96,20 @@ class OpenWorksInput {
 
 
     /** Hermes 가 알림이 든 입력을 받았다. 도는 답을 막지 않게 오류는 로그만 남긴다. */
-    void told(Optional<WaitingNotice> notice) {
-        quietly(notice, WaitingConnectionsSource::told);
+    void told(Optional<WaitingNotice> notice, Long executionId) {
+        quietly(notice, (source, waiting) -> source.told(waiting, executionId));
     }
 
 
     /** 알림을 받은 답이 실패했다. 원래 실패를 가리지 않게 오류는 로그만 남긴다. */
     void failedAfterTold(Optional<WaitingNotice> notice) {
         quietly(notice, WaitingConnectionsSource::failedAfterTold);
+    }
+
+
+    /** 알림을 받은 답이 끝났다. 저장한 답을 실패로 만들지 않게 오류는 로그만 남긴다. */
+    void finished(Optional<WaitingNotice> notice, Long executionId, boolean answered) {
+        quietly(notice, (source, waiting) -> source.finished(executionId, answered));
     }
 
 

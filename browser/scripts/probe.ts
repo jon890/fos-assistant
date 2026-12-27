@@ -1,7 +1,7 @@
 // 브라우저 이미지를 합성 망과 빈 프로필로 띄워 CDP 와 화면, 접속 제한, 자원 사용량, 브라우저 서비스를 확인하고 모두 지운다.
 //
 // 컨테이너를 세 번 띄운다. 열쇠 파일 없이 한 번(지금 검사와 앞 Control Plane 의 쓰임), 합성 열쇠 파일을 두고 한 번
-// (서명, 열쇠 파일 지우기, 서비스만 다시 띄우기, 기록, 프로세스 수와 서비스 메모리), 같은 프로필로 다시 한 번(앞 기록이 남는지)이다.
+// (서명, 열쇠 파일 지우기, 서비스만 다시 띄우기, 프로세스 수와 서비스 메모리), 같은 프로필로 다시 한 번(다시 켠 직후의 첫 호출)이다.
 //
 // CI 의 이미지 검사와 사람이 하는 로컬 측정이 함께 쓴다. 우리 환경의 값은 받지 않는다.
 // 이미지는 --backend-address, --cdp-port, --profile-dir 을 빌드 인자로 넣어 만든 것이어야 한다.
@@ -16,7 +16,6 @@
 // 출력은 JSON 줄이다. 확인이 실패하면 종료 코드 1 이다. 열어 본 화면의 글자는 내지 않고 제목과 상태 코드만 낸다.
 
 import { parseArgs } from "node:util";
-import { checkActionLog, checkLogKept } from "./probe-action-log.ts";
 import {
   checkAuth,
   checkAuthAfterRestart,
@@ -24,7 +23,7 @@ import {
 } from "./probe-auth.ts";
 import { checkChromium } from "./probe-chromium.ts";
 import { checkExposure } from "./probe-exposure.ts";
-import { cgroup } from "./probe-inside.ts";
+import { cgroup, inside } from "./probe-inside.ts";
 import {
   checkRendererLimit,
   checkSiteTabs,
@@ -45,7 +44,6 @@ import { startSite } from "./probe-site.ts";
 import { withStage } from "./probe-stage.ts";
 import type { Stage, StageOptions } from "./probe-stage.ts";
 
-export { logLineProblems } from "./probe-action-log.ts";
 export { leaksKey } from "./probe-auth.ts";
 export { HEAP_GROWTH_MB, heapProblems } from "./probe-load.ts";
 export { inSubnet } from "./probe-network.ts";
@@ -135,11 +133,11 @@ function probeWithoutKey(stage: Stage, options: ProbeOptions): string[] {
   return problems;
 }
 
-/** 열쇠 파일을 두고 띄운다(REQ9, REQ10, REQ11, REQ15). lines 는 이 컨테이너가 남긴 동작 기록이다. */
+/** 열쇠 파일을 두고 띄운다(REQ9, REQ10, REQ15). */
 function probeWithKey(
   stage: Stage,
   { rendererLimit, settle, pidsLimit }: ProbeOptions,
-): { problems: string[]; lines: string[] } {
+): string[] {
   const count = rendererLimit ?? 8;
   startSite(stage, count);
   const key = stage.writeKey();
@@ -151,28 +149,22 @@ function probeWithKey(
   problems.push(...checkSiteTabs(browser, { count, settle, pidsLimit }));
   checkSelection(browser);
   problems.push(...checkHealth(browser));
-  const reading = checkReading(browser, key);
-  problems.push(...reading.problems);
+  problems.push(...checkReading(browser, key));
   checkBackendCalls(browser, key);
   checkActing(browser, key);
-  const restart = checkServiceRestart(browser, key, start.heapStart);
-  problems.push(...restart.problems);
-  const log = checkActionLog(browser, {
-    imagePrefix: reading.imagePrefix,
-    handoffDialogSessions: restart.handoffDialogSessions,
-  });
-  problems.push(...log.problems);
+  problems.push(...checkServiceRestart(browser, key, start.heapStart));
+  if (inside(browser, "stream_leak"))
+    problems.push("서비스 출력에 입력이나 확인 창 본문이 남았다");
   stage.stopBrowser(browser);
-  return { problems, lines: log.lines };
+  return problems;
 }
 
-/** 같은 프로필로 다시 띄워도 앞 기록이 남는다(REQ11). */
-function probeSameProfile(stage: Stage, lines: string[]): string[] {
+/** 같은 프로필로 다시 띄운 직후의 첫 호출부터 성공한다. */
+function probeSameProfile(stage: Stage): string[] {
   const key = stage.writeKey();
   const browser = stage.startBrowser(" after restart");
   const problems = checkAuthAfterRestart(browser, key);
   checkFirstCalls(browser, key);
-  problems.push(...checkLogKept(browser, lines));
   return problems;
 }
 
@@ -184,11 +176,7 @@ function main(): number {
   }
   return withStage(options, (stage) => {
     const problems = probeWithoutKey(stage, options);
-    const withKey = probeWithKey(stage, options);
-    problems.push(
-      ...withKey.problems,
-      ...probeSameProfile(stage, withKey.lines),
-    );
+    problems.push(...probeWithKey(stage, options), ...probeSameProfile(stage));
     if (problems.length) {
       emit({ problems });
       return 1;

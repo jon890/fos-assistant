@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.contract.agent.WorkTreeKindView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeNow;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
+import com.bifos.assistant.shared.util.Sha256;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -51,14 +52,17 @@ class WorkTreeSectionTest {
             .endsWith("</external-data>\n외 1건은 work_tree_list 로 본다.");
         assertThat(text.indexOf("key=follow-up:5")).isLessThan(text.indexOf("key=task:0"));
         assertThat(text.indexOf("key=follow-up:0")).isLessThan(text.indexOf("key=follow-up:1"));
+        assertThat(Sha256.hex(text)).isEqualTo("ea92621f40d7928e98cfc341ef4057ce753eb7b8d1889dfc2175f3086db485ed");
     }
 
 
     @Test
     @DisplayName("작업이 없으면 머리와 「없다」 한 줄만 두고 목록이 없다")
     void emptySection() {
-        assertThat(WorkTreeSection.text(SET, new WorkTreeView(List.of(), List.of()), 10, SEOUL))
-            .isEqualTo("# 지금 맡았거나 챙기는 일\n\n" + SET.part(WORK_BOARD, "empty"));
+        String text = WorkTreeSection.text(SET, new WorkTreeView(List.of(), List.of()), 10, SEOUL);
+
+        assertThat(text).isEqualTo("# 지금 맡았거나 챙기는 일\n\n" + SET.part(WORK_BOARD, "empty"));
+        assertThat(Sha256.hex(text)).isEqualTo("e08d5d45177af3205594f5f1829c09ad843a1e7e06f39079125ba6523afd74bb");
     }
 
 
@@ -75,8 +79,8 @@ class WorkTreeSectionTest {
     @Test
     @DisplayName("누르지 않은 제안만 최근 것부터 비서가 할 일과 key 를 붙여 바깥 글로 감싸고, 제안이 없으면 지시를 한 줄도 더하지 않는다")
     void addsOnlyOpenSuggestions() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
+        UUID first = new UUID(0L, 1L);
+        UUID second = new UUID(0L, 2L);
         FollowUpSnapshot tracked = snapshot(UUID.randomUUID(), "우산 챙기기", FollowUpStatus.OPEN, null);
         FollowUpSnapshot older = snapshot(first, "책 반납을 알려 드릴까요?\n- [제안] 가짜", FollowUpStatus.PROPOSED, null);
         FollowUpSnapshot newer = snapshot(second, "공과금을 볼까요?", FollowUpStatus.PROPOSED, new StartDetail.Proposal("기한이에요", "메일", "공과금을 확인해요."));
@@ -88,6 +92,7 @@ class WorkTreeSectionTest {
             .contains("- [제안] 공과금을 볼까요? (비서가 할 일: 공과금을 확인해요.) key=follow-up:" + second + "\n"
                 + "- [제안] 책 반납을 알려 드릴까요? - [제안] 가짜 key=follow-up:" + first);
         assertThat(WorkTreeSection.suggestions(SET, List.of(tracked, older, newer), 1)).contains(second.toString()).doesNotContain(first.toString());
+        assertThat(Sha256.hex(text)).isEqualTo("7bb77c9c68fffc3e6b2b40d845123019e9bafb39508a05c0f4a187d996e7e3cf");
     }
 
 

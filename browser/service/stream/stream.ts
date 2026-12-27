@@ -127,18 +127,9 @@ export function installStream(
     let ended = false;
     /** 아직 화면에 다 들어가지 않은 사람의 조작이다. */
     const hands = new Set<number>();
-    const start = performance.now();
-    let timer = setTimeout(() => finish("timeout", true), deadline);
-    const record = (kind: string, failed = false) =>
-      options.log.write({
-        op: "screen.stream",
-        caller: "screen",
-        ms: Math.round(performance.now() - start),
-        result: failed ? "failed" : "ok",
-        kind,
-      });
+    let timer = setTimeout(() => finish("timeout"), deadline);
     function abort() {
-      finish("stopped", true, false);
+      finish("stopped", false);
       ws.terminate();
     }
     const output = new ScreenOutput((event, next) => {
@@ -152,13 +143,12 @@ export function installStream(
         abort();
       }
     }, abort);
-    function finish(reason: CloseReason, failed = false, notify = true) {
+    function finish(reason: CloseReason, notify = true) {
       if (ended) return;
       ended = true;
       clearTimeout(timer);
       session?.close();
       if (active === finish) active = undefined;
-      record(reason, failed);
       if (notify && session) {
         timer = setTimeout(() => ws.terminate(), 1000);
         output.push({ type: "closed", reason });
@@ -167,7 +157,7 @@ export function installStream(
     ws.on("error", abort);
     ws.once("close", () => {
       clearTimeout(timer);
-      finish("stopped", true, false);
+      finish("stopped", false);
     });
     ws.on("message", (bytes, binary) => {
       if (ended) return;
@@ -180,7 +170,6 @@ export function installStream(
           active?.("replaced");
           active = finish;
           timer = setTimeout(() => finish("timeout"), message.deadlineMs);
-          record("open");
           const { windows, port } = options.stream!;
           session = new ScreenSession(
             port,
@@ -191,7 +180,11 @@ export function installStream(
                 options.login?.acted();
               if (!ended) output.push(event);
             },
-            () => finish("stopped", true),
+            () => {
+              // Control Plane 에는 사람이 닫은 것과 같은 stopped 로 간다. 실패였다는 것은 여기서만 안다
+              console.error("browser screen stream failed");
+              finish("stopped");
+            },
           );
           output.accept(message.framePull);
         } else if (!session) return abort();

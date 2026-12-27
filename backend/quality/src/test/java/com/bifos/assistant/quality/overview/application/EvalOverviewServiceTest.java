@@ -19,15 +19,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.quality.application.EvalBundles;
-import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseCounts;
 import com.bifos.assistant.quality.overview.application.dto.EvalCauseRow;
 import com.bifos.assistant.quality.overview.application.dto.EvalOverview;
@@ -39,6 +37,7 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,7 +46,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class EvalOverviewServiceTest {
 
-    private final QualityRunRepository rows = mock(QualityRunRepository.class);
+    private final EvalRunStore rows = mock(EvalRunStore.class);
     private final EvalBundles bundles = mock(EvalBundles.class);
     private final EvalOverviewService service = new EvalOverviewService(rows, bundles, Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -252,10 +251,10 @@ class EvalOverviewServiceTest {
     @Test
     @DisplayName("묶음마다 제목과 합계를 주고, 도는 중인 평가는 지금 문항과 차례, 끝낸 문항 수를 준다")
     void showsBundlesAndRunning() {
-        when(bundles.find("demo")).thenReturn(Optional.of(new EvalBundle("demo", "보기 묶음", null, null, List.of())));
+        when(bundles.titles()).thenReturn(Map.of("demo", "보기 묶음"));
         QualityRun running = run(9, 0, passed("a", null), skipped("b"),
             atTurn(item("c", EvalItemStatus.RUNNING, null, List.of(), null), 2, EvalTurnState.RUNNING));
-        when(rows.findFirstByGroupIdAndKindAndStatusOrderByIdDesc(ADMIN.groupId(), QualityRunKind.EVAL, QualityRunStatus.RUNNING))
+        when(rows.findRunning(ADMIN.groupId(), QualityRunKind.EVAL))
             .thenReturn(Optional.of(running));
 
         EvalOverview overview = overview(running);
@@ -280,7 +279,7 @@ class EvalOverviewServiceTest {
 
     /** 오래된 평가부터 준다. 저장소는 앞 기간의 시작부터 읽는다. */
     private EvalOverview overview(QualityRun... runs) {
-        when(rows.findByGroupIdAndKindAndStartedAtGreaterThanEqualOrderByStartedAtAscIdAsc(ADMIN.groupId(), QualityRunKind.EVAL,
+        when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(28)))).thenReturn(List.of(runs));
         return service.overview(ADMIN, 14);
     }

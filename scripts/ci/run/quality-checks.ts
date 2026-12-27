@@ -53,6 +53,8 @@ export type Input = {
   RUN_WEB?: string;
   RUN_GRADLE?: string;
   WEB_BUILD_CACHED?: string;
+  // 플러그인의 버전 줄만 바꾼 PR 이라 hermes job 을 건너뛰었는지. 이때만 ci.yml 이 Python 을 준비한다.
+  PLUGIN_VERSION_ONLY?: string;
   RUNNER_TEMP?: string;
 };
 
@@ -124,6 +126,17 @@ function repositoryChecks(input: Input): Check[] {
       ),
     ],
   });
+  checks.push({
+    // main push 에서도 앞 커밋과 견준다. 두 PR 이 같은 문항을 같은 rev 로 올려 차례로 머지될 수 있다.
+    name: "평가 문항 rev 검사",
+    commands: [
+      node(
+        "scripts/eval/definitions.ts",
+        "--check",
+        input.MIGRATION_BASE ?? "",
+      ),
+    ],
+  });
   if (input.GITHUB_EVENT_NAME !== "pull_request") return checks;
   const pullRequest = [
     "--head-ref",
@@ -173,6 +186,23 @@ function repositoryChecks(input: Input): Check[] {
     },
   );
   return checks;
+}
+
+/** 버전만 바꾼 PR 이 건너뛴 hermes job 에서 버전과 바뀐 점을 읽는 테스트만 돌린다. */
+function pluginVersionChecks(input: Input): Check[] {
+  if (input.PLUGIN_VERSION_ONLY !== "true") return [];
+  return [
+    {
+      name: "플러그인 버전과 바뀐 점 읽기",
+      commands: [
+        { args: ["python", "-m", "pip", "install", "PyYAML==6.0.4"] },
+        node(
+          "scripts/checks/hermes/run-hermes-python-tests.ts",
+          "hermes/tests/connectors/test_plugin_versions.py",
+        ),
+      ],
+    },
+  ];
 }
 
 /** 경로 판정이 고른 품질 검사. */
@@ -258,6 +288,7 @@ function webChecks(input: Input): Check[] {
 export function checksFor(input: Input): Check[] {
   return [
     ...repositoryChecks(input),
+    ...pluginVersionChecks(input),
     ...qualityChecks(input),
     ...webChecks(input),
   ];

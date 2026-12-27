@@ -19,7 +19,5 @@ public enum McpToolRule {
     /** 사람이 없는 예약 실행과 그 실행이 맡긴 일에서 받지 않는다. */
     ATTENDED_ONLY,
     /** 살펴보기가 부르면 그 점검 대화의 실행에서만 받는다. */
-    CHECK_CONVERSATION_ONLY,
-    /** 아직 비서에게 주지 않는다. 목록에 없고, 불러도 없는 도구로 답한다. */
-    OFF
+    CHECK_CONVERSATION_ONLY
 }
