@@ -31,7 +31,7 @@ public enum HandoffNeed {
     /** 플러그인이 기대한 자리나 칸을 찾지 못했거나 기대한 사이트가 아닌 화면이다. */
     UNEXPECTED_PAGE("unexpected_page", true, "화면을 넘겼어요",
         "화면 확인", Place.NAME_ONLY,
-        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED, Agent.MAY_HAND, Stop.WORK, Left.NEW_CARD),
+        "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED, Agent.MAY_HAND, Stop.WORK, Left.UNSAID),
     /**
      * 사람이 다른 카드로 브라우저를 넘겨받은 동안 중계가 플러그인을 거절했다(ADR-20261111 / connector-handoff). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
@@ -99,7 +99,7 @@ public enum HandoffNeed {
 
     /**
      * 마친 뒤에도 사람이 할 일이 남았을 때 새 카드를 띄우라고 적는 종류인가. 결제는 이미 했을 수 있어 새 카드가 두 번 결제하게 할 수 있고, 로그인과 간편인증은 따로 정한
-     * 글이 있어 적지 않는다.
+     * 글이 있어 적지 않는다. 화면 확인은 어떤 화면인지 모르고 넘긴 것이라 적지 않는다.
      */
     private enum Left {
         NEW_CARD,
@@ -194,20 +194,20 @@ public enum HandoffNeed {
     /**
      * 사람이 마친 뒤 비서에게 주는 글이다. 하위 작업은 자기 일 하나만 하므로 이 글만 받는다.
      *
-     * @param payment 결제 묶음에 든 카드인가. 그러면 새 카드를 띄우라고 적지 않는다
+     * @param outsidePayment 결제 화면이 아닌 것을 서버가 확인하고 띄운 카드인가({@code ConnectorAction.handedOutsidePayment}). 거짓이면 새 카드를 띄우라고 적지 않는다
      */
-    public String doneText(boolean payment) {
-        return left == Left.NEW_CARD && !payment ? done + " " + CLOSED : done;
+    public String doneText(boolean outsidePayment) {
+        return left == Left.NEW_CARD && outsidePayment ? done + " " + CLOSED : done;
     }
 
 
     /**
      * 대화의 비서에게 주는 마침 글이다. 대화에는 멈춘 일이 여럿일 수 있어 사이트 이름을 앞에 두고 다른 일은 두라는 말로 끝낸다. 사이트 이름을 모르면 이름 없이 준다.
      *
-     * @param payment {@link #doneText} 와 같다
+     * @param outsidePayment {@link #doneText} 와 같다
      */
-    public String doneFor(String site, boolean payment) {
-        String text = doneText(payment) + " " + OTHERS_KEPT;
+    public String doneFor(String site, boolean outsidePayment) {
+        String text = doneText(outsidePayment) + " " + OTHERS_KEPT;
         return site == null || site.isBlank() ? text : "[" + site + "] " + text;
     }
 

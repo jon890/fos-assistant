@@ -593,6 +593,15 @@ public class ConnectorAction {
     }
 
 
+    /**
+     * 비서의 도구가 화면을 읽어 결제 화면이 아닌 것을 보고 띄운 카드인가. 결제 표시가 있었으면 결제 묶음에 들고, 플러그인이 알렸거나 승인한 조작이 멈춘 카드는 그때 결제
+     * 화면이었는지 남지 않아 거짓이다.
+     */
+    public boolean handedOutsidePayment() {
+        return ControlPlaneActions.CONNECTOR_ID.equals(connectorId) && status == null && paymentRootId == null;
+    }
+
+
     /** 결제 묶음 상태를 봉인해 둔다. key 가 null 이면 암호화를 쓰지 않은 저장이다. 기다리는 상태가 아니면 {@code waitSince} 가 null 이다. */
     public void sealPaymentFlow(String stored, Long keyId, Instant waitSince) {
         if (paymentRootId == null || !paymentRootId.equals(id)) {

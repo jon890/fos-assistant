@@ -427,7 +427,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
             return Optional.of(LOGIN_UNCONFIRMED);
         }
         if (handoff.outcome() == HandoffOutcome.DONE || handoff.outcome() == HandoffOutcome.AWAITING_READY) {
-            return Optional.of(handoff.need().doneText(action.paymentRootId() != null));
+            return Optional.of(handoff.need().doneText(action.handedOutsidePayment()));
         }
         if (handoff.outcome() == HandoffOutcome.LOGIN_EXPIRED) {
             if (!reopened(action, subtaskId)) {

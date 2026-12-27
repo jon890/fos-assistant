@@ -90,7 +90,6 @@ class HandoffButtonsLoginTabTest {
     private UUID goneLoginCard() {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
-        when(action.paymentRootId()).thenReturn(null);
         when(action.publicId()).thenReturn(id);
         when(action.userId()).thenReturn(7L);
         when(action.conversationId()).thenReturn(40L);
