@@ -156,11 +156,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> onScreen(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
-        return loginBoundary.withoutIdentity(caller, screenResult(caller, failed, action));
-    }
-
-
-    private Map<String, Object> screenResult(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
         try {
             try {
                 return tabs.withScreenAccess(caller.browserKey(), () -> ready(caller).orElseGet(action));
@@ -419,7 +414,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         noteLeftOnLogin(caller, screen, body);
-        body.put("page_text", read.text());
+        body.put("page_text", loginBoundary.pageText(caller, screen));
         body.put("page_text_truncated", read.textTruncated());
         ScreenRead.TextRest rest = screen.textRest();
         if (!rest.next().isEmpty()) {
