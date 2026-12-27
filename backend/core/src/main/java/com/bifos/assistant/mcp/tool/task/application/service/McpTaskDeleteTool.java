@@ -33,12 +33,6 @@ public class McpTaskDeleteTool implements McpTool<TaskRefArguments> {
 
 
     @Override
-    public String lead() {
-        return "Delete a scheduled task the user asked to remove.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }

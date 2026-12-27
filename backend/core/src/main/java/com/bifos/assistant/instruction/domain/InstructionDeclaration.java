@@ -75,6 +75,16 @@ public record InstructionDeclaration(InstructionId id, String title, Set<String>
         if (text == null) {
             throw new IllegalArgumentException(id + " 에 없는 문장이다: " + name);
         }
+        return fill(text, values);
+    }
+
+
+    /**
+     * 이 지시문의 글에서 자리를 값으로 채운 글이다. 채운 값 안의 글은 자리로 다시 읽지 않는다.
+     *
+     * @throws IllegalArgumentException 자리에 넣을 값이 없을 때. 메시지에 본문을 담지 않는다
+     */
+    public String fill(String text, Map<String, String> values) {
         return SLOT.matcher(text).replaceAll(slot -> {
             String value = values.get(slot.group(1));
             if (value == null) {

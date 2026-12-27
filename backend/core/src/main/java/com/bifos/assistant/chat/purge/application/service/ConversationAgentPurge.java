@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.purge.application;
+package com.bifos.assistant.chat.purge.application.service;
 
 import com.bifos.assistant.agent.application.port.AgentPurgeParticipant;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;

@@ -33,12 +33,6 @@ public class McpTaskListTool implements McpTool<NoArguments> {
 
 
     @Override
-    public String lead() {
-        return "List the scheduled tasks of the user.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }
