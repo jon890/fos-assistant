@@ -9,7 +9,7 @@ import { asPage } from "./message-pages.ts";
 /**
  * 「외부 서비스 연결」 화면의 한 목록과 필터, 대화로 가는 「연결하기」 다(chat-service-connection spec REQ4, DECISION16, DECISION94,
  * DECISION95). 끊기와 펼친 줄의 내용은 `saved-logins.spec.ts` 가 본다. 맨 아래 브라우저 칸과 없앤 「내 브라우저」 화면의 옛 주소는
- * handoff-screen 스펙 REQ9, REQ10 이다.
+ * handoff-screen 스펙 REQ9, REQ10 이다. 브라우저 칸의 상태마다 보이는 것과 실패는 `test/node/browser-section.test.ts` 가 본다.
  */
 
 function plugin(
@@ -307,7 +307,7 @@ test("연결 목록은 고른 필터에 맞는 플러그인과 저장한 로그�
 
 test("브라우저 칸은 옛 주소와 알림에서도 찾아가고 확인한 뒤에만 로그아웃한다 @both", async ({
   page,
-}, testInfo) => {
+}) => {
   await test.step("없앤 「내 브라우저」 화면의 옛 주소는 검색어를 버리고 외부 서비스 연결 화면의 브라우저 칸으로 간다", async () => {
     await fakeRoutes(page);
     await page.goto("/browser?tab=x&url=https%3A%2F%2Fexample.com");
@@ -415,80 +415,6 @@ test("브라우저 칸은 옛 주소와 알림에서도 찾아가고 확인한 �
     await dialog.getByRole("button", { name: "로그아웃", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     expect(deletes).toHaveLength(1);
-  });
-
-  await test.step("브라우저 칸은 기능이 꺼졌으면 없고, 브라우저가 없거나 켜는 중이면 로그아웃을 누를 수 없으며, 읽기나 로그아웃에 실패하면 문장으로 알린다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await fakeRoutes(page);
-    let answer: { status: number; json: unknown } = {
-      status: 200,
-      json: { enabled: false },
-    };
-    await page.route("**/api/browser", (route) =>
-      route.request().method() === "DELETE"
-        ? route.fulfill({
-            status: 409,
-            json: { code: "BROWSER_BUSY", message: "busy" },
-          })
-        : route.fulfill(answer),
-    );
-    const section = page.getByTestId("browser-section");
-    const logOut = section.getByRole("button", {
-      name: "모든 사이트에서 로그아웃",
-    });
-
-    await page.goto("/connections");
-    await expect(page.getByTestId("saved-login")).toHaveCount(1);
-    await expect(section).toHaveCount(0);
-
-    answer = {
-      status: 200,
-      json: { enabled: true, exists: false },
-    };
-    await page.reload();
-    await expect(logOut).toBeDisabled();
-
-    answer = { status: 200, json: { ...BROWSER, status: "STARTING" } };
-    await page.reload();
-    await expect(logOut).toBeDisabled();
-
-    answer = { status: 500, json: { code: "INTERNAL", message: "x" } };
-    await page.reload();
-    await expect(section.getByRole("alert")).toContainText(
-      "브라우저 상태를 읽지 못했어요.",
-    );
-
-    answer = { status: 200, json: BROWSER };
-    await section.getByRole("button", { name: "다시 읽기" }).click();
-    await logOut.click();
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "로그아웃", exact: true })
-      .click();
-    await expect(section.getByRole("alert")).toBeVisible();
-    await expect(section.getByRole("alert")).not.toContainText("BROWSER_BUSY");
-  });
-
-  await test.step("브라우저 칸을 켜는 중에 열면 다 켜질 때까지 상태를 다시 읽어 로그아웃 단추가 풀린다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await fakeRoutes(page);
-    let answer: unknown = { ...BROWSER, status: "STARTING" };
-    let reads = 0;
-    await page.route("**/api/browser", (route) => {
-      reads += 1;
-      return route.fulfill({ json: answer });
-    });
-    const logOut = page
-      .getByTestId("browser-section")
-      .getByRole("button", { name: "모든 사이트에서 로그아웃" });
-
-    await page.goto("/connections");
-    await expect(logOut).toBeDisabled();
-    answer = BROWSER;
-    await expect(logOut).toBeEnabled();
-    expect(reads).toBeGreaterThanOrEqual(2);
   });
 });
 

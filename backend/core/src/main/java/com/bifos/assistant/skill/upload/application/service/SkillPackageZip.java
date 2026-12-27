@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.upload.application;
+package com.bifos.assistant.skill.upload.application.service;
 
 import com.bifos.assistant.skill.upload.application.dto.ReceivedSkillPackage;
 import com.bifos.assistant.skill.upload.application.dto.SkillPackageEntry;

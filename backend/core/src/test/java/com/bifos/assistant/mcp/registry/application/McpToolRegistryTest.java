@@ -282,7 +282,7 @@ class McpToolRegistryTest {
     @DisplayName("지시문 파일이 없으면 시작하지 않고 찾은 자리를 알린다")
     void refusesMissingInstructions() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new NoInstructions()))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/task_read.md");
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("mcp/tools/sample_missing.md");
     }
 
 
@@ -449,7 +449,13 @@ class McpToolRegistryTest {
     }
 
     @McpToolBean
-    public static class NoInstructions {
+    public static class NoInstructions implements VariableTools {
+        @Override
+        public ToolVariant variantOf(McpToolName tool) {
+            return ToolVariant.builder().instructions(List.of("sample_missing")).build();
+        }
+
+
         @McpToolMethod(name = McpToolName.TASK_READ, order = 1, lead = "Sample.")
         public McpToolResult call(McpCaller caller) {
             return null;

@@ -14,6 +14,10 @@ public interface PaymentSubtaskInputs {
     Optional<State> of(Long subtaskId);
 
 
+    /** 그 하위 작업에서 비서가 보낸 결제의 결과가 아직 정해지지 않았는가. 사람이 직접 결제하는 주문서는 세지 않는다. */
+    boolean sentUnsettled(Long subtaskId);
+
+
     /** 제출한 결제의 결과 확인이나 사람이 마치거나 그만둔 주문서를 일반 구매 재시도로 되돌리지 않게 하는 까닭이다. */
     Optional<String> noRetryReason(Long subtaskId, Instant since);
 

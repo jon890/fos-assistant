@@ -14,7 +14,7 @@ import java.util.List;
 public record WorkSaved(Long workId, List<Long> subtaskIds, StoppedSubtasks stopped, WorkCreated.Refusal refusal) {
 
 
-    public static final StoppedSubtasks NONE = new StoppedSubtasks(List.of(), List.of(), false);
+    public static final StoppedSubtasks NONE = StoppedSubtasks.NONE;
 
     public WorkSaved {
         subtaskIds = List.copyOf(subtaskIds);

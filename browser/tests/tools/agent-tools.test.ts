@@ -102,6 +102,18 @@ test("인자 스키마의 상한이 limits 의 값이다", () => {
   assert.equal(step.option.maxLength, limits.option);
 });
 
+test("누르기의 결과는 정한 세 칸을 모두 받고, 없으면 실행하지 않는다고 설명한다", () => {
+  const act = tool("browser_page_act");
+  const money = properties(act.inputSchema).money;
+  assert.deepEqual(money.required, ["kind", "purchase_button", "effect"]);
+  assert.equal(money.additionalProperties, false);
+  const fields = properties(money);
+  assert.deepEqual(fields.kind.enum, ["none", "payment", "transfer"]);
+  assert.equal(fields.purchase_button.type, "boolean");
+  assert.equal(fields.effect.maxLength, limits.effect);
+  assert.match(act.description, /money 를 함께 보낸다/);
+});
+
 test("인자 스키마는 객체이고 정하지 않은 인자를 받지 않는다", () => {
   for (const candidate of tools) {
     assert.equal(candidate.inputSchema.type, "object", candidate.name);

@@ -41,6 +41,12 @@ public class BankAccountWorkLogs {
     }
 
 
+    /** 대화에서 말한 번호가 이미 저장한 계좌인지 보려고 꺼낸다. */
+    public Long comparing(Long userId, Long executionId) {
+        return opening(userId, executionId, "대화에서 저장한 계좌를 말한 번호와 견주려고 꺼냈다");
+    }
+
+
     /** 사용자에게 번호 전체를 보이려고 꺼낸다. */
     public Long revealing(Long userId) {
         return opening(userId, null, "저장한 계좌번호를 사용자에게 보이려고 꺼냈다");

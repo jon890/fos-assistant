@@ -534,7 +534,6 @@ McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
-McpFollowUpTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
@@ -544,7 +543,6 @@ McpProductPageBrowser
 McpReportTool
 McpServiceConnectTool
 McpSimilarTopics
-McpTaskTools
 McpToolCatalog
 McpToolListSessions
 McpToolRegistry
@@ -817,10 +815,6 @@ SkillCommandCatalog
 SkillDelegationQuestions
 SkillDelegations
 SkillInputRules
-SkillPackageCheck
-SkillPackageDiff
-SkillPackageService
-SkillPackageZip
 SkillService
 SkillUsageQuery
 SkillUseRecorder

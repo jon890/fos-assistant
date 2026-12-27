@@ -164,11 +164,23 @@ test("서비스 카드의 예시는 연결 상태에 맞는 단추로 열리고 
     await expect(page).toHaveURL(/\/connections$/);
   });
 
-  await test.step("지금 맡길 수 있는 예시의 상세 창은 시작하기를 보이고, 누르면 대화 탭에서 목표 글과 단계를 보낸 말풍선이 보인다", async () => {
-    await startNextCondition(page);
-    await fakeRoutes(page);
-    await page.goto("/connections");
+  await test.step("연결했지만 아직 맡길 수 없는 서비스 예시의 상세 창은 단추 없이 연결을 마치라는 안내만 보인다", async () => {
+    await card(page, "일정").getByTestId("connector-example").click();
+    const detail = page.getByTestId("use-case-detail");
+    await expect(detail.getByTestId("use-case-detail-wait")).toHaveText(
+      "연결을 마치면 맡길 수 있어요",
+    );
+    await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(
+      0,
+    );
+    await expect(detail.getByRole("button", { name: "연결하기" })).toHaveCount(
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveCount(0);
+  });
 
+  await test.step("지금 맡길 수 있는 예시의 상세 창은 시작하기를 보이고, 누르면 대화 탭에서 목표 글과 단계를 보낸 말풍선이 보인다", async () => {
     await card(page, "Gmail")
       .getByTestId("connector-example")
       .filter({ hasText: "답장할 메일 골라내기" })
@@ -190,44 +202,6 @@ test("서비스 카드의 예시는 연결 상태에 맞는 단추로 열리고 
     await expect(bubble).toContainText("1) 받은 메일을 읽는다");
   });
 
-  await test.step("연결하지 않은 서비스 예시의 상세 창은 연결하기를 보이고, 누르면 대화 탭에서 그 서비스 연결을 부탁한다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await fakeRoutes(page);
-    await page.goto("/connections");
-
-    await card(page, "네이버 쇼핑").getByTestId("connector-example").click();
-    const detail = page.getByTestId("use-case-detail");
-    await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(
-      0,
-    );
-    await detail.getByRole("button", { name: "연결하기" }).click();
-
-    await expect(page).not.toHaveURL(/\/connections/);
-    await expect(page.getByTestId("user-message")).toHaveText(
-      /네이버 쇼핑 연결해 줘/,
-    );
-  });
-
-  await test.step("연결했지만 아직 맡길 수 없는 서비스 예시의 상세 창은 단추 없이 연결을 마치라는 안내만 보인다", async () => {
-    if (testInfo.project.name !== "desktop") return;
-    await startNextCondition(page);
-    await fakeRoutes(page);
-    await page.goto("/connections");
-
-    await card(page, "일정").getByTestId("connector-example").click();
-    const detail = page.getByTestId("use-case-detail");
-    await expect(detail.getByTestId("use-case-detail-wait")).toHaveText(
-      "연결을 마치면 맡길 수 있어요",
-    );
-    await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(
-      0,
-    );
-    await expect(detail.getByRole("button", { name: "연결하기" })).toHaveCount(
-      0,
-    );
-  });
-
   await test.step("템플릿 묶음을 읽지 못해도 연결 카드는 예시 없이 그대로 보인다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
@@ -241,7 +215,7 @@ test("서비스 카드의 예시는 연결 상태에 맞는 단추로 열리고 
     ).toBeVisible();
   });
 
-  await test.step("연결한 서비스를 끊으면 템플릿 묶음을 다시 읽고, 그 카드 예시의 상세 창은 시작하기 대신 연결하기를 보인다", async () => {
+  await test.step("연결한 서비스를 끊으면 템플릿 묶음을 다시 읽고, 그 카드 예시의 상세 창은 시작하기 대신 연결하기를 보이며, 누르면 대화 탭에서 그 서비스 연결을 부탁한다", async () => {
     if (testInfo.project.name !== "desktop") return;
     await startNextCondition(page);
     await fakeRoutes(page);
@@ -308,6 +282,12 @@ test("서비스 카드의 예시는 연결 상태에 맞는 단추로 열리고 
     ).toBeVisible();
     await expect(detail.getByRole("button", { name: "시작하기" })).toHaveCount(
       0,
+    );
+    await detail.getByRole("button", { name: "연결하기" }).click();
+
+    await expect(page).not.toHaveURL(/\/connections/);
+    await expect(page.getByTestId("user-message")).toHaveText(
+      /Gmail 연결해 줘/,
     );
   });
 });
