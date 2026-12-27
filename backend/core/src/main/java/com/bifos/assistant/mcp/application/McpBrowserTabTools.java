@@ -317,12 +317,19 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
-                return target(tab, purchase.paymentAuthentication(caller, screen) ? ScreenTarget.Refusal.PAYMENT_AUTH : null);
+                return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
+                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(screen));
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());
             return ScreenTarget.refused(ScreenTarget.Refusal.NO_TAB);
         }
+    }
+
+
+    /** 화면을 사람에게 넘겼다. */
+    public void screenTaken(String tab) {
+        moneyGate.taken(tab);
     }
 
 
@@ -759,8 +766,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
+            Map<String, Object> done = actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
+            if (handoff && requests.handedOff(caller.user(), tabId)) {
+                screenTaken(tabId);
+            }
+            return done;
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {
                 // 조작을 보낸 뒤에도 나올 수 있어 어디까지 했는지 화면에서 확인하게 한다
@@ -994,6 +1005,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         frame(caller, root, screen.tabId(), read.site());
+        moneyGate.opened(screen);
         return screen;
     }
 

@@ -2854,6 +2854,106 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"no_progress", "unknown_screen"})
+    @DisplayName("구매 단추를 막은 화면은 결과를 받아 답하는 다른 실행이 진행할 수 없다며 넘겨도 거절하고, 읽은 값과 누르지 않은 까닭을 답하게 한다")
+    void refusesHandingBlockedPurchaseScreen(String type) throws Exception {
+        blockPurchase();
+
+        for (int round = 0; round < 2; round++) {
+            assertThat(text(call("browser_handoff", screenHandoff(type)))).as("round " + round)
+                .contains("refused", "읽은 값과 확인하지 못한 값", "누르지 않은 까닭").doesNotContain("다시 부른다");
+        }
+
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"human_check", "captcha", "identity", "user_asked"})
+    @DisplayName("구매 단추를 막은 화면이어도 사람 확인, 그림 글자, 본인 인증과 사용자가 직접 하겠다고 한 넘기기는 그대로 넘긴다")
+    void handsBlockedPurchaseScreenForPersonOnlyWork(String type) throws Exception {
+        blockPurchase();
+
+        assertThat(text(call("browser_handoff", screenHandoff(type)))).contains("handed_off");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 탭이 주문서로 바뀌면 결제 넘기기는 그대로 된다")
+    void handsPaymentAfterBlockedPurchase() throws Exception {
+        blockPurchase();
+        cdp.pageRead = page("https://shop.example.com/product?secret=1", """
+            {"ref":"e1","kind":"button","label":"결제하기","effect":"blocked"}""").replace("\"elements\":", "\"payment_screen\":true,\"elements\":");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", stopAtPayment()))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 탭에 로그인 화면이 뜨면 로그인 카드로 그대로 넘긴다")
+    void handsLoginAfterBlockedPurchase() throws Exception {
+        blockPurchase();
+        String url = "https://shop.example.com/product?secret=1";
+        cdp.pageRead = page(url, "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"비밀번호\",\"human_only\":true,\"reason\":\"secret\"}");
+        cdp.loginForm = form(url, "username", "password");
+        judgeRuns.answer(LOGIN);
+        readBeforeAction();
+
+        assertThat(text(call("browser_login_needed", json.createObjectNode().put("message", "로그인해 주세요")))).contains("로그인 카드");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).singleElement().satisfies(open -> assertThat(open.need()).isEqualTo(HandoffNeed.LOGIN));
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 다른 주소로 옮겨 가면 기록을 지워, 진행할 수 없는 화면을 다시 넘길 수 있다")
+    void forgetsBlockedPurchaseWhenAddressChanges() throws Exception {
+        blockPurchase();
+        cdp.pageRead = page("https://shop.example.com/help", """
+            {"ref":"e1","kind":"button","label":"다음","effect":"write"}""");
+        readBeforeAction();
+        cdp.pageRead = PRODUCT_ON_SALE;
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("사용자가 구매 단추를 막은 화면을 받아 갔다가 돌려주면 기록을 지운다")
+    void forgetsBlockedPurchaseWhenPersonTookScreen() throws Exception {
+        blockPurchase();
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("handed_off");
+        var open = handoffs.open(current(dad), conversation.id());
+        handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+        readBeforeAction();
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
+    /** 한 실행이 구매 단추를 누르려다 막히고, 같은 대화의 다른 실행이 이어받은 상태를 만든다. */
+    private void blockPurchase() throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = NOW(6) WHERE id = ?", run.id());
+        browserTurns.refresh(dad.id());
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
+    }
+
+
+    private ObjectNode screenHandoff(String type) {
+        return json.createObjectNode().put("type", type).put("tab", "current").put("message", "구매하기만 눌러 주세요").put("reason", "두 번 거절됐어요");
+    }
+
+
     @Test
     @DisplayName("다른 일이 브라우저 차례를 쥐었으면 그 일의 화면을 자기 대화의 카드로 넘기지 않고 차례를 기다리라고 거절한다")
     void screenHandoffNeedsTurn() throws Exception {

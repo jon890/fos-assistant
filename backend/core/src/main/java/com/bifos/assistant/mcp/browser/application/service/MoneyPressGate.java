@@ -109,8 +109,8 @@ public class MoneyPressGate {
                 refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
         }
         if (money.kind() == Kind.PAYMENT) {
-            return blocked(ask, "money_press:payment",
-                money.purchaseButton() ? card(ask.caller(), "") : person("payment_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
+            return money.purchaseButton() ? blockedPurchase(ask, "money_press:payment", card(ask.caller(), "")) : blocked(ask, "money_press:payment",
+                person("payment_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
         }
         return money.purchaseButton() && !personOnly(ask) ? recheck(ask, reread) : MoneyPressChecked.press(ask.screen());
     }
@@ -131,10 +131,10 @@ public class MoneyPressGate {
         String counted = button(before, ref, true);
         // 이미 막은 단추는 이 실행에서 다시 판단하지 않고 같은 안내를 준다
         if (retries.purchaseChecks(caller, "card:" + button) > 0 || retries.purchaseChecks(caller, "unsure:" + counted) >= UNSURE_LIMIT) {
-            return blocked(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
+            return blockedPurchase(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
         }
         if (retries.purchaseChecks(caller, "changed:" + counted) >= CHANGED_LIMIT) {
-            return blocked(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
+            return blockedPurchase(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
         MoneyActionVerdict verdict = judge.judge(caller, input);
@@ -144,7 +144,7 @@ public class MoneyPressGate {
             if (charge) {
                 retries.countPurchaseCheck(caller, "card:" + button);
             }
-            return blocked(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT),
+            return blockedPurchase(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT),
                 stop ? card(caller, verdict.reason())
                     : refused("purchase_recheck_unsure", BrowserToolText.MONEY_UNSURE_MESSAGE, BrowserToolText.MONEY_UNSURE_NEXT, verdict.reason()));
         }
@@ -156,11 +156,12 @@ public class MoneyPressGate {
         if (same(before, after, ref) && input.text().equals(MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text())) {
             // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
             sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
+            retries.forgetPurchasePage(before.tabId());
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());
         boolean stop = retries.countPurchaseCheck(caller, "changed:" + counted) >= CHANGED_LIMIT;
-        return blocked(ask, "money_recheck:purchase_button:page_changed", stop ? changedCard(caller) : changed(after.dialogs()));
+        return blockedPurchase(ask, "money_recheck:purchase_button:page_changed", stop ? changedCard(caller) : changed(after.dialogs()));
     }
 
 
@@ -195,8 +196,38 @@ public class MoneyPressGate {
     private static String button(ScreenRead screen, String ref, boolean counted) {
         Map<String, Object> element = screen.read().element(ref).orElseGet(Map::of);
         String label = String.valueOf(element.get("label"));
-        return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("#", 2)[0] + "\n" + element.get("kind") + "\n"
-            + (counted ? DIGITS.matcher(label).replaceAll("") : label));
+        return Sha256.hex(page(screen) + "\n" + element.get("kind") + "\n" + (counted ? DIGITS.matcher(label).replaceAll("") : label));
+    }
+
+
+    /** 탭과 조각({@code #})을 뺀 주소로 만든, 화면을 가리키는 값이다. 주소 원문은 남기지 않는다. */
+    private static String page(ScreenRead screen) {
+        return Sha256.hex(screen.tabId() + "\n" + Objects.toString(screen.documentUrl(), "").split("#", 2)[0]);
+    }
+
+
+    /** 이 화면의 구매 단추를 막았고 그 뒤 화면을 옮기지 않았는가. 사람이 대신 누르면 모르는 사이 결제할 수 있어 화면을 넘길지 정할 때 본다. */
+    public boolean blockedPage(ScreenRead screen) {
+        return retries.purchasePageBlocked(screen.tabId(), page(screen));
+    }
+
+
+    /** 화면을 읽었다. 구매 단추를 막은 탭이 다른 주소로 옮겨 갔으면 기록을 지운다. */
+    public void opened(ScreenRead screen) {
+        retries.purchasePageBlocked(screen.tabId(), page(screen));
+    }
+
+
+    /** 사람이 화면을 받아 갔다. 돌려받은 화면은 새 화면으로 본다. */
+    public void taken(String tabId) {
+        retries.forgetPurchasePage(tabId);
+    }
+
+
+    /** 구매 단추를 막고 그 화면을 기억한다. 결과를 받아 답하는 다른 실행이 같은 화면을 사람에게 넘기지 않게 한다. */
+    private MoneyPressChecked blockedPurchase(MoneyPressAsk ask, String rule, Map<String, Object> refusal) {
+        retries.blockPurchasePage(ask.screen().tabId(), page(ask.screen()));
+        return blocked(ask, rule, refusal);
     }
 
 

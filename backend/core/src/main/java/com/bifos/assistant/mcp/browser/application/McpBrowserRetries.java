@@ -20,7 +20,16 @@ public final class McpBrowserRetries {
     /** 한 실행에서 같은 까닭으로 다시 시도하게 하는 횟수다. */
     private static final int RETRY_LIMIT = 1;
     private static final Duration RETRY_DELAY = Duration.ofSeconds(2);
+    /** 기억하는 막은 구매 화면의 수다. 넘으면 오래된 것부터 비운다. */
+    private static final int BLOCKED_PAGES = 1024;
     private final Map<Long, RetryBudget> budgets = RunRetryBudget.trackedRuns();
+    /** 구매 단추를 막은 화면이다. 막은 실행의 결과를 받아 답하는 다른 실행도 같은 화면을 넘기지 않게 실행과 따로 둔다. */
+    private final Map<String, String> blockedPurchasePages = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > BLOCKED_PAGES;
+        }
+    };
 
 
     private static final class RetryBudget {
@@ -56,6 +65,33 @@ public final class McpBrowserRetries {
         }
         synchronized (budgets) {
             return budgets.computeIfAbsent(caller.executionId(), ignored -> new RetryBudget()).purchaseChecks.merge(key, 1, Integer::sum);
+        }
+    }
+
+
+    /** 구매 단추를 막은 화면을 탭마다 하나 기억한다. */
+    public void blockPurchasePage(String tabId, String page) {
+        synchronized (blockedPurchasePages) {
+            blockedPurchasePages.put(tabId, page);
+        }
+    }
+
+
+    /** 그 탭이 구매 단추를 막은 화면 그대로인가. 다른 주소로 옮겨 갔으면 지운다. */
+    public boolean purchasePageBlocked(String tabId, String page) {
+        synchronized (blockedPurchasePages) {
+            boolean blocked = page.equals(blockedPurchasePages.get(tabId));
+            if (!blocked) {
+                blockedPurchasePages.remove(tabId);
+            }
+            return blocked;
+        }
+    }
+
+
+    public void forgetPurchasePage(String tabId) {
+        synchronized (blockedPurchasePages) {
+            blockedPurchasePages.remove(tabId);
         }
     }
 
