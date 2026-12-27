@@ -18,8 +18,7 @@ import type {
  * `test/node/agent-connections-section.test.ts` 가 본다.
  *
  * <p>mobile 과 desktop 이 같은 Control Plane 을 함께 쓰므로 project 마다 다른 사용자로 로그인한다. 검사마다 시험 플러그인을
- * 연결하고, 끝나면 만든 에이전트를 지운 뒤 연결을 해제한다. 그룹에 공개한 에이전트가 남으면 그룹 공개 에이전트가 하나라고
- * 가정하는 다른 검사가 어긋난다.
+ * 연결하고, 끝나면 만든 에이전트를 지운 뒤 연결을 해제한다.
  */
 
 const NAME = "연결 쓰는 비서";

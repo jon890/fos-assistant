@@ -3,7 +3,6 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
@@ -35,7 +34,7 @@ class ConnectorBindingTest {
         assertThat(enabledAgent.enabled()).as("PENDING 바인딩의 켜진 일반 에이전트").isTrue();
 
         Agent disabledAgent = agent();
-        disabledAgent.changeAccess(false, disabledAgent.visibility(), disabledAgent.ownerUserId());
+        disabledAgent.changeEnabled(false);
         ConnectorBinding other = ConnectorBinding.pending(disabledAgent, connection(), "demo", CREATED);
 
         other.ready(LATER);
@@ -164,7 +163,6 @@ class ConnectorBindingTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             1L);
         return agent;
     }

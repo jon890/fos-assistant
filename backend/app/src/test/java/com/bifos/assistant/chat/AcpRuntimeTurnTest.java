@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -89,7 +88,7 @@ class AcpRuntimeTurnTest {
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         Agent agent = Agent.of(
             "acp-dad", "acp-dad", "acp-dad", "http://agent-runtime.test/p/acp-dad", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id());
+            CredentialScope.SHARED_HOUSEHOLD, dad.id());
         agent.changeRuntime(RuntimeKind.ACP);
         primaries.make(dad, agents.save(agent));
     }

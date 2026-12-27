@@ -1,0 +1,1 @@
+에이전트를 그룹에 공개하는 기능을 지운다. `PATCH /api/v1/agents/{code}/visibility` 와 에이전트 요청·응답의 `visibility`, 파일 공간 에이전트의 `shared`, 도구의 `requiresPrivate`, 정리 미리보기의 `TRANSFER`, 연결을 막는 까닭 `AGENT_NOT_PRIVATE`, 오류 code `AGENT_TOOLS_REQUIRE_PRIVATE` 와 `AGENT_CONNECTIONS_REQUIRE_PRIVATE` 를 지우고, 관리자의 에이전트 등록은 주인 메일 `ownerEmail` 을 꼭 받는다
