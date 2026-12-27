@@ -3,7 +3,6 @@ package com.bifos.assistant.mcp.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.followup.domain.ProposalText;
 import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTool;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;

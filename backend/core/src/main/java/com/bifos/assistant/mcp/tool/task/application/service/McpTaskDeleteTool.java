@@ -12,7 +12,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 예약 작업을 승인 카드 없이 바로 지우는 도구다(ADR-20261203 / money-only-approval). */
+/** 예약 작업을 승인 카드 없이 바로 지우는 도구다. */
 @Component
 @RequiredArgsConstructor
 public class McpTaskDeleteTool implements McpTool<TaskRefArguments> {
