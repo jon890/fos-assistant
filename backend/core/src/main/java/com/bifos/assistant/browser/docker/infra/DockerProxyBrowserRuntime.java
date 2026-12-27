@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.docker.infra;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -58,23 +59,25 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     private static final String LABEL_FILTER = "{\"label\":[\"" + BROWSER_LABEL + "=1\"]}";
 
     private final LiveProperties<BrowserProperties> properties;
+    private final DockerServiceRoutes routes;
     private final RestClient client;
 
 
     @Autowired
-    public DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties) {
-        this(properties, RestClient.builder().requestFactory(requestFactory()));
+    public DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, DockerServiceRoutes routes) {
+        this(properties, routes, RestClient.builder().requestFactory(requestFactory()));
     }
 
 
-    DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, RestClient.Builder builder) {
+    DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, DockerServiceRoutes routes, RestClient.Builder builder) {
         this.properties = properties;
+        this.routes = routes;
         this.client = builder.build();
     }
 
 
     @Override
-    public String create(String profileKey) {
+    public BrowserRef create(String profileKey) {
         JsonNode body = call(
             "create",
             () -> client.post()
@@ -86,47 +89,48 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
         if (id.isBlank()) {
             throw new IllegalStateException("browser proxy create returned no container id");
         }
-        return id;
+        return new BrowserRef(id);
     }
 
 
     @Override
-    public void start(String containerId) {
+    public void start(BrowserRef browser) {
         call(
             "start",
             () -> client.post()
-                .uri(path("/containers/{id}/start"), containerId)
+                .uri(path("/containers/{id}/start"), browser.value())
                 .retrieve()
                 .toBodilessEntity());
     }
 
 
     @Override
-    public void stop(String containerId) {
+    public void stop(BrowserRef browser) {
         ignoringMissing(
             "stop",
             () -> client.post()
-                .uri(path("/containers/{id}/stop?t=10"), containerId)
+                .uri(path("/containers/{id}/stop?t=10"), browser.value())
                 .retrieve()
                 .toBodilessEntity());
     }
 
 
     @Override
-    public void remove(String containerId) {
+    public void remove(BrowserRef browser) {
         ignoringMissing(
             "remove",
             () -> client.delete()
-                .uri(path("/containers/{id}?force=1"), containerId)
+                .uri(path("/containers/{id}?force=1"), browser.value())
                 .retrieve()
                 .toBodilessEntity());
+        routes.forget(browser);
     }
 
 
     @Override
-    public Optional<URI> cdpAddress(String containerId) {
+    public boolean locate(BrowserRef browser) {
         BrowserProperties settings = properties.current();
-        String ip = inspect(containerId)
+        String ip = inspect(browser)
             .map(body -> body.path("NetworkSettings")
                 .path("Networks")
                 .path(settings.network())
@@ -134,16 +138,18 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
                 .asString(""))
             .orElse("");
         if (ip.isBlank()) {
-            return Optional.empty();
+            routes.forget(browser);
+            return false;
         }
-        return Optional.of(URI.create("http://" + ip + ":" + settings.cdpPort()));
+        routes.found(browser, ip, settings.cdpPort());
+        return true;
     }
 
 
     /** 생성 본문의 {@code Image} 는 inspect 의 {@code Config.Image} 로 그대로 돌아온다. 태그가 다른 이미지로 옮겨 가도 글은 그대로다. */
     @Override
-    public Optional<String> image(String containerId) {
-        return inspect(containerId)
+    public Optional<String> image(BrowserRef browser) {
+        return inspect(browser)
             .map(body -> body.path("Config").path("Image").asString(""))
             .filter(name -> !name.isBlank());
     }
@@ -151,8 +157,8 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
 
     /** 끝난 컨테이너는 Docker 가 {@code exited} 나 {@code dead} 로 보여 준다. 그 밖의 상태는 아직 끝나지 않은 것이다. */
     @Override
-    public OptionalInt exitCode(String containerId) {
-        Optional<JsonNode> state = inspect(containerId).map(body -> body.path("State"));
+    public OptionalInt exitCode(BrowserRef browser) {
+        Optional<JsonNode> state = inspect(browser).map(body -> body.path("State"));
         return state.filter(node -> ContainerState.of(node.path("Status")).ended())
             .map(node -> OptionalInt.of(node.path("ExitCode").asInt(-1))).orElseGet(OptionalInt::empty);
     }
@@ -174,7 +180,7 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
         for (JsonNode node : body) {
             String key = node.path("Labels").path(USER_LABEL).asString("");
             containers.add(new RuntimeContainer(
-                node.path("Id").asString(""),
+                new BrowserRef(node.path("Id").asString("")),
                 key.isBlank() ? null : key,
                 ContainerState.of(node.path("State")) == ContainerState.RUNNING));
         }
@@ -232,15 +238,16 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
 
 
     /** 그 컨테이너의 inspect 본문이다. proxy 가 그 컨테이너를 모르면 비어 있다. */
-    private Optional<JsonNode> inspect(String containerId) {
+    private Optional<JsonNode> inspect(BrowserRef browser) {
         try {
             return Optional.ofNullable(call(
                 "inspect",
                 () -> client.get()
-                    .uri(path("/containers/{id}/json"), containerId)
+                    .uri(path("/containers/{id}/json"), browser.value())
                     .retrieve()
                     .body(JsonNode.class)));
         } catch (MissingContainer ex) {
+            routes.forget(browser);
             return Optional.empty();
         }
     }
