@@ -260,14 +260,12 @@ public class McpTaskKnowledgeWriteTool implements McpTool<TaskKnowledgeWriteArgu
 
 
     /**
-     * 이 실행이 읽은 것으로 볼 참조다. 카드를 마친 뒤 이어 간 실행은 같은 일을 하는 것이라 같은 session 의 앞 답에서 읽은 것도 넣는다. 참조에 버전이 들어 있어, 읽은 뒤
+     * 이 실행이 읽은 것으로 볼 참조다. 카드를 마친 뒤 이어 간 실행은 같은 일을 하는 것이라 같은 session 에서 돈 그 앞 실행이 읽은 것도 넣는다. 참조에 버전이 들어 있어, 읽은 뒤
      * 문서가 바뀌었으면 읽지 않은 것이 된다.
      */
     private Set<String> readsOf(AgentExecution origin) {
         Set<String> reads = trail.readsOf(origin.treeRootId());
-        if (!continuedRuns.idsOf(origin).isEmpty()) {
-            reads.addAll(trail.readsCarriedInto(origin));
-        }
+        reads.addAll(trail.readsCarriedFrom(origin, continuedRuns.before(origin)));
         return reads;
     }
 

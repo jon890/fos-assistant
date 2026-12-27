@@ -1,7 +1,9 @@
 package com.bifos.assistant.chat.turn.application;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -37,6 +39,29 @@ public class ContinuedRuns {
     public Set<Long> idsOf(AgentExecution run) {
         return run.questionMessageId() == null ? questions.continuedFrom(run.id()).map(Set::of).orElse(Set.of())
             : messages.findById(run.questionMessageId()).map(ChatMessage::continuedExecutionIds).orElse(Set.of());
+    }
+
+
+    /**
+     * 그 실행이 이어 가는 앞 실행들이다. 카드가 적어 둔 앞 실행과, 같은 질문을 이은 앞 실행을 거슬러 모은다. 사용자가 부탁한 일은 카드를 마친 뒤의 실행이 앞 실행 번호
+     * 대신 처음 질문을 이으므로 둘을 함께 본다. 다른 사용자나 다른 대화의 실행은 넣지 않고, 이어 간 실행이 아니면 비어 있다.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> before(AgentExecution run) {
+        Set<Long> found = new HashSet<>();
+        Deque<AgentExecution> next = new ArrayDeque<>(List.of(run));
+        while (!next.isEmpty()) {
+            AgentExecution each = next.poll();
+            Set<Long> ids = new HashSet<>(idsOf(each));
+            if (each.conversationId() != null) {
+                questions.messageIdOf(each.id()).ifPresent(question -> ids.addAll(questions.runsOf(each.conversationId(), question)));
+            }
+            executions.findAllById(ids).stream()
+                .filter(before -> before.id() < each.id() && Objects.equals(before.userId(), run.userId())
+                    && Objects.equals(before.conversationId(), run.conversationId()))
+                .filter(before -> found.add(before.id())).forEach(next::add);
+        }
+        return found;
     }
 
 

@@ -350,6 +350,26 @@ class McpTaskOverlayTest {
 
 
     @Test
+    @DisplayName("사용자가 부탁한 일은 카드를 마친 뒤의 실행이 같은 질문을 이으므로 앞에서 읽은 제안을 고친다. 다른 질문의 답은 다시 읽는다")
+    void sameQuestionKeepsReadsOfPreviousRun() throws Exception {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "내역을 확인해 줘", Instant.now()));
+        ChatMessage another = messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "다른 일도 해 줘", Instant.now()));
+        questions.link(run.id(), question.id());
+        trail.visitHost(run.id(), "https://www.coupang.com");
+        write(proposal(SECTION, "위쪽 메뉴에서 내역을 연다."));
+        read(site(SECTION));
+
+        continueRun(false);
+        questions.link(run.id(), another.id());
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("다른 질문").contains("검토 전 제안이 있다");
+
+        continueRun(false);
+        questions.link(run.id(), question.id());
+        assertThat(write(proposal(SECTION, "아래쪽 메뉴에서 내역을 연다."))).as("같은 질문").contains("공용 제안을 저장했다");
+    }
+
+
+    @Test
     @DisplayName("이어 간 실행이라도 앞 실행이 읽은 뒤 제안이 바뀌었으면 다시 읽게 한다. 빠지면 그 사이 바뀐 내용이 사라진다")
     void continuedRunRereadsChangedProposal() throws Exception {
         trail.visitHost(run.id(), "https://www.coupang.com");
