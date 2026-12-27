@@ -11,7 +11,7 @@ PR 은 스펙 DECISION10 대로 하나다. 운영 코드 변경은 대시보드 
 | REQ1 | 플러그인 다섯의 Claude Code 정의 파일(`.claude-plugin/plugin.json`)에 `version` 을 둔다. Gmail, 토스증권, 네이버 블로그는 `0.1.0` 을 더하고, 네이버 쇼핑은 `1.1.0` 을 `0.1.0` 으로 바꾸고, 커리어는 `0.14.1` 을 둔다. 꼴과 0.x.y 는 「상태 검사」 가 지킨다 |
 | REQ2 | 플러그인 폴더마다 `CHANGELOG.md` 를 아래 「변경 기록 파일의 꼴」 로 만든다. 첫 항목은 스펙 DECISION18 의 두 줄이다. 맨 위 항목이 정의 파일의 버전과 같은지는 「상태 검사」 가 본다 |
 | REQ3 | 새 검사 스크립트가 PR base 와 비교해 설치되는 파일이 바뀐 플러그인의 버전 올림과 내림 금지를 본다. 올린 버전의 항목이 있는지는 「상태 검사」 가 본다 |
-| REQ4 | 대시보드 plugin 이 정의 파일의 `version` 을 카탈로그에 넣고, Control Plane 이 다시 검사해 연결 목록 응답에 넣는다. 웹은 카드 「자세히」 와 연결 화면의 이름 아래에 그린다 |
+| REQ4 | 대시보드 plugin 이 정의 파일의 `version` 을 카탈로그에 넣고, Control Plane 이 다시 검사해 연결 목록 응답에 넣는다. 웹은 카드 「자세히」 와 연결 화면의 설명 아래에 그린다 |
 | REQ5 | 대시보드 plugin 이 `CHANGELOG.md` 의 최근 3개 항목과 `assistant.json` 의 `changelog_url` 을 카탈로그에 넣는다. 웹은 연결 화면에 「바뀐 점」 절을 그린다 |
 | REQ6 | 버전, 바뀐 점, 기록 주소는 칸마다 따로 읽고 틀리면 그 칸만 비운다. 지금 아이콘과 링크의 처리(`_appearance_or_none`)와 같다. 플러그인을 카탈로그에서 빼지 않는다 |
 | REQ7 | 연결 목록 응답은 역할로 갈리지 않는다. 운영 목록에서 빠진 연결은 지금처럼 `ConnectorAppearance.NONE` 을 받아 버전과 바뀐 점이 비어 있다 |
@@ -99,7 +99,7 @@ Control Plane 은 플러그인 이름이나 서비스를 모른다(`test/repo/co
 | `web/src/lib/connection-route.ts` 의 `safeSummary` | 세 칸을 타입과 개수를 확인해 복사한다. `changelogUrl` 은 `connectorAppearanceLinkHref` 를 거친다 |
 | `web/packages/shared/src/lib/connection.ts` | `ConnectorSummary` 에 세 칸 |
 | `web/src/components/connector/connector-catalog.tsx` | 「자세히」 안에 「버전 0.2.0」 줄. `hasCardContent` 가 버전도 본다(REQ4 의 「자세히」 가 생기는 카드) |
-| `web/packages/shared/src/components/connector/connector-identity.tsx` 의 `ConnectorHeading` | 이름 아래에 펼치지 않은 "버전 0.2.0" 줄 |
+| `web/packages/shared/src/components/connector/connector-identity.tsx` 의 `ConnectorHeading` | 설명 아래에 펼치지 않은 "버전 0.2.0" 줄 |
 | 새 `web/src/components/connector/connector-changes.tsx` | 「바뀐 점」 절. 항목마다 버전, 날짜, 줄 목록. 기록 주소가 있으면 절 아래 「전체 기록」 링크를 `ConnectorLink` 처럼 새 탭과 `rel="noopener noreferrer"` 로 연다 |
 | `web/src/app/connections/[id]/page.tsx` | 바뀐 점이 있을 때만 그 절을 그린다 |
 
