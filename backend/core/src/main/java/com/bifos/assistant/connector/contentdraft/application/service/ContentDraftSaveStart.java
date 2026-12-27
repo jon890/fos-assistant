@@ -1,5 +1,6 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.service;
 
+import com.bifos.assistant.connector.contentdraft.application.support.ContentDraftSaveTicket;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
 import com.bifos.assistant.connector.action.application.StoppedSubtaskActions;
 import com.bifos.assistant.connector.action.application.ConnectorActionDetails;

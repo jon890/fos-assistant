@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.contentdraft.application;
+package com.bifos.assistant.connector.contentdraft.application.service;
 
 /**
  * 원고 저장 잠금 안에서 현재 권한이 맞지 않아 그 트랜잭션을 되돌리고 끝낸다는 표시다.

@@ -9,7 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.connector.contentdraft.application.HttpContentDraftJobStarter;
+import com.bifos.assistant.connector.contentdraft.application.support.HttpContentDraftJobStarter;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
 import com.bifos.assistant.hermes.application.dto.ContentDraftWorkerStamp;
