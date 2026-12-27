@@ -218,17 +218,20 @@ class CustomSuggestionInputTest extends ProactiveTestSupport {
 
 
     @Test
-    @DisplayName("지운 대화에서 맡겨 끝난 일은 그 질문의 글을 입력에 넣지 않는다")
+    @DisplayName("지운 대화에서 맡겨 끝난 일은 그 질문의 글도, 맡길 때 저장한 이름도 입력에 넣지 않는다")
     void hidesQuestionOfDeletedConversation() throws Exception {
         Instant old = clock.instant().minus(Duration.ofDays(3));
         AgentExecution done = ask(user, primary, room, "지운 대화의 부탁", old);
-        fixture.delegation(done, primary, old.plusSeconds(1), old.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        AgentExecution named = fixture.delegation(done, primary, old.plusSeconds(1), old.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        fixture.title(named, "지운 대화의 일 이름");
+        assertThat(section(open(), "최근 끝난 일")).isEqualTo("- 지운 대화의 일 이름 (2026-10-30)");
         jdbc.update("UPDATE conversation SET deleted_at = ? WHERE id = ?", Timestamp.from(clock.instant()), room.id());
 
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
         String input = open();
 
         assertThat(section(input, "최근 끝난 일")).as("일은 남고 글은 없다").endsWith("맡긴 일 (2026-10-30)");
-        assertThat(input).doesNotContain("지운 대화의 부탁");
+        assertThat(input).doesNotContain("지운 대화의 부탁", "지운 대화의 일 이름");
     }
 
 
