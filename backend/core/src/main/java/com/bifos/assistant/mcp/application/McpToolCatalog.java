@@ -155,7 +155,7 @@ public class McpToolCatalog {
         + "할인으로 자동 적립되는 금액과 새로 받을 적립은 rewards 에만 적고 discountKrw 나 pointsKrw 에 섞지 않는다. ";
     /** 기본값 표는 docs/features/connectors/purchase-flow/spec.md 의 「카드와 포인트의 기본값」 이 갖는다. 서버는 목록과 한도만 확인한다. */
     private static final String PREFERRED_GUIDE = "구매를 맡긴 일이면 마지막 카드에 미리 골라 둘 카드와 포인트를 preferred 로 보낸다. 보고 전에 이번 요청을 다시 보고 받은 기억과 memory_search, memory_read 로 결제 카드 순서와 포인트 선호를 찾는다. 기억에서 찾지 못하면 없다고 정하기 전에 task_knowledge_read 로 그 사이트 주문서 절의 overlay 까지 읽는다. "
-        + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다. 우선 카드를 그대로 골랐거나 카드를 비웠으면 cardChanged 를 비운다. "
+        + "이번 요청에서 말한 카드와 포인트는 기억보다 먼저다. 우선 카드가 cards 에 있으면 card 에 넣는다. 없으면 기억한 다음 순서의 카드를 넣고, cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다. 우선 카드를 그대로 골랐거나 카드를 비웠으면 cardChanged 를 비운다. 이번 요청에서 사용자가 다른 카드를 말해 고른 것이면 표시하지 않는다. "
         + "기억이 서로 다르면 사용자가 더 최근에 직접 정한 것이 분명할 때만 그것을 따른다. "
         + "카드에 관한 말이나 기억이 있는데 분명하지 않거나, 기억한 카드가 하나도 없거나, 같은 이름의 카드를 구별할 수 없으면 card 를 비우고 leaveCardEmpty=true 로 보낸다. 사이트가 미리 골라 둔 카드를 대신 넣지 않는다. "
         + "카드에 관한 말과 기억이 모두 없으면 card 와 leaveCardEmpty 를 모두 비운다. "

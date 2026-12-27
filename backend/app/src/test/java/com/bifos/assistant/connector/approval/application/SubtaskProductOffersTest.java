@@ -686,6 +686,20 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("수량을 세는 말에 숫자가 들면 카드를 만들지 않고 까닭을 알려, 세는 말만 다시 보내면 카드를 만든다")
+    void refusesNumberInQuantityUnit() {
+        var caller = withChoice("BUY");
+        for (String unit : List.of("2명", "２명")) {
+            assertThat(candidates.receive(caller, movieForTwo(30000, 60000).put("quantityUnit", unit)))
+                .contains("틀린 칸: quantityUnit.", "화면이 수량을 앞에 붙이므로 숫자 없이 세는 말만", "다시 보고");
+        }
+        assertThat(offers.list(user, conversationId())).isEmpty();
+        assertThat(candidates.receive(caller, movieForTwo(30000, 60000).put("quantityUnit", "명"))).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().quantityUnit()).isEqualTo("명");
+    }
+
+
+    @Test
     @DisplayName("우선 카드가 없어 다른 카드를 골랐다는 표시를 카드에 보내고, 함께 쓸 수 없는 포인트만 비워도 그 표시는 남는다")
     void tellsDefaultCardChanged() {
         var caller = withChoice("BUY");

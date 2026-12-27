@@ -333,7 +333,8 @@ class McpToolCatalogTest {
         var tools = TestToolCatalogs.catalog(settings).tools();
         assertThat(description(tools, PurchaseCandidates.OFFER)).contains("회차마다 후보를 하나씩 넣고", "추천과 다른 점 한 줄을 difference 에", "수량을 세는 말을 quantityUnit 에",
             "0 이나 확인 못 함, 미확인 같은 말로 채우지 않는다");
-        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다");
+        assertThat(description(tools, PurchaseCandidates.REPORT)).contains("cardChanged=true 로 보내고 우선 카드가 없어 바꿨다고 reason 에 적는다",
+            "이번 요청에서 사용자가 다른 카드를 말해 고른 것이면 표시하지 않는다");
         var offer = schema(tools, PurchaseCandidates.OFFER);
         assertThat((Map<String, Object>)offer.get("properties")).containsKey("quantityUnit");
         assertThat((List<String>)offer.get("required")).doesNotContain("quantityUnit");

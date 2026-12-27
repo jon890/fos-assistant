@@ -176,7 +176,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     /**
      * @param closedNote 같은 일에서 사용자가 앞서 닫은 결제를 알리는 글. 없으면 null 이다
-     * @param quantityUnit 비서가 알린 수량을 세는 말("명", "장"). 알리지 않았으면 null 이고 서버가 짐작하지 않는다
+     * @param quantityUnit 비서가 알린 수량을 세는 말("명", "장"). 화면이 수량을 앞에 붙이므로 숫자는 받지 않는다. 알리지 않았으면 null 이고 서버가 짐작하지 않는다
      */
     public record Listing(Long questionId, Long workId, Long subtaskId, Long connectionId, String bindingVersion,
         String connectionVersion, String scope, Long budgetKrw, int quantity, List<Candidate> candidates, Recommendation recommendation, List<Comparison> comparisons, String closedNote, String quantityUnit) {
@@ -195,7 +195,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             field(quantity > 0 && quantity <= 99, "quantity", QUANTITY_RANGE);
             amount(budgetKrw, "budgetKrw");
             givenText(quantityUnit, "quantityUnit");
-            field(quantityUnit == null || quantityUnit.length() <= UNIT_MAX, "quantityUnit", UNIT_MAX + "자까지의 한 줄 글");
+            field(quantityUnit == null || quantityUnit.length() <= UNIT_MAX && quantityUnit.chars().noneMatch(Character::isDigit), "quantityUnit",
+                UNIT_MAX + "자까지의 한 줄 글. 화면이 수량을 앞에 붙이므로 숫자 없이 세는 말만 적는다(2명이면 명)");
             for (Comparison row : comparisons) {
                 if (row.candidateId() != null && candidates.stream().noneMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.offers(row.optionIds()))) {
                     throw new ComparisonMismatch();

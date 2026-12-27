@@ -82,9 +82,9 @@ Control Plane은 **사람이 연 대화에서 맡긴 구매와 탭, 비밀 입�
 
   | 비서가 보내는 칸 | 화면이 받는 칸 | 받는 값 |
   | --- | --- | --- |
-  | 후보 보고의 `quantityUnit` | `LastChoiceView.quantityUnit` | 수량을 세는 말. 10자까지의 한 줄 글 |
+  | 후보 보고의 `quantityUnit` | `LastChoiceView.quantityUnit` | 수량을 세는 말. 10자까지의 한 줄 글. 화면이 수량을 앞에 붙이므로 "2명"처럼 숫자가 들면 카드를 만들지 않고 까닭을 답한다 |
   | 후보마다 `difference` | `OfferCandidate.difference` | 추천과 다른 점 한 줄. 200자까지 |
-  | 조건 조회 보고의 `preferred.cardChanged` | `ChoiceConditions.defaultCardChanged` | 우선 카드가 주문서에 없어 다른 카드를 골랐으면 참 |
+  | 조건 조회 보고의 `preferred.cardChanged` | `ChoiceConditions.defaultCardChanged` | 우선 카드가 주문서에 없어 다른 카드를 골랐으면 참. 이번 요청에서 사용자가 말한 카드를 고른 것이면 보내지 않는다 |
 
   `cardChanged`는 고른 카드에 딸린 값이다. 카드를 비웠거나 버렸거나, 사람이 합계를 읽어 달라고 고른 카드로 바꿨으면 함께 버린다. 포인트만 비웠으면 카드가 그대로라 남긴다.
 - `/api/v1/product-offers/{offerId}` 아래에 POST 경로를 더한다. `preview`는 개정, 후보와 옵션 식별자, 수량과 바꾼 결제 조건을 받아 조회를 시작한다. `commit-choice`는 같은 개정의 구성과 포인트 사용액, 필요할 때 카드 식별자, 준비 또는 구매 의사를 받는다. `confirm-price`는 인상 안내의 개정과 수락 여부만 받는다. 모두 갱신한 `OfferView`를 돌려준다. 사용자, 실행, 탭, 합계나 제출 권한을 본문에서 받지 않는다. 인증한 소유자의 화면에서만 호출하며 모델에 이 경로를 도구로 열지 않는다.
