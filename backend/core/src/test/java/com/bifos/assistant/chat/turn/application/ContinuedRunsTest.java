@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -189,7 +190,26 @@ class ContinuedRunsTest {
         when(questions.saidByUser(1L, DAD)).thenReturn(Optional.of("메일함 정리해 줘"));
         when(typed.since(DAD, ROOM, OPENED.minusSeconds(60))).thenReturn(List.of(first, stopped, carried, steered, retried));
 
-        assertThat(requests(1L)).containsExactly("메일함 정리해 줘", ContinuedRuns.STOPPED + " 항공권 찾아 줘", ContinuedRuns.STOPPED + " 숙소도",
+        assertThat(runs.requestsWithStops(1L, DAD, ROOM, OPENED)).containsExactly("메일함 정리해 줘", ContinuedRuns.STOPPED + " 항공권 찾아 줘", ContinuedRuns.STOPPED + " 숙소도",
             ContinuedRuns.STOPPED + " 창가로", "날씨 알려 줘");
+        assertThat(runs.requests(1L, DAD, ROOM, OPENED, null)).as("표시를 설명하는 지시문이 없는 연결 카드에는 붙이지 않는다")
+            .containsExactly("메일함 정리해 줘", "항공권 찾아 줘", "숙소도", "창가로", "날씨 알려 줘");
+    }
+
+
+    @Test
+    @DisplayName("답이 나오는 중에 「그만해」 로 멈추면 멈춘 답을 부른 글에만 표시하고, 멈추게 한 「그만해」 에는 표시하지 않는다")
+    void doesNotMarkStoppingMessage() {
+        run(1L, 1L, DAD);
+        ChatMessage asked = said(32L, ROOM, OPENED.plusSeconds(1), "어디까지 했어?");
+        ChatMessage stop = said(33L, ROOM, OPENED.plusSeconds(2), "그만해");
+        when(stop.steerState()).thenReturn(SteerState.STOPPED);
+        when(stop.steerExecutionId()).thenReturn(12L);
+        AgentExecution cancelled = answered(12L, 32L, ExecutionStatus.CANCELLED);
+        when(executions.findByConversationIdAndQuestionMessageIdIn(ROOM, List.of(32L, 33L))).thenReturn(List.of(cancelled));
+        when(executions.findById(12L)).thenReturn(Optional.of(cancelled));
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(asked, stop));
+
+        assertThat(runs.requestsWithStops(1L, DAD, ROOM, OPENED)).containsExactly(ContinuedRuns.STOPPED + " 어디까지 했어?", "그만해");
     }
 }

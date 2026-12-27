@@ -54,8 +54,7 @@ public class ContinuedRuns {
 
 
     /**
-     * 그 실행이 하던 일을 부탁한 글부터 {@code until} 까지 사용자가 그 대화에 쓴 글이다. 보낸 순서다. 카드가 열린 뒤에 덧붙인 부탁도 든다. 어느 글이 할 일인지는 가려내지 않는다. 사용자가 답을
-     * 멈춘 글이면 앞에 {@link #STOPPED} 를 붙인다.
+     * 그 실행이 하던 일을 부탁한 글부터 {@code until} 까지 사용자가 그 대화에 쓴 글이다. 보낸 순서다. 카드가 열린 뒤에 덧붙인 부탁도 든다. 어느 글이 할 일인지는 가려내지 않는다.
      *
      * <p>처음 글에서 비서가 쓴 시작 글은 뺀다. 처음 글을 하나로 정하지 못하거나 다른 대화에 있으면 카드가 열린 뒤의 글만 함께 준다.
      *
@@ -65,24 +64,41 @@ public class ContinuedRuns {
      */
     @Transactional(readOnly = true)
     public List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until) {
+        return requests(executionId, userId, conversationId, opened, until, false);
+    }
+
+
+    /**
+     * {@link #requests} 와 같고 지금까지의 글을 모두 주며, 사용자가 답을 멈춘 글 앞에 {@link #STOPPED} 를 붙인다. 이 표시의 뜻을 설명하는 지시문 {@code login-continue}
+     * 와 함께 줄 때만 쓴다.
+     */
+    @Transactional(readOnly = true)
+    public List<String> requestsWithStops(Long executionId, Long userId, Long conversationId, Instant opened) {
+        return requests(executionId, userId, conversationId, opened, null, true);
+    }
+
+
+    private List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until, boolean stops) {
         Optional<AgentExecution> first = firstRun(executionId, userId);
         Optional<ChatMessage> asking = first.flatMap(run -> questions.messageIdOf(run.id())).flatMap(messages::findById);
         Optional<ChatMessage> start = asking.filter(message -> Objects.equals(message.conversationId(), conversationId));
         List<String> requests = new ArrayList<>();
         first.flatMap(run -> asked.saidByUser(run.id(), userId))
-            .map(text -> asking.map(message -> marked(message, text, stopped(message.conversationId(), List.of(message)))).orElse(text)).ifPresent(requests::add);
+            .map(text -> asking.filter(message -> stops).map(message -> marked(message, text, stopped(message.conversationId(), List.of(message)))).orElse(text)).ifPresent(requests::add);
         List<ChatMessage> later = typed.since(userId, conversationId, start.map(ChatMessage::createdAt).orElse(opened)).stream()
             .filter(message -> until == null || !message.createdAt().isAfter(until))
             .filter(message -> start.isEmpty() || !Objects.equals(message.id(), start.get().id()))
             .toList();
-        Set<Long> stopped = stopped(conversationId, later);
+        Set<Long> stopped = stops ? stopped(conversationId, later) : Set.of();
         later.forEach(message -> requests.add(marked(message, String.join("\n", message.typed()), stopped)));
         return requests;
     }
 
 
+    /** 답을 멈추게 한 글(「그만해」)은 멈춘 답에 이어져 있어도 표시하지 않는다. 표시하면 그만두라는 말이 멈춘 부탁으로 읽힌다. */
     private static String marked(ChatMessage message, String text, Set<Long> stopped) {
-        return stopped.contains(message.id()) ? STOPPED + " " + text : text;
+        boolean unsent = message.steerState() != null && message.steerState().unsent();
+        return !unsent && stopped.contains(message.id()) ? STOPPED + " " + text : text;
     }
 
 

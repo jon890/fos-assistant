@@ -335,7 +335,7 @@ class HandoffButtonsLoginTabTest {
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
         messageSentAt(AT.plusSeconds(10));
         touchMovesActivity(card);
-        when(runs.requests(501L, 7L, 40L, card.createdAt(), null)).thenReturn(List.of("메일함 정리해 줘", "그만해"));
+        when(runs.requestsWithStops(501L, 7L, 40L, card.createdAt())).thenReturn(List.of("메일함 정리해 줘", "그만해"));
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resume(any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "answer is still running"));
 
@@ -383,6 +383,27 @@ class HandoffButtonsLoginTabTest {
         verify(handoffs).close(card, false, HandoffOutcome.MOVED_ON);
         verify(handoffs, never()).close(card, false, HandoffOutcome.DONE);
         verify(conversations, never()).post(anyLong(), anyString());
+    }
+
+
+    @ParameterizedTest(name = "{0}, 누르기 전에 로그인이 끝나 있음 {1}")
+    @CsvSource({"DONE_UNCONFIRMED,false,true", "DONE_UNCONFIRMED,true,true", "DONE,false,true", "DONE,true,false"})
+    @DisplayName("답을 받지 못한 글이 남았어도 사람이 카드에서 직접 눌렀으면 이어 가고, 로그인이 끝난 카드를 웹이 스스로 닫는 마침이면 이어 가지 않는다")
+    void pressedCardContinuesOverUnanswered(HandoffCloseOutcome outcome, boolean ended, boolean continued) {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(tabs.gone(any(), any(), any())).thenReturn(false);
+        messageSentAt(AT.plusSeconds(10));
+        when(chat.unanswered(40L)).thenReturn(true);
+        when(logins.closesByItself(browser(7L), id)).thenReturn(ended);
+        when(logins.continueUnconfirmed(browser(7L), id)).thenReturn(ended);
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        when(continuation.resume(any())).thenAnswer(call -> call.getArgument(0, LoginContinuationRequest.class).close().getAsBoolean()
+            ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
+
+        assertThat(buttons.close(OWNER, 40L, id, outcome)).isEqualTo(continued ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
+
+        verify(handoffs, times(continued ? 0 : 1)).close(card, false, HandoffOutcome.MOVED_ON);
     }
 
 
@@ -434,7 +455,7 @@ class HandoffButtonsLoginTabTest {
     void approvalAfterMessageLetsAssistantDecide(String later) {
         ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
         messageSentAt(AT.plusSeconds(10));
-        when(runs.requests(501L, 7L, 40L, card.createdAt(), null)).thenReturn(List.of("메일함 정리해 줘", later));
+        when(runs.requestsWithStops(501L, 7L, 40L, card.createdAt())).thenReturn(List.of("메일함 정리해 줘", later));
         LoginContinuationRequest request = confirmed(card);
 
         assertThat(request.text()).startsWith(HandoffNeed.LOGIN.doneFor("naver.com"))
@@ -451,7 +472,7 @@ class HandoffButtonsLoginTabTest {
         ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
         messageSentAt(AT.plusSeconds(10));
         when(card.loginActivityAt()).thenReturn(AT.plusSeconds(30));
-        when(runs.requests(501L, 7L, 40L, card.createdAt(), null)).thenReturn(List.of("메일함 정리해 줘", "그만해"));
+        when(runs.requestsWithStops(501L, 7L, 40L, card.createdAt())).thenReturn(List.of("메일함 정리해 줘", "그만해"));
 
         assertThat(confirmed(card).text()).contains("[카드 조작]\n사용자가 마지막 글을 쓴 뒤 이 로그인 카드를 다시 다뤘다.").endsWith("2. 그만해");
     }
@@ -471,7 +492,7 @@ class HandoffButtonsLoginTabTest {
     void readsMessagesWhenOpened() {
         ConnectorAction card = repository.findByPublicId(goneLoginCard()).orElseThrow();
         LoginContinuationRequest request = confirmed(card);
-        when(runs.requests(501L, 7L, 40L, card.createdAt(), null)).thenReturn(List.of("메일함 정리해 줘"));
+        when(runs.requestsWithStops(501L, 7L, 40L, card.createdAt())).thenReturn(List.of("메일함 정리해 줘"));
         when(runs.waiting(40L)).thenReturn(List.of("그만해"));
 
         assertThat(request.text()).contains("[사용자가 쓴 글]\n1. 메일함 정리해 줘").endsWith("[아직 답하지 않은 글]\n1. 그만해");

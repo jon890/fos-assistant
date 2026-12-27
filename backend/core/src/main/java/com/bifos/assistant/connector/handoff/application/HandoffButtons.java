@@ -156,9 +156,11 @@ public class HandoffButtons {
             loginTurns.touched(action);
             // 그사이 로그인이 확인됐으면 확인된 마침으로 닫는다
             boolean confirmed = logins.continueUnconfirmed(keys.of(action), handoffId);
-            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, confirmed ? null : LoginProof.UNCONFIRMED);
+            return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, true, confirmed ? null : LoginProof.UNCONFIRMED);
         }
-        return close(user, conversationId, handoffId, action, outcome, false, null);
+        // 로그인이 이미 끝난 카드의 DONE 은 웹이 스스로 보낸 마침이다. 앱에서 승인만 한 때도 이 길로 온다
+        boolean pressed = action.handoff().need() != HandoffNeed.LOGIN || !logins.closesByItself(keys.of(action), handoffId);
+        return close(user, conversationId, handoffId, action, outcome, false, pressed, null);
     }
 
 
@@ -192,16 +194,17 @@ public class HandoffButtons {
             handoffs.close(card, false, HandoffOutcome.MOVED_ON);
             return new HandoffCloseView(HandoffCloseResult.ALREADY_CLOSED);
         }
-        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, known);
+        return close(user, card.conversationId(), card.publicId(), card, HandoffCloseOutcome.DONE, true, false, known);
     }
 
 
     /**
      * @param quiet 대화의 카드 단추가 아닌 길이 닫는다. 화면을 보던 사람이 없을 수 있어, 이어 가지 못해 카드를 되돌리면 알림도 다시 낸다
+     * @param pressed 사람이 카드에서 직접 눌렀다. 답을 받지 못한 글이 있어도 그 뜻대로 이어 간다
      * @param known 로그인됐는지를 이미 아는 로그인 카드의 근거다. null 이면 닫기 전에 화면으로 확인한다
      */
     private HandoffCloseView close(CurrentUser user, Long conversationId, UUID handoffId, ConnectorAction action, HandoffCloseOutcome outcome,
-        boolean quiet, LoginProof known) {
+        boolean quiet, boolean pressed, LoginProof known) {
         if (PaymentBundleHandoffs.closedByBundle(action)) {
             // 결제 묶음의 마침 단추다. 결제 요청 전의 그만두기는 일을 끝내고, 그 밖은 결제 결과를 확인한다.
             Optional<Runnable> tell = outcome == HandoffCloseOutcome.STOP ? stopReplies.beforeOrderSheetStop(user, action) : Optional.empty();
@@ -283,7 +286,7 @@ public class HandoffButtons {
             Supplier<String> text = () -> (fixed != null ? fixed : ConnectedTexts.resume(action, siteReference, () -> requests(action)))
                 + laterWords(user, action, fixed == null && ConnectedTexts.listsRequests(action));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
-                if (leftUnanswered(user, action)) {
+                if (!pressed && leftUnanswered(user, action)) {
                     // 알림 줄도 남기지 않는다. 그 글 뒤에 줄이 생기면 다시 시도가 막힌다
                     handoffs.close(action, false, HandoffOutcome.MOVED_ON);
                     return false;
@@ -335,14 +338,14 @@ public class HandoffButtons {
 
     /**
      * 카드가 뜬 뒤 쓴 글이 답을 받지 못한 채 마지막 줄로 남았는가. 이어 간 답이 그 글 뒤에 저장되면 그 글의 다시 시도가 막히고, 그 글이 하던 일을 그만두게 했을 수도 있어 이어 가지
-     * 않는다. 대화의 차례를 잡은 뒤에 본다.
+     * 않는다. 사람이 카드에서 직접 누르지 않은 마침에만, 대화의 차례를 잡은 뒤에 본다.
      */
     private boolean leftUnanswered(CurrentUser user, ConnectorAction action) {
         return assistantDecides(action) && wroteAfter(user, action, action.handoff().at()) && chat.unanswered(action.conversationId());
     }
 
 
-    /** 그 카드의 일을 부탁한 글부터 지금까지 사용자가 쓴 글이다. */
+    /** 그 카드의 일을 부탁한 글부터 지금까지 사용자가 쓴 글이다. 연결 카드의 글에 쓴다. */
     private List<String> requests(ConnectorAction action) {
         return runs.requests(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt(), null);
     }
@@ -363,7 +366,8 @@ public class HandoffButtons {
             return "";
         }
         InstructionSet set = instructions.current();
-        String decide = listed ? "" : ConnectedTexts.decide(set.part(InstructionCatalog.LOGIN_CONTINUE, "rules"), requests(action), later && !movedOn(user, action));
+        String decide = listed ? "" : ConnectedTexts.decide(set.part(InstructionCatalog.LOGIN_CONTINUE, "rules"),
+            runs.requestsWithStops(action.originExecutionId(), action.userId(), action.conversationId(), action.createdAt()), later && !movedOn(user, action));
         return waiting.isEmpty() ? decide : decide + ConnectedTexts.waiting(set.part(InstructionCatalog.LOGIN_CONTINUE, "waiting"), waiting);
     }
 
