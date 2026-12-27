@@ -73,6 +73,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskTools;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.time.Duration;
 import java.util.Set;

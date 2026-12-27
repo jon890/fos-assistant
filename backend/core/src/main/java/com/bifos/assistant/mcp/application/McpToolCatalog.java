@@ -16,6 +16,7 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskTools;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
