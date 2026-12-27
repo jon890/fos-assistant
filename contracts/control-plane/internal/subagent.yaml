@@ -1,0 +1,79 @@
+paths:
+  /internal/hermes/session-bindings/subagent:
+    post:
+      tags:
+      - internal
+      operationId: register_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: 새로 등록했다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentRegistrationResponse'
+        '200':
+          description: 이미 등록돼 있다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentRegistrationResponse'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/session-bindings/subagent
+  /internal/hermes/session-bindings/subagent/stop:
+    post:
+      tags:
+      - internal
+      operationId: stop
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubagentStopResponse'
+        '401':
+          description: profile 토큰이 없거나 맞지 않아 인증 필터가 거절했다. 본문이 없다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      security:
+      - profileBearer: []
+      summary: POST /internal/hermes/session-bindings/subagent/stop
+components:
+  schemas:
+    SubagentRegistrationResponse:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: string
+    SubagentStopResponse:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: string

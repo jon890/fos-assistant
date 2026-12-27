@@ -539,10 +539,10 @@ fun Project.sharedTestFixtures() {
 }
 
 /**
- * 계약(contracts/control-plane)의 영역 파일 하나에서 응답 record 와 enum 을 만들어 main source set 에 넣는다.
- * 패키지는 com.bifos.assistant.shared.contract.<영역 파일 이름> 이고 결과는 build/generated/openapi/<영역> 에 두며 커밋하지 않는다.
+ * 계약(contracts/control-plane)의 영역 폴더 하나에서 응답 record 와 enum 을 만들어 main source set 에 넣는다.
+ * 패키지는 com.bifos.assistant.shared.contract.<영역 폴더 이름> 이고 결과는 build/generated/openapi/<영역> 에 두며 커밋하지 않는다.
  * 요청 스키마(이름이 Request 로 끝나는 것)는 만들지 않는다. 요청 record 는 Bean Validation 을 달아 직접 쓴다.
- * 다른 영역 파일이나 common.yaml 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. 그 영역의 생성 작업을 먼저 더하고 importMappings 로 가리킨다.
+ * 공용 폴더 common 의 스키마를 가리키면 그 스키마는 여기서 다시 만들지 않는다. common 의 생성 작업에 먼저 더하고 importMappings 로 가리킨다.
  * 근거는 docs/features/platform/api-contracts/design.md 의 「2단계: record DTO 생성 (REQ6)」 이 갖는다.
  */
 fun Project.contractModels(
@@ -550,28 +550,34 @@ fun Project.contractModels(
     selectedModels: Set<String>? = null,
     commonModels: Set<String> = emptySet(),
     requestOnly: Set<String> = emptySet(),
-    externalModels: Map<String, String> = emptyMap(),
     propertyNames: Map<String, String> = emptyMap(),
     modelNames: Map<String, String> = emptyMap(),
     schemaNames: Map<String, String> = emptyMap(),
 ) {
     val contracts = rootProject.layout.projectDirectory.dir("../contracts")
     val specs = contracts.dir("control-plane")
-    val contract = specs.file("$area.yaml")
+    val areaDir = specs.dir(area)
+    val commonDir = specs.dir("common")
     val templates = contracts.dir("templates/java-record")
     val generated = layout.buildDirectory.dir("generated/openapi/$area")
     val taskSuffix = area.replaceFirstChar(Char::uppercase)
-    // 영역 파일은 진입 파일이 묶는 조각이라 openapi, info 줄이 없어 생성기가 그대로는 읽지 못한다.
-    // 계약 폴더를 build 아래에 복사하고 머리 줄을 붙인 사본을 읽게 한다. 다른 파일을 가리키는 상대 $ref 는 복사본 옆에서 그대로 풀린다.
+    val models = providers.provider {
+        selectedModels ?: contractSchemas(areaDir.asFile).keys.filterNot { it.endsWith("Request") || it in requestOnly }
+    }
+    // 생성기가 쓰는 파서는 폴더로 나뉜 파일 사이의 배열 항목 $ref 를 풀지 못하고 Object 로 만든다(2026-12-25 확인).
+    // 그래서 영역 폴더와 공용 폴더를 build 아래에 파일 하나씩으로 합쳐 읽게 한다.
     val staged = layout.buildDirectory.dir("contract-specs/$area")
-    val stage = tasks.register<Sync>("stageContract$taskSuffix") {
-        description = "계약 폴더를 복사하고 $area 영역 파일에 생성기가 읽을 머리 줄을 붙인다."
-        from(specs)
-        into(staged)
+    val stage = tasks.register("stageContract$taskSuffix") {
+        description = "$area 영역에서 만들 스키마와 공용 스키마를 생성기가 읽을 파일로 합친다."
+        inputs.dir(areaDir).withPropertyName("area").withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.dir(commonDir).withPropertyName("common").withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property("models", models)
+        outputs.dir(staged)
         doLast {
-            val paths = if (area == "common") "paths: {}\n" else ""
+            val common = contractSchemas(commonDir.asFile)
+            staged.get().file("common.yaml").asFile.writeText(mergedContract("common", common, common.keys))
             staged.get().file("$area.spec.yaml").asFile
-                .writeText("openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\n" + paths + contract.asFile.readText())
+                .writeText(mergedContract(area, contractSchemas(areaDir.asFile), models.get()))
         }
     }
     val generate = tasks.register<GenerateTask>("generateContract$taskSuffix") {
@@ -585,10 +591,7 @@ fun Project.contractModels(
         templateDir.set(templates.asFile.absolutePath)
         modelPackage.set("com.bifos.assistant.shared.contract.$area")
         globalProperties.set(
-            providers.provider {
-                val models = selectedModels ?: contractResponseModels(contract.asFile).filterNot { it in requestOnly }
-                mapOf("models" to models.joinToString(","), "modelDocs" to "false", "modelTests" to "false")
-            }
+            models.map { mapOf("models" to it.joinToString(","), "modelDocs" to "false", "modelTests" to "false") }
         )
         configOptions.set(
             mapOf(
@@ -604,13 +607,12 @@ fun Project.contractModels(
         typeMappings.set(mapOf("DateTime" to "Instant", "OffsetDateTime" to "Instant"))
         schemaMappings.set(mapOf("JsonNode" to "tools.jackson.databind.JsonNode") + schemaNames)
         importMappings.set(mapOf("Instant" to "java.time.Instant", "OffsetDateTime" to "java.time.Instant") +
-            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" } +
-            externalModels)
+            commonModels.associateWith { "com.bifos.assistant.shared.contract.common.$it" })
         // 응답 칸 이름이 자바 메서드와 겹치면 JSON 이름은 두고 레코드 칸 이름만 바꾼다. 실행 트리의 wait 가 Object.wait 와 겹친다.
         nameMappings.set(propertyNames)
         // 스키마 이름은 응답 JSON 과 웹 타입이 그대로 쓰고, 자바 클래스 이름만 바꾼다. 손글씨 클래스와 단순 이름이 겹치지 않게 하려는 것이다.
         modelNameMappings.set(modelNames)
-        // 영역 파일이 다른 파일의 스키마를 가리킬 수 있어 복사한 계약 폴더 전체를 입력으로 둔다.
+        // 영역 파일이 공용 스키마를 가리킬 수 있어 합친 파일을 모두 입력으로 둔다.
         inputs.dir(staged).withPropertyName("contracts").withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.dir(templates).withPropertyName("templates").withPathSensitivity(PathSensitivity.RELATIVE)
         // 계약에서 지운 스키마의 생성 소스가 남지 않게 한다.
@@ -631,18 +633,40 @@ fun Project.contractModels(
     }
 }
 
-/** 영역 파일의 스키마 가운데 생성할 이름이다. 줄 머리 들여쓰기로 components.schemas 바로 아래 키만 읽는다. */
-fun contractResponseModels(contract: File): List<String> {
-    val lines = contract.readLines()
-    val start = lines.indexOf("  schemas:")
-    if (start < 0) {
-        throw GradleException("${contract.name} 에 components.schemas 가 없다.")
-    }
+/** 영역 폴더의 도메인 파일에 적힌 스키마다. 줄 머리 들여쓰기로 components.schemas 바로 아래 키마다 글을 자른다. 같은 이름이 두 파일에 있을 수 있다. */
+fun contractSchemas(areaDir: File): Map<String, List<String>> {
     val name = Regex("^    ([A-Za-z0-9_]+):")
-    return lines.drop(start + 1)
-        .takeWhile { it.isBlank() || it.startsWith("    ") }
-        .mapNotNull { name.find(it)?.groupValues?.get(1) }
-        .filterNot { it.endsWith("Request") }
+    val schemas = linkedMapOf<String, MutableList<String>>()
+    areaDir.listFiles { file -> file.extension == "yaml" }?.sortedBy { it.name }.orEmpty().forEach { file ->
+        var current: MutableList<String>? = null
+        file.readLines().dropWhile { it != "  schemas:" }.drop(1)
+            .takeWhile { it.isBlank() || it.startsWith("    ") }
+            .forEach { line ->
+                name.find(line)?.let { current = schemas.getOrPut(it.groupValues[1]) { mutableListOf() }.apply { add("") } }
+                current?.let { it[it.lastIndex] += line + "\n" }
+            }
+    }
+    return schemas
+}
+
+/** models 와 그것이 가리키는 같은 영역의 스키마를 한 파일로 합친다. 같은 영역의 $ref 는 그 파일 안을, 공용 폴더의 $ref 는 합친 common.yaml 을 가리킨다. */
+fun mergedContract(area: String, schemas: Map<String, List<String>>, models: Collection<String>): String {
+    val ref = Regex("""[$]ref: *['"]?([^'"#\s]*)#/components/schemas/(\w+)['"]?""")
+    val merged = linkedMapOf<String, String>()
+    val waiting = ArrayDeque(models)
+    while (waiting.isNotEmpty()) {
+        val name = waiting.removeFirst()
+        if (name in merged) continue
+        val text = schemas[name]?.singleOrNull()
+            ?: throw GradleException("contracts/control-plane/$area 의 스키마 $name 이 없거나 여러 파일에 있다.")
+        merged[name] = ref.replace(text) { match ->
+            val (file, target) = match.destructured
+            val shared = file.startsWith("../common/")
+            if (!shared) waiting += target
+            "\$ref: '${if (shared) "./common.yaml" else ""}#/components/schemas/$target'"
+        }
+    }
+    return "openapi: 3.0.3\ninfo:\n  title: $area\n  version: 0.0.0\npaths: {}\ncomponents:\n  schemas:\n" + merged.values.joinToString("")
 }
 
 /**
@@ -669,29 +693,24 @@ project(":shared") {
         "FollowUpProposalView", "FollowUpView", "FollowUpStatusView", "FollowUpConfirmView", "FollowUpConfirmState", "FollowUpChatStartView",
         "FollowUpStartView", "FollowUpStartOutcome",
         "ToolsetView", "ToolsetsView", "ToolsetTier",
+        "ChatPlace", "BrowserWaitReasonView", "BrowserWaitView",
     )
     contractModels(
         "common",
-        selectedModels = commonModels + setOf("ConnectorToolName"),
-        modelNames = mapOf("ConnectorToolName" to "ConnectorToolNameView"),
+        selectedModels = commonModels + setOf("ConnectorToolName", "TaskCardProgress"),
+        modelNames = mapOf("ConnectorToolName" to "ConnectorToolNameView", "TaskCardProgress" to "TaskCardProgressView"),
     )
     val requestOnly = setOf("PurchaseApprovalDecision", "PurchaseDecision", "OfferChoice")
     contractModels("connectors", commonModels = commonModels, requestOnly = requestOnly)
     val chatModels = setOf(
         "RoomFollowUpView",
-        "ChatPlace",
         "FinishedKindView", "FinishedStateView",
         "FinishedLine", "FinishedMember", "FinishedDetail", "FinishedItem", "FinishedWorkView",
-        "BrowserWaitReasonView", "BrowserWaitView", "TaskCardProgress",
     )
     contractModels(
         "chat",
         selectedModels = chatModels,
         commonModels = commonModels,
-        modelNames = mapOf("TaskCardProgress" to "TaskCardProgressView"),
-        schemaNames = mapOf(
-            "ConnectorToolName" to "com.bifos.assistant.shared.contract.common.ConnectorToolNameView",
-        ),
     )
     contractModels(
         "agent",
@@ -701,17 +720,14 @@ project(":shared") {
             "ApprovalRetryView",
         ),
         commonModels = commonModels,
-        externalModels = mapOf(
-            "ChatPlace" to "com.bifos.assistant.shared.contract.chat.ChatPlace",
-        ),
         schemaNames = mapOf(
-            "TaskCardProgress" to "com.bifos.assistant.shared.contract.chat.TaskCardProgressView",
+            "TaskCardProgress" to "com.bifos.assistant.shared.contract.common.TaskCardProgressView",
         ),
         propertyNames = mapOf("wait" to "waitFor"),
     )
     contractModels(
         "admin",
-        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView"),
+        selectedModels = setOf("CatalogToolsetView", "EnabledToolsetAgentView", "TaskKnowledgeCleanupReason"),
     )
     contractModels("memory")
 

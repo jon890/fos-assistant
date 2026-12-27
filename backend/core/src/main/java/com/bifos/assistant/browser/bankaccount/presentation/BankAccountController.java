@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 「내 프로필」 의 저장한 계좌 API 다. 요청자 자신의 계좌만 다룬다. 계약은 {@code contracts/control-plane/platform.yaml} 이 갖는다. 번호가 든 본문은 바이트로만 읽고 쓰며
- * 로그와 오류에 넣지 않는다.
+ * 「내 프로필」 의 저장한 계좌 API 다. 요청자 자신의 계좌만 다룬다. 계약은 {@code contracts/control-plane/platform/bank-account.yaml} 이 갖는다. 번호가 든
+ * 본문은 바이트로만 읽고 쓰며 로그와 오류에 넣지 않는다.
  */
 @RestController
 @RequestMapping("/api/v1/me/accounts")

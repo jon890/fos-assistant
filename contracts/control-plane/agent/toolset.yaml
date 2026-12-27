@@ -1,0 +1,63 @@
+paths:
+  /api/v1/agents/{code}/tools:
+    get:
+      tags:
+      - agent
+      operationId: read_1
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/toolset.yaml#/components/schemas/ToolsetsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents/{code}/tools
+  /api/v1/agents/{code}/tools/{name}/enabled:
+    put:
+      tags:
+      - agent
+      operationId: toggleToolset
+      description: 도구 하나만 켜거나 끈다. 나머지 도구는 서버가 저장 직전에 읽은 상태 그대로 둔다. 화면은 이 경로로 저장한다
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '../common/toolset.yaml#/components/schemas/ToggleToolsetRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/toolset.yaml#/components/schemas/ToolsetsView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/agents/{code}/tools/{name}/enabled

@@ -5,7 +5,6 @@ AccountPicks
 AdminOverviewService
 AgentAdminService
 AgentCapabilitiesReader
-AgentCredentialLocks
 AgentDefaultToolsets
 AgentDelegationService
 AgentEndpointProbe
@@ -509,7 +508,6 @@ McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
 McpCurrentCallerGuard
-McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
@@ -598,7 +596,6 @@ MpoJpegNormalizer
 NativeDelegationNoticeLabels
 NativeDelegationResultSource
 NativeDelegationSweep
-NewSkillRules
 NextTurnDispatcher
 NotificationCleaner
 NotificationEventHub
@@ -663,7 +660,6 @@ PlaybookChangeDates
 PlaybookExecutionReads
 PlaybookRoutes
 PrepareRelogins
-PreviousSkillVersions
 PriceCatalogSync
 PrimaryAgents
 ProactiveAgentPurge
@@ -690,15 +686,7 @@ ProfileKeyFactory
 ProfileSeedCheck
 ProfileSeedRunner
 ProfileSeedTurns
-ProfileSkillFilesAdapter
 ProposalHomes
-ProviderCredentialExpiryNotice
-ProviderCredentialFailures
-ProviderCredentialNotices
-ProviderCredentialReflector
-ProviderCredentialService
-ProviderCredentialStore
-ProviderCredentialUserPurge
 ProviderLogins
 ProviderRelogin
 ProviderStage
@@ -788,11 +776,8 @@ SimpleAuths
 SiteChanges
 SiteDisplayRefresh
 SiteNotices
-SkillCommandCatalog
 SkillDelegationQuestions
 SkillDelegations
-SkillInputRules
-SkillService
 SkillUsageQuery
 SkillUseRecorder
 SourceReadSummaries
@@ -806,7 +791,6 @@ StoppedSubtaskActions
 StoppedWorkReads
 StoppedWorkRelease
 StoredInstructionSections
-StoredPersonalCredentials
 SubagentSessionRegistrar
 SubagentStopRecorder
 SubagentUsageReconciler
