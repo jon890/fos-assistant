@@ -41,9 +41,7 @@ function detailBody(title: string) {
   };
 }
 
-type ListPage =
-  | { data: ReturnType<typeof listItem>[]; next: string | null }
-  | { status: number };
+type ListPage = { data: unknown[]; next: string | null } | { status: number };
 
 function installFetch(
   onList: (url: URL) => ListPage,
@@ -317,6 +315,33 @@ test("상세가 비면 실패로 세고 모집이 끝난 공고만 건너뛴다"
     failedCount: 1,
   });
   expect(result.errors?.join(" ")).toContain("상세가 비어");
+  expect(result.diagnostics.message).toContain("listed=2");
+});
+
+test("중간 쪽의 공고 형식이 깨지면 앞에서 읽은 공고는 남기고 부분 실패로 남긴다", async () => {
+  const calls = installFetch((url) => {
+    if (url.searchParams.get("offset") === "0") {
+      return {
+        data: [listItem(1), listItem(2)],
+        next: "https://evil.example/next",
+      };
+    }
+    return { data: [null], next: null };
+  });
+
+  const result = await collect(40);
+  expect(listCalls(calls)).toHaveLength(2);
+  expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual([
+    "wanted:1",
+    "wanted:2",
+  ]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 2,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("형식이 아니다");
   expect(result.diagnostics.message).toContain("listed=2");
 });
 

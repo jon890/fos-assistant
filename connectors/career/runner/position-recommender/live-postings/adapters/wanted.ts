@@ -172,6 +172,11 @@ function wantedListUrl(
   return `https://www.wanted.co.kr/api/chaos/navigation/v1/results?${params}`;
 }
 
+function isWantedRow(item: unknown): item is Record<string, unknown> {
+  if (typeof item !== "object" || item === null) return false;
+  return typeof (item as { id?: unknown }).id === "number";
+}
+
 function wantedHasNext(body: unknown): boolean {
   if (typeof body !== "object" || body === null) return false;
   const links = (body as { links?: unknown }).links;
@@ -252,6 +257,16 @@ async function readWantedPages(
         listedCount: items.length,
         failedCount: 1,
         listBroken: false,
+        errors,
+      };
+    }
+    if (!page.items.every(isWantedRow)) {
+      errors.push(`wanted list: offset=${offset} 쪽의 공고 형식이 아니다`);
+      return {
+        items,
+        listedCount: items.length,
+        failedCount: 1,
+        listBroken: pageNumber === 0,
         errors,
       };
     }
