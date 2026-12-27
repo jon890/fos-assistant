@@ -1,11 +1,11 @@
-package com.bifos.assistant.skill.library.application;
+package com.bifos.assistant.skill.library.application.service;
 
 import com.bifos.assistant.skill.library.application.dto.SkillFileInput;
 import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
-import static com.bifos.assistant.skill.library.application.SkillService.MAX_CHARS_PER_FILE;
-import static com.bifos.assistant.skill.library.application.SkillService.MAX_DESCRIPTION_CHARS;
-import static com.bifos.assistant.skill.library.application.SkillService.MAX_FILES;
-import static com.bifos.assistant.skill.library.application.SkillService.MAX_TOTAL_BYTES;
+import static com.bifos.assistant.skill.library.application.service.SkillService.MAX_CHARS_PER_FILE;
+import static com.bifos.assistant.skill.library.application.service.SkillService.MAX_DESCRIPTION_CHARS;
+import static com.bifos.assistant.skill.library.application.service.SkillService.MAX_FILES;
+import static com.bifos.assistant.skill.library.application.service.SkillService.MAX_TOTAL_BYTES;
 import static com.bifos.assistant.skill.library.domain.SkillFile.utf8Bytes;
 
 import com.bifos.assistant.shared.error.ApiException;

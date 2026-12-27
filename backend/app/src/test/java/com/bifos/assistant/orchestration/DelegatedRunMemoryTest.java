@@ -23,7 +23,7 @@ import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.SubtaskReport;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
 import com.bifos.assistant.skill.library.application.dto.SkillSource;
