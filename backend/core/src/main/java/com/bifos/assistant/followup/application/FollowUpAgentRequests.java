@@ -101,12 +101,12 @@ public class FollowUpAgentRequests {
             outcome = transactions.execute(status -> {
                 // 사용자 줄을 잠가 한 실행의 건수 확인과 삽입을 차례로 한다. 서로 다른 제목을 나란히 적어도 상한을 넘지 않는다.
                 users.findByIdForUpdate(owner.id());
-                return existing(owner, key, now)
+                return existing(owner, executionId, key, dueAt, waiting, now, startText)
                     .orElseGet(() -> create(owner, conversationId, executionId, stripped, key, dueAt, waiting, now, startText));
             });
         } catch (DataIntegrityViolationException | PessimisticLockingFailureException ex) {
             // 같은 제목이 동시에 열렸다. 먼저 저장된 줄이 있을 때만 그 줄로 답한다.
-            outcome = transactions.execute(status -> existing(owner, key, now).orElseThrow(() -> ex));
+            outcome = transactions.execute(status -> existing(owner, executionId, key, dueAt, waiting, now, startText).orElseThrow(() -> ex));
         }
         log.info("follow-up direct open userId={} executionId={} outcome={}", owner.id(), executionId, outcome);
         return outcome;
@@ -133,10 +133,24 @@ public class FollowUpAgentRequests {
     }
 
 
-    /** 같은 제목의 열린 줄이 있으면 제안은 받아들이고 그 결과를 낸다. 트랜잭션 안에서 부른다. */
-    private Optional<FollowUpProposalOutcome> existing(CurrentUser owner, String key, Instant now) {
-        return service.acceptOpenTitle(owner, key, now)
-            .map(accepted -> accepted ? FollowUpProposalOutcome.OPENED : FollowUpProposalOutcome.DUPLICATE);
+    /**
+     * 같은 제목의 열린 줄이 있으면 제안은 받아들이고 그 결과를 낸다. 받아들인 줄에는 이번에 시킨 기한과 기다림, 예약 작업의 시작 글을 적는다. 주지 않은 값은 제안의 것을 남긴다. 트랜잭션 안에서
+     * 부른다.
+     */
+    private Optional<FollowUpProposalOutcome> existing(
+        CurrentUser owner, Long executionId, String key, Instant dueAt, boolean waiting, Instant now, Optional<String> startText) {
+        return service.acceptOpenTitle(owner, key, now).map(accepted -> {
+            if (!accepted) {
+                return FollowUpProposalOutcome.DUPLICATE;
+            }
+            FollowUp row = followUps.findByUserIdAndTitleKeyAndOpenMarker(owner.id(), key, FollowUp.OPEN_MARKER).orElseThrow();
+            row.revise(row.title(), key, dueAt == null ? row.dueAt() : dueAt, waiting || row.waiting(), now);
+            if (followUps.countByProposedByExecutionId(executionId) == 0) {
+                startText.ifPresent(text -> startDetails.write(row, StartDetail.of(text)));
+            }
+            followUps.saveAndFlush(row);
+            return FollowUpProposalOutcome.OPENED;
+        });
     }
 
 

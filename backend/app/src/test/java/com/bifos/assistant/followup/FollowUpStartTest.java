@@ -234,6 +234,33 @@ class FollowUpStartTest {
 
 
     @Test
+    @DisplayName("사용자가 시킨 할 일이 같은 제목의 제안을 받아들이면 이번 기한과 예약 작업에 저장한 글이 비서의 것을 대신하고, 주지 않은 값은 제안의 것을 남긴다")
+    void requestFillsAcceptedProposal() {
+        String title = "책 반납을 다시 알려 드릴까요?";
+        UUID id = proposal();
+        Instant due = Instant.parse("2027-01-08T09:00:00Z");
+        AgentExecution person = fixture.root(owner, agent, room, Instant.now(), null, ExecutionStatus.RUNNING);
+
+        assertThat(agentRequests.openNow(owner, room.id(), person.id(), title, due, true)).isEqualTo(FollowUpProposalOutcome.OPENED);
+        assertThat(row(title)).satisfies(kept -> {
+            assertThat(kept.publicId()).isEqualTo(id);
+            assertThat(kept.dueAt()).isEqualTo(due);
+            assertThat(kept.waiting()).isTrue();
+            assertThat(kept.startText()).as("예약 작업의 글이 없으면 제안의 글을 남긴다").isEqualTo(TEXT.startText());
+        });
+        finish(person);
+
+        jdbc.update("DELETE FROM follow_up WHERE user_id = ?", owner.id());
+        proposal();
+        AgentExecution run = scheduledRun(START_TEXT);
+        assertThat(open(run, title)).isEqualTo(FollowUpProposalOutcome.OPENED);
+        assertThat(row(title).startText()).isEqualTo(START_TEXT);
+        assertThat(row(title).proposal()).as("사용자가 저장한 글이라 비서가 쓴 글이라는 표시가 없다").isNull();
+        finish(run);
+    }
+
+
+    @Test
     @DisplayName("비서의 제안은 카드에 보인 시작 글을 그대로 보내며 한 번에 받아들이고 시작하고, 보낸 메시지에 비서가 쓴 글이라는 표시가 남는다")
     void proposalAcceptsAndStartsAtOnce() {
         UUID id = proposal();
