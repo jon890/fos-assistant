@@ -325,6 +325,50 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "돌린 까닭={0}")
+    @CsvSource({"시간 제한,기다리는 시간이 지나", "서버 재시작,서비스가 다시 시작돼"})
+    @DisplayName("로그인을 기다리다 시간 제한이나 재시작으로 할 일로 돌아가면 대화에 한 번 알리고, 늦게 로그인을 마치면 저절로 이어 가지 않고 지금 하기를 보여 누르면 확인을 이어 간다")
+    void lateLoginResumesFromTodo(String why, String cause) throws Exception {
+        deferred(true);
+        resume();
+        screenApprovals.handOffScreen(user, currentRun(), "LOGIN-TAB", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+        endRun("FAILED", "HERMES_RUN_TIMEOUT");
+        long before = runs();
+        String notice = cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 먼저 뜬 카드에서 로그인 같은 확인을 마친 뒤 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+        clock.advance(Duration.ofMinutes(8));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("9분째").isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(notices(notice)).as("시간 안에는 알리지 않는다").isZero();
+
+        for (int again = 0; again < 2; again++) {
+            if ("시간 제한".equals(why)) {
+                clock.advance(Duration.ofMinutes(2));
+                limits.closeOverdue(clock.instant());
+            } else {
+                sweep.sweep();
+            }
+        }
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(notices(notice)).as("한 번만 알린다").isEqualTo(1);
+        assertThat(todo().paymentWorkWaiting()).as("로그인을 마치기 전에는 까닭을 보인다").isTrue();
+        assertThat(todo().paymentResumable()).isFalse();
+
+        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "LOGIN-TAB".equals(row.handoff().tab())).findFirst().orElseThrow();
+        assertThat(handoffCards.close(card, false, HandoffOutcome.DONE)).isTrue();
+        scheduler.sweepOnce();
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(runs()).as("저절로 이어 가지 않는다").isEqualTo(before);
+        assertThat(todo().paymentResumable()).as("로그인을 마친 뒤").isTrue();
+
+        resume();
+
+        assertThat(runs()).isEqualTo(before + 1);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
     @Test
     @DisplayName("사람이 쥔 화면이 열려 있으면 실행을 시작하지 못했을 때도 결제를 할 일로 돌리지 않고 하위 작업만 멈추게 한다")
     void openHandoffKeepsLookupWhenRunNeverStarted() throws Exception {

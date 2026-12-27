@@ -16,6 +16,8 @@ import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -64,13 +66,21 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
         ErrorCode.MODEL_QUOTA_EXHAUSTED.name(), "AI 모델의 사용 한도가 차서");
     private static final String OTHER_FAILURE = "오류가 나서";
     private static final String NOT_STARTED = "비서가 일을 시작하지 못해";
-    static final String RETURNED_NOTICE = " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+    /** 시간 제한이 지난 까닭이다. */
+    static final String OVERDUE = "기다리는 시간이 지나";
+    /** 서버가 다시 뜬 까닭이다. */
+    static final String RESTARTED = "서비스가 다시 시작돼";
+    private static final String RETURNED = " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요.";
+    static final String RETURNED_NOTICE = RETURNED + " 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+    /** 사람이 쥔 화면이 열려 있는 동안에는 할 일에 단추가 없다. 그 화면을 마쳐야 보이므로 순서대로 알린다. */
+    static final String RETURNED_WAITING_NOTICE = RETURNED + " 먼저 뜬 카드에서 로그인 같은 확인을 마친 뒤 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
 
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskScheduler scheduler;
+    private final SubtaskWaits waits;
     private final PaymentFlows flows;
     private final PaymentFollowUps followUps;
     private final PaymentContinuations continuations;
@@ -166,6 +176,11 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     }
 
 
+    private boolean todoOpen(PaymentFlow flow) {
+        return flow.followUpId() != null && followUps.isOpen(flow.followUpId());
+    }
+
+
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean returnToTodo(Long userId, Long subtaskId, String errorCode) {
@@ -173,7 +188,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
         boolean returned = false;
         for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
             PaymentRoot locked = flows.lock(first.id()).filter(root -> waitingAssistant(root.flow())).orElse(null);
-            if (locked == null || flows.awaitingPerson(locked, now) || flows.choosing(locked, now) || !followUps.isOpen(locked.flow().followUpId())) {
+            if (locked == null || flows.awaitingPerson(locked, now) || flows.choosing(locked, now) || !todoOpen(locked.flow())) {
                 continue;
             }
             flows.redefer(locked, now);
@@ -185,11 +200,32 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     }
 
 
+    /**
+     * "지금 하기" 로 이어 간 묶음을 실행의 끝과 상관없이 할 일로 돌린다. 하위 작업이 사람이 쥔 화면을 기다리며 멈춰 있었으면 그 화면을 마쳐도 이어 가지 않으므로 대화에 알린다. 시간 제한
+     * 일정과 기동 정리가 사용자 줄과 묶음 첫 줄을 잠근 트랜잭션에서 부른다.
+     *
+     * @param cause {@link #OVERDUE} 나 {@link #RESTARTED}
+     */
+    void returnInterrupted(PaymentRoot locked, String cause, Instant now) {
+        boolean waiting = todoOpen(locked.flow()) && pausedForPerson(locked.flow().scope().subtaskId(), now);
+        flows.redefer(locked, now);
+        if (waiting) {
+            flows.postNotice(locked.first(), cause + RETURNED_WAITING_NOTICE);
+        }
+    }
+
+
+    private boolean pausedForPerson(Long subtaskId, Instant now) {
+        return subtaskId != null && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.PAUSED).isPresent()
+            && waits.of(subtaskId, now).human();
+    }
+
+
     @Override
     @Transactional(readOnly = true)
     public boolean resuming(Long subtaskId) {
         return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
-            .anyMatch(flow -> waitingAssistant(flow) && followUps.isOpen(flow.followUpId()));
+            .anyMatch(flow -> waitingAssistant(flow) && todoOpen(flow));
     }
 
 
