@@ -517,7 +517,7 @@ test("투자 가설 스킬은 보류를 처음 알리는 차례에는 수량을 
 test("투자 가설 스킬은 보류한 뒤 조건을 말해 다시 부탁하면 보통 주문으로 진행하고, 빠진 조건은 묻게 한다", () => {
   const section = orderSection("보류한 뒤 다시 부탁하면");
   expect(section).toContain("계속 거절하지 않는다");
-  expect(section).toContain("까닭을 한 문장으로 말하고");
+  expect(section).toContain("권하지 않는다는 말과 까닭을 함께 적는다");
   expect(section).toContain("보통 주문으로 진행한다");
   expect(section).toContain("수량과 주문 방식을 묻는다");
   expect(section).toContain("승인 카드에서 승인해야 나간다");
@@ -629,6 +629,14 @@ test("투자 가설 스킬은 닫은 가설의 판 체결도 잇고, 주문한 �
   const waiting = afterBuySection("끝나지 않았으면");
   expect(waiting).toContain("오늘로 짐작하지 않는다");
   expect(waiting).not.toContain("모르면 오늘을 적는다");
+});
+
+test("투자 가설 스킬은 가설을 닫아도 끝나지 않은 체결 확인이 있으면 목록의 줄을 남기고, 확인이 끝나면 줄을 빼게 한다", () => {
+  expect(watch).toContain('줄에 "체결 확인" 칸이 있으면 빼지 않는다');
+  expect(watch).toContain('"체결 확인" 칸이 남아 있는 동안에는 `닫힘`');
+  expect(afterBuySection("아침 확인에서")).toContain(
+    "칸을 지울 때 줄도 함께 뺀다",
+  );
 });
 
 test("투자 가설 스킬의 연결 키는 id 를 채워도 제안 키의 상한 100자 안에 든다", () => {
