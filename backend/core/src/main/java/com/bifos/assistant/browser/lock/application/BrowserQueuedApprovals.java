@@ -91,13 +91,13 @@ public class BrowserQueuedApprovals {
             }
             waiting.put(slot, entry);
         }
-        boolean human = turns.humanNow(userId);
         Optional<String> origin = turns.approvalOrigin(userId, key);
+        boolean human = turns.humanNow(userId, origin.orElse(key));
         BrowserTurnAnswer answer = turns.change(userId, lines -> lines.placeApproval(key, origin), line -> {
             origin.ifPresent(owner -> line.approvalOrigins.put(key, owner));
             line.touch(key);
             line.gaveUp.remove(key);
-            BrowserTurnAnswer peeked = line.peekApproval(key, human || turns.humanNow(userId), turns.now());
+            BrowserTurnAnswer peeked = line.peekApproval(key, human || turns.humanNow(userId, line), turns.now());
             if (peeked.granted()) {
                 line.holder.used = true;
             }

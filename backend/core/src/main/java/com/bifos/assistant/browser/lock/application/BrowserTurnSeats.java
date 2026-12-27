@@ -45,7 +45,7 @@ public class BrowserTurnSeats {
      * 만들 때 읽는다(browser-single-screen 설계 「붙잡힌 동안의 기다림」 의 링크).
      */
     public Optional<BrowserHeldBy> heldBy(Long userId, String key) {
-        boolean human = turns.humanNow(userId);
+        boolean human = turns.humanNow(userId, key);
         return turns.read(userId, key, Optional.empty(), line -> line.heldBy(key, human));
     }
 

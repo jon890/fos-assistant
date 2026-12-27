@@ -33,7 +33,7 @@ final class BrowserSeatLines {
 
     /** 배정기가 준 자리의 줄을 연다. 이미 있으면 그대로다. */
     BrowserTurnLine open(int seatNo) {
-        return lines.computeIfAbsent(seatNo, no -> new BrowserTurnLine(this));
+        return lines.computeIfAbsent(seatNo, no -> new BrowserTurnLine(this, no));
     }
 
 
@@ -87,6 +87,12 @@ final class BrowserSeatLines {
             .min(Comparator.comparing(Waiter::since));
         oldest.filter(found -> to.waiting.isEmpty() || found.since().isBefore(new Waiter(to, to.waiting.getFirst()).since()))
             .ifPresent(found -> to.takeFrom(found.line(), found.key()));
+    }
+
+
+    /** 그 일이 그 자리를 쓰는가. 자리가 하나면 모든 일이 그 자리를 쓴다. 어느 자리도 받지 않은 일이면 거짓이다. */
+    boolean usesSeat(String key, int seatNo) {
+        return lines.size() == 1 || known(key).filter(line -> line.seatNo == seatNo).isPresent();
     }
 
 

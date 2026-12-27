@@ -32,6 +32,7 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -69,8 +70,8 @@ class BrowserOwnershipTest {
         browser.beginStart(clock.instant());
         browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", BROWSER_ID);
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock);
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(browser));
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, cards, userId -> approvedRun.get(), stops, clock, noOtherSeats());
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
@@ -221,8 +222,8 @@ class BrowserOwnershipTest {
     void stoppedBrowserHasNoCharge() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
         UserBrowser stopped = UserBrowser.create(USER, "p7", clock.instant());
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(stopped));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock);
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(stopped));
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> true, stops, clock, noOtherSeats());
 
         assertThat(charge.human(USER)).isFalse();
         verify(asked, never()).holding(anyLong(), any(), any());
@@ -234,7 +235,7 @@ class BrowserOwnershipTest {
     void passesHumanInputToCards() {
         BrowserHumanCards asked = mock(BrowserHumanCards.class);
         when(asked.holding(any(), any(), any())).thenReturn(Set.of(new HumanCard("turn:1", 99L)));
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> false, stops, clock);
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, asked, userId -> false, stops, clock, noOtherSeats());
         charge.refresh(USER);
         charge.humanInput(USER);
 
@@ -253,7 +254,7 @@ class BrowserOwnershipTest {
     void openingScreenDuringApprovedRunOnlyWatches() {
         AtomicBoolean approved = new AtomicBoolean(true);
         BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null ? Set.of(new HumanCard("turn:1", 99L)) : Set.of();
-        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock);
+        BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock, noOtherSeats());
         BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
 
         owners.screenOpened(USER);
@@ -267,5 +268,12 @@ class BrowserOwnershipTest {
         owners.screenOpened(USER);
         assertThat(owners.screenOpens(USER)).isEqualTo(1);
         assertThat(charge.cached(USER).human()).isTrue();
+    }
+
+
+    /** 브라우저가 하나인 사용자는 카드의 자리를 묻지 않는다. */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<BrowserTurns> noOtherSeats() {
+        return mock(ObjectProvider.class);
     }
 }

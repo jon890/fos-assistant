@@ -301,7 +301,7 @@ public class UserBrowserRevival {
             return null;
         }
         Instant since = browser.startedAt() != null ? browser.startedAt() : Instant.EPOCH;
-        if (charge.cached(browser.userId()).human()) {
+        if (charge.cached(browser.userId()).seat(browser.seatNo()).human()) {
             return "human_held";
         }
         return waits.handoffOpen(browser.userId(), since) ? "handoff_open" : null;
@@ -390,7 +390,7 @@ public class UserBrowserRevival {
         if (row.get().browserRef() == null) {
             return "no_container";
         }
-        if (charge.cached(browserKey.userId()).human()) {
+        if (charge.cached(browserKey.userId()).seat(row.get().seatNo()).human()) {
             return "human_held";
         }
         return loginHold.held(browserKey) ? "login_filling" : "changed";
@@ -401,7 +401,7 @@ public class UserBrowserRevival {
     private Optional<UserBrowser> revivable(BrowserKey browserKey) {
         return repository.find(browserKey)
             .filter(browser -> browser.status() == UserBrowserStatus.RUNNING && browser.browserRef() != null)
-            .filter(browser -> !charge.cached(browserKey.userId()).human() && !loginHold.held(browserKey));
+            .filter(browser -> !charge.cached(browserKey.userId()).seat(browser.seatNo()).human() && !loginHold.held(browserKey));
     }
 
 

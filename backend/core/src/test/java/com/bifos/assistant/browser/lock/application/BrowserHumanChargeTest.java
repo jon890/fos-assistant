@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.BrowserRef;
@@ -20,6 +22,8 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,8 +47,8 @@ class BrowserHumanChargeTest {
     @BeforeEach
     void setUp() {
         clock.set(Instant.parse("2026-12-05T00:00:00Z"));
-        charge = new BrowserHumanCharge(browsers, cards, userId -> false, mock(BrowserHumanStops.class), clock);
-        when(browsers.findByUserId(USER)).thenReturn(Optional.of(browser()));
+        charge = new BrowserHumanCharge(browsers, cards, userId -> false, mock(BrowserHumanStops.class), clock, noOtherSeats());
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(browser()));
         BrowserTurnProperties properties = new BrowserTurnProperties(Duration.ofSeconds(20), Duration.ofMinutes(5), Duration.ofMinutes(1),
             Duration.ofMinutes(3), Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5));
         turns = new BrowserTurns(charge, (userId, key, human) -> HolderState.ACTIVE, event -> {
@@ -181,11 +185,49 @@ class BrowserHumanChargeTest {
     }
 
 
+    @Test
+    @DisplayName("카드는 그 카드를 띄운 일의 자리만 사람 차지로 만들고, 그 자리의 중계만 닫는다")
+    void cardHoldsOnlyTheSeatOfItsWork() {
+        BrowserHumanStops stops = mock(BrowserHumanStops.class);
+        BrowserTurns lines = mock(BrowserTurns.class);
+        when(lines.usesSeat(USER, "turn:9", 2)).thenReturn(true);
+        ObjectProvider<BrowserTurns> provider = noOtherSeats();
+        when(provider.getObject()).thenReturn(lines);
+        BrowserHumanCharge two = new BrowserHumanCharge(browsers, cards, userId -> false, stops, clock, provider);
+        when(browsers.findByUserIdOrderBySeatNoAsc(USER)).thenReturn(List.of(browser(1, 11L), browser(2, 12L)));
+        store(true);
+
+        HumanCharge read = two.read(USER);
+
+        assertThat(read.human()).as("합친 값").isTrue();
+        assertThat(read.seat(1).human()).isFalse();
+        assertThat(read.seat(2).human()).isTrue();
+        verify(stops).stopAll(12L);
+        verify(stops, never()).stopAll(11L);
+    }
+
+
+    private UserBrowser browser(int seatNo, Long id) {
+        UserBrowser browser = UserBrowser.seat(USER, seatNo, "p" + id, clock.instant());
+        browser.beginStart(clock.instant());
+        browser.markRunning(new BrowserRef("c" + id), clock.instant());
+        ReflectionTestUtils.setField(browser, "id", id);
+        return browser;
+    }
+
+
     private UserBrowser browser() {
         UserBrowser browser = UserBrowser.create(USER, "p7", clock.instant());
         browser.beginStart(clock.instant());
         browser.markRunning(new BrowserRef("c1"), clock.instant());
         ReflectionTestUtils.setField(browser, "id", 11L);
         return browser;
+    }
+
+
+    /** 브라우저가 하나인 사용자는 카드의 자리를 묻지 않는다. */
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<BrowserTurns> noOtherSeats() {
+        return mock(ObjectProvider.class);
     }
 }

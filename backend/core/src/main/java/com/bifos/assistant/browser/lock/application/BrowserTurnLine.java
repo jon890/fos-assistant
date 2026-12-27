@@ -29,6 +29,8 @@ import java.util.stream.Stream;
 final class BrowserTurnLine {
     /** 이 사람의 모든 줄이다. 줄마다 따로 잠그지 않고 이것을 잠근다 */
     final BrowserSeatLines seats;
+    /** 이 줄이 맡은 자리의 번호다 */
+    final int seatNo;
     BrowserTurnHolder holder;
     /** 차례를 기다리는 열쇠다. 먼저 선 순서다 */
     final LinkedHashSet<String> waiting = new LinkedHashSet<>();
@@ -71,8 +73,9 @@ final class BrowserTurnLine {
     private long lastHold;
 
 
-    BrowserTurnLine(BrowserSeatLines seats) {
+    BrowserTurnLine(BrowserSeatLines seats, int seatNo) {
         this.seats = seats;
+        this.seatNo = seatNo;
     }
 
 

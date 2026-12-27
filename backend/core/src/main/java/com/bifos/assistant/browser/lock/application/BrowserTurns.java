@@ -75,7 +75,7 @@ public class BrowserTurns {
         BrowserTurnHolder received = null;
         synchronized (seats) {
             BrowserTurnLine line = seats.place(key, conversationId, parks);
-            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
+            Optional<HumanCharge> human = seatCharge(line, BrowserTurnRefresh.current(read, charge.lastKnown(userId)));
             line.touch(key);
             line.remember(key, conversationId);
             if (parks) {
@@ -121,7 +121,7 @@ public class BrowserTurns {
     private void noteScreenGrant(Long userId, BrowserTurnHolder received) {
         if (received != null) {
             screens.awaitInputs(userId);
-            if (!read(userId, received.key, false, line -> line.holder == received) || humanNow(userId)) {
+            if (!read(userId, received.key, false, line -> line.holder == received) || humanNow(userId, received.key)) {
                 throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser turn changed");
             }
             synchronized (received) {
@@ -233,9 +233,34 @@ public class BrowserTurns {
     }
 
 
-    /** 사람 차지 동안인가. 읽지 못하면 참이다. 같은 패키지의 줄 도우미가 줄을 손대기 전에 본다. */
-    boolean humanNow(Long userId) {
-        return BrowserTurnRefresh.humanHolds(charge.known(userId));
+    /** 그 열쇠의 자리가 사람 차지 동안인가. 읽지 못하면 참이다. 같은 패키지의 줄 도우미가 줄을 손대기 전에 본다. */
+    boolean humanNow(Long userId, String key) {
+        Optional<HumanCharge> read = charge.known(userId);
+        BrowserTurnLine line = lines(userId, null, seats -> seats.of(key));
+        return BrowserTurnRefresh.humanHolds(line == null ? read : seatCharge(line, read));
+    }
+
+
+    /** 그 줄의 자리가 사람 차지 동안인가. 읽지 못하면 참이다. */
+    boolean humanNow(Long userId, BrowserTurnLine line) {
+        return BrowserTurnRefresh.humanHolds(seatCharge(line, charge.known(userId)));
+    }
+
+
+    /** 그 일이 그 자리를 쓰는가. 카드가 어느 자리를 붙잡는지 정할 때 묻는다. */
+    boolean usesSeat(Long userId, String key, int seatNo) {
+        return lines(userId, seatNo == BrowserSeatLines.FIRST_SEAT, seats -> seats.usesSeat(key, seatNo));
+    }
+
+
+    /** 그 일의 자리에서 본 사람 차지다. */
+    HumanCharge seatCharge(Long userId, String key, HumanCharge read) {
+        return lines(userId, read, seats -> read.seat(seats.of(key).seatNo));
+    }
+
+
+    private static Optional<HumanCharge> seatCharge(BrowserTurnLine line, Optional<HumanCharge> read) {
+        return read.map(charge -> charge.seat(line.seatNo));
     }
 
 
@@ -254,7 +279,7 @@ public class BrowserTurns {
         synchronized (seats) {
             BrowserTurnLine line = pick.apply(seats);
             result = work.apply(line);
-            if (!BrowserTurnRefresh.humanHolds(BrowserTurnRefresh.current(read, charge.lastKnown(userId)))) {
+            if (!BrowserTurnRefresh.humanHolds(seatCharge(line, BrowserTurnRefresh.current(read, charge.lastKnown(userId))))) {
                 granted = line.promote(clock.instant());
             }
             line.wake();
@@ -443,7 +468,7 @@ public class BrowserTurns {
 
     /** 줄을 한 번 다시 본다. 읽는 사이 사람 차지가 끝나 읽은 것이 옛 판정이면 거짓이고, 그 판정으로는 줄을 바꾸지 않는다. */
     private boolean refreshOnce(Long userId, BrowserTurnLine line) {
-        Optional<HumanCharge> human = readCharge(userId);
+        Optional<HumanCharge> human = seatCharge(line, readCharge(userId));
         if (human.isEmpty()) {
             return true;
         }
@@ -464,10 +489,10 @@ public class BrowserTurns {
         boolean enforceLimit;
         boolean outdated = false;
         synchronized (line.seats) {
-            if (BrowserTurnRefresh.outdated(human, charge.lastKnown(userId))) {
+            if (BrowserTurnRefresh.outdated(human, seatCharge(line, charge.lastKnown(userId)))) {
                 return false;
             }
-            var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), BrowserTurnRefresh.latest(human, charge.lastKnown(userId)),
+            var result = BrowserTurnRefresh.apply(line, states, since, clock.instant(), properties.current(), BrowserTurnRefresh.latest(human, seatCharge(line, charge.lastKnown(userId))),
                 handoff, remoteOpen, keys);
             granted = result.granted();
             cleanup = result.cleanup();
@@ -492,7 +517,7 @@ public class BrowserTurns {
                 // 던지면 아래에서 준 차례의 사건이 사라져 받은 일이 시작하지 않는다. 남은 창은 다음 차례가 시작할 때 다시 상한에 맞춘다
                 log.warn("browser turn cleanup failed userId={} kind={}", userId, ex.getClass().getSimpleName());
             } finally {
-                Optional<HumanCharge> current = readCharge(userId);
+                Optional<HumanCharge> current = seatCharge(line, readCharge(userId));
                 synchronized (line.seats) {
                     if (passed) {
                         line.reserved.remove(expired);
@@ -500,7 +525,7 @@ public class BrowserTurns {
                         line.resuming.remove(expired);
                         line.forget(expired);
                     }
-                    outdated = BrowserTurnRefresh.outdated(current, charge.lastKnown(userId));
+                    outdated = BrowserTurnRefresh.outdated(current, seatCharge(line, charge.lastKnown(userId)));
                     boolean available = !BrowserTurnRefresh.humanHolds(current);
                     cleanup = completed && available && line.cleanupPending && line.reserved.isEmpty() && line.holder == null;
                     line.passing = cleanup;
@@ -555,7 +580,7 @@ public class BrowserTurns {
         BrowserTurnAnswer answer;
         synchronized (seats) {
             BrowserTurnLine line = seats.place(key, conversationId, false);
-            Optional<HumanCharge> human = BrowserTurnRefresh.current(read, charge.lastKnown(userId));
+            Optional<HumanCharge> human = seatCharge(line, BrowserTurnRefresh.current(read, charge.lastKnown(userId)));
             line.touch(key);
             line.remember(key, conversationId);
             if (BrowserTurnRefresh.humanHolds(human)) {

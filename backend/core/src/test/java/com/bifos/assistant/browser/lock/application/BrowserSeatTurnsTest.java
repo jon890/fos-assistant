@@ -12,6 +12,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
+import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
@@ -224,6 +225,53 @@ class BrowserSeatTurnsTest {
         assertThat(done).hasSize(works);
         assertThat(duplicated).hasValue(0);
         assertThat(most.get()).isLessThanOrEqualTo(2);
+    }
+
+
+    @Test
+    @DisplayName("한 자리를 사람이 카드로 넘겨받아도 다른 자리의 일은 계속 쓰고, 기다리던 일은 다른 자리가 비면 받는다")
+    void humanOnOneSeatDoesNotBlockTheOther() {
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+        ask("turn:3", 30L);
+        handTo("turn:1", 10L);
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+
+        assertThat(turns.usable(USER, "turn:1")).isFalse();
+        assertThat(ask("turn:2", 20L).granted()).as("둘째 자리의 일").isTrue();
+        finish("turn:2");
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:3"));
+        assertThat(seatOf("turn:3")).isEqualTo(2);
+
+        when(charge.read(USER)).thenReturn(HumanCharge.NOBODY);
+        when(charge.known(USER)).thenReturn(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        assertThat(ask("turn:1", 10L).granted()).as("카드를 마친 일").isTrue();
+        assertThat(seatOf("turn:1")).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("사람이 쥔 자리 때문에 막힌 새 일은 비어 있는 다른 자리를 바로 받는다")
+    void newWorkSkipsTheSeatHeldByHuman() {
+        ask("turn:1", 10L);
+        handTo("turn:1", 10L);
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+
+        assertThat(ask("turn:2", 20L).granted()).isTrue();
+        assertThat(seatOf("turn:2")).isEqualTo(2);
+    }
+
+
+    /** 첫 자리의 화면을 그 일의 카드로 사람이 넘겨받았다. */
+    private void handTo(String key, Long conversationId) {
+        Set<HumanCard> cards = Set.of(new HumanCard(key, conversationId));
+        HumanCharge first = new HumanCharge(true, false, clock.instant(), null, cards);
+        HumanCharge read = new HumanCharge(true, false, clock.instant(), null, cards, Map.of(1, first, 2, HumanCharge.NOBODY));
+        when(charge.read(USER)).thenReturn(read);
+        when(charge.known(USER)).thenReturn(Optional.of(read));
     }
 
 

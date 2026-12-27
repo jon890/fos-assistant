@@ -68,9 +68,9 @@ public class BrowserOwnership {
     }
 
 
-    /** 지금 사람이 그 일의 브라우저를 쥐었는가. 한 사람의 브라우저가 하나인 동안은 그 사람의 어느 일로 물어도 같다. */
+    /** 지금 사람이 그 일의 브라우저를 쥐었는가. 같은 사람의 다른 브라우저를 쥔 것은 세지 않는다. DB 를 읽는다. */
     public boolean human(BrowserKey browserKey) {
-        return human(browserKey.userId());
+        return turns.seatCharge(browserKey.userId(), browserKey.work(), charge.read(browserKey.userId())).human();
     }
 
 

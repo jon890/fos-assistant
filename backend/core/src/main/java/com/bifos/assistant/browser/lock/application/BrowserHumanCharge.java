@@ -10,6 +10,13 @@ import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -41,6 +48,8 @@ public class BrowserHumanCharge {
     private final BrowserApprovedRuns approvedRuns;
     private final BrowserHumanStops stops;
     private final Clock clock;
+    /** 카드의 일이 어느 자리를 쓰는지 묻는다. 줄이 이 판정에 기대므로 늦게 받는다. */
+    private final ObjectProvider<BrowserTurns> turns;
     private final Map<Long, Judged> last = new ConcurrentHashMap<>();
     /** 사람이 원격 화면을 열었거나 사람 차지 동안 마지막으로 입력한 시각이다. 로그인 카드의 10분을 이 시각부터도 센다. */
     private final Map<Long, Instant> humanInputs = new ConcurrentHashMap<>();
@@ -143,9 +152,10 @@ public class BrowserHumanCharge {
     private Optional<HumanCharge> readOnce(Long userId, boolean lastRead) {
         Judged seen = last.get(userId);
         Instant activeAt = humanInputs.get(userId);
-        UserBrowser browser = browsers.findByUserId(userId).orElse(null);
-        HumanCharge now = browser == null || browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser, activeAt);
-        AtomicBoolean started = new AtomicBoolean();
+        List<UserBrowser> owned = browsers.findByUserIdOrderBySeatNoAsc(userId);
+        HumanCharge now = chargeOf(userId, owned, activeAt);
+        // 사람 차지가 시작된 브라우저다
+        List<UserBrowser> started = new ArrayList<>();
         AtomicBoolean stale = new AtomicBoolean();
         last.compute(userId, (id, before) -> {
             long count = humanCount(before);
@@ -155,7 +165,9 @@ public class BrowserHumanCharge {
                     stale.set(true);
                     return before;
                 }
-                started.set(before == null || !before.charge().human());
+                started.clear();
+                owned.stream().filter(browser -> now.seat(browser.seatNo()).human())
+                    .filter(browser -> before == null || !before.charge().seat(browser.seatNo()).human()).forEach(started::add);
                 return new Judged(now, count + 1, nobody);
             }
             if (count != humanCount(seen)) {
@@ -168,10 +180,8 @@ public class BrowserHumanCharge {
             }
             return new Judged(now, count, nobody + 1);
         });
-        if (started.get()) {
-            // 사람 차지가 시작됐다. 넘기기 카드가 열린 때도 열린 중계를 닫아 사람이 넘겨받은 화면에 비서 입력이 끼지 않게 한다
-            stops.stopAll(browser.id());
-        }
+        // 넘기기 카드가 열린 때도 열린 중계를 닫아 사람이 넘겨받은 화면에 비서 입력이 끼지 않게 한다. 다른 자리의 중계는 그대로 둔다
+        started.forEach(browser -> stops.stopAll(browser.id()));
         return stale.get() ? Optional.empty() : Optional.of(now);
     }
 
@@ -183,6 +193,34 @@ public class BrowserHumanCharge {
 
     private static long nobodyCount(Judged judged) {
         return judged == null ? 0 : judged.nobodyCount();
+    }
+
+
+    /** 켜진 자리마다 판정하고 합친다. 자리가 하나면 그 자리의 판정이다. */
+    private HumanCharge chargeOf(Long userId, List<UserBrowser> owned, Instant activeAt) {
+        if (owned.size() == 1) {
+            UserBrowser browser = owned.getFirst();
+            return browser.status() != UserBrowserStatus.RUNNING ? HumanCharge.NOBODY : chargeOf(userId, browser, activeAt);
+        }
+        Map<Integer, HumanCharge> seats = new HashMap<>();
+        for (UserBrowser browser : owned) {
+            if (browser.status() == UserBrowserStatus.RUNNING) {
+                HumanCharge read = chargeOf(userId, browser, activeAt);
+                // 카드는 그 카드를 띄운 일의 자리만 붙잡는다
+                Set<HumanCard> cards = read.cards().stream().filter(card -> turns.getObject().usesSeat(userId, card.work(), browser.seatNo()))
+                    .collect(Collectors.toUnmodifiableSet());
+                boolean human = !cards.isEmpty();
+                boolean approved = !human && (read.approved() || read.human() && approvedRuns.running(userId));
+                seats.put(browser.seatNo(), new HumanCharge(human, approved, read.startedAt(), read.activeAt(), cards));
+            }
+        }
+        if (seats.isEmpty()) {
+            return HumanCharge.NOBODY;
+        }
+        Set<HumanCard> cards = seats.values().stream().flatMap(seat -> seat.cards().stream()).collect(Collectors.toUnmodifiableSet());
+        Instant startedAt = seats.values().stream().map(HumanCharge::startedAt).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+        return new HumanCharge(!cards.isEmpty(), cards.isEmpty() && seats.values().stream().anyMatch(HumanCharge::approved), startedAt, activeAt, cards,
+            Map.copyOf(seats));
     }
 
 
