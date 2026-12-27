@@ -90,6 +90,17 @@ public interface SubtaskWaits {
     boolean lockForStop(Long userId, Collection<Long> subtaskIds);
 
 
+    /** 지금 트랜잭션이 사용자 행을 잠근다. 결제를 보내는 쪽도 이 행을 잠그므로, 먼저 잠그면 그 뒤에 읽는 결제 상태가 커밋된 최신이다(rule-68). */
+    void lockUser(Long userId);
+
+
+    /**
+     * 그 하위 작업들에 결제를 보냈고 결과가 정해지지 않은 것이 있는가. 있으면 비서는 그 하위 작업을 멈추거나 고치지 않고 결과가
+     * 정해지기를 기다린다. 사용자의 그만두기는 보지 않는다. 멈추거나 고치기 전에는 {@link #lockUser} 뒤에 부른다(rule-68).
+     */
+    boolean paymentSent(Collection<Long> subtaskIds);
+
+
     /**
      * 그만둔 하위 작업의 남은 기다림을 정리한다. 열린 넘기기를 그만둠으로 닫고, {@code PENDING} 승인을 {@code task_stopped} 로 거절하고, 사람 화면에서 멈춘
      * {@code WAITING} 승인을 끝낸다. 그 하위 작업이 띄운 열린 고르기 카드, 시간이 지난 카드, 결제 승인 전에 고른 카드도 끝낸다. 그만둔 일의 외부 동작이 나중에

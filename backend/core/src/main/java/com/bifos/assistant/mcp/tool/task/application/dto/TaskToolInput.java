@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.dto;
+package com.bifos.assistant.mcp.tool.task.application.dto;
 
 import java.util.List;
 
@@ -17,6 +17,18 @@ import java.util.List;
 public record TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText, boolean watch,
     List<String> requestQuotes, List<Long> dropRequestIds, String baseHash) {
 
+
+    /** 이름 글자 수 상한이다. 화면의 작업 이름과 같다. */
+    public static final int TITLE_MAX = 100;
+    /** 지시문 글자 수 상한이다. 화면의 작업 지시와 같다. */
+    public static final int INSTRUCTION_MAX = 8000;
+    /** 지켜보기 한 번에 인용하는 글 수의 상한이다. */
+    public static final int QUOTES_MAX = 3;
+    /** 지켜보기 하나에 저장하는 부탁 메시지 수의 상한이다. */
+    public static final int REQUESTS_MAX = 10;
+    /** 할 일의 시작 글 글자 수 상한이다. */
+    public static final int START_TEXT_MAX = 300;
+
     public TaskToolInput {
         requestQuotes = List.copyOf(requestQuotes);
         dropRequestIds = List.copyOf(dropRequestIds);
@@ -26,12 +38,5 @@ public record TaskToolInput(String title, String instruction, String cron, Strin
     /** 조건 지켜보기가 아닌 작업의 칸이다. */
     public TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText) {
         this(title, instruction, cron, fireAt, notifyPolicy, startText, false, List.of(), List.of(), null);
-    }
-
-
-    /** 고칠 칸이 하나도 없는가. 인용은 지시문과 함께일 때만 쓰므로 세지 않는다. */
-    public boolean empty() {
-        return title == null && instruction == null && cron == null && fireAt == null && notifyPolicy == null && startText == null
-            && dropRequestIds.isEmpty();
     }
 }

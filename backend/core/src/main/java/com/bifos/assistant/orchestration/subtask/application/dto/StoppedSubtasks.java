@@ -12,6 +12,8 @@ import java.util.List;
 public record StoppedSubtasks(List<Long> subtaskIds, List<Long> runningExecutionIds, boolean approvedRunning) {
 
 
+    /** 바꾼 줄이 없다. */
+    public static final StoppedSubtasks NONE = new StoppedSubtasks(List.of(), List.of(), false);
     public static final StoppedSubtasks APPROVED_RUNNING = new StoppedSubtasks(List.of(), List.of(), true);
 
     public StoppedSubtasks {

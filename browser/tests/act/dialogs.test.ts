@@ -24,7 +24,7 @@ import {
   SHOP,
   until,
 } from "../support/live-browser.ts";
-import { desk, PRIVATE, RULES } from "./dialog-desk.ts";
+import { desk, PRIVATE, RULES, numbered } from "./dialog-desk.ts";
 
 test("컨테이너 열쇠가 없거나 올바르지 않으면 시작 프로세스가 확인 창을 구독하지 않는다", () => {
   assert.equal(Dialogs.start(null, 0), undefined);
@@ -378,6 +378,7 @@ test("창 목록을 다시 받아 같은 창이 새 객체로 와도 한 번만 
         return () => void listeners.delete(changed);
       },
       reply: async () => false,
+      agentAnswer: async () => "changed",
       dismiss: async () => {
         current = { ...dialog };
         for (const each of [...listeners]) each();
@@ -422,6 +423,7 @@ test("동작이 끝나는 순간에 만난 알림창은 닫기의 답을 기다�
         return () => {};
       },
       reply: async () => false,
+      agentAnswer: async () => "changed",
       dismiss: async () => {
         if (reply === undefined) return new Promise(() => {});
         await pause(20);
@@ -544,6 +546,7 @@ test("다른 탭의 창은 읽기 앞에서 1초 동안 답이 없거나 동작�
         return () => {};
       },
       reply: async () => false,
+      agentAnswer: async () => "changed",
       dismiss: async (tab, { id }) => {
         dismissed.push(id);
         open.delete(tab);
@@ -737,6 +740,7 @@ test("맡지 않은 탭의 창은 글 없이 떠 있다고만 알리고, 되풀�
       return () => void listeners.delete(changed);
     },
     reply: async () => false,
+    agentAnswer: async () => "changed",
     dismiss: async (_tab, dialog) => {
       dismissed.push(dialog.id);
       current = undefined;
@@ -827,7 +831,10 @@ test(
             quick(seen);
             assert.equal(seen.answer.ok, false);
             assert.equal(seen.answer.code, "dialog_open");
-            assert.deepEqual(seen.answer.dialog, { kind, message: PRIVATE });
+            assert.deepEqual(numbered(seen.answer.dialog), {
+              kind,
+              message: PRIVATE,
+            });
           }
           for (const free of [await timed("screen.tabs", {}), await trim()]) {
             quick(free);
@@ -949,7 +956,7 @@ test(
           assert.equal(stopped.answer.result!.stopped, "failed");
           assert.equal(stopped.answer.result!.done, 0);
           assert.equal(stopped.answer.result!.steps.length, 1);
-          assert.deepEqual(stopped.answer.result!.dialog, {
+          assert.deepEqual(numbered(stopped.answer.result!.dialog), {
             kind,
             message: PRIVATE,
           });
@@ -1192,7 +1199,10 @@ test(
           const { answer } = await read();
           return answer.code === "dialog_open" && answer;
         });
-        assert.deepEqual(seen.dialog, { kind: "confirm", message: PRIVATE });
+        assert.deepEqual(numbered(seen.dialog), {
+          kind: "confirm",
+          message: PRIVATE,
+        });
         await live.answer(tab, false);
         await until(async () => (await read()).answer.ok);
       },
@@ -1302,7 +1312,7 @@ test(
                 quick(seen);
                 if (how === "opener") {
                   assert.equal(seen.answer.code, "dialog_open");
-                  assert.deepEqual(seen.answer.dialog, {
+                  assert.deepEqual(numbered(seen.answer.dialog), {
                     kind,
                     message: PRIVATE,
                   });
@@ -1339,10 +1349,10 @@ test(
         // 멀쩡한 이동을 끊지 않으려고 마감 직전에 판단한다
         const { answer: moved } = await act(seen, ["가기"], {}, "write", 5000);
         assert.equal(moved.result?.stopped, "failed", JSON.stringify(moved));
-        assert.deepEqual(moved.result?.dialog, dialog);
+        assert.deepEqual(numbered(moved.result?.dialog), dialog);
         const after = await read();
         assert.equal(after.answer.code, "dialog_open");
-        assert.deepEqual(after.answer.dialog, dialog);
+        assert.deepEqual(numbered(after.answer.dialog), dialog);
       },
     );
 
@@ -1360,7 +1370,7 @@ test(
           const seen = { kind, message: PRIVATE };
           if (kind === "confirm") {
             assert.equal(answer.code, "dialog_open", JSON.stringify(answer));
-            assert.deepEqual(answer.dialog, seen);
+            assert.deepEqual(numbered(answer.dialog), seen);
           } else {
             const closed = answer.ok ? answer.result!.dialogs : answer.dialogs;
             assert.deepEqual(closed, [seen], JSON.stringify(answer));
