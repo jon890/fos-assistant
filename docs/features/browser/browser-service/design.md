@@ -387,7 +387,7 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 - `human_held`, `not_your_turn` 같은 차례와 사람이 쥔 화면의 거절은 그대로 `isError` 다.
 
 - `ownedSites` 는 카탈로그의 기존 판정 순서대로 정렬한 `[{ host, connectorId }]` 다. `host` 와 그 하위 호스트가 같은 규칙에 걸리면 목록에서 처음 일치한 항목을 쓴다. `ConnectorSiteOwners` 에 이 목록을 얻는 메서드를 더하고, 기존 주소 조회도 같은 원본을 쓴다. Control Plane 은 서명 확인 뒤 응답의 `connectorId` 가 보낸 목록에 있는지 확인하고 `byId` 로 현재 요청자의 플러그인 이름, 링크, 연결 상태를 가져온다. 기존 `BrowserOwnedSites` 가 안내와 연결 카드를 만들며, 목록을 구하지 못하거나 항목을 확인할 수 없으면 해당 콘텐츠를 제공하지 않고 `unavailable` 로 끝낸다.
-- 읽는 동작이 돌려주는 브라우저 오류의 `kind` 는 `CdpFailure.Kind` 의 이름을 소문자로 쓴다. 서비스 오류와 로그에는 사이트 본문, 사진, 전체 주소, 예외 원문을 넣지 않는다. 서명된 실패 응답을 받으면 해당 code 로 끝낸다. 응답을 확인할 수 없어 다시 보낼 때는 기존 다시 뜨기 대기 한도 안에서 Control Plane 의 판정을 다시 확인한다.
+- 읽는 동작이 돌려주는 브라우저 오류의 `kind` 는 `ScreenFailure.Kind` 의 이름을 소문자로 쓴다. 서비스 오류와 로그에는 사이트 본문, 사진, 전체 주소, 예외 원문을 넣지 않는다. 서명된 실패 응답을 받으면 해당 code 로 끝낸다. 응답을 확인할 수 없어 다시 보낼 때는 기존 다시 뜨기 대기 한도 안에서 Control Plane 의 판정을 다시 확인한다.
 - 서명된 `closed` 와 `connect` 가 Chromium 연결에서 났으면 `UserBrowserRevival.cdpFailed` 의 기존 끊김 신호로 한 번 센다. 서비스 HTTP 에 닿지 못한 것과 확인 창 때문에 Playwright 연결 마감이 지난 것은 그 신호에 더하지 않는다. Chromium 이 살아 있는지는 기존 `ready` 의 loopback CDP 확인이 판정한다.
 - 컨테이너가 거듭 실패해 끝난 경우는 동작의 실패 code 와 별도로 기존 수명 부품이 `FAILED` 와 `service_failed` 로 확정한다. 관리자 화면의 오류 코드, 사용자 원격 화면이 닫히는 흐름, 되살리기 상한의 안내는 기존 상태와 표시 경로를 쓴다.
 

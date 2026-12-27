@@ -60,7 +60,7 @@ public class BrowserSavedLogin {
     @Column(name = "kind", nullable = false, updatable = false, length = 16)
     private SavedLoginKind kind;
 
-    /** 저장하거나 방식을 기록할 때의 로그인 화면 호스트다. 저장한 값은 이 호스트에만 넣는다. */
+    /** 마지막으로 저장하거나 방식을 기록한 로그인 화면 호스트의 기록이다. 값을 넣는 범위는 {@link #site}(등록 도메인)로 정한다. */
     @Column(name = "login_host", nullable = false, length = 253)
     private String loginHost;
 
