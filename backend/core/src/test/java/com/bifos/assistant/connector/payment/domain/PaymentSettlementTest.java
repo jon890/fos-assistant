@@ -29,11 +29,11 @@ class PaymentSettlementTest {
     @Test
     @DisplayName("주문이 넘기기 전에 들어갔거나 시각이 보이지 않으면 비서가 낸 기록은 없다고 적고, 이번 결제인지 전부터 있던 주문인지는 모른다고 적는다")
     void unknownWhenOrderTimeDoesNotTell() {
-        assertThat(payer(HANDED.minusSeconds(120), null)).as("넘기기 2분 전").isEqualTo(Payer.UNKNOWN);
-        assertThat(payer(null, null)).as("시각이 보이지 않음").isEqualTo(Payer.UNKNOWN);
-        assertThat(payer(null, LocalDate.of(2026, 12, 28))).as("넘긴 날의 날짜만 보임").isEqualTo(Payer.UNKNOWN);
-        assertThat(PaymentSettlement.ofSheet(null, HANDED, SEOUL).payer()).as("내역으로 확인하지 않음").isEqualTo(Payer.UNKNOWN);
-        assertThat(PaymentSettlement.ofSheet(line(null, null), HANDED, SEOUL).fact()).contains("비서가 결제를 제출한 기록은 없다", "전부터 있던 주문일 수도", "기록으로 알 수 없다", "18,900원")
+        assertThat(payer(HANDED.minusSeconds(120), null)).as("넘기기 2분 전").isEqualTo(Payer.NOT_ASSISTANT);
+        assertThat(payer(null, null)).as("시각이 보이지 않음").isEqualTo(Payer.NOT_ASSISTANT);
+        assertThat(payer(null, LocalDate.of(2026, 12, 28))).as("넘긴 날의 날짜만 보임").isEqualTo(Payer.NOT_ASSISTANT);
+        assertThat(PaymentSettlement.ofSheet(null, HANDED, SEOUL).payer()).as("내역으로 확인하지 않음").isEqualTo(Payer.NOT_ASSISTANT);
+        assertThat(PaymentSettlement.ofSheet(line(null, null), HANDED, SEOUL).fact()).contains("비서가 결제를 제출한 기록은 없다", "넘기기 전부터 있던 주문일 수도", "기록으로 알 수 없다", "18,900원")
             .doesNotContain("사람이 넘겨받은", "제출한 기록은 있지만", "비서가 냈는지 사람이 냈는지");
     }
 

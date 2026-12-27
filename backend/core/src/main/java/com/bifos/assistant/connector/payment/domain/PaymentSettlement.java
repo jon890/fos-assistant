@@ -20,6 +20,8 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, 
         ASSISTANT,
         /** 사람이 넘겨받은 화면에서 냈다. */
         PERSON,
+        /** 사람에게 넘긴 주문서라 비서가 내지 않았다. 사람이 그 화면에서 냈는지, 넘기기 전에 있던 주문인지는 모른다. */
+        NOT_ASSISTANT,
         UNKNOWN
     }
 
@@ -58,7 +60,7 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, 
 
     /**
      * 주문서를 사람에게 넘긴 결제다. 비서는 결제 단추를 누르지 않으므로, 찾은 주문이 넘긴 뒤에 들어간 것이 분명할 때만 사람이 냈다고 본다. 시각이 보이지 않거나 넘긴 날의 날짜만 보이면
-     * 넘기기 전에 있던 주문일 수 있어 모른다고 둔다.
+     * 넘기기 전에 있던 주문일 수 있어 비서가 내지 않았다는 것만 남긴다.
      *
      * @param line 내역에서 이 주문으로 고른 줄. 내역으로 확인하지 않았으면 null
      */
@@ -66,7 +68,7 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, 
         // 내역의 시각은 분까지만 보일 수 있다
         boolean after = line != null && (line.orderedAt() != null ? !line.orderedAt().isBefore(handedAt.truncatedTo(ChronoUnit.MINUTES))
             : line.orderedOn() != null && line.orderedOn().isAfter(handedAt.atZone(zone).toLocalDate()));
-        return new PaymentSettlement(after ? Payer.PERSON : Payer.UNKNOWN, false, line == null ? null : line.amountKrw());
+        return new PaymentSettlement(after ? Payer.PERSON : Payer.NOT_ASSISTANT, false, line == null ? null : line.amountKrw());
     }
 
 
@@ -81,9 +83,10 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, 
         return switch (payer) {
             case ASSISTANT -> "사람이 승인한 대로 비서가 제출한 결제다.";
             case PERSON -> "사람이 넘겨받은 화면에서 낸 결제고, 비서가 제출한 결제가 아니다.";
-            case UNKNOWN -> submitted ? "비서가 결제를 제출한 기록은 있지만, 이 주문을 비서가 냈는지 사람이 냈는지는 기록으로 알 수 없다. 짐작해서 전하지 않는다."
-                // 방금 직접 결제한 사용자에게 누가 냈는지 모른다고 전하지 않게, 아는 것과 모르는 것을 나눠 적는다
-                : "비서가 결제를 제출한 기록은 없다. 사용자가 이번에 직접 낸 결제일 수도, 전부터 있던 주문일 수도 있어 어느 쪽인지는 기록으로 알 수 없다. 사용자에게는 주문이 확인됐고 비서가 대신 낸 결제는 아니라고 전한다.";
+            // 방금 직접 결제한 사용자에게 누가 냈는지 모른다고 전하지 않게, 아는 것과 모르는 것을 나눠 적는다
+            case NOT_ASSISTANT -> "비서가 결제를 제출한 기록은 없다. 사용자가 넘겨받은 화면에서 낸 결제일 수도, 화면을 넘기기 전부터 있던 주문일 수도 있어 어느 쪽인지는 기록으로 알 수 없다. "
+                + "사용자에게는 주문이 확인됐고 비서가 대신 낸 결제는 아니라고 전한다.";
+            case UNKNOWN -> (submitted ? "비서가 결제를 제출한 기록은 있지만, " : "") + "이 주문을 비서가 냈는지 사람이 냈는지는 기록으로 알 수 없다. 짐작해서 전하지 않는다.";
         } + seen;
     }
 }
