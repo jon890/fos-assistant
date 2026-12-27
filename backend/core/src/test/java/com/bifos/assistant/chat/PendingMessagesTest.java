@@ -113,6 +113,18 @@ class PendingMessagesTest {
 
 
     @Test
+    @DisplayName("대기 줄의 글 가운데 서버가 카드의 답으로 확인한 글만 어느 카드의 답인지 남기고 보통 답장은 남기지 않는다")
+    void questionPartsMarkOnlyConfirmedCardAnswers() {
+        PendingMessages queue = PendingMessages.EMPTY
+            .append("가게: 시장", NOW, 9L, null, PlanEdit.NONE, TextSource.PERSON, null, false, Followed.of(7L))
+            .append("이건 뭐야?", NOW, 9L);
+
+        assertThat(queue.questionParts().parts()).extracting(SentParts.Part::askMessageId).containsExactly(9L, null);
+        assertThat(queue.questionParts().parts()).extracting(SentParts.Part::replyMessageId).containsExactly(9L, 9L);
+    }
+
+
+    @Test
     @DisplayName("사람의 말풍선과 함께 가는 카드 글은 새 부탁이라 앞 일을 잇지 않지만, 카드를 띄운 실행 번호는 저장한 뒤에도 남는다")
     void carriedCardKeepsOriginWithoutContinuing() {
         PendingMessages card = PendingMessages.EMPTY.append("다 했어요", NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false);

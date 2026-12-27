@@ -23,7 +23,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,8 +98,6 @@ class ContentDraftImageToolTest {
     @AfterEach
     void cleanup() {
         store.deleteFolder(conversation.id());
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

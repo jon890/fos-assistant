@@ -194,6 +194,21 @@ class SentPartsTest {
 
 
     @Test
+    @DisplayName("바로 보낸 카드의 답은 어느 카드의 답인지를 저장해도 남기고, 가리킨 글로 남길 때만 가리킨 번호가 있다")
+    void keepsAnsweredCard() {
+        Instant at = Instant.parse("2026-12-03T01:02:03Z");
+        SentParts plain = SentParts.ofCardAnswer(42L, false, "가게: 시장", at);
+        SentParts pointed = SentParts.ofCardAnswer(42L, true, "가게: 시장", at);
+
+        assertThat(SentParts.decode(plain.encode())).isEqualTo(plain);
+        assertThat(plain.parts().getFirst().askMessageId()).isEqualTo(42L);
+        assertThat(plain.replies("가게: 시장")).isEmpty();
+        assertThat(plain.typed("가게: 시장")).containsExactly("가게: 시장");
+        assertThat(pointed.replies("가게: 시장")).containsExactly(new SentParts.PartReply(42L, "가게: 시장"));
+    }
+
+
+    @Test
     @DisplayName("서버가 대신 남긴 글이라는 표시는 저장해도 남고, 그 글은 사용자가 직접 쓴 글이 아니다")
     void keepsServerMark() {
         Instant at = Instant.parse("2026-12-03T01:02:03Z");

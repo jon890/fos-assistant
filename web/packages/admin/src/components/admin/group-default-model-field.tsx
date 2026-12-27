@@ -7,7 +7,7 @@ import {
 } from "@fos/shared/lib/model-tiers.ts";
 import type { CategoryDraft } from "./personal-category-settings.tsx";
 
-/** 그룹 기본 범주와 단계 한 쌍이다. `category` 가 null 이면 공용 범주고, `tier` 가 null 이면 그룹 기본을 정하지 않았다 */
+/** 기본 범주와 단계 한 쌍이다. `category` 가 null 이면 공용 범주고, `tier` 가 null 이면 기본을 정하지 않았다 */
 export type GroupDefaultModel = {
   category: string | null;
   tier: ModelTierCode | null;
@@ -48,7 +48,7 @@ type Props = {
 };
 
 /**
- * 모델을 고른 적 없는 사용자가 쓸 그룹 기본 모델을 고르는 칸이다. 켜진 범주의 채운 단계만 고를 수 있다.
+ * 모델을 고른 적 없는 사용자가 쓸 전체 기본 모델을 고르는 칸이다. 켜진 범주의 채운 단계만 고를 수 있다.
  *
  * <p>저장된 범주를 껐거나 그 단계를 비웠으면 저장된 값을 선택지로 남기고, 지금은 공용 범주로 돈다고 알린다. 서버도 저장된 값을
  * 그대로 두므로 범주를 다시 켜면 그 값으로 돌아온다.
@@ -77,13 +77,13 @@ export function GroupDefaultModelField({
 
   return (
     <section className="grid grid-cols-1 gap-2">
-      <h3 className="text-sm font-medium">그룹 기본 모델</h3>
+      <h3 className="text-sm font-medium">전체 기본 모델</h3>
       <p className="text-xs text-muted-foreground">
         모델을 고른 적 없는 사용자의 대화와 예약 작업, 아침 브리핑, 기억 정리가
         이 모델로 돌아요. 사용자가 입력창에서 고른 모델은 바뀌지 않아요.
       </p>
       <label className="grid grid-cols-1 gap-1 text-sm">
-        그룹 기본 모델
+        전체 기본 모델
         <NativeSelect
           value={selectedKey}
           onChange={(event) =>

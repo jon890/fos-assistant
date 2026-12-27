@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.site.application;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
-import com.bifos.assistant.connector.site.application.dto.RememberedConnect;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginPage;
@@ -17,7 +16,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 사이트 연결이 열었지만 로그인 화면이 아니었던 탭이다(docs/features/connectors/chat-service-connection/design.md 의 「PR2 연결 도구」 의 3). 비서가 그 탭에서
- * 로그인 화면으로 옮긴 뒤 브라우저 도구의 로그인 신호가 나면, 같은 사용자와 실행의 그 탭이 저장한 {@code then} 을 이어받아 연결 카드를 적는다.
+ * 로그인 화면으로 옮긴 뒤 브라우저 도구의 로그인 신호가 나면, 같은 사용자와 실행의 그 탭이 저장한 사이트로 연결 카드를 적는다.
  *
  * <p>JVM 메모리에 상한 있게 둔다. 같은 실행 번호여야 쓰므로 실행이 끝난 뒤의 항목은 쓰이지 않고 새 항목에 밀려난다. 쓰면 지운다.
  */
@@ -28,9 +27,9 @@ public class ServiceConnectTabs {
 
     /** 기억할 탭 수의 상한이다. */
     static final int MAX = 256;
-    private final Map<String, RememberedConnect> tabs = new LinkedHashMap<>(16, 0.75f, false) {
+    private final Map<String, String> tabs = new LinkedHashMap<>(16, 0.75f, false) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, RememberedConnect> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
             return size() > MAX;
         }
     };
@@ -38,19 +37,19 @@ public class ServiceConnectTabs {
     private final ConnectorSiteOwners owners;
 
 
-    public void remember(Long userId, Long originExecutionId, String tabId, String site, boolean then) {
+    public void remember(Long userId, Long originExecutionId, String tabId, String site) {
         synchronized (tabs) {
-            tabs.put(key(userId, originExecutionId, tabId), new RememberedConnect(site, then));
+            tabs.put(key(userId, originExecutionId, tabId), site);
         }
     }
 
 
     /**
-     * 그 실행의 연결 탭이면 기억을 꺼내 지운다. 그 탭의 지금 주소가 공개 웹 주소이고 플러그인이 맡지 않을 때만 준다. 아니면 지우고
+     * 그 실행의 연결 탭이면 연결할 사이트의 등록 도메인을 꺼내 지운다. 그 탭의 지금 주소가 공개 웹 주소이고 플러그인이 맡지 않을 때만 준다. 아니면 지우고
      * 빈 값이다. CDP 를 부르므로 트랜잭션 밖에서 부른다.
      */
-    public Optional<RememberedConnect> take(CurrentUser user, AgentExecution origin, String tabId) {
-        RememberedConnect found;
+    public Optional<String> take(CurrentUser user, AgentExecution origin, String tabId) {
+        String found;
         synchronized (tabs) {
             found = tabs.remove(key(user.id(), origin.id(), tabId));
         }

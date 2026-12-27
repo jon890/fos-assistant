@@ -148,12 +148,6 @@ class McpBrowserFileToolTest {
         if (conversation != null) {
             rows.deleteAll(rows.findAll().stream().filter(row -> conversation.id().equals(row.conversationId())).toList());
         }
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE_OF_CHAT);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE_OF_CHAT);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
     }
 
 

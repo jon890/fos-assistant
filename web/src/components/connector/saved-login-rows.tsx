@@ -24,6 +24,9 @@ import { cn } from "@/lib/utils";
 import { useGuideRefresh } from "./use-guide-refresh";
 import { EnabledSwitch, RecentHistory, SiteName } from "./saved-login-parts";
 
+/** 목록 제목의 요소 id 다. 연결을 끊은 뒤의 안내 링크(`/connections#saved-logins-title`)가 이 자리로 온다. */
+export const SAVED_LOGINS_TITLE_ID = "saved-logins-title";
+
 const SEND_FAILED = "요청을 보내지 못했어요. 잠시 뒤 다시 해 주세요.";
 const BUSY = "지금은 끊을 수 없어요. 잠시 뒤 다시 해 주세요.";
 
@@ -95,8 +98,11 @@ export function SavedLoginSection({
   return (
     <>
       {items.length > 0 ? (
-        <section aria-labelledby="saved-logins-title" className="space-y-3">
-          <h2 id="saved-logins-title" className="text-lg font-semibold">
+        <section aria-labelledby={SAVED_LOGINS_TITLE_ID} className="space-y-3">
+          <h2
+            id={SAVED_LOGINS_TITLE_ID}
+            className="scroll-mt-4 text-lg font-semibold"
+          >
             저장한 로그인
           </h2>
           {!list.available ? (
