@@ -664,7 +664,8 @@ export const texts: Readonly<Record<string, string>> = {
   "money.changed.message": "단추를 확인하는 동안 화면이 바뀌어 누르지 않았다.",
   "money.changed.next":
     "browser_page_read 로 화면을 다시 읽는다. 구매를 맡은 일이면 상품, 옵션, 금액이 그대로일 때 같은 단추 누르기를 한 번 더 보낸다. " +
-    "달라졌거나 또 바뀌면 누르지 않는다. 후보 카드가 없으면 purchase_candidates 로 띄우고, 사용자가 후보를 골라 조건을 읽는 중이면 새로 읽은 조건을 보고해 마지막 선택 카드를 채운다. " +
+    "달라졌거나 또 바뀌면 누르지 않는다. 구매를 맡았고 후보 카드가 없으면 purchase_candidates 로 띄우고, 사용자가 후보를 골라 조건을 읽는 중이면 새로 읽은 조건을 보고해 마지막 선택 카드를 채운다. " +
+    "조회나 비교만 부탁받았으면 카드를 띄우지 않는다. " +
     "이 단추를 사용자에게 넘기지 않는다. " +
     NO_PRESS_TO_READ,
   "money.changed_card.message":
