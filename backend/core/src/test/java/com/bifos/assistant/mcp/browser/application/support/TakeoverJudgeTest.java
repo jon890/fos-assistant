@@ -71,7 +71,7 @@ class TakeoverJudgeTest {
 
 
     @Test
-    @DisplayName("답한 카드와 대화의 글이 섞여도 시간 순서대로 보내고, 마지막 답을 따르라고 알린다")
+    @DisplayName("답한 카드와 대화의 글이 섞여도 시간 순서대로 보내고, 나중 말을 따르라고 알린다")
     void sendsCardsInOrder() {
         List<String> asked = new ArrayList<>();
         List<TakeoverWords> later = words(2, AskContent.of(List.of(new AskContent.Question(null, "그럼 어떻게 할까요?", null, false, List.of(), null)))
@@ -82,7 +82,7 @@ class TakeoverJudgeTest {
         }).takesOver(caller, Stream.of(List.of(TakeoverWords.written(Instant.ofEpochSecond(3), "고마워")), later, card).flatMap(List::stream).toList());
 
         assertThat(asked).singleElement().satisfies(input -> assertThat(input).containsSubsequence("그만둘게", "여기서 마치기", "고마워"));
-        assertThat(TakeoverJudge.INSTRUCTIONS).contains("마지막 답을 따른다");
+        assertThat(TakeoverJudge.INSTRUCTIONS).contains("나중 말을 따른다");
     }
 
 
