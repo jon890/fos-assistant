@@ -62,7 +62,8 @@ public class McpTaskCreateTool implements McpTool<TaskCreateArguments> {
     public ToolVariant variant() {
         return ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
             .fills(List.of(new ToolVariant.Fill("serviceTime", serviceTime.name()),
-                new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
+                new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX))))
+            .build();
     }
 
 
