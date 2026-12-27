@@ -33,9 +33,11 @@ import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import java.time.Duration;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import com.bifos.assistant.connector.payment.application.PaymentTodos;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
 import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
@@ -86,6 +88,11 @@ import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.testsupport.MysqlCase;
+import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
+import org.springframework.test.util.AopTestUtils;
 import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
@@ -200,6 +207,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private Long subtaskId;
     @Autowired
     AgentExecutionRepository executionRows;
+    @Autowired
+    ExecutionOutputs outputs;
     private AgentExecution caller;
     private UUID id;
     private final AtomicInteger clicks = new AtomicInteger();
@@ -2675,9 +2684,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private void end(String status) {
+        jdbc.update("update agent_execution set status = ?, finished_at = ? where id = ?", status, Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = ? where id = ?", status, subtaskId);
+    }
+
+
     private String failedResult() {
-        jdbc.update("update agent_execution set status = 'FAILED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
-        jdbc.update("update delegated_subtask set status = 'FAILED' where id = ?", subtaskId);
+        end("FAILED");
         return views.work(user.id(), conversationId(), subtaskId, 500).orElseThrow().getFirst().result();
     }
 
@@ -2862,15 +2876,118 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "끝난 상태={0}")
+    @ValueSource(strings = {"FAILED", "SUCCEEDED"})
+    @DisplayName("결제를 보낸 하위 작업이 끝났어도 결과가 정해질 때까지 비서가 다른 구매로 바꾸지 못하고, 정해지면 이미 끝났다고 답한다")
+    void assistantKeepsSentPaymentOfEndedSubtask(String ended) {
+        choose(0);
+        click(order("컵", 0, 18900, false), false);
+        end(ended);
+        var nested = conversationRun();
+        jdbc.update("update agent_execution set status = 'FAILED', subtask_id = ?, parent_execution_id = ? where id = ?", subtaskId, caller.id(), nested.id());
+
+        assistantCannotStop(PaymentPhase.LOOKUP);
+        assertThat(stopByExecution(caller.id())).as("결제를 기다리라는 글과 다시 맡기라는 글을 함께 주지 않는다").contains(ended).doesNotContain("다시 맡기거나");
+        assertThat(stopByExecution(nested.id())).as("하위 작업이 다시 맡긴 실행").doesNotContain("결제를 이미 보냈").contains("다시 맡기거나");
+
+        jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where id = ?", caller.id());
+        jdbc.update("update delegated_subtask set status = 'RUNNING' where id = ?", subtaskId);
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(), true, false));
+        end(ended);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).contains(SubtaskStopResult.ALREADY_ENDED);
+        assertThat(scheduler.stopWorkByAssistant(user.id(), conversationId(), subtaskId)).isEqualTo(SubtaskStopResult.ALREADY_ENDED);
+        assertThat(stopByExecution(caller.id())).doesNotContain("결제를 이미 보냈");
+        assertThat(subtaskStatus()).isEqualTo(ended);
+    }
+
+
+    @MysqlCase(MysqlCase.Reason.ROW_LOCK)
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"하위 작업 번호", "일 번호", "실행 번호", "고쳐 맡기기"})
+    @DisplayName("비서의 멈추기와 고치기가 결제 보내기와 겹쳐도 보낸 결제를 그대로 둔다")
+    void assistantSeesPaymentBeingSent(String way) throws Exception {
+        choose(0);
+        var order = order("컵", 0, 18900, false);
+        var bound = grants.bind(caller, "tab", now, "doc", true).orElseThrow();
+        // 프록시를 벗긴 실제 저장을 테스트의 트랜잭션에서 돌려 커밋하는 때를 정한다
+        PurchaseSubmissions saving = AopTestUtils.getTargetObject(submissions);
+        var saved = new CountDownLatch(1);
+        var commit = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            try {
+                var sending = pool.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
+                    var claim = saving.claim(caller, bound, order);
+                    saved.countDown();
+                    await(commit);
+                    return claim;
+                }));
+                assertThat(saved.await(10, TimeUnit.SECONDS)).as("결제 시도를 저장했다").isTrue();
+                var stopping = pool.submit(() -> keptPayment(way));
+                assertThatThrownBy(() -> stopping.get(700, TimeUnit.MILLISECONDS)).as("저장이 끝나기를 기다린다").isInstanceOf(TimeoutException.class);
+                commit.countDown();
+
+                assertThat(sending.get(10, TimeUnit.SECONDS)).isPresent();
+                assertThat(stopping.get(10, TimeUnit.SECONDS)).as("보낸 결제가 있다고 답한다").isTrue();
+            } finally {
+                commit.countDown();
+            }
+        }
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.RESUBMITTING);
+    }
+
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+
+    /** 비서가 그 길로 멈추거나 고치려 했을 때 보낸 결제가 있다는 답을 받았는가. */
+    private boolean keptPayment(String way) {
+        return switch (way) {
+            case "하위 작업 번호" -> scheduler.stopInConversation(user.id(), conversationId(), subtaskId).orElseThrow() == SubtaskStopResult.PAYMENT_SENT;
+            case "일 번호" -> scheduler.stopWorkByAssistant(user.id(), conversationId(), subtaskId) == SubtaskStopResult.PAYMENT_SENT;
+            case "실행 번호" -> stopByExecution(caller.id()).contains("결제를 이미 보냈");
+            default -> editPurchase().refusal() == Refusal.APPROVED_RUNNING;
+        };
+    }
+
+
+    private WorkCreated editPurchase() {
+        var step = new WorkStep("again", "다시", profile, "다른 곳에서 산다", List.of(), List.of(), subtaskId, PurchaseScope.BUY);
+        return delegations.create(user, conversationRun(), "edit-" + UUID.randomUUID(), List.of(step), subtaskId, null, Map.of());
+    }
+
+
+    /** 비서가 실행 번호로 멈추기를 부르고 받는 글이다. */
+    private String stopByExecution(Long executionId) {
+        var delegated = mock(AgentDelegationService.class);
+        when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId));
+        when(delegated.stop(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId).map(row -> new DelegationStop(row, false)));
+        return stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
+            new AgentStopArguments(executionId, null, null)).toString();
+    }
+
+
+    private McpDelegateStatusTools stopTool(AgentDelegationService delegated) {
+        return DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(scheduler).clock(clock).build().status();
+    }
+
+
     private void assistantCannotStop(PaymentPhase phase) {
         assertThat(flow().phase()).isEqualTo(phase);
-        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("하위 작업 번호, %s", phase).contains(SubtaskStopResult.PAYMENT_SENT);
-        assertThat(scheduler.stopWorkByAssistant(user.id(), conversationId(), subtaskId)).as("일 번호, %s", phase).isEqualTo(SubtaskStopResult.PAYMENT_SENT);
+        String before = subtaskStatus();
+        for (String way : List.of("하위 작업 번호", "일 번호", "실행 번호", "고쳐 맡기기")) {
+            assertThat(keptPayment(way)).as("%s, %s", way, phase).isTrue();
+        }
         assertThat(taskStop.stop(user, conversationId(), "work:" + subtaskId)).as("대화 글, %s", phase).isFalse();
-        var step = new WorkStep("again", "다시", profile, "다른 곳에서 산다", List.of(), List.of(), subtaskId, PurchaseScope.BUY);
-        var edited = delegations.create(user, conversationRun(), "edit-" + UUID.randomUUID(), List.of(step), subtaskId, null, Map.of());
-        assertThat(edited.refusal()).as("고쳐 맡기기, %s", phase).isEqualTo(Refusal.APPROVED_RUNNING);
-        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(subtaskStatus()).isEqualTo(before);
         assertThat(flow().phase()).as("결제 묶음도 그대로다").isEqualTo(phase);
     }
 
@@ -2889,9 +3006,8 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             clickWhileStopping();
             return Optional.of(new DelegationStop(executionRows.findById(caller.id()).orElseThrow(), true));
         });
-        var tools = DelegateToolBeans.builder().delegations(delegated).waits(waits).scheduler(scheduler).clock(clock).build().status();
 
-        String reply = tools.stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
+        String reply = stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
         clickWhileStopping();
 
         assertThat(clicks).hasValue(sent ? 1 : 0);
@@ -2956,6 +3072,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assertThat(scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
         assertThat(subtaskStatus()).isEqualTo("STOPPED");
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("사용자가 그만둔 뒤의 비서").contains(SubtaskStopResult.ALREADY_ENDED);
 
         clock.advance(Duration.ofMinutes(1));
         buysAgain();

@@ -347,6 +347,12 @@ class DelegateToolContractTest {
         all.put("stop: 보내지 못한 중지", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, false)));
         all.put("stop: 멈춘 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.CANCELLED, true)));
         all.put("stop: 결제를 보내고 결과를 기다리는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_SENT)));
+        all.put("stop: 결제를 보내고 끝난 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
+            AgentExecution failed = execution(ExecutionStatus.FAILED);
+            when(failed.subtaskId()).thenReturn(11L);
+            when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(failed));
+            when(calls.scheduler.paymentSentByEnded(7L, 11L, 5L)).thenReturn(true);
+        }));
         all.put("stop: 멈춘 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.STOPPED)));
         all.put("stop: 승인한 작업이 도는 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.APPROVED_RUNNING)));
         all.put("stop: 없는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {

@@ -63,7 +63,7 @@ class WorkEdits {
             WorkStepOrder.requireOrdered(steps);
         }
         try {
-            return store.locked(userId, now -> {
+            return store.lockedWithPayments(userId, now -> {
                 List<DelegatedSubtask> rows = subtasks.findByWorkIdOrderBySeqAsc(workId);
                 // 고침만 있는 요청은 새 줄이 없어 고친 줄에 남긴 키로 같은 요청을 알아본다
                 if (subtasks.findByCreateKey(createKey + ":0").isPresent()
@@ -88,7 +88,7 @@ class WorkEdits {
                 redoes.forEach(redo -> touched.add(redo.subtaskId()));
                 redoes.forEach(redo -> touched.addAll(SubtaskOrder.withDependents(rows, redo.subtaskId())));
                 touched.removeIf(id -> !byId.containsKey(id) || byId.get(id).status() == SubtaskStatus.STOPPED);
-                if (!touched.isEmpty() && (waits.paymentSent(touched) || waits.lockForStop(userId, touched))) {
+                if (!touched.isEmpty() && (store.paymentSentLocked(touched.stream().map(byId::get).toList()) || waits.lockForStop(userId, touched))) {
                     return WorkSaved.refused(Refusal.APPROVED_RUNNING);
                 }
                 if (steps.stream().anyMatch(step -> step.purchaseScope() != null) || redoes.stream().anyMatch(redo -> redo.purchaseScope() != null)

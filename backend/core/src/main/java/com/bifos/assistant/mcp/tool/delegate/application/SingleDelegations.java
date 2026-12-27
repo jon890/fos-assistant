@@ -109,17 +109,18 @@ class SingleDelegations {
      *
      * <p>짧게 기다려도 아직 {@code RUNNING} 이고 이번 호출이 실제로 중지 표시를 켰거나 Hermes 에 중지를 보냈을 때만 {@code stop_requested} 가 참이다. run 번호가 없어 아무것도 보내지
      * 못한 끊긴 실행은 {@code RUNNING} 만 준다. 하위 작업의 지금 실행이면 그 하위 작업을 멈춘다. 결제를 보내고 결과를
-     * 기다리면 멈추지 않고 {@code RUNNING} 과 까닭을, 승인한 작업이 돌면 멈추지 못한 {@code RUNNING} 을 준다.
+     * 기다리면 멈추지 않고 실행의 상태와 까닭을, 승인한 작업이 돌면 멈추지 못한 {@code RUNNING} 을 준다. 실행이 끝났어도 결제는 확인하는 중일 수 있어 함께 본다.
      */
     McpToolResult stop(McpCaller caller, Long executionId) {
         SubtaskStopResult stopped = delegations.status(caller.user(), caller.originExecution(), executionId)
-            .filter(execution -> execution.status() == ExecutionStatus.RUNNING && execution.subtaskId() != null)
-            .flatMap(execution -> scheduler.stopCurrentExecution(caller.user().id(), execution.subtaskId(), executionId)).orElse(null);
+            .filter(execution -> execution.subtaskId() != null)
+            .flatMap(execution -> stopSubtaskOf(caller.user().id(), execution)).orElse(null);
         if (stopped != null && stopped != SubtaskStopResult.ALREADY_ENDED) {
             return delegations.status(caller.user(), caller.originExecution(), executionId).map(execution -> {
                 boolean running = execution.status() == ExecutionStatus.RUNNING;
-                return McpToolResult.json(stateOf(execution).toBuilder().note(stopped == SubtaskStopResult.PAYMENT_SENT ? PAYMENT_SENT : null)
-                    .stopRequested(running && stopped == SubtaskStopResult.STOPPED ? true : null).build());
+                var state = stateOf(execution).toBuilder().stopRequested(running && stopped == SubtaskStopResult.STOPPED ? true : null);
+                // 실패한 실행에 붙는 "다시 맡긴다" 는 보낸 결제의 결과를 기다릴 때 맞지 않는다
+                return McpToolResult.json(stopped == SubtaskStopResult.PAYMENT_SENT ? state.note(PAYMENT_SENT).next(null).build() : state.build());
             }).orElseGet(SingleDelegations::notFound);
         }
         return delegations.stop(caller.user(), caller.originExecution(), executionId).map(stop -> {
@@ -128,6 +129,14 @@ class SingleDelegations {
             boolean requested = execution.status() == ExecutionStatus.RUNNING && stop.stopRequested();
             return McpToolResult.json(stateOf(execution).toBuilder().stopRequested(requested ? true : null).build());
         }).orElseGet(SingleDelegations::notFound);
+    }
+
+
+    private Optional<SubtaskStopResult> stopSubtaskOf(Long userId, AgentExecution execution) {
+        if (execution.status() == ExecutionStatus.RUNNING) {
+            return scheduler.stopCurrentExecution(userId, execution.subtaskId(), execution.id());
+        }
+        return scheduler.paymentSentByEnded(userId, execution.subtaskId(), execution.id()) ? Optional.of(SubtaskStopResult.PAYMENT_SENT) : Optional.empty();
     }
 
 

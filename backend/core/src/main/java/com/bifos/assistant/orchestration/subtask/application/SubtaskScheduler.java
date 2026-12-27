@@ -40,7 +40,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
@@ -432,9 +431,19 @@ public class SubtaskScheduler {
     }
 
 
+    /**
+     * {@code agent_stop} 의 {@code execution_id} 가 이미 끝난 실행일 때 본다. 하위 작업이 직접 돈 실행이고 그 하위 작업이 보낸 결제의 결과가 정해지지 않았으면 참이다. 하위
+     * 작업이 다시 맡긴 실행은 결제를 보내지 못해 거짓이다.
+     */
+    public boolean paymentSentByEnded(Long userId, Long subtaskId, Long executionId) {
+        boolean nested = executions.findById(executionId).map(AgentExecution::parentExecutionId).flatMap(executions::findById)
+            .filter(parent -> subtaskId.equals(parent.subtaskId())).isPresent();
+        return !nested && store.paymentSent(userId, subtaskId);
+    }
+
+
     private SubtaskStopResult stopByAssistant(DelegatedSubtask row) {
-        return stop(row.userId(), SubtaskOrder.withDependents(owned(row.userId(), row.conversationId(), row.workId()), row.id()),
-            open -> store.stopByAssistant(row.userId(), row.workId(), open, false));
+        return stopByAssistant(row.userId(), row.workId(), SubtaskOrder.withDependents(owned(row.userId(), row.conversationId(), row.workId()), row.id()), false);
     }
 
 
@@ -453,7 +462,7 @@ public class SubtaskScheduler {
     public SubtaskStopResult stopWorkByAssistant(Long userId, Long conversationId, Long workId) {
         List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
         List<Long> targets = rows.stream().map(DelegatedSubtask::id).toList();
-        return stop(userId, targets, open -> store.stopByAssistant(userId, workId, open, true));
+        return stopByAssistant(userId, workId, targets, true);
     }
 
 
@@ -479,23 +488,27 @@ public class SubtaskScheduler {
 
 
     private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole, boolean continueDependents) {
-        return stop(userId, targets, open -> Optional.of(store.stop(userId, workId, open, whole, continueDependents)));
+        List<DelegatedSubtask> rows = closeStopped(userId, targets);
+        List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
+        return open.isEmpty() ? SubtaskStopResult.ALREADY_ENDED : settleStop(userId, store.stop(userId, workId, open, whole, continueDependents));
     }
 
 
-    /** @param stopOpen 끝나지 않은 줄을 그만둔다. 보낸 결제가 있어 비서가 멈추지 못하면 빈 값이다 */
-    private SubtaskStopResult stop(Long userId, Collection<Long> targets, Function<List<Long>, Optional<StoppedSubtasks>> stopOpen) {
+    private SubtaskStopResult stopByAssistant(Long userId, Long workId, Collection<Long> targets, boolean whole) {
+        closeStopped(userId, targets);
+        return store.stopByAssistant(userId, workId, targets, whole).map(stopped -> settleStop(userId, stopped)).orElse(SubtaskStopResult.PAYMENT_SENT);
+    }
+
+
+    /** 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다. */
+    private List<DelegatedSubtask> closeStopped(Long userId, Collection<Long> targets) {
         List<DelegatedSubtask> rows = subtasks.findAllById(targets);
-        List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
-        // 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다
         closeWaits(userId, rows.stream().filter(row -> row.status() == SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
-        if (open.isEmpty()) {
-            return SubtaskStopResult.ALREADY_ENDED;
-        }
-        StoppedSubtasks stopped = stopOpen.apply(open).orElse(null);
-        if (stopped == null) {
-            return SubtaskStopResult.PAYMENT_SENT;
-        }
+        return rows;
+    }
+
+
+    private SubtaskStopResult settleStop(Long userId, StoppedSubtasks stopped) {
         if (stopped.approvedRunning()) {
             return SubtaskStopResult.APPROVED_RUNNING;
         }
