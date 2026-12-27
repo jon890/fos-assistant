@@ -194,20 +194,27 @@ class SubtaskAttempts {
 
     /**
      * 실패했거나 목표를 이루지 못한 시도를 상한 안에서 다시 줄 세우고, 아니면 실패로 끝낸다(설계 「실패한 하위 작업 다시 하기」). 다음 시도는 같은 session 에
-     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도도 다시 하지 않는다.
+     * 앞 시도가 못 한 까닭을 받는다({@link WorkViews#failureOf}). 승인 거절과 만료, 구매 고르기나 승인 카드 취소, 가격 변경 거절, 실행한 금융 동작은 다시 하지 않는다(설계 DECISION6). 사이트가 막아 멈췄다고 보고한 시도와 결제 결과를 모르는 시도도 다시 하지 않는다.
      * 사용자 잠금 안에서 부른다.
      *
      * @return 다시 줄 세웠다. 부르는 쪽이 차례 정하기를 부른다
      */
     private boolean retryOrFail(Long userId, DelegatedSubtask subtask, Instant now) {
         int max = properties.current().subtaskMaxRetries();
-        if (max > 0 && !views.siteBlocked(subtask) && waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
+        if (max > 0 && !views.siteBlocked(subtask) && repeatable(subtask)
             && subtasks.retry(subtask.id(), subtask.updatedAt(), now, max) == 1) {
             log.info("실패한 하위 작업을 까닭과 함께 다시 줄 세운다 subtaskId={} retry={}", subtask.id(), subtask.retryCount() + 1);
             return true;
         }
         fail(userId, subtask, now);
         return false;
+    }
+
+
+    /** 이번 지시에서 거절한 동작, 이미 한 금융 동작, 결과를 모르는 결제가 없어 다시 해도 되는가. */
+    private boolean repeatable(DelegatedSubtask subtask) {
+        return waits.noRetryReason(subtask.id(), subtask.queuedAt()).isEmpty()
+            && !payments.getObject().unconfirmed(subtask.id(), subtask.queuedAt());
     }
 
 
@@ -299,7 +306,7 @@ class SubtaskAttempts {
         int max = properties.current().subtaskMaxRetries();
         Boolean retried = store.locked(userId, now -> {
             DelegatedSubtask row = subtasks.findById(subtaskId).orElseThrow();
-            return max > 0 && waits.noRetryReason(subtaskId, row.queuedAt()).isEmpty() && subtasks.retry(subtaskId, startedAt, now, max) == 1;
+            return max > 0 && repeatable(row) && subtasks.retry(subtaskId, startedAt, now, max) == 1;
         });
         if (Boolean.TRUE.equals(retried)) {
             log.info("시작하지 못한 하위 작업을 다시 줄 세운다 subtaskId={}", subtaskId);
