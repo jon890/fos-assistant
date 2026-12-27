@@ -1,1 +1,0 @@
-저장할지 묻는 계좌 카드(`ASK_SAVE`)의 `confirm` 이 고친 이름표(`owner`, `holder`, `bank`, `nickname`)도 받아 저장한다. 번호를 보내면 `VALIDATION_FAILED` 이고, 본문이 없으면 카드에 보인 이름표로 저장한다. 그래서 `AccountCardConfirmRequest` 의 `number` 는 필수 칸이 아니고 `ENTER_NUMBER` 만 받는다
