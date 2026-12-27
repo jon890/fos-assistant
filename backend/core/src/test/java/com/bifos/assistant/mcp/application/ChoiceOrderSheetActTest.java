@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -28,6 +29,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -118,8 +120,8 @@ class ChoiceOrderSheetActTest {
         var guard = mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call));
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
-            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
-            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices());
+            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, RESOURCES, pages),
+            RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(), mock(McpLoginResults.class), mock(LoginPages.class));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }

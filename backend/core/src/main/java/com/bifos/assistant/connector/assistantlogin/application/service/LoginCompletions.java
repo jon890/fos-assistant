@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.action.application;
+package com.bifos.assistant.connector.assistantlogin.application.service;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;

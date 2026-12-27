@@ -1,22 +1,23 @@
 package com.bifos.assistant.connector.handoff.application;
 
-import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
-import com.bifos.assistant.browser.domain.WebHosts;
-import com.bifos.assistant.browser.login.application.CardLoginFinish;
-import com.bifos.assistant.browser.login.domain.LoginSites;
-import com.bifos.assistant.connector.action.application.CardBrowserKeys;
-import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
-import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
+import com.bifos.assistant.browser.domain.WebHosts;
+import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
+import com.bifos.assistant.browser.login.application.CardLoginFinish;
+import com.bifos.assistant.browser.login.domain.LoginSites;
+import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.assistantlogin.application.service.LoginWorks;
+import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.handoff.application.port.ContinuedRoots;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
+import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -49,6 +50,7 @@ public class HandoffLoginTurns {
     private final ConnectorHandoffRepository handoffs;
     private final ApplicationEventPublisher events;
     private final ContinuedRoots continuedRoots;
+    private final LoginWorks works;
     private final Clock clock;
     private final BrowserHumanCharge humanCharge;
     private final BrowserLoginHold loginHold;
@@ -158,6 +160,7 @@ public class HandoffLoginTurns {
             var next = executions.findById(executionId).filter(execution -> userId.equals(execution.userId()));
             if (origin.isPresent() && next.isPresent()) {
                 // 브리핑 웹 서비스의 읽기 turn 이 띄운 카드면 이어 가는 turn 도 같은 브라우저 범위다
+                works.continued(next.get().treeRootId());
                 continuedRoots.continued(userId, origin.get().treeRootId(), next.get().treeRootId());
                 judged = true;
                 turns.handOver(userId, BrowserTurnKeys.of(origin.get()), BrowserTurnKeys.of(next.get()));

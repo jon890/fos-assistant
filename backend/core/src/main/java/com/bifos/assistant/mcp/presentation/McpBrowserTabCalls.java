@@ -1,6 +1,6 @@
 package com.bifos.assistant.mcp.presentation;
 
-import com.bifos.assistant.mcp.browser.application.McpLoginResults;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.chat.conversation.domain.RunSession;

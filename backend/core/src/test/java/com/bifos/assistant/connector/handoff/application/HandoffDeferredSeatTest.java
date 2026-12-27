@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import com.bifos.assistant.connector.assistantlogin.application.service.LoginWorks;
 import static com.bifos.assistant.testsupport.TestCardBrowserKeys.cardKeys;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -127,7 +128,7 @@ class HandoffDeferredSeatTest {
             return null;
         }).when(chat).runContinuation(any(), anyLong(), any(), anyString(), anyLong(), any());
         HandoffLoginTurns loginTurns = new HandoffLoginTurns(executions, turns, mock(ConnectorHandoffRepository.class),
-            mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), clock, mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class),
+            mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), mock(LoginWorks.class), clock, mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class),
             mock(ConnectorHandoffs.class), mock(BrowserLeftTabs.class), mock(ConnectorCatalogCache.class), cardKeys(), mock(CardLoginFinish.class));
         return new HandoffLoginContinuation(access, mock(ConversationEntry.class), agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
             intake, loginTurns);

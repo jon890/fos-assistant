@@ -1,14 +1,14 @@
 package com.bifos.assistant.mcp.tool.browserlogin.application.service;
 
-import com.bifos.assistant.browser.login.application.service.SavedValueFills;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
+import com.bifos.assistant.browser.login.application.service.SavedValueFills;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.dto.ValueFilled;
 import com.bifos.assistant.mcp.browser.application.port.LoginProgress;
-import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
-import com.bifos.assistant.mcp.browser.application.McpLoginResults;
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.browserlogin.application.dto.BrowserValueFillArguments;

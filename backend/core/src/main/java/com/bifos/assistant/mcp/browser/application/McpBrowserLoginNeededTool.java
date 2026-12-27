@@ -221,7 +221,7 @@ public class McpBrowserLoginNeededTool {
     }
 
 
-    static String status(Map<String, Object> result) {
+    public static String status(Map<String, Object> result) {
         return body(result).path("status").asString("");
     }
 

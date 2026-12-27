@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.action.application;
 
+import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.connector.site.application.ServiceConnectTabs;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,12 +148,12 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("연결하려고 연 로그인 화면에 뜬 코드는 카드를 띄우기 전에 읽어 함께 준다. 저장한 로그인으로 끝났으면 주지 않는다")
+    @DisplayName("연결하려고 연 로그인 화면에 뜬 코드는 카드를 띄우기 전에 읽어 함께 준다. 저장한 로그인을 써 보라고 알릴 때는 주지 않는다")
     void loginPageReturnsShownCode() {
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));
         when(pages.screen(browser(7L, "turn:30"), 31L, 30L, "T1", false)).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, URL, true, "timetreeapp.com"));
         when(requester.requestConnect(OWNER, origin, "T1", "timetreeapp.com", true, false))
-            .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, UUID.randomUUID()), new LoginCardResult(ServiceConnectRequests.RELOGGED, null));
+            .thenReturn(new LoginCardResult(ServiceConnectRequests.LOGIN_REQUESTED, UUID.randomUUID()), new LoginCardResult(BrowserLoginRequests.SAVED_LOGIN, null));
         BiFunction<String, String, Optional<String>> reader = (tab, site) -> {
             verify(requester, never()).requestConnect(any(), any(), anyString(), anyString(), anyBoolean(), anyBoolean());
             return Optional.of(tab + ":" + site);
@@ -160,7 +161,7 @@ class ServiceConnectsTest {
 
         assertThat(connects.connect(OWNER, 31L, URL, true, true, reader)).containsEntry("code", "T1:timetreeapp.com");
         assertThat(connects.connect(OWNER, 31L, URL, true, true, (tab, site) -> Optional.of("1364319")))
-            .containsEntry("status", ServiceConnectRequests.RELOGGED).doesNotContainKey("code");
+            .containsEntry("status", BrowserLoginRequests.SAVED_LOGIN).doesNotContainKey("code");
     }
 
 

@@ -421,7 +421,7 @@ class InstructionStartupTest {
 
     private static InstructionCatalog previousBriefing(InstructionId first) {
         InstructionDeclaration now = InstructionCatalog.BRIEFING;
-        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(now.parts(), "web.press"), without(now.slots(), "press"), now.names());
+        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(now.parts(), "web.press"), without(now.slots(), "press"), without(now.names(), "browser_secret_fill"));
         return new InstructionCatalog(InstructionCatalog.current().declarations().stream()
             .map(declaration -> declaration.equals(now) ? previous : declaration).toList());
     }

@@ -57,7 +57,8 @@ class McpToolMoveTest {
     @DisplayName("옮긴 도구의 이름, 순서, 설명, 입력 스키마, 부를 수 있는 조건이 옮기기 전과 같다")
     void keepsDefinitions() {
         List<McpToolDefinition> before = TestToolCatalogs.registryBefore(new Before()).definitions();
-        List<McpToolDefinition> after = TestToolCatalogs.registry().definitions();
+        // 처음부터 인터페이스로 만든 도구는 견줄 옛 선언이 없다
+        List<McpToolDefinition> after = TestToolCatalogs.registry().definitions().stream().filter(tool -> tool.name() != McpToolName.BROWSER_SECRET_FILL).toList();
 
         assertThat(after.stream().map(McpToolMoveTest::shown).toList()).as("옮긴 도구의 옛 선언을 Before 에 그대로 두었는지도 본다")
             .containsExactlyElementsOf(before.stream().map(McpToolMoveTest::shown).toList());

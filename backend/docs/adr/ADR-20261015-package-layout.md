@@ -105,6 +105,7 @@
 | `connector.briefing` | 아침 브리핑이 볼 연결과 바인딩, 연결별 켜짐 설정, 도구 호출 |
 | `connector.oauth` | OAuth 앱 설정, 단추 연결의 시작과 끊김, 토큰 통로 |
 | `connector.action` | 도구 호출 한 줄과 허락 기록, 판정 결과 값, 넘기기 열기 |
+| `connector.assistantlogin` | 비서가 저장한 로그인을 써 볼 수 있는지, 실행이 속한 일의 번호, 로그인을 마친 카드 닫기 |
 | `connector.financial` | 금융 준비, 주문 상한, 실행 보증 |
 | `connector.contentdraft` | 원고 작업의 시작과 저장 승인 |
 | `connector.secret` | 연결 값의 일회용 표식과 값 받기 경로, 실행 밖 호출에 넣을 값 찾기 |

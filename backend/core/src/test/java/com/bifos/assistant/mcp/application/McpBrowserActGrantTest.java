@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
+import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -136,7 +138,7 @@ class McpBrowserActGrantTest {
             turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
-            new McpBrowserClicks(tabs, acts, ownedSites, loginBoundary, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices());
+            new McpBrowserClicks(tabs, acts, ownedSites, loginBoundary, purchase, toolSites, frames, trail, RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(), mock(McpLoginResults.class), mock(LoginPages.class));
     }
 
 

@@ -1,10 +1,10 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import tools.jackson.databind.JsonNode;
 import java.util.function.Consumer;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.browser.login.application.LoginPages;
-import com.bifos.assistant.mcp.browser.application.McpLoginResults;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;

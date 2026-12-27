@@ -82,11 +82,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 사람에게 넘기는 법을 말한다.
      */
     public static final InstructionDeclaration RELOGIN = new InstructionDeclaration(
-        new InstructionId("relogin", 2),
+        new InstructionId("relogin", 3),
         "다시 로그인",
         Set.of(),
         Set.of(),
-        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "relogged", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe"));
+        Set.of("external-data", "[다시 로그인]", "[로그인 카드]", "browser_login_needed", "url", "not_login", "saved_login", "browser_secret_fill", "saved_password", "attempts_left", "recheck", "login_result", "signed_in", "rejected", "browser_handoff", "shown_code", "user_asked", "browser_page_open", "browser_page_read", "browser_page_act", "handoff_required", "browser_simple_auth_request", "tool_search", "tool_describe"));
 
     /** 모든 실행에 넣는 「연결 카드」 절이다. 연결이 필요하다는 플러그인 결과에서 연결 값을 대화로 받지 않는 법을 말한다. 코드와 맞물린 이름은 없다. */
     public static final InstructionDeclaration CONNECTION_CARD = new InstructionDeclaration(new InstructionId("connection-card", 1), "연결 카드", Set.of(), Set.of(), Set.of());
@@ -226,11 +226,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * result-block). 글 넣기와 결제 화면은 Control Plane 의 브라우저 도구가 막고, 누르지 않을 단추는 {@code web.press} 가 정한다. {@code web.press} 는 [이어 하기] 도 함께 쓴다. 사이트 이름은 없다(rule-65).
      */
     public static final InstructionDeclaration BRIEFING = new InstructionDeclaration(
-        new InstructionId("briefing", 2),
+        new InstructionId("briefing", 3),
         "아침 브리핑",
         Set.of("opening", "rules", "lines", "lines.guided", "guides", "stops", "web", "web.press", "excluded", "user-guides", "delegate-guides"),
         Set.of("guided", "press"),
-        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
+        Set.of("agent_delegate", "agent_status", "wait_seconds", "browser_page_open", "browser_page_read", "browser_login_needed", "browser_secret_fill", "task_knowledge_write", "SILENT", "result", "notice", "resume-done", "resume", "login", "web", "[참고]", "없음"));
 
     /**
      * 조건 지켜보기의 시작 문구와 지시다(docs/features/proactive/condition-watch/design.md 의 「확인 실행」). 답은 어디에도 남지 않으며, 마지막 답의 {@code <watch-result>} 블록만

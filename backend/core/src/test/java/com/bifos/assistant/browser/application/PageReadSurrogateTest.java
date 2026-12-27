@@ -1,7 +1,9 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
+import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -127,7 +129,7 @@ class PageReadSurrogateTest {
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
             new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call)), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES,
             new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
-            new BrowserWorkPages(), new BrowserReadNotices());
+            new BrowserWorkPages(), new BrowserReadNotices(), mock(McpLoginResults.class), mock(LoginPages.class));
     }
 
 

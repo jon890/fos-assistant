@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.application;
+package com.bifos.assistant.mcp.browser.application.support;
 
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import java.util.HashSet;
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * 사이트에 넣은 값에만 결과를 적는다.
  */
 @Component
-class LoginTrail {
+public class LoginTrail {
 
     private static final int MAX_WORKS = 512;
 
@@ -37,7 +37,7 @@ class LoginTrail {
 
 
     /** 비서가 주소를 새로 연다. */
-    synchronized void opened(Long userId, String work, String site) {
+    public synchronized void opened(Long userId, String work, String site) {
         Trail trail = trails.get(key(userId, work));
         if (trail != null && !trail.sites.contains(LoginSites.key(site))) {
             trails.remove(key(userId, work));
@@ -47,20 +47,20 @@ class LoginTrail {
 
 
     /** 그 사이트의 화면을 읽었다. */
-    synchronized void seen(Long userId, String work, String site) {
+    public synchronized void seen(Long userId, String work, String site) {
         trails.computeIfAbsent(key(userId, work), ignored -> new Trail()).sites.add(LoginSites.key(site));
     }
 
 
     /** 그 사이트의 화면에 저장한 값을 넣었다. */
-    synchronized void filled(Long userId, String work, String site) {
+    public synchronized void filled(Long userId, String work, String site) {
         seen(userId, work, site);
         trails.get(key(userId, work)).filled = site;
     }
 
 
     /** 지금 화면까지 이어 온 로그인에서 마지막으로 값을 넣은 사이트다. */
-    synchronized Optional<String> filled(Long userId, String work) {
+    public synchronized Optional<String> filled(Long userId, String work) {
         return Optional.ofNullable(trails.get(key(userId, work))).map(trail -> trail.filled);
     }
 

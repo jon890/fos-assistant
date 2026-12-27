@@ -68,9 +68,9 @@ class HandoffShownCodesTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"relogged", "refreshed"})
-    @DisplayName("저장한 로그인으로 들어갔거나 화면을 새로 고쳤으면 쓸모없어진 코드를 답에 더하지 않는다")
-    void dropsCodeAfterRelogin(String status) {
+    @ValueSource(strings = {"saved_login"})
+    @DisplayName("저장한 로그인을 쓰라고 하면 화면의 코드를 답에 더하지 않는다")
+    void dropsCodeWhenSavedLoginIsOffered(String status) {
         Map<String, Object> login = McpToolService.success("{\"status\":\"" + status + "\"}");
         when(shownCodes.read(caller, "T1")).thenReturn(Optional.of("1234567"));
         when(logins.notify(caller, null, null)).thenReturn(login);

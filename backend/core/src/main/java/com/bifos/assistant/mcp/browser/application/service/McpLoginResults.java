@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.application;
+package com.bifos.assistant.mcp.browser.application.service;
 
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.domain.CdpTarget;
@@ -6,7 +6,10 @@ import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.service.SavedValueFills;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
+import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.browser.application.port.LoginProgress;
+import com.bifos.assistant.mcp.browser.application.support.LoginTrail;
 import com.bifos.assistant.mcp.browser.domain.LoginResult;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -39,7 +42,6 @@ public class McpLoginResults {
     private final BrowserTabControl tabs;
     private final BriefingBrowserScope scope;
     private final LoginTrail trail;
-
 
     /** 결과를 적지 못한 까닭이다. 그 실행이 다음에 읽는 화면과 함께 알린다. */
     private final Map<Long, String> notices = Collections.synchronizedMap(new LinkedHashMap<>() {

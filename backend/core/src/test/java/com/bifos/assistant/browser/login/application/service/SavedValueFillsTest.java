@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.login.application.service;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -49,6 +50,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.OptimisticLockingFailureException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -371,5 +373,18 @@ class SavedValueFillsTest {
         fill(USERNAME, PASSWORD);
 
         verify(keeps).kept(OWNER, 11L, List.of(SITE));
+    }
+
+
+    @Test
+    @DisplayName("결과를 적다가 저장이 겹쳐 실패해도, 다시 알리면 같은 값의 결과로 적는다")
+    void keepsResultWhenNotWritten() {
+        fill(USERNAME, PASSWORD);
+        doThrow(new OptimisticLockingFailureException("겹침")).doNothing().when(saved).rejected(OWNER, SITE, SAVED_AT);
+
+        assertThatThrownBy(() -> fills.rejected(OWNER, WORK, SITE)).isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(fills.rejected(OWNER, WORK, SITE)).isTrue();
+        assertThat(fills.rejected(OWNER, WORK, SITE)).isFalse();
     }
 }

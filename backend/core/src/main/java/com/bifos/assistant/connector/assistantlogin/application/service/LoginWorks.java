@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.action.application;
+package com.bifos.assistant.connector.assistantlogin.application.service;
 
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
