@@ -41,7 +41,13 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * 기억 한 줄이다. 칸의 뜻은 {@code backend/docs/data-schema.md} 의 memory 절이 갖는다.
+ * 사용자와 그룹에 대해 에이전트가 알아야 할 것 하나다. {@code SERVICE} 범위에는 공용 작업 지식과 비서 지시문도 둔다. 흐름은
+ * {@code docs/features/memory/memory/flow.md} 가 갖는다.
+ *
+ * <p>{@code USER} 는 {@code ownerUserId} 가, {@code GROUP} 은 {@code groupId} 가 주인이고 {@code SERVICE} 는 주인 칸이 비어 있다. {@code ACCEPTED}
+ * 만 실행에 넣는다. {@code PROPOSED} 는 사람이 아직 보지 않아 사실로 쓰지 않는다.
+ *
+ * <p>{@code archivable} 칸은 옛 자동 보관 허락 표시라 매핑하지 않는다. 뒤 PR 이 지운다.
  *
  * <p>저장 필드는 주인 key 의 암호문이고, {@code dataKeyId} 가 비면 암호화가 꺼진 설치의 평문이다. 읽는 곳은 title, content, summary 메서드를 쓴다.
  */
@@ -79,6 +85,11 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "entry_type", nullable = false, length = 20)
     private MemoryEntryType entryType;
 
+    /**
+     * 문서의 이름이다. 같은 주인의 한 collection 안에서 유일하다. 개인 기억은 {@code memory-<번호>} 를 받고 겹치면 무작위 꼬리를 붙인다. 개인 작업 지식은
+     * {@code <사이트 key>--<절 key>} 나 {@code topic-…}, 비서 지시문은 {@code instruction/<열쇠>@<모양 번호>} 다. {@code instruction/_edition} 은
+     * 지금 쓰는 지시문의 목록이고 그 {@code revision} 이 판 번호다.
+     */
     @Column(name = "document_key", length = 128)
     private String documentKey;
 
@@ -94,7 +105,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     /** 풀지 못한 줄의 제목 자리에 내는 글이다. */
     public static final String UNREADABLE_TITLE = "읽지 못함";
 
-    /** 저장된 제목이다. {@link #dataKeyId} 가 있으면 암호문이다. */
+    /** 저장된 제목이다. {@link #dataKeyId} 가 있으면 암호문이다. 길이는 암호문에 맞춘 것이고 입력 제한 200자는 요청 검사가 지킨다. */
     @Column(name = "title", nullable = false, length = 1200)
     private String storedTitle;
 
@@ -106,7 +117,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "summary", columnDefinition = "TEXT")
     private String storedSummary;
 
-    /** 제목과 본문, 요약을 암호화한 데이터 key({@code user_data_key.id}). 비어 있으면 평문이다. */
+    /** 제목과 본문, 요약을 암호화한 데이터 key({@code user_data_key.id}). 비어 있으면 평문이고, 개인과 그룹의 평문 줄은 다음에 고칠 때 암호화한다. */
     @Column(name = "data_key_id")
     private Long dataKeyId;
 
@@ -130,6 +141,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(nullable = false, length = 20)
     private MemoryRetrieval retrieval;
 
+    /** {@link #retrieval} 로 옮긴 옛 칸이다. {@code ALWAYS} 일 때만 참으로 적고 읽지 않는다. */
     @Column(name = "always_inject", nullable = false)
     private boolean alwaysInject;
 
@@ -137,6 +149,7 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(nullable = false)
     private int revision;
 
+    /** 사람이 직접 적었으면 비어 있다. {@code brain} 은 예전에 개인 지식에서 들인 줄이고 지금은 들이는 길이 없다. */
     @Column(name = "source_type", length = 32)
     private String sourceType;
 
@@ -146,13 +159,16 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "source_date")
     private LocalDate sourceDate;
 
+    /** 작업 지식을 마지막으로 써서 일을 끝낸 날이다. {@link #failureCount} 와 함께, 실행이 읽은 버전이 그대로일 때만 전용 쿼리가 바꾼다. */
     @Column(name = "last_used_on", insertable = false, updatable = false)
     private LocalDate lastUsedOn;
 
+    /** 작업 지식을 쓰고 이어서 실패한 횟수다. 성공하면 0 이 된다. */
     @ColumnDefault("0")
     @Column(name = "failure_count", nullable = false, insertable = false, updatable = false)
     private int failureCount;
 
+    /** 작업 지식의 정리 후보를 그대로 두기로 확인한 날이다. */
     @Column(name = "task_cleanup_reviewed_on", insertable = false, updatable = false)
     private LocalDate taskCleanupReviewedOn;
 
@@ -168,9 +184,11 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "proposed_by_execution_id")
     private Long proposedByExecutionId;
 
+    /** 공용 작업 지식의 같은 제안이 두 줄이 되지 않게 하는 값이다. 개인 기억과 문서는 쓰지 않고, 예전에 남은 값은 고칠 때 비운다. */
     @Column(name = "proposal_dedup_key", unique = true, length = 64)
     private String proposalDedupKey;
 
+    /** 공용 작업 지식의 제안에만 있다. 제안 줄은 문서 key, 제안한 사용자와 실행을 비우고 버전 기록을 남기지 않는다. 닫을 때 원문을 비운다. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "task_proposal", columnDefinition = "JSON")
     private TaskProposal taskProposal;
@@ -184,11 +202,14 @@ public class Memory extends CreatedAtEntity implements Cloneable {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** 이 항목을 대신한 새 항목의 번호다(ADR-20261202 / table-drop-steps). 엔티티는 읽기만 하고 저장소의 전용 쿼리가 채우고 비운다. */
+    /**
+     * 이 항목을 대신한 새 항목의 번호다(ADR-20261202 / table-drop-steps). 차 있으면 조립, 검색, 읽기, 임베딩에서 빠지고 사람이 보는 목록에는 남는다. 더 새로 채우지 않고
+     * 전용 쿼리가 비우기만 한다. 남은 옛 줄은 하루 정리가 지운다. 외래 키는 없다.
+     */
     @Column(name = "superseded_by_memory_id", insertable = false, updatable = false)
     private Long supersededByMemoryId;
 
-    /** 프로필로 옮기는 중인 칸 조각의 가림 글이다. {@link #dataKeyId} 가 있으면 암호문이고, 비면 가림이 없다. */
+    /** 프로필로 옮기는 중인 칸 조각의 가림 글이다. {@link #dataKeyId} 가 있으면 암호문이고, 비면 가림이 없다. 가림의 버전이 지금 버전과 다르면 낡은 가림이다. */
     @Getter(AccessLevel.NONE)
     @Column(name = "profile_hold", columnDefinition = "TEXT", insertable = false, updatable = false)
     private String profileHold;

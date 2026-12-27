@@ -18,19 +18,14 @@ import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import type { VaultItem, VaultKind, VaultList } from "@/lib/artifact-vault-api";
 import { withParticle } from "@/lib/korean-particle";
-import { KIND_LABELS, roundSize, type FilesView } from "@/lib/my-files";
-
-/** 파일 탭 안의 종류다. */
-export type FileTabKind = Extract<VaultKind, "FILE" | "DOCUMENT" | "TABLE">;
-
-const VIEW_TABS: { value: FilesView; label: string }[] = [
-  { value: "photos", label: "사진" },
-  { value: "files", label: "파일" },
-];
+import { KIND_LABELS, roundSize } from "@/lib/my-files";
 import { formatSize } from "@/lib/workspace-file";
 
-/** 파일 탭의 종류 고르기다. 「그림」 은 사진 탭이 대신한다(스펙 workspace DECISION34). */
-const KIND_CHOICES: { value: FileTabKind; label: string }[] = [
+/** 파일 묶음에서 고르는 종류다. */
+export type FileKindChoice = Extract<VaultKind, "FILE" | "DOCUMENT" | "TABLE">;
+
+/** 종류 고르기다. 「그림」 은 사진 묶음이 대신한다(스펙 workspace DECISION34). */
+const KIND_CHOICES: { value: FileKindChoice; label: string }[] = [
   { value: "FILE", label: "전체" },
   { value: "DOCUMENT", label: KIND_LABELS.DOCUMENT },
   { value: "TABLE", label: KIND_LABELS.TABLE },
@@ -59,41 +54,24 @@ export function UsageLine({
 }
 
 /**
- * 「사진」 과 「파일」 탭과 오른쪽의 「선택」 단추다(스펙 workspace REQ22, REQ25). 고르는 동안 「선택」 은 「취소」 로 바뀐다.
- * 탭을 정하기 전에도 같은 자리를 차지해 목록이 밀리지 않게 한다. 글자를 키워 한 줄에 들지 않을 때만 단추가 다음 줄로 내려간다.
+ * 용량 줄과 오른쪽의 「선택」 단추다(스펙 workspace REQ17, REQ25). 고르는 동안 「선택」 은 「취소」 로 바뀐다.
+ * 용량을 읽기 전에도 같은 자리를 차지해 목록이 밀리지 않게 한다.
  */
-export function ViewTabs({
-  view,
+export function FilesToolbar({
+  usage,
   selecting,
   canSelect,
-  onView,
   onSelecting,
 }: {
-  view: FilesView | null;
+  usage: Omit<VaultList, "items" | "nextCursor"> | null;
   selecting: boolean;
   canSelect: boolean;
-  onView(value: FilesView): void;
   onSelecting(value: boolean): void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-3 border-b border-border">
-      <div
-        role="tablist"
-        aria-label="내 파일 보기"
-        className="flex flex-auto gap-1"
-      >
-        {VIEW_TABS.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            role="tab"
-            aria-selected={view === tab.value}
-            onClick={() => onView(tab.value)}
-            className={`-mb-px min-h-11 border-b-2 px-3 py-2 text-sm font-medium ${view === tab.value ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}
-          >
-            {tab.label}
-          </button>
-        ))}
+    <div className="flex items-center justify-end gap-2">
+      <div className="min-w-0 flex-1">
+        {usage ? <UsageLine usage={usage} /> : null}
       </div>
       <Button
         variant="ghost"
@@ -107,49 +85,52 @@ export function ViewTabs({
   );
 }
 
-/** 목록 위의 검색 칸과 파일 탭의 종류 고르기다. 휴대폰 폭에서도 목록 위에 둔다(스펙 workspace REQ11, REQ12, REQ18, REQ22). */
-export function FileFilters({
+/** 사진과 파일을 함께 찾는 검색 칸이다(스펙 workspace REQ12, ui-redesign REQ13). */
+export function FileSearch({
   text,
-  kind,
   onText,
-  onKind,
 }: {
   text: string;
-  /** 파일 탭의 종류다. 사진 탭이면 null 이고 종류 고르기를 그리지 않는다 */
-  kind: FileTabKind | null;
   onText(value: string): void;
-  onKind(value: FileTabKind): void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-      <Input
-        type="search"
-        value={text}
-        onChange={(event) => onText(event.target.value)}
-        placeholder="제목, 설명, 파일 이름, 대화 제목으로 찾기"
-        aria-label="내 파일 찾기"
-        maxLength={100}
-        className="min-w-[min(100%,12rem)] flex-1 sm:max-w-sm"
-      />
-      {kind !== null ? (
-        <div
-          role="group"
-          aria-label="종류"
-          className="flex max-w-full shrink-0 flex-wrap gap-x-1 gap-y-3"
+    <Input
+      type="search"
+      value={text}
+      onChange={(event) => onText(event.target.value)}
+      placeholder="제목, 설명, 파일 이름, 대화 제목으로 찾기"
+      aria-label="내 파일 찾기"
+      maxLength={100}
+      className="sm:max-w-sm"
+    />
+  );
+}
+
+/** 파일 묶음의 종류 고르기다. 사진에는 적용하지 않는다(스펙 workspace REQ11, ui-redesign REQ13). */
+export function KindChoices({
+  kind,
+  onKind,
+}: {
+  kind: FileKindChoice;
+  onKind(value: FileKindChoice): void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="종류"
+      className="flex max-w-full flex-wrap gap-x-1 gap-y-3"
+    >
+      {KIND_CHOICES.map((choice) => (
+        <Button
+          key={choice.label}
+          variant={kind === choice.value ? "default" : "outline"}
+          size="sm"
+          aria-pressed={kind === choice.value}
+          onClick={() => onKind(choice.value)}
         >
-          {KIND_CHOICES.map((choice) => (
-            <Button
-              key={choice.label}
-              variant={kind === choice.value ? "default" : "outline"}
-              size="sm"
-              aria-pressed={kind === choice.value}
-              onClick={() => onKind(choice.value)}
-            >
-              {choice.label}
-            </Button>
-          ))}
-        </div>
-      ) : null}
+          {choice.label}
+        </Button>
+      ))}
     </div>
   );
 }
@@ -245,7 +226,7 @@ export function DeleteFileDialog({
 
 /**
  * 목록 자리의 안내다. 불러오지 못했으면 오류와 「다시 읽기」, 필터 없이 비었으면 파일이 모이는 곳이라는 안내, 필터가 있는데 비었으면
- * 찾은 파일이 없다는 안내다(스펙 workspace REQ18).
+ * 찾은 것이 없다는 안내다(스펙 workspace REQ18). 사진과 파일 묶음이 저마다 보인다.
  */
 export function ListState({
   failure,
@@ -257,7 +238,7 @@ export function ListState({
   failure: string | null;
   items: VaultItem[] | null;
   filtered: boolean;
-  /** 사진 탭이다. 필터 없이 비면 「아직 사진이 없어요」 다(스펙 workspace DECISION43) */
+  /** 사진 묶음이다. 필터 없이 비면 「아직 사진이 없어요」 다(스펙 workspace DECISION43) */
   photos: boolean;
   onRetry(): void;
 }) {
@@ -273,7 +254,7 @@ export function ListState({
   if (items.length > 0) return null;
   return filtered ? (
     <EmptyState
-      title="찾은 파일이 없어요"
+      title={photos ? "찾은 사진이 없어요" : "찾은 파일이 없어요"}
       description={
         photos
           ? "다른 낱말로 찾거나 대화 필터를 풀어 보세요."
@@ -309,7 +290,7 @@ export function GroupHeading({
 }) {
   return (
     <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
-      <h2 className="text-sm font-medium text-muted-foreground">{label}</h2>
+      <h3 className="text-sm font-medium text-muted-foreground">{label}</h3>
       {selecting ? (
         <Button
           variant="ghost"

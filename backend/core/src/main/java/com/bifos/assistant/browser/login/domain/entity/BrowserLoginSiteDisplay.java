@@ -10,7 +10,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
-/** 로그인 사이트의 공개 표시다. 사용자와 그룹 기록에는 소속되지 않는다. */
+/**
+ * 로그인 사이트의 공개 표시다. 사용자와 그룹 기록에는 소속되지 않는다.
+ *
+ * <p>이름과 그림은 따로 확인하므로 확인한 로그인 호스트와 읽기 시작한 시각도 따로 갖는다. 로그인 호스트가 같은 카드에서만 다시 쓴다
+ * ({@code docs/features/browser/in-chat-login/design.md} 의 「로그인 카드의 사이트 표시」).
+ */
 @Entity
 @Table(name = "browser_login_site_display")
 @Getter
@@ -31,6 +36,7 @@ public class BrowserLoginSiteDisplay {
     @Column(name = "name_read_at")
     private Instant nameReadAt;
 
+    /** 최대 64×64 픽셀, 24 KiB 의 정지 PNG 다. */
     @Column(name = "icon_png", length = 24576)
     private byte[] iconPng;
 
