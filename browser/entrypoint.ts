@@ -21,6 +21,7 @@ import {
   readFileSync,
   readSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -280,6 +281,17 @@ export function readServiceKey(profile: string): string | null {
   return text;
 }
 
+/** 앞 이미지의 서비스가 프로필에 쌓은 동작 기록 폴더를 지운다. 지금 서비스는 파일에 남기지 않는다. 폴더가 링크이면 링크만 지운다. */
+export function removeOldLogs(profile: string): void {
+  try {
+    rmSync(join(profile, SERVICE_DIR, "log"), { recursive: true, force: true });
+  } catch (error) {
+    console.error(
+      `old browser service log cleanup failed kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`,
+    );
+  }
+}
+
 /** 가상 디스플레이 명령. 번호는 Xvfb 가 빈 것을 골라 준비가 끝나면 readyFd 에 적는다. TCP 로는 받지 않는다. */
 export function xvfbCommand(readyFd: number): string[] {
   return [
@@ -422,11 +434,7 @@ async function settlesWithin(
 }
 
 /** 브라우저 서비스의 실행 명령이다. 열쇠는 인자와 환경 변수에 넣지 않고 fd 3 의 파이프로 넘긴다. */
-export function serviceCommand(
-  profile: string,
-  port: number,
-  allowed: string,
-): string[] {
+export function serviceCommand(port: number, allowed: string): string[] {
   return [
     process.execPath,
     ...NODE_FLAGS,
@@ -438,8 +446,6 @@ export function serviceCommand(
     String(port + 1),
     "--allow",
     allowed,
-    "--profile",
-    profile,
   ];
 }
 
@@ -712,6 +718,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
   preferKorean(profile);
   // 열쇠 파일은 Chromium 이 뜨기 전에 지운다. 그 뒤 열쇠는 이 프로세스와 서비스의 메모리에만 있다
   const serviceKey = readServiceKey(profile);
+  removeOldLogs(profile);
   // 옮기기 전 Python 의 int() 처럼 빈 값과 숫자가 아닌 값은 거절한다. Number("") 는 0 이라 따로 본다
   const portText = requiredEnv(host.env, "BROWSER_CDP_PORT").trim();
   if (!/^\d+$/.test(portText))
@@ -747,7 +754,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     const backend = requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS");
     supervisor = new ServiceSupervisor(
       host,
-      serviceCommand(profile, port, backend),
+      serviceCommand(port, backend),
       serviceKey,
       port + 2,
     );

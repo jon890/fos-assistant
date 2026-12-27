@@ -30,15 +30,12 @@ export function checkHealth({ identifier }: Browser): string[] {
   return health === "healthy" ? [] : ["browser service health check failed"];
 }
 
-/**
- * 원격 화면을 쓰는 도중에 서비스를 죽이고 다시 뜬 뒤를 본다. 죽을 때까지 남은 힙도 여기서 판정한다.
- * handoffDialogSessions 는 그 사이 원격 화면을 열고 닫은 횟수로, 동작 기록과 견준다.
- */
+/** 원격 화면을 쓰는 도중에 서비스를 죽이고 다시 뜬 뒤를 본다. 죽을 때까지 남은 힙도 여기서 판정한다. */
 export function checkServiceRestart(
   browser: Browser,
   key: string,
   heapStart: number,
-): { problems: string[]; handoffDialogSessions: number } {
+): string[] {
   const problems: string[] = [];
   const tabsBefore = tabs(browser, "list");
   const cookiesBefore = tabs(browser, "cookies");
@@ -89,8 +86,5 @@ export function checkServiceRestart(
     problems.push("서비스가 다시 뜬 뒤 내려받은 파일이 없어지거나 달라졌다");
   if (containerExited(browser.identifier))
     problems.push("browser container exited while the service restarted");
-  return {
-    problems,
-    handoffDialogSessions: reconnected.handoff_dialog_sessions,
-  };
+  return problems;
 }

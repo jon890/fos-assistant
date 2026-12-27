@@ -37,7 +37,6 @@ export function loginWatch(
   let timer = setTimeout(stop, deadline),
     opened = false;
   let tab: string, subscription: string, watchKey: string;
-  const start = performance.now();
   function stop() {
     if (signal.aborted) return;
     clearTimeout(timer);
@@ -45,12 +44,6 @@ export function loginWatch(
       login.watching.delete(watchKey);
     life.abort();
     ws.terminate();
-    options.log.write({
-      op: "login.watch",
-      caller: "login",
-      ms: Math.round(performance.now() - start),
-      result: opened ? "ok" : "failed",
-    });
   }
   function send(event: object) {
     if (signal.aborted) return;

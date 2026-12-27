@@ -43,6 +43,7 @@ import {
   preferKorean,
   main,
   readServiceKey,
+  removeOldLogs,
   stopChildren,
   stopChromium,
   waitDisplay,
@@ -739,8 +740,6 @@ test("열쇠 파일을 Chromium 을 띄우기 전에 읽어 지우고 서비스�
     "40001",
     "--allow",
     "127.0.0.1",
-    "--profile",
-    profile,
   ]);
 });
 
@@ -779,6 +778,25 @@ test("열쇠 파일이 링크이면 가리키는 파일을 읽지 않고 링크�
     lines.join("\n"),
     /browser service key read failed kind=E[A-Z]+/,
   );
+});
+
+test("앞 이미지가 남긴 동작 기록 폴더만 지우고, 폴더가 링크이면 가리키는 곳은 그대로 둔다", (t) => {
+  const profile = tempDir(t);
+  const outside = tempDir(t);
+  const log = join(profile, ".fos-service", "log");
+  removeOldLogs(profile);
+  mkdirSync(log, { recursive: true });
+  writeFileSync(join(log, "actions-2026-12-09-001.jsonl"), "{}");
+  writeFileSync(join(profile, ".fos-service", "keep"), "keep");
+  removeOldLogs(profile);
+  assert.equal(existsSync(log), false);
+  assert.ok(existsSync(join(profile, ".fos-service", "keep")));
+
+  writeFileSync(join(outside, "keep"), "keep");
+  symlinkSync(outside, log);
+  removeOldLogs(profile);
+  assert.equal(existsSync(log), false);
+  assert.ok(existsSync(join(outside, "keep")));
 });
 
 test("서비스가 끝나면 다른 자식을 끄지 않고 0.5초, 1초 뒤에 다시 띄운다", async (t) => {

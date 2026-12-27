@@ -321,8 +321,6 @@ export class LiveBrowser {
         String(this.cdpPort),
         "--allow",
         "127.0.0.1",
-        "--profile",
-        this.directory,
         ...(restarted ? ["--restarted"] : []),
       ],
       {
@@ -724,14 +722,6 @@ export class LiveBrowser {
   /** 사람이 원격 화면으로 그 탭을 보기 시작한 것과 같다. 원격 화면이 시작 프로세스에 보내는 구독을 그대로 보낸다. */
   person(tabId: string, type: "watch" | "forget"): void {
     this.service.emit("message", { type, tabId, watch: "person" });
-  }
-
-  /** 서비스가 파일에 남긴 동작 기록 전체다. */
-  actions(): string {
-    const log = join(this.directory, ".fos-service", "log");
-    return readdirSync(log)
-      .map((name) => readFileSync(join(log, name), "utf8"))
-      .join("");
   }
 
   async stop() {
