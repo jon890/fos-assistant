@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.lock.application.dto.BrowserQueueView;
+import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
@@ -305,7 +306,7 @@ public class BrowserQueuedApprovals {
             String origin = line.approvalOrigins.remove(slot.key());
             if (origin != null && line.reserved.containsKey(origin)) {
                 // 승인을 기다리던 일이 브라우저를 다시 받으면 풀린다. 여기서는 놓아 줄 쪽이 없다
-                line.holdForResume(origin, true, clock.instant());
+                line.holdForResume(origin, BrowserTurnHold.Kind.UNTIL_USED, clock.instant());
             }
             line.approvals.remove(slot.key());
             // 실행 중에 카드가 열려 맡아 둔 자리로 갔다가 끝났으면 그 자리와 이어 가기 표시도 지운다. 남기면 사람 차지가 끝날 때 끝난 열쇠가 다시 차례를 받는다

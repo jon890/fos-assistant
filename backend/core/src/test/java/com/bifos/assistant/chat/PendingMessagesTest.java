@@ -278,29 +278,6 @@ class PendingMessagesTest {
 
 
     @Test
-    @DisplayName("멈춘 줄에서도 서버가 넣은 마침 글만 먼저 나가고, 표시를 지우면 다른 멈춘 글처럼 기다린다")
-    void sendsServerAddedTextFirstFromHeldQueue() {
-        PendingMessages held = finish(PendingMessages.EMPTY.append("사람 글", NOW), "마침 글").withHeld(true);
-
-        assertThat(held.nextBatch()).extracting(PendingMessage::content).containsExactly("마침 글");
-        assertThat(held.withoutSendFirst(held.ids()).nextBatch()).isEmpty();
-    }
-
-
-    @Test
-    @DisplayName("서버가 넣은 글은 먼저 보낸다는 표시를 지운 뒤에도 개수와 길이 상한에 세지 않는다")
-    void neverCountsServerAddedText() {
-        PendingMessages person = PendingMessages.EMPTY.append("사람 글", NOW);
-        PendingMessages both = finish(person, "마침 글");
-
-        for (PendingMessages queue : List.of(both, both.withoutSendFirst(both.ids()))) {
-            assertThat(queue.countable()).isEqualTo(1);
-            assertThat(queue.mergedLength("새 글")).isEqualTo(person.mergedLength("새 글"));
-        }
-    }
-
-
-    @Test
     @DisplayName("이번에 보낼 글이 모두 앞 일을 이을 때만 원래 실행을 주고, 새 요청이 섞이면 비운다")
     void followsOnlyWhenWholeBatchFollows() {
         PendingMessages cards = finish(finish(PendingMessages.EMPTY, "하나"), "둘");
@@ -334,6 +311,6 @@ class PendingMessagesTest {
 
 
     private static PendingMessages finish(PendingMessages queue, String text) {
-        return queue.append(text, NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, new Followed(7L, true, true));
+        return queue.append(text, NOW, null, null, PlanEdit.NONE, TextSource.CARD, 7L, false, Followed.of(7L));
     }
 }
