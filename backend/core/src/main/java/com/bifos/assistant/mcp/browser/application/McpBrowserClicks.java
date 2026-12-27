@@ -10,7 +10,7 @@ import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.domain.CdpFailure;
+import com.bifos.assistant.browser.domain.ScreenFailure;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
@@ -151,8 +151,8 @@ public class McpBrowserClicks {
             }
             return replies.humanHeld(caller, resources.text(BrowserToolText.DONE_NOT_CLICKED));
         } catch (RuntimeException ex) {
-            log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), CdpFailure.describe(ex));
-            if (CdpFailure.crashed(ex)) {
+            log.warn("browser page click tool failed executionId={} kind={} {}", caller.executionId(), ex.getClass().getSimpleName(), ScreenFailure.describe(ex));
+            if (ScreenFailure.crashed(ex)) {
                 String crashedTab = ex instanceof CrashedTabException crashed ? crashed.tabId() : tabId;
                 if (crashedTab != null) {
                     tabs.crashed(caller.browserKey(), crashedTab);

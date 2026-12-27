@@ -10,7 +10,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/workspace/`, `web/src/co
 
 처음 볼 곳은 이렇다.
 
-- 작업 폴더 읽기와 지우기: `backend/core/src/main/java/com/bifos/assistant/workspace/application/WorkspaceService.java`, `backend/core/src/main/java/com/bifos/assistant/workspace/application/WorkspaceSandboxFiles.java`
+- 작업 폴더 읽기와 지우기: `backend/core/src/main/java/com/bifos/assistant/workspace/application/service/WorkspaceService.java`, `backend/core/src/main/java/com/bifos/assistant/workspace/application/service/WorkspaceSandboxFiles.java`
 - 보관함("내 파일"): `backend/core/src/main/java/com/bifos/assistant/chat/artifact/`
 - 에이전트가 보관함에 넣고 찾는 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/file/application/McpFileSpacePut.java`, `McpFileSpaceSearch.java`
 - 화면: 작업 폴더는 `web/src/components/workspace/`, 내 파일은 `web/src/components/files/`

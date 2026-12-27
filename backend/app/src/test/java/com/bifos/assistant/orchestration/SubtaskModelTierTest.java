@@ -16,7 +16,7 @@ import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
-import com.bifos.assistant.subscription.application.ProviderCredentialStore;
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;

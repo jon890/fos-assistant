@@ -18,7 +18,7 @@ import com.bifos.assistant.browser.application.FakeLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
@@ -124,7 +124,7 @@ class SimpleAuthScreensTest {
         BrowserLoginDriver driver = new BrowserLoginDriver(tabs, hold, new BrowserUsage(),
             new BrowserAgentTabs(), new BrowserWorkPages(), reads, service, mock(SiteDisplayRefresh.class));
         screens = new SimpleAuthScreens(driver, reads, service);
-        cdp.pages.add(new CdpTarget(TAB, "", PAGE));
+        cdp.pages.add(new BrowserWindow(TAB, "", PAGE));
         service.handler = this::answer;
     }
 

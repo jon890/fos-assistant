@@ -22,7 +22,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActTarget;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
@@ -196,8 +196,8 @@ public class BrowserPageActs {
                 return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);
             }
             if (purchaseScope != null || expectedUrl != null) {
-                List<CdpTarget> pages = targets.windows(browser.target());
-                Optional<CdpTarget> page = purchaseScope == null ? pages.stream().filter(each -> each.id().equals(tabId)).findFirst()
+                List<BrowserWindow> pages = targets.windows(browser.target());
+                Optional<BrowserWindow> page = purchaseScope == null ? pages.stream().filter(each -> each.id().equals(tabId)).findFirst()
                     : tabs.purchaseTarget(browserKey, browser, pages, tabId, purchaseScope);
                 if (page.isEmpty()) {
                     return new PageActResult(PageActStatus.UNKNOWN_TAB, 0, tabId);

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * 넣은 본인 정보를 화면 글에서 찾아 가린다. 사이트가 공백, 폭 없는 문자, 구분 기호, 년월일(한자 포함)을 끼워 다르게 적은 것도 같은 값으로 본다(010 1234 5678, 1990년 1월 1일, 90.01.01).
@@ -29,6 +30,15 @@ final class HeldIdentity {
     private static final String DATE_GAP = DATE_MARK + "{0,4}";
     private static final String DATE_SPLIT = DATE_MARK + "{1,4}";
 
+    private static final String NO_DIGIT_BEFORE = "(?<!\\p{Nd})";
+    private static final String NO_DIGIT_AFTER = "(?!\\p{Nd})";
+    private static final String DASH = "[-‐‑–—]";
+    /** 숫자 뒤에서는 시작하지 않는다. 나라 번호 뒤는 된다. */
+    private static final String PHONE_START = "(?:" + NO_DIGIT_BEFORE + "|(?<=" + NO_DIGIT_BEFORE + "(?:[0０]{2})?[8８][2２]))";
+    private static final String CUT_START = PHONE_START;
+    /** 세 자리마다 쉼표를 넣은 금액이다. */
+    private static final Pattern AMOUNT = Pattern.compile("\\p{Nd}{1,3}(?:[,，]\\p{Nd}{3})+");
+
     /** 앞의 것부터 바꾼다. 짧은 조각을 먼저 바꾸면 긴 값의 나머지가 남는다. */
     private final List<Pattern> whole;
     private final List<Pattern> cut;
@@ -47,7 +57,51 @@ final class HeldIdentity {
 
     /** 여러 화면에 쓰는 것이다. 휴대폰 뒤 네 자리만 따로는 가리지 않는다. 가격과 주문 번호까지 가려진다. */
     static HeldIdentity onScreen(SimpleAuthValues values) {
-        return of(values, false);
+        List<Pattern> whole = new ArrayList<>();
+        List<Pattern> cut = new ArrayList<>();
+        String birth = text(values, BIRTH).map(HeldIdentity::digits).orElse("");
+        String back = text(values, "rrn_back").map(HeldIdentity::digits).orElse("");
+        if (birth.length() == 8 || birth.length() == 6) {
+            String day = spaced(birth.substring(birth.length() - 6));
+            String front = NO_DIGIT_BEFORE + "(?:(?:[1１]" + GAP + "[9９]|[2２]" + GAP + "[0０])" + GAP + ")?" + day;
+            // 뒷자리를 붙여 적은 주민등록번호다. 뒷자리를 가려 적은 것도 앞자리를 가린다
+            whole.add(pattern(front + "(?=[0-9０-９][*＊●•○xXｘＸ])"));
+            text(values, "gender_digit").map(HeldIdentity::digits).filter(digit -> !digit.isEmpty())
+                .ifPresent(digit -> whole.add(pattern(front + spaced(digit) + NO_DIGIT_AFTER)));
+            if (!back.isEmpty()) {
+                whole.add(pattern(front + GAP + spaced(back) + NO_DIGIT_AFTER));
+                cut.add(pattern(front + GAP + head(letters(back), 1)));
+            }
+            List<Pattern> dates = new ArrayList<>();
+            birth(birth, dates, cut);
+            dates.forEach(date -> whole.add(pattern(alone(date.pattern()))));
+        }
+        if (back.length() > MIN_DIGITS + 1) {
+            whole.add(pattern(alone(spaced(back))));
+            cut.add(pattern(head(letters(back), MIN_DIGITS + 1)));
+        }
+        text(values, SimpleAuthPlan.PHONE).map(HeldIdentity::digits).filter(phone -> phone.length() >= 10).ifPresent(phone -> {
+            String rest = phone.substring(1);
+            whole.add(pattern(PHONE_START + "(?:" + digit(phone.charAt(0)) + GAP + ")?" + spaced(rest) + NO_DIGIT_AFTER));
+            // 앞의 세 자리를 가려 적은 번호다. 이어진 번호의 가운데면 다른 번호다
+            whole.add(pattern(NO_DIGIT_BEFORE + "(?<!\\p{Nd}" + DASH + ")" + spaced(phone.substring(3)) + "(?!" + DASH + "?\\p{Nd})"));
+            String area = letters(phone.substring(0, 3)).stream().reduce("", String::concat);
+            cut.add(pattern(area + GAP + head(letters(phone.substring(3)), 1)));
+            cut.add(pattern("(?<=[8８][2２]" + GAP + ")" + head(letters(rest), MIN_DIGITS)));
+        });
+        text(values, "name").map(HeldIdentity::letters).filter(letters -> !letters.isEmpty()).ifPresent(letters -> {
+            whole.add(pattern(String.join(GAP, letters)));
+            if (letters.size() > 2) {
+                cut.add(pattern(head(letters, 2)));
+            }
+        });
+        // 끝에서 끊긴 값도 다른 번호의 가운데에서 시작하지 않는다
+        return new HeldIdentity(List.copyOf(whole), cut.stream().map(each -> pattern(CUT_START + "(?:" + each.pattern() + ")")).toList());
+    }
+
+
+    private static String alone(String expression) {
+        return NO_DIGIT_BEFORE + "(?:" + expression + ")" + NO_DIGIT_AFTER;
     }
 
 
@@ -97,6 +151,56 @@ final class HeldIdentity {
             }
         }
         return masked;
+    }
+
+
+    /**
+     * 가릴 자리다. 시작과 끝을 준다. 금액으로 적은 번호는 뺀다. 비서가 틀린 금액을 읽으면 안 된다.
+     *
+     * @param ends 글의 끝에서 끊긴 값도 찾을지. 짧은 글은 끊기지 않았으므로 찾지 않는다
+     */
+    List<int[]> spots(String text, boolean ends) {
+        return Stream.concat(whole.stream(), ends && text.length() >= CUT ? cut.stream() : Stream.empty())
+            .flatMap(value -> value.matcher(text).results())
+            .filter(found -> !amount(text, found.start(), found.end()))
+            .map(found -> new int[] {found.start(), found.end()}).toList();
+    }
+
+
+    private static boolean amount(String text, int start, int end) {
+        if (!text.substring(start, end).chars().allMatch(HeldIdentity::digitOrComma)) {
+            return false;
+        }
+        if (text.startsWith("원", end) || start > 0 && "₩￦".indexOf(text.charAt(start - 1)) >= 0) {
+            return text.charAt(start) != '0';
+        }
+        int from = start;
+        int to = end;
+        while (from > 0 && digitOrComma(text.charAt(from - 1))) {
+            from--;
+        }
+        while (to < text.length() && digitOrComma(text.charAt(to))) {
+            to++;
+        }
+        // 다른 말과 잇는 쉼표는 금액의 일부가 아니다
+        while (from < start && !Character.isDigit(text.charAt(from))) {
+            from++;
+        }
+        while (to > end && !Character.isDigit(text.charAt(to - 1))) {
+            to--;
+        }
+        return AMOUNT.matcher(text.substring(from, to)).matches();
+    }
+
+
+    private static boolean digitOrComma(int letter) {
+        return Character.isDigit(letter) || letter == ',' || letter == '，';
+    }
+
+
+    /** 같은 값을 가리는가. */
+    boolean same(HeldIdentity other) {
+        return whole.stream().map(Pattern::pattern).toList().equals(other.whole.stream().map(Pattern::pattern).toList());
     }
 
 

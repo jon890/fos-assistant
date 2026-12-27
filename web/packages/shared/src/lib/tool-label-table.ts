@@ -350,10 +350,10 @@ export const LABELS: Record<string, Label> = {
     running: "브라우저 화면에서 누르고 있어요",
     done: "브라우저 화면에서 눌렀어요",
   },
-  // 화면 조작은 승인 카드만 만든다. 한 것처럼 읽히지 않게 쓴다.
+  // 화면 조작은 승인 없이 바로 한다. 사람에게 넘긴 때는 넘기기 카드가 따로 보인다.
   browser_page_act: {
-    running: "화면 조작 승인을 요청하고 있어요",
-    done: "화면 조작 승인을 요청했어요",
+    running: "화면을 조작하고 있어요",
+    done: "화면을 조작했어요",
   },
   tool_search: { running: "쓸 도구를 찾고 있어요", done: "쓸 도구를 찾았어요" },
   tool_describe: {

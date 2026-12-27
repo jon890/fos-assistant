@@ -46,9 +46,19 @@ export class Page {
       throw new Error(`${url} 을 열지 못했다: ${String(errorText)}`);
   }
 
-  async evaluate<T>(expression: string): Promise<T> {
+  /** 제품의 화면 읽기처럼 화면의 스크립트가 닿지 못하는 실행 공간에서 돌린다. */
+  async evaluateApart<T>(expression: string): Promise<T> {
+    const { executionContextId } = await this.send("Page.createIsolatedWorld", {
+      frameId: this.target,
+      worldName: "fos-read",
+    });
+    return this.evaluate(expression, executionContextId as number);
+  }
+
+  async evaluate<T>(expression: string, contextId?: number): Promise<T> {
     const { result, exceptionDetails } = (await this.send("Runtime.evaluate", {
       expression,
+      contextId,
       returnByValue: true,
     })) as {
       result: { value: T };

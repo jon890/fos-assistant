@@ -5,7 +5,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 작업 보드 경로의 요청과 응답 모양이다. 계약은 {@code contracts/control-plane/agent.yaml} 이 갖는다. */
+/** 작업 보드 경로의 요청과 응답 모양이다. 계약은 {@code contracts/control-plane/agent/work-tree.yaml} 이 갖는다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WorkTreeDtos {
 

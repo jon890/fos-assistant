@@ -960,8 +960,12 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
     true,
   );
   await accepted;
+  // 받은 사건이 이번 것인지 낸 값으로 가린다. 앞에서 낸 값을 다시 내면 앞 화면의 사건을 이번 것으로 받는다
+  const used = new Set<string>();
   // 값은 실패 출력에 남기지 않고 맞는지만 본다
   const submit = async (value: string, button: string) => {
+    assert.ok(!used.has(value), `${button} 앞에서 이미 낸 비밀번호다`);
+    used.add(value);
     await page.locator("[type=password]").fill(value);
     await page.getByRole("button", { name: button }).click();
     const end = performance.now() + 3000;
@@ -1095,7 +1099,7 @@ test(
         loginScreenExpression(),
       )) as { url: string; elements: Record<string, string>[] };
       const field = elements.find((each) => each.type === "password")!;
-      const event = await submit(secret, "확인");
+      const event = await submit(secret + path, "확인");
       // Control Plane 의 LoginScreenDigest.passwordScreen 과 같은 글이다
       assert.equal(
         event.screen,

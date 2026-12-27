@@ -247,7 +247,7 @@ browser_page_read, browser_page_act, browser_secret_fill 에 공통으로 더하
 ```
 
 - 지금의 `login.fill` 은 서버가 연 로그인 전용 탭에서만 되고(`login-service.ts`), 제출 단추가 없으면 Enter 를 보낸다(`login-fill.ts`). 그래서 비서의 작업 탭에 넣는 요청(`secret.fill`)을 새로 두고, 넣기 전 확인(`checkLogin`: 비밀번호 칸 하나, 새 비밀번호 없음, 같은 양식, 넣기 직전의 노드 확인, 실패하면 비우기)만 가져다 쓴다. Enter 를 대신 보내지 않는다. `login.fill` 은 PR 6 에서 지운다.
-- 값은 새로 연 문서에만 넣는다는 앞 결정([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md), [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md))을 지킨다.
+- 값은 새로 연 문서에만 넣는다는 앞 결정([ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md), [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md))을 지킨다.
   - 서비스는 일, 탭, 등록 도메인마다 "새로 열었음" 을 갖는다. 표시가 없으면 넣기 전에 캐시와 서비스 워커를 끄고 지금 주소를 `GET` 으로 다시 연다. 앞의 제출은 되풀이하지 않는다. `login-service.ts` 의 `navigate` 를 쓴다.
   - 다시 연 화면에서 같은 서명의 칸과 단추를 하나씩 찾았고 눌리는 상태면 이어서 넣는다. 접힌 탭처럼 다시 열어야 하면 넣지 않고 `reopened` 와 새 화면을 준다. 비서가 탭을 열고 다시 부른다. 시도로 세지 않는다.
   - 표시가 있으면 같은 등록 도메인에서 이어진 문서는 다시 열지 않는다. 지금 로그인 탭도 처음 한 번만 새로 연다. 아이디 다음에 비밀번호 화면이 나오는 사이트가 처음으로 돌아가지 않게 하려는 것이다. 표시를 둔 동안에는 그 탭의 캐시와 서비스 워커를 계속 끈다.
@@ -532,7 +532,7 @@ PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 
 
 | 문서 | 고칠 것 | 때 |
 | --- | --- | --- |
-| [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) | 넣는 탭, 정보 제공 동의, 본인 정보의 단위와 줄 지우기, 시도 상한의 개정 줄 | 이 설계 PR |
+| [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) | 넣는 탭, 정보 제공 동의, 본인 정보의 단위와 줄 지우기, 시도 상한의 개정 줄 | 이 설계 PR |
 | [로그인 상태 오래 유지하기 스펙](../login-keep/spec.md)과 [설계](../login-keep/design.md) | 비서가 유지 선택을 고르고 동의 낱말 확인을 없앤다는 개정 줄 | 이 설계 PR |
 | [대화 안 로그인 스펙](../in-chat-login/spec.md) | 판단하는 곳, 카드 단계, 저장한 로그인을 먼저 보는 순서를 이 스펙이 바꾼다는 줄 | 이 설계 PR |
 | [서비스 연결 스펙](../../connectors/chat-service-connection/spec.md) | DECISION87, DECISION88, DECISION89 의 개정 줄 | 이 설계 PR |

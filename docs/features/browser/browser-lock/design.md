@@ -9,7 +9,7 @@
 스펙은 [spec.md](spec.md)(사용자 확인 2026-12-08)다. 이 문서는 PR1(backend 와 Hermes 도구 안내)과 PR2(web 과 그 API)의 경계와 상세를 갖는다.
 지금 코드에는 탭마다 판정하는 "에이전트가 쥔 탭"과 비서끼리의 차례 줄이 따로 있다. 앞의 것은 [browser-cowork 설계](../browser-cowork/design.md) 의 "PR2 에이전트가 쥔 탭" 이, 뒤의 것은 [큰 작업 카드 설계](../../agent/multi-task-card/design.md) 의 "브라우저 차례" 절이 갖는다.
 이 설계는 그 둘 위에 "브라우저의 주인" 판정 하나를 두고, 비서 일마다 탭 하나를 쓰고 닫게 한다.
-결정의 이유와 기각한 대안은 [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md)(주인 판정)와 [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md)(화면 하나)이 갖는다.
+결정의 이유와 기각한 대안은 [ADR-20261208 / browser-owner](../../../../browser/docs/adr/ADR-20261208-browser-owner.md)(주인 판정)와 [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md)(화면 하나)이 갖는다.
 코드 근거는 이 설계를 쓸 때의 main(브라우저 되살리기 상한 [#1513](https://github.com/jon890/fos-assistant/pull/1513) 이 머지된 뒤)이다. 계획 단계는 그때의 최신 main 으로 이 문서의 클래스와 호출 자리를 다시 맞춘다.
 
 ## 요구사항 연결
@@ -438,8 +438,8 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 | [대화 안 로그인 설계](../in-chat-login/design.md) 의 "PR1 로그인 탭과 잠금" 과 [흐름](../in-chat-login/flow.md) | 로그인 카드가 사람 차지이고 차례 5분이 없어짐, 카드 로그인은 사람의 조작. 중계의 409 는 그대로 | PR1 |
 | [플러그인 도구 정책](../../connectors/connector-policy/flow.md#도구-호출-판정) 의 "도구 호출 판정" | 차례 청하기의 사유 | PR1 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `user_browser` | `human_held_at` 이 풀리는 때 | PR1 |
-| [`contracts/control-plane/browser.yaml`](../../../../contracts/control-plane/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
-| 승인 계약(`common.yaml` 의 `ActionView.browserQueue`)과 카드 계약(`chat.yaml` 의 `SubtaskLineView.timedOut`) | 승인 단추 응답의 `browserQueue`, 시간 지남 줄의 `timedOut` | PR1 |
+| [`contracts/control-plane/browser/browser.yaml`](../../../../contracts/control-plane/browser/browser.yaml) | 돌려주기의 `handoffId` | PR1 |
+| 승인 계약(`common/approval.yaml` 의 `ActionView.browserQueue`)과 카드 계약(`chat/delegated-work.yaml` 의 `SubtaskLineView.timedOut`) | 승인 단추 응답의 `browserQueue`, 시간 지남 줄의 `timedOut` | PR1 |
 | 같은 계약과 승인, 카드 계약 | `owner`, `browserWait`, 승인 줄 목록의 `browserQueue`, 새 API `POST /api/v1/handoffs/{handoffId}/finish` | PR2 |
 | 이 기능의 README 와 `flow.md` | 지금 동작 | PR1, PR2 |
 
@@ -447,7 +447,7 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 
 | 결정 | 종류 | ADR 또는 필요 없음의 이유 | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| 이 설계의 DECISION1~DECISION4, DECISION7, DECISION13 | architecture | [ADR-20261208 / browser-owner](../../../adr/ADR-20261208-browser-owner.md). [ADR-20261116 / browser-lock](../../../adr/ADR-20261116-browser-lock.md) 의 쥔 탭, 사람이 쥔 동안의 거절, 10분 풀림과 [ADR-20261205 / browser-turn](../../../../browser/docs/adr/ADR-20261205-browser-turn.md) 의 로그인 5분, "사람은 줄 밖", 승인 실행이 차례를 청하지 않는 것을 개정한다 | 이 문서의 "주인 판정", "차례 줄의 바뀜", "승인한 실행의 줄 서기" |
+| 이 설계의 DECISION1~DECISION4, DECISION7, DECISION13 | architecture | [ADR-20261208 / browser-owner](../../../../browser/docs/adr/ADR-20261208-browser-owner.md). 탭이 아니라 브라우저 전체의 주인을 정하고, 승인한 실행도 [차례 줄](../../../../browser/docs/adr/ADR-20261205-browser-turn.md)에 세운다 | 이 문서의 "주인 판정", "차례 줄의 바뀜", "승인한 실행의 줄 서기" |
 | 이 설계의 DECISION9~DECISION12 | architecture | 구현하지 않았다. [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md) 이 대신한다 | [브라우저 화면 하나 스펙](../browser-single-screen/spec.md) |
 | 이 설계의 DECISION5, DECISION6, DECISION8, DECISION14~DECISION18, DECISION20~DECISION23 | architecture | 필요 없음. 위 ADR 안의 부품 자리, 값, 화면 호환의 선택이다 | 이 문서 |
 | 이 설계의 DECISION19 | domain-policy | 필요 없음. 스펙 DECISION31 을 결제 카드에 적용한 사용자 결정이고 되돌릴 때 코드 한 곳만 바뀐다 | 이 문서의 "돌려주기와 이어 가기", [함께 보기 스펙](../browser-cowork/spec.md) 의 고침 줄 |
