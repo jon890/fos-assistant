@@ -135,6 +135,7 @@
 ### 다시 보는 모델의 도구
 
 돈 판단 실행의 도구 호출은 모두 거절한다. 화면 글을 읽고 답하는 것 말고는 할 일이 없다.
+간편인증으로 넣은 본인 정보와 같은 글은 가리고 보낸다. 사이트가 화면에 되보일 수 있어서다. 비서에게 주는 도구 결과와 같은 곳에서 가린다(`ModelScreenText`).
 
 `LoginJudgeRun` 에 `toolless` 를 더한다. 참이면 `HandoffLoginJudgeRuns` 가 session 앞붙임을 `money-judge-` 로 만든다. session 이름은 Control Plane 이 정하므로 모델이 바꾸지 못한다. 아래 두 층이 이 앞붙임을 본다.
 

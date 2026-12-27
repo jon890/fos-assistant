@@ -1,4 +1,4 @@
-package com.bifos.assistant.workspace.application;
+package com.bifos.assistant.workspace.application.service;
 
 import com.bifos.assistant.workspace.application.dto.WorkspacePreview;
 import java.util.HashMap;

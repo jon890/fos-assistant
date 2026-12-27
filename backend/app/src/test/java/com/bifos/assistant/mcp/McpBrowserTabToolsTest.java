@@ -60,7 +60,7 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -350,8 +350,8 @@ class McpBrowserTabToolsTest {
         conversation = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, root);
-        cdp.pages.add(new CdpTarget("TAB1", "받은 편지함", "https://mail.example.com/inbox"));
-        cdp.pages.add(new CdpTarget("TAB2", "오늘의 뉴스", "https://news.example.com/today"));
+        cdp.pages.add(new BrowserWindow("TAB1", "받은 편지함", "https://mail.example.com/inbox"));
+        cdp.pages.add(new BrowserWindow("TAB2", "오늘의 뉴스", "https://news.example.com/today"));
         // 조작 앞 판단은 따로 정하지 않으면 로그인 화면이 아니다(in-chat-login 설계 「PR9 비서 도구 거절」)
         judgeRuns.answer(NOT_LOGIN);
     }
@@ -431,7 +431,7 @@ class McpBrowserTabToolsTest {
         action.handOff(ActionHandoff.tabOnly("TAB1", now));
         actions.saveAndFlush(action);
 
-        assertThat(tabControl.current(browser(dad.id()))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(tabControl.current(browser(dad.id()))).get().extracting(BrowserWindow::id).isEqualTo("TAB1");
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("구매하기").doesNotContain("unknown_tab");
         JsonNode shot = call("browser_page_screenshot", json.createObjectNode());
         assertThat(isError(shot)).as(text(shot)).isFalse();
@@ -440,18 +440,18 @@ class McpBrowserTabToolsTest {
         assertThat(cdp.closed).isEmpty();
 
         for (BrowserTabScope scope : List.of(new BrowserTabScope(conversation.id() + 1, null), new BrowserTabScope(conversation.id(), 1L))) {
-            assertThat(tabControl.list(browser(dad.id()), scope).tabs()).extracting(CdpTarget::id).containsExactly("TAB2");
+            assertThat(tabControl.list(browser(dad.id()), scope).tabs()).extracting(BrowserWindow::id).containsExactly("TAB2");
             assertThat(tabControl.read(browser(dad.id()), scope, List.of()).read().status()).isEqualTo(PageReadStatus.UNKNOWN_TAB);
         }
 
         // CDP 대역은 두 브라우저에 같은 탭 번호를 돌려준다.
-        assertThat(tabControl.list(browser(mom.id())).tabs()).extracting(CdpTarget::id).containsExactly("TAB1", "TAB2");
+        assertThat(tabControl.list(browser(mom.id())).tabs()).extracting(BrowserWindow::id).containsExactly("TAB1", "TAB2");
         assertThat(tabControl.read(browser(mom.id()), null, List.of()).read().status()).isEqualTo(PageReadStatus.OK);
 
         try (var ignored = loginHold.guard(dad.id(), "TAB1")) {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("page_changed");
         }
-        assertThat(tabControl.current(browser(dad.id()))).get().extracting(CdpTarget::id).isEqualTo("TAB1");
+        assertThat(tabControl.current(browser(dad.id()))).get().extracting(BrowserWindow::id).isEqualTo("TAB1");
 
         action.handOff(ActionHandoff.open(HandoffNeed.UNEXPECTED_PAGE, "TAB1", now));
         actions.saveAndFlush(action);
@@ -973,7 +973,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("금융 사이트 탭도 목록에 보이고 글과 사진을 승인 없이 읽는다")
     void readsAndPhotographsFinancialPage() throws Exception {
         control.setUser(current(dad), false);
-        cdp.pages.addFirst(new CdpTarget("BANK1", "인터넷 뱅킹", "https://bank.example.com/quics"));
+        cdp.pages.addFirst(new BrowserWindow("BANK1", "인터넷 뱅킹", "https://bank.example.com/quics"));
         assertThat(text(call("browser_page_read", json.createObjectNode()))).contains("user_off").doesNotContain("받은 편지함");
         turnOn(dad);
 
@@ -1531,7 +1531,7 @@ class McpBrowserTabToolsTest {
 
         cdp.pageRead = page("http://old.example.com/login", "{\"ref\":\"e1\",\"kind\":\"input\",\"label\":\"아이디\"}");
         // 브라우저 서비스는 http 화면을 읽지 않고, 탭 목록의 주소로 https 가 아닌 화면인지 안다
-        cdp.pages.replaceAll(page -> new CdpTarget(page.id(), page.title(), "http://old.example.com/login"));
+        cdp.pages.replaceAll(page -> new BrowserWindow(page.id(), page.title(), "http://old.example.com/login"));
         judgeRuns.answer(LOGIN);
         assertThat(text(call("browser_login_needed", json.createObjectNode()))).contains("not_https");
         assertThat(McpInvalidParams.is(call("browser_login_needed", tabId("NOPE")))).isTrue();
@@ -1574,7 +1574,7 @@ class McpBrowserTabToolsTest {
     void handsOffPlannedPurchase(String sheet) throws Exception {
         startPurchasePlan();
         String url = "https://smartstore.naver.com/example/products/123";
-        cdp.pages.set(0, new CdpTarget("TAB1", "상품", url));
+        cdp.pages.set(0, new BrowserWindow("TAB1", "상품", url));
         cdp.pageRead = page(url, """
             {"ref":"e1","kind":"select","label":"색상","options":["크림","회색"],"effect":"option:test","delegatable":true},
             {"ref":"e2","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
@@ -1587,7 +1587,7 @@ class McpBrowserTabToolsTest {
         assertThat(product.path("elements").get(1).has("human_only")).isFalse();
         assertThat(product.path("purchase_available").asBoolean()).isTrue();
         service.acting = act -> {
-            cdp.pages.add(0, new CdpTarget("NEW", "주문서", sheet));
+            cdp.pages.add(0, new BrowserWindow("NEW", "주문서", sheet));
             service.current = "NEW";
             cdp.pageRead = """
                 {"result":{"value":{"url":"%s","payment_screen":true,"title":"주문서","text":"결제 수단","elements":[
@@ -3470,7 +3470,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("금융 사이트의 이체 확정은 모델의 넘기기 표시가 거짓이어도 누르지 않는다")
     void transferConfirmationEndsInHandoffCard() throws Exception {
         turnOn(dad);
-        cdp.pages.addFirst(new CdpTarget("TRADE", "이체 확인", "https://trade.tossinvest.com/"));
+        cdp.pages.addFirst(new BrowserWindow("TRADE", "이체 확인", "https://trade.tossinvest.com/"));
         cdp.pageRead = page("https://trade.tossinvest.com/",
             "{\"ref\":\"e1\",\"kind\":\"button\",\"label\":\"이체 확인\",\"human_only\":true,\"reason\":\"payment\"}");
         ObjectNode arguments = act("e1", "click", null);

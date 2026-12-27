@@ -33,6 +33,7 @@ import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequested;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthValues;
 import com.bifos.assistant.browser.login.domain.SimpleAuthPlan;
 import com.bifos.assistant.browser.login.domain.type.SimpleAuthWatch;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.simpleauth.application.SavedIdentities;
 import com.bifos.assistant.browser.simpleauth.application.SimpleAuths;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAuto;
@@ -178,7 +179,7 @@ class MyIdentityTest {
         when(screens.after(eq(browser(owner)), any(), any(), anyBoolean())).thenReturn(Optional.of(new LoginScreenDigest(List.of(), List.of())));
         // 요청 뒤의 화면은 요청이 나간 것으로 판단한다
         SimpleAuthJudge judge = mock(SimpleAuthJudge.class, call -> new SimpleAuthJudged(SimpleAuthJudged.Outcome.SENT, ""));
-        return new SimpleAuths(driver, screens, judge, identities, workLogs, clock, mock(ApplicationEventPublisher.class));
+        return new SimpleAuths(driver, screens, judge, identities, workLogs, new HeldIdentities(clock), clock, mock(ApplicationEventPublisher.class));
     }
 
 

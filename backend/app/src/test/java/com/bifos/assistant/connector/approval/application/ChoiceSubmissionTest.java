@@ -1016,7 +1016,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         assertThat(changed(order("컵", 0, 18900, true))).isFalse();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
-        assertThat(flow().choice().attempts()).containsExactly(original);
+        assertThat(flow().choice().attempts()).containsExactly(original.unpaid(true));
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         assertThat(flow().retried()).isTrue();
         assertThat(clicks).hasValue(2);
@@ -1415,14 +1415,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
-    private void foundOrder(PaymentHandoffs.Line line) {
+    void foundOrder(PaymentHandoffs.Line line) {
         judgeRuns.answer(FOUND_FIRST);
         paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, List.of(line), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
     }
 
 
-    private String paymentFact() {
+    String paymentFact() {
         return waits.paymentFacts(subtaskId, null).map(Object::toString).orElseThrow();
     }
 
