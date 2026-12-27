@@ -81,7 +81,7 @@ class VerifyBeforeAnswerInstructionsTest {
     @DisplayName("사이트에서 한 쓰기는 내역에서 본 것으로 됐다고 하고, 못 찾은 것을 빼는 조사 규칙을 쓰지 않으며, 제출은 한 번만 한다")
     void checksSiteWritesBeforeSayingDone() {
         assertThat(instructions(InstructionScope.CONVERSATION))
-            .contains("사이트에서 한 쓰기의 결과는 확인하지 못했어도 답에 적는다")
+            .contains("이 문단은 조사에만 쓴다. 사이트에서 한 쓰기의 결과는 다음 문단을 따르고, 확인하지 못했어도 답에 적는다")
             .contains("완료 문구만 보이면 내역이나 목록을 한 번 더 읽는다")
             .contains("내역에서 확인한 것은 아니라고 함께 적는다")
             .contains("제출은 한 번만 한다")
