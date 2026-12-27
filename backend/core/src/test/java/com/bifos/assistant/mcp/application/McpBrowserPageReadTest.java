@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -31,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -74,6 +76,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
@@ -97,6 +100,9 @@ class McpBrowserPageReadTest {
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
+    /** 가릴 본인 정보가 없으면 결과를 그대로 준다. */
+    private static final Answer<Object> PASSING = call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call);
+    private final LoginBoundary loginBoundary = mock(LoginBoundary.class, PASSING);
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
@@ -1189,7 +1195,7 @@ class McpBrowserPageReadTest {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
-            loginGuard, TestBrowserScopes.none(),
+            loginGuard, loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
             new MoneyPressGate(null, purchase, null, RESOURCES, sites, null));
     }

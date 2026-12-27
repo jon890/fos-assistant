@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict.Result;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -28,6 +29,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class MoneyActionJudgeTest {
     private static final MoneyActionInput INPUT = new MoneyActionInput("화면", false);
+    /** 간편인증으로 넣은 값이 없는 사용자다. */
+    private static final HeldIdentities NONE_HELD = mock(HeldIdentities.class);
 
 
     @ParameterizedTest
@@ -61,10 +64,10 @@ class MoneyActionJudgeTest {
     @Test
     @DisplayName("답이 없거나 예외가 나면 모름이다")
     void treatsFailureAsUnsure() {
-        assertThat(new MoneyActionJudge(run -> Optional.empty()).judge(caller(1L, 1L), INPUT).result()).isEqualTo(Result.UNSURE);
+        assertThat(new MoneyActionJudge(run -> Optional.empty(), NONE_HELD).judge(caller(1L, 1L), INPUT).result()).isEqualTo(Result.UNSURE);
         assertThat(new MoneyActionJudge(run -> {
             throw new IllegalStateException("화면 글");
-        }).judge(caller(1L, 1L), INPUT).result()).isEqualTo(Result.UNSURE);
+        }, NONE_HELD).judge(caller(1L, 1L), INPUT).result()).isEqualTo(Result.UNSURE);
     }
 
 
@@ -75,13 +78,29 @@ class MoneyActionJudgeTest {
         var judge = new MoneyActionJudge(run -> {
             asked.add(run);
             return Optional.of("{\"payment_set\": \"no\", \"verdict\": \"none\"}");
-        });
+        }, NONE_HELD);
 
         IntStream.range(0, 30).forEach(i -> assertThat(judge.judge(caller(100L + i, 7L), INPUT).result()).isEqualTo(Result.NONE));
 
         assertThat(judge.judge(caller(7L, null), INPUT).result()).isEqualTo(Result.UNSURE);
         assertThat(asked).hasSize(30).allSatisfy(run -> assertThat(run.toolless()).isTrue());
         assertThat(judge.judge(caller(8L, null), INPUT).result()).as("다른 실행의 몫은 그대로다").isEqualTo(Result.NONE);
+    }
+
+
+    @Test
+    @DisplayName("간편인증으로 넣은 본인 정보를 사이트가 화면에 되보여도 판단 모델에 보내지 않는다")
+    void masksHeldIdentity() {
+        List<LoginJudgeRun> asked = new ArrayList<>();
+        HeldIdentities held = mock(HeldIdentities.class);
+        when(held.mask(7L)).thenReturn(Optional.of(text -> text.replace("홍길동", "***")));
+
+        new MoneyActionJudge(run -> {
+            asked.add(run);
+            return Optional.empty();
+        }, held).judge(caller(1L, 1L), new MoneyActionInput("홍길동 님의 주문", false));
+
+        assertThat(asked).singleElement().satisfies(run -> assertThat(run.input()).isEqualTo("*** 님의 주문"));
     }
 
 
@@ -114,7 +133,7 @@ class MoneyActionJudgeTest {
 
 
     private static MoneyActionVerdict judge(String answer) {
-        return new MoneyActionJudge(run -> Optional.of(answer)).judge(caller(1L, null), INPUT);
+        return new MoneyActionJudge(run -> Optional.of(answer), NONE_HELD).judge(caller(1L, null), INPUT);
     }
 
 

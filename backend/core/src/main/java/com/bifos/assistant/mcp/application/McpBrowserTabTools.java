@@ -45,6 +45,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
@@ -134,6 +135,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
     private final LoginScreenGuard loginGuard;
+    private final LoginBoundary loginBoundary;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
     private final McpBrowserTabDefinitions resources;
@@ -154,6 +156,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     private Map<String, Object> onScreen(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
+        return loginBoundary.withoutIdentity(caller, screenResult(caller, failed, action));
+    }
+
+
+    private Map<String, Object> screenResult(McpCaller caller, String failed, Supplier<Map<String, Object>> action) {
         try {
             try {
                 return tabs.withScreenAccess(caller.browserKey(), () -> ready(caller).orElseGet(action));

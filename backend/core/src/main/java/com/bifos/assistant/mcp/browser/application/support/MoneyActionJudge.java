@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionInput;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
@@ -75,6 +76,7 @@ public class MoneyActionJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final HeldIdentities identities;
     private final Map<Long, Integer> judged = RunRetryBudget.trackedRuns();
 
 
@@ -88,7 +90,9 @@ public class MoneyActionJudge {
             failure = "limit";
         } else {
             try {
-                Optional<String> answer = runs.run(new LoginJudgeRun(caller.user().id(), caller.executionId(), true, INSTRUCTIONS, input.text(), true));
+                // 간편인증으로 넣은 본인 정보를 사이트가 화면에 되보일 수 있어, 도구 결과와 같게 가리고 보낸다
+                String text = identities.mask(caller.user().id()).map(mask -> mask.apply(input.text())).orElseGet(input::text);
+                Optional<String> answer = runs.run(new LoginJudgeRun(caller.user().id(), caller.executionId(), true, INSTRUCTIONS, text, true));
                 failure = answer.isEmpty() ? "no_answer" : failure;
                 verdict = answer.map(MoneyActionJudge::parse).orElseGet(MoneyActionVerdict::unsure);
             } catch (RuntimeException ex) {

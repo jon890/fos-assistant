@@ -115,7 +115,8 @@ class SimpleAuthsTest {
     };
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final SimpleAuthJudge judge = mock(SimpleAuthJudge.class);
-    private final SimpleAuths auths = new SimpleAuths(driver, screens, judge, identities, workLogs, clock, events);
+    private final HeldIdentities held = new HeldIdentities(clock);
+    private final SimpleAuths auths = new SimpleAuths(driver, screens, judge, identities, workLogs, held, clock, events);
     private final UUID key = UUID.randomUUID();
     private final SimpleAuthPlan plan = new SimpleAuthPlan(HOST,
         List.of(new SimpleAuthPlan.Target("sig-app-1", "가짜톡"), new SimpleAuthPlan.Target("sig-app-2", "가짜패스")),
@@ -274,6 +275,18 @@ class SimpleAuthsTest {
 
         verify(screens).backToWork(eq(browser(OWNER)), any());
         assertThat(released.get()).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("넣은 본인 정보는 비서에게 줄 글에서 30분 동안 가리고, 휴대폰 뒤 네 자리와 같은 가격은 그대로 둔다")
+    void masksFilledIdentityForAssistant() {
+        assertThat(held.mask(OWNER)).isEmpty();
+        held.hold(OWNER, values("name", "가짜이름", "phone", "01000001234"));
+
+        assertThat(held.mask(OWNER).orElseThrow().apply("가짜이름 님 010-0000-1234, 1,234원 1234")).isEqualTo("[입력한 값] 님 [입력한 값], 1,234원 1234");
+        now = now.plus(HeldIdentities.LIFETIME);
+        assertThat(held.mask(OWNER)).isEmpty();
     }
 
 

@@ -41,13 +41,21 @@ final class HeldIdentity {
 
 
     static HeldIdentity of(SimpleAuthValues values) {
-        if (values == null) {
-            return NONE;
-        }
+        return values == null ? NONE : of(values, true);
+    }
+
+
+    /** 여러 화면에 쓰는 것이다. 휴대폰 뒤 네 자리만 따로는 가리지 않는다. 가격과 주문 번호까지 가려진다. */
+    static HeldIdentity onScreen(SimpleAuthValues values) {
+        return of(values, false);
+    }
+
+
+    private static HeldIdentity of(SimpleAuthValues values, boolean lastFour) {
         List<Pattern> whole = new ArrayList<>();
         List<Pattern> cut = new ArrayList<>();
         text(values, BIRTH).ifPresent(birth -> birth(digits(birth), whole, cut));
-        text(values, SimpleAuthPlan.PHONE).ifPresent(phone -> phone(digits(phone), whole, cut));
+        text(values, SimpleAuthPlan.PHONE).ifPresent(phone -> phone(digits(phone), lastFour, whole, cut));
         // 형식이 다른 값도 적은 그대로는 가린다
         for (String kind : List.of("rrn_back", "name", BIRTH, SimpleAuthPlan.PHONE)) {
             text(values, kind).map(HeldIdentity::letters).filter(letters -> !letters.isEmpty()).ifPresent(letters -> {
@@ -68,6 +76,17 @@ final class HeldIdentity {
         if (text == null) {
             return null;
         }
+        String masked = masked(text);
+        if (masked.length() <= MAX_TEXT) {
+            return masked;
+        }
+        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
+        return masked.substring(0, Character.isHighSurrogate(masked.charAt(MAX_TEXT - 1)) ? MAX_TEXT - 1 : MAX_TEXT);
+    }
+
+
+    /** 값만 가리고 자르지 않은 글이다. */
+    String masked(String text) {
         String masked = text;
         for (Pattern value : whole) {
             masked = value.matcher(masked).replaceAll(LoginScreenDigest.MASK);
@@ -77,11 +96,7 @@ final class HeldIdentity {
                 masked = value.matcher(masked).replaceAll(LoginScreenDigest.MASK);
             }
         }
-        if (masked.length() <= MAX_TEXT) {
-            return masked;
-        }
-        // 두 글자로 된 문자(이모지 등)의 가운데에서 자르지 않는다
-        return masked.substring(0, Character.isHighSurrogate(masked.charAt(MAX_TEXT - 1)) ? MAX_TEXT - 1 : MAX_TEXT);
+        return masked;
     }
 
 
@@ -117,7 +132,7 @@ final class HeldIdentity {
     }
 
 
-    private static void phone(String digits, List<Pattern> whole, List<Pattern> cut) {
+    private static void phone(String digits, boolean lastFour, List<Pattern> whole, List<Pattern> cut) {
         if (digits.length() < 10) {
             return;
         }
@@ -125,7 +140,9 @@ final class HeldIdentity {
         // 나라 번호를 붙이면 맨 앞의 0 을 뺀다
         whole.add(pattern(first + spaced(digits.substring(1))));
         whole.add(pattern(spaced(digits.substring(3))));
-        whole.add(pattern(spaced(digits.substring(digits.length() - 4))));
+        if (lastFour) {
+            whole.add(pattern(spaced(digits.substring(digits.length() - 4))));
+        }
         cut.add(pattern(first + head(letters(digits.substring(1)), MIN_DIGITS)));
         cut.add(pattern(head(letters(digits.substring(3)), MIN_DIGITS)));
     }
