@@ -7,7 +7,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;

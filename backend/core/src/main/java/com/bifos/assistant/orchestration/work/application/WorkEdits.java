@@ -11,7 +11,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.SubtaskOrder;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;

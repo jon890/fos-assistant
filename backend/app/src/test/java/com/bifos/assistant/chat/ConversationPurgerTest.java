@@ -37,7 +37,7 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionStepRepository;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.io.ByteArrayInputStream;

@@ -47,7 +47,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebOutcomes.Outcome;

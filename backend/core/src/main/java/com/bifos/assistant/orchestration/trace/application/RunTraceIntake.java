@@ -18,7 +18,7 @@ import com.bifos.assistant.usage.execution.application.dto.ToolTrace;
 import com.bifos.assistant.usage.execution.application.port.ExecutionConnectorCalls;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
-import com.bifos.assistant.usage.execution.infra.RunningExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.RunningExecutionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
