@@ -2,8 +2,6 @@ package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ServerSecretsTestSupport;
@@ -47,9 +45,6 @@ class EvalImportApiTest {
     AppUserRepository users;
 
     @Autowired
-    EvalRunStore runs;
-
-    @Autowired
     ApplicationContext context;
 
     private final HttpClient client = HttpClient.newHttpClient();
@@ -62,7 +57,6 @@ class EvalImportApiTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        EvalRunRows.clear(runs);
         users.deleteAll();
         admin = jwt(users.save(AppUser.of("admin@example.com", "관리자", 1L, UserRole.ADMIN)));
         member = jwt(users.save(AppUser.of("member@example.com", "사용자", 1L, UserRole.MEMBER)));
@@ -72,7 +66,6 @@ class EvalImportApiTest {
 
     @AfterEach
     void forget() {
-        EvalRunRows.clear(runs);
         ServerSecretsTestSupport.reset(context);
     }
 
@@ -132,6 +125,18 @@ class EvalImportApiTest {
         assertThat(send("POST", IMPORTS, admin, body(UUID.randomUUID(), "PASSED")).statusCode()).isEqualTo(401);
         assertThat(send("GET", TOKEN_PATH, member, null).statusCode()).isEqualTo(403);
         assertThat(send("PUT", TOKEN_PATH, member, "{\"token\":\"" + NEXT_TOKEN + "\"}").statusCode()).isEqualTo(403);
+    }
+
+
+    @Test
+    @DisplayName("올리기 값은 사용자 주소와, 다른 인증값을 스스로 확인하는 내부 주소에서도 거절된다")
+    void refusedByOtherAddresses() throws Exception {
+        assertThat(send("GET", "/api/v1/chat/conversations", TOKEN, null).statusCode()).isIn(401, 403);
+        assertThat(send("GET", "/api/v1/tasks", TOKEN, null).statusCode()).isIn(401, 403);
+        assertThat(send("GET", "/internal/ops/browser-images", TOKEN, null).statusCode()).isIn(401, 403);
+        assertThat(send("GET", "/internal/ops/connector-restart", TOKEN, null).statusCode()).isIn(401, 403);
+        assertThat(send("POST", "/internal/ops/deploy-intake/pause", TOKEN, "{}").statusCode()).isIn(401, 403);
+        assertThat(send("POST", "/internal/connector-executions/claim", TOKEN, "{}").statusCode()).isIn(401, 403);
     }
 
 
