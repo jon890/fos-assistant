@@ -35,6 +35,7 @@ import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArgu
 import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
 import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListArguments;
 import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReadArguments;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectionResumeArguments;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationReadArguments;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationListArguments;
@@ -207,6 +208,13 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
         public McpToolResult recordMediaObservation(McpCaller caller, MediaObservationRecordArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONNECTION_RESUME, order = 272, lead = "설명과 요지는 DB 가 갖는다",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
+        public McpToolResult connectionResume(McpCaller caller, ConnectionResumeArguments arguments) {
             return null;
         }
 

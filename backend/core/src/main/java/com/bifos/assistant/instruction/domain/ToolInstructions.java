@@ -29,7 +29,9 @@ public final class ToolInstructions {
             "file_space_read", "query", "kind", "image", "document", "table", "from", "to", "title", "description", "savedOn", "conversation", "link", "more",
             "isError"),
         McpToolName.FILE_SPACE_READ, tool("tool-file-space-read", "도구: 내 파일 읽기",
-            "file_space_search", "link", "title", "format", "offset", "returned", "total", "next_offset", "/workspace/", "isError")));
+            "file_space_search", "link", "title", "format", "offset", "returned", "total", "next_offset", "/workspace/", "isError"),
+        McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
+            "resume", "connector_id", "status", "will_resume", "isError")));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */

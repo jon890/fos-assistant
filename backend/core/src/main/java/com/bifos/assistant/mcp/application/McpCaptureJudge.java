@@ -71,6 +71,7 @@ public class McpCaptureJudge {
         McpToolName.KNOWLEDGE_ARCHIVE.runName(),
         McpToolName.AGENT_LIST.runName(),
         McpToolName.CONNECTOR_LIST.runName(),
+        McpToolName.CONNECTION_RESUME.runName(),
         McpToolName.TASK_LIST.runName(),
         McpToolName.TASK_CREATE.runName(),
         McpToolName.TASK_UPDATE.runName(),

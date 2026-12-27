@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
  * (docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
  *
  * <p>준비가 끝났다는 사건, 카드를 닫은 직후의 확인, 30초마다 도는 확인이 모두 {@link #check} 를 부른다. 기다림은 DB 에만 있어 서버가 다시 떠도 남고, 줄을
- * 바꾸는 조건부 갱신이 하나만 통과시켜 두 번 이어 가지 않는다. 사용자가 다른 글을 보내 비서가 기다리던 일을 안내받으면 {@link WaitingConnections} 가 기다림을 끝낸다. 기다리는 동안 실행을 열지 않으므로 실행이 비기를 기다리는 껐다 켜기를 막지 않는다.
+ * 바꾸는 조건부 갱신이 하나만 통과시켜 두 번 이어 가지 않는다. 사용자가 다른 글을 보내 비서가 기다리던 일을 안내받으면 {@link WaitingConnections} 가 기다림을 끝내고, 그 비서가 이어 가기로 정했을 때만 답이 끝난 뒤 다시 건다. 기다리는 동안 실행을 열지 않으므로 실행이 비기를 기다리는 껐다 켜기를 막지 않는다.
  */
 @Slf4j
 @Component
