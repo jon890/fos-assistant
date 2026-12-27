@@ -16,6 +16,7 @@ import { HandoffScreen, useHandoffWatches } from "./handoff-screen";
 import { ConnectionCard } from "./connection-card";
 import { LoginCard } from "./login-card";
 import { SimpleAuthCard } from "./simple-auth-card";
+import type { FinishEnd } from "./use-auto-finish";
 
 /** 결과 메시지에서 기본 대화 안의 해당 점검 카드로 간다. */
 export function elsewhereHref(conversationId: string): string | null {
@@ -106,8 +107,11 @@ function ElsewhereConversation({
     };
   }, [line.conversationId, refreshKey, reloads, counted.reads]);
 
-  async function close(handoff: Handoff, outcome: HandoffOutcome) {
-    if (closing) return;
+  async function close(
+    handoff: Handoff,
+    outcome: HandoffOutcome,
+  ): Promise<FinishEnd> {
+    if (closing) return { closed: false, message: "" };
     setClosing(true);
     setError(null);
     const result = await closeHandoff(
@@ -122,7 +126,7 @@ function ElsewhereConversation({
         message: result.message,
         code: result.code,
       });
-      return;
+      return { closed: false, message: result.message };
     }
     setHandoffs((current) =>
       current.filter((item) => item.handoffId !== handoff.handoffId),
@@ -132,6 +136,7 @@ function ElsewhereConversation({
     );
     setReloads((count) => count + 1);
     onChanged();
+    return { closed: true };
   }
 
   function foldScreen(handoff: Handoff) {
@@ -184,7 +189,7 @@ function ElsewhereConversation({
             handoff={handoff}
             conversationId={line.conversationId}
             error={error?.id === handoff.handoffId ? error.message : undefined}
-            onDone={(_, action) => void close(handoff, action.outcome)}
+            onDone={(_, action) => close(handoff, action.outcome)}
           />
         ) : handoff.need === "SIMPLE_AUTH" ? (
           <SimpleAuthCard
@@ -196,7 +201,7 @@ function ElsewhereConversation({
             onScreenChange={(open) =>
               setLoginScreen(open ? handoff.handoffId : null)
             }
-            onDone={(_, action) => void close(handoff, action.outcome)}
+            onDone={(_, action) => close(handoff, action.outcome)}
           />
         ) : handoff.need === "LOGIN" ? (
           <LoginCard
@@ -214,7 +219,7 @@ function ElsewhereConversation({
             onScreenChange={(open) =>
               setLoginScreen(open ? handoff.handoffId : null)
             }
-            onDone={(_, action) => void close(handoff, action.outcome)}
+            onDone={(_, action) => close(handoff, action.outcome)}
           />
         ) : (
           <HandoffCard

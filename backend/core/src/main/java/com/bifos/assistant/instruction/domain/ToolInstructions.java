@@ -30,7 +30,7 @@ public final class ToolInstructions {
             "isError")),
         Map.entry(McpToolName.FILE_SPACE_READ, tool("tool-file-space-read", "도구: 내 파일 읽기",
             "file_space_search", "link", "title", "format", "offset", "returned", "total", "next_offset", "/workspace/", "isError")),
-        Map.entry(McpToolName.MEMORY_READ, tool("tool-memory-read", "도구: 기억 읽기",
+        Map.entry(McpToolName.MEMORY_READ, tool(2, "tool-memory-read", "도구: 기억 읽기",
             "memory_search")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
             "memory_read", "query", "kinds", "id", "nextCursor", "cursor")),
@@ -51,7 +51,9 @@ public final class ToolInstructions {
         Map.entry(McpToolName.USER_PROFILE_READ, tool("tool-user-profile-read", "도구: 프로필 읽기")),
         Map.entry(McpToolName.USER_PROFILE_UPDATE, tool("tool-user-profile-update", "도구: 프로필 바꾸기",
             "tone.formality", "POLITE", "CASUAL", "tone.length", "SHORT", "DETAILED", "place.timezone", "anniversaries_set", "anniversaries_remove",
-            "asked", "isError"))));
+            "asked", "isError")),
+        Map.entry(McpToolName.CONNECTION_RESUME, tool("tool-connection-resume", "도구: 연결 준비 뒤 이어 가기",
+            "resume", "connector_id", "status", "will_resume", "will_resume_after_check", "isError"))));
 
 
     /** 그 도구의 설명을 DB 로 옮겼으면 선언이고, 아직 파일에 있으면 빈 값이다. */

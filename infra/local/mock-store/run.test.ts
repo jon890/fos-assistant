@@ -9,13 +9,14 @@ import test, { type TestContext } from "node:test";
 
 import { BLOCKED, CHROMIUM } from "./chromium.ts";
 import { leaks, startShop, writeStoreBrowser, type Shop } from "./place.ts";
+import type { Product } from "./product.ts";
 import {
+  choose,
   dropPayments,
   quiet,
   shopStages,
   stopRoom,
   withStages,
-  type Product,
 } from "./run.ts";
 import { at } from "./screens.ts";
 
@@ -72,6 +73,7 @@ test(
         ...[`${import.meta.dirname}/probe.ts`, at("market", "/")],
         `https://${address}:${port}/`,
         `http://${address}:${controlPort}/ledger`,
+        CHROMIUM!,
       ],
       {
         encoding: "utf-8",
@@ -81,6 +83,8 @@ test(
     const probe = JSON.parse(stdout);
     assert.equal(probe.store, undefined);
     assert.equal(probe.blocked, BLOCKED);
+    // 원래 Chromium 이 캐시에 남긴 화면도 다시 보이지 않는다
+    assert.equal(probe.used, BLOCKED);
     const seen = { ports: {}, networks: ["망"], network: "망", gapMs: 0 };
     if (address !== "127.0.0.1")
       assert.deepEqual(leaks({ ...seen, probe }), []);
@@ -91,6 +95,7 @@ test("격리가 하나라도 어긋나면 어긋난 것을 알린다", () => {
   const safe = {
     probe: {
       blocked: BLOCKED,
+      used: BLOCKED,
       reached: false,
     },
     ports: { "80/tcp": null },
@@ -105,6 +110,7 @@ test("격리가 하나라도 어긋나면 어긋난 것을 알린다", () => {
     [{ networks: ["망", "다른 망"] }, /망이 아닌 곳/],
     [{ probe: { ...probe, reached: true } }, /조종 입구에 접속/],
     [{ probe: { ...probe, blocked: undefined } }, /막히지 않았다: 열렸다/],
+    [{ probe: { ...probe, used: undefined } }, /앞서 연 화면이 막히지 않았다/],
     [{ probe: { ...probe, store: BLOCKED } }, /가게를 열지 못한다/],
     [{ gapMs: -3_000 }, /시각이 -3000ms/],
     [{ gapMs: Number.NaN }, /시각이/],
@@ -351,4 +357,21 @@ test("브라우저를 끄는 사이 새로 시작한 일도 멈추고, 멈추지
     quiet(async () => 1, stopBrowsers, { pollMs: 1, limitMs: 10 }),
     /1개가 멈추지 않는다/,
   );
+});
+
+test("적지 않으면 plain 을 돌리고, 인증이 있는 상황은 --manual 로만 고른다", () => {
+  assert.equal(choose([]).situation.id, "plain");
+  assert.equal(choose(["price-up"]).situation.id, "price-up");
+  assert.equal(choose(["password", "--manual"]).manual, true);
+});
+
+test("없는 상황과 여러 상황, 사람이 인증하거나 로그인할 상황은 켜기 전에 거절한다", () => {
+  for (const [argv, why] of [
+    [["없음"], /없는 상황이다: 없음/],
+    [["plain", "price-up"], /하나만/],
+    [["password"], /저절로 돌리지 못한다.*askAuth/],
+    [["login-at-sheet"], /저절로 돌리지 못한다/],
+    [["similar-order"], /저절로 돌리지 못한다/],
+  ] as const)
+    assert.throws(() => choose([...argv]), why);
 });

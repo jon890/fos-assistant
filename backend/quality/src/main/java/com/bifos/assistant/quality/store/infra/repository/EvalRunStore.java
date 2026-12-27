@@ -10,14 +10,13 @@ import com.bifos.assistant.quality.domain.ScenarioResult;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.store.infra.EvalColumns;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import java.nio.ByteBuffer;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -97,8 +95,8 @@ public class EvalRunStore {
             .param("tier", run.kind() == QualityRunKind.EVAL ? run.evalResult().tier() : null)
             .param("plannedProvider", planned == null ? null : planned.provider())
             .param("plannedModel", planned == null ? null : planned.model())
-            .param("startedAt", utc(run.startedAt()))
-            .param("createdAt", utc(clock.instant()))
+            .param("startedAt", EvalColumns.utc(run.startedAt()))
+            .param("createdAt", EvalColumns.utc(clock.instant()))
             .update(key, "id"));
         run.assignId(key.getKeyAs(Number.class) == null ? null : key.getKeyAs(Number.class).longValue());
     }
@@ -123,8 +121,8 @@ public class EvalRunStore {
     private static JdbcClient.StatementSpec state(JdbcClient.StatementSpec sql, QualityRun run) {
         return sql.param("status", run.status().name())
             .param("runSlot", run.runSlot())
-            .param("finishedAt", utc(run.finishedAt()))
-            .param("deadlineAt", utc(run.deadlineAt()))
+            .param("finishedAt", EvalColumns.utc(run.finishedAt()))
+            .param("deadlineAt", EvalColumns.utc(run.deadlineAt()))
             .param("elapsedMs", run.elapsedMs())
             .param("itemCount", run.itemCount())
             .param("modelCallCount", run.modelCallCount())
@@ -139,14 +137,14 @@ public class EvalRunStore {
             Optional<ItemResult> before = stored.stream().filter(existing -> existing.sameQuestion(item)).findFirst();
             if (before.isEmpty()) {
                 database.query(jdbc -> values(jdbc.sql("""
-                        insert into eval_item (run_id, bundle_key, question_key, attempt, status, reason_code, cause, rule, stopped_turn, elapsed_ms,
+                        insert into eval_item (run_id, bundle_key, question_key, attempt, definition_version, status, reason_code, cause, rule, stopped_turn, elapsed_ms,
                             input_tokens, output_tokens, cost_micros, currency, detail)
-                        values (:runId, :bundle, :question, :attempt, :status, :reasonCode, :cause, :rule, :stoppedTurn, :elapsedMs,
+                        values (:runId, :bundle, :question, :attempt, :definitionVersion, :status, :reasonCode, :cause, :rule, :stoppedTurn, :elapsedMs,
                             :inputTokens, :outputTokens, :costMicros, :currency, :detail)
                         """), runId, item).update());
             } else if (!before.get().equals(item)) {
                 database.query(jdbc -> values(jdbc.sql("""
-                        update eval_item set status = :status, reason_code = :reasonCode, cause = :cause, rule = :rule, stopped_turn = :stoppedTurn,
+                        update eval_item set definition_version = :definitionVersion, status = :status, reason_code = :reasonCode, cause = :cause, rule = :rule, stopped_turn = :stoppedTurn,
                             elapsed_ms = :elapsedMs, input_tokens = :inputTokens, output_tokens = :outputTokens, cost_micros = :costMicros,
                             currency = :currency, detail = :detail
                         where run_id = :runId and bundle_key = :bundle and question_key = :question and attempt = :attempt
@@ -163,6 +161,7 @@ public class EvalRunStore {
             .param("bundle", item.bundle())
             .param("question", item.question())
             .param("attempt", FIRST_ATTEMPT)
+            .param("definitionVersion", item.definitionVersion())
             .param("status", item.status().name())
             .param("reasonCode", item.reasonCode())
             .param("cause", item.cause() == null ? null : item.cause().name())
@@ -216,14 +215,14 @@ public class EvalRunStore {
     /** 그 시각 전에 시작해 그 상태로 끝난 그 종류의 줄이다. 보관 기간이 지난 대화를 찾는다. */
     public List<QualityRun> findStartedBefore(QualityRunKind kind, QualityRunStatus status, Instant before) {
         return find("where kind = :kind and status = :status and started_at < :before order by id",
-            Map.of("kind", kind.name(), "status", status.name(), "before", utc(before)));
+            Map.of("kind", kind.name(), "status", status.name(), "before", EvalColumns.utc(before)));
     }
 
 
     /** 그룹에서 그 시각부터 시작한 그 종류의 줄을 오래된 것부터 읽는다. 기간을 모아 셀 때 쓴다. */
     public List<QualityRun> findStartedSince(Long groupId, QualityRunKind kind, Instant from) {
         return find("where group_id = :groupId and kind = :kind and started_at >= :from order by started_at, id",
-            Map.of("groupId", groupId, "kind", kind.name(), "from", utc(from)));
+            Map.of("groupId", groupId, "kind", kind.name(), "from", EvalColumns.utc(from)));
     }
 
 
@@ -250,7 +249,7 @@ public class EvalRunStore {
     /** 이 DB 의 첫 실행이 시작한 시각이다. 아직 없으면 비어 있다. */
     public Optional<Instant> firstStartedAt() {
         return database.query(jdbc -> jdbc.sql("select started_at from eval_run order by started_at limit 1")
-            .query((row, index) -> instant(row, "started_at")).optional());
+            .query((row, index) -> EvalColumns.instant(row, "started_at")).optional());
     }
 
 
@@ -273,14 +272,14 @@ public class EvalRunStore {
         }
         database.query(jdbc -> jdbc.sql("select run_id, detail from eval_item where run_id in (:runIds) order by id").param("runIds", runIds)
             .query((row, index) -> byRun.computeIfAbsent(row.getLong("run_id"), id -> new ArrayList<>())
-                .add(JSON.readValue(json(row, "detail"), ItemResult.class)))
+                .add(JSON.readValue(EvalColumns.json(row, "detail"), ItemResult.class)))
             .list());
         return byRun;
     }
 
 
     private static RunRow row(ResultSet row) throws SQLException {
-        return new RunRow(row.getLong("id"), QualityRunKind.valueOf(row.getString("kind")), json(row, "result_json"), QualityRun.stored()
+        return new RunRow(row.getLong("id"), QualityRunKind.valueOf(row.getString("kind")), EvalColumns.json(row, "result_json"), QualityRun.stored()
             .id(row.getLong("id"))
             .publicId(uuid(row.getBytes("public_id")))
             .groupId(row.getLong("group_id"))
@@ -288,9 +287,9 @@ public class EvalRunStore {
             .trigger(QualityRunTrigger.valueOf(row.getString("trigger_type")))
             .status(QualityRunStatus.valueOf(row.getString("status")))
             .runSlot(row.getString("run_slot"))
-            .startedAt(instant(row, "started_at"))
-            .finishedAt(instant(row, "finished_at"))
-            .deadlineAt(instant(row, "deadline_at"))
+            .startedAt(EvalColumns.instant(row, "started_at"))
+            .finishedAt(EvalColumns.instant(row, "finished_at"))
+            .deadlineAt(EvalColumns.instant(row, "deadline_at"))
             .elapsedMs(row.getObject("elapsed_ms", Long.class))
             .itemCount(row.getInt("item_count"))
             .modelCallCount(row.getInt("model_call_count"))
@@ -317,29 +316,6 @@ public class EvalRunStore {
             case SCENARIO -> ScenarioResult.write(run.scenarioResult());
             case DEPLOY_CHECK -> FeatureResultsConverter.write(run.results());
         };
-    }
-
-
-    /** 로컬과 테스트의 H2 는 글로 받은 JSON 을 문자열 값 하나로 담아 따옴표째 돌려준다. MySQL 은 적은 모양 그대로다. */
-    private static String json(ResultSet row, String column) throws SQLException {
-        String text = row.getString(column);
-        try {
-            return text.startsWith("\"") ? JSON.readValue(text, String.class) : text;
-        } catch (JacksonException ex) {
-            throw new IllegalStateException("cannot read " + column, ex);
-        }
-    }
-
-
-    /** 드라이버가 JVM 의 시간대로 바꾸지 않게 UTC 의 날짜와 시각으로 넘긴다. */
-    private static LocalDateTime utc(Instant at) {
-        return at == null ? null : LocalDateTime.ofInstant(at, ZoneOffset.UTC);
-    }
-
-
-    private static Instant instant(ResultSet row, String column) throws SQLException {
-        LocalDateTime at = row.getObject(column, LocalDateTime.class);
-        return at == null ? null : at.toInstant(ZoneOffset.UTC);
     }
 
 

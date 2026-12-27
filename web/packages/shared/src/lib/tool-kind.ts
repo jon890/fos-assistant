@@ -183,7 +183,7 @@ const KINDS: Record<
   },
   connections: {
     name: "외부 서비스 연결",
-    tools: ["connector_list"],
+    tools: ["connector_list", "connection_resume"],
   },
   "tool-search": {
     name: "도구 찾기",

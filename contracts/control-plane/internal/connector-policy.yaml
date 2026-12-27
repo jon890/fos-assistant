@@ -98,6 +98,14 @@ components:
           type: string
           nullable: true
           description: 막은 까닭이다. 허용 판정이면 null 이다
+        modelTier:
+          type: string
+          nullable: true
+          description: 푼 실행의 모델 단계다. 허용 판정에서 단계를 모르면 null 이거나 없다. 막는 답에는 없다
+        modelLabel:
+          type: string
+          nullable: true
+          description: 푼 실행의 읽기 쉬운 모델 이름이다. 단계를 모르거나 이름을 만들지 못하면 null 이거나 없다. 막는 답에는 없다
     ConnectorPolicyResponse:
       type: object
       required: [decision, message, action_id]
