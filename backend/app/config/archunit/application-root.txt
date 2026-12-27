@@ -494,7 +494,6 @@ LostRunRelease
 MaintenanceEventLog
 McpApprovalResumeTool
 McpArtifactTool
-McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
 McpBrowserLoginNeededTool
