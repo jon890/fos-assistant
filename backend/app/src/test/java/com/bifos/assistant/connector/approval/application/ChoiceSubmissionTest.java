@@ -3339,6 +3339,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    private long notPaidAgainNotices() {
+        return purchaseMessages.findByConversationIdOrderByIdAsc(conversationId()).stream().map(ChatMessage::content)
+            .filter(text -> text.endsWith("다시 결제하지 않고 끝냈어요. 주문 내역에는 이 주문이 없었어요.")).count();
+    }
+
+
     /** 인증이 만료돼 다시 준비한 주문서의 금액이 올라 사람의 확인을 기다린다. */
     private void waitForRaisedPrice() {
         choose(0);
@@ -3368,6 +3374,109 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(click(order("컵", 0, 19400, false), false)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("다시 결제하기 전에 비서가 물었으면 답을 기다리는 동안 10분 제한과 기동 정리가 결제를 닫지 않고, 늦게 답해도 한 번 다시 제출한다")
+    void keepsReopeningWhileQuestionWaits() {
+        askedWhileReopening();
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("10분 제한").isEqualTo(PaymentPhase.REOPENING);
+        sweep.sweep();
+        assertThat(flow().phase()).as("기동 정리").isEqualTo(PaymentPhase.REOPENING);
+
+        answered();
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 직후").isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(clicks).as("처음 제출과 다시 제출").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("비서의 질문에 곧 답했어도 묻기 전에 쓴 시간과 답한 뒤의 준비를 더해 10분이 넘을 때, 답한 때부터 세어 닫지 않고 한 번 다시 제출한다")
+    void countsLimitFromAnswerNotFromReopening() {
+        askedWhileReopening();
+        clock.advance(Duration.ofMinutes(3));
+        answered();
+        clock.advance(Duration.ofMinutes(5));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).as("다시 열기 시작한 지 13분, 답한 지 6분").isEqualTo(PaymentPhase.REOPENING);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        assertThat(clicks).as("처음 제출과 다시 제출").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("비서의 질문에 답한 뒤 10분 안에 다시 제출하지 못하면 결과 모름으로 닫는다")
+    void closesReopeningAfterQuestionEnds() {
+        askedWhileReopening();
+        clock.advance(Duration.ofMinutes(12));
+        answered();
+        clock.advance(Duration.ofMinutes(8));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 지 9분").isEqualTo(PaymentPhase.REOPENING);
+        clock.advance(Duration.ofMinutes(2));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 지 11분").isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(notPaidAgainNotices()).as("사지 않겠다고 답해 다시 결제하지 않은 때도 같다").isEqualTo(1);
+        assertThat(unknownNotices()).isZero();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("다른 하위 작업이 올린 질문은 이 결제의 10분 제한을 늘리지 않는다")
+    void ignoresQuestionOfOtherSubtask() {
+        askedWhileReopening();
+        // 물은 실행을 다른 하위 작업의 것으로 옮긴다
+        inSubtask("PAUSED");
+        clock.advance(Duration.ofMinutes(12));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보내고 결과를 확인하는 중이면 질문이 열려 있어도 10분 제한이 그대로 닫고, 결제 여부를 모른다고 알린다")
+    void questionDoesNotExtendResultLookup() {
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        expired();
+        jdbc.update("update agent_execution set ask_text = '{}', asked_at = ?, status = 'SUCCEEDED' where id = ?", Timestamp.from(clock.instant()), caller.id());
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        clock.advance(Duration.ofMinutes(11));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(unknownNotices()).isEqualTo(1);
+        assertThat(notPaidAgainNotices()).isZero();
+    }
+
+
+    @ParameterizedTest(name = "일을 그만둠={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("비서의 질문이 남아 있어도 일을 그만뒀거나 선택의 기한이 지났으면 기다리지 않고 10분 제한이 닫는다")
+    void closesReopeningWhenQuestionCannotContinue(boolean stopped) {
+        askedWhileReopening();
+        if (stopped) {
+            jdbc.update("update delegated_subtask set status = 'STOPPED' where id = ?", subtaskId);
+        }
+        clock.advance(Duration.ofMinutes(stopped ? 12 : 31));
+
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(notPaidAgainNotices()).as("결제되지 않은 것을 확인했다").isEqualTo(1);
+        assertThat(unknownNotices()).isZero();
     }
 
 
