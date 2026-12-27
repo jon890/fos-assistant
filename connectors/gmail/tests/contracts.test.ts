@@ -136,7 +136,7 @@ type ToolDeclaration = {
 
 const declaredTools = manifest.tools as Record<string, ToolDeclaration>;
 
-test("예약 작업에 연 도구는 휴지통과 라벨, 초안 셋뿐이고 필터와 보내기, 500통 도구는 닫혀 있다", () => {
+test("예약 작업에는 휴지통과 라벨, 초안만 열고 필터와 보내기, 500통 도구는 닫아 둔다", () => {
   // 새 쓰기 도구를 더해도 여기 적지 않으면 닫힌 채로 남는지 함께 본다.
   const open = Object.entries(declaredTools)
     .filter(([, tool]) => tool.scheduled_write !== undefined)

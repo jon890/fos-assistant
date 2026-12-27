@@ -22,9 +22,8 @@ import com.bifos.assistant.hermes.infra.SandboxAttachmentDirectory;
 import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -60,32 +59,27 @@ class GmailScheduledWritePolicyTest {
 
 
     @Test
-    @DisplayName("지시가 시킨 예약 작업은 Gmail 쓰기 가운데 휴지통과 라벨, 초안만 하고 필터, 보내기, 500통 도구는 거절한다")
-    void directedRunOpensOnlyThreeWrites() {
-        Set<String> allowed = new TreeSet<>();
-        for (ConnectorTool tool : gmail.tools()) {
-            ToolPolicy policy = ConnectorToolPolicies.find(gmail, tool.name()).orElseThrow();
-            if (policy.risk() == ToolRisk.READ) {
-                continue;
-            }
+    @DisplayName("지시가 시킨 예약 작업은 바깥으로 나가지 않는다고 선언해 연 쓰기만 하고, 선언하지 않은 쓰기는 거절한다")
+    void directedRunFollowsDeclaration() {
+        for (ConnectorTool tool : writes()) {
+            ToolPolicy policy = policyOf(tool);
             ToolPolicyDecision decision = decide(policy, DIRECTED_WRITE);
-            if (decision.decision() == ActionDecision.ALLOWED) {
-                allowed.add(tool.name());
-            } else {
+            if (policy.scheduledWrite() == null) {
                 assertThat(decision.denyReason()).as(tool.name()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+            } else {
+                assertThat(tool.outbound()).as(tool.name()).isFalse();
+                assertThat(decision.decision()).as(tool.name()).isEqualTo(ActionDecision.ALLOWED);
             }
         }
-
-        assertThat(allowed).containsExactly("create_draft", "modify_labels", "trash_messages");
+        assertThat(writes()).extracting(tool -> policyOf(tool).scheduledWrite() != null).contains(true, false);
     }
 
 
     @Test
-    @DisplayName("시키지 않은 예약 작업에서는 선언한 세 도구도 읽기만 하는 실행으로 거절한다")
-    void undirectedRunKeepsDeclaredWritesClosed() {
-        for (String tool : Set.of("create_draft", "modify_labels", "trash_messages")) {
-            ToolPolicy policy = ConnectorToolPolicies.find(gmail, tool).orElseThrow();
-            assertThat(decide(policy, VIEW_ONLY).denyReason()).as(tool).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
+    @DisplayName("시키지 않은 예약 작업에서는 연 도구까지 모든 쓰기를 읽기만 하는 실행으로 거절한다")
+    void undirectedRunKeepsAllWritesClosed() {
+        for (ConnectorTool tool : writes()) {
+            assertThat(decide(policyOf(tool), VIEW_ONLY).denyReason()).as(tool.name()).isEqualTo(ActionDenyReason.READ_ONLY_RUN);
         }
     }
 
@@ -95,6 +89,16 @@ class GmailScheduledWritePolicyTest {
     void trashDeclarationNamesItsUndo() {
         assertThat(ConnectorToolPolicies.find(gmail, "trash_messages").orElseThrow().scheduledWrite())
             .isEqualTo(new ConnectorScheduledWrite("subjects", "message_ids", "restore_messages"));
+    }
+
+
+    private List<ConnectorTool> writes() {
+        return gmail.tools().stream().filter(tool -> policyOf(tool).risk() != ToolRisk.READ).toList();
+    }
+
+
+    private ToolPolicy policyOf(ConnectorTool tool) {
+        return ConnectorToolPolicies.find(gmail, tool.name()).orElseThrow();
     }
 
 
