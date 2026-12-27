@@ -1,6 +1,6 @@
 # 브라우저 갈아끼우기 기술 설계
 
-[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 4번까지 코드에 있다. 남은 것은 5번의 `ProcessBrowserHost` 와 구조 규칙, [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
+[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 5번까지 코드에 있다. 남은 것은 [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
 
 **갈아끼우는 자리는 둘이다.** 브라우저를 갖고 있는 곳을 가르는 `BrowserHost` 와, 화면을 읽고 누르는 도구를 가르는 `BrowserDriver` 다. 브라우저는 본 것을 알리고 시킨 것만 한다. 무엇을 막고 가릴지는 둘의 바깥, Control Plane 의 규칙 한곳이 정한다. 앞의 계약은 코드에 있고, 뒤의 계약은 지울 판단을 먼저 지운 뒤에 들인다.
 
@@ -591,7 +591,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 ## 계약 테스트
 
-`BrowserHostContractTest` 를 추상 클래스로 두고 구현마다 상속한다. `AgentRuntimeContractTest` 와 같은 방식이다. 구현마다 브라우저를 죽이거나 곳을 끊는 방법이 다르므로 하위 테스트가 그 준비를 내준다. 길을 없애는 방법, 곳에 물은 횟수, 열쇠 삭제를 한 번 실패시키는 방법도 준비에 든다. 열쇠를 파일로 넘기지 않는 구현은 17번에서 남긴 열쇠가 늘 없다고 답한다.
+`BrowserHostContractTest` 를 추상 클래스로 두고 구현마다 상속한다. `AgentRuntimeContractTest` 와 같은 방식이다. 구현마다 브라우저를 죽이거나 곳을 끊는 방법이 다르므로 하위 테스트가 그 준비를 내준다. 길을 없애는 방법, 곳에 물은 횟수, 열쇠 삭제를 한 번 실패시키는 방법도 준비에 든다. 열쇠를 파일로 넘기지 않는 구현은 17번에서 남긴 열쇠가 늘 없다고 답한다. 실제 서비스는 주소가 없는 빈 화면의 읽기를 `blocked_site` 로 거절하므로, 읽을 수 있는지는 화면을 연 뒤에 본다.
 
 | 번호 | 확인하는 것 |
 | --- | --- |
@@ -619,7 +619,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 **테스트 프로세스가 직접 띄우는 Chromium 으로 충분하다. 단 확인하는 범위는 계약의 수명과 번호까지다.**
 
-테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
+테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 테스트가 멈추거나 테스트 JVM 이 강제로 꺼져도 자식이 남지 않게 `OrphanGuard` 가 지킨다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
 
 | 둘째 구현이 드러내는 것 | 드러내지 못하는 것 |
 | --- | --- |
@@ -673,7 +673,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 은 `BrowserWindow`, `CdpFailure` 는 `ScreenFailure` 로 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
 | 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
-| 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
+| 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `일부 구현` 으로 바꾼다. `BrowserDriver` 와 판단을 걷어 내는 PR 이 남았다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
 
 일부러 달라지는 것은 다섯이고 그 PR 본문에 적는다. 첫째는 3번, 나머지는 4번이다.
 

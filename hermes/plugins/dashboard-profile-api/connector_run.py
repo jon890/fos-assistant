@@ -95,6 +95,7 @@ async def _connector_call_request(request, connector_id: str, listing=False):
 
     `listing` 이 참이면 도구를 부르지 않고 `tools/list` 만 받아 `{"ok": true, "tools": [{"name", "read_only"}]}` 로 답한다.
     `schema: 3` 플러그인만 받는다. 원격 서버가 401 이나 403 으로 답하면 `credential_rejected` 다. 시간 제한과 동시 한도는 같다.
+    단추로 연결하는 원격 플러그인의 확인 도구는 401 이면 `credential_rejected` 이고, 403 은 다른 실패와 같이 `unavailable` 이다.
     본문은 `values` 를 갖는다. `listing` 이면 `tool` 이 없다. 보관 파일을 읽던 `vault` 본문과 `oauth` 는 지웠다
     (docs/features/platform/user-secret-store/design.md 의 「구현하며 정한 것」).
     앞 서버가 보내던 `owner_browser` 칸은 받아도 자식에게 전달하지 않는다.
@@ -165,8 +166,9 @@ async def _connector_call_request(request, connector_id: str, listing=False):
         return failed("unavailable")
     _connector_calls += 1
     seen = {"rejected": False}
-    # 원격 서버가 칸 값을 받지 않았으면 도구 목록 경로만 따로 알린다. 확인 도구는 도구의 오류 코드로 알린다.
-    rejected_or = lambda word: "credential_rejected" if listing and seen["rejected"] else word
+    # 원격 서버가 칸 값을 받지 않았으면 도구 목록 경로와 단추 연결의 확인만 따로 알린다. 그 밖의 확인 도구는 도구의 오류 코드로 알린다.
+    tells_rejection = listing or (manifest["transport"] == "http" and manifest.get("oauth") is not None)
+    rejected_or = lambda word: "credential_rejected" if tells_rejection and seen["rejected"] else word
     try:
         # 시간을 넘기면 취소가 SDK 의 정리 구간을 돌려 자식 프로세스나 원격 연결을 끝낸 뒤에 돌아온다.
         if listing:
@@ -174,8 +176,11 @@ async def _connector_call_request(request, connector_id: str, listing=False):
                 _run_connector_tool_list(manifest, env, CONNECTOR_CALL_TIMEOUT_SECONDS, seen),
                 CONNECTOR_CALL_TIMEOUT_SECONDS)
             return JSONResponse({"ok": True, "tools": tools}, status_code=200)
-        result = await asyncio.wait_for(_run_connector_tool(manifest, tool, env, CONNECTOR_CALL_TIMEOUT_SECONDS),
+        result = await asyncio.wait_for(_run_connector_tool(manifest, tool, env, CONNECTOR_CALL_TIMEOUT_SECONDS, seen),
                                         CONNECTOR_CALL_TIMEOUT_SECONDS)
+        if tells_rejection and seen["rejected"]:
+            # 401 답의 본문이 도구 결과 모양일 수 있다. HTTP 상태를 본문보다 먼저 본다.
+            return failed("credential_rejected")
         answer = None if result is None else _connector_call_answer(manifest, result)
         if answer is not None and answer.get("error") == OUTCOME_UNKNOWN:
             # 선택지와 확인 도구는 읽기 전용이다. 결과를 모르는 쓰기가 없으므로 `unavailable` 과 같다.

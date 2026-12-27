@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.starter.application;
 
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
@@ -287,6 +288,11 @@ public class StarterSuggestionService {
                     current -> modelTiers.ownerDetachedChoice(user, current),
                     (current, resolved, scope) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), scope));
             } catch (ModelResolutionFailure failure) {
+                if (SharedQuotaGate.stopped(failure.failure())) {
+                    // 없어도 되는 일이라 실행 줄도 실패 시각도 남기지 않는다. 한도가 채워진 뒤의 요청이 다시 만든다
+                    log.info("주인의 하루 한도가 다해 추천 질문을 건너뛴다 userId={} agentId={}", key.userId(), key.agentId());
+                    return;
+                }
                 execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);
                 throw failure.failure();
             }
