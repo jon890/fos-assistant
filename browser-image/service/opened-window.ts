@@ -204,32 +204,66 @@ export interface Closing {
 }
 
 /**
+ * 브라우저 하나의 새 창 감시가 함께 쓰는 자리다. 창마다의 상태는 연결이 바뀌어도 이어진다.
+ * running 에도 pressed 에도 없는 창은 멈춰 있을 수 있어 보이는 대로 푼다.
+ */
+export class WindowLines {
+  /** 마지막 연결이다. 끊는 중일 수 있다. */
+  last?: Line;
+  /** 멈춰 있지 않은 것을 아는 창이다. */
+  readonly running = new Set<string>();
+  /** 누르기가 연 창이다. 검사를 통과해 남기기 전에는 어느 연결도 풀지 않는다. */
+  readonly pressed = new Set<string>();
+  /** 마지막 연결이 멈춘 창을 남기지 않고 끊겼는가. 그러면 처음 보는 옛 창도 멈춰 있지 않다. */
+  clean = true;
+  private turn: Promise<unknown> = Promise.resolve();
+
+  /** 연결을 켜거나 이어 쓰는 일은 한 번에 하나만 한다. 겹치면 덜 켜진 연결을 이어 쓴다. */
+  exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.turn.then(work);
+    this.turn = result.catch(() => {});
+    return result;
+  }
+
+  /** 풀어야 하는지 모르는 창인가. */
+  unknown(id: string): boolean {
+    return !this.running.has(id) && !this.pressed.has(id);
+  }
+
+  /** 사라진 창의 상태를 지운다. */
+  retain(ids: Set<string>): void {
+    for (const set of [this.running, this.pressed])
+      for (const id of set) if (!ids.has(id)) set.delete(id);
+  }
+}
+
+/**
  * 새 창을 멈춘 채 받는 연결 하나다. 앞 누르기가 아직 쓰는 동안 시작한 다음 누르기는 새로 연결하지 않고 이어 쓴다.
  * 연결이 둘이면 한쪽이 다른 쪽의 창을 먼저 풀고, 끊기를 기다렸다 새로 켜면 그 사이에 열린 창을 아무도 받지 않는다.
  */
 class Line {
   readonly cdp: ScreenCdp;
+  readonly lines: WindowLines;
   /** 세션 번호마다 창 하나다. 앞 누르기의 창도 연결이 끊길 때까지 둔다. */
   readonly children = new Map<string, Child>();
-  /** 멈춰 있지 않은 것을 아는 창이다. 켜기 전부터 있었거나 풀렸다는 답을 받았다. */
-  readonly running = new Set<string>();
   closed = false;
   /** 끊는 중이면 다 끊긴 때다. 다 끊으면 비운다. */
   ending?: Promise<void>;
+  /** 앞 연결이 멈춘 창을 남겼을 수 있는가. */
+  private readonly doubtful: boolean;
   /** 지금 누르기의 감시다. 새로 열린 창은 여기로만 간다. */
   private watching?: OpenedWindows;
   private users = 0;
-  /** 끝낼 때 풀렸는지 모르는 창을 남기지 않았는가. */
-  private clean = false;
-  /** 앞 연결이 다 풀지 못하고 끊겼으면 그때 풀 필요가 없던 창이다. 여기에 없는 창은 멈춰 있을 수 있다. */
-  private readonly before?: Set<string>;
 
-  constructor(cdp: ScreenCdp, last?: Line) {
+  constructor(cdp: ScreenCdp, lines: WindowLines) {
     this.cdp = cdp;
-    if (last && !last.clean) this.before = last.settled();
+    this.lines = lines;
+    this.doubtful = !lines.clean;
+    lines.clean = false;
+    lines.last = this;
     cdp.event = (method, params, session) => {
       if (method === "Target.attachedToTarget")
-        this.watching?.attached(params as never);
+        this.attached(params as unknown as Attached);
       else if (method === "Target.detachedFromTarget") {
         const child = this.children.get(String(params.sessionId));
         if (child) child.gone = true;
@@ -241,15 +275,22 @@ class Line {
     };
   }
 
-  /** 풀 필요가 없는 창이다. 누르기가 연 창은 검사를 걸지 못했을 수 있어 풀지 않는다. */
-  private settled(): Set<string> {
-    const ids = [...this.children.values()].map(({ id }) => id);
-    return new Set([...this.running, ...ids]);
+  private attached({ sessionId, waitingForDebugger, targetInfo }: Attached) {
+    const { targetId } = targetInfo;
+    const { lines } = this;
+    // 앞 연결이 멈춘 채 두고 끊은 창도 멈추지 않았다고 온다
+    if (!waitingForDebugger && !this.doubtful && lines.unknown(targetId))
+      lines.running.add(targetId);
+    if (!lines.unknown(targetId)) return;
+    if (waitingForDebugger && this.watching?.takes(sessionId, targetInfo))
+      return;
+    // 사람이나 다른 탭이 연 창은 붙잡지 않는다
+    void this.run(targetId, sessionId).catch(() => {});
   }
 
-  /** 앞 연결이 멈춘 채 두고 끊었을 수 있는 창인가. */
-  doubts(targetId: string): boolean {
-    return this.before !== undefined && !this.before.has(targetId);
+  private async run(targetId: string, sessionId: string): Promise<void> {
+    await this.cdp.send("Runtime.runIfWaitingForDebugger", {}, sessionId);
+    this.lines.running.add(targetId);
   }
 
   enter(opened: OpenedWindows): void {
@@ -276,33 +317,37 @@ class Line {
    * 그래서 더 멈추지 않게 끈 뒤, 풀렸는지 모르는 창에 새로 붙어 푼다. 확인 창에 막힌 옛 탭은 답이 없어 건드리지 않는다.
    */
   private async free(): Promise<void> {
-    const skipped = this.settled();
     await this.cdp.send("Target.setAutoAttach", {
       autoAttach: false,
       waitForDebuggerOnStart: false,
       flatten: true,
     });
     const { targetInfos } = await this.cdp.send("Target.getTargets");
+    const pages = targetInfos
+      .filter(({ type }) => type === "page")
+      .map(({ targetId }) => targetId);
+    this.lines.retain(new Set(pages));
     const freed = await Promise.allSettled(
-      targetInfos
-        .filter(
-          ({ type, targetId }) => type === "page" && !skipped.has(targetId),
-        )
-        .map(async ({ targetId }) => {
+      pages
+        .filter((id) => this.lines.unknown(id))
+        .map(async (targetId) => {
           const { sessionId } = await this.cdp.send("Target.attachToTarget", {
             targetId,
             flatten: true,
           });
-          await this.cdp.send("Runtime.runIfWaitingForDebugger", {}, sessionId);
+          await this.run(targetId, sessionId);
         }),
     );
-    this.clean = freed.every(({ status }) => status === "fulfilled");
+    // 상한을 넘겨 이미 끊었으면 뒤에 온 답으로 새 연결의 상태를 바꾸지 않는다
+    if (this.lines.last === this)
+      this.lines.clean = freed.every(({ status }) => status === "fulfilled");
   }
 }
 
-/** 브라우저 하나의 새 창 감시가 함께 쓰는 자리다. 마지막 연결은 켜지 못했어도 끊는 중일 수 있어 둔다. */
-export interface WindowLines {
-  last?: Line;
+interface Attached {
+  sessionId: string;
+  waitingForDebugger: boolean;
+  targetInfo: { targetId: string; openerId?: string };
 }
 
 export class OpenedWindows {
@@ -336,69 +381,57 @@ export class OpenedWindows {
    * @param press 지금 하는 쓰기 누르기
    * @param lines 이 브라우저의 감시가 함께 쓰는 자리다
    */
-  static async watch(
+  static watch(
     connect: () => Promise<ScreenCdp>,
     openerId: string,
     press: () => Press | undefined,
     lines: WindowLines,
   ): Promise<OpenedWindows> {
-    // 끊는 중인 연결은 멈춘 창을 모두 푼다. 겹치면 이번에 열릴 창을 검사하기 전에 푼다
-    // 기다리는 사이에 끊기를 시작했을 수 있어 다시 본다. 본 뒤 이어 쓸 때까지는 쉬지 않는다
-    while (lines.last?.ending) await lines.last.ending;
-    const shared = lines.last?.closed === false;
-    if (!shared) lines.last = new Line(await connect(), lines.last);
-    const opened = new OpenedWindows(lines.last!, openerId, press);
-    try {
-      // 이어 쓰는 연결은 이미 켜져 있다. 살아 있는지만 본다
-      await (shared
-        ? opened.cdp.send("Target.getTargets")
-        : opened.cdp.send("Target.setAutoAttach", {
-            autoAttach: true,
-            waitForDebuggerOnStart: true,
-            flatten: true,
-            filter: [{ type: "page" }, { exclude: true }],
-          }));
-    } catch (error) {
-      opened.done = true;
-      void opened.line.leave();
-      throw error;
-    }
-    return opened;
+    return lines.exclusive(async () => {
+      // 끊는 중인 연결은 멈춘 창을 모두 푼다. 겹치면 이번에 열릴 창을 검사하기 전에 푼다.
+      // 기다리는 사이에 끊기를 시작했을 수 있어 다시 본다. 본 뒤 이어 쓸 때까지는 쉬지 않는다
+      while (lines.last?.ending) await lines.last.ending;
+      const shared = lines.last?.closed === false;
+      const line = shared ? lines.last! : new Line(await connect(), lines);
+      const opened = new OpenedWindows(line, openerId, press);
+      try {
+        // 이어 쓰는 연결은 이미 켜져 있다. 살아 있는지만 본다
+        const asked = shared
+          ? line.cdp.send("Target.getTargets")
+          : line.cdp.send("Target.setAutoAttach", {
+              autoAttach: true,
+              waitForDebuggerOnStart: true,
+              flatten: true,
+              filter: [{ type: "page" }, { exclude: true }],
+            });
+        const late = pause(GUARD_MS, "late", { ref: false });
+        if ((await Promise.race([asked, late])) === "late")
+          throw new Error("no answer");
+      } catch (error) {
+        opened.done = true;
+        void line.leave();
+        throw error;
+      }
+      return opened;
+    });
   }
 
-  attached({
-    sessionId,
-    waitingForDebugger,
-    targetInfo: { targetId, openerId },
-  }: {
-    sessionId: string;
-    waitingForDebugger: boolean;
-    targetInfo: { targetId: string; openerId?: string };
-  }) {
-    // 켜기 전에 있던 창이다. 멈춘 채 남은 창도 멈추지 않았다고 온다
-    if (!waitingForDebugger && !this.line.doubts(targetId))
-      return void this.line.running.add(targetId);
-    if (
-      !waitingForDebugger ||
-      this.done ||
-      this.taken() ||
-      !openerId ||
-      !this.family.has(openerId)
-    ) {
-      // 사람이나 다른 탭이 연 창은 붙잡지 않는다
-      void this.cdp
-        .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
-        .then(() => this.line.running.add(targetId))
-        .catch(() => {});
-      return;
-    }
+  /** @return 이 누르기가 연 창으로 받았는가. 아니면 부른 쪽이 바로 푼다 */
+  takes(
+    sessionId: string,
+    { targetId, openerId }: Attached["targetInfo"],
+  ): boolean {
+    if (this.done || this.taken() || !openerId || !this.family.has(openerId))
+      return false;
     this.family.add(targetId);
+    this.line.lines.pressed.add(targetId);
     const child = new Child(targetId, this.press(), (method, params) =>
       this.cdp.send(method, params as Record<string, unknown>, sessionId),
     );
     this.children.push(child);
     this.line.children.set(sessionId, child);
     void child.start();
+    return true;
   }
 
   /** 지금까지 열린 창의 사건을 모두 받는다. 앞서 난 사건은 이 답보다 먼저 온다. */
@@ -456,6 +489,8 @@ export class OpenedWindows {
         if (!submittableAddress(child.url) || !allowed(child.url)) return false;
         this.kept = child;
         await child.guard?.stop();
+        this.line.lines.pressed.delete(child.id);
+        this.line.lines.running.add(child.id);
         return true;
       }
       await pause(TICK_MS);

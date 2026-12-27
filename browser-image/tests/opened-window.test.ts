@@ -9,7 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import type { BrowserConnection } from "../service/connection.ts";
 import {
   OpenedWindows,
-  type WindowLines,
+  WindowLines,
   type Press,
 } from "../service/opened-window.ts";
 import { cdpHttp } from "../service/operations.ts";
@@ -29,7 +29,7 @@ async function faked(
     params?: object,
   ) => Promise<unknown> = async () => ({}),
   watch?: (cdp: ScreenCdp, press: () => Press) => Promise<OpenedWindows>,
-  lines: WindowLines = {},
+  lines = new WindowLines(),
 ) {
   const sent: string[] = [];
   const cdp = {
@@ -355,7 +355,7 @@ test("앞 연결을 끊기 시작하는 순간과 겹쳐 감시를 켜도, 켜�
         freeing--;
         return {};
       };
-      const lines: WindowLines = {};
+      const lines = new WindowLines();
       const first = await faked(undefined, answer, undefined, lines).catch(
         () => undefined,
       );
@@ -381,6 +381,59 @@ test("앞 연결을 끊기 시작하는 순간과 겹쳐 감시를 켜도, 켜�
       assert.equal(lines.last?.ending, undefined);
       await next.opened.sync();
     }
+});
+
+test("검사를 걸지 못하고 닫지도 못한 누르기의 창은, 사이에 켜지 못한 연결이 있어도 어느 연결도 풀지 않는다", async () => {
+  const pages = async (method: string) =>
+    method === "Target.getTargets"
+      ? {
+          targetInfos: ["B", "Z"].map((targetId) => ({
+            type: "page",
+            targetId,
+          })),
+        }
+      : method === "Target.attachToTarget"
+        ? { sessionId: "free" }
+        : {};
+  const first = await faked("Fetch.enable", pages);
+  const { lines } = first;
+  await first.attach("B", "A");
+  await first.close();
+  await assert.rejects(faked("Target.setAutoAttach", pages, undefined, lines));
+  const next = await faked(undefined, pages, undefined, lines);
+  for (const id of ["B", "Z"]) await next.attach(id, "", false);
+  await next.close();
+  for (const { sent } of [first, next])
+    assert.ok(!sent.includes("sB Runtime.runIfWaitingForDebugger"));
+  assert.deepEqual([...lines.pressed], ["B"]);
+  assert.ok(lines.running.has("Z"));
+});
+
+test("켜는 중인 연결은 이어 쓰지 않는다. 켜기가 실패하면 다음 누르기는 새로 연결한다", async () => {
+  const enabling = Promise.withResolvers<never>();
+  const lines = new WindowLines();
+  const first = faked(
+    undefined,
+    async (method, params) => {
+      if (method !== "Target.setAutoAttach") return { targetInfos: [] };
+      if ((params as { autoAttach: boolean }).autoAttach)
+        return enabling.promise;
+      return {};
+    },
+    undefined,
+    lines,
+  );
+  const failed = assert.rejects(first);
+  let begun = false;
+  const second = faked(undefined, undefined, undefined, lines).then((made) => {
+    begun = true;
+    return made;
+  });
+  await pause(30);
+  assert.equal(begun, false, "덜 켜진 연결을 이어 썼다");
+  enabling.reject(new Error("cdp"));
+  await failed;
+  assert.ok((await second).sent.includes("Target.setAutoAttach"));
 });
 
 test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는다", async () => {
@@ -715,7 +768,7 @@ test(
             () => connectBrowser(live.cdpPort, new AbortController().signal),
             "다른 탭",
             () => undefined,
-            {},
+            new WindowLines(),
           );
           await live.evaluate(
             tab,
