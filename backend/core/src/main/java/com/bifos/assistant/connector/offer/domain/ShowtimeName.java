@@ -30,7 +30,7 @@ final class ShowtimeName {
 
 
     /** 되풀이한 회차 글을 뺀 나머지다. 회차 글뿐이면 비어 있다. */
-    private static String withoutShowtime(String title, String slotGroup, String slotLabel) {
+    static String withoutShowtime(String title, String slotGroup, String slotLabel) {
         List<String> words = split(title);
         // 이름과 회차 글 사이의 가운뎃점은 견주지 않는다
         List<Integer> places = IntStream.range(0, words.size()).filter(i -> !bare(words.get(i)).isEmpty()).boxed().toList();
@@ -124,7 +124,7 @@ final class ShowtimeName {
     }
 
 
-    private static List<String> bareWords(String value) {
+    static List<String> bareWords(String value) {
         return split(value).stream().map(ShowtimeName::bare).filter(word -> !word.isEmpty()).toList();
     }
 

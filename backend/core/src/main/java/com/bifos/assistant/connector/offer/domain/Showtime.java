@@ -1,7 +1,6 @@
 package com.bifos.assistant.connector.offer.domain;
 
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -42,7 +41,7 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
     /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있는가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
     public boolean covers(Showtime chosen) {
-        return words(slotGroup).equals(words(chosen.slotGroup)) && movie(chosen).equals(chosen.movie(this))
+        return words(slotGroup).equals(words(chosen.slotGroup)) && sameMovie(chosen)
             && words(slotLabel).containsAll(words(chosen.slotLabel));
     }
 
@@ -52,11 +51,15 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
-    /** 후보 이름에서 두 회차의 단추 글과 겹치는 낱말을 뺀다. 묶음의 낱말은 모두 이름에 있을 때만 뺀다. 이름에 시각이나 상영관을 적은 방식만 달라도 다른 영화로 보지 않게 한다. */
-    private List<String> movie(Showtime other) {
-        var group = words(slotGroup);
-        boolean repeated = words(title).containsAll(group);
-        return bare(title).filter(word -> !words(slotLabel).contains(word) && !words(other.slotLabel).contains(word) && !(repeated && group.contains(word))).toList();
+    /** 이름에 시각이나 상영관을 적은 방식만 달라도 다른 영화로 보지 않게, 되풀이한 회차 글을 뺀 이름으로 견준다. 고를 때 상영관을 몰랐으면 두 회차의 단추 글이 달라 같은 단추 글로도 빼 본다. */
+    private boolean sameMovie(Showtime other) {
+        return movie(slotLabel).equals(other.movie(other.slotLabel))
+            || Stream.of(slotLabel, other.slotLabel).anyMatch(label -> movie(label).equals(other.movie(label)));
+    }
+
+
+    private List<String> movie(String label) {
+        return bare(ShowtimeName.withoutShowtime(title, slotGroup, label)).toList();
     }
 
 
@@ -65,8 +68,8 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
     }
 
 
-    /** 앞뒤의 괄호와 쉼표를 뺀 낱말이다. 이름과 회차 사이의 줄표처럼 글자와 숫자가 없는 낱말은 버린다. */
+    /** 이름과 회차 사이의 줄표처럼 글자와 숫자가 없는 낱말은 견주지 않는다. */
     private static Stream<String> bare(String value) {
-        return Arrays.stream(value.strip().split("\\s+")).map(word -> word.replaceAll("^[(\\[,·]+|[)\\],·]+$", "")).filter(word -> word.codePoints().anyMatch(Character::isLetterOrDigit));
+        return ShowtimeName.bareWords(value).stream().filter(word -> word.codePoints().anyMatch(Character::isLetterOrDigit));
     }
 }

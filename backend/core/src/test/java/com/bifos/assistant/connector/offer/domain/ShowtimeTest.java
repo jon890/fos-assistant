@@ -147,6 +147,23 @@ class ShowtimeTest {
     }
 
 
+    @Test
+    @DisplayName("상영관을 숫자로만 적어도 영화 이름의 숫자는 빼지 않아 다른 영화로 본다")
+    void keepsNumberInMovieName() {
+        var picked = row("영화", GROUP, "14:30 2", null, true);
+        var chosen = Showtime.of(picked).orElseThrow();
+        var sequel = row("영화 2", GROUP, "14:30 2", 12000L, true);
+        assertThat(selected(listing(chosen, sequel), sequel)).isPresent();
+        var same = row("영화 14:30", GROUP, "14:30 2", 12000L, true);
+        assertThat(selected(listing(chosen, same), same)).isEmpty();
+        assertThat(Showtime.asksAgain(List.of(row("영화 2", GROUP, "14:30 2", null, true)), picked, null)).isFalse();
+        // 고를 때는 이름에만 있던 상영관이 단추 글로 옮겨 가도 같은 영화다
+        var titled = Showtime.of(row("합성 영화 14:30 2관", GROUP, "14:30", null, true)).orElseThrow();
+        var hall = row("합성 영화 14:30 2관", GROUP, "14:30 2관", 12000L, true);
+        assertThat(selected(listing(titled, hall), hall)).isEmpty();
+    }
+
+
     private static LastChoice approve(LastChoice choice, Listing listing) {
         var card = new LastChoice.Card(UUID.randomUUID(), "합성카드", "1234");
         var terms = new LastChoice.Terms(0L, 0L, null, false, null, null, true, List.of(card), true, 24000L, 24000L, 2, List.of(), null, null,
