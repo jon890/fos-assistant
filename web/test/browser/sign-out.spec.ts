@@ -20,27 +20,9 @@ test("로그아웃은 우리 화면에서 성공했을 때만 끝나고 뒤로 �
   page,
   context,
 }, testInfo) => {
-  for (const failure of ["500", "끊김"] as const) {
-    await test.step(`로그아웃 요청이 ${failure} 이면 안내가 보이고 화면은 그대로다`, async () => {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      await page.route("**/signout", (route) =>
-        failure === "500"
-          ? route.fulfill({ status: 500 })
-          : route.abort("internetdisconnected"),
-      );
-      await page.goto("/");
-      await openAccountMenu(page, testInfo);
-      await page.getByRole("button", { name: "로그아웃" }).click();
-      await expect(
-        page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" }),
-      ).toBeVisible();
-      await expect(page).toHaveURL(/\/settings$/);
-    });
-  }
-
+  const title = `로그아웃 전 대화 ${Date.now()}`;
+  const id = await createConversation(page, title);
   await test.step("다른 출처에서 보낸 로그아웃 요청은 거절하고 로그인은 그대로다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.goto("/");
     for (const origin of ["https://other.example", "null"]) {
       const response = await page.request.post("/signout", {
         headers: { origin },
@@ -48,17 +30,34 @@ test("로그아웃은 우리 화면에서 성공했을 때만 끝나고 뒤로 �
       expect(response.status(), origin).toBe(403);
     }
     await page.goto("/");
-    await expect(page).toHaveURL(CONVERSATION_URL);
+    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   });
+
+  await openAccountMenu(page, testInfo);
+  for (const failure of ["500", "끊김"] as const) {
+    await test.step(`로그아웃 요청이 ${failure} 이면 안내가 보이고 화면은 그대로다`, async () => {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      // 앞 실패의 안내가 남아 있어, 이번 요청이 실패한 것을 먼저 확인한다.
+      let tried = 0;
+      await page.route("**/signout", (route) => {
+        tried += 1;
+        return failure === "500"
+          ? route.fulfill({ status: 500 })
+          : route.abort("internetdisconnected");
+      });
+      const signOut = page.getByRole("button", { name: "로그아웃" });
+      await signOut.click();
+      await expect.poll(() => tried).toBe(1);
+      await expect(
+        page.getByRole("alert").filter({ hasText: "로그아웃하지 못했어요" }),
+      ).toBeVisible();
+      await expect(signOut).toBeEnabled();
+      await expect(page).toHaveURL(/\/settings$/);
+    });
+  }
 
   await test.step("로그아웃하면 로그인 화면으로 가고 뒤로 가기와 저장한 주소로는 화면이 열리지 않는다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const title = `로그아웃 전 대화 ${Date.now()}`;
-    const id = await createConversation(page, title);
-    await page.goto("/");
-    await page.goto(`/chat/${id}`);
-
-    await openAccountMenu(page, testInfo);
     await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page).toHaveURL(/\/signin$/);
 

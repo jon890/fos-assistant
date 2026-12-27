@@ -66,8 +66,8 @@ public class PaymentStartupSweep {
                 }
             }
             case LOOKUP, REOPENING -> {
-                if (flows.awaitingPrice(locked, now)) {
-                    // 사람이 오른 금액을 확인하는 중이라 끊긴 실행이 없다. 시간 제한 일정이 카드 기한 뒤에 닫는다
+                if (flows.awaitingPerson(locked, now)) {
+                    // 사람이 오른 금액을 확인하거나 비서의 질문에 답하는 중이라 끊긴 실행이 없다. 시간 제한 일정이 카드 기한 뒤에 닫는다
                     return false;
                 }
                 if (flow.resumed()) {

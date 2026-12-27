@@ -59,7 +59,7 @@ public class SimpleAuthScreens {
     private static final Set<String> OTHER_TEXT_TYPES = Set.of("", "text", "tel", "number", "email", "password", "search", "url");
     /** 앱을 누르기 전에는 보이지 않는 칸과 단추에 주는 자리 번호의 시작이다. 서비스가 앱을 누른 뒤 서명으로 다시 찾아 바꾼다. */
     private static final int UNSEEN = 100_000;
-    /** 브라우저 서비스가 받는 선택지의 수와 글자 수 상한이다(browser-image/service/login-request.ts). */
+    /** 브라우저 서비스가 받는 선택지의 수와 글자 수 상한이다(browser/service/login/login-request.ts). */
     private static final int MAX_OPTIONS = 30;
     private static final int MAX_OPTION_CHARS = 40;
     /** 비서에게 알리는 빠진 칸의 수와 이름표 글자 수 상한이다. */

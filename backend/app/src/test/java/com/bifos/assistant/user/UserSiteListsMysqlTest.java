@@ -11,7 +11,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.domain.type.SiteNoticeKind;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.SiteNoticeRepository;
+import com.bifos.assistant.user.infra.repository.SiteNoticeRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;

@@ -42,7 +42,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 /**
  * 에이전트가 그 사용자의 「내 브라우저」 에서 탭을 보고 열고 닫는다(docs/features/browser/agent-browser/design.md 의 「PR1 도구」).
@@ -203,14 +202,19 @@ public class BrowserTabControl {
 
 
     /** 화면을 바꾸는 요청이 부를 컨테이너다. 그 뒤에 받은 파일이 어느 대화의 것인지 가리도록 이 일을 시킨 대화를 함께 담는다. */
-    BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+    public BrowserScreenLink.Target acting(BrowserKey browserKey, BrowserScreenLink.Target target) {
         try {
-            return browser.target().of(conversations.conversationOf(browserKey).orElse(null));
+            return target.of(conversations.conversationOf(browserKey).orElse(null));
         } catch (RuntimeException ex) {
             // 대화를 몰라도 화면은 쓸 수 있다. 그때 받은 파일만 저장하지 못한다
             log.warn("browser work conversation lookup failed kind={}", ex.getClass().getSimpleName());
-            return browser.target();
+            return target;
         }
+    }
+
+
+    BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+        return acting(browserKey, browser.target());
     }
 
 
@@ -343,14 +347,9 @@ public class BrowserTabControl {
         if (latest.isEmpty() || BrowserScreenReplies.inUse(latest.get(), screen)) {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
-        PageRead read = BrowserScreenReplies.page(screen);
+        ScreenRead read = BrowserScreenReplies.read(screen);
         browsers.touch(browserKey.userId());
-        JsonNode page = screen.page();
-        // 뒤따르는 조작이 같은 문서인지 서비스에 알릴 주소와 문서가 열린 시각이다. 읽기 식이 준 값 그대로다
-        return read.status() != PageReadStatus.OK ? new ScreenRead(screen.tabId(), read, null)
-            : page == null ? new ScreenRead(screen.tabId(), read, null).with(screen.dialogs())
-                : new ScreenRead(screen.tabId(), read, null, page.path("url").asString(""), page.path("document").asString(""), page.get("login_context"), screen.dialogs(),
-                    PageReadScript.rest(page));
+        return read;
     }
 
 
@@ -358,7 +357,7 @@ public class BrowserTabControl {
      * 읽기와 사진, 조작에 붙일 판정 목록이다. 지킬 창은 이번 켜기 이후의 넘기기와 사람 기다림, 로그인이 지키는 탭이다. 지킬 창을 읽지 못하면 빈 값이고 부르는 쪽은 서비스에
      * 보내지 않는다.
      */
-    Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
+    public Optional<BrowserScreenLink.Rules> rules(BrowserKey browserKey, RunningBrowser running, BrowserTabScope scope, List<OwnedSite> ownedSites) {
         if (running.browser().screenSince() == null) {
             return Optional.empty();
         }

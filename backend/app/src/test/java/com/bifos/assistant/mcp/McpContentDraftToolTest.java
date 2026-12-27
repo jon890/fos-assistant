@@ -22,8 +22,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationCallRepository;
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
@@ -38,7 +38,7 @@ import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentD
 import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
 import com.bifos.assistant.mcp.application.McpCurrentCallerGuard;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

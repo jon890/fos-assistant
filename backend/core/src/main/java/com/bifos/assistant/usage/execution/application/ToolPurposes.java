@@ -7,7 +7,7 @@ import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
-import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionStepRepository;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;

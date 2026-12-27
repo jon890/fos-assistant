@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 열네 절("답변 형식", "정리된 결과", "도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "이 서비스의 기능", "최신 정보와 출처", "확인을 마치고 답하기", "문제를 말하면 고치기", "선택을 바꿀 사실 알리기", "일정")과 작업 지식 뒤에 붙는 브라우저 안내, 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -95,7 +95,7 @@ Java 파일 73개, 85,535자다.
 | `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
 | `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
-| `context/application/MemoryInstructions.java` | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/memory/1.md`, `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
 | `context/application/PlanPreviewInstructions.java` | 2,604 | 대화, 예약, 살펴보기 | `agent_delegate_steps`, `purchase_scope`, `purchase_sites` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/reported-problem/1.md`(옮김) | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
@@ -173,12 +173,12 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/connector/application/McpConnectorListTool.java` | 138 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/contentdraft/application/McpContentDraftTools.java` | 369 | 도구 설명과 결과 | `bindingId`, `currentRevision`, `snapshotId` | 아니오 |
 | `mcp/tool/conversation/application/McpConversationTools.java` | 771 | 도구 설명과 결과 | `conversation_read`, `conversation_search`, `searchedFrom` | 아니오 |
-| `mcp/tool/delegate/application/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
-| `mcp/tool/delegate/application/McpDelegateStatusTools.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
+| `mcp/tool/delegate/application/service/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
+| `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
 | `mcp/tool/delegate/application/McpDelegateTools.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
-| `mcp/tool/delegate/application/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
-| `mcp/tool/delegate/application/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |
-| `mcp/tool/delegate/application/WorkStates.java` | 734 | 도구 설명과 결과 | `waiting_for` | 일부 문장: 결제 |
+| `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
+| `mcp/tool/delegate/application/support/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |
+| `mcp/tool/delegate/application/support/WorkStates.java` | 734 | 도구 설명과 결과 | `waiting_for` | 일부 문장: 결제 |
 | `mcp/tool/file/application/McpFileSpacePut.java` | 479 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceRead.java` | 695 | 도구 설명과 결과 | `next_offset`, `file_space_search` | 아니오 |
 | `mcp/tool/file/application/McpFileSpaceSearch.java` | 325 | 도구 설명과 결과 | `file_space_read` | 아니오 |
@@ -461,7 +461,7 @@ accepted-names: [calendar_sync]
 - plugin 과 Control Plane 이 다른 때에 배포되므로 plugin 은 자기가 쓰는 모양 번호를 함께 묻는다. 서버에 그 번호가 없으면 위와 같이 다룬다. plugin 의 모양 번호도 아래의 확인에 넣는다.
 - plugin 이 등록하는 도구의 설명(`attachment_inspect`, `product_page_read`)은 등록할 때 한 번 정해진다. 등록한 뒤 설명을 바꿀 수 있는지는 그 PR 이 Hermes 의 계약으로 먼저 확인한다. 안 되면 plugin 을 다시 시작한 뒤부터 쓰이고, 화면이 그 지시문에 그렇게 적는다.
 
-`browser-image/service/agent-tools.ts` 의 화면 도구는 이름, 칸, 한도, 자리의 선언만 남기고 설명과 결과 글을 뺀다. 도구 목록은 지금도 Control Plane 이 준다.
+`browser/service/tools/agent-tools.ts` 의 화면 도구는 이름, 칸, 한도, 자리의 선언만 남기고 설명과 결과 글을 뺀다. 도구 목록은 지금도 Control Plane 이 준다.
 
 ## 저장할 때 확인하는 것
 
@@ -686,7 +686,7 @@ contract: 2
 | 순서 | 범위 | 앞에 둔 까닭 | 겹치는 열린 PR |
 | --- | --- | --- | --- |
 | 1 | 토대. 선언, `memory` 의 collection, 판 번호, 한 벌 읽기, 사본과 첫 채우기, 기동 확인, 변경 파일, 실행 기록의 판. 공통 지침 가운데 안전 문장이 없는 "선택을 바꿀 사실 알리기" 한 절로 끝까지 돌린다. 이 절의 저장은 지금 화면이 새 자리에 쓴다 | 뒤의 모든 PR 이 쓴다. 글 하나로 길 전체를 확인한다 | #2814 는 품질 모듈이라 겹치지 않는다 |
-| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 기억을 다루는 다섯 절("기억", "개인 지식", "딸린 기록 맞추기", "이어서 할 일", "작업 마무리")만 남기고 옮겼다. 남은 것은 그 다섯 절과 그룹별 글과 기본값 개념, `INSTRUCTION.` 줄 지우기. 저장할 때의 확인과 보호 문장 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
+| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 저장할 때의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
 | 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
@@ -738,7 +738,7 @@ PR 마다 이렇게 한다.
 
 ## 지금 구조
 
-공통 지침 절의 지금 구조다. DB 로 옮긴 절은 아래 "절 목록" 표의 상수 칸에 `InstructionCatalog` 의 선언을 적었고, 그룹마다의 글과 기본값에 관한 설명은 옮기지 않은 절의 것이다. 2026-12-04 에 설계해 구현했다. "옮기는 PR" 의 2번이 아래를 지운다. 여기서 "설계 DECISIONn" 은 "지금 구조의 결정" 의 번호다. 글의 "스펙 DECISION" 가운데 2, 4, 5, 6, 13, 14, 15, 17 은 2026-12-26 전의 답을 따른 구현이다.
+공통 지침 절의 지금 구조다. 모든 절의 글이 DB 에 있어, 그룹마다의 글과 코드의 기본값에 관한 설명("저장", "쓰기 규칙", "기본값을 따라잡은 절")은 쓰는 절이 없는 코드의 것이다. 2026-12-04 에 설계해 구현했다. "옮기는 PR" 의 2번이 아래를 지운다. 여기서 "설계 DECISIONn" 은 "지금 구조의 결정" 의 번호다. 글의 "스펙 DECISION" 가운데 2, 4, 5, 6, 13, 14, 15, 17 은 2026-12-26 전의 답을 따른 구현이다.
 
 ### 지금의 책임과 경계
 
@@ -759,9 +759,9 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 #### 절 목록
 
-순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 `##` 하위 제목은 그 절에 남는다. 가짜 Hermes 는 그 절을 다음 알려진 절 앞에서 벗긴다. 경계는 제목 다음이 빈 줄인 절만 해당한다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다. 알려진 제목이 더 없으면 그룹이 함께 아는 것, 질문과 관련된 기억, 다른 기억 구역과 제목 없는 뒤 글 앞에서 멈춘다. 제목이 여럿인 `MemoryInstructions` 는 제목마다 상수로 나눈다(스펙 DECISION16). 기본값에 제목이 늘면 같은 방식으로 절을 더한다.
+순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 제목은 선언이, 본문은 DB 가 갖고 `# 제목\n\n본문` 으로 넣는다. 본문 안의 빈 줄과 `##` 하위 제목은 그 절에 남는다. 가짜 Hermes 는 그 절을 다음 알려진 절 앞에서 벗긴다. 경계는 제목 다음이 빈 줄인 절만 해당한다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다. 알려진 제목이 더 없으면 그룹이 함께 아는 것, 질문과 관련된 기억, 다른 기억 구역과 제목 없는 뒤 글 앞에서 멈춘다. 제목이 늘면 선언과 절을 하나씩 더한다(스펙 DECISION16).
 
-| 열쇠 | 제목 | 기본값 상수 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
+| 열쇠 | 제목 | 선언과 글 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
 | --- | --- | --- | --- | --- | --- |
 | `ANSWER_FORMAT` | 답변 형식 | `InstructionCatalog.ANSWER_FORMAT`, 글은 DB | 모두 | | `answer-quality` |
 | `RESULT_BLOCK` | 정리된 결과 | `InstructionCatalog.RESULT_BLOCK`, 글은 DB | 모두 | 있음 | `warm-companion` |
@@ -775,17 +775,17 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `VERIFY` | 확인을 마치고 답하기 | `InstructionCatalog.VERIFY`, 글은 DB | `CONVERSATION` | | `answer-hard` |
 | `REPORTED_PROBLEM` | 문제를 말하면 고치기 | `InstructionCatalog.REPORTED_PROBLEM`, 글은 DB | `CONVERSATION` | | |
 | `CONNECTED_FACTS` | 선택을 바꿀 사실 알리기 | `InstructionCatalog.CONNECTED_FACTS`, 글은 DB | `CONVERSATION` | | `connected-facts` |
-| `MEMORY` | 기억 | `MemoryInstructions.SECTION` | `CONVERSATION`, `SCHEDULED` | | |
-| `PERSONAL_KNOWLEDGE` | 개인 지식 | `MemoryInstructions.PERSONAL_KNOWLEDGE` | `CONVERSATION`, `SCHEDULED` | | |
+| `MEMORY` | 기억 | `InstructionCatalog.MEMORY`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
+| `PERSONAL_KNOWLEDGE` | 개인 지식 | `InstructionCatalog.PERSONAL_KNOWLEDGE`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
 | `CALENDAR` | 일정 | `InstructionCatalog.CALENDAR`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
-| `LINKED_RECORDS` | 딸린 기록 맞추기 | `MemoryInstructions.LINKED_RECORDS` | `CONVERSATION`. 이어서 할 일과 같은 판정을 쓴다 | | `linked-change` |
-| `NEXT_STEP_HABIT` | 이어서 할 일 | `MemoryInstructions.NEXT_STEP_HABIT` | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
-| `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
+| `LINKED_RECORDS` | 딸린 기록 맞추기 | `InstructionCatalog.LINKED_RECORDS`, 글은 DB | `CONVERSATION`. 이어서 할 일과 같은 판정을 쓴다 | | `linked-change` |
+| `NEXT_STEP_HABIT` | 이어서 할 일 | `InstructionCatalog.NEXT_STEP_HABIT`, 글은 DB | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
+| `WORK_WRAPUP` | 작업 마무리 | `InstructionCatalog.WORK_WRAPUP`, 글은 DB | `CONVERSATION`, `SCHEDULED` | | |
 | `TASK_KNOWLEDGE` | 작업 지식 | `InstructionCatalog.TASK_KNOWLEDGE`, 글은 DB | 모두 | | `task-knowledge`, `browser-playbook` |
 
 경고 글은 스펙 "범위" 표의 "고칠 때 보이는 경고" 를 그대로 쓰고, 절 목록이 갖는다. "넣는 실행" 의 "모두" 는 `InstructionScope` 셋 모두다.
 "딸린 기록 맞추기" 와 "이어서 할 일" 절은 범위만으로 정하지 않는다. 대화 답을 여는 쪽이 사람이 시작한 일인지 판정해 넣거나 빼고, 맡긴 하위 실행에는 넣지 않는다. 관리자 미리보기는 대화 실행에서 두 절을 보인다. 판정은 [이어서 할 일 설계](../../proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기" 가 갖는다.
-옮기지 않은 절의 상수는 지금 파일에 그대로 둔다. `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다.
+가짜 Hermes 가 아는 절 제목과 순서가 이 선언과 같은지는 `test/e2e/unit/fake-hermes-controls.test.ts` 가 본다.
 
 #### 조립
 

@@ -8,7 +8,6 @@ import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.application.McpApprovalResumeTool;
-import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,7 +25,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftBindingAccess;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftBindingChoiceException;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftSaveRequests;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.contentdraft.application.dto.CanonicalDraft;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSaveRequestView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotView;
@@ -93,7 +92,7 @@ class McpContentDraftSnapshotsTest {
         var save = new McpContentDraftSaveTool(saves, draftCalls);
         controller = new McpController(tools, mock(WorkMembership.class),
             callers,
-            mock(McpApprovalResumeTool.class), mock(McpTaskCalls.class),
+            mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class),
             mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(preview, save), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         var origin = mock(AgentExecution.class);

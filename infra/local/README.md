@@ -250,7 +250,7 @@ colima ssh -- sudo fstrim -av   # VM 안에서 비운 자리를 맥의 디스크
 상태 검사는 한 번마다 컨테이너 안에 새 프로세스를 띄워, 떠 있기만 한 슬롯도 CPU 를 쓴다. 그래서 `compose.yml` 은 켜질 때(`start_period` 동안 healthy 가 되기 전)만 `start_interval` 로 자주 검사하고, healthy 가 된 뒤에는 60초마다 검사한다.
 `retries` 는 60초 주기를 기준으로 정한 값이다. 주기를 바꾸면 함께 바꾼다.
 `start_interval` 은 Docker Engine 25 이상에서 된다.
-브라우저 컨테이너의 검사 주기는 운영과 함께 쓰는 `browser-image/Dockerfile` 이 갖는다.
+브라우저 컨테이너의 검사 주기는 운영과 함께 쓰는 `browser/Dockerfile` 이 갖는다.
 
 ### 로그인된 화면 열기
 

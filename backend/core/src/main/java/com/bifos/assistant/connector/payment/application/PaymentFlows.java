@@ -51,12 +51,13 @@ import com.bifos.assistant.connector.payment.domain.PaymentSheet;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.chat.nextturn.application.dto.SubtaskDelegationSettled;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.deploy.application.dto.Admission;
@@ -68,7 +69,7 @@ import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -118,6 +119,8 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String ORDER_UNKNOWN = "결제가 됐는지 확인하지 못했어요. 주문 내역을 확인해 주세요.";
     /** 맡긴 구매의 주문서를 다시 여는 중에 서버가 닫았다. 서버가 그 일을 자동으로 다시 하므로 결제됐는지 모른다고 하지 않는다. */
     static final String REOPEN_FAILED = "주문서를 다시 열지 못했어요. 주문 내역에는 이 주문이 없었어요.";
+    /** 결제되지 않은 것을 확인하고 다시 결제하려다 닫았다. 사람이 다시 사지 않겠다고 했거나 기한까지 답하지 않은 때도 든다. */
+    static final String NOT_PAID_AGAIN = "다시 결제하지 않고 끝냈어요. 주문 내역에는 이 주문이 없었어요.";
     static final String CHECK_ORDERS_FIRST = "결제 화면이 만료됐어요. 주문 내역을 먼저 확인해 주세요.";
     static final String EXPIRED_AGAIN = "결제 화면이 다시 만료됐어요.";
     static final String REPORT_IGNORED = "이 보고를 기다리는 결제 확인이 없어 받지 않았다. 다시 보고하지 않는다. 앞서 받은 확인 결과를 바꾸지 않는다.";
@@ -133,10 +136,17 @@ public class PaymentFlows implements PaymentFlowHooks {
         + PaymentContinuations.UNKNOWN_RULE;
     static final String REPORT_OVER_APPROVED = "같은 주문으로 보이는 줄이 있지만 취소나 대기처럼 주문이 성립한 상태가 아니거나, 그 금액이 사람이 승인한 금액을 넘거나 확인되지 않거나, "
         + "시간대 표시가 없는 주문 시각이 결제를 보낸 때와 맞지 않아 완료로 닫지 않았다. 사용자에게 주문 상태와 시각, 실제 결제 금액을 확인해 달라고 알린다.";
+    static final String REPORT_TWIN = "같은 때에 상품과 금액이 같은 주문이 둘 이상 보여 어느 것이 이번 주문인지 정하지 못했다. 두 번 결제됐을 수 있다. 한 건으로 확인됐다고 전하지 않고, "
+        + "사용자에게 두 주문이 모두 직접 한 것인지, 중복 결제가 아닌지 내역에서 확인해 달라고 알린다.";
     static final String REPORT_ASK_TIME = "날짜만 있는 주문이 있어 이번 결제인지 정하지 못했다. 아직 닫지 않았다. 화면에 주문이나 결제 시각이 보이면 그 줄의 orderedAt 에 넣어 같은 lookupId 로 "
         + "모든 줄을 한 번 더 보고한다. 목록에 날짜만 보이면 그 주문의 상세에서 시각을 찾아본다. 그래도 보이지 않으면 시각을 지어내지 말고 orderedOn 만 넣어 그대로 다시 보고한다. 결제 단추와 주문 단추는 누르지 않는다.";
     static final String REPORT_NOT_RULED_OUT = "처음 보고에 이번 결제일 수 있는 주문이 있어 결제가 없다고 정하지 않았다. 결제되지 않았다고 전하지 않는다.";
-    static final String REPORT_MAYBE_PAID = "결제를 보내기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어 이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
+    static final String REPORT_MAYBE_PAID = "결제를 보내기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄, 또는 금액이 달라도 시간대 표시가 없어 앞선 주문이라고 정할 수 없는 같은 상품의 줄이 있어 "
+        + "이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
+    /** 이 실행이 끝나면 서버가 같은 승인으로 이어 간다. 알리지 않으면 비서가 일이 멈춘 줄 알고, 답을 받지 않을 질문을 보고에 적는다. */
+    static final String REPORT_PAYING_AGAIN = "인증이 만료됐고 두 내역에 주문이 없어 결제되지 않은 것을 확인했다. 이 실행이 끝나면 서버가 같은 승인으로 이어서 다시 결제하게 한다. "
+        + "그때 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조하며, 금액이 오르면 사용자에게 다시 확인받는다. agent_report 와 마지막 글에는 결제되지 않은 것을 확인했고 같은 승인으로 이어서 다시 결제한다고 적는다. "
+        + "답을 기다리지 않으면서 다시 결제할지 묻거나 말해 달라고 적지 않는다. 사용자가 다시 결제하기 전에 먼저 물어 달라고 했으면 글로만 묻지 않고 ask_user 로 묻고 답을 기다린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. "
         + "결제가 안 됐으면 %s구매를 새로 요청하면 된다고 함께 알린다. 넘긴 화면은 그대로 둔다.";
@@ -187,6 +197,7 @@ public class PaymentFlows implements PaymentFlowHooks {
     private final DeployIntake intake;
     private final PaymentFollowUps followUps;
     private final DelegatedSubtaskRepository subtasks;
+    private final DelegatedAsks asks;
     private final SubtaskScheduler scheduler;
     private final UserExecutionLimiter limiter;
     private final SubtaskTexts subtaskTexts;
@@ -1087,9 +1098,10 @@ public class PaymentFlows implements PaymentFlowHooks {
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
                 verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
-            boolean limited = verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
+            boolean twin = PaymentOrderMatch.twin(locked.flow(), target.approvals(), target.report(), verdict.result(), verdict.matchedLine(), verdict.matchedOrder());
+            boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             PaymentFlow.Lookup lookup = lookupId == null ? null : locked.flow().lookup();
-            if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && result == PaymentOrderMatch.Result.AMBIGUOUS
+            if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && !twin && result == PaymentOrderMatch.Result.AMBIGUOUS
                 && report.dateOnlySince(LocalDate.ofInstant(locked.flow().orderSince(), serviceTime.zone()))) {
                 // 같은 번호로 계속 기다린다. 되묻기는 이 시도에서 한 번뿐이다
                 seal(locked.first(), locked.flow().askedTime(), now);
@@ -1106,6 +1118,9 @@ public class PaymentFlows implements PaymentFlowHooks {
             var line = verdict.line(target.report());
             String text = lookupId == null ? searchAgain(locked, result, line, now)
                 : lookedUp(locked, result, line, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
+            if (twin) {
+                return text + "\n" + REPORT_TWIN;
+            }
             if (limited) {
                 return text + "\n" + REPORT_OVER_APPROVED;
             }
@@ -1204,7 +1219,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
-        return retry ? "인증이 만료됐고 두 내역에 주문이 없다. 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다."
+        return retry ? REPORT_PAYING_AGAIN
             : PaymentContinuations.instruction(next, serviceTime.zone());
     }
 
@@ -1233,15 +1248,24 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** 다시 준비한 주문서의 오른 금액을 사람이 확인하는 중인가. 그만둔 하위 작업의 카드는 받아도 이어 갈 실행이 없어 세지 않는다. */
-    boolean awaitingPrice(PaymentRoot locked, Instant now) {
-        return reopenedChoice(locked).filter(choice -> choice.awaitingPrice(now)).isPresent();
+    /**
+     * 다시 결제하기 전에 사람을 기다리는 중인가. 오른 금액을 확인하거나, 이 결제의 하위 작업이 올린 질문에 답하는 동안이고 앞선 승인의 기한까지다. 그만둔 하위 작업은 답을
+     * 받아도 이어 갈 실행이 없어 세지 않는다.
+     */
+    boolean awaitingPerson(PaymentRoot locked, Instant now) {
+        return reopenedChoice(locked).filter(choice -> choice.awaitingPrice(now) || now.isBefore(choice.expiresAt()) && asks.asking(List.of(subtask(locked)))).isPresent();
     }
 
 
-    /** 다시 준비한 주문서를 비서가 이어 가기 시작한 때다. 사람이 오른 금액을 받았으면 받은 때다. 확인 중이거나 거절했으면 빈 값이다. */
+    /** 다시 준비한 주문서를 비서가 이어 가기 시작한 때다. 사람이 오른 금액을 받았거나 질문에 답했으면 그때다. 앞선 승인의 기한이 지났으면 빈 값이다. */
     Optional<Instant> reopenedAt(PaymentRoot locked, Instant now) {
-        return reopenedChoice(locked).filter(choice -> now.isBefore(choice.expiresAt())).map(LastChoice::resumeAt);
+        return reopenedChoice(locked).filter(choice -> now.isBefore(choice.expiresAt()))
+            .flatMap(choice -> Stream.concat(Stream.ofNullable(choice.resumeAt()), asks.answeredAt(subtask(locked)).stream()).max(Comparator.naturalOrder()));
+    }
+
+
+    private DelegatedSubtask subtask(PaymentRoot locked) {
+        return subtasks.findById(locked.flow().scope().subtaskId()).orElseThrow();
     }
 
 
@@ -1920,6 +1944,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         Long rootId = locked.first().id();
         Long userId = locked.first().userId();
         Long conversationId = locked.first().conversationId();
+        boolean notPaidAgain = !done && surelyNotPaid(locked);
         revokeRetry(locked);
         if (flow.kind() != PaymentKind.AUTH) {
             openHandoffs(rootId).forEach(row -> handoffs.close(row, false, done ? HandoffOutcome.DONE : HandoffOutcome.UNAVAILABLE));
@@ -1937,9 +1962,23 @@ public class PaymentFlows implements PaymentFlowHooks {
             actions.findByIdForUpdate(flow.attemptActionId()).ifPresent(approval -> payments.settleAuthentication(approval, done, now));
         } else if (conversationId != null) {
             notices.post(conversationId, phase == PaymentPhase.PAYMENT_CONFIRMED ? PAYMENT_CONFIRMED_NOTICE
-                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + (reopenFailed(rootId, closed) ? REOPEN_FAILED : ORDER_UNKNOWN));
+                : done ? "결제 완료를 확인했어요." : flow.productName().map(name -> "「" + name + "」 ").orElse("") + (reopenFailed(rootId, closed) ? REOPEN_FAILED
+                    : notPaidAgain ? NOT_PAID_AGAIN : ORDER_UNKNOWN));
         }
         log.info("결제 묶음 닫음 userId={} rootId={} done={}", userId, rootId, done);
+    }
+
+
+    /**
+     * 다시 결제하려던 마지막 선택이 결제되지 않은 것이 분명한가. 내역에 이 주문이 없음을 확인하기 시작한 뒤로 사람이 받은 화면이 하나도 없을 때만 그렇다. 사람은 어느 화면에서든
+     * 주문했을 수 있다.
+     */
+    private boolean surelyNotPaid(PaymentRoot locked) {
+        var flow = locked.flow();
+        Long userId = locked.first().userId();
+        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REOPENING && !flow.resumed()
+            && choices.choice(userId, flow.choice().current().offerId()).map(LastChoice::orderCheck).filter(LastChoice.OrderCheck::absent)
+                .filter(check -> !actions.mayHaveHandedSince(userId, locked.first().id(), check.startedAt())).isPresent();
     }
 
 

@@ -2,7 +2,6 @@ package com.bifos.assistant.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -12,8 +11,13 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.mcp.application.dto.TaskToolInput;
-import com.bifos.assistant.mcp.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskListReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolItem;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -29,6 +33,7 @@ import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
+import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
@@ -36,7 +41,6 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -111,17 +115,17 @@ class TaskAgentRequestsTest {
 
         TaskToolResult result = requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null), false);
 
-        assertThat(result.error()).isFalse();
-        assertThat(result.body()).containsEntry("status", "created");
-        Map<?, ?> summary = (Map<?, ?>)result.body().get("task");
+        assertThat(result).isNotInstanceOf(TaskToolFailure.class);
+        assertThat(result.status()).isEqualTo(TaskToolStatus.CREATED);
+        TaskToolItem summary = ((TaskChangeReply)result).task();
         Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
         assertThat(task.agentId()).isEqualTo(agent.id());
         assertThat(task.modelTier()).isNull();
         assertThat(task.conversationMode()).isEqualTo(ConversationMode.NEW_PER_RUN);
         assertThat(task.conversationId()).isNull();
         assertThat(task.notifyPolicy()).isEqualTo(NotifyPolicy.ALWAYS);
-        assertThat(summary.get("link")).isEqualTo("/tasks/" + task.publicId());
-        assertThat(summary.get("next_run")).isEqualTo("2026-11-21 07:00 (Asia/Seoul)");
+        assertThat(summary.link()).isEqualTo("/tasks/" + task.publicId());
+        assertThat(summary.nextRun()).isEqualTo("2026-11-21 07:00 (Asia/Seoul)");
     }
 
 
@@ -134,7 +138,7 @@ class TaskAgentRequestsTest {
 
         TaskToolResult result = requests.create(owner, origin.id(), new TaskToolInput("내일 알려줘", "확인한다", null, "2026-11-21T09:00", null, null), false);
 
-        assertThat(result.error()).isFalse();
+        assertThat(result).isNotInstanceOf(TaskToolFailure.class);
         Task task = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst();
         assertThat(task.fireAt()).isEqualTo(Instant.parse("2026-11-21T00:00:00Z"));
     }
@@ -152,7 +156,7 @@ class TaskAgentRequestsTest {
 
         TaskToolResult result = requests.create(owner, child.id(), input("주간 정리", "0 9 * * 1", null), false);
 
-        assertThat(result.error()).isFalse();
+        assertThat(result).isNotInstanceOf(TaskToolFailure.class);
         Task task = only(owner);
         // 작업은 늘 기본 비서로 돈다(스펙 assistant-hub REQ7). 처음 만든 에이전트가 이 사용자의 기본 비서다.
         assertThat(task.agentId()).isEqualTo(parentAgent.id());
@@ -172,10 +176,10 @@ class TaskAgentRequestsTest {
         TaskToolResult invalid = requests.create(owner, origin.id(), input("틀린 시각", "*/5 * * * *", null), false);
         TaskToolResult past = requests.create(owner, origin.id(), new TaskToolInput("지난 시각", "확인한다", null, "2026-11-19T07:00", null, null), false);
 
-        assertThat(frequent.error()).isTrue();
-        assertThat(frequent.body()).containsEntry("status", "daily_limit");
-        assertThat(invalid.body()).containsEntry("status", "invalid_schedule");
-        assertThat(past.body()).containsEntry("status", "invalid_schedule");
+        assertThat(frequent).isInstanceOf(TaskToolFailure.class);
+        assertThat(frequent.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
+        assertThat(invalid.status()).isEqualTo(TaskToolStatus.INVALID_SCHEDULE);
+        assertThat(past.status()).isEqualTo(TaskToolStatus.INVALID_SCHEDULE);
         assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)).isZero();
     }
 
@@ -193,7 +197,7 @@ class TaskAgentRequestsTest {
 
         TaskToolResult result = requests.update(owner, null, "아침 날씨", new TaskToolInput(null, null, "30 6 * * *", null, "never", null), false, false);
 
-        assertThat(result.error()).isFalse();
+        assertThat(result).isNotInstanceOf(TaskToolFailure.class);
         Task updated = only(owner);
         assertThat(updated.cronExpr()).isEqualTo("30 6 * * *");
         assertThat(updated.notifyPolicy()).isEqualTo(NotifyPolicy.NEVER);
@@ -216,17 +220,17 @@ class TaskAgentRequestsTest {
 
         TaskToolResult ambiguous = requests.setPaused(owner, "뉴스", true, false);
 
-        assertThat(ambiguous.error()).isTrue();
-        assertThat(ambiguous.body()).containsEntry("status", "ambiguous");
-        assertThat((List<?>)ambiguous.body().get("candidates")).hasSize(2);
+        assertThat(ambiguous).isInstanceOf(TaskToolFailure.class);
+        assertThat(ambiguous.status()).isEqualTo(TaskToolStatus.AMBIGUOUS);
+        assertThat(((TaskToolFailure)ambiguous).candidates()).hasSize(2);
         assertThat(tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED))
             .allSatisfy(task -> assertThat(task.state()).isEqualTo(TaskState.ACTIVE));
 
         UUID first = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)
             .getFirst().publicId();
-        assertThat(requests.setPaused(owner, first.toString(), true, false).body()).containsEntry("status", "paused");
+        assertThat(requests.setPaused(owner, first.toString(), true, false).status()).isEqualTo(TaskToolStatus.PAUSED);
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.PAUSED);
-        assertThat(requests.setPaused(owner, first.toString(), false, false).body()).containsEntry("status", "active");
+        assertThat(requests.setPaused(owner, first.toString(), false, false).status()).isEqualTo(TaskToolStatus.ACTIVE);
         assertThat(stateOf(owner, first)).isEqualTo(TaskState.ACTIVE);
     }
 
@@ -248,9 +252,9 @@ class TaskAgentRequestsTest {
         TaskToolResult paused = requests.setPaused(owner, othersTask.toString(), true, false);
         TaskToolResult listed = requests.list(owner);
 
-        assertThat(paused.body()).containsEntry("status", "not_found");
+        assertThat(paused.status()).isEqualTo(TaskToolStatus.NOT_FOUND);
         assertThat(only(other).state()).isEqualTo(TaskState.ACTIVE);
-        assertThat((List<?>)listed.body().get("tasks")).isEmpty();
+        assertThat(((TaskListReply)listed).tasks()).isEmpty();
     }
 
 
@@ -265,12 +269,12 @@ class TaskAgentRequestsTest {
 
         TaskToolResult deleted = requests.delete(owner, "아침 날씨");
 
-        assertThat(deleted.error()).isFalse();
-        assertThat(deleted.body()).containsEntry("status", "deleted");
-        assertThat(String.valueOf(deleted.body().get("task"))).contains("아침 날씨");
+        assertThat(deleted).isNotInstanceOf(TaskToolFailure.class);
+        assertThat(deleted.status()).isEqualTo(TaskToolStatus.DELETED);
+        assertThat(((TaskChangeReply)deleted).task().title()).contains("아침 날씨");
         assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)).isZero();
         assertThat(actions.findAll()).as("승인 카드를 만들지 않는다").isEmpty();
-        assertThat(requests.delete(owner, "아침 날씨").body()).containsEntry("status", "not_found");
+        assertThat(requests.delete(owner, "아침 날씨").status()).isEqualTo(TaskToolStatus.NOT_FOUND);
     }
 
 
@@ -288,8 +292,8 @@ class TaskAgentRequestsTest {
         UUID first = tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(owner.id(), TaskKind.TURN, TaskState.ARCHIVED).getFirst().publicId();
         TaskToolResult foreign = requests.delete(other, first.toString());
 
-        assertThat(ambiguous.body()).containsEntry("status", "ambiguous");
-        assertThat(foreign.body()).containsEntry("status", "not_found");
+        assertThat(ambiguous.status()).isEqualTo(TaskToolStatus.AMBIGUOUS);
+        assertThat(foreign.status()).isEqualTo(TaskToolStatus.NOT_FOUND);
         assertThat(tasks.countByOwnerUserIdAndKindAndStateNot(owner.id(), TaskKind.TURN, TaskState.ARCHIVED)).isEqualTo(2);
     }
 
@@ -307,10 +311,10 @@ class TaskAgentRequestsTest {
         TaskToolResult first = requests.create(owner, origin.id(), input("아침 날씨", "0 7 * * *", null), false);
         TaskToolResult again = requests.create(owner, origin.id(), input(" 아침 날씨 ", "0 7 * * *", null), false);
 
-        assertThat(weekdays.body()).containsEntry("status", "daily_limit");
-        assertThat(first.body()).containsEntry("status", "created");
-        assertThat(again.error()).isFalse();
-        assertThat(again.body()).containsEntry("status", "exists");
+        assertThat(weekdays.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
+        assertThat(first.status()).isEqualTo(TaskToolStatus.CREATED);
+        assertThat(again).isNotInstanceOf(TaskToolFailure.class);
+        assertThat(again.status()).isEqualTo(TaskToolStatus.EXISTS);
         assertThat(only(owner).title()).isEqualTo("아침 날씨");
     }
 
@@ -327,11 +331,13 @@ class TaskAgentRequestsTest {
         TaskToolResult same = requests.create(owner, origin.id(), withStartText("처음 글"), false);
         TaskToolResult none = requests.create(owner, origin.id(), withStartText(null), false);
 
-        assertThat(other.error()).isFalse();
-        assertThat(other.body()).containsEntry("status", "exists");
-        assertThat(other.body().get("message")).asString().contains("start_text 는 저장하지 않았다", "task_update");
-        assertThat(same.body()).containsEntry("status", "exists").doesNotContainKey("message");
-        assertThat(none.body()).containsEntry("status", "exists").doesNotContainKey("message");
+        assertThat(other).isNotInstanceOf(TaskToolFailure.class);
+        assertThat(other.status()).isEqualTo(TaskToolStatus.EXISTS);
+        assertThat(((TaskChangeReply)other).message()).asString().contains("start_text 는 저장하지 않았다", "task_update");
+        assertThat(same.status()).isEqualTo(TaskToolStatus.EXISTS);
+        assertThat(((TaskChangeReply)same).message()).isNull();
+        assertThat(none.status()).isEqualTo(TaskToolStatus.EXISTS);
+        assertThat(((TaskChangeReply)none).message()).isNull();
         assertThat(only(owner).startText()).isEqualTo("처음 글");
     }
 

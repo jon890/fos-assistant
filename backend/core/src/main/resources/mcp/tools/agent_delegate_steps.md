@@ -12,6 +12,8 @@ after 가 없는 단계는 함께 돈다.
 진행 중인 일에 단계를 더하거나 고칠 때는 agent_status 를 인자 없이 불러 work_id 와 subtask_id 를 얻고 work_id 를 준다.
 사용자가 한 단계를 다른 조건으로 다시 해 달라고 하면 그 단계의 replaces 에 subtask_id 를 넣고 새 task 로 부른다.
 끝난 단계도 같은 자리에서 다시 하고, 그 뒤에 이어지던 단계도 새 결과로 다시 한다.
+구매를 맡긴 단계는 replaces 로 다시 하지 않는다. agent_stop 의 subtask_id 로 멈추고, 결과가 STOPPED 나 ALREADY_ENDED 일 때만 work_id 없이 purchase_scope 를 적어 새 구매로 맡긴다.
+열린 일에 구매 단계를 더하지 않고 새 일로 맡긴다.
 이미 끝난 일은 work_id 없이 새 일로 맡긴다.
 after 에는 같은 일의 subtask_id 도 넣을 수 있다.
 실행하지 못한 승인이 있는 하위 작업을 다시 해 달라고 하면, 그 일이 아직 열려 있을 때만 replaces 로 다시 한다.

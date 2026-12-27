@@ -24,7 +24,9 @@ export async function largeTextProblems(
   scope = "body",
 ): Promise<string[]> {
   const viewport = page.viewportSize()!;
-  await page.setViewportSize({ width: 360, height: 800 });
+  // 폭을 바꾸면 화면을 다시 그리느라 느리다. 부르는 쪽이 이미 맞춘 폭이면 그대로 잰다.
+  const resized = viewport.width !== 360 || viewport.height !== 800;
+  if (resized) await page.setViewportSize({ width: 360, height: 800 });
   const html = page.locator("html");
   const pack = await html.getAttribute("data-theme-pack");
   await html.evaluate(LARGE_TEXT_WAYS[way]);
@@ -34,6 +36,6 @@ export async function largeTextProblems(
     element.style.fontSize = "";
     element.dataset.themePack = pack!;
   }, pack);
-  await page.setViewportSize(viewport);
+  if (resized) await page.setViewportSize(viewport);
   return [...(overflow > 0 ? [`가로로 ${overflow}px 넘친다`] : []), ...clipped];
 }

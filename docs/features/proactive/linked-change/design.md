@@ -220,7 +220,7 @@ flowchart LR
 
 ### 새 절
 
-글의 원본은 `MemoryInstructions.LINKED_RECORDS` 다. 목적, 묶음을 남기고 다시 찾는 법, 제안하는 때, 지킬 경계만 적는다.
+글의 원본은 DB 의 `linked-records` 지시문(`InstructionCatalog.LINKED_RECORDS`)이다. 목적, 묶음을 남기고 다시 찾는 법, 제안하는 때, 지킬 경계만 적는다.
 
 줄이기 전의 긴 글로는 실제 모델로 두 번 모두 통과했다. 줄인 글은 2026-12-26 에 `claude-sonnet-5-6` 으로 문항마다 3번씩 쟀다. 처음에는 셋이 틀렸다. 환불액을 모르거나 예매 내역이 사용자의 말과 다른데도 취소를 가정한 선택지를 냈고, 앞 기록이 없는 다시 예매에서 묻지 않고 넣을 지출을 다시 물었다.
 
@@ -260,7 +260,7 @@ flowchart LR
 | --- | --- | --- |
 | PR1 | `MemoryTopics`, `MemoryAccess`, `MemoryTopicSimilarity`, `MemoryMerges`, `KnowledgeDocuments`, `MemoryLinks`, `MemoryMaintenanceJob`, `UserProfileSeeding`, `ContextAssembler`, `ToolPolicyDecision`, `ConnectorPolicyService`, 하루 정리 지시 | `ToolPolicyDecisionTest`, `ConnectorPolicyEndpointTest`, `MemoryAccessTest`, `McpMemorySimilarTest`, `KnowledgeDocumentsTest`, `MemoryMaintenanceTest`, `McpMemoryOrganizeWriteTest` 에 묶음의 칸을 더하고, 사람이 없는 실행은 `McpNextStepHabitAccessTest` 와 같은 꼴의 새 파일로 본다 |
 | PR2 | `McpController` 의 거절 자리와 `memory.application` 의 묶음 조회 | 네 조건을 하나씩 어긴 호출이 모두 지금 거절을 받는다. 결과 답이 다시 맡긴 하위 실행도 거절된다 |
-| PR3 | `InstructionSectionKey`, `InstructionSections`, `SharedInstructions`, `MemoryInstructions`, `TurnIntent`, `ChildExecutionRunner`, 새 품질 묶음 `linked-change.json` | `SharedInstructionsComposeTest`, `ChildAskInstructionTest`, `EvalBundlesTest`, 가짜 Hermes 의 지침 제목 목록(`fake-hermes-controls.test.ts`) |
+| PR3 | `InstructionSectionKey`, `InstructionSections`, `SharedInstructions`, `linked-records` 지시문, `TurnIntent`, `ChildExecutionRunner`, 새 품질 묶음 `linked-change.json` | `SharedInstructionsComposeTest`, `ChildAskInstructionTest`, `EvalBundlesTest`, 가짜 Hermes 의 지침 제목 목록(`fake-hermes-controls.test.ts`) |
 | PR4 | 새 절에서 틀린 문장과 품질 문항. 코드가 바뀌지 않을 수도 있다 | 바뀐 문항의 형식 검사 |
 
 - PR1 만 배포하면 묶음이 아직 없어 사용자가 보는 것이 그대로다. 하루 정리의 지시가 늘고, 하루 정리에서 플러그인의 쓰기가 거절된다.

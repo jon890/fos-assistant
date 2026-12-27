@@ -94,7 +94,7 @@ API 와 도구의 입력은 바뀌지 않는다.
 
 | 자리 | 지금 | 바꿀 것 |
 | --- | --- | --- |
-| `browser-image/service/agent-tools.ts:68` 의 `PERSON_ACTION` | "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다" 다음에, 확인이 필요하면 대화로 묻는다고 한다 | 작업 지식이나 스킬이 확인을 정한 쓰기는 그 확인을 먼저 받는다고 한 문장으로 잇는다. 사이트 이름은 적지 않는다. 생성물 `backend/core/src/main/resources/mcp/browser-tools.json` 도 다시 만든다 |
+| `browser/service/tools/agent-tools.ts:68` 의 `PERSON_ACTION` | "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다" 다음에, 확인이 필요하면 대화로 묻는다고 한다 | 작업 지식이나 스킬이 확인을 정한 쓰기는 그 확인을 먼저 받는다고 한 문장으로 잇는다. 사이트 이름은 적지 않는다. 생성물 `backend/core/src/main/resources/mcp/browser-tools.json` 도 다시 만든다 |
 | `playbook/naver-com/PLAYBOOK.md:13` 의 `{#save-draft}` | 발행 단추를 누르지 않는다 | 임시저장만 부탁받은 때의 절로 좁히고 `{#publish}` 를 더한다 |
 | `playbook/naver-com/references/handoff.md:3` | 브라우저를 돌려받고, 발행은 사용자가 직접 한다 | 카드의 "다 했어요" 뒤 이어 가게 하고 발행 문장을 지운다 |
 | `playbook/naver-com/references/flow.md`, `blocks.md` | 임시저장 결과만 다룬다 | 발행 설정과 발행 뒤 확인을 더한다 |

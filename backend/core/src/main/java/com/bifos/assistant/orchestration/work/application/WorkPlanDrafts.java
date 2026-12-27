@@ -19,7 +19,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkStepOrder;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
@@ -170,6 +170,9 @@ public class WorkPlanDrafts {
             if (closed.isPresent()) {
                 return WorkCreated.refused(Refusal.PLAN_CLOSED, closed.get());
             }
+            if (!keepsPurchases(rows, news)) {
+                return WorkCreated.refused(Refusal.PURCHASE_NOT_REPLACEABLE, "이 계획을 고쳐서는 구매를 새로 맡길 수 없다. 이번에는 아무것도 바꾸지 않았다");
+            }
             boolean keepOriginal = plans.read(rows.getFirst()).map(WorkPlan::withUserMessage).orElse(false);
             WorkPlan updated = keepOriginal ? plan.withOriginalMessage() : plan;
             Optional<WorkCreated> refusal = originalProblem(user, origin.conversationId(), rows.getFirst().originExecutionId(), news, updated);
@@ -211,6 +214,22 @@ public class WorkPlanDrafts {
             subtasks.flush();
             return WorkCreated.saved(workId, ids);
         });
+    }
+
+
+    /** 고친 계획의 단계가 적은 구매 범위를 순번이 같은 줄이 모두 이어받는가. 구매는 새 계획에만 등록한다. */
+    private static boolean keepsPurchases(List<DelegatedSubtask> rows, List<NewSubtask> news) {
+        for (int seq = 0; seq < news.size(); seq++) {
+            NewSubtask step = news.get(seq);
+            if (step.purchaseScope() == null) {
+                continue;
+            }
+            if (seq >= rows.size() || !Objects.equals(rows.get(seq).agentId(), step.agentId()) || rows.get(seq).purchaseScope() == null
+                || rows.get(seq).purchaseScope().narrow(step.purchaseScope()) != step.purchaseScope()) {
+                return false;
+            }
+        }
+        return true;
     }
 
 

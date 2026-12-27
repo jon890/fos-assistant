@@ -1399,7 +1399,7 @@ paths:
       tags:
       - chat
       operationId: closeAccountCard
-      description: 하지 않고 닫는다. 오류는 confirm 과 같다
+      description: 하지 않고 닫는다. ASK_SAVE 면 같은 뒤 네 자리의 번호를 다시 묻지 않는다. 오류는 confirm 과 같다
       parameters:
       - name: conversationId
         in: path
@@ -1432,7 +1432,7 @@ paths:
       tags:
       - chat
       operationId: revealAccountCard
-      description: 답을 기다리는 CHANGE_NUMBER 카드의 새 번호 전체를 준다. 풀기 전에 작업 기록 한 줄을 남긴다. 다른 카드와 답한 카드는 CONNECTOR_ACTION_NOT_PENDING 이다
+      description: 답을 기다리는 CHANGE_NUMBER 나 ASK_SAVE 카드의 새 번호 전체를 준다. 풀기 전에 작업 기록 한 줄을 남긴다. 다른 카드와 답한 카드는 CONNECTOR_ACTION_NOT_PENDING 이다
       parameters:
       - name: conversationId
         in: path
@@ -5745,10 +5745,11 @@ components:
           description: 다음 페이지가 없으면 null 이다
     AccountCardKind:
       type: string
-      description: 번호 넣기, 번호 바꾸기, 지우기, 번호 보기, 저장한 줄이다. SHOW 의 번호는 저장한 계좌의 번호 보기 API 로 받는다
+      description: 번호 넣기, 번호 바꾸기, 저장할지 묻기, 지우기, 번호 보기, 저장한 줄이다. ASK_SAVE 는 말만 한 번호를 저장할지 묻고, 부탁한 일이 끝난 뒤에만 목록에 나온다. SHOW 의 번호는 저장한 계좌의 번호 보기 API 로 받는다
       enum:
       - ENTER_NUMBER
       - CHANGE_NUMBER
+      - ASK_SAVE
       - DELETE
       - SHOW
       - SAVED
