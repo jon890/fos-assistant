@@ -11,7 +11,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -321,7 +320,7 @@ class UseCaseControllerTest {
         String code = "uc-" + UUID.randomUUID().toString().substring(0, 13);
         return agents.save(Agent.of(
             code, name, "profile-" + code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 
 

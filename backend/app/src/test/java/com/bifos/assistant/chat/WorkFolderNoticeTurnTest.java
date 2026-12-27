@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -103,7 +102,7 @@ class WorkFolderNoticeTurnTest {
     @Test
     @DisplayName("파일 도구가 켜진 혼자 쓰는 에이전트에게 요청받은 작업 폴더 파일을 직접 쓰고 읽으라고 안내한다")
     void personalAgentWithFileToolGetsReadableNotice() {
-        CurrentUser dad = member("folder-dad@example.com", "folder-dad", AgentVisibility.PRIVATE);
+        CurrentUser dad = member("folder-dad@example.com", "folder-dad");
         when(toolsets.readEnabled(any(), any())).thenReturn(List.of("fos-assistant", "file"));
 
         String input = sentInput(dad, "folder-dad");
@@ -119,7 +118,7 @@ class WorkFolderNoticeTurnTest {
     @Test
     @DisplayName("셸만 켜진 혼자 쓰는 에이전트도 셸로 읽으라는 같은 단락을 받는다")
     void personalAgentWithTerminalOnlyGetsReadableNotice() {
-        CurrentUser dad = member("shell-dad@example.com", "shell-dad", AgentVisibility.PRIVATE);
+        CurrentUser dad = member("shell-dad@example.com", "shell-dad");
         when(toolsets.readEnabled(any(), any())).thenReturn(List.of("fos-assistant", "terminal"));
 
         assertThat(sentInput(dad, "shell-dad")).contains(WorkFolderNotice.READABLE);
@@ -129,7 +128,7 @@ class WorkFolderNoticeTurnTest {
     @Test
     @DisplayName("파일과 셸 도구가 모두 꺼진 혼자 쓰는 에이전트는 읽을 수 없다고 답하라는 단락을 받는다")
     void personalAgentWithoutFileToolsGetsUnreadableNotice() {
-        CurrentUser dad = member("plain-folder-dad@example.com", "plain-folder-dad", AgentVisibility.PRIVATE);
+        CurrentUser dad = member("plain-folder-dad@example.com", "plain-folder-dad");
         when(toolsets.readEnabled(any(), any())).thenReturn(List.of("fos-assistant", "web"));
 
         assertThat(sentInput(dad, "plain-folder-dad")).contains(WorkFolderNotice.UNREADABLE).doesNotContain(WorkFolderNotice.READABLE);
@@ -139,20 +138,10 @@ class WorkFolderNoticeTurnTest {
     @Test
     @DisplayName("켜진 도구를 읽지 못한 turn 은 작업 폴더 단락을 받지 않는다")
     void unreadableToolsetsGetNoNotice() {
-        CurrentUser dad = member("down-folder-dad@example.com", "down-folder-dad", AgentVisibility.PRIVATE);
+        CurrentUser dad = member("down-folder-dad@example.com", "down-folder-dad");
         when(toolsets.readEnabled(any(), any())).thenThrow(new IllegalStateException("listener down"));
 
         assertThat(sentInput(dad, "down-folder-dad")).doesNotContain("[작업 폴더]");
-    }
-
-
-    @Test
-    @DisplayName("그룹 공개 에이전트는 파일 도구가 켜져도 작업 폴더 단락을 받지 않는다")
-    void groupAgentGetsNoNotice() {
-        CurrentUser dad = member("group-folder-dad@example.com", "group-folder-dad", AgentVisibility.GROUP);
-        when(toolsets.readEnabled(any(), any())).thenReturn(List.of("fos-assistant", "file", "terminal"));
-
-        assertThat(sentInput(dad, "group-folder-dad")).doesNotContain("[작업 폴더]");
     }
 
 
@@ -169,7 +158,7 @@ class WorkFolderNoticeTurnTest {
     }
 
 
-    private CurrentUser member(String email, String profileName, AgentVisibility visibility) {
+    private CurrentUser member(String email, String profileName) {
         AppUser user = users.save(AppUser.of(email, email, 1L, UserRole.MEMBER));
         primaries.make(user, agents.save(Agent.of(
             profileName,
@@ -178,7 +167,6 @@ class WorkFolderNoticeTurnTest {
             "http://agent-runtime.test/p/" + profileName,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             user.id())));
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }

@@ -2,8 +2,7 @@ package com.bifos.assistant.browser.docker.infra;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -20,7 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.client.BufferingClientHttpRequestFactory;
@@ -34,16 +35,17 @@ import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 브라우저 전용 Docker socket proxy 를 부른다. 경로는 버전 접두사 없는 Docker Engine API 다.
+ * 브라우저 컨테이너를 만들고 켜고 멈추고 지운다. 브라우저 전용 Docker socket proxy 를 부른다. 경로는 버전 접두사 없는 Docker Engine API 다.
  *
  * <p>생성 본문의 규칙은 proxy 가 강제한다. 여기서는 그 규칙에 맞는 본문만 만든다. {@code Entrypoint}, {@code Cmd},
  * {@code Env}, 이름은 보내지 않는다. 실패는 상태 코드만 로그에 남기고 응답 본문은 남기지 않는다.
  *
- * <p>proxy 에 닿지 못했거나 답을 받지 못하면 {@link ErrorCode#BROWSER_UNAVAILABLE} 이다. 변경 요청은 이미 처리됐을 수 있어 여기서 다시 보내지 않는다.
+ * <p>proxy 에 닿지 못했거나 답을 받지 못하면 {@link ErrorCode#BROWSER_UNAVAILABLE} 이다. 변경 요청은 이미 처리됐을 수 있어 여기서 다시 보내지 않는다. 켜진 수가 상한에
+ * 이르렀거나 메모리가 모자라 만들기나 켜기를 거절했으면 {@link ErrorCode#BROWSER_CAPACITY} 다.
  */
 @Slf4j
 @Component
-public class DockerProxyBrowserRuntime implements BrowserRuntime {
+public class DockerProxyBrowserRuntime {
 
     /** 모든 브라우저 컨테이너에 붙는 라벨이다. 목록은 이 라벨로 거른다. */
     static final String BROWSER_LABEL = "fos-browser";
@@ -80,7 +82,7 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     }
 
 
-    @Override
+    /** 그 프로필로 컨테이너를 만든다. 켜지는 않는다. */
     public BrowserRef create(String profileKey) {
         JsonNode body = call(
             "create",
@@ -97,7 +99,6 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     }
 
 
-    @Override
     public void start(BrowserRef browser) {
         call(
             "start",
@@ -108,7 +109,7 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     }
 
 
-    @Override
+    /** 멈춘다. 이미 멈췄거나 없어도 성공이다. */
     public void stop(BrowserRef browser) {
         ignoringMissing(
             "stop",
@@ -119,7 +120,7 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     }
 
 
-    @Override
+    /** 지운다. 없어도 성공이다. */
     public void remove(BrowserRef browser) {
         ignoringMissing(
             "remove",
@@ -131,45 +132,55 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
     }
 
 
-    @Override
-    public boolean locate(BrowserRef browser) {
+    /**
+     * 컨테이너를 한 번 물어 읽고, 찾은 망 주소를 보관한다. 컨테이너가 없거나 주소가 없으면 보관한 주소도 지운다.
+     *
+     * <p>생성 본문의 {@code Image} 는 inspect 의 {@code Config.Image} 로 그대로 돌아온다. 태그가 다른 이미지로 옮겨 가도 글은 그대로다. 끝난 컨테이너는
+     * Docker 가 {@code exited} 나 {@code dead} 로 보여 준다. 그 밖의 상태는 아직 끝나지 않은 것이다.
+     *
+     * @return 컨테이너가 없으면 비어 있다
+     */
+    public Optional<ContainerView> look(BrowserRef browser) {
         BrowserProperties settings = properties.current();
-        String ip = inspect(browser)
-            .map(body -> body.path("NetworkSettings")
-                .path("Networks")
-                .path(settings.network())
-                .path("IPAddress")
-                .asString(""))
+        Optional<JsonNode> found = inspect(browser);
+        String ip = found.map(body -> body.path("NetworkSettings").path("Networks").path(settings.network()).path("IPAddress").asString(""))
             .orElse("");
         if (ip.isBlank()) {
             routes.forget(browser);
-            return false;
+        } else {
+            routes.found(browser, ip, settings.cdpPort());
         }
-        routes.found(browser, ip, settings.cdpPort());
-        return true;
+        return found.map(body -> {
+            JsonNode state = body.path("State");
+            String image = body.path("Config").path("Image").asString("");
+            return new ContainerView(
+                ContainerState.of(state.path("Status")).ended() ? state.path("ExitCode").asInt(-1) : null, image.isBlank() ? null : image, !ip.isBlank());
+        });
     }
 
 
-    /** 생성 본문의 {@code Image} 는 inspect 의 {@code Config.Image} 로 그대로 돌아온다. 태그가 다른 이미지로 옮겨 가도 글은 그대로다. */
-    @Override
-    public Optional<String> image(BrowserRef browser) {
-        return inspect(browser)
-            .map(body -> body.path("Config").path("Image").asString(""))
-            .filter(name -> !name.isBlank());
+    /** 주소를 새로 물어 보관한다. 컨테이너가 없거나 브라우저 망의 주소가 없으면 거짓이다. */
+    public final boolean locate(BrowserRef browser) {
+        return look(browser).filter(ContainerView::routable).isPresent();
     }
 
 
-    /** 끝난 컨테이너는 Docker 가 {@code exited} 나 {@code dead} 로 보여 준다. 그 밖의 상태는 아직 끝나지 않은 것이다. */
-    @Override
-    public OptionalInt exitCode(BrowserRef browser) {
-        Optional<JsonNode> state = inspect(browser).map(body -> body.path("State"));
-        return state.filter(node -> ContainerState.of(node.path("Status")).ended())
-            .map(node -> OptionalInt.of(node.path("ExitCode").asInt(-1))).orElseGet(OptionalInt::empty);
+    /** 그 컨테이너를 만들 때 쓴 이미지 태그다. 컨테이너가 없거나 읽지 못하면 비어 있다. */
+    public final Optional<String> image(BrowserRef browser) {
+        return look(browser).map(ContainerView::image);
     }
 
 
-    @Override
-    public List<RuntimeContainer> list() {
+    /** 그 컨테이너가 끝났으면 종료 코드다. 돌고 있거나 없으면 비어 있다. */
+    public final OptionalInt exitCode(BrowserRef browser) {
+        return look(browser).map(ContainerView::exitCode).map(OptionalInt::of).orElseGet(OptionalInt::empty);
+    }
+
+
+    /** 브라우저 라벨이 붙은 컨테이너를 꺼진 것까지 모두 돌려준다. 묻기 전에 주소를 보관했는데 켜져 있지 않은 컨테이너의 주소는 지운다. */
+    public List<HostedBrowser> list() {
+        // 묻는 사이에 켜진 컨테이너의 주소를 지우지 않으려고 묻기 전의 것만 견준다
+        Set<BrowserRef> before = routes.known();
         URI uri = UriComponentsBuilder.fromUriString(path("/containers/json"))
             .queryParam("all", "1")
             .queryParam("filters", "{filters}")
@@ -177,17 +188,19 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
             .buildAndExpand(LABEL_FILTER)
             .toUri();
         JsonNode body = call("list", () -> client.get().uri(uri).retrieve().body(JsonNode.class));
-        List<RuntimeContainer> containers = new ArrayList<>();
+        List<HostedBrowser> containers = new ArrayList<>();
         if (body == null || !body.isArray()) {
             return containers;
         }
         for (JsonNode node : body) {
             String key = node.path("Labels").path(USER_LABEL).asString("");
-            containers.add(new RuntimeContainer(
+            containers.add(new HostedBrowser(
                 new BrowserRef(node.path("Id").asString("")),
                 key.isBlank() ? null : key,
                 ContainerState.of(node.path("State")) == ContainerState.RUNNING));
         }
+        Set<BrowserRef> running = containers.stream().filter(HostedBrowser::running).map(HostedBrowser::browser).collect(Collectors.toSet());
+        before.stream().filter(browser -> !running.contains(browser)).forEach(routes::forget);
         return containers;
     }
 
@@ -256,7 +269,6 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
                     .retrieve()
                     .body(JsonNode.class)));
         } catch (MissingContainer ex) {
-            routes.forget(browser);
             return Optional.empty();
         }
     }

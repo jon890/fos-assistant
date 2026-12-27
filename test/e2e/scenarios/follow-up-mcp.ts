@@ -72,7 +72,7 @@ export const followUpMcpScenario: Scenario = {
   name: "할 일 제안 도구",
 
   async run(context) {
-    step("관리자가 GROUP 에이전트를 새 profile 로 등록한다");
+    step("관리자가 자기 에이전트를 새 profile 로 등록한다");
     expectStatus(
       await call(context, "/admin/agents", {
         method: "POST",
@@ -84,8 +84,7 @@ export const followUpMcpScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${FOLLOW_UP_MCP_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: "GROUP",
-          ownerEmail: null,
+          ownerEmail: "dad@example.com",
         },
       }),
       200,
@@ -203,7 +202,7 @@ export const followUpMcpScenario: Scenario = {
           await call(context, `/admin/agents/${AGENT_CODE}`, {
             method: "PATCH",
             token: context.tokens.dad,
-            body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+            body: { enabled: false },
           }),
           200,
           "할 일 제안 에이전트 끄기",

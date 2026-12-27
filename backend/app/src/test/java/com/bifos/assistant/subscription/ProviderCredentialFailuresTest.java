@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -127,8 +126,8 @@ class ProviderCredentialFailuresTest {
         declare(true);
         owner = user(UserRole.MEMBER);
         admin = user(UserRole.ADMIN);
-        first = agent(owner, AgentVisibility.PRIVATE);
-        second = agent(owner, AgentVisibility.PRIVATE);
+        first = agent(owner);
+        second = agent(owner);
     }
 
 
@@ -272,10 +271,10 @@ class ProviderCredentialFailuresTest {
     @DisplayName("provider 플러그인 원본이 없어 다시 쓰지 못하면 관리자에게 알리고, 자격이 없는 에이전트는 아무것도 보내지 않는다")
     void unavailableWithoutPluginSourceNotifiesAndIneligibleDoesNothing() {
         saveAndReflect();
-        Agent shared = agent(owner, AgentVisibility.GROUP);
+        Agent ownerless = agent(null);
         reset(profiles);
 
-        assertThat(failures.unavailable(shared.id(), PROVIDER)).isEqualTo(UnavailableOutcome.NONE);
+        assertThat(failures.unavailable(ownerless.id(), PROVIDER)).isEqualTo(UnavailableOutcome.NONE);
         verify(profiles, never()).putCredential(anyString(), anyString(), anyString(), anyString());
         assertThat(notifications(admin, NotificationKind.SUBSCRIPTION_UNAVAILABLE)).isZero();
 
@@ -377,10 +376,10 @@ class ProviderCredentialFailuresTest {
     }
 
 
-    private Agent agent(Long ownerId, AgentVisibility visibility) {
+    private Agent agent(Long ownerId) {
         String code = "subf-" + UUID.randomUUID().toString().substring(0, 8);
         Agent saved = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, visibility, ownerId));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, ownerId));
         agentIds.add(0, saved.id());
         return saved;
     }

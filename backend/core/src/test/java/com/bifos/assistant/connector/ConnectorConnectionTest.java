@@ -3,7 +3,6 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
@@ -179,7 +178,7 @@ class ConnectorConnectionTest {
         assertThat(enabled.acceptsAttachments()).as("PENDING 과 해제 뒤 사진 받기").isTrue();
 
         Agent disabled = agent();
-        disabled.changeAccess(false, disabled.visibility(), disabled.ownerUserId());
+        disabled.changeEnabled(false);
         ConnectorConnection other = ConnectorConnection.pending(1L, "demo-notes", CREATED);
         ConnectorBinding.pending(disabled, other, "demo", CREATED);
 
@@ -214,7 +213,6 @@ class ConnectorConnectionTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             1L);
 
         return agent;

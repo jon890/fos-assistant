@@ -29,10 +29,11 @@ import com.bifos.assistant.browser.application.BrowserUsage;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserScreenCards;
 import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserKeys;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.docker.infra.ContainerView;
+import com.bifos.assistant.browser.docker.infra.DockerProxyBrowserRuntime;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -51,7 +52,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -291,7 +291,7 @@ class UserBrowserControllerTest {
 
 
     private MockMvc mvc(boolean enabled) {
-        BrowserRuntime runtime = runtime();
+        DockerProxyBrowserRuntime runtime = runtime();
         browsers = UserBrowserServiceTestFactory.create(
             repository,
             runtime,
@@ -328,8 +328,8 @@ class UserBrowserControllerTest {
 
 
     /** 만든 컨테이너 번호만 기억하는 대역 proxy 다. 켜기와 끄기의 순서는 서비스 검사가 본다. */
-    private BrowserRuntime runtime() {
-        return new BrowserRuntime() {
+    private DockerProxyBrowserRuntime runtime() {
+        return new DockerProxyBrowserRuntime(null, null) {
             @Override
             public BrowserRef create(String profileKey) {
                 containers.add("c" + containers.size());
@@ -356,32 +356,20 @@ class UserBrowserControllerTest {
 
 
             @Override
-            public boolean locate(BrowserRef browser) {
-                return true;
+            public Optional<ContainerView> look(BrowserRef browser) {
+                return Optional.of(new ContainerView(null, null, true));
             }
 
 
             @Override
-            public Optional<String> image(BrowserRef browser) {
-                return Optional.empty();
-            }
-
-
-            @Override
-            public OptionalInt exitCode(BrowserRef browser) {
-                return OptionalInt.empty();
-            }
-
-
-            @Override
-            public List<RuntimeContainer> list() {
+            public List<HostedBrowser> list() {
                 return List.of();
             }
         };
     }
 
 
-    private static BrowserProfileStore profiles() {
+    private static FileBrowserProfileStore profiles() {
         return new NoopBrowserProfileStore() {
             @Override
             public void ensure(String profileKey) {
