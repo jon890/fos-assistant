@@ -53,7 +53,7 @@ class SharedQuotaGateTest {
     @BeforeEach
     void setUp() {
         used(100);
-        when(settings.read(10L)).thenReturn(new ModelSetting(stops(), ModelTier.HIGH, HiddenModels.none(), null, Map.of(
+        when(settings.read()).thenReturn(new ModelSetting(stops(), ModelTier.HIGH, HiddenModels.none(), null, Map.of(
             "first", new ModelSetting.PersonalCategory(true, stops(stop(ModelTier.HIGH, "first-high"))),
             "second", new ModelSetting.PersonalCategory(true, stops(stop(ModelTier.MEDIUM, "second-mid"))))));
         when(declarations.current()).thenReturn(Optional.of(List.of(declaration("first"), declaration("second"))));

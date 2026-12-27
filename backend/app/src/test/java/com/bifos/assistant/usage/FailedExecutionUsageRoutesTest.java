@@ -155,7 +155,7 @@ class FailedExecutionUsageRoutesTest {
         when(modelClient.readCatalog(anyString(), anyString())).thenReturn(empty);
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(empty);
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transaction, user.groupId(), user.id(), started.id(),
+            settings, conversations, transaction, user.id(), started.id(),
             ModelTier.HIGH, ModelChoice.stored("requested-provider", "requested-model", null));
         conversation = conversations.findById(started.id()).orElseThrow();
         doReturn(Optional.of(new CatalogPrice(
@@ -168,7 +168,7 @@ class FailedExecutionUsageRoutesTest {
 
     @AfterEach
     void clearModelSetting() {
-        ConversationTierChoice.clear(installationSettings, transaction, user.groupId());
+        ConversationTierChoice.clear(installationSettings, transaction);
     }
 
 

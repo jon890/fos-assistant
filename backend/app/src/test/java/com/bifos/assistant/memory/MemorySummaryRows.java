@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 테스트가 기억 줄의 요약 칸과 그룹의 기억 조립 예산을 직접 적는다. 운영에서 요약은 {@code memory_remember} 와 요약 규칙이 적고, 예산은 관리자
+ * 테스트가 기억 줄의 요약 칸과 기억 조립 예산을 직접 적는다. 운영에서 요약은 {@code memory_remember} 와 요약 규칙이 적고, 예산은 관리자
  * API 가 적는다({@code docs/features/memory/memory/design.md}).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -35,15 +35,15 @@ public final class MemorySummaryRows {
     }
 
 
-    /** 그룹의 예산을 정한다. 같은 컨텍스트의 다른 테스트로 새지 않게 {@link #clearBudget} 으로 지운다. */
-    public static void useBudget(JdbcTemplate jdbc, Long groupId, String json) {
-        clearBudget(jdbc, groupId);
+    /** 기억 조립 예산을 정한다. 같은 컨텍스트의 다른 테스트로 새지 않게 {@link #clearBudget} 으로 지운다. */
+    public static void useBudget(JdbcTemplate jdbc, String json) {
+        clearBudget(jdbc);
         jdbc.update(
-            "INSERT INTO group_setting (group_id, setting_key, setting_value) VALUES (?, 'MEMORY_CONTEXT', ?)", groupId, json);
+            "INSERT INTO installation_setting (setting_key, setting_value) VALUES ('MEMORY_CONTEXT', ?)", json);
     }
 
 
-    public static void clearBudget(JdbcTemplate jdbc, Long groupId) {
-        jdbc.update("DELETE FROM group_setting WHERE group_id = ? AND setting_key = 'MEMORY_CONTEXT'", groupId);
+    public static void clearBudget(JdbcTemplate jdbc) {
+        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'MEMORY_CONTEXT'");
     }
 }

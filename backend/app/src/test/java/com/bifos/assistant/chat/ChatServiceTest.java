@@ -299,7 +299,7 @@ class ChatServiceTest {
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
         deleteRows();
-        ConversationTierChoice.clear(installationSettings, transactions, 1L);
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -361,7 +361,7 @@ class ChatServiceTest {
         Conversation first = conversations.save(Conversation.startedForRoom(dad.id(), "첫 대화", agent.id(), Instant.now()));
         Conversation second = conversations.save(Conversation.startedForRoom(dad.id(), "다음 대화", agent.id(), Instant.now()));
 
-        ConversationTierChoice.define(modelSettings, dad.groupId(), ModelTier.HIGH, ModelChoice.of("example-provider", "example-model", null));
+        ConversationTierChoice.define(modelSettings, ModelTier.HIGH, ModelChoice.of("example-provider", "example-model", null));
 
         chat.chooseModelTier(dad, first.id(), ModelSelectionMode.TIER, ModelTier.HIGH, null);
 
@@ -414,8 +414,7 @@ class ChatServiceTest {
         Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
         transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
             conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, null));
-        installationSettings.save(InstallationSetting.of(
-            dad.groupId(), InstallationSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
+        installationSettings.save(InstallationSetting.of(InstallationSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
 
         assertThatThrownBy(() -> chat.send(dad, conversation.id(), "질문", null))
             .isInstanceOf(IllegalStateException.class);

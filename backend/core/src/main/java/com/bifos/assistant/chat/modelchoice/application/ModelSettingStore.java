@@ -18,13 +18,13 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 그룹의 모델 설정을 {@code group_setting} 의 {@code MODEL} 줄 하나로 읽고 쓴다(ADR-20261101 / model-setting).
+ * 설치 전체의 모델 설정을 {@code installation_setting} 의 {@code MODEL} 줄 하나로 읽고 쓴다(ADR-20261101 / model-setting).
  *
  * <p>JSON 은 버전 번호를 함께 둔다. 저장할 때 형식을 검사하고, 읽을 때 모르는 버전이거나 형식이 깨졌으면 설정이 없는
  * 것으로 보지 않고 오류로 올린다. 없는 것으로 보면 관리자가 정한 숨김이 풀린 채 실행된다.
  *
  * <p>칸과 숨김은 한 줄에 함께 있어 한쪽만 바꾸는 저장도 줄 전체를 다시 쓴다. 잠그고 읽어 동시에 온 다른 쪽 저장을
- * 덮지 않는다. 그룹에 줄이 아직 없으면 잠글 줄이 없다. 그때 첫 저장 둘이 동시에 오면 한쪽이 {@code AGENT_BUSY} 로
+ * 덮지 않는다. 줄이 아직 없으면 잠글 줄이 없다. 그때 첫 저장 둘이 동시에 오면 한쪽이 {@code AGENT_BUSY} 로
  * 실패한다. 값을 조용히 잃지는 않고, 관리자가 다시 저장하면 된다. 관리자 한 사람이 드물게 바꾸는 설정이라
  * 다시 시도하는 길을 두지 않는다.
  *
@@ -46,45 +46,45 @@ public class ModelSettingStore {
     private final InstallationSettingStore settings;
 
 
-    /** 줄이 없는 그룹은 모든 칸이 빈 설정이다. */
+    /** 줄이 없으면 모든 칸이 빈 설정이다. */
     @Transactional(readOnly = true)
-    public ModelSetting read(Long groupId) {
-        return settings.read(groupId, InstallationSetting.MODEL)
+    public ModelSetting read() {
+        return settings.read(InstallationSetting.MODEL)
             .map(ModelSettingStore::decode)
             .orElseGet(ModelSetting::empty);
     }
 
 
-    /** 칸 다섯과 그룹 기본 칸을 바꾼다. 숨김은 그대로 둔다. */
+    /** 칸 다섯과 기본 칸을 바꾼다. 숨김은 그대로 둔다. */
     @Transactional
-    public void saveTiers(Long groupId, List<ModelSetting.Stop> tiers, ModelTier defaultTier) {
-        write(groupId, readForUpdate(groupId).withTiers(tiers, defaultTier));
+    public void saveTiers(List<ModelSetting.Stop> tiers, ModelTier defaultTier) {
+        write(readForUpdate().withTiers(tiers, defaultTier));
     }
 
 
     /** 잠그고 읽은 설정을 바꿔 쓴다. 관리자가 공용 칸과 범주를 한 번에 저장할 때 쓴다. */
     @Transactional
-    public void update(Long groupId, UnaryOperator<ModelSetting> change) {
-        write(groupId, change.apply(readForUpdate(groupId)));
+    public void update(UnaryOperator<ModelSetting> change) {
+        write(change.apply(readForUpdate()));
     }
 
 
     /** 숨김 목록을 바꾼다. 칸은 그대로 둔다. */
     @Transactional
-    public void saveHidden(Long groupId, HiddenModels hidden) {
-        write(groupId, readForUpdate(groupId).withHidden(hidden));
+    public void saveHidden(HiddenModels hidden) {
+        write(readForUpdate().withHidden(hidden));
     }
 
 
-    private ModelSetting readForUpdate(Long groupId) {
-        return settings.readForUpdate(groupId, InstallationSetting.MODEL)
+    private ModelSetting readForUpdate() {
+        return settings.readForUpdate(InstallationSetting.MODEL)
             .map(ModelSettingStore::decode)
             .orElseGet(ModelSetting::empty);
     }
 
 
-    private void write(Long groupId, ModelSetting setting) {
-        settings.write(groupId, InstallationSetting.MODEL, encode(setting));
+    private void write(ModelSetting setting) {
+        settings.write(InstallationSetting.MODEL, encode(setting));
     }
 
 
@@ -196,7 +196,7 @@ public class ModelSettingStore {
      * 저장하는 JSON 의 모양이다. 칸 이름과 키 이름이 저장되므로 바꾸려면 버전을 올린다. 버전 1 은 {@code tiers} 를, 버전 2 는
      * {@code shared} 와 {@code personal} 을 쓴다.
      *
-     * @param defaultCategory 그룹 기본 범주. 공용이면 적지 않는다. 이 칸이 생기기 전의 줄도 없어서 공용으로 읽는다
+     * @param defaultCategory 기본 범주. 공용이면 적지 않는다. 이 칸이 생기기 전의 줄도 없어서 공용으로 읽는다
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private record Stored(

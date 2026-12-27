@@ -126,7 +126,7 @@ class HandoffLoginJudgeRunsTest {
         verify(runtime).submit(command.capture());
         assertThat(command.getValue().provider()).isEqualTo("personal-provider");
         assertThat(command.getValue().model()).isEqualTo("personal-fast");
-        verify(modelTiers, never()).requireRunnable(any(), any(), any());
+        verify(modelTiers, never()).requireRunnable(any(), any());
     }
 
 
@@ -265,7 +265,7 @@ class HandoffLoginJudgeRunsTest {
         doAnswer(invocation -> {
             runs.stopFor(ORIGIN);
             return null;
-        }).when(modelTiers).requireRunnable(any(), eq(agent), eq(CHOICE));
+        }).when(modelTiers).requireRunnable(eq(agent), eq(CHOICE));
 
         assertThat(runs.run(request(false))).isEmpty();
 

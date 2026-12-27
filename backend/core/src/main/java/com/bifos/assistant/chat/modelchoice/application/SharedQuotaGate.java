@@ -64,7 +64,7 @@ public class SharedQuotaGate {
 
     /** 넘길 자기 구독이다. 사용자 기본 범주가 먼저고 다음은 선언 순서다. */
     private Optional<ResolvedModelTier> ownSubscription(CurrentUser user, Agent agent, StartKind kind, ResolvedModelTier resolved) {
-        ModelSetting setting = settings.read(user.groupId());
+        ModelSetting setting = settings.read();
         String preferred = modelTiers.startingChoice(user).category();
         // 거짓이 먼저 오는 안정 정렬이라 기본 범주만 앞으로 오고 나머지는 선언 순서 그대로다
         Comparator<ModelProviderDeclaration> preferredFirst = Comparator.comparing(it -> !Objects.equals(it.id(), preferred));

@@ -17,7 +17,6 @@ import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.user.domain.entity.InstallationSetting;
-import com.bifos.assistant.user.domain.entity.InstallationSettingId;
 import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -77,13 +76,13 @@ class ModelTierFallbackIntegrationTest {
 
     @BeforeEach
     void clearLeftovers() {
-        transactions.executeWithoutResult(status -> settings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL)));
+        transactions.executeWithoutResult(status -> settings.deleteById(InstallationSetting.MODEL));
     }
 
 
     @AfterEach
     void cleanUp() {
-        transactions.executeWithoutResult(status -> settings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL)));
+        transactions.executeWithoutResult(status -> settings.deleteById(InstallationSetting.MODEL));
     }
 
 
@@ -93,13 +92,13 @@ class ModelTierFallbackIntegrationTest {
         profileDefault(new HermesModelCatalog("provider-a", "model-default", List.of()));
 
         for (ModelTier tier : ModelTier.values()) {
-            ResolvedModelTier direct = tiers.resolveTier(USER, tier, AGENT);
+            ResolvedModelTier direct = tiers.resolveTier(tier, AGENT);
             ResolvedModelTier fromConversation = tiers.resolve(USER, choosing(tier), AGENT);
 
             assertThat(direct).isEqualTo(new ResolvedModelTier(ModelChoice.of("provider-a", "model-default", null), null));
             assertThat(fromConversation).isEqualTo(direct);
         }
-        assertThat(settings.findById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL))).isEmpty();
+        assertThat(settings.findById(InstallationSetting.MODEL)).isEmpty();
     }
 
 
@@ -134,7 +133,7 @@ class ModelTierFallbackIntegrationTest {
     void hiddenDefaultIsRefusedInsteadOfMovingOn() {
         profileDefault(new HermesModelCatalog(null, null, List.of()));
         save(ModelTier.MEDIUM, ModelTier.MEDIUM, ModelTier.HIGH);
-        store.saveHidden(GROUP_ID, new HiddenModels(List.of(new HiddenModels.Entry("provider-a", "model-medium"))));
+        store.saveHidden(new HiddenModels(List.of(new HiddenModels.Entry("provider-a", "model-medium"))));
 
         assertThatThrownBy(() -> tiers.resolve(USER, choosing(ModelTier.PRO), AGENT))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MODEL_HIDDEN));
@@ -145,7 +144,7 @@ class ModelTierFallbackIntegrationTest {
     @DisplayName("provider 를 비운 옛 칸은 profile 에 실제 기본 provider 가 없으면 다른 칸으로 넘기지 않고 거절한다")
     void oldTierWithoutProviderIsRefused() {
         profileDefault(new HermesModelCatalog(null, null, List.of()));
-        store.saveTiers(GROUP_ID, Arrays.stream(ModelTier.values())
+        store.saveTiers(Arrays.stream(ModelTier.values())
             .map(tier -> new ModelSetting.Stop(tier, null, "model-old", null)).toList(), null);
 
         assertThatThrownBy(() -> tiers.resolve(USER, choosing(ModelTier.HIGH), AGENT))
@@ -162,7 +161,7 @@ class ModelTierFallbackIntegrationTest {
 
     private void save(ModelTier groupDefault, ModelTier... filled) {
         List<ModelTier> named = List.of(filled);
-        store.saveTiers(GROUP_ID, Arrays.stream(ModelTier.values())
+        store.saveTiers(Arrays.stream(ModelTier.values())
             .map(tier -> named.contains(tier)
                 ? new ModelSetting.Stop(tier, "provider-a", "model-" + tier.name().toLowerCase(), null)
                 : new ModelSetting.Stop(tier, null, null, null))

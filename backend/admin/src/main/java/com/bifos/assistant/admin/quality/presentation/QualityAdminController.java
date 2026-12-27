@@ -125,17 +125,17 @@ public class QualityAdminController {
     /** 배포 뒤 확인이 돌 범주와 단계다. 정하지 않았으면 두 칸 모두 비어 있고, 저장된 값이 깨졌으면 {@code unreadable} 이 참이다. */
     @GetMapping("/check-model")
     public CheckModelView checkModel() {
-        CurrentUser admin = currentUser.requireAdmin();
-        return CheckModelView.of(checkModels.state(admin.groupId()));
+        currentUser.requireAdmin();
+        return CheckModelView.of(checkModels.state());
     }
 
 
     /** 다음에 시작하는 확인부터 쓴다. 도는 확인의 모델은 바뀌지 않는다. */
     @PutMapping("/check-model")
     public CheckModelView chooseCheckModel(@Valid @RequestBody ChooseCheckModelRequest request) {
-        CurrentUser admin = currentUser.requireAdmin();
+        currentUser.requireAdmin();
         CheckModelChoice choice = new CheckModelChoice(request.category(), request.tier());
-        checkModels.choose(admin.groupId(), choice);
+        checkModels.choose(choice);
         return CheckModelView.of(new CheckModelState(choice, false));
     }
 
@@ -143,8 +143,8 @@ public class QualityAdminController {
     /** 정한 값을 비운다. 다음 확인부터 공용 단계로 돈다. */
     @DeleteMapping("/check-model")
     public ResponseEntity<Void> clearCheckModel() {
-        CurrentUser admin = currentUser.requireAdmin();
-        checkModels.clear(admin.groupId());
+        currentUser.requireAdmin();
+        checkModels.clear();
         return ResponseEntity.noContent().build();
     }
 

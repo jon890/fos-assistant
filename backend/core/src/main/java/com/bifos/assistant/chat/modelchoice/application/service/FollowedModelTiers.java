@@ -68,7 +68,7 @@ public class FollowedModelTiers {
         }
         CategoryChoice choice = new CategoryChoice(accepted.category(), tier);
         if (picked) {
-            delegatedTiers.requireFilled(user, choice);
+            delegatedTiers.requireFilled(choice);
         }
         return resolveIn(user, conversation, agent, choice);
     }
@@ -93,7 +93,7 @@ public class FollowedModelTiers {
     @Transactional(readOnly = true)
     public Optional<ResolvedModelTier> resolvePicked(CurrentUser user, Conversation conversation, Agent agent, Long executionId, ModelTier tier) {
         if (conversation == null || pins.find(conversation.id()).isEmpty()) {
-            choice(executionId, tier).ifPresent(followed -> delegatedTiers.requireFilled(user, followed));
+            choice(executionId, tier).ifPresent(followed -> delegatedTiers.requireFilled(followed));
         }
         return resolve(user, conversation, agent, executionId, tier);
     }

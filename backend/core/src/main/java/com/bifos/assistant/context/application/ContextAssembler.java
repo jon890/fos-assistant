@@ -212,7 +212,7 @@ public class ContextAssembler implements OmittedMemories {
         Instant now = clock.instant();
         List<Memory> always = memories.alwaysInjectedFor(user, access);
         List<Memory> indexed = memories.indexedFor(user, access);
-        MemoryContextBudget budget = budgets.budgetFor(user.groupId());
+        MemoryContextBudget budget = budgets.budget();
         long maxChars = budget.maxChars();
         // 개인 사실 후보를 빼기 전의 색인 전체로 몫을 정한다. 색인 전체가 몫(상한의 1/4) 안에 들 때는 구역에 실린 항목이
         // 색인에서 빠지므로 색인은 떼어 둔 자리보다 길어지지 않는다
@@ -230,17 +230,17 @@ public class ContextAssembler implements OmittedMemories {
             .toList();
         builder.limit(maxChars);
         appendIndex(builder, indexOrder, search, summaries.overBudget(), now);
-        return withAreas(withSelections(withTurnMemory(builder.build(), search)), areasOf(user, access));
+        return withAreas(withSelections(withTurnMemory(builder.build(), search)), areasOf(access));
     }
 
 
     /** 받는 영역 목록 글이다. 영역마다 {@code - key: 이름} 한 줄이고 그룹 목록 순서다. 목록에 없는 key 는 key 만 적는다. 거르지 않는 범위와 빈 범위는 빈 글이다. */
-    private String areasOf(CurrentUser user, MemoryAccess access) {
+    private String areasOf(MemoryAccess access) {
         if (access.unrestricted() || access.collections().isEmpty()) {
             return "";
         }
         Map<String, String> names = new LinkedHashMap<>();
-        memories.collectionsFor(user).forEach(collection -> names.put(collection.key(), collection.displayName()));
+        memories.collections().forEach(collection -> names.put(collection.key(), collection.displayName()));
         List<String> lines = new ArrayList<>();
         names.forEach((key, name) -> {
             if (access.collections().contains(key)) {

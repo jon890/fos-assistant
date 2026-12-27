@@ -47,14 +47,14 @@ public class TurnModels {
     /** 이 turn 이 맡길 때 고를 수 있는 단계다. {@link #resolve} 와 같은 범주에서 찾는다. */
     public OfferedTiers offered(CurrentUser user, Conversation conversation, Agent agent, TurnModelSource source) {
         if (source.accepted() != null) {
-            return delegatedTiers.offeredIn(user, conversation,
+            return delegatedTiers.offeredIn(conversation,
                 new CategoryChoice(source.accepted().category(), tierOf(user, conversation, agent, source)));
         }
         Long followed = followedOf(source);
         if (followed != null) {
             var choice = followedTiers.choice(followed, tierOf(user, conversation, agent, source));
             if (choice.isPresent()) {
-                return delegatedTiers.offeredIn(user, conversation, choice.get());
+                return delegatedTiers.offeredIn(conversation, choice.get());
             }
         }
         return delegatedTiers.offeredIn(user, conversation, agent, source.followsConversation(), source.tier());

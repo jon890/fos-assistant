@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 관리자가 설치 전체의 공통 지침 절을 읽고, 저장하고, 이력의 버전이나 첫 글로 되돌린다
- * ({@code docs/features/admin/shared-instructions/design.md} 의 「쓰기 규칙」 과 「관리자 API」). 실행 조립은 {@link SharedInstructions} 가 맡는다.
+ * ({@code docs/features/admin/shared-instructions/design.md} 의 「저장할 곳」 과 「관리자 API」). 실행 조립은 {@link SharedInstructions} 가 맡는다.
  *
  * <p>글은 {@link StoredInstructionSections} 가 읽고 쓴다. 화면이 읽은 {@code revision} 과 다르거나 잠금을 기다리다 지면 충돌로 답한다(rule-68).
  */

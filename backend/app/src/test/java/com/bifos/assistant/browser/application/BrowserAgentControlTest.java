@@ -76,7 +76,7 @@ class BrowserAgentControlTest {
         control.setUser(MEMBER, true);
         assertThat(control.status(MEMBER)).isEqualTo(AgentControlStatus.ALLOWED);
 
-        control.setAdmin(MEMBER.groupId(), false);
+        control.setAdmin(false);
         assertThat(control.status(MEMBER)).isEqualTo(AgentControlStatus.ADMIN_OFF);
 
         when(browsers.enabled()).thenReturn(false);
@@ -101,16 +101,16 @@ class BrowserAgentControlTest {
     @Test
     @DisplayName("관리자 줄을 읽지 못하면 끈 것으로 본다")
     void unreadableAdminSettingIsOff() {
-        settings.write(MEMBER.groupId(), InstallationSetting.BROWSER_AGENT_CONTROL, "{not json");
-        assertThat(control.adminAllowed(MEMBER.groupId())).isFalse();
+        settings.write(InstallationSetting.BROWSER_AGENT_CONTROL, "{not json");
+        assertThat(control.adminAllowed()).isFalse();
 
-        settings.write(MEMBER.groupId(), InstallationSetting.BROWSER_AGENT_CONTROL, "{\"version\":2,\"enabled\":true}");
-        assertThat(control.adminAllowed(MEMBER.groupId())).isFalse();
+        settings.write(InstallationSetting.BROWSER_AGENT_CONTROL, "{\"version\":2,\"enabled\":true}");
+        assertThat(control.adminAllowed()).isFalse();
     }
 
 
     private void clean() {
         jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
+        jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
     }
 }

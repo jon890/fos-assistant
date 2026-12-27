@@ -3,7 +3,6 @@ package com.bifos.assistant.user.application.service;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.domain.entity.InstallationSetting;
-import com.bifos.assistant.user.domain.entity.InstallationSettingId;
 import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
@@ -14,10 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * {@code group_setting} 줄을 읽고, 잠그고 읽고, 쓰는 공통 부분이다.
+ * {@code installation_setting} 줄을 읽고, 잠그고 읽고, 쓰는 공통 부분이다.
  *
  * <p>값은 문자열로만 다룬다. JSON 의 모양과 버전, 검사는 설정 종류를 쓰는 기능이 갖는다. 줄 전체를 다시 쓰는 저장은
- * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 그룹에 줄이 아직 없으면 잠글 줄이 없어 잠그지 않는다. 같은 줄의 첫 저장
+ * {@link #readForUpdate} 로 잠그고 읽은 뒤 {@link #write} 로 쓴다. 줄이 아직 없으면 잠글 줄이 없어 잠그지 않는다. 같은 줄의 첫 저장
  * 둘이 겹치면 MySQL 에서는 유일 key 가 하나만 남기고 진 쪽이 실패하지만, H2 는 트랜잭션 안에서 다시 읽을 때 다른 쪽이 커밋한 줄을 보므로
  * {@link #write} 가 그 줄을 고쳐 덮을 수 있다.
  */
@@ -31,8 +30,8 @@ public class InstallationSettingStore {
 
     /** 줄이 없으면 비어 있다. */
     @Transactional(readOnly = true)
-    public Optional<String> read(Long groupId, String settingKey) {
-        return settings.findById(new InstallationSettingId(groupId, settingKey)).map(InstallationSetting::settingValue);
+    public Optional<String> read(String settingKey) {
+        return settings.findById(settingKey).map(InstallationSetting::settingValue);
     }
 
 
@@ -42,12 +41,11 @@ public class InstallationSettingStore {
      * <p>줄이 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 이웃한 자리에 첫 설정을 넣는 다른 저장과 교착한다.
      */
     @Transactional
-    public Optional<String> readForUpdate(Long groupId, String settingKey) {
-        InstallationSettingId id = new InstallationSettingId(groupId, settingKey);
-        if (!settings.existsById(id)) {
+    public Optional<String> readForUpdate(String settingKey) {
+        if (!settings.existsById(settingKey)) {
             return Optional.empty();
         }
-        return settings.findForUpdate(id).map(InstallationSetting::settingValue);
+        return settings.findForUpdate(settingKey).map(InstallationSetting::settingValue);
     }
 
 
@@ -57,11 +55,11 @@ public class InstallationSettingStore {
      * @throws ApiException 같은 줄을 다른 저장이 먼저 넣었으면 {@code AGENT_BUSY}. 잠금을 기다리다 진 저장과 같은 답이다
      */
     @Transactional
-    public void write(Long groupId, String settingKey, String settingValue) {
+    public void write(String settingKey, String settingValue) {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        settings.findById(new InstallationSettingId(groupId, settingKey)).ifPresentOrElse(
+        settings.findById(settingKey).ifPresentOrElse(
             row -> row.change(settingValue, now),
-            () -> add(InstallationSetting.of(groupId, settingKey, settingValue, now)));
+            () -> add(InstallationSetting.of(settingKey, settingValue, now)));
     }
 
 
@@ -70,7 +68,7 @@ public class InstallationSettingStore {
         try {
             settings.saveAndFlush(row);
         } catch (DataIntegrityViolationException ex) {
-            throw new ApiException(ErrorCode.AGENT_BUSY, "the group setting is being updated");
+            throw new ApiException(ErrorCode.AGENT_BUSY, "the installation setting is being updated");
         }
     }
 }

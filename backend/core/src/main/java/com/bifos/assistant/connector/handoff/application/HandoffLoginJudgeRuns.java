@@ -146,7 +146,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             log.warn("login judge mark failed executionId={} kind={}", execution.id(), ex.getClass().getSimpleName());
             return Optional.empty();
         }
-        return submit(execution, prepared.agent(), user.get(), prepared.resolved(), run);
+        return submit(execution, prepared.agent(), prepared.resolved(), run);
     }
 
 
@@ -170,7 +170,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     }
 
 
-    private Optional<String> submit(AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
+    private Optional<String> submit(AgentExecution execution, Agent agent, ResolvedModelTier resolved, LoginJudgeRun run) {
         RunningJudge judge = new RunningJudge(run.originExecutionId(), agent.runtimeTarget());
         running.put(execution.id(), judge);
         ModelAnswer<String> answer;
@@ -178,7 +178,7 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
             // 결과를 받지 못하면 멈추라고 보내고 끝날 때까지 사용자 자리를 쥔다(ADR-069)
             answer = asks.ask(
                 new ModelQuestion(execution, agent, resolved.choice(), RunWait.LOGIN_JUDGMENT, null, UnfinishedRun.HOLD_SLOT, null, "LOGIN_JUDGE_FAILED"),
-                () -> command(judge, execution, agent, user, resolved, run),
+                () -> command(judge, execution, agent, resolved, run),
                 runId -> {
                     if (judge.started(runId)) {
                         // 보내는 동안 사람이 로그인을 그만뒀다. 기다리는 쪽이 멈춘 결과를 받는다
@@ -196,10 +196,10 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
     }
 
 
-    private RunCommand command(RunningJudge judge, AgentExecution execution, Agent agent, CurrentUser user, ResolvedModelTier resolved, LoginJudgeRun run) {
+    private RunCommand command(RunningJudge judge, AgentExecution execution, Agent agent, ResolvedModelTier resolved, LoginJudgeRun run) {
         // 실행 줄을 먼저 만들고 숨긴 모델인지 본다. 거절해도 그 오류 코드로 실패한 줄이 남는다
         if (resolved.category() == null) {
-            modelTiers.requireRunnable(user, agent, resolved.choice());
+            modelTiers.requireRunnable(agent, resolved.choice());
         }
         if (judge.stopped()) {
             // 보내기 전에 사람이 로그인을 그만뒀다

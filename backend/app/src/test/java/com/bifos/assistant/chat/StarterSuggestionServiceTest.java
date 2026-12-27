@@ -247,7 +247,7 @@ class StarterSuggestionServiceTest {
         executor.awaitAll();
 
         assertThat(stub().received()).singleElement().satisfies(command -> assertThat(command.provider()).isEqualTo("personal-provider"));
-        verify(tiers, never()).requireRunnable(any(), any(), any());
+        verify(tiers, never()).requireRunnable(any(), any());
         Long executionId = executionRows.findAll().getFirst().id();
         verify(failures).handle(any(), eq(family.id()), eq(executionId), any());
     }
@@ -323,7 +323,7 @@ class StarterSuggestionServiceTest {
         when(rejecting.ownerDetachedChoice(any(), any())).thenReturn(new ResolvedModelTier(ModelChoice.defaults(), null));
         doThrow(new ApiException(ErrorCode.MODEL_HIDDEN, "hidden"))
             .when(rejecting)
-            .requireRunnable(any(), any(), any());
+            .requireRunnable(any(), any());
         service = new StarterSuggestionService(
             InstructionTestSupport.sets(),
             properties,

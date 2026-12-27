@@ -157,7 +157,7 @@ class ChatRegenerateTest {
     @AfterEach
     void clearModelSetting() {
         // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
-        ConversationTierChoice.clear(installationSettings, transactions, 1L);
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -304,7 +304,7 @@ class ChatRegenerateTest {
         Long conversationId = failedQuestion(dad, "질문");
         stub().willReturn(result("second", "새 답"));
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transactions, dad.groupId(), dad.id(), conversationId,
+            settings, conversations, transactions, dad.id(), conversationId,
             ModelTier.HIGH, new ModelChoice("nvidia", "example-model-small", "high"));
 
         chat.retryQuestion(dad, conversationId, event -> {

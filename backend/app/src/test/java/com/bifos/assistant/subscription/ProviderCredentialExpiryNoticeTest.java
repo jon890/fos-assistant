@@ -145,7 +145,7 @@ class ProviderCredentialExpiryNoticeTest {
         tiers.set(0, new ModelSetting.Stop(ModelTier.values()[0], null, "m1", "low"));
         ModelSetting setting = new ModelSetting(ModelSetting.emptyTiers(), null, ModelSetting.empty().hidden(), null,
             Map.of(PROVIDER, new ModelSetting.PersonalCategory(enabled, tiers)));
-        when(settings.read(1L)).thenReturn(setting);
+        when(settings.read()).thenReturn(setting);
     }
 
 

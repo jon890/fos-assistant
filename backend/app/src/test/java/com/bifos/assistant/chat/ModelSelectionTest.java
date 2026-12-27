@@ -197,7 +197,7 @@ class ModelSelectionTest {
     @AfterEach
     void tearDown() {
         // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
-        ConversationTierChoice.clear(installationSettings, transactions, user.groupId());
+        ConversationTierChoice.clear(installationSettings, transactions);
     }
 
 
@@ -387,7 +387,7 @@ class ModelSelectionTest {
         chat.send(user, conversationId, "안녕", null);
 
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transactions, user.groupId(), user.id(), conversationId,
+            settings, conversations, transactions, user.id(), conversationId,
             ModelTier.INSTANT, new ModelChoice("openai-codex", "example-model", "low"));
         chat.send(user, conversationId, "하나 더", null);
 
@@ -474,7 +474,7 @@ class ModelSelectionTest {
     private Long conversationChoosing(ModelChoice choice) {
         Conversation conversation = freshRoom(user);
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transactions, user.groupId(), user.id(), conversation.id(), ModelTier.HIGH, choice);
+            settings, conversations, transactions, user.id(), conversation.id(), ModelTier.HIGH, choice);
         return conversation.id();
     }
 

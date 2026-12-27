@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 관리자가 배포 뒤 확인에 정한 범주와 단계를 읽고 쓴다(docs/features/admin/agent-quality/design.md 의 「배포 뒤 확인의 모델」).
  *
- * <p>{@code group_setting} 의 {@link InstallationSetting#DEPLOY_CHECK_MODEL} 줄에 둔다. 줄이 없거나 두 칸이 비었으면 정하지 않은 것이다.
+ * <p>{@code installation_setting} 의 {@link InstallationSetting#DEPLOY_CHECK_MODEL} 줄에 둔다. 줄이 없거나 두 칸이 비었으면 정하지 않은 것이다.
  */
 @Slf4j
 @Service
@@ -44,8 +44,8 @@ public class CheckModelSettings {
      *
      * @throws IllegalStateException 저장된 값을 읽지 못한다. 정하지 않은 것으로 보면 공용 모델로 돌아 버리므로 구분해 알린다
      */
-    public Optional<CheckModelChoice> read(Long groupId) {
-        return settings.read(groupId, InstallationSetting.DEPLOY_CHECK_MODEL)
+    public Optional<CheckModelChoice> read() {
+        return settings.read(InstallationSetting.DEPLOY_CHECK_MODEL)
             .map(CheckModelSettings::parse)
             .filter(stored -> stored.category() != null)
             .map(stored -> new CheckModelChoice(stored.category(), stored.tier()));
@@ -53,11 +53,11 @@ public class CheckModelSettings {
 
 
     /** 관리자에게 보일 상태다. 저장된 값이 깨졌으면 예외 대신 그 사실을 준다. 다시 정하거나 비우면 고쳐진다. */
-    public CheckModelState state(Long groupId) {
+    public CheckModelState state() {
         try {
-            return new CheckModelState(read(groupId).orElse(null), false);
+            return new CheckModelState(read().orElse(null), false);
         } catch (IllegalStateException ex) {
-            log.warn("배포 뒤 확인의 모델 설정을 읽지 못한다 groupId={}", groupId, ex);
+            log.warn("배포 뒤 확인의 모델 설정을 읽지 못한다", ex);
             return new CheckModelState(null, true);
         }
     }
@@ -66,25 +66,25 @@ public class CheckModelSettings {
     /**
      * 다음 확인부터 돌 범주와 단계를 저장한다.
      *
-     * @throws ApiException {@code VALIDATION_FAILED}. 그룹이 켜지 않은 범주이거나 그 단계가 비었다
+     * @throws ApiException {@code VALIDATION_FAILED}. 관리자가 켜지 않은 범주이거나 그 단계가 비었다
      */
-    public void choose(Long groupId, CheckModelChoice choice) {
-        ModelSetting.PersonalCategory category = models.read(groupId).personal().get(choice.category());
+    public void choose(CheckModelChoice choice) {
+        ModelSetting.PersonalCategory category = models.read().personal().get(choice.category());
         if (category == null || !category.enabled() || category.tiers().get(choice.tier().ordinal()).isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "the category is off or the tier is empty");
         }
-        write(groupId, new Stored(VERSION, choice.category(), choice.tier()));
+        write(new Stored(VERSION, choice.category(), choice.tier()));
     }
 
 
     /** 정한 값을 비운다. 다음 확인부터 공용 단계로 돈다. */
-    public void clear(Long groupId) {
-        write(groupId, new Stored(VERSION, null, null));
+    public void clear() {
+        write(new Stored(VERSION, null, null));
     }
 
 
-    private void write(Long groupId, Stored stored) {
-        settings.write(groupId, InstallationSetting.DEPLOY_CHECK_MODEL, JSON.writeValueAsString(stored));
+    private void write(Stored stored) {
+        settings.write(InstallationSetting.DEPLOY_CHECK_MODEL, JSON.writeValueAsString(stored));
     }
 
 

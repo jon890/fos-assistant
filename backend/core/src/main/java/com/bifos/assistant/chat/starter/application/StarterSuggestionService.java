@@ -294,7 +294,7 @@ public class StarterSuggestionService {
             ModelChoice choice = started.model().choice();
             // 실행 줄을 먼저 만들고 숨김을 판정한다. 거절해도 그 오류 코드로 실패한 줄이 남는다. 개인 구독 범주는 그룹의 숨김 대상이 아니다.
             if (started.model().category() == null) {
-                modelTiers.requireRunnable(user, agent, choice);
+                modelTiers.requireRunnable(agent, choice);
             }
             // 대화가 없는 실행이라 사용자 기본 범주와 칸, 그룹 기본 칸 차례로 돈다. 둘 다 없으면 채운 첫 칸이다.
             RunCommand command = new RunCommand(

@@ -959,7 +959,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("관리자가 그룹 전체를 끄면 열기, 닫기, 누르기를 거절한다")
     void adminOffRefuses() throws Exception {
         turnOn(dad);
-        control.setAdmin(dad.groupId(), false);
+        control.setAdmin(false);
         try {
             assertThat(text(call("browser_page_click", click("e1")))).contains("admin_off");
             assertThat(text(call("browser_page_open", url("https://www.example.com/")))).contains("admin_off");
@@ -967,7 +967,7 @@ class McpBrowserTabToolsTest {
             assertThat(cdp.closed).isEmpty();
             assertThat(cdp.created).isEmpty();
         } finally {
-            jdbc.update("DELETE FROM group_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
+            jdbc.update("DELETE FROM installation_setting WHERE setting_key = 'BROWSER_AGENT_CONTROL'");
         }
     }
 

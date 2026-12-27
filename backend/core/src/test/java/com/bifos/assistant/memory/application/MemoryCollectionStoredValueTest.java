@@ -26,12 +26,12 @@ class MemoryCollectionStoredValueTest {
 
 
     @Test
-    @DisplayName("줄이 없는 그룹은 기본 collection 일곱 개와 개인 지식을 순서대로 받고 아무것도 저장하지 않는다")
-    void groupsWithoutRowsGetSevenDefaultsWithoutSaving() {
-        when(settings.read(31L, InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.empty());
+    @DisplayName("줄이 없으면 기본 collection 일곱 개와 개인 지식을 순서대로 받고 아무것도 저장하지 않는다")
+    void missingRowGivesSevenDefaultsWithoutSaving() {
+        when(settings.read(InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.empty());
 
-        List<MemoryCollection> first = service.collectionsOf(31L);
-        List<MemoryCollection> second = service.collectionsOf(31L);
+        List<MemoryCollection> first = service.collections();
+        List<MemoryCollection> second = service.collections();
 
         assertThat(first)
             .extracting(MemoryCollection::key)
@@ -40,22 +40,19 @@ class MemoryCollectionStoredValueTest {
             .containsExactly("기본", "커리어", "학습", "건강", "재무", "집", "신원", "개인 지식");
         assertThat(second).isEqualTo(first);
         // 읽기만 했고 쓰기나 잠금 읽기는 부르지 않았다
-        verify(settings, times(2)).read(31L, InstallationSetting.MEMORY_COLLECTIONS);
+        verify(settings, times(2)).read(InstallationSetting.MEMORY_COLLECTIONS);
         verifyNoMoreInteractions(settings);
     }
 
 
     @Test
-    @DisplayName("줄이 있는 그룹은 저장된 목록을 저장된 순서대로 받고 다른 그룹은 기본 목록이다")
-    void groupWithRowGetsItsOwnListInStoredOrder() {
-        when(settings.read(31L, InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.of("""
+    @DisplayName("줄이 있으면 저장된 목록을 저장된 순서대로 낸다")
+    void storedListKeepsItsOrder() {
+        when(settings.read(InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.of("""
             {"version":1,"collections":[{"key":"home","name":"우리 집"},{"key":"core","name":"기본"}]}"""));
-        when(settings.read(32L, InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.empty());
 
-        assertThat(service.collectionsOf(31L))
+        assertThat(service.collections())
             .containsExactly(new MemoryCollection("home", "우리 집"), new MemoryCollection("core", "기본"), MemoryCollection.KNOWLEDGE);
-        assertThat(service.collectionsOf(32L)).startsWith(MemoryCollection.DEFAULTS.toArray(MemoryCollection[]::new))
-            .endsWith(MemoryCollection.KNOWLEDGE);
     }
 
 
@@ -80,8 +77,8 @@ class MemoryCollectionStoredValueTest {
             {"version":1,"collections":[null]}"""})
     @DisplayName("모르는 버전이거나 형식이 깨진 값은 기본 목록으로 대신하지 않고 오류로 올린다")
     void brokenStoredValueFailsInsteadOfFallingBackToDefaults(String stored) {
-        when(settings.read(31L, InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.of(stored));
+        when(settings.read(InstallationSetting.MEMORY_COLLECTIONS)).thenReturn(Optional.of(stored));
 
-        assertThatThrownBy(() -> service.collectionsOf(31L)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.collections()).isInstanceOf(IllegalStateException.class);
     }
 }

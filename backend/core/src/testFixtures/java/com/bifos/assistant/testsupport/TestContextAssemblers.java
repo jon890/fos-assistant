@@ -62,6 +62,6 @@ public final class TestContextAssemblers {
         MemorySearchSectionProperties search) {
         MemorySearchSection section = new MemorySearchSection(
             MemoryRelevance.keywordOnly(ApplicationSettings.of(MemoryRelevanceProperties.class)), search, new QueryEmbedder(ApplicationSettings.of(MemoryEmbeddingProperties.class), null));
-        return new ContextAssembler(memories, properties, groupId -> budget, clock, section, sharedDefaults(), UserProfileInstructions.none());
+        return new ContextAssembler(memories, properties, () -> budget, clock, section, sharedDefaults(), UserProfileInstructions.none());
     }
 }

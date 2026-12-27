@@ -37,7 +37,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.entity.InstallationSetting;
-import com.bifos.assistant.user.domain.entity.InstallationSettingId;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
@@ -210,13 +209,12 @@ class FollowedAccountTurnTest {
         when(modelClient.readCatalog(anyString(), anyString(), anyBoolean())).thenReturn(catalog);
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
         tiers.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, null, MODEL, "low"));
-        settingStore.update(GROUP_ID,
-            current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
+        settingStore.update(current -> current.withPersonal(CATEGORY, new ModelSetting.PersonalCategory(true, tiers)));
         credentialStore.put(member.id(),
             ProviderCredential.saved(CATEGORY, 1L, "sealed", "sk-a", Instant.now(clock), "r1"));
         List<ModelSetting.Stop> shared = new ArrayList<>(ModelSetting.emptyTiers());
         shared.set(ModelTier.MEDIUM.ordinal(), new ModelSetting.Stop(ModelTier.MEDIUM, SHARED_PROVIDER, SHARED_MODEL, "low"));
-        settingStore.update(GROUP_ID, current -> current.withTiers(shared, ModelTier.MEDIUM));
+        settingStore.update(current -> current.withTiers(shared, ModelTier.MEDIUM));
         conversation = conversations.save(Conversation.startedForRoom(member.id(), "", agent.id(), clock.instant()));
     }
 
@@ -225,7 +223,7 @@ class FollowedAccountTurnTest {
     void tearDown() throws InterruptedException {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
         testResults.reset();
-        transactions.executeWithoutResult(status -> installationSettings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL)));
+        transactions.executeWithoutResult(status -> installationSettings.deleteById(InstallationSetting.MODEL));
     }
 
 

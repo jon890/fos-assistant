@@ -5,7 +5,6 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.user.domain.entity.InstallationSetting;
-import com.bifos.assistant.user.domain.entity.InstallationSettingId;
 import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -22,17 +21,17 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 칸 고르기 API 는 Hermes 목록에 없는 모델을 거절하므로 저장소로 직접 고른다. 실행 경로는 목록에 없어도 경고만
  * 남기고 보낸다.
  *
- * <p>설정 줄은 그룹 하나에 하나라 같은 그룹을 쓰는 다른 검사에 남는다. 검사가 끝나면 {@link #clear} 로 지운다.
+ * <p>설정 줄은 설치 전체에 하나라 다른 검사에 남는다. 검사가 끝나면 {@link #clear} 로 지운다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConversationTierChoice {
 
-    /** 그룹의 그 칸이 {@code choice} 를 가리키게 한다. 다른 칸과 숨김은 그대로 둔다. */
-    public static void define(ModelSettingStore settings, Long groupId, ModelTier tier, ModelChoice choice) {
-        ModelSetting current = settings.read(groupId);
+    /** 단계표의 그 칸이 {@code choice} 를 가리키게 한다. 다른 칸과 숨김은 그대로 둔다. */
+    public static void define(ModelSettingStore settings, ModelTier tier, ModelChoice choice) {
+        ModelSetting current = settings.read();
         List<ModelSetting.Stop> tiers = new ArrayList<>(current.tiers());
         tiers.set(tier.ordinal(), new ModelSetting.Stop(tier, choice.provider(), choice.model(), choice.reasoningEffort()));
-        settings.saveTiers(groupId, tiers, current.defaultTier());
+        settings.saveTiers(tiers, current.defaultTier());
     }
 
 
@@ -56,19 +55,18 @@ public final class ConversationTierChoice {
         ModelSettingStore settings,
         ConversationRepository conversations,
         TransactionTemplate transactions,
-        Long groupId,
         Long userId,
         Long conversationId,
         ModelTier tier,
         ModelChoice choice) {
-        define(settings, groupId, tier, choice);
+        define(settings, tier, choice);
         choose(conversations, transactions, conversationId, userId, tier);
     }
 
 
-    /** 그룹의 모델 설정 줄을 지운다. 줄이 없으면 아무것도 하지 않는다. */
-    public static void clear(InstallationSettingRepository installationSettings, TransactionTemplate transactions, Long groupId) {
+    /** 모델 설정 줄을 지운다. 줄이 없으면 아무것도 하지 않는다. */
+    public static void clear(InstallationSettingRepository installationSettings, TransactionTemplate transactions) {
         transactions.executeWithoutResult(
-            status -> installationSettings.deleteById(new InstallationSettingId(groupId, InstallationSetting.MODEL)));
+            status -> installationSettings.deleteById(InstallationSetting.MODEL));
     }
 }

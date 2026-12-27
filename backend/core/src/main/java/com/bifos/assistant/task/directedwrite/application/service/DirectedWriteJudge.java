@@ -77,7 +77,7 @@ class DirectedWriteJudge {
         ModelAnswer<List<String>> answer = asks.ask(
             new ModelQuestion(execution, prepared.agent(), prepared.resolved().choice(), RunWait.LOGIN_JUDGMENT, properties.judgeTimeout(),
                 UnfinishedRun.STOP, FAILED, FAILED),
-            () -> command(owner, prepared, input(instruction, open)),
+            () -> command(prepared, input(instruction, open)),
             runId -> {
             }, output -> parse(output, names));
         if (execution.hermesRunId() != null) {
@@ -132,10 +132,10 @@ class DirectedWriteJudge {
     }
 
 
-    private RunCommand command(CurrentUser owner, Prepared prepared, String input) {
+    private RunCommand command(Prepared prepared, String input) {
         ModelChoice choice = prepared.resolved().choice();
         if (prepared.resolved().category() == null) {
-            modelTiers.requireRunnable(owner, prepared.agent(), choice);
+            modelTiers.requireRunnable(prepared.agent(), choice);
         }
         return new RunCommand(prepared.agent().runtimeTarget(), input, instructions(), prepared.execution().hermesSessionId(), choice.provider(),
             choice.model(), choice.reasoningEffort());

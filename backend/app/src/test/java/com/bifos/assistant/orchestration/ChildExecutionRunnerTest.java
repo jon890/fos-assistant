@@ -168,7 +168,7 @@ class ChildExecutionRunnerTest {
     @AfterEach
     void clearModelSetting() {
         // 칸 정의는 그룹 설정 줄이라 같은 그룹을 쓰는 다른 검사에 남는다.
-        ConversationTierChoice.clear(installationSettings, transaction, 1L);
+        ConversationTierChoice.clear(installationSettings, transaction);
     }
 
 
@@ -354,7 +354,7 @@ class ChildExecutionRunnerTest {
         agents.save(helper);
         Conversation started = conversationOf(dad, "child-dad");
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transaction, dad.groupId(), dad.id(), started.id(),
+            settings, conversations, transaction, dad.id(), started.id(),
             ModelTier.HIGH, ModelChoice.stored("nvidia", "nemotron", "high"));
         Conversation conversation = conversations.findById(started.id()).orElseThrow();
         AgentExecution parent = parentOf(dad, conversation, "child-dad");
@@ -379,7 +379,7 @@ class ChildExecutionRunnerTest {
         CurrentUser dad = member("child-dad@example.com", "child-dad");
         Conversation started = conversationOf(dad, "child-dad");
         ConversationTierChoice.defineAndChoose(
-            settings, conversations, transaction, dad.groupId(), dad.id(), started.id(),
+            settings, conversations, transaction, dad.id(), started.id(),
             ModelTier.HIGH, ModelChoice.stored("nvidia", "nemotron", null));
         Conversation conversation = conversations.findById(started.id()).orElseThrow();
         AgentExecution parent = parentOf(dad, conversation, "child-dad");

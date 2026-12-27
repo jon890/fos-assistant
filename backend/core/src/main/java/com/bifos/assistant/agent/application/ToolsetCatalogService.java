@@ -17,7 +17,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 설치의 일반 에이전트에서 켜진 도구와 그룹의 숨김 설정을 함께 읽는다. */
+/** 설치의 일반 에이전트에서 켜진 도구와 숨김 설정을 함께 읽는다. */
 @Service
 @RequiredArgsConstructor
 public class ToolsetCatalogService {
@@ -30,7 +30,7 @@ public class ToolsetCatalogService {
         if (!user.isAdmin()) {
             throw new ApiException(ErrorCode.FORBIDDEN, "only admins can read the toolset catalog");
         }
-        Set<String> hidden = visibility.hiddenFor(user.groupId());
+        Set<String> hidden = visibility.hidden();
         Map<String, ToolsetCatalogEntry> catalog = new LinkedHashMap<>();
         toolsets.readCatalog().stream()
             .filter(entry -> AgentToolPolicy.isKnown(entry.name()))
