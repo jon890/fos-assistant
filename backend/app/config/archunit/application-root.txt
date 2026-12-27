@@ -30,7 +30,6 @@ AgentUserPurge
 AllowedPersonProfileNames
 AllowedUserAccessPolicy
 AllowedUserResolver
-AnswerFormatInstructions
 AnswerPhotoService
 AnswerQualityJudge
 AnswerSiteNotices
@@ -139,7 +138,6 @@ BrowserTurns
 BrowserUsage
 BrowserWebAddress
 BrowserWorkPages
-CalendarInstructions
 CardBrowserKeys
 CardLoginFinish
 CardMemories
@@ -770,13 +768,11 @@ ReloginGate
 RepeatAskFacts
 ReplyInput
 ReplyTargets
-ReportedProblemInstructions
 ResponseKinds
 ResponseTimeBundles
 ResponseTimeLedger
 ResponseTimeRecorder
 ResponseTimeRoundTripJob
-ResultBlockInstructions
 ResultDeliveryReads
 ResultDeliveryRecorder
 ResultDeliveryRecovery
@@ -806,7 +802,6 @@ SentOrigins
 SentTextAttachments
 ServerSecretAdminService
 ServerSecretService
-ServiceConceptsInstructions
 ServiceConnectTabs
 ServiceConnects
 ServicePlaybookEdits
@@ -944,7 +939,6 @@ UserPurgeWriter
 UserPurger
 VapidKeyService
 VaultFileTexts
-VerifyBeforeAnswerInstructions
 WaitingApprovals
 WaitingAsksInstructions
 WaitingCostCloser

@@ -3,7 +3,7 @@ package com.bifos.assistant.task.application;
 import com.bifos.assistant.chat.conversation.application.port.ConversationTaskLabels;
 import com.bifos.assistant.chat.conversation.application.dto.TaskLabel;
 import com.bifos.assistant.task.domain.Task;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import java.util.Collection;
 import java.util.Map;
 import java.util.stream.Collectors;

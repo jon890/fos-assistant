@@ -68,6 +68,8 @@ public class McpBrowserActPlan {
     /** 확인 창이 떠 있어 하지 못했거나 멈춘 상태 값이다. */
     static final String DIALOG_OPEN = "dialog_open";
     static final String PAGE_WAITING = "page_waiting";
+    /** 접속하지 못한 것이 아니라 다른 이동이나 파일 받기 때문에 이번 이동이 취소됐다. */
+    static final String NAVIGATION_CANCELED = "navigation_canceled";
     /** 다른 요소가 대상을 덮어 누르지 못한 상태 값이다. */
     static final String COVERED = "covered";
     /** 조작하는 도중 사람이 카드로 브라우저를 넘겨받아 멈춘 상태 값이다. */
@@ -427,6 +429,12 @@ public class McpBrowserActPlan {
             case PAGE_WAITING -> {
                 // 주소의 잘못이 아니라 앞 화면이 응답을 기다리기 때문이다. 그 주소를 다시 열지 못하게 막지 않는다
                 return readFailure(PageReadStatus.PAGE_WAITING, failure.dialogs());
+            }
+            case NAVIGATION_CANCELED -> {
+                // 주소의 잘못이 아니다. 지금 화면을 읽고 다시 열 수 있게 그 주소를 막지 않는다
+                return McpToolService.waiting(withDialogs(
+                    Map.of("status", NAVIGATION_CANCELED, "message", resources.text(BrowserToolText.NAVIGATION_CANCELED_MESSAGE)), failure.dialogs()),
+                    ToolFailureText.alternative(NAVIGATION_CANCELED, resources.text(BrowserToolText.NAVIGATION_CANCELED_NEXT)));
             }
             case "site_refused", "site_refused_screen" -> {
                 boolean canRead = !scoped && "site_refused_screen".equals(failure.code());

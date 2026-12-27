@@ -281,7 +281,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       >
         <AlertDialogContent>
           <AlertDialogTitle>작업 지우기</AlertDialogTitle>
-          <AlertDialogDescription className="text-foreground">
+          <AlertDialogDescription className="min-w-0 break-words text-foreground">
             {task?.title} 작업을 지워요. 이미 만들어진 대화는 남아요.
           </AlertDialogDescription>
           <AlertDialogFooter>
