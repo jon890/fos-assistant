@@ -79,7 +79,7 @@ class McpBrowserTabCallsTest {
     void refusesDialogStep() {
         var json = JsonMapper.builder().build();
         var tools = mock(McpBrowserTabTools.class);
-        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null, null);
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
 

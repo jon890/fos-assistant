@@ -126,7 +126,7 @@ class ChoiceOrderSheetActTest {
         var guard = mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call));
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
-            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
+            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(), mock(McpLoginResults.class), mock(LoginPages.class),
             new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(HeldIdentities.class)), grant, new McpBrowserRetries(), RESOURCES, sites, null));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
