@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.BrowserUsage;
@@ -167,7 +168,7 @@ class LoginReadsTest {
     @DisplayName("로그인 흐름은 잠금이 지키는 탭만 로그인 용도로 읽고, 결제와 주문서 판정은 늘 작업 탭을 system 으로 읽는다")
     void purposeFollowsGuardAndCaller() {
         service.handler = (action, request) -> FakeLoginLink.read("TOP", URL, form(URL), screen(true, URL, 1000.5, List.of(), 0));
-        loginHold.guard(OWNER, "LOGIN1");
+        loginHold.guard(BrowserKeys.browser(OWNER), "LOGIN1");
 
         elements.digest(browser(OWNER), "LOGIN1");
         elements.digest(browser(OWNER), "STUCK");

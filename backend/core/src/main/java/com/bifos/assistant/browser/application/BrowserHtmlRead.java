@@ -43,7 +43,7 @@ public class BrowserHtmlRead {
      */
     public BrowserHtmlResponse read(BrowserKey browserKey, String url, List<OwnedSite> ownedSites) {
         Optional<RunningBrowser> running = tabs.running(browserKey);
-        if (running.isEmpty() || owners.human(browserKey.userId()) || loginHold.held(browserKey.userId())) {
+        if (running.isEmpty() || owners.human(browserKey.userId()) || loginHold.held(browserKey)) {
             return BrowserHtmlResponse.unavailable();
         }
         try {

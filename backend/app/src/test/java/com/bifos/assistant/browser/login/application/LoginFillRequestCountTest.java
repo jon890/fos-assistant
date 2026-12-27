@@ -4,6 +4,7 @@ import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserHostAssembly;
 import com.bifos.assistant.browser.application.BrowserHostServers;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -87,7 +88,7 @@ class LoginFillRequestCountTest {
         driver.timing(Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofSeconds(5));
         LoginFill fill = new LoginFill(driver, mock(LoginJudging.class), reads, host.loginLink);
         LoginValues values = new LoginValues(Map.of("username", bytes("synthetic-username"), "password", bytes("synthetic-password")));
-        try (BrowserUsageHandle ignored = host.loginHold.guard(USER, TAB)) {
+        try (BrowserUsageHandle ignored = host.loginHold.guard(BrowserKeys.browser(USER), TAB)) {
             LoginEntry entry = entry(reads);
             servers.forget();
 
