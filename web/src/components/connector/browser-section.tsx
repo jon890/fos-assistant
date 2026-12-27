@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AgentControlSwitch } from "@/components/browser/agent-control-switch";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import { describeFailure } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
@@ -94,7 +95,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
       id={BROWSER_SECTION_ID}
       aria-labelledby="browser-section-title"
       data-testid="browser-section"
-      className="scroll-mt-4 space-y-3 border-t border-border pt-4"
+      className="scroll-mt-4 space-y-3"
     >
       <h2 id="browser-section-title" className="text-lg font-semibold">
         브라우저
@@ -113,7 +114,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
           </Button>
         </Notice>
       ) : view === undefined ? null : (
-        <>
+        <div className="space-y-4 rounded-lg border border-border bg-card p-4">
           {view.agentControl ? (
             <AgentControlSwitch
               control={view.agentControl}
@@ -123,6 +124,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
           <div className="space-y-1">
             <Button
               variant="outline"
+              className={COMPACT_BUTTON}
               disabled={!view.exists || moving || busy}
               onClick={() => setConfirming(true)}
             >
@@ -133,7 +135,7 @@ export function BrowserSection({ ready }: { ready: boolean }) {
               저장한 로그인은 남아요.
             </p>
           </div>
-        </>
+        </div>
       )}
       {error ? (
         <Notice variant="error" role="alert">

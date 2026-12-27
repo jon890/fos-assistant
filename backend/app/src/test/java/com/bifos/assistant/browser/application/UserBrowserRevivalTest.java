@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
@@ -33,7 +35,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import com.bifos.assistant.testsupport.FakeBrowserService;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -81,7 +82,7 @@ class UserBrowserRevivalTest {
     private final Set<String> refusing = ConcurrentHashMap.newKeySet();
     /** CDP 확인을 부른 횟수다. */
     private final AtomicInteger probes = new AtomicInteger();
-    private volatile Predicate<URI> probe;
+    private volatile Predicate<BrowserRef> probe;
     /** 되살리기가 묻는 브라우저 서비스다. 기본은 서비스가 살아 있고 {@link #probe} 가 Chromium 이 답하는지를 정한다. */
     private FakeBrowserService link;
     private UserBrowserService service;
@@ -173,7 +174,7 @@ class UserBrowserRevivalTest {
         assertThat(runtime.removed()).contains("c1");
         assertThat(repository.findByUserId(USER).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
-            .satisfies(browser -> assertThat(browser.containerId()).isEqualTo("c2"))
+            .satisfies(browser -> assertThat(browser.browserRef().value()).isEqualTo("c2"))
             .satisfies(browser -> assertThat(browser.id()).isEqualTo(reached.endpoint().browserId()));
     }
 
@@ -222,7 +223,7 @@ class UserBrowserRevivalTest {
 
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.containers()).containsOnlyKeys("c2");
-        assertThat(repository.findByUserId(USER).orElseThrow().containerId()).isEqualTo("c2");
+        assertThat(repository.findByUserId(USER).orElseThrow().browserRef().value()).isEqualTo("c2");
     }
 
 
@@ -382,7 +383,7 @@ class UserBrowserRevivalTest {
         refusing.add("c1");
         Long browserId = repository.findByUserId(USER).orElseThrow().id();
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             ReachableBrowser reached = revival.ensureReachable(USER);
 
             assertThat(reached.restarted()).isFalse();
@@ -435,7 +436,7 @@ class UserBrowserRevivalTest {
         assertThat(one.endpoint()).isEqualTo(two.endpoint());
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
-        assertThat(repository.findByUserId(USER).orElseThrow().containerId()).isEqualTo("c2");
+        assertThat(repository.findByUserId(USER).orElseThrow().browserRef().value()).isEqualTo("c2");
     }
 
 
@@ -496,7 +497,7 @@ class UserBrowserRevivalTest {
 
         assertThat(repository.findByUserId(USER).orElseThrow())
             .satisfies(browser -> assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING))
-            .satisfies(browser -> assertThat(browser.containerId()).isEqualTo("c2"));
+            .satisfies(browser -> assertThat(browser.browserRef().value()).isEqualTo("c2"));
         // 화면과 사람 잠금은 브라우저 번호로 치우므로, 늦은 호출이 치우면 새 브라우저의 것이 사라진다
         verify(screens, never()).close(anyLong());
         assertThat(runtime.containers()).containsKey("c2");

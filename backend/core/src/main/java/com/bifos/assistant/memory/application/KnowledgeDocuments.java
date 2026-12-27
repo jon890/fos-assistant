@@ -271,7 +271,7 @@ public class KnowledgeDocuments {
         }
         // 같은 collection 의 같은 key 문서는 이번에 합쳐 대신할 때만 key 를 넘겨준다
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.ACCEPTED
-            && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null))) {
+            && !(request.replaces().contains(sameKey.get().id()) && merges.replaceable(user, access, sameKey.get(), null, key))) {
             // 보관한 문서의 번호를 주면 모델이 고치는데, 고쳐도 보관 상태라 다음 실행에 보이지 않는다. 번호 없이 알려 다른 key 로 새로 쓰게 한다
             return new KnowledgeResult(Outcome.KEY_EXISTS,
                 sameKey.get().retrieval() == MemoryRetrieval.ARCHIVE ? null : sameKey.get().id());
@@ -354,7 +354,7 @@ public class KnowledgeDocuments {
 
 
     /**
-     * 고칠 문서는 요청자가 쓰는 중인 개인 문서이고 그 실행이 받는 collection 에 있다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 그룹 문서와 작업 지식은 들지 않는다.
+     * 고칠 문서는 요청자가 쓰는 중인 개인 문서이고 그 실행이 받는 collection 에 있다. 사람이 화면에서 쓴 문서와 가져온 문서도 든다. 작업 지식은 들지 않는다.
      *
      * @param organizing 하루 정리의 고치기다. 묶음은 고치지 않는다
      */
@@ -433,7 +433,7 @@ public class KnowledgeDocuments {
                 .filter(found -> MemoryTopics.personal(found) && found.readable() && memoryService.readableByTool(found, access))
                 .findFirst()
                 .or(() -> merges.resolveOldKey(user.id(), key).filter(found -> found.readable() && memoryService.readableByTool(found, access)))
-                .flatMap(found -> executionReads.forExecution(List.of(found), access.personalOnly()).stream().findFirst());
+                .flatMap(found -> executionReads.forExecution(List.of(found), access.organizing()).stream().findFirst());
             text.append("\n- [[").append(key).append("]] ")
                 .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
         }
@@ -474,7 +474,7 @@ public class KnowledgeDocuments {
         CurrentUser user, MemoryAccess access, String collection, String documentKey, Collection<Long> replaces) {
         return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection).stream()
             .filter(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE)
-            .filter(found -> !(replaces.contains(found.id()) && merges.replaceable(user, access, found, null)))
+            .filter(found -> !(replaces.contains(found.id()) && merges.replaceable(user, access, found, null, documentKey)))
             .findFirst();
     }
 

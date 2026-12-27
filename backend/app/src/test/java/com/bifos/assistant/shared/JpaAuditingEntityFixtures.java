@@ -32,9 +32,6 @@ import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
-import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.domain.type.QualityRunKind;
-import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.user.domain.AllowedPerson;
@@ -84,7 +81,7 @@ final class JpaAuditingEntityFixtures {
         ToolPolicyDecision decision = new ToolPolicyDecision(ActionDecision.NEEDS_APPROVAL, null, ToolRisk.WRITE, ToolApproval.REQUIRED);
         ConnectorAction action = ConnectorAction.decided(connection, agent.id(), execution, "audit", "audit", decision, false, unique, "f".repeat(64), BUSINESS);
         entityManager.persist(action);
-        Memory memory = add(entityManager, rows, Memory.accepted(MemoryScope.USER, user.id(), null, "기억", "본문",
+        Memory memory = add(entityManager, rows, Memory.accepted(MemoryScope.USER, user.id(), "기억", "본문",
             MemoryPlacement.core(MemoryRetrieval.SEARCH), user.id(), BUSINESS));
         ProactiveCheck check = ProactiveCheck.started(user.id(), agent.id(), conversation.id(), CheckTrigger.values()[0], false, BUSINESS);
         entityManager.persist(check);
@@ -99,7 +96,6 @@ final class JpaAuditingEntityFixtures {
             agent.id(), "이름", "지시", List.of(), "fos-" + unique, null, BUSINESS));
         add(entityManager, rows, ExecutionContextSource.of(execution.id(), 0, "MEMORY", "memory:" + memory.id(), "FULL", "FRESH"));
         add(entityManager, rows, Notification.of(user.id(), NotificationKind.TASK_SUCCEEDED, "알림", "본문", null));
-        add(entityManager, rows, QualityRun.start(user.groupId(), QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, user.id(), BUSINESS));
         add(entityManager, rows, ChatArtifact.of(conversation.id(), 1L, unique, 1L));
         add(entityManager, rows, ChatAttachment.of(conversation.id(), user.id(), "audit.txt", "text/plain", 1, BUSINESS.plusSeconds(60)));
         add(entityManager, rows, ResultDelivery.opened(conversation.id(), List.of(), null, BUSINESS));

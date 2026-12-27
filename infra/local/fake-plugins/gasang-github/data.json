@@ -1,0 +1,40 @@
+{
+  "repositories": [
+    { "repo": "jon890/fos-assistant", "description": "가족용 AI 비서" },
+    { "repo": "gasang/reading-notes", "description": "지어낸 독서 기록" }
+  ],
+  "labels": [
+    { "name": "bug", "description": "고장" },
+    { "name": "enhancement", "description": "새 기능이나 바람" },
+    { "name": "documentation", "description": "문서" },
+    { "name": "area:chat", "description": "대화 화면" },
+    { "name": "area:connector", "description": "외부 서비스 연결" },
+    { "name": "area:memory", "description": "기억" }
+  ],
+  "issues": [
+    {
+      "repo": "jon890/fos-assistant",
+      "number": 901,
+      "title": "내 파일에서 사진을 이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
+      "body": "## 겪은 상황\n내 파일에 올린 사진을 이름으로 찾아 달라고 했다.\n\n## 지금 동작 (확인한 사실)\n- 사진이 있는데도 검색 결과가 비어 있다.\n\n## 바라는 동작\n이름의 일부로도 사진을 찾는다.",
+      "labels": ["bug"],
+      "state": "open",
+      "state_reason": null,
+      "author": "gasang",
+      "created_at": "2026-12-20T03:00:00Z",
+      "updated_at": "2026-12-20T03:00:00Z"
+    },
+    {
+      "repo": "jon890/fos-assistant",
+      "number": 902,
+      "title": "예약 작업의 시각을 한 번에 여러 개 바꾸고 싶다 (사용자 12-21)",
+      "body": "## 바라는 동작\n예약 작업 여럿을 골라 시각을 함께 바꾼다.",
+      "labels": ["enhancement"],
+      "state": "open",
+      "state_reason": null,
+      "author": "gasang",
+      "created_at": "2026-12-21T03:00:00Z",
+      "updated_at": "2026-12-21T03:00:00Z"
+    }
+  ]
+}

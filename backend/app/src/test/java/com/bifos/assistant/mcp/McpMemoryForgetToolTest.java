@@ -217,21 +217,6 @@ class McpMemoryForgetToolTest {
 
 
     @Test
-    @DisplayName("관리자가 청해도 그룹 기억은 지우지 않고 /memory 의 관리자에게 안내한다")
-    void refusesGroupMemory() throws Exception {
-        Memory group = memories.create(current(admin), MemoryScope.GROUP, "그룹 규칙", "그룹 본문", false);
-        jdbc.update("UPDATE app_user SET role = 'ADMIN' WHERE id = ?", dad.id());
-        asked(dad, "그룹 규칙 기억 지워");
-
-        JsonNode result = call(group.id());
-
-        assertThat(isError(result)).isTrue();
-        assertThat(text(result)).contains("/memory", "관리자").doesNotContain("그룹 규칙");
-        assertThat(memoryRepository.findById(group.id()).orElseThrow().status()).isEqualTo(MemoryStatus.ACCEPTED);
-    }
-
-
-    @Test
     @DisplayName("다른 사용자의 기억은 없는 기억과 같은 결과이고, 스키마 밖 인자는 인자 오류다")
     void treatsOthersMemoryAsMissing() throws Exception {
         Memory others = memories.create(current(admin), MemoryScope.USER, "관리자의 기억", "남의 본문", false);
@@ -330,12 +315,8 @@ class McpMemoryForgetToolTest {
     private void clean() {
         actions.deleteAll();
         captures.deleteAll();
-        jdbc.update("DELETE FROM memory_revision");
         memoryRepository.deleteAll();
         jdbc.update("UPDATE agent_execution SET parent_execution_id = NULL WHERE profile_name = ?", PROFILE);
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '기억 대화')");
-        jdbc.update("DELETE FROM conversation WHERE title = '기억 대화'");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

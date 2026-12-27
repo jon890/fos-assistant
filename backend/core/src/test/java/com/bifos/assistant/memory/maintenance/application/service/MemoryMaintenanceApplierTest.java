@@ -122,7 +122,7 @@ class MemoryMaintenanceApplierTest {
 
     private static Memory memory(int revision) {
         Memory memory = Memory.accepted(
-            MemoryScope.USER, 3L, null, "출장", "이번 달 출장 중이다", MemoryPlacement.core(MemoryRetrieval.SEARCH), 3L, NOW);
+            MemoryScope.USER, 3L, "출장", "이번 달 출장 중이다", MemoryPlacement.core(MemoryRetrieval.SEARCH), 3L, NOW);
         ReflectionTestUtils.setField(memory, "id", 7L);
         ReflectionTestUtils.setField(memory, "revision", revision);
         return memory;

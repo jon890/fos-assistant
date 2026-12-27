@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.Map;
 import java.util.UUID;
@@ -42,7 +43,6 @@ import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -421,43 +421,43 @@ class UserBrowserScreenControllerTest {
     private static BrowserRuntime runtime() {
         return new BrowserRuntime() {
             @Override
-            public String create(String profileKey) {
-                return "c1";
+            public BrowserRef create(String profileKey) {
+                return new BrowserRef("c1");
             }
 
 
             @Override
-            public void start(String containerId) {
+            public void start(BrowserRef browser) {
                 // 대역은 켜진 것으로 본다
             }
 
 
             @Override
-            public void stop(String containerId) {
+            public void stop(BrowserRef browser) {
                 // 대역은 멈춘 것으로 본다
             }
 
 
             @Override
-            public void remove(String containerId) {
+            public void remove(BrowserRef browser) {
                 // 대역은 지운 것으로 본다
             }
 
 
             @Override
-            public Optional<URI> cdpAddress(String containerId) {
-                return Optional.of(URI.create("http://192.0.2.10:9999"));
+            public boolean locate(BrowserRef browser) {
+                return true;
             }
 
 
             @Override
-            public Optional<String> image(String containerId) {
+            public Optional<String> image(BrowserRef browser) {
                 return Optional.empty();
             }
 
 
             @Override
-            public OptionalInt exitCode(String containerId) {
+            public OptionalInt exitCode(BrowserRef browser) {
                 return OptionalInt.empty();
             }
 

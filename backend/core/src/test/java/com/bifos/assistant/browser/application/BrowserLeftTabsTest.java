@@ -8,13 +8,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
-import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 
 class BrowserLeftTabsTest {
     private static final Instant NOW = Instant.parse("2026-12-21T00:00:00Z");
-    private static final Target TARGET = new Target("browser", URI.create("http://browser.invalid"));
+    private static final Target TARGET = new Target(new BrowserRef("browser"));
     private static final BrowserWindow LEFT = new BrowserWindow("A", "", "https://example.org/");
     private static final BrowserWindow OTHER = new BrowserWindow("B", "", "about:blank");
     private final UserBrowserRepository browsers = mock(UserBrowserRepository.class);
@@ -39,9 +39,9 @@ class BrowserLeftTabsTest {
     void setUp() {
         UserBrowser browser = UserBrowser.create(1L, "profile", NOW);
         browser.beginStart(NOW);
-        browser.markRunning(TARGET.containerId(), NOW);
+        browser.markRunning(TARGET.browser(), NOW);
         when(browsers.findByUserId(1L)).thenReturn(Optional.of(browser));
-        when(runtime.cdpAddress(TARGET.containerId())).thenReturn(Optional.of(TARGET.cdp()));
+        when(runtime.locate(TARGET.browser())).thenReturn(true);
     }
 
 

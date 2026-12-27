@@ -6,6 +6,7 @@
 
 | 기능 | 상태 | 스펙과 설계 |
 | --- | --- | --- |
+| [산 뒤까지 챙기기](after-purchase/README.md) | 설계까지 | [스펙](after-purchase/spec.md), [설계](after-purchase/design.md) |
 | [타임트리와 구글 캘린더를 함께 읽고 쓰기](calendar-link/README.md) | 일부 구현 | [스펙](calendar-link/spec.md), [설계](calendar-link/design.md) |
 | [카드 이용 내역을 읽어 가계부에 넣기](card-statement/README.md) | 일부 구현 | [스펙](card-statement/spec.md), [설계](card-statement/design.md) |
 | [공고 분석을 날마다 이어 쓰고 표로 내보내기](career-analysis-carry/README.md) | 설계까지 | [스펙](career-analysis-carry/spec.md), [설계](career-analysis-carry/design.md) |

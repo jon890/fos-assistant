@@ -29,9 +29,9 @@ public class MemorySearchCandidates {
      * @param executionView 실행에 보낼 글로 바꾸는 읽기. 가린 기억을 가린 글의 복사본으로 바꾸거나 뺀다
      */
     public List<MemorySearchCandidate> candidatesFor(
-        Long userId, Long groupId, Set<String> collections, UnaryOperator<List<Memory>> executionView) {
+        Long userId, Set<String> collections, UnaryOperator<List<Memory>> executionView) {
         return executionView.apply(memories.findAll(
-            MemoryQueries.injectable(userId, groupId, MemoryRetrieval.SEARCH, collections),
+            MemoryQueries.injectable(userId, MemoryRetrieval.SEARCH, collections),
             Sort.by("id"))
             .stream()
             .filter(Memory::readable)
@@ -43,7 +43,6 @@ public class MemorySearchCandidates {
                 memory.content(),
                 memory.revision(),
                 memory.updatedAt(),
-                memory.scope(),
                 memory.stored().ownerId(),
                 memory.heldView(),
                 memory.kinds()))

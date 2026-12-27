@@ -64,7 +64,7 @@ export function WatchList({
           <li
             key={task.id}
             data-testid="watch-item"
-            className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-md border border-border px-4 py-3"
+            className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3"
           >
             {/* 글자를 키워 폭이 모자라면 단추가 아래 줄로 내려가 제목이 줄의 폭을 다 쓴다. */}
             <div className="min-w-0 flex-1 basis-32">
@@ -88,7 +88,8 @@ export function WatchList({
             </div>
             <Button
               variant="outline"
-              className="min-h-11 shrink-0"
+              size="sm"
+              className="min-h-11 md:min-h-9"
               aria-label={`${task.title} ${task.state === "ACTIVE" ? "멈추기" : "다시 켜기"}`}
               loading={busy === task.id}
               loadingText="바꾸는 중"

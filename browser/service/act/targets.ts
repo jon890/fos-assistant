@@ -74,18 +74,22 @@ export function screenRows(
   const out: ScreenRow[] = [];
   let payments = 0;
   let others = 0;
-  let framed = 0;
+  /** 끼워진 화면마다 담은 요소의 수다. */
+  const framed = new Map<string, number>();
+  let top = 0;
   for (const raw of Array.isArray(elements) ? elements : []) {
     const row = (raw ?? {}) as Record<string, unknown>;
     const kind = typeof row.kind === "string" ? row.kind : "";
     const ref = typeof row.ref === "string" ? row.ref : "";
     if (!KINDS.includes(kind) || !REF.test(ref)) continue;
     const reason = typeof row.reason === "string" ? row.reason : "";
-    if (frameOf(ref)) {
-      // 끼워진 화면의 요소는 최상위 요소의 상한과 따로 센다. Control Plane 과 같다
-      if (framed >= limits.MAX_FRAME_ELEMENTS) continue;
-      framed++;
-    } else if (out.length - framed >= limits.MAX_ELEMENTS) {
+    const place = frameOf(ref);
+    if (place) {
+      // 끼워진 화면의 요소는 최상위 요소의 상한과 따로, 화면마다 센다. 합쳐 읽은 값은 mergeFrames 가 이미 모두 합해 이 수로 잘랐다
+      const count = framed.get(place) ?? 0;
+      if (count >= limits.MAX_FRAME_ELEMENTS) continue;
+      framed.set(place, count + 1);
+    } else if (top >= limits.MAX_ELEMENTS) {
       // 상한 뒤의 구매 준비 단추(위임 가능하고 사람 몫이 아닌 단추)는 결제 단추와 같은 몫이다. Control Plane 과 같다
       const purchase = row.delegatable === true && row.human_only !== true;
       if (!purchase && row.human_only !== true) continue;
@@ -98,6 +102,7 @@ export function screenRows(
         others++;
       else continue;
     }
+    if (!place) top++;
     const href =
       kind === "link" && typeof row.href === "string" ? row.href : "";
     const human = (href !== "" && !publicUrl(href)) || row.human_only === true;

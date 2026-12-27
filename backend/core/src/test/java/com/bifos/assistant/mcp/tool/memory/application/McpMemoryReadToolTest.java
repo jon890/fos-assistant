@@ -1,10 +1,12 @@
 package com.bifos.assistant.mcp.tool.memory.application;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -43,6 +45,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryReadArguments;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySearchArguments;
 import com.bifos.assistant.mcp.tool.memory.application.service.McpMemorySearchTool;
@@ -140,6 +143,50 @@ class McpMemoryReadToolTest {
             .singleElement()
             .extracting(ILoggingEvent::getFormattedMessage)
             .isEqualTo("memory read userId=7 memoryId=5 executionId=42");
+    }
+
+
+    @Test
+    @DisplayName("지문을 묻으면 본문만으로 만든 지문 줄을 종류 줄 뒤에 붙이고 덧붙인 글은 해시하지 않는다")
+    void fingerprintLineUsesBodyOnly() {
+        Memory memory = mock(Memory.class);
+        when(memories.contentOf(memory)).thenReturn("본문");
+        when(memory.kinds()).thenReturn(MemoryKinds.ofKnownKeys(List.of("role-preference")));
+        when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
+        KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
+        when(knowledge.appendixOf(any(), any(), eq(memory))).thenReturn("\n덧붙임");
+
+        String text = new McpMemoryReadTool(memories, knowledge, mock(ExecutionContextSourceWriter.class))
+            .call(caller, new MemoryReadArguments(JsonMapper.shared().createObjectNode().put("id", 5).put("fingerprint", true)))
+            .text();
+
+        assertThat(text).isEqualTo("본문\n덧붙임\n\n[지금 종류(kinds): role-preference. 이 줄은 본문이 아니다]"
+            + "\n\n[지문(fingerprint): 9118bb57091cfe7374e011b9979c8fc8-25d5abac. 이 줄은 본문이 아니다]");
+    }
+
+
+    @Test
+    @DisplayName("지문 인자가 없거나 거짓이면 지문 줄을 붙이지 않는다")
+    void fingerprintAbsentOrFalseOmitsLine() {
+        Memory memory = mock(Memory.class);
+        when(memories.contentOf(memory)).thenReturn("본문");
+        when(memory.kinds()).thenReturn(MemoryKinds.NONE);
+        when(memories.bodyFor(eq(user), any(), eq(5L))).thenReturn(memory);
+
+        assertThat(readTool().call(caller, new MemoryReadArguments(JsonMapper.shared().createObjectNode().put("id", 5))).text()).isEqualTo("본문");
+        assertThat(readTool().call(caller, new MemoryReadArguments(JsonMapper.shared().createObjectNode().put("id", 5).put("fingerprint", false))).text())
+            .isEqualTo("본문");
+    }
+
+
+    @Test
+    @DisplayName("지문 인자가 불리언이 아니면 기억 읽기 인자를 거절한다")
+    void rejectsNonBooleanFingerprint() {
+        JsonNode text = JsonMapper.shared().createObjectNode().put("id", 5).put("fingerprint", "yes");
+        JsonNode number = JsonMapper.shared().createObjectNode().put("id", 5).put("fingerprint", 1);
+
+        assertThatThrownBy(() -> new MemoryReadArguments(text)).isInstanceOf(McpArgumentsRejected.class);
+        assertThatThrownBy(() -> new MemoryReadArguments(number)).isInstanceOf(McpArgumentsRejected.class);
     }
 
 

@@ -72,9 +72,4 @@ public class DeployPause {
     public boolean isOpen() {
         return closedAt == null;
     }
-
-
-    public boolean isDrained() {
-        return drainedAt != null;
-    }
 }

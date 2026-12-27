@@ -204,9 +204,9 @@ class MemoryProfileHoldReadsTest {
     void heldMemoryIsNotReplaceable() {
         inTransaction(() -> {
             for (Memory held : List.of(always, mixed, whole, stale, unsplit)) {
-                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null)).as(held.title()).isFalse();
+                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null, null)).as(held.title()).isFalse();
             }
-            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null)).isTrue();
+            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null, null)).isTrue();
             return null;
         });
     }
@@ -338,8 +338,7 @@ class MemoryProfileHoldReadsTest {
     private CurrentUser newUser() {
         String email = "hold-reads-" + UUID.randomUUID() + "@example.test";
         AppUser saved = users.saveAndFlush(AppUser.of(email, "사용자", 1L, UserRole.MEMBER));
-        // 그룹 기억이 섞이지 않게 그룹 없는 요청자로 읽는다
-        return new CurrentUser(saved.id(), email, "사용자", null, UserRole.MEMBER);
+        return new CurrentUser(saved.id(), email, "사용자", saved.groupId(), UserRole.MEMBER);
     }
 
 
