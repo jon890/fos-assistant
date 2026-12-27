@@ -24,7 +24,8 @@ import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
 import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.tool.conversation.application.McpConversationTools;
-import com.bifos.assistant.mcp.tool.worktree.application.McpWorkTreeTools;
+import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeListTool;
+import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeReadTool;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
@@ -53,7 +54,8 @@ class McpWorkTreeCheckTreeTest {
     private final McpCallerResolver callers = mock(McpCallerResolver.class);
     private final McpToolService tools = mock(McpToolService.class);
     private final ProactiveCheckGuard checks = mock(ProactiveCheckGuard.class);
-    private final McpWorkTreeTools workTree = mock(McpWorkTreeTools.class);
+    private final McpWorkTreeListTool workTreeList = mock(McpWorkTreeListTool.class);
+    private final McpWorkTreeReadTool workTreeRead = mock(McpWorkTreeReadTool.class);
     private final McpConversationTools pastConversations = mock(McpConversationTools.class);
     private final ProactiveCheck check = mock(ProactiveCheck.class);
     private McpController controller;
@@ -67,7 +69,7 @@ class McpWorkTreeCheckTreeTest {
             mock(McpApprovalResumeTool.class),
             mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
-            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTree), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastConversations, workTreeList, workTreeRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(31L);
         McpCaller caller = new McpCaller(OWNER, origin, new McpCallContext("root", "root", "call_1"));
@@ -75,8 +77,8 @@ class McpWorkTreeCheckTreeTest {
         when(check.trigger()).thenReturn(CheckTrigger.MANUAL);
         when(checks.checkOf(any())).thenReturn(Optional.of(check));
         when(tools.notAllowedInCheck()).thenReturn(Map.of("isError", true, "content", List.of(Map.of("type", "text", "text", "막힘"))));
-        when(workTree.list(any(), any())).thenReturn(new McpToolResult("목록", false));
-        when(workTree.read(any(), any())).thenReturn(new McpToolResult("읽음", false));
+        when(workTreeList.call(any(), any())).thenReturn(new McpToolResult("목록", false));
+        when(workTreeRead.call(any(), any())).thenReturn(new McpToolResult("읽음", false));
     }
 
 

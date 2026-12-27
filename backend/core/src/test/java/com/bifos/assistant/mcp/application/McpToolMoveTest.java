@@ -16,6 +16,11 @@ import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArgumen
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySearchArguments;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySetKindsArguments;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportArguments;
+import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeArchiveArguments;
+import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReadArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -121,6 +126,44 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
         public McpToolResult artifactWrite(McpCaller caller, ArtifactWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.KNOWLEDGE_WRITE, order = 580, lead = "Write, update, or merge a personal document of the user in a chosen memory area.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
+        public McpToolResult knowledgeWrite(McpCaller caller, KnowledgeWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590, lead = "Archive a knowledge document or memory so it can be restored later.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB})
+        public McpToolResult knowledgeArchive(McpCaller caller, KnowledgeArchiveArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.USER_PROFILE_READ, order = 430, lead = "Read the user profile fields such as name, tone, place, and birthdays.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult userProfileRead(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.USER_PROFILE_UPDATE, order = 440, lead = "Update user profile fields when the user states a change about themselves.", rules = McpToolRule.WRITES_MEMORY)
+        public McpToolResult userProfileUpdate(McpCaller caller, UserProfileUpdateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.WORK_TREE_LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult workTreeList(McpCaller caller, WorkTreeListArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.WORK_TREE_READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult workTreeRead(McpCaller caller, WorkTreeReadArguments arguments) {
             return null;
         }
     }
