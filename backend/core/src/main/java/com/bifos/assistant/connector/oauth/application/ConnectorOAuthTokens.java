@@ -153,6 +153,18 @@ public class ConnectorOAuthTokens {
 
 
     /**
+     * 원격 서버가 거절한 토큰을 새로 받는다. 기다리는 동안 다른 요청이 이미 바꿨으면 그 토큰을 쓴다. 같은 토큰을 거절당한 동시 요청이 저마다
+     * 갱신하지 않게 하려는 것이다.
+     */
+    public ConnectorOAuthRefresh replace(long connectionId, String rejected, Duration ahead) {
+        synchronized (lock(connectionId)) {
+            ConnectorOAuthToken held = current.get(connectionId);
+            return refresh(connectionId, held == null || held.accessToken().equals(rejected) ? null : ahead);
+        }
+    }
+
+
+    /**
      * 그 연결의 갱신 잠금 안에서 일을 한다. 그동안 그 연결의 갱신과 토큰 통로 요청은 기다린다. 해제가 암호문의 refresh token 을
      * 읽고 지우는 동안 갱신이 그 값을 바꾸지 않게 하려는 것이다.
      */

@@ -394,6 +394,59 @@ describe("공고 추천 저장 모듈", () => {
     ]);
   });
 
+  test("전체 목록에 남은 공고도 상세 마감이 확인되면 내리고 이전 수집으로 되살리지 않는다", async () => {
+    const { store, db } = setup();
+    const first = collection(
+      "listed-first",
+      "2026-09-17T00:00:00.000Z",
+      (candidates) => {
+        for (const number of [3, 4]) {
+          candidates.push({
+            ...candidates[0],
+            id: `wanted:candidate-${number}`,
+            identityHash: `wanted-identity-${number}`,
+            url: `https://example.com/jobs/${number}`,
+          });
+        }
+      },
+    );
+    Object.assign(sourceDiagnostics(first)[0]!, {
+      collectedCount: 4,
+      importedCount: 4,
+    });
+    await store.saveCollection(first, "collect:listed-first");
+
+    const closedAt = "2026-09-17T02:00:00.000Z";
+    const closed = collection("listed-closed", closedAt, (candidates) => {
+      candidates.length = 0;
+    });
+    Object.assign(sourceDiagnostics(closed)[0]!, {
+      listComplete: false,
+      collectedCount: 0,
+      importedCount: 0,
+      listedIdentityHashes: ["wanted-identity-1", "wanted-identity-2"],
+      endedIdentityHashes: ["wanted-identity-1", "wanted-identity-3"],
+    });
+    await store.saveCollection(closed, "collect:listed-closed");
+
+    const positions = () =>
+      db.all(
+        "SELECT lifecycle, detail_asked_at FROM positions ORDER BY identity_hash",
+      );
+    const expected = [
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "active", detail_asked_at: null },
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "not_seen", detail_asked_at: null },
+    ];
+    expect(positions()).toEqual(expected);
+
+    const older = collection("listed-older", "2026-09-17T01:00:00.000Z");
+    sourceDiagnostics(older)[0]!.listComplete = false;
+    await store.saveCollection(older, "collect:listed-older");
+    expect(positions()).toEqual(expected);
+  });
+
   test("상세 마감 전에 모은 후보풀이 나중에 저장돼도 공고를 되살리지 않고 새 목록은 되살린다", async () => {
     const { store, db } = setup();
     const service = new CollectionService(db);

@@ -1,5 +1,6 @@
 // 우아한형제들 채용 수집기.
 // 채용 사이트는 SPA라 HTML에 공고가 없지만, 화면이 쓰는 /w1/recruits API가 공개돼 있어 이걸 단일 출처로 쓴다.
+import { missingCareerEvidence } from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
@@ -259,21 +260,23 @@ export const woowahanCareersAdapter: SourceAdapter = {
         }
         const body = htmlToText(item.recruitContents ?? "");
         const posting = postingFromWoowahanBody(item, body);
-        if (
-          !posting &&
-          !body &&
-          !isExcludedWoowahanTitle(cleanDetail(item.recruitName, 160))
-        ) {
-          throw new Error("읽을 본문이 없고 제목만으로 직무를 판단할 수 없다");
+        if (!posting) {
+          const reason = missingCareerEvidence(
+            body,
+            cleanDetail(item.recruitName, 160),
+          );
+          if (reason)
+            throw new Error(`${reason}. 제목만으로 직무를 판단할 수 없다`);
+          skippedCount++;
+          continue;
         }
-        if (posting && !posting.mainTasks && !posting.requirements) {
+        if (!posting.mainTasks && !posting.requirements) {
           detailWarnings++;
           errors.push(
             `woowahan-careers detail ${recruit.recruitNumber}: 업무와 자격을 찾지 못했다`,
           );
         }
-        if (posting) postings.push(posting);
-        else skippedCount++;
+        postings.push(posting);
       } catch (error) {
         failedCount++;
         errors.push(
