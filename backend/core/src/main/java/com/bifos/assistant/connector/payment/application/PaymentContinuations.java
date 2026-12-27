@@ -386,10 +386,16 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
      * <p>사람이 화면을 열고 그대로 떠나면 그 화면은 끝나는 때가 없다. 그래서 미루기 시작한 때부터 {@code holdLimit} 가 지나면 열려 있어도 그때 끝난 것으로 본다. 미루기 시작한 때는
      * 내역 읽기를 시작한 뒤 처음 넘긴 다른 화면의 시각이라, 화면을 거듭 넘겨도 늘어나지 않는다.
      *
+     * <p>미룬 확인을 아직 시키지 않았는데 막던 화면이 모두 끝났으면 참이다. 다른 결제의 화면 정리가 시간 제한에 닫히면 그 카드는 이미 오래전에 닫혀 있어, 닫힌 때만 보면 한 번도 읽지 않은
+     * 이 결제까지 함께 닫힌다. 곧 {@link #resumeHeld} 가 확인을 시키고 시간 제한을 처음부터 센다.
+     *
      * @param startedAt 이 결제의 내역 읽기를 시작한 시각
      * @param before 시간 제한이 지난 것으로 보는 시각
      */
     boolean lookupHeldSince(ConnectorAction first, Instant startedAt, Instant before, Duration holdLimit) {
+        if (heldLookups.containsKey(first.id()) && !viewed(first) && !otherScreenHeld(first)) {
+            return true;
+        }
         List<ConnectorAction> others = otherRoots(first).toList();
         Instant heldFrom = others.stream().flatMap(other -> bundleHandoffs(other)
             .filter(handoff -> handoff.closedAt() == null ? openNow(other, handoff) : !handoff.closedAt().isBefore(startedAt)))

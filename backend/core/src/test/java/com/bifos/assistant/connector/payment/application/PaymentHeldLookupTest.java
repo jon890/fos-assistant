@@ -429,6 +429,25 @@ class PaymentHeldLookupTest {
 
 
     @Test
+    @DisplayName("둘째 결제의 화면 정리가 끝나지 않아 시간 제한에 닫히면, 미뤄 둔 첫 결제는 함께 닫지 않고 확인을 한 번 시킨 뒤 시간 제한을 처음부터 센다")
+    void readsHeldPaymentAfterOtherCleanupTimesOut() {
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        ActionHandoff finished = closed(NOW.minusSeconds(660));
+        flow(SECOND, orderSheet().checking(PaymentEntry.FINISH).withPhase(PaymentPhase.WRAPPING), finished);
+        continuations.request(FIRST, ORDERS);
+        assertThat(started).as("정리하는 동안").isEmpty();
+
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.UNKNOWN), finished);
+
+        assertThat(held(first, NOW)).as("같은 차례에 함께 닫지 않는다").isTrue();
+        continuations.resumeHeld();
+        assertThat(started).containsExactly(FIRST);
+        verify(codec).seal(eq(first), any(), eq(NOW));
+        assertThat(held(first, NOW)).as("시킨 뒤에는 새로 센 시간 제한을 따른다").isFalse();
+    }
+
+
+    @Test
     @DisplayName("둘째 화면이 계속 열려 있어도 미루기 시작한 때부터 상한이 지나면 끝난 것으로 보고, 다른 화면을 더 넘겨도 상한은 늘지 않는다")
     void stopsHoldingAfterLimit() {
         ConnectorAction first = actions.findById(FIRST).orElseThrow();
