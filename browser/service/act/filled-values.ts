@@ -2,12 +2,11 @@
 // 사이트는 넣은 값을 오류 글이나 주소에 다시 보이기도 한다. 값은 이 서비스의 메모리에만 두고 기록하지 않는다.
 
 import { ScreenFailure } from "../server/sites.ts";
+import { SHORTEST, cover, find, wanted, type Wanted } from "./find-value.ts";
 import { clip } from "./targets.ts";
 
 /** 넣은 값을 기억하는 시간이다. 로그인을 마치고 그 일이 이어질 때까지다. */
 const KEEP_MS = 60 * 60_000;
-/** 이보다 짧은 값은 여느 글에도 있어 가리면 화면을 읽지 못한다. */
-const SHORTEST = 4;
 const HIDDEN = "[가린 값]";
 /** 화면이 자른 글의 뒤를 받는 길이의 단위다. 비밀번호의 정확한 길이를 화면에 알리지 않으려고 올려 맞춘다. */
 const TAIL_STEP = 500;
@@ -49,51 +48,12 @@ const OURS = new Set(
 /** 요소를 다시 찾는 데 쓰는 칸이다. JSON 배열 안에 화면의 글이 들어 있어 풀어서 가린다. */
 const PROOFS = new Set(["click_key", "effect"]);
 
-/** HTML 원문에서 이름으로 바꿔 적는 글자다. */
-const NAMED: Record<string, string> = {
-  "&": "amp",
-  "<": "lt",
-  ">": "gt",
-  '"': "quot",
-  "'": "apos",
-};
-
-/**
- * 그 값을 찾는 식이다. 주소에 담기며 글자마다 다르게 바뀐 꼴도 같은 값으로 본다. html 이면 바이트로 읽은 HTML 원문에서 찾는 식이고,
- * 글자를 번호나 이름으로 바꿔 적은 꼴도 찾는다.
- */
-function pattern(value: string, html = false) {
-  return new RegExp(
-    Array.from(value)
-      .map((each) => {
-        const bytes = [...Buffer.from(each)]
-          .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
-          .join("")
-          .replace(/[a-f]/g, (hex) => `[${hex}${hex.toUpperCase()}]`);
-        const code = each.codePointAt(0)!;
-        const hex = [...code.toString(16)]
-          .map((digit) => `[${digit}${digit.toUpperCase()}]`)
-          .join("");
-        // 원문에 적힌 바꾼 꼴을 먼저 본다. & 글자만 먼저 가리면 뒤의 이름이 남는다
-        const written = html
-          ? `&#0*${code}(?!\\d);?|&#[xX]0*${hex}(?![\\da-fA-F]);?|${NAMED[each] ? `&(?:${NAMED[each]}|${NAMED[each].toUpperCase()});?|` : ""}`
-          : "";
-        const same = (
-          html ? Buffer.from(each).toString("latin1") : each
-        ).replace(/[\\^$.*+?()[\]{}|/]/, "\\$&");
-        // 빈칸은 양식이 + 로, 역슬래시는 주소가 / 로 바꾼다
-        const also = { " ": "|\\+", "\\": "|\\/" }[each] ?? "";
-        return `(?:${written}${same}|${bytes}${also})`;
-      })
-      .join(""),
-    "gu",
-  );
-}
-
 export class FilledValues {
-  private readonly values = new Map<string, { at: number; found: RegExp }>();
+  private readonly values = new Map<string, { at: number; value: Wanted }>();
   /** 가려서 내보낸 글의 원래 글이다. 한 답에서 원래 글이 둘 이상이면 어느 것인지 알 수 없어 null 이다. */
   private readonly given = new Map<string, string | null>();
+  /** 지금 화면의 가린 주소와 원래 주소다. 화면의 링크가 같은 값을 다른 표기로 담아도 이 주소는 하나다. */
+  private current: [string, string] | undefined;
   /** 자른 자리에 넣은 값이 걸린 글과, 그 값을 가린 글이다. */
   private readonly cut = new Map<string, string>();
   private readonly now: () => number;
@@ -102,7 +62,7 @@ export class FilledValues {
   }
   note(value: string) {
     if (value.length < SHORTEST) return;
-    this.values.set(value, { at: this.now(), found: pattern(value) });
+    this.values.set(value, { at: this.now(), value: wanted(value) });
   }
   private kept() {
     for (const [value, { at }] of this.values)
@@ -110,25 +70,23 @@ export class FilledValues {
     if (!this.values.size) {
       this.given.clear();
       this.cut.clear();
+      this.current = undefined;
     }
-    // 긴 값부터 가린다. 짧은 값이 긴 값의 일부면 나머지 글자가 남는다
-    return [...this.values]
-      .sort(([one], [other]) => other.length - one.length)
-      .map(([, { found }]) => found);
+    return [...this.values.values()].map(({ value }) => value);
   }
   get empty() {
     return this.kept().length === 0;
   }
-  /** 그 글에 넣은 값이 보이는가. */
+  /** 사진에 담길 글에 넣은 값이 보이는가. 떨어진 자리의 글이 이어 붙어 오므로 다른 숫자에 붙은 것도 본다. */
   shown(text: string) {
-    return this.kept().some((found) => text.search(found) >= 0);
+    return find(this.kept(), text, { inside: true }).length > 0;
   }
   /** 자른 자리에 걸친 값을 끝까지 보려면 그 뒤로 더 받을 글자 수다. 기억한 값이 없으면 0 이다. */
   get tail() {
     if (this.empty) return 0;
-    // 주소에 담긴 꼴(%XX)이 가장 길다
+    // 주소에 담긴 꼴(%25XX)이 가장 길다
     const longest = Math.max(
-      ...[...this.values.keys()].map((value) => Buffer.byteLength(value) * 3),
+      ...[...this.values.keys()].map((value) => Buffer.byteLength(value) * 5),
     );
     return Math.ceil(longest / TAIL_STEP) * TAIL_STEP;
   }
@@ -151,14 +109,12 @@ export class FilledValues {
     let hidden = this.cut.has(real) ? HIDDEN : undefined;
     if (real.startsWith(given)) {
       let from = given.length;
-      for (const found of this.kept())
-        for (const { 0: match, index } of real.matchAll(found))
-          if (index < from && index + match.length > given.length) from = index;
+      for (const [start, end] of find(this.kept(), real))
+        if (start < from && end > given.length) from = start;
       if (from < given.length) hidden ??= given.slice(0, from) + HIDDEN;
     } else if (
       this.kept().some(
-        (found) =>
-          [...real.matchAll(found)].length > [...given.matchAll(found)].length,
+        (value) => find([value], real).length > find([value], given).length,
       )
     )
       hidden = HIDDEN;
@@ -174,7 +130,7 @@ export class FilledValues {
     const values = this.kept();
     if (!values.length) return answer;
     const hide = (text: string, mark: string) =>
-      values.reduce((left, found) => left.replace(found, mark), text);
+      cover(text, find(values, text), mark);
     const text = (each: string, address: boolean) => {
       // 사이트의 이름은 비밀이 아니고, 가리면 어느 사이트인지 판정하지 못한다
       const [, site, rest] =
@@ -206,7 +162,7 @@ export class FilledValues {
     const visit = (each: unknown, key: string, above: string): unknown => {
       if (typeof each === "string") {
         if (OURS.has(key) || OURS.has(`${above}.${key}`)) return each;
-        if (key === "htmlBase64") return this.maskBytes(each);
+        if (key === "htmlBase64") return maskBytes(values, each);
         const masked = PROOFS.has(key)
           ? proof(each)
           : text(each, URLS.has(key));
@@ -214,19 +170,26 @@ export class FilledValues {
           masked !== each &&
           (RETURNED.has(key) || RETURNED.has(`${above}.${key}`))
         ) {
+          if (key === "url" && above === "page") this.current = [masked, each];
           const add = (from: string, to: string) =>
             reals.set(from, (reals.get(from) ?? new Set()).add(to));
           add(masked, each);
+          // 다른 파일이 같은 이름으로 가려지면 어느 것인지 알 수 없다
+          const before = this.given.get(masked);
+          if (key === "name" && before) add(masked, before);
           if (masked.length > MAX_LABEL)
             add(clip(masked, MAX_LABEL), clip(each, MAX_LABEL));
         }
         return masked;
       }
       if (Array.isArray(each)) {
-        read ||= key === "elements";
         return each.map((item) => visit(item, key, above));
       }
       if (!each || typeof each !== "object") return each;
+      const page = each as Record<string, unknown>;
+      // 찾아 읽거나 일부만 담은 답으로는 이름이 하나뿐인지 알 수 없다
+      read ||=
+        Array.isArray(page.elements) && !page.find && !page.elements_truncated;
       return Object.fromEntries(
         Object.entries(each).map(([name, value]) => [
           name,
@@ -238,16 +201,7 @@ export class FilledValues {
     this.remember(reals, read);
     return masked;
   }
-  /** 문서 원문은 문자 집합을 모르므로 바이트로 찾아 가린다. */
-  private maskBytes(base64: string) {
-    let bytes = Buffer.from(base64, "base64").toString("latin1");
-    for (const value of [...this.values.keys()].sort(
-      (one, other) => other.length - one.length,
-    ))
-      bytes = bytes.replace(pattern(value, true), HIDDEN_IN_URL);
-    return Buffer.from(bytes, "latin1").toString("base64");
-  }
-  /** read 는 화면의 요소를 다시 읽은 답인가이다. 후보가 둘이던 글은 다시 읽어야 하나로 정해진다. */
+  /** read 는 화면의 요소를 모두 다시 읽은 답인가이다. 후보가 둘이던 글은 다시 읽어야 하나로 정해진다. */
   private remember(reals: Map<string, Set<string>>, read: boolean) {
     for (const [from, found] of reals) {
       const unsure = found.size > 1 || (!read && this.given.get(from) === null);
@@ -269,6 +223,8 @@ export class FilledValues {
     if (this.empty || !this.given.size) return request;
     const visit = (each: unknown, key: string): unknown => {
       if (typeof each === "string") {
+        if (key === "documentUrl" && this.current?.[0] === each)
+          return this.current[1];
         const real =
           RETURNED.has(key) || RETURNED.has(`${above}.${key}`)
             ? this.given.get(each)
@@ -285,6 +241,17 @@ export class FilledValues {
     };
     return visit(request, "") as T;
   }
+}
+
+/** 문서 원문은 문자 집합을 모르므로 바이트로 찾아 가린다. */
+function maskBytes(values: Wanted[], base64: string) {
+  const text = Buffer.from(base64, "base64").toString("latin1");
+  const ranges = find(values, text, { bytes: true });
+  return ranges.length
+    ? Buffer.from(cover(text, ranges, HIDDEN_IN_URL), "latin1").toString(
+        "base64",
+      )
+    : base64;
 }
 
 /** 두 주소가 같은 사이트인가. site 는 지금 화면의 등록 도메인이고, 없으면 호스트가 같아야 한다. */
