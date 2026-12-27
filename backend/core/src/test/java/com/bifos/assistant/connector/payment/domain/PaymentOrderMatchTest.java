@@ -195,6 +195,22 @@ class PaymentOrderMatchTest {
 
 
     @Test
+    @DisplayName("같은 때 같은 금액의 다른 줄은 두 줄에 보이는 값이 분명히 다를 때만 가리고, 확실하지 않으면 확정하지 않는다")
+    void twinIsNotConfirmedWhenMatchedLineHidesTheDifference() {
+        Instant at = SINCE.plusSeconds(15);
+        var approved = List.of("검정", "L");
+        var black = option(at, "two", List.of("블랙", "L"), 1);
+        var two = option(at, "two", approved, 2);
+
+        assertThat(foundOption(approved, option(at, "one", null, 1), black)).as("고른 줄의 옵션이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "one", List.of(), 1), black)).as("고른 줄의 옵션이 비었음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "one", approved, null), two)).as("고른 줄의 수량이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "one", null, 1), two)).as("보이는 수량으로 가림").isEqualTo(Result.FOUND);
+        assertThat(foundOption(approved, option(at, "one", approved, null), option(at, "two", List.of("흰색", "L"), 1))).as("보이는 옵션으로 가림").isEqualTo(Result.FOUND);
+    }
+
+
+    @Test
     @DisplayName("같은 때 같은 주문이라도 취소가 끝난 줄은 중복으로 세지 않고, 취소를 청했거나 처리하는 중인 줄은 센다")
     void canceledLineIsNotTwin() {
         Instant at = SINCE.plusSeconds(15);
