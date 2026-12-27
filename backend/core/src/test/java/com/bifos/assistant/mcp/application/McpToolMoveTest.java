@@ -4,10 +4,14 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskCreateArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskRefArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskStateArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskUpdateArguments;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
+import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
@@ -289,6 +293,42 @@ class McpToolMoveTest {
         }
 
 
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 310, lead = "List the scheduled tasks of the user.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult taskList(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_READ, order = 311, lead = "Read one scheduled task of the user with its full instruction.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult taskRead(McpCaller caller, TaskRefArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_CREATE, order = 312, lead = "Create a scheduled task that runs once or on a cron schedule.", rules = McpToolRule.OPENS_NEW_RUN)
+        public McpToolResult taskCreate(McpCaller caller, TaskCreateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_UPDATE, order = 313, lead = "Update the title, instruction, schedule, or notify setting of a scheduled task.", rules = McpToolRule.OPENS_NEW_RUN)
+        public McpToolResult taskUpdate(McpCaller caller, TaskUpdateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_SET_STATE, order = 314, lead = "Pause or resume a scheduled task by setting its state.", rules = {McpToolRule.RETRYABLE, McpToolRule.OPENS_NEW_RUN})
+        public McpToolResult taskSetState(McpCaller caller, TaskStateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_DELETE, order = 315, lead = "Delete a scheduled task the user asked to remove.", rules = {McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
+        public McpToolResult taskDelete(McpCaller caller, TaskRefArguments arguments) {
+            return null;
+        }
+
+
         @McpToolMethod(name = McpToolName.AGENT_LIST, order = 30, lead = "List agents the user can delegate work to, with their connectors and skills.", rules = McpToolRule.RETRYABLE)
         public McpToolResult agentList(McpCaller caller, AgentListArguments arguments) {
             return null;
@@ -313,18 +353,20 @@ class McpToolMoveTest {
         }
 
 
-        /** 설정에 따라 달라지는 도구의 옛 정의다. {@link TestToolCatalogs#SETTINGS} 로 만든다. */
+        /** 설명을 여러 파일로 잇거나 설정에 따라 달라지는 도구의 옛 정의다. 설정은 {@link TestToolCatalogs#SETTINGS} 다. */
         @Override
         public ToolVariant variantOf(McpToolName tool) {
             DelegationProperties current = TestToolCatalogs.SETTINGS;
-            if (tool == McpToolName.AGENT_STATUS) {
-                return ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
-            }
-            if (tool != McpToolName.AGENT_STOP) {
-                return ToolVariant.FIXED;
-            }
-            return current.planPreview() ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
-                : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+            return switch (tool) {
+                case TASK_CREATE -> ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
+                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"))).build();
+                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end")).build();
+                case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
+                case AGENT_STOP -> current.planPreview()
+                    ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
+                    : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+                default -> ToolVariant.FIXED;
+            };
         }
     }
 }

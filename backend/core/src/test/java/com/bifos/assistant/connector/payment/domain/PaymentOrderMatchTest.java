@@ -126,6 +126,76 @@ class PaymentOrderMatchTest {
     }
 
 
+    @Test
+    @DisplayName("줄의 가장 늦은 시각은 화면이 보인 단위까지만 넓힌다. 보낸 때와 같은 초나 분의 줄은 앞서지 않고, 앞 초나 앞 분의 줄은 지금처럼 앞선 주문이다")
+    void latestTimeStaysWithinShownUnit() {
+        Instant sent = SINCE.plusSeconds(15).plusMillis(198);
+
+        assertThat(dated("삼다수", SINCE.plusSeconds(15), true).latestAt()).as("같은 초").isAfter(sent);
+        assertThat(dated("삼다수", SINCE, true).latestAt()).as("같은 분").isAfter(sent);
+        assertThat(dated("삼다수", SINCE.plusSeconds(14), true).latestAt()).as("앞 초").isBefore(sent);
+        assertThat(dated("삼다수", SINCE.minusSeconds(60), true).latestAt()).as("앞 분").isBefore(sent);
+        assertThat(dated("삼다수", SINCE.plusSeconds(15).plusMillis(50), true).latestAt()).as("초보다 잘게 보인 줄은 그대로 견준다").isBefore(sent);
+    }
+
+
+    @Test
+    @DisplayName("고른 줄과 같은 때에 상품과 금액이 같은 다른 주문이 있으면 판정 모델이 있음으로 답해도 확정하지 않는다. 한 주문이 두 번 보였거나 때나 금액이 다르면 확정한다")
+    void twinInSameUnitIsNotConfirmed() {
+        Instant at = SINCE.plusSeconds(15);
+        for (var flow : List.of(AUTH, sheet(39_000L), choice())) {
+            assertThat(foundWith(flow, at, twin(at, "two", 16_900L))).as(flow.kind() + " 같은 초의 다른 주문").isEqualTo(Result.AMBIGUOUS);
+            assertThat(foundWith(flow, at, twin(at, null, 16_900L))).as(flow.kind() + " 주문 번호를 모르는 줄").isEqualTo(Result.AMBIGUOUS);
+            assertThat(foundWith(flow, at, twin(SINCE, "two", 16_900L))).as(flow.kind() + " 분까지만 보인 같은 분의 줄").isEqualTo(Result.AMBIGUOUS);
+            assertThat(foundWith(flow, at, twin(at, "one", 16_900L))).as(flow.kind() + " 같은 주문이 두 번 보임").isEqualTo(Result.FOUND);
+            assertThat(foundWith(flow, at, twin(at.plusSeconds(1), "two", 16_900L))).as(flow.kind() + " 다른 초는 판정 모델이 정한다").isEqualTo(Result.FOUND);
+            assertThat(foundWith(flow, at, twin(at, "two", 5_000L))).as(flow.kind() + " 다른 금액").isEqualTo(Result.FOUND);
+        }
+    }
+
+
+    @Test
+    @DisplayName("같은 때에 상품과 금액이 같아도 두 줄에 모두 보이는 옵션이나 수량이 다르면 다른 주문으로 가려 확정하고, 한쪽이 보이지 않거나 옵션의 순서만 다르면 확정하지 않는다")
+    void twinWithDifferentVisibleOptionsIsDistinguished() {
+        Instant at = SINCE.plusSeconds(15);
+        var black = option(at, "one", List.of("검정", "L"), 1);
+        var others = Map.of(option(at, "two", List.of("흰색", "L"), 1), Result.FOUND, option(at, null, List.of("흰색", "L"), 1), Result.FOUND,
+            option(at, "two", List.of("검정", "L"), 2), Result.FOUND, option(at, "two", null, 1), Result.AMBIGUOUS, option(at, "two", List.of("L", "검정"), 1), Result.AMBIGUOUS,
+            option(at, "two", List.of("검정", "L"), null), Result.AMBIGUOUS);
+        others.forEach((other, expected) -> assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), PaymentReports.read(true, List.of(black, other), true, true), Result.FOUND, 1, 1,
+            SINCE.plusSeconds(120), ZONE)).as(other.toString()).isEqualTo(expected));
+    }
+
+
+    @Test
+    @DisplayName("결제 내역만 읽었을 때도 같은 때에 똑같은 결제가 둘이면 결제 확인으로 받지 않는다")
+    void twinPaymentsAreNotConfirmed() {
+        Instant at = SINCE.plusSeconds(15);
+        var one = new Line("합성 상품", 16_900L, 1, at, null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE", true);
+        var two = new Line("합성 상품", 16_900L, 1, at, null, Source.PAYMENTS, "CONFIRMED", "two", List.of(), "CHARGE", true);
+        for (var entry : Map.of(List.of(one), Result.PAYMENT_FOUND, List.of(one, two), Result.AMBIGUOUS).entrySet()) {
+            assertThat(PaymentOrderMatch.accepted(choice(), List.of(), new PaymentOrderReport(false, entry.getKey(), false, true), Result.PAYMENT_FOUND, 1, 1,
+                SINCE.plusSeconds(120), ZONE)).as(entry.getKey().size() + "건").isEqualTo(entry.getValue());
+        }
+    }
+
+
+    private static Line option(Instant at, String orderKey, List<String> options, Integer quantity) {
+        return new Line("삼다수 2L 12개", 16_900L, quantity, at, null, Source.ORDERS, "CONFIRMED", orderKey, options, "ORDER_TOTAL", true);
+    }
+
+
+    private static Line twin(Instant at, String orderKey, long amount) {
+        return new Line("삼다수 2L 12개", amount, 1, at, null, Source.ORDERS, "CONFIRMED", orderKey, List.of(), "ORDER_TOTAL", true);
+    }
+
+
+    private static Result foundWith(PaymentFlow flow, Instant at, Line other) {
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(twin(at, "one", 16_900L), other), true, true), Result.FOUND, 1, 1,
+            SINCE.plusSeconds(120), ZONE);
+    }
+
+
     private static Line dated(String product, Instant at, boolean zoneShown) {
         return new Line(product, 5_000L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
     }

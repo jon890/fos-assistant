@@ -10,7 +10,12 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.followup.application.FollowUpAgentRequests;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
-import com.bifos.assistant.mcp.application.port.TaskRequests;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskStateArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskSwitch;
+import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskListTool;
+import com.bifos.assistant.mcp.tool.task.application.service.McpTaskStateTool;
+import com.bifos.assistant.mcp.tool.task.application.support.TaskToolGuard;
 import com.bifos.assistant.testsupport.LogCapture;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,13 +30,16 @@ class McpRetryLoggingTest {
         var requests = mock(TaskRequests.class);
         when(requests.list(caller.user())).thenThrow(new IllegalStateException("private-data"));
         when(requests.setPaused(caller.user(), "task", true, false)).thenThrow(new IllegalStateException("private-data"));
-        var tools = new McpTaskTools(requests, null, null);
+        var callers = mock(McpCallerResolver.class);
+        var guard = new TaskToolGuard(null);
+        var list = new McpTaskListTool(requests, guard);
+        var state = new McpTaskStateTool(requests, guard, callers);
 
-        try (var logs = LogCapture.of(McpTaskTools.class)) {
-            assertThat(tools.list(caller).toString()).contains("remaining_attempts");
+        try (var logs = LogCapture.of(TaskToolGuard.class)) {
+            assertThat(list.call(caller, new NoArguments()).toString()).contains("remaining_attempts");
             assertThat(logs.messages(Level.WARN)).singleElement().asString().contains("executionId=31").doesNotContain("private-data");
-            assertThat(tools.list(caller).toString()).contains("retry_exhausted");
-            assertThat(tools.setState(caller, "task", "paused", false).toString()).contains("\"remaining_attempts\":1");
+            assertThat(list.call(caller, new NoArguments()).toString()).contains("retry_exhausted");
+            assertThat(state.call(caller, new TaskStateArguments("task", TaskSwitch.PAUSED)).toString()).contains("\"remaining_attempts\":1");
             assertThat(logs.messages(Level.WARN)).hasSize(3);
         }
     }

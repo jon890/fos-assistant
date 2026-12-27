@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.upload.application;
+package com.bifos.assistant.skill.upload.application.service;
 
 import com.bifos.assistant.skill.library.application.NewSkillRules;
 import com.bifos.assistant.skill.library.application.SkillService;
@@ -7,6 +7,7 @@ import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
 import com.bifos.assistant.skill.library.application.dto.SkillPackagePreview;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
 import com.bifos.assistant.skill.upload.application.dto.CheckedSkillPackage;
+import com.bifos.assistant.skill.upload.application.support.SkillPackageCheck;
 import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.DESCRIPTION_TOO_LONG;
 import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.LIMIT_REACHED;
 import static com.bifos.assistant.skill.library.application.dto.SkillPackageReason.NAME_TAKEN;
