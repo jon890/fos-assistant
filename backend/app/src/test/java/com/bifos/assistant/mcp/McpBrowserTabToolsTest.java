@@ -3284,6 +3284,22 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "넘기는 까닭={0}")
+    @ValueSource(strings = {"payment", "other"})
+    @DisplayName("구매 단추를 막은 뒤 사용자가 구매를 승인했으면, 같은 화면의 마지막 단추를 화면 조작 도구로 그대로 넘긴다")
+    void handsActHandoffAfterPurchaseApproved(String reason) throws Exception {
+        var worker = blockInSubtask();
+        assertThat(text(call("browser_page_act", handLast(reason)))).as("승인하기 전").contains("purchase_handoff_refused");
+
+        choosePurchaseInCurrentTask(worker);
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast(reason)))).as("승인한 뒤").contains("handed_off");
+        assertThat(handoffs.open(current(dad), conversation.id())).hasSize(1);
+        assertThat(service.acts).as("단추는 누르지 않는다").isEmpty();
+    }
+
+
     private ObjectNode handLast(String reason) {
         return act("e3", "click", null).put("handoff_required", true).put("handoff_reason", reason);
     }
