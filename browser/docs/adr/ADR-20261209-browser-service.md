@@ -42,12 +42,14 @@
 
 - 단계별 비교가 사이트를 여는 컨테이너 안에서 돈다. Control Plane 이 결과를 다시 확인하지만 위험이 없어지지는 않는다.
 - 브라우저가 사실을 틀리게 알리면 Control Plane 의 판단도 틀린다. 계약 테스트로 막는다.
+- 판단과 도구 정의를 서비스에서 빼는 일은 아직 구현하지 않았다. 지금은 가리기와 막기, 도구 원본(`tools/agent-tools.ts`)이 서비스에 있다.
+  순서는 [갈아끼우기 설계](../../../docs/features/browser/browser-runtime/design.md#판단을-걷어-내는-pr) 가 갖는다.
 - 저장한 로그인 값의 원문이 서비스를 지난다. 넣은 뒤 바로 버리고 어디에도 남기지 않는 것을 요구로 지킨다.
 - 이미지를 먼저 배포하고 Control Plane 을 나중에 배포해야 한다. 옛 이미지로 켜진 브라우저는 다음에 쓸 때 껐다 켜져 열린 화면이 사라질 수 있다.
 
 ---
 
-- **Date**: 2026-12-09. 판단을 서비스에서 빼는 것은 2026-12-27 에 정했고 아직 구현하지 않았다. 지금은 가리기와 막기가 서비스에 있다. 도구 정의를 Control Plane 이 갖는 것도 그때 정했고, 원본은 아직 `browser/service/tools/agent-tools.ts` 다. 순서는 [갈아끼우기 설계](../../../docs/features/browser/browser-runtime/design.md#판단을-걷어-내는-pr) 가 갖는다.
+- **Date**: 2026-12-09, 판단을 서비스에서 빼는 결정은 2026-12-27
 - **status**: `accepted`
 - **정한 사람**: 사용자([스펙](../../../docs/features/browser/browser-service/spec.md) 의 결정 표)
 - **관련 코드**: `browser/service/`, `backend/core/src/main/java/com/bifos/assistant/browser/service/`
