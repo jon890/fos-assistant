@@ -135,7 +135,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SavedAccountNumberView'
+                $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountNumberView'
         4XX:
           description: 요청이 거절됐다
           content:
@@ -145,13 +145,6 @@ paths:
       summary: POST /api/v1/me/accounts/{id}/number
 components:
   schemas:
-    SavedAccountOwner:
-      type: string
-      description: 저장한 계좌의 주인 구분이다. 내 계좌, 가족 계좌, 자주 보내는 곳이다
-      enum:
-      - SELF
-      - FAMILY
-      - OTHER
     SavedAccountView:
       type: object
       description: 저장한 계좌 하나의 요약이다. 번호 전체는 없다
@@ -161,7 +154,7 @@ components:
           type: string
           description: 서버가 만든 임의 글자다. 번호나 순서에서 만들지 않는다
         owner:
-          $ref: '#/components/schemas/SavedAccountOwner'
+          $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountOwner'
         holder:
           type: string
           description: 예금주. 적지 않았으면 빈 글이다
@@ -192,7 +185,7 @@ components:
       required: [owner, bank, nickname, number]
       properties:
         owner:
-          $ref: '#/components/schemas/SavedAccountOwner'
+          $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountOwner'
         holder:
           type: string
           description: 예금주. 20자까지이고 비울 수 있다
@@ -210,7 +203,7 @@ components:
       description: 바꿀 칸만 담는다. 예금주만 빈 글을 받는다. 예금주, 은행, 별명에는 계좌번호를 적을 수 없다. 글자(한글, 영문)가 아닌 것을 뺐을 때 숫자가 아홉 자리 이상 이어지거나 그 계좌의 번호가 들어 있으면 거절한다
       properties:
         owner:
-          $ref: '#/components/schemas/SavedAccountOwner'
+          $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountOwner'
         holder:
           type: string
           description: 예금주. 20자까지이고 비울 수 있다
@@ -223,10 +216,3 @@ components:
         number:
           type: string
           description: 계좌번호. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다
-    SavedAccountNumberView:
-      type: object
-      required: [number]
-      properties:
-        number:
-          type: string
-          description: 숫자만 있는 번호 전체다

@@ -1,19 +1,13 @@
 package com.bifos.assistant.browser.bankaccount.presentation;
 
 import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
-import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -33,9 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class BankAccountController {
 
-    /** 본문의 바이트 상한이다. 다섯 칸의 상한과 JSON 의 이스케이프를 담는다. */
-    private static final int MAX_BODY = 4 * 1024;
-
     private final BankAccounts accounts;
     private final CurrentUserProvider currentUser;
 
@@ -48,7 +39,7 @@ public class BankAccountController {
 
     @PostMapping
     public BankAccountView add(@RequestBody(required = false) byte[] body) {
-        return accounts.add(currentUser.require().id(), read(body));
+        return accounts.add(currentUser.require().id(), AccountNumberBodies.read(body));
     }
 
 
@@ -61,7 +52,7 @@ public class BankAccountController {
 
     @PatchMapping("/{id}")
     public BankAccountView edit(@PathVariable String id, @RequestBody(required = false) byte[] body) {
-        return accounts.edit(currentUser.require().id(), id, read(body));
+        return accounts.edit(currentUser.require().id(), id, AccountNumberBodies.read(body));
     }
 
 
@@ -72,31 +63,9 @@ public class BankAccountController {
     }
 
 
-    /** 번호 전체를 준다. 번호를 글로 만들지 않으려고 응답에 바이트로 바로 쓰고 지운다. */
+    /** 번호 전체를 준다. */
     @PostMapping("/{id}/number")
     public void reveal(@PathVariable String id, HttpServletResponse response) throws IOException {
-        byte[] number = accounts.reveal(currentUser.require().id(), id);
-        try {
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-            OutputStream out = response.getOutputStream();
-            out.write("{\"number\":\"".getBytes(StandardCharsets.UTF_8));
-            out.write(number);
-            out.write("\"}".getBytes(StandardCharsets.UTF_8));
-        } finally {
-            Arrays.fill(number, (byte)0);
-        }
-    }
-
-
-    private static BankAccountInput read(byte[] body) {
-        if (body == null || body.length == 0 || body.length > MAX_BODY) {
-            throw BankAccountInput.invalid();
-        }
-        try {
-            return BankAccountInput.read(body);
-        } finally {
-            Arrays.fill(body, (byte)0);
-        }
+        AccountNumberBodies.write(accounts.reveal(currentUser.require().id(), id), response);
     }
 }

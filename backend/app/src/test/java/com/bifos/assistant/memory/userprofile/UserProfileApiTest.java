@@ -24,7 +24,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfile.SlotState;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
 import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
-import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
 import com.bifos.assistant.memory.userprofile.presentation.UserProfileController;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;

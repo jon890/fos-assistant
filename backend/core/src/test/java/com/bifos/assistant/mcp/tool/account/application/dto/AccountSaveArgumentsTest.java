@@ -30,12 +30,10 @@ class AccountSaveArgumentsTest {
     @ValueSource(strings = {
         "{\"number_tail\": \"110000004821\", \"owner\": \"SELF\", \"bank\": \"가짜은행\", \"nickname\": \"생활비\"}",
         "{\"number\": \"110000004821\", \"number_tail\": \"4821\", \"owner\": \"SELF\", \"bank\": \"가짜은행\", \"nickname\": \"생활비\"}",
-        "{\"owner\": \"SELF\", \"bank\": \"가짜은행\", \"nickname\": \"생활비\"}",
         "{\"number_tail\": \"4821\", \"owner\": \"SELF\", \"bank\": \"가짜은행\"}",
-        "{\"account_id\": \"0a1b2c3d\"}",
         "{\"account_id\": \"110000004821\", \"bank\": \"가짜은행\"}",
-        "{\"account_id\": \"0a1b2c3d\", \"number_tail\": \"4821\"}"})
-    @DisplayName("번호 전체를 주거나, 새 계좌의 칸이 빠졌거나, 있는 계좌의 번호를 바꾸려 하면 값을 되비추지 않고 거절한다")
+        "{\"account_id\": \"0a1b2c3d\", \"number_tail\": \"4821\", \"bank\": \"가짜은행\"}"})
+    @DisplayName("번호 전체를 주거나, 새 계좌의 칸이 빠졌거나, 있는 계좌의 번호와 이름표를 함께 고치려 하면 값을 되비추지 않고 거절한다")
     void rejectsArguments(String arguments) {
         assertThatThrownBy(() -> TestToolCatalogs.registry().call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree(arguments)))
             .isInstanceOfSatisfying(McpArgumentsRejected.class, ex -> assertThat(ex.guide().text() + ex.getMessage()).doesNotContain("4821", "가짜은행"));

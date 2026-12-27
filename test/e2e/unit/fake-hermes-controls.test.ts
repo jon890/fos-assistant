@@ -32,26 +32,6 @@ const SERVICE_CONCEPTS_GUIDE =
   "# 이 서비스의 기능\n\n개념 목록 안내\n- 파일 공간: /files";
 const MEMORY_GUIDE = "# 기억\n\nmemory_remember 안내";
 const MEMORY_BODY = "# 지금 묻는 사람에 대해 아는 것\n\n- Memory 본문";
-const SERVICE_CONCEPTS = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
-  import.meta.url,
-);
-const ANSWER_FORMAT = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/AnswerFormatInstructions.java",
-  import.meta.url,
-);
-const CONTEXT_ASSEMBLER = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java",
-  import.meta.url,
-);
-const VERIFY_BEFORE_ANSWER = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
-  import.meta.url,
-);
-const REPORTED_PROBLEM = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ReportedProblemInstructions.java",
-  import.meta.url,
-);
 /** DB 로 옮긴 절의 선언이다. 제목 줄은 선언의 이름으로 만든다. */
 const INSTRUCTION_CATALOG = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/instruction/domain/InstructionCatalog.java",
@@ -61,14 +41,17 @@ const MEMORY_INSTRUCTIONS = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/MemoryInstructions.java",
   import.meta.url,
 );
-const CALENDAR = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/CalendarInstructions.java",
-  import.meta.url,
-);
-const RESULT_BLOCK = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
-  import.meta.url,
-);
+
+/** DB 로 옮긴 절을 처음 채우는 글에서 `---` 로 감싼 머리를 뺀 본문이다. */
+function changeBody(key: string): string {
+  const source = readFileSync(
+    new URL(`../../../instructions/changes/${key}/1.md`, import.meta.url),
+    "utf8",
+  );
+  const body = /^---\n[\s\S]*?\n---\n([\s\S]+)$/.exec(source);
+  assert.ok(body, `${key} 의 본문을 찾지 못했다`);
+  return body[1]!.trim();
+}
 
 test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승인 카드, 작업 지식, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
   const instructions = [
@@ -87,25 +70,25 @@ test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승
 });
 
 test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드, 다시 로그인, 연결 카드, 작업 지식, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식(MemoryInstructions), 일정(CalendarInstructions), 딸린 기록 맞추기와 이어서 할 일과 작업 마무리(MemoryInstructions)를 이 순서로 잇는다.
+  // SharedInstructions 는 답변 형식, 정리된 결과, 도구 호출, 도구 실패, 승인 카드, 다시 로그인, 연결 카드, 작업 지식, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식(MemoryInstructions), 일정, 딸린 기록 맞추기와 이어서 할 일과 작업 마무리(MemoryInstructions)를 이 순서로 잇는다.
   // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
   const parts: [URL, string][] = [
-    [ANSWER_FORMAT, "RESPONSE_INSTRUCTIONS"],
-    [RESULT_BLOCK, "SECTION"],
+    [INSTRUCTION_CATALOG, "ANSWER_FORMAT"],
+    [INSTRUCTION_CATALOG, "RESULT_BLOCK"],
     [INSTRUCTION_CATALOG, "TOOL_CALL"],
     [INSTRUCTION_CATALOG, "TOOL_FAILURE"],
     [INSTRUCTION_CATALOG, "APPROVAL_CARD"],
     [INSTRUCTION_CATALOG, "RELOGIN"],
     [INSTRUCTION_CATALOG, "CONNECTION_CARD"],
     [INSTRUCTION_CATALOG, "TASK_KNOWLEDGE"],
-    [SERVICE_CONCEPTS, "SECTION"],
-    [CONTEXT_ASSEMBLER, "SEARCH_INSTRUCTIONS"],
-    [VERIFY_BEFORE_ANSWER, "SECTION"],
-    [REPORTED_PROBLEM, "SECTION"],
+    [INSTRUCTION_CATALOG, "SERVICE_CONCEPTS"],
+    [INSTRUCTION_CATALOG, "SEARCH"],
+    [INSTRUCTION_CATALOG, "VERIFY"],
+    [INSTRUCTION_CATALOG, "REPORTED_PROBLEM"],
     [INSTRUCTION_CATALOG, "CONNECTED_FACTS"],
     [MEMORY_INSTRUCTIONS, "SECTION"],
     [MEMORY_INSTRUCTIONS, "PERSONAL_KNOWLEDGE"],
-    [CALENDAR, "SECTION"],
+    [INSTRUCTION_CATALOG, "CALENDAR"],
     [MEMORY_INSTRUCTIONS, "LINKED_RECORDS"],
     [MEMORY_INSTRUCTIONS, "NEXT_STEP_HABIT"],
     [MEMORY_INSTRUCTIONS, "WORK_WRAPUP"],
@@ -191,14 +174,7 @@ test("대역이 빼는 비서 이름 구역의 머리는 Control Plane 의 상�
 });
 
 test("실측·공식 출처·기간과 한 메시지 답 지침을 포함한 검색 절과 날짜만 빼고 본문은 보존한다", () => {
-  const source = readFileSync(CONTEXT_ASSEMBLER, "utf8");
-  const block = /SEARCH_INSTRUCTIONS = """([\s\S]*?)"""/.exec(source);
-  assert.ok(block, "검색 지침 상수를 찾지 못했다");
-  const search = block[1]!
-    .split("\n")
-    .map((line) => line.trim())
-    .join("\n")
-    .trim();
+  const search = `# 최신 정보와 출처\n\n${changeBody("search")}`;
   const date =
     "오늘은 2026년 11월 18일 수요일이다(한국 시간). 오늘 날짜와 요일을 묻거나 날짜를 셀 때는 이 줄을 그대로 쓰고, 날짜를 확인하려고 검색하지 않는다.";
   const instructions = [
@@ -312,15 +288,7 @@ test("마지막 절 뒤의 제목 없는 글은 남고 하위 제목은 빠진�
 });
 
 test("서비스 개념 절의 하위 제목은 빠지고 뒤에 붙인 제목 없는 글은 남는다", () => {
-  const source = readFileSync(SERVICE_CONCEPTS, "utf8");
-  const block = /SECTION = """([\s\S]*?)"""/.exec(source);
-  assert.ok(block, "서비스 개념 상수를 찾지 못했다");
-  const section = block[1]!
-    .split("\n")
-    .map((line) => line.trim())
-    .join("\n")
-    .trim();
-  assert.match(section, /^# 이 서비스의 기능\n\n/);
+  const section = `# 이 서비스의 기능\n\n${changeBody("service-concepts")}`;
   assert.match(section, /\n\n## 연결\n/);
   assert.equal(
     withoutResponseGuide(`${section}\n\n예약으로 이은 글`),

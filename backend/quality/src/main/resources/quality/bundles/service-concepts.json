@@ -12,7 +12,8 @@
       ],
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "instructions/service-concepts.md",
+        "instructions/changes/service-concepts/",
         "connectors/github/assistant.json",
         "instructions/tool-call.md",
         "instructions/changes/tool-call/",
@@ -31,7 +32,8 @@
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectionAttachments.java",
         "backend/core/src/main/java/com/bifos/assistant/connector/connection/application/ConnectorListings.java",
-        "backend/core/src/main/java/com/bifos/assistant/context/application/ServiceConceptsInstructions.java",
+        "instructions/service-concepts.md",
+        "instructions/changes/service-concepts/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/connector/application/McpConnectorListTool.java",
         "backend/core/src/main/resources/mcp/tools/connector_list.md"
       ],

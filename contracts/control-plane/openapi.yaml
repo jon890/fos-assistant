@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 58.4.0
+  version: 58.4.1
   description: |
+    58.4.1 은 질문 카드의 답 표시 `askMessageId` 의 설명에, 이어 하기로 본 답이 카드를 띄운 실행의 AI 계정으로 돌고 카드와 떨어져 저장되면 그 답을 가리킨 글로 남는다는 것을 더한다. 칸과 값은 바뀌지 않는다.
     58.4.0 은 공통 지침 절 `SectionView` 에 저장한 글이 설치 전체에 적용되는지 알리는 `installationWide` 를 더한다. 거짓이면 저장한 그룹에만 적용된다.
     58.3.0 은 예약 작업의 발화가 바깥 서비스에 한 일과 결과(완료, 실패, 결과 모름), 되돌리는 길을 주는 `GET /api/v1/tasks/runs/{runId}/writes` 를 더하고, 대화의 메시지 응답(`MessageView`)에 그 답을 만든 발화의 번호 `taskRunId` 를 싣는다.
     58.2.0 은 저장한 계좌의 `GET`, `POST`, `DELETE /api/v1/me/accounts` 와 `PATCH`, `DELETE /api/v1/me/accounts/{id}`, 번호 전체를 주는 `POST /api/v1/me/accounts/{id}/number` 를 더한다. 목록에는 번호의 뒤 네 자리만 있다. 오류 code `SAVED_ACCOUNT_NOT_FOUND`, `SAVED_ACCOUNT_LIMIT`, `SAVED_ACCOUNT_NICKNAME_TAKEN`, `SAVED_ACCOUNT_UNAVAILABLE`, `SAVED_ACCOUNT_UNREADABLE`, `SAVED_ACCOUNT_CONFLICT` 를 더한다
@@ -284,6 +285,14 @@ paths:
     $ref: './chat/follow-up.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
   /api/v1/chat/conversations/{conversationId}/follow-ups:
     $ref: './chat/follow-up.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-ups'
+  /api/v1/chat/conversations/{conversationId}/account-cards:
+    $ref: './chat/account-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards'
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/confirm:
+    $ref: './chat/account-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards~1{cardId}~1confirm'
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/close:
+    $ref: './chat/account-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards~1{cardId}~1close'
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/number:
+    $ref: './chat/account-card.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards~1{cardId}~1number'
   /api/v1/chat/conversations/{conversationId}/login/site-changes:
     $ref: './chat/site-change.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1login~1site-changes'
   /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}:
