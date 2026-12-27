@@ -134,14 +134,14 @@ class McpFileSpaceReadTreeTest {
         when(check.organizesMemory()).thenReturn(true);
         when(check.organizeCollections()).thenReturn(Set.of("core", "knowledge"));
         when(origin.treeRootId()).thenReturn(31L);
-        when(memoryRead.read(any(), any())).thenReturn(new McpToolResult("기억", false));
+        when(memoryRead.call(any(), any())).thenReturn(new McpToolResult("기억", false));
 
         call("memory_read", json.createObjectNode().put("id", 1));
         when(origin.treeRootId()).thenReturn(30L);
         call("memory_read", json.createObjectNode().put("id", 1));
 
         ArgumentCaptor<McpCaller> captured = ArgumentCaptor.forClass(McpCaller.class);
-        verify(memoryRead, times(2)).read(captured.capture(), any());
+        verify(memoryRead, times(2)).call(captured.capture(), any());
         assertThat(captured.getAllValues().getFirst().organizeCollections()).containsExactlyInAnyOrder("core", "knowledge");
         assertThat(captured.getAllValues().getLast().organizing()).isFalse();
     }
@@ -223,7 +223,7 @@ class McpFileSpaceReadTreeTest {
     @DisplayName("기억 쓰기와 결제 화면 넘기기, 결과물 저장 중 예외가 나면 재시도 횟수는 0이다")
     void neverRepeatsUncertainWrites() {
         when(checks.checkOf(any())).thenReturn(Optional.empty());
-        when(artifacts.write(any(), any())).thenThrow(new IllegalStateException("private-data"));
+        when(artifacts.call(any(), any())).thenThrow(new IllegalStateException("private-data"));
         when(payments.handoff(any(), any(), any())).thenThrow(new IllegalStateException("private-data"));
 
         // memory_remember 는 등록부의 도구라 서비스를 비워 둔 채로 불러 실패한다
