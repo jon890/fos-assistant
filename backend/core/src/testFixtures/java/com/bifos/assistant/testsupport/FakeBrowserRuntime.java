@@ -3,6 +3,8 @@ package com.bifos.assistant.testsupport;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +26,8 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     private final Map<String, RuntimeContainer> containers = new LinkedHashMap<>();
     private final List<String> removed = new ArrayList<>();
     private final Set<String> failingActions = ConcurrentHashMap.newKeySet();
+    /** 이 동작을 상한이 찼다고 거절한다. */
+    private final Set<String> fullActions = ConcurrentHashMap.newKeySet();
     /** 이 컨테이너를 멈추려 하면 실패한다. */
     private final Set<String> failingStops = ConcurrentHashMap.newKeySet();
     /** 끝난 컨테이너의 종료 코드다. */
@@ -141,6 +145,11 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     /** 여기 든 동작({@code create}, {@code start}, {@code stop}, {@code remove}, {@code list})은 실패한다. */
+    public Set<String> fullActions() {
+        return fullActions;
+    }
+
+
     public Set<String> failingActions() {
         return failingActions;
     }
@@ -183,6 +192,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
         containers.clear();
         removed.clear();
         failingActions.clear();
+        fullActions.clear();
         failingStops.clear();
         exits.clear();
         calls.clear();
@@ -194,6 +204,9 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     private void fail(String action) {
+        if (fullActions.contains(action)) {
+            throw new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
+        }
         if (failingActions.contains(action)) {
             throw new IllegalStateException("browser proxy " + action + " failed with status 500");
         }
