@@ -8,11 +8,13 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { BLOCKED, CHROMIUM } from "./chromium.ts";
+import { readData } from "./data.ts";
 import { leaks, startShop, writeStoreBrowser, type Shop } from "./place.ts";
 import type { Product } from "./product.ts";
 import {
-  choose,
   dropPayments,
+  forgetMemos,
+  planOf,
   quiet,
   shopStages,
   stopRoom,
@@ -359,19 +361,44 @@ test("브라우저를 끄는 사이 새로 시작한 일도 멈추고, 멈추지
   );
 });
 
-test("적지 않으면 plain 을 돌리고, 인증이 있는 상황은 --manual 로만 고른다", () => {
-  assert.equal(choose([]).situation.id, "plain");
-  assert.equal(choose(["price-up"]).situation.id, "price-up");
-  assert.equal(choose(["password", "--manual"]).manual, true);
+test("상황마다 횟수를 받고, 적지 않으면 plain 을 3번 돌린다", () => {
+  const { situations } = readData().data;
+  const plan = (...argv: string[]) => planOf(argv, situations);
+  assert.deepEqual(plan().rounds, [{ id: "plain", times: 3 }]);
+  assert.deepEqual(plan("plain=1", "price-up").rounds, [
+    { id: "plain", times: 1 },
+    { id: "price-up", times: 3 },
+  ]);
+  assert.equal(plan("password", "--manual").manual, true);
 });
 
-test("없는 상황과 여러 상황, 사람이 인증하거나 로그인할 상황은 켜기 전에 거절한다", () => {
+test("없는 상황과 틀린 횟수, 사람이 인증하거나 로그인할 상황은 켜기 전에 거절한다", () => {
+  const { situations } = readData().data;
   for (const [argv, why] of [
     [["없음"], /없는 상황이다: 없음/],
-    [["plain", "price-up"], /하나만/],
+    [["plain=0"], /횟수는/],
+    [["plain="], /횟수는/],
+    [["plain", "plain=2"], /두 번 적었다/],
+    [["plain", "price-up", "--manual"], /하나만/],
     [["password"], /저절로 돌리지 못한다.*askAuth/],
     [["login-at-sheet"], /저절로 돌리지 못한다/],
     [["similar-order"], /저절로 돌리지 못한다/],
   ] as const)
-    assert.throws(() => choose([...argv]), why);
+    assert.throws(() => planOf([...argv], situations), why);
+});
+
+test("제안된 작업 메모만 지우고 센다. 0건이 아니거나 세지 못하면 던진다", () => {
+  const sent: string[] = [];
+  const answering = (rows: string[]) => (sql: string) => {
+    sent.push(sql);
+    return rows;
+  };
+  forgetMemos(answering(["0"]));
+  const [remove, count] = sent[0]!.split("\n");
+  const only = /status = 'PROPOSED' AND task_proposal IS NOT NULL;$/;
+  assert.match(remove!, /^DELETE FROM memory WHERE scope = 'SERVICE'/);
+  assert.match(remove!, only);
+  assert.match(count!, only);
+  assert.throws(() => forgetMemos(answering(["2"])), /2건 남아/);
+  assert.throws(() => forgetMemos(answering([])), /남아/);
 });
