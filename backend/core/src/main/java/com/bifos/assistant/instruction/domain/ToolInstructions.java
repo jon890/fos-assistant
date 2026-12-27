@@ -30,7 +30,7 @@ public final class ToolInstructions {
             "isError")),
         Map.entry(McpToolName.FILE_SPACE_READ, tool("tool-file-space-read", "도구: 내 파일 읽기",
             "file_space_search", "link", "title", "format", "offset", "returned", "total", "next_offset", "/workspace/", "isError")),
-        Map.entry(McpToolName.MEMORY_READ, tool("tool-memory-read", "도구: 기억 읽기",
+        Map.entry(McpToolName.MEMORY_READ, tool(2, "tool-memory-read", "도구: 기억 읽기",
             "memory_search")),
         Map.entry(McpToolName.MEMORY_SEARCH, tool("tool-memory-search", "도구: 기억 찾기",
             "memory_read", "query", "kinds", "id", "nextCursor", "cursor")),
