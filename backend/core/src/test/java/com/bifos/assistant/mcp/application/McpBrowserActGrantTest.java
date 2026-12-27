@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import java.time.Clock;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -92,7 +94,8 @@ import org.springframework.beans.factory.ObjectProvider;
 
 /** 화면 조작 도구가 구매 탭 허락이 있으면 카드 없이 그 결과를, 없으면 지금처럼 카드를 돌려주는지 본다(purchase-flow 설계 「PR1 구매 탭 허락」). */
 class McpBrowserActGrantTest {
-    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class));
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class),
+        Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private static final Order ORDER = new Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);

@@ -319,8 +319,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_SCREEN);
                 }
                 // 인증 칸은 결제와 무관한 본인 확인에도 뜬다. 누르기 경로와 같은 판정으로 그 실행의 구매 상태가 결제 인증이라 할 때만 막는다
+                boolean blocked = moneyGate.blockedPage(caller, screen);
                 return purchase.paymentAuthentication(caller, screen) ? ScreenTarget.refused(ScreenTarget.Refusal.PAYMENT_AUTH)
-                    : new ScreenTarget(tab, null, null, moneyGate.blockedPage(caller, screen));
+                    : new ScreenTarget(tab, null, null, blocked, blocked && moneyGate.userSpokeSinceBlock(caller, screen));
             });
         } catch (RuntimeException ex) {
             log.debug("넘길 화면을 읽지 못했다 kind={}", ex.getClass().getSimpleName());

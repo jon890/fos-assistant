@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import java.time.Clock;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
@@ -84,7 +86,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** 화면 읽기 도구가 읽은 결과의 칸과 실패를 모델에 어떻게 돌려주는지 본다(docs/features/browser/agent-browser/design.md 의 「PR2 페이지 읽기」). */
 class McpBrowserPageReadTest {
-    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class));
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class),
+        Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
 
     private final BrowserAgentControl control = mock(BrowserAgentControl.class);

@@ -11,6 +11,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -78,7 +80,8 @@ import org.junit.jupiter.api.Test;
  * 마지막 선택으로 승인받아 맡은 구매 탭을 비서가 purchase 를 붙이지 않고 조작할 때다. 비서가 읽은 화면은 구매용 읽기라 요소의 effect 와 delegatable 이 일반 읽기와 다르다.
  */
 class ChoiceOrderSheetActTest {
-    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class));
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class),
+        Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관 칸을 켠다");
     private static final List<PageStep> AGREE = List.of(PageStep.click("e1"));

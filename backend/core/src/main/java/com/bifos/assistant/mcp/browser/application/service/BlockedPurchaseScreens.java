@@ -3,9 +3,13 @@ package com.bifos.assistant.mcp.browser.application.service;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -19,16 +23,27 @@ import org.springframework.stereotype.Component;
  * <p>막은 그대로인 것이 확실할 때만 막힌 화면으로 본다. 그 뒤 조작이 하나라도 성공했거나, 화면이 옮겨 갔거나, 사람이 브라우저를 받아 갔거나, 사용자가 새로 부탁했으면 아니다.
  * 막은 담당과 그 결과를 받아 답하는 비서는 실행의 뿌리가 달라, 뿌리를 연 질문으로 같은 부탁인지 본다. 결과를 전하는 차례는 질문 없이 열리므로 같은 부탁으로 본다. 서버가 다시
  * 뜨면 비운다.
+ *
+ * <p>맡은 일마다 구매 단추를 막은 채인지도 따로 기억한다. 화면의 기록은 다른 조작이 성공하면 지우지만, 그 일이 구매 단추를 누르지 못한 것은 그대로라 결과를 전할 때 쓴다.
  */
 @Component
 @RequiredArgsConstructor
-public class BlockedPurchaseScreens {
+public class BlockedPurchaseScreens implements BlockedPurchases {
     /** 기억하는 화면 수다. 넘으면 오래된 것부터 비운다. */
     private static final int LIMIT = 1024;
     private final ExecutionQuestions questions;
+    private final LaterUserMessages messages;
+    private final Clock clock;
     private final Map<Tab, Blocked> screens = new LinkedHashMap<>() {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Tab, Blocked> eldest) {
+            return size() > LIMIT;
+        }
+    };
+    /** 구매 단추를 막은 하위 작업과 그 사용자다. {@code screens} 와 같은 잠금으로 다룬다. */
+    private final Map<Long, Long> subtasks = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
             return size() > LIMIT;
         }
     };
@@ -37,8 +52,11 @@ public class BlockedPurchaseScreens {
     private record Tab(Long userId, String id) {
     }
 
-    /** @param page 주소의 해시. 원문은 남기지 않는다 */
-    private record Blocked(String page, Ask ask) {
+    /**
+     * @param page 주소의 해시. 원문은 남기지 않는다
+     * @param since 이 대화에서 이 화면을 처음 막은 시각. 되풀이해 막아도 그대로라, 그 사이 사용자가 보낸 글을 놓치지 않는다
+     */
+    private record Blocked(String page, Ask ask, Instant since) {
     }
 
     /** @param question 실행의 뿌리를 연 사용자 글. 맡긴 일의 결과를 전하는 차례처럼 질문 없이 열렸으면 null 이다 */
@@ -51,9 +69,14 @@ public class BlockedPurchaseScreens {
 
 
     public void block(McpCaller caller, ScreenRead screen) {
-        Blocked blocked = new Blocked(page(screen), ask(caller));
+        Blocked blocked = new Blocked(page(screen), ask(caller), clock.instant());
+        Long subtaskId = caller.originExecution().subtaskId();
         synchronized (screens) {
-            screens.put(tab(caller, screen.tabId()), blocked);
+            screens.merge(tab(caller, screen.tabId()), blocked, (before, now) -> before.page().equals(now.page())
+                && Objects.equals(before.ask().conversationId(), now.ask().conversationId()) ? new Blocked(now.page(), now.ask(), before.since()) : now);
+            if (subtaskId != null) {
+                subtasks.put(subtaskId, caller.user().id());
+            }
         }
     }
 
@@ -68,6 +91,25 @@ public class BlockedPurchaseScreens {
     }
 
 
+    /** 막은 뒤 그 대화에 사용자가 보낸 글이 있는가. 글의 뜻은 보지 않는다. */
+    public boolean userSpokeSince(McpCaller caller, ScreenRead screen) {
+        Blocked blocked;
+        synchronized (screens) {
+            blocked = screens.get(tab(caller, screen.tabId()));
+        }
+        return blocked != null && blocked.ask().conversationId() != null
+            && messages.sentAfter(caller.user().id(), blocked.ask().conversationId(), blocked.since());
+    }
+
+
+    @Override
+    public boolean leftBy(Long subtaskId) {
+        synchronized (screens) {
+            return subtasks.containsKey(subtaskId);
+        }
+    }
+
+
     /** 화면을 읽었다. 다른 주소로 옮겨 갔으면 지운다. */
     public void read(McpCaller caller, ScreenRead screen) {
         synchronized (screens) {
@@ -76,17 +118,27 @@ public class BlockedPurchaseScreens {
     }
 
 
+    /** 이 탭의 화면이나 이 호출이 맡은 일에 막은 기록이 남아 있는가. */
     boolean remembers(McpCaller caller, String tabId) {
         synchronized (screens) {
-            return screens.containsKey(tab(caller, tabId));
+            return screens.containsKey(tab(caller, tabId)) || subtasks.containsKey(caller.originExecution().subtaskId());
         }
     }
 
 
-    /** 승인한 구매를 이어 가거나, 그 탭에서 조작이 성공했거나 구매 단추를 눌러도 된다고 확인했다. */
+    /** 그 탭에서 조작이 성공했다. 구매 단추를 누른 것은 아니라 맡은 일의 기록은 남긴다. */
     public void forget(McpCaller caller, String tabId) {
         synchronized (screens) {
             screens.remove(tab(caller, tabId));
+        }
+    }
+
+
+    /** 승인한 구매를 이어 가거나 구매 단추를 눌러도 된다고 확인했다. 맡은 일의 기록도 지운다. */
+    public void allow(McpCaller caller, String tabId) {
+        synchronized (screens) {
+            screens.remove(tab(caller, tabId));
+            subtasks.remove(caller.originExecution().subtaskId());
         }
     }
 
@@ -96,6 +148,7 @@ public class BlockedPurchaseScreens {
     public void onOwnerChanged(BrowserOwnerChanged event) {
         synchronized (screens) {
             screens.keySet().removeIf(tab -> event.userId().equals(tab.userId()));
+            subtasks.values().removeIf(event.userId()::equals);
         }
     }
 

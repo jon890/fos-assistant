@@ -2,7 +2,11 @@ package com.bifos.assistant.orchestration;
 
 import static com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus.STOPPED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.chat.delivery.domain.DeliveryItem;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.DelegationWakeService;
@@ -22,6 +26,8 @@ import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -34,6 +40,8 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -48,6 +56,9 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
 
     @Autowired
     FollowUpService followUps;
+
+    @Autowired
+    BlockedPurchaseScreens blockedScreens;
 
     @Autowired
     ResultDeliveryReads deliveryReads;
@@ -237,6 +248,44 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
         assertThat(answers().getFirst().input())
             .contains("상태: 실패", "다시 맡기기는 1번까지")
             .doesNotContain("화면이 계속 바뀐 때");
+    }
+
+
+    @ParameterizedTest(name = "구매 범위={0}")
+    @ValueSource(strings = {"없음", "LOOKUP", "PREPARE"})
+    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패하면, 새 일로 다시 맡기라는 안내 대신 누르지 않은 까닭과 구매를 원하면 말해 달라는 안내를 받는다")
+    void answersBlockedPurchaseWithoutRedelegation(String scope) {
+        assertThat(failedAfterBlock(scope.equals("없음") ? null : scope))
+            .contains("상태: 실패", "사용자가 부탁하지 않은 구매 단추라 누르지 않았다", "구매를 원하면 말해 달라고 한다")
+            .doesNotContain("다시 맡기기는 1번까지");
+    }
+
+
+    @Test
+    @DisplayName("사 달라고 맡긴 일은 구매 단추를 막은 채 실패해도 지금처럼 까닭을 보고 다시 맡기는 안내를 받는다")
+    void redelegatesBlockedPurchaseWork() {
+        assertThat(failedAfterBlock("BUY")).contains("상태: 실패", "다시 맡기기는 1번까지").doesNotContain("부탁하지 않은 구매 단추");
+    }
+
+
+    /** 구매 단추를 막은 뒤 실패한 일의 결과 입력이다. */
+    private String failedAfterBlock(String scope) {
+        AgentExecution origin = originTurn();
+        failing.add(held("[합계 확인]"));
+        Long work = create(origin, step("[합계 확인]"));
+        jdbc.update("update delegated_subtask set purchase_scope = ? where work_id = ?", scope, work);
+        eventually(() -> submitted("[합계 확인]") && row(work, 0).currentExecutionId() != null, "합계 확인을 시작한다");
+        var caller = mock(McpCaller.class, RETURNS_DEEP_STUBS);
+        when(caller.user().id()).thenReturn(dad.id());
+        when(caller.originExecution()).thenReturn(executions.findById(row(work, 0).currentExecutionId()).orElseThrow());
+        var screen = mock(ScreenRead.class);
+        when(screen.tabId()).thenReturn("TAB1");
+        blockedScreens.block(caller, screen);
+
+        release("[합계 확인]");
+
+        eventually(() -> answers().size() == 1 && delivered(work), "실패한 일의 결과 답이 열린다");
+        return answers().getFirst().input();
     }
 
 

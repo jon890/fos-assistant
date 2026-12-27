@@ -157,7 +157,7 @@ public class MoneyPressGate {
         if (same(before, after, ref) && input.text().equals(MoneyActionJudge.input(after.read(), ref, ask.money().effect()).text())) {
             // 판단을 기다리는 사이 사용자가 멈췄으면 누르지 않는다. 도구 호출을 받을 때와 같은 확인이 예외로 끝낸다
             sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
-            blockedScreens.forget(caller, before.tabId());
+            blockedScreens.allow(caller, before.tabId());
             return MoneyPressChecked.press(after);
         }
         log.info("구매 단추 판단을 버렸다 executionId={} cause=purchase_button page_changed=true", caller.executionId());
@@ -211,7 +211,7 @@ public class MoneyPressGate {
     public void read(McpCaller caller, ScreenRead screen) {
         blockedScreens.read(caller, screen);
         if (blockedScreens.remembers(caller, screen.tabId()) && approved(caller, screen)) {
-            blockedScreens.forget(caller, screen.tabId());
+            blockedScreens.allow(caller, screen.tabId());
         }
     }
 
@@ -219,6 +219,12 @@ public class MoneyPressGate {
     /** 구매 단추를 막은 화면 그대로라 사람에게 넘기지 않을 화면인가. 사람이 승인한 구매를 이어 가는 탭이면 아니다. */
     public boolean blockedPage(McpCaller caller, ScreenRead screen) {
         return blockedScreens.blocked(caller, screen) && !approved(caller, screen);
+    }
+
+
+    /** 구매 단추를 막은 뒤 사용자가 그 대화에 글을 보냈는가. 사용자가 넘기라고 했다는 까닭은 이때만 받는다. */
+    public boolean userSpokeSinceBlock(McpCaller caller, ScreenRead screen) {
+        return blockedScreens.userSpokeSince(caller, screen);
     }
 
 

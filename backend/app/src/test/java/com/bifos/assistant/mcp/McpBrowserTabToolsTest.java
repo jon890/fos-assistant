@@ -66,6 +66,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
+import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -230,6 +231,9 @@ class McpBrowserTabToolsTest {
 
     @Autowired
     ChatMessageRepository messages;
+
+    @Autowired
+    BlockedPurchases blockedPurchases;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -2871,8 +2875,8 @@ class McpBrowserTabToolsTest {
 
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"human_check", "captcha", "identity", "user_asked"})
-    @DisplayName("구매 단추를 막은 화면이어도 사람 확인, 그림 글자, 본인 인증과 사용자가 직접 하겠다고 한 넘기기는 그대로 넘긴다")
+    @ValueSource(strings = {"human_check", "captcha", "identity"})
+    @DisplayName("구매 단추를 막은 화면이어도 사람 확인, 그림 글자, 본인 인증은 그대로 넘긴다")
     void handsBlockedPurchaseScreenForPersonOnlyWork(String type) throws Exception {
         blockPurchase();
 
@@ -3035,6 +3039,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("사용자가 구매 단추를 막은 화면을 받아 갔다가 돌려주면 기록을 지운다")
     void forgetsBlockedPurchaseWhenPersonTookScreen() throws Exception {
         blockPurchase();
+        say("그 화면은 내가 할게");
         assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("handed_off");
         var open = handoffs.open(current(dad), conversation.id());
         handoffs.close(actions.findByPublicId(open.getFirst().handoffId()).orElseThrow(), false, HandoffOutcome.DONE);
@@ -3093,6 +3098,83 @@ class McpBrowserTabToolsTest {
         assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
 
         assertThat(handoffs.open(current(dad), elsewhere.id())).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 아무 말도 하지 않았으면, 사용자가 넘기라고 했다는 까닭으로도 넘기지 않고 읽은 데까지 답하거나 먼저 묻게 한다")
+    void refusesUserAskedWithoutUserMessageAfterBlock() throws Exception {
+        say("합계만 알려 줘");
+        blockPurchase();
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "사용자가 보낸 글이 없어", "사용자에게 먼저 묻는다");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 실행이 바로 사용자가 넘기라고 했다며 넘겨도, 막은 뒤 사용자가 보낸 글이 없으면 거절한다")
+    void refusesUserAskedInBlockedRun() throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "사용자가 보낸 글이 없어");
+    }
+
+
+    @ParameterizedTest(name = "그 뒤 같은 단추를 또 막음={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("구매 단추를 막은 뒤 사용자가 그 대화에 글을 보냈으면, 그 뒤 같은 단추를 또 막았어도 사용자가 넘기라고 한 화면을 넘긴다")
+    void handsUserAskedAfterUserMessage(boolean again) throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        say("그 화면은 내가 할게");
+        if (again) {
+            readBeforeAction();
+            assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        }
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("다른 대화에 보낸 글로는 구매 단추를 막은 화면을 사용자가 넘기라고 했다며 넘기지 못한다")
+    void ignoresUserMessageInOtherConversation() throws Exception {
+        blockPurchase();
+        var other = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, conversation.agentId(), Instant.now()));
+        messages.saveAndFlush(ChatMessage.fromUser(other.id(), dad.id(), "그 화면은 내가 할게", Instant.now()));
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "사용자가 보낸 글이 없어");
+    }
+
+
+    @Test
+    @DisplayName("맡은 일이 구매 단추를 막은 것은 그 뒤 다른 조작이 성공해도 남고, 사용자가 구매를 승인하면 지운다")
+    void remembersBlockedSubtaskUntilPurchaseApproved() throws Exception {
+        startPurchasePlan();
+        var worker = owners.resolve(PROFILE, root, root);
+        judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e2","kind":"button","label":"옵션 고르기","effect":"write","delegatable":true},
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test","delegatable":true}""");
+        readBeforeAction();
+        assertThat(blockedPurchases.leftBy(worker.subtaskId())).isFalse();
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("\"done\":1");
+        assertThat(blockedPurchases.leftBy(worker.subtaskId())).as("다른 조작이 성공했다").isTrue();
+
+        choosePurchaseInCurrentTask(worker);
+        readBeforeAction();
+
+        assertThat(blockedPurchases.leftBy(worker.subtaskId())).as("승인한 구매를 이어 간다").isFalse();
+    }
+
+
+    private void say(String content) {
+        messages.saveAndFlush(ChatMessage.fromUser(conversation.id(), dad.id(), content, Instant.now()));
     }
 
 
