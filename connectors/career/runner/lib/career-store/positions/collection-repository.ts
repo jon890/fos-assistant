@@ -170,7 +170,7 @@ export class CollectionRepository {
         ON CONFLICT(source_key, identity_hash) DO UPDATE SET normalized_url = excluded.normalized_url,
           company_key = excluded.company_key, company_name = excluded.company_name,
           title = excluded.title, lifecycle = 'active', last_seen_at = excluded.last_seen_at
-        WHERE NOT (positions.source_key = 'wanted' AND positions.lifecycle = 'not_seen'
+        WHERE NOT (positions.lifecycle = 'not_seen'
           AND COALESCE(positions.detail_asked_at, '') > excluded.last_seen_at)
         RETURNING position_id
       `;
@@ -242,9 +242,7 @@ export class CollectionRepository {
     if (identityHashes.length === 0) return;
     const storedAt = at(observedAt);
     await tx.executeRaw`
-      UPDATE positions SET lifecycle = 'not_seen',
-        detail_asked_at = CASE WHEN source_key = 'wanted'
-          THEN ${storedAt} ELSE detail_asked_at END
+      UPDATE positions SET lifecycle = 'not_seen', detail_asked_at = ${storedAt}
       WHERE source_key = ${sourceKey} AND lifecycle = 'active'
         AND last_seen_at <= ${storedAt}
         AND identity_hash IN (${Sql.join(identityHashes)})
