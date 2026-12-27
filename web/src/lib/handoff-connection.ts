@@ -6,6 +6,7 @@ import {
   FIELD_KEY_PATTERN,
   type ConnectionStatus,
 } from "../../packages/shared/src/lib/connection.ts";
+import { oauthButtonOnly } from "../../packages/shared/src/lib/connection-oauth.ts";
 
 /**
  * 연결 카드 API(`/api/chat/conversations/:id/handoffs/:handoffId/connection`)가 돌려주는 것이다. 플러그인 선언과 연결 상태만 있고 연결 값은 없다.
@@ -164,18 +165,26 @@ export function safeConnectionCard(value: unknown): ConnectionCard | null {
   };
 }
 
-/** 카드가 칸으로 받을 수 있는가. 선택지 칸이 있거나 칸이 없으면 연결 화면으로 보낸다. */
+/** 카드가 칸으로 받을 수 있는가. 선택지 칸이 있거나 칸이 없으면 연결 화면으로 보낸다. 단추로만 연결하면 받지 않는다. */
 export function cardTakesFields(card: ConnectionCard): boolean {
   return (
     card.available &&
+    !oauthButtonOnly(card.oauth) &&
     card.fields.length > 0 &&
     card.fields.every((item) => !item.options)
   );
 }
 
-/** 칸이 없는 플러그인인가. 카드의 「연결하기」 가 확인 도구를 돌려 로그인이 필요하면 로그인 카드로 이어 간다. */
+/** 단추로만 연결하는데 관리자가 앱을 설정하지 않아 지금 연결할 길이 없는가. */
+export function cardNeedsSetup(card: ConnectionCard): boolean {
+  return card.available && oauthButtonOnly(card.oauth) && !cardUsesButton(card);
+}
+
+/** 칸도 단추 연결도 없는 플러그인인가. 카드의 「연결하기」 가 확인 도구를 돌려 로그인이 필요하면 로그인 카드로 이어 간다. */
 export function cardStartsCheck(card: ConnectionCard): boolean {
-  return card.available && card.fields.length === 0 && !cardUsesButton(card);
+  return (
+    card.available && card.fields.length === 0 && !oauthButtonOnly(card.oauth)
+  );
 }
 
 /** 단추 연결만 보일 것인가. 관리자가 앱 값을 넣어 단추를 쓸 수 있을 때다(스펙 DECISION45). */

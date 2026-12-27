@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createElement, type ComponentType } from "react";
-import { answerRequests, loadMounted, mount } from "./mounted-screen.ts";
+import {
+  answerRequests,
+  loadMounted,
+  mount,
+  type Asked,
+  type Screen,
+} from "./mounted-screen.ts";
 import {
   CONNECTION_DEFAULTS,
   CONNECTOR_DEFAULTS,
@@ -175,4 +181,132 @@ test("연결마다 연결한 방식과 다시 연결 안내를 보이고 칸 값
     assert.match(screen.text, /GitHub 연결이 끊겼어요\. 다시 연결해 주세요\./);
     assert.equal(screen.buttons("GitHub 으로 다시 연결").length, 1);
   });
+});
+
+/** 입력 칸 없이 단추로만 연결하는 플러그인의 화면이다. */
+async function openButtonOnly(
+  t: TestContext,
+  connection: object,
+  {
+    ready = true,
+    admin = false,
+    fields = [] as object[],
+    answer = (() => undefined) as (asked: Asked) => unknown,
+  } = {},
+) {
+  const asked = answerRequests(t, (request) =>
+    request.path === "/api/connectors"
+      ? [
+          {
+            ...connector(true),
+            fields,
+            oauth: {
+              provider: "google",
+              ready,
+              fields: [],
+              settingsUrl: "https://myaccount.google.com/connections",
+              installSettingsUrl: null,
+            },
+          },
+        ]
+      : (answer(request) ?? connection),
+  );
+  const screen = await mount(
+    t,
+    createElement(ConnectorConnectionPanel, {
+      id: ID,
+      admin,
+      oauthResult: null,
+    }),
+  );
+  return { asked, screen };
+}
+const GOOGLE = { method: "oauth", provider: "google" };
+const REJECT_START = () =>
+  Response.json({ code: "CONNECTOR_UNAVAILABLE" }, { status: 503 });
+const noManualEntry = (screen: Screen) => {
+  assert.equal(screen.all("manual-entry").length, 0);
+  assert.equal(screen.all("connection-edit").length, 0);
+  assert.equal(screen.buttons("연결하기").length, 0);
+  assert.equal(screen.buttons("값 바꾸기").length, 0);
+};
+
+test("입력 칸이 없는 플러그인은 단추만 보이고 빈 값으로 연결을 시작한다", async (t) => {
+  const { asked, screen } = await openButtonOnly(t, DISCONNECTED, {
+    answer: ({ method }) => (method === "POST" ? REJECT_START() : undefined),
+  });
+  noManualEntry(screen);
+  await screen.click("Google 으로 연결");
+  assert.deepEqual(
+    asked.filter(({ method }) => method === "POST"),
+    [
+      {
+        method: "POST",
+        path: `/api/connections/${ID}/oauth/start`,
+        body: { values: {} },
+      },
+    ],
+  );
+});
+
+test("입력 칸이 없는 플러그인의 연결이 끊기면 다시 연결 단추만 보이고 빈 값으로 시작한다", async (t) => {
+  const { asked, screen } = await openButtonOnly(
+    t,
+    {
+      ...CONNECTED,
+      status: "PENDING",
+      values: {},
+      auth: { ...GOOGLE, reconnectRequired: true },
+    },
+    {
+      answer: ({ method, path }) =>
+        method !== "POST"
+          ? undefined
+          : path.endsWith("/oauth/start")
+            ? REJECT_START()
+            : Response.json(
+                { code: "CONNECTOR_NOT_CONNECTED" },
+                { status: 409 },
+              ),
+    },
+  );
+  noManualEntry(screen);
+  assert.match(screen.text, /Google 연결이 끊겼어요\. 다시 연결해 주세요\./);
+  await screen.click("연결 다시 확인");
+  assert.doesNotMatch(screen.text, /값을 다시 입력해/);
+  await screen.click("Google 으로 다시 연결");
+  assert.deepEqual(asked.at(-1)?.body, { values: {} });
+});
+
+test("입력 칸이 없는데 관리자가 앱을 설정하지 않았으면 단추 대신 까닭을 보인다", async (t) => {
+  await t.test("MEMBER 는 관리자에게 부탁하라는 안내", async (t) => {
+    const { screen } = await openButtonOnly(t, DISCONNECTED, { ready: false });
+    noManualEntry(screen);
+    assert.equal(screen.buttons("Google 으로 연결").length, 0);
+    assert.match(
+      screen.one("oauth-connect").text,
+      /관리자에게 부탁해 주세요\./,
+    );
+  });
+  await t.test("관리자는 서버 비밀값 안내", async (t) => {
+    const { screen } = await openButtonOnly(t, DISCONNECTED, {
+      ready: false,
+      admin: true,
+    });
+    noManualEntry(screen);
+    assert.match(
+      screen.one("oauth-connect").text,
+      /서버 비밀값에서 Google 앱을 설정하면/,
+    );
+    assert.doesNotMatch(screen.text, /관리자에게 부탁/);
+  });
+});
+
+test("단추가 대신하지 않는 칸만 있는 플러그인은 그 칸과 단추를 보이고 직접 입력은 두지 않는다", async (t) => {
+  const { screen } = await openButtonOnly(t, DISCONNECTED, {
+    fields: [field("folder", "폴더", {})],
+  });
+  noManualEntry(screen);
+  assert.equal(screen.tags("input").length, 1);
+  assert.equal(screen.buttons("Google 으로 연결").length, 1);
 });

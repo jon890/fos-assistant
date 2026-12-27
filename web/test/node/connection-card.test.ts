@@ -181,3 +181,24 @@ test("칸이 없는 플러그인의 확인이 로그인에서 멈추면 끝났�
   await pass(t, AFTER_DONE_MS);
   assert.deepEqual(done, []);
 });
+
+test("칸 없이 단추로만 연결하는 플러그인은 앱이 설정되면 단추로, 아니면 까닭과 그만할래요만 보인다", async (t) => {
+  const google = (ready: boolean) => ({
+    ...FIELDLESS,
+    status: "DISCONNECTED",
+    oauth: { provider: "google", ready, fields: [] },
+  });
+  await t.test("앱이 설정됨", async (t) => {
+    const { screen } = await open(t, () => google(true));
+    assert.deepEqual(labels(screen), ["Google 으로 연결", "그만할래요"]);
+    assert.equal(screen.tags("input").length, 0);
+    assert.equal(notices(screen).length, 0);
+    assert.equal(screen.buttons("Google 으로 연결")[0]!.attr("disabled"), null);
+  });
+  await t.test("앱이 없음", async (t) => {
+    const { screen } = await open(t, () => google(false));
+    assert.deepEqual(labels(screen), ["그만할래요"]);
+    assert.equal(screen.tags("a").length, 0);
+    assert.match(notices(screen)[0]!.text, /관리자에게 부탁해 주세요\./);
+  });
+});

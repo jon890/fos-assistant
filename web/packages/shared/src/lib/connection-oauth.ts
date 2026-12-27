@@ -11,7 +11,7 @@ import { safeScheduledTasks } from "./connection-scheduled-tasks.ts";
 
 /**
  * 단추 연결(OAuth) 선언이다. `ready` 면 관리자가 앱을 설정해 단추를 쓸 수 있다.
- * `fields` 는 단추가 대신 채우는 칸의 key 이고 「직접 입력」 아래 접어 둔다.
+ * `fields` 는 단추가 대신 채우는 칸의 key 이고 「직접 입력」 아래 접어 둔다. 비어 있으면 단추로만 연결한다.
  */
 export type ConnectorOAuth = components["schemas"]["ConnectorOAuthSummaryView"];
 
@@ -63,6 +63,18 @@ export function providerName(provider: string | null | undefined): string {
   return Object.hasOwn(PROVIDER_NAMES, provider)
     ? PROVIDER_NAMES[provider]
     : provider;
+}
+
+/** 단추로만 연결하는 플러그인인가. 단추가 대신할 칸이 없어 값을 직접 넣어 연결할 수 없다. */
+export function oauthButtonOnly(
+  oauth: { fields: readonly string[] } | null | undefined,
+): boolean {
+  return oauth?.fields.length === 0;
+}
+
+/** 단추로만 연결하는데 관리자가 앱을 설정하지 않았을 때의 안내다. */
+export function oauthSetupMessage(provider: string | null | undefined): string {
+  return `관리자가 아직 ${providerName(provider)} 연결을 설정하지 않았어요. 관리자에게 부탁해 주세요.`;
 }
 
 export function isOAuthOutcome(value: unknown): value is OAuthOutcome {
@@ -258,7 +270,10 @@ function link(value: unknown): string | null {
   return connectorLinkHref(typeof value === "string" ? value : null);
 }
 
-/** 카탈로그의 `oauth` 다. 모양이 틀리면 단추 없이 입력 칸만 보이도록 null 로 둔다. */
+/**
+ * 카탈로그의 `oauth` 다. 모양이 틀리면 단추 없이 입력 칸만 보이도록 null 로 둔다.
+ * 빈 `fields` 는 단추로만 연결하는 선언이다. 적힌 칸이 모두 틀려 비게 된 것은 틀린 모양으로 본다.
+ */
 export function safeOAuth(value: unknown): ConnectorOAuth | null {
   const item = object(value);
   if (
@@ -272,7 +287,7 @@ export function safeOAuth(value: unknown): ConnectorOAuth | null {
     (key): key is string =>
       typeof key === "string" && FIELD_KEY_PATTERN.test(key),
   );
-  if (fields.length === 0) return null;
+  if (fields.length === 0 && item.fields.length > 0) return null;
   return {
     provider: item.provider,
     ready: item.ready === true,

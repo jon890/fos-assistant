@@ -42,6 +42,7 @@ import {
   type ConnectorOption,
 } from "@/lib/connection";
 import {
+  oauthButtonOnly,
   providerName,
   safeAuth,
   startOAuth,
@@ -106,6 +107,8 @@ export function ConnectorConnectionPanel({
   const auth = safeAuth(connection.auth);
   // 단추를 쓸 수 있으면 단추가 대신하는 칸을 「직접 입력」 아래 접는다.
   const folded = new Set(oauth?.ready ? oauth.fields : []);
+  // 단추로만 연결하는 플러그인은 값을 저장해 연결할 수 없어 「직접 입력」 과 저장 단추를 그리지 않는다.
+  const buttonOnly = oauthButtonOnly(oauth);
   const title = connector?.title ?? id;
   const secretsFilled = fields
     .filter((field) => field.secret)
@@ -260,7 +263,9 @@ export function ConnectorConnectionPanel({
       }
       return setError(
         result.code === "CONNECTOR_NOT_CONNECTED"
-          ? "값을 다시 입력해 연결해 주세요."
+          ? buttonOnly
+            ? "다시 연결해 주세요."
+            : "값을 다시 입력해 연결해 주세요."
           : result,
       );
     }
@@ -352,7 +357,7 @@ export function ConnectorConnectionPanel({
           ) : null}
           {available ? (
             <form onSubmit={save} className="space-y-3">
-              {folded.size > 0 ? buttonFields.map(renderField) : null}
+              {oauth?.ready ? buttonFields.map(renderField) : null}
               {oauth ? (
                 <OAuthConnect
                   oauth={oauth}
@@ -371,17 +376,19 @@ export function ConnectorConnectionPanel({
                   provider={providerName(oauth.provider)}
                 />
               ) : null}
-              <ConnectionEntryFold
-                key={saveRound}
-                byButton={folded.size > 0}
-                folded={status === "READY" && !auth.reconnectRequired}
-              >
-                {manualFields.map(renderField)}
-                {manualFields.some((field) => field.secret) ? (
-                  <SecretNotice secretCopied={connection.secretCopied} />
-                ) : null}
-                {manualSubmit}
-              </ConnectionEntryFold>
+              {buttonOnly ? null : (
+                <ConnectionEntryFold
+                  key={saveRound}
+                  byButton={folded.size > 0}
+                  folded={status === "READY" && !auth.reconnectRequired}
+                >
+                  {manualFields.map(renderField)}
+                  {manualFields.some((field) => field.secret) ? (
+                    <SecretNotice secretCopied={connection.secretCopied} />
+                  ) : null}
+                  {manualSubmit}
+                </ConnectionEntryFold>
+              )}
             </form>
           ) : null}
           {available && status !== "DISCONNECTED" ? (
