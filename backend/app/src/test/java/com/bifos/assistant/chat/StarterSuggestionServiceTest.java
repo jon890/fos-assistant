@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -166,6 +167,7 @@ class StarterSuggestionServiceTest {
             AgentVisibility.GROUP,
             DAD.id()));
         service = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             properties,
             agentService,
             conversations,
@@ -227,6 +229,7 @@ class StarterSuggestionServiceTest {
             ModelChoice.of("personal-provider", "personal-model", "medium"), ModelTier.MEDIUM, "personal-sub"));
         PersonalRunFailures failures = mock(PersonalRunFailures.class);
         service = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             properties,
             agentService,
             conversations,
@@ -260,6 +263,7 @@ class StarterSuggestionServiceTest {
             .thenReturn(new ResolvedModelTier(
                 ModelChoice.of("example-provider", "example-tier-model", "medium"), ModelTier.MEDIUM));
         service = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             properties,
             agentService,
             conversations,
@@ -323,6 +327,7 @@ class StarterSuggestionServiceTest {
             .when(rejecting)
             .requireRunnable(any(), any(), any());
         service = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             properties,
             agentService,
             conversations,
@@ -357,6 +362,7 @@ class StarterSuggestionServiceTest {
         when(failing.ownerDetachedChoice(any(), any()))
             .thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
         service = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             properties,
             agentService,
             conversations,
@@ -503,6 +509,7 @@ class StarterSuggestionServiceTest {
         ExecutionRecorder failingRecorder = spy(executions);
         doThrow(new IllegalStateException("저장 실패")).when(failingRecorder).complete(any(), any(), any(), any());
         service = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             properties,
             agentService,
             conversations,

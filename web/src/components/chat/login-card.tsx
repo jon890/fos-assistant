@@ -15,6 +15,7 @@ import { ScreenStage } from "@/components/browser/screen-stage";
 import { useMediaQuery } from "@/components/ui/use-media-query";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { showCard } from "./card-hold";
 import { ChatCardFrame } from "./chat-card-frame";
 import {
   handoffActions,
@@ -123,11 +124,11 @@ export function LoginCard({
   };
 
   useEffect(() => {
-    if (jump) card.current?.scrollIntoView({ block: "nearest" });
+    if (jump) showCard(card.current);
   }, [jump]);
 
   useEffect(() => {
-    if (jumpFromNotice) card.current?.scrollIntoView({ block: "nearest" });
+    if (jumpFromNotice) showCard(card.current);
   }, [jumpFromNotice]);
 
   useUnfoldScroll(card, Boolean(login.workingLine), state?.step === "DONE");

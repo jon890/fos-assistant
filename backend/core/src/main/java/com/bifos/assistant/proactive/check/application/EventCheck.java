@@ -1,5 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.CheckKindAnswer;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
@@ -11,8 +12,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 /** 사건 감지가 새 항목으로 연 사건 실행이다(ADR-20261105 / event-watch). 알림은 {@link CheckResultMessages} 가 결과 메시지와 함께 정한다. */
 class EventCheck implements CheckKind {
 
-    static final String OPENING = "새 사건 살펴보기를 시작한다. 아래 「새 사건」 의 항목을 사건 실행 규칙대로 살펴본다.";
-
+    private final InstructionSet set;
     private final CurrentUser owner;
     private final Long agentId;
     private final EventBatch batch;
@@ -20,7 +20,8 @@ class EventCheck implements CheckKind {
     private final ProactiveCheckResults results;
 
 
-    EventCheck(CurrentUser owner, Long agentId, EventBatch batch, ProactiveCheckRun.Deps deps) {
+    EventCheck(InstructionSet set, CurrentUser owner, Long agentId, EventBatch batch, ProactiveCheckRun.Deps deps) {
+        this.set = set;
         this.owner = owner;
         this.agentId = agentId;
         this.batch = batch;
@@ -36,14 +37,20 @@ class EventCheck implements CheckKind {
 
 
     @Override
+    public InstructionSet instructionSet() {
+        return set;
+    }
+
+
+    @Override
     public String instructions(ProactiveCheck check) {
-        return ProactiveCheckInstructions.instructions(trigger().viewOnly()) + "\n" + ProactiveCheckInstructions.EVENT_RULES;
+        return ProactiveCheckInstructions.event(set, trigger().viewOnly());
     }
 
 
     @Override
     public String input(ProactiveCheck check, CheckNow now) {
-        return new ProactiveCheckInput(owner, agentId, check, batch, deps).buildInput(now);
+        return new ProactiveCheckInput(set, owner, agentId, check, batch, deps).buildInput(now);
     }
 
 

@@ -3,29 +3,30 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { SecretNotice } from "@/components/connector/secret-notice";
+import { showCard } from "./card-hold";
 import { ChatCardFrame } from "./chat-card-frame";
 import { useConnectionCard } from "./use-connection-card";
 import { actionSentence, examplesSentence } from "@/lib/connection-explain";
-import { providerName } from "@/lib/connection-oauth";
+import { oauthSetupMessage, providerName } from "@/lib/connection-oauth";
 import {
   handoffActions,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  cardNeedsSetup,
   cardStartsCheck,
   cardTakesFields,
   cardUsesButton,
   type ConnectionCard as ConnectionCardView,
   type ConnectionCardField,
 } from "@/lib/handoff-connection";
-
-const LINK = "text-foreground underline underline-offset-4";
 
 /**
  * 답 아래의 연결 카드다. 플러그인 연결 칸이 비었거나 거절돼 멈추면 뜬다. 단추 연결을 쓸 수 있으면 단추만, 아니면 선언한 칸과 「만드는 방법」 을
@@ -72,14 +73,14 @@ export function ConnectionCard({
   );
 
   useEffect(() => {
-    if (jump || jumpFromNotice)
-      ref.current?.scrollIntoView({ block: "nearest" });
+    if (jump || jumpFromNotice) showCard(ref.current);
   }, [jump, jumpFromNotice]);
 
   const title = `${card?.connectorTitle ?? handoff.connectorTitle} 연결이 필요해요`;
   const button = card !== null && cardUsesButton(card);
+  const needsSetup = card !== null && cardNeedsSetup(card);
   const inputs =
-    card === null
+    card === null || needsSetup
       ? []
       : card.fields.filter(
           (field) =>
@@ -140,6 +141,11 @@ export function ConnectionCard({
       ) : (
         <div className="space-y-3">
           <CardExplain card={card} />
+          {needsSetup ? (
+            <Notice variant="info" role="status">
+              {oauthSetupMessage(card.oauth?.provider)}
+            </Notice>
+          ) : null}
           {inputs.map((field) => (
             <FieldInput
               key={field.key}
@@ -173,12 +179,12 @@ export function ConnectionCard({
               <Button size="sm" disabled={busy} onClick={() => void begin()}>
                 연결하기
               </Button>
-            ) : (
+            ) : needsSetup ? null : (
               <>
                 <Link
                   href={`/connections/${card.connectorId}`}
                   target="_blank"
-                  className={cn(LINK, "touch-area")}
+                  className={cn(LINK_CLASS, "touch-area")}
                 >
                   「외부 서비스 연결」에서 연결하기
                 </Link>
@@ -252,7 +258,7 @@ function FieldInput({
             href={field.guideUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={LINK}
+            className={LINK_CLASS}
           >
             만드는 방법
           </a>

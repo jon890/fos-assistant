@@ -2,6 +2,7 @@ package com.bifos.assistant.usage.execution.infra.repository;
 
 import com.bifos.assistant.usage.execution.infra.projection.SubtaskStepRow;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -37,11 +38,19 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
     /**
      * 그 하위 작업의 모든 실행(손자 포함)의 도구 완료 줄이다. 일어난 순서다. 카드의 조작 수와 같은 줄을 센다
      * ({@link ExecutionProgressRepository#countCompletedTools}).
+     *
+     * @param startedTargetTools 검색어나 읽은 주소가 시작 줄에만 있는 도구. 같은 호출의 시작 줄에서 덧붙임을 함께 읽는다
      */
     @Query(
         value = """
                 select e.id as eventId, e.execution_id as executionId, a.user_id as userId,
                        coalesce(e.called_tool_name, e.tool_name) as toolName, e.tool_name as recordedToolName, e.detail as detail, e.failed as failed,
+                       e.duration_ms as durationMs,
+                       case when e.tool_name in (:startedTargetTools) then
+                         (select s.detail from execution_event s
+                           where s.execution_id = e.execution_id and s.event_type = 'TOOL_STARTED' and s.tool_name = e.tool_name
+                             and s.tool_call_id = e.tool_call_id and s.sequence < e.sequence
+                           order by s.sequence desc limit 1) end as startedDetail,
                        e.error_type as errorType, e.purpose_text as purpose, e.purpose_key_id as purposeKeyId
                   from execution_event e
                   join agent_execution a on a.id = e.execution_id
@@ -50,7 +59,8 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
                  limit :limit
                 """,
         nativeQuery = true)
-    List<SubtaskStepRow> findSteps(@Param("subtaskId") Long subtaskId, @Param("limit") int limit);
+    List<SubtaskStepRow> findSteps(@Param("subtaskId") Long subtaskId, @Param("startedTargetTools") Collection<String> startedTargetTools,
+        @Param("limit") int limit);
 
 
     /** 그 하위 작업의 도구 완료 줄을 가장 늦은 것부터 읽는다. 진행 중 카드의 최근 줄이 쓴다({@link #findSteps} 와 같은 줄이고 순서만 거꾸로다). */
@@ -58,6 +68,12 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
         value = """
                 select e.id as eventId, e.execution_id as executionId, a.user_id as userId,
                        coalesce(e.called_tool_name, e.tool_name) as toolName, e.tool_name as recordedToolName, e.detail as detail, e.failed as failed,
+                       e.duration_ms as durationMs,
+                       case when e.tool_name in (:startedTargetTools) then
+                         (select s.detail from execution_event s
+                           where s.execution_id = e.execution_id and s.event_type = 'TOOL_STARTED' and s.tool_name = e.tool_name
+                             and s.tool_call_id = e.tool_call_id and s.sequence < e.sequence
+                           order by s.sequence desc limit 1) end as startedDetail,
                        e.error_type as errorType, e.purpose_text as purpose, e.purpose_key_id as purposeKeyId
                   from execution_event e
                   join agent_execution a on a.id = e.execution_id
@@ -66,7 +82,8 @@ public interface ExecutionStepRepository extends Repository<ExecutionEvent, Long
                  limit :limit
                 """,
         nativeQuery = true)
-    List<SubtaskStepRow> findLatestSteps(@Param("subtaskId") Long subtaskId, @Param("limit") int limit);
+    List<SubtaskStepRow> findLatestSteps(@Param("subtaskId") Long subtaskId, @Param("startedTargetTools") Collection<String> startedTargetTools,
+        @Param("limit") int limit);
 
 
     /** 그 대화 실행의 사건 줄에서 조작 목적을 비운다. 트랜잭션은 {@code ConversationExecutionPurge} 가 연다. */

@@ -6,24 +6,17 @@ import test from "node:test";
 import {
   ADR_DIRECTORIES,
   LINE_LIMIT,
-  OLD_FORM_FILE,
   REPO_ROOT,
   adrPaths,
   conclusionOf,
   formProblems,
   identifierOf,
-  mayUseOldForm,
-  parseOldForm,
-  pruneOldForm,
   readAdrs,
-  readOldForm,
   renderList,
-  renderOldForm,
   replaceList,
   sortKey,
   statusOf,
   titleOf,
-  type AdrFile,
 } from "../../scripts/docs/adr-docs.ts";
 
 const REBUILD = "node scripts/docs/adr-index.ts 를 돌린다";
@@ -45,7 +38,7 @@ test("ADR 파일은 정해진 디렉터리와 그 archive 에만 있다", () => 
 for (const directory of ADR_DIRECTORIES) {
   test(`${directory}: 목록이 ADR 문서에서 만든 내용과 같다`, () => {
     const markdown = read(`${directory}/INDEX.md`);
-    const list = renderList(directory, readAdrs(), readOldForm());
+    const list = renderList(directory, readAdrs());
     assert.equal(markdown, replaceList(markdown, list), REBUILD);
   });
 }
@@ -65,33 +58,16 @@ test("ADR 의 제목 머리 식별자가 파일 이름과 같고 status 가 자�
   assert.deepEqual(problems, []);
 });
 
-test("옛 모양 목록에 없는 ADR 은 새 모양을 지킨다", () => {
-  const oldForm = readOldForm();
-  const problems = readAdrs()
-    .filter((file) => !oldForm.has(file.target))
-    .flatMap((file) =>
-      formProblems(file.markdown).map(
-        (problem) => `${file.directory}/${file.target}: ${problem}`,
-      ),
-    );
+test("모든 ADR 은 정한 모양을 지킨다", () => {
+  const problems = readAdrs().flatMap((file) =>
+    formProblems(file.markdown).map(
+      (problem) => `${file.directory}/${file.target}: ${problem}`,
+    ),
+  );
   assert.deepEqual(problems, [], "모양은 docs/adr/INDEX.md 가 설명한다");
 });
 
-test("옛 모양 목록에는 다시 쓰지 않은 옛 문서만 있고 새 ADR 을 더하지 못한다", () => {
-  const oldForm = readOldForm();
-  assert.deepEqual(
-    [...oldForm.keys()].filter((target) => !mayUseOldForm(target)),
-    [],
-    "새 ADR 은 처음부터 새 모양으로 쓴다",
-  );
-  assert.equal(
-    read(OLD_FORM_FILE),
-    renderOldForm(pruneOldForm(oldForm, readAdrs())),
-    REBUILD,
-  );
-});
-
-/** 새 모양을 지킨 견본이다. 아래 테스트가 한 곳씩 바꿔 실패를 본다. */
+/** 모양을 지킨 견본이다. 아래 테스트가 한 곳씩 바꿔 실패를 본다. */
 const SAMPLE = `## ADR-20270101 / sample: 예약 작업의 일정은 작업 줄의 칸으로 둔다
 
 **예약 작업의 일정은 따로 테이블을 두지 않고 작업 줄의 칸으로 둔다. 실행 기록만 따로 쌓는다.**
@@ -128,7 +104,7 @@ function problemsAfter(from: string, to: string): string {
   return formProblems(SAMPLE.replace(from, to)).join("\n");
 }
 
-test("새 모양을 지킨 문서는 통과하고, 표와 코드 블록과 링크 주소는 길이에 세지 않는다", () => {
+test("모양을 지킨 문서는 통과하고, 표와 코드 블록과 링크 주소는 길이에 세지 않는다", () => {
   const long = "가".repeat(LINE_LIMIT + 1);
   assert.deepEqual(formProblems(SAMPLE), []);
   for (const allowed of [
@@ -198,56 +174,26 @@ test("첫 절 앞에 굵은 결론 한두 문장이 없으면 실패한다", () 
   );
 });
 
-test("새 ADR 과 새로 보관한 문서는 옛 모양 목록에 둘 수 없다", () => {
-  assert.equal(mayUseOldForm("ADR-001-x.md"), true);
-  assert.equal(mayUseOldForm("ADR-20261225-x.md"), true);
-  assert.equal(mayUseOldForm("ADR-20261226-x.md"), false);
-  assert.equal(mayUseOldForm("ADR-20270101-x.md"), false);
-  // 목록의 열쇠는 보관 폴더까지 갖는다. 이미 있던 줄은 `archive/` 로 옮긴 문서를 봐주지 않는다.
-  const moved: AdrFile = {
-    directory: "docs/adr",
-    target: "archive/ADR-001-x.md",
-    markdown: "## ADR-001: 옛 문서\n",
-  };
-  assert.equal(pruneOldForm(new Map([["ADR-001-x.md", ""]]), [moved]).size, 0);
-});
-
-test("목록은 제목과 결론 첫 문장, 상태 한 낱말만 싣고 옛 모양은 결론을 비운다", () => {
+test("목록은 제목과 결론 첫 문장, 상태 한 낱말만 싣는다", () => {
   const file = { directory: "docs/adr", target: "ADR-20270101-sample.md" };
-  const row = (oldForm: Map<string, string>) =>
-    renderList("docs/adr", [{ ...file, markdown: SAMPLE }], oldForm)
-      .split("\n")
-      .find((line) => line.startsWith("| [ADR"));
+  const row = renderList("docs/adr", [{ ...file, markdown: SAMPLE }])
+    .split("\n")
+    .find((line) => line.startsWith("| [ADR"));
   assert.equal(
-    row(new Map()),
+    row,
     "| [ADR-20270101 / sample](ADR-20270101-sample.md) | 예약 작업의 일정은 작업 줄의 칸으로 둔다 | 예약 작업의 일정은 따로 테이블을 두지 않고 작업 줄의 칸으로 둔다. | Accepted |",
-  );
-  assert.match(
-    row(new Map([[file.target, ""]])) ?? "",
-    / \| - \| Accepted \|$/,
   );
   assert.equal(conclusionOf(SAMPLE).length, 2);
 });
 
-test("머지 충돌 표시가 남은 목록과 옛 모양 목록을 스크립트가 푼다", () => {
-  const list = renderList("docs/adr", [], new Map());
+test("머지 충돌 표시가 남은 목록을 스크립트가 푼다", () => {
+  const list = renderList("docs/adr", []);
   const conflicted = `머리\n\n${list.replace(
     "아직 없다.",
     "<<<<<<< HEAD\n| 가 |\n=======\n| 나 |\n>>>>>>> origin/main",
   )}\n`;
   assert.equal(replaceList(conflicted, list), `머리\n\n${list}\n`);
   assert.throws(() => replaceList("표시 줄이 없다", list), /줄이 있어야 한다/);
-
-  const entries = parseOldForm(
-    '{\n<<<<<<< HEAD\n  "ADR-001-a.md": "",\n=======\n  "ADR-002-b.md": "설명 \\"둘\\""\n>>>>>>> origin/main\n}\n',
-  );
-  assert.deepEqual(
-    [...entries],
-    [
-      ["ADR-001-a.md", ""],
-      ["ADR-002-b.md", '설명 "둘"'],
-    ],
-  );
 });
 
 test("숫자 ADR 이 날짜 ADR 보다 앞이고 같은 날은 슬러그 순서다", () => {
