@@ -36,7 +36,7 @@ public class MemoryVectorCache {
         for (RelevanceCandidate candidate : candidates) {
             if (candidate.plainBody() != null && !candidate.keywordOnly()) {
                 String text = EmbeddingText.of(candidate.title(), candidate.plainBody(), properties.maxTextChars());
-                texts.embeddingFingerprint(candidate.scope(), candidate.ownerId(), properties.model(), text)
+                texts.embeddingFingerprint(candidate.ownerId(), properties.model(), text)
                     .ifPresent(fingerprint -> fingerprints.put(candidate.memoryId(), fingerprint));
             }
         }

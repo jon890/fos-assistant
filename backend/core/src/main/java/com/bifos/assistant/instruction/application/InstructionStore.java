@@ -73,7 +73,7 @@ class InstructionStore {
 
 
     private Memory insert(String documentKey, String title, String content) {
-        return memories.saveAndFlush(Memory.accepted(MemoryScope.SERVICE, null, null, title, content,
+        return memories.saveAndFlush(Memory.accepted(MemoryScope.SERVICE, null, title, content,
             new MemoryPlacement(MemoryCollection.INSTRUCTIONS, MemoryRetrieval.SEARCH), null, now()).asDocument(documentKey));
     }
 

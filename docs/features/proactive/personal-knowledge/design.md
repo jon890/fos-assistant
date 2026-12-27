@@ -11,7 +11,7 @@
 | REQ2 | (PR1) 새 MCP 도구 `knowledge_write` 가 `memory_remember` 의 바로 저장 판정을 그대로 써서 문서를 바로 만들거나 고치고 `memory_capture` 기록을 남긴다. 기록은 지금 기억 카드로 답 아래 보이고 되돌린다. 아래 "모델이 지식 문서를 쓰는 길" |
 | REQ3 | (PR1) 바로 저장 조건이 아니면 `knowledge_write` 가 제안 줄을 만든다. 고치기는 옛 문서를 대신할 새 문서 제안이고, 받아들이면 `superseded_by_memory_id` 와 문서 key 를 새 문서로 옮긴다. `memory_remember` 는 `knowledge` collection 을 거절한다. 아래 "고치기 제안과 대체" |
 | REQ4 | 어느 에이전트든 요청한 사람의 모든 영역을 받으므로 `knowledge` 도 받는다([ADR-053](../../../../backend/docs/adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md)). 조립, 예산, 빠진 항목 표시, `memory_search`, `memory_read` 는 `MemoryService.accessOf` 를 읽는다 |
-| REQ5 | (PR1) 문서 서비스가 `knowledge` collection 의 `GROUP` 범위 문서를 `VALIDATION_FAILED` 로 거절한다. 모델 도구는 범위를 받지 않고 늘 `USER` 다 |
+| REQ5 | (PR1) 지식 문서는 늘 `USER` 범위다. 모델 도구는 범위를 받지 않는다. 그룹 범위는 2026-12-27 에 없앴다 |
 | REQ6 | (PR1) 보관은 `retrieval = ARCHIVE` 다. 새 도구 `knowledge_archive` 가 바로 저장 조건이면 바로 보관하고 아니면 보관 제안을 만든다. `/memory` 에 보관한 지식 문서 목록과 보관, 되살리기 단추를 둔다. 아래 "보관" |
 | REQ7 | (PR1) 배포 마이그레이션이 그때 있는 사용자마다 처음 채우기 줄을 넣고, 백그라운드 작업이 사용자마다 한 번 살펴보기 계기 `KNOWLEDGE_SEED` 로 기본 비서를 돌린다. 아래 "처음 채우기" |
 | REQ8 | (PR2) `ProactiveCheckInput` 과 `BriefingInput` 이 같은 조립기 `KnowledgeDigest` 의 "개인 지식" 절을 넣는다. 받아들였고 보관하지 않았고 대체되지 않은 그 사용자의 지식 문서의 번호, key, 제목이다 |
@@ -198,7 +198,7 @@
 | REQ2 | `knowledge_write` MCP 도구 테스트. 바깥 글을 읽지 않은 사람 turn 에서 바로 만들고 기록이 생긴다. 조건 1\~7 의 각 어긋남이 제안이 되는지는 `memory_remember` 의 판정 테스트를 판정기 테스트로 옮겨 두 도구에 함께 건다. 되돌린 문서가 다음 조립에 없다 |
 | REQ3 | 도구 테스트로 고치기 제안 전후의 조립 결과(받아들이기 전 옛 문서만, 뒤 새 문서만)와 key 옮기기, 링크 풀이, 새 문서 되돌리기 뒤 key 복귀. MCP 도구 목록에서 `knowledge` 밖 문서를 쓰는 도구가 없고 `memory_remember` 가 `knowledge` 를 거절하는 테스트 |
 | REQ4 | `ContextAssembler` 통합 테스트로 어느 에이전트의 입력에든 그 사용자의 지식 문서가 있고 같은 에이전트의 다른 사용자 문서는 없다. 예산을 넘긴 지식 문서가 빠진 항목으로 세어진다. |
-| REQ5 | 문서 서비스 테스트로 `GROUP` 지식 문서 거절. 같은 그룹 다른 사용자의 조립과 문서 목록에 없다 |
+| REQ5 | 같은 그룹 다른 사용자의 조립과 문서 목록에 없다 |
 | REQ6 | 도구 테스트로 바로 보관과 보관 제안, 문서 API 테스트로 보관과 되살리기의 버전 대조. 보관한 문서가 조립과 `memory_read` 에서 빠지고 되살리면 돌아온다 |
 | REQ7 | 마이그레이션 테스트로 평가 전용 사용자를 뺀 줄이 생기는지. `KnowledgeSeedRunner` 통합 테스트(fake Hermes)로 제안 5개 상한, 제안이 있을 때만 알림 줄 하나, 다시 돌려도 `DONE` 줄은 돌지 않음, 줄 없는 사용자는 돌지 않음 |
 | REQ8 | 네 계기의 입력 조립 단위 테스트로 같은 지식 절이 들어가고 보관과 제안 문서가 없다 |
