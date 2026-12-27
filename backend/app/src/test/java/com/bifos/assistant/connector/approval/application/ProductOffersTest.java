@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import static org.mockito.Mockito.times;
 import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
@@ -981,7 +982,7 @@ class ProductOffersTest extends ProductOfferTestBase {
         tx().executeWithoutResult(status -> {
             var browser = UserBrowser.create(user.id(), "eval-spend-" + user.id(), now);
             browser.beginStart(now);
-            browser.markRunning("eval-spend-container", now);
+            browser.markRunning(new BrowserRef("eval-spend-container"), now);
             browsers.saveAndFlush(browser);
         });
         long origin = owners.resolve(profile, session, session).treeRootId();

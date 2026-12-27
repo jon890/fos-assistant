@@ -26,12 +26,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** 화면 동작마다 Docker 프록시에 컨테이너를 묻는 횟수와 그 자리를 고정한다. 저장한 로그인 넣기는 {@code LoginFillRequestCountTest} 가 본다. */
 @BackendIntegrationTest
 @Timeout(20)
+@ExtendWith(OutputCaptureExtension.class)
 class BrowserScreenRequestCountTest {
 
     private static final long USER = 101L;
@@ -118,6 +122,24 @@ class BrowserScreenRequestCountTest {
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
 
         assertThat(servers.events()).containsExactly("inspect c1", "c1 ready", "inspect c1", "c1 screen.stream");
+    }
+
+
+    @Test
+    @DisplayName("원격 화면을 여는 사이 같은 브라우저의 주소만 바뀌면 거절하지 않고 새 주소로 잇고, 잇지 못한 까닭은 종류만 경고에 남긴다")
+    void opensScreenAtMovedAddress(CapturedOutput output) {
+        BrowserEndpoint endpoint = host.revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN).endpoint();
+        assertThat(servers.called("ready")).isEqualTo("127.0.0.1:" + servers.servicePort());
+        servers.container("c1").host = "localhost";
+
+        // 대역 서비스는 웹소켓을 받지 않아 열기는 실패로 끝난다. 어느 주소로 이으려 했는지 본다
+        assertThatThrownBy(() -> host.browsers.openScreen(USER, UUID.randomUUID(), endpoint, new RecordingScreenSink()))
+            .isInstanceOf(ApiException.class).hasMessage("browser screen could not open");
+
+        assertThat(servers.events()).containsExactly("inspect c1", "c1 ready", "inspect c1", "c1 screen.stream");
+        assertThat(servers.called("screen.stream")).isEqualTo("localhost:" + servers.servicePort());
+        assertThat(output.getAll().lines().filter(line -> line.contains("browser screen could not open"))).singleElement().asString()
+            .contains("browser screen unreachable kind=WebSocketHandshakeException").doesNotContain("localhost", "127.0.0.1", String.valueOf(servers.servicePort()));
     }
 
 

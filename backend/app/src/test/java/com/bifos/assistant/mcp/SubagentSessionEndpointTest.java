@@ -101,10 +101,8 @@ class SubagentSessionEndpointTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE_A, PROFILE_B));
         memoryRepository.deleteAll();
         tokenRepository.deleteAll();
-        jdbc.update("DELETE FROM conversation WHERE user_id IN (SELECT id FROM app_user WHERE email LIKE 'subagent-%@example.com')");
         users.deleteAll();
         dad = users.save(AppUser.of("subagent-dad@example.com", "아빠", 1L, UserRole.ADMIN));
         kid = users.save(AppUser.of("subagent-kid@example.com", "아이", 1L, UserRole.MEMBER));

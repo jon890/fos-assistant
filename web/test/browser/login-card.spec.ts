@@ -134,7 +134,7 @@ test("카드의 아이디·비밀번호 뒤 인증번호를 넣으면 저장 안
     },
     { code: "123456", site: "naver.com" },
   ]);
-  expect(closes).toEqual([{ outcome: "DONE" }]);
+  expect(closes).toEqual([{ outcome: "DONE_AUTO" }]);
 });
 
 test("카드는 서비스 색 머리 띠와 큰 칸으로 그리고, 접힌 카드는 카드 전체가 서비스 색 단추다 @both", async ({
@@ -298,7 +298,7 @@ test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 �
         json: { code: "BROWSER_LOGIN_NOT_DONE", message: "" },
       });
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page
@@ -320,7 +320,7 @@ test("마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 �
   await expect(card).not.toContainText("아직 로그인이 안 됐어요");
   await page.clock.runFor(2_000);
   await expect(page.getByTestId("login-card")).toHaveCount(0);
-  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE" }]);
+  expect(closes).toEqual([{ outcome: "DONE" }, { outcome: "DONE_AUTO" }]);
 });
 
 test("비밀번호가 틀리거나 사이트 화면에 값을 넣지 못하면 까닭을 보이고 아이디만 남긴 채 카드를 접지 않는다 @both", async ({
@@ -530,7 +530,9 @@ for (const how of ["직접", "저절로"] as const)
     ];
     await expect(page.getByTestId("login-card")).toHaveCount(0);
     await expect(lines).toHaveText(expired);
-    expect(closes).toEqual([{ outcome: "DONE" }]);
+    expect(closes).toEqual([
+      { outcome: how === "저절로" ? "DONE_AUTO" : "DONE" },
+    ]);
     await page.reload();
     await expect(lines).toHaveText(expired);
     await expect(page.getByTestId("login-card")).toHaveCount(0);
@@ -589,7 +591,7 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
   });
   const { conversationId, executionId } = await created.json();
   let open = true;
-  let attempts = 0;
+  const closes: { outcome: string }[] = [];
   await page.route(
     `**/api/chat/conversations/${conversationId}/handoffs`,
     (route) =>
@@ -603,14 +605,14 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
     }),
   );
   await page.route(`**/handoffs/${ID}/close`, (route) => {
-    attempts++;
-    if (attempts === 1)
+    closes.push(route.request().postDataJSON());
+    if (closes.length === 1)
       return route.fulfill({
         status: 502,
         json: { code: "INTERNAL_ERROR", message: "" },
       });
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   await page.goto(`/chat/${conversationId}`);
   const card = page
@@ -629,7 +631,8 @@ test("끝난 뒤 저절로 닫기가 실패하면 「다 했어요」 로 다시
   await card.getByRole("button", { name: "다 했어요" }).click();
 
   await expect(page.getByTestId("login-card")).toHaveCount(0);
-  expect(attempts).toBe(2);
+  // 끝난 카드에서 사람이 다시 누른 마침은 저절로 보낸 마침과 다른 값이다
+  expect(closes).toEqual([{ outcome: "DONE_AUTO" }, { outcome: "DONE" }]);
 });
 
 test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는 단추를 바꿔 보인다 @both", async ({
@@ -713,7 +716,9 @@ test("카드는 서버가 준 단계마다 이름과 색, 안내, 할 수 있는
         await expect(screen).toHaveCount(1);
         await expect(screen).toHaveClass(/h-1[2-9]|h-\[/);
         await card.getByRole("button", { name: "로그인을 마쳤어요" }).click();
-        await expect.poll(() => closes.length).toBe(1);
+        // 서버가 닫고 이어 가기를 마칠 때까지 기다린다. 도는 요청을 남기고 끝나면 그 요청이 테스트를 실패시킨다
+        await expect(page.getByTestId("login-card")).toHaveCount(0);
+        expect(closes).toHaveLength(1);
       },
     },
   ];

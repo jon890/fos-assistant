@@ -11,8 +11,8 @@ import com.bifos.assistant.connector.action.domain.ServiceConnectArgs;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 
 /**
- * 연결 카드를 마친 뒤의 글이다. 연결한 뒤 할 일이 있는지는 서버가 정하지 않고, 사용자가 쓴 글을 비서에게 다시 주어 비서가 정하게 한다
- * (docs/features/connectors/chat-service-connection/spec.md 의 REQ2).
+ * 연결 카드나 로그인 카드를 마친 뒤의 글이다. 그 뒤 할 일이 있는지는 서버가 정하지 않고, 사용자가 쓴 글을 비서에게 다시 주어 비서가 정하게 한다
+ * (docs/features/connectors/chat-service-connection/spec.md 의 REQ2, docs/features/browser/in-chat-login/spec.md 의 REQ48).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ConnectedTexts {
@@ -33,12 +33,41 @@ public final class ConnectedTexts {
      */
     public static String resume(ConnectorAction action, String site, Supplier<List<String>> requests) {
         String done = action.handoff().need().doneFor(site, action.handedOutsidePayment());
-        if (action.handoff().need() != HandoffNeed.CONNECTION && ServiceConnectArgs.of(action).isEmpty()) {
+        if (!listsRequests(action)) {
             return done;
         }
         List<String> said = requests.get();
-        String listed = IntStream.range(0, said.size()).mapToObj(index -> (index + 1) + ". " + said.get(index)).collect(Collectors.joining("\n"));
-        return done + "\n\n" + READ_AGAIN + (said.isEmpty() ? "" : "\n\n[사용자가 쓴 글, 보낸 순서]\n" + listed);
+        return done + "\n\n" + READ_AGAIN + (said.isEmpty() ? "" : "\n\n[사용자가 쓴 글, 보낸 순서]\n" + numbered(said));
+    }
+
+
+    /** 연결을 부탁한 카드라 {@link #resume} 의 글이 이미 사용자의 글을 담는가. */
+    public static boolean listsRequests(ConnectorAction action) {
+        return action.handoff().need() == HandoffNeed.CONNECTION || ServiceConnectArgs.of(action).isPresent();
+    }
+
+
+    /**
+     * 로그인 카드가 뜬 뒤 사용자가 글을 더 썼을 때 마침 글 뒤에 붙인다. 이어 갈지는 비서가 정한다.
+     *
+     * @param rules 지시문 {@code login-continue} 의 {@code rules}
+     * @param requests 멈춘 일을 부탁한 글부터 지금까지 사용자가 쓴 글이다. 보낸 순서다
+     * @param handled 사용자가 마지막 글을 쓴 뒤 그 카드를 다시 다뤘다
+     */
+    public static String decide(String rules, List<String> requests, boolean handled) {
+        return "\n\n" + rules + (handled ? "\n\n[카드 조작]\n사용자가 마지막 글을 쓴 뒤 이 로그인 카드를 다시 다뤘다." : "")
+            + (requests.isEmpty() ? "" : "\n\n[사용자가 쓴 글]\n" + numbered(requests));
+    }
+
+
+    /** 다음 차례에 답할 글이 있을 때 붙인다. {@code guide} 는 지시문 {@code login-continue} 의 {@code waiting} 이다. */
+    public static String waiting(String guide, List<String> texts) {
+        return "\n\n" + guide + "\n\n[아직 답하지 않은 글]\n" + numbered(texts);
+    }
+
+
+    private static String numbered(List<String> said) {
+        return IntStream.range(0, said.size()).mapToObj(index -> (index + 1) + ". " + said.get(index)).collect(Collectors.joining("\n"));
     }
 
 

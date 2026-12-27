@@ -98,7 +98,7 @@ public class BrowserTurnSeats {
     /** 너무 오래 기다린 열쇠를 줄에서 빼고 포기한 것으로 적는다. 그 일의 뒤 청하기는 {@code GAVE_UP} 이다(스펙 REQ10, DECISION13). */
     public void giveUp(Long userId, String key) {
         turns.change(userId, line -> {
-            line.giveUp(key);
+            line.giveUp(key, turns.now());
             return null;
         });
     }

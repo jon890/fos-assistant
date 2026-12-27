@@ -31,7 +31,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -98,13 +97,6 @@ class RunTraceEndpointTest {
 
     @BeforeEach
     void setUp() {
-        for (String profile : List.of(PROFILE, OTHER_PROFILE)) {
-            jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", profile);
-            McpCallSigner.clearRuns(jdbc, List.of(profile));
-            jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", profile);
-            jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", profile);
-        }
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "trace-owner@example.com");
         owner = users.save(AppUser.of("trace-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of(
             "bifos-" + UUID.randomUUID(),
