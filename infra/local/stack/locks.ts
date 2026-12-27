@@ -159,7 +159,7 @@ function waitNotice(name: string, seats: string[]): () => void {
   };
 }
 
-const LOCK_POLL_MS = 2_000;
+const LOCK_POLL_MS = 500;
 
 /** 잠금을 잡고, 푸는 함수를 돌려준다. */
 export function acquireLock(name: string, lock: string): () => void {
