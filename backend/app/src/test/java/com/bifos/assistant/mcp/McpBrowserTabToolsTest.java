@@ -3366,8 +3366,8 @@ class McpBrowserTabToolsTest {
         });
 
         assertThat(text(call("browser_page_act", buy()))).as("값이 그대로일 때만 다시 보내고 사용자에게 넘기지 않게 한다")
-            .contains("page_changed", "browser_page_read", "금액이 그대로일 때 같은 단추", "이 단추를 사용자에게 넘기지 않는다").doesNotContain("purchase_candidates");
-        assertThat(text(call("browser_page_act", buy()))).contains("page_changed").doesNotContain("purchase_candidates");
+            .contains("page_changed", "browser_page_read", "금액이 그대로일 때 같은 단추", "후보 카드가 없으면 purchase_candidates", "이 단추를 사용자에게 넘기지 않는다").doesNotContain("purchase_approval_required");
+        assertThat(text(call("browser_page_act", buy()))).contains("page_changed").doesNotContain("purchase_approval_required");
         for (String when : List.of("세 번째", "그 뒤")) {
             assertThat(text(call("browser_page_act", buy()))).as(when).contains("purchase_approval_required", "화면이 계속 바뀌어", "purchase_candidates",
                 "조회나 비교만 부탁받았으면 카드를 띄우지 않고").doesNotContain("handoff_required");
