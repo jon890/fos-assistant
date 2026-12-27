@@ -27,6 +27,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
@@ -118,7 +119,7 @@ class McpAccountToolsTest {
     private McpToolRegistry registry(BankAccounts store) {
         AccountTurns turns = new AccountTurns(new TurnQuestions(executions, messages, null, null, null));
         return new McpToolRegistry(List.of(new McpAccountListTool(store), new McpAccountSaveTool(store, cards, turns), new McpAccountCardTool(store, cards, turns)),
-            new StaticListableBeanFactory());
+            new StaticListableBeanFactory(), InstructionTestSupport.sets());
     }
 
 
