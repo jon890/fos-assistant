@@ -1018,7 +1018,7 @@ class McpBrowserPageReadTest {
             .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
 
         var canceled = tools.open(caller, url);
-        assertThat(text(canceled)).contains("navigation_canceled", "이동이 취소됐다", "browser_page_read").doesNotContain("page_unreachable", "unavailable");
+        assertThat(text(canceled)).contains("navigation_canceled", "이동이 취소됐다", "전달되지 않았을 수 있다", "browser_page_read").doesNotContain("page_unreachable", "unavailable");
         assertThat(canceled).as("지금 화면을 읽을 수 있어 실패로 답하지 않는다").containsEntry("isError", false);
         assertThat(sites.site(31L, "call_1")).as("열지 못한 주소를 읽은 사이트로 남기지 않는다").isEmpty();
         assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");

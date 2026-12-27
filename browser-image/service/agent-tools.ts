@@ -410,7 +410,7 @@ export const texts: Readonly<Record<string, string>> = {
   "page_unreachable.next":
     "잠시 기다렸다가 browser_page_open 으로 같은 주소를 다시 열고 새 화면을 읽는다",
   "navigation_canceled.message":
-    "그 주소로 옮기는 중에 이동이 취소됐다. 주소에 접속하지 못한 것이 아니다. 앞 화면이 낸 요청으로 다른 화면이 열렸거나, 화면 대신 파일을 받는 주소일 수 있다.",
+    "그 주소로 옮기는 중에 이동이 취소됐다. 주소에 접속하지 못한 것이 아니다. 앞 화면이 낸 양식과 겹쳤거나, 화면 대신 파일을 받는 주소일 수 있다. 앞에서 낸 양식은 전달되지 않았을 수 있다.",
   "navigation_canceled.next":
     "browser_page_read 로 지금 화면을 먼저 읽는다. 앞에서 낸 요청이 됐는지 확인한 뒤, 그 주소가 아직 필요하면 한 번만 다시 연다. 파일을 받는 주소였으면 다시 열지 않는다",
   "page_waiting.message":
