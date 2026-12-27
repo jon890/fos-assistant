@@ -119,9 +119,6 @@
   "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/SingleDelegations.java": [
     "ADR-20261121-delegate-wait"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java": [
-    "ADR-20261203-personal-knowledge"
-  ],
   "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java": [
     "ADR-057",
     "ADR-20261203-personal-knowledge"

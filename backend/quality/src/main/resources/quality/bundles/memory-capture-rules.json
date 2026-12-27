@@ -18,7 +18,8 @@
         "instructions/work-wrapup.md",
         "instructions/changes/work-wrapup/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/memory/application/McpMemoryRemember.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeArchiveTool.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeWriteTool.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/domain/MemorySaveStatus.java",
         "backend/core/src/main/resources/mcp/tools/memory_remember.md",
         "backend/core/src/main/resources/mcp/tools/knowledge_write.md"

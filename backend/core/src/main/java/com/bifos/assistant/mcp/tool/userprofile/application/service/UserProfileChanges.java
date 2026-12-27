@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.tool.userprofile.application;
+package com.bifos.assistant.mcp.tool.userprofile.application.service;
 
 import com.bifos.assistant.memory.userprofile.domain.UserProfile;
 import com.bifos.assistant.memory.userprofile.domain.UserProfile.Anniversary;
