@@ -26,7 +26,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog.Provider;
 import com.bifos.assistant.hermes.application.dto.ReasoningCapability;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.shared.error.ApiException;

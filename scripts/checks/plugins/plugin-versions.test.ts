@@ -90,15 +90,12 @@ const RECORDED = {
   [`${MAIL}/src/server.ts`]: "export {};\n",
   [`${MAIL}/README.md`]: "# 메일\n",
   [`${MAIL}/tests/mail.test.ts`]: "export {};\n",
-  [`${CAREER}/plugin/.claude-plugin/plugin.json`]: manifest(
-    "fos-career",
-    "0.14.1",
-  ),
-  [`${CAREER}/plugin/CHANGELOG.md`]:
+  [`${CAREER}/.claude-plugin/plugin.json`]: manifest("fos-career", "0.14.1"),
+  [`${CAREER}/CHANGELOG.md`]:
     "# 바뀐 점\n\n## 0.14.1 - 2026-12-01\n\n- 버전 기록을 시작했어요\n",
-  [`${CAREER}/scripts/plugin-local/main.ts`]: "export {};\n",
-  [`${CAREER}/config/sources.json`]: "{}\n",
-  [`${CAREER}/public/question-bank/cs/questions.json`]: "[]\n",
+  [`${CAREER}/runner/plugin-local/main.ts`]: "export {};\n",
+  [`${CAREER}/runner/config/sources.json`]: "{}\n",
+  [`${CAREER}/runner/public/question-bank/cs/questions.json`]: "[]\n",
   [`${CAREER}/README.md`]: "# 커리어\n",
 };
 
@@ -202,11 +199,11 @@ test("설치되는 파일을 바꾸지 않고 조각만 더하면 실패한다",
 });
 
 for (const path of [
-  `${CAREER}/scripts/plugin-local/main.ts`,
-  `${CAREER}/config/sources.json`,
-  `${CAREER}/public/question-bank/cs/questions.json`,
+  `${CAREER}/runner/plugin-local/main.ts`,
+  `${CAREER}/runner/config/sources.json`,
+  `${CAREER}/runner/public/question-bank/cs/questions.json`,
 ]) {
-  test(`커리어의 plugin 밖 묶음 입력 ${path} 만 바꿔도 career 폴더의 조각을 요구한다`, () => {
+  test(`커리어 실행기의 묶음 입력 ${path} 만 바꿔도 career 폴더의 조각을 요구한다`, () => {
     const repo = recorded();
     repo.write(path, "changed\n");
     repo.commit();

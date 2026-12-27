@@ -9,7 +9,7 @@ import com.bifos.assistant.mcp.purchase.application.PurchaseReachNotices;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
@@ -66,7 +66,7 @@ public class McpDelegateTools implements VariableTools {
 
 
     /** 하나를 맡긴다. 일을 만드는 실행이면 하위 작업 하나인 일이고, 아니면 실행 하나다. */
-    @McpTool(name = McpToolName.AGENT_DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
+    @McpToolMethod(name = McpToolName.AGENT_DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
     public McpToolResult delegate(McpCaller caller, AgentDelegateArguments arguments) {
         SentTextHandover sent = arguments.handsUserMessage() ? handOver(caller, arguments.agentCode()) : null;
         if (sent != null && !sent.accepted()) {
@@ -83,7 +83,7 @@ public class McpDelegateTools implements VariableTools {
 
 
     /** 일 하나를 하위 작업으로 나눠 맡기거나, {@code work_id} 의 일에 더하거나 고친다. 일을 만드는 실행만 받는다. */
-    @McpTool(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
+    @McpToolMethod(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
     public McpToolResult delegateSteps(McpCaller caller, AgentDelegateStepsArguments arguments) {
         if (arguments.plan()) {
             if (!properties.current().planPreview()) {

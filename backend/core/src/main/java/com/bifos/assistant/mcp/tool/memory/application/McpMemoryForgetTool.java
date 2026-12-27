@@ -3,13 +3,10 @@ package com.bifos.assistant.mcp.tool.memory.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
-
 import com.bifos.assistant.chat.turn.application.TurnQuestions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
-import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryForgetArguments;
 import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.memory.application.MemoryForgetting;
@@ -23,6 +20,9 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.bifos.assistant.mcp.registry.application.port.McpTool;
+import java.util.Set;
+import org.springframework.stereotype.Component;
 
 /**
  * 사용자가 대화에서 기억을 지우라고 하면 승인 카드 없이 지우는 MCP 도구다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4, REQ6). 지운 줄은
@@ -32,9 +32,9 @@ import lombok.extern.slf4j.Slf4j;
  * 없다. 하지 못했으면 {@code isError} 와 까닭이고, 예외가 나도 turn 을 막지 않는다.
  */
 @Slf4j
-@McpToolBean
+@Component
 @RequiredArgsConstructor
-public class McpMemoryForgetTool {
+public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
     /** 남길 본문의 길이 상한이다. {@code memory_remember} 의 본문 상한과 같다. */
     public static final int REMAINING_CONTENT_MAX = McpMemoryRemember.MEMORY_CONTENT_MAX;
     static final String NOT_ASKED = "사용자가 이번 메시지에서 직접 기억을 지우라고 한 요청에서만 지운다. 지우지 않았다.";
@@ -46,10 +46,39 @@ public class McpMemoryForgetTool {
     private final TurnQuestions turnQuestions;
 
 
+    @Override
+    public McpToolName name() {
+        return McpToolName.MEMORY_FORGET;
+    }
+
+
+    @Override
+    public int order() {
+        return 420;
+    }
+
+
+    @Override
+    public String lead() {
+        return "Forget (delete) a memory the user explicitly asked to remove.";
+    }
+
+
+    @Override
+    public Set<McpToolRule> rules() {
+        return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK);
+    }
+
+
+    @Override
+    public Class<MemoryForgetArguments> arguments() {
+        return MemoryForgetArguments.class;
+    }
+
+
     /** 요청자의 기억 하나를 지운다. 남길 본문이 없으면 통째로, 있으면 그 본문만 남기고 지운다. */
-    @McpTool(name = McpToolName.MEMORY_FORGET, order = 420, lead = "Forget (delete) a memory the user explicitly asked to remove.",
-        rules = {McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK})
-    public McpToolResult forget(McpCaller caller, MemoryForgetArguments arguments) {
+    @Override
+    public McpToolResult call(McpCaller caller, MemoryForgetArguments arguments) {
         try {
             AgentExecution origin = caller.originExecution();
             if (!asked(caller, origin)) {

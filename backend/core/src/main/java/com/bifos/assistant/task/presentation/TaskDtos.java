@@ -1,5 +1,8 @@
 package com.bifos.assistant.task.presentation;
 
+import com.bifos.assistant.connector.action.application.dto.RunWrite;
+import com.bifos.assistant.connector.action.domain.type.RunWriteUndo;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -346,6 +349,29 @@ public final class TaskDtos {
                 detail.conversationId(),
                 run.startedAt(),
                 run.finishedAt());
+        }
+    }
+
+    /** 발화 하나가 바깥 서비스에 한 일이다. 부른 순이다. */
+    public record TaskRunWriteList(List<TaskRunWriteView> writes) {
+
+        public static TaskRunWriteList from(List<RunWrite> writes) {
+            return new TaskRunWriteList(writes.stream().map(TaskRunWriteView::from).toList());
+        }
+    }
+
+    /**
+     * 바깥 서비스에 한 일 하나다.
+     *
+     * @param service 플러그인 이름
+     * @param title 무엇을 했는지. 도구 이름이 아니라 사람이 읽는 제목이다
+     * @param items 대상 이름. 대화를 지워 원문이 없으면 비어 있다
+     */
+    public record TaskRunWriteView(
+        String service, String title, List<String> items, WorkLogResult result, RunWriteUndo undo, Instant occurredAt) {
+
+        static TaskRunWriteView from(RunWrite write) {
+            return new TaskRunWriteView(write.service(), write.title(), write.items(), write.result(), write.undo(), write.occurredAt());
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.quality.application.dto.CheckObservation;
 import com.bifos.assistant.quality.application.dto.ChildObservation;
 import com.bifos.assistant.quality.application.dto.DeployCheckItems;
@@ -22,15 +23,15 @@ public class DeployCheckJudge {
 
     static final String WEB_SEARCH = "web_search";
 
-    static final String FILE_SPACE_PUT = "file_space_put";
+    static final String FILE_SPACE_PUT = McpToolName.FILE_SPACE_PUT.wire();
 
-    static final String ATTACHMENT_INSPECT = "attachment_inspect";
+    static final String ATTACHMENT_INSPECT = McpToolName.ATTACHMENT_INSPECT.wire();
 
-    static final String TASK_LIST = "task_list";
+    static final String TASK_LIST = McpToolName.TASK_LIST.wire();
 
     static final String IMAGE_KIND = "IMAGE";
 
-    static final String IMAGE_GENERATE = "image_generate";
+    static final String IMAGE_GENERATE = McpToolName.IMAGE_GENERATE.wire();
 
     /** 그림 도구가 서비스 한도로 실패했다는 도구 상태다. */
     static final String QUOTA_EXHAUSTED = "QUOTA_EXHAUSTED";

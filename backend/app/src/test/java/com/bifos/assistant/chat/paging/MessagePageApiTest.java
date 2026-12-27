@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.paging;
 
+import com.bifos.assistant.chat.turn.application.port.ScheduledRunIds;
 import com.bifos.assistant.testsupport.ChatResponseContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +30,7 @@ import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.dto.MentionMarks;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
+import com.bifos.assistant.chat.turn.presentation.ChatDtos.MessageView;
 import com.bifos.assistant.chat.turn.presentation.ChatEventStreams;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
 import com.bifos.assistant.notification.application.NotificationService;
@@ -45,6 +47,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -180,10 +183,13 @@ class MessagePageApiTest {
         ResultDeliveryRecorder deliveries = mock(ResultDeliveryRecorder.class);
         AutoTurnNoticeStatuses noticeStatuses = mock(AutoTurnNoticeStatuses.class);
         MessagePages pages = mock(MessagePages.class);
+        ScheduledRunIds scheduledRuns = mock(ScheduledRunIds.class);
+        UUID taskRunId = UUID.randomUUID();
+        when(scheduledRuns.byExecution(dad.id(), List.of(7L))).thenReturn(Map.of(7L, taskRunId));
         when(service.mentionMarks(any(), any(), any())).thenReturn(MentionMarks.NONE);
         MessageHistoryViews narrowed = new MessageHistoryViews(
             service, mock(UserDisplayNameService.class), mock(SourceReadSummaries.class), noticeStatuses, mock(GeneratedImageService.class),
-            mock(ArtifactPutFiles.class), mock(NotificationService.class), deliveries, pages);
+            mock(ArtifactPutFiles.class), mock(NotificationService.class), deliveries, pages, scheduledRuns);
         ChatMessage question = withId(ChatMessage.fromUser(4L, dad.id(), "질문", Instant.EPOCH).replyTo(new ReplyRef(1L, null, null)), 20L);
         ChatMessage answer = withId(ChatMessage.fromAssistant(4L, "답", 7L, Instant.EPOCH), 21L);
         ChatMessage notice = withId(ChatMessage.fromSystem(4L, "알림", Instant.EPOCH), 22L);
@@ -191,7 +197,8 @@ class MessagePageApiTest {
         when(pages.byIds(4L, List.of(1L))).thenReturn(List.of(original));
         List<ChatMessage> page = List.of(question, answer, notice);
 
-        assertThat(narrowed.of(dad, 4L, page)).hasSize(3);
+        assertThat(narrowed.of(dad, 4L, page)).extracting(MessageView::taskRunId).as("예약 작업의 답에만 발화 번호를 싣는다")
+            .containsExactly(null, taskRunId, null);
 
         verify(service).attachmentsByMessage(dad, 4L, List.of(20L, 21L, 22L, 1L));
         verify(service).artifactsByMessage(List.of(question, answer, notice, original));

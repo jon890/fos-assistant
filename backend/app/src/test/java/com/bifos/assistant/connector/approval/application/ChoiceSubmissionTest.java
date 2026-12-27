@@ -18,6 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
@@ -513,7 +514,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var root = actions.findPaymentRoots(user.id(), conversationId()).getFirst();
         codec.seal(root, sent, now);
         actions.saveAndFlush(root);
-        flows.report(user.id(), conversationId(), caller.id(), sent.lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, false));
+        flows.report(user.id(), conversationId(), caller.id(), sent.lookup().lookupId(), PaymentReports.read(false, List.of(), true, false));
         assertThat(flow().phase().ended()).as("결과가 나왔다").isTrue();
         assertThat(gate.paymentAuthentication(actor, auth)).as("결과가 나온 뒤의 인증은 일반 넘기기다").isFalse();
         assertThat(submissions.handVerification(caller, "OLD")).isFalse();
@@ -1118,7 +1119,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).as("내역 확인 중").contains("이미 사람에게 넘겼다")
             .doesNotContain("사람이 고를 카드");
 
-        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(candidates.receive(caller, ((ObjectNode)cupListing()).put("differentOrder", true))).as("결과 모름").contains("이미 사람에게 넘겼다")
             .doesNotContain("사람이 고를 카드");
@@ -1154,7 +1155,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(pay()).as("내역 확인 중").isFalse();
 
-        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(pay()).as("결과 모름").isFalse();
         assertThat(clicks).hasValue(0);
@@ -1319,7 +1320,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     /** 결제를 보낸 뒤의 내역 확인에서 그 주문을 찾는다. */
     private void foundOrder(PaymentHandoffs.Line line) {
         judgeRuns.answer(FOUND_FIRST);
-        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), true, List.of(line), true, true);
+        paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, List.of(line), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
     }
 
@@ -1499,7 +1500,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             jdbc.update("update delegated_subtask set purchase_question_id = null, purchase_scope = null where id = ?", subtaskId);
         }
 
-        paymentHandoffs.report(user.id(), caller.id(), lookup, true, List.of(), true, true);
+        paymentHandoffs.report(user.id(), caller.id(), lookup, PaymentReports.handed(true, List.of(), true, true));
 
         assertThat(flow().phase()).as("보고를 받아 닫았다").isEqualTo(PaymentPhase.UNKNOWN);
     }
@@ -1683,6 +1684,21 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
+    @Test
+    @DisplayName("결제 전 확인에서 비었다고 본 근거 없이 줄이 없다고만 보고하면 주문이 없다고 보지 않고 앞선 승인을 거둬 내역 확인을 안내한다")
+    void checkNeedsGroundForEmptyOrders() {
+        approvedOnTab();
+        plainReturned(HandoffNeed.LOGIN);
+        assertThat(pay()).isFalse();
+
+        assertThat(paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(checkId()), new PaymentHandoffs.Report(false, List.of(), true, false, List.of())))
+            .contains("확인하지 못해 앞선 승인을 거뒀다", "주문 내역을 직접 확인").doesNotContain("이 주문이 없다");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
     /** 앞선 거절이 준 번호다. */
     private String checkId() {
         int start = refusal.indexOf("lookupId=") + "lookupId=".length();
@@ -1698,7 +1714,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private String report(String lookup, boolean ordersReadable, List<PaymentHandoffs.Line> lines) {
-        return paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(lookup), false, lines, ordersReadable, false);
+        return paymentHandoffs.report(user.id(), caller.id(), UUID.fromString(lookup), PaymentReports.handed(false, lines, ordersReadable, false));
     }
 
 
@@ -2288,7 +2304,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null, PaymentOrderReport.Source.ORDERS, "CONFIRMED",
             "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(line), true, true));
         empty(lookup);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DONE);
         assertThat(reached("example.com")).isEqualTo("PAID");
@@ -2305,7 +2321,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
-        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(line), false, true));
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(false, List.of(line), false, true));
         assertThat(reply).contains("결제는 완료됐고 주문 상세만 확인하지 못했다", "agent_report");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
         assertThat(reached("example.com")).isEqualTo("PAID");
@@ -2324,7 +2340,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = flow().lookup();
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
 
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(dated()), false, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), PaymentReports.read(false, List.of(dated()), false, true)))
             .contains("아직 닫지 않았다", "orderedAt", "같은 lookupId", "지어내지 말고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(flow().lookup()).isEqualTo(lookup);
@@ -2332,7 +2348,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), new PaymentOrderReport(false, List.of(timed), false, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup.lookupId(), PaymentReports.read(false, List.of(timed), false, true)))
             .contains("결제는 완료됐고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
         assertThat(click(order("컵", 2000, 18900, false), false)).isFalse();
@@ -2347,7 +2363,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 2000, 18900, false), false);
         var lookup = flow().lookup().lookupId();
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        var report = new PaymentOrderReport(false, List.of(dated()), false, true);
+        var report = PaymentReports.read(false, List.of(dated()), false, true);
 
         flows.report(user.id(), conversationId(), caller.id(), lookup, report);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
@@ -2355,7 +2371,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         var timed = new PaymentOrderReport.Line("컵", 16900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(false, List.of(timed), false, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(false, List.of(timed), false, true)))
             .as("시각을 넣은 늦은 보고는 받지 않고 정해진 결과를 다시 알린다")
             .contains("받지 않았다", "앞서 받은 확인 결과를 바꾸지 않는다", "이번 결제인지 확정하지 못했다고 먼저 알리고");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
@@ -2371,10 +2387,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(dated()), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(dated()), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
 
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(), true, true)))
+        judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true)))
             .contains("결제되지 않았다고 전하지 않는다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
@@ -2390,7 +2407,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(dated()), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(dated()), true, true));
 
         openScreen(handoff().publicId());
         closeScreen();
@@ -2410,7 +2427,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
         var line = new PaymentOrderReport.Line("컵", 16900L, 1, null, today().minusDays(1),
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), new PaymentOrderReport(false, List.of(line), false, true));
+        flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(), PaymentReports.read(false, List.of(line), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
     }
 
@@ -2498,7 +2515,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
-            new PaymentOrderReport(false, List.of(line), false, true));
+            PaymentReports.read(false, List.of(line), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.PAYMENT_CONFIRMED);
 
         clock.advance(Duration.ofMinutes(1));
@@ -2535,7 +2552,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         judgeRuns.answer("{\"verdict\": \"PAYMENT_FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
-            new PaymentOrderReport(false, List.of(future), false, true));
+            PaymentReports.read(false, List.of(future), false, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(clicks).hasValue(1);
     }
@@ -2548,7 +2565,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 2000, 18900, false), false);
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
         String reply = flows.report(user.id(), conversationId(), caller.id(), flow().lookup().lookupId(),
-            new PaymentOrderReport(true, List.of(ordered("컵", 18901L)), true, true));
+            PaymentReports.read(true, List.of(ordered("컵", 18901L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(reached("example.com")).as("결과 모름은 실제 결제가 아니다").isEqualTo("PAY_CARD");
         assertThat(reply).contains("승인한 금액을 넘거나");
@@ -2563,7 +2580,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(ordered("무선 마우스", 29000L)), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
@@ -2580,7 +2597,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var lookup = expired();
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
         var untimed = new PaymentHandoffs.Line("컵", 18900L, 1, null, null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
-        paymentHandoffs.report(user.id(), caller.id(), lookup, true, List.of(untimed), true, true);
+        paymentHandoffs.report(user.id(), caller.id(), lookup, PaymentReports.handed(true, List.of(untimed), true, true));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
@@ -2597,7 +2614,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"일치하는 주문이 없다\"}");
         var paid = new PaymentOrderReport.Line("컵", 18900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
-        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(paid), true, true));
+        String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(paid), true, true));
         assertThat(reply).contains("이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
@@ -2659,7 +2676,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return "{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}";
         });
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup,
-            new PaymentOrderReport(true, List.of(ordered("무선 마우스", 29000L)), true, true));
+            PaymentReports.read(true, List.of(ordered("무선 마우스", 29000L)), true, true));
         assertThat(reply).contains("받지 않았다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
         assertThat(clicks).hasValue(1);
@@ -2739,7 +2756,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     private void empty(UUID lookup) {
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
     }
 
 
@@ -2806,10 +2823,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         click(order("컵", 0, 18900, true), true);
         var second = expired();
 
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, PaymentReports.read(true, List.of(), true, true)))
             .as("내역을 보고한 하위 작업이 받는 글").startsWith("결제를 2번 제출했다. ").contains("결제가 됐는지 확인하지 못했다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
-        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, new PaymentOrderReport(true, List.of(), true, true)))
+        assertThat(flows.report(user.id(), conversationId(), caller.id(), second, PaymentReports.read(true, List.of(), true, true)))
             .as("닫힌 뒤 늦게 보고한 쪽이 받는 글").contains("결제를 2번 제출했다. 이 결제는 결과를 확인하지 못한 채 닫혔다");
         assertThat(failedResult()).as("결과를 전하는 비서가 받는 글").contains("결제를 2번 제출했다. 이미 결제 제출을 시도했다");
         assertThat(clicks).hasValue(2);
@@ -2821,7 +2838,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     void unreadableDoesNotRetry() {
         choose(0);
         click(order("컵", 0, 18900, true), true);
-        flows.report(user.id(), conversationId(), caller.id(), expired(), new PaymentOrderReport(false, List.of(), true, false));
+        flows.report(user.id(), conversationId(), caller.id(), expired(), PaymentReports.read(false, List.of(), true, false));
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         assertThat(clicks).hasValue(1);
     }
@@ -3155,7 +3172,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private void reportFound(UUID lookup, PaymentOrderReport.Line line, int matchedOrder, String matchedSite) {
         judgeRuns.answer("{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": " + matchedOrder + ", \"matchedSite\": "
             + (matchedSite == null ? "null" : "\"" + matchedSite + "\"") + ", \"reason\": \"테스트 판정\"}");
-        flows.report(user.id(), conversationId(), caller.id(), lookup, new PaymentOrderReport(true, List.of(line), true, true));
+        flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(line), true, true));
         assertThat(flow().phase()).as("어느 사이트인지와 상관없이 결제는 확인됐다").isEqualTo(PaymentPhase.DONE);
     }
 

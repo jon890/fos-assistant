@@ -9,7 +9,7 @@ import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.domain.entity.ServerSecret;
 import com.bifos.assistant.crypto.infra.DatabaseServerSecrets;
 import com.bifos.assistant.crypto.infra.FileKeyEncryptionKeys;
-import com.bifos.assistant.crypto.infra.ServerSecretRepository;
+import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;

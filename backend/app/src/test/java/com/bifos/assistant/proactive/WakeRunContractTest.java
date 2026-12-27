@@ -12,7 +12,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.proactive.check.application.CheckFeedback;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckRecovery;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;

@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -94,6 +95,8 @@ class BrowserTabControlTest {
     private final FakeBrowserScreens screens = FakeBrowserScreens.over(ownerCdp);
     /** 그 범위에 구매를 이어 가도록 넘긴 탭이다. */
     private final Map<String, BrowserTabScope> purchase = new HashMap<>();
+    /** 화면을 여는 일을 시킨 대화를 찾는다. */
+    private Supplier<Optional<Long>> conversation = Optional::empty;
     private RuntimeException keptFailure;
     private BrowserAgentTabs agentTabs;
     private BrowserTabControl control;
@@ -112,7 +115,7 @@ class BrowserTabControlTest {
         agentTabs = new BrowserAgentTabs();
         control = new BrowserTabControl(repository, browsers, runtime, routed(), agentTabs,
             keptTabs(), holds, new BrowserUsage(), loginHold, startupCookies, new BrowserCurrentScreen(screens), revival,
-            screens);
+            screens, key -> conversation.get());
     }
 
 
@@ -208,6 +211,21 @@ class BrowserTabControlTest {
         assertThatThrownBy(() -> control.navigate(browser(OWNER), "https://example.com/", true))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(ownerCdp.attached).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("가기 요청에 그 일을 시킨 대화를 싣고, 대화를 찾지 못해도 화면은 연다")
+    void navigationCarriesConversation() {
+        conversation = () -> Optional.of(77L);
+        control.navigate(browser(OWNER), "https://example.com/", true);
+        assertThat(screens.actedBy).isEqualTo(77L);
+
+        conversation = () -> {
+            throw new IllegalStateException("database unavailable");
+        };
+        assertThat(control.navigate(browser(OWNER), "https://example.com/", true)).isPresent();
+        assertThat(screens.actedBy).as("모르는 대화로 보내 그때 받은 파일을 저장하지 못하게 한다").isNull();
     }
 
 

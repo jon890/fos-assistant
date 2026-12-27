@@ -77,7 +77,7 @@ test("gateway 입력은 Hermes 가 읽는 경로가 바뀔 때만 달라지고, 
   assert.equal(gatewayInputs(dir, other), value);
 
   for (const file of [
-    "connectors/career/plugin/a.ts",
+    "connectors/career/a.ts",
     "connectors/gmail/a.ts",
     "hermes/plugins/fos-ctx/__init__.py",
   ]) {

@@ -11,7 +11,7 @@ import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationFailure;
 import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationReadArguments;
@@ -72,7 +72,7 @@ public class McpConversationTools {
 
 
     /** @throws McpArgumentsRejected 이어 볼 자리가 이 질문의 것이 아닐 때. 처음부터 다시 찾게 한다 */
-    @McpTool(name = McpToolName.CONVERSATION_SEARCH, order = 400, lead = "Search the user's own past conversations by words or dates.",
+    @McpToolMethod(name = McpToolName.CONVERSATION_SEARCH, order = 400, lead = "Search the user's own past conversations by words or dates.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
     public McpToolResult search(McpCaller caller, ConversationSearchArguments arguments) {
         PastSearchQuery query = new PastSearchQuery(arguments.query(), arguments.from(), arguments.to(), arguments.cursor());
@@ -88,7 +88,7 @@ public class McpConversationTools {
     }
 
 
-    @McpTool(name = McpToolName.CONVERSATION_READ, order = 410, lead = "Read one past message with the lines around it.",
+    @McpToolMethod(name = McpToolName.CONVERSATION_READ, order = 410, lead = "Read one past message with the lines around it.",
         rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
     public McpToolResult read(McpCaller caller, ConversationReadArguments arguments) {
         return guarded(caller, McpToolName.CONVERSATION_READ, () -> {

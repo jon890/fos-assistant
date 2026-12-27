@@ -11,7 +11,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/orchestration/`, `backen
 처음 볼 곳은 이렇다.
 
 - 사용자 실행 한도: `backend/core/src/main/java/com/bifos/assistant/usage/execution/application/UserExecutionLimiter.java`
-- Hermes 사건을 읽고 도구 내용을 가리는 곳: `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesRunEventStream.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`
+- Hermes 사건을 읽고 도구 내용을 가리는 곳: `backend/core/src/main/java/com/bifos/assistant/hermes/infra/client/HermesRunEventStream.java`, `backend/core/src/main/java/com/bifos/assistant/hermes/infra/HermesAgentRuntime.java`
 - 실행 트리: `backend/core/src/main/java/com/bifos/assistant/usage/tree/application/ExecutionTreeService.java`
 - 화면: 작업 과정 블록과 실행 상세는 `web/src/components/execution/`, 실행 상세 경로는 `web/src/app/executions/`
 - 도구마다의 걸린 시간과 실패 원인은 [실행 추적](../run-trace/README.md) 이 이어 받는다.

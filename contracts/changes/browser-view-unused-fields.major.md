@@ -1,1 +1,0 @@
-`GET /api/v1/browser` 와 `PUT /api/v1/browser/agent-control` 의 답 `BrowserView` 에서 화면이 쓰지 않는 `lastError`, `startedAt`, `lastActiveAt`, `idleTimeoutSeconds`, `owner` 를 뺀다. 화면의 주인은 화면 SSE 의 `owner` 사건으로만 알린다.

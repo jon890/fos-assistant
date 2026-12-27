@@ -1,0 +1,362 @@
+package com.bifos.assistant.browser.bankaccount.application.service;
+
+import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountInput;
+import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
+import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountsView;
+import com.bifos.assistant.browser.bankaccount.application.dto.RememberedAccount;
+import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
+import com.bifos.assistant.browser.bankaccount.domain.AccountLabels;
+import com.bifos.assistant.browser.bankaccount.domain.AccountNotes;
+import com.bifos.assistant.browser.bankaccount.domain.BankAccount;
+import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
+import com.bifos.assistant.browser.login.application.SavedLogins;
+import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
+import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
+import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.crypto.domain.BinaryCipher;
+import com.bifos.assistant.crypto.domain.SealedText;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 사용자가 저장한 계좌다(docs/features/memory/account-numbers/design.md 의 「저장」). 번호를 푸는 곳은 여기뿐이다.
+ *
+ * <p>{@code browser_saved_login} 의 {@link SavedLoginKind#BANK_ACCOUNT} 줄이 사용자마다 하나이고, 계좌 목록의 암호문과 번호를 뺀 요약의 암호문을 함께
+ * 바꾼다. 목록은 요약만 푼다. 번호를 풀기 전에 작업 기록을 남기고, 남기지 못하면 풀지 않는다. 줄은 늘 요청자의 번호로 찾아, 다른 사용자의 계좌는 없는 계좌와 같다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class BankAccounts {
+
+    private static final String ACCOUNTS = "identity_sealed";
+    private static final String SUMMARY = "history.summary";
+    private static final int TRIES = 2;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final TypeReference<List<BankAccountView>> SUMMARY_TYPE = new TypeReference<>() {
+    };
+
+    private final BinaryCipher cipher;
+    private final BrowserSavedLoginRepository repository;
+    private final Clock clock;
+    private final TransactionTemplate transactions;
+    private final BankAccountWorkLogs workLogs;
+
+
+    /** 요약 목록이다. 번호를 풀지 않으므로 작업 기록을 남기지 않는다. */
+    public BankAccountsView list(Long userId) {
+        Optional<BrowserSavedLogin> filled = filled(userId);
+        Optional<List<BankAccountView>> accounts = filled.isEmpty() ? Optional.of(List.of()) : summary(filled.get());
+        return new BankAccountsView(accounts.isPresent() ? cipher.enabled() : keyWorks(userId), accounts.isPresent(), accounts.orElse(List.of()));
+    }
+
+
+    /** 계좌를 더하고 받은 번호를 지운다. */
+    public BankAccountView add(Long userId, BankAccountInput input) {
+        try {
+            if (!input.complete()) {
+                throw BankAccountInput.invalid();
+            }
+            return change(userId, () -> workLogs.editing(userId), entries -> added(entries, input));
+        } finally {
+            input.wipe();
+        }
+    }
+
+
+    /** 대화의 실행이 사용자가 적은 계좌를 더하고 받은 번호를 지운다. 같은 번호가 이미 있으면 더하지 않아, 이어 간 실행이 다시 불러도 계좌가 하나다. */
+    public RememberedAccount remember(Long userId, Long executionId, BankAccountInput input) {
+        try {
+            if (!input.complete()) {
+                throw BankAccountInput.invalid();
+            }
+            return change(userId, () -> workLogs.editingInChat(userId, executionId), entries -> entries.findNumber(input.number())
+                .map(saved -> new RememberedAccount(BankAccountView.of(saved), false))
+                .orElseGet(() -> new RememberedAccount(added(entries, input), true)));
+        } finally {
+            input.wipe();
+        }
+    }
+
+
+    /** 온 칸만 바꾸고 받은 번호를 지운다. */
+    public BankAccountView edit(Long userId, String id, BankAccountInput input) {
+        return edit(userId, id, input, () -> workLogs.editing(userId));
+    }
+
+
+    /** 대화의 실행이 온 이름표만 바꾼다. 번호는 받지 않는다. */
+    public BankAccountView relabel(Long userId, Long executionId, String id, BankAccountInput input) {
+        if (input.number() != null) {
+            input.wipe();
+            throw BankAccountInput.invalid();
+        }
+        return edit(userId, id, input, () -> workLogs.editingInChat(userId, executionId));
+    }
+
+
+    private BankAccountView edit(Long userId, String id, BankAccountInput input, Supplier<Long> opening) {
+        try {
+            if (input.isEmpty()) {
+                throw BankAccountInput.invalid();
+            }
+            requireListed(userId, id);
+            return change(userId, opening,
+                entries -> BankAccountView.of(AccountLabels.requireNoNumber(
+                    entries.change(find(entries, id), input.owner(), input.holder(), input.bank(), input.nickname(), input.number()))));
+        } finally {
+            input.wipe();
+        }
+    }
+
+
+    /** 계좌 하나를 지운다. 나머지를 다시 암호화해야 하므로 암호화를 쓸 수 있어야 한다. */
+    public void delete(Long userId, String id) {
+        requireListed(userId, id);
+        change(userId, () -> workLogs.editing(userId), entries -> {
+            entries.remove(find(entries, id));
+            return null;
+        });
+    }
+
+
+    /** 모두 지운다. 값을 풀지 않으므로 풀 수 없는 값도 지운다. */
+    public void deleteAll(Long userId) {
+        retrying(() -> transactions.execute(status -> {
+            filled(userId).ifPresent(row -> row.clearAccounts(AccountNotes.empty().toJson()));
+            return null;
+        }));
+    }
+
+
+    /** 번호 전체를 숫자 바이트로 준다. 받은 쪽이 쓴 뒤 지운다. */
+    public byte[] reveal(Long userId, String id) {
+        requireListed(userId, id);
+        return guarded(userId, () -> {
+            Long workLog = workLogs.revealing(userId);
+            BankAccountEntries entries = null;
+            boolean done = false;
+            try {
+                entries = open(filled(userId).orElseThrow(BankAccounts::notFound));
+                byte[] number = find(entries, id).number().clone();
+                done = true;
+                return number;
+            } finally {
+                finish(entries, workLog, done);
+            }
+        });
+    }
+
+
+    private static BankAccountView added(BankAccountEntries entries, BankAccountInput input) {
+        String holder = Objects.requireNonNullElse(input.holder(), "");
+        return BankAccountView.of(AccountLabels.requireNoNumber(entries.add(input.owner(), holder, input.bank(), input.nickname(), input.number())));
+    }
+
+
+    /**
+     * 목록을 풀고 바꾸고 다시 암호화하는 한 트랜잭션이다. 있던 값을 풀어야 하면 그 전에 작업 기록을 바깥에서 커밋한다.
+     *
+     * @param opening 작업 기록을 남기고 그 번호를 준다
+     */
+    private <T> T change(Long userId, Supplier<Long> opening, Function<BankAccountEntries, T> edit) {
+        if (!cipher.enabled()) {
+            throw unavailable();
+        }
+        return guarded(userId, () -> retrying(() -> {
+            Long workLog = filled(userId).isPresent() ? opening.get() : null;
+            boolean done = false;
+            try {
+                T result = transactions.execute(status -> write(userId, edit, workLog != null));
+                done = true;
+                return result;
+            } finally {
+                finish(null, workLog, done);
+            }
+        }));
+    }
+
+
+    private <T> T write(Long userId, Function<BankAccountEntries, T> edit, boolean logged) {
+        Instant now = clock.instant();
+        Optional<BrowserSavedLogin> found = row(userId);
+        boolean replaced = found.filter(BrowserSavedLogin::hasValues).isPresent();
+        if (replaced && !logged) {
+            // 작업 기록을 정한 뒤 다른 저장이 먼저 값을 넣었다. 기록 없이 풀지 않고 처음부터 다시 한다
+            throw new OptimisticLockingFailureException("accounts were saved concurrently");
+        }
+        BankAccountEntries entries = replaced ? open(found.get()) : new BankAccountEntries();
+        try {
+            T result = edit.apply(entries);
+            BrowserSavedLogin row = found.orElseGet(() -> repository.saveAndFlush(BrowserSavedLogin.emptyAccounts(userId, AccountNotes.empty().toJson(), now)));
+            store(row, entries, now);
+            return result;
+        } finally {
+            entries.wipe();
+        }
+    }
+
+
+    private void store(BrowserSavedLogin row, BankAccountEntries entries, Instant now) {
+        if (entries.isEmpty()) {
+            row.clearAccounts(AccountNotes.empty().toJson());
+            return;
+        }
+        SealedText accounts = seal(row, ACCOUNTS, entries.json());
+        SealedText summary = seal(row, SUMMARY, JSON.writeValueAsBytes(entries.accounts().stream().map(BankAccountView::of).toList()));
+        if (!Objects.equals(accounts.keyId(), summary.keyId())) {
+            throw new IllegalStateException("account columns were sealed with different data keys");
+        }
+        row.storeAccounts(accounts.content(), accounts.keyId(), new AccountNotes(summary.content()).toJson(), now);
+    }
+
+
+    /** 암호화하고 받은 평문을 지운다. */
+    private SealedText seal(BrowserSavedLogin row, String column, byte[] plain) {
+        try {
+            return cipher.sealBytes(row.userId(), SavedLogins.aad(row, column), plain).orElseThrow(() -> new IllegalStateException("data encryption is off"));
+        } finally {
+            Arrays.fill(plain, (byte)0);
+        }
+    }
+
+
+    /** 번호까지 푼다. 부르기 전에 작업 기록이 있어야 한다. */
+    private BankAccountEntries open(BrowserSavedLogin row) {
+        byte[] plain = cipher.openBytes(row.contentKeyId(), row.userId(), SavedLogins.aad(row, ACCOUNTS), row.identitySealed())
+            .orElseThrow(() -> keyWorks(row.userId()) ? unreadable() : unavailable());
+        try {
+            return BankAccountEntries.read(plain);
+        } catch (IllegalArgumentException ex) {
+            throw unreadable();
+        } finally {
+            Arrays.fill(plain, (byte)0);
+        }
+    }
+
+
+    /**
+     * 그 사용자의 데이터 key 를 지금 쓸 수 있는가. 값을 풀지 못했을 때 key 의 문제를 값이 깨진 것과 가른다. key 의 문제면 되돌릴 때 계좌도 살아나므로 지우라고 안내하지
+     * 않는다.
+     */
+    private boolean keyWorks(Long userId) {
+        try {
+            return cipher.sealBytes(userId, "browser_saved_login:account_key_check", new byte[0]).isPresent();
+        } catch (IllegalStateException ex) {
+            return false;
+        }
+    }
+
+
+    /** 번호 없는 요약만 푼다. 풀지 못하면 빈 값이다. */
+    private Optional<List<BankAccountView>> summary(BrowserSavedLogin row) {
+        return AccountNotes.parse(row.history()).map(AccountNotes::summary)
+            .flatMap(sealed -> cipher.openBytes(row.contentKeyId(), row.userId(), SavedLogins.aad(row, SUMMARY), sealed))
+            .flatMap(plain -> {
+                try {
+                    return Optional.of(JSON.readValue(plain, SUMMARY_TYPE));
+                } catch (JacksonException ex) {
+                    return Optional.empty();
+                }
+            });
+    }
+
+
+    /** 없는 계좌면 번호를 풀거나 작업 기록을 남기기 전에 거절한다. */
+    private void requireListed(Long userId, String id) {
+        BankAccountsView listed = list(userId);
+        if (!listed.readable()) {
+            throw listed.available() ? unreadable() : unavailable();
+        }
+        if (listed.accounts().stream().noneMatch(account -> account.id().equals(id))) {
+            throw notFound();
+        }
+    }
+
+
+    private void finish(BankAccountEntries entries, Long workLog, boolean done) {
+        if (entries != null) {
+            entries.wipe();
+        }
+        if (workLog != null) {
+            workLogs.finished(workLog, done ? WorkLogResult.DONE : WorkLogResult.FAILED);
+        }
+    }
+
+
+    private static BankAccount find(BankAccountEntries entries, String id) {
+        return entries.find(id).orElseThrow(BankAccounts::notFound);
+    }
+
+
+    private Optional<BrowserSavedLogin> row(Long userId) {
+        return repository.findByUserIdAndKindAndSite(userId, SavedLoginKind.BANK_ACCOUNT, BrowserSavedLogin.EVERY_SITE);
+    }
+
+
+    private Optional<BrowserSavedLogin> filled(Long userId) {
+        return row(userId).filter(BrowserSavedLogin::hasValues);
+    }
+
+
+    /** 데이터 key 를 쓰지 못했거나 작업 기록을 남기지 못한 것은 까닭만 알린다. 원인의 글은 로그와 응답에 넣지 않는다. */
+    private static <T> T guarded(Long userId, Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (ApiException | ConcurrencyFailureException | DataIntegrityViolationException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            log.warn("저장한 계좌를 열거나 바꾸지 못했다 userId={} kind={}", userId, ex.getClass().getSimpleName());
+            throw unavailable();
+        }
+    }
+
+
+    /** 버전이 어긋났거나 첫 저장 둘이 유일 키에서 부딪쳤으면 새로 읽어 한 번 더 한다. 또 부딪치면 다시 해 달라고 알린다. */
+    private static <T> T retrying(Supplier<T> work) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                return work.get();
+            } catch (ConcurrencyFailureException | DataIntegrityViolationException ex) {
+                if (attempt >= TRIES) {
+                    log.warn("저장한 계좌를 바꾸는 요청이 거듭 부딪쳤다 kind={}", ex.getClass().getSimpleName());
+                    throw new ApiException(ErrorCode.SAVED_ACCOUNT_CONFLICT, "다른 곳에서 계좌를 함께 바꾸고 있어 저장하지 않았어요. 잠시 뒤 다시 해 주세요.");
+                }
+            }
+        }
+    }
+
+
+    private static ApiException notFound() {
+        return new ApiException(ErrorCode.SAVED_ACCOUNT_NOT_FOUND, "저장한 계좌를 찾지 못했어요. 화면을 다시 열어 주세요.");
+    }
+
+
+    private static ApiException unavailable() {
+        return new ApiException(ErrorCode.SAVED_ACCOUNT_UNAVAILABLE, "지금은 계좌를 암호화할 수 없어 저장하거나 열지 않았어요. 관리자에게 문의해 주세요.");
+    }
+
+
+    private static ApiException unreadable() {
+        return new ApiException(ErrorCode.SAVED_ACCOUNT_UNREADABLE, "저장한 계좌를 열지 못했어요. 모두 지운 뒤 다시 넣어 주세요.");
+    }
+}

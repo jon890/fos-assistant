@@ -11,7 +11,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
 import org.springframework.test.util.ReflectionTestUtils;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
