@@ -161,7 +161,7 @@ test("멈추라고 하면 다음 것을 켜지 않고 켠 것을 끈다", async 
  * 걸음의 앞과 뒤마다 비서가 브라우저를 켜는 슬롯이다. 그때 중계에 붙은 것이 그 브라우저가 여는 곳을 정한다.
  * `broken` 인 걸음은 던진다.
  */
-function slot(left: string, broken?: string) {
+function slot(left: string, broken?: string, unreadable = false) {
   let program = left;
   let open: string[] = [];
   /** 켜는 일을 시작한 뒤 뜬 브라우저를 모두 적는다. */
@@ -185,6 +185,10 @@ function slot(left: string, broken?: string) {
       assert.equal(open.length, 1);
       program = "";
     }),
+    attached: () => {
+      if (unreadable) throw new Error("중계가 답하지 않는다");
+      return program !== "";
+    },
     check: step("격리 확인", () => assert.equal(program, "새 가게")),
     quiet: () => {
       launch();
@@ -226,10 +230,23 @@ test("격리를 확인하지 못하거나 멈추지 못하면 모의 가게만 �
       assert.fail("부탁하면 안 된다"),
     );
     assert.match(String(failure), new RegExp(`${broken} 실패`));
-    assert.equal(kept.length, 1);
+    assert.match(kept.join(), /모의 가게만 여는 상태로 둔다/);
     assert.equal(now().program, "새 가게");
     assert.ok(!seen.includes("실제 사이트"));
   }
+});
+
+test("붙이지 못했거나 붙었는지 읽지 못하면 실제 사이트를 열 수 있다고 알린다", async () => {
+  const work = async () => assert.fail("부탁하면 안 된다");
+  for (const { stages } of [
+    slot("", "붙이기"),
+    slot("옛 가게", "붙이기", true),
+  ]) {
+    const { kept } = await withStages(stages, work);
+    assert.match(kept.join(), /실제 사이트를 열 수 있다/);
+  }
+  const { kept } = await withStages(slot("옛 가게", "붙이기").stages, work);
+  assert.match(kept.join(), /모의 가게만 여는 상태로 둔다/);
 });
 
 test("가게를 띄우지 못하면 앞 실행이 남긴 붙이기를 그대로 둔다", async () => {

@@ -203,11 +203,13 @@ export function shopStages(steps: {
   close: () => unknown;
   attach: () => unknown;
   detach: () => unknown;
+  /** 새 브라우저가 지금 모의 가게만 열면 참이다. 읽지 못하면 던진다. */
+  attached: () => boolean;
   check: () => unknown;
   /** 비서의 일을 모두 멈추고 브라우저를 끈다. 멈추지 못하면 던진다. */
   quiet: () => unknown;
 }): Stage[] {
-  let attached = false;
+  let begun = false;
   let checked = false;
   return [
     { name: "가게 서버", on: steps.open, off: steps.close },
@@ -215,7 +217,7 @@ export function shopStages(steps: {
       name: "모의 가게용 브라우저",
       on: async () => {
         // 답을 받지 못했어도 켜졌을 수 있다
-        attached = true;
+        begun = true;
         await steps.attach();
         // 붙이기 전에 뜬 브라우저는 실제 사이트를 연다
         await steps.quiet();
@@ -223,13 +225,18 @@ export function shopStages(steps: {
         checked = true;
       },
       off: async () => {
-        if (!attached) return;
-        // 붙인 채로 멈춘다. 멈추지 못하면 던져서 모의 가게만 여는 상태로 둔다
-        await steps.quiet();
-        if (!checked)
-          throw new Error(
-            "격리를 확인하지 못해 모의 가게만 여는 상태로 둔다. 까닭을 고친 뒤 다시 돌리면 끝날 때 되돌린다",
-          );
+        if (!begun) return;
+        try {
+          // 붙인 채로 멈춘다. 멈추지 못하거나 확인하지 못했으면 떼지 않는다
+          await steps.quiet();
+          if (!checked) throw new Error("격리를 확인하지 못했다");
+        } catch (error) {
+          let left = "실제 사이트를 열 수 있다. 구매를 부탁하지 않는다";
+          try {
+            if (steps.attached()) left = "모의 가게만 여는 상태로 둔다";
+          } catch {}
+          throw new Error(`${reason(error)}. ${left}`);
+        }
         await steps.detach();
         // 떼는 틈에 시작한 일과 켜진 브라우저를 다시 끈다
         await steps.quiet();
@@ -286,6 +293,7 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
         throw new Error("브라우저 중계가 모의 가게용 브라우저를 켜지 못했다");
     },
     detach: () => callStoreBrowser("DELETE"),
+    attached: () => callStoreBrowser("GET").program !== "",
     check: () => checkIsolation(shop!, program),
     quiet,
   });
