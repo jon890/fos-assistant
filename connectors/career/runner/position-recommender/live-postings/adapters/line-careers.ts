@@ -1,3 +1,4 @@
+import { failedCareersList, readCareersList } from "./careers-list.ts";
 // LINE Careers 수집기.
 // 사이트가 Gatsby 정적 빌드라 목록 HTML에는 공고 링크가 없다(클라이언트 렌더).
 // 대신 Gatsby가 함께 배포하는 page-data.json이 Strapi 원본 데이터를 그대로 담고 있어 이걸 단일 출처로 쓴다.
@@ -209,31 +210,21 @@ export const lineCareersAdapter: SourceAdapter = {
   name: "line-careers",
   async collect(): Promise<AdapterCollectionResult> {
     const errors: string[] = [];
-    const listing = await fetchJson<{
-      result?: {
-        data?: { allStrapiJobs?: { edges?: Array<{ node: StrapiJob }> } };
-      };
-    }>(LIST_URL);
-    if (!listing.ok || !listing.data) {
-      const message = `line-careers listing: HTTP ${listing.status}`;
-      return {
-        postings: [],
-        diagnostics: {
-          source: "line-careers",
-          status: "failed",
-          collectedCount: 0,
-          skippedCount: 0,
-          failedCount: 1,
-          discoveryModes: ["official-listing"],
-          message,
-        },
-        errors: [message],
-      };
+    let allJobs: StrapiJob[];
+    try {
+      const listing = await fetchJson<{
+        result?: {
+          data?: { allStrapiJobs?: { edges?: Array<{ node: StrapiJob }> } };
+        };
+      }>(LIST_URL);
+      if (!listing.ok) throw new Error(`HTTP ${listing.status}`);
+      const { rows } = readCareersList(
+        listing.data?.result?.data?.allStrapiJobs?.edges,
+      );
+      allJobs = rows.map((edge) => edge.node);
+    } catch (error) {
+      return failedCareersList("line-careers", error);
     }
-
-    const allJobs = (listing.data.result?.data?.allStrapiJobs?.edges ?? []).map(
-      (edge) => edge.node,
-    );
     const candidates = allJobs.filter(isKoreaEngineeringJob);
 
     const postings: Posting[] = [];
@@ -257,6 +248,7 @@ export const lineCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "line-careers",
         status: failedCount > 0 ? "partial" : "ok",
+        listComplete: true,
         collectedCount: postings.length,
         skippedCount: allJobs.length - candidates.length,
         failedCount,

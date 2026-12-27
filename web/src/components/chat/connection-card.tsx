@@ -101,7 +101,11 @@ export function ConnectionCard({
   const finished = card?.saved === true;
   const shown = finished ? finish.reason : (error ?? failure);
   const stopButton = (
-    <Button size="sm" variant="ghost" onClick={() => onDone(handoff, stop)}>
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={() => finish.stopping(onDone(handoff, stop))}
+    >
       {stop.label}
     </Button>
   );

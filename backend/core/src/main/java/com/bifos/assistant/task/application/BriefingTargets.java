@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.application.PrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -157,6 +158,10 @@ class BriefingTargets implements BriefingDelegateGuides {
             });
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.USER_BUSY || ex.code() == ErrorCode.CONVERSATION_BUSY) {
+                return false;
+            }
+            if (SharedQuotaGate.stopped(ex)) {
+                skip.accept(TaskRunReason.SHARED_QUOTA_EXHAUSTED);
                 return false;
             }
             // 살펴보기를 꺼 둔 설정은 에이전트 탓이 아니다. 나머지 거절(에이전트 꺼짐, 지움)은 에이전트를 쓸 수 없는 것이다.

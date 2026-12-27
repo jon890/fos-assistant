@@ -203,6 +203,7 @@ export class CollectionService {
       request.pool.collectedAt,
       tx,
     );
+    const positionIds = upserted.map((entry) => entry.positionId);
     // 상세 마감을 먼저 반영해 목록 누락과 구분한다.
     for (const diagnostic of request.pool.sourceDiagnostics) {
       const ended = diagnostic.endedIdentityHashes ?? [];
@@ -218,12 +219,26 @@ export class CollectionService {
       request.pool.sourceDiagnostics
         .filter(
           (diagnostic) =>
-            diagnostic.status === "ok" && diagnostic.listComplete !== false,
+            diagnostic.status === "ok" &&
+            diagnostic.listComplete !== false &&
+            diagnostic.listedIdentityHashes === undefined,
         )
         .map((diagnostic) => diagnostic.source),
-      upserted.map((entry) => entry.positionId),
+      { positionIds },
       tx,
     );
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      if (
+        diagnostic.status !== "failed" &&
+        diagnostic.listedIdentityHashes?.length
+      ) {
+        await this.collections.markMissingPositionsNotSeen(
+          [diagnostic.source],
+          { positionIds, identityHashes: diagnostic.listedIdentityHashes },
+          tx,
+        );
+      }
+    }
     return upserted;
   }
 

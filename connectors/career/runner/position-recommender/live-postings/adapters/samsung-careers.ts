@@ -1,3 +1,4 @@
+import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -123,9 +124,12 @@ function parseListItems(html: string): SamsungListItem[] {
   return items;
 }
 
-async function fetchList(
-  companyCode: string,
-): Promise<{ ok: boolean; status: number; items: SamsungListItem[] }> {
+async function fetchList(companyCode: string): Promise<{
+  ok: boolean;
+  status: number;
+  items: SamsungListItem[];
+  confirmsEmpty: boolean;
+}> {
   const body = new URLSearchParams({
     currentPageNo: "1",
     intNo: "0",
@@ -148,6 +152,11 @@ async function fetchList(
     ok: res.ok,
     status: res.status,
     items: res.ok ? parseListItems(res.text) : [],
+    confirmsEmpty:
+      res.ok &&
+      /(?:검색\s*결과가\s*없|채용\s*공고가\s*없|공고가\s*(?:없|존재하지)|등록된\s*공고가\s*없)/.test(
+        cleanDetail(res.text, 1500),
+      ),
   };
 }
 
@@ -189,15 +198,10 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-function postingFromDetail(
-  listItem: SamsungListItem,
-  detail: SamsungDetailResponse | null,
-): Posting | null {
+function readSamsungDetailText(detail: SamsungDetailResponse | null): string {
   const result = detail?.data?.result;
   const items = detail?.data?.items ?? [];
-  const title = norm(result?.title) || listItem.title;
-  const company = norm(result?.cmpNameKr) || listItem.company || "Samsung";
-  const detailText = [
+  return [
     result?.introKr,
     result?.qlfctKr,
     result?.processKr,
@@ -213,6 +217,17 @@ function postingFromDetail(
     .map((v) => cleanDetail(v, 1200))
     .filter(Boolean)
     .join(" ");
+}
+
+function postingFromDetail(
+  listItem: SamsungListItem,
+  detail: SamsungDetailResponse | null,
+  detailText: string,
+): Posting | null {
+  const result = detail?.data?.result;
+  const items = detail?.data?.items ?? [];
+  const title = norm(result?.title) || listItem.title;
+  const company = norm(result?.cmpNameKr) || listItem.company || "Samsung";
   const fullText = `${company} ${title} ${listItem.tags.join(" ")} ${detailText}`;
 
   if (isContractRole(title)) return null;
@@ -263,19 +278,17 @@ export const samsungCareersAdapter: SourceAdapter = {
     const postings: Posting[] = [];
     const errors: string[] = [];
     let collectedRaw = 0;
+    let listComplete = true;
+    let hasReadableList = false;
     let skippedCount = 0;
     let failedCount = 0;
 
     for (const companyCode of TARGET_COMPANIES) {
       try {
         const list = await fetchList(companyCode);
-        if (!list.ok) {
-          failedCount++;
-          errors.push(
-            `samsung-careers list ${companyCode}: HTTP ${list.status}`,
-          );
-          continue;
-        }
+        if (!list.ok) throw new Error(`HTTP ${list.status}`);
+        readCareersList(list.items, list.confirmsEmpty ? 0 : undefined);
+        hasReadableList = true;
         collectedRaw += list.items.length;
         for (const item of list.items) {
           // fetchDetail 은 요청 실패와 파싱 실패에 null 을 돌려준다.
@@ -287,13 +300,24 @@ export const samsungCareersAdapter: SourceAdapter = {
               `samsung-careers detail ${item.seq}: 응답을 읽지 못했다`,
             );
           }
-          const posting = postingFromDetail(item, detail);
+          const body = readSamsungDetailText(detail);
+          const posting = postingFromDetail(item, detail, body);
           if (posting) postings.push(posting);
-          else if (detail) skippedCount++;
+          else if (detail) {
+            const title = norm(detail.data?.result?.title) || item.title;
+            const reason = missingCareerEvidence(body, title);
+            if (reason) {
+              failedCount++;
+              errors.push(`samsung-careers detail ${item.seq}: ${reason}`);
+            } else {
+              skippedCount++;
+            }
+          }
         }
       } catch (error) {
         failedCount++;
-        errors.push(`samsung-careers fetch failed: ${error}`);
+        listComplete = false;
+        errors.push(`samsung-careers 목록 ${companyCode}: ${error}`);
       }
     }
 
@@ -301,7 +325,12 @@ export const samsungCareersAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "samsung-careers",
-        status: failedCount > 0 ? "partial" : "ok",
+        status: !hasReadableList
+          ? "failed"
+          : failedCount > 0
+            ? "partial"
+            : "ok",
+        listComplete,
         // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
         collectedCount: postings.length,
         skippedCount,
