@@ -354,7 +354,8 @@ public class McpBrowserSimpleAuthRequestTool {
                 + ". agree_changed 의 changed_radios 에서 고른 id 도 여기에 더한다."));
         properties.put("submit", Map.of("type", "string", "pattern", REF.pattern(), "description", "인증 요청 단추의 요소 번호."));
         properties.put("app", Map.of("type", List.of("string", "null"), "pattern", REF.pattern(), "description",
-            "언제나 적는다. 사용자가 대화에서 인증 앱을 말했으면 apps 가운데 그 앱의 요소 번호다. 화면에서 그 앱을 이미 눌러 두었어도 적는다. 비우면 카드가 앱을 다시 묻는다. 말하지 않았으면 null 이다."));
+            "언제나 적는다. 사용자가 대화에서 인증 앱을 말했으면 apps 가운데 그 앱의 요소 번호다. 말하지 않았으면 null 이다. 그러면 서버가 저장한 앱을 쓰거나 카드가 묻는다. "
+                + "화면에 골라져 있다는 이유로 짐작해 적지 않는다. 말한 앱이 화면에 없으면 부르지 말고 어떤 앱이 있는지 알리고 묻는다."));
         properties.put("previous_settled", Map.of("type", "boolean", "description",
             "마지막으로 보낸 인증 요청이 정리됐는가. 그 요청을 보낸 뒤에 (1) 사용자가 휴대폰에 온 요청이 없다고 말했거나, (2) 온 요청을 확인하고도 새로 보내 달라고 했거나, "
                 + "(3) 로그인된 화면이나 인증이 끝났다는 표시를 화면에서 보고 다음 인증을 하는 때만 true 다. 화면이 승인 대기나 오류로 넘어간 것은 끝난 것이 아니다. 다시 해 달라고만 했으면 넣지 않는다. 더 앞선 요청을 두고 한 말로 넣거나 "

@@ -98,16 +98,22 @@ function radioId(radio: Toggle, all: Toggle[]) {
     : undefined;
 }
 
-async function toggles(page: LoginPage): Promise<Toggle[]> {
+async function readToggles(
+  page: LoginPage,
+  app: string | undefined,
+): Promise<{ toggles: Toggle[]; chosen: boolean }> {
   const read = await invoke(
     page.session,
     page.target.context,
     loginScreenSource,
-    { op: "toggles", app: page.request.app?.identity },
+    { op: "toggles", app },
   );
   check(read?.ok);
-  return read.toggles;
+  return read;
 }
+
+const toggles = async (page: LoginPage) =>
+  (await readToggles(page, page.request.app?.identity)).toggles;
 
 /**
  * 비서가 고르지 않은 동의가 켜졌으면 다시 끈다. 앱이나 필수 칸, "전체 동의" 를 누르거나 값을 넣으면 선택 동의까지 켜는 사이트가 있다.
@@ -324,6 +330,8 @@ async function prepareAuth(page: LoginPage, at: Progress) {
   const select = async (p: Picked) => {
     const el = page.find(p);
     check(pressable(el));
+    // 고른 앱을 한 번 더 누르면 풀리는 사이트가 있어, 이미 골라져 있으면 누르지 않는다
+    if ((await readToggles(page, el.identity)).chosen) return;
     await page.click(el);
   };
   const waitFor = async (find: () => unknown) => {

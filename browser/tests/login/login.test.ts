@@ -2371,6 +2371,51 @@ test(
       },
     );
     await t.test(
+      "요청에 적힌 앱이 이미 골라져 있으면 다시 누르지 않는다. 한 번 더 누르면 풀리는 화면에서도 고른 채로 요청한다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        const count = "window.chosen=(window.chosen??0)+1;";
+        const box =
+          "const b=this.previousElementSibling;b.checked=!b.checked";
+        for (const [apps, state] of [
+          [
+            `<button type="button" aria-pressed="true" onclick="${count}this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'))">카카오톡</button>`,
+            "[aria-pressed=true]",
+          ],
+          [
+            `<ul><li><input type="radio" name="app" checked style="display:none"><button type="button" onclick="${count}${box}">카카오톡</button></li>
+             <li><input type="radio" name="app" style="display:none"><button type="button" onclick="${count}${box}">다른 앱</button></li></ul>`,
+            "[type=radio]:checked",
+          ],
+          [
+            `<a href="javascript:void 0" title="선택됨" onclick="${count}this.title=''"><img alt="카카오톡" width="40" height="40"></a>`,
+            "[title=선택됨]",
+          ],
+        ]) {
+          assert.ok(iconForm.includes(list));
+          const request = await authPlan(iconForm.replace(list, apps));
+          const response = await call("auth", request);
+          assert.equal(response.submitted, true, response.code ?? apps);
+          assert.deepEqual(
+            await page
+              .frames()
+              .at(-1)!
+              .evaluate(
+                (state) => [
+                  document.querySelectorAll(state).length,
+                  window.chosen ?? 0,
+                  !!window.sent,
+                ],
+                state,
+              ),
+            [1, 0, true],
+            apps,
+          );
+        }
+      },
+    );
+    await t.test(
       "고르지 않은 동의를 끌 수 없거나, 끄면 고른 동의까지 꺼지거나, 전체 동의가 선택 동의를 켜면 본인 정보를 넣지 않고 그 칸의 이름을 돌려준다",
       async () => {
         for (const [script, names, stuck] of [

@@ -413,7 +413,15 @@ export const loginScreen = (command, parts) => {
             ? el.checked
             : dom.attr(el, "aria-checked") === "true",
       }));
-      return { top: window === window.top, ok: true, toggles };
+      // 앱이 이미 골라져 있다고 화면이 표시했는가. 정부24 는 고른 앱의 title 을 "선택됨" 으로 바꾼다
+      const chosen =
+        !!app &&
+        (["aria-pressed", "aria-checked", "aria-selected"].some(
+          (name) => dom.attr(app, name) === "true",
+        ) ||
+          (dom.attr(app, "title") || "").trim() === "선택됨" ||
+          toggles.some((each) => each.app && each.checked));
+      return { top: window === window.top, ok: true, toggles, chosen };
     }
     if (order.op === "keep" || order.op === "markKeep")
       return keep(order, all, attrs, labelOf, shown, labelBox, identity);

@@ -282,6 +282,8 @@ class McpBrowserSimpleAuthRequestToolTest {
             new ServiceTimeProperties("Asia/Seoul")).definitions().get(0)).path("inputSchema");
         assertThat(schema.path("required").toString()).contains("\"app\"");
         assertThat(schema.path("properties").path("app").path("type").toString()).contains("null");
+        assertThat(schema.path("properties").path("app").path("description").asString()).as("말하지 않은 앱과 화면에 없는 앱")
+            .contains("말하지 않았으면 null", "짐작해 적지 않는다", "화면에 없으면 부르지 말고");
     }
 
 
