@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "../../../../../core/runtime/retry.ts";
 import type {
   AdapterCollectionResult,
   DiscoveryMode,
@@ -18,23 +19,32 @@ const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const WANTED_DEVELOPMENT_JOB_GROUP_ID = 518;
 // limit 이 20 을 넘으면 HTTP 200 에 빈 data 를 준다. 50 이상에서 확인했다.
 const WANTED_PAGE_SIZE = 20;
+// 상세를 이 횟수만큼 연속으로 실패하면 남은 공고를 부르지 않는다.
+const WANTED_DETAIL_FAILURE_LIMIT = 5;
 
 function isWantedActive(job: Record<string, unknown>): boolean {
   return wantedRecruitment(job) === "active";
 }
 
-function wantedRecruitment(job: Record<string, unknown>): "active" | "unknown" {
+function wantedRecruitment(
+  job: Record<string, unknown>,
+): "active" | "ended" | "unknown" {
   const status = norm(job.status ?? "").toLowerCase();
-  // 목록과 상세에서 확인한 모집 중 값은 active 뿐이다. 다른 값은 종료로 단정하지 않는다.
   if (status === "active") return "active";
+  // 2026-12-28 에 오래된 공고 상세에서 확인한 종료 값은 close 이다.
+  if (status === "close") return "ended";
   return "unknown";
 }
 
 async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
-  const r = await fetch(`https://www.wanted.co.kr/api/v4/jobs/${pid}`, {
-    headers: { "User-Agent": UA },
-    signal: AbortSignal.timeout(20_000),
-  });
+  const r = await fetchWithRetry(
+    `https://www.wanted.co.kr/api/v4/jobs/${pid}`,
+    {
+      method: "GET",
+      headers: { "User-Agent": UA },
+      timeoutMs: 20_000,
+    },
+  );
   if (!r.ok) {
     const failure = new Error(
       `wanted detail ${pid}: HTTP ${r.status}`,
@@ -156,6 +166,8 @@ interface WantedCollection {
   listBroken: boolean;
   /** 요청 제한으로 상세를 멈추고 보지 않은 공고 수. */
   uncheckedCount: number;
+  /** 목록의 마지막 쪽까지 읽었고, 상세도 중간에 멈추지 않았다. */
+  listComplete: boolean;
   errors: string[];
 }
 
@@ -169,6 +181,7 @@ interface WantedPageRead {
   listedCount: number;
   failedCount: number;
   listBroken: boolean;
+  listComplete: boolean;
   errors: string[];
 }
 
@@ -227,7 +240,14 @@ async function readWantedPages(
   const seen = new Set<number>();
   const errors: string[] = [];
   if (wantedLimit <= 0) {
-    return { items, listedCount: 0, failedCount: 0, listBroken: false, errors };
+    return {
+      items,
+      listedCount: 0,
+      failedCount: 0,
+      listBroken: false,
+      listComplete: false,
+      errors,
+    };
   }
 
   // 겹친 공고로 한 쪽이 줄어들면 그다음 쪽을 한 번 더 읽는다.
@@ -251,6 +271,7 @@ async function readWantedPages(
         listedCount: items.length,
         failedCount: 1,
         listBroken: pageNumber === 0,
+        listComplete: false,
         errors,
       };
     }
@@ -262,17 +283,18 @@ async function readWantedPages(
           listedCount: 0,
           failedCount: 1,
           listBroken: true,
+          listComplete: false,
           errors,
         };
       }
-      // 앞 쪽이 다음을 알려 이 쪽을 불렀다. 빈 응답을 정상으로 두면
-      // 아직 읽지 않은 공고가 이번 수집에서 빠진 공고로 내려간다.
+      // 앞 쪽이 다음을 알려 이 쪽을 불렀다. 빈 응답은 목록의 끝이 아니다.
       errors.push(`wanted list: offset=${offset} 쪽이 0건이다`);
       return {
         items,
         listedCount: items.length,
         failedCount: 1,
         listBroken: false,
+        listComplete: false,
         errors,
       };
     }
@@ -283,6 +305,7 @@ async function readWantedPages(
         listedCount: items.length,
         failedCount: 1,
         listBroken: pageNumber === 0,
+        listComplete: false,
         errors,
       };
     }
@@ -302,13 +325,13 @@ async function readWantedPages(
     offset += page.items.length;
   }
   if (!listEnded) {
-    // 정상으로 두면 저장 단계가 아직 읽지 않은 공고를 이번 수집에서 빠진 공고로 내린다.
-    errors.push(`wanted list: ${items.length}건을 읽었고 다음 쪽이 남아 있다`);
+    // 상한에서 멈춘 것은 실패가 아니다. 끝까지 읽지 않았음만 남긴다.
     return {
       items,
       listedCount: items.length,
-      failedCount: 1,
+      failedCount: 0,
       listBroken: false,
+      listComplete: false,
       errors,
     };
   }
@@ -317,6 +340,7 @@ async function readWantedPages(
     listedCount: items.length,
     failedCount: 0,
     listBroken: false,
+    listComplete: true,
     errors,
   };
 }
@@ -333,6 +357,8 @@ async function fetchWanted(
   let failedCount = read.failedCount;
   let skippedCount = 0;
   let uncheckedCount = 0;
+  let listComplete = read.listComplete;
+  let detailFailures = 0;
   for (let index = 0; index < read.items.length; index++) {
     const item = read.items[index]!;
     const companyObj = (item.company ?? {}) as Record<string, unknown>;
@@ -354,17 +380,19 @@ async function fetchWanted(
     if (includeDetail && pid) {
       try {
         detail = await wantedDetail(pid);
+        detailFailures = 0;
       } catch (error) {
         // 이 실패를 세지 않으면 상세 API 가 전부 죽은 날도 오류 0건으로 보고된다.
         // wanted 는 후보를 가장 많이 넣는 소스라 그 실행이 정상으로 읽힌다.
         failedCount++;
         errors.push(`wanted detail ${pid}: ${error}`);
-        // 제한 응답 뒤에도 이어서 부르면 같은 호스트를 계속 두드린다. 남은 상세는 확인하지 않는다.
-        if ((error as { status?: number }).status === 429) {
+        detailFailures++;
+        if (detailFailures >= WANTED_DETAIL_FAILURE_LIMIT) {
           uncheckedCount = read.items.length - index - 1;
+          listComplete = false;
           if (uncheckedCount > 0) {
             errors.push(
-              `wanted detail: 429 이후 확인하지 않은 공고 ${uncheckedCount}건`,
+              `wanted detail: 연속 실패 이후 확인하지 않은 공고 ${uncheckedCount}건`,
             );
           }
           break;
@@ -407,6 +435,7 @@ async function fetchWanted(
     listedCount: read.listedCount,
     listBroken: read.listBroken,
     uncheckedCount,
+    listComplete,
     errors,
   };
 }
@@ -425,6 +454,7 @@ export const wantedAdapter: SourceAdapter = {
       listedCount,
       listBroken,
       uncheckedCount,
+      listComplete,
       errors,
     } = await fetchWanted(
       WANTED_DEVELOPMENT_JOB_GROUP_ID,
@@ -441,7 +471,8 @@ export const wantedAdapter: SourceAdapter = {
         skippedCount,
         failedCount,
         discoveryModes: ["broad"],
-        message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}, unchecked=${uncheckedCount}`,
+        listComplete,
+        message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}, unchecked=${uncheckedCount}, complete=${listComplete}`,
       },
       errors,
     };

@@ -196,7 +196,10 @@ export class CollectionRepository {
     return String(rows[0]!.position_version_id);
   }
 
-  /** 이번 수집에서 보이지 않은 공고를 `not_seen` 으로 내린다. 수집이 성공한 소스만 대상이다. */
+  /**
+   * 이번 수집에서 보이지 않은 공고를 `not_seen` 으로 내린다.
+   * 수집이 성공하고 목록을 끝까지 읽은 소스만 대상이다.
+   */
   async markMissingPositionsNotSeen(
     okSources: string[],
     seenPositionIds: string[],

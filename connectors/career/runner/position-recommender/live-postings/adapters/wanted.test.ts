@@ -45,9 +45,13 @@ type ListPage = { data: unknown[]; next: string | null } | { status: number };
 
 function installFetch(
   onList: (url: URL) => ListPage,
-  onDetail?: (id: number) => Record<string, unknown> | { status: number },
+  onDetail?: (
+    id: number,
+    attempt: number,
+  ) => Record<string, unknown> | { status: number; retryAfter?: string },
 ): string[] {
   const calls: string[] = [];
+  const detailAttempts = new Map<number, number>();
   globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
     const href = String(input);
     calls.push(href);
@@ -56,11 +60,17 @@ function installFetch(
     if (href.includes("/api/v4/jobs/")) {
       const id = Number(href.split("/").pop());
       if (onDetail) {
-        const body = onDetail(id);
+        const attempt = (detailAttempts.get(id) ?? 0) + 1;
+        detailAttempts.set(id, attempt);
+        const body = onDetail(id, attempt);
         if (typeof body.status === "number" && !("job" in body)) {
+          const retryAfter =
+            "retryAfter" in body && typeof body.retryAfter === "string"
+              ? body.retryAfter
+              : "60";
           return new Response("no", {
             status: body.status,
-            headers: { "Retry-After": "60" },
+            headers: { "Retry-After": retryAfter },
           });
         }
         return Response.json(body);
@@ -126,11 +136,12 @@ test("다음 쪽 공고를 앞 쪽에 더하고 next 주소는 부르지 않는�
     status: "ok",
     collectedCount: 22,
     failedCount: 0,
+    listComplete: true,
   });
   expect(result.diagnostics.message).toContain("listed=22");
 });
 
-test("요청 상한에 이르면 다음 쪽이 있어도 멈추고 마지막 요청은 남은 건수만 한다", async () => {
+test("요청 상한에 이르면 다음 쪽이 있어도 멈추고 실패로 세지 않는다", async () => {
   const calls = installFetch((url) => {
     const offset = Number(url.searchParams.get("offset"));
     const limit = Number(url.searchParams.get("limit"));
@@ -155,15 +166,17 @@ test("요청 상한에 이르면 다음 쪽이 있어도 멈추고 마지막 요
   expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
   expect(result.postings).toHaveLength(25);
   expect(result.diagnostics).toMatchObject({
-    status: "partial",
+    status: "ok",
     collectedCount: 25,
-    failedCount: 1,
+    failedCount: 0,
+    listComplete: false,
   });
-  expect(result.errors?.join(" ")).toContain("다음 쪽");
+  expect(result.errors ?? []).toEqual([]);
   expect(result.diagnostics.message).toContain("listed=25");
+  expect(result.diagnostics.message).toContain("complete=false");
 });
 
-test("쪽 수 상한에 닿았는데 다음 쪽이 있으면 읽은 공고는 남기고 부분 실패로 남긴다", async () => {
+test("쪽 수 상한에 닿았는데 다음 쪽이 있으면 읽은 공고는 남기고 정상으로 둔다", async () => {
   const calls = installFetch((url) => {
     const offset = Number(url.searchParams.get("offset"));
     return {
@@ -176,11 +189,12 @@ test("쪽 수 상한에 닿았는데 다음 쪽이 있으면 읽은 공고는 �
   expect(listCalls(calls)).toHaveLength(6);
   expect(result.postings).toHaveLength(6);
   expect(result.diagnostics).toMatchObject({
-    status: "partial",
+    status: "ok",
     collectedCount: 6,
-    failedCount: 1,
+    failedCount: 0,
+    listComplete: false,
   });
-  expect(result.errors?.join(" ")).toContain("다음 쪽");
+  expect(result.errors ?? []).toEqual([]);
 });
 
 test("두 쪽에 같은 공고가 있으면 한 번만 센다", async () => {
@@ -224,6 +238,7 @@ test("첫 쪽이 0건이면 실패로 남기고 수집 0건과 실패가 있는 
     status: "failed",
     collectedCount: 0,
     failedCount: 1,
+    listComplete: false,
   });
   expect(result.diagnostics.message).toContain("listed=0");
   const health = judgeCollectionHealth(
@@ -248,6 +263,7 @@ test("목록은 왔지만 직무에 맞는 공고가 없으면 정상이다", as
     collectedCount: 0,
     skippedCount: 2,
     failedCount: 0,
+    listComplete: true,
   });
   expect(result.diagnostics.message).toContain("listed=2");
   const health = judgeCollectionHealth(
@@ -282,27 +298,47 @@ test("앞 쪽이 다음을 알려 준 뒤 그 쪽이 비면 읽은 공고는 남
     status: "partial",
     collectedCount: 2,
     failedCount: 1,
+    listComplete: false,
   });
   expect(result.errors?.join(" ")).toContain("offset=2");
   expect(result.errors?.join(" ")).toContain("0건");
   expect(result.diagnostics.message).toContain("listed=2");
 });
 
-test("상세가 비거나 모집 상태를 확인하지 못하면 건너뛰지 않고 실패로 센다", async () => {
+test("상세가 비거나 확인하지 못한 모집 상태는 실패로 세고, 확인한 종료 값 close 는 건너뛴다", async () => {
   const calls = installFetch(
     () => ({
-      data: [listItem(1), listItem(2)],
+      data: [listItem(1), listItem(2), listItem(3)],
       next: null,
     }),
     (id) => {
       if (id === 1) return {};
+      if (id === 2) {
+        return {
+          job: {
+            status: "close",
+            id: 2,
+            position: "백엔드 개발자",
+            company: { name: "가온상점" },
+            detail: {
+              intro: "가상 상점의 주문 서버를 만듭니다.",
+              main_tasks: "주문 API를 만듭니다.",
+              requirements: "서버 개발 경험",
+              preferred_points: "",
+            },
+            skill_tags: [],
+            category_tags: [{ title: "백엔드" }],
+            due_time: "",
+            address: { location: "가상시" },
+          },
+        };
+      }
       return {
         job: {
           status: "closed",
           position: "백엔드 개발자",
           company: { name: "가온상점" },
           detail: { intro: "가상 상점의 주문 서버를 만듭니다." },
-          employee_type_tags: [{ title: "정규직" }],
           skill_tags: [],
           category_tags: [{ title: "백엔드" }],
           due_time: "",
@@ -315,17 +351,20 @@ test("상세가 비거나 모집 상태를 확인하지 못하면 건너뛰지 �
   expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
     "https://www.wanted.co.kr/api/v4/jobs/1",
     "https://www.wanted.co.kr/api/v4/jobs/2",
+    "https://www.wanted.co.kr/api/v4/jobs/3",
   ]);
   expect(result.postings).toEqual([]);
   expect(result.diagnostics).toMatchObject({
     status: "partial",
     collectedCount: 0,
-    skippedCount: 0,
+    skippedCount: 1,
     failedCount: 2,
+    listComplete: true,
   });
   expect(result.errors?.join(" ")).toContain("상세가 비어");
   expect(result.errors?.join(" ")).toContain("모집 상태");
-  expect(result.diagnostics.message).toContain("listed=2");
+  expect(result.errors?.join(" ")).not.toContain("jobs/2");
+  expect(result.diagnostics.message).toContain("listed=3");
 });
 
 test("상세에 모집 상태가 없으면 건너뛰지 않고 실패로 센다", async () => {
@@ -346,6 +385,7 @@ test("상세에 모집 상태가 없으면 건너뛰지 않고 실패로 센다"
     collectedCount: 0,
     skippedCount: 0,
     failedCount: 1,
+    listComplete: true,
   });
   expect(result.errors?.join(" ")).toContain("모집 상태");
   expect(result.diagnostics.message).toContain("listed=1");
@@ -373,6 +413,7 @@ test("중간 쪽의 공고 형식이 깨지면 앞에서 읽은 공고는 남기
     status: "partial",
     collectedCount: 2,
     failedCount: 1,
+    listComplete: false,
   });
   expect(result.errors?.join(" ")).toContain("형식이 아니다");
   expect(result.diagnostics.message).toContain("listed=2");
@@ -402,19 +443,20 @@ test("중간 쪽이 실패하면 앞에서 읽은 공고는 남기고 그 요청
     status: "partial",
     collectedCount: 2,
     failedCount: 1,
+    listComplete: false,
   });
   expect(result.errors?.join(" ")).toContain("403");
   expect(result.diagnostics.message).toContain("listed=2");
 });
 
-test("상세가 요청 제한을 받으면 남은 상세는 부르지 않고 읽은 공고는 남긴다", async () => {
+test("상세가 한 번 제한을 받아도 나머지를 이어서 확인한다", async () => {
   const calls = installFetch(
     () => ({
       data: [listItem(1), listItem(2), listItem(3)],
       next: null,
     }),
-    (id) => {
-      if (id === 2) return { status: 429 };
+    (id, attempt) => {
+      if (id === 2 && attempt === 1) return { status: 429, retryAfter: "0" };
       return detailBody("백엔드 개발자");
     },
   );
@@ -423,6 +465,43 @@ test("상세가 요청 제한을 받으면 남은 상세는 부르지 않고 읽
   expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
     "https://www.wanted.co.kr/api/v4/jobs/1",
     "https://www.wanted.co.kr/api/v4/jobs/2",
+    "https://www.wanted.co.kr/api/v4/jobs/2",
+    "https://www.wanted.co.kr/api/v4/jobs/3",
+  ]);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual([
+    "wanted:1",
+    "wanted:2",
+    "wanted:3",
+  ]);
+  expect(result.diagnostics).toMatchObject({
+    status: "ok",
+    collectedCount: 3,
+    failedCount: 0,
+    listComplete: true,
+  });
+  expect(result.diagnostics.message).toContain("unchecked=0");
+});
+
+test("상세가 다섯 번 연속 실패하면 남은 공고는 부르지 않고 목록을 끝으로 보지 않는다", async () => {
+  const calls = installFetch(
+    () => ({
+      data: Array.from({ length: 8 }, (_, index) => listItem(index + 1)),
+      next: null,
+    }),
+    (id) => {
+      if (id >= 2 && id <= 6) return { status: 429 };
+      return detailBody("백엔드 개발자");
+    },
+  );
+
+  const result = await collect(20);
+  expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
+    "https://www.wanted.co.kr/api/v4/jobs/1",
+    "https://www.wanted.co.kr/api/v4/jobs/2",
+    "https://www.wanted.co.kr/api/v4/jobs/3",
+    "https://www.wanted.co.kr/api/v4/jobs/4",
+    "https://www.wanted.co.kr/api/v4/jobs/5",
+    "https://www.wanted.co.kr/api/v4/jobs/6",
   ]);
   expect(result.postings.map((posting) => posting.identityHash)).toEqual([
     "wanted:1",
@@ -430,10 +509,12 @@ test("상세가 요청 제한을 받으면 남은 상세는 부르지 않고 읽
   expect(result.diagnostics).toMatchObject({
     status: "partial",
     collectedCount: 1,
-    failedCount: 1,
+    failedCount: 5,
+    listComplete: false,
   });
   expect(result.errors?.join(" ")).toContain("429");
-  expect(result.errors?.join(" ")).toContain("확인하지 않은 공고 1건");
-  expect(result.diagnostics.message).toContain("listed=3");
-  expect(result.diagnostics.message).toContain("unchecked=1");
+  expect(result.errors?.join(" ")).toContain("확인하지 않은 공고 2건");
+  expect(result.diagnostics.message).toContain("listed=8");
+  expect(result.diagnostics.message).toContain("unchecked=2");
+  expect(result.diagnostics.message).toContain("complete=false");
 });

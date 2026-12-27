@@ -199,7 +199,10 @@ export class CollectionService {
     );
     await this.collections.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
-        .filter((diagnostic) => diagnostic.status === "ok")
+        .filter(
+          (diagnostic) =>
+            diagnostic.status === "ok" && diagnostic.listComplete !== false,
+        )
         .map((diagnostic) => diagnostic.source),
       upserted.map((entry) => entry.positionId),
       tx,

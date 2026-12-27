@@ -98,6 +98,7 @@ export const postingCandidateSchema = postingSchema
  * - `failedCount`: 요청이나 파싱이 실패해 판단하지 못한 수.
  *
  * 원본 목록 건수처럼 소스마다 다른 값은 `message` 에 적는다.
+ * `listComplete` 는 저장 단계가 읽는다. 없으면 목록을 끝까지 읽은 것이다.
  */
 export const sourceDiagnosticSchema = z
   .object({
@@ -109,6 +110,7 @@ export const sourceDiagnosticSchema = z
     failedCount: z.number().int().nonnegative(),
     discoveryModes: z.array(discoveryModeSchema),
     message: z.string(),
+    listComplete: z.boolean().optional(),
   })
   .strict();
 
