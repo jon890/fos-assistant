@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.FakeLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.Judged;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
@@ -27,7 +28,6 @@ import com.bifos.assistant.browser.login.domain.LoginJudgmentReader;
 import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,7 +55,7 @@ class LoginFillTest {
     private static final String USER = "synthetic-username";
     private static final String SECRET = "synthetic-password";
     private static final String CREDENTIALS = "{\"login\":true,\"stage\":\"credentials\",\"username\":0,\"passwordField\":1,\"submit\":2}";
-    private static final Target TARGET = new Target("browser", URI.create("http://example.test"));
+    private static final Target TARGET = new Target(new BrowserRef("browser"));
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);

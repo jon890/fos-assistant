@@ -7,7 +7,14 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
+import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessage;
+import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.type.PendingJudgment;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
+import com.bifos.assistant.chat.nextturn.application.NextTurnDispatcher;
+import com.bifos.assistant.chat.nextturn.application.SteerLedger;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.nextturn.application.SkillDelegationQuestions;
@@ -34,6 +41,8 @@ import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.mcp.tool.connector.application.dto.ConnectionResumeStatus;
+import com.bifos.assistant.mcp.tool.connector.application.port.ConnectionResumes;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ConnectorCatalogTimes;
@@ -51,6 +60,7 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -72,6 +82,21 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
     @Autowired
     ReadyContinuations continuations;
+
+    @Autowired
+    ConnectionResumes resumes;
+
+    @Autowired
+    PendingMessageStore pendingRows;
+
+    @Autowired
+    SteerLedger ledger;
+
+    @Autowired
+    NextTurnDispatcher dispatcher;
+
+    @Autowired
+    AutowireCapableBeanFactory beans;
 
     @Autowired
     ApplicationEventPublisher events;
@@ -227,6 +252,260 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
 
         chat.send(dad, origin.conversationId(), "내일은?", CHIEF);
         assertThat(stub().received().getLast().input()).as("한 번 알린 일은 다시 알리지 않는다").doesNotContain("# 연결 준비를 기다리던 일");
+    }
+
+
+    @Test
+    @DisplayName("준비 중에 온 글을 비서가 이어 달라는 뜻으로 정하면, 그 답이 끝난 뒤 다시 기다렸다가 준비가 끝나면 한 번만 이어 간다")
+    void decidedMessageResumesOnceWhenReady() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> {
+            assertThat(decide(origin, true)).isEqualTo(ConnectionResumeStatus.WILL_RESUME);
+            continuations.checkAll();
+            assertThat(outcomeOf(card)).as("답이 도는 동안은 다시 기다리지 않는다").isEqualTo("MOVED_ON");
+        });
+
+        assertThat(stub().received().getLast().input()).contains("(connector_id " + PLUGIN + ")", "그대로 이어서 해 줘");
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        continuations.checkAll();
+        idle();
+        assertThat(resumed()).as("아직 준비 중이다").isEmpty();
+
+        change(binding, found -> found.ready(Instant.now()));
+        CompletableFuture.allOf(
+            CompletableFuture.runAsync(() -> events.publishEvent(new ConnectorInstallSettled(dad.id()))),
+            CompletableFuture.runAsync(continuations::checkAll)).join();
+        idle();
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+        assertThat(notices(origin)).as("다시 말해 달라는 줄을 남기지 않는다").containsExactly(WAITING);
+    }
+
+
+    @Test
+    @DisplayName("이어 가기로 정한 뒤 준비가 실패하면 이어 가지 않고 까닭을 한 번만 알린다")
+    void decidedMessageTellsFailedPreparation() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> decide(origin, true));
+
+        change(binding, found -> found.markApplyFailed(Instant.now()));
+        continuations.checkAll();
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("UNAVAILABLE");
+        assertThat(notices(origin)).containsExactly(WAITING, FAILED);
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이어 가기로 정한 뒤 그만두라고 하면 비서가 다시 안내받으며 기다림이 끝나고, 준비가 끝나도 이어 가지 않는다")
+    void stopAfterDecisionEndsWaiting() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> decide(origin, true));
+
+        chat.send(dad, origin.conversationId(), "아니 됐어", CHIEF);
+
+        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "아니 됐어");
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("이어 가기로 정한 답이 먼저 끝나 중지 글이 비서에게 가지 못해도, 준비가 끝난 뒤 이어 가지 않는다")
+    void lateStopIsNotOvertaken() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        Long[] root = new Long[1];
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> {
+            root[0] = latest(origin);
+            decide(origin, true);
+            // 답이 끝나기 직전에 온 글을 모델이 순수한 중지로 판단했지만 아직 멈추지 못했다
+            judged(origin, "아니 됐어", PendingJudgment.STOPPING, root[0]);
+        });
+        assertThat(messages.findByConversationIdOrderByIdAsc(origin.conversationId())).filteredOn(line -> line.steerState() == SteerState.ALREADY_DONE)
+            .extracting(ChatMessage::content).containsExactly("아니 됐어");
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(resumed()).isEmpty();
+        assertThat(notices(origin)).as("사용자가 그만둔 것은 따로 알리지 않는다").containsExactly(WAITING);
+    }
+
+
+    @Test
+    @DisplayName("판단을 기다리는 글이 있으면 이어 가지 않고 두었다가, 중지로 판단되면 끝낸다")
+    void judgingMessageIsNotOvertaken() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        Long[] root = new Long[1];
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> {
+            root[0] = latest(origin);
+            decide(origin, true);
+            judged(origin, "아니 됐어", PendingJudgment.JUDGING, root[0]);
+        });
+        change(binding, found -> found.ready(Instant.now()));
+
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).as("아직 무슨 글인지 모른다").isEqualTo("AWAITING_READY");
+        assertThat(resumed()).isEmpty();
+
+        PendingMessage item = pendingRows.read(origin.conversationId()).items().getFirst();
+        ledger.recordUnsent(conversations.findById(origin.conversationId()).orElseThrow(), item.id(), item.content(), dad.id(), root[0], queue -> SteerState.ALREADY_DONE);
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("동시 실행 자리가 없어 멈춰 둔 대기 글을 앞질러 이어 가지 않는다. 그 글을 보내면 비서가 기다리던 일과 함께 받아 다시 정한다")
+    void heldMessageIsNotOvertaken() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> decide(origin, true));
+        queued(origin, "아니 됐어", true);
+        change(binding, found -> found.ready(Instant.now()));
+
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("AWAITING_READY");
+        assertThat(resumed()).isEmpty();
+
+        pendingRows.hold(origin.conversationId(), false);
+        dispatcher.tryNext(origin.conversationId());
+        idle();
+        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "아니 됐어");
+        continuations.checkAll();
+        idle();
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("보낼 수 있는 대기 글이 있으면 이어 가지 않고 그 글의 차례를 먼저 연다")
+    void queuedMessageGoesFirst() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> decide(origin, true));
+        queued(origin, "아니 됐어", false);
+        change(binding, found -> found.ready(Instant.now()));
+
+        continuations.checkAll();
+        idle();
+
+        assertThat(stub().received().getLast().input()).contains("# 연결 준비를 기다리던 일", "아니 됐어");
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        assertThat(resumed()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답을 받지 못한 마지막 글인지 보는 확인은 대기 글을 세지 않고, 대기 글 확인은 멈춘 글과 판단 중인 글도 센다")
+    void pendingIsNotUnanswered() throws Exception {
+        AgentExecution origin = originTurn();
+        Long room = origin.conversationId();
+        assertThat(chat.unanswered(room)).isFalse();
+        assertThat(chat.hasPendingMessages(room)).isFalse();
+
+        queued(origin, "아니 됐어", true);
+        assertThat(chat.unanswered(room)).as("멈춘 대기 글").isFalse();
+        assertThat(chat.hasPendingMessages(room)).as("멈춘 대기 글").isTrue();
+
+        judged(origin, "아니 됐어", PendingJudgment.JUDGING, origin.id());
+        assertThat(chat.unanswered(room)).as("판단 중인 글").isFalse();
+        assertThat(chat.hasPendingMessages(room)).as("판단 중인 글").isTrue();
+
+        pendingRows.clear(room);
+        messages.save(ChatMessage.fromUser(room, dad.id(), "답을 받지 못한 글", Instant.now()));
+        assertThat(chat.unanswered(room)).isTrue();
+        assertThat(chat.hasPendingMessages(room)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("이어 가는 비서는 카드를 닫은 뒤에 바뀐 조건까지 보낸 순서로 받는다")
+    void changedConditionIsPassed() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        sendDeciding(origin, "이어서 하되 지난달 것만", () -> decide(origin, true));
+
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains(REQUESTS + "\n1. 맡길 일을 정한다\n2. 이어서 하되 지난달 것만"));
+    }
+
+
+    @Test
+    @DisplayName("다시 건 기다림은 서버가 다시 떠도 DB 의 줄만으로 한 번만 이어 간다")
+    void decidedWaitingSurvivesRestart() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> decide(origin, true));
+        change(binding, found -> found.ready(Instant.now()));
+
+        // 다시 뜬 서버처럼 메모리를 이어받지 않은 새 객체가 준비 끝 사건 없이 예약 확인을 돈다
+        ReadyContinuations restarted = beans.createBean(ReadyContinuations.class);
+        restarted.runScheduled();
+        idle();
+        beans.createBean(ReadyContinuations.class).runScheduled();
+        idle();
+
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        assertThat(resumed()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("이어 가기로 정한 답을 사용자가 멈추면 다시 기다리지 않는다")
+    void stoppedAnswerDropsDecision() throws Exception {
+        AgentExecution origin = originTurn();
+        ConnectorBinding binding = preparingPlugin();
+        UUID card = finishedCard(origin);
+
+        sendDeciding(origin, "그대로 이어서 해 줘", () -> {
+            decide(origin, true);
+            chat.stop(dad, latest(origin));
+        });
+
+        assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
+        change(binding, found -> found.ready(Instant.now()));
+        continuations.checkAll();
+        idle();
+        assertThat(resumed()).isEmpty();
     }
 
 
@@ -543,8 +822,43 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
     }
 
 
+    /** 답이 도는 동안 온 글을 그 판단 상태의 대기 글로 넣는다. */
+    private void judged(AgentExecution origin, String text, PendingJudgment judgment, Long root) {
+        queued(origin, text, false);
+        pendingRows.change(origin.conversationId(), queue -> queue.withJudgment(queue.items().getLast().id(), judgment, root, Instant.now()));
+    }
+
+
+    private void queued(AgentExecution origin, String text, boolean held) {
+        pendingRows.change(origin.conversationId(), queue -> new PendingMessages(held, List.of(new PendingMessage(1L, text, Instant.now()))));
+    }
+
+
+    /** 비서가 그 글에 답하는 동안 {@code during} 을 한다. */
+    private void sendDeciding(AgentExecution origin, String text, Runnable during) {
+        stub().beforeAwait(during);
+        try {
+            chat.send(dad, origin.conversationId(), text, CHIEF);
+        } finally {
+            stub().beforeAwait(() -> {
+            });
+        }
+    }
+
+
+    /** 지금 답하는 비서가 {@code connection_resume} 으로 정한 것과 같다. */
+    private ConnectionResumeStatus decide(AgentExecution origin, boolean resume) {
+        return resumes.decide(latest(origin), PLUGIN, resume);
+    }
+
+
+    private Long latest(AgentExecution origin) {
+        return executions.findFirstByConversationIdOrderByIdDesc(origin.conversationId()).orElseThrow().id();
+    }
+
+
     private boolean usedTool(AgentExecution origin) {
-        Long latest = executions.findFirstByConversationIdOrderByIdDesc(origin.conversationId()).orElseThrow().id();
+        Long latest = latest(origin);
         return executionEvents.findByExecutionIdInOrderByExecutionIdAscSequenceAsc(List.of(latest)).stream()
             .anyMatch(event -> event.eventType() == ExecutionEventType.TOOL_STARTED);
     }

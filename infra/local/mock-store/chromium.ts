@@ -32,6 +32,8 @@ export function storeOnlyFlags(store: {
     `--host-resolver-rules=${[...own, "MAP * ~NOTFOUND"].join(",")}`,
     // 이 브라우저만 이번 실행의 인증서를 믿는다
     `--ignore-certificate-errors-spki-list=${store.spki}`,
+    // 쓰던 프로필의 디스크 캐시에 남은 실제 사이트의 화면은 네트워크 없이도 열린다. 캐시를 읽지도 쓰지도 않는다
+    "--disk-cache-dir=/dev/null",
   ];
 }
 
@@ -55,16 +57,26 @@ export class Chromium {
     () => {};
   private readonly process: ChildProcess;
   private readonly profile: string;
+  /** 받은 프로필은 부른 쪽이 치운다. */
+  private readonly ownProfile: boolean;
   private readonly waiting = new Map<number, (message: Message) => void>();
   private lastId = 0;
   private rest = "";
 
-  constructor(flags: string[]) {
-    if (!CHROMIUM)
+  constructor(
+    flags: string[],
+    {
+      program = CHROMIUM,
+      profile,
+    }: { program?: string; profile?: string } = {},
+  ) {
+    if (!program)
       throw new Error("Chromium 이 없다. 있는 자리를 TEST_CHROMIUM 으로 준다");
-    this.profile = mkdtempSync(join(tmpdir(), "mock-store-browser-"));
+    this.ownProfile = profile === undefined;
+    this.profile =
+      profile ?? mkdtempSync(join(tmpdir(), "mock-store-browser-"));
     this.process = spawn(
-      CHROMIUM,
+      program,
       [
         ...(process.getuid?.() === 0 || process.env.CI ? ["--no-sandbox"] : []),
         "--no-first-run",
@@ -142,6 +154,7 @@ export class Chromium {
       await this.closed;
       clearTimeout(late);
     }
+    if (!this.ownProfile) return;
     rmSync(this.profile, {
       recursive: true,
       force: true,

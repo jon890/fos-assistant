@@ -48,7 +48,7 @@ class McpAgentDelegateToolTest {
     @Test
     @DisplayName("자동 답이 먼저 받은 실패는 도구에서 까닭을 중복 전달하지 않고 다음 차례에 결과가 온다고 알린다")
     void alreadyDeliveredFailureComesInLaterTurn() {
-        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null, false);
+        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, null, null, false, false, false);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, false));
 
         assertThat(delegate()).contains("다음 차례에 따로 온다").doesNotContain("한 번만 다시 맡기거나 직접");
@@ -58,11 +58,21 @@ class McpAgentDelegateToolTest {
     @Test
     @DisplayName("맡긴 답이 결과를 바로 받으면 결제를 넘긴 일의 남은 결제 안내를 함께 준다")
     void deliveredResultCarriesRemainingPaymentNote() {
-        WorkLine done = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.SUCCEEDED, List.of(), null, "관리비를 냈다", null, false);
+        WorkLine done = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.SUCCEEDED, List.of(), null, "관리비를 냈다", null, false, false, false);
         when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(done), true, true, false, true));
         when(views.remainingPaymentNote(1L)).thenReturn(Optional.of("남은 결제 안내"));
 
         assertThat(delegate()).contains("관리비를 냈다", "남은 결제 안내");
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡기지 않은 일이 구매 단추를 막은 채 실패한 결과를 바로 받으면, 그 까닭으로는 다시 맡기지 말라고 먼저 알리고 다른 까닭일 때만 다시 맡기는 안내를 준다")
+    void blockedPurchaseFailureTellsReasonFirst() {
+        WorkLine failure = new WorkLine(1L, 1L, "조회", "worker", SubtaskStatus.FAILED, List.of(), null, "누르지 못했다", null, false, false, true);
+        when(waiter.awaitWork(parent, 1L)).thenReturn(new WorkWait(List.of(failure), true, true, false, true));
+
+        assertThat(delegate()).containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "다른 까닭으로 실패했으면", "한 번만 다시 맡기거나 직접");
     }
 
 

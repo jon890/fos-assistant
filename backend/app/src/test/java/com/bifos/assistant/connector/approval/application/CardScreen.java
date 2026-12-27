@@ -3,8 +3,8 @@ package com.bifos.assistant.connector.approval.application;
 import com.bifos.assistant.browser.application.BrowserScreens;
 import com.bifos.assistant.browser.application.FakeRemoteScreen;
 import com.bifos.assistant.browser.application.RecordingScreenSink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import java.net.URI;
 import java.util.UUID;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -37,7 +37,7 @@ final class CardScreen implements AutoCloseable {
 
     /** 보던 화면을 그 카드의 화면으로 바꾼다. */
     void show(UUID card) {
-        screens.open(userId, userId, card, new BrowserScreenLink.Target("test", URI.create("http://browser.test")), new RecordingScreenSink());
+        screens.open(userId, userId, card, new BrowserScreenLink.Target(new BrowserRef("test")), new RecordingScreenSink());
     }
 
 

@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.presentation;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,7 +36,6 @@ final class McpCallLog {
     static final int KEY_LIMIT = 20;
     /** 모양이 맞지 않는 키 대신 남기는 표시다. */
     static final String UNREADABLE_KEY = "?";
-    private static final Pattern KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
     /** 도구 이름과 도구 호출 번호의 모양이다. 실행 기록의 도구 이름 칸(128자)과 같다. */
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
 
@@ -90,7 +90,7 @@ final class McpCallLog {
                 over++;
                 continue;
             }
-            keys.add(KEY.matcher(key).matches() ? key : UNREADABLE_KEY);
+            keys.add(McpArgumentsRejected.canShowFieldName(key) ? key : UNREADABLE_KEY);
         }
         if (over > 0) {
             keys.add("+" + over);

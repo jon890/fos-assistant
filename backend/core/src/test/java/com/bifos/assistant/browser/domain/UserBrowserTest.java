@@ -23,7 +23,7 @@ class UserBrowserTest {
         UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
         assertThat(browser.screenSince()).isNull();
         browser.beginStart(NOW);
-        browser.markRunning("c1", NOW.plusSeconds(5));
+        browser.markRunning(new BrowserRef("c1"), NOW.plusSeconds(5));
         assertThat(browser.screenSince()).isEqualTo(NOW.plusSeconds(5));
     }
 
@@ -36,7 +36,7 @@ class UserBrowserTest {
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.STOPPED);
         assertThat(browser.userId()).isEqualTo(7L);
         assertThat(browser.profileKey()).isEqualTo(KEY);
-        assertThat(browser.containerId()).isNull();
+        assertThat(browser.browserRef()).isNull();
         assertThat(browser.createdAt()).isNull();
     }
 
@@ -50,9 +50,9 @@ class UserBrowserTest {
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.STARTING);
 
         Instant ready = NOW.plusSeconds(5);
-        browser.markRunning("c1", ready);
+        browser.markRunning(new BrowserRef("c1"), ready);
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.RUNNING);
-        assertThat(browser.containerId()).isEqualTo("c1");
+        assertThat(browser.browserRef().value()).isEqualTo("c1");
         assertThat(browser.startedAt()).isEqualTo(ready);
         assertThat(browser.lastActiveAt()).isEqualTo(ready);
     }
@@ -84,7 +84,7 @@ class UserBrowserTest {
 
         browser.markStopped(NOW);
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(browser.containerId()).isNull();
+        assertThat(browser.browserRef()).isNull();
         assertThat(browser.startedAt()).isNull();
     }
 
@@ -133,7 +133,7 @@ class UserBrowserTest {
     void rejectsRunningWithoutStarting() {
         UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
 
-        assertThatThrownBy(() -> browser.markRunning("c1", NOW))
+        assertThatThrownBy(() -> browser.markRunning(new BrowserRef("c1"), NOW))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_BUSY));
     }
@@ -145,7 +145,7 @@ class UserBrowserTest {
         UserBrowser browser = running();
         browser.resetStopped(NOW);
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.STOPPED);
-        assertThat(browser.containerId()).isNull();
+        assertThat(browser.browserRef()).isNull();
 
         browser.beginStart(NOW);
         browser.resetStopped(NOW);
@@ -185,7 +185,7 @@ class UserBrowserTest {
     private static UserBrowser running() {
         UserBrowser browser = UserBrowser.create(7L, KEY, NOW);
         browser.beginStart(NOW);
-        browser.markRunning("c1", NOW);
+        browser.markRunning(new BrowserRef("c1"), NOW);
         return browser;
     }
 
@@ -197,19 +197,19 @@ class UserBrowserTest {
         assertThat(browser.keyHanded()).isFalse();
 
         browser.beginStart(NOW);
-        browser.markRunning("c1", NOW);
-        assertThat(browser.serviceContainerId()).isEqualTo("c1");
+        browser.markRunning(new BrowserRef("c1"), NOW);
+        assertThat(browser.controlledRef().value()).isEqualTo("c1");
         assertThat(browser.keyHanded()).isTrue();
 
         browser.beginStop(NOW);
         browser.markStopped(NOW);
-        assertThat(browser.serviceContainerId()).isNull();
+        assertThat(browser.controlledRef()).isNull();
         assertThat(browser.keyHanded()).isFalse();
 
         browser.beginStart(NOW);
-        browser.markRunning("c2", NOW);
+        browser.markRunning(new BrowserRef("c2"), NOW);
         browser.resetStopped(NOW);
-        assertThat(browser.serviceContainerId()).as("상태 맞추기").isNull();
+        assertThat(browser.controlledRef()).as("상태 맞추기").isNull();
     }
 
 
@@ -221,13 +221,13 @@ class UserBrowserTest {
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_BUSY));
 
         browser.beginStart(NOW);
-        browser.markRunning("c1", NOW);
+        browser.markRunning(new BrowserRef("c1"), NOW);
         browser.markServiceFailed("service_failed", NOW.plusSeconds(1));
 
         assertThat(browser.status()).isEqualTo(UserBrowserStatus.FAILED);
         assertThat(browser.lastError()).isEqualTo("service_failed");
-        assertThat(browser.containerId()).isNull();
-        assertThat(browser.serviceContainerId()).isNull();
+        assertThat(browser.browserRef()).isNull();
+        assertThat(browser.controlledRef()).isNull();
         assertThat(browser.startedAt()).isNull();
 
         browser.beginStart(NOW.plusSeconds(2));

@@ -9,6 +9,7 @@ import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.docker.infra.DockerServiceRoutes;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
@@ -89,10 +90,11 @@ public final class BrowserHostAssembly {
         LiveProperties<BrowserProperties> settings = LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(true, servers.proxyUrl(), IMAGE,
             BrowserHostServers.NETWORK, servers.servicePort() - 2, profileRoot.toString(), "/example/browser-profiles", "/example/profile", 1024, 1.0, 256,
             256, 2, IDLE_TIMEOUT, START_TIMEOUT, Duration.ofMinutes(30), Duration.ofMinutes(30), null, Duration.ofSeconds(10), 4, commit));
-        var runtime = new DockerProxyBrowserRuntime(settings);
-        var profiles = new FileBrowserProfileStore(settings);
         var secret = new BrowserServiceSecret(mock(ServerSecrets.class));
-        var client = new BrowserServiceClient(secret, new HttpBrowserServiceTransport(), settings, clock);
+        var routes = new DockerServiceRoutes(secret);
+        var runtime = new DockerProxyBrowserRuntime(settings, routes);
+        var profiles = new FileBrowserProfileStore(settings);
+        var client = new BrowserServiceClient(routes, new HttpBrowserServiceTransport(), settings, clock);
         ReflectionTestUtils.setField(client, "pause", skip);
         var link = new BrowserServiceGate(client, secret, profiles, settings);
         var images = new BrowserImageVersions(settings, runtime, link);

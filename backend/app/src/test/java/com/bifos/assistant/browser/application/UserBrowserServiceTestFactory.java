@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
@@ -9,7 +10,6 @@ import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.FakeBrowserService;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.function.BiConsumer;
@@ -25,7 +25,7 @@ public final class UserBrowserServiceTestFactory {
         UserBrowserRepository browsers,
         BrowserRuntime runtime,
         BrowserProfileStore profiles,
-        Predicate<URI> chromium,
+        Predicate<BrowserRef> chromium,
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens) {
@@ -38,7 +38,7 @@ public final class UserBrowserServiceTestFactory {
         UserBrowserRepository browsers,
         BrowserRuntime runtime,
         BrowserProfileStore profiles,
-        Predicate<URI> chromium,
+        Predicate<BrowserRef> chromium,
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens,
@@ -54,13 +54,13 @@ public final class UserBrowserServiceTestFactory {
         UserBrowserRepository browsers,
         BrowserRuntime runtime,
         BrowserProfileStore profiles,
-        Predicate<URI> chromium,
+        Predicate<BrowserRef> chromium,
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens,
         BrowserLoginHold loginHold,
         BrowserStartupCookies startupCookies,
-        BiConsumer<Long, URI> trim) {
+        BiConsumer<Long, BrowserRef> trim) {
         return create(
             browsers, runtime, profiles, FakeBrowserService.chromium(chromium).onTrim(trim), properties, clock, screens, loginHold,
             startupCookies);
