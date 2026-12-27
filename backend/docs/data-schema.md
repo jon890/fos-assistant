@@ -518,6 +518,7 @@ RepositoryQueryMysqlTest는 저장소 SQL을 실행하며 값과 경쟁은 별�
 
 칸의 뜻은 엔티티와 스키마의 주석이 갖는다. 주석에 없는 것은 아래다.
 
+- `agent_id` 는 파일을 만든 에이전트다. 외래 키가 없어 에이전트를 지워도 남고, 가릴 수 없으면 비어 있다. 정하는 규칙은 [파일 공간 설계](../../docs/features/agent/workspace/design.md#만든-에이전트) 가 갖는다. 묶음 안 파일 행은 비어 있다.
 - `vault_fingerprint` 는 대화 번호, 경로, 본문 바이트로 만든다. 실행 공간에서 읽은 행은 경로 앞에 `/workspace/` 를 붙이고, 작업 폴더에서 가져온 행은 대화 번호 자리가 비어 있다. `(vault_user_id, vault_fingerprint)` 에 유일 제약이 있어 같은 보관 요청은 한 건이다.
 - `vault_body` 의 암호문은 `v1.<IV>.<암호문과 태그>` 모양이고 평문은 두지 않는다.
 - `(vault_bundle_id, path)` 에 색인이 있다.

@@ -459,7 +459,7 @@ class McpFileSpaceReadToolTest {
 
 
     private long keep(AppUser owner, Conversation chat, String path, byte[] bytes, String title, String description) {
-        return vault.keep(owner.id(), chat.id(), VaultOrigin.PUT, path, bytes, title, description, WAIT).item().id();
+        return vault.keep(owner.id(), chat.id(), null, VaultOrigin.PUT, path, bytes, title, description, WAIT).item().id();
     }
 
 

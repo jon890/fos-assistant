@@ -407,6 +407,7 @@ test("답의 그림은 만든 순서로 보이고 보관하거나 기한이 지�
             usedBytes: 0,
             quotaBytes: 5 * 1024 ** 3,
             full: false,
+            agents: [],
           },
         });
       },
