@@ -529,8 +529,6 @@ McpCallerResolver
 McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
-McpContentDraftSnapshots
-McpContentDraftTools
 McpCurrentCallerGuard
 McpDelegateStatusTools
 McpDelegateTools
