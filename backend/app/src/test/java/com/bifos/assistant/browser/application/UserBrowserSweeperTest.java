@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
@@ -493,12 +494,12 @@ class UserBrowserSweeperTest {
 
         shared.reconcile();
         // 두 번 셌다면 상한(10분 안 두 번)에 걸려 여기서 거절된다
-        ReachableBrowser reached = revival.ensureReachable(201L);
+        ReachableBrowser reached = revival.ensureReachable(BrowserKeys.browser(201L));
 
         assertThat(reached.restarted()).as("앞 브라우저의 탭이 사라졌으므로 다시 켰다고 알린다").isTrue();
         assertThat(status(201L)).isEqualTo(UserBrowserStatus.RUNNING);
         runtime.exit("c2", 76);
-        assertThatThrownBy(() -> revival.ensureReachable(201L)).as("두 번째로 끝나면 상한이다").isInstanceOf(BrowserStrainedException.class);
+        assertThatThrownBy(() -> revival.ensureReachable(BrowserKeys.browser(201L))).as("두 번째로 끝나면 상한이다").isInstanceOf(BrowserStrainedException.class);
     }
 
 

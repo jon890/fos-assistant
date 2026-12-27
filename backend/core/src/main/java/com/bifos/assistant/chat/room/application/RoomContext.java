@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat.room.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -97,6 +99,12 @@ public class RoomContext {
     private final TransactionTemplate transactions;
 
 
+    /** 자정 뒤의 예약 작업이 연다. 하루 한도를 판정한 turn 이 없다. */
+    public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, Consumer<ChatMessage> publish) {
+        rollIfNewDay(user, agent, conversation, evaluation, null, publish);
+    }
+
+
     /**
      * 대화방이 날짜를 넘었으면 옛 session 을 요약해 알림 줄로 남기고 두 session 칸을 새 값으로 바꾼다. 질문을 저장하기 전에 사용자가 보낸
      * turn 과 자정 뒤의 예약 작업이 부른다. 다시 시도는 날을 새로 넘기지 않아 부르지 않는다. 부르는 쪽이 그 대화의 turn 잠금을 쥐고, 잠금을 잡은 뒤에 읽었거나
@@ -106,15 +114,17 @@ public class RoomContext {
      * 버리고 저장된 session 을 따른다. 요약이 실패하면 아무것도 바꾸지 않는다.
      *
      * @param evaluation 품질 평가가 연 turn 이 부른다. 요약 실행도 평가로 적어 하루 한도에서 뺀다
+     * @param quota 이 요약을 부른 turn 의 하루 한도 판정. 그 turn 이 자기 구독으로 넘어갔으면 요약도 그 구독으로 돈다. 없으면 null 이다
      * @param publish 저장한 알림 줄을 열린 화면에 알린다. 그 일은 {@code chat.turn} 이 갖는다
      */
-    public void rollIfNewDay(CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, Consumer<ChatMessage> publish) {
+    public void rollIfNewDay(
+        CurrentUser user, Agent agent, Conversation conversation, boolean evaluation, SharedQuotaDecision quota, Consumer<ChatMessage> publish) {
         if (conversation.purpose() != ConversationPurpose.ROOM || !crossedDay(conversation)) {
             return;
         }
         // 옛 루트에 성공한 실행이 없으면 앞 요약이 아직 Hermes session 에 닿지 않았다. 요청에 함께 넣어 잃지 않게 한다.
         Optional<String> previous = carried(conversation);
-        Optional<String> summary = PrepTimer.timed(PrepPart.SUMMARY, () -> summarize(user, agent, conversation, previous, evaluation));
+        Optional<String> summary = PrepTimer.timed(PrepPart.SUMMARY, () -> summarize(user, agent, conversation, previous, evaluation, quota));
         if (summary.isEmpty()) {
             return;
         }
@@ -224,15 +234,18 @@ public class RoomContext {
      *
      * <p>대화 밖 실행으로 남긴다. 대화에 질문 없는 루트 실행이 생기면 그 대화에서 남긴 기억에 늘 바깥 글 표시가
      * 붙기 때문이다(ADR-20261204 / memory-auto-save). 대화의 에이전트로 돌고 범주와 단계는 사람 없는 실행과 같다(Claude 구독 스펙 REQ18).
+     * 한도 때문에 자기 구독으로 넘어간 turn 의 요약만 그 구독으로 돈다.
      */
     private Optional<String> summarize(
-        CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous, boolean evaluation) {
+        CurrentUser user, Agent agent, Conversation conversation, Optional<String> previous, boolean evaluation, SharedQuotaDecision quota) {
         AgentExecution execution = null;
         try {
             StartedModelExecution<AgentExecution> started;
             try {
                 started = modelExecutionStart.start(user, agent, evaluation ? StartKind.EVALUATION : StartKind.PART_OF_RUN,
-                    current -> modelTiers.resolveAutomatic(user, conversation, current, null),
+                    current -> quota != null && quota.switched()
+                        ? modelTiers.resolveFollowed(user, current, new CategoryChoice(quota.model().category(), quota.model().tier()))
+                        : modelTiers.resolveAutomatic(user, conversation, current, null),
                     (current, resolved, scope) -> executions.startDetached(user, current, resolved.choice(), resolved.tier(), scope));
             } catch (ModelResolutionFailure failure) {
                 execution = executions.startDetached(user, agent, ModelChoice.defaults(), null, null);

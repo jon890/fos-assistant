@@ -18,6 +18,7 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
 import java.time.Clock;
 import com.bifos.assistant.memory.application.port.LaterUserMessages;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -107,6 +108,7 @@ class ChoiceOrderSheetActTest {
         var grant = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), mock(PurchaseSubmissions.class), sites);
         when(execution.id()).thenReturn(31L);
         when(execution.treeRootId()).thenReturn(30L);
+        when(execution.subtaskId()).thenReturn(null);
         when(execution.conversationId()).thenReturn(12L);
         when(preparation.usesChoice(execution)).thenReturn(true);
         when(preparation.allows(anyLong(), any(), any())).thenReturn(true);
@@ -120,7 +122,7 @@ class ChoiceOrderSheetActTest {
         when(ownedSites.sites(any())).thenReturn(Optional.of(List.of()));
         when(ownedSites.owns(any())).thenReturn(url -> false);
         var browsers = mock(UserBrowserRevival.class);
-        when(browsers.ensureReachable(7L)).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
+        when(browsers.ensureReachable(new BrowserKey(7L, "turn:30"))).thenReturn(new ReachableBrowser(new BrowserEndpoint(11L, new BrowserRef("container")), false));
         var logs = mock(RunWorkLogs.class);
         when(logs.of(any(AgentExecution.class))).thenReturn(new WorkLogContext(7L, 1L, "아빠", null, 31L));
         var control = mock(BrowserAgentControl.class);

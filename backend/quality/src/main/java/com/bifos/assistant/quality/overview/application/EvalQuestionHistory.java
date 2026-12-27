@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -56,7 +57,7 @@ public class EvalQuestionHistory {
 
     /**
      * 평가의 문항마다 같은 문항을 같은 정한 모델로 돌린, 더 일찍 시작한 가장 가까운 결과를 찾는다. 단계로 돈 평가는 같은 단계끼리 견준다. 건너뛰었거나 보내지 못한 결과는
-     * 견줄 시간과 비용이 없어 고르지 않는다.
+     * 견줄 시간과 비용이 없어 고르지 않는다. 운영 결과와 로컬 결과는 서로 견주지 않는다.
      *
      * @throws ApiException 없거나 다른 그룹의 평가면 {@code QUALITY_EVAL_NOT_FOUND}
      */
@@ -74,7 +75,7 @@ public class EvalQuestionHistory {
 
 
     /**
-     * 평가가 도는 문항을 도는 순서로 낸다.
+     * 평가가 도는 문항을 도는 순서로 낸다. 마지막 결과는 이 서버가 돌린 것만 본다.
      *
      * @throws ApiException 모르는 묶음이면 {@code QUALITY_EVAL_BUNDLE_UNKNOWN}
      */
@@ -83,7 +84,8 @@ public class EvalQuestionHistory {
             .orElseThrow(() -> new ApiException(ErrorCode.QUALITY_EVAL_BUNDLE_UNKNOWN, "no such eval bundle"));
         Map<QuestionKey, EndedItem> last = new HashMap<>();
         // 오래된 것부터 읽으므로 뒤에 넣은 것이 마지막 결과다
-        finished(admin, EvalOverviewService.MAX_DAYS).forEach(found -> last.put(found.key(), found));
+        rows.findOperationsStartedSince(admin.groupId(), QualityRunKind.EVAL, since(EvalOverviewService.MAX_DAYS)).stream().flatMap(EndedItem::of)
+            .forEach(found -> last.put(found.key(), found));
         return bundle.questions().stream()
             .map(question -> new EvalQuestionRow(question.id(), question.tag(), question.turns().size(),
                 Optional.ofNullable(last.get(new QuestionKey(bundleId, question.id()))).map(EvalQuestionHistory::result).orElse(null)))
@@ -113,17 +115,17 @@ public class EvalQuestionHistory {
 
     private Map<QuestionKey, EvalPreviousResult> previous(QualityRun run, Planned planned, Set<QuestionKey> wanted) {
         Map<QuestionKey, EvalPreviousResult> found = new HashMap<>();
-        Long before = run.id();
+        QualityRun before = run;
         while (found.size() < wanted.size()) {
-            List<QualityRun> page = rows.findRecentBefore(run.groupId(), QualityRunKind.EVAL, before,
-                PAGE_SIZE);
-            page.stream().flatMap(EndedItem::of)
+            List<QualityRun> page = rows.findStartedEarlier(before, PAGE_SIZE);
+            // 최근 평가부터 오므로, 한 평가 안에서도 마지막 회차부터 본다
+            page.stream().flatMap(earlier -> EndedItem.of(earlier).toList().reversed().stream())
                 .filter(item -> item.sent() && item.planned().equals(planned) && wanted.contains(item.key()))
                 .forEach(item -> found.putIfAbsent(item.key(), previous(item)));
             if (page.size() < PAGE_SIZE) {
                 break;
             }
-            before = page.getLast().id();
+            before = page.getLast();
         }
         return found;
     }
@@ -139,17 +141,21 @@ public class EvalQuestionHistory {
 
     private static EvalQuestionResult result(EndedItem found) {
         ItemUsage usage = found.item().usage();
-        return new EvalQuestionResult(found.run().publicId(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
+        return new EvalQuestionResult(found.run().publicId(), found.attempt(), found.run().source(), found.startedAt(), found.item().status(), found.cause(), found.item().reasonCode(),
             found.rule(), found.item().failures(), found.item().stoppedTurn(), found.planned().tier(), found.planned().model(), found.served(), found.mismatched(),
             found.item().elapsedMs(), usage == null ? null : usage.inputTokens(), usage == null ? null : usage.outputTokens(),
             usage == null ? null : usage.costMicros(), usage == null ? null : usage.currency());
     }
 
 
-    /** 그룹의 평가에서 기간 안에 끝난 문항이다. 오래된 것부터다. */
+    /** 그룹의 평가에서 기간 안에 끝난 문항이다. 로컬 결과도 든다. 오래된 것부터다. */
     private Stream<EndedItem> finished(CurrentUser admin, int days) {
-        return rows.findStartedSince(
-            admin.groupId(), QualityRunKind.EVAL, clock.instant().minus(EvalOverviewService.days(days))).stream().flatMap(EndedItem::of);
+        return rows.findStartedSince(admin.groupId(), QualityRunKind.EVAL, since(days)).stream().flatMap(EndedItem::of);
+    }
+
+
+    private Instant since(int days) {
+        return clock.instant().minus(EvalOverviewService.days(days));
     }
 
 

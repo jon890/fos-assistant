@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ConnectorOAuthPassage {
     /** 현재 칸이 이 시간 안에 만료되면 내주기 전에 갱신한다. */
-    private static final Duration FRESH = Duration.ofMinutes(1);
+    static final Duration FRESH = Duration.ofMinutes(1);
 
     private final ConnectorOAuthSigner signer;
     private final ConnectorOAuthTokens tokens;

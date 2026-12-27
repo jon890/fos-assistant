@@ -101,7 +101,7 @@ export function SimpleAuthCard({
   const name = siteName || handoff.connectorTitle;
   const mark = state ? serviceMark(state.site, name) : NEUTRAL_MARK;
   const shown = error ?? auth.failure;
-  const stopCard = () => onDone(handoff, stop);
+  const stopCard = () => auth.finish.stopping(onDone(handoff, stop));
   const frame = {
     ref: card,
     testId: "simple-auth-card",

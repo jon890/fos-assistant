@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockingDetails;
@@ -17,9 +18,12 @@ import com.bifos.assistant.connector.payment.presentation.PaymentResumeControlle
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.deploy.application.dto.IntakeStatus.State;
+import com.bifos.assistant.hermes.StubHermesRunsClient;
+import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.testsupport.PaymentReports;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -72,6 +76,11 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     private static final String AUTH_DEFERRED = "결제 결과를 확인하지 않고 할 일로 옮겼어요. 할 일의 \"지금 하기\" 로 주문 내역부터 확인해요.";
 
     @Autowired
+    DailyQuotaService quotas;
+    @Autowired
+    HermesRunsClient hermesRuns;
+
+    @Autowired
     PaymentFlows flows;
     @Autowired
     PaymentFlowCodec codec;
@@ -109,6 +118,34 @@ class PaymentRemindersTest extends ProductOfferTestBase {
         }).when(judges).submit(any());
         doNothing().when(continuations).request(any(), any());
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.ACTIVE)).when(paymentScreens).judge(any(), any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 쓴 뒤에도 결제를 보낸 뒤의 내역 확인과 결제 할 일의 지금 하기는 새 요청으로 거절되지 않고 비서가 이어 간다")
+    void paymentContinuesAfterSharedQuotaRunsOut() throws Exception {
+        doCallRealMethod().when(continuations).request(any(), any());
+        ConnectorAction waiting = authenticationHanded();
+        background.awaitIdle(Duration.ofSeconds(20));
+        quotas.changeLimit(user.id(), 0L);
+        int before = stub().received().size();
+
+        continuations.wrapUp(waiting.paymentRootId());
+        resumes.endStale(now.plus(Duration.ofMinutes(31)));
+        todos.resume(user.id(), paymentTodo().publicId());
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        PaymentFlow lookup = flowOf(waiting);
+        assertThat(lookup.phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(stub().received().subList(before, stub().received().size())).as("주문 내역을 읽을 비서의 실행")
+            .anySatisfy(command -> assertThat(command.input()).contains(lookup.lookup().lookupId().toString()));
+        assertThat(runs.findAll().stream().filter(run -> run.userId().equals(user.id())))
+            .noneMatch(run -> ErrorCode.SHARED_QUOTA_EXHAUSTED.name().equals(run.errorCode()));
+    }
+
+
+    private StubHermesRunsClient stub() {
+        return (StubHermesRunsClient)hermesRuns;
     }
 
 
