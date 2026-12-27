@@ -31,6 +31,12 @@ public enum ValueFillStatus {
     }
 
 
+    /** 한 일의 시도로 세는가. 넣지 않았어도 비서가 로그인을 처음부터 되풀이하게 하는 거절은 센다. 세지 않으면 같은 로그인을 끝없이 다시 한다. */
+    public boolean counted() {
+        return entered() || this == OTHER_ACCOUNT || this == PAGE_CHANGED;
+    }
+
+
     /** 도구의 결과에 쓰는 글이다. */
     public String code() {
         return name().toLowerCase(Locale.ROOT);

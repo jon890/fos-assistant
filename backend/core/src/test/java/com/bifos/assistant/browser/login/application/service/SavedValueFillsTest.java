@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.application.service;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -16,16 +17,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.ServiceScreens;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.application.dto.PageReadStatus;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
+import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest.Field;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
+import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.browser.service.ServiceFixtures;
@@ -37,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +57,7 @@ class SavedValueFillsTest {
 
     private static final Long OWNER = 7L;
     private static final String WORK = "turn:1";
+    private static final Long CONVERSATION = 101L;
     private static final String SITE = "example.com";
     private static final Instant AT = Instant.parse("2026-12-26T00:00:00Z");
     /** 넣은 값을 저장한 때다. */
@@ -63,7 +71,8 @@ class SavedValueFillsTest {
     private final BrowserLoginDriver driver = mock(BrowserLoginDriver.class);
     private final BrowserLoginLink service = mock(BrowserLoginLink.class);
     private final LoginKeepRecords keeps = mock(LoginKeepRecords.class);
-    private final SavedValueFills fills = new SavedValueFills(saved, workLogs, driver, service, keeps);
+    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
+    private final SavedValueFills fills = new SavedValueFills(saved, workLogs, driver, service, keeps, tabs);
     /** 서비스가 받은 요청의 사본이다. 보낸 뒤 값을 지우므로 받은 때 옮겨 둔다. */
     private final List<JsonNode> sent = new ArrayList<>();
     private final List<char[]> given = new ArrayList<>();
@@ -75,6 +84,7 @@ class SavedValueFillsTest {
         when(saved.valueStatus(OWNER, SITE)).thenReturn(Optional.of(SavedLoginStatus.READY));
         when(saved.valuesSavedAt(OWNER, SITE)).thenReturn(Optional.of(SAVED_AT));
         when(saved.attempt(OWNER, SITE, WORK)).thenReturn(Optional.of(AT));
+        when(saved.allows(OWNER, SITE, WORK)).thenReturn(true);
         when(saved.open(eq(OWNER), eq(SITE), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
             "synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-value".getBytes(StandardCharsets.UTF_8))));
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L, 2L, 3L);
@@ -82,6 +92,7 @@ class SavedValueFillsTest {
         });
         doAnswer(call -> Optional.ofNullable(call.<Function<Target, Object>>getArgument(1).apply(new Target("c", URI.create("http://localhost")))))
             .when(driver).onService(any(), any());
+        when(tabs.acting(eq(browser(OWNER)), any(Target.class))).thenAnswer(call -> call.<Target>getArgument(1).of(CONVERSATION));
         when(service.fillPicked(any(), any())).thenAnswer(call -> {
             Map<String, Object> request = call.getArgument(1);
             sent.add(JSON.valueToTree(request));
@@ -119,6 +130,15 @@ class SavedValueFillsTest {
         assertThat(request.path("values").size()).isEqualTo(2);
         assertThat(given.getFirst()).containsOnly('\0');
         verify(saved, never()).undoAttempt(any(), any(), any(), any());
+    }
+
+
+    @Test
+    @DisplayName("이 일을 시킨 대화의 번호를 서비스에 함께 주어, 로그인한 바로 뒤에 받은 파일을 그 대화에서 저장할 수 있다")
+    void tellsConversation() {
+        fill(USERNAME, PASSWORD);
+
+        verify(service).fillPicked(argThat(target -> CONVERSATION.equals(target.conversationId())), any());
     }
 
 
@@ -181,15 +201,42 @@ class SavedValueFillsTest {
 
 
     @Test
-    @DisplayName("서비스가 넣지 않은 까닭을 그대로 돌려주고 시도를 되돌린다")
+    @DisplayName("서비스가 화면을 새로 열었거나, 새 비밀번호를 정하는 화면이거나, 칸이 덮여 넣지 않았으면 그 까닭을 돌려주고 시도를 되돌린다")
     void undoesAttemptWhenNotEntered() {
-        for (String reason : List.of("reopened", "other_account", "new_password_page", "covered")) {
+        for (String reason : List.of("reopened", "new_password_page", "covered")) {
             answer = "{\"status\":\"" + reason + "\"}";
             assertThat(fill(PASSWORD).code()).isEqualTo(reason);
         }
 
-        verify(saved, times(4)).undoAttempt(OWNER, SITE, WORK, AT);
+        verify(saved, times(3)).undoAttempt(OWNER, SITE, WORK, AT);
         assertThat(fills.signedIn(OWNER, WORK)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("비밀번호를 거절당할 때마다 비서가 첫 화면부터 아이디를 다시 넣어도, 한 일에서 세 번까지만 하고 그 뒤에는 아이디도 넣지 않는다")
+    void boundsRestartedLogins() {
+        AtomicReference<SavedLoginHistory> history = new AtomicReference<>(SavedLoginHistory.empty());
+        when(saved.allows(OWNER, SITE, WORK)).thenAnswer(ignored -> history.get().allows(WORK, AT));
+        when(saved.attempt(OWNER, SITE, WORK)).thenAnswer(ignored -> {
+            if (!history.get().allows(WORK, AT)) {
+                return Optional.empty();
+            }
+            history.updateAndGet(before -> before.attemptOf(WORK, AT));
+            return Optional.of(AT);
+        });
+        doAnswer(ignored -> history.updateAndGet(before -> before.withoutAttempt(WORK, AT))).when(saved).undoAttempt(any(), any(), any(), any());
+
+        for (String refusal : List.of("other_account", "page_changed", "other_account")) {
+            answer = "{\"status\":\"submitted\"}";
+            assertThat(fill(USERNAME)).isEqualTo(ValueFillStatus.SUBMITTED);
+            answer = "{\"status\":\"" + refusal + "\"}";
+            assertThat(fill(PASSWORD).code()).isEqualTo(refusal);
+        }
+
+        assertThat(fill(USERNAME)).isEqualTo(ValueFillStatus.ATTEMPTS_USED);
+        assertThat(fill(PASSWORD)).isEqualTo(ValueFillStatus.ATTEMPTS_USED);
+        verify(service, times(6)).fillPicked(any(), any());
     }
 
 

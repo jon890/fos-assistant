@@ -353,6 +353,12 @@ public class SavedLogins implements BrowserStartupCookies {
     }
 
 
+    /** 그 일이 그 사이트에 저장한 비밀번호를 더 넣어도 되는가. 세지는 않는다. */
+    public boolean allows(Long userId, String site, String work) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().allows(work, clock.instant())).isPresent();
+    }
+
+
     /**
      * 그 일이 저장한 비밀번호를 넣기 직전에 시도를 센다. 요청 둘이 겹쳐도 상한을 넘지 않게 확인과 기록을 한 트랜잭션에서 한다.
      *

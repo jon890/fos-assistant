@@ -1,9 +1,14 @@
-package com.bifos.assistant.browser.login.application;
+package com.bifos.assistant.browser.login.application.service;
 
+import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
+import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
+import com.bifos.assistant.browser.login.application.LoginFill;
+import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
+import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.ValueFillRequest;
 import com.bifos.assistant.browser.login.application.port.LoginKeepRecords;
@@ -62,6 +67,7 @@ public class SavedValueFills {
     private final BrowserLoginDriver driver;
     private final BrowserLoginLink service;
     private final LoginKeepRecords keepRecords;
+    private final BrowserTabControl tabs;
     /** Control Plane 이 다시 뜨면 비고, 그 로그인은 결과를 모르는 채로 남는다. */
     private final Map<String, Waiting> waiting = new LinkedHashMap<>() {
         @Override
@@ -95,17 +101,17 @@ public class SavedValueFills {
             return ValueFillStatus.ATTEMPTS_USED;
         }
         boolean password = request.fields().stream().anyMatch(field -> PASSWORD.equals(field.kind()));
-        // 아이디만 넣는 화면은 세지 않는다. 사이트가 계정을 잠그는 것은 틀린 비밀번호를 되풀이할 때다
+        // 아이디만 넣는 화면은 세지 않는다. 사이트가 계정을 잠그는 것은 틀린 비밀번호를 되풀이할 때다. 시도를 다 쓴 일은 아이디도 넣지 않는다
         Optional<Instant> attempt = password ? saved.attempt(userId, site, request.work()) : Optional.empty();
-        if (password && attempt.isEmpty()) {
+        if (password ? attempt.isEmpty() : !saved.allows(userId, site, request.work())) {
             return ValueFillStatus.ATTEMPTS_USED;
         }
-        ValueFillStatus result = ValueFillStatus.PAGE_CHANGED;
+        ValueFillStatus result = null;
         try {
             result = send(request, site, password, picked.get());
             return result;
         } finally {
-            if (!result.entered()) {
+            if (result == null || !result.counted()) {
                 attempt.ifPresent(at -> saved.undoAttempt(userId, site, request.work(), at));
             }
         }
@@ -174,7 +180,7 @@ public class SavedValueFills {
         String tab = request.screen().tabId();
         try (var ignored = driver.agentHold(browserKey, tab)) {
             return driver.onService(browserKey, target -> {
-                JsonNode answer = answer(target, body);
+                JsonNode answer = answer(tabs.acting(browserKey, target), body);
                 ValueFillStatus status = ValueFillStatus.of(answer.path("status").asString("")).orElse(ValueFillStatus.SUBMITTED_UNKNOWN);
                 if (status.entered() && answer.path("kept").asBoolean(false)) {
                     kept(browserKey.userId(), request.executionId(), site);
