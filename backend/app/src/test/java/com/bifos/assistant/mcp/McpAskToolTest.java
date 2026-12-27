@@ -14,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -180,7 +179,7 @@ class McpAskToolTest {
         sharedToken = tokens.issue(SHARED, "shared").rawToken();
         targetToken = tokens.issue(TARGET_PROFILE, "target").rawToken();
         agents.save(Agent.of(TARGET_CODE, "가계부 담당", TARGET_PROFILE, "http://agent-runtime.test/p/" + TARGET_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, user.id()));
+            CostMode.API, CredentialScope.DEDICATED, user.id()));
     }
 
 

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryReads;
@@ -127,7 +126,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         AgentExecution origin = originTurn();
         jdbc.update("UPDATE agent_execution SET unattended = TRUE, from_unattended_work = TRUE, view_only = TRUE WHERE id = ?", origin.id());
         Agent helper = agents.save(Agent.of("ask-helper", "도우미", "ask-helper", "http://agent-runtime.test/p/helper",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         boolean briefing = source.equals("아침 브리핑");
         Agent parentAgent = briefing ? briefingWorker(origin, helper) : worker;
         stub().beforeAwait(() -> await(finishDelegations));
@@ -376,7 +375,7 @@ class PromotedDelegatedAskTest extends SubtaskTestSupport {
         check.attachRoot(origin.id(), origin.hermesSessionId());
         checks.save(check);
         Agent parent = agents.save(Agent.of("briefing-parent", "정리 담당", "briefing-parent", "http://agent-runtime.test/p/parent",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         when(installs.readToolGuard(parent.hermesProfile())).thenReturn(true);
         when(installs.readToolGuard(helper.hermesProfile())).thenReturn(true);
         return parent;

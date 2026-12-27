@@ -30,7 +30,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
@@ -105,7 +104,6 @@ class AgentRunnerSubmitFailureTest {
         API_BASE_URL,
         CostMode.API,
         CredentialScope.DEDICATED,
-        AgentVisibility.PRIVATE,
         1L);
     private final AgentExecution started = mock(AgentExecution.class);
     private final AgentExecution failed = mock(AgentExecution.class);
@@ -121,6 +119,8 @@ class AgentRunnerSubmitFailureTest {
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class))).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean())).thenCallRealMethod();
         when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any())).thenCallRealMethod();
+        when(contextAssembler.withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), anyBoolean(), any(), anyBoolean()))
+            .thenCallRealMethod();
         when(started.id()).thenReturn(3L);
         when(failed.id()).thenReturn(3L);
         when(failed.status()).thenReturn(ExecutionStatus.FAILED);

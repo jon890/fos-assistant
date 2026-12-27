@@ -85,16 +85,13 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
 
 
     /**
-     * 그 사용자가 볼 수 있는 줄이 있는 collection 이다. 그 사용자의 {@code USER} 줄과 그 그룹의 {@code GROUP} 줄을 보고 작업 지식은 뺀다. 에이전트 실행이 받는 영역에
+     * 그 사용자가 볼 수 있는 줄이 있는 collection 이다. 작업 지식은 뺀다. 에이전트 실행이 받는 영역에
      * 그룹 목록에서 빠진 영역을 더할 때 쓴다.
-     *
-     * @param groupId 그 사용자의 그룹. null 이면 {@code GROUP} 조건이 참이 되지 않는다
      */
     @Query("select distinct m.collection from Memory m"
-        + " where ((m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId)"
-        + " or (m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.GROUP and m.groupId = :groupId))"
+        + " where m.scope = com.bifos.assistant.memory.domain.type.MemoryScope.USER and m.ownerUserId = :userId"
         + MemoryQueries.NOT_TASK_KNOWLEDGE)
-    List<String> findReadableCollections(@Param("userId") Long userId, @Param("groupId") Long groupId);
+    List<String> findReadableCollections(@Param("userId") Long userId);
 
 
     /** 그 사용자의 개인 줄이 있는 collection 이다. 하루 정리가 정리할 collection 을 고른다. */

@@ -7,6 +7,7 @@ import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,18 @@ public class DockerServiceRoutes implements BrowserServiceRoutes {
     public Optional<ServiceRoute> route(BrowserRef browser) {
         return Optional.ofNullable(hosts.get(browser))
             .map(host -> new ServiceRoute(URI.create("http://" + host), URI.create("ws://" + host), keys.key(browser)));
+    }
+
+
+    /** 찾아 둔 길이 있는가. */
+    boolean knows(BrowserRef browser) {
+        return hosts.containsKey(browser);
+    }
+
+
+    /** 지금 길을 찾아 둔 번호들이다. */
+    Set<BrowserRef> known() {
+        return Set.copyOf(hosts.keySet());
     }
 
 

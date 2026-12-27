@@ -6,4 +6,8 @@ import com.bifos.assistant.browser.domain.BrowserRef;
 public interface BrowserServiceKeys {
 
     byte[] key(BrowserRef browser);
+
+
+    /** 앞 기동이 넘긴 열쇠를 이번 기동이 다시 만들 수 있는가. */
+    boolean persistent();
 }

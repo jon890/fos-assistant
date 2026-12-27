@@ -1,5 +1,7 @@
 package com.bifos.assistant.agent;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.hermes.application.port.HermesRequestRejected;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -22,7 +24,6 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.util.Optional;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.application.dto.PendingToolsetOutcome;
@@ -51,7 +52,7 @@ class AgentDefaultToolsetsTest {
     private final AgentDefaultToolsets service = new AgentDefaultToolsets(
         toolsets, skillFiles, connectorBindings, mock(BackgroundTasks.class), new PeopleProperties(CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, List.of()), agents,
         transactions);
-    private final Agent agent = agent(AgentVisibility.PRIVATE);
+    private final Agent agent = agent();
 
 
     @BeforeEach
@@ -186,24 +187,6 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
-    @DisplayName("그룹 공개 에이전트에는 셸 계열을 에이전트 전용 공간에 켜고 사진 계열은 켜지 않는다")
-    void dropsPrivateOnlyToolsetsForGroupAgent() {
-        Agent group = agent(AgentVisibility.GROUP);
-        ReflectionTestUtils.setField(group, "id", 9L);
-        when(toolsets.readEnabled(group.apiBaseUrl(), group.hermesProfile())).thenReturn(List.of("delegation"));
-        when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(group));
-
-        service.apply(group, List.of("web", "terminal", "file", "code_execution", "vision", "image_gen"));
-
-        verify(toolsets).writeApiServerInSandbox(
-            group.hermesProfile(),
-            List.of("web", "terminal", "file", "code_execution", "fos-assistant"),
-            "a9");
-        verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
-    }
-
-
-    @Test
     @DisplayName("비밀을 요청하는 올린 스킬이 있으면 셸 계열을 켜지 않는다")
     void dropsShellToolsetsWhenSkillRequestsSecrets() {
         when(skillFiles.uploadedRequestingSecrets(agent.hermesProfile())).thenReturn(List.of("leaky"));
@@ -262,17 +245,53 @@ class AgentDefaultToolsetsTest {
 
 
     @Test
-    @DisplayName("만든 뒤 그룹 공개로 바뀐 에이전트에는 잠그고 다시 읽은 공개 범위대로 에이전트 전용 공간에 켠다")
+    @DisplayName("넘겨받은 에이전트가 아니라 잠그고 다시 읽은 에이전트의 주인 키로 켠다")
     void appliesToLatestLockedEntity() {
-        Agent group = agent(AgentVisibility.GROUP);
-        ReflectionTestUtils.setField(group, "id", 9L);
-        when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(group));
+        Agent latest = agent();
+        ReflectionTestUtils.setField(latest, "ownerUserId", 9L);
+        when(agents.findByIdForUpdate(any())).thenReturn(Optional.of(latest));
 
         service.apply(agent, List.of("web", "terminal", "image_gen"));
 
         verify(toolsets).writeApiServerInSandbox(
-            group.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "a9");
+            latest.hermesProfile(), List.of("web", "terminal", "image_gen", "fos-assistant"), "u9");
         verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), eq("u1"));
+    }
+
+
+    @Test
+    @DisplayName("이미 켜진 실행 공간 도구를 지금 주인 키로 다시 저장한다")
+    void rewritesSandboxWithOwnerKey() {
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("web", "terminal"));
+
+        service.rewriteSandbox(agent);
+
+        verify(toolsets).writeApiServerInSandbox(agent.hermesProfile(), List.of("web", "terminal", "fos-assistant"), "u1");
+    }
+
+
+    @Test
+    @DisplayName("실행 공간 도구가 꺼져 있으면 다시 저장하지 않는다")
+    void skipsSandboxRewriteWithoutSandboxTools() {
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("web"));
+
+        service.rewriteSandbox(agent);
+
+        verify(toolsets, never()).writeApiServerInSandbox(anyString(), anyList(), anyString());
+        verify(toolsets, never()).writeApiServer(anyString(), anyList(), anyString());
+    }
+
+
+    @Test
+    @DisplayName("정책 밖 profile 이라 실행 공간을 다시 저장하지 못하면 AGENT_SANDBOX_UNAVAILABLE 로 올린다")
+    void failsSandboxRewriteOutsidePolicy() {
+        when(toolsets.readEnabled(agent.apiBaseUrl(), agent.hermesProfile())).thenReturn(List.of("terminal"));
+        HermesRequestRejected unlisted = mock(HermesRequestRejected.class);
+        when(unlisted.profileUnlisted()).thenReturn(true);
+        doThrow(unlisted).when(toolsets).writeApiServerInSandbox(anyString(), anyList(), anyString());
+
+        assertThatThrownBy(() -> service.rewriteSandbox(agent))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.AGENT_SANDBOX_UNAVAILABLE));
     }
 
 
@@ -288,7 +307,7 @@ class AgentDefaultToolsetsTest {
     }
 
 
-    private static Agent agent(AgentVisibility visibility) {
+    private static Agent agent() {
         return Agent.of(
             "basic",
             "기본",
@@ -296,7 +315,6 @@ class AgentDefaultToolsetsTest {
             "http://listener.test/p/basic",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             1L);
     }
 }

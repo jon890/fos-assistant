@@ -1,9 +1,14 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
+import com.bifos.assistant.browser.docker.infra.FileBrowserProfileStore;
 
 /** 디렉터리를 만들거나 지우지 않는 프로필 저장소다. 테스트가 보려는 메서드만 익명 클래스로 덮어쓴다. */
-public class NoopBrowserProfileStore implements BrowserProfileStore {
+public class NoopBrowserProfileStore extends FileBrowserProfileStore {
+
+    public NoopBrowserProfileStore() {
+        super(null);
+    }
+
 
     @Override
     public void ensure(String profileKey) {

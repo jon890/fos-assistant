@@ -31,6 +31,8 @@ export interface AdapterOptions {
 export interface AdapterCollectionResult {
   postings: Posting[];
   diagnostics: Omit<SourceDiagnostic, "importedCount">;
+  /** 이번 목록에서 읽은 원티드 공고 식별자. 재확인은 이 공고를 빼고 고른다. */
+  wantedListedIdentityHashes?: string[];
   errors?: string[];
 }
 
@@ -72,6 +74,8 @@ export interface CollectionDiagnostics {
   wantedLimit: number;
   includeTossArticles: boolean;
   sourceDiagnostics: SourceDiagnostic[];
+  /** 이번 목록에서 읽은 원티드 공고 식별자. 재확인은 이 공고를 빼고 고른다. */
+  wantedListedIdentityHashes?: string[];
   errors: string[];
 }
 

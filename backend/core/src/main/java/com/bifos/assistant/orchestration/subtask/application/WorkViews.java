@@ -60,6 +60,8 @@ public class WorkViews {
 
     /** 목표를 이뤘는지 보고하지 않고 끝난 줄의 결과에 붙인다. */
     static final String NO_REPORT_NOTE = "맡은 에이전트가 목표를 이뤘는지 보고하지 않고 끝냈다. 상태가 끝남이어도 이룬 것으로 보지 않고, 이뤘는지는 위 답과 서버가 적은 결제 사실로 정한다.";
+    /** 보고는 했지만 목표를 이뤘는지를 비워 둔 줄의 결과에 붙인다. 이미 제출하고 확인만 못 한 일은 이 칸을 비워 보고하므로, 다시 해 두 번 제출하지 않게 한다. */
+    static final String UNVERIFIED_NOTE = "맡은 에이전트가 보고했지만 목표를 이뤘는지는 비워 뒀다. 이룬 것으로 보지 않는다. 이미 제출했고 확인만 못 한 일이면 다시 하거나 맡기지 않고, 제출한 것과 확인하지 못한 것을 말하고 내역 확인을 권한다.";
     /** 사이트가 막아 멈춘 줄의 까닭 뒤에 붙인다. 맡은 에이전트의 글이 아니라 서버의 지시라 감싸지 않는다. */
     static final String SITE_BLOCKED_NOTE = "브라우저로 열었을 때 사이트가 접근을 막아 멈췄다. 이 사이트를 직접 다시 열거나 이 사이트를 여는 일을 다시 맡기지 않는다.";
 
@@ -412,13 +414,19 @@ public class WorkViews {
 
     /**
      * 끝난 줄의 결과를 낸 실행이 목표를 이뤘는지 보고하지 않았다는 사실이다. 실행이 답을 내면 줄은 끝남이 되므로, 이 말이 없으면 비서가 끝남을 목표를 이룬 것으로 읽는다. 서버는
-     * 답의 글을 보고 짐작하지 않는다. 질문을 올려 일이 된 실행은 보고하라는 안내를 받지 않고 시작했으므로 뺀다.
+     * 답의 글을 보고 짐작하지 않는다. 보고했지만 이뤘는지를 비워 뒀으면 보고가 없다고 하지 않고 그 사실을 준다. 질문을 올려 일이 된 실행은 보고하라는 안내를 받지 않고 시작했으므로 뺀다.
      *
-     * @return 보고했거나 질문을 올려 일이 된 줄이면 빈 값
+     * @return 이뤘는지까지 보고했거나 질문을 올려 일이 된 줄이면 빈 값
      */
     public Optional<String> missingReport(DelegatedSubtask row) {
-        boolean reported = row.promoted() || report(row).filter(found -> found.achieved() != null && Objects.equals(found.executionId(), row.resultExecutionId())).isPresent();
-        return reported ? Optional.empty() : Optional.of(NO_REPORT_NOTE);
+        if (row.promoted()) {
+            return Optional.empty();
+        }
+        Optional<SubtaskReport> own = report(row).filter(found -> Objects.equals(found.executionId(), row.resultExecutionId()));
+        if (own.isEmpty()) {
+            return Optional.of(NO_REPORT_NOTE);
+        }
+        return own.get().achieved() == null ? Optional.of(UNVERIFIED_NOTE) : Optional.empty();
     }
 
 

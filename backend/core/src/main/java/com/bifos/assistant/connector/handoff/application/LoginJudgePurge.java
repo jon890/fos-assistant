@@ -2,7 +2,6 @@ package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -166,7 +165,7 @@ public class LoginJudgePurge implements JudgmentSessionCleanup {
         }
         String profile = execution.profileName();
         return Optional.of(Agent.of(profile, profile, profile, hermes.profileBaseUrl(profile), CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP, null));
+            null));
     }
 
 

@@ -63,7 +63,6 @@ const terminal = (enabled: boolean) => ({
       tier: "OWNER",
       enabled,
       editable: true,
-      requiresPrivate: false,
     },
   ],
   unclassifiedEnabled: [],

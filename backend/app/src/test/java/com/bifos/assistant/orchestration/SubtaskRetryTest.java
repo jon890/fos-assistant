@@ -183,7 +183,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
     @ParameterizedTest(name = "이뤘다고 보고={0}")
     @ValueSource(booleans = {true, false})
-    @DisplayName("답만 내고 목표를 이뤘는지 보고하지 않은 일은 끝남으로 두되 결과 답과 도구 결과에 보고가 없다고 전하고, 보고했으면 전하지 않는다")
+    @DisplayName("답만 내고 보고하지 않은 일은 끝남으로 두되 결과 답과 도구 결과에 보고가 없다고 전하고, 보고했으면 전하지 않는다")
     void tellsMissingReport(boolean reports) {
         AgentExecution origin = originTurn();
         stub().willAnswer(command -> {
@@ -191,9 +191,10 @@ class SubtaskRetryTest extends SubtaskTestSupport {
                 return result(command.sessionId(), "completed", "결과 답");
             }
             Long executionId = subtasks.findAll().getFirst().currentExecutionId();
-            // 단계만 적은 보고는 목표를 이뤘는지 말하지 않는다
-            SubtaskReport report = new SubtaskReport(null, null, "가격을 읽는다", List.of(), null, null, null, null, false, reports ? true : null);
-            assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            if (reports) {
+                SubtaskReport report = new SubtaskReport(null, null, "가격을 읽었다", List.of(), null, null, null, null, false, true);
+                assertThat(views.recordReport(dad.id(), executionId, report).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            }
             return result(command.sessionId(), "completed", "가격을 읽지 못해 등록하지 못했다");
         });
 
@@ -270,6 +271,36 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("이미 제출했고 확인만 못 했다고 achieved 를 비워 보고한 하위 작업은 다시 돌지 않고, 결과 답이 확인하지 못한 사실을 받는다")
+    void doesNotRetrySubmittedButUnverifiedReport() {
+        AgentExecution origin = originTurn();
+        String told = "응모를 제출했지만 응모 내역이 열리지 않아 접수됐는지 확인하지 못했다";
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            Long executionId = subtasks.findAll().getFirst().currentExecutionId();
+            SubtaskReport unverified = new SubtaskReport(null, null, told, List.of(), null, null, null, null, false, null);
+            assertThat(views.recordReport(dad.id(), executionId, unverified).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+            return result(command.sessionId(), "completed", told);
+        });
+
+        Long work = create(origin, step("[이벤트 응모]"));
+
+        eventually(() -> delivered(work), "제출한 일의 결과 답이 열린다");
+        assertThat(statuses(work)).containsExactly(SUCCEEDED);
+        assertThat(retryCount(row(work, 0).id())).isZero();
+        assertThat(attemptsOf("[이벤트 응모] 를 한다")).as("다시 돌면 같은 신청이 두 번 들어간다").singleElement()
+            .satisfies(command -> assertThat(command.input()).as("보고 안내")
+                .contains("이미 제출했고", "false 가 아니라 achieved 를 비우고", "무엇을 제출했고 무엇을 확인하지 못했는지 적는다"));
+        assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
+            .satisfies(command -> assertThat(command.input()).contains(told)
+                .contains("보고: 맡은 에이전트가 보고했지만 목표를 이뤘는지는 비워 뒀다", "다시 하거나 맡기지 않고", "내역 확인을 권한다")
+                .doesNotContain("보고하지 않고 끝냈다"));
+    }
+
+
+    @Test
     @DisplayName("담당이 까닭을 들어 멈추면 까닭이 상한을 넘어도 맨 앞의 물을 것이 다시 하는 시도와 결과 답에 다음 행동과 함께 전해진다")
     void handsStoppedReasonToAssistantWithNextAction() {
         AgentExecution origin = originTurn();
@@ -297,7 +328,7 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         assertThat(attempts.get(1).input()).contains(RETRY_HEADER, "일을 진행하지 않고 같은 까닭으로 다시 보고한다", kept);
         assertThat(stub().received()).filteredOn(command -> command.input().contains(RESULT_ANSWER)).singleElement()
             .satisfies(command -> assertThat(command.input())
-                .containsSubsequence("하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일", "할 일이 없다고 쓰지 않는다", "결제 결과를 모르면 주문 내역 확인", "일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다", "결과를 모르는 결제는 다시 시도하거나 맡기지 않는다", "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
+                .containsSubsequence("하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일", "할 일이 없다고 쓰지 않는다", "결제나 신청의 결과를 모르면 내역 확인", "일시적인 오류로 멈췄으면 까닭을 적어 새로 맡긴다", "결과를 모르는 결제는 다시 시도하거나 맡기지 않는다", "그 밖의 실패는", "<external-data>\n" + kept + "\n</external-data>"));
     }
 
 

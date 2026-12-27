@@ -1,5 +1,5 @@
 /**
- * 사용자가 이름만 넣어 에이전트를 만들고, 그룹에 공개하고, 지우는 흐름을 본다.
+ * 사용자가 이름만 넣어 에이전트를 만들고 지우는 흐름을 본다.
  *
  * <p>만든 에이전트는 지운 상태로 남는다. 뒤의 시나리오가 목록을 셀 때 섞이지 않게 한다.
  */
@@ -17,7 +17,6 @@ import {
 type AgentView = {
   code: string;
   name: string;
-  visibility: string;
   editable: boolean;
   ownedByMe: boolean;
 };
@@ -41,10 +40,6 @@ export const agentLifecycleScenario: Scenario = {
     expect(
       created.name === "숙제 도우미",
       `만든 에이전트의 이름이 다르다: ${created.name}`,
-    );
-    expect(
-      created.visibility === "PRIVATE",
-      `공개 범위 기본값이 PRIVATE 가 아니다: ${created.visibility}`,
     );
     expect(
       created.editable && created.ownedByMe,
@@ -88,37 +83,15 @@ export const agentLifecycleScenario: Scenario = {
       `답에 보낸 문장이 없다: ${turn.assistantText}`,
     );
 
-    step("비공개인 동안 dad 의 목록에 없다");
+    step("관리자인 dad 의 사용 목록에 없다");
     expect(
       !(await listOf(context, context.tokens.dad)).some(
         (agent) => agent.code === created.code,
       ),
-      "비공개 에이전트가 다른 사용자의 목록에 보인다",
+      "에이전트가 다른 사용자의 목록에 보인다",
     );
 
-    step("그룹 공개로 바꾸면 dad 의 목록에 보인다");
-    const shared = expectStatus(
-      await call(context, `/agents/${created.code}/visibility`, {
-        method: "PATCH",
-        token: context.tokens.kid,
-        body: { visibility: "GROUP" },
-      }),
-      200,
-      "그룹 공개로 바꾸기",
-    ).json<AgentView>();
-    expect(
-      shared.visibility === "GROUP" && shared.ownedByMe,
-      "그룹으로 바꾼 뒤 주인이 남지 않았다",
-    );
-    const inDadList = (await listOf(context, context.tokens.dad)).find(
-      (agent) => agent.code === created.code,
-    );
-    expect(inDadList !== undefined, "그룹 공개 에이전트가 dad 의 목록에 없다");
-    expect(!inDadList!.ownedByMe, "dad 가 kid 의 에이전트 주인으로 보인다");
-
-    step(
-      "지우면 둘 다의 목록에서 빠지고 그 대화에 보내면 없는 것으로 거절한다",
-    );
+    step("지우면 목록에서 빠지고 그 대화에 보내면 없는 것으로 거절한다");
     // test-support 대화 만들기가 잠시 둔 기본 비서는 지울 수 없다(PRIMARY_AGENT_PROTECTED). 지우기 전에 되돌린다.
     // 되돌리기는 잠시 둔 기본 비서로 만든 기본 대화도 접는다. 그래서 그 대화로 보내면 대화가 먼저 없는 것으로 거절된다.
     // 지운 에이전트의 남은 대화가 AGENT_NOT_FOUND 인 것은 Control Plane 테스트(ConversationMissingAgentTest)가 본다.

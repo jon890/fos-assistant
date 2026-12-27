@@ -11,7 +11,6 @@ import com.bifos.assistant.agent.application.port.AgentConnectorNames;
 import com.bifos.assistant.agent.application.port.ProfileSkillFiles;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import java.util.List;
@@ -37,7 +36,7 @@ class AgentCapabilitiesReaderTest {
     private static Agent agent(long id, String code) {
         Agent agent = Agent.of(
             code, code, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, 1L);
+            CredentialScope.SHARED_HOUSEHOLD, 1L);
         ReflectionTestUtils.setField(agent, "id", id);
         return agent;
     }

@@ -1,6 +1,5 @@
 package com.bifos.assistant.admin.agent.application.dto;
 
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 
@@ -9,7 +8,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
  *
  * <p>값의 모양 검증은 요청 DTO 가 끝낸다. 여기에는 검증 애너테이션을 달지 않는다.
  *
- * @param ownerEmail 주인의 메일 주소. 비어 있으면 그룹 공개 에이전트는 주인 없이 둔다
+ * @param ownerEmail 주인의 메일 주소. 꼭 있어야 한다
  */
 public record AgentCreateCommand(
     String code,
@@ -18,6 +17,5 @@ public record AgentCreateCommand(
     String apiBaseUrl,
     CostMode costMode,
     CredentialScope credentialScope,
-    AgentVisibility visibility,
     String ownerEmail) {
 }
