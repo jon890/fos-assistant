@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration;
 
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.context.application.UserProfileInstructions;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
@@ -47,7 +48,6 @@ import com.bifos.assistant.orchestration.delegation.application.dto.AgentRun;
 import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;

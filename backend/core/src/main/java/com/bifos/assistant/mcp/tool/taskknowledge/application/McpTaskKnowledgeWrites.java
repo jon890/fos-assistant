@@ -266,7 +266,9 @@ public class McpTaskKnowledgeWrites {
         List<String> notes = new ArrayList<>();
         try {
             var origin = caller.originExecution();
-            Set<String> reads = trail.readsOf(origin.treeRootId());
+            Set<String> treeReads = trail.readsOf(origin.treeRootId());
+            Set<String> reads = new HashSet<>(treeReads);
+            reads.addAll(trail.readsCarriedInto(origin));
             Set<String> proposalReads = new HashSet<>(reads);
             if (origin.conversationId() != null) {
                 proposalReads.addAll(trail.readsInConversation(origin.conversationId()));
@@ -285,7 +287,8 @@ public class McpTaskKnowledgeWrites {
             if (!unread.isEmpty()) {
                 notes.add("읽은 기록이 없어 적지 않은 ref: " + String.join(", ", unread) + ". task_knowledge_read 로 다시 읽고 받은 ref 로 부른다.");
             }
-            List<String> unreported = ownProposals.unreported(caller.user(), reads, refs);
+            // 앞 답에서 읽은 제안까지 보면 써 보지 않은 제안을 답마다 되풀이해 알린다.
+            List<String> unreported = ownProposals.unreported(caller.user(), treeReads, refs);
             if (!unreported.isEmpty()) {
                 notes.add("읽은 검토 전 제안 가운데 이번에 결과를 받지 않은 것: " + String.join(", ", unreported)
                     + ". 그대로 하다 막혔고 아직 적지 않았으면 그 ref 로 failed 를 쓴다. 써 보지 않았으면 그대로 둔다.");

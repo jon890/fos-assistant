@@ -1,6 +1,6 @@
 package com.bifos.assistant.proactive.check.application;
 
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.user.application.port.UserPurgeParticipant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
