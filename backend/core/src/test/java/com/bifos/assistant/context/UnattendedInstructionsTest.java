@@ -40,6 +40,6 @@ class UnattendedInstructionsTest {
     @DisplayName("되풀이하는 일은 이번 차례를 새로 할 것으로 보되, 사용자가 그만둔 일과 한 번이면 되는 일은 다시 만들지 않게 한다")
     void treatsThisTurnOfRepeatedWorkAsNew() {
         assertThat(UnattendedInstructions.SECTION).contains("이번 차례가 새로 할 것이다. 지난 차례를 끝냈다는 까닭으로 빼지 않는다",
-            "한 번이면 되는 일", "때마다 하던 일을 사용자가 그만두었으면 이번 차례도 만들지 않는다");
+            "지난 차례의 제안을 사용자가 아직 누르지 않았으면 위 제안의 기준을 따른다", "한 번이면 되는 일", "때마다 하던 일을 사용자가 그만두었으면 이번 차례도 만들지 않는다");
     }
 }
