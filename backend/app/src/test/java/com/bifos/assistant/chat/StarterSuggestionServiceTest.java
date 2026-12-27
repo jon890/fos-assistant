@@ -60,8 +60,6 @@ import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
-import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.infra.AppUserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -104,9 +102,6 @@ class StarterSuggestionServiceTest {
 
     @Autowired
     DailyQuotaService quotas;
-
-    @Autowired
-    AppUserRepository users;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -201,21 +196,19 @@ class StarterSuggestionServiceTest {
     @Test
     @DisplayName("하루 한도를 다 쓴 사용자의 추천은 실행 줄 없이 건너뛰고 실패로 적지 않아, 한도가 채워지면 바로 다시 만든다")
     void skipsQuietlyWhenSharedQuotaIsExhausted() {
-        AppUser user = users.save(AppUser.of("starter-quota@example.com", "사용자A", 1L, UserRole.MEMBER));
-        CurrentUser owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
-        quotas.changeLimit(owner.id(), 0L);
+        quotas.changeLimit(DAD.id(), 0L);
         answerWith(json(FOUR));
 
-        service.read(owner, "starter-family");
+        service.read(DAD, "starter-family");
         executor.awaitAll();
 
         assertThat(executionRows.findAll()).isEmpty();
         assertThat(stub().received()).isEmpty();
 
-        quotas.changeLimit(owner.id(), null);
-        service.read(owner, "starter-family");
+        quotas.changeLimit(DAD.id(), null);
+        service.read(DAD, "starter-family");
         executor.awaitAll();
-        assertThat(service.read(owner, "starter-family").status()).isEqualTo(StarterStatus.READY);
+        assertThat(service.read(DAD, "starter-family").status()).isEqualTo(StarterStatus.READY);
     }
 
 
