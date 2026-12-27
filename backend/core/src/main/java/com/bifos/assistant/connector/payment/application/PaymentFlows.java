@@ -1217,7 +1217,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
             LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
                 new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
-        var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
+        var next = (retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving()).unpaid(true);
         seal(first, next, now);
         return retry ? REPORT_PAYING_AGAIN
             : PaymentContinuations.instruction(next, serviceTime.zone());
@@ -1418,7 +1418,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         if (result == PaymentOrderMatch.Result.NONE) {
             // 대화의 "다시 찾기" 로 다시 연 묶음은 "지금 하기" 의 시도가 아니다. 시간 제한은 할 일로 돌리지 않고 결과 모름으로 닫는다
-            PaymentFlow next = locked.flow().reapproving().notResumed();
+            PaymentFlow next = locked.flow().reapproving().notResumed().unpaid(true);
             seal(locked.first(), next, now);
             return PaymentContinuations.instruction(next, serviceTime.zone());
         }
@@ -1890,7 +1890,9 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 결제 전 내역 확인에서 이미 들어간 주문을 찾아 완료로 닫는다. */
     void closeFound(PaymentRoot locked, PaymentSettlement settlement, Instant now) {
-        close(locked, PaymentPhase.DONE, settlement, now);
+        // 다시 제출하기 전에 찾은 주문이라, 앞서 여러 번 제출했으면 어느 시도의 주문인지 모른다
+        boolean several = locked.flow().choice() != null && locked.flow().choice().attempts().size() > 1;
+        close(locked, PaymentPhase.DONE, several ? settlement.after(PaymentSettlement.Earlier.UNKNOWN) : settlement, now);
     }
 
 
@@ -1908,7 +1910,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 ? PaymentSettlement.Payer.UNKNOWN : PaymentSettlement.Payer.PERSON, false, amount);
             case AUTH -> new PaymentSettlement(PaymentSettlement.Payer.ASSISTANT, true, amount);
             case LAST_CHOICE -> new PaymentSettlement(paidByAssistant(locked, line == null ? null : line.orderedAt()) ? PaymentSettlement.Payer.ASSISTANT
-                : PaymentSettlement.Payer.UNKNOWN, true, amount);
+                : PaymentSettlement.Payer.UNKNOWN, true, amount, flow.choice().earlier(flow.choice().currentPaid(line)));
         };
     }
 
