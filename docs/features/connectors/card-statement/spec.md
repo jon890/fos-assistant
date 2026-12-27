@@ -137,7 +137,7 @@ PR 은 [설계](design.md)의 "PR 나눔" 의 번호다.
 
 | 결정 | 종류 | 선택 이유를 남길 ADR | 현재 규칙의 원본 |
 | --- | --- | --- | --- |
-| DECISION1 | security-policy | [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 2026-12-25 개정 두 줄이 바꾼 까닭과 되돌린 까닭을 갖는다 | [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md)의 REQ10 |
+| DECISION1 | security-policy | [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 의 2026-12-25 개정 두 줄이 바꾼 까닭과 되돌린 까닭을 갖는다 | [대화 안 로그인 스펙](../../browser/in-chat-login/spec.md)의 REQ10 |
 | DECISION12 | security-policy | 필요 없음. 지금 경계를 바꾸지 않는다 | [내 브라우저 조작](../../browser/agent-browser/flow.md#사람-몫-자동-멈춤) |
 | DECISION13 | architecture | 필요 없음. [ADR-20261203 / unattended-tools](../../../adr/ADR-20261203-unattended-tools.md) 안에서 한다 | 이 스펙 |
 | 그 밖의 결정 | scope | 필요 없음 | 이 스펙 |
