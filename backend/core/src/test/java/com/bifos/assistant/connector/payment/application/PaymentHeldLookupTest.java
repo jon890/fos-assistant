@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,12 +40,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -67,7 +75,7 @@ class PaymentHeldLookupTest {
     /** 대화가 바빠 미룬 이어 가기다. 테스트가 답이 끝난 때를 정한다. */
     private final List<Runnable> waiting = new ArrayList<>();
     /** 실제로 연 이어 가기가 확인하는 묶음이다. */
-    private final List<Long> started = new ArrayList<>();
+    private final List<Long> started = new CopyOnWriteArrayList<>();
     private boolean busy;
     private PaymentContinuations continuations;
 
@@ -212,6 +220,96 @@ class PaymentHeldLookupTest {
 
 
     @Test
+    @DisplayName("미룬 첫 결제의 화면을 사람이 다시 보는 중에 둘째 결제가 끝나면 확인을 시작하지 않고, 화면을 닫을 때 한 번 시킨다")
+    void waitsForFirstScreenToCloseWhenSecondEnds() {
+        flow(FIRST, lookup(FIRST, PaymentEntry.OPEN), open());
+        continuations.request(FIRST, ORDERS);
+        assertThat(started).as("둘째 화면을 사람이 쥐었다").isEmpty();
+        reopenFirst();
+
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        continuations.resumeHeldLater(CONVERSATION);
+        continuations.resumeHeld();
+        assertThat(started).as("첫 화면을 사람이 보고 있다").isEmpty();
+        verify(codec, never()).seal(any(), any(), any());
+
+        closeFirst();
+        continuations.resumeHeld();
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @ParameterizedTest(name = "둘째가 끝난 알림이 먼저={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("첫 결제의 화면을 닫은 알림과 둘째 결제가 끝난 알림이 함께 오면 어느 쪽이 먼저여도 확인을 한 번만 시킨다")
+    void startsOnceWhenScreenCloseMeetsSecondEnd(boolean secondFirst) {
+        flow(FIRST, lookup(FIRST, PaymentEntry.OPEN), open());
+        continuations.request(FIRST, ORDERS);
+        reopenFirst();
+        when(screens.viewing(OWNER, card(FIRST))).thenReturn(false);
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+
+        if (secondFirst) {
+            continuations.resumeHeldLater(CONVERSATION);
+            continuations.screenClosed(FIRST);
+        } else {
+            continuations.screenClosed(FIRST);
+            continuations.resumeHeldLater(CONVERSATION);
+        }
+        continuations.resumeHeld();
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @RepeatedTest(50)
+    @DisplayName("화면 닫힘과 둘째 결제의 끝이 서로 다른 스레드에서 동시에 와도 확인을 한 번만 시킨다")
+    void startsOnceWhenBothArriveAtSameTime() throws Exception {
+        flow(FIRST, lookup(FIRST, PaymentEntry.OPEN), open());
+        continuations.request(FIRST, ORDERS);
+        reopenFirst();
+        when(screens.viewing(OWNER, card(FIRST))).thenReturn(false);
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+
+        CyclicBarrier together = new CyclicBarrier(2);
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            Future<?> closing = threads.submit(() -> {
+                together.await();
+                continuations.screenClosed(FIRST);
+                return null;
+            });
+            Future<?> ending = threads.submit(() -> {
+                together.await();
+                continuations.resumeHeld();
+                return null;
+            });
+            closing.get();
+            ending.get();
+        }
+        continuations.resumeHeld();
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @Test
+    @DisplayName("도는 답이 끝나기를 기다리는 사이 사람이 첫 결제의 화면을 다시 열면 확인을 시작하지 않고, 화면을 닫을 때 한 번 시킨다")
+    void waitsWhenFirstScreenOpensBeforeAnswerEnds() {
+        flow(FIRST, lookup(FIRST, PaymentEntry.OPEN), open());
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        busy = true;
+        continuations.request(FIRST, ORDERS);
+        reopenFirst();
+        answerEnds();
+        assertThat(started).as("첫 화면을 사람이 보고 있다").isEmpty();
+
+        closeFirst();
+        continuations.resumeHeld();
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @Test
     @DisplayName("첫 결제의 시간 제한은 둘째 결제 화면이 열려 있는 동안 세지 않고, 닫히거나 내역 읽기로 넘어간 때부터 다시 센다")
     void countsLimitFromSecondScreenEnd() {
         ConnectorAction first = actions.findById(FIRST).orElseThrow();
@@ -246,6 +344,20 @@ class PaymentHeldLookupTest {
         when(actions.findPaymentRoots(OWNER, CONVERSATION)).thenReturn(List.of(third, second, first));
         flow(13L, orderSheet(), ActionHandoff.open(HandoffNeed.PAYMENT, "TAB", ends));
         assertThat(held(first, ends.plusSeconds(1))).as("화면을 하나 더 넘김").isFalse();
+    }
+
+
+    /** 화면을 열면 내역 읽기를 새로 시작해 기다림 시각도 새로 적는다({@link PaymentFlows#screenOpened}). */
+    private void reopenFirst() {
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        when(first.paymentWaitSince()).thenReturn(NOW);
+        when(screens.viewing(OWNER, card(FIRST))).thenReturn(true);
+    }
+
+
+    private void closeFirst() {
+        when(screens.viewing(OWNER, card(FIRST))).thenReturn(false);
+        continuations.screenClosed(FIRST);
     }
 
 

@@ -138,7 +138,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             return;
         }
         Instant since = first.paymentWaitSince();
-        if (since != null && claim(rootId, since).filter(asked -> !asked.isBefore(since)).isEmpty()) {
+        if (since != null && takeClosed(rootId, since)) {
             resume(rootId);
         } else {
             readOwnerAgain(first);
@@ -251,6 +251,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /** 미룬 결제의 화면을 사람이 다시 보고 있으면 그대로 남긴다. 화면을 닫을 때 {@link #screenClosed} 가 시키고, 그 알림을 놓치면 다음 차례에 시킨다. */
     private void resumeHeld(Long conversationId) {
         heldLookups.forEach((rootId, conversation) -> {
             if (!conversation.equals(conversationId)) {
@@ -261,8 +262,12 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
                 PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
                 if (flow == null || flow.phase() != PaymentPhase.LOOKUP) {
                     heldLookups.remove(rootId);
-                } else if (!otherScreenHeld(first) && heldLookups.remove(rootId) != null) {
-                    restartHeldWait(rootId, conversation);
+                } else if (!viewed(first) && !otherScreenHeld(first)) {
+                    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+                    if (!takeHeld(rootId, now)) {
+                        return;
+                    }
+                    restartHeldWait(rootId, conversation, now);
                     resume(rootId);
                 }
             } catch (RuntimeException ex) {
@@ -272,10 +277,31 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    /**
+     * 미룬 내역 읽기를 가져간다. 화면 닫힘({@link #takeClosed})과 겹쳐도 한쪽만 시키게, 목록에서 빼는 일과 시켰다고 적는 일을 함께 한다.
+     *
+     * @param now 새로 적을 기다림 시각. 늦게 온 닫힘 알림이 바뀐 시각을 새 기다림으로 보고 또 시키지 않게 먼저 적는다
+     */
+    private synchronized boolean takeHeld(Long rootId, Instant now) {
+        if (heldLookups.remove(rootId) == null) {
+            return false;
+        }
+        resumedAfterView.computeIfPresent(rootId, (id, since) -> now);
+        return true;
+    }
+
+
+    /** 화면을 닫은 기다림의 일을 가져간다. 미룬 내역 읽기가 남아 있거나 그 기다림을 아직 시키지 않았으면 참이다. */
+    private synchronized boolean takeClosed(Long rootId, Instant since) {
+        boolean held = heldLookups.remove(rootId) != null;
+        return claim(rootId, since).filter(asked -> !asked.isBefore(since)).isEmpty() || held;
+    }
+
+
     /** 기다림 시각을 적지 못하면 미룬 것으로 되돌려 다음 차례에 다시 시킨다. 지운 채 두면 확인을 시키지 못하고 시간 제한에 닫힌다. */
-    private void restartHeldWait(Long rootId, Long conversationId) {
+    private void restartHeldWait(Long rootId, Long conversationId, Instant now) {
         try {
-            restartWait(rootId);
+            restartWait(rootId, now);
         } catch (RuntimeException ex) {
             heldLookups.put(rootId, conversationId);
             throw ex;
@@ -284,20 +310,17 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
 
     /** 미룬 내역 읽기를 이제 시키므로 시간 제한을 처음부터 센다. */
-    private void restartWait(Long rootId) {
-        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+    private void restartWait(Long rootId, Instant now) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             Long userId = actions.findUserIdById(rootId).orElseThrow();
             users.findByIdForUpdate(userId).orElseThrow();
             ConnectorAction first = actions.findByIdForUpdate(rootId).orElseThrow();
             codec.open(first).filter(flow -> flow.phase() == PaymentPhase.LOOKUP).ifPresent(flow -> codec.seal(first, flow, now));
         });
-        // 화면을 닫은 뒤 이미 시킨 기다림이면, 늦게 온 닫힘 알림이 바뀐 시각을 새 기다림으로 보고 또 시키지 않게 한다
-        resumedAfterView.computeIfPresent(rootId, (id, since) -> now);
     }
 
 
-    /** 대화의 비서가 이 묶음의 일을 지금 시작해도 되는가. 다른 결제 화면을 사람이 쥐었으면 읽을 수 없으므로 내역 읽기를 미루고 거짓이다. */
+    /** 대화의 비서가 이 묶음의 일을 지금 시작해도 되는가. 이 결제나 다른 결제의 화면을 사람이 쥐었으면 읽을 수 없으므로 내역 읽기를 미루고 거짓이다. */
     private boolean ready(Long rootId) {
         ConnectorAction first = actions.findById(rootId).orElse(null);
         PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
@@ -306,8 +329,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         }
         // 먼저 적고 본다. 보는 사이 그 화면이 끝나도 어느 한쪽은 이어 가고, 적은 것을 지운 쪽만 시작해 두 번 시키지 않는다
         heldLookups.put(rootId, flow.scope().conversationId());
-        if (otherScreenHeld(first)) {
-            log.info("다른 결제 화면이 열려 있어 결제 내역 읽기를 미룸 rootId={}", rootId);
+        if (viewed(first) || otherScreenHeld(first)) {
+            log.info("결제 화면이 열려 있어 결제 내역 읽기를 미룸 rootId={}", rootId);
             return false;
         }
         return heldLookups.remove(rootId) != null;
