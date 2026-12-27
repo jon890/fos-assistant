@@ -115,7 +115,10 @@ class TaskAgentLookup {
     @Transactional(readOnly = true)
     TaskReadReply read(CurrentUser user, UUID taskId) {
         TaskDetail detail = service.get(user, taskId);
-        TaskToolItem item = withRequest(detail, typed.originals(user.id(), Set.copyOf(detail.task().requestMessageIds())));
+        Map<Long, String> requests = detail.task().kind() == TaskKind.WATCH
+            ? typed.originals(user.id(), Set.copyOf(detail.task().requestMessageIds()))
+            : Map.of();
+        TaskToolItem item = withRequest(detail, requests);
         return new TaskReadReply(new TaskReadItem(item, ExternalData.wrap(detail.task().instruction()), detail.task().contentHash()));
     }
 
