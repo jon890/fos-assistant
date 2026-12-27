@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -29,6 +30,38 @@ export type PresenceFloat = { floating: boolean; onOpen: (() => void) | null };
 /** 대화 화면이 알리기 전의 값이다. 대화 경로는 기본 대화로 열리므로 띄운 배치로 시작해 열린 뒤 대화가 밀리지 않는다 */
 export const IDLE_FLOAT: PresenceFloat = { floating: true, onOpen: null };
 
+/** 화면 틀이 그린 자리 요소를 담는다. 요소가 바뀌면 구독한 곳만 다시 그린다 */
+export type ShellSlot = {
+  set(node: HTMLElement | null): void;
+  get(): HTMLElement | null;
+  subscribe(onChange: () => void): () => void;
+};
+
+/**
+ * 자리 요소를 context 값이 아니라 여기에 담는 까닭이 있다. 요소는 화면 틀이 붙은 직후에 정해지는데, 그때 context 값이 바뀌면
+ * React 는 아직 받는 중인 본문(`loading.tsx` 가 있는 경로)의 서버 HTML 을 버리고 새로 그린다. 그러면 다른 화면의 뼈대가 잠깐
+ * 보이고 이미 보이던 링크가 새 요소로 바뀌어 누르기가 사라진다.
+ */
+export function createShellSlot(): ShellSlot {
+  let current: HTMLElement | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    set(node) {
+      if (node === current) return;
+      current = node;
+      for (const listener of listeners) listener();
+    },
+    get: () => current,
+    subscribe(onChange) {
+      listeners.add(onChange);
+      return () => listeners.delete(onChange);
+    },
+  };
+}
+
+const noSubscription = () => () => {};
+const noSlot = () => null;
+
 type ChatChrome = {
   /** 위 막대 비서 얼굴의 모습이다. 기본 대화가 알린다(agent-avatar 설계 DECISION6) */
   setFace?: Dispatch<SetStateAction<FaceLook>>;
@@ -36,9 +69,9 @@ type ChatChrome = {
   setPresence?: Dispatch<SetStateAction<ShellPresence>>;
   /** 위쪽 배치와 누르는 동작이다. 대화 화면이 알린다 */
   setFloat?: Dispatch<SetStateAction<PresenceFloat>>;
-  /** 휴대폰 위 막대의 이름 아래 한 줄 자리다. 위 막대가 없는 틀이면 null 이다 */
+  /** 휴대폰 위 막대의 이름 아래 한 줄 자리다. 위 막대가 없는 틀이면 담긴 요소가 null 이다 */
   slots: {
-    subtitle: HTMLElement | null;
+    subtitle: ShellSlot;
   };
 };
 
@@ -91,6 +124,11 @@ export function TopBarSlot({
   slot: "subtitle";
   children: ReactNode;
 }) {
-  const target = useContext(ChatChromeContext)?.slots[slot] ?? null;
+  const store = useContext(ChatChromeContext)?.slots[slot];
+  const target = useSyncExternalStore(
+    store?.subscribe ?? noSubscription,
+    store?.get ?? noSlot,
+    noSlot,
+  );
   return target ? createPortal(children, target) : null;
 }

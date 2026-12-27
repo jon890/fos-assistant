@@ -258,7 +258,7 @@ Control Plane은 안전 판정에 쓰는 값만 구조로 정하고, 나머지�
 | 운영 정기 작업이 재시작 조회를 부를 토큰 | Control Plane 의 환경 변수(`CONNECTOR_OPS_TOKEN`)와 운영 정기 작업 쪽([ADR-20261204 / connector-apply](../connectors/docs/adr/ADR-20261204-connector-apply.md)) |
 | 웹과 Control Plane 이 나눠 가지는 HMAC 비밀값 | 두 서비스의 환경 변수 |
 | 사용자 본문을 감싸는 KEK | 운영 서버의 파일. 데이터베이스 백업과 다른 자리에 둔다([ADR-20261008 / data-encryption](../backend/docs/adr/ADR-20261008-data-encryption.md)). Hermes 에는 주지 않는다. 주면 Hermes 의 플러그인과 셸이 대화와 기억까지 풀 수 있다 |
-| 사용자별·그룹별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 그룹 key 는 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
+| 사용자별 데이터 key | `user_data_key` 에 KEK 로 감싼 채로 둔다. 기억도 이 key 로 암호화한다([ADR-20261103 / memory-encryption](../backend/docs/adr/ADR-20261103-memory-encryption.md)). 푼 key 는 Control Plane 메모리에만 있다 |
 | 사용자의 개인 구독 토큰(Claude 구독) | `app_user.provider_credentials` 에 주인의 데이터 key 로 감싼 암호문으로 둔다. KEK 나 데이터 key 를 쓸 수 없으면 저장하지 않는다([Claude 구독 설계](features/admin/claude-subscription/design.md) "토큰 보관") |
 | 웹 푸시 VAPID 키와 연락처 | 서버 비밀값 `server_secret` 의 `vapid`. 비밀 키를 KEK 로 감싼 채로 두고 관리자 화면 「서버 비밀값」 에서 서버가 새로 만든다. 바꾸면 등록 기기를 모두 비운다 |
 | 브라우저 서비스에 보낼 요청의 서명 | 서버 비밀값 `server_secret` 의 `browser_service`. 처음 쓸 때 Control Plane 이 만들어 KEK 로 감싼 채로 둔다. 관리자 화면에서 새로 만들지 않는다. 여기서 컨테이너마다의 열쇠를 계산해 그 컨테이너를 켜기 직전에 사용자 프로필 폴더의 주인만 읽는 파일로 넘기고, 이미지의 시작 스크립트가 읽은 뒤 지운다. 값과 열쇠, 서명은 로그와 응답에 넣지 않는다. KEK 가 없는 설치는 저장하지 않고 프로세스 메모리에만 둔다([브라우저 서비스 설계](features/browser/browser-service/design.md) 의 "열쇠") |

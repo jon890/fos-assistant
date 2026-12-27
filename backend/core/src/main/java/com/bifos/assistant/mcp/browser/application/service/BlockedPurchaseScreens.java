@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.conversation.application.service.UserWords;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
@@ -110,13 +111,13 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
 
 
     /** 막은 뒤 사용자가 대화의 글이나 막힌 일의 질문 카드에서 직접 하겠다고 했는가. 말의 뜻은 판단 모델이 정한다. */
-    public boolean userSpokeSince(McpCaller caller, String tabId) {
+    public TakeoverVerdict userSpokeSince(McpCaller caller, String tabId) {
         Blocked blocked;
         synchronized (screens) {
             blocked = screens.get(tab(caller, tabId));
         }
         if (blocked == null || blocked.ask().conversationId() == null) {
-            return false;
+            return TakeoverVerdict.NO;
         }
         Long userId = caller.user().id();
         Stream<TakeoverWords> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> TakeoverWords.written(said.at(), said.text()));
@@ -126,10 +127,10 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
     }
 
 
-    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 구매 화면을 직접 하겠다고 했는가. 사람의 글로 연 부탁이 아니면 거짓이다. */
-    public boolean askedToTakeOver(McpCaller caller) {
+    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 구매 화면을 직접 하겠다고 했는가. 사람의 글로 연 부탁이 아니면 아니다. */
+    public TakeoverVerdict askedToTakeOver(McpCaller caller) {
         Ask ask = ask(caller);
-        return ask.question() != null && ask.conversationId() != null && takeovers.takesOver(caller,
+        return ask.question() == null || ask.conversationId() == null ? TakeoverVerdict.NO : takeovers.takesOver(caller,
             words.from(caller.user().id(), ask.conversationId(), ask.question()).stream().map(said -> TakeoverWords.written(said.at(), said.text())).toList());
     }
 

@@ -657,7 +657,7 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 ### memory
 
-사용자와 그룹에 대해 에이전트가 알아야 할 것이나 서비스 공용 글 하나가 한 줄이다. 엔티티는 [`Memory`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java) 이고, 벡터 칸은 [`MemoryEmbedding`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryEmbedding.java) 이 갖는다.
+사용자에 대해 에이전트가 알아야 할 것이나 서비스 공용 글 하나가 한 줄이다. 엔티티는 [`Memory`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java) 이고, 벡터 칸은 [`MemoryEmbedding`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryEmbedding.java) 이 갖는다.
 
 ### memory_revision
 
@@ -995,7 +995,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_data_key
 
-사용자 한 명이나 그룹 하나의 데이터 key 를 KEK 로 감싼 것이 한 줄이다. 엔티티는 [`UserDataKey`](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java) 다.
+사용자 한 명의 데이터 key 를 KEK 로 감싼 것이 한 줄이다. 엔티티는 [`UserDataKey`](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java) 다.
 
 ### server_secret
 

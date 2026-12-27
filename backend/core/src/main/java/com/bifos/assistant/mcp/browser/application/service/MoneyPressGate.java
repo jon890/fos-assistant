@@ -15,6 +15,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPress.Kind;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressAsk;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyPressChecked;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -234,45 +235,48 @@ public class MoneyPressGate {
      * 사람이 누를 단추 앞에서 멈춰 넘기는 조작을 막을 까닭이 있는가. 구매 단추는 확인을 거쳤든 아니든 넘기지 않는다. 사람이 승인한 구매를 이어 가거나 사용자가 직접
      * 하겠다고 했으면 넘긴다. 결제 화면은 부르는 쪽이 여기 오기 전에 넘긴다.
      *
-     * @param purchaseButton 비서가 적은, 넘길 단추가 구매 단추인가. 적지 않았으면 null 이고 적어서 다시 부르게 한다
+     * @param purchaseButton 비서가 적은, 넘길 단추가 구매를 시작하는 단추인가. 이미 연 주문서의 결제 단추는 아니라고 적는다. 적지 않았으면 null 이고 적어서 다시 부르게 한다
      */
     public MoneyPressChecked checkHandoff(McpCaller caller, ScreenRead screen, @Nullable Boolean purchaseButton) {
         if (approved(caller, screen)) {
             return MoneyPressChecked.press(screen);
         }
-        if (!blockedPage(caller, screen)) {
-            if (purchaseButton == null) {
-                return MoneyPressChecked.refused(refused("handoff_purchase_button_required", BrowserToolText.MONEY_HANDED_BUTTON_MESSAGE, BrowserToolText.MONEY_HANDED_BUTTON_NEXT));
-            }
-            if (!purchaseButton || askedToTakeOver(caller)) {
-                return MoneyPressChecked.press(screen);
-            }
+        boolean blocked = blockedPage(caller, screen);
+        if (!blocked && purchaseButton == null) {
+            return MoneyPressChecked.refused(refused("handoff_purchase_button_required", BrowserToolText.MONEY_HANDED_BUTTON_MESSAGE, BrowserToolText.MONEY_HANDED_BUTTON_NEXT));
+        }
+        if (!blocked && !purchaseButton) {
+            return MoneyPressChecked.press(screen);
+        }
+        TakeoverVerdict asked = blocked ? userSpokeSinceBlock(caller, screen.tabId()) : resumed(caller, blockedScreens.askedToTakeOver(caller));
+        if (asked == TakeoverVerdict.YES) {
+            return MoneyPressChecked.press(screen);
+        }
+        if (asked == TakeoverVerdict.UNKNOWN) {
+            // 막은 것으로 기억하면 다음부터 막은 뒤의 말만 봐, 처음에 직접 하겠다고 한 사용자가 다시 말해야 한다
+            return MoneyPressChecked.refused(refused("takeover_unknown", BrowserToolText.MONEY_TAKEOVER_UNKNOWN_MESSAGE, BrowserToolText.MONEY_TAKEOVER_UNKNOWN_NEXT));
+        }
+        if (!blocked) {
             // 다른 넘기기 도구로 같은 화면을 넘기지 못하게, 확인하다 막은 화면과 같게 기억한다
             blockedScreens.block(caller, screen);
-        } else if (userSpokeSinceBlock(caller, screen.tabId())) {
-            return MoneyPressChecked.press(screen);
         }
         toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "money_press:blocked_handoff");
         return MoneyPressChecked.refused(refused("purchase_handoff_refused", BrowserToolText.MONEY_BLOCKED_HANDOFF_MESSAGE, BrowserToolText.MONEY_BLOCKED_HANDOFF_NEXT));
     }
 
 
-    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 직접 하겠다고 했는가. */
-    private boolean askedToTakeOver(McpCaller caller) {
-        return blockedScreens.askedToTakeOver(caller) && resumed(caller);
-    }
-
-
-    /** 구매 단추를 막은 뒤 사용자가 대화의 글이나 질문 카드에서 직접 하겠다고 했는가. 사용자가 넘기라고 했다는 까닭은 이때만 받는다. */
-    public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
-        return blockedScreens.userSpokeSince(caller, tabId) && resumed(caller);
+    /** 구매 단추를 막은 뒤 사용자가 대화의 글이나 질문 카드에서 직접 하겠다고 했는가. 사용자가 넘기라고 했다는 까닭은 그렇다일 때만 받고, 모름이면 한 번 더 부르게 한다. */
+    public TakeoverVerdict userSpokeSinceBlock(McpCaller caller, String tabId) {
+        return resumed(caller, blockedScreens.userSpokeSince(caller, tabId));
     }
 
 
     /** 말의 뜻을 판단하는 사이 사용자가 멈췄으면 넘기지 않는다. 누르기 직전과 같은 확인이 예외로 끝낸다. */
-    private boolean resumed(McpCaller caller) {
-        sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
-        return true;
+    private TakeoverVerdict resumed(McpCaller caller, TakeoverVerdict asked) {
+        if (asked == TakeoverVerdict.YES) {
+            sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
+        }
+        return asked;
     }
 
 

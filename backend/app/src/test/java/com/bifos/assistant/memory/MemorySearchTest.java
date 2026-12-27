@@ -94,22 +94,13 @@ public class MemorySearchTest {
     @DisplayName("권한 상태 종류와 꺼내는 방식 밖의 항목은 제목과 본문에 질문 낱말이 있어도 검색되지 않는다")
     void excludesEveryUnreadableBoundary() {
         Memory own = save(
-            "일치 개인", MemoryScope.USER, USER.id(), null, "core", MemoryRetrieval.SEARCH);
-        Memory group = save(
-            "일치 공유",
-            MemoryScope.GROUP,
-            null,
-            USER.groupId(),
-            "core",
-            MemoryRetrieval.SEARCH);
+            "일치 개인", MemoryScope.USER, USER.id(), "core", MemoryRetrieval.SEARCH);
         List<Memory> hidden = List.of(
-            save("다른 사용자 경계", MemoryScope.USER, 930_812L, null, "core", MemoryRetrieval.SEARCH),
-            save("다른 그룹 경계", MemoryScope.GROUP, null, 20L, "core", MemoryRetrieval.SEARCH),
+            save("다른 사용자 경계", MemoryScope.USER, 930_812L, "core", MemoryRetrieval.SEARCH),
             save(
                 "다른 collection 경계",
                 MemoryScope.USER,
                 USER.id(),
-                null,
                 "career",
                 MemoryRetrieval.SEARCH),
             repository.save(Memory.proposedUser(USER.id(), "승인 전 경계", "합성", 1L, NOW)),
@@ -117,51 +108,46 @@ public class MemorySearchTest {
                 "거절됨 경계",
                 MemoryScope.USER,
                 USER.id(),
-                null,
                 "core",
                 MemoryRetrieval.SEARCH),
             save(
                 "출처 원문 경계",
                 MemoryScope.USER,
                 USER.id(),
-                null,
                 "core",
                 MemoryRetrieval.SEARCH),
             save(
                 "보관됨 경계",
                 MemoryScope.USER,
                 USER.id(),
-                null,
                 "core",
                 MemoryRetrieval.ARCHIVE),
             save(
                 "항상 주입 경계",
                 MemoryScope.USER,
                 USER.id(),
-                null,
                 "core",
                 MemoryRetrieval.ALWAYS),
             save(
                 "대체됨 경계",
                 MemoryScope.USER,
                 USER.id(),
-                null,
                 "core",
                 MemoryRetrieval.SEARCH));
-        MemorySupersedeRows.supersede(jdbc, hidden.get(8).id(), own.id());
+        MemorySupersedeRows.supersede(jdbc, hidden.get(7).id(), own.id());
         jdbc.update(
             "UPDATE memory SET status = 'REJECTED' WHERE id = ?",
-            hidden.get(4).id());
+            hidden.get(3).id());
         jdbc.update(
             "UPDATE memory SET entry_type = 'SOURCE' WHERE id = ?",
-            hidden.get(5).id());
+            hidden.get(4).id());
         // 경계 밖 항목의 본문에도 제목과 같은 낱말을 둔다
         for (Memory excluded : hidden) {
             jdbc.update("UPDATE memory SET content = ? WHERE id = ?", excluded.title() + " 본문", excluded.id());
         }
         assertThat(search(USER, CORE, "일치", 50).items())
             .extracting(MemorySearchItem::id)
-            .containsExactly(own.id(), group.id());
+            .containsExactly(own.id());
         for (Memory excluded : hidden) {
             assertThat(search(USER, CORE, excluded.title(), 50).items())
                 .as(excluded.title())
@@ -169,10 +155,7 @@ public class MemorySearchTest {
         }
         assertThat(search(USER, MemoryAccess.none(), "일치", 10).items())
             .isEmpty();
-        CurrentUser noGroup = new CurrentUser(USER.id(), USER.email(), USER.displayName(), null, USER.role());
-        assertThat(search(noGroup, CORE, "일치", 10).items())
-            .extracting(MemorySearchItem::id)
-            .containsExactly(own.id()); // 모든 항목에 질문과 같은 벡터를 넣어도 경계 밖 항목은 의미 점수로도 나오지 않는다
+        // 모든 항목에 질문과 같은 벡터를 넣어도 경계 밖 항목은 의미 점수로도 나오지 않는다
         float[] query = {1f, 0f};
         for (Memory each : repository.findAll()) {
             embedEverything(each, query);
@@ -183,7 +166,7 @@ public class MemorySearchTest {
                     .as("벡터를 넣은 " + excluded.title())
                     .extracting(MemorySearchItem::id)
                     .doesNotContainAnyElementsOf(hidden.stream().map(Memory::id).toList())
-                    .containsExactlyInAnyOrder(own.id(), group.id());
+                    .containsExactlyInAnyOrder(own.id());
         }
         MemoryEmbeddingRows.clearAll(jdbc);
         vectorCache.clear();
@@ -194,7 +177,7 @@ public class MemorySearchTest {
     private void embedEverything(Memory memory, float[] vector) {
         String content = jdbc.queryForObject("SELECT content FROM memory WHERE id = ?", String.class, memory.id());
         String text = EmbeddingText.of(memory.title(), content, embeddingProperties.maxTextChars());
-        MemoryEmbeddingRows.write(jdbc, memory.id(), embeddingProperties.model(), texts.embeddingFingerprint(memory.scope(), memory.stored().ownerId(), embeddingProperties.model(), text).orElseThrow(), vector);
+        MemoryEmbeddingRows.write(jdbc, memory.id(), embeddingProperties.model(), texts.embeddingFingerprint(memory.stored().ownerId(), embeddingProperties.model(), text).orElseThrow(), vector);
     }
 
 
@@ -228,14 +211,13 @@ public class MemorySearchTest {
         Memory plain = repository.save(Memory.accepted(
             MemoryScope.USER,
             USER.id(),
-            null,
             "합성 큰 본문",
             "가".repeat(16000),
             MemoryPlacement.core(MemoryRetrieval.SEARCH),
             USER.id(),
             NOW));
         Memory sealed = save(
-            "합성 짧은 본문", MemoryScope.USER, USER.id(), null, "core", MemoryRetrieval.SEARCH);
+            "합성 짧은 본문", MemoryScope.USER, USER.id(), "core", MemoryRetrieval.SEARCH);
         MemorySearchSqlProbe.capture();
         TransactionTemplate outer = new TransactionTemplate(transactionManager);
         outer.setTimeout(30);
@@ -269,7 +251,6 @@ public class MemorySearchTest {
                 input.add(Memory.accepted(
                     MemoryScope.USER,
                     USER.id(),
-                    null,
                     "같은 점수 항목",
                     "같은 본문",
                     MemoryPlacement.core(MemoryRetrieval.SEARCH),
@@ -302,7 +283,6 @@ public class MemorySearchTest {
                 input.add(Memory.accepted(
                     MemoryScope.USER,
                     USER.id(),
-                    null,
                     "합성 색인 " + i,
                     "본문에만 있는 단어 " + "가".repeat(220),
                     MemoryPlacement.core(MemoryRetrieval.SEARCH),
@@ -386,7 +366,7 @@ public class MemorySearchTest {
 
 
     Memory save(String title) {
-        return save(title, MemoryScope.USER, USER.id(), null, "core", MemoryRetrieval.SEARCH);
+        return save(title, MemoryScope.USER, USER.id(), "core", MemoryRetrieval.SEARCH);
     }
 
 
@@ -394,14 +374,12 @@ public class MemorySearchTest {
         String title,
         MemoryScope scope,
         Long ownerId,
-        Long groupId,
         String collection,
         MemoryRetrieval retrieval) {
         String body = "합성 본문";
         return repository.save(Memory.accepted(
             scope,
             ownerId,
-            groupId,
             title,
             body,
             new MemoryPlacement(collection, retrieval),

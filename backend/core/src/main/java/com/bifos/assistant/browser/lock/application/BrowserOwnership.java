@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwner;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerView;
@@ -64,6 +65,12 @@ public class BrowserOwnership {
     public BrowserOwner refreshed(Long userId) {
         charge.refresh(userId);
         return owner(userId);
+    }
+
+
+    /** 지금 사람이 그 일의 브라우저를 쥐었는가. 한 사람의 브라우저가 하나인 동안은 그 사람의 어느 일로 물어도 같다. */
+    public boolean human(BrowserKey browserKey) {
+        return human(browserKey.userId());
     }
 
 

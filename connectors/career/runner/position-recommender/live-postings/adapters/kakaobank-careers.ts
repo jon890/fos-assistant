@@ -1,3 +1,4 @@
+import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -43,36 +44,56 @@ async function fetchJson(
   return {
     ok: response.ok,
     status: response.status,
-    data: await response.json(),
+    data: response.ok ? await response.json() : null,
   };
 }
 
-/** 진행 중인 공고를 마지막 쪽까지 읽는다. 목록의 꼴이 다르면 0건으로 보지 않고 실패로 던진다. */
-export async function readKakaoBankNotices(
+export function readKakaoBankNotices(
   readPage: (pageNumber: number) => Promise<{
     ok: boolean;
     status: number;
     data: unknown;
   }>,
-): Promise<RecruitNotice[]> {
-  const notices = new Map<number, RecruitNotice>();
-  for (let pageNumber = 1; pageNumber <= MAX_PAGES; pageNumber++) {
-    const page = await readPage(pageNumber);
-    if (!page.ok) throw new Error(`HTTP ${page.status}`);
-    const { list, paging } = (page.data ?? {}) as {
-      list?: RecruitNotice[];
-      paging?: { totalPages?: number };
-    };
-    if (!Array.isArray(list) || typeof paging?.totalPages !== "number")
-      throw new Error("목록 응답의 꼴이 다르다");
-    for (const notice of list) {
-      if (typeof notice.recruitNoticeSn !== "number")
+) {
+  return readPagedCareers(
+    MAX_PAGES,
+    async (pageNumber) => {
+      const page = await readPage(pageNumber);
+      if (!page.ok) throw new Error(`HTTP ${page.status}`);
+      const { list, paging } = (page.data ?? {}) as {
+        list?: RecruitNotice[];
+        paging?: {
+          pageNumber?: number;
+          totalPages?: number;
+          totalElements?: number;
+        };
+      };
+      const { totalElements, totalPages } = paging ?? {};
+      if (
+        !Array.isArray(list) ||
+        paging?.pageNumber !== pageNumber ||
+        typeof totalPages !== "number" ||
+        !Number.isSafeInteger(totalPages) ||
+        totalPages < 0 ||
+        typeof totalElements !== "number" ||
+        !Number.isSafeInteger(totalElements) ||
+        totalElements < 0
+      ) {
         throw new Error("목록 응답의 꼴이 다르다");
-      notices.set(notice.recruitNoticeSn, notice);
-    }
-    if (pageNumber >= paging.totalPages) return [...notices.values()];
-  }
-  throw new Error(`목록이 ${MAX_PAGES}쪽을 넘는다`);
+      }
+      return { rows: list, totalCount: totalElements, totalPages };
+    },
+    (notice) => {
+      if (
+        !Number.isSafeInteger(notice?.recruitNoticeSn) ||
+        typeof notice.recruitNoticeName !== "string" ||
+        !notice.recruitNoticeName.trim()
+      ) {
+        return undefined;
+      }
+      return notice.recruitNoticeSn;
+    },
+  );
 }
 
 function htmlText(html: string): string {
@@ -180,28 +201,21 @@ export const kakaobankCareersAdapter: SourceAdapter = {
   id: "kakaobank-careers",
   name: "kakaobank-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const errors: string[] = [];
+    const listing = await readKakaoBankNotices((pageNumber) =>
+      fetchJson(`${NOTICE_API}/search`, {
+        method: "POST",
+        body: JSON.stringify({
+          receiptFilterType: "ONGOING",
+          pageNumber,
+          pageSize: PAGE_SIZE,
+        }),
+      }),
+    );
+    const { rows: list, listComplete, listingFailed } = listing;
+    const errors = listing.errors.map((error) => `kakaobank-careers ${error}`);
     const postings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = 0;
-    let listingFailed = false;
-    let list: RecruitNotice[] = [];
-    try {
-      list = await readKakaoBankNotices((pageNumber) =>
-        fetchJson(`${NOTICE_API}/search`, {
-          method: "POST",
-          body: JSON.stringify({
-            receiptFilterType: "ONGOING",
-            pageNumber,
-            pageSize: PAGE_SIZE,
-          }),
-        }),
-      );
-    } catch (error) {
-      listingFailed = true;
-      failedCount++;
-      errors.push(`kakaobank-careers listing: ${error}`);
-    }
+    let failedCount = listing.failedCount;
     for (const notice of list) {
       try {
         const detail = await fetchJson(
@@ -237,11 +251,12 @@ export const kakaobankCareersAdapter: SourceAdapter = {
       diagnostics: {
         source: "kakaobank-careers",
         status: listingFailed ? "failed" : failedCount > 0 ? "partial" : "ok",
+        listComplete,
         collectedCount: postings.length,
         skippedCount,
         failedCount,
         discoveryModes: ["official-listing", "official-detail"],
-        message: `kakaobank-careers diagnostics: detail_candidates=${list.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`,
+        message: `kakaobank-careers: ${listing.message}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}, complete=${listComplete}`,
       },
       errors,
     };

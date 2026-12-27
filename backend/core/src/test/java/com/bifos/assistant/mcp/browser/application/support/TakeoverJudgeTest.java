@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,25 +30,25 @@ class TakeoverJudgeTest {
 
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource(delimiter = '|', value = {
-        "{\"takes_over\": true}|true", "답: {\"takes_over\": true}|true", "{\"takes_over\": false}|false", "{\"takes_over\": \"true\"}|false", "{}|false", "true|false"})
-    @DisplayName("판단 모델이 참이라고 분명히 답했을 때만 직접 하겠다는 답으로 보고, 모양이 틀리면 아닌 것으로 본다")
-    void acceptsOnlyClearAnswer(String answer, boolean takes) {
+        "{\"presser\": \"user\"}|YES", "답: {\"presser\": \"user\"}|YES", "{\"presser\": \"assistant\"}|NO", "{\"presser\": \"nobody\"}|NO", "{\"presser\": \"me\"}|UNKNOWN", "{\"presser\": true}|UNKNOWN", "{}|UNKNOWN", "true|UNKNOWN"})
+    @DisplayName("구매 단추를 사용자가 누른다고 분명히 답했을 때만 직접 하겠다는 답으로 보고, 모양이 틀리면 모름이다")
+    void acceptsOnlyClearAnswer(String answer, TakeoverVerdict takes) {
         assertThat(judge(run -> Optional.of(answer)).takesOver(caller, card)).isEqualTo(takes);
     }
 
 
     @Test
-    @DisplayName("판단이 실패하거나 답이 없으면 아닌 것으로 보고, 답한 카드가 없으면 판단 모델을 부르지 않는다")
+    @DisplayName("판단이 실패하거나 답이 없으면 모름이고, 답한 카드가 없으면 판단 모델을 부르지 않는다")
     void refusesWhenJudgeFails() {
-        assertThat(judge(run -> Optional.empty()).takesOver(caller, card)).isFalse();
+        assertThat(judge(run -> Optional.empty()).takesOver(caller, card)).isEqualTo(TakeoverVerdict.UNKNOWN);
         assertThat(judge(run -> {
             throw new IllegalStateException("끊김");
-        }).takesOver(caller, card)).isFalse();
+        }).takesOver(caller, card)).isEqualTo(TakeoverVerdict.UNKNOWN);
         List<String> asked = new ArrayList<>();
         assertThat(judge(run -> {
             asked.add(run.input());
-            return Optional.of("{\"takes_over\": true}");
-        }).takesOver(caller, List.of())).isFalse();
+            return Optional.of("{\"presser\": \"user\"}");
+        }).takesOver(caller, List.of())).isEqualTo(TakeoverVerdict.NO);
         assertThat(asked).isEmpty();
     }
 
@@ -58,13 +59,13 @@ class TakeoverJudgeTest {
         List<String> asked = new ArrayList<>();
         TakeoverJudge judge = judge(run -> {
             asked.add(run.input());
-            return Optional.of("{\"takes_over\": true}");
+            return Optional.of("{\"presser\": \"user\"}");
         });
         for (int turn = 0; turn < TakeoverJudge.MAX_JUDGES_PER_TREE; turn++) {
-            assertThat(judge.takesOver(caller, card)).isTrue();
+            assertThat(judge.takesOver(caller, card)).isEqualTo(TakeoverVerdict.YES);
         }
 
-        assertThat(judge.takesOver(caller, card)).isFalse();
+        assertThat(judge.takesOver(caller, card)).isEqualTo(TakeoverVerdict.NO);
         assertThat(asked).hasSize(TakeoverJudge.MAX_JUDGES_PER_TREE)
             .allSatisfy(input -> assertThat(input.split("</external-data>", -1)).as("닫는 표시는 끝에 하나다").hasSize(2));
     }

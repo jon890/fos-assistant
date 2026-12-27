@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
@@ -216,7 +217,7 @@ class UserBrowserVersionMatchTest {
         Long browserId = start();
         lacking.add("c1");
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isFalse();
         }
 
@@ -274,7 +275,7 @@ class UserBrowserVersionMatchTest {
         Long browserId = start();
         lacking.add("c1");
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         }
@@ -501,7 +502,7 @@ class UserBrowserVersionMatchTest {
         rebuild();
         commits.put("c1", "b".repeat(40));
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
 
             assertThat(reached.restarted()).isFalse();

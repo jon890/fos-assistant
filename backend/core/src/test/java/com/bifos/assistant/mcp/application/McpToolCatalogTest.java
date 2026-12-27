@@ -91,7 +91,7 @@ class McpToolCatalogTest {
             .as("일반 대화의 결제 경계와 맡긴 주문의 제출 계약을 함께 설명한다")
             .isInstanceOf(String.class)
             .asString()
-            .contains("handoff_reason", "판단이 어려워도 그렇게 넘긴다", "submission", "humanConfirms=false");
+            .contains("handoff_reason", "판단이 어려워도 넘기고", "승인하지 않은 구매 단추는 그렇게 넘기지 않는다", "submission", "humanConfirms=false");
     }
 
 
