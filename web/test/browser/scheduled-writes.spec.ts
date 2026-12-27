@@ -222,7 +222,7 @@ test("비서가 적은 지시는 원문 전체를 보이고 부탁한 글이 근
   const confirm = page.getByTestId("task-instruction-confirm");
   const hint = page.getByTestId("task-instruction-confirm-hint");
   await expect(hint).toContainText(
-    "지시를 확인하면 메일 정리 같은 일도 묻지 않고 해요.",
+    "직접 부탁한 일은 묻지 않고 해요. 확인하면 지시에 적힌 다른 일도 해요.",
   );
   await expect(confirm).toHaveCount(0);
   await expect(page.getByTestId("task-instruction-source")).toHaveText(

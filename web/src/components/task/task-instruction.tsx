@@ -92,7 +92,8 @@ export function TaskInstruction({
       {task.instructionFromRequest ? (
         <div data-testid="task-instruction-confirm-hint" className="mt-2">
           <p className="text-xs text-muted-foreground">
-            지시를 확인하면 메일 정리 같은 일도 묻지 않고 해요.
+            직접 부탁한 일은 묻지 않고 해요. 확인하면 지시에 적힌 다른 일도
+            해요.
           </p>
           {confirmButton}
         </div>
