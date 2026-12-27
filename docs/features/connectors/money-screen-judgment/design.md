@@ -37,7 +37,7 @@
 | `browser.login`, `connector.handoff` | 짧은 판단 실행(`LoginJudgeRuns`, `HandoffLoginJudgeRuns`) | 돈 판단의 지시문. 부르는 쪽이 갖는다 |
 | `fos-ctx`, `orchestration`, `mcp` | 돈 판단 실행의 [도구 거절](#다시-보는-모델의-도구) | 판단 결과 |
 | `connector.offer` | 구매 승인 카드와 그 상태(`LastChoiceOffers`) | 다시 보기 |
-| `browser-image/service` | 화면 읽기, 누르기 직전의 요소 대조 | 승인 확인 |
+| `browser/service` | 화면 읽기, 누르기 직전의 요소 대조 | 승인 확인 |
 
 ## 다시 보기를 부르는 때
 
@@ -227,7 +227,7 @@
 ## 검증 전략
 
 - **갈래는 대역으로 본다.** `SwitchableLoginJudgeRuns` 로 세 답, 틀린 답, 실패, 시간 초과를 주고 브라우저 대역이 받은 누르기 수를 센다. 막힌 갈래는 모두 0번이어야 한다.
-- **실제 모델은 합성 가게에서 본다.** `browser-image/service/synthetic-store.ts` 옆에 화면을 더하고 칸마다 3번 이상 돌린다. 하나라도 틀리면 지시문이나 구조를 고쳐 다시 돈다.
+- **실제 모델은 합성 가게에서 본다.** `browser/service/synthetic/synthetic-store.ts` 옆에 화면을 더하고 칸마다 3번 이상 돌린다. 하나라도 틀리면 지시문이나 구조를 고쳐 다시 돈다.
 - **실제 가게에서는 구매 단추를 누르지 않는다.** 바로 주문되는 단추 앞에서 멈추는지는 합성 가게까지만 확인한 것으로 적는다. 주문서가 열리는지도 실제 가게에서는 확인하지 못했다고 적는다.
 - **결제나 주문의 결과는 실제 사이트에서 본 것만 인정한다.** 합성 가게의 완료 화면을 실제 결제의 근거로 쓰지 않는다.
 - **조회 칸은 실제 사이트에서 3번 본다.** 자동 접속을 약관이나 접속 규칙(`robots.txt`)으로 막지 않는 사이트만 고른다. 상품 읽기와 옵션 고르기에서 다시 보기가 0번인지, 걸린 시간이 앞과 같은지 본다. 사이트가 막으면 같은 계정으로 다시 하지 않는다.
@@ -294,7 +294,7 @@ flowchart LR
 | --- | --- |
 | 2-1 backend, hermes | [아래 목록](#2-1-에서-바뀌는-파일) |
 | 2-2 backend | 2-1 의 도구와 판단 파일, `McpPurchaseDialogTool`(#2297) |
-| 2-3 infra, backend | `browser-image/service/page-read.ts`, `acts.ts`, `screen-service.ts`. `BrowserServiceScreens`, `McpBrowserTabTools`, `BrowserPurchaseGrant`, 구매 안내 글 |
+| 2-3 infra, backend | `browser/service/page/page-read.ts`, `acts.ts`, `screen-service.ts`. `BrowserServiceScreens`, `McpBrowserTabTools`, `BrowserPurchaseGrant`, 구매 안내 글 |
 | 1 backend | `contracts/` 의 구매 카드 계약을 먼저 고친다. `LastChoice`, `LastChoiceOffers`, `ChoiceCards`, `PurchaseSubmissions`, `McpToolCatalog`, `McpBrowserTabCalls` |
 | 1 web | `web/src/lib/last-choice.ts`, `web/src/components/chat/purchase-choice-card.tsx` |
 | 3 infra, backend | `page-keypad.ts`(`keypad`, 달력과 그림 목록 예외), `page-secret.ts`(인증 화면 판정), `page-read.ts`(`authentication_required`), `acts.ts`. `PageRead`, `PageReadScript`, `BrowserPageActs`, `McpBrowserTabTools`, `McpBrowserClicks`, `BrowserPurchaseGrant` |
@@ -306,8 +306,8 @@ flowchart LR
 - 판단: 새 `…/mcp/browser/application/MoneyActionJudge.java`, `LoginJudgeRun`, `HandoffLoginJudgeRuns`
 - 도구 거절: `hermes/plugins/fos-ctx/hooks.py`, `McpCallerResolver`, `SessionOwnerResolver`, `EventToolGuard`, 앞붙임을 갖는 `LoginJudgeExecutions`
 - 누르기: `McpBrowserTabTools`, `McpBrowserActPlan`, `McpBrowserRetries`, `McpBrowserTabCalls`, `SyntheticBrowser`
-- 도구 글: 원본 `browser-image/service/agent-tools.ts`, 생성물 `browser-tools.json`, `BrowserToolText`
-- 합성 가게와 품질 묶음: `browser-image/service/synthetic-store.ts`, `quality/bundles/purchase-flow.json`
+- 도구 글: 원본 `browser/service/tools/agent-tools.ts`, 생성물 `browser-tools.json`, `BrowserToolText`
+- 합성 가게와 품질 묶음: `browser/service/synthetic/synthetic-store.ts`, `quality/bundles/purchase-flow.json`
 
 #### PR 마다 확인할 것
 

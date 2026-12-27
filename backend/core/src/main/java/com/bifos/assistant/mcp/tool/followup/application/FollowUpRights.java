@@ -63,7 +63,7 @@ public class FollowUpRights {
      *
      * @param userSaid 모델이 사용자가 끝냈다고 한 부분이라며 옮긴 글. 이번 질문에 그대로 있는지만 보고, 무슨 뜻인지는 모델이 판단한다
      */
-    FollowUpRight rightOf(McpCaller caller, @Nullable String userSaid) {
+    public FollowUpRight rightOf(McpCaller caller, @Nullable String userSaid) {
         AgentExecution origin = caller.originExecution();
         if (!conversationRoot(origin)) {
             return FollowUpRight.NOTHING;

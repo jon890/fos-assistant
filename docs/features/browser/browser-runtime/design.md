@@ -25,11 +25,11 @@
 | 부르는 쪽(`browser`, `browser.login`, `mcp`, `connector`, `quality`) | 누가 써도 되는지, 승인과 결제 판정, 언제 켜고 끌지, 되살리기 횟수, 데이터베이스 줄 | 컨테이너, 주소, 열쇠, 이미지, 업체 | 갈리지 않는다 |
 | 갖고 있는 곳 `BrowserHost` | 켜기, 닫기, 목록, 상태, 버전, 로그인 상태의 보관과 지우기, 기록 정리. 열쇠를 만들어 넘기는 일은 켜기 안에 숨긴다 | 사용자, 승인, 도구 | 브라우저를 두는 곳이 바뀔 때 |
 | 화면을 다루는 곳(지금의 화면 포트) | 읽기, 조작, 로그인 칸, 창, 원격 화면. 구현은 우리 브라우저 서비스를 부르는 지금 클래스들이다 | 브라우저를 어디에 띄웠는지 | 갈리지 않는다. 어느 배치든 우리 서비스가 화면을 다룬다 |
-| 우리 브라우저 서비스(`browser-image/service`) | 결제 단추 막기, 비밀 칸 가리기, 대상 확인, Playwright 조작 | 승인, 사용자 | Chromium 에 붙는 방법만 갈린다(CDP 주소) |
+| 우리 브라우저 서비스(`browser/service`) | 결제 단추 막기, 비밀 칸 가리기, 대상 확인, Playwright 조작 | 승인, 사용자 | Chromium 에 붙는 방법만 갈린다(CDP 주소) |
 
 두 층으로 가른 까닭은 바뀌는 속도와 까닭이 다르기 때문이다. 브라우저를 두는 곳이 바뀌면 앞 층만 바뀌고, 비서의 동작이 바뀌면 뒤 층만 바뀐다. 지금은 `BrowserServiceLink` 하나에 열쇠 넘기기와 준비 확인, 복원된 탭 닫기가 섞여 있어 둘이 갈리지 않는다.
 
-외부 업체를 쓰더라도 화면 층을 업체의 조작 API 로 바꾸지 않는다. 승인 확인과 결제 단추 막기를 잃는다는 [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md) 의 기각이 그대로 선다.
+외부 업체를 쓰더라도 화면 층을 업체의 조작 API 로 바꾸지 않는다. 승인 확인과 결제 단추 막기를 잃는다는 [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md) 의 기각이 그대로 선다.
 
 ### 번호
 
@@ -222,8 +222,8 @@ CDP 이름이 붙은 두 값도 부르는 쪽이 보는 이름만 바꾼다. `Cd
 | --- | --- | --- |
 | (나) | Control Plane 과 서비스 사이 전체를 암호화한다 | 지금 로그인 값과 원격 화면만 봉인하고 읽은 글과 사진, 받은 파일은 같은 서버의 망에서 평문으로 다닌다. 받는 출발 주소도 고정 주소 하나로 막는다 |
 | (나) | 다른 서버의 관리 서비스를 만든다 | 지금 프로필 폴더와 열쇠 파일은 같은 서버의 파일 쓰기다 |
-| (다) | 우리 서비스가 loopback 밖의 CDP 주소에 붙게 한다 | `browser-image/service/connection.ts` 는 같은 기계의 포트만 받고, 버전 주소와 탭마다 다른 연결을 쓴다. 업체가 브라우저 단위 연결 하나만 주면 그 안에서 탭을 나눠야 한다 |
-| (다) | 확인 창 감시를 시작 스크립트 밖으로 옮긴다 | 지금 확인 창은 `browser-image/entrypoint.ts` 의 시작 프로세스가 따로 붙어 본다. 업체가 연결 둘을 함께 받는지 확인해야 한다 |
+| (다) | 우리 서비스가 loopback 밖의 CDP 주소에 붙게 한다 | `browser/service/server/connection.ts` 는 같은 기계의 포트만 받고, 버전 주소와 탭마다 다른 연결을 쓴다. 업체가 브라우저 단위 연결 하나만 주면 그 안에서 탭을 나눠야 한다 |
+| (다) | 확인 창 감시를 시작 스크립트 밖으로 옮긴다 | 지금 확인 창은 `browser/entrypoint.ts` 의 시작 프로세스가 따로 붙어 본다. 업체가 연결 둘을 함께 받는지 확인해야 한다 |
 | (다) | 언어, 시간대, 창 크기, 비밀번호 관리자 끄기를 업체 설정으로 맞춘다 | 지금은 이미지와 실행 인자가 정한다 |
 
 ### 외부 업체 확인
@@ -361,7 +361,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 **테스트 프로세스가 직접 띄우는 Chromium 으로 충분하다. 단 확인하는 범위는 계약의 수명과 번호까지다.**
 
-테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser-image/service/server.ts` 를 자식 프로세스로 띄운다. `browser-image/tests/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
+테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
 
 | 둘째 구현이 드러내는 것 | 드러내지 못하는 것 |
 | --- | --- |
@@ -373,7 +373,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 - **Docker 구현**은 지금 있는 가짜 프록시와 가짜 서비스(`DockerProxyBrowserRuntimeHttpTest`, `FakeBrowserService` 의 방식)로 계약 테스트를 돈다. 쿠키와 화면을 실제로 보는 1, 9, 10, 11번은 가짜로는 증명되지 않는다. 실제 이미지는 `.github/workflows/browser-image.yml` 이 띄우는 검사에 그 네 가지를 더해 확인한다.
 - **`ProcessBrowserHost`** 는 실제 Chromium 으로 모두 돈다. Java 와 Node, Chromium 이 함께 있어야 하므로 `.github/workflows/browser-image.yml` 에 job 하나를 더하고, 계약과 구현의 경로를 바꾼 PR 에서도 돌게 한다. 거기서는 `TEST_CHROMIUM` 이 없으면 건너뛰지 않고 실패하게 한다. 로컬에서만 건너뛴다. 이 workflow 는 필수 검사가 아니므로 계약을 고치는 PR 은 결과를 본문에 적는다.
-- 화면 동작 자체의 테스트는 지금 `browser-image/tests/` 가 갖는다. 계약 테스트로 옮기거나 되풀이하지 않는다.
+- 화면 동작 자체의 테스트는 지금 `browser/tests/` 가 갖는다. 계약 테스트로 옮기거나 되풀이하지 않는다.
 
 ### 구조 규칙
 
@@ -392,7 +392,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | --- | --- | --- | --- |
 | 1 | 테스트만 | 켜기, 끄기, 켜다 실패, 버전 때문에 껐다 켜기, 되살리기(Chromium 이 답하지 않음, **도는데 주소가 없음**, 컨테이너가 없음), 서비스가 거듭 죽음, 점검이 Docker 프록시와 서비스, 프로필 폴더에 보내는 요청의 순서를 고정하는 테스트를 더한다. **화면 동작도 고정한다**: 도구 호출 하나가 읽기와 조작을 여러 번 할 때, 원격 화면 열기, 저장한 로그인 넣기, 남은 탭 닫기, 창 수 맞추기, 쿠키 지우기, 파일 받기가 Docker 프록시에 묻는 횟수와 자리다. 프록시가 일하는 도중 답하지 않는 경우와, 열쇠 파일이 남은 브라우저를 끄는 경우도 넣는다 | 운영 코드의 diff 가 없다. 지금 코드에서 통과한다 |
 | 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 과 `CdpFailure` 의 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
-| 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser-image/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
+| 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
 | 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
 
@@ -432,7 +432,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 ## 결정 기록 연결
 
-- [ADR-20261226 / browser-host-contract](../../../../browser-image/docs/adr/ADR-20261226-browser-host-contract.md): 이 설계의 되돌리기 어려운 결정과 버린 대안.
-- [ADR-20261209 / browser-service](../../../../browser-image/docs/adr/ADR-20261209-browser-service.md): 판정은 Control Plane, 실행은 우리 서비스. 바뀌지 않는다.
-- [ADR-20261007 / user-browser](../../../../browser-image/docs/adr/ADR-20261007-user-browser.md): 사용자마다 따로 두는 브라우저. 바뀌지 않는다.
+- [ADR-20261226 / browser-host-contract](../../../../browser/docs/adr/ADR-20261226-browser-host-contract.md): 이 설계의 되돌리기 어려운 결정과 버린 대안.
+- [ADR-20261209 / browser-service](../../../../browser/docs/adr/ADR-20261209-browser-service.md): 판정은 Control Plane, 실행은 우리 서비스. 바뀌지 않는다.
+- [ADR-20261007 / user-browser](../../../../browser/docs/adr/ADR-20261007-user-browser.md): 사용자마다 따로 두는 브라우저. 바뀌지 않는다.
 - [ADR-20261121 / acp-runtime](../../../adr/ADR-20261121-acp-runtime.md): 본보기. 구현의 이름이 없는 포트, 못 하는 일을 값으로 답하기, 쓰지 않을 추상화를 만들지 않기.

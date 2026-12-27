@@ -34,6 +34,8 @@ import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftWri
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeReadArguments;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -258,6 +260,24 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
         public McpToolResult browserFileSave(McpCaller caller, BrowserFileSaveArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
+        public McpToolResult followUpPropose(McpCaller caller, FollowUpProposeArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult followUpList(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
+        public McpToolResult followUpDone(McpCaller caller, FollowUpDoneArguments arguments) {
             return null;
         }
     }
