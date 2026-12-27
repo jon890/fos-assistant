@@ -361,8 +361,8 @@ class DirectedWriteReaderTest {
         writtenByAssistant(List.of(1L));
         var byRequest = (TaskChangeReply)requests.update(owner, 0L, task.publicId().toString(), rename, false, true);
         assertThat(byRequest.outsideAccess()).isEqualTo(TaskOutsideAccess.DIRECTED_WRITES);
-        assertThat(byRequest.message()).contains("사용자가 이 대화에서 직접 쓴 글이 시킨 일", "작업 화면에서 지시를 보고 확인하거나 고쳐야");
-        assertThat(closed.message()).contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "작업 화면에서 지시를 보고 확인하거나 고쳐야");
+        assertThat(byRequest.message()).contains("사용자가 이 대화에서 직접 쓴 글이 시킨 일", "「지금 지시」를 읽고 「이대로 하기」를 누르는 방법");
+        assertThat(closed.message()).contains("할 일로 남긴다고 알린다", "묻지 않고 한다고 말하지 않는다", "「지금 지시」를 읽고 「이대로 하기」를 누르는 방법");
     }
 
 
