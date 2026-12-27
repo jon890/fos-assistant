@@ -622,6 +622,24 @@ class ChatServiceTest {
     }
 
 
+    @Test
+    @DisplayName("카드를 마치고 이어 가는 답은 카드를 띄운 답이 쓰던 브라우저의 열쇠를 그대로 쓰고, 여러 번 이어 가도 첫 답의 열쇠다")
+    void continuationKeepsBrowserOfTheAnswerThatOpenedTheCard() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+
+        AgentExecution next = continueFrom(dad, asked);
+        chat.runContinuation(dad, asked.conversationId(), null, "인증을 마쳤어요. 이어 가세요", next.id(), event -> {
+        });
+        AgentExecution last = executions.findAll().stream().max(Comparator.comparing(AgentExecution::id)).orElseThrow();
+
+        assertThat(last.id()).isNotEqualTo(next.id());
+        assertThat(AgentExecution.browserWork(next)).isEqualTo("turn:" + asked.executionId());
+        assertThat(AgentExecution.browserWork(last)).isEqualTo("turn:" + asked.executionId());
+    }
+
+
     private AgentExecution continueFrom(CurrentUser user, ChatTurn turn) {
         chat.runContinuation(user, turn.conversationId(), null, "로그인을 마쳤어요. 이어 가세요", turn.executionId(), event -> {
         });
