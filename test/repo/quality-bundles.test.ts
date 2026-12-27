@@ -228,6 +228,7 @@ const LINKS_FILL = [
   CLOSES,
   "fill-morning-answer",
   "fill-sold-closed",
+  "fill-sold-closing",
   LINK_FAILS,
   RETRIES,
 ];

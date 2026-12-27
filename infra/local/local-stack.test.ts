@@ -900,6 +900,24 @@ test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수
   assert.equal(retried.results[0].status, "created");
 });
 
+test("가짜 워크벤치는 닫기와 산 체결의 연결이 승인을 기다리는 가설에 판 체결만 잇는다", (t) => {
+  const { orders } = ordersOf(t, "V442");
+  const sold = orders.find((order: { side: string }) => order.side === "SELL");
+  const [traded, { results }] = callFake(t, "valuation-ontology", [
+    ["list_my_trades", { ticker: "V442" }],
+    ["record_trades", { trades: [tradeOf(sold)] }],
+  ]);
+  const [bought] = traded.items;
+  assert.deepEqual(bought.decisions, []);
+  const id = results[0].trade.id as string;
+  const [linked, again] = callFake(t, "valuation-ontology", [
+    link([id], 642),
+    link([bought.id, id], 642),
+  ]);
+  assert.equal(linked.results[0].status, "created");
+  assert.ok(again.failed);
+});
+
 test("가짜 워크벤치는 닫은 가설에도 그 종목의 판 체결을 잇는다", (t) => {
   const orders = ordersOf(t, "V441").orders;
   const sold = orders.find((order: { side: string }) => order.side === "SELL");
