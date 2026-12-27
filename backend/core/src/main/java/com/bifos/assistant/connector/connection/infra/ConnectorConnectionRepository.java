@@ -26,11 +26,13 @@ public interface ConnectorConnectionRepository extends JpaRepository<ConnectorCo
     List<ConnectorConnection> findByUserIdAndStatus(Long userId, ConnectionStatus status);
 
 
+    /** 두 상태의 연결과 붙은 에이전트 번호다. {@code status} 의 연결은 {@code bindingStatus} 인 바인딩만, {@code anyBinding} 의 연결은 모든 바인딩을 본다. */
     @Query("select new com.bifos.assistant.connector.connection.domain.BriefingBinding(c, b.agent.id)"
-        + " from ConnectorConnection c left join ConnectorBinding b on b.connection = c and b.status = :bindingStatus"
-        + " where c.userId = :userId and c.status = :status order by c.id, b.id")
+        + " from ConnectorConnection c left join ConnectorBinding b on b.connection = c"
+        + " and (b.status = :bindingStatus or c.status = :anyBinding)"
+        + " where c.userId = :userId and (c.status = :status or c.status = :anyBinding) order by c.id, b.id")
     List<BriefingBinding> findBriefingBindings(@Param("userId") long userId, @Param("status") ConnectionStatus status,
-        @Param("bindingStatus") BindingStatus bindingStatus);
+        @Param("bindingStatus") BindingStatus bindingStatus, @Param("anyBinding") ConnectionStatus anyBinding);
 
 
     @Modifying
