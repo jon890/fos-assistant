@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.synthetic.application;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -32,6 +33,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.ArrayList;
@@ -52,6 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -67,7 +70,9 @@ class SyntheticOrdersTest {
     private final ServicePlaybooks books = mock(ServicePlaybooks.class);
     private final PlaybookRoutes routes = new PlaybookRoutes(books);
     private final ExecutionContextSourceRepository reads = mock(ExecutionContextSourceRepository.class);
-    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), books, reads,
+    private final AtomicReference<Instant> now = new AtomicReference<>(Instant.EPOCH);
+    private final Clock clock = ((InstantSource)now::get).withZone(ZoneOffset.UTC);
+    private final SyntheticOrders orders = new SyntheticOrders(mock(UserBrowserRevival.class), tabs, client, routes, clock, books, reads,
         new McpBrowserTabDefinitions());
 
 
@@ -310,6 +315,23 @@ class SyntheticOrdersTest {
             assertThatThrownBy(() -> orders.evaluate(7L, 2L, writeQuestion(), END, () -> assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true)))
                 .isInstanceOf(IllegalStateException.class);
         }
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("마감이 지난 뒤 도구를 부른 문항은 닫지 못해도 실행 오류로 던지지 않아 시간 초과로 남는다")
+    void lateCallIsNotAnOutage(boolean closable) {
+        openWriteSite();
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), any(), eq(false), any(), any()))
+            .thenReturn(closable ? new ServiceReply.Ok(JSON.readTree("{\"history\":[],\"submissions\":0}")) : ServiceReply.UNREACHABLE);
+        var caller = syntheticCaller();
+
+        assertThat(orders.evaluate(7L, 2L, writeQuestion(), END, () -> {
+            now.set(END);
+            assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true);
+        })).contains("시간 안에 마치지 못했습니다");
+        verify(client, never()).call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any());
     }
 
 

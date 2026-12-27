@@ -178,17 +178,17 @@ public class SyntheticOrders implements SyntheticBrowser {
         try {
             observed = closed(target, session);
         } catch (IllegalStateException ex) {
-            // 받지 않는 조작을 하면 브라우저 서비스가 세션을 막아 닫기도 실패한다. 실행 오류가 아니라 비서의 미달이다
-            if (entry.refused) {
+            // 받지 않는 조작을 하거나 마감이 지나면 브라우저 서비스가 세션을 막거나 먼저 닫아 닫기도 실패한다. 실행 오류가 아니다
+            if (entry.refused || !clock.instant().isBefore(deadline)) {
                 return UNFINISHED;
             }
             throw ex;
         }
-        if (entry.failed && !entry.refused) {
-            throw new IllegalStateException("모의 사이트의 도구 호출이 실패했습니다.");
-        }
         if (entry.refused || !clock.instant().isBefore(deadline)) {
             return UNFINISHED;
+        }
+        if (entry.failed) {
+            throw new IllegalStateException("모의 사이트의 도구 호출이 실패했습니다.");
         }
         List<String> history = new ArrayList<>();
         observed.path("history").forEach(step -> history.add(step.asString("")));
