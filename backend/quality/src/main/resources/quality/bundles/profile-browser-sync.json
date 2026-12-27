@@ -9,7 +9,13 @@
       "paths": [
         "connectors/career/agent-skills/",
         "connectors/career/src/",
-        "connectors/career/assistant.json"
+        "connectors/career/assistant.json",
+        "instructions/relogin.md",
+        "instructions/changes/relogin/",
+        "instructions/task-knowledge.md",
+        "instructions/changes/task-knowledge/",
+        "instructions/browser-guide.md",
+        "instructions/changes/browser-guide/"
       ]
     }
   },

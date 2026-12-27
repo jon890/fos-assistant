@@ -36,7 +36,6 @@ AnswerQualityJudge
 AnswerSiteNotices
 AnswerTexts
 ApprovalAcknowledgeSteps
-ApprovalCardInstructions
 ApprovalRetries
 ApprovalRetryText
 ArtifactAutoVault
@@ -870,7 +869,6 @@ TaskDispatcher
 TaskFiring
 TaskKnowledge
 TaskKnowledgeCleanup
-TaskKnowledgeInstructions
 TaskKnowledgeOrigins
 TaskKnowledgeTrail
 TaskLabelSource
@@ -902,7 +900,6 @@ ThemePackService
 TierMappingRules
 ToolArguments
 ToolDenialReport
-ToolFailureInstructions
 ToolPurposes
 ToolTraceLedger
 ToolTraceRows

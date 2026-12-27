@@ -11,9 +11,9 @@ import com.bifos.assistant.chat.attachment.domain.type.ObservationProvenanceKind
 import com.bifos.assistant.chat.attachment.domain.type.ObservationStatus;
 import com.bifos.assistant.chat.attachment.infra.AttachmentFingerprint;
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.attachment.infra.MediaObservationBodies;
-import com.bifos.assistant.chat.attachment.infra.MediaObservationRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.MediaObservationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

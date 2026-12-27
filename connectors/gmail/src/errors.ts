@@ -14,12 +14,18 @@ export class GmailError extends Error {
   }
 }
 
-export const { guard, logDiagnostic, logFailure, logStartFailure } =
-  createErrorReport({
-    service: "GMAIL",
+const service = "GMAIL";
+
+/** 연결 칸 넘기기(`connection`)를 쓰지 않아 `createConnectorReport` 로 만들지 않는다. */
+export const report = {
+  service,
+  ...createErrorReport({
+    service,
     ErrorType: GmailError,
     errorFields: (error) => error.extra,
-  });
+  }),
+};
+export const { guard, logDiagnostic, logFailure, logStartFailure } = report;
 
 export const id = (value: string) => {
   if (!ID.test(value)) throw new GmailError("GMAIL_INVALID_INPUT");

@@ -33,7 +33,6 @@ import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices.Reason;
-import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
@@ -447,7 +446,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         var readableFields = read.hasFieldValues() ? loginBoundary.readableFields(caller, screen) : Set.<String>of();
         List<String> found = find == null ? List.of() : read.refsNamed(find);
-        PageLinks links = PageLinks.of(screen, read.modelElements(available, root == null ? null : WriteClickNames::write, readableFields), found);
+        PageLinks links = PageLinks.of(screen, read.modelElements(available, root != null, readableFields), found);
         links.putElements(body);
         body.put("elements_truncated", read.elementsTruncated());
         if (find != null) {

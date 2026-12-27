@@ -81,7 +81,7 @@ function fakeScreen(
     read: async () => structuredClone(page),
     click: async (command) => {
       did(
-        `click ${command.ref}${command.free ? " free" : ""}${command.wide ? " wide" : ""}${command.allow_human ? " human" : ""}`,
+        `click ${command.ref}${command.free ? " free" : ""}${command.allow_human ? " human" : ""}`,
       );
       return "ok";
     },
@@ -591,72 +591,6 @@ test("예전 허락 표시를 붙여도 결제 단추와 비밀 칸은 조작하
   assert.deepEqual(allowed.calls, []);
 });
 
-test("넓힌 표시가 온 누르기는 요소가 넓힌 누르기 종류일 때만 하고, 넓힌 표시가 없으면 그 요소를 승인 없는 누르기로 받지 않는다", async () => {
-  const elements = [
-    { ref: "e1", kind: "button", label: "다음 달", click_kind: "undecided" },
-    { ref: "e2", kind: "link", label: "주간", click_kind: "tab_like" },
-    { ref: "e3", kind: "button", label: "보내기" },
-    {
-      ref: "e4",
-      kind: "button",
-      label: "알림",
-      click_kind: "undecided",
-      toggle: true,
-      checked: false,
-    },
-    { ref: "e5", kind: "button", label: "월간", click_kind: "other" },
-  ];
-  const click = (ref: string, kind: string, label: string, more: object) =>
-    request([{ action: "click", target: target(ref, kind, label), ...more }]);
-  const wide = fakeScreen(elements);
-  assert.equal(
-    (
-      await run(
-        wide.driver,
-        click("e1", "button", "다음 달", { free: true, wide: true }),
-      )
-    ).done,
-    1,
-  );
-  assert.equal(
-    (
-      await run(
-        wide.driver,
-        click("e2", "link", "주간", { free: true, wide: true }),
-      )
-    ).done,
-    1,
-  );
-  assert.deepEqual(wide.calls, ["click e1 free wide", "click e2 free wide"]);
-  // 옛 Control Plane 처럼 넓힌 표시 없이 오면 지금처럼 막는다
-  const plain = fakeScreen(elements);
-  assert.equal(
-    (await run(plain.driver, click("e1", "button", "다음 달", { free: true })))
-      .stopped,
-    "changed",
-  );
-  // 넓힌 누르기 종류가 없는 요소, 켜고 끄는 요소, 모르는 종류는 넓힌 표시가 와도 막는다
-  for (const [ref, label, state] of [
-    ["e3", "보내기", ""],
-    ["e4", "알림", false],
-    ["e5", "월간", ""],
-  ] as const) {
-    const refused = await run(
-      plain.driver,
-      request([
-        {
-          action: "click",
-          target: { ...target(ref, "button", label), state },
-          free: true,
-          wide: true,
-        },
-      ]),
-    );
-    assert.equal(refused.stopped, "changed", ref);
-  }
-  assert.deepEqual(plain.calls, []);
-});
-
 test("승인 없는 누르기는 free_click 이 그대로일 때만 하고, 링크는 지금 목적지가 받은 주소와 같을 때만 간다", async () => {
   const elements = [
     { ref: "e1", kind: "button", label: "더 보기", free_click: true },
@@ -844,7 +778,6 @@ test("조작 요청은 정한 모양만 받는다", () => {
     [{ ...good, action: "select" }],
     [{ ...good, action: "goto" }],
     [{ ...good, free: "yes" }],
-    [{ ...good, wide: "yes" }],
     [{ ...good, target: { ...good.target, rows: [["e1", "button", "저장"]] } }],
   ]) {
     assert.equal(parseAct(body(steps)), null, JSON.stringify(steps));
@@ -1261,8 +1194,7 @@ test("카드로 허락한 일반 입력도 다음 단계 전에 인증 화면이
         ref: "e2",
         kind: "button",
         label: "저장",
-        effect: "wide:button",
-        click_kind: "undecided",
+        effect: "blocked",
       },
     ],
     {
@@ -1921,9 +1853,9 @@ test(
       for (const idx of [5, 6]) {
         const result = await perform([
           step(idx, "click", {
-            free: true,
-            wide: idx === 5,
-            effect: raw.elements[idx].effect,
+            ...(idx === 5
+              ? { effect: "write" }
+              : { free: true, effect: raw.elements[idx].effect }),
           }),
         ]);
         assert.equal(result.done, 1, JSON.stringify(result));
@@ -2036,7 +1968,7 @@ test(
       const { step, perform } = await read();
       assert.equal(
         await perform(
-          step("다음 쪽", "click", { free: true, wide: true }),
+          step("다음 쪽", "click", { effect: "write" }),
           step("더 보기", "click", { free: true }),
         ),
         2,
@@ -2097,8 +2029,8 @@ test(
         const article = await read();
         assert.equal(
           await article.perform(
-            article.step("2", "click", { free: true, wide: true }),
-            article.step("다음 쪽", "click", { free: true, wide: true }),
+            article.step("2", "click", { effect: "write" }),
+            article.step("다음 쪽", "click", { effect: "write" }),
             article.step("펼치기", "click", { free: true }),
             article.step("더 보기", "click", { free: true }),
             article.step("제목", "type", { effect: "approved", text: "초안" }),
@@ -2147,7 +2079,7 @@ test(
         await product.perform(
           product.step("향", "select", { option: "라벤더" }),
           product.step("수량", "type", { text: "2" }),
-          product.step("배송/교환/반품", "click", { free: true, wide: true }),
+          product.step("배송/교환/반품", "click", { effect: "write" }),
           product.step("배송 정보 더보기", "click", { free: true }),
           product.step("쿠폰 받기", "click", { effect: "approved" }),
         ),
@@ -2236,7 +2168,7 @@ test(
         const history = await read();
         assert.equal(
           await history.perform(
-            history.step("다음 쪽", "click", { free: true, wide: true }),
+            history.step("다음 쪽", "click", { effect: "write" }),
           ),
           1,
           destination,
@@ -3235,7 +3167,7 @@ test(
           [false, false, false, false, true],
         );
         const script = rows.find((row) => row.label === "글쓰기")!;
-        assert.equal(script.free || script.wide, false);
+        assert.equal(script.free, false);
         assert.equal(script.href, "");
         const write = async (label: string) => {
           const row = rows.find((row) => row.label === label)!;
@@ -5365,12 +5297,7 @@ test(
         const { seen, rows } = await show(markup);
         const row = rows.find((each) => each.label === label)!;
         // 잠기지 않은 화면에서 만들어지는 누르기 요청이다. 사람 몫 표시를 뺀 대상도 보낸다
-        const wide =
-          'wide:["button","","submit","","",null,null,null,null,null]';
-        for (const extra of [
-          { effect: "approved" },
-          { effect: wide, free: true, wide: true },
-        ]) {
+        for (const extra of [{ effect: "approved" }, { effect: "write" }]) {
           for (const human of [row.human, false]) {
             const step = {
               action: "click",

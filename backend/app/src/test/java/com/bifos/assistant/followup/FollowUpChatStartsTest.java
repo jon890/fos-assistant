@@ -29,7 +29,7 @@ import com.bifos.assistant.followup.application.dto.ChatStart;
 import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.followup.presentation.ConversationFollowUpController;
 import com.bifos.assistant.followup.presentation.FollowUpController;
 import com.bifos.assistant.shared.auth.CurrentUser;
