@@ -194,6 +194,8 @@ public class ChatTurnRunner {
         PendingTurn unsent = null;
         // Hermes 가 입력과 함께 받은, 연결 준비를 기다리던 일의 알림이다. 받기 전에는 비어 있다
         Optional<WaitingNotice> toldWaiting = Optional.empty();
+        Long toldExecutionId = null;
+        boolean answered = false;
         try {
             turns.markIntent(handle, intent);
             boolean evaluation = evaluation(intent);
@@ -350,8 +352,9 @@ public class ChatTurnRunner {
                 // Hermes 가 입력을 받은 뒤에 전했다고 적는다. 보내기 전에 멈추거나 실패하면 다음 메시지에 다시 넣는다
                 deliveryInput.markCarried(conversation.id(), carried);
                 // 비서가 그 일을 이미 했을 수 있다. 뒤에 멈추거나 실패해도 서버가 같은 일을 다시 시작하지 않게 여기서 기다림을 끝낸다
-                openWorks.told(waiting);
                 toldWaiting = waiting;
+                toldExecutionId = pending.execution().id();
+                openWorks.told(waiting, toldExecutionId);
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
@@ -372,6 +375,7 @@ public class ChatTurnRunner {
             if (result.succeeded()) {
                 ChatTurn completed = chatTurnLifecycle.finish(pending, result, choice);
                 turns.markFinished(handle);
+                answered = true;
                 return chatTurnLifecycle.recorded(completed, startedAt);
             }
             if (result.providerBlocked()) {
@@ -402,6 +406,7 @@ public class ChatTurnRunner {
         } finally {
             // 끝난 방식대로 이 turn 의 steer 말풍선을 정리한다. 잠금을 풀기 전이다(ADR-20261116 / run-steer)
             steers.turnEnded(handle, routed.conversation().id());
+            openWorks.finished(toldWaiting, toldExecutionId, answered);
             responseTimes.end(timing);
             if (closesHandle) {
                 turns.close(handle);

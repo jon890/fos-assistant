@@ -61,7 +61,7 @@ public class ContinuedRuns {
      *
      * @param executionId 카드를 띄운 실행. 맡긴 실행이면 그 트리의 루트부터 본다
      * @param opened 카드를 처음 만든 시각. 다시 펼치면 넘긴 시각은 바뀌므로 그것을 주지 않는다. 다시 펼치게 한 부탁이 빠진다
-     * @param until 카드를 닫은 시각. 지금 닫는 중이면 null 이고 지금까지의 글을 모두 준다
+     * @param until 카드를 닫은 시각. 지금 닫는 중이거나 닫은 뒤의 글도 볼 때면 null 이고 지금까지의 글을 모두 준다
      */
     @Transactional(readOnly = true)
     public List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until) {
@@ -147,6 +147,22 @@ public class ContinuedRuns {
             log.warn("대기 줄을 읽지 못해 기다리는 글 없이 이어 간다 conversationId={}", conversationId, ex);
             return List.of();
         }
+    }
+
+
+    /**
+     * 사용자가 그 시각 뒤 마지막으로 쓴 글이, 그 시각 뒤에 시작한 답을 멈추려 했지만 답이 먼저 끝난 중지 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
+     * 모른다. 그 시각에 이미 돌던 답이나, 맡긴 결과를 전하는 답처럼 사용자가 직접 쓴 글에 답하지 않은 실행의 중지는 아니다.
+     */
+    @Transactional(readOnly = true)
+    public boolean stoppedLate(Long userId, Long conversationId, Instant since) {
+        List<ChatMessage> said = typed.since(userId, conversationId, since);
+        if (said.isEmpty() || said.getLast().steerState() != SteerState.ALREADY_DONE) {
+            return false;
+        }
+        return Optional.ofNullable(said.getLast().steerExecutionId()).flatMap(executions::findById)
+            .filter(run -> !run.startedAt().isBefore(since) && run.questionMessageId() != null)
+            .flatMap(run -> messages.findById(run.questionMessageId())).filter(question -> !question.typed().isEmpty()).isPresent();
     }
 
 
