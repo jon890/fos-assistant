@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.action.domain.type;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,11 +19,23 @@ class HandoffNeedTest {
     void everyNeedHasItsRow(HandoffNeed need) {
         assertThat(Stream.of(need.wire(), need.title(), need.label(), need.done())).allSatisfy(text -> assertThat(text).isNotBlank());
         assertThat(need.wire()).isEqualTo(need.name().toLowerCase());
-        assertThat(need.doneFor("네이버 쇼핑")).isEqualTo("[네이버 쇼핑] " + need.done() + " 다른 일은 그대로 두세요.");
-        assertThat(need.doneFor(null)).as("사이트 이름을 모르면 빈 괄호를 남기지 않는다").isEqualTo(need.done() + " 다른 일은 그대로 두세요.");
+        assertThat(need.doneFor("네이버 쇼핑", false)).isEqualTo("[네이버 쇼핑] " + need.doneText(false) + " 다른 일은 그대로 두세요.");
+        assertThat(need.doneFor(null, false)).as("사이트 이름을 모르면 빈 괄호를 남기지 않는다").isEqualTo(need.doneText(false) + " 다른 일은 그대로 두세요.");
         if (need.signIn()) {
             assertThat(need.placeNamesSite()).as("어느 사이트의 로그인인지 이름으로 적는다").isTrue();
         }
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(HandoffNeed.class)
+    @DisplayName("보안 확인, 화면 확인, 마지막 단추를 마친 글만 카드가 닫혔으니 남은 일은 새 카드로 넘기라고 적고, 결제 묶음에 든 카드와 결제, 로그인 카드에는 적지 않는다")
+    void onlyNonPaymentStepsAskForNewCard(HandoffNeed need) {
+        boolean asks = EnumSet.of(HandoffNeed.CAPTCHA, HandoffNeed.DEVICE_CHECK, HandoffNeed.BOT_CHECK, HandoffNeed.UNEXPECTED_PAGE, HandoffNeed.HUMAN_STEP)
+            .contains(need);
+        assertThat(need.doneText(false).contains("이 카드는 닫혔어요")).isEqualTo(asks);
+        assertThat(need.doneText(false).contains("새 카드를 띄워")).isEqualTo(asks);
+        assertThat(need.doneText(true)).as("이미 결제했을 수 있는 카드").isEqualTo(need.done());
     }
 
 

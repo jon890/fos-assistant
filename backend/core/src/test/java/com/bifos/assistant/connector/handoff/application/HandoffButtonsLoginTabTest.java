@@ -90,6 +90,7 @@ class HandoffButtonsLoginTabTest {
     private UUID goneLoginCard() {
         UUID id = UUID.randomUUID();
         ConnectorAction action = mock(ConnectorAction.class);
+        when(action.paymentRootId()).thenReturn(null);
         when(action.publicId()).thenReturn(id);
         when(action.userId()).thenReturn(7L);
         when(action.conversationId()).thenReturn(40L);
@@ -229,7 +230,7 @@ class HandoffButtonsLoginTabTest {
             LoginContinuationRequest request = call.getArgument(0);
             assertThat(request.originExecutionId()).isEqualTo(501L);
             assertThat(request.card()).isEqualTo(id);
-            assertThat(request.text()).isEqualTo(HandoffNeed.DEVICE_CHECK.doneFor("naver.com"));
+            assertThat(request.text()).isEqualTo(HandoffNeed.DEVICE_CHECK.doneFor("naver.com", false));
             verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), any());
             return request.close().getAsBoolean();
         });

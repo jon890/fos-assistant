@@ -32,7 +32,7 @@ public final class ConnectedTexts {
      * @param requests 그 일을 부탁한 글부터 카드를 닫을 때까지 사용자가 쓴 글이다. 보낸 순서다. 찾지 못했으면 비어 있고 비서가 앞 대화로 정한다. 연결 카드일 때만 읽는다
      */
     public static String resume(ConnectorAction action, String site, Supplier<List<String>> requests) {
-        String done = action.handoff().need().doneFor(site);
+        String done = action.handoff().need().doneFor(site, action.paymentRootId() != null);
         if (action.handoff().need() != HandoffNeed.CONNECTION && ServiceConnectArgs.of(action).isEmpty()) {
             return done;
         }
