@@ -68,7 +68,11 @@ public class PaymentHandoffService implements PaymentHandoffs {
         + "결과를 모르거나 확인하는 중이거나 나중에 하기로 한 결제는 됐다거나 안 됐다고 단정하지 말고, 주문 내역을 확인해 보고 결제가 안 됐으면 다시 말해 달라고 안내한다. "
         + "사용자가 함께 부탁한 다른 상품의 주문이거나, 사용자가 앞 결제 뒤에 새 메시지로 한 번 더 사 달라고 분명히 부탁한 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     /** 자리에는 결제했는지 아직 모르는 결제들을 넣는다. */
-    static final String UNKNOWN_PAYMENT = "앞서 넘긴 주문서가 결제됐는지 아직 확인하지 못했다: %s. 같은 주문이면 주문서를 다시 넘기지 않는다. 내역을 확인하라는 지시를 받았으면 내역부터 읽어 보고하고, 받지 않았으면 "
+    private static final String UNKNOWN_FACT = "앞서 넘긴 주문서가 결제됐는지 아직 확인하지 못했다: %s. ";
+    /** 다른 주문이라고 밝힌 카드를 띄운 답에 붙인다. 이 사실이 없으면 비서가 앞 결제를 결제 전이라고 짐작해 말한다. */
+    private static final String UNSETTLED_PAYMENT = UNKNOWN_FACT + "그 결제가 됐다거나 안 됐다고 단정하지 않는다.";
+    /** 자리에는 결제했는지 아직 모르는 결제들을 넣는다. 같은 주문이면 넘기지 않게 한다. */
+    static final String UNKNOWN_PAYMENT = UNKNOWN_FACT + "같은 주문이면 주문서를 다시 넘기지 않는다. 내역을 확인하라는 지시를 받았으면 내역부터 읽어 보고하고, 받지 않았으면 "
         + "됐다거나 안 됐다고 단정하지 말고 여기서 끝낸다. 사용자가 함께 부탁한 다른 상품의 주문이면 order 에 화면의 상품과 금액을 적고 order.differentOrder 를 true 로 주어 다시 넘긴다.";
     static final String UNDECLARED_AFTER_PAYMENT = "이 화면에서 앞서 넘긴 결제가 있어 카드를 띄우지 않았다: %s. 다른 상품의 결제 단추면 handoff_reason 을 payment 로 하고 order 에 화면의 상품과 금액, "
         + "order.differentOrder 는 true 를 주어 다시 넘긴다. 결제 단추가 없는 화면이면 browser_handoff 로 넘긴다.";
@@ -138,6 +142,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
                 flows.verifyHanded(row, now);
                 return new Opened(true, HANDED);
             }
+            Optional<String> unsettled = unsettledNotice(origin, List.of());
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), now);
             // 앞 카드를 닫는 갱신이 영속성 컨텍스트를 비우므로, 글을 적을 줄을 다시 읽는다. 앞의 줄에 적으면 저장되지 않는다
             ConnectorAction handed = actions.findById(row.id()).orElseThrow();
@@ -147,7 +152,7 @@ public class PaymentHandoffService implements PaymentHandoffs {
             }
             // 새로 띄운 까닭은 넘기기 응답의 reopened 로도 알리므로, 두 번 결제를 막는 이 글이 칸을 쓴다(PaymentFlows.reopenedPayments)
             note(handed, origin, List.of(), fact);
-            return new Opened(true, differences.map(text -> HANDED + " " + text).orElse(HANDED));
+            return new Opened(true, Stream.of(Optional.of(HANDED), differences, unsettled).flatMap(Optional::stream).collect(Collectors.joining(" ")));
         });
     }
 
@@ -177,11 +182,13 @@ public class PaymentHandoffService implements PaymentHandoffs {
             if (origin != null) {
                 withdrawApproval(origin);
             }
+            Optional<String> unsettled = origin == null ? Optional.empty() : unsettledNotice(origin, earlier);
             Optional<String> differences = flows.orderSheetHanded(row, sheetOf(order), clock.instant());
             if (origin != null) {
                 note(actions.findById(row.id()).orElseThrow(), origin, earlier, fact);
             }
-            return new HumanStep(null, differences.orElse(null));
+            String told = Stream.of(differences, unsettled).flatMap(Optional::stream).collect(Collectors.joining(" "));
+            return new HumanStep(null, told.isEmpty() ? null : told);
         });
     }
 
@@ -266,6 +273,20 @@ public class PaymentHandoffService implements PaymentHandoffs {
             return Optional.of(ANSWERED_REOPENING);
         }
         return ended.or(() -> differentOrder || earlier.isEmpty() ? Optional.empty() : Optional.of(EARLIER_PAYMENT.formatted(closedTexts(earlier.stream()))));
+    }
+
+
+    /**
+     * 카드를 띄운 비서에게 알릴, 결과를 아직 모르는 앞 결제다. 확인하는 중이거나 확인하지 못했다. 새 카드를 묶음으로 만들기 전에 부른다. 그런 결제가 없으면 비어 있다.
+     *
+     * <p>새 카드에 적는 {@link #note} 와 다음이 다르다. 내역에 없는 것을 확인한 결제는 결과를 알므로 뺀다. 자기 주문서를 다시 여는 때에는 다른 일의 결제를 넣지 않는다.
+     */
+    private Optional<String> unsettledNotice(AgentExecution origin, List<PaymentFlow> earlier) {
+        List<PaymentFlow> absent = flows.absentPayments(origin);
+        List<PaymentFlow> unsettled = Stream.of(flows.checkingPayments(origin), flows.unknownPayments(origin), flows.unansweredPayments(origin),
+            Stream.concat(earlier.stream(), flows.relatedPayments(origin).stream()).filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase()) || flow.phase() == PaymentPhase.UNKNOWN).toList())
+            .flatMap(List::stream).distinct().filter(flow -> !absent.contains(flow)).toList();
+        return unsettled.isEmpty() ? Optional.empty() : Optional.of(UNSETTLED_PAYMENT.formatted(closedTexts(unsettled.stream())));
     }
 
 

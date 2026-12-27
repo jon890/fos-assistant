@@ -51,6 +51,8 @@ ENV TZ=Asia/Seoul
 ENV LANG=C.UTF-8
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY entrypoint.ts /usr/local/bin/browser-entrypoint.ts
+# 시작 스크립트가 역할마다 나눠 둔 파일이다. 상대 경로로 import 하므로 시작 스크립트 옆에 둔다.
+COPY entrypoint/ /usr/local/bin/entrypoint/
 # 브라우저 서비스다. 시작 스크립트가 별도 프로세스로 띄운다. 서로 import 하므로 폴더째 둔다.
 COPY --from=node /build/node_modules/ /usr/local/lib/browser-service/node_modules/
 COPY service/ /usr/local/lib/browser-service/
@@ -58,6 +60,6 @@ RUN ln -s ../lib/browser-service /usr/local/bin/service
 RUN install -d -m 0755 /etc/chromium/policies /etc/chromium/policies/managed
 COPY --chown=0:0 --chmod=0444 password-policy.json /etc/chromium/policies/managed/password-policy.json
 USER browser
-# --v8-pool-size=1 은 node 의 스레드 수를 줄인다. 까닭은 entrypoint.ts 의 NODE_FLAGS 가 갖는다.
+# --v8-pool-size=1 은 node 의 스레드 수를 줄인다. 까닭은 entrypoint/supervisor.ts 의 NODE_FLAGS 가 갖는다.
 ENTRYPOINT ["node", "--v8-pool-size=1", "/usr/local/bin/browser-entrypoint.ts"]
 HEALTHCHECK --interval=5s --timeout=3s --start-period=30s CMD ["node", "--v8-pool-size=1", "-e", "fetch('http://127.0.0.1:'+(Number(process.env.BROWSER_CDP_PORT)+2)+'/health',{signal:AbortSignal.timeout(2000)}).then(r=>r.text().then(()=>process.exit(r.ok?0:1)),()=>process.exit(1))"]

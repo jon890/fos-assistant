@@ -304,6 +304,19 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 이 대화에서 내역에 주문이 없는 것을 확인했지만 주문서를 다시 열지 못해 닫힌 결제다. 결제되지 않은 것을 알므로 결과를 모른다고 하지 않는다. */
+    List<PaymentFlow> absentPayments(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> neverReopened(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList())).map(PaymentRoot::flow).toList();
+    }
+
+
+    /** 사람이 응답한 뒤 서버나 비서가 결제 결과를 확인하는 같은 구매의 주문서다. 새 주문서를 거절하는 {@link #unknownPayments} 와 달리 화면을 판단하거나 정리하는 때도 든다. 알리기만 한다. */
+    List<PaymentFlow> checkingPayments(AgentExecution origin) {
+        return purchaseSheets(origin).map(PaymentRoot::flow).filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase())).toList();
+    }
+
+
     /** 같은 구매의 주문서 묶음이다. */
     private Stream<PaymentRoot> purchaseSheets(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
@@ -1523,9 +1536,11 @@ public class PaymentFlows implements PaymentFlowHooks {
                 after[0] = () -> lookups.request(rootId, sources);
                 return ANSWER_RECHECKS;
             }
-            if (continuations.viewed(locked.first())) {
+            boolean viewing = continuations.viewed(locked.first());
+            if (viewing || continuations.otherScreenHeld(locked.first())) {
                 after[0] = () -> lookups.request(rootId, sources);
-                return "사용자가 결제 화면을 보고 있어 주문 내역을 아직 열지 않는다. 화면을 닫으면 주문 내역을 한 번 더 확인한다고 알린다.";
+                return viewing ? "사용자가 결제 화면을 보고 있어 주문 내역을 아직 열지 않는다. 화면을 닫으면 주문 내역을 한 번 더 확인한다고 알린다."
+                    : "다른 결제 화면을 쓰는 중이라 주문 내역을 아직 열지 않는다. 그 화면을 돌려받으면 주문 내역을 한 번 더 확인한다고 알린다.";
             }
             after[0] = () -> continuations.ownerChanged(rootId);
             return PaymentContinuations.instruction(rechecking, serviceTime.zone(), true);
@@ -2411,6 +2426,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.phase() != PaymentPhase.HANDED) {
             // 다시 알림 시계는 사람이 화면을 받은 HANDED 에서만 돈다(스펙 REQ7)
             first.stopPaymentClock();
+        }
+        if (flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED) {
+            // 이 화면 때문에 미룬 앞 결제의 확인을 이어 간다. 내역 읽기로 넘어간 결제는 그 이어 가기가 앞 결제부터 시킨다
+            Long conversationId = first.conversationId();
+            afterCommit(() -> continuations.resumeHeldLater(conversationId));
         }
     }
 

@@ -1,6 +1,6 @@
 // 브라우저 서비스가 살아 있고, 서비스만 죽었다 다시 떠도 브라우저가 그대로인지 확인한다.
 
-import { SERVICE_HEAP_MB } from "../entrypoint.ts";
+import { SERVICE_HEAP_MB } from "../entrypoint/supervisor.ts";
 import { containerExited, docker } from "./probe-docker.ts";
 import { runServiceCheck } from "./probe-image-check.ts";
 import { inside, tabs } from "./probe-inside.ts";

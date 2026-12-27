@@ -103,7 +103,6 @@ class McpArtifactWriteToolTest {
     void setUp() throws Exception {
         // 이 서버는 따로 뜬 메모리 데이터베이스를 써서 대화 번호가 겹칠 수 있다. 다른 테스트가 남긴 폴더와 링크를 비운다.
         deleteTree(Path.of(properties.root()).toAbsolutePath());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         conversations.deleteAll();
         users.deleteAll();

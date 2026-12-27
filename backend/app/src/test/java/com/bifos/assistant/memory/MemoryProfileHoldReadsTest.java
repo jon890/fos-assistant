@@ -204,9 +204,9 @@ class MemoryProfileHoldReadsTest {
     void heldMemoryIsNotReplaceable() {
         inTransaction(() -> {
             for (Memory held : List.of(always, mixed, whole, stale, unsplit)) {
-                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null)).as(held.title()).isFalse();
+                assertThat(merges.replaceable(user, CORE, repository.findById(held.id()).orElseThrow(), null, null)).as(held.title()).isFalse();
             }
-            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null)).isTrue();
+            assertThat(merges.replaceable(user, CORE, repository.findById(plain.id()).orElseThrow(), null, null)).isTrue();
             return null;
         });
     }

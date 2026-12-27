@@ -73,7 +73,7 @@ public interface PaymentHandoffs {
      * 화면 조작이 멈춰 넘긴 결과다.
      *
      * @param refusal 넘기지 않은 까닭. 넘겼으면 null
-     * @param differences 처음 주문서와 다른 점. 없으면 null
+     * @param differences 처음 주문서와 다른 점과, 서버가 아직 확인하는 앞 결제. 비서에게 함께 알린다. 없으면 null
      */
     record HumanStep(String refusal, String differences) {
 

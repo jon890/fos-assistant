@@ -105,7 +105,7 @@ export type PressedText =
 
 /**
  * 질문 카드의 답이라는 표시다. 카드가 든 답의 번호이고, 서버가 하루 한도를 다 쓴 뒤에도 이 답을 이어 하기로 볼지 확인한다
- * (usage-daily-quota 설계 「시작 종류」). 저장하는 글에는 남지 않는다.
+ * (usage-daily-quota 설계 「시작 종류」). 서버가 확인한 답이면 저장한 글 조각(`SentPart.askMessageId`)에 번호가 남는다.
  */
 export type AskAnswerMark = { askMessageId: number };
 
