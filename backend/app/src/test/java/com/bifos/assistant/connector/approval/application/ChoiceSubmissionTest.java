@@ -577,7 +577,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
+    void openSheet(AgentExecution origin, String tab, String product, boolean differentOrder) {
         var opened = paymentHandoffs.open(user.id(), origin.id(), tab, PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", product, List.of(), 1, 18900L, differentOrder));
         assertThat(opened.opened()).as(opened.toString()).isTrue();
@@ -2495,7 +2495,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 주문서를 넘기고 사람이 마쳤다고 한다. */
-    void handSheet(PaymentJudgement.Screen seen) {
+    private void handSheet(PaymentJudgement.Screen seen) {
         doReturn(PaymentJudgement.of(seen)).when(screens).judge(any(), any(), any(), any(), any());
         handStep("tab");
         flows.finished(handoff(), true);

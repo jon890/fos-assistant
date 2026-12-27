@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
@@ -21,7 +23,9 @@ class PreparedPurchaseResultTest extends ChoiceSubmissionTest {
     @DisplayName("준비만 맡긴 주문서를 넘겨받아 사용자가 직접 결제하고 내역에서 그 주문을 찾으면, 결과에 사람이 낸 결제라고 남긴다")
     void paidOnHandedSheetIsTold() {
         prepared();
-        handSheet(PaymentJudgement.Screen.UNREADABLE);
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.UNREADABLE)).when(screens).judge(any(), any(), any(), any(), any());
+        openSheet(caller, "tab", "컵", false);
+        flows.finished(handoff(), true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
 
         foundOrder(seen("컵", 18900L));
