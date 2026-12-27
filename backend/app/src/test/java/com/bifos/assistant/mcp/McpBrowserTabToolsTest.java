@@ -3791,6 +3791,22 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("판단이 한 번 시간을 넘겨도 화면을 다시 읽고 다시 보내면 새로 판단하고, 눌러도 된다는 답이면 누른다")
+    void pressesWhenJudgeAnswersOnRetry() throws Exception {
+        AtomicInteger turn = new AtomicInteger();
+        List<LoginJudgeRun> asked = productScreen(run -> turn.incrementAndGet() == 1 ? null : PRESSABLE);
+
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_recheck_unsure", "한 번만 다시 보낸다");
+        assertThat(service.acts).isEmpty();
+        readBeforeAction();
+
+        assertThat(isError(call("browser_page_act", buy()))).isFalse();
+        assertThat(asked).hasSize(2);
+        assertThat(service.acts).hasSize(1);
+    }
+
+
+    @Test
     @DisplayName("판단하는 동안 사용자가 실행을 멈췄으면 눌러도 된다는 답이 와도 누르지 않는다")
     void refusesWhenRunStoppedWhileJudging() throws Exception {
         List<LoginJudgeRun> asked = productScreen(ask -> {
