@@ -92,8 +92,8 @@ export function TaskInstruction({
       {task.instructionFromRequest ? (
         <div data-testid="task-instruction-confirm-hint" className="mt-2">
           <p className="text-xs text-muted-foreground">
-            직접 부탁한 일은 묻지 않고 해요. 확인하면 지시에 적힌 다른 일도
-            해요.
+            직접 부탁한 일 가운데 되돌릴 수 있는 것은 묻지 않고 해요. 확인하면
+            지시에 적힌 다른 일도 그렇게 해요.
           </p>
           {confirmButton}
         </div>
