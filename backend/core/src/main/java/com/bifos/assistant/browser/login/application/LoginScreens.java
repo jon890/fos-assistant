@@ -76,7 +76,7 @@ public class LoginScreens {
 
 
     /**
-     * 결제와 주문서 판정이 작업 탭의 화면 요약을 읽는다. 브라우저 서비스가 실제 호출 목적을 동작 기록에 남기도록 {@link BrowserScreenLink#SYSTEM} 으로 읽는다.
+     * 결제와 주문서 판정이 작업 탭의 화면 요약을 읽는다. 실제 호출 목적이 동작 로그에 남도록 {@link BrowserScreenLink#SYSTEM} 으로 읽는다.
      * 읽지 못하면 빈 값이다.
      */
     public Optional<LoginScreenDigest> systemDigest(BrowserKey browserKey, String tab) {
