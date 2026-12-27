@@ -9,7 +9,7 @@ export type Product = (
   route: string,
   body?: unknown,
   timeoutMs?: number,
-) => Promise<{ ok: boolean; status: number; body: any }>;
+) => Promise<{ ok: boolean; status: number; body: unknown }>;
 /** 가게마다 바꿀 사이트와, 그 원문에 나오는 주소다. 여기 없는 주소(약관)는 그대로 둔다. */
 const SITES: Record<string, { site: string; hosts: Record<string, HostRole> }> =
   {

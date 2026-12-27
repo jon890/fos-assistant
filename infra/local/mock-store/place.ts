@@ -19,7 +19,7 @@ export type Control = (
   method: "GET" | "POST",
   path: string,
   body?: unknown,
-) => Promise<any>;
+) => Promise<unknown>;
 
 const IMAGE = "node:26.15.1-trixie-slim";
 /** 두 컨테이너의 시각이 이보다 다르면 답하기 전의 제출을 가릴 수 없다. */

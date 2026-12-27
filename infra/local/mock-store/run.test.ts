@@ -35,7 +35,10 @@ async function openShop(t: TestContext, situation = "plain"): Promise<Shop> {
 test("가게의 화면만 망에 열리고 조종은 표준 입력으로만 된다", async (t) => {
   const shop = await openShop(t);
   const { address, controlPort } = shop.opened;
-  const { situation, counts } = await shop.control("GET", "/ledger");
+  const { situation, counts } = (await shop.control("GET", "/ledger")) as {
+    situation: string;
+    counts: { submits: number };
+  };
   assert.equal(situation, "plain");
   assert.equal(counts.submits, 0);
   assert.ok(Math.abs((await shop.now()) - Date.now()) < 2_000);
@@ -170,7 +173,10 @@ function knowledge(files: Record<string, string>) {
       };
     const file = all.get(path)!;
     if (method === "PATCH") {
-      const { expectedRevision, content } = body as Record<string, any>;
+      const { expectedRevision, content } = body as {
+        expectedRevision: number;
+        content: string;
+      };
       if (expectedRevision !== file.revision)
         return { ok: false, status: 409, body: undefined };
       all.set(path, { path, content, revision: file.revision + 1 });
