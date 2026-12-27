@@ -163,8 +163,8 @@ export function ModelHiddenForm({
       <div>
         {showTitle ? <h3 className="text-sm font-medium">모델 숨김</h3> : null}
         <p className="mt-1 text-sm text-muted-foreground">
-          표시한 모델 제공사와 모델은 그룹의 모든 사용자와 에이전트에서 고를 수
-          없어요. 새로 생긴 모델은 숨기기 전까지 보여요.
+          표시한 모델 제공사와 모델은 모든 사용자와 에이전트에서 고를 수 없어요.
+          새로 생긴 모델은 숨기기 전까지 보여요.
         </p>
       </div>
       {providers.map((row) => (

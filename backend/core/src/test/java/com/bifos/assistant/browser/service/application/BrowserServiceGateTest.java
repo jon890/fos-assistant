@@ -19,7 +19,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -40,7 +39,6 @@ class BrowserServiceGateTest {
     private final FakeServiceEndpoint service = new FakeServiceEndpoint(clock, containerKey);
     private final List<String> written = new ArrayList<>();
     private final List<String> deleted = new ArrayList<>();
-    private final List<String> pruned = new ArrayList<>();
     private static final String COMMIT = "c".repeat(40);
     private static final String OPERATIONS = "[\"ready\",\"startup.trim\",\"screen.tabs\",\"screen.windows\",\"screen.blank\",\"screen.frame\",\"screen.close\",\"screen.read\",\"screen.screenshot\","
         + "\"document.read\",\"screen.trim\",\"screen.recover\",\"screen.navigate\","
@@ -288,15 +286,6 @@ class BrowserServiceGateTest {
     }
 
 
-    @Test
-    @DisplayName("기록 파일 정리는 그 프로필 키와 오늘 날짜로 프로필 저장소를 부른다")
-    void pruneLogsAsksProfileStore() {
-        gate().pruneLogs(PROFILE, LocalDate.parse("2026-12-17"));
-
-        assertThat(pruned).containsExactly(PROFILE + "@2026-12-17");
-    }
-
-
     private BrowserServiceGate gate() {
         BrowserServiceClient client = new BrowserServiceClient(
             secret, request -> transport.send(request),
@@ -312,13 +301,6 @@ class BrowserServiceGateTest {
             @Override
             public void writeServiceKey(String profileKey, String keyLine) {
                 written.add(profileKey + ":" + keyLine);
-            }
-
-
-            @Override
-            public int pruneServiceLogs(String profileKey, LocalDate todayUtc) {
-                pruned.add(profileKey + "@" + todayUtc);
-                return 0;
             }
 
 

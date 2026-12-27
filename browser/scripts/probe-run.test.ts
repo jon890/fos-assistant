@@ -38,22 +38,6 @@ const signed = (result: unknown) => ({
 const badAuth = { status: 401, body: { code: "bad_auth" }, signed: false };
 const tabs = [{ id: "A", url: "http://site1.test:8080/set-cookie" }];
 const cookies = [{ name: "probe_cookie", value: "x", domain: "site1.test" }];
-const site = "site1.test";
-const log = [
-  { op: "startup.trim" },
-  { op: "screen.stream", kind: "open" },
-  { op: "screen.stream", kind: "stopped" },
-  ...["open", "stopped", "open", "open", "stopped"].map((kind) => ({
-    op: "screen.stream",
-    kind,
-  })),
-  { op: "screen.read", site },
-  { op: "screen.read", code: "secret_visible", site },
-  { op: "screen.screenshot", code: "too_large", site },
-  { op: "screen.act", steps: 5, site },
-  { op: "screen.navigate", code: "navigation_retryable" },
-].map((row) => JSON.stringify(row));
-
 /** 모든 확인이 통과하는 답이다. 이름은 fake-docker.mjs 가 붙인다. */
 const PASSING: Answers = {
   create: ["first", "second", "third"],
@@ -96,7 +80,6 @@ const PASSING: Answers = {
   "inside listeners": [["0100007F:1F90"]],
   "inside downloads": [true],
   "inside stream_leak": [false],
-  "inside log": [log, [...log, '{"op":"ready"}']],
   "tabs open": [["A"]],
   "tabs list": [tabs],
   "tabs cookies": [cookies],
@@ -109,7 +92,7 @@ const PASSING: Answers = {
   "image selected-page.mjs": [{ selected_page: true }],
   "image engine-image.mjs": [{ isolated_selector_engine: true }],
   "image login-site-display-image.mjs": [{ login_site_display: true }],
-  "image reading-image.mjs": [{ read_bytes: 1, image_prefix: "image-prefix" }],
+  "image reading-image.mjs": [{ read_bytes: 1 }],
   "image acting-image.mjs": [{ acting: true }],
   "image reconnect-image.mjs": [{ handoff_dialog_sessions: 1 }],
   "image startup-image.mjs": [{ first_calls_after_start: true }],
@@ -229,12 +212,12 @@ describe(
         ...["image reconnect-image.mjs", "inside heap", "service ready signed"],
         ...["inside service", "tabs list", "tabs cookies"],
         ...["inside downloads", "running"],
-        ...["inside log", "inside stream_leak", "rm"],
+        ...["inside stream_leak", "rm"],
         // 3. 같은 프로필로 다시
         "write key",
         ...START,
         "service ready signed",
-        ...["image startup-image.mjs", "image crash-image.mjs", "inside log"],
+        ...["image startup-image.mjs", "image crash-image.mjs"],
         // 남은 컨테이너(backend, web, 세 번째 브라우저)와 프로필
         ...["rm", "rm", "rm", ...CLEANUP],
       ]);
@@ -257,9 +240,8 @@ describe(
           ],
           ...["read_bytes", "service_after_attach", "read_site", "acting"],
           ...["service_after_acts", "handoff_dialog_sessions"],
-          ...["heap_live_peak_bytes", "service_restart", "log_lines"],
+          ...["heap_live_peak_bytes", "service_restart"],
           ...["first_calls_after_start", "recovered_attached_crash"],
-          "log_lines_after_restart",
         ],
       );
     });
@@ -292,9 +274,6 @@ describe(
         "inside listeners": [["a"], ["b"]],
         "inside downloads": [false],
         "inside stream_leak": [true],
-        "inside log": [
-          ['{"op":"screen.tabs","caller":"screen","url":"image-prefix"}'],
-        ],
         "tabs list": [tabs, []],
         "tabs cookies": [[]],
         health: ["unhealthy"],
@@ -332,17 +311,6 @@ describe(
         "서비스가 다시 뜬 뒤 내려받은 파일이 없어지거나 달라졌다",
         "browser container exited while the service restarted",
         "서비스 출력에 입력이나 확인 창 본문이 남았다",
-        "동작 기록에 문서 내용이 남았다",
-        "원격 화면의 열기와 닫기 기록이 다르다",
-        "화면 읽기 기록에 사이트가 없다",
-        "실패 기록에 사이트가 없다: secret_visible",
-        "실패 기록에 사이트가 없다: too_large",
-        "원격 화면 목록이 기록에 남았다",
-        "조작 기록에 단계 수와 사이트가 없다",
-        "닿지 못한 주소로 가기의 기록이 없다",
-        "log line 0 has fields url",
-        "startup.trim was not logged",
-        "log lines were lost across container restart",
       ]);
     });
 

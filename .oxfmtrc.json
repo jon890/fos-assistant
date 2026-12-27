@@ -12,7 +12,7 @@
     "web/src/avatars/generated/",
     "web/pnpm-lock.yaml",
     "connectors/tossinvest/src/api-contract-generated.ts",
-    ".claude/skills/research-pickle/scripts/",
+    ".claude/skills/research/scripts/",
     "backend/core/src/main/resources/browser/*.js"
   ]
 }

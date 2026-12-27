@@ -10,7 +10,6 @@ import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.shared.config.LiveProperties;
-import java.time.LocalDate;
 import java.net.URI;
 import java.time.Duration;
 import java.util.EnumSet;
@@ -70,12 +69,6 @@ public class BrowserServiceGate implements BrowserServiceLink {
     @Override
     public void handKey(String profileKey, String containerId) {
         profiles.writeServiceKey(profileKey, ServiceKeys.keyLine(ServiceKeys.containerKey(secret.secret(), containerId)));
-    }
-
-
-    @Override
-    public void pruneLogs(String profileKey, LocalDate todayUtc) {
-        profiles.pruneServiceLogs(profileKey, todayUtc);
     }
 
 

@@ -38,11 +38,8 @@ export function checkSelection(browser: Browser): void {
     emit(JSON.parse(runModule(browser.identifier, env, testSource(name))));
 }
 
-/** 서비스로 로그인 표시와 화면을 읽고, 그 연결이 포트와 내려받기를 바꾸지 않는지 본다. imagePrefix 는 기록에 남으면 안 되는 사진의 앞부분이다. */
-export function checkReading(
-  browser: Browser,
-  key: string,
-): { problems: string[]; imagePrefix: string } {
+/** 서비스로 로그인 표시와 화면을 읽고, 그 연결이 포트와 내려받기를 바꾸지 않는지 본다. */
+export function checkReading(browser: Browser, key: string): string[] {
   const problems: string[] = [];
   const listening = inside(browser, "listeners");
   const siteDisplay = runServiceCheck(browser, key, [
@@ -71,7 +68,7 @@ export function checkReading(
     problems.push("연결 뒤 대기 포트가 달라졌다");
   if (!inside(browser, "downloads"))
     problems.push("연결 전후 내려받은 파일의 위치나 내용이 달라졌다");
-  return { problems, imagePrefix: reading.image_prefix };
+  return problems;
 }
 
 /** backend 자리에서 창 목록에 연결해 화면을 읽고 사진을 찍는다. 하나라도 실패하면 오류로 멈춘다. */
