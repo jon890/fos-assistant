@@ -28,7 +28,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfile.Dates;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
 import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
-import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

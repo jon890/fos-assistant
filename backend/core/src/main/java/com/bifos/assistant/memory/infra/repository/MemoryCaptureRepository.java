@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.infra;
+package com.bifos.assistant.memory.infra.repository;
 
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;

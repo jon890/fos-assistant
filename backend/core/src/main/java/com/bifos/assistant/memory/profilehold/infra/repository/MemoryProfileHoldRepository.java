@@ -1,6 +1,7 @@
-package com.bifos.assistant.memory.profilehold.infra;
+package com.bifos.assistant.memory.profilehold.infra.repository;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.profilehold.infra.projection.StoredHoldRow;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
