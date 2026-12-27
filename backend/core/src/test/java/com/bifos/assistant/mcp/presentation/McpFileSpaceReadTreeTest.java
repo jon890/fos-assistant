@@ -75,7 +75,6 @@ class McpFileSpaceReadTreeTest {
         controller = new McpController(tools, mock(WorkMembership.class),
             callers,
             mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpAskCalls.class), payments, TestToolCatalogs.registry(fileSpace, fileSpacePut, memoryRead, artifacts), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         when(origin.id()).thenReturn(31L);

@@ -80,7 +80,7 @@ flowchart TD
 | 비서 제안 실행과 여는 때(`SuggestionMorningRunner`, `SuggestionCards.open`) | 그대로 쓴다. 이미 하루 한 번 모델이 도는 자리라 실행이 늘지 않는다 |
 | 카드 저장(`proactive_check.result_text`)과 "추천" 탭, "시작하기", "숨기기" | 그대로 쓴다. 카드에 부탁 번호 칸(`asks`)만 더한다 |
 | 숨김과 시작 기록(`CatalogBasisLedger`, `decision_feedback_event`) | 그대로 쓴다. 쉬는 기간은 숨긴 사건의 시각에서 계산한다 |
-| 예약 작업 도구(`McpTaskTools.CREATE`) | 그대로 쓴다. 시각과 최소 간격, 개수, 하루 실행 수의 검사도 거기에 있다 |
+| 예약 작업 도구(`McpTaskCreateTool`) | 그대로 쓴다. 시각과 최소 간격, 개수, 하루 실행 수의 검사도 거기에 있다 |
 | [이어서 하던 행동 제안](../next-step-habit/README.md)의 습관 문서 | 쓰지 않는다. 습관 문서는 대화에서 답을 쓰는 모델이 남겨 지시문이 길어지고, 되풀이한 횟수를 셀 사실이 없다 |
 | [할 일 끝내기 확인 카드](../follow-up-confirm-card/README.md) | 쓰지 않는다. 대화의 답 하나에 붙는 카드라 답 없이 나오는 제안에 맞지 않는다. "사람이 누르기 전에는 바꾸지 않는다" 는 원칙만 같다 |
 

@@ -39,11 +39,4 @@ public record TaskToolInput(String title, String instruction, String cron, Strin
     public TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText) {
         this(title, instruction, cron, fireAt, notifyPolicy, startText, false, List.of(), List.of(), null);
     }
-
-
-    /** 고칠 칸이 하나도 없는가. 인용은 지시문과 함께일 때만 쓰므로 세지 않는다. */
-    public boolean empty() {
-        return title == null && instruction == null && cron == null && fireAt == null && notifyPolicy == null && startText == null
-            && dropRequestIds.isEmpty();
-    }
 }

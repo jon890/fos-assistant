@@ -16,7 +16,6 @@ import com.bifos.assistant.mcp.browser.application.McpBrowserSimpleAuthRequestTo
 import com.bifos.assistant.mcp.browser.application.McpBrowserTurnWaitTool;
 import com.bifos.assistant.mcp.browser.application.McpServiceConnectTool;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
-import com.bifos.assistant.mcp.tool.task.application.service.McpTaskTools;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +53,6 @@ public class McpToolCatalog {
         Map.entry(McpPaymentTools.REPORT, McpPaymentTools.REPORT_LEAD));
 
     private final McpApprovalResumeTool approvalResume;
-    private final McpTaskTools taskTools;
     private final McpServiceConnectTool serviceConnect;
     private final McpBrowserTurnWaitTool browserTurnWait;
     private final McpBrowserLoginNeededTool browserLoginNeeded;
@@ -111,7 +109,6 @@ public class McpToolCatalog {
             new KeptBlock(110, List.of(McpAskTool.declaration())),
             new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(312, taskTools.declarations()),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),
