@@ -22,6 +22,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 사용자 한 사람의 브라우저 한 줄이다.
@@ -54,6 +55,7 @@ public class UserBrowser extends CreatedAtEntity {
     private Long userId;
 
     /** 사용자 안의 자리 번호다. 1부터 센다. */
+    @ColumnDefault("1")
     @Column(name = "seat_no", nullable = false, updatable = false)
     private int seatNo;
 
