@@ -315,7 +315,7 @@ public class TaskAgentRequests implements TaskRequests {
         if (startText == null || startText.equals(task.startText())) {
             return found;
         }
-        return found.toBuilder().message(found.message() == null ? START_TEXT_NOT_SAVED : START_TEXT_NOT_SAVED + " " + found.message()).build();
+        return found.toBuilder().message(joined(START_TEXT_NOT_SAVED, found.message())).build();
     }
 
 
@@ -339,8 +339,14 @@ public class TaskAgentRequests implements TaskRequests {
         return result.toBuilder()
             .outsideAccess(directed ? TaskOutsideAccess.DIRECTED_WRITES : TaskOutsideAccess.READ_ONLY)
             .scheduledWrites(directed ? open.stream().map(tool -> tool.title() == null ? tool.name() : tool.title()).toList() : null)
-            .message(open.isEmpty() ? null : directed ? DIRECTED : CLOSED)
+            .message(joined(result.message(), open.isEmpty() ? null : directed ? DIRECTED : CLOSED))
             .build();
+    }
+
+
+    /** 두 안내를 이어 붙인다. 없는 쪽은 뺀다. 둘 다 없으면 null 이다. */
+    private static String joined(String first, String second) {
+        return first == null ? second : second == null ? first : first + " " + second;
     }
 
 
