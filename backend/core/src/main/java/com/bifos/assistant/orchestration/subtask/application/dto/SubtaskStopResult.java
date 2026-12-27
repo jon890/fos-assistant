@@ -7,5 +7,7 @@ public enum SubtaskStopResult {
     /** 그만둘 줄이 이미 모두 끝났다. 바꾼 것이 없다. */
     ALREADY_ENDED,
     /** 그만둘 줄에 승인한 실행이 돈다. 바꾼 것이 없다. */
-    APPROVED_RUNNING
+    APPROVED_RUNNING,
+    /** 비서가 멈추려 했는데 결제를 이미 보냈고 결과가 정해지지 않았다. 바꾼 것이 없다. 사용자의 그만두기는 이 답을 받지 않는다. */
+    PAYMENT_SENT
 }

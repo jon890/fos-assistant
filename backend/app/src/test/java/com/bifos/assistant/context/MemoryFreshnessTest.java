@@ -32,7 +32,7 @@ import com.bifos.assistant.usage.execution.application.ExecutionRecorder;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.testsupport.TestContextAssemblers;
 import java.time.Clock;
 import java.time.Duration;

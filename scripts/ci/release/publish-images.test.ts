@@ -29,7 +29,7 @@ test("main push 에서만 돌고 문서만 바꾼 commit 은 건너뛴다", () =
     "web/docs/**",
     "hermes/docs/**",
     "connectors/*/docs/**",
-    "browser-image/docs/**",
+    "browser/docs/**",
     "connectors/docs/**",
     "**/README.md",
     "**/AGENTS.md",

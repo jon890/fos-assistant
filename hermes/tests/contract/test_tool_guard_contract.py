@@ -40,9 +40,8 @@ class SafeListTest(unittest.TestCase):
     def test_no_tools_session_prefix_matches_control_plane(self):
         """도구 없이 답하는 판단 session 의 앞머리가 Control Plane 이 정하는 것과 같다. 다르면 안전 목록 도구가 열린다."""
         plugin = load_plugin("fos_ctx_no_tools_contract", ROOT / "plugins/fos-ctx/__init__.py", self.addCleanup)
-        found = re.search(r'DIRECTED_WRITE_JUDGE_PREFIX = "([^"]+)";', RUN_SESSION.read_text(encoding="utf-8"))
-        self.assertIsNotNone(found, "RunSession.DIRECTED_WRITE_JUDGE_PREFIX 를 찾지 못했다")
-        self.assertEqual(plugin.NO_TOOLS_SESSION_PREFIX, found.group(1))
+        found = re.findall(r'\w+_JUDGE_PREFIX = "([^"]+)";', RUN_SESSION.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(plugin.NO_TOOLS_SESSION_PREFIXES), sorted(found))
 
     def test_toolset_table_covers_builtin_tools(self):
         """toolset 별 표를 합치면 내장 도구 목록과 같다."""

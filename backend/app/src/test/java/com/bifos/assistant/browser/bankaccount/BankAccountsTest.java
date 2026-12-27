@@ -63,6 +63,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -110,6 +111,9 @@ class BankAccountsTest {
     AppUserRepository users;
 
     @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     private Long owner;
@@ -146,7 +150,7 @@ class BankAccountsTest {
 
 
     private BankAccounts accounts(BinaryCipher withCipher, BankAccountWorkLogs withLogs) {
-        return new BankAccounts(withCipher, repository, clock, new TransactionTemplate(transactions), withLogs);
+        return new BankAccounts(withCipher, repository, clock, new TransactionTemplate(transactions), withLogs, events);
     }
 
 
@@ -504,6 +508,32 @@ class BankAccountsTest {
         accounts.deleteAll(owner);
         savedLogins.sweep();
         assertThat(row().get("IDENTITY_SEALED")).as("값이 없는 계좌 줄도 정리가 지우지 않는다").isNull();
+    }
+
+
+    @Test
+    @DisplayName("저장하지 않기로 한 번호는 최근 스무 개의 뒤 네 자리만 암호화해 기억하고, 이름표만 고치거나 다른 번호를 저장해도 남는다")
+    void remembersRecentDeclined() {
+        for (int i = 0; i < 21; i++) {
+            accounts.decline(owner, "10" + (10 + i));
+        }
+        accounts.decline(owner, "1011");
+        accounts.decline(owner, "2222");
+
+        assertThat(accounts.wasDeclined(owner, "1010")).isFalse();
+        assertThat(accounts.wasDeclined(owner, "1012")).isFalse();
+        assertThat(accounts.wasDeclined(owner, "1011")).as("다시 거절한 번호는 최근 것이다").isTrue();
+        assertThat(accounts.wasDeclined(owner, "2222")).isTrue();
+        assertThat(String.valueOf(row().get("HISTORY"))).doesNotContain("2222", "1011");
+        assertThat(accounts.list(owner).accounts()).isEmpty();
+
+        String id = add("생활비", NUMBER).id();
+        accounts.edit(owner, id, BankAccountInput.read("{\"nickname\":\"월세\"}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(accounts.wasDeclined(owner, "2222")).isTrue();
+        assertThat(number(id)).isEqualTo(NUMBER);
+        accounts.decline(owner, "3333");
+        assertThat(number(id)).as("계좌가 있는 줄에 적어도 계좌는 그대로다").isEqualTo(NUMBER);
+        assertThat(accounts.list(owner).accounts()).hasSize(1);
     }
 
 

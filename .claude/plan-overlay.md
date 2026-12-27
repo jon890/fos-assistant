@@ -14,7 +14,7 @@
 | 값 | 값 |
 | --- | --- |
 | tasks 경로 | 새 기능은 `docs/features/<영역>/<기능>/tasks/`, 기존·기능 없는 작업은 `tasks/` |
-| ADR 폴더 | `docs/adr` `backend/docs/adr` `web/docs/adr` `hermes/docs/adr` `browser-image/docs/adr` `connectors/docs/adr` `connectors/*/docs/adr` |
+| ADR 폴더 | `docs/adr` `backend/docs/adr` `web/docs/adr` `hermes/docs/adr` `browser/docs/adr` `connectors/docs/adr` `connectors/*/docs/adr` |
 | ADR 색인 생성 | 하지 않는다 |
 | ADR 대체 배치 | `지운다` |
 | ADR 개정 방식 | `본문을 고친다` |

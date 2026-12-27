@@ -518,7 +518,6 @@ McpAskAnswerTool
 McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
-McpBrowserFileTool
 McpBrowserLoginNeededTool
 McpBrowserRetries
 McpBrowserSimpleAuthRequestTool
@@ -535,7 +534,6 @@ McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
-McpFollowUpTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
@@ -545,9 +543,6 @@ McpProductPageBrowser
 McpReportTool
 McpServiceConnectTool
 McpSimilarTopics
-McpTaskKnowledgeRead
-McpTaskKnowledgeWrites
-McpTaskTools
 McpToolCatalog
 McpToolListSessions
 McpToolRegistry
@@ -567,7 +562,6 @@ MemoryExecutionReads
 MemoryForgetting
 MemoryHeldRelease
 MemoryHeldRevisions
-MemoryInstructions
 MemoryItems
 MemoryJobChecks
 MemoryJobInstructions
@@ -821,10 +815,6 @@ SkillCommandCatalog
 SkillDelegationQuestions
 SkillDelegations
 SkillInputRules
-SkillPackageCheck
-SkillPackageDiff
-SkillPackageService
-SkillPackageZip
 SkillService
 SkillUsageQuery
 SkillUseRecorder

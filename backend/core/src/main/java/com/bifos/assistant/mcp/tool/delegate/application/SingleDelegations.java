@@ -12,8 +12,10 @@ import com.bifos.assistant.orchestration.delegation.application.AgentDelegationS
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult.Failure;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
 import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
@@ -43,8 +45,12 @@ class SingleDelegations {
     private static final String ASK_ANSWERED = "답이 접수됐다. 같은 일의 실행 재개나 결과에서 답의 반영을 확인했을 때만 원래 일에 반영됐다고 알린다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
 
+    private static final String PAYMENT_SENT = "결제를 이미 보냈고 결과가 정해지지 않아 멈추지 않았다. 새 구매를 맡기지 않고 이 사실을 사용자에게 먼저 알린다. "
+        + "사용자가 그래도 그만두겠다고 하면 일 카드의 그만두기를 누르라고 안내한다.";
+
     private final AgentDelegationService delegations;
     private final DelegationWaiter waiter;
+    private final SubtaskScheduler scheduler;
     private final ExecutionDeliveryWriter deliveries;
     private final ExecutionOutputs outputs;
     private final ExecutionProgress progress;
@@ -102,15 +108,35 @@ class SingleDelegations {
      * 맡긴 실행 하나를 멈추고 그 뒤의 상태를 준다. 이미 끝난 실행은 멈추지 않고 끝난 상태를 준다.
      *
      * <p>짧게 기다려도 아직 {@code RUNNING} 이고 이번 호출이 실제로 중지 표시를 켰거나 Hermes 에 중지를 보냈을 때만 {@code stop_requested} 가 참이다. run 번호가 없어 아무것도 보내지
-     * 못한 끊긴 실행은 {@code RUNNING} 만 준다.
+     * 못한 끊긴 실행은 {@code RUNNING} 만 준다. 하위 작업의 지금 실행이면 그 하위 작업을 멈춘다. 결제를 보내고 결과를
+     * 기다리면 멈추지 않고 실행의 상태와 까닭을, 승인한 작업이 돌면 멈추지 못한 {@code RUNNING} 을 준다. 실행이 끝났어도 결제는 확인하는 중일 수 있어 함께 본다.
      */
     McpToolResult stop(McpCaller caller, Long executionId) {
+        SubtaskStopResult stopped = delegations.status(caller.user(), caller.originExecution(), executionId)
+            .filter(execution -> execution.subtaskId() != null)
+            .flatMap(execution -> stopSubtaskOf(caller.user().id(), execution)).orElse(null);
+        if (stopped != null && stopped != SubtaskStopResult.ALREADY_ENDED) {
+            return delegations.status(caller.user(), caller.originExecution(), executionId).map(execution -> {
+                boolean running = execution.status() == ExecutionStatus.RUNNING;
+                var state = stateOf(execution).toBuilder().stopRequested(running && stopped == SubtaskStopResult.STOPPED ? true : null);
+                // 실패한 실행에 붙는 "다시 맡긴다" 는 보낸 결제의 결과를 기다릴 때 맞지 않는다
+                return McpToolResult.json(stopped == SubtaskStopResult.PAYMENT_SENT ? state.note(PAYMENT_SENT).next(null).build() : state.build());
+            }).orElseGet(SingleDelegations::notFound);
+        }
         return delegations.stop(caller.user(), caller.originExecution(), executionId).map(stop -> {
             AgentExecution execution = stop.execution();
             markDeliveredIfFinished(execution, caller.originExecution());
             boolean requested = execution.status() == ExecutionStatus.RUNNING && stop.stopRequested();
             return McpToolResult.json(stateOf(execution).toBuilder().stopRequested(requested ? true : null).build());
         }).orElseGet(SingleDelegations::notFound);
+    }
+
+
+    private Optional<SubtaskStopResult> stopSubtaskOf(Long userId, AgentExecution execution) {
+        if (execution.status() == ExecutionStatus.RUNNING) {
+            return scheduler.stopCurrentExecution(userId, execution.subtaskId(), execution.id());
+        }
+        return scheduler.paymentSentByEnded(userId, execution.subtaskId(), execution.id()) ? Optional.of(SubtaskStopResult.PAYMENT_SENT) : Optional.empty();
     }
 
 

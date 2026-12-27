@@ -2,7 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.user.domain.AppUser;
 import java.util.List;
