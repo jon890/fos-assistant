@@ -427,7 +427,7 @@ class CardDoneTurnOrderTest {
 
 
     @ParameterizedTest(name = "새 답이 {0}")
-    @ValueSource(strings = {"브라우저를 씀", "브라우저를 쓰지 않고 4분을 넘김", "브라우저를 쓰며 4분을 넘김"})
+    @ValueSource(strings = {"브라우저를 씀", "브라우저를 쓰지 않고 4분을 넘김", "브라우저를 쓰며 4분을 넘김", "브라우저를 쓰다 사람이 가져갔다 돌려줌"})
     @DisplayName("보안 확인 카드를 둔 채 같은 대화에 보낸 글의 답이 도는 중에 다 했어요를 누르면, 그 답이 끝난 뒤 기다리던 다른 대화의 일보다 카드를 이어 가는 답이 먼저 받는다")
     void continuationKeepsOrderAfterAnswerOfSameConversation(String next) throws Exception {
         AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
@@ -444,6 +444,14 @@ class CardDoneTurnOrderTest {
         boolean uses = !next.startsWith("브라우저를 쓰지");
         if (uses) {
             assertThat(turnRequests.request(answer).granted()).as("같은 대화의 새 답").isTrue();
+        }
+        if (next.endsWith("돌려줌")) {
+            UUID taken = card("CAPTCHA", clock.instant().plusSeconds(1), other, conversations.findById(other.conversationId()).orElseThrow());
+            browserTurns.refresh(owner.id());
+            assertThat(turnRequests.request(answer).granted()).as("사람이 쓰는 동안").isFalse();
+            jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?", Timestamp.from(clock.instant()), bytes(taken));
+            browserTurns.refresh(owner.id());
+            assertThat(turnRequests.request(answer).granted()).as("돌려받은 새 답").isTrue();
         }
         for (int minute = 0; next.contains("4분") && minute < 4; minute++) {
             clock.advance(Duration.ofMinutes(1));
