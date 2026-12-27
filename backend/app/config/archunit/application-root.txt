@@ -87,7 +87,6 @@ BrowserHandoffCards
 BrowserHtmlRead
 BrowserHumanCharge
 BrowserHumanStops
-BrowserImageVersions
 BrowserLeftTabs
 BrowserLoginDriver
 BrowserLoginHold

@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -8,7 +9,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.domain.Opening;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.crypto.domain.ServerSecrets;
@@ -83,6 +86,22 @@ class DockerBrowserHostContractTest extends BrowserHostContractTest {
     }
 
 
+    @Test
+    @DisplayName("열쇠 파일을 지우지 못해도 켜기와 닫기는 성공한다")
+    void keyRemovalFailureIsNotFatal() {
+        BrowserHost host = boot().host();
+        assembly.keyRemovalFails = true;
+
+        Opening opening = host.open(PROFILE, LIMIT);
+
+        assertThat(opening).isInstanceOf(Opening.Opened.class);
+        assertThat(keyLeft(PROFILE)).as("삭제가 실제로 실패했다").isTrue();
+        assertThatCode(() -> host.close(PROFILE, ((Opening.Opened)opening).browser())).doesNotThrowAnyException();
+        assertThat(host.list()).isEmpty();
+        assertThat(keyLeft(PROFILE)).isTrue();
+    }
+
+
     @Override
     protected void breakNextOpen() {
         servers.when("start c1", () -> servers.container("c1").exit = 1);
@@ -139,6 +158,12 @@ class DockerBrowserHostContractTest extends BrowserHostContractTest {
         BrowserHostServers.Container container = servers.container(browser.value());
         container.running = false;
         container.exit = BrowserFailureCode.SERVICE_FAILED_EXIT;
+    }
+
+
+    @Override
+    protected void silenceService(BrowserRef browser) {
+        servers.container(browser.value()).mute = Integer.MAX_VALUE;
     }
 
 

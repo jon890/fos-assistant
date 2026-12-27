@@ -15,6 +15,7 @@ import com.bifos.assistant.browser.service.application.port.BrowserServiceChecks
 import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,6 +28,7 @@ import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 /**
@@ -76,7 +78,7 @@ public class DockerBrowserHost implements BrowserHost {
             }
             reason = notReady.get();
         } catch (RuntimeException ex) {
-            log.warn("browser container start failed error={}", ex.getClass().getSimpleName());
+            log.warn("browser container start failed id={} error={}", row(), FailureCause.summarize(ex));
         }
         if (created != null) {
             cleanUp(profileKey, created);
@@ -110,7 +112,7 @@ public class DockerBrowserHost implements BrowserHost {
                 last = service.state(started, BrowserUse.STARTUP, false);
                 if (last == ServiceState.STALE) {
                     // 켜기는 막지 않고 운영 배포 검사가 알아채게 둔다
-                    log.warn("browser started with unexpected image commit");
+                    log.warn("browser started with unexpected image commit id={}", row());
                     staleAtStart.add(started);
                 }
                 if (last == ServiceState.READY || last == ServiceState.STALE) {
@@ -122,7 +124,7 @@ public class DockerBrowserHost implements BrowserHost {
                 // 끝난 컨테이너는 망 주소가 비어 있다. 종료 코드만 남기고 Chrome 의 출력은 남기지 않는다
                 OptionalInt exit = containers.exitCode(started);
                 if (exit.isPresent()) {
-                    log.warn("browser container exited during start exitCode={}", exit.getAsInt());
+                    log.warn("browser container exited during start id={} exitCode={}", row(), exit.getAsInt());
                     return Optional.of(Opening.Reason.EXITED);
                 }
             }
@@ -140,7 +142,7 @@ public class DockerBrowserHost implements BrowserHost {
     private void awaitAttached(BrowserRef started, Instant deadline) {
         while (!service.attached(started)) {
             if (!pauseUntil(deadline)) {
-                log.warn("browser service did not attach during start");
+                log.warn("browser service did not attach during start id={}", row());
                 return;
             }
         }
@@ -163,7 +165,7 @@ public class DockerBrowserHost implements BrowserHost {
         try {
             containers.remove(created);
         } catch (RuntimeException ex) {
-            log.warn("browser container cleanup failed error={}", ex.getClass().getSimpleName());
+            log.warn("browser container cleanup failed id={} error={}", row(), FailureCause.summarize(ex));
         }
         dropKey(profileKey);
     }
@@ -184,7 +186,7 @@ public class DockerBrowserHost implements BrowserHost {
         try {
             profiles.deleteServiceKey(profileKey);
         } catch (RuntimeException ex) {
-            log.warn("browser service key removal failed error={}", ex.getClass().getSimpleName());
+            log.warn("browser service key removal failed id={} error={}", row(), FailureCause.summarize(ex));
         }
     }
 
@@ -222,7 +224,7 @@ public class DockerBrowserHost implements BrowserHost {
                 return lost.get();
             }
             if (comparing && seen.map(ContainerView::image).filter(image -> !image.equals(settings.image())).isPresent()) {
-                log.info("browser outdated kind=image_tag");
+                log.info("browser outdated id={} kind=image_tag", row());
                 return BrowserHealth.OUTDATED;
             }
         }
@@ -230,14 +232,14 @@ public class DockerBrowserHost implements BrowserHost {
             case READY -> BrowserHealth.USABLE;
             case CHROMIUM_DOWN -> BrowserHealth.NOT_ANSWERING;
             case MISMATCH -> {
-                log.info("browser outdated kind=operations");
+                log.info("browser outdated id={} kind=operations", row());
                 yield BrowserHealth.OUTDATED;
             }
             case STALE -> {
                 if (staleAtStart.contains(browser)) {
                     yield BrowserHealth.USABLE;
                 }
-                log.info("browser outdated kind=commit");
+                log.info("browser outdated id={} kind=commit", row());
                 yield BrowserHealth.OUTDATED;
             }
             case UNREACHABLE -> withoutRoute(containers.look(browser)).orElse(BrowserHealth.UNREACHABLE);
@@ -275,6 +277,12 @@ public class DockerBrowserHost implements BrowserHost {
     @Override
     public boolean controlsEarlierBrowsers() {
         return keys.persistent();
+    }
+
+
+    /** 부르는 쪽이 알려 준 브라우저 줄의 번호다. 없으면 null 이다. */
+    private static @Nullable String row() {
+        return MDC.get(LOG_ROW);
     }
 
 

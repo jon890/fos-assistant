@@ -14,6 +14,7 @@ import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.shared.auth.UserAccessPolicy;
 import com.bifos.assistant.shared.auth.UserAccessRevoked;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -319,7 +320,7 @@ public class UserBrowserSweeper {
 
 
     private static String name(RuntimeException ex) {
-        return ex.getClass().getSimpleName();
+        return FailureCause.summarize(ex);
     }
 
 

@@ -14,6 +14,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface BrowserHost {
 
+    /** 부르는 쪽이 켜기와 상태 묻기 동안 브라우저 줄의 번호를 넣는 MDC 칸이다. 구현은 {@link BrowserRef} 를 로그에 풀지 않으므로 이 번호로 어느 줄인지 적는다. */
+    String LOG_ROW = "browser_row_id";
+
+
     /**
      * 그 프로필로 새 브라우저를 켜고, 화면 동작을 바로 받을 수 있을 때 돌아온다. 창은 빈 화면 하나다. 같은 프로필로 남은 브라우저는 먼저 치운다.
      * 못 켜면 만든 것을 치우고 까닭을 답한다.

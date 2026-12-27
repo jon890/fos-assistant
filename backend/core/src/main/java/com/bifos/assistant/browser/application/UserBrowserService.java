@@ -19,6 +19,7 @@ import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.shared.util.Sha256;
 import java.time.Clock;
 import java.time.Duration;
@@ -31,6 +32,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -305,7 +307,11 @@ public class UserBrowserService {
 
     /** 브라우저를 켜고, 아직 {@code STARTING} 인 동안 대기 쿠키를 지운 뒤 열어 준다. 실패하면 켠 브라우저를 버리고 {@code FAILED} 로 둔다. */
     private UserBrowserSnapshot launch(UserBrowser browser) {
-        return switch (host.open(browser.profileKey(), properties.current().startTimeout())) {
+        Opening opening;
+        try (var ignored = MDC.putCloseable(BrowserHost.LOG_ROW, String.valueOf(browser.id()))) {
+            opening = host.open(browser.profileKey(), properties.current().startTimeout());
+        }
+        return switch (opening) {
             case Opening.Opened(BrowserRef opened) -> release(browser, opened);
             case Opening.NotOpened(Opening.Reason reason) -> throw startFailed(browser, failureCode(reason));
         };
@@ -326,7 +332,7 @@ public class UserBrowserService {
                 // 다른 전이가 이 줄을 먼저 바꿨다. 켠 브라우저만 거두고 그 전이의 결과를 둔다
                 throw ex;
             }
-            log.warn("user browser start failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+            log.warn("user browser start failed id={} error={}", browser.id(), FailureCause.summarize(ex));
         }
         throw startFailed(browser, BrowserFailureCode.START_FAILED);
     }
@@ -354,7 +360,7 @@ public class UserBrowserService {
         try {
             host.discard(opened);
         } catch (RuntimeException ex) {
-            log.warn("user browser cleanup failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+            log.warn("user browser cleanup failed id={} error={}", browser.id(), FailureCause.summarize(ex));
         }
     }
 
@@ -371,9 +377,11 @@ public class UserBrowserService {
             return save(browser);
         });
         try {
-            host.close(stopping.profileKey(), stopping.browserRef());
+            try (var ignored = MDC.putCloseable(BrowserHost.LOG_ROW, String.valueOf(stopping.id()))) {
+                host.close(stopping.profileKey(), stopping.browserRef());
+            }
         } catch (RuntimeException ex) {
-            log.warn("user browser stop failed id={} error={}", stopping.id(), ex.getClass().getSimpleName());
+            log.warn("user browser stop failed id={} error={}", stopping.id(), FailureCause.summarize(ex));
             stopping.markFailed(BrowserFailureCode.STOP_FAILED, clock.instant());
             save(stopping);
             throw new ApiException(ErrorCode.BROWSER_STOP_FAILED, "user browser did not stop", ex);
@@ -432,7 +440,7 @@ public class UserBrowserService {
         try {
             host.discard(browser.browserRef());
         } catch (RuntimeException ex) {
-            log.warn("user browser leftover removal failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+            log.warn("user browser leftover removal failed id={} error={}", browser.id(), FailureCause.summarize(ex));
             throw new ApiException(ErrorCode.BROWSER_STOP_FAILED, "user browser leftover container not removed", ex);
         }
         // 번호를 비워야 동시 수를 셀 때 이미 지운 자기 컨테이너가 들지 않는다

@@ -75,6 +75,8 @@ public final class BrowserHostAssembly {
     /** 열쇠를 넘긴 뒤 컨테이너를 켜기 직전에 부른다. */
     Runnable beforeStart = () -> {
     };
+    /** 참이면 열쇠 파일 지우기가 실패한다. */
+    boolean keyRemovalFails;
     public final UserBrowserService browsers;
     final UserBrowserRevival revival;
     final UserBrowserSweeper sweeper;
@@ -112,7 +114,15 @@ public final class BrowserHostAssembly {
                 super.start(browser);
             }
         };
-        var profiles = new FileBrowserProfileStore(settings);
+        var profiles = new FileBrowserProfileStore(settings) {
+            @Override
+            public void deleteServiceKey(String profileKey) {
+                if (keyRemovalFails) {
+                    throw new IllegalStateException("example removal failure");
+                }
+                super.deleteServiceKey(profileKey);
+            }
+        };
         var client = new BrowserServiceClient(routes, new HttpBrowserServiceTransport(), settings, clock);
         ReflectionTestUtils.setField(client, "pause", skip);
         var link = new BrowserServiceGate(client, settings);

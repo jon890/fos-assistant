@@ -90,6 +90,10 @@ public abstract class BrowserHostContractTest {
     protected abstract void breakService(BrowserRef browser);
 
 
+    /** 브라우저와 Chromium 은 돌게 두고 서비스만 답하지 않게 한다. */
+    protected abstract void silenceService(BrowserRef browser);
+
+
     /** 브라우저를 갖고 있는 곳이 답하지 않게 한다. 켜진 브라우저는 그대로 돈다. */
     protected abstract void disconnectHost() throws IOException;
 
@@ -369,6 +373,19 @@ public abstract class BrowserHostContractTest {
         BrowserRef second = open(PROFILE);
 
         assertThat(readable(now, second)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("19. 켜진 브라우저의 서비스만 답하지 않으면 UNREACHABLE 이고, 곳까지 함께 답하지 않으면 상태가 던진다")
+    void throwsWhenServiceAndHostUnreachable() throws IOException {
+        BrowserRef browser = open(PROFILE);
+        silenceService(browser);
+        assertThat(health(browser)).isEqualTo(BrowserHealth.UNREACHABLE);
+
+        disconnectHost();
+
+        assertThatThrownBy(() -> health(browser)).isInstanceOf(RuntimeException.class);
     }
 
 

@@ -18,6 +18,7 @@ import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +29,7 @@ import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 /**
@@ -142,7 +144,7 @@ public class UserBrowserRevival {
             return revive(silent, NO_CDP_ADDRESS);
         }
         BrowserEndpoint current = new BrowserEndpoint(silent.id(), silent.browserRef());
-        BrowserHealth rechecked = host.health(silent.browserRef(), BrowserUse.AUTOMATION, false);
+        BrowserHealth rechecked = health(silent, BrowserUse.AUTOMATION, false);
         return switch (rechecked) {
             case NOT_ANSWERING -> revive(silent, CDP_UNREACHABLE);
             case UNROUTABLE, GONE -> revive(silent, NO_CDP_ADDRESS);
@@ -163,7 +165,7 @@ public class UserBrowserRevival {
         if (browser.status() != UserBrowserStatus.RUNNING || browser.browserRef() == null) {
             return ServiceFailure.NOT_SERVICE;
         }
-        return host.health(browser.browserRef(), BrowserUse.AUTOMATION, false) == BrowserHealth.BROKEN_DOWN
+        return health(browser, BrowserUse.AUTOMATION, false) == BrowserHealth.BROKEN_DOWN
             ? failService(browser) : ServiceFailure.NOT_SERVICE;
     }
 
@@ -186,7 +188,7 @@ public class UserBrowserRevival {
             host.discard(dead);
         } catch (RuntimeException ex) {
             // 남은 컨테이너는 다음 켜기와 상태 맞추기가 프로필 라벨로 찾아 지운다
-            log.warn("user browser failed container removal failed id={} error={}", browser.id(), ex.getClass().getSimpleName());
+            log.warn("user browser failed container removal failed id={} error={}", browser.id(), FailureCause.summarize(ex));
         }
         return ServiceFailure.HANDLED;
     }
@@ -231,7 +233,7 @@ public class UserBrowserRevival {
                     .ifPresent(this::serviceFailed);
             }
         } catch (RuntimeException ex) {
-            log.warn("user browser state unreadable userId={} error={}", userId, ex.getClass().getSimpleName());
+            log.warn("user browser state unreadable userId={} error={}", userId, FailureCause.summarize(ex));
             return Optional.empty();
         }
         // 저장이 겹쳤으면 다른 쪽이 고친 줄을 여기서 다시 읽는다
@@ -256,7 +258,7 @@ public class UserBrowserRevival {
         }
         UserBrowser browser = row.get();
         if (browser.keyHanded()) {
-            BrowserHealth health = host.health(browser.browserRef(), use, true);
+            BrowserHealth health = health(browser, use, true);
             if (health != BrowserHealth.OUTDATED) {
                 // 상태를 기다리는 동안에도 다른 호출이 브라우저를 교체할 수 있다.
                 return runningAt(started).isPresent() ? new Matched(asIs, health) : afterConcurrentRestart(userId);
@@ -270,6 +272,14 @@ public class UserBrowserRevival {
             return new Matched(asIs, null);
         }
         return new Matched(restartForVersion(browser, use, started), null);
+    }
+
+
+    /** 상태를 묻는다. 구현이 버전이 다르다고 적는 로그에 어느 줄인지 남도록 줄 번호를 함께 넘긴다. */
+    private BrowserHealth health(UserBrowser browser, BrowserUse use, boolean waitForRecovery) {
+        try (var ignored = MDC.putCloseable(BrowserHost.LOG_ROW, String.valueOf(browser.id()))) {
+            return host.health(browser.browserRef(), use, waitForRecovery);
+        }
     }
 
 
