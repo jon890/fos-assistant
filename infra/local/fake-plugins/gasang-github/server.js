@@ -140,11 +140,10 @@ function editBody(body, { old_text, new_text, append_text }) {
   return { body: next };
 }
 
-/** GitHub 처럼 까닭 없이 닫으면 `completed`, 다시 열면 `reopened` 다. 상태를 바꾸지 않으면 앞 까닭을 둔다. */
+/** GitHub 처럼 까닭 없이 닫으면 `completed`, 다시 열면 `reopened` 다. 상태가 바뀌지 않으면 받은 까닭을 무시하고 앞 까닭을 둔다. */
 function reasonAfter(issue, { state = issue.state, state_reason }) {
-  if (state_reason !== undefined) return state_reason;
   if (state === issue.state) return issue.state_reason;
-  return state === "closed" ? "completed" : "reopened";
+  return state === "closed" ? (state_reason ?? "completed") : "reopened";
 }
 
 serve(
@@ -253,17 +252,21 @@ serve(
         state: change.state ?? issue.state,
         state_reason: reasonAfter(issue, change),
       };
+      // 받은 까닭이 그대로 남았는지다. 나머지 칸은 늘 요청대로 바뀐다
+      const verified =
+        change.state_reason === undefined ||
+        change.state_reason === next.state_reason;
       if (Object.entries(next).every(([key, value]) => issue[key] === value))
         return {
           ...shown(issue),
           updated: false,
-          reason: "already",
-          verified: true,
+          reason: verified ? "already" : "not_applied",
+          verified,
         };
       const after = { ...issue, ...next, updated_at: now() };
       const at = written.indexOf(issue);
       if (at >= 0) written[at] = after;
-      return { ...shown(after), updated: true, verified: true };
+      return { ...shown(after), updated: true, verified };
     },
     add_github_issue_comment: ({ repo, number, body }) => {
       const issue = find(repo, number);

@@ -447,6 +447,29 @@ test("가짜 GitHub 은 새로 쓴 이슈를 고치고 닫고 다시 열며, 지
   assert.equal(kept.state, "open");
 });
 
+test("가짜 GitHub 은 이미 닫힌 이슈의 닫은 까닭만 바꾸면 바꾸지 않고 요청대로 되지 않았다고 알린다", (t) => {
+  const repo = "jon890/fos-assistant";
+  const close = (args: object): [string, object] => [
+    "update_github_issue",
+    { repo, number: 1000, state: "closed", ...args },
+  ];
+  const [, , only, together] = callFake(t, "gasang-github", [
+    ["create_github_issue", { repo, title: "제목" }],
+    close({}),
+    close({ state_reason: "not_planned" }),
+    close({ state_reason: "not_planned", title: "새 제목" }),
+  ]);
+  assert.deepEqual(
+    [only.updated, only.reason, only.verified, only.state_reason],
+    [false, "not_applied", false, "completed"],
+  );
+  assert.deepEqual(
+    [together.updated, together.title, together.verified],
+    [true, "새 제목", false],
+  );
+  assert.equal(together.state_reason, "completed");
+});
+
 test("가짜 GitHub 은 바꿀 부분이 한 번만 나오지 않거나 칸이 맞지 않거나 없는 이슈면 고치지 않는다", (t) => {
   const repo = "jon890/fos-assistant";
   const update = (args: object): [string, object] => [
