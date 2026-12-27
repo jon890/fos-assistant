@@ -189,7 +189,7 @@ browser_secret_fill
 
 ## API 와 화면
 
-계약(`contracts/control-plane/platform.yaml`)을 먼저 고친다. 모두 요청자 자신의 계좌만 다루고, 다른 사용자의 `id` 는 없는 것과 같은 답을 준다.
+계약(`contracts/control-plane/platform/bank-account.yaml`)을 먼저 고친다. 모두 요청자 자신의 계좌만 다루고, 다른 사용자의 `id` 는 없는 것과 같은 답을 준다.
 
 | 경로 | 하는 일 |
 | --- | --- |
@@ -200,7 +200,7 @@ browser_secret_fill
 | `DELETE /api/v1/me/accounts` | 모두 지우기. 풀지 못하는 값도 지운다 |
 | `POST /api/v1/me/accounts/{id}/number` | 번호 전체를 준다. 풀기 전에 `work_log` 한 줄을 남긴다 |
 
-대화의 카드는 `contracts/control-plane/chat.yaml` 이 갖는다. 앞은 모두 `/api/v1/chat/conversations/{conversationId}/account-cards` 다. 다른 사용자나 다른 대화의 카드는 없는 카드와 같은 404, 이미 답했거나 만료한 카드는 409 다.
+대화의 카드는 `contracts/control-plane/chat/account-card.yaml` 이 갖는다. 앞은 모두 `/api/v1/chat/conversations/{conversationId}/account-cards` 다. 다른 사용자나 다른 대화의 카드는 없는 카드와 같은 404, 이미 답했거나 만료한 카드는 409 다.
 
 | 경로 | 하는 일 |
 | --- | --- |

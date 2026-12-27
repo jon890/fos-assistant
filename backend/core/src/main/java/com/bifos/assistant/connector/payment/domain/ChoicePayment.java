@@ -15,10 +15,17 @@ public record ChoicePayment(List<Attempt> attempts) {
     }
 
 
+    /** @param viewedAt 새로 고르는 동안 사람이 이 시도의 결제 화면을 마지막으로 연 때. 열지 않았으면 null 이다 */
     public record Attempt(UUID id, UUID offerId, long revision, Instant sentAt, String product, String store, List<String> options,
-        int quantity, long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw) {
+        int quantity, long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Instant viewedAt) {
         public Attempt {
             options = List.copyOf(options);
+        }
+
+
+        public Attempt(UUID id, UUID offerId, long revision, Instant sentAt, String product, String store, List<String> options, int quantity, long pointsKrw,
+            String card, String destination, long orderTotalKrw, long chargeKrw) {
+            this(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, null);
         }
 
 
@@ -30,7 +37,12 @@ public record ChoicePayment(List<Attempt> attempts) {
 
         /** 같은 주문의 다른 금액이다. 이미 들어간 주문을 찾는 대조에 쓴다. */
         public Attempt at(long orderTotal, long charge) {
-            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, Math.min(pointsKrw, orderTotal), card, destination, orderTotal, charge);
+            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, Math.min(pointsKrw, orderTotal), card, destination, orderTotal, charge, viewedAt);
+        }
+
+
+        private Attempt viewed(Instant at) {
+            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, at);
         }
 
 
@@ -42,6 +54,14 @@ public record ChoicePayment(List<Attempt> attempts) {
 
     public Attempt current() {
         return attempts.getLast();
+    }
+
+
+    /** 새로 고르는 동안 사람이 지금 시도의 결제 화면을 열었다. */
+    ChoicePayment viewed(Instant at) {
+        var all = new ArrayList<>(attempts);
+        all.set(all.size() - 1, current().viewed(at));
+        return new ChoicePayment(all);
     }
 
 
