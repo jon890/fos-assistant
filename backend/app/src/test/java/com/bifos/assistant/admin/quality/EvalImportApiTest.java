@@ -2,6 +2,7 @@ package com.bifos.assistant.admin.quality;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.ServerSecretsTestSupport;
@@ -46,6 +47,9 @@ class EvalImportApiTest {
 
     @Autowired
     ApplicationContext context;
+
+    @Autowired
+    EvalDatabase database;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private final JsonMapper json = JsonMapper.builder().build();
@@ -96,6 +100,28 @@ class EvalImportApiTest {
         assertThat(read(QUALITY + "/evals/overview").path("current").path("items").asInt()).isZero();
         assertThat(read(QUALITY + "/evals/overview?source=ALL").path("current").path("items").asInt()).isEqualTo(1);
         assertThat(send("GET", QUALITY + "/evals/overview?source=OTHER", admin, null).statusCode()).isEqualTo(400);
+    }
+
+
+    @Test
+    @DisplayName("평가 DB 에 있는 문항의 로컬 결과는 문항의 글과 함께 회차마다 보이고, 앞 로컬 결과와 견주며, 문항의 버전은 비어 있다")
+    void joinsStoredQuestion() throws Exception {
+        String questions = QUALITY + "/eval-bundles/service-concepts/questions";
+        String question = read(questions).get(0).path("question").asString();
+        String first = uploaded(startedAt.minusSeconds(120), item(question, 1, "PASSED", 10), item(question, 2, "FAILED", 20));
+        String second = uploaded(startedAt, item(question, 1, "PASSED", 30));
+
+        JsonNode detail = read(questions + "/" + question);
+        assertThat(detail.path("text").path("turns").size()).isPositive();
+        assertThat(detail.path("results").valueStream().map(result -> result.path("runPublicId").asString() + "/" + result.path("attempt").asInt() + "/"
+            + result.path("source").asString()).toList()).containsExactly(second + "/1/LOCAL", first + "/2/LOCAL", first + "/1/LOCAL");
+        assertThat(read(questions).get(0).path("lastResult").isNull()).as("문항 목록의 마지막 결과는 운영 것만 본다").isTrue();
+
+        JsonNode previous = read(QUALITY + "/evals/" + second + "/comparison").path("items").get(0).path("previous");
+        assertThat(previous.path("runPublicId").asString()).isEqualTo(first);
+        assertThat(previous.path("elapsedMs").asInt()).as("앞 실행의 마지막 회차다").isEqualTo(20);
+        int versioned = database.query(jdbc -> jdbc.sql("select count(*) from eval_item where definition_version is not null").query(Integer.class).single());
+        assertThat(versioned).as("돌린 글의 버전을 모르므로 지금 버전으로 채우지 않는다").isZero();
     }
 
 
@@ -168,6 +194,22 @@ class EvalImportApiTest {
             {"externalKey": "%s", "startedAt": "%s", "finishedAt": "%s", "commitSha": null, "tier": null, "plannedModel": null,
              "items": [{"bundle": "service-concepts", "question": "not-in-this-build", "attempt": 1, "status": "%s", "elapsedMs": 10}]}
             """.formatted(key, startedAt, startedAt.plusSeconds(60), status);
+    }
+
+
+    private String uploaded(Instant at, String... items) throws Exception {
+        HttpResponse<String> created = send("POST", IMPORTS, TOKEN, """
+            {"externalKey": "%s", "startedAt": "%s", "finishedAt": "%s", "tier": "MEDIUM", "items": [%s]}
+            """.formatted(UUID.randomUUID(), at, at.plusSeconds(60), String.join(",", items)));
+        assertThat(created.statusCode()).isEqualTo(201);
+        return json.readTree(created.body()).path("publicId").asString();
+    }
+
+
+    private String item(String question, int attempt, String status, long elapsedMs) {
+        return """
+            {"bundle": "service-concepts", "question": "%s", "attempt": %d, "status": "%s", "startedAt": "%s", "elapsedMs": %d}
+            """.formatted(question, attempt, status, startedAt, elapsedMs);
     }
 
 

@@ -20,11 +20,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.quality.application.EvalBundles;
-import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
+import com.bifos.assistant.quality.domain.type.EvalRunSource;
 import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
@@ -40,7 +40,9 @@ import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -253,7 +255,7 @@ class EvalOverviewServiceTest {
     @Test
     @DisplayName("묶음마다 제목과 합계를 주고, 도는 중인 평가는 지금 문항과 차례, 끝낸 문항 수를 준다")
     void showsBundlesAndRunning() {
-        when(bundles.find("demo")).thenReturn(Optional.of(new EvalBundle("demo", "보기 묶음", null, null, List.of())));
+        when(bundles.titles()).thenReturn(Map.of("demo", "보기 묶음"));
         QualityRun running = run(9, 0, passed("a", null), skipped("b"),
             atTurn(item("c", EvalItemStatus.RUNNING, null, List.of(), null), 2, EvalTurnState.RUNNING));
         when(rows.findRunning(ADMIN.groupId(), QualityRunKind.EVAL))
@@ -307,6 +309,8 @@ class EvalOverviewServiceTest {
     private EvalOverview overview(EvalOverviewSource source, QualityRun... runs) {
         when(rows.findStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
             NOW.minus(Duration.ofDays(28)))).thenReturn(List.of(runs));
+        when(rows.findOperationsStartedSince(ADMIN.groupId(), QualityRunKind.EVAL,
+            NOW.minus(Duration.ofDays(28)))).thenReturn(Stream.of(runs).filter(run -> run.source() == EvalRunSource.OPERATIONS).toList());
         return service.overview(ADMIN, 14, source);
     }
 

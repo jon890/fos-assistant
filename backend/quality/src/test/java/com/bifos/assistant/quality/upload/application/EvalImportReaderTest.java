@@ -14,6 +14,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.ObjLongConsumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,14 @@ class EvalImportReaderTest {
 
         assertThat(failed.cause()).isEqualTo(EvalCause.ANSWER);
         assertThat(failed.rule()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("어느 버전의 문항으로 돌았는지 모르므로 버전을 비워 두고, 요청이 적은 버전도 믿지 않는다")
+    void leavesDefinitionVersionEmpty() {
+        assertThat(READER.read(changed(body -> item(body, 0).put("definitionVersion", 7))).result().items())
+            .extracting(ItemResult::definitionVersion).containsOnlyNulls();
     }
 
 
@@ -143,6 +152,31 @@ class EvalImportReaderTest {
     }
 
 
+    static Stream<Arguments> limits() {
+        return Stream.of(
+            limit("문항의 시간", EvalImportReader.MAX_ELAPSED_MS, (body, value) -> item(body, 0).put("elapsedMs", value)),
+            limit("차례의 시간", EvalImportReader.MAX_ELAPSED_MS, (body, value) -> ((ObjectNode)item(body, 0).path("turns").get(0)).put("elapsedMs", value)),
+            limit("실행 수", EvalImportReader.MAX_CALLS, (body, value) -> usage(body).put("executions", value)),
+            limit("도구 호출 수", EvalImportReader.MAX_CALLS, (body, value) -> usage(body).put("toolCalls", value)),
+            limit("입력 토큰", EvalImportReader.MAX_TOKENS, (body, value) -> usage(body).put("inputTokens", value)),
+            limit("출력 토큰", EvalImportReader.MAX_TOKENS, (body, value) -> usage(body).put("outputTokens", value)),
+            limit("비용", EvalImportReader.MAX_COST_MICROS, (body, value) -> usage(body).put("costMicros", value)),
+            limit("모델의 실행 수", EvalImportReader.MAX_CALLS, (body, value) -> byModel(body).put("executions", value)),
+            limit("모델의 입력 토큰", EvalImportReader.MAX_TOKENS, (body, value) -> byModel(body).put("inputTokens", value)),
+            limit("모델의 출력 토큰", EvalImportReader.MAX_TOKENS, (body, value) -> byModel(body).put("outputTokens", value)),
+            limit("모델의 비용", EvalImportReader.MAX_COST_MICROS, (body, value) -> byModel(body).put("costMicros", value)));
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("limits")
+    @DisplayName("시간과 토큰, 비용, 호출 수는 칸마다 상한까지 받고 하나라도 넘으면 400 이다")
+    void limitsNumbers(String name, long max, ObjLongConsumer<ObjectNode> field) {
+        assertThat(READER.read(changed(body -> field.accept(body, max))).result().items()).hasSize(2);
+        assertCode(changed(body -> field.accept(body, max + 1)), ErrorCode.VALIDATION_FAILED);
+    }
+
+
     @ParameterizedTest
     @ValueSource(strings = {"", "null", "[]", "{", "{\"items\": [null]}"})
     @DisplayName("읽지 못하는 본문은 400 이다")
@@ -200,6 +234,11 @@ class EvalImportReaderTest {
 
     private static Arguments field(String name, TextField field) {
         return Arguments.of(name, field);
+    }
+
+
+    private static Arguments limit(String name, long max, ObjLongConsumer<ObjectNode> field) {
+        return Arguments.of(name, max, field);
     }
 
 

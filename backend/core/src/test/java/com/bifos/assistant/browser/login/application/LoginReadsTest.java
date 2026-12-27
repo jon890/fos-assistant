@@ -17,7 +17,6 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.domain.LoginForm;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.type.LoginStep;
-import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,7 +51,7 @@ class LoginReadsTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-16T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, URI.create("http://192.0.2.10:9999"))));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         reads = new LoginReads(tabs, new BrowserUsage(), loginHold, service, screens);
         elements = new LoginScreens(mock(BrowserLoginDriver.class), reads, service, loginHold);
     }

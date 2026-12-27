@@ -234,8 +234,9 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
           <EmptyState {...emptyText(filter)} />
         ) : (
           <>
-            {/* 탭은 같은 화면의 구역으로 옮기는 링크다. 내용을 바꾸지 않으므로 탭 목록 역할을 쓰지 않는다. */}
-            {sections.length > 0 ? (
+            {/* 탭은 같은 화면의 구역으로 옮기는 링크다. 내용을 바꾸지 않으므로 탭 목록 역할을 쓰지 않는다.
+                구역이 하나면 옮길 곳이 없어 그리지 않는다(ui-redesign 스펙 REQ10). */}
+            {sections.length > 1 ? (
               <nav aria-label="플러그인 구역" className="flex gap-2">
                 {sections.map(({ tier, title }) => (
                   <a

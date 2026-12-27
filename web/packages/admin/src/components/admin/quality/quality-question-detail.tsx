@@ -87,6 +87,12 @@ function ChosenResult({
     );
   return (
     <div data-testid="eval-chosen-result" className={cn(CARD, "space-y-3")}>
+      {run.source === "LOCAL" ? (
+        <p>
+          <Badge variant="outline">로컬</Badge> 개발자가 로컬에서 돌려 올린
+          결과예요. 운영에서 돈 결과가 아니에요.
+        </p>
+      ) : null}
       <EvalItemResult
         item={item}
         comparison={comparisonState(comparisonRead)}
@@ -215,6 +221,9 @@ function ResultRow({
               {EVAL_CAUSES[result.cause].label}
             </Badge>
           ) : null}
+          {result.source === "LOCAL" ? (
+            <Badge variant="outline">로컬</Badge>
+          ) : null}
           {result.mismatched ? (
             <Badge variant="warning">다른 모델이 답함</Badge>
           ) : null}
@@ -259,9 +268,12 @@ function QuestionBody({
   runPublicId: string | null;
   attempt: number;
 }) {
+  // 로컬의 통과가 운영에서 막힌 것을 가리지 않게, 고른 결과가 없으면 운영의 마지막 결과를 먼저 연다
   const chosen =
     runPublicId === null
-      ? (detail.results[0] ?? null)
+      ? (detail.results.find(({ source }) => source === "OPERATIONS") ??
+        detail.results[0] ??
+        null)
       : { runPublicId, attempt };
   return (
     <div className="space-y-6">

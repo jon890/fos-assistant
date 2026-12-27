@@ -5,7 +5,7 @@ paths:
       - internal
       operationId: importEval
       summary: 로컬에서 돌린 평가 결과를 받는다
-      description: 결과 올리기만 할 수 있는 인증값으로 부른다. 그룹은 인증값이 정하고, 받은 결과는 늘 LOCAL 로 남는다. 본문은 2MB, 문항은 1000개까지다. 모르는 칸은 저장하지 않는다.
+      description: 결과 올리기만 할 수 있는 인증값으로 부른다. 그룹은 인증값이 정하고, 받은 결과는 늘 LOCAL 로 남는다. 본문은 2MB, 문항은 1000개까지다. 한 칸의 시간은 하루, 토큰은 10억, 비용은 통화의 10만 단위, 실행과 도구 호출은 10만 번까지이고 넘으면 400 이다. 모르는 칸은 저장하지 않는다.
       security:
       - serviceBearer: []
       requestBody:
@@ -142,6 +142,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+          maximum: 86400000
         usage:
           $ref: '../common/eval.yaml#/components/schemas/ItemUsage'
         usageByModel:

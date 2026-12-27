@@ -47,6 +47,15 @@ public class EvalImportReader {
     static final int MAX_ITEMS = 1000;
     private static final int MAX_PARTS = 100;
 
+    /** 문항이나 차례 하나에 걸린 시간의 상한이다. 하루다. */
+    static final long MAX_ELAPSED_MS = Duration.ofDays(1).toMillis();
+    /** 한 칸의 토큰 상한이다. 잘못 적힌 값 하나가 합계를 망치거나 합이 넘치지 않게 한다. */
+    static final long MAX_TOKENS = 1_000_000_000L;
+    /** 한 칸의 금액 상한이다. 통화의 10만 단위다. */
+    static final long MAX_COST_MICROS = 100_000_000_000L;
+    /** 문항 하나의 실행이나 도구 호출 수의 상한이다. */
+    static final int MAX_CALLS = 100_000;
+
     /** 개발자 컴퓨터의 시계가 이만큼 앞서는 것까지 받는다. */
     private static final Duration CLOCK_SKEW = Duration.ofMinutes(5);
 
@@ -129,7 +138,7 @@ public class EvalImportReader {
         require(item.status() != null && item.status() != EvalItemStatus.RUNNING, "status");
         optional(CODE, item.reasonCode(), "reasonCode");
         optional(RULE, item.rule(), "rule");
-        require(item.elapsedMs() != null && item.elapsedMs() >= 0, "elapsedMs");
+        require(item.elapsedMs() != null && within(item.elapsedMs(), MAX_ELAPSED_MS), "elapsedMs");
         require(item.startedAt() == null || possible(item.startedAt()), "items.startedAt");
         usage(item.usage());
         List<ModelUsage> usageByModel = item.usageByModel() == null ? List.of() : item.usageByModel();
@@ -138,8 +147,9 @@ public class EvalImportReader {
         List<TurnTrace> turns = item.turns() == null ? List.of() : item.turns();
         require(turns.size() <= MAX_PARTS, "turns");
         turns.forEach(this::turn);
+        // 어느 버전의 글로 돌았는지 로컬이 아직 보내지 않으므로 버전은 비워 둔다. 지금 버전으로 채우면 돌지 않은 글의 결과가 된다
         return new ItemResult(item.bundle(), item.question(), item.status(), item.reasonCode(), failures(item), item.elapsedMs(), item.startedAt(),
-            null, null, null, false, null, null, null, item.usage(), null, null, turns, usageByModel);
+            null, null, null, false, null, null, null, item.usage(), null, null, turns, usageByModel, null);
     }
 
 
@@ -156,8 +166,9 @@ public class EvalImportReader {
         if (usage == null) {
             return;
         }
-        require(usage.executions() >= 0 && usage.toolCalls() >= 0 && usage.inputTokens() >= 0 && usage.outputTokens() >= 0, "usage");
-        require(usage.costMicros() == null || (usage.costMicros() >= 0 && usage.currency() != null), "usage.costMicros");
+        require(within(usage.executions(), MAX_CALLS) && within(usage.toolCalls(), MAX_CALLS), "usage");
+        require(within(usage.inputTokens(), MAX_TOKENS) && within(usage.outputTokens(), MAX_TOKENS), "usage tokens");
+        require(usage.costMicros() == null || (within(usage.costMicros(), MAX_COST_MICROS) && usage.currency() != null), "usage.costMicros");
         optional(CURRENCY, usage.currency(), "usage.currency");
         require(usage.served().size() <= MAX_PARTS && usage.errorCodes().size() <= MAX_PARTS, "usage");
         for (ServedModel served : usage.served()) {
@@ -170,8 +181,8 @@ public class EvalImportReader {
 
 
     private static void modelUsage(ModelUsage usage) {
-        require(usage != null && usage.executions() >= 0 && usage.inputTokens() >= 0 && usage.outputTokens() >= 0
-            && (usage.costMicros() == null || usage.costMicros() >= 0), "usageByModel");
+        require(usage != null && within(usage.executions(), MAX_CALLS) && within(usage.inputTokens(), MAX_TOKENS)
+            && within(usage.outputTokens(), MAX_TOKENS) && (usage.costMicros() == null || within(usage.costMicros(), MAX_COST_MICROS)), "usageByModel");
         optional(PROVIDER, usage.provider(), "usageByModel.provider");
         optional(MODEL, usage.model(), "usageByModel.model");
     }
@@ -179,7 +190,7 @@ public class EvalImportReader {
 
     private void turn(TurnTrace turn) {
         require(turn != null && turn.index() >= 1 && possible(turn.startedAt()) && turn.step() != null && turn.state() != null
-            && turn.state() != EvalTurnState.RUNNING && (turn.elapsedMs() == null || turn.elapsedMs() >= 0), "turns");
+            && turn.state() != EvalTurnState.RUNNING && (turn.elapsedMs() == null || within(turn.elapsedMs(), MAX_ELAPSED_MS)), "turns");
     }
 
 
@@ -196,6 +207,11 @@ public class EvalImportReader {
     /** 평가 DB 의 시각은 마이크로초까지다. 다시 올라온 결과를 저장된 값과 견줄 수 있게 먼저 맞춘다. */
     private static Instant micros(Instant at) {
         return at.truncatedTo(ChronoUnit.MICROS);
+    }
+
+
+    private static boolean within(long value, long max) {
+        return value >= 0 && value <= max;
     }
 
 
