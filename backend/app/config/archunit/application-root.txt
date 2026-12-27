@@ -231,7 +231,6 @@ ConnectorCheckoutOutcome
 ConnectorCheckoutPages
 ConnectorConnectionPurge
 ConnectorConnectionService
-ConnectorContentDraftBindings
 ConnectorConversationActionPurge
 ConnectorCredentials
 ConnectorDenials
@@ -288,18 +287,10 @@ ContentDraftAuthorizationHash
 ContentDraftCleaner
 ContentDraftImages
 ContentDraftInputReader
-ContentDraftJobAuthorizer
-ContentDraftJobExpirer
-ContentDraftJobLocks
-ContentDraftJobs
 ContentDraftReferences
-ContentDraftRefusal
-ContentDraftSaveStart
-ContentDraftSaveTicket
 ContentDraftService
 ContentDraftSnapshotInputs
 ContentDraftSnapshots
-ContentDraftWorkerStatusDecoder
 ContextAssembler
 ContextBudgetWriter
 ContinuedRuns
@@ -463,7 +454,6 @@ HandoffViewSites
 HeldIdentity
 HermesProfileProvisioner
 HomeAgents
-HttpContentDraftJobStarter
 IdentityValues
 ImageSourceService
 InstructionChanges
