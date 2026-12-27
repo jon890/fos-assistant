@@ -291,7 +291,7 @@ class McpToolMoveTest {
         }
 
 
-        @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark follow-up done/started (user_said: user's own 'done'/'finish', not pasted).")
         public McpToolResult followUpDone(McpCaller caller, FollowUpDoneArguments arguments) {
             return null;
         }

@@ -137,7 +137,7 @@ public class MoneyPressGate {
             return blocked(ask, "money_recheck:purchase_button:repeated", changedCard(caller));
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
-        MoneyActionVerdict verdict = judge.judge(caller, input);
+        MoneyActionVerdict verdict = judge.judge(caller, before.read(), ref, ask.money().effect());
         if (verdict.result() != MoneyActionVerdict.Result.NONE) {
             boolean charge = verdict.result() == MoneyActionVerdict.Result.MAY_CHARGE;
             boolean stop = charge || retries.countPurchaseCheck(caller, "unsure:" + counted) >= UNSURE_LIMIT;
