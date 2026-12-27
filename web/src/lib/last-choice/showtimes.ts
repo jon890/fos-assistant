@@ -102,12 +102,10 @@ function withoutShowtime(title: string, slotGroup: string, slotLabel: string) {
   return words.slice(places[from], places[to - 1] + 1).join(" ");
 }
 
-/** 이름이 따로 없는가. 회차 글에 이미 들어 있거나 시각 하나뿐인 이름이다. 그 밖의 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 이름으로 본다 */
+/** 회차 글에 이 이름이 이미 들어 있는가. 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 들어 있다고 보지 않는다 */
 function within(showtime: string, name: string): boolean {
   const words = bareWords(name);
-  return words.length === 1
-    ? /^\d{1,2}(:\d\d|시)$/.test(words[0])
-    : includes(bareWords(showtime), words);
+  return words.length !== 1 && includes(bareWords(showtime), words);
 }
 
 /** 단추 글에 덧붙일 영화 이름이다. 회차 글뿐이거나 회차 글에 이미 든 이름이면 비어 있다. 서버 `ShowtimeName.of` 와 같다 */
