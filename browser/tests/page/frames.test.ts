@@ -843,9 +843,14 @@ test(
           for (const row of rows) assert.equal(row.effect, "write", row.label);
           const row = rows.find((each) => each.label === label)!;
           assert.equal((await actOn(seen, [row], "write")).done, 1, label);
-          await until(async () => page.frames()[1].url().startsWith(found));
+          // 주소는 화면이 다 열리기 전에 바뀐다. 옮겨 간 화면의 글을 읽을 때까지 기다린다
+          const again = await until(async () => {
+            const now = await facts(false);
+            const [moved] = now.frames;
+            if (!moved?.read || !moved.url.startsWith(found)) return;
+            return moved.page!.text && now;
+          });
           assert.equal(page.url(), TOP, label);
-          const again = await facts(false);
           assert.equal(again.document, seen.document, label);
           assert.match(again.frames[0].page!.text, /찾은 결과/);
         }
@@ -893,13 +898,17 @@ test(
           [INNER, false, false],
           [nested, false, false],
         ];
-        await until(async () => (await shown()).length === 2);
-        assert.deepEqual(await shown(), unknown);
+        // 안쪽 화면은 주소가 정해지기 전에도 목록에 있다. 두 화면의 주소가 모두 정해질 때까지 기다린다
+        const settled = () =>
+          until(async () => {
+            const now = await shown();
+            return now.length === 2 && now.every(([url]) => url) && now;
+          });
+        assert.deepEqual(await settled(), unknown);
         await page.setContent(
           `<html><frameset cols="*"><frame src="${INNER}"></frameset></html>`,
         );
-        await until(async () => (await shown()).length === 2);
-        assert.deepEqual(await shown(), unknown);
+        assert.deepEqual(await settled(), unknown);
       },
     );
 
