@@ -1254,7 +1254,6 @@ test(
         key,
         login: new LoginService(windows),
         stream: { windows, port },
-        log: { write: () => {} },
       },
       nonce,
       5000,
@@ -1368,7 +1367,6 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
       key,
       login: new LoginService(windows),
       stream: { windows, port },
-      log: { write: (entry) => sent.push(entry) },
     },
     nonce,
     5000,
@@ -1639,7 +1637,6 @@ test(
       allowed: "127.0.0.1",
       cdp: {},
       login,
-      log: { write: (e) => log.push(e) },
       rejects: { rejected: (e) => log.push(e) },
     });
     server.listen(0, "127.0.0.1");
@@ -4110,7 +4107,7 @@ test(
 
 // 넣은 값을 기억하면 뒤의 읽기가 가려지므로 이 파일의 맨 끝에 둔다
 test(
-  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답과 기록에는 남기지 않는다",
+  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답에는 남기지 않는다",
   { skip: !executablePath, timeout: 20_000 },
   async (t) => {
     const { page, submit, sent, stop } = await watchSubmits(
@@ -4129,6 +4126,5 @@ test(
     );
     for (const answer of [others, seen])
       assert.ok(!JSON.stringify(answer).includes("synthetic"), "값이 남았다");
-    assert.ok(JSON.stringify(others).includes("login.watch"), "기록이 없다");
   },
 );

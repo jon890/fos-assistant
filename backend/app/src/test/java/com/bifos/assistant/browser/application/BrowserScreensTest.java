@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.concurrent.VirtualThreadBackgroundTasks;
@@ -22,7 +23,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import com.bifos.assistant.testsupport.FakeBrowserService;
-import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,7 +44,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 class BrowserScreensTest {
 
     private static final UUID CARD = UUID.fromString("0190f5b4-0000-7000-8000-0000000000ab");
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
 
     @Autowired
     UserBrowserRepository repository;
@@ -86,8 +85,8 @@ class BrowserScreensTest {
         RecordingScreenSink first = new RecordingScreenSink();
         RecordingScreenSink second = new RecordingScreenSink();
 
-        screens.open(1L, 201L, CARD, new Target("container", CDP), first);
-        screens.open(1L, 201L, CARD, new Target("container", CDP), second);
+        screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), first);
+        screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), second);
 
         assertThat(first.completed).isTrue();
         assertThat(first.data("closed")).containsExactly(Map.of("reason", "replaced"));
@@ -100,7 +99,7 @@ class BrowserScreensTest {
     @Test
     @DisplayName("열린 화면이 없거나 남의 화면만 있으면 입력은 BROWSER_SCREEN_CLOSED 다")
     void rejectsInputWithoutOwnScreen() {
-        screens.open(1L, 201L, CARD, new Target("container", CDP), new RecordingScreenSink());
+        screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), new RecordingScreenSink());
         BrowserScreenInput reload = new BrowserScreenInput(Kind.RELOAD, null, 0, 0, 0, null, null, null, 0, 0);
 
         assertThatThrownBy(() -> screens.input(202L, CARD, reload))
@@ -118,7 +117,7 @@ class BrowserScreensTest {
     void failsWhenAttachFails() {
         remote.failConnect = true;
 
-        assertThatThrownBy(() -> screens.open(1L, 201L, CARD, new Target("container", CDP), new RecordingScreenSink()))
+        assertThatThrownBy(() -> screens.open(1L, 201L, CARD, new Target(new BrowserRef("container")), new RecordingScreenSink()))
             .isInstanceOfSatisfying(
                 ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThat(screens.isOpen(1L)).isFalse();
@@ -208,7 +207,7 @@ class BrowserScreensTest {
     @DisplayName("다른 요청자와 같은 주소를 재사용한 옛 컨테이너에는 화면을 열지 않는다")
     void validatesOwnerAndContainer() {
         BrowserEndpoint endpoint = service.ensureRunning(201L);
-        BrowserEndpoint stale = new BrowserEndpoint(endpoint.browserId(), endpoint.cdp(), "previous");
+        BrowserEndpoint stale = new BrowserEndpoint(endpoint.browserId(), new BrowserRef("previous"));
         assertThatThrownBy(() -> service.openScreen(202L, CARD, endpoint, new RecordingScreenSink()))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         assertThatThrownBy(() -> service.openScreen(201L, CARD, stale, new RecordingScreenSink()))

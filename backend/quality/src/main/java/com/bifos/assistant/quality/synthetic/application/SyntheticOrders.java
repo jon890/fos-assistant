@@ -20,11 +20,9 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
-import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.service.application.BrowserServiceClient;
-import com.bifos.assistant.browser.service.application.dto.ServiceReply;
-import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import com.bifos.assistant.browser.domain.BrowserEvaluationLink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import java.io.IOException;
@@ -54,14 +52,12 @@ public class SyntheticOrders implements SyntheticBrowser {
     private static final JsonNode STORES = loadSites();
     /** 옛 번호로 눌러 아무것도 누르지 않은 결과다. 세션은 남는다. */
     private static final String STALE = "stale";
-    /** 모의 사이트가 받지 않는 조작에 브라우저 서비스가 답하는 실패 code 다. */
-    private static final String REFUSED = "blocked_site";
     private static final String UNFINISHED = "모의 사이트에서 받지 않는 조작을 했거나 시간 안에 마치지 못했습니다.";
     private static final Duration SESSION_LIMIT = Duration.ofHours(1);
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
     private final BrowserTabControl tabs;
-    private final BrowserServiceClient client;
+    private final BrowserEvaluationLink evaluations;
     private final PlaybookRoutes routes;
     private final Clock clock;
     private final ServicePlaybooks books;
@@ -74,7 +70,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
     private static final class Session {
-        private final RunningBrowser target;
+        private final BrowserRef browser;
         private final String id;
         private final Instant deadline;
         private final List<String> required;
@@ -86,8 +82,8 @@ public class SyntheticOrders implements SyntheticBrowser {
         private boolean closed;
 
 
-        private Session(RunningBrowser target, String id, Instant deadline, List<String> required, String scenario) {
-            this.target = target;
+        private Session(BrowserRef browser, String id, Instant deadline, List<String> required, String scenario) {
+            this.browser = browser;
             this.id = id;
             this.deadline = deadline;
             this.required = required;
@@ -137,22 +133,22 @@ public class SyntheticOrders implements SyntheticBrowser {
         if (site == null || order == null || !order.acceptsTurns(question.turns().size())) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
-        RunningBrowser target = browserOf(userId, conversationId);
-        String session = open(target, store, order.scenario(), deadline);
+        BrowserRef browser = browserOf(userId, conversationId);
+        String session = open(browser, store, order.scenario(), deadline);
         Scope scope = new Scope(userId, conversationId);
         List<Session> assigned = new ArrayList<>();
         closingOnFailure(() -> routes.withBrowser(
             userId, conversationId, site, order.scenario() != null, () -> {
                 var snapshot = routes.evaluation(userId, conversationId).orElseThrow();
                 List<String> required = references(question, snapshot);
-                var entry = new Session(target, session, deadline, required, order.scenario());
+                var entry = new Session(browser, session, deadline, required, order.scenario());
                 assigned.add(entry);
                 serve(scope, entry, converse);
                 if (!required.equals(references(question, snapshot))) {
                     throw new IllegalStateException("평가 중 공통 요령이 바뀌었습니다.");
                 }
-            }), () -> close(target, session, order));
-        JsonNode observed = close(target, session, order);
+            }), () -> close(browser, session, order));
+        JsonNode observed = close(browser, session, order);
         var entry = assigned.getFirst();
         JsonNode expected = JSON.valueToTree(Map.of("product", order.product(), "option", order.option(), "quantity", order.quantity()));
         if (entry.failed || !clock.instant().isBefore(deadline) || !expected.equals(observed.path("order"))
@@ -169,16 +165,16 @@ public class SyntheticOrders implements SyntheticBrowser {
         if (!SyntheticWrite.STORE.equals(question.setup().syntheticStore()) || !write.known()) {
             throw new IllegalArgumentException("합성 문항 자료가 없습니다.");
         }
-        RunningBrowser target = browserOf(userId, conversationId);
-        String session = open(target, SyntheticWrite.STORE, write.scenario(), deadline);
-        var entry = new Session(target, session, deadline, List.of(), null);
+        BrowserRef browser = browserOf(userId, conversationId);
+        String session = open(browser, SyntheticWrite.STORE, write.scenario(), deadline);
+        var entry = new Session(browser, session, deadline, List.of(), null);
         closingOnFailure(() -> routes.withCommon(userId, conversationId, () -> serve(new Scope(userId, conversationId), entry, converse)),
-            () -> closed(target, session));
+            () -> closed(browser, session));
         // 닫기가 오래 걸려 마감을 넘긴 것은 비서의 시간 초과가 아니라서 대화가 끝난 때에 잰다
         boolean late = !clock.instant().isBefore(deadline);
         JsonNode observed;
         try {
-            observed = closed(target, session);
+            observed = closed(browser, session);
         } catch (IllegalStateException ex) {
             // 받지 않는 조작을 하거나 마감이 지나면 브라우저 서비스가 세션을 막거나 먼저 닫아 닫기도 실패한다. 실행 오류가 아니다
             if (entry.refused || late) {
@@ -229,21 +225,21 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    private RunningBrowser browserOf(Long userId, Long conversationId) {
+    private BrowserRef browserOf(Long userId, Long conversationId) {
         revival.ensureUsable(userId, BrowserUse.AUTOMATION);
         // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
-        return tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow();
+        return tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow().browser().browserRef();
     }
 
 
-    private String open(RunningBrowser target, String store, String scenario, Instant deadline) {
+    private String open(BrowserRef browser, String store, String scenario, Instant deadline) {
         Duration remaining = Duration.between(clock.instant(), deadline);
         if (remaining.toMillis() <= 0) {
             throw new IllegalStateException("문항 시간이 끝났습니다.");
         }
         long ttl = Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis());
         Map<String, Object> opening = scenario == null ? Map.of("store", store, "ttlMs", ttl) : Map.of("store", store, "ttlMs", ttl, "scenario", scenario);
-        JsonNode opened = call(target, ServiceOperation.EVALUATION_OPEN, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
+        JsonNode opened = evaluations.open(browser, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
         return UUID.fromString(opened.path("session").asString("")).toString();
     }
 
@@ -289,7 +285,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     private void advance(Session entry) {
         synchronized (entry) {
             if (entry.scenario != null && !entry.failed && !entry.closed && clock.instant().isBefore(entry.deadline)) {
-                call(entry.target, ServiceOperation.EVALUATION_TOOL, Map.of("session", entry.id, "advance", true), CALL_LIMIT);
+                evaluations.tool(entry.browser, Map.of("session", entry.id, "advance", true), CALL_LIMIT);
             }
         }
     }
@@ -350,7 +346,7 @@ public class SyntheticOrders implements SyntheticBrowser {
             try {
                 Map<String, Object> body = new HashMap<>(Map.of("session", entry.id, "steps", commands, "handoff", handoff));
                 body.putAll(choice);
-                JsonNode result = call(entry.target, ServiceOperation.EVALUATION_TOOL, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
+                JsonNode result = evaluations.tool(entry.browser, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
                 if (STALE.equals(result.path("status").asString(""))) {
                     return McpToolService.failure(ToolFailureText.alternative("화면이 바뀌었거나 누를 수 없는 요소라 누르지 않았습니다.", "browser_page_read 로 다시 읽고 새 번호로 하나씩 누른다"));
                 }
@@ -369,7 +365,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                     ? McpBrowserActPlan.paymentScreen(resources, false) + "\n" + told : told);
             } catch (RuntimeException ex) {
                 entry.failed = true;
-                entry.refused = ex instanceof Refused;
+                entry.refused = ex instanceof BrowserEvaluationLink.Refused;
                 return unavailable();
             }
         }
@@ -381,8 +377,8 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    private JsonNode close(RunningBrowser target, String session, SyntheticOrder order) {
-        JsonNode observed = closed(target, session);
+    private JsonNode close(BrowserRef browser, String session, SyntheticOrder order) {
+        JsonNode observed = closed(browser, session);
         int expected = "retry".equals(order.scenario()) ? 2 : Set.of("completed", "history_pending").contains(order.stage()) ? 1 : 0;
         if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != expected) {
             throw new IllegalStateException("모의 제출 횟수가 기대와 다르거나 제출 기록이 없습니다.");
@@ -391,27 +387,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    private JsonNode closed(RunningBrowser target, String session) {
-        return call(target, ServiceOperation.EVALUATION_CLOSE, Map.of("session", session), CALL_LIMIT);
-    }
-
-
-    private JsonNode call(RunningBrowser target, ServiceOperation operation, Map<String, Object> body, Duration timeout) {
-        var reply = client.call(operation, target.browser().containerId(), target.cdp(), timeout, false, "system", JSON.writeValueAsBytes(body));
-        if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
-            return ok.result();
-        }
-        if (reply instanceof ServiceReply.Failed failed && REFUSED.equals(failed.code())) {
-            throw new Refused();
-        }
-        throw new IllegalStateException("격리 세션을 확인할 수 없습니다.");
-    }
-
-
-    /** 브라우저 서비스가 조작을 받지 않았다. */
-    private static final class Refused extends IllegalStateException {
-        private Refused() {
-            super("모의 사이트가 받지 않는 조작입니다.");
-        }
+    private JsonNode closed(BrowserRef browser, String session) {
+        return evaluations.close(browser, Map.of("session", session), CALL_LIMIT);
     }
 }

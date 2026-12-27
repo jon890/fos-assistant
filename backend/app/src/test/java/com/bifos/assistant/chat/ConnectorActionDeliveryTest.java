@@ -177,7 +177,6 @@ class ConnectorActionDeliveryTest {
     void setUp() {
         awaitAllIdle();
         stub().reset();
-        jdbc.update("DELETE FROM connector_action");
         PendingQueueFixtures.clearAll(jdbc);
         executionEvents.deleteAll();
         executions.deleteAll();
@@ -213,7 +212,6 @@ class ConnectorActionDeliveryTest {
     void tearDown() {
         unsubscribe.run();
         awaitAllIdle();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 

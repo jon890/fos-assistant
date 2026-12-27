@@ -18,13 +18,11 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { SERVICE_HEAP_MB } from "../../entrypoint/supervisor.ts";
-import { FIELDS } from "../../service/server/action-log.ts";
 import {
   HEAP_GROWTH_MB,
   heapProblems,
   inSubnet,
   leaksKey,
-  logLineProblems,
   siteHosts,
   siteUrls,
   tabsKept,
@@ -39,23 +37,6 @@ test("다른 사이트 주소는 호스트 이름이 모두 다르고 첫 주소
   );
   assert.equal(new URL(urls[0]).pathname, "/set-cookie");
   assert.ok(urls.slice(1).every((url) => new URL(url).pathname === "/"));
-});
-
-test("기록 줄에 정한 칸 밖의 칸이 있거나 JSON 이 아니면 문제로 잡는다", () => {
-  assert.deepEqual(
-    logLineProblems(
-      ['{"at":"x","op":"ready","caller":"system","ms":1,"result":"ok"}'],
-      FIELDS,
-    ),
-    [],
-  );
-  assert.deepEqual(
-    logLineProblems(
-      ['{"op":"ready","url":"https://a.example/?q=1"}', "not json"],
-      FIELDS,
-    ),
-    ["log line 0 has fields url", "log line 1 is not json"],
-  );
 });
 
 test("열쇠가 base64 나 hex 로 출력에 있으면 샌 것으로 본다", () => {

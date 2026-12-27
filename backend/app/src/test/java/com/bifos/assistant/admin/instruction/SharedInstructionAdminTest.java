@@ -25,7 +25,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,13 +83,6 @@ class SharedInstructionAdminTest {
         secondAdmin = user("관리자 나", groupId, UserRole.ADMIN);
         member = user("사용자 다", groupId, UserRole.MEMBER);
         otherAdmin = user("다른 그룹 관리자", otherGroupId, UserRole.ADMIN);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM group_setting WHERE group_id IN (?, ?)", groupId, otherGroupId);
-        jdbc.update("DELETE FROM app_user WHERE group_id IN (?, ?)", groupId, otherGroupId);
     }
 
 
