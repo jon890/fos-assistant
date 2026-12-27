@@ -775,7 +775,7 @@ project(":core") {
 project(":quality") {
     // 합성 판매처 이름과 사이트 키는 브라우저 이미지와 한 파일을 쓴다.
     tasks.named<ProcessResources>("processResources") {
-        from(rootProject.file("../browser-image/service/synthetic-stores.json")) {
+        from(rootProject.file("../browser/service/synthetic/synthetic-stores.json")) {
             into("quality")
         }
     }

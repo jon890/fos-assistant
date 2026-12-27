@@ -5,7 +5,7 @@
 | ID | 해결 방법 |
 | --- | --- |
 | REQ1 | 대화의 비서 실행이 `browser_page_read`, `browser_page_act` 로 로그인 화면을 그대로 다룬다. 로그인 화면이라 거절하는 `LoginScreenGuard` 와 로그인 전용 판단 실행을 지운다 |
-| REQ2 | `browser-image/service/page-read.ts` 하나가 화면을 읽는다. 요소마다 `pressable` 과 막힌 까닭을 준다 |
+| REQ2 | `browser/service/page/page-read.ts` 하나가 화면을 읽는다. 요소마다 `pressable` 과 막힌 까닭을 준다 |
 | REQ3 | `screenshot.ts` 의 찍기 전후 검사를 "비밀값이 글자로 보이는가" 로 바꾼다 |
 | REQ4 | 비서가 읽기 결과의 요소 번호로 칸을 고르고, 서버가 저장한 값을 넣어 제출한 뒤의 화면이나 까닭을 돌려준다 |
 | REQ5 | 새 도구 `browser_secret_fill` 이 칸과 종류만 받는다. 값과 넣어도 되는 자리는 Control Plane 과 브라우저 서비스가 정한다 |
@@ -128,7 +128,7 @@ flowchart TB
 
 ### 막던 위험
 
-[ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md) 가 앞 결정이 막던 위험을 새 구조가 어떻게 막는지 갖는다. 아래는 코드가 지키는 자리다.
+[ADR-20261223 / assistant-login-loop](../../../../browser/docs/adr/ADR-20261223-assistant-login-loop.md) 가 앞 결정이 막던 위험을 새 구조가 어떻게 막는지 갖는다. 아래는 코드가 지키는 자리다.
 
 | 위험 | 막는 자리 |
 | --- | --- |
@@ -236,7 +236,7 @@ browser_page_read, browser_page_act, browser_secret_fill 에 공통으로 더하
 ```
 
 - 지금의 `login.fill` 은 서버가 연 로그인 전용 탭에서만 되고(`login-service.ts`), 제출 단추가 없으면 Enter 를 보낸다(`login-fill.ts`). 그래서 비서의 작업 탭에 넣는 요청(`secret.fill`)을 새로 두고, 넣기 전 확인(`checkLogin`: 비밀번호 칸 하나, 새 비밀번호 없음, 같은 양식, 넣기 직전의 노드 확인, 실패하면 비우기)만 가져다 쓴다. Enter 를 대신 보내지 않는다. `login.fill` 은 PR 6 에서 지운다.
-- 값은 새로 연 문서에만 넣는다는 앞 결정([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md), [ADR-20261210 / browser-single-screen](../../../../browser-image/docs/adr/ADR-20261210-browser-single-screen.md))을 지킨다.
+- 값은 새로 연 문서에만 넣는다는 앞 결정([ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md), [ADR-20261210 / browser-single-screen](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md))을 지킨다.
   - 서비스는 일, 탭, 등록 도메인마다 "새로 열었음" 을 갖는다. 표시가 없으면 넣기 전에 캐시와 서비스 워커를 끄고 지금 주소를 `GET` 으로 다시 연다. 앞의 제출은 되풀이하지 않는다. `login-service.ts` 의 `navigate` 를 쓴다.
   - 다시 연 화면에서 같은 서명의 칸과 단추를 하나씩 찾았고 눌리는 상태면 이어서 넣는다. 접힌 탭처럼 다시 열어야 하면 넣지 않고 `reopened` 와 새 화면을 준다. 비서가 탭을 열고 다시 부른다. 시도로 세지 않는다.
   - 표시가 있으면 같은 등록 도메인에서 이어진 문서는 다시 열지 않는다. 지금 로그인 탭도 처음 한 번만 새로 연다. 아이디 다음에 비밀번호 화면이 나오는 사이트가 처음으로 돌아가지 않게 하려는 것이다. 표시를 둔 동안에는 그 탭의 캐시와 서비스 워커를 계속 끈다.
@@ -530,7 +530,7 @@ PR 5 와 PR 6 은 지우는 양이 많아, 부르는 곳을 옮기는 커밋과 
 
 ## 결정
 
-비서가 로그인 화면을 다루는 구조와 DECISION1, DECISION2 는 [ADR-20261223 / assistant-login-loop](../../../../browser-image/docs/adr/ADR-20261223-assistant-login-loop.md) 가 갖는다. 나머지는 이 기능 안의 선택이라 ADR 을 두지 않는다.
+비서가 로그인 화면을 다루는 구조와 DECISION1, DECISION2 는 [ADR-20261223 / assistant-login-loop](../../../../browser/docs/adr/ADR-20261223-assistant-login-loop.md) 가 갖는다. 나머지는 이 기능 안의 선택이라 ADR 을 두지 않는다.
 
 | ID | 결정 | 답 | 누가 | 근거 |
 | --- | --- | --- | --- | --- |
