@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 모든 절과 작업 지식 뒤에 붙는 브라우저 안내, 먼저 살펴보기와 아침 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문, 지난 대화와 내 파일 도구의 설명만 구현했다. 뒤의 "지금 구조" 에서 절 목록과 조립 순서, 관리자 API, 화면은 지금도 맞다. 그룹마다의 글과 코드의 기본값에 관한 설명은 쓰는 절이 없는 코드의 것이고, 그 코드를 지우는 다음 PR 이 함께 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -76,7 +76,7 @@ Java 파일 73개, 85,535자다.
 | `chat/contentdraft/domain/ContentDraftBindingChoiceException.java` | 117 | 대화 답 | `bindingId` | 아니오 |
 | `chat/reply/application/ReplyInput.java` | 572 | 대화 답 | 없음 | 아니오 |
 | `chat/room/application/RoomContext.java` | 267 | 대화 요약 | 없음 | 일부 문장: 바깥 글 |
-| `chat/starter/application/StarterSuggestionService.java` | 160 | 추천 질문 | 없음 | 아니오 |
+| `instructions/changes/starter-suggestions/1.md`(옮김) | 178 | 추천 질문 | 없음 | 일부 문장: 승인 |
 | `chat/turn/application/ChatDeliveryInput.java` | 184 | 대화 답 | 없음 | 일부 문장: 바깥 글 |
 | `chat/turn/application/ChatRunEvents.java` | 109 | 대화 답 | 없음 | 아니오 |
 | `chat/turn/application/ChatService.java` | 174 | 대화 답 | 없음 | 아니오 |
@@ -111,17 +111,13 @@ Java 파일 73개, 85,535자다.
 | `context/domain/UnattendedInstructions.java` | 1,371 | 사람 없는 실행 | `follow_up_propose`, `follow_up_list`, `work_tree_list` | 예: 승인(사람 없는 실행) |
 | `followup/domain/ProposalText.java` | 383 | 도구 설명과 결과 | 없음 | 아니오 |
 | `memory/taskknowledge/application/TaskOverlayRules.java` | 191 | 도구 결과 | 없음 | 일부 문장: 비밀값 |
-| `proactive/check/application/EventCheck.java` | 49 | 먼저 살펴보기 | 없음 | 아니오 |
 | `proactive/check/application/ProactiveCheckInput.java` | 435 | 먼저 살펴보기 | 없음 | 아니오 |
-| `proactive/check/application/ProactiveCheckInstructions.java` | 5,412 | 먼저 살펴보기 | `agent_delegate`, `startText`, `changeSinceLast` 외 23 | 일부 문장: 바깥 글 |
-| `proactive/check/application/WakeCheck.java` | 63 | 먼저 살펴보기 | 없음 | 아니오 |
-| `proactive/check/application/WakeMemoryRead.java` | 286 | 먼저 살펴보기 | `memory_read` | 아니오 |
+| `instructions/changes/proactive-check/1.md`(옮김) | 5,119 | 먼저 살펴보기 | `fos-check-result` 블록과 칸 이름, `agent_delegate`, `memory_read` | 일부 문장: 승인, 바깥 글, 개인 정보 |
 | `proactive/check/briefing/application/BriefingInput.java` | 180 | 아침 브리핑 | 없음 | 아니오 |
 | `instructions/changes/briefing/`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `proactive/check/domain/CheckSafetyRule.java` | 183 | 먼저 살펴보기 | 없음 | 예: 승인 |
+| `instructions/changes/check-safety/1.md`(옮김) | 219 | 먼저 살펴보기, 아침 브리핑 | `clarify` | 일부 문장: 승인, 결제, 비밀값 |
 | `instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 1,675 | 기억 정리 | `document_key`, `memory_search` 등 | 일부 문장: 바깥 글 |
-| `proactive/check/memoryjob/application/MemoryOrganizeCheck.java` | 311 | 기억 정리 | 없음 | 일부 문장: 비밀값 |
+| `instructions/changes/memory-organize/1.md`(옮김) | 1,818 | 기억 정리 | `knowledge_archive`, `memory_remember`, `replaces` 외 15 | 일부 문장: 승인, 비밀값, 바깥 글, 개인 정보, 삭제 |
 | `instructions/changes/profile-seed/1.md`(옮김) | 1,637 | 기억 정리 | `profile-seed` 블록과 칸 이름 | 일부 문장: 바깥 글 |
 | `instructions/changes/task-suggestions/1.md`(옮김) | 6,819 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 21 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `instructions/changes/watch/1.md`(옮김) | 1,757 | 지켜보기 | `browser_login_needed`, `clarify`, `watch-result` 외 6 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
@@ -290,11 +286,11 @@ Java 파일 32개, 30,105자다.
 | `content_draft_read.md` | 49 | 도구 설명 | 없음 | 아니오 |
 | `content_draft_save.md` | 313 | 도구 설명 | `content_draft_preview`, `snapshotId`, `SUCCEEDED` 외 1 | 일부 문장: 승인 |
 | `content_draft_write.md` | 313 | 도구 설명 | `requestId`, `assetId` | 아니오 |
-| `conversation_read.md` | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
-| `conversation_search.md` | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `file_space_put.md` | 425 | 도구 설명 | `image_generate` | 아니오 |
-| `file_space_read.md` | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
-| `file_space_search.md` | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
+| `instructions/changes/tool-conversation-read/1.md`(옮김) | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
+| `instructions/changes/tool-conversation-search/1.md`(옮김) | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `instructions/changes/tool-file-space-put/1.md`(옮김) | 425 | 도구 설명 | `image_generate` | 아니오 |
+| `instructions/changes/tool-file-space-read/1.md`(옮김) | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
+| `instructions/changes/tool-file-space-search/1.md`(옮김) | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
 | `follow_up_done.md` | 934 | 도구 설명 | `follow_up_list`, `start_text`, `already_closed` 외 4 | 아니오 |
 | `follow_up_list.md` | 309 | 도구 설명 | `due_at`, `start_text`, `follow_up_propose` | 아니오 |
 | `follow_up_propose.md` | 691 | 도구 설명 | `start_text`, `due_at`, `isError` | 아니오 |
@@ -689,8 +685,8 @@ contract: 2
 | 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 모든 절의 글을 옮기고 `INSTRUCTION.` 줄을 지웠다. 남은 것은 그룹별 글과 기본값 개념의 코드 지우기, 저장할 때의 확인 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
-| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
-| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기는 옮겼다. 먼저 살펴보기(`CheckSafetyRule` 포함)와 하루 정리, 추천 질문이 남았다 | 없음 |
+| 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림. 지난 대화 도구 둘과 내 파일 도구 셋(`file_space_*`)을 옮겼고 저장하면 갱신을 알린다. 남은 도구는 주제마다 나눠 옮긴다 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
+| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 모두 옮겼다. 살펴보기와 브리핑이 함께 싣는 안전 경계 줄은 `check-safety` 다. 제안 칸의 설명(`ProposalText`)은 제안 도구의 설명도 쓰므로 순서 8 까지 코드에 두고 자리로 채운다 | 없음 |
 | 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다 | #2658 이 계획과 주문 제안 글을 고친다 |
 | 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
 | 9 | 화면 도구, 로그인 화면 판단, 간편인증 도구 | 로그인 PR 이 끝난 뒤에 옮긴다 | #2817, #2812, #2807, #2804, #2803, #2763, #2743, #2742, #2732, #2699, #2615, #2611 |
