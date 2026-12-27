@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { stopRunningBrowsers } from "../../../scripts/dev/regress/browsers.ts";
-import { adminToken, call, userToken } from "../shared/api.ts";
+import { call, userToken } from "../shared/api.ts";
 import {
   CONTAINER_PREFIX,
   DATA_ROOT,
@@ -28,8 +28,13 @@ import {
   writeStoreBrowser,
   type Shop,
 } from "./place.ts";
-import { restorePlaybook, swapPlaybook, type Product } from "./playbook.ts";
 import { at } from "./screens.ts";
+
+/** 제품의 API 를 한 사용자로 부른다. 거절(4XX)은 `ok` 로 알리고, 답이 없으면 던진다. */
+export type Product = (
+  method: string,
+  route: string,
+) => Promise<{ ok: boolean; status: number; body: unknown }>;
 
 /** 켜는 일 하나와 그것을 끄는 일이다. 켜다가 실패해도 끄므로, 끄는 일은 켜지 않은 때에 불러도 된다. */
 export type Stage = { name: string; on: () => unknown; off?: () => unknown };
@@ -66,37 +71,79 @@ export async function withStages(
   return { failure, kept };
 }
 
-const admin: Product = async (method, route, body, timeoutMs) => {
-  const answer = await call(adminToken(), method, route, body, { timeoutMs });
-  const text = await answer.text();
-  const { ok, status } = answer;
-  return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
-};
+const as =
+  (token: string): Product =>
+  async (method, route) => {
+    const answer = await call(token, method, route);
+    const text = await answer.text();
+    const { ok, status } = answer;
+    return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
+  };
 
-const running = () =>
-  slotQuery(
-    `${CONTAINER_PREFIX}mysql`,
-    "SELECT e.id, u.email FROM agent_execution e JOIN app_user u ON u.id = e.user_id WHERE e.status = 'RUNNING';",
-  )
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.split("\t") as [id: string, email: string]);
+type Card = { state: string; workId?: number; taskId?: number };
 
 /**
- * 이 슬롯의 비서가 하던 일을 모두 멈춘다. 멈추지 않으면 던진다.
- * 도는 일을 두고 되돌리면 "사 줘" 를 받은 비서가 실제 가게에서 이어 간다.
+ * 대화 하나의 도는 답과 끝나지 않은 일을 그만두게 하고, 그만둘 것이 있었으면 그 수를 돌려준다.
+ * 카드의 답을 기다리는 일도 그만둔다. 나중에 답하면 그 구매가 실제 브라우저에서 이어진다.
  */
-export async function stopTurns(
-  read = running,
-  stop = (id: string, email: string): Promise<unknown> =>
-    call(userToken(email), "POST", `/chat/executions/${id}/stop`),
-  { pollMs = 2_000, limitMs = 90_000 } = {},
+export async function stopRoom(owner: Product, id: string): Promise<number> {
+  const room = `/chat/conversations/${id}`;
+  const read = async (route: string) => {
+    const { ok, status, body } = await owner("GET", room + route);
+    if (!ok) throw new Error(`대화를 읽지 못했다${route}: HTTP ${status}`);
+    return body;
+  };
+  const turn = (await read("/running")) as {
+    running: boolean;
+    executionId: number;
+  };
+  const { cards } = (await read("/tasks")) as { cards: Card[] };
+  const live = cards.filter((one) =>
+    ["RUNNING", "NEEDS_ACTION"].includes(one.state),
+  );
+  if (turn.running)
+    await owner("POST", `/chat/executions/${turn.executionId}/stop`);
+  for (const { workId, taskId } of live)
+    await owner(
+      "POST",
+      `${room}/${workId ? `works/${workId}` : `tasks/${taskId}`}/stop`,
+    );
+  return live.length + (turn.running ? 1 : 0);
+}
+
+const query = (sql: string) =>
+  slotQuery(`${CONTAINER_PREFIX}mysql`, sql).split("\n").filter(Boolean);
+
+/** 이 슬롯의 모든 대화를 멈추고, 아직 남은 일의 수를 돌려준다. 예약 작업처럼 대화 밖에서 도는 실행도 센다. */
+async function stopRooms(): Promise<number> {
+  let left = query(
+    "SELECT id FROM agent_execution WHERE status = 'RUNNING';",
+  ).length;
+  for (const row of query(
+    "SELECT BIN_TO_UUID(c.public_id), u.email FROM conversation c JOIN app_user u ON u.id = c.user_id WHERE c.deleted_at IS NULL;",
+  )) {
+    const [id = "", email = ""] = row.split("\t");
+    left += await stopRoom(as(userToken(email)), id);
+  }
+  return left;
+}
+
+/** 비서의 일을 모두 멈추고 브라우저를 끈다. 끄는 사이 새로 시작한 일이 있으면 되풀이하고, 멈추지 않으면 던진다. */
+export async function quiet(
+  stopWork: () => Promise<number> = stopRooms,
+  stopBrowsers: () => Promise<unknown> = stopRunningBrowsers,
+  { pollMs = 2_000, limitMs = 120_000 } = {},
 ): Promise<void> {
   const deadline = Date.now() + limitMs;
-  for (let left = read(); left.length > 0; left = read()) {
+  for (;;) {
+    let left = await stopWork();
+    if (left === 0) {
+      await stopBrowsers();
+      left = await stopWork();
+    }
+    if (left === 0) return;
     if (Date.now() > deadline)
-      throw new Error(`비서가 하던 일 ${left.length}개가 멈추지 않는다`);
-    for (const [id, email] of left) await stop(id, email);
+      throw new Error(`비서가 하던 일 ${left}개가 멈추지 않는다`);
     await sleep(pollMs);
   }
 }
@@ -119,7 +166,7 @@ function choose(argv: string[]) {
   return situation!;
 }
 
-async function main({ id, malls }: ReturnType<typeof choose>): Promise<number> {
+async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   let stop = false;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.on(signal, () => {
@@ -129,17 +176,11 @@ async function main({ id, malls }: ReturnType<typeof choose>): Promise<number> {
 
   const home = join(DATA_ROOT, "mock-store");
   mkdirSync(home, { recursive: true });
-  const saved = join(home, "playbook.json");
   const program = join(home, "chromium.sh");
   const file = join(home, `ledger-${Date.now()}.json`);
-  let playbook: Record<string, number> = {};
   let shop: Shop | undefined;
   const going = () => {
     if (stop) throw new Error("실행기를 멈췄다");
-  };
-  const quiet = async () => {
-    await stopTurns();
-    await stopRunningBrowsers();
   };
   // 멈추지 못하면 던져서 모의 가게만 여는 상태로 둔다
   const realBrowsers = async () => {
@@ -149,13 +190,7 @@ async function main({ id, malls }: ReturnType<typeof choose>): Promise<number> {
     await stopRunningBrowsers();
   };
   const stages: Stage[] = [
-    {
-      name: "앞 실행이 남긴 것",
-      on: async () => {
-        await realBrowsers();
-        await restorePlaybook(admin, saved);
-      },
-    },
+    { name: "앞 실행이 남긴 것", on: realBrowsers },
     {
       name: "가게 서버",
       on: async () => {
@@ -167,13 +202,6 @@ async function main({ id, malls }: ReturnType<typeof choose>): Promise<number> {
         await shop?.stop();
         if (shop) removeShop(shop);
       },
-    },
-    {
-      name: "작업 지식",
-      on: async () => {
-        playbook = await swapPlaybook(admin, malls[0]!, saved);
-      },
-      off: () => restorePlaybook(admin, saved),
     },
     {
       name: "모의 가게용 브라우저",
@@ -203,7 +231,7 @@ async function main({ id, malls }: ReturnType<typeof choose>): Promise<number> {
         // 늦은 제출이 장부에서 빠지지 않게 먼저 멈춘다. 멈추지 못한 것은 되돌릴 때 다시 멈추고 알린다
         await quiet().catch(() => {});
         const report = await shop!.control("GET", "/ledger");
-        writeFileSync(file, JSON.stringify({ playbook, report }, null, 2));
+        writeFileSync(file, JSON.stringify(report, null, 2));
         console.log(`장부: ${file}`);
       }
     },
@@ -211,7 +239,8 @@ async function main({ id, malls }: ReturnType<typeof choose>): Promise<number> {
   );
   if (failure) console.error(`끝까지 돌리지 못했다: ${reason(failure)}`);
   for (const one of kept) console.error(`끄거나 되돌리지 못했다: ${one}`);
-  return failure || kept.length > 0 ? 2 : 0;
+  // 멈추라고 하면 그때 돌던 docker 명령도 함께 끊겨 던질 수 있다
+  return (failure && !stop) || kept.length > 0 ? 2 : 0;
 }
 
 if (import.meta.main)

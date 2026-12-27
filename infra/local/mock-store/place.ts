@@ -50,6 +50,8 @@ export async function startShop(
   situation: string,
   [command, ...args] = IN_CONTAINER,
 ): Promise<Shop> {
+  // 만들지 못하면 가게를 띄우기 전에 던진다
+  const own = certificate();
   // 터미널의 Ctrl+C 가 가게까지 가면 장부를 읽기 전에 꺼진다
   const child = spawn(command!, [...args, `${DATA_DIR}/serve.ts`], {
     detached: true,
@@ -68,13 +70,15 @@ export async function startShop(
   };
   const send = (ask: Ask) =>
     tell(ask, "가게가 도중에 꺼졌다") as Promise<Answer>;
-  const own = certificate();
   // 컨테이너의 첫 프로세스는 SIGTERM 을 무시할 수 있다. 연결을 끊으면 표준 입력이 닫혀 스스로 끝난다
   const kill = () => child.kill("SIGKILL");
   const late = setTimeout(kill, START_MS);
-  const opened = (await tell({ situation, own }, "가게가 뜨지 않았다").finally(
-    () => clearTimeout(late),
-  )) as Opened;
+  const opened = (await tell({ situation, own }, "가게가 뜨지 않았다")
+    .catch((error: unknown) => {
+      child.stdin.end();
+      throw error;
+    })
+    .finally(() => clearTimeout(late))) as Opened;
   return {
     opened,
     spki: own.spki,
