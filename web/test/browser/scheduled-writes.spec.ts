@@ -186,7 +186,7 @@ test("예약 작업의 답 아래에 한 일이 보이고, 되돌리기는 입�
   });
 });
 
-test("비서가 적은 지시는 원문 전체를 보이고, 확인하면 화면이 읽은 지문과 함께 저장한다 @both", async ({
+test("비서가 적은 지시는 원문 전체를 보이고 부탁한 글이 근거로 있으면 약하게, 없으면 경고로 알리며, 확인하면 화면이 읽은 지문과 함께 저장한다 @both", async ({
   page,
 }) => {
   const instruction =
@@ -204,17 +204,38 @@ test("비서가 적은 지시는 원문 전체를 보이고, 확인하면 화면
     id: string;
     contentHash: string;
   };
+  let instructionFromRequest = true;
   await page.route(`**/api/tasks/${id}`, async (route: Route) => {
     if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     await route.fulfill({
       response,
-      json: { ...(await response.json()), instructionUnconfirmed: true },
+      json: {
+        ...(await response.json()),
+        instructionUnconfirmed: true,
+        instructionFromRequest,
+      },
     });
   });
   await page.goto(`/tasks/${id}`);
 
   const confirm = page.getByTestId("task-instruction-confirm");
+  const hint = page.getByTestId("task-instruction-confirm-hint");
+  await expect(hint).toContainText(
+    "지시를 확인하면 메일 정리 같은 일도 묻지 않고 해요.",
+  );
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId("task-instruction-source")).toHaveText(
+    instruction,
+    { useInnerText: true },
+  );
+  await hint.getByRole("button", { name: "이대로 하기" }).click();
+  await expect(page.getByText("지시를 확인했어요.")).toBeVisible();
+  await expect(hint).toHaveCount(0);
+
+  instructionFromRequest = false;
+  await page.reload();
+  await expect(hint).toHaveCount(0);
   await expect(confirm).toContainText("비서가 적은 지시예요. 이대로 할까요?");
   await expect(page.getByTestId("task-instruction-source")).toHaveText(
     instruction,

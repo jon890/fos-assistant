@@ -32,6 +32,7 @@ function task(id: string, title: string, overrides: Record<string, unknown>) {
     lastFiredAt: null,
     contentHash: "hash",
     instructionUnconfirmed: false,
+    instructionFromRequest: false,
     createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
     updatedAt: new Date().toISOString(),
     kind: "WATCH",
