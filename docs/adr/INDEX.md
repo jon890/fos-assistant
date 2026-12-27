@@ -142,7 +142,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 작업 기록을 먼저 남기고, 남기지 못하면 실행하지 않는다 | 플러그인 쓰기, 화면 조작의 쓰기, 셸 명령, 비밀값 꺼내기는 실행 직전에 `work_log` 에 한 줄을 커밋한다. | Accepted |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
-| [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | Control Plane API 는 저장소의 OpenAPI 계약이 원본이고 서버는 API 문서를 내지 않는다 | - | Accepted |
+| [ADR-20261204 / api-contracts](ADR-20261204-api-contracts.md) | API 의 모양은 저장소의 계약 파일이 원본이고, 백엔드는 응답을 그 파일과 대조하고 웹은 그 파일에서 만든 타입을 쓴다 | API 를 바꿀 때는 저장소의 OpenAPI 계약을 먼저 고치고, 백엔드와 웹이 그 계약에 맞는지 테스트로 확인한다. | Accepted |
 | [ADR-20261204 / memory-auto-save](ADR-20261204-memory-auto-save.md) | 비서가 남기는 기억은 승인 없이 저장하고, 출처 표시와 되돌리기로 지킨다 | 비서가 남기는 개인 기억과 지식 문서는 어디서 알았든 사람 승인 없이 바로 저장한다. | Accepted |
 | [ADR-20261204 / memory-job-runs](ADR-20261204-memory-job-runs.md) | 하루 기억 정리는 사용자마다 한 번, 쓰고 버리는 session 에서 모든 개인 영역을 본다 | 하루 기억 정리는 기본 비서의 profile 로 돌되 새 Hermes session 을 쓰고, 끝나면 그 session 을 지운다. | Accepted |
 | [ADR-20261204 / memory-topic-document](ADR-20261204-memory-topic-document.md) | 기억과 개인 문서는 주제마다 문서 하나로 보고, 새 테이블 없이 고쳐 쓴다 | 기억과 개인 지식 문서를 「주제 문서」 라는 한 꼴로 다루고, 새 테이블 없이 `memory` 의 줄에서 조건으로 고른다. | Accepted |
