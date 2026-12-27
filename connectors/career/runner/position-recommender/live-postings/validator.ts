@@ -40,13 +40,13 @@ export function dedupe(posts: Posting[]): Posting[] {
   });
 }
 
-/** 토스는 공식 목록에서 본문까지 받는다. 다른 소스의 목록 공고는 본문이 없을 수 있어 상세만 근거로 쓴다. */
+/** 목록 공고는 본문이 있을 때만 근거로 쓴다. 본문 없는 공고가 본문 있는 원티드 공고를 지우지 않게 한다. */
 function isOfficialWithBody(posting: Posting): boolean {
   if (posting.source === "wanted") return false;
   if (posting.discoveryMode === "official-detail") return true;
   return (
-    posting.source === "toss-careers" &&
-    posting.discoveryMode === "official-listing"
+    posting.discoveryMode === "official-listing" &&
+    Boolean(posting.mainTasks?.trim() || posting.requirements?.trim())
   );
 }
 
