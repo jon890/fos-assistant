@@ -705,7 +705,7 @@ for (const [when, code, blocked, reason] of [
     /맡긴 일이 다른 확인을 기다리고 있어요\. 대화에서 그 확인을 먼저 마쳐 주세요\./g,
   ],
 ] as const)
-  test(`${when} 결제 할 일은 지금 하기 대신 까닭을 보이고, 열어 둔 화면에서 늦게 눌러도 같은 까닭을 한 번만 보인다`, async (t) => {
+  test(`${when} 결제 할 일은 지금 하기 대신 까닭을 보이고, 열어 둔 화면에서 늦게 눌러도 같은 까닭을 한 번만 보이며, 까닭이 풀리면 글을 지우고 단추를 다시 보인다`, async (t) => {
     const { server, screen } = await board(t, {
       followUps: [payment()],
       first: (request) => {
@@ -721,6 +721,13 @@ for (const [when, code, blocked, reason] of [
 
     assert.equal(card().text.match(reason)?.length, 1);
     assert.deepEqual(texts(card().buttons()), ["끝냄", "그만둠", "고치기"]);
+
+    // 까닭이 풀려 다시 읽으면 거절될 때의 글을 남기지 않는다
+    server.followUps = [payment()];
+    await announce("attention-changed");
+
+    assert.equal(card().text.match(reason), null);
+    assert.equal(card().buttons("지금 하기").length, 1);
   });
 
 test("지금 하기는 업데이트 중이면 그 글과 단추를 남기고, 성공하면 다시 읽을 때까지 막으며, 지워진 할 일이면 카드를 뺀다", async (t) => {
