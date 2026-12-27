@@ -1,4 +1,4 @@
-package com.bifos.assistant.skill.upload.application;
+package com.bifos.assistant.skill.upload.application.support;
 
 import com.bifos.assistant.skill.library.application.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;

@@ -4,8 +4,9 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
-import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.browser.domain.OwnedSite;
+import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,6 +55,8 @@ public interface BrowserClickReplies {
      *
      * @param screen 일반 읽기로 읽은 화면
      * @param observed {@link #observedView} 로 읽은 화면
+     * @param money 비서가 적은 누르기의 결과. 이 값을 받지 않는 누르기 도구면 null 이다
      */
-    Map<String, Object> orderSheet(McpCaller caller, ScreenRead screen, ScreenRead observed, List<PageStep> steps, boolean handoff);
+    Map<String, Object> orderSheet(McpCaller caller, ScreenRead screen, ScreenRead observed, List<PageStep> steps, boolean handoff,
+        MoneyPress money);
 }
