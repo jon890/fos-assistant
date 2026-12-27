@@ -6,6 +6,7 @@ import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.orchestration.work.application.dto.WorkOrigin;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -398,41 +399,82 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("구매 범위 없이 맡긴 일에 구매 단계를 추가해도 첫 질문의 권한은 생기지 않는다")
-    void appendCannotRegisterPurchase() {
+    @DisplayName("열린 일에는 구매를 더하지 않고 거절하며, 구매가 아닌 단계는 그대로 더한다")
+    void refusesAddingPurchaseToOpenWork() {
         var origin = choiceOrigin();
         Long workId = create(dad, origin, "initial", List.of(step("find", held("[A1]"), List.of())), null).workId();
-        var added = new WorkStep("added", "컵 구매", WORKER, held("[A2]"), List.of(), List.of(), null, PurchaseScope.BUY);
 
-        var result = create(dad, origin, "added", List.of(added), workId);
+        assertRefused(origin, List.of(purchase("added", "[A2]", null)), workId, Refusal.PURCHASE_NOT_REPLACEABLE);
 
-        assertThat(result.accepted()).as("%s", result).isTrue();
-        assertThat(row(workId, 1).purchaseScope()).isNull();
-        assertThat(row(workId, 1).purchaseQuestionId()).isNull();
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(1);
         assertThat(executions.findById(origin.id()).orElseThrow().purchaseRegistered()).isFalse();
+        assertThat(create(dad, origin, "plain", List.of(step("compare", held("[A3]"), List.of())), workId).accepted()).isTrue();
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).hasSize(2);
         release("[A1]");
-        release("[A2]");
+        release("[A3]");
     }
 
 
     @Test
-    @DisplayName("구매를 맡긴 줄을 같은 자리에서 교체하면 새 지시에 구매를 적어도 기존 권한을 지운다")
-    void replacementRevokesPurchase() {
+    @DisplayName("구매가 걸린 단계는 같은 자리에서 다시 하지 않고 거절하며 줄과 기다리던 승인을 그대로 둔다. 멈춘 뒤 새 일로 맡긴 구매는 받는다")
+    void refusesRedoingPurchaseInPlace() {
         var origin = choiceOrigin();
-        var first = new WorkStep("original", "컵 구매", WORKER, "[R1] 를 한다", List.of(), List.of(), null, PurchaseScope.BUY);
-        Long workId = create(dad, origin, "initial", List.of(first, step("hold", held("[R2]"), List.of())), null).workId();
-        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "교체할 줄이 끝난다");
-        var previous = row(workId, 0);
-        assertThat(previous.purchaseScope()).isEqualTo(PurchaseScope.BUY);
-        var replaced = new WorkStep("replaced", "다른 컵 구매", WORKER, held("[R1b]"), List.of(), List.of(), previous.id(), PurchaseScope.BUY);
+        var buying = new WorkStep("buy", "[R1] 이름", WORKER, held("[R1]") + " 를 한다", List.of("find"), List.of(), null, PurchaseScope.BUY);
+        Long workId = create(dad, origin, "initial", List.of(step("find", "[R0]", List.of()), buying, step("other", held("[R2]"), List.of())), null)
+            .workId();
+        int find = seqOf(workId, "[R0]");
+        int buy = seqOf(workId, "[R1]");
+        int other = seqOf(workId, "[R2]");
+        eventually(() -> row(workId, buy).currentExecutionId() != null, "구매 줄이 돈다");
+        UUID pending = insertAction(row(workId, buy).currentExecutionId(), origin.conversationId(), "PENDING", null, null, null);
 
-        var result = create(dad, origin, "replace", List.of(replaced), workId);
+        assertRefused(origin, List.of(purchase("again", "[R3]", row(workId, buy).id())), workId, Refusal.PURCHASE_NOT_REPLACEABLE);
+        assertRefused(origin, List.of(redo("again", "[R3]", row(workId, buy).id(), List.of())), workId, Refusal.PURCHASE_NOT_REPLACEABLE);
+        assertRefused(origin, List.of(redo("again", "[R3]", row(workId, find).id(), List.of())), workId, Refusal.PURCHASE_NOT_REPLACEABLE);
 
-        assertThat(result.accepted()).as("%s", result).isTrue();
-        assertThat(row(workId, 0).id()).isEqualTo(previous.id());
-        assertThat(row(workId, 0).purchaseScope()).isNull();
-        release("[R1b]");
+        assertThat(row(workId, find).status()).isEqualTo(SubtaskStatus.SUCCEEDED);
+        assertThat(row(workId, buy)).extracting(DelegatedSubtask::status, DelegatedSubtask::purchaseScope)
+            .containsExactly(SubtaskStatus.RUNNING, PurchaseScope.BUY);
+        assertThat(action(pending)).as("거절한 고침은 승인을 닫지 않는다").containsEntry("STATUS", "PENDING");
+
+        assertThat(create(dad, origin, "other-redo", List.of(redo("other", "[R4]", row(workId, other).id(), List.of())), workId).accepted())
+            .as("구매가 걸리지 않은 단계는 같은 일에서 다시 한다").isTrue();
+        assertThat(row(workId, buy).purchaseScope()).isEqualTo(PurchaseScope.BUY);
+
+        assertThat(scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, row(workId, buy).id())).isEqualTo(SubtaskStopResult.STOPPED);
+        Long bought = create(dad, choiceOrigin(), "new-purchase", List.of(purchase("buy", "[R5]", null)), null).workId();
+        assertThat(bought).isNotEqualTo(workId);
+        assertThat(row(bought, 0).purchaseScope()).isEqualTo(PurchaseScope.BUY);
+        release("[R1]");
         release("[R2]");
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매가 도는 중이면 구매 거절보다 진행 중이라는 거절을 먼저 주고, 멈추기도 진행 중이라고 답한다")
+    void answersApprovedRunningBeforePurchase() {
+        var origin = choiceOrigin();
+        Long workId = create(dad, origin, "initial", List.of(purchase("buy", held("[P1]"), null)), null).workId();
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "구매 줄이 돈다");
+        insertAction(row(workId, 0).currentExecutionId(), origin.conversationId(), "EXECUTING", null, null, null);
+
+        assertRefused(origin, List.of(purchase("again", "[P2]", row(workId, 0).id())), workId, Refusal.APPROVED_RUNNING);
+
+        assertThat(scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, row(workId, 0).id())).isEqualTo(SubtaskStopResult.APPROVED_RUNNING);
+        assertThat(row(workId, 0)).extracting(DelegatedSubtask::status, DelegatedSubtask::purchaseScope)
+            .containsExactly(SubtaskStatus.RUNNING, PurchaseScope.BUY);
+        jdbc.update("UPDATE connector_action SET status = 'SUCCEEDED', executed_at = ?", Timestamp.from(Instant.now()));
+        release("[P1]");
+    }
+
+
+    private int seqOf(Long workId, String mark) {
+        return subtasks.findByWorkIdOrderBySeqAsc(workId).stream().filter(row -> store.name(row).startsWith(mark)).findFirst().orElseThrow().seq();
+    }
+
+
+    private static WorkStep purchase(String key, String mark, Long replaces) {
+        return new WorkStep(key, mark + " 이름", WORKER, mark + " 를 한다", List.of(), List.of(), replaces, PurchaseScope.BUY);
     }
 
 

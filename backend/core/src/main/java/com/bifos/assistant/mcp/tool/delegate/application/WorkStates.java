@@ -137,7 +137,7 @@ class WorkStates {
                 return Optional.of(NO_RESULT_NOTE);
             }
             // 담당이 보고 없이 글로만 멈추면 끝남으로 온다
-            return Optional.of(waited.delivered() ? WorkResultSource.STOPPED_NOTE.strip() : LATER_NOTE);
+            return Optional.of(waited.delivered() ? (WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE).strip() : LATER_NOTE);
         }
         if (lines.stream().anyMatch(line -> line.asking() != null)) {
             return Optional.of(ASKED_NOTE);
@@ -151,7 +151,7 @@ class WorkStates {
         if (failed.stream().allMatch(WorkLine::paymentClosed)) {
             return CLOSED_PAYMENT_NEXT;
         }
-        String next = WorkResultSource.STOPPED_NOTE + "그 밖에는 " + FAILED_NEXT;
+        String next = WorkResultSource.STOPPED_NOTE + WorkResultSource.NOT_PRESSED_NOTE + "그 밖에는 " + FAILED_NEXT;
         return failed.stream().anyMatch(WorkLine::paymentClosed) ? CLOSED_PAYMENT_NEXT + " 나머지 실패는 " + next : next;
     }
 }

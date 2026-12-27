@@ -8,7 +8,8 @@
       "title": "예약 작업 지우기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/task/application/TaskAgentRequests.java",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpTaskTools.java",
+        "backend/core/src/main/java/com/bifos/assistant/mcp/tool/task/",
+        "backend/core/src/main/resources/mcp/tools/task_delete.md",
         "instructions/reported-problem.md",
         "instructions/changes/reported-problem/",
         "instructions/service-concepts.md",
