@@ -1,0 +1,1 @@
+대화에 뜬 저장한 계좌 카드의 `GET /api/v1/chat/conversations/{conversationId}/account-cards` 와 `POST .../{cardId}/confirm`, `POST .../{cardId}/close`, 답을 기다리는 새 번호 전체를 주는 `POST .../{cardId}/number` 를 더한다. 번호를 주는 경로 밖의 응답에는 뒤 네 자리만 있다

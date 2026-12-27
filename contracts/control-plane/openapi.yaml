@@ -284,6 +284,14 @@ paths:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-up-confirms'
   /api/v1/chat/conversations/{conversationId}/follow-ups:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1follow-ups'
+  /api/v1/chat/conversations/{conversationId}/account-cards:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards'
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/confirm:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards~1{cardId}~1confirm'
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/close:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards~1{cardId}~1close'
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/number:
+    $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1account-cards~1{cardId}~1number'
   /api/v1/chat/conversations/{conversationId}/login/site-changes:
     $ref: './chat.yaml#/paths/~1api~1v1~1chat~1conversations~1{conversationId}~1login~1site-changes'
   /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}:
