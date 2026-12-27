@@ -24,16 +24,12 @@ const DEPARTMENT_CATEGORY_SOURCES: ReadonlySet<Posting["source"]> = new Set([
 export function dedupe(posts: Posting[]): Posting[] {
   const seen = new Set<string>();
   const officialRoleKeys = new Set(
-    posts
-      .filter(
-        (p) => p.source !== "wanted" && p.discoveryMode === "official-detail",
-      )
-      .map(roleKey),
+    posts.filter(isOfficialWithBody).map(roleKey),
   );
 
   return posts.filter((p) => {
-    // Official detail pages are authoritative when the same company and role were
-    // also discovered through Wanted. Keep Wanted-only roles intact.
+    // Official postings with a body are authoritative when the same company and
+    // role were also discovered through Wanted. Keep Wanted-only roles intact.
     if (p.source === "wanted" && officialRoleKeys.has(roleKey(p))) return false;
     const urlKey = `${p.source}|url|${p.url}`;
     const hashKey = p.identityHash ? `${p.source}|hash|${p.identityHash}` : "";
@@ -42,6 +38,16 @@ export function dedupe(posts: Posting[]): Posting[] {
     if (hashKey) seen.add(hashKey);
     return true;
   });
+}
+
+/** 토스는 공식 목록에서 본문까지 받는다. 다른 소스의 목록 공고는 본문이 없을 수 있어 상세만 근거로 쓴다. */
+function isOfficialWithBody(posting: Posting): boolean {
+  if (posting.source === "wanted") return false;
+  if (posting.discoveryMode === "official-detail") return true;
+  return (
+    posting.source === "toss-careers" &&
+    posting.discoveryMode === "official-listing"
+  );
 }
 
 function isExpired(posting: Posting, evaluatedAt: Date): boolean {
