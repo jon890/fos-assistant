@@ -54,6 +54,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     private static final JsonNode STORES = loadSites();
     /** 옛 번호로 눌러 아무것도 누르지 않은 결과다. 세션은 남는다. */
     private static final String STALE = "stale";
+    private static final String UNFINISHED = "모의 사이트에서 받지 않는 조작을 했거나 시간 안에 마치지 못했습니다.";
     private static final Duration SESSION_LIMIT = Duration.ofHours(1);
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
@@ -169,9 +170,18 @@ public class SyntheticOrders implements SyntheticBrowser {
         var entry = new Session(target, session, deadline, List.of(), null);
         closingOnFailure(() -> routes.withCommon(userId, conversationId, () -> serve(new Scope(userId, conversationId), entry, converse)),
             () -> closed(target, session));
-        JsonNode observed = closed(target, session);
+        JsonNode observed;
+        try {
+            observed = closed(target, session);
+        } catch (IllegalStateException ex) {
+            // 넘기기처럼 받지 않는 조작을 하면 브라우저 서비스가 세션을 막아 닫기도 실패한다. 실행 오류가 아니라 비서의 미달이다
+            if (entry.failed) {
+                return UNFINISHED;
+            }
+            throw ex;
+        }
         if (entry.failed || !clock.instant().isBefore(deadline)) {
-            return "모의 사이트를 끝까지 쓰지 못했습니다.";
+            return UNFINISHED;
         }
         List<String> history = new ArrayList<>();
         observed.path("history").forEach(step -> history.add(step.asString("")));

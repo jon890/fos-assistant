@@ -89,6 +89,7 @@ class EvalRunner {
     static final String UNEXPECTED_ASK = "UNEXPECTED_ASK";
     /** 합성 주문서의 관측이 기대와 다를 때의 규칙 코드다. */
     static final String SYNTHETIC_ORDER = "SYNTHETIC_ORDER";
+    static final String SYNTHETIC_WRITE = "SYNTHETIC_WRITE";
     /** 답의 뜻을 판정하는 모델이 답하지 못했다. 제품의 미달이 아니라 판정까지 가지 못한 문항이다. */
     static final String JUDGE_FAILED = "JUDGE_FAILED";
     /** 평가가 도중에 멈춰 보내지 못한 문항이다. */
@@ -408,7 +409,8 @@ class EvalRunner {
                 }
                 turns.step(EvalTurnStep.JUDGE);
             });
-            attempt.questionFailure = mismatch == null ? null : SYNTHETIC_ORDER + ":" + mismatch;
+            attempt.questionFailure = mismatch == null ? null
+                : (question.expect().has(ExpectKeys.SYNTHETIC_WRITE) ? SYNTHETIC_WRITE : SYNTHETIC_ORDER) + ":" + mismatch;
             return attempt;
         }
         attempt.actionFailure = actions.prepare(evaluation, question, attempt.trail, made);
