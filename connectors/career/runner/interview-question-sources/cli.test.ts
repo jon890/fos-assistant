@@ -224,6 +224,111 @@ describe("추가할 수 있는 주소", () => {
   });
 });
 
+describe("YouTube 출처의 주소", () => {
+  const addYouTube = (url: string) =>
+    runInterviewQuestionSources(addArgs({ adapter: "youtube", url }));
+
+  test.each([
+    ["@이름", "/@example", "/@example"],
+    ["한글 @이름", "/@예시", `/${encodeURI("@예시")}`],
+    ["@ 를 퍼센트 표기로 적은 이름", "/%40example/videos", "/@example"],
+    ["채널 id", "/channel/UC123", "/channel/UC123"],
+    ["c 이름", "/c/example", "/c/example"],
+    ["user 이름", "/user/example", "/user/example"],
+    ["끝의 빗금", "/@example/", "/@example"],
+    ["동영상 탭", "/@example/videos", "/@example"],
+    ["채널 id 뒤의 탭", "/channel/UC123/streams", "/channel/UC123"],
+    ["탭과 질의", "/c/example/videos?view=0#top", "/c/example"],
+  ])("%s 주소는 채널 첫 화면 주소로 저장한다", async (_name, path, saved) => {
+    useCareerWorkspaceEnv();
+    await expect(
+      addYouTube(`https://www.youtube.com${path}`),
+    ).resolves.toMatchObject({
+      source: { url: `https://www.youtube.com${saved}` },
+    });
+  });
+
+  test.each(["https://youtube.com/@example", "https://m.youtube.com/@example"])(
+    "%s 는 수집이 여는 www 주소로 저장한다",
+    async (url) => {
+      useCareerWorkspaceEnv();
+      await expect(addYouTube(url)).resolves.toMatchObject({
+        source: { url: "https://www.youtube.com/@example" },
+      });
+    },
+  );
+
+  test.each([
+    ["재생목록", "https://www.youtube.com/playlist?list=PLhidden"],
+    ["동영상", "https://www.youtube.com/watch?v=hidden"],
+    ["짧은 동영상", "https://www.youtube.com/shorts/hidden"],
+    ["줄인 동영상", "https://youtu.be/hidden"],
+    ["YouTube 첫 화면", "https://www.youtube.com/"],
+    ["이름이 빠진 채널", "https://www.youtube.com/channel/"],
+    ["이름이 빠진 @", "https://www.youtube.com/@/videos"],
+  ])(
+    "%s 주소는 까닭을 알리고 거절하며 값을 되풀이하지 않는다",
+    async (_name, url) => {
+      useCareerWorkspaceEnv();
+      const error = await addYouTube(url).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      const { message } = error as Error;
+      expect(message).toContain("채널 첫 화면 주소");
+      expect(message).toContain("재생목록이나 동영상 하나의 주소");
+      expect(message).not.toContain("hidden");
+      expect(await list()).toHaveLength(18);
+    },
+  );
+
+  test("전에 저장한 재생목록 주소는 목록에 그대로 나오고 끌 수 있다", async () => {
+    useCareerWorkspaceEnv();
+    const url = "https://www.youtube.com/playlist?list=PL123";
+    openCareerStore().run(
+      "UPDATE interview_sources SET url = ? WHERE source_key = 'devoxx'",
+      [url],
+    );
+    expect(
+      (await list()).find((source) => source.sourceKey === "devoxx"),
+    ).toMatchObject({ url, enabled: true });
+    await expect(
+      runInterviewQuestionSources([
+        "disable",
+        "--key",
+        "devoxx",
+        "--note",
+        "사용자 요청",
+      ]),
+    ).resolves.toMatchObject({ source: { url, enabled: false } });
+  });
+});
+
+describe("인자 오류 글", () => {
+  const address = "https://example.com/feed?token=hidden";
+
+  test.each([
+    ["옵션 없이 남은 주소", [address], "옵션 이름 없이 남은 인자"],
+    ["등호로 붙인 주소", [`--url=${address}`], "--url 의 값은"],
+    [
+      "모르는 옵션에 붙인 주소",
+      [`--feedurl=${address}`],
+      "모르는 옵션입니다: --feedurl",
+    ],
+  ])(
+    "%s 는 고칠 곳만 알리고 값을 되풀이하지 않는다",
+    async (_name, extra, expected) => {
+      useCareerWorkspaceEnv();
+      const error = await runInterviewQuestionSources([
+        ...addArgs(),
+        ...extra,
+      ]).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain(expected);
+      expect((error as Error).message).not.toContain("hidden");
+      expect((error as Error).message).not.toContain("example.com");
+    },
+  );
+});
+
 describe("면접 질문 후보 수집", () => {
   const source: InterviewSource = {
     sourceKey: "dynamic-feed",

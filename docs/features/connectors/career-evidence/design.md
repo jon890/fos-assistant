@@ -94,7 +94,7 @@ Control Plane 데이터베이스와 「내 파일」 에는 근거를 두지 않
 
 - `chat_attachment` 의 칸은 그대로 쓴다. `content_type` 값의 종류만 늘어 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_attachment」 설명을 고친다.
 - 순번은 사진과 문서를 따로 센다. 「N번째 사진」 의 번호가 문서 때문에 바뀌지 않게 하려는 것이다.
-- 실행 공간 없는 에이전트의 안내(REQ8): 화면은 대화 에이전트의 켜진 도구에 `SHELL_OR_FILE_TOOLSETS`(`terminal`, `file`, `code_execution`) 가운데 하나라도 있는지로 정한다. 실행 공간 밖 셸은 켤 수 없으므로([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) 켜져 있으면 실행 공간이 있다. 없으면 문서를 고르기 전에 읽을 수 없다는 안내를 보이고 고르기를 막는다. 사진은 지금 그대로다.
+- 실행 공간 없는 에이전트의 안내(REQ8): 서버가 대화 에이전트의 켜진 도구에 셸이나 파일 도구가 하나라도 있는지를 판정하고(`AgentToolPolicy.hasShellOrFileToolset`) 화면은 그 값(`shellOrFileEnabled`)으로 정한다. 실행 공간 밖 셸은 켤 수 없으므로([ADR-086](../../../adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md)) 켜져 있으면 실행 공간이 있다. 없으면 문서를 고르기 전에 읽을 수 없다는 안내를 보이고 고르기를 막는다. 사진은 지금 그대로다.
 
 ### 플러그인 설치본 마운트
 

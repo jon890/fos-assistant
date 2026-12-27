@@ -71,6 +71,32 @@ describe("parseArgs", () => {
     ).not.toThrow();
   });
 
+  test.each([
+    ["모르는 옵션", ["--nope=hidden"], "모르는 옵션입니다: --nope"],
+    [
+      "값을 받는 옵션에 등호로 붙인 값",
+      ["--artifact=hidden"],
+      "--artifact 의 값은 = 로 붙이지 않고 띄어 적습니다.",
+    ],
+    [
+      "값을 받지 않는 옵션에 붙인 값",
+      ["--strict=hidden"],
+      "--strict 에는 값을 붙이지 않습니다.",
+    ],
+    [
+      "형식이 틀린 값",
+      ["--accent", "hidden"],
+      "--accent 값이 규격에 맞지 않습니다. 형식: ^#[0-9a-fA-F]{6}$",
+    ],
+  ])(
+    "%s 의 오류 글은 고칠 옵션을 알리고 받은 값은 싣지 않는다",
+    (_name, args, message) => {
+      expect(() => parseArgs(["a.json", ...args], spec)).toThrow(
+        new UsageError(message),
+      );
+    },
+  );
+
   test("--help 는 옵션으로 남긴다", () => {
     expect(parseArgs(["--help"], spec).options["--help"]).toBe(true);
   });

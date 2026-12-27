@@ -342,7 +342,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 - 대화의 "보관" 단추와 자동 보관은 HTML, CSS, 사진(PNG, JPEG, GIF, WebP)을 보관한다. HTML 과 CSS 가 상대 주소로 부르는 파일은 한 묶음으로 넣고, 부르지 않는 파일은 넣지 않는다
 - 보관함이 받는 형식은 그보다 넓다. 표(CSV, TSV, XLSX)와 문서(PDF, MD, TXT, DOCX, PPTX)도 받는다. 이 형식은 바이트로 받은 파일 하나를 넣는 길(`ArtifactVaultService.keep`)로만 들어온다. MD, TXT, CSV, TSV 는 `text/plain` 으로 화면에서 열 수 있게 내주고, XLSX, DOCX, PPTX, PDF 는 내려받기로만 준다. 형식 표는 `VaultFileType` 이 갖고, 이진 형식은 파일 머리 바이트가 형식과 맞아야 받는다
 - 에이전트는 MCP 도구 `file_space_put` 으로 작업 폴더(`/workspace/` 로 시작하는 경로)나 그 대화의 결과물 폴더의 파일을 요청자의 보관함에 넣는다. 작업 폴더는 origin 실행의 에이전트가 쓰는 실행 공간이고, 넣은 파일의 주인은 대화 요청자다. 대화 폴더의 HTML, CSS, 사진은 "보관" 단추와 같이 묶음으로, 그 밖의 형식과 작업 폴더의 파일은 파일 하나로 넣는다. 도구의 인자와 실패 결과는 [`mcp.md`](../../platform/mcp/flow.md) 의 "파일 공간에 넣는 도구" 가 갖는다
-- 결과물 폴더는 실행 공간에 붙어 있지 않다. 그래서 셸, 파일 도구가 실행 공간에서 도는 에이전트에게는 실행 입력이 넣을 파일을 `/workspace/` 아래에 만들고 그 경로로 넣으라고 하고, 결과물 폴더의 HTML 은 `artifact_write` 로만 쓰라고 한다. 실행 공간인지는 turn 마다 Hermes 에서 켜진 도구를 읽어 정하고(`AgentToolService.runsInSandbox`), 읽지 못하면 실행 공간이 없는 쪽 규칙을 준다. 결과물 폴더 경로나 상대 경로로 불러 찾지 못하면 실패 글이 `/workspace/` 경로로 다시 부르라고 안내한다
+- 결과물 폴더는 실행 공간에 붙어 있지 않다. 그래서 셸, 파일 도구가 실행 공간에서 도는 에이전트에게는 실행 입력이 넣을 파일을 `/workspace/` 아래에 만들고 그 경로로 넣으라고 하고, 결과물 폴더의 HTML 은 `artifact_write` 로만 쓰라고 한다. 실행 공간인지는 turn 마다 Hermes 에서 켜진 도구를 읽어 정하고(`AgentToolService.fileTools`), 읽지 못하면 실행 공간이 없는 쪽 규칙을 준다. 결과물 폴더 경로나 상대 경로로 불러 찾지 못하면 실패 글이 `/workspace/` 경로로 다시 부르라고 안내한다
 - 넣은 파일은 turn 이 끝날 때 그 답에 묶여 답 아래에 파일 줄(제목, 종류, 크기, "내려받기", "내 파일에서 보기")로 보인다. 메시지 응답에는 `kind` 가 `FILE` 인 항목으로 나간다. 같은 답에 같은 경로의 HTML 줄이 있으면 파일 줄을 겹쳐 보이지 않는다. 다시 넣어 이미 있다고 나오면 줄이 그 답으로 옮겨진다. 내 파일에서 지우면 줄은 "내 파일에서 지운 파일이에요" 로 남는다
 - 보관본은 제목과 한 줄 설명을 가질 수 있다. 넣기 도구가 준 값이나, `artifact_write` 가 HTML 에 받은 값을 쓴다. 목록은 제목이 있으면 파일 이름 대신 제목을, 그 아래 설명을 보인다. 주인의 데이터 key 로 암호화해 두고 목록 응답에 풀어 준다. 같은 대화에서 제목이 겹치면 뒤에 번호를 붙인다. 같은 파일을 고쳐 다시 보관하면 번호가 늘지 않는다
 - HTML 이미지와 CSS 이미지가 부르는 외부 주소는 보관할 때 서버가 받아 묶음 안의 파일로 바꾼다. 리다이렉트마다 공개 주소인지 확인하고, PNG, JPEG, GIF, WebP만 받는다. 외부 이미지는 묶음당 최대 16개를 15초 안에 받는다. 보관본을 열 때는 묶음 안 파일을 읽는다.
@@ -369,7 +369,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 4. 목록(`kind`, `q`, `conversation`, `agent`, `before`, `limit`), 항목 하나(`/{id}`), 보관본 안 파일(`/{id}/files/경로`), zip(`/{id}/archive`), 지우기는 파일마다 뿌리 행의 보관 주인인지 확인한다. 남의 번호는 없는 번호와 같은 404 다.
 5. 본문은 풀어서 스크립트 없는 머리글, `nosniff`, `no-store` 로 준다.
 
-보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 묶음은 뿌리 행과 그 뿌리를 `vault_bundle_id` 로 가리키는 행들이다.
 `McpFileSpacePutToolTest` 가 넣기 도구의 경로 판정, 그룹 공개 에이전트의 주인, 형식, 크기, 용량의 실패 결과, 되풀이, 먼저 살펴보기 규칙을 확인한다. `FileSpaceTurnTest` 가 답에 묶기와 `FILE` 항목, `artifact_write` 제목의 이동, 실행 입력의 단락을 본다. `SandboxFileSpaceTurnTest` 가 turn 이 실행 공간 여부에 따라 단락을 고르는 것을 본다. `WorkspaceSandboxFilesTest` 가 작업 폴더 읽기의 링크 규칙을 본다.
 `ArtifactVaultListTest` 가 목록의 쪽 나누기, 종류, 낱말, 대화 필터, 지운 대화, 용량 칸, 항목 하나 읽기, 글 형식의 화면 열기와 제목으로 만든 내려받기 이름을 확인한다. 화면은 `my-files.spec.ts`(브라우저)와 `my-files.test.ts`(날짜 구분), `my-files-screen.test.ts`(줄과 안내, 고르기, 큰 보기가 보이는 것) 가 본다.
@@ -397,7 +397,7 @@ turn 이 끝날 때 그 답에 묶인 결과물을 요청자의 보관함("내 �
 3. 끝나면 `DONE`, `SKIPPED`, `FAILED`(까닭) 가운데 하나로 적거나 다시 `PENDING` 으로 둔다.
 4. 재시작하면 `RUNNING` 을 `PENDING` 으로 되돌리고 `PENDING` 을 주기마다 훑는다.
 
-작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 `ArtifactAutoVaultTest` 가 옛 스위치를 끈 사용자도 보관하는 것, 같은 완료가 두 번 와도 한 건, 재시작 뒤 이어서 끝내기, 지운 보관본을 다시 만들지 않기, 그룹 공개 에이전트에서 요청자에게만 보관, 실패 뒤 답과 원본 유지와 다시 보관을 확인한다. 복구로 끝난 turn 은 `RecoveredRunRecorderTest` 가 본다.
 
 이 기능이 아직 하지 않는 것은 아래와 같다.

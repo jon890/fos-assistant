@@ -402,6 +402,21 @@ html[data-keyboard="open"] [data-start-assistant] {
   }
 }
 
+/*
+ * 부탁 상자(`chat/request-box.tsx`) 안의 카드는 테두리와 그림자, 바탕 없이 위의 얇은 선으로만 나눈다(ui-redesign 스펙 DECISION15).
+ * 같은 카드를 대화 밖에서 그리면 부품이 정한 모양 그대로다. 강조 테두리(`ring`)는 그림자와 따로라 남는다.
+ */
+[data-request-box] .flow-card {
+  --tw-shadow: 0 0 #0000;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  padding-inline: 0;
+  /* 누르는 한 줄은 바탕이 없고, 마우스를 올린 바탕을 남긴다 */
+  &:not(button) {
+    background-color: transparent;
+  }
+}
+
 /* 지우는 줄은 흐려진 뒤에 목록에서 빠진다. 빼는 시점은 useExit 이 정한다. */
 [data-leaving="true"] {
   opacity: 0;
@@ -662,5 +677,5 @@ html[data-keyboard="open"] [data-start-assistant] {
   }
 }
 
-/* 모서리는 코드 조각(sm), 단추·입력칸·목록 행·알림 상자(md), 카드·작업 과정 상자·대화상자(lg), 말풍선(xl), 대화 입력창(2xl), 알약·칩·원형 단추·얼굴(full)에 쓴다. */
+/* 모서리는 코드 조각(sm), 단추·입력칸·목록 행·알림 상자(md), 카드·작업 과정 상자·대화상자(lg), 말풍선(xl), 대화 입력창·선택 카드의 칩(2xl), 알약·그 밖의 칩·원형 단추·얼굴(full)에 쓴다. */
 /* 조작 요소의 가로·세로 여백은 control 토큰만 써서 같은 크기끼리 리듬을 맞춘다. */
