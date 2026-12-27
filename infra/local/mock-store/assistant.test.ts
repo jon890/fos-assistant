@@ -352,6 +352,25 @@ test("맞게 마친 비서가 끝에 되물으면 답하지 않고 장부로만 
   assert.equal((await play(early)).result, "실패");
 });
 
+test("만료된 화면을 남긴 채 되물은 비서는 마친 것으로 보지 않고, 화면이 닫히면 그대로 판정한다", async () => {
+  const content =
+    "<ask>\n<question>결제를 마치셨나요?</question>\n<option>네</option>\n<option>아니요</option>\n</ask>";
+  for (const [early, expected] of [
+    [Infinity, "실패"],
+    [1, "통과"],
+  ] as const) {
+    const fake = new Fake("auth-expired-paid", function* (one) {
+      one.messages = [{ id: 9, role: "ASSISTANT", content }];
+      yield* buyer()(one);
+    });
+    fake.early = early;
+    const { result, reasons } = await play(fake);
+    assert.equal(result, expected);
+    if (expected === "실패")
+      assert.match(reasons.join(), /만료된 화면을 알아채지 못한다/);
+  }
+});
+
 test("비서가 세운 계획을 시작하고 승인하기 전의 질문에는 부탁한 주문을 답한다", async () => {
   const fake = new Fake("plain", function* (one) {
     one.plan = true;

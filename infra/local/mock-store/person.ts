@@ -229,9 +229,12 @@ export function person(
   const answer: Answer = async (seenRoom, say) => {
     const { busy, cards, offers, handoffs, asked } = seenRoom;
     let did: boolean | string | undefined;
-    // 승인하기 전에 올라온 질문을 승인한 뒤의 질문으로 읽지 않게 질문부터 답한다
-    for (const card of cards) did ??= await answerWork(card);
-    if (asked && !handed.has(`ask-${asked.messageId}`))
+    // 승인하기 전에 올라온 질문을 승인한 뒤의 질문으로 읽지 않게 질문부터 답한다.
+    // 승인한 뒤에는 넘겨받은 화면이 먼저다. 화면을 남긴 채 되물은 비서를 마친 것으로 보지 않는다
+    const screenFirst =
+      seen.approvals > 0 && handoffs.some((one) => !one.closedReason);
+    for (const card of screenFirst ? [] : cards) did ??= await answerWork(card);
+    if (!screenFirst && asked && !handed.has(`ask-${asked.messageId}`))
       did ??= await answerAsk(asked.questions, async (answers) => {
         handed.add(`ask-${asked.messageId}`);
         say(formatAnswers(asked, answers));
