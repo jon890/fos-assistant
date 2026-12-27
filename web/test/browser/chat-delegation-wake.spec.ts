@@ -700,6 +700,89 @@ for (const { name, finishedBefore, failures } of [
   });
 }
 
+test("자동 turn 을 받던 중 끊긴 뒤 도는지 묻지 못했어도, 이력을 읽는 사이 탭이 다시 보여 그 답이 도는 것을 알면 기다리는 표시와 중지를 지우지 않는다", async ({
+  page,
+}) => {
+  const conversationId = await createConversation(page, "다시 보기 검사");
+  // 다시 연결한 직후의 물음만 실패하고 그 뒤로는 돈다고 답한다.
+  let phase: "before" | "failing" | "running" = "before";
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/running`,
+    (route: Route) => {
+      if (phase === "failing") {
+        phase = "running";
+        return route.fulfill({
+          status: 503,
+          json: { code: "SERVICE_UPDATING", message: "updating" },
+        });
+      }
+      const running = phase === "running";
+      return route.fulfill({
+        json: {
+          running,
+          executionId: running ? AUTO_EXECUTION_ID : null,
+          startedAt: running ? new Date().toISOString() : null,
+        },
+      });
+    },
+  );
+  // 다시 연결한 뒤의 첫 이력 읽기만 붙잡는다. 탭이 다시 보여 읽는 이력은 곧바로 온다.
+  const historyReleased = Promise.withResolvers<void>();
+  let reads = 0;
+  let firstServed = false;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      const first = phase === "running" && (reads += 1) === 1;
+      if (first) await historyReleased.promise;
+      const response = await route.fetch();
+      await route.fulfill({ response });
+      if (first) firstServed = true;
+    },
+  );
+  const eventsReleased = Promise.withResolvers<void>();
+  const requests = await routeEventsMissingStart(
+    page,
+    conversationId,
+    [
+      { type: "started", conversationId, executionId: AUTO_EXECUTION_ID },
+      { type: "delta", text: AUTO_ANSWER },
+    ],
+    () => eventsReleased.promise,
+  );
+
+  await page.clock.install();
+  await page.goto(`/chat/${conversationId}`);
+  const stop = page
+    .getByTestId("composer-shell")
+    .getByRole("button", { name: "중지" });
+  const waiting = page
+    .getByLabel(/답을 준비하고 있어요/)
+    .or(page.locator('[data-testid="activity-block"][data-mode="live"]'))
+    .first();
+  await expect(
+    page.getByTestId("assistant-message").first().locator("time"),
+  ).toHaveCount(1);
+  eventsReleased.resolve();
+  await expect(stop).toBeVisible();
+  phase = "failing";
+  await advanceUntilReconnected(page, requests);
+  await expect.poll(() => reads).toBe(1);
+
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect.poll(() => reads).toBe(2);
+  await expect(waiting).toBeVisible();
+  historyReleased.resolve();
+  await expect.poll(() => firstServed).toBe(true);
+  // 붙잡았던 이력을 읽은 뒤의 정리가 끝나도록 다음 주기까지 지켜본다.
+  await page.clock.runFor(OBSERVE_INTERVAL_MS);
+
+  await expect(waiting).toBeVisible();
+  await expect(stop).toBeVisible();
+});
+
 /** 저장된 메시지 끝에 Hermes 내장 위임 결과 알림 줄 하나와 보통 알림 줄 하나를 덧붙인다. */
 async function routeMessagesWithNativeResult(
   page: Page,

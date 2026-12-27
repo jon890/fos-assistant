@@ -234,7 +234,12 @@ export function useConversationEvents({
     settleFinishedActivity(finished);
     // 끝 사건을 받았을 때처럼 이력을 다 읽은 뒤에 비운다. 먼저 비우면 그사이 이 답 아래의 카드가 놓일 답을 찾지 못해 대화 맨 아래로 갔다가 돌아온다
     await Promise.all([refresh(), readFinishedTurn(id, version)]);
-    if (selectionVersion.current !== version) return;
+    // 읽는 사이 같은 답이 아직 도는 것을 알아 보기 시작했으면 그 작업 과정과 「중지」 를 지우지 않는다
+    if (
+      selectionVersion.current !== version ||
+      observedTurnFilter.current !== null
+    )
+      return;
     if (currentExecutionId.current === finished) {
       setActivity(null);
       currentExecutionId.current = null;
