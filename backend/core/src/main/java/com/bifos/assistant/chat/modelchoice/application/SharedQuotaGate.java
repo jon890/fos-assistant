@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.modelchoice.application;
 
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
+import com.bifos.assistant.chat.modelchoice.application.dto.AcceptedQuota;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryUse;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
@@ -18,6 +19,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import com.bifos.assistant.usage.quota.application.dto.DailyQuota;
 import com.bifos.assistant.usage.quota.domain.type.DailyQuotaStatus;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -53,14 +55,18 @@ public class SharedQuotaGate {
      * @param resolved 지금 규칙으로 정한 범주와 단계
      */
     public SharedQuotaDecision decide(CurrentUser user, Agent agent, StartKind kind, ResolvedModelTier resolved) {
-        if (resolved.category() != null || kind.whenExhausted() == WhenExhausted.IGNORE || !exhausted(user)) {
+        if (resolved.category() != null || kind.whenExhausted() == WhenExhausted.IGNORE) {
+            return SharedQuotaDecision.kept(resolved);
+        }
+        Optional<Instant> resetsAt = exhaustedUntil(user);
+        if (resetsAt.isEmpty()) {
             return SharedQuotaDecision.kept(resolved);
         }
         if (kind.whenExhausted() == WhenExhausted.STOP) {
             return SharedQuotaDecision.exhausted();
         }
         return ownSubscription(user, agent, kind, resolved)
-            .map(SharedQuotaDecision::switched)
+            .map(model -> SharedQuotaDecision.switched(model, resetsAt.get()))
             .orElseGet(SharedQuotaDecision::exhausted);
     }
 
@@ -108,7 +114,7 @@ public class SharedQuotaGate {
         }
         ResolvedModelTier resolved = resolve.get();
         if (before != null) {
-            if (before.model().category() != null && resolved.category() == null && exhausted(user)) {
+            if (before.model().category() != null && resolved.category() == null && exhaustedUntil(user).isPresent()) {
                 throw exhaustedError();
             }
             return SharedQuotaDecision.kept(resolved);
@@ -121,32 +127,41 @@ public class SharedQuotaGate {
     }
 
 
-    /** 자기 구독으로 넘긴 일을 시작했거나 받았다. 하루 한 번만 알리는 일은 {@link SharedQuotaSwitched} 를 받는 쪽이 한다. */
-    void switched(CurrentUser user) {
-        events.publishEvent(new SharedQuotaSwitched(user.id()));
+    /** 그 판정으로 실행을 시작했다. 자기 구독으로 넘긴 것이면 {@link SharedQuotaSwitched} 를 낸다. */
+    void started(CurrentUser user, SharedQuotaDecision decision) {
+        if (decision.switched()) {
+            events.publishEvent(new SharedQuotaSwitched(user.id(), decision.resetsAt()));
+        }
+    }
+
+
+    /** {@link #accept} 로 계정을 정한 일을 저장까지 마쳤다. 자기 구독으로 넘긴 것이면 {@link SharedQuotaSwitched} 를 낸다. 거절된 일은 알리지 않게 저장한 뒤에 부른다. */
+    public void accepted(CurrentUser user, AcceptedQuota accepted) {
+        if (accepted.switchedUntil() != null) {
+            events.publishEvent(new SharedQuotaSwitched(user.id(), accepted.switchedUntil()));
+        }
     }
 
 
     /**
      * 사람이 시킨 일을 받을 때 그 일이 끝까지 쓸 계정을 판정한다. 스킬 맡기기와 계획 시작이 부른다. 받은 일은 줄을 서는 동안 다시 판정하지 않으므로, 공용으로 돌 일이면 지금 한도를 본다. 다 썼으면
-     * 모든 에이전트가 쓸 수 있는 자기 구독으로만 넘기고 {@link SharedQuotaSwitched} 를 낸다.
+     * 모든 에이전트가 쓸 수 있는 자기 구독으로만 넘긴다. 일을 저장한 뒤 {@link #accepted} 를 부른다.
      *
      * @param agents 그 일의 실행을 맡을 에이전트
      * @param account 지금 규칙으로 정한 계정
      * @throws ApiException 다 썼고 넘길 구독이 없으면 {@code SHARED_QUOTA_EXHAUSTED}
      */
-    public AcceptedAccount accept(CurrentUser user, List<Agent> agents, AcceptedAccount account) {
-        if (account.category() != null || !exhausted(user)) {
-            return account;
+    public AcceptedQuota accept(CurrentUser user, List<Agent> agents, AcceptedAccount account) {
+        Optional<Instant> resetsAt = account.category() != null ? Optional.empty() : exhaustedUntil(user);
+        if (resetsAt.isEmpty()) {
+            return AcceptedQuota.kept(account);
         }
         ModelSetting setting = settings.read(user.groupId());
-        AcceptedAccount switched = ownCategories(user)
+        return ownCategories(user)
             .filter(it -> agents.stream().allMatch(agent -> usable(user, agent, setting, StartKind.NEW_REQUEST, it.id())))
             .findFirst()
-            .map(it -> new AcceptedAccount(it.id()))
+            .map(it -> new AcceptedQuota(new AcceptedAccount(it.id()), resetsAt.get()))
             .orElseThrow(SharedQuotaGate::exhaustedError);
-        switched(user);
-        return switched;
     }
 
 
@@ -161,12 +176,13 @@ public class SharedQuotaGate {
     }
 
 
-    private boolean exhausted(CurrentUser user) {
+    /** 오늘 한도를 다 썼으면 다시 채워지는 때다. 남았으면 비어 있다. */
+    private Optional<Instant> exhaustedUntil(CurrentUser user) {
         DailyQuota today = quotas.today(List.of(user.id())).get(user.id());
         if (today == null) {
             throw new IllegalStateException("cannot read the daily quota of the user");
         }
-        return today.status() == DailyQuotaStatus.EXHAUSTED;
+        return today.status() == DailyQuotaStatus.EXHAUSTED ? Optional.of(today.resetsAt()) : Optional.empty();
     }
 
 

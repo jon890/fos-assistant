@@ -47,6 +47,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /** 시작 종류 표의 줄마다 오늘 한도를 다 쓴 상태의 판정 결과를 고정한다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류"). */
 class SharedQuotaGateTest {
 
+    private static final Instant RESETS_AT = Instant.parse("2026-12-26T15:00:00Z");
     private static final CurrentUser USER = new CurrentUser(1L, "member@example.com", "구성원", 10L, UserRole.MEMBER);
     private static final ResolvedModelTier SHARED = new ResolvedModelTier(ModelChoice.of("shared", "shared-deep", null), ModelTier.HIGH);
     private static final ResolvedModelTier FIRST = new ResolvedModelTier(ModelChoice.of("first-provider", "first-high", null), ModelTier.HIGH, "first");
@@ -186,15 +187,20 @@ class SharedQuotaGateTest {
         AcceptedAccount shared = new AcceptedAccount(null);
         AcceptedAccount first = new AcceptedAccount("first");
 
-        assertThat(gate.accept(USER, List.of(agent), first)).as("자기 구독만 쓰는 일은 한도와 상관없다").isEqualTo(first);
-        verify(events, never()).publishEvent(any(SharedQuotaSwitched.class));
-        assertThat(gate.accept(USER, List.of(agent), shared)).isEqualTo(first);
-        verify(events).publishEvent(new SharedQuotaSwitched(USER.id()));
+        assertThat(gate.accept(USER, List.of(agent), first).account()).as("자기 구독만 쓰는 일은 한도와 상관없다").isEqualTo(first);
+        assertThat(gate.accept(USER, List.of(agent), shared).account()).isEqualTo(first);
 
         when(availability.judge(any(), eq(open), any(), any())).thenReturn(CategoryUse.NOT_OFFERED);
         assertExhausted(() -> gate.accept(USER, List.of(agent, open), shared));
         used(99);
-        assertThat(gate.accept(USER, List.of(agent, open), shared)).isEqualTo(shared);
+        assertThat(gate.accept(USER, List.of(agent, open), shared).account()).isEqualTo(shared);
+
+        verify(events, never()).publishEvent(any(SharedQuotaSwitched.class));
+        used(100);
+        gate.accepted(USER, gate.accept(USER, List.of(agent), first));
+        verify(events, never()).publishEvent(any(SharedQuotaSwitched.class));
+        gate.accepted(USER, gate.accept(USER, List.of(agent), shared));
+        verify(events).publishEvent(new SharedQuotaSwitched(USER.id(), RESETS_AT));
     }
 
 
@@ -210,7 +216,7 @@ class SharedQuotaGateTest {
 
 
     private void used(long micros) {
-        when(quotas.today(List.of(1L))).thenReturn(Map.of(1L, new DailyQuota(micros, 100, false, 0, Instant.parse("2026-12-26T15:00:00Z"))));
+        when(quotas.today(List.of(1L))).thenReturn(Map.of(1L, new DailyQuota(micros, 100, false, 0, RESETS_AT)));
     }
 
 

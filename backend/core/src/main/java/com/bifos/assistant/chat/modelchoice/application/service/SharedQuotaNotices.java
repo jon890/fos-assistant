@@ -6,11 +6,9 @@ import com.bifos.assistant.notification.domain.NoticeBody;
 import com.bifos.assistant.notification.domain.NotificationTarget;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +37,6 @@ public class SharedQuotaNotices {
 
     private final NotificationService notifications;
     private final AppUserRepository users;
-    private final ServiceTimeProperties serviceTime;
     private final Clock clock;
     private final PlatformTransactionManager transactionManager;
 
@@ -48,21 +45,23 @@ public class SharedQuotaNotices {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void onSwitched(SharedQuotaSwitched event) {
         try {
-            new TransactionTemplate(transactionManager).executeWithoutResult(status -> announce(event.userId()));
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> announce(event));
         } catch (RuntimeException ex) {
             log.warn("자기 구독으로 이어 간다는 알림을 남기지 못했다 userId={}", event.userId(), ex);
         }
     }
 
 
-    /** 사용자 줄을 먼저 잠근다. 함께 넘어간 실행이 앞 알림을 보지 못하고 하나 더 만들지 않게 한다. */
-    private void announce(Long userId) {
-        if (users.findByIdForUpdate(userId).isEmpty()) {
+    /**
+     * 사용자 줄을 먼저 잠근다. 함께 넘어간 실행이 앞 알림을 보지 못하고 하나 더 만들지 않게 한다. 하루는 판정할 때 본 한도로 나눈다. 판정한 뒤 0시를 넘겼으면 한도가 이미 채워져 알리지 않는다.
+     */
+    private void announce(SharedQuotaSwitched event) {
+        Long userId = event.userId();
+        if (!clock.instant().isBefore(event.resetsAt()) || users.findByIdForUpdate(userId).isEmpty()) {
             return;
         }
-        LocalDate today = LocalDate.ofInstant(clock.instant(), serviceTime.zone());
         notifications.notifyOnce(userId, NotificationKind.SHARED_QUOTA_SWITCHED, TITLE, BODY,
             new NotificationTarget(NotificationTargetType.AI_SUBSCRIPTION, null),
-            UUID.nameUUIDFromBytes(("shared-quota-switched:" + today).getBytes(StandardCharsets.UTF_8)));
+            UUID.nameUUIDFromBytes(("shared-quota-switched:" + event.resetsAt()).getBytes(StandardCharsets.UTF_8)));
     }
 }

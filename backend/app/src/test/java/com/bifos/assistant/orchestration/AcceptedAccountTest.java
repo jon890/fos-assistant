@@ -265,6 +265,28 @@ class AcceptedAccountTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("바뀐 계획이라 시작을 거절하면 자기 구독으로 넘어간다고 알리지 않고, 실제로 시작한 때에 하나만 알린다")
+    void announcesSwitchOnlyWhenPlanStarts() {
+        originOn(false);
+        quotas.changeLimit(dad.id(), 0L);
+        Long work = plan(planStep("a", "[알릴 계획]", WORKER));
+
+        assertThatThrownBy(() -> starts.request(dad, conversationId, work, Instant.EPOCH, Map.of())).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PLAN_CHANGED));
+        assertThat(switchedNotices()).isZero();
+
+        start(work);
+        assertThat(switchedNotices()).isOne();
+        eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "구독으로 끝난다");
+    }
+
+
+    private long switchedNotices() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ? AND kind = 'SHARED_QUOTA_SWITCHED'", Long.class, dad.id());
+    }
+
+
+    @Test
     @DisplayName("공용으로 시작한 계획은 도는 동안 하루 한도를 다 써도 남은 단계까지 공용으로 돈다")
     void startedPlanFinishesOnSharedAfterQuotaRunsOut() {
         originOn(false);
