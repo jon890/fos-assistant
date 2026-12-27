@@ -329,6 +329,66 @@ describe("공고 추천 저장 모듈", () => {
     ]);
   });
 
+  test("다른 소스도 상세 마감은 오래된 후보풀로 되살리지 않고 목록 누락과 새 목록은 되살린다", async () => {
+    const { store, db } = setup();
+    const naverCollection = (runId: string, collectedAt: string, count = 2) => {
+      const body = collection(runId, collectedAt, (candidates) => {
+        candidates.splice(count);
+        for (const [index, candidate] of candidates.entries()) {
+          candidate.source = "naver-careers";
+          candidate.id = `naver-careers:candidate-${index + 1}`;
+          candidate.identityHash = `naver-identity-${index + 1}`;
+        }
+      });
+      Object.assign(body.pool, { configuredSources: ["naver-careers"] });
+      Object.assign(sourceDiagnostics(body)[0]!, {
+        source: "naver-careers",
+        collectedCount: count,
+        importedCount: count,
+      });
+      return body;
+    };
+    const positions = () =>
+      db.all(
+        "SELECT lifecycle, detail_asked_at FROM positions ORDER BY identity_hash",
+      );
+    const closedAt = "2026-09-17T02:00:00.000Z";
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      naverCollection("naver-first", "2026-09-17T00:00:00.000Z"),
+      "collect:naver-first",
+    );
+
+    const olderPool = naverCollection(
+      "naver-older",
+      "2026-09-17T01:00:00.000Z",
+    );
+    const closedPool = naverCollection("naver-closed", closedAt, 0);
+    sourceDiagnostics(closedPool)[0]!.endedIdentityHashes = [
+      "naver-identity-1",
+    ];
+    await store.saveCollection(closedPool, "collect:naver-closed");
+    expect(positions()).toEqual([
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "not_seen", detail_asked_at: null },
+    ]);
+
+    await store.saveCollection(olderPool, "collect:naver-older");
+    expect(positions()).toEqual([
+      { lifecycle: "not_seen", detail_asked_at: closedAt },
+      { lifecycle: "active", detail_asked_at: null },
+    ]);
+
+    await store.saveCollection(
+      naverCollection("naver-newer", "2026-09-17T03:00:00.000Z"),
+      "collect:naver-newer",
+    );
+    expect(positions().map((position) => position.lifecycle)).toEqual([
+      "active",
+      "active",
+    ]);
+  });
+
   test("상세 마감 전에 모은 후보풀이 나중에 저장돼도 공고를 되살리지 않고 새 목록은 되살린다", async () => {
     const { store, db } = setup();
     const service = new CollectionService(db);
