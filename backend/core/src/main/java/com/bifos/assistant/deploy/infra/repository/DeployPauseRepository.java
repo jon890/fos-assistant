@@ -1,4 +1,4 @@
-package com.bifos.assistant.deploy.infra;
+package com.bifos.assistant.deploy.infra.repository;
 
 import com.bifos.assistant.deploy.domain.entity.DeployPause;
 import com.bifos.assistant.deploy.domain.type.PauseCloseReason;

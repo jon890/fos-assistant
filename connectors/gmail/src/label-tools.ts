@@ -4,7 +4,11 @@ import type { Gmail } from "./gmail-client.ts";
 import type { RegisterTool } from "../../core/connector/define.ts";
 import { CONTROL, SYSTEM_LABELS, COLORS } from "./constants.ts";
 import { codePoints } from "./errors.ts";
-import { labels } from "./message.ts";
+import {
+  changeLabels,
+  confirmedTargets,
+  targetSchema,
+} from "./message-targets.ts";
 
 /** 라벨을 만들거나 고칠 때 Gmail 에 보내는 본문이다. */
 interface LabelRequest {
@@ -59,30 +63,28 @@ export function registerModifyLabelsTool(register: RegisterTool<Gmail>) {
   register(
     "modify_labels",
     {
-      message_id: z.string().default(""),
+      ...targetSchema,
       add_labels: z.string().default(""),
       remove_labels: z.string().default(""),
     },
     async (input, gmail) => {
       const add = strings(input.add_labels),
         remove = strings(input.remove_labels);
-      id(input.message_id);
       if ((!add.length && !remove.length) || blocked([...add, ...remove]))
         throw new GmailError("GMAIL_INVALID_INPUT");
       const accessToken = await gmail.token();
+      const { ids } = await confirmedTargets(gmail, input, accessToken);
       const all = await gmail.labelList(accessToken);
       const addIds = await gmail.resolve(all, add),
         removeIds = await gmail.resolve(all, remove);
       if (blocked([...addIds, ...removeIds]))
         throw new GmailError("GMAIL_INVALID_INPUT");
-      const value = await gmail.api(
-        `/messages/${input.message_id}/modify`,
-        "POST",
-        undefined,
+      return changeLabels(
+        gmail,
+        ids,
         { addLabelIds: addIds, removeLabelIds: removeIds },
         accessToken,
       );
-      return { id: value.id, labels: labels(value) };
     },
   );
 }

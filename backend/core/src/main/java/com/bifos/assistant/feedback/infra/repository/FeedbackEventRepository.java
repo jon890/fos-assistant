@@ -1,4 +1,4 @@
-package com.bifos.assistant.feedback.infra;
+package com.bifos.assistant.feedback.infra.repository;
 
 import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;

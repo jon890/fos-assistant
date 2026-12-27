@@ -12,7 +12,7 @@ import com.bifos.assistant.usage.execution.domain.MonthlyCostDetail;
 import com.bifos.assistant.usage.subagent.domain.SubagentLedgerRow;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
-import com.bifos.assistant.usage.subagent.infra.SubagentUsageJobRepository;
+import com.bifos.assistant.usage.subagent.infra.repository.SubagentUsageJobRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

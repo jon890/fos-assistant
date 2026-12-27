@@ -1,4 +1,4 @@
-package com.bifos.assistant.worklog.infra;
+package com.bifos.assistant.worklog.infra.repository;
 
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
