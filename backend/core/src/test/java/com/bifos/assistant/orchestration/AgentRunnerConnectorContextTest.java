@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.FakeModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
@@ -181,7 +182,8 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             starts,
-            mock(PersonalRunFailures.class), mock(WorkMembership.class), origins);
+            mock(PersonalRunFailures.class), mock(WorkMembership.class), origins,
+            mock(FollowedModelTiers.class));
     }
 
 

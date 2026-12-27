@@ -154,7 +154,8 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             conversationId, results.getFirst().userId(), results.stream().map(ConnectorActionResult::actionId).toList())
             .forEach(action -> requestedBy.put(action.publicId(), action.originExecutionId()));
         return results.stream()
-            .map(result -> autoTurnResult(result, now).withOrigin(origins.of(requestedBy.get(result.actionId()))))
+            .map(result -> autoTurnResult(result, now).withOrigin(origins.of(requestedBy.get(result.actionId())))
+                .following(requestedBy.get(result.actionId())))
             .toList();
     }
 

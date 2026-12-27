@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.chat.turn.application.dto.CardTurnInput;
@@ -29,7 +30,6 @@ import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.domain.ModelResolutionFailure;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartedModelExecution;
-import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.modelchoice.application.PersonalRunFailures;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.agent.application.AgentToolService;
@@ -83,7 +83,7 @@ public class ChatTurnRunner {
     private final WorkFolderNotice workFolder;
     private final TurnCancellation turns;
     private final SkillUseRecorder skillUses;
-    private final ModelTierService modelTiers;
+    private final TurnModels turnModels;
     private final ModelExecutionStart modelExecutionStart;
     private final HermesModelProviderCredentialClient profileCredentials;
     private final Clock clock;
@@ -266,13 +266,10 @@ public class ChatTurnRunner {
 
             StartedModelExecution<PendingTurn> started;
             try {
-                // 사용자가 보낸 turn 은 대화의 범주를, 자동 turn 은 사용자 기본 범주를 읽는다(Claude 구독 설계 DECISION15)
                 AssembledContext launchContext = context;
                 started = modelExecutionStart.start(
                     user, routed.agent(), evaluation ? StartKind.EVALUATION : TurnIntent.startKind(intent),
-                    current -> timing.measure(PrepPart.TIER, () -> TurnIntent.followsConversationModel(intent)
-                        ? modelTiers.resolve(user, conversation, current)
-                        : modelTiers.resolveAutomatic(user, conversation, current, TurnIntent.tierOf(intent))),
+                    current -> timing.measure(PrepPart.TIER, () -> turnModels.resolve(user, conversation, current, TurnIntent.modelSource(intent))),
                     (current, resolved, scope) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext,
                         snapshot.withQuotaScope(scope),
