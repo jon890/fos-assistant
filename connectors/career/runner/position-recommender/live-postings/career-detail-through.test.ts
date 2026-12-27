@@ -10,6 +10,7 @@ import { kakaomobilityAdapter } from "./adapters/kakaomobility.ts";
 import { kakaopayAdapter } from "./adapters/kakaopay.ts";
 import { kurlyCareersAdapter } from "./adapters/kurly-careers.ts";
 import { naverCareersAdapter } from "./adapters/naver-careers.ts";
+import { tossAdapter } from "./adapters/toss.ts";
 import { buildPostingCandidatePool } from "./candidate_pool.ts";
 import { closeWindow } from "./policy.ts";
 import type { AdapterCollectionResult, SourceAdapter } from "./types.ts";
@@ -259,3 +260,60 @@ test("쿠팡 사이트맵에서 읽은 식별자는 상세 조회가 실패하�
   expect(result.diagnostics.status).toBe("partial");
   expect(lifecycles).toEqual({ "1": "active", "2": "active", "3": "not_seen" });
 });
+
+for (const [name, stop, failure, complete] of [
+  ["다섯째 쪽에 다음 쪽이 남으면 지난 공고를 유지한다", 5, false, false],
+  ["둘째 쪽이 실패하면 지난 공고를 유지한다", 2, true, false],
+  ["다섯째 쪽이 마지막이면 빠진 공고를 내린다", 5, false, true],
+] as const) {
+  test(`토스 기사 목록은 ${name}`, async () => {
+    const pages: number[] = [];
+    const { result, lifecycles } = await collectAndSave(tossAdapter, (url) => {
+      if (url.includes("job-groups")) {
+        return Response.json({
+          success: [
+            {
+              jobs: [
+                {
+                  id: 2,
+                  title: "백엔드 개발자",
+                  content: "Java 주문 서비스 개발",
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if (url.includes("/posts")) {
+        const page = Number(new URL(url).searchParams.get("page"));
+        pages.push(page);
+        if (failure && page === stop)
+          return new Response(null, { status: 503 });
+        return Response.json({
+          success: {
+            results: page === 1 ? [{ cta: "/career/job-detail?job_id=3" }] : [],
+            next: complete && page === stop ? null : `?page=${page + 1}`,
+          },
+        });
+      }
+      if (url.includes("job_id=3")) {
+        return new Response(
+          "<html><title>백엔드 개발자 - 토스</title><body>지원하기 Java 백엔드 주문 서비스 개발</body></html>",
+        );
+      }
+      return new Response("<html></html>");
+    });
+    expect(lifecycles["1"]).toBe(complete ? "not_seen" : "active");
+    expect(result.diagnostics.listComplete).toBe(complete);
+    expect(pages).toEqual(
+      Array.from({ length: stop }, (_, index) => index + 1),
+    );
+    if (failure) {
+      expect(result.diagnostics.status).toBe("partial");
+      expect(result.errors?.join(" ")).toContain(
+        "기사 목록 2쪽: Error: HTTP 503",
+      );
+    }
+    expect(lifecycles["3"]).toBe("active");
+  });
+}

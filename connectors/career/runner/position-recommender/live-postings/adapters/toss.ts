@@ -179,28 +179,32 @@ function extractJobDetailIds(text: string): string[] {
   return [...ids];
 }
 
-async function collectTossPostApiJobIds(
-  maxPages = TOSS_MAX_POST_PAGES,
-): Promise<{
-  articleCount: number;
-  ids: string[];
-}> {
+async function collectTossPostApiJobIds() {
   const ids = new Set<string>();
   let articleCount = 0;
-  for (let page = 1; page <= maxPages; page++) {
-    const res = await tossFetch(`${TOSS_POSTS_API}?page=${page}`);
-    if (!res.ok) break;
-    const data = JSON.parse(res.text) as {
-      success?: { results?: unknown[]; next?: string | null };
-    };
-    const results = data.success?.results ?? [];
-    articleCount += results.length;
-    for (const raw of results) {
-      for (const id of extractJobDetailIds(JSON.stringify(raw))) ids.add(id);
+  let listComplete = false;
+  let error: string | undefined;
+  for (let page = 1; page <= TOSS_MAX_POST_PAGES; page++) {
+    try {
+      const data = (await tossJson(`${TOSS_POSTS_API}?page=${page}`)) as {
+        success?: { results?: unknown[]; next?: string | null };
+      } | null;
+      const results = data?.success?.results;
+      if (!Array.isArray(results)) throw new Error("목록 응답의 꼴이 다르다");
+      articleCount += results.length;
+      for (const raw of results) {
+        for (const id of extractJobDetailIds(JSON.stringify(raw))) ids.add(id);
+      }
+      if (!data?.success?.next) {
+        listComplete = true;
+        break;
+      }
+    } catch (cause) {
+      error = `토스 기사 목록 ${page}쪽: ${cause}`;
+      break;
     }
-    if (!data.success?.next) break;
   }
-  return { articleCount, ids: [...ids] };
+  return { articleCount, ids, listComplete, error };
 }
 
 /** Career-article (non job-detail) links under /career, used only to find more CTAs. */
@@ -743,14 +747,11 @@ export const tossAdapter: SourceAdapter = {
 
     // 1. Discovery: the public article API exposes CTA job-detail URLs. The API
     // results themselves are still treated only as discovery articles.
-    try {
-      const api = await collectTossPostApiJobIds();
-      for (const id of api.ids) jobIds.add(id);
-      for (let i = 0; i < api.articleCount; i++)
-        articleUrls.add(`api-public-post:${i + 1}`);
-    } catch {
-      reject("post_api_http");
-    }
+    const postApi = await collectTossPostApiJobIds();
+    for (const id of postApi.ids) jobIds.add(id);
+    for (let i = 0; i < postApi.articleCount; i++)
+      articleUrls.add(`api-public-post:${i + 1}`);
+    if (postApi.error) reject("post_api_http");
 
     // 2. Discovery fallback: pull job-detail CTA ids + career-article links from the HTML feed.
     for (const feed of TOSS_FEED_URLS) {
@@ -811,6 +812,7 @@ export const tossAdapter: SourceAdapter = {
       Object.values(rejected).reduce((sum, count) => sum + count, 0) -
       unverifiedCount;
     const errors = listingError ? [listingError] : [];
+    if (postApi.error) errors.push(postApi.error);
     if (unverifiedCount > 0)
       errors.push(
         `토스: 읽을 본문이 없어 확인하지 못한 공고 ${unverifiedCount}건`,
@@ -818,7 +820,7 @@ export const tossAdapter: SourceAdapter = {
     const message =
       (listingError ? `${listingError}, ` : "") +
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
-      `article_candidates=${articleUrls.size}, html_article_candidates=${htmlArticleUrls.length}, ` +
+      `article_candidates=${articleUrls.size}, article_api_complete=${postApi.listComplete}, html_article_candidates=${htmlArticleUrls.length}, ` +
       `job_detail_urls=${jobIds.size}, accepted=${out.length}, rejected={${rejectSummary}}`;
     tossAdapter.note = message;
     return {
@@ -827,6 +829,7 @@ export const tossAdapter: SourceAdapter = {
         source: "toss-careers",
         listComplete:
           !listingError &&
+          postApi.listComplete &&
           htmlArticleUrls.length <= TOSS_MAX_ARTICLES &&
           jobIds.size <= TOSS_MAX_JOB_DETAILS,
         status:
