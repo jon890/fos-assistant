@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -123,6 +124,12 @@ public class BrowserScreens implements AutoCloseable {
     /** 주인 변경 뒤 조작을 시작하기 전에 부른다. 줄의 잠금 밖에서 확인한다. */
     public void awaitInputs(Long userId) {
         screens.values().stream().filter(session -> session.userId().equals(userId)).forEach(session -> session.awaitInputs());
+    }
+
+
+    /** {@link #awaitInputs} 와 같되 그 브라우저의 화면만 기다린다. */
+    public void awaitInputsOf(Long browserId) {
+        Optional.ofNullable(screens.get(browserId)).ifPresent(BrowserScreenSession::awaitInputs);
     }
 
 

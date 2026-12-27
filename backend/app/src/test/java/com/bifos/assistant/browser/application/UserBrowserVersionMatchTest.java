@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -114,7 +115,7 @@ class UserBrowserVersionMatchTest {
             boolean stale = expectedCommit != null && live.stream().anyMatch(id -> !expectedCommit.equals(commits.getOrDefault(id, expectedCommit)));
             return stale ? ServiceState.STALE : ServiceState.READY;
         });
-        loginHold = new BrowserLoginHold();
+        loginHold = BrowserHolds.login();
         charge = TestBrowserOwners.noCharge();
         service = service(Duration.ofSeconds(5));
         revival = revival(service);

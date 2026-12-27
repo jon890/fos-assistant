@@ -92,7 +92,13 @@ final class BrowserSeatLines {
 
     /** 그 일이 그 자리를 쓰는가. 자리가 하나면 모든 일이 그 자리를 쓴다. 어느 자리도 받지 않은 일이면 거짓이다. */
     boolean usesSeat(String key, int seatNo) {
-        return lines.size() == 1 || known(key).filter(line -> line.seatNo == seatNo).isPresent();
+        return seatOf(key).filter(no -> no == seatNo).isPresent();
+    }
+
+
+    /** 그 일이 쓰는 자리의 번호다. 자리가 하나면 그 자리이고, 어느 자리도 받지 않은 일이면 비어 있다. */
+    Optional<Integer> seatOf(String key) {
+        return (lines.size() == 1 ? Optional.of(lines.get(FIRST_SEAT)) : known(key)).map(line -> line.seatNo);
     }
 
 

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.UUID;
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.port.BrowserScreenWatch;
 import com.bifos.assistant.browser.application.dto.BrowserScreenInput;
@@ -462,7 +463,7 @@ class BrowserScreenSessionTest {
         remote.autoAck = false;
         open();
         screens.awaitInputs(2L);
-        var login = new BrowserLoginHold();
+        var login = BrowserHolds.login();
         login.withScreen(BrowserKeys.browser(2L), () -> {
             input(Kind.RESIZE);
             assertThatThrownBy(() -> screens.awaitInputs(2L)).isInstanceOf(ApiException.class);

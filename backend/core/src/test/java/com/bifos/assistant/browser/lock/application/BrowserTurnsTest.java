@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.lock.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -51,6 +52,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class BrowserTurnsTest {
 
     private static final Long USER = 7L;
+    private static final BrowserSeat SEAT = new BrowserSeat(USER, 1);
     private final TestClock clock = new TestClock();
     private final BrowserHumanCharge charge = mock(BrowserHumanCharge.class);
     /** 지금 사람 차지다. 비어 있으면 읽지 못한 것이다. */
@@ -94,7 +96,7 @@ class BrowserTurnsTest {
             checking.countDown();
             assertThat(release.await(2, TimeUnit.SECONDS)).isTrue();
             return null;
-        }).when(screens).awaitInputs(USER);
+        }).when(screens).awaitInputs(SEAT);
         var requested = CompletableFuture.supplyAsync(() -> turns.request(USER, "turn:1", null, false));
         try {
             assertThat(checking.await(2, TimeUnit.SECONDS)).isTrue();
@@ -103,17 +105,17 @@ class BrowserTurnsTest {
             release.countDown();
         }
         assertThatThrownBy(requested::join).hasCauseInstanceOf(ApiException.class);
-        Mockito.verify(screens, Mockito.never()).pass(USER, clock.instant());
+        Mockito.verify(screens, Mockito.never()).pass(SEAT, clock.instant());
     }
 
 
     @Test
     @DisplayName("앞 입력의 확인이 없으면 비서와 승인 실행 모두 인계를 시작하지 않는다")
     void refusesTurnAndApprovalOnFailedDrain() {
-        Mockito.doThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "unavailable")).when(screens).awaitInputs(USER);
+        Mockito.doThrow(new ApiException(ErrorCode.BROWSER_START_FAILED, "unavailable")).when(screens).awaitInputs(SEAT);
         assertThatThrownBy(() -> turns.request(USER, "turn:1", null, false)).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> turns.approvalGranted(USER, "turn:1")).isInstanceOf(ApiException.class);
-        Mockito.verify(screens, Mockito.never()).pass(USER, clock.instant());
+        Mockito.verify(screens, Mockito.never()).pass(SEAT, clock.instant());
     }
 
 
@@ -121,11 +123,11 @@ class BrowserTurnsTest {
     @DisplayName("새 차례에만 인계 시각을 기록하고 같은 대화가 맡긴 자리를 돌려받으면 보존한다")
     void recordsOnlyNewGrant() {
         turns.request(USER, "turn:1", 10L, false);
-        Mockito.verify(screens).pass(USER, clock.instant());
+        Mockito.verify(screens).pass(SEAT, clock.instant());
         seats.release(USER, "turn:1");
         clock.advance(Duration.ofMinutes(1));
         assertThat(turns.request(USER, "turn:2", 10L, false).granted()).isTrue();
-        Mockito.verify(screens, Mockito.never()).pass(USER, clock.instant());
+        Mockito.verify(screens, Mockito.never()).pass(SEAT, clock.instant());
     }
 
 
@@ -139,15 +141,15 @@ class BrowserTurnsTest {
         human.set(Optional.empty());
         turns.refresh(USER);
         assertThat(turns.known(USER, "turn:1")).isTrue();
-        Mockito.verify(screens, Mockito.never()).trim(USER, true);
+        Mockito.verify(screens, Mockito.never()).trim(SEAT, true);
         human.set(Optional.of(HumanCharge.NOBODY));
         Mockito.doAnswer(call -> {
             assertThat(granted).isEmpty();
             assertThat(turns.holder(USER)).isEmpty();
             return null;
-        }).when(screens).trim(USER, true);
+        }).when(screens).trim(SEAT, true);
         turns.refresh(USER);
-        Mockito.verify(screens).trim(USER, true);
+        Mockito.verify(screens).trim(SEAT, true);
         assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
     }
 
@@ -161,10 +163,10 @@ class BrowserTurnsTest {
         turns.refresh(USER);
         states.put("turn:1", HolderState.GONE);
         turns.refresh(USER);
-        Mockito.verify(screens, Mockito.never()).trim(USER, true);
+        Mockito.verify(screens, Mockito.never()).trim(SEAT, true);
         human.set(Optional.of(HumanCharge.NOBODY));
         turns.refresh(USER);
-        Mockito.verify(screens, Mockito.never()).trim(USER, true);
+        Mockito.verify(screens, Mockito.never()).trim(SEAT, true);
     }
 
 
@@ -181,9 +183,9 @@ class BrowserTurnsTest {
         }).doAnswer(call -> {
             assertThat(granted).isEmpty();
             return null;
-        }).when(screens).trim(USER, true);
+        }).when(screens).trim(SEAT, true);
         turns.refresh(USER);
-        Mockito.verify(screens, Mockito.times(2)).trim(USER, true);
+        Mockito.verify(screens, Mockito.times(2)).trim(SEAT, true);
         assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "turn:2"));
     }
 
@@ -194,7 +196,7 @@ class BrowserTurnsTest {
         turns.request(USER, "turn:1", 10L, false);
         turns.request(USER, "turn:2", 20L, false);
         states.put("turn:1", HolderState.GONE);
-        Mockito.doThrow(new IllegalStateException("container lookup failed")).when(screens).trim(USER, true);
+        Mockito.doThrow(new IllegalStateException("container lookup failed")).when(screens).trim(SEAT, true);
 
         assertThatCode(() -> turns.refresh(USER)).doesNotThrowAnyException();
 
@@ -214,11 +216,11 @@ class BrowserTurnsTest {
         clock.advance(Duration.ofMinutes(29));
         turns.request(USER, "turn:2", 20L, false);
         turns.refresh(USER);
-        Mockito.verify(screens, Mockito.never()).trim(USER, true);
+        Mockito.verify(screens, Mockito.never()).trim(SEAT, true);
         clock.advance(Duration.ofMinutes(1));
-        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        when(screens.passHeld(SEAT, clock.instant())).thenReturn(true);
         turns.refresh(USER);
-        Mockito.verify(screens).trim(USER, true);
+        Mockito.verify(screens).trim(SEAT, true);
         assertThat(turns.usable(USER, "turn:2")).isTrue();
     }
 
@@ -298,7 +300,7 @@ class BrowserTurnsTest {
         assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
 
         clock.advance(Duration.ofMinutes(2));
-        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        when(screens.passHeld(SEAT, clock.instant())).thenReturn(true);
         turns.refresh(USER);
 
         assertThat(turns.usable(USER, "turn:2")).isTrue();
@@ -322,14 +324,14 @@ class BrowserTurnsTest {
         turns.refresh(USER);
         turns.request(USER, "turn:2", 20L, false);
         turns.refresh(USER);
-        Mockito.verify(screens, Mockito.never()).passHeld(anyLong(), any());
+        Mockito.verify(screens, Mockito.never()).passHeld(any(), any());
         assertThat(turns.usable(USER, "turn:2")).as("묻자마자").isFalse();
 
         // 앞에서 기다리던 일은 5분 뒤 포기한다. 상한 직전에 새로 청한 일로 본다
         clock.advance(Duration.ofMinutes(28));
         assertThat(turns.request(USER, "turn:3", 30L, false).reason()).as("물은 지 28분 뒤").isEqualTo(BrowserTurnReason.HELD);
         clock.advance(Duration.ofMinutes(2));
-        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        when(screens.passHeld(SEAT, clock.instant())).thenReturn(true);
         turns.refresh(USER);
         assertThat(turns.usable(USER, "turn:3")).as("물은 지 30분 뒤").isTrue();
     }
@@ -392,14 +394,14 @@ class BrowserTurnsTest {
         clock.advance(Duration.ofMinutes(28));
         assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
         clock.advance(Duration.ofMinutes(2));
-        when(screens.remoteOpen(USER)).thenReturn(true);
+        when(screens.remoteOpen(SEAT)).thenReturn(true);
         turns.refresh(USER);
         assertThat(turns.holder(USER)).isEmpty();
-        when(screens.remoteOpen(USER)).thenReturn(false);
-        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        when(screens.remoteOpen(SEAT)).thenReturn(false);
+        when(screens.passHeld(SEAT, clock.instant())).thenReturn(true);
         turns.refresh(USER);
         assertThat(turns.usable(USER, "turn:2")).isTrue();
-        Mockito.verify(screens).passHeld(USER, clock.instant());
+        Mockito.verify(screens).passHeld(SEAT, clock.instant());
     }
 
 
@@ -812,7 +814,7 @@ class BrowserTurnsTest {
         when(charge.lastKnown(USER)).thenAnswer(call -> human.get());
         turns.request(USER, "subtask:1", null, true);
         AtomicBoolean paused = new AtomicBoolean();
-        when(screens.remoteOpen(USER)).thenAnswer(call -> {
+        when(screens.remoteOpen(SEAT)).thenAnswer(call -> {
             // 앞 실행의 훑기가 줄을 잠그기 직전이다. 그사이 카드가 닫히고 그 사건의 훑기가 먼저 끝난다
             if (paused.compareAndSet(false, true)) {
                 human.set(Optional.of(HumanCharge.NOBODY));
@@ -840,7 +842,7 @@ class BrowserTurnsTest {
             human.set(Optional.of(card("turn:9")));
             cleaned.set(true);
             return null;
-        }).when(screens).trim(USER, true);
+        }).when(screens).trim(SEAT, true);
         when(charge.read(USER)).thenAnswer(call -> {
             HumanCharge read = human.get().orElseThrow();
             if (cleaned.compareAndSet(true, false)) {
@@ -1402,7 +1404,7 @@ class BrowserTurnsTest {
 
         assertThat(turns.known(USER, "turn:1")).isFalse();
         assertThat(turns.known(USER, "subtask:3")).isFalse();
-        Mockito.verify(screens).trim(USER, true);
+        Mockito.verify(screens).trim(SEAT, true);
         assertThat(granted).contains(new BrowserTurnGranted(USER, "turn:2"));
         assertThat(turns.request(USER, "turn:2", 20L, false).granted()).isTrue();
         turns.refresh(USER);
@@ -1426,7 +1428,7 @@ class BrowserTurnsTest {
 
         assertThat(turns.request(USER, "turn:2", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
         assertThat(turns.request(other, "turn:6", 20L, false).reason()).isEqualTo(BrowserTurnReason.HELD);
-        Mockito.verify(screens, Mockito.never()).trim(USER, true);
+        Mockito.verify(screens, Mockito.never()).trim(SEAT, true);
     }
 
 

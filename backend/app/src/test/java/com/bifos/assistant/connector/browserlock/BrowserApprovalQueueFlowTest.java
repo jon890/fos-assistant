@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -191,8 +192,8 @@ class BrowserApprovalQueueFlowTest {
             """, dad.id(), "a".repeat(64), started, started, started);
         clock.set(startup.plusSeconds(5));
         browserTurns.request(dad.id(), "turn:" + root.id(), conversation.id(), false);
-        assertThat(browserTurns.resumeNote(dad.id(), startup.minusSeconds(1))).get().asString().contains("서버가 다시 시작");
-        assertThat(browserTurns.resumeNote(dad.id(), startup.plusSeconds(1))).get().asString().contains("다른 작업");
+        assertThat(browserTurns.resumeNote(new BrowserKey(dad.id(), "turn:0"), startup.minusSeconds(1))).get().asString().contains("서버가 다시 시작");
+        assertThat(browserTurns.resumeNote(new BrowserKey(dad.id(), "turn:0"), startup.plusSeconds(1))).get().asString().contains("다른 작업");
     }
 
 

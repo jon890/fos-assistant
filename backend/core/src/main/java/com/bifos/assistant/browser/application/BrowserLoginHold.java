@@ -1,5 +1,9 @@
 package com.bifos.assistant.browser.application;
 
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.google.common.collect.MapMaker;
@@ -31,26 +35,29 @@ import org.springframework.stereotype.Component;
  * <p>로그인 탭은 {@link #guard} 로 지킨다. 지키는 탭은 에이전트 도구의 목록, 읽기, 사진, 조작과 중계의 닫기에서 빠진다. 에이전트가 쥔 탭과 달리
  * 사람이 원격 화면으로 그 탭에 입력할 수 있다.
  *
- * <p>잡는 쪽은 어느 일의 브라우저인지({@link BrowserKey}) 넘긴다. 한 사람의 브라우저가 아직 하나라 안에서는 사용자마다 잠근다. 일마다 잠그면 두 일이 같은 화면을 함께
- * 건드린다. 자리를 일마다 배정하는 PR 이 이 열쇠를 일로 바꾼다(docs/features/browser/browser-per-subtask/design.md 의 PR 나눔).
+ * <p>잡는 쪽은 어느 일의 브라우저인지({@link BrowserKey}) 넘기고, 안에서는 그 일이 쓰는 자리마다 잠근다. 일마다 잠그면 한 자리를 번갈아 쓰는 두 일이 같은 화면을 함께
+ * 건드리고, 사용자마다 잠그면 한 브라우저의 로그인이 같은 사람의 다른 일을 막는다.
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class BrowserLoginHold {
 
     /** 도구 호출이 로그인 잠금을 쥔 동안 새 입력 확인을 기다리면 로그인 시작까지 막힌다. */
     private static final ScopedValue<Long> SCREEN_USER = ScopedValue.newInstance();
 
-    /** 사용자마다 잠금이 지키는 사이트다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
-    private final Map<Long, List<Predicate<String>>> holds = new ConcurrentHashMap<>();
-    /** 로그인 시작과 도구 호출 사이의 잠금이다. 호출이 끝난 사용자의 잠금은 회수할 수 있다. */
-    private final Map<Long, ReentrantReadWriteLock> screenLocks = new MapMaker().weakValues().makeMap();
+    /** 그 일이 쓰는 자리를 묻는다. 차례 줄이 이 잠금에 기대므로 늦게 받는다. */
+    private final ObjectProvider<BrowserTurns> turns;
+    /** 자리마다 잠금이 지키는 사이트다. 카드 둘이 같은 브라우저에서 겹칠 수 있다. */
+    private final Map<BrowserSeat, List<Predicate<String>>> holds = new ConcurrentHashMap<>();
+    /** 로그인 시작과 도구 호출 사이의 잠금이다. 호출이 끝난 자리의 잠금은 회수할 수 있다. */
+    private final Map<BrowserSeat, ReentrantReadWriteLock> screenLocks = new MapMaker().weakValues().makeMap();
     private final Striped<Lock> transitions = Striped.lazyWeakLock(64);
-    /** 사용자마다 지키는 로그인 탭이다. */
-    private final Map<Long, Set<String>> tabs = new ConcurrentHashMap<>();
+    /** 자리마다 지키는 로그인 탭이다. */
+    private final Map<BrowserSeat, Set<String>> tabs = new ConcurrentHashMap<>();
     /** 브라우저마다 열린 중계 연결을 닫는 함수다. */
     private final Map<Long, Set<Runnable>> relays = new ConcurrentHashMap<>();
-    /** 사용자의 마지막 잠금이 풀리면 부를 함수다. 브라우저 차례 줄이 차례를 쥔 쪽에 다시 알린다. */
+    /** 한 자리의 마지막 잠금이 풀리면 부를 함수다. 브라우저 차례 줄이 차례를 쥔 쪽에 다시 알린다. */
     private final List<Consumer<Long>> releaseListeners = new CopyOnWriteArrayList<>();
 
 
@@ -67,12 +74,12 @@ public class BrowserLoginHold {
 
     /** 로그인 탭을 여는 동안 사이트를 확인하기 전에는 모든 사이트를 지킨다. */
     public BrowserUsageHandle hold(BrowserKey browserKey, Long browserId, Predicate<String> protects) {
-        Long userId = browserKey.userId();
-        var screen = screenLocks.computeIfAbsent(userId, ignored -> new ReentrantReadWriteLock(true));
+        BrowserSeat seat = seat(browserKey);
+        var screen = screenLocks.computeIfAbsent(seat, ignored -> new ReentrantReadWriteLock(true));
         Lock lock = screen.writeLock();
         lock.lock();
         try {
-            return exclusive(userId, () -> register(userId, browserId, protects));
+            return exclusive(browserKey, () -> register(seat, browserId, protects));
         } finally {
             lock.unlock();
             Reference.reachabilityFence(screen);
@@ -80,14 +87,14 @@ public class BrowserLoginHold {
     }
 
 
-    /** 화면 작업 동안 같은 사용자의 로그인 시작만 기다리게 한다. 사람의 가져오기는 계속 가능하다. */
+    /** 화면 작업 동안 같은 자리의 로그인 시작만 기다리게 한다. 사람의 가져오기는 계속 가능하다. */
     public <T> T withScreen(BrowserKey browserKey, Supplier<T> action) {
-        Long userId = browserKey.userId();
-        var screen = screenLocks.computeIfAbsent(userId, ignored -> new ReentrantReadWriteLock(true));
+        BrowserSeat seat = seat(browserKey);
+        var screen = screenLocks.computeIfAbsent(seat, ignored -> new ReentrantReadWriteLock(true));
         Lock lock = screen.readLock();
         lock.lock();
         try {
-            return ScopedValue.where(SCREEN_USER, userId).call(action::get);
+            return ScopedValue.where(SCREEN_USER, browserKey.userId()).call(action::get);
         } finally {
             lock.unlock();
             Reference.reachabilityFence(screen);
@@ -95,9 +102,9 @@ public class BrowserLoginHold {
     }
 
 
-    private BrowserUsageHandle register(Long userId, Long browserId, Predicate<String> protects) {
+    private BrowserUsageHandle register(BrowserSeat seat, Long browserId, Predicate<String> protects) {
         // 더하기와 빼기를 같은 키의 맵 갱신 안에서 한다. 마지막 잠금을 놓으며 줄을 지우는 것과 새로 잡는 것이 엇갈려도 잠금이 남는다
-        holds.compute(userId, (id, current) -> {
+        holds.compute(seat, (id, current) -> {
             List<Predicate<String>> next = current == null ? new CopyOnWriteArrayList<>() : current;
             next.add(protects);
             return next;
@@ -106,11 +113,11 @@ public class BrowserLoginHold {
         AtomicBoolean released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)
-                && holds.computeIfPresent(userId, (id, current) -> {
+                && holds.computeIfPresent(seat, (id, current) -> {
                     current.remove(protects);
                     return current.isEmpty() ? null : current;
                 }) == null) {
-                releaseListeners.forEach(listener -> notifyReleased(listener, userId));
+                releaseListeners.forEach(listener -> notifyReleased(listener, seat.userId()));
             }
         };
     }
@@ -128,7 +135,7 @@ public class BrowserLoginHold {
     }
 
 
-    /** 그 사용자의 마지막 잠금이 풀릴 때 부를 함수를 더한다. 잠금을 놓는 스레드에서 부르므로 오래 걸리는 일을 하지 않는다. */
+    /** 한 자리의 마지막 잠금이 풀릴 때 부를 함수를 더한다. 잠금을 놓는 스레드에서 부르므로 오래 걸리는 일을 하지 않는다. */
     public void onReleased(Consumer<Long> listener) {
         releaseListeners.add(listener);
     }
@@ -150,20 +157,14 @@ public class BrowserLoginHold {
     public static final Duration SETTLE = Duration.ofSeconds(20);
 
 
-    /** 그 일의 브라우저로 본 {@link #awaitReleased(Long, Duration)} 다. */
-    public boolean awaitReleased(BrowserKey browserKey, Duration max) {
-        return awaitReleased(browserKey.userId(), max);
-    }
-
-
     /**
-     * 그 사용자의 로그인 잠금이 풀리기를 상한까지 기다린다. 화면 작업 잠금을 쥔 채 부르지 않는다(로그인 시작이 그 잠금을 기다린다).
+     * 그 일의 브라우저에서 로그인 잠금이 풀리기를 상한까지 기다린다. 화면 작업 잠금을 쥔 채 부르지 않는다(로그인 시작이 그 잠금을 기다린다).
      *
      * @return 풀렸으면 참, 상한까지 쥐고 있거나 기다리는 스레드가 끊기면 거짓
      */
-    public boolean awaitReleased(Long userId, Duration max) {
+    public boolean awaitReleased(BrowserKey browserKey, Duration max) {
         long deadline = System.nanoTime() + max.toNanos();
-        while (held(userId)) {
+        while (held(browserKey)) {
             if (System.nanoTime() >= deadline) {
                 return false;
             }
@@ -183,19 +184,20 @@ public class BrowserLoginHold {
 
     /** Control Plane 이 그 일의 브라우저에서 로그인 칸에 넣는 중인가. */
     public boolean held(BrowserKey browserKey) {
-        return held(browserKey.userId());
+        return held(seat(browserKey));
     }
 
 
-    /** Control Plane 이 그 사용자의 브라우저에서 로그인 칸에 넣는 중인가. */
-    public boolean held(Long userId) {
-        return holds.containsKey(userId);
+    /** Control Plane 이 그 자리의 브라우저에서 로그인 칸에 넣는 중인가. */
+    public boolean held(BrowserSeat seat) {
+        return holds.containsKey(seat);
     }
 
 
-    /** 그 사이트의 로그인 탭이 열린 채인지 본다. */
+    /** 그 사용자의 어느 브라우저에서든 그 사이트의 로그인 탭이 열린 채인지 본다. */
     public boolean held(Long userId, String site) {
-        return holds.getOrDefault(userId, List.of()).stream().anyMatch(protects -> protects.test(site));
+        return holds.entrySet().stream().filter(entry -> entry.getKey().userId().equals(userId))
+            .flatMap(entry -> entry.getValue().stream()).anyMatch(protects -> protects.test(site));
     }
 
 
@@ -219,8 +221,8 @@ public class BrowserLoginHold {
 
     /** 로그인 탭을 지킨다. 돌려받은 핸들을 닫으면 놓는다. */
     public BrowserUsageHandle guard(BrowserKey browserKey, String tabId) {
-        Long userId = browserKey.userId();
-        tabs.compute(userId, (id, set) -> {
+        BrowserSeat seat = seat(browserKey);
+        tabs.compute(seat, (id, set) -> {
             Set<String> guarded = set == null ? ConcurrentHashMap.newKeySet() : set;
             guarded.add(tabId);
             return guarded;
@@ -228,7 +230,7 @@ public class BrowserLoginHold {
         AtomicBoolean released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)) {
-                tabs.computeIfPresent(userId, (id, set) -> {
+                tabs.computeIfPresent(seat, (id, set) -> {
                     set.remove(tabId);
                     return set.isEmpty() ? null : set;
                 });
@@ -239,13 +241,18 @@ public class BrowserLoginHold {
 
     /** 그 일의 브라우저에서 지키는 로그인 탭이다. */
     public Set<String> guarded(BrowserKey browserKey) {
-        return guarded(browserKey.userId());
+        return guarded(seat(browserKey));
     }
 
 
-    /** 그 사용자의 지키는 로그인 탭이다. */
-    public Set<String> guarded(Long userId) {
-        return Set.copyOf(tabs.getOrDefault(userId, Set.of()));
+    /** 그 자리에서 지키는 로그인 탭이다. */
+    public Set<String> guarded(BrowserSeat seat) {
+        return Set.copyOf(tabs.getOrDefault(seat, Set.of()));
+    }
+
+
+    private BrowserSeat seat(BrowserKey browserKey) {
+        return turns.getObject().seat(browserKey);
     }
 
 

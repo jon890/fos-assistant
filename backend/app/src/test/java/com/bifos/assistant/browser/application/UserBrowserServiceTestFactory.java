@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -29,7 +30,7 @@ public final class UserBrowserServiceTestFactory {
         LiveProperties<BrowserProperties> properties,
         Clock clock,
         BrowserScreens screens) {
-        return create(browsers, runtime, profiles, chromium, properties, clock, screens, new BrowserLoginHold(), (userId, endpoint) -> {
+        return create(browsers, runtime, profiles, chromium, properties, clock, screens, BrowserHolds.login(), (userId, endpoint) -> {
         });
     }
 
@@ -115,7 +116,7 @@ public final class UserBrowserServiceTestFactory {
     public static UserBrowserRevival revival(
         UserBrowserService service, UserBrowserRepository browsers, BrowserRuntime runtime) {
         return new UserBrowserRevival(
-            service, browsers, runtime, FakeBrowserService.ready(), new BrowserLoginHold(), TestBrowserOwners.noCharge(), Clock.systemUTC(), (userId, since) -> false,
+            service, browsers, runtime, FakeBrowserService.ready(), BrowserHolds.login(), TestBrowserOwners.noCharge(), Clock.systemUTC(), (userId, since) -> false,
             noVersionCheck(runtime, FakeBrowserService.ready()));
     }
 }

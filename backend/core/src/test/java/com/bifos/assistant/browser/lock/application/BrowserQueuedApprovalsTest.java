@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
@@ -41,6 +42,7 @@ import org.springframework.context.ApplicationEventPublisher;
 class BrowserQueuedApprovalsTest {
 
     private static final Long USER = 7L;
+    private static final BrowserSeat SEAT = new BrowserSeat(USER, 1);
     private static final String ACTION = "action:11111111-1111-1111-1111-111111111111";
     private final TestClock clock = new TestClock();
     private final AtomicReference<HumanCharge> human = new AtomicReference<>(HumanCharge.NOBODY);
@@ -86,7 +88,7 @@ class BrowserQueuedApprovalsTest {
         });
 
         assertThat(result).contains(ACTION);
-        Mockito.verify(screens).trim(USER, true);
+        Mockito.verify(screens).trim(SEAT, true);
         assertThat(turns.holder(USER)).isEmpty();
         assertThat(approvals.state(USER, ACTION)).isEmpty();
     }

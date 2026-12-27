@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
@@ -34,62 +35,68 @@ public class BrowserScreenLifecycle {
     private final TransactionTemplate transactions;
 
     private final LiveProperties<BrowserProperties> properties;
-    private final Map<Long, Instant> firstPass = new ConcurrentHashMap<>();
+    private final Map<BrowserSeat, Instant> firstPass = new ConcurrentHashMap<>();
 
 
-    void awaitInputs(Long userId) {
-        remote.getObject().awaitInputs(userId);
+    void awaitInputs(BrowserSeat seat) {
+        browsers.findSeat(seat).ifPresent(browser -> remote.getObject().awaitInputsOf(browser.id()));
     }
 
 
-    boolean remoteOpen(Long userId) {
-        return browsers.findByUserId(userId).map(browser -> remote.getObject().isOpen(browser.id())).orElse(false);
+    boolean remoteOpen(BrowserSeat seat) {
+        return browsers.findSeat(seat).map(browser -> remote.getObject().isOpen(browser.id())).orElse(false);
     }
 
 
-    boolean pass(Long userId, Instant now) {
+    boolean pass(BrowserSeat seat, Instant now) {
         Instant written = now.truncatedTo(ChronoUnit.MICROS);
-        boolean changed = Boolean.TRUE.equals(transactions.execute(status -> running(userId).map(browser -> browsers.passScreen(userId, UserBrowserStatus.RUNNING, browser.startedAt(), written) == 1).orElse(false)));
+        boolean changed = Boolean.TRUE.equals(transactions.execute(status -> running(seat).map(browser -> browsers.passScreen(seat.userId(), seat.no(), UserBrowserStatus.RUNNING, browser.startedAt(), written) == 1).orElse(false)));
         if (changed) {
-            firstPass.merge(userId, written, (a, b) -> a.isBefore(b) ? a : b);
+            firstPass.merge(seat, written, (a, b) -> a.isBefore(b) ? a : b);
         }
         return changed;
     }
 
 
-    Optional<String> resumeNote(Long userId, Instant observedAt) {
+    /**
+     * 그 일이 준비한 화면을 그사이 다른 일이 썼으면 이어 갈 실행에 줄 안내다.
+     *
+     * @param seat 그 일이 쓰는 자리. 자리를 잃었으면 비었다. 그때는 어느 자리든 넘어간 때를 본다. 이 일이 쓰던 자리도 그 가운데 있다
+     */
+    Optional<String> resumeNote(Long userId, Optional<BrowserSeat> seat, Instant observedAt) {
         if (observedAt == null) {
             return Optional.empty();
         }
-        return browsers.findByUserId(userId).map(UserBrowser::screenPassedAt).filter(at -> at.isAfter(observedAt))
-            .map(at -> at.equals(firstPass.get(userId)) && observedAt.isBefore(Instant.ofEpochMilli(context.getStartupDate()))
+        return browsers.findByUserIdOrderBySeatNoAsc(userId).stream().filter(browser -> seat.isEmpty() || seat.get().equals(browser.seat()))
+            .filter(browser -> browser.screenPassedAt() != null && browser.screenPassedAt().isAfter(observedAt)).findFirst()
+            .map(browser -> browser.screenPassedAt().equals(firstPass.get(browser.seat())) && observedAt.isBefore(Instant.ofEpochMilli(context.getStartupDate()))
                 ? "서버가 다시 시작되어 앞서 준비한 화면을 다시 확인해야 해요."
                 : "그사이 다른 작업이 브라우저 화면을 썼어요. 지금 화면을 다시 확인해야 해요.");
     }
 
 
-    boolean passHeld(Long userId, Instant now) {
-        return login.exclusive(userId, () -> !login.held(userId) && !remoteOpen(userId) && pass(userId, now));
+    boolean passHeld(BrowserSeat seat, Instant now) {
+        return login.exclusive(seat.userId(), () -> !login.held(seat) && !remoteOpen(seat) && pass(seat, now));
     }
 
 
     /** 딸린 창을 상한에 맞춘다. 일 끝이 아닌 맞추기는 서비스가 넘는 만큼만 닫는다. */
-    void enforceLimit(Long userId) {
-        trim(userId, false);
+    void enforceLimit(BrowserSeat seat) {
+        trim(seat, false);
     }
 
 
-    void trim(Long userId, boolean finishing) {
-        login.exclusive(userId, () -> {
-            if (!login.held(userId) && !charge.human(userId)) {
-                running(userId).filter(browser -> browser.browserRef() != null && runtime.locate(browser.browserRef())).ifPresent(browser -> screens.trim(browser, properties.current().attachedWindowMax(), login.guarded(userId), finishing));
+    void trim(BrowserSeat seat, boolean finishing) {
+        login.exclusive(seat.userId(), () -> {
+            if (!login.held(seat) && !charge.read(seat.userId()).seat(seat.no()).human()) {
+                running(seat).filter(browser -> browser.browserRef() != null && runtime.locate(browser.browserRef())).ifPresent(browser -> screens.trim(browser, properties.current().attachedWindowMax(), login.guarded(seat), finishing));
             }
             return null;
         });
     }
 
 
-    private Optional<UserBrowser> running(Long userId) {
-        return browsers.findByUserId(userId).filter(browser -> browser.status() == UserBrowserStatus.RUNNING);
+    private Optional<UserBrowser> running(BrowserSeat seat) {
+        return browsers.findSeat(seat).filter(browser -> browser.status() == UserBrowserStatus.RUNNING);
     }
 }

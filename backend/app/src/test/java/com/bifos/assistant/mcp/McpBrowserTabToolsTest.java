@@ -468,7 +468,7 @@ class McpBrowserTabToolsTest {
         });
         try {
             assertThat(text(call("browser_page_read", json.createObjectNode()))).doesNotContain("login_in_progress");
-            assertThat(loginHold.held(dad.id())).isFalse();
+            assertThat(loginHold.held(BrowserKeys.browser(dad.id()))).isFalse();
         } finally {
             release.join();
             held.close();

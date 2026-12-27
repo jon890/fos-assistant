@@ -5,8 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserSeat;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -45,6 +48,7 @@ class BrowserSeatTurnsTest {
     private final BrowserTurnHolders holders = mock(BrowserTurnHolders.class);
     private final Map<String, HolderState> states = new ConcurrentHashMap<>();
     private final List<BrowserTurnGranted> granted = new CopyOnWriteArrayList<>();
+    private final BrowserScreenLifecycle screens = mock(BrowserScreenLifecycle.class);
     private BrowserTurns turns;
     private BrowserTurnSeats seats;
     private BrowserQueuedApprovals approvals;
@@ -61,7 +65,7 @@ class BrowserSeatTurnsTest {
         LiveProperties<BrowserTurnProperties> properties = LiveProperties.fixed(BrowserTurnProperties.class,
             new BrowserTurnProperties(Duration.ofMillis(300), Duration.ofMinutes(5), Duration.ofMinutes(1), Duration.ofMinutes(3),
                 Duration.ofMinutes(10), Duration.ofSeconds(15), Duration.ofMinutes(30), Duration.ofMinutes(5)));
-        turns = new BrowserTurns(charge, holders, events, properties, clock, mock(BrowserScreenLifecycle.class));
+        turns = new BrowserTurns(charge, holders, events, properties, clock, screens);
         seats = new BrowserTurnSeats(turns);
         approvals = new BrowserQueuedApprovals(turns, seats, null, properties, clock);
         turns.open(USER, 2);
@@ -272,6 +276,28 @@ class BrowserSeatTurnsTest {
         HumanCharge read = new HumanCharge(true, false, clock.instant(), null, cards, Map.of(1, first, 2, HumanCharge.NOBODY));
         when(charge.read(USER)).thenReturn(read);
         when(charge.known(USER)).thenReturn(Optional.of(read));
+    }
+
+
+    @Test
+    @DisplayName("오래 답하지 않아 자리를 내준 일은 돌아올 때 자기 자리가 없는 일로 보고 화면이 바뀌었는지 모든 자리에서 확인한다")
+    void workThatLostItsSeatChecksEveryScreen() {
+        when(screens.passHeld(new BrowserSeat(USER, 1), clock.instant().plus(Duration.ofMinutes(31)))).thenReturn(true);
+        Instant prepared = clock.instant();
+        ask("turn:1", 10L);
+        ask("turn:2", 20L);
+        seats.release(USER, "turn:1");
+        states.put("turn:1", HolderState.HOLDING);
+        ask("turn:3", 30L);
+
+        clock.advance(Duration.ofMinutes(31));
+        turns.refresh(USER);
+        assertThat(seatOf("turn:3")).isEqualTo(1);
+        turns.resumeNote(new BrowserKey(USER, "turn:1"), prepared);
+        turns.resumeNote(new BrowserKey(USER, "turn:2"), prepared);
+
+        verify(screens).resumeNote(USER, Optional.empty(), prepared);
+        verify(screens).resumeNote(USER, Optional.of(new BrowserSeat(USER, 2)), prepared);
     }
 
 

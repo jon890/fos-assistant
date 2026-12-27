@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
@@ -359,7 +360,7 @@ public class SubtaskRunner {
         }
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
-        return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+        return RunInput.of(browserTurns.resumeNote(new BrowserKey(subtask.userId(), BrowserTurnKeys.subtask(subtask.id())), since).map(note -> resume + "\n\n" + note).orElse(resume));
     }
 
 

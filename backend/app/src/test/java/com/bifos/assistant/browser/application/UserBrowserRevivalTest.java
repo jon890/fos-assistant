@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -104,7 +105,7 @@ class UserBrowserRevivalTest {
         refusing.clear();
         probes.set(0);
         probe = address -> runtime.containers().keySet().stream().noneMatch(refusing::contains);
-        loginHold = new BrowserLoginHold();
+        loginHold = BrowserHolds.login();
         screens = mock(BrowserScreens.class);
         clock = new Clock() {
             @Override

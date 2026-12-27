@@ -96,7 +96,7 @@ public class HandoffLoginTurns {
 
     /** 넘기기 뒤 다른 일이 화면을 썼으면 이어 갈 때 필요한 안내를 낸다. */
     Optional<String> resumeNote(ConnectorAction card) {
-        return turns.resumeNote(card.userId(), card.handoff().at());
+        return turns.resumeNote(keys.of(card), card.handoff().at());
     }
 
 
@@ -176,11 +176,12 @@ public class HandoffLoginTurns {
 
 
     /**
-     * 그 사용자의 로그인 잠금이 풀리기를 상한까지 기다린다. 로그인 카드가 끝난 뒤의 이어 가기가 잠금이 풀리기 전에 비서를 깨워 화면 도구가 "로그인 진행 중" 으로
+     * 카드를 띄운 일의 브라우저에서 로그인 잠금이 풀리기를 상한까지 기다린다. 로그인 카드가 끝난 뒤의 이어 가기가 잠금이 풀리기 전에 비서를 깨워 화면 도구가 "로그인 진행 중" 으로
      * 거절되던 것을 막는다(2026-12-16 실측). 상한이 지나도 이어 간다. 그때 도구는 다시 기다린다.
      */
-    void awaitLoginSettled(Long userId) {
-        if (loginHold.held(userId) && !loginHold.awaitReleased(userId, BrowserLoginHold.SETTLE)) {
+    void awaitLoginSettled(Long userId, Long originExecutionId) {
+        if (keys.ofExecution(userId, originExecutionId)
+            .filter(browserKey -> loginHold.held(browserKey) && !loginHold.awaitReleased(browserKey, BrowserLoginHold.SETTLE)).isPresent()) {
             log.info("로그인 잠금이 풀리기 전에 이어 간다 userId={}", userId);
         }
     }

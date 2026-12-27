@@ -1,5 +1,7 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
@@ -120,15 +122,16 @@ public class BrowserTurns {
 
     private void noteScreenGrant(Long userId, BrowserTurnHolder received) {
         if (received != null) {
-            screens.awaitInputs(userId);
+            BrowserSeat seat = lines(userId, new BrowserSeat(userId, BrowserSeatLines.FIRST_SEAT), seats -> new BrowserSeat(userId, seats.of(received.key).seatNo));
+            screens.awaitInputs(seat);
             if (!read(userId, received.key, false, line -> line.holder == received) || humanNow(userId, received.key)) {
                 throw new ApiException(ErrorCode.BROWSER_START_FAILED, "browser turn changed");
             }
             synchronized (received) {
                 if (!received.inherited) {
                     try {
-                        screens.pass(userId, received.grantedAt);
-                        screens.trim(userId, false);
+                        screens.pass(seat, received.grantedAt);
+                        screens.trim(seat, false);
                     } catch (RuntimeException ex) {
                         log.warn("browser screen grant bookkeeping failed kind={}", ex.getClass().getSimpleName());
                     }
@@ -186,8 +189,16 @@ public class BrowserTurns {
 
 
     /** 앞 화면에서 준비한 일을 다시 시작해야 하면 이어 갈 실행에 그 까닭을 알려준다. */
-    public Optional<String> resumeNote(Long userId, Instant observedAt) {
-        return screens.resumeNote(userId, observedAt);
+    public Optional<String> resumeNote(BrowserKey browserKey, Instant observedAt) {
+        Long userId = browserKey.userId();
+        BrowserSeat first = new BrowserSeat(userId, BrowserSeatLines.FIRST_SEAT);
+        return screens.resumeNote(userId, lines(userId, Optional.of(first), seats -> seats.seatOf(browserKey.work()).map(no -> new BrowserSeat(userId, no))), observedAt);
+    }
+
+
+    /** 그 일이 쓰는 자리다. 자리를 받지 않은 일이면 첫 자리다. */
+    public BrowserSeat seat(BrowserKey browserKey) {
+        return new BrowserSeat(browserKey.userId(), lines(browserKey.userId(), BrowserSeatLines.FIRST_SEAT, seats -> seats.of(browserKey.work()).seatNo));
     }
 
 
@@ -468,6 +479,7 @@ public class BrowserTurns {
 
     /** 줄을 한 번 다시 본다. 읽는 사이 사람 차지가 끝나 읽은 것이 옛 판정이면 거짓이고, 그 판정으로는 줄을 바꾸지 않는다. */
     private boolean refreshOnce(Long userId, BrowserTurnLine line) {
+        BrowserSeat seat = new BrowserSeat(userId, line.seatNo);
         Optional<HumanCharge> human = seatCharge(line, readCharge(userId));
         if (human.isEmpty()) {
             return true;
@@ -482,7 +494,7 @@ public class BrowserTurns {
         HumanCharge known = human.orElseThrow();
         keys.forEach(key -> states.put(key, stateOf(userId, key, known)));
         var handoff = known.human() ? holders.handoffSeat(userId, known) : Optional.<BrowserTurnHolders.HandoffSeat>empty();
-        boolean remoteOpen = screens.remoteOpen(userId);
+        boolean remoteOpen = screens.remoteOpen(seat);
         String expired;
         Optional<String> granted = Optional.empty();
         boolean cleanup;
@@ -500,17 +512,17 @@ public class BrowserTurns {
             enforceLimit = line.holder != null && line.holder.used && line.reserved.isEmpty() && !line.passing;
         }
         if (enforceLimit) {
-            screens.enforceLimit(userId);
+            screens.enforceLimit(seat);
         }
         while (cleanup) {
             boolean passed = false;
             boolean completed = false;
             try {
                 if (expired != null) {
-                    passed = screens.passHeld(userId, clock.instant());
+                    passed = screens.passHeld(seat, clock.instant());
                 }
                 if (expired == null || passed) {
-                    screens.trim(userId, true);
+                    screens.trim(seat, true);
                 }
                 completed = true;
             } catch (RuntimeException ex) {

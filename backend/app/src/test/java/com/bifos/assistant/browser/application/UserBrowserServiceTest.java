@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -1191,7 +1192,7 @@ class UserBrowserServiceTest {
                 new BrowserAgentTabs(), TestBrowserOwners.nobody(),
                 () -> Duration.ofMinutes(30),
                 Duration.ofSeconds(2)),
-            new BrowserLoginHold(),
+            BrowserHolds.login(),
             (userId, endpoint) -> {
             });
     }

@@ -294,7 +294,7 @@ public class UserBrowserRevival {
      * 카드가 열려 있으면 미룬다. 사람의 화면 열기는 로그인 칸을 채우는 중일 때만 미룬다.
      */
     private String deferReason(UserBrowser browser, BrowserUse use) {
-        if (loginHold.held(browser.userId())) {
+        if (loginHold.held(browser.seat())) {
             return "login_filling";
         }
         if (use == BrowserUse.HUMAN_SCREEN) {
