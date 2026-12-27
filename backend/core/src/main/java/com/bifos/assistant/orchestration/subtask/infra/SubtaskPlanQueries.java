@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.infra;
 
+import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import java.time.Instant;
 import java.util.Collection;
 import org.springframework.data.jpa.repository.Modifying;
@@ -20,6 +21,15 @@ interface SubtaskPlanQueries {
             """)
     int startPlan(@Param("workId") Long workId, @Param("plannedAt") Instant plannedAt,
         @Param("cutoff") Instant cutoff, @Param("now") Instant now);
+
+
+    /** 사람이 시작하는 계획의 모든 줄에 받을 때 정한 계정을 한 번 적는다. 품질 평가의 계획처럼 이미 적힌 줄은 바꾸지 않는다(usage-daily-quota 설계 "저장"). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update DelegatedSubtask s set s.quotaScope = :scope, s.modelCategory = :category
+            where s.workId = :workId and s.status = 'PLANNED' and s.quotaScope is null
+            """)
+    int acceptPlan(@Param("workId") Long workId, @Param("scope") QuotaScope scope, @Param("category") String category);
 
 
     /** 고친 계획의 시각을 그 일의 모든 줄에 새로 적는다. 시작한 계획은 바꾸지 않는다(설계 「계획 고치기」). */

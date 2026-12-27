@@ -141,7 +141,7 @@ public class WorkDelegations {
                     redelegations.refusalOf(origin).ifPresent(refusal -> {
                         throw new StepsRefused(refusal);
                     });
-                    return creation.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title);
+                    return creation.save(user.id(), origin.conversationId(), origin.id(), null, createKey, plan.news(), title, null);
                 });
                 scheduler.schedule(user.id());
                 return WorkCreated.saved(created, creation.savedIds(createKey, created));

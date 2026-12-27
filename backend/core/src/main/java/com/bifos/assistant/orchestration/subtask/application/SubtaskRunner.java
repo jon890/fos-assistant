@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
@@ -173,6 +174,8 @@ public class SubtaskRunner {
             StartKind kind = startKind(subtask, current, unparented, grandchild.isPresent());
             input = input.following(grandchild.map(DelegatedAskRow::getExecutionId)
                 .orElseGet(() -> kind == StartKind.CONTINUATION ? subtaskExecutions.findLastOwnSinceQueued(subtaskId) : null));
+            input = input.onAccount(grandchild.isEmpty() && subtask.runsAsAccepted()
+                ? AcceptedAccount.of(subtask.quotaScope(), subtask.modelCategory()) : null);
             handedOff = true;
             if (unparented) {
                 runner.runUnparented(
@@ -209,7 +212,7 @@ public class SubtaskRunner {
      * @param grandchild 답을 받은 손자 질문을 잇는 시도
      */
     static StartKind startKind(DelegatedSubtask subtask, AgentExecution current, boolean unparented, boolean grandchild) {
-        boolean accepted = unparented && subtask.currentExecutionId() == null;
+        boolean accepted = subtask.runsAsAccepted() || unparented && subtask.currentExecutionId() == null;
         boolean ranSinceQueued = current != null && !current.startedAt().isBefore(subtask.queuedAt());
         return grandchild || accepted || ranSinceQueued ? StartKind.CONTINUATION : StartKind.PART_OF_RUN;
     }
