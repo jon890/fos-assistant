@@ -242,7 +242,16 @@ async function readWantedPages(
           errors,
         };
       }
-      break;
+      // 앞 쪽이 다음을 알려 이 쪽을 불렀다. 빈 응답을 정상으로 두면
+      // 아직 읽지 않은 공고가 이번 수집에서 빠진 공고로 내려간다.
+      errors.push(`wanted list: offset=${offset} 쪽이 0건이다`);
+      return {
+        items,
+        listedCount: items.length,
+        failedCount: 1,
+        listBroken: false,
+        errors,
+      };
     }
     for (const item of page.items) {
       if (items.length >= wantedLimit) break;

@@ -221,6 +221,36 @@ test("목록은 왔지만 직무에 맞는 공고가 없으면 정상이다", as
   expect(health.failedSources).toEqual([]);
 });
 
+test("앞 쪽이 다음을 알려 준 뒤 그 쪽이 비면 읽은 공고는 남기고 부분 실패로 남긴다", async () => {
+  const calls = installFetch((url) => {
+    if (url.searchParams.get("offset") === "0") {
+      return {
+        data: [listItem(1), listItem(2)],
+        next: "https://evil.example/next",
+      };
+    }
+    return { data: [], next: "https://evil.example/more" };
+  });
+
+  const result = await collect(40);
+  const pages = listCalls(calls);
+  expect(pages).toHaveLength(2);
+  expect(pages[1]?.searchParams.get("offset")).toBe("2");
+  expect(calls.some((href) => href.includes("evil.example"))).toBe(false);
+  expect(result.postings.map((posting) => posting.identityHash)).toEqual([
+    "wanted:1",
+    "wanted:2",
+  ]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 2,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("offset=2");
+  expect(result.errors?.join(" ")).toContain("0건");
+  expect(result.diagnostics.message).toContain("listed=2");
+});
+
 test("중간 쪽이 실패하면 앞에서 읽은 공고는 남기고 그 요청은 다시 하지 않는다", async () => {
   const calls = installFetch((url) => {
     if (url.searchParams.get("offset") === "0") {
