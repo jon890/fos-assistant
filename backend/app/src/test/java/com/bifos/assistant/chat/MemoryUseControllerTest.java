@@ -25,7 +25,6 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
-import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -38,13 +37,11 @@ import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import java.time.Instant;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -66,9 +63,6 @@ class MemoryUseControllerTest {
     MemoryService memoryService;
 
     @Autowired
-    MemoryRepository memories;
-
-    @Autowired
     ConversationRepository conversations;
 
     @Autowired
@@ -82,9 +76,6 @@ class MemoryUseControllerTest {
 
     @Autowired
     ExecutionContextSourceRepository contextSources;
-
-    @Autowired
-    JdbcTemplate jdbc;
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private MockMvc mvc;
@@ -117,16 +108,6 @@ class MemoryUseControllerTest {
         contextSources.save(ExecutionContextSource.of(
             run.id(), 0, "MEMORY_READ", "memory:" + memory.id(), "INLINE", "FRESH"));
         when(currentUser.require()).thenReturn(dad);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id = ?", run.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM agent_execution WHERE id = ?", run.id());
-        jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
-        memories.deleteById(memory.id());
     }
 
 

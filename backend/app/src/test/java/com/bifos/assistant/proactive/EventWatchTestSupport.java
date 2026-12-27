@@ -37,12 +37,11 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * 사건 감지 통합 검사가 함께 쓰는 준비와 정리다(ADR-20261105 / event-watch). 사용자 하나와 에이전트 하나에 대역 플러그인 연결을 붙이고
+ * 사건 감지 통합 검사가 함께 쓰는 준비다(ADR-20261105 / event-watch). 사용자 하나와 에이전트 하나에 대역 플러그인 연결을 붙이고
  * 사건 감지를 켠다.
  *
  * <p>대시보드의 목록 조회와 카탈로그는 대역이고, 사건 실행은 대역 Hermes 가 답한다. 모든 값은 합성이다.
@@ -93,15 +92,6 @@ abstract class EventWatchTestSupport extends ProactiveTestSupport {
         assertThat(watches.enable(user.id(), agent.id(), CONNECTOR, clock.instant()).checkpoint())
             .as("켤 때 지점은 켠 시각이다")
             .isEqualTo(clock.instant());
-    }
-
-
-    @AfterEach
-    void unbind() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM agent_connector_binding WHERE connection_id IN"
-            + " (SELECT id FROM connector_connection WHERE user_id = ?)", user.id());
-        jdbc.update("DELETE FROM connector_connection WHERE user_id = ?", user.id());
     }
 
 
