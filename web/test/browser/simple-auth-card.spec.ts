@@ -175,7 +175,7 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     await expect(page.getByTestId("simple-auth-card")).toHaveCount(0);
     expect(closes).toEqual([{ outcome: "DONE" }]);
     await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "끝난 것은 아닐 수 있어요",
+      "간편인증 카드를 마쳤어요",
     );
   });
 
