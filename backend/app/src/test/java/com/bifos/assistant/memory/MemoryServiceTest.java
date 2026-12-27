@@ -7,6 +7,8 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.EmbeddingText;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
+import com.bifos.assistant.memory.application.dto.MemorySearchCursor;
+import com.bifos.assistant.memory.application.dto.MemorySearchItem;
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.application.dto.RelevanceCandidate;
 import com.bifos.assistant.memory.application.MemoryTexts;
@@ -34,6 +36,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -107,7 +110,7 @@ class MemoryServiceTest {
 
         RelevanceCandidate candidate = new RelevanceCandidate(deleted.id(), "지울 항목", "내용", MemoryScope.USER, ADMIN.id());
         String text = EmbeddingText.of("지울 항목", "내용", embeddingProperties.maxTextChars());
-        MemoryEmbeddingRows.write(jdbc, deleted.id(), embeddingProperties.model(), texts.embeddingFingerprint(MemoryScope.USER, ADMIN.id(), embeddingProperties.model(), text).orElseThrow(), new float[] {1f});
+        MemoryEmbeddingRows.write(jdbc, deleted.id(), embeddingProperties.model(), texts.embeddingFingerprint(ADMIN.id(), embeddingProperties.model(), text).orElseThrow(), new float[] {1f});
         assertThat(vectorCache.vectorsFor(List.of(candidate))).containsKey(deleted.id());
 
         memories.delete(ADMIN, deleted.id());
@@ -182,15 +185,22 @@ class MemoryServiceTest {
 
 
     @Test
-    @DisplayName("개인 항목은 주인만 보고 그룹 항목은 같은 그룹이 본다")
-    void personalItemsOnlyOwnerSeesAndGroupItemsSameGroupSees() {
-        Memory personal = memories.create(ADMIN, MemoryScope.USER, "개인", "내용", false);
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹", "내용", false);
+    @DisplayName("같은 그룹의 관리자와 구성원도 서로의 기억을 보거나 찾거나 고치거나 지우지 못한다")
+    void sameGroupUsersNeverReachEachOthersMemories() {
+        Memory admins = memories.create(ADMIN, MemoryScope.USER, "관리자 등산", "관리자는 등산을 한다", false);
+        Memory members = memories.create(MEMBER, MemoryScope.USER, "구성원 등산", "구성원도 등산을 한다", false);
 
-        assertThat(personal.groupId()).isNull();
-        assertThat(memories.readableBy(ADMIN)).extracting(Memory::id).contains(personal.id(), group.id());
-        assertThat(memories.readableBy(MEMBER)).extracting(Memory::id).containsExactly(group.id());
+        assertThat(memories.readableBy(ADMIN)).extracting(Memory::id).containsExactly(admins.id());
+        assertThat(memories.readableBy(MEMBER)).extracting(Memory::id).containsExactly(members.id());
         assertThat(memories.readableBy(OTHER_GROUP)).isEmpty();
+        assertThat(memories.searchFor(ADMIN, CORE, "등산", 10, MemorySearchCursor.first("등산"), Optional.empty()).items())
+            .extracting(MemorySearchItem::id).containsExactly(admins.id());
+        assertThat(memories.searchFor(MEMBER, CORE, "등산", 10, MemorySearchCursor.first("등산"), Optional.empty()).items())
+            .extracting(MemorySearchItem::id).containsExactly(members.id());
+        assertNotFound(() -> memories.bodyFor(ADMIN, CORE, members.id()));
+        assertNotFound(() -> memories.update(ADMIN, members.id(), "고침", false, 1));
+        assertNotFound(() -> memories.delete(ADMIN, members.id()));
+        assertNotFound(() -> memories.delete(MEMBER, admins.id()));
     }
 
 
@@ -212,7 +222,6 @@ class MemoryServiceTest {
         Memory proposed = memories.proposeUser(ADMIN, "제안", "내용", 99L);
 
         assertThat(proposed.scope()).isEqualTo(MemoryScope.USER);
-        assertThat(proposed.groupId()).isNull();
         assertThat(proposed.status()).isEqualTo(MemoryStatus.PROPOSED);
         assertThat(memories.alwaysInjectedFor(ADMIN, CORE)).isEmpty();
         assertThat(memories.indexedFor(ADMIN, CORE)).isEmpty();
@@ -271,7 +280,7 @@ class MemoryServiceTest {
     @Test
     @DisplayName("지워도 판이 남고 마지막 값이 지운 판으로 더해진다")
     void deletingKeepsHistoryAndAddsATombstone() {
-        Memory memory = memories.create(ADMIN, MemoryScope.GROUP, "제목", "처음 내용", false);
+        Memory memory = memories.create(ADMIN, MemoryScope.USER, "제목", "처음 내용", false);
         memories.update(ADMIN, memory.id(), "고친 내용", false, 1);
 
         memories.delete(ADMIN, memory.id());
@@ -354,37 +363,17 @@ class MemoryServiceTest {
 
 
     @Test
-    @DisplayName("그룹이 없는 사용자는 그룹이 비어 있는 그룹 항목을 보지 못한다")
-    void usersWithoutAGroupDoNotMatchGroupItemsWithoutAGroup() {
-        Memory orphan = repository.save(Memory.accepted(
-            MemoryScope.GROUP,
-            null,
-            null,
-            "주인 없는 그룹 항목",
-            "내용",
-            MemoryPlacement.core(MemoryRetrieval.SEARCH),
-            1L,
-            NOW));
-        CurrentUser noGroup = user(9L, null, UserRole.ADMIN);
-
-        assertThat(memories.readableBy(noGroup)).isEmpty();
-        assertNotFound(() -> memories.bodyFor(noGroup, CORE, orphan.id()));
-        assertNotFound(() -> memories.update(noGroup, orphan.id(), "고침", false, 1));
-        assertNotFound(() -> memories.delete(noGroup, orphan.id()));
-    }
-
-
-    @Test
-    @DisplayName("남의 개인 항목의 판과 다른 그룹 항목의 판은 없는 항목과 같게 비어 있다")
+    @DisplayName("남의 항목의 판은 고친 것도 지운 것도 없는 항목과 같게 비어 있다")
     void revisionsOfOthersItemsLookLikeMissingItems() {
         Memory personal = memories.create(ADMIN, MemoryScope.USER, "개인", "처음", false);
-        Memory group = memories.create(ADMIN, MemoryScope.GROUP, "그룹", "처음", false);
+        Memory deleted = memories.create(ADMIN, MemoryScope.USER, "지운 것", "처음", false);
         memories.update(ADMIN, personal.id(), "고침", false, 1);
-        memories.delete(ADMIN, group.id());
+        memories.delete(ADMIN, deleted.id());
 
         assertThat(memories.revisionsOf(MEMBER, personal.id())).isEmpty();
-        assertThat(memories.revisionsOf(OTHER_GROUP, group.id())).isEmpty();
-        assertThat(memories.revisionsOf(MEMBER, group.id())).hasSize(1);
+        assertThat(memories.revisionsOf(MEMBER, deleted.id())).isEmpty();
+        assertThat(memories.revisionsOf(OTHER_GROUP, deleted.id())).isEmpty();
+        assertThat(memories.revisionsOf(ADMIN, deleted.id())).hasSize(1);
         assertThat(memories.revisionsOf(ADMIN, 999_999L)).isEmpty();
     }
 
@@ -492,8 +481,6 @@ class MemoryServiceTest {
         assertThat(repository.findById(created.id()).orElseThrow().summary()).isEqualTo("새로 만든 본문");
         Memory longCreated = memories.create(ADMIN, MemoryScope.USER, "긴 사실", "가".repeat(201), false);
         assertThat(repository.findById(longCreated.id()).orElseThrow().summary()).isEmpty();
-        Memory groupCreated = memories.create(ADMIN, MemoryScope.GROUP, "그룹 사실", "그룹 본문", false);
-        assertThat(repository.findById(groupCreated.id()).orElseThrow().summary()).isEmpty();
     }
 
 

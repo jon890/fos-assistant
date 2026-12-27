@@ -167,11 +167,10 @@ class RepositoryQueryMysqlTest {
     void executesMemorySpecifications() {
         MemoryRetrieval retrieval = MemoryRetrieval.values()[0];
         List<Specification<Memory>> specifications = List.of(
-            MemoryQueries.readableBy(1L, 1L),
-            MemoryQueries.readableBy(1L, null),
-            MemoryQueries.listedFor(1L, 1L),
-            MemoryQueries.injectable(1L, 1L, retrieval, null),
-            MemoryQueries.injectable(1L, 1L, retrieval, Set.of("core")),
+            MemoryQueries.readableBy(1L),
+            MemoryQueries.listedFor(1L),
+            MemoryQueries.injectable(1L, retrieval, null),
+            MemoryQueries.injectable(1L, retrieval, Set.of("core")),
             MemoryQueries.activePersonalTopics(1L, null),
             MemoryQueries.activePersonalTopics(1L, Set.of("core")),
             MemoryQueries.activePersonalTopics(1L, Set.of("core")).and(MemoryQueries.exceptNextStepHabits()));
@@ -182,9 +181,9 @@ class RepositoryQueryMysqlTest {
                 .as("%d번째 조건", i + 1)
                 .doesNotThrowAnyException();
         }
-        assertThatCode(() -> searchCandidates.candidatesFor(1L, 1L, Set.of("core"), UnaryOperator.identity()))
+        assertThatCode(() -> searchCandidates.candidatesFor(1L, Set.of("core"), UnaryOperator.identity()))
             .doesNotThrowAnyException();
-        assertThatCode(() -> searchCandidates.candidatesFor(1L, null, null, UnaryOperator.identity()))
+        assertThatCode(() -> searchCandidates.candidatesFor(1L, null, UnaryOperator.identity()))
             .doesNotThrowAnyException();
     }
 

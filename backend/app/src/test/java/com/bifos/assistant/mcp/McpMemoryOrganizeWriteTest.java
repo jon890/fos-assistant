@@ -149,30 +149,25 @@ class McpMemoryOrganizeWriteTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        // 제목은 암호문으로 저장돼 글자로 찾을 수 없다. 남으면 같은 그룹의 다른 검사가 읽는다
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         clear();
     }
 
 
     @Test
-    @DisplayName("하루 정리 트리는 그 collection 의 개인 기억만 찾고 읽으며, 다른 collection 과 지식 문서, 그룹 기억은 읽지 못하고 조립에도 없다")
+    @DisplayName("하루 정리 트리는 그 collection 의 개인 기억만 찾고 읽으며, 다른 collection 과 지식 문서는 읽지 못하고 조립에도 없다")
     void readsOnlyTargetCollection() throws Exception {
         Memory core = fact("고양이 기억", "고양이 둘을 키운다");
         Memory health = fact("고양이 병원 기억", "고양이가 아파 병원에 다닌다");
         jdbc.update("UPDATE memory SET collection = 'health' WHERE id = ?", health.id());
-        Memory group = memoryService.create(currentDad(), MemoryScope.GROUP, "정리 그룹 기억", "가족 고양이 사료는 토요일에 산다", false);
         Memory doc = memoryService.createDocument(currentDad(), "knowledge", "cat-care", "고양이 돌봄", "고양이 사료 주기");
 
         JsonNode found = call("memory_search", json.createObjectNode().put("query", "고양이"));
 
-        assertThat(text(found)).contains("\"id\":" + core.id()).doesNotContain("\"id\":" + health.id(), "\"id\":" + group.id(), "\"id\":" + doc.id());
+        assertThat(text(found)).contains("\"id\":" + core.id()).doesNotContain("\"id\":" + health.id(), "\"id\":" + doc.id());
         assertThat(call("memory_read", json.createObjectNode().put("id", health.id())).path("isError").asBoolean()).isTrue();
-        assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
         String context = Objects.toString(assembler.assembleIn(currentDad(), MemoryAccess.organize(Set.of("core")), null).instructions(), "");
-        assertThat(context).contains("고양이 기억").doesNotContain("고양이 병원 기억", "정리 그룹 기억", "고양이 돌봄");
+        assertThat(context).contains("고양이 기억").doesNotContain("고양이 병원 기억", "고양이 돌봄");
     }
 
 
