@@ -368,7 +368,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
         boolean first = "카드나 질문 먼저".equals(next);
         String told = ("시간 제한".equals(why) ? "기다리는 시간이 지나" : "서비스가 다시 시작돼") + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. "
-            + (first ? "기다리는 카드나 질문을 먼저 마친 뒤 " : "") + AGAIN;
+            + (first ? "대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 기다려 주세요. 그 뒤 " : "") + AGAIN;
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
         assertThat(returnedNotices()).as("한 번만 알린다").containsExactly(told);
         assertThat(todo().paymentResumable()).as("글이 말한 단추").isEqualTo(!first);
@@ -396,11 +396,17 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
     @ParameterizedTest(name = "돌아간 까닭={0}")
     @CsvSource({"시간 제한,기다리는 시간이 지나", "재시작,서비스가 다시 시작돼"})
-    @DisplayName("맡긴 일이 이미 끝난 결제가 할 일로 돌아가면 보이지 않는 지금 하기를 누르라고 하지 않고, 주문 내역을 확인한 뒤 할 일을 닫으라고 한 번 알린다")
-    void interruptedLookupOfEndedWorkTellsToClose(String why, String cause) throws Exception {
+    @DisplayName("내역을 확인하는 중에 사용자가 일을 그만둔 결제가 할 일로 돌아가면 보이지 않는 지금 하기를 누르라고 하지 않고, 주문 내역을 확인한 뒤 할 일을 닫으라고 한 번 알린다")
+    void interruptedLookupOfStoppedWorkTellsToClose(String why, String cause) throws Exception {
         deferred(true);
-        waitingFor("없음");
-        jdbc.update("update delegated_subtask set status = 'FAILED', work_finished_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+        resume();
+        scheduler.stopWork(user.id(), conversation, subtaskId);
+        background.awaitIdle(Duration.ofSeconds(20));
+        if (!"STOPPED".equals(subtaskStatus())) {
+            // 도는 실행이 멈춰야 일이 그만둠으로 끝난다
+            endRun("CANCELLED", null);
+        }
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
 
         for (int again = 0; again < 2; again++) {
             if ("시간 제한".equals(why)) {
