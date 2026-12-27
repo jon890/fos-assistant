@@ -29,6 +29,8 @@ import type { Turn } from "./message-types";
 import { useFlowEntry } from "./use-flow-entry";
 import { useConversationHandoffs } from "./use-conversation-handoffs";
 import { useSiteChanges } from "./site-change-card";
+import { useAccountCards } from "./use-account-cards";
+import { useAccountEntry } from "./use-account-entry";
 import { useBrowserCards } from "./use-browser-cards";
 import type { ActivityState } from "./activity/activity-state";
 import { TaskCardView, type TaskCardActions } from "./task-card";
@@ -283,6 +285,11 @@ export function useConversationTodo({
     refreshKey,
     shownAnswers,
   );
+  const accounts = useAccountCards(
+    conversation?.writable === false ? null : conversationId,
+    refreshKey,
+    shownAnswers,
+  );
   const handoffs = useConversationHandoffs({
     conversationId,
     refreshKey: `${refreshKey}:${changes.revision}`,
@@ -310,7 +317,7 @@ export function useConversationTodo({
     },
   ]);
   /** 답 바로 아래, 맡긴 일 카드보다 먼저 그리는 것이다. 상품 고르기 카드는 그 카드가 연 승인 카드보다 먼저 그린다 */
-  const offered = joinCardLists([offers.list, approvals.list]);
+  const offered = joinCardLists([offers.list, approvals.list, accounts.list]);
   /** 맡긴 일 카드 뒤와 결과 메시지 아래에 그리는 할 일이다 */
   const todos = joinCardLists([chatStarts, followUps, confirms]);
   const lists = joinCardLists([requests, offered, todos]);
@@ -411,6 +418,12 @@ export function useConversationTodo({
     seekFlowTodo({ handoff: entrySeek });
     clearEntrySeek();
   }, [entrySeek, clearEntrySeek, seekFlowTodo]);
+  useAccountEntry(
+    conversationId,
+    handoffs.all.length > 0,
+    accounts.entry,
+    seekFlowTodo,
+  );
   useFlowEntry({
     conversationId,
     // 내부 점검에서 기다리는 승인과 넘기기도 맡긴 일 응답의 `elsewhere` 로 받은 뒤 진입을 처리한다.
@@ -553,8 +566,13 @@ export function useConversationTodo({
     /** 위 막대 "확인할 일" 이 1건 이상이다 */
     needsAction: needsCount(counts) > 0,
     status: browserCards.status,
-    /** 자리를 옮겨 다니는 로그인과 연결 카드다. 화면이 바뀌지 않는 한 곳에 둔다 */
-    dockedLogins: handoffs.dockedLogins,
+    /** 자리를 옮겨 다니는 로그인과 연결, 저장한 계좌 카드다. 화면이 바뀌지 않는 한 곳에 둔다 */
+    dockedCards: (
+      <>
+        {handoffs.dockedLogins}
+        {accounts.docked}
+      </>
+    ),
   };
 }
 
