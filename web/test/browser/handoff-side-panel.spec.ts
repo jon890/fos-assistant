@@ -231,18 +231,22 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
   hermes,
 }) => {
   await page.clock.install();
-  await test.step("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 옮겨도 펼친 채다", async () => {
-    const fake = await fakeScreen(page);
-    await routeLiveHandoff(page);
+  await routeLiveHandoff(page);
+  await openStart(page);
+  const input = page.getByRole("textbox", { name: "메시지" });
+  /** 답이 도는 동안 뜬 카드에서 원격 화면을 연다. 앞 조건의 대화를 이어 쓴다. */
+  const openWhileRunning = async (text: string) => {
     await hermes.holdNextRun();
-    await openStart(page);
-    await page
-      .getByRole("textbox", { name: "메시지" })
-      .fill("자리를 옮기는 카드");
+    await input.fill(text);
     await page.getByRole("button", { name: "보내기" }).click();
     await hermes.waitForHeldRun();
     await page.reload();
-    const screen = await openScreen(page);
+    return openScreen(page);
+  };
+
+  await test.step("「전체 화면」 으로 펼친 뒤 답이 끝나 카드가 자리를 옮겨도 펼친 채다", async () => {
+    const fake = await fakeScreen(page);
+    const screen = await openWhileRunning("자리를 옮기는 카드");
     const toggle = screen.getByRole("button", { name: "전체 화면" });
     await toggle.click();
     await hermes.releaseHeldRun();
@@ -259,20 +263,13 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
     );
     expect(first).toBeNull();
     expect(new Set(moved)).toEqual(new Set(["true"]));
+    // 전체 화면은 초점을 가두므로 다음 조건이 입력창을 쓰게 되돌린다
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
   });
 
   await test.step("화면 옆에서 글을 쓰는 중에 카드가 자리를 옮겨도 초점은 입력창에 남는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await fakeScreen(page);
-    await routeLiveHandoff(page);
-    await hermes.holdNextRun();
-    await openStart(page);
-    const input = page.getByRole("textbox", { name: "메시지" });
-    await input.fill("글을 쓰는 중");
-    await page.getByRole("button", { name: "보내기" }).click();
-    await hermes.waitForHeldRun();
-    await page.reload();
-    await openScreen(page);
+    await openWhileRunning("글을 쓰는 중");
     await input.fill("다음 말");
     await hermes.releaseHeldRun();
     await answerSettled(page);
@@ -282,18 +279,7 @@ test("답이 끝나 원격 화면 카드가 자리를 옮겨도 펼친 상태와
   });
 
   await test.step("화면 옆에서 다른 단추에 가 있는 동안 카드가 자리를 옮겨도 초점을 가져오지 않는다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await fakeScreen(page);
-    await routeLiveHandoff(page);
-    await hermes.holdNextRun();
-    await openStart(page);
-    await page
-      .getByRole("textbox", { name: "메시지" })
-      .fill("단추에 가 있는 중");
-    await page.getByRole("button", { name: "보내기" }).click();
-    await hermes.waitForHeldRun();
-    await page.reload();
-    await openScreen(page);
+    await openWhileRunning("단추에 가 있는 중");
     const link = page.getByRole("link").first();
     await link.focus();
     await hermes.releaseHeldRun();

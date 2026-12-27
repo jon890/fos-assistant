@@ -94,7 +94,9 @@ export async function serveState(page: Page, first: object) {
     served = 0;
     for (const expected of [1, 2]) {
       await page.clock.runFor(POLL_MS);
-      await expect.poll(() => served).toBeGreaterThanOrEqual(expected);
+      await expect
+        .poll(() => served, { intervals: [20] })
+        .toBeGreaterThanOrEqual(expected);
     }
   };
 }
