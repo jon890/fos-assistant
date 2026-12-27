@@ -394,6 +394,35 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
+    @ParameterizedTest(name = "돌아간 까닭={0}")
+    @CsvSource({"시간 제한,기다리는 시간이 지나", "재시작,서비스가 다시 시작돼"})
+    @DisplayName("맡긴 일이 이미 끝난 결제가 할 일로 돌아가면 보이지 않는 지금 하기를 누르라고 하지 않고, 주문 내역을 확인한 뒤 할 일을 닫으라고 한 번 알린다")
+    void interruptedLookupOfEndedWorkTellsToClose(String why, String cause) throws Exception {
+        deferred(true);
+        waitingFor("없음");
+        jdbc.update("update delegated_subtask set status = 'FAILED', work_finished_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+
+        for (int again = 0; again < 2; again++) {
+            if ("시간 제한".equals(why)) {
+                clock.advance(Duration.ofMinutes(11));
+                limits.closeOverdue(clock.instant());
+            } else {
+                sweep.sweep();
+            }
+        }
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(returnedNotices()).containsExactly(
+            cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일에서 끝냄이나 그만둠을 눌러 주세요.");
+        assertThat(todo().paymentResumable()).as("글이 말한 대로 단추가 없다").isFalse();
+        assertThat(todo().paymentWorkEnded()).isTrue();
+
+        close(true);
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
+    }
+
+
     /**
      * "지금 하기" 로 이어 간 비서가 그것을 기다리며 멈췄다.
      *
