@@ -269,6 +269,38 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int close(@Param("ids") Collection<Long> ids, @Param("now") Instant now, @Param("outcome") HandoffOutcome outcome);
 
 
+    /** 플러그인을 쓸 준비가 끝나기를 기다리는 줄이다. 만든 순서대로다. */
+    @Query("select a from ConnectorAction a where a.handoff.outcome = AWAITING_READY order by a.id")
+    List<ConnectorAction> findAwaitingReady();
+
+
+    /** 그 사용자의 그 대화에서 플러그인을 쓸 준비가 끝나기를 기다리는 줄이다. 만든 순서대로다. */
+    @Query("select a from ConnectorAction a where a.userId = :userId and a.conversationId = :conversationId and a.handoff.outcome = AWAITING_READY order by a.id")
+    List<ConnectorAction> findAwaitingReadyIn(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+
+
+    /**
+     * 기다리던 줄을 이어 간 것으로 바꾼다. 준비 끝 사건과 예약 확인이 함께 와도 하나만 1을 받는다.
+     *
+     * @param now 이어 가기를 연 시각. 뒤에 시작한 실행이 이 카드에 묶인다
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorAction a set a.handoff.outcome = DONE, a.handoff.closedAt = :now where a.id = :id and a.handoff.outcome = AWAITING_READY")
+    int resumeAwaiting(@Param("id") Long id, @Param("now") Instant now);
+
+
+    /** 기다리던 줄을 이어 가지 않고 끝낸다. 이미 끝났으면 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorAction a set a.handoff.outcome = :outcome where a.id = :id and a.handoff.outcome = AWAITING_READY")
+    int dropAwaiting(@Param("id") Long id, @Param("outcome") HandoffOutcome outcome);
+
+
+    /** 비서에게 안내하며 끝낸 기다림을 다시 건다. 다른 까닭으로 끝났으면 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorAction a set a.handoff.outcome = AWAITING_READY where a.id = :id and a.handoff.outcome = MOVED_ON")
+    int awaitAgain(@Param("id") Long id);
+
+
     /**
      * 닫은 넘기기를 다시 연다. 카드를 닫은 뒤 이어 가는 실행을 시작하지 못했을 때, 닫은 그 까닭 그대로인 줄만 되돌린다. 넘긴 시각은 주문과 탭을 맞춰 보는
      * 기준이라 바꾸지 않는다. 서버가 확인한 로그인으로 닫던 표시는 지워, 다시 누를 때 화면을 새로 본다.
@@ -400,7 +432,8 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
         update ConnectorAction a set a.loginDispatch = 'CONFIRMED'
-        where a.id = :id and a.userId = :owner and a.handoff.need = LOGIN and a.handoff.closedAt is not null and a.handoff.outcome = DONE
+        where a.id = :id and a.userId = :owner and a.handoff.need = LOGIN and a.handoff.closedAt is not null
+        and a.handoff.outcome in (DONE, AWAITING_READY)
         """)
     int confirmClosedLogin(@Param("id") Long id, @Param("owner") Long owner);
 
@@ -579,7 +612,7 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
         select a from ConnectorAction a where a.userId = :userId and a.conversationId = :conversationId
         and a.handoff.need = LOGIN and a.handoff.closedAt is not null
         and (a.handoff.outcome in (LOGIN_EXPIRED, INVALID) or a.loginReplacementId is not null
-            or (:includeLoginResults = true and a.handoff.outcome in (DONE, DONE_UNCONFIRMED, STOPPED)))
+            or (:includeLoginResults = true and a.handoff.outcome in (DONE, DONE_UNCONFIRMED, AWAITING_READY, STOPPED)))
         order by a.id desc
         """)
     List<ConnectorAction> closedLogins(@Param("userId") Long userId, @Param("conversationId") Long conversationId,

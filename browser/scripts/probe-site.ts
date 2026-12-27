@@ -91,8 +91,6 @@ export function siteHosts(count: number): string[] {
 
 /** 합성 페이지를 여는 사이트의 첫 화면이다. */
 export const SITE_URL = new URL("/", siteUrls(1)[0]).href;
-/** 동작 기록에 남아야 하는 사이트 이름이다. */
-export const SITE_HOST = new URL(SITE_URL).hostname;
 
 /** 서로 다른 사이트 count 개로 답하는 웹 서버를 띄운다. */
 export function startSite(stage: Stage, count: number): void {

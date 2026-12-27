@@ -112,7 +112,7 @@ PR1 은 새 제안을 만들지 않지만 지금 줄은 남는다. 바로 저장
 | 비밀번호, PIN | "비밀번호", "비번", "패스워드", "password", "PIN", "핀번호" 뒤에 구분 표지(`:`, `=`, "는", "은", "이")와 값이 오는 것. "암호" 는 낱말 하나("암호는", "암호:")일 때만 보고 "암호화", "암호화폐" 는 보지 않는다 |
 
 - 전화번호(`01X-XXXX-XXXX`), 주소, 회원번호는 모양이 겹치지 않게 둔다(스펙 DECISION43). 테스트가 이 셋과 "암호화폐 투자 중" 이 걸리지 않음을 지킨다
-- `memory_remember`, `knowledge_write` 의 제목, 요약, 본문과 `memory_forget` 의 남길 제목, 본문, 요약(`remaining_title`, `remaining_content`, `remaining_summary`) 어디서든 찾으면 저장하지 않고 `isError` 없이 `status=secret_refused`(저장 도구는 첫 줄 `saved=false status=secret_refused`)와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다.
+- `memory_remember`, `knowledge_write` 의 제목, 요약, 본문과 `memory_forget` 의 남길 제목, 본문, 요약(`remaining_title`, `remaining_content`, `remaining_summary`) 어디서든 찾으면 저장하지 않고 `isError` 없이 `status=secret_refused`(저장 도구는 첫 줄 `saved=false status=secret_refused`)와 "비밀값은 기억하지 않는다. 까닭을 말하고, 로그인 정보는 외부 서비스 연결이나 브라우저의 로그인 저장에 두라고 안내한다" 를 돌려준다. 저장 도구에서 걸린 것이 계좌번호뿐이고 사용자가 직접 쓴 글에 답하는 실행이면 대신 `account_save` 를 알린다([저장한 계좌 설계](../account-numbers/design.md#기억과의-경계)).
 - 작업 지식 설계의 `task_knowledge_write` 도 개인 항목을 저장하기 전에 같은 검사를 부른다(아래 "다른 기능과의 의존")
 - 지시에도 같은 규칙을 적는다. 코드 검사는 지시를 놓친 경우를 막는 마지막 자리다
 - 화면에서 사람이 쓰는 글은 검사하지 않는다
@@ -252,7 +252,7 @@ REQ4 의 "그 문서의 이력을 열어도 지운 값이 보이지 않는다" �
 
 `memory.application` 의 `MemoryTopicSimilarity` 가 새 문서를 만드는 호출(`memory_remember` 의 새 줄, `knowledge_write` 의 새 key) 앞에서 돈다. 번호로 고치는 호출과 `replaces` 가 있는 합치기는 보지 않는다(스펙 DECISION15).
 
-1. 후보는 요청자의 쓰는 중인 개인 맥락 주제 문서 가운데 그 에이전트가 받는 collection 의 것이다(스펙 DECISION25). 두 도구 모두 기억과 지식 문서를 함께 본다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)를 새로 쓰면 습관 문서만, 그 밖의 글은 습관 문서가 아닌 것만 후보다. 예매나 구매와 딸린 기록의 묶음(`linked-record-`)도 묶음끼리만 비교한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "합쳐지지 않게 하기")
+1. 후보는 요청자의 쓰는 중인 개인 맥락 주제 문서 가운데 그 에이전트가 받는 collection 의 것이다(스펙 DECISION25). 두 도구 모두 기억과 지식 문서를 함께 본다. 이어서 할 일 습관 문서(`document_key` 가 `next-step-`)를 새로 쓰면 습관 문서만, 그 밖의 글은 습관 문서가 아닌 것만 후보다. 예매나 구매와 딸린 기록의 묶음(`linked-record-`)도 묶음끼리만 비교한다([딸린 기록 맞추기 설계](../../proactive/linked-change/design.md)의 "묶음의 비교와 합치기")
 2. 지금 검색의 `MemoryRelevance.score` 로 새 글의 주제와 요약(없으면 본문 앞 200자)을 질의 삼아 점수를 매긴다. 키워드 범위와 의미 유사도의 기준값은 지금 설정(`assistant.memory.relevance.*`)을 그대로 쓴다. 질의 벡터는 지금 검색처럼 트랜잭션 밖에서 만들고, 임베딩을 못 쓰면 키워드만 본다
 3. 기준을 넘는 문서 가운데 같은 origin 실행의 `execution_context_source` 에 `MEMORY_SIMILAR` 줄로 이미 보인 문서를 뺀다. 남는 것이 없으면 만든다. 같은 답에서 같은 문서로 돌려보낸 뒤 다시 부르면 문구가 달라도 만든다(스펙 DECISION26)
 4. 남는 문서가 있으면 만들지 않는다. 상위 3개의 번호, 주제, 종류와 고칠 도구(기억은 `memory_remember`, 지식 문서는 `knowledge_write`)와 "같은 주제면 그 도구에 memory_id 로 주어 고치고, 기억 여럿은 memory_remember 의 replaces 로 합치고, 다른 주제면 같은 호출을 다시 부른다" 를 `saved=false status=similar_found` 로 돌려준다. 그 문서들을 `MEMORY_SIMILAR` 줄(`source_ref=memory:<번호>`, 제목만 보였다)로 남긴다.

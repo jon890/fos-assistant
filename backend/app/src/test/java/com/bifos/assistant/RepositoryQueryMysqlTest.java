@@ -24,7 +24,7 @@ import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.infra.QualityModelCallStore;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -199,8 +199,8 @@ class RepositoryQueryMysqlTest {
         AppUserRepository users = context.getBean(AppUserRepository.class);
         AppUser user = users.saveAndFlush(AppUser.of("quality-mysql@example.test", "평가 사용자", groupId, UserRole.MEMBER));
         users.markEvaluation(user.id(), started);
-        QualityRunRepository runs = context.getBean(QualityRunRepository.class);
-        QualityRun quality = runs.saveAndFlush(QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, null, 0,
+        EvalRunStore runs = context.getBean(EvalRunStore.class);
+        QualityRun quality = runs.save(QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, 0,
             EvalResult.started(null, List.of()), started));
         String root = RunSession.newQualitySessionId(quality.publicId());
         AgentExecution execution = context.getBean(AgentExecutionRepository.class).saveAndFlush(AgentExecution.builder()
@@ -220,20 +220,21 @@ class RepositoryQueryMysqlTest {
         assertThat(store.executionId(groupId, profile, firstCall)).contains(execution.id());
         assertThat(store.executionId(groupId, profile, childCall)).contains(execution.id());
 
-        store.record(quality.id(), execution.id(), firstCall);
-        store.record(quality.id(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 2, null, null));
-        store.record(quality.id(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 0, 2, null));
-        store.record(quality.id(), execution.id(), childCall);
-        runs.flush();
+        store.record(quality.publicId(), execution.id(), firstCall);
+        store.record(quality.publicId(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 2, null, null));
+        store.record(quality.publicId(), execution.id(), new ModelCallNotice(root, root, rootTurn, observed, 0, 2, null));
+        store.record(quality.publicId(), execution.id(), childCall);
+        // 순번은 JPA 가 적으므로 SQL 로 읽기 전에 반영한다
+        context.getBean(AgentExecutionRepository.class).flush();
 
         String prefix = RunSession.qualityPrefix(quality.publicId());
-        ModelCallCoverage coverage = store.coverage(quality.id(), prefix);
+        ModelCallCoverage coverage = store.coverage(quality.publicId(), prefix);
         assertThat(coverage.expected()).containsExactlyInAnyOrder(
             new ExpectedTurn(execution.id(), root, true), new ExpectedTurn(execution.id(), child, true));
         assertThat(coverage.received()).containsExactlyInAnyOrder(
             new TurnCounts(execution.id(), root, 2, 2, 2), new TurnCounts(execution.id(), child, 1, 1, null));
-        store.clear(quality.id());
-        assertThat(store.coverage(quality.id(), prefix).received()).isEmpty();
+        store.clear(quality.publicId());
+        assertThat(store.coverage(quality.publicId(), prefix).received()).isEmpty();
     }
 
 

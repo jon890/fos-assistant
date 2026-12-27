@@ -1,5 +1,10 @@
 "use client";
 
+import { cn } from "cn";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
@@ -65,7 +70,10 @@ export function PushSettings({
       : BLOCKED_NOTICES[view.state];
   return (
     <div className="space-y-6">
-      <section aria-labelledby="this-device-title" className="space-y-3">
+      <section
+        aria-labelledby="this-device-title"
+        className={cn("space-y-3", SETTINGS_CARD)}
+      >
         <h2 id="this-device-title" className="text-base font-semibold">
           이 기기
         </h2>
@@ -76,7 +84,11 @@ export function PushSettings({
           </Notice>
         ) : null}
         {view.state === "ready" ? (
-          <Button onClick={() => void enable()} disabled={busy}>
+          <Button
+            className={SETTINGS_BUTTON}
+            onClick={() => void enable()}
+            disabled={busy}
+          >
             {busy ? "알림을 켜는 중…" : "이 기기에서 알림 받기"}
           </Button>
         ) : null}
@@ -85,6 +97,7 @@ export function PushSettings({
             <p className="text-sm">이 기기는 알림을 받고 있어요</p>
             <Button
               variant="outline"
+              className={SETTINGS_BUTTON}
               onClick={() => void disable()}
               disabled={busy}
             >
@@ -111,7 +124,10 @@ function DeviceList({
   thisHash: string | null;
 }) {
   return (
-    <section aria-labelledby="devices-title" className="space-y-3">
+    <section
+      aria-labelledby="devices-title"
+      className={cn("space-y-3", SETTINGS_CARD)}
+    >
       <h2 id="devices-title" className="text-base font-semibold">
         알림을 받는 기기
       </h2>
@@ -120,12 +136,12 @@ function DeviceList({
           알림을 받는 기기가 없어요.
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="divide-y divide-border">
           {devices.map((device) => (
             <li
               key={device.id}
               data-testid="push-device"
-              className="flex flex-wrap items-center gap-2 px-4 py-3"
+              className="flex flex-wrap items-center gap-2 py-3"
             >
               <span className="font-medium">{device.name}</span>
               {device.endpointHash === thisHash ? (

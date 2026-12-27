@@ -22,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,13 +64,6 @@ class DeployIntakeTest {
     void setUp() {
         DeployIntakeTestSupport.settleLeftoverWork(jdbc);
         clock.set(T0);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM notification");
-        users.deleteAll();
     }
 
 

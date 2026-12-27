@@ -40,7 +40,7 @@ export function AgentControlSwitch({
   }
 
   return (
-    <div className="space-y-1 border-t border-border pt-3">
+    <div className="space-y-1">
       <div className="flex items-center justify-between gap-4">
         <Label htmlFor="browser-agent-control">
           에이전트가 이 브라우저를 쓰게 하기

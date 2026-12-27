@@ -306,7 +306,7 @@ public class ConnectorHandoffs {
         return closed.stream().map(action -> {
             String reason = switch (action.handoff().outcome()) {
                 case SUPERSEDED -> "REPLACED";
-                case DONE_UNCONFIRMED -> "DONE";
+                case DONE_UNCONFIRMED, AWAITING_READY -> "DONE";
                 case STOPPED -> action.loginReplacementId() == null ? "STOPPED" : "SITE_CHANGED";
                 default -> action.handoff().outcome().name();
             };
@@ -442,6 +442,35 @@ public class ConnectorHandoffs {
 
 
     /**
+     * 플러그인을 쓸 준비가 끝나기를 기다리던 카드 하나를 끝낸다({@link HandoffOutcome#AWAITING_READY}). 겹쳐 불러도 처음 바꾼 쪽만 참이다. 카드의 알림과 로그인 정리는
+     * 닫을 때 이미 했다.
+     *
+     * @param outcome 이어 가면 {@code DONE}. 이어 간 실행이 카드 뒤의 실행으로 묶이도록 닫은 시각도 지금으로 옮긴다. 그 밖은 닫은 시각을 그대로 둔다
+     */
+    @Transactional
+    public boolean endWaiting(ConnectorAction action, HandoffOutcome outcome) {
+        int changed = outcome == HandoffOutcome.DONE ? handoffs.resumeAwaiting(action.id(), clock.instant()) : handoffs.dropAwaiting(action.id(), outcome);
+        if (changed == 0) {
+            return false;
+        }
+        afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 비서에게 안내하며 {@link HandoffOutcome#MOVED_ON} 으로 끝낸 기다림을 다시 건다. 사용자가 그 일을 이어 달라고 했다고 비서가 정했을 때 부른다. 닫은 시각은 그대로 두어 기다리는
+     * 한도가 늘지 않는다.
+     */
+    @Transactional
+    public void waitAgain(ConnectorAction action) {
+        if (handoffs.awaitAgain(action.id()) > 0) {
+            afterCommit(action);
+        }
+    }
+
+
+    /**
      * {@link #close} 로 닫은 카드를 다시 연다. 이어 가는 실행을 시작하지 못해 사람이 다시 눌러야 할 때 부른다.
      * 사람이 방금 누른 카드가 아니면 {@link #giveBackAndNotify} 를 쓴다.
      *
@@ -537,7 +566,7 @@ public class ConnectorHandoffs {
         notifications.resolve(action.userId(), NotificationKind.HANDOFF_REQUESTED, action.publicId());
         afterCommit(action);
         if (action.handoff().need() == HandoffNeed.LOGIN) {
-            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.RELOGGED) {
+            if (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.AWAITING_READY || outcome == HandoffOutcome.RELOGGED) {
                 ServiceConnectArgs.loginSiteOf(action).or(() -> logins.site(browserKeys.of(action), action.publicId()))
                     .ifPresent(site -> {
                         // 커밋하면 기다리던 하위 작업이 바로 이어 가며 기다림을 지운다. 그 전에 읽어 사건에 담는다
@@ -549,7 +578,7 @@ public class ConnectorHandoffs {
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
             runAfterCommit(() -> scheduler.schedule(() -> {
                 if (!stillOpen(action)) {
-                    logins.end(action.publicId(), HandoffOutcome.continues(outcome));
+                    logins.end(action.publicId(), HandoffOutcome.finished(outcome));
                 }
             }, scheduler.getClock().instant()));
         }
@@ -574,20 +603,6 @@ public class ConnectorHandoffs {
                 scheduler.getClock().instant().plus(TAB_RELEASE_DELAY)));
         }
         return true;
-    }
-
-
-    /**
-     * 연결만 부탁한 사이트 연결 카드를 닫는다. 그 줄을 잠그고 인자의 {@code then} 을 다시 읽어, 그사이 이어 할 일이 생겼으면(같은 카드를 다시 부탁) 닫지
-     * 않고 거짓이다. 연결을 다시 부탁하는 쪽도 같은 줄을 잠그고 {@code then} 을 고치므로 둘이 겹치지 않는다(rule-68).
-     */
-    @Transactional
-    public boolean closeConnectOnly(ConnectorAction action) {
-        ConnectorAction locked = actionRows.findByPublicIdForUpdate(action.publicId()).orElse(null);
-        if (locked == null || ServiceConnectArgs.of(locked).filter(args -> !args.then()).isEmpty()) {
-            return false;
-        }
-        return close(locked, false, HandoffOutcome.DONE);
     }
 
 

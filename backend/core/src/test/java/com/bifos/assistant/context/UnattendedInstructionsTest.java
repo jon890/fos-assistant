@@ -42,4 +42,11 @@ class UnattendedInstructionsTest {
         assertThat(UnattendedInstructions.SECTION).contains("이번 차례가 새로 할 것이다. 지난 차례를 끝냈다는 까닭으로 빼지 않는다",
             "지난 차례의 제안을 사용자가 아직 누르지 않았으면 위 제안의 기준을 따른다", "한 번이면 되는 일", "때마다 하던 일을 사용자가 그만두었으면 이번 차례도 만들지 않는다");
     }
+
+
+    @Test
+    @DisplayName("하려던 일을 할 일로 남길 때는 시킨 일이든 아니든 제안 카드의 칸을 모두 주라고 한다. 브리핑과 먼저 살펴보기에서는 시켰다고 해도 그 칸이 없으면 거절된다")
+    void asksForEveryProposalFieldWhetherRequestedOrNot() {
+        assertThat(UnattendedInstructions.SECTION).contains("(reason, source, offer, start_text)은 언제나 모두 준다", "requested 도 true");
+    }
 }

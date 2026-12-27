@@ -90,6 +90,13 @@ public final class MemorySecrets {
     }
 
 
+    /** 비밀값 모양이 계좌번호뿐인가. 글들을 {@link #present(String...)} 처럼 이어 본다. 카드 번호나 신분번호, 비밀번호가 하나라도 있으면 거짓이다. */
+    public static boolean onlyAccount(String... texts) {
+        String text = Normalizer.normalize(joined(Arrays.asList(texts)), Normalizer.Form.NFKC);
+        return present(text) && passwordValues(text).isEmpty() && documentNumbers(text).isEmpty() && secretNumbers(text, false).isEmpty();
+    }
+
+
     /** 비밀값 자리를 바꿀 글이다. */
     public static final String REDACTED = "[지움]";
     /** 지운 뒤 남은 글이 이것뿐이면 비밀값 밖에 남은 내용이 없다고 본다. 비밀값 이름, 번호라는 말, 조사, 구분 표지다. */

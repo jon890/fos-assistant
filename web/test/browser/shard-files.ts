@@ -151,6 +151,7 @@ export const PURE_SPECS = [
   "login-keep-script.spec.ts",
   "login-screen-script.spec.ts",
   "provider-targets.spec.ts",
+  "request-box.spec.ts",
   "saved-accounts-card.spec.ts",
 ];
 

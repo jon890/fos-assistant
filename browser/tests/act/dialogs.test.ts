@@ -155,7 +155,7 @@ test("확인 창을 보관하고 전달하는 모듈에는 파일 쓰기와 로�
   );
   assert.doesNotMatch(
     source,
-    /\b(?:node:)?fs\b|console\.|process\.std(?:out|err)|action-log|writeFile/,
+    /\b(?:node:)?fs\b|console\.|process\.std(?:out|err)|writeFile/,
   );
 });
 
@@ -1208,20 +1208,10 @@ test(
       },
     );
 
-    await t.test(
-      "창 때문에 멈춘 것은 기록의 종류로 구별되고 창의 글과 주소는 기록에 없다",
-      async () => {
-        const written = await until(async () => {
-          const text = live.actions();
-          return /"code":"dialog_open"/.test(text) && text;
-        });
-        assert.match(written, /"kind":"dialog"/);
-        for (const text of [written, live.output]) {
-          assert.ok(!text.includes(PRIVATE));
-          assert.ok(!text.includes("load-confirm"));
-        }
-      },
-    );
+    await t.test("창의 글과 주소는 서비스 출력에 없다", () => {
+      assert.ok(!live.output.includes(PRIVATE));
+      assert.ok(!live.output.includes("load-confirm"));
+    });
   },
 );
 

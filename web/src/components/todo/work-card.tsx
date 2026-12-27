@@ -3,22 +3,22 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { resumeNoticeOf } from "@/components/chat/briefing-resume";
 import { useResumeNotices, type ResumeNotice } from "./resume-notices";
+import { RowHead } from "./row-head";
 import { acknowledgeConnectorAction } from "@/lib/connector-action-acknowledge";
 import { chatHref, refusalText } from "@/lib/finished-work";
 import { ATTENTION_CHANGED_EVENT } from "@/lib/follow-up-api";
 import { CATALOG_RESUME_KEY } from "@/lib/task-catalog";
 import { resumeCatalogStop } from "@/lib/task-catalog-api";
 import {
+  cardKindText,
+  cardNowText,
   failedApprovals,
   itemTitle,
-  kindLabel,
-  nowText,
   retryHref,
   stepDetail,
   stepText,
@@ -38,6 +38,9 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const failed = failedApprovals(item);
+  const kind = cardKindText(item);
+  const now = cardNowText(item);
+  const more = item.steps.length > 0 || item.chat !== null || item.elsewhere;
   const resumeKey = item.resumeKey ?? null;
   const notice = currentNotice(useResumeNotices().of(item.key), resumeKey);
   return (
@@ -48,39 +51,34 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
       data-failed={failed.length > 0 ? "true" : undefined}
       className="rounded-lg border border-border bg-card text-sm"
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)}
-        className="flex min-h-11 w-full items-start gap-2 rounded-lg px-3 py-2 text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      <RowHead
+        more={more}
+        open={open}
+        panelId={panelId}
+        onToggle={() => setOpen((value) => !value)}
       >
-        <span className="min-w-0 flex-1">
+        {kind || failed.length > 0 ? (
           <span
             data-testid="work-kind"
             className="block text-xs text-muted-foreground"
           >
-            {kindLabel(item)}
-            {failed.length > 0 ? " · 실패" : null}
+            {[kind, failed.length > 0 ? "실패" : null]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
-          <span className="block font-medium break-words whitespace-pre-wrap">
-            {itemTitle(item)}
-          </span>
+        ) : null}
+        <span className="block font-medium break-words whitespace-pre-wrap">
+          {itemTitle(item)}
+        </span>
+        {now ? (
           <span
             data-testid="work-now"
             className="mt-0.5 block text-xs break-words whitespace-pre-wrap text-muted-foreground"
           >
-            {nowText(item)}
+            {now}
           </span>
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn(
-            "mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform",
-            open && "rotate-180",
-          )}
-        />
-      </button>
+        ) : null}
+      </RowHead>
       {resumeKey || notice ? (
         <ResumeRow itemKey={item.key} resumeKey={resumeKey} />
       ) : null}
@@ -91,7 +89,7 @@ export function WorkCard({ item }: { item: WorkTreeItem }) {
           ))}
         </div>
       ) : null}
-      {open ? (
+      {open && more ? (
         <div
           id={panelId}
           data-testid="work-detail"
@@ -221,9 +219,7 @@ function Detail({ item }: { item: WorkTreeItem }) {
             );
           })}
         </ol>
-      ) : (
-        <p className="text-muted-foreground">따로 볼 단계가 없어요</p>
-      )}
+      ) : null}
       {item.chat ? (
         <Link
           href={chatHref(item.chat)}

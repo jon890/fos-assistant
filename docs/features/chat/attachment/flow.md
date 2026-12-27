@@ -602,7 +602,7 @@ GIF/WebP 변환과 네 형식의 개요는 같은 서명으로 `/internal/hermes
 
 **사진마다 그 대화에서 몇 번째 사진인지도 붙이고, 사용자에게는 그 순번으로 가리키라고 적는다.**
 디스크 이름은 첨부 번호라 대화를 넘어 커진다. 에이전트가 `19.jpg` 를 「사진 19」 로 적으면 사진이 열한 장인 대화에서 사용자가 어느 것인지 찾지 못한다.
-순번은 메시지 순서와, 한 메시지 안에서 사용자가 고른 순서로 센 것이라 화면의 순서와 같다. 그 순서는 `chat_attachment.position` 이 갖는다([`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_attachment」).
+순번은 메시지 순서와, 한 메시지 안에서 사용자가 고른 순서로 센 것이라 화면의 순서와 같다. 그 순서는 `chat_attachment.position` 이 갖는다([`ChatAttachment`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/attachment/domain/ChatAttachment.java)).
 
 ### 갈리는 지점(사진 첨부)
 

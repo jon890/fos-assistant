@@ -3,6 +3,8 @@ package com.bifos.assistant.browser.service.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
+import com.bifos.assistant.browser.service.FakeServiceRoutes;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import java.util.Base64;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
@@ -11,7 +13,6 @@ import com.bifos.assistant.browser.service.application.BrowserServiceLogins;
 import com.bifos.assistant.browser.service.application.BrowserServiceSecret;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
-import java.net.URI;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.Map;
@@ -62,11 +63,11 @@ class LoginCipherTest {
     void acceptsOnlyAuthenticatedConfirmation() {
         JsonMapper json = JsonMapper.builder().build();
         BrowserServiceSecret secret = new BrowserServiceSecret(new InMemoryServerSecrets());
-        Target target = new Target("container", URI.create("http://browser.example"));
-        byte[] container = ServiceKeys.containerKey(secret.secret(), target.containerId());
+        Target target = new Target(new BrowserRef("container"));
+        byte[] container = ServiceKeys.containerKey(secret.secret(), target.browser().value());
         byte[] auth = ServiceKeys.authKey(container);
         for (String mode : List.of("ok", "unsealed", "wrongDirection", "unsigned", "notCleared")) {
-            BrowserServiceClient client = new BrowserServiceClient(secret, request -> {
+            BrowserServiceClient client = new BrowserServiceClient(FakeServiceRoutes.of(secret), request -> {
                 String path = request.uri().getPath();
                 String caller = request.headers().get(ServiceSignature.CALLER);
                 String time = request.headers().get(ServiceSignature.TIME);

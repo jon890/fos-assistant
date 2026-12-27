@@ -18,6 +18,10 @@ public interface BrowserClickReplies {
     Map<String, Object> humanHeld(McpCaller caller, String done);
 
 
+    /** 그 탭에서 조작이 성공했다. */
+    void screenActed(McpCaller caller, String tabId);
+
+
     /** 브라우저를 쓸 수 없다는 결과다. */
     Map<String, Object> unavailable();
 

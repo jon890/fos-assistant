@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { positionContentHash } from "../../../lib/career-store/positions/hash.ts";
+import { filterEligiblePostings } from "../validator.ts";
 import { parseSkPosting, skCareersAdapter } from "./sk-careers.ts";
 
 // 회사 이름은 수집 대상 판정에 필요한 값이고 공고의 내용은 모두 지어냈다.
@@ -141,4 +142,47 @@ test("SK 상세를 읽지 못하면 본문을 비우고 실패를 알린다", as
     postings: [{ mainTasks: "", requirements: "", preferred: "" }],
     errors: ["sk-careers detail T1: Error: HTTP 503"],
   });
+});
+
+const boxHtml = (body: string): string =>
+  `<body><div class="menu">직무소개 메뉴 글</div><div class="detail-content-wrapper">${body}</div>
+<div class="floating-box"><h2 class="box-title">${refs("<가온 서비스> 백엔드 개발")}</h2><button>관심공고등록</button></div>
+<p>Copyright © 2026 가온</p></body>`;
+
+test("SK 본문 상자에 정해진 큰 절과 아는 업무 제목이 없어도 업무를 담는다", () => {
+  const detail = boxHtml(
+    "<h3>가온에서의 하루</h3><p>가상 서버를 만듭니다.</p><h3>자격요건</h3><p>가상 경력 3년</p>",
+  );
+  expect(parseSkPosting(job, detail)).toMatchObject({
+    mainTasks: "가온에서의 하루 가상 서버를 만듭니다.",
+    requirements: "가상 경력 3년",
+    preferred: "",
+  });
+});
+
+test("SK 본문 상자의 업무 큰 절 이름만 달라져도 자격 앞의 글을 업무로 담는다", () => {
+  const detail = boxHtml(
+    section("가온에서의 하루", "<p>가상 서버를 만듭니다.</p>") +
+      section("이런 분과 함께 하고 싶습니다.", "<p>가상 경력 3년</p>") +
+      section("미리 확인해 주세요.", "<p>가상 안내</p>"),
+  );
+  expect(parseSkPosting(job, detail)).toMatchObject({
+    mainTasks: "가온에서의 하루 가상 서버를 만듭니다.",
+    requirements: "가상 경력 3년",
+    preferred: "",
+  });
+});
+
+test("SK 직무 분류로만 고른 공고가 공통 필터에서도 남는다", () => {
+  const posting = parseSkPosting(
+    { ...job, title: "주문 시스템 담당" },
+    boxHtml(
+      section("이런 일을 합니다.", "<p>가상 주문 흐름을 돌봅니다.</p>") +
+        section("이런 분과 함께 하고 싶습니다.", "<p>가상 경력 3년</p>"),
+    ),
+  );
+  expect(posting?.mainTasks).toBe("가상 주문 흐름을 돌봅니다.");
+  expect(
+    filterEligiblePostings([posting!], new Date("2026-12-27T00:00:00Z")),
+  ).toMatchObject({ eligible: [{ title: "주문 시스템 담당" }] });
 });

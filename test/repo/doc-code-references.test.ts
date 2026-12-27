@@ -38,6 +38,7 @@ const JAVA_PACKAGE_ROOTS = [
   "backend/admin/src/main/java/com/bifos/assistant",
   "backend/app/src/main/java/com/bifos/assistant",
   "backend/shared/src/test/java/com/bifos/assistant",
+  "backend/user/src/test/java/com/bifos/assistant",
   "backend/core/src/test/java/com/bifos/assistant",
   "backend/quality/src/test/java/com/bifos/assistant",
   "backend/app/src/test/java/com/bifos/assistant",

@@ -256,7 +256,7 @@ public class IntegrationTestDoubles {
     @Primary
     FakeBrowserScreens fakeBrowserScreens(FakeCdpTargets cdp) {
         FakeBrowserScreens screens = new FakeBrowserScreens(
-            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> Map.copyOf(cdp.openedBy), url -> cdp.create(null, url));
+            () -> List.copyOf(cdp.pages), tab -> cdp.pageRead, () -> Map.copyOf(cdp.openedBy), url -> cdp.create(url));
         screens.documentIsTab = true;
         screens.moved = (tabId, url) -> {
             String arrived = cdp.navigationDestination == null ? url : cdp.navigationDestination;

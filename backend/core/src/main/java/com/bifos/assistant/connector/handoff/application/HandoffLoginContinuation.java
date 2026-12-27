@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -100,7 +101,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
      *
      * @throws ApiException 그 대화에 도는 turn 이 있으면 {@code CONVERSATION_BUSY}. 카드는 닫지 않는다
      */
-    HandoffCloseResult resume(LoginContinuationRequest continuation) {
+    public HandoffCloseResult resume(LoginContinuationRequest continuation) {
         CurrentUser user = continuation.user();
         Long conversationId = continuation.conversationId();
         var conversation = access.requireOwn(user, conversationId);
@@ -144,11 +145,18 @@ public class HandoffLoginContinuation implements HeldContinuations {
      * 카드 없이 서버가 같은 대화에서 정해 둔 글로 이어 간다. 결제 넘기기의 묶음이 내역 읽기와 다시 맞추기를 비서에게 시킬 때 쓴다
      * (docs/features/connectors/payment-handoff/design.md 의 「두 경계」). 그 대화에 도는 turn 이 있으면 닫힐 때 연다.
      *
+     * @param ready 열기 직전에 묻는다. 미뤘다가 여는 때도 다시 묻고, 거짓이면 열지 않고 버린다
      * @return 이어 가는 turn 을 열었거나 미뤘으면 참
      */
-    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
-        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, () -> true), () -> {
+    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier ready) {
+        return resumeWhenIdle(new LoginContinuationRequest(user, conversationId, originExecutionId, text, ready), () -> {
         });
+    }
+
+
+    /** 열기 직전에 물을 조건이 없는 이어 가기다. */
+    public boolean continueQuietly(CurrentUser user, Long conversationId, Long originExecutionId, String text) {
+        return continueQuietly(user, conversationId, originExecutionId, text, () -> true);
     }
 
 
@@ -169,7 +177,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 throw ex;
             }
             Deferred waiting = new Deferred(continuation, onClosed,
-                loginTurns.hold(continuation.user().id(), continuation.originExecutionId()));
+                loginTurns.holdDeferred(continuation.user().id(), continuation.originExecutionId()));
             if (!defer(continuation.conversationId(), waiting, false)) {
                 release(waiting);
             }
@@ -331,7 +339,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;
-            String failed = continuation.giveBack() != null && !started[0] ? continuation.giveBack().notice() : RESUME_FAILED;
+            String failed = continuation.giveBack() != null && !started[0] ? continuation.giveBack().notice()
+                : continuation.failedNotice() != null ? continuation.failedNotice() : RESUME_FAILED;
             events.publish(conversationId, ChatEvent.error(code.name(), failed));
             notices.post(conversationId, failed);
         } finally {

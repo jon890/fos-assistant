@@ -11,7 +11,7 @@ import { Skeleton } from "@fos/shared/components/ui/skeleton.tsx";
 import type { OverviewRead } from "./use-overview-read";
 
 /**
- * 요약 카드 하나의 틀이다. 제목 옆에 「그룹 전체」 를 적고, 읽는 중은 뼈대, 실패는 그 카드 안에서만 안내와 다시 읽기를 그린다.
+ * 요약 카드 하나의 틀이다. 제목 옆에 「전체」 를 적고, 읽는 중은 뼈대, 실패는 그 카드 안에서만 안내와 다시 읽기를 그린다.
  *
  * <p>실패 응답의 오류 코드와 메시지는 그리지 않는다.
  */
@@ -35,7 +35,7 @@ export function OverviewCard<T>({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <h2 className="text-base font-semibold">{title}</h2>
-          <Badge variant="outline">그룹 전체</Badge>
+          <Badge variant="outline">전체</Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">

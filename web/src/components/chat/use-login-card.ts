@@ -25,6 +25,7 @@ import {
   receiveCard,
   type LoginValues,
 } from "@/lib/login-form-state";
+import { useAutoFinish, type FinishEnd } from "./use-auto-finish";
 import { useLoginShare, type LoginShared } from "./use-login-share";
 
 /** 펼친 카드가 끝나지 않은 단계에서 다시 읽는 간격이다. 화면을 읽는 중(`JUDGING`)이면 더 자주 읽는다. */
@@ -39,19 +40,13 @@ const DONE_DELAY_MS = 1_500;
 const INITIAL_RETRY_MS = 1_500;
 const INITIAL_RETRY_MAX = 5;
 
-/**
- * 끝난 안내 뒤 저절로 마침을 보낸 넘기기 번호다. 카드가 지워졌다 새로 그려져도 같은 넘기기에 저절로 두 번 보내지 않게 모듈에 둔다. 마침이
- * 거절되면 사람이 카드의 단추로 다시 보낸다. 저절로 다시 보내면 거절이 되풀이되며 사이트를 거듭 열게 한다.
- */
-const autoFinished = new Set<string>();
-
 /** 누른 뒤 응답을 기다리는 동안 접힌 줄에 보일 누른 종류다. 간편 로그인은 고른 제공자 이름을 함께 든다. */
 type Pending = { working: LoginWorking; providerName: string | null };
 
 /**
  * 로그인 카드의 상태를 읽고 값을 제출한다. 처음 그릴 때 한 번 읽고, 펼친 카드가 끝나지 않은 단계면 2초(화면을 읽는 중이면 1초)마다 다시
  * 읽는다. 사이트 화면이 승인이나 인증번호로 바뀌면 칸을 보이던 카드도 바뀐다. 끝이면 안내를 보인 뒤
- * `onFinished` 를 부른다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
+ * `onFinished(true)` 를 부른다. 원격 화면의 「다 했어요」 는 사람이 누른 것이라 `onFinished(false)` 다. 승인 화면이면 남은 시간을 1초마다 줄여 보인다. 원격 화면은 어느 단계에서도 저절로 열지 않고 사람이 단추를 누를 때만
  * 연다. 제출 뒤 칸을 알아보지 못해도 카드가 큰 「화면 열기」 를 보일 뿐이다(스펙 DECISION64). 화면을 열 때는 서버가 로그인 창에 제출
  * 감지를 건다. 화면은 탭을 고르지 않고 지금 화면을 연다(browser-single-screen 설계 「PR2 화면과 API」). 화면의 「다 했어요」 는 서버가 받은 값을 저장하거나, 못 받았으면 `reenter` 로 칸을 다시 보인다.
  * 동작은 `docs/features/browser/in-chat-login/design.md` 의 「PR1 카드 API」 단계 표와 「PR2 저장」 이 갖는다.
@@ -59,11 +54,13 @@ type Pending = { working: LoginWorking; providerName: string | null };
 export function useLoginCard(
   conversationId: string,
   handoffId: string,
-  onFinished: () => void,
+  onFinished: (automatic: boolean) => Promise<FinishEnd>,
   onScreen: () => void,
   expanded: boolean,
   screenOpen: boolean,
   shared?: LoginShared,
+  /** 사람이 새로 보내거나 눌렀을 때 부른다 */
+  onActed?: () => void,
 ) {
   const { state, sending, setState, setSending, sharedRev } = useLoginShare(
     handoffId,
@@ -73,7 +70,7 @@ export function useLoginCard(
   const { values, site: valuesSite, cleared } = form;
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
-  const { failure, setFailure } = useStepFailure(state?.step);
+  const { failure, setFailure: setStepFailure } = useStepFailure(state?.step);
   // 누르면 응답을 기다리지 않고 바로 접는다(설계 「PR11 웹 카드」). 응답이 오면 지우고, 응답이 `WORKING` 이면 서버 상태로 계속 접는다
   const [pending, setPending] = useState<Pending | null>(null);
   // 서버의 `WORKING` 에는 간편 로그인의 계정 사이트가 아직 없을 수 있어 마지막에 고른 제공자 이름을 둔다
@@ -81,8 +78,6 @@ export function useLoginCard(
   const clock = useApprovalClock(state);
   const updateClock = clock.update;
   const screenOpening = useRef(false);
-  const finished = useRef(false);
-  const finishTimer = useRef<number | null>(null);
   // 사람이 보낸 요청의 시작과 끝마다 바꾸는 세대다. 그 앞에 시작한 상태 읽기의 응답이 늦게 오면 새 상태를 덮지 않게 버린다(rule-68)
   const generation = useRef(0);
   // 읽기를 시작한 때의 세대와 제출 번호다. 카드가 다시 그려져도 이어지는 제출 번호까지 같아야 응답을 받는다
@@ -93,10 +88,18 @@ export function useLoginCard(
     generation.current += 1;
   }, []);
   // 부모가 그릴 때마다 새로 만드는 함수라 읽기와 되풀이가 다시 시작하지 않게 마지막 함수를 둔다
-  const latest = useRef({ onFinished, onScreen });
+  const latest = useRef({ onScreen, onActed });
   useLayoutEffect(() => {
-    latest.current = { onFinished, onScreen };
+    latest.current = { onScreen, onActed };
   });
+  // 사람의 요청은 모두 지난 오류를 지우고 시작한다. 그때 위쪽이 들고 있는 다시 열린 까닭도 지운다
+  const setFailure = useCallback(
+    (message: string | null, at?: LoginCardState["step"]) => {
+      if (message === null) latest.current.onActed?.();
+      setStepFailure(message, at);
+    },
+    [setStepFailure],
+  );
 
   // 서버가 로그인 탭을 열고 제출 감지를 건 뒤 화면을 연다. 서버가 감지 없이 멈춘 탭을 돌려주면 그 탭으로 열고, 요청이 실패하면 열지 않고
   // 오류를 보여 「화면 열기」 로 다시 요청하게 한다. 감지 없이 연 화면에서 넣은 값은 저장할 기회가 없기 때문이다
@@ -123,35 +126,16 @@ export function useLoginCard(
     [setState, updateClock],
   );
 
-  // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다.
-  // 카드가 새로 그려져 위쪽에서 끝난 상태를 이어받아도 닫되, 저절로 보내는 마침은 넘기기마다 한 번뿐이다
-  const doneState = state?.step === "DONE" && state.notice !== "reenter";
-  // 서버가 끝 아닌 단계를 알리면 앞선 끝은 지났다. 다음에 오는 끝은 서버가 작업 탭을 다시 확인한 새 끝이라 한 번 더 저절로 마친다.
-  // 새로 그려진 카드가 이어받은 끝은 끝 아닌 단계를 거치지 않아 다시 보내지 않는다
-  const leftDone = state !== null && state.step !== "DONE";
-  useEffect(() => {
-    if (!leftDone) return;
-    if (finishTimer.current !== null) window.clearTimeout(finishTimer.current);
-    finishTimer.current = null;
-    finished.current = false;
-    autoFinished.delete(handoffId);
-  }, [leftDone, handoffId]);
-  useEffect(() => {
-    if (!doneState || finished.current || autoFinished.has(handoffId)) return;
-    finished.current = true;
-    finishTimer.current = window.setTimeout(() => {
-      autoFinished.add(handoffId);
-      latest.current.onFinished();
-    }, DONE_DELAY_MS);
-  }, [doneState, handoffId]);
-
-  // 카드가 사라지면 끝난 안내 뒤의 닫기를 보내지 않는다
-  useEffect(
-    () => () => {
-      if (finishTimer.current !== null)
-        window.clearTimeout(finishTimer.current);
-    },
-    [],
+  // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다
+  const finish = useAutoFinish(
+    handoffId,
+    state === null || state.notice === "reenter"
+      ? null
+      : state.step === "DONE"
+        ? "DONE"
+        : "OPEN",
+    DONE_DELAY_MS,
+    onFinished,
   );
 
   // 처음 읽기가 겹침(`BROWSER_LOGIN_BUSY`)이나 일시 실패면 잠시 뒤 다시 읽고, 몇 번 실패하면 오류와 「다시 읽기」 를 보인다
@@ -270,7 +254,7 @@ export function useLoginCard(
         );
       return;
     }
-    latest.current.onFinished();
+    finish.byHand();
   }
 
   const approvalCalls = useApprovalRequests(
@@ -325,6 +309,7 @@ export function useLoginCard(
     workingLine,
     openScreen,
     finishScreen,
+    finish,
     reenter: state?.notice === "reenter",
   };
 }

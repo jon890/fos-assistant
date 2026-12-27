@@ -12,6 +12,22 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** 요청해도 기억하지 않는 비밀값의 모양을 확인한다(docs/features/memory/memory-capture-rules/spec.md 의 REQ4, DECISION43). */
 class MemorySecretsTest {
 
+    @ParameterizedTest(name = "「{0}」 의 비밀값이 계좌번호뿐인가: {1}")
+    @CsvSource({
+        "가짜은행 계좌 110-000-004821, true",
+        "가짜은행 계좌 １１０-０００-００４８２１, true",
+        "가짜은행 계좌 110-000-004821 비밀번호는 abcd1234, false",
+        "가짜은행 계좌 110-000-004821 카드 4111 1111 1111 1111, false",
+        "가짜은행 계좌 110-000-004821 주민번호 900101-1234567, false",
+        "비밀번호는 abcd1234, false",
+        "카드 4111 1111 1111 1111, false",
+        "주거래 은행은 가짜은행이다, false"})
+    @DisplayName("계좌번호만 걸렸을 때와 카드 번호, 신분번호, 비밀번호가 섞였을 때를 가린다")
+    void tellsAccountOnly(String text, boolean expected) {
+        assertThat(MemorySecrets.onlyAccount(null, text)).isEqualTo(expected);
+    }
+
+
     @ParameterizedTest(name = "「{0}」 는 비밀값이다")
     @ValueSource(strings = {
         "주민등록번호는 900101-1234567 이다",

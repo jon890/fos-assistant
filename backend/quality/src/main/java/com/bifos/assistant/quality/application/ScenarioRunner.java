@@ -22,11 +22,11 @@ import com.bifos.assistant.quality.domain.ScenarioDefinition.Step;
 import com.bifos.assistant.quality.domain.ScenarioResult.StepResult;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.infra.ScenarioBriefingNews;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
 import com.bifos.assistant.quality.pastask.application.PastAsks;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
@@ -72,7 +72,7 @@ class ScenarioRunner {
     static final String MEANING_REASON = "meaningReason=";
 
     private final EvalRuns runs;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
     private final DeployCheckObserver observer;
@@ -82,7 +82,7 @@ class ScenarioRunner {
     private final ChatService chat;
     private final FollowUpService followUps;
     private final ScenarioMeaningJudge judge;
-    private final BackgroundTasks background;
+    private final LiveQualityRuns live;
     private final RoomConversations rooms;
     private final BriefingSchedules briefings;
     private final ScenarioBriefingNews briefingNews;
@@ -93,7 +93,7 @@ class ScenarioRunner {
 
     /** 시나리오 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#openScenario} 이 먼저 만든다. */
     void launch(Long runId, Long evaluationUserId, ScenarioDefinition definition) {
-        background.start("scenario-run-" + runId, () -> run(runId, evaluationUserId, definition));
+        live.start("scenario-run-" + runId, () -> run(runId, evaluationUserId, definition));
     }
 
 
@@ -109,7 +109,7 @@ class ScenarioRunner {
             Agent primary = evaluationUsers.primaryAgent(evaluation).orElseThrow(() -> new IllegalStateException("evaluation user has no primary agent"));
             // 새 대화는 말을 보내거나 카드를 누르는 단계가 있을 때만 연다. 브리핑과 작업 단계만 있는 시나리오는 기본 대화만 쓴다
             Conversation conversation = definition.steps().stream().anyMatch(step -> step.send() != null || step.press() != null)
-                ? chat.startEmpty(evaluation, primary.code()) : null;
+                ? openConversation(runId, evaluation, primary) : null;
             Instant runDeadline = rows.findById(runId).map(QualityRun::deadlineAt).orElse(null);
             context = new Context(runId, evaluation, primary, conversation, definition, runDeadline);
             for (Step step : definition.steps()) {
@@ -191,9 +191,6 @@ class ScenarioRunner {
         if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
             conversationId, conversationPublicId))) {
             return null;
-        }
-        if (context.conversation.hermesSessionId() == null) {
-            runs.markConversation(runId, context.conversation);
         }
         Instant deadline = deadline(context, startedAt);
         Attempt attempt = new Attempt(conversationId, observer.roots(conversationId).size());
@@ -315,7 +312,7 @@ class ScenarioRunner {
         Instant startedAt = clock.instant();
         List<String> expected = expected(step);
         List<PastAsk> asks = step.task().suggest().asks();
-        Long seedId = asks.isEmpty() ? null : chat.startEmpty(context.evaluation, context.primary.code()).id();
+        Long seedId = asks.isEmpty() ? null : openConversation(runId, context.evaluation, context.primary).id();
         try {
             if (!runs.recordStep(runId, new StepResult(step.id(), step.action().key(), ScenarioStepStatus.RUNNING, null, expected, List.of(), startedAt, null,
                 seedId, null))) {
@@ -331,6 +328,12 @@ class ScenarioRunner {
         } finally {
             context.seedLeft |= seedId != null && !conversations.dropConversation(context.evaluation, seedId);
         }
+    }
+
+
+    /** 대화의 session 에 이 실행의 번호를 넣어 연다. 번호를 단계에 적기 전에 멈춰도 다시 비우기가 찾는다. */
+    private Conversation openConversation(Long runId, CurrentUser evaluation, Agent primary) {
+        return runs.openConversation(runId, false, () -> chat.startEmpty(evaluation, primary.code()));
     }
 
 
