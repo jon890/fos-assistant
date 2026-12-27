@@ -12,6 +12,7 @@ import { leaks, startShop, writeStoreBrowser, type Shop } from "./place.ts";
 import {
   dropPayments,
   quiet,
+  shopStages,
   stopRoom,
   withStages,
   type Product,
@@ -154,6 +155,88 @@ test("멈추라고 하면 다음 것을 켜지 않고 켠 것을 끈다", async 
   assert.match(String(failure), /멈췄다/);
   assert.deepEqual(kept, []);
   assert.deepEqual(done, ["켬", "끔"]);
+});
+
+/**
+ * 걸음의 앞과 뒤마다 비서가 브라우저를 켜는 슬롯이다. 그때 중계에 붙은 것이 그 브라우저가 여는 곳을 정한다.
+ * `broken` 인 걸음은 던진다.
+ */
+function slot(left: string, broken?: string) {
+  let program = left;
+  let open: string[] = [];
+  /** 켜는 일을 시작한 뒤 뜬 브라우저를 모두 적는다. */
+  const seen: string[] = [];
+  const launch = () => {
+    open.push(program || "실제 사이트");
+    seen.push(program || "실제 사이트");
+  };
+  const step = (name: string, run: () => void) => () => {
+    launch();
+    if (name === broken) throw new Error(`${name} 실패`);
+    run();
+    launch();
+  };
+  const stages = shopStages({
+    open: step("가게", () => {}),
+    close: step("가게 끄기", () => {}),
+    attach: step("붙이기", () => (program = "새 가게")),
+    detach: step("떼기", () => {
+      // 바로 앞에서 모두 끄고 왔으므로 떼기를 시작할 때 켜진 하나만 있다
+      assert.equal(open.length, 1);
+      program = "";
+    }),
+    check: step("격리 확인", () => assert.equal(program, "새 가게")),
+    quiet: () => {
+      launch();
+      if (broken === "멈추기") throw new Error("멈추기 실패");
+      open = [];
+    },
+  });
+  return {
+    stages,
+    seen,
+    now: () => ({ program, open }),
+  };
+}
+
+test("앞 실행이 남긴 붙이기를 새것으로 덮어, 켜서 끝낼 때까지 실제 사이트를 여는 브라우저가 없다", async () => {
+  const { stages, seen, now } = slot("옛 가게");
+  const { failure, kept } = await withStages(stages, async () => {
+    assert.deepEqual(new Set(seen), new Set(["옛 가게", "새 가게"]));
+    assert.equal(now().program, "새 가게");
+  });
+  assert.equal(failure, undefined);
+  assert.deepEqual(kept, []);
+  assert.equal(now().program, "");
+  // 떼는 틈에 켜진 것도 꺼졌고, 남은 것은 모두 되돌린 뒤 가게를 끄는 동안 켜진 것이다
+  assert.deepEqual(now().open, ["실제 사이트", "실제 사이트"]);
+});
+
+test("부탁을 받기 전에, 붙이기 전에 뜬 실제 브라우저를 모두 끈다", async () => {
+  const { stages, now } = slot("");
+  await withStages(stages, async () =>
+    assert.deepEqual(new Set(now().open), new Set(["새 가게"])),
+  );
+});
+
+test("격리를 확인하지 못하거나 멈추지 못하면 모의 가게만 여는 상태로 두고 알린다", async () => {
+  for (const broken of ["격리 확인", "멈추기"]) {
+    const { stages, seen, now } = slot("옛 가게", broken);
+    const { failure, kept } = await withStages(stages, async () =>
+      assert.fail("부탁하면 안 된다"),
+    );
+    assert.match(String(failure), new RegExp(`${broken} 실패`));
+    assert.equal(kept.length, 1);
+    assert.equal(now().program, "새 가게");
+    assert.ok(!seen.includes("실제 사이트"));
+  }
+});
+
+test("가게를 띄우지 못하면 앞 실행이 남긴 붙이기를 그대로 둔다", async () => {
+  const { stages, seen, now } = slot("옛 가게", "가게");
+  await withStages(stages, async () => assert.fail("부탁하면 안 된다"));
+  assert.equal(now().program, "옛 가게");
+  assert.ok(!seen.includes("실제 사이트"));
 });
 
 test("대화의 도는 답과, 답을 기다리는 일과 카드까지 그만두게 하고 이미 끝난 것은 세지 않는다", async () => {

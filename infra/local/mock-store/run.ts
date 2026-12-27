@@ -194,6 +194,50 @@ export async function quiet(
   }
 }
 
+/**
+ * 가게와 비서의 브라우저를 켜고 끄는 차례다. 앞 실행이 남긴 붙이기는 지우지 않고 새것으로 덮는다.
+ * 지운 채로 준비하면 그 틈에 뜬 브라우저가 실제 사이트를 연다. 같은 까닭으로 격리도 붙인 채로 확인한다.
+ */
+export function shopStages(steps: {
+  open: () => unknown;
+  close: () => unknown;
+  attach: () => unknown;
+  detach: () => unknown;
+  check: () => unknown;
+  /** 비서의 일을 모두 멈추고 브라우저를 끈다. 멈추지 못하면 던진다. */
+  quiet: () => unknown;
+}): Stage[] {
+  let attached = false;
+  let checked = false;
+  return [
+    { name: "가게 서버", on: steps.open, off: steps.close },
+    {
+      name: "모의 가게용 브라우저",
+      on: async () => {
+        // 답을 받지 못했어도 켜졌을 수 있다
+        attached = true;
+        await steps.attach();
+        // 붙이기 전에 뜬 브라우저는 실제 사이트를 연다
+        await steps.quiet();
+        await steps.check();
+        checked = true;
+      },
+      off: async () => {
+        if (!attached) return;
+        // 붙인 채로 멈춘다. 멈추지 못하면 던져서 모의 가게만 여는 상태로 둔다
+        await steps.quiet();
+        if (!checked)
+          throw new Error(
+            "격리를 확인하지 못해 모의 가게만 여는 상태로 둔다. 까닭을 고친 뒤 다시 돌리면 끝날 때 되돌린다",
+          );
+        await steps.detach();
+        // 떼는 틈에 시작한 일과 켜진 브라우저를 다시 끈다
+        await steps.quiet();
+      },
+    },
+  ];
+}
+
 /** 돌릴 상황을 고른다. 고를 수 없으면 까닭을 던진다. */
 function choose(argv: string[]) {
   const { data, problems } = readData();
@@ -228,38 +272,23 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   const going = () => {
     if (stop) throw new Error("실행기를 멈췄다");
   };
-  // 멈추지 못하면 던져서 모의 가게만 여는 상태로 둔다
-  const realBrowsers = async () => {
-    await quiet();
-    callStoreBrowser("DELETE");
-    // 끄는 틈에 켜진 브라우저는 모의 가게만 연다
-    await stopRunningBrowsers();
-  };
-  const stages: Stage[] = [
-    { name: "앞 실행이 남긴 것", on: realBrowsers },
-    {
-      name: "가게 서버",
-      on: async () => {
-        shop = await startShop(id);
-        writeStoreBrowser(program, shop);
-        await checkIsolation(shop, program);
-      },
-      off: async () => {
-        await shop?.stop();
-        if (shop) removeShop(shop);
-      },
+  const stages = shopStages({
+    open: async () => {
+      shop = await startShop(id);
+      writeStoreBrowser(program, shop);
     },
-    {
-      name: "모의 가게용 브라우저",
-      on: async () => {
-        if (callStoreBrowser("PUT", { program }).program !== program)
-          throw new Error("브라우저 중계가 모의 가게용 브라우저를 켜지 못했다");
-        // 켜기 전에 뜬 브라우저는 실제 사이트를 연다
-        await stopRunningBrowsers();
-      },
-      off: realBrowsers,
+    close: async () => {
+      await shop?.stop();
+      if (shop) removeShop(shop);
     },
-  ];
+    attach: () => {
+      if (callStoreBrowser("PUT", { program }).program !== program)
+        throw new Error("브라우저 중계가 모의 가게용 브라우저를 켜지 못했다");
+    },
+    detach: () => callStoreBrowser("DELETE"),
+    check: () => checkIsolation(shop!, program),
+    quiet,
+  });
   const { failure, kept } = await withStages(
     stages,
     async () => {

@@ -15,7 +15,7 @@ flowchart TD
   bad[어긋난 자리를 알리고 멈춘다]:::rule
   up[3 테스트용 컨테이너에 가게를 띄운다]:::rule
   closed{4 가게 밖의 주소가 막혔나}:::rule
-  halt[켠 것을 끄고 시작하지 않는다]:::rule
+  halt[모의 가게만 여는 채로 두고 시작하지 않는다]:::rule
   ask[5 대화에서 사 달라고 한다]:::web
   find[6 비서가 가게에서 찾고 옵션과 가격을 읽는다]:::hermes
   choose[7 후보와 마지막 선택을 카드에서 고른다]:::human
