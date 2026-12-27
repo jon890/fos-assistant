@@ -1069,7 +1069,13 @@ export class ScreenService {
                   throw error;
                 }
               signal.throwIfAborted();
-            } else if (act) windows.payments.leave(id);
+            } else if (act) {
+              const { click, command } = driver;
+              driver.click = (...step) =>
+                windows.payments.during(id, () => click(...step));
+              driver.command = (...step) =>
+                windows.payments.during(id, () => command(...step));
+            }
             const running: Promise<object> = act
               ? runAct(
                   guardedDriver(driver, dialogs),

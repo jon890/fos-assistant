@@ -18,11 +18,17 @@ export interface NavigationGuard {
   stop(): Promise<{ cut: number; closed: number }>;
   /**
    * 끈 뒤에도 이 규칙으로 문서 요청을 계속 본다. 그 뒤에 켠 다른 장치가 켜져 있는 동안에는 matches 가 참인 요청만 이 규칙이 맡고
-   * 나머지는 그 장치가 맡는다. 창마다 마지막에 부른 하나만 남는다.
+   * 나머지는 그 장치가 맡는다. 그 장치가 끊은 요청은 cut 으로 알린다. 창마다 마지막에 부른 하나만 남는다.
    */
-  hold(matches: (request: NavigationRequest) => boolean): void;
+  hold(holder: Holder): void;
   /** hold 를 끝낸다. 여러 번 불러도 같다. */
   release(): void;
+}
+
+/** 끈 뒤에도 규칙을 남긴 쪽이다. */
+export interface Holder {
+  matches(request: NavigationRequest): boolean;
+  cut(request: NavigationRequest): void;
 }
 
 /** 그 창이 새로 여는 창을 닫는 감시를 켠다. 끄면 닫은 수를 준다. 실제는 BrowserWindows.closeOpened 다. */
@@ -90,7 +96,7 @@ interface Watch {
   rule: Rule;
   on: boolean;
   /** 끈 뒤에도 남은 규칙이다. */
-  held?: { rule: Rule; matches: (request: NavigationRequest) => boolean };
+  held?: { rule: Rule; holder: Holder };
   /** 끄기 전에 시작한 요청이 모두 왔는가. 그 뒤에 처음 보는 요청은 사람이나 화면이 새로 시작한 것이다. */
   settled: boolean;
   /** 끈 뒤에도 리다이렉트를 기다리느라 멈춰 세운 적이 있는가. 없으면 끈 뒤에 멈춘 요청은 모두 끄기 전에 시작한 것이다. */
@@ -178,7 +184,7 @@ function answerPaused(
   };
   const rule =
     before ??
-    (held && ((!watch.on && watch.settled) || held.matches(request))
+    (held && ((!watch.on && watch.settled) || held.holder.matches(request))
       ? held.rule
       : watch.rule);
   if (from !== undefined) {
@@ -195,7 +201,10 @@ function answerPaused(
   if (allowed) {
     sent.set(requestId, rule);
     if (request.top) rule.flying.add(requestId);
-  } else rule.cut++;
+  } else {
+    rule.cut++;
+    if (held && !before && rule !== held.rule) held.holder.cut(request);
+  }
   void answer(allowed);
 }
 
@@ -264,8 +273,8 @@ export async function fetchGuard(
         await off();
         return { cut: rule.cut, closed };
       })()),
-    hold: (matches) => {
-      watch.held = { rule, matches };
+    hold: (holder) => {
+      watch.held = { rule, holder };
     },
     release: () => {
       if (watch.held?.rule !== rule) return;

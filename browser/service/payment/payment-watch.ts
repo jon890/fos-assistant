@@ -7,6 +7,9 @@ import type {
 import { guardSession } from "../server/connection.ts";
 import { allowSite, type SiteRules } from "../server/sites.ts";
 
+/** 다른 조작이 끝난 뒤 그 조작이 시작한 요청이 마저 오기를 기다리는 시간이다. */
+const LATE_MS = 1000;
+
 /**
  * 결제 확정 단추를 누른 탭에서 나가는 제출을 결과가 정해질 때까지 본다. 서버가 승인한 주소로 내는 제출 한 번(확정 단추가 든 화면의 것)과
  * 그 응답에서 이어지는 GET 리다이렉트만 보내고, 다른 제출은 끊고 센다. 어느 주소가 맞는지는 서버가 정한다.
@@ -27,6 +30,8 @@ export class PaymentWatch {
   private own?: string;
   /** 누르는 동안이다. */
   pressing = false;
+  /** 이 탭을 쓰고 있는 다른 조작의 수다. 그동안의 요청은 그 조작의 것이라 막지 않는다. */
+  yielding = 0;
   private ending = false;
   private over = false;
 
@@ -42,19 +47,21 @@ export class PaymentWatch {
     work: () => Promise<Outcome>,
     inside?: string,
   ): Promise<Outcome> {
-    const { frameTree } = await this.session.send("Page.getFrameTree");
-    this.top = frameTree.frame.id;
-    this.own = inside ?? this.top;
-    this.guard = guard;
-    const watching = guardSession(this.session);
-    watching.on("Page.frameNavigated", this.moved);
-    // 감시 세션은 렌더러의 답을 기다리지 않는다
-    void watching.send("Page.enable").catch(() => {});
-    guard.hold((request) => this.matches(request));
     this.pressing = true;
-    // 던졌거나 failed 면 눌렸을 수 있어 계속 본다
-    let outcome: Outcome = "failed";
+    let outcome: Outcome = "changed";
     try {
+      const { frameTree } = await this.session.send("Page.getFrameTree");
+      this.top = frameTree.frame.id;
+      this.own = inside ?? this.top;
+      this.guard = guard;
+      const watching = guardSession(this.session);
+      watching.on("Page.frameNavigated", this.moved);
+      watching.on("Page.frameDetached", this.detached);
+      // 감시 세션은 렌더러의 답을 기다리지 않는다
+      void watching.send("Page.enable").catch(() => {});
+      guard.hold(this);
+      // 던졌거나 failed 면 눌렸을 수 있어 계속 본다
+      outcome = "failed";
       return (outcome = await work());
     } finally {
       this.pressing = false;
@@ -69,13 +76,14 @@ export class PaymentWatch {
     this.over = true;
     const watching = guardSession(this.session);
     watching.off("Page.frameNavigated", this.moved);
+    watching.off("Page.frameDetached", this.detached);
     void watching.send("Page.disable").catch(() => {});
     this.guard?.release();
   }
 
   readonly allowed = (request: NavigationRequest): boolean => {
-    const { method, body, requestId, redirectedRequestId } = request;
-    const submits = method !== "GET" || body !== undefined;
+    const { requestId, redirectedRequestId } = request;
+    const submits = sends(request);
     const follows =
       redirectedRequestId !== undefined &&
       redirectedRequestId === this.previous;
@@ -83,6 +91,7 @@ export class PaymentWatch {
     if (this.over && !follows) return true;
     // 결제 요청이 아닌 이동은 누르는 동안에만 막는다. 다음 화면과 다른 조작을 막지 않는다
     if (!submits && !follows) return !this.pressing;
+    if (this.yielding && !follows && !this.matches(request)) return true;
     if (
       follows
         ? submits || !this.reachable(request)
@@ -96,12 +105,18 @@ export class PaymentWatch {
     return true;
   };
 
-  private matches(request: NavigationRequest): boolean {
+  /** 다른 조작의 장치가 켜져 있어도 이 감시가 맡는 요청인가. */
+  matches(request: NavigationRequest): boolean {
     return (
       request.method === "POST" &&
       request.url === this.approved &&
       this.reachable(request)
     );
+  }
+
+  /** 다른 조작의 장치가 끊은 요청이다. */
+  cut(request: NavigationRequest): void {
+    if (sends(request)) this.refused++;
   }
 
   private reachable({ url, frameId }: NavigationRequest): boolean {
@@ -123,12 +138,28 @@ export class PaymentWatch {
     if (
       (frame.id === this.top || frame.id === this.own) &&
       /^https?:/i.test(frame.url)
-    ) {
-      this.pressing = false;
-      this.end();
-    }
+    )
+      this.arrived();
   };
+
+  /** 다음 화면이 다른 렌더러에서 열리면 이 세션에는 끼운 화면이 떨어져 나갔다고만 온다. 결제를 보낸 뒤에 화면을 치운 것도 끝난 것이다. */
+  private readonly detached = (event: { frameId: string; reason: string }) => {
+    if (
+      event.frameId === this.own &&
+      (event.reason === "swap" || this.previous !== undefined)
+    )
+      this.arrived();
+  };
+
+  private arrived(): void {
+    this.pressing = false;
+    this.end();
+  }
 }
+
+/** 결제 요청처럼 값을 보내는 요청인가. */
+const sends = ({ method, body }: NavigationRequest) =>
+  method !== "GET" || body !== undefined;
 
 /** 탭마다 하나인 결제 확정 감시다. */
 export class PaymentWatches {
@@ -139,17 +170,28 @@ export class PaymentWatches {
 
   add(tab: string, act: string, watch: PaymentWatch, open: string[]): void {
     for (const id of this.tabs.keys())
-      if (id === tab || !open.includes(id)) this.leave(id, true);
+      if (id === tab || !open.includes(id)) {
+        this.leave(id);
+        this.tabs.delete(id);
+      }
     this.tabs.set(tab, { act, watch });
   }
 
-  /** 다른 조작이 그 탭을 쓴다. 탭을 주지 않으면 모든 탭이다. 보내지 않은 수는 서버가 끝낼 때까지 남긴다. */
-  leave(tab?: string, forget = false): void {
-    for (const [id, { watch }] of this.tabs)
-      if (tab === undefined || id === tab) {
-        watch.end();
-        if (forget) this.tabs.delete(id);
-      }
+  /** 사람이 그 탭을 이어받았다. 보내지 않은 수는 서버가 끝낼 때까지 남긴다. */
+  leave(tab: string): void {
+    this.tabs.get(tab)?.watch.end();
+  }
+
+  /** 서버가 시킨 다른 조작이 그 탭을 쓰는 동안 비켜 있다가 이어서 본다. */
+  async during<T>(tab: string, work: () => Promise<T>): Promise<T> {
+    const watch = this.tabs.get(tab)?.watch;
+    if (!watch) return work();
+    watch.yielding++;
+    try {
+      return await work();
+    } finally {
+      setTimeout(() => watch.yielding--, LATE_MS).unref();
+    }
   }
 
   /**
@@ -159,7 +201,8 @@ export class PaymentWatches {
   finish(act: string): number | undefined {
     for (const [id, each] of this.tabs)
       if (each.act === act && !each.watch.pressing) {
-        this.leave(id, true);
+        each.watch.end();
+        this.tabs.delete(id);
         return each.watch.refused;
       }
     return undefined;

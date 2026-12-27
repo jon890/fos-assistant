@@ -295,8 +295,6 @@ export class LoginService {
         if (error instanceof ScreenFailure) throw error;
         invalid();
       }
-      if (!LOOKS.has(op) && request.tabId)
-        this.windows.payments.leave(request.tabId);
       let values: LoginBytes | undefined;
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });
@@ -314,13 +312,11 @@ export class LoginService {
           values = new LoginBytes(request);
           acted?.(request.conversation);
         }
-        const result = await this.execute(
-          op,
-          request,
-          signal,
-          parts.caller,
-          values,
-        );
+        const work = () =>
+          this.execute(op, request, signal, parts.caller, values);
+        const result = await (LOOKS.has(op)
+          ? work()
+          : this.windows.payments.during(request.tabId, work));
         // 봉인한 뒤에는 가릴 수 없다
         return sealLogin(key, parts, "response", filledValues.mask(result));
       } catch (e) {

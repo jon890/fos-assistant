@@ -314,7 +314,6 @@ test("뒤로 가기 도중 탭이 바뀌면 이동을 버리고 앞 입력을 �
 test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거절하며 중단 때 한 번만 정리한다", async (t) => {
   let touched = 0;
   let acted = 0;
-  let left = 0;
   const server = createService({
     key,
     allowed: "127.0.0.1",
@@ -326,10 +325,7 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
     login: { acted: () => void acted++ } as unknown as LoginService,
     clock: () => Number(sample.request.time),
     stream: {
-      windows: {
-        blocked: new BlockedTab(),
-        payments: { leave: () => void left++ },
-      } as unknown as BrowserWindows,
+      windows: { blocked: new BlockedTab() } as BrowserWindows,
       port: 0,
     },
     cdp: {} as CdpHttp,
@@ -394,8 +390,6 @@ test("서명과 호출자를 확인하고 재사용과 잘못된 봉인을 거�
   assert.equal(touched, 4);
   // 보기만 한 입력은 비서가 낸 아이디의 기억을 지우지 않는다. 누르기와 글은 도착했을 때와 다 들어갔을 때 지운다
   assert.equal(acted, 4);
-  // 사람이 화면을 쓰면 결제 확정 뒤의 확인도 끝난다. 보기만 하는 입력에는 끝나지 않는다
-  assert.equal(left, 2);
   const closed = once(live, "close");
   server.close();
   await closed;
@@ -448,6 +442,7 @@ test("새 팝업의 부모를 가까운 순서로 보내고 다른 세대 입력
     cdp: { pages: async () => [{ id: "A", url: "about:blank" }] },
     hiddenPages: () => new Set(),
     blocked: new BlockedTab(),
+    payments: { leave: () => {} },
   } as unknown as BrowserWindows;
   let failures = 0;
   const session = new ScreenSession(

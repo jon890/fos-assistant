@@ -4,7 +4,7 @@ import {
   type ScreenEvent,
 } from "../server/protocol.ts";
 import { currentScreen, ScreenCdp } from "./stream-cdp.ts";
-import { TabInputs } from "./stream-input.ts";
+import { looks, TabInputs } from "./stream-input.ts";
 import type { BrowserWindows } from "../server/windows.ts";
 import { watchDialogs } from "../act/dialogs.ts";
 
@@ -79,6 +79,7 @@ export class ScreenSession {
     // 창이 뜬 탭을 대신 보여 주는 동안에는 창의 답만 받는다. 지금 탭으로 돌아가기 전에 친 글이 이 탭에 들어가지 않게 한다
     if (!current || ((tab.start || tab.asking) && m.input.type !== "dialog"))
       return this.emit({ type: "ack", seq: m.seq, result: "discarded" });
+    if (!looks(m.input)) this.windows.payments.leave(tab.id);
     this.pending++;
     void tab.inputs
       .run(m.input)

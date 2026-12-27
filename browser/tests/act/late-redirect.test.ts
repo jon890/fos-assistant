@@ -2,6 +2,7 @@
 // 끝내 오지 않으면 그 이동을 끊어 같은 탭에서 이어서 쓸 수 있는지, 사람이 연 이동은 언제 끊고 언제 남기는지 실제 Chromium 으로 확인한다.
 
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test, type TestContext } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
@@ -18,6 +19,7 @@ import { submittableAddress } from "../../service/page/page-address.ts";
 import { PaymentWatch } from "../../service/payment/payment-watch.ts";
 import { desk, RULES } from "./dialog-desk.ts";
 import {
+  CARD,
   OTHER,
   paymentShop,
   RESULT,
@@ -419,6 +421,98 @@ test(
     assert.deepEqual(shop.sent.slice(0, 2), ["GET " + SHEET, "POST " + OTHER]);
   },
 );
+
+test(
+  "결제 확정 뒤에 끼운 화면의 다음 화면이 다른 사이트여도 바깥 화면의 요청을 더 막지 않는다",
+  live,
+  async (t) => {
+    const shop = await paymentShop(t);
+    shop.moves.to = CARD;
+    const outer = `<form method="post" action="${OTHER}"></form><script>addEventListener('message',()=>document.forms[0].submit())</script>`;
+    shop.pages.set(CARD, "<script>parent.postMessage('done','*')</script>");
+    await shop.open(true, shop.pane(""), outer);
+    const { actId } = await shop.press(true);
+    await until(async () => shop.posts().length === 2);
+    assert.deepEqual(shop.posts(), ["POST " + SUBMIT, "POST " + OTHER]);
+    assert.equal(await shop.finish(actId), 0);
+  },
+);
+
+test(
+  "결제 확정 뒤에 다른 탭의 입력과 같은 탭의 다른 조작이 있어도 결제 요청 확인은 이어지고, 사람이 그 탭을 이어받으면 막지 않는다",
+  live,
+  async (t) => {
+    const shop = await paymentShop(t);
+    const { browser } = shop;
+    const click = async (
+      screen: Awaited<ReturnType<typeof browser.screen>>,
+    ) => {
+      for (const action of ["down", "up"] as const)
+        await screen.send({ type: "mouse", action, x: 0.9, y: 0.9 })(5000);
+    };
+    // 다른 조작의 장치가 켜져 있는 동안 끊은 요청도 센다
+    await shop.open(false, shop.pane(later(OTHER, 1500)));
+    const first = await shop.press(false);
+    await pause(600);
+    await shop.press(false, "다음에", "payment-dismiss");
+    await pause(1500);
+    assert.deepEqual(shop.posts(), []);
+    assert.equal(await shop.finish(first.actId), 1);
+
+    // 하지 못한 조작도 확인을 끝내지 않는다
+    await shop.open(false, shop.pane(later(OTHER, 2500)));
+    const second = await shop.press(false);
+    await shop.press(false, "다음에", "approved", 0);
+    const payTab = await shop.tab();
+    await payTab.goto(SHEET);
+    const screen = await browser.screen();
+    await until(
+      async () => screen.seen.tabId && screen.seen.tabId !== second.tab,
+    );
+    await click(screen);
+    await pause(2500);
+    assert.deepEqual(shop.posts(), []);
+    assert.equal(await shop.finish(second.actId), 1);
+
+    await shop.open(false, shop.pane(later(OTHER, 1500)));
+    const third = await shop.press(false);
+    await screen.shows(third.tab);
+    await click(screen);
+    await until(async () => shop.posts().length === 1);
+    assert.equal(await shop.finish(third.actId), 0);
+    await screen.close();
+  },
+);
+
+test("결제 확정을 누르기 직전에 끝내라는 요청이 와도 누르는 동안의 요청은 확인하고, 누른 뒤에 끝난다", async () => {
+  const session = Object.assign(new EventEmitter(), {
+    send: async () => ({ frameTree: { frame: { id: "top" } } }),
+  }) as unknown as CDPSession;
+  let released = 0;
+  const guard = {
+    hold: () => {},
+    release: () => void released++,
+  } as unknown as Awaited<ReturnType<typeof fetchGuard>>;
+  const watch = new PaymentWatch(session, { ownedSites: [] }, SUBMIT);
+  const post = (url: string) =>
+    watch.allowed({
+      url,
+      method: "POST",
+      top: true,
+      frameId: "top",
+      requestId: url,
+    });
+  const pressing = watch.click(guard, async () => {
+    assert.equal(post(OTHER), false);
+    assert.equal(post(SUBMIT), true);
+    assert.equal(post(SUBMIT), false);
+    return "ok";
+  });
+  watch.end();
+  await pressing;
+  assert.equal(released, 1);
+  assert.equal(watch.refused, 2);
+});
 
 /** 응답하지 않는 주소로 간 탭에서 앞 화면을 바로 읽고, 다음 주소를 열어 읽는다. */
 async function usable(
