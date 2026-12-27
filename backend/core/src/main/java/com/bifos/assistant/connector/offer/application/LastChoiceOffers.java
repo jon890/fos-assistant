@@ -862,6 +862,23 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 다시 받은 카드를 사람이 보고 있는가. 조건을 읽거나 고른 대로 주문하는 것은 비서 차례라 세지 않는다. */
+    @Transactional(readOnly = true)
+    public boolean freshSelectionWithPerson(Long subtaskId, Long rootId, Instant now) {
+        return freshSelectionLive(subtaskId, rootId, now) && freshSelection(subtaskId, rootId)
+            .map(row -> ChoiceCards.stage(row, cards.read(row), now)).filter(stage -> stage != ChoiceStage.READING && stage != ChoiceStage.CHOSEN).isPresent();
+    }
+
+
+    /** 다시 받았지만 결제에 쓰지 않은 카드를 거둔다. 남겨 두면 주문 내역을 다시 확인한 비서가 새 카드를 열지 못한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseFreshSelection(Long subtaskId, Long rootId) {
+        freshSelection(subtaskId, rootId)
+            .filter(row -> row.status() == OfferStatus.OPEN || row.status() == OfferStatus.EXPIRED || row.status() == OfferStatus.CHOSEN)
+            .ifPresent(cards::release);
+    }
+
+
     /** 결제 묶음이 내역 확인으로 닫혔다. 카드를 읽지 못해도 결제를 닫는 일은 그대로 둔다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void paid(Long userId, UUID id) {

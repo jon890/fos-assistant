@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.hermes.domain.ConnectorTransport;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -201,7 +200,7 @@ class ConnectorRelayTest {
         catalog(1);
         owner = users.save(AppUser.of("relay-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         root = "fos-" + UUID.randomUUID();
         run = executions.save(AgentExecution.builder().userId(owner.id()).agentId(agent.id()).conversationId(7L)
             .profileName(PROFILE).hermesSessionId(root).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING).startedAt(NOW)
@@ -402,7 +401,7 @@ class ConnectorRelayTest {
         Long first = bindingId;
         prepare(dueAt);
         Agent other = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", OTHER_PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         Long second = bindings.save(ConnectorBinding.pending(other, connection, "remote", NOW)).id();
         bindingId = second;
         prepare(dueAt);

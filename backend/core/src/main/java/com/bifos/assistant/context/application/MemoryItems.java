@@ -7,7 +7,6 @@ import com.bifos.assistant.context.application.dto.ContextSource;
 import com.bifos.assistant.context.application.dto.ContextTrust;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
-import java.util.List;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -23,7 +22,6 @@ final class MemoryItems {
         Memory memory,
         ContextSource source,
         ContextBodyMode bodyMode,
-        List<String> conflictsWith,
         String title,
         String body,
         ContextFreshness freshness) {
@@ -38,7 +36,6 @@ final class MemoryItems {
             memory.updatedAt(),
             freshness,
             bodyMode,
-            conflictsWith,
             title,
             body);
     }

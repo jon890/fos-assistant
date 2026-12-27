@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
@@ -40,10 +39,10 @@ class ModelExecutionStartTest {
 
 
     @Test
-    @DisplayName("그룹 공개일 때 받은 일이라도 잠금 안에서 다시 읽은 에이전트가 비공개면 공용 범주 실행을 시작하지 않는다")
-    void refusesSharedRunAfterAgentTurnedPrivate() {
-        Agent stale = agent(AgentVisibility.GROUP);
-        Agent current = agent(AgentVisibility.PRIVATE);
+    @DisplayName("잠금 안에서 다시 읽은 에이전트의 주인이 요청자가 아니면 공용 범주 실행을 시작하지 않는다")
+    void refusesSharedRunOnOthersAgent() {
+        Agent stale = agent(MEMBER.id());
+        Agent current = agent(7L);
         lockedReads(current);
         AtomicBoolean begun = new AtomicBoolean();
 
@@ -58,10 +57,10 @@ class ModelExecutionStartTest {
     @Test
     @DisplayName("다시 읽은 에이전트를 쓸 수 있으면 그 에이전트로 공용 범주 실행을 시작한다")
     void startsSharedRunWithLockedAgent() {
-        Agent current = agent(AgentVisibility.GROUP);
+        Agent current = agent(MEMBER.id());
         lockedReads(current);
 
-        Agent started = start.start(MEMBER, agent(AgentVisibility.GROUP), StartKind.NEW_REQUEST, agent -> shared(), (agent, tier, scope) -> agent).execution();
+        Agent started = start.start(MEMBER, agent(MEMBER.id()), StartKind.NEW_REQUEST, agent -> shared(), (agent, tier, scope) -> agent).execution();
 
         assertThat(started).isSameAs(current);
     }
@@ -78,10 +77,10 @@ class ModelExecutionStartTest {
     }
 
 
-    private static Agent agent(AgentVisibility visibility) {
+    private static Agent agent(Long ownerUserId) {
         Agent agent = Agent.of(
             "start", "시작", "start", "http://agent-runtime.test/p/start", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, visibility, 7L);
+            CredentialScope.SHARED_HOUSEHOLD, ownerUserId);
         ReflectionTestUtils.setField(agent, "id", 42L);
         return agent;
     }

@@ -3,7 +3,6 @@ package com.bifos.assistant.quality.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -104,7 +103,6 @@ class DeployCheckObserverDelegationTest {
             "http://agent-runtime.test/p/observer-" + suffix,
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             user.id()));
         conversation = conversations.save(Conversation.startedBy(user.id(), "맡기기 확인", assistant.id(), NOW));
         root = executions.save(AgentExecution.builder()

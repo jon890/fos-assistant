@@ -74,7 +74,7 @@ class EvalResponseTimesTest {
             timed("b", 1000L, 3000L, 9000L), timed("b", 3000L, 5000L, null), timed("other", 1L, 1L, 1L));
         QualityRun tiered = run(null, timed("b", 2000L, 4000L, 6000L));
         QualityRun before = run(null, item("b", 40L, List.of()));
-        when(rows.findRecent(eq(10L), eq(QualityRunKind.EVAL), anyInt())).thenReturn(List.of(pinned, tiered, before));
+        when(rows.findRecentOperations(eq(10L), eq(QualityRunKind.EVAL), anyInt())).thenReturn(List.of(pinned, tiered, before));
 
         List<EvalResponseTimeRow> compared = times.compare(ADMIN, "b");
 

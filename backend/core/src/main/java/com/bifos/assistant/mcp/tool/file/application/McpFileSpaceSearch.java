@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 /**
  * 에이전트가 요청자의 「내 파일」 을 찾아 링크를 받는 MCP 도구다(스펙 workspace REQ19, REQ20, 설계의 「{@code file_space_search} 도구(PR3a)」).
  *
- * <p>찾기는 「내 파일」 화면의 목록과 같은 {@link ArtifactVaultFinder} 로 한다. 파일 본문은 주지 않고 {@link McpFileSpaceRead} 가 읽는다(스펙 DECISION11). 요청자가 주인인 비공개
+ * <p>찾기는 「내 파일」 화면의 목록과 같은 {@link ArtifactVaultFinder} 로 한다. 파일 본문은 주지 않고 {@link McpFileSpaceRead} 가 읽는다(스펙 DECISION11). 요청자가 주인인
  * 에이전트에서만 찾는다. 찾은 제목이 그 에이전트의 작업 폴더로 옮겨질 수 있어서다(스펙 DECISION22). 제목과 설명이 웹에서 읽은 글일 수 있어
  * 결과를 바깥 글로 감싼다.
  */
@@ -114,8 +114,7 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
 
 
     /**
-     * origin 실행의 에이전트가 요청자가 주인인 비공개 에이전트인가. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 호출마다 읽어
-     * 실행 도중 그룹에 공개하면 그 뒤의 호출부터 거절한다. 읽기 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
+     * origin 실행의 에이전트가 요청자가 주인인 에이전트인가. 사진 첨부와 같은 규칙이라 그 판정을 그대로 쓴다(ADR-091). 읽기 도구도 같은 판정을 쓴다(file-space-read 스펙 REQ4).
      */
     static boolean allowed(AgentService agents, McpCaller caller) {
         Long userId = caller.user().id();

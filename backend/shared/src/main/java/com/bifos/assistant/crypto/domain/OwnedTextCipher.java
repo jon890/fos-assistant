@@ -3,7 +3,7 @@ package com.bifos.assistant.crypto.domain;
 import java.util.Optional;
 
 /**
- * 글 하나를 주인(사용자나 그룹)의 데이터 key 로 암호화하고 푼다(ADR-20261103 / memory-encryption).
+ * 글 하나를 주인의 데이터 key 로 암호화하고 푼다(ADR-20261103 / memory-encryption).
  *
  * <p>모양과 {@code aad} 의 뜻은 {@link TextCipher} 와 같다. 사용자 주인으로 암호화한 글은 {@link TextCipher} 로도 풀린다.
  */
