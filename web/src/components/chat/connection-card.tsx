@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { SecretNotice } from "@/components/connector/secret-notice";
+import { showCard } from "./card-hold";
 import { ChatCardFrame } from "./chat-card-frame";
 import { useConnectionCard } from "./use-connection-card";
 import { actionSentence, examplesSentence } from "@/lib/connection-explain";
@@ -72,8 +73,7 @@ export function ConnectionCard({
   );
 
   useEffect(() => {
-    if (jump || jumpFromNotice)
-      ref.current?.scrollIntoView({ block: "nearest" });
+    if (jump || jumpFromNotice) showCard(ref.current);
   }, [jump, jumpFromNotice]);
 
   const title = `${card?.connectorTitle ?? handoff.connectorTitle} 연결이 필요해요`;

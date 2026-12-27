@@ -17,6 +17,7 @@ import {
   CARD_MOVED_EVENT,
   CARD_PLACED_EVENT,
 } from "./card-dock";
+import { CARD_SHOWN_EVENT, holdCard } from "./card-hold";
 
 type Options = {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -210,10 +211,19 @@ export function usePageAnchors({
     const focused = (event: Event) => show(event, "center");
     // 알림이나 새 카드로 간 카드가 첫 자리를 찾아 옮겨졌다.
     const moved = (event: Event) => show(event, "nearest");
+    // 알림이나 새 카드로 화면이 간 카드다. 뒤늦게 길어지거나 입력창이 높아져 가려지면 `moved` 로 다시 맞춘다.
+    let drop = () => {};
+    const shown = ({ target }: Event) => {
+      drop();
+      if (target instanceof HTMLElement) drop = holdCard(target, element);
+    };
+    element.addEventListener(CARD_SHOWN_EVENT, shown);
     element.addEventListener(CARD_PLACED_EVENT, placed);
     element.addEventListener(CARD_FOCUS_EVENT, focused);
     element.addEventListener(CARD_MOVED_EVENT, moved);
     return () => {
+      drop();
+      element.removeEventListener(CARD_SHOWN_EVENT, shown);
       element.removeEventListener(CARD_PLACED_EVENT, placed);
       element.removeEventListener(CARD_FOCUS_EVENT, focused);
       element.removeEventListener(CARD_MOVED_EVENT, moved);
