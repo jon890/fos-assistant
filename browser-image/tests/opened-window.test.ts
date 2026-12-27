@@ -7,7 +7,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import type { BrowserConnection } from "../service/connection.ts";
-import { OpenedWindows, type Press } from "../service/opened-window.ts";
+import {
+  OpenedWindows,
+  type WindowLines,
+  type Press,
+} from "../service/opened-window.ts";
 import { cdpHttp } from "../service/operations.ts";
 import { connectBrowser, type ScreenCdp } from "../service/stream-cdp.ts";
 import { BrowserWindows } from "../service/windows.ts";
@@ -20,23 +24,33 @@ const OWNED = "http://plugin.example.net";
 /** 보낸 명령을 `세션 명령` 으로 적는 가짜 연결과, 그 연결에 창이 붙는 사건을 만드는 함수다. */
 async function faked(
   refuse?: string,
-  answer: (method: string) => Promise<unknown> = async () => ({}),
-  watch = (cdp: ScreenCdp, press: () => Press) =>
-    OpenedWindows.watch(async () => cdp, "A", press),
+  answer: (
+    method: string,
+    params?: object,
+  ) => Promise<unknown> = async () => ({}),
+  watch?: (cdp: ScreenCdp, press: () => Press) => Promise<OpenedWindows>,
+  lines: WindowLines = {},
 ) {
   const sent: string[] = [];
   const cdp = {
     event: (() => {}) as ScreenCdp["event"],
     lost: () => {},
     close: () => void sent.push("연결 끊기"),
-    send: async (method: string, _params?: object, session = "") => {
+    send: async (method: string, params?: object, session = "") => {
       sent.push(`${session} ${method}`.trim());
       if (method === refuse) throw new Error("cdp");
-      return answer(method);
+      return answer(method, params);
     },
   };
   const press = { ok: true };
-  const opened = await watch(cdp as unknown as ScreenCdp, () => press);
+  const whole = cdp as unknown as ScreenCdp;
+  const opened = await (watch?.(whole, () => press) ??
+    OpenedWindows.watch(
+      async () => whole,
+      "A",
+      () => press,
+      lines,
+    ));
   const attach = async (id: string, openerId: string, waiting = true) => {
     cdp.event("Target.attachedToTarget", {
       sessionId: "s" + id,
@@ -87,6 +101,7 @@ async function faked(
     closed,
     hidden,
     opened,
+    lines,
   };
 }
 
@@ -226,7 +241,7 @@ test("감시를 켜는 동안 열려 감시가 받지 못한 창이 있으면 �
 
 test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 뒤에 끊으며, 다음 누르기는 그 뒤에 새로 연결한다", async () => {
   const held = Promise.withResolvers<void>();
-  const { sent, opened, attach, open, close } = await faked(
+  const { sent, lines, attach, open, close } = await faked(
     undefined,
     async (method) => {
       if (method === "Target.getTargets")
@@ -258,7 +273,7 @@ test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 �
     },
     "A",
     () => undefined,
-    opened,
+    lines,
   );
   await pause(20);
   assert.equal(connected, false, "앞 연결이 창을 푸는 동안 새로 연결했다");
@@ -282,7 +297,7 @@ test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 �
 
 test("멈춘 창을 푸는 명령에 답이 없어도 상한까지만 기다리고 끊으며, 다음 누르기는 새로 연결해 이어 간다", async () => {
   let ending = false;
-  const { opened, close, closed } = await faked(undefined, (method) =>
+  const { lines, close, closed } = await faked(undefined, (method) =>
     ending && method === "Target.setAutoAttach"
       ? new Promise(() => {})
       : Promise.resolve({}),
@@ -291,9 +306,7 @@ test("멈춘 창을 푸는 명령에 답이 없어도 상한까지만 기다리�
   const began = performance.now();
   const closing = close();
   await pause(20);
-  const next = await faked(undefined, undefined, (cdp, press) =>
-    OpenedWindows.watch(async () => cdp, "A", press, opened),
-  );
+  const next = await faked(undefined, undefined, undefined, lines);
   assert.ok(performance.now() - began < 1500);
   assert.deepEqual(closed(), ["연결 끊기"]);
   await closing;
@@ -301,9 +314,78 @@ test("멈춘 창을 푸는 명령에 답이 없어도 상한까지만 기다리�
   assert.ok(next.sent.includes("sC Fetch.enable"));
 });
 
+test("앞 감시가 상한까지 풀지 못한 창은 다음 감시가 켜자마자 다시 풀고, 멈춰 있지 않던 창과 누르기가 연 창은 건드리지 않는다", async () => {
+  let ending = false;
+  const { lines, attach, open, close } = await faked(undefined, (method) =>
+    ending && method === "Target.setAutoAttach"
+      ? new Promise(() => {})
+      : Promise.resolve({}),
+  );
+  await attach("Y", "", false);
+  await open("B", "A");
+  ending = true;
+  await close();
+  const follow = () =>
+    faked(undefined, async () => ({ targetInfos: [] }), undefined, lines);
+  const next = await follow();
+  for (const id of ["Y", "B", "Z"]) await next.attach(id, "", false);
+  const freed = (sent: string[]) =>
+    sent.filter((each) => each.endsWith("runIfWaitingForDebugger"));
+  assert.deepEqual(freed(next.sent), ["sZ Runtime.runIfWaitingForDebugger"]);
+
+  // 다 풀고 끝났으면 그다음 감시는 있던 창을 건드리지 않는다
+  await next.close();
+  const third = await follow();
+  await third.attach("Z", "", false);
+  assert.deepEqual(freed(third.sent), []);
+});
+
+test("앞 연결을 끊기 시작하는 순간과 겹쳐 감시를 켜도, 켜지 못한 누르기의 다음에도, 앞 연결이 다 끊긴 뒤에 새로 연결한다", async () => {
+  for (const failing of [false, true])
+    for (let gap = 0; gap < 40; gap++) {
+      let freeing = 0;
+      const answer = async (method: string, params?: object) => {
+        if (method !== "Target.setAutoAttach") return { targetInfos: [] };
+        if ((params as { autoAttach: boolean }).autoAttach) {
+          if (failing) throw new Error("cdp");
+          return {};
+        }
+        freeing++;
+        await pause(5);
+        freeing--;
+        return {};
+      };
+      const lines: WindowLines = {};
+      const first = await faked(undefined, answer, undefined, lines).catch(
+        () => undefined,
+      );
+      assert.equal(first === undefined, failing);
+      const closing = first?.close();
+      for (let i = 0; i < gap; i++) await Promise.resolve();
+      const next = await faked(
+        undefined,
+        undefined,
+        (cdp, press) =>
+          OpenedWindows.watch(
+            async () => {
+              assert.equal(freeing, 0, `푸는 도중에 새로 연결했다: ${gap}`);
+              return cdp;
+            },
+            "A",
+            press,
+            lines,
+          ),
+        lines,
+      );
+      await closing;
+      assert.equal(lines.last?.ending, undefined);
+      await next.opened.sync();
+    }
+});
+
 test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는다", async () => {
   let dead = false;
-  const { attach, close, opened, closed } = await faked(
+  const { attach, close, lines, closed } = await faked(
     undefined,
     async (method) => {
       if (dead && method === "Target.getTargets") throw new Error("cdp");
@@ -318,7 +400,7 @@ test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는�
       () => assert.fail("새로 연결했다"),
       "A",
       () => undefined,
-      opened,
+      lines,
     ),
   );
   assert.deepEqual(closed(), [], "앞 누르기의 창을 닫기 전에 끊었다");
@@ -633,6 +715,7 @@ test(
             () => connectBrowser(live.cdpPort, new AbortController().signal),
             "다른 탭",
             () => undefined,
+            {},
           );
           await live.evaluate(
             tab,

@@ -214,14 +214,19 @@ class Line {
   /** 멈춰 있지 않은 것을 아는 창이다. 켜기 전부터 있었거나 풀렸다는 답을 받았다. */
   readonly running = new Set<string>();
   closed = false;
-  /** 끊기를 시작했으면 다 끊긴 때다. */
-  ended?: Promise<void>;
+  /** 끊는 중이면 다 끊긴 때다. 다 끊으면 비운다. */
+  ending?: Promise<void>;
   /** 지금 누르기의 감시다. 새로 열린 창은 여기로만 간다. */
   private watching?: OpenedWindows;
   private users = 0;
+  /** 끝낼 때 풀렸는지 모르는 창을 남기지 않았는가. */
+  private clean = false;
+  /** 앞 연결이 다 풀지 못하고 끊겼으면 그때 풀 필요가 없던 창이다. 여기에 없는 창은 멈춰 있을 수 있다. */
+  private readonly before?: Set<string>;
 
-  constructor(cdp: ScreenCdp) {
+  constructor(cdp: ScreenCdp, last?: Line) {
     this.cdp = cdp;
+    if (last && !last.clean) this.before = last.settled();
     cdp.event = (method, params, session) => {
       if (method === "Target.attachedToTarget")
         this.watching?.attached(params as never);
@@ -236,6 +241,17 @@ class Line {
     };
   }
 
+  /** 풀 필요가 없는 창이다. 누르기가 연 창은 검사를 걸지 못했을 수 있어 풀지 않는다. */
+  private settled(): Set<string> {
+    const ids = [...this.children.values()].map(({ id }) => id);
+    return new Set([...this.running, ...ids]);
+  }
+
+  /** 앞 연결이 멈춘 채 두고 끊었을 수 있는 창인가. */
+  doubts(targetId: string): boolean {
+    return this.before !== undefined && !this.before.has(targetId);
+  }
+
   enter(opened: OpenedWindows): void {
     this.users++;
     this.watching = opened;
@@ -245,27 +261,29 @@ class Line {
   async leave(): Promise<void> {
     if (--this.users > 0) return;
     this.closed = true;
-    this.ended = Promise.race([
+    this.ending = Promise.race([
       this.free().catch(() => {}),
       pause(FREE_MS, undefined, { ref: false }),
-    ]).then(() => this.cdp.close());
-    await this.ended;
+    ]).then(() => {
+      this.cdp.close();
+      this.ending = undefined;
+    });
+    await this.ending;
   }
 
   /**
    * 끊는 순간에 만들어지던 창은 멈춘 채 남아 그 창을 연 탭까지 멈춘다. 풀라는 명령을 보냈어도 끊기면 버려진다.
-   * 그래서 더 멈추지 않게 끈 뒤, 풀렸는지 모르는 창에 새로 붙어 푼다. 확인 창에 막힌 옛 탭은 답이 없어 건드리지 않는다. 누르기가 연 창은 검사를 걸지 못했을 수 있어 풀지 않는다.
+   * 그래서 더 멈추지 않게 끈 뒤, 풀렸는지 모르는 창에 새로 붙어 푼다. 확인 창에 막힌 옛 탭은 답이 없어 건드리지 않는다.
    */
   private async free(): Promise<void> {
-    const skipped = new Set(this.running);
-    for (const { id } of this.children.values()) skipped.add(id);
+    const skipped = this.settled();
     await this.cdp.send("Target.setAutoAttach", {
       autoAttach: false,
       waitForDebuggerOnStart: false,
       flatten: true,
     });
     const { targetInfos } = await this.cdp.send("Target.getTargets");
-    await Promise.allSettled(
+    const freed = await Promise.allSettled(
       targetInfos
         .filter(
           ({ type, targetId }) => type === "page" && !skipped.has(targetId),
@@ -278,7 +296,13 @@ class Line {
           await this.cdp.send("Runtime.runIfWaitingForDebugger", {}, sessionId);
         }),
     );
+    this.clean = freed.every(({ status }) => status === "fulfilled");
   }
+}
+
+/** 브라우저 하나의 새 창 감시가 함께 쓰는 자리다. 마지막 연결은 켜지 못했어도 끊는 중일 수 있어 둔다. */
+export interface WindowLines {
+  last?: Line;
 }
 
 export class OpenedWindows {
@@ -310,22 +334,20 @@ export class OpenedWindows {
    *
    * @param connect 브라우저 전체의 새 연결을 준다. 앞 감시의 연결이 남아 있으면 부르지 않는다
    * @param press 지금 하는 쓰기 누르기
-   * @param last 앞 누르기의 감시다
+   * @param lines 이 브라우저의 감시가 함께 쓰는 자리다
    */
   static async watch(
     connect: () => Promise<ScreenCdp>,
     openerId: string,
     press: () => Press | undefined,
-    last?: OpenedWindows,
+    lines: WindowLines,
   ): Promise<OpenedWindows> {
     // 끊는 중인 연결은 멈춘 창을 모두 푼다. 겹치면 이번에 열릴 창을 검사하기 전에 푼다
-    await last?.line.ended;
-    const shared = last && !last.line.closed;
-    const opened = new OpenedWindows(
-      shared ? last.line : new Line(await connect()),
-      openerId,
-      press,
-    );
+    // 기다리는 사이에 끊기를 시작했을 수 있어 다시 본다. 본 뒤 이어 쓸 때까지는 쉬지 않는다
+    while (lines.last?.ending) await lines.last.ending;
+    const shared = lines.last?.closed === false;
+    if (!shared) lines.last = new Line(await connect(), lines.last);
+    const opened = new OpenedWindows(lines.last!, openerId, press);
     try {
       // 이어 쓰는 연결은 이미 켜져 있다. 살아 있는지만 본다
       await (shared
@@ -353,9 +375,16 @@ export class OpenedWindows {
     waitingForDebugger: boolean;
     targetInfo: { targetId: string; openerId?: string };
   }) {
-    // 켜기 전에 있던 창이다
-    if (!waitingForDebugger) return void this.line.running.add(targetId);
-    if (this.done || this.taken() || !openerId || !this.family.has(openerId)) {
+    // 켜기 전에 있던 창이다. 멈춘 채 남은 창도 멈추지 않았다고 온다
+    if (!waitingForDebugger && !this.line.doubts(targetId))
+      return void this.line.running.add(targetId);
+    if (
+      !waitingForDebugger ||
+      this.done ||
+      this.taken() ||
+      !openerId ||
+      !this.family.has(openerId)
+    ) {
       // 사람이나 다른 탭이 연 창은 붙잡지 않는다
       void this.cdp
         .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
