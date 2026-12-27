@@ -21,6 +21,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** 내역 대조에서 서버가 맡는 몫(판정 없이 정해지는 결과와 판정에 줄 기대값)을 본다. 같은 주문인지는 판정 모델이 정한다. */
 class PaymentOrderMatchTest {
@@ -220,6 +222,17 @@ class PaymentOrderMatchTest {
 
         expected.forEach((status, result) -> assertThat(foundOption(List.of(), option(at, "one", List.of(), 1),
             new Line("삼다수 2L 12개", 16_900L, 1, at, null, Source.ORDERS, status, "two", List.of(), "ORDER_TOTAL", true))).as(status).isEqualTo(result));
+    }
+
+
+    @ParameterizedTest(name = "{0} 와 {1}")
+    @CsvSource({"C4,C열 4번,AMBIGUOUS", "C열 4번,C-4,AMBIGUOUS", "좌석: C열 4번,C4,AMBIGUOUS", "가열 4번,가4,AMBIGUOUS", "2층 C열 4번,2층 C4,AMBIGUOUS", "C열 4번,C열 5번,FOUND",
+        "C4,D열 4번,FOUND", "흰색 95,검정 95,FOUND"})
+    @DisplayName("좌석 번호는 단위와 구분 기호만 다르면 같은 자리일 수 있다고 보아 확정하지 않고, 번호나 줄이 다르면 다른 주문으로 가린다")
+    void seatNotationIsNotDifference(String approved, String other, Result expected) {
+        Instant at = SINCE.plusSeconds(15);
+
+        assertThat(foundOption(List.of(approved), option(at, "one", List.of(approved), 1), option(at, "two", List.of(other), 1))).isEqualTo(expected);
     }
 
 

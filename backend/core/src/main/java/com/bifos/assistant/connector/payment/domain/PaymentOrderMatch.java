@@ -156,7 +156,7 @@ public final class PaymentOrderMatch {
     }
 
 
-    /** 승인했거나 주문서에서 읽은 옵션과 수량이다. */
+    /** 승인했거나 주문서에서 읽었거나, 내역에서 고른 줄에 보인 옵션과 수량이다. */
     private record Item(List<String> options, Integer quantity) {
 
         /** 내역 줄의 옵션이나 수량이 분명히 다른가. 어느 한쪽이 보이지 않으면 다르다고 하지 않는다. */
