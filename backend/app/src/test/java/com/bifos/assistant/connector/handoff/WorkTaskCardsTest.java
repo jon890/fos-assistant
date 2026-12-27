@@ -160,7 +160,7 @@ class WorkTaskCardsTest {
         cleanup();
         clock.set(NOW);
         owner = users.save(AppUser.of("work-cards@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         conversation = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), NOW));
         answer = execution(null, null, NOW.minusSeconds(5), NOW.minusSeconds(1), ExecutionStatus.SUCCEEDED);
     }

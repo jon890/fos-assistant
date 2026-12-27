@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -147,7 +146,6 @@ class FailedExecutionUsageRoutesTest {
             "http://agent-runtime.test/p/failed-usage",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             user.id());
         agent = primaries.make(user, agents.save(agent));
         Conversation started = conversations.save(Conversation.startedForRoom(user.id(), "실패 사용량", agent.id(), Instant.now()));

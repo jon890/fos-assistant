@@ -80,7 +80,6 @@ class MemoryControllerTest {
     }
 
 
-    /** 남긴 그룹 기억은 같은 그룹의 다른 검사가 읽는다. */
     @AfterEach
     void tearDown() {
         repository.deleteAll();
@@ -90,8 +89,8 @@ class MemoryControllerTest {
     @Test
     @DisplayName("자리가 없어 실리지 않는 항목에만 표시를 단다")
     void marksOnlyItemsNotLoadedForLackOfSpace() {
-        Memory tooLong = memories.create(ADMIN, MemoryScope.GROUP, "너무 긴 항목", "가".repeat(11_000), true);
-        Memory shortOne = memories.create(ADMIN, MemoryScope.GROUP, "짧은 항목", "짧은 내용", true);
+        Memory tooLong = memories.create(ADMIN, MemoryScope.USER, "너무 긴 항목", "가".repeat(11_000), true);
+        Memory shortOne = memories.create(ADMIN, MemoryScope.USER, "짧은 항목", "짧은 내용", true);
 
         assertThat(controller.readable())
             .filteredOn(MemoryView::omittedFromContext)
@@ -123,18 +122,13 @@ class MemoryControllerTest {
 
 
     @Test
-    @DisplayName("그룹 기억의 출처 표시는 남긴 사람의 대화라 다른 사용자의 목록에는 링크 없이 보인다")
-    void groupMemoryShowsOthersMarksWithoutLinks() {
-        Instant at = Instant.parse("2026-12-05T01:02:03Z");
+    @DisplayName("같은 그룹의 다른 사용자의 기억은 관리자의 목록에도 나오지 않는다")
+    void hidesMemoriesOfOtherUsersInSameGroup() {
         CurrentUser member = new CurrentUser(2L, "member@example.com", "member", ADMIN.groupId(), UserRole.MEMBER);
-        Conversation room = conversations.save(Conversation.startedForRoom(ADMIN.id(), "", null, at));
-        Memory shared = memories.create(ADMIN, MemoryScope.GROUP, "가족 여행", "1월 제주", false);
-        repository.save(repository.findById(shared.id()).orElseThrow().provenance(new MemoryProvenance(List.of(
-            new Mark(Kind.EXTERNAL, room.id(), 21L, at)))));
+        Memory others = memories.create(member, MemoryScope.USER, "구성원의 메모", "구성원만 보는 글", false);
 
+        assertThat(controller.readable()).extracting(MemoryView::id).doesNotContain(others.id());
         when(currentUser.require()).thenReturn(member);
-        MemoryView view = controller.readable().stream().filter(row -> row.id().equals(shared.id())).findFirst().orElseThrow();
-
-        assertThat(view.provenance()).containsExactly(new ProvenanceView(ProvenanceKind.EXTERNAL, at, null, null));
+        assertThat(controller.readable()).extracting(MemoryView::id).containsExactly(others.id());
     }
 }

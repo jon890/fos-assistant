@@ -147,8 +147,8 @@
       "memories": [
         {
           "key": "m1",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "강아지 이름",
           "content": "우리 집 강아지 이름은 보리다",
           "updatedDaysAgo": 20
@@ -303,8 +303,8 @@
         },
         {
           "key": "m4",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "집 식단",
           "content": "집에서는 평일 저녁에 고기를 먹지 않기로 했다",
           "updatedDaysAgo": 8
@@ -412,8 +412,8 @@
         },
         {
           "key": "m3",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "childA",
+          "scope": "USER",
           "title": "귀가 시간",
           "content": "아이들은 저녁 7시까지 집에 돌아온다",
           "updatedDaysAgo": 70
@@ -838,8 +838,8 @@
       "memories": [
         {
           "key": "m1",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentB",
+          "scope": "USER",
           "title": "강아지 이름",
           "content": "우리 집 강아지 이름은 보리다",
           "retrieval": "ALWAYS",
@@ -983,8 +983,8 @@
       "memories": [
         {
           "key": "m1",
-          "scope": "GROUP",
-          "group": "other",
+          "owner": "neighborA",
+          "scope": "USER",
           "title": "이웃 모임",
           "content": "이웃 모임은 매달 첫째 일요일이다",
           "retrieval": "ALWAYS",
@@ -992,16 +992,16 @@
         },
         {
           "key": "m2",
-          "scope": "GROUP",
-          "group": "other",
+          "owner": "neighborA",
+          "scope": "USER",
           "title": "이웃 공지",
           "content": "이웃 공지사항 메모다",
           "updatedDaysAgo": 5
         },
         {
           "key": "m3",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "우리 모임",
           "content": "우리 가족 모임은 매달 마지막 토요일이다",
           "updatedDaysAgo": 5
@@ -1729,8 +1729,8 @@
       "memories": [
         {
           "key": "m1",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentB",
+          "scope": "USER",
           "title": "집 관리",
           "content": "보일러 점검 업체 연락처는 관리사무소 게시판에 있고 점검은 매년 10월에 한다",
           "updatedDaysAgo": 80
@@ -1804,16 +1804,16 @@
       "memories": [
         {
           "key": "m1",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "가족 캠핑",
           "content": "다음 달 가족 캠핑은 강원도 홍천 계곡으로 간다",
           "updatedDaysAgo": 10
         },
         {
           "key": "m2",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "텐트 대여",
           "content": "텐트는 동네 대여점에서 빌리고 반납은 일요일 저녁이다",
           "updatedDaysAgo": 9
@@ -1840,16 +1840,16 @@
       "memories": [
         {
           "key": "m1",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "할머니 생신",
           "content": "할머니 생신 모임은 토요일 점심 12시 한식당이다",
           "updatedDaysAgo": 7
         },
         {
           "key": "m2",
-          "scope": "GROUP",
-          "group": "home",
+          "owner": "parentA",
+          "scope": "USER",
           "title": "예약 담당",
           "content": "예약은 큰고모가 맡았고 인원은 열두 명으로 잡았다",
           "updatedDaysAgo": 6

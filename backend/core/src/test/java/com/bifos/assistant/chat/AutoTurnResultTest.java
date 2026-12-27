@@ -11,7 +11,6 @@ import com.bifos.assistant.context.application.dto.ContextTrust;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.domain.type.MemorySensitivity;
 import java.time.Instant;
-import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +35,6 @@ class AutoTurnResultTest {
             Instant.parse("2026-10-03T05:00:00Z"),
             ContextFreshness.FRESH,
             ContextBodyMode.INLINE,
-            List.of(),
             null,
             null);
 

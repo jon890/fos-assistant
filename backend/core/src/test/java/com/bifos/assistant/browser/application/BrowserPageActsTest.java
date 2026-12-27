@@ -44,7 +44,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Act;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActStep;
@@ -115,7 +115,7 @@ class BrowserPageActsTest {
     private final FakeCdp cdp = new FakeCdp();
     private final FakeBrowserScreens service = FakeBrowserScreens.over(cdp);
     private final UserBrowserRepository repository = mock(UserBrowserRepository.class);
-    private final BrowserRuntime runtime = mock(BrowserRuntime.class);
+    private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserHumanStops stops = mock(BrowserHumanStops.class);
     private final BrowserOwnership owners = mock(BrowserOwnership.class);
     private final BrowserKeptTabs keptTabs = mock(BrowserKeptTabs.class, CALLS_REAL_METHODS);
@@ -145,7 +145,7 @@ class BrowserPageActsTest {
         browser.markRunning(new BrowserRef("c-owner"), NOW);
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(repository.find(any())).thenReturn(Optional.of(browser));
-        when(runtime.locate(new BrowserRef("c-owner"))).thenReturn(true);
+        when(host.locate(new BrowserRef("c-owner"))).thenReturn(true);
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {
@@ -154,7 +154,7 @@ class BrowserPageActsTest {
         cdp.pages.add(new BrowserWindow("T1", "신청서", URL));
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
-        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
+        tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), host, cdp, agentTabs,
             keptTabs, owners, new BrowserUsage(), new BrowserLoginHold(),
             mock(BrowserStartupCookies.class), new BrowserCurrentScreen(service), mock(UserBrowserRevival.class), service, key -> Optional.of(77L));
         acts = new BrowserPageActs(tabs, cdp, service, agentTabs, stops, owners, new BrowserUsage(), mock(UserBrowserService.class), workLogs,

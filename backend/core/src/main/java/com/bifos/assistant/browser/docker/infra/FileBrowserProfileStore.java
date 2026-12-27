@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.docker.infra;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -30,7 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * 프로필 루트 아래에 프로필 키 이름의 디렉터리를 둔다.
+ * 프로필 루트 아래에 프로필 키 이름의 디렉터리를 둔다. 로그인 세션은 이 디렉터리에만 남는다. 키가 소문자 16진수 64자리가 아니면
+ * {@link IllegalArgumentException} 으로 거절한다.
  *
  * <p>디렉터리 이름은 키 하나뿐이라 루트 밖을 가리킬 수 없다. 지울 때는 링크를 따라가지 않는다. 디렉터리 안에 루트 밖을 가리키는 링크가
  * 있어도 링크만 지우고 가리키는 곳은 그대로 둔다.
@@ -46,7 +46,7 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class FileBrowserProfileStore implements BrowserProfileStore {
+public class FileBrowserProfileStore {
 
     private static final Pattern KEY = Pattern.compile("^[0-9a-f]{64}$");
     /** Chrome 의 「이전 세션 이어서 열기」 다. */
@@ -63,7 +63,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     private final LiveProperties<BrowserProperties> properties;
 
 
-    @Override
+    /** 없으면 주인만 읽고 쓰는 디렉터리를 만든다. 브라우저 설정 파일이 없으면 이전 세션을 이어서 여는 설정을 써 둔다. */
     public void ensure(String profileKey) {
         Path dir = directory(profileKey);
         if (Files.isSymbolicLink(dir)) {
@@ -151,7 +151,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     }
 
 
-    @Override
+    /** 링크를 따라가지 않고 디렉터리를 통째로 지운다. 없으면 아무것도 하지 않는다. */
     public void delete(String profileKey) {
         Path dir = directory(profileKey);
         try {
@@ -186,7 +186,12 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     }
 
 
-    @Override
+    /**
+     * 브라우저 서비스의 열쇠 파일을 새로 쓴다. 폴더와 파일은 주인만 읽고 쓴다. 남은 파일은 링크를 따라가지 않고 지운 뒤 쓴다.
+     *
+     * @param keyLine 파일에 쓸 한 줄. 로그와 예외 메시지에 넣지 않는다
+     * @throws IllegalStateException 서비스 폴더가 링크일 때
+     */
     public void writeServiceKey(String profileKey, String keyLine) {
         Path service = directory(profileKey).resolve(SERVICE_DIR);
         if (Files.isSymbolicLink(service)) {
@@ -206,7 +211,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     }
 
 
-    @Override
+    /** 남은 열쇠 파일을 링크를 따라가지 않고 지운다. 없으면 아무것도 하지 않고, 지우지 못해도 던지지 않는다. */
     public void deleteServiceKey(String profileKey) {
         try (DirectoryStream<Path> profile = Files.newDirectoryStream(directory(profileKey))) {
             Optional<SecureDirectoryStream<Path>> service = child(profile, SERVICE_DIR);

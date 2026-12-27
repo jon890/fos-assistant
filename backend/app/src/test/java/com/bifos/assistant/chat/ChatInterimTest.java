@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -79,7 +78,7 @@ class ChatInterimTest {
         var saved = users.save(AppUser.of(agentCode + "@example.com", "안내 검사", 1L, UserRole.MEMBER));
         user = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         primaries.make(saved, agents.save(Agent.of(agentCode, agentCode, agentCode, "http://agent-runtime.test",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE,
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
             user.id())));
     }
 

@@ -11,7 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.BrowserWindow;
@@ -31,10 +31,10 @@ class BrowserLeftTabsTest {
     private static final BrowserWindow LEFT = new BrowserWindow("A", "", "https://example.org/");
     private static final BrowserWindow OTHER = new BrowserWindow("B", "", "about:blank");
     private final UserBrowserRepository browsers = mock(UserBrowserRepository.class);
-    private final BrowserRuntime runtime = mock(BrowserRuntime.class);
+    private final BrowserHost host = mock(BrowserHost.class);
     private final BrowserWindowLink windows = mock(BrowserWindowLink.class);
     private final BrowserTabControl control = mock(BrowserTabControl.class);
-    private final BrowserLeftTabs tabs = new BrowserLeftTabs(browsers, runtime, windows, control);
+    private final BrowserLeftTabs tabs = new BrowserLeftTabs(browsers, host, windows, control);
 
 
     @BeforeEach
@@ -43,7 +43,7 @@ class BrowserLeftTabsTest {
         browser.beginStart(NOW);
         browser.markRunning(TARGET.browser(), NOW);
         when(browsers.find(any())).thenReturn(Optional.of(browser));
-        when(runtime.locate(TARGET.browser())).thenReturn(true);
+        when(host.locate(TARGET.browser())).thenReturn(true);
     }
 
 
@@ -99,7 +99,7 @@ class BrowserLeftTabsTest {
         when(browsers.find(second)).thenReturn(Optional.of(secondBrowser));
         // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
         when(browsers.findByUserId(1L)).thenReturn(Optional.of(firstBrowser));
-        when(runtime.locate(secondTarget.browser())).thenReturn(true);
+        when(host.locate(secondTarget.browser())).thenReturn(true);
         BrowserWindow kept = new BrowserWindow("C", "", "https://second.example.org/");
         when(windows.windows(TARGET)).thenReturn(List.of(LEFT, OTHER));
         when(windows.windows(secondTarget)).thenReturn(List.of(kept, OTHER));

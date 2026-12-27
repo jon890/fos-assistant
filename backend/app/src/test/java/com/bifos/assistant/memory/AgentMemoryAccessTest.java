@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -60,7 +59,7 @@ class AgentMemoryAccessTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    /** 내 비공개 에이전트, 그룹에 공개한 에이전트, 다른 사람이 주인인 공개 에이전트다. */
+    /** 내 에이전트, 주인이 없는 옛 에이전트, 다른 사람이 주인인 에이전트다. 기억 접근은 에이전트의 주인이 아니라 요청자로 정한다. */
     private List<Long> agentIds;
 
 
@@ -68,14 +67,14 @@ class AgentMemoryAccessTest {
     void setUp() {
         repository.deleteAll();
         agentIds = List.of(
-            agent("memory-access-mine", AgentVisibility.PRIVATE, DAD.id()),
-            agent("memory-access-group", AgentVisibility.GROUP, null),
-            agent("memory-access-shared", AgentVisibility.GROUP, KID.id()));
+            agent("memory-access-mine", DAD.id()),
+            agent("memory-access-ownerless", null),
+            agent("memory-access-others", KID.id()));
     }
 
 
     @Test
-    @DisplayName("주인과 공개 범위가 다른 어느 에이전트든 요청자의 모든 영역을 신원까지 제목 목록과 기억 읽기, 검색으로 읽는다")
+    @DisplayName("주인이 다른 어느 에이전트든 요청자의 모든 영역을 신원까지 제목 목록과 기억 읽기, 검색으로 읽는다")
     void everyAgentReadsAllAreasOfRequester() {
         List<Memory> mine = AREAS.stream().map(area -> remember(DAD, "내표식 " + area, area)).toList();
 
@@ -146,10 +145,10 @@ class AgentMemoryAccessTest {
     }
 
 
-    private Long agent(String code, AgentVisibility visibility, Long ownerId) {
+    private Long agent(String code, Long ownerId) {
         return agents.findByCode(code)
             .orElseGet(() -> agents.save(Agent.of(
-                code, "기억 접근 검사", code, "http://runtime.test/p/" + code, CostMode.API, CredentialScope.DEDICATED, visibility, ownerId)))
+                code, "기억 접근 검사", code, "http://runtime.test/p/" + code, CostMode.API, CredentialScope.DEDICATED, ownerId)))
             .id();
     }
 

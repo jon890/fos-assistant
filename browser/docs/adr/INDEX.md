@@ -19,6 +19,6 @@
 | [ADR-20261209 / browser-service](ADR-20261209-browser-service.md) | 브라우저 조작은 컨테이너 안의 서비스가 하고, 해도 되는지는 Control Plane 이 정한다 | 브라우저 컨테이너 안에 TypeScript 서비스를 두고 화면 읽기, 누르기, 로그인 값 넣기, 원격 화면을 모두 맡긴다. | Accepted |
 | [ADR-20261210 / browser-single-screen](ADR-20261210-browser-single-screen.md) | 브라우저에는 화면 하나만 두고, 비서와 사람이 탭 번호 없이 그 화면을 함께 쓴다 | 도구와 원격 화면은 늘 "지금 화면" 하나를 다룬다. | Accepted |
 | [ADR-20261223 / assistant-login-loop](ADR-20261223-assistant-login-loop.md) | 로그인 화면도 대화하던 비서가 다루고, 서버는 비밀값 넣기와 안전 경계만 갖는다 | 로그인만 판단하는 모델 실행을 따로 두지 않는다. | Accepted |
-| [ADR-20261226 / browser-host-contract](ADR-20261226-browser-host-contract.md) | 브라우저를 어디에 띄우든 비서는 번호 하나로만 가리키고, 화면은 늘 우리 서비스가 다룬다 | 브라우저를 켜고 보관하는 일을 화면을 다루는 일과 나눠, 띄우는 곳을 바꿔도 비서의 코드를 고치지 않는다. | Accepted |
+| [ADR-20261226 / browser-host-contract](ADR-20261226-browser-host-contract.md) | 브라우저를 띄우는 곳과 다루는 도구를 모두 바꿀 수 있게 하고, 우리 규칙은 그 바깥에 둔다 | 브라우저를 켜고 보관하는 계약과 화면을 읽고 누르는 얇은 계약을 나눠, 어느 쪽을 바꿔도 비서의 코드와 우리 규칙을 고치지 않는다. | Accepted |
 
 <!-- adr-list end -->

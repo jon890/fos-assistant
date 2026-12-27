@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -130,7 +129,7 @@ class DelegatedTaskStopTest {
         cleanup();
         owner = users.save(AppUser.of(EMAIL, "주인", 1L, UserRole.MEMBER));
         worker = agents.save(Agent.of(WORKER, "쇼핑 담당", WORKER, "http://agent-runtime.test/p/" + WORKER, CostMode.API,
-            CredentialScope.DEDICATED, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.DEDICATED, owner.id()));
         conversation = conversations.save(Conversation.startedBy(owner.id(), TITLE, worker.id(), clock.instant()));
         origin = turn(conversation, clock.instant().minusSeconds(120));
     }
