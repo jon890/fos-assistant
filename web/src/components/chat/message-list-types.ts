@@ -77,8 +77,10 @@ export type Props = {
   renderMovedTasks?(messageId: number | string): ReactNode;
   /** 옮긴 일 카드의 자리 신호다. 바뀌면 읽던 위치를 다시 맞춘다 */
   movedVersion?: string;
-  /** 맡긴 일 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다 */
+  /** 맡긴 일 목록이 바뀌면 바뀌는 값이다. 맨 아래 따라가기가 카드의 높이도 본다. 「새 메시지」 는 켜지 않는다 */
   tasksVersion?: string;
+  /** 승인, 넘기기, 할 일 같은 다른 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기와 「새 메시지」 가 본다 */
+  cardsVersion?: string;
   /** 나눠 받은 범위와 이어 받기, 받지 않은 줄 열기다(chat-paging 설계) */
   paging: MessagePaging;
   /** 그린 뒤 스크롤해 강조할 메시지 번호다 */

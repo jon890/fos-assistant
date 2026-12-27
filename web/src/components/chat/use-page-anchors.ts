@@ -26,8 +26,12 @@ type Options = {
   loading: boolean;
   sending: boolean;
   streamedAnswer: boolean;
-  /** 끝부분 신호다. 이것이 바뀔 때만 맨 아래를 따라가거나 「새 메시지」 단추를 켠다 */
+  /** 메시지의 끝부분 신호다. 바뀌면 맨 아래를 따라가거나 「새 메시지」 단추를 켠다 */
   tailVersion: string;
+  /** 맡긴 일 밖의 카드 신호다. 확인할 카드가 새로 오면 「새 메시지」 를 켠다. 맡긴 일 목록과 함께 바뀌면 카드의 자리만 바뀐 것이라 켜지 않는다 */
+  cardsVersion?: string;
+  /** 맡긴 일 목록 신호다. 맨 아래를 따라가는 중이면 다시 맞추고 「새 메시지」 는 켜지 않는다. 화면 밖의 일은 진행 띠가 알린다 */
+  tasksVersion?: string;
   /**
    * 대화 흐름의 카드 자리 신호다. 사람 차례가 된 일 카드를 옮기면 바뀐다. 메시지가 그대로여도 원래 자리가 한 줄로 줄어 위쪽 높이가 바뀌므로
    * 읽던 위치를 다시 맞추고, 펼쳐지며 나타나는 동안의 높이 변화도 따라간다(work-in-view design "실패와 일관성")
@@ -103,6 +107,8 @@ export function usePageAnchors({
   sending,
   streamedAnswer,
   tailVersion,
+  cardsVersion = "",
+  tasksVersion = "",
   placeVersion = "",
   turns,
   paging,
@@ -158,16 +164,22 @@ export function usePageAnchors({
   useLayoutEffect(() => {
     shouldFollow.current = true;
   }, [conversationId]);
+  /** 바로 앞에 그린 신호다. 처음 읽는 동안에는 없다 */
+  const drawn = useRef<{ tail: string; cards: string; tasks: string }>(null);
   useLayoutEffect(() => {
     const element = scrollRef.current;
+    const before = drawn.current;
+    drawn.current = loading
+      ? null
+      : { tail: tailVersion, cards: cardsVersion, tasks: tasksVersion };
     if (!element || loading) return;
     if (shouldFollow.current) {
       element.scrollTop = element.scrollHeight;
       setHasNewMessage(false);
-    } else {
+    } else if (before?.tail !== tailVersion || before.tasks === tasksVersion) {
       setHasNewMessage(true);
     }
-  }, [tailVersion, loading]);
+  }, [tailVersion, cardsVersion, tasksVersion, loading]);
   /** 맨 아래를 따라가는 중이면 맨 아래에, 아니면 읽던 메시지를 적어 둔 자리에 둔다. */
   const keepPlace = () => {
     const element = scrollRef.current;

@@ -548,7 +548,8 @@ export function useConversationTodo({
           />
         ) : null,
       ],
-      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}${line.expiredLogin?.reopen ?? ""}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${lists.version}|${browserCards.version}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      tasksVersion: `${planPlace.version}|${tasks.cards.map((card) => `${taskCardKey(card)}:${card.movedAfterMessageId ?? ""}:${moves.moved.has(card)}:${card.state}:${card.plan?.state ?? ""}${card.plan?.plannedAt ?? ""}:${card.resultDelivery?.status ?? ""}:${card.subtasks.map((line) => `${line.subtaskId}${line.state}${line.expiredLogin?.reopen ?? ""}`).join(".")}`).join(",")}|${tasks.failedDeliveries.map((delivery) => `${delivery.deliveryId}:${delivery.status}:${delivery.afterMessageId ?? ""}`).join(",")}|${deliveryRetrying}|${tasks.elsewhere.map((waiting) => `${waiting.conversationId}:${waiting.approvals}:${waiting.handoffs}`).join(",")}`,
+      cardsVersion: `${lists.version}|${browserCards.version}`,
     },
     progress,
     /** 입력창 위 진행 띠다. 화면 밖 진행 중이거나 확인 필요인 일 카드를 한 줄로 알린다(work-in-view spec REQ4, REQ5) */
