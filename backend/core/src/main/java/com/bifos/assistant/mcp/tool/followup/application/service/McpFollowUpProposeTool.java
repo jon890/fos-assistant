@@ -66,7 +66,7 @@ public class McpFollowUpProposeTool implements McpTool<FollowUpProposeArguments>
      * 제안이다(스펙 service-concepts REQ11). 출처 판정은 {@link FollowUpRights#userDirected} 가 갖는다.
      * 시킨 할 일이 제안으로 남을 때는 대화의 제안 상한과 거절한 제목의 쉬는 기간을 보지 않는다.
      * <p>주인과 대화는 origin 실행에서 정한다. 인자로 받지 않는다(ADR-032). 값이 틀린 인자는 모델이 고쳐 다시 부를 수 있게
-     * {@code isError} 와 무엇이 틀렸는지 한 줄로 답한다.
+     * {@code isError} 로 틀린 칸의 코드({@code code})와 까닭({@code message}), 다음에 할 일을 답한다.
      * @param dueAt 모델이 준 기한 글. 없으면 null
      * @param requested 모델이 사용자가 직접 시킨 할 일이라고 했는가
      * @param text 스스로 낸 제안의 카드 글과 시작 글. 사용자가 시킨 할 일이면 보지 않는다
