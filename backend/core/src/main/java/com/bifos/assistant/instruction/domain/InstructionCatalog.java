@@ -119,11 +119,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 3),
+        new InstructionId("service-concepts", 4),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면

@@ -8,10 +8,14 @@ import tools.jackson.databind.JsonNode;
 @ToolBody
 public record MemoryReadArguments(JsonNode body) {
 
-    /** @throws McpArgumentsRejected 번호가 없거나 정수가 아닐 때 */
+    /** @throws McpArgumentsRejected 번호가 없거나 정수가 아닐 때, 또는 지문이 불리언이 아닐 때 */
     public MemoryReadArguments {
         JsonNode id = body.get("id");
         if (id == null || !id.isIntegralNumber() || !id.canConvertToLong()) {
+            throw new McpArgumentsRejected();
+        }
+        JsonNode fingerprint = body.get("fingerprint");
+        if (fingerprint != null && !fingerprint.isNull() && !fingerprint.isBoolean()) {
             throw new McpArgumentsRejected();
         }
     }
@@ -19,6 +23,13 @@ public record MemoryReadArguments(JsonNode body) {
 
     public long id() {
         return body.get("id").longValue();
+    }
+
+
+    /** 본문 지문 줄을 붙이는가. 없거나 null 이면 붙이지 않는다. */
+    public boolean fingerprint() {
+        JsonNode fingerprint = body.get("fingerprint");
+        return fingerprint != null && fingerprint.isBoolean() && fingerprint.booleanValue();
     }
 
 

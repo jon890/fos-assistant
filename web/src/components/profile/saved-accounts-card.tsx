@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { cn } from "cn";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
 import type { AccountFailure } from "@/components/account/account-failure";
 import { AccountForm } from "@/components/account/account-form";
 import { AccountNumber } from "@/components/account/account-number";
 import { AccountSummary } from "@/components/account/account-summary";
 import { useSavedAccounts } from "@/components/profile/use-saved-accounts";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import {
@@ -92,7 +97,7 @@ export function SavedAccountsCard() {
     <section
       ref={section}
       aria-labelledby="saved-accounts-heading"
-      className="mt-4 rounded-lg border border-border p-4"
+      className={cn("mt-4", SETTINGS_CARD)}
     >
       <h2
         id="saved-accounts-heading"
@@ -131,6 +136,7 @@ export function SavedAccountsCard() {
             <div>
               <Button
                 variant="outline"
+                className={SETTINGS_BUTTON}
                 disabled={busy}
                 onClick={() => setDeleting("ALL")}
               >
@@ -143,6 +149,7 @@ export function SavedAccountsCard() {
           <div>
             <Button
               variant="outline"
+              className={SETTINGS_BUTTON}
               loading={busy}
               onClick={() => void accounts.reload()}
             >
@@ -167,6 +174,7 @@ export function SavedAccountsCard() {
                         <AccountForm
                           account={account}
                           busy={busy}
+                          buttonClassName={SETTINGS_BUTTON}
                           onSubmit={(input) => void save(input)}
                           onCancel={closeForm}
                         />
@@ -189,6 +197,7 @@ export function SavedAccountsCard() {
               <AccountForm
                 account={null}
                 busy={busy}
+                buttonClassName={SETTINGS_BUTTON}
                 onSubmit={(input) => void save(input)}
                 onCancel={closeForm}
               />
@@ -196,6 +205,7 @@ export function SavedAccountsCard() {
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Button
                   data-account-focus="add"
+                  className={SETTINGS_BUTTON}
                   disabled={locked || view.accounts.length >= MAX_ACCOUNTS}
                   onClick={() => openForm("new")}
                 >

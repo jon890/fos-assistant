@@ -68,7 +68,7 @@ class EvalRunStoreTest {
         QualityRun run = store.save(eval(NOW, item("q1", EvalItemStatus.RUNNING), item("q2", EvalItemStatus.RUNNING)));
         List<Long> before = itemIds();
         ItemResult failed = new ItemResult("b", "q1", EvalItemStatus.FAILED, "RULES", List.of("MISSING_TOOL:task_create"), 1200, NOW, 3L, null,
-            List.of(5L), false).withTurns(List.of(new TurnTrace(1, NOW, 900L, EvalTurnState.STOPPED, EvalTurnStep.JUDGE)));
+            List.of(5L), false).withTurns(List.of(new TurnTrace(1, NOW, 900L, EvalTurnState.STOPPED, EvalTurnStep.JUDGE))).withDefinitionVersion(4);
 
         run.recordEval(run.evalResult().withItem(failed));
         store.save(run);
@@ -77,7 +77,8 @@ class EvalRunStoreTest {
         assertThat(store.findById(run.id()).orElseThrow().evalResult().items()).as("시작한 순서다").containsExactly(failed, item("q2", EvalItemStatus.RUNNING));
         Map<String, Object> row = database.query(jdbc -> jdbc.sql("select * from eval_item where question_key = 'q1'").query().singleRow());
         assertThat(row).containsEntry("status", "FAILED").containsEntry("reason_code", "RULES").containsEntry("elapsed_ms", 1200L)
-            .containsEntry("cause", failed.cause().name()).containsEntry("rule", failed.rule()).containsEntry("stopped_turn", failed.stoppedTurn());
+            .containsEntry("cause", failed.cause().name()).containsEntry("rule", failed.rule()).containsEntry("stopped_turn", failed.stoppedTurn())
+            .containsEntry("definition_version", 4);
     }
 
 

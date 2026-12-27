@@ -28,7 +28,7 @@ class OpenWorksInputConnectionsTest {
 
     private static final CurrentUser DAD = new CurrentUser(7L, "dad@example.com", "dad", 1L, UserRole.MEMBER);
     private static final TurnIntent FRESH = new TurnIntent.Fresh(List.of(), List.of(), "질문", null, null, null);
-    private static final WaitingNotice NOTICE = new WaitingNotice("기다리던 일", List.of(new UUID(0, 1)));
+    private static final WaitingNotice NOTICE = new WaitingNotice("기다리던 일", List.of(new UUID(0, 1)), List.of(new UUID(0, 1)));
     private final WaitingConnectionsSource source = mock(WaitingConnectionsSource.class);
     private final OpenWorksInput input = input();
 
@@ -76,12 +76,14 @@ class OpenWorksInputConnectionsTest {
     @DisplayName("기다리던 일을 읽지 못하거나 끝내지 못해도 사용자의 답은 막지 않는다")
     void failureDoesNotBlockAnswer() {
         when(source.notice(DAD, 3L)).thenThrow(new IllegalStateException("db"));
-        doThrow(new IllegalStateException("db")).when(source).told(NOTICE);
+        doThrow(new IllegalStateException("db")).when(source).told(NOTICE, 9L);
 
         assertThat(told("질문", FRESH)).isEmpty();
-        assertThatCode(() -> input.told(Optional.of(NOTICE))).doesNotThrowAnyException();
+        assertThatCode(() -> input.told(Optional.of(NOTICE), 9L)).doesNotThrowAnyException();
         doThrow(new IllegalStateException("db")).when(source).failedAfterTold(NOTICE);
         assertThatCode(() -> input.failedAfterTold(Optional.of(NOTICE))).doesNotThrowAnyException();
+        doThrow(new IllegalStateException("db")).when(source).finished(9L, true);
+        assertThatCode(() -> input.finished(Optional.of(NOTICE), 9L, true)).doesNotThrowAnyException();
     }
 
 

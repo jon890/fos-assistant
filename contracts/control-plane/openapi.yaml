@@ -1,8 +1,10 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 62.1.0
+  version: 62.3.0
   description: |
+    62.3.0 은 평가 문항을 평가 DB 에서 읽으므로, 그 DB 에 닿지 못하면 `/api/v1/admin/quality/eval-bundles` 도 503 `QUALITY_STORE_UNAVAILABLE` 로 거절된다. 응답의 모양은 그대로다.
+    62.2.0 은 저장할지 묻는 계좌 카드(`ASK_SAVE`)의 `confirm` 이 고친 이름표(`owner`, `holder`, `bank`, `nickname`)도 받아 저장한다. 번호를 보내면 `VALIDATION_FAILED` 이고, 본문이 없으면 카드에 보인 이름표로 저장한다. 그래서 `AccountCardConfirmRequest` 의 `number` 는 필수 칸이 아니고 `ENTER_NUMBER` 만 받는다
     62.1.0 은 마지막 선택 카드에 수량을 세는 말(`quantityUnit`), 후보에 추천과 다른 점(`difference`), 결제 조건에 기본 카드가 우선 카드와 다른지(`defaultCardChanged`)를 선택 칸으로 더한다.
     62.0.0 은 넘기기 닫기 요청의 `outcome` 에 `DONE_AUTO` 를 더한다. 로그인이 끝난 카드를 사람이 누르지 않아도 화면이 닫는 마침이고, 사람이 누른 `DONE` 과 나눈다. 로그인 넘기기만 받는다
     61.4.0 은 평가 DB 에 닿지 못하면 관리자 품질 평가의 경로가 503 `QUALITY_STORE_UNAVAILABLE` 로 거절된다. 응답의 모양과 비서의 다른 경로는 그대로다.
