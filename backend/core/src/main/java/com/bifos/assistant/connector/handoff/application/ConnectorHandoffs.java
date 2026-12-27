@@ -459,6 +459,18 @@ public class ConnectorHandoffs {
 
 
     /**
+     * 비서에게 안내하며 {@link HandoffOutcome#MOVED_ON} 으로 끝낸 기다림을 다시 건다. 사용자가 그 일을 이어 달라고 했다고 비서가 정했을 때 부른다. 닫은 시각은 그대로 두어 기다리는
+     * 한도가 늘지 않는다.
+     */
+    @Transactional
+    public void waitAgain(ConnectorAction action) {
+        if (handoffs.awaitAgain(action.id()) > 0) {
+            afterCommit(action);
+        }
+    }
+
+
+    /**
      * {@link #close} 로 닫은 카드를 다시 연다. 이어 가는 실행을 시작하지 못해 사람이 다시 눌러야 할 때 부른다.
      * 사람이 방금 누른 카드가 아니면 {@link #giveBackAndNotify} 를 쓴다.
      *

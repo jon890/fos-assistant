@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 import { expect, test } from "./fixtures.ts";
+import { resumeByServer } from "./server-resume.ts";
 
 const ID = "0190f5b4-0000-7000-8000-0000000000c5";
 const TOKEN = "github_pat_FAKE_CARD_0000000000";
@@ -79,10 +80,15 @@ async function openConversation(page: Page, card: Record<string, unknown>) {
     .route(`**/handoffs/${ID}/connection`, (route) =>
       route.fulfill({ json: { ...card, saved: state.saved } }),
     );
-  await page.route(`**/handoffs/${ID}/close`, (route) => {
+  await page.route(`**/handoffs/${ID}/close`, async (route) => {
     state.closes.push(route.request().postDataJSON());
     state.open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    await resumeByServer(
+      page,
+      conversationId,
+      "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+    );
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   // 대화로 나가는 요청 본문에 넣은 값이 섞이지 않는지 본다
   page.on("request", (request) => {
@@ -270,7 +276,7 @@ test("단추 연결은 돌아온 화면이 알리면 이어 가고 실패하거�
     });
     let fail = true;
     await page.unroute(`**/handoffs/${ID}/close`);
-    await page.route(`**/handoffs/${ID}/close`, (route) => {
+    await page.route(`**/handoffs/${ID}/close`, async (route) => {
       state.closes.push(route.request().postDataJSON());
       if (fail)
         return route.fulfill({
@@ -278,7 +284,12 @@ test("단추 연결은 돌아온 화면이 알리면 이어 가고 실패하거�
           json: { code: "CONVERSATION_BUSY" },
         });
       state.open = false;
-      return route.fulfill({ json: { result: "CONTINUE" } });
+      await resumeByServer(
+        page,
+        conversationId,
+        "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+      );
+      return route.fulfill({ json: { result: "RESUMED" } });
     });
 
     await page.clock.install();
