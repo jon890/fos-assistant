@@ -253,3 +253,76 @@ test("네이버가 전체 건수보다 적은 공고를 보내면 수집한 공�
     diagnostics: { status: "ok", listComplete: false },
   });
 });
+
+test("네이버는 더보기와 같은 목록 위치를 요청해 마지막 쪽 공고까지 확인한다", async () => {
+  const offsets: number[] = [];
+  globalThis.fetch = (async (input: unknown) => {
+    const url = new URL(String(input));
+    const firstIndex = url.searchParams.get("firstIndex");
+    if (firstIndex === null) return new Response("<h1>백엔드 개발자</h1>");
+    const offset = Number(firstIndex);
+    offsets.push(offset);
+    return Response.json({
+      result: "Y",
+      totalSize: 21,
+      list: Array.from({ length: offset === 20 ? 1 : 10 }, (_, index) => ({
+        annoId: offset + index + 1,
+        annoSubject: "백엔드 개발자",
+      })),
+    });
+  }) as typeof fetch;
+  const result = await naverCareersAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit: 0,
+  });
+  expect(offsets).toEqual([0, 10, 20]);
+  expect(result).toMatchObject({
+    diagnostics: { status: "ok", listComplete: true, collectedCount: 21 },
+  });
+});
+
+test("네이버는 다음 목록이 차단되면 첫 쪽을 넘기고 목록을 미완료로 기록한다", async () => {
+  const offsets: number[] = [];
+  let detailRequests = 0;
+  globalThis.fetch = (async (input: unknown) => {
+    const url = new URL(String(input));
+    const firstIndex = url.searchParams.get("firstIndex");
+    if (firstIndex === null) {
+      detailRequests++;
+      return new Response("<h1>백엔드 개발자</h1>");
+    }
+    const offset = Number(firstIndex);
+    offsets.push(offset);
+    if (offset !== 0) return new Response("", { status: 403 });
+    return Response.json({
+      result: "Y",
+      totalSize: 21,
+      list: [{ annoId: 1, annoSubject: "백엔드 개발자" }],
+    });
+  }) as typeof fetch;
+  const result = await naverCareersAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit: 0,
+  });
+  expect(offsets).toEqual([0, 10]);
+  expect(detailRequests).toBe(0);
+  expect(result).toMatchObject({
+    postings: [{ identityHash: "naver-careers:1" }],
+    diagnostics: { status: "partial", listComplete: false },
+  });
+});
+
+test("삼성이 공고가 없다는 안내를 모든 회사에서 보내면 목록 완료로 기록한다", async () => {
+  globalThis.fetch = (async (_url: unknown) =>
+    new Response(
+      '<div data-value="0"><p>진행 중인 채용 공고가 없습니다.</p></div>',
+    )) as typeof fetch;
+  const result = await samsungCareersAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit: 0,
+  });
+  expect(result).toMatchObject({
+    postings: [],
+    diagnostics: { status: "ok", listComplete: true },
+  });
+});

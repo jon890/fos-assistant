@@ -1,4 +1,4 @@
-import { failedCareersList, readCareersList } from "./careers-list.ts";
+import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -19,7 +19,15 @@ const HOST = "https://recruit.navercorp.com";
 // JSON API used for listing (HTML page renders cards via AJAX, not SSR).
 const LIST_API = `${HOST}/rcrt/loadJobList.do`;
 const LISTING_PAGE = `${HOST}/rcrt/list.do`;
+const PAGE_SIZE = 10;
+const MAX_PAGES = 20;
 const MAX_DETAIL_FETCH = 40;
+
+interface NaverListItem {
+  annoId: number;
+  annoSubject: string;
+  empTypeCdNm?: string;
+}
 
 async function fetchHtml(
   url: string,
@@ -31,10 +39,14 @@ async function fetchHtml(
   return { ok: r.ok, status: r.status, text: await r.text() };
 }
 
-async function fetchJobListJson() {
-  // NAVER Careers listing page renders cards via JavaScript AJAX (/rcrt/loadJobList.do JSON API).
-  // HTML regex over the listing page only finds JS template placeholders, not real card data.
-  const r = await fetch(`${LIST_API}?firstIndex=0`, {
+function accessDenied(status: number): boolean {
+  return [401, 403, 429, 451].includes(status);
+}
+
+async function fetchJobListPage(page: number, onAccessDenied: () => void) {
+  // 채용 화면의 더보기와 같이 첫 공고의 위치를 0부터 센다.
+  const firstIndex = (page - 1) * PAGE_SIZE;
+  const r = await fetch(`${LIST_API}?firstIndex=${firstIndex}`, {
     headers: {
       "User-Agent": UA,
       Accept: "application/json, text/javascript, */*; q=0.01",
@@ -43,25 +55,26 @@ async function fetchJobListJson() {
     },
     signal: AbortSignal.timeout(20_000),
   });
+  if (accessDenied(r.status)) onAccessDenied();
   if (!r.ok) throw new Error(`loadJobList.do HTTP ${r.status}`);
   const data = (await r.json()) as {
-    result: string;
+    result?: string;
     totalSize?: number;
-    list: Array<{ annoId: number; annoSubject: string; empTypeCdNm: string }>;
+    list?: NaverListItem[];
   };
-  if (data?.result !== "Y")
-    throw new Error(
-      `loadJobList.do unexpected response: result=${data?.result}`,
-    );
-  const { rows, listComplete } = readCareersList(data.list, data.totalSize);
+  if (
+    data?.result !== "Y" ||
+    !Array.isArray(data.list) ||
+    typeof data.totalSize !== "number" ||
+    !Number.isSafeInteger(data.totalSize) ||
+    data.totalSize < 0
+  ) {
+    throw new Error("목록 응답의 꼴이 다르다");
+  }
   return {
-    items: rows.map((item) => ({
-      id: String(item.annoId),
-      title: decodeHtml(item.annoSubject ?? ""),
-      empType: item.empTypeCdNm ?? "",
-    })),
-    listComplete,
-    totalSize: data.totalSize,
+    rows: data.list,
+    totalCount: data.totalSize,
+    totalPages: Math.ceil(data.totalSize / PAGE_SIZE),
   };
 }
 
@@ -183,14 +196,26 @@ export const naverCareersAdapter: SourceAdapter = {
   id: "naver-careers",
   name: "naver-careers",
   async collect(): Promise<AdapterCollectionResult> {
-    const errors: string[] = [];
-    let listing: Awaited<ReturnType<typeof fetchJobListJson>>;
-    try {
-      listing = await fetchJobListJson();
-    } catch (error) {
-      return failedCareersList("naver-careers", error);
-    }
-    const { items: rawItems } = listing;
+    let blocked = false;
+    const listing = await readPagedCareers(
+      MAX_PAGES,
+      (page) =>
+        fetchJobListPage(page, () => {
+          blocked = true;
+        }),
+      (item) =>
+        Number.isSafeInteger(item?.annoId) &&
+        typeof item.annoSubject === "string" &&
+        item.annoSubject.trim()
+          ? item.annoId
+          : undefined,
+    );
+    const errors = listing.errors.map((error) => `naver-careers ${error}`);
+    const rawItems = listing.rows.map((item) => ({
+      id: String(item.annoId),
+      title: decodeHtml(item.annoSubject),
+      empType: typeof item.empTypeCdNm === "string" ? item.empTypeCdNm : "",
+    }));
 
     // Pre-filter obvious non-candidates from API metadata before fetching detail pages.
     const filtered = rawItems.filter((item) => {
@@ -203,13 +228,21 @@ export const naverCareersAdapter: SourceAdapter = {
 
     const postings: Posting[] = [];
     let skippedCount = 0;
-    let failedCount = 0;
+    let failedCount = listing.failedCount;
 
     for (const item of items) {
       const url = `${HOST}/rcrt/view.do?annoId=${item.id}&lang=ko`;
       try {
+        // 차단되면 같은 사이트를 다시 부르지 않고 목록 제목 근거만 남긴다.
+        if (blocked) {
+          const posting = postingFromDetail(item, "");
+          if (posting) postings.push(posting);
+          else skippedCount++;
+          continue;
+        }
         const detail = await fetchHtml(url);
         if (!detail.ok) {
+          blocked = accessDenied(detail.status);
           failedCount++;
           errors.push(`naver-careers detail ${item.id}: HTTP ${detail.status}`);
           continue;
@@ -223,14 +256,19 @@ export const naverCareersAdapter: SourceAdapter = {
       }
     }
 
-    const message = `naver-careers diagnostics: listing_candidates=${rawItems.length}, total=${listing.totalSize ?? "미확인"}, detail_candidates=${items.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`;
+    const message = `naver-careers diagnostics: ${listing.message}, detail_candidates=${items.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${failedCount}`;
     naverCareersAdapter.note = message;
     return {
       postings,
       diagnostics: {
         source: "naver-careers",
-        status: failedCount > 0 ? "partial" : "ok",
-        listComplete: listing.listComplete && items.length === filtered.length,
+        status: listing.listingFailed
+          ? "failed"
+          : failedCount > 0
+            ? "partial"
+            : "ok",
+        listComplete:
+          listing.listComplete && !blocked && items.length === filtered.length,
         collectedCount: postings.length,
         skippedCount,
         failedCount,

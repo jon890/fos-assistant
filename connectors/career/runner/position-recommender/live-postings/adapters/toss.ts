@@ -777,7 +777,7 @@ export const tossAdapter: SourceAdapter = {
     const message =
       (listingError ? `${listingError}, ` : "") +
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
-      `article_candidates=${articleUrls.size}, ` +
+      `article_candidates=${articleUrls.size}, html_article_candidates=${htmlArticleUrls.length}, ` +
       `job_detail_urls=${jobIds.size}, accepted=${out.length}, rejected={${rejectSummary}}`;
     tossAdapter.note = message;
     return {

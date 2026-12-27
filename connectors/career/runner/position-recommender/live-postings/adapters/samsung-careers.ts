@@ -124,9 +124,12 @@ function parseListItems(html: string): SamsungListItem[] {
   return items;
 }
 
-async function fetchList(
-  companyCode: string,
-): Promise<{ ok: boolean; status: number; items: SamsungListItem[] }> {
+async function fetchList(companyCode: string): Promise<{
+  ok: boolean;
+  status: number;
+  items: SamsungListItem[];
+  confirmsEmpty: boolean;
+}> {
   const body = new URLSearchParams({
     currentPageNo: "1",
     intNo: "0",
@@ -149,6 +152,11 @@ async function fetchList(
     ok: res.ok,
     status: res.status,
     items: res.ok ? parseListItems(res.text) : [],
+    confirmsEmpty:
+      res.ok &&
+      /(?:검색\s*결과가\s*없|채용\s*공고가\s*없|공고가\s*(?:없|존재하지)|등록된\s*공고가\s*없)/.test(
+        cleanDetail(res.text, 1500),
+      ),
   };
 }
 
@@ -265,6 +273,7 @@ export const samsungCareersAdapter: SourceAdapter = {
     const errors: string[] = [];
     let collectedRaw = 0;
     let listComplete = true;
+    let hasReadableList = false;
     let skippedCount = 0;
     let failedCount = 0;
 
@@ -272,7 +281,8 @@ export const samsungCareersAdapter: SourceAdapter = {
       try {
         const list = await fetchList(companyCode);
         if (!list.ok) throw new Error(`HTTP ${list.status}`);
-        readCareersList(list.items);
+        readCareersList(list.items, list.confirmsEmpty ? 0 : undefined);
+        hasReadableList = true;
         collectedRaw += list.items.length;
         for (const item of list.items) {
           // fetchDetail 은 요청 실패와 파싱 실패에 null 을 돌려준다.
@@ -299,8 +309,11 @@ export const samsungCareersAdapter: SourceAdapter = {
       postings,
       diagnostics: {
         source: "samsung-careers",
-        status:
-          collectedRaw === 0 ? "failed" : failedCount > 0 ? "partial" : "ok",
+        status: !hasReadableList
+          ? "failed"
+          : failedCount > 0
+            ? "partial"
+            : "ok",
         listComplete,
         // 원본 목록 건수는 message 의 raw 가 갖는다. 계약상 이 값은 넘긴 공고 수다.
         collectedCount: postings.length,
