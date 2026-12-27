@@ -132,27 +132,31 @@ async function save(
   );
 }
 
+function savePrevious(store: PositionStore, source: SourceAdapter["id"]) {
+  return save(
+    store,
+    {
+      postings: [postingFor(source)],
+      diagnostics: {
+        source: source,
+        status: "ok",
+        listComplete: true,
+        collectedCount: 1,
+        skippedCount: 0,
+        failedCount: 0,
+        discoveryModes: ["official-listing"],
+        message: "이전 공고 수집",
+      },
+    },
+    "2026-08-01T00:00:00.000Z",
+  );
+}
+
 for (const [name, adapter, response] of cases) {
   test(`${name}의 근거 없는 빈 목록을 저장해도 지난 공고는 활성 상태로 남는다`, async () => {
     const { db } = createCareerWorkspace();
     const store = new PositionStore(db);
-    await save(
-      store,
-      {
-        postings: [postingFor(adapter.id)],
-        diagnostics: {
-          source: adapter.id,
-          status: "ok",
-          listComplete: true,
-          collectedCount: 1,
-          skippedCount: 0,
-          failedCount: 0,
-          discoveryModes: ["official-listing"],
-          message: "이전 공고 수집",
-        },
-      },
-      "2026-08-01T00:00:00.000Z",
-    );
+    await savePrevious(store, adapter.id);
 
     globalThis.fetch = (async (url: unknown) =>
       response(String(url))) as typeof fetch;
@@ -326,3 +330,214 @@ test("삼성이 공고가 없다는 안내를 모든 회사에서 보내면 목�
     diagnostics: { status: "ok", listComplete: true },
   });
 });
+
+const ambiguousTitle = "주문 시스템 담당";
+const imageOnly = () => new Response('<img alt="" src="/poster.png">');
+const greetingList = () => new Response('<a href="/ko/o/1">채용 공고</a>');
+const kakaoPayJob = {
+  realId: "1",
+  companyCodeId: "kpay",
+  statusCode: "PROGRESS",
+  closeFlag: false,
+  notApplyFlag: false,
+  jobOfferTitle: ambiguousTitle,
+};
+const incompleteDetailCases: typeof cases = [
+  [
+    "당근",
+    daangnCareersAdapter,
+    () =>
+      Response.json({
+        jobs: [
+          {
+            id: 1,
+            title: ambiguousTitle,
+            location: { name: "서울" },
+            content: "<img src='/poster.png'>",
+          },
+        ],
+        meta: { total: 1 },
+      }),
+  ],
+  [
+    "삼성",
+    samsungCareersAdapter,
+    (url) =>
+      url.includes("/list.data")
+        ? new Response(
+            `<li><div><a data-value="1"></a><h3 class="title">${ambiguousTitle}</h3></div></li>`,
+          )
+        : Response.json({
+            success: true,
+            data: {
+              result: {
+                title: ambiguousTitle,
+                introKr: "<img src='/poster.png'>",
+              },
+            },
+          }),
+  ],
+  [
+    "네이버",
+    naverCareersAdapter,
+    (url) =>
+      url.includes("loadJobList")
+        ? Response.json({
+            result: "Y",
+            totalSize: 1,
+            list: [{ annoId: 1, annoSubject: ambiguousTitle }],
+          })
+        : new Response(
+            `<title>${ambiguousTitle}</title><main><img src="/poster.png"></main>`,
+          ),
+  ],
+  [
+    "컬리",
+    kurlyCareersAdapter,
+    (url) => (url.endsWith("/recruiting") ? greetingList() : imageOnly()),
+  ],
+  [
+    "카카오모빌리티",
+    kakaomobilityAdapter,
+    (url) => (url.endsWith("/guide") ? greetingList() : imageOnly()),
+  ],
+  [
+    "카카오페이 채용 페이지",
+    kakaopayAdapter,
+    (url) =>
+      url.includes("job-list")
+        ? Response.json({ jobList: [], totalJobCount: 0, totalPage: 0 })
+        : url.endsWith("/main")
+          ? greetingList()
+          : imageOnly(),
+  ],
+  [
+    "카카오페이 API",
+    kakaopayAdapter,
+    (url) =>
+      url.includes("job-list")
+        ? Response.json({
+            jobList: [kakaoPayJob],
+            totalJobCount: 1,
+            totalPage: 1,
+          })
+        : url.includes("job-detail")
+          ? Response.json({})
+          : url.endsWith("/main")
+            ? greetingList()
+            : new Response("<main>마감된 공고입니다.</main>"),
+  ],
+  [
+    "쿠팡",
+    coupangCareersAdapter,
+    (url) =>
+      url.endsWith("/sitemap.xml")
+        ? new Response(
+            "<urlset><url><loc>https://www.coupang.jobs/en/jobs/1/backend-engineer/</loc></url></urlset>",
+          )
+        : imageOnly(),
+  ],
+  [
+    "토스 공식 목록",
+    tossAdapter,
+    (url) =>
+      url.includes("job-groups")
+        ? Response.json({
+            success: [
+              {
+                jobs: [
+                  {
+                    id: 1,
+                    title: ambiguousTitle,
+                    content: "<img src='/poster.png'>",
+                  },
+                ],
+              },
+            ],
+          })
+        : url.includes("/posts")
+          ? Response.json({ success: { results: [] } })
+          : emptyHtml(),
+  ],
+  [
+    "토스 상세 페이지",
+    tossAdapter,
+    (url) =>
+      url.includes("job-groups")
+        ? Response.json({
+            success: [
+              {
+                jobs: [
+                  {
+                    id: 2,
+                    title: "백엔드 개발자",
+                    content: "Java 서비스 개발",
+                  },
+                ],
+              },
+            ],
+          })
+        : url.includes("/posts")
+          ? Response.json({ success: { results: [] } })
+          : url.includes("/job-detail")
+            ? imageOnly()
+            : new Response('<a href="/career/job-detail?job_id=1">공고</a>'),
+  ],
+];
+
+for (const [name, adapter, response] of incompleteDetailCases) {
+  test(`${name}의 목록에는 있지만 상세가 비어 있으면 이전 활성 공고를 유지한다`, async () => {
+    const { db } = createCareerWorkspace();
+    const store = new PositionStore(db);
+    await savePrevious(store, adapter.id);
+
+    globalThis.fetch = (async (url: unknown) =>
+      response(String(url))) as typeof fetch;
+    const result = await adapter.collect({
+      targetRoleOnly: true,
+      wantedLimit: 0,
+    });
+    if (Array.isArray(result)) throw new Error("수집 진단이 없다");
+    expect(result.diagnostics).toMatchObject({
+      status: "partial",
+      listComplete: true,
+    });
+    expect(result.diagnostics.failedCount).toBeGreaterThan(0);
+    expect(result.errors?.join(" ")).toContain("읽을 본문이 없어");
+    await save(store, result, "2026-08-02T00:00:00.000Z");
+    const rows = await db.queryRaw<Array<{ lifecycle: string }>>`
+      SELECT lifecycle FROM positions WHERE identity_hash = ${`${adapter.id}:1`}
+    `;
+    expect(rows).toEqual([{ lifecycle: "active" }]);
+  });
+}
+
+for (const [title, expectedCount] of [
+  ["백엔드 개발자", 1],
+  ["백엔드 개발자 (계약직)", 0],
+] as const) {
+  test(`토스는 본문이 비어도 제목으로 판정 가능한 ${title} 공고를 실패로 세지 않는다`, async () => {
+    globalThis.fetch = (async (input: unknown) => {
+      const url = String(input);
+      if (url.includes("job-groups"))
+        return Response.json({
+          success: [{ jobs: [{ id: 1, title, content: "" }] }],
+        });
+      if (url.includes("/posts"))
+        return Response.json({ success: { results: [] } });
+      return emptyHtml();
+    }) as typeof fetch;
+    const result = await tossAdapter.collect({
+      targetRoleOnly: true,
+      wantedLimit: 0,
+    });
+    expect(result).toMatchObject({
+      diagnostics: {
+        status: "ok",
+        listComplete: true,
+        failedCount: 0,
+        collectedCount: expectedCount,
+      },
+    });
+  });
+}

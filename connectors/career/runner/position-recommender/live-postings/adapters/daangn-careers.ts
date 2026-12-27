@@ -1,4 +1,8 @@
-import { failedCareersList, readCareersList } from "./careers-list.ts";
+import {
+  failedCareersList,
+  missingCareerEvidence,
+  readCareersList,
+} from "./careers-list.ts";
 // 당근 채용 수집기.
 // 채용 사이트는 클라이언트 렌더라 HTML 파싱이 불안정하지만, Greenhouse job board API가 공개돼 있어 이걸 단일 출처로 쓴다.
 import type {
@@ -111,11 +115,17 @@ function skillsFromText(text: string): string[] {
 }
 
 export function parseDaangnJob(job: GreenhouseJob): Posting | null {
+  return postingFromDaangnBody(job, decodeGreenhouseContent(job.content ?? ""));
+}
+
+function postingFromDaangnBody(
+  job: GreenhouseJob,
+  body: string,
+): Posting | null {
   const title = cleanDetail(job.title ?? "", 160);
   if (!title) return null;
   if (!isKoreaJob(job)) return null;
 
-  const body = decodeGreenhouseContent(job.content ?? "");
   const fullText = `${title} ${body}`;
   // 고용 형태는 제목으로만 판정한다.
   // 당근 JD 하단 공정채용 안내문에 "최대 3개월 계약직으로 근무할 수 있어요" 같은 문구가 있어,
@@ -180,23 +190,34 @@ export const daangnCareersAdapter: SourceAdapter = {
       return failedCareersList("daangn-careers", error);
     }
     const { rows: jobs, listComplete } = listing;
-    const postings = jobs
-      .map(parseDaangnJob)
-      .filter((posting): posting is Posting => posting !== null);
+    const postings: Posting[] = [];
+    const errors: string[] = [];
+    let skippedCount = 0;
+    for (const job of jobs) {
+      const body = decodeGreenhouseContent(job.content ?? "");
+      const posting = postingFromDaangnBody(job, body);
+      if (posting) {
+        postings.push(posting);
+        continue;
+      }
+      const reason = missingCareerEvidence(body, job.title, !isKoreaJob(job));
+      if (reason) errors.push(`daangn-careers detail ${job.id}: ${reason}`);
+      else skippedCount++;
+    }
 
     return {
       postings,
       diagnostics: {
         source: "daangn-careers",
-        status: "ok",
+        status: errors.length > 0 ? "partial" : "ok",
         listComplete,
         collectedCount: postings.length,
-        skippedCount: jobs.length - postings.length,
-        failedCount: 0,
+        skippedCount,
+        failedCount: errors.length,
         discoveryModes: ["official-listing"],
-        message: `daangn-careers diagnostics: board_jobs=${jobs.length}, accepted=${postings.length}, skipped=${jobs.length - postings.length}`,
+        message: `daangn-careers diagnostics: board_jobs=${jobs.length}, accepted=${postings.length}, skipped=${skippedCount}, failed=${errors.length}`,
       },
-      errors: [],
+      errors,
     };
   },
 };

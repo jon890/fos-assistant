@@ -1,4 +1,4 @@
-import { readCareersList } from "./careers-list.ts";
+import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
@@ -26,7 +26,7 @@ const MAX_KAKAO_CAREERS_PAGES = 20;
 interface KakaoCareersJob {
   realId: string;
   jobOfferTitle: string;
-  introduction: string;
+  introduction?: string | null;
   companyCodeId: string;
   companyName: string;
   employeeTypeName: string;
@@ -163,10 +163,11 @@ async function readKakaoPayPage(page: number) {
 }
 
 function postingFromKakaoCareersDetail(job: KakaoCareersJob): Posting | null {
-  const text = htmlText(job.introduction);
+  const introduction = job.introduction ?? "";
+  const text = htmlText(introduction);
   const title = cleanDetail(job.jobOfferTitle, 160);
   const fullText = `${title} ${text}`;
-  const applyUrl = externalApplyUrl(job.introduction);
+  const applyUrl = externalApplyUrl(introduction);
   if (!title || !applyUrl) return null;
   if (
     isIneligibleEmployment(title, job.employeeTypeName) ||
@@ -295,13 +296,27 @@ export const kakaopayAdapter: SourceAdapter = {
         const detail = await fetchJson<KakaoCareersJob>(
           `${KAKAO_CAREERS_DETAIL_API}?id=${encodeURIComponent(listedJob.realId)}&isAvailable=true`,
         );
-        if (!isActiveKakaoCareersJob(detail)) {
-          skippedCount++;
+        const posted =
+          detail && isActiveKakaoCareersJob(detail)
+            ? postingFromKakaoCareersDetail(detail)
+            : null;
+        if (posted) {
+          apiPostings.push(posted);
           continue;
         }
-        const posting = postingFromKakaoCareersDetail(detail);
-        if (posting) apiPostings.push(posting);
-        else skippedCount++;
+        const closed =
+          detail?.closeFlag === true || detail?.notApplyFlag === true;
+        const title = cleanDetail(
+          detail?.jobOfferTitle ?? listedJob.jobOfferTitle,
+          160,
+        );
+        const reason = missingCareerEvidence(
+          htmlText(detail?.introduction ?? ""),
+          title,
+          closed || isContractRole(detail?.employeeTypeName ?? ""),
+        );
+        if (reason) throw new Error(reason);
+        skippedCount++;
       } catch (error) {
         failedCount++;
         errors.push(
@@ -335,7 +350,17 @@ export const kakaopayAdapter: SourceAdapter = {
         }
         const posting = postingFromDetail(url, detail.text);
         if (posting) postings.push(posting);
-        else skippedCount++;
+        else {
+          const reason = missingCareerEvidence(
+            htmlText(detail.text),
+            htmlTitle(detail.text),
+          );
+          if (reason)
+            throw new Error(
+              `공고 ${url.match(/\/o\/[0-9]+/)?.[0] ?? url}: ${reason}`,
+            );
+          skippedCount++;
+        }
       } catch (error) {
         failedCount++;
         errors.push(`kakaopay detail fetch failed: ${error}`);

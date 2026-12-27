@@ -1,4 +1,8 @@
-import { failedCareersList, readCareersList } from "./careers-list.ts";
+import {
+  failedCareersList,
+  missingCareerEvidence,
+  readCareersList,
+} from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -171,7 +175,17 @@ export const kakaomobilityAdapter: SourceAdapter = {
         }
         const posting = postingFromDetail(url, detail.text);
         if (posting) postings.push(posting);
-        else skippedCount++;
+        else {
+          const reason = missingCareerEvidence(
+            htmlText(detail.text),
+            htmlTitle(detail.text),
+          );
+          if (reason)
+            throw new Error(
+              `공고 ${url.match(/\/o\/[0-9]+/)?.[0] ?? url}: ${reason}`,
+            );
+          skippedCount++;
+        }
       } catch (error) {
         failedCount++;
         errors.push(`kakaomobility detail fetch failed: ${error}`);

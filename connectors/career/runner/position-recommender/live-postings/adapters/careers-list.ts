@@ -1,3 +1,4 @@
+import { isIneligibleEmployment, isNonTargetTitle } from "../policy.ts";
 import type { AdapterCollectionResult, SourceAdapter } from "../types.ts";
 
 /** 원본 목록이 비어 있으면 사이트가 확인해 준 전체 0건이 있어야 완료로 본다. */
@@ -28,4 +29,21 @@ export function failedCareersList(
     },
     errors: [message],
   };
+}
+
+/** 공고를 제외할 근거 없이 본문도 비어 있다면 확인 실패로 기록한다. */
+export function missingCareerEvidence(
+  body: string,
+  title = "",
+  excluded = false,
+): string | undefined {
+  if (
+    (body.trim() && body.trim() !== title.trim()) ||
+    excluded ||
+    isIneligibleEmployment(title) ||
+    isNonTargetTitle(title)
+  ) {
+    return undefined;
+  }
+  return "읽을 본문이 없어 공고를 확인할 수 없다";
 }

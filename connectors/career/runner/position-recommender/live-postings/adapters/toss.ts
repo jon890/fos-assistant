@@ -1,4 +1,4 @@
-import { readCareersList } from "./careers-list.ts";
+import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -488,7 +488,6 @@ export function postingFromTossApiJob(
   const id = job.id ?? group.id;
   const title = norm(job.title ?? group.title);
   const content = tossJobDescription(job);
-  if (!id || !title || !content) return { reject: "api_no_content" };
   if (tossHiddenForList(job)) return { reject: "api_hidden" };
 
   const employment = tossEmployment(job);
@@ -501,16 +500,32 @@ export function postingFromTossApiJob(
     return { reject: "contract_intern_freelance" };
   const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
+  if (!id || !title) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "api_no_content",
+    };
+  }
   const sections = parseTossJDSections(content);
   if (
     targetRoleOnly &&
     !isTargetRoleTitle(title) &&
     !isTargetPostingRole(title, sections.mainTasks)
   ) {
-    return { reject: "not_target_title" };
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_title",
+    };
   }
-  if (targetRoleOnly && !isTargetRole(fullText))
-    return { reject: "not_target_role" };
+  if (targetRoleOnly && !isTargetRole(fullText)) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_role",
+    };
+  }
 
   const due =
     job.application_deadline ||
@@ -605,14 +620,11 @@ function parseTossJobDetail(
     );
   }
 
-  if (!title || !content) return { reject: "no_content" };
-
   const applyEvidence =
     deepHasKeyAny(roots, TOSS_APPLY_EVIDENCE_KEYS) ||
     /지원\s*하기|apply\s*now|"applyType"|requisition|application-form|apply-button/i.test(
       html,
     );
-  if (!applyEvidence) return { reject: "no_apply_evidence" };
 
   const employment = deepFindStringAny(roots, TOSS_EMPLOYMENT_KEYS);
   const company =
@@ -623,6 +635,15 @@ function parseTossJobDetail(
   const specificityReject = tossRoleSpecificityReject(company, title);
   if (specificityReject) return { reject: specificityReject };
 
+  if (!title || !applyEvidence) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : !title
+          ? "no_content"
+          : "no_apply_evidence",
+    };
+  }
   const sections = parseTossJDSections(content);
   const structuredTasks = deepFindStringAny(roots, [
     "responsibilities",
@@ -638,10 +659,19 @@ function parseTossJobDetail(
     !isTargetRoleTitle(title) &&
     !isTargetPostingRole(title, mainTasks)
   ) {
-    return { reject: "not_target_title" };
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_title",
+    };
   }
-  if (targetRoleOnly && !isTargetRole(fullText))
-    return { reject: "not_target_role" };
+  if (targetRoleOnly && !isTargetRole(fullText)) {
+    return {
+      reject: missingCareerEvidence(content, title)
+        ? "detail_unverified"
+        : "not_target_role",
+    };
+  }
 
   const department = deepFindStringAny(roots, TOSS_DEPARTMENT_KEYS);
   const dueRaw = deepFindStringAny(roots, TOSS_DEADLINE_KEYS);
@@ -770,10 +800,21 @@ export const tossAdapter: SourceAdapter = {
       Object.entries(rejected)
         .map(([k, v]) => `${k}=${v}`)
         .join(", ") || "-";
-    const skippedCount = Object.values(rejected).reduce(
-      (sum, count) => sum + count,
-      0,
-    );
+    const unverifiedCount = rejected.detail_unverified ?? 0;
+    const failedCount =
+      (rejected.http ?? 0) +
+      (rejected.post_api_http ?? 0) +
+      (rejected.feed_http ?? 0) +
+      (rejected.job_groups_api_http ?? 0) +
+      unverifiedCount;
+    const skippedCount =
+      Object.values(rejected).reduce((sum, count) => sum + count, 0) -
+      unverifiedCount;
+    const errors = listingError ? [listingError] : [];
+    if (unverifiedCount > 0)
+      errors.push(
+        `토스: 읽을 본문이 없어 확인하지 못한 공고 ${unverifiedCount}건`,
+      );
     const message =
       (listingError ? `${listingError}, ` : "") +
       `toss-careers diagnostics: job_groups_total=${apiTotalJobs}, job_groups_accepted=${apiAccepted}, ` +
@@ -791,23 +832,16 @@ export const tossAdapter: SourceAdapter = {
         status:
           listingError && out.length === 0
             ? "failed"
-            : rejected.http ||
-                rejected.post_api_http ||
-                rejected.feed_http ||
-                rejected.job_groups_api_http
+            : failedCount > 0
               ? "partial"
               : "ok",
         collectedCount: out.length,
         skippedCount,
-        failedCount:
-          (rejected.http ?? 0) +
-          (rejected.post_api_http ?? 0) +
-          (rejected.feed_http ?? 0) +
-          (rejected.job_groups_api_http ?? 0),
+        failedCount,
         discoveryModes: ["official-listing", "official-detail"],
         message,
       },
-      errors: listingError ? [listingError] : [],
+      errors,
     };
   },
 };

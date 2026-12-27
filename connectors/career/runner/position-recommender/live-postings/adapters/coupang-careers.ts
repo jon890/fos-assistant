@@ -1,4 +1,8 @@
-import { failedCareersList, readCareersList } from "./careers-list.ts";
+import {
+  failedCareersList,
+  missingCareerEvidence,
+  readCareersList,
+} from "./careers-list.ts";
 import { execFileSync } from "node:child_process";
 import { XMLParser } from "fast-xml-parser";
 import type {
@@ -381,7 +385,20 @@ async function enrichPostings(
       enriched.push(posting);
       continue;
     }
-    enriched.push(enrichWithDetail(posting, detail.text));
+    const parsed = enrichWithDetail(posting, detail.text);
+    if (!isKoreaPosting(parsed)) {
+      const reason = missingCareerEvidence(
+        stripHtml(detail.text),
+        parsed.title,
+      );
+      if (reason) {
+        failedCount++;
+        errors.push(
+          `coupang-careers detail ${posting.identityHash}: ${reason}`,
+        );
+      }
+    }
+    enriched.push(parsed);
   }
   return { postings: enriched, failedCount, errors };
 }

@@ -1,4 +1,4 @@
-import { readCareersList } from "./careers-list.ts";
+import { missingCareerEvidence, readCareersList } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -198,15 +198,10 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-function postingFromDetail(
-  listItem: SamsungListItem,
-  detail: SamsungDetailResponse | null,
-): Posting | null {
+function readSamsungDetailText(detail: SamsungDetailResponse | null): string {
   const result = detail?.data?.result;
   const items = detail?.data?.items ?? [];
-  const title = norm(result?.title) || listItem.title;
-  const company = norm(result?.cmpNameKr) || listItem.company || "Samsung";
-  const detailText = [
+  return [
     result?.introKr,
     result?.qlfctKr,
     result?.processKr,
@@ -222,6 +217,17 @@ function postingFromDetail(
     .map((v) => cleanDetail(v, 1200))
     .filter(Boolean)
     .join(" ");
+}
+
+function postingFromDetail(
+  listItem: SamsungListItem,
+  detail: SamsungDetailResponse | null,
+  detailText: string,
+): Posting | null {
+  const result = detail?.data?.result;
+  const items = detail?.data?.items ?? [];
+  const title = norm(result?.title) || listItem.title;
+  const company = norm(result?.cmpNameKr) || listItem.company || "Samsung";
   const fullText = `${company} ${title} ${listItem.tags.join(" ")} ${detailText}`;
 
   if (isContractRole(title)) return null;
@@ -294,9 +300,19 @@ export const samsungCareersAdapter: SourceAdapter = {
               `samsung-careers detail ${item.seq}: 응답을 읽지 못했다`,
             );
           }
-          const posting = postingFromDetail(item, detail);
+          const body = readSamsungDetailText(detail);
+          const posting = postingFromDetail(item, detail, body);
           if (posting) postings.push(posting);
-          else if (detail) skippedCount++;
+          else if (detail) {
+            const title = norm(detail.data?.result?.title) || item.title;
+            const reason = missingCareerEvidence(body, title);
+            if (reason) {
+              failedCount++;
+              errors.push(`samsung-careers detail ${item.seq}: ${reason}`);
+            } else {
+              skippedCount++;
+            }
+          }
         }
       } catch (error) {
         failedCount++;

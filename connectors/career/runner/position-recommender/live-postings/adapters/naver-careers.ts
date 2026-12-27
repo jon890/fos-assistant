@@ -1,3 +1,4 @@
+import { missingCareerEvidence } from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
@@ -138,9 +139,8 @@ function skillsFromText(text: string): string[] {
 
 function postingFromDetail(
   item: { id: string; title: string },
-  html: string,
+  text: string,
 ): Posting | null {
-  const text = htmlText(html);
   const title = item.title;
   const fullText = `${title} ${text}`;
   if (!title) return null;
@@ -247,9 +247,14 @@ export const naverCareersAdapter: SourceAdapter = {
           errors.push(`naver-careers detail ${item.id}: HTTP ${detail.status}`);
           continue;
         }
-        const posting = postingFromDetail(item, detail.text);
+        const body = htmlText(detail.text);
+        const posting = postingFromDetail(item, body);
         if (posting) postings.push(posting);
-        else skippedCount++;
+        else {
+          const reason = missingCareerEvidence(body, item.title);
+          if (reason) throw new Error(`공고 ${item.id}: ${reason}`);
+          skippedCount++;
+        }
       } catch (error) {
         failedCount++;
         errors.push(`naver-careers detail fetch failed: ${error}`);
