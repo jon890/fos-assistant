@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.directedwrite.application;
+package com.bifos.assistant.task.directedwrite.application.service;
 
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.agent.application.PrimaryAgents;
