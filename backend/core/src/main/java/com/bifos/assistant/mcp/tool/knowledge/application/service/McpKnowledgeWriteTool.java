@@ -4,6 +4,7 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.knowledge.application.support.KnowledgeFailures;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
@@ -45,9 +46,6 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @RequiredArgsConstructor
 public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
-    static final ToolFailureText ENCRYPTION_UNAVAILABLE = ToolFailureText.askUser("지금은 지식 문서를 저장할 수 없다.");
-    static final ToolFailureText DAILY_LIMIT = ToolFailureText.askUser("오늘 정리의 상한에 닿았다. 남은 합치기와 보관은 다음 날 이어서 한다.");
-
     private final KnowledgeDocuments knowledge;
     private final MemoryService memories;
     private final McpSimilarTopics similarTopics;
@@ -195,11 +193,11 @@ public class McpKnowledgeWriteTool implements McpTool<KnowledgeWriteArguments> {
             case TARGET_NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative(
                 "고칠 지식 문서를 찾지 못했다. 고치지 않았다.", "memory_search 로 번호를 다시 찾아 그 번호로 고친다"));
             case SECRET_REFUSED -> done(McpToolService.SECRET_REFUSED);
-            case ENCRYPTION_UNAVAILABLE -> McpToolResult.failed(ENCRYPTION_UNAVAILABLE);
+            case ENCRYPTION_UNAVAILABLE -> McpToolResult.failed(KnowledgeFailures.ENCRYPTION_UNAVAILABLE);
             case NO_SOURCE -> McpToolResult.failed(ToolFailureText.alternative(
                 "정리에서는 새 지식 문서를 만들지 않는다.", "같은 주제의 옛 문서나 남은 제안 번호를 replaces 에 주어 합치거나 옮긴다. 깨진 연결이 있는 문서만 그 memory_id 로 바로 고친다"));
             case LINKED_RECORD -> McpToolResult.failed(McpMemoryRemember.LINKED_RECORD_KEPT);
-            case DAILY_LIMIT -> McpToolResult.failed(DAILY_LIMIT);
+            case DAILY_LIMIT -> McpToolResult.failed(KnowledgeFailures.DAILY_LIMIT);
             case ARCHIVED, ALREADY_ARCHIVED, RESTORED_KEPT -> throw new IllegalStateException("not a write outcome: " + result.outcome());
         };
     }

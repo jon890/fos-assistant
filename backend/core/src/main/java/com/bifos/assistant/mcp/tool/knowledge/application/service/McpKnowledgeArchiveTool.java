@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.tool.knowledge.application.service;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeArchiveArguments;
+import com.bifos.assistant.mcp.tool.knowledge.application.support.KnowledgeFailures;
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -77,8 +78,8 @@ public class McpKnowledgeArchiveTool implements McpTool<KnowledgeArchiveArgument
             case RESTORED_KEPT -> McpToolResult.text("사람이 되살린 문서라 보관하지 않았다. 그대로 둔다.");
             case TARGET_NOT_FOUND -> McpToolResult.failed(ToolFailureText.alternative(
                 "보관할 지식 문서나 기억을 찾지 못했다.", "memory_search 로 번호를 찾아 다시 부른다"));
-            case ENCRYPTION_UNAVAILABLE -> McpToolResult.failed(McpKnowledgeWriteTool.ENCRYPTION_UNAVAILABLE);
-            case DAILY_LIMIT -> McpToolResult.failed(McpKnowledgeWriteTool.DAILY_LIMIT);
+            case ENCRYPTION_UNAVAILABLE -> McpToolResult.failed(KnowledgeFailures.ENCRYPTION_UNAVAILABLE);
+            case DAILY_LIMIT -> McpToolResult.failed(KnowledgeFailures.DAILY_LIMIT);
             default -> throw new IllegalStateException("not an archive outcome: " + result.outcome());
         };
     }
