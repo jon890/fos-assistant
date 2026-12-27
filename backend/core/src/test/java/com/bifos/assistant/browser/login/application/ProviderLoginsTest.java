@@ -72,6 +72,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -114,6 +115,8 @@ class ProviderLoginsTest {
     private static final String SITE_NEXT = "https://www.shop.example.com/next";
     /** 판단 대역이 스스로 누를 이어 가기 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_PICK = "https://accounts.momo-id.net/pick";
+    /** 전에 고른 계정을 서버가 스스로 누르는 계정 고르기 화면이다. */
+    private static final String ACCOUNT_CHOICE = "https://accounts.momo-id.net/choose";
     private static final String ACCOUNT_LOGIN = "https://accounts.momo-id.net/login";
     /** 판단 대역이 인증번호 요청 단추를 스스로 누를 단추로 답하는 계정 사이트 화면이다. */
     private static final String ACCOUNT_CODE = "https://accounts.momo-id.net/code";
@@ -195,6 +198,8 @@ class ProviderLoginsTest {
     private final List<String> judgeInputs = new ArrayList<>();
     /** 계정 사이트 승인 화면의 안내 글이다. */
     private String approvalText = "앱에서 승인해 주세요";
+    /** 비밀번호만 묻는 화면이 보이는 계정 글이다. null 이면 계정을 보이지 않는다. */
+    private String accountText;
     private LoginCards cards;
     private ProviderSteps steps;
     private ProviderLogins providers;
@@ -265,7 +270,7 @@ class ProviderLoginsTest {
                 return Optional.of(answers.get(judged.url));
             }
             return Optional.ofNullable(judged != null && judged.tab != null ? foldedAnswer(judged, run.input()) : judgeAnswer(judged));
-        }), cards, JudgeDoubles.NOW, JudgeDoubles.accountPicks(), mock(BrowserLoginDriver.class), judgeClock);
+        }), cards, JudgeDoubles.NOW, new AccountPicks(JudgeDoubles.userMacs(), saved, elements), mock(BrowserLoginDriver.class), judgeClock);
         LoginFill loginFill = new LoginFill(driver, judging, reads, service);
         SavedLoginFill fill = new SavedLoginFill(JudgeDoubles.lateSaves(saved), driver, workLogs, elements, judging, loginFill, mock(LoginKeepRecords.class));
         steps = new ProviderSteps(tabs, loginHold, new BrowserUsage(), driver, elements, fill, service, judging, humans);
@@ -419,7 +424,7 @@ class ProviderLoginsTest {
         int password = page.kinds.indexOf("password");
         return "{\"login\": true, \"stage\": \"credentials\", \"username\": " + (username < 0 ? "null" : username) + ", \"passwordField\": "
             + (password < 0 ? "null" : password) + ", \"submit\": " + (page.kinds.isEmpty() ? "null" : page.kinds.size() + page.providers.size())
-            + ", \"providers\": [" + String.join(", ", found) + "]}";
+            + ", \"signedOutAccount\": " + (username < 0 && password >= 0 ? "0" : "null") + ", \"providers\": [" + String.join(", ", found) + "]}";
     }
 
 
@@ -545,7 +550,8 @@ class ProviderLoginsTest {
         form.put("fields", fields);
         Map<String, Object> digest = new HashMap<>(ids);
         digest.put("elements", screen ? elements(page) : List.of());
-        digest.put("texts", screen && approval(page) ? List.of(Map.of("n", 0, "text", approvalText, "within", -1)) : List.of());
+        String text = approval(page) ? approvalText : page.kinds.equals(List.of("password")) ? accountText : null;
+        digest.put("texts", screen && text != null ? List.of(Map.of("n", 0, "text", text, "within", -1)) : List.of());
         if (screen) {
             judged = page;
         }
@@ -3580,6 +3586,129 @@ class ProviderLoginsTest {
         verify(saved).record(OWNER, "example.com", SavedLoginEvent.USED, null);
         verify(saved, never()).open(eq(OWNER), eq("example.com"), anySet());
         assertThat(loginHold.held(OWNER)).isFalse();
+    }
+
+
+    @ParameterizedTest(name = "{0} 로그인, {1}, 저장한 계정 {2}: {3}")
+    @DisplayName("다시 로그인은 아이디 칸이 있으면 저장한 값을 모두 넣고, 비밀번호만 물으면 화면의 계정이 저장한 아이디와 같을 때만 비밀번호를 넣고, 아니면 카드로 묻는다")
+    @CsvSource({
+        "사이트, 아이디와 비밀번호, 같음, 모두", "사이트, 아이디와 비밀번호, 다름, 모두", "사이트, 아이디와 비밀번호, 없음, 카드",
+        "사이트, 비밀번호만, 같음, 비밀번호", "사이트, 비밀번호만, 다름, 카드", "사이트, 비밀번호만, 보이지 않음, 카드", "사이트, 비밀번호만, 없음, 카드",
+        "제공자, 아이디와 비밀번호, 같음, 모두", "제공자, 아이디와 비밀번호, 다름, 모두", "제공자, 아이디와 비밀번호, 없음, 카드",
+        "제공자, 비밀번호만, 같음, 비밀번호", "제공자, 비밀번호만, 다름, 카드", "제공자, 비밀번호만, 보이지 않음, 카드", "제공자, 비밀번호만, 없음, 카드",
+        "제공자, 계정 고르기 뒤 비밀번호, 같음, 비밀번호", "제공자, 계정 고르기 뒤 비밀번호, 다름, 카드",
+        "제공자, 계정 고르기 뒤 비밀번호, 보이지 않음, 카드", "제공자, 계정 고르기 뒤 비밀번호, 없음, 카드"})
+    void fillsPasswordOnlyForSavedAccount(String way, String screen, String account, String expected) {
+        boolean provider = way.equals("제공자");
+        String row = provider ? "momo-id.net" : "example.com";
+        accountText = switch (account) {
+            case "다름" -> "other@example.net";
+            case "보이지 않음" -> null;
+            default -> USER;
+        };
+        if (!account.equals("없음")) {
+            savedValues(row);
+        }
+        List<String> kinds = screen.equals("아이디와 비밀번호") ? List.of("username", "password") : List.of("password");
+        String tab = provider ? POPUP : LOGIN_TAB;
+        if (provider) {
+            remembered(LABEL);
+            Page asks = page(ACCOUNT_LOGIN, kinds, List.of());
+            onProviderPress = () -> openPopup(POPUP, asks);
+            if (screen.startsWith("계정 고르기")) {
+                opensAccountChoice();
+            }
+        } else {
+            when(saved.available()).thenReturn(true);
+            rows.put("example.com", new ReloginOrder.Row(true, !account.equals("없음"), LoginMethod.site(), 0));
+            pages.put("STUCK", page(SITE_LOGIN, kinds, List.of()));
+        }
+        onFormSubmit = () -> {
+            if (provider) {
+                closePopup(POPUP);
+            }
+            loginTabReturns();
+        };
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(typed).isEqualTo(switch (expected) {
+            case "모두" -> List.of(tab + ":" + USER, tab + ":" + SECRET);
+            case "비밀번호" -> List.of(tab + ":" + SECRET);
+            default -> List.of();
+        });
+        assertThat(result.done()).isEqualTo(!expected.equals("카드"));
+        if (expected.equals("카드")) {
+            verify(saved, never()).open(OWNER, row, Set.of("password"));
+        }
+        assertThat(judgeInputs).noneMatch(input -> input.contains(SECRET));
+    }
+
+
+    @Test
+    @DisplayName("계정 고르기 뒤 제공자에 넣은 비밀번호가 틀렸으면 다시 넣지 않고, 추가 인증이 나오면 사람에게 넘긴다")
+    void providerPasswordIsFilledOnce() {
+        for (String after : List.of("틀림", "추가 인증")) {
+            typed.clear();
+            remembered(LABEL);
+            savedValues("momo-id.net");
+            accountText = USER;
+            answers.remove(ACCOUNT_LOGIN);
+            opensAccountChoice();
+            onFormSubmit = () -> {
+                if (after.equals("틀림")) {
+                    answers.put(ACCOUNT_LOGIN, "{\"login\": true, \"stage\": \"wrong\", \"passwordField\": 0, \"submit\": 1, \"service\": \"provider\"}");
+                }
+                pages.put(POPUP, page(ACCOUNT_LOGIN, after.equals("틀림") ? List.of("password") : List.of(), List.of()));
+            };
+
+            Relogin result = relogin.attempt(browser(OWNER), "STUCK", after.equals("틀림") ? 45L : 46L);
+
+            assertThat(typed).as(after).containsExactly(POPUP + ":" + SECRET);
+            assertThat(providerPresses()).as("간편 로그인 단추와 계정을 한 번씩 누른다").isEqualTo(after.equals("틀림") ? 2 : 4);
+            assertThat(result.done()).as(after).isFalse();
+            relogin.discard(browser(OWNER), result);
+        }
+    }
+
+
+    @Test
+    @DisplayName("계정 고르기 뒤 비밀번호를 묻는 화면이 제공자의 도메인이 아니면 계정이 같아도 저장한 비밀번호를 넣지 않는다")
+    void providerPasswordStaysOnProviderDomain() {
+        remembered(LABEL);
+        savedValues("momo-id.net");
+        accountText = USER;
+        onProviderPress = () -> openPopup(POPUP, page(WRONG_LOGIN, List.of("password"), List.of()));
+
+        Relogin result = relogin.attempt(browser(OWNER), "STUCK", 45L);
+
+        assertThat(result.done()).isFalse();
+        assertThat(typed).isEmpty();
+        verify(saved, never()).open(any(), anyString(), anySet());
+    }
+
+
+    /** 그 줄에 아이디 {@link #USER} 와 비밀번호 {@link #SECRET} 을 저장해 둔다. */
+    private void savedValues(String site) {
+        when(saved.target(OWNER, site)).thenReturn(Optional.of(new SavedLoginTarget("accounts." + site, 0, null)));
+        when(saved.open(eq(OWNER), eq(site), anySet())).thenAnswer(call -> Optional.of(new LoginCredentials(USER.getBytes(StandardCharsets.UTF_8),
+            SECRET.getBytes(StandardCharsets.UTF_8))));
+    }
+
+
+    /** 간편 로그인 단추가 전에 고른 계정이 있는 계정 고르기 창을 열고, 서버가 그 계정을 누르면 같은 창이 비밀번호만 묻게 한다. */
+    private void opensAccountChoice() {
+        List<String> chosen = JudgeDoubles.accountPicks().macs(OWNER, List.of("모모 계정")).orElseThrow();
+        when(saved.method(OWNER, "example.com")).thenReturn(Optional.of(LoginMethod.provider(LABEL, "모모", List.of()).withAccount(chosen)));
+        answers.put(ACCOUNT_CHOICE, "{\"login\": true, \"stage\": \"account\", \"service\": \"provider\", \"accounts\": [0], "
+            + "\"buttons\": [{\"n\": 0, \"use\": \"continue\"}], \"auto\": 0}");
+        onProviderPress = () -> {
+            openPopup(POPUP, page(ACCOUNT_CHOICE, List.of(), List.of("모모 계정")));
+            onProviderPress = () -> {
+                pages.put(POPUP, page(ACCOUNT_LOGIN, List.of("password"), List.of()));
+                replaceTarget(POPUP, ACCOUNT_LOGIN);
+            };
+        };
     }
 
 
