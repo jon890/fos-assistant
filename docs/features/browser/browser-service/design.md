@@ -330,6 +330,29 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | 한 번에 받는 글의 최대(시제품) | 2만 자에서 잘리고 이어 읽음 | 1,914자 |
 | 새 줄과 사라진 줄, 표시가 없는 요소의 번호, 종류, 이름을 더한 답 하나(실제 Chromium) | 재지 않음 | 4,627자에서 5,661자 |
 
+#### 끼운 화면의 사실
+
+`screen.read` 에 `frames: true` 를 주면 서비스는 끼운 화면을 최상위 화면에 합치지 않고 화면마다 `page.frames` 에 따로 준다. 어느 화면을 비서에게 보이고 어느 요소를 누를지는 Control Plane 이 정한다(사용자 결정 2026-12-27). 코드는 `browser/service/page/frames.ts` 의 `readFrames` 다.
+
+| 칸 | 뜻 |
+| --- | --- |
+| `frame`, `parent` | 이 화면과 이 화면을 끼운 화면의 번호. 문서가 새로 열리거나 주소가 바뀌면 `frame` 이 달라진다. 최상위 화면이 끼웠으면 `parent` 가 없다 |
+| `url` | 화면의 주소. `data:` 주소에는 문서 전체가 들어 있어 `data:text/html` 처럼 종류만 준다 |
+| `visible` | 지금 보이는가. 확인하지 못했으면 없다. `frame` 이나 `object` 로 끼운 화면과 그 안의 화면은 확인하지 못한다 |
+| `read` | 읽었는가. 거짓이면 `page` 가 없다 |
+| `names` | 이름의 재료. 부모 문서가 붙인 이름과 바로 앞에 보이는 짧은 글이다. 편집 칸과 고르기 칸의 글은 뺀다. 칸 하나만 담은 화면은 칸의 이름이 부모에 있다 |
+| `page` | 최상위 화면의 `page` 에서 `url` 을 뺀 모양. 요소의 번호는 `f<frame>e<요소>` 이고, 입력 칸에는 이름의 재료(`names`: 딸린 글, 안내 글, `name`, `autocomplete`, `inputmode`), 고르기 칸과 라디오에는 `selected` 와 `checked` 가 있다. 요소는 화면마다 50개까지다 |
+
+- **읽는 범위**: 도메인, `https`, 이체, 인증, 키패드, 플러그인이 맡는 사이트인지를 보고 빼지 않는다. 보이는 화면을 20개까지 읽고, 넘는 화면은 `read: false` 로 주소만 준다.
+- **읽지 못하는 화면**: 등록 도메인이 다른 화면은 Chromium 이 다른 렌더러에 두어 최상위 화면의 CDP 세션으로 읽거나 누르지 못한다. `url` 과 `read: false` 만 주고 번호는 없다. `https` 화면이 끼운 `http` 화면은 Chromium 이 열지 않아 `url` 도 비어 있다.
+- **값**: 글자 칸의 값은 종류와 상관없이 주지 않고 `value_present` 로 있는지만 알린다.
+- **누르기**: `screen.act` 에도 `frames: true` 를 주면 `target.ref` 의 화면을 다시 읽어 최상위 화면과 끼운 화면의 문서와 주소, 요소의 번호, 종류, 이름, 켜짐 상태가 읽은 때와 같을 때만 다룬다. 비슷한 요소를 대신 찾지 않는다. 다르면 `page_changed` 나 `stopped: "changed"` 로 돌려준다. 이름이 같은 요소가 여럿이라 `target.rows` 를 줄 때는 단계의 대상이 든 화면들의 요소만 넣는다.
+- **동작의 이름**: 끼운 화면의 요소는 `effect` 가 `locked` 아니면 `write` 다. `search:` 와 `link:` 는 주소를 최상위 탭에서 열기 때문에 주지 않는다. 그 요소는 끼운 화면 안에서 누르기만 한다.
+- **결제 확정**: `payment-confirm` 은 단추가 든 끼운 화면의 양식 제출 한 번과 그 리다이렉트만 보낸다. 최상위 화면의 확정과 같은 규칙이다. 바깥 화면이나 새 창으로 내는 양식은 끊는다.
+- **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen`, `authentication_required` 는 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
+
+Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화면은 지금처럼 [합쳐 읽은 것](../assistant-login/design.md#화면-읽기)만 비서에게 보인다.
+
 #### 서비스 내부 계약
 
 비서는 화면 하나 설계의 읽기와 사진 도구를 그대로 부른다. 탭 목록은 서비스 내부 동작이며 탭 번호를 비서에게 내보내지 않는다. `BrowserCurrentScreen` 은 서비스가 정한 지금 화면의 번호와 주소를 CDP 로 남아 있는 호출에 넘긴다. 지금 화면을 고르는 규칙은 [화면 하나 설계의 지금 화면](../browser-single-screen/design.md#지금-화면)이 갖는다.
@@ -337,7 +360,7 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.tabs` | `{}` | `{ currentTabId, tabs: [{ id, url }] }`. 살아 있는 창이 없으면 `currentTabId: null` | 한 번. `screen` 은 다시 보내지 않는다 |
-| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기)의 칸을 더한 것 | 한 번 |
+| `screen.read` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds, find?, textFrom?, textSince?, frames? }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, page }`. `page` 는 읽기 식의 원값(`PageReadScript.parse` 전)에 [이어 읽기](#잘린-글-이어-읽기)와 [새 줄만 읽기](#새-줄만-읽기), [끼운 화면의 사실](#끼운-화면의-사실)의 칸을 더한 것 | 한 번 |
 | `screen.screenshot` | `{ blockedSites, ownedSites, excludedTabIds, busyRootTabIds }` | `{ tabId, openerTabIds, beforeUrl, documentUrl, afterUrl, mimeType, imageBase64 }`. 기존 사진 형식과 크기 상한 적용 | 한 번 |
 | `document.read` | `{ url, blockedSites, ownedSites }` | `{ beforeUrl, afterUrl, status, location?, htmlBase64?, contentType? }`. `status` 는 사이트의 HTTP 상태 코드 | 한 번 |
 | `screen.trim` | `{ maxAttached, guardedTabIds, finishing, onlyOverflow }` | `{}`. 기존 맞추기와 일 끝 정리를 실행 | 다시 보내지 않는다 |
@@ -437,7 +460,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | 서비스 동작 | 요청 본문 | 성공 응답의 `result` | 닿지 못하면 다시 보내기 |
 | --- | --- | --- | --- |
 | `screen.navigate` | `{ url, ownedSites, conversation? }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
-| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
+| `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation?, frames? }`. `frames` 는 [끼운 화면의 사실](#끼운-화면의-사실)로 읽은 요소를 다룰 때 준다 | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.dialog` | `{ tabId, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 에 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. 글은 창 글의 앞 500자까지 비교하고, 다르거나 창이 없으면 `page_changed` 로 거절한다. 답해도 되는 창인지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
 | `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
 | `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |

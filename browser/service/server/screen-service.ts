@@ -7,6 +7,7 @@ import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { frameRef } from "../page/frames.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
@@ -935,6 +936,11 @@ export class ScreenService {
                 remaining,
                 ended,
                 body.purchaseAssigned === true ? null : siteRules,
+                act && body.frames === true
+                  ? act.steps.map(
+                      ({ target }) => frameRef(target.ref)?.number ?? 0,
+                    )
+                  : null,
               ),
               () => ended.aborted,
               begin,
@@ -968,8 +974,11 @@ export class ScreenService {
               const click = driver.click;
               driver.click = async (command, timeout) => {
                 if (confirmation)
-                  return confirmation.click(command, () =>
-                    click(command, timeout),
+                  return confirmation.click(
+                    command,
+                    () => click(command, timeout),
+                    driver.framed?.(command),
+                    () => remaining() - STEP_MARGIN_MS,
                   );
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
@@ -1158,6 +1167,7 @@ export class ScreenService {
               op === "screen.read" && body.purchaseAssigned === true,
               find as string | undefined,
               op === "screen.read" ? MAX_WHOLE_TEXT : undefined,
+              op === "screen.read" && body.frames === true,
             ),
           );
           if ("page" in result) {

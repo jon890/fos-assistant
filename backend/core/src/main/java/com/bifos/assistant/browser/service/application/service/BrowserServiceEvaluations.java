@@ -20,6 +20,9 @@ public class BrowserServiceEvaluations implements BrowserEvaluationLink {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** 모의 사이트가 받지 않는 조작에 브라우저 서비스가 답하는 실패 code 다. */
+    private static final String REFUSED = "blocked_site";
+
     private final BrowserServiceClient client;
 
 
@@ -45,6 +48,9 @@ public class BrowserServiceEvaluations implements BrowserEvaluationLink {
         ServiceReply reply = client.call(operation, browser, deadline, false, BrowserScreenLink.SYSTEM, JSON.writeValueAsBytes(request));
         if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
             return ok.result();
+        }
+        if (reply instanceof ServiceReply.Failed failed && REFUSED.equals(failed.code())) {
+            throw new Refused();
         }
         throw new IllegalStateException("격리 세션을 확인할 수 없습니다.");
     }

@@ -144,12 +144,13 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     }
 
 
-    /** 여기 든 동작({@code create}, {@code start}, {@code stop}, {@code remove}, {@code list})은 실패한다. */
+    /** 여기 든 동작({@code create}, {@code start})은 상한이 찼다고 거절한다. */
     public Set<String> fullActions() {
         return fullActions;
     }
 
 
+    /** 여기 든 동작({@code create}, {@code start}, {@code stop}, {@code remove}, {@code list})은 실패한다. */
     public Set<String> failingActions() {
         return failingActions;
     }

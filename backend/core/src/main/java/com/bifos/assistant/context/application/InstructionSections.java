@@ -97,7 +97,7 @@ final class InstructionSections {
         putWarned(sections);
         putStored(sections, InstructionSectionKey.SERVICE_CONCEPTS, InstructionCatalog.SERVICE_CONCEPTS, ALL, null, SERVICE_CONCEPTS);
         putStored(sections, InstructionSectionKey.SEARCH, InstructionCatalog.SEARCH, conversation, null, ANSWER_QUALITY);
-        putStored(sections, InstructionSectionKey.VERIFY, InstructionCatalog.VERIFY, conversation, null, List.of("answer-hard"));
+        putStored(sections, InstructionSectionKey.VERIFY, InstructionCatalog.VERIFY, conversation, null, List.of("answer-hard", "verify-before-done"));
         putStored(sections, InstructionSectionKey.REPORTED_PROBLEM, InstructionCatalog.REPORTED_PROBLEM, conversation, null, List.of());
         putStored(sections, InstructionSectionKey.CONNECTED_FACTS, InstructionCatalog.CONNECTED_FACTS, conversation, null, List.of("connected-facts"));
         putStored(sections, InstructionSectionKey.MEMORY, InstructionCatalog.MEMORY, remembering, null, List.of());

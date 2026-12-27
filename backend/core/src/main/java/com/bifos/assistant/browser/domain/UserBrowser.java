@@ -217,7 +217,7 @@ public class UserBrowser extends CreatedAtEntity {
 
 
     /**
-     * 실제 컨테이너가 없거나 꺼져 있어 {@code STOPPED} 로 맞춘다. 상태 맞추기만 부른다.
+     * 실제 컨테이너가 없거나 꺼져 있어 {@code STOPPED} 로 맞춘다. 상태 맞추기와, 상한이나 메모리 부족으로 거절된 켜기가 부른다.
      *
      * <p>{@code RUNNING} 인데 컨테이너가 사라졌거나, {@code STARTING} 과 {@code STOPPING} 이 오래 그대로인 줄이다. 남은 컨테이너는 부르는
      * 쪽이 먼저 지운다.
