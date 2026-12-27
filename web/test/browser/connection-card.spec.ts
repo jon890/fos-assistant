@@ -135,15 +135,20 @@ test("연결 카드는 칸을 두 폭에 맞게 보이고 저장하면 연결을
       await expect(
         secret.getByRole("link", { name: "데이터 보관 안내" }),
       ).toHaveAttribute("href", "/privacy");
-      const explainBox = await card
-        .getByTestId("connection-card-explain")
-        .boundingBox();
-      const saveBox = await card
-        .getByRole("button", { name: "저장" })
-        .boundingBox();
-      expect(explainBox!.y + explainBox!.height).toBeLessThanOrEqual(
-        saveBox!.y,
-      );
+      // 카드가 뜬 뒤 화면이 자리를 맞추며 움직인다. 둘을 따로 읽으면 그 사이 움직인 만큼 어긋나므로 한 번에 읽는다
+      const gap = await card.evaluate((element) => {
+        const explain = element.querySelector(
+          '[data-testid="connection-card-explain"]',
+        )!;
+        const save = [...element.querySelectorAll("button")].find(
+          (button) => button.textContent === "저장",
+        )!;
+        return (
+          save.getBoundingClientRect().top -
+          explain.getBoundingClientRect().bottom
+        );
+      });
+      expect(gap, "설명은 저장 단추 위에 있다").toBeGreaterThanOrEqual(0);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
