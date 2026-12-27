@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.ConnectionSecretCopi
 import com.bifos.assistant.connector.connection.application.port.ConnectionLifecycleListener;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStatusView;
+import com.bifos.assistant.connector.connection.application.port.RemainingBrowserLogins;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.hamcrest.Matchers.hasSize;
@@ -34,6 +35,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectionAttach
 import com.bifos.assistant.connector.connection.application.dto.BoundAgentSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionOAuthRevoke;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
+import com.bifos.assistant.connector.connection.application.dto.RemainingBrowserLogin;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorFieldSummary;
 import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorOAuthSummary;
@@ -97,9 +99,11 @@ class ConnectorConnectionControllerTest {
     private final ConnectionSecretCopies secretCopies = mock(ConnectionSecretCopies.class);
     private final ConnectionLifecycleListener lifecycle = mock(ConnectionLifecycleListener.class);
     private final ScheduledTaskStates scheduledTasks = mock(ScheduledTaskStates.class);
+    private final RemainingBrowserLogins browserLogins = mock(RemainingBrowserLogins.class);
     private final ConnectorIcons icons = mock(ConnectorIcons.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-        new ConnectorConnectionController(service, icons, attachments, secretCopies, List.of(lifecycle), scheduledTasks, currentUser),
+        new ConnectorConnectionController(service, icons, attachments, secretCopies, List.of(lifecycle), scheduledTasks, browserLogins,
+            currentUser),
         new ConnectorConnectionAdminController(service, currentUser, alerts),
         new AdminAgentConnectionController(bindingService, currentUser))
         .setControllerAdvice(new GlobalExceptionHandler())
@@ -481,6 +485,43 @@ class ConnectorConnectionControllerTest {
         // 준비되지 않은 확인은 알리지 않고, 해제는 커밋 뒤 해제를 알린다
         verify(lifecycle, never()).ready(any(), any());
         verify(lifecycle).disconnected(MEMBER, DEMO);
+    }
+
+
+    @Test
+    @DisplayName("해제 응답은 서비스 쪽 허락을 거두지 못했어도 남은 로그인의 사이트 이름을 주고, 다시 해제해도 지금 상태로 다시 알린다")
+    void disconnectTellsRemainingBrowserLogin() throws Exception {
+        ConnectionSnapshot disconnected = new ConnectionSnapshot(DEMO, ConnectionStatus.DISCONNECTED, Map.of(), Map.of(), null, List.of(), 0);
+        when(service.disconnect(MEMBER, DEMO))
+            .thenReturn(disconnected.withOAuthRevoke(new ConnectionOAuthRevoke(ConnectionOAuthRevoke.Status.FAILED, null, null)))
+            .thenReturn(disconnected);
+        when(browserLogins.of(MEMBER, DEMO))
+            .thenReturn(RemainingBrowserLogin.remains(List.of("Google")))
+            .thenReturn(RemainingBrowserLogin.UNKNOWN);
+
+        mvc.perform(delete("/api/v1/connections/" + DEMO))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.oauthRevoke.status").value("failed"))
+            .andExpect(jsonPath("$.browserLogin.status").value("REMAINS"))
+            .andExpect(jsonPath("$.browserLogin.siteNames[0]").value("Google"));
+        mvc.perform(delete("/api/v1/connections/" + DEMO))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.oauthRevoke").isEmpty())
+            .andExpect(jsonPath("$.browserLogin.status").value("UNKNOWN"))
+            .andExpect(jsonPath("$.browserLogin.siteNames").isEmpty());
+    }
+
+
+    @Test
+    @DisplayName("해제가 끝나지 않았거나 해제가 아닌 응답에는 남은 로그인을 알리지 않는다")
+    void onlyFinishedDisconnectTellsBrowserLogin() throws Exception {
+        when(service.disconnect(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.PENDING));
+        when(service.check(MEMBER, DEMO)).thenReturn(snapshot(ConnectionStatus.PENDING));
+
+        mvc.perform(delete("/api/v1/connections/" + DEMO)).andExpect(status().isOk()).andExpect(jsonPath("$.browserLogin").isEmpty());
+        mvc.perform(post("/api/v1/connections/" + DEMO + "/check")).andExpect(status().isOk()).andExpect(jsonPath("$.browserLogin").isEmpty());
+
+        verify(browserLogins, never()).of(any(), any());
     }
 
 
