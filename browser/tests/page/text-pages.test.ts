@@ -71,11 +71,13 @@ test("줄 바꿈이 없는 긴 글도 글자 쌍을 가르지 않고 이어 준�
   assert.ok(parts.every((part) => part.text.isWellFormed()));
 });
 
-test("상한 안의 글은 그대로 주고 다음 위치를 주지 않으며, 전체 상한을 넘은 글은 끝까지 이어도 잘렸다고 알린다", () => {
+test("상한 안의 글은 읽기 번호만 붙여 그대로 주고 다음 위치를 주지 않으며, 전체 상한을 넘은 글은 끝까지 이어도 잘렸다고 알린다", () => {
   const pages = new TextPages(() => 0);
   const short = page("짧은 글");
   pages.split("T1", short);
-  assert.deepEqual(short, page("짧은 글"));
+  const { text_id: id, ...rest } = short;
+  assert.match(id!, /^[0-9a-f]{8}$/);
+  assert.deepEqual(rest, page("짧은 글"));
   const last = readAll(pages, () =>
     page(lines(500), { text_truncated: true }),
   ).at(-1)!;
@@ -265,6 +267,7 @@ test(
           text: _text,
           text_truncated: _cut,
           text_next: _next,
+          text_id: _id,
           ...others
         }: TextPage) => others;
         assert.deepEqual(rest(part), rest(plain), path);

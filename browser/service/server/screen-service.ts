@@ -10,7 +10,12 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
-import { isTextPlace, type TextPage, TextPages } from "../page/text-pages.ts";
+import {
+  isReadId,
+  isTextPlace,
+  type TextPage,
+  TextPages,
+} from "../page/text-pages.ts";
 import { firstDocument, checkedDocument } from "../page/document.ts";
 import {
   cutStalled,
@@ -23,6 +28,7 @@ import {
   STEP_MARGIN_MS,
   STEP_TIMEOUT_MS,
   parseAct,
+  parseDialogStep,
   readableAddress,
   playwrightDriver,
   runAct,
@@ -35,6 +41,7 @@ import {
   runEntry,
 } from "../login/entry.ts";
 import {
+  described,
   DialogGuard,
   guardedDriver,
   type OtherTabs,
@@ -90,6 +97,7 @@ const NO_DIALOGS: OpenDialogs = {
   watch: () => () => {},
   dismiss: () => Promise.resolve(false),
   reply: () => Promise.resolve(false),
+  agentAnswer: () => Promise.resolve("changed"),
 };
 /**
  * 탭 목록에 주소가 적히기를 기다리는 상한과 다시 볼 때까지의 시간이다.
@@ -322,7 +330,9 @@ export class ScreenService {
     }
     let snapshot = await windows.snapshot(signal, caller !== "screen");
     const id = snapshot.currentTabId;
-    const uses = USING.has(op) && caller !== "screen";
+    const answer = op === "screen.act" ? parseDialogStep(body.steps) : null;
+    // 창에 답하면 멈춘 이동이 이어진다. 그 이동을 기다리거나 끊지 않는다
+    const uses = USING.has(op) && caller !== "screen" && !answer;
     if (id && (REPLACING.has(op) || uses)) {
       const waited = await windows.openings.clear(
         id,
@@ -355,18 +365,16 @@ export class ScreenService {
     };
     // 비서가 읽어도 되는 탭의 alert 만 닫고 글을 준다. 로그인 창은 로그인 따라가기가, 남이 쓰는 탭은 그쪽이 맡는다.
     // 동작이 탭을 옮길 수 있어 사이트는 창이 뜬 순간의 주소로 본다
+    const checkReadable = (each: string, dialog: TabDialog) => {
+      if (caller !== "tool" || body.closeAlerts !== true) invalid();
+      if (strings(body.excludedTabIds).includes(each) || windows.isLogin(each))
+        throw new ScreenFailure("tab_in_use");
+      if (!dialog.urls.length) throw new ScreenFailure("blocked_site");
+      for (const url of dialog.urls) allowSite(url, rules(body));
+    };
     const readable = (each: string, dialog: TabDialog) => {
-      if (
-        caller !== "tool" ||
-        body.closeAlerts !== true ||
-        !Array.isArray(body.excludedTabIds) ||
-        body.excludedTabIds.includes(each) ||
-        windows.isLogin(each) ||
-        !dialog.urls.length
-      )
-        return false;
       try {
-        for (const url of dialog.urls) allowSite(url, rules(body));
+        checkReadable(each, dialog);
         return true;
       } catch {
         return false;
@@ -433,6 +441,49 @@ export class ScreenService {
     };
     // 마감이나 닫지 않는 창이 오면 브라우저에 남은 일을 끊는다
     const ended = AbortSignal.any([signal, dialogs.signal]);
+    // 창에 막힌 렌더러를 기다리지 않게, 창에 답하는 단계는 화면을 읽는 조작과 갈라 먼저 처리한다
+    if (answer) {
+      if (!id || id !== body.tabId) throw new ScreenFailure("page_changed");
+      // 지금 탭을 막은 창은 다른 탭에 떠 있을 수 있다. 그 탭은 막힌 탭 판정이 안다
+      const asking = [id, ...windows.blocked.askingTabs(id)].find(
+        (each) => this.dialogs.current(each)?.id === answer.dialog,
+      );
+      const dialog = asking && this.dialogs.current(asking);
+      if (!asking || !dialog || dialog.kind === "alert")
+        throw new ScreenFailure("dialog_changed");
+      const busy = body.busyRootTabIds as Record<string, unknown>;
+      if (typeof busy !== "object" || !busy) invalid();
+      const login = new Set(strings(busy.login));
+      for (const each of new Set([id, asking])) {
+        if (
+          strings(body.excludedTabIds).includes(each) ||
+          windows.order
+            .ancestors(each)
+            .slice(0, 5)
+            .some((tab) => login.has(tab))
+        )
+          throw new ScreenFailure("tab_in_use");
+      }
+      checkReadable(asking, dialog);
+      const none = { tabId: id, done: 0, steps: [] };
+      if (this.taken(body.actId as string))
+        return { ...none, stopped: "taken" };
+      signal.throwIfAborted();
+      const result = await this.dialogs.agentAnswer(
+        asking,
+        dialog,
+        answer.accept,
+        answer.text,
+      );
+      if (result === "changed") throw new ScreenFailure("dialog_changed");
+      if (result === "watched") throw new ScreenFailure("dialog_watched");
+      const { kind, message } = described(dialog);
+      return {
+        ...none,
+        answered: { kind, message, accept: answer.accept },
+        ...(result === "answered" ? { done: 1 } : { stopped: "unknown" }),
+      };
+    }
     switch (op) {
       case "screen.tabs":
         return snapshot;
@@ -798,6 +849,13 @@ export class ScreenService {
         // 앞 읽기가 준 다음 위치다. 그 자리부터 이어 준다
         const place = op === "screen.read" ? body.textFrom : undefined;
         if (place !== undefined && !isTextPlace(place)) invalid();
+        // 앞 읽기의 번호다. 그 뒤로 새로 생긴 줄만 준다. 찾은 링크를 이미 준 것으로 표시하지 않게 찾기와 함께 받지 않는다
+        const since = op === "screen.read" ? body.textSince : undefined;
+        if (
+          since !== undefined &&
+          (!isReadId(since) || place !== undefined || find !== undefined)
+        )
+          invalid();
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
           throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
@@ -1115,13 +1173,10 @@ export class ScreenService {
           );
           if ("page" in result) {
             // 나눈 자리에 넣은 값이 걸리지 않게 나누기 전에 가린다
-            const { text } = result.page as unknown as TextPage;
-            Object.assign(result.page!, filledValues.mask({ text }));
-            this.texts.split(
-              id,
-              result.page as unknown as TextPage,
-              place as string | undefined,
-            );
+            const read = result.page as unknown as TextPage;
+            Object.assign(read, filledValues.mask({ text: read.text }));
+            if (isReadId(since)) this.texts.since(id, read, since);
+            else this.texts.split(id, read, place as string | undefined);
           }
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {

@@ -313,12 +313,14 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 ### PR2 사용 기록
 
-`history` 는 `{"days": [...], "attempts": [...]}` 다(설계 DECISION12).
+`history` 는 `{"days": [...], "attempts": [...], "workAttempts": [...], "needsPerson": true}` 다(설계 DECISION12).
 
 - `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`, `method_missing`, `judged_not_login`, `site_rejected`, `silent_return`)다. `judged_not_login` 은 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않은 다시 로그인이고 알림을 내지 않는다("PR8 다시 로그인과 기억한 방식")
 - 항목 수는 90일 × 종류와 까닭의 쌍 수로 묶여 넘칠 수 없다. 막은 꺼내기가 몰려도 그날 그 까닭의 `count` 만 늘어 사용 기록을 밀어내지 않는다. 그래서 개수로 자르지 않고 90일로만 자른다
 - `attempts` 는 전환 전의 시도 시각이다. 전환 뒤에는 기록하거나 판정에 쓰지 않는다. 날짜별 꺼내기 기록은 유지한다.
-- 아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
+- `workAttempts` 는 한 일이 저장한 비밀번호를 넣은 시도 `{work, at, signedIn}` 이고 24시간 남긴다. `work` 는 [일의 번호](../assistant-login/design.md#일의-번호)라 처음 실행의 번호나 하위 작업의 번호가 들어 있다
+- `needsPerson` 은 지난번에 저장한 비밀번호를 넣고도 사람이 할 단계가 나왔다는 표시다
+- 아이디, 비밀번호, 대화 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
 - 더하기는 그 줄의 `version` 을 조건으로 한 전용 갱신이다. 충돌하면 다시 읽어 한 번 더 한다. 90일이 지난 항목은 더할 때와 지금 점검(`UserBrowserSweeper` 의 주기)에서 뺀다. 값이 없고 스위치가 켜져 있고 기록이 비면 줄을 지운다
 - 사이트 없이 막은 꺼내기(저장한 줄이 없는 사이트)는 기록하지 않는다. 꺼낼 값이 없기 때문이다
 - 사용자 정리가 사용자 줄을 지울 때는 외래 키가 줄과 기록을 함께 지운다. 스펙 REQ15 의 「지워도 남는다」 는 사용자가 저장값을 지울 때의 일이다

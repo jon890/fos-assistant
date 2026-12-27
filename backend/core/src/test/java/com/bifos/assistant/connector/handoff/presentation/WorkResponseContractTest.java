@@ -181,11 +181,11 @@ class WorkResponseContractTest {
     @DisplayName("열린 넘기기 목록, 닫기, 연결 카드와 연결 시작이 계약의 모양이다")
     void handoffsMatchContract() throws Exception {
         when(handoffs.open(USER, 10L)).thenReturn(List.of(
-            new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null),
+            new HandoffView(HANDOFF, "shop", "쇼핑몰", HandoffNeed.PAYMENT, "TAB1", NOW, 10_000L, 12_000L, 3L, "결제를 확인해 주세요", null, null).withShowtime("극장 A 별관, 화요일 14:30 2관"),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, "TAB2", NOW, null, null, 3L, null, "인증 번호를 넣어 주세요", "네이버"),
             new HandoffView(UUID.randomUUID(), "shop", "쇼핑몰", HandoffNeed.UNEXPECTED_PAGE, "TAB3", NOW, null, null, 3L, null, null, null).asAuthUnconfirmed(),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null, null, "네이버", "LOGIN_EXPIRED", null, false,
-                LoginReopen.BLOCKED, null, false)));
+                LoginReopen.BLOCKED, null, false, null)));
         when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
