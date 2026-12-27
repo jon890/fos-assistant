@@ -323,8 +323,12 @@ test(
                   await desk.fill("password"),
                   each.filled ? "submitted" : "other_account",
                 );
-                await pause(150);
-                assert.equal(desk.posted.includes("/done"), !!each.filled);
+                if (each.filled)
+                  await until(async () => desk.posted.includes("/done"));
+                else {
+                  await pause(150);
+                  assert.equal(desk.posted.includes("/done"), false);
+                }
               } finally {
                 await desk.close();
               }
