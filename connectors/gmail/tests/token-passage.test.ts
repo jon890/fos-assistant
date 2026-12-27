@@ -110,7 +110,14 @@ describe("Gmail 토큰 통로", () => {
     fake.routes.set(`GET ${PASSAGE}`, json({ expires_at: 1 }));
     try {
       await withMcp(server, (client) =>
-        expectFailure(client, "GMAIL_UNAVAILABLE", "get_profile"),
+        expectFailure(
+          client,
+          "GMAIL_UNAVAILABLE",
+          "get_profile",
+          {},
+          false,
+          false,
+        ),
       );
     } finally {
       fake.stop();

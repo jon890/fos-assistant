@@ -7,7 +7,13 @@ import {
   READ_LIMIT_MS,
 } from "./constants.ts";
 import { errorClass } from "../../core/runtime/mcp-errors.ts";
-import { DEADLINE, deadlineError, GmailError } from "./errors.ts";
+import {
+  DEADLINE,
+  deadlineError,
+  GmailError,
+  isOutcomeUnknown,
+  withNothingChanged,
+} from "./errors.ts";
 import type { GmailResponse, Label } from "./resources.ts";
 import {
   clearProxyEnvironment,
@@ -89,6 +95,8 @@ export class Gmail {
   private readonly startedAt: number;
   private readLimitMs = READ_LIMIT_MS;
   private writing = false;
+  /** 메일함이 바뀌었거나 바뀌었을 수 있는가. Gmail 이 거절한 쓰기는 세지 않는다. */
+  private touched = false;
   constructor(options: GmailOptions) {
     clearProxyEnvironment();
     this.env = options.env ?? process.env;
@@ -122,8 +130,23 @@ export class Gmail {
   /**
    * 요청 하나를 보내고 JSON 객체를 돌려준다. 실패는 선언된 코드로 바꾸고, 까닭은 모델에게 보내지 않는 진단 칸에 둔다.
    * 진단 칸은 단계(`token`, `api`), HTTP 상태 숫자, 예외 종류, 까닭 낱말뿐이다. 응답 본문과 주소는 넣지 않는다.
+   * 메일함을 바꾸기 전의 실패에는 바뀐 메일이 없다고 적는다. 적지 않으면 모델이 바뀌었는지 모른다고 답한다.
    */
   async request(
+    ...args: Parameters<Gmail["exchange"]>
+  ): Promise<GmailResponse> {
+    const [, init, tokenEndpoint] = args;
+    const write = !tokenEndpoint && init.method !== "GET";
+    try {
+      const data = await this.exchange(...args);
+      this.touched ||= write;
+      return data;
+    } catch (error) {
+      this.touched ||= write && isOutcomeUnknown(error);
+      throw this.touched ? error : withNothingChanged(error);
+    }
+  }
+  private async exchange(
     url: string,
     init: RequestInit,
     tokenEndpoint = false,

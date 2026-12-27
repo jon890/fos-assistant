@@ -203,6 +203,7 @@ describe("도구 호출 하나의 읽기 상한", () => {
             reason: "retry_exhausted",
             remaining_attempts: 0,
             retry_after_seconds: 13,
+            changed_count: 0,
           },
         });
       });
