@@ -496,19 +496,21 @@ class ConnectorConnectionControllerTest {
             .thenReturn(disconnected.withOAuthRevoke(new ConnectionOAuthRevoke(ConnectionOAuthRevoke.Status.FAILED, null, null)))
             .thenReturn(disconnected);
         when(browserLogins.of(MEMBER, DEMO))
-            .thenReturn(RemainingBrowserLogin.remains(List.of("Google")))
-            .thenReturn(RemainingBrowserLogin.UNKNOWN);
+            .thenReturn(RemainingBrowserLogin.remains(List.of("Google"), true))
+            .thenReturn(RemainingBrowserLogin.unknown(false));
 
         mvc.perform(delete("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.oauthRevoke.status").value("failed"))
             .andExpect(jsonPath("$.browserLogin.status").value("REMAINS"))
-            .andExpect(jsonPath("$.browserLogin.siteNames[0]").value("Google"));
+            .andExpect(jsonPath("$.browserLogin.siteNames[0]").value("Google"))
+            .andExpect(jsonPath("$.browserLogin.browserEnabled").value(true));
         mvc.perform(delete("/api/v1/connections/" + DEMO))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.oauthRevoke").isEmpty())
             .andExpect(jsonPath("$.browserLogin.status").value("UNKNOWN"))
-            .andExpect(jsonPath("$.browserLogin.siteNames").isEmpty());
+            .andExpect(jsonPath("$.browserLogin.siteNames").isEmpty())
+            .andExpect(jsonPath("$.browserLogin.browserEnabled").value(false));
     }
 
 

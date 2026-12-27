@@ -215,7 +215,7 @@ public final class ConnectionDtos {
                 case REMAINS -> RemainingBrowserLoginStatus.REMAINS;
                 case NONE -> RemainingBrowserLoginStatus.NONE;
                 case UNKNOWN -> RemainingBrowserLoginStatus.UNKNOWN;
-            }, value.siteNames());
+            }, value.siteNames(), value.browserEnabled());
     }
 
 

@@ -41,7 +41,7 @@ public class CatalogRemainingBrowserLogins implements RemainingBrowserLogins {
         } catch (RuntimeException ex) {
             // 해제는 이미 커밋됐다. 안내를 만들지 못한 것으로 해제를 실패로 보이지 않는다.
             log.warn("remaining browser login check failed connectorId={} kind={}", connectorId, ex.getClass().getSimpleName());
-            return RemainingBrowserLogin.UNKNOWN;
+            return RemainingBrowserLogin.unknown(browsers.enabled());
         }
     }
 
@@ -54,10 +54,11 @@ public class CatalogRemainingBrowserLogins implements RemainingBrowserLogins {
             .distinct()
             .toList();
         if (!saved.isEmpty()) {
-            return RemainingBrowserLogin.remains(saved);
+            return RemainingBrowserLogin.remains(saved, browsers.enabled());
         }
         // 사이트를 모르면 저장한 로그인이 없다고도 말할 수 없다
-        return sites.isEmpty() || browsers.get(userId).isPresent() ? RemainingBrowserLogin.UNKNOWN : RemainingBrowserLogin.NONE;
+        return sites.isEmpty() || browsers.get(userId).isPresent() ? RemainingBrowserLogin.unknown(browsers.enabled())
+            : RemainingBrowserLogin.none(browsers.enabled());
     }
 
 

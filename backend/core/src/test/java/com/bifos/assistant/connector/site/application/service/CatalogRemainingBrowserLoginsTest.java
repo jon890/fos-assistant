@@ -40,6 +40,7 @@ class CatalogRemainingBrowserLoginsTest {
     void setUp() {
         declare(List.of("mail.example.com"), "https://www.example.org/start", "service");
         when(browsers.get(7L)).thenReturn(Optional.empty());
+        when(browsers.enabled()).thenReturn(true);
     }
 
 
@@ -49,7 +50,7 @@ class CatalogRemainingBrowserLoginsTest {
         saved("example.com", "메일");
         saved("example.org", "서비스");
 
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.remains(List.of("메일", "서비스")));
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.remains(List.of("메일", "서비스"), true));
         verify(savedLogins, never()).delete(anyLong(), anyString());
     }
 
@@ -59,7 +60,7 @@ class CatalogRemainingBrowserLoginsTest {
     void noneWithoutSavedLoginAndBrowser() {
         saved("other.example.net", "다른 곳");
 
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.NONE);
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.none(true));
     }
 
 
@@ -68,7 +69,7 @@ class CatalogRemainingBrowserLoginsTest {
     void unknownWithBrowser() {
         when(browsers.get(7L)).thenReturn(Optional.of(mock(UserBrowserSnapshot.class)));
 
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.UNKNOWN);
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.unknown(true));
     }
 
 
@@ -77,13 +78,13 @@ class CatalogRemainingBrowserLoginsTest {
     void unknownWithoutSites() {
         saved("example.org", "소스 저장소");
         declare(List.of(), "https://example.org/me/plugin", "project");
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.UNKNOWN);
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.unknown(true));
 
         declare(List.of(), null, "service");
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.UNKNOWN);
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.unknown(true));
 
         when(catalog.find(DEMO)).thenReturn(Optional.empty());
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.UNKNOWN);
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.unknown(true));
     }
 
 
@@ -92,7 +93,17 @@ class CatalogRemainingBrowserLoginsTest {
     void unknownWhenCatalogFails() {
         when(catalog.find(DEMO)).thenThrow(new IllegalStateException("down"));
 
-        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.UNKNOWN);
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.unknown(true));
+    }
+
+
+    @Test
+    @DisplayName("브라우저 기능이 꺼져 있으면 판정은 그대로 두고 꺼졌다고 함께 알린다")
+    void tellsBrowserDisabled() {
+        when(browsers.enabled()).thenReturn(false);
+        when(browsers.get(7L)).thenReturn(Optional.of(mock(UserBrowserSnapshot.class)));
+
+        assertThat(logins.of(OWNER, DEMO)).isEqualTo(RemainingBrowserLogin.unknown(false));
     }
 
 

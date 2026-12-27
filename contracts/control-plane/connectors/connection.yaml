@@ -370,7 +370,7 @@ components:
             허락을 직접 거두면 그 연결까지 끊긴다
     RemainingBrowserLoginView:
       type: object
-      required: [status, siteNames]
+      required: [status, siteNames, browserEnabled]
       properties:
         status:
           $ref: '#/components/schemas/RemainingBrowserLoginStatus'
@@ -379,6 +379,9 @@ components:
           description: REMAINS 일 때 저장한 로그인 목록에 보이는 사이트 이름이다. 그 밖에는 비어 있다. 아이디와 비밀번호, 쿠키는 담지 않는다
           items:
             type: string
+        browserEnabled:
+          type: boolean
+          description: 비서 브라우저 기능이 켜져 있는가. 거짓이면 연결 화면에 브라우저 칸이 없으므로 그 칸으로 안내하지 않는다
     ScheduledTaskStateView:
       type: object
       required: [key, title, state]

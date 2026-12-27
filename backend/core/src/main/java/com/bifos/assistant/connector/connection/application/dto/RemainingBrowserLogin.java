@@ -6,20 +6,27 @@ import java.util.List;
  * 연결을 해제한 뒤 그 서비스의 로그인이 비서 쪽에 남았는지다. 해제는 로그인을 지우지 않는다.
  *
  * @param siteNames {@code REMAINS} 일 때 「저장한 로그인」 목록에 보이는 사이트 이름. 그 밖에는 비어 있다. 아이디와 비밀번호, 쿠키는 담지 않는다
+ * @param browserEnabled 비서 브라우저 기능이 켜져 있는가. 거짓이면 화면에 브라우저 칸이 없다
  */
-public record RemainingBrowserLogin(Status status, List<String> siteNames) {
-
-    public static final RemainingBrowserLogin NONE = new RemainingBrowserLogin(Status.NONE, List.of());
-    public static final RemainingBrowserLogin UNKNOWN = new RemainingBrowserLogin(Status.UNKNOWN, List.of());
-
+public record RemainingBrowserLogin(Status status, List<String> siteNames, boolean browserEnabled) {
 
     public RemainingBrowserLogin {
         siteNames = List.copyOf(siteNames);
     }
 
 
-    public static RemainingBrowserLogin remains(List<String> siteNames) {
-        return new RemainingBrowserLogin(Status.REMAINS, siteNames);
+    public static RemainingBrowserLogin remains(List<String> siteNames, boolean browserEnabled) {
+        return new RemainingBrowserLogin(Status.REMAINS, siteNames, browserEnabled);
+    }
+
+
+    public static RemainingBrowserLogin none(boolean browserEnabled) {
+        return new RemainingBrowserLogin(Status.NONE, List.of(), browserEnabled);
+    }
+
+
+    public static RemainingBrowserLogin unknown(boolean browserEnabled) {
+        return new RemainingBrowserLogin(Status.UNKNOWN, List.of(), browserEnabled);
     }
 
 
