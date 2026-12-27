@@ -142,13 +142,9 @@ export class PaymentWatch {
       this.arrived();
   };
 
-  /** 다음 화면이 다른 렌더러에서 열리면 이 세션에는 끼운 화면이 떨어져 나갔다고만 온다. 결제를 보낸 뒤에 화면을 치운 것도 끝난 것이다. */
+  /** 다음 화면이 다른 렌더러에서 열리면 이 세션에는 끼운 화면이 바뀌며 떨어져 나갔다고만 온다. */
   private readonly detached = (event: { frameId: string; reason: string }) => {
-    if (
-      event.frameId === this.own &&
-      (event.reason === "swap" || this.previous !== undefined)
-    )
-      this.arrived();
+    if (event.frameId === this.own && event.reason === "swap") this.arrived();
   };
 
   private arrived(): void {

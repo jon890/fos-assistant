@@ -474,7 +474,13 @@ test(
     assert.deepEqual(shop.posts(), []);
     assert.equal(await shop.finish(second.actId), 1);
 
-    await shop.open(false, shop.pane(later(OTHER, 1500)));
+    // 사람이 누르면 그 화면이 양식을 보낸다
+    await shop.open(
+      false,
+      shop.pane(
+        `event.preventDefault();window.addEventListener('mouseup',()=>{this.action='${OTHER}';this.submit()})`,
+      ),
+    );
     const third = await shop.press(false);
     await screen.shows(third.tab);
     await click(screen);
@@ -512,6 +518,32 @@ test("결제 확정을 누르기 직전에 끝내라는 요청이 와도 누르�
   await pressing;
   assert.equal(released, 1);
   assert.equal(watch.refused, 2);
+});
+
+test("끼운 화면을 치운 것은 결제의 끝으로 보지 않고, 다음 화면이 열린 것은 끝으로 본다", async () => {
+  const events = new EventEmitter();
+  const session = Object.assign(events, {
+    send: async () => ({ frameTree: { frame: { id: "top" } } }),
+  }) as unknown as CDPSession;
+  const guard = { hold: () => {}, release: () => {} } as unknown as Awaited<
+    ReturnType<typeof fetchGuard>
+  >;
+  const watch = new PaymentWatch(session, { ownedSites: [] }, SUBMIT);
+  const post = (url: string, frameId: string) =>
+    watch.allowed({
+      url,
+      method: "POST",
+      top: frameId === "top",
+      frameId,
+      requestId: url,
+    });
+  await watch.click(guard, async () => "ok", "pane");
+  assert.equal(post(SUBMIT, "pane"), true);
+  events.emit("Page.frameDetached", { frameId: "pane", reason: "remove" });
+  assert.equal(post(OTHER, "top"), false);
+  events.emit("Page.frameDetached", { frameId: "pane", reason: "swap" });
+  assert.equal(post(OTHER, "top"), true);
+  assert.equal(events.listenerCount("Page.frameDetached"), 0);
 });
 
 /** 응답하지 않는 주소로 간 탭에서 앞 화면을 바로 읽고, 다음 주소를 열어 읽는다. */
