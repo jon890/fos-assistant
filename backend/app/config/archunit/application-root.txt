@@ -508,7 +508,6 @@ McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
 McpCurrentCallerGuard
-McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch

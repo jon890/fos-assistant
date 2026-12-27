@@ -13,6 +13,8 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskUpdateArguments;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
@@ -50,6 +52,7 @@ import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArgu
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -354,6 +357,18 @@ class McpToolMoveTest {
         }
 
 
+        @McpToolMethod(name = McpToolName.AGENT_DELEGATE, order = 31, lead = "Delegate one task per unrelated result to another agent.")
+        public McpToolResult agentDelegate(McpCaller caller, AgentDelegateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_DELEGATE_STEPS, order = 32, lead = "Delegate one user task split into steps to other agents at once.")
+        public McpToolResult agentDelegateSteps(McpCaller caller, AgentDelegateStepsArguments arguments) {
+            return null;
+        }
+
+
         /** 설명을 여러 파일로 잇거나 설정에 따라 달라지는 도구의 옛 정의다. 설정은 {@link TestToolCatalogs#SETTINGS} 다. */
         @Override
         public ToolVariant variantOf(McpToolName tool) {
@@ -367,8 +382,28 @@ class McpToolMoveTest {
                 case AGENT_STOP -> current.planPreview()
                     ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
                     : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
+                case AGENT_DELEGATE, AGENT_DELEGATE_STEPS -> delegateVariant(tool, current);
                 default -> ToolVariant.FIXED;
             };
+        }
+
+
+        private static ToolVariant delegateVariant(McpToolName tool, DelegationProperties current) {
+            long waitSeconds = current.delegateWaitMax().toSeconds();
+            boolean waits = waitSeconds > 0;
+            boolean plan = current.planPreview();
+            var variant = ToolVariant.builder().fills(ToolVariant.fill("waitSeconds", waitSeconds));
+            if (tool == McpToolName.AGENT_DELEGATE) {
+                return variant.instructions(files(waits ? "agent_delegate_wait_lead" : "agent_delegate_nowait_lead", tool.wire(), "agent_delegate_choice",
+                    waits ? "agent_delegate_wait_end" : "agent_delegate_nowait_end", plan ? "agent_delegate_plan" : "")).build();
+            }
+            return variant.instructions(files(tool.wire(), "agent_delegate_choice", waits ? "agent_delegate_steps_wait" : "agent_delegate_steps_nowait", plan ? "agent_delegate_steps_plan" : ""))
+                .lead(plan ? "Delegate a task split into steps, shown on a work card and started right away." : null).schema(plan ? AgentDelegateStepsArguments.SCHEMA_WITH_PLAN : null).build();
+        }
+
+
+        private static List<String> files(String... names) {
+            return Stream.of(names).filter(name -> !name.isEmpty()).toList();
         }
     }
 }
