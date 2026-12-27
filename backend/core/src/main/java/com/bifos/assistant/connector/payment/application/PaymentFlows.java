@@ -2105,6 +2105,20 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs) {
+        Map<Long, String> out = new HashMap<>();
+        for (ConnectorAction row : handoffs) {
+            // 보내기 전에 넘긴 주문서는 어느 승인의 것인지 모른다. 짐작하지 않고 결제를 보낸 카드가 있을 때만 싣는다
+            peek(row.paymentRootId()).map(found -> found.flow().choice())
+                .flatMap(choice -> choices.approvedShowtime(row.userId(), choice.current().offerId()))
+                .ifPresent(showtime -> out.put(row.id(), showtime));
+        }
+        return out;
+    }
+
+
     /** 만료되거나 할 일로 내린 화면 대신 다시 연 주문서인가. 사람이 응답한 뒤에 붙는 추가 인증 화면은 다시 연 것이 아니다. */
     private boolean reopenedSheet(PaymentFlow flow, ConnectorAction row) {
         if (flow.kind() != PaymentKind.ORDER_SHEET || Objects.equals(row.id(), row.paymentRootId())) {
