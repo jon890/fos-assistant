@@ -2,7 +2,7 @@ package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class FakeBrowserRuntime implements BrowserRuntime {
 
-    private final Map<String, RuntimeContainer> containers = new LinkedHashMap<>();
+    private final Map<String, HostedBrowser> containers = new LinkedHashMap<>();
     private final List<String> removed = new ArrayList<>();
     private final Set<String> failingActions = ConcurrentHashMap.newKeySet();
     /** 이 컨테이너를 멈추려 하면 실패한다. */
@@ -43,7 +43,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     public synchronized BrowserRef create(String profileKey) {
         fail("create");
         String id = "c" + (++sequence);
-        containers.put(id, new RuntimeContainer(new BrowserRef(id), profileKey, false));
+        containers.put(id, new HostedBrowser(new BrowserRef(id), profileKey, false));
         if (nextImage != null) {
             images.put(id, nextImage);
         }
@@ -55,8 +55,8 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     public synchronized void start(BrowserRef browser) {
         String containerId = browser.value();
         fail("start");
-        RuntimeContainer found = containers.get(containerId);
-        containers.put(containerId, new RuntimeContainer(found.id(), found.profileKey(), exitOnStart == null));
+        HostedBrowser found = containers.get(containerId);
+        containers.put(containerId, new HostedBrowser(found.browser(), found.profileKey(), exitOnStart == null));
         if (exitOnStart != null) {
             exits.put(containerId, exitOnStart);
         }
@@ -70,9 +70,9 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
         if (failingStops.contains(containerId)) {
             throw new IllegalStateException("browser proxy stop failed with status 500");
         }
-        RuntimeContainer found = containers.get(containerId);
+        HostedBrowser found = containers.get(containerId);
         if (found != null) {
-            containers.put(containerId, new RuntimeContainer(found.id(), found.profileKey(), false));
+            containers.put(containerId, new HostedBrowser(found.browser(), found.profileKey(), false));
         }
     }
 
@@ -122,14 +122,14 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public synchronized List<RuntimeContainer> list() {
+    public synchronized List<HostedBrowser> list() {
         fail("list");
         return List.copyOf(containers.values());
     }
 
 
     /** 지금 있는 컨테이너다. 번호 순이다. 검사가 비울 수도 있다. */
-    public Map<String, RuntimeContainer> containers() {
+    public Map<String, HostedBrowser> containers() {
         return containers;
     }
 
@@ -160,8 +160,8 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
     /** 켜져 있던 컨테이너가 이 코드로 스스로 끝난 것으로 둔다. 지울 때까지 목록에 남는다. */
     public synchronized void exit(String containerId, int code) {
-        RuntimeContainer found = containers.get(containerId);
-        containers.put(containerId, new RuntimeContainer(found.id(), found.profileKey(), false));
+        HostedBrowser found = containers.get(containerId);
+        containers.put(containerId, new HostedBrowser(found.browser(), found.profileKey(), false));
         exits.put(containerId, code);
     }
 
@@ -174,7 +174,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
     /** 표에 없는 컨테이너를 심는다. */
     public synchronized void plant(String id, String profileKey, boolean running) {
-        containers.put(id, new RuntimeContainer(new BrowserRef(id), profileKey, running));
+        containers.put(id, new HostedBrowser(new BrowserRef(id), profileKey, running));
     }
 
 

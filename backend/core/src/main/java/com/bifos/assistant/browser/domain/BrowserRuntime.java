@@ -44,5 +44,5 @@ public interface BrowserRuntime {
 
 
     /** 브라우저 라벨이 붙은 컨테이너를 꺼진 것까지 모두 돌려준다. */
-    List<RuntimeContainer> list();
+    List<HostedBrowser> list();
 }

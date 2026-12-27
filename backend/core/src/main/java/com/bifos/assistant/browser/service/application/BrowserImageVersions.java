@@ -1,11 +1,11 @@
 package com.bifos.assistant.browser.service.application;
 
-import com.bifos.assistant.browser.service.application.dto.BrowserImageSnapshot;
+import com.bifos.assistant.browser.application.dto.BrowserImageSnapshot;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.domain.ServiceVersion;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.util.ArrayList;
@@ -72,9 +72,9 @@ public class BrowserImageVersions {
         BrowserProperties settings = properties.current();
         List<BrowserImageSnapshot.Running> browsers = new ArrayList<>();
         if (settings.enabled()) {
-            for (RuntimeContainer container : runtime.list()) {
+            for (HostedBrowser container : runtime.list()) {
                 if (container.running()) {
-                    browsers.add(running(container.id()));
+                    browsers.add(running(container.browser()));
                 }
             }
         }

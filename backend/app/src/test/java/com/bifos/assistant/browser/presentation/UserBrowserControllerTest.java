@@ -32,7 +32,7 @@ import com.bifos.assistant.browser.application.UserBrowserServiceTestFactory;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
@@ -374,7 +374,7 @@ class UserBrowserControllerTest {
 
 
             @Override
-            public List<RuntimeContainer> list() {
+            public List<HostedBrowser> list() {
                 return List.of();
             }
         };

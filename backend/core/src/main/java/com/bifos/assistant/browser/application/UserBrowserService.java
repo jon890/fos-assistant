@@ -16,7 +16,7 @@ import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -347,9 +347,9 @@ public class UserBrowserService {
 
     /** 두 Chrome 이 같은 프로필을 쓰지 않도록 남은 컨테이너를 먼저 지운다. 지우지 못하면 켜기를 멈춘다. */
     private void removeLeftovers(String profileKey) {
-        for (RuntimeContainer container : runtime.list()) {
+        for (HostedBrowser container : runtime.list()) {
             if (profileKey.equals(container.profileKey())) {
-                runtime.remove(container.id());
+                runtime.remove(container.browser());
             }
         }
     }

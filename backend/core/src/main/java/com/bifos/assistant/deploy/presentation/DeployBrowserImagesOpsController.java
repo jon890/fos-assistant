@@ -1,7 +1,7 @@
 package com.bifos.assistant.deploy.presentation;
 
 import com.bifos.assistant.browser.service.application.BrowserImageVersions;
-import com.bifos.assistant.browser.service.application.dto.BrowserImageSnapshot;
+import com.bifos.assistant.browser.application.dto.BrowserImageSnapshot;
 import com.bifos.assistant.deploy.config.DeployIntakeProperties;
 import com.bifos.assistant.deploy.presentation.DeployIntakeDtos.BrowserImageView;
 import com.bifos.assistant.deploy.presentation.DeployIntakeDtos.BrowserImagesResponse;

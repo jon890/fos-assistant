@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.docker.infra;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -165,7 +165,7 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public List<RuntimeContainer> list() {
+    public List<HostedBrowser> list() {
         URI uri = UriComponentsBuilder.fromUriString(path("/containers/json"))
             .queryParam("all", "1")
             .queryParam("filters", "{filters}")
@@ -173,13 +173,13 @@ public class DockerProxyBrowserRuntime implements BrowserRuntime {
             .buildAndExpand(LABEL_FILTER)
             .toUri();
         JsonNode body = call("list", () -> client.get().uri(uri).retrieve().body(JsonNode.class));
-        List<RuntimeContainer> containers = new ArrayList<>();
+        List<HostedBrowser> containers = new ArrayList<>();
         if (body == null || !body.isArray()) {
             return containers;
         }
         for (JsonNode node : body) {
             String key = node.path("Labels").path(USER_LABEL).asString("");
-            containers.add(new RuntimeContainer(
+            containers.add(new HostedBrowser(
                 new BrowserRef(node.path("Id").asString("")),
                 key.isBlank() ? null : key,
                 ContainerState.of(node.path("State")) == ContainerState.RUNNING));
