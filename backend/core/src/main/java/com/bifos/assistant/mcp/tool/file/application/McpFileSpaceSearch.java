@@ -70,12 +70,6 @@ public class McpFileSpaceSearch implements McpTool<FileSpaceSearchArguments> {
 
 
     @Override
-    public String lead() {
-        return "Search the user file space (my files) by words, kind, or date.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

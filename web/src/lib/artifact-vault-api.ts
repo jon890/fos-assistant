@@ -7,7 +7,7 @@ import { describeFailure } from "@/components/error-message";
 /** 보관본 하나의 종류다. 받는 형식이 아닌 옛 보관본은 종류가 없다. */
 export type VaultItemKind = "IMAGE" | "DOCUMENT" | "TABLE";
 
-/** 목록 조건의 종류다. `FILE` 은 그림이 아닌 모든 보관본(종류가 없는 옛 보관본 포함)이고 파일 탭의 「전체」 다. */
+/** 목록 조건의 종류다. `FILE` 은 그림이 아닌 모든 보관본(종류가 없는 옛 보관본 포함)이고 파일 묶음의 「전체」 다. */
 export type VaultKind = VaultItemKind | "FILE";
 
 /**

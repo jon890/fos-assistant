@@ -4,12 +4,18 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.domain.ToolOneOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import com.bifos.assistant.mcp.registry.domain.ToolField;
 import com.fasterxml.jackson.annotation.JsonValue;
 import org.jspecify.annotations.Nullable;
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
+import com.bifos.assistant.instruction.domain.InstructionSet;
+import com.bifos.assistant.instruction.domain.ToolInstructions;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
@@ -22,6 +28,8 @@ import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.registry.domain.NoArguments;
+import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
+import com.bifos.assistant.mcp.tool.conversation.application.support.PastConversationCalls;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,7 +68,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("스키마에 필수 칸, enum 의 글자, 중첩 record, 길이와 개수 한도가 나온다")
     void buildsSchemaFromRecord() {
-        McpToolDefinition definition = TestToolCatalogs.registryOf(new SampleOrderTool()).find(McpToolName.TASK_LIST).orElseThrow();
+        McpToolDefinition definition = TestToolCatalogs.definition(TestToolCatalogs.registryOf(new SampleOrderTool()), McpToolName.TASK_LIST);
 
         assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["title", "size", "items"], "properties": {
@@ -291,6 +300,32 @@ class McpToolRegistryTest {
     void refusesUnfilledPlaceholder() {
         assertThatThrownBy(() -> TestToolCatalogs.registryOf(new Placeholder()))
             .isInstanceOf(IllegalStateException.class).hasMessageContaining("{sampleMax}");
+    }
+
+
+    @Test
+    @DisplayName("설명을 DB 로 옮긴 도구는 판이 바뀌면 새 글과 요지를 내고, 판이 그대로면 다시 만들지 않는다")
+    void followsStoredText() {
+        InstructionSets sets = mock(InstructionSets.class);
+        InstructionSet first = stored("Search old talks.", "첫 줄.\n\n둘째 줄.\\n셋째 줄.");
+        InstructionSet second = stored("Find old talks.", "고친 줄.");
+        when(sets.current()).thenReturn(first, first, second);
+        var registry = new McpToolRegistry(List.of(new McpConversationSearchTool(null, new PastConversationCalls(null))), new StaticListableBeanFactory(), sets);
+
+        McpToolDefinition definition = registry.definitions().getFirst();
+
+        assertThat(definition.description()).as("빈 줄은 빈칸 하나로, 글자 \\n 은 줄바꿈으로").isEqualTo("Search old talks. 첫 줄. 둘째 줄.\n셋째 줄.");
+        assertThat(registry.definitions().getFirst()).isSameAs(definition);
+        assertThat(TestToolCatalogs.definition(registry, McpToolName.CONVERSATION_SEARCH).description()).isEqualTo("Find old talks. 고친 줄.");
+    }
+
+
+    private static InstructionSet stored(String lead, String body) {
+        InstructionDeclaration declaration = ToolInstructions.of(McpToolName.CONVERSATION_SEARCH).orElseThrow();
+        InstructionSet set = mock(InstructionSet.class);
+        when(set.lead(declaration)).thenReturn(lead);
+        when(set.body(declaration)).thenReturn(body);
+        return set;
     }
 
 

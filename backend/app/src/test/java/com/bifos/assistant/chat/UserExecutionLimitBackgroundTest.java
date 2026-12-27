@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.deploy.application.DeployIntakeTestSupport;
 import com.bifos.assistant.testsupport.TestAgentRuntimes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,6 +160,7 @@ class UserExecutionLimitBackgroundTest {
             dad.id()));
         conversation = conversations.save(Conversation.startedBy(dad.id(), "대화", agent.id(), Instant.now()));
         starters = new StarterSuggestionService(
+            InstructionTestSupport.sets(),
             starterProperties,
             agentService,
             conversations,

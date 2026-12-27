@@ -62,7 +62,7 @@ public record InstructionChange(InstructionDocument document, boolean creates) {
 
 
     /**
-     * 앞 모양 번호의 지금 글에 짝을 차례로 적용한 새 글이다. 서버가 비슷한 문장을 골라 바꾸지 않는다.
+     * 앞 모양 번호의 지금 글에 짝을 차례로 적용한 새 글이다. 서버가 비슷한 문장을 골라 바꾸지 않는다. 변경 파일의 머리에 {@code lead} 가 있으면 영어 요지도 바꾼다.
      *
      * <p>보호 문장의 짝은 코드 리뷰를 거친 것이라 확인된 것으로 보고, 머리의 보호 문장과 지키는 것도 함께 바꾼다. 그 짝 없이 이번 변경이 보호 문장을 없애면 거절한다. 앞 글에 이미
      * 없던 보호 문장은 관리자가 확인하고 뺀 것이라 막지 않는다.
@@ -90,7 +90,8 @@ public record InstructionChange(InstructionDocument document, boolean creates) {
             }
         }
         Made made = new Made(previous.id().contract() + "@r" + previousRevision, previous.bodyHash(), hash());
-        return new InstructionDocument(id(), made, guards, previous.acceptedGuards(), previous.others(), "").withBody(body);
+        InstructionDocument changed = new InstructionDocument(id(), made, guards, previous.acceptedGuards(), previous.others(), "").withBody(body);
+        return document.lead().map(changed::withLead).orElse(changed);
     }
 
 

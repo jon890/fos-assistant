@@ -3,6 +3,8 @@ package com.bifos.assistant.shared.contract;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.bankaccount.domain.type.AccountOwner;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityGender;
+import com.bifos.assistant.browser.simpleauth.domain.type.IdentityKind;
 import java.util.Arrays;
 import java.util.Objects;
 import org.junit.jupiter.api.DisplayName;
@@ -16,5 +18,15 @@ class PlatformEnumContractTest {
     void savedAccountOwnerMatchesJava() {
         assertThat(ReadOnlyContract.schemas().get("SavedAccountOwner").getEnum().stream().filter(Objects::nonNull).map(Object::toString))
             .containsExactlyInAnyOrderElementsOf(Arrays.stream(AccountOwner.values()).map(Enum::name).toList());
+    }
+
+
+    @Test
+    @DisplayName("본인 정보의 칸 종류와 성별의 계약 값이 Java 의 이름과 같다")
+    void identityEnumsMatchJava() {
+        assertThat(ReadOnlyContract.schemas().get("IdentityKind").getEnum().stream().map(Object::toString))
+            .containsExactlyInAnyOrderElementsOf(Arrays.stream(IdentityKind.values()).map(Enum::name).toList());
+        assertThat(ReadOnlyContract.schemas().get("IdentityGender").getEnum().stream().map(Object::toString))
+            .containsExactlyInAnyOrderElementsOf(Arrays.stream(IdentityGender.values()).map(Enum::name).toList());
     }
 }

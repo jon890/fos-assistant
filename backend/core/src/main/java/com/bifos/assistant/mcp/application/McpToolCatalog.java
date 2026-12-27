@@ -89,9 +89,9 @@ public class McpToolCatalog {
 
     /** 그 도구를 부를 수 있는 조건이다. 조건은 바뀌지 않으므로 한 번만 모은다. 선언이 없는 이름이면 빈 묶음이다. */
     public Set<McpToolRule> rulesOf(McpToolName name) {
-        Optional<McpToolDefinition> registered = registry.find(name);
+        Optional<Set<McpToolRule>> registered = registry.rulesOf(name);
         if (registered.isPresent()) {
-            return registered.get().rules();
+            return registered.get();
         }
         Map<McpToolName, Set<McpToolRule>> collected = rules;
         if (collected == null) {
@@ -106,7 +106,6 @@ public class McpToolCatalog {
     /** 아직 등록부로 옮기지 않은 도구다. 등록부의 도구가 사이에 들어가는 곳에서 묶음을 나눈다. */
     private List<KeptBlock> declarations() {
         return List.of(new KeptBlock(35, keptHere(AgentExecution.LAST_CHOICE_INTAKE ? purchaseTools() : List.of())),
-            new KeptBlock(110, List.of(McpAskTool.declaration())),
             new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
             new KeptBlock(450, joined(
