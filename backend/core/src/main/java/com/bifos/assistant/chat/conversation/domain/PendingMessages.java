@@ -219,7 +219,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
 
 
     /**
-     * 새 사용자 메시지가 될 글을 이은 것에 {@code added} 를 더 이었을 때의 길이다. 말풍선이 이미 있는 글과 서버가 넣은 글은 세지 않는다.
+     * 새 사용자 메시지가 될 글을 이은 것에 {@code added} 를 더 이었을 때의 길이다. 말풍선이 이미 있는 글은 세지 않는다.
      *
      * <p>{@code added} 가 null 이면 지금 글만 센다. 셀 글이 없으면 사이에 넣을 것이 없어 {@code added} 의 길이만 센다.
      */
@@ -270,7 +270,7 @@ public record PendingMessages(boolean held, List<PendingMessage> items) {
     }
 
 
-    /** 위와 같고, 이미 시작한 일을 잇는 글인지와 서버가 넣은 글인지를 함께 둔다. */
+    /** 위와 같고, 이미 시작한 일을 잇는 글인지를 함께 둔다. */
     public PendingMessages append(String content, Instant now, Long replyMessageId, ResumeRef resume, PlanEdit planEdit,
         TextSource source, Long originExecutionId, boolean evaluation, Followed followed) {
         List<PendingMessage> next = new ArrayList<>(items);

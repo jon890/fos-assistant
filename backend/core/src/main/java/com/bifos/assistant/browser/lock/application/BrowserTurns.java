@@ -304,7 +304,7 @@ public class BrowserTurns {
     public void keepBlocked(Long userId, String key, Instant blockedAt) {
         if (blockedAt != null && !blockedAt.plus(properties.current().giveUpAfter()).isAfter(clock.instant())) {
             change(userId, line -> {
-                line.giveUp(key);
+                line.giveUp(key, clock.instant());
                 return null;
             });
             return;
