@@ -140,7 +140,7 @@
     "ADR-20261202-table-drop-steps",
     "ADR-20261203-personal-knowledge"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/memory/infra/MemoryEmbeddingRepository.java": [
+  "backend/core/src/main/java/com/bifos/assistant/memory/infra/repository/MemoryEmbeddingRepository.java": [
     "ADR-20261202-table-drop-steps"
   ],
   "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java": [

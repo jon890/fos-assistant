@@ -19,7 +19,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryCaptureKind;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryStatus;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.application.OwnTaskProposals;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybookEdits;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;

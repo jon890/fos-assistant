@@ -1,6 +1,7 @@
-package com.bifos.assistant.memory.infra;
+package com.bifos.assistant.memory.infra.repository;
 
 import com.bifos.assistant.memory.domain.entity.Memory;
+import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.domain.MemoryKinds;
 import com.bifos.assistant.memory.domain.StoredMemoryText;
 import com.bifos.assistant.memory.domain.type.MemoryEntryType;
