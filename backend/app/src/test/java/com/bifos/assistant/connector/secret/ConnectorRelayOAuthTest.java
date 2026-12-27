@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -349,7 +348,7 @@ class ConnectorRelayOAuthTest {
     private Linked linked(String profile) {
         AppUser user = users.save(AppUser.of(profile + "@example.com", "사용자", 1L, UserRole.ADMIN));
         Agent agent = agents.save(Agent.of("relay-" + UUID.randomUUID(), "검사", profile, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         String root = "fos-" + UUID.randomUUID();
         Instant now = clock.instant();
         executions.save(AgentExecution.builder().userId(user.id()).agentId(agent.id()).conversationId(7L).profileName(profile)
