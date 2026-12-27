@@ -65,9 +65,6 @@ const CONSENT_JUDGMENT =
 /** 비밀번호 칸이 있는 신청서의 순서다. 로그인 화면은 로그인 도구가 맡는다. */
 const PASSWORD_FORM =
   "로그인 화면이 아닌 신청서에 비밀번호 칸이 있으면 그 칸은 사용자가 채운다. 사용자가 신청까지 부탁했으면 채운 뒤에 제출 단추를 한 번만 누르고, 부탁하지 않았으면 제출하지 않는다. ";
-const WRITE_RESULT =
-  "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. ";
-
 /** 이름에 주문, 결제, 구매가 있어도 누르는 링크와 단추다. */
 const VIEW_ONLY =
   "주문 내역, 배송 조회, 후기처럼 이미 있는 정보를 보는 링크와 단추는 이름에 주문, 결제, 구매가 있어도 그대로 누른다. ";
@@ -82,7 +79,7 @@ const PERSON_ACTION =
   "저장, 게시, 전송 같은 일반 쓰기는 넘기지 않고 바로 실행한다. " +
   HANDOFF_CARD +
   "누르기 전에 사용자의 확인을 받아야 하면 대화로 묻고, 답을 받은 뒤 직접 누른다. " +
-  WRITE_RESULT +
+  "쓰기를 마치면 화면이나 조회로 결과를 확인하고 확인한 사실을 한 번만 알린다. " +
   "확인하지 못했으면 그렇게 알린다.";
 
 const SENSITIVE_ACTION = PURCHASE_ACTION + PERSON_ACTION;
@@ -209,7 +206,6 @@ export const tools: readonly AgentTool[] = [
       "새 구매 요청은 agent_delegate_steps 로 구매 계획 카드를 만든다. 결제 단추는 누르지 않는다. " +
       MONEY_HANDOFF +
       HANDOFF_CARD +
-      WRITE_RESULT +
       "구매, 결제, 로그인, 쓰기를 다루는 방법은 이 실행에서 처음 읽은 결과의 notice 를 따른다.",
     inputSchema: {
       type: "object",
@@ -302,7 +298,6 @@ export const tools: readonly AgentTool[] = [
       PAYMENT_JUDGMENT +
       " 그 단추 앞에서 멈춰 넘기기 카드를 띄운다. " +
       "handoff_required 는 승인을 받는 길이 아니다. 저장 단추처럼 누르기 전에 확인받을 단추는 대화로 묻고 답을 받은 뒤 넘기지 않고 누른다. " +
-      "쓰기를 마치면 browser_page_read 나 조회로 결과를 확인한다. 확인한 사실과 함께 한 번만 알린다. 확인할 수 없으면 그렇게 알린다. " +
       "text 의 \\n 은 편집기와 여러 줄 칸에서 문단 나눔이 되고, " +
       "한 줄 입력 칸에는 넣지 않는다. 체크 칸과 스위치는 지금 checked 가 원하는 상태와 다를 때만 누른다. " +
       CONSENT_JUDGMENT +

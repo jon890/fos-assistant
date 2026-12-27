@@ -78,56 +78,71 @@ export const memoryScenario: Scenario = {
       "개인 Memory 삭제",
     );
 
-    step("member 는 그룹 항목을 생성, 수정, 삭제하지 못한다");
-    const group = expectStatus(
-      await call(context, "/memories", {
-        method: "POST",
-        token: context.tokens.dad,
-        body: {
-          scope: "GROUP",
-          title: "그룹",
-          content: "그룹 내용",
-          alwaysInject: false,
-        },
-      }),
-      200,
-      "그룹 Memory 생성",
-    ).json<MemoryView>();
-    expectStatus(
-      await call(context, "/memories", {
-        method: "POST",
-        token: context.tokens.kid,
-        body: {
-          scope: "GROUP",
-          title: "허용 안 됨",
-          content: "내용",
-          alwaysInject: false,
-        },
-      }),
-      403,
-      "member 그룹 Memory 생성",
+    step(
+      "같은 그룹의 관리자와 구성원이 서로의 개인 항목을 고치거나 지우지 못한다",
     );
-    expectStatus(
-      await call(context, `/memories/${group.id}`, {
-        method: "PATCH",
-        token: context.tokens.kid,
-        body: {
-          content: "허용 안 됨",
-          alwaysInject: true,
-          expectedRevision: group.revision,
-        },
-      }),
-      403,
-      "member 그룹 Memory 수정",
-    );
-    expectStatus(
-      await call(context, `/memories/${group.id}`, {
-        method: "DELETE",
-        token: context.tokens.kid,
-      }),
-      403,
-      "member 그룹 Memory 삭제",
-    );
+    for (const { owner, other, who } of [
+      {
+        owner: context.tokens.kid,
+        other: context.tokens.dad,
+        who: "관리자가 구성원의",
+      },
+      {
+        owner: context.tokens.dad,
+        other: context.tokens.kid,
+        who: "구성원이 관리자의",
+      },
+    ]) {
+      const owned = expectStatus(
+        await call(context, "/memories", {
+          method: "POST",
+          token: owner,
+          body: { scope: "USER", title: "주인만", content: "주인만 고칠 내용" },
+        }),
+        200,
+        "주인만 고칠 Memory 생성",
+      ).json<MemoryView>();
+      expectStatus(
+        await call(context, `/memories/${owned.id}`, {
+          method: "PATCH",
+          token: other,
+          body: {
+            content: "허용 안 됨",
+            alwaysInject: true,
+            expectedRevision: owned.revision,
+          },
+        }),
+        404,
+        `${who} Memory 수정`,
+      );
+      expectStatus(
+        await call(context, `/memories/${owned.id}`, {
+          method: "DELETE",
+          token: other,
+        }),
+        404,
+        `${who} Memory 삭제`,
+      );
+      const kept = expectStatus(
+        await call(context, "/memories", { token: owner }),
+        200,
+        "주인의 Memory 목록",
+      )
+        .json<MemoryView[]>()
+        .find((memory) => memory.id === owned.id);
+      expect(
+        kept?.content === owned.content && kept.revision === owned.revision,
+        `${who} Memory 를 바꾸거나 지웠다`,
+      );
+      expectStatus(
+        await call(context, `/memories/${owned.id}`, {
+          method: "DELETE",
+          token: owner,
+        }),
+        200,
+        "주인만 고칠 Memory 정리",
+      );
+    }
 
     step(
       "다른 사용자의 개인 항목은 Hermes 요청 instructions 에 들어가지 않는다",
@@ -196,15 +211,6 @@ export const memoryScenario: Scenario = {
       200,
       "아이 개인 Memory 정리",
     );
-    expectStatus(
-      await call(context, `/memories/${group.id}`, {
-        method: "DELETE",
-        token: context.tokens.dad,
-      }),
-      200,
-      "그룹 Memory 정리",
-    );
-
     step(
       "본문이 상한을 넘는 항목이 있어도 나머지와 색인이 instructions 에 들어간다",
     );
@@ -305,20 +311,6 @@ export const memoryScenario: Scenario = {
       "같은 사용자와 같은 에이전트가 받는 Memory 구역은 항상 층 본문과 색인이 정해진 모양 그대로다",
     );
     // 화면으로 만든 짧은 개인 사실은 본문이 요약이라 요약 구역에 들고, 긴 본문은 색인에 제목만 있다(docs/features/memory/memory/flow.md 의 「요약 구역」).
-    const groupAlways = expectStatus(
-      await call(context, "/memories", {
-        method: "POST",
-        token: context.tokens.dad,
-        body: {
-          scope: "GROUP",
-          title: "그룹 사실",
-          content: "우리 그룹은 주말에 장을 본다",
-          alwaysInject: true,
-        },
-      }),
-      200,
-      "항상 싣는 그룹 Memory 생성",
-    ).json<MemoryView>();
     const userAlways = expectStatus(
       await call(context, "/memories", {
         method: "POST",
@@ -361,19 +353,20 @@ export const memoryScenario: Scenario = {
       200,
       "요약 구역에 드는 짧은 개인 Memory 생성",
     ).json<MemoryView>();
-    const groupIndexed = expectStatus(
-      await call(context, "/memories", {
+    // 예매나 구매와 딸린 기록의 묶음은 요약 구역의 후보가 아니라 색인에만 오른다
+    const linkedRecord = expectStatus(
+      await call(context, "/memory-documents", {
         method: "POST",
         token: context.tokens.dad,
         body: {
-          scope: "GROUP",
-          title: "그룹 일정",
-          content: "색인으로만 실리는 그룹 본문",
-          alwaysInject: false,
+          collection: "core",
+          documentKey: "linked-record-e2e-index",
+          title: "딸린 기록",
+          content: "색인으로만 실리는 본문",
         },
       }),
       200,
-      "색인에만 싣는 그룹 Memory 생성",
+      "색인에만 싣는 문서 생성",
     ).json<MemoryView>();
     expectStatus(
       await call(context, "/chat/messages", {
@@ -385,8 +378,6 @@ export const memoryScenario: Scenario = {
       "Memory 구역 모양을 보는 대화",
     );
     const expectedMemorySection = [
-      "# 우리 그룹이 함께 아는 것",
-      `- ${groupAlways.content}`,
       "# 지금 묻는 사람에 대해 아는 것",
       `- ${userAlways.content}`,
       "# 지금 묻는 사람에 대해 기억한 것",
@@ -400,7 +391,7 @@ export const memoryScenario: Scenario = {
       `- [${userFact.id}] (${userFact.collection}) ${userFact.title}: ${userFact.content}`,
       "# 더 물어볼 수 있는 것",
       "아래는 제목만 적은 것이다. 필요하면 memory_read 도구로 본문을 읽는다.",
-      `- [${groupIndexed.id}] (${groupIndexed.collection}) ${groupIndexed.title}`,
+      `- [${linkedRecord.id}] (${linkedRecord.collection}) ${linkedRecord.title}`,
     ].join("\n\n");
     const shaped = context.hermes.lastSubmittedInstructions();
     expect(
@@ -413,16 +404,10 @@ export const memoryScenario: Scenario = {
     );
     expect(
       !shaped.includes(userIndexed.content) &&
-        !shaped.includes(groupIndexed.content),
+        !shaped.includes(linkedRecord.content),
       "주제만 싣는 항목의 본문이 instructions 에 들어갔다",
     );
-    for (const memory of [
-      groupAlways,
-      userAlways,
-      userIndexed,
-      userFact,
-      groupIndexed,
-    ]) {
+    for (const memory of [userAlways, userIndexed, userFact, linkedRecord]) {
       expectStatus(
         await call(context, `/memories/${memory.id}`, {
           method: "DELETE",

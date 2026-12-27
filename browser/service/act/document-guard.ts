@@ -25,6 +25,8 @@ export interface NavigationRequest extends DocumentRequest {
   requestId: string;
   redirectedRequestId?: string;
   method: string;
+  /** 이동하는 프레임의 번호다. */
+  frameId?: string;
 }
 
 const REDIRECTS = [301, 302, 303, 307, 308];
@@ -168,6 +170,7 @@ function answerPaused(
       redirectedRequestId: from,
       method: event.request.method,
       url: event.request.url,
+      frameId: event.frameId,
       top,
       body: event.request.postData,
     });
