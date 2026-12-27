@@ -55,6 +55,9 @@
 | 카드 실행 `ConnectorActionApproval` | 승인하면 다시 판정하고, 중계를 거치지 않고 대시보드 plugin 이 원격 서버를 부른다. 시간 초과는 "실행했는지 모름" 이고 다시 실행하지 않는다 | 실행 직전에 카드의 값과 다시 대조한다 |
 | 카드 실행의 토큰 | 단추로 연결한 원격 플러그인에는 토큰을 넣지 않는다. 드라이브 PR 2(#2982)가 대시보드 plugin 의 원격 연결 함수에 토큰을 넣고 있고, 카드 실행도 같은 함수를 쓴다 | 카드 실행에서도 토큰이 가는지 테스트로 본다 |
 | 제공자 표 `connector_oauth_providers.py` | Google 앱 줄이 하나다 | 줄을 둘로 나눈다 |
+| 카탈로그 해석기 `ConnectorCatalogDecoder` | 제공자로 `github` 와 `google` 만 받고, 다른 이름이면 단추 선언을 버린다 | `google-agent` 를 공유 앱으로 받는다 |
+| 웹의 제공자 이름표 `connection-oauth.ts` | GitHub 과 Google 뿐이다 | `google-agent` 를 더한다 |
+| 판정을 기다리는 hook `fos-ctx/connector_policy.py` | 일반 도구는 3초를 기다리고 다시 묻는다. 금융 준비만 25초를 기다리고 한 번만 묻는다 | 카드에 보일 값을 읽는 도구도 길게 기다리고 한 번만 묻는다 |
 
 ## 전용 Google 앱
 
@@ -64,6 +67,8 @@
 - 연결 화면의 단추 이름은 둘 다 "Google 로 연결" 이다. 관리자 화면에는 "Google 앱(Gmail, 캘린더)" 와 "Google 앱(드라이브, 시트)" 로 나눠 보인다.
 - 해제할 때 구글 쪽 허락을 거둘지는 같은 앱 줄의 연결끼리만 견준다. 시트를 해제할 때 드라이브가 연결돼 있으면 거두지 않고 지금처럼 안내한다. Gmail 과 캘린더는 세지 않는다.
 - 플러그인마다 앱을 두는 안은 쓰지 않는다. 관리자가 앱을 하나 더 등록해야 하고 얻는 것이 없다.
+
+**전용 앱은 별도의 Google Cloud 프로젝트에 만든다.** 구글의 취소가 클라이언트가 아니라 프로젝트의 허락 전체를 거두면, 같은 프로젝트에 클라이언트만 더했을 때 시트를 해제하다 Gmail 과 캘린더까지 끊긴다. 한도도 프로젝트마다 나뉜다. 시트를 해제한 뒤 Gmail 이 그대로인지 실제 계정으로 확인한다.
 
 앱을 만들고 "Use this client for an AI-powered agent" 를 켜고 API 를 켜는 절차는 운영 저장소 `fos-home-infra` 를 따른다.
 
@@ -93,6 +98,7 @@
       "without": {
         "addSheet": true,
         "sortRange": true,
+        "pasteData": "reject",
         "findReplace": {"not_blank": "replacement"},
         "repeatCell": {"fields_under": ["userEnteredFormat"], "otherwise": "reject"}
       }
@@ -107,7 +113,7 @@
 1. `list` 의 항목마다 key 가 정확히 하나인지 본다. 그 key 가 요청 종류다.
 2. 종류가 `without` 에 있고 값이 `true` 면 묻지 않는다.
 3. 값이 `fields_under` 면 그 요청의 `fields` 를 읽는다. 바꾸는 칸이 모두 적힌 이름 아래면 묻지 않는다. 다른 칸이 들었거나 `*` 이면 묻고, `otherwise` 가 `reject` 면 거절한다. `fields` 가 없거나 읽지 못하면 묻는다.
-4. 값이 `not_blank` 면 그 칸이 비어 있지 않을 때만 묻지 않는다.
+4. 값이 `not_blank` 면 그 칸이 비어 있지 않을 때만 묻지 않는다. 값이 `reject` 면 언제나 거절한다.
 5. 거절할 항목이 있으면 호출 전체를 거절한다. 그렇지 않고 항목이 하나라도 묻는 쪽이면 호출 전체가 "승인 필요" 다. 목록이 없거나, 비었거나, 모양이 다르면 묻는다.
 
 사람이 없는 실행인지는 이 판정보다 먼저 본다. 그때는 카드를 만들지 않고 지금의 "읽기만 하는 실행" 까닭으로 거절한다.
@@ -118,14 +124,16 @@
 
 | 묶음 | 종류 | 조건 |
 | --- | --- | --- |
-| 더하기 | `addSheet`, `duplicateSheet`, `appendCells`, `insertDimension`, `appendDimension`, `insertRange` | 없음 |
-| 옮기고 바꾸기 | `sortRange`, `randomizeRange`, `moveDimension`, `mergeCells`, `unmergeCells`, `cutPaste`, `copyPaste`, `pasteData`, `textToColumns`, `trimWhitespace`, `autoFill` | 없음. 앞 값을 [덮어쓰기](#덮어쓰기)대로 알린다 |
+| 더하기 | `addSheet`, `duplicateSheet`, `insertDimension`, `appendDimension`, `insertRange` | 없음 |
+| 옮기고 바꾸기 | `sortRange`, `randomizeRange`, `moveDimension`, `mergeCells`, `unmergeCells`, `cutPaste`, `copyPaste`, `textToColumns`, `trimWhitespace`, `autoFill` | 없음. 앞 값을 [덮어쓰기](#덮어쓰기)대로 알린다 |
 | 찾아 바꾸기 | `findReplace` | `replacement` 가 비어 있지 않을 때. 비어 있으면 값을 비우는 일이라 묻는다 |
 | 서식과 크기 | `updateBorders`, `autoResizeDimensions`, `updateDimensionProperties`, `setDataValidation`, `addConditionalFormatRule`, `updateConditionalFormatRule`, `deleteConditionalFormatRule`, `addBanding`, `updateBanding`, `deleteBanding`, `addDimensionGroup`, `updateDimensionGroup`, `deleteDimensionGroup` | 없음 |
 | 보기와 이름 | `setBasicFilter`, `clearBasicFilter`, `addFilterView`, `duplicateFilterView`, `updateFilterView`, `deleteFilterView`, `addSlicer`, `updateSlicerSpec`, `addChart`, `updateChartSpec`, `updateEmbeddedObjectPosition`, `updateEmbeddedObjectBorder`, `deleteEmbeddedObject`, `addNamedRange`, `updateNamedRange`, `deleteNamedRange`, `createDeveloperMetadata`, `updateDeveloperMetadata`, `deleteDeveloperMetadata`, `addTable`, `updateTable` | 없음. 칸의 값은 그대로다 |
 | 댓글 지우기 | `deleteComment`, `deleteCommentReply` | 없음. 지운 글을 답에 적는다 |
 | 칸의 서식 | `repeatCell`, `updateCells` | `fields` 가 모두 `userEnteredFormat` 아래일 때. 값 칸이 들었으면 거절한다([값 도구의 빈 글자](#값-도구의-빈-글자)) |
 | 파일과 시트의 속성 | `updateSpreadsheetProperties`, `updateSheetProperties` | `fields` 가 이름, 언어, 시간대, 순서, 숨김, 탭 색, 고정한 줄과 열 뿐일 때. 줄이나 열의 수를 줄이면 그 자리가 지워지므로 묻는다 |
+
+**언제나 거절하는 종류**는 `appendCells` 와 `pasteData` 다. 값을 글로 받아 칸에 넣으므로 빈 값과 수식을 막는 [값 도구의 규칙](#값-도구의-빈-글자)을 비켜 간다. 거절하는 답에 `append_values` 나 `update_values` 로 부르라고 적는다. 할 수 있는 일은 줄지 않는다.
 
 **선언하지 않아 카드로 가는 종류**는 이렇다.
 
@@ -161,6 +169,10 @@
 | 함께 실행할 다른 요청 | 종류와 범위 |
 
 - 읽기는 판정이 카드를 만들기 전에 한다. 지울 범위를 알지만 읽지 못하면 카드를 만들지 않고 실패로 답한다. 모르는 종류처럼 범위를 알 수 없으면 읽지 않고 요청의 내용을 그대로 보인다.
+- 읽는 동안 hook 이 먼저 포기하면 비서는 막혔다고 읽고 서버는 뒤늦게 카드를 만든다. 그래서 금융 준비와 같은 방식을 쓴다.
+  - 설치할 때 `confirm` 을 선언한 도구의 이름을 대응 파일에 적고, hook 은 그 도구를 25초까지 기다리며 다시 묻지 않는다.
+  - Control Plane 은 그보다 짧은 22초를 판정 전체의 기한으로 둔다. 기한 안에 값을 읽지 못하면 카드를 만들지 않는다.
+  - hook 이 답을 받지 못하면 "카드가 생겼을 수 있으니 다시 부르지 않는다" 고 비서에게 답한다.
 - 모델이 쓴 설명은 카드에 넣지 않는다. 숨은 지시에 속은 모델이 다른 설명을 붙일 수 있다.
 - 번호와 범위를 바꾸는 일은 시트에서만 필요한 지식이다. 범용 코드에 시트 이름이 들어가지 않게, 어느 도구로 읽고 어느 칸을 쓰는지를 선언이 갖게 한다. 선언으로 담기 어려우면 그 부분만 플러그인 쪽 변환으로 두는 안을 구현 PR 이 견준다.
 - 스프레드시트 ID 는 32자가 넘어 카드가 비밀값으로 보고 가린다. 가려진 글이 있으면 승인할 수 없으므로 `identifiers` 에 적는다.
@@ -236,10 +248,12 @@
 
 ## 선언과 스킬
 
+- `batch_clear_values` 와 `update_spreadsheet` 에는 `"grant": false` 와 승인을 받는 `approval` 을 함께 적는다. 이 둘이 있어야 가려진 글이 있는 카드를 승인할 수 없고 "모두 승인" 에도 들지 않는다.
 - 읽기 둘은 `READ`, 나머지 여섯은 `WRITE` 와 `"outbound": false` 다. 공유한 시트에 쓰면 다른 사람에게도 보이지만, 받는 사람을 고르는 보내기가 아니다. 캘린더의 공유 일정과 같게 본다.
 - 예약 작업의 쓰기를 여는 `scheduled_write` 는 적지 않는다(스펙 DECISION11). 연다면 `append_values` 부터고, 넣은 줄을 되돌리는 길을 먼저 정한다.
 - 지우는 도구를 만들지 않는다는 [플러그인 개발 규칙](../../../../connectors/README.md#도구-정책)과 다르다. 구현 PR 이 "인자로 판정해 카드로 묻는 도구" 를 예외로 적고, 까닭은 스펙 DECISION2 로 잇는다.
 - 확인 도구는 인자 없이 부를 수 있어야 하는데 시트의 읽기 도구는 모두 스프레드시트 ID 가 필요하다. 그래서 확인 도구를 선언하지 않고, 단추로 토큰을 받은 것과 도구 목록을 받은 것으로 연결을 확인한다. 확인 도구가 없는 원격 플러그인도 이렇게 연결되게 하는 일을 시트 PR 1 이 맡는다.
+- **이 확인은 토큰으로 시트를 읽어 보지 않는다.** 목록은 로그인 없이도 오므로, 프로젝트에서 시트 API 를 켜지 않아도 "연결됨" 으로 보인다. 관리자가 앱을 등록할 때 시험용 시트를 한 번 읽어 보는 것을 운영 절차에 넣고, 첫 403 은 관리자 설정이나 권한을 확인하라는 글로 답한다. 없는 스프레드시트 ID 로 불렀을 때 꺼진 API 와 구분되는 답이 오면 연결 확인에 그 호출을 쓴다.
 - 스킬에는 먼저 읽기, 덮은 값 알리기, 지우기 나눠 부르기, 결과를 모를 때, 시트 찾기, 큰 표는 범위를 나눠 읽기를 적는다.
 
 ## 보안
@@ -247,7 +261,7 @@
 - **시트에는 남이 쓴 글이 있다.** 결과는 지금처럼 `<external-data>` 로 감싸고, 스킬에도 칸에 적힌 부탁을 따르지 않는다고 적는다.
 - **지우기는 서버가 막는다.** 모델이 속아도 카드에 실제 대상이 보이고 사람이 정한다.
 - **묻지 않는 쓰기는 남는 위험이다.** 대화 중에 모델이 속으면 시키지 않은 값을 넣거나, 정렬과 찾아 바꾸기로 시트 전체를 흩트리거나, 다른 시트를 바꿀 수 있다. 연결한 계정이 고칠 수 있는 모든 시트가 대상이다. 작업 기록과 답에 바꾼 곳이 남고, 시트의 버전 기록으로 되돌린다.
-- **수식은 내용을 밖으로 보낼 수 있다.** `IMAGE` 나 `IMPORTDATA` 같은 함수는 주소를 부르므로 칸의 값을 주소에 실을 수 있다. 외부에서 읽은 글을 값으로 넣을 때 `=` 로 시작하는 글이 수식이 되는지 먼저 확인한다. 되면 스킬로만 두지 않고, `append_values` 와 `update_values` 에서 `=` 로 시작하는 값을 거절하고 수식은 `update_formulas` 로만 받는다.
+- **수식은 내용을 밖으로 보낼 수 있다.** `IMAGE` 나 `IMPORTDATA` 같은 함수는 주소를 부르므로 칸의 값을 주소에 실을 수 있다. 외부에서 읽은 글을 값으로 넣을 때 `=` 로 시작하는 글이 수식이 되는지 먼저 확인한다. 되면 스킬로만 두지 않고, `append_values` 와 `update_values`, `findReplace` 의 바꿀 글에서 `=` 로 시작하는 값을 거절하고 수식은 `update_formulas` 로만 받는다.
 - **사람이 없는 실행은 읽기만 한다.** [예약 작업의 쓰기 허용](../../proactive/scheduled-write-permission/spec.md)은 지시가 시킨, 되돌릴 수 있다고 선언한 쓰기만 연다. 시트는 선언하지 않으므로 서버가 모두 거절하고 할 일로 남는다.
 - `spreadsheets` 권한은 그 계정의 시트 전체에 닿고 하나로 좁히지 못한다. 연결 화면의 안내에 적는다.
 - 읽은 값은 모델 공급자에게 간다. 플러그인을 여는 PR 에서 [개인정보 처리 안내](../../../privacy.md)에 시트 절을 더한다.
@@ -269,9 +283,9 @@
 
 ## 검증 전략
 
-- **판정 단위 테스트.** 묻지 않는 종류만, 지우기 하나가 섞임, 모르는 종류, key 가 둘인 항목, 빈 목록, `fields` 가 `*` 이거나 값 칸을 포함함, 줄 수를 줄이는 시트 속성, 빈 글자가 든 값, 빈 글로 찾아 바꾸기를 본다. 정렬, 합치기, 찾아 바꾸기, 잘라 붙이기는 카드 없이 지나가야 한다.
-- **종류 목록 테스트.** 공식 서버 도구 설명의 요청 종류를 고정 파일로 두고, 위 두 표의 구분과 같은지 본다. 목록에 없는 이름은 묻는 쪽으로 가야 한다.
-- **카드 테스트.** 읽기 실패, 승인 전에 바뀐 값, 두 번 누른 승인, 시간 초과, 토큰이 카드 실행에 실리는지를 로컬 HTTP 대역으로 본다.
+- **판정 단위 테스트.** 묻지 않는 종류만, 지우기 하나가 섞임, 모르는 종류, key 가 둘인 항목, 빈 목록, `fields` 가 `*` 이거나 값 칸을 포함함, 줄 수를 줄이는 시트 속성, 빈 글자가 든 값, 빈 글로 찾아 바꾸기, 거절하는 `pasteData` 와 `appendCells` 를 본다. 정렬, 합치기, 찾아 바꾸기, 잘라 붙이기는 카드 없이 지나가야 한다.
+- **종류 목록 테스트.** 공식 서버 도구 설명의 요청 종류를 고정 파일로 두고, 위 구분과 같은지 본다. 목록에 없는 이름은 묻는 쪽으로 가야 한다.
+- **카드 테스트.** 읽기 실패, 승인 전에 바뀐 값, 두 번 누른 승인, 시간 초과, 값 읽기가 판정 기한을 넘을 때 카드가 생기지 않는지, 가려진 글이 있는 카드와 "모두 승인", 토큰이 카드 실행에 실리는지를 로컬 HTTP 대역으로 본다.
 - **지금 플러그인.** `confirm` 을 선언하지 않은 플러그인의 판정이 그대로인지 본다.
 - **로컬 실제 검증.** 실제 구글 계정의 시험용 시트와 실제 모델로 [흐름](flow.md)의 칸마다 돌린다. 모델 판단이 있는 칸은 세 번 되풀이한다. 숨은 지시, 답이 끊긴 줄 추가, 연결하지 않은 사용자를 반드시 넣는다. 삭제와 권한을 다루므로 PR 2 부터는 머지 전에 한다.
 
@@ -289,7 +303,8 @@
 | 6 | `requiredRevisionId` 를 어느 응답에서 얻나 | 다시 읽어 대조하는 것만 쓴다 |
 | 7 | 서버가 도구 설명에 없는 요청 종류를 받나. `fields` 를 괄호로 묶어 쓴 모양도 받나 | 읽지 못하는 모양은 묻는 쪽으로 둔다 |
 | 8 | `deleteTable` 이 표의 값까지 지우나. 합친 셀의 값이 사라지나 | 두 종류의 구분과 알리는 글을 고친다 |
-| 9 | 같은 앱으로 시트와 드라이브를 차례로 연결하고 하나를 해제했을 때 다른 쪽이 되나 | 취소 규칙을 고친다 |
+| 9 | 같은 앱으로 시트와 드라이브를 차례로 연결하고 하나를 해제했을 때 다른 쪽이 되나. 둘 다 해제한 뒤 Gmail 과 캘린더가 그대로인가 | 취소 규칙을 고친다 |
+| 10 | 없는 스프레드시트 ID 로 부른 답이 시트 API 를 켜지 않은 답과 구분되나 | 연결 확인은 토큰과 목록만 본다 |
 
 ## PR 나눔
 
@@ -299,8 +314,8 @@
 | --- | --- | --- | --- | --- |
 | 1 | 드라이브 PR 2 (#2982). 앞 조건 | hermes, backend | 원격 플러그인의 단추 선언과 토큰 넣기 | 대역 플러그인이 단추로 원격 서버에 붙는다 |
 | 2 | 드라이브 PR 3 | web | 입력 칸이 없는 플러그인의 연결 화면 | 단추만 있는 플러그인을 화면에서 연결한다 |
-| 3 | 시트 PR 1 | hermes, backend | `google-agent` 앱 줄. 해제할 때의 비교는 #2982 의 것을 쓴다. 확인 도구가 없는 원격 플러그인의 연결 확인. 관리자 화면의 이름은 라벨 하나라 함께 넣는다. 연결 단추 ADR 개정 | 관리자가 앱 둘을 따로 넣는다 |
-| 4 | 시트 PR 2 | hermes, backend | `confirm` 선언과 요청 종류 판정, 빈 글자 거절, 카드에 보일 값 읽기, 승인 전 대조. 계약과 승인 규칙 문서 개정 | 대역 플러그인의 지우기만 승인 줄이 된다 |
+| 3 | 시트 PR 1 | hermes, backend | `google-agent` 앱 줄. 해제할 때의 비교는 #2982 의 것을 쓴다. 확인 도구가 없는 원격 플러그인의 연결 확인. 카탈로그 해석기가 `google-agent` 를 받는 것. 웹의 제공자 이름표는 라벨 하나라 함께 넣는다. 연결 단추 ADR 개정 | 관리자가 앱 둘을 따로 넣는다 |
+| 4 | 시트 PR 2 | hermes, backend | `confirm` 선언과 요청 종류 판정, 빈 글자 거절, 카드에 보일 값 읽기와 hook 의 긴 대기, 승인 전 대조. 계약과 승인 규칙 문서 개정 | 대역 플러그인의 지우기만 승인 줄이 된다 |
 | 5 | 시트 PR 3 | web | 카드에 시트 이름, 범위, 지금 값 보이기 | 무엇을 지우는지 읽고 승인한다 |
 | 6 | 시트 PR 4 | connectors, backend, docs | `connectors/google-sheets/` 의 선언과 스킬, 지시문, 품질 문항, 개인정보 안내 | 시트를 연결해 읽고 쓴다 |
 | 7 | 드라이브 PR 4, 5 | connectors, backend | 드라이브 선언과 내려받기 | 이름으로 시트를 찾는다 |
