@@ -139,7 +139,7 @@ node scripts/docs/adr-index.ts
 | [ADR-20261202 / repo-and-runtime-boundary](ADR-20261202-repo-and-runtime-boundary.md) | 저장소 하나에 백엔드와 웹을 두고 백엔드는 Java 로 만든다 | 저장소 하나를 `backend/` 와 `web/` 으로 나눠 쓴다. | Accepted |
 | [ADR-20261203 / check-run-spot](ADR-20261203-check-run-spot.md) | 살펴보기는 한 번 쓰고 지우는 자리에서 돌고, 결과만 기본 대화에 남긴다 | 살펴보기마다 새 점검 자리(`CHECK_RUN` 대화)를 만들어 실행 하나를 돌린다. | Accepted |
 | [ADR-20261203 / result-block](ADR-20261203-result-block.md) | 결제 내역처럼 정리된 결과는 답 안의 태그로 받고, 화면이 카드로 그린다 | 세고 더한 결과와 아침 브리핑은 결론 문장 뒤에 `<result>` 블록을 둔다. | Accepted |
-| [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스를 바꾸지 않는다. | Accepted |
+| [ADR-20261203 / unattended-tools](ADR-20261203-unattended-tools.md) | 사용자가 없을 때 도는 실행은 예약이 시킨 되돌릴 수 있는 쓰기 말고는 바깥 서비스를 보기만 하고, 하려던 일은 할 일로 남긴다 | 대화와 같은 도구를 주되 바깥 서비스는 사용자가 예약하며 직접 시킨 되돌릴 수 있는 쓰기로만 바꾼다. | Accepted |
 | [ADR-20261203 / work-log](ADR-20261203-work-log.md) | 쓰기와 비밀값 꺼내기는 작업 기록을 먼저 남기고, 남기지 못하면 실행하지 않는다 | 플러그인 쓰기, 화면 조작의 쓰기, 셸 명령, 비밀값 꺼내기는 실행 직전에 `work_log` 에 한 줄을 커밋한다. | Accepted |
 | [ADR-20261204 / agent-boundary](ADR-20261204-agent-boundary.md) | 무엇을 할지는 Hermes 가 정하고 Control Plane 은 할 수 있는 범위를 정한다 | 일을 나누고 맡길 에이전트를 고르는 판단은 Hermes 에서 도는 모델이 한다. | Accepted |
 | [ADR-20261204 / agent-delegate-tools](ADR-20261204-agent-delegate-tools.md) | 다른 에이전트는 Control Plane 의 MCP 도구로 부르고 한도는 서버가 센다 | 모델은 Control Plane 의 도구로 다른 에이전트에게 일을 맡긴다. | Accepted |
