@@ -162,7 +162,7 @@ test("로그인 카드는 보낸 즉시 한 줄로 접히고 서버가 바꾼 �
     );
     await page.clock.runFor(1_500);
     await expect(page.getByTestId("login-card")).toHaveCount(0);
-    expect(closes).toEqual([{ outcome: "DONE" }]);
+    expect(closes).toEqual([{ outcome: "DONE_AUTO" }]);
   });
 
   await test.step("접힌 줄 뒤 서버가 인증번호 단계를 보이면 카드를 다시 펼쳐 인증번호 칸을 보이고, 넣은 인증번호도 「인증번호를 확인했어요」 한 줄로 접는다", async () => {

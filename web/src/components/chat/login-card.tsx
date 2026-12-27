@@ -59,6 +59,8 @@ const CONTINUE_UNCONFIRMED: HandoffAction = {
   label: "이대로 이어서 할게요",
   outcome: "DONE_UNCONFIRMED",
 };
+/** 끝난 카드를 사람이 누르지 않아도 닫는 마침이다. 누른 마침과 값이 달라 서버가 앱에서 승인만 한 것을 가려낸다. */
+const DONE_AUTO: HandoffAction = { label: "다 했어요", outcome: "DONE_AUTO" };
 
 /**
  * 답 아래의 로그인 카드다. 카드의 칸에 넣은 값은 Control Plane 이 사이트 로그인 칸에 넣어 제출하고, 2단계 인증은 같은 카드의 다음 칸으로
@@ -104,7 +106,7 @@ export function LoginCard({
   const login = useLoginCard(
     conversationId,
     handoff.handoffId,
-    () => onDone(handoff, done),
+    (automatic) => onDone(handoff, automatic ? DONE_AUTO : done),
     () => onScreenChange(true),
     expanded,
     screenOpen,
