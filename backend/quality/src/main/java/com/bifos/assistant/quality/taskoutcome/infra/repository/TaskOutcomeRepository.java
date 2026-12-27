@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.taskoutcome.infra;
+package com.bifos.assistant.quality.taskoutcome.infra.repository;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.time.Instant;

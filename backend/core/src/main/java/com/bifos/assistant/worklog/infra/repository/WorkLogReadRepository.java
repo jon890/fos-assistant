@@ -1,4 +1,4 @@
-package com.bifos.assistant.worklog.infra;
+package com.bifos.assistant.worklog.infra.repository;
 
 import com.bifos.assistant.worklog.application.dto.WorkLogPage.AgentOption;
 import com.bifos.assistant.worklog.domain.entity.WorkLog;

@@ -3,7 +3,7 @@ package com.bifos.assistant.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.worklog.domain.entity.WorkLog;
-import com.bifos.assistant.worklog.infra.WorkLogRepository;
+import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
