@@ -373,7 +373,7 @@ profile 을 거두지 못하면 에이전트를 지우지 않고 그 오류를 �
 ### 결과 전달이 끝나지 않았을 때
 
 자동 turn 이 부모에 넘긴 결과들은 전달 묶음 하나로 남고, 넘긴 한 번 한 번이 전달 시도다. 묶음은 마지막 시도 하나만 남기고 다시 전달하면 새 시도가 덮는다.
-결정은 [ADR-075](../../../adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md), 표의 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `result_delivery` 에 있다.
+결정은 [ADR-075](../../../adr/ADR-075-자동-turn-이-넘기는-결과는-전달-묶음-한-행과-마지막-시도로-남기고-사용자는-저장된-결과만-다시-전달한다.md), 표의 칸은 [`ResultDelivery`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/delivery/domain/ResultDelivery.java) 에 있다.
 
 **"전했다는 표시" 와 "부모 결과 정리 완료" 는 다른 상태다.**
 `result_delivered_at`(승인 결과는 알림 줄도) 은 결과가 부모 대화에 도착했다는 뜻이다. 부모가 그 결과로 답을 남겼는지는 묶음의 상태가 갖고, 상태의 뜻은 위 "결과 다시 전달" 의 표가 갖는다.

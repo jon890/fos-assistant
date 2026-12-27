@@ -146,7 +146,7 @@ test("브라우저 이미지와 그 workflow 는 CI 의 무거운 job 을 돌리
       ".github/workflows/browser-image.yml",
       "browser/Dockerfile",
       "browser/entrypoint.ts",
-      "browser/tests/server/entrypoint.test.ts",
+      "browser/tests/entrypoint/entrypoint.test.ts",
     ]),
     [],
   );

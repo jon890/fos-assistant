@@ -1,5 +1,11 @@
 package com.bifos.assistant.connector.handoff.application;
 
+import org.springframework.context.ApplicationEventPublisher;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
+import com.bifos.assistant.connector.handoff.domain.ConnectedTexts;
+import com.bifos.assistant.connector.handoff.application.dto.ConnectionAwaitingReady;
+import com.bifos.assistant.connector.site.application.dto.ConnectorReadiness;
+import com.bifos.assistant.connector.site.application.ConnectedPlugins;
 import com.bifos.assistant.connector.action.domain.LoginCardDispatch;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.browser.application.BrowserLeftTabs;
@@ -100,6 +106,9 @@ public class HandoffButtons {
     private final HandoffLoginTurns loginTurns;
     private final SubtaskOfferWaits offerWaits;
     private final ConnectionReadyFollowUps readyFollowUps;
+    private final ConnectedPlugins plugins;
+    private final ContinuedRuns runs;
+    private final ApplicationEventPublisher events;
     /** 결제 묶음 전이. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
     private final CardBrowserKeys keys;
@@ -225,16 +234,6 @@ public class HandoffButtons {
             // 닫고 나면 확인한 성공인지 사용자의 말인지 구분할 수 없다. 앞 카드의 막힘은 확인한 성공으로만 푼다(LoginReopens)
             loginTurns.confirmedOnSite(action);
         }
-        Optional<ServiceConnectArgs> connectOnly = ServiceConnectArgs.of(action).filter(args -> !args.then());
-        if (outcome == HandoffCloseOutcome.DONE && connectOnly.isPresent() && connected(user, action, connectOnly.get())) {
-            // 연결만 부탁했고 서버가 로그인 마침이나 플러그인 연결을 확인했다. 탭이 없어도 연결은 끝났고 이어 갈 일이 없다. 확인하지 못했으면 아래처럼 이어 가 비서가 화면을 본다
-            if (handoffs.closeConnectOnly(action)) {
-                notice(conversationId, ServiceConnectArgs.connectedNoticeOf(siteNames.shown(action)));
-                return new HandoffCloseView(HandoffCloseResult.CONNECTED);
-            }
-            // 이미 닫혔거나 그사이 이어 할 일이 생겼다. 줄을 다시 읽어 판정한다. 닫혔으면 이미 닫혔다고, then 이 참이 됐으면 지금 닫기 규칙대로 답한다
-            return view(user, conversationId, handoffId, outcome);
-        }
         Optional<String> blocked = outcome == HandoffCloseOutcome.DONE ? blocked(action) : Optional.empty();
         Optional<String> screenNote = outcome == HandoffCloseOutcome.DONE ? loginTurns.resumeNote(action) : Optional.empty();
         boolean tabGone = blocked.filter(TAB_GONE::equals).isPresent();
@@ -253,6 +252,14 @@ public class HandoffButtons {
         }
         HandoffOutcome closed = outcome == HandoffCloseOutcome.STOP ? HandoffOutcome.STOPPED
             : blocked.isPresent() ? HandoffOutcome.UNAVAILABLE : unconfirmed ? HandoffOutcome.DONE_UNCONFIRMED : HandoffOutcome.DONE;
+        boolean usable = false;
+        if (closed == HandoffOutcome.DONE && connectsPlugin(action)) {
+            ConnectorReadiness ready = plugins.readinessOf(action.userId(), ServiceConnectArgs.connectorOf(action), action.agentId());
+            if (ready != ConnectorReadiness.USABLE && ready != ConnectorReadiness.GONE) {
+                return new HandoffCloseView(awaitReady(action, subtaskId, ready));
+            }
+            usable = ready == ConnectorReadiness.USABLE;
+        }
         if (subtaskId != null && closed != HandoffOutcome.UNAVAILABLE) {
             return new HandoffCloseView(closeOfSubtask(user, action, closed, subtaskId));
         }
@@ -265,7 +272,7 @@ public class HandoffButtons {
             String text = screenNote.map(note -> notDone != null ? notDone + " " + note + " 사용자에게 그 까닭도 알려 주세요."
                 : "[" + siteReference + "] 사용자가 확인 카드를 마쳤어요. " + note + " 지금 화면을 다시 읽고 할 수 있는 데부터 이어 가세요. 사용자에게 그 까닭도 알려 주세요.")
                 .orElseGet(() -> notDone != null ? notDone : handoffs.simpleAuthRefusal(action).map(refused -> named(siteReference, refused))
-                    .orElseGet(() -> need.doneFor(siteReference)));
+                    .orElseGet(() -> ConnectedTexts.resume(action, siteReference, () -> runs.requests(action.originExecutionId(), action.userId(), conversationId, action.createdAt(), null))));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
@@ -279,6 +286,10 @@ public class HandoffButtons {
                     handoffs.giveBack(action, closed);
                 }
             }, PRESS_AGAIN));
+            if (usable) {
+                // 연결을 확인했을 때만 연결은 끝났다고 알린다. 로그인을 확인하지 못했거나 연결이 끊겼으면 이어 가기의 기본 글을 그대로 쓴다
+                request = request.withFailedNotice(ConnectedTexts.notContinued(handoffs.titleOf(ServiceConnectArgs.connectorOf(action))));
+            }
             if (quiet || !need.signIn() && need != HandoffNeed.CONNECTION) {
                 // 카드를 띄운 답이 아직 돌면 그 turn 이 닫힐 때 카드를 닫고 이어 간다. 값을 받는 카드의 단추는 답이 끝난 뒤 다시 누르게 거절한다
                 return new HandoffCloseView(loginContinuation.resumeWhenIdle(request, () -> {
@@ -299,6 +310,32 @@ public class HandoffButtons {
             return new HandoffCloseView(HandoffCloseResult.UNAVAILABLE);
         }
         return new HandoffCloseView(stopped(user, action, siteNames.shown(action)));
+    }
+
+
+    /** 플러그인 연결을 부탁한 카드인가. 승인 줄에 적힌 연결 넘기기는 승인의 수명과 이어 가기를 따로 가지므로 뺀다. */
+    private static boolean connectsPlugin(ConnectorAction action) {
+        return action.status() == null && (action.handoff().need() == HandoffNeed.CONNECTION
+            || ServiceConnectArgs.of(action).filter(ServiceConnectArgs::forPlugin).isPresent());
+    }
+
+
+    /**
+     * 연결은 마쳤지만 비서가 그 플러그인을 아직 쓸 수 없는 카드를 기다림으로 닫는다. 비서를 실행하지 않고, 준비가 끝나면 {@code connector.ready} 가 이어 간다. 닫기를
+     * 커밋한 뒤 바로 알려, 닫는 사이에 준비가 끝났거나 이미 실패한 것을 바로 끝낸다.
+     */
+    private HandoffCloseResult awaitReady(ConnectorAction action, Long subtaskId, ConnectorReadiness ready) {
+        if (!handoffs.close(action, false, HandoffOutcome.AWAITING_READY)) {
+            return HandoffCloseResult.ALREADY_CLOSED;
+        }
+        if (subtaskId == null && ready != ConnectorReadiness.FAILED) {
+            notice(action.conversationId(), ConnectedTexts.WAITING);
+        }
+        events.publishEvent(new ConnectionAwaitingReady(action.publicId()));
+        if (ready == ConnectorReadiness.FAILED) {
+            return HandoffCloseResult.UNAVAILABLE;
+        }
+        return subtaskId == null ? HandoffCloseResult.CONNECTED : HandoffCloseResult.RESUMED;
     }
 
 
@@ -373,16 +410,6 @@ public class HandoffButtons {
             log.info("로그인 뒤 연결 확인이 통과하지 못했다 connector={} code={}", connectorId, ex.code());
             return Optional.of(LoginProof.UNCONFIRMED);
         }
-    }
-
-
-    /** 연결만 부탁한 카드의 연결이 끝났는가. 플러그인 카드는 그 연결이 쓸 수 있는 상태(READY)인지, 사이트 카드는 서버가 본 로그인 마침인지 본다. */
-    private boolean connected(CurrentUser user, ConnectorAction action, ServiceConnectArgs args) {
-        if (args.forPlugin()) {
-            return connections.findByUserIdAndConnectorId(user.id(), args.connector())
-                .filter(connection -> connection.status() == ConnectionStatus.READY).isPresent();
-        }
-        return logins.loggedIn(keys.of(action), action.publicId());
     }
 
 
