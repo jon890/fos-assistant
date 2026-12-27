@@ -99,63 +99,20 @@ export function handoffsInOrder<T extends Pick<Handoff, "createdAt">>(
  */
 export const USER_ASKED_NOTE = "말씀하신 대로 화면을 넘겼어요.";
 
-/**
- * 단계마다 카드 제목과 「다 했어요」 가 보내는 글의 가운데 문장이다. 보낼 때는 `handoffDoneText` 가 사이트 이름과 끝 말을 붙인다. 제목은 Control Plane 의 `HandoffNeed.title()` 과 같다.
- * 어휘는 `browser/docs/adr/ADR-20261111-connector-handoff.md` 의 「정한 것」 이 갖는다.
- */
-export const HANDOFF_TEXT: Record<
-  HandoffNeed,
-  { title: string; done: string }
-> = {
-  LOGIN: {
-    title: "로그인 화면이 떴어요",
-    done: "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  CAPTCHA: {
-    title: "그림 글자 확인이 떴어요",
-    done: "그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  DEVICE_CHECK: {
-    title: "본인 인증이 떴어요",
-    done: "본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  BOT_CHECK: {
-    title: "사람 확인이 떴어요",
-    done: "사람 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  UNEXPECTED_PAGE: {
-    title: "화면을 넘겼어요",
-    done: "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  HUMAN_BROWSER: {
-    title: "직접 쓰시는 동안 비서가 멈췄어요",
-    done: "먼저 뜬 카드의 일을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  CONNECTION: {
-    title: "서비스 연결이 필요해요",
-    done: "연결을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
-  },
-  // 서버는 간편인증이 끝났는지 판정하지 않는다. 비서가 지금 화면을 읽고 남은 단추를 누른다. Control Plane 의 `HandoffLoginContinuation` 과 같은 글이다
-  SIMPLE_AUTH: {
-    title: "간편인증이 필요해요",
-    done: "간편인증 화면이 바뀌었거나 사용자가 승인을 마쳤다고 했어요. 끝난 것은 아닐 수 있어요. 지금 화면을 다시 읽고, 아직 승인을 기다리는 화면이면 인증을 새로 요청하지 말고 browser_handoff 에 type identity 로 다시 부탁해 주세요. 인증 완료나 확인 단추가 있으면 직접 눌러 마친 뒤 멈춘 단계부터 이어서 해 주세요.",
-  },
-  PAYMENT: {
-    title: "결제 차례예요",
-    done: "결제를 마쳤어요. 주문을 확인해 주세요.",
-  },
-  PAYMENT_AUTH: {
-    title: "결제 인증 화면이 떴어요",
-    done: "결제 인증을 마쳤어요. 주문을 확인해 주세요.",
-  },
-  TAB_CHECK: {
-    title: "주문서 결과를 확인하지 못했어요",
-    done: "탭을 확인했어요.",
-  },
-  HUMAN_STEP: {
-    title: "마지막 단추 앞에서 멈췄어요",
-    done: "마지막 단추를 직접 눌렀어요. 그다음부터 이어서 해 주세요.",
-  },
+/** 단계마다 카드 제목이다. Control Plane 의 `HandoffNeed.title()` 과 같다. */
+export const HANDOFF_TITLE: Record<HandoffNeed, string> = {
+  LOGIN: "로그인 화면이 떴어요",
+  CAPTCHA: "그림 글자 확인이 떴어요",
+  DEVICE_CHECK: "본인 인증이 떴어요",
+  BOT_CHECK: "사람 확인이 떴어요",
+  UNEXPECTED_PAGE: "화면을 넘겼어요",
+  HUMAN_BROWSER: "직접 쓰시는 동안 비서가 멈췄어요",
+  CONNECTION: "서비스 연결이 필요해요",
+  SIMPLE_AUTH: "간편인증이 필요해요",
+  PAYMENT: "결제 차례예요",
+  PAYMENT_AUTH: "결제 인증 화면이 떴어요",
+  TAB_CHECK: "주문서 결과를 확인하지 못했어요",
+  HUMAN_STEP: "마지막 단추 앞에서 멈췄어요",
 };
 
 /**
@@ -182,9 +139,8 @@ export function isHandoffOutcome(value: unknown): value is HandoffOutcome {
   );
 }
 
-/** 닫기 API 의 답이다. `CONTINUE` 에서만 이어 가는 글을 보낸다. `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
+/** 닫기 API 의 답이다. 이어 가는 일은 서버가 시작한다(`RESUMED`). `CHECKING` 은 결제 넘기기를 닫고 서버가 결제 화면을 확인하는 중이다. */
 export type HandoffCloseResult =
-  | "CONTINUE"
   | "RESUMED"
   | "CONNECTED"
   | "STOPPED"
@@ -193,7 +149,6 @@ export type HandoffCloseResult =
   | "ALREADY_CLOSED";
 
 const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
-  "CONTINUE",
   "RESUMED",
   "CONNECTED",
   "STOPPED",
@@ -203,8 +158,7 @@ const CLOSE_RESULTS: readonly HandoffCloseResult[] = [
 ];
 
 /**
- * 카드의 단추 하나다. 누르면 서버가 그 카드를 닫는다. `DONE` 은 처음 닫은 때만 `handoffDoneText` 의 글을 다음 메시지로 보낸다. `STOP` 은 글을
- * 보내지 않는다. 서버가 그 사이트 이름을 앞에 둔 안내로 비서의 짧은 마무리 답을 열고, 열지 못하면 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가
+ * 카드의 단추 하나다. 누르면 서버가 그 카드를 닫는다. `DONE` 은 처음 닫은 때만 서버가 멈춘 일을 이어 간다. `STOP` 은 서버가 그 사이트 이름을 앞에 둔 안내로 비서의 짧은 마무리 답을 열고, 열지 못하면 알림 줄을 남긴다. 대화에 다른 일이 함께 있을 때 비서가
  * "이 일" 을 다른 일로 읽고 멈추던 것을 막는다.
  */
 export type HandoffAction = {
@@ -235,28 +189,32 @@ export function handoffActions(need: HandoffNeed): HandoffAction[] {
   ];
 }
 
-/** 이어 가는 글의 끝 말이다. 그 사이트의 일만 이어 가고 대화의 다른 일은 건드리지 않게 한다. */
+/** 서버가 이어 가며 대화에 남기는 글의 끝 말이다. Control Plane 의 `HandoffNeed.OTHERS_KEPT` 와 같다. */
 export const HANDOFF_OTHERS_KEPT = "다른 일은 그대로 두세요.";
 
 /**
- * 「다 했어요」 와 「결제했어요」 가 보내는 글이다. 단계의 글 앞에 사이트 이름을 붙이고 끝에 다른 일은 두라는 말을 붙인다. 대화에 멈춘 일이 여럿이어도
- * 비서가 "멈춘 단계" 를 그 사이트의 일로 읽게 한다. Control Plane 의 `HandoffLoginContinuation` 이 같은 모양으로 쓴다. 사이트 이름은 닫기 답의
- * `siteName` 이 있으면 그것이다. Control Plane 이 낸 로그인 카드는 플러그인 이름이 모두 같아 서버가 사이트 연결의 사이트나 남긴 탭의 주소로 정한다.
+ * 서버가 이어 가는 답을 시작하지 못해 카드를 남겼을 때의 알림 줄이다. 화면은 이 줄을 보고 감춘 카드를 다시 보인다. Control Plane 의
+ * `HandoffButtons.PRESS_AGAIN` 과 같아야 한다.
  */
-export function handoffDoneText(
-  handoff: Handoff,
-  siteName: string | null = null,
-): string {
-  return `[${siteName ?? handoff.connectorTitle}] ${HANDOFF_TEXT[handoff.need].done} ${HANDOFF_OTHERS_KEPT}`;
-}
+export const HANDOFF_PRESS_AGAIN =
+  "작업을 이어 가지 못했어요. 카드에서 다시 눌러 주세요.";
 
-/** 닫기 답의 사이트 이름을 읽는다. 없거나 글이 아니면 null 이다. */
-export function safeHandoffCloseSite(value: unknown): string | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const siteName = (value as Record<string, unknown>).siteName;
-  return typeof siteName === "string" && siteName.trim()
-    ? siteName.trim().slice(0, 100)
-    : null;
+/**
+ * 받은 메시지에서 실패 알림 줄의 가장 큰 번호(`keptLine`)와 모든 줄의 가장 큰 번호(`lastLine`)를 고른다. 보내는 중인 말풍선처럼 번호가 없는
+ * 줄은 뺀다.
+ */
+export function handoffLines(
+  turns: readonly { id: number | string; role: string; content: string }[],
+): { keptLine: number | null; lastLine: number } {
+  let keptLine: number | null = null;
+  let lastLine = 0;
+  for (const { id, role, content } of turns) {
+    if (typeof id !== "number") continue;
+    lastLine = Math.max(lastLine, id);
+    if (role === "SYSTEM" && content === HANDOFF_PRESS_AGAIN)
+      keptLine = Math.max(keptLine ?? 0, id);
+  }
+  return { keptLine, lastLine };
 }
 
 /** 닫기 API 의 응답을 읽는다. 모양이 틀리면 null 이다. */
@@ -266,14 +224,6 @@ export function safeHandoffClose(value: unknown): HandoffCloseResult | null {
   return CLOSE_RESULTS.includes(result as HandoffCloseResult)
     ? (result as HandoffCloseResult)
     : null;
-}
-
-/**
- * 닫기 답을 받고 이어 가는 글을 보낼지다. 이 요청이 닫았고 이어 갈 수 있을 때(`CONTINUE`)만 보낸다. 그만뒀으면(`STOPPED`) 서버가 비서의
- * 마무리 답이나 알림 줄을 남기고, 다른 창이 먼저 닫았거나 이어 갈 수 없으면 보내지 않는다.
- */
-export function handoffCloseSends(result: HandoffCloseResult): boolean {
-  return result === "CONTINUE";
 }
 
 /** 카드 본문 끝의 안내다. 단추 이름을 그대로 쓴다. */

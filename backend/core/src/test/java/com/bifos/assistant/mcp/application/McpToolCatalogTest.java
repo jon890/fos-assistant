@@ -154,6 +154,14 @@ class McpToolCatalogTest {
 
 
     @Test
+    @DisplayName("저장한 계좌의 세 도구는 요청자가 저장한 값만 돌려줘, 계좌만 말한 대화를 바깥 글을 읽은 대화로 세지 않는다")
+    void accountToolsAreInternal() {
+        assertThat(McpCaptureJudge.INTERNAL_TOOLS)
+            .contains(McpToolName.ACCOUNT_LIST.runName(), McpToolName.ACCOUNT_SAVE.runName(), McpToolName.ACCOUNT_CARD.runName());
+    }
+
+
+    @Test
     @DisplayName("도구 이름이 겹치지 않고 호출할 때마다 먼저 살펴보기의 현재 대기 상한을 읽는다")
     @SuppressWarnings("unchecked")
     void keepsUniqueNamesAndReadsCurrentWaitMaxAtEveryCall() {

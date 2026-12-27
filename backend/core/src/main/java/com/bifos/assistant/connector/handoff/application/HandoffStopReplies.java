@@ -222,8 +222,8 @@ class HandoffStopReplies implements HeldContinuations {
 
 
     /**
-     * 마무리 turn 의 입력이다. 사이트 이름을 앞에 두어 대화에 다른 일이 함께 있어도 비서가 그 사이트의 일만 가리키게 한다. 웹 {@code handoffDoneText} 의
-     * 「다 했어요」 글과 같은 모양이다.
+     * 마무리 turn 의 입력이다. 사이트 이름을 앞에 두어 대화에 다른 일이 함께 있어도 비서가 그 사이트의 일만 가리키게 한다. {@link HandoffNeed#doneFor}
+     * 의 「다 했어요」 글과 같은 모양이다.
      */
     static String replyText(String site, HandoffNeed need) {
         return stoppedText(site, need) + " " + REPLY_GUIDE;

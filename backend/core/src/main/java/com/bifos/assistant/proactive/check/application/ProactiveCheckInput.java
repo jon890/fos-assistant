@@ -161,7 +161,7 @@ class ProactiveCheckInput {
             .map(AgentExecution::instructionsHash)
             .orElse(null);
         AssembledContext context = deps.contextAssembler()
-            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId, null, true), owner, InstructionScope.PROACTIVE, false, set);
+            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId, null, true), owner, InstructionScope.PROACTIVE, false, false, set);
         // 보기만 하는 기준은 앞 살펴보기가 받았을 때만 넣는다. 단추로 연 살펴보기와 매일 깨우기가 번갈아 돌아도 기억이 바뀐 것으로 보이지 않는다
         context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), previous.trigger().viewOnly()));
         // 실행이 지시 끝에 넣는 비서 이름 구역도 같이 넣어야 이름을 지은 사용자의 지시가 늘 바뀐 것으로 보이지 않는다

@@ -52,6 +52,7 @@ import { LoginForm, type FormText } from "./login-form";
 import { LoginRefused } from "./login-refused";
 import { LoginSheet, sheetField } from "./login-sheet";
 import { useLoginCard } from "./use-login-card";
+import type { FinishEnd } from "./use-auto-finish";
 import type { LoginShared } from "./use-login-share";
 
 /** 서버가 로그인됐는지 확인하지 못했을 때 사람이 고르는 이어 가기다. 연결됐다고 보이거나 저장하지 않는다(design 「마침 단추의 화면 확인」). */
@@ -78,6 +79,7 @@ export function LoginCard({
   error,
   errorCode,
   onErrorClear,
+  onActed,
   shared,
   onScreenChange,
   onDone,
@@ -92,10 +94,12 @@ export function LoginCard({
   errorCode?: string;
   /** 마침이 거절된 뒤 서버가 다시 끝을 알리면 지난 거절 오류를 지우게 부른다 */
   onErrorClear?: () => void;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
+  onActed?: () => void;
   /** 위쪽이 넘기기 번호별로 들고 있는 카드 상태다. 카드가 지워졌다 새로 그려져도 이어받는다 */
   shared?: LoginShared;
   onScreenChange: (open: boolean) => void;
-  onDone: (handoff: Handoff, action: HandoffAction) => void;
+  onDone: (handoff: Handoff, action: HandoffAction) => Promise<FinishEnd>;
 }) {
   const card = useRef<HTMLElement>(null);
   const [screenKey, setScreenKey] = useState(0);
@@ -111,6 +115,7 @@ export function LoginCard({
     expanded,
     screenOpen,
     shared,
+    onActed,
   );
   const { state } = login;
   const sheet = useLoginSheet(handoff.handoffId, state, screenOpen);
@@ -181,12 +186,13 @@ export function LoginCard({
       <ChatCardFrame {...frame} label={`${name} 로그인`} className={BARE}>
         <LoginDone
           shownSite={shownSite}
-          title={doneTitle(siteName, Boolean(shown))}
+          title={doneTitle(siteName, login.finish.left)}
           sub={state ? doneNotice(state) : null}
-          error={shown}
+          left={login.finish.left}
+          error={login.finish.reason}
           doneLabel={done.label}
           stopLabel={stop.label}
-          onDone={() => onDone(handoff, done)}
+          onDone={login.finish.byHand}
           onStop={stopCard}
         />
       </ChatCardFrame>
@@ -537,6 +543,7 @@ function LoginDone({
   shownSite,
   title,
   sub,
+  left,
   error,
   doneLabel,
   stopLabel,
@@ -551,7 +558,9 @@ function LoginDone({
   };
   title: string;
   sub: string | null;
-  error: string | null | undefined;
+  /** 마침을 보냈는데 카드가 아직 열려 있다. 다시 누를 단추를 둔다 */
+  left: boolean;
+  error: string | null;
   doneLabel: string;
   stopLabel: string;
   onDone: () => void;
@@ -561,13 +570,13 @@ function LoginDone({
     <>
       <LoginLine
         {...shownSite}
-        tone={error ? "unfinished" : "done"}
+        tone={left ? "unfinished" : "done"}
         title={title}
-        sub={error ? null : sub}
+        sub={left ? null : sub}
       />
-      {error ? (
+      {left ? (
         <div className="space-y-2">
-          <Notice variant="error">{error}</Notice>
+          {error ? <Notice variant="error">{error}</Notice> : null}
           <Button type="button" className={BRAND_BUTTON} onClick={onDone}>
             {doneLabel}
           </Button>
