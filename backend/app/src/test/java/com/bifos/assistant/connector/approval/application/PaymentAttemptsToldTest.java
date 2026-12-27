@@ -1,13 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.testsupport.PaymentReports;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.testsupport.OwnCasesOnly;
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +13,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** 완료로 확인한 결제를 전하는 비서에게 제출 횟수와 앞 시도의 결과를 바르게 주는지 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
 @ExtendWith(OwnCasesOnly.class)
