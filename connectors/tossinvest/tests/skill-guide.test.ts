@@ -512,6 +512,8 @@ test("투자 가설 스킬은 보류를 처음 알리는 차례에는 수량을 
   );
   expect(section).toContain("처음부터 판정과 상관없이 사 달라고 분명히");
   expect(section).toContain("판정을 한 문장으로 알리고");
+  expect(section).toContain("카드를 띄운 답은 짧게 쓴다");
+  expect(section).toContain("맞는지 확인하고 승인해 달라는 말");
 });
 
 test("투자 가설 스킬은 보류한 뒤 조건을 말해 다시 부탁하면 보통 주문으로 진행하고, 빠진 조건은 묻게 한다", () => {
