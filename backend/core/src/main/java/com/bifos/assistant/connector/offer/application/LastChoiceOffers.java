@@ -74,8 +74,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
     private static final String READ_ONLY = "이번에는 조회만 했어요. 구매나 예매를 원하시면 다시 부탁해 주세요.";
     private static final String LOGIN_WAITING = "로그인을 기다리는 중이라 보고를 받지 않았다. 로그인한 뒤 이어서 조건을 읽는다.";
     /** 사람이 고를 것이 남지 않은 카드다. 카드를 표시했다고 답하면 비서가 없는 카드를 승인하라고 전한다. */
-    private static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
+    public static final String ALREADY_APPROVED = "이 구매에는 사람이 이미 승인한 카드가 있어 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않는다. "
         + "그 승인으로 이어 갈 수 있으면 이어 간다. 이어 갈 수 없으면 새 카드가 없고 이 구매를 이어 가려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    private static final String PREPARE_CHOSEN = "이 일에는 사람이 주문서 준비만 맡긴 카드가 있어 새 카드를 만들지 않았다. 구매를 승인받은 것이 아니라 결제하지 않는다. 새 카드가 떠 있다고 말하지 않는다. "
+        + "준비한 주문서까지 알리고, 구매하거나 다시 고르려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
+    private static final String ALREADY_SUBMITTED = "이 카드로 이미 결제를 보냈으므로 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않고 다시 결제하지 않는다. "
+        + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
@@ -171,20 +175,36 @@ public class LastChoiceOffers implements PurchaseCandidates {
                     return SubtaskOfferWaits.PRICE_DECLINED;
                 }
                 // 승인한 카드에서 사람이 더 누를 것은 오른 금액의 확인뿐이다
-                return previous.status() == OfferStatus.CHOSEN && ChoiceCards.stage(previous, choice, clock.instant()) != ChoiceStage.PRICE ? ALREADY_APPROVED : waiting(previous);
+                if (previous.status() == OfferStatus.OPEN || ChoiceCards.stage(previous, choice, clock.instant()) == ChoiceStage.PRICE) {
+                    return waiting(previous);
+                }
+                if (!PurchaseScope.BUY.name().equals(choice.intent())) {
+                    return PREPARE_CHOSEN;
+                }
+                if (previous.actionId() != null && !choice.reopening()) {
+                    return ALREADY_SUBMITTED;
+                }
+                // 새 카드를 받지 못할 일이면 앞 승인도 거두지 않는다
+                var kept = sheets.getObject().refusal(caller, differentOrder).or(() -> unselectable(candidates))
+                    .or(() -> sheets.getObject().withdrawHanded(caller));
+                if (kept.isPresent()) {
+                    return kept.get();
+                }
+                buying.clear();
+            } else {
+                // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
+                var check = cards.read(previous).orderCheck();
+                require(previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
             }
-            // 결제 전 내역 확인이 승인을 거둔 카드는 같은 실행도 새 카드를 열 수 있다. 이번 주문인지 애매했으면 비서가 사람에게 먼저 묻는다
-            var check = cards.read(previous).orderCheck();
-            require(answered != null || previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
         var refusal = sheets.getObject().refusal(caller, differentOrder).or(() -> sheets.getObject().doubtRefusal(caller));
         if (refusal.isPresent()) {
             return refusal.get();
         }
-        if (candidates.stream().anyMatch(candidate -> candidate.available() && !candidate.selectableOptions())) {
-            return "구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
-                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.";
+        var unselectable = unselectable(candidates);
+        if (unselectable.isPresent()) {
+            return unselectable.get();
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
@@ -203,6 +223,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         buying.addAll(buyingSites(listing));
         return waiting(row);
+    }
+
+
+    /** @return 고를 수 있는 값이 없는 후보를 고칠 방법이다. 모두 고를 수 있으면 비어 있다 */
+    private static Optional<String> unselectable(List<Candidate> candidates) {
+        return candidates.stream().allMatch(candidate -> !candidate.available() || candidate.selectableOptions()) ? Optional.empty()
+            : Optional.of("구매 가능 후보의 옵션 묶음에 고를 수 있는 값이 없다. 옵션의 추가 금액을 실제 상품 화면에서 확인해 extraKrw 에 넣는다. "
+                + "추가 금액이 없음을 확인했으면 0 을 넣고, 확인할 수 없거나 모든 값이 품절인 후보는 available=false 로 다시 보고한다.");
     }
 
 

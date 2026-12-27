@@ -208,6 +208,22 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @Test
+    @DisplayName("돌려받은 주문서 때문에 새 카드를 열 수 없는 구매는 내역이 애매해도 이번 주문인지 고르게 묻지 않고, 새 카드도 열지 않는다")
+    void keptApprovalAsksNoDoubt() {
+        acceptedAfterSheetReturned();
+        noneJudged();
+        refusal = submissions.checkOrders(caller, null);
+
+        assertThat(checked(true, List.of(seen("컵", 19400L)))).contains("새 카드를 열지 않는다").doesNotContain("orderCheckId");
+
+        assertThat(submissions.doubtfulOrders(caller)).isEmpty();
+        assertThat(submissions.maybeOrdered(caller)).isEmpty();
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 열지 않는다").doesNotContain("를 표시했다");
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("이번 주문인지 묻는 동안에는 시간 제한이 결제를 닫지 않고, 늦게 다른 주문이라고 골라도 새 카드를 승인한 뒤 한 번 결제한다")
     void lateAnswerStillPays() {
         doubtful(line("one", 18900L));
