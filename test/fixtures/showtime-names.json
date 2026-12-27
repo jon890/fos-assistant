@@ -23,7 +23,10 @@
     {"name": "회차 글뿐인 이름", "title": "14:30 2관", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "14:30 2관", "handoff": "극장 A, 화요일 14:30 2관"},
     {"name": "극장, 날짜, 시각, 상영관뿐인 이름", "title": "극장 A 화요일 14:30 2관", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "극장 A 화요일 14:30 2관", "handoff": "극장 A, 화요일 14:30 2관"},
     {"name": "차례를 바꾼 회차 글뿐인 이름", "title": "2관 14:30 극장 A 화요일", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "2관 14:30 극장 A 화요일", "handoff": "극장 A, 화요일 14:30 2관"},
-    {"name": "시각뿐인 이름", "title": "14:30", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "14:30", "handoff": "극장 A, 화요일 14:30 2관"}
+    {"name": "시각뿐인 이름", "title": "14:30", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30 2관", "shown": "14:30", "handoff": "극장 A, 화요일 14:30 2관"},
+    {"name": "시각 모양이지만 회차와 다른 이름", "title": "25시", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30", "shown": "25시", "handoff": "25시 · 극장 A, 화요일 14:30"},
+    {"name": "회차의 시각과 다른 시각 모양 이름", "title": "11:14", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30", "shown": "11:14", "handoff": "11:14 · 극장 A, 화요일 14:30"},
+    {"name": "회차의 시각과 같은 이름", "title": "14:30", "slotGroup": "극장 A, 화요일", "slotLabel": "14:30", "shown": "14:30", "handoff": "극장 A, 화요일 14:30"}
   ],
   "pairs": [
     {"name": "시각을 달리 적은 같은 영화", "slotLabel": "14:30", "titles": ["달빛 정거장 14:30", "달빛 정거장 (14:30)"], "distinct": false, "buttons": [null, null]},

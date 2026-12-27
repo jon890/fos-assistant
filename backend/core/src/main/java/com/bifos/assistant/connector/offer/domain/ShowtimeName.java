@@ -17,7 +17,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ShowtimeName {
     private static final Pattern TIME = Pattern.compile("\\d:\\d\\d|\\d시");
-    private static final Pattern ONLY_TIME = Pattern.compile("\\d{1,2}(:\\d\\d|시)");
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 시각이나 "2관" 처럼 숫자와 글자가 섞인 낱말이다. */
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");
@@ -75,10 +74,10 @@ final class ShowtimeName {
     }
 
 
-    /** 이름이 따로 없는가. 회차 글에 이미 들어 있거나 시각 하나뿐인 이름이다. 그 밖의 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 이름으로 본다. */
+    /** 회차 글에 이 이름이 이미 들어 있는가. 한 낱말은 극장, 날짜, 상영관과 우연히 같을 수 있어 들어 있다고 보지 않는다. */
     private static boolean within(String showtime, String name) {
         List<String> words = bareWords(name);
-        return words.size() == 1 ? ONLY_TIME.matcher(words.getFirst()).matches() : Collections.indexOfSubList(bareWords(showtime), words) >= 0;
+        return words.size() != 1 && Collections.indexOfSubList(bareWords(showtime), words) >= 0;
     }
 
 
