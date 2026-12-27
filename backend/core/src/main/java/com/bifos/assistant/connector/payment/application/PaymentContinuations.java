@@ -17,6 +17,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -294,11 +295,13 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
 
     @Override
     @Transactional(readOnly = true)
-    public boolean sentUnsettled(Long subtaskId) {
+    public SentPayment sentPayment(Long subtaskId) {
         // 내역에 주문이 없다고 확인하고 다시 준비하거나 다시 고르는 결제는 결과가 정해진 것이다. 읽은 주문이 이번 주문인지 사람에게 묻는 중이면 아직 정해지지 않았다
         return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
             .filter(flow -> flow.kind() != PaymentKind.ORDER_SHEET && !flow.phase().ended())
-            .anyMatch(flow -> !OrderChecks.SENT_BEFORE.contains(flow.phase()) || inDoubt(flow, subtaskId));
+            .filter(flow -> !OrderChecks.SENT_BEFORE.contains(flow.phase()) || inDoubt(flow, subtaskId))
+            .map(flow -> flow.phase() == PaymentPhase.DEFERRED ? SentPayment.DEFERRED : SentPayment.CHECKING)
+            .max(Comparator.naturalOrder()).orElse(SentPayment.NONE);
     }
 
 
