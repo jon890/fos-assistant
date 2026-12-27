@@ -7,7 +7,7 @@ import sys
 import unittest
 
 from test_connector_manifest import ConnectorGateCase
-from dashboard_profile_api_support import remote_connector, REMOTE
+from dashboard_profile_api_support import remote_connector, remote_oauth_connector, REMOTE, REMOTE_OAUTH
 
 TOKEN_URL_ENV = "DEMO_TOKEN_URL"
 GITHUB = {"provider": "github", "fields": ["token"], "token_env": TOKEN_URL_ENV}
@@ -60,6 +60,8 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
         self.assertEqual(oauth["scopes"], ["https://www.googleapis.com/auth/gmail.modify",
                                            "https://www.googleapis.com/auth/gmail.settings.basic"])
         self.assertEqual(oauth["fields"], ["client_id", "client_secret", "refresh_token"])
+        # 해제할 때 직접 입력한 연결의 앱을 이 칸으로 견준다.
+        self.assertEqual(self.plugin.connector_oauth_providers._catalog_oauth(oauth, loaded["fields"])["client_id_field"], "client_id")
 
     def test_wrong_declaration_drops_only_oauth(self):
         """틀린 선언은 플러그인을 남기고 `oauth` 칸만 빼며 경고 로그를 남긴다."""
@@ -93,18 +95,40 @@ class ConnectorOAuthManifestTest(ConnectorGateCase):
         self.declare(GITHUB, env=False)
         self.assertEqual(self.catalog(), [])
 
-    def test_remote_plugin_declaration_is_dropped(self):
-        """원격 MCP 플러그인의 `oauth` 는 범위 밖이라 칸만 빠진다."""
+    def list_remote(self, root):
+        self.operator_list({REMOTE: {"root": str(root), "url": "https://mcp.remote.test/mcp", "env": {}}})
+
+    def test_remote_plugin_declares_provider_and_scopes_only(self):
+        """원격 플러그인은 칸과 헤더 없이 제공자와 권한만으로 단추를 연다. `fields` 는 비고 `token_env` 는 없다."""
+        self.list_remote(remote_oauth_connector(self.base))
+        entry = self.catalog()[0]
+        self.assertEqual((entry["id"], entry["fields"], entry["remote"]["headers"]), (REMOTE, [], []))
+        self.assertEqual({key: entry["oauth"][key] for key in ("provider", "scopes", "fields", "token_env", "app_scope")}, {
+            **REMOTE_OAUTH, "fields": [], "token_env": None, "app_scope": "shared"})
+        self.assertNotIn("client_id_field", entry["oauth"])
+
+    def test_remote_plugin_with_local_keys_drops_only_oauth(self):
+        """원격 플러그인이 `fields` 나 `token_env` 를 적으면 단추만 빠진다."""
+        for extra in ({"fields": []}, {"token_env": TOKEN_URL_ENV}):
+            with self.subTest(extra):
+                self.list_remote(remote_oauth_connector(self.base / next(iter(extra)), {**REMOTE_OAUTH, **extra}))
+                body, logs = self.warnings()
+                self.assertEqual([entry["id"] for entry in body], [REMOTE])
+                self.assertNotIn("oauth", body[0])
+                self.assertIn("원격 MCP", logs)
+
+    def test_remote_plugin_with_authorization_header_drops_only_oauth(self):
+        """`Authorization` 을 칸 값으로 채우는 원격 플러그인은 토큰 자리가 겹쳐 단추만 빠진다."""
         root = remote_connector(self.base)
         path = root / "assistant.json"
         value = json.loads(path.read_text(encoding="utf-8"))
-        value["oauth"] = {**GITHUB, "fields": [value["fields"][0]["key"]]}
+        value["oauth"] = REMOTE_OAUTH
         path.write_text(json.dumps(value), encoding="utf-8")
-        self.operator_list({REMOTE: {"root": str(root), "url": "https://mcp.remote.test/mcp", "env": {}}})
+        self.list_remote(root)
         body, logs = self.warnings()
         self.assertEqual([entry["id"] for entry in body], [REMOTE])
         self.assertNotIn("oauth", body[0])
-        self.assertIn("원격 MCP", logs)
+        self.assertIn("Authorization", logs)
 
     def test_plugin_without_oauth_has_no_oauth_entry(self):
         """`oauth` 를 선언하지 않은 플러그인의 카탈로그 항목에는 `oauth` 칸이 없다."""

@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.turn.application;
 
 import com.bifos.assistant.context.domain.DirectedWriting;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
@@ -200,8 +202,11 @@ public class ChatTurnRunner {
         try {
             turns.markIntent(handle, intent);
             boolean evaluation = evaluation(intent);
+            // 거절될 요청이 요약 실행이나 질문을 남기지 않게 가장 먼저 하루 한도를 본다
+            StartKind kind = evaluation ? StartKind.EVALUATION : TurnIntent.startKind(intent);
+            SharedQuotaDecision quota = judgeQuota(user, routed, intent, kind);
             // 질문을 저장하기 전에 읽는다. 대화방의 요약 알림 줄은 질문 앞에 남고, 맡김의 최근 줄과 대화 에이전트가 받을 맡김은 이번 질문 앞까지다.
-            String lead = leadOf(roomLead(user, routed, intent, evaluation), mentionInputs.lead(conversation, intent), carriesRequest(intent));
+            String lead = leadOf(roomLead(user, routed, intent, evaluation, quota), mentionInputs.lead(conversation, intent), carriesRequest(intent));
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
@@ -250,12 +255,12 @@ public class ChatTurnRunner {
             // 먼저 살펴보기는 다른 에이전트에 맡기지 않으므로 맡길 곳도 넣지 않는다(ProactiveCheckInstructions). 아침 브리핑은 맡긴다
             if (!proactiveCheck) {
                 context = planPreview.appendTo(context, TurnIntent.scope(intent));
-                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent);
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, quota);
                 // 답을 기다리는 맡은 에이전트의 질문이 있으면 입력창 글이 그 답인지 비서가 판단하게 한다(delegated-ask 스펙 DECISION12)
                 // 답 중 글 판단이 켜진 사용자는 이 질문을 입력 앞의 맡긴 일 구역에서 받는다(mid-turn-message 설계 DECISION10)
                 context = openWorks.replacesWaitingAsks(user) ? context : waitingAsks.appendTo(context, user.id(), conversation.id());
             } else if (intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().delegates()) {
-                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, proactive.check().delegateCodes());
+                context = delegationTargets.appendTo(context, user, conversation, routed.agent(), intent, quota, proactive.check().delegateCodes());
             }
             boolean viewOnly = viewOnly(user, conversation, intent);
             context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), viewOnly,
@@ -281,7 +286,7 @@ public class ChatTurnRunner {
             try {
                 AssembledContext launchContext = context;
                 started = modelExecutionStart.start(
-                    user, routed.agent(), evaluation ? StartKind.EVALUATION : TurnIntent.startKind(intent),
+                    user, routed.agent(), kind, quota,
                     current -> timing.measure(PrepPart.TIER, () -> turnModels.resolve(user, conversation, current, TurnIntent.modelSource(intent))),
                     (current, resolved, scope) -> chatTurnLifecycle.begin(
                         user, routed.withAgent(current), input, agentInput.images(), launchContext,
@@ -478,6 +483,23 @@ public class ChatTurnRunner {
     }
 
 
+    /** 예약 작업과 살펴보기는 발화를 열기 전에 판정했으므로 다시 보지 않는다. 그 밖의 새 요청은 여기서 판정하고, 거절하면 이 요청이 만든 빈 대화를 지운다. */
+    private SharedQuotaDecision judgeQuota(CurrentUser user, Routed routed, TurnIntent intent, StartKind kind) {
+        SharedQuotaDecision judged = TurnIntent.quota(intent);
+        if (judged != null) {
+            return judged;
+        }
+        try {
+            return turnModels.judgeQuota(user, routed.conversation(), routed.agent(), kind, TurnIntent.modelSource(intent));
+        } catch (ApiException ex) {
+            if (routed.created() && SharedQuotaGate.stopped(ex)) {
+                chatTurnRouting.deleteCreatedConversation(routed.conversation().id());
+            }
+            throw ex;
+        }
+    }
+
+
     /** 연결이 만든 예약 작업이 Hermes 입력 끝에만 붙이는 글이다. 없으면 빈 글이다. */
     private static String inputSuffixOf(TurnIntent intent) {
         if (intent instanceof TurnIntent.Fresh fresh) {
@@ -493,14 +515,14 @@ public class ChatTurnRunner {
      * 그 밖의 turn 은 판정하지 않고 요약만 붙인다. 요약을 미리 만든 뒤에는 맡긴 결과를 전하는 turn 이 새 session 의 첫 turn 일 수 있다.
      * 대화방이 아닌 대화는 빈 글이다.
      */
-    private String roomLead(CurrentUser user, Routed routed, TurnIntent intent, boolean evaluation) {
+    private String roomLead(CurrentUser user, Routed routed, TurnIntent intent, boolean evaluation, SharedQuotaDecision quota) {
         Conversation conversation = routed.conversation();
         boolean briefing = intent instanceof TurnIntent.ProactiveCheck proactive && proactive.check().rollsRoom();
         // 이 대화는 잠금을 잡기 전에 읽었다. 그 사이 예약 작업이 날을 넘겼으면 옛 session 으로 다시 요약하거나 답하지 않게 새로 읽는다
         roomContext.refresh(conversation);
         if (intent instanceof TurnIntent.Fresh || intent instanceof TurnIntent.Scheduled || briefing) {
             roomContext.rollIfNewDay(
-                user, routed.agent(), conversation, evaluation, notice -> notices.publish(conversation.id(), notice));
+                user, routed.agent(), conversation, evaluation, quota, notice -> notices.publish(conversation.id(), notice));
         }
         return roomContext.carriedLead(conversation);
     }

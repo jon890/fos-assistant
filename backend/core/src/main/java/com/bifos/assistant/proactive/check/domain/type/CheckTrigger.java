@@ -82,6 +82,15 @@ public enum CheckTrigger {
     }
 
 
+    /**
+     * 하루 한도를 다 써 돌지 못했을 때 건너뛴 까닭을 살펴보기 줄로 남기는 계기인가. 예약 작업의 발화가 까닭을 남기는 브리핑과 지켜보기, 확인 결과에 남기는 사건 감지, 시도로도
+     * 세지 않는 처음 채우기와 처음 나누기는 줄을 남기지 않는다(docs/features/admin/usage-daily-quota/design.md 의 "한도 판정").
+     */
+    public boolean recordsQuotaSkip() {
+        return this == SCHEDULED || this == MEMORY_ORGANIZE || this == TASK_SUGGEST;
+    }
+
+
     /** 사람이 지켜보지 않는 실행인가. 사용자 대화 한 자리를 남겨 두는 백그라운드 자리를 쓴다. */
     public boolean unattended() {
         return this != MANUAL;

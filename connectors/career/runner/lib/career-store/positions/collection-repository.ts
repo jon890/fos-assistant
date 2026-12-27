@@ -199,21 +199,26 @@ export class CollectionRepository {
 
   /**
    * 이번 수집에서 보이지 않은 공고를 `not_seen` 으로 내린다.
-   * 수집이 성공하고 목록을 끝까지 읽은 소스만 대상이다. 이전 상세 조회 시각을 비워 상세 마감과 구분한다.
+   * 확인한 전체 목록의 식별자가 있으면 상세를 읽지 않은 공고도 보호한다.
+   * 이전 상세 조회 시각을 비워 상세 마감과 구분한다.
    */
   async markMissingPositionsNotSeen(
     okSources: string[],
-    seenPositionIds: string[],
+    seen: { positionIds: string[]; identityHashes?: string[] },
     tx: DbClient,
   ): Promise<void> {
     if (okSources.length === 0) return;
-    const seen =
-      seenPositionIds.length === 0
+    const savedPositions =
+      seen.positionIds.length === 0
         ? Sql.empty
-        : Sql.sql`AND position_id NOT IN (${Sql.join(seenPositionIds)})`;
+        : Sql.sql`AND position_id NOT IN (${Sql.join(seen.positionIds)})`;
+    const listedPositions = seen.identityHashes?.length
+      ? Sql.sql`AND identity_hash NOT IN (${Sql.join(seen.identityHashes)})`
+      : Sql.empty;
     await tx.executeRaw`
       UPDATE positions SET lifecycle = 'not_seen', detail_asked_at = NULL
-      WHERE lifecycle = 'active' AND source_key IN (${Sql.join(okSources)}) ${seen}
+      WHERE lifecycle = 'active' AND source_key IN (${Sql.join(okSources)})
+        ${savedPositions} ${listedPositions}
     `;
   }
 

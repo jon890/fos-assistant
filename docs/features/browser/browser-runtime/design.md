@@ -1,6 +1,6 @@
 # 브라우저 갈아끼우기 기술 설계
 
-[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 4번까지 코드에 있다. 남은 것은 5번의 `ProcessBrowserHost` 와 구조 규칙, [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
+[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 5번까지 코드에 있다. 남은 것은 [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
 
 **갈아끼우는 자리는 둘이다.** 브라우저를 갖고 있는 곳을 가르는 `BrowserHost` 와, 화면을 읽고 누르는 도구를 가르는 `BrowserDriver` 다. 브라우저는 본 것을 알리고 시킨 것만 한다. 무엇을 막고 가릴지는 둘의 바깥, Control Plane 의 규칙 한곳이 정한다. 앞의 계약은 코드에 있고, 뒤의 계약은 지울 판단을 먼저 지운 뒤에 들인다.
 
@@ -50,15 +50,15 @@
 
 ### 먼저 지울 것
 
-**첫 PR 은 펼치기 요소 규칙 약 150줄을 지운다.** 이 설계가 머지되면 바로 연다. 읽은 뒤 번호가 밀리면 이름이 같은 요소 가운데 같은 차례의 것을 **대신 누르게** 하는 규칙이다. 그래도 되는 요소인지를 삭제, 취소, 구매 같은 낱말 목록으로 브라우저가 판단한다. 새 계약의 [D1](#화면-계약-테스트)(비슷한 요소를 대신 누르지 않는다)과 반대다. 잠금과 결제 인증은 이 규칙을 쓰지 않는다. 지우면 `changed` 로 거절하고 화면을 다시 읽으므로 막는 쪽으로만 바뀐다.
+**첫 PR 은 펼치기 요소 규칙 약 150줄을 지웠다.** 읽은 뒤 번호가 밀리면 이름이 같은 요소 가운데 같은 차례의 것을 **대신 누르게** 하던 규칙이다. 그래도 되는 요소인지를 삭제, 취소, 구매 같은 낱말 목록으로 브라우저가 판단했다. 새 계약의 [D1](#화면-계약-테스트)(비슷한 요소를 대신 누르지 않는다)과 반대였다. 잠금과 결제 인증은 이 규칙을 쓰지 않았다. 이제 `changed` 로 거절하고 비서가 화면을 다시 읽는다.
 
-| 파일 | 지우는 것 | 줄(어림) |
+| 파일 | 지운 것 | 줄(어림) |
 | --- | --- | --- |
 | `page/page-press.ts` | `expanderOf`, `namesOf`, `IRREVERSIBLE`, `CONTROLS` | 65 |
 | `act/acts.ts`, `act/targets.ts` | `locateExpander` 와 부르는 갈래 | 69 |
 | `page-command.ts`, `page-list.ts`, `frames.ts`, `text-pages.ts` | `expander` 와 `expanded` 칸 | 16 |
 
-주변 글까지 같은 단추를 다시 찾는 `clickMatch` 와, 같은 노드임을 확인하는 `locateSame` 은 남는다. 이미지 테스트 `expander.test.ts` 는 이름이 같은 두 요소의 자리가 바뀌면 아무것도 누르지 않는 테스트로 바꾼다. 백엔드의 `ActTarget.expanded` 도 함께 지운다. 사이즈 목록을 펼치는 상품 화면에서 거절이 되풀이되지 않는지 실제 모델로 3번 확인한다.
+주변 글까지 같은 단추를 다시 찾는 `clickMatch` 와, 같은 노드임을 확인하는 `locateSame` 은 남았다. 이미지 테스트 `expander.test.ts` 는 이름이 같은 두 요소의 자리가 바뀌면 아무것도 누르지 않는지 본다. 구조까지 똑같은 두 묶음은 자리가 바뀌어도 요소 목록이 같아 아직 막지 못한다. 백엔드의 `ActTarget.expanded` 도 함께 지웠다. 사이즈 목록을 펼치는 상품 화면에서 거절이 되풀이되지 않는지 실제 모델로 3번 확인한다.
 
 나머지를 첫 PR 에 넣지 못하는 까닭이다.
 
@@ -591,7 +591,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 ## 계약 테스트
 
-`BrowserHostContractTest` 를 추상 클래스로 두고 구현마다 상속한다. `AgentRuntimeContractTest` 와 같은 방식이다. 구현마다 브라우저를 죽이거나 곳을 끊는 방법이 다르므로 하위 테스트가 그 준비를 내준다. 길을 없애는 방법, 곳에 물은 횟수, 열쇠 삭제를 한 번 실패시키는 방법도 준비에 든다. 열쇠를 파일로 넘기지 않는 구현은 17번에서 남긴 열쇠가 늘 없다고 답한다.
+`BrowserHostContractTest` 를 추상 클래스로 두고 구현마다 상속한다. `AgentRuntimeContractTest` 와 같은 방식이다. 구현마다 브라우저를 죽이거나 곳을 끊는 방법이 다르므로 하위 테스트가 그 준비를 내준다. 길을 없애는 방법, 곳에 물은 횟수, 열쇠 삭제를 한 번 실패시키는 방법도 준비에 든다. 열쇠를 파일로 넘기지 않는 구현은 17번에서 남긴 열쇠가 늘 없다고 답한다. 실제 서비스는 주소가 없는 빈 화면의 읽기를 `blocked_site` 로 거절하므로, 읽을 수 있는지는 화면을 연 뒤에 본다.
 
 | 번호 | 확인하는 것 |
 | --- | --- |
@@ -619,7 +619,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 **테스트 프로세스가 직접 띄우는 Chromium 으로 충분하다. 단 확인하는 범위는 계약의 수명과 번호까지다.**
 
-테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
+테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 테스트가 멈추거나 테스트 JVM 이 강제로 꺼져도 자식이 남지 않게 `OrphanGuard` 가 지킨다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
 
 | 둘째 구현이 드러내는 것 | 드러내지 못하는 것 |
 | --- | --- |
@@ -673,7 +673,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 | 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 은 `BrowserWindow`, `CdpFailure` 는 `ScreenFailure` 로 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
 | 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
-| 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
+| 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `일부 구현` 으로 바꾼다. `BrowserDriver` 와 판단을 걷어 내는 PR 이 남았다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |
 
 일부러 달라지는 것은 다섯이고 그 PR 본문에 적는다. 첫째는 3번, 나머지는 4번이다.
 
@@ -694,7 +694,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 | 차례 | 하는 일 | `browser/service` 에서 줄어드는 줄(어림) |
 | --- | --- | --- |
-| 지우기 1 | [먼저 지울 것](#먼저-지울-것). 펼치기 요소 규칙. 이 설계가 머지되면 바로 연다 | 150 |
+| 지우기 1 | [먼저 지울 것](#먼저-지울-것). 펼치기 요소 규칙. 끝났다 | 150 |
 | 지우기 2 | [#3192](https://github.com/jon890/fos-assistant/pull/3192) 가 머지되면 부르는 곳이 없어지는 `entry`, `login-release` | 420 |
 | 넘기기 | [결제를 보낸 뒤의 인증 화면](#결제를-보낸-뒤의-인증-화면) 을 결제 묶음과 잇는다. 백엔드만 고친다. 고정할 테스트: `forgetsPaymentAddressesWhenOrderIsAbsent`(내역에 주문이 없으면 새 주문서를 누를 수 있다), `reportsClosedPaymentScreenWithoutReopening`(닫힌 결제는 다시 열지 않고 사실을 돌려준다), `keepsPaymentAddressesUntilResultOrBrowserStops`(탭이 떠나거나 닫혀도 기억하고, 결과를 알거나 브라우저가 꺼지면 버린다) | 0 |
 | 지우기 3 | 넘기기 뒤. `authentication_required` 로 거절하는 갈래. 숫자 단추가 많은 좌석 화면이 풀린다 | 50 |
