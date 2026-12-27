@@ -1,8 +1,8 @@
 package com.bifos.assistant.mcp.tool.task.application.port;
 
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
-import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
 import com.bifos.assistant.shared.auth.CurrentUser;
 
 /**
