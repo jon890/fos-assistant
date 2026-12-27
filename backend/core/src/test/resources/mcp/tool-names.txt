@@ -25,6 +25,7 @@ file_space_put
 file_space_search
 file_space_read
 connector_list
+connection_resume
 memory_remember
 memory_search
 memory_set_kinds
@@ -43,6 +44,9 @@ conversation_read
 memory_forget
 user_profile_read
 user_profile_update
+account_list
+account_save
+account_card
 service_connect
 browser_turn_wait
 browser_login_needed

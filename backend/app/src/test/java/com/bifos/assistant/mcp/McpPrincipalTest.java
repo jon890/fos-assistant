@@ -106,7 +106,6 @@ class McpPrincipalTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, PRIVATE_A));
         memoryRepository.deleteAll();
         tokenRepository.deleteAll();
         users.deleteAll();

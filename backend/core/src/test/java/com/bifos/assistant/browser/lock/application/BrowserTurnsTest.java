@@ -45,6 +45,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
@@ -1622,9 +1623,10 @@ class BrowserTurnsTest {
     }
 
 
-    @Test
-    @DisplayName("새 답이 카드를 또 띄운 동안 앞 카드를 이어 가는 답이 이미 끝났으면, 뒤 카드의 일이 끝날 때 기다리던 다른 대화가 바로 받는다")
-    void endedContinuationDoesNotTakeSeatAgain() {
+    @ParameterizedTest(name = "앞 카드를 이어 간 답의 끝난 뒤 상태 {0}")
+    @EnumSource(value = HolderState.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @DisplayName("새 답이 카드를 또 띄운 동안 앞 카드를 이어 가는 답이 이미 끝났으면, 그 답이 어떤 카드나 질문을 남겼든 뒤 카드의 일이 끝날 때 기다리던 다른 대화가 바로 받는다")
+    void endedContinuationDoesNotTakeSeatAgain(HolderState ended) {
         deferredCardOf("turn:1", 3L);
         turns.request(USER, "turn:2", 3L, false);
         turns.request(USER, "turn:9", 4L, false);
@@ -1632,7 +1634,7 @@ class BrowserTurnsTest {
         human.set(Optional.of(card("turn:2", 3L)));
         states.put("turn:2", HolderState.HANDED);
         turns.refresh(USER);
-        states.put("turn:5", HolderState.GONE);
+        states.put("turn:5", ended);
         turns.refresh(USER);
 
         turns.handOver(USER, "turn:2", "turn:6");

@@ -44,7 +44,8 @@ final class BrowserTurnRefresh {
         if (line.holder != null) {
             states.remove(line.approvalOrigins.get(line.holder.key));
         }
-        line.dropReturns(key -> states.get(key) == HolderState.GONE);
+        // 카드나 질문을 남기고 끝난 답도 더는 돌지 않는다. 남긴 것의 종류로 나누지 않는다
+        line.dropReturns(key -> states.containsKey(key) && states.get(key) != HolderState.ACTIVE);
         line.waiting.removeIf(key -> BrowserTurnLine.leaves(states.get(key)));
         line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
         line.approvals.removeIf(key -> states.get(key) == HolderState.GONE);

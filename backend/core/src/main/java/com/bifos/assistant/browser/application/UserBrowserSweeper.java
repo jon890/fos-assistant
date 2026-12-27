@@ -18,14 +18,11 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -101,24 +98,6 @@ public class UserBrowserSweeper {
             log.info("user browser service keys forgotten count={}", cleared);
         } catch (RuntimeException ex) {
             log.warn("user browser service key reset failed error={}", name(ex));
-        }
-    }
-
-
-    /**
-     * 한 시간에 한 번 모든 브라우저의 프로필 폴더에서 보존 기간이 지난 서비스 동작 기록 파일을 지운다
-     * (docs/features/browser/browser-service/design.md 의 「동작 기록」). 꺼진 브라우저는 컨테이너가 없어 스스로 지우지 못하므로 여기서 지운다.
-     * 기능이 꺼져 있어도 돈다. 한 프로필의 실패는 종류만 남기고 다음으로 넘어간다.
-     */
-    @Scheduled(fixedDelay = 1, initialDelay = 1, timeUnit = TimeUnit.HOURS)
-    public void pruneServiceLogs() {
-        LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        for (UserBrowser browser : browsers.findAllByOrderByIdAsc()) {
-            try {
-                serviceLink.pruneLogs(browser.profileKey(), today);
-            } catch (RuntimeException ex) {
-                log.warn("user browser service log cleanup failed id={} error={}", browser.id(), name(ex));
-            }
         }
     }
 

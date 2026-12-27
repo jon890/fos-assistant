@@ -19,7 +19,7 @@
 - **로그인 값**: Control Plane 이 넣어도 되는 조건을 붙여 보내고, 서비스가 넣기 직전에 다시 확인한다. 어긋나면 넣지 않는다.
 - **도구 정의**: 원본은 이미지의 TypeScript 파일 하나다. 거기서 만든 파일을 커밋해 Control Plane 이 읽고, 검사가 둘이 같은지 본다.
 - **서비스 장애**: 서비스만 다시 띄우고 브라우저는 둔다. 거듭 죽으면 브라우저를 끈다.
-- **서비스 기록**: 사용자별 프로필 폴더에 사이트 이름까지만 7일 남긴다.
+- **동작 기록**: 서비스는 파일로 쌓지 않는다. Control Plane 이 부르는 한곳에서 Logback 으로 남기고 사이트 이름을 뺀다.
 
 요청과 응답의 모양은 `browser/service/server/protocol.ts` 가 갖는다.
 
@@ -45,7 +45,7 @@
 
 ---
 
-- **Date**: 2026-12-09
+- **Date**: 2026-12-09. 동작 기록은 2026-12-27 에 고쳤다. 전에는 서비스가 사용자별 프로필 폴더에 사이트 이름까지 7일 남겼다.
 - **status**: `accepted`
 - **정한 사람**: 사용자([스펙](../../../docs/features/browser/browser-service/spec.md) 의 결정 표)
 - **관련 코드**: `browser/service/`, `backend/core/src/main/java/com/bifos/assistant/browser/service/`

@@ -57,19 +57,4 @@ public enum FeedbackEventType {
      * 숨김({@code DISMISSED})과 미루기({@code POSTPONED})는 {@code card_key} 가 있으면 제어 사건이다.
      */
     RESTORED;
-
-
-    /**
-     * 「참고한 기억」 단추 사건과 정비 사건인가. 제안의 흐름이 아니라 답에 대한 반응이거나 정비 규칙의 기록이라 반응 읽기, replay 읽기
-     * 모델, 대화 삭제의 열쇠 확장에서 뺀다.
-     */
-    public boolean marksMemoryUse() {
-        return this == MARKED_IRRELEVANT || this == MARKED_WRONG || marksMaintenance();
-    }
-
-
-    /** 정비 사건(옛 후보와 확인, 바로 보관)인가. */
-    public boolean marksMaintenance() {
-        return this == MAINTENANCE_PROPOSED || this == MAINTENANCE_CONFIRMED || this == MAINTENANCE_DENIED || this == MAINTENANCE_APPLIED;
-    }
 }

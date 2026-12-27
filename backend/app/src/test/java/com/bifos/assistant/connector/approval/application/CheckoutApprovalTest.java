@@ -1,7 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.sql.Timestamp;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
@@ -17,9 +15,7 @@ import com.bifos.assistant.worklog.infra.repository.WorkLogRepository;
 import com.bifos.assistant.worklog.application.WorkLogWriter;
 import com.bifos.assistant.crypto.domain.OwnedTextCipher;
 import com.bifos.assistant.connector.action.application.ConnectorWorkLogs;
-import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
-import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -99,8 +95,6 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
     ConnectorActionResultSource results;
     @Autowired
     ConnectorBrowserKeptTabs keptTabs;
-    @Autowired
-    UserBrowserRepository browserRows;
     @Autowired
     PurchaseTabGrants grants;
     @Autowired
@@ -1036,17 +1030,6 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         ObjectNode body = human(need);
         body.putObject("resume").put("step", "product");
         return body;
-    }
-
-
-    /** 그 사용자의 브라우저가 지금 켜져 있다. 켠 시각을 돌려준다. */
-    private Instant browserRunning() {
-        Instant started = clock.instant().minusSeconds(60);
-        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
-        browser.beginStart(started);
-        browser.markRunning(new BrowserRef("container-" + user.id()), started);
-        browserRows.saveAndFlush(browser);
-        return started;
     }
 
 

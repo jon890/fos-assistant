@@ -11,10 +11,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
 import com.bifos.assistant.connector.payment.presentation.PaymentResumeController;
@@ -101,8 +97,6 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     PaymentStartupSweep sweep;
     @Autowired
     DeployIntake intake;
-    @Autowired
-    UserBrowserRepository browserRows;
     @Autowired
     DelegatedTaskCards taskCards;
 
@@ -243,11 +237,7 @@ class PaymentRemindersTest extends ProductOfferTestBase {
     @DisplayName("결제 인증 중 남긴 탭의 브라우저가 꺼지면 수명이 남아도 한 번도 열지 않은 인증 넘기기를 결제 할 일로 내린다")
     void browserOffDefersNeverOpenedAuthentication() throws Exception {
         ConnectorAction waiting = authenticationHanded();
-        Instant started = now.minusSeconds(60);
-        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
-        browser.beginStart(started);
-        browser.markRunning(new BrowserRef("container-" + user.id()), started);
-        browserRows.saveAndFlush(browser);
+        browserRunning(now.minusSeconds(60));
 
         assertThat(resumes.endStale(now.plus(Duration.ofMinutes(1)))).as("브라우저가 켜져 있고 수명이 남았으면 그대로 둔다").isZero();
         assertThat(flowOf(waiting).phase()).isEqualTo(PaymentPhase.HANDED);

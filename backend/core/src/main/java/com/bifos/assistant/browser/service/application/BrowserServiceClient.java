@@ -10,9 +10,11 @@ import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.application.dto.ServiceRoute;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceRoutes;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
+import com.bifos.assistant.browser.service.application.support.BrowserActionLog;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
+import com.bifos.assistant.shared.concurrent.CallerLogContext;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.browser.service.domain.LoginCipher;
 import java.net.URI;
@@ -23,6 +25,8 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,7 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 public class BrowserServiceClient implements BrowserRemoteScreen {
 
-    /** 켜기와 살아 있음 확인은 Control Plane 이 스스로 부른다. 부른 쪽은 서명에 들어가고 서비스가 동작 기록에 적는다. */
+    /** 켜기와 살아 있음 확인은 Control Plane 이 스스로 부른다. 부른 쪽은 서명에 들어가고 동작 로그에 남는다. */
     static final String CALLER = "system";
     /** 서비스가 다시 뜨기를 기다리며 {@code ready} 를 다시 보는 간격이다. */
     static final Duration POLL_INTERVAL = Duration.ofMillis(500);
@@ -89,6 +93,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
         ServiceOperation operation, BrowserRef browser, Duration deadline, boolean awaitRestart, String caller, byte[] body) {
         Optional<ServiceRoute> found = routes.route(browser);
         if (found.isEmpty()) {
+            BrowserActionLog.replied(operation, caller, System.nanoTime(), ServiceReply.UNREACHABLE);
             return ServiceReply.UNREACHABLE;
         }
         ServiceRoute route = found.get();
@@ -132,35 +137,92 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     Connection connect(ServiceOperation operation, String caller, BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
         Optional<ServiceRoute> route = routes.route(target.browser());
         if (route.isEmpty()) {
+            BrowserActionLog.refused(operation, caller, System.nanoTime(), "NoRoute");
             return new Unreachable("NoRoute");
         }
         Duration deadline = Duration.ofSeconds(5);
         ServiceRequest request = signed(operation, route.get().stream(), route.get().key(), deadline, deadline, caller, NO_BODY);
-        return transport.connect(request, route.get().key(), receive, lost);
+        long started = System.nanoTime();
+        // 닫기와 끊김, 서비스가 알린 닫힘이 겹쳐도 먼저 온 하나만 남긴다. 다른 스레드에서 끝나도 연 실행의 번호가 붙는다
+        AtomicReference<Optional<String>> ended = new AtomicReference<>();
+        // 로그인 감지는 수락돼야, 원격 화면은 탭에 붙어야 쓸 수 있다. 그 전에 닫히면 시간 안에 연결하지 못한 것이다
+        String readyEvent = operation == ServiceOperation.LOGIN_WATCH ? "accepted" : "attached";
+        AtomicBoolean ready = new AtomicBoolean();
+        Runnable record = CallerLogContext.wrap(() -> ended.get().ifPresentOrElse(
+            reason -> BrowserActionLog.closed(operation, caller, started, ready.get(), reason),
+            () -> BrowserActionLog.lost(operation, caller, started)));
+        Consumer<Optional<String>> end = reason -> {
+            if (ended.compareAndSet(null, reason)) {
+                record.run();
+            }
+        };
+        Connection connection = transport.connect(request, route.get().key(), event -> {
+            String type = event.path("type").asString("");
+            if (readyEvent.equals(type)) {
+                ready.set(true);
+            }
+            if ("closed".equals(type)) {
+                end.accept(Optional.of(event.path("reason").asString("")));
+            }
+            receive.accept(event);
+        }, () -> {
+            end.accept(Optional.empty());
+            lost.run();
+        });
+        if (!(connection instanceof Connected(Channel channel))) {
+            BrowserActionLog.refused(operation, caller, started, connection instanceof Unreachable(String kind) ? kind : "Unsupported");
+            return connection;
+        }
+        BrowserActionLog.opened(operation, caller, started);
+        return new Connected(new Channel() {
+            @Override
+            public void send(Map<String, ?> message) {
+                channel.send(message);
+            }
+
+
+            @Override
+            public void close(String reason) {
+                end.accept(Optional.of(reason == null ? "stopped" : reason));
+                channel.close(reason);
+            }
+        });
     }
 
 
     private ServiceReply once(
         ServiceOperation operation, ServiceRoute route, Duration deadline, Duration timeout, String caller, byte[] body) {
+        long started = System.nanoTime();
         byte[] key = route.key();
         ServiceRequest request = signed(operation, route.http(), key, deadline, timeout, caller, body);
         String nonce = request.headers().get(ServiceSignature.NONCE);
-        Optional<ServiceResponse> sent = transport.send(request);
+        Optional<ServiceResponse> sent = transport.send(request).filter(response -> verified(operation, key, nonce, response));
         if (sent.isEmpty()) {
+            BrowserActionLog.replied(operation, caller, started, ServiceReply.UNREACHABLE);
             return ServiceReply.UNREACHABLE;
         }
         ServiceResponse response = sent.get();
-        String expected = ServiceSignature.response(ServiceKeys.authKey(key), nonce, response.status(), response.body());
-        if (!ServiceSignature.matches(expected, response.signature())) {
-            log.debug("browser service reply unsigned op={} status={}", operation.operationName(), response.status());
-            return ServiceReply.UNREACHABLE;
-        }
-        if (operation.sealedBody() && response.status() != 200) {
-            // 마감을 넘긴 답(504)은 이미 눌렀을 수 있어 누르기 전의 거절과 나눈다. 그 밖의 원인은 알리지 않는다
+        boolean sealedFailure = operation.sealedBody() && response.status() != 200;
+        ServiceReply reply = read(response.body(), operation.sealedBody() && !sealedFailure
+            ? new LoginCipher(key, request.method(), request.uri().getPath(), caller,
+                request.headers().get(ServiceSignature.TIME), request.headers().get(ServiceSignature.DEADLINE), nonce)
+            : null);
+        BrowserActionLog.replied(operation, caller, started, reply);
+        if (sealedFailure) {
+            // 마감을 넘긴 답(504)은 이미 눌렀을 수 있어 누르기 전의 거절과 나눈다. 그 밖의 원인은 부른 쪽에 알리지 않고 로그에만 남긴다
             return new ServiceReply.Failed(response.status() == 504 ? "timeout" : "login_failed", JSON.createObjectNode());
         }
-        return read(response.body(), operation.sealedBody() ? new LoginCipher(key, request.method(), request.uri().getPath(), caller,
-            request.headers().get(ServiceSignature.TIME), request.headers().get(ServiceSignature.DEADLINE), nonce) : null);
+        return reply;
+    }
+
+
+    private static boolean verified(ServiceOperation operation, byte[] key, String nonce, ServiceResponse response) {
+        String expected = ServiceSignature.response(ServiceKeys.authKey(key), nonce, response.status(), response.body());
+        if (ServiceSignature.matches(expected, response.signature())) {
+            return true;
+        }
+        log.debug("browser service reply unsigned op={} status={}", operation.operationName(), response.status());
+        return false;
     }
 
 

@@ -26,14 +26,10 @@ test("상태는 기본값, 고침, 기본값이 바뀜으로 보인다", () => {
   assert.equal(stateLabel("DEFAULT_CHANGED"), "기본값이 바뀜");
 });
 
-test("절 화면의 설명은 고친 글이 그룹에 적용되는지 모두에게 적용되는지 알린다", () => {
+test("절 화면의 설명은 넣는 실행과 고친 글이 모두에게 적용되는 것을 알린다", () => {
   assert.equal(
-    sectionDescription(["CONVERSATION"], false),
-    "대화 실행에 들어가요. 고치면 이 그룹에 적용돼요.",
-  );
-  assert.equal(
-    sectionDescription(["CONVERSATION"], true),
-    "대화 실행에 들어가요. 고치면 이 그룹만이 아니라 모두에게 적용돼요.",
+    sectionDescription(["CONVERSATION"]),
+    "대화 실행에 들어가요. 고치면 모두에게 적용돼요.",
   );
 });
 

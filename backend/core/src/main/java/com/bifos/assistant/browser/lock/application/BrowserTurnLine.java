@@ -330,7 +330,7 @@ final class BrowserTurnLine {
     }
 
 
-    /** 자리를 돌려받을 실행이 이미 끝났거나 자리를 직접 받았으면 돌려줄 것이 없다. 남겨 두면 끝난 실행이 자리를 다시 쥐어 다른 일이 기다린다. */
+    /** 자리를 돌려받을 실행이 더는 돌지 않거나 자리를 직접 받았으면 돌려줄 것이 없다. 남겨 두면 끝난 실행이 자리를 다시 쥐어 다른 일이 기다린다. */
     void dropReturns(Predicate<String> settled) {
         returns.values().removeIf(back -> back.started() && settled.test(back.key()));
     }

@@ -32,6 +32,9 @@ public interface AgentExecutionRepository extends JpaRepository<AgentExecution, 
     List<AgentExecution> findByConversationIdAndQuestionMessageId(Long conversationId, Long questionMessageId);
 
 
+    List<AgentExecution> findByConversationIdAndQuestionMessageIdIn(Long conversationId, Collection<Long> questionMessageIds);
+
+
     @Modifying
     @Query("update AgentExecution e set e.externalReadAt = :now where e.id = :id and e.lastChoice = true and e.externalReadAt is null")
     int markExternalRead(@Param("id") Long id, @Param("now") Instant now);

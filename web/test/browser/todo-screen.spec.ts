@@ -185,7 +185,8 @@ test("할 일이 생기고 끝나거나 그만두면 점과 묶음이 바뀌고 
     await expect(today.getByRole("heading")).toHaveText("오늘");
     await expect(today.getByTestId("finished-row")).toHaveCount(1);
     await expect(today.getByTestId("finished-row")).toContainText("우유 사기");
-    await expect(today.getByTestId("finished-state")).toHaveText("끝남");
+    // 끝난 것은 완료 열이 말하므로 상태를 적지 않는다.
+    await expect(today.getByTestId("finished-state")).toHaveCount(0);
 
     // 다른 기기에서 더한 할 일은 화면을 다시 열 때 읽는다. 점은 다른 곳으로 옮겨도 남고, 「할 일」 을 누르면 이 화면이 열린다.
     const id = await addFollowUp(page, "약 챙기기");
