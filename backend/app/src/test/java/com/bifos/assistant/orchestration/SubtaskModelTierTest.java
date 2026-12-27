@@ -361,12 +361,14 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     }
 
 
-    /** 멈춘 사이 맡긴 실행의 줄을 반대 계정으로 바꾼다. 부모를 따르면 다른 계정으로 돈다. */
+    /** 멈춘 사이 대화의 선택과 맡긴 실행의 줄을 반대 계정으로 바꾼다. 둘 가운데 하나를 따르면 다른 계정으로 돈다. */
     private void assertResumeKeeps(boolean personal, String tier, String model) {
         String mark = held("[계정 유지]");
         Long work = accepted(create(List.of(picked(mark, tier)), null));
         String session = pauseForLogin(work, mark);
-        if (!personal) {
+        if (personal) {
+            ConversationTierChoice.choose(conversations, transactions, origin.conversationId(), dad.id(), ModelTier.HIGH);
+        } else {
             choosePersonalCategory();
         }
         jdbc.update("UPDATE agent_execution SET provider = ?, quota_scope = ? WHERE id = ?",
