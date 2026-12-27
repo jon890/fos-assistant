@@ -232,7 +232,7 @@ Hermes 는 원격 MCP 서버의 연결을 재시도 5번 안에 되살리지 못
 
 **연결이 살아 있는지는 Control Plane 이 받은 `/mcp` 요청으로 판단한다(`mcp.application.McpConnectionLiveness`).** 토큰 인증 필터(`AgentTokenAuthenticationFilter`)가 인증한 `/mcp` 요청마다 토큰의 profile 과 시각을 메모리에 적는다. profile plugin 의 hook 이 부르는 다른 경로는 MCP 연결과 상관없어 적지 않는다.
 
-- Hermes 는 원격 MCP 연결에 기본 180초마다 keepalive 를 보낸다. 이 서버는 `ping` 을 모르는 메서드로 답하므로 Hermes 는 그 연결의 keepalive 를 `tools/list` 로 바꾼다. 다시 연결할 때도 `initialize` 와 `tools/list` 를 부른다.
+- Hermes 는 원격 MCP 연결에 기본 180초마다 keepalive 를 보낸다. 이 서버가 `ping` 에 답하므로 keepalive 는 `ping` 이다. 다시 연결할 때도 `initialize` 와 `tools/list` 를 부른다.
 - 그래서 마지막 요청이 10분 안이면 살아 있다고 본다. 도구 호출이 도는 동안 keepalive 를 한 번 건너뛸 수 있어 간격이 360초까지 벌어지는 것을 받는다.
 - 기록은 프로세스 메모리에만 있다. 이 서버는 MCP session 을 저장하지 않고 모르는 값도 받아, Control Plane 이 다시 떠도 Hermes 는 그것을 모르고 다음 keepalive 를 보낼 뿐이다. 그래서 뜬 뒤 4분(keepalive 180초에 여유)은 기록이 없어도 끊겼는지 알 수 없다.
 
