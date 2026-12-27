@@ -1,17 +1,15 @@
 package com.bifos.assistant.connector.assistantlogin.application.service;
 
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.domain.LoginSites;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,50 +28,27 @@ public class AssistantLogins {
 
     private final LoginWorks works;
     private final SavedLogins saved;
-    private final BrowserTabControl tabs;
-    private final AgentExecutionRepository executions;
-    /** 일과 사이트마다 알린 때의 남은 시도 횟수다. */
-    private final Map<String, Integer> told = Collections.synchronizedMap(new LinkedHashMap<>() {
+    /** 이미 알린 일과 사이트다. */
+    private final Set<String> told = Collections.synchronizedSet(Collections.newSetFromMap(new LinkedHashMap<>() {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
             return size() > MAX_TOLD;
         }
-    });
+    }));
 
 
     /** 이 일이 그 사이트의 저장한 로그인을 아직 써 보지 않았고, 쓸 수 있다고 알린 적도 없는가. 참이면 알린 것으로 적는다. 던지지 않는다. */
     public boolean untried(AgentExecution origin, String site) {
-        return offer(origin, site, false);
-    }
-
-
-    /**
-     * 플러그인이 그 탭의 로그인 화면에서 멈춘 일을 비서가 저장한 로그인으로 이어 갈 수 있는가. 비서가 지금 보는 화면이 그 탭일 때만이다. 앞서 알린 뒤 값을 넣어 보지
-     * 않고 다시 멈췄으면 거짓이라 카드가 뜬다. 던지지 않는다.
-     */
-    public boolean stopped(BrowserKey browserKey, Long originExecutionId, String tab) {
-        try {
-            return tabs.current(browserKey).filter(page -> page.id().equals(tab)).flatMap(page -> LoginSites.urlSite(page.url()))
-                .filter(site -> executions.findById(originExecutionId).filter(origin -> offer(origin, site, true)).isPresent()).isPresent();
-        } catch (RuntimeException ex) {
-            log.warn("assistant login check failed executionId={} kind={}", originExecutionId, ex.getClass().getSimpleName());
-            return false;
-        }
-    }
-
-
-    private boolean offer(AgentExecution origin, String site, boolean tried) {
         try {
             Optional<String> work = works.of(origin);
             if (work.isEmpty()) {
                 return false;
             }
             int left = saved.hint(origin.userId(), site, work.get()).map(AssistantLogins::tries).orElse(0);
-            if (left <= 0 || !tried && left < SavedLoginHistory.WORK_ATTEMPTS) {
+            if (left < SavedLoginHistory.WORK_ATTEMPTS) {
                 return false;
             }
-            Integer before = told.put(work.get() + ":" + LoginSites.key(site), left);
-            return before == null || tried && before != left;
+            return told.add(work.get() + ":" + LoginSites.key(site));
         } catch (RuntimeException ex) {
             log.warn("assistant login check failed executionId={} kind={}", origin.id(), ex.getClass().getSimpleName());
             return false;

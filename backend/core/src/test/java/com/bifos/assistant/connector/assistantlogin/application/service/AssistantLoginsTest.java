@@ -4,15 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserTabControl;
-import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.domain.CdpTarget;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
-import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,23 +21,18 @@ class AssistantLoginsTest {
     private static final String SITE = "example.com";
     private static final String WORK = "turn:5";
     private static final int ALL = SavedLoginHistory.WORK_ATTEMPTS;
-    private static final BrowserKey KEY = new BrowserKey(OWNER, WORK);
 
     private final LoginWorks works = mock(LoginWorks.class);
     private final SavedLogins saved = mock(SavedLogins.class);
-    private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final AgentExecution origin = mock(AgentExecution.class);
-    private final AssistantLogins logins = new AssistantLogins(works, saved, tabs, executions);
+    private final AssistantLogins logins = new AssistantLogins(works, saved);
 
 
     @BeforeEach
-    void openLoginPage() {
+    void work() {
         when(origin.id()).thenReturn(ORIGIN);
         when(origin.userId()).thenReturn(OWNER);
-        when(executions.findById(ORIGIN)).thenReturn(Optional.of(origin));
         when(works.of(origin)).thenReturn(Optional.of(WORK));
-        when(tabs.current(KEY)).thenReturn(Optional.of(new CdpTarget("TAB1", "로그인", "https://login.example.com/")));
     }
 
 
@@ -80,35 +71,11 @@ class AssistantLoginsTest {
 
 
     @Test
-    @DisplayName("플러그인이 로그인에서 멈추면 비서가 보는 화면이 그 탭일 때만 비서에게 넘긴다")
-    void handsStoppedTabOnlyWhenCurrent() {
-        saved(SavedLoginStatus.READY, ALL, null);
-
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB2")).as("다른 탭").isFalse();
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB1")).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("비서에게 넘긴 뒤 값을 넣고 다시 멈추면 남은 횟수 안에서 또 넘기고, 넣지 않고 멈추거나 횟수를 다 쓰면 카드가 뜨게 한다")
-    void handsAgainOnlyAfterTrying() {
-        saved(SavedLoginStatus.READY, ALL, null);
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB1")).isTrue();
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB1")).as("넣어 보지 않고 다시 멈춤").isFalse();
-
-        saved(SavedLoginStatus.READY, ALL - 1, null);
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB1")).as("한 번 넣어 봄").isTrue();
-        saved(SavedLoginStatus.READY, 0, null);
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB1")).as("횟수를 다 씀").isFalse();
-    }
-
-
-    @Test
-    @DisplayName("브라우저를 읽지 못하면 던지지 않고 카드가 뜨게 한다")
+    @DisplayName("저장한 로그인을 읽지 못하면 던지지 않고 카드가 뜨게 한다")
     void failureLeadsToCard() {
-        when(tabs.current(KEY)).thenThrow(new IllegalStateException("browser down"));
+        when(saved.hint(OWNER, SITE, WORK)).thenThrow(new IllegalStateException("db down"));
 
-        assertThat(logins.stopped(KEY, ORIGIN, "TAB1")).isFalse();
+        assertThat(logins.untried(origin, SITE)).isFalse();
     }
 
 
