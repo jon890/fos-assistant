@@ -18,8 +18,6 @@ public interface ServiceConnectRequests {
     String NOT_LOGIN_PAGE = "not_login_page";
     /** 연 화면이 로그인 화면인지 판단하지 못했다(시간 초과, 오류, 판단 상한). 탭은 남고, 화면에 뜬 코드가 있으면 {@code code} 가 있다. */
     String SCREEN_UNJUDGED = "screen_unjudged";
-    /** 저장한 로그인으로 다시 로그인했다. 줄은 적지 않았다. */
-    String RELOGGED = "relogged";
     /** 같은 실행이 같은 사이트로 띄운 카드가 이미 닫혔다. */
     String CLOSED = "closed";
     /** 카드를 보일 대화가 없는 실행이다. */

@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -263,14 +264,12 @@ public class SavedValueFills {
      * @return 이 일이 그 사이트에 값을 넣었는가. 거짓이면 아무것도 적지 않았으므로 부르는 쪽이 비서에게 알린다
      */
     public boolean signedIn(Long userId, String work, String site) {
-        Optional<Waiting> done = settled(userId, work, site);
-        done.ifPresent(each -> {
+        return settle(userId, work, site, each -> {
             if (each.password()) {
                 saved.signedIn(userId, each.site(), work, each.savedAt(), each.person());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.DONE);
         });
-        return done.isPresent();
     }
 
 
@@ -281,14 +280,12 @@ public class SavedValueFills {
      * @return 이 일이 그 사이트에 값을 넣었는가. 거짓이면 아무것도 적지 않았으므로 부르는 쪽이 비서에게 알린다
      */
     public boolean rejected(Long userId, String work, String site) {
-        Optional<Waiting> done = settled(userId, work, site);
-        done.ifPresent(each -> {
+        return settle(userId, work, site, each -> {
             if (each.password()) {
                 saved.rejected(userId, each.site(), each.savedAt());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.FAILED);
         });
-        return done.isPresent();
     }
 
 
@@ -326,10 +323,26 @@ public class SavedValueFills {
     }
 
 
-    /** 그 일이 그 사이트에 넣고 결과를 기다리던 것을 꺼낸다. */
-    private Optional<Waiting> settled(Long userId, String work, String site) {
+    /** 그 일이 그 사이트에 넣고 결과를 기다리던 것을 꺼내 결과를 적는다. 적지 못하면 다시 알릴 수 있게 되돌려 둔다. */
+    private boolean settle(Long userId, String work, String site, Consumer<Waiting> write) {
+        Waiting done;
         synchronized (waiting) {
-            return Optional.ofNullable(waiting.remove(key(userId, work, site)));
+            done = waiting.remove(key(userId, work, site));
+        }
+        if (done == null) {
+            return false;
+        }
+        boolean written = false;
+        try {
+            write.accept(done);
+            written = true;
+            return true;
+        } finally {
+            if (!written) {
+                synchronized (waiting) {
+                    waiting.putIfAbsent(key(userId, work, site), done);
+                }
+            }
         }
     }
 

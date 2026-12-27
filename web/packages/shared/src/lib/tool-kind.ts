@@ -129,6 +129,7 @@ const KINDS: Record<
       "browser_tabs",
       "browser_page_read",
       "browser_page_screenshot",
+      "browser_secret_fill",
       "browser_tab_close",
       "browser_page_open",
       "browser_tab_open",

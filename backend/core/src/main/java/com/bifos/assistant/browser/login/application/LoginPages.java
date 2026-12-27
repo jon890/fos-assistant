@@ -231,8 +231,10 @@ public class LoginPages {
                     boolean siteBlocked = read.login() && read.blocked();
                     // 로그인했다는 답이면 오류 페이지로 읽지 않는다. 사이트가 로그인을 막은 화면도 오류 문구와 상관없이 카드로 넘긴다
                     boolean pageError = loginRequested && read.login() && !siteBlocked && !read.flow().done() && read.flow().pageError();
-                    ScreenVerdict verdict = pageError ? ScreenVerdict.PAGE_ERROR : read.login() ? ScreenVerdict.LOGIN
-                        : loginRequested && read.unopened() ? ScreenVerdict.NOT_OPENED : ScreenVerdict.NOT_LOGIN;
+                    // 입구만 있는 화면에 카드를 띄우면 사람이 넣을 칸이 없다. 비서가 눌러 들어간다
+                    boolean notOpened = loginRequested && (read.unopened() || read.entrance());
+                    ScreenVerdict verdict = pageError ? ScreenVerdict.PAGE_ERROR : notOpened ? ScreenVerdict.NOT_OPENED
+                        : read.login() ? ScreenVerdict.LOGIN : ScreenVerdict.NOT_LOGIN;
                     boolean signedIn = !read.login() && read.flow().done() && !read.flow().moving();
                     seen = new Seen(verdict, siteBlocked, loginRequested && read.entrance(), signedIn, !read.login() && !read.flow().moving());
                     judged.put(key, new Remembered(seen, clock.instant()));

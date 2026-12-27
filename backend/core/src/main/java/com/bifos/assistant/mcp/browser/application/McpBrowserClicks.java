@@ -54,7 +54,6 @@ public class McpBrowserClicks {
     private final BrowserToolSites toolSites;
     private final BrowserRunFrames runFrames;
     private final TaskKnowledgeTrail taskKnowledgeTrail;
-    private final BriefingBrowserScope briefingScope;
     private final McpBrowserTabDefinitions resources;
     private final BrowserWorkPages workPages;
 
@@ -64,8 +63,7 @@ public class McpBrowserClicks {
      *
      * @param replies 다른 화면 도구와 같은 글의 결과를 만드는 쪽
      * @param expectedTab 누르려던 탭 번호. 지금 화면이 그 탭이 아니면 누르지 않는다. 지금 화면에 그대로 누르면 null 이다
-     * @param root 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)의 루트. 범위가 없으면 null 이다. 범위가 있으면 지금 서비스의 사이트 화면에서만 누르고, 링크
-     * 목적지도 그 사이트여야 하며, {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 그 로그인 화면의 누르기는 로그인 화면 판정이 거절한다
+     * @param root 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)의 루트. 범위가 없으면 null 이다. 범위가 있으면 {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다
      */
     public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
@@ -74,7 +72,6 @@ public class McpBrowserClicks {
         }
         PageClick click;
         String tabId = expectedTab;
-        AtomicBoolean outside = new AtomicBoolean();
         AtomicBoolean held = new AtomicBoolean();
         try {
             String clickRef = ref;
@@ -96,12 +93,6 @@ public class McpBrowserClicks {
                 Optional<Map<String, Object>> blank = tabs.current(caller.browserKey()).flatMap(page -> replies.blankScreen(page.url()));
                 if (blank.isPresent()) {
                     return blank.get();
-                }
-            }
-            if (root != null && seen.read().status() == PageReadStatus.OK) {
-                Optional<Map<String, Object>> away = briefingScope.onPage(root, caller, target, seen.read().site());
-                if (away.isPresent()) {
-                    return away.get();
                 }
             }
             if (seen.read().status() == PageReadStatus.OK && (expectedTab == null || expectedTab.equals(seen.tabId()))) {
@@ -142,7 +133,7 @@ public class McpBrowserClicks {
             Predicate<String> blocked = ownedSites.owns(caller)
                 .or(url -> purchase.restrictFreeClick(caller, target, url) && marked(held));
             click = acts.click(caller.browserKey(), new PageActScreen(expectedTab, seen, sites.get()), clickRef,
-                root == null ? blocked : blocked.or(briefingScope.outsideMarking(root, outside)), root != null);
+                blocked, root != null);
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.BROWSER_HUMAN_HELD) {
                 log.warn("browser page click tool failed executionId={} kind={}", caller.executionId(), ex.code());
@@ -158,9 +149,6 @@ public class McpBrowserClicks {
                 }
             }
             return replies.cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_CLICK_FAILED));
-        }
-        if (outside.get() && click.status() == PageClick.Status.OWNED_SITE) {
-            return briefingScope.outsideLink();
         }
         if (held.get() && click.status() == PageClick.Status.OWNED_SITE) {
             // 플러그인이 맡는 사이트가 아니라 구매를 맡은 화면이라 막았다. 연결 오류로 답하면 비서가 읽던 주문 내역까지 포기한다

@@ -24,8 +24,8 @@ public class HandoffShownCodes {
     private static final Set<String> NOT_TAKEN = Set.of("not_login", BrowserLoginRequests.NOT_OPENED);
     /** 사람이나 다른 일 때문에 멈췄다는 답이다. 화면을 넘기지 않고 그 답을 그대로 준다. */
     private static final Set<String> STOPPED = Set.of(BrowserToolAccess.HUMAN_HELD, BrowserToolAccess.NOT_YOUR_TURN, BrowserToolAccess.GIVEN_BACK, "login_busy");
-    /** 저장한 로그인으로 들어갔거나 화면을 새로 고쳐, 앞서 읽은 코드가 쓸모없어진 답이다. */
-    private static final Set<String> CODE_GONE = Set.of("relogged", "refreshed");
+    /** 저장한 로그인을 쓰라고 해, 앞서 읽은 코드가 쓸모없어진 답이다. */
+    private static final Set<String> CODE_GONE = Set.of(BrowserLoginRequests.SAVED_LOGIN);
     private static final JsonMapper JSON = JsonMapper.shared();
     private final BrowserShownCodes shownCodes;
     private final McpBrowserLoginNeededTool logins;

@@ -1,5 +1,10 @@
 package com.bifos.assistant.mcp.application;
 
+import tools.jackson.databind.JsonNode;
+import java.util.function.Consumer;
+import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
+import com.bifos.assistant.browser.login.application.LoginPages;
+import com.bifos.assistant.mcp.browser.application.McpLoginResults;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -29,6 +34,7 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import com.bifos.assistant.browser.domain.CdpFailure;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.ValueFilled;
 import com.bifos.assistant.mcp.application.port.BrowserClickReplies;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
@@ -116,6 +122,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 실패가 아닌 결과로 끝나지만 주소는 열지 못한 이동의 원인 code 다. */
     private static final Set<String> NOT_OPENED = Set.of(McpBrowserActPlan.PAGE_WAITING, McpBrowserActPlan.DIALOG_OPEN,
         McpBrowserActPlan.NAVIGATION_CANCELED);
+    /** 값을 넣은 도구의 결과가 읽은 화면 앞뒤에 더하는 글의 여유다. */
+    private static final int FILL_RESERVE = 1_000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -136,6 +144,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final BrowserSiteTerms siteTerms;
     private final BrowserWorkPages workPages;
     private final BrowserReadNotices readNotices;
+    private final McpLoginResults loginResults;
+    private final LoginPages loginPages;
 
 
     /**
@@ -196,8 +206,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 화면을 읽을 때 비서가 함께 준 것이다. 둘 다 없거나 하나만 있다. */
-    private record Asked(String find, String textFrom) {
+    private record Asked(String find, String textFrom, int reserve) {
+
+
         private static final Asked NONE = new Asked(null, null);
+
+        private Asked(String find, String textFrom) {
+            this(find, textFrom, 0);
+        }
     }
 
 
@@ -411,6 +427,11 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         noteLeftOnLogin(caller, screen, body);
+        loginResults.hint(caller, screen.documentUrl()).ifPresent(login -> body.put("login", login));
+        loginResults.notice(caller).ifPresent(notice -> body.put("login_result_notice", notice));
+        if (root != null && briefingScope.read(root, read.site())) {
+            body.put("login_notice", resources.text(BrowserToolText.BRIEFING_SIGNED_IN));
+        }
         body.put("page_text", read.text());
         body.put("page_text_truncated", read.textTruncated());
         ScreenRead.TextRest rest = screen.textRest();
@@ -457,7 +478,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         boolean received = readNotices.received(caller);
         body.put("notice", resources.text(received ? BrowserToolText.NOTICE_PAGE_AGAIN : BrowserToolText.NOTICE_PAGE));
-        String result = fitted(body, links, screen);
+        String result = fitted(body, links, screen, asked.reserve());
         // 상한보다 긴 결과는 Hermes 가 미리보기로 바꿔 끝의 안내문이 모델에 닿지 않을 수 있다
         if (!received && ToolResultSize.overLimit(result) <= 0) {
             readNotices.gave(caller);
@@ -467,9 +488,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
 
     /** 읽기 결과를 글로 만든다. Hermes 가 미리보기로 바꿀 만큼 길면 주소부터 뺀다. */
-    private String fitted(Map<String, Object> body, PageLinks links, ScreenRead screen) {
+    private String fitted(Map<String, Object> body, PageLinks links, ScreenRead screen, int reserve) {
         String result = JSON.writeValueAsString(McpBrowserActPlan.withDialogs(resources, body, screen.dialogs()));
-        int over = ToolResultSize.overLimit(result);
+        int over = ToolResultSize.overLimit(result) + reserve;
         if (over <= 0) {
             return result;
         }
@@ -496,6 +517,44 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         return "결제 단추와 낼 금액이 함께 보여 이 화면은 누르지 않는다. 화면이 잠긴 것이지 실패가 아니다. " + purchase.paymentScreenNext(caller)
             .orElse("읽은 조건과 금액으로 맡은 지시의 다음 구매 단계를 이어 간다. "
                 + "사용자가 결제 화면을 넘겨 달라고 했으면 notice 에 적힌 돈이 나가는 단추를 넘기는 방법을 따른다. 조회만 맡았으면 읽은 내용으로 답한다.");
+    }
+
+
+    /**
+     * 읽기 도구와 같은 범위, 차례를 지난 뒤 지금 화면의 칸에 저장한 값을 넣고 바뀐 화면을 읽는다. 브리핑도 저장한 값으로 로그인하므로 쓰기 도구의 거절을 따르지
+     * 않는다.
+     *
+     * @param refs 비서가 고른 요소 번호. 비서가 읽은 뒤 달라졌으면 넣지 않는다
+     * @param fill 지금 화면에 값을 넣는 일
+     * @return 넣기 전에 멈췄으면 {@code stopped} 에 그 도구 결과를 담고 비어 있다
+     */
+    public Optional<ValueFilled> fill(McpCaller caller, List<String> refs, Function<ScreenRead, ValueFillStatus> fill, Consumer<Map<String, Object>> stopped) {
+        AtomicReference<ValueFilled> filled = new AtomicReference<>();
+        Map<String, Object> result = actPlan.paymentHeld(caller).orElseGet(() -> afterRetryWait(caller,
+            () -> scoped(caller, true, root -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
+                Map<String, Object> failure = new LinkedHashMap<>();
+                ScreenRead screen = readPage(caller, null, failure, false, root, Asked.NONE);
+                if (screen == null) {
+                    return failure;
+                }
+                ValueFillStatus status = purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : fill.apply(screen);
+                if (status.entered()) {
+                    loginResults.filled(caller, screen.documentUrl());
+                    loginPages.settle(caller.browserKey(), screen.tabId());
+                }
+                Map<String, Object> after = readPage(caller, null, root, new Asked(null, null, FILL_RESERVE));
+                filled.set(new ValueFilled(status, body(after)));
+                return after;
+            }))));
+        if (filled.get() == null) {
+            stopped.accept(result);
+        }
+        return Optional.ofNullable(filled.get());
+    }
+
+
+    private static JsonNode body(Map<String, Object> result) {
+        return JSON.readTree(JSON.valueToTree(result.get("content")).path(0).path("text").asString("{}"));
     }
 
 
@@ -915,17 +974,6 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (read.status() == PageReadStatus.OK && ownedSites.refuseRead(caller, read, failure)) { // 읽은 문서의 사이트로 다시 판정한다. 맞거나 알 수 없으면 내용을 버린다
             return null;
         }
-        if (read.status() == PageReadStatus.OK && root != null) {
-            // 범위가 있는 루트는 지금 서비스의 사이트와 그 로그인 화면만 읽는다. 밖이면 읽은 내용을 버린다
-            Optional<Map<String, Object>> outside = briefingScope.onPage(root, caller, screen.tabId(), read.site());
-            if (outside.isPresent()) {
-                failure.putAll(outside.get());
-                return null;
-            }
-            if (!screenshot) {
-                briefingScope.read(root, caller, screen.tabId(), read.site());
-            }
-        }
         if (read.status() != PageReadStatus.OK) {
             // 공개 웹 주소가 아니라서 읽지 못했을 때만 아직 아무 주소도 열지 않은 빈 화면인지 묻는다. 읽기가 성공하는 길에서는 묻지 않는다
             Optional<Map<String, Object>> blank = read.status() != PageReadStatus.NON_PUBLIC_ADDRESS ? Optional.empty()
@@ -995,9 +1043,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         String serviceId = null;
         if (root != null) {
             synchronized (root) {
-                Optional<Map<String, Object>> outside = briefingScope.beforeOpen(root, url.strip());
-                if (outside.isPresent()) {
-                    return outside.get();
+                Optional<Map<String, Object>> late = briefingScope.beforeOpen(root, url.strip());
+                if (late.isPresent()) {
+                    return late.get();
                 }
                 serviceId = briefingScope.current(root).map(service -> service.id()).orElse(null);
             }
@@ -1038,6 +1086,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
             actPlan.paymentTabOpened(caller, before.orElse(null), url.strip(), opened.get());
+            loginResults.opened(caller, url.strip());
             String arrived = opened.get().url();
             try {
                 BrowserTabControl.requireWebAddress(arrived);
@@ -1053,11 +1102,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             String arrivedSite = WebHosts.host(arrived);
             if (root != null) {
-                // 도착한 화면이 지금 서비스의 사이트나 그 로그인 화면이어야 이 루트가 연 화면이 된다
-                Optional<Map<String, Object>> outside = briefingScope.afterOpen(root, caller, opened.get().id(), arrived);
-                if (outside.isPresent()) {
-                    return outside.get();
-                }
+                briefingScope.opened(root);
             }
             taskKnowledgeTrail.visitScreen(caller.executionId(), arrivedSite);
             purchase.visited(caller, opened.get().id(), arrivedSite);

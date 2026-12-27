@@ -44,7 +44,7 @@ public class McpToolCatalog {
      */
     static final Map<String, String> ENGLISH_LEADS = Map.ofEntries(
         Map.entry(McpServiceConnectTool.NAME, "Start connecting a service by showing a connect or login card."),
-        Map.entry(McpBrowserLoginNeededTool.NAME, "Report a login screen so the server can log in or ask the user."),
+        Map.entry(McpBrowserLoginNeededTool.NAME, "Report a login screen the saved login cannot pass so the user can log in."),
         Map.entry(McpBrowserSimpleAuthRequestTool.NAME, "Request a simple auth card for an identity check screen in the browser."),
         Map.entry(McpBrowserTurnWaitTool.NAME, "Wait for the browser turn when a browser tool was blocked by another task."),
         Map.entry(PurchaseCandidates.OFFER, "Present purchase candidates and options for the user to choose."),

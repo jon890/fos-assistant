@@ -158,13 +158,7 @@ public enum BrowserToolText {
     SERVICE_TIME_UP_NEXT("service_time_up.next"),
     NOT_OPENED_HERE_MESSAGE("not_opened_here.message"),
     NOT_OPENED_HERE_NEXT("not_opened_here.next"),
-    OUTSIDE_SERVICE_SITE_MESSAGE("outside_service.site.message"),
-    OUTSIDE_SERVICE_SCREEN_MESSAGE("outside_service.screen.message"),
-    OUTSIDE_SERVICE_OUTSIDE_SCREEN_MESSAGE("outside_service.outside_screen.message"),
-    OUTSIDE_SERVICE_LINK_MESSAGE("outside_service.link.message"),
-    OUTSIDE_SERVICE_NEXT("outside_service.next"),
-    BRIEFING_LOGIN_CHECK_FAILED_MESSAGE("briefing.login_check_failed.message"),
-    BRIEFING_LOGIN_CHECK_FAILED_NEXT("briefing.login_check_failed.next");
+    BRIEFING_SIGNED_IN("briefing.signed_in");
 
 
     private final String id;

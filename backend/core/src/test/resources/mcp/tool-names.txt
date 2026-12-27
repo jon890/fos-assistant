@@ -53,6 +53,7 @@ browser_page_click
 browser_page_act
 browser_simple_auth_request
 browser_file_save
+browser_secret_fill
 knowledge_write
 knowledge_archive
 task_knowledge_read
