@@ -115,7 +115,7 @@ async function stub(
 
 function tierFieldset(page: Page, label: string) {
   return page
-    .getByRole("region", { name: "그룹 모델 설정" })
+    .getByRole("region", { name: "전체 모델 설정" })
     .getByRole("group", { name: label, exact: true });
 }
 
@@ -138,7 +138,7 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await stub(page, CATALOG);
     await page.goto("/admin/models");
-    const region = page.getByRole("region", { name: "그룹 모델 설정" });
+    const region = page.getByRole("region", { name: "전체 모델 설정" });
     for (const label of ["Instant", "Medium", "High", "Extra High", "Pro"]) {
       await expect(
         region.getByRole("group", { name: label, exact: true }),
@@ -162,7 +162,7 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
     await model.selectOption({ label: "other-model" });
     await deep.getByLabel("강도").selectOption("high");
     await page
-      .getByRole("region", { name: "그룹 모델 설정" })
+      .getByRole("region", { name: "전체 모델 설정" })
       .getByRole("button", { name: "저장" })
       .click();
 
@@ -204,7 +204,7 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
       "가격을 몰라 하루 한도에서 세지 못해요.",
     );
     await page
-      .getByRole("region", { name: "그룹 모델 설정" })
+      .getByRole("region", { name: "전체 모델 설정" })
       .getByRole("button", { name: "저장", exact: true })
       .click();
     await expect(page.getByText("저장했어요", { exact: true })).toBeVisible();
@@ -232,7 +232,7 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
     ).toHaveCount(0);
 
     await page
-      .getByRole("region", { name: "그룹 모델 설정" })
+      .getByRole("region", { name: "전체 모델 설정" })
       .getByRole("button", { name: "저장" })
       .click();
     await expect.poll(() => saved.length).toBe(1);
@@ -259,7 +259,7 @@ test("단계별 모델은 그룹 목록에서만 고르고 목록에 없거나 �
     const saved = await stub(page, null);
     await page.goto("/admin/models");
 
-    const section = page.getByRole("region", { name: "그룹 모델 설정" });
+    const section = page.getByRole("region", { name: "전체 모델 설정" });
     await expect(section.getByRole("alert")).toContainText(
       "모델 목록을 불러오지 못했어요.",
     );
@@ -332,8 +332,8 @@ test("그룹 기본 모델은 켜진 범주의 채운 단계에서 고르고, �
       return route.fulfill({ status: 204 });
     },
   );
-  const section = page.getByRole("region", { name: "그룹 모델 설정" });
-  const field = section.getByLabel("그룹 기본 모델");
+  const section = page.getByRole("region", { name: "전체 모델 설정" });
+  const field = section.getByLabel("전체 기본 모델");
   const save = section.getByRole("button", { name: "저장", exact: true });
   const fallback = section.getByText("지금은 OpenAI 범주로 돌아요.", {
     exact: false,
@@ -438,7 +438,7 @@ test("개인 구독 범주는 선언이 있을 때만 켜고 고른 단계 표�
 
     await page.getByLabel("공용 범주 이름").fill("OpenAI");
     await page
-      .getByRole("region", { name: "그룹 모델 설정" })
+      .getByRole("region", { name: "전체 모델 설정" })
       .getByRole("button", { name: "저장" })
       .click();
     await expect.poll(() => saved.length).toBe(1);
@@ -487,7 +487,7 @@ test("개인 구독 범주는 선언이 있을 때만 켜고 고른 단계 표�
     const group = page.getByRole("group", { name: "Claude" });
     await group.getByLabel("Claude 켜기").check();
     const save = page
-      .getByRole("region", { name: "그룹 모델 설정" })
+      .getByRole("region", { name: "전체 모델 설정" })
       .getByRole("button", { name: "저장" });
     await expect(save).toBeDisabled();
     await group.getByLabel("Instant 모델").selectOption("claude-haiku-5-5");

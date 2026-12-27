@@ -261,6 +261,12 @@ public class EvaluationUserService {
     }
 
 
+    /** 모든 그룹의 평가 전용 사용자다. */
+    List<CurrentUser> all() {
+        return users.findByEvaluationTrue().stream().map(EvaluationUserService::asCurrentUser).toList();
+    }
+
+
     /**
      * 허용 목록 행과 Hermes profile 을 만든 뒤(트랜잭션 밖), 사용자 행과 첫 에이전트를 만들고 평가 전용으로 표시한다(한 트랜잭션).
      * 허용 목록 행이 이미 있으면 그대로 쓴다.
@@ -411,7 +417,7 @@ public class EvaluationUserService {
     }
 
 
-    static CurrentUser asCurrentUser(AppUser user) {
+    public static CurrentUser asCurrentUser(AppUser user) {
         return new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
     }
 }

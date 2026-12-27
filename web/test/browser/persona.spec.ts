@@ -1,4 +1,9 @@
-import { expect, setSession, test as baseTest } from "./fixtures.ts";
+import {
+  expect,
+  setAgentVisibility,
+  setSession,
+  test as baseTest,
+} from "./fixtures.ts";
 import { isolatedUser } from "./helpers.ts";
 import type { Page } from "@playwright/test";
 
@@ -194,16 +199,7 @@ test("성격 화면은 취소, Esc, 상한 초과, 권한 없음에서 저장하
 
   await test.step("고칠 수 없는 에이전트를 연다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    expect(
-      (
-        await page.request.patch(
-          `/api/agents/${personaAgent.code}/visibility`,
-          {
-            data: { visibility: "GROUP" },
-          },
-        )
-      ).ok(),
-    ).toBeTruthy();
+    await setAgentVisibility(personaAgent.code, "GROUP");
     await setSession(context, isolatedUser(testInfo, "persona-reader"));
     expect((await page.request.get("/api/me")).ok()).toBeTruthy();
     const listed = await page.request.get("/api/agents");

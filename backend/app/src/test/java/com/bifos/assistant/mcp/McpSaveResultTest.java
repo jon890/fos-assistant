@@ -29,7 +29,6 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,24 +94,12 @@ class McpSaveResultTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-save-result-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         token = tokens.issue(PROFILE, "similar").rawToken();
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
         agentId = agent.id();
         conversationId = conversations.save(Conversation.startedBy(dad.id(), "저장 결과 검사", agent.id(), Instant.now())).id();
         newTurn();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -227,16 +214,12 @@ class McpSaveResultTest {
         Long othersDocument = memoryService.createDocument(other, "core", "mom-doc", "엄마 문서", "요가").id();
         Long hiddenDocument = memoryService.createDocument(current(), "health", "knee", "무릎", "아프다").id();
         jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", hiddenDocument);
-        try {
-            for (Long id : List.of(othersFact, othersDocument, hiddenDocument)) {
-                String result = text(call(tool, fix(id, "제목", "바꾼 본문")));
-                assertThat(first(result)).as("번호 %d", id).isEqualTo("saved=false status=target_not_found");
-                assertThat(result).contains("memory_search").doesNotContain("새로 남기");
-            }
-            assertThat(memories.findById(othersFact).orElseThrow().content()).isEqualTo("등산");
-        } finally {
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", mom.id());
+        for (Long id : List.of(othersFact, othersDocument, hiddenDocument)) {
+            String result = text(call(tool, fix(id, "제목", "바꾼 본문")));
+            assertThat(first(result)).as("번호 %d", id).isEqualTo("saved=false status=target_not_found");
+            assertThat(result).contains("memory_search").doesNotContain("새로 남기");
         }
+        assertThat(memories.findById(othersFact).orElseThrow().content()).isEqualTo("등산");
     }
 
 
@@ -424,10 +407,4 @@ class McpSaveResultTest {
         return result.path("content").get(0).path("text").asString();
     }
 
-
-    private void clear() {
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-    }
 }
