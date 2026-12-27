@@ -50,4 +50,11 @@ class UnattendedInstructionsTest {
         assertThat(UnattendedInstructions.appendTo("앞 글", true, ARCHIVE))
             .contains("일부 대상을 빼거나 인자를 고쳐 다시 부르라고 거절하면", "그 밖의 거절은 다른 방법으로 하지 않고 할 일로 남긴다");
     }
+
+
+    @Test
+    @DisplayName("하려던 일을 할 일로 남길 때는 시킨 일이든 아니든 제안 카드의 칸을 모두 주라고 한다. 브리핑과 먼저 살펴보기에서는 시켰다고 해도 그 칸이 없으면 거절된다")
+    void asksForEveryProposalFieldWhetherRequestedOrNot() {
+        assertThat(UnattendedInstructions.SECTION).contains("(reason, source, offer, start_text)은 언제나 모두 준다", "requested 도 true");
+    }
 }
