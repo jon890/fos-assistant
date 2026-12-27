@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.question.application;
+package com.bifos.assistant.quality.question.application.service;
 
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;

@@ -32,7 +32,7 @@ import com.bifos.assistant.quality.domain.type.ActionTiming;
 import com.bifos.assistant.quality.domain.type.CardAction;
 import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.PlanAction;
-import com.bifos.assistant.quality.question.application.DeployedBundles;
+import com.bifos.assistant.quality.question.application.service.DeployedBundles;
 import com.bifos.assistant.quality.screenaction.application.EvalActionChecks;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.io.IOException;

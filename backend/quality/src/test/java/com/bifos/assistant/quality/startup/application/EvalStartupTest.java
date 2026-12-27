@@ -14,7 +14,7 @@ import com.bifos.assistant.quality.application.DeployCheckRuns;
 import com.bifos.assistant.quality.application.EvalCleaner;
 import com.bifos.assistant.quality.application.EvalRuns;
 import com.bifos.assistant.quality.application.QualityModelCalls;
-import com.bifos.assistant.quality.question.application.EvalDefinitionDeploy;
+import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
 import com.bifos.assistant.quality.store.infra.EvalDatabase;
 import com.bifos.assistant.quality.store.infra.EvalTestDatabase;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;

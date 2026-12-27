@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.question.application;
+package com.bifos.assistant.quality.question.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

@@ -2,7 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.quality.question.application.DeployedBundles;
+import com.bifos.assistant.quality.question.application.service.DeployedBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.domain.ToolObservation;
