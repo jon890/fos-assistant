@@ -3123,7 +3123,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("구매 단추를 막은 뒤 사용자가 아무 말도 하지 않았으면, 사용자가 넘기라고 했다는 까닭으로도 넘기지 않고 읽은 데까지 답하거나 먼저 묻게 한다")
+    @DisplayName("구매 단추를 막은 뒤 사용자가 아무 말도 하지 않았으면, 사용자가 넘기라고 했다는 까닭으로도 넘기지 않고, 읽은 데까지 답하고 구매를 맡기면 된다고 알리게 한다")
     void refusesUserAskedWithoutUserMessageAfterBlock() throws Exception {
         say("합계만 알려 줘");
         blockPurchase();
