@@ -216,7 +216,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     /** 답을 기다리는 사이 앞 결제가 결과 모름으로 닫혔으면 새로 승인해도 제출하지 못한다. 결제되지 않을 카드를 열지 않고 새로 부탁하게 한다. */
     private Optional<String> closedDoubt(AgentExecution caller) {
-        return offers.doubtful(caller.subtaskId()).isEmpty() ? Optional.empty()
+        // 이번 주문이라고 답했으면 이미 주문됐다고 알리는 글을 준다. 새로 부탁하라고 하면 두 번 산다
+        return offers.doubtful(caller.subtaskId()).isEmpty() || doubts.toldSame(caller.subtaskId()).isPresent() ? Optional.empty()
             : offers.previousPayment(caller).flatMap(flows::peek).filter(root -> root.flow().phase() == PaymentPhase.UNKNOWN).map(root -> DOUBT_CLOSED);
     }
 

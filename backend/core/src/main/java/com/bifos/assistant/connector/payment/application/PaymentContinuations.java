@@ -333,7 +333,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return withDoubt(subtaskId, paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, true)));
+        return results(subtaskId, since, (first, flow) -> reason(first, flow, true));
     }
 
 
@@ -367,20 +367,32 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> paymentFacts(Long subtaskId, Instant since) {
-        return withDoubt(subtaskId, paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
+        return results(subtaskId, since, (first, flow) -> switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
             case UNKNOWN -> reason(first, flow, true);
             case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
-        }));
+        });
     }
 
 
-    /** 결제를 보내지 않고 끝나 묶음이 없는 구매도 사용자가 답한 사실을 결과에 함께 준다. 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. */
-    private Optional<String> withDoubt(Long subtaskId, Optional<String> payments) {
-        var told = doubts.told(subtaskId).filter(fact -> choices.doubtful(subtaskId).filter(check -> settledSince(subtaskId, check.startedAt())).isEmpty());
-        var parts = Stream.of(payments, told).flatMap(Optional::stream).toList();
+    /**
+     * 결제마다의 결과에 사용자가 답한 사실을 더한다. 결제를 보내지 않고 끝나 묶음이 없는 구매도 같다.
+     *
+     * <p>모르겠다고 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. 결과 모름으로 닫힌 구매에서 이번 주문이라고 답했으면, 결과를 모른다는 글 대신 그 답을 준다.
+     */
+    private Optional<String> results(Long subtaskId, Instant since, BiFunction<ConnectorAction, PaymentFlow, Optional<Reason>> reasonOf) {
+        var same = doubts.toldSame(subtaskId).filter(fact -> actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .anyMatch(PaymentContinuations::unknownChoice));
+        var payments = paymentReason(subtaskId, since, (first, flow) -> same.isPresent() && unknownChoice(flow) ? Optional.empty() : reasonOf.apply(first, flow));
+        var unsure = doubts.told(subtaskId).filter(fact -> choices.doubtful(subtaskId).filter(check -> settledSince(subtaskId, check.startedAt())).isEmpty());
+        var parts = Stream.of(payments, same, unsure).flatMap(Optional::stream).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
+    }
+
+
+    private static boolean unknownChoice(PaymentFlow flow) {
+        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.UNKNOWN;
     }
 
 

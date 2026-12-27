@@ -45,6 +45,8 @@ public class OrderDoubts {
     /** 모르겠다고 고른 구매의 결과를 사용자에게 전하는 비서가 읽는 사실이다. 맡은 에이전트의 짧은 보고에는 직접 확인해 달라는 말이 빠질 수 있다. */
     private static final String TOLD_UNSURE = "사용자가 내역의 주문이 이번 주문인지 모르겠다고 답했고, 그 뒤 새로 결제하지 않았다. 이번 주문이 이미 들어갔는지는 확인하지 못했다. "
         + "사용자가 그 사이트의 주문 내역을 직접 열어 이번 주문인지 확인해야 한다고 알린다.";
+    /** 이번 주문이라고 고른 뒤 전하는 사실이다. 앞 결제가 결과 모름으로 닫혔을 때 그 글 대신 준다. 이미 주문했다는 사용자에게 다시 사라고 하면 두 번 산다. */
+    private static final String TOLD_SAME = "사용자가 내역의 주문이 이번 주문이라고 답했고, 그 뒤 새로 결제하지 않았다. 이미 주문됐다고 알린다. 다시 사라고 권하거나 새 구매를 맡기지 않는다.";
     /** 질문에 적을 상품 이름의 길이다. 긴 이름 하나가 다른 주문을 밀어내지 않게 한다. */
     private static final int SHOWN_PRODUCT = 40;
     private static final DateTimeFormatter SHOWN_TIME = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA);
@@ -134,7 +136,18 @@ public class OrderDoubts {
 
     /** 결과를 전하는 답이 받을 사실이다. 모르겠다고 골라 끝난 구매가 아니면 비어 있다. */
     public Optional<String> told(Long subtaskId) {
-        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId())).filter(OrderDoubt.Answer.UNSURE::equals).map(answer -> TOLD_UNSURE);
+        return picked(subtaskId).filter(OrderDoubt.Answer.UNSURE::equals).map(answer -> TOLD_UNSURE);
+    }
+
+
+    /** 이번 주문이라고 고른 사실이다. 그렇게 고르지 않았으면 비어 있다. */
+    public Optional<String> toldSame(Long subtaskId) {
+        return picked(subtaskId).filter(OrderDoubt.Answer.SAME::equals).map(answer -> TOLD_SAME);
+    }
+
+
+    private Optional<OrderDoubt.Answer> picked(Long subtaskId) {
+        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()));
     }
 
 
