@@ -73,8 +73,10 @@
 
 - **대상**: `public-safe`, `required`, 자동 리뷰의 준비와 게시다. 몇 초에서 몇십 초면 끝나지만 GitHub 의 동시 job 한도를 똑같이 쓴다.
 - **측정**: 20초 걸리는 `public-safe` 가 최대 492초, 5초 걸리는 `size-label` 이 최대 797초를 기다렸다(2026-12-27). `size-label` 은 그 뒤 자동 리뷰의 게시 job 에 합쳤다.
-- **우리 runner**: 저장소 변수 `SHORT_JOB_RUNNER` 에 이름이 있으면 그 runner 에서 돈다. 변수를 지우면 GitHub 의 runner 로 돈다. 빈 값으로 바꾸지 않고 지운다. `public-safe` 가 웹 빌드 캐시의 키를 만들므로 GitHub 의 runner 와 같은 x64 여야 한다.
-- **멈췄을 때**: 변수의 값은 실행이 시작될 때 정해진다. runner 가 모두 꺼지면 이미 시작한 실행은 변수를 지워도 계속 기다리고, `required` 는 일반 취소로도 끝나지 않는다. `gh run cancel <번호> --force` 로 끝낸 뒤 다시 돌린다.
+- **우리 runner**: 저장소 변수 `SHORT_JOB_RUNNER` 에 이름이 있으면 그 runner 에서 돌고, 변수를 지우면 GitHub 의 runner 로 돈다. 빈 값으로 바꾸지 않고 지운다.
+- **아키텍처**: `public-safe` 가 웹 빌드 캐시의 키를 만들므로 GitHub 의 runner 와 같은 x64 여야 한다.
+- **멈췄을 때**: runner 가 모두 꺼지면 이미 시작한 실행은 변수를 지워도 계속 기다린다. 변수의 값은 실행이 시작될 때 정해지기 때문이다.
+- **멈춘 실행 끝내기**: `required` 는 일반 취소로 끝나지 않는다. `gh run cancel <번호> --force` 로 끝낸 뒤 다시 돌린다.
 - **받는 PR**: 이 저장소 브랜치의 PR 만 보낸다. 포크 PR, main, 정기 실행은 늘 GitHub 의 runner 에서 돈다.
 - **격리**: 작업 하나마다 새로 만들고 지운다. 다른 서비스의 망과 비밀값을 주지 않는다. 포크 PR 이 workflow 를 고쳐 이름을 적어도 runner 가 시작하기 전에 거절한다.
 
