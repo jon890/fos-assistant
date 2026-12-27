@@ -28,6 +28,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
+import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -332,7 +333,7 @@ class McpAgentToolsTest {
             agentStatus(sharedToken, root, failed.id()),
             "{\"execution_id\":" + failed.id() + ",\"status\":\"FAILED\",\"error_code\":\"HERMES_RUN_FAILED\","
                 + "\"error\":\"오류 코드 HERMES_RUN_FAILED: 에이전트 실행 서버가 실행을 끝내지 못했다\","
-                + "\"next\":\"하지 못한 일이 있으면 답에 셋을 모두 적는다. 못 한 것, 까닭, 사용자가 다음에 할 수 있는 일이다. 까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
+                + "\"next\":\"" + WorkResultSource.NOT_DONE_NOTE + "까닭을 적고 방법을 고쳐 한 번만 다시 맡기거나 직접 한다. "
                 + "브라우저로 열었을 때 사이트가 막아 멈춘 일은 그 사이트를 다시 열거나 다시 맡기지 않고, 결과를 모르는 결제도 다시 하거나 맡기지 않는다\"}");
         assertStatus(
             agentStatus(sharedToken, root, cancelled.id()),
