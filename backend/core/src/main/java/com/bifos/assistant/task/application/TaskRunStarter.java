@@ -1,5 +1,6 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.context.domain.DirectedWriting;
 import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
@@ -47,7 +48,6 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -460,9 +460,9 @@ public class TaskRunStarter {
             // 기본 비서에만 붙은 배포 전 연결은 사람이 보낸 스킬 커맨드와 같은 길로 선언한 스킬을 부른다
             String question = route == null ? prepared.instruction() : "/" + route.skill() + " " + prepared.instruction();
             // 시킨 쓰기는 바깥 글을 읽기 전에 정한다. 연결이 만든 작업은 사용자가 적은 지시가 아니다
-            List<String> writes = prepared.connector() == null
+            DirectedWriting writes = prepared.connector() == null
                 ? directedWrites.read(prepared.owner(), runId, prepared.instruction(), prepared.evaluation())
-                : List.of();
+                : DirectedWriting.NONE;
             ChatTurn turn = chat.runScheduledTurn(
                 prepared.owner(), conversationId, handle, question,
                 new TurnIntent.Scheduled(notice, prepared.tier(), suffix, prepared.connector() == null, prepared.evaluation(), writes), onEvent);

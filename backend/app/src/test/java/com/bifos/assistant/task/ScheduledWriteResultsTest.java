@@ -160,7 +160,7 @@ class ScheduledWriteResultsTest {
         Task task = Task.create(owner.id(), agent.id(), "메일 정리", "광고 메일을 치워 줘", ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, Instant.parse("2099-12-01T00:00:00Z"));
         task.changeMissedPolicy(MissedPolicy.SKIP);
-        task.instructedBy(InstructionSource.SCREEN, true, NOW.minusSeconds(60));
+        task.instructedBy(InstructionSource.SCREEN, true, List.of(), NOW.minusSeconds(60));
         task = tasks.save(task);
         run = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
         run.start(NOW);

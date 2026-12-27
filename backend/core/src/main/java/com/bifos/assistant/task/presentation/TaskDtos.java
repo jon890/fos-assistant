@@ -273,7 +273,7 @@ public final class TaskDtos {
      * @param kind {@code TURN} 보통 작업, {@code WATCH} 조건 지켜보기
      * @param dailyRuns 가장 많이 도는 하루의 횟수. 한 번 도는 작업은 null
      * @param lastCheck 지켜보기의 마지막 확인. 보통 작업이거나 아직 확인하지 않았으면 null
-     * @param instructionUnconfirmed 비서가 적은 지시를 사용자가 아직 확인하지 않았고, 확인하면 바깥 서비스에 쓸 수 있는 작업인가
+     * @param instructionUnconfirmed 비서가 적은 지시를 사용자가 화면에서 아직 확인하지 않았고, 확인하면 지시대로 바깥 서비스에 쓸 수 있는 작업인가. 사용자가 대화에서 쓴 글을 근거로 이미 열린 작업도 참이다
      */
     public record TaskView(
         UUID id,
