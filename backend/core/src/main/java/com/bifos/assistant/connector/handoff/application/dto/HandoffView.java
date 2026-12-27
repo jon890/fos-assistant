@@ -25,7 +25,7 @@ import java.util.UUID;
  * @param publicSiteName 확인한 공개 이름이다. {@code siteName} 과 같거나 없으면 null 이라 응답에서 빠지고, 지금 웹은 그리지 않는다
  * @param authUnconfirmed 넘긴 화면의 사이트에 앞서 보낸 간편인증 요청이 갔는지 모르는가. 웹이 휴대폰을 먼저 확인하라는 안내를 {@code note} 와 따로 보인다. 자기 카드가 따로 있는
  * 로그인, 연결, 간편인증 넘기기에는 붙이지 않는다
- * @param showtime 사람이 승인한 예매 회차의 극장, 날짜, 시각, 상영관이다. 비서가 카드에 넣은 글이다. 예매 결제의 넘기기가 아니면 null 이라 응답에서 빠진다
+ * @param showtime 비서가 보낸 예매 결제에서 사람이 승인한 회차의 극장, 날짜, 시각, 상영관이다. 비서가 카드에 넣은 글이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기면 null 이라 응답에서 빠진다
  */
 public record HandoffView(
     UUID handoffId, String connectorId, String connectorTitle, HandoffNeed need, String tab, Instant createdAt,

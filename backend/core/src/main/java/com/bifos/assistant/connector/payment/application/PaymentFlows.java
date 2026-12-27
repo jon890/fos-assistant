@@ -20,7 +20,6 @@ import com.bifos.assistant.connector.payment.application.dto.PaymentConfirmTarge
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgeSeat;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
-import com.bifos.assistant.connector.payment.application.dto.SheetApproval;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.chat.turn.application.ContinuedRuns;
@@ -710,18 +709,17 @@ public class PaymentFlows implements PaymentFlowHooks {
     /**
      * 주문서 넘기기를 묶음으로 만든다. 같은 범위에 다시 열기를 기다리는 묶음이 있으면 그 묶음의 새 넘기기로 붙이고 앞 넘기기를 {@code SUPERSEDED} 로 닫는다.
      *
-     * @param approval 이 주문서와 이어진 승인. 다시 연 주문서에 이어진 카드가 새로 없으면 처음 넘길 때의 카드를 그대로 둔다
      * @return 다시 연 주문서가 처음과 다르면 다른 점을 말하는 글. 없으면 빈 값
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<String> orderSheetHanded(ConnectorAction handoff, PaymentSheet sheet, SheetApproval approval, Instant now) {
+    public Optional<String> orderSheetHanded(ConnectorAction handoff, PaymentSheet sheet, Instant now) {
         PaymentFlow.Scope scope = scopeOf(handoff);
         Optional<PaymentRoot> reopening = roots(handoff.userId(), scope.conversationId()).stream()
             .filter(locked -> locked.flow().kind() == PaymentKind.ORDER_SHEET && locked.flow().phase() == PaymentPhase.REOPENING && locked.flow().scope().equals(scope))
             .findFirst();
         if (reopening.isEmpty()) {
             handoff.joinPayment(null);
-            seal(handoff, PaymentFlow.orderSheet(scope, now, sheet).linkedTo(approval.offerId()), now);
+            seal(handoff, PaymentFlow.orderSheet(scope, now, sheet), now);
             handoff.restartPaymentClock(now);
             return Optional.empty();
         }
@@ -729,7 +727,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         PaymentRoot locked = lock(rootId).filter(found -> found.flow().phase() == PaymentPhase.REOPENING).orElse(null);
         if (locked == null) {
             handoff.joinPayment(null);
-            seal(handoff, PaymentFlow.orderSheet(scope, now, sheet).linkedTo(approval.offerId()), now);
+            seal(handoff, PaymentFlow.orderSheet(scope, now, sheet), now);
             handoff.restartPaymentClock(now);
             return Optional.empty();
         }
@@ -739,7 +737,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         actions.saveAndFlush(handoff);
         previous.forEach(row -> handoffs.close(row, false, HandoffOutcome.SUPERSEDED));
         ConnectorAction first = actions.findById(rootId).orElseThrow();
-        seal(first, flow.handed(sheet).linkedTo(approval.or(flow.approvedOfferId())), now);
+        seal(first, flow.handed(sheet), now);
         first.restartPaymentClock(now);
         return differences(flow.orderSheet(), sheet);
     }
@@ -2073,8 +2071,9 @@ public class PaymentFlows implements PaymentFlowHooks {
     public Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs) {
         Map<Long, String> out = new HashMap<>();
         for (ConnectorAction row : handoffs) {
-            peek(row.paymentRootId()).map(PaymentRoot::flow)
-                .flatMap(PaymentFlow::approvedOffer).flatMap(offerId -> choices.approvedShowtime(row.userId(), offerId))
+            // 보내기 전에 넘긴 주문서는 어느 승인의 것인지 모른다. 짐작하지 않고 결제를 보낸 카드가 있을 때만 싣는다
+            peek(row.paymentRootId()).map(found -> found.flow().choice())
+                .flatMap(choice -> choices.approvedShowtime(row.userId(), choice.current().offerId()))
                 .ifPresent(showtime -> out.put(row.id(), showtime));
         }
         return out;

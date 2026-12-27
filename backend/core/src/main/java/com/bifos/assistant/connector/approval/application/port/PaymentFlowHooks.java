@@ -99,7 +99,7 @@ public interface PaymentFlowHooks {
     Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs);
 
 
-    /** 사람이 승인한 예매 회차를 넘기기 줄 번호별로 준다. 예매가 아니거나 읽지 못한 줄은 넣지 않는다. */
+    /** 결제를 보낸 카드에서 사람이 승인한 예매 회차를 넘기기 줄 번호별로 준다. 보내기 전에 넘긴 주문서와 예매가 아닌 줄, 읽지 못한 줄은 넣지 않는다. */
     Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs);
 
 

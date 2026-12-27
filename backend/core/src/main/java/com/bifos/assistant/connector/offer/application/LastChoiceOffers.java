@@ -704,31 +704,15 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /**
-     * 그 하위 작업의 마지막 카드를 사람이 승인했으면 그 번호다. 준비만 맡긴 카드와, 주문서를 넘기며 승인을 거둔 카드도 준다. 읽지 못하면 비어 있다. 주문서를 넘길 때 결제 묶음에 남긴다.
-     */
-    @Transactional(readOnly = true)
-    public Optional<UUID> lastApproved(Long subtaskId) {
-        return Optional.ofNullable(subtaskId).flatMap(id -> offers.findOfSubtask(id).stream().reduce((first, second) -> second))
-            .filter(row -> row.lastChoice() && (row.status() == OfferStatus.CHOSEN || row.status() == OfferStatus.RETRIED))
-            .filter(row -> unlessBroken(row, () -> Optional.ofNullable(cards.read(row).intent())).isPresent()).map(ProductOffer::publicId);
-    }
-
-
-    /** 사람이 승인한 카드에서 고른 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다. */
+    /** 결제를 보낸 카드에서 사람이 승인한 회차다. 결제 넘기기 카드에 보인다. 예매가 아니거나 봉인을 풀지 못하면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<String> approvedShowtime(Long userId, UUID offerId) {
-        return offers.findByPublicIdAndUserId(offerId, userId).filter(ProductOffer::lastChoice)
-            .flatMap(row -> unlessBroken(row, () -> cards.read(row).picked(cards.listing(row)).showtime()));
-    }
-
-
-    /** 회차는 보이기만 하는 값이라, 봉인을 풀지 못해도 넘기기를 막지 않는다. */
-    private static <T> Optional<T> unlessBroken(ProductOffer row, Supplier<Optional<T>> read) {
         try {
-            return read.get();
+            return offers.findByPublicIdAndUserId(offerId, userId).filter(ProductOffer::lastChoice)
+                .flatMap(row -> cards.read(row).picked(cards.listing(row)).showtime());
         } catch (RuntimeException ex) {
-            log.warn("넘긴 결제의 승인 카드를 읽지 못했다 offerId={} error={}", row.publicId(), ex.getClass().getSimpleName());
+            // 보이기만 하는 값이라 읽지 못해도 넘기기를 막지 않는다
+            log.warn("보낸 결제의 회차를 읽지 못했다 offerId={} error={}", offerId, ex.getClass().getSimpleName());
             return Optional.empty();
         }
     }
