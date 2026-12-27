@@ -23,6 +23,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
+    /** 세지 않을 줄이 없을 때 넘기는 번호다. 빈 목록은 SQL 의 {@code in} 에 넣지 않는다. */
+    private static final Set<Long> NONE = Set.of(0L);
 
     private final ConnectorTabProtectionRepository actions;
     private final Clock clock;
@@ -50,27 +52,38 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
 
     @Override
     public Set<String> keptTabs(long userId, Instant since, BrowserTabScope scope) {
-        Long conversationId = scope == null ? null : scope.conversationId();
-        Long subtaskId = scope == null ? null : scope.subtaskId();
-        Set<String> kept = actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, conversationId, subtaskId)
-            .stream()
-            .filter(row -> ((Number)row[1]).intValue() != 1)
-            .map(row -> (String)row[0])
-            .collect(Collectors.toCollection(HashSet::new));
-        if (!kept.isEmpty()) {
-            kept.removeAll(wrapping(userId, conversationId, subtaskId));
-            kept.removeAll(readable(userId, conversationId, subtaskId));
+        // 화면 조작은 구매를 이어 가는 탭을 다루지 않으므로 범위를 비워 그 탭까지 지킨다
+        BrowserTabScope purchase = scope == null || scope.acting() ? new BrowserTabScope(null, null) : scope;
+        Set<String> kept = kept(userId, since, purchase, NONE);
+        if (kept.isEmpty() || scope == null) {
+            return kept;
         }
+        Set<Long> left = left(userId, scope.conversationId(), scope.subtaskId());
+        if (!left.isEmpty()) {
+            // 탭을 통째로 빼지 않는다. 같은 탭을 다른 카드가 지키면 그대로 지킨다
+            kept = kept(userId, since, purchase, left);
+        }
+        kept.removeAll(wrapping(userId, purchase.conversationId(), purchase.subtaskId()));
         return kept;
     }
 
 
+    private Set<String> kept(long userId, Instant since, BrowserTabScope scope, Set<Long> left) {
+        return actions.tabProtections(userId, since, clock.instant(), ActionStatus.WAITING, ActionWaiting.AGENT, scope.conversationId(), scope.subtaskId(), left)
+            .stream()
+            .filter(row -> ((Number)row[1]).intValue() != 1)
+            .map(row -> (String)row[0])
+            .collect(Collectors.toCollection(HashSet::new));
+    }
+
+
     /**
-     * 만료된 결제 화면을 떠나 비서가 주문 내역을 연 탭이다. 읽을 때만 풀고 {@link #protection} 은 그대로 두어, 구매 조작과 탭 닫기는 카드가 닫힐 때까지 막는다.
+     * 만료된 결제 화면을 떠나 비서가 주문 내역을 연 넘기기 줄이다. 읽기와 구매가 아닌 조작에서만 세지 않고 {@link #protection} 은 그대로 두어, 구매 조작과 탭 닫기는 카드가
+     * 닫힐 때까지 막는다.
      */
-    private Set<String> readable(long userId, Long conversationId, Long subtaskId) {
+    private Set<Long> left(long userId, Long conversationId, Long subtaskId) {
         PaymentWrappingTabs tabs = paymentWrapping.getIfAvailable();
-        return tabs == null || conversationId == null && subtaskId == null ? Set.of() : tabs.readableTabs(userId, conversationId, subtaskId);
+        return tabs == null || conversationId == null && subtaskId == null ? Set.of() : tabs.leftHandoffs(userId, conversationId, subtaskId);
     }
 
 

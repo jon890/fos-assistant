@@ -152,6 +152,17 @@ class LoginScreenGuardTest {
 
 
     @Test
+    @DisplayName("비서가 떠난 만료된 결제 화면의 탭은 목록에 없어도 조작을 받으므로 로그인 화면이면 거절한다")
+    void leftPaymentTabIsJudged() {
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.actable(eq(browserKey), any(), eq("LEFT"))).thenReturn(true);
+        when(pages.screen(browserKey, 31L, 30L, "LEFT", false, List.of())).thenReturn(check(ScreenVerdict.LOGIN));
+
+        assertThat(text(guard.refusal(caller, "LEFT").orElseThrow())).contains("login_screen");
+    }
+
+
+    @Test
     @DisplayName("탭 목록을 읽지 못하면 판단에 보내지 않고 login_check_failed 로 거절한다")
     void listFailureRefusesWithoutJudge() {
         BrowserKey browserKey = caller.browserKey();

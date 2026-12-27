@@ -119,7 +119,9 @@ public class LoginScreenGuard {
     private Optional<Boolean> listed(McpCaller caller, String tabId) {
         try {
             BrowserTabs found = tabs.list(caller.browserKey(), caller.browserTabScope());
-            return Optional.of(found.running() && found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId)));
+            // 비서가 떠난 결제 화면의 탭은 목록에 없어도 조작을 받으므로 로그인 화면인지 본다
+            return Optional.of(found.running() && (found.tabs().stream().anyMatch(tab -> tab.id().equals(tabId))
+                || tabs.actable(caller.browserKey(), caller.browserTabScope(), tabId)));
         } catch (RuntimeException ex) {
             return Optional.empty();
         }

@@ -36,13 +36,13 @@ public class PaymentWrappingTabsReader implements PaymentWrappingTabs {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<String> readableTabs(long userId, Long conversationId, Long subtaskId) {
+    public Set<Long> leftHandoffs(long userId, Long conversationId, Long subtaskId) {
         if (conversationId == null && subtaskId == null) {
             return Set.of();
         }
         return flows.assistantHandoffs(userId, new PaymentFlow.Scope(subtaskId, conversationId)).entrySet().stream()
             .filter(found -> left.left(found.getValue().id()) && !continuations.viewed(found.getKey().first()))
-            .map(found -> found.getValue().handoff().tab())
+            .map(found -> found.getValue().id())
             .collect(Collectors.toSet());
     }
 }

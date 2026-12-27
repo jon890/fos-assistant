@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,6 +38,7 @@ import com.bifos.assistant.browser.application.dto.PageActScreen;
 import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.PageClick;
 import com.bifos.assistant.browser.application.dto.PageRead;
+import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.port.BrowserKeptTabs;
@@ -89,6 +91,10 @@ class BrowserPageActsTest {
         [{"ref":"e1","kind":"input","effect":"blocked","label":"이름","input_type":"text"},
         {"ref":"e2","kind":"button","effect":"blocked","label":"다음"},
         {"ref":"e3","kind":"button","effect":"blocked","label":"신청하기","human_only":true,"reason":"publish"}]""";
+    private static final String LEFT_SCREEN = """
+        [{"ref":"e1","kind":"link","effect":"link:test","label":"주문 상세","href":"https://booking.example.com/orders/1","free_click":true},
+        {"ref":"e2","kind":"select","label":"색상","options":["라벤더"],"effect":"option:test","delegatable":true},
+        {"ref":"e4","kind":"button","effect":"blocked","label":"구매하기","delegatable":true}]""";
     private static final String QUANTITY = """
         [{"ref":"e1","kind":"input","label":"수량","input_type":"number","effect":"quantity:test"},
         {"ref":"e2","kind":"button","effect":"blocked","label":"다음"},
@@ -757,6 +763,86 @@ class BrowserPageActsTest {
 
 
     @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭은 카드가 지키는 중에도 그 범위의 링크 누르기와 일반 조작, 사람에게 넘기기를 받는다")
+    void actsOnLeftPaymentTab() {
+        leavePaymentTab();
+        show(LEFT_SCREEN);
+
+        var option = List.of(PageStep.select("e2", "라벤더"));
+        assertThat(acts.act(browser(OWNER), unread().by(PURCHASE_SCOPE), screen(LEFT_SCREEN, option), option, false, LOG))
+            .isEqualTo(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        assertThat(acts.act(browser(OWNER), unread().by(PURCHASE_SCOPE), screen(LEFT_SCREEN, List.of()), List.of(), true, LOG).status())
+            .isEqualTo(PageActStatus.HANDED_OFF);
+        assertThat(acts.click(browser(OWNER), unread().by(PURCHASE_SCOPE), "e1", url -> false).status()).isEqualTo(PageClick.Status.CLICKED);
+    }
+
+
+    @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭에서도 구매 허락, 주문서 준비, 결제 확정, 승인 카드의 조작은 탭 보호에 막힌다")
+    void purchaseStaysBlockedOnLeftPaymentTab() {
+        show(LEFT_SCREEN);
+        ScreenRead seen = tabs.read(browser(OWNER), null, List.of());
+        leavePaymentTab();
+        when(keptTabs.protection(OWNER, "T1", NOW, PURCHASE_SCOPE)).thenReturn(BrowserTabProtection.KEPT);
+        var view = PageActScreen.seen(seen, List.of()).by(PURCHASE_SCOPE);
+        var buy = List.of(PageStep.click("e4"));
+        String screen = screen(LEFT_SCREEN, buy);
+
+        assertThat(List.of(
+            acts.shop(browser(OWNER), view, screen, buy, LOG),
+            acts.shop(browser(OWNER), view, screen, buy, LOG, PURCHASE_SCOPE),
+            acts.assigned(browser(OWNER), view, screen, buy, LOG, NOW),
+            acts.act(browser(OWNER), view, screen, buy, false, true, URL, LOG, PURCHASE_SCOPE),
+            acts.act(browser(OWNER), view, screen, buy, false, true, URL, LOG, null),
+            acts.prepareCheckout(browser(OWNER), view, screen, buy, false, URL, List.of(), LOG),
+            acts.confirmPayment(browser(OWNER), seen, "e4", screen, LOG, PURCHASE_SCOPE),
+            acts.dismissPaymentPopup(browser(OWNER), view, "e4", LOG, PURCHASE_SCOPE),
+            acts.actApproved(browser(OWNER), view, screen, buy, false, LOG)))
+                .extracting(PageActResult::status).containsOnly(PageActStatus.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭에서도 결제와 비밀번호, 인증처럼 사람만 누르는 단추는 보내지 않는다")
+    void humanButtonsStayBlockedOnLeftPaymentTab() {
+        leavePaymentTab();
+        for (String reason : List.of("payment", "secret", "authentication")) {
+            String elements = """
+                [{"ref":"e1","kind":"button","effect":"blocked","label":"확인","human_only":true,"reason":"%s","free_click":true}]""".formatted(reason);
+            show(elements);
+            var press = List.of(PageStep.click("e1"));
+
+            assertThat(acts.click(browser(OWNER), unread().by(PURCHASE_SCOPE), "e1", url -> false).status()).as(reason).isEqualTo(PageClick.Status.HUMAN_ONLY);
+            assertThat(acts.act(browser(OWNER), unread().by(PURCHASE_SCOPE), screen(elements, press), press, false, LOG).done()).as(reason).isZero();
+        }
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
+    @DisplayName("비서가 화면을 읽은 뒤 사용자가 결제 화면을 다시 열면 누르기와 조작을 보내지 않고, 다른 하위 작업의 조작도 보내지 않는다")
+    void actsStopWhenPersonReturnsOrOtherWork() {
+        leavePaymentTab();
+        show(LEFT_SCREEN);
+        ScreenRead seen = tabs.read(browser(OWNER), PURCHASE_SCOPE.forActs(), List.of());
+        assertThat(seen.read().status()).isEqualTo(PageReadStatus.OK);
+        var option = List.of(PageStep.select("e2", "라벤더"));
+        String screen = screen(LEFT_SCREEN, option);
+
+        var other = PageActScreen.seen(seen, List.of()).by(new BrowserTabScope(PURCHASE_SCOPE.conversationId(), 9L));
+        assertThat(acts.act(browser(OWNER), other, screen, option, false, LOG).status()).as("다른 하위 작업").isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(acts.click(browser(OWNER), other, "e1", url -> false).status()).as("다른 하위 작업").isEqualTo(PageClick.Status.UNKNOWN_TAB);
+
+        when(keptTabs.keptTabs(eq(OWNER), eq(NOW), any())).thenReturn(Set.of("T1"));
+        var view = PageActScreen.seen(seen, List.of()).by(PURCHASE_SCOPE);
+        assertThat(acts.act(browser(OWNER), view, screen, option, false, LOG).status()).as("다시 열었다").isEqualTo(PageActStatus.UNKNOWN_TAB);
+        assertThat(acts.click(browser(OWNER), view, "e1", url -> false).status()).as("다시 열었다").isEqualTo(PageClick.Status.UNKNOWN_TAB);
+        assertThat(service.count("screen.act")).isZero();
+    }
+
+
+    @Test
     @DisplayName("쓰기가 아닌 링크는 요소를 누르지 않고 그 목적지로 가는 단계를, 펼치기 단추는 승인 없는 누르기 표시를 단 누르기 단계를 보낸다")
     void clicksFreeLinkByGoingToItsTarget() {
         show("""
@@ -1303,6 +1389,12 @@ class BrowserPageActsTest {
         assertThat(result.done()).isZero();
         assertThat(result.block()).isEqualTo(PageActBlock.CHECKOUT_UNCHECKED);
         assertThat(service.acts).isEmpty();
+    }
+
+
+    /** 넘기기 카드가 탭을 지키고, 비서가 결제 화면을 떠난 범위의 일반 조작에만 풀린다. */
+    private void leavePaymentTab() {
+        when(keptTabs.keptTabs(eq(OWNER), eq(NOW), any())).thenAnswer(call -> PURCHASE_SCOPE.forActs().equals(call.getArgument(2)) ? Set.of() : Set.of("T1"));
     }
 
 

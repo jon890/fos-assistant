@@ -23,6 +23,7 @@ import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,6 +77,7 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
         open(SHEET, ORDERS);
 
         assertThat(kept(own())).as("비서가 연 주문 내역").isFalse();
+        assertThat(kept(own().forActs())).as("주문 상세 링크와 일반 조작").isFalse();
         assertThat(keptTabs.protection(user.id(), TAB, now.minus(Duration.ofHours(1)), own())).as("구매 조작").isEqualTo(BrowserTabProtection.KEPT);
         assertThat(keptTabs.kept(user.id(), TAB, now.minus(Duration.ofHours(1)))).as("탭 닫기").isTrue();
     }
@@ -127,6 +129,8 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
         assertThat(kept(new BrowserTabScope(conversationId() + 1000, null))).as("다른 대화").isTrue();
         assertThat(kept(new BrowserTabScope(conversationId(), 1_000_000L))).as("같은 대화의 다른 하위 작업").isTrue();
         assertThat(kept(null)).as("범위를 모르는 호출").isTrue();
+        assertThat(kept(new BrowserTabScope(conversationId() + 1000, null).forActs())).as("다른 대화의 조작").isTrue();
+        assertThat(kept(new BrowserTabScope(conversationId(), 1_000_000L).forActs())).as("다른 하위 작업의 조작").isTrue();
     }
 
 
@@ -138,6 +142,7 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
 
         try (var screen = CardScreen.open(browserScreens, user.id(), sheet.publicId())) {
             assertThat(kept(own())).as("사람이 보는 동안").isTrue();
+            assertThat(kept(own().forActs())).as("사람이 보는 동안의 조작").isTrue();
         }
         assertThat(kept(own())).as("닫은 뒤 비서가 아직 열지 않았다").isTrue();
 
@@ -177,6 +182,29 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
 
         hand();
         assertThat(kept(own())).as("다시 넘긴 주문서").isTrue();
+        assertThat(kept(own().forActs())).as("다시 넘긴 주문서의 조작").isTrue();
+
+        flows.view(user.id(), conversationId(), reload(latest()).publicId(), true);
+        assertThat(codec.open(reload(sheet)).orElseThrow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        open(SHEET, ORDERS);
+        assertThat(kept(own())).as("다시 만료된 뒤 연 주문 내역").isFalse();
+    }
+
+
+    @Test
+    @DisplayName("앞 결제의 내역을 확인하는 동안 다른 상품의 주문서를 같은 탭으로 넘기면, 앞 결제 때문에 새 카드의 화면이 풀리지 않는다")
+    void otherCardKeepsSameTab() {
+        ConnectorAction first = expired();
+        open(SHEET, ORDERS);
+        assertThat(kept(own())).isFalse();
+
+        assertThat(paymentHandoffs.open(user.id(), origin(), TAB, PaymentHandoffs.Stage.ORDER_SHEET,
+            new PaymentHandoffs.Order("가게", "유리컵", List.of("파랑"), 1, 9900L, true)).opened()).isTrue();
+
+        assertThat(codec.open(reload(first)).orElseThrow().phase()).as("앞 결제는 아직 확인 중").isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(latest().paymentRootId()).as("새 묶음").isNotEqualTo(reload(first).paymentRootId());
+        assertThat(kept(own())).as("새 카드의 화면 읽기").isTrue();
+        assertThat(kept(own().forActs())).as("새 카드의 화면 조작").isTrue();
     }
 
 
@@ -216,6 +244,13 @@ class PaymentLookupTabTest extends ProductOfferTestBase {
     private void hand() {
         assertThat(paymentHandoffs.open(user.id(), origin(), TAB, PaymentHandoffs.Stage.ORDER_SHEET,
             new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L)).opened()).isTrue();
+    }
+
+
+    /** 이 탭으로 마지막에 넘긴 줄이다. */
+    private ConnectorAction latest() {
+        return actions.findAll().stream().filter(row -> row.handoff() != null && TAB.equals(row.handoff().tab()))
+            .max(Comparator.comparing(ConnectorAction::id)).orElseThrow();
     }
 
 

@@ -358,6 +358,22 @@ class BrowserTabControlTest {
 
 
     @Test
+    @DisplayName("비서가 떠난 결제 화면의 탭은 목록에 없어도 그 범위의 조작을 받는 탭으로 답하고, 다른 범위와 조작 중인 탭과 없는 탭은 아니라고 답한다")
+    void leftPaymentTabIsActableOnlyInItsScope() {
+        BrowserTabScope scope = new BrowserTabScope(5L, null);
+        purchase.put("A1", scope.forActs());
+
+        assertThat(control.list(browser(OWNER), scope).tabs()).extracting(BrowserWindow::id).doesNotContain("A1");
+        assertThat(control.actable(browser(OWNER), scope, "A1")).isTrue();
+        assertThat(control.actable(browser(OWNER), new BrowserTabScope(5L, 9L), "A1")).isFalse();
+        assertThat(control.actable(browser(OWNER), scope, "GONE")).isFalse();
+        try (var held = agentTabs.hold(11L, "A1")) {
+            assertThat(control.actable(browser(OWNER), scope, "A1")).as("조작 중").isFalse();
+        }
+    }
+
+
+    @Test
     @DisplayName("읽는 사이 사람이 가져가면 서비스가 읽은 결과를 버리고 사람이 쥔 것으로 끝낸다")
     void discardsWhenHumanTakesOverDuringRead() {
         ownerCdp.responses.put("Runtime.evaluate", EVALUATED);
