@@ -2942,6 +2942,31 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "승인 뒤 조작 성공={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("승인한 담당이 막았던 화면을 이어받은 뒤 멈추면, 조작을 했든 읽기만 했든 승인 없는 비서가 결과를 받아 답할 때 넘길 수 있다")
+    void handsScreenContinuedByApprovedWorker(boolean acted) throws Exception {
+        startPurchasePlan();
+        var caller = owners.resolve(PROFILE, root, root);
+        judgePurchases(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e2","kind":"button","label":"옵션 고르기","effect":"write","delegatable":true},
+            {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test","delegatable":true}""");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        choosePurchaseInCurrentTask(caller);
+        readBeforeAction();
+        if (acted) {
+            assertThat(text(call("browser_page_act", act("e2", "click", null).put("purchase", true)))).contains("\"done\":1");
+        }
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = NOW(6) WHERE id = ?", caller.id());
+        jdbc.update("UPDATE delegated_subtask SET status = 'FAILED' WHERE id = ?", caller.subtaskId());
+        answerInAnotherRun();
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
     @Test
     @DisplayName("구매 단추를 막은 뒤 그 탭에서 다른 조작이 하나라도 성공했으면 막은 화면으로 보지 않는다")
     void forgetsBlockedPurchaseAfterAnotherActionSucceeds() throws Exception {
@@ -2971,13 +2996,17 @@ class McpBrowserTabToolsTest {
     }
 
 
-    @Test
-    @DisplayName("구매 단추를 막은 뒤 사용자가 새 글로 다른 일을 부탁했으면 같은 탭의 같은 화면도 넘길 수 있다")
-    void forgetsBlockedPurchaseForNextAsk() throws Exception {
+    @ParameterizedTest(name = "새 글로 연 차례={0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("구매 단추를 막은 뒤 사용자가 다른 말을 해도 맡긴 일의 결과를 전하는 차례에서는 넘기지 않고, 그 새 글로 연 차례에서는 같은 화면도 넘길 수 있다")
+    void tellsNextAskFromResultTurn(boolean asked) throws Exception {
         blockPurchase();
-        messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "이 화면의 후기를 보여 줘", Instant.now()));
+        var next = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "이 화면의 후기를 보여 줘", Instant.now()));
+        if (asked) {
+            jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", next.id(), run.id());
+        }
 
-        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains(asked ? "handed_off" : "누르지 않은 까닭");
     }
 
 
@@ -3017,10 +3046,45 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @Test
+    @DisplayName("일의 결과를 전하던 차례가 다시 맡긴 일이 구매 단추를 막혔어도, 그 결과를 전하는 다음 차례가 화면을 넘기지 못한다")
+    void refusesHandingAfterSecondDelegation() throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        // 결과를 전하는 차례와 그 차례가 맡긴 일은 뿌리 실행에 질문이 없다
+        jdbc.update("UPDATE agent_execution SET question_message_id = NULL WHERE id = ?", run.id());
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_unattended", "누르지 않았다");
+        answerInAnotherRun();
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("누르지 않은 까닭");
+    }
+
+
+    @Test
+    @DisplayName("예약 작업처럼 질문 없이 열린 다른 대화의 실행은 앞 부탁이 막은 화면과 같은 화면이어도 넘길 수 있다")
+    void handsSameScreenForAnotherConversation() throws Exception {
+        blockPurchase();
+        Conversation elsewhere = conversations.save(Conversation.startedBy(dad.id(), TITLE_OF_CHAT, conversation.agentId(), Instant.now()));
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = NOW(6) WHERE id = ?", run.id());
+        browserTurns.refresh(dad.id());
+        root = McpCallSigner.newRoot();
+        run = McpCallSigner.running(executions, agents, dad.id(), elsewhere.id(), PROFILE, root);
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+
+        assertThat(handoffs.open(current(dad), elsewhere.id())).hasSize(1);
+    }
+
+
     /** 한 실행이 구매 단추를 누르려다 막히고, 같은 대화의 다른 실행이 이어받은 상태를 만든다. */
     private void blockPurchase() throws Exception {
         productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
         assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        answerInAnotherRun();
+    }
+
+
+    /** 도는 실행이 끝나고, 질문 없이 새 뿌리로 열린 차례가 그 결과를 받아 답하는 상태다. */
+    private void answerInAnotherRun() {
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED', finished_at = NOW(6) WHERE id = ?", run.id());
         browserTurns.refresh(dad.id());
         root = McpCallSigner.newRoot();

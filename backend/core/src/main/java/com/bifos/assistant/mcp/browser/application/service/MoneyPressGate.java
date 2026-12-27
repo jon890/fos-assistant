@@ -207,6 +207,15 @@ public class MoneyPressGate {
     }
 
 
+    /** 화면을 읽었다. 승인한 담당이 이어 간 화면이면, 그 결과를 받아 답하는 승인 없는 비서도 넘길 수 있게 막은 기록을 지운다. */
+    public void read(McpCaller caller, ScreenRead screen) {
+        blockedScreens.read(caller, screen);
+        if (blockedScreens.remembers(caller, screen.tabId()) && approved(caller, screen)) {
+            blockedScreens.forget(caller, screen.tabId());
+        }
+    }
+
+
     /** 구매 단추를 막은 화면 그대로라 사람에게 넘기지 않을 화면인가. 사람이 승인한 구매를 이어 가는 탭이면 아니다. */
     public boolean blockedPage(McpCaller caller, ScreenRead screen) {
         return blockedScreens.blocked(caller, screen) && !approved(caller, screen);

@@ -1000,7 +1000,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         }
         taskKnowledgeTrail.visitScreen(caller.executionId(), read.site());
         frame(caller, root, screen.tabId(), read.site());
-        blockedScreens.read(caller, screen);
+        moneyGate.read(caller, screen);
         return screen;
     }
 
