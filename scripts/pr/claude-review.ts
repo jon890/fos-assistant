@@ -301,6 +301,46 @@ export function measureSize(
   }
 }
 
+/** 크기 라벨을 어떻게 바꿀지. 앞 등급과, 등급이 대신한 옛 라벨을 뗀다. 등급을 모르면 그대로 둔다. */
+export function sizeLabelChange(labels: string[], grade: string | undefined) {
+  if (!grade) return { add: [], remove: [] };
+  const label = `size/${grade}`;
+  return {
+    add: labels.includes(label) ? [] : [label],
+    remove: labels.filter(
+      (name) =>
+        name !== label && (name.startsWith("size/") || name === "규모:큼"),
+    ),
+  };
+}
+
+/** 크기 라벨을 등급에 맞춘다. 라벨은 검사가 아니라서 바꾸지 못해도 리뷰는 게시한다. */
+export function updateSizeLabel(
+  route: string,
+  labels: string[],
+  grade: string | undefined,
+  call: typeof gh = gh,
+): void {
+  const { add, remove } = sizeLabelChange(labels, grade);
+  try {
+    if (add.length > 0)
+      call(
+        ["api", route, "--method", "POST", "--silent", "--input", "-"],
+        JSON.stringify({ labels: add }),
+      );
+    for (const name of remove)
+      call([
+        "api",
+        `${route}/${encodeURIComponent(name)}`,
+        "--method",
+        "DELETE",
+        "--silent",
+      ]);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 function prepare(directory: string): void {
   const { repo, number } = target();
   const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`])) as Pull;
@@ -448,11 +488,18 @@ function publish(directory: string): void {
   const head = env.REVIEW_HEAD ?? "";
   if (pull.head.sha !== head)
     throw new Error("리뷰하는 동안 PR 에 새 커밋이 올라왔다");
+  git(".", ["fetch", "--quiet", "--no-tags", "origin", head]);
+  // 새로 볼 변경이 없거나 모델이 실패한 실행도 크기 라벨은 맞춘다.
+  const size = measureSize(pull.base.sha, head);
+  updateSizeLabel(
+    `repos/${repo}/issues/${number}/labels`,
+    pull.labels.map(({ name }) => name),
+    size?.grade,
+  );
   if (env.REVIEW_NEEDED === "false") {
     summary(`${env.REVIEW_SKIPPED}.`);
     return;
   }
-  git(".", ["fetch", "--quiet", "--no-tags", "origin", head]);
   const last = lastMark(
     pages(`repos/${repo}/pulls/${number}/reviews?per_page=100`),
   );
@@ -469,7 +516,7 @@ function publish(directory: string): void {
     scope: env.REVIEW_SCOPE ?? "",
     model: used,
     requested: env.REVIEW_REQUESTED ?? "",
-    size: measureSize(pull.base.sha, head),
+    size,
   });
   const posted = JSON.parse(
     gh(
