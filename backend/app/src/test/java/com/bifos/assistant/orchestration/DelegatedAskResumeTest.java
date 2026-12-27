@@ -135,7 +135,7 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
         List<HermesRunCommand> runs = subtaskRuns(running);
         assertThat(runs.get(0).input()).as("답하기 전").doesNotContain("user_asked");
         if (blocked) {
-            assertThat(runs.get(1).input()).containsSubsequence("내가 직접 할게", "막은 그 구매 단추를 직접 하겠다는 뜻이 분명할 때만", "user_asked", "그 단추를 넘기거나 직접 누르기를 권하지 않는다",
+            assertThat(runs.get(1).input()).containsSubsequence("내가 직접 할게", "막은 그 단추를 직접 하겠다는 뜻이 분명할 때만", "user_asked", "그 단추를 넘기거나 권하지 않는다",
                 "승인한 구매의 결제는 받은 지시대로 하고, 사람 확인과 본인 인증은 정해진 대로 넘긴다");
         } else {
             assertThat(runs.get(1).input()).contains("내가 직접 할게").doesNotContain("user_asked");

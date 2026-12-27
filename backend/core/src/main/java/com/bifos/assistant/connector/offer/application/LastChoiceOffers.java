@@ -306,8 +306,12 @@ public class LastChoiceOffers implements PurchaseCandidates {
             if (terms.ready() && !state.choice().matchesConfiguration(state.listing(), terms.quantity(), terms.options())) {
                 return "주문서에서 확인한 수량과 옵션이 선택과 다르거나 확인되지 않았다. 선택한 구성으로 맞추고 quantity 와 options 를 다시 읽어 보고한다.";
             }
+            boolean buying = "BUY".equals(state.listing().scope());
+            if (!terms.ready() && buying && terms.quantity() == null && (terms.orderTotalKrw() != null || terms.orderSubtotalKrw() != null)) {
+                return "읽은 금액이 몇 개의 금액인지 quantity 에 넣어 다시 보고한다.";
+            }
             var saved = state.choice().report(state.listing(), lookupId, terms, state.now());
-            if (terms.ready() && "BUY".equals(state.listing().scope()) && !saved.quoted()) {
+            if (terms.ready() && buying && !saved.quoted()) {
                 return "미리 골라 둘 카드와 포인트의 합계가 combinations 에 없다. 빠진 조합: " + selected(saved) + ". 입력에 card 나 pointsKrw 가 있으면 사람이 고른 그 조합을 읽는다. " + COMBINATION_RULE;
             }
             cards.save(state.row(), saved);
@@ -316,8 +320,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
                 reached(caller.userId(), state.listing(), saved, payable ? PurchaseStage.PAY_CARD : PurchaseStage.ORDER_SHEET);
             }
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
-                : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
-                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, "BUY".equals(state.listing().scope()));
+                : saved.selectable(state.listing()) ? "읽은 금액과 확인하지 못한 값을 카드에 표시했다. 사람이 승인하거나 다시 읽기, 취소를 고를 때까지 기다린다."
+                    : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
+                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, buying);
         });
     }
 

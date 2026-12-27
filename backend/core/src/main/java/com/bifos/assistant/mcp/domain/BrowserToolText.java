@@ -122,8 +122,6 @@ public enum BrowserToolText {
     MONEY_CARD_NEXT("money.card.next"),
     MONEY_UNATTENDED_MESSAGE("money.unattended.message"),
     MONEY_UNATTENDED_NEXT("money.unattended.next"),
-    MONEY_UNSURE_MESSAGE("money.unsure.message"),
-    MONEY_UNSURE_NEXT("money.unsure.next"),
     MONEY_CHANGED_MESSAGE("money.changed.message"),
     MONEY_CHANGED_NEXT("money.changed.next"),
     MONEY_CHANGED_CARD_MESSAGE("money.changed_card.message"),

@@ -634,6 +634,38 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("합계와 결제수단을 모르는 채 승인해도 모르던 카드와 배송지가 보였다고 다시 묻지 않고, 오르면 묻고, 한 번 승인으로 한 번만 누른다")
+    void submitsPartlyReadApproval() {
+        var report = preview(id, 1);
+        report.remove(List.of("shippingKrw", "discountKrw", "orderTotalKrw", "destination", "combinations", "options", "balanceKrw", "usableKrw"));
+        report.put("pointsSupported", false).put("ready", false).put("orderSheet", false).put("failureReason", "주문서를 열지 못했어요").putArray("cards");
+        report.remove("quantity");
+        assertThat(candidates.report(caller, report)).contains("quantity 에 넣어 다시 보고한다");
+        report.put("quantity", 1);
+        assertThat(candidates.report(caller, report)).contains("사람이 승인하거나");
+        var card = onlyCard().lastChoice();
+        assertThat(card.canCommit()).isTrue();
+        assertThat(card.conditions().ready()).isFalse();
+        assertThat(card.orderTotalKrw()).isEqualTo(18900);
+        assertThat(card.chargeKrw()).isEqualTo(18900);
+
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, null), ChoiceIntent.BUY);
+        assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).anySatisfy(input -> assertThat(input)
+            .contains("주문서를 열지 못했어요", "고른 금액보다 크지 않으면 다시 묻지 않는다", "앞에서 멈춘 구매 단추를 이제 누른다", "다시 누르지 않고 주문 내역을 확인해"));
+        assertThat(click(raised(18901, 18901, null), true)).isFalse();
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
+
+        assertThat(click(order("컵", 0, 18900, false), false)).isTrue();
+        assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+        assertThat(flow().choice().current().card()).isEqualTo(CARD);
+        assertThat(flow().choice().current().destination()).isEqualTo("집");
+    }
+
+
+    @Test
     @DisplayName("승인과 같은 금액이어도 주문 수량이나 대조한 옵션이 다르면 제출을 기록하거나 결제 단추를 누르지 않는다")
     void rejectsWrongSubmissionConfiguration() {
         choose(0);

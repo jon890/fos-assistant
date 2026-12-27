@@ -81,7 +81,7 @@ components:
         orderTotalKrw:
           type: integer
           format: int64
-          description: 구매를 맡기기 전에는 카드 할인과 포인트를 쓰지 않은 주문서의 합계다. 고른 조합의 합계는 conditions.combinations에서 읽는다. 맡긴 뒤에는 고른 조합의 합계다
+          description: 구매를 맡기기 전에는 카드 할인과 포인트를 쓰지 않은 주문서의 합계다. conditions.ready가 거짓이면 화면에서 읽은 만큼의 금액이고 하나도 읽지 못했으면 생략한다. 고른 조합의 합계는 conditions.combinations에서 읽는다. 맡긴 뒤에는 고른 조합의 합계다
         chargeKrw:
           type: integer
           format: int64
@@ -92,6 +92,7 @@ components:
           type: boolean
         canCommit:
           type: boolean
+          description: 구매를 맡길 수 있으면 참이다. 주문 합계나 결제수단을 다 읽지 못해 conditions.ready가 거짓이어도, 읽은 금액이 있으면 참일 수 있다
         canConfirmPrice:
           type: boolean
         canCancel:

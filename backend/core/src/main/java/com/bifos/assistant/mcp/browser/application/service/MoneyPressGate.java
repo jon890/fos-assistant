@@ -37,14 +37,12 @@ import org.springframework.stereotype.Component;
  * 비서가 낸 누르기의 결과({@link MoneyPress})로 누를지, 막을지, 한 번 더 판단할지 정한다(docs/features/connectors/money-screen-judgment/spec.md 의
  * REQ5, REQ11, REQ18).
  *
- * <p>단추가 무엇인지는 화면을 읽은 비서와 판단 모델이 정한다. 서버는 단추 이름으로 판정하지 않고, 승인한 구매의 탭인지와 답의 값으로 길만 고른다. 모르면 누르지 않는다.
+ * <p>단추가 무엇인지는 화면을 읽은 비서와 판단 모델이 정한다. 서버는 단추 이름으로 판정하지 않고, 승인한 구매의 탭인지와 답의 값으로 길만 고른다. 주문되지 않는다는 답이 아니면 누르지 않고 승인 카드로 안내한다.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class MoneyPressGate {
-    /** 같은 단추의 판단이 이만큼 모름이면 승인 카드로 안내한다. */
-    private static final int UNSURE_LIMIT = 2;
     /** 같은 단추를 판단하는 동안 화면이 이만큼 바뀌면 더 판단하지 않고 승인 카드로 안내한다. */
     private static final int CHANGED_LIMIT = 3;
     /** 되풀이를 셀 때 단추 이름에서 빼는 글이다. 남은 시간이 흐르는 이름도 같은 단추로 센다. */
@@ -131,7 +129,7 @@ public class MoneyPressGate {
         String button = button(before, ref, false);
         String counted = button(before, ref, true);
         // 이미 막은 단추는 이 실행에서 다시 판단하지 않고 같은 안내를 준다
-        if (retries.purchaseChecks(caller, "card:" + button) > 0 || retries.purchaseChecks(caller, "unsure:" + counted) >= UNSURE_LIMIT) {
+        if (retries.purchaseChecks(caller, "card:" + button) > 0) {
             return blockedPurchase(ask, "money_recheck:purchase_button:repeated", card(caller, ""));
         }
         if (retries.purchaseChecks(caller, "changed:" + counted) >= CHANGED_LIMIT) {
@@ -139,15 +137,10 @@ public class MoneyPressGate {
         }
         var input = MoneyActionJudge.input(before.read(), ref, ask.money().effect());
         MoneyActionVerdict verdict = judge.judge(caller, before.read(), ref, ask.money().effect());
+        // 모르거나 판단하지 못한 단추도 바로 결제될 수 있는 단추와 같게 다룬다(사용자 결정 2026-12-28)
         if (verdict.result() != MoneyActionVerdict.Result.NONE) {
-            boolean charge = verdict.result() == MoneyActionVerdict.Result.MAY_CHARGE;
-            boolean stop = charge || retries.countPurchaseCheck(caller, "unsure:" + counted) >= UNSURE_LIMIT;
-            if (charge) {
-                retries.countPurchaseCheck(caller, "card:" + button);
-            }
-            return blockedPurchase(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT),
-                stop ? card(caller, verdict.reason())
-                    : refused("purchase_recheck_unsure", BrowserToolText.MONEY_UNSURE_MESSAGE, BrowserToolText.MONEY_UNSURE_NEXT, verdict.reason()));
+            retries.countPurchaseCheck(caller, "card:" + button);
+            return blockedPurchase(ask, "money_recheck:purchase_button:" + verdict.result().name().toLowerCase(Locale.ROOT), card(caller, verdict.reason()));
         }
         Map<String, Object> failure = new LinkedHashMap<>();
         ScreenRead after = reread.apply(failure);

@@ -684,6 +684,23 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 등록 카드를 읽지 못했는가. 다 읽은 조건에서 카드를 받지 않는 주문이라고 했으면 아니다. */
+        boolean cardUnread() {
+            return cards.isEmpty() && (cardsSupported || !ready);
+        }
+
+
+        /** 다 읽지 못한 주문에서 읽은 만큼의 금액이다. 주문 합계를 읽지 못했으면 상품 합계에 읽은 배송비와 할인만 셈한다. 읽은 금액이 없으면 null 이다. */
+        Long knownTotal() {
+            if (orderTotalKrw == null && orderSubtotalKrw == null) {
+                return null;
+            }
+            long known = orderTotalKrw != null ? orderTotalKrw
+                : Math.subtractExact(Math.addExact(orderSubtotalKrw, Objects.requireNonNullElse(shippingKrw, 0L)), Objects.requireNonNullElse(discountKrw, 0L));
+            return known > 0 ? known : null;
+        }
+
+
         public boolean completeTotal() {
             return shippingKrw != null && discountKrw != null && orderSubtotalKrw != null && orderTotalKrw != null;
         }
@@ -839,13 +856,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         require(priced || !read.ready());
         boolean matched = priced && matchesConfiguration(listing, read.quantity(), read.options());
         require(!read.ready() || matched && read.completeTotal());
-        // 실제 주문 합계를 확인하기 전에는 할인된 후보 가격으로 승인할 금액을 계산하지 않는다.
-        Long total = matched && read.completeTotal() ? read.orderTotalKrw() : null;
-        Terms checked = read.checked(total, "BUY".equals(listing.scope()));
-        if (total == null) {
-            Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, null);
-            return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, null, null, null, null, tab, false, consents, null, false, null, null, null, null);
+        if (!read.ready()) {
+            return reportPart(listing, read);
         }
+        // 실제 주문 합계를 확인하기 전에는 할인된 후보 가격으로 승인할 금액을 계산하지 않는다.
+        Long total = read.orderTotalKrw();
+        Terms checked = read.checked(total, "BUY".equals(listing.scope()));
         Preferred preferred = settled(checked, asking(checked), total);
         checked = checked.with(checked.rewards(), preferred, checked.combinations());
         // 기본값은 카드를 미리 채울 뿐이다. intent 는 사람이 마지막 단추를 누를 때만 생긴다.
@@ -853,6 +869,33 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             preferred == null || preferred.pointsKrw() == null ? 0 : preferred.pointsKrw(), preferred == null ? null : preferred.cardId());
         // 고른 조합의 합계는 마지막 선택 때 정한다. 여기서는 카드 할인과 포인트를 쓰지 않은 합계만 둔다.
         return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, checked, new Price(total, total), null, null, null, tab, false, consents, null, false, null, null, null, null);
+    }
+
+
+    /**
+     * 다 읽지 못한 조건이다. 읽은 만큼의 금액으로 승인받을 수 있게 그 금액과 카드만 남긴다. 조합마다의 합계와 포인트는 확인하지 못했으므로 받지 않는다. 금액을 하나도 읽지
+     * 못했으면 금액을 비우고, 그 카드로는 승인하지 못한다.
+     */
+    private LastChoice reportPart(Listing listing, Terms read) {
+        Long known = readPart(listing, read) ? read.knownTotal() : null;
+        Preferred sent = known == null || !"BUY".equals(listing.scope()) ? null : read.checkedDefault(known);
+        Preferred preferred = sent == null ? null : new Preferred(sent.cardId(), null, sent.reason(), sent.leaveCardEmpty(), null, sent.cardChanged());
+        Selection current = new Selection(selection.candidateId(), selection.optionIds(), selection.quantity(), 0, preferred == null ? null : preferred.cardId());
+        return new LastChoice(revision + 1, expiresAt, optionsOpened, current, null, read.with(List.of(), preferred, List.of()), known == null ? null : new Price(known, known),
+            null, null, null, tab, false, consents, null, false, null, null, null, null);
+    }
+
+
+    /** 다 읽지 못한 조건의 금액이 고른 구성의 것인가. 몇 개의 금액인지 모르면 쓰지 않는다. 옵션은 읽지 못했을 수 있어 다르게 읽었을 때만 거른다. 제출할 때 수량과 옵션을 다시 대조한다. */
+    private boolean readPart(Listing listing, Terms read) {
+        return picked(listing).priced() && matchesConfiguration(listing, read.quantity(), read.options() == null ? selectedOptions(listing) : read.options());
+    }
+
+
+    /** 카드에 보일 금액이 고른 구성에서 읽은 것인가. */
+    public boolean priceRead(Listing listing) {
+        return terms.ready() ? terms.completeTotal() && matchesConfiguration(listing, terms.quantity(), terms.options())
+            : readPart(listing, terms) && terms.knownTotal() != null;
     }
 
 
@@ -917,15 +960,23 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** 구매를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. */
+    /**
+     * 구매를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. 합계나 결제수단을 다 읽지 못했어도 읽은 금액이 있으면 구매는 그 금액으로
+     * 맡길 수 있다.
+     */
     public boolean selectable(Listing listing) {
-        return terms != null && picked(listing).priced() && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
-            && ("PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row)));
+        if (terms == null || price == null || intent != null || !picked(listing).priced() || !priceRead(listing)) {
+            return false;
+        }
+        if (!terms.ready()) {
+            return "BUY".equals(listing.scope()) && within(listing, price.orderTotalKrw());
+        }
+        return "PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row));
     }
 
 
     private boolean payable(Listing listing, Combination row) {
-        return row.available() && within(listing, row.orderTotalKrw()) && (!terms.cards().isEmpty() || row.orderTotalKrw() == 0
+        return row.available() && within(listing, row.orderTotalKrw()) && (!terms.cards().isEmpty() || terms.cardUnread() || row.orderTotalKrw() == 0
             || row.orderTotalKrw() <= terms.limit(price.orderTotalKrw()) && row.covers(null, row.orderTotalKrw()));
     }
 
@@ -954,16 +1005,24 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         long total = price.orderTotalKrw();
         if ("PREPARE".equals(requested)) {
             require(item.pointsKrw() == 0 && item.cardId() == null);
+        } else if (!terms.ready()) {
+            // 포인트와 조합마다의 합계는 확인하지 못했다. 읽은 금액으로만 맡긴다
+            require(item.pointsKrw() == 0 && payer(item));
         } else {
             // 읽지 않은 조합의 합계를 다른 조합에서 셈하지 않는다. 읽은 조합의 합계로만 맡긴다.
             total = terms.combinationOf(item.cardId(), item.pointsKrw()).map(Combination::orderTotalKrw).orElseThrow(IllegalArgumentException::new);
-            require(within(listing, total) && (total == item.pointsKrw() ? item.cardId() == null
-                : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId()))));
+            require(within(listing, total) && (total == item.pointsKrw() ? item.cardId() == null : payer(item)));
         }
         long charge = total - item.pointsKrw();
         // 선택 기한 막바지에 맡겨도 주문서 작성과 금액 확인, 제출 전에 기한이 지나지 않게 맡긴 때부터 다시 센다. 앞당기지는 않는다.
         Instant deadline = later(expiresAt, now.plus(CHECKOUT_WINDOW));
         return new LastChoice(revision + 1, deadline, optionsOpened, item, null, terms, new Price(total, charge), requested, null, now, tab, false, consents, null, true, now, null, now, null);
+    }
+
+
+    /** 화면에서 읽은 카드를 골랐는가. 카드를 읽지 못했으면 카드 없이 맡긴다. */
+    private boolean payer(Selection item) {
+        return terms.cardUnread() ? item.cardId() == null : terms.cards().stream().anyMatch(card -> card.id().equals(item.cardId()));
     }
 
 

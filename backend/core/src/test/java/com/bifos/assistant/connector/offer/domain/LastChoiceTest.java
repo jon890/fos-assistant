@@ -538,6 +538,66 @@ class LastChoiceTest {
     }
 
 
+    /** 상품 화면에서 상품 합계와 수량만 읽었다. 배송비, 주문 합계, 결제수단은 모른다. */
+    private static Terms part(Long subtotal, Integer quantity, List<String> options, List<Card> cards) {
+        return new Terms(null, null, null, false, null, null, !cards.isEmpty(), cards, false, subtotal, null, quantity, options, "주문서를 열지 못했어요");
+    }
+
+
+    @Test
+    @DisplayName("합계와 결제수단을 읽지 못해도 읽은 금액으로 구매를 맡기고, 승인할 때 모르던 값이 붙어도 그 금액을 넘지 않으면 다시 묻지 않는다")
+    void approvesPartlyReadPrice() {
+        var read = reported(LISTING, part(17000L, 2, null, List.of()));
+        assertThat(read.selectable(LISTING)).isTrue();
+        assertThat(read.price()).isEqualTo(new Price(17000, 17000));
+        assertThatThrownBy(() -> read.choose(LISTING, item(1000, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> read.choose(LISTING, item(0, CARD.id()), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+
+        var chosen = read.choose(LISTING, item(0, null), "BUY", NOW);
+        assertThat(chosen.approvedAt()).isEqualTo(NOW);
+        assertThat(chosen.compare(new Price(17000, 17000))).isSameAs(chosen);
+        assertThat(chosen.compare(new Price(16000, 15000)).change().pending()).isFalse();
+        assertThat(chosen.compare(new Price(17001, 17001)).change().pending()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("다 읽지 못한 조건에서도 읽은 배송비와 할인은 금액에 넣고, 읽은 카드가 있으면 그 카드를 골라야 맡긴다")
+    void partlyReadKeepsKnownValues() {
+        var read = reported(LISTING, new Terms(2000L, 1000L, "집", true, 20000L, 18000L, true, List.of(CARD), false, 17000L, null, 2, List.of("색 파랑"), null, null,
+            new LastChoice.Preferred(CARD.id(), 5000L, "늘 쓰는 카드예요", false), SAME));
+        assertThat(read.price()).isEqualTo(new Price(18000, 18000));
+        assertThat(read.selection()).isEqualTo(item(0, CARD.id()));
+        assertThat(read.terms().combinations()).isEmpty();
+        assertThatThrownBy(() -> read.choose(LISTING, item(0, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(read.choose(LISTING, item(0, CARD.id()), "BUY", NOW).intent()).isEqualTo("BUY");
+    }
+
+
+    @Test
+    @DisplayName("금액을 하나도 읽지 못했거나 수량이나 옵션이 다른 금액, 예산을 넘는 금액은 다 읽지 못한 조건으로 승인하지 못하고 주문서 준비도 맡기지 못한다")
+    void refusesPartWithoutUsablePrice() {
+        for (var terms : List.of(part(null, 2, null, List.of(CARD)), part(0L, 2, null, List.of()), part(17000L, 1, null, List.of()), part(17000L, null, null, List.of()),
+            part(17000L, 2, List.of("색 빨강"), List.of()), part(18901L, 2, null, List.of()))) {
+            var read = reported(LISTING, terms);
+            assertThat(read.selectable(LISTING)).as(terms.toString()).isFalse();
+            assertThatThrownBy(() -> read.choose(LISTING, item(0, null), "BUY", NOW)).isInstanceOf(IllegalArgumentException.class);
+        }
+        var prepare = new Listing(1L, 2L, 3L, null, null, null, "PREPARE", 18900L, 2, LISTING.candidates(), null, List.of());
+        assertThat(reported(prepare, part(17000L, 2, null, List.of())).selectable(prepare)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("합계를 다 읽고 등록 카드만 읽지 못했으면 카드 없이 맡기고, 카드를 받지 않는 주문은 포인트로 모두 내야 맡긴다")
+    void approvesWithoutReadCard() {
+        for (boolean supported : List.of(true, false)) {
+            var read = reported(LISTING, new Terms(2000L, 100L, "집", false, null, null, supported, List.of(), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null, null, SAME));
+            assertThat(read.selectable(LISTING)).isEqualTo(supported);
+        }
+    }
+
+
     private static final Card OTHER = new Card(UUID.randomUUID(), "다른카드", "5678");
     private static final Listing GIFT = new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 1, List.of(
         new Candidate("gift", "선물", "가게", "https://example.com/gift", null, null, 20000L, 0L, null, null, null, null, true, List.of())), null, List.of());
