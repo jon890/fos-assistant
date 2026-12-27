@@ -116,9 +116,16 @@ export function withBackendAddress(body: string, address: string): string {
  */
 export function withStoreBrowser(body: string, program: string): string {
   if (program === "") return body;
-  const parsed = JSON.parse(body) as { HostConfig: { Binds?: string[] } };
-  const { Binds = [] } = parsed.HostConfig;
-  parsed.HostConfig.Binds = [...Binds, `${program}:/usr/local/bin/chromium:ro`];
+  const parsed = JSON.parse(body) as { HostConfig: { Mounts?: object[] } };
+  // Binds 는 없는 파일을 폴더로 만들어 원래 Chromium 이 뜬다. Mounts 는 만들기가 실패한다
+  parsed.HostConfig.Mounts = [
+    {
+      Type: "bind",
+      Source: program,
+      Target: "/usr/local/bin/chromium",
+      ReadOnly: true,
+    },
+  ];
   return JSON.stringify(parsed);
 }
 
@@ -217,13 +224,13 @@ async function answerBlock(
   }
 }
 
-/** `storeBrowserFile` 은 붙일 파일의 자리를 적어 두는 곳이다. 이 컨테이너가 다시 켜져도 실제 사이트를 여는 브라우저로 돌아가지 않게 한다. */
+/** `storeBrowserFile` 은 붙일 파일의 자리를 적어 두는 곳이다. 이 컨테이너를 새로 만들어도 남는 볼륨이라, 실행기가 끄지 않는 한 실제 사이트를 여는 브라우저로 돌아가지 않는다. */
 export function createProxy(
   socketPath: string,
   policy: CreatePolicy,
   backendAddress: string,
   block: RequestBlock,
-  storeBrowserFile = "/tmp/store-browser",
+  storeBrowserFile = "/sandbox-proxy/store-browser",
 ): Server {
   const storeBrowser = () =>
     existsSync(storeBrowserFile) ? readFileSync(storeBrowserFile, "utf-8") : "";

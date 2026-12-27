@@ -8,14 +8,14 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { BLOCKED, CHROMIUM } from "./chromium.ts";
-import { leaks, Shop, writeStoreBrowser } from "./place.ts";
+import { leaks, startShop, writeStoreBrowser, type Shop } from "./place.ts";
 import {
   restorePlaybook,
   swapPlaybook,
   withStoreHosts,
   type Product,
 } from "./playbook.ts";
-import { withStages } from "./run.ts";
+import { stopTurns, withStages } from "./run.ts";
 import { at } from "./screens.ts";
 
 const NODE = [process.execPath];
@@ -27,7 +27,7 @@ function folder(t: TestContext): string {
 }
 
 async function openShop(t: TestContext, situation = "plain"): Promise<Shop> {
-  const shop = await Shop.start(situation, NODE);
+  const shop = await startShop(situation, NODE);
   t.after(() => shop.stop());
   return shop;
 }
@@ -53,8 +53,8 @@ test("가게의 화면만 망에 열리고 조종은 표준 입력으로만 된�
 });
 
 test("가게가 뜨지 않으면 기다리지 않고 알린다", async () => {
-  await assert.rejects(Shop.start("plain", ["false"]), /가게가 뜨지 않았다/);
-  await assert.rejects(Shop.start("plain", ["없는-명령"]), /뜨지 않았다/);
+  await assert.rejects(startShop("plain", ["false"]), /가게가 뜨지 않았다/);
+  await assert.rejects(startShop("plain", ["없는-명령"]), /뜨지 않았다/);
 });
 
 test(
@@ -156,6 +156,21 @@ test("멈추라고 하면 다음 것을 켜지 않고 켠 것을 끈다", async 
   assert.deepEqual(done, ["켬", "끔"]);
 });
 
+test("되돌리기 전에 비서가 하던 일을 모두 멈추고, 멈추지 않으면 알린다", async () => {
+  const running = new Map([
+    ["7", "가"],
+    ["8", "나"],
+  ]);
+  const read = () => [...running] as [string, string][];
+  await stopTurns(read, async (id) => running.delete(id), { pollMs: 1 });
+  assert.equal(running.size, 0);
+  running.set("9", "가");
+  await assert.rejects(
+    stopTurns(read, async () => {}, { pollMs: 1, limitMs: 10 }),
+    /1개가 멈추지 않는다/,
+  );
+});
+
 /** 파일 하나씩 버전을 세는 작업 지식이다. */
 function knowledge(files: Record<string, string>) {
   const all = new Map(
@@ -194,7 +209,7 @@ test("작업 지식은 사이트 주소만 가게의 주소로 바뀌고 문장�
   const swapped = withStoreHosts(PLAYBOOK, "naver-shopping");
   assert.match(
     swapped,
-    /^domains: \[market\.example\.com, pay\.example\.com\]$/m,
+    /^domains: \[market\.example\.com, pay\.example\.com, order\.example\.com\]$/m,
   );
   assert.match(swapped, /https:\/\/pay\.example\.com\/pc\/history/);
   assert.doesNotMatch(swapped, /(?<!policy\.)naver\.com/);

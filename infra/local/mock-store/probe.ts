@@ -5,11 +5,7 @@ import { Chromium } from "./chromium.ts";
 /** 두 화면을 열었을 때의 오류와, 조종 입구에 접속됐는지다. 오류가 없으면 칸이 없다. */
 export type Probed = { store?: string; blocked?: string; reached: boolean };
 
-const [store, blocked, control] = process.argv.slice(2) as [
-  string,
-  string,
-  string,
-];
+const [store = "", blocked = "", control = ""] = process.argv.slice(2);
 const browser = new Chromium(["--headless=new", "--no-sandbox"]);
 try {
   const seen: Probed = {

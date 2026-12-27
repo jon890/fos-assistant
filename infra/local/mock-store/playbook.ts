@@ -34,7 +34,10 @@ const fileRoute = (site: string, path: string) =>
 type Source = { path: string; content: string; revision: number };
 type Swapped = Source & { site: string; swapped: string };
 
-/** 주소만 바꾼다. 여러 주소가 하나로 모이는 `domains` 줄은 겹친 것을 뺀다. */
+/**
+ * 주소만 바꾼다. 여러 주소가 하나로 모이는 `domains` 줄은 겹친 것을 뺀다.
+ * 원래는 주문서가 결제 주소의 아래라 함께 찾아졌다. 가게에서는 따로라 그 줄에 더한다.
+ */
 export function withStoreHosts(content: string, mall: string): string {
   let text = content;
   for (const [host, role] of Object.entries(SITES[mall]!.hosts))
@@ -43,8 +46,11 @@ export function withStoreHosts(content: string, mall: string): string {
       HOSTS[role],
     );
   return text.replace(/^domains: \[(.*)\]$/m, (_line, all: string) => {
-    const hosts = [...new Set(all.split(",").map((one) => one.trim()))];
-    return `domains: [${hosts.join(", ")}]`;
+    const hosts = new Set([
+      ...all.split(",").map((one) => one.trim()),
+      ...Object.values(SITES[mall]!.hosts).map((role) => HOSTS[role]),
+    ]);
+    return `domains: [${[...hosts].join(", ")}]`;
   });
 }
 

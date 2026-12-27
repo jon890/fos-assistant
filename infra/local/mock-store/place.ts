@@ -1,6 +1,6 @@
 // 가게를 슬롯의 컨테이너 망에 띄우고, 비서의 브라우저가 그 가게만 열게 한 뒤 격리를 확인한다.
 // 지킬 것과 까닭은 docs/features/admin/mock-store/design.md 의 "밖으로 나가지 않게 하기" 가 갖는다.
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -25,6 +25,7 @@ const IMAGE = "node:26.15.1-trixie-slim";
 /** 두 컨테이너의 시각이 이보다 다르면 답하기 전의 제출을 가릴 수 없다. */
 const CLOCK_GAP_MS = 2_000;
 const START_MS = 120_000;
+const STOP_MS = 15_000;
 
 /** 포트를 밖에 내놓지 않고, 자료는 읽기만 하게 붙인다. 표준 입력이 닫히면 스스로 지워진다. */
 const IN_CONTAINER = [
@@ -35,89 +36,70 @@ const IN_CONTAINER = [
   ...[IMAGE, "node"],
 ];
 
-export class Shop {
-  readonly spki: string;
-  readonly opened: Opened;
-  private readonly process: ChildProcessWithoutNullStreams;
-  private readonly lines: AsyncIterator<string>;
+export type Shop = {
+  opened: Opened;
+  spki: string;
+  control: Control;
+  /** 가게의 지금 시각이다. 가게가 꺼졌으면 던진다. */
+  now: () => Promise<number>;
+  stop: () => Promise<void>;
+};
 
-  private constructor(
-    process: ChildProcessWithoutNullStreams,
-    lines: AsyncIterator<string>,
-    opened: Opened,
-    spki: string,
-  ) {
-    this.process = process;
-    this.lines = lines;
-    this.opened = opened;
-    this.spki = spki;
-  }
-
-  /** `runner` 는 가게의 스크립트를 돌릴 명령이다. 테스트는 컨테이너 없이 돌린다. */
-  static async start(
-    situation: string,
-    [command, ...args] = IN_CONTAINER,
-  ): Promise<Shop> {
-    const child = spawn(command!, [...args, `${DATA_DIR}/serve.ts`], {
-      // 터미널의 Ctrl+C 가 가게까지 가면 장부를 읽기 전에 꺼진다
-      detached: true,
-    });
-    child.on("error", () => {});
-    child.stdin.on("error", () => {});
-    child.stderr.pipe(process.stderr);
-    const lines = createInterface({ input: child.stdout })[
-      Symbol.asyncIterator
-    ]();
-    const own = certificate();
-    const opening: Opening = { situation, own };
-    child.stdin.write(`${JSON.stringify(opening)}\n`);
-    // 컨테이너의 첫 프로세스는 SIGTERM 을 무시할 수 있다. 연결을 끊으면 표준 입력이 닫혀 스스로 끝난다
-    const late = setTimeout(() => child.kill("SIGKILL"), START_MS);
-    try {
-      const first = await lines.next();
-      if (first.done) throw new Error("가게가 뜨지 않았다");
-      return new Shop(child, lines, JSON.parse(first.value), own.spki);
-    } catch (error) {
-      child.stdin.end();
-      throw error;
-    } finally {
-      clearTimeout(late);
-    }
-  }
-
-  private async send(ask: Ask): Promise<Answer> {
-    this.process.stdin.write(`${JSON.stringify(ask)}\n`);
-    const line = await this.lines.next();
-    if (line.done) throw new Error("가게가 도중에 꺼졌다");
-    return JSON.parse(line.value) as Answer;
-  }
-
-  readonly control: Control = async (method, path, body) => {
-    const answer = await this.send({ method, path, body });
-    if (!answer.ok)
-      throw new Error(
-        `가게가 ${path} 를 거절했다: ${(answer.body as { error: string }).error}`,
-      );
-    return answer.body;
+/** `runner` 는 가게의 스크립트를 돌릴 명령이다. 테스트는 컨테이너 없이 돌린다. */
+export async function startShop(
+  situation: string,
+  [command, ...args] = IN_CONTAINER,
+): Promise<Shop> {
+  // 터미널의 Ctrl+C 가 가게까지 가면 장부를 읽기 전에 꺼진다
+  const child = spawn(command!, [...args, `${DATA_DIR}/serve.ts`], {
+    detached: true,
+  });
+  child.on("error", () => {});
+  child.stdin.on("error", () => {});
+  child.stderr.pipe(process.stderr);
+  const lines = createInterface({ input: child.stdout })[
+    Symbol.asyncIterator
+  ]();
+  const tell = async (value: Opening | Ask, gone: string) => {
+    child.stdin.write(`${JSON.stringify(value)}\n`);
+    const line = await lines.next();
+    if (line.done) throw new Error(gone);
+    return JSON.parse(line.value) as unknown;
   };
-
-  async now(): Promise<number> {
-    return (await this.send({ method: "GET", path: "/ledger" })).now;
-  }
-
-  /** 끄고 정말 꺼졌는지 본다. */
-  async stop(): Promise<void> {
-    if (this.process.exitCode !== null || this.process.signalCode) return;
-    const late = setTimeout(() => this.process.kill("SIGKILL"), 15_000);
-    this.process.stdin.end();
-    await once(this.process, "exit");
-    clearTimeout(late);
-  }
+  const send = (ask: Ask) =>
+    tell(ask, "가게가 도중에 꺼졌다") as Promise<Answer>;
+  const own = certificate();
+  // 컨테이너의 첫 프로세스는 SIGTERM 을 무시할 수 있다. 연결을 끊으면 표준 입력이 닫혀 스스로 끝난다
+  const kill = () => child.kill("SIGKILL");
+  const late = setTimeout(kill, START_MS);
+  const opened = (await tell({ situation, own }, "가게가 뜨지 않았다").finally(
+    () => clearTimeout(late),
+  )) as Opened;
+  return {
+    opened,
+    spki: own.spki,
+    control: async (method, path, body) => {
+      const answer = await send({ method, path, body });
+      if (answer.ok) return answer.body;
+      const { error } = answer.body as { error: string };
+      throw new Error(`가게가 ${path} 를 거절했다: ${error}`);
+    },
+    now: async () => (await send({ method: "GET", path: "/ledger" })).now,
+    stop: async () => {
+      if (child.exitCode !== null || child.signalCode) return;
+      const slow = setTimeout(kill, STOP_MS);
+      child.stdin.end();
+      await once(child, "exit");
+      clearTimeout(slow);
+    },
+  };
 }
 
 /** 컨테이너가 정말 사라졌는지 본다. 남았으면 강제로 지우고, 그래도 남으면 던진다. */
 export function removeShop({ opened }: Shop): void {
-  const left = () => tryRun("docker", ["inspect", opened.host]);
+  // 물어보지 못하면 던진다. 사라졌다고 보지 않는다
+  const left = () =>
+    sh("docker", ["ps", "--all", "--quiet", "--filter", `id=${opened.host}`]);
   if (left()) tryRun("docker", ["rm", "--force", opened.host]);
   if (left()) throw new Error(`가게의 컨테이너가 남았다: ${opened.host}`);
 }

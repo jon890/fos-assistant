@@ -31,7 +31,7 @@ async function openProxy(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "docker-proxy-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const socket = join(dir, "docker.sock");
-  const created: { HostConfig: { Binds: string[] } }[] = [];
+  const created: { HostConfig: { Mounts?: object[] } }[] = [];
   const docker = createServer(async (incoming, outgoing) => {
     created.push(JSON.parse((await incoming.toArray()).join("")));
     outgoing.writeHead(201).end("{}");
@@ -56,29 +56,35 @@ async function openProxy(t: TestContext) {
       return { status: answer.status, text: await answer.text() };
     };
     /** 만들기 요청을 보내고 Docker 가 받은 붙이기를 돌려준다. */
-    const binds = async () => {
+    const mounts = async () => {
       await ask("POST", "/containers/create", CREATE);
-      return created.pop()!.HostConfig.Binds;
+      return created.pop()!.HostConfig.Mounts;
     };
-    return { ask, binds };
+    return { ask, mounts };
   };
   return start;
 }
 
 test("모의 가게용 브라우저는 켠 동안에만 붙고 중계가 다시 켜져도 이어진다", async (t) => {
   const start = await openProxy(t);
-  const { ask, binds } = await start();
-  const own = CREATE.HostConfig.Binds;
-  assert.deepEqual(await binds(), own);
+  const { ask, mounts } = await start();
+  assert.equal(await mounts(), undefined);
   const on = await ask("PUT", "/store-browser", { program: PROGRAM });
   assert.deepEqual(JSON.parse(on.text), { program: PROGRAM });
-  const added = [...own, `${PROGRAM}:/usr/local/bin/chromium:ro`];
-  assert.deepEqual(await binds(), added);
+  const added = [
+    {
+      Type: "bind",
+      Source: PROGRAM,
+      Target: "/usr/local/bin/chromium",
+      ReadOnly: true,
+    },
+  ];
+  assert.deepEqual(await mounts(), added);
   const again = await start();
-  assert.deepEqual(await again.binds(), added);
+  assert.deepEqual(await again.mounts(), added);
   const off = await again.ask("DELETE", "/store-browser");
   assert.deepEqual(JSON.parse(off.text), { program: "" });
-  assert.deepEqual(await again.binds(), own);
+  assert.equal(await again.mounts(), undefined);
 });
 
 const outside = Object.values(networkInterfaces())
@@ -89,10 +95,10 @@ test(
   "망의 다른 컨테이너는 모의 가게용 브라우저를 켜거나 끄지 못한다",
   { skip: outside ? false : "밖에서 부를 주소가 없다" },
   async (t) => {
-    const { ask, binds } = await (await openProxy(t))();
+    const { ask, mounts } = await (await openProxy(t))();
     const body = { program: PROGRAM };
     const { status } = await ask("PUT", "/store-browser", body, outside);
     assert.equal(status, 403);
-    assert.deepEqual(await binds(), CREATE.HostConfig.Binds);
+    assert.equal(await mounts(), undefined);
   },
 );
