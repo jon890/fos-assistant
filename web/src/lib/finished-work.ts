@@ -111,7 +111,7 @@ const OUTCOME_TEXT: Record<FinishedState, string> = {
 };
 
 /**
- * 맡긴 일이 무슨 일이었는지 알리는 글이다. 서버는 맡긴 일의 제목을 주지 않으므로 결과 답의 첫 문장, 그 안에서 한 첫 일, 결과물 파일의 이름
+ * 맡긴 일이 무슨 일이었는지 알리는 글이다. 맡길 때 저장한 이름이고, 이름 없이 맡긴 일은 결과 답의 첫 문장, 그 안에서 한 첫 일, 결과물 파일의 이름
  * 순서로 고른다. 안에서 한 일은 맡긴 일과 결과가 다를 수 있어 그 결과까지 적는다. 모두 없으면 null 이다(todo-screen 스펙 DECISION26).
  */
 function taskName(item: FinishedItem): string | null {

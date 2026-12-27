@@ -117,7 +117,7 @@ test("종류 글은 스펙의 이름이고, 상태는 완료 열이 이미 말�
   );
 });
 
-test("맡긴 일 제목은 결과의 첫 문장, 안에서 한 첫 일, 결과물 이름 순서이고, 셋 다 없으면 대화 카드 머리 글이며 종류를 다시 보이지 않는다", () => {
+test("맡긴 일 제목은 맡길 때의 이름이고, 이름이 없으면 결과의 첫 문장, 안에서 한 첫 일, 결과물 이름 순서이며, 모두 없으면 대화 카드 머리 글이며 종류를 다시 보이지 않는다", () => {
   const agent = { code: "shop", name: "쇼핑 담당", icon: null, color: null };
   const bare = item("t", "TASK", "2026-12-04", { title: null, agent });
   const line = {
@@ -148,6 +148,10 @@ test("맡긴 일 제목은 결과의 첫 문장, 안에서 한 첫 일, 결과�
     "가격 비교",
   ]);
   assert.deepEqual(named.map(rowKindText), ["맡긴 일", "맡긴 일", "맡긴 일"]);
+  // 이름이 있으면 결과는 펼친 자리에만 있다.
+  const stored = { ...named[0]!, title: "운동화 찾기" };
+  assert.equal(itemTitle(stored), "운동화 찾기");
+  assert.deepEqual(resultLines(stored, when), [result]);
   // 제목으로 올린 문장은 펼친 자리에 되풀이하지 않는다.
   assert.deepEqual(resultLines(named[0]!, when), []);
 

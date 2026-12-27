@@ -121,7 +121,7 @@ class EntrustedWorks {
 
 
     /**
-     * 끝난 일의 제목이다. 맡긴 일의 줄에는 제목이 없어 일의 이름을 찾는다. 승인 줄의 제목은 도구 이름(「메일 보내기」)뿐이라 어떤 부탁이었는지 모르므로, 그 일을 연 질문의 첫 줄을
+     * 끝난 일의 제목이다. 이름 없이 맡긴 일의 줄에는 제목이 없어 그 일을 연 질문의 첫 줄을 찾는다. 승인 줄의 제목은 도구 이름(「메일 보내기」)뿐이라 어떤 부탁이었는지 모르므로, 그 일을 연 질문의 첫 줄을
      * 붙인다.
      */
     private String title(CurrentUser user, FinishedItem item, Map<UUID, StopActionState> approvals) {
