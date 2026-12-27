@@ -1,7 +1,6 @@
 package com.bifos.assistant.browser.domain;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.net.URI;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -37,21 +36,21 @@ public interface BrowserScreenLink {
 
 
     /**
-     * 부를 컨테이너다. 열쇠는 컨테이너 번호로, 서비스 주소는 기존 기준 주소에서 계산한다.
+     * 부를 브라우저다.
      *
      * @param conversationId 이 요청을 시킨 대화의 번호. 서버가 아는 값으로만 채운다. 브라우저 서비스가 받은 파일을 그 대화의 것으로 적는다. 모르면 null 이고
      * 그때 받은 파일은 어느 대화에도 저장하지 못한다
      */
-    record Target(String containerId, URI cdp, Long conversationId) {
+    record Target(BrowserRef browser, Long conversationId) {
 
-        public Target(String containerId, URI cdp) {
-            this(containerId, cdp, null);
+        public Target(BrowserRef browser) {
+            this(browser, null);
         }
 
 
-        /** 같은 컨테이너를 그 대화의 일로 부른다. */
+        /** 같은 브라우저를 그 대화의 일로 부른다. */
         public Target of(Long conversation) {
-            return new Target(containerId, cdp, conversation);
+            return new Target(browser, conversation);
         }
     }
 

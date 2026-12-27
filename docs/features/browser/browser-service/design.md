@@ -900,7 +900,7 @@ tools/call   만든 파일의 도구는 안전 표에도 있을 때만 처리(ha
 7단계가 끝난 뒤(2026-12-21) 중계를 부르는 곳을 전수로 확인했다.
 
 - **플러그인**: `owner_browser_env` 를 선언한 플러그인이 없다. 커리어의 `retired_owner_browser_env` 만 남았다. 플러그인용 중계 길(`BrowserGateway` 와 그 HTTP, WebSocket 진입점, 대시보드 plugin 의 `owner_browser` 전달)은 쓰는 곳이 없어 지운다.
-- **Control Plane**: `BrowserRuntime.cdpAddress` 가 주는 주소가 이미지의 중계 포트다. 그래서 이미지에서 중계를 빼려면 Control Plane 의 직접 CDP 호출이 하나도 남으면 안 된다. 남은 호출은 아래 표와 같다.
+- **Control Plane**: 브라우저의 주소는 `BrowserRuntime.locate` 가 찾는다. 이 조사 때 직접 CDP 호출이 쓰던 포트가 이미지의 중계 포트다. 그래서 이미지에서 중계를 빼려면 Control Plane 의 직접 CDP 호출이 하나도 남으면 안 된다. 남은 호출은 아래 표와 같다.
 
 | 남은 직접 CDP 호출 | 쓰는 곳 | 옮기는 동작 |
 | --- | --- | --- |

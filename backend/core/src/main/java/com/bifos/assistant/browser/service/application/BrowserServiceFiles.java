@@ -22,25 +22,31 @@ public class BrowserServiceFiles implements BrowserFileLink {
 
     /** 서비스가 받는 중인 파일을 기다리는 시간보다 길어야 한다. */
     private static final Duration LATEST_DEADLINE = Duration.ofSeconds(12);
+    /** 서비스가 모르는 동작에 서명해 주는 원인 code 다. 이미지의 {@code protocol.ts} 가 원본이다. */
+    private static final String UNKNOWN_OPERATION = "unknown_operation";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final BrowserServiceClient client;
 
 
     @Override
-    public Latest latest(Target target) {
+    public Reply<Latest> latest(Target target) {
         return latest(target, Map.of());
     }
 
 
     @Override
-    public Latest named(Target target, String name) {
+    public Reply<Latest> named(Target target, String name) {
         return latest(target, Map.of("name", name));
     }
 
 
-    private Latest latest(Target target, Map<String, Object> body) {
-        JsonNode result = call(target, ServiceOperation.FILE_LATEST, LATEST_DEADLINE, body);
+    private Reply<Latest> latest(Target target, Map<String, Object> body) {
+        Optional<JsonNode> answered = call(target, ServiceOperation.FILE_LATEST, LATEST_DEADLINE, body);
+        if (answered.isEmpty()) {
+            return new Unsupported<>();
+        }
+        JsonNode result = answered.get();
         JsonNode file = result.path("file");
         JsonNode remaining = result.path("remaining");
         JsonNode others = result.path("others");
@@ -48,7 +54,7 @@ public class BrowserServiceFiles implements BrowserFileLink {
         require(String.valueOf(target.conversationId()).equals(result.path("conversation").asString("")));
         require(result.path("downloading").isBoolean() && count(remaining) && count(others));
         if (file.isNull()) {
-            return new Latest(Optional.empty(), result.path("downloading").asBoolean(), remaining.asInt(), others.asInt());
+            return new Done<>(new Latest(Optional.empty(), result.path("downloading").asBoolean(), remaining.asInt(), others.asInt()));
         }
         String id = file.path("id").asString("");
         String name = file.path("name").asString("");
@@ -56,7 +62,7 @@ public class BrowserServiceFiles implements BrowserFileLink {
             && file.path("secondsAgo").isIntegralNumber() && file.path("secondsAgo").asLong() >= 0 && file.path("earlier").isBoolean());
         ReceivedFile received = new ReceivedFile(
             id, name, file.path("size").asLong(), file.path("secondsAgo").asLong(), file.path("earlier").asBoolean());
-        return new Latest(Optional.of(received), result.path("downloading").asBoolean(), remaining.asInt(), others.asInt());
+        return new Done<>(new Latest(Optional.of(received), result.path("downloading").asBoolean(), remaining.asInt(), others.asInt()));
     }
 
 
@@ -66,34 +72,43 @@ public class BrowserServiceFiles implements BrowserFileLink {
 
 
     @Override
-    public byte[] read(Target target, ReceivedFile file) {
+    public Reply<byte[]> read(Target target, ReceivedFile file) {
         byte[] whole = new byte[Math.toIntExact(file.size())];
         int offset = 0;
         while (offset < whole.length) {
-            JsonNode part = call(target, ServiceOperation.FILE_READ, BrowserServiceScreens.DEADLINE, Map.of("id", file.id(), "offset", offset));
+            Optional<JsonNode> answered = call(target, ServiceOperation.FILE_READ, BrowserServiceScreens.DEADLINE, Map.of("id", file.id(), "offset", offset));
+            if (answered.isEmpty()) {
+                return new Unsupported<>();
+            }
+            JsonNode part = answered.get();
             byte[] bytes = Base64.getDecoder().decode(part.path("dataBase64").asString(""));
             // 읽는 사이 파일이 바뀌었으면 섞인 파일을 만들지 않는다
             require(part.path("size").asLong(-1) == file.size() && bytes.length > 0 && bytes.length <= whole.length - offset);
             System.arraycopy(bytes, 0, whole, offset, bytes.length);
             offset += bytes.length;
         }
-        return whole;
+        return new Done<>(whole);
     }
 
 
     @Override
-    public void remove(Target target, ReceivedFile file) {
-        call(target, ServiceOperation.FILE_REMOVE, BrowserServiceScreens.DEADLINE, Map.of("id", file.id()));
+    public Reply<Void> remove(Target target, ReceivedFile file) {
+        return call(target, ServiceOperation.FILE_REMOVE, BrowserServiceScreens.DEADLINE, Map.of("id", file.id())).isPresent() ? new Done<>(null)
+            : new Unsupported<>();
     }
 
 
-    private JsonNode call(Target target, ServiceOperation operation, Duration deadline, Map<String, Object> body) {
+    /** 동작이 없는 옛 이미지면 비어 있다. */
+    private Optional<JsonNode> call(Target target, ServiceOperation operation, Duration deadline, Map<String, Object> body) {
         require(target.conversationId() != null);
         Map<String, Object> asked = new LinkedHashMap<>(body);
         asked.put(BrowserServiceScreens.CONVERSATION, String.valueOf(target.conversationId()));
-        ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), deadline, true, BrowserScreenLink.TOOL, JSON.writeValueAsBytes(asked));
+        ServiceReply reply = client.call(operation, target.browser(), deadline, true, BrowserScreenLink.TOOL, JSON.writeValueAsBytes(asked));
         if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
-            return ok.result();
+            return Optional.of(ok.result());
+        }
+        if (reply instanceof ServiceReply.Failed failed && UNKNOWN_OPERATION.equals(failed.code())) {
+            return Optional.empty();
         }
         throw new IllegalStateException("browser file request failed");
     }

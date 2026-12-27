@@ -30,6 +30,7 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
 
     private final ProviderCredentialReflector reflector;
     private final ProviderCredentialStore store;
+    private final CredentialOwnerNotices ownerNotices;
     private final ProviderCredentialNotices notices;
     private final AgentCredentialLocks locks;
     private final AgentRepository agents;
@@ -65,7 +66,8 @@ public class ProviderCredentialFailures implements PersonalCredentialFailures {
                 return null;
             }
             declarations.find(declarationId).ifPresent(declaration -> {
-                if (store.markRejected(owner, declarationId, revisionAtStart, rejectedTitle(declaration), rejectedBody(declaration))) {
+                if (store.markRejected(owner, declarationId, revisionAtStart,
+                    ownerNotices.rejected(rejectedTitle(declaration), rejectedBody(declaration)))) {
                     log.info("개인 구독 토큰을 거절됨으로 바꿨다 user={} provider={} revision={}", owner, declarationId, revisionAtStart);
                 }
             });

@@ -5,17 +5,6 @@ import com.bifos.assistant.quality.domain.type.QualityRunKind;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
 import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
-import com.bifos.assistant.shared.domain.CreatedAtEntity;
-import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -25,107 +14,85 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.UuidGenerator;
-import org.hibernate.type.SqlTypes;
 
 /**
- * 배포 뒤 확인이나 품질 평가 한 번이다. 테이블을 따로 둔 까닭은 {@code docs/features/admin/agent-quality/design.md} 의 DECISION1 이 갖는다.
+ * 배포 뒤 확인이나 품질 평가, 시나리오 한 번이다. 상태를 바꾸는 규칙만 갖는다. 평가 DB 의 {@code eval_run} 과 {@code eval_item} 에 적고 읽는 일은
+ * {@code EvalRunStore} 가, 관리자 응답은 dto 의 {@code EvalView}, {@code ScenarioRunView}, {@code DeployCheckView} 가 맡는다.
  *
- * <p>질문과 답 본문은 담지 않는다. 기능 결과는 기능이 끝날 때마다 더해, 도중에 서버가 다시 떠도 실패한 기능의 대화 번호가 남는다.
+ * <p>질문과 답 본문은 담지 않는다. 기능 결과는 기능이 끝날 때마다 더해, 도중에 서버가 다시 떠도 실패한 기능의 대화 번호가 남는다. 바꾼 뒤에는 부르는 쪽이
+ * 저장소에 다시 적는다. JPA 처럼 알아서 적히지 않는다.
  */
-@Entity
-@Table(name = "quality_run", uniqueConstraints = @UniqueConstraint(name = "uk_quality_run_run_slot", columnNames = "run_slot"))
 @Getter
 @Accessors(fluent = true)
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class QualityRun extends CreatedAtEntity {
+@Builder(builderMethodName = "stored", access = AccessLevel.PUBLIC)
+public class QualityRun {
 
     /** 묶음 평가와 시나리오가 함께 쓰는 슬롯 이름이다. */
     public static final String SLOT = "QUALITY";
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    /** 저장소가 처음 넣을 때 채운다. */
     private Long id;
 
-    /** 화면과 API 가 쓰는 번호다. 넣을 때 Hibernate 가 v7 을 채운다. */
-    @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
-    @JdbcTypeCode(SqlTypes.BINARY)
-    @Column(name = "public_id", nullable = false, updatable = false, columnDefinition = "BINARY(16)")
-    private UUID publicId;
-
-    @Column(name = "group_id", nullable = false, updatable = false)
-    private Long groupId;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "kind", nullable = false, updatable = false, length = 32)
-    private QualityRunKind kind;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "trigger_type", nullable = false, updatable = false, length = 32)
-    private QualityRunTrigger trigger;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 16)
+    /** 화면과 API, 대화의 session 이 쓰는 번호다. 줄을 넣기 전에 정해 대화보다 먼저 있다. */
+    private final UUID publicId;
+    private final Long groupId;
+    private final QualityRunKind kind;
+    private final QualityRunTrigger trigger;
     private QualityRunStatus status;
-
-    @Column(name = "started_at", nullable = false, updatable = false)
-    private Instant startedAt;
-
-    @Column(name = "finished_at")
+    private final Instant startedAt;
     private Instant finishedAt;
-
-    @Column(name = "item_count", nullable = false)
     private int itemCount;
-
-    @Column(name = "model_call_count", nullable = false)
     private int modelCallCount;
 
-    /** 모델 호출 집계를 마쳤으면 참이고, 수집 중이거나 덜 받았으면 거짓이다. 집계가 도입되기 전의 기록과 배포 뒤 확인은 null이다. */
-    @Column(name = "model_calls_complete")
+    /** 모델 호출 집계를 마쳤으면 참이고, 수집 중이거나 덜 받았으면 거짓이다. 배포 뒤 확인은 null이다. */
     private Boolean modelCallsComplete;
-
-    @Column(name = "elapsed_ms")
     private Long elapsedMs;
 
-    /** 종류마다 모양이 다르다. 배포 뒤 확인은 기능 결과 배열({@link FeatureResultsConverter}), 평가는 {@link EvalResult}, 시나리오는 {@link ScenarioResult} 다. */
+    /** 배포 뒤 확인만 갖는 기능 결과다. 다른 종류는 null 이다. */
     @Getter(AccessLevel.NONE)
-    @Convert(converter = QualityResultConverter.class)
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "result_json", columnDefinition = "JSON")
-    private QualityResult result = QualityResult.NONE;
+    private List<FeatureResult> features;
 
-    @Column(name = "requested_by_user_id", updatable = false)
-    private Long requestedByUserId;
+    /** 묶음 평가만 갖는 결과다. 다른 종류는 null 이다. */
+    @Getter(AccessLevel.NONE)
+    private EvalResult eval;
+
+    /** 시나리오만 갖는 결과다. 다른 종류는 null 이다. */
+    @Getter(AccessLevel.NONE)
+    private ScenarioResult scenario;
 
     /**
      * 설치 전체에서 하나만 도는 실행 슬롯을 쥐었으면 {@link #SLOT} 이고 아니면 null 이다. 유일 제약이 한 줄만 쥐게 한다
      * (backend/docs/adr/ADR-20261203-quality-run-slot.md). 줄이 끝나도 비우기를 끝내거나 격리할 때까지 쥔다.
      */
-    @Getter(AccessLevel.NONE)
-    @Column(name = "run_slot", length = 16)
     private String runSlot;
 
-    /** 실행 마감이다. 지나도 도는 줄은 끊긴 실행으로 보고 끝낸다. 옛 줄과 배포 뒤 확인은 null 이다. */
-    @Column(name = "deadline_at")
+    /** 실행 마감이다. 지나도 도는 줄은 끊긴 실행으로 보고 끝낸다. 배포 뒤 확인은 null 이다. */
     private Instant deadlineAt;
 
 
     /** 도는 확인 한 줄을 만든다. */
-    public static QualityRun start(
-        Long groupId, QualityRunKind kind, QualityRunTrigger trigger, Long requestedByUserId, Instant now) {
-        QualityRun run = new QualityRun();
-        run.groupId = Objects.requireNonNull(groupId, "groupId");
-        run.kind = Objects.requireNonNull(kind, "kind");
-        run.trigger = Objects.requireNonNull(trigger, "trigger");
-        run.status = QualityRunStatus.RUNNING;
-        run.startedAt = now.truncatedTo(ChronoUnit.MICROS);
-        run.requestedByUserId = requestedByUserId;
-        run.result = kind == QualityRunKind.DEPLOY_CHECK ? QualityResult.of(List.<FeatureResult>of()) : QualityResult.NONE;
-        return run;
+    public static QualityRun start(Long groupId, QualityRunKind kind, QualityRunTrigger trigger, Instant now) {
+        return stored()
+            .publicId(UUID.randomUUID())
+            .groupId(Objects.requireNonNull(groupId, "groupId"))
+            .kind(Objects.requireNonNull(kind, "kind"))
+            .trigger(Objects.requireNonNull(trigger, "trigger"))
+            .status(QualityRunStatus.RUNNING)
+            .startedAt(now.truncatedTo(ChronoUnit.MICROS))
+            .features(kind == QualityRunKind.DEPLOY_CHECK ? List.of() : null)
+            .build();
+    }
+
+
+    /** 저장소가 줄을 처음 넣고 받은 번호를 적는다. */
+    public void assignId(Long assigned) {
+        if (id != null) {
+            throw new IllegalStateException("quality run already has an id");
+        }
+        id = Objects.requireNonNull(assigned, "assigned");
     }
 
 
@@ -135,22 +102,22 @@ public class QualityRun extends CreatedAtEntity {
      * @param initial 단계와 묶음이 적힌 빈 결과
      */
     public static QualityRun startEval(
-        Long groupId, QualityRunTrigger trigger, Long requestedByUserId, int itemCount, EvalResult initial, Instant now) {
-        QualityRun run = start(groupId, QualityRunKind.EVAL, trigger, requestedByUserId, now);
+        Long groupId, QualityRunTrigger trigger, int itemCount, EvalResult initial, Instant now) {
+        QualityRun run = start(groupId, QualityRunKind.EVAL, trigger, now);
         run.modelCallsComplete = false;
         run.itemCount = Math.max(0, itemCount);
-        run.result = QualityResult.of(Objects.requireNonNull(initial, "initial"));
+        run.eval = Objects.requireNonNull(initial, "initial");
         return run;
     }
 
 
     /** 도는 시나리오 한 줄을 만든다. 단계 수가 문항 수다. */
     public static QualityRun startScenario(
-        Long groupId, QualityRunTrigger trigger, Long requestedByUserId, ScenarioResult initial, Instant deadline, Instant now) {
-        QualityRun run = start(groupId, QualityRunKind.SCENARIO, trigger, requestedByUserId, now);
+        Long groupId, QualityRunTrigger trigger, ScenarioResult initial, Instant deadline, Instant now) {
+        QualityRun run = start(groupId, QualityRunKind.SCENARIO, trigger, now);
         run.modelCallsComplete = false;
         run.itemCount = initial.steps().size();
-        run.result = QualityResult.of(initial);
+        run.scenario = initial;
         run.limitUntil(deadline);
         return run;
     }
@@ -178,7 +145,7 @@ public class QualityRun extends CreatedAtEntity {
     /** 시나리오 결과다. 시나리오 줄이 아니면 예외다. */
     public ScenarioResult scenarioResult() {
         requireKind(QualityRunKind.SCENARIO);
-        return result.scenario();
+        return scenario;
     }
 
 
@@ -192,7 +159,7 @@ public class QualityRun extends CreatedAtEntity {
     /** 끝난 시나리오의 결과를 고친다. 비우기 끝남, 격리, 보관 기간 뒤 링크 비우기만 쓴다. */
     public void replaceScenario(ScenarioResult result) {
         requireKind(QualityRunKind.SCENARIO);
-        this.result = QualityResult.of(Objects.requireNonNull(result, "result"));
+        scenario = Objects.requireNonNull(result, "result");
     }
 
 
@@ -242,7 +209,7 @@ public class QualityRun extends CreatedAtEntity {
         requireRunning();
         List<FeatureResult> next = new ArrayList<>(results());
         next.add(Objects.requireNonNull(result, "result"));
-        this.result = QualityResult.of(next);
+        features = List.copyOf(next);
         itemCount = next.size();
         modelCallCount += Math.max(0, modelCalls);
     }
@@ -258,14 +225,14 @@ public class QualityRun extends CreatedAtEntity {
     /** 끝난 평가의 결과를 고친다. 비우기 끝남 표시와 보관 기간 뒤 링크 비우기만 쓴다. 판정과 숫자는 부르는 쪽이 바꾸지 않는다. */
     public void replaceEval(EvalResult result) {
         requireKind(QualityRunKind.EVAL);
-        this.result = QualityResult.of(Objects.requireNonNull(result, "result"));
+        eval = Objects.requireNonNull(result, "result");
     }
 
 
     /** 평가 결과다. 평가 줄이 아니면 예외다. */
     public EvalResult evalResult() {
         requireKind(QualityRunKind.EVAL);
-        return result.eval();
+        return eval;
     }
 
 
@@ -283,7 +250,7 @@ public class QualityRun extends CreatedAtEntity {
 
     /** 30일이 지난 실패 기능의 대화와 실행 링크를 비운다. 결과와 숫자는 남는다. */
     public void dropLinks() {
-        this.result = QualityResult.of(results().stream().map(FeatureResult::withoutLinks).toList());
+        features = results().stream().map(FeatureResult::withoutLinks).toList();
     }
 
 
@@ -293,18 +260,18 @@ public class QualityRun extends CreatedAtEntity {
      * @param removed 지웠거나 이미 없는 대화의 공개 식별자
      */
     public void dropLinks(Set<UUID> removed) {
-        this.result = QualityResult.of(results().stream()
+        features = results().stream()
             .map(result -> result.conversationPublicId() == null || removed.contains(result.conversationPublicId())
                 ? result.withoutLinks()
                 : result)
-            .toList());
+            .toList();
     }
 
 
     /** 배포 뒤 확인의 기능 결과다. 배포 뒤 확인 줄이 아니면 예외다. */
     public List<FeatureResult> results() {
         requireKind(QualityRunKind.DEPLOY_CHECK);
-        return result.features();
+        return features;
     }
 
 

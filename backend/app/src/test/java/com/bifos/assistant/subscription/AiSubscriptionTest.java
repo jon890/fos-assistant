@@ -27,6 +27,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.subscription.application.service.CredentialOwnerNotices;
 import com.bifos.assistant.subscription.application.support.AgentCredentialLocks;
 import com.bifos.assistant.subscription.application.service.ProviderCredentialReflector;
 import com.bifos.assistant.subscription.application.service.ProviderCredentialService;
@@ -83,6 +84,9 @@ class AiSubscriptionTest {
 
     @Autowired
     ProviderCredentialStore store;
+
+    @Autowired
+    CredentialOwnerNotices ownerNotices;
 
     @Autowired
     OwnedTextCipher cipher;
@@ -294,7 +298,7 @@ class AiSubscriptionTest {
         assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isFalse();
 
         String revision = store.read(userId).find(PROVIDER).orElseThrow().revision();
-        store.markRejected(userId, PROVIDER, revision, "거절", NoticeBody.sentence("거절됐어요.", "거절됐어."));
+        store.markRejected(userId, PROVIDER, revision, ownerNotices.rejected("거절", NoticeBody.sentence("거절됐어요.", "거절됐어.")));
 
         assertThat(personalCredentials.rejectedOrExpired(userId, PROVIDER, OptionalInt.empty())).isTrue();
         assertThat(personalCredentials.usable(userId, PROVIDER)).isTrue();
