@@ -41,7 +41,7 @@ import com.bifos.assistant.task.application.TaskRunStarter;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;

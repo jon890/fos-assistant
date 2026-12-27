@@ -1,6 +1,8 @@
 import type { Page } from "../../node_modules/@playwright/test/index.js";
+import { clippedText } from "./clipped-text.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectJustAboveMenu, fixBrowserTime } from "./helpers.ts";
+import { LARGE_TEXT_WAYS } from "./large-text.ts";
 import { touchProblems } from "./touch-targets.ts";
 
 // 「내 파일」 화면을 가짜 목록 응답으로 확인한다(스펙 workspace REQ9~REQ18). 목록 API 의 필터링과 쪽 나누기 자체는
@@ -854,4 +856,54 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
     await expect(page).toHaveURL(/\/files\?view=photos$/);
     await expect(page.getByRole("button", { name: "선택" })).toBeVisible();
   });
+});
+
+test("글자를 200% 로 키운 320px 폭에서 긴 파일 이름이 줄을 바꿔 모두 보이고 단추가 줄 안에서 눌린다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await fixBrowserTime(page, NOW);
+  const spaced = "매주 월요일 아침에 지난주 메일과 일정을 모아 정리한 표";
+  const unbroken = "WeeklyReportSummaryForEveryMondayMorning";
+  await fakeList(page, {
+    items: [spaced, unbroken, "회의록"].map((title, index) =>
+      item(9 - index, {
+        title,
+        description: "지난주에 온 메일과 일정을 한 줄로 길게 설명한 글",
+        conversationTitle: "제주 여행 계획과 숙소 비교",
+      }),
+    ),
+  });
+  await page.goto("/files?view=files");
+  await expect(rows(page)).toHaveCount(3);
+
+  await test.step("보통 글자의 360px 에서 한 줄에 드는 이름은 단추가 옆에 남는다", async () => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const name = (await page
+      .getByRole("button", { name: "회의록 미리보기" })
+      .boundingBox())!;
+    const remove = (await page
+      .getByRole("button", { name: "회의록 지우기" })
+      .boundingBox())!;
+    expect(remove.x).toBeGreaterThanOrEqual(name.x + name.width);
+    expect(remove.y).toBeLessThan(name.y + name.height);
+    await page.setViewportSize({ width: 320, height: 800 });
+  });
+
+  await page.locator("html").evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+  const clipped = await clippedText(page, '[data-testid="my-file"]');
+  // 설명과 나온 대화의 제목은 한 줄 말줄임으로 둔다.
+  expect(
+    clipped.filter((problem) => !/"(지난주에 온|제주 여행)/.test(problem)),
+  ).toEqual([]);
+  for (const row of await rows(page).all()) {
+    const box = (await row.boundingBox())!;
+    for (const control of await row.locator("a, button").all()) {
+      const inner = (await control.boundingBox())!;
+      expect(inner.x).toBeGreaterThanOrEqual(box.x);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
+      await control.click({ trial: true });
+    }
+  }
+  expect(await touchProblems(page, '[data-testid="my-file"]')).toEqual([]);
 });

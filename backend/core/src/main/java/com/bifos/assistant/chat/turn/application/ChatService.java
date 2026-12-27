@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
 import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
@@ -96,6 +97,7 @@ public class ChatService {
     private final MentionLines mentionLines;
     private final PlanEditTargets planEditTargets;
     private final CardAnswerOrigins cardAnswers;
+    private final FollowedModelTiers followedTiers;
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
@@ -175,7 +177,8 @@ public class ChatService {
         TurnHandle handle = chatTurnRouting.openTurn(user, routed);
         try {
             List<Long> followed = followCard(handle, routed.conversation().id(), askMessageId, reply, text);
-            TurnIntent intent = (pressed == null ? fresh : fresh.withParts(pressed)).withFollowed(followed);
+            TurnIntent intent = (pressed == null ? fresh : fresh.withParts(pressed)).withFollowed(followed)
+                .withAnsweredCard(followed.isEmpty() ? null : askMessageId);
             ChatTurn turn = chatTurnRunner.runTurn(user, routed, text, intent, onEvent, true, handle);
             onEvent.accept(ChatEvent.ended(turn));
         } finally {
@@ -326,7 +329,7 @@ public class ChatService {
 
 
     /**
-     * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048).
+     * 쌓인 대기 메시지를 합쳐 사용자 메시지 하나로 turn 을 돌린다(ADR-048). 쓸 AI 계정이 같은 글만 합치고 나머지는 줄에 남겨 다음 turn 이 보낸다.
      *
      * <p>부르는 쪽이 그 대화의 turn 잠금을 이미 잡았다. 잠금을 잡기 전에 읽은 대기 줄은 그 사이 취소되거나 멈췄을 수
      * 있어 여기서 다시 읽는다. 비었거나 멈춘 행이 있거나 판단과 끼우기를 기다리는 글이 있으면 아무것도 남기지 않고 돌아간다.
@@ -346,6 +349,7 @@ public class ChatService {
             if (!queue.sendable() || queue.blockedBySteering()) {
                 return;
             }
+            queue = queue.forOneAccount(followedTiers::accountOfRoot);
             String text = queue.merged();
             Routed routed = chatTurnRouting.route(owner, conversationId, text, null, List.of());
             List<Long> ids = queue.batchIds();

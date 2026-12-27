@@ -278,7 +278,17 @@ public class WorkResultSource implements AutoTurnResultSource {
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
             rows.stream().anyMatch(row -> fromUnattendedWork(row)),
             rows.stream().anyMatch(row -> viewOnly(row)),
-            rows.stream().allMatch(DelegatedSubtask::evaluation));
+            rows.stream().allMatch(DelegatedSubtask::evaluation), followedOf(rows));
+    }
+
+
+    /**
+     * 결과 답이 AI 계정을 따를 실행이다. 일을 맡긴 답이고, 사람이 스킬로 바로 맡긴 일은 맡긴 답이 없어 그 하위 작업이 돈 실행이다. 스킬은 받을 때의 대화 계정으로 돌므로 그 실행이 받은 계정을
+     * 갖는다. 시작하지 못한 스킬은 null 이다.
+     */
+    private static Long followedOf(List<DelegatedSubtask> rows) {
+        Long delegatedBy = DelegatedSubtask.categoryExecutionIdOf(rows);
+        return delegatedBy != null ? delegatedBy : rows.getFirst().currentExecutionId();
     }
 
 
