@@ -309,6 +309,9 @@ components:
           type: string
           nullable: true
           description: 공개로 확인한 사이트 이름이다. 확인하지 못했거나 siteName과 글이 같으면 필드를 생략한다. 다른 사이트의 이름표와 글이 같은 이름은 저장하지 않아 여기 나오지 않고, 비슷하기만 한 이름은 그대로 둔다. 지금 웹은 그리지 않는다
+        showtime:
+          type: string
+          description: 비서가 보낸 예매 결제에서 사람이 승인한 회차의 상품 이름, 극장, 날짜, 시각, 상영관이다. 「달빛 정거장 · 합성극장 별관, 화요일 14:30 2관」처럼 이름과 회차 사이에 가운뎃점을 둔다. 이름은 승인 카드에 보인 글이고, 회차 글에 이미 있으면 한 번만 쓴다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기이거나 읽지 못했으면 생략한다
     ConnectionCardView:
       type: object
       required: [connectorId, connectorTitle, status, saved, available, oauth, fields, examples, actionSummary, secretCopied]

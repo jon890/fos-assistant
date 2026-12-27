@@ -66,9 +66,6 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
   });
 
   await test.step("네 곳을 오가면 그 곳이 골라지고 「대화」 로 돌아오면 기본 대화가 열린다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.goto("/");
-    await expect(page).toHaveURL(CONVERSATION_URL);
     const room = page.url();
     await places(page).getByRole("link", { name: "연결" }).click();
     await expect(page).toHaveURL(/\/connections$/);
@@ -107,9 +104,6 @@ test("네 곳을 오가거나 조회를 다시 시도해도 고른 곳과 열린
   });
 
   await test.step("대화 정보 조회를 다시 시도해도 열린 대화와 쓰던 글을 유지한다", async () => {
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.goto("/");
-    await expect(page).toHaveURL(CONVERSATION_URL);
     const room = page.url();
     const rowPath = `/api/chat/conversations/${new URL(room).pathname.split("/").at(-1)}`;
     let rowAvailable = false;

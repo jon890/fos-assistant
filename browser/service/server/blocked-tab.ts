@@ -55,6 +55,13 @@ export class BlockedTab {
     return tabId;
   }
 
+  /** 지금 탭이 막혀 있으면 창이 떠 있는 탭 모두다. 화면을 읽을 때 알린 창이 보여 주는 탭의 창이 아닐 수 있다. */
+  askingTabs(currentTabId: string): string[] {
+    const block = this.block;
+    if (block?.tabId !== currentTabId) return [];
+    return [...new Set([block.askingTabId, ...block.tabs])].filter(block.open);
+  }
+
   /** 막히거나 풀릴 때마다 부른다. 돌려준 함수가 구독을 끝낸다. */
   watch(listener: () => void): () => void {
     this.listeners.add(listener);

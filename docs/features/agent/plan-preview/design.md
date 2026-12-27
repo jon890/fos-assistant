@@ -175,6 +175,8 @@ stateDiagram-v2
 | `agent_stop` 의 `subtask_id`, 줄 그만두기 API, 일 그만두기 API | 계획 전체를 접는다(`UNSTARTED`). 계획의 한 줄만 그만두는 것은 계획 고치기로 한다 |
 | 맡긴 답의 중지(`stopWorksOfStoppedAnswers`) | 계획 전체를 접는다 |
 
+`preview` 로 계획을 고칠 때는 앞서 맡긴 구매 단계를 그대로 둘 수 있다. 구매를 새로 더하거나 다른 순번으로 옮기면 `PURCHASE_NOT_REPLACEABLE` 로 거절하고, 계획을 접은 뒤 새 계획으로 맡기라고 안내한다.
+
 도구 설명의 "진행 중인 일에 단계를 더하거나 고칠 때는 work_id 를 준다" 에 "시작하지 않은 계획은 preview 로 고친다" 를 더한다.
 
 ### 시작하기
@@ -239,7 +241,7 @@ stateDiagram-v2
 
 | 입구 | 하는 일 |
 | --- | --- |
-| `agent_stop` 의 새 인자 `work_id` | 열린 계획이면 모든 줄을 `UNSTARTED` 로 바꾸고 `ended_at`, `work_finished_at` 을 적는다. 시작한 일이면 지금 일 그만두기(`SubtaskScheduler.stopWork`)와 같다 |
+| `agent_stop` 의 새 인자 `work_id` | 열린 계획이면 모든 줄을 `UNSTARTED` 로 바꾸고 `ended_at`, `work_finished_at` 을 적는다. 시작한 일이면 지금 일 그만두기와 같되, 보낸 결제의 결과가 정해지지 않았으면 멈추지 않고 `PAYMENT_SENT` 나 `PAYMENT_DEFERRED` 로 답한다 |
 | 맡긴 답의 중지, 그만두기 API, `agent_stop` 의 `subtask_id` | 지금 그만두기(`SubtaskScheduler.stop`)가 계획을 만나면 그 일의 모든 줄을 `UNSTARTED` 로 접는다(위 "계획을 지키는 검사"). 지금 `stopOpen` 은 `PLANNED` 를 모르므로 바꾸지 않는다 |
 | 1분 훑기 | 기한이 지난 계획을 접는다(위 "기한") |
 
