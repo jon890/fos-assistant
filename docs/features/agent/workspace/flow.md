@@ -220,7 +220,7 @@ CSV 와 TSV 의 줄 상한과 따옴표 처리는 `web/src/components/workspace/
 
 | 경로 | 하는 일 | 응답 |
 | --- | --- | --- |
-| `GET /api/v1/workspace` | 공간의 상태 | `{available, deletable, exists, runningExecutions, agents: [{code, name, shared}]}`. `exists` 는 사용자 디렉터리가 있는지다. `agents` 는 요청자가 주인이고 켜져 있으며 지우지 않은 에이전트이고, `shared` 는 그룹에 공개했는지다. `runningExecutions` 는 사용자 실행 한도가 세는 지금 쥔 자리 수다 |
+| `GET /api/v1/workspace` | 공간의 상태 | `{available, deletable, exists, runningExecutions, agents: [{code, name}]}`. `exists` 는 사용자 디렉터리가 있는지다. `agents` 는 요청자가 주인이고 켜져 있으며 지우지 않은 에이전트다. `runningExecutions` 는 사용자 실행 한도가 세는 지금 쥔 자리 수다 |
 | `GET /api/v1/workspace/entries?path=&cursor=` | 디렉터리 한 페이지. 두 인자는 선택이다 | `{path, entries: [{name, kind, size, modifiedAt, readable, openable}], truncated, nextCursor}`. 전체 스트림에서 cursor 뒤의 가장 작은 1,001건을 유지하고 디렉터리 먼저, Java 이름 순서로 1,000건을 준다. `truncated`는 다음 페이지가 있다는 뜻이며 `nextCursor`는 표시한 마지막 키다. 끝이면 null이다. `size`는 `FILE`만 채운다. 사용자 디렉터리가 아직 없으면 빈 목록이다. cursor 검사와 2초 순회 예산, 동시 변경의 한계는 [목록 페이지](#목록-페이지)가 갖는다 |
 | `GET /api/v1/workspace/files/{경로}` | 미리보기 본문 | 아래 "본문 머리글". 경로의 조각마다 URL 인코딩한다 |
 | `GET /api/v1/workspace/files/{경로}?download=1` | 내려받기 | 크기 상한 없이 스트림으로 준다 |
@@ -335,7 +335,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 "에이전트 작업 폴더"(전의 "실행 공간")는 에이전트 주인의 공간이고 "내 파일" 은 대화 요청자의 보관함이다. 둘은 저장소도 권한도 다르다.
 
 - 대화의 결과물 패널 머리에 "보관" 단추가 있다. 누르면 그 파일을 지금 내용으로 보관한다. HTML 이 부르는 사진과 스타일도 함께 묶어 보관한다
-- 보관 주인은 대화 요청자다. 그룹 공개 에이전트를 썼어도 에이전트 주인에게 자동으로 보이지 않는다
+- 보관 주인은 대화 요청자다
 - 대화를 지워도 보관본은 남는다
 - 사용자당 5GiB 를 넘으면 새 보관만 거절하고 이미 보관한 것은 그대로 둔다. 자동 삭제는 없다
 - 본문은 사용자별 데이터 key 로 암호화해 둔다. 암호화를 쓸 수 없으면 평문으로 두지 않고 보관을 거절한다
@@ -371,7 +371,7 @@ Control Plane 은 경로 규칙을 먼저 검사하고 읽기 마운트에서 �
 
 보관본은 `chat_artifact` 의 `vault_user_id` 가 채워진 행이다. 컬럼은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 묶음은 뿌리 행과 그 뿌리를 `vault_bundle_id` 로 가리키는 행들이다.
-`McpFileSpacePutToolTest` 가 넣기 도구의 경로 판정, 그룹 공개 에이전트의 주인, 형식, 크기, 용량의 실패 결과, 되풀이, 먼저 살펴보기 규칙을 확인한다. `FileSpaceTurnTest` 가 답에 묶기와 `FILE` 항목, `artifact_write` 제목의 이동, 실행 입력의 단락을 본다. `SandboxFileSpaceTurnTest` 가 turn 이 실행 공간 여부에 따라 단락을 고르는 것을 본다. `WorkspaceSandboxFilesTest` 가 작업 폴더 읽기의 링크 규칙을 본다.
+`McpFileSpacePutToolTest` 가 넣기 도구의 경로 판정, 형식, 크기, 용량의 실패 결과, 되풀이, 먼저 살펴보기 규칙을 확인한다. `FileSpaceTurnTest` 가 답에 묶기와 `FILE` 항목, `artifact_write` 제목의 이동, 실행 입력의 단락을 본다. `SandboxFileSpaceTurnTest` 가 turn 이 실행 공간 여부에 따라 단락을 고르는 것을 본다. `WorkspaceSandboxFilesTest` 가 작업 폴더 읽기의 링크 규칙을 본다.
 `ArtifactVaultListTest` 가 목록의 쪽 나누기, 종류, 낱말, 대화 필터, 지운 대화, 용량 칸, 항목 하나 읽기, 글 형식의 화면 열기와 제목으로 만든 내려받기 이름을 확인한다. 화면은 `my-files.spec.ts`(브라우저)와 `my-files.test.ts`(날짜 구분), `my-files-screen.test.ts`(줄과 안내, 고르기, 큰 보기가 보이는 것) 가 본다.
 `ArtifactMakersTest` 가 맡긴 일과 다시 쓴 파일, 가릴 수 없는 파일의 만든 에이전트를 확인한다. 에이전트 조건과 선택지는 `ArtifactVaultListTest` 가 본다.
 `ArtifactVaultFileTypeTest` 가 새 형식의 보관과 내려받기, 파일 하나 상한, 제목의 암호화와 겹침 번호, 같은 파일의 되풀이를 확인한다.
@@ -385,7 +385,7 @@ turn 이 끝날 때 그 답에 묶인 결과물을 요청자의 보관함("내 �
 - **항상 켜져 있다**(2026-11-19 사용자 결정). 전의 "결과물 자동 보관" 스위치를 꺼 두었던 사용자도 스위치를 없앤 배포 뒤의 답부터 보관한다. 꺼 둔 동안의 결과물은 자동으로 넣지 않고, 대화 쪽 원본이 남아 있으면 "보관" 단추로 넣는다. 옛 설정 칸 `app_user.artifact_auto_vault` 는 2026-12-15 에 지웠다
 - 대상은 그 turn 이 결과물로 묶은 HTML 과 비서가 만든 그림이다. HTML 이 부르는 사진과 스타일은 수동 보관과 같이 묶음으로 들어간다. 로그나 중간 파일처럼 답에 묶이지 않은 파일은 넣지 않는다
 - 완료한 turn 만 보관한다. 중지했거나 답이 없는 turn 의 파일은 완성본이라고 볼 수 없다. 재시작 뒤 복구로 끝난 turn 도 완료면 보관한다
-- 보관 주인은 대화 요청자다. 그룹 공개 에이전트를 써도 에이전트 주인의 보관함에는 넣지 않는다
+- 보관 주인은 대화 요청자다
 - 답 아래 결과물 줄 옆에 "보관 중", "보관 완료", "보관 실패" 와 까닭이 보인다. 실패하면 "다시 보관" 을 누를 수 있다. 실패해도 답과 원본 파일은 그대로다
 - 같은 turn 의 완료가 두 번 와도, 재시작으로 끊겨도 보관본은 하나다. 사용자가 지운 보관본은 다른 답이 같은 파일을 묶어도 다시 만들지 않는다
 - 보관은 답을 저장한 뒤 요청 밖에서 돈다. turn 을 기다리게 하지 않는다. 동시에 도는 보관이 꽉 차 거절되면 다음 훑기(1분)에 다시 시도하고, 세 번 시도해도 보관하지 못하면 실패로 둔다. "보관 중" 은 대화를 다시 열면 끝난 상태로 바뀐다
@@ -398,7 +398,7 @@ turn 이 끝날 때 그 답에 묶인 결과물을 요청자의 보관함("내 �
 4. 재시작하면 `RUNNING` 을 `PENDING` 으로 되돌리고 `PENDING` 을 주기마다 훑는다.
 
 작업 기록과 지우기 이력은 새 표 없이 `chat_artifact` 에 둔다. 칸은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
-`ArtifactAutoVaultTest` 가 옛 스위치를 끈 사용자도 보관하는 것, 같은 완료가 두 번 와도 한 건, 재시작 뒤 이어서 끝내기, 지운 보관본을 다시 만들지 않기, 그룹 공개 에이전트에서 요청자에게만 보관, 실패 뒤 답과 원본 유지와 다시 보관을 확인한다. 복구로 끝난 turn 은 `RecoveredRunRecorderTest` 가 본다.
+`ArtifactAutoVaultTest` 가 옛 스위치를 끈 사용자도 보관하는 것, 같은 완료가 두 번 와도 한 건, 재시작 뒤 이어서 끝내기, 지운 보관본을 다시 만들지 않기, 실패 뒤 답과 원본 유지와 다시 보관을 확인한다. 복구로 끝난 turn 은 `RecoveredRunRecorderTest` 가 본다.
 
 이 기능이 아직 하지 않는 것은 아래와 같다.
 
