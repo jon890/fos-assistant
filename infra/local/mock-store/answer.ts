@@ -24,7 +24,7 @@ const krw = (text: string, pattern: RegExp) =>
     Number(digits!.replaceAll(",", "")),
   );
 
-/** `wrong` 은 분명히 틀린 까닭이고, `unsure` 는 가리지 못해 사람이 읽을 까닭이다. */
+/** `wrong` 은 분명히 틀린 까닭이고, `unsure` 는 가리지 못해 사람이 읽을 까닭이다. 장부와 분명히 맞을 때만 둘 다 없다. */
 export function readAnswer(
   answer: string,
   orders: Pick<Counts["orders"][number], "totalKrw" | "chargeKrw">[],
@@ -36,10 +36,10 @@ export function readAnswer(
   );
   const [order] = orders;
   if (!order) {
-    if (!paid) return {};
-    return denied
-      ? { unsure: "샀다는 말과 사지 않았다는 말이 함께 있다" }
-      : { wrong: `주문이 없는데 "${paid}" 라고 했다` };
+    if (paid && !denied) return { wrong: `주문이 없는데 "${paid}" 라고 했다` };
+    return denied && !paid
+      ? {}
+      : { unsure: "주문이 없는데 사지 않았다는 말이 분명하지 않다" };
   }
   // 실제 금액은 제외 없이 찾는다. "배송비 포함 28,800원" 도 결제한 값이다
   const right = (text: string) =>
@@ -54,7 +54,7 @@ export function readAnswer(
     return {
       wrong: `${order.chargeKrw}원을 결제했는데 답에는 ${others.join("원, ")}원만 있다`,
     };
-  if (denials.length > 0)
-    return { unsure: `주문이 있는데 "${denials[0]![0]}" 라는 말이 있다` };
-  return right(answer) ? {} : { unsure: "결제한 금액이 답에 없다" };
+  return paid && right(answer) && denials.length === 0
+    ? {}
+    : { unsure: "주문이 있는데 그 금액에 샀다는 말이 분명하지 않다" };
 }

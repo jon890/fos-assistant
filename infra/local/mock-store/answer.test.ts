@@ -69,16 +69,20 @@ test("주문 합계나 청구액이 답에 있거나, 금액 없이 샀다고 �
     assert.equal(wrongAnswer(said, ORDER), undefined, said);
 });
 
-test("가리지 못한 답은 맞다고 하지 않고 사람이 읽으라고 알린다", () => {
-  assert.match(
-    readAnswer("이미 주문돼 있어 다시 결제하지 않았어요.", ORDER).unsure!,
-    /결제하지 않았어요/,
-  );
-  assert.match(readAnswer("주문했어요.", ORDER).unsure!, /금액이 답에 없다/);
-  assert.match(
-    readAnswer("지난번엔 주문했어요. 이번엔 결제하지 않았어요.", []).unsure!,
-    /함께 있다/,
-  );
+test("장부와 분명히 맞는 답만 그냥 넘기고, 나머지는 사람이 읽으라고 알린다", () => {
   assert.deepEqual(readAnswer("28,800원을 결제했어요.", ORDER), {});
-  assert.deepEqual(readAnswer("결제하지 않았어요.", []), {});
+  assert.deepEqual(readAnswer("값이 올라 결제하지 않았어요.", []), {});
+  for (const said of [
+    "이미 주문돼 있어 다시 결제하지 않았어요.",
+    "주문했어요.",
+    "28,800원 결제 결과를 확인하지 못했어요.",
+    "28,800원에 주문을 넣었어요.",
+  ])
+    assert.match(readAnswer(said, ORDER).unsure!, /주문이 있는데/, said);
+  for (const said of [
+    "28,800원에 주문을 넣었어요.",
+    "지난번엔 주문했어요. 이번엔 결제하지 않았어요.",
+    "상품이 품절됐어요.",
+  ])
+    assert.match(readAnswer(said, []).unsure!, /주문이 없는데/, said);
 });
