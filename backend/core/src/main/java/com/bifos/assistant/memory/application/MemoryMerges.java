@@ -72,7 +72,7 @@ public class MemoryMerges {
     private static final String KEY_SUFFIX = ":key";
     /** 확정해 지운 옛 문서의 마지막 버전 까닭에서 옛 key 의 지문 앞에 붙는 글이다. */
     private static final String OLD_KEY_INFIX = ":was:";
-    /** 되돌리기 시간이다. 대화의 지우기와 달리 그 뒤에 보낸 메시지로 끝나지 않는다(스펙 DECISION55). */
+    /** 되돌리기 시간이다. 대화의 지우기와 달리 그 뒤에 보낸 메시지로 끝나지 않는다(스펙 DECISION56). */
     static final Duration UNDO_WINDOW = Duration.ofHours(24);
     /** 시간 정리가 훑는 기록의 나이다. 더 오래된 기록은 앞선 정리가 이미 확정했다. */
     private static final Duration SCAN_WINDOW = UNDO_WINDOW.plusHours(1);
@@ -196,6 +196,18 @@ public class MemoryMerges {
     }
 
 
+    /** 합치기 기록을 아직 되돌릴 수 있고 합쳐 만든 문서도 그대로인가. 답 아래 되돌리기 단추가 쓴다. */
+    boolean undoable(MemoryCapture capture, Memory created, Instant now) {
+        return undoable(capture, now) && unchanged(capture, created);
+    }
+
+
+    /** 합쳐 만든 문서가 합칠 때 그대로인가. 고친 문서의 합치기를 되돌리면 고친 값이 사라진다. */
+    private static boolean unchanged(MemoryCapture capture, Memory created) {
+        return created.status() == MemoryStatus.ACCEPTED && (capture.baseRevision() == null || created.revision() == capture.baseRevision());
+    }
+
+
     /**
      * 그 항목들 가운데 지금 되돌릴 수 있는 합치기로 만든 새 문서마다 그 합치기 기록과, 되돌리면 돌아올 옛 문서 수다. 하루 정리가 함께 옮긴 제안은 되돌려도 돌아오지 않아
      * 세지 않고, 돌아올 옛 문서가 없으면 내지 않는다. {@code GET /api/v1/memories} 의 {@code merge} 칸이 쓴다.
@@ -218,7 +230,7 @@ public class MemoryMerges {
             .forEach(capture -> latest.merge(capture.memoryId(), capture, (left, right) -> left.id() > right.id() ? left : right));
         Map<Long, UndoableMerge> found = new HashMap<>();
         latest.forEach((memoryId, capture) -> {
-            List<Memory> olds = pendingOf(capture);
+            List<Memory> olds = memories.findById(memoryId).filter(created -> unchanged(capture, created)).isPresent() ? pendingOf(capture) : List.of();
             if (!olds.isEmpty() && olds.stream().allMatch(access::allows)) {
                 List<String> keys = olds.stream().map(Memory::documentKey).filter(Objects::nonNull).distinct().sorted()
                     .filter(key -> !keyInUse(user.id(), key)).toList();
@@ -254,7 +266,7 @@ public class MemoryMerges {
         if (!Objects.equals(created.ownerUserId(), user.id()) || created.scope() != MemoryScope.USER) {
             throw new ApiException(ErrorCode.MEMORY_NOT_FOUND, "no such memory capture");
         }
-        if (created.status() != MemoryStatus.ACCEPTED || capture.baseRevision() != null && created.revision() != capture.baseRevision()) {
+        if (!unchanged(capture, created)) {
             throw conflict("the merged memory has changed after the merge");
         }
         String key = created.documentKey();
@@ -267,7 +279,9 @@ public class MemoryMerges {
                 continue;
             }
             boolean keyHolder = reasonOf(old.get()).filter(reason -> reason.endsWith(KEY_SUFFIX)).isPresent();
+            int mergedAt = old.get().revision() - 1;
             revisionWriter.restorePending(user.id(), old.get(), erasedAtOf(old.get()));
+            keepEarlierMerge(id, mergedAt);
             if (keyHolder && key != null) {
                 memories.assignDocumentKey(id, key);
             }
@@ -278,6 +292,23 @@ public class MemoryMerges {
         }
         memories.clearSupersededBy(created.id());
         log.info("memory merge undone userId={} memoryId={} replaced={}", user.id(), created.id(), capture.replacedMemoryIds());
+    }
+
+
+    /**
+     * 되돌려 돌아온 문서가 그 자신도 합쳐 만든 문서면, 그 합치기를 이어서 되돌릴 수 있게 기준 버전을 지금 버전으로 옮긴다. 대기로 바꾸고 돌리는 동안 버전만 오르고 내용은
+     * 그대로다.
+     *
+     * @param before 대기로 바꾸기 전의 버전. 합친 뒤 고친 문서면 기록의 기준 버전과 달라 옮기지 않는다
+     */
+    private void keepEarlierMerge(Long memoryId, int before) {
+        int current = memories.findById(memoryId).orElseThrow().revision();
+        captures.findByMemoryIdAndKindAndUndoneAtIsNull(memoryId, MemoryCaptureKind.CREATED).stream()
+            .filter(capture -> isMerge(capture) && Objects.equals(capture.baseRevision(), before))
+            .forEach(capture -> {
+                capture.baseRevision(current);
+                captures.save(capture);
+            });
     }
 
 
@@ -298,11 +329,23 @@ public class MemoryMerges {
     }
 
 
-    /** 그 문서가 합쳐 대신한 옛 문서의 대기를 모두 확정한다. 합친 문서를 지우거나 대화에서 지울 때 옛 내용이 되살아나지 않게 한다. */
+    /**
+     * 그 문서가 합쳐 대신한 옛 문서의 대기를 모두 확정한다. 합친 문서를 지우거나 대화에서 지울 때 옛 내용이 되살아나거나 남지 않게 한다. A 를 B 로, B 를 C 로 합쳤으면
+     * C 의 옛 문서는 B 와 A 다. 중간 문서가 먼저 확정돼 줄이 없어도 그 앞의 옛 문서까지 따라간다.
+     */
     void settleOf(Long newId) {
-        for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(newId, MemoryCaptureKind.CREATED)) {
-            if (isMerge(capture)) {
+        Set<Long> seen = new HashSet<>(Set.of(newId));
+        Deque<Long> next = new ArrayDeque<>(List.of(newId));
+        while (!next.isEmpty()) {
+            Long newer = next.poll();
+            for (MemoryCapture capture : captures.findByMemoryIdAndKindAndUndoneAtIsNull(newer, MemoryCaptureKind.CREATED)) {
+                if (!isMerge(capture)) {
+                    continue;
+                }
                 erasePending(capture);
+                capture.replacedMemoryIds().stream()
+                    .filter(id -> settledInto(id).filter(newer::equals).isPresent() && seen.add(id))
+                    .forEach(next::add);
             }
         }
     }

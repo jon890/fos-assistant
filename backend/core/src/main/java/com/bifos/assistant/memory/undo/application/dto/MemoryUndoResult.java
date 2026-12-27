@@ -26,6 +26,8 @@ public record MemoryUndoResult(Outcome outcome, List<Long> restored, @Nullable L
         MERGE_UNDONE,
         FORGET_UNDONE,
         ALREADY_UNDONE,
+        /** 지우기인데 사람이 시작한 실행이 아니다. */
+        PERSON_ONLY,
         /** 합치거나 지운 뒤에 그 문서가 바뀌었다. */
         CHANGED,
         /** 합친 지 24시간이 지났다. */

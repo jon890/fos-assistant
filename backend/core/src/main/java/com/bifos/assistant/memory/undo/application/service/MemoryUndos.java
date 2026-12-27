@@ -42,9 +42,10 @@ public class MemoryUndos {
     /**
      * 그 문서를 만든 합치기나 그 문서의 지우기를 되돌린다. 트랜잭션은 {@link MemoryCaptureService#undo} 가 연다. 여기서 열면 거절된 되돌리기가 바깥 트랜잭션까지 취소로 표시한다.
      *
+     * @param personStarted 사람이 시작한 실행인가. 지우기는 이때만 되돌린다. 합치기에는 보지 않는다
      * @param access 그 실행이 받는 collection. 합친 문서나 돌아올 옛 문서를 받지 않으면 찾지 못한 것으로 답한다
      */
-    public MemoryUndoResult undo(CurrentUser user, MemoryAccess access, Long memoryId) {
+    public MemoryUndoResult undo(CurrentUser user, MemoryAccess access, Long memoryId, boolean personStarted) {
         Optional<MemoryCapture> found = captures.findFirstByMemoryIdAndUserIdAndKindInOrderByIdDesc(memoryId, user.id(), KINDS)
             .filter(capture -> MemoryMerges.isMerge(capture) || MemoryCaptureKind.forgetting(capture.kind()));
         Optional<Memory> row = memories.findById(memoryId);
@@ -52,9 +53,22 @@ public class MemoryUndos {
             return MemoryUndoResult.of(Outcome.NOT_FOUND);
         }
         MemoryCapture capture = found.get();
+        boolean merge = MemoryMerges.isMerge(capture);
+        if (!merge && !personStarted) {
+            return MemoryUndoResult.of(Outcome.PERSON_ONLY);
+        }
         if (capture.undone()) {
             return MemoryUndoResult.of(Outcome.ALREADY_UNDONE);
         }
+        MemoryUndoResult result = undo(user, access, capture, row);
+        // 살핀 뒤 다른 호출이 먼저 되돌렸으면 바뀌었거나 지워진 문서로 보인다. 기록을 다시 읽어 가린다
+        boolean overtaken = (result.outcome() == Outcome.CHANGED || result.outcome() == Outcome.ERASED)
+            && captures.findById(capture.id()).filter(MemoryCapture::undone).isPresent();
+        return overtaken ? MemoryUndoResult.of(Outcome.ALREADY_UNDONE) : result;
+    }
+
+
+    private MemoryUndoResult undo(CurrentUser user, MemoryAccess access, MemoryCapture capture, Optional<Memory> row) {
         boolean merge = MemoryMerges.isMerge(capture);
         if (merge && !merges.undoable(capture, clock.instant())) {
             return MemoryUndoResult.of(Outcome.EXPIRED);
@@ -67,7 +81,9 @@ public class MemoryUndos {
             return MemoryUndoResult.of(Outcome.NOT_FOUND);
         }
         try {
-            captureService.undo(user, capture.id());
+            if (!captureService.undo(user, capture.id())) {
+                return MemoryUndoResult.of(Outcome.ALREADY_UNDONE);
+            }
         } catch (ApiException ex) {
             if (ex.code() != ErrorCode.MEMORY_REVISION_CONFLICT) {
                 throw ex;
@@ -75,7 +91,7 @@ public class MemoryUndos {
             return new MemoryUndoResult(Outcome.CHANGED, List.of(), currentIdOf(access, row.get()));
         }
         return merge ? new MemoryUndoResult(Outcome.MERGE_UNDONE, olds.stream().map(Memory::id).sorted().toList(), null)
-            : new MemoryUndoResult(Outcome.FORGET_UNDONE, List.of(memoryId), null);
+            : new MemoryUndoResult(Outcome.FORGET_UNDONE, List.of(capture.memoryId()), null);
     }
 
 

@@ -560,6 +560,69 @@ class MemoryMergeTest {
 
 
     @Test
+    @DisplayName("A 를 B 로, B 를 C 로 합친 뒤 C 를 화면이나 대화에서 지우거나 대화에서 일부만 지우면 A 와 B 의 줄과 이력 값이 모두 지워진다")
+    void deletingTwiceMergedErasesEveryStep() {
+        for (String way : List.of("screen", "chat", "part")) {
+            Long first = knowledgeWrite(way + "-a", way + " 메모", "수영을 배운다", List.of()).memoryId();
+            Long middle = knowledgeWrite(way + "-b", way + " 정리", "수영과 요가", List.of(first)).memoryId();
+            Long last = knowledgeWrite(way + "-c", way + " 모음", "수영과 요가. 주말에 쉰다", List.of(middle)).memoryId();
+
+            if ("screen".equals(way)) {
+                memoryService.delete(DAD, last);
+            } else {
+                MemoryRemainder remaining = "part".equals(way) ? new MemoryRemainder(null, "주말에 쉰다", null) : null;
+                forgetting.forget(DAD, ACCESS, last, remaining, EXECUTIONS.incrementAndGet(), conversationId, false);
+            }
+
+            assertThat(memories.findAllById(List.of(first, middle))).as(way).isEmpty();
+            for (Long id : List.of(first, middle)) {
+                assertThat(revisions.findByIdMemoryIdOrderByIdRevisionAsc(id)).as(way).isNotEmpty()
+                    .allSatisfy(revision -> assertThat(revision.blanked()).isTrue());
+            }
+        }
+    }
+
+
+    @Test
+    @DisplayName("A 를 B 로, B 를 C 로 합친 뒤 C 를 되돌리면 돌아온 B 의 합치기도 이어서 되돌린다. B 를 고쳤으면 merge 칸이 없고 되돌리지 못한다")
+    void undoesTwoMergesInARow() {
+        Long first = knowledgeWrite("trip-a", "여행 메모", "부산 여행", List.of()).memoryId();
+        Long middle = knowledgeWrite("trip-b", "여행", "부산 여행 2박", List.of(first)).memoryId();
+        Long last = knowledgeWrite("trip-c", "여행 정리", "부산 여행 2박 3일", List.of(middle)).memoryId();
+
+        captureService.undo(DAD, mergeCapture(last).id());
+        assertThat(merges.undoableMergesOf(DAD, memoryService.readableBy(DAD))).containsOnlyKeys(middle);
+        captureService.undo(DAD, mergeCapture(middle).id());
+
+        assertThat(memories.findById(middle)).isEmpty();
+        assertThat(memories.findById(first).orElseThrow().content()).isEqualTo("부산 여행");
+        assertThat(key(first)).isEqualTo("trip-a");
+
+        Long merged = remember("계획", "짐을 싼다");
+        MemoryRememberResult edited = merge("계획 정리", "짐을 싸고 표를 산다", merged);
+        captureService.remember(DAD, ACCESS, new MemoryRememberRequest(
+            "계획 정리", "표를 샀다", null, null, edited.memoryId(), EXECUTIONS.incrementAndGet(), conversationId, false, List.of(), List.of()));
+        assertThat(merges.undoableMergesOf(DAD, memoryService.readableBy(DAD))).isEmpty();
+        assertThat(captureService.capturesOf(DAD, conversationId)).filteredOn(row -> row.capture().id().equals(mergeCapture(edited.memoryId()).id()))
+            .singleElement().satisfies(row -> assertThat(row.undoable()).as("답 아래 단추").isFalse());
+        assertThatThrownBy(() -> captureService.undo(DAD, mergeCapture(edited.memoryId()).id())).isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("다른 영역의 합치기 대기 문서가 가진 key 로 새 문서를 쓰려 해도 다른 key 를 쓰게 답하고, 되돌리면 그 문서가 key 와 함께 돌아온다")
+    void refusesMergedKeyOfAnotherArea() {
+        Long old = knowledgeWrite("ankle", "발목 메모", "점프는 피한다", List.of()).memoryId();
+        Long merged = knowledgeWrite("ankle-all", "발목", "점프는 피하고 걷는다", List.of(old)).memoryId();
+
+        assertThat(healthDoc("ankle", "왼쪽 발목", "반깁스 중", List.of()).outcome()).isEqualTo(Outcome.KEY_FORGOTTEN);
+        captureService.undo(DAD, mergeCapture(merged).id());
+
+        assertThat(memories.findUserDocumentIdsByKey(DAD.id(), "ankle")).containsExactly(old);
+    }
+
+
+    @Test
     @DisplayName("knowledge_write 의 replaces 가 같은 key 의 옛 문서를 합치면 새 문서가 key 를 넘겨받고, 되돌리면 옛 문서가 key 와 함께 돌아온다")
     void knowledgeMergeHandsOverKey() {
         Long old = knowledgeWrite("moving", "이사 준비", "다음 달 15일 이사", List.of()).memoryId();

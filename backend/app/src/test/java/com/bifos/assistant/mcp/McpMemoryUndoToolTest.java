@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -21,6 +24,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.McpInvalidParams;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;
@@ -34,10 +38,16 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -85,6 +95,9 @@ class McpMemoryUndoToolTest {
 
     @Autowired
     MemoryCaptureRepository captures;
+
+    @Autowired
+    ExecutionQuestions questions;
 
     @Autowired
     ProactiveCheckRepository checks;
@@ -184,6 +197,7 @@ class McpMemoryUndoToolTest {
     @DisplayName("지운 기억은 다음 글을 보내기 전까지만 되돌리고, 다음 글을 보냈으면 확정하기 전이어도 이미 지워졌다고 답한다")
     void undoesForgetUntilNextMessage() throws Exception {
         Memory memory = document("company", "회사 이야기", "본문");
+        asked();
         forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
 
         JsonNode undone = undo(memory.id());
@@ -201,6 +215,61 @@ class McpMemoryUndoToolTest {
         assertThat(isError(erased)).isTrue();
         assertThat(text(erased)).contains("이미 실제로 지워져 되돌릴 수 없다");
         assertThat(memoryRepository.findById(memory.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("지우기는 사람의 질문이 없는 실행과 맡긴 실행에서 되돌리지 않고, 합치기는 그 실행에서도 되돌린다")
+    void undoesForgetOnlyForPerson() throws Exception {
+        Memory memory = document("company", "회사 이야기", "본문");
+        Memory old = document("trip-a", "여행 메모", "부산 여행");
+        Long merged = merge("trip-b", "여행", old);
+        forgetting.forget(current(dad), memories.accessOf(current(dad), run.agentId()), memory.id(), null, run.id(), conversation.id(), false);
+
+        JsonNode unasked = undo(memory.id());
+        assertThat(isError(unasked)).isTrue();
+        assertThat(text(unasked)).contains("사용자가 직접 말을 건 대화의 답에서만");
+
+        AgentExecution child = run;
+        asked();
+        AgentExecution parent = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = ? WHERE id = ?", parent.id(), child.id());
+        assertThat(text(undo(memory.id()))).isEqualTo(text(unasked));
+        assertThat(status(memory.id())).isEqualTo(MemoryStatus.FORGOTTEN);
+
+        assertThat(isError(undo(merged))).isFalse();
+        assertRestored(old);
+    }
+
+
+    @Test
+    @DisplayName("같은 합치기를 동시에 두 번 되돌리면 한 번만 되돌아가고 다른 호출은 이미 되돌렸다고 답한다")
+    void undoesOnceWhenCalledTwiceAtOnce() throws Exception {
+        Memory old = document("trip-a", "여행 메모", "부산 여행");
+        Long merged = merge("trip-b", "여행", old);
+        CountDownLatch bothRead = new CountDownLatch(2);
+        Answer<?> repositoryAnswer = mockingDetails(memoryRepository).getMockCreationSettings().getDefaultAnswer();
+        // 두 호출이 모두 되돌리지 않은 기록과 합친 문서를 읽은 뒤에 되돌리기를 시작한다
+        doAnswer(invocation -> {
+            Object found = repositoryAnswer.answer(invocation);
+            bothRead.countDown();
+            bothRead.await(20, TimeUnit.SECONDS);
+            return found;
+        }).when(memoryRepository).findById(eq(merged));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<JsonNode> first = pool.submit(() -> undo(merged));
+            Future<JsonNode> second = pool.submit(() -> undo(merged));
+            List<String> answers = List.of(text(first.get(30, TimeUnit.SECONDS)), text(second.get(30, TimeUnit.SECONDS)));
+
+            assertThat(answers).filteredOn(answer -> answer.contains("합치기를 되돌렸다")).hasSize(1);
+            assertThat(answers).filteredOn(answer -> answer.contains("이미 되돌린 것이다")).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
+        }
+        assertRestored(old);
+        assertThat(memoryRepository.findById(merged)).isEmpty();
     }
 
 
@@ -263,6 +332,13 @@ class McpMemoryUndoToolTest {
     }
 
 
+    /** 이 실행을 사람이 보낸 글의 답으로 만든다. 그 글은 지우기보다 앞서 보낸 것이다. */
+    private void asked() {
+        ChatMessage question = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "기억을 정리해 줘", clock.instant().minusSeconds(60)));
+        questions.link(run.id(), question.id());
+    }
+
+
     private Memory document(String key, String title, String content) {
         return memories.createDocument(current(dad), "core", key, title, content);
     }
@@ -321,6 +397,7 @@ class McpMemoryUndoToolTest {
     private void clean() {
         captures.deleteAll();
         memoryRepository.deleteAll();
+        jdbc.update("UPDATE agent_execution SET parent_execution_id = NULL WHERE profile_name = ?", PROFILE);
     }
 
 

@@ -243,7 +243,7 @@ public class MemoryCaptureService {
                     .stream()
                     .filter(titles::containsKey)
                     .map(titles::get)
-                    .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, now) : captureUndoable(row, byId.get(row.memoryId()))))
+                    .toList(), MemoryMerges.isMerge(row) ? merges.undoable(row, byId.get(row.memoryId()), now) : captureUndoable(row, byId.get(row.memoryId()))))
             .toList();
     }
 
@@ -273,17 +273,18 @@ public class MemoryCaptureService {
     /**
      * 기록 하나를 되돌린다. 새 항목은 지우고, 기존 제안의 승인은 물리고, 고친 항목은 이전 판으로 돌린다. 이미 되돌렸으면 그대로 둔다.
      *
+     * @return 이번 호출이 되돌렸는가. 이미 되돌린 기록이면 거짓이다
      * @throws ApiException 남의 기록이거나 없으면 MEMORY_NOT_FOUND, 제안이면 MEMORY_REVISION_CONFLICT, 고친 뒤에 다시 바뀐
      * 항목이면 MEMORY_REVISION_CONFLICT
      */
     @Transactional
-    public void undo(CurrentUser user, Long captureId) {
+    public boolean undo(CurrentUser user, Long captureId) {
         MemoryCapture capture = captures.findByIdForUpdate(captureId).orElseThrow(MemoryCaptureService::notFound);
         if (!capture.userId().equals(user.id())) {
             throw notFound();
         }
         if (capture.undone()) {
-            return;
+            return false;
         }
         // 쓰기 잠금으로 읽어 이 뒤의 되돌리기가 같은 잠긴 줄을 쓰게 한다. 잠금 없이 읽으면 동시에 커밋된 지우기를 옛 값으로 덮는다(rule-68)
         if (!MemoryCaptureKind.forgetting(capture.kind())
@@ -305,6 +306,7 @@ public class MemoryCaptureService {
         capture.undo(clock.instant());
         captures.save(capture);
         log.info("memory capture undone userId={} captureId={} kind={}", user.id(), captureId, capture.kind());
+        return true;
     }
 
 
