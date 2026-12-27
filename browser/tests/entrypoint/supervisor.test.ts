@@ -2,7 +2,6 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SERVICE_FAILED } from "../../entrypoint.ts";
 import { runMain } from "../support/entrypoint-run.ts";
 
 test("서비스가 끝나면 다른 자식을 끄지 않고 0.5초, 1초 뒤에 다시 띄운다", async (t) => {
@@ -36,8 +35,7 @@ test("서비스가 10분 안에 3번 죽으면 76 으로 끝나고 Chromium 을 
     clock: (spawned) => spawned * 60_000,
   });
 
-  assert.equal(code, SERVICE_FAILED);
-  assert.equal(SERVICE_FAILED, 76);
+  assert.equal(code, 76);
   assert.equal(services.length, 3);
   assert.deepEqual(stopped, ["chromium", "xvfb"]);
   assert.ok(

@@ -2,13 +2,12 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DISPLAY_FAILED } from "../../entrypoint.ts";
 import { runMain } from "../support/entrypoint-run.ts";
 
 test("가상 디스플레이가 준비되지 않으면 Chromium 을 띄우지 않고 실패 코드로 끝난다", async (t) => {
   const { code, started, stopped } = await runMain(t, { display: null });
 
-  assert.equal(code, DISPLAY_FAILED);
+  assert.equal(code, 70);
   assert.deepEqual(started, []);
   assert.deepEqual(stopped, ["xvfb"]);
 });

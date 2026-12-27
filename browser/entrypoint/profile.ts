@@ -18,18 +18,14 @@ import { KOREAN_LANGUAGES } from "./constants.ts";
 
 // Chrome은 정상 종료에서도 이 잠금을 남긴다. 잠금에는 앞 컨테이너의 호스트 이름이 적혀 있어,
 // 지우지 않으면 다음 컨테이너의 Chrome이 다른 컴퓨터가 쓰는 프로필로 보고 종료 코드 21로 끝난다.
-export const SINGLETONS = [
-  "SingletonLock",
-  "SingletonSocket",
-  "SingletonCookie",
-];
+const SINGLETONS = ["SingletonLock", "SingletonSocket", "SingletonCookie"];
 // 프로필을 쓰는 컨테이너가 쥐는 파일 잠금이다. bind mount는 호스트의 같은 파일이라 컨테이너 사이에서도 걸리고,
 // 프로세스가 SIGKILL로 끝나도 커널이 풀어 준다.
-export const PROFILE_LOCK = ".container-lock";
+const PROFILE_LOCK = ".container-lock";
 
 // Control Plane 이 켜기 전에 프로필 폴더에 쓰는 열쇠 파일의 자리다.
-export const SERVICE_DIR = ".fos-service";
-export const SERVICE_KEY_FILE = "key";
+const SERVICE_DIR = ".fos-service";
+const SERVICE_KEY_FILE = "key";
 // 열쇠 파일의 크기 상한이다. 열쇠는 32바이트의 base64 한 줄이라 이보다 훨씬 작다.
 const SERVICE_KEY_LIMIT = 1024;
 

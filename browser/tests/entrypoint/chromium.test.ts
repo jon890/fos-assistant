@@ -6,16 +6,12 @@ import { createServer } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import test from "node:test";
 import {
-  CDP_POLL_MS,
-  CDP_TIMEOUT_MS,
   chromiumCommand,
   closeChromium,
   listening,
-  RENDERER_PROCESS_LIMIT,
   stopChromium,
 } from "../../entrypoint/chromium.ts";
-import { WINDOW_SIZE } from "../../entrypoint/constants.ts";
-import { CDP_FAILED } from "../../entrypoint.ts";
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../../entrypoint/constants.ts";
 import {
   captureStderr,
   FakeChild,
@@ -40,7 +36,7 @@ test("Chromium 이 headless 와 User-Agent 덮어쓰기 없이 정한 창 크기
   const chrome = started.filter((item) => item.command[0] === "chromium");
   assert.equal(chrome.length, 1);
   const args = chrome[0].command;
-  assert.ok(args.includes(`--window-size=${WINDOW_SIZE}`));
+  assert.ok(args.includes(`--window-size=${SCREEN_WIDTH},${SCREEN_HEIGHT}`));
   assert.deepEqual(
     args.filter(
       (arg) => arg.startsWith("--headless") || arg.startsWith("--user-agent"),
@@ -68,9 +64,8 @@ test("복원된 탭이 많아도 렌더러 수가 상한을 넘지 않게 Chromi
   )!.command;
   assert.deepEqual(
     chrome.filter((arg) => arg.startsWith("--renderer-process-limit=")),
-    [`--renderer-process-limit=${RENDERER_PROCESS_LIMIT}`],
+    ["--renderer-process-limit=8"],
   );
-  assert.ok(RENDERER_PROCESS_LIMIT >= 1 && RENDERER_PROCESS_LIMIT <= 17);
 });
 
 test("Chromium 이 CDP 포트를 열지 못한 채 돌면 77 로 끝나고 Chromium 과 서비스, 가상 디스플레이를 끈다", async (t) => {
@@ -79,9 +74,9 @@ test("Chromium 이 CDP 포트를 열지 못한 채 돌면 77 로 끝나고 Chrom
     cdpOpensAfter: Infinity,
   });
 
-  assert.equal(code, CDP_FAILED);
+  assert.equal(code, 77);
   assert.equal(cdpPorts[0], 40001);
-  assert.equal(cdpPorts.length, CDP_TIMEOUT_MS / CDP_POLL_MS + 1);
+  assert.equal(cdpPorts.length, 20_000 / 250 + 1);
   assert.ok(stderr.includes("browser cdp port did not open"));
   assert.deepEqual(stopped, ["chromium", "browser-service", "xvfb"]);
 });

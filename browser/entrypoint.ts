@@ -27,13 +27,13 @@ import { serviceCommand, ServiceSupervisor } from "./entrypoint/supervisor.ts";
 import { prepareFiles } from "./service/act/files.ts";
 
 // 다른 컨테이너가 이 프로필을 쓰고 있어 시작하지 않았다.
-export const PROFILE_BUSY = 75;
+const PROFILE_BUSY = 75;
 // 가상 디스플레이가 정한 시간 안에 준비되지 않았다.
-export const DISPLAY_FAILED = 70;
+const DISPLAY_FAILED = 70;
 // 브라우저 서비스가 10분 안에 3번 죽어 다시 띄우기를 멈췄다. Control Plane 이 이 종료 코드를 보고 줄을 FAILED 로 둔다.
-export const SERVICE_FAILED = 76;
+const SERVICE_FAILED = 76;
 // Chromium 은 떴는데 CDP 포트를 열지 못했다. Control Plane 은 켜는 중에 끝난 컨테이너를 지우고, 다음에 쓸 때 새로 만든다.
-export const CDP_FAILED = 77;
+const CDP_FAILED = 77;
 
 function requiredEnv(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];

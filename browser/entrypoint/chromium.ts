@@ -6,17 +6,18 @@ import { type Child, settlesWithin } from "./child.ts";
 import {
   CHROMIUM_STOP_MS,
   KOREAN_LANGUAGES,
-  WINDOW_SIZE,
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
 } from "./constants.ts";
 import type { EntrypointHost } from "./host.ts";
 
 // Chromium 이 CDP 포트를 열기를 기다리는 시간과 다시 볼 때까지의 시간이다. Control Plane 이 켜기를 기다리는 시간(start-timeout)보다 짧다.
-export const CDP_TIMEOUT_MS = 20_000;
-export const CDP_POLL_MS = 250;
+const CDP_TIMEOUT_MS = 20_000;
+const CDP_POLL_MS = 250;
 
 // Chromium 이 닫기 요청(CDP Browser.close)에 답하기를 기다리는 시간이다. 답이 없으면 SIGTERM 을 보낸다.
 // SIGTERM 은 저장하지 않은 쿠키를 버리므로, 컴퓨터가 바빠 늦는 답을 끊지 않게 넉넉히 둔다. 남은 3초는 SIGTERM 으로 끝날 시간이다.
-export const CHROMIUM_CLOSE_MS = 5_000;
+const CHROMIUM_CLOSE_MS = 5_000;
 
 // 렌더러 프로세스 수의 상한이다. 운영 컨테이너는 프로세스(스레드 포함) 수 한도 512 를 받는다(값은 운영 저장소가 갖는다).
 // 2026-12-08 운영에서 한도에 닿았을 때 렌더러 20개가 스레드 407개(하나에 약 20개)를 썼고, 렌더러 밖 Chromium 프로세스가 약 100개를 썼다.
@@ -25,7 +26,7 @@ export const CHROMIUM_CLOSE_MS = 5_000;
 // 무거운 페이지에서 렌더러 하나의 스레드가 두 배로 느는 것을 감안해 그 절반인 8 로 둔다.
 // 이 값은 느슨한 상한이다. 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓰고, 사이트 격리 때문에 서로 다른 사이트의 탭은
 // 여전히 렌더러를 따로 띄운다. 그래서 다른 사이트 탭이 많으면 8개를 넘을 수 있고, 켤 때 복원된 탭을 닫는 정리와 되살리기 상한이 함께 막는다.
-export const RENDERER_PROCESS_LIMIT = 8;
+const RENDERER_PROCESS_LIMIT = 8;
 
 /** Chromium 실행 인자. headless 와 User-Agent 덮어쓰기 없이 실제 창으로 띄워 식별을 사실대로 둔다. */
 export function chromiumCommand(profile: string, port: number): string[] {
@@ -34,7 +35,7 @@ export function chromiumCommand(profile: string, port: number): string[] {
     "--no-sandbox",
     `--user-data-dir=${profile}`,
     "--window-position=0,0",
-    `--window-size=${WINDOW_SIZE}`,
+    `--window-size=${SCREEN_WIDTH},${SCREEN_HEIGHT}`,
     // 그래픽 장치가 없는 가상 디스플레이에서는 WebGL 이 꺼진다. WebGL 만 headless 때처럼 SwiftShader 로 그린다.
     // --use-angle=swiftshader 는 화면 합성까지 SwiftShader 로 돌려 같은 페이지에서 CPU 를 약 5배 썼다(2026-12-07 측정)
     "--enable-unsafe-swiftshader",

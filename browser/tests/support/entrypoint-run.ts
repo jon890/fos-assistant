@@ -8,7 +8,6 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { main } from "../../entrypoint.ts";
 import type { Child } from "../../entrypoint/child.ts";
-import { CDP_POLL_MS, CDP_TIMEOUT_MS } from "../../entrypoint/chromium.ts";
 import type { EntrypointHost } from "../../entrypoint/host.ts";
 import { holdProfile } from "../../entrypoint/profile.ts";
 
@@ -71,7 +70,6 @@ interface Started {
   stdio: StdioOptions;
 }
 
-/** entrypoint 를 대역 자식들로 실행해 종료 코드, 시작한 명령, 끈 순서를 돌려준다. */
 /** main 을 부르고 테스트 프로세스의 umask 를 되돌린다. 잡은 프로필 잠금 fd 는 테스트가 끝나면 닫는다. */
 export async function callMain(
   t: TestContext,
@@ -115,6 +113,7 @@ interface RunOptions {
   closeAnswered?: boolean;
 }
 
+/** entrypoint 를 대역 자식들로 실행해 종료 코드, 시작한 명령, 끈 순서를 돌려준다. */
 export async function runMain(t: TestContext, options: RunOptions = {}) {
   const {
     display = ":5",
@@ -179,7 +178,7 @@ export async function runMain(t: TestContext, options: RunOptions = {}) {
       const open = cdpPorts.push(cdpPort) > (options.cdpOpensAfter ?? 0);
       if (open && options.stopAfterCdpOpens) {
         // 포트가 열린 뒤에 제한 시간이 지나도 도는지 보려고, 시각을 넘기고 다른 일이 돌 차례를 준 다음 멈춘다
-        slept += CDP_TIMEOUT_MS * 2;
+        slept += 40_000;
         void (async () => {
           for (let turn = 0; turn < 20; turn++)
             await new Promise((resolve) => setImmediate(resolve));
@@ -191,7 +190,7 @@ export async function runMain(t: TestContext, options: RunOptions = {}) {
     now: () => options.clock?.(services.length) ?? slept,
     // 살아 있음 확인과 CDP 포트 확인의 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
     sleep: (ms) => {
-      if (ms === CDP_POLL_MS) slept += ms;
+      if (ms === 250) slept += ms;
       else if (ms !== 2_000) sleeps.push(ms);
       return new Promise((resolve) => setImmediate(resolve));
     },

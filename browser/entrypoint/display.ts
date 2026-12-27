@@ -7,22 +7,8 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from "./constants.ts";
 
 const DISPLAY_TIMEOUT_MS = 10_000;
 
-/** 가상 디스플레이 명령. 번호는 Xvfb 가 빈 것을 골라 준비가 끝나면 readyFd 에 적는다. TCP 로는 받지 않는다. */
-export function xvfbCommand(readyFd: number): string[] {
-  return [
-    "Xvfb",
-    "-displayfd",
-    String(readyFd),
-    "-screen",
-    "0",
-    `${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24`,
-    "-nolisten",
-    "tcp",
-  ];
-}
-
 /** Xvfb 가 적은 디스플레이 번호를 읽어 `:<번호>` 로 돌려준다. 그 전에 끝나거나 시간이 지나면 null 이다. */
-export function waitDisplay(
+function waitDisplay(
   ready: Readable,
   child: Child,
   timeoutMs: number,
@@ -50,20 +36,33 @@ export function waitDisplay(
   });
 }
 
-/** 가상 디스플레이를 띄우고 자식과 DISPLAY 값을 돌려준다. 준비되지 않으면 DISPLAY 값이 null 이다. */
-export async function startDisplay(): Promise<{
+/**
+ * 가상 디스플레이를 띄우고 자식과 DISPLAY 값을 돌려준다. 준비되지 않으면 DISPLAY 값이 null 이다.
+ * 번호는 Xvfb 가 빈 것을 골라 준비가 끝나면 fd 3 에 적는다. TCP 로는 받지 않는다.
+ */
+export async function startDisplay(timeoutMs = DISPLAY_TIMEOUT_MS): Promise<{
   child: Child;
   display: string | null;
 }> {
-  const process = spawn("Xvfb", xvfbCommand(3).slice(1), {
-    stdio: ["ignore", "ignore", "ignore", "pipe"],
-  });
+  const process = spawn(
+    "Xvfb",
+    [
+      "-displayfd",
+      "3",
+      "-screen",
+      "0",
+      `${SCREEN_WIDTH}x${SCREEN_HEIGHT}x24`,
+      "-nolisten",
+      "tcp",
+    ],
+    { stdio: ["ignore", "ignore", "ignore", "pipe"] },
+  );
   const child = wrapChild(process);
   const ready = process.stdio[3] as Readable;
   try {
     return {
       child,
-      display: await waitDisplay(ready, child, DISPLAY_TIMEOUT_MS),
+      display: await waitDisplay(ready, child, timeoutMs),
     };
   } finally {
     ready.destroy();
