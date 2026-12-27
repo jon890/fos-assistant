@@ -51,7 +51,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -104,9 +103,6 @@ class MemoryCaptureForgetApiTest {
     @Autowired
     AgentExecutionRepository executions;
 
-    @Autowired
-    JdbcTemplate jdbc;
-
     private MockMvc mvc;
     private CurrentUser dad;
     private Conversation conversation;
@@ -115,7 +111,6 @@ class MemoryCaptureForgetApiTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         ((StubHermesRunsClient)hermes).reset();
         mvc = MockMvcBuilders.standaloneSetup(captureController).setControllerAdvice(new GlobalExceptionHandler()).alwaysExpect(ChatResponseContract.matches()).build();
         String code = "forget-api-" + UUID.randomUUID().toString().substring(0, 8);
@@ -141,7 +136,6 @@ class MemoryCaptureForgetApiTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
-        clean();
     }
 
 
@@ -232,16 +226,6 @@ class MemoryCaptureForgetApiTest {
 
     private static void signIn(CurrentUser user) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM connector_action WHERE dedupe_key LIKE 'forget-api-%'");
-        captures.deleteAll();
-        jdbc.update("DELETE FROM memory_revision");
-        memoryRepository.deleteAll();
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '지우기 기록')");
-        jdbc.update("DELETE FROM agent_execution WHERE profile_name LIKE 'forget-api-%'");
     }
 
 

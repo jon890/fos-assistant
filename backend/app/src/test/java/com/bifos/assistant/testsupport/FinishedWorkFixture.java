@@ -102,6 +102,12 @@ public final class FinishedWorkFixture {
     }
 
 
+    /** 맡길 때 모델이 준 일의 이름을 적는다. */
+    public void title(AgentExecution execution, String title) {
+        jdbc.update("UPDATE agent_execution SET task_title = ? WHERE id = ?", title, execution.id());
+    }
+
+
     /** 그 실행을 사람이 없는 실행(예약 작업, 살펴보기)으로 적는다. */
     public void unattended(AgentExecution execution) {
         jdbc.update("UPDATE agent_execution SET unattended = TRUE WHERE id = ?", execution.id());

@@ -24,6 +24,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.BrowserLoginDriver;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
@@ -37,7 +38,6 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
 import com.bifos.assistant.browser.service.ServiceFixtures;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -91,7 +91,7 @@ class SavedValueFillsTest {
         when(workLogs.opening(any(), any(), anyString())).thenReturn(1L, 2L, 3L);
         when(driver.agentHold(any(), any())).thenReturn(() -> {
         });
-        doAnswer(call -> Optional.ofNullable(call.<Function<Target, Object>>getArgument(1).apply(new Target("c", URI.create("http://localhost")))))
+        doAnswer(call -> Optional.ofNullable(call.<Function<Target, Object>>getArgument(1).apply(new Target(new BrowserRef("c")))))
             .when(driver).onService(any(), any());
         when(tabs.acting(eq(browser(OWNER)), any(Target.class))).thenAnswer(call -> call.<Target>getArgument(1).of(CONVERSATION));
         when(service.fillPicked(any(), any())).thenAnswer(call -> {

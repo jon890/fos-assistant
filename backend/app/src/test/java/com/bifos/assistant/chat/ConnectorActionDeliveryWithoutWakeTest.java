@@ -94,7 +94,6 @@ class ConnectorActionDeliveryWithoutWakeTest {
     @BeforeEach
     void setUp() {
         ((StubHermesRunsClient)hermes).reset();
-        jdbc.update("DELETE FROM connector_action");
         when(connector.readCatalog()).thenThrow(new IllegalStateException());
         AppUser user = users.save(
             AppUser.of("no-wake-" + UUID.randomUUID() + "@example.com", "dad", 1L, UserRole.MEMBER));
@@ -126,7 +125,6 @@ class ConnectorActionDeliveryWithoutWakeTest {
     @AfterEach
     void tearDown() {
         unsubscribe.run();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 

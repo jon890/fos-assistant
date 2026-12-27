@@ -25,7 +25,6 @@ type InsideResults = {
   heap_settled: number;
   key_present: boolean;
   listeners: string[];
-  log: string[];
   processes: number;
   renderer_limit: string | null;
   service: ServiceProcess | null;
@@ -85,10 +84,6 @@ else if (action === "listeners") {
 else if (action === "renderer_limit") {
   const main = processes().find(item => item.cmdline[0]?.endsWith("chromium") && item.cmdline.some(arg => arg.startsWith("--user-data-dir=")) && !item.cmdline.some(arg => arg.startsWith("--type=")));
   out = main ? (main.cmdline.find(arg => arg.startsWith("--renderer-process-limit=")) || "").split("=")[1] ?? null : null;
-} else if (action === "log") {
-  const folder = path.join(profile, ".fos-service", "log");
-  const names = fs.existsSync(folder) ? fs.readdirSync(folder).filter(name => name.endsWith(".jsonl")).sort() : [];
-  out = names.flatMap(name => fs.readFileSync(path.join(folder, name), "utf8").split("\n").filter(Boolean));
 }
 console.log(JSON.stringify(out));
 `;

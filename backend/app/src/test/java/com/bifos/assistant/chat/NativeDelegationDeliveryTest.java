@@ -118,14 +118,6 @@ class NativeDelegationDeliveryTest {
     @BeforeEach
     void setUp() {
         stub().reset();
-        NativeResultFixtures.clear(jdbc, PROFILE);
-        users.findByEmail(EMAIL).ifPresent(user -> {
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", user.id());
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", user.id());
-            users.delete(user);
-        });
         AppUser user = users.save(AppUser.of(EMAIL, "아빠", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         chief = primaries.make(user, agents.save(Agent.of(

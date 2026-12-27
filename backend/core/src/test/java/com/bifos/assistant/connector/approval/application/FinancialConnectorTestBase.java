@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.approval.application;
 
 import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -258,7 +259,7 @@ abstract class FinancialConnectorTestBase {
         jdbc.update("delete from user_browser where user_id = ?", user.id());
         var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), since);
         browser.beginStart(since);
-        browser.markRunning("container-" + user.id(), since);
+        browser.markRunning(new BrowserRef("container-" + user.id()), since);
         browsers.saveAndFlush(browser);
         return since;
     }

@@ -113,7 +113,6 @@ class ControlPlaneBrowserWakeTest {
     @BeforeEach
     void setUp() {
         stub().reset();
-        jdbc.update("DELETE FROM connector_action");
         when(connector.readCatalog()).thenThrow(new IllegalStateException());
         AppUser user = users.save(AppUser.of("browser-wake-" + UUID.randomUUID() + "@example.com", "dad", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -127,7 +126,6 @@ class ControlPlaneBrowserWakeTest {
     @AfterEach
     void tearDown() {
         awaitIdle();
-        jdbc.update("DELETE FROM connector_action");
     }
 
 

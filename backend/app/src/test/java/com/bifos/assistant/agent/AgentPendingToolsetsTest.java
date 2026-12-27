@@ -81,11 +81,6 @@ class AgentPendingToolsetsTest {
     @BeforeEach
     void setUp() {
         reset(toolsets);
-        jdbc.update("DELETE FROM notification WHERE user_id IN (SELECT id FROM app_user WHERE group_id = ?)", GROUP);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", GROUP);
-        // 다른 검사가 남긴 기다리는 줄이 이 검사의 차례에 섞이지 않게 한다.
-        jdbc.update("UPDATE agent SET pending_default_toolsets = NULL");
         owner = users.save(AppUser.of("pending-owner@example.com", "지윤", GROUP, UserRole.MEMBER));
         admin = users.save(AppUser.of("pending-admin@example.com", "관리자", GROUP, UserRole.ADMIN));
         agent = agents.save(Agent.of(

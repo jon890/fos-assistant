@@ -57,7 +57,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -149,7 +148,6 @@ class RoomSummaryAheadTest {
     @Autowired
     DelegatedSubtaskRepository subtasks;
 
-    private final List<AllowedPerson> savedPeople = new ArrayList<>();
     private final AtomicInteger answers = new AtomicInteger();
     private final AtomicBoolean summaryFails = new AtomicBoolean();
     private final AtomicBoolean turnFails = new AtomicBoolean();
@@ -176,14 +174,6 @@ class RoomSummaryAheadTest {
         users.deleteAll();
         clock.set(DAY_ONE);
         dad = person("dad");
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM connector_action WHERE connector_id = ?", CONNECTOR);
-        people.deleteAll(savedPeople);
-        savedPeople.clear();
     }
 
 
@@ -856,7 +846,7 @@ class RoomSummaryAheadTest {
     /** 허용 목록의 사람과 사용자, 그 사람의 기본 profile 을 가리키는 첫 에이전트를 만든다. */
     private CurrentUser person(String name) {
         String profile = "ahead-" + name + "-" + UUID.randomUUID();
-        savedPeople.add(people.save(AllowedPerson.of(profile + "@example.com", name, profile)));
+        people.save(AllowedPerson.of(profile + "@example.com", name, profile));
         AppUser user = users.save(AppUser.of(profile + "@example.com", name, 1L, UserRole.MEMBER));
         agents.save(Agent.of(
             profile,

@@ -10,6 +10,7 @@ import {
   readFileSync,
   readSync,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -175,4 +176,18 @@ export function readServiceKey(profile: string): string | null {
       );
   }
   return text;
+}
+
+/** 앞 이미지의 서비스가 프로필에 쌓은 동작 기록 폴더를 지운다. 지금 서비스는 파일에 남기지 않는다. .fos-service 가 링크이면 건드리지 않고, 기록 폴더가 링크이면 링크만 지운다. */
+export function removeOldLogs(profile: string): void {
+  const directory = join(profile, SERVICE_DIR);
+  try {
+    if (!lstatSync(directory).isDirectory()) return;
+    rmSync(join(directory, "log"), { recursive: true, force: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    console.error(
+      `old browser service log cleanup failed kind=${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`,
+    );
+  }
 }

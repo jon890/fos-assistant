@@ -53,7 +53,8 @@ import com.bifos.assistant.quality.domain.type.ScenarioStepStatus;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.quality.screenaction.application.EvalOutsideActions;
 import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
@@ -178,7 +179,7 @@ class EvalCleanerTest {
     QualityRunSlot slot;
 
     @Autowired
-    QualityRunRepository runs;
+    EvalRunStore runs;
 
     @Autowired
     TransactionTemplate transactions;
@@ -353,7 +354,7 @@ class EvalCleanerTest {
         Agent agent = agentOf(evaluation);
         Long question = conversationOf(evaluation, agent);
         Task own = taskService.create(evaluation, input("문항 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), question).task();
-        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             question, null, List.of(), false)));
         run.occupySlot();
@@ -380,7 +381,7 @@ class EvalCleanerTest {
     void recleanErasesPreparedMemoryOfInterruptedQuestion() {
         AppUser saved = evaluationUserIn(freshGroup());
         CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
-        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             null, null, List.of(), false)));
         run.occupySlot();
@@ -407,7 +408,7 @@ class EvalCleanerTest {
         AppUser saved = evaluationUserIn(freshGroup());
         CurrentUser evaluation = new CurrentUser(saved.id(), saved.email(), saved.displayName(), saved.groupId(), saved.role());
         Long question = conversationOf(evaluation, agentOf(evaluation));
-        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             question, null, List.of(), false)));
         run.occupySlot();
@@ -440,7 +441,7 @@ class EvalCleanerTest {
                     ready.countDown();
                     go.await();
                     try {
-                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1, null);
+                        return evalRuns.open(starter.id(), List.of("b"), "MEDIUM", 1);
                     } catch (ApiException ex) {
                         return ex.code();
                     }
@@ -458,7 +459,7 @@ class EvalCleanerTest {
         assertThat(outcomes).filteredOn(OpenedEval.class::isInstance).singleElement()
             .satisfies(opened -> assertThat(((OpenedEval)opened).created()).isTrue());
         assertThat(outcomes).filteredOn(ErrorCode.class::isInstance).containsExactly(ErrorCode.QUALITY_RUN_BUSY);
-        assertThat(runs.findAll()).singleElement().satisfies(run -> assertThat(run.holdsSlot()).isTrue());
+        assertThat(EvalRunRows.all(runs)).singleElement().satisfies(run -> assertThat(run.holdsSlot()).isTrue());
     }
 
 
@@ -469,10 +470,10 @@ class EvalCleanerTest {
         AppUser saved = evaluationUserIn(group);
         Long heldId = runs.save(finishedHolder(group, NOW.minusSeconds(60), List.of())).id();
 
-        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null))
+        assertThatThrownBy(() -> evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1))
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.QUALITY_RUN_BUSY));
 
-        assertThat(runs.findAll()).singleElement().satisfies(run -> {
+        assertThat(EvalRunRows.all(runs)).singleElement().satisfies(run -> {
             assertThat(run.id()).isEqualTo(heldId);
             assertThat(run.holdsSlot()).isTrue();
         });
@@ -495,7 +496,7 @@ class EvalCleanerTest {
                 false))))
             .id();
 
-        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null);
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1);
 
         assertThat(opened.created()).isTrue();
         assertThat(runs.findById(opened.run().id()).orElseThrow().holdsSlot()).isTrue();
@@ -536,7 +537,7 @@ class EvalCleanerTest {
             new ItemResult("workspace", previous.id(), EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, previousStart, null, null, List.of(), false)
                 .withMade(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, previousName)))));
 
-        OpenedEval opened = evalRuns.open(saved.id(), List.of("workspace"), "MEDIUM", 1, null);
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("workspace"), "MEDIUM", 1);
         assertThat(runs.findById(old.id()).orElseThrow().evalResult().isolatedAt()).isEqualTo(NOW);
         EvalQuestion current = EvalBundles.fill(template, Map.of()).orElseThrow();
         String currentName = current.turns().getFirst().actions().getFirst().name();
@@ -577,7 +578,7 @@ class EvalCleanerTest {
             oldItem = oldItem.withMade(thing);
         }
         Long oldId = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(oldItem))).id();
-        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1, null);
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1);
         evalRuns.record(opened.run().id(), new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW, null, null, List.of(), false));
         EvalActionTrail trail = new EvalActionTrail();
         trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), "b", "q", thing));
@@ -608,7 +609,7 @@ class EvalCleanerTest {
     void slotIsUnique() {
         runs.save(finishedHolder(freshGroup(), NOW, List.of()));
 
-        assertThatThrownBy(() -> runs.saveAndFlush(finishedHolder(freshGroup(), NOW, List.of())))
+        assertThatThrownBy(() -> runs.save(finishedHolder(freshGroup(), NOW, List.of())))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -616,8 +617,8 @@ class EvalCleanerTest {
     @Test
     @DisplayName("줄을 끝낼 때 비우기 끝남을 같이 적어, 끝난 줄을 읽으면 비우기 끝남도 보인다")
     void finishMarksCleanedTogether() {
-        QualityRun cleanedRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
-        QualityRun keptRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun cleanedRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun keptRun = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         Long cleanedId = runs.save(cleanedRun).id();
         Long keptId = runs.save(keptRun).id();
 
@@ -646,7 +647,7 @@ class EvalCleanerTest {
         Long judged = conversationOf(evaluation, agent);
         Task setupTask = taskService.create(evaluation, input("앞 대화 작업", agent, "매일 알려 줘", ConversationMode.SINGLE), setup).task();
         transactions.executeWithoutResult(status -> conversations.deleteIfActive(gone, evaluation.id(), NOW));
-        QualityRun run = QualityRun.startEval(SETUP_GROUP, QualityRunTrigger.ADMIN, null, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        QualityRun run = QualityRun.startEval(SETUP_GROUP, QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
         run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
             judged, null, List.of(), false, List.of(gone, setup))));
         Long runId = runs.save(run).id();
@@ -676,7 +677,7 @@ class EvalCleanerTest {
 
     /** 끝났지만 비우기를 마치지 못해 실행 슬롯을 쥔 평가 줄이다. */
     private static QualityRun finishedHolder(Long groupId, Instant finishedAt, List<ItemResult> items) {
-        QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, null, items.size(), EvalResult.started("MEDIUM", List.of("b")),
+        QualityRun run = QualityRun.startEval(groupId, QualityRunTrigger.ADMIN, items.size(), EvalResult.started("MEDIUM", List.of("b")),
             finishedAt.minus(Duration.ofMinutes(10)));
         for (ItemResult item : items) {
             run.recordEval(run.evalResult().withItem(item));
@@ -861,7 +862,7 @@ class EvalCleanerTest {
         ScenarioDefinition definition = new ScenarioDefinition("card", "카드", 1, false, "chat", null, List.of(
             new ScenarioDefinition.Step("ask", "물어", null, null),
             new ScenarioDefinition.Step("accept", null, new ScenarioDefinition.Press("follow-up", "accept"), null)));
-        QualityRun run = QualityRun.startScenario(groupId, QualityRunTrigger.ADMIN, null, ScenarioResult.started(definition), deadline, NOW.minusSeconds(60));
+        QualityRun run = QualityRun.startScenario(groupId, QualityRunTrigger.ADMIN, ScenarioResult.started(definition), deadline, NOW.minusSeconds(60));
         run.recordScenario(run.scenarioResult().withStep(new StepResult("ask", "send", ScenarioStepStatus.RUNNING, null, List.of(), List.of(), NOW.minusSeconds(30),
             null, conversationId, null)));
         run.occupySlot();
@@ -870,7 +871,6 @@ class EvalCleanerTest {
 
 
     private void clean() {
-        runs.deleteAll();
         captures.deleteAll();
         memories.deleteAll();
         followUps.deleteAll();

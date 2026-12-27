@@ -83,7 +83,11 @@ final class BrowserScreenSession {
         output = new BrowserScreenOutput(sink, background, () -> close(null), this::nextFrame);
         sink.onClose(() -> close(null));
         require(!closed());
-        BrowserRemoteScreen.Channel opened = remote.connect(target, this::receive, () -> close(null));
+        BrowserRemoteScreen.Channel opened = switch (remote.connect(target, this::receive, () -> close(null))) {
+            case BrowserRemoteScreen.Connected connected -> connected.channel();
+            case BrowserRemoteScreen.Unsupported unsupported -> throw new IllegalStateException("browser screen unsupported");
+            case BrowserRemoteScreen.Unreachable unreachable -> throw new IllegalStateException("browser screen unreachable kind=" + unreachable.kind());
+        };
         synchronized (this) {
             if (closed()) {
                 opened.close(null);

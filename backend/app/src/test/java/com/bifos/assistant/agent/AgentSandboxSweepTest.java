@@ -79,8 +79,6 @@ class AgentSandboxSweepTest {
     void setUp() {
         reset(toolsets, connectorBindings);
         when(connectorBindings.connectorServers(any())).thenReturn(Set.of());
-        jdbc.update("DELETE FROM agent WHERE hermes_profile LIKE 'sweep-%'");
-        jdbc.update("DELETE FROM app_user WHERE group_id = ?", GROUP);
         owner = users.save(AppUser.of("sweep-owner@example.com", "지윤", GROUP, UserRole.MEMBER));
         for (String profile : List.of(LISTED, SHELL_OFF)) {
             agents.save(agent(profile, owner.id()));
