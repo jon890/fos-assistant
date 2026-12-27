@@ -12,6 +12,11 @@ import com.bifos.assistant.mcp.tool.task.application.dto.TaskStateArguments;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskUpdateArguments;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceReadArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchArguments;
@@ -42,6 +47,7 @@ import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeR
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
 import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -324,13 +330,43 @@ class McpToolMoveTest {
         }
 
 
-        /** 두 도구의 설명은 여러 파일을 이어 만든다. */
+        @McpToolMethod(name = McpToolName.AGENT_LIST, order = 30, lead = "List agents the user can delegate work to, with their connectors and skills.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentList(McpCaller caller, AgentListArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentStatus(McpCaller caller, AgentStatusArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentStop(McpCaller caller, AgentStopArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
+        public McpToolResult agentAskAnswer(McpCaller caller, AgentAskAnswerArguments arguments) {
+            return null;
+        }
+
+
+        /** 설명을 여러 파일로 잇거나 설정에 따라 달라지는 도구의 옛 정의다. 설정은 {@link TestToolCatalogs#SETTINGS} 다. */
         @Override
         public ToolVariant variantOf(McpToolName tool) {
+            DelegationProperties current = TestToolCatalogs.SETTINGS;
             return switch (tool) {
                 case TASK_CREATE -> ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
-                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"))).build();
-                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end")).build();
+                    .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"), new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
+                case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
+                    .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
+                case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
+                case AGENT_STOP -> current.planPreview()
+                    ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
+                    : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
                 default -> ToolVariant.FIXED;
             };
         }

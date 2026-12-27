@@ -1,8 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
-import com.bifos.assistant.mcp.tool.delegate.application.McpAgentListTool;
-import com.bifos.assistant.mcp.tool.delegate.application.McpAskAnswerTool;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAskAnswerTool;
 import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateTools;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountCardTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
@@ -85,7 +86,7 @@ import static org.mockito.Mockito.mock;
 /** 실제 도구 서비스의 정의로 만든 도구 목록이다. 정의를 만들 때 부르지 않는 협력 객체는 비워 둔다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestToolCatalogs {
-    private static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
+    static final DelegationProperties SETTINGS = new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 1000, Duration.ofSeconds(20), Duration.ZERO);
 
 
     public static McpToolCatalog catalog(LiveProperties<DelegationProperties> properties) {
@@ -130,7 +131,7 @@ public final class TestToolCatalogs {
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
-            new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties)));
+            new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
     }
 
 
