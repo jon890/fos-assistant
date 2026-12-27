@@ -50,7 +50,6 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestClock;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -87,7 +86,6 @@ import tools.jackson.databind.json.JsonMapper;
 class BrowserLoginDriverTest {
 
     private static final Long OWNER = 7L;
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String LOGIN = "https://nid.naver.com/nidlogin.login";
     /** 값을 받은 사이트다. */
     private static final String SITE = "naver.com";
