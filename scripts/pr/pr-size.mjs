@@ -380,8 +380,6 @@ if (
   );
   const detail = renderReport(verdict);
   console.log(args.includes("--json") ? JSON.stringify(verdict) : detail);
-  if (process.env.GITHUB_OUTPUT)
-    appendFileSync(process.env.GITHUB_OUTPUT, `grade=${verdict.grade}\n`);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${detail}\n`);
   // CI 에서는 경고를 주석으로 남긴다. 실패시키지 않는다.

@@ -6,10 +6,8 @@ import {
   displayName,
   filePreview,
   groupByDate,
-  parseFilesView,
   roundSize,
   TEXT_PREVIEW_MAX_BYTES,
-  viewOfKind,
 } from "../../src/lib/my-files.ts";
 
 // 기기 시간대로 나누므로 기대값도 같은 시간대의 지역 시각으로 만든다.
@@ -89,14 +87,4 @@ test("전체 용량은 소수점을 떼고 글은 UTF-8 이 아니면 EUC-KR 로
   );
   // 「한」 의 EUC-KR 바이트다.
   assert.equal(decodeText(new Uint8Array([0xc7, 0xd1]).buffer), "한");
-});
-
-test("탭 값은 photos 와 files 만 읽고 그림만 사진 탭으로 간다", () => {
-  assert.equal(parseFilesView("photos"), "photos");
-  assert.equal(parseFilesView("files"), "files");
-  assert.equal(parseFilesView("vault"), null);
-  assert.equal(parseFilesView(null), null);
-  assert.equal(viewOfKind("IMAGE"), "photos");
-  assert.equal(viewOfKind("TABLE"), "files");
-  assert.equal(viewOfKind(null), "files");
 });

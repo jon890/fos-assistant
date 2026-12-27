@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Check } from "lucide-react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { cardList, type CardList } from "@/lib/card-list";
 import { withParticle } from "@/lib/korean-particle";
 import {
@@ -129,7 +131,7 @@ function SiteChangeCard({
       tabIndex={-1}
       data-testid="site-change-card"
       data-flow-todo={open || undefined}
-      className="my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-sm text-card-foreground shadow-card"
+      className="flow-card my-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-4 text-sm text-card-foreground shadow-card"
     >
       <p className="break-words font-medium">{site} 로그인할까요?</p>
       <p className="break-words text-muted-foreground">
@@ -150,7 +152,6 @@ function SiteChangeCard({
               layout: "rows",
               selected: choice === value,
               dimmed: !open && choice !== value,
-              wide: false,
             })}
             onClick={() => void answer(value)}
           >
@@ -175,7 +176,7 @@ function SiteChangeCard({
       )}
       {replacement && (
         <a
-          className="touch-area w-fit text-primary underline"
+          className={cn(LINK_CLASS, "touch-area w-fit")}
           href={`#site-change-${replacement}`}
         >
           새 선택 카드로 이동

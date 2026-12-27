@@ -1,0 +1,50 @@
+name: main 전체 검사 시작
+
+# GitHub 이 매시간 예약한 ci.yml 의 정기 실행을 하루 두세 번만 돌렸다(2026-12-15 부터 27 까지). 예약에만 기대지 않으려고
+# main push 의 CI 가 끝날 때마다 보고, 때가 됐으면 ci.yml 을 수동 실행으로 시작한다. 시작할 조건은 scripts/ci/run/main-full-check.ts 가 갖는다.
+# ci.yml 안에 두면 이미지 게시와 배포가 기다리는 push 실행이 늦어지고 결론이 바뀔 수 있어, 그 실행이 끝난 뒤 따로 돈다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+# 두 push 가 잇달아 끝나도 하나씩 본다. 겹쳐 시작해도 ci.yml 의 concurrency 가 줄을 세우고, 앞 실행이 통과한 커밋은 건너뛴다.
+# push 가 아닌 CI 의 완료도 이 workflow 를 띄운다. 기다리던 push 의 판정을 취소하지 않게 묶음을 사건 종류로 나눈다.
+concurrency:
+  group: main-full-check-${{ github.event.workflow_run.event }}
+
+jobs:
+  start:
+    name: main-full-check
+    # 포크의 main 브랜치에서 연 PR 도 branches 조건에 맞아 이벤트로 거른다. 전체 검사가 끝난 것도 다시 보지 않는다.
+    if: github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: write 는 실행 목록을 읽고 ci.yml 을 시작한다. workflow_run 은 늘 main 의 코드를 받는다.
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .tool-versions
+          package-manager-cache: false
+      - name: 전체 검사를 시작할 때인지 보기
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/run/main-full-check.ts
+      # github.token 으로 만든 이벤트는 다른 workflow 를 시작하지 않지만 workflow_dispatch 는 예외다.
+      - name: 전체 검사 시작
+        if: steps.decide.outputs.start == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run ci.yml --ref main -f skip-passed=true

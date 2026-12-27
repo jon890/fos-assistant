@@ -27,6 +27,7 @@ import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { ExpiredLogin } from "./expired-login";
 import { HandoffCard } from "./handoff-list";
+import { StateLabel } from "./state-label";
 import { TaskCardMenu } from "./task-card-menu";
 import type { TaskCardActions, TaskCardProps } from "./task-card";
 import { useMinuteClock } from "./use-minute-clock";
@@ -114,7 +115,7 @@ export function SingleTaskCardView({
       // 진행 중과 확인 필요인 카드는 위 막대 한 줄과 알림 진입이 찾는 대화 흐름의 카드다.
       data-flow-todo={taskActive(card) ? "true" : undefined}
       className={cn(
-        "mt-2 rounded-lg border border-border text-sm",
+        "flow-card mt-2 rounded-lg border border-border text-sm",
         // 접히는 높이와 함께 여백도 움직여 카드가 한 번에 줄어든다.
         "transition-[padding] duration-slow ease-out",
         folded ? "px-3 py-2" : "bg-card p-3",
@@ -137,9 +138,14 @@ export function SingleTaskCardView({
         <span aria-hidden="true" className="text-muted-foreground">
           ·
         </span>
-        <span data-testid="task-card-state" className="shrink-0 font-medium">
+        <StateLabel
+          testId="task-card-state"
+          state={card.state}
+          partial={work && card.partial}
+          className="shrink-0 font-medium"
+        >
           {work ? workStateText(card) : taskStateText(card.state)}
-        </span>
+        </StateLabel>
         {elapsed ? (
           <>
             <span aria-hidden="true" className="text-muted-foreground">

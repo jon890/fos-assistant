@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Getter;
 
@@ -97,7 +96,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      *
      * @param startedAt 확인을 시작한 때. 이 뒤에 다시 돌려받은 화면은 확인하지 않은 것이다
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
-     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거뒀는가. 새 카드를 열기 전에 사람에게 먼저 묻는다
+     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없었는가. 새 카드를 열기 전에 사람에게 먼저 묻거나, 돌려받은 주문서의 구매면 새 카드를 열지 않는다
      * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
      */
     public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price) {
@@ -228,7 +227,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             Set<List<String>> seen = new HashSet<>();
             for (int i = 0; i < candidates.size(); i++) {
                 Candidate row = candidates.get(i);
-                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()), row.titleBesideSlot())), "candidates[" + i + "].slotLabel",
+                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()), ShowtimeName.of(row.title(), row.slotGroup(), row.slotLabel()))), "candidates[" + i + "].slotLabel",
                     "같은 slotGroup 안에서 서로 다른 글. " + SLOT_LABEL + ". 영화가 다르면 title 에 영화 이름을 넣어 구분한다. 같은 회차를 두 번 넣었으면 하나만 남긴다");
             }
         }
@@ -384,44 +383,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
-        /** 승인 카드에 보이는 후보 이름을 앞에 붙인 회차다. 회차 글에 이름이 이미 들어 있으면 붙이지 않는다. */
+        /** 영화 이름을 앞에 붙인 회차다. 이름이 따로 없거나 회차 글에 이미 들어 있으면 붙이지 않는다. */
         public Optional<String> namedShowtime() {
             return showtime().map(showtime -> {
-                String name = titleBesideShowtime();
-                return (" " + bareWords(showtime) + " ").contains(" " + bareWords(name) + " ") ? showtime : name + " · " + showtime;
+                String name = ShowtimeName.of(title, slotGroup, slotLabel);
+                return name.isEmpty() ? showtime : name + " · " + showtime;
             });
-        }
-
-
-        /** 승인 카드가 회차 줄과 함께 보이는 후보 이름이다. 웹 {@code nameBesideShowtime} 과 같은 규칙이라 함께 고친다. */
-        private String titleBesideShowtime() {
-            String name = titleBesideSlot();
-            var inName = words(name).stream().map(Candidate::bare).toList();
-            boolean repeated = words(slotGroup).stream().map(Candidate::bare).allMatch(inName::contains);
-            String shown = repeated ? without(name, slotGroup) : name;
-            return shown.isEmpty() ? oneSpaced(title) : shown;
-        }
-
-
-        /** 후보 이름에서 단추 글과 겹치는 낱말을 뺀 나머지다. 화면이 영화가 다른 회차의 단추에 이 이름을 함께 쓴다. */
-        private String titleBesideSlot() {
-            return without(title, slotLabel);
-        }
-
-
-        private static String without(String value, String drop) {
-            var dropped = words(drop).stream().map(Candidate::bare).toList();
-            return Arrays.stream(oneSpaced(value).split(" ")).filter(word -> !dropped.contains(bare(word))).collect(Collectors.joining(" "));
-        }
-
-
-        private static String bareWords(String value) {
-            return Arrays.stream(oneSpaced(value).split(" ")).map(Candidate::bare).collect(Collectors.joining(" "));
-        }
-
-
-        private static String bare(String word) {
-            return word.replaceAll("^[(\\[,·]+|[)\\],·]+$", "");
         }
 
 

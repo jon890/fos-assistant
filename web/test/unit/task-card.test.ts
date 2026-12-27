@@ -17,6 +17,7 @@ import {
   taskStopNotice,
   withStopped,
   type TaskCard,
+  waitingKeys,
 } from "../../src/lib/task-card.ts";
 
 const CARD = {
@@ -514,4 +515,27 @@ test("끝난 카드는 끝남, 실패, 그만둠과 로그인 만료뿐이고 �
   }).cards;
   assert.equal(line.subtasks.length, 1);
   assert.equal(taskEnded(line), true);
+});
+
+test("확인할 것의 열쇠는 승인과 넘기기의 수만큼, 전달 실패는 하나씩 생기고 수가 줄면 빠지기만 한다", () => {
+  const line = { conversationId: "a", title: "점검", handoffs: 1 };
+  const failedDeliveries = [{ deliveryId: 7, status: "FAILED" }];
+  const two = waitingKeys({
+    elsewhere: [{ ...line, approvals: 2 }],
+    failedDeliveries,
+  });
+  assert.deepEqual(two, [
+    "approval:a:0",
+    "approval:a:1",
+    "handoff:a:0",
+    "delivery:7:FAILED",
+  ]);
+  const one = waitingKeys({
+    elsewhere: [{ ...line, approvals: 1 }],
+    failedDeliveries: [],
+  });
+  assert.deepEqual(
+    one.filter((key) => !two.includes(key)),
+    [],
+  );
 });

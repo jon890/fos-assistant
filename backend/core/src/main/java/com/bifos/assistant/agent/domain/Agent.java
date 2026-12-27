@@ -26,6 +26,11 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 import org.hibernate.annotations.ColumnDefault;
 
+/**
+ * 기본 비서와 위임 대상으로 쓰는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리킨다(ADR-002).
+ *
+ * <p>에이전트는 모델을 갖지 않는다. 모델은 그룹 설정의 단계와 대화, 사용자의 선택이 정한다(ADR-20261101 / model-setting).
+ */
 @Entity
 @Table(name = "agent")
 @Getter
@@ -46,10 +51,12 @@ public class Agent extends AuditedEntity {
     @Getter
     private String name;
 
+    /** 호스트의 key 파일 이름과 같다. */
     @Column(name = "hermes_profile", nullable = false, unique = true, length = 64)
     @Getter
     private String hermesProfile;
 
+    /** 공유 listener 에서도 profile 마다 접두가 다르고 profile 마다 다른 노드를 가리킬 수 있어 에이전트마다 둔다. */
     @Column(name = "api_base_url", nullable = false, length = 255)
     @Getter
     private String apiBaseUrl;
@@ -80,6 +87,7 @@ public class Agent extends AuditedEntity {
     @Getter
     private AgentVisibility visibility;
 
+    /** 그룹에 공개해도 주인이 계속 관리한다. {@code PRIVATE} 는 주인이 꼭 있다. 비면 관리자만 관리한다. */
     @Column(name = "owner_user_id")
     @Getter
     private Long ownerUserId;
@@ -125,7 +133,7 @@ public class Agent extends AuditedEntity {
     private AgentColor color;
 
     /**
-     * Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다.
+     * Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다. 켜졌거나 관리자가 그 도구를 껐거나, 그룹에 공개했거나 지웠으면 비운다.
      *
      * <p>엔티티 저장이 이 칸을 쓰지 않는다. 먼저 읽어 둔 에이전트를 나중에 저장해도 그 사이 비운 값을 되살리지 않게 하려는 것이다.
      * 쓰기는 {@code AgentRepository} 의 전용 쿼리만 한다.

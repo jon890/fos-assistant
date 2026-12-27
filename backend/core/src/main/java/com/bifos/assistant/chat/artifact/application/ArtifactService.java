@@ -2,6 +2,7 @@ package com.bifos.assistant.chat.artifact.application;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactFile;
 import com.bifos.assistant.chat.artifact.application.dto.GeneratedImageMention;
+import com.bifos.assistant.chat.artifact.application.support.ArtifactMakers;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.artifact.infra.ArtifactFoundFile;
@@ -146,6 +147,7 @@ public class ArtifactService {
     private final ChatArtifactRepository artifacts;
     private final ChatArtifactWriter writer;
     private final GeneratedImageService images;
+    private final ArtifactMakers makers;
 
 
     /**
@@ -244,15 +246,27 @@ public class ArtifactService {
             if (already.contains(file.path())) {
                 continue;
             }
+            Long maker = makerOfTurn(conversationId, messageId, file.modifiedAt());
             try {
-                // artifact_write 가 제목을 받아 둔 행이 있으면 그 행을 묶는다. 제목이 보관본으로 옮겨진다.
-                if (!writer.bindTitled(conversationId, file.path(), messageId, file.byteSize())) {
-                    artifacts.save(ChatArtifact.of(conversationId, messageId, file.path(), file.byteSize()));
+                // artifact_write 가 만든 행이 있으면 그 행을 묶는다. 만든 에이전트와 제목이 보관본으로 옮겨진다.
+                if (!writer.bindWritten(conversationId, messageId, file, maker)) {
+                    artifacts.save(ChatArtifact.of(conversationId, messageId, file.path(), file.byteSize()).madeBy(maker));
                 }
             } catch (RuntimeException ex) {
                 // 한 파일이 실패해도 나머지는 묶는다. 경로가 칸 길이를 넘는 것도 여기로 온다.
                 log.warn("could not record an artifact conversationId={} messageId={}", conversationId, messageId, ex);
             }
+        }
+    }
+
+
+    /** 만든 에이전트를 읽지 못해도 결과물은 묶는다. 그때는 모르는 것으로 둔다. */
+    private Long makerOfTurn(Long conversationId, Long messageId, Instant changedAt) {
+        try {
+            return makers.ofTurn(conversationId, messageId, changedAt);
+        } catch (RuntimeException ex) {
+            log.warn("could not read the agent of a turn conversationId={} messageId={}", conversationId, messageId, ex);
+            return null;
         }
     }
 

@@ -10,7 +10,9 @@ import type {
   ConnectorField,
 } from "@/lib/connection";
 import {
+  oauthButtonOnly,
   oauthOutcomeMessage,
+  oauthSetupMessage,
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
@@ -38,6 +40,7 @@ function External({
 
 /**
  * 단추 연결 자리다(스펙 REQ3, REQ7). 앱이 설정돼 있으면 단추를, 아니면 관리자에게만 서버 비밀값 안내를 보인다.
+ * 단추로만 연결하는 플러그인은 앱이 없으면 연결할 길이 없어 관리자가 아닌 사용자에게도 까닭을 보인다.
  * 단추 밖 칸은 이 위에, 단추가 대신하는 칸은 아래 「직접 입력」 에 접어 둔다. 그 배치는 연결 화면이 한다.
  */
 export function OAuthConnect({
@@ -92,6 +95,10 @@ export function OAuthConnect({
           <Link href="/admin/secrets" className={LINK}>
             서버 비밀값 열기
           </Link>
+        </Notice>
+      ) : oauthButtonOnly(oauth) ? (
+        <Notice variant="info" role="status">
+          {oauthSetupMessage(oauth.provider)}
         </Notice>
       ) : null}
     </div>
@@ -154,6 +161,7 @@ export function OAuthResultNotice({
   outcome,
   reason,
   provider,
+  oauth,
   canRetry,
   busy,
   onRetry,
@@ -161,11 +169,12 @@ export function OAuthResultNotice({
   outcome: OAuthOutcome;
   reason: string | null;
   provider: string | null;
+  oauth: ConnectorOAuth | null;
   canRetry: boolean;
   busy: boolean;
   onRetry(): void;
 }) {
-  const message = oauthOutcomeMessage(outcome, reason);
+  const message = oauthOutcomeMessage(outcome, reason, oauth);
   if (message === null) {
     return (
       <Notice variant="success" role="status" data-testid="oauth-result">
@@ -197,6 +206,7 @@ export function OAuthNotices({
   returned,
   revoke,
   provider,
+  oauth,
   canRetry,
   busy,
   onRetry,
@@ -204,6 +214,7 @@ export function OAuthNotices({
   returned: { outcome: OAuthOutcome; reason: string | null } | null;
   revoke: ConnectionOAuthRevoke | null;
   provider: string | null;
+  oauth: ConnectorOAuth | null;
   canRetry: boolean;
   busy: boolean;
   onRetry(): void;
@@ -215,6 +226,7 @@ export function OAuthNotices({
           outcome={returned.outcome}
           reason={returned.reason}
           provider={provider}
+          oauth={oauth}
           canRetry={canRetry}
           busy={busy}
           onRetry={onRetry}

@@ -53,12 +53,14 @@ function toolCall(
   started: string | null,
   completed: string | null,
   delegatedAgentName: string | null = null,
+  shownDetail: string | null = null,
 ) {
   return [
     event(sequence, {
       eventType: "TOOL_STARTED",
       toolName,
       detail: started,
+      shownDetail,
       delegatedAgentName,
     }),
     event(sequence + 1, {
@@ -146,10 +148,10 @@ test("도구 줄은 사람 말만 보이고 원본과 표에 없는 도구의 �
   const query = "제주 3월 날씨";
   const { html, items } = lines([
     ...toolCall(1, "terminal", "ls-원본-명령", RAW),
-    ...toolCall(3, "web_search", query, query),
+    ...toolCall(3, "web_search", query, "검색 결과 원본", null, query),
     ...toolCall(5, "mcp__ledger__query", "select-원본", RAW),
     ...toolCall(7, DELEGATE, null, null, "커리어"),
-    ...toolCall(9, "web_search", "다른 검색", "다른 검색"),
+    ...toolCall(9, "web_search", "가리지 않은 원본 검색", "원본"),
     ...toolCall(11, DELEGATE, null, null),
   ]);
   const of = (tool: string) =>

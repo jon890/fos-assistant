@@ -58,7 +58,7 @@ export function ApprovalGroup({
     <section
       data-testid="approval-group"
       data-count={actions.length}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
+      className="flow-card flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card"
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
         <h3 className="min-w-0 break-words text-sm font-medium">

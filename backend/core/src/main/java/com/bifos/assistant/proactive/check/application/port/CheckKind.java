@@ -47,12 +47,10 @@ public interface CheckKind {
 
 
     /**
-     * 이 살펴보기의 글을 만든 지시문 한 벌이다. 공통 지침도 같은 한 벌로 만들어 실행 기록의 판이 하나가 된다. 글을 아직 DB 로 옮기지 않은 종류는 null 이다
+     * 이 살펴보기의 글을 만든 지시문 한 벌이다. 공통 지침도 같은 한 벌로 만들어 실행 기록의 판이 하나가 된다
      * (ADR-20261226 / instructions-in-db).
      */
-    default InstructionSet instructionSet() {
-        return null;
-    }
+    InstructionSet instructionSet();
 
 
     /** 이 종류의 Control Plane 지시다. */

@@ -15,13 +15,6 @@
  * 제목과 문구는 공백을 하나로 줄여 비교하고 `*`, `` ` ``, `_` 는 지운 뒤 비교한다.
  */
 
-export const EVIDENCE_LOCATOR_FORMS = [
-  "heading",
-  "line",
-  "lines",
-  "quote",
-] as const;
-
 export const EVIDENCE_LOCATOR_FORMAT_HINT =
   "locator 는 `heading:<제목>`, `line:<번호>`, `lines:<시작>-<끝>`, `quote:<문구>` 중 하나여야 합니다.";
 

@@ -186,7 +186,7 @@ export const LONG_ACTIVITY_PROBE = "긴 작업 과정 검사";
 /**
  * Control Plane 이 먼저 살펴보기 입력의 첫 줄로 넣는 글이다. 입력에 이것이 있으면 살펴보기 실행으로 본다.
  *
- * <p>`WakeCheck.OPENING` 과 같아야 한다. 어긋나면 살펴보기 실행이 보통 실행으로 답을 받아 결과 블록이 없다.
+ * <p>`instructions/changes/proactive-check/1.md` 의 `opening` 과 같아야 한다. 어긋나면 살펴보기 실행이 보통 실행으로 답을 받아 결과 블록이 없다.
  */
 export const PROACTIVE_CHECK_CALL =
   "먼저 살펴보기를 시작한다. 아래 맥락을 보고 이번에 살펴볼 것을 골라 Control Plane 지시대로 살펴본다.";
@@ -232,7 +232,7 @@ export const DEFAULT_PROACTIVE_TOOLS = ["web_search", "web_extract"];
 /** 묻는 카드를 그리는지 보는 검사가 보내는 글이다. 이 글에는 답 끝에 `<ask>` 를 둔 답을 준다. */
 export const ASK_CARD_PROBE = "묻는 카드 검사";
 
-/** 질문 하나, 하나 고르기, 모든 선택지에 이모지가 있어 이모지 타일 빠른 답 카드가 되는 답을 받는 글이다. 둘째 선택지가 추천이다. */
+/** 질문 하나, 하나 고르기, 모든 선택지에 이모지가 있어 이모지 붙은 칩 빠른 답 카드가 되는 답을 받는 글이다. 둘째 선택지가 추천이다. */
 export const ASK_QUICK_PROBE = "빠른 답 카드 검사";
 
 /** 여러 개 고르기 질문 하나, 이모지 일부라 알약 칩 카드가 되는 답을 받는 글이다. */

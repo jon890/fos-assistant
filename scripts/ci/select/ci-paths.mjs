@@ -27,7 +27,7 @@ export const JS_QUALITY_OUTPUT = "js-quality";
 export const GRADLE_QUALITY_OUTPUT = "gradle-quality";
 // Draft 라 가벼운 검사만 도는 실행인지 내는 출력 이름. true 면 관련 브라우저 테스트를 고르지 않는다.
 export const LIGHT_OUTPUT = "light";
-// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 정기 실행인지 내는 출력 이름.
+// 같은 main 커밋이 전체 검사를 이미 통과해 아무 검사도 돌리지 않는 실행인지 내는 출력 이름.
 export const ALREADY_PASSED_OUTPUT = "already-passed";
 const NONE = [];
 
@@ -77,6 +77,9 @@ export const RULES = [
   [/^\.github\/workflows\/publish-images\.yml$/, NONE],
   // main 의 CI 가 끝난 뒤 캐시만 지운다. 모양과 명령은 저장소 단위 테스트가 검사한다.
   [/^\.github\/workflows\/trim-gradle-cache\.yml$/, NONE],
+  // main 의 CI 가 끝난 뒤 전체 검사를 시작할지 정한다. 모양과 판정은 저장소 단위 테스트가 검사한다.
+  [/^\.github\/workflows\/main-full-check\.yml$/, NONE],
+  [/^scripts\/ci\/run\/main-full-check\.ts$/, NONE],
   // 손으로 부를 때만 고른 테스트를 돌린다. CI job 이 읽지 않고, 모양과 입력 검사는 unit 의 테스트가 검사한다.
   [/^\.github\/workflows\/pick-tests\.yml$/, NONE],
   [/^scripts\/ci\/run\/pick-tests\.ts$/, NONE],
@@ -348,9 +351,10 @@ function main() {
     let jsQuality = true;
     let gradleQuality = true;
     let light = false;
-    // 표시는 정기 실행에서만 본다. 사람이 시작한 수동 실행은 같은 커밋이어도 다시 돌린다.
+    // ci.yml 은 정기 실행과 저절로 시작한 실행에서만 표시를 찾는다. 사람이 시작한 수동 실행은 값이 비어 같은 커밋이어도 다시 돌린다.
     const alreadyPassed =
-      event === "schedule" && process.env.ALREADY_PASSED === "true";
+      ["schedule", "workflow_dispatch"].includes(event ?? "") &&
+      process.env.ALREADY_PASSED === "true";
     if (event === "pull_request") {
       const files = changedFiles();
       const classified = classify(files);

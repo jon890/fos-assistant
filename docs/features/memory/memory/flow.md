@@ -292,7 +292,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 그룹의 영역 목록
 
-그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([data-schema](../../../../backend/docs/data-schema.md) 「group_setting」).
+그룹의 collection 목록은 `group_setting` 의 `MEMORY_COLLECTIONS` 줄이 갖고, 줄이 없는 그룹은 코드의 기본 목록을 쓴다. 이 목록을 바꾸는 화면은 아직 없다([`GroupSetting`](../../../../backend/user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java)).
 목록 끝에는 개인 지식 collection `knowledge` 가 늘 한 번 붙는다([개인 지식의 정한 규칙](../../proactive/personal-knowledge/README.md#정한-규칙)). `knowledge` 에는 사람도 그룹 범위 항목과 일반 기억 항목을 만들지 못한다(`VALIDATION_FAILED`).
 
 ### Memory 본문을 읽는 길
@@ -327,7 +327,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 ### 기억의 대체
 
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다. 처음 만든 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 테이블은 `backend/docs/data-schema.md` 의 "memory 의 대체 칸" 이 갖는다.
+한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id`(NULL 허용, 대신한 새 항목의 번호)에 둔다. 근거는 [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md) 가 갖는다. 처음 만든 `RELATED` 연결, 연결 제안, 자동 찾기, 연결된 기억 구역, `memory_link` 도구는 지웠다. 칸의 뜻은 [`Memory`](../../../../backend/core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java) 가 갖는다.
 
 - 「대체됨」 은 `memory` 의 상태가 아니라 이 칸이 차 있는지로만 판정한다. 칸이 찬 항목은 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상, 「참고한 기억」, 먼저 살펴보기 입력에서 빠진다. 사람이 보는 목록(`GET /api/v1/memories`)에는 남는다
 - **이 칸은 더 새로 쓰지 않는다**(기억 저장 기준 PR2b, [ADR-20261204 / memory-topic-document](../../../adr/ADR-20261204-memory-topic-document.md)). 합친 옛 문서는 대체 표시로 남기지 않고 지우기 대기를 거쳐 지운다(아래 "합치기"). 이 기능 전에 칸이 찬 옛 줄은 하루 정리의 코드 단계가 지운다(아래 "하루 정리"). 칸을 지우는 마이그레이션은 테이블 지우기 순서 ADR 대로 뒤 PR 이 한다
@@ -346,7 +346,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 #### 도구 계약(Memory)
 
-인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 `backend/core/src/main/resources/mcp/tools/memory_remember.md`, 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
+인자와 입력 스키마는 `MemoryRememberArguments`, 설명은 DB 의 지시문 `tool-memory-remember`(처음 글은 `instructions/changes/tool-memory-remember/1.md`), 값 검사와 결과 글, `isError` 는 `McpMemoryRemember` 가 갖는다.
 
 - **저장 결과.** `memory_remember` 와 `knowledge_write` 의 글로 된 결과는 첫 줄이 `saved=true status=created memory_id=<번호>` 꼴이고 둘째 줄부터 할 일을 적는다. `memory_set_kinds` 도 같다. 문서에 종류가 있으면 첫 줄에 `kinds=career,resume` 처럼 key 를 적는다
   - 상태의 목록은 `MemorySaveStatus` 가, 상태마다의 뜻은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "저장 결과" 가 갖는다. 결과 enum 마다의 짝은 두 도구의 `statusOf` 가 정한다
@@ -554,7 +554,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 
 - 사건은 문서 주인의 것이다. 열쇠는 `memory:<번호>`, 동작 종류(`ARCHIVE`, `DEDUP`)는 `reason_code`, 보관하기 전 버전은 `subject_version` 이다. 제목과 본문은 남기지 않는다
 - `detail` 은 규칙 버전(`ruleVersion`), 모드(`mode`, 바로 보관은 `APPLY`), 그때의 신호 값(`evidence`)이다. 옛 확인 사건은 확인한 후보 사건의 번호(`candidateId`)를 담는다
-- 반응을 읽을 때 정비 사건은 읽지 않는다(`FeedbackEventType.marksMemoryUse`)
+- 지울 대화가 제안한 것의 열쇠를 찾을 때 정비 사건은 뺀다(`FeedbackEventRepository.findSubjectKeysOfConversation`)
 - 사건은 마지막 사건 뒤 365일이 지나면 보관 기간 정리가 지운다. 기억을 제안한 대화를 지울 때는 같은 열쇠의 정비 사건을 남긴다
 
 ### 규칙
