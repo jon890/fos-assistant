@@ -15,7 +15,6 @@ import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import com.bifos.assistant.mcp.application.dto.McpPrincipal;
 import com.bifos.assistant.mcp.application.port.PurchaseCandidates;
-import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
@@ -56,7 +55,7 @@ class McpAccountToolsOffTest {
         McpCallerResolver callers = mock(McpCallerResolver.class);
         when(callers.resolve(any(), any(), any())).thenThrow(new AssertionError("요청자를 정하기 전에 거절해야 한다"));
         var controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
-            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpAskCalls.class), mock(McpPaymentCalls.class), registry,
+            mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry,
             mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool.wire()).putObject("arguments");

@@ -247,6 +247,10 @@ test("맡긴 일은 답 아래 카드 하나로 보이고, 확인이 필요하�
   await page.reload();
 
   await expect(inline.getByTestId("task-card-state")).toHaveText("확인 필요");
+  await expect(inline.getByTestId("task-card-state")).toHaveAttribute(
+    "data-variant",
+    "warning",
+  );
   await expect(inline.getByRole("button", { name: "화면 열기" })).toBeVisible();
   // 맡긴 일 카드 안의 넘기기도 원격 화면을 창 오른쪽(좁으면 전체 화면)에 연다(todo-screen design 「넘기기 원격 화면(PR2)」).
   await inline.getByRole("button", { name: "화면 열기" }).click();
@@ -854,6 +858,10 @@ test("일 카드의 「결과 다시 전달」 은 그 묶음을 다시 전달�
 
   const inline = page.getByTestId("task-card");
   await expect(inline.getByTestId("task-card-state")).toHaveText("끝났어요");
+  await expect(inline.getByTestId("task-card-state")).toHaveAttribute(
+    "data-variant",
+    "success",
+  );
   await expect(inline.getByTestId("delivery-status")).toHaveText(
     "결과를 정리하지 못했어요",
   );

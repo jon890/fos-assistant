@@ -37,7 +37,7 @@ export function resolveViewer(
 }
 
 /**
- * 「내 파일」 사진 탭의 큰 사진 보기다(스펙 workspace REQ24). 제목 아래에 나온 대화, 날짜, 크기를 보이고 지우기 단추를 둔다.
+ * 「내 파일」 의 큰 사진 보기다(스펙 workspace REQ24). 제목 아래에 나온 대화, 날짜, 크기를 보이고 지우기 단추를 둔다.
  * 나온 대화를 열 수 없는 사진은 글자만 보인다. 대화 열기는 큰 보기가 넣은 이력 칸을 `router.replace` 로 덮는다.
  */
 export function MyFilesViewer({

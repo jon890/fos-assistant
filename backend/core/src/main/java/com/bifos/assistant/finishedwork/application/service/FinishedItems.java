@@ -1,4 +1,4 @@
-package com.bifos.assistant.finishedwork.application;
+package com.bifos.assistant.finishedwork.application.service;
 
 import com.bifos.assistant.agent.application.dto.AgentLabel;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;

@@ -2,7 +2,7 @@ package com.bifos.assistant.worktree.application;
 
 import com.bifos.assistant.chat.artifact.application.MessageFileTexts;
 import com.bifos.assistant.chat.conversation.application.AnswerTexts;
-import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.service.FinishedWorkService;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.finishedwork.application.dto.ResultAnswer;
 import com.bifos.assistant.shared.contract.chat.FinishedDetail;

@@ -143,7 +143,7 @@ Java 파일 51개, 51,732자다.
 | 지금 자리 | 글자 수 | 쓰는 실행 | 안에 든 이름 | 안전 규칙 |
 | --- | --- | --- | --- | --- |
 | `mcp/application/McpApprovalResumeTool.java` | 475 | 도구 설명과 결과 | `pointsMode`, `cardId` | 예: 승인, 결제, 비밀값 |
-| `mcp/application/McpAskTool.java` | 2,290 | 도구 설명과 결과 | `ask_user` | 일부 문장: 비밀값 |
+| `mcp/tool/ask/application/service/McpAskTool.java` | 2,290 | 도구 설명과 결과 | `ask_user` | 일부 문장: 비밀값 |
 | `mcp/application/McpBrowserActPlan.java` | 380 | 도구 설명과 결과 | `browser_handoff` | 예: 승인, 결제 |
 | `mcp/application/McpBrowserTabTools.java` | 1,116 | 도구 설명과 결과 | `browser_login_needed`, `browser_page_open`, `browser_page_read` 외 2 | 일부 문장: 결제 |
 | `mcp/application/McpSimilarTopics.java` | 303 | 도구 설명과 결과 | `user_profile_update`, `memory_id`, `memory_remember` 외 1 | 아니오 |
