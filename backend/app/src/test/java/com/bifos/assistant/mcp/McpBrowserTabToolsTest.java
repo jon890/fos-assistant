@@ -178,6 +178,10 @@ class McpBrowserTabToolsTest {
         {"ref":"e1","kind":"select","label":"색상","options":["검정"],"effect":"option:test"},
         {"ref":"e2","kind":"button","label":"장바구니","effect":"cart:test"},
         {"ref":"e3","kind":"button","label":"바로구매","effect":"buy:test"}""");
+    /** 구매를 시작하는 곳이 링크인 상품 화면이다. 둘째는 페이지의 동작이 함께 도는 링크다. */
+    private static final String PURCHASE_LINKS = page("https://shop.example.com/product", """
+        {"ref":"e1","kind":"link","effect":"link:test","label":"구매하기","href":"https://shop.example.com/order?item=1","free_click":true},
+        {"ref":"e2","kind":"link","effect":"link:test","label":"바로구매","href":"https://shop.example.com/order?item=1"}""");
     private static final String NOT_LOGIN = "{\"login\": false}";
     /** 로그인 제공자의 OAuth 승인 요청 주소로 가는 링크가 있는 화면이다. */
     private static final String OAUTH_LINK = """
@@ -667,18 +671,81 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("비서가 구매 링크라고 적으면 카드 없는 누르기로 열지 않고 화면 조작 도구로 돌려보내며, 구매인지 적지 않은 누르기는 받지 않는다")
-    void sendsPurchaseLinkToActTool() throws Exception {
-        turnOn(dad);
-        cdp.pageRead = FREE;
+    @DisplayName("구매 링크라고 적은 누르기는 다시 확인해 주문서만 열리는 링크면 요소를 누르지 않고 주소로만 옮겨 가고, 구매인지 적지 않은 누르기는 받지 않는다")
+    void opensPurchaseLinkByAddressAfterRecheck() throws Exception {
+        List<LoginJudgeRun> asked = purchaseLinks(PRESSABLE);
 
-        readBeforeAction();
-        JsonNode purchase = call("browser_page_click", click("e1").put("purchase_button", true));
+        JsonNode opened = call("browser_page_click", click("e1").put("purchase_button", true));
 
-        assertThat(isError(purchase)).isTrue();
-        assertThat(text(purchase)).contains("purchase_button", "browser_page_act", "구매를 맡기면 된다");
+        assertThat(isError(opened)).as(text(opened)).isFalse();
+        assertThat(asked).hasSize(1);
+        assertThat(service.acts).singleElement().satisfies(act -> assertThat(act.steps()).singleElement()
+            .satisfies(step -> assertThat(step.action()).isEqualTo(BrowserScreenLink.GOTO)));
         assertThat(McpInvalidParams.is(call("browser_page_click", json.createObjectNode().put("ref", "e1")))).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("바로 주문될 수 있다고 판단한 구매 링크는 열지 않고 승인 카드로 안내한다")
+    void refusesPurchaseLinkThatMayCharge() throws Exception {
+        List<LoginJudgeRun> asked = purchaseLinks("{\"reason\": \"저장한 카드로 바로 주문된다\", \"verdict\": \"may_charge\"}");
+
+        assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("purchase_approval_required");
+
+        assertThat(asked).hasSize(1);
         assertThat(service.acts).as("링크를 열지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("판단하는 동안 화면이 바뀌면 구매 링크를 열지 않고 다시 읽게 한다")
+    void keepsPurchaseLinkClosedWhenScreenChanged() throws Exception {
+        purchaseLinks(PRESSABLE);
+        judgePurchases(run -> {
+            cdp.pageRead = PURCHASE_LINKS.replace("order?item=1", "order?item=2");
+            return PRESSABLE;
+        });
+
+        assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("page_changed");
+
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("주소로만 열 수 없는 구매 링크는 판단하지 않고 열지 않는다")
+    void refusesPurchaseLinkWithPageAction() throws Exception {
+        List<LoginJudgeRun> asked = purchaseLinks(PRESSABLE);
+
+        assertThat(text(call("browser_page_click", click("e2").put("purchase_button", true)))).contains("write_required");
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매의 탭에서 구매 링크라고 적은 누르기는 판단하지 않고 화면 조작 도구로 안내한다")
+    void leavesApprovedPurchaseLinkToActTool() throws Exception {
+        startPurchasePlan();
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        List<LoginJudgeRun> asked = judgePurchases(run -> PRESSABLE);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"link","effect":"link:test","label":"구매하기","href":"https://mail.example.com/order","free_click":true,"delegatable":true}""");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_click", click("e1").put("purchase_button", true)))).contains("purchase_page", "browser_page_act");
+
+        assertThat(asked).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
+    private List<LoginJudgeRun> purchaseLinks(String verdict) throws Exception {
+        List<LoginJudgeRun> asked = productScreen(run -> verdict);
+        cdp.pageRead = PURCHASE_LINKS;
+        readBeforeAction();
+        return asked;
     }
 
 

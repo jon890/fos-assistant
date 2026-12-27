@@ -203,9 +203,10 @@ public class McpBrowserTabCalls {
     Map<String, Object> click(McpCaller caller, JsonNode id, JsonNode given) {
         return withoutPurpose(caller, given).filter(args -> args.size() == 2 && REF.matcher(args.path("ref").asString("")).matches()
             && args.path("purchase_button").isBoolean())
-            .map(args -> response(id, args.path("purchase_button").asBoolean() ? tools.purchaseClick(caller) : isolated(caller)
+            .map(args -> response(id, isolated(caller)
                 ? synthetic.invoke(caller, List.of(PageStep.click(args.path("ref").asString())), false)
-                : tools.click(caller, args.path("ref").asString())))
+                : args.path("purchase_button").asBoolean() ? tools.purchaseClick(caller, args.path("ref").asString())
+                    : tools.click(caller, args.path("ref").asString())))
             .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
     }
 

@@ -121,6 +121,8 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** 실패가 아닌 결과로 끝나지만 주소는 열지 못한 이동의 원인 code 다. */
     private static final Set<String> NOT_OPENED = Set.of(McpBrowserActPlan.PAGE_WAITING, McpBrowserActPlan.DIALOG_OPEN,
         McpBrowserActPlan.NAVIGATION_CANCELED);
+    /** 링크 누르기에는 비서가 결과를 적는 칸이 없어, 판단 모델에 하려는 일만 알린다. */
+    private static final MoneyPress OPENS_LINK = new MoneyPress(MoneyPress.Kind.NONE, true, "이 링크의 주소로 옮겨 간다");
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final BrowserAgentControl control;
     private final BrowserTabControl tabs;
@@ -602,6 +604,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
 
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money) {
+        return actPage(caller, expectedTab, requested, handoff, paymentHandoff, delegated, order, sheet, money, false);
+    }
+
+
+    /** @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가 */
+    private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
+        boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money, boolean addressOnly) {
         Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, delegated, money);
         if (unpressable.isPresent()) {
             return unpressable.get();
@@ -695,6 +704,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return actPlan.purchaseResult(requests, caller, tabId, unsettled.get());
                 }
             }
+            if (addressOnly && !read.paymentScreen()) {
+                var unopened = clicks.purchaseRefusal(caller, screen, steps.getFirst().ref(), this);
+                if (unopened.isPresent()) {
+                    return unopened.get();
+                }
+            }
             var checked = moneyGate.check(new MoneyPressAsk(caller, screen, MoneyPressGate.pressed(steps, handoff), order != null, money),
                 unread -> readPage(caller, sites.get(), null, unread, false, null, delegated, Asked.NONE));
             if (checked.refusal() != null) {
@@ -718,6 +733,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             }
             if (read.paymentScreen() && !(handoff && steps.size() == 1)) {
                 return McpBrowserActPlan.paymentRequired(resources, purchase.paymentScreenNext(caller), purchase.checkingOrders(caller).isPresent());
+            }
+            if (addressOnly) {
+                return clicks.openPurchaseLink(caller, view, steps.getFirst().ref(), this);
             }
             if (delegated) {
                 var outcome = purchase.delegated(caller, view, requested, actLog);
@@ -979,11 +997,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
-    /** 비서가 구매 단추나 링크라고 적은 누르기다. 여기서 누르지 않고, 누르기 전에 다시 보는 화면 조작 도구로 돌려보낸다. */
-    public Map<String, Object> purchaseClick(McpCaller caller) {
-        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "page_click:purchase_button");
-        return McpToolService.jsonFailure(Map.of("status", "purchase_button", "message", resources.text(BrowserToolText.CLICK_PURCHASE_BUTTON_MESSAGE)),
-            ToolFailureText.alternative("purchase_button", resources.text(BrowserToolText.CLICK_PURCHASE_BUTTON_NEXT)));
+    /** 비서가 구매를 시작하는 링크라고 적은 누르기다. 화면 조작 도구와 같은 확인을 모두 지난 뒤 링크를 주소로만 연다. */
+    public Map<String, Object> purchaseClick(McpCaller caller, String ref) {
+        return runTool(caller, CLICK, () -> refuseWrite(caller).orElseGet(() -> onScreen(caller,
+            () -> actPage(caller, null, List.of(PageStep.click(ref)), false, false, false, null, null, OPENS_LINK, true))));
     }
 
 

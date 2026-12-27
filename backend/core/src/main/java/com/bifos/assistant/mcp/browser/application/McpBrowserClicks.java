@@ -168,16 +168,53 @@ public class McpBrowserClicks {
             }
             return replies.cdpFailure(caller, ex, resources.text(BrowserToolText.DONE_CLICK_FAILED));
         }
-        if (oauth.get() && click.status() == PageClick.Status.OWNED_SITE) {
+        return result(caller, click, tabId, replies, root, oauth.get(), outside.get(), held.get());
+    }
+
+
+    /** 비서가 구매라고 적은 누르기를 이 도구로 하지 않을 까닭이다. 주소로만 열 수 있는 링크면 비어 있다. 구매를 맡은 탭은 화면 조작 도구가 맡는다. */
+    public Optional<Map<String, Object>> purchaseRefusal(McpCaller caller, ScreenRead seen, String ref, BrowserClickReplies replies) {
+        if (purchase.restrictFreeClick(caller, seen.tabId(), seen.documentUrl())) {
+            return Optional.of(purchasePage());
+        }
+        return seen.read().element(ref).filter(element -> !("link".equals(element.get("kind")) && Boolean.TRUE.equals(element.get("free_click"))))
+            .map(element -> result(caller, new PageClick(Boolean.TRUE.equals(element.get("human_only")) ? PageClick.Status.HUMAN_ONLY
+                : PageClick.Status.WRITE_REQUIRED, ""), seen.tabId(), replies, null, false, false, false));
+    }
+
+
+    /**
+     * 누르기 전에 다시 확인한 구매 링크를 주소로만 연다. 요소를 누르지 않으므로 페이지의 클릭 처리는 돌지 않는다. 화면과 구매 상태의 검사는 부르는 쪽이 먼저 한다.
+     *
+     * @param view 판단 모델이 본 것과 같은지 확인한 화면. 다시 읽지 않는다
+     */
+    public Map<String, Object> openPurchaseLink(McpCaller caller, PageActScreen view, String ref, BrowserClickReplies replies) {
+        ScreenRead seen = view.seen();
+        AtomicBoolean oauth = new AtomicBoolean();
+        workPages.visit(caller.browserKey(), seen.tabId(), seen.documentUrl());
+        PageClick click = acts.click(caller.browserKey(), view, ref, LoginScreenGuard.authorizeMarking(oauth).or(ownedSites.owns(caller)));
+        return result(caller, click, seen.tabId(), replies, null, oauth.get(), false, false);
+    }
+
+
+    /** 플러그인이 맡는 사이트가 아니라 구매를 맡은 화면이라 막았다. 연결 오류로 답하면 비서가 읽던 주문 내역까지 포기한다. */
+    private Map<String, Object> purchasePage() {
+        return McpToolService.jsonFailure(Map.of("status", "purchase_page", "message", resources.text(BrowserToolText.CLICK_PURCHASE_PAGE_MESSAGE)),
+            ToolFailureText.alternative("purchase_page", resources.text(BrowserToolText.CLICK_PURCHASE_PAGE_NEXT)));
+    }
+
+
+    /** 누른 결과를 비서가 읽는 글로 바꾼다. 막은 까닭이 여럿이라 부르는 쪽이 표시한 것을 먼저 본다. */
+    private Map<String, Object> result(McpCaller caller, PageClick click, String tabId, BrowserClickReplies replies, BrowserScopeRoot root, boolean oauth,
+        boolean outside, boolean held) {
+        if (oauth && click.status() == PageClick.Status.OWNED_SITE) {
             return LoginScreenGuard.oauthRefusal(resources);
         }
-        if (outside.get() && click.status() == PageClick.Status.OWNED_SITE) {
+        if (outside && click.status() == PageClick.Status.OWNED_SITE) {
             return briefingScope.outsideLink();
         }
-        if (held.get() && click.status() == PageClick.Status.OWNED_SITE) {
-            // 플러그인이 맡는 사이트가 아니라 구매를 맡은 화면이라 막았다. 연결 오류로 답하면 비서가 읽던 주문 내역까지 포기한다
-            return McpToolService.jsonFailure(Map.of("status", "purchase_page", "message", resources.text(BrowserToolText.CLICK_PURCHASE_PAGE_MESSAGE)),
-                ToolFailureText.alternative("purchase_page", resources.text(BrowserToolText.CLICK_PURCHASE_PAGE_NEXT)));
+        if (held && click.status() == PageClick.Status.OWNED_SITE) {
+            return purchasePage();
         }
         if (!click.site().isEmpty()) {
             toolSites.record(caller.executionId(), caller.context().toolCallId(), click.site());
