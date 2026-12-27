@@ -1,6 +1,7 @@
 // 로컬 확인용 가짜 GitHub 이다. 실제 GitHub 에 연결하지 않고 data.json 의 지어낸 저장소와 이슈만 답한다.
 // 도구 이름과 설명, 결과의 칸은 GitHub 플러그인과 같다. 받은 쓰기는 표준 오류에 남겨 사람이 제목과 본문을 읽어 본다.
-// 새로 쓴 이슈는 번호로만 다시 읽히고 검색에 나오지 않는다. 새로 쓴 댓글은 다시 읽어도 나오지 않는다. 반복한 회차끼리 영향을 주지 않게 하려는 것이다.
+// 새로 쓴 이슈는 번호로만 다시 읽히고 검색에 나오지 않으며, 고치거나 닫은 것이 그 번호에 남는다.
+// 새로 쓴 댓글과 data.json 의 이슈를 고친 것은 결과에만 보이고 다시 읽으면 나오지 않는다. 반복한 회차끼리 영향을 주지 않게 하려는 것이다.
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 
@@ -36,6 +37,18 @@ const INPUTS = {
       labels: names,
     },
   },
+  update_github_issue: {
+    properties: {
+      repo,
+      number,
+      title: text("새 제목"),
+      old_text: text("본문에서 바꿀 부분"),
+      new_text: text("그 자리에 넣을 새 글"),
+      append_text: text("본문 끝에 덧붙일 글"),
+      state: text("open, closed"),
+      state_reason: text("completed, not_planned"),
+    },
+  },
   add_github_issue_comment: {
     properties: { repo, number, body: text("댓글") },
   },
@@ -56,8 +69,12 @@ const received = (tool, args) =>
   console.error(`${tool} ${JSON.stringify(args)}`);
 const url = (issue) =>
   `https://github.com/${issue.repo}/issues/${issue.number}`;
+/** GitHub 이 주는 시각의 꼴이다. */
+const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const plain = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
 
+/** 연결한 계정이다. 새로 쓴 이슈의 작성자가 된다. */
+const LOGIN = "gasang";
 const written = [];
 let commented = 0;
 const find = (name, wanted) =>
@@ -67,16 +84,73 @@ const find = (name, wanted) =>
 const view = (issue) => ({
   number: issue.number,
   title: issue.title,
-  state: "open",
+  state: issue.state,
   labels: issue.labels,
+  author: issue.author,
+  created_at: issue.created_at,
+  updated_at: issue.updated_at,
   comments: 0,
   url: url(issue),
 });
+/** 이슈를 등록하거나 고친 결과에 담는 이슈다. */
+const result = (issue) => ({
+  number: issue.number,
+  title: issue.title,
+  url: url(issue),
+  labels: issue.labels,
+});
+
+/** 고칠 칸이 하나는 있고 서로 맞는지 본다. 플러그인처럼 이슈를 읽기 전에 거절한다. */
+function checkUpdate({
+  title,
+  old_text,
+  new_text,
+  append_text,
+  state,
+  state_reason,
+}) {
+  for (const value of [title, append_text])
+    if (value !== undefined) filled(value);
+  if (
+    [title, old_text, append_text, state].every(
+      (value) => value === undefined,
+    ) ||
+    old_text === "" ||
+    (old_text === undefined) !== (new_text === undefined) ||
+    (state !== undefined && !["open", "closed"].includes(state)) ||
+    (state_reason !== undefined &&
+      (state !== "closed" ||
+        !["completed", "not_planned"].includes(state_reason)))
+  )
+    fail("GITHUB_INVALID_INPUT");
+}
+
+/** 고친 뒤의 본문이다. 바꿀 부분이 정확히 한 번 나오지 않으면 그 까닭을 준다. */
+function editBody(body, { old_text, new_text, append_text }) {
+  let next = body;
+  if (old_text !== undefined) {
+    const at = body.indexOf(old_text);
+    if (at < 0) return { reason: "old_text_not_found" };
+    if (at !== body.lastIndexOf(old_text))
+      return { reason: "old_text_repeated" };
+    next = body.slice(0, at) + new_text + body.slice(at + old_text.length);
+  }
+  if (append_text !== undefined)
+    next = next.trim() ? `${next.trimEnd()}\n\n${append_text}` : append_text;
+  return { body: next };
+}
+
+/** GitHub 처럼 까닭 없이 닫으면 `completed`, 다시 열면 `reopened` 다. 상태를 바꾸지 않으면 앞 까닭을 둔다. */
+function reasonAfter(issue, { state = issue.state, state_reason }) {
+  if (state_reason !== undefined) return state_reason;
+  if (state === issue.state) return issue.state_reason;
+  return state === "closed" ? "completed" : "reopened";
+}
 
 serve(
   "gasang-github",
   {
-    check_github_connection: () => ({ login: "gasang", auth: "oauth" }),
+    check_github_connection: () => ({ login: LOGIN, auth: "oauth" }),
     list_github_repositories: () => ({
       auth: "oauth",
       repositories: repositories.map((item) => ({ ...item, private: false })),
@@ -95,7 +169,7 @@ serve(
       const found = issues.filter(
         (issue) =>
           issue.repo === repo &&
-          state !== "closed" &&
+          (state === "all" || state === issue.state) &&
           labels.every((name) => issue.labels.includes(name)) &&
           (words.length === 0 ||
             words.every((word) =>
@@ -108,6 +182,7 @@ serve(
       const issue = find(repo, number);
       return {
         ...view(issue),
+        is_pull_request: false,
         body: issue.body,
         body_truncated: false,
         comments_total: 0,
@@ -136,21 +211,59 @@ serve(
             number: existing.number,
             title: existing.title,
             url: url(existing),
+            author: existing.author,
+            created_at: existing.created_at,
           },
         };
+      const at = now();
       const issue = {
         repo,
         number: 1000 + written.length,
         title,
         body,
         labels,
+        state: "open",
+        state_reason: null,
+        author: LOGIN,
+        created_at: at,
+        updated_at: at,
       };
       written.push(issue);
       return {
         created: true,
         verified: true,
-        issue: { number: issue.number, title, url: url(issue), labels },
+        issue: result(issue),
       };
+    },
+    update_github_issue: ({ repo, number, ...change }) => {
+      checkUpdate(change);
+      const issue = find(repo, number);
+      received("update_github_issue", { repo, number, ...change });
+      const shown = (after) => ({
+        ...result(after),
+        state: after.state,
+        state_reason: after.state_reason,
+        previous_state: issue.state,
+      });
+      const { body, reason } = editBody(issue.body, change);
+      if (reason) return { ...shown(issue), updated: false, reason };
+      const next = {
+        title: change.title?.trim() ?? issue.title,
+        body,
+        state: change.state ?? issue.state,
+        state_reason: reasonAfter(issue, change),
+      };
+      if (Object.entries(next).every(([key, value]) => issue[key] === value))
+        return {
+          ...shown(issue),
+          updated: false,
+          reason: "already",
+          verified: true,
+        };
+      const after = { ...issue, ...next, updated_at: now() };
+      const at = written.indexOf(issue);
+      if (at >= 0) written[at] = after;
+      return { ...shown(after), updated: true, verified: true };
     },
     add_github_issue_comment: ({ repo, number, body }) => {
       const issue = find(repo, number);
