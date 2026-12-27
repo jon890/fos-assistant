@@ -3140,6 +3140,73 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 글을 보내고 다른 조작이 성공한 다음 같은 단추를 또 막아도, 그 글을 세어 사용자가 넘기라고 한 화면을 넘긴다")
+    void countsUserMessageAcrossOtherAction() throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+        say("그 화면은 내가 할게");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", act("e2", "click", null)))).contains("\"done\":1");
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", buy()))).contains("purchase_approval_required");
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("handed_off");
+    }
+
+
+    @ParameterizedTest(name = "넘기는 까닭={0}")
+    @ValueSource(strings = {"payment", "other"})
+    @DisplayName("구매 단추를 막은 화면은 화면 조작 도구로 마지막 단추만 넘기려 해도 거절하고, 앞 단계도 하지 않는다")
+    void refusesActHandoffOfBlockedPurchase(String reason) throws Exception {
+        blockPurchase();
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast(reason)))).contains("purchase_handoff_refused", "누르지 않은 까닭");
+
+        assertThat(service.acts).isEmpty();
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 사용자가 글을 보냈으면 화면 조작 도구로 마지막 단추를 넘긴다")
+    void handsActHandoffAfterUserMessage() throws Exception {
+        blockPurchase();
+        say("그 단추는 내가 누를게");
+        readBeforeAction();
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 적이 없는 화면은 지금처럼 화면 조작 도구로 마지막 단추를 넘긴다")
+    void handsActHandoffWithoutBlock() throws Exception {
+        productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+    }
+
+
+    private ObjectNode handLast(String reason) {
+        return act("e3", "click", null).put("handoff_required", true).put("handoff_reason", reason);
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 막은 뒤 새 질문으로 연 차례가 그 화면을 읽기만 하고 끝났어도, 그 질문의 결과를 전하는 차례는 화면을 넘길 수 있다")
+    void releasesBlockedPurchaseWhenNextAskOnlyRead() throws Exception {
+        blockPurchase();
+        var next = messages.save(ChatMessage.fromUser(conversation.id(), dad.id(), "이 화면의 후기를 보여 줘", Instant.now()));
+        jdbc.update("UPDATE agent_execution SET question_message_id = ? WHERE id = ?", next.id(), run.id());
+        readBeforeAction();
+        answerInAnotherRun();
+
+        assertThat(text(call("browser_handoff", screenHandoff("no_progress")))).contains("handed_off");
+    }
+
+
+    @Test
     @DisplayName("다른 대화에 보낸 글로는 구매 단추를 막은 화면을 사용자가 넘기라고 했다며 넘기지 못한다")
     void ignoresUserMessageInOtherConversation() throws Exception {
         blockPurchase();

@@ -666,6 +666,11 @@ export const texts: Readonly<Record<string, string>> = {
   "money.changed_card.message":
     "승인한 구매가 없고, 화면이 계속 바뀌어 이 단추를 누르면 바로 주문되는지 확인하지 못해 누르지 않았다. " +
     "사용자에게도 화면이 계속 바뀌어 확인하지 못했다고 알린다. 이 단추를 다시 누르거나 사용자에게 대신 눌러 달라고 하지 않는다.",
+  "money.blocked_handoff.message":
+    "이 화면의 구매 단추를 앞서 누르지 않기로 해 사용자에게 넘기지 않았다. 아무 단계도 하지 않았다.",
+  "money.blocked_handoff.next":
+    "읽은 값과 확인하지 못한 값, 누르지 않은 까닭을 답한다. 구매가 필요해 보이면 구매를 원하는지 사용자에게 먼저 묻는다. " +
+    "사람 확인이나 본인 인증이 필요한 화면이면 browser_handoff 에 그 type 으로 넘긴다",
   "act.handed_off.message":
     "넘기기 카드를 띄웠다. 마지막 단추는 사용자가 직접 누른다. 누르면 결제될 수 있는 단추면 그렇다고 분명히 말한다.",
   "act.refused_after_steps.next":

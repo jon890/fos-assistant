@@ -710,6 +710,13 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                     return actPlan.purchaseResult(requests, caller, tabId, unsettled.get());
                 }
             }
+            // 앞 단계를 하기 전에 본다. 하고 나서 거절하면 조작만 남고, 조작이 성공해 막은 기록이 지워진다
+            if (handoff && !read.paymentScreen()) {
+                var kept = moneyGate.checkHandoff(caller, screen);
+                if (kept.refusal() != null) {
+                    return kept.refusal();
+                }
+            }
             if (addressOnly && !read.paymentScreen()) {
                 var unopened = clicks.purchaseRefusal(caller, screen, steps.getFirst().ref(), this);
                 if (unopened.isPresent()) {
