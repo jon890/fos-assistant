@@ -1,7 +1,7 @@
 package com.bifos.assistant.task.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.task.directedwrite.application.TaskRunWrites;
+import com.bifos.assistant.task.directedwrite.application.service.TaskRunWrites;
 import com.bifos.assistant.task.presentation.TaskDtos.TaskRunWriteList;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
