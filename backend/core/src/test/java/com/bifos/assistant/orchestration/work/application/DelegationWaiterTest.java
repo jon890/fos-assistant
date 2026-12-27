@@ -5,6 +5,7 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.delegation.domain.RunningDelegation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,6 +18,8 @@ import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
 import com.bifos.assistant.orchestration.work.application.support.DelegatorWaits;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
+import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
+import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
@@ -30,6 +33,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,12 +45,14 @@ class DelegationWaiterTest {
 
     private static final Long ROOT_ID = 10L;
     private static final Long CHILD_ID = 11L;
+    private static final Long WORK_ID = 12L;
 
     private final AgentDelegationService delegations = mock(AgentDelegationService.class);
     private final TurnCancellation turns = mock(TurnCancellation.class);
     private final ProactiveCheckGuard checkGuard = mock(ProactiveCheckGuard.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final DelegatedAsks asks = mock(DelegatedAsks.class);
+    private final DelegatedSubtaskRepository subtasks = mock(DelegatedSubtaskRepository.class);
     private final MovableClock clock = new MovableClock(Instant.parse("2026-11-21T00:00:00Z"));
     private final DelegatorWaits waits = new DelegatorWaits(clock);
     private Duration waitMax = Duration.ofMinutes(2);
@@ -57,7 +63,7 @@ class DelegationWaiterTest {
     void setUp() {
         LiveProperties<DelegationProperties> properties = LiveProperties.fixed(DelegationProperties.class,
             new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), waitMax));
-        waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock, mock(DelegatedSubtaskRepository.class),
+        waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock, subtasks,
             mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class),
             asks, waits);
     }
@@ -161,6 +167,36 @@ class DelegationWaiterTest {
         assertThat(during.get()).containsExactly(ROOT_ID);
         assertThat(before.get()).isEmpty();
         assertThat(waits.waitingSince(clock.instant())).as("기다림이 끝났다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("대화에서 맡긴 일의 하위 작업들을 기다리는 동안에도 기다리는 실행으로 적고, 끝나거나 도중에 실패하면 지운다")
+    void marksDelegatorWhileWaitingForWork() {
+        AgentExecution origin = root();
+        when(origin.id()).thenReturn(ROOT_ID);
+        List<DelegatedSubtask> running = List.of(subtask(SubtaskStatus.RUNNING));
+        List<DelegatedSubtask> ended = List.of(subtask(SubtaskStatus.SUCCEEDED));
+        AtomicReference<Set<Long>> during = new AtomicReference<>();
+        when(subtasks.findByWorkIdOrderBySeqAsc(WORK_ID)).thenReturn(running).thenAnswer(call -> {
+            during.set(waits.waitingSince(clock.instant()));
+            return ended;
+        }).thenReturn(running).thenThrow(new IllegalStateException("read failed"));
+
+        assertThat(waiter.awaitWork(origin, WORK_ID).waited()).isTrue();
+
+        assertThat(during.get()).containsExactly(ROOT_ID);
+        assertThat(waits.waitingSince(clock.instant())).as("기다림이 끝났다").isEmpty();
+
+        assertThatThrownBy(() -> waiter.awaitWork(origin, WORK_ID)).isInstanceOf(IllegalStateException.class);
+        assertThat(waits.waitingSince(clock.instant())).as("기다리다 실패했다").isEmpty();
+    }
+
+
+    private static DelegatedSubtask subtask(SubtaskStatus status) {
+        DelegatedSubtask row = mock(DelegatedSubtask.class);
+        when(row.status()).thenReturn(status);
+        return row;
     }
 
 
