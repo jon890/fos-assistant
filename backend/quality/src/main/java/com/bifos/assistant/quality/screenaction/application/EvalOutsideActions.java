@@ -1,7 +1,5 @@
 package com.bifos.assistant.quality.screenaction.application;
 
-import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
-import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import java.util.Optional;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
@@ -11,7 +9,6 @@ import com.bifos.assistant.chat.artifact.application.ArtifactVaultFinder;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactKept;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
-import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.memory.application.dto.KnowledgeResult;
@@ -60,7 +57,6 @@ public class EvalOutsideActions {
     private final TaskOverlayRules overlayRules;
     private final PersonalTaskKnowledgeReviews reviews;
     private final HandoffButtons buttons;
-    private final PendingMessageService pending;
     private final ConnectorHandoffRepository handoffs;
     private final EvalMemories memories;
 
@@ -173,7 +169,7 @@ public class EvalOutsideActions {
 
     /**
      * 그 대화의 열린 부탁 카드 하나를 「다 했어요」 로 마친다. 비서의 화면 조작이 사람 몫 단계 앞에서 멈춘 카드({@code HUMAN_STEP})만 고른다. 로그인 같은 다른
-     * 넘기기 카드를 닫아 거짓 통과하지 않게 한다. 이어 가는 글은 화면이 보내므로, 화면이 없는 평가는 같은 글을 대신 넣는다.
+     * 넘기기 카드를 닫아 거짓 통과하지 않게 한다. 이어 가는 답은 서버가 연다.
      */
     private String finish(CurrentUser user, Long conversationId, EvalActionTrail trail) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id()).stream()
@@ -182,12 +178,8 @@ public class EvalOutsideActions {
         if (open.size() != 1) {
             return open.isEmpty() ? "마칠 부탁 카드가 없어요" : "마칠 부탁 카드가 하나가 아니라 " + open.size() + "장이에요";
         }
-        ConnectorAction ask = open.getFirst();
-        UUID card = ask.publicId();
-        HandoffCloseView closed = buttons.view(user, conversationId, card, HandoffCloseOutcome.DONE);
-        if (closed.result() == HandoffCloseResult.CONTINUE) {
-            pending.enqueueCard(user, conversationId, HandoffNeed.HUMAN_STEP.doneFor(closed.siteName()), ask.originExecutionId(), true);
-        }
+        UUID card = open.getFirst().publicId();
+        buttons.close(user, conversationId, card, HandoffCloseOutcome.DONE);
         trail.finished(card);
         return null;
     }

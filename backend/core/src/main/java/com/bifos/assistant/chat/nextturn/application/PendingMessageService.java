@@ -149,17 +149,6 @@ public class PendingMessageService {
     }
 
 
-    /**
-     * 카드 단추가 만든 이어 가기 글을 더한다.
-     *
-     * @param originExecutionId 카드를 띄운 실행. 모르면 null
-     * @param evaluation 카드를 띄운 실행이 품질 평가다. 이어 가는 turn 도 평가로 돈다
-     */
-    public PendingQueue enqueueCard(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
-        return enqueuePressed(user, conversationId, text, TextSource.CARD, originExecutionId, evaluation, Followed.of(originExecutionId));
-    }
-
-
     /** 단추가 만든 글은 사람이 쓴 말이 아니라 끼워 넣거나 의도를 판단하지 않는다. */
     private PendingQueue enqueuePressed(CurrentUser user, Long conversationId, String text, TextSource source, Long originExecutionId, boolean evaluation,
         Followed followed) {
@@ -206,21 +195,6 @@ public class PendingMessageService {
     public PendingAppend append(CurrentUser user, Long conversationId, String text, Long replyMessageId, TextSource source,
         Long originExecutionId, boolean evaluation) {
         return append(user, conversationId, text, false, replyMessageId, null, PlanEdit.NONE, source, originExecutionId, evaluation, queue -> Followed.NONE);
-    }
-
-
-    /**
-     * 사람이 넘기기 카드를 마친 뒤 서버가 이어 가는 글을 대기 줄에 더하기만 한다. 카드를 닫는 트랜잭션 안에서 부르고, 커밋한 뒤 {@link #afterAppend} 를 부른다. 넣지 못하면
-     * 카드도 닫히지 않게 하려는 것이다.
-     *
-     * <p>개수와 길이 상한에 세지 않고, 멈춘 줄에서도 이 글만 먼저 나간다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류"). 아직 부르는 자리가 없다.
-     *
-     * @param originExecutionId 카드를 띄운 실행. 모르면 null
-     * @param evaluation 카드를 띄운 실행이 품질 평가다
-     */
-    public PendingAppend appendFinish(CurrentUser user, Long conversationId, String text, Long originExecutionId, boolean evaluation) {
-        return append(user, conversationId, text, false, null, null, PlanEdit.NONE, TextSource.CARD, originExecutionId, evaluation,
-            queue -> Followed.addedByServer(originExecutionId));
     }
 
 
