@@ -456,6 +456,9 @@ subprojects {
     }
 
     tasks.withType<Checkstyle>().configureEach {
+        // Checkstyle 은 소스만 읽고 타입을 풀지 않는다. 기본 classpath 를 두면 컴파일이 끝나야 시작하고,
+        // core 를 한 줄 고쳐도 모든 모듈의 결과가 빌드 캐시를 잃는다. 컴파일은 qualityCheck 가 따로 부른다.
+        classpath = files()
         reports {
             xml.required.set(true)
             html.required.set(false)
@@ -920,15 +923,16 @@ tasks.register("rewriteChanged") {
 }
 
 /**
- * 코드 규칙과 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
+ * 코드 규칙과 포맷을 한 번에 검사하고 모든 소스를 컴파일한다. 파일을 바꾸지 않는다.
+ * Draft PR 과 main push 는 백엔드 테스트를 돌리지 않아, 컴파일이 깨졌는지를 이 태스크만 본다.
  * scripts/checks/repo/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
  * ArchUnit 구조 규칙은 test 가 다른 테스트와 함께 돌리므로 여기에 넣지 않는다. 넣으면 CI 의 한 run 에서 두 번 돈다.
  * 구조 규칙만 볼 때는 archTest 를 따로 부른다.
  */
 tasks.register("qualityCheck") {
     group = "verification"
-    description = "Checkstyle 코드 규칙과 Spotless 포맷을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
-    val names = listOf("checkstyleMain", "checkstyleTest", "checkstyleTestFixtures", "spotlessCheck")
+    description = "Checkstyle 코드 규칙과 Spotless 포맷, 컴파일을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
+    val names = listOf("checkstyleMain", "checkstyleTest", "checkstyleTestFixtures", "spotlessCheck", "testClasses", "testFixturesClasses")
     dependsOn(subprojects.flatMap { sub ->
         names.mapNotNull { name -> sub.tasks.findByName(name)?.path }
     })
