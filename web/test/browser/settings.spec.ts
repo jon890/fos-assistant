@@ -10,25 +10,24 @@ function settingsMenu(page: Page) {
 }
 
 test.describe("넓은 화면", () => {
-  test("/settings 는 설정 묶음과 계정 묶음을 보이고 에이전트가 골라진 채 열린다", async ({
+  test("/settings 는 설정 묶음과 계정 묶음의 목록만 보이고 줄을 누르면 목록 옆에 그 화면이 열린다", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "넓은 화면 사례다");
     await page.goto("/settings");
     const menu = settingsMenu(page);
     for (const [group, links] of [
-      ["비서", ["내 프로필", "에이전트"]],
-      ["대화", ["작업 기록", "예약 작업", "기억"]],
+      ["비서", ["내 프로필"]],
       ["알림", ["알림", "아침 브리핑"]],
       ["화면", ["화면 모양"]],
-      ["내 데이터", ["파일 공간"]],
       ["도움말", ["데이터 보관 안내"]],
     ] as const)
       await expect(
         menu.getByRole("group", { name: group }).getByRole("link"),
       ).toHaveText([...links]);
-    // 「외부 서비스 연결」 은 「연결」 곳이라 설정 묶음에 없고, 「내 브라우저」 화면은 없앴다(handoff-screen 스펙 REQ9).
-    await expect(menu.getByRole("group", { name: "연결" })).toHaveCount(0);
+    // 할 일, 보관함, 연결에서 여는 화면은 설정에 없고, 「내 브라우저」 화면은 없앴다(handoff-screen 스펙 REQ9).
+    for (const group of ["대화", "내 데이터", "연결"])
+      await expect(menu.getByRole("group", { name: group })).toHaveCount(0);
     await expect(menu.getByRole("link", { name: "내 브라우저" })).toHaveCount(
       0,
     );
@@ -43,31 +42,31 @@ test.describe("넓은 화면", () => {
     await expect(
       account.getByRole("button", { name: "로그아웃" }),
     ).toBeVisible();
+    await expect(menu.locator("[aria-current]")).toHaveCount(0);
     await expect(
-      menu.getByRole("link", { name: "에이전트", exact: true }),
-    ).toHaveAttribute("data-selected", "true");
-    await expect(
-      menu.getByRole("link", { name: "에이전트", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
+      page.getByRole("heading", { name: "설정", level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByRole("main")).toBeHidden();
+
+    const row = menu.getByRole("link", { name: "화면 모양" });
+    await row.click();
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
+    await expect(row).toHaveAttribute("aria-current", "page");
     await expect(
       page
         .getByRole("main")
-        .getByRole("heading", { name: "에이전트", level: 1 }),
+        .getByRole("heading", { name: "화면 모양", level: 1 }),
     ).toBeVisible();
   });
 
-  test("예약 작업과 기억은 설정 틀 안에서 그 줄이 골라진 채 열린다", async ({
+  test("메뉴의 다른 곳에서 여는 화면은 설정 틀 밖에 있다", async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "넓은 화면 사례다");
-    for (const [pathname, label] of [
-      ["/tasks", "예약 작업"],
-      ["/memory", "기억"],
-    ] as const) {
+    for (const pathname of ["/tasks", "/memory", "/settings/work-log"]) {
       await page.goto(pathname);
-      await expect(
-        settingsMenu(page).getByRole("link", { name: label }),
-      ).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("main")).toBeVisible();
+      await expect(settingsMenu(page)).toHaveCount(0);
     }
   });
 
@@ -122,18 +121,16 @@ test.describe("360px 폭", () => {
     const menu = settingsMenu(page);
     await expect(menu).toBeVisible();
     await expect(page.getByRole("main")).toBeHidden();
-    // 휴대폰의 목록 화면에는 지금 화면이 없다.
-    await expect(
-      menu.getByRole("link", { name: "에이전트", exact: true }),
-    ).not.toHaveAttribute("aria-current", "page");
+    // 목록 화면에는 지금 화면이 없다.
+    await expect(menu.locator("[aria-current]")).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(NARROW.width);
 
-    await menu.getByRole("link", { name: "예약 작업" }).click();
-    await expect(page).toHaveURL(/\/tasks$/);
+    await menu.getByRole("link", { name: "화면 모양" }).click();
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
     await expect(
-      page.getByRole("heading", { name: "예약 작업", level: 1 }),
+      page.getByRole("heading", { name: "화면 모양", level: 1 }),
     ).toBeVisible();
     await expect(settingsMenu(page)).toBeHidden();
     await page.getByRole("link", { name: "설정 목록으로" }).click();

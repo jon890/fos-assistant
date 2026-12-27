@@ -38,8 +38,8 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.user.application.port.SignInRevocation;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.user.domain.AppUser;
@@ -336,6 +336,11 @@ public class TaskRunStarter {
 
 
     /** 끝난 살펴보기의 루트 실행과 결과를 {@code task_run} 에 회복한다. 재기동 뒤에도 다음 tick 이 다시 맞춘다. */
+    synchronized void closeEndedChecks(Instant now) {
+        recoverChecks(now);
+    }
+
+
     private void recoverChecks(Instant now) {
         for (TaskRun run : runs.findByStatusAndProactiveCheckIdIsNotNull(TaskRunStatus.RUNNING)) {
             try {

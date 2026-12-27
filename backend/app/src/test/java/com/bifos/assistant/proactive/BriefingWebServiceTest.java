@@ -4,7 +4,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.bifos.assistant.task.config.BriefingWebProperties;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,6 +26,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.infra.BriefingItems;
 import com.bifos.assistant.task.presentation.BriefingController;
@@ -33,7 +34,6 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,6 +75,9 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
     BriefingWebReads webSettings;
 
     @Autowired
+    TaskFiring firing;
+
+    @Autowired
     SavedLogins savedLogins;
 
     @Autowired
@@ -101,16 +104,10 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
         task = briefings.ensure(user.id()).orElseThrow();
         currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
-        mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings))
+        mvc = MockMvcBuilders.standaloneSetup(new BriefingController(currentUser, briefings, webSettings, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();
-    }
-
-
-    @AfterEach
-    void cleanLogins() {
-        jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", user.id());
     }
 
 
@@ -222,7 +219,7 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
         ConnectorSiteOwners owners = mock(ConnectorSiteOwners.class);
         when(owners.owner(user, CALENDAR)).thenReturn(Optional.of(new SiteOwner("event-notes", "메모", true, "/connectors/event-notes")));
         mvc = MockMvcBuilders
-            .standaloneSetup(new BriefingController(currentUser, briefings, new BriefingWebReads(taskRows, items, checkRows, webLimits, transactions, savedLogins, owners, clock)))
+            .standaloneSetup(new BriefingController(currentUser, briefings, new BriefingWebReads(taskRows, items, checkRows, webLimits, transactions, savedLogins, owners, clock), firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();

@@ -15,7 +15,6 @@ import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
@@ -68,11 +67,7 @@ class EvalDbMysqlTest {
         assertThat(evalTables).contains("eval_run", "eval_item", "eval_definition", "eval_definition_version").doesNotContain("app_user", "quality_model_call");
         assertThat(assistant.queryForList(TABLES, String.class)).contains("app_user", "quality_model_call")
             .doesNotContain("eval_run", "eval_item", "quality_run");
-        try {
-            writesAndReads(runs);
-        } finally {
-            EvalRunRows.clear(runs);
-        }
+        writesAndReads(runs);
     }
 
 

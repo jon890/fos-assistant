@@ -2,25 +2,57 @@ package com.bifos.assistant.connector.payment.domain;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 비서가 결제 내역과 주문 내역을 읽어 보고한 주문 후보다. 글은 모델이 화면에서 읽은 값이다.
  *
  * @param readable 읽을 내역을 모두 읽었는가. 하나라도 읽지 못했으면 거짓이다
+ * @param emptyHistories 줄이 없는 내역을 비었다고 본 근거
+ * @param asked 읽으라고 한 내역
  */
-public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable) {
+public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked) {
     public PaymentOrderReport(boolean readable, List<Line> orders) {
         this(readable, orders, null, null);
     }
 
 
-    public PaymentOrderReport {
-        orders = orders == null ? List.of() : List.copyOf(orders);
+    public PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable) {
+        this(readable, orders, ordersReadable, paymentsReadable, List.of());
     }
 
 
-    /** 시각 없이 날짜만 온 줄 가운데 그날이거나 그 뒤인 것이 있는가. 앞선 날의 주문은 시각이 없어도 이번 결제가 아니라 보지 않는다. */
+    public PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories) {
+        this(readable, orders, ordersReadable, paymentsReadable, emptyHistories, EnumSet.allOf(Source.class));
+    }
+
+
+    public PaymentOrderReport {
+        orders = orders == null ? List.of() : List.copyOf(orders);
+        emptyHistories = emptyHistories == null ? List.of() : List.copyOf(emptyHistories);
+        asked = Set.copyOf(asked);
+    }
+
+
+    /** 주문 내역만 읽으라고 한 보고로 바꾼다. 주문 내역의 읽기 표시가 있으면 그 값이 {@code readable} 이고, 없으면 그대로다. */
+    public PaymentOrderReport ordersOnly() {
+        return new PaymentOrderReport(ordersReadable == null ? readable : ordersReadable, orders, null, null, emptyHistories, EnumSet.of(Source.ORDERS));
+    }
+
+
+    /**
+     * 읽으라고 한 내역 가운데 줄이 없는 것마다 비었다고 본 근거가 있는가. 근거가 이번 결제가 보여야 할 화면을 본 것인지는 판정 모델이 정한다
+     * ({@code PaymentOrderJudge}).
+     */
+    public boolean emptyGrounded() {
+        return asked.stream().filter(source -> orders.stream().noneMatch(line -> line.source() == source))
+            .allMatch(source -> emptyHistories.stream().anyMatch(empty -> empty.source() == source && empty.grounded()));
+    }
+
+
+    /** 시각 없이 날짜만 온 줄 가운데 그날이거나 그 뒤인 것이 있는가. 시각을 되물을지 정할 때만 쓴다. 전날의 줄은 시각을 알아도 앞뒤가 정해지지 않아 묻지 않는다. */
     public boolean dateOnlySince(LocalDate day) {
         return orders.stream().anyMatch(line -> line.orderedAt() == null && line.orderedOn() != null && !line.orderedOn().isBefore(day));
     }
@@ -33,14 +65,33 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
     }
 
     /**
+     * 줄이 없는 내역을 비었다고 본 근거다.
+     *
+     * @param seenText 화면이 내역에 대해 보인 글
+     * @param viewedRange 본 기간과 걸러 보는 조건
+     */
+    public record EmptyHistory(Source source, String seenText, String viewedRange) {
+
+        boolean grounded() {
+            return seenText != null && !seenText.isBlank() && viewedRange != null && !viewedRange.isBlank();
+        }
+    }
+
+    /**
      * 주문 한 줄이다. 시각이 보이면 {@code orderedAt}, 날짜만 보이면 {@code orderedOn} 을 담는다.
      *
      * @param quantity 보이지 않으면 null
      * @param amountKrw 보이지 않으면 null
+     * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이라 다른 나라 시각일 수 있다
      */
-    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind) {
+    public record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, Source source, String status, String orderKey, List<String> options, String amountKind) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
         }
 
 

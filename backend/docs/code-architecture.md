@@ -28,18 +28,20 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 
 결정과 근거는 [ADR-20261015 / package-layout](adr/ADR-20261015-package-layout.md) 이 갖는다.
 
-기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. `application` 직하 클래스 수가 [rule-70](../../docs/code-rules/rule-70.md)의 상한에 닿으면 하위 기능으로 나눈다.
+기능 패키지는 `<기능>[.<하위 기능>].<역할>` 로 나눈다. 하위 기능 하나의 서비스와 도우미가 15개를 넘으면 하위 기능으로 나눈다. 넘지 못하는 상한은 [rule-70](../../docs/code-rules/rule-70.md)이 갖는다.
+옮기는 중이라 많은 기능의 빈이 아직 `application` 직하에 있다. 새 파일은 아래 표의 자리에 둔다. 폴더를 만드는 때는 ADR 의 「직하에 남은 파일과 폴더를 만드는 때」 가 갖는다.
 하위 기능의 순서와 책임은 `SubFeatureOrder.ORDER` 와 ADR 의 「하위 기능」 표가 갖는다. 나눈 기능은 루트에 역할 패키지를 두지 않는다.
 
 | 역할 | 패키지 | 두는 것 |
 | --- | --- | --- |
 | presentation | `presentation` | 컨트롤러와 `*Dtos`, 웹 계층의 어댑터 |
-| application | `application` | Spring 빈만. 빈이 소유한 package-private 도우미는 허용한다 |
+| service | `application.service` | 하위 기능 밖에서 시작하는 빈. 컨트롤러나 다른 패키지가 부르는 서비스, 다른 기능의 port 구현, 스케줄러와 사건 리스너 |
+| support | `application.support` | 같은 하위 기능의 `application` 만 쓰는 빈과 도우미 클래스 |
 | dto | `application.dto` | 서비스가 주고받는 record, enum, 값 클래스 |
 | port | `application.port` | 구현을 바깥에 두는 인터페이스와 그 예외 |
 | config | `config` | `@ConfigurationProperties` 와 그 값 record |
 | domain | `domain` | 엔티티, 영속 ID, 도메인 정책, 저장 enum(`domain.type`) |
-| infra | `infra` | 저장소와 외부 시스템의 어댑터. 저장소는 `infra.repository`, 쿼리 결과는 `infra.projection`, 외부 호출은 `infra.client` 로 나눈다([rule-26](../../docs/code-rules/rule-26.md)) |
+| infra | `infra` | 저장소와 외부 시스템의 어댑터. 저장소는 `infra.repository`, 쿼리 결과는 `infra.projection`, 외부 호출은 `infra.client` 로 나누고 나머지 어댑터는 `infra` 직하에 둔다([rule-26](../../docs/code-rules/rule-26.md)) |
 
 관리자 전용 화면과 API 는 루트 `admin.<하위 기능>` 으로 모은다. `admin` 은 `application`, `application.dto`, `presentation` 만 갖고, 기능의 `application` 과 `application.dto`(와 `domain.type`)만 부른다. 기능은 `admin` 을 모른다.
 `admin` 의 엔드포인트마다 `CurrentUserProvider.requireAdmin` 을 부르고 HTTP 권한 거절 회귀도 함께 검사한다. `requireAdmin` 은 `admin` 안에서만 부른다. 사용자 기능 안에서 권한에 따라 범위만 다른 것은 기능에 남긴다.
@@ -47,13 +49,15 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | 규칙 | 판정 | 기준 파일 |
 | --- | --- | --- |
 | `LAYER_DIRECTION` | 아래 「의존 방향」 의 표대로만 층이 서로를 쓴다 | 얼림 |
-| `APPLICATION_ROOT_HOLDS_ONLY_BEANS` | `application` 직하의 인터페이스, record, enum, 빈이 아닌 public 클래스 | 얼림 |
-| `APPLICATION_SUBPACKAGES_ARE_DTO_AND_PORT` | `application` 아래 `dto`, `port` 가 아닌 하위 패키지 | 얼림 |
+| `APPLICATION_ROOT_HOLDS_ONLY_BEANS` | `application` 직하와 `service` 의 인터페이스, record, enum, 빈이 아닌 public 클래스. `support` 의 인터페이스, record, enum | 얼림 |
+| `APPLICATION_ROOT_TAKES_NO_NEW_TYPES` | `application` 직하에 이름 목록에 없는 타입이 있다 | `application-root.txt` |
+| `SUPPORT_STAYS_IN_ITS_SUB_FEATURE` | 다른 하위 기능이나 `application` 밖에서 `support` 를 쓴다 | 없음 |
+| `APPLICATION_SUBPACKAGES_ARE_KNOWN` | `application` 아래 `service`, `support`, `dto`, `port` 가 아닌 하위 패키지 | 없음 |
 | `PORT_PACKAGE_HOLDS_ONLY_INTERFACES`, `DTO_PACKAGE_HOLDS_ONLY_VALUES` | `port` 는 인터페이스와 그 예외, `dto` 는 값 | 없음 |
 | `CONFIGURATION_PROPERTIES_IN_CONFIG` | `@ConfigurationProperties` 가 `config` 밖에 있다 | 없음 |
 | `CONFIG_HOLDS_ONLY_CONFIGURATION` | `config` 에 설정과 `@Configuration` 이 아닌 타입이 있다 | 없음 |
 | `CONFIGURATION_PREFIXES_ARE_UNIQUE` | 설정 prefix 하나를 두 타입이 선언한다 | 없음 |
-| `APPLICATION_PACKAGE_SIZE` | `application` 직하가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
+| `APPLICATION_PACKAGE_SIZE` | `application` 직하와 `service`, `support` 를 더한 수가 [rule-70](../../docs/code-rules/rule-70.md)의 상한을 넘는다 | 얼림 |
 | `REPOSITORIES_IN_INFRA_REPOSITORY` | 저장소와 그 구현이 `infra.repository` 밖에 있다 | 얼림 |
 | `PROJECTIONS_IN_INFRA_PROJECTION` | 쿼리 결과를 받는 infra 의 타입이 `infra.projection` 밖에 있다 | 얼림 |
 | `INFRA_PACKAGE_SIZE` | `infra` 의 한 패키지가 [rule-26](../../docs/code-rules/rule-26.md)의 상한을 넘는다 | 얼림 |
@@ -82,7 +86,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `shared/config` | 시계, 서비스 시간대 설정(`ServiceTimeProperties`), 스케줄링, 보안 필터 설정, 실행 중에 쓰는 설정을 읽는 `LiveProperties`([ADR-20261007 / live-properties](adr/ADR-20261007-live-properties.md)). 그 빈을 만드는 `LivePropertiesConfig` 는 기능 패키지의 설정을 가져오므로 루트 패키지에 둔다. `quality` 의 설정은 `quality.config.QualityLivePropertiesConfig` 가 맡는다 |
 | `shared/util` | 외부 서비스의 글을 감싸는 함수와 문자열 지문, 에이전트가 만든 파일에 붙이는 `Content-Security-Policy` 값(`SandboxedContentPolicy`), 도구 실패 글의 끝 줄(`ToolFailureText`), 모델 답 글에서 JSON 객체를 떼어 읽는 함수(`ModelAnswerJson`) |
 | `shared/concurrent` | 요청 밖 작업을 띄우는 `BackgroundTasks`. 띄운 작업은 맡긴 스레드의 로그 맥락(MDC)을 잇고, 밖으로 던진 예외는 스레드 이름과 함께 ERROR 로 남는다. 직접 가상 스레드를 띄우지 않는 까닭은 [ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md) |
-| `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값 |
+| `shared/domain/type` | 모든 패키지가 권한 판정에 읽는 역할 값과, 도구를 부르는 쪽과 실행 기록을 읽는 쪽이 함께 쓰는 비서 도구의 이름(`McpToolName`) |
 | `shared/net` | 공개 주소만 받는 HTTP 받기. 이름을 푼 IP 를 고정해 연결하는 전송(`PinnedSocketTransport`)과 공개 IP 판정(`PublicAddresses`) |
 | `shared/purge` | 사용자 정리에서 `user` 가 부르고 `crypto` 가 구현하는 port(`UserPurgeKeys`) |
 | `crypto` | 데이터 key 와 KEK, 본문 암호화. 아래 순서 설명을 본다 |
@@ -97,7 +101,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
 | `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
 | `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
-| `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
+| `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때와 배포 전의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
 | `orchestration` | 자식 실행, MCP `agent_*` 위임의 시작과 조회와 중지, 하위 작업과 그것을 묶은 일, 시작 전 계획, 하위 에이전트 session 등록과 실행 기록 받기 |
@@ -383,6 +387,12 @@ class UserExecutionLimitBackgroundTest { ... }
 
 컨텍스트와 H2 DB 를 앞뒤 검사와 함께 쓴다.
 
+- **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
+  `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
+  컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
+  평가 DB 처럼 비서 DB 가 아닌 것은 `ExtraTestDatabase` 빈으로 두면 함께 되돌린다.
+  백그라운드 작업의 join 과 `@Transactional` 검사의 되돌리기가 끝난 뒤에 돈다.
+  검사가 붙잡은 대역(`holdSubmits()` 등), 메모리 상태, 파일은 지금처럼 `@AfterEach` 가 정리한다.
 - **검사가 띄운 백그라운드 작업은 그 검사 안에서 끝난다.**
   운영 코드는 요청 밖 작업을 `BackgroundTasks` 로 띄운다([ADR-20261007 / background-tasks](adr/ADR-20261007-background-tasks.md)).
   기반은 그 자리에 띄운 스레드를 쥐는 `TrackingBackgroundTasks` 를 넣고, 공통 확장 `IntegrationTestIsolation` 이 검사가 끝날 때 모두 join 한다.
@@ -449,6 +459,9 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 위반을 고치면 그 기준 파일도 같은 커밋에서 줄인다.
 위 「패키지 배치 규칙」 이 얼린 위반이 지금의 기준이다. 이동 PR 이 클래스를 옮길 때마다 줄이며, 줄 수가 이동의 진행 표시다.
 
+`backend/app/config/archunit/application-root.txt` 는 `application` 직하에 남아도 되는 타입의 단순 이름을 한 줄에 하나씩 적은 목록이고, `APPLICATION_ROOT_TAKES_NO_NEW_TYPES` 가 읽는다. ArchUnit 이 쓰는 파일이 아니라 손으로 고친다.
+클래스를 직하 밖으로 옮기면 그 이름을 같은 커밋에서 지운다. 지우지 않으면 실패한다. 클래스를 없앴을 때는 줄이 남아도 실패하지 않는다. 새 이름은 더하지 않는다.
+
 기준 대조는 위반 줄의 전체 이름에서 패키지를 지우고 단순 클래스 이름으로 한다(`archunit.properties` 의 `freeze.lineMatcher`, 구현은 `ClassNameViolationLineMatcher`). 클래스를 다른 패키지로 옮겨도 기준이 흔들리지 않는다.
 패키지 이름만 있는 줄은 그대로 견준다. 이 대조는 운영 클래스의 단순 이름이 유일하다는 것에 기대고, `SIMPLE_CLASS_NAMES_ARE_UNIQUE` 가 그것을 지킨다.
 
@@ -457,7 +470,7 @@ Gradle 도구 창에서 `spotlessApply`를 실행하거나 터미널에서 같�
 
 | 언제 | 어떻게 |
 | --- | --- |
-| 기준에 든 위반을 고쳤다 | 평소 테스트가 `StoreUpdateFailedException: Updating frozen violations is disabled` 로 실패한다. `./gradlew archTest --rerun -Parchunit.freeze.store.default.allowStoreUpdate=true` 로 기준에서 빼고 그 변경을 같은 커밋에 넣는다. `node scripts/checks/quality.ts fix` 도 같은 명령으로 기준을 줄인다 |
+| 기준에 든 위반을 고쳤다 | 평소 테스트가 `StoreUpdateFailedException: Updating frozen violations is disabled` 로 실패한다. `./gradlew archTest --rerun -Parchunit.freeze.store.default.allowStoreUpdate=true` 로 기준에서 빼고 그 변경을 같은 커밋에 넣는다. `node scripts/checks/repo/quality.ts fix` 도 같은 명령으로 기준을 줄인다 |
 | 기준에 든 클래스의 이름만 바꿨다 | 같은 예외로 실패한다. 아래 「새 위반을 받아들이거나 다시 얼린다」 를 따른다 |
 | 규칙을 새로 더했다 | `./gradlew archTest --rerun -Parchunit.freeze.store.default.allowStoreUpdate=true` 로 그 규칙의 기준 파일을 만든다. `allowStoreCreation` 은 `stored.rules` 가 없을 때만 쓴다 |
 | 새 위반을 받아들이거나 다시 얼린다 | `./gradlew archTest --rerun --tests '*ArchitectureRulesTest.<메서드>' -Parchunit.freeze.refreeze=true -Parchunit.freeze.store.default.allowStoreUpdate=true`. 까닭을 커밋 메시지와 PR 본문에 적는다 |

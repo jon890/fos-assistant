@@ -37,6 +37,7 @@ import com.bifos.assistant.connector.connection.application.dto.ResyncOutcome;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.hermes.application.port.ConnectorInstallConflict;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
@@ -144,7 +145,7 @@ class ConnectorConnectionServiceLockTest extends ConnectorBindingServiceLockTest
     void configureConcurrentRequests() {
         requests = new ConnectorConnectionService(connections, bindings, users, service, new ConnectorManifests(connector),
             transactionManager, new ConnectorCallLimiter(new ConnectorProperties(2, 1000), clock), approvals, new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
-            Mockito.mock(ConnectionOAuth.class), secretStore, clock, Mockito.mock(ConnectorAttachRetries.class));
+            Mockito.mock(ConnectionOAuth.class), secretStore, clock, Mockito.mock(ConnectorAttachRetries.class), new RelayToolStore(connections));
     }
 
 

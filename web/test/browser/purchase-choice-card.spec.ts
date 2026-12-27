@@ -844,6 +844,10 @@ test("승인한 금액보다 오르면 전후 금액을 보이고 확인을 받�
   ]);
   const card = page.getByTestId("purchase-choice-card");
   await expect(card).toContainText("바뀐 금액을 확인해 주세요");
+  await expect(card).toContainText(
+    "금액이 올랐어요. 이 금액으로 결제할지 골라 주세요.",
+  );
+  await expect(card).not.toContainText("인증 없이");
   await expect(card.getByTestId("purchase-choice-summary")).toContainText(
     "주문 합계 18,900원 → 19,400원, 카드 청구 18,900원 → 19,400원",
   );
@@ -879,7 +883,7 @@ test("맡긴 뒤 금액이 바뀐 카드는 전후 금액을 보인다", async (
     orderTotalKrw: 18400,
     chargeKrw: 18400,
   };
-  // 인증 화면에서 사람이 확정하는 결제는 서버가 변경만 기록하고 제출해 카드를 닫는다(`CLOSED`, `actionId`).
+  // 금액이 내린 결제는 서버가 변경만 기록하고 제출해 카드를 닫는다(`CLOSED`, `actionId`).
   const closedChange = {
     previousTotalKrw: 18900,
     previousChargeKrw: 18900,

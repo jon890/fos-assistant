@@ -101,7 +101,6 @@ class DeployIntakeWorkTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM connector_action WHERE user_id = ?", owner.id());
-        EvalRunRows.clear(runs);
         jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", owner.id());
         jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", owner.id());

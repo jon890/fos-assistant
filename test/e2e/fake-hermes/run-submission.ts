@@ -15,6 +15,7 @@ import {
 } from "./runtime-fixtures.ts";
 import {
   splitArtifactPreamble,
+  ROOM_SUMMARY_MARK,
   STARTER_MARK,
   PROACTIVE_CHECK_CALL,
   defaultProactiveOutput,
@@ -92,10 +93,12 @@ export function createRunSubmission(
       conversationId,
       rest: input,
     } = splitArtifactPreamble(submittedText(submitted.input));
-    // 추천을 만드는 실행은 Control Plane 이 새 대화 화면을 열 때마다 끼어든다. 대화 실행을 관찰하려는 검사가
-    // 그 실행에 흔들리지 않도록 「마지막 제출」 기록을 덮어쓰지 않고 `holdNextRun` 도 가져가지 않는다.
-    const starterRun = input.startsWith(STARTER_MARK);
-    if (!starterRun) {
+    // 추천을 만드는 실행은 Control Plane 이 새 대화 화면을 열 때마다, 어제 대화를 요약하는 실행은 검사 도중 자정을
+    // 넘기면 끼어든다. 대화 실행을 관찰하려는 검사가 그 실행에 흔들리지 않도록 「마지막 제출」 기록을 덮어쓰지 않고
+    // `holdNextRun` 도 가져가지 않는다.
+    const sideRun =
+      input.startsWith(STARTER_MARK) || input.startsWith(ROOM_SUMMARY_MARK);
+    if (!sideRun) {
       state.lastSubmittedInstructions = submitted.instructions;
       // 되돌려 받는 쪽은 원문을 본다. 결과물 폴더 단락이 붙었는지 검사가 이것으로 안다.
       state.lastSubmittedInput = submittedText(submitted.input);
@@ -108,7 +111,7 @@ export function createRunSubmission(
       artifactFolder,
       conversationId,
     });
-    if (!starterRun) {
+    if (!sideRun) {
       state.lastSubmittedRuntime = {
         provider: submitted.provider,
         model: submitted.model,
@@ -135,7 +138,7 @@ export function createRunSubmission(
       return send(response, 200, { run_id: runId, status: "queued" });
     }
     // 살펴보기 실행은 넣어 둔 각본 하나를 가져간다. 각본이 없으면 기본 답을 준다.
-    const proactiveRun = !starterRun && input.includes(PROACTIVE_CHECK_CALL);
+    const proactiveRun = !sideRun && input.includes(PROACTIVE_CHECK_CALL);
     const script = proactiveRun ? state.proactiveScript : undefined;
     if (proactiveRun) {
       state.proactiveScript = undefined;
@@ -154,17 +157,17 @@ export function createRunSubmission(
         : undefined,
       toolOutput: tools.output,
     });
-    if (!starterRun) state.lastSubmittedOutput = output;
+    if (!sideRun) state.lastSubmittedOutput = output;
     const heldByNext =
       state.holdNextRun &&
-      !starterRun &&
+      !sideRun &&
       (state.holdNextRunInput === undefined ||
         input.startsWith(state.holdNextRunInput));
     if (heldByNext) state.holdNextRun = false;
     const held = heldByNext || script?.hold === true;
     const heldByBatch =
       !held &&
-      !starterRun &&
+      !sideRun &&
       state.batchRunPrefix !== undefined &&
       input.startsWith(state.batchRunPrefix);
     const running = held || heldByBatch || state.outsideToolInputs.has(input);

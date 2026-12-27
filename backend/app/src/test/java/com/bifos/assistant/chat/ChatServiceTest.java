@@ -56,7 +56,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.dto.AssembledContext;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -81,7 +81,7 @@ import com.bifos.assistant.skill.library.application.dto.SkillSource;
 import com.bifos.assistant.skill.library.application.dto.SkillsChanged;
 import com.bifos.assistant.skill.usage.domain.entity.ExecutionSkillUse;
 import com.bifos.assistant.skill.usage.domain.type.SkillUseSource;
-import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FinishedWorkFixture;
 import com.bifos.assistant.worktree.application.WorkTreeSection;
@@ -516,7 +516,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         String text = "[네이버] 로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
 
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.CARD, 7L, event -> {
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.CARD, 7L, null, event -> {
         });
 
         assertThat(stub().received().getFirst().input()).endsWith(text);
@@ -582,7 +582,7 @@ class ChatServiceTest {
         stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
         String text = "살 물건을 찾아 비교해 줘";
 
-        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, event -> {
+        chat.stream(dad, null, text, "dad", List.of(), null, null, PlanEdit.NONE, TextSource.BUTTON, null, null, event -> {
         });
 
         assertThat(stub().received().getFirst().input()).endsWith(text);
@@ -1837,8 +1837,9 @@ class ChatServiceTest {
     @Test
     @DisplayName("켜진 스킬 목록은 에이전트마다 캐시하고 SkillsChanged 를 받으면 다시 읽는다")
     void cachesEnabledSkillListPerAgentAndRereadsOnSkillsChanged() {
-        // 캐시가 읽은 시각부터 재도록 시계를 멈춘다. 흐르는 시계에서는 아래 29초가 보관 시간을 넘길 수 있다
-        clock.set(Instant.now());
+        // 캐시가 읽은 시각부터 재도록 시계를 멈춘다. 흐르는 시계에서는 아래 29초가 보관 시간을 넘길 수 있다.
+        // 한국 시각 정오에 멈춘다. 자정 직전이면 아래 29초가 날을 넘겨 어제 대화를 요약하는 실행이 하나 더 간다
+        clock.set(Instant.parse("2026-11-18T03:00:00Z"));
         CurrentUser dad = member("dad@example.com", "dad");
         Long agentId = agents.findByCode("dad").orElseThrow().id();
         skillsOf("dad", true, "shopping");

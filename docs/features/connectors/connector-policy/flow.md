@@ -359,6 +359,7 @@ manifest 와 맞는 서버가 금융 준비 도구(`execution_guard.prepare_tool
 
 연결 확인과 관리자 반영 완료는 MCP probe 가 낸 도구 가운데 `schema: 2` manifest 의 `tools` 에 없는 것을 세어 연결에 적고 연결 상태와 관리자 목록에 낸다.
 선언하지 않은 도구가 있어도 바인딩은 `READY` 가 된다. 그 도구의 호출만 거절된다. `schema: 1` 과 `schema: 3` 은 세지 않는다. 두 schema 의 선언 없는 도구는 거절되지 않고 승인 줄이 된다. `default_tool_policy: ask` 인 `schema: 2` 도 세지 않는다.
+중계하는 원격 플러그인은 [중계가 선언하지 않은 도구를 먼저 빼므로](../google-drive/design.md#도구-목록-거르기) probe 에 나타나지 않아 세지 않는다.
 
 #### 거절한 이유 모아 보기
 

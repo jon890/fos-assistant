@@ -191,6 +191,85 @@ class TaskOutcomeJobTest {
 
 
     @Test
+    @DisplayName("화면 조작으로 넘긴 주문서는 따로 만든 줄에 있어도 그 구매 일의 결제 넘기기로 센다. 도구가 실패한 뒤 넘긴 일도 닿은 것이고, 그만두면 그만둠이다")
+    void countsSheetHandedOnScreen() {
+        Instant closed = t0.plusSeconds(600);
+        long paid = chosenWithoutApproval(true, closed, "DONE");
+        long stopped = chosenWithoutApproval(true, closed, "STOPPED");
+        long other = chosenWithoutApproval(false, closed, "DONE");
+        long user = data.user(false);
+        long conversation = data.next();
+        long worked = data.turn(user, conversation, t0, true, 1, 1);
+        long failed = data.purchase(user, conversation, worked, t0.plusSeconds(10), "FAILED");
+        data.rejectedBySystem(failed, "purchase_amount_changed");
+        data.screenHandoff(user, conversation, worked, t0.plusSeconds(120), true, closed, "DONE");
+
+        job.judgeSettled(now);
+
+        assertThat(read(paid).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(read(paid).path("endedAt").stringValue()).as("끝은 넘기기의 닫기다").isEqualTo(read(stopped).path("endedAt").stringValue());
+        assertThat(read(stopped).path("outcome").stringValue()).isEqualTo("ABANDONED");
+        assertThat(read(other).path("outcome").stringValue()).as("결제 묶음이 없는 넘기기").isEqualTo("FAILED");
+        assertThat(read(worked).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(read(worked).path("workaroundDone").asBoolean()).as("막힌 뒤 화면에서 주문서까지 갔다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("하위 작업 없이 바로 산 일이 승인 실패 뒤 이어진 답에서 주문서를 넘겨도 결제 넘기기로 세고, 다음 구매 일이 넘긴 주문서는 앞 일에 세지 않는다")
+    void countsSheetHandedAfterFailure() {
+        long user = data.user(false);
+        long conversation = data.next();
+        long bought = data.turn(user, conversation, t0, true, 1, 1);
+        data.rejectedBySystem(data.purchase(user, conversation, bought, t0.plusSeconds(10), "FAILED"), "purchase_amount_changed");
+        long resumed = data.turn(user, conversation, t0.plusSeconds(300), false, 1, 1);
+        data.screenHandoff(user, conversation, resumed, t0.plusSeconds(320), true, t0.plusSeconds(600), "DONE");
+        long shared = data.next();
+        long first = data.turn(user, shared, t0, true, 1, 1);
+        data.rejectedBySystem(data.purchase(user, shared, first, t0.plusSeconds(10), "FAILED"), "purchase_amount_changed");
+        long second = data.turn(user, shared, t0.plusSeconds(300), true, 1, 1);
+        data.rejectedBySystem(data.purchase(user, shared, second, t0.plusSeconds(310), "FAILED"), "purchase_amount_changed");
+        data.screenHandoff(user, shared, second, t0.plusSeconds(400), true, t0.plusSeconds(600), "DONE");
+
+        job.judgeSettled(now);
+
+        assertThat(read(bought).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+        assertThat(read(first).path("outcome").stringValue()).as("다음 일이 넘긴 주문서").isNotEqualTo("ONE_SHOT");
+        assertThat(read(second).path("outcome").stringValue()).isEqualTo("ONE_SHOT");
+    }
+
+
+    @Test
+    @DisplayName("한 답이 맡긴 다른 하위 작업이 넘긴 주문서와 상품을 고르기 전에 넘긴 주문서는 이 구매 일의 넘기기로 세지 않는다")
+    void ignoresSheetOfOtherWork() {
+        long user = data.user(false);
+        long conversation = data.next();
+        long root = data.turn(user, conversation, t0, true, 1, 1);
+        long shopping = data.subtaskExecution(user, conversation, root, t0.plusSeconds(10), 1, 1);
+        long bills = data.subtaskExecution(user, conversation, root, t0.plusSeconds(10), 1, 1);
+        data.card(user, conversation, shopping, t0.plusSeconds(60), URL, null, "CHOSEN");
+        data.screenHandoff(user, conversation, shopping, t0.plusSeconds(30), true, t0.plusSeconds(40), "DONE");
+        data.screenHandoff(user, conversation, bills, t0.plusSeconds(120), true, t0.plusSeconds(600), "DONE");
+
+        job.judgeSettled(now);
+
+        assertThat(read(root).path("outcome").stringValue()).isEqualTo("FAILED");
+    }
+
+
+    /** 하위 작업이 상품을 고른 뒤 승인 줄 없이 화면을 넘겼다. 맡긴 turn 의 루트를 준다. */
+    private long chosenWithoutApproval(boolean sheet, Instant closedAt, String outcome) {
+        long user = data.user(false);
+        long conversation = data.next();
+        long root = data.turn(user, conversation, t0, true, 1, 1);
+        long subtask = data.subtaskExecution(user, conversation, root, t0.plusSeconds(10), 1, 1);
+        data.card(user, conversation, subtask, t0.plusSeconds(20), URL, null, "CHOSEN");
+        data.screenHandoff(user, conversation, subtask, t0.plusSeconds(120), sheet, closedAt, outcome);
+        return root;
+    }
+
+
+    @Test
     @DisplayName("판매처를 골랐지만 승인 줄이 없는 일은 실패이고, 하위 작업이 띄운 카드는 그 일을 맡긴 turn 의 루트에, 같은 루트의 두 일은 마지막 일로 적는다")
     void judgesCardWithoutApprovalAndSharedRoot() {
         long user = data.user(false);

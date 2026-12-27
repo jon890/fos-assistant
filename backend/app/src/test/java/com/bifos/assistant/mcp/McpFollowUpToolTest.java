@@ -9,7 +9,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;

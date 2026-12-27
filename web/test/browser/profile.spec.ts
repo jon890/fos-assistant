@@ -300,3 +300,126 @@ test.describe("처음부터 내 프로필 주소로 들어온 새 사용자", ()
     await expect(page.getByTestId("profile-not-ready")).toHaveCount(0);
   });
 });
+
+test("본인 정보 카드는 이름과 휴대폰 뒤 네 자리, 인증 앱만 보이고 적은 칸만 고치며, 끄고 지울 수 있다 @both", async ({
+  page,
+  context,
+  isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  await page.goto("/settings/profile");
+  const card = section(page, "본인 정보");
+  await expect(card).toContainText("아직 저장한 본인 정보가 없어요");
+
+  await test.step("직접 넣으면 보이는 칸만 나오고 생년월일은 저장됐다는 것만 보인다", async () => {
+    await card.getByRole("button", { name: "직접 넣기" }).click();
+    await card.getByLabel("이름").fill("김합성");
+    await card.getByLabel("생년월일").fill("19990102");
+    await card.getByLabel("휴대폰 번호").fill("010-0000-5678");
+    await card.getByLabel("통신사").selectOption("SKT_MVNO");
+    await card.getByLabel("인증 앱").fill("가짜톡");
+    await clickAndWaitForResponse(
+      page,
+      card.getByRole("button", { name: "저장" }),
+      "PATCH",
+      /^\/api\/me\/identity$/,
+    );
+    await expect(card.getByRole("status")).toHaveText("저장했어요");
+    await expect(card).toContainText("김합성");
+    await expect(card).toContainText("뒤 네 자리 5678");
+    await expect(card).toContainText("가짜톡");
+    await expect(card).toContainText("생년월일, 통신사");
+    await expect(card).not.toContainText("19990102");
+  });
+
+  await test.step("틀린 번호는 까닭을 보이고 저장한 값을 바꾸지 않으며, 맞게 고치면 그 칸만 바뀐다", async () => {
+    await card.getByRole("button", { name: "고치기" }).click();
+    await card.getByLabel("휴대폰 번호").fill("123");
+    await card.getByRole("button", { name: "저장" }).click();
+    await expect(card.getByRole("alert")).toContainText("휴대폰 번호는 01로");
+    await expect(card).toContainText("뒤 네 자리 5678");
+    await card.getByLabel("휴대폰 번호").fill("01000001234");
+    await card.getByRole("button", { name: "저장" }).click();
+    await expect(card).toContainText("뒤 네 자리 1234");
+    await expect(card).toContainText("김합성");
+  });
+
+  await test.step("끈 스위치는 다시 열어도 꺼져 있고, 지우면 값이 사라진다", async () => {
+    await clickAndWaitForResponse(
+      page,
+      card.getByRole("switch", { name: "본인 정보 저장과 자동 요청" }),
+      "PUT",
+      /^\/api\/me\/identity\/enabled$/,
+    );
+    await page.reload();
+    await expect(
+      card.getByRole("switch", { name: "본인 정보 저장과 자동 요청" }),
+    ).not.toBeChecked();
+    await card.getByRole("button", { name: "지우기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "지우기" })
+      .click();
+    await expect(card).toContainText("아직 저장한 본인 정보가 없어요");
+  });
+});
+
+test("저장한 계좌 카드는 실제 서버에 더하고 고치고 지우며, 번호는 누른 때만 보이고 가로로 넘치지 않는다 @both", async ({
+  page,
+  context,
+  isolatedMember,
+}) => {
+  await setSession(context, isolatedMember);
+  await page.goto("/settings/profile");
+  const card = section(page, "저장한 계좌");
+  await expect(card).toContainText("아직 저장한 계좌가 없어요");
+
+  await test.step("더하면 뒤 네 자리만 보이고 다시 열어도 있다", async () => {
+    await card.getByRole("button", { name: "계좌 더하기" }).click();
+    await card.getByLabel("누구 계좌인가요").selectOption("FAMILY");
+    await card.getByLabel("은행").fill("가짜은행");
+    await card.getByLabel("별명").fill("지수 가짜");
+    await card.getByLabel("예금주(선택)").fill("김합성");
+    await card.getByLabel("계좌번호", { exact: true }).fill("110-000-004821");
+    await clickAndWaitForResponse(
+      page,
+      card.getByRole("button", { name: "저장" }),
+      "POST",
+      /^\/api\/me\/accounts$/,
+    );
+    await expect(card.getByRole("status")).toHaveText("저장했어요");
+    await page.reload();
+    await expect(card.getByRole("list", { name: "가족 계좌" })).toContainText(
+      "가짜은행 · 뒤 네 자리 4821 · 예금주 김합성",
+    );
+    await expect(card).not.toContainText("110000004821");
+  });
+
+  await test.step("누르면 저장한 번호가 보이고 화면이 넘치지 않는다", async () => {
+    await card.getByRole("button", { name: "지수 가짜 번호 보기" }).click();
+    await expect(card.getByText("110000004821", { exact: true })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+
+  await test.step("이름표에 번호를 적으면 까닭을 보이고, 고치면 바뀌며, 지우면 없어진다", async () => {
+    await card.getByRole("button", { name: "지수 가짜 고치기" }).click();
+    await card.getByLabel("별명").fill("110000004821");
+    await card.getByRole("button", { name: "저장" }).click();
+    await expect(card.getByRole("alert")).toContainText(
+      "번호는 번호 칸에만 적어 주세요",
+    );
+    await card.getByLabel("별명").fill("생활비");
+    await card.getByRole("button", { name: "저장" }).click();
+    await expect(card.getByRole("status")).toHaveText("저장했어요");
+    await card.getByRole("button", { name: "생활비 지우기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "지우기" })
+      .click();
+    await expect(card).toContainText("아직 저장한 계좌가 없어요");
+  });
+});

@@ -90,7 +90,7 @@ class EvalTaskKnowledgeActionsTest {
         assertThat(actions.run(user, 1L, archive, trail)).isNull();
         assertThat(actions.taskKnowledge(user, trail)).isEqualTo(EvalActionChecks.ARCHIVED);
 
-        assertThat(cleaner.clean(user, made, true)).isTrue();
+        assertThat(cleaner.clean(user, made)).isTrue();
         assertThat(trail.prepared()).allSatisfy(id -> assertThat(memories.findById(id)).isEmpty());
         EvalActionTrail again = new EvalActionTrail();
         again.recordsTo(thing -> {
@@ -115,7 +115,7 @@ class EvalTaskKnowledgeActionsTest {
             "개인 요령 " + SITE + "--first 을 준비하지 못했어요 KEY_EXISTS");
 
         assertThat(made).isEmpty();
-        assertThat(cleaner.clean(user, made, true)).isTrue();
+        assertThat(cleaner.clean(user, made)).isTrue();
         assertThat(memories.findById(existing)).isPresent();
     }
 

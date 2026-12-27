@@ -3,6 +3,7 @@ package com.bifos.assistant.taskcatalog.application;
 import com.bifos.assistant.chat.conversation.application.ConversationFacts;
 import com.bifos.assistant.chat.conversation.application.dto.ConversationFact;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
+import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
@@ -98,7 +99,7 @@ class DelegatedWorkNames {
     private Optional<String> firstLine(Long userId, Long messageId) {
         return messages.findById(messageId)
             .filter(message -> userId.equals(message.senderUserId()) && !ChatMessage.UNREADABLE_CONTENT.equals(message.content()))
-            .flatMap(message -> message.content().lines().filter(line -> !line.isBlank()).findFirst())
+            .flatMap(message -> SuggestionStartText.withoutHead(message.content()).lines().filter(line -> !line.isBlank()).findFirst())
             .map(RepeatAskFacts::brief);
     }
 }

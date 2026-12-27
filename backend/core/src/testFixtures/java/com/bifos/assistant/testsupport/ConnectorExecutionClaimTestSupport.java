@@ -1,8 +1,8 @@
 package com.bifos.assistant.testsupport;
 
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.sun.net.httpserver.HttpExchange;

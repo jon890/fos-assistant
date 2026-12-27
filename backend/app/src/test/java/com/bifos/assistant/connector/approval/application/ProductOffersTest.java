@@ -1,12 +1,12 @@
 package com.bifos.assistant.connector.approval.application;
 
-import static org.mockito.Mockito.times;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
+import static org.mockito.Mockito.times;
 import com.bifos.assistant.connector.offer.domain.type.PurchaseTaskStatus;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserQueuedApprovals;
 import com.bifos.assistant.shared.contract.common.PurchaseApprovalStatus;
-import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,6 +69,9 @@ import tools.jackson.databind.node.ObjectNode;
 class ProductOffersTest extends ProductOfferTestBase {
     @Autowired
     BrowserQueuedApprovals queued;
+
+    @Autowired
+    BrowserOwnership browserOwners;
 
 
     @Test
@@ -981,7 +984,13 @@ class ProductOffersTest extends ProductOfferTestBase {
             browser.markRunning("eval-spend-container", now);
             browsers.saveAndFlush(browser);
         });
-        tx().executeWithoutResult(status -> assertThat(browsers.holdByHuman(user.id(), UserBrowserStatus.RUNNING, now)).isEqualTo(1));
+        long origin = owners.resolve(profile, session, session).treeRootId();
+        tx().executeWithoutResult(status -> jdbc.update("insert into connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool,"
+            + " risk, decision, passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
+            + " select random_uuid(), user_id, agent_id, 'test-shop', 'open', 'open', 'READ', 'ALLOWED', true, 'SUCCEEDED', id, conversation_id, ?, ?, ?,"
+            + " 'HUMAN_STEP', ? from agent_execution where id = ?",
+            UUID.randomUUID().toString(), "0".repeat(64), Timestamp.from(now), Timestamp.from(now), origin));
+        browserOwners.refreshed(user.id());
         markEvaluation();
 
         assertThatThrownBy(() -> offers.decidePurchase(user, ready.offerId(), approve(ready.purchaseApproval())))

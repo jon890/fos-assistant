@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.chat.turn.application.ConversationEventHub;
-import com.bifos.assistant.chat.recovery.application.RecoveredRunRecorder;
+import com.bifos.assistant.chat.recovery.application.service.RecoveredRunRecorder;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
@@ -34,8 +34,8 @@ import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;
 import com.bifos.assistant.hermes.application.port.HermesGatewayClient;
 import com.bifos.assistant.hermes.infra.HttpContentDraftSnapshotClient;
 import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
@@ -50,7 +50,7 @@ import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
 import com.bifos.assistant.skill.library.application.SkillService;
-import com.bifos.assistant.skill.usage.infra.ExecutionSkillUseRepository;
+import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.skill.library.infra.SkillStore;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import com.bifos.assistant.usage.pricing.domain.PriceCatalog;
@@ -66,6 +66,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -84,6 +85,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * <li>검사가 동작을 바꾸거나 호출을 확인하는 운영 빈 몇 개는 Mockito spy 다. 정하지 않으면 실제 동작 그대로다
  * <li>요청 밖 작업은 {@link TrackingBackgroundTasks} 가 띄운다. {@link IntegrationTestIsolation} 이 검사가 끝날 때 그 작업이
  * 모두 끝나기를 기다리고 대역과 시계를 되돌린다
+ * <li>검사가 남긴 줄은 {@link DatabaseCleanupListener} 가 검사마다 지운다. 기동 때 있던 줄은 남는다
  * </ul>
  *
  * <p>설정을 바꾸는 검사는 {@link OverrideProperties} 를 더한다. {@link IntegrationTestIsolation} 이 검사마다 적용하고 되돌리므로
@@ -161,6 +163,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
         UserExecutionLimiter.class,
         VapidKeys.class
     })
+@TestExecutionListeners(listeners = DatabaseCleanupListener.class, mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 @ExtendWith(IntegrationTestIsolation.class)
 public @interface BackendIntegrationTest {
 }

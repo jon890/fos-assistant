@@ -27,7 +27,10 @@ import lombok.experimental.Accessors;
  * 암호문과 key 번호가 비고 스위치와 기록은 남는다. 로그인 방식({@code login_method})만 있고 값은 없는 줄도 있다(설계 「PR7 로그인 방식 저장」).
  *
  * <p>간편인증 줄({@link SavedLoginKind#SIMPLE_AUTH})은 아이디와 비밀번호 칸이 비고 본인 정보 JSON 의 암호문({@code identity_sealed}) 하나만
- * 둔다(docs/features/connectors/chat-service-connection/design.md 의 「PR8 본인 정보 저장」).
+ * 둔다. 사이트의 것이 아니라 사람의 것이라 사용자마다 한 줄이고 {@link #EVERY_SITE} 를 사이트로 적는다.
+ *
+ * <p>저장한 계좌 줄({@link SavedLoginKind#BANK_ACCOUNT})도 사용자마다 하나이고, 계좌 목록 JSON 의 암호문을 {@code identity_sealed} 에 둔다. 이 줄의
+ * {@code history} 는 {@link SavedLoginHistory} 가 아니라 {@code browser.bankaccount} 가 읽고 쓰는 모양이다.
  *
  * <p>모든 갱신은 같은 트랜잭션에서 새로 읽은 엔티티로 하고 {@link Version} 으로 조건을 건다(rule-68).
  */
@@ -39,6 +42,9 @@ import lombok.experimental.Accessors;
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BrowserSavedLogin {
+
+    /** 간편인증 줄의 사이트와 로그인 호스트다. 도메인이 될 수 없는 값이라 유일 키가 사용자마다 한 줄을 지킨다. */
+    public static final String EVERY_SITE = "*";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -112,29 +118,51 @@ public class BrowserSavedLogin {
 
 
     /** 값 없이 새 간편인증 줄을 만든다. 넣은 뒤 같은 트랜잭션에서 {@link #storeIdentity} 로 암호문을 채운다. */
-    public static BrowserSavedLogin emptyIdentity(Long userId, String site, String loginHost, Instant now) {
-        BrowserSavedLogin row = empty(userId, site, loginHost, now);
+    public static BrowserSavedLogin emptyIdentity(Long userId, Instant now) {
+        BrowserSavedLogin row = empty(userId, EVERY_SITE, EVERY_SITE, now);
         row.kind = SavedLoginKind.SIMPLE_AUTH;
         return row;
     }
 
 
-    /** 값이 있는 줄인가. 지운 줄은 거짓이다. 간편인증 줄은 본인 정보의 암호문을 본다. */
+    /** 값 없이 새 계좌 줄을 만든다. 넣은 뒤 같은 트랜잭션에서 {@link #storeAccounts} 로 암호문을 채운다. */
+    public static BrowserSavedLogin emptyAccounts(Long userId, String notesJson, Instant now) {
+        BrowserSavedLogin row = empty(userId, EVERY_SITE, EVERY_SITE, now);
+        row.kind = SavedLoginKind.BANK_ACCOUNT;
+        row.history = notesJson;
+        return row;
+    }
+
+
+    /** 값이 있는 줄인가. 지운 줄은 거짓이다. 간편인증 줄과 계좌 줄은 {@code identity_sealed} 의 암호문을 본다. */
     public boolean hasValues() {
-        if (kind == SavedLoginKind.SIMPLE_AUTH) {
+        if (kind != SavedLoginKind.LOGIN) {
             return identitySealed != null && contentKeyId != null;
         }
         return usernameSealed != null && passwordSealed != null && contentKeyId != null;
     }
 
 
-    /** 본인 정보의 암호문을 쓰고 쓸 수 있는 상태로 둔다. 로그인 호스트도 이번 간편인증의 것으로 바꾼다. */
-    public void storeIdentity(String loginHost, String identitySealed, Long keyId, Instant now) {
-        this.loginHost = loginHost;
+    /** 본인 정보의 암호문을 쓰고 쓸 수 있는 상태로 둔다. */
+    public void storeIdentity(String identitySealed, Long keyId, Instant now) {
         this.identitySealed = identitySealed;
         this.contentKeyId = keyId;
         this.status = SavedLoginStatus.READY;
         this.savedAt = now;
+    }
+
+
+    /** 계좌 목록의 암호문과 그 요약을 함께 바꾼다. */
+    public void storeAccounts(String accountsSealed, Long keyId, String notesJson, Instant now) {
+        storeIdentity(accountsSealed, keyId, now);
+        this.history = notesJson;
+    }
+
+
+    /** 계좌 목록의 암호문과 요약을 함께 비운다. */
+    public void clearAccounts(String notesJson) {
+        clearValues();
+        this.history = notesJson;
     }
 
 

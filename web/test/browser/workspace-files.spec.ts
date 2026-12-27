@@ -194,15 +194,13 @@ function deleteDialog(page: Page) {
 test("작업 폴더를 열어 미리 보고 위로 돌아가며 읽지 못하면 까닭마다 다르게 안내한다 @both", async ({
   page,
 }, testInfo) => {
-  await test.step("설정의 「내 데이터」 묶음에서 파일 공간을 열고 에이전트 작업 폴더로 들어가면 함께 쓰는 에이전트가 보인다", async () => {
+  await test.step("메뉴의 「보관함」 으로 파일 공간을 열고 에이전트 작업 폴더로 들어가면 함께 쓰는 에이전트가 보인다", async () => {
     await fakeWorkspaceRoutes(page, { available: true });
     await page.goto("/settings");
-
-    const group = page
-      .getByRole("navigation", { name: "설정 메뉴" })
-      .getByRole("group", { name: "내 데이터" });
-    await expect(group.getByRole("link")).toHaveText([/^파일 공간/]);
-    await group.getByRole("link", { name: "파일 공간" }).click();
+    await page
+      .getByRole("navigation", { name: "주요 화면" })
+      .getByRole("link", { name: "보관함" })
+      .click();
 
     // 「내 파일」 은 처음 보일 탭을 주소의 `view` 로 정한다(스펙 workspace REQ22).
     await expect(page).toHaveURL(/\/files\?view=photos$/);

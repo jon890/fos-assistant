@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.domain.TurnRunRef;
 import com.bifos.assistant.chat.turn.application.dto.CardFact;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
@@ -81,6 +82,9 @@ public final class TurnHandle {
     @Getter(AccessLevel.NONE)
     final Set<String> runningTools = ConcurrentHashMap.newKeySet();
 
+    /** 이 turn 이 받은 질문 카드의 답이다. 카드의 답이 아니면 비어 있다. 대화 줄을 잠근 채 적어, 대기 줄에 넣는 쪽이 저장 전의 답도 본다. */
+    volatile CardAnswer cardAnswer;
+
     /** 대기 글 turn 이 대화 자리를 잡은 시각이다. 응답 시간의 앞 turn 대기가 여기서 끝난다. 다른 turn 은 비어 있다. */
     volatile Instant openedAt;
 
@@ -97,6 +101,11 @@ public final class TurnHandle {
 
     public Long userId() {
         return userId;
+    }
+
+
+    public CardAnswer cardAnswer() {
+        return cardAnswer;
     }
 
 

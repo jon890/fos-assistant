@@ -5,7 +5,7 @@ import com.bifos.assistant.mcp.registry.domain.ToolBody;
 import tools.jackson.databind.JsonNode;
 
 /** {@code memory_read} 의 인자다. 모르는 칸은 거절하지 않고 버린다. 사용자를 적어 보내도 읽는 사람은 origin 실행이 정한다. */
-@ToolBody("memory_read")
+@ToolBody
 public record MemoryReadArguments(JsonNode body) {
 
     /** @throws McpArgumentsRejected 번호가 없거나 정수가 아닐 때 */

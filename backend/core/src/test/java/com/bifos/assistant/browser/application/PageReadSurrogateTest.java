@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -123,7 +124,7 @@ class PageReadSurrogateTest {
         BrowserOwnedSites owned = mock(BrowserOwnedSites.class);
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
-            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, mock(BrowserTurnRequests.class), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
+            new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
             new BrowserWorkPages(), new BrowserReadNotices());
     }
 
@@ -139,5 +140,13 @@ class PageReadSurrogateTest {
         when(execution.treeRootId()).thenReturn(1L);
         when(execution.subtaskId()).thenReturn(null);
         return new McpCaller(user(), execution, new McpCallContext("fos-root", "fos-root", "call_1"));
+    }
+
+
+    /** 늘 이 일의 브라우저 차례인 줄이다. */
+    private static BrowserTurnRequests grantedTurns() {
+        BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+        when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
+        return turns;
     }
 }

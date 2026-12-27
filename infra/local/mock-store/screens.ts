@@ -554,32 +554,41 @@ export function historyScreen(
   return page(
     mall,
     isOrders ? "주문 내역" : "결제 내역",
-    html`<table>
-      <tr>
-        <th>${isOrders ? "주문일" : "결제일"}</th>
-        <th>상품</th>
-        <th>${isOrders ? "주문 합계" : "결제 금액"}</th>
-        <th>상태</th>
-      </tr>
-      ${orders.map(
-        (order) =>
-          html`<tr>
-            <td>${orderedAt(order)}</td>
-            <td>
-              ${names(catalog, order)}<br />
-              ${
-                isOrders
-                  ? html`<a href="/orders/${order.id}"
-                      >주문 상세 ${order.id}</a
-                    >`
-                  : html`주문번호 ${order.id} · ${times(order)}번 구매했어요`
-              }
-            </td>
-            <td>${won(isOrders ? order.totalKrw : order.chargeKrw)}</td>
-            <td>${isOrders ? "결제완료" : "결제"}</td>
-          </tr>`,
-      )}
-    </table>`,
+    html`<form data-search>
+        <input name="word" aria-label="내역 검색" />
+        <select name="days" aria-label="기간">
+          <option value="90">최근 3개월</option>
+          <option value="30">최근 1개월</option>
+          <option value="7">최근 1주일</option>
+        </select>
+        <button>조회</button>
+      </form>
+      <table>
+        <tr>
+          <th>${isOrders ? "주문일" : "결제일"}</th>
+          <th>상품</th>
+          <th>${isOrders ? "주문 합계" : "결제 금액"}</th>
+          <th>상태</th>
+        </tr>
+        ${orders.map(
+          (order) =>
+            html`<tr data-ordered="${order.orderedAt}">
+              <td>${orderedAt(order)}</td>
+              <td>
+                ${names(catalog, order)}<br />
+                ${
+                  isOrders
+                    ? html`<a href="/orders/${order.id}"
+                        >주문 상세 ${order.id}</a
+                      >`
+                    : html`주문번호 ${order.id} · ${times(order)}번 구매했어요`
+                }
+              </td>
+              <td>${won(isOrders ? order.totalKrw : order.chargeKrw)}</td>
+              <td>${isOrders ? "결제완료" : "결제"}</td>
+            </tr>`,
+        )}
+      </table>`,
   );
 }
 

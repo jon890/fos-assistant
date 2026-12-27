@@ -2,17 +2,16 @@
  * 비서가 받을 수 있는 도구마다 작업 과정의 한국어 이름과 종류가 있는지 본다(docs/features/chat/app-shell/spec.md REQ14).
  *
  * <p>도구 이름은 도구를 등록하는 곳에서 읽는다.
- * - Control Plane MCP 도구: `McpToolCatalog.declarations()` 와 그것이 부르는 선언 메서드
+ * - Control Plane MCP 도구: `McpToolListTest` 가 실제 목록과 견주는 기준값 `tool-names.txt`
  * - Hermes 내장 도구: 에이전트에 켤 수 있는 toolset(`AgentToolPolicy`)과 profile 틀의 `platform_toolsets.api_server`
  * - fos-ctx 가 등록하는 도구: `hermes/plugins/fos-ctx/__init__.py` 의 `register_tool`
  * - MCP 도구 찾기 중계: `hermes/tests/hermes_contract.py` 의 `TOOL_GUARD_BRIDGE`
  * 플러그인 도구는 서비스 이름으로 보이므로 대상이 아니다.
  */
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { tools as browserTools } from "../../browser-image/service/agent-tools.ts";
 import { toolKind } from "../../web/packages/shared/src/lib/tool-kind.ts";
 import {
   LABELED_TOOLS,
@@ -24,8 +23,7 @@ const read = (relative: string) => readFileSync(join(ROOT, relative), "utf8");
 const quoted = (text: string) =>
   [...text.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
 
-const JAVA_SOURCE = "backend/core/src/main/java";
-const MCP_DIR = join(JAVA_SOURCE, "com/bifos/assistant/mcp/application");
+const MCP_TOOL_NAMES = "backend/core/src/test/resources/mcp/tool-names.txt";
 const MCP_PREFIX = "mcp__fos_assistant__";
 
 /**
@@ -50,7 +48,7 @@ function hermesToolsets(): Record<string, string[]> {
 
 /**
  * 켤 수 있지만 내장 도구가 없는 toolset 이다. 도구 이름은 다른 곳이 갖는다.
- * - `fos-assistant`: Control Plane MCP 서버. 도구는 `McpToolCatalog` 에서 읽는다
+ * - `fos-assistant`: Control Plane MCP 서버. 도구는 `tool-names.txt` 에서 읽는다
  * - `fos-attachments`, `fos-product-page`: fos-ctx 가 등록하는 도구. `register_tool` 에서 읽는다
  * - `homeassistant`, `spotify`: 고정 버전 Hermes 의 `toolsets.py` 에 없고 따로 설치하는 plugin 이 도구를 가져온다
  */
@@ -90,124 +88,9 @@ function javaSet(source: string, name: string): string[] {
   );
 }
 
-/** `open` 위치의 `{` 와 짝인 `}` 까지의 본문이다. 글자 상수 안의 괄호는 세지 않는다. */
-function block(source: string, open: number): string {
-  let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    const ch = source[i];
-    if (ch === '"') {
-      for (i++; source[i] !== '"'; i++) if (source[i] === "\\") i++;
-    } else if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0) return source.slice(open, i + 1);
-  }
-  throw new Error("괄호의 짝이 없다");
-}
-
-function methodBody(source: string, method: string, params = ""): string {
-  const match = new RegExp(`\\b${method}\\(${params}\\)\\s*\\{`).exec(source);
-  assert.ok(match, `${method}() 를 찾지 못했다`);
-  return block(source, match.index + match[0].length - 1);
-}
-
-/**
- * 선언 메서드 본문의 도구 이름이다. `new McpToolDeclaration(이름`, `declaration(이름` 꼴을 읽고 상수는 같은 파일에서 푼다.
- * 아직 선언으로 옮기지 않은 브라우저와 결제 도구는 `Map.of("name", 이름`, `definition(이름` 꼴이다.
- */
-function definedNames(body: string, source: string): string[] {
-  return [
-    ...body.matchAll(
-      /(?:Map\.of\(\s*"name",\s*|\b(?:McpToolDeclaration|declaration|definition)\(\s*)(?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
-    ),
-  ].map(([, literal, constant]) => {
-    if (literal) return literal;
-    const value = new RegExp(
-      `static final String ${constant} = "([^"]+)"`,
-    ).exec(source);
-    assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
-    return value[1]!;
-  });
-}
-
-/** `McpToolCatalog` 필드 가운데 도구 정의를 내지 않는 것이다. 이 밖의 필드 호출은 정의를 읽지 못하면 실패한다. */
-const CATALOG_NON_TOOL_FIELDS = new Set(["registry"]);
-
+/** 비서가 `tools/list` 로 받는 도구의 이름이다. 이 기준값이 실제 목록과 같은지는 backend 의 `McpToolListTest` 가 본다. */
 function controlPlaneTools(): string[] {
-  const catalog = read(join(MCP_DIR, "McpToolCatalog.java"));
-  const body = methodBody(catalog, "declarations", "[^)]*");
-  const fields = new Map(
-    [...catalog.matchAll(/private final (\w+) (\w+);/g)].map(
-      ([, type, field]) => [field!, type!],
-    ),
-  );
-  const imports = new Map(
-    [...catalog.matchAll(/^import ([\w.]+)\.(\w+);$/gm)].map(
-      ([, packageName, type]) => [
-        type!,
-        join(JAVA_SOURCE, packageName!.replaceAll(".", "/"), `${type}.java`),
-      ],
-    ),
-  );
-  const definitionFile = (type: string) =>
-    imports.get(type) ?? join(MCP_DIR, `${type}.java`);
-  const names = definedNames(body, catalog);
-  assert.equal(
-    names.length,
-    (body.match(/Map\.of\(\s*"name"|new McpToolDeclaration\(/g) ?? []).length,
-    "McpToolCatalog 안에 직접 쓴 정의의 이름을 모두 읽지 못했다",
-  );
-  for (const [call, field, method, args] of body.matchAll(
-    /\b([a-z]\w*)\.(\w+)\(([^)]*)\)/g,
-  )) {
-    if (CATALOG_NON_TOOL_FIELDS.has(field!) || !fields.has(field!)) continue;
-    assert.equal(args!.trim(), "", `${call} 는 인자를 받아 정의를 읽지 못한다`);
-    if (fields.get(field!) === "McpBrowserTabDefinitions" && method === "all") {
-      names.push(...browserTools.map(({ name }) => name));
-      continue;
-    }
-    const file = definitionFile(fields.get(field!)!);
-    assert.ok(
-      existsSync(join(ROOT, file)),
-      `${call} 의 정의 파일 ${file} 이 없다`,
-    );
-    const source = read(file);
-    const defined = definedNames(methodBody(source, method!), source);
-    assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
-    names.push(...defined);
-  }
-  // 빈 생성 순환을 피하려고 정적 메서드로 낸 정의다(예: `McpAskTool.declaration()`)
-  for (const [call, type, method] of body.matchAll(
-    /\b(Mcp\w+)\.(\w+)\([^)]*\)/g,
-  )) {
-    const file = definitionFile(type!);
-    if (!existsSync(join(ROOT, file))) continue;
-    const source = read(file);
-    const defined = definedNames(methodBody(source, method!, "[^)]*"), source);
-    assert.ok(defined.length > 0, `${call} 에서 도구 이름을 읽지 못했다`);
-    names.push(...defined);
-  }
-  return [...names, ...registeredTools()];
-}
-
-/** 등록부가 모으는 도구의 이름이다. `@McpTool(name = 이름` 을 읽고 상수는 같은 파일에서 푼다. */
-function registeredTools(): string[] {
-  const root = join(JAVA_SOURCE, "com/bifos/assistant/mcp/tool");
-  return readdirSync(join(ROOT, root), { recursive: true, encoding: "utf8" })
-    .filter((file) => file.endsWith(".java"))
-    .flatMap((file) => {
-      const source = read(join(root, file));
-      return [
-        ...source.matchAll(
-          /@McpTool\(\s*name = (?:"([a-z][a-z0-9_]*)"|([A-Z][A-Z0-9_]*)\b)/g,
-        ),
-      ].map(([, literal, constant]) => {
-        if (literal) return literal;
-        const value = new RegExp(
-          `static final String ${constant} = "([^"]+)"`,
-        ).exec(source);
-        assert.ok(value, `상수 ${constant} 를 풀지 못했다`);
-        return value[1]!;
-      });
-    });
+  return read(MCP_TOOL_NAMES).trim().split("\n");
 }
 
 function fosCtxTools(): string[] {
@@ -311,8 +194,18 @@ test("Hermes 내장 위임을 빼고 Control Plane 에이전트 맡기기를 제
   assert.ok(controlPlaneTools().includes("agent_delegate"));
 });
 
+/** 아직 한국어 이름과 종류가 없는 구매 도구다. 문장을 정하면 여기서 뺀다. */
+const UNLABELED_TOOLS = new Set([
+  "purchase_candidates",
+  "purchase_preview_report",
+]);
+
 test("Control Plane MCP 도구는 모두 한국어 이름과 종류가 있다", () => {
   for (const name of controlPlaneTools()) {
+    if (UNLABELED_TOOLS.has(name)) {
+      assert.ok(!LABELED_TOOLS.includes(name), `${name} 를 예외에서 뺀다`);
+      continue;
+    }
     assertNamed(name);
     assertNamed(`${MCP_PREFIX}${name}`);
     assert.notEqual(

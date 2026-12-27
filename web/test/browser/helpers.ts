@@ -155,6 +155,11 @@ export function progressLine(page: Page): Locator {
   return page.getByTestId("task-progress").filter({ visible: true });
 }
 
+/** 오른쪽 위에 떠 있는 이름 단추다. 설정을 연다(docs/features/platform/ui-redesign/spec.md 의 REQ8). */
+export function settingsButton(page: Page): Locator {
+  return page.getByRole("link", { name: /설정 열기$/ });
+}
+
 /**
  * 설정의 「계정」 묶음을 연다. 관리자 화면과 로그아웃이 이 묶음에 있다(docs/features/chat/single-chat-ui/spec.md 의 REQ4).
  * 휴대폰은 묶음 목록이 `/settings` 에서만 보인다.

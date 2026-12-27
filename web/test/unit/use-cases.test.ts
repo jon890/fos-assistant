@@ -8,6 +8,7 @@ import {
   inCategory,
   safeUseCases,
   shownCategories,
+  readSuggestionStart,
   startText,
   type UseCaseCard,
 } from "../../src/lib/use-cases.ts";
@@ -153,4 +154,48 @@ test("시작 글은 목표 글 아래 「이렇게 해 줘」 와 번호 단계�
     "네이버 쇼핑에서 살 물건을 찾아 비교해 줘\n\n이렇게 해 줘\n1) 물건과 예산 정하기\n2) 찾고 비교하기\n3) 고를 만한 세 개 알려 드리기",
   );
   assert.equal(startText("오늘 할 일 정리해 줘", []), "오늘 할 일 정리해 줘");
+});
+
+test("근거가 있는 제안의 시작 글은 머리와 근거 한 줄을 앞에 붙이고, 같은 글에서 근거와 목표 글, 단계를 다시 나눈다", () => {
+  const steps = ["까닭 정하기", "조건 확인하기"];
+  const sent = startText(
+    "교환 방법을 확인해 줘",
+    steps,
+    " 기한이\n금요일이에요 ",
+  );
+  assert.equal(
+    sent,
+    "비서의 제안\n기한이 금요일이에요\n\n교환 방법을 확인해 줘\n\n이렇게 해 줘\n1) 까닭 정하기\n2) 조건 확인하기",
+  );
+  assert.deepEqual(readSuggestionStart(sent), {
+    evidence: "기한이 금요일이에요",
+    goal: "교환 방법을 확인해 줘",
+    steps,
+  });
+  assert.deepEqual(readSuggestionStart(startText("목표", [], "근거")), {
+    evidence: "근거",
+    goal: "목표",
+    steps: [],
+  });
+});
+
+test("근거가 비면 머리를 붙이지 않고, 제안의 꼴이 아닌 글은 나누지 않는다", () => {
+  assert.equal(startText("목표", [], " "), "목표");
+  for (const text of [
+    startText("목표", ["하나", "둘"]),
+    "비서의 제안",
+    "비서의 제안\n근거\n목표",
+    "비서의 제안\n \n\n목표",
+    "비서의 제안\n근거\n\n ",
+  ])
+    assert.equal(readSuggestionStart(text), null, text);
+});
+
+test("번호 단계로 읽히지 않는 글은 버리지 않고 목표 글에 남긴다", () => {
+  const body = "목표\n\n이렇게 해 줘\n1) 하나\n그리고 이것도";
+  assert.deepEqual(readSuggestionStart(`비서의 제안\n근거\n\n${body}`), {
+    evidence: "근거",
+    goal: body,
+    steps: [],
+  });
 });

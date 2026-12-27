@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.port.BrowserCheckoutPages;
 import com.bifos.assistant.browser.domain.BrowserEffects;
 import com.bifos.assistant.browser.application.BrowserScreenReplies.Sent;
-import com.bifos.assistant.browser.domain.WriteClickNames;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.browser.application.dto.PageActBlock;
@@ -61,7 +60,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 지문({@link PageRead#screen(List)})이 승인 때와 같은지, 요소가 사람만 할 요소({@code human_only})인지, 쓰기 단계의 작업 기록을 남겼는지를 보내기 전에
  * 본다. 걸리면 조작 요청을 보내지 않는다. 서비스는 받은 대상이 지금 화면에 그대로일 때만 단계를 한다.
  *
- * <p>하는 동안 그 창을 에이전트가 쥔 창으로 두어 사람에게 보기 전용으로 보인다. 사람이 「직접 할게요」 로 넘겨받으면 그 조작의 번호로 멈춤을 보내 남은 단계를
+ * <p>하는 동안 그 창을 에이전트가 쥔 창으로 두어 사람에게 보기 전용으로 보인다. 사람이 카드로 넘겨받으면 그 조작의 번호로 멈춤을 보내 남은 단계를
  * 하지 않게 한다. 결과에 화면 글과 넣은 글을 넣지 않는다.
  */
 @Slf4j
@@ -77,7 +76,7 @@ public class BrowserPageActs {
     private final BrowserWindowLink targets;
     private final BrowserScreenLink service;
     private final BrowserAgentTabs agentTabs;
-    private final BrowserHumanHold holds;
+    private final BrowserHumanStops stops;
     private final BrowserOwnership owners;
     private final BrowserUsage usage;
     private final UserBrowserService browsers;
@@ -244,7 +243,8 @@ public class BrowserPageActs {
             return result;
         }
         if (owners.human(browserKey.userId())) {
-            return new PageActResult(PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
+            // 넘기기만 하는 호출은 브라우저에 보낸 조작이 없어 됐을 수 있는 일도 없다
+            return new PageActResult(sending.isEmpty() ? PageActStatus.TAKEN_BEFORE : PageActStatus.TAKEN_OVER, result.done(), tabId).with(result.dialogs());
         }
         if (sending.size() < steps.size()) {
             // 사람만 할 요소나 허락 밖의 단계, 한 요청에 담기지 않는 단계 앞까지만 보냈다. 한 것까지 알리고 남은 단계를 멈춘다
@@ -314,13 +314,13 @@ public class BrowserPageActs {
                 || (confirm ? !seen.read().paymentConfirmation(step.target().ref()) : step.target().human())) {
                 return null;
             }
-            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, false, confirm ? "payment-confirm" : "payment-dismiss");
+            return new ActStep(BrowserScreenLink.CLICK, step.target(), null, null, null, false, false, confirm ? "payment-confirm" : "payment-dismiss");
         }
         if (authority == Authority.SHOPPING) {
             if (seen.read().paymentScreen() || seen.read().authenticationRequired() || !PageRead.delegatable(row)) {
                 return null;
             }
-            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, false, "delegated");
+            return new ActStep(step.action(), step.target(), step.text(), step.option(), null, false, false, "delegated");
         }
         if (checkout.test(seen.documentUrl()) || !(row.get("effect") instanceof String effect) || "locked".equals(effect)) {
             return null;
@@ -332,7 +332,7 @@ public class BrowserPageActs {
         }
         if (authority == Authority.CARD) {
             effect = "approved";
-        } else if (authority == Authority.TOOL && !step.free() && !step.wide()
+        } else if (authority == Authority.TOOL && !step.free()
             && !effect.startsWith("query:") && !effect.startsWith("search:") && !effect.startsWith("details:")) {
             // 일반 쓰기는 사이트의 입력과 변경 처리를 실행한다. 읽기 전용 클릭과 구매 준비에는 주지 않는다.
             effect = "write";
@@ -340,7 +340,7 @@ public class BrowserPageActs {
         if (authority == Authority.PREPARATION && BrowserScreenLink.GOTO.equals(step.action()) && effect.startsWith("link:")) {
             effect = "checkout:" + effect.substring("link:".length());
         }
-        var bound = new ActStep(step.action(), step.target(), step.text(), step.option(), step.href(), step.free(), false, step.wide(), effect);
+        var bound = new ActStep(step.action(), step.target(), step.text(), step.option(), step.href(), step.free(), false, effect);
         return BrowserEffects.allows(seen.documentUrl(), bound) ? bound : null;
     }
 
@@ -495,16 +495,16 @@ public class BrowserPageActs {
 
 
     /**
-     * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 「직접 할게요」 회수 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
+     * 그 창을 에이전트가 쥔 창으로 두고 조작 요청 한 번을 보낸다. 사람 차지 감시에 멈춤을 등록하고, 등록 직후에 잠금을 다시 본다. 사람이 가져갔으면 보내지
      * 않는다. 보낸 뒤 가져가면 감시가 이 조작의 번호로 멈춤을 보낸다. 멈춤은 따로 띄워 가져오기가 그 답을 기다리지 않는다.
      */
     private Sent exchange(BrowserKey browserKey, RunningBrowser browser, ScreenRead seen, BrowserScreenLink.Rules rules, List<ActStep> steps) {
         Long browserId = browser.browser().id();
-        BrowserScreenLink.Target target = new BrowserScreenLink.Target(browser.browser().containerId(), browser.cdp());
+        BrowserScreenLink.Target target = tabs.acting(browserKey, browser);
         String actId = UUID.randomUUID().toString();
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle held = agentTabs.hold(browserId, seen.tabId());
-            BrowserUsageHandle watched = holds.watch(browserId, () -> {
+            BrowserUsageHandle watched = stops.watch(browserId, () -> {
                 if (taken.compareAndSet(false, true)) {
                     background.start("browser-act-stop", () -> stop(target, actId));
                 }
@@ -547,12 +547,11 @@ public class BrowserPageActs {
 
 
     /**
-     * {@link #click(BrowserKey, PageActScreen, String, Predicate)} 와 같고, {@code wide} 가 참이면 넓힌 누르기({@link PageRead#wideClick}, {@link WriteClickNames})도 카드 없이 받는다.
-     * 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)가 쓴다. 탭과 선택지 모양, 정할 수 없는 단추와 제자리 링크를 누르되 이름이 쓰기 낱말을 담으면 받지 않는다. 넓힌
-     * 누르기는 링크도 옮기지 않고 요소를 누르며, 단계에 넓힌 표시를 보내 서비스가 누르기 직전에 넓힌 누르기 종류를 다시 보게 한다(briefing-personalization 설계
-     * 「브리핑 트리의 브라우저 경계(PR3)」). 넓힌 표시를 모르는 옛 서비스는 그 누르기를 받지 않는다.
+     * {@link #click(BrowserKey, PageActScreen, String, Predicate)} 와 같고, {@code any} 가 참이면 {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 보기만
+     * 하는 범위(아침 브리핑의 웹 서비스 읽기)가 쓴다. 보는 일인지는 비서가 판단하고 서버는 이름과 종류로 거절하지 않는다(assistant-login 설계 「사용자가 없을
+     * 때」). 결제 화면은 부르는 쪽이 먼저 거절한다.
      */
-    public PageClick click(BrowserKey browserKey, PageActScreen view, String ref, Predicate<String> owned, boolean wide) {
+    public PageClick click(BrowserKey browserKey, PageActScreen view, String ref, Predicate<String> owned, boolean any) {
         requireNotHeld(browserKey);
         Optional<RunningBrowser> running = tabs.running(browserKey);
         if (running.isEmpty()) {
@@ -598,21 +597,17 @@ public class BrowserPageActs {
                 return new PageClick(PageClick.Status.HUMAN_ONLY, site);
             }
             boolean free = Boolean.TRUE.equals(element.get().get("free_click"));
-            if (!free && !(wide && PageRead.wideClick(element.get(), WriteClickNames::write))) {
+            boolean pressable = any && PageRead.pressed(element.get());
+            if (!free && !pressable) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }
+            ActStep press = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, false, false);
             ActStep step;
             if (!free) {
-                // 넓힌 누르기의 링크가 다른 문서로 가면(읽기가 목적지를 남긴 링크) 목적지도 링크 옮기기와 같은 판정(공개 웹 주소, 맡는 사이트, 범위 밖)을 지난다
-                if (element.get().get(PageRead.HREF) instanceof String href) {
-                    if (BrowserTabControl.nonPublicAddress(href) || !BrowserEffects.readable(href)) {
-                        return new PageClick(PageClick.Status.NON_PUBLIC_ADDRESS, site);
-                    }
-                    if (owned.test(href)) {
-                        return new PageClick(PageClick.Status.OWNED_SITE, WebHosts.host(href));
-                    }
+                if (element.get().get(PageRead.DESTINATION) instanceof String href && owned.test(href)) {
+                    return new PageClick(PageClick.Status.OWNED_SITE, WebHosts.host(href));
                 }
-                step = new ActStep(BrowserScreenLink.CLICK, read.clickTarget(target.get()), null, null, null, true, false, true);
+                step = press;
             } else if ("link".equals(target.get().kind())) {
                 // 링크는 누르지 않는다. 목적지도 읽기와 같은 판정(공개 웹 주소)을 다시 지난다
                 if (!(element.get().get(PageRead.HREF) instanceof String href) || BrowserTabControl.nonPublicAddress(href)) {
@@ -630,6 +625,10 @@ public class BrowserPageActs {
                 return new PageClick(PageClick.Status.UNKNOWN_TAB, site);
             }
             step = checked(seen, step, Authority.TOOL, checkoutGuard());
+            if (step == null && free && pressable) {
+                // 보기만 하는 누르기로 좁혀 받지 못한 단추와 링크도 비서가 골랐으면 그대로 누른다
+                step = checked(seen, press, Authority.TOOL, checkoutGuard());
+            }
             if (step == null) {
                 return new PageClick(PageClick.Status.WRITE_REQUIRED, site);
             }

@@ -35,7 +35,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,13 +95,6 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
 
     private AgentExecution origin;
     private Long workId;
-
-
-    @AfterEach
-    void deleteCards() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM product_offer WHERE user_id = ?", dad.id());
-    }
 
 
     @Test
@@ -382,7 +374,7 @@ class DelegatedAskPickTest extends SubtaskTestSupport {
         Long root = submitted(line, offer);
         transactions.executeWithoutResult(status -> {
             if (expired) {
-                lastChoices.recover(dad.id(), offer, root, Instant.now(), Instant.now().plusSeconds(600));
+                lastChoices.recover(dad.id(), offer, root, Instant.now(), Instant.now().plusSeconds(600), null);
             } else {
                 lastChoices.prepareAgain(dad.id(), offer, root, Instant.now(), false);
             }

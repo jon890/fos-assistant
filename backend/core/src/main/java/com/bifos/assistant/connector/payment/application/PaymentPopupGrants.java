@@ -3,11 +3,16 @@ package com.bifos.assistant.connector.payment.application;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
+import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,7 +30,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PaymentPopupGrants implements PaymentPopupGrant {
     private final PaymentFlows flows;
     private final PaymentScreens screens;
+    private final LastChoiceOffers choices;
     private final PlatformTransactionManager transactionManager;
+    /** 돌려받은 뒤 비서가 다른 주소를 열어 떠난 화면이다. 넘기기 줄마다 떠난 주소를 둔다. 메모리에만 두어 서버가 다시 뜨면 잊고, 그동안은 정리 보호를 풀지 않는다. */
+    private final Map<Long, String> left = new ConcurrentHashMap<>();
 
 
     /** 정리 중인 묶음과 그 넘긴 탭의 넘기기 줄이다. */
@@ -33,14 +41,72 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
     }
 
 
+    /**
+     * 돌려받은 뒤 다른 일이 다시 쓰는 탭인가. 넘긴 화면을 돌려받은 뒤(화면 판단을 기다리는 동안도 포함한다) 사람이 승인한 구매가 맡았거나, 비서가 그 탭에 다른 주소를 열어 넘긴
+     * 화면을 떠났고 사용자의 다른 요청에서 온 조작이면 그렇다. 질문 번호만 다르면 같은 구매의 다음 말("팝업을 닫아 줘")일 수 있어 아니라고 본다. 돌려받기 전에 받은 승인은 사람이
+     * 넘긴 화면에서 이미 결제했을 수 있어 아니라고 본다. 제출한 결제의 인증을 넘겼던 화면도 아니라고 본다.
+     */
+    private boolean reused(PaymentRoot root, ConnectorAction row, AgentExecution caller, String tabId) {
+        return root.flow().kind() == PaymentKind.ORDER_SHEET && !flows.verification(row)
+            && (choices.approvedSince(caller, tabId, row.handoff().closedAt()) || left.containsKey(row.id()) && flows.otherRequest(row, caller));
+    }
+
+
     @Override
-    public Decision decide(Long userId, Long conversationId, String tabId, PageRead read, List<PageStep> steps) {
+    public boolean guarding(AgentExecution caller) {
+        return !returned(caller).isEmpty();
+    }
+
+
+    @Override
+    public void opened(AgentExecution caller, String tabId, String before, String requested, String arrived) {
+        if (arrived == null || arrived.isBlank()) {
+            return;
+        }
+        returned(caller).stream().filter(row -> tabId.equals(row.handoff().tab())).forEach(row -> {
+            String handed = left.getOrDefault(row.id(), before);
+            if (handed == null || handed.isBlank() || samePage(handed, requested) || samePage(handed, arrived)) {
+                left.remove(row.id());
+            } else {
+                left.put(row.id(), handed);
+            }
+        });
+    }
+
+
+    /** 이 대화에서 돌려받아 판단하거나 정리하는 주문서의 넘기기 줄이다. */
+    private List<ConnectorAction> returned(AgentExecution caller) {
+        return new TransactionTemplate(transactionManager).execute(status -> flows.roots(caller.userId(), caller.conversationId()).stream()
+            .filter(found -> found.flow().kind() == PaymentKind.ORDER_SHEET)
+            .filter(found -> found.flow().phase() == PaymentPhase.CHECKING || found.flow().phase() == PaymentPhase.WRAPPING)
+            .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).stream())
+            .filter(row -> row.handoff().closedAt() != null).toList());
+    }
+
+
+    /** 문서 안의 위치({@code #})와 끝의 {@code /} 만 다르면 같은 주소다. */
+    private static boolean samePage(String left, String right) {
+        return right != null && page(left).equals(page(right));
+    }
+
+
+    private static String page(String address) {
+        int fragment = address.indexOf('#');
+        String page = (fragment < 0 ? address : address.substring(0, fragment)).strip();
+        return page.endsWith("/") ? page.substring(0, page.length() - 1) : page;
+    }
+
+
+    @Override
+    public Decision decide(AgentExecution caller, String tabId, PageRead read, List<PageStep> steps) {
         if (tabId == null) {
             return Decision.NONE;
         }
-        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId, conversationId).stream()
+        Long userId = caller.userId();
+        Optional<Handed> handed = Optional.ofNullable(new TransactionTemplate(transactionManager).execute(status -> flows.roots(userId, caller.conversationId()).stream()
             .filter(found -> found.flow().phase() == PaymentPhase.WRAPPING)
             .flatMap(found -> flows.handedRow(found.first().id(), found.flow()).filter(row -> tabId.equals(row.handoff().tab()))
+                .filter(row -> !reused(found, row, caller, tabId))
                 .map(row -> new Handed(found, row)).stream())
             .findFirst()
             .orElse(null)));

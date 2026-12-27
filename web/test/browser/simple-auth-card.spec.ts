@@ -28,22 +28,41 @@ const FORM = {
     { id: "app-kakao", name: "카카오톡" },
   ],
   fields: [
-    { kind: "name", label: "이름", secret: false, options: [] },
-    { kind: "birth", label: "생년월일", secret: false, options: [] },
+    {
+      kind: "name",
+      label: "이름",
+      secret: false,
+      options: [],
+      saving: true,
+      onceOptions: [],
+    },
+    {
+      kind: "birth",
+      label: "생년월일",
+      secret: false,
+      options: [],
+      saving: true,
+      onceOptions: [],
+    },
     {
       kind: "rrn_back",
       label: "주민등록번호 뒷자리",
       secret: true,
       options: [],
+      saving: false,
+      onceOptions: [],
     },
     {
       kind: "carrier",
       label: "통신사",
       secret: false,
       options: ["SKT", "KT", "LG U+"],
+      saving: false,
+      onceOptions: [],
     },
   ],
   saved: false,
+  saving: true,
 };
 const APPROVAL = {
   ...FORM,
@@ -161,7 +180,14 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
       ...FORM,
       apps: [],
       fields: [
-        { kind: "phone", label: "휴대폰 번호", secret: false, options: [] },
+        {
+          kind: "phone",
+          label: "휴대폰 번호",
+          secret: false,
+          options: [],
+          saving: true,
+          onceOptions: [],
+        },
       ],
       saved: true,
       app: "네이버",
@@ -173,6 +199,9 @@ test("간편인증 카드는 빠진 칸만 묻고 요청한 뒤 승인 기다림
     );
     await expect(card.getByRole("radio")).toHaveCount(0);
     await expect(card.getByRole("textbox")).toHaveCount(1);
+    await expect(card.getByTestId("simple-auth-keep")).toContainText(
+      "어느 사이트의 본인 확인에든 다시 써요",
+    );
     await card.getByLabel("휴대폰 번호").fill("01012345678");
     await card.getByRole("button", { name: "인증 요청" }).click();
     await expect(card.getByRole("status")).toContainText("승인해 주세요");

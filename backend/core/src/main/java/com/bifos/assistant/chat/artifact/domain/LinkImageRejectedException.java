@@ -9,7 +9,7 @@ public class LinkImageRejectedException extends RuntimeException {
     public enum Reason {
         /** https 가 아니거나, 이름이 풀리지 않거나, 내부망이나 금지 목록의 주소이거나, 넘기기가 너무 많다 */
         BLOCKED,
-        /** 사진 형식이 아니고 대표 사진도 없다. 대표 사진이 받는 형식이 아니다 */
+        /** 사진 형식이 아니고 페이지에 사진 후보도 없다. 후보를 모두 받지 못했다 */
         NO_IMAGE,
         /** 사진이 상한을 넘는다 */
         TOO_LARGE,

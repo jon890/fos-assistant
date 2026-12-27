@@ -13,10 +13,10 @@ import {
   mkdtempSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:net";
-import test, { type TestContext } from "node:test";
+import test, { describe, type TestContext } from "node:test";
 
 import "../../infra/local/shared/test-slot.ts";
 import { stopRunningBrowsers } from "./regress/browsers.ts";
@@ -128,6 +128,61 @@ const cell = (question: string, passed: number): Cell => ({
   outputTokens: 0,
   models: [],
 });
+
+// 자식 프로세스가 함께 쓰는 Node 의 컴파일 캐시다. 자식마다 TypeScript 를 다시 풀지 않는다
+const compileCache = mkdtempSync(join(tmpdir(), "regress-cache-"));
+test.after(() => rmSync(compileCache, { recursive: true, force: true }));
+const childEnv = { ...process.env, NODE_COMPILE_CACHE: compileCache };
+
+/**
+ * 프로세스 `count` 개를 한 번 띄워 `rounds` 회차를 겨루게 하고, 프로세스마다 표준 출력을 돌려준다.
+ * 뜨는 시각이 어긋나면 겨루지 않으므로, 회차마다 모두 준비된 뒤 한꺼번에 `body` 를 돌린다.
+ * `body` 는 회차 번호 `round` 를 쓰는 코드이고, 회차마다 쓰는 폴더는 부르는 쪽이 `root/<회차>` 에 만든다.
+ */
+async function race(
+  t: TestContext,
+  { root, rounds, count }: { root: string; rounds: number; count: number },
+  setup: string,
+  body: string,
+): Promise<string[]> {
+  const { spawn } = await import("node:child_process");
+  const ready = join(root, "ready");
+  for (let round = 0; round < rounds; round++)
+    mkdirSync(join(ready, String(round)), { recursive: true });
+  const script = `${setup}
+    const barrier = await import("node:fs");
+    for (let round = 0; round < ${rounds}; round++) {
+      const ready = ${JSON.stringify(ready)} + "/" + round;
+      barrier.writeFileSync(ready + "/" + process.pid, "");
+      while (barrier.readdirSync(ready).length < ${count});
+      ${body}
+    }`;
+  return Promise.all(
+    Array.from(
+      { length: count },
+      () =>
+        new Promise<string>((done, fail) => {
+          const child = spawn(
+            process.execPath,
+            ["--input-type=module", "-e", script],
+            { env: childEnv },
+          );
+          // 하나가 먼저 죽으면 나머지는 모두 모이기를 끝없이 기다린다
+          t.after(() => child.kill("SIGKILL"));
+          let output = "";
+          let errors = "";
+          child.stdout.on("data", (chunk) => (output += chunk));
+          child.stderr.on("data", (chunk) => (errors += chunk));
+          child.on("error", fail);
+          child.on("close", (code) =>
+            code === 0
+              ? done(output)
+              : fail(new Error(`종료 코드 ${code}: ${errors}`)),
+          );
+        }),
+    ),
+  );
+}
 
 /** 잠금을 기다리는 쪽이 다시 보는 간격이다. local-stack.ts 의 LOCK_POLL_MS 와 같다. */
 const LOCK_POLL_MS = 2_000;
@@ -947,42 +1002,26 @@ test("평가 profile 의 agent.log 로 MCP 연결이 끊긴 것과 reload-plugin
 });
 
 test("같은 슬롯 이름을 여러 프로세스가 동시에 잡아도 모두 같은 번호를 받고 그 이름의 칸은 하나만 남는다", async (t) => {
-  const { spawn } = await import("node:child_process");
   const { readdirSync, readFileSync } = await import("node:fs");
   const config = new URL("../../infra/local/shared/config.ts", import.meta.url)
     .href;
-  for (let round = 0; round < 5; round++) {
-    const root = mkdtempSync(join(tmpdir(), "slots-race-"));
-    const script = `const { claimSlotIndex } = await import(${JSON.stringify(config)}); console.log(claimSlotIndex("same", ${JSON.stringify(root)}));`;
-    const results = await Promise.all(
-      Array.from(
-        { length: 6 },
-        () =>
-          new Promise<string>((done, fail) => {
-            const child = spawn(process.execPath, [
-              "--input-type=module",
-              "-e",
-              script,
-            ]);
-            // 하나가 실패해도 나머지 자식이 남지 않게 한다
-            t.after(() => child.kill("SIGKILL"));
-            let out = "";
-            child.stdout.on("data", (chunk) => (out += chunk));
-            child.on("error", fail);
-            child.on("close", (code) =>
-              code === 0
-                ? done(out.trim())
-                : fail(new Error(`종료 코드 ${code}`)),
-            );
-          }),
-      ),
-    );
+  const root = mkdtempSync(join(tmpdir(), "slots-race-"));
+  const rounds = 5;
+  const outputs = await race(
+    t,
+    { root, rounds, count: 6 },
+    `const { claimSlotIndex } = await import(${JSON.stringify(config)});`,
+    `console.log(claimSlotIndex("same", ${JSON.stringify(root)} + "/" + round));`,
+  );
+  const claimed = outputs.map((output) => output.trim().split("\n"));
+  for (let round = 0; round < rounds; round++) {
+    const results = claimed.map((lines) => lines[round]);
     assert.equal(
       new Set(results).size,
       1,
       `같은 이름에 서로 다른 번호: ${results.join(", ")}`,
     );
-    const claims = join(root, ".claims");
+    const claims = join(root, String(round), ".claims");
     const owned = readdirSync(claims).filter(
       (entry) => readFileSync(join(claims, entry), "utf-8") === "same",
     );
@@ -1041,12 +1080,16 @@ test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 
   // 버려졌다고 보는 30초보다 짧은 10초 전 잠금으로 두어, 그 기준이 크게 줄어도 잡아낸다
   const recent = new Date(Date.now() - 10_000);
   utimesSync(fresh, recent, recent);
-  const child = spawn(process.execPath, [
-    "--input-type=module",
-    "-e",
-    `${fastLockPoll('writeSync(1, "다시 봤다\\n");')}
+  const child = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `${fastLockPoll('writeSync(1, "다시 봤다\\n");')}
      const { withBuildLock } = await import(${JSON.stringify(config)}); console.log(withBuildLock("build", () => "잡았다", ${JSON.stringify(fresh)}));`,
-  ]);
+    ],
+    { env: childEnv },
+  );
   t.after(() => child.kill("SIGKILL"));
   let output = "";
   let errors = "";
@@ -1071,54 +1114,32 @@ test("잠금 폴더에 소유자 파일이 없으면 기다리다가, 그사이 
 });
 
 test("죽은 소유자가 남긴 잠금을 여러 프로세스가 함께 회수해도 일은 한 번에 하나씩만 돈다", async (t) => {
-  const { spawn } = await import("node:child_process");
   const { readFileSync } = await import("node:fs");
   const stack = new URL("../../infra/local/local-stack.ts", import.meta.url)
     .href;
-  for (let round = 0; round < 5; round++) {
-    const root = mkdtempSync(join(tmpdir(), "locks-race-"));
-    const lock = join(root, "build.lock");
-    const trace = join(root, "trace");
-    const ready = join(root, "ready");
-    writeFileSync(trace, "");
-    mkdirSync(ready);
-    mkdirSync(lock);
+  const root = mkdtempSync(join(tmpdir(), "locks-race-"));
+  const rounds = 5;
+  for (let round = 0; round < rounds; round++) {
+    const lock = join(root, String(round), "build.lock");
+    mkdirSync(lock, { recursive: true });
     // 살아 있지 않은 pid 로 버려진 잠금을 만든다
     writeFileSync(join(lock, "pid"), "4194000");
-    const script = `${fastLockPoll()}
-      const { appendFileSync, readdirSync } = await import("node:fs");
-      const { withBuildLock } = await import(${JSON.stringify(stack)});
-      // 뜨는 시각이 어긋나면 회수가 겹치지 않는다. 모두 준비된 뒤 한꺼번에 잡는다
-      appendFileSync(${JSON.stringify(ready)} + "/" + process.pid, "");
-      while (readdirSync(${JSON.stringify(ready)}).length < 5);
-      withBuildLock("build", () => {
-        appendFileSync(${JSON.stringify(trace)}, "start " + process.pid + "\\n");
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-        appendFileSync(${JSON.stringify(trace)}, "end " + process.pid + "\\n");
-      }, ${JSON.stringify(lock)});`;
-    await Promise.all(
-      Array.from(
-        { length: 5 },
-        () =>
-          new Promise<void>((done, fail) => {
-            const child = spawn(process.execPath, [
-              "--input-type=module",
-              "-e",
-              script,
-            ]);
-            // 하나가 먼저 죽으면 나머지는 다섯이 모이기를 끝없이 기다린다
-            t.after(() => child.kill("SIGKILL"));
-            let errors = "";
-            child.stderr.on("data", (chunk) => (errors += chunk));
-            child.on("error", fail);
-            child.on("close", (code) =>
-              code === 0
-                ? done()
-                : fail(new Error(`종료 코드 ${code}: ${errors}`)),
-            );
-          }),
-      ),
-    );
+  }
+  await race(
+    t,
+    { root, rounds, count: 5 },
+    `${fastLockPoll()}
+     const { appendFileSync } = await import("node:fs");
+     const { withBuildLock } = await import(${JSON.stringify(stack)});`,
+    `const at = ${JSON.stringify(root)} + "/" + round;
+     withBuildLock("build", () => {
+       appendFileSync(at + "/trace", "start " + process.pid + "\\n");
+       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+       appendFileSync(at + "/trace", "end " + process.pid + "\\n");
+     }, at + "/build.lock");`,
+  );
+  for (let round = 0; round < rounds; round++) {
+    const trace = join(root, String(round), "trace");
     const lines = readFileSync(trace, "utf-8").trim().split("\n");
     assert.equal(lines.length, 10);
     for (let i = 0; i < lines.length; i += 2) {
@@ -1316,19 +1337,28 @@ const takenSeats = (root: string) =>
 /** 표준 입력에 한 줄이 올 때까지 평가를 끝내지 않는 자식 코드다. */
 const UNTIL_TOLD = `await new Promise((done) => process.stdin.once("data", done)); process.stdin.destroy();`;
 
+/** 잠금 폴더를 테스트마다 따로 두고 자식 프로세스를 기다리는 테스트다. 모아 두었다가 파일 끝에서 함께 돌린다. */
+const lockCases: [string, (t: TestContext) => Promise<void>][] = [];
+const lockTest = (...one: (typeof lockCases)[number]) =>
+  void lockCases.push(one);
+
 /** 잠금 폴더를 만들고, 다른 프로세스에서 평가 잠금을 잡고 `body` 를 돌리는 함수를 함께 돌려준다. */
 async function evalLockInChild(t: TestContext) {
   const { spawn } = await import("node:child_process");
   const { root, lock } = evalLocks();
   const script = new URL("./regress/eval-lock.ts", import.meta.url).href;
   const run = (label: string, body: string, slot = "a") => {
-    const child = spawn(process.execPath, [
-      "--input-type=module",
-      "-e",
-      `${fastLockPoll()}
+    const child = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `${fastLockPoll()}
        const { withEvalLock } = await import(${JSON.stringify(script)});
        await withEvalLock(${JSON.stringify(label)}, async () => { ${body} }, ${JSON.stringify(root)}, ${JSON.stringify(slot)});`,
-    ]);
+      ],
+      { env: childEnv },
+    );
     // 단언이 실패해도 기다리는 자식이 남아 테스트가 끝나지 않는 일을 막는다
     t.after(() => child.kill("SIGKILL"));
     let output = "";
@@ -1348,47 +1378,56 @@ async function evalLockInChild(t: TestContext) {
   return { root, lock, run };
 }
 
-test("같은 슬롯의 평가 두 건은 겹치지 않고, 뒤의 것은 누가 쥐고 있는지 한 줄로 알린 뒤 앞의 것이 끝나면 돈다", async (t) => {
-  const { lock, run } = await evalLockInChild(t);
-  const first = run("앞 시나리오 1/3", `console.log("앞 시작"); ${UNTIL_TOLD}`);
-  await first.printed("앞 시작");
-  const second = run("뒤 시나리오 1/1", `console.log("뒤 시작");`);
-  await second.printed("평가 차례를 기다린다");
-  assert.match(
-    second.output(),
-    new RegExp(`쥐고 있는 쪽: .*앞 시나리오 1/3.*pid ${first.child.pid}`),
-  );
-  assert.ok(!second.output().includes("뒤 시작"), second.output());
-  first.child.stdin.write("끝\n");
-  assert.equal(await first.closed, 0, first.output());
-  assert.equal(await second.closed, 0, second.output());
-  assert.ok(second.output().includes("뒤 시작"));
-  assert.ok(!existsSync(lock));
-});
+lockTest(
+  "같은 슬롯의 평가 두 건은 겹치지 않고, 뒤의 것은 누가 쥐고 있는지 한 줄로 알린 뒤 앞의 것이 끝나면 돈다",
+  async (t) => {
+    const { lock, run } = await evalLockInChild(t);
+    const first = run(
+      "앞 시나리오 1/3",
+      `console.log("앞 시작"); ${UNTIL_TOLD}`,
+    );
+    await first.printed("앞 시작");
+    const second = run("뒤 시나리오 1/1", `console.log("뒤 시작");`);
+    await second.printed("평가 차례를 기다린다");
+    assert.match(
+      second.output(),
+      new RegExp(`쥐고 있는 쪽: .*앞 시나리오 1/3.*pid ${first.child.pid}`),
+    );
+    assert.ok(!second.output().includes("뒤 시작"), second.output());
+    first.child.stdin.write("끝\n");
+    assert.equal(await first.closed, 0, first.output());
+    assert.equal(await second.closed, 0, second.output());
+    assert.ok(second.output().includes("뒤 시작"));
+    assert.ok(!existsSync(lock));
+  },
+);
 
-test("앞 실행이 반복을 이어 돌아도 먼저 기다리던 실행이 반복 사이에 차례를 얻는다", async (t) => {
-  const { root, run } = await evalLockInChild(t);
-  const first = run(
-    "앞 1/2",
-    `console.log("앞 1 시작"); ${UNTIL_TOLD} }, ${JSON.stringify(root)}, "a");
+lockTest(
+  "앞 실행이 반복을 이어 돌아도 먼저 기다리던 실행이 반복 사이에 차례를 얻는다",
+  async (t) => {
+    const { root, run } = await evalLockInChild(t);
+    const first = run(
+      "앞 1/2",
+      `console.log("앞 1 시작"); ${UNTIL_TOLD} }, ${JSON.stringify(root)}, "a");
      await withEvalLock("앞 2/2", async () => { console.log("앞 2 시작 " + Date.now());`,
-  );
-  await first.printed("앞 1 시작");
-  const second = run(
-    "뒤 1/1",
-    `console.log("뒤 시작 " + Date.now()); await new Promise((done) => setTimeout(done, 30));`,
-  );
-  await second.printed("평가 차례를 기다린다");
-  first.child.stdin.write("끝\n");
-  assert.equal(await first.closed, 0, first.output());
-  assert.equal(await second.closed, 0, second.output());
-  const at = (output: string, label: string) =>
-    Number(output.match(new RegExp(`${label} 시작 (\\d+)`))![1]);
-  assert.ok(
-    at(second.output(), "뒤") < at(first.output(), "앞 2"),
-    "앞 실행의 두 번째 반복이 기다리던 실행을 앞질렀다",
-  );
-});
+    );
+    await first.printed("앞 1 시작");
+    const second = run(
+      "뒤 1/1",
+      `console.log("뒤 시작 " + Date.now()); await new Promise((done) => setTimeout(done, 30));`,
+    );
+    await second.printed("평가 차례를 기다린다");
+    first.child.stdin.write("끝\n");
+    assert.equal(await first.closed, 0, first.output());
+    assert.equal(await second.closed, 0, second.output());
+    const at = (output: string, label: string) =>
+      Number(output.match(new RegExp(`${label} 시작 (\\d+)`))![1]);
+    assert.ok(
+      at(second.output(), "뒤") < at(first.output(), "앞 2"),
+      "앞 실행의 두 번째 반복이 기다리던 실행을 앞질렀다",
+    );
+  },
+);
 
 test("차례를 기다리다 죽은 프로세스의 번호표는 뒤의 평가를 막지 않고, 기다리는 동안 이벤트 루프가 돈다", async (t) => {
   const { root, lock } = evalLocks();
@@ -1425,21 +1464,24 @@ test("차례를 기다리다 죽은 프로세스의 번호표는 뒤의 평가�
   assert.deepEqual(readdirSync(`${lock}.line`), []);
 });
 
-test("평가를 돌리던 프로세스가 강제로 죽어도 다음 평가가 잠금을 회수하고 돈다", async (t) => {
-  const { root, lock, run } = await evalLockInChild(t);
-  const killed = run(
-    "죽을 시나리오",
-    `console.log("시작"); await new Promise((done) => setTimeout(done, 600_000));`,
-  );
-  await killed.printed("시작");
-  killed.child.kill("SIGKILL");
-  await killed.closed;
-  assert.ok(existsSync(lock), "강제로 죽으면 슬롯의 잠금 폴더가 남는다");
-  assert.equal(takenSeats(root).length, 1, "강제로 죽으면 자리도 남는다");
-  assert.equal(await withEvalLock("다음", async () => 7, root, "a"), 7);
-  assert.ok(!existsSync(lock));
-  assert.deepEqual(takenSeats(root), []);
-});
+lockTest(
+  "평가를 돌리던 프로세스가 강제로 죽어도 다음 평가가 잠금을 회수하고 돈다",
+  async (t) => {
+    const { root, lock, run } = await evalLockInChild(t);
+    const killed = run(
+      "죽을 시나리오",
+      `console.log("시작"); await new Promise((done) => setTimeout(done, 600_000));`,
+    );
+    await killed.printed("시작");
+    killed.child.kill("SIGKILL");
+    await killed.closed;
+    assert.ok(existsSync(lock), "강제로 죽으면 슬롯의 잠금 폴더가 남는다");
+    assert.equal(takenSeats(root).length, 1, "강제로 죽으면 자리도 남는다");
+    assert.equal(await withEvalLock("다음", async () => 7, root, "a"), 7);
+    assert.ok(!existsSync(lock));
+    assert.deepEqual(takenSeats(root), []);
+  },
+);
 
 test("평가가 실패로 끝나도 잠금이 풀리고 실패는 그대로 전해진다", async () => {
   const { root, lock } = evalLocks();
@@ -1470,63 +1512,72 @@ test("죽은 소유자의 pid 를 나중에 뜬 다른 프로세스가 받았으
   assert.equal(await withEvalLock("다음", async () => 7, root, "a"), 7);
 });
 
-test("슬롯이 다른 평가 셋은 함께 돌고, 넷째 슬롯은 쥐고 있는 셋을 알리며 기다리다 한 자리가 비면 돈다", async (t) => {
-  const { root, run } = await evalLockInChild(t);
-  const running = ["a", "b", "c"].map((slot) =>
-    run(`시나리오 ${slot}`, `console.log("시작"); ${UNTIL_TOLD}`, slot),
-  );
-  // 셋 다 끝내라는 말을 듣기 전이라, 모두 시작했으면 함께 도는 것이다
-  for (const one of running) await one.printed("시작");
-  assert.equal(takenSeats(root).length, 3);
-  const fourth = run("시나리오 d", `console.log("넷째 돌았다");`, "d");
-  await fourth.printed("평가 자리 3개의 차례를 기다린다");
-  for (const slot of ["a", "b", "c"])
-    assert.ok(
-      fourth.output().includes(`슬롯 ${slot}, 시나리오 ${slot}`),
-      fourth.output(),
+lockTest(
+  "슬롯이 다른 평가 셋은 함께 돌고, 넷째 슬롯은 쥐고 있는 셋을 알리며 기다리다 한 자리가 비면 돈다",
+  async (t) => {
+    const { root, run } = await evalLockInChild(t);
+    const running = ["a", "b", "c"].map((slot) =>
+      run(`시나리오 ${slot}`, `console.log("시작"); ${UNTIL_TOLD}`, slot),
     );
-  await new Promise((done) => setTimeout(done, FAST_POLL_MS * 10));
-  assert.ok(!fourth.output().includes("넷째 돌았다"), fourth.output());
-  running[1].child.stdin.write("끝\n");
-  assert.equal(await running[1].closed, 0, running[1].output());
-  assert.equal(await fourth.closed, 0, fourth.output());
-  assert.ok(fourth.output().includes("넷째 돌았다"));
-  for (const one of [running[0], running[2]]) {
-    assert.equal(one.child.exitCode, null, "나머지 둘은 계속 돈다");
-    one.child.stdin.write("끝\n");
-    assert.equal(await one.closed, 0, one.output());
-  }
-  assert.deepEqual(takenSeats(root), []);
-});
+    // 셋 다 끝내라는 말을 듣기 전이라, 모두 시작했으면 함께 도는 것이다
+    for (const one of running) await one.printed("시작");
+    assert.equal(takenSeats(root).length, 3);
+    const fourth = run("시나리오 d", `console.log("넷째 돌았다");`, "d");
+    await fourth.printed("평가 자리 3개의 차례를 기다린다");
+    for (const slot of ["a", "b", "c"])
+      assert.ok(
+        fourth.output().includes(`슬롯 ${slot}, 시나리오 ${slot}`),
+        fourth.output(),
+      );
+    await new Promise((done) => setTimeout(done, FAST_POLL_MS * 10));
+    assert.ok(!fourth.output().includes("넷째 돌았다"), fourth.output());
+    running[1].child.stdin.write("끝\n");
+    assert.equal(await running[1].closed, 0, running[1].output());
+    assert.equal(await fourth.closed, 0, fourth.output());
+    assert.ok(fourth.output().includes("넷째 돌았다"));
+    for (const one of [running[0], running[2]]) {
+      assert.equal(one.child.exitCode, null, "나머지 둘은 계속 돈다");
+      one.child.stdin.write("끝\n");
+      assert.equal(await one.closed, 0, one.output());
+    }
+    assert.deepEqual(takenSeats(root), []);
+  },
+);
 
-test("같은 슬롯의 차례를 기다리는 평가는 자리를 쥐지 않아, 뒤에 온 다른 슬롯이 먼저 돈다", async (t) => {
-  const { root, run } = await evalLockInChild(t);
-  const first = run("앞", `console.log("시작"); ${UNTIL_TOLD}`);
-  await first.printed("시작");
-  const waiting = [run("뒤 1", ""), run("뒤 2", "")];
-  for (const one of waiting)
-    await one.printed("슬롯 a 의 평가 차례를 기다린다");
-  assert.equal(takenSeats(root).length, 1);
-  const other = run("다른 슬롯", "", "b");
-  assert.equal(await other.closed, 0, other.output());
-  first.child.stdin.write("끝\n");
-  for (const one of [first, ...waiting])
-    assert.equal(await one.closed, 0, one.output());
-});
+lockTest(
+  "같은 슬롯의 차례를 기다리는 평가는 자리를 쥐지 않아, 뒤에 온 다른 슬롯이 먼저 돈다",
+  async (t) => {
+    const { root, run } = await evalLockInChild(t);
+    const first = run("앞", `console.log("시작"); ${UNTIL_TOLD}`);
+    await first.printed("시작");
+    const waiting = [run("뒤 1", ""), run("뒤 2", "")];
+    for (const one of waiting)
+      await one.printed("슬롯 a 의 평가 차례를 기다린다");
+    assert.equal(takenSeats(root).length, 1);
+    const other = run("다른 슬롯", "", "b");
+    assert.equal(await other.closed, 0, other.output());
+    first.child.stdin.write("끝\n");
+    for (const one of [first, ...waiting])
+      assert.equal(await one.closed, 0, one.output());
+  },
+);
 
-test("자리 셋이 모두 찼을 때 한 프로세스가 강제로 죽으면 기다리던 다른 슬롯이 그 자리를 되찾는다", async (t) => {
-  const { root, run } = await evalLockInChild(t);
-  const running = ["a", "b", "c"].map((slot) =>
-    run(`시나리오 ${slot}`, `console.log("시작"); ${UNTIL_TOLD}`, slot),
-  );
-  for (const one of running) await one.printed("시작");
-  const fourth = run("시나리오 d", "", "d");
-  await fourth.printed("평가 자리 3개의 차례를 기다린다");
-  running[2].child.kill("SIGKILL");
-  await running[2].closed;
-  assert.equal(await fourth.closed, 0, fourth.output());
-  assert.equal(takenSeats(root).length, 2);
-});
+lockTest(
+  "자리 셋이 모두 찼을 때 한 프로세스가 강제로 죽으면 기다리던 다른 슬롯이 그 자리를 되찾는다",
+  async (t) => {
+    const { root, run } = await evalLockInChild(t);
+    const running = ["a", "b", "c"].map((slot) =>
+      run(`시나리오 ${slot}`, `console.log("시작"); ${UNTIL_TOLD}`, slot),
+    );
+    for (const one of running) await one.printed("시작");
+    const fourth = run("시나리오 d", "", "d");
+    await fourth.printed("평가 자리 3개의 차례를 기다린다");
+    running[2].child.kill("SIGKILL");
+    await running[2].closed;
+    assert.equal(await fourth.closed, 0, fourth.output());
+    assert.equal(takenSeats(root).length, 2);
+  },
+);
 
 test("orch 가 있으면 무거운 구간을 대기열로 감싸고 오래 걸리는 줄은 아는 버전에만 주며, 없는 머신에서는 바로 돌린다", (t) => {
   const bin = mkdtempSync(join(tmpdir(), "orch-bin-"));
@@ -2032,3 +2083,11 @@ test("켜진 브라우저를 관리자 끄기로 끄고, 켜지는 중이거나 
     /HTTP 500/,
   );
 });
+
+describe(
+  "여러 프로세스가 나눠 쓰는 평가 잠금",
+  { concurrency: Math.min(4, availableParallelism()) },
+  () => {
+    for (const [name, run] of lockCases) test(name, run);
+  },
+);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -69,6 +70,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -96,6 +98,7 @@ class McpBrowserActGrantTest {
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
+    private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
@@ -118,13 +121,13 @@ class McpBrowserActGrantTest {
             List.of(Map.of("ref", "e1", "kind", "button", "label", "팝업 닫기")), false, "S1"));
         RunWorkLogs contexts = mock(RunWorkLogs.class);
         when(contexts.of(execution)).thenReturn(log.context());
-        var ownedSites = mock(BrowserOwnedSites.class);
         when(ownedSites.owns(caller)).thenReturn(url -> false);
         when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
         BrowserToolSites toolSites = new BrowserToolSites();
         BrowserRunFrames frames = mock(BrowserRunFrames.class);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
-        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.TAKEN, 0));
+        when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
+        when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
@@ -165,7 +168,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 직접 할게요를 누르라고 안내하지 않는다")
+    @DisplayName("사람이 가져간 조작은 확인 창이 떠 있어도 taken_over 로 돌려주고, 이미 쥔 사람에게 넘기거나 없어진 단추를 누르라고 안내하지 않는다")
     void takenOverWinsOverDialog() {
         when(purchase.act(eq(caller), any(), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty());
         BrowserKey browserKey = caller.browserKey();
@@ -278,7 +281,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("결제를 보낸 직후 화면을 읽는 도중 사람이 가져가면 멈춘 일을 적지 않고 주문 내역부터 확인하라는 답만 준다")
+    @DisplayName("결제를 보낸 직후 화면을 읽는 도중 사람이 카드로 화면을 써도 주문 내역부터 확인하라는 답만 준다")
     void takenAfterSubmitIsNotRecorded() {
         delegatable();
         BrowserKey browserKey = caller.browserKey();
@@ -295,7 +298,7 @@ class McpBrowserActGrantTest {
 
 
     @Test
-    @DisplayName("맡긴 구매의 조작 뒤 화면을 읽는 도중 사람이 가져가면 멈춘 일을 한 번 적고, 멈추라는 답에 끝낸 단계 수를 남긴다")
+    @DisplayName("맡긴 구매의 조작 뒤 화면을 읽는 도중 사람이 카드로 화면을 쓰면 차례를 한 번 다시 청하고, 멈추라는 답에 끝낸 단계 수를 남긴다")
     void takenAfterDelegatedActIsTold() {
         delegatable();
         when(purchase.delegated(eq(caller), any(), eq(steps), eq(log)))
@@ -304,13 +307,13 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "가져갔다", "\"done\":1");
+        assertThat(tools.purchase(caller, steps).toString()).contains("human_held", "넘긴 카드", "\"done\":1");
         verify(turns).interrupted(any());
     }
 
 
     @Test
-    @DisplayName("사람에게 넘기기 전에 화면을 확인하는 도중 사람이 가져가면 넘기지 않고 멈춘 일도 적지 않는다")
+    @DisplayName("사람에게 넘기기 전에 화면을 확인하는 도중 사람이 카드로 화면을 쓰면 넘기지 않는다")
     void takenDuringHandoffCheckIsNotRecorded() {
         delegatable();
         BrowserKey browserKey = caller.browserKey();
@@ -318,18 +321,17 @@ class McpBrowserActGrantTest {
         when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "상품", "https://shop.example.test/")));
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
-        assertThat(tools.paymentTab(caller, "current").refusal()).isNotNull();
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
         when(purchase.usesChoice(caller)).thenReturn(true);
         assertThat(tools.choiceVerification(caller, "current").refusal()).isNotNull();
-        verify(tabs, atLeast(3)).readLeavingAlerts(eq(browserKey), any(), any());
+        verify(tabs, atLeast(2)).readLeavingAlerts(eq(browserKey), any(), any());
         verify(turns, never()).interrupted(any());
     }
 
 
     @ParameterizedTest
-    @EnumSource(value = BrowserTurnReason.class, names = {"TAKEN", "HUMAN", "OTHER", "GRANTED"})
-    @DisplayName("결제 결과를 기다리는 동안 사람이 가져가 멈춘 답에는 돌려줬든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
+    @EnumSource(value = BrowserTurnReason.class, names = {"HANDED", "HUMAN", "OTHER", "GRANTED"})
+    @DisplayName("결제 결과를 기다리는 동안 사람이 카드로 화면을 써 멈춘 답에는 마쳤든 아니든 결제 단추를 다시 누르지 말라는 글이 함께 간다")
     void takenWhileCheckingWarnsAboutPaying(BrowserTurnReason reason) {
         awaitingPayment();
         when(turns.interrupted(any())).thenReturn(reason == BrowserTurnReason.GRANTED ? BrowserTurnAnswer.GRANTED : BrowserTurnAnswer.refused(reason, 0));
@@ -437,7 +439,66 @@ class McpBrowserActGrantTest {
             new PurchaseActOutcome(false, Map.of("status", "handed_off", "done", 1)));
 
         assertThat(result.get("isError")).isEqualTo(true);
-        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.").doesNotContain("handed_off\"");
+        assertThat(result.toString()).contains("payment_handoff_refused", "주문서를 다시 넘기지 않는다.", "앞 단계 1개는 이미 했으니 다시 하지 않는다").doesNotContain("handed_off\"");
+    }
+
+
+    @ParameterizedTest(name = "결제={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("넘기기 카드를 띄우지 못했으면 넘겼다고 답하지 않고 까닭과 다음에 할 일을 담은 실패로 답한다")
+    void missingCardIsNotReportedAsHandedOff(boolean payment) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.humanStep(7L, 31L, "T1", null)).thenReturn(new PaymentHandoffs.HumanStep(null, null));
+        when(requests.handOff(user, 31L, "T1")).thenReturn(false);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).handOff(requests, caller, "T1", 1, payment, null, Map.of());
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("handoff_card_unavailable", "띄우지 못했다", "넘겼다거나 카드를 누르라고 말하지 않는다").doesNotContain("handed_off");
+    }
+
+
+    @ParameterizedTest(name = "결제={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("앞 단계가 있는 넘기기도 거절할 구매면 앞 단계를 하지 않고 거절한다")
+    void refusesBeforeRunningEarlierSteps(boolean payment) {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        BrowserPageActs acts = mock(BrowserPageActs.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.refusal(7L, 31L, "T1", null)).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+        var request = new BrowserActRequest("T1", "screen", "상품", "shop.example.com",
+            List.of(new BrowserActRequest.Step(PageStep.click("e1"), "수량 늘리기")), "간편결제", payment, null);
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).execute(acts, requests, caller, request, null, null, null);
+
+        assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("이미 했으니");
+        verifyNoInteractions(acts);
+        verify(requests, never()).handOff(user, 31L, "T1");
+    }
+
+
+    @Test
+    @DisplayName("앞서 결제를 넘긴 화면을 결제라고 밝히지 않고 다시 넘기면 카드를 띄우지 않고 까닭을 답한다")
+    void refusesUndeclaredHandoffAfterPayment() {
+        PaymentHandoffs payments = mock(PaymentHandoffs.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PaymentHandoffs> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(payments);
+        when(caller.originExecution().id()).thenReturn(31L);
+        when(payments.undeclaredRefusal(7L, 31L, "T1")).thenReturn(Optional.of("앞서 넘긴 결제가 있다."));
+
+        var result = new McpBrowserActPlan(RESOURCES, provider, null, null).handOff(requests, caller, "T1", 0);
+
+        assertThat(result.toString()).contains("payment_handoff_refused", "앞서 넘긴 결제가 있다.").doesNotContain("handed_off");
+        verify(requests, never()).handOff(user, 31L, "T1");
     }
 
 
@@ -451,8 +512,8 @@ class McpBrowserActGrantTest {
         when(caller.originExecution().id()).thenReturn(31L);
         var cup = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L);
         var declared = new PaymentHandoffs.Order("가게", "컵", List.of(), 1, 5000L, true);
-        when(payments.refusal(7L, 31L, cup)).thenReturn(Optional.of("닫은 결제가 있다."));
-        when(payments.refusal(7L, 31L, declared)).thenReturn(Optional.empty());
+        when(payments.refusal(7L, 31L, "T1", cup)).thenReturn(Optional.of("닫은 결제가 있다."));
+        when(payments.refusal(7L, 31L, "T1", declared)).thenReturn(Optional.empty());
         when(payments.humanStep(7L, 31L, "T1", declared)).thenReturn(new PaymentHandoffs.HumanStep(null, "금액이 4000원에서 5000원으로 바뀌었다."));
         when(requests.handOff(user, 31L, "T1")).thenReturn(true);
         var plan = new McpBrowserActPlan(RESOURCES, provider, null, null);
@@ -525,6 +586,42 @@ class McpBrowserActGrantTest {
         assertThat(tools.click(caller, "T1", "e1").toString()).contains("page_changed");
         verify(purchase, never()).clickRef(any(), any(), any());
         verifyNoInteractions(acts);
+    }
+
+
+    @Test
+    @DisplayName("구매를 맡은 화면에서 누르기를 막으면 브라우저 연결 오류가 아니라 막은 까닭과 조작 도구로 누르는 법을 알리고, 주문 내역 같은 링크에는 구매용 값을 권하지 않는다")
+    void tellsWhyClickIsHeldOnPurchasePage() {
+        when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
+        clickAsksOwner();
+
+        var result = tools.click(caller, "T1", "e1");
+
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(result.toString()).contains("purchase_page", "구매를 맡은 화면이라 이 도구로는 누르지 않았다", "browser_page_act", "이미 있는 정보를 보는 링크와 단추는 purchase 를 주지 않고 누른다")
+            .doesNotContain(RESOURCES.text(BrowserToolText.UNAVAILABLE_MESSAGE));
+    }
+
+
+    @Test
+    @DisplayName("플러그인이 맡는 사이트는 구매를 맡은 화면이어도 구매 안내가 아니라 그 플러그인의 답을 준다")
+    void keepsPluginAnswerOnPurchasePage() {
+        when(purchase.restrictFreeClick(eq(caller), eq("T1"), any())).thenReturn(true);
+        when(ownedSites.owns(caller)).thenReturn(url -> true);
+        when(ownedSites.refusal(eq(caller), any())).thenReturn(Optional.of(Map.of("isError", true, "text", "플러그인으로 읽는다")));
+        clickAsksOwner();
+
+        assertThat(tools.click(caller, "T1", "e1").toString()).contains("플러그인으로 읽는다").doesNotContain("purchase_page");
+    }
+
+
+    /** 브라우저의 누르기처럼 화면 주소를 막을지 먼저 묻는다. */
+    private void clickAsksOwner() {
+        BrowserKey browserKey = caller.browserKey();
+        when(acts.click(eq(browserKey), any(PageActScreen.class), eq("e1"), any(), eq(false))).thenAnswer(call -> {
+            Predicate<String> owned = call.getArgument(3);
+            return new PageClick(owned.test("https://shop.example.test/") ? PageClick.Status.OWNED_SITE : PageClick.Status.CLICKED, "shop.example.test");
+        });
     }
 
 

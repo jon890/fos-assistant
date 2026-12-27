@@ -14,7 +14,6 @@ import {
   subtaskOpen,
   subtaskStateText,
   heldWait,
-  waitsForGiveBack,
   workCardName,
   workCountText,
   workStateText,
@@ -185,38 +184,7 @@ test("줄의 보고와 조작 수, 카드의 일부 끝남을 읽고, 일부 끝
   assert.equal(workStateText({ state: "RUNNING", partial: true }), "진행 중");
 });
 
-test("사람이 브라우저를 쥐어 기다리는 브라우저 대기 줄에만 돌려주기를 붙이고, 다른 작업을 기다리는 줄에는 붙이지 않는다", () => {
-  const human = {
-    text: "브라우저를 돌려주시면 이어 할게요",
-    toolName: null,
-    connector: null,
-    browserWait: { reason: "HUMAN" as const, ahead: 0, conversationId: null },
-  };
-  const other = {
-    text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건",
-    toolName: null,
-    connector: null,
-    browserWait: { reason: "OTHER" as const, ahead: 1, conversationId: null },
-  };
-  assert.equal(
-    waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: human })),
-    true,
-  );
-  assert.equal(
-    subtaskStateText(line(1, "BROWSER_WAIT", { progress: human })),
-    "브라우저를 돌려주시면 이어 할게요",
-  );
-  assert.equal(
-    waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: other })),
-    false,
-  );
-  assert.equal(
-    waitsForGiveBack(line(1, "RUNNING", { progress: human })),
-    false,
-  );
-});
-
-test("다른 작업이 확인을 기다리며 브라우저를 붙잡은 줄은 돌려주기 없이 그 대화를 돌려주고, 열 수 없는 대화면 null 이다", () => {
+test("다른 작업이 확인을 기다리며 브라우저를 붙잡은 줄은 그 대화를 돌려주고, 열 수 없는 대화면 null 이다", () => {
   const chat = "0190f5b4-0000-7000-8000-0000000000aa";
   const text = "다른 작업이 확인을 기다리며 브라우저를 붙잡고 있어요";
   const held = {
@@ -236,10 +204,6 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡은 줄은 �
     browserWait: { reason: "OTHER" as const, ahead: 1, conversationId: null },
   };
   assert.equal(heldWait(line(1, "BROWSER_WAIT", { progress: held })), chat);
-  assert.equal(
-    waitsForGiveBack(line(1, "BROWSER_WAIT", { progress: held })),
-    false,
-  );
   assert.equal(
     subtaskStateText(line(1, "BROWSER_WAIT", { progress: held })),
     text,

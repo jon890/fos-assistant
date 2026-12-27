@@ -115,6 +115,16 @@ final class TaskOutcomeFixture {
     }
 
 
+    /** 비서가 화면 조작으로 넘긴 카드다. 승인 줄과 따로 만든 줄이고, 주문서면 결제 묶음의 첫 줄이다. */
+    void screenHandoff(long userId, long conversationId, long originExecutionId, Instant at, boolean sheet, Instant closedAt, String outcome) {
+        long id = action(userId, conversationId, originExecutionId, at, "browser_page_act", "WRITE", "ALLOWED", null);
+        jdbc.update("""
+            update connector_action set handoff_need = 'HUMAN_STEP', handoff_at = ?, handoff_closed_at = ?, handoff_outcome = ?, payment_root_id = ?
+             where id = ?
+            """, ts(at), ts(closedAt), outcome, sheet ? id : null, id);
+    }
+
+
     void rejectedBySystem(long actionId, String reason) {
         jdbc.update("update connector_action set error_code = ? where id = ?", reason, actionId);
     }

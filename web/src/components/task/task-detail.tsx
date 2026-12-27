@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Markdown } from "@fos/shared/components/chat/markdown.tsx";
 import { describeFailure } from "@/components/error-message";
 import {
   AlertDialog,
@@ -24,9 +23,12 @@ import {
   fetchTaskRuns,
   pauseTask,
   resumeTask,
+  runTaskNow,
 } from "@/lib/task-api";
 import {
+  runNowText,
   runReasonText,
+  type RunNowResult,
   type TaskRunStatus,
   type TaskRunView,
   type TaskView,
@@ -34,6 +36,7 @@ import {
 import { PAGE_HEADS } from "@/lib/page-head";
 import { formatDateTime } from "./task-list";
 import { TaskForm } from "./task-form";
+import { TaskInstruction } from "./task-instruction";
 
 const RUN_LIMIT = 20;
 
@@ -53,6 +56,8 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   const [runs, setRuns] = useState<TaskRunView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [ranNow, setRanNow] = useState<RunNowResult | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -91,6 +96,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
     if (!task || toggling) return;
     setToggling(true);
     setError(null);
+    setRanNow(null);
     try {
       const response =
         task.state === "ACTIVE"
@@ -105,6 +111,26 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       setError("작업 상태를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       setToggling(false);
+    }
+  }
+
+  async function runNow() {
+    if (!task || starting) return;
+    setStarting(true);
+    setError(null);
+    setRanNow(null);
+    try {
+      const response = await runTaskNow(task.id);
+      if (!response.ok) {
+        setError(await describeFailure(response));
+        return;
+      }
+      setRanNow((await response.json()) as RunNowResult);
+      await loadRuns();
+    } catch {
+      setError("작업을 실행하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -139,6 +165,16 @@ export function TaskDetail({ taskId }: { taskId: string }) {
             <Button
               variant="outline"
               size="sm"
+              disabled={task.state !== "ACTIVE"}
+              loading={starting}
+              loadingText="시작하는 중"
+              onClick={() => void runNow()}
+            >
+              지금 실행
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               loading={toggling}
               loadingText="바꾸는 중"
               onClick={() => void toggle()}
@@ -161,6 +197,20 @@ export function TaskDetail({ taskId }: { taskId: string }) {
           {error}
         </Notice>
       ) : null}
+      {ranNow ? (
+        <Notice
+          variant={ranNow.outcome === "SKIPPED" ? "warning" : "info"}
+          role="status"
+          className="mb-4"
+        >
+          {runNowText(ranNow)}
+        </Notice>
+      ) : null}
+      {task && task.state !== "ACTIVE" ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          작업을 다시 켜면 지금 실행할 수 있어요.
+        </p>
+      ) : null}
       {task?.lastCheck?.blocked ? (
         <Notice variant="warning" className="mb-4">
           사이트가 접근을 막아 멈췄어요. 다시 켜면 다음 시각에 그 사이트에 다시
@@ -169,13 +219,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       ) : null}
       {task ? (
         <>
-          {/* 저장한 지시를 읽는 자리다. 고치는 칸은 아래 폼이 원문 그대로 갖는다. */}
-          <section data-testid="task-instruction-view" className="mb-8">
-            <h2 className="mb-2 text-base font-semibold">지금 지시</h2>
-            <div className="rounded-md border border-border px-4 py-3">
-              <Markdown density="compact">{task.instruction}</Markdown>
-            </div>
-          </section>
+          <TaskInstruction task={task} onConfirmed={setTask} />
           <TaskForm
             task={task}
             onSaved={(saved) => {
@@ -237,7 +281,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       >
         <AlertDialogContent>
           <AlertDialogTitle>작업 지우기</AlertDialogTitle>
-          <AlertDialogDescription className="text-foreground">
+          <AlertDialogDescription className="min-w-0 break-words text-foreground">
             {task?.title} 작업을 지워요. 이미 만들어진 대화는 남아요.
           </AlertDialogDescription>
           <AlertDialogFooter>

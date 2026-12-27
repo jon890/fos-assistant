@@ -310,12 +310,16 @@ public class EvalService {
         if (expect == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect is not a valid eval expectation");
         }
-        String problem = expectItems.problem(expect, Set.of(ExpectKeys.LOGIN_CARD, ExpectKeys.SAVED_LOGIN));
+        String problem = expectItems.problem(expect, Set.of(ExpectKeys.LOGIN_CARD, ExpectKeys.SAVED_LOGIN, ExpectKeys.SAVED_KINDS));
         if (problem != null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "expect " + problem);
         }
         if (expect.has(ExpectKeys.SAVED_LOGIN) && since == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "since is required for savedLogin");
+        }
+        if (expect.has(ExpectKeys.SAVED_KINDS) && expect.get(ExpectKeys.SAVED_KINDS).item() != null) {
+            // 사람이 돈 대화에는 준비한 기억이 없다
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "savedKinds item needs prepared memories");
         }
         Conversation conversation = chat.conversationOf(user, conversationPublicId);
         // 사람이 보낸 대화라 차례 경계를 모른다. 도구와 마지막 차례 기대 모두 대화 전체를 본다

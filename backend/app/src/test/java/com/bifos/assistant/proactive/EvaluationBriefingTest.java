@@ -27,8 +27,8 @@ import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Duration;
@@ -103,12 +103,8 @@ class EvaluationBriefingTest extends EventWatchTestSupport {
 
 
     @AfterEach
-    void cleanRuns() {
+    void clearNews() {
         news.clear(evaluation.id());
-        for (Long id : List.of(user.id(), evaluation.id())) {
-            jdbc.update("DELETE FROM notification WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", id);
-        }
     }
 
 

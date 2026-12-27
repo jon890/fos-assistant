@@ -7,7 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import com.bifos.assistant.hermes.application.dto.HermesRunEvent;
 import com.bifos.assistant.runtime.domain.ToolDetailScope;
-import com.bifos.assistant.hermes.infra.HermesRunEventStream;
+import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.NoticeBody;
@@ -30,14 +30,13 @@ import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -95,15 +94,6 @@ class EvaluationTurnTest extends EventWatchTestSupport {
         primaries.make(evaluation, newAgent(evaluation));
         stub().willAnswer(command -> answer("[SILENT]"));
         streamsToolCalls("terminal", "read_file");
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        for (Long id : List.of(user.id(), evaluation.id())) {
-            jdbc.update("DELETE FROM notification WHERE user_id = ?", id);
-            jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", id);
-        }
     }
 
 

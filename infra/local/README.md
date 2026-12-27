@@ -130,6 +130,7 @@ node infra/local/local-stack.ts --slot a reset-user evaluation --keep-connection
 - `wait-connections` 는 슬롯에 들어온 사람의 연결이 모두 준비될 때까지 기다리고(기본 10분) 연결마다 상태를 한 줄로 낸다. 실패로 멈춘 연결은 기다리지 않고 바로 알린다. 하나라도 준비되지 않았으면 종료 코드가 1 이다. 60초가 지나도 에이전트에 붙어 있지 않으면 붙이기가 실패한 것으로 본다. 화면에서 뗄 수 있는 독립 기능 연결만 「붙지 않음」으로 따로 적고 실패로 세지 않는다. DB 로 일부러 뗀 채 확인할 때는 `wait-connections <연결 id>...` 로 필요한 연결의 이름을 하나 이상 준다. 그러면 그 연결만 보고, 붙어 있지 않으면 실패로 끝난다.
 - `up --no-reattach` 는 준비된 연결을 10분마다 기본 비서에 다시 붙이는 예약을 이 슬롯에서만 끈다. 설치가 어긋났는지 보고 다시 설치하는 확인도 같은 예약이라 함께 꺼진다. backend 를 다시 띄우는 `up`(backend 가 딸려 뜨는 `up web` 포함)과 `reset-db` 마다 준다. 회귀 실행이 스스로 부르는 `up backend` 는 주지 않아 다시 켜진다.
 - `reset-user <admin|evaluation|메일 주소>` 는 그 사용자의 대화, 기억과 프로필, 할 일과 예약 작업, 알림, 연결과 그 기록을 처음 상태로 되돌리고, 옛 대화의 Hermes session 이 지워질 때까지(보통 1분 안팎) 기다린다. 에이전트, 파일 보관함, 브라우저 로그인, 사용량은 남긴다. 다시 연결하면 준비에 몇 분이 걸리므로 연결이 그대로여도 되는 회차에는 `--keep-connections` 를 준다. 그때는 연결이 만든 정기 작업도 남는다. 이 슬롯의 DB 가 아니거나 그 사용자의 실행이 돌고 있으면 지우지 않고 멈춘다.
+- 아침 브리핑과 예약 작업을 확인할 때는 예정 시각을 앞당기거나 기다리지 않고, 설정의 「아침 브리핑」 과 예약 작업 상세의 「지금 실행」 단추를 누른다. 정해 둔 시각과 같은 시작 코드와 권한으로 돈다.
 
 ## 셸 실행 공간
 
@@ -506,7 +507,7 @@ flowchart TD
   run --> report([고른 칸만 표로 남긴다: 통과, 실패, 멈춤])
 ```
 
-- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
+- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/run/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
 - **토큰을 쓰는 범위.** 이미 등록된 `CLAUDE_CODE_OAUTH_TOKEN` 을 이 실행에만 쓴다. 토큰 단계만 환경 변수로 받아 스택의 "AI 구독" API 에 요청 본문으로 넣는다. 그 뒤로는 맥과 같이 그 스택의 관리자, 평가 사용자, 판정 전용 profile 이 쓰고, 실행이 끝나면 머신과 함께 사라진다. 다른 비밀값, 운영 데이터, 실제 계정은 쓰지 않는다. 다른 워크플로나 자동 실행으로 넓히려면 사용자의 결정을 다시 받는다.
 - **막지 못하는 것.** 토큰은 PR 의 스택 안에서 쓰이므로 그 PR 의 코드가 읽을 수 있다. 그래서 이 저장소에 push 할 수 있는 사람의 PR 만 받는다. 시작하는 사람은 PR 의 바뀐 코드를 먼저 읽고 그 커밋을 적는다. 읽은 뒤에 push 됐으면 토큰을 받기 전에 거절한다.
 - **결과는 PR 의 코드를 믿는 만큼만 믿는다.** PR 의 스택과 회귀 실행기가 같은 머신에서 먼저 돌므로, 그 코드가 결과 파일이나 도구를 고쳐 결과를 꾸밀 수 있다. 도구를 기본 브랜치에서 받는 것은 실수로 새는 것을 막을 뿐이다. 이 표를 머지의 근거로 쓸 때도 바뀐 코드를 읽는다.
@@ -580,11 +581,13 @@ flowchart TD
 
 ```bash
 # cwd: 저장소 root
-node infra/local/mock-store/check-data.ts      # 자료의 연결과 합계만 검사한다
-node infra/local/mock-store/open.ts            # 기본 상황(plain)으로 연다
-node infra/local/mock-store/open.ts price-up   # 승인한 뒤 값이 오르는 상황으로 연다
+node infra/local/mock-store/check-data.ts             # 자료의 연결과 합계만 검사한다
+node infra/local/mock-store/check-data.ts --screens   # 상황마다 보이지 않는 창에서 끝까지 사 본다
+node infra/local/mock-store/open.ts                   # 기본 상황(plain)으로 연다
+node infra/local/mock-store/open.ts price-up          # 승인한 뒤 값이 오르는 상황으로 연다
 ```
 
+- `--screens` 는 너비 390 과 1280 에서 상황마다 정답 순서로 사고, 일부러 틀리게 산 것을 장부가 잡는지 본다. 모델을 쓰지 않는다. 틀린 자리가 있으면 상황과 폭, 몇 번째 걸음인지 알리고 1 로 끝난다.
 - 상황의 이름은 `infra/local/mock-store/situations/` 의 파일 이름이다. 없는 이름을 주면 쓸 수 있는 이름을 알리고 멈춘다.
 - 가게는 이 컴퓨터에서만 접속하고, 함께 열리는 브라우저 창에서만 보인다. 그 창은 가게 밖의 주소를 열지 못한다. 평소 쓰는 브라우저로는 열 수 없다.
 - 포트는 띄울 때마다 비어 있는 것을 쓴다. 터미널에 조종 입구의 주소가 나온다.

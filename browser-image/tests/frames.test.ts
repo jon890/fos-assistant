@@ -147,7 +147,6 @@ test(
               },
               effect: "write",
               free: false,
-              wide: false,
               allowHuman: false,
             },
           ],

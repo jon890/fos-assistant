@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  SUGGESTION_HEAD,
   USE_CASE_CATEGORIES,
   USE_CASE_ICONS,
 } from "../../web/src/lib/use-cases.ts";
@@ -18,6 +19,9 @@ const GENERAL = "backend/core/src/main/resources/use-cases/general.json";
 const SERVER_CATEGORIES =
   "backend/core/src/main/java/com/bifos/assistant/usecase/domain/UseCaseCategories.java";
 
+const SERVER_SUGGESTION =
+  "backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/SuggestionStartText.java";
+
 type Declared = {
   id: string;
   category?: unknown;
@@ -25,7 +29,7 @@ type Declared = {
   steps?: unknown;
 };
 
-/** 사례를 선언한 파일과 그 사례들이다. 커리어처럼 설치 단위가 `plugin/` 아래인 모듈도 본다. */
+/** 사례를 선언한 파일과 그 사례들이다. */
 function declarations(onlyStable = false): Array<[string, Declared[]]> {
   const found: Array<[string, Declared[]]> = [
     [GENERAL, JSON.parse(readFileSync(join(ROOT, GENERAL), "utf8"))],
@@ -34,16 +38,12 @@ function declarations(onlyStable = false): Array<[string, Declared[]]> {
     withFileTypes: true,
   })) {
     if (!entry.isDirectory()) continue;
-    for (const relative of [
-      `connectors/${entry.name}/assistant.json`,
-      `connectors/${entry.name}/plugin/assistant.json`,
-    ]) {
-      if (!existsSync(join(ROOT, relative))) continue;
-      const declared = JSON.parse(readFileSync(join(ROOT, relative), "utf8"));
-      if (onlyStable && declared.tier !== "stable") continue;
-      if (Array.isArray(declared.use_cases))
-        found.push([relative, declared.use_cases]);
-    }
+    const relative = `connectors/${entry.name}/assistant.json`;
+    if (!existsSync(join(ROOT, relative))) continue;
+    const declared = JSON.parse(readFileSync(join(ROOT, relative), "utf8"));
+    if (onlyStable && declared.tier !== "stable") continue;
+    if (Array.isArray(declared.use_cases))
+      found.push([relative, declared.use_cases]);
   }
   return found;
 }
@@ -102,4 +102,11 @@ test("서버의 범주 이름이 화면 범주 표의 이름과 같은 순서로
     server,
     USE_CASE_CATEGORIES.map((category) => category.label),
   );
+});
+
+test("비서의 제안으로 시작한 글의 머리가 서버와 화면에서 같다", () => {
+  const source = readFileSync(join(ROOT, SERVER_SUGGESTION), "utf8");
+  const head = source.match(/String HEAD = "([^"]+)"/);
+  assert.ok(head, `${SERVER_SUGGESTION} 에서 HEAD 를 찾지 못했다`);
+  assert.equal(head[1], SUGGESTION_HEAD);
 });

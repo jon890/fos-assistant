@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.briefing.application.BriefingConnections;
 import com.bifos.assistant.connector.briefing.application.dto.BoundConnection;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.proactive.check.application.HeldChecks;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
@@ -33,7 +34,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import com.bifos.assistant.task.infra.BriefingItems;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,7 @@ class BriefingTargetsTest {
     private final HermesConnectorClient installs = mock(HermesConnectorClient.class);
     private final ProactiveCheckService proactiveChecks = mock(ProactiveCheckService.class);
     private final BriefingStops briefingStops = mock(BriefingStops.class);
+    private final HeldChecks heldChecks = mock(HeldChecks.class);
     @SuppressWarnings("unchecked")
     private final LiveProperties<BriefingResumeProperties> resume = mock(LiveProperties.class);
     private final EvaluationBriefingNews evaluationNews = mock(EvaluationBriefingNews.class);
@@ -57,7 +59,7 @@ class BriefingTargetsTest {
     private final TaskRepository tasks = mock(TaskRepository.class);
     private final BriefingItems items = mock(BriefingItems.class);
     private final BrowserAgentControl browserControl = mock(BrowserAgentControl.class);
-    private final BriefingTargets targets = new BriefingTargets(primaryAgents, agents, connections, installs, proactiveChecks, briefingStops,
+    private final BriefingTargets targets = new BriefingTargets(primaryAgents, agents, connections, installs, proactiveChecks, briefingStops, heldChecks,
         tasks, items, evaluationNews, browserControl, resume, Clock.fixed(NOW, ZoneOffset.UTC));
 
 

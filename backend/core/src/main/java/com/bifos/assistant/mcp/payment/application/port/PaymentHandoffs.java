@@ -20,8 +20,17 @@ public interface PaymentHandoffs {
     Opened open(Long userId, Long originExecutionId, String tab, Stage stage, Order order);
 
 
-    /** 카드를 띄우기 전에 주문서를 거절할 구매인지만 본다. 거절할 구매면 비서에게 돌려줄 까닭이다. 카드와 묶음은 바꾸지 않는다. */
-    Optional<String> refusal(Long userId, Long originExecutionId, Order order);
+    /**
+     * 카드를 띄우기 전에 주문서를 거절할 구매인지만 본다. 카드와 묶음은 바꾸지 않는다.
+     *
+     * @param tab 넘길 탭. 같은 실행이 이 탭에서 앞서 넘긴 결제도 본다
+     * @return 거절할 구매면 비서에게 돌려줄 까닭
+     */
+    Optional<String> refusal(Long userId, Long originExecutionId, String tab, Order order);
+
+
+    /** 결제라고 밝히지 않은 넘기기를 거절할 까닭이다. 같은 실행이 이 탭에서 앞서 결제를 넘겼으면, 앞 결제를 보이지 않는 카드로 주문서를 또 넘기지 않게 막는다. */
+    Optional<String> undeclaredRefusal(Long userId, Long originExecutionId, String tab);
 
 
     /**
@@ -40,10 +49,7 @@ public interface PaymentHandoffs {
      * @param lookupId 서버가 준 내역 읽기 번호. 없으면 대화의 "다시 찾기" 다
      * @return 비서가 할 일 하나를 말하는 글
      */
-    String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders);
-
-
-    String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable);
+    String report(Long userId, Long originExecutionId, UUID lookupId, Report report);
 
 
     /** 넘기는 화면이다. */
@@ -68,7 +74,8 @@ public interface PaymentHandoffs {
     /**
      * 화면에 보이는 주문서 요약이다. 보이지 않는 값은 null 이다.
      *
-     * @param differentOrder 비서가 사용자가 닫은 결제와 다른 상품의 주문이라고 밝혔는가. 서버는 상품 이름을 비교하지 않고 이 판단을 따른다
+     * @param options 옵션이 없는 상품이면 빈 목록이다
+     * @param differentOrder 비서가 사용자가 닫았거나 내역에서 확인한 결제와 다른 상품의 주문이라고 밝혔는가. 서버는 상품 이름을 비교하지 않고 이 판단을 따른다
      */
     record Order(String siteName, String product, List<String> options, Integer quantity, Long amountKrw, boolean differentOrder) {
 
@@ -78,14 +85,48 @@ public interface PaymentHandoffs {
 
 
         public Order {
-            options = options == null ? List.of() : List.copyOf(options);
+            options = options == null ? null : List.copyOf(options);
         }
     }
 
-    /** 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다. */
-    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
+    /**
+     * 비서가 읽은 내역이다.
+     *
+     * @param readable 지시한 내역을 모두 읽었는가
+     * @param ordersReadable 주문 내역을 읽었는가. 지시가 따로 적으라고 하지 않았으면 null
+     * @param paymentsReadable 결제 내역을 읽었는가. 지시가 따로 적으라고 하지 않았으면 null
+     * @param emptyHistories 줄이 없는 내역을 비었다고 본 근거
+     */
+    record Report(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories) {
+
+        public Report {
+            orders = List.copyOf(orders);
+            emptyHistories = List.copyOf(emptyHistories);
+        }
+    }
+
+    /**
+     * 줄이 없는 내역을 비었다고 본 근거다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다.
+     *
+     * @param seenText 화면이 내역에 대해 보인 글. 적지 않았으면 null
+     * @param viewedRange 본 기간과 걸러 보는 조건. 적지 않았으면 null
+     */
+    record EmptyHistory(String source, String seenText, String viewedRange) {
+    }
+
+    /**
+     * 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다.
+     *
+     * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이다
+     */
+    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
         }
 
 

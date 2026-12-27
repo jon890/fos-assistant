@@ -16,15 +16,21 @@ import com.bifos.assistant.instruction.domain.InstructionChange;
 import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionDocument;
 import com.bifos.assistant.instruction.domain.InstructionId;
+import com.bifos.assistant.instruction.infra.InstructionColumns;
 import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -63,7 +69,7 @@ class InstructionStartupTest {
 
     @Test
     @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
-    @DisplayName("지시문이 한 줄도 없는 DB 로 뜨면 저장소의 사본이 모두 들어가고 판 번호는 1 이다")
+    @DisplayName("지시문이 한 줄도 없는 DB 로 뜨면 저장소의 사본이 모두 들어가고, 사본이 아직 없는 새 지시문은 변경 파일로 만든다")
     void seedsEmptyDatabase() {
         InstructionTestSupport.clear(jdbc);
         InstructionCatalog catalog = InstructionCatalog.current();
@@ -71,8 +77,10 @@ class InstructionStartupTest {
 
         image.start();
 
-        assertThat(image.sets.current().edition()).isEqualTo(1);
+        assertThat(image.sets.current().edition()).as("첫 채우기 뒤 변경 파일마다 하나씩 오른다").isEqualTo(1 + new InstructionChanges().read().size());
         new InstructionCopies().read().forEach((id, copy) -> assertThat(stored(id)).isEqualTo(copy.render()));
+        new InstructionChanges().read().values().stream().filter(InstructionChange::creates)
+            .forEach(change -> assertThat(stored(change.id())).isEqualTo(change.created().render()));
         assertThat(image.sets.current().body(InstructionCatalog.CONNECTED_FACTS)).isEqualTo(new InstructionCopies().read().get(InstructionCatalog.CONNECTED_FACTS.id()).body());
     }
 
@@ -287,11 +295,160 @@ class InstructionStartupTest {
     }
 
 
+    @Test
+    @DisplayName("배포 전 확인은 모양 번호가 오른 이미지의 변경 파일이 지금 글에 맞으면 통과하고 아무것도 쓰지 않는다")
+    void checkPassesApplicableChangeWithoutWriting() {
+        InstructionTestSupport.clear(jdbc);
+        image(BEFORE, COPY, Map.of()).check();
+        assertThat(rowCount()).as("빈 DB 를 채우지 않는다").isZero();
+        image(BEFORE, COPY, Map.of()).start();
+        documents.save(BEFORE, "도구는 old_tool 이다.\n관리자가 고친 문장.", 1, 7L);
+        List<String> before = rows();
+
+        image(AFTER, COPY, CHANGE).check();
+
+        assertThat(rows()).isEqualTo(before);
+        image(AFTER, COPY, CHANGE).start();
+        before = rows();
+        image(AFTER, COPY, CHANGE).check();
+        assertThat(rows()).isEqualTo(before);
+    }
+
+
+    @Test
+    @DisplayName("배포 전 확인은 앞 문장을 찾지 못하는 변경 파일과 이미 적용했는데 고친 변경 파일을 기동과 같은 까닭으로 막고 본문은 알리지 않는다")
+    void checkStopsOnUnusableChange() {
+        InstructionTestSupport.clear(jdbc);
+        image(BEFORE, COPY, Map.of()).start();
+        image(AFTER, COPY, CHANGE).start();
+        List<String> before = rows();
+
+        assertCheckStops(image(AFTER, COPY, Map.of(SECOND, change(2, "old_tool", "edited_tool"))), "이미 적용한 변경 파일이 달라졌다");
+        assertThat(rows()).isEqualTo(before);
+
+        InstructionTestSupport.clear(jdbc);
+        image(BEFORE, COPY, Map.of()).start();
+        documents.save(BEFORE, "도구 문장을 관리자가 바꿨다.\n한 문장으로 알린다.", 1, 7L);
+        before = rows();
+
+        assertCheckStops(image(AFTER, COPY, CHANGE), "sample@2 변경 파일의 1번째 짝에서 바꿀 문장이 지금 글에 꼭 한 번 나오지 않는다");
+        assertThat(rows()).isEqualTo(before);
+    }
+
+
+    @Test
+    @DisplayName("배포 전 확인은 앞 글과 새 글을 사람이 모두 고쳤으면 막고, 앞 글만 고쳤으면 통과한다")
+    void checkSeesWhoSavedEachText() {
+        InstructionTestSupport.clear(jdbc);
+        image(BEFORE, COPY, Map.of()).start();
+        image(AFTER, COPY, CHANGE).start();
+        documents.save(BEFORE, "도구는 old_tool 이다.\n되돌린 동안 고친 문장.", 1, 7L);
+
+        image(AFTER, COPY, CHANGE).check();
+
+        documents.save(AFTER, "도구는 new_tool 이다.\n새 이미지에서 고친 문장.", 1, 7L);
+        assertCheckStops(image(AFTER, COPY, CHANGE), "사람이 모두 고쳤다");
+    }
+
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("배포 전 확인은 사본이 DB 와 다르거나 읽지 못해도 통과하고, 다른 지시문의 열쇠만 알린다")
+    void checkOnlyReportsDifferentCopies(CapturedOutput output) {
+        InstructionTestSupport.clear(jdbc);
+        image(BEFORE, COPY, Map.of()).start();
+        image(BEFORE, COPY, Map.of()).check();
+        assertThat(output).doesNotContain("instruction copies");
+
+        image(BEFORE, copy("사본에만 있는 글."), Map.of()).check();
+        assertThat(output).contains("instruction copies differ from database, ignored instructions=[sample@1]")
+            .doesNotContain("사본에만 있는 글", "한 문장으로 알린다");
+
+        InstructionCopies broken = mock(InstructionCopies.class);
+        when(broken.read()).thenThrow(new IllegalArgumentException("지시문의 머리를 읽지 못했다"));
+        new Image(new InstructionCatalog(List.of(BEFORE)), broken, changes(Map.of())).check();
+        assertThat(output).contains("instruction copies are unreadable");
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @DisplayName("아침 브리핑의 누르기 문장은 빈 DB 와 앞 번호까지 적용된 DB 어느 쪽으로 떠도 새 글로 쓰이고 앞 글은 그대로 남는다")
+    void advancesBriefingClickRulesFromEmptyAndPreviousDatabase() {
+        InstructionTestSupport.clear(jdbc);
+        realImage(InstructionCatalog.current()).start();
+        assertBriefingClickRules();
+
+        InstructionTestSupport.clear(jdbc);
+        InstructionId first = InstructionCatalog.BRIEFING.id().withContract(1);
+        realImage(previousBriefing(first)).start();
+        String before = stored(first);
+        assertThat(before).contains("양식을 제출하거나 저장, 삭제, 보내기 같은 단추를 누르지 않는다.");
+
+        realImage(InstructionCatalog.current()).check();
+        realImage(InstructionCatalog.current()).start();
+
+        assertBriefingClickRules();
+        assertThat(stored(first)).isEqualTo(before);
+    }
+
+
+    private void assertBriefingClickRules() {
+        Image image = realImage(InstructionCatalog.current());
+        assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web", Map.of("press", "")))
+            .contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다.")
+            .doesNotContain("저장, 삭제, 보내기 같은 단추를");
+        assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web.press"))
+            .contains("결제, 송금, 매수, 매도, 충전이 되는 단추는 누르지 않는다.",
+                "비밀번호나 개인 정보를 바꾸는 양식의 저장과 변경 단추도 누르지 않는다.",
+                "누르면 무엇이 되는지 모르면 누르지 않는다.");
+    }
+
+
+    /** 저장소의 사본과 변경 파일을 든 이미지다. 선언보다 새 번호의 변경 파일은 그 이미지에 없던 것이라 뺀다. */
+    private Image realImage(InstructionCatalog catalog) {
+        Map<InstructionId, InstructionChange> known = new TreeMap<>(new InstructionChanges().read());
+        known.keySet().removeIf(id -> catalog.declarations().stream()
+            .anyMatch(declaration -> declaration.id().key().equals(id.key()) && declaration.id().contract() < id.contract()));
+        return new Image(catalog, new InstructionCopies(), changes(known));
+    }
+
+
+    private static Set<String> without(Set<String> names, String added) {
+        return names.stream().filter(name -> !name.equals(added)).collect(Collectors.toSet());
+    }
+
+
+    private static InstructionCatalog previousBriefing(InstructionId first) {
+        InstructionDeclaration now = InstructionCatalog.BRIEFING;
+        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(now.parts(), "web.press"), without(now.slots(), "press"), now.names());
+        return new InstructionCatalog(InstructionCatalog.current().declarations().stream()
+            .map(declaration -> declaration.equals(now) ? previous : declaration).toList());
+    }
+
+
     private void assertStops(Image image, String problem) {
         assertThatThrownBy(image::start)
             .isInstanceOf(IncompleteInstructionsException.class)
             .hasMessageContaining(problem)
             .hasMessageNotContaining("한 문장으로 알린다");
+    }
+
+
+    private void assertCheckStops(Image image, String problem) {
+        assertThatThrownBy(image::check)
+            .isInstanceOf(IncompleteInstructionsException.class)
+            .hasMessageContaining(problem)
+            .hasMessageNotContaining("한 문장으로 알린다");
+    }
+
+
+    /** 지시문의 줄과 이력 전부다. */
+    private List<String> rows() {
+        return jdbc.queryForList(
+            "SELECT CONCAT('now ', id, ' ', revision, ' ', content) FROM memory WHERE collection = 'instructions'"
+                + " UNION ALL SELECT CONCAT('old ', memory_id, ' ', revision, ' ', content) FROM memory_revision WHERE collection = 'instructions' ORDER BY 1",
+            String.class);
     }
 
 
@@ -339,16 +496,23 @@ class InstructionStartupTest {
 
         private final InstructionSets sets;
         private final InstructionStartup startup;
+        private final InstructionCheck check;
 
 
         private Image(InstructionCatalog catalog, InstructionCopies copies, InstructionChanges changes) {
             this.sets = new InstructionSets(catalog, repository);
             this.startup = new InstructionStartup(catalog, copies, changes, store, repository, sets, manager);
+            this.check = new InstructionCheck(catalog, copies, changes, new InstructionColumns(jdbc), repository, manager);
         }
 
 
         private void start() {
             startup.afterSingletonsInstantiated();
+        }
+
+
+        private void check() {
+            check.run();
         }
     }
 }

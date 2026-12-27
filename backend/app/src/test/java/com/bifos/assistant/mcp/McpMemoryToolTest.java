@@ -52,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -163,73 +164,12 @@ class McpMemoryToolTest {
             .map(tool -> tool.path("name").asString())
             .toList();
         var purchaseTools = List.of("purchase_candidates", "purchase_preview_report");
-        assertThat(names).doesNotHaveDuplicates();
-        if (AgentExecution.LAST_CHOICE_INTAKE) {
-            assertThat(names).containsSequence("agent_stop", purchaseTools.getFirst(), purchaseTools.getLast(), "agent_report");
-        } else {
-            assertThat(names).doesNotContainAnyElementsOf(purchaseTools);
-        }
-        assertThat(names.stream().filter(name -> !purchaseTools.contains(name)))
-            .containsExactly(
-                "memory_read",
-                "artifact_write",
-                "agent_list",
-                "agent_delegate",
-                "agent_delegate_steps",
-                "agent_status",
-                "agent_stop",
-                "agent_report",
-                "ask_user",
-                "agent_ask_answer",
-                "browser_handoff",
-                "payment_orders_report",
-                "follow_up_propose",
-                "list_media_observations",
-                "record_media_observation",
-                "content_draft_write",
-                "content_draft_read",
-                "content_draft_image",
-                "content_draft_preview",
-                "content_draft_save",
-                "approval_resume",
-                "file_space_put",
-                "file_space_search",
-                "file_space_read",
-                "connector_list",
-                "memory_remember",
-                "memory_search",
-                "memory_set_kinds",
-                "task_list",
-                "task_read",
-                "task_create",
-                "task_update",
-                "task_set_state",
-                "task_delete",
-                "follow_up_list",
-                "follow_up_done",
-                "work_tree_list",
-                "work_tree_read",
-                "conversation_search",
-                "conversation_read",
-                "memory_forget",
-                "user_profile_read",
-                "user_profile_update",
-                "service_connect",
-                "browser_turn_wait",
-                "browser_login_needed",
-                "browser_page_read",
-                "browser_page_screenshot",
-                "browser_page_open",
-                "browser_page_click",
-                "browser_page_act",
-                // 간편인증 카드 도구가 기본으로 켜져 있어 목록에 있다.
-                "browser_simple_auth_request",
-                "browser_file_save",
-                "knowledge_write",
-                "knowledge_archive",
-                "task_knowledge_read",
-                "task_knowledge_write",
-                "task_knowledge_result");
+        // 저장소 테스트도 읽는 기준값이다. 도구를 더하면 여기서 실패해 기준값과 한국어 이름을 함께 고치게 한다.
+        List<String> expected = new ClassPathResource("mcp/tool-names.txt").getContentAsString(StandardCharsets.UTF_8).lines()
+            .filter(name -> AgentExecution.LAST_CHOICE_INTAKE || !purchaseTools.contains(name))
+            .toList();
+        assertThat(names).as("도구를 더하거나 빼거나 옮겼으면 core 의 src/test/resources/mcp/tool-names.txt 를 같은 순서로 고친다")
+            .containsExactlyElementsOf(expected);
         JsonNode search = StreamSupport.stream(listed.path("result").path("tools").spliterator(), false)
             .filter(tool -> "memory_search".equals(tool.path("name").asString()))
             .findFirst().orElseThrow();

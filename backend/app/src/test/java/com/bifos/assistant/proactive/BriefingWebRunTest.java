@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
@@ -44,13 +46,12 @@ import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import java.time.Instant;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,13 +131,6 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         task = briefings.ensure(owner.id()).orElseThrow();
         browserControl.setUser(owner, true);
         stub().willAnswer(command -> answer(BRIEFING));
-    }
-
-
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", owner.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", owner.id());
     }
 
 
@@ -249,6 +243,8 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         HermesRunCommand sent = stub().received().getLast();
         assertThat(sent.input()).contains("example.com 로그인하고 다시 읽어 줘", "[브리핑의 웹 서비스 다시 읽기]", "주소: " + CALENDAR,
             "읽을 것: 오늘과 내일 일정", "browser_login_needed");
+        assertThat(sent.input()).as("누르지 않을 단추의 기준은 브리핑과 같은 글이다")
+            .contains(InstructionTestSupport.sets().current().part(InstructionCatalog.BRIEFING, "web.press"));
         assertThat(sent.instructions()).as("다시 읽기는 보기만 한다").contains(UnattendedInstructions.SECTION);
         assertThat(sent.input()).as("다른 웹 서비스는 주지 않는다").doesNotContain("news.example.org");
         ResumeItems.Item item = lastCheck().resumeItems().item("r1").orElseThrow();
@@ -419,7 +415,7 @@ class BriefingWebRunTest extends EventWatchTestSupport {
         assertThat(String.valueOf(toolAccess.readOnlyScope(caller(next.id()), "넘기지 않았다").orElseThrow())).contains("read_only");
         // 읽기만 하는 이어 가기는 화면 넘기기로 사람에게 조작을 부탁하지 않는다
         assertThat(String.valueOf(paymentTools.screen(caller(next.id()), "identity", "current", null, null))).contains("read_only");
-        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET, null))).contains("읽기만 하는 일이라");
+        assertThat(String.valueOf(paymentTools.handoff(caller(next.id()), "current", PaymentHandoffs.Stage.ORDER_SHEET))).contains("읽기만 하는 일이라");
 
         // 보통 turn 에서 이어 가는 turn 은 범위가 없다
         AgentExecution plain = continuedRun(read);

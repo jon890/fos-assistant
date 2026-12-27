@@ -28,7 +28,6 @@ import com.bifos.assistant.quality.domain.type.EvalTurnState;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
-import com.bifos.assistant.quality.store.infra.repository.EvalRunRows;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -109,7 +108,6 @@ class QualityAdminControllerTest {
 
     @BeforeEach
     void setUp() {
-        EvalRunRows.clear(runs);
         agents.deleteAll();
         users.deleteAll();
         people.deleteAll();

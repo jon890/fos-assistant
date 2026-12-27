@@ -9,7 +9,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.application.BrowserHumanHold;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import com.bifos.assistant.connector.action.application.dto.HandoffNotice;
@@ -44,15 +43,13 @@ class HandoffOpeningsTest {
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final ConversationNotices conversations = mock(ConversationNotices.class);
-    private final BrowserHumanHold holds = mock(BrowserHumanHold.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final HandoffOpenings openings = new HandoffOpenings(actions, new ConnectorActionSignals(events, notifications, conversations), notifications, conversations, holds);
+    private final HandoffOpenings openings = new HandoffOpenings(actions, new ConnectorActionSignals(events, notifications, conversations), notifications, conversations);
 
 
     @BeforeEach
     void setUp() {
         when(conversations.publicIdOf(CONVERSATION)).thenReturn(Optional.of(CONVERSATION_PUBLIC));
-        when(holds.heldFrom(USER)).thenReturn(Optional.empty());
     }
 
 
@@ -68,31 +65,6 @@ class HandoffOpeningsTest {
         verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), eq(need.title()), any(),
             eq(new NotificationTarget(NotificationTargetType.CONVERSATION, CONVERSATION_PUBLIC)), eq(ACTION_PUBLIC));
         verify(events, times(1)).publishEvent(new ConnectorActionChanged(CONVERSATION, ACTION_PUBLIC));
-    }
-
-
-    @Test
-    @DisplayName("사람이 보고 있는 그 대화의 패널에서 브라우저를 넘겨받았으면 알리지 않고 카드의 변경 사건만 낸다")
-    void skipsNoticeWhenWatchingConversation() {
-        when(holds.heldFrom(USER)).thenReturn(Optional.of(CONVERSATION_PUBLIC.toString()));
-        ConnectorAction action = action(HandoffNeed.HUMAN_BROWSER, CONVERSATION);
-
-        openings.open(action, ActionHandoff.open(HandoffNeed.HUMAN_BROWSER, null, NOW), HandoffNotice.of("비서"));
-
-        verifyNoNotice();
-        verify(events).publishEvent(new ConnectorActionChanged(CONVERSATION, ACTION_PUBLIC));
-    }
-
-
-    @Test
-    @DisplayName("다른 대화나 내 브라우저에서 넘겨받았으면 보고 있지 않은 대화라 알린다")
-    void noticesWhenHeldFromElsewhere() {
-        when(holds.heldFrom(USER)).thenReturn(Optional.of(UUID.randomUUID().toString()));
-        ConnectorAction action = action(HandoffNeed.HUMAN_BROWSER, CONVERSATION);
-
-        openings.open(action, ActionHandoff.open(HandoffNeed.HUMAN_BROWSER, null, NOW), HandoffNotice.of("비서"));
-
-        verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), any(), any(), any(), eq(ACTION_PUBLIC));
     }
 
 
@@ -132,18 +104,6 @@ class HandoffOpeningsTest {
 
         verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), eq(HandoffNeed.PAYMENT.title()), any(), any(),
             eq(ACTION_PUBLIC));
-    }
-
-
-    @Test
-    @DisplayName("결제 경로의 넘기기는 사람이 그 대화의 패널에서 브라우저를 쥐고 있어도 알린다")
-    void paymentPathNotifiesEvenWhenWatching() {
-        when(holds.heldFrom(USER)).thenReturn(Optional.of(CONVERSATION_PUBLIC.toString()));
-        ConnectorAction action = action(HandoffNeed.HUMAN_BROWSER, CONVERSATION);
-
-        openings.announce(action, HandoffNotice.of("서비스").evenWhenWatching());
-
-        verify(notifications).notify(eq(USER), eq(NotificationKind.HANDOFF_REQUESTED), any(), any(), any(), eq(ACTION_PUBLIC));
     }
 
 

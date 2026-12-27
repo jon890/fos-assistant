@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.ChildExecutionRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
@@ -168,16 +169,20 @@ public class SubtaskRunner {
                 : next -> attempts.replaceRuntimeSession(subtaskId, subtask.runtimeSessionId(), next);
             RunOrigin known = new RunOrigin(
                 subtask.startedFromUnattendedWork(origins::fromUnattendedWork), subtask.viewOnly(origins::viewOnly), subtask.evaluation());
+            AgentExecution current = subtask.currentExecutionId() == null ? null : executions.findById(subtask.currentExecutionId()).orElse(null);
+            StartKind kind = startKind(subtask, current, unparented, grandchild.isPresent());
+            input = input.following(grandchild.map(DelegatedAskRow::getExecutionId)
+                .orElseGet(() -> kind == StartKind.CONTINUATION ? subtaskExecutions.findLastOwnSinceQueued(subtaskId) : null));
             handedOff = true;
             if (unparented) {
                 runner.runUnparented(
                     user, conversation.get(), agent, input, keyOf(subtask), null, false, session, onRowCreated, onSession, handoff,
                     subtask.promoted(), subtask.promoted() && grandchild.isPresent() ? subtask.id() : null,
-                    known);
+                    known, kind);
             } else {
                 runner.run(
                     user, conversation.get(), origin, agent, input, keyOf(subtask), false, session, onRowCreated, onSession, handoff,
-                    known);
+                    known, kind);
             }
             if (!handoff.rowCreated()) {
                 afterNoRow(userId, subtaskId, startedAt, handoff.failure());
@@ -192,6 +197,21 @@ public class SubtaskRunner {
                 runs.release();
             }
         }
+    }
+
+
+    /**
+     * 이 시도의 시작 종류다. 사람의 고침으로 다시 줄 세운 줄은 지금 실행 번호가 남아 있어도 고친 turn 이 새로 맡긴 일이라, 지금 실행이 마지막으로 줄 선 뒤에 시작했을 때만 앞 실행을
+     * 잇는다(docs/features/admin/usage-daily-quota/design.md 의 "시작 종류").
+     *
+     * @param current 줄의 지금 실행. 아직 돈 적이 없으면 null
+     * @param unparented 맡긴 답 없이 도는 일. 사람이 맡길 때 이미 판정했다
+     * @param grandchild 답을 받은 손자 질문을 잇는 시도
+     */
+    static StartKind startKind(DelegatedSubtask subtask, AgentExecution current, boolean unparented, boolean grandchild) {
+        boolean accepted = unparented && subtask.currentExecutionId() == null;
+        boolean ranSinceQueued = current != null && !current.startedAt().isBefore(subtask.queuedAt());
+        return grandchild || accepted || ranSinceQueued ? StartKind.CONTINUATION : StartKind.PART_OF_RUN;
     }
 
 
@@ -347,7 +367,7 @@ public class SubtaskRunner {
 
     /** 예매에서 선택을 받는 때다. 자리를 먼저 잡으면 사람이 고르기 전에 결제 화면에 닿아 비서가 이어 갈 수 없다. */
     static final String BOOKING_ORDER = "예매라면 좌석이나 자리를 잡기 전에 purchase_candidates 의 후보 카드로 사람의 마지막 선택을 받고, 고른 뒤에 그 자리를 잡는다. "
-        + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_handoff 의 payment, ORDER_SHEET 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
+        + "선택을 받기 전에 이미 잡았으면 결제 단추를 누르지 않고 browser_page_act 의 handoff_required 로 화면을 넘겨 사용자가 직접 결제하게 한다.\n\n";
 
 
     /** 같은 사용자의 비공개 구매 담당에게 이번 구매 요청의 원문을 직접 전한다. */

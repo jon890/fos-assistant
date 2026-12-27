@@ -31,7 +31,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryCapture;
@@ -41,6 +41,8 @@ import com.bifos.assistant.memory.infra.MemoryCaptureRepository;
 import com.bifos.assistant.memory.infra.MemoryRepository;
 import com.bifos.assistant.quality.application.dto.OpenedEval;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalSetup;
+import com.bifos.assistant.quality.domain.EvalMemorySetup;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
@@ -78,8 +80,8 @@ import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestClock;
@@ -376,6 +378,32 @@ class EvalCleanerTest {
 
 
     @Test
+    @DisplayName("기억을 준비한 뒤 재기동으로 끊긴 문항은 다시 비우기가 준비한 기억을 지우고 비우기 끝남을 적는다")
+    void recleanErasesPreparedMemoryOfInterruptedQuestion() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        QualityRun run = QualityRun.startEval(saved.groupId(), QualityRunTrigger.ADMIN, 1, EvalResult.started("MEDIUM", List.of("b")), NOW);
+        run.recordEval(run.evalResult().withItem(new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW.minusSeconds(5),
+            null, null, List.of(), false)));
+        run.occupySlot();
+        Long runId = runs.save(run).id();
+        EvalActionTrail trail = new EvalActionTrail();
+        trail.recordsTo(thing -> evalRuns.recordMade(runId, "b", "q", thing));
+        EvalQuestion question = new EvalQuestion("q", "tag", List.of(), null, false, null, null,
+            new EvalSetup(null, null, null, List.of(new EvalMemorySetup("준비한 기억", "본문", "career", null, false))));
+        assertThat(outsideActions.prepare(evaluation, question, trail)).isNull();
+        Long memory = trail.preparedMemories().getFirst();
+        assertThat(memories.findById(memory)).isPresent();
+
+        evalRuns.interruptRunning();
+        cleaner.recleanFinished();
+
+        assertThat(memories.findById(memory)).isEmpty();
+        assertThat(runs.findById(runId).orElseThrow().evalResult().cleaned()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("문항이 대화 밖에 만든 것은 문항 줄을 다시 적거나 끊김으로 닫아도 남고, 되돌릴 줄 모르는 종류가 있으면 다시 비우기가 비우기 끝남을 적지 않는다")
     void madeSurvivesAndBlocksCleanedUntilKnown() {
         AppUser saved = evaluationUserIn(freshGroup());
@@ -529,6 +557,38 @@ class EvalCleanerTest {
         assertThat(newFile).hasContent("새 평가가 만든 파일");
         assertThat(evalRuns.madeOf(opened.run().id(), "workspace", current.id()))
             .containsExactly(new MadeThing(EvalMadeCleaner.WORKSPACE_PATH, currentName));
+    }
+
+
+    @Test
+    @DisplayName("격리된 옛 평가를 다시 비워도 다음 평가의 같은 문항이 같은 제목으로 준비한 기억은 남는다")
+    void recleanKeepsPreparedMemoryFromNextRunOfSameQuestion() {
+        AppUser saved = evaluationUserIn(freshGroup());
+        CurrentUser evaluation = EvaluationUserService.asCurrentUser(saved);
+        EvalQuestion question = new EvalQuestion("q", "tag", List.of(), null, false, null, null,
+            new EvalSetup(null, null, null, List.of(new EvalMemorySetup("준비한 기억", "본문", "career", null, false))));
+        List<MadeThing> made = new ArrayList<>();
+        EvalActionTrail oldTrail = new EvalActionTrail();
+        oldTrail.recordsTo(made::add);
+        assertThat(outsideActions.prepare(evaluation, question, oldTrail)).isNull();
+        // 기억은 지웠지만 비우기 끝남을 적지 못한 채 격리된 평가다
+        memoryService.delete(evaluation, oldTrail.preparedMemories().getFirst());
+        ItemResult oldItem = new ItemResult("b", "q", EvalItemStatus.FAILED, "TIMED_OUT", List.of(), 0, NOW.minus(Duration.ofHours(2)), null, null, List.of(),
+            false);
+        for (MadeThing thing : made) {
+            oldItem = oldItem.withMade(thing);
+        }
+        Long oldId = runs.save(finishedHolder(saved.groupId(), NOW.minus(Duration.ofMinutes(90)), List.of(oldItem))).id();
+        OpenedEval opened = evalRuns.open(saved.id(), List.of("b"), "MEDIUM", 1);
+        evalRuns.record(opened.run().id(), new ItemResult("b", "q", EvalItemStatus.RUNNING, null, List.of(), 0, NOW, null, null, List.of(), false));
+        EvalActionTrail trail = new EvalActionTrail();
+        trail.recordsTo(thing -> evalRuns.recordMade(opened.run().id(), "b", "q", thing));
+        assertThat(outsideActions.prepare(evaluation, question, trail)).isNull();
+
+        cleaner.recleanFinished();
+
+        assertThat(runs.findById(oldId).orElseThrow().evalResult().cleaned()).isTrue();
+        assertThat(memories.findById(trail.preparedMemories().getFirst())).isPresent();
     }
 
 
@@ -812,7 +872,6 @@ class EvalCleanerTest {
 
 
     private void clean() {
-        EvalRunRows.clear(runs);
         captures.deleteAll();
         memories.deleteAll();
         followUps.deleteAll();

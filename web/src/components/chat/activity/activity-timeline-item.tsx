@@ -14,7 +14,6 @@ import { formatSeconds } from "@/lib/format";
 import type { MemoryUse } from "@/lib/memory-use-api";
 import { bareName, isReadableDetail } from "@/lib/tool-label";
 import { Markdown } from "@/components/chat/markdown";
-import { GiveBackButton } from "@/components/browser/give-back-button";
 import {
   HELD_WAIT_TEXT,
   HeldWaitNote,
@@ -111,13 +110,11 @@ export function ActivityTimelineItem({
   item,
   memoryUses,
   memoryUseActions,
-  giveBack,
   heldConversationId,
 }: {
   item: ActivityItem;
   memoryUses?: MemoryUse[];
   memoryUseActions?: MemoryUseActions;
-  giveBack: boolean;
   /** undefined 면 안내를 그리지 않는다. 대화가 없으면 null 이다. */
   heldConversationId?: string | null;
 }) {
@@ -198,7 +195,6 @@ export function ActivityTimelineItem({
         isReadableDetail(item.name) ? (
           <p className="break-words text-muted-foreground">{item.detail}</p>
         ) : null}
-        {giveBack ? <GiveBackButton /> : null}
         {heldConversationId !== undefined ? (
           <HeldWaitNote
             text={HELD_WAIT_TEXT}

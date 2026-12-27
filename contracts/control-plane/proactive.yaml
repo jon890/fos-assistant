@@ -246,6 +246,26 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: PUT /api/v1/briefing
+  /api/v1/briefing/runs:
+    post:
+      tags:
+      - proactive
+      operationId: runBriefingNow
+      description: 요청자의 아침 브리핑을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/briefing/runs
   /api/v1/briefing/resume:
     post:
       tags:
@@ -993,6 +1013,59 @@ paths:
               schema:
                 $ref: common.yaml#/components/schemas/ErrorResponse
       summary: GET /api/v1/tasks/{taskId}/runs
+    post:
+      tags:
+      - proactive
+      operationId: runTaskNow
+      description: 요청자의 작업을 정해진 시각과 같은 시작 코드와 권한으로 지금 한 번 돌린다. 다음 예정 시각은 바뀌지 않는다. 본문은 받지 않는다
+      parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunNowResult'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: POST /api/v1/tasks/{taskId}/runs
+  /api/v1/tasks/runs/{runId}/writes:
+    get:
+      tags:
+      - proactive
+      operationId: runWrites
+      description: 그 발화가 바깥 서비스에 한 일을 부른 순으로 준다. 모델의 답이 아니라 작업 기록에서 만든다. 남의 발화는 없는 것으로 답한다
+      parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskRunWriteList'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorResponse
+      summary: GET /api/v1/tasks/runs/{runId}/writes
 components:
   schemas:
     ResumeRequest:
@@ -1632,6 +1705,26 @@ components:
         started:
           type: boolean
           description: 항상 참이고 결과는 살펴보기를 마친 뒤 기본 대화에 남는다
+    RunNowResult:
+      type: object
+      required:
+      - outcome
+      - reason
+      properties:
+        outcome:
+          $ref: '#/components/schemas/RunNowOutcome'
+        reason:
+          type: string
+          nullable: true
+          description: 돌리지 않은 까닭이다. 값은 TaskRunView 의 reason 과 같다. outcome 이 SKIPPED 가 아니면 null 이다
+    RunNowOutcome:
+      type: string
+      description: STARTED 는 시작했다, WAITING 은 다른 대화가 끝나면 시작한다, ALREADY_RUNNING 은 이미 기다리거나 도는 실행이 있어 새로 만들지 않았다, SKIPPED 는 돌리지 않았다
+      enum:
+      - STARTED
+      - WAITING
+      - ALREADY_RUNNING
+      - SKIPPED
     TaskRunView:
       type: object
       required:
@@ -1674,6 +1767,57 @@ components:
           type: string
           format: date-time
           nullable: true
+    TaskRunWriteList:
+      type: object
+      required:
+      - writes
+      properties:
+        writes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskRunWriteView'
+    TaskRunWriteView:
+      type: object
+      required:
+      - service
+      - title
+      - items
+      - result
+      - undo
+      - occurredAt
+      properties:
+        service:
+          type: string
+          description: 플러그인 이름이다
+        title:
+          type: string
+          description: 무엇을 했는지다. 도구 이름이 아니라 플러그인이 선언한 제목이다
+        items:
+          type: array
+          description: 대상 이름이다. 대화를 지워 원문이 없거나 지금 선언을 읽지 못하면 비어 있다
+          items:
+            type: string
+        result:
+          $ref: '#/components/schemas/TaskRunWriteResult'
+        undo:
+          $ref: '#/components/schemas/TaskRunWriteUndo'
+        occurredAt:
+          type: string
+          format: date-time
+    TaskRunWriteResult:
+      type: string
+      description: DONE 은 완료, FAILED 는 되지 않은 것이 분명한 실패다. UNKNOWN 은 연결이 끊기거나 시간이 지나 됐는지 모르는 것이고 서버는 다시 하지 않는다
+      enum:
+      - DONE
+      - FAILED
+      - UNKNOWN
+    TaskRunWriteUndo:
+      type: string
+      description: TOOL 은 대화에서 부탁하면 되돌리는 도구가 있다. MANUAL 은 되돌리는 도구를 따로 선언하지 않아 반대로 바꾸거나 그 서비스의 화면에서 되돌린다. NONE 은 되돌릴 것이 없거나 되돌릴 수 있는지 모른다
+      enum:
+      - TOOL
+      - MANUAL
+      - NONE
     CheckStatusLastCheckView:
       type: object
       nullable: true
@@ -1767,12 +1911,13 @@ components:
       - null
     CheckSkippedReason:
       type: string
-      description: 모델을 부르지 않고 예약 살펴보기를 끝낸 까닭이다
+      description: 모델을 부르지 않고 예약 살펴보기를 끝낸 까닭이다. NOTICE_LIMIT 은 먼저 알리는 하루 횟수를 다 쓴 것이다
       nullable: true
       enum:
       - NO_CHANGE
       - UNREAD_REPORT
       - QUIET_HOURS
+      - NOTICE_LIMIT
       - null
     CheckBlockerCode:
       type: string

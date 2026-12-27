@@ -45,6 +45,11 @@ export function resumeTask(id: string): Promise<Response> {
   return fetch(`${taskPath(id)}/resume`, { method: "POST" });
 }
 
+/** 예정 시각을 기다리지 않고 한 번 돌린다. */
+export function runTaskNow(id: string): Promise<Response> {
+  return fetch(`${taskPath(id)}/runs`, { method: "POST" });
+}
+
 export function deleteTask(id: string): Promise<Response> {
   return fetch(taskPath(id), { method: "DELETE" });
 }
@@ -52,4 +57,9 @@ export function deleteTask(id: string): Promise<Response> {
 /** 최근 실행을 예정 시각의 역순으로 읽는다. */
 export function fetchTaskRuns(id: string, limit: number): Promise<Response> {
   return fetch(`${taskPath(id)}/runs?limit=${limit}`, { cache: "no-store" });
+}
+
+/** 발화 하나가 바깥 서비스에 한 일을 부른 순으로 읽는다. */
+export function fetchRunWrites(runId: string): Promise<Response> {
+  return fetch(`/api/tasks/runs/${runId}/writes`, { cache: "no-store" });
 }

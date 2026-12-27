@@ -45,8 +45,11 @@ function dueOrder(a: FollowUpView, b: FollowUpView): number {
  */
 export function WorkBoard({
   onWaitingCount,
+  onSettled,
 }: {
   onWaitingCount?: (count: number | null) => void;
+  /** 세 열을 모두 읽었거나 읽지 못했다. 보드의 높이가 정해져 아래 묶음의 자리가 더 밀리지 않는다 */
+  onSettled?: () => void;
 }) {
   const reportOpen = useReportOpenFollowUps();
   const onFollowUps = useCallback(
@@ -87,6 +90,12 @@ export function WorkBoard({
   useEffect(() => {
     onWaitingCount?.(waitingCount);
   }, [onWaitingCount, waitingCount]);
+  const settled = [tree.loaded, followUps.loaded, finished.loaded].every(
+    (loaded) => loaded.status !== "loading",
+  );
+  useEffect(() => {
+    if (settled) onSettled?.();
+  }, [settled, onSettled]);
 
   return (
     <ResumeNoticesProvider>

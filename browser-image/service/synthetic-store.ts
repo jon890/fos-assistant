@@ -462,7 +462,6 @@ class StoreTools {
               ({
                 effect: _effect,
                 href: _href,
-                click_kind: _clickKind,
                 delegatable: _delegatable,
                 ...row
               }) => row,
@@ -478,9 +477,9 @@ class StoreTools {
           (input.handoff && input.steps.length > 1)
         )
           throw new ScreenFailure("page_changed");
-        // browser_handoff(type payment)는 누를 요소 없이 방금 읽은 주문서 자체를 넘긴다.
+        // 실제 도구처럼 결제 단추를 마지막 단계로 준 조작만 주문서를 넘긴다.
         if (input.handoff && input.steps.length === 0)
-          return this.handOff(seen, read);
+          throw new ScreenFailure("blocked_site");
         const rows = screenRows(
           seen,
           (address) =>
@@ -576,7 +575,6 @@ class StoreTools {
             option: step.option,
             href: row.href,
             free: action === "goto",
-            wide: false,
             allowHuman: false,
           };
           if (preparing) await this.store.captureSelection(this.page);

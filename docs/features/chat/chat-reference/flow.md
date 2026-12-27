@@ -48,7 +48,6 @@ flowchart TD
 
 - 집은 메시지가 없거나 다른 대화의 것이면 `MESSAGE_NOT_FOUND`, 집은 사진의 보관 기간이 지났거나 그림 파일이 없으면 `REPLY_SOURCE_UNAVAILABLE` 이고 아무것도 저장하지 않는다.
 - 다시 만들기는 질문 줄의 칸으로 같은 구역을 만들고, 그사이 쓸 수 없게 된 사진과 그림은 빼고 쓸 수 없다고 적는다.
-- "새 대화에서 시작" 과 지난 대화의 그림 사본은 아직 없다.
 
 ## 보내기와 검사
 
@@ -79,4 +78,4 @@ flowchart TD
 
 ## 이력의 상자
 
-이력의 사용자 메시지에 `reply: {messageId, role, excerpt, available, images}` 가 붙는다. `excerpt` 는 그림 경로를 가린 원래 글의 빈 줄이 아닌 앞 두 줄이다. `images` 는 집은 한 장, 또는 메시지 전체를 집었으면 그 메시지의 사진과 그림이고 지워진 것은 `deleted` 다.
+이력의 사용자 메시지에 `reply: {messageId, role, excerpt, available, images}` 가 붙는다. `excerpt` 는 그림 경로를 가린 원래 글의 빈 줄이 아닌 앞 두 줄이다. [비서의 제안으로 시작한 글](../../agent/task-catalog/flow.md)은 머리 `비서의 제안` 과 근거 줄을 떼고 목표 글부터 두 줄이다. 입력창 위의 인용 상자도 같은 글이다. 비서에게 넘기는 글은 머리와 근거까지 든 원문이다. `images` 는 집은 한 장, 또는 메시지 전체를 집었으면 그 메시지의 사진과 그림이고 지워진 것은 `deleted` 다.

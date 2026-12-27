@@ -1,6 +1,13 @@
 package com.bifos.assistant.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.ActionHandoff;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
+import com.bifos.assistant.connector.action.domain.type.ActionDecision;
+import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -18,7 +25,7 @@ import com.bifos.assistant.browser.application.FakeBrowserScreens;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.UserBrowserSweeper;
-import com.bifos.assistant.browser.lock.application.BrowserHandovers;
+import com.bifos.assistant.browser.lock.application.BrowserOwnership;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BriefingBrowserScope;
@@ -93,18 +100,18 @@ class BriefingBrowserToolsTest {
     private static final String MAIL = "https://mail.example.com/inbox";
     private static final String NOT_LOGIN = "{\"login\": false}";
     private static final String LOGIN = "{\"login\": true, \"stage\": \"credentials\"}";
-    /** 달력 화면이다. 넘기는 단추와 탭은 넓힌 누르기 종류가 있고, 쓰기 이름 단추와 제출 단추, 글 칸이 함께 있다. */
+    /** 달력 화면이다. 넘기는 단추와 탭, 지우는 단추와 제출 단추, 글 칸이 함께 있다. */
     private static final String CALENDAR = """
         {"result":{"value":{"url":"https://mail.example.com/inbox","title":"달력","text":"11월 4일 10시 회의","elements":[
         {"ref":"e1","kind":"link","effect":"link:test","label":"다음 쪽","href":"https://mail.example.com/inbox?page=2","free_click":true},
-        {"ref":"e2","kind":"button","label":"다음 달","effect":"wide:test","click_kind":"undecided"},
-        {"ref":"e3","kind":"button","label":"주간","effect":"wide:test","click_kind":"tab_like"},
-        {"ref":"e4","kind":"button","label":"일정 삭제","effect":"wide:test","click_kind":"undecided"},
+        {"ref":"e2","kind":"button","label":"다음 달","effect":"blocked"},
+        {"ref":"e3","kind":"button","label":"주간","effect":"blocked"},
+        {"ref":"e4","kind":"button","label":"일정 삭제","effect":"blocked"},
         {"ref":"e5","kind":"button","label":"검색"},
         {"ref":"e6","kind":"input","label":"제목","input_type":"text"},
         {"ref":"e7","kind":"link","effect":"link:test","label":"광고","href":"https://ads.example.org/landing","free_click":true},
-        {"ref":"e8","kind":"link","label":"링크 메뉴","href":"https://ads.example.org/menu","effect":"wide:test","click_kind":"tab_like"},
-        {"ref":"e9","kind":"link","label":"월간","href":"https://mail.example.com/month","effect":"wide:test","click_kind":"tab_like"}]}}}""";
+        {"ref":"e8","kind":"link","label":"링크 메뉴","href":"https://ads.example.org/menu","effect":"blocked"},
+        {"ref":"e9","kind":"link","label":"월간","href":"https://mail.example.com/month","effect":"blocked"}]}}}""";
 
     @LocalServerPort
     int port;
@@ -176,7 +183,7 @@ class BriefingBrowserToolsTest {
     JdbcTemplate jdbc;
 
     @Autowired
-    BrowserHandovers handovers;
+    BrowserOwnership owners;
 
     @Autowired
     BriefingBrowserScope scope;
@@ -253,18 +260,17 @@ class BriefingBrowserToolsTest {
 
         assertThat(isError(opened)).as(text(opened)).isFalse();
         assertThat(isError(read)).as(text(read)).isFalse();
-        assertThat(text(read)).contains("11월 4일 10시 회의").doesNotContain("click_kind");
-        // 넓힌 누르기로 받는 요소는 모델에게 누를 수 있다고 보이고, 쓰기 이름 단추와 제출 단추는 보이지 않는다
+        assertThat(text(read)).contains("11월 4일 10시 회의");
+        // 단추를 이름으로 가리지 않는다. 보는 일인지는 비서가 판단한다
         JsonNode elements = json.readTree(text(read)).path("elements");
         assertThat(elements.get(1).path("free_click").asBoolean()).as("다음 달").isTrue();
         assertThat(elements.get(2).path("free_click").asBoolean()).as("주간").isTrue();
-        assertThat(elements.get(3).has("free_click")).as("일정 삭제").isFalse();
-        assertThat(elements.get(4).has("free_click")).as("검색").isFalse();
+        assertThat(elements.get(3).path("free_click").asBoolean()).as("일정 삭제").isTrue();
         assertThat(isError(next)).as(text(next)).isFalse();
         assertThat(isError(week)).as(text(week)).isFalse();
         assertThat(isError(link)).as(text(link)).isFalse();
         assertThat(service.acts).flatExtracting(BrowserScreenLink.Act::steps)
-            .anySatisfy(step -> assertThat(step.target().ref().equals("e2") && step.wide()).as("넓힌 표시를 단 누르기").isTrue());
+            .anySatisfy(step -> assertThat(step.target().ref()).isEqualTo("e2"));
         assertThat(actions.findAll()).isEmpty();
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id())).as("화면 카드와 알림 줄").isEmpty();
         assertThat(outcomes.finish(dad.id(), run.id(), List.of())).isEmpty();
@@ -318,46 +324,21 @@ class BriefingBrowserToolsTest {
 
 
     @Test
-    @DisplayName("브리핑 루트는 글 넣기와 쓰기 단추, 제출을 막고 다른 공개 사이트 링크는 읽을 수 있다")
+    @DisplayName("브리핑 루트는 글 넣기와 서비스 연결을 막고 다른 공개 사이트 링크는 읽을 수 있다")
     void refusesWritesInScope() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
 
         assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
         JsonNode typed = call("browser_page_act", act("e6", "type", "회의"));
-        JsonNode delete = call("browser_page_click", click("e4"));
-        JsonNode submit = call("browser_page_click", click("e5"));
         JsonNode connect = call("service_connect", json.createObjectNode().put("url", MAIL));
 
         assertThat(text(typed)).contains("read_only_run");
-        assertThat(isError(delete)).as(text(delete)).isTrue();
-        assertThat(text(delete)).contains("write_required");
-        assertThat(isError(submit)).as(text(submit)).isTrue();
-        assertThat(text(submit)).contains("write_required");
         assertThat(isError(connect)).as(text(connect)).isTrue();
         assertThat(service.acts).isEmpty();
         assertThat(actions.findAll()).isEmpty();
         JsonNode away = call("browser_page_click", click("e7"));
         assertThat(isError(away)).as(text(away)).isFalse();
-    }
-
-
-    @Test
-    @DisplayName("브리핑 넓힌 누르기는 매수, 포인트 충전 단추를 거절하고 CDP 에 조작 명령이 가지 않는다")
-    void refusesMoneyButtonsInScope() throws Exception {
-        briefing(CheckTrigger.BRIEFING);
-        // 읽기 식은 이름으로 사람 몫을 정하지 않아 이 단추들은 정할 수 없는 단추(undecided)로 온다(사용자 결정 2026-12-15)
-        cdp.pageRead = CALENDAR.replace("\"label\":\"다음 달\"", "\"label\":\"매수\"").replace("\"label\":\"주간\"", "\"label\":\"포인트 충전\"");
-        assertThat(isError(call("browser_page_open", url(MAIL)))).isFalse();
-        assertThat(isError(call("browser_page_read", json.createObjectNode()))).isFalse();
-
-        for (String ref : List.of("e2", "e3")) {
-            JsonNode clicked = call("browser_page_click", click(ref));
-            assertThat(isError(clicked)).as(text(clicked)).isTrue();
-            assertThat(text(clicked)).contains("write_required");
-        }
-        assertThat(service.acts).isEmpty();
-        assertThat(actions.findAll()).isEmpty();
     }
 
 
@@ -377,7 +358,7 @@ class BriefingBrowserToolsTest {
 
         assertThat(isError(month)).as(text(month)).isFalse();
         assertThat(service.acts).flatExtracting(BrowserScreenLink.Act::steps)
-            .anySatisfy(step -> assertThat(step.target().ref().equals("e9") && step.wide()).as("넓힌 표시를 단 누르기").isTrue());
+            .anySatisfy(step -> assertThat(step.target().ref()).isEqualTo("e9"));
     }
 
 
@@ -406,7 +387,7 @@ class BriefingBrowserToolsTest {
     void humanHeldScreenLeavesServiceUnread() throws Exception {
         briefing(CheckTrigger.BRIEFING);
         browsers.start(dad.id());
-        handovers.takeOver(dad.id(), null);
+        openHandoff();
 
         JsonNode opened = call("browser_page_open", url(MAIL));
         JsonNode read = call("browser_page_read", json.createObjectNode());
@@ -670,5 +651,17 @@ class BriefingBrowserToolsTest {
 
     private static String text(JsonNode result) {
         return result.path("result").path("content").get(0).path("text").asString();
+    }
+
+
+    /** 다른 일이 띄운 넘기기 카드 하나를 연다. 사람 차지는 열린 카드로만 생긴다. */
+    private void openHandoff() {
+        Instant now = Instant.now();
+        var decision = new ToolPolicyDecision(ActionDecision.ALLOWED, null, ToolRisk.READ, ToolApproval.NONE);
+        var action = ConnectorAction.decided(dad.id(), "test-shop", run.agentId(), run, "mcp__test-shop__open", "open", decision, true,
+            UUID.randomUUID().toString(), "a".repeat(64), now);
+        action.handOff(ActionHandoff.open(HandoffNeed.HUMAN_STEP, "TAB1", now));
+        actions.saveAndFlush(action);
+        owners.refreshed(dad.id());
     }
 }

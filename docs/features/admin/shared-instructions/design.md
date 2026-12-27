@@ -2,7 +2,7 @@
 
 스펙: [`spec.md`](spec.md). 결정의 까닭과 버린 대안: [ADR-20261226 / instructions-in-db](../../../adr/ADR-20261226-instructions-in-db.md).
 
-이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 "선택을 바꿀 사실 알리기" 절만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
+이 문서는 두 부분이다. 앞은 지시문의 원본을 DB 하나로 옮기는 설계이고, 토대와 배포 전 확인, 공통 지침의 일곱 절("도구 호출", "도구가 실패했을 때", "승인 카드", "다시 로그인", "연결 카드", "작업 지식", "선택을 바꿀 사실 알리기")과 작업 지식 뒤에 붙는 브라우저 안내, 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기만 구현했다. 뒤의 "지금 구조" 는 아직 옮기지 않은 공통 지침 절의 구조이고, 옮기는 PR 이 지운다.
 DECISION 번호는 아래 "결정" 과 "지금 구조의 결정" 표의 것이고, 스펙의 결정은 "스펙 DECISIONn" 으로 적는다.
 
 ## 지시문 목록
@@ -90,20 +90,20 @@ Java 파일 73개, 85,535자다.
 | `chat/turn/application/dto/TurnIntent.java` | 1,887 | 대화 답 | `SILENT` | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `chat/turn/domain/AskFormat.java` | 1,227 | 대화 답 | 없음 | 아니오 |
 | `context/application/AnswerFormatInstructions.java` | 1,216 | 대화, 예약, 살펴보기 | `follow_up_list`, `GFM` | 일부 문장: 승인, 결제 |
-| `context/application/ApprovalCardInstructions.java` | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
+| `instructions/changes/approval-card/1.md`, `relogin/1.md`, `connection-card/1.md`(옮김) | 3,238 | 대화, 예약, 살펴보기 | `browser_login_needed`, `not_login`, `browser_handoff` 외 9 | 예: 승인, 결제, 비밀값, 바깥 글 |
 | `context/application/AssistantNameInstructions.java` | 117 | 대화, 예약, 살펴보기 | 없음 | 예: 바깥 글(이름 속 지시) |
 | `context/application/CalendarInstructions.java` | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 아니오 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
-| `context/application/ContextAssembler.java` | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
+| `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
 | `context/application/MemoryInstructions.java` | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
 | `context/application/PlanPreviewInstructions.java` | 2,604 | 대화, 예약, 살펴보기 | `agent_delegate_steps`, `purchase_scope`, `purchase_sites` 외 9 | 일부 문장: 승인, 결제 |
 | `context/application/ReportedProblemInstructions.java` | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
 | `context/application/ResultBlockInstructions.java` | 2,778 | 대화, 예약, 살펴보기 | `product_page_read` | 일부 문장: 결제 |
 | `context/application/ServiceConceptsInstructions.java` | 4,145 | 대화, 예약, 살펴보기 | `task_create`, `task_delete`, `memory_forget` 외 11 | 일부 문장: 승인 |
-| `context/application/SharedInstructions.java` | 560 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `overlay_unavailable` | 예: 승인, 결제, 비밀값 |
-| `context/application/TaskKnowledgeInstructions.java` | 1,522 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `task_knowledge_write`, `includes_unverified` 외 1 | 일부 문장: 승인, 결제, 비밀값 |
-| `context/application/ToolFailureInstructions.java` | 1,746 | 대화, 예약, 살펴보기 | 없음 | 예: 승인, 결제, 바깥 글 |
+| `instructions/changes/browser-guide/1.md`(옮김) | 560 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `overlay_unavailable` | 예: 승인, 결제, 비밀값 |
+| `instructions/changes/task-knowledge/1.md`(옮김) | 1,522 | 대화, 예약, 살펴보기 | `task_knowledge_read`, `task_knowledge_write`, `includes_unverified` 외 1 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/tool-failure/1.md`(옮김) | 1,746 | 대화, 예약, 살펴보기 | 없음 | 예: 승인, 결제, 바깥 글 |
 | `context/application/TurnDate.java` | 87 | 대화, 예약, 살펴보기 | `EEEE` | 아니오 |
 | `context/application/UserProfileInstructions.java` | 705 | 대화, 예약, 살펴보기 | `memory_remember`, `knowledge_write`, `user_profile_update` 외 1 | 아니오 |
 | `context/application/VerifyBeforeAnswerInstructions.java` | 1,077 | 대화, 예약, 살펴보기 | `web_search` | 아니오 |
@@ -116,19 +116,15 @@ Java 파일 73개, 85,535자다.
 | `proactive/check/application/ProactiveCheckInstructions.java` | 5,412 | 먼저 살펴보기 | `agent_delegate`, `startText`, `changeSinceLast` 외 23 | 일부 문장: 바깥 글 |
 | `proactive/check/application/WakeCheck.java` | 63 | 먼저 살펴보기 | 없음 | 아니오 |
 | `proactive/check/application/WakeMemoryRead.java` | 286 | 먼저 살펴보기 | `memory_read` | 아니오 |
-| `proactive/check/application/port/BriefingDelegateGuides.java` | 121 | 먼저 살펴보기 | 없음 | 예: 승인 |
-| `proactive/check/briefing/application/BriefingCheck.java` | 126 | 아침 브리핑 | 없음 | 아니오 |
 | `proactive/check/briefing/application/BriefingInput.java` | 180 | 아침 브리핑 | 없음 | 아니오 |
-| `proactive/check/briefing/application/BriefingInstructions.java` | 3,845 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 5 | 일부 문장: 바깥 글 |
+| `instructions/changes/briefing/`(옮김) | 3,645 | 아침 브리핑 | `agent_delegate`, `agent_status`, `wait_seconds` 외 11 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `proactive/check/domain/CheckSafetyRule.java` | 183 | 먼저 살펴보기 | 없음 | 예: 승인 |
-| `proactive/check/memoryjob/application/KnowledgeSeedCheck.java` | 76 | 기억 정리 | 없음 | 아니오 |
-| `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 4,423 | 기억 정리 | `knowledge_write`, `document_key`, `memory_search` 외 9 | 일부 문장: 바깥 글 |
+| `instructions/changes/knowledge-seed/1.md`(옮김) | 731 | 기억 정리 | `knowledge_write`, `memory_search`, `memory_forget` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `proactive/check/memoryjob/application/MemoryJobInstructions.java` | 1,675 | 기억 정리 | `document_key`, `memory_search` 등 | 일부 문장: 바깥 글 |
 | `proactive/check/memoryjob/application/MemoryOrganizeCheck.java` | 311 | 기억 정리 | 없음 | 일부 문장: 비밀값 |
-| `proactive/check/memoryjob/application/ProfileSeedTurns.java` | 174 | 기억 정리 | 없음 | 아니오 |
-| `proactive/check/suggest/application/TaskSuggestInput.java` | 279 | 맡길 일 제안 | 없음 | 아니오 |
-| `proactive/check/suggest/application/TaskSuggestInstructions.java` | 7,390 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 7 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
-| `proactive/check/watch/application/WatchInstructions.java` | 1,908 | 지켜보기 | `browser_login_needed` | 일부 문장: 결제, 비밀값, 바깥 글 |
-| `proactive/check/watch/application/WatchResults.java` | 170 | 지켜보기 | 없음 | 아니오 |
+| `instructions/changes/profile-seed/1.md`(옮김) | 1,637 | 기억 정리 | `profile-seed` 블록과 칸 이름 | 일부 문장: 바깥 글 |
+| `instructions/changes/task-suggestions/1.md`(옮김) | 6,819 | 맡길 일 제안 | `memory_search`, `memory_read`, `browser_page_open` 외 21 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
+| `instructions/changes/watch/1.md`(옮김) | 1,757 | 지켜보기 | `browser_login_needed`, `clarify`, `watch-result` 외 6 | 일부 문장: 승인, 결제, 비밀값, 바깥 글 |
 | `quality/application/ScenarioMeaningJudge.java` | 569 | 품질 평가의 뜻 판단 | 없음 | 아니오 |
 | `quality/application/ScenarioUnattended.java` | 303 | 품질 평가의 뜻 판단 | 없음 | 아니오 |
 | `shared/util/ExternalData.java` | 66 | 바깥 글을 싣는 모든 곳 | 없음 | 예: 바깥 글 |
@@ -522,7 +518,7 @@ accepted-names: [calendar_sync]
 
 사본이 소스의 원본처럼 쓰이지 않게 하는 규칙이다.
 
-1. 사본을 읽는 운영 코드는 첫 채우기 클래스 하나뿐이다. 구조 검사가 다른 클래스의 참조를 거절한다.
+1. 사본을 읽는 운영 코드는 첫 채우기와 배포 전 확인이 함께 쓰는 클래스 하나뿐이다. 구조 검사가 다른 클래스의 참조를 거절한다.
 2. 사본은 손으로 고치지 않는다. 관리자가 저장한 글을 내보내기 스크립트가 쓴다. 공용 playbook 의 `scripts/dev/save-playbook.ts` 처럼 `--export` 와 `--check` 를 두고, 쓰기 전에 공개 정보 검사를 한다.
 3. 사본만 고친 커밋은 이미 도는 설치에 아무 영향이 없다. 파일 첫머리의 안내와 `instructions/README.md` 가 그렇게 적는다. CI 는 DB 를 볼 수 없어 손으로 고친 사본을 가려내지 못한다. 배포 전 확인이 DB 와 사본이 다르면 알린다. 다르다고 배포를 막지는 않는다.
 4. 지시문을 고치는 PR 이라는 것은 없다. 사본을 내보내는 PR 과, 코드와 함께 바뀌는 변경 파일이 있을 뿐이다.
@@ -574,7 +570,7 @@ contract: 2
 | `@2` 에 사람이 저장한 버전 | 하는 일 |
 | --- | --- |
 | 없고, 변경 파일이 이미지에 있다 | 새 서버가 `@1` 의 지금 글에 변경 파일을 다시 적용해 `@2` 의 새 버전을 만든다. 앞의 `@2` 글은 이력에 남는다 |
-| 있거나, 변경 파일을 이미 지웠다 | 두 글을 서버가 합치지 않는다. 배포 전 확인이 멈추고 양쪽에서 달라진 문장을 알린다. 관리자가 지금 화면에서 `@1` 을 앞 버전으로 되돌리면 해시가 같아져 배포된다. 그 고침은 배포한 뒤 `@2` 에 저장한다 |
+| 있거나, 변경 파일을 이미 지웠다 | 두 글을 서버가 합치지 않는다. 배포 전 확인이 멈추고 두 지시문의 열쇠와 되돌릴 쪽을 알린다. 달라진 문장은 알리지 않으므로 관리자가 화면의 이력에서 본다. 관리자가 지금 화면에서 `@1` 을 앞 버전으로 되돌리면 해시가 같아져 배포된다. 그 고침은 배포한 뒤 `@2` 에 저장한다 |
 
 변경 파일의 "앞" 문장을 `@1` 에서 찾지 못해도 배포 전 확인이 멈춘다. 푸는 법은 `@2` 가 있는지에 따라 다르다.
 
@@ -596,7 +592,32 @@ contract: 2
 | 새 서버의 기동 | 적용한 뒤 같은 확인을 한 번 더 한다. 배포 전 확인과 기동 사이에 관리자가 저장했을 수 있다 | 기동 실패. 배포가 지금 규칙대로 앞 이미지로 되돌린다([무중단 배포](../../platform/zero-downtime-deploy/README.md)) |
 
 로그와 알림에는 지시문의 열쇠와 문장 이름만 남기고 본문은 남기지 않는다.
-배포 전 확인을 배포 절차의 어디서 부르는지는 `fos-home-infra` 가 갖는다. 이 저장소는 확인하는 실행 방식만 만든다.
+
+#### 배포 전 확인 부르기
+
+새 이미지의 컨테이너에 `--check-instructions` 인자를 주면 서버 대신 확인만 하고 끝난다.
+
+| 무엇 | 값 |
+| --- | --- |
+| 필요한 환경 변수 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. 서버와 같은 값이다. 조회 권한만 있는 계정이어도 된다. `memory` 와 `memory_revision` 두 표의 조회 권한이 모두 있어야 한다 |
+| 종료 코드 0 | 통과. 이대로 배포하면 지시문 때문에 멈추지 않는다 |
+| 종료 코드 1 | 확인을 끝내지 못했다. DB 에 붙지 못했거나 이미지의 파일을 읽지 못했다 |
+| 종료 코드 2 | 확인했고 맞지 않는다. 로그의 `instructions check failed` 줄에 지시문의 열쇠와 까닭이 있다 |
+
+부르는 쪽은 0 이 아니면 배포를 멈춘다.
+
+- 이 인자를 아는 이미지에만 부른다. 그보다 앞 이미지는 인자를 버리고 서버를 띄우므로, 앞 이미지로 되돌리는 배포에서는 이 단계를 건너뛴다.
+- 부르는 쪽이 제한 시간을 둔다. 그 시간 안에 끝나지 않으면 확인하지 못한 것으로 본다.
+- MySQL 은 권한이 없는 칸을 없는 칸처럼 보인다. 두 표의 조회 권한이 빠진 계정으로 부르면 마이그레이션하기 전으로 보고 통과한다. 이미 배포한 적이 있는데 로그가 없는 칸을 알리면 계정의 권한을 본다.
+
+- 기동과 확인이 같은 `InstructionPlan` 을 세운다. 무엇을 쓸지와 거절할 까닭을 이 값이 정하고, 기동만 그대로 쓴다.
+- 확인은 읽기 전용 연결로 읽고 지시문을 잠그지 않는다. 그래서 도는 서버의 저장을 막지 않는다.
+- 지시문의 확인에 쓰는 빈과 DB 연결만 뜬다. 웹 서버, Flyway, 예약 작업, 바깥 연결의 빈은 없다.
+- 지시문을 읽을 표나 칸이 아직 없으면 없는 칸의 이름을 알리고 통과한다. 새 서버가 마이그레이션한 뒤 기동할 때 확인한다.
+- 지시문이 한 줄도 없으면 사본으로 채운 한 벌이 온전한지만 본다.
+- 사본이 DB 와 다르거나 사본을 읽지 못하면 경고만 남긴다.
+
+확인을 배포 절차의 어디서 부르는지는 `fos-home-infra` 가 갖는다. 이 저장소는 확인하는 실행 방식만 만든다.
 
 ### 소스에 지시문이 다시 생기지 않게 하기
 
@@ -665,11 +686,11 @@ contract: 2
 | 순서 | 범위 | 앞에 둔 까닭 | 겹치는 열린 PR |
 | --- | --- | --- | --- |
 | 1 | 토대. 선언, `memory` 의 collection, 판 번호, 한 벌 읽기, 사본과 첫 채우기, 기동 확인, 변경 파일, 실행 기록의 판. 공통 지침 가운데 안전 문장이 없는 "선택을 바꿀 사실 알리기" 한 절로 끝까지 돌린다. 이 절의 저장은 지금 화면이 새 자리에 쓴다 | 뒤의 모든 PR 이 쓴다. 글 하나로 길 전체를 확인한다 | #2814 는 품질 모듈이라 겹치지 않는다 |
-| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 그룹별 글과 기본값 개념, `INSTRUCTION.` 줄 지우기. 저장할 때의 확인과 보호 문장 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
+| 2 | 공통 지침의 나머지와 `BROWSER_GUIDE`. 크기가 상한을 넘어 나눈다. 안전을 다루는 여섯 절과 `BROWSER_GUIDE` 는 옮겼다. 남은 것은 안전 문장이 일부이거나 없는 나머지 절과 그룹별 글과 기본값 개념, `INSTRUCTION.` 줄 지우기. 저장할 때의 확인과 보호 문장 | 모든 실행에 쓰이고 이미 고칠 수 있는 글이라 효과가 크다 | #2525 가 새 절을 더한다. 먼저 머지되면 함께 옮긴다 |
 | 3 | 화면. 목록의 종류와 찾기, 경고와 확인, 지난 판 보기. 관리자 API 의 새 경로 | 2의 확인을 사람이 쓰게 한다 | #2748 이 계약 파일을 나눈다. 그 뒤에 올린다 |
 | 4 | 품질 평가의 판 번호와 앞뒤 비교 | 뒤의 묶음을 옮긴 뒤 고칠 때 바로 쓴다 | #2814 뒤 |
 | 5 | `mcp/tools/*.md` 47개와 영어 요지. 도구 목록 갱신 알림 | 이미 글만 따로 있는 파일이라 옮기기 쉽다 | 결제와 로그인 PR 이 같은 폴더를 고치면 그 도구는 9, 10 으로 미룬다 |
-| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다 | 없음 |
+| 6 | 살펴보기, 브리핑, 지켜보기, 맡길 일 제안, 기억 정리, 추천 질문 | 사람이 없는 실행이라 화면 흐름과 섞이지 않는다. 아침 브리핑, 지켜보기, 맡길 일 제안, 지식과 프로필 처음 채우기는 옮겼다. 먼저 살펴보기(`CheckSafetyRule` 포함)와 하루 정리, 추천 질문이 남았다 | 없음 |
 | 7 | 실행마다 붙는 글(맡길 에이전트, 질문 형식, 계획, 열린 일, 첨부와 사진) | 대화의 앞부분이라 6보다 확인할 것이 많다 | #2658 이 계획과 주문 제안 글을 고친다 |
 | 8 | 기억, 파일, 할 일, 맡기기 도구의 결과 안내와 코드에 남은 그 도구들의 설명 | 자리가 많고 하나하나 작다 | #2776, #2772, #2761 이 파일 도구를 고친다 |
 | 9 | 화면 도구, 로그인 화면 판단, 간편인증 도구 | 로그인 PR 이 끝난 뒤에 옮긴다 | #2817, #2812, #2807, #2804, #2803, #2763, #2743, #2742, #2732, #2699, #2615, #2611 |
@@ -717,7 +738,7 @@ PR 마다 이렇게 한다.
 
 ## 지금 구조
 
-공통 지침 18절의 지금 구조다. 2026-12-04 에 설계해 구현했다. "옮기는 PR" 의 2번이 아래를 지운다. 여기서 "설계 DECISIONn" 은 "지금 구조의 결정" 의 번호다. 글의 "스펙 DECISION" 가운데 2, 4, 5, 6, 13, 14, 15, 17 은 2026-12-26 전의 답을 따른 구현이다.
+공통 지침 절의 지금 구조다. DB 로 옮긴 절은 아래 "절 목록" 표의 상수 칸에 `InstructionCatalog` 의 선언을 적었고, 그룹마다의 글과 기본값에 관한 설명은 옮기지 않은 절의 것이다. 2026-12-04 에 설계해 구현했다. "옮기는 PR" 의 2번이 아래를 지운다. 여기서 "설계 DECISIONn" 은 "지금 구조의 결정" 의 번호다. 글의 "스펙 DECISION" 가운데 2, 4, 5, 6, 13, 14, 15, 17 은 2026-12-26 전의 답을 따른 구현이다.
 
 ### 지금의 책임과 경계
 
@@ -725,7 +746,7 @@ PR 마다 이렇게 한다.
 | --- | --- |
 | `context.application` | 절 목록(제목, 넣는 실행, 경고, 기본값, 짝 묶음)과 기본값 상수, 그룹의 절 글을 정해 이어 붙이는 일은 새 빈 `SharedInstructions` 가, 관리자 읽기와 저장, 이력, 상태 판정, 기동 맞추기는 새 빈 `SharedInstructionEditor` 가 갖는다. 절 목록(`InstructionSections`)과 줄 JSON 변환(`InstructionRows`)은 이 기능의 package-private 도우미다. 조립 빈은 `GroupSettingStore` 하나만 받아 테스트가 줄이 없는 조립을 쉽게 만든다 |
 | `context.application.dto` | 절 열쇠 enum `InstructionSectionKey`, 읽기 결과와 버전 record, 기본값 바뀜 처리 enum(`ADOPT`, `KEEP`). 넣는 실행은 지금 `InstructionScope` 를 쓴다 |
-| `context.application.ContextAssembler` | `withResponseInstructions` 가 요청자(`CurrentUser`)를 더 받고 공통 지침 글을 `SharedInstructions` 에 맡긴다. 기억 글을 그 뒤에 붙이는 일은 그대로다. 지금 `private` 인 `TOOL_CALL_INSTRUCTIONS` 는 절 목록이 읽도록 package-private 으로 바꾼다. 그룹이 없는 사용자(`groupId` 가 null)는 모든 절을 기본값으로 조립한다(선례 `MemoryContextSettings.budgetFor`) |
+| `context.application.ContextAssembler` | `withResponseInstructions` 가 요청자(`CurrentUser`)를 더 받고 공통 지침 글을 `SharedInstructions` 에 맡긴다. 기억 글을 그 뒤에 붙이는 일은 그대로다. 그룹이 없는 사용자(`groupId` 가 null)는 모든 절을 기본값으로 조립한다(선례 `MemoryContextSettings.budgetFor`) |
 | `user.application.GroupSettingStore` | 한 그룹의 같은 접두어 줄을 한 번에 읽는 메서드 하나를 더한다. 값의 모양은 모른다 |
 | `admin.instruction.presentation` | 관리자 API 와 `requireAdmin`. 응답 모양은 이 패키지의 `SharedInstructionAdminDtos` 가 갖는다(관리자 전용 응답 모양은 admin 의 `*Dtos` 가 갖는다는 [ADR-20261015 / package-layout](../../../../backend/docs/adr/ADR-20261015-package-layout.md) 의 admin 규칙). `context.application` 과 그 `dto` 만 부른다 |
 | `SharedInstructionEditor` 의 기동 맞추기 | 배포 뒤 기동 때 한 번, 고친 글이 새 기본값과 같아진 절을 기본값 상태로 바꾼다. 아래 "기본값을 따라잡은 절" |
@@ -738,17 +759,17 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 
 #### 절 목록
 
-순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 `##` 하위 제목은 그 절에 남는다. 가짜 Hermes 는 그 절을 다음 알려진 절 앞에서 벗긴다. 경계는 제목 다음이 빈 줄인 절만 해당한다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다. 알려진 제목이 더 없으면 그룹이 함께 아는 것, 질문과 관련된 기억, 다른 기억 구역과 제목 없는 뒤 글 앞에서 멈춘다. 승인 카드 상수와 기억 상수에는 제목이 여럿 있어 `ApprovalCardInstructions` 와 `MemoryInstructions` 를 제목마다 상수로 나눈다(스펙 DECISION16). 기본값에 제목이 늘면 같은 방식으로 절을 더한다.
+순서는 지금 이어 붙이는 순서이고 바꾸지 않는다(스펙 DECISION11). 기본값은 지금 상수를 그대로 쓴다. 상수의 글은 `# 제목\n\n본문` 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 `##` 하위 제목은 그 절에 남는다. 가짜 Hermes 는 그 절을 다음 알려진 절 앞에서 벗긴다. 경계는 제목 다음이 빈 줄인 절만 해당한다. 본문에 같은 제목을 빈 줄 없이 적어도 뒤의 실제 절까지 함께 뺀다. 알려진 제목이 더 없으면 그룹이 함께 아는 것, 질문과 관련된 기억, 다른 기억 구역과 제목 없는 뒤 글 앞에서 멈춘다. 제목이 여럿인 `MemoryInstructions` 는 제목마다 상수로 나눈다(스펙 DECISION16). 기본값에 제목이 늘면 같은 방식으로 절을 더한다.
 
 | 열쇠 | 제목 | 기본값 상수 | 넣는 실행 | 경고 | 짝 묶음(PR2) |
 | --- | --- | --- | --- | --- | --- |
 | `ANSWER_FORMAT` | 답변 형식 | `AnswerFormatInstructions.RESPONSE_INSTRUCTIONS` | 모두 | | `answer-quality` |
 | `RESULT_BLOCK` | 정리된 결과 | `ResultBlockInstructions.SECTION` | 모두 | 있음 | `warm-companion` |
-| `TOOL_CALL` | 도구 호출 | `ContextAssembler.TOOL_CALL_INSTRUCTIONS` | 모두 | 있음 | |
-| `TOOL_FAILURE` | 도구가 실패했을 때 | `ToolFailureInstructions.SECTION` | 모두 | 있음 | `answer-quality` |
-| `APPROVAL_CARD` | 승인 카드 | `ApprovalCardInstructions` 의 첫 상수 | 모두 | 있음 | `service-concepts` |
-| `RELOGIN` | 다시 로그인 | 둘째 상수 | 모두 | 있음 | |
-| `CONNECTION_CARD` | 연결 카드 | 셋째 상수 | 모두 | 있음 | `in-chat-login` |
+| `TOOL_CALL` | 도구 호출 | `InstructionCatalog.TOOL_CALL`, 글은 DB | 모두 | 있음 | |
+| `TOOL_FAILURE` | 도구가 실패했을 때 | `InstructionCatalog.TOOL_FAILURE`, 글은 DB | 모두 | 있음 | `answer-quality` |
+| `APPROVAL_CARD` | 승인 카드 | `InstructionCatalog.APPROVAL_CARD`, 글은 DB | 모두 | 있음 | `service-concepts` |
+| `RELOGIN` | 다시 로그인 | `InstructionCatalog.RELOGIN`, 글은 DB | 모두 | 있음 | |
+| `CONNECTION_CARD` | 연결 카드 | `InstructionCatalog.CONNECTION_CARD`, 글은 DB | 모두 | 있음 | `in-chat-login` |
 | `SERVICE_CONCEPTS` | 이 서비스의 기능 | `ServiceConceptsInstructions.SECTION` | 모두 | | `service-concepts` |
 | `SEARCH` | 최신 정보와 출처 | `ContextAssembler.SEARCH_INSTRUCTIONS` | `CONVERSATION` | | `answer-quality` |
 | `VERIFY` | 확인을 마치고 답하기 | `VerifyBeforeAnswerInstructions.SECTION` | `CONVERSATION` | | `answer-hard` |
@@ -760,18 +781,18 @@ Hermes 와 주고받는 것은 바뀌지 않는다. 지금처럼 `instructions` 
 | `LINKED_RECORDS` | 딸린 기록 맞추기 | `MemoryInstructions.LINKED_RECORDS` | `CONVERSATION`. 이어서 할 일과 같은 판정을 쓴다 | | `linked-change` |
 | `NEXT_STEP_HABIT` | 이어서 할 일 | `MemoryInstructions.NEXT_STEP_HABIT` | `CONVERSATION`. 실제로는 아래 설명처럼 답을 여는 쪽이 정한다 | | `next-step-habit` |
 | `WORK_WRAPUP` | 작업 마무리 | `MemoryInstructions.WORK_WRAPUP` | `CONVERSATION`, `SCHEDULED` | | |
-| `TASK_KNOWLEDGE` | 작업 지식 | `TaskKnowledgeInstructions.SECTION` | 모두 | | `task-knowledge`, `browser-playbook` |
+| `TASK_KNOWLEDGE` | 작업 지식 | `InstructionCatalog.TASK_KNOWLEDGE`, 글은 DB | 모두 | | `task-knowledge`, `browser-playbook` |
 
 경고 글은 스펙 "범위" 표의 "고칠 때 보이는 경고" 를 그대로 쓰고, 절 목록이 갖는다. "넣는 실행" 의 "모두" 는 `InstructionScope` 셋 모두다.
 "딸린 기록 맞추기" 와 "이어서 할 일" 절은 범위만으로 정하지 않는다. 대화 답을 여는 쪽이 사람이 시작한 일인지 판정해 넣거나 빼고, 맡긴 하위 실행에는 넣지 않는다. 관리자 미리보기는 대화 실행에서 두 절을 보인다. 판정은 [이어서 할 일 설계](../../proactive/next-step-habit/design.md) 의 "사람이 시작한 일인지 판정하기" 가 갖는다.
-상수는 지금 파일에 그대로 둔다. `test/repo/service-concepts.test.ts` 와 `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다. 승인 카드 상수를 나누면 뒤 테스트의 (파일, 상수) 목록에 둘을 더한다.
+옮기지 않은 절의 상수는 지금 파일에 그대로 둔다. `test/repo/service-concepts.test.ts` 와 `test/e2e/unit/fake-hermes-controls.test.ts` 가 그 파일의 텍스트 블록을 읽기 때문이다.
 
 #### 조립
 
 한 범위의 글은 절 목록을 차례로 돌며 그 범위에 드는 절마다 `# 제목\n\n` 과 지금 글을 만들고 `ContextBudgetWriter.SEPARATOR` 로 이어 붙인다.
 줄이 없는 그룹의 결과는 지금 코드의 결과와 글자까지 같다. 그래서 PR1 을 배포해도 고친 그룹이 없으면 `instructions_hash` 와 프롬프트 캐시가 바뀌지 않는다.
 실행마다 그룹의 `INSTRUCTION.` 줄을 한 번의 조회로 읽는다. 캐시는 두지 않는다. 줄은 고친 절에만 있다.
-"작업 지식" 절은 그룹이 고친 본문 뒤에 코드가 줄을 붙인다. 브라우저 공통 요령을 화면 도구 전에 읽으라는 줄과 요령 사이의 순서, 요령이 안전 경계를 바꾸지 않는다는 줄(`SharedInstructions.BROWSER_GUIDE`), 그리고 공통 요령을 뺀 공용 playbook 사이트 목록이다. 관리자는 이 줄을 고치거나 지우지 못하고 미리보기에서 본다([브라우저 공통 요령 설계](../../browser/browser-playbook/design.md) 의 "지침 한 줄과 따르는 순서").
+"작업 지식" 절은 관리자가 고친 본문 뒤에 코드가 줄을 붙인다. 브라우저 공통 요령을 화면 도구 전에 읽으라는 줄과 요령 사이의 순서, 요령이 안전 경계를 바꾸지 않는다는 줄(`InstructionCatalog.BROWSER_GUIDE`, 글은 DB), 그리고 공통 요령을 뺀 공용 playbook 사이트 목록이다. 지금 화면은 이 줄을 보이지 않아 관리자는 고치거나 지우지 못하고 미리보기에서 본다([브라우저 공통 요령 설계](../../browser/browser-playbook/design.md) 의 "지침 한 줄과 따르는 순서").
 JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실행은 스트리밍 파서로 `versions` 앞에서 읽기를 멈춘다. 그래서 실행마다 해석하는 글은 고친 절의 지금 글뿐이다.
 
 실행마다 DB 에서 읽는 양은 이렇다. 설계 때(2026-12-04, 11절) 기본값은 UTF-8 로 합쳐 약 22KB 였다. 절이 늘어도 크기의 자릿수는 같다.
@@ -857,6 +878,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 쓰기는 화면이 본 기본값을 확인하지 않는다. 화면을 연 사이에 기본값을 바꾼 배포가 들어오면, 저장과 `KEEP` 은 관리자가 보지 못한 새 기본값을 기준으로 삼는다. 다음 읽기에서 그 절은 기준이 옮겨진 상태로 보이고, 배포 직후 몇 분에만 생기는 일이라 받아들인다.
 글자 수는 Java `String.length()` 다. 실행 기록의 `context_chars` 와 같은 단위이고, 화면의 JavaScript 문자열 길이와도 같다.
 `qualityBundles`(짝 묶음 id 목록)는 PR2 가 읽기 결과에 더한다.
+`installationWide` 는 글이 설치 전체에 하나라 저장하면 모든 그룹에 적용되는 절인지다. DB 로 옮긴 절이면 참이고, 화면은 이 값으로 적용 범위를 알린다. 화면에 절 목록을 따로 두지 않는다.
 
 #### 화면(PR2)
 
@@ -870,7 +892,7 @@ JSON 은 지금 글(`body`)과 `baseDefault` 를 `versions` 앞에 두고, 실�
 
 ### 지금의 실패와 일관성
 
-- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절에 첫 저장 둘이 함께 오면 잠글 줄이 없어 한쪽이 실패한다. MySQL 에서는 빈 자리 잠금 때문에 중복 key 보다 deadlock 이 먼저 나기 쉽다. 줄이 없다고 읽었으면 `GroupSettingStore.insert` 로 넣기만 한다. 줄을 다시 읽고 넣을지 고칠지 고르는 `write` 는 빈 자리를 잠그지 않는 H2 에서 그 사이 다른 첫 저장이 넣은 줄을 고쳐 덮는다. 쓰기 트랜잭션 바깥에서는 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
+- **동시 저장.** 쓰기는 한 트랜잭션에서 `GroupSettingStore.readForUpdate` 로 줄을 잠그고 `revision` 을 비교한 뒤 쓴다([rule-68](../../../code-rules/rule-68.md)). 줄이 없는 절은 잠그지 않는다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가 다른 절이나 다른 그룹의 첫 저장과 교착한다. 같은 절에 첫 저장 둘이 함께 오면 유일 key 가 하나만 남기고 한쪽이 중복 key 로 실패한다. 줄이 없다고 읽었으면 `GroupSettingStore.insert` 로 넣기만 한다. 줄을 다시 읽고 넣을지 고칠지 고르는 `write` 는 H2 에서 그 사이 다른 첫 저장이 넣은 줄을 고쳐 덮는다. 쓰기 트랜잭션 바깥에서는 `PessimisticLockingFailureException` 과, 줄이 없던 절에 넣다 난 `DataIntegrityViolationException` 만 409 로 바꾼다(선례 `FollowUpAgentRequests`). 줄이 있던 절의 무결성 오류는 다른 결함이라 그대로 올린다. 값을 조용히 잃지 않는다.
 - **읽지 못한 줄.** 모르는 `version` 이나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립하고 경고 로그를 남긴다. 관리자 API 는 그 그룹의 목록 읽기(미리보기 포함)와 그 절의 한 절 읽기와 쓰기를 500 `SHARED_INSTRUCTION_UNREADABLE` 로 올리고 쓰지 않는다. 다른 절의 한 절 읽기와 쓰기는 막지 않는다. 줄 하나만 깨져도 목록 전체가 오류이므로 화면(PR2)이 그 오류를 안내한다. 되돌린 배포의 옛 코드가 새 모양의 줄을 덮어 이력을 잃지 않게 하려는 것이다. 실행을 멈추지 않는 까닭은 설계 DECISION4 다.
 - **줄 크기.** 길이 상한이 없으므로(스펙 DECISION6) 이론상 한 절의 20 버전이 `MEDIUMTEXT`(16MB)를 넘을 수 있다. 그때는 DB 가 쓰기를 거절해 저장이 500 으로 실패하고 지금 글은 그대로다. 가족 규모에서는 일어나지 않을 크기라 따로 막지 않는다.
 - **실행 트리.** 실행마다 조립할 때 읽으므로 대화 실행 도중의 저장은 그 뒤에 시작하는 맡긴 실행에만 들어간다(스펙 DECISION18). 먼저 살펴보기가 지난 실행과 지문을 비교하는 `ProactiveCheckInput.memorySignal` 은 지침을 고친 뒤 한 번 "바뀜" 을 낸다. 지문이 지침과 기억을 함께 덮는 지금 뜻 그대로다.

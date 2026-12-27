@@ -49,6 +49,26 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 
+    /** 그 실행이 카드 없이 허용받은 쓰기 줄이다. 부른 순이다. 예약 작업이 한 일을 만들 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.originExecutionId = :executionId and a.userId = :userId and a.passed = true and a.risk <> READ
+            order by a.id
+            """)
+    List<ConnectorAction> findPassedWrites(@Param("userId") Long userId, @Param("executionId") Long executionId);
+
+
+    /** 그 사용자가 그 플러그인의 그 도구로 실행을 보낸 줄이다. 카드 없이 허용한 줄과 승인한 줄이다. 되살린 대상을 찾을 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.connectorId = :connectorId and a.hermesTool = :hermesTool
+              and (a.passed = true or a.decidedAt is not null)
+            order by a.id
+            """)
+    List<ConnectorAction> findSentCalls(
+        @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("hermesTool") String hermesTool);
+
+
     /** 그 대화에서 그 도구의 가장 최근 줄이다. 평가가 로그인 카드의 상태를 볼 때 쓴다. */
     Optional<ConnectorAction> findFirstByUserIdAndConversationIdAndConnectorIdAndToolNameOrderByIdDesc(
         Long userId, Long conversationId, String connectorId, String toolName);
@@ -183,6 +203,41 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             order by a.id desc
             """)
     List<ConnectorAction> findPaymentRoots(@Param("userId") Long userId, @Param("conversationId") Long conversationId);
+
+
+    /**
+     * 그 하위 작업이 넘겼거나 그 탭에서 누구든 넘긴 화면 가운데 결제 묶음이 없는 것이다(로그인, 본인 인증, 모르는 화면, 결제로 표시되지 않은 단추 등). 닫힌 것도 읽는다. 종류로 거르지 않는다. 사람이
+     * 화면을 받았으면 거기서 무엇을 했는지 종류로는 알 수 없다. 대화가 없는 넘기기는 돌려줄 카드가 없어 영영 열려 있으므로 세지 않는다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.conversationId is not null and a.paymentRootId is null and a.handoff.need is not null
+              and (a.handoff.tab in :tabs
+                or exists (select e.id from AgentExecution e where e.id = a.originExecutionId and e.subtaskId = :subtaskId))
+            order by a.id
+            """)
+    List<ConnectorAction> findPlainHandoffs(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("tabs") Collection<String> tabs);
+
+
+    /** 그 탭에서 넘긴 결제 묶음의 첫 줄 번호다. 어느 대화나 하위 작업이 넘겼는지 가리지 않는다. */
+    @Query("select distinct a.paymentRootId from ConnectorAction a where a.userId = :userId and a.paymentRootId is not null and a.handoff.tab in :tabs")
+    List<Long> findPaymentRootIdsOnTabs(@Param("userId") Long userId, @Param("tabs") Collection<String> tabs);
+
+
+    /**
+     * 그 실행들이 구매 일을 시작한 뒤 화면 조작으로 넘긴 주문서 카드다. 번호 순이다. 같은 종류의 다른 넘기기(게시, 전송 앞의 멈춤)는 결제 묶음이 없어 빠진다. 일을 시작한 실행이 하위
+     * 작업이면 같은 하위 작업이 넘긴 것만 읽어, 한 답이 함께 맡긴 다른 구매의 주문서와 섞이지 않게 한다.
+     */
+    @Query("""
+            select a from ConnectorAction a
+            where a.originExecutionId in :executionIds and a.handoff.need = HUMAN_STEP and a.paymentRootId is not null
+              and a.handoff.at >= :since
+              and exists (select e.id from AgentExecution e, AgentExecution o
+                where e.id = a.originExecutionId and o.id = :startedBy and (o.subtaskId is null or e.subtaskId = o.subtaskId))
+            order by a.id
+            """)
+    List<ConnectorAction> findHandedSheets(@Param("executionIds") Collection<Long> executionIds, @Param("startedBy") Long startedBy,
+        @Param("since") Instant since);
 
 
     /** 결제 묶음에 든 줄을 번호 순으로 읽는다. 승인값을 모으고 지금 넘기기를 찾는 데 쓴다. */

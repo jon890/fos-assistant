@@ -3,11 +3,9 @@
 import { useRef } from "react";
 import {
   fetchSavedLogins,
-  savedLoginKey,
   type SavedLoginGuide,
   type SavedLoginList,
 } from "@/lib/saved-logins";
-import type { RowRef } from "./saved-login-parts";
 
 /**
  * 줄을 펼칠 때마다 목록을 다시 받아 그 줄의 설명만 바꾼다. 관리자가 작업 지식을 고친 뒤 새로 고치지 않고 다시 펼쳐도 고친 글이 보인다
@@ -18,28 +16,27 @@ import type { RowRef } from "./saved-login-parts";
  * 다른 줄의 변경도 간편 로그인 계정 글을 바꾸므로 목록 하나에 한 번호를 둔다. 같은 줄을 빠르게 접었다 펼치면 그 줄의 마지막 펼침만 남긴다.
  */
 export function useGuideRefresh(
-  onGuide: (key: string, guide: SavedLoginGuide) => void,
+  onGuide: (site: string, guide: SavedLoginGuide) => void,
 ) {
   const requests = useRef(new Map<string, number>());
   const generation = useRef(0);
 
-  async function refresh(row: RowRef) {
-    const key = savedLoginKey(row);
-    const request = (requests.current.get(key) ?? 0) + 1;
-    requests.current.set(key, request);
+  async function refresh(site: string) {
+    const request = (requests.current.get(site) ?? 0) + 1;
+    requests.current.set(site, request);
     const started = generation.current;
     try {
       const response = await fetchSavedLogins();
       if (!response.ok) return;
       const fresh = (await response.json()) as SavedLoginList;
       if (
-        request !== requests.current.get(key) ||
+        request !== requests.current.get(site) ||
         started !== generation.current
       )
         return;
-      const found = fresh.items.find((entry) => savedLoginKey(entry) === key);
+      const found = fresh.items.find((entry) => entry.site === site);
       // backend 배포 전의 응답에는 설명이 없다. 앞 글을 지우지 않는다
-      if (found?.guide) onGuide(key, found.guide);
+      if (found?.guide) onGuide(site, found.guide);
     } catch {
       // 설명은 보조 정보라 오류를 띄우지 않는다(connection-guide spec DECISION7)
     }

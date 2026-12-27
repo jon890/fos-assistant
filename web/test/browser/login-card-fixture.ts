@@ -1,26 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
+import { HANDOFF, ID, STATE } from "./login-card-values.ts";
 
-export const ID = "0190f5b4-0000-7000-8000-0000000000aa";
-export const TAB = "ABC123";
-
-export const HANDOFF = {
-  handoffId: ID,
-  connectorId: "naver-shopping",
-  connectorTitle: "네이버 쇼핑",
-  need: "LOGIN",
-  tab: TAB,
-  createdAt: "2026-11-10T00:00:00Z",
-};
-
-export const STATE = {
-  site: "naver.com",
-  siteName: "네이버",
-  step: "CREDENTIALS",
-  fields: ["username", "password"],
-  notice: null,
-  tab: TAB,
-};
+export { HANDOFF, ID, STATE, TAB } from "./login-card-values.ts";
 
 /** 대화와 열린 로그인 카드를 준비하고, 칸 API 는 `answers` 차례대로 답한다. 받은 본문과 닫기 요청을 돌려준다. */
 export async function cardWithLogin(

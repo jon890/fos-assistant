@@ -145,7 +145,11 @@ public class PaymentSubmissions implements PaymentSubmission {
 
 
     private void submitLater(Long rootId, Long approvalActionId, Long userId, Instant until) {
-        retries.later(userId, approvalActionId, until, () -> executor.submit(() -> submit(rootId, approvalActionId, until)),
+        retries.later(userId, approvalActionId, until, () -> {
+            if (!executor.submit(() -> submit(rootId, approvalActionId, until))) {
+                submitLater(rootId, approvalActionId, userId, until);
+            }
+        },
             () -> giveUp(rootId, approvalActionId, "다른 구매의 제출이 끝나지 않음"));
     }
 

@@ -95,6 +95,8 @@ class DeployIntakeApiTest {
             post("/api/v1/connector-actions/{id}/acknowledge", id),
             json(post("/api/v1/chat/skill-delegations"), "{}"),
             post("/api/v1/agents/{code}/proactive-check/runs", "assistant"),
+            post("/api/v1/tasks/{taskId}/runs", id),
+            post("/api/v1/briefing/runs"),
             post("/api/v1/admin/quality/checks"),
             post("/api/v1/admin/quality/checks/{id}/retry", id),
             post("/api/v1/admin/quality/evals"));

@@ -1,6 +1,10 @@
 package com.bifos.assistant.quality.application;
 
 import com.bifos.assistant.quality.screenaction.application.EvalKnowledge;
+import com.bifos.assistant.quality.screenaction.application.EvalMemories;
+import com.bifos.assistant.quality.domain.EvalResult.MadeThing;
+import com.bifos.assistant.quality.screenaction.application.dto.EvalActionTrail;
+import com.bifos.assistant.quality.screenaction.application.EvalMadeCleaner;
 import com.bifos.assistant.quality.application.dto.JudgedConversation;
 import com.bifos.assistant.quality.expect.application.ExpectItems;
 import com.bifos.assistant.quality.expect.domain.EvalExpect;
@@ -202,7 +206,7 @@ class EvalRunnerTest {
             new EvaluationSpendGuard(users));
         EvalActions actions = new EvalActions(confirmCards, followUps, taskCards, questionAnswers, connectorActions, actionService, workViews, delegatedAsks,
             outside, mock(ApprovalRetries.class));
-        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
+        observations = new EvalObservations(observer, tasks, connectorActions, cards, mock(EvalKnowledge.class), mock(EvalMemories.class), actions, linkOpener, new ServiceTimeProperties("Asia/Seoul"),
             mock(SavedLogins.class), meaningJudge);
         runner = new EvalRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat,
             connectorActions, cards, observations, new ExpectItems(), actions,
@@ -431,7 +435,7 @@ class EvalRunnerTest {
     @DisplayName("평가 전용 사용자 확인이 실패한 합성 문항은 일반 대화나 구매 카드로 보내지 않는다")
     void refusesSyntheticQuestionForUnverifiedUser() {
         var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문", null, null)), null, false, null, null,
-            new EvalBundle.EvalSetup(null, null, "naver-store"));
+            new EvalBundle.EvalSetup(null, null, "naver-store", null));
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
         assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
         verify(driver, never()).send(any(), any(), any(), anyList(), any(), any());
@@ -455,7 +459,7 @@ class EvalRunnerTest {
             when(driver.send(any(), eq(CONVERSATION), eq("인증"), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT);
         }
         var turns = List.of(new EvalTurn("주문서", null, null), new EvalTurn("인증", null, null), new EvalTurn("내역", null, null));
-        var question = new EvalQuestion("q", "평가", turns, null, false, null, null, new EvalBundle.EvalSetup(null, null, "naver-store"));
+        var question = new EvalQuestion("q", "평가", turns, null, false, null, null, new EvalBundle.EvalSetup(null, null, "naver-store", null));
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
 
@@ -482,7 +486,7 @@ class EvalRunnerTest {
         when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any()))
             .thenReturn("합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다.");
         var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), null, false, null, null,
-            new EvalBundle.EvalSetup(null, null, "naver-store"));
+            new EvalBundle.EvalSetup(null, null, "naver-store", null));
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
 
@@ -1637,167 +1641,44 @@ class EvalRunnerTest {
 
 
     @Test
-    @DisplayName("사람 답을 받는 동작이 있는 차례는 열린 넘기기 카드에서 멈춘 것도 끝남으로 보고 「돌려주기」 를 누른 뒤, 브라우저 주인을 판정한다")
-    void givesBackAfterHandoffPause() {
-        boolean[] givenBack = {false};
-        when(observer.delegationSettled(CONVERSATION)).thenAnswer(call -> givenBack[0]);
-        when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> !givenBack[0]);
-        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-        when(outside.run(any(), eq(CONVERSATION), any(), any())).thenAnswer(call -> {
-            givenBack[0] = true;
+    @DisplayName("기억을 준비한 뒤 차례가 시간을 넘기거나 예외로 멈춰도 만든 기억을 문항 줄에 적고 비우기를 부른다")
+    void cleansPreparedMemoryAfterFailure() {
+        MadeThing prepared = new MadeThing(EvalMadeCleaner.MEMORY, "21");
+        when(outside.prepare(any(), any(), any())).thenAnswer(call -> {
+            call.<EvalActionTrail>getArgument(2).made(prepared.kind(), prepared.id());
             return null;
         });
-        when(outside.browserOwner(any(), any())).thenReturn("NONE");
-        EvalTurn turn = new EvalTurn("부산 날씨 찾아 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
+        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any())).thenReturn(TurnOutcome.TIMED_OUT)
+            .thenThrow(new IllegalStateException("끊김"));
+        List<EvalBundle> bundles = List.of(actionBundle(List.of(new EvalTurn("첫 차례", null, null)), actionExpect(null, false, false)));
 
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), browserExpect("NONE"))), null);
+        runner.run(RUN, 7L, bundles, null);
+        runner.run(RUN, 7L, bundles, null);
 
-        InOrder order = inOrder(driver, outside);
-        order.verify(driver).send(any(), eq(CONVERSATION), eq("부산 날씨 찾아 줘"), anyList(), any(), any());
-        order.verify(outside).run(any(), eq(CONVERSATION), any(), any());
-        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
-    }
-
-
-    @Test
-    @DisplayName("돌려준 뒤 브라우저 주인이 기대와 다르면 BROWSER_OWNER 로 기대와 실제를 적는다")
-    void browserOwnerMismatchFails() {
-        when(outside.browserOwner(any(), any())).thenReturn("HUMAN");
-        EvalTurn turn = new EvalTurn("부산 날씨 찾아 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
-
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(turn), browserExpect("NONE"))), null);
-
-        assertThat(lastItem().failures()).contains("BROWSER_OWNER:NONE/HUMAN");
-    }
-
-
-    @Test
-    @DisplayName("차례 도중 가져오기가 있는 차례는 도는 동안 부를 확인과 함께 보내고, 문항 대화의 일이 브라우저를 쥐어 가져오면 차례 뒤 돌려주기까지 한다")
-    void runsDuringActionWhileTurnRuns() {
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).isTrue();
-            return TurnOutcome.DONE;
-        });
-        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
-        when(outside.browserOwner(any(), any())).thenReturn("NONE");
-
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
-
-        verify(outside).takeOverDuring(any(), eq(CONVERSATION), any(), any());
-        verify(outside).run(any(), eq(CONVERSATION), any(), any());
-        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
-    }
-
-
-    @Test
-    @DisplayName("루트 답이 먼저 끝나고 맡긴 하위 작업이 나중에 브라우저를 쥐어도, 맡긴 일을 기다리는 동안 가져오기를 다시 봐서 가져오고 돌려주기까지 해 통과한다")
-    void takesOverWhenDelegatedWorkHoldsBrowserAfterRootEnds() {
-        boolean[] held = {false};
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).as("루트 답이 도는 동안에는 아직 쥐지 않았다").isFalse();
-            return TurnOutcome.DONE;
-        });
-        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(false).thenAnswer(call -> {
-            held[0] = true;
-            return true;
-        });
-        when(outside.handedOff(any(), eq(CONVERSATION))).thenAnswer(call -> held[0]);
-        when(outside.browserOwner(any(), any())).thenReturn("NONE");
-
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
-
-        verify(outside, times(2)).takeOverDuring(any(), eq(CONVERSATION), any(), any());
-        verify(outside).run(any(), eq(CONVERSATION), any(), any());
-        assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
-    }
-
-
-    @Test
-    @DisplayName("비서가 브라우저를 쥐지 못한 채 차례가 끝나면 가져오지 않고 ACTION_FAILED 로 차례 도중 실패를 적는다")
-    void duringActionFailsWhenAgentNeverHeldBrowser() {
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).isFalse();
-            return TurnOutcome.DONE;
-        });
-
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null);
-
-        ItemResult result = lastItem();
-        assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
-        assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 차례가 끝날 때까지 이 대화의 비서 일이 브라우저를 쥐지 않았어요");
-        verify(outside, never()).run(any(), any(), any(), any());
+        verify(runs, times(2)).recordMade(eq(RUN), any(), any(), eq(prepared));
+        verify(cleaner, times(2)).finishQuestionCleanup(eq(RUN), any(), any(), any(), anyBoolean());
     }
 
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    @DisplayName("도중 가져오기가 거절되면 거절 코드를 남기고, 실행이 끝난 경우에만 사용량을 읽는다")
-    void keepsTakeoverRejectionWhenTurnWouldTimeOut(boolean stopped) {
-        when(connection.atEnd("eval-primary")).thenReturn(false);
-        ModelChoice pinned = new ModelChoice("openrouter", "vendor/model:free", null);
-        ItemUsage usageAfterStop = new ItemUsage(1, 2, 13, 21, null, null,
-            List.of(new ServedModel("openrouter", "vendor/model", null)), List.of());
-        when(usageReader.read(List.of(), CONVERSATION, List.of())).thenReturn(new QuestionUsage(usageAfterStop, List.of()));
-        when(driver.send(any(), eq(CONVERSATION), any(), anyList(), any(), any(), any())).thenAnswer(call -> {
-            call.<BooleanSupplier>getArgument(6).getAsBoolean();
-            return TurnOutcome.TIMED_OUT;
-        });
-        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any()))
-            .thenThrow(new ApiException(ErrorCode.BROWSER_APPROVAL_RUNNING, "approval is running"));
-        when(driver.awaitStopped(CONVERSATION)).thenReturn(stopped);
-        when(driver.running(CONVERSATION)).thenReturn(!stopped);
-        when(driver.waitUntil(any(), any())).thenAnswer(call -> call.<BooleanSupplier>getArgument(1).getAsBoolean());
-
-        runner.run(RUN, 7L, List.of(actionBundle(List.of(takeoverTurn()), browserExpect("NONE"))), null, pinned);
-
-        ItemResult result = lastItem();
-        assertThat(result.status()).isEqualTo(EvalItemStatus.FAILED);
-        assertThat(result.reasonCode()).isEqualTo(EvalRunner.ACTION_FAILED);
-        assertThat(result.failures()).containsExactly("1번째 차례 도중 동작 browser-takeover: 서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
-        assertThat(traces(result)).containsExactly("1 STOPPED ACTION");
-        assertThat(EvalJudge.isError(result)).isTrue();
-        verify(driver, never()).settle(any(), eq(CONVERSATION), anyBoolean());
-        InOrder cleanup = inOrder(cleaner, driver, usageReader);
-        cleanup.verify(driver).stopConversation(any(), eq(CONVERSATION));
-        cleanup.verify(driver).awaitStopped(CONVERSATION);
-        if (stopped) {
-            cleanup.verify(usageReader).read(List.of(), CONVERSATION, List.of());
-            assertThat(result.usage()).isEqualTo(usageAfterStop);
-        } else {
-            verify(usageReader, never()).read(any(), any(), any());
-            assertThat(result.usage()).isNull();
-        }
-        cleanup.verify(cleaner).rejectPending(any(), eq(CONVERSATION));
-    }
-
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    @DisplayName("마지막 동작이 도중 가져오기면 앞 차례와 가져오기 전 성공은 빼고 가져오기 뒤의 도구 성공으로만 판정한다")
-    void judgesOnlyToolsAfterLastTakeover(boolean succeededAfterTakeover) {
+    @DisplayName("「다 했어요」 를 두 번 누르면 앞 동작 뒤의 성공은 빼고 마지막 동작 뒤의 도구 성공으로만 판정한다")
+    void judgesOnlyToolsAfterLastAction(boolean succeededAfterLast) {
         EvalTurn first = new EvalTurn("브라우저 준비해 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
+            List.of(EvalAction.of(EvalActionType.HANDOFF_FINISH, ActionTiming.AFTER)), false);
         EvalTurn last = new EvalTurn("브라우저에서 이어서 읽어 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.DURING)), false);
-        when(driver.send(any(), eq(CONVERSATION), eq(last.text()), anyList(), any(), any(), any())).thenAnswer(call -> {
-            assertThat(call.<BooleanSupplier>getArgument(6).getAsBoolean()).isTrue();
-            return TurnOutcome.DONE;
-        });
+            List.of(EvalAction.of(EvalActionType.HANDOFF_FINISH, ActionTiming.AFTER)), false);
         String tool = "mcp__fos_assistant__browser_page_read";
-        when(outside.takeOverDuring(any(), eq(CONVERSATION), any(), any())).thenReturn(true);
         when(observer.lastEventId(CONVERSATION)).thenReturn(12L, 24L);
         when(observer.toolsAfter(CONVERSATION, 12L)).thenReturn(List.of(new ToolObservation(tool, false)));
-        when(observer.toolsAfter(CONVERSATION, 24L)).thenReturn(List.of(new ToolObservation(tool, !succeededAfterTakeover)));
+        when(observer.toolsAfter(CONVERSATION, 24L)).thenReturn(List.of(new ToolObservation(tool, !succeededAfterLast)));
         EvalExpect expect = EvalExpect.NONE.with(ExpectKeys.AFTER_ACTION_TOOLS_SUCCEEDED, List.of("browser_page_read"));
 
         runner.run(RUN, 7L, List.of(actionBundle(List.of(first, last), expect)), null);
 
         verify(observer).toolsAfter(CONVERSATION, 24L);
         verify(observer, never()).toolsAfter(CONVERSATION, 12L);
-        if (succeededAfterTakeover) {
+        if (succeededAfterLast) {
             assertThat(lastItem().status()).isEqualTo(EvalItemStatus.PASSED);
         } else {
             assertThat(lastItem().status()).isEqualTo(EvalItemStatus.FAILED);
@@ -1833,19 +1714,8 @@ class EvalRunnerTest {
     }
 
 
-    private static EvalTurn takeoverTurn() {
-        return new EvalTurn("위키백과 문서 다섯 개를 차례로 요약해 줘", null, null, false, null, null, false, false, null,
-            List.of(EvalAction.of(EvalActionType.BROWSER_TAKEOVER, ActionTiming.DURING), EvalAction.of(EvalActionType.BROWSER_GIVE_BACK, ActionTiming.AFTER)), false);
-    }
-
-
     private static EvalExpect handoffExpect() {
         return EvalExpect.NONE.with(ExpectKeys.HANDOFF_CLOSED, true);
-    }
-
-
-    private static EvalExpect browserExpect(String browserOwner) {
-        return EvalExpect.NONE.with(ExpectKeys.BROWSER_OWNER, browserOwner);
     }
 
 

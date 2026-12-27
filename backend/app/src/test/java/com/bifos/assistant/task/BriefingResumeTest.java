@@ -205,6 +205,24 @@ class BriefingResumeTest {
 
 
     @Test
+    @DisplayName("시간이 지나 닫힌 로그인의 일은 카드를 바꾸지 않고 정해 둔 글로 다시 시작하고, 다시 누르면 이미 이어 가는 중이다")
+    void resendsExpiredLogin() {
+        AgentExecution turn = turn(yesterday);
+        UUID handoff = fixture.expiredLogin(turn, turn.startedAt().plusSeconds(1), turn.startedAt().plusSeconds(601));
+        Long answerId = briefing("action:" + handoff, turn);
+
+        ResumeAnswer answer = resume.resume(owner, answerId, "r1");
+        awaitIdle();
+
+        assertThat(answer.outcome()).isEqualTo(ResumeOutcome.RESUMED);
+        assertThat(userTexts()).containsExactly(QUESTION, "어제 \"두유 주문해 줘\" 하다 naver-shopping 로그인에서 멈춘 일 이어서 해 줘");
+        assertThat(outcome(handoff)).isEqualTo("LOGIN_EXPIRED");
+        assertThat(resume.resume(owner, answerId, "r1").outcome()).isEqualTo(ResumeOutcome.ALREADY_RUNNING);
+        assertThat(userTexts()).hasSize(2);
+    }
+
+
+    @Test
     @DisplayName("사이트 로그인 카드에 지시문처럼 쓴 공개 이름이 있어도 대기 줄과 모델 입력의 이어 하기 문장은 등록 도메인만 쓴다")
     void resumeSentenceUsesRegisteredDomain() {
         Work work = siteLogin();

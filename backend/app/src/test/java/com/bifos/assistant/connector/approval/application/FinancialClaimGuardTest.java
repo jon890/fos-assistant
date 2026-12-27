@@ -16,7 +16,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.feedback.domain.entity.FeedbackEvent;
 import com.bifos.assistant.feedback.domain.type.FeedbackEventType;
 import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
-import com.bifos.assistant.feedback.infra.FeedbackEventRepository;
+import com.bifos.assistant.feedback.infra.repository.FeedbackEventRepository;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;

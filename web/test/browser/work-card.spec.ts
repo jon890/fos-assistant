@@ -1043,60 +1043,7 @@ test("일부 끝남으로 끝난 카드는 펼친 채 끝나 저장을 기다리
   await expect(stopped.getByTestId("work-report-links")).toHaveCount(0);
 });
 
-test("사람이 브라우저를 쥐어 기다리는 줄은 「브라우저를 돌려주시면 이어 할게요」 와 「돌려주기」 를 보이고, 다른 작업을 기다리는 줄은 단추 없이 앞에 선 수를 보인다", async ({
-  page,
-}) => {
-  const { conversationId, executionId } = await createConversation(
-    page,
-    `브라우저 대기 ${Date.now()}`,
-  );
-  const bodies: (string | null)[] = [];
-  await page.route("**/api/browser/give-back", (route: Route) => {
-    bodies.push(route.request().postData());
-    return route.fulfill({ status: 204 });
-  });
-  await routeTasks(page, conversationId, () => [
-    workCard(executionId, "RUNNING", [
-      line(1, "쿠팡 조회", "BROWSER_WAIT", {
-        progress: {
-          text: "브라우저를 돌려주시면 이어 할게요",
-          toolName: null,
-          connector: null,
-          browserWait: { reason: "HUMAN", ahead: 0, conversationId: null },
-        },
-      }),
-      line(2, "올리브영 조회", "BROWSER_WAIT", {
-        progress: {
-          text: "다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건",
-          toolName: null,
-          connector: null,
-          browserWait: { reason: "OTHER", ahead: 1, conversationId: null },
-        },
-      }),
-    ]),
-  ]);
-  await page.goto(`/chat/${conversationId}`);
-
-  const card = page.getByTestId("task-card");
-  await expect(
-    row(card, "쿠팡 조회").getByTestId("work-subtask-state"),
-  ).toHaveText("브라우저를 돌려주시면 이어 할게요");
-  await expect(
-    row(card, "올리브영 조회").getByTestId("work-subtask-state"),
-  ).toHaveText("다른 작업이 브라우저를 쓰는 중이에요 · 앞에 1건");
-  await expect(
-    row(card, "올리브영 조회").getByRole("button", { name: "돌려주기" }),
-  ).toHaveCount(0);
-  await row(card, "쿠팡 조회")
-    .getByRole("button", { name: "돌려주기" })
-    .click();
-  await expect.poll(() => bodies).toEqual(["{}"]);
-  await expect(
-    row(card, "쿠팡 조회").getByRole("button", { name: "돌려줬어요" }),
-  ).toBeDisabled();
-});
-
-test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄은 안내 글과 그 대화로 가는 링크를 보이고 「돌려주기」 는 없으며, 열 수 없는 대화면 링크도 없다", async ({
+test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다리는 줄은 안내 글과 그 대화로 가는 링크를 보이고, 열 수 없는 대화면 링크도 없다", async ({
   page,
 }) => {
   const { conversationId, executionId } = await createConversation(
@@ -1134,11 +1081,9 @@ test("다른 작업이 확인을 기다리며 브라우저를 붙잡아 기다�
     "href",
     `/chat/${holder}`,
   );
-  await expect(held.getByRole("button", { name: "돌려주기" })).toHaveCount(0);
   const hidden = row(card, "올리브영 조회");
   await expect(hidden.getByTestId("work-subtask-state")).toHaveText(text);
   await expect(hidden.getByTestId("held-wait-link")).toHaveCount(0);
-  await expect(hidden.getByRole("button", { name: "돌려주기" })).toHaveCount(0);
 });
 
 const reported = (state: Line["state"]) => [

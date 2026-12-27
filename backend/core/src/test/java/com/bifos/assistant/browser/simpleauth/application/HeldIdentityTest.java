@@ -29,6 +29,27 @@ class HeldIdentityTest {
     }
 
 
+    @ParameterizedTest(name = "{index}")
+    @DisplayName("보이지 않는 폭 없는 문자가 끼었거나, 출생 연도 뒤에 생을 붙이거나 한자로 적은 값도 가린다")
+    @ValueSource(strings = {"010\u200B9876\u200B5432", "010\u2060-9876-\u20605432", "홍\u200B길\u200D동", "1\u200B990\uFEFF0101", "123\u00AD4567", "1990\u200B.01\u200B.01",
+        "1990년생 1월 1", "90년생 01월 01", "1990年1月1", "1990年 01月 01", "90年1月1"})
+    void masksHiddenAndHanjaMarks(String written) {
+        assertThat(held.shown("안내 " + written + " 님")).isEqualTo("안내 " + MASK + " 님");
+        assertThat(held.in("안내 " + written + " 님")).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("여섯 자리로 넣은 생년월일도 사이트가 연도를 네 자리로 되보이거나 년월일로 적으면 가린다")
+    @ValueSource(strings = {"900101", "90.01.01", "90년 1월 1", "1990-01-01", "19900101", "1990년 1월 1"})
+    void masksShortBirth(String written) {
+        HeldIdentity shortBirth = HeldIdentity.of(SimpleAuthsTest.values("birth", "900101"));
+
+        assertThat(shortBirth.shown("안내 " + written + " 님")).isEqualTo("안내 " + MASK + " 님");
+        assertThat(shortBirth.shown("2026년 12월 26일")).isEqualTo("2026년 12월 26일");
+    }
+
+
     @Test
     @DisplayName("생년월일에 휴대폰 번호와 나라 번호가 붙은 글도 값의 숫자를 남기지 않는다")
     void masksJoinedValues() {
@@ -39,7 +60,7 @@ class HeldIdentityTest {
     @Test
     @DisplayName("본인 정보가 아닌 날짜와 번호, 남은 시간은 그대로 둔다")
     void keepsOtherText() {
-        String text = "필수항목 동의 하여야 합니다. 남은 시간 02:59, 고객센터 1588-0000, 2026년 12월 26일";
+        String text = "필수항목 동의 하여야 합니다. 남은 시간 02:59, 고객센터 1588-0000, 2026년 12월 26일, 2026年12月26日, 1988년생 5월 3일";
 
         assertThat(held.shown(text)).isEqualTo(text);
         assertThat(held.in(text)).isFalse();

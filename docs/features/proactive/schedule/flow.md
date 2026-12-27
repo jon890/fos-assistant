@@ -25,7 +25,7 @@ flowchart TD
   delegate[스킬 맡기기 작업은 그 에이전트에게 바로 맡긴다]:::hermes
   room[기본 대화에 시작 알림 줄과 지시를 저장한다]:::cp
   run[Hermes 가 기본 비서로 turn 을 돈다]:::hermes
-  silent{답 전체가 SILENT 인가}:::cp
+  silent{답 전체가 SILENT 이고 바깥에 쓴 것이 없는가}:::cp
   quiet[조용히 끝나고 화면이 한 줄로 접는다]:::web
   close[발화를 닫고 알림 설정대로 알린다]:::cp
 
@@ -94,14 +94,16 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 
 ### 화면(예약 작업)
 
-`/tasks` 는 내 작업 목록, `/tasks/new` 는 만들기, `/tasks/{id}` 는 고치기와 멈추기, 다시 켜기, 지우기, 최근 실행 목록이다. 실행 줄을 누르면 그 대화로 간다.
-설정의 「대화」 묶음에 「예약 작업」 이 있고, `/tasks` 는 설정 틀 안에서 열린다.
+`/tasks` 는 할 일 화면의 "예약 작업" 묶음, `/tasks/new` 는 만들기, `/tasks/{id}` 는 고치기와 멈추기, 다시 켜기, 지우기, 최근 실행 목록이다. 실행 줄을 누르면 그 대화로 간다.
+묶음은 할 일의 "진행 상황" 탭에서 작업 보드 아래에 있다. `/todo` 로 열면 보드부터 보이고, `/tasks` 로 열면 같은 화면을 묶음의 자리로 내려 연다.
 
 - 시각 고르기의 「매일」, 「매주」, 「매달」, 「한 번」 은 화면이 5필드 cron 이나 `ONCE` 로 바꿔 보낸다. 서버는 cron 만 안다
 - 에이전트를 고르는 칸이 없다. 작업은 기본 비서로 돈다([비서 중심 대화](../../chat/assistant-hub/flow.md) 의 "입구를 비서로 모으기")
-- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 화면은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
+- 목록 응답(`TaskList`)은 작업과 함께 켜진 작업의 하루 합계(`dailyUsed`)와 한도(`dailyLimit`)를 준다. 묶음은 합계를 맨 위에 보이고, 지켜보는 일을 보통 작업 위에 따로 보인다
 - `/tasks/{id}` 는 저장한 지시를 「지금 지시」 에 마크다운으로 보인다. 그 아래 폼의 지시 칸은 원문 그대로이고, 저장해야 위의 글이 바뀐다
+- 비서가 적은 지시를 사용자가 아직 확인하지 않았으면(`instructionUnconfirmed`) 「지금 지시」 를 원문으로 보이고 「이대로 하기」 로 확인을 받는다([사용자가 정한 지시](../scheduled-write-permission/design.md#사용자가-정한-지시))
 - 실행 줄의 까닭이 `NOTHING_TO_REPORT` 면 조용히 끝냈다는 문구를 보인다
+- `/tasks/{id}` 와 설정의 「아침 브리핑」 에 「지금 실행」 단추가 있다. 저장된 상태가 멈춤이면 단추를 잠그고 켜면 실행할 수 있다고 알린다. 규칙은 아래 「지금 실행」 이 갖는다
 
 설정의 「지난 대화」 보관함은 `taskId` 가 있는 옛 작업 대화를 날짜 묶음에서 빼고, 맨 위 「예약 작업」 묶음 아래 작업 이름마다 접힌 줄 하나로 모은다. 새 발화는 작업 대화를 만들지 않는다.
 제목 찾기는 작업 대화의 제목도 보고, 걸린 대화가 있는 작업 줄은 사용자가 앞서 접어 두었어도 검색어가 바뀌면 다시 펼친다.
@@ -209,6 +211,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 **멈추기와 지우기는 시작과 작업 줄 잠금으로 순서를 정한다.** 멈추기, 다시 켜기, 지우기, 고치기는 작업 줄을 잠그고 읽고, 시작 단계는 `RUNNING` 을 적기 직전에 같은 줄을 잠그고 상태를 다시 본다.
 그래서 멈추기가 먼저 커밋되면 그 발화는 Hermes 에 보내지 않고 `SKIPPED`(`PAUSED`)로 닫힌다. `RUNNING` 이 먼저 커밋됐으면 그 발화는 끝까지 돈다. 멈추기는 이미 도는 발화를 멈추지 않는다.
 잠그는 순서는 늘 `task_run`, `app_user`, `task` 다. 교착을 막기 위해서다. 발화와 알림의 외래 키가 사용자 줄을 잠그므로, 발화 만들기와 살펴보기 닫기는 고치기와 다시 켜기처럼 작업 줄보다 사용자 줄을 먼저 잠근다. 필요 없는 줄은 건너뛴다.
+줄이 없으면 만드는 길(매일 살펴보기 설정, 연결이 만든 작업, 평가 브리핑)은 작업 줄이 있는지 먼저 보고 있을 때만 잠근다. 없는 줄을 잠그면 MySQL 이 빈 자리를 잠가, 동시에 첫 작업을 만드는 다른 사용자와 교착한다. 같은 줄이 동시에 두 번 오면 유일 색인이 하나만 남긴다. 매일 살펴보기 설정에서 진 요청은 409 `AGENT_BUSY` 를 받는다.
 
 turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`DelegationWakeService.runAutoTurn`).
 먼저 기본 대화의 "날이 바뀐 첫 메시지" 판정을 받는다([에이전트 팀](../../agent/agent-team/flow.md) 의 "대화방"). 날을 넘었으면 앞 이야기를 요약하고 session 을 바꾼 뒤, 그 turn 입력 앞에도 요약 단락을 붙인다. 새 session 의 첫 성공이 예약 turn 이어도 요약이 Hermes 에 들어가게 하려는 것이다.
@@ -229,11 +232,65 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 | turn 이 끝난 모양 | `task_run` | 알림 |
 | --- | --- | --- |
 | 답을 마쳤다 | `SUCCEEDED`, 루트 실행 번호 | `ALWAYS` 면 `TASK_SUCCEEDED` |
-| 답 전체가 `[SILENT]` 다 | `SUCCEEDED`(`NOTHING_TO_REPORT`). 아래 「보고할 것 없음」 | 없음 |
+| 답 전체가 `[SILENT]` 이고 바깥 서비스에 쓴 것이 없다 | `SUCCEEDED`(`NOTHING_TO_REPORT`). 아래 「보고할 것 없음」 | 없음 |
 | 사용자가 중지했다 | `CANCELLED`, 루트 실행 번호 | 없음 |
 | 예외로 끝났다 | `FAILED`(`FAILED`). 실행 줄을 만든 뒤면 그 루트 실행 번호도 적는다 | `NEVER` 가 아니면 `TASK_FAILED` |
 
 주문 준비 도구를 불러 승인을 기다리는 turn 도 답을 마치면 `SUCCEEDED` 다. 승인은 [플러그인 도구 정책](../../connectors/connector-policy/flow.md) 의 "승인이 필요한 호출" 그대로 따로 살고, [알림](../attention/README.md) 의 `APPROVAL_REQUESTED` 가 사람을 부른다.
+
+#### 지금 실행
+
+예약 작업과 조건 지켜보기, 아침 브리핑을 예정 시각을 기다리지 않고 사람이 한 번 돌린다(`TaskFiring.fireNow`, `fireBriefingNow`).
+발화 줄만 지금 시각으로 만들고, 시작부터는 정해 둔 발화와 같은 길을 간다. 그래서 바깥 서비스에 쓸 수 있는 범위도 예약 때와 같다. 지시가 직접 시킨 쓰기의 판단도 같은 시작 코드가 한다.
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+  press["「지금 실행」 을 누른다"]
+  lock["사용자 줄과 작업 줄을 잠근다"]
+  mine{"내 작업이고 지우지 않았나"}
+  active{"켜져 있나"}
+  open{"기다리거나 도는 회차가 있나"}
+  limit{"하루 상한이 남았나<br/>(브리핑은 상한이 없다)"}
+  queue["지금 시각의 발화 줄을 만든다<br/>다음 예정 시각은 그대로다"]
+  start["정해 둔 발화와 같은 시작<br/>TaskRunStarter"]
+  hermes["Hermes 가 예약 때와 같은 권한으로 돈다"]
+  notFound["찾을 수 없다고 답한다"]
+  skipped["돌리지 않은 까닭을 화면에 보인다"]
+  running["이미 진행 중이라고 보인다"]
+  started["시작했거나 차례를 기다린다고 보인다"]
+
+  press --> lock --> mine
+  mine -->|아니다| notFound
+  mine -->|맞다| active
+  active -->|꺼졌다| skipped
+  active -->|켜졌다| open
+  open -->|있다| running
+  open -->|없다| limit
+  limit -->|다 썼다| skipped
+  limit -->|남았다| queue --> start
+  start -->|시작하지 못할 까닭이 있다| skipped
+  start -->|열었거나 다른 대화를 기다린다| started
+  start --> hermes
+
+  classDef web fill:#dbeafe,stroke:#1d4ed8
+  classDef cp fill:#dcfce7,stroke:#15803d
+  classDef hermes fill:#fef3c7,stroke:#b45309
+  classDef rule fill:#e0e7ff,stroke:#4338ca
+  class press,notFound,skipped,running,started web
+  class lock,queue,start cp
+  class hermes hermes
+  class mine,active,open,limit rule
+```
+
+- 끝난 살펴보기의 발화 줄은 다음 간격까지 도는 중으로 남는다. 그래서 잠그기 전에 그런 줄을 먼저 닫아, 브리핑이 끝나면 바로 다시 누를 수 있다
+- 두 번 누른 요청은 잠금에서 기다렸다가 앞 요청이 만든 줄을 본다. 그래서 한 번만 돈다
+- 놓친 발화를 건너뛰는 설정(`MISSED`)과 읽지 않은 앞 보고(`UNREAD_REPORT`)는 이 실행을 막지 않는다. 앞의 것은 정해 둔 발화를 만들 때만, 뒤의 것은 매일 깨우기에만 본다
+- 꺼짐과 하루 상한으로 돌리지 않은 요청은 발화 줄과 알림을 남기지 않는다. 화면에 까닭을 바로 보이기 때문이다. 시작 단계가 건너뛴 발화는 정해 둔 발화처럼 줄이 남는다
+- 품질 평가의 즉시 발화(`BriefingSchedules.fireEvaluationNow`, `fireEvaluationTurn`)도 같은 `TaskFiring.fireChosen` 을 쓴다. 위의 판정은 받지 않는다
 
 #### 보고할 것 없음
 
@@ -241,8 +298,9 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 지시문에 「알릴 것이 없으면 다른 글 없이 `[SILENT]` 만 답한다」 를 적는다.
 
 - 판정은 turn 의 마지막 답 글에서 앞뒤 공백을 뗀 값이 정확히 `[SILENT]` 일 때만이다. 대소문자도 같아야 한다. 다른 글이 붙으면 보통 완료다
+- 그 발화가 플러그인으로 바깥 서비스에 쓴 것이 있으면 답이 `[SILENT]` 여도 보통 완료로 닫고 알림 설정대로 알린다([한 일 목록과 되돌리기](../scheduled-write-permission/design.md#한-일-목록과-되돌리기))
 - 그 발화는 `SUCCEEDED` 이고 `reason` 은 `NOTHING_TO_REPORT` 다. 알림 설정과 관계없이 `TASK_SUCCEEDED` 를 만들지 않는다
-- 기본 대화를 숨기지 않는다. 화면이 시작 알림 줄과 지시, `[SILENT]` 답의 묶음을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다. 알아보는 근거는 메시지 내용(시작 알림 줄의 글과 답 글)이다
+- 기본 대화를 숨기지 않는다. 화면이 시작 알림 줄과 지시, `[SILENT]` 답의 묶음을 「예약 작업 「이름」 · 알릴 것이 없어 조용히 끝났어요」 한 줄로 접는다. 알아보는 근거는 메시지 내용(시작 알림 줄의 글과 답 글)이다. 그 발화가 바깥 서비스에 쓴 것이 있거나 한 일을 읽지 못했으면 접지 않고, `[SILENT]` 자리에 한 일 목록이나 읽지 못했다는 안내를 보인다
 - 배포 전에 숨긴 옛 작업 대화에 사용자가 질문을 보내면 `hidden_at` 을 비워 다시 목록에 보인다
 - 사용자가 중지했거나 turn 이 실패한 발화는 답 글이 `[SILENT]` 여도 이 규칙을 쓰지 않는다
 - 그 turn 이 맡긴 위임의 결과는 기본 대화에 그대로 쌓인다. 승인 요청은 `APPROVAL_REQUESTED` 알림으로 따로 간다
@@ -273,3 +331,4 @@ turn 은 위임 결과를 전하는 자동 turn 과 같은 모양으로 돈다(`
 `fireAt` 은 서비스 시간대의 날짜와 시각이다. 응답은 저장한 순간을 서비스 시간대로 보여 준다. 화면의 시각과 cron 식 아래에는 「한국 시간 기준」 을 표시한다.
 옛 화면에서 보낸 요청의 `timeZone` 은 비었거나 서비스 시간대 이름이면 받는다. 다른 이름은 `TASK_SCHEDULE_INVALID`(400)로 거절한다. 응답에는 `schedule.timeZone` 이 없다.
 실행 목록의 `conversationId` 는 기본 대화나, 배포 전 발화의 옛 작업 대화(숨긴 것 포함)다.
+`GET /api/v1/tasks/runs/{runId}/writes` 는 그 발화가 바깥 서비스에 한 일을 준다. 지운 작업의 발화도 답하고, 남의 발화와 없는 발화는 404 다. 발화 번호는 실행 목록과 대화의 답(`taskRunId`)에 있다.

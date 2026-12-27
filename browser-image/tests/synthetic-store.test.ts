@@ -285,10 +285,10 @@ test(
           "payment_handoff_required" in sheet &&
             sheet.payment_handoff_required === true,
         );
-        const handed = await tool(
-          store === "naver-delivery" ? [click("e1")] : [],
-          true,
-        );
+        assert.ok("elements" in sheet && Array.isArray(sheet.elements));
+        const pay = sheet.elements.find((row) => row.label === "결제하기");
+        assert.ok(pay);
+        const handed = await tool([click(pay.ref)], true);
         assert.ok("status" in handed && handed.status === "handed_off");
         assert.deepEqual(
           await sessions.run("evaluation.close", "system", opened, signal),

@@ -21,14 +21,15 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
+import com.bifos.assistant.task.application.TaskFiring;
 import com.bifos.assistant.task.application.TaskService;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.task.presentation.TaskController;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
@@ -78,6 +79,9 @@ class TaskControllerTest {
 
     private final CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
     private final JsonMapper json = JsonMapper.builder().build();
+    @Autowired
+    TaskFiring firing;
+
     private MockMvc mvc;
     private Agent agent;
 
@@ -99,7 +103,7 @@ class TaskControllerTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             user.id())));
-        mvc = MockMvcBuilders.standaloneSetup(new TaskController(new ServiceTimeProperties("Asia/Seoul"), currentUser, service))
+        mvc = MockMvcBuilders.standaloneSetup(new TaskController(new ServiceTimeProperties("Asia/Seoul"), currentUser, service, firing))
             .setControllerAdvice(new GlobalExceptionHandler())
             .alwaysExpect(matchesContract("proactive"))
             .build();

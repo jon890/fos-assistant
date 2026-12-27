@@ -1,5 +1,6 @@
 package com.bifos.assistant.quality.application;
 
+import com.bifos.assistant.chat.conversation.domain.Followed;
 import java.util.UUID;
 import java.util.function.Consumer;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
@@ -16,7 +17,6 @@ import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.quality.application.dto.MidTurnSend;
 import com.bifos.assistant.quality.application.dto.TurnOutcome;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -38,7 +38,6 @@ import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.dto.TurnMark;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.quality.config.QualityProperties;
-import com.bifos.assistant.quality.screenaction.domain.EvalActionRejected;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
@@ -133,7 +132,7 @@ class TurnDriverTest {
             return null;
         }).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
         when(steer.runningRoot(CONVERSATION)).thenReturn(Optional.of(90L));
-        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, TextSource.PERSON, null, true);
+        PendingMessage added = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, TextSource.PERSON, null, true, Followed.NONE);
         when(pending.enqueueEvaluation(EVALUATION, CONVERSATION, "그만해")).thenAnswer(invocation -> {
             enqueued.countDown();
             return new PendingQueue(false, List.of(added), added);
@@ -153,7 +152,7 @@ class TurnDriverTest {
     @Test
     @DisplayName("답 중 글이 대기 줄에서 빠졌어도 판단 스레드가 기록을 저장하는 중이면 끝나지 않음이고, 줄이 비고 스레드도 끝나야 끝남이다")
     void midTurnSettlesOnlyAfterJudgeRecords() {
-        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, TextSource.PERSON, null, true);
+        PendingMessage waiting = new PendingMessage(3L, "그만해", Instant.now(), null, false, null, null, PendingJudgment.JUDGING, 90L, Instant.now(), PlanEdit.NONE, false, false, TextSource.PERSON, null, true, Followed.NONE);
         when(pending.queue(EVALUATION, CONVERSATION))
             .thenReturn(new PendingQueue(false, List.of(waiting), null))
             .thenReturn(new PendingQueue(false, List.of(), null));
@@ -215,28 +214,6 @@ class TurnDriverTest {
         driver.settle(EVALUATION, CONVERSATION, true);
         verify(delegations).stopRunningChildrenOf(5L);
         verify(delegations).stopUnparented(5L);
-    }
-
-
-    @Test
-    @DisplayName("실행이 도는 중 차례 동작이 거절되면 보내기 대기를 끝내고, 실행 중지는 부르는 쪽에 맡긴다")
-    void propagatesDuringActionRejectionWhileTurnRuns() {
-        CountDownLatch release = new CountDownLatch(1);
-        doAnswer(invocation -> {
-            release.await(5, TimeUnit.SECONDS);
-            return null;
-        }).when(chat).streamEvaluation(any(), anyLong(), any(), anyList(), any(), any());
-        when(turns.markOf(CONVERSATION)).thenReturn(new TurnMark(true, 99L));
-        EvalActionRejected rejected = new EvalActionRejected("서버가 거절했어요 BROWSER_APPROVAL_RUNNING");
-
-        try {
-            assertThatThrownBy(() -> driver.send(EVALUATION, CONVERSATION, "질문", List.of(), null, Instant.now().plusSeconds(1), () -> {
-                throw rejected;
-            })).isSameAs(rejected);
-            verify(chat, never()).stop(any(), anyLong());
-        } finally {
-            release.countDown();
-        }
     }
 
 
