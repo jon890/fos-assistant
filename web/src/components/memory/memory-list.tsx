@@ -51,14 +51,12 @@ function forgetKinds(own: readonly Memory[]): ForgetProvenanceKind[] {
  */
 export function MemoryList({
   initialMemories,
-  isAdmin,
   currentUserId,
   readAt,
   collections,
   initialForgotten = null,
 }: {
   initialMemories: readonly Memory[];
-  isAdmin: boolean;
   currentUserId?: number;
   /** 서버가 목록을 읽은 시각이다. 서버와 브라우저가 같은 상대 시각을 그리도록 지금 시각 대신 쓴다 */
   readAt: string;
@@ -177,16 +175,8 @@ export function MemoryList({
         key={memory.id}
         memory={memory}
         document={document}
-        canEdit={
-          memory.scope === "GROUP"
-            ? isAdmin
-            : memory.ownerUserId === currentUserId
-        }
-        canArchive={
-          ownTopic(memory) &&
-          memory.kind !== "DOCUMENT" &&
-          memory.kind !== "GROUP"
-        }
+        canEdit={memory.ownerUserId === currentUserId}
+        canArchive={ownTopic(memory) && memory.kind !== "DOCUMENT"}
         collectionName={
           memory.collection
             ? (names.get(memory.collection) ?? memory.collection)
@@ -219,7 +209,7 @@ export function MemoryList({
       ) : null}
       {MEMORY_MANUAL_CREATE ? (
         <>
-          <MemoryForm isAdmin={isAdmin} onCreated={reload} />
+          <MemoryForm onCreated={reload} />
           <DocumentForm collections={collections} onCreated={reload} />
         </>
       ) : null}

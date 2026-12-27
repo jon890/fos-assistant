@@ -189,22 +189,35 @@ function detailContent(html: string): string {
   return inner;
 }
 
-/** 폼으로 쓴 공고는 큰 절로만 나누고, 그 구조가 없는 페이지만 줄 제목으로 나눈다. */
+/**
+ * 폼으로 쓴 공고는 큰 절로만 나누고, 그 구조가 없는 페이지만 줄 제목으로 나눈다.
+ * 업무 큰 절의 이름을 몰라도 자격이 있으면, 아는 첫 절 앞의 글을 업무로 둔다.
+ */
 function readSkSections(html: string, title: string): PostingSections {
   const content = detailContent(html);
   const parts = content.split(
     /<h2\b[^>]*class=["'][^"']*\bdetail-content-title\b[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i,
   );
   const sections = { mainTasks: "", requirements: "", preferred: "" };
+  const intro = [readPageText(parts[0])];
+  let beforeSections = true;
   // split 은 제목 앞의 글 다음에 제목과 그 절의 글을 번갈아 준다.
   for (let index = 1; index < parts.length; index += 2) {
     const name = readPageText(parts[index]);
     const kind = FORM_SECTIONS.find(([, pattern]) => pattern.test(name))?.[0];
-    if (kind) sections[kind] = readPageText(parts[index + 1]);
+    const text = readPageText(parts[index + 1]);
+    if (kind) {
+      sections[kind] = text;
+      beforeSections = false;
+    } else if (beforeSections) intro.push(name, text);
   }
+  if (!sections.mainTasks && sections.requirements)
+    sections.mainTasks = intro.filter(Boolean).join(" ");
   return sections.mainTasks || sections.requirements
     ? sections
-    : readPostingSections(content || html, title);
+    : readPostingSections(content || html, title, {
+        bodyOnly: Boolean(content),
+      });
 }
 
 /** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */

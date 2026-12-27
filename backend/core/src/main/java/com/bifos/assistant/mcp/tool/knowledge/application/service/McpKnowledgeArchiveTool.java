@@ -42,12 +42,6 @@ public class McpKnowledgeArchiveTool implements McpTool<KnowledgeArchiveArgument
 
 
     @Override
-    public String lead() {
-        return "Archive a knowledge document or memory so it can be restored later.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB);
     }

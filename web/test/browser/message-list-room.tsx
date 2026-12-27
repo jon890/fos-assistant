@@ -2,8 +2,9 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { AvatarFigureProvider } from "@/components/agent/avatar-figure";
 import { MessageList } from "@/components/chat/message-list";
+import type { Turn } from "@/components/chat/message-types";
 
-/* message-list-card.spec.ts 가 서버 없이 띄우는 메시지 목록이다. 목록은 제품 코드 그대로이고 메시지와 카드 신호만 준다. */
+/* message-list-card.spec.ts 와 request-box.spec.ts 가 서버 없이 띄우는 메시지 목록이다. 목록은 제품 코드 그대로이고 메시지와 카드 신호만 준다. */
 
 export type ListScene = {
   /** 답의 번호다 */
@@ -13,6 +14,11 @@ export type ListScene = {
   waitingVersion: string;
   /** 답 아래에 그리는 맡긴 일 카드의 높이다 */
   taskHeight: number;
+  /** 주면 `answers` 대신 이 메시지를 그린다 */
+  turns?: Turn[];
+  sending?: boolean;
+  /** 답에 붙지 않아 맨 아래에 그리는, 글 칸이 있는 카드다 */
+  looseCard?: boolean;
 };
 
 const PAGING = {
@@ -37,27 +43,33 @@ function List({
   cardsVersion,
   waitingVersion,
   taskHeight,
+  turns,
+  sending = false,
+  looseCard = false,
 }: ListScene) {
   return (
     <MessageList
-      turns={answers.flatMap((id) => [
-        {
-          id: id * 2,
-          role: "USER" as const,
-          content: `${id}번째 부탁`,
-          senderName: null,
-        },
-        {
-          id: id * 2 + 1,
-          role: "ASSISTANT" as const,
-          content: `${id}번째 답이에요`,
-          senderName: null,
-          executionId: id,
-        },
-      ])}
+      turns={
+        turns ??
+        answers.flatMap((id) => [
+          {
+            id: id * 2,
+            role: "USER" as const,
+            content: `${id}번째 부탁`,
+            senderName: null,
+          },
+          {
+            id: id * 2 + 1,
+            role: "ASSISTANT" as const,
+            content: `${id}번째 답이에요`,
+            senderName: null,
+            executionId: id,
+          },
+        ])
+      }
       outgoing={null}
       loading={false}
-      sending={false}
+      sending={sending}
       activity={null}
       conversationId={null}
       liveExpanded={false}
@@ -77,6 +89,9 @@ function List({
             맡긴 일
           </li>
         ) : null
+      }
+      looseCards={
+        looseCard ? [<input key="card" aria-label="카드의 칸" />] : []
       }
       tasksVersion={tasksVersion}
       cardsVersion={cardsVersion}

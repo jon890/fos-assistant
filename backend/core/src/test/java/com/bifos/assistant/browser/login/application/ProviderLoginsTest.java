@@ -101,7 +101,6 @@ class ProviderLoginsTest {
 
     private static final Long OWNER = 7L;
     private static final UUID KEY = UUID.fromString("0190f5b4-0000-7000-8000-0000000000aa");
-    private static final URI CDP = URI.create("http://192.0.2.10:9999");
     private static final String SITE_LOGIN = "https://www.shop.example.com/login";
     private static final String SITE_HOME = "https://www.shop.example.com/";
     /** 계정 단계 뒤 돌아온 원래 사이트의 로그인 전 중간 화면(계정 연결)이다. 판단 대역이 사람 할 일로 답한다. */
@@ -246,7 +245,7 @@ class ProviderLoginsTest {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
         UserBrowser browser = UserBrowser.create(OWNER, "p7", Instant.parse("2026-12-03T00:00:00Z"));
         ReflectionTestUtils.setField(browser, "id", 11L);
-        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser, CDP)));
+        when(tabs.running(browser(OWNER))).thenReturn(Optional.of(new RunningBrowser(browser)));
         service.handler = this::serve;
         BrowserScreenLink screens = mock(BrowserScreenLink.class);
         when(screens.tabs(any())).thenAnswer(call -> new BrowserScreenLink.Done<>(new BrowserScreenLink.Tabs(null,
@@ -461,7 +460,7 @@ class ProviderLoginsTest {
         String tab = String.valueOf(request.get("tabId"));
         return switch (action) {
             case READ -> served(tab, request.containsKey("site"));
-            case OPEN -> openFails ? null : Map.of("tabId", cdp.create(CDP, "about:blank").id());
+            case OPEN -> openFails ? null : Map.of("tabId", cdp.create("about:blank").id());
             case REOPEN -> {
                 if (reopenFails) {
                     // 실제 드라이버는 요청이 실패해도 그 탭의 화면을 본다. 주소를 열지 못해 빈 화면에 멈춘 탭이다

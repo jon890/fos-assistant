@@ -80,7 +80,7 @@ class LoginReads {
             return Optional.empty();
         }
         try (BrowserUsageHandle ignored = usage.open(running.get().browser().id())) {
-            return Optional.ofNullable(work.apply(new Target(running.get().browser().containerId(), running.get().cdp())));
+            return Optional.ofNullable(work.apply(running.get().target()));
         }
     }
 

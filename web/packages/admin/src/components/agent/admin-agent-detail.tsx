@@ -17,11 +17,7 @@ export function AdminAgentDetail({
   return (
     <AgentDetailBody
       {...detail}
-      renderExtraSections={(visibility) =>
-        agent && visibility ? (
-          <AgentAdminSection initialAgent={agent} visibility={visibility} />
-        ) : null
-      }
+      extraSections={agent ? <AgentAdminSection initialAgent={agent} /> : null}
     />
   );
 }

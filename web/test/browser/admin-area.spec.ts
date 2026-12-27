@@ -299,7 +299,7 @@ test("에이전트 관리와 연결 반영 확인은 관리자 영역에만 있�
     });
 });
 
-test("ADMIN 역할의 대화 화면 모델 단계 창에는 그룹 모델 설정 단추가 없다", async ({
+test("ADMIN 역할의 대화 화면 모델 단계 창에는 전체 모델 설정 단추가 없다", async ({
   page,
 }) => {
   // 그룹에 채운 칸이 없으면 단추 자체를 그리지 않는다. 실제 응답에 칸만 덮어써 창을 열 수 있게 한다.
@@ -337,9 +337,9 @@ test("ADMIN 역할의 대화 화면 모델 단계 창에는 그룹 모델 설정
   const slider = await openModelList(page);
   await expect(slider.getByRole("radio", { name: "High" })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "그룹 모델 설정" }),
+    page.getByRole("button", { name: "전체 모델 설정" }),
   ).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "그룹 모델 설정" })).toHaveCount(
+  await expect(page.getByRole("link", { name: "전체 모델 설정" })).toHaveCount(
     0,
   );
 });
@@ -384,8 +384,8 @@ test("관리자 영역의 모델 화면은 에이전트 조회 없이 그룹 단
   ).toHaveCount(0);
   await expect(hidden.getByRole("combobox")).toHaveCount(0);
 
-  const section = page.getByRole("region", { name: "그룹 모델 설정" });
-  const defaultTier = section.getByLabel("그룹 기본 모델");
+  const section = page.getByRole("region", { name: "전체 모델 설정" });
+  const defaultTier = section.getByLabel("전체 기본 모델");
   await expect(defaultTier).toHaveValue("");
   await expect(section.getByRole("alert")).toHaveCount(0);
   try {

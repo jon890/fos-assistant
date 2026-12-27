@@ -93,7 +93,7 @@ export function formatHelp(spec: CliSpec): string {
 
 /**
  * argv 를 spec 대로 나눈다. `--help` 는 호출하는 쪽에서 처리하도록 옵션에 남긴다.
- * 규격에 맞지 않으면 UsageError 를 던진다.
+ * 규격에 맞지 않으면 UsageError 를 던진다. 받은 값에는 비밀값이 있을 수 있어 문구에 싣지 않는다.
  */
 export function parseArgs(argv: string[], spec: CliSpec): ParsedArgs {
   const positional: string[] = [];
@@ -110,8 +110,16 @@ export function parseArgs(argv: string[], spec: CliSpec): ParsedArgs {
       continue;
     }
 
-    const option = spec.options?.[token];
-    if (!option) throw new UsageError(`모르는 옵션입니다: ${token}`);
+    const name = token.split("=", 1)[0];
+    const option = spec.options?.[name];
+    if (!option) throw new UsageError(`모르는 옵션입니다: ${name}`);
+    if (name !== token) {
+      throw new UsageError(
+        option.value
+          ? `${name} 의 값은 = 로 붙이지 않고 띄어 적습니다.`
+          : `${name} 에는 값을 붙이지 않습니다.`,
+      );
+    }
 
     if (!option.value) {
       options[token] = true;
@@ -123,7 +131,9 @@ export function parseArgs(argv: string[], spec: CliSpec): ParsedArgs {
       throw new UsageError(`${token} 에 값이 필요합니다.`);
     }
     if (option.pattern && !option.pattern.test(next)) {
-      throw new UsageError(`${token} 값이 규격에 맞지 않습니다: ${next}`);
+      throw new UsageError(
+        `${token} 값이 규격에 맞지 않습니다. 형식: ${option.pattern.source}`,
+      );
     }
     options[token] = next;
     i++;
