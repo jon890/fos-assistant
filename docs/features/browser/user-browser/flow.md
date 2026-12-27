@@ -80,7 +80,7 @@ flowchart TD
 
 ## 사용자 브라우저
 
-표의 칸과 제약은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 가 갖는다.
+표의 칸과 제약은 [`UserBrowser`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 가 갖는다.
 proxy 의 정책과 이미지 태그, 망, 프로필 디렉터리의 위치는 운영 값이라 `fos-home-infra` 가 갖는다.
 이미지의 구성과 Chromium 실행 인자는 이 저장소의 `browser/` 가 갖는다. 아래 "브라우저 이미지" 를 본다.
 

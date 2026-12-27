@@ -360,169 +360,35 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 
 ### app_user
 
-`browser_agent_off_at` 은 사용자가 비서의 브라우저 사용을 끈 시각이다. 비어 있으면 켜져 있다. 브라우저를 지워도 남고 전용 갱신으로만 바뀐다.
-
-실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 `ADMIN` 이 되고 그 뒤로는 `MEMBER` 다. `model_default_tier` 가 비면 그룹 기본값을 따른다. `model_default_category` 는 사용자가 마지막으로 고른 모델 범주의 provider 선언 id 다. 이 칸만 비면 공용 범주를 고른 것이고, 두 칸이 모두 비면 고른 적이 없어(모두 빈 공용 범주를 골라도 칸 이름을 남긴다) 그룹 기본 범주와 칸을 따른다. 두 칸은 대화에서 고를 때 `updateModelDefault` 한 문장으로 짝을 맞춰 바꾼다(근거는 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "대화와 사용자 기본의 범주").
-
-#### 저장 감사 시각
-
-`agent`, `app_user`, `allowed_person`의 `updated_at`은 `DATETIME(6) NULL`이다.
-기록을 시작하기 전 행은 마지막 변경 시점을 모르므로 NULL을 보존하며 생성 시각이나 배포 시각으로 채우지 않는다.
-새 행과 첫 실제 변경부터 JPA auditing 또는 명시적인 bulk 시각이 채운다. 조회와 no-op은 바꾸지 않는다.
-기존 `created_at`은 변경하지 않고 DB 기본값과 ON UPDATE도 두지 않는다.
-엔티티마다의 판정은 [`JpaAuditingRules`](../app/src/test/java/com/bifos/assistant/architecture/JpaAuditingRules.java) 가, 판정 기준은
-[ADR-20261016 / jpa-auditing-base](adr/ADR-20261016-jpa-auditing-base.md)가 갖는다.
-
-#### 결과물 자동 보관 컬럼
-
-`artifact_auto_vault` 는 지웠다(2026-12-15 사용자 결정). "결과물 자동 보관" 스위치를 없애 자동 보관이 늘 돌고([파일 공간 스펙](../../docs/features/agent/workspace/spec.md) REQ16), 엔티티 매핑을 먼저 지워 배포한 뒤 컬럼을 지웠다([설계](../../docs/features/agent/workspace/design.md) DECISION11).
-
-#### 평가 전용 사용자 컬럼
-
-`daily_quota_micros` 는 BIGINT NULL 이고 관리자가 정한 공용 계정의 하루 한도다. 단위는 백만분의 1달러다. 비면 서버 설정의 기본값을 쓴다. `AppUser` 는 넣기와 고치기에서 빼고 `DailyQuotaRepository.changeLimit` 만 바꾼다([하루 한도 설계](../../docs/features/admin/usage-daily-quota/design.md) 의 "저장").
-
-`evaluation` 은 BOOLEAN NOT NULL DEFAULT FALSE 다. 참이면 배포 뒤 확인과 품질 평가가 쓰는 평가 전용 사용자다. 그룹마다 많아야 하나다.
-이 사용자는 구글 로그인만 하지 않고(운영 쪽이 만든 일반 토큰과 웹 세션으로는 들어온다) 일반 화면과 집계에서 빠진다. 뜻과 숨기는 곳은 [`docs/features/admin/agent-quality/design.md`](../../docs/features/admin/agent-quality/design.md) 의 "평가 전용 사용자" 가 갖는다.
-`AppUser` 엔티티는 이 컬럼을 넣기와 고치기에서 빼고 `AppUserRepository.markEvaluation` 의 전용 `UPDATE` 로만 켠다. 끄는 길은 두지 않는다.
-
-#### 푸시 기기와 설정 컬럼
-
-`provider_credentials` 는 TEXT NULL 이고 사용자가 넣은 개인 구독 토큰 항목의 JSON 글이다. 비면 항목이 없다.
-모양은 `{"version":1,"items":[{"provider","keyId","sealed","prefix","savedAt","revision","state","rejectedNoticeAt","expiryNoticeAt"}]}` 이고 읽고 쓰는 일은 `ProviderCredentialsCodec` 과 `ProviderCredentialRepository` 가 한다. `AppUser` 는 넣기와 고치기에서 빼고, 쓰는 쪽은 사용자 행을 잠그고 다시 읽은 뒤 그 항목만 바꾼다. 칸의 뜻은 [Claude 구독 설계](../../docs/features/admin/claude-subscription/design.md) 의 "토큰 보관" 이 갖는다.
-
-`theme_pack` 은 VARCHAR(32) NULL 이고 사용자가 고른 화면의 테마 팩 이름이다. 비면 고른 적이 없다.
-소문자 영문, 숫자, 하이픈만 쓰며 읽고 쓰는 일은 `ThemePackService` 와 `AppUserRepository` 가 한다. `AppUser` 를 저장할 때는 고치지 않는다. 이름이 팩 목록에 있는지는 서버가 보지 않고 웹이 확인한다. 저장 규칙은 [화면 테마 설계](../../docs/features/platform/ui-redesign/design.md) 의 "저장 API(2단계)" 가 갖는다.
-
-`avatar_pack` 은 VARCHAR(32) NULL 이고 사용자가 고른 비서 아바타 팩의 이름이다. 비면 고른 적이 없다.
-이름의 꼴과 확인하는 자리는 `theme_pack` 과 같고, 읽고 쓰는 일은 `AvatarPackService` 와 `AppUserRepository` 가 한다. `AppUser` 를 저장할 때는 고치지 않는다. 저장 규칙은 [비서 아바타 설계](../../docs/features/chat/assistant-avatars/design.md) 의 "저장" 이 갖는다.
-
-`push_settings` 는 TEXT NULL 이고 그 사용자의 알림 설정 JSON 글이다. 비면 처음 값(조용한 시간 켜짐, 22:00~07:00)이다.
-모양은 `{"version":1,"quiet":{"enabled","start","end"}}` 이고 시각은 서비스 시간대의 `HH:mm` 이다. 읽고 쓰는 일은 `PushSettingsCodec` 과 `PushSettingsRepository` 가 하고 `AppUser` 는 넣기와 고치기에서 뺀다. 읽지 못하는 글은 경고를 남기고 처음 값으로 본다.
-
-`push_devices` 는 TEXT NULL 이고 웹 푸시 기기(브라우저 구독) 목록의 JSON 글이다([ADR-20261120 / web-push](../../docs/adr/ADR-20261120-web-push.md)). 비면 기기가 없다.
-모양은 `{"version":1,"devices":[{"id","endpoint","endpointHash","p256dh","auth","name","timeZone","registeredAt"}]}` 이고 읽고 쓰는 일은 `PushDevicesCodec` 과 `PushDeviceRepository` 가 한다.
-
-- `endpointHash` 는 주소의 SHA-256 소문자 hex 다. 다른 사용자 줄에서 같은 주소를 찾는 `LIKE` 와 화면의 「이 기기」 판정에 쓴다
-- 한 사용자의 기기는 `assistant.push.max-devices`(10)대까지다. 넘으면 `registeredAt` 이 가장 이른 기기를 뺀다
-- 주문 상한 컬럼처럼 엔티티의 넣기와 고치기에서 빼고 전용 쿼리로만 읽고 쓴다. 쓰는 쪽은 서버 안의 등록 잠금을 잡고 새 트랜잭션에서 바꿀 사용자 줄을 번호 순으로 잠그고 다시 읽은 뒤 쓴다
-- 이 칸만 바꾸는 쓰기는 일반 감사 `updated_at` 을 바꾸지 않는다. 백그라운드의 끊긴 구독 정리가 사용자의 마지막 변경 시각을 바꾸지 않게 한다
-- 모르는 버전이거나 깨진 글은 기기 없음으로 보지 않고 오류로 올린다. 없음으로 보면 다음 쓰기가 기기를 지운다
-- 관리자가 접근을 끄면 비운다. 사용자 정리는 줄째 지우므로 함께 사라진다
-
-#### 사용자 프로필 컬럼
-
-`user_profile_text` 는 TEXT NULL 이고 사용자 프로필 다섯 칸(부를 이름, 말투, 지역과 시간대, 생일과 기념일, 직업과 회사)의 값과 칸마다의 상태 JSON 이다. 비면 모든 칸이 비었다. `user_profile_key_id` 는 그 글을 암호화한 `user_data_key` 번호이고 평문이면 비어 있다.
-`user_profile_progress` 는 TEXT NULL 이고 처음 나누기, 온보딩, 물어본 칸의 진행 상태 JSON 이다. 개인 사실이 없어 평문이다. 비면 처음 나누기를 아직 시작하지 않았고, `seed.state` 가 `DONE` 이어야 그 사용자의 프로필이 켜진다.
-두 모양과 칸의 뜻은 [사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) 의 "저장(PR1)" 과 "켜지는 때(PR1, PR2)" 가 갖고, 읽고 쓰는 일은 `UserProfileCodec` 과 `UserProfileRepository` 가 한다.
-
-- 푸시 기기 컬럼처럼 `AppUser` 의 넣기와 고치기에서 빼고 전용 쿼리로만 읽고 쓴다. 쓰는 쪽은 사용자 줄을 잠그고 다시 읽은 뒤 칸 전체를 쓴다
-- 이 칸만 바꾸는 쓰기는 일반 감사 `updated_at` 을 바꾸지 않는다
-- 모르는 버전이거나 깨진 글은 빈 값으로 보지 않고 오류로 올린다. 실행 지시문과 알림은 그 사용자의 프로필이 없는 것으로 보고 이어 간다
-- 사용자 정리는 줄째 지우므로 함께 사라진다
+실제로 들어온 적이 있는 사용자 하나가 한 줄이다. 엔티티는 [`AppUser`](../user/src/main/java/com/bifos/assistant/user/domain/AppUser.java) 다.
 
 ### user_site_notice
 
-사이트마다 한 번 보인 안내다. 한 줄이 사용자, 안내의 종류(`KEEP`, `TERMS`), 사이트(등록 도메인) 하나이고 셋이 기본 키라 같은 안내를 두 번 적지 못한다. `SiteNotices` 가 없는 줄만 더하고 새로 더한 사이트를 돌려준다. 고치는 길은 없다. `user_id` 외래 키가 사용자 줄과 함께 지운다.
+한 사용자에게 한 사이트의 안내 하나를 보였다는 사실이 한 줄이다. 엔티티는 [`UserSiteNotice`](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserSiteNotice.java) 다.
 
 ### user_purchase_reach
 
-맡은 구매가 사이트마다 가장 멀리 간 단계다. 사용자와 사이트(등록 도메인)가 기본 키이고 `PurchaseReach` 가 뒤 단계일 때만 `stage` 와 `reached_at` 을 한 문장으로 함께 바꾼다. `reached_at` 은 JSON 칸에서 옮길 때 시각을 읽지 못한 줄만 비어 있다. `user_id` 외래 키가 사용자 줄과 함께 지운다. 단계의 뜻은 [구매 단계 기록 스펙](../../docs/features/connectors/purchase-site-reach/spec.md) 의 "단계" 가 갖는다.
+한 사용자의 맡은 구매가 한 사이트에서 가장 멀리 간 단계가 한 줄이다. 엔티티는 [`UserPurchaseReach`](../user/src/main/java/com/bifos/assistant/user/domain/entity/UserPurchaseReach.java) 다.
 
 ### allowed_person
 
-로그인할 수 있는 사람의 목록이다. **여기 없는 주소는 토큰을 받지 못한다.**
-`app_user` 와 나누어 둔다. `allowed_person` 은 들어와도 된다고 정한 사람이고, `app_user` 는 실제로 들어온 적이 있는 사람이다.
-**둘을 잇는 것은 `email` 이다.** 외래 키를 두지 않는다. 허용한 시점에는 `app_user` 가 없고, 지운 뒤에도 실행 기록은 `app_user` 를 가리켜야 한다.
-`hermes_profile` 이 유일한 이유는 두 사람이 같은 profile 을 쓰면 격리가 깨지기 때문이다. `agent` 표의 `hermes_profile` 도 유일하므로 같은 제약이 두 곳에 있다.
-`last_login_at` 은 웹 로그인 성공만 적는다. 이 칸이 생기기 전의 로그인은 비어 있다.
-`purge_scheduled_at` 은 관리자가 정리를 예약한 시각이다. 비어 있으면 예약이 없고, 이 시각에서 30일이 지나면 정리 작업이 사용자 데이터를 지운다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)). 꺼진 사람에게만 적을 수 있고 다시 켜면 비워진다. 정리 작업이 그 사람의 사용자를 모두 지우면 비우고 줄은 꺼진 채 남긴다. 새 표를 만들지 않고 이 칸으로 예약 상태를 갖는다.
-
-#### 비어 있으면 아무도 들어오지 못한다
-
-이 표가 로그인의 유일한 근거다. **넣는 절차는 비공개 저장소가 소유한다.** 이 저장소에 주소를 적지 않는다.
+로그인할 수 있는 사람 하나가 한 줄이다. 엔티티는 [`AllowedPerson`](../user/src/main/java/com/bifos/assistant/user/domain/AllowedPerson.java) 다.
 
 ### agent
 
-기본 대화의 기본 비서와 위임 대상으로 쓰는 실행 단위다. 에이전트 하나가 Hermes profile 하나를 가리키고, 공개 범위가 누가 쓸 수 있는지 정한다([ADR-002](adr/ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md)).
-
-- `hermes_profile` 은 호스트의 key 파일 이름과 같다
-- `api_base_url` 을 설정 하나가 아니라 에이전트마다 둔다. 공유 listener 에서도 profile 마다 접두가 다르고, profile 마다 다른 노드를 가리킬 수 있어야 하기 때문이다
-- `profile_managed` 가 참이면 Control Plane 이 그 profile 을 만들었고, 에이전트를 지울 때 profile 까지 지운다
-- `runtime` 은 새 실행이 도는 Agent Runtime 이다. 기본은 `HERMES` 이고 관리자만 바꾼다. 운영 값은 `HERMES` 만 쓴다(런타임 추상화 스펙 DECISION25). 옛 `ZEROCLAW` 줄은 `V20261105074452` 가 `HERMES` 로 되돌렸다. Hermes 가 아니어도 `hermes_profile` 과 `api_base_url` 은 그대로 두어 되돌리면 그 값으로 다시 돈다([ADR-20261121 / acp-runtime](../../docs/adr/ADR-20261121-acp-runtime.md))
-- `description`, `icon`, `color` 는 화면과 위임 도구 `agent_list` 가 쓰는 한 줄 소개와 이름표다. Hermes 는 읽지 않는다. 비면 화면이 할 수 있는 일, 이름 첫 글자, `code` 로 정한 자동 색으로 대신 그린다. 고를 수 있는 값과 상한은 `AgentIntroduction` 과 `AgentColor` 가 갖는다([에이전트 팀](../../docs/features/agent/agent-team/README.md))
-- 첫 로그인에 만든 에이전트(기본 비서)는 이름이 「비서」 다. `V20261105074407` 이 이미 있던 첫 에이전트 가운데 이름이 사용자 표시 이름 그대로이고 주인이 그 사람인 줄만 「비서」 로 바꾸고 소개를 채웠다. 사람이 저장한 것이 아니어서 `updated_at` 은 바꾸지 않았다
-- `pending_default_toolsets` 는 Control Plane 이 스스로 켜려고 기다리는 기본 도구 이름을 쉼표로 이은 글이다. 지금은 `image_gen` 만 들어간다. `V20261105074418` 이 이미 있던 기본 비서에 한 번 넣었고 새 기본 비서는 첫 로그인이 넣는다. 켜졌거나 관리자가 그 도구를 끄면 NULL 이다. 그룹에 공개했거나 지운 에이전트도 비운다. 엔티티 저장은 이 컬럼을 쓰지 않고 `AgentRepository` 의 전용 쿼리만 쓴다([그림 만들기의 정한 규칙](../../docs/features/chat/generated-image/README.md#정한-규칙))
-- `sandbox_check_pending` 은 Control Plane 기동 작업이 local 로 켜졌을 수 있는 셸을 한 번 점검해야 하는 에이전트다. `V20261105074434` 가 그때 있던 에이전트에 한 번 참을 넣었고, 새 에이전트는 거짓으로 만든다. 점검을 끝내면 거짓이다. 참인 에이전트만 실행 공간 정책 밖일 때 셸 계열이 꺼진다. 엔티티 저장은 이 컬럼을 쓰지 않고 `AgentRepository` 의 전용 쿼리만 쓴다([ADR-086](../../docs/adr/ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md))
-- 에이전트는 모델을 갖지 않는다. 옛 기본 모델 세 컬럼(`default_model_provider`, `default_model`, `default_reasoning_effort`)은 `V20261031171510` 이 지웠고 값은 옮기지 않았다
-
-**에이전트는 모델을 정하지 않는다.** 모델은 그룹 설정(`group_setting` 의 `MODEL`)의 칸이 정하고, 대화가 고르지 않으면 사용자 기본, 그룹 기본, 채운 첫 칸 차례로 돈다. 칸이 모두 비었으면 그 profile 의 실제 기본 모델을 적어 보내고, 그것도 없으면 보내지 않고 거절한다. 막힌 계정을 쉬게 하는 것은 Hermes 가 한다([ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md)).
-**주인과 공개 범위는 따로다.** 그룹에 공개해도 만든 사람(`owner_user_id`)이 계속 관리하고, `PRIVATE` 에서는 주인이 꼭 있어야 한다. 이 결정 전에 운영에서 등록한 `GROUP` 에이전트는 주인이 비어 있어 `ADMIN` 만 관리한다([에이전트의 정한 규칙](../../docs/features/agent/agent-skill/README.md#정한-규칙)).
-추천 질문은 데이터베이스에 두지 않고 backend 메모리에만 둔다([추천 질문의 「정한 규칙」](../../docs/features/agent/agent-skill/README.md#정한-규칙)).
+기본 비서와 위임 대상으로 쓰는 에이전트 하나가 한 줄이다. 엔티티는 [`Agent`](../core/src/main/java/com/bifos/assistant/agent/domain/Agent.java) 다.
 
 ### group_setting
 
-그룹 설정이다. 그룹과 설정 종류(`setting_key`)마다 줄 하나를 두고 값은 JSON 문자열(`setting_value`)이다. 기본 키는 (`group_id`, `setting_key`) 다.
-설정 성격의 그룹 데이터는 새 테이블 대신 여기에 새 키로 둔다. 결정과 컬럼의 뜻은 [ADR-20261101 / model-setting](../../docs/adr/ADR-20261101-model-setting.md) 의 「데이터 모델」 이 갖는다.
-
-`MODEL` 은 그룹의 모델 설정이다. 칸 다섯의 provider, 모델, effort 와 그룹 기본 칸, 숨김 목록을 버전 번호와 함께 담는다. 읽고 쓰는 일은 `ModelSettingStore` 가 한다.
-버전 2 는 범주를 담는다([ADR-20261201 / personal-subscription](../../docs/adr/ADR-20261201-personal-subscription.md)). 공용 범주는 `shared.name`(관리자가 정한 이름, 없으면 null)과 `shared.tiers`(버전 1 의 `tiers` 와 같은 칸 다섯)이고, 개인 구독 범주는 `personal.<선언 id>` 마다 `enabled` 와 칸 다섯, `addedModels`(관리자가 추가한 모델 이름 목록)다. `addedModels` 가 없는 옛 줄은 빈 목록으로 읽는다. `defaultCategory` 는 그룹 기본 범주의 선언 id 이고 `defaultTier` 와 한 쌍이다. 공용 범주면 적지 않고, 이 칸이 없는 옛 줄도 공용 범주로 읽는다. 개인 구독 범주의 칸은 provider 를 비우고 모델과 effort 만 둔다. 모델이 있는데 effort 가 null 이면 강도를 보내지 않는 모델이다. 늘 버전 2 로 쓰고, 버전 1 은 공용 범주 하나로 읽기만 한다.
-
-- 줄이 없는 그룹은 다섯 칸이 모두 비었고 숨김도 없다
-- 칸의 provider 가 비면 요청한 에이전트 profile 의 provider 로, 세 값이 모두 비면 그룹 기본 칸이나 채운 첫 칸으로 돈다. 선택 순서는 [모델 단계와 실행 기록](../../docs/features/admin/model-usage/README.md) 이 정한다
-- 숨김 항목의 `model` 이 null 이면 그 provider 전체를 숨긴 것이다
-- 모르는 버전이거나 형식이 깨진 JSON 은 설정이 없는 것으로 보지 않고 오류로 올린다. 없는 것으로 보면 숨김이 풀린 채 실행된다
-- 칸과 숨김을 따로 저장해도 줄 전체를 다시 쓰므로 잠그고 읽는다
-- `updated_at` 은 옮겨 온 줄에서 비어 있다. 바꾼 시각을 모른다
-
-`MEMORY_CONTEXT` 는 그룹의 기억 조립 예산이다. `{"version":1,"summaryMaxChars":4000,"maxChars":10000}` 이고 읽고 쓰는 일은 `MemoryContextSettings` 가 한다. 줄이 없으면 이 기본값이고, 모르는 버전이나 깨진 JSON 은 오류로 올리지 않고 기본값으로 돈다. 그 까닭과 허용 범위는 [기억](../../docs/features/memory/memory/flow.md) 의 "기억 예산 설정" 이 갖는다
-
-`DEPLOY_CHECK_MODEL` 은 배포 뒤 확인이 돌 개인 구독 범주와 단계다. `{"version":1,"category":"<선언 id>","tier":"MEDIUM"}` 이고 읽고 쓰는 일은 `CheckModelSettings` 가 한다. 줄이 없거나 두 칸이 null 이면 공용 단계로 돌고, 읽지 못하는 값이면 공용으로 돌지 않고 확인이 실패한다.
-
-`BROWSER_AGENT_CONTROL` 은 관리자가 그룹 전체의 에이전트 브라우저 조작을 켰는지다. `{"version":1,"enabled":false}` 이고 읽고 쓰는 일은 `BrowserAgentControl` 이 한다. 줄이 없으면 허용이고, 모르는 버전이나 깨진 JSON 은 끈 것으로 본다. 끄려던 값을 잃고 허용하는 쪽으로 틀리지 않게 하려는 것이다
-
-`BROWSER_BLOCKED_SITES` 는 관리자가 그룹에 더하던 "내 브라우저" 의 막는 사이트였다. 설정과 그 줄을 지웠고 새 마이그레이션 하나가 남은 줄을 지운다. 2026-12-09 사용자 재확인: 기존 차단 목록은 전환 없이 지운다. 되돌려도 옛 목록은 되살아나지 않는다([서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기))
-
-`TOOLSET` 은 그룹이 일반 에이전트 도구 화면에서 숨긴 toolset 이다. `{"version":1,"hidden":["<toolset 이름>", ...]}` 이고 이름은 이름 순에 중복이 없다. 읽고 쓰는 일은 `ToolsetVisibilityService` 가 한다.
-
-- 줄이 없는 그룹은 숨김이 없어 모두 보인다
-- 모르는 버전이거나 형식이 깨진 JSON 은 숨김이 없는 것으로 보지 않고 오류로 올린다. 없는 것으로 보면 관리자가 숨긴 toolset 이 화면과 요청 검증에서 풀린다
-- 저장은 줄 전체를 바꾼다. 활성 도구는 Hermes profile 이 갖고 이 줄은 활성 상태를 저장하거나 바꾸지 않는다([에이전트와 스킬의 정한 규칙](../../docs/features/agent/agent-skill/README.md#정한-규칙))
-- `updated_at` 은 옮겨 온 줄에서 비어 있다
-
-`MEMORY_COLLECTIONS` 는 그룹이 쓰는 Memory collection 목록이다. `{"version":1,"collections":[{"key":"<key>","name":"<화면 이름>"}, ...]}` 이고 배열 순서가 화면 순서다. 읽는 일은 `MemoryCollectionService` 가 한다.
-
-- 줄이 없는 그룹은 코드의 기본 목록(`MemoryCollection.DEFAULTS`)을 쓰고 읽을 때 줄을 만들지 않는다. 기본 목록과 같은 그룹은 줄을 갖지 않는다
-- 이 목록을 바꾸는 화면과 API 는 아직 없다. 기본과 다른 목록은 줄을 직접 써서 정한다
-- 모르는 버전이거나 형식이 깨진 JSON, 비었거나 key 가 겹치는 목록은 기본 목록으로 대신하지 않고 오류로 올린다. 대신하면 그룹이 정한 목록이 화면과 실행에서 조용히 바뀐다
-- 실행은 이 목록에 요청자가 이미 가진 기억의 collection 을 더해 읽는다. 목록에서 key 를 빼도 그 영역에 있던 기억은 그대로 읽힌다
-- 옛 `memory_collection` 테이블은 지웠다. `V20261102074313` 이 기본 목록과 다른 그룹만 이 줄로 옮겼고, 배포를 확인한 뒤 `V20261102074319` 가 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮긴 다음 `V20261102074323` 이 테이블을 지웠다. 이미 이 줄이 있는 그룹은 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않으므로, 되돌린 동안 직전 이미지가 그 그룹의 목록을 바꿨다면 그 값은 버려진다
-- `updated_at` 은 옮겨 온 줄에서 비어 있다
-
-`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이었다. 모든 절의 글을 `memory` 로 옮겨 이 줄은 이제 생기지 않는다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다. 이 줄을 읽고 쓰는 코드는 남아 있지만 쓰는 절이 없고, 다음 PR 이 지운다. 옛 모양은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 에 있다.
-
-- `{"version":1,"revision":7,"body":"지금 글","baseDefault":"마지막 저장 때의 기본값","versions":[{"revision":7,"body":"...","savedBy":12,"savedAt":"...","restoredFrom":null,"reason":null}]}` 이다. `body` 가 null 이면 기본값을 따르고 그때 `baseDefault` 도 null 이다. `versions` 는 새것부터 최대 20개다
-- 줄이 없는 절은 코드의 기본값을 쓴다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 해서 줄을 지우지 않는다
-- 실행은 `versions` 앞에서 읽기를 멈추므로 칸 순서를 바꾸지 않는다
-- 모르는 버전이거나 깨진 JSON 이면 실행은 그 절만 기본값으로 조립한다. 보호 문장은 기본값에 있고, 실행을 멈추면 그룹의 모든 대화가 멈춘다. 관리자 읽기와 그 절의 쓰기는 오류로 올려 되돌린 배포의 옛 코드가 이력을 덮지 않게 한다
-- 이력 때문에 `setting_value` 가 TEXT(65,535바이트)를 넘을 수 있어 `V20261201234849` 가 `MEDIUMTEXT` 로 넓혔다. 다른 설정 종류의 값은 바뀌지 않는다
-- **절 열쇠를 지우거나 이름을 바꾸는 PR 은 남은 줄을 옮기거나 지우는 마이그레이션을 함께 낸다.** 열쇠가 절 목록에서 빠지면 그 줄은 읽히지 않고 남는다
-
-옛 표 `model_tier_definition`, `model_tier_group_setting`, `model_hidden` 은 `V20261031171501` 부터 `V20261031171503` 이 이 표로 옮기고 지웠다. 기본 단계 표의 이름을 바꿔 넓혔으므로 표 수는 둘 줄었다.
-옛 단계 코드 `FAST`, `BALANCED`, `DEEP` 은 같은 이관에서 `INSTANT`, `MEDIUM`, `HIGH` 로 바뀌었다. `app_user.model_default_tier`, `conversation.model_tier`, `task.model_tier` 가 대상이고, `agent_execution.model_tier` 는 그때 고른 값의 기록이라 옛 이름 그대로다.
+그룹의 설정 종류 하나가 한 줄이고 값은 JSON 이다. 엔티티는 [`GroupSetting`](../user/src/main/java/com/bifos/assistant/user/domain/GroupSetting.java) 다.
 
 ### toolset_hidden
 
-그룹이 숨긴 toolset 은 `group_setting` 의 `TOOLSET` 줄이 갖는다. 옛 `toolset_hidden` 테이블은 지웠다.
-`V20261102074304` 가 그 테이블의 줄을 그룹마다 `TOOLSET` 줄 하나로 옮겼고, 배포를 확인한 뒤 `V20261102074307` 이 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮겼다.
-이미 `TOOLSET` 줄이 있는 그룹은 `V20261102074304` 가 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않는다. 직전 이미지로 되돌린 동안 이미 옮겨진 그룹의 숨김을 바꿨다면 옛 테이블의 그 값은 버려진다. `V20261102074311` 이 옛 테이블을 지웠다.
+지운 표다. 그룹이 숨긴 toolset 은 `group_setting` 의 `TOOLSET` 줄이 갖는다.
 
 ### agent_token
 
-Hermes 가 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토큰이다. 원문은 발급 응답에서 한 번만 내고 해시만 저장한다.
-**토큰은 어느 profile 이 부르는지만 증명한다. 사용자를 정하지 않는다.** 요청자는 서명한 `_fos_ctx` 로 찾은 origin 실행의 `user_id` 다([ADR-032](adr/ADR-032-mcp-토큰은-profile-을-증명하고-실제-사용자는-부모-실행에서-정한다.md)).
-`profile_name` 이 빈 줄은 profile 을 묶기 전에 폐기된 옛 토큰뿐이고 인증에서 거절한다. 바꿔 끼우는 동안 옛 토큰과 새 토큰이 함께 쓰여 `profile_name` 에 유일 제약을 두지 않는다.
-한 번 묶은 profile 은 바꾸지 않는다. 다른 profile 에 쓰려면 새로 발급한다.
-profile 만들기의 결과를 모른 채 끝나거나 만들다 만 profile 을 지우지 못하면 그 토큰을 폐기하고 `label` 을 `unconfirmed profile create` 로 바꾼다. 같은 이름의 다음 만들기가 이 줄을 보고 남은 profile 을 거두며, 거두면 `label` 을 되돌린다.
+Hermes profile 이 Control Plane 의 MCP 도구를 부를 때 쓰는 장기 토큰 하나가 한 줄이다. 엔티티는 [`AgentToken`](../core/src/main/java/com/bifos/assistant/mcp/domain/AgentToken.java) 다.
 
 ## 대화 표
 
@@ -949,103 +815,15 @@ Control Plane 이 다시 떠도 등록 줄은 그대로라, 이미 등록한 하
 
 ### memory
 
-사용자와 그룹에 대해 에이전트가 알아야 할 것 하나가 한 줄이다.
-지금 있는 화면과 제안이 만드는 줄은 모두 `core` collection 의 `MEMORY` 다. 문서 API 가 만드는 줄은 `USER` 범위의 `DOCUMENT` 이고 `ACCEPTED` 다. 개인 작업 지식도 같은 범위, 종류와 상태에서 `task-knowledge` collection 으로 구분한다. 문서 키가 `<사이트 key>--<절 key>` 면 그 공용 절에 덧대는 overlay 이고 본문은 서버가 정한 모양의 줄이다. `topic-` 으로 시작하면 사이트 없는 주제 요령이다.
-
-- `scope` 가 `USER` 면 `owner_user_id` 가, `GROUP` 이면 `group_id` 가 주인이다. `SERVICE` 는 서비스 공용 작업 지식 파일과 제안, 비서 지시문이며 주인 칸이 비어 있다. `scope` 에는 기본값이 없다
-- 공용 파일은 `task-knowledge` collection 에 있고 Markdown 원문과 이력을 평문으로 저장한다. `service_document_key` 생성 열의 유일 색인이 `SERVICE` 문서의 경로 중복을 막는다. 읽기와 편집은 [작업 지식 설계](../../docs/features/memory/task-knowledge/design.md) 가 설명한다
-- 같은 collection 의 공용 제안에는 `task_proposal` JSON 과 `proposal_dedup_key` 가 있고 문서 키, 제안한 사용자와 실행 번호는 비어 있다. 대상과 제안자 HMAC 목록 및 버린 까닭을 JSON 에 두고, 바탕이 된 공용 절 본문의 SHA-256(`baseSection`. 절이 없었으면 비운다)과 그 줄에 온 글이 모두 사용자가 말로 알려 준 것인지(`heard`), 화면에서 확인하지 않은 내용이 하나라도 섞였거나 그런 제안을 이어받았는지(`includesHeard`), 그 제안대로 하다 막힌 사람의 HMAC 목록(`failedProposers`)도 함께 둔다. 막힘 제안의 본문은 막힌 화면과 까닭 한 문장이고, 그 HMAC 을 `blockReason` 에 둔다. 제안을 닫을 때 원문을 비운다. 제안 이력은 만들지 않는다.
-- `SERVICE` 범위의 `instructions` collection 은 비서 지시문이다. 기억이 아니라서 기억 화면, 검색, 임베딩, 정리, 도구의 읽기에 나오지 않는다. 개인 정보와 비밀값이 없어 평문으로 둔다
-  - 지시문 하나가 `document_key` 가 `instruction/<열쇠>@<모양 번호>` 인 `DOCUMENT` 한 줄이다. `content` 는 `---` 로 감싼 머리와 본문이다
-  - `instruction/_edition` 줄은 지금 쓰는 모든 지시문과 그 `revision` 의 목록이다. 이 줄의 `revision` 이 판 번호이고, 지시문을 쓰는 트랜잭션이 이 줄을 먼저 잠그고 함께 고친다. 줄은 `service_document_key` 로 찾는다. 다른 칸으로 찾으면 색인이 없어 사용자의 기억까지 잠근다
-  - 두 줄의 이력은 `memory_revision` 에 남는다. `reason` 은 `EDIT`(사람이 고침), `RESTORE:<버전>`(되돌림), `CHANGE:<열쇠>/<모양 번호>.md`(배포의 변경 파일)다
-- `title` 과 `content` 는 `data_key_id` 가 있으면 그 주인 데이터 key 의 암호문이다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md)). 비어 있으면 평문이다. 평문 줄은 그대로 읽고 다음에 고칠 때 암호화한다. KEK 가 없는 설치는 평문으로 쓴다
-- `title` 은 암호문이 들어가도록 `VARCHAR(1200)` 이다. 입력 제한 200자는 요청 검사가 지킨다
-- `summary` 는 매 실행의 요약 구역에 들어가는 요약 한 줄이고 `title`, `content` 와 같은 key 의 암호문이다(AAD 칸 이름 `summary`). `NULL` 은 이 칸 전에 만들고 고치지 않은 줄이라 요약이 없는 것으로 읽고, 빈 글은 요약이 없는 줄이다. 그 뒤로 쓰는 모든 경로는 빈 글이라도 적는다. 요약은 `USER` 범위의 `MEMORY` 와 작업 지식 밖의 개인 `DOCUMENT` 만 가진다([기억 요약과 상세 두 층](../../docs/features/memory/memory/spec.md))
-- `profile_hold` 는 TEXT NULL 이고 이 기억을 사용자 프로필 칸 조각과 나머지 조각으로 나눈 결과(가림) JSON 이다. 엔티티는 넣기와 고치기에서 빼고 `MemoryProfileHoldRepository` 의 전용 쿼리로만 읽고 쓴다. 가림의 `revision` 이 기억의 지금 값과 다르면 낡은 가림이다. 실행에 들어가는 기억 글은 이 칸으로 칸 조각을 뺀 글이다. 가림이 없으면 `NULL` 이다([사용자 프로필 설계](../../docs/features/memory/user-profile/design.md) "처음 나누기", "가린 글로 읽기")
-- 옛 민감도 칸(`sensitivity`)과 옛 key 칸(`content_key_id`)은 지웠다. 기억에는 민감 구분이 없고([기억의 정한 규칙](../../docs/features/memory/memory/README.md#정한-규칙)), 옛 환경 변수 key 는 읽지 않는다. `V20261103054416` 이 옛 key 로 암호화한 줄이 남았는지 먼저 보고 하나라도 있으면 아무 칸도 지우지 않고 멈춘다. `V20261103054417` 이 두 칸을 지웠다
-- `last_used_on` 과 `failure_count` 는 개인 요령이나 공용 파일, 열린 제안을 마지막으로 쓴 날짜와 이어진 실패 수다. 실행이 읽은 버전이 그대로일 때 작업 지식 도구가 두 컬럼만 갱신한다. 성공하면 날짜를 기록하고 실패 수를 0 으로 돌린다.
-- `task_cleanup_reviewed_on` 은 개인 요령이나 공용 파일의 정리 후보를 그대로 두기로 확인한 날짜다. 사용 날짜는 보존하고 확인일과 실패 수만 갱신한다.
-- `task_common_overlap`(JSON) 은 배포 마이그레이션이 한 번 계산한, 브라우저 공통 요령과 같은 채 남은 공용 사이트 파일의 줄 목록이다. 관리자가 고친 파일에만 채운다. 엔티티는 읽기만 하고 관리자 저장과 되돌리기, 제안 반영, 그대로 두기가 같은 트랜잭션의 전용 `UPDATE` 로 비운다. 저장할 때 다시 계산하지 않는다([브라우저 공통 요령 설계](../../docs/features/browser/browser-playbook/design.md) 의 "배포가 사이트 파일을 한 번 정리하기").
-- `always_inject` 는 `retrieval` 로 옮긴 옛 칸이다. `retrieval` 이 `ALWAYS` 일 때만 참으로 적고 읽지 않는다. 지우는 마이그레이션은 아직 없다
-- `source_type` 과 `source_ref` 는 사람이 직접 적었으면 비어 있다. `source_type` 이 `brain` 인 줄은 예전에 기존 개인 지식에서 들인 것이고, 지금 코드에는 줄을 들이는 경로가 없다
-- `proposal_dedup_key` 는 공용 작업 지식의 제안만 쓴다. 개인 기억과 문서는 쓰지 않는다. 새 줄은 비워 두고, 예전에 에이전트가 남긴 기억에 남은 값(주인 데이터 key 에서 뽑은 HMAC)은 고칠 때 비운다. 같은 글은 이 칸이 아니라 저장된 제목과 본문을 풀어 비교해 찾는다([커리어 문서의 종류 설계](../../docs/features/memory/career-doc-types/design.md) 의 "같은 글 검사")
-- `document_key` 는 문서의 이름이자 주제 문서의 key 다. 개인 기억 항목은 저장할 때 `memory-<번호>` 를 받고, 같은 주인과 `collection` 에 그 key 가 있으면 무작위 꼬리를 붙인다. `V20261206142726` 이 그 전의 개인 기억에 같은 key 를 넣었다(겹치는 줄은 건너뛰고 다음에 고칠 때 받는다). `memory-` 로 시작하는 새 key 는 문서가 받지 않는다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "주제 문서 한 꼴")
-- `embedding_model`, `embedding_fingerprint`, `embedding_vector` 는 그 항목의 의미 검색용 벡터다. 옛 `memory_embedding` 테이블은 지웠다. 벡터는 옮기지 않고 채우는 작업이 다시 계산했고 `V20261103024545` 가 테이블을 지웠다. 세 칸은 함께 채우고 함께 비우며, 비어 있으면 벡터가 없다. 기억을 읽을 때 벡터까지 읽지 않도록 `Memory` 가 아니라 같은 테이블의 `MemoryEmbedding` 이 매핑하고, 임베딩을 채우는 작업(`MemoryEmbeddingRefresher`)과 벡터 캐시가 `MemoryEmbeddingRepository` 의 쿼리로 읽고 쓴다. 벡터를 쓸 때 `updated_at` 과 `revision` 은 바꾸지 않는다
-  - `embedding_model` 은 임베딩 서비스에 보낸 모델 이름, `embedding_vector` 는 float32 를 little-endian 으로 이어 붙인 값이다. 차원은 길이를 4로 나눈 값이다. 운영의 BGE-M3 는 1024차원이라 한 항목이 4KiB 다. 한 번에 한 모델만 쓰므로 모델을 바꾸면 같은 칸을 새 모델의 값으로 덮어쓴다
-  - `embedding_fingerprint` 는 모델 이름과 임베딩한 글(제목과 본문)을 주인(사용자나 그룹)의 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 이다(`MemoryTexts.embeddingFingerprint`). KEK 가 없는 설치는 SHA-256 이다. 지금 글과 지금 설정의 모델로 낸 지문과 다르면 그 벡터는 낡은 것이고, 조립은 그 벡터를 쓰지 않는다
-  - 대상은 `ACCEPTED`, `SEARCH`, 출처 원문이 아니고 풀 수 있는 항목이다. `superseded_by_memory_id` 가 찬 항목도 빠진다. 대상에서 빠진 항목의 벡터는 채우는 작업이 다음 주기에 비운다
-  - 제목과 본문을 남기지 않는다. 벡터에서 글을 그대로 되살릴 수는 없지만 글에서 나온 값이므로 항목과 함께 지워진다. 채우는 작업은 쓰기 직전에 대상인지 다시 확인한다. 그 확인과 거의 같은 때 대상에서 빠진 항목의 벡터가 남으면 다음 주기의 정리가 비운다
-- `superseded_by_memory_id` 는 이 항목을 대신한 새 항목의 번호이고(NULL 허용), 비어 있지 않으면 어디에도 실리지 않는다(「memory 의 대체 칸」). 외래 키를 걸지 않는다
-- `kinds` 는 커리어 문서의 종류 key 배열(JSON, NULL 허용)이다. 종류가 없으면 `NULL` 이다. 암호화하지 않고 임베딩과 버전 기록에 넣지 않는다. 엔티티는 넣을 때만 적고(`updatable = false`), 바꾸기는 `MemoryRepository.updateKinds` 만 한다. 그래서 `revision` 과 `updated_at` 이 그대로다. 규칙은 [커리어 문서의 종류 설계](../../docs/features/memory/career-doc-types/design.md) 의 "저장하는 칸" 이 갖는다
-- `provenance` 는 어디서 알았는지의 표시(JSON, NULL 허용)다. 모양은 `{"version":1,"marks":[{"kind","conversationId","executionId","at"}]}` 이고 `kind` 는 `EXTERNAL`, `UNATTENDED`, `CLEANUP` 이다. 에이전트가 바깥 글을 읽은 대화나 사람의 질문 없는 실행에서 저장하거나 고치면 더하고, 사람이 화면에서 본문을 고치면 비운다. 실행에 넣지 않고 버전 기록에 남기지 않는다. 규칙은 [기억](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 가 갖는다([ADR-20261204 / memory-auto-save](../../docs/adr/ADR-20261204-memory-auto-save.md))
-- `archivable` 은 옛 자동 보관 허락 표시다. 코드는 읽고 쓰지 않고 새 줄은 기본값 거짓을 받는다. 뒤 PR 이 지운다
-
-**`ACCEPTED` 인 항목만 주입한다.** `PROPOSED` 는 사람이 아직 보지 않은 것이고, 에이전트가 그것을 사실로 쓰면 안 된다.
-`FORGOTTEN` 은 대화에서 지웠거나 출처별로 한꺼번에 지운 지우기 대기다. 목록, 주입, 검색, 화면 고치기에서 없는 줄로 보고, 대화의 지우기는 같은 대화의 다음 메시지나 24시간 뒤, 출처별 지우기는 24시간 뒤 확정해 줄을 지운다. 그 전에는 되돌리기로 `ACCEPTED` 에 돌아간다([기억 저장 기준 설계](../../docs/features/memory/memory-capture-rules/design.md) 의 "바로 지우기와 되돌리기").
-주입할 때 요청자의 `USER` 항목과 요청자가 속한 그룹의 `GROUP` 항목을 모든 `collection` 에서 고른다. 작업 지식(`task-knowledge`)은 고르지 않는다.
-`SOURCE` 와 `ARCHIVE` 는 고르지 않는다.
-다른 사용자의 `USER` 항목은 고르는 단계에서 빠지므로 Hermes 로 나가는 문자열에 들어가지 않는다.
-
-| 유일 제약 | 막는 것 |
-| --- | --- |
-| `uk_memory_proposal_dedup` | 공용 작업 지식의 같은 제안이 동시에 들어와 두 행이 되는 것 |
-| `uk_memory_user_document` | 한 사용자의 한 `collection` 에 같은 이름의 문서가 둘 생기는 것 |
-| `uk_memory_group_document` | 한 그룹의 한 `collection` 에 같은 이름의 문서가 둘 생기는 것 |
-| `uk_memory_user_source` | 한 사용자의 같은 출처가 두 줄이 되는 것. 출처가 없는 줄은 `source_ref` 가 비어 걸리지 않는다 |
-
-주인 칸이 범위에 따라 달라 문서 제약을 둘로 둔다. `document_key` 가 없는 줄은 유일 검사에 들지 않는다.
-
-#### 옛 판으로 되돌렸다가 다시 올릴 때
-
-V47 이전 버전으로 되돌린 동안 옛 코드가 쓴 줄은 다시 올리기 전에 맞춘다.
-`always_inject` 와 `retrieval` 이 어긋난 줄은 `always_inject` 를 따라 `retrieval` 을 `ALWAYS` 나 `SEARCH` 로 고친다.
-되돌린 동안 고치거나 지운 Memory 는 `memory_revision` 에 판이 남지 않는다.
-
-근거는 [ADR-003](adr/ADR-003-memory-권한은-요청자가-볼-수-있는-항목만-주입해-강제한다.md), [기억의 정한 규칙](../../docs/features/memory/memory/README.md#정한-규칙),
-[ADR-052](adr/ADR-052-memory-는-collection-종류-꺼내는-방식-민감도-버전-출처를-가진다.md),
-[ADR-053](adr/ADR-053-어느-에이전트든-요청한-사람의-memory-를-모든-영역에서-읽는다.md) 에 있다.
+사용자와 그룹에 대해 에이전트가 알아야 할 것이나 서비스 공용 글 하나가 한 줄이다. 엔티티는 [`Memory`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/Memory.java) 이고, 벡터 칸은 [`MemoryEmbedding`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryEmbedding.java) 이 갖는다.
 
 ### memory_revision
 
-지금 값에서 물러난 판 하나가 한 줄이다. 고치면 고치기 전의 값을, 지우면 마지막 값을 남긴다.
-
-- `memory_id` 는 지운 항목의 판도 남으므로 `memory` 에 없는 번호일 수 있다. 그래서 외래 키를 걸지 않는다
-- `scope`, `owner_user_id`, `group_id`, `entry_type`, `document_key`, `status` 는 그때의 값이다. 지운 뒤에도 누가 볼 수 있는지 이 칸으로 정하고, 지운 문서의 판을 이름으로 찾는다
-- `title` 과 `content`, `data_key_id` 의 뜻은 `memory` 와 같다. 원래 기억의 번호로 같은 AAD 를 만들어, 지금 줄이 데이터 key 의 암호문이면 그 암호문을 그대로 옮긴다. 옛 `sensitivity` 컬럼과 `content_key_id` 컬럼은 `V20261103054418` 이 지웠다
-- `summary` 는 그 revision 의 요약이고 뜻은 `memory` 와 같다. 요약 기능 전에 남긴 revision 은 `NULL` 이고 요약이 없는 것으로 읽는다
-- 출처 칸은 판에 남기지 않는다. 고칠 때 바뀌지 않는 값이다
-- 고치거나 지울 때 그 항목을 쓰기 잠금으로 읽는다. 두 요청이 같은 판 번호로 판을 남기려 하지 않게 한 번에 하나씩 돈다
-- `change_type` 의 `FORGOTTEN` 은 대화의 기억 지우기가 줄을 지우기 대기로 바꾸기 전의 값이다
-- `reason` 은 바뀐 까닭이다. 합친 옛 문서의 지우기 대기 판은 `merged:<새 번호>`(새 문서가 key 를 넘겨받았으면 끝에 `:key`)이고, 합치기가 확정돼 지운 옛 문서의 마지막 판(`DELETED`)은 `merged:<새 번호>:was:<옛 key 의 지문>` 이다. 지문은 주인 데이터 key 의 HMAC 이라 지운 key 의 원문이 남지 않는다. 그 key 를 다른 문서가 아직 쓰거나 지문을 만들지 못하면 `:was:` 부터 빠진다. 고치기나 지우기를 되돌려 이전 본문을 복원할 때 이 기록을 따라 `[[옛 key]]` 를 지금 문서의 key 로 잇고(`MemoryMerges.followMergedKeys`), 판에 남은 본문은 고치지 않는다. 그 본문이 쓰이지 않게 된 때(되돌릴 판의 `changed_at`, 통째 지우기는 대기로 바꾼 때)보다 뒤에 확정된 합치기 가운데 첫 번째만 따라간다. 그보다 앞서 확정된 합치기의 옛 key 가 본문에 있으면 같은 key 를 다시 쓴 다른 문서를 가리키므로 그대로 둔다. 하루 정리가 남긴 판은 `organize:secret`, `organize:rejected`, `organize:superseded`, `organize:proposal`, `organize:dropped` 다. 사용자 프로필 확인이 칸 조각을 지우거나 그 기억을 보관한 버전은 `profile:moved` 다. 다른 판은 `NULL` 이다
-- `erased_at` 은 대화의 기억 지우기가 이 판의 값을 지운 때다. 어느 판에 지운 값이 있었는지 코드가 알 수 없어 그 기억의 모든 판에 적는다. 되돌리면 그 지우기가 적은 표시만 비우고, 확정하면 `title` 과 `content` 를 빈 글로, `summary` 와 `data_key_id` 를 비운다. 지우지 않은 판은 `NULL` 이다
+고치거나 지워 지금 값에서 물러난 판 하나가 한 줄이다. 엔티티는 [`MemoryRevision`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryRevision.java) 이다.
 
 ### memory_capture
 
-에이전트가 `memory_remember`, 지식 문서 도구, `memory_forget` 으로 남긴 기록 한 줄이다. 대화의 답 아래에 "기억했어요", "지웠어요" 와 제안 카드를 그리고, 되돌리기가 무엇을 되돌릴지 정한다.
-도구와 API 는 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "에이전트가 기억을 남기는 길" 이 갖는다.
-
-- `memory_id` 는 되돌리거나 사람이 지우면 `memory` 에 없는 번호가 되므로 외래 키를 걸지 않는다
-- `execution_id` 는 기록을 남긴 origin 실행이고, 한 실행의 상한을 이 칸으로 센다. 지우기 기록은 상한에 세지 않는다
-- `kind` 의 `FORGOTTEN` 은 통째 지우기, `FORGOTTEN_PART` 는 남길 본문만 남긴 일부 지우기다. `base_revision` 은 지우기 직전 버전이고, 되돌리기는 같은 대화의 다음 사용자 메시지 전이고 `created_at` 에서 24시간 안일 때만 받는다
-- `base_revision` 은 `CREATED` 면 저장한 때의 버전, `UPDATED` 면 고치기 전의 버전이다. `PROPOSED` 면 비어 있고, 고치기 제안(`memory_id` 를 바로 고칠 수 없어 내린 제안)만 고칠 항목의 버전이다. 받아들일 때 고칠 항목의 버전이 이 값과 다르면 막는다
-- `previous_status` 는 기존 제안을 받아들인 `CREATED` 만 `PROPOSED` 이고 나머지는 비어 있다
-- `external_read` 는 기록을 남길 때 그 대화의 어느 실행이 바깥 글을 읽었는지다([기억](../../docs/features/memory/memory/flow.md) 의 "출처 표시" 의 바깥 글 조건). 이 기능 전에 남은 제안 카드가 이 값을 보인다. 이 컬럼이 생기기 전의 줄은 거짓이다
-- `replaced_memory_ids` 는 합치기에서 새 항목이 대신한 옛 항목 번호의 JSON 배열이다. 바로 저장은 실제로 대신한 번호, 제안은 받아들일 때 대신할 번호이고 받아들이면 실제로 대신한 번호로 고친다. 합치기가 아니면 `NULL` 이다. 옛 항목이 지워질 수 있어 외래 키를 걸지 않는다
-
-같은 사실을 같은 실행에서 두 번 남겨도 중복 키가 같은 항목을 하나로 둔다. 기록은 저장하거나 고친 경우에만 남는다.
-`CREATED` 를 되돌릴 때 항목의 판이 `base_revision` 이 아니면, `UPDATED` 를 되돌릴 때 `base_revision + 1` 이 아니면 그 뒤에 사람이 다시 고친 것이라 되돌리지 않는다.
-`previous_status` 가 `PROPOSED` 인 기록을 되돌리면 항목을 보존하며 승인 정보도 지워 제안 상태로 돌린다.
-기존 제안의 수락은 중복 후보의 번호만 조회한 뒤 항목을 쓰기 잠금으로 처음 읽는다. 중복 키를 다시 확인하고, 현재 `revision`을 `base_revision`에 남겨 동시에 커밋된 사용자 수정도 보존한다.
-
-#### memory 의 대체 칸
-
-한 기억을 다른 기억이 대신했다는 사실을 `memory.superseded_by_memory_id` 한 칸에 둔다. 따로 두던 연결 테이블은 잘 쓰지 않아 지우고 대체만 남겼다(사용자 결정 2026-11-02). 동작은 [`docs/features/memory/memory/flow.md`](../../docs/features/memory/memory/flow.md) 의 "기억의 대체" 가 갖는다.
-
-- 칸이 차 있으면 조립의 모든 층과 `memory_search`, `memory_read`, 임베딩 대상에서 빠진다. 「대체됨」 을 `memory` 의 상태로 두지 않는다. 사람이 보는 목록에는 남는다
-- 엔티티가 칸을 읽기만 하고 쓰지 않는다(`insertable = false, updatable = false`). 이 칸은 더 새로 쓰지 않는다(기억 저장 기준 PR2b). 합친 옛 문서는 지우기 대기를 거쳐 지우고, 칸이 찬 옛 줄은 하루 정리의 코드 단계가 지운다. 칸을 지우는 마이그레이션은 뒤 PR 이 한다. 그 전에는 `V20261103054415` 가 효력 있는 `SUPERSEDES` 줄(`ACTIVE`)을 옛 항목의 칸으로 옮겼다. 줄이 여럿이면 번호가 큰(가장 나중에 맺은) 줄의 새 항목을 썼다. 제안 중이거나 끊은 줄과 `RELATED` 줄은 옮기지 않았다. 옮길 때 운영 `SUPERSEDES` 는 0 행이었다(`memory_link` 는 `RELATED`, `ACTIVE` 8 행뿐이었다). 옛 `memory_link` 테이블은 지웠다. 지우기 전에 `V20261103054422`(Java 마이그레이션)가 직전 이미지가 새로 맺은 효력 있는 `SUPERSEDES` 줄(`updated_at` 이 `V20261103054415` 가 시작한 시각 뒤이고 새 항목이 `ACCEPTED` 인 줄)을 같은 규칙으로 다시 옮겼다. 칸이 이미 찬 항목은 덮지 않는다. `V20261103054423` 이 테이블을 지웠다
-- 대신한 새 항목을 지우면 그 항목이 대신한 옛 줄도 함께 지운다. 이 기능 전의 합치기 기록을 되돌릴 때만 저장소 쿼리(`MemoryRepository.clearSupersededBy`)가 옛 줄의 칸을 비운다
-- `idx_memory_superseded_by` 는 새 항목을 지울 때 그 항목이 대신한 줄을 찾는 색인이다
+에이전트가 기억을 저장하거나 고치거나 지운 기록 하나가 한 줄이다. 엔티티는 [`MemoryCapture`](../core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryCapture.java) 다.
 
 ## 플러그인 표
 
@@ -1229,39 +1007,15 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_browser
 
-브라우저 하나다. 사용자 하나에 한 줄이다. 상태 전이는 [`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md) 가, 결정은 [ADR-20261007 / user-browser](../../browser/docs/adr/ADR-20261007-user-browser.md) 가 갖는다.
-`profile_key` 는 프로필 디렉터리 이름이다. 첨부 디렉터리 키와 같은 계산이지만 루트가 다르다.
-`version` 은 낙관적 잠금이라 전이가 한 번에 하나씩만 일어난다.
-`user_id` 에 외래 키를 둔다. 사용자 줄이 지워지면 이 줄도 지워진다.
-`screen_passed_at`은 화면을 다른 일에 내준 시각이다. 이번에 켠 시각과 이 값 중 더 나중 시각을 카드와 승인의 기준으로 쓴다. 조건부 갱신은 같은 켜기에서 앞선 값만 바꾼다.
-쿠키, 저장소, 열린 주소, 화면 프레임은 이 표에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
-`human_held_at` 은 쓰지 않는다. 사람 차지는 열린 넘기기 카드에서 읽는다([일마다 브라우저 스펙](../../docs/features/browser/browser-per-subtask/spec.md) DECISION5). 칸은 자리 배정 PR 의 마이그레이션이 지운다.
-`service_container_id` 는 브라우저 서비스의 열쇠 파일을 넘겨받고 뜬 컨테이너의 번호다. 켜기가 줄을 `RUNNING` 으로 둘 때 `container_id` 와 같은 값을 적고, 끄기와 상태 맞추기가 함께 비운다. 두 값이 다르면 그 컨테이너는 열쇠를 받지 못한 것이라 다음에 쓸 때 껐다 켠다. 열쇠는 이 표에 두지 않는다. 설계는 [브라우저 서비스 설계](../../docs/features/browser/browser-service/design.md) 의 "열쇠" 가 갖는다.
-`agent_control_at` 은 이전 버전으로 되돌릴 때 쓰는 컬럼이다. 현재 스위치는 `app_user.browser_agent_off_at` 에 있다.
+사용자 한 사람의 브라우저가 한 줄이다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
 
 ### browser_login_site_display
 
-익명으로 받은 공개 문서와 대조한 로그인 사이트의 표시다. 등록 도메인(`site`)마다 한 줄이다. `display_name`과 `icon_png`는 따로 확인하고 각 값을 확인한 로그인 호스트(`name_host`, `icon_host`)와 읽기 시작한 시각(`name_read_at`, `icon_read_at`)도 따로 둔다. 로그인 호스트가 같은 카드에서만 그 값을 다시 쓴다. 더 나중에 읽기 시작한 성공 값만 해당 칸을 바꾼다. 그림은 최대 64×64 픽셀, 24 KiB의 정지 PNG다.
-
-사용자와 대화의 외래 키가 없는 공용 표다. 열린 카드의 첫 표시는 `connector_action.login_site_display`가 갖는다. 첫 카드에 파비콘이 없었으면 그 선택도 카드가 닫힐 때까지 유지한다. 경계와 표시 순서는 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md)가 갖는다.
+공개 문서에서 확인한 로그인 사이트 하나의 이름과 그림이 한 줄이다. 엔티티는 [`BrowserLoginSiteDisplay`](../core/src/main/java/com/bifos/assistant/browser/login/domain/entity/BrowserLoginSiteDisplay.java) 다.
 
 ### browser_saved_login
 
-사용자가 사이트마다 저장한 로그인 정보와, 사람마다 한 벌인 본인 정보, 저장한 계좌다. 로그인 줄은 사용자와 사이트(로그인 화면의 등록 도메인)마다 하나이고, 본인 정보 줄과 계좌 줄은 `site` 와 `login_host` 가 `*` 로 사용자마다 하나다. `(user_id, kind, site)` 가 유일하다. 결정은 [ADR-20261201 / saved-login](../../docs/adr/ADR-20261201-saved-login.md), 판정과 흐름은 [로그인 정보 보관과 대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR2 저장 표" 가 갖는다.
-`user_browser` 와 수명이 달라 브라우저를 지워도 남는다. `user_id` 에 외래 키를 두어 사용자 줄이 지워지면 함께 지워진다.
-`username_sealed`, `password_sealed` 는 주인의 데이터 key 로 감싼 암호문이고 AAD 는 `browser_saved_login:<id>:column:<칸>:user:<user_id>` 다. 줄 번호가 AAD 에 들어가 값 없이 줄을 넣은 뒤 같은 트랜잭션에서 채운다. 두 칸과 `content_key_id` 가 비고 `login_method` 도 비면 사용자가 지운 줄이다.
-`content_key_id` 는 `user_data_key.id` 이지만 다른 암호문 칸과 같이 외래 키를 두지 않는다.
-`kind` 는 줄의 종류다. `LOGIN` 은 아이디와 비밀번호나 로그인 방식의 줄이고, `SIMPLE_AUTH` 는 어느 사이트에나 쓰는 본인 정보의 줄이다. `BANK_ACCOUNT` 는 저장한 계좌 전부의 줄이다. 스위치와 지우기, 기록은 줄마다 따로다. 본인 정보의 시도 상한은 사이트마다 세고 `history` 의 `siteAttempts` 에 둔다. 프로필에서 고친 칸의 종류와 때는 `fieldEdits` 에 1시간 둔다.
-`identity_sealed` 는 `SIMPLE_AUTH` 줄의 본인 정보 JSON(`app`, `name`, `birth`, `gender_digit`, `phone`, `carrier` 가운데 저장한 칸만. 주민등록번호 뒷자리는 없다)을 같은 key 로 감싼 암호문이고 AAD 의 칸 이름은 `identity_sealed` 다. 그 줄의 아이디와 비밀번호 칸은 비어 있다. 프로필 응답은 이름, 휴대폰 뒤 네 자리, 앱 이름만 풀고 나머지 칸은 화면에 넣기 직전에만 푼다. 본인 정보의 보호 수준은 [서비스 연결 설계](../../docs/features/connectors/chat-service-connection/design.md) 의 "PR8 본인 정보 저장" 이 갖는다.
-`BANK_ACCOUNT` 줄은 계좌 목록 JSON(`accounts` 아래 `id`, `owner`, `holder`, `bank`, `nickname`, `number`)의 암호문을 `identity_sealed` 에 두고, 이 줄의 `history` 는 로그인 기록이 아니라 `{"summary": "<암호문>", "declined": "<암호문>", "declinedKeyId": 1}` 이다. `summary` 는 번호 대신 뒤 네 자리가 든 목록을 같은 key 로 감싼 것이고 AAD 의 칸 이름은 `history.summary` 다. `declined` 는 저장하지 않기로 한 번호의 뒤 네 자리 최근 스무 개를 `declinedKeyId` 의 key 로 감싼 것이고 AAD 의 칸 이름은 `history.declined` 다. 계좌가 없는 줄에도 남는다. 목록 API 는 요약만 풀고, 번호는 `work_log` 를 남긴 뒤에만 푼다. 이 줄은 저장한 로그인의 주기 정리가 훑지 않는다. 규칙은 [저장한 계좌 설계](../../docs/features/memory/account-numbers/design.md) 의 "저장" 이 갖는다.
-`login_host` 는 저장할 때의 로그인 화면 호스트이고 저장한 값은 이 호스트에만 넣는다.
-`status` 는 저장한 값의 상태다. `READY` 는 그 값으로 로그인이 끝난 값이고, `UNVERIFIED` 는 그 값으로 로그인한 적이 없어 확인 안 됨인 값이다(받은 값을 사이트에 넣지 않고 저장했거나 사이트가 로그인을 받지 않은 때). 둘 다 다시 로그인에 쓰고, `UNVERIFIED` 는 그 값으로 다시 로그인이 끝나면 `READY` 가 된다. `RECHECK` 는 비밀번호가 틀렸다는 화면이 나와 쓰지 않는 값이다. 값 제약이 없는 `VARCHAR(16)` 이라 값을 더할 때 마이그레이션이 없다. 판정과 흐름은 [대화 안 로그인 설계](../../docs/features/browser/in-chat-login/design.md) 의 "PR11 확인 안 됨 저장" 이 갖는다.
-`enabled` 는 「저장과 자동 다시 로그인」 스위치다. 값을 지워도 남아 꺼 둔 저장이 지우기로 다시 켜지지 않는다.
-`cookie_clear_pending` 은 저장한 로그인 값을 지운 뒤 브라우저의 쿠키 삭제를 마칠 때까지 남기는 표시다. 값과 방식을 비우는 트랜잭션에서 켜고 쿠키를 지운 뒤 끈다. 지우기에 실패하면 표시를 남기고 켜진 브라우저는 끈다. 파티션 키를 나타낼 수 없는 쿠키는 건너뛰고, 그 쿠키만으로 표시를 켜 두지 않는다.
-`login_method` 는 그 사이트의 로그인 방식 JSON 이다. 간편 로그인이면 `{"kind": "PROVIDER", "label", "name", "site", "options": [{"name", "label", "site"}]}`, 사이트 자체 아이디면 `{"kind": "SITE"}` 이고, 비면 방식을 모른다. `site` 는 판단이 그 단추에 정한 제공자의 등록 도메인이고, 다시 로그인은 단추 글이 바뀌어도 `site` 가 같은 단추를 누른다. `site` 가 없는 옛 기록은 같은 글의 단추를 찾고, 간편 로그인을 다시 마치면 `site` 가 채워진다. JSON 칸이라 마이그레이션 없이 더했다. 간편 로그인으로 들어온 사이트는 값 칸이 빈 채 이 칸만 있는 줄이고, 그 줄의 `login_host` 는 방식을 기록할 때의 사이트 로그인 호스트다. 스위치가 꺼진 줄은 이 칸을 쓰지도 새로 기록하지도 않는다. 간편 로그인이면 `account` 에 그 제공자의 계정 고르기에서 고른 계정 항목 안 글 덩어리마다의 HMAC 목록(주인 데이터 key 의 쓰임별 key, 원문 없음)을 둘 수 있고, 목록 API 는 이 칸을 내보내지 않는다. 판정과 흐름은 같은 설계의 "PR7 로그인 방식 저장" 이 갖는다. `account` 는 같은 설계의 "PR9 동의와 계정 고르기" 가 갖는다.
-간편 로그인 방식의 `picked: true` 는 사용자가 그 사이트에서 제공자를 고른 것으로 확인했다는 표시다. 표시가 빠진 옛 방식은 목록에 남고, 다시 로그인할 때는 카드에서 사용자가 고른다. 기존 JSON 칸의 선택 값이라 마이그레이션은 없다.
-`history` 는 계좌 줄을 빼고 `{"days": [...], "attempts": [...], "workAttempts": [...], "needsPerson": true}` 이다. `days` 는 날(UTC)과 종류, 까닭이 같은 사건을 한 항목으로 묶어 하루의 항목 수가 종류와 까닭의 쌍 수를 넘지 않는다. 시간으로 자르지 않는다. 꺼내기마다의 줄은 `work_log` 가 갖는다. `attempts` 는 기존 시간당 제한에 쓰는 최근 1시간의 다시 로그인 시각이다. [일마다 브라우저](../../docs/features/browser/browser-per-subtask/design.md)를 켠 뒤에는 이 배열을 쓰지 않고 재로그인 진행 상태를 원래 작업에 기록한다. `workAttempts` 는 한 일이 저장한 비밀번호를 넣은 시도 `{work, at, signedIn}` 이고 24시간 남긴다. `work` 는 일의 번호이며 처음 실행의 번호나 하위 작업의 번호로 만든다. `needsPerson` 은 지난번에 비밀번호를 넣고도 사람이 필요했다는 표시다. 값, 아이디, 대화 번호는 넣지 않는다.
-갱신은 같은 트랜잭션에서 새로 읽은 줄로 하고 `version` 으로 조건을 건다. 어긋나면 새 트랜잭션에서 한 번 더 한다.
+사용자가 사이트 하나에 저장한 로그인이 한 줄이고, 본인 정보와 계좌는 사람마다 한 줄씩이다. 엔티티는 [`BrowserSavedLogin`](../core/src/main/java/com/bifos/assistant/browser/login/domain/entity/BrowserSavedLogin.java) 이다.
 
 ## 작업 기록 표
 
@@ -1385,32 +1139,11 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_data_key
 
-사용자 한 명이나 그룹 하나의 데이터 key(DEK)를 KEK 로 감싼 것이다. 주인마다 한 줄이다.
-원문 key 는 저장하지 않는다. KEK 는 데이터베이스 밖의 서버 파일에 있고, 이 표에는 어느 KEK 로 감쌌는지만 적는다.
-근거와 위협 모델, 감쌀 때의 AAD 는 [ADR-20261008 / data-encryption](adr/ADR-20261008-data-encryption.md) 에 있다.
-
-- `kek_id` 는 감싼 KEK 의 id 다. KEK 를 바꾸면 기동 작업이 새 id 로 다시 감싸고 `rewrapped_at` 을 적는다
-- `user_id` 와 `group_id` 가운데 하나만 찬다(`ck_user_data_key_owner`). 그룹 줄은 그룹 기억을 암호화한다([ADR-20261103 / memory-encryption](adr/ADR-20261103-memory-encryption.md))
-- `user_id` 와 `group_id` 가 각각 유일하다. 한 주인의 본문은 key 하나로 암호화한다. 같은 주인의 첫 저장 둘이 겹치면 한쪽이 이 제약에 걸려 다시 읽는다
-- 사용자 정리는 `user_id` 로만 지워 그룹 줄을 건드리지 않는다. 그룹 줄은 그룹을 지우는 흐름이 생기면 함께 지운다
-- `user_id` 에 외래 키를 두지 않는다. `conversation` 과 `agent_execution` 도 사용자에 외래 키가 없어, 메시지 저장이 이 표 때문에 실패하지 않게 한다
-
-**이 줄을 지우면 그 사용자의 암호문은 누구도 풀지 못한다.** 사용자 정리가 마지막 단계에서 이 줄을 지워 본문을 없앤다([ADR-20261101 / user-purge](adr/ADR-20261101-user-purge.md)).
-본문 칸 쪽은 이 표에 외래 키를 두지 않는다. 이 줄을 지우는 길을 막지 않기 위해서다.
+사용자 한 명이나 그룹 하나의 데이터 key 를 KEK 로 감싼 것이 한 줄이다. 엔티티는 [`UserDataKey`](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java) 다.
 
 ### server_secret
 
-서버 비밀값이다. 이름마다 한 줄이고 값은 KEK 로 바로 감싼 암호문이다. 데이터 key 층을 두지 않는다.
-결정과 옮기는 값, 남기는 값은 [ADR-20261120 / server-secret](../../docs/adr/ADR-20261120-server-secret.md), 읽고 쓰는 코드는 `crypto.domain.ServerSecrets` 와 그 구현 `DatabaseServerSecrets` 가 갖는다.
-
-- `name` 이 기본 키다. 지금 쓰는 이름은 `vapid`(웹 푸시 VAPID 키), 플러그인 OAuth 의 `oauth_app:*`, `connector_oauth_signing` 이다. `vapid` 의 값은 비밀 키와 공개 키, 연락처를 담은 JSON 이고 `meta_json` 에는 공개 키와 연락처만 둔다. OAuth 줄의 이름과 값은 [플러그인 OAuth 연결 설계](../../docs/features/connectors/connector-oauth/design.md) 의 「서버 비밀값 줄」 이 갖는다. 뒤 단계의 이름(profile key, provider key)은 그 단계가 더한다. 기존 환경에 남은 `browser_gateway` 줄은 없어진 브라우저 중계의 서명 비밀이고 읽지 않는다
-- 공용 작업 지식은 제안자 집계에 `task_knowledge_proposer`, 같은 제안 판정에 `task_knowledge_proposal` 을 쓴다. Control Plane 이 처음 쓸 때 만들고 KEK 로 감싼다. 비밀값을 바꾸면 기존 지문과 더 이상 대조할 수 없다.
-- 감쌀 때 AAD 는 `server_secret:<name>` 이다. 암호문을 다른 이름의 줄로 옮기면 풀리지 않는다
-- `kek_id`, `sealed_value`, `prefix` 가 NULL 이면 값이 비었다. 지운 값도 줄은 남긴다. 줄이 있다는 것이 「옛 설정 가져오기를 이미 했다」 는 표지다
-- `prefix` 는 화면에 보일 앞부분이다. 값이 16자 이상일 때만 앞 4자를 둔다(`SecretPrefix`)
-- `meta_json` 은 비밀이 아닌 부가 값이다. 원문이나 앞부분을 넣지 않는다
-- `updated_by` 는 바꾼 사용자 번호이고 외래 키가 없다. 기동 때 옛 설정에서 가져온 값이면 NULL 이다
-- KEK 를 바꾸면 `DataKeyRewrapper` 가 `user_data_key` 와 함께 이 표의 옛 KEK 줄도 다시 감싼다
+KEK 로 감싼 서버 비밀값 하나가 한 줄이다. 엔티티는 [`ServerSecret`](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) 이다.
 
 ## 원고 생성 재시도 대응
 
