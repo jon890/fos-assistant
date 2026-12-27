@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.payment.application;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
+import com.bifos.assistant.connector.offer.application.dto.EarlierChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.OrderCheck;
 import com.bifos.assistant.connector.payment.application.dto.HandedScreen;
@@ -397,12 +398,23 @@ class OrderChecks {
 
 
     /**
-     * 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. 새로 고르는 동안 연 앞 결제의 화면은 새 카드를 언제 승인했든 센다.
+     * 구매를 맡긴 뒤에 넘겼거나, 그 전에 넘겼어도 맡긴 뒤에 돌려받은 화면이다. 주문서와 일반 카드를 함께 센다. 새로 고르는 동안 연 앞 결제의 화면은 새 카드를 언제 승인했든 센다. 승인을 다시 받았어도 앞 카드에서
+     * 넘긴 화면을 기억한다.
      */
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
-        var handed = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
+        var earlier = offers.earlierChoices(caller.subtaskId());
+        // 앞 카드에서 넘긴 화면은 그 뒤의 내역 확인이 끝났을 때만 잊는다
+        var unchecked = earlier.stream().flatMap(each -> returnedSinceChosen(caller, each.choice()))
+            .filter(screen -> screen.returnedAt() == null || earlier.stream().map(EarlierChoice::checkedUntil).filter(Objects::nonNull)
+                .noneMatch(checkedUntil -> checkedUntil.isAfter(screen.returnedAt())));
+        return Stream.of(returnedSinceChosen(caller, choice), unchecked, offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).stream())
+            .flatMap(screens -> screens).distinct().toList();
+    }
+
+
+    private Stream<HandedScreen> returnedSinceChosen(AgentExecution caller, LastChoice choice) {
+        return flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
             .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
-        return Stream.concat(handed, offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).stream()).toList();
     }
 
 

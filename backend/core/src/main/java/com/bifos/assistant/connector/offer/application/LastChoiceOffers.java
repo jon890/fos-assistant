@@ -5,6 +5,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.financial.application.PurchaseOrigins;
 import com.bifos.assistant.connector.offer.application.dto.ApprovedPurchase;
+import com.bifos.assistant.connector.offer.application.dto.EarlierChoice;
 import com.bifos.assistant.connector.offer.domain.ChoiceConsent;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
@@ -80,6 +81,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         + "준비한 주문서까지 알리고, 구매하거나 다시 고르려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
     private static final String ALREADY_SUBMITTED = "이 카드로 이미 결제를 보냈으므로 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않고 다시 결제하지 않는다. "
         + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
+    /** 카드를 끝낼 때 남기는, 넘긴 화면을 주문 내역으로 확인한 때다. */
+    private static final String CHECKED_UNTIL = "orders_checked_at";
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
@@ -716,7 +719,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public void withdraw(ApprovedPurchase approved) {
         // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
         cards.save(approved.row(), approved.choice());
-        approved.row().retry("{}");
+        approved.row().retry(checkedUntil(cards.read(approved.row()).orderCheck()));
     }
 
 
@@ -788,7 +791,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
         if (deadline == null) {
             if (row.status() == OfferStatus.CHOSEN) {
-                row.retry("{}");
+                row.retry(checkedUntil(check != null ? check : cards.read(row).orderCheck()));
             }
         } else {
             cards.save(row, cards.read(row).reopen(now, deadline, check));
@@ -868,6 +871,25 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 고른 후보의 사이트에 이른 단계를 남긴다. 등록 도메인을 정하지 못하면 남기지 않는다. */
     private void reached(Long userId, Listing listing, LastChoice choice, PurchaseStage stage) {
         LoginSites.urlSite(listing.candidate(choice.selection().candidateId()).url()).ifPresent(site -> reach.reach(userId, site, stage));
+    }
+
+
+    /** 이 일에서 지금 카드보다 앞서 사람이 고른 선택들이다. 승인의 기한이 지나 새로 승인받아도, 그 선택에서 넘긴 화면으로 이미 결제했을 수 있다. */
+    @Transactional(readOnly = true)
+    public List<EarlierChoice> earlierChoices(Long subtaskId) {
+        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId).stream().filter(ProductOffer::lastChoice).toList();
+        return rows.stream().limit(Math.max(0, rows.size() - 1)).map(row -> {
+            var choice = cards.read(row);
+            var check = choice.orderCheck();
+            Instant told = SubtaskOfferWaits.at(row, CHECKED_UNTIL);
+            return new EarlierChoice(choice, told != null ? told : check != null && check.absent() ? check.startedAt() : null);
+        }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
+    }
+
+
+    /** 카드를 끝내며 언제까지의 화면을 확인했는지 남긴다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
+    private static String checkedUntil(LastChoice.OrderCheck check) {
+        return check == null ? "{}" : JsonMapper.shared().writeValueAsString(Map.of(CHECKED_UNTIL, check.startedAt().toString()));
     }
 
 

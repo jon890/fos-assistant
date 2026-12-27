@@ -466,7 +466,7 @@ public class SubtaskOfferWaits {
     }
 
 
-    private static Instant at(ProductOffer offer, String key) {
+    static Instant at(ProductOffer offer, String key) {
         JsonNode at = JSON.readTree(offer.choice()).path(key);
         return at.isString() ? Instant.parse(at.stringValue()) : null;
     }
