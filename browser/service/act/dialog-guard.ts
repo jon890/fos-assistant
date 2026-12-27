@@ -41,11 +41,12 @@ export interface OtherTabs {
 
 /**
  * 결과에 담는 창이다. 떠나기 확인이 아니면 글은 사이트가 쓴 것이라 화면 글처럼 믿지 않는 자료다.
- * id 와 tabId 는 비서가 답할 수 있는 창에만 있다. 답할 창의 번호와 그 창이 뜬 탭이고, 탭은 지금 탭과 다를 수 있다.
+ * id 와 tabId, truncated(글의 뒤가 잘렸는가)는 비서가 답할 수 있는 창에만 있다. 답할 창의 번호와 그 창이 뜬 탭이고, 탭은 지금 탭과 다를 수 있다.
  */
 export type DialogView = {
   id?: number;
   tabId?: string;
+  truncated?: boolean;
   kind: string;
   message: string;
 };
@@ -288,7 +289,9 @@ export class DialogGuard {
       ...(left
         ? {
             dialog: {
-              ...(numbered ? { id: left.id, tabId } : {}),
+              ...(numbered
+                ? { id: left.id, tabId, truncated: !!left.truncated }
+                : {}),
               ...view(left),
             },
           }

@@ -5,7 +5,6 @@ import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.DialogAnswered;
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
-import com.bifos.assistant.mcp.browser.application.support.DialogAnswerReplies;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -781,10 +780,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      *
      * @param number 결과의 {@code open_dialog} 가 준 번호
      * @param text 글을 받는 창에 넣을 글. 없으면 null 이다
-     * @param money 확인하면 생길 일. 확인으로 답하는데 없으면 거절한다
+     * @param money 고른 답으로 생길 일. 없으면 거절한다
      */
     public Map<String, Object> answerDialog(McpCaller caller, long number, boolean accept, String text, MoneyPress money) {
-        return runTool(caller, ACT, () -> onScreen(caller, () -> moneyGate.dialogRefusal(caller, accept, money)
+        return runTool(caller, ACT, () -> onScreen(caller, () -> moneyGate.dialogRefusal(caller, money)
             .orElseGet(() -> sendAnswer(caller, number, accept, text))));
     }
 
@@ -795,7 +794,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return switch (answered.status()) {
                 case TAKEN -> humanHeld(caller, BrowserToolAccess.UNSURE);
                 case BROWSER_STOPPED -> actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
-                default -> DialogAnswerReplies.reply(resources, answered.with(offered(caller, answered.dialogs())));
+                default -> McpBrowserDialogAnswers.reply(resources, answered.with(offered(caller, answered.dialogs())));
             };
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {

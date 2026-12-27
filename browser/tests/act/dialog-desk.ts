@@ -19,10 +19,11 @@ export const RULES = {
   closeAlerts: true,
 };
 
-/** 비서가 답할 수 있게 번호와 뜬 탭을 함께 알린 창이다. 그 둘을 뺀 종류와 글을 돌려준다. */
+/** 비서가 답할 수 있게 번호와 뜬 탭을 함께 알린 창이다. 그 둘과 잘렸는지를 뺀 종류와 글을 돌려준다. */
 export function numbered(dialog: unknown) {
-  const { id, tabId, ...shown } = dialog as DialogView;
+  const { id, tabId, truncated, ...shown } = dialog as DialogView;
   assert.ok(Number.isSafeInteger(id) && tabId, JSON.stringify(dialog));
+  assert.equal(truncated, false);
   return shown;
 }
 

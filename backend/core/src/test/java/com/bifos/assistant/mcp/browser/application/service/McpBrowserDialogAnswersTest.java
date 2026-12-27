@@ -124,6 +124,18 @@ class McpBrowserDialogAnswersTest {
 
 
     @Test
+    @DisplayName("이 실행이 마지막으로 읽은 뒤 주소가 바뀐 탭의 창은 답하지 않고, # 뒤만 바뀌었거나 새 주소를 읽었으면 답한다")
+    void refusesTabMovedSinceLastRead() {
+        purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
+        refusedForHuman();
+        assertThat(service().answerable(caller, CONFIRM)).isFalse();
+        purchase.remember(caller, page("T1", false, false, URL + "#top"));
+        assertThat(service().answerable(caller, CONFIRM)).isTrue();
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.ANSWERED);
+    }
+
+
+    @Test
     @DisplayName("답하려다 창이 사라지고 결제 화면이 보였으면, 이어서 뜬 새 창에도 답하지 않는다")
     void refusesNextDialogAfterPaymentSeenWhileAnswering() {
         reads(page("T1", true, false));
@@ -187,7 +199,12 @@ class McpBrowserDialogAnswersTest {
 
 
     private DialogAnswered answer(long number) {
-        return new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers).answer(caller, number, true, "점심", LOG);
+        return service().answer(caller, number, true, "점심", LOG);
+    }
+
+
+    private McpBrowserDialogAnswers service() {
+        return new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers);
     }
 
 
@@ -207,8 +224,13 @@ class McpBrowserDialogAnswersTest {
 
 
     private static ScreenRead page(String tabId, boolean payment, boolean authentication) {
+        return page(tabId, payment, authentication, URL);
+    }
+
+
+    private static ScreenRead page(String tabId, boolean payment, boolean authentication, String url) {
         return new ScreenRead(tabId, new PageRead(PageReadStatus.OK, "shop.example.test", "주문", "", false, List.of(), false, "S1", "",
-            payment, authentication), null, URL, "1");
+            payment, authentication), null, url, "1");
     }
 
 

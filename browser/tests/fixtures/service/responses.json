@@ -340,6 +340,7 @@
         "dialog": {
           "id": 7,
           "tabId": "A",
+          "truncated": false,
           "kind": "confirm",
           "message": "저장할까요?"
         }
@@ -502,6 +503,7 @@
       "dialog": {
         "id": 7,
         "tabId": "B",
+        "truncated": false,
         "kind": "confirm",
         "message": "주문을 취소할까요?"
       }

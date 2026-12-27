@@ -72,8 +72,9 @@ public class BrowserDialogAnswers {
         if (owners.human(browserKey.userId())) {
             throw new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "user browser is held by a person");
         }
-        if (text != null && (!accept || text.length() > TEXT_MAX)) {
-            // 서비스가 받지 않을 글이다. 보내고 나면 답이 전해졌는지 모르는 결과와 섞인다
+        boolean missing = accept && text == null && "prompt".equals(dialog.kind());
+        if (missing || text != null && (!accept || text.length() > TEXT_MAX)) {
+            // 서비스가 받지 않을 글이거나, 글을 받는 창에 비서가 모르는 사이트의 기본값이 들어갈 답이다. 보내고 나면 답이 전해졌는지 모르는 결과와 섞인다
             return DialogAnswered.refused(DialogAnswerStatus.INVALID_TEXT, accept);
         }
         Optional<RunningBrowser> running = tabs.running(browserKey);

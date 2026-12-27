@@ -117,13 +117,10 @@ public class MoneyPressGate {
 
 
     /**
-     * 창에 답하기 전에 인자만으로 거절할 까닭이다. 확인하면 돈이 나가거나 구매가 확정된다고 비서가 적었으면 누르기처럼 사람에게 넘긴다. 취소는 보지 않는다. 창에는
+     * 창에 답하기 전에 인자만으로 거절할 까닭이다. 고른 답으로 돈이 나가거나 구매가 확정된다고 비서가 적었으면 누르기처럼 사람에게 넘긴다. 취소도 같게 본다. 창에는
      * 누를 단추가 없어 다시 판단하는 모델을 부르지 않는다.
      */
-    public Optional<Map<String, Object>> dialogRefusal(McpCaller caller, boolean accept, MoneyPress money) {
-        if (!accept) {
-            return Optional.empty();
-        }
+    public Optional<Map<String, Object>> dialogRefusal(McpCaller caller, MoneyPress money) {
         if (money == null) {
             return Optional.of(refused("money_required", BrowserToolText.MONEY_REQUIRED_MESSAGE, BrowserToolText.MONEY_REQUIRED_NEXT));
         }

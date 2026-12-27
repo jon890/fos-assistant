@@ -445,6 +445,13 @@ export class ScreenService {
       const dialog = asking && this.dialogs.current(asking);
       if (!asking || !dialog || dialog.kind === "alert")
         throw new ScreenFailure("dialog_changed");
+      // 사이트가 미리 넣은 값을 비서가 모른 채 보내지 않는다
+      if (
+        dialog.kind === "prompt" &&
+        answer.accept &&
+        answer.text === undefined
+      )
+        invalid();
       const busy = body.busyRootTabIds as Record<string, unknown>;
       if (typeof busy !== "object" || !busy) invalid();
       const login = new Set(strings(busy.login));

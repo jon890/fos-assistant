@@ -109,7 +109,7 @@ public interface BrowserScreenLink {
      *
      * @param kind {@code alert}, {@code confirm}, {@code prompt}, {@code beforeunload} 가운데 하나
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
-     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고 아니면 null 이다
+     * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고, 아니거나 글이 잘렸으면 null 이다
      * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
      */
     record PageDialog(String kind, String message, Long number, String tabId) {

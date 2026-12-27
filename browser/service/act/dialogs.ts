@@ -1,4 +1,5 @@
 import { filledValues } from "./filled-values.ts";
+import { clip } from "./targets.ts";
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "../stream/stream-cdp.ts";
@@ -6,7 +7,13 @@ import { parseKey, STREAM } from "../server/protocol.ts";
 import { Submissions } from "./submissions.ts";
 import type { CdpHttp } from "../server/operations.ts";
 
-export type Dialog = { id: number; kind: string; message: string };
+/** truncated 는 상한을 넘어 글의 뒤가 잘렸는가다. */
+export type Dialog = {
+  id: number;
+  kind: string;
+  message: string;
+  truncated?: boolean;
+};
 /**
  * 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다.
  * framed 는 탭의 맨 위 문서가 아니라 끼운 프레임이 띄웠는가다.
@@ -62,10 +69,16 @@ type ToolNotice =
 const SENT_CHARS = STREAM.dialogChars + 5_000;
 
 /** 받은 창의 글을 가리고 자른다. */
-const shown = <T extends Dialog>(dialog: T): T => ({
-  ...dialog,
-  message: filledValues.shorten(dialog.message, STREAM.dialogChars),
-});
+const shown = <T extends Dialog>(dialog: T): T => {
+  const whole = filledValues.shorten(dialog.message, SENT_CHARS);
+  return {
+    ...dialog,
+    message: clip(whole, STREAM.dialogChars),
+    ...(dialog.truncated || whole.length > STREAM.dialogChars
+      ? { truncated: true }
+      : {}),
+  };
+};
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
 const MOVING_MS = 10_000;
@@ -247,6 +260,9 @@ export class Dialogs {
             id: ++this.serial,
             kind: String(params.type),
             message: String(params.message).slice(0, SENT_CHARS),
+            ...(String(params.message).length > SENT_CHARS
+              ? { truncated: true }
+              : {}),
           },
           // prompt 기본값은 사람의 확인에만 쓰고 화면 서비스에는 보내지 않는다.
           defaultPrompt:
@@ -412,11 +428,7 @@ export class Dialogs {
     if (this.selected?.tabId === tabId) return "watched";
     if (open.sent) return "unknown";
     open.sent = true;
-    // 글을 주지 않으면 사람이 그대로 확인을 누를 때처럼 사이트의 기본값을 돌려준다. 그 값은 비서에게 알리지 않는다
-    const promptText =
-      accept && open.view.kind === "prompt"
-        ? (text ?? open.defaultPrompt)
-        : undefined;
+    const promptText = accept && open.view.kind === "prompt" ? text : undefined;
     try {
       await page.send("Page.handleJavaScriptDialog", {
         accept,

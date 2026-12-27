@@ -283,7 +283,7 @@ public class McpBrowserTabCalls {
     }
 
 
-    /** 창에 답하는 단계 하나와 확인하면 생길 일이다. */
+    /** 창에 답하는 단계 하나와 고른 답으로 생길 일이다. */
     private record DialogStep(long number, boolean accept, String text, MoneyPress money) {
     }
 

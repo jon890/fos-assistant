@@ -146,14 +146,14 @@ const DIALOG_EXTERNAL_TEXT =
 
 /** 창에 새 조건이 붙었을 때, 그 조건을 사용자에게 설명하고 선택을 받는다. */
 const DIALOG_ADDITIONAL_CONDITION =
-  "금액, 날짜, 대상, 새 약정처럼 시킨 일과 다른 조건이 있으면 창에 답하지 않고 browser_handoff 에 type unknown_screen 과 tab current 를 주어 넘기기 카드를 띄운다. " +
+  "금액, 날짜, 대상, 새 약정, 광고 수신 동의처럼 시킨 일과 다른 조건이 있으면 창에 답하지 않고 browser_handoff 에 type unknown_screen 과 tab current 를 주어 넘기기 카드를 띄운다. " +
   "사용자가 그 조건에 대한 선택을 아직 말하지 않았으면 대화의 마지막 답에 조건을 설명하고 ‘이 조건으로 진행할까요, 아니면 여기서 멈출까요?’처럼 두 선택을 직접 묻는다. " +
   "처음 부탁한 범위만 밝혔어도 새 조건에 대한 선택을 받는다. ";
 
 /** 창에 답하는 단계의 모양이다. */
 const DIALOG_STEP =
   "open_dialog 에 dialog 번호가 있으면 action 이 dialog 인 단계 하나만 보내 답한다. dialog 에 그 번호를, accept 에 확인이면 true, 취소면 false 를 준다. " +
-  "글을 받는 창(prompt)이면 넣을 글을 text 로 준다. 확인으로 답할 때는 확인하면 생길 일을 money 에 적는다. ";
+  "글을 받는 창(prompt)에 확인으로 답할 때는 넣을 글을 text 로 꼭 준다. 확인이든 취소든 그렇게 답하면 생길 일을 money 에 적는다. ";
 
 /** 읽은 주소를 답의 링크로 쓰는 방법이다. 읽기 도구의 설명에만 둔다. */
 const LINK_ADDRESS =
@@ -379,7 +379,7 @@ export const tools: readonly AgentTool[] = [
           type: "object",
           additionalProperties: false,
           description:
-            "이 호출이 실제로 누르거나 고르는 단계, 창에 확인으로 답하는 단계의 결과다. 글자 넣기만 하거나, 창에 취소로 답하거나, handoff_required 로 마지막 단추 하나만 넘기거나, " +
+            "이 호출이 실제로 누르거나 고르는 단계, 창에 확인이나 취소로 답하는 단계의 결과다. 글자 넣기만 하거나, handoff_required 로 마지막 단추 하나만 넘기거나, " +
             "마지막 선택에서 승인한 구매를 purchase 로 이어 갈 때는 보내지 않아도 된다. handoff_required 로 넘기는 마지막 단추는 누르지 않으므로 빼고 적는다.",
           required: ["kind", "purchase_button", "effect"],
           properties: {
@@ -387,7 +387,7 @@ export const tools: readonly AgentTool[] = [
               type: "string",
               enum: ["none", "payment", "transfer"],
               description:
-                "누르면 결제되거나 주문이 확정되면 payment, 돈을 보내면 transfer, 둘 다 아니면 none. " +
+                "누르거나 창에 고른 답을 하면 결제되거나 주문이 확정되면 payment, 돈을 보내면 transfer, 둘 다 아니면 none. " +
                 "쓸 결제수단이 이미 정해진 화면의 구매 단추는 주문서가 열린다는 근거가 화면에 없으면 payment.",
             },
             purchase_button: {
@@ -395,14 +395,14 @@ export const tools: readonly AgentTool[] = [
               description:
                 "구매, 주문, 예매를 시작하거나 확정하는 단추인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. " +
                 "장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true. " +
-                "창에 답할 때는 확인하면 구매, 주문, 예매가 확정되는가.",
+                "창에 답할 때는 고른 답으로 구매, 주문, 예매가 확정되는가.",
             },
             effect: {
               type: "string",
               minLength: 1,
               maxLength: limits.effect,
               description:
-                "누르면 생길 일 한 문장. 사용자가 결제하지 말라고 했으면 그 말도 적는다. 비밀값과 개인 정보는 넣지 않는다.",
+                "누르거나 답하면 생길 일 한 문장. 사용자가 결제하지 말라고 했으면 그 말도 적는다. 비밀값과 개인 정보는 넣지 않는다.",
             },
           },
         },
@@ -429,7 +429,7 @@ export const tools: readonly AgentTool[] = [
                 type: "string",
                 minLength: 1,
                 maxLength: limits.text,
-                description: `type 에서 넣을 글. dialog 에서는 글을 받는 창에 확인으로 답할 때만 주고 ${limits.dialog}자까지다.`,
+                description: `type 에서 넣을 글. dialog 에서는 글을 받는 창에 확인으로 답할 때만 반드시 주고 ${limits.dialog}자까지다.`,
               },
               dialog: {
                 type: "integer",
@@ -569,14 +569,16 @@ export const texts: Readonly<Record<string, string>> = {
   "dialog_answer.watched.next":
     "사용자에게 그 창에 직접 답해 달라고 한 문장으로 알리고 끝낸다. 이 단계를 다시 보내지 않는다",
   "dialog_answer.human_only.message":
-    "구매나 결제, 인증과 이어진 화면의 창이라 비서가 답하지 않는다. 답하지 않았다.",
+    "구매나 결제, 인증과 이어졌거나 아직 읽지 않은 화면의 창이라 비서가 답하지 않는다. 답하지 않았다.",
   "dialog_answer.human_only.next": DIALOG_HANDOFF,
   "dialog_answer.not_allowed.message":
     "비서가 답할 수 있는 화면의 창이 아니라 답하지 않았다.",
   "dialog_answer.not_allowed.next":
     "browser_page_read 를 한 번 불러 까닭을 보고 그 안내를 따른다. 이 단계를 다시 보내지 않는다",
   "dialog_answer.invalid_text.message": "넣을 글이 맞지 않아 답하지 않았다.",
-  "dialog_answer.invalid_text.next": `취소에는 text 를 빼고, 확인에는 ${limits.dialog}자까지의 text 로 고쳐 다시 보낸다`,
+  "dialog_answer.invalid_text.next":
+    `취소에는 text 를 뺀다. 글을 받는 창(prompt)에 확인하려면 ${limits.dialog}자까지의 text 를 꼭 넣어 다시 보낸다. 사이트가 미리 넣은 글은 알 수 없으므로, 넣을 글을 모르면 답하지 않고 ` +
+    DIALOG_HANDOFF,
   "dialog_answer.not_logged.message":
     "작업 기록을 남기지 못해 창에 답하지 않았다.",
   "dialog_answer.not_logged.next":
@@ -709,7 +711,7 @@ export const texts: Readonly<Record<string, string>> = {
   "act.result.next": "browser_page_read 로 작업 결과와 현재 화면을 확인한다",
   // 누르기의 결과(money)와 승인한 구매가 없는 구매 단추의 확인
   "money.required.message":
-    "누르기나 고르기, 창에 확인으로 답하기의 결과를 적은 money 가 없어 화면을 읽지도 누르지도 답하지도 않았다.",
+    "누르기나 고르기, 창에 답하기의 결과를 적은 money 가 없어 화면을 읽지도 누르지도 답하지도 않았다.",
   "money.required.next":
     "browser_page_act 의 money 에 kind, purchase_button, effect 를 채워 같은 단계를 다시 보낸다",
   "money.alone.message":
@@ -724,9 +726,10 @@ export const texts: Readonly<Record<string, string>> = {
     "order 에는 " +
     ORDER_SUMMARY.replace(/\.$/, ""),
   "money.dialog.message":
-    "확인으로 답하면 돈이 나가거나 구매가 확정되는 창이라 답하지 않았다. 사용자가 직접 답한다.",
+    "고른 답으로 돈이 나가거나 구매가 확정되는 창이라 답하지 않았다. 사용자가 직접 답한다.",
   "money.dialog.next":
-    DIALOG_HANDOFF + ". 확인하면 돈이 나갈 수 있다고 분명히 말한다",
+    DIALOG_HANDOFF +
+    ". 확인과 취소 가운데 어느 쪽에서 돈이 나갈 수 있는지 분명히 말한다",
   "money.submission.message":
     "승인한 구매의 결제 단추는 제출 내용을 함께 보내야 누른다. 누르지 않았다.",
   "money.submission.next":

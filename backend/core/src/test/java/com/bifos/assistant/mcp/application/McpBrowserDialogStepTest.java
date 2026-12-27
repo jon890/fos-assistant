@@ -162,27 +162,31 @@ class McpBrowserDialogStepTest {
         assertThat(accepted.path("answer").asString()).isEqualTo("accept");
         assertThat(accepted.path("next").asString()).contains("browser_page_read");
 
-        assertThat(body(tools.answerDialog(caller, 3, false, null, null)).path("answer").asString()).as("취소는 money 가 없어도 된다").isEqualTo("cancel");
+        assertThat(body(tools.answerDialog(caller, 3, false, null, SAVES)).path("answer").asString()).isEqualTo("cancel");
         verify(answers).answer(caller.browserKey(), "T1", CONFIRM, false, null, List.of(), log);
     }
 
 
     @Test
-    @DisplayName("확인으로 답하는데 생길 일을 적지 않았으면 보내지 않고 적어 다시 보내게 한다")
-    void requiresMoneyToAccept() {
-        assertThat(body(tools.answerDialog(caller, 3, true, null, null)).path("status").asString()).isEqualTo("money_required");
+    @DisplayName("확인이든 취소든 생길 일을 적지 않았으면 보내지 않고 적어 다시 보내게 한다")
+    void requiresMoney() {
+        for (boolean accept : List.of(true, false)) {
+            assertThat(body(tools.answerDialog(caller, 3, accept, null, null)).path("status").asString()).isEqualTo("money_required");
+        }
         verifyNoInteractions(answers);
     }
 
 
     @ParameterizedTest
     @CsvSource({"PAYMENT,false,payment_handoff_required", "NONE,true,payment_handoff_required", "TRANSFER,false,transfer_handoff_required"})
-    @DisplayName("확인하면 돈이 나가거나 구매가 확정된다고 적었으면 보내지 않고 화면을 사람에게 넘기게 한다")
+    @DisplayName("고른 답으로 돈이 나가거나 구매가 확정된다고 적었으면 보내지 않고 화면을 사람에게 넘기게 한다")
     void handsOverMoneyDialog(MoneyPress.Kind kind, boolean buys, String status) {
-        JsonNode refused = body(tools.answerDialog(caller, 3, true, null, new MoneyPress(kind, buys, "주문이 확정된다")));
+        for (boolean accept : List.of(true, false)) {
+            JsonNode refused = body(tools.answerDialog(caller, 3, accept, null, new MoneyPress(kind, buys, "주문이 확정된다")));
 
-        assertThat(refused.path("status").asString()).isEqualTo(status);
-        assertThat(refused.path("next").asString()).contains("browser_handoff", "unknown_screen", "돈이 나갈 수 있다");
+            assertThat(refused.path("status").asString()).isEqualTo(status);
+            assertThat(refused.path("next").asString()).contains("browser_handoff", "unknown_screen", "확인과 취소 가운데 어느 쪽에서 돈이 나갈 수 있는지");
+        }
         verifyNoInteractions(answers);
     }
 

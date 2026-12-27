@@ -283,7 +283,7 @@ public class BrowserPurchaseGrant {
         PageRead read = screen.read();
         guardedTabs.remove(screen.tabId());
         guard(caller, screen);
-        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
+        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), Objects.toString(screen.documentUrl(), ""), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
         if (reads.size() > 1024) {
@@ -752,7 +752,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
+    private record Observation(Long user, String tab, String url, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
@@ -946,12 +946,16 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
-     * 판단하지 않는다.
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 이 실행이 마지막으로 읽은
+     * 뒤 주소가 바뀌어 무슨 화면인지 모르는 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
             if (caller.user().id().equals(guardedTabs.get(tabId))) {
+                return true;
+            }
+            Observation seen = reads.get(caller.executionId());
+            if (seen != null && tabId.equals(seen.tab()) && !seen.url().isEmpty() && !seen.url().split("#", 2)[0].equals(url.split("#", 2)[0])) {
                 return true;
             }
         }

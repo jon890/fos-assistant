@@ -47,6 +47,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -262,6 +263,23 @@ class BrowserServiceScreensTest {
             {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":"열림","dialogs":[1,{"message":"종류가 없다"}]}"""));
         assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class,
             done -> assertThat(((BrowserScreenLink.Navigated)done.value()).dialogs()).isEqualTo(PageDialogs.NONE));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource({"500,false,true", "500,true,false", "501,false,false", "498,,true", "499,,false", "500,,false", "501,,false"})
+    @DisplayName("글이 잘린 창에는 번호를 주지 않고, 잘렸는지 알리지 않는 앞 이미지에서는 상한을 채운 글을 잘린 것으로 본다")
+    void dropsNumberOfTruncatedDialog(int length, Boolean truncated, boolean numbered) {
+        String cut = truncated == null ? "" : ",\"truncated\":" + truncated;
+        service.answerResult("screen.navigate", JSON.readTree("""
+            {"tabId":"A","beforeUrl":"about:blank","arrivedUrl":"https://screen.example/","dialog":{"id":7,"tabId":"A","kind":"confirm","message":"%s"%s}}"""
+            .formatted("가".repeat(length), cut)));
+
+        assertThat(screens.navigate(TARGET, "https://screen.example/", OWNED, Set.of())).isInstanceOfSatisfying(Done.class, done -> {
+            PageDialog open = ((BrowserScreenLink.Navigated)done.value()).dialogs().open();
+            assertThat(open.number()).isEqualTo(numbered ? 7L : null);
+            assertThat(open.message()).hasSize(Math.min(length, 500));
+        });
     }
 
 
