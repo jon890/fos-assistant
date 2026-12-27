@@ -20,6 +20,7 @@ import {
   authKey,
   signRequest,
 } from "../service/protocol.ts";
+import { sealLogin } from "../service/login-codec.ts";
 import { StreamCodec } from "../service/stream-codec.ts";
 import { Dialogs } from "../service/dialogs.ts";
 import { PRINT_FLAG, filesDirectory, prepareFiles } from "../service/files.ts";
@@ -405,20 +406,52 @@ export class LiveBrowser {
     return (await response.json()) as Answer;
   }
 
-  private sign(request: {
-    method: string;
-    path: string;
-    caller: string;
-    deadline: number;
-    body: string;
-  }) {
+  /** 서비스가 이 비밀번호를 넣은 값으로 기억하게 한다. 없는 탭에 넣기를 부탁해 화면에는 넣지 않는다. */
+  async remember(password: string): Promise<void> {
+    const target = { ref: "e1", kind: "input", label: "비밀번호" };
+    const given = {
+      tabId: "0".repeat(32),
+      work: "1",
+      site: "example.org",
+      document: "1",
+      account: "tester",
+      fields: [{ ...target, secret: "password" }],
+      values: { password },
+    };
+    const path = "/v1/secret.fill";
+    const { headers, body } = this.sign(
+      { method: "POST", path, caller: "login", deadline: 5000, body: "" },
+      given,
+    );
+    const url = `http://127.0.0.1:${this.port}${path}`;
+    const answer = await this.request(url, { method: "POST", body, headers });
+    const { code } = (await answer.json()) as Answer;
+    // 요청의 모양이 틀리면 기억하기 전에 invalid_request 로 거절된다
+    if (code !== "page_changed") throw new Error(`기억하지 못했다: ${code}`);
+  }
+
+  private sign(
+    request: {
+      method: string;
+      path: string;
+      caller: string;
+      deadline: number;
+      body: string;
+    },
+    sealed?: object,
+  ) {
     const parts = {
       ...request,
       time: String(Date.now()),
       deadline: String(request.deadline),
       nonce: randomBytes(12).toString("base64url"),
     };
+    if (sealed)
+      parts.body = JSON.stringify(
+        sealLogin(Buffer.from(this.key, "base64"), parts, "request", sealed),
+      );
     return {
+      body: parts.body,
       nonce: parts.nonce,
       headers: {
         [HEADERS.time]: parts.time,
@@ -454,10 +487,13 @@ export class LiveBrowser {
       generation: 0,
       dialog: undefined as { kind?: string; message?: string } | undefined,
     };
+    /** 그림을 뺀 모든 사건이다. */
+    const events: ScreenEvent[] = [];
     /** 입력의 순번마다 서비스가 준 결과다. */
     const results = new Map<number, string>();
     ws.on("message", (bytes: Buffer) => {
       const event = receiving.open(bytes) as ScreenEvent;
+      if (event.type !== "frame") events.push(event);
       if (event.type === "ack") results.set(event.seq, event.result);
       if (event.type === "attached") {
         seen.tabId = event.tabId;
@@ -475,6 +511,7 @@ export class LiveBrowser {
       `지금 보이는 탭 ${seen.tabId}, 창 ${JSON.stringify(seen.dialog)}`;
     return {
       seen,
+      events,
       /** 원격 화면이 그 탭을 보여 줄 때까지 기다린다. */
       shows: (tabId: string) =>
         until(
