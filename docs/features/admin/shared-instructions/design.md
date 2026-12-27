@@ -290,11 +290,11 @@ Java 파일 32개, 30,105자다.
 | `content_draft_read.md` | 49 | 도구 설명 | 없음 | 아니오 |
 | `content_draft_save.md` | 313 | 도구 설명 | `content_draft_preview`, `snapshotId`, `SUCCEEDED` 외 1 | 일부 문장: 승인 |
 | `content_draft_write.md` | 313 | 도구 설명 | `requestId`, `assetId` | 아니오 |
-| `conversation_read.md` | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
-| `conversation_search.md` | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
-| `file_space_put.md` | 425 | 도구 설명 | `image_generate` | 아니오 |
-| `file_space_read.md` | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
-| `file_space_search.md` | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
+| `instructions/changes/tool-conversation-read/1.md`(옮김) | 326 | 도구 설명 | `conversation_search`, `isError` | 일부 문장: 승인, 바깥 글 |
+| `instructions/changes/tool-conversation-search/1.md`(옮김) | 1,026 | 도구 설명 | `memory_search`, `nextCursor`, `searchedFrom` 외 1 | 일부 문장: 승인, 바깥 글 |
+| `instructions/changes/tool-file-space-put/1.md`(옮김) | 425 | 도구 설명 | `image_generate` | 아니오 |
+| `instructions/changes/tool-file-space-read/1.md`(옮김) | 719 | 도구 설명 | `file_space_search`, `next_offset`, `isError` | 일부 문장: 바깥 글 |
+| `instructions/changes/tool-file-space-search/1.md`(옮김) | 503 | 도구 설명 | `file_space_read`, `savedOn`, `isError` | 아니오 |
 | `follow_up_done.md` | 934 | 도구 설명 | `follow_up_list`, `start_text`, `already_closed` 외 4 | 아니오 |
 | `follow_up_list.md` | 309 | 도구 설명 | `due_at`, `start_text`, `follow_up_propose` | 아니오 |
 | `follow_up_propose.md` | 691 | 도구 설명 | `start_text`, `due_at`, `isError` | 아니오 |
