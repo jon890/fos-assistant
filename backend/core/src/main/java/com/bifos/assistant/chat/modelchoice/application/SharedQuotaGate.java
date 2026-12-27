@@ -128,7 +128,7 @@ public class SharedQuotaGate {
 
 
     /**
-     * 사람이 시킨 일을 받을 때 그 일이 끝까지 쓸 계정을 판정한다. 스킬 맡기기와 계획 시작이 부른다. 받은 일은 줄을 서는 동안 다시 판정하지 않으므로, 공용으로 돌 에이전트가 하나라도 있으면 지금 한도를 본다. 다 썼으면
+     * 사람이 시킨 일을 받을 때 그 일이 끝까지 쓸 계정을 판정한다. 스킬 맡기기와 계획 시작이 부른다. 받은 일은 줄을 서는 동안 다시 판정하지 않으므로, 공용으로 돌 일이면 지금 한도를 본다. 다 썼으면
      * 모든 에이전트가 쓸 수 있는 자기 구독으로만 넘기고 {@link SharedQuotaSwitched} 를 낸다.
      *
      * @param agents 그 일의 실행을 맡을 에이전트
@@ -136,9 +136,7 @@ public class SharedQuotaGate {
      * @throws ApiException 다 썼고 넘길 구독이 없으면 {@code SHARED_QUOTA_EXHAUSTED}
      */
     public AcceptedAccount accept(CurrentUser user, List<Agent> agents, AcceptedAccount account) {
-        // 공개 에이전트는 개인 구독으로 정한 일에서도 공용으로 돈다(FollowedModelTiers#accountOfStep)
-        boolean shared = account.category() == null || agents.stream().anyMatch(agent -> !availability.ownedPrivately(user, agent));
-        if (!shared || !exhausted(user)) {
+        if (account.category() != null || !exhausted(user)) {
             return account;
         }
         ModelSetting setting = settings.read(user.groupId());

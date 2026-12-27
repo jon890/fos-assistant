@@ -180,12 +180,11 @@ class SharedQuotaGateTest {
 
 
     @Test
-    @DisplayName("받을 때 계정을 정하는 일은 공용으로 돌 에이전트가 하나라도 있으면 한도를 보고, 모든 에이전트가 쓸 수 있는 구독으로만 넘긴다")
+    @DisplayName("받을 때 계정을 정하는 일은 공용으로 돌 때만 한도를 보고, 모든 에이전트가 쓸 수 있는 구독으로만 넘긴다")
     void acceptsOnlySubscriptionEveryAgentCanUse() {
         Agent open = mock(Agent.class);
         AcceptedAccount shared = new AcceptedAccount(null);
         AcceptedAccount first = new AcceptedAccount("first");
-        when(availability.ownedPrivately(USER, agent)).thenReturn(true);
 
         assertThat(gate.accept(USER, List.of(agent), first)).as("자기 구독만 쓰는 일은 한도와 상관없다").isEqualTo(first);
         verify(events, never()).publishEvent(any(SharedQuotaSwitched.class));
@@ -194,9 +193,8 @@ class SharedQuotaGateTest {
 
         when(availability.judge(any(), eq(open), any(), any())).thenReturn(CategoryUse.NOT_OFFERED);
         assertExhausted(() -> gate.accept(USER, List.of(agent, open), shared));
-        assertExhausted(() -> gate.accept(USER, List.of(agent, open), first));
         used(99);
-        assertThat(gate.accept(USER, List.of(agent, open), first)).isEqualTo(first);
+        assertThat(gate.accept(USER, List.of(agent, open), shared)).isEqualTo(shared);
     }
 
 

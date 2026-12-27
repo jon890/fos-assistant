@@ -298,6 +298,24 @@ class AcceptedAccountTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("구독이 없어진 비서가 하루 한도를 다 쓴 뒤 맡긴 일은 자동으로 다시 하지 않고 한도를 까닭으로 실패한다")
+    void delegationFailsOnceWhenSubscriptionIsGoneAndQuotaIsExhausted() {
+        originOn(true);
+        account.removeSubscription();
+        quotas.changeLimit(dad.id(), 0L);
+
+        Long work = create(origin, step("[한도로 못 맡긴 일]"));
+
+        eventually(() -> row(work, 0).status() == SubtaskStatus.FAILED, "맡기기가 실패한다");
+        assertThat(row(work, 0).retryCount()).as("자동으로 다시 하지 않는다").isZero();
+        assertThat(executions.findById(row(work, 0).currentExecutionId()).orElseThrow().errorCode())
+            .isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED.name());
+        assertThat(providersOf("[한도로 못 맡긴 일]")).isEmpty();
+        deliverRemaining();
+    }
+
+
     private static void assertExhausted(ThrowingCallable request) {
         assertThatThrownBy(request).isInstanceOfSatisfying(ApiException.class,
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED));
