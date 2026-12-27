@@ -12,7 +12,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.proactive.check.domain.CheckReport;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.LogCapture;
 import java.time.Clock;
 import java.time.Instant;

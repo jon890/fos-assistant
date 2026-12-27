@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.application.BrowserHumanStops;
 import com.bifos.assistant.browser.lock.application.port.BrowserHumanCards;
@@ -13,7 +14,6 @@ import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.browser.application.port.BrowserTurnHolders.HolderState;
 import com.bifos.assistant.browser.config.BrowserTurnProperties;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.testsupport.TestClock;

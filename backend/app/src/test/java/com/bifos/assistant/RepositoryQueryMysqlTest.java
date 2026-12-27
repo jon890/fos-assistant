@@ -15,7 +15,7 @@ import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.MemorySearchCandidates;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.ExpectedTurn;
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.TurnCounts;

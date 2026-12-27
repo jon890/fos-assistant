@@ -18,7 +18,7 @@ import com.bifos.assistant.user.application.port.PersonProfiles;
 import com.bifos.assistant.user.application.dto.PersonSnapshot;
 import com.bifos.assistant.user.config.FirstAdminProperties;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

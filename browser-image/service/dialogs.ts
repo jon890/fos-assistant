@@ -1,9 +1,9 @@
+import { filledValues } from "./filled-values.ts";
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { connectBrowser, ScreenCdp } from "./stream-cdp.ts";
 import { parseKey, STREAM } from "./protocol.ts";
 import { Submissions } from "./submissions.ts";
-import { clip } from "./targets.ts";
 import type { CdpHttp } from "./operations.ts";
 
 export type Dialog = { id: number; kind: string; message: string };
@@ -42,6 +42,15 @@ type ToolNotice =
   | { type: "waiting"; tabId: string; id?: number }
   | { type: "sending"; tabId: string; sending: boolean }
   | { type: "dismissed" | "replied"; id: number; ok: boolean };
+
+/** 서비스에 넘기는 창 글의 상한이다. 넣은 값은 서비스만 알아, 가리고 자르는 것은 받은 쪽(shown)이 한다. 넣은 값 하나가 잘리지 않게 넉넉히 둔다. */
+const SENT_CHARS = STREAM.dialogChars + 5_000;
+
+/** 받은 창의 글을 가리고 자른다. */
+const shown = <T extends Dialog>(dialog: T): T => ({
+  ...dialog,
+  message: filledValues.shorten(dialog.message, STREAM.dialogChars),
+});
 
 /** 서버의 응답을 기다리는 이동으로 보는 상한이다. 화면 동작 한 단계의 상한과 같다. */
 const MOVING_MS = 10_000;
@@ -222,7 +231,7 @@ export class Dialogs {
           view: {
             id: ++this.serial,
             kind: String(params.type),
-            message: clip(String(params.message), STREAM.dialogChars),
+            message: String(params.message).slice(0, SENT_CHARS),
           },
           // prompt 기본값은 사람의 확인에만 쓰고 화면 서비스에는 보내지 않는다.
           defaultPrompt:
@@ -450,7 +459,7 @@ export function openDialogs(): OpenDialogs {
         if (m.type === "moving") {
           if (m.moving) moving.add(m.tabId);
           else moving.delete(m.tabId);
-        } else if (m.dialog) open.set(m.tabId, m.dialog);
+        } else if (m.dialog) open.set(m.tabId, shown(m.dialog));
         else open.delete(m.tabId);
         for (const changed of [...listeners]) changed();
       }
@@ -498,8 +507,9 @@ export function watchDialogs(
   const receive = (m: Notice) => {
     if (m.tabId !== tabId || m.watch !== watch) return;
     if (m.type === "dialog") {
-      if (current || m.dialog) changed(m.dialog);
-      current = m.dialog;
+      const next = m.dialog && shown(m.dialog);
+      if (current || next) changed(next);
+      current = next;
     } else if (answer && answer.id === m.id) {
       if (m.ok) answer.job.resolve();
       else answer.job.reject(new Error("dialog"));

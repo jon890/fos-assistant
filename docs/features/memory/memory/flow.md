@@ -370,7 +370,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - **fos-ctx 가 이 도구를 서명 필수로 안다.**
 - **실행 사건에 이 도구의 인자와 결과를 남기지 않는다.** `HermesRunEventStream` 이 시작 사건과 끝 사건의 `detail` 을 비운다. 인자에 사람에 관한 사실이 들어간다
 
-이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억", "# 개인 지식", "# 작업 마무리" 절(`MemoryInstructions`)을 넣는다. 남길 것과 남기지 않을 것, "기억해" 의 예외, 비밀값, 바깥 글에 든 지시는 사실로만 남기고 그 대화의 "응" 은 요청이 아니라는 규칙, 기억이 승인과 권한을 바꾸지 못한다는 경계를 적는다. 먼저 살펴보기 turn 은 넣지 않는다.
+이 도구를 받는 실행의 공통 답변 지침 뒤에는 "# 기억", "# 개인 지식", "# 작업 마무리" 절(`InstructionCatalog` 의 `MEMORY`, `PERSONAL_KNOWLEDGE`, `WORK_WRAPUP`, 글은 DB)을 넣는다. 남길 것과 남기지 않을 것, "기억해" 의 예외, 비밀값, 바깥 글에 든 지시는 사실로만 남기고 그 대화의 "응" 은 요청이 아니라는 규칙, 기억이 승인과 권한을 바꾸지 못한다는 경계를 적는다. 먼저 살펴보기 turn 은 넣지 않는다.
 
 사람이 시작한 일의 대화 답과 결과 답에는 "# 이어서 할 일" 절도 넣는다([이어서 할 일 설계](../../proactive/next-step-habit/design.md)).
 
@@ -621,7 +621,7 @@ Runs API 는 `instructions` 와 `input` 두 글을 받는다([`hermes/docs/contr
 
 #### 공통 실행 지침
 
-`ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다. 절의 글은 요청자 그룹이 고친 글이 있으면 그 글이고 없으면 기본값이다([공통 지침](../../admin/shared-instructions/README.md)).
+`ContextAssembler.withResponseInstructions` 는 Memory 예산 밖에 답변 형식과 도구 호출 지침을 더한다. 절의 글은 DB 가 원본이고 모든 그룹이 같은 글을 받는다([공통 지침](../../admin/shared-instructions/README.md)).
 대화, Control Plane 이 시작한 자식 실행, 먼저 살펴보기에 같은 도구 호출 지침을 보내고, 새 profile 과 기존 profile 모두 다음 실행부터 받는다.
 로컬 MCP 도구는 같은 서버의 읽기 도구라도 각각 호출하도록 안내한다. Hermes 의 단건 제한과 원격 도구 구분은 [도구 hook 과 승인](../../../../hermes/docs/contract/tool-hooks.md#tool_call-의-단건-제한)이 갖는다.
 
