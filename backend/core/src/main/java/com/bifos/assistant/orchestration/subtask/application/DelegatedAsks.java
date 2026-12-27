@@ -267,11 +267,12 @@ public class DelegatedAsks implements WaitingAsksSource {
 
 
     /**
-     * 그 하위 작업이 {@code at} 뒤에 올려 사용자가 답한 질문이다. 답은 사용자가 카드에서 고르거나 대화에 쓴 것만 저장되고, 비서가 제 뜻으로 적지 못한다.
+     * 그 하위 작업이 {@code at} 뒤에 올려 사용자가 답한 질문이다. 물은 순서가 아니라 답한 순서다. 이어 가는 사이의 답은 시각이 옮겨져 같을 수 있어, 그때는 물은 순서다. 답은 사용자가 카드에서 고르거나 대화에 쓴 것만 저장되고, 비서가 제 뜻으로 적지 못한다.
      */
     public List<AnsweredAsk> answeredSince(Long userId, Long subtaskId, Instant at) {
         return asks.findBySubtask(subtaskId).stream()
             .filter(row -> userId.equals(row.getUserId()) && row.getAnsweredAt() != null && !row.getAskedAt().isBefore(at))
+            .sorted(Comparator.comparing(DelegatedAskRow::getAnsweredAt).thenComparing(DelegatedAskRow::getAskedAt))
             .flatMap(row -> content(row).filter(AskContent::hasAnswers).map(card -> new AnsweredAsk(row.getAnsweredAt(), card)).stream()).toList();
     }
 
