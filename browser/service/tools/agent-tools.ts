@@ -607,7 +607,7 @@ export const texts: Readonly<Record<string, string>> = {
 
   // 화면은 그대로인데 서버가 보내지 않은 조작
   "act.blocked.message":
-    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀 칸이거나, 비밀 칸과 한 양식인데 결제나 이체로 이어질 수 있거나 무슨 비밀번호인지 분명하지 않아 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
+    "화면이 바뀐 것이 아니라 서버가 이 조작을 허락하지 않아 아무것도 하지 않았다. 같은 조작을 다시 부르지 않는다. reason 은 까닭이다. protected_form 은 비밀 칸이거나 그 칸과 한 양식이라 잠긴 것, payment_screen 과 checkout_page 는 결제 화면, purchase 는 구매로 이어지는 요소, human_only 는 사람만 할 요소, element_missing 은 화면에 없는 요소, link_address 와 page_address 는 열거나 읽을 수 없는 주소, too_large 는 너무 긴 요청, not_allowed 는 그 밖이다.",
   "act.blocked.next":
     "element_missing 이면 browser_page_read 로 다시 읽고, too_large 면 단계를 나눈다. 그 밖에는 까닭을 보고 다른 길을 고른다. 다른 길이 없을 때만 browser_handoff 로 지금 화면을 넘기고 무엇을 해야 하는지 알린다",
   "act.unchecked.message":

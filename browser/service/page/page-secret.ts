@@ -16,10 +16,6 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
 
   // 로그인 양식이 있어도 그 옆의 본문은 그대로 쓴다. form 속성으로 연결된 바깥 단추도 같은 양식으로 본다.
   const protectedGroups = new Set();
-  // form 없이 로그인의 비밀 칸 옆에 놓은 단추다. 묶여 잠기지만 비서가 누를 수 있다
-  const lone = new Set();
-  // 비밀 칸 옆에 키패드가 있으면 로그인이 아닐 수 있어 비밀 칸과 묶인 단추를 열지 않는다
-  let padded = false;
   // 키패드의 키가 될 수 있는 단추다. 입력 요소로 만든 단추는 종류와 상관없이 센다
   const keypadSelector = `${keySelector},input[type=image],input[type=reset]`;
   const linkedKeys = "a,area,[role=link],[onclick],[tabindex]";
@@ -60,14 +56,10 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       : Array.from(dom.all(area, keypadSelector)).filter(
           (key) => !dom.closest(key, "nav,[role=navigation]") && visible(key),
         );
-    if (!keypadKeys(keys)) return;
-    padded = true;
-    for (const key of keys) protectedGroups.add(key);
+    if (keypadKeys(keys)) for (const key of keys) protectedGroups.add(key);
   };
-  // 키패드로 보이는 것이 없는 양식만 참이다
+  // 비밀 칸이 모두 보통 비밀번호 칸인 양식만 참이다. 뜻이 분명하지 않은 칸이 하나라도 있으면 돈이나 본인 확인으로 이어질 수 있어 열지 않는다
   const passwordOnly = new Map();
-  // 화면의 비밀 칸이 모두 로그인이나 본인 확인의 칸으로 확인됐는가. 하나라도 아니면 돈으로 이어질 수 있어 form 이 있든 없든 아무 단추도 열지 않는다
-  let confirmed = true;
   // 보통 비밀번호라는 말뿐인가. 앞뒤에 다른 말이 붙으면 거짓이다. 위험한 이름을 늘어놓지 않고 분명한 것만 받는다
   const plainText = (text) => {
     const words = text
@@ -83,13 +75,6 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       )
     );
   };
-  // 로그인과 본인 확인에서 쓰는 인증번호의 말뿐인가. 보통 비밀번호처럼 분명한 것만 받는다
-  const plainCode = (text) =>
-    /^(?:필수|required|로그인|회원|가입|본인|간편|추가|[12]단계|일회용|휴대폰|휴대전화|핸드폰|이메일|메일|문자|sms|숫자|전송된|받은|인증|확인|번호|코드|otp|입력|\d+자리|[을를의]|해주세요|하세요|enter|your|the|login|email|one|time|\d+digit|verification|authentication|code)+$/.test(
-      text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
-    );
-  const MONEY =
-    /결제|이체|송금|출금|입금|계좌|카드|보안\s*코드|유효\s*기간|\bcvc\b|\bcvv\b/i;
   // 가입과 게시판에서 늘 쓰는 말만 앞뒤에 붙을 수 있다
   const plainKey = (key) =>
     /^(?:user|member|login|signup|register|wr|new|current|old|confirm|check|re|\d)*(?:password|passwd|pwd|pw)(?:user|member|login|signup|register|wr|new|confirmation|confirm|check|re|\d)*$/i.test(
@@ -97,18 +82,15 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     );
   const written = (texts) =>
     texts.map((text) => (text || "").trim()).filter(Boolean);
-  const headings = Array.from(
-    document.querySelectorAll("h1,h2,h3,h4,h5,h6,legend,[role=heading]"),
-  ).filter(visible);
-  // 비밀번호든 인증번호든 칸의 이름, 바로 앞의 글, 화면의 제목이 모두 로그인이나 본인 확인의 말일 때만 참이다
-  const loginField = (field) => {
+  const headings = written(
+    Array.from(
+      document.querySelectorAll("h1,h2,h3,h4,h5,h6,legend,[role=heading]"),
+    )
+      .filter(visible)
+      .map((heading) => dom.text(heading)),
+  );
+  const plainPassword = (field) => {
     const { context, name, autocomplete } = fieldContext(field, {});
-    const password = field.type === "password";
-    const oneTime = /one-time-code/i.test(autocomplete);
-    const plain = password ? plainText : plainCode;
-    const titled = password
-      ? /비밀\s*번호|패스워드|핀\s*번호|password|passcode|\bpin\b/i
-      : /인증(?!서)|승인|\botp\b|verification|authentication/i;
     const own = written([
       ...Array.from(field.labels || [], (label) => dom.text(label)),
       dom.attr(field, "aria-label"),
@@ -124,28 +106,19 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     ]);
     // 이름표가 없으면 바로 앞의 글과 표 제목이 이름표다. 그것도 없으면 뜻을 알 수 없다
     const named = own.length ? own : around;
-    const titles = written(headings.map((heading) => dom.text(heading)));
-    // 칸 뒤에 나오는 제목은 이 칸의 제목이 아니다
-    const above = written([
-      ...headings
-        .filter((heading) => field.compareDocumentPosition(heading) & 2)
-        .map((heading) => dom.text(heading)),
-      ...[field.form, field.closest("dialog,[role=dialog]")].map(
-        (box) => box && dom.attr(box, "aria-label"),
-      ),
-    ]);
     return (
-      (named.length > 0 || (!password && oneTime)) &&
-      named.every(plain) &&
-      // 칸에는 "비밀번호" 나 "인증번호" 라고만 적고 무엇의 것인지는 제목이 말하는 화면이 있다
-      [...around, ...titles].every(
-        (text) => !titled.test(text) || plain(text),
+      field.type === "password" &&
+      named.length > 0 &&
+      named.every(plainText) &&
+      // 칸에는 "비밀번호" 라고만 적고 무슨 비밀번호인지는 제목이 말하는 화면이 있다
+      [...around, ...headings].every(
+        (text) =>
+          !/비밀\s*번호|패스워드|핀\s*번호|password|passcode|\bpin\b/i.test(
+            text,
+          ) || plainText(text),
       ) &&
-      ![...named, ...around, ...above].some((text) => MONEY.test(text)) &&
-      (password
-        ? (!name || plainKey(name)) &&
-          /^(?:|on|off|new-password|current-password)$/i.test(autocomplete)
-        : oneTime || named.some(parts.codeName))
+      (!name || plainKey(name)) &&
+      /^(?:|on|off|new-password|current-password)$/i.test(autocomplete)
     );
   };
   // 링크나 누르기를 받는 다른 요소로 만든 키패드가 양식 안에 있는가. 단추로 만든 것은 protectKeypad 가 잠근다
@@ -329,13 +302,13 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     hasSecret = true;
     if (!lockReasonOf(field, kind, labelOf(field, kind))) continue;
     const form = field.form || field.closest("[role=form],fieldset");
-    if (!loginField(field)) confirmed = false;
     protectedGroups.add(field);
     if (form) {
       protectedGroups.add(form);
       passwordOnly.set(
         form,
         passwordOnly.get(form) !== false &&
+          plainPassword(field) &&
           !linkedKeypad(form) &&
           !crowded(form),
       );
@@ -354,15 +327,8 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
       anchor = wrap;
     // form 없이 비밀 칸과 단추를 나란히 놓은 로그인 상자도 있다.
     const next = dom.next(anchor);
-    if (!form && next && dom.matches(next, keypadSelector)) {
+    if (!form && next && dom.matches(next, keypadSelector))
       protectedGroups.add(next);
-      const box = dom.parent(anchor);
-      if (
-        !keypadKeys([next]) &&
-        ![box, dom.next(box)].some((each) => each && linkedKeypad(each))
-      )
-        lone.add(next);
-    }
     protectKeypad(dom.previous(anchor));
     protectKeypad(next);
   }
@@ -414,13 +380,9 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     const form = formOf(el);
     if (form && protectedAction(formAction(form))) return true;
     for (let area = el; area && area !== form; area = dom.parent(area))
-      if (
-        dom.matches(area, keypadSelector) &&
-        protectedGroups.has(area) &&
-        !lone.has(area)
-      )
+      if (dom.matches(area, keypadSelector) && protectedGroups.has(area))
         return true;
-    return protectedGroups.has(el) && !lone.has(el);
+    return protectedGroups.has(el);
   };
   // 비밀 칸과 한 양식이라는 까닭만으로 잠긴 라디오나 체크 칸인가. 비서가 고를 수 있다(사용자 결정 2026-12-26).
   // 비밀 칸, 키패드의 단추, 제출 단추와 그 안의 요소, 보낼 곳이 막힌 양식은 여기에 들지 않는다
@@ -432,18 +394,15 @@ export const pageSecret = ({ submittableAddress, parts, traits }) => {
     const kind = kindOf(el);
     const submitter = submitterOf(el);
     return (
-      confirmed &&
-      !padded &&
       (kind === "button" ||
         (["input", "select", "textarea"].includes(kind) &&
           reasonOf(el, kind, labelOf(el, kind)) !== "secret" &&
           !parts.wasPassword(el))) &&
       // 켜고 끄는 칸처럼 꾸민 제출 단추는 고르려다 제출하게 되므로 열지 않는다
       !toggleOf(el, kind) &&
-      (lone.has(el) ||
-        passwordOnly.get(
-          formOf(el) || dom.closest(el, "[role=form],fieldset"),
-        ) === true) &&
+      passwordOnly.get(
+        formOf(el) || dom.closest(el, "[role=form],fieldset"),
+      ) === true &&
       !sealed(el) &&
       !(
         submitter &&

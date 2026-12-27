@@ -2796,7 +2796,6 @@ test(
         '<button type="button">중복 확인</button><button>신청하기</button>';
       const group = '<div role="radio" aria-checked="false">문자</div>';
       const pay = 'action="https://apply.example.org/checkout"';
-      const wrong: string[] = [];
       for (const [name, body, expected] of [
         ["신청서", `<form>${password}${buttons}</form>`, [false, false]],
         [
@@ -2829,98 +2828,10 @@ test(
           `<form>${password}<label>카드번호<input></label>${buttons}</form>`,
           [true, true, true],
         ],
-        // 로그인과 본인 확인의 인증 화면은 비서가 단추를 누르고, 번호 칸에는 넣지 않는다
         [
           "인증번호 화면",
           `<form><label>인증번호<input></label>${buttons}</form>`,
-          [true, false, false],
-        ],
-        [
-          "form 없는 인증번호 칸 옆의 확인 단추",
-          `<label>인증번호<input></label><button>확인</button>`,
-          [true, false],
-        ],
-        [
-          "결제 인증번호 화면",
-          `<form><label>결제 인증번호<input></label>${buttons}</form>`,
           [true, true, true],
-        ],
-        [
-          "계좌 비밀번호가 함께 있는 인증번호 화면",
-          `<form><label>인증번호<input></label><label>계좌 비밀번호<input type="password"></label>${buttons}</form>`,
-          [true, true, true, true],
-        ],
-        [
-          "키패드가 옆에 뜬 인증번호 화면",
-          `<form><label>인증번호<input></label>${buttons}</form><div><button>1</button><button>2</button></div>`,
-          [true, true, true, true, true],
-        ],
-        // 칸의 종류, form 의 유무, 제목을 모두 곱한 표다. 비밀 칸이 모두 로그인이나 본인 확인의 것으로 확인된 화면에서만 단추를 연다
-        ...(
-          [
-            ["비밀번호", password, true],
-            ["인증번호", "<label>인증번호<input></label>", true],
-            ["OTP", "<label>OTP<input></label>", true],
-            [
-              "비밀번호와 인증번호",
-              `${password}<label>인증번호<input></label>`,
-              true,
-            ],
-            [
-              "계좌 비밀번호와 인증번호",
-              '<label>계좌 비밀번호<input type="password"></label><label>인증번호<input></label>',
-              false,
-            ],
-            [
-              "승인 비밀번호와 비밀번호",
-              `<label>승인 비밀번호<input type="password"></label>${password}`,
-              false,
-            ],
-            [
-              "카드번호와 인증번호",
-              "<label>카드번호<input></label><label>인증번호<input></label>",
-              false,
-            ],
-          ] as const
-        ).flatMap(([kind, fields, login]) =>
-          (
-            [
-              ["", true],
-              ["로그인", true],
-              ["본인 인증", true],
-              ["휴대폰 본인확인", true],
-              ["결제 인증", false],
-              ["카드 결제 본인 인증", false],
-              ["이체 인증", false],
-              ["계좌이체", false],
-              ["출금계좌 등록", false],
-            ] as const
-          ).flatMap(([title, plain]) =>
-            (["form", "div"] as const).map(
-              (box) =>
-                [
-                  `${kind}, 제목 "${title}", ${box}`,
-                  `${title && `<h2>${title}</h2>`}<${box}>${fields}<button>확인</button></${box}>`,
-                  login && plain ? "press" : "keep",
-                ] as const,
-            ),
-          ),
-        ),
-        [
-          "이름이 이체 인증인 창",
-          `<div role="dialog" aria-label="이체 인증"><form><label>인증번호<input></label><button>확인</button></form></div>`,
-          "keep",
-        ],
-        // 아래쪽의 안내 제목은 이 양식의 제목이 아니다
-        [
-          "본문 아래에 계좌 안내가 있는 로그인",
-          `<h2>로그인</h2><form>${password}<button>확인</button></form><h3>입금계좌 안내</h3>`,
-          "press",
-        ],
-        [
-          "form 없는 인증번호 옆에 링크로 만든 키패드",
-          `<div><label>인증번호<input></label><button>확인</button></div><p>${[1, 2, 3].map((n) => `<a href='#'>${n}</a>`).join("")}</p>`,
-          "keep",
         ],
         // 뜻이 분명하지 않은 비밀번호 칸이다. 이름을 늘어놓아 막지 않으므로 처음 보는 이름도 잠긴다
         ...[
@@ -3255,18 +3166,6 @@ test(
           null,
         ],
       ] as const) {
-        if (expected === "press" || expected === "keep") {
-          // "확인" 단추 하나가 열렸는지만 본다. 틀린 칸을 한 번에 보이게 모은다
-          await page.setContent(`<!doctype html>${body}`);
-          const seen = (await page.evaluate(
-            pageExpression({ op: "read" }),
-          )) as { elements: Element[] };
-          const button = seen.elements.find((el) => el.label === "확인");
-          assert.ok(button, name);
-          if ((button.effect === "locked") !== (expected === "keep"))
-            wrong.push(`${name}: ${expected === "keep" ? "열림" : "잠김"}`);
-          continue;
-        }
         const locks = await effects(body);
         if (expected === "open")
           // 이름과 단추 둘은 열리고, 이름표가 다른 비밀번호 칸만 잠긴다
@@ -3274,7 +3173,6 @@ test(
         else if (expected) assert.deepEqual(locks, expected, name);
         else assert.ok(!locks.includes(false), name);
       }
-      assert.deepEqual(wrong, [], "단추가 표와 다르게 열리거나 잠긴 화면");
       // 표 밖의 td 는 스크립트로만 만들 수 있다. 그런 화면도 오류 없이 읽고 양식을 연다
       const loose = await effects(
         `<form>${password}<div id="loose"></div><label>이름<input></label>${buttons}</form><script>document.querySelector("#loose").append(Object.assign(document.createElement("td"), { textContent: "안내" }))</script>`,

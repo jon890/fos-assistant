@@ -177,7 +177,7 @@ export const screenParts = () => {
     el.getAttribute("placeholder") ||
     el.getAttribute("name") ||
     "";
-  /** 서버가 본인 정보를 넣은 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
+  /** 서버가 저장한 본인 정보를 넣은 결제 창인가(login-screen.ts 의 markIdentity). 사이트가 칸을 바꾸거나 다시 그려도 같은 문서면 참이다. */
   const identityFilled = () =>
     document.documentElement.hasAttribute("data-fos-identity") ||
     performance.getEntriesByName("data-fos-identity").length > 0;
