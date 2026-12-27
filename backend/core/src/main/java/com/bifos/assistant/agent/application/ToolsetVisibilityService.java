@@ -4,8 +4,8 @@ import com.bifos.assistant.agent.domain.AgentToolPolicy;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -31,12 +31,12 @@ public class ToolsetVisibilityService {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
 
 
     @Transactional(readOnly = true)
     public Set<String> hiddenFor(Long groupId) {
-        return settings.read(groupId, GroupSetting.TOOLSET)
+        return settings.read(groupId, InstallationSetting.TOOLSET)
             .map(value -> Set.copyOf(decode(value).stream()
                 .filter(name -> !AgentToolPolicy.DELEGATION.equals(name))
                 .toList()))
@@ -56,8 +56,8 @@ public class ToolsetVisibilityService {
         }
         TreeSet<String> hidden = new TreeSet<>(names);
         hidden.remove(AgentToolPolicy.DELEGATION);
-        settings.readForUpdate(user.groupId(), GroupSetting.TOOLSET);
-        settings.write(user.groupId(), GroupSetting.TOOLSET, encode(hidden));
+        settings.readForUpdate(user.groupId(), InstallationSetting.TOOLSET);
+        settings.write(user.groupId(), InstallationSetting.TOOLSET, encode(hidden));
     }
 
 

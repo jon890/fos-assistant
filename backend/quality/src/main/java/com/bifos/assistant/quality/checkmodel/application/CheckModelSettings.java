@@ -7,8 +7,8 @@ import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 관리자가 배포 뒤 확인에 정한 범주와 단계를 읽고 쓴다(docs/features/admin/agent-quality/design.md 의 「배포 뒤 확인의 모델」).
  *
- * <p>{@code group_setting} 의 {@link GroupSetting#DEPLOY_CHECK_MODEL} 줄에 둔다. 줄이 없거나 두 칸이 비었으면 정하지 않은 것이다.
+ * <p>{@code group_setting} 의 {@link InstallationSetting#DEPLOY_CHECK_MODEL} 줄에 둔다. 줄이 없거나 두 칸이 비었으면 정하지 않은 것이다.
  */
 @Slf4j
 @Service
@@ -30,7 +30,7 @@ public class CheckModelSettings {
     /** 지금 쓰는 JSON 의 버전이다. 모양을 바꾸면 올리고 옛 버전을 읽는 길을 함께 둔다. */
     private static final int VERSION = 1;
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
     private final ModelSettingStore models;
 
 
@@ -45,7 +45,7 @@ public class CheckModelSettings {
      * @throws IllegalStateException 저장된 값을 읽지 못한다. 정하지 않은 것으로 보면 공용 모델로 돌아 버리므로 구분해 알린다
      */
     public Optional<CheckModelChoice> read(Long groupId) {
-        return settings.read(groupId, GroupSetting.DEPLOY_CHECK_MODEL)
+        return settings.read(groupId, InstallationSetting.DEPLOY_CHECK_MODEL)
             .map(CheckModelSettings::parse)
             .filter(stored -> stored.category() != null)
             .map(stored -> new CheckModelChoice(stored.category(), stored.tier()));
@@ -84,7 +84,7 @@ public class CheckModelSettings {
 
 
     private void write(Long groupId, Stored stored) {
-        settings.write(groupId, GroupSetting.DEPLOY_CHECK_MODEL, JSON.writeValueAsString(stored));
+        settings.write(groupId, InstallationSetting.DEPLOY_CHECK_MODEL, JSON.writeValueAsString(stored));
     }
 
 

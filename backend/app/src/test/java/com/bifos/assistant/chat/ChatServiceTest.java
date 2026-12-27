@@ -43,13 +43,13 @@ import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PlanEdit;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.chat.turn.presentation.ChatController;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -183,7 +183,7 @@ class ChatServiceTest {
     ModelSettingStore modelSettings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     ModelTierService modelTiers;
@@ -299,7 +299,7 @@ class ChatServiceTest {
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
         deleteRows();
-        ConversationTierChoice.clear(groupSettings, transactions, 1L);
+        ConversationTierChoice.clear(installationSettings, transactions, 1L);
     }
 
 
@@ -414,8 +414,8 @@ class ChatServiceTest {
         Conversation conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", agent.id(), Instant.now()));
         transactions.executeWithoutResult(status -> conversations.chooseModelIfActive(
             conversation.id(), dad.id(), ModelSelectionMode.TIER, ModelTier.INSTANT, null));
-        groupSettings.save(GroupSetting.of(
-            dad.groupId(), GroupSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
+        installationSettings.save(InstallationSetting.of(
+            dad.groupId(), InstallationSetting.MODEL, "{\"version\":99}", Instant.parse("2026-11-01T00:00:00Z")));
 
         assertThatThrownBy(() -> chat.send(dad, conversation.id(), "질문", null))
             .isInstanceOf(IllegalStateException.class);
@@ -1912,7 +1912,7 @@ class ChatServiceTest {
         executionEvents.deleteAll();
         executions.deleteAll();
         messages.deleteAll();
-        groupSettings.deleteAll();
+        installationSettings.deleteAll();
         bindings.deleteAll();
         connections.deleteAll();
         agents.deleteAll();

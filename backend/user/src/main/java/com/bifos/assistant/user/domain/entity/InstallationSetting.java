@@ -1,4 +1,4 @@
-package com.bifos.assistant.user.domain;
+package com.bifos.assistant.user.domain.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
@@ -20,7 +20,7 @@ import lombok.experimental.Accessors;
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class GroupSetting {
+public class InstallationSetting {
 
     /** 단계별 모델과 그룹 기본 단계, 숨김 목록을 담는 설정 종류다. */
     public static final String MODEL = "MODEL";
@@ -52,7 +52,7 @@ public class GroupSetting {
     public static final String INSTRUCTION_PREFIX = "INSTRUCTION.";
 
     @EmbeddedId
-    private GroupSettingId id;
+    private InstallationSettingId id;
 
     /** 설정 종류마다 모양이 다른 JSON 이다. */
     @Column(name = "setting_value", nullable = false, columnDefinition = "MEDIUMTEXT")
@@ -63,15 +63,15 @@ public class GroupSetting {
     private Instant updatedAt;
 
 
-    private GroupSetting(Long groupId, String settingKey, String settingValue, Instant updatedAt) {
-        this.id = new GroupSettingId(groupId, settingKey);
+    private InstallationSetting(Long groupId, String settingKey, String settingValue, Instant updatedAt) {
+        this.id = new InstallationSettingId(groupId, settingKey);
         this.settingValue = settingValue;
         this.updatedAt = updatedAt;
     }
 
 
-    public static GroupSetting of(Long groupId, String settingKey, String settingValue, Instant updatedAt) {
-        return new GroupSetting(groupId, settingKey, settingValue, updatedAt);
+    public static InstallationSetting of(Long groupId, String settingKey, String settingValue, Instant updatedAt) {
+        return new InstallationSetting(groupId, settingKey, settingValue, updatedAt);
     }
 
 

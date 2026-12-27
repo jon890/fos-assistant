@@ -5,8 +5,8 @@ import com.bifos.assistant.memory.application.port.MemoryContextBudgets;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -41,14 +41,14 @@ public class MemoryContextSettings implements MemoryContextBudgets {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
 
     /** 조립이 색인 몫으로 먼저 떼어 두는 비율이다. 조립과 같은 설정 키를 읽는다. */
     private final int indexBudgetRatio;
 
 
     public MemoryContextSettings(
-        GroupSettingStore settings, @Value("${assistant.context.index-budget-ratio}") int indexBudgetRatio) {
+        InstallationSettingStore settings, @Value("${assistant.context.index-budget-ratio}") int indexBudgetRatio) {
         this.settings = settings;
         this.indexBudgetRatio = indexBudgetRatio > 0 ? indexBudgetRatio : 4;
     }
@@ -60,7 +60,7 @@ public class MemoryContextSettings implements MemoryContextBudgets {
         if (groupId == null) {
             return MemoryContextBudget.DEFAULTS;
         }
-        return settings.read(groupId, GroupSetting.MEMORY_CONTEXT)
+        return settings.read(groupId, InstallationSetting.MEMORY_CONTEXT)
             .map(value -> decode(groupId, value))
             .orElse(MemoryContextBudget.DEFAULTS);
     }
@@ -79,9 +79,9 @@ public class MemoryContextSettings implements MemoryContextBudgets {
             throw new ApiException(ErrorCode.FORBIDDEN, "this action is limited to the group admin");
         }
         requireRange(summaryMaxChars, maxChars);
-        settings.readForUpdate(user.groupId(), GroupSetting.MEMORY_CONTEXT);
+        settings.readForUpdate(user.groupId(), InstallationSetting.MEMORY_CONTEXT);
         String value = JSON.writeValueAsString(new Stored(VERSION, summaryMaxChars, maxChars));
-        settings.write(user.groupId(), GroupSetting.MEMORY_CONTEXT, value);
+        settings.write(user.groupId(), InstallationSetting.MEMORY_CONTEXT, value);
         log.info(
             "memory context budget saved groupId={} summaryMaxChars={} maxChars={}",
             user.groupId(),

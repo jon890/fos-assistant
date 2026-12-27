@@ -16,9 +16,9 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSettingId;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -69,7 +69,7 @@ class ModelTierFallbackIntegrationTest {
     ModelSettingStore store;
 
     @Autowired
-    GroupSettingRepository settings;
+    InstallationSettingRepository settings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -77,13 +77,13 @@ class ModelTierFallbackIntegrationTest {
 
     @BeforeEach
     void clearLeftovers() {
-        transactions.executeWithoutResult(status -> settings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL)));
+        transactions.executeWithoutResult(status -> settings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL)));
     }
 
 
     @AfterEach
     void cleanUp() {
-        transactions.executeWithoutResult(status -> settings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL)));
+        transactions.executeWithoutResult(status -> settings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL)));
     }
 
 
@@ -99,7 +99,7 @@ class ModelTierFallbackIntegrationTest {
             assertThat(direct).isEqualTo(new ResolvedModelTier(ModelChoice.of("provider-a", "model-default", null), null));
             assertThat(fromConversation).isEqualTo(direct);
         }
-        assertThat(settings.findById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL))).isEmpty();
+        assertThat(settings.findById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL))).isEmpty();
     }
 
 

@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 @BackendIntegrationTest
 @MysqlIntegrationTest
-class GroupSettingFirstWriteMysqlTest {
+class InstallationSettingFirstWriteMysqlTest {
 
     private static final int ROUNDS = 40;
     /** 다른 테스트가 쓰지 않는 그룹 번호에서 시작한다. */

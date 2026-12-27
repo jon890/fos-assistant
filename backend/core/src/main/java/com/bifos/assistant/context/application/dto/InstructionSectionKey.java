@@ -2,7 +2,7 @@ package com.bifos.assistant.context.application.dto;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 
 /**
  * 공통 지침 절의 열쇠다. 선언 순서가 실행 지침에 이어 붙이는 순서이고 바꾸지 않는다(스펙 {@code docs/features/admin/shared-instructions/spec.md} 의
@@ -50,6 +50,6 @@ public enum InstructionSectionKey {
 
     /** 이 절의 {@code group_setting} 설정 종류다. */
     public String settingKey() {
-        return GroupSetting.INSTRUCTION_PREFIX + name();
+        return InstallationSetting.INSTRUCTION_PREFIX + name();
     }
 }

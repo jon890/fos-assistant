@@ -7,8 +7,8 @@ import com.bifos.assistant.instruction.application.InstructionSets;
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +34,7 @@ public class SharedInstructions {
     /** 범위로 정하지 않고 사람이 시작한 일의 답에만 넣는 절이다. */
     private static final Set<InstructionSectionKey> PERSON_STARTED = Set.of(InstructionSectionKey.LINKED_RECORDS, InstructionSectionKey.NEXT_STEP_HABIT);
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
     private final ServicePlaybooks playbooks;
     private final InstructionSets instructionSets;
 
@@ -73,7 +73,7 @@ public class SharedInstructions {
      */
     public ComposedInstructions compose(
         Long groupId, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet chosen, boolean listPlaybooks) {
-        Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
+        Map<String, String> rows = groupId == null ? Map.of() : settings.readByPrefix(groupId, InstallationSetting.INSTRUCTION_PREFIX);
         InstructionSet set = chosen == null ? instructionSets.current() : chosen;
         return new ComposedInstructions(compose(groupId, rows, scope, personStartedAnswer, accountGuide, set, listPlaybooks), set);
     }

@@ -419,7 +419,6 @@ GeneratedImageService
 GeneratedImageUploadService
 GroupModelCatalogService
 GroupModelSettingService
-GroupSettingStore
 HandoffButtons
 HandoffConnections
 HandoffLoginContinuation

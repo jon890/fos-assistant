@@ -41,10 +41,10 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.user.domain.AppUser;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSettingId;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,7 +86,7 @@ class UnattendedPersonalTurnTest {
     ModelSettingStore settingStore;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     ProviderCredentialStore credentialStore;
@@ -165,7 +165,7 @@ class UnattendedPersonalTurnTest {
     @AfterEach
     void tearDown() throws InterruptedException {
         backgroundTasks.awaitIdle(Duration.ofSeconds(20));
-        transactions.executeWithoutResult(status -> groupSettings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL)));
+        transactions.executeWithoutResult(status -> installationSettings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL)));
     }
 
 

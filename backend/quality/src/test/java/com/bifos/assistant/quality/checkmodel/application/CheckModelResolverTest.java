@@ -24,8 +24,8 @@ import com.bifos.assistant.quality.domain.type.CheckReason;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -53,7 +53,7 @@ class CheckModelResolverTest {
 
     @BeforeEach
     void setUp() {
-        GroupSettingStore store = mock(GroupSettingStore.class);
+        InstallationSettingStore store = mock(InstallationSettingStore.class);
         when(store.read(anyLong(), anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.<String>getArgument(1))));
         doAnswer(call -> rows.put(call.getArgument(1), call.getArgument(2))).when(store).write(anyLong(), anyString(), anyString());
         List<ModelSetting.Stop> tiers = new ArrayList<>(ModelSetting.emptyTiers());
@@ -87,7 +87,7 @@ class CheckModelResolverTest {
         settings.choose(1L, new CheckModelChoice(CATEGORY, ModelTier.MEDIUM));
 
         assertThat(resolver.resolve(EVALUATION, primary)).isEqualTo(new CheckModel(ModelChoice.of("personal-provider", "m1", "low"), null));
-        assertThat(rows.get(GroupSetting.DEPLOY_CHECK_MODEL)).doesNotContain("m1");
+        assertThat(rows.get(InstallationSetting.DEPLOY_CHECK_MODEL)).doesNotContain("m1");
     }
 
 
@@ -115,7 +115,7 @@ class CheckModelResolverTest {
     @Test
     @DisplayName("저장된 값을 읽지 못하면 공용으로 돌지 않고 MODEL_UNAVAILABLE 이다")
     void unreadableSettingIsBlocked() {
-        rows.put(GroupSetting.DEPLOY_CHECK_MODEL, "{broken");
+        rows.put(InstallationSetting.DEPLOY_CHECK_MODEL, "{broken");
 
         assertThat(resolver.resolve(EVALUATION, primary)).isEqualTo(new CheckModel(null, CheckReason.MODEL_UNAVAILABLE));
     }

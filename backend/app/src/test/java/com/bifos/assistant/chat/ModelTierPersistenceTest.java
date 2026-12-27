@@ -12,9 +12,9 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelTierOptions;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSettingId;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -45,7 +45,7 @@ class ModelTierPersistenceTest {
 
     private static final Long GROUP_ID = 9_000_000_001L;
 
-    private static final GroupSettingId MODEL_ID = new GroupSettingId(GROUP_ID, GroupSetting.MODEL);
+    private static final InstallationSettingId MODEL_ID = new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL);
 
     @Autowired
     ModelTierService tiers;
@@ -54,7 +54,7 @@ class ModelTierPersistenceTest {
     ModelSettingStore store;
 
     @Autowired
-    GroupSettingRepository settings;
+    InstallationSettingRepository settings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -91,7 +91,7 @@ class ModelTierPersistenceTest {
             .containsExactly("example-deep", "example-fast", "example-fast", null, null);
         assertThat(setting.defaultTier()).isEqualTo(ModelTier.INSTANT);
         assertThat(setting.hidden().entries()).containsExactly(new HiddenModels.Entry("provider-a", null));
-        GroupSetting row = settings.findById(MODEL_ID).orElseThrow();
+        InstallationSetting row = settings.findById(MODEL_ID).orElseThrow();
         assertThat(row.settingValue()).contains("\"version\":2");
         assertThat(row.updatedAt()).isNotNull();
     }
@@ -127,8 +127,8 @@ class ModelTierPersistenceTest {
     @Test
     @DisplayName("모르는 버전의 설정 줄은 빈 설정으로 보지 않고 오류로 올린다")
     void unknownVersionIsAnError() {
-        transactions.executeWithoutResult(status -> settings.save(GroupSetting.of(
-            GROUP_ID, GroupSetting.MODEL, "{\"version\":99,\"tiers\":[],\"defaultTier\":null,\"hidden\":[]}",
+        transactions.executeWithoutResult(status -> settings.save(InstallationSetting.of(
+            GROUP_ID, InstallationSetting.MODEL, "{\"version\":99,\"tiers\":[],\"defaultTier\":null,\"hidden\":[]}",
             Instant.parse("2026-11-01T00:00:00Z"))));
 
         assertThatThrownBy(() -> store.read(GROUP_ID)).isInstanceOf(IllegalStateException.class);

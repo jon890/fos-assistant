@@ -22,7 +22,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -111,6 +111,6 @@ public final class PersonalAccountChoice {
 
 
     public void clear() {
-        ConversationTierChoice.clear(context.getBean(GroupSettingRepository.class), transactions, user.groupId());
+        ConversationTierChoice.clear(context.getBean(InstallationSettingRepository.class), transactions, user.groupId());
     }
 }

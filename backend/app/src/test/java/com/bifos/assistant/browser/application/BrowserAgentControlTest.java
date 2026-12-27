@@ -10,8 +10,8 @@ import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -34,7 +34,7 @@ class BrowserAgentControlTest {
     UserBrowserRepository repository;
 
     @Autowired
-    GroupSettingStore settings;
+    InstallationSettingStore settings;
 
     @Autowired
     AppUserRepository users;
@@ -101,10 +101,10 @@ class BrowserAgentControlTest {
     @Test
     @DisplayName("관리자 줄을 읽지 못하면 끈 것으로 본다")
     void unreadableAdminSettingIsOff() {
-        settings.write(MEMBER.groupId(), GroupSetting.BROWSER_AGENT_CONTROL, "{not json");
+        settings.write(MEMBER.groupId(), InstallationSetting.BROWSER_AGENT_CONTROL, "{not json");
         assertThat(control.adminAllowed(MEMBER.groupId())).isFalse();
 
-        settings.write(MEMBER.groupId(), GroupSetting.BROWSER_AGENT_CONTROL, "{\"version\":2,\"enabled\":true}");
+        settings.write(MEMBER.groupId(), InstallationSetting.BROWSER_AGENT_CONTROL, "{\"version\":2,\"enabled\":true}");
         assertThat(control.adminAllowed(MEMBER.groupId())).isFalse();
     }
 

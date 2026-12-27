@@ -18,7 +18,7 @@ import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlCase;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
@@ -56,7 +56,7 @@ class SharedInstructionAdminTest {
     SharedInstructions shared;
 
     @Autowired
-    GroupSettingStore settings;
+    InstallationSettingStore settings;
 
     @Autowired
     AppUserRepository users;

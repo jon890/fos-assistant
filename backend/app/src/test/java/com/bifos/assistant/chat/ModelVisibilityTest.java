@@ -12,9 +12,9 @@ import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelOptions;
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.chat.modelchoice.application.ModelVisibilityService;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSettingId;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog.Provider;
@@ -48,7 +48,7 @@ class ModelVisibilityTest {
     ModelVisibilityService visibility;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -57,8 +57,8 @@ class ModelVisibilityTest {
     @AfterEach
     void cleanUp() {
         transactions.executeWithoutResult(status -> {
-            groupSettings.deleteById(new GroupSettingId(GROUP_ID, GroupSetting.MODEL));
-            groupSettings.deleteById(new GroupSettingId(OTHER_GROUP_ID, GroupSetting.MODEL));
+            installationSettings.deleteById(new InstallationSettingId(GROUP_ID, InstallationSetting.MODEL));
+            installationSettings.deleteById(new InstallationSettingId(OTHER_GROUP_ID, InstallationSetting.MODEL));
         });
     }
 

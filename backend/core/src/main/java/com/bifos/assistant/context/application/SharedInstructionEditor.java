@@ -11,9 +11,9 @@ import com.bifos.assistant.context.application.dto.SharedInstructionVersion;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class SharedInstructionEditor {
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
     private final SharedInstructions sharedInstructions;
     private final UserDisplayNameService names;
     private final StoredInstructionSections storedSections;
@@ -67,7 +67,7 @@ public class SharedInstructionEditor {
      */
     public List<SharedInstructionSection> list(CurrentUser admin) {
         requireAdmin(admin);
-        Map<String, String> rows = settings.readByPrefix(admin.groupId(), GroupSetting.INSTRUCTION_PREFIX);
+        Map<String, String> rows = settings.readByPrefix(admin.groupId(), InstallationSetting.INSTRUCTION_PREFIX);
         Map<Long, String> people = names.namesInGroup(admin.groupId());
         return InstructionSections.all().stream()
             .map(section -> section.stored()
@@ -85,7 +85,7 @@ public class SharedInstructionEditor {
      */
     public String preview(CurrentUser admin, InstructionScope scope) {
         requireAdmin(admin);
-        Map<String, String> rows = settings.readByPrefix(admin.groupId(), GroupSetting.INSTRUCTION_PREFIX);
+        Map<String, String> rows = settings.readByPrefix(admin.groupId(), InstallationSetting.INSTRUCTION_PREFIX);
         for (InstructionSections.Section section : unmoved()) {
             decode(admin.groupId(), section, rows.get(section.key().settingKey()));
         }
@@ -190,8 +190,8 @@ public class SharedInstructionEditor {
     @EventListener(ApplicationReadyEvent.class)
     public void catchUpDefaults() {
         try {
-            for (Long groupId : settings.groupsWithPrefix(GroupSetting.INSTRUCTION_PREFIX)) {
-                Map<String, String> rows = settings.readByPrefix(groupId, GroupSetting.INSTRUCTION_PREFIX);
+            for (Long groupId : settings.groupsWithPrefix(InstallationSetting.INSTRUCTION_PREFIX)) {
+                Map<String, String> rows = settings.readByPrefix(groupId, InstallationSetting.INSTRUCTION_PREFIX);
                 for (InstructionSections.Section section : unmoved()) {
                     String raw = rows.get(section.key().settingKey());
                     if (raw != null && InstructionRows.decode(raw).filter(row -> caughtUp(row, section)).isPresent()) {

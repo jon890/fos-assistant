@@ -4,9 +4,9 @@ import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSettingId;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import java.util.ArrayList;
@@ -67,8 +67,8 @@ public final class ConversationTierChoice {
 
 
     /** 그룹의 모델 설정 줄을 지운다. 줄이 없으면 아무것도 하지 않는다. */
-    public static void clear(GroupSettingRepository groupSettings, TransactionTemplate transactions, Long groupId) {
+    public static void clear(InstallationSettingRepository installationSettings, TransactionTemplate transactions, Long groupId) {
         transactions.executeWithoutResult(
-            status -> groupSettings.deleteById(new GroupSettingId(groupId, GroupSetting.MODEL)));
+            status -> installationSettings.deleteById(new InstallationSettingId(groupId, InstallationSetting.MODEL)));
     }
 }

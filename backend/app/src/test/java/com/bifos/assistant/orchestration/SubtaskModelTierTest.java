@@ -43,7 +43,7 @@ import com.bifos.assistant.testsupport.ConversationTierChoice;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.DelegationKey;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -102,7 +102,7 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     ModelSettingStore settings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     TransactionTemplate transactions;
@@ -140,7 +140,7 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     void clearTiers() {
         pins.release(origin.conversationId());
         jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
-        ConversationTierChoice.clear(groupSettings, transactions, dad.groupId());
+        ConversationTierChoice.clear(installationSettings, transactions, dad.groupId());
     }
 
 

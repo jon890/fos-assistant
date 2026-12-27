@@ -19,7 +19,7 @@ import com.bifos.assistant.worklog.domain.type.WorkLogResult;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.application.GroupSettingStore;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -130,7 +130,7 @@ class BrowserPageActsTest {
     private BrowserPageActs acts;
     private final BrowserCheckoutPages checkoutPages = mock(BrowserCheckoutPages.class);
 
-    private final GroupSettingStore groupSettings = mock(GroupSettingStore.class);
+    private final InstallationSettingStore installationSettings = mock(InstallationSettingStore.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
 
 

@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.agent.domain.Agent;
@@ -166,7 +166,7 @@ class TaskRunStarterTest {
     ModelSettingStore modelSettings;
 
     @Autowired
-    GroupSettingRepository groupSettings;
+    InstallationSettingRepository installationSettings;
 
     @Autowired
     PlatformTransactionManager transactionManager;
@@ -283,7 +283,7 @@ class TaskRunStarterTest {
         heldSlots.clear();
         awaitNoRunning();
         cleanTasks();
-        ConversationTierChoice.clear(groupSettings, new TransactionTemplate(transactionManager), 1L);
+        ConversationTierChoice.clear(installationSettings, new TransactionTemplate(transactionManager), 1L);
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> createdUsers.forEach(notifications::deleteAllOfUser));
         createdUsers.clear();
     }

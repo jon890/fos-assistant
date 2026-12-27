@@ -1,8 +1,8 @@
 package com.bifos.assistant.memory.application;
 
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,13 +29,13 @@ public class MemoryCollectionService {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
 
 
     /** 그룹의 collection 을 화면 순서로 낸다. 줄이 없는 그룹은 기본 목록이다. 끝에 개인 지식 collection 을 늘 한 번 붙인다. */
     @Transactional(readOnly = true)
     public List<MemoryCollection> collectionsOf(Long groupId) {
-        List<MemoryCollection> listed = settings.read(groupId, GroupSetting.MEMORY_COLLECTIONS)
+        List<MemoryCollection> listed = settings.read(groupId, InstallationSetting.MEMORY_COLLECTIONS)
             .map(MemoryCollectionService::decode)
             .orElse(MemoryCollection.DEFAULTS);
         if (listed.stream().anyMatch(collection -> collection.key().equals(MemoryCollection.KNOWLEDGE.key()))) {

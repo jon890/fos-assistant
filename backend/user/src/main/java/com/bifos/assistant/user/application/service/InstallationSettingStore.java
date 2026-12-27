@@ -1,10 +1,10 @@
-package com.bifos.assistant.user.application;
+package com.bifos.assistant.user.application.service;
 
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.user.domain.GroupSetting;
-import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
+import com.bifos.assistant.user.domain.entity.InstallationSettingId;
+import com.bifos.assistant.user.infra.repository.InstallationSettingRepository;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
@@ -26,16 +26,16 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
-public class GroupSettingStore {
+public class InstallationSettingStore {
 
-    private final GroupSettingRepository settings;
+    private final InstallationSettingRepository settings;
     private final Clock clock;
 
 
     /** 줄이 없으면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<String> read(Long groupId, String settingKey) {
-        return settings.findById(new GroupSettingId(groupId, settingKey)).map(GroupSetting::settingValue);
+        return settings.findById(new InstallationSettingId(groupId, settingKey)).map(InstallationSetting::settingValue);
     }
 
 
@@ -47,7 +47,7 @@ public class GroupSettingStore {
     @Transactional(readOnly = true)
     public Map<String, String> readByPrefix(Long groupId, String prefix) {
         Map<String, String> values = new LinkedHashMap<>();
-        for (GroupSetting row : settings.findByIdGroupIdAndIdSettingKeyStartingWith(groupId, prefix)) {
+        for (InstallationSetting row : settings.findByIdGroupIdAndIdSettingKeyStartingWith(groupId, prefix)) {
             values.put(row.id().settingKey(), row.settingValue());
         }
         return values;
@@ -68,11 +68,11 @@ public class GroupSettingStore {
      */
     @Transactional
     public Optional<String> readForUpdate(Long groupId, String settingKey) {
-        GroupSettingId id = new GroupSettingId(groupId, settingKey);
+        InstallationSettingId id = new InstallationSettingId(groupId, settingKey);
         if (!settings.existsById(id)) {
             return Optional.empty();
         }
-        return settings.findForUpdate(id).map(GroupSetting::settingValue);
+        return settings.findForUpdate(id).map(InstallationSetting::settingValue);
     }
 
 
@@ -84,14 +84,14 @@ public class GroupSettingStore {
     @Transactional
     public void write(Long groupId, String settingKey, String settingValue) {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        settings.findById(new GroupSettingId(groupId, settingKey)).ifPresentOrElse(
+        settings.findById(new InstallationSettingId(groupId, settingKey)).ifPresentOrElse(
             row -> row.change(settingValue, now),
-            () -> add(GroupSetting.of(groupId, settingKey, settingValue, now)));
+            () -> add(InstallationSetting.of(groupId, settingKey, settingValue, now)));
     }
 
 
     /** 새 줄을 넣는다. 부르는 쪽이 줄이 없다고 읽었으므로 무결성 오류는 다른 저장이 먼저 넣은 것이다. */
-    private void add(GroupSetting row) {
+    private void add(InstallationSetting row) {
         try {
             settings.saveAndFlush(row);
         } catch (DataIntegrityViolationException ex) {

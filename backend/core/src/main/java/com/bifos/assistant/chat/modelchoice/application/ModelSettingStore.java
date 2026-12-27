@@ -3,8 +3,8 @@ package com.bifos.assistant.chat.modelchoice.application;
 import com.bifos.assistant.chat.modelchoice.application.dto.HiddenModels;
 import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.model.domain.type.ModelTier;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,13 +43,13 @@ public class ModelSettingStore {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final GroupSettingStore settings;
+    private final InstallationSettingStore settings;
 
 
     /** 줄이 없는 그룹은 모든 칸이 빈 설정이다. */
     @Transactional(readOnly = true)
     public ModelSetting read(Long groupId) {
-        return settings.read(groupId, GroupSetting.MODEL)
+        return settings.read(groupId, InstallationSetting.MODEL)
             .map(ModelSettingStore::decode)
             .orElseGet(ModelSetting::empty);
     }
@@ -77,14 +77,14 @@ public class ModelSettingStore {
 
 
     private ModelSetting readForUpdate(Long groupId) {
-        return settings.readForUpdate(groupId, GroupSetting.MODEL)
+        return settings.readForUpdate(groupId, InstallationSetting.MODEL)
             .map(ModelSettingStore::decode)
             .orElseGet(ModelSetting::empty);
     }
 
 
     private void write(Long groupId, ModelSetting setting) {
-        settings.write(groupId, GroupSetting.MODEL, encode(setting));
+        settings.write(groupId, InstallationSetting.MODEL, encode(setting));
     }
 
 

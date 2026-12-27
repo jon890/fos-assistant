@@ -17,8 +17,8 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.memory.taskknowledge.application.ServicePlaybooks;
 import com.bifos.assistant.context.application.dto.InstructionScope;
-import com.bifos.assistant.user.application.GroupSettingStore;
-import com.bifos.assistant.user.domain.GroupSetting;
+import com.bifos.assistant.user.application.service.InstallationSettingStore;
+import com.bifos.assistant.user.domain.entity.InstallationSetting;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -35,7 +35,7 @@ class SharedInstructionsComposeTest {
     private static final long GROUP = 41L;
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
-    private final GroupSettingStore settings = mock(GroupSettingStore.class);
+    private final InstallationSettingStore settings = mock(InstallationSettingStore.class);
     private final InstructionSet moved = InstructionTestSupport.sets().current();
     private final String calendar = moved.body(InstructionCatalog.CALENDAR);
     private final String memory = moved.part(InstructionCatalog.MEMORY, "common");
@@ -47,7 +47,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("그룹 설정에 옛 줄이 남아 있어도 모든 절이 DB 의 글이고 다른 그룹의 글과 같다")
     void groupRowsNoLongerChangeSections() {
-        when(settings.readByPrefix(GROUP, GroupSetting.INSTRUCTION_PREFIX)).thenReturn(Arrays.stream(InstructionSectionKey.values())
+        when(settings.readByPrefix(GROUP, InstallationSetting.INSTRUCTION_PREFIX)).thenReturn(Arrays.stream(InstructionSectionKey.values())
             .collect(Collectors.toMap(InstructionSectionKey::settingKey, key -> "{\"version\":1,\"revision\":3,\"body\":\"그룹이 고친 글\",\"baseDefault\":null,\"versions\":[]}")));
 
         String mine = shared.compose(GROUP, InstructionScope.CONVERSATION, true).text();
