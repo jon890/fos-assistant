@@ -171,8 +171,8 @@ flowchart TD
   ready -- 쓸 수 있음 --> once
   ready -- 아직 준비 중 --> wait --> keep --> wake
   ready -- 준비가 실패해 있음 --> fail
-  wake -- 아직. 연결은 됐는데 비서에 붙지 않은 것도 같다 --> keep
-  wake -- 준비 실패. 30분이 지나도 붙지 않은 것도 같다 --> fail
+  wake -- 아직. 연결은 됐는데 비서에 붙지 않았거나 연결 확인이 실패한 것도 같다 --> keep
+  wake -- 준비 실패. 30분이 지나도 쓸 수 없는 것도 같다 --> fail
   wake -- 연결을 끊음 --> off
   wake -- 준비 끝 --> moved
   moved -- 안내받음 --> told --> decide

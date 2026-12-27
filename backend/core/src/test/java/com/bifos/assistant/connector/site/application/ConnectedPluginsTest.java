@@ -49,6 +49,12 @@ class ConnectedPluginsTest {
 
     /** 에이전트 1번이 쓰려던 플러그인의 준비 상태다. */
     private ConnectorReadiness readiness(ConnectorBinding... bound) {
+        return readiness(ConnectionStatus.READY, bound);
+    }
+
+
+    private ConnectorReadiness readiness(ConnectionStatus status, ConnectorBinding... bound) {
+        when(connection.status()).thenReturn(status);
         when(connection.id()).thenReturn(9L);
         when(connections.findByUserIdAndConnectorId(7L, "gmail")).thenReturn(Optional.of(connection));
         when(bindings.findByConnectionId(9L)).thenReturn(List.of(bound));
@@ -93,9 +99,16 @@ class ConnectedPluginsTest {
     @Test
     @DisplayName("사용자가 연결을 끊었을 때만 없어진 것이다")
     void disconnectedIsGone() {
-        when(connection.status()).thenReturn(ConnectionStatus.DISCONNECTED);
+        assertThat(readiness(ConnectionStatus.DISCONNECTED)).isEqualTo(ConnectorReadiness.GONE);
+    }
 
-        assertThat(readiness()).isEqualTo(ConnectorReadiness.GONE);
+
+    @Test
+    @DisplayName("에이전트에 붙어 있어도 연결 확인이 실패해 연결이 준비 안 됨이면 쓸 수 있다고 보지 않는다. 다른 에이전트에만 붙었을 때도 같다")
+    void unverifiedConnectionIsNotUsable() {
+        assertThat(readiness(ConnectionStatus.PENDING, bound(1L, READY))).isEqualTo(ConnectorReadiness.UNVERIFIED);
+        assertThat(readiness(ConnectionStatus.PENDING, bound(2L, READY))).isEqualTo(ConnectorReadiness.UNVERIFIED);
+        assertThat(readiness(ConnectionStatus.PENDING, bound(1L, PREPARING))).isEqualTo(ConnectorReadiness.PREPARING);
     }
 
 

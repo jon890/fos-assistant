@@ -44,7 +44,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ReadyContinuations {
 
-    /** 붙은 에이전트가 없거나 답을 받지 못한 사용자 글이 남은 채로 기다리는 한도다. 서버가 10분마다 세 번까지 다시 붙여 보는 시간을 덮는다. */
+    /** 붙은 에이전트가 없거나, 연결 확인이 실패했거나, 답을 받지 못한 사용자 글이 남은 채로 기다리는 한도다. 서버가 10분마다 세 번까지 다시 붙여 보는 시간을 덮는다. */
     static final Duration WAIT_LIMIT = Duration.ofMinutes(30);
 
     /** 조금 뒤에 열 수 있는 거절이다. 그 대화나 사용자의 동시 실행 자리가 찼거나 배포 중이다. */
@@ -120,7 +120,7 @@ public class ReadyContinuations {
             }
             // 하위 작업은 그 단계를 마치지 못했다는 글을 받아야 마무리한다
             case GONE -> handoffs.endWaiting(action, subtask ? HandoffOutcome.UNAVAILABLE : HandoffOutcome.STOPPED);
-            case UNATTACHED -> {
+            case UNATTACHED, UNVERIFIED -> {
                 if (expired(action)) {
                     fail(action, subtask);
                 }

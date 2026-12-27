@@ -128,7 +128,7 @@ class ServiceConnectsTest {
 
 
     @Test
-    @DisplayName("로그인 화면이면 그 사이트와 then 으로 로그인 카드를 적고 탭과 사이트를 준다")
+    @DisplayName("로그인 화면이면 그 사이트로 로그인 카드를 적고 탭과 사이트를 준다")
     void loginPageWritesCard() {
         UUID handoff = UUID.randomUUID();
         when(pages.settle(browser(7L, "turn:30"), "T1")).thenReturn(Optional.of(new LoginPage(URL, "timetreeapp.com")));

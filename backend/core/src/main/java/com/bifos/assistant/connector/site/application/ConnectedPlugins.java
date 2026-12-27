@@ -18,10 +18,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 연결 카드의 플러그인을 지금 쓸 수 있는지 바인딩으로 읽는다(docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
+ * 연결 카드의 플러그인을 지금 쓸 수 있는지 연결과 바인딩으로 읽는다(docs/features/connectors/chat-service-connection/design.md 의 「준비를 기다렸다가 이어 가기」).
  *
  * <p>쓰려던 에이전트에 붙어 있으면 그 바인딩이 정한다. 셸이 필요한 플러그인처럼 전문 에이전트에만 붙었으면 비서가 그 에이전트에 맡기므로, 붙은 곳
- * 가운데 하나라도 쓸 수 있으면 쓸 수 있는 것으로 본다.
+ * 가운데 하나라도 쓸 수 있으면 쓸 수 있는 것으로 본다. 도구 판정처럼 연결도 {@code READY} 여야 한다. 연결 확인이 실패하면 연결만 {@code PENDING} 이 되고 바인딩은 그대로다.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,7 +49,7 @@ public class ConnectedPlugins {
         List<ConnectorBinding> judged = own.isEmpty() ? bound : own;
         Instant now = clock.instant();
         if (judged.stream().anyMatch(binding -> binding.status() == BindingStatus.READY)) {
-            return ConnectorReadiness.USABLE;
+            return connected.get().status() == ConnectionStatus.READY ? ConnectorReadiness.USABLE : ConnectorReadiness.UNVERIFIED;
         }
         // 첫 설치가 실패했어도 서버가 다시 붙일 예정이면 준비하는 중이다. 연결 화면과 같은 기준이다
         return judged.stream().anyMatch(binding -> binding.preparing(now) || retries.scheduled(binding, now)) ? ConnectorReadiness.PREPARING : ConnectorReadiness.FAILED;

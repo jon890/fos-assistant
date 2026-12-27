@@ -50,7 +50,7 @@ public final class ConnectedTexts {
 
     /** 준비가 끝났지만 답을 받지 못한 사용자 글이 남아 이어 가지 않고 기다림을 끝냈을 때의 알림 줄이다. */
     public static String notAutomatic(String title) {
-        return title + " 을 쓸 준비가 끝났어요. 앞서 부탁한 일은 저절로 이어서 하지 않았으니, 필요하면 다시 말씀해 주세요.";
+        return title + " 연결이 끝나 이제 쓸 수 있어요. 앞서 부탁한 일은 저절로 이어서 하지 않았으니, 필요하면 다시 말씀해 주세요.";
     }
 
 
@@ -62,6 +62,6 @@ public final class ConnectedTexts {
 
     /** 플러그인을 쓸 준비를 마치지 못했을 때의 알림 줄이다. */
     public static String failed(String title) {
-        return title + " 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.";
+        return title + " 연결은 끝났지만 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.";
     }
 }

@@ -90,7 +90,7 @@ class BrowserOwnedSitesTest {
 
 
     @Test
-    @DisplayName("연결이 없는 플러그인이 맡으면 연결 칸 카드를 then 참으로 띄우고 거절한다")
+    @DisplayName("연결이 없는 플러그인이 맡으면 연결 칸 카드를 띄우고 거절한다")
     void unconnectedOwnerShowsCard() {
         when(owners.owner(OWNER, GMAIL)).thenReturn(Optional.of(new SiteOwner("gmail", "Gmail", false, "/connections/gmail")));
         when(requests.connectPlugin(OWNER, 31L, "gmail")).thenReturn(new LinkedHashMap<>(Map.of("status", ServiceConnectRequests.CONNECTION_REQUESTED)));

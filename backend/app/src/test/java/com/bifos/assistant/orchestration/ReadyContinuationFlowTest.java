@@ -65,7 +65,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
     private static final String WAITING = "연결됐어요. 준비가 끝나면 이어서 할게요.";
     /** 이어 가는 글에만 있는 머리다. */
     private static final String REQUESTS = "[사용자가 쓴 글, 보낸 순서]";
-    private static final String FAILED = "검사용 메모 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.";
+    private static final String FAILED = "검사용 메모 연결은 끝났지만 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.";
 
     @Autowired
     HandoffButtons buttons;
@@ -275,7 +275,7 @@ class ReadyContinuationFlowTest extends SubtaskTestSupport {
         idle();
 
         assertThat(outcomeOf(card)).isEqualTo("MOVED_ON");
-        assertThat(notices(origin)).containsExactly(WAITING, "다른 알림", "검사용 메모 을 쓸 준비가 끝났어요. 앞서 부탁한 일은 저절로 이어서 하지 않았으니, 필요하면 다시 말씀해 주세요.");
+        assertThat(notices(origin)).containsExactly(WAITING, "다른 알림", "검사용 메모 연결이 끝나 이제 쓸 수 있어요. 앞서 부탁한 일은 저절로 이어서 하지 않았으니, 필요하면 다시 말씀해 주세요.");
         assertThat(resumed()).isEmpty();
     }
 

@@ -66,7 +66,7 @@ class WaitingConnections implements WaitingConnectionsSource {
     private String line(ConnectorAction action) {
         String state = switch (plugins.readinessOf(action.userId(), ServiceConnectArgs.connectorOf(action), action.agentId())) {
             case USABLE -> "준비가 끝나 쓸 수 있다";
-            case PREPARING, UNATTACHED -> "아직 준비 중이라 쓸 수 없다";
+            case PREPARING, UNATTACHED, UNVERIFIED -> "아직 준비 중이라 쓸 수 없다";
             case FAILED -> "준비를 마치지 못했다. 외부 서비스 연결에서 다시 확인해야 한다";
             case GONE -> "연결이 끊겼다";
         };

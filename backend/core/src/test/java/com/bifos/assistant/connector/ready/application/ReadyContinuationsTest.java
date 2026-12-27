@@ -188,10 +188,11 @@ class ReadyContinuationsTest {
     }
 
 
-    @Test
-    @DisplayName("연결은 됐는데 붙은 곳이 없으면 서버가 다시 붙여 볼 동안 기다리고, 한도가 지나도 붙지 않으면 실패를 알린다")
-    void unattachedWaitsThenFails() {
-        ConnectorAction action = waiting(ConnectorReadiness.UNATTACHED);
+    @ParameterizedTest(name = "준비 상태 {0}")
+    @EnumSource(value = ConnectorReadiness.class, names = {"UNATTACHED", "UNVERIFIED"})
+    @DisplayName("붙은 곳이 없거나 연결 확인이 실패했으면 이어 가지 않고 기다리다가, 한도가 지나도 그대로면 실패를 알린다")
+    void unattachedOrUnverifiedWaitsThenFails(ConnectorReadiness readiness) {
+        ConnectorAction action = waiting(readiness);
 
         continuations.checkAll();
         verify(handoffs, never()).endWaiting(any(), any());
@@ -199,7 +200,8 @@ class ReadyContinuationsTest {
         when(clock.instant()).thenReturn(CLOSED.plus(ReadyContinuations.WAIT_LIMIT).plusSeconds(1));
         continuations.checkAll();
         verify(handoffs).endWaiting(action, HandoffOutcome.UNAVAILABLE);
-        verify(notices).post(40L, "Gmail 을 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.");
+        verify(continuation, never()).resume(any());
+        verify(notices).post(40L, "Gmail 연결은 끝났지만 쓸 준비를 마치지 못했어요. 외부 서비스 연결에서 다시 확인한 뒤 말씀해 주세요.");
     }
 
 
