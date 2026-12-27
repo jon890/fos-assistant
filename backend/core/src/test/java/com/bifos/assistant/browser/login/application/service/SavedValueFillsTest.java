@@ -3,6 +3,7 @@ package com.bifos.assistant.browser.login.application.service;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -209,7 +210,7 @@ class SavedValueFillsTest {
         }
 
         verify(saved, times(3)).undoAttempt(OWNER, SITE, WORK, AT);
-        assertThat(fills.signedIn(OWNER, WORK)).isEmpty();
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isFalse();
     }
 
 
@@ -266,7 +267,7 @@ class SavedValueFillsTest {
         fill(USERNAME);
         fill(PASSWORD);
 
-        assertThat(fills.signedIn(OWNER, WORK)).containsExactly(SITE);
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
         verify(saved, times(1)).attempt(OWNER, SITE, WORK);
         verify(saved).signedIn(OWNER, SITE, WORK, SAVED_AT, false);
         verify(workLogs, times(1)).opening(OWNER, 11L, SITE);
@@ -279,25 +280,69 @@ class SavedValueFillsTest {
     void rejectedValueIsNotReused() {
         fill(USERNAME, PASSWORD);
 
-        fills.rejected(OWNER, "turn:2");
+        fills.rejected(OWNER, "turn:2", SITE);
         verify(saved, never()).rejected(any(), any(), any());
-        fills.rejected(OWNER, WORK);
+        fills.rejected(OWNER, WORK, SITE);
         verify(saved).rejected(OWNER, SITE, SAVED_AT);
-        assertThat(fills.signedIn(OWNER, WORK)).isEmpty();
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("한 일에서 두 사이트에 로그인하면, 로그인됐거나 거절됐거나 사람이 필요하다고 알린 사이트의 기록만 바꾸고 다른 사이트는 결과를 기다린다")
+    void settlesOnlyThatSite() {
+        String other = "example.org";
+        when(saved.valueStatus(OWNER, other)).thenReturn(Optional.of(SavedLoginStatus.UNVERIFIED));
+        when(saved.attempt(OWNER, other, WORK)).thenReturn(Optional.of(AT));
+        when(saved.open(eq(OWNER), eq(other), anySet())).thenAnswer(ignored -> Optional.of(new LoginCredentials(
+            "synthetic-user".getBytes(StandardCharsets.UTF_8), "synthetic-other".getBytes(StandardCharsets.UTF_8))));
+        fills.fill(request("https://example.org/", WORK, USERNAME, PASSWORD));
+        fill(USERNAME, PASSWORD);
+
+        fills.needsPerson(OWNER, WORK, SITE);
+        verify(saved, never()).neededPerson(OWNER, other);
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
+        verify(saved, never()).signedIn(eq(OWNER), eq(other), any(), any(), anyBoolean());
+        verify(workLogs, never()).finished(eq(1L), any());
+
+        fill(USERNAME, PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, never()).rejected(eq(OWNER), eq(other), any());
+
+        assertThat(fills.signedIn(OWNER, WORK, other)).isTrue();
+        verify(workLogs).finished(1L, WorkLogResult.DONE);
+    }
+
+
+    @Test
+    @DisplayName("저장한 아이디만 냈으면 거절을 알려도 저장한 비밀번호를 틀린 값으로 적지 않고, 다음 화면에서 비밀번호까지 냈으면 적는다")
+    void rejectsOnlySubmittedPassword() {
+        fill(USERNAME);
+        answer = "{\"status\":\"other_account\"}";
+        fill(PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved, never()).rejected(any(), any(), any());
+        verify(workLogs).finished(1L, WorkLogResult.FAILED);
+
+        answer = "{\"status\":\"submitted\"}";
+        fill(USERNAME);
+        fill(PASSWORD);
+        fills.rejected(OWNER, WORK, SITE);
+        verify(saved).rejected(OWNER, SITE, SAVED_AT);
     }
 
 
     @Test
     @DisplayName("비밀번호를 넣고도 사람에게 부탁했으면 그 사이트에 남기고, 사람이 승인해 로그인을 마쳐도 표시를 지우지 않는다")
     void remembersPersonWasNeeded() {
-        fills.needsPerson(OWNER, WORK);
+        fills.needsPerson(OWNER, WORK, SITE);
         verify(saved, never()).neededPerson(any(), any());
 
         fill(USERNAME, PASSWORD);
-        fills.needsPerson(OWNER, WORK);
+        fills.needsPerson(OWNER, WORK, SITE);
         verify(saved).neededPerson(OWNER, SITE);
 
-        assertThat(fills.signedIn(OWNER, WORK)).containsExactly(SITE);
+        assertThat(fills.signedIn(OWNER, WORK, SITE)).isTrue();
         verify(saved).signedIn(OWNER, SITE, WORK, SAVED_AT, true);
     }
 

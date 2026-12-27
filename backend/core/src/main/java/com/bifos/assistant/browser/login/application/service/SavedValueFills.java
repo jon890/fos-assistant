@@ -257,42 +257,51 @@ public class SavedValueFills {
 
 
     /**
-     * 비서가 로그인된 화면을 읽었다. 그 일이 넣은 값이 있으면 확인됨으로 바꾼다. 넣은 값이 없으면 기록을 바꾸지 않는다.
+     * 비서가 그 사이트의 로그인된 화면을 읽었다. 그 일이 그 사이트에 넣은 비밀번호가 있으면 확인됨으로 바꾼다. 같은 일이 다른 사이트에 넣은 값은 로그인됐는지 모르므로 그대로 둔다.
      *
-     * @return 넣은 값으로 로그인한 사이트
+     * @param site 로그인된 사이트의 등록 도메인
+     * @return 이 일이 그 사이트에 값을 넣었는가
      */
-    public List<String> signedIn(Long userId, String work) {
-        List<Waiting> done = settled(userId, work);
-        for (Waiting each : done) {
+    public boolean signedIn(Long userId, String work, String site) {
+        Optional<Waiting> done = settled(userId, work, site);
+        done.ifPresent(each -> {
             if (each.password()) {
                 saved.signedIn(userId, each.site(), work, each.savedAt(), each.person());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.DONE);
-        }
-        return done.stream().map(Waiting::site).toList();
+        });
+        return done.isPresent();
     }
 
 
-    /** 사이트가 넣은 값을 받지 않았다고 비서가 읽었다. 가장 나중에 넣은 사이트의 값을 사람이 다시 로그인할 때까지 쓰지 않는다. */
-    public void rejected(Long userId, String work) {
-        List<Waiting> done = settled(userId, work);
-        for (Waiting each : done) {
-            if (each == done.getLast()) {
+    /**
+     * 그 사이트가 넣은 값을 받지 않았다고 비서가 읽었다. 저장한 비밀번호를 냈을 때만 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 아이디만 냈으면 저장한 비밀번호가 틀렸는지 알 수 없다.
+     *
+     * @param site 거절한 사이트의 등록 도메인
+     */
+    public void rejected(Long userId, String work, String site) {
+        settled(userId, work, site).ifPresent(each -> {
+            if (each.password()) {
                 saved.rejected(userId, each.site(), each.savedAt());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.FAILED);
-        }
+        });
     }
 
 
-    /** 비서가 저장한 비밀번호를 넣었지만 끝내지 못하고 사람에게 부탁한다. 다음에 그 사이트의 로그인 화면을 읽을 때 알린다. */
-    public void needsPerson(Long userId, String work) {
-        List<Waiting> asked;
+    /**
+     * 비서가 그 사이트에 저장한 비밀번호를 넣었지만 끝내지 못하고 사람에게 부탁한다. 다음에 그 사이트의 로그인 화면을 읽을 때 알린다.
+     *
+     * @param site 사람이 필요한 사이트의 등록 도메인
+     */
+    public void needsPerson(Long userId, String work, String site) {
+        Waiting asked;
         synchronized (waiting) {
-            asked = waiting.values().stream().filter(each -> each.userId().equals(userId) && each.work().equals(work) && each.password()).toList();
-            asked.forEach(each -> waiting.replace(key(userId, work, each.site()), each.withPerson()));
+            asked = waiting.computeIfPresent(key(userId, work, site), (key, each) -> each.password() ? each.withPerson() : each);
         }
-        asked.forEach(each -> saved.neededPerson(userId, each.site()));
+        if (asked != null && asked.password()) {
+            saved.neededPerson(userId, asked.site());
+        }
     }
 
 
@@ -312,17 +321,15 @@ public class SavedValueFills {
     }
 
 
-    /** 그 일이 넣고 결과를 기다리던 것을 넣은 차례로 꺼낸다. */
-    private List<Waiting> settled(Long userId, String work) {
+    /** 그 일이 그 사이트에 넣고 결과를 기다리던 것을 꺼낸다. */
+    private Optional<Waiting> settled(Long userId, String work, String site) {
         synchronized (waiting) {
-            List<Waiting> mine = waiting.values().stream().filter(each -> each.userId().equals(userId) && each.work().equals(work)).toList();
-            waiting.values().removeAll(mine);
-            return mine;
+            return Optional.ofNullable(waiting.remove(key(userId, work, site)));
         }
     }
 
 
     private static String key(Long userId, String work, String site) {
-        return userId + "|" + work + "|" + site;
+        return userId + "|" + work + "|" + LoginSites.key(site);
     }
 }
