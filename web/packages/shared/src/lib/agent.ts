@@ -16,15 +16,6 @@ export type PersonaView = components["schemas"]["PersonaView"];
 /** 에이전트 코드 형식이다. 백엔드의 `AgentDtos` 와 `HermesProfileName` 이 두는 64자 상한을 같이 둔다. */
 export const AGENT_CODE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** 주소 쿼리의 에이전트 번호를 읽는다. 하나뿐이고 형식이 맞을 때만 돌려준다. */
-export function agentCodeParam(
-  value: string | string[] | null | undefined,
-): string | null {
-  return typeof value === "string" && AGENT_CODE_PATTERN.test(value)
-    ? value
-    : null;
-}
-
 /**
  * 새 대화의 에이전트 코드다. 새 대화는 늘 요청자의 기본 비서와 시작한다(docs/features/chat/assistant-hub/spec.md 의 REQ4).
  * 목록은 켜진 에이전트만 담으므로 기본 비서가 꺼졌거나 없으면 빈 글이다.
