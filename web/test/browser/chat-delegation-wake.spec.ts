@@ -1,6 +1,7 @@
 import { expect, test } from "./fixtures.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { advanceClockUntil } from "./helpers.ts";
+import { HANDOFF, ID, STATE } from "./login-card-values.ts";
 import { asPage } from "./message-pages.ts";
 
 /** 화면이 대화 단위 SSE 를 다시 열기까지 기다리는 시간이다. 화면의 값과 같아야 한다. */
@@ -447,7 +448,7 @@ test("대화 단위 SSE 가 다시 연결되면 끊긴 사이 끝난 자동 turn
   await expect(answers.last()).toContainText(AUTO_ANSWER);
 });
 
-test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓쳐도 그 turn 이 돌지 않으면 저장된 답을 보이고 입력창을 푼다", async ({
+test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓쳐도 그 turn 이 돌지 않으면 저장된 답을 보이고 입력창을 풀며, 이력을 읽는 동안에도 로그인 카드는 그 답 아래에 남는다", async ({
   page,
 }) => {
   const conversationId = await createConversation(
@@ -456,6 +457,33 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
   );
   let wakeSaved = false;
   await routeMessagesWithWake(page, conversationId, NOTICE, () => wakeSaved);
+  // 자동 turn 의 답이 띄운 로그인 카드다.
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs`,
+    (route: Route) =>
+      route.fulfill({
+        json: [{ ...HANDOFF, originExecutionId: AUTO_EXECUTION_ID }],
+      }),
+  );
+  await page.route(`**/handoffs/${ID}/login`, (route: Route) =>
+    route.fulfill({ json: STATE }),
+  );
+  // 다시 연결한 뒤의 이력 읽기를 붙잡아, 읽는 동안의 화면을 본다.
+  let releaseHistory!: () => void;
+  const historyReleased = new Promise<void>((resolve) => {
+    releaseHistory = resolve;
+  });
+  let heldReads = 0;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/messages/page*`,
+    async (route: Route) => {
+      if (wakeSaved) {
+        heldReads += 1;
+        await historyReleased;
+      }
+      await route.fallback();
+    },
+  );
   // 처음 읽은 이력이 그려진 뒤에 사건을 보낸다. 이력을 합칠 때 번호 없는 임시 답 줄은 버려지기 때문이다.
   let releaseEvents!: () => void;
   const eventsReleased = new Promise<void>((resolve) => {
@@ -521,8 +549,23 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
   await expect(page.getByTestId("system-message")).toHaveText(NOTICE);
   await expect(answers.last()).toContainText(AUTO_ANSWER);
   await expect(composer.getByRole("button", { name: "중지" })).toBeVisible();
+  const card = answers.last().getByTestId("login-card");
+  await expect(card).toBeVisible();
   await advanceUntilReconnected(page, () => eventRequests);
   releaseReconnect();
+
+  await expect.poll(() => heldReads).toBeGreaterThan(0);
+  // 화면이 그려질 틈을 두 번 준 뒤에 본다. 카드가 대화 맨 아래로 갔으면 답 안에 없다.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  expect(await card.count(), "이력을 읽는 동안 카드가 답 아래를 떠났다").toBe(
+    1,
+  );
+  releaseHistory();
 
   await expect(composer.getByRole("button", { name: "중지" })).toHaveCount(0);
   expect(
@@ -533,6 +576,7 @@ test("자동 turn 을 받던 중 대화 단위 SSE 가 끊겨 끝 사건을 놓�
   await expect(answers.last().locator("time")).toHaveCount(1);
   await expect(answers.last()).toContainText(AUTO_ANSWER);
   await expect(page.getByTestId("system-message")).toHaveCount(1);
+  await expect(card).toHaveCount(1);
 });
 
 /** 첫 연결을 `first` 사건으로 닫고 두 번째 연결은 사건 없이 닫는다. 그 뒤로는 붙잡아 둔다. 받은 요청 수를 읽는 함수를 돌려준다. */
