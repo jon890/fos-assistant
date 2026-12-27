@@ -11,7 +11,7 @@ import com.bifos.assistant.context.eval.MemoryEvalDataset.Case;
 import com.bifos.assistant.context.eval.MemoryJudgeHarness.JudgeInput;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.MemoryTexts;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestContextAssemblers;

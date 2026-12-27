@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.trace.application;
 
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
@@ -11,7 +12,6 @@ import com.bifos.assistant.context.domain.ResultHeader;
 import com.bifos.assistant.context.config.ContextProperties;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.domain.type.NativeResultStatus;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.orchestration.trace.infra.SubagentResultTexts;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -189,7 +189,7 @@ public class NativeDelegationResultSource implements AutoTurnResultSource, Conve
             input(row, status, goal, body, now),
             null,
             unattended,
-            status.name()).withOrigin(unattendedOrigins.of(row.originExecutionId()));
+            status.name()).withOrigin(unattendedOrigins.of(row.originExecutionId())).following(row.originExecutionId());
     }
 
 

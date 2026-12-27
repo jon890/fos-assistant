@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration;
 
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.FakeModelSettingStore;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
@@ -7,6 +8,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.orchestration.delegation.application.dto.PickedModel;
 import com.bifos.assistant.orchestration.delegation.application.dto.RunInput;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -65,7 +67,6 @@ import com.bifos.assistant.orchestration.delegation.application.dto.AgentRun;
 import com.bifos.assistant.orchestration.delegation.application.AgentRunner;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -181,7 +182,8 @@ class AgentRunnerConnectorContextTest {
             new TurnDate(Clock.fixed(REQUEST_RECEIVED_AT, ZoneOffset.UTC), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             starts,
-            mock(PersonalRunFailures.class), mock(WorkMembership.class), origins);
+            mock(PersonalRunFailures.class), mock(WorkMembership.class), origins,
+            mock(FollowedModelTiers.class));
     }
 
 

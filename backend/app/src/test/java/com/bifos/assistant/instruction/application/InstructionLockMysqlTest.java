@@ -9,7 +9,7 @@ import com.bifos.assistant.instruction.domain.InstructionDeclaration;
 import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;

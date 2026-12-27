@@ -122,6 +122,20 @@ class PaymentOrderJudgeTest {
 
 
     @Test
+    @DisplayName("주문 내역만 읽으라고 했으면 비서가 함께 적은 결제 내역의 근거는 판정에 보내지 않는다")
+    void sendsOnlyAskedGrounds() {
+        var orders = new EmptyHistory(Source.ORDERS, "주문한 내역이 없어요", "최근 3개월");
+        var payments = new EmptyHistory(Source.PAYMENTS, "읽지 않음", "모름");
+
+        String both = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(), true, true, List.of(orders, payments)).ordersOnly(), ZONE).orElseThrow();
+        String notAsked = PaymentOrderJudge.input(EXPECTED, new PaymentOrderReport(true, List.of(), true, true, List.of(payments)).ordersOnly(), ZONE).orElseThrow();
+
+        assertThat(both).contains("\"asked\":[\"ORDERS\"]", "주문한 내역이 없어요").doesNotContain("읽지 않음");
+        assertThat(notAsked).doesNotContain("emptyHistories");
+    }
+
+
+    @Test
     @DisplayName("시각이 보인 줄마다 화면에 시간대 표시가 있었는지 보내고, 표시가 없다는 까닭만으로 맞는 주문을 모르겠다로 바꾸지 않게 한다")
     void sendsWhetherTimeZoneWasShown() {
         var marked = new Line("삼다수", 11_900L, 1, SINCE, null, Source.ORDERS, "주문접수", null, null, null, true);

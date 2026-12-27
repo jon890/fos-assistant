@@ -193,8 +193,10 @@ public class PaymentOrderJudge {
             history.put("paymentsRead", report.paymentsReadable());
         }
         history.put("asked", report.asked().stream().sorted().map(Enum::name).toList());
-        if (!report.emptyHistories().isEmpty()) {
-            history.put("emptyHistories", report.emptyHistories().stream().map(PaymentOrderJudge::empty).toList());
+        // 읽으라고 하지 않은 내역의 근거까지 주면 그 내역이 덜 열렸다는 글 때문에 모름이 될 수 있다
+        var empties = report.emptyHistories().stream().filter(empty -> report.asked().contains(empty.source())).map(PaymentOrderJudge::empty).toList();
+        if (!empties.isEmpty()) {
+            history.put("emptyHistories", empties);
         }
         history.put("lines", IntStream.range(0, report.orders().size()).mapToObj(i -> line(i + 1, report.orders().get(i), zone)).toList());
         String input = EXPECTED_OPEN + "\n" + json(expected) + "\n" + EXPECTED_CLOSE + "\n" + OPEN + "\n" + json(history) + "\n" + CLOSE;

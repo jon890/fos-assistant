@@ -89,6 +89,18 @@ class FakeNode extends EventTarget {
     child.parentNode = null;
     return child;
   }
+  append(child: FakeNode) {
+    this.appendChild(child);
+  }
+  hasChildNodes() {
+    return this.childNodes.length > 0;
+  }
+  get parentElement() {
+    return this.parentNode;
+  }
+  querySelector(selector: string): FakeNode | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
   contains(other: FakeNode | null): boolean {
     return (
       other !== null && (other === this || this.contains(other.parentNode))

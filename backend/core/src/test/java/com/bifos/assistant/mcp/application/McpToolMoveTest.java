@@ -16,6 +16,26 @@ import com.bifos.assistant.mcp.tool.memory.application.dto.MemoryRememberArgumen
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySearchArguments;
 import com.bifos.assistant.mcp.tool.memory.application.dto.MemorySetKindsArguments;
 import com.bifos.assistant.mcp.tool.report.application.dto.ReportArguments;
+import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeArchiveArguments;
+import com.bifos.assistant.mcp.tool.knowledge.application.dto.KnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.userprofile.application.dto.UserProfileUpdateArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeListArguments;
+import com.bifos.assistant.mcp.tool.worktree.application.dto.WorkTreeReadArguments;
+import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationReadArguments;
+import com.bifos.assistant.mcp.tool.conversation.application.dto.ConversationSearchArguments;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationListArguments;
+import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationRecordArguments;
+import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaveArguments;
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftImageArguments;
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftPreviewArguments;
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftReadArguments;
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftSaveArguments;
+import com.bifos.assistant.mcp.tool.contentdraft.application.dto.ContentDraftWriteArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeReadArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeResultArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeWriteArguments;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpDoneArguments;
+import com.bifos.assistant.mcp.tool.followup.application.dto.FollowUpProposeArguments;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -121,6 +141,143 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.ARTIFACT_WRITE, order = 20, lead = "Write an HTML, CSS, or image file as a conversation artifact.")
         public McpToolResult artifactWrite(McpCaller caller, ArtifactWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.KNOWLEDGE_WRITE, order = 580, lead = "Write, update, or merge a personal document of the user in a chosen memory area.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB, McpToolRule.REPORTS_SAVE})
+        public McpToolResult knowledgeWrite(McpCaller caller, KnowledgeWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.KNOWLEDGE_ARCHIVE, order = 590, lead = "Archive a knowledge document or memory so it can be restored later.",
+            rules = {McpToolRule.WRITES_MEMORY, McpToolRule.MEMORY_JOB})
+        public McpToolResult knowledgeArchive(McpCaller caller, KnowledgeArchiveArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.USER_PROFILE_READ, order = 430, lead = "Read the user profile fields such as name, tone, place, and birthdays.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult userProfileRead(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.USER_PROFILE_UPDATE, order = 440, lead = "Update user profile fields when the user states a change about themselves.", rules = McpToolRule.WRITES_MEMORY)
+        public McpToolResult userProfileUpdate(McpCaller caller, UserProfileUpdateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.WORK_TREE_LIST, order = 380, lead = "List or search work items on the user work tree board.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult workTreeList(McpCaller caller, WorkTreeListArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.WORK_TREE_READ, order = 390, lead = "Read one work tree item with its steps, results, and linked notes.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult workTreeRead(McpCaller caller, WorkTreeReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult listMediaObservations(McpCaller caller, MediaObservationListArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult recordMediaObservation(McpCaller caller, MediaObservationRecordArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONVERSATION_SEARCH, order = 400, lead = "Search the user's own past conversations by words or dates.",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
+        public McpToolResult conversationSearch(McpCaller caller, ConversationSearchArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONVERSATION_READ, order = 410, lead = "Read one past message with the lines around it.",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK})
+        public McpToolResult conversationRead(McpCaller caller, ConversationReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_WRITE, order = 140, lead = "Write or revise the content draft of this conversation.")
+        public McpToolResult contentDraftWrite(McpCaller caller, ContentDraftWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_IMAGE, order = 160, lead = "Turn an image made in this conversation into a draft photo.")
+        public McpToolResult contentDraftImage(McpCaller caller, ContentDraftImageArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_READ, order = 150, lead = "Read the content draft of this conversation, optionally at a revision.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult contentDraftRead(McpCaller caller, ContentDraftReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_PREVIEW, order = 170, lead = "Compile a draft revision into a fixed preview for saving to a connected service.")
+        public McpToolResult contentDraftPreview(McpCaller caller, ContentDraftPreviewArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.CONTENT_DRAFT_SAVE, order = 180, lead = "Start saving a draft preview to the connected service as a draft.",
+            rules = {McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
+        public McpToolResult contentDraftSave(McpCaller caller, ContentDraftSaveArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_WRITE, order = 610, lead = "Write a personal task tip or propose a change to shared task knowledge.", rules = McpToolRule.WRITES_MEMORY)
+        public McpToolResult taskKnowledgeWrite(McpCaller caller, TaskKnowledgeWriteArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_RESULT, order = 620, lead = "Record whether the task knowledge you followed actually worked.", rules = McpToolRule.WRITES_MEMORY)
+        public McpToolResult taskKnowledgeResult(McpCaller caller, TaskKnowledgeResultArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_KNOWLEDGE_READ, order = 600, lead = "Read site or topic task knowledge before starting work on a website.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult taskKnowledgeRead(McpCaller caller, TaskKnowledgeReadArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
+        public McpToolResult browserFileSave(McpCaller caller, BrowserFileSaveArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_PROPOSE, order = 115, lead = "Record a requested follow-up or propose an inferred follow-up.")
+        public McpToolResult followUpPropose(McpCaller caller, FollowUpProposeArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_LIST, order = 360, lead = "List the follow-ups currently tracked for the user.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult followUpList(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
+        public McpToolResult followUpDone(McpCaller caller, FollowUpDoneArguments arguments) {
             return null;
         }
     }

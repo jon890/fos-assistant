@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.AgentControlStatus;
 import com.bifos.assistant.browser.domain.UserBrowser;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;

@@ -282,8 +282,8 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("readable", true).put("ordersReadable", true).put("paymentsReadable", true);
         request.putArray("orders").addObject().put("source", "ORDERS").put("orderKey", "A-1");
 
-        assertThat(calls.report(null, id, request).toString()).contains("lookup_required", "ordersReadable 과 paymentsReadable 을 빼고", "하나라도 읽지 못했으면 readable 은 false", "지어내지 않는다");
-        assertThat(calls.report(null, id, request.deepCopy().put("lookupId", "none")).toString()).contains("lookup_malformed", "모두 빼고");
+        assertThat(calls.report(null, id, request).toString()).contains("lookup_required", "ordersReadable 과 paymentsReadable 만 빼고 나머지 칸은 그대로", "하나라도 읽지 못했으면 readable 은 false", "지어내지 않는다");
+        assertThat(calls.report(null, id, request.deepCopy().put("lookupId", "none")).toString()).contains("lookup_malformed", "만 빼고 나머지 칸은 그대로");
         assertThat(calls.report(null, id, request.deepCopy().put("lookupId", UUID.randomUUID().toString()).put("readable", false)).toString())
             .contains("readable_mismatch", "둘 다 읽었을 때만 true");
         verifyNoInteractions(tools);
@@ -295,7 +295,7 @@ class McpPaymentCallsTest {
 
 
     @Test
-    @DisplayName("주문 내역만 확인하라는 지시에 두 읽기 표시를 넣으면 둘을 빼라고 답하고, 뺀 호출은 찾은 주문을 읽은 것으로 넘긴다")
+    @DisplayName("주문 내역만 확인하라는 지시에 두 읽기 표시를 넣으면 둘만 빼라고 답하고, 뺀 호출은 찾은 주문을 읽은 것으로 넘긴다")
     void keepsFoundOrderWhenOnlyOrdersWereAsked() {
         var tools = mock(McpPaymentTools.class);
         var calls = new McpPaymentCalls(tools, SEOUL);
@@ -305,7 +305,7 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("lookupId", lookup.toString()).put("readable", true).put("ordersReadable", true).put("paymentsReadable", false);
         request.putArray("orders").addObject().put("source", "ORDERS").put("product", "두유");
 
-        assertThat(calls.report(null, id, request).toString()).contains("readable_mismatch", "주문 내역만 확인하라는 지시", "둘을 빼고 lookupId, readable, orders", "지시한 내역을 읽었으면 true");
+        assertThat(calls.report(null, id, request).toString()).contains("readable_mismatch", "주문 내역만 확인하라는 지시", "둘만 빼고 나머지 칸은 그대로", "지시한 내역을 읽었으면 true");
         verifyNoInteractions(tools);
 
         request.remove(List.of("ordersReadable", "paymentsReadable"));

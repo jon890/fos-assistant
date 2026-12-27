@@ -114,6 +114,7 @@
 | `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로 대기 옮기기, 사이트 변경 선택 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn |
 | `connector.browserlock` | 사람이 브라우저를 쥐게 하는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기 |
+| `connector.accountcard` | 저장한 계좌 카드의 저장, 사람의 답과 만료 |
 | `connector.payment` | 결제 묶음의 상태와 전이, 주문 대조, 시간 제한. 아래 하위 기능은 `approval` 의 port 로 부른다 |
 | `orchestration.trace` | plugin 이 보낸 도구와 모델 기록 받기, Hermes session 을 실행으로 풀기, 내장 하위 에이전트의 session |
 | `orchestration.delegation` | 다른 에이전트의 실행 하나를 돌리고 기록하기, `agent_*` 도구, 서버 전체 실행 자리 |

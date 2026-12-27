@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 메모리의 브라우저 서비스 화면 동작이다. 이미지 서비스({@code browser-image/service/screen-service.ts})의 판정 순서를 따른다. 지금 화면을 고르고, 쓰는 중인
+ * 메모리의 브라우저 서비스 화면 동작이다. 이미지 서비스({@code browser/service/server/screen-service.ts})의 판정 순서를 따른다. 지금 화면을 고르고, 쓰는 중인
  * 창과 사이트 판정을 본 뒤 읽기 식의 원값을 돌려준다. 탭과 읽기 식의 답은 검사가 쓰던 CDP 대역에서 가져온다.
  *
  * <p>받은 동작 이름을 {@link #calls} 에 적는다. 서명과 요청·응답의 모양은 {@code browser.service} 의 테스트가 응답 견본으로 본다.

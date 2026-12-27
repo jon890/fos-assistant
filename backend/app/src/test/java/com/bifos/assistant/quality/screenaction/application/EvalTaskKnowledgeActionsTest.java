@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.screenaction.application;
 
 import com.bifos.assistant.testsupport.TestPlaybookData;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalTurn;
+import com.bifos.assistant.memory.application.dto.KnowledgeResult.Outcome;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
@@ -9,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.memory.domain.MemoryCollection;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledge;
 import com.bifos.assistant.quality.domain.EvalAction;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
@@ -117,6 +118,16 @@ class EvalTaskKnowledgeActionsTest {
         assertThat(made).isEmpty();
         assertThat(cleaner.clean(user, made)).isTrue();
         assertThat(memories.findById(existing)).isPresent();
+    }
+
+
+    @Test
+    @DisplayName("주제 지문이 우연히 카드번호 모양이어도 준비하고, 본문에 카드번호가 있으면 거절한다")
+    void ignoresNumberShapeInTopicKey() {
+        String number = "4242424242424242";
+
+        assertThat(knowledge.prepareForEvaluation(user, "topic-" + number, "평가 주제", "본문").outcome()).isEqualTo(Outcome.CREATED);
+        assertThat(knowledge.prepareForEvaluation(user, "topic-other", "평가 주제", "카드 " + number).outcome()).isEqualTo(Outcome.SECRET_REFUSED);
     }
 
 

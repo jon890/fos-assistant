@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.workloop.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeAnswer;
 import com.bifos.assistant.connector.workloop.application.dto.SiteChangeState;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,7 +13,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.chat.conversation.application.CardPlaceMessages;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;

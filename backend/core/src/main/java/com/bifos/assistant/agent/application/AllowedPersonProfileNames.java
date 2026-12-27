@@ -2,8 +2,8 @@ package com.bifos.assistant.agent.application;
 
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
-import com.bifos.assistant.user.infra.UserHermesProfileRow;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.projection.UserHermesProfileRow;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;

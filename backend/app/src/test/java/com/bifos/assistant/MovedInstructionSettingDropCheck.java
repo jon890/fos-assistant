@@ -16,7 +16,9 @@ final class MovedInstructionSettingDropCheck {
 
     private static final List<String> FILES = List.of(
         "db/migration/V20261226052000__drop_connected_facts_group_setting.sql",
-        "db/migration/V20261226204721__drop_moved_instruction_group_settings.sql");
+        "db/migration/V20261226204721__drop_moved_instruction_group_settings.sql",
+        "db/migration/V20261226234000__drop_answer_instruction_group_settings.sql",
+        "db/migration/V20261227012500__drop_memory_instruction_group_settings.sql");
 
     private static final List<String> MOVED = List.of(
         "INSTRUCTION.CONNECTED_FACTS",
@@ -25,9 +27,21 @@ final class MovedInstructionSettingDropCheck {
         "INSTRUCTION.APPROVAL_CARD",
         "INSTRUCTION.RELOGIN",
         "INSTRUCTION.CONNECTION_CARD",
-        "INSTRUCTION.TASK_KNOWLEDGE");
+        "INSTRUCTION.TASK_KNOWLEDGE",
+        "INSTRUCTION.ANSWER_FORMAT",
+        "INSTRUCTION.RESULT_BLOCK",
+        "INSTRUCTION.SERVICE_CONCEPTS",
+        "INSTRUCTION.SEARCH",
+        "INSTRUCTION.VERIFY",
+        "INSTRUCTION.REPORTED_PROBLEM",
+        "INSTRUCTION.CALENDAR",
+        "INSTRUCTION.MEMORY",
+        "INSTRUCTION.PERSONAL_KNOWLEDGE",
+        "INSTRUCTION.LINKED_RECORDS",
+        "INSTRUCTION.NEXT_STEP_HABIT",
+        "INSTRUCTION.WORK_WRAPUP");
 
-    private static final List<String> KEPT = List.of("INSTRUCTION.SEARCH", "OTHER.CONNECTED_FACTS", "OTHER.TOOL_CALL");
+    private static final List<String> KEPT = List.of("OTHER.MEMORY", "OTHER.CONNECTED_FACTS", "OTHER.TOOL_CALL");
 
     /** 실제 그룹 번호와 겹치지 않는 값이다. */
     private static final long GROUP = 7_713_000_001L;

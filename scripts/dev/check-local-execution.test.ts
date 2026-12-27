@@ -54,7 +54,7 @@ function fixture() {
   put("jdk/release", 'JAVA_VERSION="25"\n');
   // 비교 기준이 없으면 인자 카탈로그 단계가 대시보드 plugin 의 테스트 폴더를 대상으로 python3 를 부른다.
   put("hermes/plugins/dashboard-profile-api/tests/.keep", "");
-  mkdirSync(join(root, "browser-image"));
+  mkdirSync(join(root, "browser"));
   for (const name of inputs) put(name, "baseline");
   for (const name of [
     "repo/check-public-safe",

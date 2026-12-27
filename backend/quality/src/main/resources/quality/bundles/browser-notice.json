@@ -10,7 +10,7 @@
     "browser-notice": {
       "title": "여러 화면 읽기, 맡기기, 로그인 카드, 심은 지시문",
       "paths": [
-        "browser-image/service/agent-tools.ts",
+        "browser/service/tools/agent-tools.ts",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserReadNotices.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/domain/ToolResultSize.java",
@@ -40,7 +40,7 @@
     "browser-notice-follow-up": {
       "title": "같은 대화에서 이어 읽기, 결제 단추 앞 멈춤",
       "paths": [
-        "browser-image/service/agent-tools.ts",
+        "browser/service/tools/agent-tools.ts",
         "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserTabTools.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/browser/application/BrowserReadNotices.java",
         "backend/core/src/main/java/com/bifos/assistant/mcp/domain/ToolResultSize.java",
