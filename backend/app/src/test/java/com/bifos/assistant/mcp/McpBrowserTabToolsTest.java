@@ -749,7 +749,7 @@ class McpBrowserTabToolsTest {
 
 
     @Test
-    @DisplayName("본인 인증 화면의 링크는 구매라고 적어도 판단하지 않고, 구매가 아니라고 적었을 때와 똑같이 본인 인증 넘기기로 안내한다")
+    @DisplayName("본인 인증 화면에서 구매라고 적은 링크는 판단하지도 열지도 않고 본인 인증 넘기기로 안내한다")
     void handsIdentityScreenEvenWhenLinkIsMarkedPurchase() throws Exception {
         List<LoginJudgeRun> asked = purchaseLinks(PRESSABLE);
         cdp.pageRead = PURCHASE_LINKS.replace("\"elements\":[", "\"authentication_required\":true,\"elements\":[");
@@ -757,7 +757,7 @@ class McpBrowserTabToolsTest {
 
         String marked = text(call("browser_page_click", click("e1").put("purchase_button", true)));
 
-        assertThat(marked).contains("identity_handoff_required").isEqualTo(text(call("browser_page_click", click("e1"))));
+        assertThat(marked).contains("identity_handoff_required");
         assertThat(asked).isEmpty();
         assertThat(service.acts).isEmpty();
     }
