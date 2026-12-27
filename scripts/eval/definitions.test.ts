@@ -145,9 +145,22 @@ test("기준 커밋과 작업 트리의 파일을 견준다", () => {
   git("init", "-q");
   write(BASE);
   git("add", ".");
+  git("commit", "-q", "-m", "검사가 생기기 전");
+  const unchecked = git("rev-parse", "HEAD");
+  mkdirSync(join(root, "scripts/eval"), { recursive: true });
+  writeFileSync(join(root, "scripts/eval/definitions.ts"), "");
+  git("add", ".");
   git("commit", "-q", "-m", "처음");
   const base = git("rev-parse", "HEAD");
   assert.deepEqual(check(base, root), []);
   write(files([question("a", "고침"), question("b", "둘째")]));
-  assert.equal(check(base, root).length, 1);
+  const [error] = check(base, root);
+  assert.match(error!, /demo\.json a: .*rev 를 2 이상.*지금 1/);
+  assert.deepEqual(
+    check(unchecked, root),
+    [],
+    "검사가 생기기 전의 기준과는 rev 를 견주지 않는다",
+  );
+  write(files([question("a", "고침", { rev: 0 }), question("b", "둘째")]));
+  assert.equal(check(unchecked, root).length, 1, "모양은 그래도 본다");
 });

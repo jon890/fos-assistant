@@ -5,6 +5,7 @@
 //   node scripts/eval/definitions.ts --check [기준 커밋]   기준이 없으면 origin/main 이다
 //
 // 서버는 rev 로만 새 글을 알아본다. 글을 고치고 rev 를 올리지 않으면 배포해도 옛 글로 돌므로 여기서 막는다.
+// 기준 커밋에 이 스크립트가 없으면 rev 를 견주지 않고 모양만 본다. 이 검사가 생기기 전에 머지된 문항은 rev 를 올릴 수 없었다.
 // 기준과의 공통 조상 뒤에 바뀐 것만 본다. 뒤처진 브랜치가 고치지 않은 문항으로 실패하지 않는다.
 // 칸마다의 형식(판정, 차례 동작)은 서버와 같은 코드를 쓰는 EvalBundlesTest 가 본다.
 import { execFileSync } from "node:child_process";
@@ -15,6 +16,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const BUNDLE_DIR = "backend/quality/src/main/resources/quality/bundles";
+const SELF = "scripts/eval/definitions.ts";
+/** 실패 뒤에 붙인다. main 에서 실패했을 때도 같은 방법으로 풀린다. */
+export const HOW_TO_FIX = `고치는 법: ${BUNDLE_DIR}/ 의 위 묶음과 문항마다 "rev" 를 적힌 값으로 올린다. 사라진 문항은 되살린다.
+main 에서 실패했으면 그렇게 고친 PR 하나를 머지하면 풀린다. 글은 되돌리지 않아도 된다.`;
 
 type Json = Record<string, unknown>;
 type Definition = { rev: number; hash: string };
@@ -177,7 +182,14 @@ function worktreeFiles(root: string): Files {
   );
 }
 
+/** 기준 커밋이 rev 를 검사하던 때의 것인가. */
+function checkedAt(root: string, revision: string): boolean {
+  return git(root, "ls-tree", "--name-only", revision, "--", SELF) !== "";
+}
+
 export function check(base: string, root = ROOT): string[] {
+  if (!checkedAt(root, base))
+    return problems(new Map(), new Map(), worktreeFiles(root));
   const ancestor = git(root, "merge-base", base, "HEAD").trim();
   return problems(
     filesAt(root, base),
@@ -199,6 +211,9 @@ if (
   }
   const errors = check(base || "origin/main");
   for (const error of errors) console.error(error);
-  if (errors.length > 0) process.exit(1);
+  if (errors.length > 0) {
+    console.error(HOW_TO_FIX);
+    process.exit(1);
+  }
   console.log("평가 문항 검사 통과");
 }
