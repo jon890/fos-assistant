@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.infra;
+package com.bifos.assistant.task.infra.repository;
 
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.TaskKind;
