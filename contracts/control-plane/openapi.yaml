@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Control Plane API
-  version: 58.5.0
+  version: 58.6.0
   description: |
+    58.6.0 은 저장한 계좌 카드의 종류 `AccountCardKind` 에 말만 한 번호를 저장할지 묻는 `ASK_SAVE` 를 더한다. 부탁한 일이 끝난 뒤에만 목록에 나오고, `confirm` 은 본문 없이 저장하며, `number` 는 이 카드의 번호도 준다
     58.5.0 은 대화에 뜬 저장한 계좌 카드의 `GET /api/v1/chat/conversations/{conversationId}/account-cards` 와 `POST .../{cardId}/confirm`, `POST .../{cardId}/close`, 답을 기다리는 새 번호 전체를 주는 `POST .../{cardId}/number` 를 더한다. 번호를 주는 경로 밖의 응답에는 뒤 네 자리만 있다
     58.4.1 은 질문 카드의 답 표시 `askMessageId` 의 설명에, 이어 하기로 본 답이 카드를 띄운 실행의 AI 계정으로 돌고 카드와 떨어져 저장되면 그 답을 가리킨 글로 남는다는 것을 더한다. 칸과 값은 바뀌지 않는다.
     58.4.0 은 공통 지침 절 `SectionView` 에 저장한 글이 설치 전체에 적용되는지 알리는 `installationWide` 를 더한다. 거짓이면 저장한 그룹에만 적용된다.

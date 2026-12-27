@@ -541,7 +541,6 @@ McpProductPageBrowser
 McpReportTool
 McpServiceConnectTool
 McpSimilarTopics
-McpTaskTools
 McpToolCatalog
 McpToolListSessions
 McpToolRegistry
