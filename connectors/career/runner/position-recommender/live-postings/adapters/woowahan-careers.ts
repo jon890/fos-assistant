@@ -152,14 +152,22 @@ export function parseWoowahanRecruit(
   recruit: WoowaRecruit,
   contents: string,
 ): Posting | null {
+  return postingFromWoowahanBody(recruit, htmlToText(contents));
+}
+
+function isExcludedWoowahanTitle(title: string): boolean {
+  return isContractRole(title) || isNonTargetTitle(title);
+}
+
+function postingFromWoowahanBody(
+  recruit: WoowaRecruit,
+  body: string,
+): Posting | null {
   const title = cleanDetail(recruit.recruitName ?? "", 160);
   const recruitNumber = recruit.recruitNumber ?? "";
-  if (!title || !recruitNumber) return null;
+  if (!title || !recruitNumber || isExcludedWoowahanTitle(title)) return null;
 
-  const body = htmlToText(contents);
   const fullText = `${title} ${body}`;
-  if (isContractRole(title)) return null;
-  if (isNonTargetTitle(title)) return null;
   // 제목이 `Server(배차시스템)`처럼 도메인만 담고 스택을 안 적는 경우가 있어 본문까지 함께 본다.
   if (!isTargetRole(fullText)) return null;
 
@@ -201,14 +209,14 @@ export function parseWoowahanRecruit(
 
 /**
  * 목록 응답에는 recruitContents가 비어 있어 직무를 본문으로 판정하지 못한다.
- * 알려진 비기술 제목만 빼고 상세를 받는다. 제목만으로 직무를 모르는 공고도 상세에서 판정한다.
+ * 제목에서 제외가 확실한 공고만 빼고 상세를 받는다.
  */
 export function woowahanListCandidates<T extends { recruitName?: string }>(
   list: T[],
 ): T[] {
   return list.filter((recruit) => {
-    const name = recruit.recruitName ?? "";
-    return Boolean(name) && !isNonTargetTitle(name);
+    const title = cleanDetail(recruit.recruitName ?? "", 160);
+    return Boolean(title) && !isExcludedWoowahanTitle(title);
   });
 }
 
@@ -249,12 +257,16 @@ export const woowahanCareersAdapter: SourceAdapter = {
         ) {
           throw new Error("본문 응답의 꼴이 다르다");
         }
-        const contents = item.recruitContents ?? "";
-        const posting = parseWoowahanRecruit(item, contents);
+        const body = htmlToText(item.recruitContents ?? "");
+        const posting = postingFromWoowahanBody(item, body);
         if (
-          !contents.trim() ||
-          (posting && !posting.mainTasks && !posting.requirements)
+          !posting &&
+          !body &&
+          !isExcludedWoowahanTitle(cleanDetail(item.recruitName, 160))
         ) {
+          throw new Error("읽을 본문이 없고 제목만으로 직무를 판단할 수 없다");
+        }
+        if (posting && !posting.mainTasks && !posting.requirements) {
           detailWarnings++;
           errors.push(
             `woowahan-careers detail ${recruit.recruitNumber}: 업무와 자격을 찾지 못했다`,
