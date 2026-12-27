@@ -12,6 +12,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -42,9 +43,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.mcp.browser.application.LoginBoundary;
-import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
@@ -121,11 +120,11 @@ class ChoiceOrderSheetActTest {
             TestBrowserScopes.none(), RESOURCES);
         var frames = mock(BrowserRunFrames.class);
         var trail = mock(TaskKnowledgeTrail.class);
-        var guard = mock(LoginScreenGuard.class);
+        // 가릴 본인 정보가 없으면 결과를 그대로 준다
+        var guard = mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call));
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
-            guard, mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call)),
-            TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
+            guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
             new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(HeldIdentities.class)), grant, new McpBrowserRetries(), RESOURCES, sites, null));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");

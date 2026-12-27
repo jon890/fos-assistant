@@ -2828,10 +2828,31 @@ test(
           `<form>${password}<label>카드번호<input></label>${buttons}</form>`,
           [true, true, true],
         ],
+        // 로그인과 본인 확인의 인증 화면은 비서가 단추를 누르고, 번호 칸에는 넣지 않는다
         [
           "인증번호 화면",
           `<form><label>인증번호<input></label>${buttons}</form>`,
+          [true, false, false],
+        ],
+        [
+          "form 없는 인증번호 칸 옆의 확인 단추",
+          `<label>인증번호<input></label><button>확인</button>`,
+          [true, false],
+        ],
+        [
+          "결제 인증번호 화면",
+          `<form><label>결제 인증번호<input></label>${buttons}</form>`,
           [true, true, true],
+        ],
+        [
+          "계좌 비밀번호가 함께 있는 인증번호 화면",
+          `<form><label>인증번호<input></label><label>계좌 비밀번호<input type="password"></label>${buttons}</form>`,
+          [true, true, true, true],
+        ],
+        [
+          "키패드가 옆에 뜬 인증번호 화면",
+          `<form><label>인증번호<input></label>${buttons}</form><div><button>1</button><button>2</button></div>`,
+          [true, true, true, true, true],
         ],
         // 뜻이 분명하지 않은 비밀번호 칸이다. 이름을 늘어놓아 막지 않으므로 처음 보는 이름도 잠긴다
         ...[
