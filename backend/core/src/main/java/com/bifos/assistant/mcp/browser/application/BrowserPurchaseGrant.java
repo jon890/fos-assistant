@@ -84,7 +84,7 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
-    /** 실행마다 탭별로 마지막에 읽은 주소다. 다른 탭을 읽고 돌아와도, 실행이 끝난 뒤에도 남는다. {@link #reads} 와 함께 밀려난다. */
+    /** 실행마다 탭별로 마지막으로 열거나 읽은 주소다. 다른 탭을 읽고 돌아와도, 실행이 끝난 뒤에도 남는다. {@link #reads} 와 따로 1,024개까지 기억한다. */
     private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
     /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
     private long lastForgotten;

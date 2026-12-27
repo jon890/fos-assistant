@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.io.BufferedInputStream;
@@ -64,7 +65,7 @@ class DockerProxyBrowserRuntimeHttpTest {
             runtime.remove(CREATED);
             assertThat(runtime.locate(CREATED)).isTrue();
             assertThat(routes.route(CREATED).map(route -> route.http().toString())).contains("http://192.0.2.10:10001");
-            assertThat(runtime.list()).containsExactly(new RuntimeContainer(new BrowserRef("listed"), KEY, true));
+            assertThat(runtime.list()).containsExactly(new HostedBrowser(new BrowserRef("listed"), KEY, true));
 
             List<Request> requests = proxy.requests();
             assertThat(requests)
@@ -171,7 +172,7 @@ class DockerProxyBrowserRuntimeHttpTest {
 
 
     private static DockerServiceRoutes routes() {
-        return new DockerServiceRoutes(browser -> new byte[32]);
+        return new DockerServiceRoutes(FakeBrowserService.ready());
     }
 
 

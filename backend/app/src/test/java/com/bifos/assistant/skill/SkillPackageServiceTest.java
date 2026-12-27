@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -66,8 +65,6 @@ class SkillPackageServiceTest {
 
     private static final String OWNED = "skill-pkg-owned";
     private static final String OWNED_PROFILE = "skill-pkg-owned-profile";
-    private static final String GROUP = "skill-pkg-group";
-    private static final String GROUP_PROFILE = "skill-pkg-group-profile";
 
     private static final CurrentUser OWNER = new CurrentUser(81L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final CurrentUser MEMBER = new CurrentUser(82L, "kid@example.com", "아이", 1L, UserRole.MEMBER);
@@ -98,14 +95,9 @@ class SkillPackageServiceTest {
 
     @BeforeEach
     void setUp() {
-        for (String profile : List.of(OWNED_PROFILE, GROUP_PROFILE)) {
-            store.deleteAll(profile);
-        }
-        for (String code : List.of(OWNED, GROUP)) {
-            agents.findByCode(code).ifPresent(agents::delete);
-        }
-        agents.save(agent(OWNED, OWNED_PROFILE, AgentVisibility.PRIVATE));
-        agents.save(agent(GROUP, GROUP_PROFILE, AgentVisibility.GROUP));
+        store.deleteAll(OWNED_PROFILE);
+        agents.findByCode(OWNED).ifPresent(agents::delete);
+        agents.save(agent(OWNED, OWNED_PROFILE));
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(WITHOUT_SKILLS);
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("hermes-help", "Hermes 기본", true)));
     }
@@ -240,14 +232,14 @@ class SkillPackageServiceTest {
 
 
     @Test
-    @DisplayName("편집자가 아니면 zip 을 보기 전에 미리보기와 올리기, 큰 zip 경로 모두 FORBIDDEN 이다")
-    void nonEditorIsForbiddenBeforeReadingZip() {
+    @DisplayName("주인이 아니면 zip 을 보기 전에 미리보기와 올리기, 큰 zip 경로 모두 AGENT_NOT_FOUND 다")
+    void nonOwnerIsNotFoundBeforeReadingZip() {
         byte[] notZip = "not a zip".getBytes(StandardCharsets.UTF_8);
 
-        assertCode(() -> packages.preview(MEMBER, GROUP, notZip), ErrorCode.FORBIDDEN);
-        assertCode(() -> packages.upload(MEMBER, GROUP, notZip, null), ErrorCode.FORBIDDEN);
-        assertCode(() -> packages.previewTooLarge(MEMBER, GROUP), ErrorCode.FORBIDDEN);
-        assertCode(() -> packages.uploadTooLarge(MEMBER, GROUP), ErrorCode.FORBIDDEN);
+        assertCode(() -> packages.preview(MEMBER, OWNED, notZip), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> packages.upload(MEMBER, OWNED, notZip, null), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> packages.previewTooLarge(MEMBER, OWNED), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> packages.uploadTooLarge(MEMBER, OWNED), ErrorCode.AGENT_NOT_FOUND);
     }
 
 
@@ -355,7 +347,7 @@ class SkillPackageServiceTest {
     }
 
 
-    private static Agent agent(String code, String profile, AgentVisibility visibility) {
+    private static Agent agent(String code, String profile) {
         return Agent.of(
             code,
             code,
@@ -363,7 +355,6 @@ class SkillPackageServiceTest {
             "http://agent-runtime.test/p/" + profile,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             OWNER.id());
     }
 

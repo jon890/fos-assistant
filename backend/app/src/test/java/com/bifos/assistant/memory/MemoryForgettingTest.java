@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -106,7 +105,7 @@ class MemoryForgettingTest {
         clock.set(NOW);
         Long agentId = agents.findByCode(AGENT_CODE).orElseGet(() -> agents.save(Agent.of(
             AGENT_CODE, "기억 지우기 검사", AGENT_CODE, "http://runtime.test/p/" + AGENT_CODE,
-            CostMode.API, CredentialScope.DEDICATED, AgentVisibility.GROUP, null))).id();
+            CostMode.API, CredentialScope.DEDICATED, null))).id();
         conversationId = conversations.save(Conversation.startedBy(DAD.id(), "기억 지우기", agentId, NOW.minusSeconds(600))).id();
     }
 

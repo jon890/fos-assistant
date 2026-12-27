@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -160,7 +159,7 @@ class ConnectorBindingServiceLockTest {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         jdbc.update("UPDATE agent_connector_binding SET restart_required_since = ?", Timestamp.from(LONG_AGO));
         Instant shown = shownTo(admin);
@@ -216,7 +215,7 @@ class ConnectorBindingServiceLockTest {
         CurrentUser next = user(UserRole.MEMBER, 1L);
         CurrentUser admin = user(UserRole.ADMIN, 1L);
         connect(owner, DEMO, VALUES);
-        Agent agent = agent(owner, AgentVisibility.PRIVATE);
+        Agent agent = agent(owner);
         service.bind(owner, agent.code(), DEMO);
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -264,7 +263,7 @@ class ConnectorBindingServiceLockTest {
     void lockedEventWatchReadWaitsAndEntitySaveKeepsState() throws Exception {
         CurrentUser owner = user(UserRole.MEMBER, 1L);
         connect(owner, DEMO, VALUES);
-        service.bind(owner, agent(owner, AgentVisibility.PRIVATE).code(), DEMO);
+        service.bind(owner, agent(owner).code(), DEMO);
         Long id = onlyBinding().id();
         assertThat(transactions.<Optional<String>>execute(status -> bindings.lockEventWatchState(id))).as("꺼진 바인딩").isEmpty();
         transactions.executeWithoutResult(status -> bindings.switchEventWatch(id, true, "처음"));
@@ -337,7 +336,7 @@ class ConnectorBindingServiceLockTest {
     }
 
 
-    protected Agent agent(CurrentUser owner, AgentVisibility visibility) {
+    protected Agent agent(CurrentUser owner) {
         String code = "lock-" + UUID.randomUUID().toString().substring(0, 13);
         return agents.save(Agent.of(
             code,
@@ -346,7 +345,6 @@ class ConnectorBindingServiceLockTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             owner.id()));
     }
 

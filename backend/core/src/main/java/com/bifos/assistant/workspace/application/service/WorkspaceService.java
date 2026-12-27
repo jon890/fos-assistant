@@ -1,7 +1,6 @@
 package com.bifos.assistant.workspace.application.service;
 
 import com.bifos.assistant.agent.application.AgentService;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
@@ -52,7 +51,7 @@ public class WorkspaceService {
     public WorkspaceStatus status(CurrentUser user) {
         List<WorkspaceAgent> shared = agents.readableBy(user).stream()
             .filter(agent -> user.id().equals(agent.ownerUserId()))
-            .map(agent -> new WorkspaceAgent(agent.code(), agent.name(), agent.visibility() == AgentVisibility.GROUP))
+            .map(agent -> new WorkspaceAgent(agent.code(), agent.name()))
             .toList();
         int running = limiter.used(user.id());
         WorkspaceProperties current = properties.current();
