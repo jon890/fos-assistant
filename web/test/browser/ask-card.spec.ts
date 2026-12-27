@@ -1,4 +1,4 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, Route, TestInfo } from "@playwright/test";
 import {
   ASK_CARD_PROBE,
   ASK_CHIPS_PROBE,
@@ -397,77 +397,22 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
       (message: { role: string }) => message.role,
     );
   };
-  /** 다음 송신 한 번만 실패시키고 센다. Chromium 153에서는 마지막 times: 1 route를 해제하는 동안 바로 뒤의 복구 조회가 유실될 수 있어 route는 유지한다. */
-  const failNextSend = async () => {
-    const sends = { count: 0 };
-    await page.route("**/api/chat/stream", (route) => {
-      sends.count++;
-      if (sends.count > 1) return route.continue();
-      return route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ code: "HERMES_UNAVAILABLE", message: "down" }),
-      });
+  /** 저장하지 않고 실패한 송신이다. */
+  const down = (route: Route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ code: "HERMES_UNAVAILABLE", message: "down" }),
     });
-    return sends;
-  };
 
-  await test.step("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있다", async () => {
+  await test.step("보낸 답이 전송에 실패하면 카드를 다시 누를 수 있고, 다시 보낸 답의 응답이 유실되면 저장된 답을 복구하고 또 보내지 않는다", async () => {
     // 답이 끝난 뒤에 누른다. 답이 오는 동안 누른 답은 대기 메시지로 쌓여 아래에서 실패시킬 요청을 지나지 않는다.
     const card = await askWith(page, ASK_CARD_PROBE);
-    const sends = await failNextSend();
-    await card.getByRole("radio", { name: "행복담" }).check();
-    await card.getByRole("checkbox", { name: "국밥" }).check();
-    await card.getByTestId("ask-submit").click();
-
-    // 실패한 답이 치워지면 카드가 다시 마지막 답의 카드가 된다. 고른 것도 그대로 남는다.
-    await expect.poll(() => sends.count).toBe(1);
-    await expect(card.getByTestId("ask-submit")).toBeEnabled();
-    await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
-    await expect(card.getByRole("checkbox", { name: "국밥" })).toBeChecked();
-    await expect(sent).toHaveCount(1);
-    expect(conversationIdOf(page.url())).toBe(conversationId);
-    expect(sends.count).toBe(1);
-    expect(fallbackSends).toBe(0);
-    expect(await roles()).toEqual(["USER", "ASSISTANT"]);
-    await card.getByTestId("ask-submit").click();
-    await expect(lastSent(page)).toHaveText(
-      "식당 이름: 행복담\n먹은 메뉴: 국밥",
-    );
-    await expect(answers).toHaveCount(2);
-    await expect(card.getByTestId("ask-submit")).toHaveCount(0);
-    await expectAnswerEnded(page);
-    expect(sends.count).toBe(2);
-    expect(fallbackSends).toBe(0);
-  });
-
-  await test.step("빠른 답을 보내다 실패하면 카드를 다시 누를 수 있다", async () => {
-    await page.unroute("**/api/chat/stream");
-    const card = await askWith(page, ASK_QUICK_PROBE);
-    const sends = await failNextSend();
-    const chosen = card.getByTestId("ask-option").filter({ hasText: "비빔밥" });
-    await chosen.click();
-
-    // 실패한 답이 치워지면 카드가 다시 열리고 누른 선택지가 골라진 채 남는다.
-    await expect.poll(() => sends.count).toBe(1);
-    await expect(sent).toHaveCount(3);
-    await expect(card).toHaveAttribute("data-state", "open");
-    await expect(chosen).toHaveAttribute("aria-pressed", "true");
-    await expect(chosen).toBeEnabled();
-    await chosen.click();
-    await expect(lastSent(page)).toHaveText("점심: 비빔밥");
-    await expect(answers).toHaveCount(4);
-    await expectAnswerEnded(page);
-    expect(sends.count).toBe(2);
-  });
-
-  await test.step("수락한 카드 답의 응답이 유실되면 저장된 답을 복구하고 다시 보내지 않는다", async () => {
-    await page.unroute("**/api/chat/stream");
-    const card = await askWith(page, ASK_CARD_PROBE);
-    const before = await roles();
     let sends = 0;
+    // Chromium 153에서는 마지막 times: 1 route를 해제하는 동안 바로 뒤의 복구 조회가 유실될 수 있어 route는 유지한다.
     await page.route("**/api/chat/stream", async (route) => {
       sends++;
+      if (sends === 1) return down(route);
       // 실제 BFF와 backend가 카드 답을 저장하고 실행을 끝낸 뒤 중계 응답만 잃게 한다.
       const accepted = await route.fetch();
       expect(accepted.ok()).toBeTruthy();
@@ -477,24 +422,64 @@ test("질문 카드의 답을 보내다 실패하거나 응답이 늦어도 다�
         body: "{}",
       });
     });
-    const draft = page.getByRole("textbox", { name: "메시지" });
-    await draft.fill("이어 쓸 글");
     await card.getByRole("radio", { name: "행복담" }).check();
     await card.getByRole("checkbox", { name: "국밥" }).check();
     await card.getByTestId("ask-submit").click();
-    await expect(answers).toHaveCount(6);
+
+    // 실패한 답이 치워지면 카드가 다시 마지막 답의 카드가 된다. 고른 것도 그대로 남는다.
+    await soon(async () => sends).toBe(1);
+    await expect(card.getByTestId("ask-submit")).toBeEnabled();
+    await expect(card.getByRole("radio", { name: "행복담" })).toBeChecked();
+    await expect(card.getByRole("checkbox", { name: "국밥" })).toBeChecked();
+    await expect(sent).toHaveCount(1);
+    expect(conversationIdOf(page.url())).toBe(conversationId);
+    expect(sends).toBe(1);
+    expect(fallbackSends).toBe(0);
+    expect(await roles()).toEqual(["USER", "ASSISTANT"]);
+
+    const draft = page.getByRole("textbox", { name: "메시지" });
+    await draft.fill("이어 쓸 글");
+    await card.getByTestId("ask-submit").click();
+    await expect(lastSent(page)).toHaveText(
+      "식당 이름: 행복담\n먹은 메뉴: 국밥",
+    );
+    await soon(() => answers.count()).toBe(2);
     await expectAnswerEnded(page);
     await expectFolded(card, "행복담 / 국밥");
     await expect(draft).toHaveValue("이어 쓸 글");
     expect(conversationIdOf(page.url())).toBe(conversationId);
-    expect(sends).toBe(1);
+    expect(sends).toBe(2);
     expect(fallbackSends).toBe(0);
-    expect(await roles()).toEqual([...before, "USER", "ASSISTANT"]);
+    expect(await roles()).toEqual(["USER", "ASSISTANT", "USER", "ASSISTANT"]);
     const pending = await page.request.get(
       `/api/chat/conversations/${conversationId}/pending`,
     );
     expect(pending.ok()).toBeTruthy();
     expect((await pending.json()).items).toHaveLength(0);
+    await page.unroute("**/api/chat/stream");
+  });
+
+  await test.step("빠른 답을 보내다 실패하면 카드를 다시 누를 수 있다", async () => {
+    const card = await askWith(page, ASK_QUICK_PROBE);
+    let sends = 0;
+    await page.route("**/api/chat/stream", (route) => {
+      sends++;
+      return sends === 1 ? down(route) : route.continue();
+    });
+    const chosen = card.getByTestId("ask-option").filter({ hasText: "비빔밥" });
+    await chosen.click();
+
+    // 실패한 답이 치워지면 카드가 다시 열리고 누른 선택지가 골라진 채 남는다.
+    await soon(async () => sends).toBe(1);
+    await expect(sent).toHaveCount(3);
+    await expect(card).toHaveAttribute("data-state", "open");
+    await expect(chosen).toHaveAttribute("aria-pressed", "true");
+    await expect(chosen).toBeEnabled();
+    await chosen.click();
+    await expect(lastSent(page)).toHaveText("점심: 비빔밥");
+    await soon(() => answers.count()).toBe(4);
+    await expectAnswerEnded(page);
+    expect(sends).toBe(2);
     await page.unroute("**/api/chat/stream");
   });
 
