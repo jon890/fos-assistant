@@ -15,6 +15,9 @@ import com.bifos.assistant.quality.config.QualityProperties;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.infra.QualityRunRepository;
 import com.bifos.assistant.shared.auth.AuthProperties;
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
+import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.shared.auth.ControlPlaneJwtFilter;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -53,6 +56,17 @@ class CommonModulesWiringTest {
         assertThat(List.of(moduleOf(ControlPlaneJwtFilter.class), moduleOf(DataKeyService.class), moduleOf(AppUser.class),
             moduleOf(Agent.class), moduleOf(QualityRun.class)))
                 .containsExactly("shared", "shared", "user", "core", "quality");
+    }
+
+
+    @Test
+    @DisplayName("개인 구독 토큰의 저장 값과 쿼리는 user 모듈에서 읽고, 저장 빈을 등록한다")
+    void loadsCredentialStorageFromUser() {
+        assertThat(List.of(moduleOf(ProviderCredentialStore.class), moduleOf(ProviderCredentialRepository.class),
+            moduleOf(ProviderCredentialsCodec.class)))
+                .containsExactly("user", "user", "user");
+        assertThat(context.getBeanNamesForType(ProviderCredentialStore.class)).isNotEmpty();
+        assertThat(context.getBeanNamesForType(ProviderCredentialRepository.class)).isNotEmpty();
     }
 
 

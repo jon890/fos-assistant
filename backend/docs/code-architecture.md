@@ -12,7 +12,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | 모듈 | 두는 것 | 의존하는 모듈 |
 | --- | --- | --- |
 | `shared` | 최상위 패키지 `shared` 와 `crypto`, 계약에서 만든 응답 record(`shared.contract`), 계약 검사 도구 | 없음 |
-| `user` | 최상위 패키지 `user` | `shared` |
+| `user` | 최상위 패키지 `user` 와, 개인 구독 토큰을 저장하고 읽는 `subscription` 클래스 | `shared` |
 | `core` | 나머지 기능 패키지, 설정 파일과 Flyway 파일 | `shared`, `user` |
 | `quality` | 최상위 패키지 `quality` 와 평가 묶음, 시나리오 파일 | `shared`, `user`, `core` |
 | `admin` | 관리자 코드 | `shared`, `user`, `core`, `quality` |
@@ -184,7 +184,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
 `task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
-`subscription` 은 `mcp` 와 `connector` 사이다. 사용자의 개인 구독 토큰을 감싸 두고, 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `user` 에 두고 `subscription` 이 구현한다.
+`subscription` 은 `mcp` 와 `connector` 사이다. 토큰 값과 JSON codec, `app_user.provider_credentials` 쿼리, 그 칸을 읽고 쓰는 저장은 `user` Gradle 모듈에 둔다. 그 모듈은 `core` 를 모르므로 거절과 만료 알림은 `CredentialNotice` 로 같은 트랜잭션 안에서 보내고, 알림 종류와 본문은 `core` 가 고른다. Hermes 반영과 만료 확인, 화면 서비스는 `core` 에 남고 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `user` 에 두고 `subscription` 이 구현한다.
 `followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 작업 트리(`worktree`)가 `followup` 을 쓴다.
 `browser`는 `worklog` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user`를 쓰고 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 넘기기와 구매 허락이 지키는 창을 확인하려고 `browser`에 `BrowserKeptTabs`를 두고 `connector`가 구현한다.
 `notification` 은 `browser` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.
