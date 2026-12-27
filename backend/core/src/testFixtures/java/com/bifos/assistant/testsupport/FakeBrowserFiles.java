@@ -79,32 +79,33 @@ public final class FakeBrowserFiles implements BrowserFileLink {
 
 
     @Override
-    public synchronized Latest latest(Target target) {
+    public synchronized Reply<Latest> latest(Target target) {
         List<Held> own = own(target);
         return answer(own, downloading || own.isEmpty() ? null : own.getLast());
     }
 
 
     @Override
-    public synchronized Latest named(Target target, String name) {
+    public synchronized Reply<Latest> named(Target target, String name) {
         List<Held> own = own(target);
         return answer(own, own.stream().filter(held -> held.file().name().equals(name)).findFirst().orElse(null));
     }
 
 
     @Override
-    public synchronized byte[] read(Target target, ReceivedFile file) {
+    public synchronized Reply<byte[]> read(Target target, ReceivedFile file) {
         byte[] body = own(target).stream().filter(held -> held.file().equals(file)).findFirst().orElseThrow().body();
         if (broken || body == null) {
             throw new IllegalStateException("browser file request failed");
         }
-        return body;
+        return new Done<>(body);
     }
 
 
     @Override
-    public synchronized void remove(Target target, ReceivedFile file) {
+    public synchronized Reply<Void> remove(Target target, ReceivedFile file) {
         files.removeIf(held -> held.file().equals(file) && target.conversationId().equals(held.conversationId()));
+        return new Done<>(null);
     }
 
 
@@ -113,8 +114,8 @@ public final class FakeBrowserFiles implements BrowserFileLink {
     }
 
 
-    private Latest answer(List<Held> own, Held found) {
-        return new Latest(Optional.ofNullable(found).map(Held::file), found == null && downloading, own.size() - (found == null ? 0 : 1),
-            files.size() - own.size());
+    private Reply<Latest> answer(List<Held> own, Held found) {
+        return new Done<>(new Latest(Optional.ofNullable(found).map(Held::file), found == null && downloading, own.size() - (found == null ? 0 : 1),
+            files.size() - own.size()));
     }
 }

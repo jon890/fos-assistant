@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 /**
  * 저장한 번호를 다시 보이거나 계좌를 지울 카드를 띄우는 MCP 도구 {@code account_card} 다. 규칙은 docs/features/memory/account-numbers/design.md 의 「비서 도구」 와 「카드」 가 갖는다.
  *
- * <p>카드만 띄우고 지우거나 번호를 풀지 않는다. 카드의 화면이 들어올 때까지 {@link McpToolRule#OFF} 로 비서에게 주지 않는다.
+ * <p>카드만 띄우고 지우거나 번호를 풀지 않는다. 사람이 보낸 turn 의 루트 실행만 받는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -51,7 +51,7 @@ public class McpAccountCardTool implements McpTool<AccountCardArguments> {
 
     @Override
     public Set<McpToolRule> rules() {
-        return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY, McpToolRule.OFF);
+        return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY);
     }
 
 

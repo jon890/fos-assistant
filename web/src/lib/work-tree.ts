@@ -152,6 +152,25 @@ export function nowText(item: WorkTreeItem): string {
   return text;
 }
 
+/** 카드에 보일 종류 이름이다. 이름이 없어 제목이 종류를 말하면 null 이다(ui-redesign 스펙 REQ10) */
+export function cardKindText(item: WorkTreeItem): string | null {
+  return item.title?.trim() ? kindLabel(item) : null;
+}
+
+/**
+ * 카드에 보일 지금 단계다. 카드가 이미 말한 것이면 null 이다(ui-redesign 스펙 REQ10). 「승인할 일」 의 「승인을 기다려요」 처럼 종류와 같은
+ * 기다림, 아래 「다시 시도」 줄이 이미 보이는 실행하지 못한 까닭이 그렇다. 끝난 수나 로그인 안내가 붙으면 그대로 보인다.
+ */
+export function cardNowText(item: WorkTreeItem): string | null {
+  const now = item.now;
+  if (now.total === null && !now.loginExpiredSubtaskId) {
+    if (now.refusal !== null) {
+      if (failedApprovals(item).length > 0) return null;
+    } else if (now.wait === item.kind) return null;
+  }
+  return nowText(item);
+}
+
 const APPROVAL_STATE_TEXT: Record<string, string> = {
   PENDING: "승인을 기다려요",
   WAITING: "화면에서 할 일을 기다려요",

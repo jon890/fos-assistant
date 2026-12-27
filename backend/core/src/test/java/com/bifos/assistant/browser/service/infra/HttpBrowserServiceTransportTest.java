@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.service.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
@@ -120,10 +121,16 @@ class HttpBrowserServiceTransportTest {
         try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             closedPort = socket.getLocalPort();
         }
+        Map<String, String> signedHeaders = request("GET", "/v1/screen.stream", containerKey, clock.millis()).headers();
         ServiceRequest request = new ServiceRequest(
-            URI.create("http://127.0.0.1:" + closedPort + "/v1/ready"), "GET", Map.of(), NO_BODY, Duration.ofSeconds(2));
+            URI.create("http://127.0.0.1:" + closedPort + "/v1/ready"), "GET", signedHeaders, NO_BODY, Duration.ofSeconds(2));
 
         assertThat(transport.send(request)).isEqualTo(Optional.empty());
+        ServiceRequest stream = new ServiceRequest(
+            URI.create("ws://127.0.0.1:" + closedPort + "/v1/screen.stream"), "GET", request.headers(), NO_BODY, Duration.ofSeconds(2));
+        assertThat(transport.connect(stream, containerKey, event -> {
+        }, () -> {
+        })).as("스트림은 원인의 종류만 알린다").isEqualTo(new BrowserRemoteScreen.Unreachable("ConnectException"));
     }
 
 

@@ -60,7 +60,8 @@ export function accountGroups(accounts: readonly SavedAccount[]) {
 }
 
 /**
- * 양식에서 보낼 칸이다. 고칠 때는 바뀐 칸만 담고, 비워 둔 번호는 빼서 저장한 번호가 그대로 남는다. 예금주는 비워서 지울 수 있다.
+ * 양식에서 보낼 칸이다. 고칠 때는 바뀐 칸만 담고, 비워 둔 번호는 빼서 저장한 번호가 그대로 남는다. 예금주는 비워서 지울 수 있다. 번호 칸이 없는
+ * 양식은 번호를 보내지 않는다.
  */
 export function accountInput(
   form: FormData,
@@ -71,8 +72,10 @@ export function accountInput(
     const value = String(form.get(name) ?? "").trim();
     if (saved === null || value !== saved[name]) input[name] = value;
   }
-  const number = String(form.get("number") ?? "").trim();
-  if (saved === null || number !== "") input.number = number;
+  const typed = form.get("number");
+  const number = String(typed ?? "").trim();
+  if (typed !== null && (saved === null || number !== ""))
+    input.number = number;
   return input;
 }
 

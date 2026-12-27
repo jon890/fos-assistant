@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { ConnectionBadge } from "@/components/connector/connection-badge";
 import { ConnectorChangeList } from "@/components/connector/connector-changes";
 import { ConnectorExamples } from "@/components/connector/connector-examples";
@@ -31,6 +32,7 @@ import {
   type ConnectorExample,
 } from "@/lib/connector-examples";
 import { CONNECTOR_REMOVED_MESSAGE } from "@/lib/connector-onboarding";
+import { cn } from "@/lib/utils";
 
 /** 직접 만든 서비스의 주소다. 목록 카드가 「서비스 열기」 로 바로 연다. 그 밖의 링크는 「자세히」 안에 둔다. */
 function ownServiceHref(connector: ConnectorSummary): string | null {
@@ -302,7 +304,11 @@ function CardActions({
       {connectable || connected || serviceHref ? (
         <CardFooter className="mt-auto flex-wrap gap-x-2 gap-y-3">
           {serviceHref ? (
-            <Button asChild variant="outline" className="relative z-10 flex-1">
+            <Button
+              asChild
+              variant="outline"
+              className={cn(COMPACT_BUTTON, "relative z-10")}
+            >
               <a
                 data-testid="connector-service-link"
                 href={serviceHref}
@@ -318,7 +324,7 @@ function CardActions({
           {connectable ? (
             <Button
               data-testid="connector-action"
-              className="relative z-10 flex-1"
+              className={cn(COMPACT_BUTTON, "relative z-10")}
               onClick={() => onConnect(connector)}
             >
               연결하기
@@ -329,7 +335,7 @@ function CardActions({
             <Button
               data-testid="connector-disconnect"
               variant="outline"
-              className="relative z-10 flex-1"
+              className={cn(COMPACT_BUTTON, "relative z-10")}
               disabled={locked}
               onClick={() => onDisconnect(connector)}
               aria-label={`${connector.title} 끊기`}

@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures.ts";
 import { FRAME, fakeScreen, type Input } from "./fake-screen.ts";
 import { progressLine, routeHandoffEvents } from "./helpers.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
+import { resumeByServer } from "./server-resume.ts";
 
 const TAB = "ABCDEF0123456789";
 
@@ -24,8 +25,10 @@ const NEWER = {
 
 const DEVICE_TITLE = "본인 인증이 떴어요";
 const CAPTCHA_TITLE = "그림 글자 확인이 떴어요";
+const CAPTCHA_DONE =
+  "[링크드인] 그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 const DEVICE_DONE =
-  "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.";
+  "[네이버 쇼핑] 본인 인증을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.";
 
 /** 새 대화를 만들어 질문 하나와 답 하나를 저장하고 그 공개 식별자를 돌려준다. */
 async function createConversation(page: Page): Promise<string> {
@@ -49,13 +52,13 @@ async function routeHandoffs(
 }
 
 /** 카드 닫기를 대역한다. 받은 본문을 모으고 `result` 가 주는 답을 돌려준다. */
-async function routeClose(page: Page, result: () => string) {
+async function routeClose(page: Page, result: () => string | Promise<string>) {
   const bodies: unknown[] = [];
   await page.route(
     "**/api/chat/conversations/*/handoffs/*/close",
-    (route: Route) => {
+    async (route: Route) => {
       bodies.push(route.request().postDataJSON());
-      return route.fulfill({ json: { result: result() } });
+      return route.fulfill({ json: { result: await result() } });
     },
   );
   return bodies;
@@ -218,7 +221,7 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
   });
 });
 
-test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전체 화면으로, 데스크톱은 창 오른쪽에 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면을 닫고 정해 둔 글을 보내며, 휴대폰의 뒤로 가기는 화면만 접는다 @both", async ({
+test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전체 화면으로, 데스크톱은 창 오른쪽에 펼치며, 도구 줄 없이 한 줄과 두 단추만 두고 「다 했어요」 가 화면과 카드를 닫으면 서버가 이어 간 답이 붙고, 휴대폰의 뒤로 가기는 화면만 접는다 @both", async ({
   page,
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
@@ -226,7 +229,10 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
   const conversationId = await createConversation(page);
   let open: unknown[] = [HANDOFF];
   await routeHandoffs(page, conversationId, () => open);
-  const closes = await routeClose(page, () => "CONTINUE");
+  const closes = await routeClose(page, async () => {
+    await resumeByServer(page, conversationId, DEVICE_DONE);
+    return "RESUMED";
+  });
   await page.goto("/connections");
   await page.goto(`/chat/${conversationId}`);
 
@@ -355,7 +361,7 @@ test("카드의 「화면 열기」 는 넘겨받은 화면을 휴대폰은 전�
   const written = await page.getByTestId("user-message").count();
   await actions.getByRole("button", { name: "다 했어요", exact: true }).click();
   await expect(screen).toHaveCount(0);
-  // 단추가 보낸 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 보낸 글을 안다
+  // 서버가 이어 간 글은 말풍선으로 그리지 않는다. 가짜 Hermes 가 받은 글을 답에 되돌려 이어 간 것을 안다
   await expect(page.getByTestId("assistant-message").last()).toContainText(
     DEVICE_DONE,
   );
@@ -621,7 +627,7 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
     { outcome: "STOP" },
   ]);
 
-  await test.step("한 카드의 「그만할래요」 는 그 카드만 닫고, 다른 카드의 「다 했어요」 는 그 사이트 이름을 붙여 보낸다", async () => {
+  await test.step("한 카드의 「그만할래요」 는 그 카드만 닫고, 다른 카드의 「다 했어요」 는 그 카드만 이어 가게 한다", async () => {
     const linkedin = {
       ...NEWER,
       connectorId: "linkedin",
@@ -631,7 +637,7 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
     const closed: { handoffId: string; outcome: string }[] = [];
     await page.route(
       "**/api/chat/conversations/*/handoffs/*/close",
-      (route: Route) => {
+      async (route: Route) => {
         const handoffId = route.request().url().split("/").at(-2) ?? "";
         const { outcome } = route.request().postDataJSON() as {
           outcome: string;
@@ -641,12 +647,10 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
           (handoff) =>
             (handoff as { handoffId: string }).handoffId !== handoffId,
         );
-        // 이어 가는 글의 사이트 이름은 서버가 답한 것을 쓴다(Control Plane 이 낸 로그인 카드는 플러그인 이름이 같다).
+        if (outcome !== "STOP")
+          await resumeByServer(page, conversationId, CAPTCHA_DONE);
         return route.fulfill({
-          json:
-            outcome === "STOP"
-              ? { result: "STOPPED" }
-              : { result: "CONTINUE", siteName: "링크드인" },
+          json: { result: outcome === "STOP" ? "STOPPED" : "RESUMED" },
         });
       },
     );
@@ -661,10 +665,10 @@ test("다른 질문을 보내고 새로 고쳐도 카드가 남고, 그만뒀거
     const other = cards.filter({ hasText: "LinkedIn 화면에" });
     await expect(other).toBeVisible();
 
-    // 남은 카드를 마치면 그 글만 보낸다. 앞선 그만두기가 글을 보냈다면 메시지가 둘 늘어난다.
+    // 남은 카드를 마치면 그 카드의 일만 이어 간다.
     await other.getByRole("button", { name: "다 했어요", exact: true }).click();
     await expect(page.getByTestId("assistant-message").last()).toContainText(
-      "[링크드인] 그림 글자 확인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요. 다른 일은 그대로 두세요.",
+      CAPTCHA_DONE,
     );
     await expect(messages).toHaveCount(sent);
     expect(closed).toEqual([

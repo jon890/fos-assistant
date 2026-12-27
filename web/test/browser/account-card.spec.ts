@@ -70,7 +70,7 @@ async function open(page: Page, cards: object[]) {
   await page.addScriptTag({ content: SCRIPT });
 }
 
-test("카드 다섯 종류가 가장 긴 이름표에서도 화면 폭을 넘지 않는다 @both", async ({
+test("카드 여섯 종류가 가장 긴 이름표에서도 화면 폭을 넘지 않는다 @both", async ({
   page,
 }) => {
   await open(page, [
@@ -80,9 +80,14 @@ test("카드 다섯 종류가 가장 긴 이름표에서도 화면 폭을 넘지
     card("4", "SHOW"),
     card("5", "SAVED", { state: "DONE", expiresAt: null }),
     card("6", "DELETE", { state: "DONE" }),
+    card("7", "ASK_SAVE", { accountId: null, last4: null, newLast4: "4821" }),
+    card("8", "ASK_SAVE", { accountId: null, last4: null, newLast4: "4821" }),
   ]);
   const cards = page.getByTestId("account-card");
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(8);
+  await cards.nth(7).getByRole("button", { name: "고치기" }).click();
+  await expect(cards.nth(7).getByLabel("누구 계좌인가요")).toBeFocused();
+  await expect(cards.nth(7).getByLabel("계좌번호")).toHaveCount(0);
   await cards.nth(3).getByRole("button", { name: "번호 보기" }).click();
   await expect(page.getByText(NUMBER, { exact: true })).toBeVisible();
   const width = await page.evaluate(() => [

@@ -9,7 +9,7 @@ import {
   RETRY_INVALID,
 } from "@/lib/handoff-retry";
 import {
-  HANDOFF_TEXT,
+  HANDOFF_TITLE,
   opensScreen,
   USER_ASKED_NOTE,
   handoffActions,
@@ -58,10 +58,10 @@ export function HandoffCard({
   const title = handoff.paymentSent
     ? "결제를 보냈어요"
     : needsVerification(handoff)
-      ? HANDOFF_TEXT.PAYMENT_AUTH.title
+      ? HANDOFF_TITLE.PAYMENT_AUTH
       : uncertainPaymentStage(handoff)
         ? "결제 전 화면이에요"
-        : HANDOFF_TEXT[handoff.need].title;
+        : HANDOFF_TITLE[handoff.need];
   return (
     <>
       <ChatCardFrame
