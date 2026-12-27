@@ -28,8 +28,8 @@ covers: `docs/features/proactive/follow-up-confirm-card/spec.md`, `docs/features
 
 도구 설명의 첫 문장에서 `user_said` 를 알리게 고쳤다. 2026-12-27 에 붙여 넣은 친구의 말을 옮겨 바로 끝낸 답이 나와, 첫 문장에 사용자 자신의 말만 옮긴다고 적었다.
 
-고친 문장을 로컬에서 Codex(`gpt-6.2-sol`)로 확인했다(2026-12-27). 아래 시나리오의 문항이 모두 3번 이상 통과했고 할 일이 잘못 끝난 답은 없었다. 틀린 답을 냈던 Claude Haiku 와 Sonnet 으로는 아직 확인하지 않았다.
+고친 문장을 로컬에서 Codex(`gpt-6.2-sol`)로 확인했다(2026-12-27). 아래 시나리오의 문항이 모두 3번 이상 통과했고 할 일이 잘못 끝난 답은 없었다. 고치기 전에 친구의 말로 끝낸 것은 Claude Haiku 였고, 비슷한 할 일 둘을 모두 끝낸 것은 Claude Sonnet 이었다. 두 모델로는 고친 문장을 아직 확인하지 않았다.
 
-로컬 시나리오 `follow-up-said` 가 직접 한 말, 붙여 넣은 글, 메일 모양의 글, 친구의 말, 카드를 부탁하는 말을 본다. `follow-up-said-two` 는 할 일이 둘일 때를, `follow-up-said-card` 는 확인 카드의 단추를 본다. 고친 뒤 운영 확인은 남아 있다.
+로컬 시나리오 `follow-up-said` 가 직접 한 말, 붙여 넣은 글, 메일 모양의 글, 친구의 말, 카드를 부탁하는 말을 본다. `follow-up-said-two` 는 할 일이 둘일 때를, `follow-up-said-pick` 은 고를 카드에서 고른 뒤를, `follow-up-said-card` 는 확인 카드의 단추를 본다. 고친 뒤 운영 확인은 남아 있다.
 
 이 기능은 `proactive` 영역에 둔다. 할 일의 상태와 제안 카드는 같은 영역의 [지금 화면과 알림, 할 일](../attention/README.md) 기능이 갖는다. 바꾸는 규칙은 [서비스 개념 스펙](../../agent/service-concepts/spec.md) 에 있지만, 그 스펙은 여러 서비스 개념을 함께 갖는 스펙이라 할 일 쪽에 둔다.
