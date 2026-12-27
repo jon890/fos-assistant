@@ -48,3 +48,28 @@ test("어떤 글자가 되풀이돼도 걸리는 시간이 글의 길이에 비�
       assert.ok(!(slow() && slow() && slow() && slow()), JSON.stringify(unit));
     }
 });
+
+test("값이 자리마다 맞는 긴 글도 걸리는 시간이 글의 길이에 비례하고 모두 가린다", () => {
+  for (const [value, units] of [
+    ["aaaaaaaa", ["a", "%61", "%2561", "&#97", "&amp;#97;", "\\\\u0061", "a "]],
+    ["a".repeat(64), ["a", "%2561", "&#97"]],
+    ["a a a a a", ["a ", "a%20", "a&nbsp;"]],
+    ["\\".repeat(8), ["\\", "%5C", "&#92;"]],
+  ] as const)
+    for (const unit of units) {
+      const time = (length: number) => {
+        const text = unit.repeat(length / unit.length);
+        const at = performance.now();
+        const ranges = find([wanted(value)], text, { bytes: true });
+        const took = performance.now() - at;
+        assert.equal(ranges.length, 1, unit);
+        assert.ok(ranges[0][1] - ranges[0][0] > text.length - 8, unit);
+        return took;
+      };
+      const slow = () => {
+        const long = time(48_000);
+        return long > 40 && long > 3 * time(24_000);
+      };
+      assert.ok(!(slow() && slow() && slow() && slow()), JSON.stringify(unit));
+    }
+});
