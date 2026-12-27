@@ -536,14 +536,14 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 
 ### 자리를 놓고 돌아오기(REQ14, REQ15)
 
-**놓는 때.** 설정 `card-hold` 하나를 30분에서 3분으로 바꾼다(스펙 DECISION46). `expiredSeat` 의 조건은 그대로 쓴다. 기다리는 일이 없으면 놓지 않고, 원격 화면이 열려 있으면 놓지 않으며, 마지막 입력부터 다시 센다. 카드에서 값을 낸 것도 마지막 입력으로 센다. 지금 `BrowserTurnLine` 의 마지막 입력은 원격 화면의 입력만 받으므로, 로그인과 간편인증 카드가 기록하는 마지막 제출 시각(`SimpleAuths.humanActivityAt` 과 로그인 카드의 같은 값) 가운데 늦은 때를 함께 본다. 놓는 시간은 카드가 생긴 때부터 세므로 오래된 카드는 다른 일이 청하면 바로 놓인다. 훑는 주기 15초를 기다리지 않게, 붙잡힌 자리에 막힌 청하기가 줄을 한 번 다시 본다.
+**놓는 때.** 설정 `card-hold` 하나를 30분에서 3분으로 바꾼다(스펙 DECISION46). `expiredSeat` 의 조건은 그대로 쓴다. 기다리는 일이 없으면 놓지 않고, 원격 화면이 열려 있으면 놓지 않으며, 마지막 입력부터 다시 센다. 카드에서 값을 낸 것도 마지막 입력으로 센다. 지금 `BrowserTurnLine` 의 마지막 입력은 원격 화면의 입력만 받으므로, 로그인과 간편인증 카드가 기록하는 마지막 제출 시각(`SimpleAuths.humanActivityAt` 과 로그인 카드의 같은 값) 가운데 늦은 때를 함께 본다. 간편인증의 승인이 끝난 때도 마지막 입력으로 센다. 웹은 승인을 읽고 잠시 뒤에 카드를 닫으므로, 이 시각이 없으면 3분이 지나 승인한 카드가 닫히기 전에 방금 인증한 화면이 넘어간다. 놓는 시간은 카드가 생긴 때부터 세므로 오래된 카드는 다른 일이 청하면 바로 놓인다. 훑는 주기 15초를 기다리지 않게, 붙잡힌 자리에 막힌 청하기가 줄을 한 번 다시 본다.
 
-**놓지 않는 때.** 아래 어느 하나면 시간이 지나도, 단추를 눌러도 놓지 않는다. 판정은 새 부품 `BrowserSeatGuard` 한 곳에 둔다.
+**놓지 않는 때.** 아래 어느 하나면 시간이 지나도 놓지 않는다. 단추까지 막는 것은 결제를 확인하는 앞의 두 가지뿐이다. 판정은 새 부품 `BrowserSeatGuard` 한 곳에 두고, 놓지 않는 까닭을 함께 답한다.
 
-- 승인한 구매나 금융 실행이 도는 중이다([`ConnectorBrowserApprovedRuns`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorBrowserApprovedRuns.java) 의 `running`).
-- 결제 요청을 보냈고 결과를 확인하지 못했다. 결제 인증을 사람이 하는 중인 것도 든다. `UnfinishedPayments` 와 PR #2799 의 `PaymentCardTurns` 를 읽는다.
-- 간편인증을 요청하고 휴대폰 승인을 기다리는 중이다. 원격 화면을 열 필요가 없어 화면이 열렸는지로는 알 수 없다. [`SimpleAuths`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/simpleauth/application/SimpleAuths.java) 가 가진 승인 기다림의 상한(`APPROVAL_LIMIT`, 5분)까지만 지키고, 그 뒤에는 3분 규칙을 따른다. 화면에는 "휴대폰 승인을 기다리는 중이에요" 로 보인다.
-- Control Plane 이 로그인 값을 넣는 중이다(`BrowserLoginHold.held`). 몇 초라 화면에는 "화면을 준비하는 중이에요" 로 보인다.
+- 승인한 구매나 금융 실행이 도는 중이다([`ConnectorBrowserApprovedRuns`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/action/application/ConnectorBrowserApprovedRuns.java) 의 `running`). 단추도 막고 `PAYMENT_CHECKING` 으로 답한다.
+- 결제 요청을 보냈고 결과를 확인하지 못했다. 결제 인증을 사람이 하는 중인 것도 든다. `UnfinishedPayments` 와 PR #2799 의 `PaymentCardTurns` 를 읽는다. 단추도 막고 `PAYMENT_CHECKING` 으로 답한다.
+- 간편인증을 요청하고 휴대폰 승인을 기다리는 중이다. 원격 화면을 열 필요가 없어 화면이 열렸는지로는 알 수 없다. [`SimpleAuths`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/simpleauth/application/SimpleAuths.java) 가 가진 승인 기다림의 상한(`APPROVAL_LIMIT`, 5분)까지만 지키고, 그 뒤에는 3분 규칙을 따른다. **시간으로 놓기만 막고 단추는 막지 않는다.** 결제와 무관하고 사용자가 스스로 고른 것이기 때문이다. 단추를 누르면 바로 `SimpleAuths.end` 로 인증 탭과 로그인 잠금을 먼저 놓고, "여기서 먼저 쓰기" 면 카드를 남긴다. 돌아오면 인증을 처음부터 한다. 기다리는 줄에는 "휴대폰 승인을 기다리는 중이에요" 를 함께 보인다.
+- Control Plane 이 로그인 값을 넣는 중이다(`BrowserLoginHold.held`). 위의 휴대폰 승인 기다림이 쥔 잠금은 여기서 뺀다. 몇 초라 화면에는 "화면을 준비하는 중이에요" 로 보인다. 단추는 막지 않는다. 누르면 넣기가 끝나기를 기다렸다가 이어서 처리한다.
 
 결제 요청을 보내기 전의 주문서는 여기 들지 않는다. 다만 다시 준비하는 데 오래 걸려 놓는 시간을 따로 둔다. 새 설정 `payment-card-hold` 이고 지금과 같은 30분이다(스펙 DECISION47). 사용자가 "여기서 먼저 쓰기" 를 누르면 그 전에도 놓는다.
 
@@ -555,7 +555,7 @@ PR1 은 모델 도구 안내를 바꾸므로 구현 PR 에 `검사:전체` 라�
 | 결과를 모르는 주문서 | 넘기기 종류 `TAB_CHECK` | 30분 |
 | 사람 몫의 마지막 단추 | 넘기기 종류 `HUMAN_STEP`. 결제 단추인지 서버가 구분하지 못해 주문서로 본다 | 30분 |
 | 읽은 주문서의 결제 승인 | [`SubtaskOfferWaits`](../../../../backend/core/src/main/java/com/bifos/assistant/connector/offer/application/SubtaskOfferWaits.java) 의 `waitingForPayment` | 30분 |
-| 오른 금액 다시 확인 | 같은 클래스의 `confirmingPrice` | 30분 |
+| 오른 금액 다시 확인 | 같은 클래스의 `confirmingPrice`. 지금 `ConnectorBrowserTurnHolders.pending` 은 이것을 보지 않아 자리가 바로 빠진다. `pending` 에 더해 자리를 붙잡게 한다 | 30분 |
 | 브라우저를 쓰는 구매나 금융 승인 | 승인 줄의 위험도 `PURCHASE`, `FINANCIAL` | 30분 |
 | 결제 인증 | 넘기기 종류 `PAYMENT_AUTH`. 결제 요청을 보낸 뒤다 | 놓지 않는다 |
 | 상품 고르기, 로그인, 본인 인증, 질문, 그 밖의 승인 | 위에 들지 않는 것 | 3분 |
@@ -589,7 +589,7 @@ API 하나를 더한다. `POST /api/v1/browser/turn/{seatId}/release`, 본문은
 | 승인하고 줄에 선 실행 | 승인을 쓰지 않고 줄에서 뺀다 |
 
 - `PASS` 는 `awaiting_user` 인 자리에서만 받는다. 위 "놓을 때" 와 같은 넘기기를 시간 전에 하고, 누른 대화에서 기다리는 열쇠를 맨 앞에 세운다. 열린 원격 화면은 닫고 그 화면에 까닭을 보인다.
-- 두 동작 모두 사용자 줄을 잠근 안에서 `BrowserSeatGuard` 를 다시 본다. 결제 전이와 잠그는 순서가 같아야 한다. 막히면 `PAYMENT_CHECKING` 이다.
+- 두 동작 모두 사용자 줄을 잠근 안에서 `BrowserSeatGuard` 를 다시 본다. 결제 전이와 잠그는 순서가 같아야 한다. 결제를 확인하는 중이면 `PAYMENT_CHECKING` 이고, 그 밖의 까닭은 단추를 막지 않는다.
 - 답은 `{result: RELEASED | CHANGED | PAYMENT_CHECKING | ALREADY_FREE, holder, waiting}` 다. `waiting` 이 거짓이면 누른 대화의 답이 이미 끝난 것이다. 그때 웹이 "브라우저를 비웠어요. 멈춘 단계부터 이어서 해 주세요." 를 다음 메시지로 보낸다.
 
 클래스는 `connector/browserlock` 의 새 `BrowserSeatRelease` 다. 그만두기 길이 모두 `connector` 와 그 아래에 있다.
@@ -652,8 +652,9 @@ PR3 과 PR4 는 모델 안내 글을 바꾸므로 `검사:전체` 라벨을 붙�
 
 ### 자동 테스트
 
-- `BrowserTurnsTest`: 놓는 시간 앞뒤, 열린 화면, 마지막 입력, 기다리는 일 없음, 결제 확인 중, 맨 앞에 세우기. 주문서 판정 표의 줄마다 놓는 시간과 여럿이 걸린 자리. 휴대폰 승인을 기다리는 동안과 5분이 지난 뒤, 카드에서 값을 낸 뒤 다시 세기.
-- `BrowserSeatRelease` 의 테스트: 쥔 일 종류마다의 길, 바뀐 자리 번호, 남의 자리 번호, 결제 시작과의 경합, 두 창에서 누르기.
+- `BrowserTurnsTest`: 놓는 시간 앞뒤, 열린 화면, 마지막 입력, 기다리는 일 없음, 결제 확인 중, 맨 앞에 세우기. 주문서 판정 표의 줄마다 놓는 시간과 여럿이 걸린 자리. 휴대폰 승인을 기다리는 동안과 5분이 지난 뒤, 카드에서 값을 낸 뒤 다시 세기. 3분이 지나 승인하고 카드가 닫히기 전에 훑기와 다른 일의 청하기가 온 때.
+- `ConnectorBrowserTurnHolders` 의 테스트: 오른 금액 확인만 기다리는 하위 작업이 실제 판정을 거쳐 자리를 붙잡는다.
+- `BrowserSeatRelease` 의 테스트: 쥔 일 종류마다의 길, 바뀐 자리 번호, 남의 자리 번호, 결제 시작과의 경합, 두 창에서 누르기, 휴대폰 승인을 기다리는 중과 로그인 값을 넣는 중에 누르기.
 - 도구 답: 사유마다의 `holder`, 지운 대화와 이름 없는 일, 감싼 이름.
 - 웹: 기다리는 줄의 단추와 결제 확인 중의 글, 화면이 뜨지 않는 까닭 일곱 가지, 휴대폰 폭.
 
