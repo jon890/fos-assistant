@@ -65,7 +65,7 @@ public class McpBrowserClicks {
      * @param replies 다른 화면 도구와 같은 글의 결과를 만드는 쪽
      * @param expectedTab 누르려던 탭 번호. 지금 화면이 그 탭이 아니면 누르지 않는다. 지금 화면에 그대로 누르면 null 이다
      * @param root 읽기만 하는 범위(아침 브리핑의 웹 서비스 읽기)의 루트. 범위가 없으면 null 이다. 범위가 있으면 지금 서비스의 사이트 화면에서만 누르고, 링크
-     * 목적지도 그 사이트여야 하며, {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 그 로그인 화면의 누르기는 로그인 화면 판정이 거절한다
+     * 목적지도 그 사이트여야 하며, {@code free_click} 이 아닌 단추와 링크도 카드 없이 누른다. 로그인 화면이어도 누르며, 사용자가 없을 때 인증을 요청하지 않는 것은 지시문이 정한다
      */
     public Map<String, Object> click(McpCaller caller, String expectedTab, String ref, BrowserClickReplies replies, BrowserScopeRoot root) {
         Optional<List<OwnedSite>> sites = ownedSites.sites(caller);
