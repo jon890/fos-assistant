@@ -27,6 +27,23 @@ const { AssistantFace } = loadScreenModule<{
   AssistantFace: ComponentType<Record<string, unknown>>;
 }>(join(WEB, "src/components/shell/assistant-face.tsx"));
 
+const { ConversationHeader } = loadScreenModule<{
+  ConversationHeader: ComponentType<Record<string, unknown>>;
+}>(join(WEB, "src/components/chat/conversation-header.tsx"), {
+  // 종 단추는 앱 라우터가 있어야 그려진다. 여기서는 얼굴만 본다.
+  "@/components/notification/notification-bell": {
+    NotificationBell: () => null,
+  },
+});
+const { IntroductionPickers } = loadScreenModule<{
+  IntroductionPickers: ComponentType<Record<string, unknown>>;
+}>(
+  join(
+    WEB,
+    "packages/shared/src/components/agent/agent-introduction-section.tsx",
+  ),
+);
+
 /** 계정의 팩이 이것일 때의 화면이다. */
 function shown(avatar: string, child: ReturnType<typeof createElement>) {
   return renderToStaticMarkup(
@@ -89,6 +106,29 @@ test("같은 비서는 위쪽 얼굴과 답 자리에서 같은 모습이고, �
     // 답 줄은 기본 이름을, 위쪽 얼굴은 null 을 받는다.
     assert.equal(face(null), row("비서"), pack);
     assert.equal(face(null), row(""), pack);
+  }
+});
+
+test("에이전트 목록을 읽지 못해도 머리 줄의 얼굴은 답 줄과 같은 모습이고, 이모지 없음 칸은 고치는 중인 이름의 모습이다", async () => {
+  const still = { mood: "idle", motion: "still" };
+  const agent = { name: "보리", code: "sheet", color: null, icon: null };
+  for (const { name: pack } of await loadAvatarPacks()) {
+    const row = drawn(
+      shown(pack, createElement(AgentAvatar, { agent, ...still })),
+    );
+    const header = createElement(ConversationHeader, {
+      room: true,
+      presence: "shown",
+      face: still,
+      answerAgent: agent,
+      assistantName: null,
+    });
+    assert.equal(drawn(shown(pack, header)), row, pack);
+    assert.equal(
+      drawn(shown(pack, createElement(IntroductionPickers, agent))),
+      row,
+      pack,
+    );
   }
 });
 

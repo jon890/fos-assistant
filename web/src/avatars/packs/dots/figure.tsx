@@ -41,7 +41,7 @@ function strokeOf(stitch: Stitch, size: number) {
 }
 
 /** 색과 크기가 같은 점을 선 하나로 모은다. 점이 백 개를 넘어도 요소는 몇 개뿐이다 */
-function Dots({ dots, stitch }: { dots: Dot[]; stitch: Stitch }) {
+function strokes(dots: Dot[], stitch: Stitch): ReactNode[] {
   const paths = new Map<string, { pale: boolean; size: number; d: string }>();
   for (const dot of dots) {
     const size = Math.max(1, Math.round(dot.size * 5)) / 5;
@@ -151,12 +151,10 @@ function Orbit({
             {at === 0 ? (
               <Heart size={size} stitch={stitch} />
             ) : (
-              <Dots
-                stitch={stitch}
-                dots={[
-                  { x: 0, y: 0, size: 1.2 - at * 0.15, pale: at % 2 === 0 },
-                ]}
-              />
+              strokes(
+                [{ x: 0, y: 0, size: 1.2 - at * 0.15, pale: at % 2 === 0 }],
+                stitch,
+              )
             )}
           </g>
         </g>
@@ -165,7 +163,8 @@ function Orbit({
   );
 }
 
-function Layer({
+/** 격자 하나의 그림이다. 부품이 아니라 함수라, 점의 셈까지 `drawing` 이 기억한다 */
+function layer({
   size,
   traits,
   mood,
@@ -175,7 +174,7 @@ function Layer({
   traits: Traits;
   mood: AvatarMood;
   moving: boolean;
-}) {
+}): ReactNode {
   const count = COUNTS[size];
   const scene = sceneOf(traits, mood, count);
   const { stitch } = traits;
@@ -190,12 +189,10 @@ function Layer({
       <g className="dots-body">
         {Array.from({ length: flocks }, (_, flock) => (
           <g key={flock} className={`dots-flock-${flock}`}>
-            <Dots
-              stitch={stitch}
-              dots={scene.dots.filter(
-                (_dot, at) => (at * 7) % flocks === flock,
-              )}
-            />
+            {strokes(
+              scene.dots.filter((_dot, at) => (at * 7) % flocks === flock),
+              stitch,
+            )}
           </g>
         ))}
         {scene.eyes.map((eye) => (
@@ -225,8 +222,8 @@ const drawing = remember(
         className={`dots-thread dots-thread-${traits.thread}`}
         fill="none"
       >
-        <Layer size="small" {...shared} />
-        <Layer size="big" {...shared} />
+        {layer({ size: "small", ...shared })}
+        {layer({ size: "big", ...shared })}
       </g>
     );
   },
