@@ -442,7 +442,6 @@ InstructionCheck
 InstructionCopies
 InstructionDocuments
 InstructionHeadings
-InstructionRows
 InstructionSections
 InstructionSets
 InstructionStartup

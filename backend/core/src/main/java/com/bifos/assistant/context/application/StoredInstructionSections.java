@@ -47,7 +47,7 @@ class StoredInstructionSections {
             now.savedAt(),
             deployReason(now),
             section.qualityBundles(),
-            section.stored(),
+            true,
             withVersions ? versions.stream().map(version -> view(version, people)).toList() : List.of());
     }
 

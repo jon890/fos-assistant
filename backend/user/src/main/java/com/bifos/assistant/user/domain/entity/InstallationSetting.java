@@ -43,14 +43,6 @@ public class InstallationSetting {
     /** 배포 뒤 확인이 돌 개인 구독 범주와 단계를 담는 설정 종류다. 줄이 없거나 두 칸이 비었으면 공용 단계로 돈다. 읽지 못하는 값이면 확인이 실패한다. */
     public static final String DEPLOY_CHECK_MODEL = "DEPLOY_CHECK_MODEL";
 
-    /**
-     * 그룹이 고친 공통 지침 절의 설정 종류 접두어다. 뒤에 절 열쇠를 붙여 절마다 줄 하나를 둔다. 줄이 없는 절은 코드의 기본값을 쓴다
-     * ({@code docs/features/admin/shared-instructions/design.md} 의 「저장」).
-     *
-     * <p>모든 절의 글을 {@code memory} 의 {@code instructions} collection 으로 옮겨 이 줄은 이제 생기지 않는다. 읽고 쓰는 코드는 뒤 PR 이 지운다.
-     */
-    public static final String INSTRUCTION_PREFIX = "INSTRUCTION.";
-
     @EmbeddedId
     private InstallationSettingId id;
 

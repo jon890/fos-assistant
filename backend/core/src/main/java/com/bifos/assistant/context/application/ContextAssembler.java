@@ -144,7 +144,7 @@ public class ContextAssembler implements OmittedMemories {
         AssembledContext context, CurrentUser user, InstructionScope scope, boolean personStartedAnswer, boolean accountGuide, InstructionSet set,
         boolean listPlaybooks) {
         // 범위마다 다른 절과 기억 글을 뒤에 두어 실행마다 같은 앞부분을 길게 한다
-        ComposedInstructions shared = sharedInstructions.compose(user.groupId(), scope, personStartedAnswer, accountGuide, set, listPlaybooks);
+        ComposedInstructions shared = sharedInstructions.compose(scope, personStartedAnswer, accountGuide, set, listPlaybooks);
         String instructions = shared.text() + profileInstructions.sectionFor(user.id(), scope);
         if (context.instructions() != null && !context.instructions().isBlank()) {
             instructions += ContextBudgetWriter.SEPARATOR + context.instructions();

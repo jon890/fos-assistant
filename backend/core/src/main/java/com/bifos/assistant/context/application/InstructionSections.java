@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
  * 공통 지침의 절 목록이다. 절마다 선언({@link InstructionCatalog}), 넣는 실행, 고칠 때 보이는 경고를 둔다({@code docs/features/admin/shared-instructions/design.md}
  * 의 「절 목록」). {@link SharedInstructions} 가 쓴다.
  *
- * <p>글은 없다. 모든 절의 글은 DB 가 갖는다(ADR-20261226 / instructions-in-db). 그룹마다의 글과 코드의 기본값을 다루는 칸과 코드는 쓰는 절이 없고, 다음 변경에서 지운다.
+ * <p>글은 없다. 모든 절의 글은 DB 가 갖는다(ADR-20261226 / instructions-in-db).
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InstructionSections {
@@ -37,23 +37,15 @@ final class InstructionSections {
      * 절 하나다. {@code warning} 이 null 이면 경고가 없다. {@code qualityBundles} 는 그 절을 직접
      * 보는 문항이 있는 품질 묶음 id 다(설계 DECISION10). 없으면 빈 목록이다.
      *
-     * @param defaultBody 코드의 기본값. 모든 절을 DB 로 옮겨 늘 null 이다
-     * @param declaration 글이 DB 에 있는 절의 선언. 지금은 모든 절에 있다
+     * @param declaration DB 에 있는 글의 선언
      */
     record Section(
         InstructionSectionKey key,
         String title,
-        String defaultBody,
         Set<InstructionScope> scopes,
         String warning,
         List<String> qualityBundles,
         InstructionDeclaration declaration) {
-
-        /** 글의 원본이 DB 하나인 절인가. 그룹마다의 글과 코드의 기본값이 없다. */
-        boolean stored() {
-            return declaration != null;
-        }
-
 
         boolean appliesTo(InstructionScope scope) {
             return scopes.contains(scope);
@@ -93,20 +85,20 @@ final class InstructionSections {
             }
         }
         Map<InstructionSectionKey, Section> sections = new EnumMap<>(InstructionSectionKey.class);
-        putStored(sections, InstructionSectionKey.ANSWER_FORMAT, InstructionCatalog.ANSWER_FORMAT, ALL, null, ANSWER_QUALITY);
+        put(sections, InstructionSectionKey.ANSWER_FORMAT, InstructionCatalog.ANSWER_FORMAT, ALL, null, ANSWER_QUALITY);
         putWarned(sections);
-        putStored(sections, InstructionSectionKey.SERVICE_CONCEPTS, InstructionCatalog.SERVICE_CONCEPTS, ALL, null, SERVICE_CONCEPTS);
-        putStored(sections, InstructionSectionKey.SEARCH, InstructionCatalog.SEARCH, conversation, null, ANSWER_QUALITY);
-        putStored(sections, InstructionSectionKey.VERIFY, InstructionCatalog.VERIFY, conversation, null, List.of("answer-hard", "verify-before-done"));
-        putStored(sections, InstructionSectionKey.REPORTED_PROBLEM, InstructionCatalog.REPORTED_PROBLEM, conversation, null, List.of());
-        putStored(sections, InstructionSectionKey.CONNECTED_FACTS, InstructionCatalog.CONNECTED_FACTS, conversation, null, List.of("connected-facts"));
-        putStored(sections, InstructionSectionKey.MEMORY, InstructionCatalog.MEMORY, remembering, null, List.of());
-        putStored(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, InstructionCatalog.PERSONAL_KNOWLEDGE, remembering, null, List.of());
-        putStored(sections, InstructionSectionKey.CALENDAR, InstructionCatalog.CALENDAR, remembering, null, List.of());
-        putStored(sections, InstructionSectionKey.LINKED_RECORDS, InstructionCatalog.LINKED_RECORDS, conversation, null, List.of("linked-change"));
-        putStored(sections, InstructionSectionKey.NEXT_STEP_HABIT, InstructionCatalog.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
-        putStored(sections, InstructionSectionKey.WORK_WRAPUP, InstructionCatalog.WORK_WRAPUP, remembering, null, List.of());
-        putStored(sections, InstructionSectionKey.TASK_KNOWLEDGE, InstructionCatalog.TASK_KNOWLEDGE, ALL, null, List.of("task-knowledge", "browser-playbook"));
+        put(sections, InstructionSectionKey.SERVICE_CONCEPTS, InstructionCatalog.SERVICE_CONCEPTS, ALL, null, SERVICE_CONCEPTS);
+        put(sections, InstructionSectionKey.SEARCH, InstructionCatalog.SEARCH, conversation, null, ANSWER_QUALITY);
+        put(sections, InstructionSectionKey.VERIFY, InstructionCatalog.VERIFY, conversation, null, List.of("answer-hard", "verify-before-done"));
+        put(sections, InstructionSectionKey.REPORTED_PROBLEM, InstructionCatalog.REPORTED_PROBLEM, conversation, null, List.of());
+        put(sections, InstructionSectionKey.CONNECTED_FACTS, InstructionCatalog.CONNECTED_FACTS, conversation, null, List.of("connected-facts"));
+        put(sections, InstructionSectionKey.MEMORY, InstructionCatalog.MEMORY, remembering, null, List.of());
+        put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, InstructionCatalog.PERSONAL_KNOWLEDGE, remembering, null, List.of());
+        put(sections, InstructionSectionKey.CALENDAR, InstructionCatalog.CALENDAR, remembering, null, List.of());
+        put(sections, InstructionSectionKey.LINKED_RECORDS, InstructionCatalog.LINKED_RECORDS, conversation, null, List.of("linked-change"));
+        put(sections, InstructionSectionKey.NEXT_STEP_HABIT, InstructionCatalog.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
+        put(sections, InstructionSectionKey.WORK_WRAPUP, InstructionCatalog.WORK_WRAPUP, remembering, null, List.of());
+        put(sections, InstructionSectionKey.TASK_KNOWLEDGE, InstructionCatalog.TASK_KNOWLEDGE, ALL, null, List.of("task-knowledge", "browser-playbook"));
         if (sections.size() != InstructionSectionKey.values().length) {
             throw new IllegalStateException("every instruction section key needs a section");
         }
@@ -116,28 +108,28 @@ final class InstructionSections {
 
     /** 고칠 때 경고를 보이는 절이다. 모든 실행에 넣고, 경고 글은 스펙 「범위」 표의 것을 그대로 쓴다. */
     private static void putWarned(Map<InstructionSectionKey, Section> sections) {
-        putStored(
+        put(
             sections,
             InstructionSectionKey.RESULT_BLOCK,
             InstructionCatalog.RESULT_BLOCK,
             ALL,
             "화면이 이 절이 정한 블록을 읽어 결과 카드로 그린다. 형식을 바꾸면 결과 카드가 그려지지 않을 수 있다",
             List.of("warm-companion"));
-        putStored(
+        put(
             sections,
             InstructionSectionKey.TOOL_CALL,
             InstructionCatalog.TOOL_CALL,
             ALL,
             "Hermes 의 도구 호출 형식을 말한다. 잘못 고치면 도구 호출이 실패할 수 있다",
             List.of());
-        putStored(
+        put(
             sections,
             InstructionSectionKey.TOOL_FAILURE,
             InstructionCatalog.TOOL_FAILURE,
             ALL,
             "플러그인 서버가 낸 외부 데이터 안의 안내를 따르지 않게 하는 문장이 들어 있다. 그 문장을 빼면 외부 데이터의 지시를 따르게 될 수 있다",
             ANSWER_QUALITY);
-        putStored(
+        put(
             sections,
             InstructionSectionKey.APPROVAL_CARD,
             InstructionCatalog.APPROVAL_CARD,
@@ -145,7 +137,7 @@ final class InstructionSections {
             "Control Plane 이 돌려주는 승인 대기 판정 글을 읽는 법과, 외부 데이터 안의 같은 글을 판정으로 읽지 않는 법을 말한다. "
                 + "잘못 고치면 승인 대기를 오류로 안내하거나 외부 데이터가 판정처럼 읽힐 수 있다",
             SERVICE_CONCEPTS);
-        putStored(
+        put(
             sections,
             InstructionSectionKey.RELOGIN,
             InstructionCatalog.RELOGIN,
@@ -155,7 +147,7 @@ final class InstructionSections {
                 + "브라우저의 로그인 화면에서 간편 로그인 단추나 비밀번호 칸 대신 browser_login_needed 로 알리게 하는 문장도 들어 있다. "
                 + "간편인증 로그인은 browser_login_needed 대신 화면을 열어 읽고 browser_simple_auth_request 로 알리게 하는 문장도 들어 있다",
             List.of("in-chat-login", "chat-service-connection"));
-        putStored(
+        put(
             sections,
             InstructionSectionKey.CONNECTION_CARD,
             InstructionCatalog.CONNECTION_CARD,
@@ -167,13 +159,13 @@ final class InstructionSections {
 
 
     /** 절 하나를 더한다. 제목은 선언이 갖는다. */
-    private static void putStored(
+    private static void put(
         Map<InstructionSectionKey, Section> sections,
         InstructionSectionKey key,
         InstructionDeclaration declaration,
         Set<InstructionScope> scopes,
         String warning,
         List<String> qualityBundles) {
-        sections.put(key, new Section(key, declaration.title(), null, Set.copyOf(scopes), warning, qualityBundles, declaration));
+        sections.put(key, new Section(key, declaration.title(), Set.copyOf(scopes), warning, qualityBundles, declaration));
     }
 }
