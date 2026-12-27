@@ -79,7 +79,7 @@ final class PageReadScript {
     static ScreenRead.TextRest rest(JsonNode value) {
         String next = value.path("text_next").asString("");
         return new ScreenRead.TextRest(ScreenRead.TextRest.isPlace(next) ? next : "", value.path("text_restarted").asBoolean(false),
-            value.path("text_changed").asBoolean(false));
+            value.path("text_changed").asBoolean(false), value.path("text_before").asString(""), value.path("text_after").asString(""));
     }
 
 
