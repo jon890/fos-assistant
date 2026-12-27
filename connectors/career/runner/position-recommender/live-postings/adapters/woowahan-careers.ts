@@ -1,6 +1,6 @@
-import { readPagedCareers } from "./paged-careers.ts";
 // 우아한형제들 채용 수집기.
 // 채용 사이트는 SPA라 HTML에 공고가 없지만, 화면이 쓰는 /w1/recruits API가 공개돼 있어 이걸 단일 출처로 쓴다.
+import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
   Posting,
