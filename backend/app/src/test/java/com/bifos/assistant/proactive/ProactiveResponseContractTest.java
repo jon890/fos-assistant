@@ -76,7 +76,7 @@ class ProactiveResponseContractTest {
     void followUpResponsesIncludeNullableDates() throws Exception {
         UUID id = UUID.randomUUID();
         var snapshot = new FollowUpSnapshot(id, null, null, "장보기", null, false, FollowUpStatus.OPEN, false,
-            null, NOW, NOW, null, null, false, false, null, null);
+            null, NOW, NOW, null, null, false, false, false, null, null);
         when(followUps.list(USER)).thenReturn(List.of(snapshot));
         when(followUps.update(USER, id, new FollowUpPatch(null, true, null, null))).thenReturn(snapshot);
 
@@ -92,7 +92,7 @@ class ProactiveResponseContractTest {
     @DisplayName("비서가 스스로 낸 제안의 까닭, 출처, 할 일과 시작 글이 계약에 맞는다")
     void proposalResponseMatchesContract() throws Exception {
         when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(UUID.randomUUID(), null, null, "책 반납을 다시 알려 드릴까요?", null, false,
-            FollowUpStatus.PROPOSED, true, 5L, NOW, null, null, null, false, false, "목요일 저녁 7시에 책 반납을 알려 줘",
+            FollowUpStatus.PROPOSED, true, 5L, NOW, null, null, null, false, false, false, "목요일 저녁 7시에 책 반납을 알려 줘",
             new StartDetail.Proposal("반납일이 금요일이에요.", "Gmail", "목요일 저녁 7시에 알림을 보내 드려요."))));
 
         mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())
@@ -108,7 +108,7 @@ class ProactiveResponseContractTest {
     void followUpStartResponsesMatchContract() throws Exception {
         UUID id = UUID.randomUUID();
         when(followUps.list(USER)).thenReturn(List.of(new FollowUpSnapshot(id, null, null, "명세서 확인", null, false, FollowUpStatus.OPEN,
-            true, 5L, NOW, NOW, null, null, false, false, "이번 달 명세서를 정리해 줘", null)));
+            true, 5L, NOW, NOW, null, null, false, false, false, "이번 달 명세서를 정리해 줘", null)));
         when(starts.start(USER, id, false)).thenReturn(new FollowUpStart(true, id), new FollowUpStart(false, id));
 
         mvc.perform(get("/api/v1/follow-ups")).andExpect(status().isOk())

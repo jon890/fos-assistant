@@ -10,7 +10,7 @@ public interface ResumedPayments {
      * 그 하위 작업의 실행이 실패해 이어 가던 결제를 할 일로 돌리고, 까닭과 다시 하는 방법을 대화에 남긴다. 사람이 확인이나 고르기를 하는 중인 결제는 두고, 할 일이 이미 닫혔으면
      * 돌리지 않는다. 사용자 행을 잠근 트랜잭션에서 부른다.
      *
-     * @param errorCode 실패한 실행의 오류 코드. 모르면 null 이다
+     * @param errorCode 실패한 실행의 오류 코드. 실행을 시작하지 못했으면 null 이다
      * @return 할 일로 돌린 결제가 있다
      */
     boolean returnToTodo(Long userId, Long subtaskId, String errorCode);

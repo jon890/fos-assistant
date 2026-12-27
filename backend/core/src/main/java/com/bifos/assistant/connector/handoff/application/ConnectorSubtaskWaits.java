@@ -110,6 +110,13 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(readOnly = true)
+    public SubtaskWaitState ofResumedPayment(Long subtaskId, Instant since, Long paymentRootId) {
+        return read(subtaskId, since, paymentRootId).state();
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
     public List<String> waitingOn(Long subtaskId) {
         SubtaskWaitRead read = read(subtaskId, clock.instant());
         List<String> waiting = new ArrayList<>(actions.findOfSubtask(subtaskId).stream()
@@ -288,6 +295,11 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
 
     SubtaskWaitRead read(Long subtaskId, Instant since) {
+        return read(subtaskId, since, null);
+    }
+
+
+    private SubtaskWaitRead read(Long subtaskId, Instant since, Long resumingPayment) {
         boolean human = false;
         boolean executing = false;
         List<String> inputs = new ArrayList<>();
@@ -296,7 +308,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         List<UUID> approvalsToShow = new ArrayList<>();
         // 결제 묶음이 비서나 서버를 기다리면 그 묶음의 넘기기는 사람 손이 아니다. 서버가 판단 중이면 실행 중으로, 비서 몫이면 이어 갈 글로 본다
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
-        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId);
+        Optional<PaymentSubtaskInputs.State> payment = payments == null ? Optional.empty() : payments.of(subtaskId, resumingPayment);
         Set<Long> paymentRoots = payment.map(PaymentSubtaskInputs.State::roots).orElse(Set.of());
         if (payment.isPresent() && payment.get().busy()) {
             executing = true;
@@ -389,7 +401,8 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
         // 하위 작업이 띄운 상품 고르기 카드와 구매 승인 카드도 기다림이다(docs/features/connectors/purchase-flow/design.md 의 「PR6 카드 한 장(서버)」)
         OfferWaitState offers = offerWaits.of(subtaskId, since);
         inputs.addAll(offers.inputs());
-        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, offers.timedOut(), offers.picked(), offers.purchaseChosenAt(), repeated ? payment.get().input() : null);
+        boolean timedOut = offers.timedOut() && payment.filter(PaymentSubtaskInputs.State::resumed).isEmpty();
+        var state = new SubtaskWaitState(human || offers.human(), executing, inputs, timedOut, offers.picked(), offers.purchaseChosenAt(), repeated ? payment.get().input() : null);
         return new SubtaskWaitRead(state, delivered, openCards, approvalsToShow);
     }
 

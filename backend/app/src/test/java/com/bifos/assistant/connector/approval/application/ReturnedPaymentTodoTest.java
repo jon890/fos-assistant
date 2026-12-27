@@ -19,8 +19,11 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
+import com.bifos.assistant.connector.payment.application.PaymentFlows;
 import com.bifos.assistant.connector.payment.application.PaymentHandoffReminders;
+import com.bifos.assistant.connector.payment.application.PaymentStartupSweep;
 import com.bifos.assistant.connector.payment.application.PaymentTodos;
+import com.bifos.assistant.connector.payment.application.PaymentWaitLimits;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
@@ -40,10 +43,13 @@ import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
+import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -64,6 +70,9 @@ import tools.jackson.databind.node.ObjectNode;
 /** 결제 할 일의 "지금 하기" 로 이어 간 실행이 실패했을 때 결제가 할 일로 돌아오고 다시 이어 갈 수 있는지 본다. */
 class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
+    private static final String LISTING = """
+        {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
+        """;
     private static final String CARD = "가족카드 •••• 1234";
     private static final String AGAIN = "할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
 
@@ -85,6 +94,14 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     PaymentFlowCodec codec;
     @Autowired
     PaymentTodos todos;
+    @Autowired
+    PaymentFlows flows;
+    @Autowired
+    AgentExecutionRepository executions;
+    @Autowired
+    PaymentWaitLimits limits;
+    @Autowired
+    PaymentStartupSweep sweep;
     @Autowired
     PaymentHandoffReminders reminders;
     @Autowired
@@ -161,7 +178,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("맡을 에이전트를 쓸 수 없어 내역 확인을 시작하지 못해도 결제를 할 일로 돌리고 작업을 끝내지 않는다")
+    @DisplayName("맡을 에이전트를 쓸 수 없어 내역 확인을 시작하지 못해도 시작하지 못했다고 알리며 결제를 할 일로 돌리고 작업을 끝내지 않는다")
     void unstartedLookupReturnsToTodo() throws Exception {
         deferred(true);
         long before = runs();
@@ -175,7 +192,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         assertThat(runs()).isEqualTo(before);
         assertThat(subtaskStatus()).isEqualTo("PAUSED");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
-        assertThat(notices("오류가 나서 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).isEqualTo(1);
+        assertThat(notices("비서가 일을 시작하지 못해 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).isEqualTo(1);
     }
 
 
@@ -203,6 +220,198 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         close(true);
 
         assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
+    }
+
+
+    @ParameterizedTest(name = "끊긴 까닭={0}")
+    @ValueSource(strings = {"실행 실패", "시간 제한", "서버 재시작"})
+    @DisplayName("지금 하기로 이어 새로 고른 결제를 보낸 뒤 비서의 일이 끊기면 할 일로 돌리지 않고 주문 내역 확인만 이어 간다")
+    void newlySentPaymentIsNotReturned(String cause) throws Exception {
+        deferred(true);
+        AgentExecution caller = chosenAgain();
+        assertThat(click(caller, order(card()), false)).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        switch (cause) {
+            case "실행 실패" -> endRun("FAILED", "FAILED");
+            case "시간 제한" -> {
+                clock.advance(Duration.ofMinutes(11));
+                limits.closeOverdue(clock.instant());
+            }
+            default -> sweep.sweep();
+        }
+
+        assertThat(flow().phase()).as("방금 보낸 결제를 할 일로 돌리지 않는다").isEqualTo("실행 실패".equals(cause) ? PaymentPhase.LOOKUP : PaymentPhase.UNKNOWN);
+        assertThat(notices("오류가 나서 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).isZero();
+        assertThat(todo().paymentResumable()).as("새 선택으로 이어지는 지금 하기를 다시 보이지 않는다").isFalse();
+        assertThatThrownBy(this::resume).isInstanceOf(ApiException.class);
+    }
+
+
+    @Test
+    @DisplayName("새 카드에서 고른 뒤 결제를 보내기 전에 실행이 실패하면 그 선택을 거두고 할 일로 돌리며, 다시 누르면 새 카드를 받을 수 있다")
+    void unsentChoiceReturnsToTodo() throws Exception {
+        deferred(true);
+        chosenAgain();
+        long before = runs();
+
+        endRun("FAILED", "FAILED");
+
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(runs()).as("저절로 다시 하지 않는다").isEqualTo(before);
+        assertThat(todo().paymentResumable()).isTrue();
+        AgentExecution caller = lookedUpAgain();
+        assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("새 카드에서 아직 고르는 중이면 실행이 실패해도 할 일로 돌리지 않고 사람의 선택을 기다린다")
+    void openChoiceKeepsWaiting() throws Exception {
+        deferred(true);
+        AgentExecution caller = lookedUpAgain();
+        assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+
+        endRun("FAILED", "FAILED");
+
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        assertThat(card().lastChoice().stage()).isEqualTo(ChoiceStage.CANDIDATES);
+    }
+
+
+    @Test
+    @DisplayName("새 선택 카드를 고르지 않아 시간이 지난 뒤 할 일로 돌아온 결제도, 지금 하기를 누르면 실행 하나가 시작돼 새 카드까지 간다")
+    void expiredChoiceDoesNotBlockResume() throws Exception {
+        deferred(true);
+        AgentExecution caller = lookedUpAgain();
+        assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+        endRun("SUCCEEDED", null);
+        clock.advance(Duration.ofMinutes(31));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(card().status()).as("눌러도 시작하지 않는 다시 찾기를 남기지 않는다").isEqualTo("RETRIED");
+        assertThat(todo().paymentResumable()).isTrue();
+        long before = runs();
+
+        AgentExecution again = lookedUpAgain();
+
+        assertThat(runs()).isEqualTo(before + 1);
+        assertThat(candidates.receive(again, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+    }
+
+
+    @Test
+    @DisplayName("지금 하기로 주문 내역을 확인하는 동안에는 비서가 새 선택 카드를 열지 못한다")
+    void noNewChoiceWhileChecking() throws Exception {
+        deferred(true);
+        chosenAgain();
+        endRun("FAILED", "FAILED");
+        resume();
+        allowPurchase();
+
+        assertThat(candidates.receive(executions.findById(currentRun()).orElseThrow(), JSON.readTree(LISTING))).contains("주문 내역을 아직 확인하지 않았다");
+        assertThat(card().status()).isEqualTo("RETRIED");
+    }
+
+
+    @ParameterizedTest(name = "일={0}, 앞에 남은 카드={1}")
+    @CsvSource({
+        "PAUSED,NONE,READY", "PAUSED,OPEN,WAITING", "PAUSED,EXPIRED,READY", "PAUSED,CHOSEN,READY", "PAUSED,CLOSED,READY",
+        "RUNNING,NONE,READY", "RUNNING,OPEN,WAITING", "RUNNING,EXPIRED,READY", "RUNNING,CHOSEN,READY", "RUNNING,CLOSED,READY",
+        "WAITING,NONE,READY", "WAITING,OPEN,READY", "WAITING,EXPIRED,READY", "WAITING,CHOSEN,READY", "WAITING,CLOSED,READY",
+        "STOPPED,NONE,ENDED", "STOPPED,OPEN,ENDED", "STOPPED,EXPIRED,ENDED", "STOPPED,CHOSEN,ENDED", "STOPPED,CLOSED,ENDED",
+        "FAILED,NONE,ENDED", "FAILED,OPEN,ENDED", "FAILED,EXPIRED,ENDED", "FAILED,CHOSEN,ENDED", "FAILED,CLOSED,ENDED"})
+    @DisplayName("지금 하기가 보이면 눌렀을 때 실행 하나가 시작되고, 시작할 수 없으면 단추 대신 까닭을 보이며 늦게 누른 요청도 같은 까닭으로 거절한다")
+    void shownButtonAlwaysStarts(String work, String left, String expected) throws Exception {
+        deferred(true);
+        leaveCard(left);
+        if (!"PAUSED".equals(work)) {
+            clock.advance(Duration.ofMinutes(1));
+            Timestamp at = Timestamp.from(clock.instant());
+            jdbc.update("update delegated_subtask set status = ?, updated_at = ? where id = ?", work, at, subtaskId);
+            jdbc.update("update agent_execution set status = 'RUNNING', started_at = ?, finished_at = null where id = ? and ? = 'RUNNING'", at, currentRun(), work);
+        }
+        long before = runs();
+
+        var shown = todo();
+
+        assertThat(shown.paymentResumable()).isEqualTo("READY".equals(expected));
+        assertThat(shown.paymentWorkEnded()).isEqualTo("ENDED".equals(expected));
+        assertThat(shown.paymentWorkWaiting()).isEqualTo("WAITING".equals(expected));
+        if (!shown.paymentResumable()) {
+            var code = shown.paymentWorkEnded() ? ErrorCode.PAYMENT_WORK_ENDED : ErrorCode.PAYMENT_WORK_WAITING;
+            assertThatThrownBy(this::resume).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(code));
+            assertThat(flow().phase()).as("결제는 할 일에 그대로 있다").isEqualTo(PaymentPhase.DEFERRED);
+            assertThat(runs()).isEqualTo(before);
+            return;
+        }
+        resume();
+        if ("RUNNING".equals(work)) {
+            // 돌던 실행이 끝나면 이어 간다
+            endRun("SUCCEEDED", null);
+        }
+        scheduler.sweepOnce();
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(runs()).as("실행 하나가 시작된다").isEqualTo(before + 1);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
+    /** 앞 결제에 쓰지 않은 선택 카드가 남은 채 결제가 할 일에 있다. 거두기 전에 할 일로 돌아온 옛 결제가 이렇게 남는다. */
+    private void leaveCard(String left) throws Exception {
+        if ("NONE".equals(left)) {
+            return;
+        }
+        PaymentFlow before = flow();
+        AgentExecution caller = lookedUpAgain();
+        if ("CHOSEN".equals(left)) {
+            choose(caller);
+        } else {
+            assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+        }
+        endRun("SUCCEEDED", null);
+        if ("CHOSEN".equals(left) && !"PAUSED".equals(subtaskStatus())) {
+            // 고른 카드는 바로 주문하는 실행을 시작한다
+            endRun("SUCCEEDED", null);
+        }
+        jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
+        if ("CLOSED".equals(left)) {
+            jdbc.update("update product_offer set status = 'CANCELLED' where public_id = ?", card().offerId());
+        }
+        if ("EXPIRED".equals(left)) {
+            clock.advance(Duration.ofMinutes(31));
+        }
+        var root = actions.findPaymentRoots(user.id(), conversation).getFirst();
+        codec.seal(root, before, clock.instant());
+        actions.saveAndFlush(root);
+    }
+
+
+    /** "지금 하기" 로 두 내역에 주문이 없음을 확인했다. 비서가 새 카드를 띄울 차례다. */
+    private AgentExecution lookedUpAgain() throws Exception {
+        resume();
+        allowPurchase();
+        AgentExecution caller = executions.findById(currentRun()).orElseThrow();
+        flows.report(user.id(), conversation, caller.id(), flow().lookup().lookupId(), PaymentReports.read(true, List.of(), true, true));
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+        return caller;
+    }
+
+
+    /** 구매를 부탁한 질문은 이 일을 맡긴 답의 실행이 갖는다. 이 테스트에는 그 실행이 없어 새 실행에 바로 적는다. */
+    private void allowPurchase() {
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true,"
+            + " question_message_id = (select purchase_question_id from delegated_subtask where id = ?) where id = ?", subtaskId, currentRun());
+    }
+
+
+    /** 새 카드에서 사람이 다시 골라 비서가 결제를 보낼 차례다. */
+    private AgentExecution chosenAgain() throws Exception {
+        AgentExecution caller = lookedUpAgain();
+        choose(caller);
+        return caller;
     }
 
 
@@ -286,21 +495,30 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         linkPurchaseQuestion(session, true);
         jdbc.update("update agent_execution set last_choice = true, purchase_registered = true where hermes_session_id = ?", session);
         AgentExecution caller = owners.resolve(profile, session, session);
-        jdbc.update("update delegated_subtask set purchase_question_id = ?, purchase_scope = 'BUY' where id = ?", caller.questionMessageId(), subtaskId);
-        assertThat(candidates.receive(caller, JSON.readTree("""
-            {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
-            """))).contains("사람이 고를 카드");
-        UUID id = card().offerId();
-        assertThat(candidates.report(caller, preview(id))).contains("조건을 카드에");
-        var paid = card().lastChoice().conditions().cards().getFirst();
-        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, paid.id()), ChoiceIntent.BUY);
-        assertThat(click(caller, new Order(id, card().lastChoice().revision(), "컵", "가게", List.of(), List.of(), 1, 0L, CARD, "집", 18900L, 18900L, true))).isTrue();
+        jdbc.update("update delegated_subtask set purchase_question_id = ?, question_message_id = ?, purchase_scope = 'BUY' where id = ?",
+            caller.questionMessageId(), caller.questionMessageId(), subtaskId);
+        choose(caller);
+        assertThat(click(caller, order(card()), true)).isTrue();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.HANDED);
     }
 
 
+    private void choose(AgentExecution caller) {
+        assertThat(candidates.receive(caller, JSON.readTree(LISTING))).contains("사람이 고를 카드");
+        UUID id = card().offerId();
+        assertThat(candidates.report(caller, preview(id))).contains("조건을 카드에");
+        var paid = card().lastChoice().conditions().cards().getFirst();
+        offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, paid.id()), ChoiceIntent.BUY);
+    }
+
+
+    private static Order order(OfferView card) {
+        return new Order(card.offerId(), card.lastChoice().revision(), "컵", "가게", List.of(), List.of(), 1, 0L, CARD, "집", 18900L, 18900L, true);
+    }
+
+
     private OfferView card() {
-        return offers.list(user, conversation).getFirst();
+        return offers.list(user, conversation).getLast();
     }
 
 
@@ -320,8 +538,8 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    /** 주문서의 결제 단추를 누르니 결제사의 인증 화면이 떴다. */
-    private boolean click(AgentExecution caller, Order order) {
+    /** 주문서의 결제 단추를 눌렀다. {@code auth} 면 결제사의 인증 화면이 뜬다. */
+    private boolean click(AgentExecution caller, Order order, boolean auth) {
         var tabs = mock(BrowserTabControl.class);
         var acts = mock(BrowserPageActs.class);
         var gate = new BrowserPurchaseGrant(null, grants, tabs, acts, new McpBrowserTabDefinitions(), null, submissions, new BrowserToolSites());
@@ -333,7 +551,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(screen);
         gate.remember(actor, gate.assignedRead(actor, screen, List.of(), null));
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "tab"));
-        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, true);
+        var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         return !gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
             next -> new ScreenRead(next, after, null)).refused();
     }

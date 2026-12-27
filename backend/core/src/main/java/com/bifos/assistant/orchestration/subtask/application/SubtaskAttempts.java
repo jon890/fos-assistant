@@ -17,6 +17,7 @@ import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepo
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -156,7 +157,7 @@ class SubtaskAttempts {
                     }
                     // 본인 실행의 실패는 열린 승인과 넘기기만 기다린다. 손자 이어 가기는 부모의 질문도 함께 기다린다.
                     askOpening.resolveClosed(userId, subtaskId);
-                    if (!grandchildResume && pausedWithPayment(subtask, current.errorCode(), now)) {
+                    if (!grandchildResume && pausedWithPayment(subtask, Objects.requireNonNullElse(current.errorCode(), ErrorCode.HERMES_RUN_FAILED.name()), now)) {
                         return false;
                     }
                     SubtaskWaitState state = waits.of(subtaskId, current.startedAt());
@@ -236,6 +237,20 @@ class SubtaskAttempts {
             }
             return subtasks.resumePaused(subtaskId, now) == 1;
         }));
+    }
+
+
+    /**
+     * 할 일로 내려간 그 결제를 이어 가라고 하면 하위 작업이 시작하는가. 멈춘 줄은 {@link #resumeIfReady} 와 같은 기준으로 본다. 도는 줄도 끝나면 같은 기다림에
+     * 막히므로 함께 본다. 줄 선 줄은 그 차례에 이어 가고, 끝난 줄은 이어 가지 않는다.
+     */
+    boolean startsWithPayment(Long subtaskId, Long paymentRootId) {
+        DelegatedSubtask subtask = subtasks.findById(subtaskId).orElse(null);
+        if (subtask == null || subtask.status() != SubtaskStatus.PAUSED && subtask.status() != SubtaskStatus.RUNNING) {
+            return subtask != null && !subtask.status().terminal();
+        }
+        Instant since = resumeSince(subtask);
+        return !resumes.merge(subtask, since, waits.ofResumedPayment(subtaskId, since, paymentRootId)).blocked();
     }
 
 

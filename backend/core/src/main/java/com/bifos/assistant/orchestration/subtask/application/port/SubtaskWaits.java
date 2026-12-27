@@ -24,6 +24,10 @@ public interface SubtaskWaits {
     SubtaskWaitState of(Long subtaskId, Instant since);
 
 
+    /** 할 일로 내려간 그 결제를 "지금 하기" 로 이어 가면 되는 기다림이다. 누르기 전에 {@link #of} 와 같은 기준으로 바로 시작할 수 있는지 본다. */
+    SubtaskWaitState ofResumedPayment(Long subtaskId, Instant since, Long paymentRootId);
+
+
     /**
      * 그 하위 작업이 지금 사람에게 기다리는 것을 비서가 사용자에게 알릴 수 있게 글로 준다. 카드 제목과 맡은 에이전트가 그 카드에 쓴 글이다. 기다리는 것이 없으면 빈
      * 목록이다.
@@ -106,7 +110,7 @@ public interface SubtaskWaits {
      * 실행이 실패한 하위 작업에 결제 할 일의 "지금 하기" 로 이어 가던 결제가 있으면 할 일로 돌린다. 돌렸으면 부르는 쪽은 하위 작업을 끝내거나 다시 하지 않고 멈춰, 사람이 할
      * 일에서 다시 이어 가게 한다. {@link #lockUser} 뒤에 부른다(rule-68).
      *
-     * @param errorCode 실패한 실행의 오류 코드. 모르면 null 이다
+     * @param errorCode 실패한 실행의 오류 코드. 실행을 시작하지 못했으면 null 이다
      * @return 할 일로 돌린 결제가 있다
      */
     boolean returnPaymentToTodo(Long userId, Long subtaskId, String errorCode);

@@ -416,6 +416,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 이 하위 작업에서 할 일의 "지금 하기" 로 이어 간 결제의 주문 내역을 아직 확인하는 중인가. 확인하기 전에는 새 카드를 열지 않는다. */
+    boolean checkingResumed(AgentExecution origin) {
+        return origin.subtaskId() != null && roots(origin.userId(), origin.conversationId()).stream().map(PaymentRoot::flow)
+            .anyMatch(flow -> flow.resumed() && flow.phase() == PaymentPhase.LOOKUP && origin.subtaskId().equals(flow.scope().subtaskId()));
+    }
+
+
     /**
      * 이 하위 작업에서 넘긴 주문서가 정리되지 않아 새 카드로 고르거나 결제하지 못하는 까닭이다. {@link #handedSheetEnded} 에 사람이 아직 쥐고 있거나 확인하는 중인
      * 주문서와 다시 여는 중인 주문서를 더해 본다. 사람이 끝냄이나 그만둠으로 닫은 결제는 {@link #closedPayments} 가 본다.
@@ -1214,6 +1221,10 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         boolean retry = lookup.entry() == PaymentEntry.OPEN && lookup.withinResubmit() && deadline != null && now.isBefore(deadline)
             && !sheetHanded(locked);
+        if (!retry && !awaitingChoice(locked, now)) {
+            // 고르지 않고 시간이 지난 앞 카드가 남아 있으면 새 카드를 열지 못한다
+            choices.releaseFreshSelection(flow.scope().subtaskId(), first.id());
+        }
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
             LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
                 new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
@@ -1245,6 +1256,13 @@ public class PaymentFlows implements PaymentFlowHooks {
     boolean awaitingChoice(PaymentRoot locked, Instant now) {
         var flow = locked.flow();
         return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionLive(flow.scope().subtaskId(), locked.first().id(), now);
+    }
+
+
+    /** 새로 받은 선택 카드를 사람이 보고 있는가. {@link #awaitingChoice} 와 달리 비서가 이어 할 차례면 거짓이다. */
+    boolean choosing(PaymentRoot locked, Instant now) {
+        var flow = locked.flow();
+        return flow.kind() == PaymentKind.LAST_CHOICE && choices.freshSelectionWithPerson(flow.scope().subtaskId(), locked.first().id(), now);
     }
 
 
@@ -2041,6 +2059,9 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.followUpId() == null || !followUps.isOpen(flow.followUpId())) {
             close(locked, false, now);
             return;
+        }
+        if (flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING) {
+            choices.releaseFreshSelection(flow.scope().subtaskId(), locked.first().id());
         }
         seal(locked.first(), flow.deferred(flow.followUpId()), now);
         log.info("다시 시작한 결제 묶음을 할 일로 돌려 둠 userId={} rootId={}", locked.first().userId(), locked.first().id());
