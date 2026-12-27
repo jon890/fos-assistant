@@ -22,7 +22,7 @@ import com.bifos.assistant.connector.handoff.domain.TaskActionRow;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskClosedReason;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.runtime.domain.WithheldToolContent;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.BriefingStopTypes.Card;

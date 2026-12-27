@@ -14,7 +14,7 @@ covers: `backend/core/src/main/java/com/bifos/assistant/chat/photo/`, `web/src/c
 
 처음 볼 곳은 이렇다.
 
-- 모델 지시: `ResultBlockInstructions`, `AnswerFormatInstructions`
+- 모델 지시: `InstructionCatalog.RESULT_BLOCK`, `InstructionCatalog.ANSWER_FORMAT`(글은 DB)
 - 상품 페이지에서 사진 주소 얻기: `hermes/plugins/fos-ctx/product_page_photos.py`
 - 그 답에 적힌 주소인지와 보이는 기간: `AnswerPhotoService`
 - 받기와 메모리 보관: `PhotoKeeper`

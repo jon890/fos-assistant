@@ -139,7 +139,7 @@ flowchart TD
 | --- | --- |
 | REQ1 | 새 플러그인이 `oauth.provider: google` 을 선언한다. 공유받은 일정이 모델에 전달된다는 안내는 `assistant.json` 의 `description` 에 둔다. 연결 카드와 상세 화면이 이미 이 글을 보이므로 웹은 바꾸지 않는다 |
 | REQ2 | 조회 도구 `list_google_calendars`, `list_google_calendar_events`, `get_google_calendar_event` |
-| REQ3, REQ6, REQ7, REQ14, REQ15 | 비서의 공통 지침 "일정" 절(PR3, `CalendarInstructions`). 서비스 이름은 적지 않는다 |
+| REQ3, REQ6, REQ7, REQ14, REQ15 | 비서의 공통 지침 "일정" 절(PR3, `InstructionCatalog.CALENDAR`). 서비스 이름은 적지 않는다 |
 | REQ4 | 구글 목록 도구가 읽지 못한 캘린더를 `unread` 로 돌려준다. 타임트리는 로그인이 필요하면 지금의 로그인 필요 결과를 쓴다. 답하는 법은 공통 지침 |
 | REQ5, REQ13 | `create_google_calendar_event` 와 타임트리 작업 지식의 등록 절 |
 | REQ8 | 구글 안은 `move_google_calendar_event`, 그 밖은 새 곳에 만들고 확인한 뒤 원래 것을 지운다. 기억은 `memory_remember` |
