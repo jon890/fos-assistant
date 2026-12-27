@@ -1,4 +1,4 @@
-// 프로필 잠금, 앞 컨테이너가 남긴 Chrome 잠금, 언어 목록, 서비스의 열쇠 파일을 다루는지 확인한다.
+// 프로필 잠금, 앞 컨테이너가 남긴 Chrome 잠금, 언어 목록, 서비스의 열쇠 파일, 앞 이미지의 기록 폴더를 다루는지 확인한다.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -20,6 +20,7 @@ import {
   holdProfile,
   preferKorean,
   readServiceKey,
+  removeOldLogs,
 } from "../../entrypoint/profile.ts";
 import { SERVICE_HEAP_MB } from "../../entrypoint/supervisor.ts";
 import {
@@ -249,8 +250,6 @@ test("열쇠 파일을 Chromium 을 띄우기 전에 읽어 지우고 서비스�
     "40001",
     "--allow",
     "127.0.0.1",
-    "--profile",
-    profile,
   ]);
 });
 
@@ -289,4 +288,29 @@ test("열쇠 파일이 링크이면 가리키는 파일을 읽지 않고 링크�
     lines.join("\n"),
     /browser service key read failed kind=E[A-Z]+/,
   );
+});
+
+test("앞 이미지가 남긴 동작 기록 폴더만 지우고, 폴더가 링크이면 가리키는 곳은 그대로 둔다", (t) => {
+  const profile = tempDir(t);
+  const outside = tempDir(t);
+  const log = join(profile, ".fos-service", "log");
+  removeOldLogs(profile);
+  mkdirSync(log, { recursive: true });
+  writeFileSync(join(log, "actions-2026-12-09-001.jsonl"), "{}");
+  writeFileSync(join(profile, ".fos-service", "keep"), "keep");
+  removeOldLogs(profile);
+  assert.equal(existsSync(log), false);
+  assert.ok(existsSync(join(profile, ".fos-service", "keep")));
+
+  writeFileSync(join(outside, "keep"), "keep");
+  symlinkSync(outside, log);
+  removeOldLogs(profile);
+  assert.equal(existsSync(log), false);
+  assert.ok(existsSync(join(outside, "keep")));
+
+  const linked = tempDir(t);
+  mkdirSync(join(outside, "log"));
+  symlinkSync(outside, join(linked, ".fos-service"));
+  removeOldLogs(linked);
+  assert.ok(existsSync(join(outside, "log")));
 });

@@ -323,7 +323,6 @@ try {
       windows_closed: true,
       blank_screen: true,
       dialogs: true,
-      image_prefix: shot.slice(-64),
       original_id: target.id,
     }),
   );
