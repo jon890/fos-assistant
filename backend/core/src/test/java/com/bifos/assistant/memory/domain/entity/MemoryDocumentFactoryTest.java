@@ -26,7 +26,6 @@ class MemoryDocumentFactoryTest {
         assertThat(memory.scope()).isEqualTo(MemoryScope.USER);
         assertThat(memory.retrieval()).isEqualTo(MemoryRetrieval.SEARCH);
         assertThat(memory.collection()).isEqualTo("identity");
-        assertThat(memory.groupId()).isNull();
     }
 
 }

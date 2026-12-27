@@ -232,17 +232,14 @@ class EvalMemoriesTest {
 
 
     @Test
-    @DisplayName("평가 사용자의 비우기에 사람 기억이나 그룹 기억의 번호가 들어와도 그 기억을 지우지 않는다")
+    @DisplayName("평가 사용자의 비우기에 사람 기억의 번호가 들어와도 그 기억을 지우지 않는다")
     void keepsMemoriesOfOthers() {
         CurrentUser person = userOf("person");
         Long own = memoryService.create(person, MemoryScope.USER, "사람의 기억", "본문", false).id();
-        Long shared = memories.save(Memory.accepted(MemoryScope.GROUP, null, GROUP, "그룹의 기억", "본문", MemoryPlacement.core(MemoryRetrieval.SEARCH),
-            person.id(), Instant.now())).id();
 
-        cleaner.clean(user, List.of(new MadeThing(EvalMadeCleaner.MEMORY, own.toString()), new MadeThing(EvalMadeCleaner.MEMORY, shared.toString())));
+        cleaner.clean(user, List.of(new MadeThing(EvalMadeCleaner.MEMORY, own.toString())));
 
         assertThat(memories.findById(own)).isPresent();
-        assertThat(memories.findById(shared)).isPresent();
     }
 
 

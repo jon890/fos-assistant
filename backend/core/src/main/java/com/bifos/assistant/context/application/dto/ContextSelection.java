@@ -6,7 +6,7 @@ package com.bifos.assistant.context.application.dto;
  * <p>이 Javadoc 이 {@code selector} 값 목록의 단일 소스다. 같은 이름의 규칙을 바꾸면 버전을 올려, 운영 집계가 앞뒤를 가르게 한다.
  *
  * <ul>
- * <li>{@value #ALWAYS_BY_ID}: 항상 층. 그룹 항목 다음 개인 항목을 범위마다 번호 순으로 싣는다
+ * <li>{@value #ALWAYS_BY_ID}: 항상 층. 번호 순으로 싣는다
  * <li>{@value #FACTS_RECENT}: 요약 구역. 개인 맥락 주제 문서(기억과 개인 지식 문서)를 최근에 고친 순으로 고르고 번호 순으로 싣는다. 요약이 없으면 주제만 싣는다.
  * 옛 이름 {@code facts-recent-v2} 는 요약 줄이 있는 개인 사실만, v1 은 본문 200자 이하 사실의 본문을 싣던 옛 개인 사실 구역이다
  * <li>{@value #SUMMARY_OVER_BUDGET}: 색인 층 가운데 요약이 있지만 요약 구역 예산을 넘겨 빠진 항목. 질문 점수 근거보다 앞선다

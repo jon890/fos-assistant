@@ -60,23 +60,20 @@ public class MemorySearchSection {
      *
      * @param question 질문. null 이거나 공백뿐이면 구역을 싣지 않는다
      * @param candidates 색인 후보. 요약 구역에 든 항목도 포함한다
-     * @param indexOnly 점수는 받되 구역에 싣지 않고 색인에 둘 항목 번호
      * @param freshness 항목의 신선도
      */
     MemorySearchPlacement place(
         String question,
         List<Memory> candidates,
-        Set<Long> indexOnly,
         Function<Memory, ContextFreshness> freshness) {
         // 대화 turn 의 준비 시간에서 기억 검색 칸으로 센다. 문맥 조립 칸에서는 빠진다(응답 시간 추이 스펙 DECISION31)
-        return PrepTimer.timed(PrepPart.MEMORY, () -> search(question, candidates, indexOnly, freshness));
+        return PrepTimer.timed(PrepPart.MEMORY, () -> search(question, candidates, freshness));
     }
 
 
     private MemorySearchPlacement search(
         String question,
         List<Memory> candidates,
-        Set<Long> indexOnly,
         Function<Memory, ContextFreshness> freshness) {
         if (question == null || question.isBlank() || candidates.isEmpty() || properties.maxItems() == 0) {
             return MemorySearchPlacement.byId(candidates);
@@ -93,14 +90,13 @@ public class MemorySearchSection {
         for (int i = 0; i < result.ranked().size() && placed.size() < properties.maxItems(); i++) {
             RelevanceScore score = result.ranked().get(i);
             Memory memory = byId.get(score.memoryId());
-            if (indexOnly.contains(memory.id()) || !memory.readable() || memory.content().length() > properties.itemMaxChars()) {
+            if (!memory.readable() || memory.content().length() > properties.itemMaxChars()) {
                 continue;
             }
             ContextItem item = MemoryItems.item(
                 memory,
                 ContextSource.MEMORY_SEARCH,
                 ContextBodyMode.INLINE,
-                List.of(),
                 memory.title(),
                 memory.content(),
                 freshness.apply(memory))
@@ -138,7 +134,7 @@ public class MemorySearchSection {
     /** 풀린 줄만 본문을 점수에 넘긴다. 가린 글의 복사본은 저장된 임베딩이 원문으로 만든 것이라 키워드 점수만 쓴다. */
     private static RelevanceCandidate candidateOf(Memory memory) {
         return new RelevanceCandidate(
-            memory.id(), memory.title(), memory.readable() ? memory.content() : null, memory.scope(), memory.stored().ownerId(),
+            memory.id(), memory.title(), memory.readable() ? memory.content() : null, memory.stored().ownerId(),
             memory.heldView());
     }
 }

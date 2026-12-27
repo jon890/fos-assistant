@@ -239,7 +239,7 @@ public class MemoryEmbeddingRefresher {
 
     /** @return 주인 key 를 풀지 못하면 null 이다 */
     private byte[] fingerprintOf(MemoryEmbeddingSource source) {
-        return texts.embeddingFingerprint(source.scope(), source.ownerId(), properties.model(), textOf(source)).orElse(null);
+        return texts.embeddingFingerprint(source.ownerId(), properties.model(), textOf(source)).orElse(null);
     }
 
 
