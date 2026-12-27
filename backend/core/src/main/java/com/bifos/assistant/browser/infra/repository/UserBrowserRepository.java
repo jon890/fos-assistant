@@ -23,7 +23,10 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     }
 
 
-    /** 그 일이 쓰는 브라우저다. 한 사람의 브라우저가 하나인 동안은 어느 일이든 그 사람의 줄이다. 자리를 일에 배정하면 여기만 바꾼다. */
+    /**
+     * 그 일이 쓰는 브라우저다. 한 사람이 첫 자리만 쓰는 동안은 어느 일이든 그 사람의 첫 자리다. 일의 열쇠를 아는 쪽은 켤 때도 다룰 때도 이 조회로 찾는다. 자리를 일에
+     * 배정하면 여기를 바꾼다.
+     */
     default Optional<UserBrowser> find(BrowserKey browserKey) {
         return findByUserId(browserKey.userId());
     }
