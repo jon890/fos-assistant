@@ -113,7 +113,7 @@ public class McpBrowserClicks {
                 }
                 // 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
                 if (observed != seen && seen.read().paymentScreen() && !observed.read().paymentScreen()) {
-                    return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false);
+                    return replies.orderSheet(caller, seen, observed, List.of(PageStep.click(ref)), false, null);
                 }
                 if (!seen.read().paymentScreen() && !seen.read().authenticationRequired()
                     && (purchase.choiceTab(caller) || !purchase.restrictFreeClick(caller, target, seen.documentUrl()))) {

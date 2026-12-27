@@ -326,6 +326,27 @@ class ToolGuardEndpointTest {
 
 
     @Test
+    @DisplayName("돈 판단 실행의 내장 도구와 바깥 도구는 도는 동안과 끝난 뒤 모두 거절한다")
+    void moneyJudgeSessionBlocksEveryTool() throws Exception {
+        String root = "money-judge-" + UUID.randomUUID();
+        AgentExecution judge = running(root, null, null);
+        judges.markJudge(judge.id());
+
+        for (String tool : List.of("browser_navigate", "terminal", "delegate_task", "read_file")) {
+            assertBlocked(ask(tool, root, root), "도구를 쓸 수 없다");
+        }
+        for (String tool : List.of("web_search", "web_extract", "vision_analyze")) {
+            assertBlocked(askOutward(tool, root, root), "도구를 쓸 수 없다");
+        }
+        assertBlocked(ask("browser_navigate", root, "child-" + UUID.randomUUID()), "도구를 쓸 수 없다");
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", judge.id());
+        assertBlocked(ask("terminal", root, root), "도구를 쓸 수 없다");
+        assertBlocked(askOutward("web_search", root, root), "도구를 쓸 수 없다");
+    }
+
+
+    @Test
     @DisplayName("판단 실행과 그 자식의 셸 호출은 허용하되 인자를 작업 기록에 보존하지 않는다")
     void judgmentShellCallsDoNotPersistArguments() throws Exception {
         String root = "login-judge-" + UUID.randomUUID();

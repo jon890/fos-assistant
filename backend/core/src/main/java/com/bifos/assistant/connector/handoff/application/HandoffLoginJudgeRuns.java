@@ -5,6 +5,7 @@ import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
+import com.bifos.assistant.chat.conversation.domain.RunSession;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
 import com.bifos.assistant.connector.handoff.config.LoginJudgeProperties;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
@@ -126,7 +127,8 @@ public class HandoffLoginJudgeRuns implements LoginJudgeRuns {
                     throw new ApiException(ErrorCode.AGENT_NOT_FOUND, "no runnable agent for judgment");
                 }
                 ResolvedModelTier resolved = modelTiers.judgeChoice(user.get(), current, origin.orElseThrow().provider(), properties.judgeTier());
-                AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(), SESSION_PREFIX + UUID.randomUUID(),
+                AgentExecution execution = recorder.startJudgment(user.get(), current, resolved.choice(), resolved.tier(),
+                    run.toolless() ? RunSession.newMoneyJudgeSession() : SESSION_PREFIX + UUID.randomUUID(),
                     run.child() ? ExecutionAdmission.CHILD : ExecutionAdmission.BACKGROUND, origin.orElseThrow(), resolved.quotaScope(false));
                 return new PreparedJudge(current, execution, resolved);
             });
