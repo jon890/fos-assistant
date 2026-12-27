@@ -528,8 +528,17 @@ final class BrowserTurnLine {
     }
 
 
-    /** 앞 열쇠의 자리를 새 열쇠가 물려받는다. 쥔 쪽, 기다리는 줄, 맡아 둔 자리를 본다. 앞 열쇠가 줄에 없으면 거짓이다. */
+    /**
+     * 앞 열쇠의 자리를 새 열쇠가 물려받는다. 쥔 쪽, 기다리는 줄, 맡아 둔 자리를 본다. 앞 열쇠가 줄에 없으면 거짓이다. 두 열쇠가 같으면 앞 실행이 기다린 시간과 포기한
+     * 기억을 지운다. 남기면 이어 가는 실행이 시작하자마자 오래 기다렸다고 포기한다.
+     */
     boolean replace(String from, String to, Instant now) {
+        if (from.equals(to)) {
+            gaveUp.remove(to);
+            since.remove(to);
+            heldSince.remove(to);
+            reservedSince.remove(to);
+        }
         if (passing || !inLine(from)) {
             return false;
         }
@@ -540,7 +549,7 @@ final class BrowserTurnLine {
         } else if (returnsTo(from)) {
             // 자리를 쓰는 답이 아직 끝나지 않았다. 끝나면 이 실행이 바로 쥔다
             returns.replaceAll((answer, back) -> back.key().equals(from) ? new SeatReturn(to, true) : back);
-        } else if (waiting.contains(from)) {
+        } else if (waiting.contains(from) && !from.equals(to)) {
             List<String> order = new ArrayList<>(waiting);
             order.remove(to);
             order.set(order.indexOf(from), to);

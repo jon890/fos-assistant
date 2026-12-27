@@ -1,5 +1,7 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.testsupport.ConversationTierChoice;
 
@@ -228,6 +230,12 @@ class ChatServiceTest {
 
     @Autowired
     ExecutionQuestions executionQuestions;
+
+    @Autowired
+    ContinuedRuns continuedRuns;
+
+    @Autowired
+    TaskKnowledgeTrail knowledgeTrail;
 
     @Autowired
     MemoryTexts memoryTexts;
@@ -546,6 +554,49 @@ class ChatServiceTest {
         assertThat(unasked.questionMessageId()).isNull();
         assertThat(executionQuestions.continuedFrom(unasked.id())).contains(asked.executionId());
         assertThat(executionQuestions.stopped(unasked.id())).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드를 마치고 이어 간 실행은 질문이 있든 없든 앞 실행이 읽은 작업 지식을 이어받고, 다른 질문과 다른 사용자의 실행 것은 받지 않는다")
+    void continuationCarriesKnowledgeReadsOfItsOwnRequest() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn asked = chat.send(dad, null, "주문해 줘", "dad");
+        knowledgeTrail.read(asked.executionId(), "proposal:1", "r1", "INLINE", "call-1");
+
+        AgentExecution linked = continueFrom(dad, asked);
+        assertThat(continuedRuns.before(linked)).as("같은 질문을 이은 실행").containsExactly(asked.executionId());
+        assertThat(knowledgeTrail.readsCarriedFrom(linked, continuedRuns.before(linked))).containsExactly("proposal:1@r1");
+
+        ChatTurn other = chat.send(dad, asked.conversationId(), "다른 일도 해 줘", "dad");
+        assertThat(continuedRuns.before(executions.findById(other.executionId()).orElseThrow())).as("다른 질문").isEmpty();
+
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", asked.executionId());
+        AgentExecution unasked = continueFrom(dad, asked);
+        assertThat(knowledgeTrail.readsCarriedFrom(unasked, continuedRuns.before(unasked))).as("질문 없이 이어 간 실행").containsExactly("proposal:1@r1");
+
+        jdbc.update("update agent_execution set user_id = ? where id = ?", member("mom@example.com", "mom").id(), asked.executionId());
+        assertThat(continuedRuns.before(unasked)).as("다른 사용자의 실행").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 대화의 실행이 앞 실행으로 적혀 있어도 이어받지 않는다")
+    void continuationIgnoresRunOfAnotherConversation() {
+        CurrentUser dad = member("dad@example.com", "dad");
+        stub().willReturn(HermesRunResult.of("run-1", "sess-1", "completed", "네", "dad", null, TokenUsage.empty()));
+        ChatTurn first = chat.send(dad, null, "주문해 줘", "dad");
+        ChatTurn second = chat.send(dad, null, "일정 알려 줘", "dad");
+        jdbc.update("update agent_execution set question_message_id = null where id = ?", second.executionId());
+        executionQuestions.continueFrom(second.executionId(), first.executionId());
+        AgentExecution continued = executions.findById(second.executionId()).orElseThrow();
+        assertThat(continuedRuns.before(continued)).as("같은 대화면 이어받는다").containsExactly(first.executionId());
+
+        Conversation elsewhere = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", continued.agentId(), Instant.now()));
+        jdbc.update("update agent_execution set conversation_id = ? where id = ?", elsewhere.id(), first.executionId());
+
+        assertThat(continuedRuns.before(continued)).isEmpty();
     }
 
 

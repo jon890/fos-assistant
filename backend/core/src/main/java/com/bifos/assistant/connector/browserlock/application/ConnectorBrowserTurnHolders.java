@@ -17,6 +17,7 @@ import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskReposito
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -35,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <li>아무것도 없으면 {@code IDLE}
  * </ol>
  *
- * <p>하위 작업이 아닌 실행은 트리에서 하위 작업 밖의 실행이 돌면 쓰는 중이고, 끝났으면 같은 순서로 그 트리를 보며 아무것도 없으면 끝났다. 서비스를 부르지 않고 저장소만 읽어 넘기기와 다시 실행 쪽 빈과
+ * <p>하위 작업이 아닌 실행은 그 트리와 그 일을 이어 가는 트리에서 하위 작업 밖의 실행이 돌면 쓰는 중이고, 끝났으면 같은 순서로 그 트리를 보며 아무것도 없으면 끝났다. 서비스를 부르지 않고 저장소만 읽어 넘기기와 다시 실행 쪽 빈과
  * 서로 기대지 않는다. 승인한 실행의 열쇠는 그 승인이 줄에서 기다리거나 실행 중이면 쓰는 중이고 아니면 끝났다. 승인 줄은 차례 줄에 기대므로 늦게 받는다.
  */
 @Component
@@ -87,7 +88,7 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
         if (subtaskId.isPresent()) {
             return subtaskState(userId, subtaskId.get(), charge);
         }
-        return BrowserTurnKeys.rootId(key).map(rootId -> turnState(userId, rootId, charge)).orElse(HolderState.GONE);
+        return BrowserTurnKeys.rootId(key).map(rootId -> turnState(userId, key, rootId, charge)).orElse(HolderState.GONE);
     }
 
 
@@ -105,11 +106,15 @@ public class ConnectorBrowserTurnHolders implements BrowserTurnHolders {
     }
 
 
-    private HolderState turnState(Long userId, Long rootId, HumanCharge charge) {
-        if (executions.existsRunningInTree(userId, rootId)) {
+    /** 카드 뒤에 이어 가는 답은 새 트리로 돌면서 앞 일의 열쇠를 쓴다. 그 트리들까지 한 일로 본다. */
+    private HolderState turnState(Long userId, String key, Long rootId, HumanCharge charge) {
+        List<Long> roots = Stream.concat(Stream.of(rootId), executions.findRootsContinuing(userId, key).stream()).toList();
+        if (roots.stream().anyMatch(root -> executions.existsRunningInTree(userId, root))) {
             return HolderState.ACTIVE;
         }
-        return cardState(handoffs.findOpenInTree(rootId), charge, pending(userId, null, rootId, charge) ? HolderState.HOLDING : HolderState.GONE);
+        List<ConnectorAction> cards = roots.stream().flatMap(root -> handoffs.findOpenInTree(root).stream()).toList();
+        boolean pending = roots.stream().anyMatch(root -> pending(userId, null, root, charge));
+        return cardState(cards, charge, pending ? HolderState.HOLDING : HolderState.GONE);
     }
 
 

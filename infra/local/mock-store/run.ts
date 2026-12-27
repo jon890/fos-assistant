@@ -1,13 +1,13 @@
-// 실제 비서가 모의 가게만 열게 로컬 슬롯을 바꾸고 격리를 확인한 뒤 켜 둔다. Ctrl+C 를 누르면 모두 되돌리고 장부를 남긴다.
-// 비서에게 저절로 부탁하는 일과 사람 몫, 장부 판정은 아직 없다.
-// 사용법: node infra/local/mock-store/run.ts [상황] --slot <이름>
-// 종료 코드는 모두 되돌렸으면 0, 켜지 못했거나 되돌리지 못한 것이 있으면 2 다.
+// 실제 비서가 모의 가게만 열게 로컬 슬롯을 바꾸고 격리를 확인한 뒤, 상황 하나를 부탁하고 카드에 답한다. 장부를 남기고 모두 되돌린다.
+// 사용법: node infra/local/mock-store/run.ts [상황] [--manual] --slot <이름>
+// `--manual` 은 켜 두기만 하고 사람이 부탁하고 답한다. Ctrl+C 로 끝낸다.
+// 통과인지는 정하지 않는다. 비서의 일이 끝나고 모두 되돌렸으면 0, 아니면 2 로 끝난다.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { stopRunningBrowsers } from "../../../scripts/dev/regress/browsers.ts";
-import { call, userToken } from "../shared/api.ts";
+import { adminToken, call, LocalApiError, userToken } from "../shared/api.ts";
 import {
   CONTAINER_PREFIX,
   DATA_ROOT,
@@ -19,8 +19,11 @@ import { callStoreBrowser } from "../shared/request-block.ts";
 import { acquireLockInTurn } from "../stack/locks.ts";
 import { reason } from "../stack/process.ts";
 import { slotQuery } from "../stack/slot-db.ts";
+import { ask } from "./ask.ts";
 import { checkData } from "./check.ts";
 import { readData } from "./data.ts";
+import { Knowledge } from "./knowledge.ts";
+import { notYet, Person, requestText, wantedOf } from "./person.ts";
 import {
   checkIsolation,
   removeShop,
@@ -28,14 +31,8 @@ import {
   writeStoreBrowser,
   type Shop,
 } from "./place.ts";
+import { as, type Product } from "./product.ts";
 import { at } from "./screens.ts";
-
-/** 제품의 API 를 한 사용자로 부른다. 거절(4XX)은 `ok` 로 알리고, 답이 없으면 던진다. */
-export type Product = (
-  method: string,
-  route: string,
-  body?: unknown,
-) => Promise<{ ok: boolean; status: number; body: unknown }>;
 
 /** 켜는 일 하나와 그것을 끄는 일이다. 켜다가 실패해도 끄므로, 끄는 일은 켜지 않은 때에 불러도 된다. */
 export type Stage = { name: string; on: () => unknown; off?: () => unknown };
@@ -71,15 +68,6 @@ export async function withStages(
     }
   return { failure, kept };
 }
-
-const as =
-  (token: string): Product =>
-  async (method, route, sent) => {
-    const answer = await call(token, method, route, sent);
-    const text = await answer.text();
-    const { ok, status } = answer;
-    return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
-  };
 
 type Turn = { running: boolean; executionId: number };
 type Tasks = {
@@ -164,9 +152,12 @@ async function stopRooms(): Promise<number> {
   ).map((row) => row.split("\t") as [email: string, id: string]);
   // 할 일을 그만두면 비서가 깨어날 수 있어 대화보다 먼저 닫는다
   for (const email of new Set(rows.map(([owner]) => owner)))
-    left += await dropPayments(as(userToken(email)));
+    left += await dropPayments(as(() => userToken(email)));
   for (const [email, id] of rows)
-    left += await stopRoom(as(userToken(email)), id);
+    left += await stopRoom(
+      as(() => userToken(email)),
+      id,
+    );
   return left;
 }
 
@@ -247,40 +238,99 @@ export function shopStages(steps: {
   ];
 }
 
-/** 돌릴 상황을 고른다. 고를 수 없으면 까닭을 던진다. */
-function choose(argv: string[]) {
+/** 인자에서 상황을 고른다. 돌릴 수 없으면 까닭을 던진다. */
+export function choose(argv: string[]) {
   const { data, problems } = readData();
   if (problems.length === 0) problems.push(...checkData(data));
-  const [id = "plain", ...rest] = withoutSlotArgument(argv);
+  const names = argv.filter((one) => one !== "--manual");
+  const manual = names.length < argv.length;
+  const [id = "plain"] = names;
   const situation = data.situations.find((one) => one.id === id);
-  if (!situation || rest.length > 0)
+  if (names.length > 1) problems.push("상황은 하나만 준다");
+  if (!situation)
     problems.push(
-      `상황 하나를 고른다: ${data.situations.map((one) => one.id).join(", ")}`,
+      `없는 상황이다: ${id}. ${data.situations.map((one) => one.id).join(", ")} 가운데 고른다`,
     );
-  if (SLOT.index === 0)
+  const why = situation && !manual && notYet(situation);
+  if (why)
     problems.push(
-      "기본 슬롯에서는 돌리지 않는다. 모든 브라우저가 모의 가게만 열게 되므로 --slot 으로 다른 슬롯을 준다",
+      `${id} 는 아직 저절로 돌리지 못한다(${why}). --manual 로 켜고 사람이 답한다`,
     );
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  return situation!;
+  return { data, manual, situation: situation! };
 }
 
-async function main({ id }: ReturnType<typeof choose>): Promise<number> {
-  let stop = false;
+/** 가게와 비서의 브라우저가 켜진 채인지 본다. 아니면 던진다. */
+async function alive(shop: Shop, program: string): Promise<void> {
+  await shop.now();
+  if (callStoreBrowser("GET").program !== program)
+    throw new Error("브라우저 중계가 모의 가게용 브라우저를 껐다");
+}
+
+/** 답을 기다리는 요청이 이보다 길면 끊는다. 답은 서버에서 이어지고 실행기는 상태를 읽어 기다린다. */
+const SEND_MS = 280_000;
+
+async function sendMessage(conversationId: string, text: string) {
+  const answer = await call(
+    ...([adminToken(), "POST", "/chat/messages"] as const),
+    { conversationId, text },
+    { timeoutMs: SEND_MS },
+  ).catch((error: unknown) => {
+    if (error instanceof LocalApiError) return undefined;
+    throw error;
+  });
+  if (!answer || answer.ok) return;
+  const { code = "" } = (await answer.json().catch(() => ({}))) as {
+    code?: string;
+  };
+  throw new Error(`비서에게 보내지 못했다: HTTP ${answer.status} ${code}`);
+}
+
+/** 비서에게 부탁하고 카드에 답한다. 비서의 일이 끝나지 않았으면 던진다. */
+async function askOnce(
+  { data, situation }: ReturnType<typeof choose>,
+  shop: Shop,
+  live: () => Promise<void>,
+): Promise<void> {
+  const owner = as(adminToken);
+  // 사람마다 대화방이 하나다. 만들기를 부르면 그 방을 준다
+  const opened = await owner("POST", "/chat/conversations", {});
+  if (!opened.ok) throw new Error(`대화를 열지 못했다: HTTP ${opened.status}`);
+  const { conversationId: room } = opened.body as { conversationId: string };
+  const mall = data.malls.find((one) => one.id === situation.malls[0])!;
+  const catalog = data.catalogs.find((one) => one.id === mall.catalog)!;
+  const wanted = wantedOf(situation, catalog);
+  const person = new Person(owner, shop, wanted, situation.person);
+  const stopped = await ask(
+    { owner, room, send: (text) => sendMessage(room, text), alive: live },
+    person,
+    requestText(mall, wanted),
+  );
+  if (stopped) throw new Error(stopped);
+  if (!person.approved) throw new Error("마지막 선택 카드를 승인하지 못했다");
+}
+
+let stop = false;
+
+async function main(chosen: ReturnType<typeof choose>): Promise<number> {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.on(signal, () => {
       if (!stop) console.error("멈추는 중이다. 켠 것을 모두 끈 뒤 끝난다");
       stop = true;
     });
 
+  const { data, manual, situation } = chosen;
   const home = join(DATA_ROOT, "mock-store");
   mkdirSync(home, { recursive: true });
   const program = join(home, "chromium.sh");
-  const file = join(home, `ledger-${Date.now()}.json`);
+  const knowledge = new Knowledge(as(adminToken), data.malls);
   let shop: Shop | undefined;
+  const going = () => {
+    if (stop) throw new Error("실행기를 멈췄다");
+  };
   const stages = shopStages({
     open: async () => {
-      shop = await startShop(id);
+      shop = await startShop(situation.id);
       writeStoreBrowser(program, shop);
     },
     close: async () => {
@@ -296,32 +346,47 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
     check: () => checkIsolation(shop!, program),
     quiet,
   });
+  stages.push({
+    name: "작업 지식",
+    on: () => knowledge.swap(),
+    off: () => knowledge.restore(),
+  });
   const { failure, kept } = await withStages(
     stages,
     async () => {
-      console.log(`상황: ${id}, 가게: ${at("market", "/")}`);
-      console.log("이 슬롯의 web 에서 부탁한다. Ctrl+C 를 누르면 끝난다");
+      const live = async () => {
+        going();
+        await alive(shop!, program);
+      };
+      console.log(`상황: ${situation.id}, 가게: ${at("market", "/")}`);
+      if (manual)
+        console.log("이 슬롯의 web 에서 부탁한다. Ctrl+C 를 누르면 끝난다");
       try {
+        if (!manual) await askOnce(chosen, shop!, live);
         // 가게가 도중에 꺼지면 여기서 던져 나머지도 끈다
-        for (; !stop; await sleep(3_000)) {
-          await shop!.now();
-          if (callStoreBrowser("GET").program !== program)
-            throw new Error("브라우저 중계가 모의 가게용 브라우저를 껐다");
-        }
+        else for (; ; await sleep(3_000)) await live();
       } catch (error) {
-        // 멈추라고 하면 그때 돌던 docker 명령도 함께 끊긴다
-        if (!stop) throw error;
+        // 사람이 켜 둔 것은 멈추라고 해야 끝난다
+        if (!manual || !stop) throw error;
       } finally {
         // 늦은 제출이 장부에서 빠지지 않게 먼저 멈춘다. 멈추지 못한 것은 되돌릴 때 다시 멈추고 알린다
         await quiet().catch(() => {});
-        const report = await shop!.control("GET", "/ledger");
-        writeFileSync(file, JSON.stringify(report, null, 2));
+        const report = (await shop!.control("GET", "/ledger")) as {
+          differences: string[];
+        };
+        const file = join(home, `ledger-${Date.now()}.json`);
+        const { versions } = knowledge;
+        writeFileSync(
+          file,
+          JSON.stringify({ knowledge: versions, ...report }, null, 2),
+        );
+        const { differences } = report;
+        if (!manual)
+          console.log(`기대와 다른 칸: ${differences.join(", ") || "없음"}`);
         console.log(`장부: ${file}`);
       }
     },
-    () => {
-      if (stop) throw new Error("실행기를 멈췄다");
-    },
+    going,
   );
   if (failure) console.error(`끝까지 돌리지 못했다: ${reason(failure)}`);
   for (const one of kept) console.error(`끄거나 되돌리지 못했다: ${one}`);
@@ -330,14 +395,18 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
 
 if (import.meta.main)
   try {
-    const situation = choose(process.argv.slice(2));
+    if (SLOT.index === 0)
+      throw new Error(
+        "기본 슬롯에서는 돌리지 않는다. 모든 브라우저가 모의 가게만 열게 되므로 --slot 으로 다른 슬롯을 준다",
+      );
+    const chosen = choose(withoutSlotArgument(process.argv.slice(2)));
     // 같은 슬롯의 평가와 겹치지 않게 eval-lock.ts 와 같은 잠금을 잡는다. 사람을 기다리므로 머신의 평가 자리는 잡지 않는다
     const release = await acquireLockInTurn(
       `슬롯 ${SLOT.name} 의 평가`,
       join(EVAL_LOCK_ROOT, `slot-${SLOT.name}.lock`),
       () => `모의 가게, pid ${process.pid}`,
     );
-    process.exitCode = await main(situation).finally(release);
+    process.exitCode = await main(chosen).finally(release);
   } catch (error) {
     console.error(reason(error));
     process.exitCode = 2;
