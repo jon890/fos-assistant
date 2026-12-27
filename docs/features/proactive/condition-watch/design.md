@@ -137,8 +137,8 @@
 
 - `notify` 가 참이면 결과 메시지 하나를 기본 대화에 남기고 알림을 보낸다. 종류는 지금의 `TASK_SUCCEEDED` 를 쓰고 제목은 `「(이름)」 소식이 있어요`, 본문은 `notice` 다. 누르면 그 메시지로 간다.
 - 거짓이면 회차를 `SUCCEEDED(NOTHING_TO_REPORT)` 로 닫는다. 기본 대화에 시작 줄도 남기지 않는다.
-- `FAILED`, `SKIPPED(DAILY_LIMIT)`, `SKIPPED(AGENT_UNAVAILABLE)`, `SKIPPED(BLOCKED)` 는 같은 까닭이 이어지는 동안 처음 한 번만 알린다. `SKIPPED(BUSY)`, `SKIPPED(MISSED)`, `SKIPPED(PAUSED)`, `SKIPPED(SHARED_QUOTA_EXHAUSTED)` 는 알리지 않는다.
-  - 비교할 앞 회차에서 알리지 않는 건너뜀은 뺀다. 실패, 자리 없음, 실패 순서여도 두 번째 실패를 다시 알리지 않는다.
+- `FAILED`, `SKIPPED(DAILY_LIMIT)`, `SKIPPED(AGENT_UNAVAILABLE)`, `SKIPPED(BLOCKED)` 는 같은 까닭이 이어지는 동안 처음 한 번만 알린다. `SKIPPED(BUSY)`, `SKIPPED(MISSED)`, `SKIPPED(PAUSED)` 는 알리지 않는다. `SKIPPED(SHARED_QUOTA_EXHAUSTED)` 는 예약 작업과 함께 하루에 하나만 알린다([예약 작업 흐름](../schedule/flow.md#알림예약-작업)).
+  - 비교할 앞 회차에서 알리지 않는 건너뜀과 하루 한도의 건너뜀은 뺀다. 실패, 자리 없음, 실패 순서여도 두 번째 실패를 다시 알리지 않는다.
   - 성공한 회차가 있거나 사용자가 작업을 다시 켜면 처음부터 다시 센다. 다시 켠 작업은 `resumed_at` 뒤의 회차끼리만 비교한다.
   - `FAILED(SITE_BLOCKED)` 는 작업을 멈추는 일이라 앞 회차와 비교하지 않고 멈출 때마다 알린다.
 - 조용한 시간과 푸시 설정은 [알림](../attention/README.md) 의 규칙을 따른다.

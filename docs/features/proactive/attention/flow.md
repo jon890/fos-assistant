@@ -266,6 +266,7 @@ flowchart TD
 | 저장한 로그인을 꺼내려는 것을 막았다(`SAVED_LOGIN_BLOCKED`). 사용자와 사이트마다 읽지 않은 알림이 있으면 더 만들지 않는다 | 저장한 로그인의 주인 | "외부 서비스 연결"(`/connections`). 목록이라 공개 식별자가 없다. [대화 안 로그인 설계](../../browser/in-chat-login/design.md) 의 "PR3 꺼내기 전 확인" |
 | 배포가 끊길 일이 없다는 답을 받은 뒤 15분 안에 받지 않기를 풀지 않아 서버가 풀었다(`DEPLOY_NOT_RELEASED`) | 모든 그룹의 차단되지 않은 관리자들 | 없음. 볼 화면이 없다. [무중단 배포 설계](../../platform/zero-downtime-deploy/design.md) |
 | 개인 구독 토큰이 인증 실패로 거절돼 "다시 넣어 주세요" 가 됐다(`SUBSCRIPTION_TOKEN_REJECTED`). 다시 넣기 전까지 하나다 | 토큰 주인 | 설정 "AI 구독"(`/settings/ai-subscription`). 목록이라 공개 식별자가 없다. [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "실패 분류" |
+| 오늘 공용 사용량을 다 써 새 부탁이 자기 구독으로 넘어갔다(`SHARED_QUOTA_SWITCHED`). 하루에 하나다 | 그 실행의 주인 | 설정 "AI 구독". [하루 한도 설계](../../admin/usage-daily-quota/design.md) 의 "하루 한 번" |
 | 개인 구독 토큰이 곧 끝난다(`SUBSCRIPTION_TOKEN_EXPIRING`). 넣은 날마다 하나다 | 토큰 주인 | 설정 "AI 구독". [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "토큰 보관" |
 | 사람이 없는 실행이 셸 계열을 썼다(`SHELL_USED`). 2026-12-11 부터 만들지 않는다. 셸 사용은 실행 기록에만 남는다([스펙](spec.md) DECISION25). 그 전에 만든 줄은 그대로 보인다 | 그 실행의 주인 | 그 실행 기록 |
 | 개인 구독 provider 를 부르지 못했고 다시 쓰기로 고쳐지지 않았다(`SUBSCRIPTION_UNAVAILABLE`). 읽지 않은 것이 있으면 더하지 않는다 | 토큰 주인 그룹의 관리자들 | 관리자 "모델"(`/admin/models`). [Claude 구독 설계](../../admin/claude-subscription/design.md) 의 "실패 분류" |
