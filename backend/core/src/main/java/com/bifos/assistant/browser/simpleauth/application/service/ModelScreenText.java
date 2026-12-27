@@ -4,7 +4,6 @@ import com.bifos.assistant.browser.application.dto.PageLinks;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
-import com.bifos.assistant.browser.simpleauth.application.dto.ReadableText;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,7 +89,7 @@ public class ModelScreenText {
     private String masked(String text, Long userId, boolean ends, int start, int end) {
         ReadableText readable = ReadableText.of(text);
         List<int[]> spots = identities.spots(userId, readable.text(), ends).stream()
-            .map(spot -> new int[] {readable.from()[spot[0]], readable.to()[spot[1] - 1]})
+            .map(readable::original)
             .sorted(Comparator.comparingInt(spot -> spot[0])).toList();
         StringBuilder masked = new StringBuilder();
         int at = start;
