@@ -33,7 +33,7 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.domain.type.NotificationTargetType;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;

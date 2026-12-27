@@ -1,5 +1,6 @@
-package com.bifos.assistant.usage.execution.infra;
+package com.bifos.assistant.usage.execution.infra.projection;
 
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Instant;
 

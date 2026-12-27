@@ -1,4 +1,4 @@
-package com.bifos.assistant.user.infra;
+package com.bifos.assistant.user.infra.repository;
 
 import com.bifos.assistant.user.domain.entity.UserSiteNotice;
 import com.bifos.assistant.user.domain.entity.UserSiteNoticeId;

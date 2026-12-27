@@ -40,7 +40,7 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.GroupSettingId;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

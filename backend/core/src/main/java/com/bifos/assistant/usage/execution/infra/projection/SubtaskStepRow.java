@@ -1,5 +1,6 @@
-package com.bifos.assistant.usage.execution.infra;
+package com.bifos.assistant.usage.execution.infra.projection;
 
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionStepRepository;
 /**
  * {@link ExecutionStepRepository} 가 읽는 하위 작업의 도구 완료 줄 하나다. {@code purposeKeyId} 가 있으면 {@code purpose} 는 암호문이다.
  */

@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.execution.infra;
+package com.bifos.assistant.usage.execution.infra.repository;
 
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import org.springframework.data.jpa.repository.Modifying;

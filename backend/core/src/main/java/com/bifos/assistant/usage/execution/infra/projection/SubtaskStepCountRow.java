@@ -1,5 +1,6 @@
-package com.bifos.assistant.usage.execution.infra;
+package com.bifos.assistant.usage.execution.infra.projection;
 
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionProgressRepository;
 import com.bifos.assistant.shared.util.SqlInstants;
 import java.time.Instant;
 

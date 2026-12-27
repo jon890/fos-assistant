@@ -1,4 +1,4 @@
-package com.bifos.assistant.orchestration.subtask.infra;
+package com.bifos.assistant.orchestration.subtask.infra.repository;
 
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
