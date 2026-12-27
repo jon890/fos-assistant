@@ -365,6 +365,7 @@ test("상세가 비거나 확인하지 못한 모집 상태는 실패로 세고,
   expect(result.errors?.join(" ")).toContain("모집 상태");
   expect(result.errors?.join(" ")).not.toContain("jobs/2");
   expect(result.diagnostics.message).toContain("listed=3");
+  expect(result.wantedEndedIdentityHashes).toEqual(["wanted:2"]);
 });
 
 test("상세에 모집 상태가 없으면 건너뛰지 않고 실패로 센다", async () => {

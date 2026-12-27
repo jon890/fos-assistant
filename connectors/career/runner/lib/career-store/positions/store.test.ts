@@ -297,6 +297,39 @@ describe("공고 추천 저장 모듈", () => {
     ]);
   });
 
+  test("목록을 끝까지 읽지 않아도 상세가 close 인 공고만 내리고, 목록에 없는 공고는 둔다", async () => {
+    const { store, db } = setup();
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      collection("run-a", "2026-09-17T00:00:00.000Z"),
+      "collect:run-a",
+    );
+
+    const truncated = collection(
+      "run-b",
+      "2026-09-18T00:00:00.000Z",
+      (candidates) => {
+        candidates.length = 0;
+      },
+    );
+    const truncatedDiagnostic = sourceDiagnostics(truncated)[0]!;
+    truncatedDiagnostic.listComplete = false;
+    truncatedDiagnostic.collectedCount = 0;
+    truncatedDiagnostic.importedCount = 0;
+    (
+      truncated.pool as { wantedEndedIdentityHashes?: string[] }
+    ).wantedEndedIdentityHashes = ["wanted-identity-1"];
+    await store.saveCollection(truncated, "collect:run-b");
+
+    const rows = await db.queryRaw<
+      Array<{ identity_hash: string; lifecycle: string }>
+    >`SELECT identity_hash, lifecycle FROM positions ORDER BY identity_hash`;
+    expect(rows).toEqual([
+      { identity_hash: "wanted-identity-1", lifecycle: "not_seen" },
+      { identity_hash: "wanted-identity-2", lifecycle: "active" },
+    ]);
+  });
+
   test("본문이 바뀐 공고만 다시 분석 큐에 든다", async () => {
     const { store } = setup();
     await store.configureAnalysisPolicy(policyBody, "policy");

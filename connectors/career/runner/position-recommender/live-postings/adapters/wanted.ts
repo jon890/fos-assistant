@@ -22,6 +22,11 @@ const WANTED_PAGE_SIZE = 20;
 // 상세를 이 횟수만큼 연속으로 실패하면 남은 공고를 부르지 않는다.
 const WANTED_DETAIL_FAILURE_LIMIT = 5;
 
+function wantedIdentity(id: unknown): string | null {
+  if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) return null;
+  return `wanted:${id}`;
+}
+
 function isWantedActive(job: Record<string, unknown>): boolean {
   return wantedRecruitment(job) === "active";
 }
@@ -45,15 +50,7 @@ async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
       timeoutMs: 20_000,
     },
   );
-  if (!r.ok) {
-    const failure = new Error(
-      `wanted detail ${pid}: HTTP ${r.status}`,
-    ) as Error & {
-      status?: number;
-    };
-    failure.status = r.status;
-    throw failure;
-  }
+  if (!r.ok) throw new Error(`wanted detail ${pid}: HTTP ${r.status}`);
   const data = (await r.json()) as Record<string, unknown>;
   return (data.job as Record<string, unknown>) ?? {};
 }
@@ -164,8 +161,10 @@ interface WantedCollection {
   listedCount: number;
   /** 첫 쪽이 비었거나 첫 요청이 실패했다. 개발 직군 목록이 0건이면 API 가 달라진 것이다. */
   listBroken: boolean;
-  /** 요청 제한으로 상세를 멈추고 보지 않은 공고 수. */
+  /** 상세가 연속으로 실패해 멈추고 보지 않은 공고 수. */
   uncheckedCount: number;
+  /** 상세 상태가 close 인 공고 식별자. 저장 단계가 이 공고만 내린다. */
+  endedIdentityHashes: string[];
   /** 목록의 마지막 쪽까지 읽었고, 상세도 중간에 멈추지 않았다. */
   listComplete: boolean;
   errors: string[];
@@ -354,6 +353,7 @@ async function fetchWanted(
   const read = await readWantedPages(jobGroupId, limit);
   const out: Posting[] = [];
   const errors = [...read.errors];
+  const endedIdentityHashes: string[] = [];
   let failedCount = read.failedCount;
   let skippedCount = 0;
   let uncheckedCount = 0;
@@ -411,6 +411,10 @@ async function fetchWanted(
       errors.push(`wanted detail ${pid}: 모집 상태를 알 수 없다`);
       continue;
     }
+    if (includeDetail && wantedRecruitment(detail) === "ended") {
+      const identity = wantedIdentity(pid);
+      if (identity) endedIdentityHashes.push(identity);
+    }
 
     const addressObj = (item.address ?? {}) as Record<string, unknown>;
     const posting = postingFromWantedDetail(
@@ -436,6 +440,7 @@ async function fetchWanted(
     listBroken: read.listBroken,
     uncheckedCount,
     listComplete,
+    endedIdentityHashes,
     errors,
   };
 }
@@ -455,6 +460,7 @@ export const wantedAdapter: SourceAdapter = {
       listBroken,
       uncheckedCount,
       listComplete,
+      endedIdentityHashes,
       errors,
     } = await fetchWanted(
       WANTED_DEVELOPMENT_JOB_GROUP_ID,
@@ -474,6 +480,7 @@ export const wantedAdapter: SourceAdapter = {
         listComplete,
         message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}, unchecked=${uncheckedCount}, complete=${listComplete}`,
       },
+      wantedEndedIdentityHashes: endedIdentityHashes,
       errors,
     };
   },
