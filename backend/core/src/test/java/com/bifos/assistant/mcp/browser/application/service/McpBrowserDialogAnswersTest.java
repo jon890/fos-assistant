@@ -67,7 +67,7 @@ class McpBrowserDialogAnswersTest {
         when(answers.answer(any(), any(), any(), any(Boolean.class), any(), any(), any()))
             .thenReturn(new DialogAnswered(DialogAnswerStatus.ANSWERED, CONFIRM, true, PageDialogs.NONE));
         shows(CONFIRM);
-        purchase.knows(caller, "T1");
+        purchase.knows(caller(7L, execution(30L)), "T1", URL);
     }
 
 
@@ -100,13 +100,13 @@ class McpBrowserDialogAnswersTest {
     @Test
     @DisplayName("다른 사용자가 연 탭과 기억이 넘쳐 지워진 탭은 아는 탭으로 세지 않는다")
     void countsOnlyOwnRememberedTabs() {
-        purchase.knows(caller(8L, execution(40L)), "T1");
+        purchase.knows(caller(8L, execution(40L)), "T1", URL);
         refusedForHuman();
 
-        purchase.knows(caller, "T1");
+        purchase.knows(caller, "T1", URL);
         assertThat(service().answerable(caller, CONFIRM)).isTrue();
         for (int i = 0; i < 1024; i++) {
-            purchase.knows(caller, "N" + i);
+            purchase.knows(caller, "N" + i, URL);
         }
         refusedForHuman();
     }
@@ -180,6 +180,23 @@ class McpBrowserDialogAnswersTest {
 
 
     @Test
+    @DisplayName("읽은 화면에서 옮겨 간 뒤 뜬 창은 새 실행이 이어 가도 답하지 않고, 같은 화면이나 # 뒤만 바뀐 화면의 창에는 답한다")
+    void refusesMovedTabAcrossExecutions() {
+        McpCaller next = caller(7L, execution(5000L));
+        when(ownedSites.sites(next)).thenReturn(Optional.of(List.of()));
+        purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
+        assertThat(service().answerable(next, CONFIRM)).isFalse();
+        assertThat(service().answer(next, 3, true, null, null).status()).isEqualTo(DialogAnswerStatus.HUMAN_ONLY);
+
+        for (String same : List.of(URL, URL + "#top")) {
+            purchase.remember(caller, page("T1", false, false, same));
+            assertThat(service().answerable(next, CONFIRM)).as(same).isTrue();
+        }
+        assertThat(service().answer(next, 3, true, null, null).status()).isEqualTo(DialogAnswerStatus.ANSWERED);
+    }
+
+
+    @Test
     @DisplayName("다른 탭을 읽고 돌아와도 탭마다 마지막에 읽은 주소와 견준다")
     void remembersAddressPerTab() {
         purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
@@ -233,7 +250,7 @@ class McpBrowserDialogAnswersTest {
     @Test
     @DisplayName("실행 수의 상한으로 읽은 주소가 밀려난 실행의 창은 답하지 않고, 그 뒤의 실행이면 답한다")
     void refusesExecutionWhoseAddressesWereDropped() {
-        purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
+        purchase.remember(caller, page("T1", false, false));
         for (long id = 100; id < 100 + 1024; id++) {
             purchase.remember(caller(7L, execution(id)), page("N1", false, false));
         }

@@ -155,7 +155,7 @@ class McpBrowserDialogStepTest {
             new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers), blockedScreens);
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);
-        List.of("T1", "T2", "T3").forEach(tab -> purchase.knows(caller, tab));
+        List.of("T1", "T2", "T3").forEach(tab -> purchase.knows(caller, tab, URL));
     }
 
 
@@ -173,6 +173,25 @@ class McpBrowserDialogStepTest {
         PageDialogs loaded = new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T8", URL), List.of());
         doReturn(Optional.of(new PageOpened(new BrowserWindow("T8", "", URL), loaded))).when(tabs).open(any(), any(), any(), anyBoolean(), any());
         assertNumber(tools.open(caller, URL), true);
+    }
+
+
+    @Test
+    @DisplayName("다른 주소로 보내는 화면을 열었으면 도착한 문서의 주소를 적어, 거기서 바로 뜬 창에 번호를 준다")
+    void offersNumberAfterRedirect() {
+        ScreenRead before = page("T1", false, "저장", "https://blog.example.test/");
+        when(tabs.read(any(), any(), any())).thenReturn(before);
+        tools.read(caller);
+        String asked = "https://shop.example.test/go";
+        PageDialog shown = new PageDialog("confirm", "저장할까요?", 3L, "T1", URL, true);
+        PageDialogs dialogs = new PageDialogs(shown, List.of());
+
+        doThrow(new BrowserNavigationException("dialog_open", "", dialogs)).when(tabs).open(any(), any(), any(), anyBoolean(), any());
+        assertNumber(tools.open(caller, asked), true);
+        for (String arrived : List.of(URL, asked)) {
+            doReturn(Optional.of(new PageOpened(new BrowserWindow("T1", "", arrived), dialogs))).when(tabs).open(any(), any(), any(), anyBoolean(), any());
+            assertNumber(tools.open(caller, asked), true);
+        }
     }
 
 
@@ -256,6 +275,7 @@ class McpBrowserDialogStepTest {
 
         shows(new PageDialogs(new PageDialog("confirm", "저장할까요?", 3L, "T2"), List.of()));
         purchase.visited(caller, "T1", "other.example.test");
+        purchase.knows(caller, "T3", "https://blog.example.test/");
         when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T3", "글", "https://blog.example.test/")));
         assertThat(body(tools.read(caller)).at("/open_dialog/dialog").longValue()).as("보통 탭의 창").isEqualTo(3);
         purchase.guard(caller, page("T2", true));

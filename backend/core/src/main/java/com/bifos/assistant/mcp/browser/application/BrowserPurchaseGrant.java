@@ -95,8 +95,8 @@ public class BrowserPurchaseGrant {
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
     /** 어느 실행이든 마지막에 결제나 인증 화면으로 읽은 탭과 그 사용자다. 다른 화면으로 읽으면 지운다. */
     private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
-    /** 서버가 뜬 뒤 비서가 도구로 열었거나 화면을 읽은 탭과 그 사용자다. 여기 없으면 어떻게 열린 탭인지 모른다. */
-    private final Map<String, Long> knownTabs = new LinkedHashMap<>();
+    /** 서버가 뜬 뒤 비서가 도구로 열었거나 화면을 읽은 탭과, 어느 실행이든 마지막으로 열거나 읽은 주소다. 여기 없으면 어떻게 열린 탭인지 모른다. */
+    private final Map<String, KnownTab> knownTabs = new LinkedHashMap<>();
 
 
     /**
@@ -264,6 +264,9 @@ public class BrowserPurchaseGrant {
     private record PurchaseTab(Long user, String site) {
     }
 
+    private record KnownTab(Long user, String address) {
+    }
+
     /** @param executions 이 탭에서 누르게 한 실행 */
     private record PurchasePress(Long user, String address, Set<Long> executions) {
     }
@@ -298,7 +301,6 @@ public class BrowserPurchaseGrant {
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
         guardedTabs.remove(screen.tabId());
-        knows(caller, screen.tabId());
         guard(caller, screen);
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
@@ -307,38 +309,38 @@ public class BrowserPurchaseGrant {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
             assigned.remove(expired);
-            addresses.remove(expired);
-            lastForgotten = Math.max(lastForgotten, expired);
         }
-        rememberAddress(caller.executionId(), screen);
+        String url = Objects.toString(screen.documentUrl(), "");
+        PurchasePress pressed = purchasePresses.get(screen.tabId());
+        if (pressed != null && moved(pressed.address(), url)) {
+            purchasePresses.remove(screen.tabId());
+        }
+        knows(caller, screen.tabId(), url);
     }
 
 
-    /** 비서가 도구로 직접 열었거나 화면을 읽은 탭이다. 상한을 넘어 지워진 탭은 다시 모르는 탭이 된다. */
-    public synchronized void knows(McpCaller caller, String tabId) {
+    /**
+     * 비서가 도구로 직접 열었거나 화면을 읽은 탭과 그 주소를 기억한다. 상한을 넘어 지워진 탭은 다시 모르는 탭이 된다.
+     *
+     * @param url 읽은 문서나 열어서 도착한 문서의 주소
+     */
+    public synchronized void knows(McpCaller caller, String tabId, String url) {
         if (tabId == null) {
             return;
         }
         knownTabs.remove(tabId);
-        knownTabs.put(tabId, caller.user().id());
+        knownTabs.put(tabId, new KnownTab(caller.user().id(), url));
         if (knownTabs.size() > 1024) {
             knownTabs.remove(knownTabs.keySet().iterator().next());
         }
-    }
-
-
-    private void rememberAddress(Long executionId, ScreenRead screen) {
-        if (screen.tabId() == null) {
-            return;
+        Map<String, String> urls = addresses.computeIfAbsent(caller.executionId(), id -> new LinkedHashMap<>());
+        if (urls.size() < MAX_ADDRESSES || urls.containsKey(tabId)) {
+            urls.put(tabId, url);
         }
-        String url = Objects.toString(screen.documentUrl(), "");
-        PurchasePress pressed = purchasePresses.get(screen.tabId());
-        if (pressed != null && !page(pressed.address()).equals(page(url))) {
-            purchasePresses.remove(screen.tabId());
-        }
-        Map<String, String> urls = addresses.computeIfAbsent(executionId, id -> new LinkedHashMap<>());
-        if (urls.size() < MAX_ADDRESSES || urls.containsKey(screen.tabId())) {
-            urls.put(screen.tabId(), url);
+        if (addresses.size() > 1024) {
+            Long expired = addresses.keySet().iterator().next();
+            addresses.remove(expired);
+            lastForgotten = Math.max(lastForgotten, expired);
         }
     }
 
@@ -370,9 +372,9 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 주소에서 {@code #} 뒤를 뺀다. */
-    private static String page(String url) {
-        return url.split("#", 2)[0];
+    /** 앞에서 본 주소와 다른 문서로 옮겨 갔는가. {@code #} 뒤는 보지 않는다. 앞의 주소를 모르면 거짓이다. */
+    private static boolean moved(String seen, String url) {
+        return !seen.isEmpty() && !seen.split("#", 2)[0].equals(url.split("#", 2)[0]);
     }
 
 
@@ -1034,7 +1036,8 @@ public class BrowserPurchaseGrant {
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
-            if (caller.user().id().equals(guardedTabs.get(tabId)) || !caller.user().id().equals(knownTabs.get(tabId))) {
+            if (caller.user().id().equals(guardedTabs.get(tabId)) || !knownTabs.containsKey(tabId)
+                || !caller.user().id().equals(knownTabs.get(tabId).user())) {
                 return true;
             }
         }
@@ -1043,16 +1046,20 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 이 실행이 그 탭을 마지막으로 읽은 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 읽은 적 없는 탭이면 거짓이고, 기억이 밀려났을 수 있으면
-     * 참이다.
+     * 어느 실행이든 그 탭을 마지막으로 열거나 읽은 뒤, 또는 이 실행이 그렇게 한 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 이 실행의 기억이
+     * 밀려났을 수 있으면 참이다.
      */
     public synchronized boolean movedSinceRead(McpCaller caller, String tabId, String url) {
+        KnownTab known = knownTabs.get(tabId);
+        if (known != null && moved(known.address(), url)) {
+            return true;
+        }
         Map<String, String> urls = addresses.getOrDefault(caller.executionId(), Map.of());
         String seen = urls.get(tabId);
         if (seen == null) {
             return urls.size() >= MAX_ADDRESSES || caller.executionId() <= lastForgotten;
         }
-        return !seen.isEmpty() && !page(seen).equals(page(url));
+        return moved(seen, url);
     }
 
 

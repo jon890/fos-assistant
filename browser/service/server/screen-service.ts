@@ -696,12 +696,13 @@ export class ScreenService {
         const selected = await dialogs.race(windows.session(tab.id, signal));
         if (!selected) throw new ScreenFailure("page_changed");
         // 떠나는 문서의 번호다. 응답을 기다리는 화면은 답하지 않으므로 기다리지 않는다. 늦으면 뜬 창을 새 문서의 것으로 알리지 않을 뿐이다
-        void selected.session.send("Page.getFrameTree").then(
-          ({ frameTree }) => {
-            dialogs.leaving = frameTree.frame.loaderId;
-          },
-          () => {},
-        );
+        void selected.session
+          .send("Page.getFrameTree")
+          .then((tree) => {
+            dialogs.leaving = tree.frameTree.frame.loaderId;
+          })
+          // 읽지 못해도 이동은 이어 간다. 떠나는 문서를 모르므로 뜬 창을 새 문서의 것으로 알리지 않는다
+          .catch(() => {});
         // 가린 주소는 지금 화면과 같은 사이트로 갈 때만 원래 주소로 바꾼다
         const { url: real } = filledValues.restore({ url: body.url });
         if (real !== body.url) {

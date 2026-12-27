@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.DialogAnswered;
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -1181,7 +1182,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var opened = page.map(PageOpened::tab);
             // 비서가 열려던 주소를 작업 주소로 기억한다. 로그인 화면으로 넘어가도 로그인이 끝나면 이 주소로 돌아간다
             workPages.visit(caller.browserKey(), opened.get().id(), url.strip());
-            purchase.knows(caller, opened.get().id());
+            PageDialog shown = page.get().dialogs().open();
+            // 도착한 화면이 스스로 옮겨 간 뒤 창을 띄웠을 수 있다. 그 창이 이번에 연 화면의 것이면 그 문서의 주소를 적는다
+            purchase.knows(caller, opened.get().id(), shown != null && shown.arrived() && shown.pageUrl() != null ? shown.pageUrl() : opened.get().url());
             actPlan.paymentTabOpened(caller, before.orElse(null), url.strip(), opened.get());
             String arrived = opened.get().url();
             try {
@@ -1224,9 +1227,9 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if ("owned_site".equals(ex.code())) {
                 return ownedSites.refusalFor(caller, ex.connectorId());
             }
-            if (ex.dialogs().open() != null && ex.dialogs().open().arrived()) {
+            if (ex.dialogs().open() != null && ex.dialogs().open().arrived() && ex.dialogs().open().pageUrl() != null) {
                 // 새 화면은 열렸고 그 화면이 띄운 창에 막혔다. 전부터 있던 화면의 창이면 비서가 연 탭으로 세지 않는다
-                purchase.knows(caller, ex.dialogs().open().tabId());
+                purchase.knows(caller, ex.dialogs().open().tabId(), ex.dialogs().open().pageUrl());
             }
             if (accountCheck && "page_unreachable".equals(ex.code())) {
                 return actPlan.readFailure(PageReadStatus.PAGE_UNREACHABLE, offered(caller, ex.dialogs()));
