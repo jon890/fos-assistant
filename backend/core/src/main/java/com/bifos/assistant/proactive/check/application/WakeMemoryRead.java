@@ -4,6 +4,8 @@ import com.bifos.assistant.context.application.ContextAssembler;
 import com.bifos.assistant.context.application.dto.ContextBodyMode;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import com.bifos.assistant.context.application.dto.ContextSource;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.entity.Memory;
@@ -44,10 +46,6 @@ class WakeMemoryRead {
     static final int MAX_CHANGED = 10;
 
     static final String HEADER = "기억에서 꺼낸 최근 일";
-    static final String GUIDE = "아래는 이 에이전트가 받는 기억 가운데 지난 살펴보기 뒤에 바뀐 항목의 번호와 제목이다. "
-        + "무엇이 목표이고 무엇이 최근 일인지는 직접 판단하고, 필요한 본문은 번호로 memory_read 를 불러 읽는다. "
-        + "「본문은 문맥에 있음」 이 붙은 항목은 위 기억 문맥에 본문이 있어 읽지 않는다. "
-        + "「본문은 싣지 못함」 이 붙은 항목은 자리가 모자라 본문이 문맥에 없다. memory_read 로 읽지 않는다.";
     static final String IN_CONTEXT = " · 본문은 문맥에 있음";
     static final String NOT_PLACED = " · 본문은 싣지 못함";
     static final String NONE = "지난 살펴보기 뒤에 바뀐 기억이 없다.";
@@ -57,12 +55,13 @@ class WakeMemoryRead {
 
 
     /**
-     * 절 하나를 만든다. 머리 줄과 안내 글은 Control Plane 이 정하고, 제목은 사람과 모델이 쓴 글이라 {@code <external-data>} 로
+     * 절 하나를 만든다. 머리 줄은 코드가, 안내 글은 {@code proactive-check} 지시문이 정하고, 제목은 사람과 모델이 쓴 글이라 {@code <external-data>} 로
      * 감싼다.
      *
+     * @param set 이 살펴보기의 글을 만드는 지시문 한 벌
      * @param since 이 시각 뒤에 바뀐 항목을 싣는다. 마지막으로 성공한 살펴보기의 시작 시각이다. null 이면 {@code now} 에서 {@link #FIRST_WINDOW} 앞이다
      */
-    String section(CurrentUser owner, Long agentId, Instant since, CheckNow now) {
+    String section(InstructionSet set, CurrentUser owner, Long agentId, Instant since, CheckNow now) {
         List<Memory> changed = changed(owner, agentId, since == null ? now.instant().minus(FIRST_WINDOW) : since);
         if (changed.isEmpty()) {
             return HEADER + "\n" + NONE;
@@ -72,7 +71,7 @@ class WakeMemoryRead {
             .map(memory -> "- [" + memory.id() + "] " + oneLine(memory.title())
                 + " · 바뀜 " + now.dateOf(changedAt(memory)) + bodyMark(memory, placed))
             .collect(Collectors.joining("\n"));
-        return HEADER + "\n" + GUIDE + "\n" + ExternalData.wrap(lines);
+        return HEADER + "\n" + set.part(InstructionCatalog.PROACTIVE_CHECK, "memory-guide") + "\n" + ExternalData.wrap(lines);
     }
 
 

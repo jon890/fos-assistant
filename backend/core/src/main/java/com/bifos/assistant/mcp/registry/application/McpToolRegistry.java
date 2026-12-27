@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.instruction.application.InstructionSets;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
@@ -12,6 +15,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.stereotype.Component;
@@ -25,12 +29,14 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class McpToolRegistry implements SmartInitializingSingleton {
     private final ListableBeanFactory beans;
+    private final InstructionSets instructions;
     private Map<McpToolName, BoundTool<?>> tools;
 
 
     /** @throws IllegalStateException 이름이 겹치거나 정의가 맞지 않을 때. 서버가 시작하지 않는다 */
-    public McpToolRegistry(List<McpTool<?>> tools, ListableBeanFactory beans) {
+    public McpToolRegistry(List<McpTool<?>> tools, ListableBeanFactory beans, InstructionSets instructions) {
         this.beans = beans;
+        this.instructions = instructions;
         this.tools = joined(Map.of(), tools);
     }
 
@@ -53,16 +59,21 @@ public class McpToolRegistry implements SmartInitializingSingleton {
     }
 
 
-    /** 모델이 받는 도구와 순서다. */
+    /** 지금 판의 글로 만든, 모델이 받는 도구와 순서다. */
     public List<McpToolDefinition> definitions() {
-        return tools.values().stream().map(BoundTool::definition)
+        InstructionSet current = instructions.current();
+        return tools.values().stream().map(tool -> tool.definition(current))
             .sorted(Comparator.comparingInt(McpToolDefinition::order).thenComparing(tool -> tool.name().wire())).toList();
     }
 
 
-    /** 등록하지 않은 이름이면 빈 값이다. */
-    public Optional<McpToolDefinition> find(McpToolName name) {
-        return Optional.ofNullable(tools.get(name)).map(BoundTool::definition);
+    /**
+     * 그 도구를 부를 수 있는 조건이다. 이름이 없으면 빈 값이다.
+     *
+     * <p>지시문을 읽지 않는다. DB 를 읽지 못해 도구가 실패했을 때도 그 실패를 비서에게 알리는 데 쓴다.
+     */
+    public Optional<Set<McpToolRule>> rulesOf(McpToolName name) {
+        return Optional.ofNullable(tools.get(name)).map(BoundTool::rules);
     }
 
 

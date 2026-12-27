@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createElement, Fragment, type ReactNode } from "react";
 import {
-  act,
   announce,
   answerRequests,
   loadMounted,
@@ -173,19 +172,8 @@ async function submit(screen: Screen, times = 1) {
       return fields(screen).find((input) => input.name === name)?.value ?? null;
     }
   } as unknown as typeof FormData;
-  const form = screen.tags("form")[0]!.root as unknown as Record<
-    string,
-    { onSubmit(event: object): void }
-  >;
-  const key = Object.keys(form).find((name) =>
-    name.startsWith("__reactProps$"),
-  )!;
-  await act(() => {
-    for (let press = 0; press < times; press += 1)
-      form[key]!.onSubmit({ preventDefault() {}, currentTarget: null });
-  });
+  await screen.submit(times);
   globalThis.FormData = original;
-  await settle();
 }
 
 test("끝난 카드는 종류와 상태마다 단추 없이 결과와 다음에 할 일을 보인다", async (t) => {

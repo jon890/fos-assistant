@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.browser.domain.WebHosts;
 import java.net.URI;
@@ -81,10 +81,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
      */
     public volatile boolean documentIsTab;
 
-    private final Supplier<List<CdpTarget>> pages;
+    private final Supplier<List<BrowserWindow>> pages;
     private final Function<String, String> evaluated;
     private final Supplier<Map<String, String>> openers;
-    private final Function<String, CdpTarget> create;
+    private final Function<String, BrowserWindow> create;
     private final List<String> order = new ArrayList<>();
 
 
@@ -95,8 +95,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
      * @param create 주소로 새 탭을 만든다
      */
     public FakeBrowserScreens(
-        Supplier<List<CdpTarget>> pages, Function<String, String> evaluated, Supplier<Map<String, String>> openers,
-        Function<String, CdpTarget> create) {
+        Supplier<List<BrowserWindow>> pages, Function<String, String> evaluated, Supplier<Map<String, String>> openers,
+        Function<String, BrowserWindow> create) {
         this.pages = pages;
         this.evaluated = evaluated;
         this.openers = openers;
@@ -109,7 +109,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         FakeBrowserScreens screens = new FakeBrowserScreens(() -> List.copyOf(cdp.pages), tab -> cdp.responses.get("Runtime.evaluate"),
             () -> Map.copyOf(cdp.openers), url -> cdp.create(URI.create("http://fake"), url));
         screens.moved = (tabId, url) -> {
-            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new CdpTarget(tabId, page.title(), url) : page);
+            cdp.pages.replaceAll(page -> page.id().equals(tabId) ? new BrowserWindow(tabId, page.title(), url) : page);
             return url;
         };
         return screens;
@@ -224,7 +224,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
             return refused("secret_visible", "");
         }
         onRead.run();
-        String after = pages.get().stream().filter(tab -> tab.id().equals(page.id())).map(CdpTarget::url).findFirst().orElse(null);
+        String after = pages.get().stream().filter(tab -> tab.id().equals(page.id())).map(BrowserWindow::url).findFirst().orElse(null);
         if (after == null || !after.equals(page.url())) {
             return refused("page_changed", "");
         }
@@ -260,7 +260,7 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         }
         Tabs tabs = snapshot();
         Tab page = tabs.tabs().stream().filter(tab -> tab.id().equals(tabs.currentTabId())).findFirst().orElseGet(() -> {
-            CdpTarget blank = create.apply("about:blank");
+            BrowserWindow blank = create.apply("about:blank");
             order.add(blank.id());
             return new Tab(blank.id(), blank.url());
         });
@@ -397,8 +397,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
 
     /** 창이 뜬 순서를 기억해 가장 나중에 뜬 살아 있는 창을 지금 화면으로 고른다. 죽은 플러그인 창은 뺀다. */
     private Tabs snapshot() {
-        List<CdpTarget> all = pages.get();
-        List<String> ids = all.stream().map(CdpTarget::id).toList();
+        List<BrowserWindow> all = pages.get();
+        List<String> ids = all.stream().map(BrowserWindow::id).toList();
         order.retainAll(ids);
         ids.reversed().stream().filter(id -> !order.contains(id)).forEach(order::add);
         List<String> live = List.copyOf(order);

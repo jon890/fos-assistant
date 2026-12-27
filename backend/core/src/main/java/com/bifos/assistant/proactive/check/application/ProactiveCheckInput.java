@@ -9,6 +9,8 @@ import com.bifos.assistant.feedback.domain.type.FeedbackSubjectType;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.application.dto.RecentSuggestion;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.proactive.check.application.dto.CheckNow;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
@@ -49,7 +51,7 @@ class ProactiveCheckInput {
     static final int REPORTED_EVENT_FINDINGS_MAX = 100;
     /** 입력에 싣는 받아들인 문제 키의 최대 수다. 발견과 따로 센다. */
     static final int REPORTED_PROBLEMS_MAX = 100;
-    /** 알린 사실이 상한을 넘어 다 싣지 못했다는 표시다. {@code ProactiveCheckInstructions} 가 이 글의 뜻을 모델에 알린다. */
+    /** 알린 사실이 상한을 넘어 다 싣지 못했다는 표시다. {@code proactive-check} 지시문이 이 글의 뜻을 모델에 알린다. */
     static final String FACTS_CUT = " (상한을 넘어 일부가 잘렸다)";
 
     /** 입력에 싣는 제안 줄의 상태 낱말이다. */
@@ -73,6 +75,7 @@ class ProactiveCheckInput {
         FeedbackEventType.EDITED, "고침",
         FeedbackEventType.EXECUTION_SUCCEEDED, "끝냄"));
 
+    private final InstructionSet set;
     private final CurrentUser owner;
     private final Long agentId;
     private final ProactiveCheck check;
@@ -82,7 +85,8 @@ class ProactiveCheckInput {
 
 
     ProactiveCheckInput(
-        CurrentUser owner, Long agentId, ProactiveCheck check, EventBatch event, ProactiveCheckRun.Deps deps) {
+        InstructionSet set, CurrentUser owner, Long agentId, ProactiveCheck check, EventBatch event, ProactiveCheckRun.Deps deps) {
+        this.set = set;
         this.owner = owner;
         this.agentId = agentId;
         this.check = check;
@@ -92,7 +96,7 @@ class ProactiveCheckInput {
 
 
     String buildInput(CheckNow now) {
-        StringBuilder text = new StringBuilder(event == null ? WakeCheck.OPENING : EventCheck.OPENING)
+        StringBuilder text = new StringBuilder(set.part(InstructionCatalog.PROACTIVE_CHECK, event == null ? "opening" : "event-opening"))
             .append("\n\n지금 시각: ")
             .append(now.text());
         if (event != null) {
@@ -124,7 +128,7 @@ class ProactiveCheckInput {
                 owner.id(), agentId, CheckStatus.SUCCEEDED, CheckTrigger.WAKE_TRIGGERS)
             .map(ProactiveCheck::startedAt)
             .orElse(null);
-        text.append("\n\n").append(deps.wakeMemory().section(owner, agentId, since, now));
+        text.append("\n\n").append(deps.wakeMemory().section(set, owner, agentId, since, now));
         text.append("\n\n최근 제안\n").append(recentSuggestions(now.instant()));
         text.append("\n\n최근 보고에서 알린 것\n").append(recentReported(now));
         text.append("\n\n열린 할 일\n").append(openFollowUps());
@@ -157,7 +161,7 @@ class ProactiveCheckInput {
             .map(AgentExecution::instructionsHash)
             .orElse(null);
         AssembledContext context = deps.contextAssembler()
-            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId, null, true), owner, InstructionScope.PROACTIVE);
+            .withResponseInstructions(deps.contextAssembler().assemble(owner, agentId, null, true), owner, InstructionScope.PROACTIVE, false, set);
         // 보기만 하는 기준은 앞 살펴보기가 받았을 때만 넣는다. 단추로 연 살펴보기와 매일 깨우기가 번갈아 돌아도 기억이 바뀐 것으로 보이지 않는다
         context = context.withInstructions(UnattendedInstructions.appendTo(context.instructions(), previous.trigger().viewOnly()));
         // 실행이 지시 끝에 넣는 비서 이름 구역도 같이 넣어야 이름을 지은 사용자의 지시가 늘 바뀐 것으로 보이지 않는다

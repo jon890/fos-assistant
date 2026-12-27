@@ -342,9 +342,6 @@ DeployCheckRuns
 DeployCheckService
 DeployIntake
 DeployIntakeClock
-DirectedWriteChecks
-DirectedWriteJudge
-DirectedWriteReader
 DocumentInputSection
 DraftImageCopies
 ElsewhereWaits
@@ -405,10 +402,7 @@ FinancialDigest
 FinancialPrepareRejected
 FindingJudgement
 FinishedApprovals
-FinishedDetails
-FinishedItems
 FinishedTaskCards
-FinishedWorkService
 FirstAdminBootstrap
 FirstAgentCreator
 FollowUpAgentRequests
@@ -494,7 +488,6 @@ LostRunRelease
 MaintenanceEventLog
 McpApprovalResumeTool
 McpArtifactTool
-McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
 McpBrowserLoginNeededTool
@@ -541,7 +534,6 @@ MemoryHeldRelease
 MemoryHeldRevisions
 MemoryItems
 MemoryJobChecks
-MemoryJobInstructions
 MemoryLinks
 MemoryMaintenanceApplier
 MemoryMaintenanceJob
@@ -918,12 +910,6 @@ WorkTreeSection
 WorkTreeService
 WorkTreeToolReads
 WorkViews
-WorkspaceImportService
-WorkspacePreviewPolicy
-WorkspaceSandboxFiles
-WorkspaceService
-WorkspaceUsageService
-WriteTurns
 # 규칙을 만든 날(2026-12-26) 열려 있던 PR 이 application 직하에 더하는 타입이다. PR 이 닫히면 이 이름도 지운다.
 BrowserGiveBackResumer
 BrowserHandovers
@@ -952,6 +938,5 @@ RelayToolRecorder
 RestoredTargets
 RunWrites
 SharedQuotaGate
-TaskRunWrites
 WaitingConnections
 YieldedLoginCards

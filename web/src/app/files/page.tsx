@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "파일 공간" };
 
 /**
  * 「파일 공간」 이다. 「내 파일」 을 먼저 보이고, 「에이전트 작업 폴더」 는 링크로 들어간다(스펙 workspace REQ9).
- * 「내 파일」 은 「사진」 과 「파일」 탭으로 나뉘고 탭은 주소의 `view` 가 가리킨다(스펙 workspace REQ22).
+ * 「내 파일」 은 최근 사진과 파일을 한 화면에 두고, 주소의 `view=photos` 는 사진 전체를 연다(스펙 ui-redesign REQ13).
  */
 export default async function FilesPage() {
   const session = await auth();

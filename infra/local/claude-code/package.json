@@ -3,7 +3,7 @@
   "description": "로컬 Hermes 이미지와 CI 가 설치하는 Claude Code 의 버전이다. Dependabot 이 매주 올림 PR 을 연다",
   "private": true,
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.355"
+    "@anthropic-ai/claude-code": "2.1.358"
   },
   "allowScripts": {
     "@anthropic-ai/claude-code": true

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { describeFailure } from "@/components/error-message";
 import { WATCH_RESUME } from "@/lib/briefing-resume";
@@ -78,7 +80,7 @@ export function WatchActions({
         href="/tasks"
         prefetch={false}
         data-testid="watch-list-link"
-        className="touch-area mt-2 inline-block text-sm underline underline-offset-4"
+        className={cn(LINK_CLASS, "touch-area mt-2 inline-block text-sm")}
       >
         지켜보는 일 보기
       </Link>

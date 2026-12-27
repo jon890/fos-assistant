@@ -597,7 +597,8 @@ function parseTossJobDetail(
     content = cleanDetail(
       html
         .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " "),
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " "),
       4000,
     );
   }

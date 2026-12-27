@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
   focusWithoutTooltip,
   TooltipButton,
@@ -102,7 +103,7 @@ export function ArtifactPanel({
         target="_blank"
         rel="noreferrer"
         data-testid="artifact-open-tab"
-        className="touch-area shrink-0 text-xs text-muted-foreground underline underline-offset-4"
+        className={cn(LINK_CLASS, "touch-area shrink-0 text-xs")}
       >
         새 탭으로 열기
       </a>

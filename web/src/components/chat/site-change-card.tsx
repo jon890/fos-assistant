@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Check } from "lucide-react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { cardList, type CardList } from "@/lib/card-list";
 import { withParticle } from "@/lib/korean-particle";
 import {
@@ -175,7 +177,7 @@ function SiteChangeCard({
       )}
       {replacement && (
         <a
-          className="touch-area w-fit text-primary underline"
+          className={cn(LINK_CLASS, "touch-area w-fit")}
           href={`#site-change-${replacement}`}
         >
           새 선택 카드로 이동

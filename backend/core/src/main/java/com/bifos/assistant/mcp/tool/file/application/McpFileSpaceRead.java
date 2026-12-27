@@ -77,12 +77,6 @@ public class McpFileSpaceRead implements McpTool<FileSpaceReadArguments> {
 
 
     @Override
-    public String lead() {
-        return "Read the text of one file in the user file space (my files) by its link.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

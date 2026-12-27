@@ -7,7 +7,7 @@ public final class CrashedTabException extends IllegalStateException {
 
 
     public CrashedTabException(String tabId) {
-        super("browser tab crashed", new CdpFailure(CdpFailure.Kind.CRASHED, ""));
+        super("browser tab crashed", new ScreenFailure(ScreenFailure.Kind.CRASHED, ""));
         this.tabId = tabId;
     }
 
