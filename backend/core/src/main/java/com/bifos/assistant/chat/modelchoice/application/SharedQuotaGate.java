@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.modelchoice.application.dto.ModelSetting;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision.Outcome;
 import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaSwitched;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.StartKind.WhenExhausted;
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
@@ -25,6 +26,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -43,6 +45,7 @@ public class SharedQuotaGate {
     private final ModelTierService modelTiers;
     private final ModelCategoryAvailability availability;
     private final ModelProviderDeclarations declarations;
+    private final ApplicationEventPublisher events;
 
 
     /**
@@ -94,32 +97,39 @@ public class SharedQuotaGate {
      *
      * @param agent 잠근 뒤 다시 읽은 에이전트
      * @param before {@link #before} 의 결과. 없으면 null 이고 여기서 처음 판정한다
+     * @return 실행이 쓸 값과 자기 구독으로 넘겼는지. 다 써서 멈춘 결과는 돌려주지 않고 던진다
      */
-    ResolvedModelTier settle(CurrentUser user, Agent agent, StartKind kind, SharedQuotaDecision before, Supplier<ResolvedModelTier> resolve) {
+    SharedQuotaDecision settle(CurrentUser user, Agent agent, StartKind kind, SharedQuotaDecision before, Supplier<ResolvedModelTier> resolve) {
         if (before != null && before.outcome() == Outcome.SWITCHED) {
             if (!usable(user, agent, settings.read(user.groupId()), kind, before.model().category())) {
                 throw exhaustedError();
             }
-            return before.model();
+            return before;
         }
         ResolvedModelTier resolved = resolve.get();
         if (before != null) {
             if (before.model().category() != null && resolved.category() == null && exhausted(user)) {
                 throw exhaustedError();
             }
-            return resolved;
+            return SharedQuotaDecision.kept(resolved);
         }
         SharedQuotaDecision decision = decide(user, agent, kind, resolved);
         if (decision.outcome() == Outcome.EXHAUSTED) {
             throw exhaustedError();
         }
-        return decision.model();
+        return decision;
+    }
+
+
+    /** 자기 구독으로 넘긴 일을 시작했거나 받았다. 하루 한 번만 알리는 일은 {@link SharedQuotaSwitched} 를 받는 쪽이 한다. */
+    void switched(CurrentUser user) {
+        events.publishEvent(new SharedQuotaSwitched(user.id()));
     }
 
 
     /**
      * 사람이 시킨 일을 받을 때 그 일이 끝까지 쓸 계정을 판정한다. 스킬 맡기기와 계획 시작이 부른다. 받은 일은 줄을 서는 동안 다시 판정하지 않으므로, 공용으로 돌 에이전트가 하나라도 있으면 지금 한도를 본다. 다 썼으면
-     * 모든 에이전트가 쓸 수 있는 자기 구독으로만 넘긴다.
+     * 모든 에이전트가 쓸 수 있는 자기 구독으로만 넘기고 {@link SharedQuotaSwitched} 를 낸다.
      *
      * @param agents 그 일의 실행을 맡을 에이전트
      * @param account 지금 규칙으로 정한 계정
@@ -132,11 +142,13 @@ public class SharedQuotaGate {
             return account;
         }
         ModelSetting setting = settings.read(user.groupId());
-        return ownCategories(user)
+        AcceptedAccount switched = ownCategories(user)
             .filter(it -> agents.stream().allMatch(agent -> usable(user, agent, setting, StartKind.NEW_REQUEST, it.id())))
             .findFirst()
             .map(it -> new AcceptedAccount(it.id()))
             .orElseThrow(SharedQuotaGate::exhaustedError);
+        switched(user);
+        return switched;
     }
 
 
