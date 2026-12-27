@@ -128,7 +128,7 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
         AgentExecution origin, Long userId, Long conversationId, String path, String title, String description) {
         Optional<String> folderPath = putFiles.folderPathOf(conversationId, path);
         if (folderPath.isPresent()) {
-            return putFiles.putFromFolder(userId, conversationId, folderPath.get(), title, description, WAIT);
+            return putFiles.putFromFolder(userId, conversationId, origin.agentId(), folderPath.get(), title, description, WAIT);
         }
         if (!path.startsWith(WORKSPACE_PREFIX)) {
             throw notFound();
@@ -142,7 +142,8 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
             .orElseThrow(McpFileSpacePut::notFound);
         SandboxFile file = sandboxFiles.read(agent.sandboxOwner(), relative, putFiles.maxFileBytes());
         return switch (file.status()) {
-            case FOUND -> putFiles.putFromWorkspace(userId, conversationId, relative, file.bytes(), title, description, WAIT);
+            case FOUND -> putFiles.putFromWorkspace(
+                userId, conversationId, origin.agentId(), relative, file.bytes(), title, description, WAIT);
             case TOO_LARGE -> throw new ApiException(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED, "this file is larger than the vault limit");
             case MISSING -> throw notFound();
         };

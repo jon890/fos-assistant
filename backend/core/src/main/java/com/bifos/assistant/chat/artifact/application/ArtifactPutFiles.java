@@ -62,44 +62,49 @@ public class ArtifactPutFiles {
     /**
      * 대화 폴더 안의 파일 하나를 요청자의 「내 파일」 에 넣는다.
      *
+     * @param agentId 도구를 부른 실행의 에이전트. 다른 에이전트가 만든 결과물이면 그 에이전트가 남는다
      * @param relativePath 대화 폴더 안의 상대 경로
      * @throws ApiException 없거나 폴더 밖이면 {@link ErrorCode#ARTIFACT_NOT_FOUND}. 나머지 거절은 {@link ArtifactVaultService#keep} 과 같다
      */
     public ArtifactKept putFromFolder(
-        Long ownerUserId, Long conversationId, String relativePath, String title, String description, Duration wait) {
+        Long ownerUserId, Long conversationId, Long agentId, String relativePath, String title, String description, Duration wait) {
         String normalized = normalizedOrMissing(relativePath);
         if (ArtifactStore.contentTypeOf(normalized).isPresent()) {
-            return vault.keepBundle(ownerUserId, conversationId, normalized, title, description, wait);
+            return vault.keepBundle(ownerUserId, conversationId, agentId, normalized, title, description, wait);
         }
         if (VaultFileType.of(normalized).isEmpty()) {
             throw new ApiException(ErrorCode.ARTIFACT_VAULT_UNSUPPORTED, "this kind of file is not kept");
         }
         Path file = store.resolveAnyInside(conversationId, normalized).orElseThrow(ArtifactPutFiles::missing);
         byte[] bytes = readLimited(file, properties.maxFileBytes());
-        return vault.keep(ownerUserId, conversationId, VaultOrigin.PUT, normalized, bytes, title, description, wait);
+        return vault.keep(ownerUserId, conversationId, agentId, VaultOrigin.PUT, normalized, bytes, title, description, wait);
     }
 
 
     /**
      * 실행 공간에서 한 번 읽은 바이트를 요청자의 「내 파일」 에 넣는다. 거절은 {@link ArtifactVaultService#keep} 과 같다.
      *
+     * @param agentId 도구를 부른 실행의 에이전트
      * @param relativePath 실행 공간 안의 상대 경로
      */
     public ArtifactKept putFromWorkspace(
-        Long ownerUserId, Long conversationId, String relativePath, byte[] bytes, String title, String description,
+        Long ownerUserId, Long conversationId, Long agentId, String relativePath, byte[] bytes, String title, String description,
         Duration wait) {
         return vault.keep(
-            ownerUserId, conversationId, VaultOrigin.PUT_WORKSPACE, relativePath, bytes, title, description, wait);
+            ownerUserId, conversationId, agentId, VaultOrigin.PUT_WORKSPACE, relativePath, bytes, title, description, wait);
     }
 
 
     /**
      * 사용자의 브라우저가 받은 파일을 요청자의 「내 파일」 에 넣는다. 거절은 {@link ArtifactVaultService#keep} 과 같다.
      *
+     * @param agentId 도구를 부른 실행의 에이전트
      * @param name 받은 파일의 이름. 폴더로 읽히는 글자는 밑줄로 바꾼다
      */
-    public ArtifactKept putFromBrowser(Long ownerUserId, Long conversationId, String name, byte[] bytes, String title, Duration wait) {
-        return vault.keep(ownerUserId, conversationId, VaultOrigin.PUT_BROWSER, name.replaceAll("[/\\\\\\p{Cntrl}]", "_"), bytes, title, null, wait);
+    public ArtifactKept putFromBrowser(
+        Long ownerUserId, Long conversationId, Long agentId, String name, byte[] bytes, String title, Duration wait) {
+        return vault.keep(
+            ownerUserId, conversationId, agentId, VaultOrigin.PUT_BROWSER, name.replaceAll("[/\\\\\\p{Cntrl}]", "_"), bytes, title, null, wait);
     }
 
 
