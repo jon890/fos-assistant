@@ -3,7 +3,6 @@ package com.bifos.assistant.user.infra.repository;
 import com.bifos.assistant.user.domain.entity.UserPurchaseReach;
 import com.bifos.assistant.user.domain.entity.UserPurchaseReachId;
 import com.bifos.assistant.user.domain.type.PurchaseStage;
-import com.bifos.assistant.user.infra.projection.SiteStageRow;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -15,13 +14,8 @@ import org.springframework.data.repository.query.Param;
 /** 사이트마다 이른 구매 단계를 읽고 올린다(docs/features/connectors/purchase-site-reach/design.md 「저장」). */
 public interface PurchaseReachRepository extends Repository<UserPurchaseReach, UserPurchaseReachId> {
 
-    /** 같은 그룹의 기록이다. 평가 전용 사용자는 자기 기록만 읽고, 다른 사용자가 읽을 때는 평가 전용 사용자의 기록을 뺀다. */
-    @Query("""
-        select r.id.site as site, r.stage as stage
-        from AppUser me join AppUser peer on peer.groupId = me.groupId join UserPurchaseReach r on r.id.userId = peer.id
-        where me.id = :userId and (peer.id = me.id or (me.evaluation = false and peer.evaluation = false))
-        """)
-    List<SiteStageRow> findOfGroup(@Param("userId") Long userId);
+    /** 그 사용자의 기록이다. 사이트마다 한 줄이다. */
+    List<UserPurchaseReach> findByIdUserId(Long userId);
 
 
     /**

@@ -227,11 +227,6 @@ export function vaultArchiveUrl(id: number): string {
   return `/api/artifact-vault/${id}/archive`;
 }
 
-/** 사진 보관본인지 경로의 확장자로 가린다. */
-export function isVaultImage(path: string): boolean {
-  return /\.(png|jpe?g|gif|webp)$/i.test(path);
-}
-
 type S = components["schemas"];
 
 /** 위 화면 타입이 계약의 내 파일 칸을 모두 받는지 타입 검사가 본다 */
