@@ -402,7 +402,7 @@ class ConnectorHandoffEndpointTest {
                     null, null, new ConnectorFieldGuide("https://example.com/tokens/new", "읽기 권한만 고른다"))),
                 "check_demo", "demo-token", 2, List.of(new ConnectorTool("check_demo", "READ", "none", null, null)))));
         owner = users.save(AppUser.of("handoff-owner@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         token = tokens.issue(PROFILE, "owner").rawToken();
         conversation = conversations.save(Conversation.startedBy(owner.id(), "쇼핑 대화", agent.id(), NOW));
         other = conversations.save(Conversation.startedBy(owner.id(), "다른 대화", agent.id(), NOW));

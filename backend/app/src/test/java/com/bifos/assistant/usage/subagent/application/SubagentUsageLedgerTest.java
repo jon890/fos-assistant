@@ -7,7 +7,6 @@ import com.bifos.assistant.usage.summary.application.dto.MonthlyUsageSummary;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -127,7 +126,6 @@ class SubagentUsageLedgerTest {
                 "http://127.0.0.1:1/p/" + AGENT_CODE,
                 CostMode.API,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 USER_ID)));
         // 저장소가 돌려주는 시각과 그대로 견줄 수 있게 저장 정밀도 안쪽으로 자른다.
         now = Instant.now().truncatedTo(ChronoUnit.MILLIS);

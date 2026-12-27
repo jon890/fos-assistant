@@ -76,7 +76,6 @@ test("관리자 에이전트 목록에서 등록한 에이전트가 보인다", 
     model: "example-model",
     costMode: "SUBSCRIPTION",
     credentialScope: "SHARED_HOUSEHOLD",
-    visibility: "PRIVATE",
     ownerUserId: 1,
     enabled: true,
   };
@@ -127,7 +126,7 @@ test("관리자는 다른 사람의 비공개 에이전트와 꺼진 에이전�
     const changed = await page.request.patch(
       `/api/admin/agents/${other.code}`,
       {
-        data: { enabled: false, visibility: "PRIVATE" },
+        data: { enabled: false },
       },
     );
     expect(changed.ok()).toBeTruthy();
@@ -141,7 +140,7 @@ test("관리자는 다른 사람의 비공개 에이전트와 꺼진 에이전�
   });
   // 고치는 단계는 켜 둔 비공개 에이전트에서 시작한다.
   const enabled = await page.request.patch(`/api/admin/agents/${other.code}`, {
-    data: { enabled: true, visibility: "PRIVATE" },
+    data: { enabled: true },
   });
   expect(enabled.ok()).toBeTruthy();
   const original = other.apiBaseUrl;
@@ -162,7 +161,6 @@ test("관리자는 다른 사람의 비공개 에이전트와 꺼진 에이전�
       (await (await page.request.get("/api/admin/agents")).json()) as {
         code: string;
         ownerUserId: number;
-        visibility: string;
       }[]
     ).find((agent) => agent.code === other.code);
   // 켜 둔 채로 남기지 않는다.
@@ -182,7 +180,7 @@ test("관리자는 다른 사람의 비공개 에이전트와 꺼진 에이전�
     await section.getByRole("button", { name: "사용 중지" }).click();
     await section.getByRole("button", { name: "다시 사용" }).click();
     expect((await ownerOf())?.ownerUserId).toBe(ownerUserId);
-    // 관리 설정을 저장해도 비공개와 주인을 보존한다.
+    // 관리 설정을 저장해도 주인을 보존한다.
     const saved = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
@@ -191,14 +189,13 @@ test("관리자는 다른 사람의 비공개 에이전트와 꺼진 에이전�
     await section.getByRole("button", { name: "사용 중지" }).click();
     expect((await saved).ok()).toBeTruthy();
     const kept = await ownerOf();
-    expect(kept?.visibility).toBe("PRIVATE");
     expect(kept?.ownerUserId).toBe(ownerUserId);
     expect(ownerEmails.every((value) => value === undefined)).toBeTruthy();
   } finally {
     const restored = await page.request.patch(
       `/api/admin/agents/${other.code}`,
       {
-        data: { enabled: false, visibility: "PRIVATE" },
+        data: { enabled: false },
       },
     );
     expect(restored.ok()).toBeTruthy();
@@ -311,7 +308,7 @@ test("관리 절에서 Hermes 주소와 사용 여부를 바꾸고, 닿지 않�
       await expect(section.getByTestId("agent-model-list")).toHaveCount(0);
     } finally {
       const restored = await page.request.patch("/api/admin/agents/browser", {
-        data: { enabled: true, visibility: "PRIVATE" },
+        data: { enabled: true },
       });
       expect(restored.ok()).toBeTruthy();
     }

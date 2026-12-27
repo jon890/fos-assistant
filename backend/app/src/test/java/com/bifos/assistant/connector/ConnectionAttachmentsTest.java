@@ -20,7 +20,6 @@ import com.bifos.assistant.agent.application.AgentCapabilitiesReader;
 import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -256,7 +255,6 @@ class ConnectionAttachmentsTest {
         assertThat(result.agentName()).isEqualTo("셸 메모 담당");
         Agent made = agents.findByCode(result.agentCode()).orElseThrow();
         assertThat(made.description()).isEqualTo("셸 메모 일을 맡아요");
-        assertThat(made.visibility()).isEqualTo(AgentVisibility.PRIVATE);
         assertThat(made.ownerUserId()).isEqualTo(owner.id());
         verify(toolsets).writeApiServerInSandbox(
             eq(made.hermesProfile()), argThat(list -> list.contains("terminal")), nullable(String.class));
@@ -337,29 +335,6 @@ class ConnectionAttachmentsTest {
         connect(owner, SHELL);
         assertThat(attachments.attachReady(owner, SHELL).agentCode()).isEqualTo(made);
         assertThat(agentCount(owner)).isEqualTo(2);
-    }
-
-
-    @Test
-    @DisplayName("직접 뗀 뒤 그룹 공개로 바꾸면 주인과 다른 사용자 모두에게 떨어진 연결이 보이지 않는다")
-    void detachedConnectionHidesWhenAgentBecomesGroupVisible() {
-        CurrentUser owner = member();
-        primary(owner);
-        connect(owner, SHELL);
-        String made = attachments.attachReady(owner, SHELL).agentCode();
-        bindingService.unbind(owner, made, SHELL);
-        assertThat(detachedNames(made)).containsExactly("셸 메모");
-
-        Agent agent = agents.findByCode(made).orElseThrow();
-        agent.changeAccess(true, AgentVisibility.GROUP, owner.id());
-        agents.save(agent);
-
-        CurrentUser other = member();
-        for (CurrentUser viewer : List.of(owner, other)) {
-            assertThat(agentService.readableBy(viewer)).as("보는 사람이 읽는 목록에는 있다").extracting(Agent::code).contains(made);
-            assertThat(capabilities.read(agentService.readableBy(viewer)).values())
-                .allSatisfy(found -> assertThat(found.detachedConnectors()).isEmpty());
-        }
     }
 
 
@@ -1144,7 +1119,6 @@ class ConnectionAttachmentsTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
     }
 

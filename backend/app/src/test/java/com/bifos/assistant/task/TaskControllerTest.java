@@ -12,7 +12,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -101,7 +100,6 @@ class TaskControllerTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id())));
         mvc = MockMvcBuilders.standaloneSetup(new TaskController(new ServiceTimeProperties("Asia/Seoul"), currentUser, service, firing))
             .setControllerAdvice(new GlobalExceptionHandler())

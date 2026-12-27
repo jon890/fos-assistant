@@ -6,7 +6,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.bifos.assistant.agent.config.PeopleProperties;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
@@ -85,14 +84,14 @@ class FirstSignInTest {
 
 
     @Test
-    @DisplayName("만들어진 에이전트는 주인이 그 사람이고 자기만 본다")
-    void createdAgentIsOwnedByThatPersonAndPrivate() {
+    @DisplayName("만들어진 에이전트는 주인이 그 사람이고 켜져 있다")
+    void createdAgentIsOwnedByThatPersonAndEnabled() {
         AppUser created = provisioning.resolve(EMAIL, NAME);
 
         assertThat(agents.findByCode(PROFILE))
             .get()
-            .extracting(Agent::visibility, Agent::ownerUserId, Agent::enabled)
-            .containsExactly(AgentVisibility.PRIVATE, created.id(), true);
+            .extracting(Agent::ownerUserId, Agent::enabled)
+            .containsExactly(created.id(), true);
     }
 
 

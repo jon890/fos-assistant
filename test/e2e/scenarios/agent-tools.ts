@@ -8,7 +8,6 @@ type ToolsetView = {
   name: string;
   enabled: boolean;
   editable: boolean;
-  requiresPrivate: boolean;
 };
 type ToolsetsView = { toolsets: ToolsetView[]; unclassifiedEnabled: string[] };
 
@@ -28,7 +27,6 @@ export const agentToolsScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${AGENT_TOOLS_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: "PRIVATE",
           ownerEmail: "kid@example.com",
         },
       }),
@@ -88,19 +86,12 @@ export const agentToolsScenario: Scenario = {
       initial.some((tool) => tool.name === "web" && tool.editable),
       "web이 주인에게 편집 가능하지 않다",
     );
-    // 셸 계열은 그룹 공개면 에이전트 전용 실행 공간에서 돌아 개인 전용이 아니다. 사진 계열은 개인 전용으로 남는다.
     expect(
-      initial.some(
-        (tool) =>
-          tool.name === "terminal" && tool.editable && !tool.requiresPrivate,
-      ),
+      initial.some((tool) => tool.name === "terminal" && tool.editable),
       "terminal 등급이 다르다",
     );
     expect(
-      initial.some(
-        (tool) =>
-          tool.name === "vision" && tool.editable && tool.requiresPrivate,
-      ),
+      initial.some((tool) => tool.name === "vision" && tool.editable),
       "vision 등급이 다르다",
     );
     expect(
@@ -229,83 +220,6 @@ export const agentToolsScenario: Scenario = {
     expect(
       sandboxOwner?.startsWith("u") === true,
       `주인이 있는 에이전트의 실행 공간 주인이 사용자 키가 아니다: ${sandboxOwner}`,
-    );
-
-    step("vision이 켜진 에이전트는 그룹 공개로 바꿀 수 없다");
-    expectStatus(
-      await call(context, "/agents/kid-tools/tools/vision/enabled", {
-        method: "PUT",
-        token: context.tokens.kid,
-        body: { enabled: true },
-      }),
-      200,
-      "주인의 vision 켜기",
-    );
-    const groupRefused = expectStatus(
-      await call(context, "/admin/agents/kid-tools", {
-        method: "PATCH",
-        token: context.tokens.dad,
-        body: { enabled: true, visibility: "GROUP", ownerEmail: null },
-      }),
-      409,
-      "vision이 켜진 에이전트의 그룹 공개",
-    );
-    expect(
-      groupRefused.json<{ code: string }>().code ===
-        "AGENT_TOOLS_REQUIRE_PRIVATE",
-      `기대한 오류 코드가 아니다: ${groupRefused.body}`,
-    );
-
-    step(
-      "도구 저장과 그룹 공개가 겹쳐도 private-only 도구가 그룹에 남지 않는다",
-    );
-    expectStatus(
-      await call(context, "/admin/agents/kid-tools/tools", {
-        method: "PUT",
-        token: context.tokens.dad,
-        body: { enabled: ["web"] },
-      }),
-      200,
-      "경합 전 vision 끄기",
-    );
-    context.hermes.holdNextConfig();
-    const toolWrite = call(context, "/admin/agents/kid-tools/tools", {
-      method: "PUT",
-      token: context.tokens.dad,
-      body: { enabled: ["web", "vision"] },
-    });
-    await context.hermes.waitForHeldConfig();
-    const groupWrite = call(context, "/admin/agents/kid-tools", {
-      method: "PATCH",
-      token: context.tokens.dad,
-      body: { enabled: true, visibility: "GROUP", ownerEmail: null },
-    });
-    let groupResult;
-    try {
-      groupResult = await Promise.race([
-        groupWrite,
-        new Promise<never>((_, reject) =>
-          setTimeout(
-            () => reject(new Error("그룹 공개 잠금 대기가 끝나지 않았다")),
-            8_000,
-          ),
-        ),
-      ]);
-    } finally {
-      context.hermes.releaseHeldConfig();
-    }
-    const toolResult = await toolWrite;
-    expect(
-      toolResult.status === 200,
-      `도구 저장이 실패했다: ${toolResult.body}`,
-    );
-    expect(
-      groupResult.status === 409,
-      `그룹 공개가 잠금 대기 뒤 거절되지 않았다: ${groupResult.body}`,
-    );
-    expect(
-      groupResult.json<{ code: string }>().code === "AGENT_BUSY",
-      `기대한 오류 코드가 아니다: ${groupResult.body}`,
     );
   },
 };

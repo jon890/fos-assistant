@@ -171,7 +171,7 @@ export const BASE_SCENARIOS: readonly Scenario[] = [
 /**
  * 시나리오가 쓰는 미리 만든 profile 이다. 대역의 key, 운영과 같은 key 파일, 켜 둔 도구가 모두 이 목록에서 나온다.
  *
- * <p>기본 toolset 에는 shell 과 file 이 있어 GROUP 에이전트로 등록되지 않는다. 그래서 모두 MCP 서버만 켠 profile 로 둔다.
+ * <p>시나리오가 쓰는 도구만 보도록 모두 MCP 서버만 켠 profile 로 둔다.
  */
 export const SCENARIO_PROFILES: readonly string[] = [
   DAD_BINDING.profileName,
