@@ -1,7 +1,6 @@
 package com.bifos.assistant.quality.overview.application;
 
 import com.bifos.assistant.quality.application.EvalBundles;
-import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalCause;
@@ -68,9 +67,10 @@ public class EvalOverviewService {
         Map<Boolean, List<EndedItem>> byPeriod = runs.stream().flatMap(EndedItem::of)
             .collect(Collectors.partitioningBy(found -> !found.run().startedAt().isBefore(from)));
         List<EndedItem> current = byPeriod.get(true);
+        Map<String, String> titles = bundles.titles();
         EvalTotals previous = totals(byPeriod.get(false));
-        return new EvalOverview(from, to, totals(current), previous.items() == 0 ? null : previous, causes(current), stuck(current),
-            bundleUsages(current), models(current), running(admin));
+        return new EvalOverview(from, to, totals(current), previous.items() == 0 ? null : previous, causes(current), stuck(current, titles),
+            bundleUsages(current, titles), models(current), running(admin, titles));
     }
 
 
@@ -117,9 +117,9 @@ public class EvalOverviewService {
     }
 
 
-    private List<StuckQuestion> stuck(List<EndedItem> items) {
+    private static List<StuckQuestion> stuck(List<EndedItem> items, Map<String, String> titles) {
         return grouped(items.stream().filter(EndedItem::ran).toList(), EndedItem::key).values().stream()
-            .map(this::stuckQuestion)
+            .map(results -> stuckQuestion(results, titles))
             .filter(Objects::nonNull)
             .sorted(Comparator.comparingInt(StuckQuestion::streak)
                 .thenComparingInt(StuckQuestion::notPassed)
@@ -136,7 +136,7 @@ public class EvalOverviewService {
      * @param results 한 문항의 돈 결과. 오래된 것부터다
      * @return 마지막 결과까지 이어서 막힌 횟수가 모자라면 null
      */
-    private StuckQuestion stuckQuestion(List<EndedItem> results) {
+    private static StuckQuestion stuckQuestion(List<EndedItem> results, Map<String, String> titles) {
         List<EndedItem> streak = new ArrayList<>();
         for (EndedItem found : results.reversed()) {
             if (found.passed()) {
@@ -151,17 +151,17 @@ public class EvalOverviewService {
         Instant lastPassedAt = results.reversed().stream().filter(EndedItem::passed).findFirst().map(EndedItem::startedAt).orElse(null);
         ItemSum sum = ItemSum.of(results);
         String bundle = last.item().bundle();
-        return new StuckQuestion(bundle, title(bundle), last.item().question(), sum.ran(), sum.ran() - sum.passed(), streak.size(),
+        return new StuckQuestion(bundle, title(titles, bundle), last.item().question(), sum.ran(), sum.ran() - sum.passed(), streak.size(),
             counts(ItemSum.of(streak)), last.item().reasonCode(), last.rule(), last.item().stoppedTurn(), last.startedAt(), lastPassedAt, sum.elapsedMs(), sum.costMicros(),
             sum.currency(), sum.costUnknown(), last.run().publicId());
     }
 
 
-    private List<EvalBundleUsage> bundleUsages(List<EndedItem> items) {
+    private static List<EvalBundleUsage> bundleUsages(List<EndedItem> items, Map<String, String> titles) {
         return grouped(items.stream().filter(EndedItem::ran).toList(), found -> found.item().bundle()).entrySet().stream()
             .map(entry -> {
                 ItemSum sum = ItemSum.of(entry.getValue());
-                return new EvalBundleUsage(entry.getKey(), title(entry.getKey()), sum.ran(), sum.passed(), sum.elapsedMs(), sum.costMicros(),
+                return new EvalBundleUsage(entry.getKey(), title(titles, entry.getKey()), sum.ran(), sum.passed(), sum.elapsedMs(), sum.costMicros(),
                     sum.currency(), sum.costUnknown());
             })
             .sorted(Comparator.comparing(EvalBundleUsage::bundle))
@@ -186,7 +186,7 @@ public class EvalOverviewService {
     }
 
 
-    private RunningEval running(CurrentUser admin) {
+    private RunningEval running(CurrentUser admin, Map<String, String> titles) {
         return rows.findRunning(admin.groupId(), QualityRunKind.EVAL)
             .map(run -> {
                 List<ItemResult> items = run.evalResult().items();
@@ -194,16 +194,16 @@ public class EvalOverviewService {
                 int finished = (int)items.stream().filter(item -> item.status() != EvalItemStatus.RUNNING).count();
                 return now == null
                     ? new RunningEval(run.publicId(), run.startedAt(), run.itemCount(), finished, null, null, null, null, null)
-                    : new RunningEval(run.publicId(), run.startedAt(), run.itemCount(), finished, now.bundle(), title(now.bundle()), now.question(),
+                    : new RunningEval(run.publicId(), run.startedAt(), run.itemCount(), finished, now.bundle(), title(titles, now.bundle()), now.question(),
                         now.startedAt(), now.runningTurn());
             })
             .orElse(null);
     }
 
 
-    /** 묶음 파일에 없는 옛 묶음은 식별자를 보인다. */
-    private String title(String bundle) {
-        return bundles.find(bundle).map(EvalBundle::title).orElse(bundle);
+    /** 평가 DB 에 없는 옛 묶음은 식별자를 보인다. */
+    private static String title(Map<String, String> titles, String bundle) {
+        return titles.getOrDefault(bundle, bundle);
     }
 
 

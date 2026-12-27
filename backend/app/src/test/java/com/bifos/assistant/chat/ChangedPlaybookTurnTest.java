@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -401,7 +402,7 @@ class ChangedPlaybookTurnTest {
         send("주문 내역 봐 줘");
         read(SITE, FLOW, "screen-flow");
         trail.visitHost(lastRun().id(), "https://www.oliveyoung.co.kr");
-        writer.submitFromExecution(dad, new ProposalRequest(lastRun().id(), room, null, SITE, "screen-flow", "위쪽 메뉴에서 내역을 연다.", false, false));
+        writer.submitFromExecution(dad, new ProposalRequest(lastRun().id(), room, null, Set.of(), SITE, "screen-flow", "위쪽 메뉴에서 내역을 연다.", false, false));
         var pending = proposals.list(SITE).getFirst();
         trail.read(lastRun().id(), "proposal:" + pending.id(), "r" + pending.revision(), "INLINE", "call-" + UUID.randomUUID());
         String shared = ref(SITE, FLOW, "screen-flow");

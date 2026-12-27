@@ -13,12 +13,16 @@ public record AgentAskAnswerArguments(
     @ToolField(name = "work_id") long workId, @ToolField(name = "ask_id") long askId, @ToolField(schema = "agent_ask_answers") JsonNode answers) {
 
     public AgentAskAnswerArguments {
-        GivenFields.accept(answers.isArray() && !answers.isEmpty() && answers.size() <= GivenFields.LIST_MAX);
-        answers.forEach(GivenFields::texts);
+        readAnswers(answers);
     }
 
 
     public List<List<String>> values() {
-        return answers.valueStream().map(GivenFields::texts).toList();
+        return readAnswers(answers);
+    }
+
+
+    private static List<List<String>> readAnswers(JsonNode answers) {
+        return new GivenFields(answers, "answers").list(1, GivenFields.LIST_MAX, GivenFields::texts);
     }
 }

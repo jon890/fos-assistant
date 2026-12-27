@@ -334,6 +334,13 @@ public class UserBrowserService {
                 removeQuietly(started, browser.profileKey());
                 throw ex;
             }
+            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
+                // 켜지 못한 까닭이 상한이라 실패로 남기지 않는다. 다른 브라우저가 꺼지면 다시 켤 수 있다
+                removeQuietly(started, browser.profileKey());
+                browser.resetStopped(clock.instant());
+                save(browser);
+                throw ex;
+            }
             log.warn("user browser start failed id={} code={}", browser.id(), ex.code());
         } catch (RuntimeException ex) {
             log.warn("user browser start failed id={} error={}", browser.id(), ex.getClass().getSimpleName());

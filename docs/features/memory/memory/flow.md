@@ -364,7 +364,7 @@ writer는 머리 줄과 구분 줄을 포함한 길이를 계산한다. 항상 �
 - `replaces` 는 새 항목이 대신할 옛 항목 번호 1~10개다. 아래 "합치기" 가 갖는다. `memory_id` 와 함께 주거나(하루 정리 트리는 예외, 아래 "하루 정리") 빈 배열, 중복, 정수가 아닌 값이면 인자 오류다
 - `kinds` 는 커리어 문서의 종류 key 1~6개다. `knowledge_write` 도 받는다. 주지 않거나 `null` 이면 지금 종류를 두고, 주면 그 값으로 바꾼다. 빈 배열, 여섯 밖의 key, 겹친 값은 비슷한 주제를 보기 전에 인자 오류로 거절한다. 종류만 고칠 때는 `memory_set_kinds(memory_id, kinds)` 를 쓰고 빈 배열이면 모두 뗀다. 종류 목록과 규칙은 [커리어 문서의 종류 설계](../career-doc-types/design.md) 의 "종류 목록" 과 "저장" 이 갖는다
 - 새 항목의 꺼내는 방식은 `SEARCH` 로 고정한다. `ALWAYS` 는 사람이 `/memory` 에서 켠다. 고치기는 그 항목의 꺼내는 방식을 그대로 둔다
-- 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `saved=false status=secret_refused` 로 답한다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다
+- 제목, 요약, 본문에 비밀값(신분번호, 계좌와 카드 번호, 비밀번호와 PIN)이 있으면 저장하지 않고 `isError` 없이 `saved=false status=secret_refused` 로 답한다. 모양은 `MemorySecrets` 가 갖고, 전화번호, 주소, 회원번호는 걸리지 않는다. 계좌번호는 [저장한 계좌](../account-numbers/design.md#기억과의-경계) 로 보낸다
 - 먼저 살펴보기 트리에서도 권한 안의 기억이면 받는다
 - `collection` 은 남길 영역의 key 다. 모델이 지시문의 받는 기억 영역 가운데 주제에 맞는 것을 고르고, 주지 않으면 기본 영역(`core`)이다. 그 실행이 받지 않는 영역이면 `COLLECTION_NOT_ALLOWED` 로 거절하고 받는 영역 가운데 골라 다시 부르라고 알린다. 서버는 고른 영역을 다른 영역으로 바꾸지 않는다
 - `collection` 이 `knowledge` 면 "지식은 이 도구로 남기지 않는다" 로 거절하고 `knowledge_write` 를 쓰라고 알린다. 개인 지식 collection 만 받는 에이전트는 "이 에이전트는 기억을 남길 수 없다" 다
