@@ -14,7 +14,7 @@
 | REQ4 | PR1 | `ProactiveQuietHours` 가 시간대를 인자로 받지 않고 서비스 시간대로만 판정한다. 매일 깨우기(작업의 시간대), 새 항목 살펴보기(상태의 시간대), 아침 브리핑(`BriefingSchedules.ZONE`)이 같은 판정을 쓴다. 푸시 기기의 `timeZone` 은 판정에 쓰지 않는다. 2026-12-23 부터 판정은 `QuietHoursService` 가 사용자 설정으로 한다([알림 설계](../../proactive/attention/design.md) 의 "조용한 시간") |
 | REQ5 | PR3 | 서버는 `assistant.service-time.zone` 하나, 화면은 `web/packages/shared/src/lib/service-time.ts` 하나만 값을 적는다. 남은 상수와 고정 9시간 차이를 그 둘을 읽게 바꾸고, 저장소 테스트가 다른 자리에 값이 다시 생기지 않게 막는다 |
 | REQ6 | PR3 | 상수를 바꾸는 자리마다 결과가 같다. 사용량 날짜별 합계는 질의의 고정 9시간 대신 서버가 서비스 시간대로 날짜를 묶는다. 기존 테스트가 기대값을 고치지 않고 통과하는 것으로 확인한다 |
-| REQ7 | PR1, PR3 | PR1 은 에이전트 작업 도구(`TaskAgentRequests`)와 조회 글(`TaskAgentLookup` 의 「(Asia/Seoul)」)이 작업의 시간대 대신 서비스 시간대를 쓰게 한다. PR3 은 `McpTaskTools` 의 도구 안내 글, `FollowUpReplies` 의 기한 글, `BriefingCheck` 의 브리핑 입력 「지금 시각 … (Asia/Seoul)」 을 설정 값으로 만든다. 값이 `Asia/Seoul` 이면 글자 하나 다르지 않다 |
+| REQ7 | PR1, PR3 | PR1 은 에이전트 작업 도구(`TaskAgentRequests`)와 조회 글(`TaskAgentLookup` 의 「(Asia/Seoul)」)이 작업의 시간대 대신 서비스 시간대를 쓰게 한다. PR3 은 `McpTaskCreateTool` 의 도구 안내 글, `FollowUpReplies` 의 기한 글, `BriefingCheck` 의 브리핑 입력 「지금 시각 … (Asia/Seoul)」 을 설정 값으로 만든다. 값이 `Asia/Seoul` 이면 글자 하나 다르지 않다 |
 | REQ8 | PR1, PR2 | 스펙 DECISION9 는 REQ8 을 PR2 에 뒀지만, 상태 JSON 칸은 PR1 이 읽기를 멈추는 것과 같은 변경이라 PR1 에 넣는다. PR1 이 `EventWatchState` 의 `timeZone` 칸을 지운다(옛 JSON 의 칸은 읽을 때 버리고 다음 저장 때 빠진다). PR2 가 새 마이그레이션으로 `task.time_zone` 을 지우고 엔티티 필드와 정리기를 지운다 |
 
 ## 책임과 경계
@@ -57,7 +57,7 @@
 
 PR3 에서 응답의 호환용 칸을 지운 뒤에도 서버는 요청 본문의 옛 시간대 값을 같은 규칙으로 검사한다. 요청 모델에서 칸을 지우려면 본문을 모델로 바꾸는 경계에서 같은 검사를 먼저 해야 한다. 이 검사는 옛 화면의 요청을 저장 전에 막는 장치가 생겨 세 API 모두에서 거절을 확인한 뒤에만 지울 수 있다. 배포 뒤 지난 시간만으로는 열린 탭이 사라졌다고 볼 수 없다.
 매일 깨우기와 새 항목 살펴보기 응답의 `timezone` 을 한 배포 동안 남기는 까닭도 배포 전에 열어 둔 화면이다. 그 화면은 응답의 `timezone` 을 상태에 넣고 저장할 때 `trim()` 을 불러, 칸이 없으면 저장이 실패한다. 예약 작업 화면은 응답의 시간대가 없어도 기본값으로 채워 PR1 에서 지운다.
-에이전트의 작업 도구(`McpTaskTools`)는 이미 시간대를 받지 않는다. 조회 결과에 붙이는 「(Asia/Seoul)」 글(`TaskAgentLookup`)은 서비스 시간대 이름으로 만들어 같은 글을 유지한다.
+에이전트의 작업 도구(`mcp.tool.task`)는 이미 시간대를 받지 않는다. 조회 결과에 붙이는 「(Asia/Seoul)」 글(`TaskAgentLookup`)은 서비스 시간대 이름으로 만들어 같은 글을 유지한다.
 
 ### 저장
 
