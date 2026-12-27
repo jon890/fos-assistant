@@ -7,8 +7,6 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 
 ## 결정 목록
 
-결론이 `-` 인 문서는 아직 [새 모양](../../../docs/adr/INDEX.md#문서-하나의-모양)으로 다시 쓰지 않았다. 다른 ADR 이 고친 부분은 `scripts/docs/adr-old-form.json` 의 설명을 본다.
-
 | 식별자 | 제목 | 결론 | 상태 |
 | --- | --- | --- | --- |
 | [ADR-002](ADR-002-profile은-나누고-ai-계정은-가족이-함께-쓴다.md) | 에이전트마다 Hermes profile 을 나누고 AI 계정은 가족이 함께 쓴다 | 대화, 성격, 스킬은 profile 로 나눈다. | Accepted |
@@ -63,7 +61,7 @@ Control Plane(`backend/`)의 코드가 지키는 결정이다.
 | [ADR-20261204 / media-observation-revision](ADR-20261204-media-observation-revision.md) | 사진 관찰은 고칠 때마다 새 버전 한 줄로 쌓는다 | 관찰을 저장할 때마다 이전 줄을 덮지 않고 새 버전을 한 줄 더한다. | Accepted |
 | [ADR-20261204 / subtask-scheduling](ADR-20261204-subtask-scheduling.md) | 비서가 정한 하위 작업의 순서를 서버가 저장하고 차례대로 시작한다 | 비서는 일을 하위 작업 목록과 앞뒤 순서로 한 번에 넘긴다. | Accepted |
 | [ADR-20261205 / delegated-ask](ADR-20261205-delegated-ask.md) | 맡은 에이전트는 도구로 묻고 실행을 끝내며, 답을 받으면 같은 session 으로 이어 간다 | 맡은 에이전트는 `ask_user` 도구로 질문을 올리고 그 실행을 끝낸다. | Accepted |
-| [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 트리는 저장하지 않고 새 최상위 패키지 worktree 가 읽을 때마다 지금 기록에서 조립한다 | - | Accepted |
+| [ADR-20261207 / work-tree](ADR-20261207-work-tree.md) | 작업 보드는 따로 저장하지 않고, 읽을 때마다 지금 기록을 모아 만든다 | 대기와 진행 중인 작업은 새 테이블에 두지 않고, 이미 상태를 가진 기록에서 요청마다 모은다. | Accepted |
 | [ADR-20261208 / task-suggestions](ADR-20261208-task-suggestions.md) | 비서 제안은 살펴보기 줄에 암호화해 두고, 숨긴 기록에는 근거 글을 남기지 않는다 | 하루 한 번 도는 살펴보기가 제안 카드를 만들고, 서버는 카드를 그 살펴보기 줄에 사용자 데이터 key 로 암호화해 둔다. | Accepted |
 | [ADR-20261216 / migration-baseline](ADR-20261216-migration-baseline.md) | 옛 마이그레이션은 기준 스냅샷 두 파일로 합치고 그 앞 버전은 쓰지 않는다 | 처음부터 쌓인 마이그레이션을 스키마 한 파일과 공용 playbook 한 파일로 합쳤다. | Accepted |
 | [ADR-20261224 / cost-settlement](ADR-20261224-cost-settlement.md) | 실행의 금액은 모델 호출마다 계산하고, 늦게 온 호출 기록이 있으면 다시 정산한다 | 금액은 모델 호출마다 단가를 골라 환산해 더하고, 결과를 실행 줄에 저장한다. | Accepted |
