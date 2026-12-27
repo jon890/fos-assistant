@@ -2340,6 +2340,37 @@ test(
       },
     );
     await t.test(
+      "화면에 다른 앱이 이미 골라져 있어도 요청에 적힌 앱으로 바꿔 누르고 인증을 요청한다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        const pick =
+          "this.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===this)))";
+        assert.ok(iconForm.includes(list));
+        const request = await authPlan(
+          iconForm.replace(
+            list,
+            `<div><button type="button" aria-pressed="false" onclick="${pick}">카카오톡</button><button type="button" aria-pressed="true" onclick="${pick}">다른 앱</button></div>`,
+          ),
+        );
+        assert.equal(request.app.label, "카카오톡");
+        const response = await call("auth", request);
+        assert.equal(response.submitted, true, response.code);
+        assert.deepEqual(
+          await page
+            .frames()
+            .at(-1)!
+            .evaluate(() => [
+              ...[...document.querySelectorAll("[aria-pressed]")].map((el) =>
+                el.getAttribute("aria-pressed"),
+              ),
+              !!window.sent,
+            ]),
+          ["true", "false", true],
+        );
+      },
+    );
+    await t.test(
       "고르지 않은 동의를 끌 수 없거나, 끄면 고른 동의까지 꺼지거나, 전체 동의가 선택 동의를 켜면 본인 정보를 넣지 않고 그 칸의 이름을 돌려준다",
       async () => {
         for (const [script, names, stuck] of [

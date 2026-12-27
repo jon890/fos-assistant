@@ -267,6 +267,25 @@ class McpBrowserSimpleAuthRequestToolTest {
 
 
     @Test
+    @DisplayName("앱 칸을 빠뜨리면 어느 칸인지 알려 다시 부르게 하고, 말하지 않아 null 로 적었으면 그대로 받는다. 빠지면 앱을 말한 사용자에게 카드가 또 묻는다")
+    void asksForMissingApp() {
+        String without = "{\"apps\": [\"e3\"], \"fields\": [], \"submit\": \"e9\"";
+
+        assertThat(McpBrowserSimpleAuthRequestTool.missingApp(JSON.readTree(without + "}"))).isTrue();
+        assertThat(McpBrowserSimpleAuthRequestTool.missingApp(JSON.readTree(without + ", \"app\": null}"))).isFalse();
+        assertThat(McpBrowserSimpleAuthRequestTool.missingApp(JSON.readTree(without + ", \"app\": \"e3\"}"))).isFalse();
+        assertThat(McpBrowserSimpleAuthRequestTool.missingApp(JSON.readTree("{\"apps\": []}"))).as("다른 칸도 틀리면 잘못된 인자다").isFalse();
+        assertThat(call(without + ", \"app\": null}").orElseThrow().request().chosen()).isNull();
+        assertThat(McpBrowserSimpleAuthRequestTool.askApp().toString()).contains("missing_app", "말하지 않았으면 null");
+
+        var schema = JSON.valueToTree(new McpBrowserSimpleAuthRequestTool(null, null, null, null, new SavedLoginProperties(true, true), null,
+            new ServiceTimeProperties("Asia/Seoul")).definitions().get(0)).path("inputSchema");
+        assertThat(schema.path("required").toString()).contains("\"app\"");
+        assertThat(schema.path("properties").path("app").path("type").toString()).contains("null");
+    }
+
+
+    @Test
     @DisplayName("인증 앱을 스무 개까지 받는다")
     void takesEveryAppOnScreen() {
         String apps = IntStream.rangeClosed(1, 20).mapToObj(n -> "\"e" + n + "\"").collect(Collectors.joining(","));
