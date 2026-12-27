@@ -480,7 +480,7 @@ class BrowserServiceClientTest {
 
 
     private static BrowserRemoteScreen.Channel opened(BrowserRemoteScreen.Connection connection) {
-        return ((BrowserRemoteScreen.Connected) connection).channel();
+        return ((BrowserRemoteScreen.Connected)connection).channel();
     }
 
 
