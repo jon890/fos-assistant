@@ -3,6 +3,7 @@ package com.bifos.assistant.mcp.browser.application.support;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import com.bifos.assistant.shared.util.ModelAnswerJson;
 import com.bifos.assistant.shared.util.RunRetryBudget;
@@ -12,11 +13,12 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 사용자가 질문 카드에서 고른 답이나 대화에 쓴 글이 구매 화면을 직접 하겠다는 뜻인지 판단 모델에게 묻는다. 서버는 답의 글을 해석하지 않는다. 시간이 넘거나 실패하거나 답의 모양이
- * 틀리면 아닌 것으로 본다. 질문과 답은 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
+ * 틀리면 모름이고, 부르는 쪽이 넘기지 않는다. 질문과 답은 로그에 넣지 않는다. 트랜잭션 밖에서 부른다.
  */
 @Slf4j
 @Service
@@ -35,7 +37,7 @@ public class TakeoverJudge {
         답의 모양은 이렇다. {"last": "여기서 마치기", "takes_over": false}
         - `last`: 뜻을 밝힌 말 가운데 가장 나중 것을 먼저 옮겨 적는다. `takes_over` 는 이 말로 정한다.
         - `takes_over` 가 `true`: 사용자가 그 화면이나 단추를 자기가 직접 누르거나 지금 이어서 하겠다고, 또는 화면을 넘겨 달라고 분명히 말했다.
-        - `takes_over` 가 `false`: 여기서 마치기, 그만두기, 나중에 하기, 비서에게 구매나 확인을 맡기기, 값만 알려 달라고 하기, 다른 것을 고른 답이다. 고르지 않은 선택지에 직접 하기가 있어도 `false` 다. 답만으로 정할 수 없어도 `false` 다.
+        - `takes_over` 가 `false`: 여기서 마치기, 그만두기, 나중에 하기, 비서에게 구매나 확인을 맡기기, 값만 알려 달라고 하기, 다른 것을 고른 답이다. 로그인이나 배송지 고르기처럼 구매 단추가 아닌 일을 직접 하겠다는 말도 `false` 다. 고르지 않은 선택지에 직접 하기가 있어도 `false` 다. 답만으로 정할 수 없어도 `false` 다.
         """;
 
     private final LoginJudgeRuns runs;
@@ -43,16 +45,16 @@ public class TakeoverJudge {
 
 
     /** @param words 사용자의 말. 순서는 여기서 시간으로 맞춘다 */
-    public boolean takesOver(McpCaller caller, List<TakeoverWords> words) {
+    public TakeoverVerdict takesOver(McpCaller caller, List<TakeoverWords> words) {
         Long tree = caller.originExecution().treeRootId();
         if (words.isEmpty() || tree == null || !take(tree)) {
-            return false;
+            return TakeoverVerdict.NO;
         }
         String failure = "none";
-        boolean takes = false;
+        TakeoverVerdict takes = TakeoverVerdict.UNKNOWN;
         try {
             takes = runs.run(new LoginJudgeRun(caller.user().id(), caller.executionId(), true, INSTRUCTIONS, input(words), true)).map(TakeoverJudge::parse)
-                .orElse(false);
+                .orElse(TakeoverVerdict.UNKNOWN);
         } catch (RuntimeException ex) {
             // 예외 글에는 질문과 답이 들 수 있어 종류만 남긴다
             failure = ex.getClass().getSimpleName();
@@ -69,9 +71,10 @@ public class TakeoverJudge {
     }
 
 
-    /** 분명히 그렇다고 답했을 때만 참이다. */
-    static boolean parse(String answer) {
-        return ModelAnswerJson.object(answer).map(found -> found.path("takes_over")).filter(takes -> takes.isBoolean() && takes.booleanValue()).isPresent();
+    /** 참이나 거짓으로 분명히 답하지 않았으면 모름이다. */
+    static TakeoverVerdict parse(String answer) {
+        return ModelAnswerJson.object(answer).map(found -> found.path("takes_over")).filter(JsonNode::isBoolean)
+            .map(takes -> takes.booleanValue() ? TakeoverVerdict.YES : TakeoverVerdict.NO).orElse(TakeoverVerdict.UNKNOWN);
     }
 
 

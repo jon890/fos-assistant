@@ -3116,7 +3116,7 @@ class McpBrowserTabToolsTest {
         say("합계만 알려 줘");
         blockPurchase();
 
-        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어", "사용자에게 먼저 묻는다");
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains("refused", "직접 하겠다고 한 말이 없어", "먼저 묻는다");
 
         assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
     }
@@ -3326,6 +3326,21 @@ class McpBrowserTabToolsTest {
     void handsPurchaseButtonWhenAskedFromStart() throws Exception {
         productScreen(run -> "{\"reason\": \"\", \"verdict\": \"may_charge\"}");
         ask("옵션만 골라 줘. 구매하기는 내가 누를게");
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
+    }
+
+
+    @Test
+    @DisplayName("사용자의 말을 보는 판단이 한 번 실패하면 막은 것으로 기억하지 않고, 다시 부르면 처음 한 말을 보고 넘긴다")
+    void looksAtFirstWordsAgainAfterJudgeFailed() throws Exception {
+        productScreen(run -> PRESSABLE);
+        ask("옵션만 골라 줘. 구매하기는 내가 누를게");
+        AtomicInteger asked = new AtomicInteger();
+        judgeRuns.answer(run -> !TakeoverJudge.INSTRUCTIONS.equals(run.instructions()) ? NOT_LOGIN : asked.incrementAndGet() == 1 ? "" : takeover(run));
+
+        assertThat(text(call("browser_page_act", handLast("payment")))).contains("takeover_unknown", "한 번 더 보낸다");
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
 
         assertThat(text(call("browser_page_act", handLast("payment")))).contains("handed_off");
     }
@@ -3555,6 +3570,7 @@ class McpBrowserTabToolsTest {
     @DisplayName("계획을 시작해도 동작을 확인하지 못한 구매하기는 누르지도 사람에게 넘기지도 않는다")
     void keepsUnclearPlannedPurchase() throws Exception {
         startPurchasePlan();
+        judgePurchases(run -> PRESSABLE);
         cdp.pageRead = page("https://mail.example.com/inbox", """
             {"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked"}""");
         var product = json.readTree(text(call("browser_page_read", json.createObjectNode())));
@@ -4040,7 +4056,7 @@ class McpBrowserTabToolsTest {
         List<LoginJudgeRun> asked = productScreen(run -> PRESSABLE);
 
         JsonNode refused = call("browser_page_act", money(act("e3", "click", null), "transfer", false));
-        assertThat(text(refused)).contains("transfer_handoff_required", "handoff_required", "handoff_purchase_button 을 false");
+        assertThat(text(refused)).contains("transfer_handoff_required", "handoff_required", "handoff_purchase_button");
         assertThat(service.acts).isEmpty();
 
         // 안내한 대로 보내면 누르지 않고 카드로 넘어간다

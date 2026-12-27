@@ -5,6 +5,7 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.chat.conversation.application.service.UserWords;
 import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import com.bifos.assistant.mcp.browser.application.dto.TakeoverVerdict;
 import com.bifos.assistant.mcp.browser.application.dto.TakeoverWords;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
@@ -122,14 +123,14 @@ public class BlockedPurchaseScreens implements BlockedPurchases {
         Stream<TakeoverWords> written = words.since(userId, blocked.ask().conversationId(), blocked.since()).stream().map(said -> TakeoverWords.written(said.at(), said.text()));
         Stream<TakeoverWords> answered = blocked.subtaskId() == null ? Stream.empty()
             : asks.answeredSince(userId, blocked.subtaskId(), blocked.since()).stream().flatMap(ask -> TakeoverWords.answered(ask.answeredAt(), ask.card()));
-        return takeovers.takesOver(caller, Stream.concat(written, answered).toList());
+        return takeovers.takesOver(caller, Stream.concat(written, answered).toList()) == TakeoverVerdict.YES;
     }
 
 
-    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 구매 화면을 직접 하겠다고 했는가. 사람의 글로 연 부탁이 아니면 거짓이다. */
-    public boolean askedToTakeOver(McpCaller caller) {
+    /** 지금 부탁을 연 글이나 그 뒤의 글에서 사용자가 구매 화면을 직접 하겠다고 했는가. 사람의 글로 연 부탁이 아니면 아니다. */
+    public TakeoverVerdict askedToTakeOver(McpCaller caller) {
         Ask ask = ask(caller);
-        return ask.question() != null && ask.conversationId() != null && takeovers.takesOver(caller,
+        return ask.question() == null || ask.conversationId() == null ? TakeoverVerdict.NO : takeovers.takesOver(caller,
             words.from(caller.user().id(), ask.conversationId(), ask.question()).stream().map(said -> TakeoverWords.written(said.at(), said.text())).toList());
     }
 
