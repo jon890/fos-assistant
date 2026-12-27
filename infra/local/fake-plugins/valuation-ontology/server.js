@@ -167,7 +167,7 @@ const APPROVED_AFTER_MS = 5_000;
 const SECURITY_MS = 10 * 60_000;
 const TEXT_LIMIT = 500;
 /** 보고서에 항목이 없어 "아직 모름" 인 가설(V416)이다. 고치는 제안에는 오늘 뒤의 새 확인일이 있어야 한다. */
-const NEEDS_NEXT_DATE = "00000000-0000-4000-8000-000000000516";
+const NEEDS_NEXT_DATE = "00000000-0000-4000-8000-000000000716";
 /** 체결을 새로 기록한 뒤 처음 올린 연결 제안만 저장에 실패하는 가설(V425)이다. */
 const LINK_FAILS = "00000000-0000-4000-8000-000000000525";
 let linkFailed = false;
