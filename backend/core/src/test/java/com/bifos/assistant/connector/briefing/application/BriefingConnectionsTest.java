@@ -12,6 +12,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionUsed;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorCallError;
@@ -31,7 +32,7 @@ class BriefingConnectionsTest {
     private final ConnectorConnection connection = mock(ConnectorConnection.class);
     private final ConnectorManifest manifest = mock(ConnectorManifest.class);
     private final BriefingConnections connections = new BriefingConnections(
-        mock(ConnectorConnectionRepository.class), verifier, mock(ConnectorManifests.class), events);
+        mock(ConnectorConnectionRepository.class), mock(ConnectorBindingRepository.class), verifier, mock(ConnectorManifests.class), events);
     private final CallResult lines = CallResult.success(JsonMapper.builder().build().readTree("{\"lines\":[]}"));
 
 

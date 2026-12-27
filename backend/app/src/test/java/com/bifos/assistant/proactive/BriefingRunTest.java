@@ -46,6 +46,7 @@ import com.bifos.assistant.task.presentation.BriefingController;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.BriefingWebReads;
 import com.bifos.assistant.task.application.TaskFiring;
+import com.bifos.assistant.connector.briefing.application.BriefingConnections;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import java.util.Map;
@@ -98,6 +99,9 @@ class BriefingRunTest extends EventWatchTestSupport {
 
     @Autowired
     BriefingSchedules briefings;
+
+    @Autowired
+    BriefingConnections connected;
 
     @Autowired
     BriefingWebReads webSettings;
@@ -441,7 +445,7 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
-    @DisplayName("하나뿐인 연결의 권한이 만료되면 건너뛰지 않고 다시 연결해야 하는 서비스로 알리게 하며, 그 서비스를 브리핑에서 끄거나 사용자가 끊었으면 건너뛴다")
+    @DisplayName("하나뿐인 연결의 권한이 만료되면 건너뛰지 않고 다시 연결해야 하는 서비스로 알리게 하며, 그 서비스를 브리핑에서 끄거나 에이전트에서 뗐거나 사용자가 끊었으면 건너뛴다")
     void expiredConnectionIsTold() throws InterruptedException {
         jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", user.id());
         assertThat(fire(SEVEN).reason()).as("만료 표시가 없으면 연결을 마치지 않은 것이다").isEqualTo(TaskRunReason.NO_CONNECTIONS);
@@ -453,8 +457,12 @@ class BriefingRunTest extends EventWatchTestSupport {
 
         assertThat(stub().received().getLast().input()).contains("다시 연결해야 하는 서비스: ");
         briefings.updateConnector(user.id(), CONNECTOR, false);
+        assertThat(connected.listed(user.id())).as("끈 뒤에도 설정에 남아 다시 켤 수 있다").extracting(ConnectorConnection::connectorId).containsExactly(CONNECTOR);
         assertThat(fire(SEVEN.plusSeconds(2 * 86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
         briefings.updateConnector(user.id(), CONNECTOR, true);
+        assertThat(connected.lost(user.id())).hasSize(1);
+        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
+        assertThat(connected.lost(user.id())).as("에이전트에서 뗀 연결은 브리핑이 원래 읽지 않는다").isEmpty();
         jdbc.update("UPDATE connector_connection SET status = 'DISCONNECTED' WHERE user_id = ?", user.id());
         assertThat(fire(SEVEN.plusSeconds(3 * 86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
     }
