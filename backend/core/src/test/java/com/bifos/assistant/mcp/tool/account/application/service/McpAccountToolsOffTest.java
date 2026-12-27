@@ -63,7 +63,7 @@ class McpAccountToolsOffTest {
         JsonNode answer = json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
 
         assertThat(registry.definitions()).extracting(definition -> definition.name()).isNotEmpty().doesNotContain(tool);
-        assertThat(registry.find(tool)).isEmpty();
+        assertThat(registry.rulesOf(tool)).isEmpty();
         assertThat(answer.toString()).contains("Method not found");
         verifyNoInteractions(accounts, cards, questions);
     }

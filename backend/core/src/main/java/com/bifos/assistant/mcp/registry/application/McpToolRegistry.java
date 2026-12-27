@@ -67,12 +67,6 @@ public class McpToolRegistry implements SmartInitializingSingleton {
     }
 
 
-    /** 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다. */
-    public Optional<McpToolDefinition> find(McpToolName name) {
-        return Optional.ofNullable(tools.get(name)).map(tool -> tool.definition(instructions.current())).filter(McpToolRegistry::given);
-    }
-
-
     /**
      * 그 도구를 부를 수 있는 조건이다. 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다.
      *

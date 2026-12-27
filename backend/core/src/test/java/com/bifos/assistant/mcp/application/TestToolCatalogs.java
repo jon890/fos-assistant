@@ -75,6 +75,7 @@ import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
@@ -117,6 +118,12 @@ public final class TestToolCatalogs {
      */
     public static McpToolRegistry registry(Object... stubs) {
         return registry(LiveProperties.fixed(DelegationProperties.class, SETTINGS), stubs);
+    }
+
+
+    /** 그 도구의 지금 정의다. 비서가 받는 목록에 없으면 실패한다. */
+    public static McpToolDefinition definition(McpToolRegistry registry, McpToolName name) {
+        return registry.definitions().stream().filter(tool -> tool.name() == name).findFirst().orElseThrow();
     }
 
 

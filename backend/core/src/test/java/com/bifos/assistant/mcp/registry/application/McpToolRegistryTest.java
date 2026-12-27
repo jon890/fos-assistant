@@ -68,7 +68,7 @@ class McpToolRegistryTest {
     @Test
     @DisplayName("스키마에 필수 칸, enum 의 글자, 중첩 record, 길이와 개수 한도가 나온다")
     void buildsSchemaFromRecord() {
-        McpToolDefinition definition = TestToolCatalogs.registryOf(new SampleOrderTool()).find(McpToolName.TASK_LIST).orElseThrow();
+        McpToolDefinition definition = TestToolCatalogs.definition(TestToolCatalogs.registryOf(new SampleOrderTool()), McpToolName.TASK_LIST);
 
         assertThat(JSON.readTree(JSON.writeValueAsString(definition.inputSchema()))).isEqualTo(JSON.readTree("""
             {"type": "object", "required": ["title", "size", "items"], "properties": {
@@ -316,7 +316,7 @@ class McpToolRegistryTest {
 
         assertThat(definition.description()).as("빈 줄은 빈칸 하나로, 글자 \\n 은 줄바꿈으로").isEqualTo("Search old talks. 첫 줄. 둘째 줄.\n셋째 줄.");
         assertThat(registry.definitions().getFirst()).isSameAs(definition);
-        assertThat(registry.find(McpToolName.CONVERSATION_SEARCH).orElseThrow().description()).isEqualTo("Find old talks. 고친 줄.");
+        assertThat(TestToolCatalogs.definition(registry, McpToolName.CONVERSATION_SEARCH).description()).isEqualTo("Find old talks. 고친 줄.");
     }
 
 
