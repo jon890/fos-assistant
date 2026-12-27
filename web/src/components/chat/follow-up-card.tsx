@@ -110,6 +110,12 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
    */
   const [settling, setSettling] = useState<FollowUpView | null>(null);
   if (settling !== null && settling !== followUp) setSettling(null);
+  /** 이어 갈 수 없다고 거절됐을 때 보던 할 일이다. 다시 읽으면 까닭은 서버가 준 값으로 보이므로 그때의 오류 글을 지운다. */
+  const [refused, setRefused] = useState<FollowUpView | null>(null);
+  if (refused !== null && refused !== followUp) {
+    setRefused(null);
+    setError(null);
+  }
   const busy = pending !== null || settling !== null;
   const changes =
     followUp.status === "PROPOSED" || followUp.status === "OPEN"
@@ -150,6 +156,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
     if (result.code && PAYMENT_BLOCKS.includes(result.code)) {
       // 다시 읽으면 단추가 빠지고 같은 까닭이 카드에 남는다
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+      setRefused(followUp);
       setError(describeError(result.code, ""));
     } else if (item.stale && result.code === "FOLLOW_UP_STATE_CONFLICT") {
       // 더 이어 가거나 시작할 상태가 아니다. 다시 읽으면 단추가 빠진다
