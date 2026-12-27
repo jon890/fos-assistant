@@ -10,6 +10,7 @@ import { Switch } from "@fos/shared/components/ui/switch.tsx";
 import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import {
   CONNECTOR_REMOVED_NOTICE,
+  PRIVATE_VISIBILITY,
   type AdminAgent,
 } from "@fos/shared/lib/agent.ts";
 import { updateAdminAgent } from "../../lib/agent-api.ts";
@@ -18,11 +19,6 @@ type AgentAction = "enabled" | "address";
 
 type Props = {
   initialAgent: AdminAgent;
-  /**
-   * 지금 공개 범위다. 「공개와 삭제」 절이 바꾸므로 이 절이 처음 받은 값을 쓰지 않고,
-   * 저장할 때마다 이 값을 그대로 보내 그 절의 변경을 되돌리지 않는다.
-   */
-  visibility: AdminAgent["visibility"];
 };
 
 async function payload<T>(response: Response): Promise<T> {
@@ -30,7 +26,7 @@ async function payload<T>(response: Response): Promise<T> {
 }
 
 /** 관리자가 에이전트 하나의 실행과 연결 설정을 고친다. */
-export function AgentAdminSection({ initialAgent, visibility }: Props) {
+export function AgentAdminSection({ initialAgent }: Props) {
   const [agent, setAgent] = useState(initialAgent);
   const [pending, setPending] = useState<AgentAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +41,7 @@ export function AgentAdminSection({ initialAgent, visibility }: Props) {
     try {
       const response = await updateAdminAgent(agent.code, {
         enabled: changes.enabled ?? agent.enabled,
-        visibility,
-        // 공개 범위는 바꾸지 않는다. 주인은 바꿀 수 없다.
+        visibility: PRIVATE_VISIBILITY,
         apiBaseUrl: changes.apiBaseUrl,
       });
       if (!response.ok) {

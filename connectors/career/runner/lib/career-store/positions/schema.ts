@@ -152,23 +152,9 @@ export const analysisResultsResponseSchema = z
   })
   .strict();
 
-export const recommendationRequestSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    analysisRunId: nonEmpty,
-  })
-  .strict();
-
 export const companyPreferenceUpdateSchema = companyPreferenceSchema.omit({
   updatedAt: true,
 });
-
-export const analysisStatusSchema = z.enum([
-  "fresh",
-  "new",
-  "changed",
-  "stale",
-]);
 
 export const analysisQueueCandidateSchema = z
   .object({
@@ -771,17 +757,12 @@ export type AnalysisResultsRequest = z.infer<
 export type AnalysisResultsResponse = z.infer<
   typeof analysisResultsResponseSchema
 >;
-export type AnalysisFailure = z.infer<typeof analysisFailureSchema>;
 export type AnalysisFailureCode = z.infer<typeof analysisFailureCodeSchema>;
 export type AnalysisQueueResponse = z.infer<typeof analysisQueueResponseSchema>;
 export type CompanyTierQueueResponse = z.infer<
   typeof companyTierQueueResponseSchema
 >;
 export type CompanyTierResult = z.infer<typeof companyTierResultSchema>;
-export type CompanyTierFailure = z.infer<typeof companyTierFailureSchema>;
-export type CompanyTierReportedFailureCode = z.infer<
-  typeof companyTierFailureCodeSchema
->;
 export type CompanyTierResultsRequest = z.infer<
   typeof companyTierResultsRequestSchema
 >;
@@ -790,9 +771,6 @@ export type CompanyTierResultsResponse = z.infer<
 >;
 export type PositionPreparationResponse = z.infer<
   typeof positionPreparationResponseSchema
->;
-export type CompanyTierRecommendationSummary = z.infer<
-  typeof companyTierRecommendationSummarySchema
 >;
 export type RecommendationResponse = z.infer<
   typeof recommendationResponseSchema

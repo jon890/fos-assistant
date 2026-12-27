@@ -18,7 +18,11 @@ import lombok.experimental.Accessors;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** 원고의 식별자와 불변 revision 참조를 저장한다. 본문은 암호문만 받는다. */
+/**
+ * 고치지 않는 원고 본문 한 판이다. 제목, 카테고리, 태그, 블록은 암호화한 {@code body} 에만 둔다.
+ *
+ * <p>무효로 할 때는 상태와 본문, key 를 한 update 로 함께 바꾸고, 지운 본문은 되살리지 않는다. 암호화를 쓸 수 없으면 평문으로 두지 않고 거절한다.
+ */
 @Entity
 @Table(name = "content_draft_revision")
 @Getter
@@ -51,7 +55,11 @@ public class ContentDraftRevision {
     @Column(name = "body_key_id")
     private Long bodyKeyId;
 
-    /** 본문의 사진 블록이 가리키는 첨부다. position 순서이고 사진이 없으면 빈 목록이다. */
+    /**
+     * 본문의 사진 블록이 가리키는 첨부다. position 순서이고 사진이 없으면 빈 목록이다. 본문을 지운 뒤에도 남아, 정리가 본문을 풀지 않고 참조를 본다.
+     *
+     * <p>첨부와 관찰에 외래 키가 없어 대응은 서비스가 잠금 안에서 확인한다. H2 와 MySQL 의 JSON 형 바인딩이 달라 칸은 JSON 형이 아닌 글이다.
+     */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "assets_json", nullable = false, columnDefinition = "LONGTEXT")
     private List<ContentDraftAsset> assets;

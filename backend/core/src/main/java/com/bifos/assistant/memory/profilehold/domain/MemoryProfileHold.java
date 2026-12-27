@@ -60,12 +60,6 @@ public record MemoryProfileHold(int revision, List<Segment> segments, String tit
     }
 
 
-    /** 그 칸 조각을 이은 글이다. 비서가 고친 글 뒤에 다시 붙인다. */
-    public List<String> quotesOf(String field) {
-        return segments.stream().filter(segment -> field.equals(segment.field())).map(Segment::text).toList();
-    }
-
-
     /** 가린 칸 조각을 모두 차례대로 낸다. */
     public List<Segment> heldSegments() {
         return segments.stream().filter(segment -> segment.field() != null).toList();

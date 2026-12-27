@@ -128,18 +128,15 @@ export function parseAsk(raw: string): Ask | null {
  *
  * - `free`: 선택지가 없어 입력칸만 둔다
  * - `rows`: 설명이 있는 목록 행
- * - `chips`: 알약 칩
- * - `tiles`: 큰 이모지 타일 두 줄 칸
+ * - `chips`: 이름 앞에 이모지를 작게 둔 알약 칩
  */
-export type AskLayout = "free" | "rows" | "chips" | "tiles";
+export type AskLayout = "free" | "rows" | "chips";
 
 /** 스펙 "선택 카드의 고르는 기준" 의 위 줄부터 맞는 것 하나를 고른다. */
 export function askLayout(question: AskQuestion): AskLayout {
   if (question.options.length === 0) return "free";
   if (question.options.some((option) => option.description !== null))
     return "rows";
-  if (question.multiple) return "chips";
-  if (question.options.every((option) => option.emoji !== null)) return "tiles";
   return "chips";
 }
 
