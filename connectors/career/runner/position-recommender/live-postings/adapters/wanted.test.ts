@@ -318,6 +318,29 @@ test("상세가 비면 실패로 세고 모집이 끝난 공고만 건너뛴다"
   expect(result.diagnostics.message).toContain("listed=2");
 });
 
+test("상세에 모집 상태가 없으면 건너뛰지 않고 실패로 센다", async () => {
+  installFetch(
+    () => ({
+      data: [listItem(1)],
+      next: null,
+    }),
+    () => ({
+      job: { position: "백엔드 개발자", company: { name: "가온상점" } },
+    }),
+  );
+
+  const result = await collect(20);
+  expect(result.postings).toEqual([]);
+  expect(result.diagnostics).toMatchObject({
+    status: "partial",
+    collectedCount: 0,
+    skippedCount: 0,
+    failedCount: 1,
+  });
+  expect(result.errors?.join(" ")).toContain("모집 상태");
+  expect(result.diagnostics.message).toContain("listed=1");
+});
+
 test("중간 쪽의 공고 형식이 깨지면 앞에서 읽은 공고는 남기고 부분 실패로 남긴다", async () => {
   const calls = installFetch((url) => {
     if (url.searchParams.get("offset") === "0") {

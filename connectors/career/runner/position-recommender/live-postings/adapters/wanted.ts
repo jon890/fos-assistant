@@ -20,8 +20,17 @@ const WANTED_DEVELOPMENT_JOB_GROUP_ID = 518;
 const WANTED_PAGE_SIZE = 20;
 
 function isWantedActive(job: Record<string, unknown>): boolean {
+  return wantedRecruitment(job) === "active";
+}
+
+function wantedRecruitment(
+  job: Record<string, unknown>,
+): "active" | "closed" | "unknown" {
   const status = norm(job.status ?? "").toLowerCase();
-  return status === "active";
+  if (status === "active") return "active";
+  // 확인한 종료 값만 건너뛴다. 그 밖의 값은 모집이 끝났다고 보지 않는다.
+  if (status === "closed") return "closed";
+  return "unknown";
 }
 
 async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
@@ -350,7 +359,12 @@ async function fetchWanted(
       errors.push(`wanted detail ${pid}: 상세가 비어 있다`);
       continue;
     }
-    if (includeDetail && !isWantedActive(detail)) {
+    if (includeDetail && wantedRecruitment(detail) === "unknown") {
+      failedCount++;
+      errors.push(`wanted detail ${pid}: 모집 상태를 알 수 없다`);
+      continue;
+    }
+    if (includeDetail && wantedRecruitment(detail) === "closed") {
       skippedCount++;
       continue;
     }
