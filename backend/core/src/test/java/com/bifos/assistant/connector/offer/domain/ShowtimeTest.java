@@ -21,7 +21,7 @@ class ShowtimeTest {
 
 
     private static Candidate row(String title, String group, String label, Long price, boolean available) {
-        return new Candidate(label + price, title, "극장 A", "https://example.com/a", null, null, price, null, true, null, null, null, available, List.of(), group, label);
+        return new Candidate(label + price, title, "극장 A", "https://example.com/a", null, null, price, null, true, null, null, null, available, List.of(), group, label, null);
     }
 
 
@@ -174,7 +174,7 @@ class ShowtimeTest {
 
 
     private static Listing listing(Showtime picked, Candidate row) {
-        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(row), null, List.of(), null, picked);
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(row), null, List.of(), null, null, picked);
     }
 
 

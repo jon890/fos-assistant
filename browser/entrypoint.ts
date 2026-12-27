@@ -22,6 +22,7 @@ import {
   clearSingletons,
   preferKorean,
   readServiceKey,
+  removeOldLogs,
 } from "./entrypoint/profile.ts";
 import { serviceCommand, ServiceSupervisor } from "./entrypoint/supervisor.ts";
 import { prepareFiles } from "./service/act/files.ts";
@@ -55,6 +56,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
   preferKorean(profile);
   // 열쇠 파일은 Chromium 이 뜨기 전에 지운다. 그 뒤 열쇠는 이 프로세스와 서비스의 메모리에만 있다
   const serviceKey = readServiceKey(profile);
+  removeOldLogs(profile);
   // 옮기기 전 Python 의 int() 처럼 빈 값과 숫자가 아닌 값은 거절한다. Number("") 는 0 이라 따로 본다
   const portText = requiredEnv(host.env, "BROWSER_CDP_PORT").trim();
   if (!/^\d+$/.test(portText))
@@ -90,7 +92,7 @@ export async function main(host: EntrypointHost = nodeHost): Promise<number> {
     const backend = requiredEnv(host.env, "BROWSER_BACKEND_ADDRESS");
     supervisor = new ServiceSupervisor(
       host,
-      serviceCommand(profile, port, backend),
+      serviceCommand(port, backend),
       serviceKey,
       port + 2,
     );

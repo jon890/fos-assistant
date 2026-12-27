@@ -96,7 +96,6 @@ export function MemoryUseList({
           <span className="min-w-0 break-words text-foreground-soft">
             {use.title}
           </span>
-          {use.scope === "GROUP" ? <span>그룹</span> : null}
           {actions?.(use)}
         </li>
       ))}

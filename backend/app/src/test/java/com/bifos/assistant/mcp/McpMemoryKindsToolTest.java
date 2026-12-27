@@ -35,7 +35,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,24 +102,12 @@ class McpMemoryKindsToolTest {
 
     @BeforeEach
     void setUp() {
-        clear();
         dad = users.save(AppUser.of("mcp-memory-kinds-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         token = tokens.issue(PROFILE, "kinds").rawToken();
         Agent agent = McpCallSigner.agentFor(agents, PROFILE);
         agentId = agent.id();
         conversationId = conversations.save(Conversation.startedBy(dad.id(), "종류 검사", agent.id(), Instant.now())).id();
         newTurn();
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
-        clear();
     }
 
 
@@ -191,19 +178,15 @@ class McpMemoryKindsToolTest {
         Memory task = memoryService.createDocument(current(), "core", "task-doc", "작업 요령", "요령");
         jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", task.id());
         Memory others = memoryService.createDocument(other, "core", "mom-career", "엄마 경력", "교사");
-        try {
-            assertThat(first(set(group.id(), "career"))).isEqualTo("saved=false status=kind_not_allowed");
-            List<String> answers = new ArrayList<>();
-            for (Long id : List.of(task.id(), others.id(), 987_654_321L)) {
-                answers.add(set(id, "career"));
-            }
-            assertThat(answers).allSatisfy(answer -> assertThat(first(answer)).isEqualTo("saved=false status=target_not_found"));
-            assertThat(answers.stream().distinct()).hasSize(1);
-            for (Memory memory : List.of(group, task, others)) {
-                assertThat(keys(memory.id())).isEmpty();
-            }
-        } finally {
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ? OR id = ?", mom.id(), group.id());
+        assertThat(first(set(group.id(), "career"))).isEqualTo("saved=false status=kind_not_allowed");
+        List<String> answers = new ArrayList<>();
+        for (Long id : List.of(task.id(), others.id(), 987_654_321L)) {
+            answers.add(set(id, "career"));
+        }
+        assertThat(answers).allSatisfy(answer -> assertThat(first(answer)).isEqualTo("saved=false status=target_not_found"));
+        assertThat(answers.stream().distinct()).hasSize(1);
+        for (Memory memory : List.of(group, task, others)) {
+            assertThat(keys(memory.id())).isEmpty();
         }
     }
 
@@ -395,11 +378,7 @@ class McpMemoryKindsToolTest {
     @DisplayName("늘 넣는 그룹 기억은 지금처럼 memory_read 로 읽히지 않는다")
     void alwaysInjectedGroupStaysUnreadable() throws Exception {
         Memory group = memoryService.create(current(), MemoryScope.GROUP, "가족 규칙", "토요일에 장을 본다", true);
-        try {
-            assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
-        } finally {
-            jdbc.update("DELETE FROM memory WHERE id = ?", group.id());
-        }
+        assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
     }
 
 
@@ -415,18 +394,14 @@ class McpMemoryKindsToolTest {
         Long others = memoryService.createDocument(other, "core", "mom-career", "엄마 경력", "교사").id();
         memoryService.createDocument(other, "core", "mom-career-2", "엄마 경력 둘", "교사");
         jdbc.update("UPDATE memory SET kinds = (SELECT m.kinds FROM memory m WHERE m.id = ?) WHERE owner_user_id = ?", mine, mom.id());
-        try {
-            assertThat(ids(find(1, null, "career"))).containsExactly(mine);
-            assertThat(find(1, null, "career").path("nextCursor").isNull()).as("숨은 문서가 더 있다고 알리지 않는다").isTrue();
-            String foreign = memoryService.findByKinds(other, MemoryAccess.of(Set.of("core")), new MemoryKinds(List.of(MemoryKind.CAREER)), 1,
-                MemoryKindsCursor.first(new MemoryKinds(List.of(MemoryKind.CAREER)))).nextCursor();
-            assertThat(ids(find(10, foreign, "career"))).doesNotContain(others).isSubsetOf(mine);
+        assertThat(ids(find(1, null, "career"))).containsExactly(mine);
+        assertThat(find(1, null, "career").path("nextCursor").isNull()).as("숨은 문서가 더 있다고 알리지 않는다").isTrue();
+        String foreign = memoryService.findByKinds(other, MemoryAccess.of(Set.of("core")), new MemoryKinds(List.of(MemoryKind.CAREER)), 1,
+            MemoryKindsCursor.first(new MemoryKinds(List.of(MemoryKind.CAREER)))).nextCursor();
+        assertThat(ids(find(10, foreign, "career"))).doesNotContain(others).isSubsetOf(mine);
 
-            jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", mine);
-            assertThat(text(call("memory_search", kinds(json.createObjectNode(), "career")))).isEqualTo(empty);
-        } finally {
-            jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", mom.id());
-        }
+        jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", mine);
+        assertThat(text(call("memory_search", kinds(json.createObjectNode(), "career")))).isEqualTo(empty);
     }
 
 
@@ -590,10 +565,4 @@ class McpMemoryKindsToolTest {
         return result.path("content").get(0).path("text").asString();
     }
 
-
-    private void clear() {
-        jdbc.update("DELETE FROM execution_context_source WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-    }
 }

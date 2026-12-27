@@ -114,7 +114,7 @@ export function QualityToolDenials() {
         </h2>
         <p className="text-sm text-muted-foreground">
           최근 30일 동안 비서가 쓰려던 플러그인 도구를 서버가 막은 횟수예요.
-          많이 막은 이유부터 보여요. 모든 그룹을 합쳤고, 평가 사용자의 실행은
+          많이 막은 이유부터 보여요. 모든 사용자를 합쳤고, 평가 사용자의 실행은
           빼요.
         </p>
       </div>

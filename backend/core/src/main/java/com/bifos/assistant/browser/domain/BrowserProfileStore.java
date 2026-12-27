@@ -1,7 +1,5 @@
 package com.bifos.assistant.browser.domain;
 
-import java.time.LocalDate;
-
 /**
  * 사용자 브라우저의 프로필 디렉터리다. 로그인 세션은 이 디렉터리에만 남는다.
  *
@@ -28,13 +26,4 @@ public interface BrowserProfileStore {
 
     /** 남은 열쇠 파일을 링크를 따라가지 않고 지운다. 없으면 아무것도 하지 않고, 지우지 못해도 던지지 않는다. */
     void deleteServiceKey(String profileKey);
-
-
-    /**
-     * 이름의 날짜가 보관 기간을 지난 서비스 동작 기록 파일을 지운다. 서비스 폴더나 기록 폴더가 링크이면 건드리지 않는다.
-     *
-     * @param todayUtc 오늘의 UTC 날짜
-     * @return 지운 파일 수
-     */
-    int pruneServiceLogs(String profileKey, LocalDate todayUtc);
 }

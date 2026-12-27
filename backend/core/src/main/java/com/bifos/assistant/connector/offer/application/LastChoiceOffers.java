@@ -110,7 +110,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     public String receive(AgentExecution caller, JsonNode input) {
         List<String> buying = new ArrayList<>();
         String answer = accept(() -> create(caller, ChoiceReports.candidates(input), ChoiceReports.givenNumber(input, "budgetKrw"),
-            ChoiceReports.quantity(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input),
+            ChoiceReports.quantity(input), ChoiceReports.quantityUnit(input), ChoiceReports.recommendation(input), ChoiceReports.comparisons(input),
             ChoiceReports.differentOrder(input), buying));
         if (buying.isEmpty()) {
             return answer;
@@ -148,7 +148,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, LastChoice.Recommendation recommendation,
+    private String create(AgentExecution caller, List<Candidate> candidates, Long budget, int quantity, String quantityUnit, LastChoice.Recommendation recommendation,
         List<LastChoice.Comparison> comparisons, boolean differentOrder, List<String> buying) {
         require(caller != null && caller.subtaskId() != null);
         users.findByIdForUpdate(caller.userId()).orElseThrow(CheckoutDrafts::unavailable);
@@ -210,7 +210,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
-            sheets.getObject().closedNote(caller).orElse(null), existing.isEmpty() ? null : cards.read(existing.getLast()).lastShowtime(cards.listing(existing.getLast())));
+            sheets.getObject().closedNote(caller).orElse(null), quantityUnit,
+            existing.isEmpty() ? null : cards.read(existing.getLast()).lastShowtime(cards.listing(existing.getLast())));
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (listing.picked() != null) {
