@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.purge.application;
+package com.bifos.assistant.chat.purge.application.service;
 
 import com.bifos.assistant.worklog.application.WorkLogResults;
 import com.bifos.assistant.chat.purge.application.port.ConversationActionPurge;

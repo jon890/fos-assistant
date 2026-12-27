@@ -170,7 +170,6 @@ CheckResultFields
 CheckResultLines
 CheckResultMessages
 CheckResultParser
-CheckRunSpots
 CheckSpotAnswerResults
 CheckoutDrafts
 CheckoutPreparationGrants
@@ -288,7 +287,6 @@ ContinuedRuns
 ControlPlaneApprovals
 ControlPlaneConnection
 ConversationAccess
-ConversationAgentPurge
 ConversationBrowserRefusals
 ConversationEntry
 ConversationEventHub
@@ -299,8 +297,6 @@ ConversationLinks
 ConversationMemoryRefs
 ConversationNotices
 ConversationPublicIdLookup
-ConversationPurgeWriter
-ConversationPurger
 ConversationSessions
 ConversationWriter
 CostEstimator
@@ -855,7 +851,6 @@ UserBrowserRevival
 UserBrowserService
 UserBrowserSweeper
 UserConversationActivity
-UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
