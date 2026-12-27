@@ -1038,6 +1038,28 @@ test(
     );
 
     await t.test(
+      "계정처럼 생긴 비밀번호를 옆 칸에 보여 주는 화면에서도 저장한 계정이면 낸다",
+      async (t) => {
+        for (const value of ["my@pass.word", "qwer**12"]) {
+          const s = await site(t, browser);
+          s.html.set(
+            "/",
+            secondStep(`<b>${account}</b><u><input></u>`).replace(
+              'name="pw"',
+              `name="pw" oninput="document.querySelector('u input').value=this.value"`,
+            ),
+          );
+          await s.page.goto(at("/"));
+          const names = { password: "비밀번호", submit: "다음" };
+          const { status } = await s.fill(names, {
+            values: { password: value },
+          });
+          assert.equal(status, "submitted", value);
+        }
+      },
+    );
+
+    await t.test(
       "로그인 카드에 보일 사이트 이름과 제목이 잘리는 자리에 넣은 비밀번호가 걸려도 조각이 남지 않는다",
       async (t) => {
         const s = await site(t, browser);
