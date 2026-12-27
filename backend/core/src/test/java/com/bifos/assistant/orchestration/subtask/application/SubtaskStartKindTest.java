@@ -42,6 +42,16 @@ class SubtaskStartKindTest {
     }
 
 
+    @Test
+    @DisplayName("받을 때 계정을 정한 계획의 첫 시도는 도는 실행이 맡긴 일이 아니라 이어 하기다")
+    void acceptedPlanContinues() {
+        DelegatedSubtask subtask = mock(DelegatedSubtask.class);
+        when(subtask.runsAsAccepted()).thenReturn(true);
+
+        assertThat(SubtaskRunner.startKind(subtask, null, false, false)).isEqualTo(StartKind.CONTINUATION);
+    }
+
+
     /** @param startedAt 줄의 지금 실행이 시작한 때. 돈 적이 없으면 null */
     private static StartKind kind(Instant startedAt, boolean unparented, boolean grandchild) {
         DelegatedSubtask subtask = mock(DelegatedSubtask.class);
