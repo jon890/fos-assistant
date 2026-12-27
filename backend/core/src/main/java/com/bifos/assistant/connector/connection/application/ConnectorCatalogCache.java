@@ -2,15 +2,19 @@ package com.bifos.assistant.connector.connection.application;
 
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 도구 호출 판정이 쓰는 카탈로그를 잠시 메모리에 둔다(ADR-049).
@@ -92,5 +96,47 @@ public class ConnectorCatalogCache {
             readAt = now;
         }
         return manifests;
+    }
+
+
+    /**
+     * 승인 카드에 그릴 실행 범위의 이름이다. 범위 인자마다 그 공개 칸의 표시 이름을 선언한 순서로 준다.
+     *
+     * <p>카탈로그를 읽지 못하면 마지막으로 성공해 읽은 선언의 이름으로 답한다. 이름은 표시 글이라 늦어도 위험이 없다. 옛 선언이
+     * 판정에 쓰이지 않게 manifest 는 주지 않는다. 읽은 적이 없거나 선언이 이름을 다 주지 않으면 비어 있다.
+     */
+    public synchronized Map<String, String> scopeLabels(String connectorId) {
+        List<ConnectorManifest> known;
+        try {
+            known = manifests();
+        } catch (RuntimeException ignored) {
+            // 실패의 경고는 manifests() 가 이미 남겼다.
+            known = manifests;
+        }
+        return known.stream()
+            .filter(manifest -> manifest.id().equals(connectorId))
+            .findFirst()
+            .map(ConnectorCatalogCache::scopeLabels)
+            .orElse(Map.of());
+    }
+
+
+    private static Map<String, String> scopeLabels(ConnectorManifest manifest) {
+        if (manifest.executionGuard() == null) {
+            return Map.of();
+        }
+        var labels = new LinkedHashMap<String, String>();
+        for (JsonNode scope : manifest.executionGuard().path("scope_fields")) {
+            String key = scope.path("field").asString("");
+            String label = manifest.fields().stream()
+                .filter(field -> field.key().equals(key))
+                .findFirst()
+                .map(ConnectorField::label)
+                .orElse("");
+            if (label.isBlank() || labels.putIfAbsent(scope.path("arg").asString(""), label) != null) {
+                return Map.of();
+            }
+        }
+        return labels;
     }
 }

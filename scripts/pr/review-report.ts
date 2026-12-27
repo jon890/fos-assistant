@@ -45,11 +45,12 @@ export type Thread = {
   replies: { author: string; body: string }[];
 };
 // 리뷰 본문 끝에 숨겨 두는 기록. 다음 실행이 어디까지 봤는지 읽는다.
-// reviewed 는 끝까지 본 마지막 커밋이고, 아직 없으면 null 이다. requested 는 부르기로 한 모델이다. 위험 라벨이 나중에 붙었는지 안다.
+// reviewed 는 끝까지 본 마지막 커밋이고, 아직 없으면 null 이다. requested 는 부르기로 한 모델이다. risk 는 위험 라벨이 붙은 채 봤다는 뜻이고, 라벨이 나중에 붙었는지 이것으로 안다.
 export type Mark = {
   reviewed: string | null;
   requested: string;
   settled: number[];
+  risk?: true;
 };
 
 // 표시는 docs/code-review.md 의 등급 표가 정한다.
@@ -265,6 +266,7 @@ type Input = {
   scope: string;
   model: string;
   requested: string;
+  risk: boolean;
   /** 재지 못했으면 null */
   size: PrSize | null;
 };
@@ -329,6 +331,7 @@ export function buildReview(input: Input): {
       reviewed: result.complete ? input.head : (last?.reviewed ?? null),
       requested: result.complete ? input.requested : (last?.requested ?? ""),
       settled: [...(last?.settled ?? []), ...settled],
+      ...((result.complete ? input.risk : last?.risk) ? { risk: true } : {}),
     }),
   ];
   return {
@@ -503,7 +506,7 @@ function mark(value: Mark): string {
 /** 본문 맨 끝의 기록만 읽는다. */
 export function readMark(body: string): Mark | null {
   const match =
-    /<!-- claude-review (\{"reviewed":(?:"[0-9a-f]{40}"|null),"requested":"[\w.-]*","settled":\[[\d,]*\]\}) -->\s*$/.exec(
+    /<!-- claude-review (\{"reviewed":(?:"[0-9a-f]{40}"|null),"requested":"[\w.-]*","settled":\[[\d,]*\](?:,"risk":true)?\}) -->\s*$/.exec(
       body,
     );
   return match ? (JSON.parse(match[1]) as Mark) : null;

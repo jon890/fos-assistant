@@ -12,13 +12,14 @@ import { SecretNotice } from "@/components/connector/secret-notice";
 import { ChatCardFrame } from "./chat-card-frame";
 import { useConnectionCard } from "./use-connection-card";
 import { actionSentence, examplesSentence } from "@/lib/connection-explain";
-import { providerName } from "@/lib/connection-oauth";
+import { oauthSetupMessage, providerName } from "@/lib/connection-oauth";
 import {
   handoffActions,
   type Handoff,
   type HandoffAction,
 } from "@/lib/handoff";
 import {
+  cardNeedsSetup,
   cardStartsCheck,
   cardTakesFields,
   cardUsesButton,
@@ -77,8 +78,9 @@ export function ConnectionCard({
 
   const title = `${card?.connectorTitle ?? handoff.connectorTitle} 연결이 필요해요`;
   const button = card !== null && cardUsesButton(card);
+  const needsSetup = card !== null && cardNeedsSetup(card);
   const inputs =
-    card === null
+    card === null || needsSetup
       ? []
       : card.fields.filter(
           (field) =>
@@ -139,6 +141,11 @@ export function ConnectionCard({
       ) : (
         <div className="space-y-3">
           <CardExplain card={card} />
+          {needsSetup ? (
+            <Notice variant="info" role="status">
+              {oauthSetupMessage(card.oauth?.provider)}
+            </Notice>
+          ) : null}
           {inputs.map((field) => (
             <FieldInput
               key={field.key}
@@ -172,7 +179,7 @@ export function ConnectionCard({
               <Button size="sm" disabled={busy} onClick={() => void begin()}>
                 연결하기
               </Button>
-            ) : (
+            ) : needsSetup ? null : (
               <>
                 <Link
                   href={`/connections/${card.connectorId}`}
