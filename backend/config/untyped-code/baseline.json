@@ -1,8 +1,5 @@
 {
-  "exceptions": {
-    "backend/core/src/main/java/com/bifos/assistant/hermes/infra/client/HermesSessionRuns.java": "Hermes session 대기열의 응답 JSON 을 Control Plane 의 실행 결과로 바꾼다",
-    "backend/core/src/main/java/com/bifos/assistant/usage/pricing/infra/ModelsDevPriceCatalog.java": "models.dev 가격 카탈로그 JSON 을 가격표로 바꾼다"
-  },
+  "exceptions": {},
   "counts": {
     "backend/app/src/main/java/com/bifos/assistant/InstructionCheckApplication.java": {"stringObjectMap":1},
     "backend/core/src/main/java/com/bifos/assistant/agent/domain/ToolsetGroups.java": {"literalEquals":1},
@@ -105,6 +102,7 @@
     "backend/core/src/main/java/com/bifos/assistant/hermes/infra/ConnectorCatalogTools.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpContentDraftSnapshotClient.java": {"literalEquals":3},
     "backend/core/src/main/java/com/bifos/assistant/hermes/infra/HttpHermesConnectorGuard.java": {"literalEquals":2},
+    "backend/core/src/main/java/com/bifos/assistant/hermes/infra/client/HermesSessionRuns.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpApprovalResumeTool.java": {"mapReturn":4,"stringObjectMap":5},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpAskTool.java": {"mapReturn":4,"stringObjectMap":9},
     "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpBrowserActPlan.java": {"mapReturn":53,"stringObjectMap":96,"wildcardMap":2,"literalEquals":6,"literalStatus":14},
@@ -174,6 +172,7 @@
     "backend/core/src/main/java/com/bifos/assistant/task/application/TaskRunStarter.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/task/config/TaskProperties.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/usage/pricing/config/PriceCatalogSyncProperties.java": {"literalEquals":1},
+    "backend/core/src/main/java/com/bifos/assistant/usage/pricing/infra/ModelsDevPriceCatalog.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/usage/subagent/application/SubagentUsageReconciler.java": {"literalEquals":1},
     "backend/core/src/main/java/com/bifos/assistant/workspace/domain/WorkspacePath.java": {"literalEquals":2},
     "backend/core/src/main/java/com/bifos/assistant/workspace/presentation/WorkspaceController.java": {"literalEquals":1},
