@@ -2,7 +2,7 @@ package com.bifos.assistant.connector.contentdraft.application.service;
 
 import com.bifos.assistant.connector.contentdraft.application.support.ContentDraftSaveTicket;
 import com.bifos.assistant.chat.attachment.application.ChatContentMutationCoordinator;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.attachment.application.dto.ChatContentMutationTarget;
 import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftJobStatus;
 import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftSnapshotRepository;
