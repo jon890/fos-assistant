@@ -213,6 +213,16 @@ test("앞 누르기의 창을 닫는 동안 시작한 다음 누르기는 기다
   assert.equal(connected, 2);
 });
 
+test("감시를 켜는 동안 열려 감시가 받지 못한 창이 있으면 골라 주고, 누르기를 멈추며 받은 창도 남기지 않는다", async () => {
+  const { sent, open, opened, settle } = await faked();
+  await open("B", "A");
+  assert.deepEqual(await opened.strays(["B"]), []);
+  assert.deepEqual(await opened.strays(["B", "E"]), ["E"]);
+  assert.equal(opened.any, true);
+  assert.equal(await settle(), false);
+  assert.ok(!sent.some((each) => each.endsWith("Fetch.continueRequest")));
+});
+
 test("이어 쓰려던 연결이 죽었으면 누르기를 시작하지 않는다", async () => {
   let dead = false;
   const { attach, close, opened, closed } = await faked(

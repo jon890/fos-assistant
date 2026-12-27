@@ -794,6 +794,26 @@ export class ScreenService {
           // 일반 쓰기의 누르기가 연 창이다. 첫 요청부터 검사하고 하나만 남긴다.
           // 응답에 번호를 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
           let opened: OpenedWindows | undefined;
+          const actId = body.actId as string;
+          /** 쓰기 누르기를 준비하기 시작한 뒤 누르는 탭이 연 창이다. */
+          const born: string[] = [];
+          const shut = async (child: string) => {
+            if (!crashesOnClose(this.dialogs.current(child)))
+              await windows.closeChild(child);
+          };
+          const shutAll = async (children: string[]) => {
+            // 넘겨받은 사람이 연 창일 수 있어 닫지 않는다
+            if (this.taken(actId)) return;
+            await Promise.all(
+              children.map((child) => shut(child).finally(windows.hide(child))),
+            );
+          };
+          /** 감시가 받지 못한 창을 닫는다. 마감까지만 기다린다. */
+          const shutStrays = async (watching: OpenedWindows) =>
+            Promise.race([
+              watching.strays(born).then(shutAll),
+              expired.promise,
+            ]);
           const abort = () => {
             for (const guard of guards) void guard.stop().catch(() => {});
             void selected.drop();
@@ -805,7 +825,6 @@ export class ScreenService {
           dialogs.signal.addEventListener("abort", detach, { once: true });
           try {
             signal.throwIfAborted();
-            const actId = body.actId as string;
             let openedTabId: string | undefined;
             // 마지막으로 한 쓰기 누르기다. 누르지 못했으면 그동안 열린 창은 이 누르기가 연 것이 아니다
             let press: Press | undefined;
@@ -886,7 +905,6 @@ export class ScreenService {
                   writing = false;
                 }
               };
-              // 새 창 감시를 켜기 전에 열린 창도 여기서 닫지 않는다. 멈춘 채로 닫으면 그 창을 연 탭이 누르기가 끝날 때까지 멈춘다
               const writes = act.steps.some((step) => step.effect === "write");
               const guard = await fetchGuard(
                 session,
@@ -898,7 +916,8 @@ export class ScreenService {
                       openedTabId = child;
                       return true;
                     }
-                    // 쓰기 누르기가 연 창은 opened 가 남기거나 닫는다
+                    // 쓰기 누르기가 연 창은 opened 가 남기거나 닫는다. 멈춘 채로 닫으면 그 창을 연 탭이 누르기가 끝날 때까지 멈춘다
+                    if (writes) born.push(child);
                     return writes;
                   }),
                 confirmation?.allowed ??
@@ -930,7 +949,14 @@ export class ScreenService {
               guards.push(guard);
               signal.throwIfAborted();
               if (writes)
-                opened = await windows.watchOpened(id, () => press, signal);
+                try {
+                  opened = await windows.watchOpened(id, () => press, signal);
+                  await shutStrays(opened);
+                } catch (error) {
+                  // 켜지 못했으면 그동안 열린 창은 모두 검사 없이 풀렸다. 답을 늦추지 않고 뒤에서 닫는다
+                  if (!opened) void shutAll(born);
+                  throw error;
+                }
               signal.throwIfAborted();
             }
             const running: Promise<object> = act
@@ -970,6 +996,8 @@ export class ScreenService {
             // 감시를 끌 때 사건을 놓친 창도 다시 대조한다. 모델이 탭 번호를 고를 수 없다.
             if (delegated || opened)
               await Promise.all(guards.map((guard) => guard.stop()));
+            // 창이 열렸다는 사건이 감시를 켠 뒤에 늦게 왔을 수 있다
+            if (opened) await shutStrays(opened);
             if (openedTabId && !dialogs.left) {
               // 새 창은 열리자마자 빈 문서일 수 있다. 후속 읽기가 최초 이동보다 앞서지 않게 한다.
               const child = await windows.session(openedTabId, signal);
@@ -1012,10 +1040,7 @@ export class ScreenService {
             if (act) await Promise.all(guards.map((guard) => guard.stop()));
             // 창이 떠 있는 탭을 닫으면 Chromium 이 통째로 죽는 경우가 있다. 그 탭은 일이 끝날 때의 정리가 맡는다
             await opened?.close({
-              shut: async (child) => {
-                if (!crashesOnClose(this.dialogs.current(child)))
-                  await windows.closeChild(child);
-              },
+              shut,
               hide: (child) => windows.hide(child),
               remaining: () => remaining() - STEP_MARGIN_MS,
             });
