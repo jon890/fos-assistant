@@ -292,6 +292,16 @@ function clocked(t: TestContext, born: number, restarted = false) {
   let now = base + born;
   const files = new ReceivedFiles(directory, () => now, restarted);
   return {
+    directory,
+    sweep: (at: number) => {
+      now = base + at;
+      files.sweep();
+    },
+    /** 남은 조작 기록의 대화다. */
+    turns: () =>
+      (files as unknown as { turns: { conversation: string }[] }).turns.map(
+        ({ conversation }) => conversation,
+      ),
     act: (conversation: string, at: number) => {
       now = base + at;
       const finished = files.acted(conversation);
@@ -382,6 +392,83 @@ test("한 대화의 조작 둘이 겹쳐 하나가 먼저 끝나도 남은 조�
   act(OTHER, -20_000)(-19_000);
   put();
   assert.deepEqual(await owners(), []);
+});
+
+/** 다른 두 대화가 1초마다 번갈아 조작하고, 1분마다 정리한다. */
+function busy({ act, sweep }: ReturnType<typeof clocked>, seconds: number) {
+  for (let second = 1; second <= seconds; second++) {
+    act(second % 2 ? "103" : "104", second * 1000)(second * 1000 + 500);
+    if (second % 60 === 0) sweep(second * 1000 + 600);
+  }
+}
+
+test("파일을 받은 뒤 다른 대화들이 아무리 많이 조작해도 받은 대화가 그 파일을 저장한다", async (t) => {
+  const service = clocked(t, -200_000);
+  service.act(CONVERSATION, -2_000)(-1_000);
+  service.put();
+  busy(service, 500);
+  assert.deepEqual(await service.owners(), [CONVERSATION]);
+});
+
+test("조작이 겹친 뒤 받은 파일의 주인은 다른 대화들이 아무리 많이 조작해도 바뀌지 않는다", async (t) => {
+  const service = clocked(t, -200_000);
+  const long = service.act(CONVERSATION, -100_000);
+  service.act(OTHER, -95_000)(-94_000);
+  service.put();
+  long(900);
+  busy(service, 500);
+  assert.deepEqual(await service.owners(), [CONVERSATION]);
+});
+
+test("받는 데 오래 걸린 파일은 받기 시작할 무렵의 조작 기록을 지키고, 가릴 수 없던 주인을 나중에 정하지 않는다", async (t) => {
+  const { directory, act, put, owners, sweep, turns } = clocked(t, -200_000);
+  const base = Date.now();
+  put();
+  await pause(1_000);
+  put();
+  const { birthtimeMs, ctimeMs } = statSync(join(directory, "문서.pdf"));
+  // 파일은 아직 남고, 받기 직전 30초의 조작은 끝난 지 10분 30초가 지난 때다
+  const late = (birthtimeMs + ctimeMs) / 2 + KEEP_MS - base;
+  const edge = birthtimeMs - FRESH_MS + 100 - base;
+  act(CONVERSATION, edge - 1_000)(edge);
+  act(OTHER, edge + 100)(edge + 200);
+  sweep(late);
+  assert.deepEqual(readdirSync(directory), ["문서.pdf"]);
+  assert.deepEqual(turns(), [CONVERSATION, OTHER]);
+  assert.deepEqual(await owners(), []);
+});
+
+test("파일이 없으면 10분 30초 뒤 조작 기록이 도는 중인 것과 마지막 하나만 남고, 그 뒤 받은 파일은 마지막 대화의 것이다", async (t) => {
+  const end = -KEEP_MS - FRESH_MS;
+  const { act, put, owners, sweep, turns } = clocked(t, end - 1_000_000);
+  for (let index = 1000; index > 0; index--)
+    act(
+      index % 2 ? CONVERSATION : "103",
+      end - index * 500,
+    )(end - index * 500 + 100);
+  sweep(end);
+  assert.equal(turns().length, 1000);
+  sweep(-300);
+  assert.deepEqual(turns(), [CONVERSATION]);
+  put();
+  assert.deepEqual(await owners(), [CONVERSATION]);
+
+  const running = clocked(t, end - 1_000_000);
+  running.act(OTHER, end - 9_000);
+  running.act("103", end - 8_000)(end - 7_000);
+  running.act(CONVERSATION, end - 6_000)(end - 5_000);
+  running.sweep(-300);
+  assert.deepEqual(running.turns(), [OTHER, CONVERSATION]);
+});
+
+test("받는 중인 파일이 오래 남아도 같은 대화의 이어진 조작은 한 기록으로 합친다", (t) => {
+  const { directory, act, sweep, turns } = clocked(t, -200_000);
+  act(CONVERSATION, -2_000)(-1_000);
+  writeFileSync(join(directory, "큰 문서.pdf.crdownload"), "x");
+  for (let second = 1; second <= 500; second++)
+    act(OTHER, second * 1000)(second * 1000 + 500);
+  sweep(500_000);
+  assert.deepEqual(turns(), [CONVERSATION, OTHER]);
 });
 
 test("서비스만 다시 떠 조작 기록이 없거나 대화를 모르는 조작이 받은 파일은 어느 대화에도 주지 않는다", async (t) => {

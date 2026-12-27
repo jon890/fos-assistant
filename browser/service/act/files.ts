@@ -105,8 +105,6 @@ interface Found {
 const FILE_ID = /^[0-9a-f]{32}$/;
 /** Control Plane 이 보내는 대화 번호다. */
 const CONVERSATION = /^[1-9][0-9]{0,18}$/;
-/** 조작한 대화가 바뀐 기록을 두는 수다. 넘으면 오래된 것부터 지우고, 그때 받은 파일은 누구의 것인지 모르는 파일이 된다. */
-const KEEP_TURNS = 200;
 
 /** 한 대화가 이어서 조작한 동안이다. 대화를 모르는 조작이면 conversation 이 null 이다. */
 interface Turn {
@@ -126,7 +124,8 @@ export class ReceivedFiles {
   /** 이때보다 먼저 받기 시작한 파일은 주인을 모른다. Chromium 을 둔 채 서비스만 다시 떴으면 뜨기 전의 조작을 모르기 때문이다. */
   private readonly knownFrom: number;
   private actedAt = 0;
-  private readonly turns: Turn[] = [];
+  /** 시작한 순서다. 필요 없어진 것은 sweep 이 지운다. */
+  private turns: Turn[] = [];
 
   /** @param restarted Chromium 을 둔 채 서비스만 다시 떴는가. 처음 켤 때는 폴더가 비고 Chromium 도 새로 떠 앞선 조작이 없다 */
   constructor(
@@ -179,7 +178,6 @@ export class ReceivedFiles {
     ) {
       turn = { conversation, from: now, to: now, running: 0 };
       this.turns.push(turn);
-      if (this.turns.length > KEEP_TURNS) this.turns.shift();
     }
     const held = turn;
     held.to = now;
@@ -208,17 +206,20 @@ export class ReceivedFiles {
     return near.size > 1 ? null : (last?.conversation ?? null);
   }
 
+  private entries(): string[] {
+    try {
+      return readdirSync(this.directory);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+  }
+
   /** 새것부터 준다. started 는 아직 쓰는 중인 파일마다 받기 시작한 때다. */
   private list(): { files: Found[]; started: number[] } {
     const files: Found[] = [];
     const started: number[] = [];
-    let names: string[] = [];
-    try {
-      names = readdirSync(this.directory);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
-    for (const entry of names) {
+    for (const entry of this.entries()) {
       const stat = lstatSync(join(this.directory, entry), {
         throwIfNoEntry: false,
       });
@@ -400,22 +401,41 @@ export class ReceivedFiles {
     return { size: file.size, dataBase64: part.toString("base64") };
   }
 
-  /** 넘기지 않은 오래된 파일과 멈춘 내려받기를 지운다. */
+  /** 넘기지 않은 오래된 파일과 멈춘 내려받기를 지우고, 남은 파일에 필요 없는 조작 기록을 지운다. */
   sweep(): void {
     try {
       const { files } = this.list();
       const extra = new Set(files.slice(KEEP_FILES).map((file) => file.entry));
-      for (const entry of readdirSync(this.directory)) {
+      for (const entry of this.entries()) {
         const file = join(this.directory, entry);
         const stat = lstatSync(file, { throwIfNoEntry: false });
         if (!stat) continue;
         if (extra.has(entry) || this.clock() - stat.ctimeMs >= KEEP_MS)
           rmSync(file, { recursive: true, force: true });
       }
+      this.forget();
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "ENOENT")
-        console.error(`file sweep failed: ${code ?? (error as Error).name}`);
+      console.error(`file sweep failed: ${code ?? (error as Error).name}`);
     }
+  }
+
+  /**
+   * 지워도 남은 파일과 앞으로 받을 파일의 주인이 달라지지 않는 기록만 지운다. 받는 중인 파일도 남은 파일이다.
+   * 그보다 앞서 끝난 것 가운데 가장 늦게 끝난 하나는 남긴다. 그 뒤로 조작이 없었으면 다음 파일의 주인이다.
+   */
+  private forget(): void {
+    let oldest = this.clock() - KEEP_MS;
+    for (const entry of this.entries()) {
+      const stat = lstatSync(join(this.directory, entry), {
+        throwIfNoEntry: false,
+      });
+      if (stat) oldest = Math.min(oldest, stat.birthtimeMs);
+    }
+    let last: Turn | undefined;
+    const old = (turn: Turn) => endOf(turn) < oldest - FRESH_MS;
+    for (const turn of this.turns)
+      if (old(turn) && (!last || turn.to >= last.to)) last = turn;
+    this.turns = this.turns.filter((turn) => turn === last || !old(turn));
   }
 }
