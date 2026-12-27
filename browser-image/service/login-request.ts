@@ -1,6 +1,6 @@
 import { requireLogin } from "./login-codec.ts";
 import { allowSite, ScreenFailure } from "./sites.ts";
-import type { Operation } from "./protocol.ts";
+import { type Operation, sha256Hex } from "./protocol.ts";
 
 export const MAX_AUTH_APPS = 20;
 export type DocumentId = {
@@ -338,6 +338,11 @@ export class LoginBytes {
         this.data.set(kind, bytes.subarray(3));
       } else this.data.set(kind, bytes);
     }
+  }
+  /** 그 값과 글자까지 같은 글인지 보는 함수다. 지운 뒤에도 쓰도록 값 대신 해시를 갖는다. */
+  same(kind: string) {
+    const hash = sha256Hex(this.data.get(kind)!);
+    return (text: string) => sha256Hex(text) === hash;
   }
   take(kind: string) {
     const value = this.data.get(kind)!;

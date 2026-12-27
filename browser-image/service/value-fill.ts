@@ -3,7 +3,6 @@
 
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession, Page } from "playwright-core";
-import { filledValues } from "./filled-values.ts";
 import { evaluateIn, mergeFrames } from "./frames.ts";
 import { requireLogin } from "./login-codec.ts";
 import { fill } from "./login-fill.ts";
@@ -247,7 +246,9 @@ export class ValueFills {
       entered?.fill === key &&
       entered.account === r.account &&
       entered.acts === acts;
-    await allowedScreen(page, r, justEntered);
+    const username = r.fields.some((each) => each.secret === "username");
+    const typedHere = username ? () => false : values.same("password");
+    await allowedScreen(page, r, justEntered, typedHere);
     Object.assign(page.request, {
       documents: page.documents,
       mode: "judged",
@@ -268,11 +269,10 @@ export class ValueFills {
           throw error;
         });
     untouched();
-    const username = r.fields.some((each) => each.secret === "username");
     const submitting = async () => {
       // 앞선 조작이나 사이트가 늦게 계정을 바꾸면 횟수로는 알 수 없다. 계정이 보여 넣는 화면은 내기 바로 전에 다시 본다
       if (!username && !justEntered)
-        await allowedScreen(page, r, false).catch((error) => {
+        await allowedScreen(page, r, false, typedHere).catch((error) => {
           throw error instanceof Refused ? new Refused("page_changed") : error;
         });
       untouched();
@@ -390,6 +390,8 @@ async function allowedScreen(
   page: LoginPage,
   r: FillRequest,
   justEntered: boolean,
+  /** 이번에 넣은 비밀번호를 그대로 보여 주는 칸의 글인가. 다른 계정으로 보지 않는다. */
+  typedHere: (text: string) => boolean,
 ) {
   const forms = page.docs.map((doc) => doc.form);
   const passwords = forms.reduce((sum, form) => sum + form.passwords, 0);
@@ -414,8 +416,7 @@ async function allowedScreen(
         otherAccount(text, account) ||
         (typed &&
           bare(text) !== "" &&
-          // 넣은 비밀번호를 글자로 보이는 칸이다
-          !filledValues.shown(text) &&
+          !typedHere(text) &&
           !MASKED.test(text) &&
           bare(text) !== bare(account)),
     );

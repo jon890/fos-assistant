@@ -905,6 +905,8 @@ test(
         for (const [typed, status] of [
           ["document.querySelector('b').textContent='other@example.test'"],
           ["document.querySelector('b').textContent=''"],
+          ["document.querySelector('u input').value='a'+this.value"],
+          ["document.querySelector('u input').value=this.value.toUpperCase()"],
           // 비밀번호를 옆 칸에 글자로 보여 준다
           ["document.querySelector('u input').value=this.value", "submitted"],
           ["document.querySelector('i').textContent='입력 중'", "submitted"],
