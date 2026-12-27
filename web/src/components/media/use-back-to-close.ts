@@ -104,15 +104,44 @@ export function leaveLayer(
   router.replace(href);
 }
 
+/** `moveUnderLayer` 가 넣은 이력 칸에 적는 표시다. 그 칸 바로 앞이 옮기기 전 자리다. */
+const MOVED_KEY = "__movedUnderLayer";
+
+/** 열린 층이 지금 이력 칸을 쓰고 있는가. 닫은 층의 칸에 앞으로 가기로 돌아온 때는 표시만 있고 층이 없다. */
+function layerOpen(): boolean {
+  return holders > 0 && markedNow();
+}
+
 /**
  * 이 화면을 그대로 둔 채 주소만 새 이력 칸으로 옮긴다. 층(고르기)이 열려 있으면 층의 칸을 새 주소로 덮고 그 위에 층의 칸을 다시 넣는다.
  * 그래서 뒤로 가기는 먼저 층을 닫고, 한 번 더 누르면 옮기기 전 주소로 간다. Next.js 가 바뀐 주소를 `useSearchParams` 에 맞춘다.
  */
 export function moveUnderLayer(href: string): void {
-  if (!markedNow()) {
-    window.history.pushState(null, "", href);
+  const moved = { [MOVED_KEY]: true };
+  if (!layerOpen()) {
+    window.history.pushState(moved, "", href);
     return;
   }
-  window.history.replaceState(null, "", href);
-  window.history.pushState({ [LAYER_KEY]: true }, "", href);
+  window.history.replaceState(moved, "", href);
+  window.history.pushState({ ...moved, [LAYER_KEY]: true }, "", href);
+}
+
+/**
+ * `moveUnderLayer` 로 온 자리에서 옮기기 전으로 돌아간다. 넣은 칸을 빼므로 오가도 이력이 쌓이지 않는다. 층이 열려 있으면 함께 닫는다.
+ * 주소로 바로 들어와 뺄 칸이 없으면 지금 칸을 `href` 로 바꾼다.
+ */
+export function returnUnderLayer(href: string): void {
+  const layered = layerOpen();
+  const state = window.history.state as Record<string, unknown> | null;
+  if (state && MOVED_KEY in state) {
+    window.history.go(layered ? -2 : -1);
+    return;
+  }
+  const replace = () => window.history.replaceState(null, "", href);
+  if (!layered) {
+    replace();
+    return;
+  }
+  window.addEventListener("popstate", replace, { once: true });
+  window.history.back();
 }

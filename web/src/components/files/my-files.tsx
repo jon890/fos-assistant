@@ -35,6 +35,7 @@ import {
 import { useFilesView } from "@/components/files/use-files-view";
 import {
   moveUnderLayer,
+  returnUnderLayer,
   useBackToClose,
 } from "@/components/media/use-back-to-close";
 import {
@@ -141,10 +142,16 @@ export function MyFiles() {
     },
   );
 
-  /** 사진 전체와 한 화면 사이를 오간다. 보이는 것이 바뀌므로 고른 것을 비운다(스펙 workspace DECISION40). */
-  function move(href: string) {
+  /** 사진 전체를 연다. 보이는 것이 바뀌므로 고른 것을 비운다(스펙 workspace DECISION40). 고르기는 이어진다. */
+  function showAllPhotos() {
     clearSelection();
-    moveUnderLayer(href);
+    moveUnderLayer("/files?view=photos");
+  }
+
+  /** 한 화면으로 돌아간다. 뒤로 가기와 같아서 고르기도 끝난다. */
+  function showBoth() {
+    clearSelection();
+    returnUnderLayer("/files");
   }
 
   /** 큰 보기에서 지운 뒤 다음 사진, 마지막이었으면 앞 사진, 남은 사진이 없으면 닫는다(스펙 workspace DECISION41). */
@@ -245,7 +252,7 @@ export function MyFiles() {
         {/* 사진 전체와 한 화면을 오갈 때 이 줄이 가려 있으면 여기로 올라온다. */}
         <div ref={toolbar} className="space-y-3">
           {photosOnly ? (
-            <Button variant="ghost" size="sm" onClick={() => move("/files")}>
+            <Button variant="ghost" size="sm" onClick={showBoth}>
               <ArrowLeft aria-hidden />
               사진과 파일
             </Button>
@@ -294,7 +301,7 @@ export function MyFiles() {
               all={photosOnly}
               filtered={filtered}
               groups={groups}
-              onShowAll={() => move("/files?view=photos")}
+              onShowAll={showAllPhotos}
             />
             {photosOnly ? null : (
               <FilesSection

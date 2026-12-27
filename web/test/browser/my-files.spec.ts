@@ -964,6 +964,60 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
     await expect(rows(page)).toHaveCount(6);
     await expect(bar).toHaveCount(0);
   });
+
+  await test.step("「사진과 파일」 은 고르기를 끝내며 돌아가고 오가도 이력이 쌓이지 않는다", async () => {
+    const showAll = page.getByRole("button", { name: "모두 보기" });
+    const back = page.getByRole("button", { name: "사진과 파일" });
+    const select = page.getByRole("button", { name: "선택", exact: true });
+    const historyLength = () => page.evaluate(() => window.history.length);
+
+    await page.goto("/files");
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    const length = await historyLength();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    expect(await historyLength()).toBe(length);
+
+    // 고르는 중에 옮겨 와도 한 번에 돌아간다.
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await select.click();
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    await pick("바다").click();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(bar).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(6);
+
+    // 닫은 고르기의 칸에 앞으로 가기로 돌아와도 뒤로 가기 한 번이 한 화면을 연다.
+    await select.click();
+    await expect(bar).toBeVisible();
+    await page.goBack();
+    await expect(bar).toHaveCount(0);
+    await page.goForward();
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page)).toHaveCount(6);
+
+    // 저장한 주소로 바로 들어와 고르는 중이면 지금 칸이 한 화면이 된다.
+    await page.goto("/files?view=photos");
+    await expect(photos(page)).toHaveCount(3);
+    const direct = await historyLength();
+    await select.click();
+    await pick("바다").click();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page)).toHaveCount(6);
+    await expect(bar).toHaveCount(0);
+    // 고르기가 넣었던 칸 하나만 앞에 남는다.
+    expect(await historyLength()).toBe(direct + 1);
+  });
 });
 
 /**
