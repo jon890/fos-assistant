@@ -1,0 +1,16 @@
+components:
+  schemas:
+    SavedAccountOwner:
+      type: string
+      description: 저장한 계좌의 주인 구분이다. 내 계좌, 가족 계좌, 자주 보내는 곳이다
+      enum:
+      - SELF
+      - FAMILY
+      - OTHER
+    SavedAccountNumberView:
+      type: object
+      required: [number]
+      properties:
+        number:
+          type: string
+          description: 숫자만 있는 번호 전체다

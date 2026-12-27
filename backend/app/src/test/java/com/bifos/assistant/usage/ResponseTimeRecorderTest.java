@@ -51,8 +51,6 @@ class ResponseTimeRecorderTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.update("DELETE FROM agent_execution WHERE profile_name = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email IN (?, ?)", "rt-person@example.com", "rt-eval@example.com");
         person = users.save(AppUser.of("rt-person@example.com", "사람", 1L, UserRole.ADMIN));
         evaluation = users.save(AppUser.of("rt-eval@example.com", "평가", 1L, UserRole.MEMBER));
         jdbc.update("UPDATE app_user SET evaluation = true WHERE id = ?", evaluation.id());

@@ -4,6 +4,8 @@ import com.bifos.assistant.shared.net.PinnedRequest;
 import com.bifos.assistant.shared.net.PinnedResponse;
 import com.bifos.assistant.shared.net.PinnedSocketTransport;
 import com.bifos.assistant.shared.net.PreviewSource;
+import com.bifos.assistant.shared.net.PublicAddresses;
+import com.bifos.assistant.shared.net.PublicUrlRejectedException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -169,6 +171,21 @@ class LinkImageFetcherTest {
         assertRejected(fetcher, "https://shop.example.com/huge", Reason.NO_IMAGE);
         assertRejected(fetcher, "https://shop.example.com/long-meta", Reason.NO_IMAGE);
         assertThat(fetcher.fetch(URI.create("https://shop.example.com/next")).bytes()).isEqualTo(PNG);
+    }
+
+
+    @Test
+    @DisplayName("주소 검사는 253자 호스트를 받고, 라벨 형식이 맞아도 254자 호스트는 host_format 으로 거절한다")
+    void limitsHostLength() {
+        String labels = ("a".repeat(63) + ".").repeat(3);
+        String longest = labels + "b".repeat(61);
+        String tooLong = labels + "b".repeat(62);
+        assertThat(longest).hasSize(253);
+        assertThat(tooLong).hasSize(254);
+
+        assertThat(PublicAddresses.checkUrl(URI.create("https://" + longest + "/p.png"), false)).isEqualTo(longest);
+        assertThatThrownBy(() -> PublicAddresses.checkUrl(URI.create("https://" + tooLong + "/p.png"), false))
+            .isInstanceOfSatisfying(PublicUrlRejectedException.class, ex -> assertThat(ex.reason()).isEqualTo("host_format"));
     }
 
 

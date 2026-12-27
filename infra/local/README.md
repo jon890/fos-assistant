@@ -250,7 +250,7 @@ colima ssh -- sudo fstrim -av   # VM 안에서 비운 자리를 맥의 디스크
 상태 검사는 한 번마다 컨테이너 안에 새 프로세스를 띄워, 떠 있기만 한 슬롯도 CPU 를 쓴다. 그래서 `compose.yml` 은 켜질 때(`start_period` 동안 healthy 가 되기 전)만 `start_interval` 로 자주 검사하고, healthy 가 된 뒤에는 60초마다 검사한다.
 `retries` 는 60초 주기를 기준으로 정한 값이다. 주기를 바꾸면 함께 바꾼다.
 `start_interval` 은 Docker Engine 25 이상에서 된다.
-브라우저 컨테이너의 검사 주기는 운영과 함께 쓰는 `browser-image/Dockerfile` 이 갖는다.
+브라우저 컨테이너의 검사 주기는 운영과 함께 쓰는 `browser/Dockerfile` 이 갖는다.
 
 ### 로그인된 화면 열기
 
@@ -507,7 +507,7 @@ flowchart TD
   run --> report([고른 칸만 표로 남긴다: 통과, 실패, 멈춤])
 ```
 
-- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
+- 순서는 [`model-regress.yml`](../../.github/workflows/model-regress.yml), 단계의 내용은 [`model-regress.ts`](../../scripts/ci/run/model-regress.ts) 가 갖는다. 확인하고 결과를 고르는 도구는 기본 브랜치의 것이 돌고, 스택과 시나리오와 회귀 실행기는 PR 의 것이 돈다.
 - **토큰을 쓰는 범위.** 이미 등록된 `CLAUDE_CODE_OAUTH_TOKEN` 을 이 실행에만 쓴다. 토큰 단계만 환경 변수로 받아 스택의 "AI 구독" API 에 요청 본문으로 넣는다. 그 뒤로는 맥과 같이 그 스택의 관리자, 평가 사용자, 판정 전용 profile 이 쓰고, 실행이 끝나면 머신과 함께 사라진다. 다른 비밀값, 운영 데이터, 실제 계정은 쓰지 않는다. 다른 워크플로나 자동 실행으로 넓히려면 사용자의 결정을 다시 받는다.
 - **막지 못하는 것.** 토큰은 PR 의 스택 안에서 쓰이므로 그 PR 의 코드가 읽을 수 있다. 그래서 이 저장소에 push 할 수 있는 사람의 PR 만 받는다. 시작하는 사람은 PR 의 바뀐 코드를 먼저 읽고 그 커밋을 적는다. 읽은 뒤에 push 됐으면 토큰을 받기 전에 거절한다.
 - **결과는 PR 의 코드를 믿는 만큼만 믿는다.** PR 의 스택과 회귀 실행기가 같은 머신에서 먼저 돌므로, 그 코드가 결과 파일이나 도구를 고쳐 결과를 꾸밀 수 있다. 도구를 기본 브랜치에서 받는 것은 실수로 새는 것을 막을 뿐이다. 이 표를 머지의 근거로 쓸 때도 바뀐 코드를 읽는다.

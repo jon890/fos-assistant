@@ -1,7 +1,7 @@
 package com.bifos.assistant.hermes;
 
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
 import static com.bifos.assistant.hermes.application.dto.ReasoningCapability.Support.SUPPORTED;
 import static com.bifos.assistant.hermes.application.dto.ReasoningCapability.Support.UNKNOWN;

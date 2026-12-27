@@ -12,7 +12,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfileField;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileProgress;
 import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
 import com.bifos.assistant.memory.userprofile.infra.UserProfileCodec;
-import com.bifos.assistant.memory.userprofile.infra.UserProfileRepository;
+import com.bifos.assistant.memory.userprofile.infra.repository.UserProfileRepository;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;

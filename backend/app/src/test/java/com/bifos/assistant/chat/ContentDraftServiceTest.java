@@ -2,8 +2,8 @@ package com.bifos.assistant.chat;
 
 import com.bifos.assistant.chat.attachment.domain.type.ObservationCoverageMode;
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationCallRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftCreationRequestRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationCallRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftCreationRequestRepository;
 import com.bifos.assistant.testsupport.MysqlCase;
 import tools.jackson.databind.node.ObjectNode;
 import com.bifos.assistant.chat.purge.application.ConversationPurger;
@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftCleaner;
 import com.bifos.assistant.chat.contentdraft.domain.ContentDraftException;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftReferences;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftService;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.support.ContentDraftReferences;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftService;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftInput;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftView;
 import com.bifos.assistant.chat.attachment.application.dto.MediaObservationInput;
@@ -29,8 +29,8 @@ import com.bifos.assistant.chat.contentdraft.domain.type.ContentDraftRevisionSta
 import com.bifos.assistant.chat.attachment.infra.AttachmentStore;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.contentdraft.infra.ContentDraftBodies;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRepository;
-import com.bifos.assistant.chat.contentdraft.infra.ContentDraftRevisionRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRepository;
+import com.bifos.assistant.chat.contentdraft.infra.repository.ContentDraftRevisionRepository;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftAsset;
 import com.bifos.assistant.chat.contentdraft.domain.entity.ContentDraftRevision;
 import com.bifos.assistant.crypto.domain.SealedText;

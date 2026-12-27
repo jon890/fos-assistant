@@ -6,9 +6,10 @@ import com.bifos.assistant.browser.application.UserBrowserService;
 import com.bifos.assistant.browser.application.port.BrowserStartupCookies;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
 import com.bifos.assistant.browser.login.application.dto.SaveOutcome;
+import com.bifos.assistant.browser.login.application.dto.SavedLoginHint;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginList;
 import com.bifos.assistant.browser.login.application.dto.SavedLoginTarget;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
@@ -22,8 +23,8 @@ import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginStatus;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;
@@ -349,6 +350,93 @@ public class SavedLogins implements BrowserStartupCookies {
     public void markAttempt(Long userId, String site) {
         Instant now = clock.instant();
         edit(userId, site, row -> row.replaceHistory(row.readHistory().attempt(now)));
+    }
+
+
+    /** 그 일이 그 사이트에 저장한 비밀번호를 더 넣어도 되는가. 세지는 않는다. */
+    public boolean allows(Long userId, String site, String work) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(row -> row.readHistory().allows(work, clock.instant())).isPresent();
+    }
+
+
+    /**
+     * 그 일이 저장한 비밀번호를 넣기 직전에 시도를 센다. 요청 둘이 겹쳐도 상한을 넘지 않게 확인과 기록을 한 트랜잭션에서 한다.
+     *
+     * @return 되돌릴 때 쓰는 시도의 시각. 상한을 넘었거나 줄이 없으면 비어 있다
+     */
+    public Optional<Instant> attempt(Long userId, String site, String work) {
+        Instant now = clock.instant();
+        return retrying(() -> transactions.execute(status -> repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> row.readHistory().allows(work, now))
+            .map(row -> {
+                row.replaceHistory(row.readHistory().attemptOf(work, now));
+                return now;
+            })));
+    }
+
+
+    /** 값을 넣지 않고 끝난 시도를 되돌린다. */
+    public void undoAttempt(Long userId, String site, String work, Instant at) {
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().withoutAttempt(work, at)));
+    }
+
+
+    /**
+     * 그 일이 넣은 값으로 로그인을 마쳤다. 사용을 적고, 그 일에서는 한 번만 더 넣게 한다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 확인됨으로 바꾸지 않는다.
+     *
+     * @param savedAt 넣은 값을 저장한 때({@link #valuesSavedAt})
+     * @param withPerson 비밀번호를 넣은 뒤 사람이 할 단계가 있었는가. 없었으면 {@link #neededPerson} 이 남긴 표시를 지운다
+     */
+    public void signedIn(Long userId, String site, String work, Instant savedAt, boolean withPerson) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> {
+            row.replaceHistory(row.readHistory().add(SavedLoginEvent.USED, null, now).signedIn(work).needsPerson(withPerson));
+            row.markUsed(now);
+            if (row.savedAt().equals(savedAt)) {
+                row.confirmValues();
+            }
+        });
+    }
+
+
+    /** 저장한 비밀번호를 넣은 뒤에도 사람이 할 단계가 나왔다. 다음 로그인 화면을 읽을 때 비서에게 알린다. */
+    public void neededPerson(Long userId, String site) {
+        edit(userId, site, row -> row.replaceHistory(row.readHistory().needsPerson(true)));
+    }
+
+
+    /** 사이트가 넣은 값을 받지 않았다. 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 넣은 뒤 사용자가 값을 바꿨으면 새 값은 그대로 쓴다. */
+    public void rejected(Long userId, String site, Instant savedAt) {
+        Instant now = clock.instant();
+        edit(userId, site, row -> {
+            row.replaceHistory(row.readHistory().add(SavedLoginEvent.FAILED, SavedLoginReason.WRONG_PASSWORD, now));
+            if (row.savedAt().equals(savedAt)) {
+                row.markRecheck();
+            }
+        });
+    }
+
+
+    /** 지금 값을 저장한 때다. 꺼내기 전에 읽어 두면 그 뒤에 값이 바뀌었는지 알 수 있다. */
+    public Optional<Instant> valuesSavedAt(Long userId, String site) {
+        return repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::hasValues).map(BrowserSavedLogin::savedAt);
+    }
+
+
+    /** 화면 읽기에 붙일 그 사이트의 저장한 로그인이다. 쓸 값도 기억한 간편 로그인도 없으면 비어 있다. 값과 아이디는 없다. */
+    public Optional<SavedLoginHint> hint(Long userId, String site, String work) {
+        return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site)).filter(BrowserSavedLogin::enabled)
+            .map(row -> new SavedLoginHint(row.hasValues() ? row.status() : null,
+                row.hasValues() && work != null ? row.readHistory().attemptsLeft(work, clock.instant()) : 0,
+                row.readHistory().needsPerson(), providerMethod(row).map(LoginMethod::label).orElse(null)))
+            .filter(hint -> hint.status() != null || hint.method() != null);
+    }
+
+
+    /** 그 사이트에 저장한 값의 상태다. 값이 없거나 사용자가 스위치를 껐으면 비어 있다. */
+    public Optional<SavedLoginStatus> valueStatus(Long userId, String site) {
+        return !available() ? Optional.empty() : repository.findByUserIdAndSite(userId, LoginSites.key(site))
+            .filter(row -> row.hasValues() && row.enabled()).map(BrowserSavedLogin::status);
     }
 
 

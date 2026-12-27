@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.room.application.RoomContext;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
-import com.bifos.assistant.usage.execution.infra.ConversationSessionExecutions;
+import com.bifos.assistant.usage.execution.infra.repository.ConversationSessionExecutions;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -48,6 +48,15 @@ public class TurnQuestions {
      */
     public Optional<String> saidByUser(Long executionId, Long userId) {
         return question(executionId, userId).flatMap(ChatMessage::saidByUser);
+    }
+
+
+    /**
+     * 그 질문 가운데 사용자가 직접 쓴 글이다. 여럿이면 줄바꿈으로 잇는다. 단추나 서버가 대신 넣은 글만 있으면 비어 있다({@link ChatMessage#typed}). 글에서 값을 꺼내 저장하는
+     * 도구가 본다. 입력창에 붙여 넣은 글은 직접 쓴 글과 가리지 못한다.
+     */
+    public Optional<String> typedByUser(Long executionId, Long userId) {
+        return question(executionId, userId).map(message -> String.join("\n", message.typed())).filter(text -> !text.isBlank());
     }
 
 

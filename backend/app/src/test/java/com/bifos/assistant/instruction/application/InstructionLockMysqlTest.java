@@ -5,9 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
+import com.bifos.assistant.instruction.domain.InstructionId;
 import com.bifos.assistant.instruction.infra.repository.InstructionRepository;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
@@ -16,12 +18,15 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -167,14 +172,23 @@ class InstructionLockMysqlTest {
             assertThat(editions).containsExactly(seeded(), seeded());
         }
 
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM memory WHERE collection = 'instructions'", Integer.class))
-            .as("선언한 지시문마다 한 줄과 판 번호 문서").isEqualTo(catalog.declarations().size() + 1);
+        assertThat(jdbc.queryForList("SELECT document_key FROM memory WHERE collection = 'instructions'", String.class))
+            .as("선언, 사본, 변경 파일의 서로 다른 지시문마다 한 줄과 판 번호 문서. 옛 모양 번호의 글도 남는다")
+            .containsExactlyInAnyOrderElementsOf(seededKeys());
     }
 
 
     /** 첫 채우기 뒤의 판 번호다. 사본이 아직 없는 새 지시문은 변경 파일마다 판을 하나 올린다. */
     private int seeded() {
         return 1 + changes.read().size();
+    }
+
+
+    private Set<String> seededKeys() {
+        Set<String> keys = new TreeSet<>(Set.of(InstructionId.EDITION_DOCUMENT));
+        Stream.of(catalog.declarations().stream().map(InstructionDeclaration::id), new InstructionCopies().read().keySet().stream(), changes.read().keySet().stream())
+            .flatMap(ids -> ids).map(InstructionId::documentKey).forEach(keys::add);
+        return keys;
     }
 
 

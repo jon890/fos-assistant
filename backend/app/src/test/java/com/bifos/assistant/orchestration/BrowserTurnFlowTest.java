@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,12 +78,6 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
 
     @Autowired
     SimpleAuths auths;
-
-
-    @AfterEach
-    void deleteNotifications() {
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", dad.id());
-    }
 
 
     @Test
@@ -233,6 +226,45 @@ class BrowserTurnFlowTest extends SubtaskTestSupport {
         eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "막혔던 하위 작업이 차례를 받아 이어 가 끝난다");
         assertThat(subtaskRuns(behind).getLast().input()).startsWith(TURN_RESUME);
         assertThat(row(workId, 0).status()).isEqualTo(SubtaskStatus.PAUSED);
+
+        scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
+    }
+
+
+    @Test
+    @DisplayName("지난 화면의 카드가 열린 채 질문을 띄운 하위 작업은 답을 받을 때까지 자리를 지키고, 사람이 쓰는 카드가 있으면 그 카드를 따르며, 질문이 닫히면 자리를 놓아 뒤 하위 작업이 이어 간다")
+    void questionKeepsTurnDespiteOldCard() {
+        runningBrowser();
+        AgentExecution origin = originTurn();
+        String first = held("옛카드질문");
+        String second = held("옛카드뒤");
+        Long workId = create(origin, step(first), step(second));
+        DelegatedSubtask ahead = running(workId, 0);
+        DelegatedSubtask behind = running(workId, 1);
+        String aheadKey = BrowserTurnKeys.subtask(ahead.id());
+        assertThat(requests.refusal(execution(ahead))).isEmpty();
+        assertThat(requests.refusal(execution(behind))).contains(BrowserTurnRequests.SUBTASK_BLOCKED);
+        UUID oldCard = insertAction(ahead.currentExecutionId(), origin.conversationId(), null, "PAYMENT", null, null);
+        jdbc.update("UPDATE connector_action SET handoff_at = ? WHERE public_id = ?", Timestamp.from(Instant.now().minus(Duration.ofHours(2))), bytes(oldCard));
+
+        assertThat(transactions.<Boolean>execute(status -> askOpening.open(ahead.currentExecutionId(), QUESTION))).isTrue();
+        release(first);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "질문을 연 하위 작업이 멈춘다");
+        turns.refresh(dad.id());
+
+        assertThat(holders.state(dad.id(), aheadKey, charge.read(dad.id()))).as("답을 기다리는 동안").isEqualTo(HolderState.HOLDING);
+        assertThat(turns.ahead(dad.id(), aheadKey)).as("자리를 지킨다").contains(0);
+
+        UUID current = insertAction(ahead.currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        assertThat(holders.state(dad.id(), aheadKey, charge.read(dad.id()))).as("사람이 쓰는 카드가 있으면").isEqualTo(HolderState.HANDED);
+        jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'DONE' WHERE public_id = ?", Timestamp.from(Instant.now()), bytes(current));
+
+        jdbc.update("UPDATE agent_execution SET ask_answered_at = ? WHERE id = ?", Timestamp.from(Instant.now()), ahead.currentExecutionId());
+        assertThat(holders.state(dad.id(), aheadKey, charge.read(dad.id()))).as("질문이 닫히면 옛 카드만 남는다").isEqualTo(HolderState.PARKED);
+        turns.refresh(dad.id());
+        assertThat(turns.known(dad.id(), aheadKey)).as("자리를 놓는다").isFalse();
+        release(second);
+        eventually(() -> row(workId, 1).status() == SubtaskStatus.SUCCEEDED, "뒤 하위 작업이 차례를 받아 끝난다");
 
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, ahead.id());
     }

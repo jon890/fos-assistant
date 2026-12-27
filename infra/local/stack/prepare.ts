@@ -82,7 +82,7 @@ export function prepare(
       !running || services.length === 0 || services.includes("hermes"),
     ),
   );
-  const browserBase = `fos-local-browser:${contentHash(["browser-image"])}`;
+  const browserBase = `fos-local-browser:${contentHash(["browser"])}`;
   const values: ComposeValues = {
     FOS_LOCAL_PROJECT: SLOT.project,
     FOS_LOCAL_PREFIX: SLOT.containerPrefix,
@@ -122,7 +122,7 @@ export function prepare(
     BACKEND_SOURCE_TAG: contentHash([
       "backend",
       "contracts",
-      "browser-image/service/synthetic-stores.json",
+      "browser/service/synthetic/synthetic-stores.json",
       "instructions",
     ]),
     QUALITY_BUNDLES_TAG: writeBundles(),

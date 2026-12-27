@@ -13,7 +13,7 @@ import com.bifos.assistant.orchestration.trace.application.dto.SubagentRegistrat
 import com.bifos.assistant.orchestration.trace.infra.SubagentResultTexts;
 import com.bifos.assistant.orchestration.trace.application.SubagentSessionRegistrar;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -81,14 +81,8 @@ class SubagentSessionRegistrarTest {
     private AgentExecution dadRun;
 
 
-    /** 같은 H2 를 다른 검사 클래스와 함께 쓰므로 이 검사의 사용자와 그 대화, 이 검사가 쓰는 profile 의 줄만 지운다. */
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE_A, PROFILE_B));
-        MY_EMAILS.forEach(email -> users.findByEmail(email).ifPresent(user -> {
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", user.id());
-            users.delete(user);
-        }));
         dad = users.save(AppUser.of(MY_EMAILS.get(0), "아빠", 1L, UserRole.MEMBER));
         kid = users.save(AppUser.of(MY_EMAILS.get(1), "아이", 1L, UserRole.MEMBER));
         root = newRoot();

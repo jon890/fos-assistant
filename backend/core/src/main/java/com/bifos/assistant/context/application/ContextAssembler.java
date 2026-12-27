@@ -59,38 +59,6 @@ import org.springframework.stereotype.Service;
 public class ContextAssembler implements OmittedMemories {
     static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
     static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
-    static final String TOOL_CALL_INSTRUCTIONS = """
-            # 도구 호출
-
-            로컬 MCP 등록 이름이 mcp__... 인 도구를 tool_call 로 호출할 때 calls 배열에는 name 과 arguments 를 담은 정확히 한 항목만 넣는다.
-            같은 서버의 읽기 도구도 여러 개를 묶지 말고 도구마다 별도 호출한다.
-            MCP 서버 연결이 HTTP 여도 로컬 등록 이름이면 이 단건 규칙을 따른다. connectors__... HTTP 원격 도구 서버는 해당 서버의 계약을 따른다.
-            """.stripTrailing();
-    /**
-     * 대화 실행에 넣는 검색과 출처 지침이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만
-     * 알아, 나누려면 답마다 Hermes 조회가 하나 더 든다({@code docs/features/chat/answer-quality/flow.md} 의 「지침」).
-     */
-    static final String SEARCH_INSTRUCTIONS = """
-            # 최신 정보와 출처
-
-            가격, 재고, 영업시간, 일정, 뉴스, 시세, 날씨, 제품 사양, 제도와 법처럼 시간이 지나면 바뀌는 사실은 web_search 도구가 있으면 기억으로 답하지 않고 검색해 확인한다. 추천과 계획에 쓰는 사실도 같다.
-            어떤 출처를 볼지는 질문과 틀렸을 때의 피해를 보고 정한다. 검색 결과의 요약만으로 모자라면 web_extract 로 페이지를 읽는다.
-            검색해 확인한 사실에는 web_search 와 web_extract 가 돌려준 주소로 출처 링크를 단다. 주소를 지어내지 않고, 적은 이름과 링크가 같은 곳을 가리키는지 확인한다.
-            최종 답은 그 답만 읽어도 되게 한 메시지로 합쳐 쓴다.
-            도구를 부르는 사이에 쓴 글은 실행이 끝나면 화면과 대화에서 사라진다. 사용자가 남겨 달라고 한 원문이나 목록은 최종 답에 그대로 넣고, 사이에 쓴 글을 위에 남겼다고 가리키지 않는다.
-
-            ## 도구 쓰는 법
-
-            서로 기대지 않는 검색과 페이지 읽기는 따로 불러 한 응답에 함께 담는다. 하나씩 부르거나 한 호출에 주소를 여럿 담으면 느리다. execute_code 안에서 반복문으로 부르지 않는다.
-            web_search 와 web_extract 는 사용자 브라우저의 로그인 없이 읽는다. 사용자 계정의 화면(주문 내역, 장바구니, 내 정보)은 브라우저 도구로 열고, 두 도구의 결과로 로그인 여부를 정하지 않는다.
-            조사를 맡길 때는 확인한 사실의 원문 주소와 찾지 못한 조건을 함께 받아 모자란 것을 찾는다. 일부가 막혀도 확인한 근거는 다음 단계에 넘긴다.
-            위임 결과로 받은 근거와 결과 카드에 넣은 상품 주소도 답의 근거로 썼으면 출처 링크를 단다.
-
-            ## 검색이 안 되면
-
-            바뀌는 사실을 물었는데 끝내 결과가 없거나 web_search 도구가 없으면 맡긴 조사의 근거도 확인한다. 둘 다 근거가 없으면 답 첫 줄에 검색으로 확인하지 못했다는 것과 아는 정보의 기준 시점을 밝히고 아는 만큼 답한다.
-            플러그인이나 브라우저 같은 다른 도구로 이번 실행에서 확인한 사실에는 확인하지 못했다는 말을 붙이지 않는다.
-            """.stripTrailing();
     /**
      * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory/memory/flow.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
      * {@code docs/features/chat/answer-quality/spec.md} 의 DECISION40 이 갖는다.

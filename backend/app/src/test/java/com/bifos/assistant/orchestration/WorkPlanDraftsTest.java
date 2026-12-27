@@ -12,6 +12,7 @@ import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusa
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan.Question;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
@@ -21,7 +22,7 @@ import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
 import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -278,6 +279,9 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
         assertThat(added.refusal()).isEqualTo(Refusal.PLAN_NOT_STARTED);
         assertThat(added.detail()).contains("preview");
         assertThat(redone.refusal()).isEqualTo(Refusal.PLAN_NOT_STARTED);
+        WorkCreated buying = works.create(dad, origin, "guard-buy", List.of(new WorkStep("b", "[GH] 이름", WORKER, "[GH] 를 한다", List.of(),
+            List.of(), second, PurchaseScope.BUY)), null, null, Map.of());
+        assertThat(buying.refusal()).as("구매를 적어도 시작하지 않은 계획이라는 답이 먼저다").isEqualTo(Refusal.PLAN_NOT_STARTED);
         assertThat(statuses(workId)).containsExactly(SubtaskStatus.PLANNED, SubtaskStatus.PLANNED);
 
         scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, second);
@@ -379,6 +383,26 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
     }
 
 
+    @Test
+    @DisplayName("구매를 맡긴 계획은 구매 단계를 그대로 두면 고칠 수 있고, 구매를 새로 더하거나 옮기면 아무것도 바꾸지 않고 거절한다")
+    void refusesNewPurchaseInPlanEdit() {
+        AgentExecution origin = originTurn();
+        jdbc.update("UPDATE agent_execution SET last_choice = TRUE WHERE id = ?", origin.id());
+        Long workId = save(origin, "buy-plan", draft(null, List.of(purchase("buy", "[B1]")), List.of())).workId();
+        assertThat(row(workId, 0).purchaseScope()).isEqualTo(PurchaseScope.BUY);
+
+        assertThat(save(origin, "buy-edit", draft(workId, List.of(purchase("buy", "[B2]"), step("note", "[B3]", List.of("buy"))), List.of())).accepted()).isTrue();
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(DelegatedSubtask::purchaseScope).containsExactly(PurchaseScope.BUY, null);
+
+        assertRefused(origin, draft(workId, List.of(purchase("buy", "[B4]"), purchase("more", "[B5]")), List.of()), Refusal.PURCHASE_NOT_REPLACEABLE);
+        assertRefused(origin, draft(workId, List.of(step("find", "[B6]", List.of()), purchase("buy", "[B7]")), List.of()), Refusal.PURCHASE_NOT_REPLACEABLE);
+
+        assertThat(subtasks.findByWorkIdOrderBySeqAsc(workId)).extracting(store::name).containsExactly("[B2] 이름", "[B3] 이름");
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.PLANNED, SubtaskStatus.PLANNED);
+        assertThat(row(workId, 0).purchaseScope()).isEqualTo(PurchaseScope.BUY);
+    }
+
+
     private WorkCreated save(AgentExecution origin, String key, PlanDraft draft) {
         return drafts.save(dad, origin, key, draft);
     }
@@ -393,6 +417,11 @@ class WorkPlanDraftsTest extends SubtaskTestSupport {
 
     private static PlanDraft draft(Long workId, List<PlanStep> steps, List<Question> questions) {
         return new PlanDraft(steps, questions, List.of(), workId, null);
+    }
+
+
+    private static PlanStep purchase(String key, String mark) {
+        return new PlanStep(key, mark + " 이름", mark + " 를 산다", WORKER, mark + " 를 한다", List.of(), PurchaseScope.BUY, List.of(), null);
     }
 
 

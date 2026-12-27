@@ -21,6 +21,7 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RoomLines;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
@@ -44,7 +45,6 @@ import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.application.ProactiveScheduleService;
@@ -52,8 +52,8 @@ import com.bifos.assistant.task.application.TaskDispatcher;
 import com.bifos.assistant.task.domain.TaskRun;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.TestClock;
@@ -62,13 +62,11 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -181,7 +179,6 @@ class CareerDailyPilotTest {
 
     private CurrentUser owner;
     private Agent agent;
-    private final List<Long> createdChecks = new ArrayList<>();
 
 
     private StubHermesRunsClient stub() {
@@ -193,7 +190,6 @@ class CareerDailyPilotTest {
     void setUp() {
         clock.set(ENABLED_AT);
         stub().reset();
-        cleanTasks();
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));
         doReturn(false).when(connectorBindings).hasBindings(any());
@@ -212,13 +208,6 @@ class CareerDailyPilotTest {
             CredentialScope.SHARED_HOUSEHOLD,
             AgentVisibility.PRIVATE,
             owner.id()));
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        createdChecks.addAll(checksOfAgent().stream().map(ProactiveCheck::id).toList());
-        cleanTasks();
     }
 
 
@@ -423,7 +412,6 @@ class CareerDailyPilotTest {
             ENABLED_AT.plusSeconds(60));
         ProactiveCheck saved = checks.save(check);
         transactions.executeWithoutResult(status -> checks.recordReport(saved.id(), "{}", null));
-        createdChecks.add(saved.id());
         return saved;
     }
 
@@ -545,13 +533,5 @@ class CareerDailyPilotTest {
             "model",
             "provider",
             TokenUsage.empty());
-    }
-
-
-    private void cleanTasks() {
-        runs.deleteAll();
-        tasks.deleteAll();
-        checks.deleteAllById(createdChecks);
-        createdChecks.clear();
     }
 }

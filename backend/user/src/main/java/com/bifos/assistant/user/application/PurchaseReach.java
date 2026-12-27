@@ -2,7 +2,7 @@ package com.bifos.assistant.user.application;
 
 import com.bifos.assistant.user.domain.type.PurchaseStage;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.PurchaseReachRepository;
+import com.bifos.assistant.user.infra.repository.PurchaseReachRepository;
 import com.bifos.assistant.user.infra.projection.SiteStageRow;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;

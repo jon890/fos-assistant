@@ -3,14 +3,17 @@ package com.bifos.assistant.connector.payment.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.connector.payment.domain.PaymentOrderMatch.Result;
+import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.EmptyHistory;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Line;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport.Source;
+import com.bifos.assistant.testsupport.PaymentReports;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +37,7 @@ class PaymentOrderMatchTest {
 
 
     private static PaymentOrderReport report(Line... lines) {
-        return new PaymentOrderReport(true, List.of(lines));
+        return PaymentReports.read(true, List.of(lines));
     }
 
 
@@ -51,7 +54,7 @@ class PaymentOrderMatchTest {
     void ordersOnlyFollowsOrdersReadable() {
         var ordersRead = new PaymentOrderReport(false, List.of(LINE), true, false);
 
-        assertThat(ordersRead.ordersOnly()).isEqualTo(new PaymentOrderReport(true, List.of(LINE)));
+        assertThat(ordersRead.ordersOnly()).isEqualTo(new PaymentOrderReport(true, List.of(LINE), null, null, List.of(), EnumSet.of(Source.ORDERS)));
         assertThat(new PaymentOrderReport(false, List.of(LINE), false, true).ordersOnly().readable()).isFalse();
         assertThat(new PaymentOrderReport(false, List.of(LINE)).ordersOnly().readable()).isFalse();
         assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), ordersRead)).contains(Result.UNREADABLE);
@@ -59,10 +62,211 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("인증 넘기기: 읽은 내역에 줄이 하나도 없으면 판정 없이 없음이고, 줄이 있으면 표기가 달라도 판정 모델에 묻는다")
-    void emptyHistoryIsNoneAndLinesGoToJudge() {
-        assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report())).contains(Result.NONE);
+    @DisplayName("비었다고 본 근거 없이 줄이 하나도 없는 보고는 없음이 아니라 읽지 못함이고, 줄이 있으면 표기가 달라도 판정 모델에 묻는다")
+    void emptyHistoryWithoutGroundIsUnreadable() {
+        for (var flow : List.of(AUTH, sheet(39_000L), choice())) {
+            for (var grounds : List.of(List.<EmptyHistory>of(), List.of(new EmptyHistory(Source.ORDERS, null, "전체 기간"), PaymentReports.GROUNDS.getLast()),
+                List.of(new EmptyHistory(Source.ORDERS, "내역이 없습니다", " "), PaymentReports.GROUNDS.getLast()))) {
+                assertThat(PaymentOrderMatch.settled(flow, List.of(FIRST), new PaymentOrderReport(true, List.of(), true, true, grounds))).as(flow.kind() + " " + grounds)
+                    .contains(Result.UNREADABLE);
+            }
+            assertThat(PaymentOrderMatch.settled(flow, List.of(FIRST), PaymentReports.read(true, List.of(), true, true))).as("근거가 맞는지는 판정 모델이 정한다").isEmpty();
+        }
         assertThat(PaymentOrderMatch.settled(AUTH, List.of(FIRST), report(LINE))).as("표기가 다른 같은 주문을 서버가 없음으로 정하지 않는다").isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("읽으라고 한 내역 가운데 하나라도 줄도 근거도 없으면 다른 내역에 줄이 있어도 없음을 받지 않는다. 주문 내역만 읽으라고 했으면 결제 내역의 근거는 없어도 된다")
+    void noneNeedsGroundForEachAskedHistory() {
+        var other = priced(5000L);
+        var ordersGround = List.of(PaymentReports.GROUNDS.getFirst());
+
+        assertThat(judgedNone(AUTH, new PaymentOrderReport(true, List.of(other)))).as("결제 내역에 줄도 근거도 없다").isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(AUTH, PaymentReports.read(true, List.of(other)))).isEqualTo(Result.NONE);
+        assertThat(judgedNone(AUTH, new PaymentOrderReport(true, List.of(), null, null, ordersGround))).isEqualTo(Result.UNREADABLE);
+        assertThat(judgedNone(sheet(39_000L), new PaymentOrderReport(true, List.of(), null, null, ordersGround).ordersOnly())).isEqualTo(Result.NONE);
+        assertThat(PaymentOrderMatch.accepted(AUTH, List.of(FIRST), new PaymentOrderReport(true, List.of(LINE)), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE))
+            .as("찾은 주문은 다른 내역의 근거를 기다리지 않는다").isEqualTo(Result.FOUND);
+    }
+
+
+    private static Result judgedNone(PaymentFlow flow, PaymentOrderReport report) {
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), report, Result.NONE, null, null, SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    @Test
+    @DisplayName("시간대 표시가 없던 줄은 한국 시각으로 읽어 결제를 보낸 때와 맞을 때만 완료로 받고, 어긋나면 애매다. 표시가 있던 줄은 판정 모델의 있음을 그대로 받는다")
+    void unmarkedTimeMustFitSubmission() {
+        // 결제를 보낸 분부터 보고를 받은 분(가게 시계가 몇 초 빠른 때)까지 맞고, 9시간 앞서거나 보고를 받은 뒤의 시각이면 어긋난다
+        var seen = Map.of(SINCE, true, SINCE.plusSeconds(90), true, SINCE.plusSeconds(125), true, SINCE.minus(Duration.ofHours(9)), false, SINCE.minusSeconds(60), false,
+            SINCE.plus(Duration.ofHours(3)), false);
+        for (var flow : List.of(AUTH, sheet(39_000L), choice())) {
+            seen.forEach((at, fits) -> {
+                assertThat(foundAt(flow, at, false)).as(flow.kind() + " 표시 없음 " + at).isEqualTo(fits ? Result.FOUND : Result.AMBIGUOUS);
+                assertThat(foundAt(flow, at, true)).as(flow.kind() + " 표시 있음 " + at).isEqualTo(Result.FOUND);
+            });
+        }
+    }
+
+
+    @Test
+    @DisplayName("시간대 표시 없이 결제보다 앞서 보이는 같은 상품의 줄은 금액이 달라도 하루 넘게 앞서야 없음을 받는다. 표시가 있거나 다른 상품이면 금액만 달라도 받는다")
+    void unmarkedTimeOfSameProductIsNotEarlierOrder() {
+        Instant shifted = SINCE.minus(Duration.ofHours(9));
+        Instant longAgo = SINCE.minus(Duration.ofHours(25));
+        for (var entry : Map.of(AUTH, "[제주] 삼다수 2L x12", sheet(39_000L), "삼다수", choice(), "[합성] 상품").entrySet()) {
+            var flow = entry.getKey();
+            assertThat(none(flow, dated(entry.getValue(), shifted, false))).as(flow.kind() + " 표시 없음").isEqualTo(Result.AMBIGUOUS);
+            assertThat(none(flow, dated(entry.getValue(), shifted, true))).as(flow.kind() + " 표시 있음").isEqualTo(Result.NONE);
+            assertThat(none(flow, dated(entry.getValue(), longAgo, false))).as(flow.kind() + " 하루 넘게 앞섬").isEqualTo(Result.NONE);
+            assertThat(none(flow, dated("무선 마우스", shifted, false))).as(flow.kind() + " 다른 상품").isEqualTo(Result.NONE);
+        }
+    }
+
+
+    @Test
+    @DisplayName("줄의 가장 늦은 시각은 화면이 보인 단위까지만 넓힌다. 보낸 때와 같은 초나 분의 줄은 앞서지 않고, 앞 초나 앞 분의 줄은 지금처럼 앞선 주문이다")
+    void latestTimeStaysWithinShownUnit() {
+        Instant sent = SINCE.plusSeconds(15).plusMillis(198);
+
+        assertThat(dated("삼다수", SINCE.plusSeconds(15), true).latestAt()).as("같은 초").isAfter(sent);
+        assertThat(dated("삼다수", SINCE, true).latestAt()).as("같은 분").isAfter(sent);
+        assertThat(dated("삼다수", SINCE.plusSeconds(14), true).latestAt()).as("앞 초").isBefore(sent);
+        assertThat(dated("삼다수", SINCE.minusSeconds(60), true).latestAt()).as("앞 분").isBefore(sent);
+        assertThat(dated("삼다수", SINCE.plusSeconds(15).plusMillis(50), true).latestAt()).as("초보다 잘게 보인 줄은 그대로 견준다").isBefore(sent);
+    }
+
+
+    @Test
+    @DisplayName("고른 줄과 같은 때에 상품과 금액이 같은 다른 주문이 있으면 판정 모델이 있음으로 답해도 확정하지 않는다. 한 주문이 두 번 보였거나 때나 금액이 다르면 확정한다")
+    void twinInSameUnitIsNotConfirmed() {
+        Instant at = SINCE.plusSeconds(15);
+        for (var flow : List.of(AUTH, sheet(39_000L), choice())) {
+            assertThat(foundWith(flow, at, twin(at, "two", 16_900L))).as(flow.kind() + " 같은 초의 다른 주문").isEqualTo(Result.AMBIGUOUS);
+            assertThat(foundWith(flow, at, twin(at, null, 16_900L))).as(flow.kind() + " 주문 번호를 모르는 줄").isEqualTo(Result.AMBIGUOUS);
+            assertThat(foundWith(flow, at, twin(SINCE, "two", 16_900L))).as(flow.kind() + " 분까지만 보인 같은 분의 줄").isEqualTo(Result.AMBIGUOUS);
+            assertThat(foundWith(flow, at, twin(at, "one", 16_900L))).as(flow.kind() + " 같은 주문이 두 번 보임").isEqualTo(Result.FOUND);
+            assertThat(foundWith(flow, at, twin(at.plusSeconds(1), "two", 16_900L))).as(flow.kind() + " 다른 초는 판정 모델이 정한다").isEqualTo(Result.FOUND);
+            assertThat(foundWith(flow, at, twin(at, "two", 5_000L))).as(flow.kind() + " 다른 금액").isEqualTo(Result.FOUND);
+        }
+    }
+
+
+    @Test
+    @DisplayName("같은 때 같은 금액의 다른 줄은 승인한 옵션이나 수량과 분명히 다르고 고른 줄은 승인과 맞을 때만 가린다. 표기만 다르거나 한쪽이 보이지 않으면 가릴 수 없다")
+    void twinIsDistinguishedOnlyByApprovedOptions() {
+        Instant at = SINCE.plusSeconds(15);
+        var approved = List.of("검정", "L");
+        var other = new LinkedHashMap<Line, Result>();
+        other.put(option(at, "two", List.of("흰색", "L"), 1), Result.FOUND);
+        other.put(option(at, null, List.of("흰색", "L"), 1), Result.FOUND);
+        other.put(option(at, "two", List.of("색상: 흰색 / 사이즈: L"), 1), Result.FOUND);
+        other.put(option(at, "two", List.of("검정", "XL"), 1), Result.FOUND);
+        other.put(option(at, "two", approved, 2), Result.FOUND);
+        other.put(option(at, "two", List.of("L", "검정"), 1), Result.AMBIGUOUS);
+        other.put(option(at, "two", List.of("색상: 검정", "사이즈 : L"), 1), Result.AMBIGUOUS);
+        other.put(option(at, "two", List.of("검정색/L"), 1), Result.AMBIGUOUS);
+        other.put(option(at, "two", List.of("검 정"), 1), Result.AMBIGUOUS);
+        other.put(option(at, "two", List.of(), 1), Result.AMBIGUOUS);
+        other.put(option(at, "two", null, 1), Result.AMBIGUOUS);
+        other.put(option(at, "two", approved, null), Result.AMBIGUOUS);
+        for (var shown : List.of(approved, List.of("색상: 검정", "사이즈: L"))) {
+            other.forEach((line, expected) -> assertThat(foundOption(approved, option(at, "one", shown, 1), line)).as(shown + " 과 " + line).isEqualTo(expected));
+        }
+    }
+
+
+    @Test
+    @DisplayName("고른 줄이 승인한 옵션이나 수량과 다르거나 승인한 옵션을 모르면, 같은 때 같은 금액의 다른 줄이 있을 때 확정하지 않는다")
+    void twinIsNotConfirmedWhenMatchedLineDiffersFromApproval() {
+        Instant at = SINCE.plusSeconds(15);
+        var approved = List.of("검정", "L");
+        var black = option(at, "one", approved, 1);
+        var white = option(at, "two", List.of("흰색", "L"), 1);
+
+        assertThat(foundOption(approved, white, black)).as("승인한 옵션은 다른 줄").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, white, option(at, "three", List.of("파랑", "L"), 1))).as("둘 다 승인과 다름").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "two", approved, 2), black)).as("고른 줄의 수량이 다름").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(List.of(), black, white)).as("승인한 옵션이 없음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, white)).as("다른 줄이 없으면 판정 모델이 정한다").isEqualTo(Result.FOUND);
+    }
+
+
+    @Test
+    @DisplayName("같은 때 같은 금액의 다른 줄은 두 줄에 보이는 값이 분명히 다를 때만 가리고, 확실하지 않으면 확정하지 않는다")
+    void twinIsNotConfirmedWhenMatchedLineHidesTheDifference() {
+        Instant at = SINCE.plusSeconds(15);
+        var approved = List.of("검정", "L");
+        var black = option(at, "two", List.of("블랙", "L"), 1);
+        var two = option(at, "two", approved, 2);
+
+        assertThat(foundOption(approved, option(at, "one", null, 1), black)).as("고른 줄의 옵션이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "one", List.of(), 1), black)).as("고른 줄의 옵션이 비었음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "one", approved, null), two)).as("고른 줄의 수량이 보이지 않음").isEqualTo(Result.AMBIGUOUS);
+        assertThat(foundOption(approved, option(at, "one", null, 1), two)).as("보이는 수량으로 가림").isEqualTo(Result.FOUND);
+        assertThat(foundOption(approved, option(at, "one", approved, null), option(at, "two", List.of("흰색", "L"), 1))).as("보이는 옵션으로 가림").isEqualTo(Result.FOUND);
+    }
+
+
+    @Test
+    @DisplayName("같은 때 같은 주문이라도 취소가 끝난 줄은 중복으로 세지 않고, 취소를 청했거나 처리하는 중인 줄은 센다")
+    void canceledLineIsNotTwin() {
+        Instant at = SINCE.plusSeconds(15);
+        var expected = new LinkedHashMap<String, Result>();
+        List.of("취소", "취소 완료", "주문취소", "결제 취소 완료", "취소됨", "CANCELED", "Cancelled").forEach(status -> expected.put(status, Result.FOUND));
+        List.of("취소 요청", "취소 처리 중", "취소 불가", "결제 완료", "CONFIRMED").forEach(status -> expected.put(status, Result.AMBIGUOUS));
+
+        expected.forEach((status, result) -> assertThat(foundOption(List.of(), option(at, "one", List.of(), 1),
+            new Line("삼다수 2L 12개", 16_900L, 1, at, null, Source.ORDERS, status, "two", List.of(), "ORDER_TOTAL", true))).as(status).isEqualTo(result));
+    }
+
+
+    /** 첫 줄을 고른 판정이다. */
+    private static Result foundOption(List<String> approved, Line... lines) {
+        return PaymentOrderMatch.accepted(AUTH, List.of(new PaymentApproval("제주 삼다수 2L x12", approved, 1, 39_000, 42_000)),
+            PaymentReports.read(true, List.of(lines), true, true), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    @Test
+    @DisplayName("결제 내역만 읽었을 때도 같은 때에 똑같은 결제가 둘이면 결제 확인으로 받지 않는다")
+    void twinPaymentsAreNotConfirmed() {
+        Instant at = SINCE.plusSeconds(15);
+        var one = new Line("합성 상품", 16_900L, 1, at, null, Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE", true);
+        var two = new Line("합성 상품", 16_900L, 1, at, null, Source.PAYMENTS, "CONFIRMED", "two", List.of(), "CHARGE", true);
+        for (var entry : Map.of(List.of(one), Result.PAYMENT_FOUND, List.of(one, two), Result.AMBIGUOUS).entrySet()) {
+            assertThat(PaymentOrderMatch.accepted(choice(), List.of(), new PaymentOrderReport(false, entry.getKey(), false, true), Result.PAYMENT_FOUND, 1, 1,
+                SINCE.plusSeconds(120), ZONE)).as(entry.getKey().size() + "건").isEqualTo(entry.getValue());
+        }
+    }
+
+
+    private static Line option(Instant at, String orderKey, List<String> options, Integer quantity) {
+        return new Line("삼다수 2L 12개", 16_900L, quantity, at, null, Source.ORDERS, "CONFIRMED", orderKey, options, "ORDER_TOTAL", true);
+    }
+
+
+    private static Line twin(Instant at, String orderKey, long amount) {
+        return new Line("삼다수 2L 12개", amount, 1, at, null, Source.ORDERS, "CONFIRMED", orderKey, List.of(), "ORDER_TOTAL", true);
+    }
+
+
+    private static Result foundWith(PaymentFlow flow, Instant at, Line other) {
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(twin(at, "one", 16_900L), other), true, true), Result.FOUND, 1, 1,
+            SINCE.plusSeconds(120), ZONE);
+    }
+
+
+    private static Line dated(String product, Instant at, boolean zoneShown) {
+        return new Line(product, 5_000L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
+    }
+
+
+    private static Result foundAt(PaymentFlow flow, Instant at, boolean zoneShown) {
+        var line = new Line("삼다수 2L 12개", 16_900L, 1, at, null, Source.ORDERS, "CONFIRMED", "one", List.of(), "ORDER_TOTAL", zoneShown);
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(line), true, true), Result.FOUND, 1, 1, SINCE.plusSeconds(120), ZONE);
     }
 
 
@@ -126,7 +330,7 @@ class PaymentOrderMatchTest {
 
 
     @Test
-    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
+    @DisplayName("마지막 선택: 판정 모델이 없음으로 답해도 금액이 다르거나 제출보다 분명히 앞선 줄뿐일 때만 받는다. 시간대 표시 없이 앞서 보이는 줄은 금액이 달라도, 칸이 비어 알 수 없는 줄은 출처와 상태, 금액 종류와 관계없이 애매다")
     void noneNeedsEveryLineClearlyDifferent() {
         // 값마다 "이번 결제가 아니라고 분명히 말할 수 있는가" 를 적는다. 하나라도 그러면 없음이고, 모두 아니면 애매다
         var amounts = new LinkedHashMap<Long, Boolean>();
@@ -148,11 +352,15 @@ class PaymentOrderMatchTest {
         times.put(new Seen(null, LocalDate.of(2026, 12, 11)), true);
 
         amounts.forEach((amount, otherAmount) -> times.forEach((seen, earlier) -> {
+            boolean looksEarlier = seen.at() != null && seen.at().isBefore(SINCE);
             for (var source : Arrays.asList(Source.ORDERS, Source.PAYMENTS, null)) {
                 for (var status : Arrays.asList("CONFIRMED", "배송 준비 중", "결제 취소", "", null)) {
                     for (var kind : Arrays.asList("CHARGE", "ORDER_TOTAL", null)) {
-                        var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind);
-                        assertThat(none(choice(), line)).as(line.toString()).isEqualTo(otherAmount || earlier ? Result.NONE : Result.AMBIGUOUS);
+                        for (boolean zoneShown : List.of(true, false)) {
+                            var line = new Line("합성 상품", amount, 1, seen.at(), seen.on(), source, status, "one", List.of(), kind, zoneShown);
+                            boolean different = earlier || otherAmount && (zoneShown || !looksEarlier);
+                            assertThat(none(choice(), line)).as(line.toString()).isEqualTo(different ? Result.NONE : Result.AMBIGUOUS);
+                        }
                     }
                 }
             }
@@ -239,7 +447,7 @@ class PaymentOrderMatchTest {
 
 
     private static Result none(PaymentFlow flow, Line... lines) {
-        return PaymentOrderMatch.accepted(flow, List.of(FIRST), new PaymentOrderReport(true, List.of(lines), true, true), Result.NONE, null, null,
+        return PaymentOrderMatch.accepted(flow, List.of(FIRST), PaymentReports.read(true, List.of(lines), true, true), Result.NONE, null, null,
             SINCE.plusSeconds(120), ZONE);
     }
 

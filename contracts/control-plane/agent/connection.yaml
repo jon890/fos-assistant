@@ -1,0 +1,97 @@
+paths:
+  /api/v1/agents/{code}/connections:
+    get:
+      tags:
+      - agent
+      operationId: list_24
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConnectionsResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/agents/{code}/connections
+  /api/v1/agents/{code}/connections/{connectorId}:
+    put:
+      tags:
+      - agent
+      operationId: bind
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '../common/connection.yaml#/components/schemas/AgentConnectionResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/agents/{code}/connections/{connectorId}
+    delete:
+      tags:
+      - agent
+      operationId: unbind
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: connectorId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/agents/{code}/connections/{connectorId}
+components:
+  schemas:
+    AgentConnectionsResponse:
+      type: object
+      required: [connections, blockedReason]
+      properties:
+        connections:
+          type: array
+          items:
+            $ref: '../common/connection.yaml#/components/schemas/AgentConnectionResponse'
+        blockedReason:
+          $ref: '#/components/schemas/AgentConnectionBlock'
+    AgentConnectionBlock:
+      type: string
+      nullable: true
+      enum: [AGENT_NOT_PRIVATE, PRIMARY_AGENT, null]

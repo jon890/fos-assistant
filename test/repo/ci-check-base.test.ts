@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { checksFor } from "../../scripts/ci/quality-checks.ts";
+import { checksFor } from "../../scripts/ci/run/quality-checks.ts";
 
 const CI = readFileSync(
   join(import.meta.dirname, "../../.github/workflows/ci.yml"),

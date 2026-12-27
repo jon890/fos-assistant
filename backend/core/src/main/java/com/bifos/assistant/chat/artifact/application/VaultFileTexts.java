@@ -8,7 +8,7 @@ import com.bifos.assistant.chat.artifact.domain.VaultLabel;
 import com.bifos.assistant.chat.artifact.domain.VaultTextDecoding;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultBodies;
 import com.bifos.assistant.chat.artifact.infra.ArtifactVaultMeta;
-import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;

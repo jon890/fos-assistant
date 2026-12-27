@@ -13,7 +13,7 @@ import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.crypto.config.DataEncryptionProperties;
 import com.bifos.assistant.crypto.infra.FileKeyEncryptionKeys;
-import com.bifos.assistant.crypto.infra.UserDataKeyRepository;
+import com.bifos.assistant.crypto.infra.repository.UserDataKeyRepository;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.time.Duration;
 import java.util.Optional;

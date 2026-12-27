@@ -26,14 +26,22 @@ import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
-import com.bifos.assistant.orchestration.work.application.WorkDelegations;
-import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskDailyRoom;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskListReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskReadItem;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskReadReply;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskRequestText;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
-import com.bifos.assistant.mcp.application.dto.TaskToolInput;
-import com.bifos.assistant.mcp.application.dto.TaskToolResult;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
@@ -55,8 +63,8 @@ import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.MysqlCase;
@@ -78,7 +86,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -169,15 +176,6 @@ class WatchTaskTest extends ProactiveTestSupport {
     }
 
 
-    @AfterEach
-    void cleanRuns() {
-        jdbc.update("DELETE FROM result_delivery WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", user.id());
-        jdbc.update("DELETE FROM delegated_subtask WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM notification WHERE user_id = ?", user.id());
-    }
-
-
     @Test
     @DisplayName("지켜보기는 늘 알리고 놓친 회차를 건너뛰는 WATCH 작업으로 만들어지고, 목록이 하루 횟수를 준다. 같은 부탁을 다시 보내도 하나다")
     void createsWatch() {
@@ -192,7 +190,7 @@ class WatchTaskTest extends ProactiveTestSupport {
             assertThat(detail.dailyRuns()).isEqualTo(24);
             assertThat(detail.lastSeen()).isNull();
         });
-        assertThat(create(TITLE, HOURLY).body()).containsEntry("status", "exists");
+        assertThat(create(TITLE, HOURLY).status()).isEqualTo(TaskToolStatus.EXISTS);
     }
 
 
@@ -203,14 +201,17 @@ class WatchTaskTest extends ProactiveTestSupport {
         service.create(user, new TaskInput("보통 작업", "정리해 줘", fortyTimes, null, null, null, null));
 
         TaskToolResult refused = create(TITLE, HOURLY);
-        assertThat(refused.error()).isTrue();
-        assertThat(refused.body()).containsEntry("status", "daily_limit").containsEntry("daily_used", 40).containsEntry("daily_remaining", 8)
-            .containsEntry("watches", List.of());
+        assertThat(refused).isInstanceOf(TaskToolFailure.class);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
+        assertThat(((TaskToolFailure)refused).room()).isEqualTo(new TaskDailyRoom(48, 40, 8, List.of()));
         assertThat(service.overview(user).tasks()).hasSize(1);
 
-        assertThat(create(TITLE, "0 */3 * * *").body()).containsEntry("status", "created");
-        assertThat(create("다른 일", "0 9 * * *").body().get("watches")).asList().singleElement()
-            .satisfies(item -> assertThat((Map<String, Object>)item).containsEntry("title", TITLE).containsEntry("daily_runs", 8).containsKey("created"));
+        assertThat(create(TITLE, "0 */3 * * *").status()).isEqualTo(TaskToolStatus.CREATED);
+        assertThat(((TaskToolFailure)create("다른 일", "0 9 * * *")).room().watches()).singleElement().satisfies(item -> {
+            assertThat(item.title()).isEqualTo(TITLE);
+            assertThat(item.dailyRuns()).isEqualTo(8);
+            assertThat(item.watch().created()).isNotNull();
+        });
     }
 
 
@@ -225,9 +226,9 @@ class WatchTaskTest extends ProactiveTestSupport {
             ex -> assertThat(ex.code()).isEqualTo(ErrorCode.TASK_DAILY_LIMIT_REACHED));
         assertThat(state(first)).isEqualTo(TaskState.PAUSED);
         TaskToolResult narrowed = edit("다른 일", new TaskToolInput(null, null, "*/15 * * * *", null, null, null));
-        assertThat(narrowed.body()).containsEntry("status", "daily_limit");
+        assertThat(narrowed.status()).isEqualTo(TaskToolStatus.DAILY_LIMIT);
         TaskToolResult once = edit("다른 일", new TaskToolInput(null, null, null, "2027-01-02T09:00", null, null));
-        assertThat(once.body()).containsEntry("status", "invalid_schedule");
+        assertThat(once.status()).isEqualTo(TaskToolStatus.INVALID_SCHEDULE);
     }
 
 
@@ -260,9 +261,10 @@ class WatchTaskTest extends ProactiveTestSupport {
     void existingWatchTellsWhatItWatches() {
         watch(TITLE, HOURLY);
 
-        assertThat(create(TITLE, HOURLY).body()).containsEntry("status", "exists")
-            .hasEntrySatisfying("instruction", seen -> assertThat(String.valueOf(seen)).contains(INSTRUCTION, "<external-data>"))
-            .hasEntrySatisfying("message", told -> assertThat(String.valueOf(told)).contains("다르면", "title"));
+        var found = (TaskChangeReply)create(TITLE, HOURLY);
+        assertThat(found.status()).isEqualTo(TaskToolStatus.EXISTS);
+        assertThat(found.instruction()).contains(INSTRUCTION, "<external-data>");
+        assertThat(found.message()).contains("다르면", "title");
         assertThat(service.overview(user).tasks()).hasSize(1);
     }
 
@@ -271,15 +273,15 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("멈춘 지켜보기를 다시 부탁하면 돌고 있지 않다고 알리고 다시 켜게 한다. 사이트가 막아 멈춘 일은 사용자가 짚을 때만 켜게 한다")
     void existingWatchTellsItIsStopped() throws Exception {
         Task task = watch(TITLE, HOURLY);
-        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).as("켜져 있으면 멈췄다고 하지 않는다").doesNotContain("멈춰 있어");
+        assertThat(((TaskChangeReply)create(TITLE, HOURLY)).message()).as("켜져 있으면 멈췄다고 하지 않는다").doesNotContain("멈춰 있어");
 
         service.pause(user, task.publicId());
-        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다", "task_set_state 의 active 로 다시 켜고").doesNotContain("사이트가 막아");
+        assertThat(((TaskChangeReply)create(TITLE, HOURLY)).message()).contains("확인이 돌지 않는다", "task_set_state 의 active 로 다시 켜고").doesNotContain("사이트가 막아");
         assertThat(state(task)).as("서버가 스스로 켜지 않는다").isEqualTo(TaskState.PAUSED);
 
         service.resume(user, task.publicId());
         fire(task, 0, result("보지 못했다", false, null, "비정상 접근이라고 안내했다"));
-        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다", "사이트가 막아 멈췄으므로 스스로 켜지 않는다", "짚어")
+        assertThat(((TaskChangeReply)create(TITLE, HOURLY)).message()).contains("확인이 돌지 않는다", "사이트가 막아 멈췄으므로 스스로 켜지 않는다", "짚어")
             .doesNotContain("다시 켰다고 알린다");
         assertThat(service.overview(user).tasks()).hasSize(1);
     }
@@ -290,12 +292,12 @@ class WatchTaskTest extends ProactiveTestSupport {
     void startTextIsRefusedOnWatch() {
         TaskToolResult refused = requests.create(user, origin(),
             new TaskToolInput(TITLE, INSTRUCTION, HOURLY, null, null, "표를 예매해 줘", true, List.of(ASK), List.of(), null), false);
-        assertThat(refused.error()).isTrue();
-        assertThat(refused.body()).containsEntry("status", "start_text_on_watch");
+        assertThat(refused).isInstanceOf(TaskToolFailure.class);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.START_TEXT_ON_WATCH);
         assertThat(tasks.findAll()).isEmpty();
 
         Task task = watch(TITLE, HOURLY);
-        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null, "표를 예매해 줘")).body()).containsEntry("status", "start_text_on_watch");
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null, "표를 예매해 줘")).status()).isEqualTo(TaskToolStatus.START_TEXT_ON_WATCH);
         assertThat(tasks.findById(task.id()).orElseThrow().title()).isEqualTo(TITLE);
     }
 
@@ -307,11 +309,11 @@ class WatchTaskTest extends ProactiveTestSupport {
 
         TaskToolResult refused = edit(TITLE, new TaskToolInput("새 이름", null, null, null, "never", null));
 
-        assertThat(refused.error()).isTrue();
-        assertThat(refused.body()).containsEntry("status", "notify_on_watch");
+        assertThat(refused).isInstanceOf(TaskToolFailure.class);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.NOTIFY_ON_WATCH);
         assertThat(tasks.findById(task.id()).orElseThrow().title()).isEqualTo(TITLE);
 
-        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, "always", null)).body()).containsEntry("status", "updated");
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, "always", null)).status()).isEqualTo(TaskToolStatus.UPDATED);
         assertThat(tasks.findById(task.id()).orElseThrow().title()).isEqualTo("새 이름");
     }
 
@@ -328,11 +330,11 @@ class WatchTaskTest extends ProactiveTestSupport {
 
         assertThat(service.get(user, task.publicId()).lastSeen().blocked()).as("상세").isFalse();
         assertThat(service.overview(user).tasks()).as("목록").singleElement().satisfies(row -> assertThat(row.lastSeen().blocked()).isFalse());
-        assertThat(String.valueOf(create(TITLE, HOURLY).body().get("message"))).contains("확인이 돌지 않는다").doesNotContain("사이트가 막아");
+        assertThat(((TaskChangeReply)create(TITLE, HOURLY)).message()).contains("확인이 돌지 않는다").doesNotContain("사이트가 막아");
         Task other = watch("가상극장 다른 회차", "0 9 * * *");
         fire(other, 1, result("표가 없다", false, null, null));
         assertThat(stub().received().getLast().input()).doesNotContain("비정상 접근이라고 안내했다");
-        assertThat(requests.setPaused(user, TITLE, false, true).body()).as("사용자 없는 실행도 켤 수 있다").containsEntry("status", "active");
+        assertThat(requests.setPaused(user, TITLE, false, true).status()).as("사용자 없는 실행도 켤 수 있다").isEqualTo(TaskToolStatus.ACTIVE);
     }
 
 
@@ -546,15 +548,15 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(service.get(user, task.publicId()).lastSeen().blocked()).isTrue();
 
         TaskToolResult refused = requests.setPaused(user, TITLE, false, true);
-        assertThat(refused.error()).isTrue();
-        assertThat(refused.body()).containsEntry("status", "site_blocked");
+        assertThat(refused).isInstanceOf(TaskToolFailure.class);
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.SITE_BLOCKED);
         assertThat(state(task)).isEqualTo(TaskState.PAUSED);
 
         Task other = watch("가상극장 다른 회차", "0 9 * * *");
         fire(other, 1, result("같은 사이트라 열지 않았다", false, null, null));
         assertThat(stub().received().getLast().input()).contains(TITLE, "비정상 접근이라고 안내했다");
 
-        assertThat(requests.setPaused(user, TITLE, false, false).body()).containsEntry("status", "active");
+        assertThat(requests.setPaused(user, TITLE, false, false).status()).isEqualTo(TaskToolStatus.ACTIVE);
         assertThat(state(task)).isEqualTo(TaskState.ACTIVE);
     }
 
@@ -640,12 +642,12 @@ class WatchTaskTest extends ProactiveTestSupport {
             .withSentParts(PendingMessageStore.decode(PendingMessageStore.encode(queue)).questionParts()));
 
         for (String quote : List.of("하지 않은 말", "이어서 해 줘", "로그인을 마쳤어요", "예약해 둔 지시", "비서가 한 말", started, retried)) {
-            assertThat(create(TITLE, HOURLY, "표 나오면 알려 줘", quote).body()).as(quote).containsEntry("status", "request_quotes");
+            assertThat(create(TITLE, HOURLY, "표 나오면 알려 줘", quote).status()).as(quote).isEqualTo(TaskToolStatus.REQUEST_QUOTES);
         }
-        assertThat(create(TITLE, HOURLY, new String[0]).body()).containsEntry("status", "request_quotes");
+        assertThat(create(TITLE, HOURLY, new String[0]).status()).isEqualTo(TaskToolStatus.REQUEST_QUOTES);
         assertThat(service.overview(user).tasks()).isEmpty();
 
-        assertThat(create(TITLE, HOURLY, "토요일 저녁, 가운데 자리로", "표 나오면 알려 줘", "가상극장").body()).containsEntry("status", "created");
+        assertThat(create(TITLE, HOURLY, "토요일 저녁, 가운데 자리로", "표 나오면 알려 줘", "가상극장").status()).isEqualTo(TaskToolStatus.CREATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
         assertThat(onlyWatch().resumedAt()).as("만들기는 다시 켠 시각을 적지 않는다").isNull();
     }
@@ -655,22 +657,22 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("인용을 주지 않으면 이번 사용자 글을 서버가 붙여 만들고 고치며, 같은 글로 두 번 고쳐도 한 번만 저장한다. 단추가 넣은 글은 붙이지 않는다")
     void attachesThisMessageWithoutQuotes() {
         Long ask = say(ASK);
-        assertThat(requests.create(user, originOf(ask), watchInput(), false).body()).containsEntry("status", "created");
+        assertThat(requests.create(user, originOf(ask), watchInput(), false).status()).isEqualTo(TaskToolStatus.CREATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask);
 
         Long change = say("두 자리 말고 세 자리로");
         Long turn = originOf(change);
         for (String instruction : List.of("세 자리를 본다", "토요일의 세 자리를 본다")) {
-            assertThat(requests.update(user, turn, TITLE, based(changed(instruction, List.of(), List.of()), TITLE), false, false).body())
-                .containsEntry("status", "updated");
+            assertThat(requests.update(user, turn, TITLE, based(changed(instruction, List.of(), List.of()), TITLE), false, false).status())
+                .isEqualTo(TaskToolStatus.UPDATED);
             assertThat(onlyWatch().instruction()).isEqualTo(instruction);
         }
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
 
         Long pressed = messages.save(ChatMessage.fromUser(room(), user.id(), "네 자리로 바꿔 줘", clock.instant())
             .withSentParts(SentParts.of(TextSource.BUTTON, "네 자리로 바꿔 줘", clock.instant()))).id();
-        assertThat(requests.update(user, originOf(pressed), TITLE, based(changed("네 자리를 본다", List.of(), List.of()), TITLE), false, false).body())
-            .containsEntry("status", "request_quotes");
+        assertThat(requests.update(user, originOf(pressed), TITLE, based(changed("네 자리를 본다", List.of(), List.of()), TITLE), false, false).status())
+            .isEqualTo(TaskToolStatus.REQUEST_QUOTES);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, change);
     }
 
@@ -683,12 +685,12 @@ class WatchTaskTest extends ProactiveTestSupport {
         Long steered = steer(turn, "두 자리 말고 세 자리로", SteerState.DELIVERED);
         steer(turn, "네 자리로", SteerState.NOT_DELIVERED);
 
-        assertThat(requests.create(user, turn, watchInput(), false).body()).containsEntry("status", "created");
+        assertThat(requests.create(user, turn, watchInput(), false).status()).isEqualTo(TaskToolStatus.CREATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered);
 
         Long later = steer(turn, "다섯 자리로", SteerState.DELIVERED);
-        assertThat(requests.update(user, turn, TITLE, based(changed("다섯 자리를 본다", List.of(), List.of()), TITLE), false, false).body())
-            .containsEntry("status", "updated");
+        assertThat(requests.update(user, turn, TITLE, based(changed("다섯 자리를 본다", List.of(), List.of()), TITLE), false, false).status())
+            .isEqualTo(TaskToolStatus.UPDATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, steered, later);
     }
 
@@ -704,14 +706,14 @@ class WatchTaskTest extends ProactiveTestSupport {
         steer(unasked, "오전만", SteerState.DELIVERED);
 
         for (Long execution : List.of(turn, unasked)) {
-            assertThat(requests.create(user, execution, watchInput(), false).body()).containsEntry("status", "request_quotes");
+            assertThat(requests.create(user, execution, watchInput(), false).status()).isEqualTo(TaskToolStatus.REQUEST_QUOTES);
         }
         assertThat(tasks.findByOwnerUserIdAndKindAndStateNotOrderByIdDesc(user.id(), TaskKind.WATCH, TaskState.ARCHIVED)).isEmpty();
 
         Long ask = say(ASK);
-        assertThat(requests.create(user, originOf(ask), watchInput(), false).body()).containsEntry("status", "created");
-        assertThat(requests.update(user, turn, TITLE, based(changed("오전만 본다", List.of(), List.of()), TITLE), false, false).body())
-            .containsEntry("status", "updated");
+        assertThat(requests.create(user, originOf(ask), watchInput(), false).status()).isEqualTo(TaskToolStatus.CREATED);
+        assertThat(requests.update(user, turn, TITLE, based(changed("오전만 본다", List.of(), List.of()), TITLE), false, false).status())
+            .isEqualTo(TaskToolStatus.UPDATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactlyInAnyOrder(ask, steered);
     }
 
@@ -726,7 +728,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         Long steered = steer(first, "세 자리로", SteerState.DELIVERED);
         Long continued = originOf(ask);
 
-        assertThat(requests.create(user, continued, watchInput(), false).body()).containsEntry("status", "created");
+        assertThat(requests.create(user, continued, watchInput(), false).status()).isEqualTo(TaskToolStatus.CREATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(ask, carried, steered);
     }
 
@@ -739,7 +741,7 @@ class WatchTaskTest extends ProactiveTestSupport {
         primaries.make(other, newAgent(other));
         messages.save(ChatMessage.fromUser(rooms.findOrCreate(other).id(), other.id(), ASK, clock.instant()));
 
-        assertThat(create(TITLE, HOURLY, ASK).body()).containsEntry("status", "request_quotes");
+        assertThat(create(TITLE, HOURLY, ASK).status()).isEqualTo(TaskToolStatus.REQUEST_QUOTES);
     }
 
 
@@ -749,22 +751,22 @@ class WatchTaskTest extends ProactiveTestSupport {
         Task task = watch(TITLE, HOURLY);
         Long first = task.requestMessageIds().getFirst();
         messages.saveAll(IntStream.range(0, 200).mapToObj(n -> ChatMessage.fromUser(room(), user.id(), "다른 이야기 " + n, clock.instant())).toList());
-        assertThat(create("다른 일", "0 9 * * *", ASK).body()).as("200개 밖의 글은 새로 인용하지 못한다").containsEntry("status", "request_quotes");
+        assertThat(create("다른 일", "0 9 * * *", ASK).status()).as("200개 밖의 글은 새로 인용하지 못한다").isEqualTo(TaskToolStatus.REQUEST_QUOTES);
 
-        assertThat(edit(TITLE, changed("세 자리를 본다", List.of(), List.of())).body()).containsEntry("status", "request_quotes");
-        assertThat(edit(TITLE, changed("세 자리를 본다", List.of("하지 않은 말"), List.of())).body()).containsEntry("status", "request_quotes");
+        assertThat(edit(TITLE, changed("세 자리를 본다", List.of(), List.of())).status()).isEqualTo(TaskToolStatus.REQUEST_QUOTES);
+        assertThat(edit(TITLE, changed("세 자리를 본다", List.of("하지 않은 말"), List.of())).status()).isEqualTo(TaskToolStatus.REQUEST_QUOTES);
         assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
 
         Long second = say("두 자리 말고 세 자리로");
-        assertThat(requests.update(user, origin(), TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()), false, false).body()).as("지켜보기의 조건도 지문이 있어야 바꾼다")
-            .containsEntry("status", "stale");
+        assertThat(requests.update(user, origin(), TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()), false, false).status()).as("지켜보기의 조건도 지문이 있어야 바꾼다")
+            .isEqualTo(TaskToolStatus.STALE);
         assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first);
-        assertThat(edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of())).body()).containsEntry("status", "updated");
+        assertThat(edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of())).status()).isEqualTo(TaskToolStatus.UPDATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
-        assertThat(edit(TITLE, changed("다시 두 자리를 본다", List.of("세 자리로"), List.of())).body()).as("이미 저장한 글만으로는 바꾸지 못한다")
-            .containsEntry("status", "request_quotes");
+        assertThat(edit(TITLE, changed("다시 두 자리를 본다", List.of("세 자리로"), List.of())).status()).as("이미 저장한 글만으로는 바꾸지 못한다")
+            .isEqualTo(TaskToolStatus.REQUEST_QUOTES);
 
         fire(task, 0, result("토요일 저녁 표가 세 장 있다", true, "표가 나왔어요", null));
         ChatMessage line = onlyLine();
@@ -777,19 +779,19 @@ class WatchTaskTest extends ProactiveTestSupport {
     @DisplayName("이미 셋을 저장한 작업에도 더하고, 열 개를 넘거나 저장하지 않은 번호를 빼려 하면 거절하며, 뺄 번호를 주면 그 글만 뺀다")
     void limitsStoredRequests() {
         List<Long> stored = new ArrayList<>(List.of(say("부탁 하나"), say("부탁 둘"), say("부탁 셋")));
-        assertThat(create(TITLE, HOURLY, "부탁 하나", "부탁 둘", "부탁 셋").body()).containsEntry("status", "created");
+        assertThat(create(TITLE, HOURLY, "부탁 하나", "부탁 둘", "부탁 셋").status()).isEqualTo(TaskToolStatus.CREATED);
         for (int n = 4; n <= 10; n++) {
             stored.add(say("조건 " + n + "번"));
-            assertThat(edit(TITLE, changed("지시 " + n, List.of("조건 " + n + "번"), List.of())).body()).containsEntry("status", "updated");
+            assertThat(edit(TITLE, changed("지시 " + n, List.of("조건 " + n + "번"), List.of())).status()).isEqualTo(TaskToolStatus.UPDATED);
         }
         assertThat(onlyWatch().requestMessageIds()).isEqualTo(stored);
 
         Long eleventh = say("조건 열하나");
-        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of())).body()).containsEntry("status", "request_ids");
-        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of(eleventh))).body()).containsEntry("status", "request_ids");
+        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of())).status()).isEqualTo(TaskToolStatus.REQUEST_IDS);
+        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of(eleventh))).status()).isEqualTo(TaskToolStatus.REQUEST_IDS);
         assertThat(onlyWatch().requestMessageIds()).isEqualTo(stored);
 
-        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of(stored.get(1)))).body()).containsEntry("status", "updated");
+        assertThat(edit(TITLE, changed("지시 11", List.of("조건 열하나"), List.of(stored.get(1)))).status()).isEqualTo(TaskToolStatus.UPDATED);
         stored.remove(1);
         stored.add(eleventh);
         assertThat(onlyWatch().requestMessageIds()).isEqualTo(stored);
@@ -803,17 +805,17 @@ class WatchTaskTest extends ProactiveTestSupport {
         Long second = say("부탁 둘");
         create(TITLE, HOURLY, "부탁 하나", "부탁 둘");
 
-        assertThat(edit(TITLE, dropped(List.of(first, second))).body()).containsEntry("status", "request_ids");
+        assertThat(edit(TITLE, dropped(List.of(first, second))).status()).isEqualTo(TaskToolStatus.REQUEST_IDS);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(first, second);
-        assertThat(edit(TITLE, dropped(List.of(first))).body()).containsEntry("status", "updated");
+        assertThat(edit(TITLE, dropped(List.of(first))).status()).isEqualTo(TaskToolStatus.UPDATED);
         assertThat(onlyWatch().requestMessageIds()).containsExactly(second);
         assertThat(onlyWatch().instruction()).isEqualTo(INSTRUCTION);
-        assertThat(edit(TITLE, dropped(List.of(second))).body()).containsEntry("status", "request_ids");
+        assertThat(edit(TITLE, dropped(List.of(second))).status()).isEqualTo(TaskToolStatus.REQUEST_IDS);
 
         fire(onlyWatch(), 0, result("토요일 저녁 표가 두 장 있다", true, "표가 나왔어요", null));
         jdbc.update("update task set request_message_ids = null where id = ?", onlyWatch().id());
         assertThat(resumes.resume(user, onlyLine().id()).outcome()).isEqualTo(ResumeOutcome.REQUEST_GONE);
-        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null, null)).body()).containsEntry("status", "request_ids");
+        assertThat(edit(TITLE, new TaskToolInput("새 이름", null, null, null, null, null)).status()).isEqualTo(TaskToolStatus.REQUEST_IDS);
         assertThat(onlyWatch().title()).isEqualTo(TITLE);
     }
 
@@ -829,11 +831,11 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(onlyWatch().cronExpr()).isEqualTo(HOURLY);
         service.update(user, task.publicId(), new TaskInput("새 이름", INSTRUCTION, daily, null, null, null, null), task.contentHash());
         assertThat(onlyWatch().cronExpr()).isEqualTo("0 9 * * *");
-        assertThat(edit("새 이름", new TaskToolInput(null, null, "0 10 * * *", null, null, null)).body()).as("시각만 바꾸면 인용이 필요 없다").containsEntry("status", "updated");
+        assertThat(edit("새 이름", new TaskToolInput(null, null, "0 10 * * *", null, null, null)).status()).as("시각만 바꾸면 인용이 필요 없다").isEqualTo(TaskToolStatus.UPDATED);
 
         TaskToolResult refused = requests.update(user, origin(), "새 이름", changed("숨은 지시", List.of(ASK), List.of()), true, false);
-        assertThat(refused.body()).containsEntry("status", "user_only");
-        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null, null), true, false).body()).containsEntry("status", "user_only");
+        assertThat(refused.status()).isEqualTo(TaskToolStatus.USER_ONLY);
+        assertThat(requests.update(user, origin(), "새 이름", new TaskToolInput(TITLE, null, null, null, null, null), true, false).status()).isEqualTo(TaskToolStatus.USER_ONLY);
         assertThat(onlyWatch().title()).isEqualTo("새 이름");
         assertThat(onlyWatch().requestMessageIds()).isEqualTo(task.requestMessageIds());
     }
@@ -846,15 +848,15 @@ class WatchTaskTest extends ProactiveTestSupport {
         Long second = say("세 자리로 바꿔 줘");
         edit(TITLE, changed("세 자리를 본다", List.of("세 자리로"), List.of()));
 
-        Map<String, Object> read = (Map<String, Object>)requests.read(user, TITLE).body().get("task");
-        assertThat(read).containsEntry("watch", true)
-            .containsEntry("request", List.of(Map.of("id", first, "text", ASK), Map.of("id", second, "text", "세 자리로 바꿔 줘")));
-        assertThat((String)read.get("instruction")).contains("<external-data>\n세 자리를 본다\n</external-data>");
+        TaskReadItem read = ((TaskReadReply)requests.read(user, TITLE)).task();
+        assertThat(read.item().watch().watch()).isTrue();
+        assertThat(read.item().request()).containsExactly(TaskRequestText.of(first, ASK), TaskRequestText.of(second, "세 자리로 바꿔 줘"));
+        assertThat(read.instruction()).contains("<external-data>\n세 자리를 본다\n</external-data>");
 
         messages.deleteById(first);
-        read = (Map<String, Object>)requests.read(user, TITLE).body().get("task");
-        assertThat(read).containsEntry("request", List.of(Map.of("id", first, "deleted", true), Map.of("id", second, "text", "세 자리로 바꿔 줘")));
-        assertThat((String)read.get("instruction")).contains("세 자리를 본다");
+        read = ((TaskReadReply)requests.read(user, TITLE)).task();
+        assertThat(read.item().request()).containsExactly(TaskRequestText.of(first, null), TaskRequestText.of(second, "세 자리로 바꿔 줘"));
+        assertThat(read.instruction()).contains("세 자리를 본다");
     }
 
 
@@ -874,8 +876,8 @@ class WatchTaskTest extends ProactiveTestSupport {
         assertThat(resumes.resume(user, line.id()).outcome()).as("시작한 표시를 남기지 않는다").isEqualTo(ResumeOutcome.REQUEST_GONE);
         String section = records.sectionOf(user, line.conversationId(), List.of(ResumeRef.watch(line.id())));
         assertThat(section).contains("이어서 하지 않는다", "다시 말해 달라고").doesNotContain("토요일 저녁", "세 자리");
-        assertThat((List<Map<String, Object>>)requests.list(user).body().get("tasks")).singleElement().satisfies(item -> assertThat(item.get("request"))
-            .isEqualTo(List.of(Map.of("id", first, "deleted", true), Map.of("id", second, "text", "세 자리로 바꿔 줘"))));
+        assertThat(((TaskListReply)requests.list(user)).tasks()).singleElement().satisfies(item -> assertThat(item.request())
+            .containsExactly(TaskRequestText.of(first, null), TaskRequestText.of(second, "세 자리로 바꿔 줘")));
     }
 
 
@@ -966,9 +968,9 @@ class WatchTaskTest extends ProactiveTestSupport {
 
     /** 지금 지시문을 읽고 얻은 지문을 붙인다. */
     private TaskToolInput based(TaskToolInput changes, String title) {
-        Map<String, Object> read = (Map<String, Object>)requests.read(user, title).body().get("task");
+        TaskReadItem read = ((TaskReadReply)requests.read(user, title)).task();
         return new TaskToolInput(changes.title(), changes.instruction(), changes.cron(), changes.fireAt(), changes.notifyPolicy(), changes.startText(),
-            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), (String)read.get("base_hash"));
+            changes.watch(), changes.requestQuotes(), changes.dropRequestIds(), read.baseHash());
     }
 
 

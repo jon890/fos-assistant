@@ -23,6 +23,8 @@ import com.bifos.assistant.testsupport.MysqlCase;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -366,6 +368,62 @@ class InstructionStartupTest {
         when(broken.read()).thenThrow(new IllegalArgumentException("지시문의 머리를 읽지 못했다"));
         new Image(new InstructionCatalog(List.of(BEFORE)), broken, changes(Map.of())).check();
         assertThat(output).contains("instruction copies are unreadable");
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @DisplayName("아침 브리핑의 누르기 문장은 빈 DB 와 앞 번호까지 적용된 DB 어느 쪽으로 떠도 새 글로 쓰이고 앞 글은 그대로 남는다")
+    void advancesBriefingClickRulesFromEmptyAndPreviousDatabase() {
+        InstructionTestSupport.clear(jdbc);
+        realImage(InstructionCatalog.current()).start();
+        assertBriefingClickRules();
+
+        InstructionTestSupport.clear(jdbc);
+        InstructionId first = InstructionCatalog.BRIEFING.id().withContract(1);
+        realImage(previousBriefing(first)).start();
+        String before = stored(first);
+        assertThat(before).contains("양식을 제출하거나 저장, 삭제, 보내기 같은 단추를 누르지 않는다.");
+
+        realImage(InstructionCatalog.current()).check();
+        realImage(InstructionCatalog.current()).start();
+
+        assertBriefingClickRules();
+        assertThat(stored(first)).isEqualTo(before);
+    }
+
+
+    private void assertBriefingClickRules() {
+        Image image = realImage(InstructionCatalog.current());
+        assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web", Map.of("press", "")))
+            .contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다.")
+            .doesNotContain("저장, 삭제, 보내기 같은 단추를");
+        assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web.press"))
+            .contains("결제, 송금, 매수, 매도, 충전이 되는 단추는 누르지 않는다.",
+                "비밀번호나 개인 정보를 바꾸는 양식의 저장과 변경 단추도 누르지 않는다.",
+                "누르면 무엇이 되는지 모르면 누르지 않는다.");
+    }
+
+
+    /** 저장소의 사본과 변경 파일을 든 이미지다. 선언보다 새 번호의 변경 파일은 그 이미지에 없던 것이라 뺀다. */
+    private Image realImage(InstructionCatalog catalog) {
+        Map<InstructionId, InstructionChange> known = new TreeMap<>(new InstructionChanges().read());
+        known.keySet().removeIf(id -> catalog.declarations().stream()
+            .anyMatch(declaration -> declaration.id().key().equals(id.key()) && declaration.id().contract() < id.contract()));
+        return new Image(catalog, new InstructionCopies(), changes(known));
+    }
+
+
+    private static Set<String> without(Set<String> names, String added) {
+        return names.stream().filter(name -> !name.equals(added)).collect(Collectors.toSet());
+    }
+
+
+    private static InstructionCatalog previousBriefing(InstructionId first) {
+        InstructionDeclaration now = InstructionCatalog.BRIEFING;
+        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(now.parts(), "web.press"), without(now.slots(), "press"), now.names());
+        return new InstructionCatalog(InstructionCatalog.current().declarations().stream()
+            .map(declaration -> declaration.equals(now) ? previous : declaration).toList());
     }
 
 

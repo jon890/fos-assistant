@@ -4,6 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.mcp.application.McpBrowserActPlan;
@@ -82,6 +83,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
+    /** 어느 실행이든 마지막에 결제나 인증 화면으로 읽은 탭과 그 사용자다. 다른 화면으로 읽으면 지운다. */
+    private final Map<String, Long> guardedTabs = new LinkedHashMap<>();
 
 
     /**
@@ -135,6 +138,7 @@ public class BrowserPurchaseGrant {
             case NO_CHOICE -> submissions.maybeOrdered(caller.originExecution()).orElseGet(() -> closedPayments(caller) + "구매를 맡았지만 사람이 아직 고르고 승인하지 않았다. 좌석이나 자리를 아직 잡지 않았으면 purchase_candidates 로 후보 카드를 띄워 선택부터 받는다. "
                 + "이미 잡았으면 화면을 넘겨 사용자가 직접 결제하게 한다. " + handPayment());
             case WAITING -> "후보 카드가 사람을 기다리고 있어 결제 단추를 누르거나 화면을 넘기지 않는다. 조건을 읽으라는 지시를 받았으면 읽은 조건을 purchase_preview_report 로 보고한다. "
+                + "금액을 모르는 회차를 사람이 골랐다는 지시를 받았으면 읽은 금액과 좌석으로 purchase_candidates 를 부른다. "
                 + "그 밖에는 카드에서 고르거나 확인해 달라고 알리고 사람의 선택을 기다린다.";
             // 승인에 묶인 화면은 구매용으로 다시 읽어 purchase_available 이 켜진다. 여기 온 화면은 묶이지 않았다
             case APPROVED -> "사람이 고르고 승인받은 구매지만 이 화면은 아직 그 승인으로 누를 수 있는 화면이 아니다. 승인한 대로 결제할 수 있으면 화면을 넘기지 않는다. "
@@ -277,6 +281,8 @@ public class BrowserPurchaseGrant {
 
     private synchronized void remember(McpCaller caller, ScreenRead screen, Bound bound) {
         PageRead read = screen.read();
+        guardedTabs.remove(screen.tabId());
+        guard(caller, screen);
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
@@ -284,6 +290,20 @@ public class BrowserPurchaseGrant {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
             assigned.remove(expired);
+        }
+    }
+
+
+    /** 결제나 인증 화면으로 읽은 탭을 기억한다. 모델에 보여 주지 않고 조작 앞뒤에만 읽은 화면도 부른다. 다른 화면으로 바뀐 것은 모델에 보여 줄 때 지운다. */
+    public synchronized void guard(McpCaller caller, ScreenRead screen) {
+        PageRead read = screen.read();
+        if (screen.tabId() == null || !read.paymentScreen() && !read.authenticationRequired()) {
+            return;
+        }
+        guardedTabs.remove(screen.tabId());
+        guardedTabs.put(screen.tabId(), caller.user().id());
+        if (guardedTabs.size() > 1024) {
+            guardedTabs.remove(guardedTabs.keySet().iterator().next());
         }
     }
 
@@ -468,6 +488,33 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /**
+     * 앞선 결제가 정리되지 않아 구매 단추를 누르지 않을 까닭이다. 보낸 결제의 결과를 기다리거나, 넘긴 주문서가 정리되지 않았거나, 승인한 뒤 돌려받은 화면이 있다. 없으면 비어 있다.
+     *
+     * <p>주문서를 다시 여는 중이면 같은 주문의 자리를 다시 잡아야 하므로, 승인에 묶이지 않은 화면은 막지 않는다.
+     */
+    public Optional<PurchaseActOutcome> unsettled(McpCaller caller, ScreenRead screen) {
+        if (!usesChoice(caller)) {
+            return Optional.empty();
+        }
+        var checking = checkingOrders(caller);
+        if (checking.isPresent()) {
+            return checking;
+        }
+        if (reopeningSheet(caller).isPresent() && !available(caller, screen)) {
+            return Optional.empty();
+        }
+        try {
+            submissions.requireReady(caller.originExecution());
+        } catch (PurchaseSubmissions.NotReady ex) {
+            return Optional.of(notReady(caller, ex));
+        } catch (PurchaseSubmissions.SheetHanded ex) {
+            return Optional.of(sheetHanded(ex));
+        }
+        return handedSheetEnded(caller).map(reason -> sheetHanded(new PurchaseSubmissions.SheetHanded("주문서를 이미 사람에게 넘겼다. " + reason)));
+    }
+
+
     private static PurchaseActOutcome sheetHanded(PurchaseSubmissions.SheetHanded why) {
         return new PurchaseActOutcome(true, Map.of("status", "purchase_already_handed", "message", why.getMessage() + " 결제 단추는 누르지 않았다."));
     }
@@ -479,9 +526,18 @@ public class BrowserPurchaseGrant {
                 reopeningSheet(caller).map(HANDED_OVER_REOPENING::concat).orElse(HANDED_OVER));
             case PurchaseSubmissions.HandoffOpen ex -> Map.of("status", McpBrowserActPlan.PURCHASE_WAITING_RETURN, "message",
                 "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.");
-            case PurchaseSubmissions.OrdersUnchecked ex -> Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message",
-                submissions.checkOrders(caller.originExecution(), ex.order()));
+            case PurchaseSubmissions.OrdersUnchecked ex -> ordersUnchecked(caller, ex);
         });
+    }
+
+
+    /** 내역 확인을 시작하려는 사이 사람이 화면을 열었으면, 내역을 열라는 다음 할 일 없이 기다리라고만 답한다. */
+    private Map<String, Object> ordersUnchecked(McpCaller caller, PurchaseSubmissions.OrdersUnchecked why) {
+        try {
+            return Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message", submissions.checkOrders(caller.originExecution(), why.order()));
+        } catch (PurchaseSubmissions.HandoffOpen ex) {
+            return notReady(caller, ex).body();
+        }
     }
 
 
@@ -594,6 +650,20 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 구매용으로 다시 읽은 화면이 앞서 일반 읽기로 읽은 화면 그대로인가. 다시 읽는 동안 알림창을 닫았으면 비서가 그 글을 보지 못해 바뀐 것으로 본다. */
+    public static boolean sameScreen(ScreenRead observed, ScreenRead screen, List<String> refs) {
+        return observed.read().status() == PageReadStatus.OK && observed.dialogs().closed().isEmpty()
+            && sameTargets(observed.read(), screen.read(), refs);
+    }
+
+
+    /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
+    private static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
+        return refs.stream().allMatch(ref -> one.element(ref).flatMap(before -> other.element(ref)
+            .filter(now -> Stream.of("kind", "label", "toggle", "checked").allMatch(field -> Objects.equals(before.get(field), now.get(field))))).isPresent());
+    }
+
+
     /** 이 실행이 마지막 선택으로 맡은 구매 화면을 읽었는가. 이 탭의 준비 단계는 읽기 방식만 달라진 같은 번호의 단추를 받는다. */
     public boolean choiceTab(McpCaller caller) {
         return usesChoice(caller) && boundTab(caller);
@@ -692,7 +762,7 @@ public class BrowserPurchaseGrant {
 
         /** 어느 칸이 달라졌는지 알리는 이름이다. 요소 번호({@code ref})는 찾은 자리라 비교하지 않는다. */
         private static final List<String> FIELDS = List.of("kind", "label", "href", PageRead.DESTINATION, "toggle", "radio", "checked", "disabled", "readonly", "human_only",
-            "reason", "effect", "delegatable", "free_click", "click_kind", "input_type", "selected", "options", "options_truncated", "expanded");
+            "reason", "effect", "delegatable", "free_click", "input_type", "selected", "options", "options_truncated", "expanded");
         /** 이름이 같아도 이 앞쪽 칸이 다르면 다른 대상이거나 켜짐 상태가 바뀐 것이다. */
         private static final int TARGET_FIELDS = FIELDS.indexOf("disabled");
 
@@ -872,6 +942,20 @@ public class BrowserPurchaseGrant {
         return restrictFreeClick(caller, tabId, url)
             || caller.originExecution().subtaskId() != null && preparation.startedPlan(caller.executionId())
             || preparation.afterPurchase(caller.originExecution(), tabs.screenSince(caller.browserKey()).orElse(null));
+    }
+
+
+    /**
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
+     * 판단하지 않는다.
+     */
+    public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
+        synchronized (this) {
+            if (caller.user().id().equals(guardedTabs.get(tabId))) {
+                return true;
+            }
+        }
+        return purchaseRelated(caller, tabId, url);
     }
 
 

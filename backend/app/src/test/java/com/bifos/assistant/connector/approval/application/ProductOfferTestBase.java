@@ -1,11 +1,11 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.time.Instant;
 import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.action.domain.type.ActionDecision;
 import com.bifos.assistant.connector.action.domain.ToolPolicyDecision;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.testsupport.LockWaitQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;

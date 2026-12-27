@@ -1,0 +1,49 @@
+components:
+  schemas:
+    ToggleToolsetRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
+    ToolsetView:
+      type: object
+      required: [name, label, description, tier, enabled, editable, requiresPrivate, hidden]
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        tier:
+          $ref: '#/components/schemas/ToolsetTier'
+        enabled:
+          type: boolean
+        editable:
+          type: boolean
+        requiresPrivate:
+          type: boolean
+        hidden:
+          type: boolean
+    ToolsetsView:
+      type: object
+      required: [toolsets, unclassifiedEnabled, shellOrFileEnabled, skillsEnabled]
+      properties:
+        toolsets:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolsetView'
+        unclassifiedEnabled:
+          type: array
+          items:
+            type: string
+        shellOrFileEnabled:
+          type: boolean
+          description: 도구를 화면에서 숨겨도 셸이나 파일 도구가 실제로 켜져 있으면 참이다
+        skillsEnabled:
+          type: boolean
+    ToolsetTier:
+      type: string
+      enum: [OWNER, ADMIN]

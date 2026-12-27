@@ -99,6 +99,10 @@ public interface PaymentFlowHooks {
     Set<Long> reopenedPayments(Collection<ConnectorAction> handoffs);
 
 
+    /** 결제를 보낸 카드에서 사람이 승인한 예매 회차를 넘기기 줄 번호별로 준다. 보내기 전에 넘긴 주문서와 예매가 아닌 줄, 읽지 못한 줄은 넣지 않는다. */
+    Map<Long, String> approvedShowtimes(Collection<ConnectorAction> handoffs);
+
+
     /**
      * 실행 줄 정리({@code settleAll})가 끊긴 승인 줄을 끝냈다. 그 승인 줄이 지금 시도인 다시 누르기 중({@code RESUBMITTING}) 묶음을 결과 모름으로 닫는다. 서버가 살아
      * 있는 동안 결과 저장이 실패해 남은 묶음을 다음 기동까지 두지 않으려는 것이다(설계 「기동 정리」 표의 {@code RESUBMITTING} 줄).

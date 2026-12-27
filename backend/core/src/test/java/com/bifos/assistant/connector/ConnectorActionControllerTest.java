@@ -29,7 +29,7 @@ import com.bifos.assistant.connector.approval.application.dto.ConnectorGrantView
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionController;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftJobs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.CheckoutActionSummary;

@@ -37,4 +37,20 @@ class McpPlanPreviewOffTest extends McpPlanToolsSupport {
         ((ObjectNode)arguments.get("steps").get(0)).remove("summary");
         assertThat(result(call("agent_delegate_steps", arguments, root)).path("work_id").asLong()).as("preview: false 는 지금 맡기기다").isPositive();
     }
+
+
+    @Test
+    @DisplayName("계획 보이기를 끄면 preview 없이 온 known 도 버리지 않고 거절하며, 조건을 task 에 적어 다시 부르라고 알린다")
+    void refusesKnownWithWayToKeepIt() throws Exception {
+        String root = McpCallSigner.newRoot();
+        turn(root);
+        ObjectNode arguments = plan(null, json.createArrayNode().add(step("find", "숙소 찾기")), questions(0));
+        arguments.remove("preview");
+
+        var refused = refusal(call("agent_delegate_steps", arguments, root));
+
+        assertThat(refused.path("message").asString()).contains("known", "summary");
+        assertThat(refused.path("next").asString()).contains("task 에 적는다");
+        assertThat(subtasks.findAll()).isEmpty();
+    }
 }

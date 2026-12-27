@@ -17,6 +17,7 @@ import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.modelchoice.application.ModelExecutionStart;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures.UnavailableOutcome;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentialFailures;
 import com.bifos.assistant.crypto.domain.KeyOwner;
@@ -32,8 +33,8 @@ import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.subscription.application.ProviderCredentialReflector;
-import com.bifos.assistant.subscription.application.ProviderCredentialStore;
+import com.bifos.assistant.subscription.application.service.ProviderCredentialReflector;
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -161,8 +162,8 @@ class ProviderCredentialFailuresTest {
         ResolvedModelTier personal = new ResolvedModelTier(ModelChoice.of("personal-sub-provider", "m1", null), ModelTier.MEDIUM, PROVIDER);
         ResolvedModelTier sharedTier = new ResolvedModelTier(ModelChoice.of("shared-provider", "m", null), ModelTier.MEDIUM);
 
-        assertThat(modelExecutionStart.start(user, first, agent -> personal, (agent, model) -> "run").appliedRevision()).isEqualTo(revision);
-        assertThat(modelExecutionStart.start(user, first, agent -> sharedTier, (agent, model) -> "run").appliedRevision()).isNull();
+        assertThat(modelExecutionStart.start(user, first, StartKind.NEW_REQUEST, agent -> personal, (agent, model, scope) -> "run").appliedRevision()).isEqualTo(revision);
+        assertThat(modelExecutionStart.start(user, first, StartKind.NEW_REQUEST, agent -> sharedTier, (agent, model, scope) -> "run").appliedRevision()).isNull();
     }
 
 
