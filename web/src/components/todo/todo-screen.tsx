@@ -50,7 +50,8 @@ export function TodoScreen({
       description={PAGE_HEADS.todo.description}
     >
       <Tabs value={selected} onValueChange={select}>
-        <TabsList aria-label="할 일 보기">
+        {/* 글자를 키워 두 탭이 한 줄에 들지 않으면 「추천」 이 아래 줄로 내려간다. */}
+        <TabsList aria-label="할 일 보기" className="flex-wrap">
           <TabsTrigger value="progress" data-testid="todo-tab-progress">
             진행 상황
             {/* 수가 늦게 와도 탭 폭이 바뀌어 「추천」 이 밀리지 않게 자리를 늘 잡는다(rule-61). */}
