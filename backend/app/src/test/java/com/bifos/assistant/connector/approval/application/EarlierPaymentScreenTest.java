@@ -253,6 +253,26 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
     }
 
 
+    @Test
+    @DisplayName("사용자가 앞 결제 화면을 보는 동안 새 카드를 청하면, 앞 승인을 거두거나 내역 확인을 시작하지 않고 기다리라고 답하며, 화면을 닫은 뒤에는 이어 간다")
+    void newCardWaitsWhileViewing() {
+        choosingAgain();
+        var earlier = handoff().publicId();
+        approvesAgain();
+        conversationSheetReturned();
+        openScreen(earlier);
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThat(candidates.receive(caller, cupListing())).contains("돌려받을 때까지 기다린다").doesNotContain("lookupId=", "를 표시했다", "반복하지 않는다");
+        assertThat(jdbc.queryForObject("select status from product_offer where public_id = ?", String.class, id)).as("앞 승인은 그대로다").isEqualTo("CHOSEN");
+
+        closeScreen();
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(candidates.receive(caller, cupListing())).as("화면을 닫은 뒤").contains("먼저 주문 내역을 확인한다", "lookupId=");
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
     /** 첫 결제가 만료되고 다시 보낼 시간도 지나 새로 고르기를 기다린다. */
     private void choosingAgain() {
         approvedOnTab();

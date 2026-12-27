@@ -2253,7 +2253,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 금액 확인을 기다리는 사이 대화의 비서가 넘긴 주문서를 돌려받고, 사람이 오른 금액을 수락했다. */
-    private void acceptedAfterSheetReturned() {
+    void acceptedAfterSheetReturned() {
         approvedOnTab();
         acceptedAfterSheetReturnedFromApproved();
     }
@@ -2376,7 +2376,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 판정 모델이 이번 주문이 없다고 한다. */
-    private void noneJudged() {
+    void noneJudged() {
         judgeRuns.answer("{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
     }
 
