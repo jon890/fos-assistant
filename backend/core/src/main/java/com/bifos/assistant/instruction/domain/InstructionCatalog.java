@@ -364,6 +364,16 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("purchase"),
         Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
 
+    /**
+     * 예약 작업을 만드는 도구와 고치는 도구의 설명이 {@code write-rules} 자리에 함께 싣는, 작업의 지시문을 쓰는 법이다. 도구 설명이 아니라 영어 요지가 없다.
+     */
+    public static final InstructionDeclaration TASK_WRITE_RULES = new InstructionDeclaration(
+        new InstructionId("task-write-rules", 1),
+        "예약 작업의 지시문 쓰는 법",
+        Set.of(),
+        Set.of("start-text-max"),
+        Set.of("outside_access", "read_only", "directed_writes", "scheduled_writes", "instruction", "start_text"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -381,6 +391,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE, TASK_WRITE_RULES), ToolInstructions.all().stream()).toList());
     }
 }

@@ -36,12 +36,6 @@ public class McpTaskStateTool implements McpTool<TaskStateArguments> {
 
 
     @Override
-    public String lead() {
-        return "Pause or resume a scheduled task by setting its state.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.OPENS_NEW_RUN);
     }
