@@ -352,7 +352,7 @@ export const tools: readonly AgentTool[] = [
           additionalProperties: false,
           description:
             "이 호출이 실제로 누르거나 고르는 단계의 결과다. 글자 넣기만 하거나, handoff_required 로 마지막 단추 하나만 넘기거나, " +
-            "마지막 선택에서 승인한 구매를 purchase 로 이어 갈 때는 보내지 않아도 된다. handoff_required 로 넘기는 마지막 단추는 누르지 않으므로 빼고 적는다.",
+            "마지막 선택에서 승인한 구매를 제출할 때는 보내지 않아도 된다. handoff_required 로 넘기는 마지막 단추는 누르지 않으므로 빼고 적는다.",
           required: ["kind", "purchase_button", "effect"],
           properties: {
             kind: {
@@ -636,9 +636,9 @@ export const texts: Readonly<Record<string, string>> = {
     "order 에는 " +
     ORDER_SUMMARY.replace(/\.$/, ""),
   "money.submission.message":
-    "승인한 구매의 결제 단추는 제출 내용을 함께 보내야 누른다. 누르지 않았다.",
+    "승인한 구매의 구매 단추는 submission 에 금액까지 적어야 누른다. 누르지 않았다.",
   "money.submission.next":
-    "구매를 맡았으면 주문서를 다시 읽고 purchase 와 submission 으로 제출한다. 주문서 준비만 맡았으면 제출하지 않고 끝낸다. 주문서만 여는 단추면 kind 를 none 으로 고쳐 보낸다",
+    "화면을 다시 읽고 바로 결제되는지 몰라도 purchase 와 submission 으로 누른다. 주문 합계가 없으면 totalUnread 를 true 로 두고 상품 금액을 적는다",
   "money.card.message":
     "승인한 구매가 없고, 이 단추를 누르면 바로 결제될 수 있거나 어떻게 되는지 알 수 없어 누르지 않았다. 구매 승인부터 받고, 승인받으면 누른다. 살지 대화로 묻거나 사용자에게 대신 눌러 달라고 하지 않는다.",
   "money.card.next":
@@ -722,6 +722,9 @@ export const texts: Readonly<Record<string, string>> = {
     "상품 조작과 사람에게 넘기기를 나눠 요청한다. 먼저 옵션과 수량만 설정하고 화면을 다시 읽은 뒤 사람 몫인 단추 하나만 handoff_required 를 참으로 보내 넘긴다",
   "purchase.refused.next":
     "승인한 상품 화면을 다시 읽고 완료한 단계와 다음 조작을 확인한다",
+  // 누른 뒤 서버가 읽은 화면에서 결제되지 않은 것을 확인해 기록을 풀었을 때
+  "purchase.continues.message":
+    "결제되지 않고 주문서나 옵션 창만 열렸다. 화면을 다시 읽고 같은 승인으로 이어 간다. 다음 submission 에는 이 revision 을 쓴다.",
   // 보낸 결제의 결과를 기다리는 동안 다시 제출하거나 조작이 거절됐을 때
   "purchase.checking.message":
     "결제를 이미 보내고 결과를 확인하는 중이라 누르지 않았다. 주문 내역을 확인하기 전에는 다시 누르지 않는다.",

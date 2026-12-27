@@ -329,6 +329,23 @@ class LastChoiceTest {
 
 
     @Test
+    @DisplayName("주문 합계가 없는 화면에서는 배송비를 뺀 상품 금액끼리 비교하고, 오르면 읽은 배송비를 더한 금액으로 한 번만 다시 묻는다")
+    void comparesItemsWithoutTotal() {
+        var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);
+        long shipping = chosen.terms().shippingKrw();
+        long items = chosen.terms().orderSubtotalKrw();
+        assertThat(chosen.compareItems(items)).isSameAs(chosen);
+
+        var raised = chosen.compareItems(items + 1000);
+        assertThat(raised.change().pending()).isTrue();
+        assertThat(raised.change().after()).isEqualTo(new Price(items + 1000 + shipping, items + 1000 + shipping - 2000));
+        var accepted = raised.confirm(true, NOW);
+        assertThat(accepted.compareItems(items + 1000)).isSameAs(accepted);
+        assertThat(accepted.compareItems(items + 1001).change().pending()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("오른 금액은 그때 본 금액만 수락하며 더 오르면 다시 확인하고, 내린 금액은 확인 없이 기록만 한다")
     void increase() {
         var chosen = ready().choose(LISTING, item(2000, CARD.id()), "BUY", NOW);

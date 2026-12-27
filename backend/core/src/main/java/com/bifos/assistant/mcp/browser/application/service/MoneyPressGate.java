@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.browser.application.service;
 
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.support.PressedScreenJudge;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.application.dto.PageRead;
@@ -48,6 +50,7 @@ public class MoneyPressGate {
     /** 되풀이를 셀 때 단추 이름에서 빼는 글이다. 남은 시간이 흐르는 이름도 같은 단추로 센다. */
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private final MoneyActionJudge judge;
+    private final PressedScreenJudge opened;
     private final BrowserPurchaseGrant purchase;
     private final McpBrowserRetries retries;
     private final McpBrowserTabDefinitions resources;
@@ -69,12 +72,15 @@ public class MoneyPressGate {
 
 
     /**
-     * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 승인한 구매를 이어 가는 호출은 결과가 없어도 받는다.
+     * 화면을 읽기 전에 인자만으로 거절할 까닭이다. 결과가 빠졌거나, 구매 단추를 다른 단계와 묶었다. 결제를 제출하는 호출은 제출 경로가 시도를 기록하고 금액을 비교하므로 결과가 없어도 받는다.
      *
-     * @param approved {@code purchase} 를 참으로 보낸 호출인가. 예전 방식의 구매 맡김은 승인으로 세지 않는다
+     * @param order 승인한 구매의 제출 내용. 제출하지 않는 조작이면 null 이다
      */
-    public Optional<Map<String, Object>> refusal(McpCaller caller, List<PageStep> steps, boolean handoff, boolean approved, MoneyPress money) {
-        if (pressed(steps, handoff).isEmpty() || approved && purchase.usesChoice(caller)) {
+    public Optional<Map<String, Object>> refusal(McpCaller caller, List<PageStep> steps, boolean handoff, Order order, MoneyPress money) {
+        if (order != null) {
+            return order.priced() ? Optional.empty() : Optional.of(submissionRequired());
+        }
+        if (pressed(steps, handoff).isEmpty()) {
             return Optional.empty();
         }
         if (money == null) {
@@ -104,14 +110,26 @@ public class MoneyPressGate {
             return MoneyPressChecked.press(ask.screen());
         }
         if (approved(ask.caller(), ask.screen())) {
-            return money.kind() != Kind.PAYMENT ? MoneyPressChecked.press(ask.screen()) : blocked(ask, "money_press:submission",
-                refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT));
+            // 바로 결제되는지 몰라도 시도를 먼저 기록하고 금액을 비교하게 한다. 한 번 승인으로 한 번만 결제하기 위해서다
+            return money.kind() != Kind.PAYMENT && !money.purchaseButton() ? MoneyPressChecked.press(ask.screen())
+                : blocked(ask, "money_press:submission", submissionRequired());
         }
         if (money.kind() == Kind.PAYMENT) {
             return money.purchaseButton() ? blockedPurchase(ask, "money_press:payment", card(ask.caller(), "")) : blocked(ask, "money_press:payment",
                 person("payment_handoff_required", BrowserToolText.MONEY_PERSON_MESSAGE));
         }
         return money.purchaseButton() && !personOnly(ask) ? recheck(ask, reread) : MoneyPressChecked.press(ask.screen());
+    }
+
+
+    /** 승인한 구매의 단추를 누른 뒤의 화면에서, 결제되지 않고 주문서나 옵션 창만 열렸으면 결제하려고 더 누를 요소의 번호다. */
+    public Optional<String> onlyOpened(McpCaller caller, ScreenRead before, ScreenRead after) {
+        return opened.next(caller, before, after);
+    }
+
+
+    private Map<String, Object> submissionRequired() {
+        return refused("purchase_submission_required", BrowserToolText.MONEY_SUBMISSION_MESSAGE, BrowserToolText.MONEY_SUBMISSION_NEXT);
     }
 
 

@@ -1230,7 +1230,8 @@ public class PaymentFlows implements PaymentFlowHooks {
             && !sheetHanded(locked);
         choices.recover(first.userId(), flow.choice().current().offerId(), first.id(), now, retry ? deadline : null,
             LastChoice.OrderCheck.of(lookup.lookupId(), lookup.startedAt(), true,
-                new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
+                // 합계를 모르고 보낸 시도의 금액은 내역에서 찾을 금액이 아니다
+                flow.choice().current().totalUnread() ? null : new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
         var next = (retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving()).unpaid(true);
         seal(first, next, now);
         return retry ? REPORT_PAYING_AGAIN

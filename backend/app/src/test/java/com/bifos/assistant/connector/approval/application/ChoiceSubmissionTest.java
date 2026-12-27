@@ -215,6 +215,14 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     AgentExecution caller;
     UUID id;
     final AtomicInteger clicks = new AtomicInteger();
+    /** 누른 뒤 서버가 읽을 화면이다. 비우면 요소 없는 결과 화면이다. */
+    PageRead onScreen;
+    /** 결제되지 않고 주문서나 옵션 창만 열렸다고 판단한 화면에서 더 누를 요소다. 비우면 확인하지 못한 것이다. */
+    String stillToPress;
+    /** 누르기가 새로 연 탭이다. 비우면 같은 탭이다. */
+    String openedTab;
+    String status;
+    Map<String, Object> told;
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     String refusal;
     private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
@@ -457,7 +465,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             }
             clicks.incrementAndGet();
             afterClick.run();
-            return new PageActResult(PageActStatus.DONE, 1, screenTab);
+            return new PageActResult(PageActStatus.DONE, 1, screenTab, openedTab);
         });
         if (order == null) {
             var prepared = gate.delegated(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class));
@@ -466,7 +474,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         }
         var after = new PageRead(PageReadStatus.OK, "example.org", "결과", "", false, List.of(), false, "next", "", true, auth);
         var outcome = gate.submit(actor, PageActScreen.seen(screen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order,
-            next -> new ScreenRead(next, after, null));
+            next -> new ScreenRead(next, onScreen != null ? onScreen : after, null, "https://example.org/after", "1"), (before, now) -> Optional.ofNullable(stillToPress));
+        status = String.valueOf(outcome.body().get("status"));
+        told = outcome.body();
         refusal = String.valueOf(outcome.body().get("message"));
         return !outcome.refused();
     }
@@ -651,7 +661,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         offers.commitChoice(user, id, 3, new LastChoice.Selection("cup", List.of(), 1, 0, null), ChoiceIntent.BUY);
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).anySatisfy(input -> assertThat(input)
-            .contains("주문서를 열지 못했어요", "고른 금액보다 크지 않으면 다시 묻지 않는다", "앞에서 멈춘 구매 단추를 이제 누른다", "다시 누르지 않고 주문 내역을 확인해"));
+            .contains("주문서를 열지 못했어요", "고른 금액보다 크지 않으면 다시 묻지 않는다", "앞에서 멈춘 구매 단추를 이제 누른다", "바로 결제되는지 몰라도", "submission을 넣어", "purchase_continues"));
         assertThat(click(raised(18901, 18901, null), true)).isFalse();
         assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
         offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
@@ -662,6 +672,135 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(clicks).hasValue(1);
         assertThat(flow().choice().current().card()).isEqualTo(CARD);
         assertThat(flow().choice().current().destination()).isEqualTo("집");
+    }
+
+
+    /** 주문 합계가 없는 화면에서 상품 금액만 읽은 제출이다. */
+    private Order itemsOnly(long itemsKrw) {
+        return new Order(id, onlyCard().lastChoice().revision(), "컵", "가게", List.of(), List.of(), 1, 0, null, null, itemsKrw, itemsKrw, null, true);
+    }
+
+
+    /** 누르면 결제 단추가 있는 주문서만 열리고, 그것을 서버가 확인한다. */
+    private void opensSheet(String tab) {
+        onScreen = new PageRead(PageReadStatus.OK, "example.org", "주문서", "", false,
+            List.of(Map.of("ref", "e9", "kind", "button", "label", "결제하기")), false, "sheet");
+        stillToPress = "e9";
+        openedTab = tab;
+    }
+
+
+    private void paysNow() {
+        onScreen = null;
+        stillToPress = null;
+        openedTab = null;
+    }
+
+
+    @Test
+    @DisplayName("바로 결제되는지 모르고 누른 단추도 시도를 남겨, 결제된 뒤에는 같은 승인으로 다시 누르지 않는다")
+    void recordsPressOfUnknownButton() {
+        choose(0);
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(flow().choice().current().totalUnread()).isTrue();
+        assertThat(flow().amountKrw()).as("모르는 합계를 승인한 금액으로 적지 않는다").isEmpty();
+
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문 합계를 모르고 누를 때도 읽은 상품 금액이 승인한 금액보다 크면 누르지 않고 다시 묻고, 받으면 한 번 누른다")
+    void raisedItemsWait() {
+        choose(0);
+        assertThat(click(itemsOnly(18901), false)).isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        assertThat(onlyCard().lastChoice().stage()).isEqualTo(ChoiceStage.PRICE);
+        assertThat(clicks).hasValue(0);
+
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
+        assertThat(click(itemsOnly(18901), false)).isTrue();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @ParameterizedTest(name = "새로 열린 탭={0}")
+    @NullSource
+    @ValueSource(strings = "SHEET")
+    @DisplayName("누른 뒤 서버가 읽은 화면에서 주문서만 열린 것을 확인하면 기록을 풀고, 같은 승인으로 이어서 한 번 결제한다")
+    void continuesFromOpenedSheet(String tab) {
+        choose(0);
+        long before = onlyCard().lastChoice().revision();
+        opensSheet(tab);
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("purchase_continues");
+        assertThat(told).containsEntry("offerId", id.toString()).containsEntry("revision", onlyCard().lastChoice().revision());
+        assertThat(onlyCard().lastChoice().revision()).isGreaterThan(before);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.NOT_SENT);
+
+        if (tab != null) {
+            screenTab = tab;
+        }
+        paysNow();
+        // 시도 번호의 시각이 같으면 어느 묶음이 나중인지 가릴 수 없다
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(click(raised(18901, 18901, null), false)).as("이어 갈 때도 오르면 묻는다").isFalse();
+        assertThat(status).isEqualTo("price_confirmation_required");
+        offers.confirmPrice(user, id, onlyCard().lastChoice().revision(), true);
+        nextRun();
+        assertThat(click(raised(18901, 18901, null), false)).isTrue();
+        assertThat(click(raised(18901, 18901, null), false)).as("결제한 뒤").isFalse();
+        assertThat(clicks).as("주문서를 연 누르기와 결제").hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("주문서가 열린 것을 확인한 뒤 승인한 금액 그대로면 다시 묻지 않고 한 번만 결제한다")
+    void paysOnceFromOpenedSheet() {
+        choose(0);
+        opensSheet(null);
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        paysNow();
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(click(order("컵", 0, 18900, false), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(click(order("컵", 0, 18900, false), false)).isFalse();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("누른 뒤의 화면이 결제 전인지 확인하지 못하면 결제 단추가 보여도 기록을 풀지 않고 주문 내역을 본다")
+    void keepsRecordWhenUnsure() {
+        choose(0);
+        opensSheet(null);
+        stillToPress = null;
+        assertThat(click(itemsOnly(18900), false)).isTrue();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("누른 응답을 잃으면 기록을 풀지 않고, 다시 누르지 않고 주문 내역을 본다")
+    void keepsRecordWhenResponseIsLost() {
+        choose(0);
+        opensSheet(null);
+        var order = itemsOnly(18900);
+        assertThatThrownBy(() -> click(order, false, () -> {
+            throw new IllegalStateException("page act failed");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(click(itemsOnly(18900), false)).isFalse();
+        assertThat(status).isEqualTo("checking_orders");
+        assertThat(clicks).hasValue(1);
     }
 
 

@@ -1048,6 +1048,21 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /**
+     * 주문 합계를 읽지 못한 화면에서 누를 때의 비교다. 읽은 상품 금액이 승인한 금액의 상품 몫보다 오르면 사람의 확인을 기다린다. 물을 금액은 읽은 상품 금액에 승인할 때 읽은
+     * 배송비를 더한 것이다. 오르지 않았으면 승인한 금액을 그대로 둔다.
+     */
+    public LastChoice compareItems(long itemsKrw) {
+        long shipping = Objects.requireNonNullElse(terms.shippingKrw(), 0L);
+        long approved = Math.max(price.orderTotalKrw() - shipping, Objects.requireNonNullElse(terms.orderSubtotalKrw(), 0L));
+        if (itemsKrw <= approved) {
+            return this;
+        }
+        long total = Math.addExact(itemsKrw, shipping);
+        return compare(new Price(total, total - (price.orderTotalKrw() - price.chargeKrw())));
+    }
+
+
     /** 승인한 금액보다 합계나 청구액이 1원이라도 올랐는가. */
     private boolean raised(Price observed) {
         return observed.orderTotalKrw() > price.orderTotalKrw() || observed.chargeKrw() > price.chargeKrw();

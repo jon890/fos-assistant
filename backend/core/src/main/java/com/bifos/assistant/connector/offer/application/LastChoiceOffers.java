@@ -658,7 +658,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         if (!choice.matchesConfiguration(state.listing(), order.quantity(), order.matchedOptions())) {
             throw new ConfigurationMismatch();
         }
-        var compared = choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
+        var compared = order.totalUnread() ? choice.compareItems(order.orderTotalKrw()) : choice.compare(new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw()));
         if (compared != choice) {
             cards.save(state.row(), compared);
             if (compared.change().pending()) {
@@ -705,7 +705,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var price = choice.orderPrice(null);
         String card = choice.terms().cards().stream().filter(found -> found.id().equals(item.cardId())).findFirst().map(LastChoice.Card::label).orElse(null);
         return Optional.of(new ApprovedPurchase(row, choice, new Order(row.publicId(), choice.revision(), candidate.title(), candidate.store(), options, options,
-            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null)));
+            item.quantity(), item.pointsFor(price.orderTotalKrw()), card, choice.terms().destination(), price.orderTotalKrw(), price.chargeKrw(), null,
+            choice.terms().orderTotalKrw() == null)));
     }
 
 
@@ -761,13 +762,31 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 화면이 바뀌어 누르지 않았으면 같은 탭에서 새 개정으로 주문서를 다시 읽는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void prepareAgain(Long userId, UUID id, Long rootId, Instant now, boolean retry) {
+        prepareOpened(userId, id, rootId, now, retry, null);
+    }
+
+
+    /**
+     * 누른 뒤 주문서나 옵션 창만 열렸으면 그 화면에서 새 개정으로 이어 가게 한다.
+     *
+     * @param opened 열린 화면의 탭. 누르기 전의 탭 그대로면 null 이다
+     * @return 새 개정
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long prepareOpened(Long userId, UUID id, Long rootId, Instant now, boolean retry, String opened) {
         var row = offers.findByPublicIdAndUserIdForUpdate(id, userId).orElseThrow(CheckoutDrafts::unavailable);
         require(row.lastChoice() && rootId.equals(row.actionId()) && row.status() == OfferStatus.CHOSEN);
         var choice = cards.read(row);
         if (!retry) {
             row.reopenAfterPaymentChanged(rootId);
         }
-        cards.save(row, choice.prepareAgain(now, retry));
+        var next = choice.prepareAgain(now, retry);
+        var tab = next.tab();
+        if (opened != null && tab != null && !opened.equals(tab.current())) {
+            next = next.withTab(new LastChoice.Tab(tab.since(), tab.first(), opened, null, false));
+        }
+        cards.save(row, next);
+        return next.revision();
     }
 
 

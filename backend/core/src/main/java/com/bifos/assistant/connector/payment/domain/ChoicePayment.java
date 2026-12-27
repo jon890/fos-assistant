@@ -18,19 +18,21 @@ public record ChoicePayment(List<Attempt> attempts) {
     /**
      * @param unpaid 이 시도가 결제되지 않은 것을 내역에서 확인했는가. 내역을 새로 읽거나 이번 주문일 수 있는 줄이 나오면 거짓으로 되돌린다
      * @param viewedAt 새로 고르는 동안 사람이 이 시도의 결제 화면을 마지막으로 연 때. 열지 않았으면 null 이다
+     * @param totalUnread 주문 합계를 읽지 못하고 보냈는가. 참이면 두 금액은 상품 금액이라 내역의 금액과 비교하지 않는다. 이 칸이 없던 기록은 거짓이다
      */
     public record Attempt(UUID id, UUID offerId, long revision, Instant sentAt, String product, String store, List<String> options,
-        int quantity, long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean unpaid, Instant viewedAt) {
+        int quantity, long pointsKrw, String card, String destination, long orderTotalKrw, long chargeKrw, Boolean unpaid, Instant viewedAt, Boolean totalUnread) {
         public Attempt {
             options = List.copyOf(options);
             unpaid = Boolean.TRUE.equals(unpaid);
+            totalUnread = Boolean.TRUE.equals(totalUnread);
         }
 
 
         /** 결과를 아직 모르는 시도다. */
         public Attempt(UUID id, UUID offerId, long revision, Instant sentAt, String product, String store, List<String> options, int quantity, long pointsKrw,
             String card, String destination, long orderTotalKrw, long chargeKrw) {
-            this(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, false, null);
+            this(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, false, null, false);
         }
 
 
@@ -42,23 +44,23 @@ public record ChoicePayment(List<Attempt> attempts) {
 
         /** 같은 주문의 다른 금액이다. 이미 들어간 주문을 찾는 대조에 쓴다. */
         public Attempt at(long orderTotal, long charge) {
-            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, Math.min(pointsKrw, orderTotal), card, destination, orderTotal, charge, unpaid, viewedAt);
+            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, Math.min(pointsKrw, orderTotal), card, destination, orderTotal, charge, unpaid, viewedAt, totalUnread);
         }
 
 
         public Attempt unpaid(boolean seen) {
-            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, seen, viewedAt);
+            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, seen, viewedAt, totalUnread);
         }
 
 
         /** 사람이 그 화면에서 결제할 수 있어, 결제되지 않았다고 본 기록도 지운다. */
         private Attempt viewed(Instant at) {
-            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, false, at);
+            return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, false, at, totalUnread);
         }
 
 
         public PaymentSheet sheet() {
-            return new PaymentSheet(store, product, options, quantity, orderTotalKrw);
+            return new PaymentSheet(store, product, options, quantity, totalUnread ? null : orderTotalKrw);
         }
     }
 

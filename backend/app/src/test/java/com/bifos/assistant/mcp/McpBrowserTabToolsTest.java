@@ -3841,8 +3841,16 @@ class McpBrowserTabToolsTest {
         readBeforeAction();
 
         // 결제한다고 적었는데 제출 내용이 없으면 누르지 않는다
-        assertThat(text(call("browser_page_act", money(act("e1", "click", null).put("purchase", true), "payment", true))))
-            .contains("purchase_submission_required", "submission");
+        for (String kind : List.of("payment", "none")) {
+            assertThat(text(call("browser_page_act", money(act("e1", "click", null).put("purchase", true), kind, true)))).as(kind)
+                .contains("purchase_submission_required", "submission");
+        }
+        ObjectNode silent = act("e1", "click", null).put("purchase", true);
+        silent.remove("money");
+        assertThat(text(call("browser_page_act", silent))).as("결과도 제출 내용도 없는 누르기").contains("money_required");
+        ObjectNode unpriced = submission(0);
+        ((ObjectNode)unpriced.get("submission")).put("totalUnread", true);
+        assertThat(text(call("browser_page_act", unpriced))).as("읽은 금액이 없는 제출").contains("purchase_submission_required");
         assertThat(service.acts).isEmpty();
         String submitted = text(call("browser_page_act", submission(charge)));
 
@@ -3854,6 +3862,38 @@ class McpBrowserTabToolsTest {
             assertThat(service.acts).as("승인한 금액과 다르면 누르지 않는다").isEmpty();
         }
         assertThat(asked).isEmpty();
+    }
+
+
+    @ParameterizedTest(name = "주문서만 열린 것을 확인함={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("승인한 구매의 단추를 누른 뒤 서버가 읽은 화면에서 주문서만 열린 것을 확인하면 이어서 한 번 결제하고, 확인하지 못하면 다시 누르지 않는다")
+    void continuesOnlyWhenServerSeesOrderSheet(boolean seen) throws Exception {
+        startPurchasePlan();
+        choosePurchaseInCurrentTask(owners.resolve(PROFILE, root, root));
+        judgeRuns.answer(run -> run.input().contains("\"same_page\"")
+            ? "{\"reason\": \"주문서다\", \"verdict\": \"" + (seen ? "not_paid" : "unsure") + "\", \"next\": \"e1\"}" : NOT_LOGIN);
+        cdp.pageRead = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"구매하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        readBeforeAction();
+        String sheet = page("https://mail.example.com/inbox", """
+            {"ref":"e1","kind":"button","label":"결제하기","human_only":true,"reason":"payment","effect":"blocked","delegatable":true}""");
+        service.acting = act -> {
+            cdp.pageRead = sheet;
+            return FakeBrowserScreens.allDone(act);
+        };
+        ObjectNode unknown = submission(18_900);
+        ((ObjectNode)unknown.get("submission")).put("totalUnread", true);
+        String pressed = text(call("browser_page_act", unknown));
+        assertThat(service.acts).as(pressed).hasSize(1);
+        assertThat(pressed).contains(seen ? "purchase_continues" : "checking_orders");
+        readBeforeAction();
+        judgeRuns.answer(NOT_LOGIN);
+        assertThat(text(call("browser_page_act", submission(18_900)))).contains("checking_orders");
+        assertThat(service.acts).hasSize(seen ? 2 : 1);
+        readBeforeAction();
+        assertThat(text(call("browser_page_act", submission(18_900)))).contains("checking_orders");
+        assertThat(service.acts).as("한 번 승인으로 한 번만 결제한다").hasSize(seen ? 2 : 1);
     }
 
 

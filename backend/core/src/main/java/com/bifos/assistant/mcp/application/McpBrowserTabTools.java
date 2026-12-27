@@ -616,7 +616,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     /** @param addressOnly 구매 링크 하나를 누르지 않고 주소로만 여는가 */
     private Map<String, Object> actPage(McpCaller caller, String expectedTab, List<PageStep> requested, boolean handoff, boolean paymentHandoff,
         boolean delegated, Order order, PaymentHandoffs.Order sheet, MoneyPress money, boolean addressOnly) {
-        Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, delegated, money);
+        Optional<Map<String, Object>> unpressable = moneyGate.refusal(caller, requested, handoff, order, money);
         if (unpressable.isPresent()) {
             return unpressable.get();
         }
@@ -728,7 +728,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             var actLog = new PageActLog(runWorkLogs.of(caller.originExecution()), "browser:mcp:" + caller.executionId() + ":" + callKey);
             if (order != null) {
                 var outcome = purchase.submit(caller, view, steps, actLog, order,
-                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false));
+                    next -> readAfterAct(caller, sites.get(), next, new LinkedHashMap<>(), false), (before, after) -> moneyGate.onlyOpened(caller, before, after));
                 return actPlan.purchaseResult(requests, caller, tabId, outcome);
             }
             // 결제 뒤 정리 중인 묶음의 넘긴 탭이면 팝업 거절 단추만 받는다. 결제 뒤 팝업은 주문서 주소에 남는 일이 많아 구매 탭 허락보다 앞에서 본다
@@ -833,7 +833,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return McpBrowserActPlan.purchaseRequired();
         }
         // 누르기의 결과를 적지 못하는 도구로 왔으면 결과를 적어 묶음 조작으로 보내게 한다
-        return moneyGate.refusal(caller, steps, false, false, money)
+        return moneyGate.refusal(caller, steps, false, null, money)
             .orElseGet(() -> actPage(caller, null, steps, false, false, true, null, null, money));
     }
 

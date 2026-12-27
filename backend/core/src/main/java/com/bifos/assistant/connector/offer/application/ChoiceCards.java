@@ -41,7 +41,7 @@ class ChoiceCards {
         + "읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
     /** 합계나 결제수단을 다 읽지 못한 채 승인받은 구매를 비서에게 넘길 때 덧붙이는 글이다. */
     private static final String PARTLY_READ = "unread 는 승인할 때 모르던 값이다. 화면에서 보여도 금액이 고른 금액보다 크지 않으면 다시 묻지 않는다. "
-        + "앞에서 멈춘 구매 단추를 이제 누른다. 바로 결제되는 단추면 submission 을 넣는다. 모르면 submission 없이 누르고, 결제가 끝났으면 다시 누르지 않고 주문 내역을 확인해 알린다. ";
+        + "앞에서 멈춘 구매 단추를 이제 누른다. ";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TextCipher cipher;
     private final ApplicationEventPublisher events;
@@ -257,7 +257,8 @@ class ChoiceCards {
                     + "submission의 quantity는 실제 주문 수량, options는 화면 표기, matchedOptions는 실제 확인한 옵션을 받은 options 이름에 대응시킨 목록이다. "
                     + "선택한 조건에 맞추고 포인트는 새 합계까지만 쓴다. 금액이 바뀌면 알린다. 주문 합계나 청구액이 고른 금액보다 오르면 서버가 제출하지 않고 사람에게 다시 묻는다. 그때는 다시 누르지 않고 답을 기다린다. "
                     + (partly ? PARTLY_READ : "")
-                    + "browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + "구매, 주문, 결제 단추는 바로 결제되는지 몰라도 browser_page_act에 purchase=true와 방금 읽은 submission을 넣어 한 번만 누른다. "
+                    + "결과가 purchase_continues면 주문서나 옵션 창만 열린 것이다. 그때만 이어서 누른다. "
                     + "화면에서 인증 없는 즉시 결제로 판단할 때만 humanConfirms=false로 보낸다. 인증에서 확정하면 true, 모르면 생략한다. 일반 준비 동작으로는 결제를 제출하지 않는다."
                 : "사람이 마지막 선택을 마쳤다. 같은 주문서만 준비한다. 주문하거나 결제를 제출하지 않는다.";
         }

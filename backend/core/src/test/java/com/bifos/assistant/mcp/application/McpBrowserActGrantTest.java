@@ -150,7 +150,7 @@ class McpBrowserActGrantTest {
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), blockedScreens);
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), null, purchase, new McpBrowserRetries(), RESOURCES, toolSites, null, blockedScreens), blockedScreens);
     }
 
 
@@ -285,7 +285,7 @@ class McpBrowserActGrantTest {
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenReturn(new ScreenRead("T1", PageRead.failed(PageReadStatus.PAGE_CHANGED), null).with(closed("결제에 실패했습니다")));
         var met = new AtomicReference<PageDialogs>();
-        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
             ScreenRead after = call.<Function<String, ScreenRead>>getArgument(5).apply("T1");
             assertThat(after.read().status()).isNotEqualTo(PageReadStatus.OK);
             met.set(after.dialogs());
@@ -305,7 +305,7 @@ class McpBrowserActGrantTest {
         BrowserKey browserKey = caller.browserKey();
         when(tabs.read(eq(browserKey), any(), any())).thenReturn(new ScreenRead("T1", READ, null))
             .thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
-        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any())).thenAnswer(call -> {
+        when(purchase.submit(eq(caller), any(), eq(steps), eq(log), any(), any(), any())).thenAnswer(call -> {
             assertThat(call.<Function<String, ScreenRead>>getArgument(5).apply("T1").read().status()).isNotEqualTo(PageReadStatus.OK);
             return new PurchaseActOutcome(false, Map.of("status", "checking_orders"));
         });
@@ -382,7 +382,7 @@ class McpBrowserActGrantTest {
         }
         assertThat(tools.submit(caller, steps, ORDER, MONEY).toString()).as("닫은 알림창의 글도 남긴다")
             .contains("checking_orders", "결제에 실패했습니다").doesNotContain("새 ref 로 조작한다");
-        verify(purchase, never()).submit(any(), any(), any(), any(), any(), any());
+        verify(purchase, never()).submit(any(), any(), any(), any(), any(), any(), any());
         verify(purchase, never()).delegated(any(), any(), any(), any());
         verifyNoInteractions(acts);
     }

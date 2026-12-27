@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
@@ -515,6 +516,21 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /** 화면을 판단하는 사이 결제가 이어지지 않았는가. 같은 문서와 주소에 더 누를 단추가 그대로 남아 있어야 한다. */
+    private static boolean stillOpen(ScreenRead judged, String ref, ScreenRead now) {
+        String button = shownOf(judged, ref);
+        return now != null && now.read().status() == PageReadStatus.OK && Objects.equals(judged.tabId(), now.tabId())
+            && Objects.equals(judged.documentUrl(), now.documentUrl()) && judged.read().document().equals(now.read().document())
+            && now.dialogs().equals(PageDialogs.NONE) && !now.read().authenticationRequired()
+            && button.equals(shownOf(now, ref));
+    }
+
+
+    private static String shownOf(ScreenRead screen, String ref) {
+        return screen.read().element(ref).map(row -> ObservedElement.shownOf(row.get("kind"), row.get("label"))).orElse("");
+    }
+
+
     private static PurchaseActOutcome sheetHanded(PurchaseSubmissions.SheetHanded why) {
         return new PurchaseActOutcome(true, Map.of("status", "purchase_already_handed", "message", why.getMessage() + " 결제 단추는 누르지 않았다."));
     }
@@ -541,9 +557,15 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. */
+    /**
+     * 한 번의 전송과 바로 뒤의 화면만 해당 시도에 연결한다. 응답을 잃으면 인증을 추측하지 않고 내역을 조회한다. 서버가 읽은 뒤 화면에서 주문서나 옵션 창만 열리고
+     * 결제되지 않은 것을 확인했을 때만 시도 기록을 풀어 같은 승인으로 이어 가게 한다.
+     *
+     * @param after 누른 뒤의 화면을 서버가 읽는다
+     * @param onlyOpened 누르기 전과 뒤의 화면을 받아, 결제되지 않고 주문서나 옵션 창만 열렸으면 결제하려고 더 누를 요소의 번호를 준다. 모르면 비어 있다
+     */
     public PurchaseActOutcome submit(McpCaller caller, PageActScreen view, List<PageStep> steps, PageActLog log,
-        Order order, Function<String, ScreenRead> after) {
+        Order order, Function<String, ScreenRead> after, BiFunction<ScreenRead, ScreenRead, Optional<String>> onlyOpened) {
         // 보낸 결제는 구매 허락을 거둬 아래 대조에서 늘 어긋난다. 새 번호로 다시 누르라고 답하지 않게 먼저 본다
         var checking = checkingOrders(caller);
         if (checking.isPresent()) {
@@ -577,6 +599,8 @@ public class BrowserPurchaseGrant {
         String verify = null;
         PageDialogs dialogs = PageDialogs.NONE;
         boolean notSent = false;
+        String opened = null;
+        Optional<Long> revision = Optional.empty();
         try {
             PageActResult result;
             try {
@@ -599,20 +623,29 @@ public class BrowserPurchaseGrant {
                     "누르기 전에 화면이 바뀌었다. 주문서를 다시 읽고 준비한다."), dialogs));
             }
             if (result.done() == 1) {
-                String next = result.openedTabId() == null ? grant.tab() : result.openedTabId();
-                var read = after.apply(next);
+                String pressed = result.openedTabId() == null ? grant.tab() : result.openedTabId();
+                var read = after.apply(pressed);
                 dialogs = read == null ? dialogs : dialogs.and(read.dialogs());
-                if (read != null && next.equals(read.tabId()) && read.read().authenticationRequired()
-                    && tabs.screenSince(caller.browserKey()).filter(grant.since()::equals).isPresent()) {
-                    verify = next;
+                boolean same = read != null && pressed.equals(read.tabId()) && tabs.screenSince(caller.browserKey()).filter(grant.since()::equals).isPresent();
+                if (same && read.read().authenticationRequired()) {
+                    verify = pressed;
+                } else if (same && dialogs.open() == null && read.read().status() == PageReadStatus.OK
+                    && onlyOpened.apply(screen, read.with(dialogs)).filter(ref -> stillOpen(read, ref, after.apply(pressed))).isPresent()) {
+                    opened = pressed;
                 }
             }
         } finally {
             if (notSent) {
                 submissions.notSent(caller.originExecution(), claim.get());
+            } else if (opened != null) {
+                revision = submissions.onlyOpened(caller.originExecution(), claim.get(), opened);
             } else {
                 submissions.sent(caller.originExecution(), claim.get(), verify);
             }
+        }
+        if (revision.isPresent()) {
+            return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", "purchase_continues", "offerId",
+                order.offerId().toString(), "revision", revision.get(), "message", resources.text(BrowserToolText.PURCHASE_CONTINUES_MESSAGE)), dialogs));
         }
         // 누른 뒤 뜬 창은 제출이 됐는지 정하지 못한다. 결과 확인은 그대로 하고 창의 글만 더 알린다
         return new PurchaseActOutcome(false, McpBrowserActPlan.withDialogs(resources, Map.of("status", verify == null ? McpBrowserActPlan.CHECKING_ORDERS

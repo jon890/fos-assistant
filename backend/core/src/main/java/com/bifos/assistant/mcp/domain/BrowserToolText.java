@@ -151,6 +151,7 @@ public enum BrowserToolText {
     PURCHASE_FAILED_MESSAGE("purchase.failed.message"),
     PURCHASE_SPLIT_NEXT("purchase.split.next"),
     PURCHASE_REFUSED_NEXT("purchase.refused.next"),
+    PURCHASE_CONTINUES_MESSAGE("purchase.continues.message"),
     PURCHASE_CHECKING_MESSAGE("purchase.checking.message"),
     PURCHASE_CHECKING_NEXT("purchase.checking.next"),
     PURCHASE_WAITING_RETURN_NEXT("purchase.waiting_return.next"),

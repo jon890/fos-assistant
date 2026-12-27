@@ -175,7 +175,8 @@ class OrderChecks {
 
 
     private static LastChoice.Price price(Order order) {
-        return order == null ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
+        // 합계를 읽지 못한 주문은 승인한 금액으로 확인한다
+        return order == null || order.totalUnread() ? null : new LastChoice.Price(order.orderTotalKrw(), order.chargeKrw());
     }
 
 
@@ -329,7 +330,7 @@ class OrderChecks {
      */
     private PaymentFlow expected(AgentExecution caller, ApprovedPurchase approved, OrderCheck check) {
         Instant since = firstHanded(handedSince(caller, approved.choice()), check);
-        var attempts = Stream.of(approved.choice().price(), approved.choice().current(), price(approved.order())).distinct()
+        var attempts = Stream.of(approved.choice().price(), approved.choice().current(), price(approved.order())).filter(Objects::nonNull).distinct()
             .map(price -> ChoiceSubmissions.attempt(approved.order(), since).at(price.orderTotalKrw(), price.chargeKrw())).toList();
         var attempt = attempts.getFirst();
         var first = offers.previousPayment(caller).flatMap(flows::peek).map(PaymentRoot::flow)
