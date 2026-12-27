@@ -815,10 +815,6 @@ SkillCommandCatalog
 SkillDelegationQuestions
 SkillDelegations
 SkillInputRules
-SkillPackageCheck
-SkillPackageDiff
-SkillPackageService
-SkillPackageZip
 SkillService
 SkillUsageQuery
 SkillUseRecorder

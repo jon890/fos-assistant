@@ -47,6 +47,10 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     public final List<Entry> entries = new CopyOnWriteArrayList<>();
     /** 여는 항목 누르기의 답을 정한다. 기본은 눌렀고 끊은 이동과 닫은 창이 없으며 주소가 그대로라는 답이다. 누르는 동안 일어나는 일을 여기서 흉내 낸다. */
     public volatile Function<Entry, Reply<Entered>> entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
+    /** 받은 창의 답이다. 받은 차례대로 담는다. */
+    public final List<DialogAnswer> dialogAnswers = new CopyOnWriteArrayList<>();
+    /** 창에 답한 결과를 정한다. 기본은 창이 답을 받았다는 답이다. */
+    public volatile Function<DialogAnswer, Reply<Answered>> answering = FakeBrowserScreens::received;
     /** 멈춤을 받은 조작 번호다. */
     public final List<String> stops = new CopyOnWriteArrayList<>();
     /** 주소로 가기가 이 답으로 끝난다. 판정을 하지 않는다. */
@@ -112,6 +116,21 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
     }
 
 
+    @Override
+    public Reply<Answered> answer(Target target, DialogAnswer answer, Rules rules) {
+        calls.add("answer");
+        actedBy = target.conversationId();
+        dialogAnswers.add(answer);
+        actRules.add(rules);
+        return answering.apply(answer);
+    }
+
+
+    private static Reply<Answered> received(DialogAnswer answer) {
+        return new Done<>(new Answered(answer.tabId(), new PageDialog("confirm", ""), null));
+    }
+
+
     /** 검사 사이에 기억과 설정을 비운다. */
     public synchronized void reset() {
         calls.clear();
@@ -122,6 +141,8 @@ public final class FakeBrowserScreens implements BrowserScreenLink {
         actRules.clear();
         stops.clear();
         entries.clear();
+        dialogAnswers.clear();
+        answering = FakeBrowserScreens::received;
         entering = entry -> new Done<>(entered(entry, true, null, 0, 0, entry.documentUrl()));
         navigateAnswer = null;
         actAnswer = null;

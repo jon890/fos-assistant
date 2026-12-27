@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
+import type { DialogView } from "../../service/act/dialog-guard.ts";
 import {
   type Answer,
   LiveBrowser,
@@ -17,6 +18,13 @@ export const RULES = {
   busyRootTabIds: { relay: [], login: [] },
   closeAlerts: true,
 };
+
+/** 비서가 답할 수 있게 번호와 뜬 탭을 함께 알린 창이다. 그 둘을 뺀 종류와 글을 돌려준다. */
+export function numbered(dialog: unknown) {
+  const { id, tabId, ...shown } = dialog as DialogView;
+  assert.ok(Number.isSafeInteger(id) && tabId, JSON.stringify(dialog));
+  return shown;
+}
 
 export async function desk(t: TestContext, disabled?: string[]) {
   const live = await LiveBrowser.start(disabled);

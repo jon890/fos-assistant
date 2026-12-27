@@ -954,6 +954,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (screen == null) {
             return null;
         }
+        purchase.guard(caller, screen);
         if (screen.connectorId() != null) {
             failure.putAll(ownedSites.refusalFor(caller, screen.connectorId()));
             return null;

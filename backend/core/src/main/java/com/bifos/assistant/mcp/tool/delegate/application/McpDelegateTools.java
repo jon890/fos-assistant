@@ -186,7 +186,7 @@ public class McpDelegateTools implements VariableTools {
             case NOT_FOUND -> "agent_status 를 인자 없이 불러 번호를 다시 읽는다";
             case APPROVED_RUNNING -> "승인한 작업이 끝난 뒤 다시 부른다";
             case PURCHASE_NOT_REPLACEABLE -> "하던 구매를 바꾸는 것이면 agent_stop 의 subtask_id 로 멈추고, 결과가 STOPPED 나 ALREADY_ENDED 일 때만 work_id 와 replaces 없이 purchase_scope 를 적어 새 일로 맡긴다. "
-                + "APPROVED_RUNNING 이나 PAYMENT_SENT 면 새로 맡기지 않고 그 사실을 알린다. 하던 일에 구매를 더하는 것이면 멈추지 않고 새 일로 맡긴다";
+                + "APPROVED_RUNNING, PAYMENT_SENT, PAYMENT_DEFERRED 면 새로 맡기지 않고 그 사실을 알린다. 하던 일에 구매를 더하는 것이면 멈추지 않고 새 일로 맡긴다";
             case REDELEGATION_LIMIT -> "더 맡기지 않고 직접 할 수 있는 만큼 한 뒤 못 한 것과 까닭을 사용자에게 말한다";
             default -> "고쳐서 다시 부른다";
         };
