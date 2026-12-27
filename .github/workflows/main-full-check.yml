@@ -12,8 +12,9 @@ on:
 permissions: {}
 
 # 두 push 가 잇달아 끝나도 하나씩 본다. 겹쳐 시작해도 ci.yml 의 concurrency 가 줄을 세우고, 앞 실행이 통과한 커밋은 건너뛴다.
+# push 가 아닌 CI 의 완료도 이 workflow 를 띄운다. 기다리던 push 의 판정을 취소하지 않게 묶음을 사건 종류로 나눈다.
 concurrency:
-  group: main-full-check
+  group: main-full-check-${{ github.event.workflow_run.event }}
 
 jobs:
   start:
