@@ -83,7 +83,7 @@ function runCheck(fail: boolean, failPublicSafe = false) {
     `quality-${fail ? "fail" : "pass"}.ts`,
     `process.stdout.write(${JSON.stringify(stdout)});\nconsole.error("stderr-output");\nprocess.exit(${fail ? 1 : 0});\n`,
   );
-  mkdirSync(join(directory, "browser-image"));
+  mkdirSync(join(directory, "browser"));
   for (const command of ["node", "git", "npm", "pnpm", "bun", "python3"]) {
     writeFileSync(join(bin, command), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
   }

@@ -20,7 +20,11 @@ const script = fileURLToPath(new URL("./pick-tests.ts", import.meta.url));
 const workflow = readFileSync(".github/workflows/pick-tests.yml", "utf8");
 const sources = {
   modules: ["core", "app"],
-  serviceTests: ["acts.test.ts", "late-acts.test.ts", "shutdown.test.ts"],
+  serviceTests: [
+    "act/acts.test.ts",
+    "act/late-acts.test.ts",
+    "server/shutdown.test.ts",
+  ],
   specs: ["chat.spec.ts", "chat-queue.spec.ts", "my-chat.spec.ts"],
 };
 const backend = {
@@ -45,6 +49,14 @@ test("공백으로 나눈 필터와 반복 횟수의 양 끝을 받는다", () =
   assert.deepEqual(plan.targets, ["*ATest", "com.b.BTest.a$b"]);
   assert.equal(plan.repeat, 20);
   assert.equal(parse({ PICK_REPEAT: "1" }).repeat, 1);
+});
+
+test("브라우저 서비스 테스트는 하위 폴더에 있어도 파일 이름만으로 그 하나를 고른다", () => {
+  const plan = parse({
+    PICK_KIND: "browser-service",
+    PICK_FILTERS: "acts.test.ts",
+  });
+  assert.deepEqual(plan.targets, ["act/acts.test.ts"]);
 });
 
 test("반복 횟수가 1 에서 20 까지의 정수가 아니면 거절한다", () => {
@@ -112,13 +124,13 @@ test("이미지 안에서만 도는 브라우저 서비스 테스트는 돌릴 �
     /Browser image 워크플로/,
   );
   for (const file of IMAGE_ONLY)
-    assert.ok(existsSync(`browser-image/tests/${file}`), file);
+    assert.ok(existsSync(`browser/tests/${file}`), file);
 });
 
 test("저장소에서 Gradle 모듈과 두 종류의 테스트 파일을 읽는다", () => {
   const found = repositorySources();
   assert.ok(found.modules.includes("core") && found.modules.includes("app"));
-  assert.ok(found.serviceTests.includes("acts.test.ts"));
+  assert.ok(found.serviceTests.includes("act/acts.test.ts"));
   assert.ok(found.specs.includes("chat.spec.ts"));
 });
 

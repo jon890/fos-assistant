@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class ServiceFixtures {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String DIRECTORY = "browser-image/tests/fixtures/service";
+    private static final String DIRECTORY = "browser/tests/fixtures/service";
 
 
     public static JsonNode login() {
