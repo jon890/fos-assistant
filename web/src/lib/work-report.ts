@@ -91,7 +91,10 @@ export type SubtaskStep = {
   toolName: string;
   connector: ConnectorToolName | null;
   purpose: string | null;
+  /** 검색어나 읽은 사이트 이름처럼 서버가 골라 가린 덧붙임이다 */
   detail: string | null;
+  /** 도구가 걸린 시간이다. 모르면 null 이다 */
+  durationMs: number | null;
   failed: boolean;
   blocked: boolean;
 };
@@ -193,6 +196,8 @@ export function safeSubtaskSteps(value: unknown): SubtaskSteps | null {
             : null,
         purpose: text(step.purpose),
         detail: text(step.detail),
+        durationMs:
+          typeof step.durationMs === "number" ? step.durationMs : null,
         failed: step.failed === true,
         blocked: step.blocked === true,
       },
