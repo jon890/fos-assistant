@@ -9,7 +9,7 @@ import {
   RETRY_INVALID,
 } from "@/lib/handoff-retry";
 import {
-  HANDOFF_TEXT,
+  HANDOFF_TITLE,
   opensScreen,
   USER_ASKED_NOTE,
   handoffActions,
@@ -56,10 +56,10 @@ export function HandoffCard({
 }) {
   // 승인 카드 없는 결제의 인증 단계와 금액을 모르는 주문서도 무엇이 떴는지를 제목으로 쓴다
   const title = needsVerification(handoff)
-    ? HANDOFF_TEXT.PAYMENT_AUTH.title
+    ? HANDOFF_TITLE.PAYMENT_AUTH
     : uncertainPaymentStage(handoff)
       ? "결제 전 화면이에요"
-      : HANDOFF_TEXT[handoff.need].title;
+      : HANDOFF_TITLE[handoff.need];
   return (
     <>
       <ChatCardFrame

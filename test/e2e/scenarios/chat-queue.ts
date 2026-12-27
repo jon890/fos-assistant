@@ -396,8 +396,7 @@ async function orderWithDelegation(context: Context): Promise<void> {
         apiBaseUrl: `${context.hermesBaseUrl}/p/${CHAT_QUEUE_PROFILE}`,
         costMode: "SUBSCRIPTION",
         credentialScope: "SHARED_HOUSEHOLD",
-        visibility: "GROUP",
-        ownerEmail: null,
+        ownerEmail: "dad@example.com",
       },
     }),
     200,
@@ -487,7 +486,7 @@ async function orderWithDelegation(context: Context): Promise<void> {
     const disabled = await call(context, `/admin/agents/${QUEUE_AGENT_CODE}`, {
       method: "PATCH",
       token: context.tokens.dad,
-      body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+      body: { enabled: false },
     });
     if (disabled.status !== 200)
       cleanupErrors.push(`에이전트 끄기 ${disabled.status}`);

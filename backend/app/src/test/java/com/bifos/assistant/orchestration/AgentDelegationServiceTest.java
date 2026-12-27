@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -164,7 +163,6 @@ class AgentDelegationServiceTest {
             "http://agent-runtime.test/p/" + WORKER,
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             saved.id()));
         conversation = conversations.save(Conversation.startedBy(saved.id(), "맡기기", worker.id(), Instant.now()));
         root = "fos-" + UUID.randomUUID();
@@ -755,11 +753,11 @@ class AgentDelegationServiceTest {
 
         connectorAgent(UNGUARDED, user.id());
         AppUser other = users.save(AppUser.of(OTHER_EMAIL, "나", 1L, UserRole.MEMBER));
-        Agent shared = agents.save(Agent.of(SHARED, "그룹 에이전트", SHARED, "http://agent-runtime.test/p/" + SHARED, CostMode.API,
-            CredentialScope.DEDICATED, AgentVisibility.GROUP, other.id()));
+        Agent shared = agents.save(Agent.of(SHARED, "남의 에이전트", SHARED, "http://agent-runtime.test/p/" + SHARED, CostMode.API,
+            CredentialScope.DEDICATED, other.id()));
         when(installs.readToolGuard(shared.hermesProfile())).thenReturn(true);
         DelegationResult unguarded = delegateFrom(briefing, UNGUARDED, "판정 plugin 이 없는 에이전트에 맡긴다");
-        DelegationResult othersAgent = delegateFrom(briefing, SHARED, "다른 사용자의 그룹 에이전트에 맡긴다");
+        DelegationResult othersAgent = delegateFrom(briefing, SHARED, "다른 사용자의 에이전트에 맡긴다");
         for (int i = 0; i <= MAX_CHECK_DELEGATIONS; i++) {
             String task = "메일 읽기 " + i;
             DelegationResult accepted = acceptedWithin(Duration.ofSeconds(5), () -> delegateFrom(briefing, CONNECTOR, task));
@@ -767,7 +765,7 @@ class AgentDelegationServiceTest {
         }
 
         assertThat(unguarded.failure()).isEqualTo(DelegationResult.Failure.CHECK_TARGET);
-        assertThat(othersAgent.failure()).as("요청자의 전문 에이전트만 맡는다").isEqualTo(DelegationResult.Failure.CHECK_TARGET);
+        assertThat(othersAgent.failure()).as("요청자의 전문 에이전트만 맡는다").isEqualTo(DelegationResult.Failure.AGENT_UNAVAILABLE);
         assertThat(executions.findByRootExecutionId(briefing.id())).hasSize(MAX_CHECK_DELEGATIONS + 1);
         AgentExecution event = attachCheck(turn("fos-" + UUID.randomUUID()), CheckTrigger.EVENT, check -> {
         });
@@ -1026,7 +1024,6 @@ class AgentDelegationServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             ownerUserId);
         return agents.save(agent);
     }

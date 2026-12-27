@@ -95,12 +95,12 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `user` | 사용자와 첫 로그인 처리, 로그인 허용 목록과 사람을 더하고 끄는 흐름, 사용자 정리, 그룹 설정(`group_setting`) 줄을 읽고 쓰는 공통 저장소 |
 | `browser` | 사용자마다 하나씩 두는 브라우저의 상태와 전이, 브라우저 proxy 로 컨테이너 켜기와 끄기, 자동 중지와 상태 맞추기, 브라우저 중계의 접근 표식과 HTTP 창구, WebSocket([`docs/features/browser/user-browser/README.md`](../../docs/features/browser/user-browser/README.md)) |
 | `model` | 모델 선택을 담는 값과 모델 단계 값. 서비스는 아직 `chat` 에 있다 |
-| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, 공개 범위, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구 |
+| `agent` | 에이전트 등록과 사용자의 만들기·지우기, 첫 로그인에 그 사람의 에이전트 만들기, Hermes profile 만들기와 거두기, 연결, 페르소나, 도구 |
 | `hermes` | Runs API 호출과 profile key 조회, 대시보드 호출 |
 | `chat` | 대화, 메시지, 한 번의 실행 흐름, 대화의 모델 선택, 추천 질문 생성, 첨부 관찰 revision |
 | `usage` | 실행 기록, 실행 사건, 비용 환산, 사용량 조회, 사용자 실행 한도, 모델에게 한 번 묻는 실행의 제출과 시간 제한, 답 읽기, 실패 구분, 실행 줄 끝내기, 결과를 받지 못한 원격 실행의 정리(`ModelAskRuns`)([`docs/features/agent/execution/README.md`](../../docs/features/agent/execution/README.md)) |
 | `feedback` | 제안에 대한 사용자 반응과 실행 결과의 사건 저장, 대화 삭제와 보관 기간의 정리([`docs/features/proactive/proactive/README.md`](../../docs/features/proactive/proactive/README.md)). 위 패키지가 부르기만 하고 이 패키지는 그 패키지를 모른다 |
-| `memory` | 개인과 그룹 공용 Memory, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
+| `memory` | 개인 Memory와 서비스 공용 글, 제안과 승인, 판 기록, 그룹의 collection 목록, 에이전트의 실행에 보이는 항목 판정, 문서 쓰기와 고치기, 기존 개인 지식의 들이기, 관리자의 에이전트 collection 설정과 빠진 항목 수 |
 | `instruction` | DB 가 원본인 비서 지시문의 선언, 한 벌 읽기와 판 번호, 빈 DB 의 첫 채우기와 변경 파일, 기동할 때와 배포 전의 확인, 저장과 이력([`instructions/README.md`](../../instructions/README.md)). 실행의 종류와 절의 순서는 모른다 |
 | `context` | 실행에 넣을 `instructions` 조립과 문맥 묶음의 항목 모델, 그룹이 고친 공통 지침 절의 저장과 이력 |
 | `mcp` | Memory 본문 조회, 결과물 쓰기와 할 일 제안 도구의 인자 검사, 장기 토큰 인증과 profile 묶기, 요청자 판정 |
@@ -116,7 +116,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
 | `taskcatalog` | 할 일 화면의 개인화 API. 보드 대기 카드의 이어 하기 열쇠와 [이어 하기], "추천" 탭의 비서의 제안과 그 시작, 숨기기, 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
-| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 평가 DB 접속(`quality.store`)과 접속 뒤 처리(`quality.startup`), 도는 실행기 세기(`quality.liverun`), 확인 한 번의 기록(`eval_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
+| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 평가 DB 접속(`quality.store`)과 접속 뒤 처리(`quality.startup`), 도는 실행기 세기(`quality.liverun`), 평가 문항의 저장과 저장소 파일의 반영(`quality.question`), 확인 한 번의 기록(`eval_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
 
@@ -233,7 +233,7 @@ OAuth 앱 설정은 `connector.oauth` 가 맡고 아래 하위 기능인 `connec
 
 port 마다의 약속은 그 인터페이스의 Javadoc 이 갖는다. 부르는 자리는 이렇다.
 
-- 붙은 연결을 읽는 port 는 공개 범위 변경과 관리자 수정(비공개 유지), 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시가 부른다.
+- 붙은 연결을 읽는 port 는 도구 저장과 스킬 게시(붙은 서버 이름을 함께 보낸다), 실행 기록의 도구 내용 가림, 먼저 살펴보기의 시작 전 점검과 지시가 부른다.
 - 연결을 모두 떼는 port 는 에이전트 지우기가 부른다.
 - 플러그인 이름을 읽는 port 는 에이전트 목록과 `agent_list` 의 할 수 있는 일이 부른다.
 - 정리에 참여하는 port 는 지운 에이전트 정리가 부른다. `connector` 의 구현은 바인딩을 지우고 연결과 승인 줄의 `agent_id` 를 비운다.

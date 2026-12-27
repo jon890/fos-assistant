@@ -47,6 +47,12 @@ paths:
             application/json:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        '503':
+          description: 평가 DB 에 닿지 못했거나 기동 처리를 마치지 않았다(QUALITY_STORE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/eval-bundles
   /api/v1/admin/quality/eval-bundles/{bundleId}/response-times:
     get:
@@ -82,6 +88,65 @@ paths:
               schema:
                 $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
       summary: GET /api/v1/admin/quality/eval-bundles/{bundleId}/response-times
+  /api/v1/admin/quality/eval-import-token:
+    get:
+      tags:
+      - admin
+      operationId: evalImportToken
+      description: 부른 관리자의 그룹에 묶인 값의 상태만 읽는다
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalImportTokenView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/quality/eval-import-token
+    put:
+      tags:
+      - admin
+      operationId: writeEvalImportToken
+      description: 값을 넣거나 바꾼다. 앞 값은 바로 거절된다
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteEvalImportTokenRequest'
+      responses:
+        '200':
+          description: 저장했다. 값은 돌려주지 않는다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvalImportTokenView'
+        4XX:
+          description: 요청이 거절됐다. 값의 모양이 틀리면 400, 서버 비밀값을 쓸 수 없는 설치면 409 SECRET_STORE_UNAVAILABLE 다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/quality/eval-import-token
+    delete:
+      tags:
+      - admin
+      operationId: clearEvalImportToken
+      responses:
+        '204':
+          description: 값을 지웠다. 다시 넣을 때까지 결과를 받지 않는다
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/admin/quality/eval-import-token
   /api/v1/admin/quality/evals:
     get:
       tags:
@@ -320,9 +385,11 @@ components:
       type: object
       required:
         [modelCallsComplete, publicId, trigger, status, tier, startedAt, finishedAt, elapsedMs,
-         itemCount, modelCallCount, cleaned, bundles, items, environmentError, model]
+         itemCount, modelCallCount, cleaned, bundles, items, environmentError, model, source]
       properties:
         modelCallsComplete: { type: boolean, nullable: true }
+        source:
+          $ref: './common.yaml#/components/schemas/EvalRunSource'
         publicId:
           type: string
           format: uuid
@@ -471,41 +538,15 @@ components:
         bareUrls:
           type: integer
           format: int32
-    ItemUsage:
-      type: object
-      nullable: true
-      properties:
-        executions:
-          type: integer
-          format: int32
-        toolCalls:
-          type: integer
-          format: int32
-        inputTokens:
-          type: integer
-          format: int64
-        outputTokens:
-          type: integer
-          format: int64
-        costMicros:
-          type: integer
-          nullable: true
-          format: int64
-        currency:
-          type: string
-          nullable: true
-        served:
-          type: array
-          items:
-            $ref: './common.yaml#/components/schemas/ServedModel'
-        errorCodes:
-          type: array
-          items:
-            type: string
     ItemView:
       type: object
-      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel, cause]
+      required: [bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationPublicId, executionIds, keep, answer, tag, usage, turns, usageByModel, cause, attempt]
       properties:
+        attempt:
+          type: integer
+          format: int32
+          minimum: 1
+          description: 이 평가에서 같은 문항을 돌린 회차. 한 평가의 문항은 묶음, 문항, 회차로 하나가 정해진다
         bundle:
           type: string
         question:
@@ -544,17 +585,17 @@ components:
           type: string
           nullable: true
         usage:
-          $ref: '#/components/schemas/ItemUsage'
+          $ref: '../common/eval.yaml#/components/schemas/ItemUsage'
         turns:
           type: array
           description: 문항이 시작한 차례들. 보내지 않은 차례는 없다. 이 칸이 생기기 전의 기록과 차례를 시작하지 못한 문항은 빈 목록이다
           items:
-            $ref: '#/components/schemas/TurnTrace'
+            $ref: '../common/eval.yaml#/components/schemas/TurnTrace'
         usageByModel:
           type: array
           description: 문항이 쓴 실행을 모델마다 나눈 합. judge 가 거짓인 줄을 모두 더하면 usage 의 실행 수와 토큰, 금액이다. 이 칸이 생기기 전의 기록은 빈 목록이다
           items:
-            $ref: '#/components/schemas/ModelUsage'
+            $ref: '../common/eval.yaml#/components/schemas/ModelUsage'
         cause:
           description: 통과했거나 건너뛰었거나 도는 중이면 null 이다
           oneOf:
@@ -562,58 +603,23 @@ components:
           - type: string
             nullable: true
             enum: [null]
-    EvalTurnState:
-      type: string
-      description: RUNNING 은 도는 중, DONE 은 마친 차례, STOPPED 는 문항이 통과하지 못하고 멈춘 차례다. 한 문항에 STOPPED 는 하나뿐이다
-      enum: [RUNNING, DONE, STOPPED]
-    EvalTurnStep:
-      type: string
-      description: 차례에서 마지막으로 하던 일. PREPARE 는 준비, ACTION 은 화면 단추, ANSWER 는 답 기다림, DELEGATED 는 맡긴 일 기다림, CARD 는 승인이나 질문 카드, JUDGE 는 모든 차례를 마친 뒤의 판정이다
-      enum: [PREPARE, ACTION, ANSWER, DELEGATED, CARD, JUDGE]
-    TurnTrace:
+    EvalImportTokenView:
       type: object
-      required: [index, startedAt, elapsedMs, state, step]
+      description: 로컬 결과를 올리는 인증값의 상태다. 값은 돌려주지 않는다
+      required: [set, updatedAt]
       properties:
-        index:
-          type: integer
-          format: int32
-          description: 차례의 번호. 1 부터다
-        startedAt:
-          type: string
-          format: date-time
-        elapsedMs:
-          type: integer
-          nullable: true
-          format: int64
-          description: 차례에 걸린 시간. 판정한 시간은 넣지 않는다. 도는 중이거나 서버가 다시 떠 언제 멈췄는지 모르면 null 이다
-        state:
-          $ref: '#/components/schemas/EvalTurnState'
-        step:
-          $ref: '#/components/schemas/EvalTurnStep'
-    ModelUsage:
-      type: object
-      required: [provider, model, executions, inputTokens, outputTokens, costMicros, judge]
-      properties:
-        provider:
-          type: string
-          nullable: true
-        model:
-          type: string
-          nullable: true
-        executions:
-          type: integer
-          format: int32
-        inputTokens:
-          type: integer
-          format: int64
-        outputTokens:
-          type: integer
-          format: int64
-        costMicros:
-          type: integer
-          nullable: true
-          format: int64
-          description: 실제 청구액이 있으면 그 값, 없으면 환산액의 합. 하나도 적히지 않았거나 확정되지 않은 실행이 있으면 null 이다
-        judge:
+        set:
           type: boolean
-          description: 답의 뜻을 채점한 모델인가. 참이면 usage 에 넣지 않은 실행이다
+        updatedAt:
+          type: string
+          nullable: true
+          format: date-time
+    WriteEvalImportTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 200
+          pattern: '^[A-Za-z0-9_-]+$'

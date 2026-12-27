@@ -111,6 +111,54 @@ describe("커리어 데이터 파일", () => {
     ).toEqual({ enabled: 1 });
   });
 
+  test("3단계까지 적용된 파일을 열면 재확인 칸 셋이 생기고 저장해 둔 공고는 남는다", () => {
+    const root = workspace();
+    mkdirSync(join(root, "state"), { recursive: true });
+    const old = new Database(careerStorePath(root), { create: true });
+    old.exec(SCHEMA_STEPS[0]!);
+    old.exec(SCHEMA_STEPS[1]!);
+    old.exec(SCHEMA_STEPS[2]!);
+    old.exec("PRAGMA user_version = 3");
+    old.exec(
+      "INSERT INTO position_sources (source_key, enabled) VALUES ('wanted', 1)",
+    );
+    old.exec(
+      `INSERT INTO positions (
+         position_id, source_key, identity_hash, normalized_url, company_key,
+         company_name, title, lifecycle, first_seen_at, last_seen_at
+       ) VALUES (
+         'p1', 'wanted', 'wanted:1', 'https://example.test/1', 'gaon',
+         '가온상점', '백엔드 개발자', 'active',
+         '2026-09-16T00:00:00.000Z', '2026-09-16T00:00:00.000Z'
+       )`,
+    );
+    old.close();
+
+    const store = openCareerStore({ CAREER_WORKSPACE_ROOT: root });
+    expect(store.get("PRAGMA user_version")).toEqual({
+      user_version: SCHEMA_STEPS.length,
+    });
+    expect(
+      store.get(
+        "SELECT source_key, detail_recheck_day, detail_recheck_used FROM position_sources",
+      ),
+    ).toEqual({
+      source_key: "wanted",
+      detail_recheck_day: null,
+      detail_recheck_used: 0,
+    });
+    expect(
+      store.get(
+        "SELECT identity_hash, lifecycle, last_seen_at, detail_asked_at FROM positions",
+      ),
+    ).toEqual({
+      identity_hash: "wanted:1",
+      lifecycle: "active",
+      last_seen_at: "2026-09-16T00:00:00.000Z",
+      detail_asked_at: null,
+    });
+  });
+
   test("깨진 파일은 덮어쓰지 않고 CAREER_STORE_CORRUPT 로 끝낸다", () => {
     const root = workspace();
     mkdirSync(join(root, "state"), { recursive: true });

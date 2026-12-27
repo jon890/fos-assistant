@@ -10,8 +10,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.browser.domain.HostedBrowser;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +29,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.response.DefaultResponseCreator;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,7 +42,18 @@ class DockerProxyBrowserRuntimeTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private MockRestServiceServer server;
-    private final DockerServiceRoutes routes = new DockerServiceRoutes(browser -> browser.value().getBytes(StandardCharsets.UTF_8));
+    private final DockerServiceRoutes routes = new DockerServiceRoutes(new BrowserServiceKeys() {
+        @Override
+        public byte[] key(BrowserRef browser) {
+            return browser.value().getBytes(StandardCharsets.UTF_8);
+        }
+
+
+        @Override
+        public boolean persistent() {
+            return true;
+        }
+    });
     private DockerProxyBrowserRuntime runtime;
 
 
@@ -154,10 +169,10 @@ class DockerProxyBrowserRuntimeTest {
                          {"Id":"a2","State":"exited","Labels":{"fos-browser":"1"}}]
                         """.formatted(KEY), MediaType.APPLICATION_JSON));
 
-        List<RuntimeContainer> containers = runtime.list();
+        List<HostedBrowser> containers = runtime.list();
 
         assertThat(containers)
-            .containsExactly(new RuntimeContainer(new BrowserRef("a1"), KEY, true), new RuntimeContainer(new BrowserRef("a2"), null, false));
+            .containsExactly(new HostedBrowser(new BrowserRef("a1"), KEY, true), new HostedBrowser(new BrowserRef("a2"), null, false));
     }
 
 
@@ -194,6 +209,38 @@ class DockerProxyBrowserRuntimeTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("403")
             .hasMessageNotContaining("secret-detail");
+    }
+
+
+    @Test
+    @DisplayName("만들기나 켜기를 reason 이 capacity 인 403 으로 거절하면 상한 오류로 알려 기다릴 수 있게 한다")
+    void reportsCapacityRefusal() {
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"reason\":\"capacity\",\"message\":\"x\"}"));
+        server.expect(requestTo(BASE + "/containers/abc/start")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"reason\":\"capacity\"}"));
+
+        assertThatThrownBy(() -> runtime.create(KEY))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_CAPACITY));
+        assertThatThrownBy(() -> runtime.start(new BrowserRef("abc")))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_CAPACITY));
+    }
+
+
+    @Test
+    @DisplayName("reason 이 없거나 다른 403 과, 403 이 아닌 거절은 상한이 아니라 켜기 실패로 다룬다")
+    void otherRefusalsAreNotCapacity() {
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"message\":\"policy\"}"));
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "{\"reason\":\"policy\"}"));
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.FORBIDDEN, "not json"));
+        server.expect(requestTo(BASE + "/containers/create")).andRespond(refused(HttpStatus.CONFLICT, "{\"reason\":\"capacity\"}"));
+
+        for (int call = 0; call < 4; call++) {
+            assertThatThrownBy(() -> runtime.create(KEY)).isExactlyInstanceOf(IllegalStateException.class);
+        }
+    }
+
+
+    private static DefaultResponseCreator refused(HttpStatus status, String body) {
+        return withStatus(status).body(body).contentType(MediaType.APPLICATION_JSON);
     }
 
 

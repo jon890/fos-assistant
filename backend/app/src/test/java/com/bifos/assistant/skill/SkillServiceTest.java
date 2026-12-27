@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -91,8 +90,8 @@ class SkillServiceTest {
 
     private static final String OWNED = "skill-owned";
     private static final String OWNED_PROFILE = "skill-owned-profile";
-    private static final String GROUP = "skill-group";
-    private static final String GROUP_PROFILE = "skill-group-profile";
+    private static final String HELPER = "skill-helper";
+    private static final String HELPER_PROFILE = "skill-helper-profile";
 
     private static final CurrentUser OWNER = new CurrentUser(81L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final CurrentUser ADMIN = new CurrentUser(81L, "dad@example.com", "아빠", 1L, UserRole.ADMIN);
@@ -174,16 +173,16 @@ class SkillServiceTest {
 
     @BeforeEach
     void setUp() {
-        for (String profile : List.of(OWNED_PROFILE, GROUP_PROFILE)) {
+        for (String profile : List.of(OWNED_PROFILE, HELPER_PROFILE)) {
             store.deleteAll(profile);
         }
         bindings.deleteAll();
         connections.deleteAll();
-        for (String code : List.of(OWNED, GROUP)) {
+        for (String code : List.of(OWNED, HELPER)) {
             agents.findByCode(code).ifPresent(agents::delete);
         }
-        agents.save(agent(OWNED, OWNED_PROFILE, AgentVisibility.PRIVATE, OWNER.id()));
-        agents.save(agent(GROUP, GROUP_PROFILE, AgentVisibility.GROUP, OWNER.id()));
+        agents.save(agent(OWNED, OWNED_PROFILE, OWNER.id()));
+        agents.save(agent(HELPER, HELPER_PROFILE, OWNER.id()));
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(WITHOUT_SKILLS);
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("hermes-help", "Hermes 기본", true)));
     }
@@ -448,7 +447,7 @@ class SkillServiceTest {
             () -> skills.save(OWNER, OWNED, "shopping", skillMd("shopping"), List.of()),
             ErrorCode.HERMES_UNAVAILABLE);
         assertCode(
-            () -> skills.save(OWNER, GROUP, "cooking", skillMd("cooking"), List.of()),
+            () -> skills.save(OWNER, HELPER, "cooking", skillMd("cooking"), List.of()),
             ErrorCode.HERMES_UNAVAILABLE);
         doAnswer(call -> null).when(skillClient).publish(anyString(), anyList(), any(), anyString());
 
@@ -464,11 +463,10 @@ class SkillServiceTest {
             .isEmpty();
         assertCode(() -> skills.delete(OWNER, OWNED, "shopping"), ErrorCode.SKILL_NOT_FOUND);
 
-        skills.delete(OWNER, GROUP, "cooking");
+        skills.delete(OWNER, HELPER, "cooking");
 
-        // 그룹 공개 에이전트는 에이전트 전용 실행 공간 키로 게시한다.
-        verify(skillClient).publish(GROUP_PROFILE, List.of(), null, "a" + agents.findByCode(GROUP).orElseThrow().id());
-        assertThat(skillRoot().resolve(GROUP_PROFILE))
+        verify(skillClient).publish(HELPER_PROFILE, List.of(), null, "u" + OWNER.id());
+        assertThat(skillRoot().resolve(HELPER_PROFILE))
             .as("실행 공간이 붙이는 profile 디렉터리는 비운 채 남긴다")
             .isEmptyDirectory();
     }
@@ -554,20 +552,18 @@ class SkillServiceTest {
 
 
     @Test
-    @DisplayName("편집자가 아니면 FORBIDDEN 이고 아무것도 쓰지 않는다")
-    void nonEditorIsForbiddenAndWritesNothing() {
-        assertCode(
-            () -> skills.save(MEMBER, GROUP, "weekly-plan", skillMd("weekly-plan"), List.of()),
-            ErrorCode.FORBIDDEN);
-        assertCode(() -> skills.read(MEMBER, GROUP, "weekly-plan"), ErrorCode.FORBIDDEN);
-        assertCode(() -> skills.delete(MEMBER, GROUP, "weekly-plan"), ErrorCode.FORBIDDEN);
-        assertCode(() -> skills.toggle(MEMBER, GROUP, "hermes-help", false), ErrorCode.FORBIDDEN);
+    @DisplayName("주인이 아니면 AGENT_NOT_FOUND 이고 아무것도 쓰지 않는다")
+    void nonOwnerIsNotFoundAndWritesNothing() {
+        assertCode(() -> skills.list(MEMBER, OWNED), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> skills.read(MEMBER, OWNED, "weekly-plan"), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> skills.delete(MEMBER, OWNED, "weekly-plan"), ErrorCode.AGENT_NOT_FOUND);
+        assertCode(() -> skills.toggle(MEMBER, OWNED, "hermes-help", false), ErrorCode.AGENT_NOT_FOUND);
         assertCode(
             () -> skills.save(MEMBER, OWNED, "weekly-plan", skillMd("weekly-plan"), List.of()),
             ErrorCode.AGENT_NOT_FOUND);
 
         verify(skillClient, never()).publish(anyString(), anyList(), any(), anyString());
-        assertThat(store.currentVersion(GROUP_PROFILE)).isEmpty();
+        assertThat(store.currentVersion(OWNED_PROFILE)).isEmpty();
     }
 
 
@@ -700,11 +696,10 @@ class SkillServiceTest {
             .containsExactly(new SkillListItem("weekly-plan", "이번 주 계획을 세운다", SkillSource.UPLOADED, false, noUse));
 
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(WITH_SKILLS);
-        when(skillClient.list(GROUP_PROFILE)).thenReturn(List.of());
-        SkillList readerList = skills.list(MEMBER, GROUP);
-        assertThat(readerList.editable()).isFalse();
-        assertThat(readerList.skillsToolsetEnabled()).isTrue();
-        assertThat(readerList.skills()).isEmpty();
+        when(skillClient.list(HELPER_PROFILE)).thenReturn(List.of());
+        SkillList emptyList = skills.list(OWNER, HELPER);
+        assertThat(emptyList.skillsToolsetEnabled()).isTrue();
+        assertThat(emptyList.skills()).isEmpty();
     }
 
 
@@ -751,33 +746,33 @@ class SkillServiceTest {
     @Test
     @DisplayName("일반 경로는 관리자 역할도 올린 스킬만 받고 관리자 경로만 기본과 커넥터 스킬을 준다")
     void listSeparatesUploadedFromAdminOnlySkills() {
-        skills.save(OWNER, GROUP, "weekly-plan", skillMd("weekly-plan"), List.of());
-        when(skillClient.list(GROUP_PROFILE))
+        skills.save(OWNER, HELPER, "weekly-plan", skillMd("weekly-plan"), List.of());
+        when(skillClient.list(HELPER_PROFILE))
             .thenReturn(List.of(
                 new HermesSkill("hermes-help", "기본", true),
                 new HermesSkill("connector-notes", "연결 지침", true),
                 new HermesSkill("weekly-plan", "이번 주 계획", false)));
-        for (CurrentUser user : List.of(OWNER, MEMBER, ADMIN)) {
-            assertThat(skills.list(user, GROUP).skills())
+        for (CurrentUser user : List.of(OWNER, ADMIN)) {
+            assertThat(skills.list(user, HELPER).skills())
                 .extracting(SkillListItem::name)
                 .containsExactly("weekly-plan");
         }
-        assertThat(skills.adminList(ADMIN, GROUP).skills())
+        assertThat(skills.adminList(ADMIN, HELPER).skills())
             .extracting(SkillListItem::name)
             .containsExactly("connector-notes", "hermes-help", "weekly-plan");
         CurrentUser otherAdmin = new CurrentUser(83L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
         assertCode(() -> skills.adminList(otherAdmin, OWNED), ErrorCode.AGENT_NOT_FOUND);
         assertCode(() -> skills.adminToggle(otherAdmin, OWNED, "hermes-help", false), ErrorCode.AGENT_NOT_FOUND);
-        assertCode(() -> skills.adminList(OWNER, GROUP), ErrorCode.FORBIDDEN);
-        assertCode(() -> skills.adminToggle(OWNER, GROUP, "hermes-help", false), ErrorCode.FORBIDDEN);
-        assertCode(() -> skills.toggle(OWNER, GROUP, "hermes-help", false), ErrorCode.SKILL_NOT_FOUND);
-        assertCode(() -> skills.toggle(ADMIN, GROUP, "connector-notes", false), ErrorCode.SKILL_NOT_FOUND);
-        assertCode(() -> skills.read(MEMBER, GROUP, "weekly-plan"), ErrorCode.FORBIDDEN);
-        verify(skillClient, never()).toggle(eq(GROUP_PROFILE), eq("hermes-help"), anyBoolean());
-        skills.toggle(OWNER, GROUP, "weekly-plan", false);
-        verify(skillClient).toggle(GROUP_PROFILE, "weekly-plan", false);
+        assertCode(() -> skills.adminList(OWNER, HELPER), ErrorCode.FORBIDDEN);
+        assertCode(() -> skills.adminToggle(OWNER, HELPER, "hermes-help", false), ErrorCode.FORBIDDEN);
+        assertCode(() -> skills.toggle(OWNER, HELPER, "hermes-help", false), ErrorCode.SKILL_NOT_FOUND);
+        assertCode(() -> skills.toggle(ADMIN, HELPER, "connector-notes", false), ErrorCode.SKILL_NOT_FOUND);
+        assertCode(() -> skills.read(MEMBER, HELPER, "weekly-plan"), ErrorCode.AGENT_NOT_FOUND);
+        verify(skillClient, never()).toggle(eq(HELPER_PROFILE), eq("hermes-help"), anyBoolean());
+        skills.toggle(OWNER, HELPER, "weekly-plan", false);
+        verify(skillClient).toggle(HELPER_PROFILE, "weekly-plan", false);
         assertCode(
-            () -> skills.save(OWNER, GROUP, "connector-notes", skillMd("connector-notes"), List.of()),
+            () -> skills.save(OWNER, HELPER, "connector-notes", skillMd("connector-notes"), List.of()),
             ErrorCode.SKILL_NAME_TAKEN);
     }
 
@@ -1289,7 +1284,7 @@ class SkillServiceTest {
     }
 
 
-    private static Agent agent(String code, String profile, AgentVisibility visibility, Long ownerId) {
+    private static Agent agent(String code, String profile, Long ownerId) {
         return Agent.of(
             code,
             code,
@@ -1297,7 +1292,6 @@ class SkillServiceTest {
             "http://agent-runtime.test/p/" + profile,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             ownerId);
     }
 

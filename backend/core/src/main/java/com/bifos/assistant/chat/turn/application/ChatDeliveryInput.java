@@ -230,7 +230,6 @@ class ChatDeliveryInput {
             result.finishedAt(),
             freshness,
             ContextBodyMode.INLINE,
-            List.of(),
             null,
             null);
     }

@@ -32,6 +32,9 @@ final class BriefingInstructions {
         if (!context.excluded().isEmpty()) {
             rules.append('\n').append(set.part(BRIEFING, "excluded"));
         }
+        if (!context.lost().isEmpty()) {
+            rules.append('\n').append(set.part(BRIEFING, "lost"));
+        }
         if (context.userGuide() != null || !context.userGuides().isEmpty()) {
             // 지침 글은 입력 끝에 있다(BriefingInput). 지침이 바꾸지 못하는 것만 지시 맨 끝에 붙인다.
             rules.append("\n\n").append(set.part(BRIEFING, "user-guides"));

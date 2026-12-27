@@ -48,16 +48,28 @@ public class BriefingConnections {
     }
 
 
-    public List<ConnectorConnection> ready(long userId) {
-        return connections.findByUserIdAndStatus(userId, ConnectionStatus.READY);
+    /** 브리핑 설정에 보이는 연결이다. 권한이 만료된 연결도 넣어, 매일 오는 다시 연결 안내를 사용자가 끌 수 있게 한다. */
+    public List<ConnectorConnection> listed(long userId) {
+        return candidates(userId).stream().map(BoundConnection::connection).toList();
     }
 
 
+    /** 준비된 연결과 그 연결이 준비된 에이전트다. */
     public List<BoundConnection> targets(long userId) {
-        Map<ConnectorConnection, List<Long>> targets = connections.findBriefingBindings(userId, ConnectionStatus.READY, BindingStatus.READY)
-            .stream().collect(Collectors.groupingBy(BriefingBinding::connection, LinkedHashMap::new,
-                Collectors.mapping(BriefingBinding::agentId, Collectors.filtering(Objects::nonNull, Collectors.toList()))));
-        return targets.entrySet().stream()
+        return candidates(userId).stream().filter(each -> !each.connection().reconnectRequired()).toList();
+    }
+
+
+    /**
+     * 브리핑이 읽거나 만료를 알릴 후보다. 준비된 연결과 권한이 만료돼 다시 연결해야 하는 연결을 붙은 에이전트와 함께 준다. 만료된 동안 설치가 준비 안 됨이 될 수 있어 만료된
+     * 연결은 바인딩의 상태를 보지 않는다.
+     */
+    public List<BoundConnection> candidates(long userId) {
+        return connections.findBriefingBindings(userId, ConnectionStatus.READY, BindingStatus.READY, ConnectionStatus.PENDING).stream()
+            .filter(each -> each.connection().status() == ConnectionStatus.READY || each.connection().reconnectRequired())
+            .collect(Collectors.groupingBy(BriefingBinding::connection, LinkedHashMap::new,
+                Collectors.mapping(BriefingBinding::agentId, Collectors.filtering(Objects::nonNull, Collectors.toList()))))
+            .entrySet().stream()
             .map(entry -> new BoundConnection(entry.getKey(), List.copyOf(entry.getValue())))
             .toList();
     }

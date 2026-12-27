@@ -78,32 +78,64 @@ final class ToolArguments {
 
     /** @throws McpArgumentsRejected 받지 않는 인자일 때 */
     static <T> T read(Class<T> type, JsonNode arguments) {
+        if (type == NoArguments.class) {
+            if (!arguments.isEmpty()) {
+                if (arguments.isObject()) {
+                    rejectUnknown(arguments, Set.of(), "");
+                }
+                throw new McpArgumentsRejected("이 도구는 인자를 받지 않습니다.");
+            }
+            return type.cast(NoArguments.NONE);
+        }
+        return readObject(type, arguments, "");
+    }
+
+
+    private static <T> T readObject(Class<T> type, JsonNode arguments, String location) {
+        accept(arguments.isObject(), location, "객체여야 합니다.");
         RecordComponent[] components = type.getRecordComponents();
         if (type.isAnnotationPresent(ToolBody.class)) {
-            accept(arguments.isObject());
             return type.cast(create(type, components, new Object[] {arguments}));
         }
         Set<String> names = Arrays.stream(components).map(ToolArguments::nameOf).collect(Collectors.toSet());
-        if (!arguments.isObject() || !names.containsAll(arguments.propertyNames())) {
-            throw new McpArgumentsRejected();
-        }
+        rejectUnknown(arguments, names, location);
         Object[] values = new Object[components.length];
         for (int i = 0; i < components.length; i++) {
             RecordComponent component = components[i];
             ToolField field = fieldOf(component);
-            JsonNode value = arguments.get(nameOf(component));
-            boolean absent = value == null || value.isNull() || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
-            boolean optional = nullable(component) || !field.defaults().isEmpty() && value == null;
-            if (absent && (!optional || value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED)) {
-                throw new McpArgumentsRejected();
+            String name = nameOf(component);
+            String member = location.isEmpty() ? name : location + "." + name;
+            JsonNode value = arguments.get(name);
+            boolean isNull = value != null && value.isNull();
+            boolean hasDefault = !field.defaults().isEmpty();
+            boolean isNullable = nullable(component);
+            boolean absent = value == null || isNull || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
+            boolean allowsAbsent = isNullable || hasDefault && value == null;
+            boolean rejectsNull = isNull && field.nulls() == ToolField.Nulls.REJECTED;
+            if (absent && (!allowsAbsent || rejectsNull)) {
+                if (value == null) {
+                    throw McpArgumentsRejected.missingField(member);
+                }
+                String instruction = isNullable || hasDefault ? " 칸은 null을 받지 않습니다. 이 칸을 빼 주세요." : " 칸은 필수입니다. 값을 채워 주세요.";
+                throw new McpArgumentsRejected(member + instruction);
             }
-            JsonNode given = absent && !field.defaults().isEmpty() ? JSON.readTree(field.defaults()) : value;
-            values[i] = absent && field.defaults().isEmpty() ? null : value(component.getGenericType(), field, given);
+            JsonNode given = absent && hasDefault ? JSON.readTree(field.defaults()) : value;
+            values[i] = absent && !hasDefault ? null : value(component.getGenericType(), field, given, member);
         }
         ToolOneOf choice = type.getAnnotation(ToolOneOf.class);
         accept(choice == null || chosenOne(groupsOf(choice), IntStream.range(0, components.length)
-            .filter(i -> values[i] != null).mapToObj(i -> nameOf(components[i])).collect(Collectors.toSet())));
+            .filter(i -> values[i] != null).mapToObj(i -> nameOf(components[i])).collect(Collectors.toSet())),
+            location, "도구 설명에 나온 인자 조합 중 하나를 골라야 합니다.");
         return type.cast(create(type, components, values));
+    }
+
+
+    private static void rejectUnknown(JsonNode arguments, Set<String> names, String location) {
+        for (String name : arguments.propertyNames()) {
+            if (!names.contains(name)) {
+                throw McpArgumentsRejected.unknownField(location, name);
+            }
+        }
     }
 
 
@@ -226,23 +258,31 @@ final class ToolArguments {
 
 
     /** {@link #schema} 가 받은 타입만 온다. */
-    private static Object value(Type type, ToolField field, JsonNode value) {
+    private static Object value(Type type, ToolField field, JsonNode value, String location) {
         if (type instanceof ParameterizedType list) {
-            accept(value.isArray() && value.size() >= field.minItems() && (field.maxItems() == 0 || value.size() <= field.maxItems()));
-            List<Object> items = value.valueStream().map(item -> texts(type) ? text(field, item) : value(list.getActualTypeArguments()[0], PLAIN, item)).toList();
-            accept(!field.uniqueItems() || Set.copyOf(items).size() == items.size());
+            accept(value.isArray(), location, "목록이어야 합니다.");
+            accept(value.size() >= field.minItems() && (field.maxItems() == 0 || value.size() <= field.maxItems()), location, "항목 수가 허용 범위를 벗어났습니다.");
+            Type itemType = list.getActualTypeArguments()[0];
+            List<Object> items = IntStream.range(0, value.size()).mapToObj(index -> {
+                String itemLocation = location + "[" + index + "]";
+                JsonNode item = value.get(index);
+                return itemType == String.class ? text(field, item, itemLocation) : value(itemType, PLAIN, item, itemLocation);
+            }).toList();
+            accept(!field.uniqueItems() || Set.copyOf(items).size() == items.size(), location, "목록에 같은 항목을 두 번 넣을 수 없습니다.");
             return items;
         }
         if (type == long.class || type == Long.class) {
-            accept(value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= field.min() && value.longValue() <= field.max());
+            accept(value.isIntegralNumber(), location, "정수여야 합니다.");
+            accept(value.canConvertToLong() && value.longValue() >= field.min() && value.longValue() <= field.max(), location, "숫자가 허용 범위를 벗어났습니다.");
             return value.longValue();
         }
         if (type == int.class || type == Integer.class) {
-            accept(value.isIntegralNumber() && value.canConvertToInt() && value.intValue() >= field.min() && value.intValue() <= field.max());
+            accept(value.isIntegralNumber(), location, "정수여야 합니다.");
+            accept(value.canConvertToInt() && value.intValue() >= field.min() && value.intValue() <= field.max(), location, "숫자가 허용 범위를 벗어났습니다.");
             return value.intValue();
         }
         if (type == boolean.class || type == Boolean.class) {
-            accept(value.isBoolean());
+            accept(value.isBoolean(), location, "참 또는 거짓이어야 합니다.");
             return value.booleanValue();
         }
         if (type == JsonNode.class) {
@@ -250,33 +290,33 @@ final class ToolArguments {
         }
         Class<?> raw = (Class<?>)type;
         if (raw.isRecord()) {
-            return read(raw, value);
+            return readObject(raw, value, location);
         }
-        accept(value.isString());
+        accept(value.isString(), location, "문자열이어야 합니다.");
         if (field.asGiven()) {
             return value.stringValue();
         }
-        accept(field.pattern().isEmpty() || value.stringValue().matches(field.pattern()));
+        accept(field.pattern().isEmpty() || value.stringValue().matches(field.pattern()), location, "도구 설명에 나온 문자열 형식과 다릅니다.");
         if (raw == UUID.class) {
-            accept(value.stringValue().matches(UUID_SHAPE));
+            accept(value.stringValue().matches(UUID_SHAPE), location, "UUID 형식이어야 합니다.");
             return UUID.fromString(value.stringValue());
         }
-        String text = text(field, value);
+        String text = text(field, value, location);
         if (raw.isEnum()) {
             return Arrays.stream(raw.getEnumConstants())
                 .filter(constant -> field.ignoreCase() ? wire(constant).equalsIgnoreCase(text) : wire(constant).equals(text))
-                .findFirst().orElseThrow(McpArgumentsRejected::new);
+                .findFirst().orElseThrow(() -> McpArgumentsRejected.invalidField(location, "도구 설명에 나온 값 중 하나여야 합니다."));
         }
-        return raw == LocalDate.class ? day(text) : text;
+        return raw == LocalDate.class ? day(text, location) : text;
     }
 
 
     /** 앞뒤 공백을 뗀 글이다. */
-    private static String text(ToolField field, JsonNode value) {
-        accept(value.isString());
+    private static String text(ToolField field, JsonNode value, String location) {
+        accept(value.isString(), location, "문자열이어야 합니다.");
         String text = value.stringValue().strip();
         int length = text.codePointCount(0, text.length());
-        accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()));
+        accept(length >= Math.max(1, field.minLength()) && (field.maxLength() == 0 || length <= field.maxLength()), location, "문자열 길이가 허용 범위를 벗어났습니다.");
         return text;
     }
 
@@ -286,11 +326,11 @@ final class ToolArguments {
     }
 
 
-    private static LocalDate day(String text) {
+    private static LocalDate day(String text, String location) {
         try {
             return LocalDate.parse(text);
         } catch (DateTimeParseException ex) {
-            throw new McpArgumentsRejected();
+            throw McpArgumentsRejected.invalidField(location, "날짜 형식이어야 합니다.");
         }
     }
 
@@ -336,9 +376,9 @@ final class ToolArguments {
     }
 
 
-    private static void accept(boolean valid) {
+    private static void accept(boolean valid, String location, String problem) {
         if (!valid) {
-            throw new McpArgumentsRejected();
+            throw McpArgumentsRejected.invalidField(location, problem);
         }
     }
 

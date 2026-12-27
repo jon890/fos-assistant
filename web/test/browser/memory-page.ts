@@ -39,7 +39,7 @@ export async function confirmDelete(page: Page, title: string) {
 export async function createMemory(
   page: Page,
   input: {
-    scope: "USER" | "GROUP";
+    scope: "USER";
     title: string;
     content: string;
     alwaysInject?: boolean;

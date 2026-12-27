@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { parseArgs } from "../collect_live_postings.ts";
+import { collectLivePostings, parseArgs } from "../collect_live_postings.ts";
 import { SOURCE_ALIASES, SOURCE_IDS } from "./contracts.ts";
 import { DEFAULT_MAX_FAILED_SOURCES } from "./collection_health.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../../lib/test-timeouts.ts";
@@ -162,6 +162,45 @@ describe("collect_live_postings 인자", () => {
         "30",
       ]).wantedLimit,
     ).toBe(30);
+  });
+
+  test("수집 상태가 정상이더라도 목록이 미완료이면 실행 로그에 까닭을 남긴다", async () => {
+    const dir = mkdtempSync(`${tmpdir()}/posting-candidates-`);
+    const warningLog = spyOn(console, "error").mockImplementation(() => {});
+    const reason = "읽은 공고 수와 전체 건수가 다르다";
+    try {
+      await collectLivePostings(
+        parseArgs(["--output", `${dir}/pool.json`, "--source", "cj"]),
+        [
+          {
+            id: "cj-careers",
+            name: "cj-careers",
+            async collect() {
+              return {
+                postings: [],
+                diagnostics: {
+                  source: "cj-careers",
+                  status: "ok",
+                  listComplete: false,
+                  collectedCount: 0,
+                  skippedCount: 0,
+                  failedCount: 0,
+                  discoveryModes: ["official-listing"],
+                  message: reason,
+                },
+              };
+            },
+          },
+        ],
+        { getExclusions: async () => [] },
+      );
+      expect(warningLog).toHaveBeenCalledWith(
+        `WARN incomplete listing (cj-careers): ${reason}`,
+      );
+    } finally {
+      warningLog.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   // 아래 검사는 판정을 붙인 이유 자체를 지킨다.

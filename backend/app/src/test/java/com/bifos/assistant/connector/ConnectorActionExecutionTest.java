@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -784,7 +783,6 @@ class ConnectorActionExecutionTest {
             "http://localhost",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             user.id()));
         ConnectorConnection connection = ConnectorConnection.pending(user.id(), "demo-financial", NOW);
         connection.connected(new ConnectionFields(Map.of("account", "000007"), Map.of("secret", "fake")), NOW);

@@ -170,22 +170,20 @@ class McpMemoryKindsToolTest {
 
 
     @Test
-    @DisplayName("그룹 기억, 작업 지식, 남의 번호, 없는 번호에는 종류가 붙지 않는다. 그룹 기억만 까닭을 알리고 나머지는 같은 답이다")
+    @DisplayName("작업 지식, 남의 번호, 없는 번호에는 종류가 붙지 않고 모두 같은 답이다")
     void refusesTargetsWithoutKinds() throws Exception {
         AppUser mom = users.save(AppUser.of("mcp-memory-kinds-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         CurrentUser other = new CurrentUser(mom.id(), mom.email(), "엄마", 1L, UserRole.MEMBER);
-        Memory group = memoryService.create(current(), MemoryScope.GROUP, "가족 규칙", "토요일에 장을 본다", false);
         Memory task = memoryService.createDocument(current(), "core", "task-doc", "작업 요령", "요령");
         jdbc.update("UPDATE memory SET collection = 'task-knowledge' WHERE id = ?", task.id());
         Memory others = memoryService.createDocument(other, "core", "mom-career", "엄마 경력", "교사");
-        assertThat(first(set(group.id(), "career"))).isEqualTo("saved=false status=kind_not_allowed");
         List<String> answers = new ArrayList<>();
         for (Long id : List.of(task.id(), others.id(), 987_654_321L)) {
             answers.add(set(id, "career"));
         }
         assertThat(answers).allSatisfy(answer -> assertThat(first(answer)).isEqualTo("saved=false status=target_not_found"));
         assertThat(answers.stream().distinct()).hasSize(1);
-        for (Memory memory : List.of(group, task, others)) {
+        for (Memory memory : List.of(task, others)) {
             assertThat(keys(memory.id())).isEmpty();
         }
     }
@@ -371,14 +369,6 @@ class McpMemoryKindsToolTest {
         assertThat(first(set(always.id(), "career"))).isEqualTo("saved=false status=archived_copy memory_id=" + always.id());
         archiving.restore(current(), always.id());
         assertThat(ids(find(10, null, "role-preference"))).containsExactly(always.id());
-    }
-
-
-    @Test
-    @DisplayName("늘 넣는 그룹 기억은 지금처럼 memory_read 로 읽히지 않는다")
-    void alwaysInjectedGroupStaysUnreadable() throws Exception {
-        Memory group = memoryService.create(current(), MemoryScope.GROUP, "가족 규칙", "토요일에 장을 본다", true);
-        assertThat(call("memory_read", json.createObjectNode().put("id", group.id())).path("isError").asBoolean()).isTrue();
     }
 
 

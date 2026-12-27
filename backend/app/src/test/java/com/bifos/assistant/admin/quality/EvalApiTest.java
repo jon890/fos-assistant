@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.testsupport.AdminHttpResponseContract;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -103,7 +102,8 @@ class EvalApiTest {
 
             assertThat(refused.statusCode()).isEqualTo(503);
             assertThat(refused.body()).contains("QUALITY_STORE_UNAVAILABLE");
-            assertThat(api("GET", "/api/v1/admin/quality/eval-bundles", admin, null).statusCode()).isEqualTo(200);
+            assertThat(api("GET", "/api/v1/admin/quality/eval-bundles", admin, null).statusCode()).as("문항도 평가 DB 에 있다").isEqualTo(503);
+            assertThat(api("GET", "/api/v1/admin/quality/scenarios", admin, null).statusCode()).isEqualTo(200);
         } finally {
             ReflectionTestUtils.setField(evalDatabase, "open", true);
         }
@@ -292,7 +292,7 @@ class EvalApiTest {
     private void primaryAgentOf(AppUser evaluation) {
         String code = "eval-" + UUID.randomUUID().toString().substring(0, 8);
         Agent agent = Agent.of(code, AgentIntroduction.PRIMARY_NAME, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, evaluation.id());
+            CredentialScope.SHARED_HOUSEHOLD, evaluation.id());
         agents.save(agent);
     }
 

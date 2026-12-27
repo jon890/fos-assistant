@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -182,7 +181,6 @@ class StarterSuggestionServiceTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.GROUP,
             DAD.id()));
         service = new StarterSuggestionService(
             InstructionTestSupport.sets(),
@@ -446,7 +444,6 @@ class StarterSuggestionServiceTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.GROUP,
             DAD.id()));
         conversationOf(DAD, other, "다른 에이전트와 나눈 질문");
         answerWith(json(FOUR));
@@ -744,20 +741,6 @@ class StarterSuggestionServiceTest {
     }
 
 
-    @Test
-    @DisplayName("사용자마다 추천을 따로 만든다")
-    void buildsSuggestionsPerUser() {
-        answerWith(json(FOUR));
-
-        service.read(DAD, "starter-family");
-        executor.awaitAll();
-
-        assertThat(service.read(KID, "starter-family").status()).isEqualTo(StarterStatus.GENERATING);
-        executor.awaitAll();
-        assertThat(stub().received()).hasSize(2);
-    }
-
-
     /** 꺼 둔 에이전트는 새 실행을 막는다. 볼 수는 있으므로 오류 대신 추천이 없다고 답한다. */
     @Test
     @DisplayName("꺼진 에이전트의 추천은 NONE 이고 만들지 않는다")
@@ -767,13 +750,11 @@ class StarterSuggestionServiceTest {
         executor.awaitAll();
         assertThat(stub().received()).hasSize(1);
 
-        family.changeAccess(false, AgentVisibility.GROUP, DAD.id());
+        family.changeEnabled(false);
         family = agents.save(family);
         clock.advance(Duration.ofHours(25));
 
         assertThat(service.read(DAD, "starter-family"))
-            .isEqualTo(new StarterSuggestions(List.of(), StarterStatus.NONE));
-        assertThat(service.read(KID, "starter-family"))
             .isEqualTo(new StarterSuggestions(List.of(), StarterStatus.NONE));
         service.refreshIfStale(DAD, family, false);
         executor.awaitAll();
@@ -791,7 +772,6 @@ class StarterSuggestionServiceTest {
             "http://runtime.test",
             CostMode.API,
             CredentialScope.DEDICATED,
-            AgentVisibility.PRIVATE,
             DAD.id()));
         answerWith(json(FOUR));
 

@@ -31,7 +31,6 @@ import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.modelchoice.application.ModelSettingStore;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -478,7 +477,7 @@ class TaskRunStarterTest {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.NEVER);
         Agent career = agents.save(Agent.of(
             "career-" + UUID.randomUUID().toString().substring(0, 8), "커리어", "career-profile-" + UUID.randomUUID(),
-            "http://agent-runtime.test/p/career", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE,
+            "http://agent-runtime.test/p/career", CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD,
             fixture.owner().id()));
         doReturn(new SkillList(List.of(new SkillListItem("position-recommender", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             .when(skillService)
@@ -530,7 +529,7 @@ class TaskRunStarterTest {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         Agent career = agents.save(Agent.of(
             "career-ask", "질문하는 커리어", "career-ask-profile", "http://agent-runtime.test/p/career",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, fixture.owner().id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, fixture.owner().id()));
         doReturn(new SkillList(List.of(new SkillListItem("position-recommender", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             .when(skillService).commandList(argThat(agent -> agent != null && career.code().equals(agent.code())));
         withInstruction(fixture, "/질문하는 커리어 · position-recommender 이번 주 공고");
@@ -677,7 +676,6 @@ class TaskRunStarterTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             fixture.owner().id()));
         Task task = tasks.findById(fixture.task().id()).orElseThrow();
         task.edit(specialist.id(), task.title(), task.instruction(), task.conversationMode(), task.notifyPolicy());
@@ -761,7 +759,7 @@ class TaskRunStarterTest {
         Fixture fixture = fixture(ConversationMode.NEW_PER_RUN, NotifyPolicy.ALWAYS);
         TaskRun run = queued(fixture, SCHEDULED, NOW);
         Agent agent = agents.findById(fixture.task().agentId()).orElseThrow();
-        agent.changeAccess(false, AgentVisibility.PRIVATE, fixture.owner().id());
+        agent.changeEnabled(false);
         agents.save(agent);
 
         starter.startQueued(NOW);
@@ -1423,7 +1421,6 @@ class TaskRunStarterTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         // 예약 작업은 주인의 기본 대화에서 기본 비서로 돈다. 작업의 에이전트를 기본 비서로 둔다.
         primaries.make(owner, agent);
