@@ -85,6 +85,14 @@
 - **판정 기준**: [`verification-record.ts`](../../scripts/pr/verification-record.ts)가 갖는다.
 - **다시 검사하는 때**: 라벨이나 본문을 고쳐 판정이 달라질 때다. 조건은 [`ci-pr-requests.yml`](../../.github/workflows/ci-pr-requests.yml)이 갖는다.
 
+### 짧은 작업을 돌리는 곳
+
+- **대상**: `public-safe`, `size-label`, `required`, 자동 리뷰의 준비와 게시다. 몇 초에서 몇십 초면 끝나지만 GitHub 의 동시 job 한도를 똑같이 쓴다.
+- **측정**: 20초 걸리는 `public-safe` 가 최대 492초, 5초 걸리는 `size-label` 이 최대 797초를 기다렸다(2026-12-27).
+- **우리 runner**: 저장소 변수 `SHORT_JOB_RUNNER` 에 이름이 있으면 그 runner 에서 돈다. 변수를 지우면 GitHub 의 runner 로 돈다. 빈 값으로 바꾸지 않고 지운다.
+- **받는 PR**: 이 저장소 브랜치의 PR 만 보낸다. 포크 PR, main, 정기 실행은 늘 GitHub 의 runner 에서 돈다.
+- **격리**: 작업 하나마다 새로 만들고 지운다. 다른 서비스의 망과 비밀값을 주지 않는다. 포크 PR 이 workflow 를 고쳐 이름을 적어도 runner 가 시작하기 전에 거절한다.
+
 ### 작은 검사를 두 job 으로 합친 까닭
 
 - **합친 까닭**: 짧은 검사도 저마다 runner 를 기다리고 준비를 되풀이했다. 한도가 차면 기다리는 시간이 검사보다 길었다.

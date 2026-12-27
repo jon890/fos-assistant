@@ -73,7 +73,7 @@ export function FollowUpConfirmCard({ card }: { card: FollowUpConfirm }) {
       aria-label={QUESTION}
       data-testid="follow-up-confirm-card"
       data-confirm-state={card.state}
-      className="rounded-lg border border-border bg-card p-3 text-sm"
+      className="flow-card rounded-lg border border-border bg-card p-3 text-sm"
     >
       <p className="text-xs text-muted-foreground">{QUESTION}</p>
       {card.title !== null ? (

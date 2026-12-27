@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.maintenance.application;
+package com.bifos.assistant.memory.maintenance.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,7 +19,7 @@ import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceRules.Proposal;
 import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Duplicate;
 import com.bifos.assistant.memory.maintenance.domain.MaintenanceEvidence.Idle;
 import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;

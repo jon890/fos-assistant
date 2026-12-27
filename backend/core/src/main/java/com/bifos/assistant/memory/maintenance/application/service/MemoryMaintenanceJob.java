@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.maintenance.application;
+package com.bifos.assistant.memory.maintenance.application.service;
 
 import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.memory.config.MemoryMaintenanceProperties;
@@ -6,7 +6,7 @@ import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.infra.MemoryQueries;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceRules.Proposal;
 import com.bifos.assistant.memory.maintenance.domain.type.MaintenanceAction;
 import com.bifos.assistant.memory.profilehold.application.MemoryExecutionReads;
 import com.bifos.assistant.usage.execution.application.ExecutionMemoryRefs;

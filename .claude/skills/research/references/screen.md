@@ -1,41 +1,11 @@
----
-name: research-pickle
-description: |
-  개인형 비서 앱 Pickle(피클)을 iPhone 미러링 조작과 공개 자료로 조사하고, 우리 기능과 비교해 가져올 후보 순위를 HTML 보고서로 띄운 뒤,
-  사용자가 고른 후보마다 보드 항목을 만들고 spec 인터뷰를 시작한다.
-  "/research-pickle", "피클 조사", "피클 기능 비교", "피클에서 가져올 기능", "피클 화면 살펴봐 줘", "피클처럼 만들려면",
-  "아이폰 미러링으로 앱 살펴봐 줘" 같은 요청이면 이 스킬을 쓴다. 피클 말고 다른 개인 비서 앱을 같은 방식으로 조사할 때도
-  이 스킬의 절차를 쓰되 앱별 정보만 새 reference 로 둔다.
-  보고서 형식은 `report`, 보드와 worker 는 `orch`, 결정 인터뷰는 `spec` 이 맡는다.
----
+# 아이폰 화면으로 앱 조사하기
 
-# research-pickle
+research 2단계에서 공개 자료로 알 수 없는 실제 동작을 볼 때만 읽는다. 아이폰 미러링으로 앱을 조작하고 화면의 글자를 모은다.
+앱마다 다른 탭 구조, 좌표, 누르면 안 되는 단추는 `references/app-<이름>.md` 가 갖는다. 앱 파일이 없으면 [`app-pickle.md`](app-pickle.md) 와 같은 절로 새로 만든다.
 
-**목표: Pickle 에서 우리 서비스로 가져올 후보가 근거와 순위를 갖춘 HTML 보고서로 떠 있고, 사용자가 고른 후보마다 보드 항목과 spec 인터뷰가 시작돼 있다.**
+**사용자 계정으로 움직이는 실제 앱이다.** 누르는 것 하나가 메시지 전송이나 전화, 결제가 될 수 있다. 확실히 안전한 것만 누르고, 애매하면 누르지 않고 사용자에게 부탁한다.
 
-이 조사의 목적은 Pickle 을 대체할 오픈소스 개인 비서를 만드는 것이다.
-그 비서는 개인 맥락을 이해하고, 먼저 제안해 실행하며, 한국 서비스를 모두 연결하고, 자연어로 일을 처리한다.
-후보를 고르고 순위를 매길 때 이 네 가지에 얼마나 다가가는지를 먼저 본다.
-
-- **앱마다 다른 것은 앱 reference 한 파일에 둔다.** 앱 이름, 탭 구조, 좌표, 들어가는 길, 누르면 안 되는 단추가 그것이다. 이 문서에는 어느 앱에도 통하는 절차만 둔다. 나중에 다른 앱을 조사하면 reference 만 하나 더 만들면 되게 하려는 것이다.
-- **사용자 계정으로 움직이는 실제 앱이다.** 누르는 것 하나가 메시지 전송이나 전화, 결제가 될 수 있다. 확실히 안전한 것만 누르고, 애매하면 누르지 않고 사용자에게 부탁한다.
-- **공개 저장소다.** 조사 중 본 개인 화면의 내용(이름, 주소, 금액, 전화번호, 대화 내용, 사용자가 만든 미니앱 제목)은 어느 문서와 보고서에도 옮기지 않는다. 기능과 화면 구조만 적는다.
-
-## 워크플로우 개요
-
-| 단계 | 이름 | 통과 조건 | reference |
-| --- | --- | --- | --- |
-| 1 | 조사 | 기능마다 출처(캡처 파일 이름이나 공개 자료 주소)가 붙은 조사 메모가 `.orch/previews/<앱>/notes.md` 에 있고, 개인 정보가 찍힌 캡처가 남아 있지 않다 | 앱 reference(Pickle 은 [`pickle.md`](references/pickle.md)) |
-| 2 | 비교 보고서 | 기능 목록, 우리 문서와의 비교 표, 후보 순위가 담긴 HTML 보고서가 report 스킬 검사를 통과해 브라우저에 떠 있다 | [`compare.md`](references/compare.md) |
-| 3 | 작업 시작 | 사용자가 고른 후보마다 보드 항목이 있고, 첫 후보의 spec 인터뷰가 시작됐다 | |
-
-2단계 보고서를 띄운 뒤에는 사용자가 후보를 고를 때까지 기다린다. 고르지 않으면 3단계로 가지 않는다.
-
-## 1. 조사
-
-화면 조사와 공개 자료 조사를 함께 한다. 화면으로는 실제 동작과 화면 구조를, 공개 자료로는 화면에서 볼 수 없는 정책과 내부 동작(저장 방식, 보안, 한계)을 얻는다.
-
-### 시작 전 확인
+## 시작 전 확인
 
 - **맥 부하를 줄인다.** 미러링 캡처와 입력은 맥을 많이 쓴다. 조사하는 동안 돌고 있는 worker 를 둘 이하로 줄여 달라고 사용자에게 먼저 알린다.
 - **권한.** 맥의 손쉬운 사용 권한이 `Orca` 와 `Orca Computer Use` 둘 다 켜져 있어야 입력이 들어간다. 입력이 안 먹으면 이것부터 본다.
@@ -44,13 +14,15 @@ description: |
 
 ```bash
 # cwd: 저장소 root
-M=.claude/skills/research-pickle/scripts/mirror.ts
+M=.claude/skills/research/scripts/mirror.ts
 node "$M" window
 ```
 
-### 화면 읽기와 누르기
+## 화면 읽기와 누르기
 
-화면 찍기와 누르기는 `scripts/mirror.ts` 가 한다. 휠로 안 넘어가는 화면만 아래 "넘기기와 긴 목록" 의 `scripts/mirroir.ts` 를 쓴다. 명령과 인자는 그 파일 머리 주석(인자 없이 실행하면 보인다)이 갖는다.
+화면 찍기와 누르기는 `scripts/mirror.ts` 가 한다. 휠로 안 넘어가는 화면만 아래 "넘기기와 긴 목록" 의 `scripts/mirroir.ts` 를 쓴다.
+
+명령과 인자는 그 파일 머리 주석(인자 없이 실행하면 보인다)이 갖는다.
 `orca computer` 의 click, drag 는 쓰지 않는다. 누르는 시간이 길어 아이폰이 길게 누르기로 받는다(앱에 따라 공유 창이 뜬다).
 `orca computer scroll` 은 아래 "넘기기와 긴 목록" 의 `record --orca-scroll` 로만 쓴다. 그 도구가 `--no-screenshot` 을 붙인다. 붙이지 않으면 정지 화면을 찍어 Pickle 이 공유 창을 띄운다.
 
@@ -63,7 +35,7 @@ node "$M" window
 
 ```bash
 # cwd: 저장소 root. NAME 은 화면을 나타내는 영문 이름, X 와 Y 는 바로 앞 캡처에서 읽은 좌표다
-M=.claude/skills/research-pickle/scripts/mirror.ts
+M=.claude/skills/research/scripts/mirror.ts
 NAME="explore-1"; X=140; Y=838
 node "$M" see "$NAME"
 node "$M" tap "$X" "$Y"
@@ -79,7 +51,7 @@ node "$M" see "$NAME-after"
 - 다른 앱(전화 통화 기록, 메시지 등)이 떠 있으면 누르지 않고, 그 캡처를 바로 지운다. 사용자에게 조사할 앱으로 돌려 달라고 부탁한다.
 - 미러링 창에 "iPhone 사용 중" 같은 끊김 화면이 보이면 사용자가 아이폰을 직접 쓰는 중이다. 아이폰을 직접 쓰면 미러링이 끊긴다. 다 쓰고 미러링을 다시 연결해 달라고 부탁하고 기다린다.
 
-### 넘기기와 긴 목록
+## 넘기기와 긴 목록
 
 목록과 상세 화면은 `wheel` 로 넘긴다. 음수 px 면 아래 내용으로 넘어가고, 60px 를 9회 보내면 대략 한 화면이다.
 `flick` 은 쓰지 않는다. Pickle 채팅과 목록에서 움직이지 않았다.
@@ -93,7 +65,7 @@ node "$M" see "$NAME-after"
 
 1. 녹화를 켜고 `orca computer scroll --no-screenshot` 으로 넘긴다. 미러링 창을 앞으로 가져오지 않고, 정지 화면을 찍지 않아 Pickle 의 공유 창도 뜨지 않는다.
 2. 녹화를 `--chunk` 번 넘길 때마다 끊고 프레임을 뽑는다. 이웃 프레임과 거의 같은 프레임이 이어진 구간(멈춘 화면)마다 한 장만 남기고, 넘기는 중의 프레임은 버린다.
-3. 한 묶음에서 새 화면이 하나도 나오지 않으면 끝에 닿은 것으로 보고 멈춘다.
+3. 한 묶음에서 새 화면이 하나도 나오지 않으면 끝까지 본 것으로 치고 멈춘다.
 4. 남긴 화면마다 글자를 읽고, 겹친 줄을 지워 이어 붙여 `all.txt` 를 만든다. 겹침은 가장 긴 공통 부분 수열로 찾아, OCR 이 한 화면에서만 한 줄을 다르게 읽거나 더 읽어도 이어 붙인다.
 
 `all.txt` 에 "빠졌을 수 있음" 표시가 남은 자리는 그 근처에서 다시 돌린다.
@@ -101,7 +73,7 @@ node "$M" see "$NAME-after"
 
 ```bash
 # cwd: 저장소 root. 값은 앱 reference 의 "채팅 넘기기" 절에서 읽는다
-R=.claude/skills/research-pickle/scripts/mirroir.ts
+R=.claude/skills/research/scripts/mirroir.ts
 MAX_SCROLLS=600; ORCA_SCROLL="205,450,50"; AREA="195,750"; HEIGHT=898
 node "$R" record "$MAX_SCROLLS" --orca-scroll "$ORCA_SCROLL" --area "$AREA" --height "$HEIGHT"
 ```
@@ -121,7 +93,7 @@ OCR 은 같은 줄을 공백과 기호(물결표, 가운뎃점)만 다르게 읽
 
 ```bash
 # cwd: 저장소 root. X 와 Y 는 바로 앞 캡처에서 읽은 누를 자리, ACTIONS 는 녹화 중 돌릴 동작이다
-R=.claude/skills/research-pickle/scripts/mirroir.ts
+R=.claude/skills/research/scripts/mirroir.ts
 X=140; Y=838
 ACTIONS="tap $X $Y; wait 1500; key 53; wait 800"
 node "$R" record --run "$ACTIONS" --timeout 60
@@ -134,7 +106,7 @@ node "$R" record --run "$ACTIONS" --timeout 60
 
 ```bash
 # cwd: 저장소 root. 값은 앱 reference 의 "채팅 넘기기" 절에서 읽는다
-R=.claude/skills/research-pickle/scripts/mirroir.ts
+R=.claude/skills/research/scripts/mirroir.ts
 MAX_SCREENS=200; SCROLL="205,400,450"; AREA="195,750"
 node "$R" text "$MAX_SCREENS" --scroll "$SCROLL" --area "$AREA" --settle 0 --dismiss 53,4500 --cover 공유하기 --same 4
 ```
@@ -146,42 +118,14 @@ node "$R" text "$MAX_SCREENS" --scroll "$SCROLL" --area "$AREA" --settle 0 --dis
 
 ```bash
 # cwd: 저장소 root. SECONDS_TO_RUN 은 사용자가 넘길 시간(초), VIDEO 는 받은 녹화 파일이다
-M=.claude/skills/research-pickle/scripts/mirror.ts
+M=.claude/skills/research/scripts/mirror.ts
 SECONDS_TO_RUN=120
 node "$M" loop "$SECONDS_TO_RUN"
 VIDEO="$HOME/Downloads/screen-recording.mov"
 if [ -f "$VIDEO" ]; then node "$M" frames "$VIDEO"; fi
 ```
 
-### 캡처와 메모 다루기
+## 캡처와 메모 다루기
 
 - 캡처와 글자 파일은 `.orch/previews/<앱>/` 에 쌓인다. git 이 무시하는 자리라 커밋되지 않지만, 개인 정보가 담긴 것(채팅 캡처와 채팅 글자 폴더, 연락처, 금액, 주소)은 메모를 적은 뒤 바로 지운다.
-- 조사 메모는 `.orch/previews/<앱>/notes.md` 에 적는다. 기능 하나에 한 줄씩, 무엇을 하는지와 출처(캡처 이름이나 공개 자료 주소), 사실인지 추정인지를 붙인다. 개인 화면에서 본 값은 옮기지 않고 "일정 카드에 날짜와 장소가 보인다" 처럼 구조만 적는다.
-
-### 공개 자료
-
-앱 reference 의 "공개 자료" 절에 있는 출처부터 본다. 공식 도움말, 보안 페이지, 보도, 사용 후기 순서로 넓힌다.
-출처마다 주소와 확인한 날짜를 메모에 남긴다. 출처에 적힌 것은 사실, 사용자 후기는 후기, 내가 미루어 본 것은 추정으로 나눠 적는다.
-
-## 2. 비교 보고서
-
-1단계 메모에서 기능 목록을 만들고, 우리 문서와 비교해 후보 순위를 정한 뒤, `report` 스킬로 HTML 보고서를 만들어 띄운다.
-비교할 우리 문서, 비교 표의 칸, 순위 기준, 보고서 구성은 [`references/compare.md`](references/compare.md) 를 읽고 따른다.
-
-보고서를 띄운 뒤 사용자에게 상위 후보를 짧게 알리고, 가져올 후보를 골라 달라고 묻는다.
-후보마다 한 줄로 "Pickle 은 지금 이렇게 하고, 가져오면 우리 서비스에서 무엇이 달라지는지" 를 붙인다.
-
-## 3. 작업 시작
-
-이 단계는 사용자와 대화하는 메인 세션이 한다. worker 로 이 스킬을 돌렸다면 보드를 고치지 않고, 고른 후보 목록을 코디네이터에게 보낸다.
-
-사용자가 고른 후보마다 보드 항목을 만든다. 항목 id 는 후보를 나타내는 영문 소문자와 하이픈 이름이고, 제목은 사용자에게 보일 한국어 한 줄이다.
-
-```bash
-# cwd: 저장소 root. ID 와 TITLE 은 고른 후보마다 채운다
-ID="pickle-explore-cards"; TITLE="둘러보기처럼 먼저 해 볼 일을 카드로 제안한다"
-orch board set "$ID" doing --title "$TITLE"
-```
-
-보드 항목을 만든 뒤 첫 후보부터 `spec` 스킬로 인터뷰를 시작한다. 2단계 보고서의 그 후보 줄(Pickle 의 동작, 우리 지금 상태, 근거 경로)을 인터뷰의 출발 자료로 넘긴다.
-여러 후보는 한 번에 하나씩 인터뷰한다. 그 뒤 기능 루프 순서와 worker 에게 맡기는 방법은 `orch` 스킬의 기능 루프 문서가 갖는다.
+- 조사 메모는 자료로 본 메모와 같은 `.orch/previews/assistant-compare/<앱>.md` 에 더한다. 비교 단계가 그 폴더만 읽는다. [자료 조사의 표](survey.md)에 기능 하나를 한 줄로 더하고, 출처 칸에는 캡처 이름이나 공개 자료 주소를 적는다. 개인 화면에서 본 값은 옮기지 않고 "일정 카드에 날짜와 장소가 보인다" 처럼 구조만 적는다.

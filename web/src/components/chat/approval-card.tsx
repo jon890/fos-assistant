@@ -240,7 +240,7 @@ export function ApprovalCard({
         "flex min-w-0 flex-col gap-3",
         grouped
           ? "border-t border-border pt-3"
-          : "rounded-lg border border-border bg-card p-4 shadow-card",
+          : "flow-card rounded-lg border border-border bg-card p-4 shadow-card",
       )}
     >
       {grouped ? null : (

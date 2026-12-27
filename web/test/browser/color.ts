@@ -56,26 +56,47 @@ export function contrast(foreground: string, background: string): number {
 /**
  * 그려진 글자와 그 글자가 실제로 놓인 바탕을 읽는다.
  *
- * <p>바탕은 그 요소부터 위로 올라가며 처음 칠해진(투명하지 않은) `backgroundColor` 다. 끝까지 없으면 `html` 의 바탕이다.
- * 반투명 바탕은 칠해진 것으로 본다. 그런 바탕이 걸리는 곳에서는 이 함수를 쓰지 않는다.
+ * <p>바탕은 그 요소부터 위로 올라가며 불투명한 `backgroundColor` 를 만날 때까지의 칠을 겹친 색이다. 끝까지 없으면 `html` 의 바탕 위에 겹친다.
+ * 바탕 그림은 읽지 않는다. 물결 위의 대비는 `test/unit/theme-contrast.ts` 가 본다.
  */
 export async function readDrawnPair(
   element: Locator,
 ): Promise<{ color: string; background: string }> {
   return element.evaluate((node) => {
     const color = getComputedStyle(node).color;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const pen = canvas.getContext("2d", { willReadFrequently: true })!;
+    const pixel = () => pen.getImageData(0, 0, 1, 1).data;
+    const layers: string[] = [];
     for (
       let current: Element | null = node;
       current;
       current = current.parentElement
     ) {
-      const background = getComputedStyle(current).backgroundColor;
-      if (background !== "rgba(0, 0, 0, 0)" && background !== "transparent")
-        return { color, background };
+      const layer = getComputedStyle(current).backgroundColor;
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = layer;
+      pen.fillRect(0, 0, 1, 1);
+      const alpha = pixel()[3];
+      if (alpha === 0) continue;
+      // 칠 하나로 끝나면 그 값을 그대로 준다
+      if (alpha === 255 && layers.length === 0)
+        return { color, background: layer };
+      layers.push(layer);
+      if (alpha === 255) break;
     }
-    return {
-      color,
-      background: getComputedStyle(document.documentElement).backgroundColor,
-    };
+    if (layers.length === 0)
+      return {
+        color,
+        background: getComputedStyle(document.documentElement).backgroundColor,
+      };
+    pen.clearRect(0, 0, 1, 1);
+    for (const layer of layers.reverse()) {
+      pen.fillStyle = layer;
+      pen.fillRect(0, 0, 1, 1);
+    }
+    const [red, green, blue] = pixel();
+    return { color, background: `rgb(${red}, ${green}, ${blue})` };
   });
 }

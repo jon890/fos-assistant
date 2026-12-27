@@ -27,8 +27,12 @@ import {
 import { isOneTimeOnly, StepFoot, StepHead, stepQuestion } from "./login-steps";
 import type { useLoginCard } from "./use-login-card";
 
-/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. */
-export type FormText = { text: string; tone: "error" | "info" } | null;
+/** 단계 안내 글이다. 다른 사이트라 넣지 않은 값, 틀린 값, 다시 넣어 달라는 안내, 로그인 화면이 아니라는 안내만 칸 위에 둔다. 다른 단계의 안내는 머리 띠가 보인다. `announced` 면 오류가 아니어도 화면 읽기 프로그램이 읽는다. */
+export type FormText = {
+  text: string;
+  tone: "error" | "info";
+  announced?: boolean;
+} | null;
 
 /**
  * 단계에 맞는 칸과 단추다. 칸과 간편 로그인 단추를 함께 보이고(스펙 DECISION64), 원격 화면은 맨 아래 작은 「화면 열기」 로 연다.
@@ -41,6 +45,7 @@ export function LoginForm({
   handoffId,
   login,
   text,
+  sheetOpen,
   stopLabel,
   onFinished,
   onContinue,
@@ -51,6 +56,8 @@ export function LoginForm({
   handoffId: string;
   login: ReturnType<typeof useLoginCard>;
   text: FormText;
+  /** 휴대폰 입력창이 열려 이 카드를 덮고 있는가 */
+  sheetOpen: boolean;
   stopLabel: string;
   onFinished: () => void;
   /** 로그인됐는지 확인하지 못해 그대로 이어서 할 수 있을 때만 있다 */
@@ -91,7 +98,7 @@ export function LoginForm({
         void login.submit();
       }}
     >
-      <FormNotice text={text} />
+      <FormNotice text={text} testId="login-card-text" silent={sheetOpen} />
       {state?.step === "JUDGING" ? <JudgingLine /> : null}
       {/* 실제 도메인을 확인하라는 줄이 동의와 계정 단추보다 먼저 보여야 한다 */}
       {provider ? <ProviderHead provider={provider} /> : null}
@@ -232,22 +239,46 @@ function JudgingLine() {
   );
 }
 
-/** 칸 위 안내다. 틀린 값은 오류 색으로 쓴다. */
-function FormNotice({ text }: { text: FormText }) {
-  if (!text) return null;
-  return (
+/**
+ * 칸 위 안내다. 틀린 값은 오류 색으로 쓰고 바로 알린다. 넣던 값을 비운 까닭(`announced`)은 늘 있는 `status` 자리에 넣는다. 화면 읽기 프로그램은
+ * 이미 있던 자리의 글이 바뀔 때 읽고, 글과 함께 새로 생긴 자리는 읽지 않을 수 있다. 다른 안내는 고칠 때만 읽힌다.
+ *
+ * `silent` 면 `status` 를 달지 않는다. 휴대폰 입력창이 같은 글을 읽는 동안 뒤의 카드가 또 읽지 않게 한다.
+ */
+export function FormNotice({
+  text,
+  testId,
+  silent = false,
+}: {
+  text: FormText;
+  testId?: string;
+  silent?: boolean;
+}) {
+  const line = text ? (
     <p
-      data-testid="login-card-text"
-      // 틀린 값은 바로 알리고, 안내는 고칠 때만 읽힌다
+      data-testid={testId}
       role={text.tone === "error" ? "alert" : undefined}
       className={
         text.tone === "error"
           ? "text-sm font-semibold break-words text-destructive"
-          : "text-sm text-foreground-soft"
+          : "text-sm break-words text-foreground-soft"
       }
     >
       {text.text}
     </p>
+  ) : null;
+  return (
+    <>
+      {/* 비어 있을 때는 자리를 차지하지 않게 흐름에서만 뺀다. 숨기면 읽히는 자리가 아니게 된다 */}
+      <div
+        data-testid="login-notice-live"
+        role={silent ? undefined : "status"}
+        className="empty:absolute"
+      >
+        {text?.announced ? line : null}
+      </div>
+      {text?.announced ? null : line}
+    </>
   );
 }
 
