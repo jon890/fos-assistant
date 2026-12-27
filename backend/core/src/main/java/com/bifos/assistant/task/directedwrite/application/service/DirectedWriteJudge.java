@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.directedwrite.application;
+package com.bifos.assistant.task.directedwrite.application.service;
 
 import com.bifos.assistant.agent.application.AgentProfileChanges;
 import com.bifos.assistant.agent.domain.Agent;

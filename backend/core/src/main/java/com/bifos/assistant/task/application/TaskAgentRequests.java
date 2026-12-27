@@ -21,7 +21,7 @@ import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.dto.TaskTarget;
 import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.task.config.TaskProperties;
-import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
+import com.bifos.assistant.task.directedwrite.application.service.DirectedWriteReader;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;

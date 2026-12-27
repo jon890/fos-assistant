@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.directedwrite.application;
+package com.bifos.assistant.task.directedwrite.application.service;
 
 import com.bifos.assistant.connector.action.application.RunWrites;
 import com.bifos.assistant.connector.action.application.dto.RunWrite;
