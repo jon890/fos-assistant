@@ -56,6 +56,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -320,20 +323,24 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
     }
 
 
-    @Test
-    @DisplayName("공용으로 돌던 하위 작업은 멈춘 사이 대화와 부모가 개인 구독으로 바뀌어도 이어 갈 때와 다시 시도할 때 공용이다")
-    void resumeKeepsSharedAccount() {
-        assertResumeKeeps(false);
+    @ParameterizedTest(name = "고른 단계 {0}")
+    @NullSource
+    @ValueSource(strings = "INSTANT")
+    @DisplayName("공용으로 돌던 하위 작업은 단계를 골랐든 비웠든 멈춘 사이 대화와 부모가 개인 구독으로 바뀌어도 이어 갈 때와 다시 시도할 때 공용이다")
+    void resumeKeepsSharedAccount(String tier) {
+        assertResumeKeeps(false, tier, tier == null ? DEEP : FAST);
     }
 
 
-    @Test
-    @DisplayName("개인 구독으로 돌던 하위 작업은 멈춘 사이 대화와 부모가 공용으로 바뀌어도 이어 갈 때와 다시 시도할 때 개인 구독이다")
-    void resumeKeepsPersonalAccount() {
+    @ParameterizedTest(name = "고른 단계 {0}")
+    @NullSource
+    @ValueSource(strings = "INSTANT")
+    @DisplayName("개인 구독으로 돌던 하위 작업은 단계를 골랐든 비웠든 멈춘 사이 대화와 부모가 공용으로 바뀌어도 이어 갈 때와 다시 시도할 때 개인 구독이다")
+    void resumeKeepsPersonalAccount(String tier) {
         choosePersonalCategory();
         origin = executions.findById(chat.send(dad, origin.conversationId(), "구독으로 맡긴다", CHIEF).executionId()).orElseThrow();
         assertThat(origin.provider()).isEqualTo(PERSONAL_PROVIDER);
-        assertResumeKeeps(true);
+        assertResumeKeeps(true, tier, PERSONAL_MODEL);
     }
 
 
@@ -355,9 +362,9 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
 
 
     /** 멈춘 사이 맡긴 실행의 줄을 반대 계정으로 바꾼다. 부모를 따르면 다른 계정으로 돈다. */
-    private void assertResumeKeeps(boolean personal) {
+    private void assertResumeKeeps(boolean personal, String tier, String model) {
         String mark = held("[계정 유지]");
-        Long work = accepted(create(List.of(picked(mark, "INSTANT")), null));
+        Long work = accepted(create(List.of(picked(mark, tier)), null));
         String session = pauseForLogin(work, mark);
         if (!personal) {
             choosePersonalCategory();
@@ -371,7 +378,6 @@ class SubtaskModelTierTest extends SubtaskTestSupport {
         answerLogin();
 
         eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "한 번 실패한 뒤 다시 해 끝난다");
-        String model = personal ? PERSONAL_MODEL : FAST;
         assertThat(modelsIn(session)).containsExactly(model, model, model);
     }
 
