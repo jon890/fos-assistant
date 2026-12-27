@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.application.port.BrowserScreenSink;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.domain.BrowserRemoteScreen;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -222,7 +222,7 @@ final class BrowserScreenSession {
         openerTabIds = openers(message.path("openerTabIds"), popup);
         updateClaim(first);
         Map<String, Object> view = BrowserScreenTabs.screen(
-            new CdpTarget(targetId, text(message, "title"), text(message, "url")), popup);
+            new BrowserWindow(targetId, text(message, "title"), text(message, "url")), popup);
         if (!view.equals(shown)) {
             output.offer("screen", view);
             shown = view;

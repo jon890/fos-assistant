@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateTool;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkLine;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
@@ -27,13 +28,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-class McpDelegateToolsTest {
+class McpAgentDelegateToolTest {
     private final CurrentUser user = new CurrentUser(7L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
     private final AgentExecution parent = mock(AgentExecution.class);
     private final WorkDelegations works = mock(WorkDelegations.class);
     private final DelegationWaiter waiter = mock(DelegationWaiter.class);
     private final WorkViews views = mock(WorkViews.class);
-    private final McpDelegateTools tools = DelegateToolBeans.builder().works(works).waiter(waiter).views(views).build().delegate();
+    private final McpAgentDelegateTool tools = DelegateToolBeans.builder().works(works).waiter(waiter).views(views).build().delegate();
 
 
     @BeforeEach
@@ -67,6 +68,6 @@ class McpDelegateToolsTest {
 
     private String delegate() {
         var caller = new McpCaller(user, parent, new McpCallContext("root", "root", "call_1"));
-        return tools.delegate(caller, new AgentDelegateArguments("worker", "조회", null, null, null, null)).toString();
+        return tools.call(caller, new AgentDelegateArguments("worker", "조회", null, null, null, null)).toString();
     }
 }

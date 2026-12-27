@@ -4,7 +4,8 @@ import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListToo
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStatusTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
 import com.bifos.assistant.mcp.tool.delegate.application.service.McpAskAnswerTool;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateTools;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentDelegateStepsTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountCardTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
@@ -131,7 +132,7 @@ public final class TestToolCatalogs {
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeReadTool(null, null, null, null, null, null, null, null),
             new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
             new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
-            new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
+            new McpAgentDelegateTool(null, null, null, null, null, properties), new McpAgentDelegateStepsTool(null, null, null, null, null, null, properties), new McpAgentStatusTool(null, null, null, null, properties), new McpAgentStopTool(null, null, null, null, properties)));
     }
 
 

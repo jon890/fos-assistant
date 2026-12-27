@@ -13,7 +13,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserKey;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
@@ -53,7 +53,7 @@ class LoginBoundaryTest {
         when(caller.user()).thenReturn(new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER));
         when(caller.originExecution()).thenReturn(origin);
         BrowserKey browserKey = caller.browserKey();
-        when(tabs.list(eq(browserKey), any())).thenReturn(new BrowserTabs(true, List.of(new CdpTarget("T1", "화면", "https://login.example.com/"))));
+        when(tabs.list(eq(browserKey), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "화면", "https://login.example.com/"))));
     }
 
 

@@ -506,7 +506,6 @@ McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
 McpCurrentCallerGuard
-McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
@@ -595,7 +594,6 @@ MpoJpegNormalizer
 NativeDelegationNoticeLabels
 NativeDelegationResultSource
 NativeDelegationSweep
-NewSkillRules
 NextTurnDispatcher
 NotificationCleaner
 NotificationEventHub
@@ -660,7 +658,6 @@ PlaybookChangeDates
 PlaybookExecutionReads
 PlaybookRoutes
 PrepareRelogins
-PreviousSkillVersions
 PriceCatalogSync
 PrimaryAgents
 ProactiveAgentPurge
@@ -687,7 +684,6 @@ ProfileKeyFactory
 ProfileSeedCheck
 ProfileSeedRunner
 ProfileSeedTurns
-ProfileSkillFilesAdapter
 ProposalHomes
 ProviderLogins
 ProviderRelogin
@@ -775,11 +771,8 @@ SimpleAuths
 SiteChanges
 SiteDisplayRefresh
 SiteNotices
-SkillCommandCatalog
 SkillDelegationQuestions
 SkillDelegations
-SkillInputRules
-SkillService
 SkillUsageQuery
 SkillUseRecorder
 SourceReadSummaries

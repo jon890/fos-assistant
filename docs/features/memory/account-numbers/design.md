@@ -72,7 +72,7 @@
 | 본인 정보의 `SIMPLE_AUTH` 줄 안 | 칸마다 값이 하나인 모양이라 목록이 맞지 않고, 본인 정보를 지우면 계좌까지 지워진다 |
 | 계좌마다 한 줄 | 유일 키의 `site` 에 계좌 번호표를 넣어야 해서 사이트 칸의 뜻이 바뀐다 |
 
-ADR 은 쓰지 않는다. 암호화와 key 는 [ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)(사용자마다 다른 key 로 암호화하기)을, 꺼내기 기록은 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md)(저장한 로그인을 서버가 넣기)을 그대로 따르고, 종류 하나를 더하는 일은 되돌리기 쉽다.
+ADR 은 쓰지 않는다. 암호화와 key 는 [ADR-20261008 / data-encryption](../../../../backend/docs/adr/ADR-20261008-data-encryption.md)(사용자마다 다른 key 로 암호화하기)을, 꺼내기 기록은 [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md)(저장한 로그인을 서버가 넣기)을 그대로 따르고, 종류 하나를 더하는 일은 되돌리기 쉽다.
 
 ## 책임과 경계
 
