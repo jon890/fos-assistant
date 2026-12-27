@@ -256,21 +256,22 @@ class McpBrowserPurposeStepsTest {
 
 
     @Test
-    @DisplayName("맡긴 일의 줄은 걸린 시간과 시작 줄의 검색어, 읽은 사이트 이름을 가려 주고, 명령과 도구 결과는 관리자에게도 주지 않는다")
+    @DisplayName("맡긴 일의 줄은 걸린 시간과 시작 줄의 검색어, 읽은 사이트 이름, 사진 질문을 가려 주고, 명령과 도구 결과는 관리자에게도 주지 않는다")
     void stepsCarryDurationAndMaskedTargets() {
         attachRunToLine();
         toolCall(1, "web_search", "call-search", "010-1234-5678 제주 날씨", "검색 결과 글", 1_200L);
         toolCall(3, "web_extract", "call-extract", "https://example.com/private/path?token=abc", "페이지 본문", 900L);
         toolCall(5, "terminal", "call-command", "cat /srv/private/file", "파일 내용", null);
         toolCall(7, "web_search", null, "호출 번호가 없는 검색어", null, 300L);
+        toolCall(9, "vision_analyze", "call-photo", "010-1234-5678 이 적힌 간판인가요?", "사진 설명 글", 700L);
         CurrentUser admin = new CurrentUser(dad.id(), dad.email(), dad.displayName(), dad.groupId(), UserRole.ADMIN);
 
         for (CurrentUser viewer : List.of(current(dad), admin)) {
             List<SubtaskStepView> all = reads.steps(viewer, conversation.id(), line.workId(), line.id()).steps();
-            assertThat(all).extracting(SubtaskStepView::detail).containsExactly("[가림] 제주 날씨", "example.com", null, null);
-            assertThat(all).extracting(SubtaskStepView::durationMs).containsExactly(1_200L, 900L, null, 300L);
+            assertThat(all).extracting(SubtaskStepView::detail).containsExactly("[가림] 제주 날씨", "example.com", null, null, "[가림] 이 적힌 간판인가요?");
+            assertThat(all).extracting(SubtaskStepView::durationMs).containsExactly(1_200L, 900L, null, 300L, 700L);
             assertThat(reads.steps(viewer, conversation.id(), line.workId(), line.id(), 3).steps()).extracting(SubtaskStepView::detail)
-                .containsExactly("example.com", null, null);
+                .containsExactly(null, null, "[가림] 이 적힌 간판인가요?");
         }
     }
 

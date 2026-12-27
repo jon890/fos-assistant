@@ -87,6 +87,8 @@ class VerifyBeforeAnswerInstructionsTest {
             .contains("내역에서 확인한 것은 아니라고 함께 적는다")
             .contains("본 근거 없이 됐다고만 했으면 직접 한 번 읽고 답한다. 확인하지 못했다고 했으면 그대로 사용자에게 전한다")
             .contains("제출은 한 번만 한다")
+            .contains("내역을 볼 수 없으면 두 번 들어갈 수 있다고 알리고 그래도 할지 한 번 물어, 하라고 할 때만 제출한다")
+            .contains("실패가 분명히 보이면 더 읽지 않고 되지 않았다고 알린다")
             .doesNotContain("쓰기를 마치면 화면이나 조회로 결과를 확인하고");
         assertThat(instructions(InstructionScope.SCHEDULED)).doesNotContain("제출은 한 번만 한다");
     }

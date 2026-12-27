@@ -1,5 +1,4 @@
 import type { ActivityOutcome, ActivityUse } from "@/lib/tool-kind";
-import { isReadableDetail } from "../../../../packages/shared/src/lib/tool-label.ts";
 import {
   activityLabel,
   type ActivityItem,
@@ -36,7 +35,7 @@ export function activityOutcome(items: ActivityItem[]): ActivityOutcome {
  * (docs/features/chat/assistant-presence/spec.md 의 DECISION16). 걸린 시간은 넣지 않는다.
  *
  * <p>도는 항목이나 비서 안내 가운데 마지막 것을 쓰고, 비서 안내면 "비서 안내: " 를 앞에 붙인다. 없으면 "준비하고 있어요" 다.
- * 대상은 사람 말로 쓰인 검색어와 사진 질문만 보인다(ADR-038). 끝난 작업 과정은 고를 항목이 없다.
+ * 대상은 서버가 고른 검색어와 사진 질문, 사이트 이름만 보인다(ADR-038). 끝난 작업 과정은 고를 항목이 없다.
  */
 export function runningLine(state: ActivityState): {
   label: string;
@@ -46,11 +45,7 @@ export function runningLine(state: ActivityState): {
   const label = latest
     ? `${latest.kind === "interim" ? "비서 안내: " : ""}${activityLabel(latest)}`
     : "준비하고 있어요";
-  const target =
-    latest?.kind === "tool" && latest.detail && isReadableDetail(latest.name)
-      ? latest.detail
-      : null;
-  return { label, target };
+  return { label, target: latest?.detail || null };
 }
 
 /** 도는 작업 과정에서 지금 하는 일로 보일 항목이다. 끝났거나 아직 없으면 null 이다 */
