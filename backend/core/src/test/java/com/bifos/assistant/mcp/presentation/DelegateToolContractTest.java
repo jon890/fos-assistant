@@ -105,6 +105,24 @@ class DelegateToolContractTest {
 
 
     @Test
+    @DisplayName("위임 도구는 두 번째 단계에서 지어낸 칸의 위치를 알려 주고 이름과 값의 자유 글은 숨긴다")
+    void explainsRejectedStepWithoutEchoingPrivateData() {
+        var calls = new DelegateToolCalls();
+        String known = steps(STEP + "," + with(STEP, "\"known\":\"private-value\""));
+        String unreadable = steps(STEP + "," + with(STEP, "\"private name\":\"private-value\""));
+
+        JsonNode knownResult = JSON.readTree(calls.call("agent_delegate_steps", known).path("text").asString());
+        JsonNode hiddenResult = JSON.readTree(calls.call("agent_delegate_steps", unreadable).path("text").asString());
+
+        assertThat(knownResult.path("code").asString()).isEqualTo("invalid_params");
+        assertThat(knownResult.path("reason").asString()).isEqualTo("invalid_arguments");
+        assertThat(knownResult.path("message").asString()).endsWith("\nsteps[1] 에 없는 칸입니다. known");
+        assertThat(hiddenResult.path("message").asString()).endsWith("\nsteps[1] 에 없는 칸입니다. 이름을 알 수 없는 칸");
+        assertThat(knownResult.toString() + hiddenResult).doesNotContain("private-value", "private name");
+    }
+
+
+    @Test
     @DisplayName("도구가 도중에 실패하면 읽기와 멈추기만 한 번 다시 부르게 하고, 맡기기와 답 넘기기는 다시 부르지 않게 한다")
     void retriesOnlyRepeatableTools() {
         assertThat(failing("agent_list", "{}")).contains("\"remaining_attempts\":1").doesNotContain("private-data");

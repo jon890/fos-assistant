@@ -40,12 +40,46 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /** 도구를 등록하는 규칙과, 인자 record 하나로 만드는 스키마와 인자 검사가 어긋나지 않는지 확인한다(ADR-20261225 / mcp-tool-registry). */
 class McpToolRegistryTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String ORDER = """
         {"title": " 견본 ", "size": "large", "items": [{"id": 1, "count": 2}, {"id": 2}], "due_day": "2026-12-25"}""";
+
+
+    @Test
+    @DisplayName("중첩 인자 오류는 목록의 순서와 틀린 칸의 이름을 알려 주고 입력값을 되돌려 주지 않는다")
+    void explainsNestedArgumentErrorsWithoutValues() {
+        assertArgumentDetail(ORDER.replace("\"id\": 2", "\"id\": 2, \"known\": \"private-value\""),
+            "items[1] 에 없는 칸입니다. known");
+        assertArgumentDetail(ORDER.replace("\"id\": 2", "\"count\": 2"), "빠진 칸입니다. items[1].id");
+        assertArgumentDetail(ORDER.replace("\"id\": 2", "\"id\": \"private-value\""), "items[1].id 칸은 정수여야 합니다.");
+    }
+
+
+    @Test
+    @DisplayName("정한 글자와 길이를 벗어난 칸 이름과 그 값은 오류 안내에 넣지 않는다")
+    void masksUnknownArgumentNames() {
+        for (String name : List.of("개인 정보", "private key", "private\nkey", "x".repeat(65))) {
+            var arguments = JSON.readTree(ORDER);
+            var item = (ObjectNode)arguments.path("items").path(1);
+            item.put(name, "private-value");
+            assertArgumentDetail(arguments.toString(), "items[1] 에 없는 칸입니다. 이름을 알 수 없는 칸");
+        }
+    }
+
+
+    private static void assertArgumentDetail(String arguments, String detail) {
+        assertThatThrownBy(() -> ToolArguments.read(SampleOrderArguments.class, JSON.readTree(arguments)))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> {
+                assertThat(rejected.reason()).isEqualTo(McpArgumentsRejected.MALFORMED_REASON);
+                assertThat(rejected.getMessage()).isEqualTo(McpArgumentsRejected.MALFORMED_REASON);
+                assertThat(rejected.guide().text()).isEqualTo(
+                    "인자 형식이 올바르지 않습니다.\n" + detail + "\n다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다");
+            });
+    }
 
 
     @Test
