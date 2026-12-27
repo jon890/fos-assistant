@@ -2,7 +2,7 @@
  * 비서가 「내 파일」 에 넣은 가계부를 새 대화에서 찾고 읽어 그 내용으로 답하는 차례를 실제 대화 turn 으로 본다(file-space-read 스펙 REQ1, REQ7).
  *
  * <p>가짜 Hermes 가 첫 대화에서 `artifact_write` 와 `file_space_put` 으로 가계부 HTML 을 넣고, 새 대화에서 `file_space_search` 로 받은 link 로
- * `file_space_read` 를 부른다. 읽기와 찾기는 요청자 혼자 쓰는 에이전트에서만 되므로 아빠가 주인인 비공개 에이전트로 등록한다. 모델이 실제로 이 차례를
+ * `file_space_read` 를 부른다. 읽기와 찾기는 요청자의 에이전트에서만 되므로 아빠를 주인으로 등록한다. 모델이 실제로 이 차례를
  * 고르는지는 품질 묶음 `file-space-read` 가 본다.
  */
 import {
@@ -66,7 +66,6 @@ export const fileSpaceReadMcpScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${FILE_SPACE_READ_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "SHARED_HOUSEHOLD",
-          visibility: "PRIVATE",
           ownerEmail: "dad@example.com",
         },
       }),
@@ -160,7 +159,7 @@ export const fileSpaceReadMcpScenario: Scenario = {
           await call(context, `/admin/agents/${AGENT_CODE}`, {
             method: "PATCH",
             token: context.tokens.dad,
-            body: { enabled: false, visibility: "GROUP", ownerEmail: null },
+            body: { enabled: false },
           }),
           200,
           "내 파일 읽기 에이전트 끄기",
