@@ -10,7 +10,7 @@
 | `NAVER_SHOPPING_LOGIN_REQUIRED` | "내 브라우저" 에서 네이버에 다시 로그인해 달라고 한다 |
 | `NAVER_SHOPPING_CAPTCHA` | "내 브라우저" 를 열면 보안 확인 화면의 탭이 남아 있다. 직접 풀고 다시 요청해 달라고 한다 |
 | `NAVER_SHOPPING_PAGE_CHANGED` | 플러그인이 기대한 화면이 아니다. 아래 "예상 밖 화면" 대로 남은 탭을 읽는다. 사람이 마쳐야 할 화면이면 그 단계만 부탁하고 마쳤다고 할 때까지 멈춘다 |
-| `NAVER_SHOPPING_BROWSER_IN_USE` | 사용자가 "내 브라우저" 를 직접 쓰고 있어 멈췄다. 다 쓰면 "돌려주기" 를 눌러 달라고 하고, 돌려줬다고 하기 전에는 다시 부르지 않는다 |
+| `NAVER_SHOPPING_BROWSER_IN_USE` | 사용자가 대화의 카드에서 연 화면을 쓰고 있어 멈췄다. 마친 뒤 그 카드의 "다 했어요" 를 눌러 달라고 하고, 그 답이 오기 전에는 다시 부르지 않는다 |
 | `NAVER_SHOPPING_BROWSER_UNREACHABLE` | 브라우저를 켜는 중일 수 있다. 잠시 뒤 다시 요청해 달라고 한다 |
 | `NAVER_SHOPPING_NOT_FOUND` | 상품이 없거나 판매가 끝났다고 알린다 |
 

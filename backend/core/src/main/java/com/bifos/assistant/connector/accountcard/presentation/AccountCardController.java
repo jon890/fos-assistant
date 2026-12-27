@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 대화에 뜬 저장한 계좌 카드의 API 다. 계약은 {@code contracts/control-plane/chat.yaml} 이 갖는다. 번호가 든 본문은 바이트로만 읽고 쓰며 로그와 오류에 넣지 않는다.
+ * 대화에 뜬 저장한 계좌 카드의 API 다. 계약은 {@code contracts/control-plane/chat/account-card.yaml} 이 갖는다. 번호가 든 본문은 바이트로만 읽고 쓰며 로그와 오류에 넣지 않는다.
  */
 @RestController
 @RequestMapping("/api/v1/chat/conversations/{conversationId}/account-cards")

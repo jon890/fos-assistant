@@ -1,0 +1,75 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer:
+    post:
+      tags:
+      - chat
+      operationId: answerDelegatedAsk
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: workId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: askId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskAnswerRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskAnswerResponse'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/works/{workId}/asks/{askId}/answer
+components:
+  schemas:
+    AskAnswerRequest:
+      type: object
+      required:
+      - answers
+      properties:
+        answers:
+          type: array
+          description: 질문마다 고른 선택지 이름이나 직접 입력한 글이다
+          items:
+            type: array
+            items:
+              type: string
+    AskAnswerResponse:
+      type: object
+      required: [askId, state, answers]
+      properties:
+        askId:
+          type: integer
+          format: int64
+        state:
+          $ref: './common.yaml#/components/schemas/AskState'
+        answers:
+          type: array
+          nullable: true
+          items:
+            type: array
+            items:
+              type: string

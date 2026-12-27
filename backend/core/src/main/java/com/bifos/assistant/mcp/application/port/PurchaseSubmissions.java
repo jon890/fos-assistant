@@ -86,8 +86,9 @@ public interface PurchaseSubmissions {
      * 결제 전 내역 확인을 시작한다. 비서가 내역을 읽어 보고하라는 글을 돌려준다.
      *
      * @param order 제출하려던 주문. 이 금액의 주문이 내역에 있는지 본다. 제출 표시 없는 조작이면 null 이다
+     * @throws HandoffOpen 그 사이 사람이 앞 결제 화면을 열어 보는 중이면
      */
-    String checkOrders(AgentExecution caller, Order order);
+    String checkOrders(AgentExecution caller, Order order) throws HandoffOpen;
 
 
     /**

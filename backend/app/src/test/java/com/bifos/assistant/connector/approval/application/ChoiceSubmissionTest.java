@@ -215,7 +215,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private UUID id;
     final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
-    private String refusal;
+    String refusal;
     private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
     private static final String CARD = "가족카드 •••• 1234";
@@ -253,7 +253,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private Order order(String product, long points, long total, boolean verify) {
+    Order order(String product, long points, long total, boolean verify) {
         return new Order(id, onlyCard().lastChoice().revision(), product, "가게", List.of(), List.of(), 1, points, points == total ? null : CARD, "집", total, total - points, verify);
     }
 
@@ -417,7 +417,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private String screenTab = "tab";
 
 
-    private boolean click(Order order, boolean auth) {
+    boolean click(Order order, boolean auth) {
         return click(order, auth, () -> {
         });
     }
@@ -1822,7 +1822,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private PaymentHandoffs.Line seen(String product, long amount) {
+    PaymentHandoffs.Line seen(String product, long amount) {
         return new PaymentHandoffs.Line(product, amount, 1, clock.instant(), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
     }
 
@@ -1836,7 +1836,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 새 카드를 열어 다시 고른다. */
-    private void approvesAgain() {
+    void approvesAgain() {
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         id = offers.list(user, conversationId()).getLast().offerId();
         approvedOnTab();
@@ -2874,7 +2874,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private UUID expired() {
+    UUID expired() {
         doReturn(new PaymentJudgement(PaymentJudgement.Screen.EXPIRED, false, null, null)).when(screens).judge(any(), any(), any(), any(), any());
         flows.view(user.id(), conversationId(), handoff().publicId(), true);
         assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
@@ -2883,7 +2883,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private void empty(UUID lookup) {
+    void empty(UUID lookup) {
         flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
     }
 

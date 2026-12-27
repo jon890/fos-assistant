@@ -1,0 +1,88 @@
+paths:
+  /api/v1/admin/memory-settings:
+    get:
+      tags:
+      - admin
+      operationId: get_5
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryContextSettingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/admin/memory-settings
+    put:
+      tags:
+      - admin
+      operationId: replace
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceMemoryContextRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryContextSettingView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/admin/memory-settings
+components:
+  schemas:
+    ReplaceMemoryContextRequest:
+      type: object
+      properties:
+        summaryMaxChars:
+          type: integer
+          format: int64
+        maxChars:
+          type: integer
+          format: int64
+      required:
+      - maxChars
+      - summaryMaxChars
+    MemoryContextSettingView:
+      type: object
+      required:
+        [summaryMaxChars, maxChars, defaultSummaryMaxChars, defaultMaxChars, summaryMin,
+         summaryCeiling, maxCharsMin, maxCharsMax]
+      properties:
+        summaryMaxChars:
+          type: integer
+          format: int64
+        maxChars:
+          type: integer
+          format: int64
+        defaultSummaryMaxChars:
+          type: integer
+          format: int64
+        defaultMaxChars:
+          type: integer
+          format: int64
+        summaryMin:
+          type: integer
+          format: int64
+        summaryCeiling:
+          type: integer
+          format: int64
+        maxCharsMin:
+          type: integer
+          format: int64
+        maxCharsMax:
+          type: integer
+          format: int64
