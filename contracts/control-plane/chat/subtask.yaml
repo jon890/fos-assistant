@@ -114,7 +114,7 @@ components:
       - UNSTARTED
     SubtaskStepView:
       type: object
-      required: [toolName, connector, purpose, detail, failed, blocked]
+      required: [toolName, connector, purpose, detail, durationMs, failed, blocked]
       properties:
         toolName:
           type: string
@@ -127,6 +127,12 @@ components:
         detail:
           type: string
           nullable: true
+          description: 도구 줄의 덧붙임이다. 검색어와 읽은 사이트 이름처럼 보여도 되는 값만 가려서 주고 역할과 상관없이 같다. 없으면 null 이다
+        durationMs:
+          type: integer
+          format: int64
+          nullable: true
+          description: 도구가 걸린 시간이다. 모르면 null 이다
         failed:
           type: boolean
         blocked:

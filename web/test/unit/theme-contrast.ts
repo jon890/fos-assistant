@@ -66,6 +66,12 @@ const CONTRAST_PAIRS: {
     minimum: 4.5,
   })),
   { foregrounds: ["pill-foreground"], backgrounds: ["pill"], minimum: 4.5 },
+  // 답의 링크와 소제목, 굵은 글이다. 말풍선과 카드 밖에서는 화면 바탕의 물결 위에 바로 놓인다.
+  {
+    foregrounds: ["link", "primary"],
+    backgrounds: ["background", "card", "popover", "muted", "glass"],
+    minimum: 4.5,
+  },
   // 보조색은 진행 중을 알리는 점과 회전 표시다. 바탕과 면 위에 그린다.
   {
     foregrounds: ["signal"],

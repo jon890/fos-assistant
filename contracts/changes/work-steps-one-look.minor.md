@@ -1,0 +1,1 @@
+하위 작업의 작업 과정 줄 `SubtaskStepView` 에 걸린 시간 `durationMs` 를 더하고, 도구 사건 `ChatStreamEvent` 와 `ExecutionEventView` 에 역할과 상관없이 가린 덧붙임 `shownDetail` 을 더한다. `SubtaskStepView.detail` 도 같은 규칙으로 골라 관리자에게도 명령 원문을 주지 않는다

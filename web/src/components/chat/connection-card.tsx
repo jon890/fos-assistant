@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,8 +26,6 @@ import {
   type ConnectionCard as ConnectionCardView,
   type ConnectionCardField,
 } from "@/lib/handoff-connection";
-
-const LINK = "text-foreground underline underline-offset-4";
 
 /**
  * 답 아래의 연결 카드다. 플러그인 연결 칸이 비었거나 거절돼 멈추면 뜬다. 단추 연결을 쓸 수 있으면 단추만, 아니면 선언한 칸과 「만드는 방법」 을
@@ -185,7 +184,7 @@ export function ConnectionCard({
                 <Link
                   href={`/connections/${card.connectorId}`}
                   target="_blank"
-                  className={cn(LINK, "touch-area")}
+                  className={cn(LINK_CLASS, "touch-area")}
                 >
                   「외부 서비스 연결」에서 연결하기
                 </Link>
@@ -259,7 +258,7 @@ function FieldInput({
             href={field.guideUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={LINK}
+            className={LINK_CLASS}
           >
             만드는 방법
           </a>
