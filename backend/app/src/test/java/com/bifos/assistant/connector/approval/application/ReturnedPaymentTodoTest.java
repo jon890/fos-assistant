@@ -42,6 +42,7 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.OfferView;
 import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import java.sql.Timestamp;
@@ -125,6 +126,7 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
             assertThat(runs()).as("저절로 다시 하지 않는다").isEqualTo(before + 1);
             assertThat(notices(cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).isEqualTo(press);
             assertThat(todo().paymentResumable()).isTrue();
+            assertThat(todo().paymentWorkEnded()).isFalse();
         }
     }
 
@@ -174,6 +176,33 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         assertThat(subtaskStatus()).isEqualTo("PAUSED");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
         assertThat(notices("오류가 나서 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).isEqualTo(1);
+    }
+
+
+    @ParameterizedTest(name = "맡긴 일의 끝={0}")
+    @ValueSource(strings = {"STOPPED", "FAILED"})
+    @DisplayName("결제를 맡은 일이 끝났으면 할 일에서 지금 하기를 숨기고 까닭을 보이며, 늦게 누른 요청은 거절하고 할 일을 그대로 둔다")
+    void endedWorkCannotResume(String end) throws Exception {
+        deferred(true);
+        long before = runs();
+        if ("STOPPED".equals(end)) {
+            scheduler.stopWork(user.id(), conversation, subtaskId);
+            background.awaitIdle(Duration.ofSeconds(20));
+        } else {
+            // 이 고침 앞에 실패로 끝난 채 남은 작업이다
+            jdbc.update("update delegated_subtask set status = 'FAILED', work_finished_at = ? where id = ?", Timestamp.from(clock.instant()), subtaskId);
+        }
+
+        assertThat(subtaskStatus()).isEqualTo(end);
+        assertThat(todo().paymentResumable()).isFalse();
+        assertThat(todo().paymentWorkEnded()).isTrue();
+        assertThatThrownBy(this::resume).isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PAYMENT_WORK_ENDED));
+        assertThat(flow().phase()).as("결제는 할 일에 그대로 있다").isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(runs()).isEqualTo(before);
+
+        close(true);
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.TODO_DONE);
     }
 
 

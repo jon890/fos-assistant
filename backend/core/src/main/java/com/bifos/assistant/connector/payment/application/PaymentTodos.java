@@ -17,6 +17,7 @@ import com.bifos.assistant.followup.application.dto.PaymentTodo;
 import com.bifos.assistant.followup.application.dto.PaymentTodoProgress;
 import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.infra.AppUserRepository;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +69,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
+    private final DelegatedSubtaskRepository subtasks;
     private final PaymentFlows flows;
     private final PaymentFollowUps followUps;
     private final PaymentContinuations continuations;
@@ -79,7 +82,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
      * 결제 할 일의 "지금 하기" 다. 할 일로 내려가 있는 묶음만 받고, 주문 내역 읽기를 시작한 뒤 비서를 깨운다.
      *
      * @throws ApiException 남의 할 일이거나 결제 할 일이 아니면 {@code FOLLOW_UP_NOT_FOUND}, 닫혔거나 묶음이 할 일로 내려가 있지 않으면
-     * {@code FOLLOW_UP_STATE_CONFLICT}, 배포 중이면 {@code SERVICE_UPDATING}
+     * {@code FOLLOW_UP_STATE_CONFLICT}, 맡긴 일이 끝나 이어 갈 수 없으면 {@code PAYMENT_WORK_ENDED}, 배포 중이면 {@code SERVICE_UPDATING}
      */
     public void resume(Long userId, UUID followUpPublicId) {
         PaymentTodo todo = followUps.paymentOf(userId, followUpPublicId)
@@ -99,6 +102,9 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
                 if (!Objects.equals(locked.first().userId(), userId) || flow.phase() != PaymentPhase.DEFERRED
                     || !Objects.equals(flow.followUpId(), todo.id()) || !followUps.isOpen(todo.id())) {
                     throw conflict();
+                }
+                if (workEnded(flow)) {
+                    throw new ApiException(ErrorCode.PAYMENT_WORK_ENDED, "payment work already ended");
                 }
                 Instant now = clock.instant();
                 Set<PaymentOrderReport.Source> sources = flow.kind() != PaymentKind.ORDER_SHEET
@@ -224,9 +230,29 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> resumable(Collection<Long> paymentActionIds) {
+        return deferred(paymentActionIds, flow -> !workEnded(flow));
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> workEnded(Collection<Long> paymentActionIds) {
+        return deferred(paymentActionIds, this::workEnded);
+    }
+
+
+    private Set<Long> deferred(Collection<Long> paymentActionIds, Predicate<PaymentFlow> matching) {
         return new LinkedHashSet<>(paymentActionIds).stream().filter(Objects::nonNull)
-            .filter(rootId -> actions.findById(rootId).flatMap(codec::open).map(flow -> flow.phase() == PaymentPhase.DEFERRED).orElse(false))
+            .filter(rootId -> actions.findById(rootId).flatMap(codec::open)
+                .filter(flow -> flow.phase() == PaymentPhase.DEFERRED).filter(matching).isPresent())
             .collect(Collectors.toSet());
+    }
+
+
+    /** 이 결제를 맡은 하위 작업이 끝났거나 그만둔 것인가. 이어 가기는 멈춘 하위 작업만 깨운다. 비서가 대화에서 직접 하던 결제는 새 답으로 이어 가므로 아니다. */
+    private boolean workEnded(PaymentFlow flow) {
+        Long subtaskId = flow.scope().subtaskId();
+        return subtaskId != null && subtasks.findById(subtaskId).filter(row -> !row.status().terminal()).isEmpty();
     }
 
 

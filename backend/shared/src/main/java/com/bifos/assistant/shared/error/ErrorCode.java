@@ -391,6 +391,8 @@ public enum ErrorCode {
     TASK_SUGGESTION_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 그 할 일의 지금 상태에서 허용하지 않는 전이이거나, 바꾼 제목이 같은 사용자의 다른 열린 할 일과 같다(ADR-073). */
     FOLLOW_UP_STATE_CONFLICT(HttpStatus.CONFLICT),
+    /** 결제 할 일의 "지금 하기" 를 눌렀지만 그 결제를 맡은 일이 이미 끝났거나 그만둔 일이라 이어 갈 수 없다. 할 일은 그대로 둔다. */
+    PAYMENT_WORK_ENDED(HttpStatus.CONFLICT),
     /** 없는 작업, 남의 작업, 지운 작업을 같은 응답으로 숨긴다(ADR-076). */
     TASK_NOT_FOUND(HttpStatus.NOT_FOUND),
     /** 화면이나 도구가 작업을 읽은 뒤 다른 곳에서 그 작업의 내용을 고쳤다. */

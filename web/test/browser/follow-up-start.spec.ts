@@ -41,6 +41,7 @@ function followUp(id: string, title: string, extra: object = {}) {
     acceptedAt: "2026-12-19T00:01:00Z",
     closedAt: null,
     paymentResumable: false,
+    paymentWorkEnded: false,
     startText: null,
     ...extra,
   };

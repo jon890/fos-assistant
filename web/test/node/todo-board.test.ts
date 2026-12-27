@@ -112,6 +112,7 @@ const followUp = (id: string, title: string, extra: Extra = {}) => ({
   proposal: null,
   startText: null,
   paymentResumable: false,
+  paymentWorkEnded: false,
   ...extra,
 });
 const week = (items: unknown[], extra: Extra = {}) => ({
@@ -687,6 +688,28 @@ test("결제 할 일만 끝냄 앞에 지금 하기가 있고, 누르면 다시 
   await cards()[0]!.click("지금 하기");
   assert.match(cards()[0]!.text, /이미 이어 가고 있거나 끝난 결제예요\./);
   assert.deepEqual(texts(cards()[0]!.buttons()), ["끝냄", "그만둠", "고치기"]);
+});
+
+test("맡긴 일이 끝난 결제 할 일은 지금 하기 대신 까닭을 보이고, 열어 둔 화면에서 늦게 눌러도 같은 까닭을 한 번만 보인다", async (t) => {
+  const ended = () =>
+    followUp(PAY, "장보기 결제 마치기", { paymentWorkEnded: true });
+  const reason =
+    /맡긴 일이 끝나 이어 갈 수 없어요\. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요\./g;
+  const { server, screen } = await board(t, {
+    followUps: [payment()],
+    first: (request) => {
+      if (!isResume(request)) return undefined;
+      server.followUps = [ended()];
+      return refused(409, "PAYMENT_WORK_ENDED");
+    },
+  });
+  const card = () => screen.one("follow-up-card");
+  assert.equal(card().text.match(reason), null);
+
+  await card().click("지금 하기");
+
+  assert.equal(card().text.match(reason)?.length, 1);
+  assert.deepEqual(texts(card().buttons()), ["끝냄", "그만둠", "고치기"]);
 });
 
 test("지금 하기는 업데이트 중이면 그 글과 단추를 남기고, 성공하면 다시 읽을 때까지 막으며, 지워진 할 일이면 카드를 뺀다", async (t) => {

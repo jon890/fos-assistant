@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { describeError } from "@/components/error-message";
 import { formatWhen } from "@/lib/format";
 import {
   acceptFollowUp,
@@ -35,6 +36,9 @@ const RESUME: Change = {
   request: resumePaymentFollowUp,
   stale: "이미 이어 가고 있거나 끝난 결제예요.",
 };
+
+/** 맡긴 일이 끝나 이어 갈 수 없는 결제 할 일의 까닭이다. 이미 결제됐을 수 있어 할 일은 사람이 닫는다. */
+const PAYMENT_WORK_ENDED = describeError("PAYMENT_WORK_ENDED", "");
 
 /** 비서가 스스로 낸 제안을 거절한다. 같은 제안을 다시 내지 않는 규칙은 서버가 갖는다. */
 const DISMISS: Change = { label: "필요 없어요", request: rejectFollowUp };
@@ -134,7 +138,11 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
     setPending(null);
     if (result.ok) return;
-    if (item.stale && result.code === "FOLLOW_UP_STATE_CONFLICT") {
+    if (result.code === "PAYMENT_WORK_ENDED") {
+      // 다시 읽으면 단추가 빠지고 같은 까닭이 카드에 남는다
+      window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
+      setError(PAYMENT_WORK_ENDED);
+    } else if (item.stale && result.code === "FOLLOW_UP_STATE_CONFLICT") {
       // 더 이어 가거나 시작할 상태가 아니다. 다시 읽으면 단추가 빠진다
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
       setError(item.stale);
@@ -184,6 +192,14 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
           </p>
         </div>
       ) : null}
+      {followUp.paymentWorkEnded ? (
+        <p
+          data-testid="follow-up-payment-ended"
+          className="mt-1 break-words text-muted-foreground"
+        >
+          {PAYMENT_WORK_ENDED}
+        </p>
+      ) : null}
       <div className="mt-2 flex flex-wrap gap-x-2 gap-y-3">
         {shown.map((item, index) => (
           <Button
@@ -210,7 +226,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
           </Button>
         )}
       </div>
-      {error ? (
+      {error && !(followUp.paymentWorkEnded && error === PAYMENT_WORK_ENDED) ? (
         <Notice variant="error" className="mt-2">
           {error}
         </Notice>
