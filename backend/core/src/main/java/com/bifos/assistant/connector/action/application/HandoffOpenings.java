@@ -85,7 +85,7 @@ public class HandoffOpenings {
     private void notify(ConnectorAction action, HandoffNotice notice) {
         HandoffNeed need = action.handoff().need();
         conversations.publicIdOf(action.conversationId())
-            .ifPresent(conversation -> notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, need.title(),
+            .ifPresent(conversation -> notifications.notify(action.userId(), NotificationKind.HANDOFF_REQUESTED, notice.title() == null ? need.title() : notice.title(),
                 notice.body(), new NotificationTarget(NotificationTargetType.CONVERSATION, conversation), action.publicId()));
     }
 
