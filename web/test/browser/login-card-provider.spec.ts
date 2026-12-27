@@ -965,6 +965,88 @@ test("사람이 간편 로그인을 골라 계정 화면으로 바뀌면 비밀�
   });
 });
 
+/** 사람이 고르지 않은 계정 화면이다. */
+const OTHER_ACCOUNT = {
+  ...MOMO_ACCOUNT,
+  provider: { ...MOMO_ACCOUNT.provider, site: "other-id.net" },
+};
+const CHOICES = {
+  ...STATE,
+  providers: [{ id: MOMO, name: "모모", label: "모모로 로그인" }],
+};
+
+test("간편 로그인 단추만 있던 카드에서 계정 화면으로 간 뒤, 고르지 않은 다른 계정 화면으로 바뀌면 비운 까닭을 알린다", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const first = { ...CHOICES, fields: [] };
+  const { card } = await cardWithLogin(page, first, []);
+  const show = await serveState(page, first);
+  await page.route(`**/handoffs/${ID}/login/method`, (route) =>
+    route.fulfill({ json: MOMO_ACCOUNT }),
+  );
+  await card.getByRole("button", { name: "모모로 계속" }).click();
+  await show(MOMO_ACCOUNT);
+  const password = await typeLogin(page, card, "fos-test-secret-Cl5");
+  await show(OTHER_ACCOUNT);
+
+  await expect(password).toHaveValue("");
+  await expect(card.getByTestId("login-card-text")).toContainText(
+    "다른 사이트(other-id.net)로 바뀌어 넣던 비밀번호를 비웠어요.",
+  );
+});
+
+test("사이트가 연달아 바뀌어 앞에는 인증번호를, 뒤에는 비밀번호를 비우면 뒤에 비운 까닭을 알린다", async ({
+  page,
+}) => {
+  const both = { fields: ["username", "password", "code"] };
+  const { card, show, password, text } = await typedCard(page);
+  await password.fill("");
+  await show({ ...STATE, ...both });
+  await card.getByLabel("인증번호").fill("482913");
+  await show({ ...MOVED, ...both });
+  await expect(text).toContainText("넣던 값을 비웠어요.");
+
+  await typeLogin(page, card, "fos-test-secret-Cl6");
+  await show({ ...STATE, site: "third.net", siteName: "third.net" });
+  await expect(password).toHaveValue("");
+  await expect(text).toHaveText(
+    "로그인 화면이 다른 사이트(third.net)로 바뀌어 넣던 비밀번호를 비웠어요. third.net 이 맞을 때만 다시 넣어 주세요.",
+  );
+});
+
+for (const { name, answer } of [
+  {
+    name: "간편 로그인 요청이 실패한 뒤",
+    answer: {
+      status: 409,
+      json: { code: "BROWSER_LOGIN_BUSY", message: "busy" },
+    },
+  },
+  {
+    name: "간편 로그인을 골랐다가 같은 사이트의 칸으로 돌아온 뒤",
+    answer: { json: { ...STATE, step: "HUMAN", fields: [] } },
+  },
+])
+  test(`${name} 고르지 않은 계정 화면으로 바뀌면 비운 까닭을 알린다`, async ({
+    page,
+  }) => {
+    const { card, show, password, text } = await typedCard(page);
+    await page.route(`**/handoffs/${ID}/login/method`, (route) =>
+      route.fulfill(answer),
+    );
+    await show(CHOICES);
+    await card.getByRole("button", { name: "모모로 계속" }).click();
+    await show(CHOICES);
+    await typeLogin(page, card, "fos-test-secret-Cl7");
+    await show(OTHER_ACCOUNT);
+
+    await expect(password).toHaveValue("");
+    await expect(text).toContainText(
+      "다른 사이트(other-id.net)로 바뀌어 넣던 비밀번호를 비웠어요.",
+    );
+  });
+
 test("로그인을 마친 뒤 저장할지 묻는 카드가 다른 사이트로 와도 비운 안내가 저장을 묻는 글을 가리지 않는다", async ({
   page,
 }) => {
