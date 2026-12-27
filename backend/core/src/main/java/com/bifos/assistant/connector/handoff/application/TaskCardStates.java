@@ -42,7 +42,7 @@ final class TaskCardStates {
             return TaskCardState.NEEDS_ACTION;
         }
         if (members.stream().anyMatch(execution -> execution.status() == ExecutionStatus.RUNNING)
-            || its.stream().anyMatch(row -> row.status() == ActionStatus.EXECUTING)) {
+            || its.stream().anyMatch(row -> row.status() == ActionStatus.EXECUTING || row.outcome() == HandoffOutcome.AWAITING_READY)) {
             return TaskCardState.RUNNING;
         }
         // 그만두기가 승인만 거절하고 멈출 실행이 없던 카드도 그만둠이다. 그만둔 일은 다시 시작하지 않는다.

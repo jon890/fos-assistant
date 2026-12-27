@@ -296,6 +296,7 @@ export function LoginCard({
             handoffId={handoff.handoffId}
             login={login}
             text={text}
+            sheetOpen={sheet.open}
             stopLabel={stop.label}
             onFinished={() => onDone(handoff, done)}
             onContinue={
@@ -455,7 +456,7 @@ function formText(
 ): FormText {
   const text = serverText(state, reenter);
   return cleared !== null && text?.tone !== "error"
-    ? { text: cleared, tone: "info" }
+    ? { text: cleared, tone: "info", announced: true }
     : text;
 }
 

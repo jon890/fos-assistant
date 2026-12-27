@@ -1,4 +1,4 @@
-package com.bifos.assistant.memory.maintenance.application;
+package com.bifos.assistant.memory.maintenance.application.service;
 
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.domain.type.MemoryScope;

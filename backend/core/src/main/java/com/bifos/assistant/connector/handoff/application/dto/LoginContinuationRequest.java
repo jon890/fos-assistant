@@ -14,9 +14,10 @@ import java.util.function.BooleanSupplier;
  * @param close 대화 잠금을 잡은 뒤 넘기기를 닫는다. 이미 닫혔으면 거짓이다
  * @param card 마친 카드의 번호. 같은 카드의 이어 가기를 두 번 미루지 않게 한다. 카드 없이 이어 가면 null
  * @param giveBack 닫은 뒤 이어 가는 실행이 생기기 전에 실패하면 할 일. 되돌리지 않으면 null
+ * @param failedNotice 이어 가는 실행이 실패했을 때 대화에 남길 글이다. 카드를 되돌렸으면 그 안내가 대신 남는다. 기본 글을 쓰면 null
  */
 public record LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier close,
-    UUID card, GiveBack giveBack) {
+    UUID card, GiveBack giveBack, String failedNotice) {
 
     /**
      * 닫은 카드를 되돌려 사용자가 다시 하게 하는 일이다.
@@ -29,6 +30,17 @@ public record LoginContinuationRequest(CurrentUser user, Long conversationId, Lo
 
 
     public LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier close) {
-        this(user, conversationId, originExecutionId, text, close, null, null);
+        this(user, conversationId, originExecutionId, text, close, null, null, null);
+    }
+
+
+    public LoginContinuationRequest(CurrentUser user, Long conversationId, Long originExecutionId, String text, BooleanSupplier close,
+        UUID card, GiveBack giveBack) {
+        this(user, conversationId, originExecutionId, text, close, card, giveBack, null);
+    }
+
+
+    public LoginContinuationRequest withFailedNotice(String notice) {
+        return new LoginContinuationRequest(user, conversationId, originExecutionId, text, close, card, giveBack, notice);
     }
 }
