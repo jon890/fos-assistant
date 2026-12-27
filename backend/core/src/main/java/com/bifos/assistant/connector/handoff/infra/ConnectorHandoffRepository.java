@@ -295,6 +295,12 @@ public interface ConnectorHandoffRepository extends Repository<ConnectorAction, 
     int dropAwaiting(@Param("id") Long id, @Param("outcome") HandoffOutcome outcome);
 
 
+    /** 비서에게 안내하며 끝낸 기다림을 다시 건다. 다른 까닭으로 끝났으면 0 이다. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update ConnectorAction a set a.handoff.outcome = AWAITING_READY where a.id = :id and a.handoff.outcome = MOVED_ON")
+    int awaitAgain(@Param("id") Long id);
+
+
     /**
      * 닫은 넘기기를 다시 연다. 카드를 닫은 뒤 이어 가는 실행을 시작하지 못했을 때, 닫은 그 까닭 그대로인 줄만 되돌린다. 넘긴 시각은 주문과 탭을 맞춰 보는
      * 기준이라 바꾸지 않는다. 서버가 확인한 로그인으로 닫던 표시는 지워, 다시 누를 때 화면을 새로 본다.

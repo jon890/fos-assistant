@@ -1,7 +1,9 @@
 package com.bifos.assistant.chat.turn.application;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -55,13 +57,36 @@ public class ContinuedRuns {
 
 
     /**
+     * 그 실행이 이어 가는 앞 실행들이다. 카드가 적어 둔 앞 실행과, 같은 질문을 이은 앞 실행을 거슬러 모은다. 사용자가 부탁한 일은 카드를 마친 뒤의 실행이 앞 실행 번호
+     * 대신 처음 질문을 이으므로 둘을 함께 본다. 다른 사용자나 다른 대화의 실행은 넣지 않고, 이어 간 실행이 아니면 비어 있다.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> before(AgentExecution run) {
+        Set<Long> found = new HashSet<>();
+        Deque<AgentExecution> next = new ArrayDeque<>(List.of(run));
+        while (!next.isEmpty()) {
+            AgentExecution each = next.poll();
+            Set<Long> ids = new HashSet<>(idsOf(each));
+            if (each.conversationId() != null) {
+                questions.messageIdOf(each.id()).ifPresent(question -> ids.addAll(questions.runsOf(each.conversationId(), question)));
+            }
+            executions.findAllById(ids).stream()
+                .filter(before -> before.id() < each.id() && Objects.equals(before.userId(), run.userId())
+                    && Objects.equals(before.conversationId(), run.conversationId()))
+                .filter(before -> found.add(before.id())).forEach(next::add);
+        }
+        return found;
+    }
+
+
+    /**
      * 그 실행이 하던 일을 부탁한 글부터 {@code until} 까지 사용자가 그 대화에 쓴 글이다. 보낸 순서다. 카드가 열린 뒤에 덧붙인 부탁도 든다. 어느 글이 할 일인지는 가려내지 않는다.
      *
      * <p>처음 글에서 비서가 쓴 시작 글은 뺀다. 처음 글을 하나로 정하지 못하거나 다른 대화에 있으면 카드가 열린 뒤의 글만 함께 준다.
      *
      * @param executionId 카드를 띄운 실행. 맡긴 실행이면 그 트리의 루트부터 본다
      * @param opened 카드를 처음 만든 시각. 다시 펼치면 넘긴 시각은 바뀌므로 그것을 주지 않는다. 다시 펼치게 한 부탁이 빠진다
-     * @param until 카드를 닫은 시각. 지금 닫는 중이면 null 이고 지금까지의 글을 모두 준다
+     * @param until 카드를 닫은 시각. 지금 닫는 중이거나 닫은 뒤의 글도 볼 때면 null 이고 지금까지의 글을 모두 준다
      */
     @Transactional(readOnly = true)
     public List<String> requests(Long executionId, Long userId, Long conversationId, Instant opened, Instant until) {
@@ -147,6 +172,22 @@ public class ContinuedRuns {
             log.warn("대기 줄을 읽지 못해 기다리는 글 없이 이어 간다 conversationId={}", conversationId, ex);
             return List.of();
         }
+    }
+
+
+    /**
+     * 사용자가 그 시각 뒤 마지막으로 쓴 글이, 그 시각 뒤에 시작한 답을 멈추려 했지만 답이 먼저 끝난 중지 글인가. 중지인지는 답 중 글을 판단한 모델이 정했다. 비서에게 가지 않은 글이라 비서는
+     * 모른다. 그 시각에 이미 돌던 답이나, 맡긴 결과를 전하는 답처럼 사용자가 직접 쓴 글에 답하지 않은 실행의 중지는 아니다.
+     */
+    @Transactional(readOnly = true)
+    public boolean stoppedLate(Long userId, Long conversationId, Instant since) {
+        List<ChatMessage> said = typed.since(userId, conversationId, since);
+        if (said.isEmpty() || said.getLast().steerState() != SteerState.ALREADY_DONE) {
+            return false;
+        }
+        return Optional.ofNullable(said.getLast().steerExecutionId()).flatMap(executions::findById)
+            .filter(run -> !run.startedAt().isBefore(since) && run.questionMessageId() != null)
+            .flatMap(run -> messages.findById(run.questionMessageId())).filter(question -> !question.typed().isEmpty()).isPresent();
     }
 
 
