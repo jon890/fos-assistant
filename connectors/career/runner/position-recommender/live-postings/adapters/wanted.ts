@@ -157,6 +157,8 @@ interface WantedCollection {
   listedCount: number;
   /** 첫 쪽이 비었거나 첫 요청이 실패했다. 개발 직군 목록이 0건이면 API 가 달라진 것이다. */
   listBroken: boolean;
+  /** 요청 제한으로 상세를 멈추고 보지 않은 공고 수. */
+  uncheckedCount: number;
   errors: string[];
 }
 
@@ -333,7 +335,9 @@ async function fetchWanted(
   const errors = [...read.errors];
   let failedCount = read.failedCount;
   let skippedCount = 0;
-  for (const item of read.items) {
+  let uncheckedCount = 0;
+  for (let index = 0; index < read.items.length; index++) {
+    const item = read.items[index]!;
     const companyObj = (item.company ?? {}) as Record<string, unknown>;
     const catTagObj = (item.category_tag ?? {}) as Record<string, unknown>;
     const company = norm(companyObj.name);
@@ -359,7 +363,15 @@ async function fetchWanted(
         failedCount++;
         errors.push(`wanted detail ${pid}: ${error}`);
         // 제한 응답 뒤에도 이어서 부르면 같은 호스트를 계속 두드린다. 남은 상세는 확인하지 않는다.
-        if ((error as { status?: number }).status === 429) break;
+        if ((error as { status?: number }).status === 429) {
+          uncheckedCount = read.items.length - index - 1;
+          if (uncheckedCount > 0) {
+            errors.push(
+              `wanted detail: 429 이후 확인하지 않은 공고 ${uncheckedCount}건`,
+            );
+          }
+          break;
+        }
         continue;
       }
     }
@@ -401,6 +413,7 @@ async function fetchWanted(
     skippedCount,
     listedCount: read.listedCount,
     listBroken: read.listBroken,
+    uncheckedCount,
     errors,
   };
 }
@@ -418,6 +431,7 @@ export const wantedAdapter: SourceAdapter = {
       skippedCount,
       listedCount,
       listBroken,
+      uncheckedCount,
       errors,
     } = await fetchWanted(
       WANTED_DEVELOPMENT_JOB_GROUP_ID,
@@ -434,7 +448,7 @@ export const wantedAdapter: SourceAdapter = {
         skippedCount,
         failedCount,
         discoveryModes: ["broad"],
-        message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}`,
+        message: `wanted diagnostics: listed=${listedCount}, broad=${postings.length}, failed=${failedCount}, unchecked=${uncheckedCount}`,
       },
       errors,
     };

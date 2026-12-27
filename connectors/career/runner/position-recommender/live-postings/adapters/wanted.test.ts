@@ -432,5 +432,7 @@ test("상세가 요청 제한을 받으면 남은 상세는 부르지 않고 읽
     failedCount: 1,
   });
   expect(result.errors?.join(" ")).toContain("429");
+  expect(result.errors?.join(" ")).toContain("확인하지 않은 공고 1건");
   expect(result.diagnostics.message).toContain("listed=3");
+  expect(result.diagnostics.message).toContain("unchecked=1");
 });
