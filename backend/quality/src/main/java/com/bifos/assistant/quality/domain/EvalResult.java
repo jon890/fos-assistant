@@ -308,6 +308,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
      * 않는다(docs/features/admin/eval-screen-actions/design.md 의 「저장: eval_item.detail」)
      * @param turns 시작한 차례들. 차례를 시작하지 못했거나 이 칸이 생기기 전의 기록은 빈 목록이다
      * @param usageByModel 문항이 쓴 실행을 모델마다 나눈 합. 문항을 마칠 때 적는다. 이 칸이 생기기 전의 기록은 빈 목록이다
+     * @param definitionVersion 돈 문항 글의 버전. 이 칸이 생기기 전의 기록은 null 이다
      */
     public record ItemResult(
         String bundle,
@@ -328,7 +329,8 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         ItemTiming timing,
         List<MadeThing> made,
         List<TurnTrace> turns,
-        List<ModelUsage> usageByModel) {
+        List<ModelUsage> usageByModel,
+        Integer definitionVersion) {
 
 
         private static final String RULES = "RULES";
@@ -349,7 +351,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
             Instant startedAt, Long conversationId, UUID conversationPublicId, List<Long> executionIds, boolean keep,
             List<Long> setupConversationIds, AnswerScore answer, String tag, ItemUsage usage, ItemTiming timing) {
             this(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId, executionIds, keep,
-                setupConversationIds, answer, tag, usage, timing, null, null, null);
+                setupConversationIds, answer, tag, usage, timing, null, null, null, null);
         }
 
 
@@ -434,28 +436,35 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         public ItemResult closedAs(String reason) {
             return new ItemResult(bundle, question, EvalItemStatus.FAILED, reason, List.of(), elapsedMs, startedAt, conversationId,
                 conversationPublicId, executionIds, keep, setupConversationIds, null, tag, usage, timing, made,
-                turns.stream().map(TurnTrace::closed).toList(), usageByModel);
+                turns.stream().map(TurnTrace::closed).toList(), usageByModel, definitionVersion);
         }
 
 
         /** 문항 첫 차례의 시간을 붙인 모양이다. */
         public ItemResult withTiming(ItemTiming value) {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, value, made, turns, usageByModel);
+                executionIds, keep, setupConversationIds, answer, tag, usage, value, made, turns, usageByModel, definitionVersion);
         }
 
 
         /** 차례의 기록을 바꾼 모양이다. */
         public ItemResult withTurns(List<TurnTrace> value) {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, value, usageByModel);
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, value, usageByModel, definitionVersion);
         }
 
 
         /** 모델마다의 합을 붙인 모양이다. */
         public ItemResult withUsageByModel(List<ModelUsage> value) {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, turns, value);
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, turns, value, definitionVersion);
+        }
+
+
+        /** 돈 문항 글의 버전을 붙인 모양이다. */
+        public ItemResult withDefinitionVersion(Integer value) {
+            return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, made, turns, usageByModel, value);
         }
 
 
@@ -467,7 +476,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
         /** 대화를 지운 뒤 남길 모양이다. 내부 번호와 응답 시간은 남긴다. 비우기가 끝나지 않았으면 그 번호로 대화가 만든 것을 다시 찾는다. */
         public ItemResult withoutLinks() {
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, null, List.of(), keep,
-                setupConversationIds, answer, tag, usage, timing, made, turns, usageByModel);
+                setupConversationIds, answer, tag, usage, timing, made, turns, usageByModel, definitionVersion);
         }
 
 
@@ -478,7 +487,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
                 next.add(thing);
             }
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, timing, next, turns, usageByModel);
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, next, turns, usageByModel, definitionVersion);
         }
 
 
@@ -490,7 +499,7 @@ public record EvalResult(String tier, List<BundleResult> bundles, List<ItemResul
             List<MadeThing> merged = new ArrayList<>(earlier);
             made.stream().filter(thing -> !merged.contains(thing)).forEach(merged::add);
             return new ItemResult(bundle, question, status, reasonCode, failures, elapsedMs, startedAt, conversationId, conversationPublicId,
-                executionIds, keep, setupConversationIds, answer, tag, usage, timing, merged, turns, usageByModel);
+                executionIds, keep, setupConversationIds, answer, tag, usage, timing, merged, turns, usageByModel, definitionVersion);
         }
     }
 
