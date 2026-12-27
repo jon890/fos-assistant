@@ -34,6 +34,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
  * 「계약 테스트」).
  *
  * <p>브라우저를 죽이거나 곳을 끊는 방법이 구현마다 달라, 하위 테스트가 그 준비를 내준다.
+ *
+ * <p>읽을 수 있는지는 {@link #show} 로 화면을 연 뒤 그 표식이 읽히는지로 본다. 켠 직후의 빈 화면은 주소가 없어 실제 브라우저 서비스가 읽기를 거절한다.
  */
 @Timeout(60)
 @ExtendWith(OutputCaptureExtension.class)
@@ -136,9 +138,10 @@ public abstract class BrowserHostContractTest {
     void opensBlankReadableBrowser() {
         BrowserRef browser = open(PROFILE);
 
-        assertThat(readable(now, browser)).isTrue();
         assertThat(now.windows().windows(new Target(browser))).extracting(BrowserWindow::url).containsExactly("about:blank");
         assertThat(health(browser)).isEqualTo(BrowserHealth.USABLE);
+        show(browser, "첫 화면");
+        assertThat(text(browser)).contains("첫 화면");
     }
 
 
@@ -321,6 +324,7 @@ public abstract class BrowserHostContractTest {
     @DisplayName("15. 돌고 있지만 부를 길이 없으면 UNROUTABLE 이고, 길이 다시 생기면 화면을 읽을 수 있다")
     void reportsMissingRoute() {
         BrowserRef browser = open(PROFILE);
+        show(browser, "길이 있을 때의 화면");
         hideRoute(browser);
 
         assertThat(now.host().locate(browser)).isFalse();
@@ -328,7 +332,7 @@ public abstract class BrowserHostContractTest {
 
         restoreRoute(browser);
         assertThat(now.host().locate(browser)).isTrue();
-        assertThat(readable(now, browser)).isTrue();
+        assertThat(text(browser)).contains("길이 있을 때의 화면");
     }
 
 
@@ -339,12 +343,13 @@ public abstract class BrowserHostContractTest {
         assertThat(now.host().locate(browser)).isTrue();
         int before = hostCalls();
 
-        assertThat(readable(now, browser)).isTrue();
-        assertThat(readable(now, browser)).isTrue();
+        show(browser, "첫 화면");
+        assertThat(text(browser)).contains("첫 화면");
+        assertThat(text(browser)).contains("첫 화면");
         assertThat(hostCalls()).isEqualTo(before);
 
         disconnectHost();
-        assertThat(readable(now, browser)).isTrue();
+        assertThat(text(browser)).contains("첫 화면");
     }
 
 
@@ -372,7 +377,8 @@ public abstract class BrowserHostContractTest {
 
         BrowserRef second = open(PROFILE);
 
-        assertThat(readable(now, second)).isTrue();
+        show(second, "새 화면");
+        assertThat(text(second)).contains("새 화면");
     }
 
 

@@ -11,7 +11,6 @@ import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.Opening;
 import com.bifos.assistant.browser.service.application.BrowserServiceClient;
 import com.bifos.assistant.browser.service.application.BrowserServiceFiles;
@@ -49,9 +48,6 @@ import org.junit.jupiter.api.io.TempDir;
  *
  * <p>환경 변수 {@code TEST_CHROMIUM} 의 실행 파일과 {@code browser/} 의 설치된 패키지, {@code node} 가 있어야 돈다. {@code TEST_CHROMIUM} 이 없으면
  * 건너뛰되, {@code REQUIRE_TEST_CHROMIUM} 이 있으면 실패한다. 이 테스트를 맡은 CI 작업이 그 변수를 준다.
- *
- * <p>1, 15, 16, 18번은 다시 정의한다. 계약 테스트는 켠 직후의 빈 화면을 읽어 성공이 오기를 바라지만, 실제 서비스는 주소가 없는 화면을
- * {@code blocked_site} 로 거절한다. 그래서 읽기 전에 합성 화면으로 보내는 것만 다르고 보는 것은 같다.
  */
 class ProcessBrowserHostContractTest extends BrowserHostContractTest {
 
@@ -140,71 +136,6 @@ class ProcessBrowserHostContractTest extends BrowserHostContractTest {
         try (exchange) {
             exchange.getResponseBody().write(body);
         }
-    }
-
-
-    @Override
-    @Test
-    @DisplayName("1. 켜면 화면 포트가 서비스에 닿고 창은 빈 화면 하나이며, 화면을 열면 읽을 수 있다")
-    void opensBlankReadableBrowser() {
-        BrowserRef browser = open();
-
-        assertThat(now.windows().windows(new Target(browser))).extracting(BrowserWindow::url).containsExactly("about:blank");
-        assertThat(now.host().health(browser, BrowserUse.AUTOMATION, false)).isEqualTo(BrowserHealth.USABLE);
-        assertThat(read(browser)).as("빈 화면은 서비스가 받아서 거절한다")
-            .isInstanceOfSatisfying(BrowserScreenLink.Refused.class, refused -> assertThat(refused.code()).isEqualTo("blocked_site"));
-
-        show(browser, "첫 화면");
-        assertThat(text(browser)).contains("첫 화면");
-    }
-
-
-    @Override
-    @Test
-    @DisplayName("15. 돌고 있지만 부를 길이 없으면 UNROUTABLE 이고, 길이 다시 생기면 화면을 읽을 수 있다")
-    void reportsMissingRoute() {
-        BrowserRef browser = open();
-        show(browser, "길이 있을 때의 화면");
-        hideRoute(browser);
-
-        assertThat(now.host().locate(browser)).isFalse();
-        assertThat(now.host().health(browser, BrowserUse.AUTOMATION, false)).isEqualTo(BrowserHealth.UNROUTABLE);
-
-        restoreRoute(browser);
-        assertThat(now.host().locate(browser)).isTrue();
-        assertThat(text(browser)).contains("길이 있을 때의 화면");
-    }
-
-
-    @Override
-    @Test
-    @DisplayName("16. 길을 한 번 찾으면 화면 동작을 여러 번 해도 곳에 묻지 않고, 그사이 곳이 답하지 않아도 끝난다")
-    void screensUseFoundRoute() {
-        BrowserRef browser = open();
-        assertThat(now.host().locate(browser)).isTrue();
-        int before = hostCalls();
-
-        show(browser, "첫 화면");
-        assertThat(text(browser)).contains("첫 화면");
-        assertThat(text(browser)).contains("첫 화면");
-        assertThat(hostCalls()).isEqualTo(before);
-
-        disconnectHost();
-        assertThat(text(browser)).contains("첫 화면");
-    }
-
-
-    @Override
-    @Test
-    @DisplayName("18. 같은 프로필로 새 브라우저를 켜는 사이 앞의 번호를 버려도 새 브라우저의 켜기가 끝난다")
-    void discardLeavesNewKey() {
-        BrowserRef first = open();
-        duringNextOpen(() -> now.host().discard(first));
-
-        BrowserRef second = open();
-
-        show(second, "새 화면");
-        assertThat(text(second)).contains("새 화면");
     }
 
 
