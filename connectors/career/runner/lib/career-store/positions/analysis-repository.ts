@@ -473,32 +473,33 @@ export class AnalysisRepository {
   /**
    * 분석 대기열을 고른다.
    *
-   * 모델이 고른 공고만 고른 순서대로 정책의 상한까지 넣는다. 모자라도 다른 공고로 채우지 않는다.
+   * 남은 다시 보기를 먼저 두고, 새 공고는 그 자리를 뺀 상한까지만 고른 순서대로 넣는다.
+   * 순서가 비어도 저장한 다시 보기는 읽는다. 모자란 쪽을 다른 공고로 채우지 않는다.
    * 여기서 고른 차례가 곧 `selection_order` 다.
    */
   async selectAnalysisQueue(
     spec: AnalysisQueueSpec,
     tx: DbClient,
   ): Promise<AnalysisCandidateRow[]> {
+    const cap = Math.max(0, Math.trunc(spec.dailyAnalysisLimit));
+    const relook = (await this.relookCandidates(spec, tx)).slice(0, cap);
+    const reserved = new Set(relook.map((candidate) => candidate.positionId));
+    const room = cap - relook.length;
     const order = spec.candidateOrder;
-    if (order.length === 0) return [];
+    if (room === 0 || order.length === 0) return relook;
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT * FROM (${this.analysisCandidatesSql(spec)}) c
       WHERE json_extract(c.snapshot_json, '$.id') IN (${Sql.join(order)})
     `;
     const picked = rows
       .map((row) => this.toAnalysisCandidate(row))
+      .filter((candidate) => !reserved.has(candidate.positionId))
       .sort(
         (left, right) =>
           order.indexOf(left.candidateId) - order.indexOf(right.candidateId),
       )
-      .slice(0, Math.trunc(spec.dailyAnalysisLimit));
-    const relook = await this.relookCandidates(spec, tx);
-    const chosen = new Set(picked.map((candidate) => candidate.positionId));
-    return [
-      ...picked,
-      ...relook.filter((candidate) => !chosen.has(candidate.positionId)),
-    ];
+      .slice(0, room);
+    return [...picked, ...relook];
   }
 
   /**
@@ -510,28 +511,42 @@ export class AnalysisRepository {
     tx: DbClient,
   ): Promise<AnalysisCandidateRow[]> {
     const stored = await this.readStoredRelook(spec.collectionRunId, tx);
-    if (stored.length === 0) return [];
+    if (stored.items.length === 0) return [];
     const current = await tx.queryRaw<RawRow[]>`
-      SELECT position_version_id, analyzed_at FROM position_analyses
+      SELECT position_version_id, analyzed_at, analyzed_model_tier
+      FROM position_analyses
       WHERE candidate_context_version = ${spec.candidateContextVersion}
         AND contract_version = ${spec.analysisContractVersion}
-        AND position_version_id IN (${Sql.join(stored.map((item) => item.positionVersionId))})
+        AND position_version_id IN (${Sql.join(stored.items.map((item) => item.positionVersionId))})
     `;
-    const analyzedAt = new Map<string, string[]>();
+    const analyzedAt = new Map<
+      string,
+      Array<{ analyzedAt: string; tier: string | null }>
+    >();
     for (const row of current) {
       const versionId = String(row.position_version_id);
       const times = analyzedAt.get(versionId) ?? [];
-      times.push(iso(row.analyzed_at));
+      times.push({
+        analyzedAt: iso(row.analyzed_at),
+        tier:
+          row.analyzed_model_tier === null
+            ? null
+            : String(row.analyzed_model_tier),
+      });
       analyzedAt.set(versionId, times);
     }
-    const remain = stored.filter((item) =>
-      relookStillOpen(item, analyzedAt.get(item.positionVersionId) ?? []),
+    const remain = stored.items.filter((item) =>
+      relookStillOpen(
+        { ...item, targetTier: stored.targetTier },
+        analyzedAt.get(item.positionVersionId) ?? [],
+      ),
     );
     if (remain.length === 0) return [];
     const rows = await tx.queryRaw<RawRow[]>`
       SELECT * FROM (${this.analysisCandidateRowsSql(
         spec,
-        Sql.sql`pci.position_version_id IN (${Sql.join(remain.map((item) => item.positionVersionId))})`,
+        Sql.sql`pci.position_version_id IN (${Sql.join(remain.map((item) => item.positionVersionId))})
+          AND NOT (p.lifecycle = 'not_seen' AND p.detail_asked_at IS NOT NULL)`,
       )}) c
     `;
     const kindByVersion = new Map(
@@ -595,9 +610,16 @@ export class AnalysisRepository {
       GROUP BY i.position_id
     `;
     const earlier = await tx.queryRaw<RawRow[]>`
-      SELECT collected_at, relook_json FROM position_collection_runs
-      WHERE run_id <> ${input.collectionRunId} AND relook_json IS NOT NULL
-      ORDER BY collected_at DESC
+      SELECT c.collected_at, c.relook_json,
+        (
+          SELECT COUNT(*) FROM position_analysis_run_items i
+          JOIN position_analysis_runs a ON a.analysis_run_id = i.analysis_run_id
+          WHERE a.collection_run_id = c.run_id
+            AND i.result_status IN ('created', 'reused', 'failed')
+        ) AS analyzed_new
+      FROM position_collection_runs c
+      WHERE c.run_id <> ${input.collectionRunId} AND c.relook_json IS NOT NULL
+      ORDER BY c.collected_at DESC
     `;
     const open = await tx.queryRaw<RawRow[]>`
       SELECT json_extract(pv.snapshot_json, '$.id') AS candidate_id
@@ -614,6 +636,7 @@ export class AnalysisRepository {
       return {
         basis: parsed?.basis ?? "unknown",
         itemCount: parsed?.items.length ?? 1,
+        analyzedNew: number(row.analyzed_new) > 0,
         day: seoulDate(iso(row.collected_at)),
       };
     });
@@ -652,15 +675,18 @@ export class AnalysisRepository {
   private async readStoredRelook(
     collectionRunId: string,
     client: DbClient,
-  ): Promise<StoredRelookItem[]> {
+  ): Promise<{ items: StoredRelookItem[]; targetTier: string | null }> {
     const rows = await client.queryRaw<RawRow[]>`
       SELECT relook_json FROM position_collection_runs WHERE run_id = ${collectionRunId}
     `;
     const body = rows[0]?.relook_json;
-    return (
-      parseStoredRelook(body === null || body === undefined ? null : String(body))
-        ?.items ?? []
+    const parsed = parseStoredRelook(
+      body === null || body === undefined ? null : String(body),
     );
+    return {
+      items: parsed?.items ?? [],
+      targetTier: parsed?.targetTier ?? null,
+    };
   }
 
   private toAnalysisCandidate(row: RawRow): AnalysisCandidateRow {

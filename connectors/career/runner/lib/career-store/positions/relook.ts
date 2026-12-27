@@ -67,22 +67,42 @@ export function selectRelook(
     .slice(0, limit);
 }
 
+/** 새 분석의 단계가 수집 때 고정한 목표 단계 이상인지 본다. 모르면 충분하지 않다. */
+export function tierMeetsTarget(
+  analyzedTier: string | null | undefined,
+  targetTier: string | null | undefined,
+): boolean {
+  if (!analyzedTier || !targetTier) return false;
+  const analyzed = analyzedTier.trim();
+  const target = targetTier.trim();
+  if (analyzed === "" || target === "") return false;
+  return analyzed === target || isHigherTier(analyzed, target);
+}
+
 /**
  * 수집 때 고른 다시 보기가 분석 큐에 남을지 본다.
  *
  * 이전 기준은 지금 기준 분석이 하나라도 생기면 빠진다.
- * 모델 상향은 견준 시각보다 늦은 줄이 생길 때만 빠진다. 그 시각의 낮은 단계 줄은 남긴다.
+ * 모델 상향은 그 뒤에 생긴 줄의 단계가 목표 이상일 때만 빠진다.
+ * 목표를 적지 않은 예전 목록은 늦은 줄이 생기면 뺀다.
  */
 export function relookStillOpen(
-  item: Pick<StoredRelookItem, "kind" | "analyzedAt">,
-  currentAnalyzedAt: readonly string[],
+  item: Pick<StoredRelookItem, "kind" | "analyzedAt"> & {
+    targetTier?: string | null;
+  },
+  currentAnalyses: readonly { analyzedAt: string; tier?: string | null }[],
 ): boolean {
-  if (item.kind !== "model_upgrade") return currentAnalyzedAt.length === 0;
-  if (currentAnalyzedAt.some((time) => time > item.analyzedAt)) return false;
-  const sameInstant = currentAnalyzedAt.filter(
-    (time) => time === item.analyzedAt,
-  ).length;
-  return sameInstant <= 1;
+  if (item.kind !== "model_upgrade") return currentAnalyses.length === 0;
+  const newer = currentAnalyses.filter(
+    (row) => row.analyzedAt > item.analyzedAt,
+  );
+  const sameInstant = currentAnalyses.filter(
+    (row) => row.analyzedAt === item.analyzedAt,
+  );
+  const arrived = [...newer, ...(sameInstant.length > 1 ? sameInstant : [])];
+  if (arrived.length === 0) return true;
+  if (!item.targetTier) return false;
+  return !arrived.some((row) => tierMeetsTarget(row.tier, item.targetTier));
 }
 
 /** 지금 단계가 분석한 단계보다 높을 때만 모델 상향 후보가 된다. */
@@ -111,7 +131,7 @@ export type RelookAnalysisRow = {
   analyzedModelTier: string | null;
 };
 
-/** 수집 실행에 적어 두는 다시 보기. 고른 뒤의 단계는 다시 견주지 않는다. */
+/** 수집 실행에 적어 두는 다시 보기. 고른 뒤의 목표 단계는 `targetTier` 에 고정한다. */
 export type StoredRelookItem = {
   positionId: string;
   positionVersionId: string;
@@ -127,6 +147,8 @@ export type StoredRelookItem = {
 export type StoredRelook = {
   basis: RelookBasis;
   items: StoredRelookItem[];
+  /** 이 수집의 실행 단계. 모델 상향을 뺄 때 이 값 이상인 분석만 끝난 것으로 본다. */
+  targetTier?: string | null;
 };
 
 export function parseStoredRelook(body: string | null): StoredRelook | null {
@@ -140,7 +162,11 @@ export function parseStoredRelook(body: string | null): StoredRelook | null {
       return null;
     }
     if (!Array.isArray(value.items)) return null;
-    return { basis: value.basis, items: value.items };
+    const stored: StoredRelook = { basis: value.basis, items: value.items };
+    if (typeof value.targetTier === "string" || value.targetTier === null) {
+      stored.targetTier = value.targetTier;
+    }
+    return stored;
   } catch {
     return null;
   }
@@ -160,16 +186,22 @@ export function seoulDate(isoTimestamp: string): string {
 }
 
 /**
- * 앞선 실행 가운데 다시 보기가 없던 확정 선호 실행이 몇 번 이어졌는지.
- * 이번만의 기준은 세지 않고 끊지도 않는다. 확정 선호가 다시 보기를 골랐으면 거기서 끊긴다.
+ * 앞선 실행 가운데 다시 보기가 없고 새 공고를 분석한 확정 선호가 몇 번 이어졌는지.
+ * 이번만의 기준은 세지 않고 끊지도 않는다.
+ * 다시 보기를 골랐거나, 새 공고를 분석하지 않았으면 거기서 끊긴다.
  */
 export function priorNewOnlyRunCount(
-  runsNewestFirst: readonly { basis: string; itemCount: number }[],
+  runsNewestFirst: readonly {
+    basis: string;
+    itemCount: number;
+    analyzedNew?: boolean;
+  }[],
 ): number {
   let count = 0;
   for (const run of runsNewestFirst) {
     if (run.basis === "position-run-basis") continue;
     if (run.basis !== "position-preferences" || run.itemCount > 0) break;
+    if (run.analyzedNew !== true) break;
     count += 1;
   }
   return count;
@@ -283,6 +315,7 @@ export function buildRelookPlan(input: {
   return {
     stored: {
       basis: "position-preferences",
+      targetTier: input.currentTier,
       items: picked.flatMap((candidate) => {
         const item = extras.get(candidate.positionId);
         return item ? [item] : [];

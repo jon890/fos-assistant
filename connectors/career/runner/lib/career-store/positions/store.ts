@@ -161,12 +161,15 @@ export class PositionStore {
     analysisRunId: string,
     body: unknown,
     idempotencyKey: string,
+    expectedModel?: StoredRunModel | null,
   ): Promise<AnalysisResultsResponse> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       analysisResultsResponseSchema.parse(
         await this.analyses.saveAnalysisResults(
           analysisRunId,
           parseRequest(analysisResultsRequestSchema, body),
+          new Date().toISOString(),
+          expectedModel ?? null,
         ),
       ),
     );

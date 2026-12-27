@@ -220,6 +220,8 @@ export class AnalysisService {
     analysisRunId: string,
     request: AnalysisResultsRequest,
     now = new Date().toISOString(),
+    /** 있으면 잠근 실행 줄과 다시 비교한다. 다르면 결과를 쓰지 않는다. */
+    expectedModel: StoredRunModel | null = null,
   ): Promise<AnalysisResultsResponse> {
     return inWriteTransaction(this.db, async (tx) => {
       const run = await this.analyses.lockAnalysisRun(analysisRunId, tx);
@@ -228,6 +230,21 @@ export class AnalysisService {
           409,
           "VERSION_CONFLICT",
           "분석 실행과 수집 실행이 일치하지 않습니다.",
+        );
+      }
+      if (
+        expectedModel &&
+        run.status !== "completed" &&
+        (run.analyzedModel === null ||
+          !sameStoredRunModel(
+            { model: run.analyzedModel, tier: run.analyzedModelTier },
+            expectedModel,
+          ))
+      ) {
+        throw new ApiError(
+          409,
+          "RUN_MODEL_CHANGED",
+          "실행 모델이 바뀌어 결과를 반영하지 않습니다.",
         );
       }
       const items = (await this.analyses.findAnalysisRunWithItems(

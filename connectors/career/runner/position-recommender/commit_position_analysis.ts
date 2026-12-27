@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { runCli, type CliSpec } from "../lib/cli.ts";
+import { CareerStoreError } from "../lib/career-store/errors.ts";
 import { canonicalRequestHash } from "../lib/career-store/request-hash.ts";
 import {
   analysisFailureSchema,
@@ -124,11 +125,34 @@ export async function commitPositionAnalysis(
     failures: updates.failures,
   };
   const idempotencyKey = `analysis-results:${queue.analysisRunId}:${canonicalRequestHash(body).slice(7, 23)}`;
-  const result = await client.saveAnalysisResults(
-    queue.analysisRunId,
-    body,
-    idempotencyKey,
-  );
+  let result;
+  try {
+    result = await client.saveAnalysisResults(
+      queue.analysisRunId,
+      body,
+      idempotencyKey,
+      runModel,
+    );
+  } catch (error) {
+    if (
+      error instanceof CareerStoreError &&
+      error.code === "RUN_MODEL_CHANGED"
+    ) {
+      return {
+        passed: true,
+        modelChanged: true,
+        idempotencyKey: "",
+        analysisRunId: queue.analysisRunId,
+        status: "pending",
+        createdCount: 0,
+        reusedCount: 0,
+        failedCount: 0,
+        remainingCount: 0,
+        applied: false,
+      };
+    }
+    throw error;
+  }
   return { passed: true, idempotencyKey, ...result };
 }
 

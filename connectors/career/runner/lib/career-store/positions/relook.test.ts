@@ -50,22 +50,45 @@ describe("모델 단계", () => {
 });
 
 describe("다시 보기가 큐에 남는 조건", () => {
-  test("모델 상향은 견준 줄이 그대로면 남고, 더 늦은 줄이 생기면 빠진다", () => {
+  test("모델 상향은 목표 단계에 못 미치면 남고, 목표 단계로 끝나면 빠진다", () => {
     const compared = "2026-09-17T00:00:00.000Z";
+    const later = "2026-09-18T00:00:00.000Z";
     const upgrade = {
       kind: "model_upgrade" as const,
       analyzedAt: compared,
+      targetTier: "HIGH",
     };
-    expect(relookStillOpen(upgrade, [compared])).toBe(true);
+    const row = (analyzedAt: string, tier: string | null) => ({
+      analyzedAt,
+      tier,
+    });
+    expect(relookStillOpen(upgrade, [row(compared, "MEDIUM")])).toBe(true);
     expect(relookStillOpen(upgrade, [])).toBe(true);
     expect(
-      relookStillOpen(upgrade, [compared, "2026-09-18T00:00:00.000Z"]),
+      relookStillOpen(upgrade, [
+        row(compared, "MEDIUM"),
+        row(later, "MEDIUM"),
+      ]),
+    ).toBe(true);
+    expect(
+      relookStillOpen(upgrade, [row(compared, "MEDIUM"), row(later, "HIGH")]),
     ).toBe(false);
-    expect(relookStillOpen(upgrade, [compared, compared])).toBe(false);
+    expect(
+      relookStillOpen(upgrade, [
+        row(compared, "MEDIUM"),
+        row(compared, "HIGH"),
+      ]),
+    ).toBe(false);
+    expect(
+      relookStillOpen(
+        { kind: "model_upgrade", analyzedAt: compared },
+        [row(compared, "MEDIUM"), row(later, "MEDIUM")],
+      ),
+    ).toBe(false);
     expect(
       relookStillOpen(
         { kind: "previous_basis", analyzedAt: compared },
-        [compared],
+        [row(compared, "MEDIUM")],
       ),
     ).toBe(false);
     expect(
@@ -181,17 +204,23 @@ describe("서울 날짜와 앞선 실행", () => {
   test("다시 보기가 없던 확정 선호만 이어 센다", () => {
     expect(
       priorNewOnlyRunCount([
-        { basis: "position-run-basis", itemCount: 3 },
-        { basis: "position-preferences", itemCount: 0 },
-        { basis: "position-preferences", itemCount: 0 },
-        { basis: "position-preferences", itemCount: 2 },
-        { basis: "position-preferences", itemCount: 0 },
+        { basis: "position-run-basis", itemCount: 3, analyzedNew: true },
+        { basis: "position-preferences", itemCount: 0, analyzedNew: true },
+        { basis: "position-preferences", itemCount: 0, analyzedNew: true },
+        { basis: "position-preferences", itemCount: 2, analyzedNew: true },
+        { basis: "position-preferences", itemCount: 0, analyzedNew: true },
       ]),
     ).toBe(2);
     expect(
       priorNewOnlyRunCount([
+        { basis: "position-preferences", itemCount: 0, analyzedNew: false },
+        { basis: "position-preferences", itemCount: 0, analyzedNew: true },
+      ]),
+    ).toBe(0);
+    expect(
+      priorNewOnlyRunCount([
         { basis: "unknown", itemCount: 1 },
-        { basis: "position-preferences", itemCount: 0 },
+        { basis: "position-preferences", itemCount: 0, analyzedNew: true },
       ]),
     ).toBe(0);
   });
