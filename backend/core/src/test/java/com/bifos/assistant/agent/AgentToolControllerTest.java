@@ -34,7 +34,7 @@ class AgentToolControllerTest {
         var tools = mock(AgentToolService.class);
         var agent = mock(Agent.class);
         var view = new AgentToolsetsView(
-            List.of(new AgentToolView("skills", "스킬", "스킬을 쓴다", "OWNER", true, true, false, false)),
+            List.of(new AgentToolView("skills", "스킬", "스킬을 쓴다", "OWNER", true, true, false)),
             List.of("custom"), false, true);
         when(currentUser.require()).thenReturn(user);
         when(agents.requireReadable(user, "home")).thenReturn(agent);

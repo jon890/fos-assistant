@@ -7,6 +7,5 @@ public record AgentToolView(
     String tier,
     boolean enabled,
     boolean editable,
-    boolean requiresPrivate,
     boolean hidden) {
 }

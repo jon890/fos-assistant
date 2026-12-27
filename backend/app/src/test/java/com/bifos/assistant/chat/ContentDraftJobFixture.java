@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -157,7 +156,7 @@ public abstract class ContentDraftJobFixture extends ContentDraftFixture {
         String profile = "save-" + UUID.randomUUID().toString().substring(0, 8);
         person = people.save(AllowedPerson.of(owner.email(), "주인", profile));
         var agent = agents.save(Agent.of(profile, "save", profile, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.DEDICATED, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.DEDICATED, owner.id()));
         var connection = ConnectorConnection.pending(owner.id(), CONNECTOR, NOW);
         connection.ready(NOW);
         connection = connections.save(connection);

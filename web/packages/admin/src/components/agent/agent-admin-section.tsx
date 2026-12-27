@@ -10,7 +10,6 @@ import { Switch } from "@fos/shared/components/ui/switch.tsx";
 import { describeAdminError } from "@fos/shared/components/error-message.ts";
 import {
   CONNECTOR_REMOVED_NOTICE,
-  PRIVATE_VISIBILITY,
   type AdminAgent,
 } from "@fos/shared/lib/agent.ts";
 import { updateAdminAgent } from "../../lib/agent-api.ts";
@@ -41,7 +40,6 @@ export function AgentAdminSection({ initialAgent }: Props) {
     try {
       const response = await updateAdminAgent(agent.code, {
         enabled: changes.enabled ?? agent.enabled,
-        visibility: PRIVATE_VISIBILITY,
         apiBaseUrl: changes.apiBaseUrl,
       });
       if (!response.ok) {

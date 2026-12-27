@@ -3,12 +3,10 @@ package com.bifos.assistant.agent.application;
 import com.bifos.assistant.agent.application.dto.PrivateAgentCreated;
 import com.bifos.assistant.agent.application.port.AgentProfileCredentials;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,7 +14,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 사본을 지우고 접근 범위를 바꾸는 순서를 사용자와 관리자 경로가 함께 쓴다. */
+/** 에이전트를 잠그고 사본을 지우거나 고치는 순서를 사용자와 관리자 경로가 함께 쓴다. */
 @Component
 @RequiredArgsConstructor
 public class AgentProfileChanges {
@@ -40,23 +38,16 @@ public class AgentProfileChanges {
     }
 
 
-    /** 관리자 수정은 사본을 거둔 뒤 기존 행 잠금을 열어 수정한다. */
-    public Agent update(String code, Predicate<Agent> clearsProfile, Supplier<Agent> update) {
+    /** 관리자 수정은 에이전트 잠금 안에서 기존 행 잠금을 열어 수정한다. */
+    public Agent update(String code, Supplier<Agent> update) {
         Long id = agents.findIdByCode(code).orElseThrow(AgentProfileChanges::notFound);
-        return locked(id, current -> {
-            if (clearsProfile.test(current)) {
-                clearWhileIdle(current);
-            }
-            return transactions.execute(status -> update.get());
-        });
+        return locked(id, current -> transactions.execute(status -> update.get()));
     }
 
 
-    /** 새 비공개 에이전트는 커밋이 성공한 뒤 반영한다. */
+    /** 새 에이전트는 커밋이 성공한 뒤 반영한다. */
     public void created(Agent agent) {
-        if (agent.visibility() == AgentVisibility.PRIVATE) {
-            events.publishEvent(new PrivateAgentCreated(agent.id()));
-        }
+        events.publishEvent(new PrivateAgentCreated(agent.id()));
     }
 
 

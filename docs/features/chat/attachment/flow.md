@@ -273,7 +273,7 @@ provider/model 버전이나 promptVersion에 실행 번호를 넣거나 USER pro
 caller.originExecution().conversationId()만 쓰며 모델 본문을 서명된 것으로 취급하지 않는다.
 등록된 native 자식은 부모 turn이 끝나도 같은 origin을 유지한다. 최근 실행으로 바꾸지 않는다.
 새 도구는 호출 직전과 응답 직전에 최신 origin·루트 취소, 현재 session 등록,
-사용자 허용 상태와 origin 에이전트의 enabled·삭제·공개 범위·hermesProfile을 다시 확인한다.
+사용자 허용 상태와 origin 에이전트의 enabled·삭제·주인·hermesProfile을 다시 확인한다.
 에이전트의 현재 hermesProfile은 origin.profileName과 같아야 한다.
 현재 main에 별도 사용자-profile 바인딩 표는 없으며 에이전트의 profile 연결이 이 검사 근거다.
 토큰 폐기는 기존 인증의 401이며 사용자 JWT는 MCP 인증을 대신하지 않는다.

@@ -37,9 +37,9 @@ async function loginAs(
   expect((await page.request.get("/api/me")).ok()).toBeTruthy();
 }
 
-async function createAgent(page: Page, visibility?: "GROUP"): Promise<string> {
+async function createAgent(page: Page): Promise<string> {
   const response = await page.request.post("/api/agents", {
-    data: { name: NAME, visibility },
+    data: { name: NAME },
   });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { code: string }).code;
@@ -144,30 +144,18 @@ test("아이콘을 고르지 않으면 배지 없는 색 젤리로 그리고, �
   }
 });
 
-test("주인이 아닌 사용자는 그룹 공개 에이전트의 소개를 읽기만 한다 @both", async ({
+test("주인이 아닌 사용자는 남의 에이전트의 소개를 고치지 못한다 @both", async ({
   context,
   page,
 }, testInfo) => {
-  const code = await createAgent(page, "GROUP");
-  const saved = await page.request.patch(`/api/agents/${code}/introduction`, {
-    data: {
-      name: NAME,
-      description: "함께 쓰는 장보기",
-      icon: "🍳",
-      color: "GREEN",
-    },
-  });
-  expect(saved.ok()).toBeTruthy();
+  const code = await createAgent(page);
 
   await loginAs(context, page, otherOf(testInfo.project.name));
-  await page.goto(`/agents/${code}`);
-  const section = introductionSection(page);
-  await expect(section).toContainText("함께 쓰는 장보기");
-  await expect(section.getByRole("button", { name: "소개 저장" })).toHaveCount(
-    0,
-  );
   const denied = await page.request.patch(`/api/agents/${code}/introduction`, {
     data: { name: "바꾼 이름", description: null, icon: null, color: null },
   });
-  expect(denied.status()).toBe(403);
+  expect(denied.status()).toBe(404);
+  expect(((await denied.json()) as { code: string }).code).toBe(
+    "AGENT_NOT_FOUND",
+  );
 });

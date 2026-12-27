@@ -1,14 +1,6 @@
 import { shoot } from "./warm-screenshot.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
-import {
-  expect,
-  PERSONA_AGENT_CODE,
-  PERSONA_GROUP_AGENT_CODE,
-  setAgentVisibility,
-  setSession,
-  test,
-} from "./fixtures.ts";
-import { TEST_EMAIL } from "./settings.ts";
+import { expect, PERSONA_AGENT_CODE, setSession, test } from "./fixtures.ts";
 
 const NAME = "weekly-plan";
 
@@ -431,43 +423,5 @@ test("Hermes 기본 스킬은 일반 화면에 없고, 일반 사용자가 끄�
     ).toBe(404);
   } finally {
     await page.request.delete(`/api/agents/${code}`);
-  }
-});
-
-test("그룹 에이전트를 다른 사용자가 열면 목록과 부르는 방법만 있고 편집 단추가 없다 @both", async ({
-  context,
-  page,
-}) => {
-  const name = "shared-skill";
-  await setSession(context, {
-    email: "member@example.com",
-    name: "가족 사용자",
-  });
-  expect((await page.request.get("/api/me")).ok()).toBeTruthy();
-  await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-  await putSkill(page, PERSONA_GROUP_AGENT_CODE, name, "함께 쓰는 스킬");
-  await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "GROUP");
-  try {
-    await setSession(context, {
-      email: "member@example.com",
-      name: "가족 사용자",
-    });
-    await page.goto(`/agents/${PERSONA_GROUP_AGENT_CODE}`);
-
-    const section = skillsSection(page);
-    await expect(
-      skillRow(page, name).getByText("함께 쓰는 스킬"),
-    ).toBeVisible();
-    await expect(section.getByText("으로 부를 수 있어요.")).toBeVisible();
-    await expect(skillRow(page, "hermes-help")).toHaveCount(0);
-    await expect(section.getByRole("link", { name: "스킬 추가" })).toHaveCount(
-      0,
-    );
-    await expect(section.getByRole("link", { name: /편집/ })).toHaveCount(0);
-    await expect(section.getByRole("button")).toHaveCount(0);
-  } finally {
-    await setSession(context, { email: TEST_EMAIL, name: "브라우저 테스트" });
-    await removeSkill(page, PERSONA_GROUP_AGENT_CODE, name);
-    await setAgentVisibility(PERSONA_GROUP_AGENT_CODE, "PRIVATE");
   }
 });

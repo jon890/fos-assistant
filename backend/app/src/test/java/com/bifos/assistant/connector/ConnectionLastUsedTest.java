@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -432,7 +431,7 @@ class ConnectionLastUsedTest {
         String unique = name + "-" + UUID.randomUUID();
         AppUser user = users.save(AppUser.of(unique + "@example.com", name, 1L, UserRole.MEMBER));
         Agent agent = agents.save(Agent.of(unique, "비서", unique, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         Instant connectedAt = NOW.minus(Duration.ofDays(1));
         ConnectorConnection connection = ConnectorConnection.pending(user.id(), DEMO, connectedAt);
         connection.ready(connectedAt);

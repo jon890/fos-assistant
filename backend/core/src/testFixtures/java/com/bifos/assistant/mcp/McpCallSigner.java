@@ -1,7 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -232,6 +232,16 @@ public final class McpCallSigner {
     }
 
 
+    /**
+     * 그 profile 의 에이전트를 찾거나 만들어 주인을 정한다. 그 사용자의 대화를 실제로 이어 가는 검사가 쓴다. 에이전트는 주인만 쓴다.
+     */
+    public static Agent agentFor(AgentRepository agents, String profileName, Long ownerUserId) {
+        Agent agent = agentFor(agents, profileName);
+        ReflectionTestUtils.setField(agent, "ownerUserId", ownerUserId);
+        return agents.save(agent);
+    }
+
+
     /** 그 profile 을 가리키는 에이전트를 찾고, 없으면 만든다. 새로 저장한 에이전트는 core collection 을 받는다. */
     public static Agent agentFor(AgentRepository agents, String profileName) {
         return agents.findAll().stream()
@@ -244,7 +254,6 @@ public final class McpCallSigner {
                 "http://runtime.test/p/" + profileName,
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.GROUP,
                 null)));
     }
 

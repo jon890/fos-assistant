@@ -41,6 +41,7 @@ public class BrowserServiceSecret implements BrowserServiceKeys {
 
 
     /** 앞 기동이 넘긴 열쇠를 이번 기동이 다시 만들 수 있는가. 저장돼 있던 값을 읽었을 때만 참이다. 이번에 새로 만들었으면 거짓이다. */
+    @Override
     public synchronized boolean persistent() {
         secret();
         return !createdNow;
