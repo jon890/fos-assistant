@@ -1,5 +1,6 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.service;
 
+import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
 import java.time.Clock;

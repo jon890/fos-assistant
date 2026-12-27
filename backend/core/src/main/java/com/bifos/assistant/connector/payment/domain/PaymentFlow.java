@@ -84,6 +84,13 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /** 새로 고르는 동안 사람이 앞 결제 화면을 열었다. 제출을 시도마다 기록하지 않는 결제면 그대로다. */
+    public PaymentFlow viewed(Instant at) {
+        return choice == null ? this : new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup, wrapClicks,
+            resumed, opened, followUpId, deferredOnce, choice.viewed(at), stoppedAt, confirmedAt, timeAsked, reopenFailed, settlement);
+    }
+
+
     /** 완료로 닫은 결제를 누가 냈는지 남긴다. 다른 상태로 가면 비운다. */
     public PaymentFlow settled(PaymentSettlement next) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup, wrapClicks,

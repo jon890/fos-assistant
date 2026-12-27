@@ -526,9 +526,18 @@ public class BrowserPurchaseGrant {
                 reopeningSheet(caller).map(HANDED_OVER_REOPENING::concat).orElse(HANDED_OVER));
             case PurchaseSubmissions.HandoffOpen ex -> Map.of("status", McpBrowserActPlan.PURCHASE_WAITING_RETURN, "message",
                 "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.");
-            case PurchaseSubmissions.OrdersUnchecked ex -> Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message",
-                submissions.checkOrders(caller.originExecution(), ex.order()));
+            case PurchaseSubmissions.OrdersUnchecked ex -> ordersUnchecked(caller, ex);
         });
+    }
+
+
+    /** 내역 확인을 시작하려는 사이 사람이 화면을 열었으면, 내역을 열라는 다음 할 일 없이 기다리라고만 답한다. */
+    private Map<String, Object> ordersUnchecked(McpCaller caller, PurchaseSubmissions.OrdersUnchecked why) {
+        try {
+            return Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message", submissions.checkOrders(caller.originExecution(), why.order()));
+        } catch (PurchaseSubmissions.HandoffOpen ex) {
+            return notReady(caller, ex).body();
+        }
     }
 
 

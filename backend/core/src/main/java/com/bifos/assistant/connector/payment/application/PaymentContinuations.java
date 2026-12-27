@@ -114,7 +114,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
-    private boolean viewed(ConnectorAction first) {
+    /** 사람이 그 결제 묶음의 열린 화면을 지금 보고 있는가. */
+    boolean viewed(ConnectorAction first) {
         return actions.findByPaymentRootIdOrderByIdAsc(first.id()).stream()
             .anyMatch(row -> PaymentBundleHandoffs.closedByBundle(row) && row.handoff().closedAt() == null
                 && screens.getObject().viewing(row.userId(), row.publicId()));

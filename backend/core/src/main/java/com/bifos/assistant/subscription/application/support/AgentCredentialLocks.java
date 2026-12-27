@@ -1,4 +1,4 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.support;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
