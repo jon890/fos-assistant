@@ -7,6 +7,7 @@ import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -80,6 +81,17 @@ public class TypedMessages {
         found.stream().filter(message -> own.contains(message.conversationId()))
             .forEach(message -> texts.put(message.id(), String.join(PendingMessages.SEPARATOR, message.typed())));
         return texts;
+    }
+
+
+    /**
+     * 그 시각부터 사용자가 그 대화에 직접 쓴 글이 있는 메시지를 보낸 순서로 준다. 많으면 최근 {@value #SCAN} 개까지다. 대화의 주인인지는 부르는 쪽이 본다.
+     */
+    public List<ChatMessage> since(Long userId, Long conversationId, Instant since) {
+        return messages.findByConversationIdAndRoleAndSenderUserIdAndCreatedAtGreaterThanEqualOrderByIdDesc(
+            conversationId, MessageRole.USER, userId, since, PageRequest.of(0, SCAN)).reversed().stream()
+            .filter(message -> !message.typed().isEmpty())
+            .toList();
     }
 
 

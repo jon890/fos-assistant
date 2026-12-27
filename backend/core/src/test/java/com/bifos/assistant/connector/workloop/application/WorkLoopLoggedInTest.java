@@ -188,9 +188,9 @@ class WorkLoopLoggedInTest {
 
 
     @ParameterizedTest
-    @CsvSource({"relogged, true, 이미 로그인된 것으로", "relogged, false, ", "not_login_page, true, 맡은 일을 이어 간다", "not_login_page, false, then=false", "login_requested, true, "})
-    @DisplayName("서비스를 연결하려고 사이트를 바꾼 뒤 카드 없이 끝나면 비서가 이어 간다. 연결만 부탁했고 이미 연결됐으면 깨우지 않는다")
-    void resumeContinuesConnectWithoutCard(String status, boolean then, String expected) {
+    @CsvSource({"relogged, 이미 로그인된 것으로", "not_login_page, 처음 부탁에 남은 일이 있으면 이어 간다", "login_requested, "})
+    @DisplayName("서비스를 연결하려고 사이트를 바꾼 뒤 카드 없이 끝나면 비서가 이어 가고, 카드를 띄웠으면 깨우지 않는다")
+    void resumeContinuesConnectWithoutCard(String status, String expected) {
         AgentExecution origin = mock(AgentExecution.class);
         when(origin.id()).thenReturn(5L);
         when(origin.userId()).thenReturn(OWNER.id());
@@ -199,7 +199,7 @@ class WorkLoopLoggedInTest {
         when(origin.subtaskId()).thenReturn(null);
         when(charge.read(OWNER.id())).thenReturn(new HumanCharge(false, false, NOW, null, null));
         when(pages.read(any(), eq("TAB1"))).thenReturn(Optional.of(new LoginPage("https://www.example.org/", "www.example.org")));
-        ServiceConnectArgs connect = new ServiceConnectArgs("example.org", then, null, null);
+        ServiceConnectArgs connect = new ServiceConnectArgs("example.org");
         ServiceConnectResumes connects = mock(ServiceConnectResumes.class);
         when(connects.resumeConnect(OWNER, origin, "TAB1", connect, null, false)).thenReturn(LoginCardResult.of(status));
         ObjectProvider<ServiceConnectResumes> provider = mock();

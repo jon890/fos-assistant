@@ -127,7 +127,7 @@ public class LoginCardReopens {
     /** 같은 대화에서 카드가 있던 답을 이어 간다. 대화가 답하는 중이거나 배포 중이면 끝날 때까지 미룬다. */
     private void continueConversation(CurrentUser user, ConnectorAction card) {
         // 카드 번호를 넘기지 않는다. 같은 카드의 마침이 이미 미뤄져 있으면 중복으로 버려져 "여는 중" 에 멈춘다. 두 번 열리는 것은 상태를 바꾸는 갱신이 막는다
-        var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.instruction(card, false),
+        var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.instruction(card),
             () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED), null,
             new GiveBack(() -> move(card, LoginCardDispatch.REOPENED, LoginCardDispatch.REOPENABLE), REOPEN_FAILED));
         continuation.resumeWhenIdle(request, () -> giveBack(card));
