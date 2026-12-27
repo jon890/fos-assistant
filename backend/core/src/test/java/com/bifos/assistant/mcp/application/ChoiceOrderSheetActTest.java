@@ -1,18 +1,18 @@
 package com.bifos.assistant.mcp.application;
 
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -120,13 +120,13 @@ class ChoiceOrderSheetActTest {
             TestBrowserScopes.none(), RESOURCES);
         var frames = mock(BrowserRunFrames.class);
         var trail = mock(TaskKnowledgeTrail.class);
-        // 가릴 본인 정보가 없으면 결과를 그대로 준다
-        var guard = mock(LoginBoundary.class, call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call));
+        // 가릴 본인 정보가 없으면 화면 글을 그대로 준다
+        var guard = mock(LoginBoundary.class, call -> "pageText".equals(call.getMethod().getName()) ? call.<ScreenRead>getArgument(1).read().text() : RETURNS_DEFAULTS.answer(call));
         var pages = new BrowserWorkPages();
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(HeldIdentities.class)), grant, new McpBrowserRetries(), RESOURCES, sites, null));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(ModelScreenText.class)), grant, new McpBrowserRetries(), RESOURCES, sites, null));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }

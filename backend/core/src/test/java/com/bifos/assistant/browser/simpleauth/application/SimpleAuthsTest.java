@@ -2,6 +2,7 @@ package com.bifos.assistant.browser.simpleauth.application;
 
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.simpleauth.application.dto.SimpleAuthAgreed;
@@ -348,12 +349,29 @@ class SimpleAuthsTest {
     @Test
     @DisplayName("넣은 본인 정보는 비서에게 줄 글에서 30분 동안 가리고, 휴대폰 뒤 네 자리와 같은 가격은 그대로 둔다")
     void masksFilledIdentityForAssistant() {
-        assertThat(held.mask(OWNER)).isEmpty();
+        assertThat(held.of(OWNER)).isEmpty();
         held.hold(OWNER, values("name", "가짜이름", "phone", "01000001234"));
 
-        assertThat(held.mask(OWNER).orElseThrow().apply("가짜이름 님 010-0000-1234, 1,234원 1234")).isEqualTo("[입력한 값] 님 [입력한 값], 1,234원 1234");
+        assertThat(new ModelScreenText(held).text(OWNER, "가짜이름 님 010-0000-1234, 1,234원 1234")).isEqualTo("[입력한 값] 님 [입력한 값], 1,234원 1234");
         now = now.plus(HeldIdentities.LIFETIME);
-        assertThat(held.mask(OWNER)).isEmpty();
+        assertThat(held.of(OWNER)).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("다른 사이트에 다른 칸을 넣어도 앞서 넣은 본인 정보를 함께 가리고, 기한이 지나면 점검이 지운다")
+    void keepsEarlierIdentityMasked() {
+        held.hold(OWNER, values("name", "가짜이름", "birth", "19900101"));
+        now = now.plusSeconds(60);
+        held.hold(OWNER, values("name", "가짜이름", "phone", "01000001234"));
+
+        assertThat(new ModelScreenText(held).text(OWNER, "1990-01-01 010-0000-1234")).isEqualTo("[입력한 값] [입력한 값]");
+        now = now.plus(HeldIdentities.LIFETIME).minusSeconds(60);
+        auths.expire();
+        assertThat(new ModelScreenText(held).text(OWNER, "1990-01-01 010-0000-1234")).as("먼저 넣은 것만 지났다").isEqualTo("1990-01-01 [입력한 값]");
+        now = now.plusSeconds(60);
+        auths.expire();
+        assertThat(ReflectionTestUtils.getField(held, "entries")).as("다시 찾지 않아도 메모리에 남지 않는다").isEqualTo(Map.of());
     }
 
 

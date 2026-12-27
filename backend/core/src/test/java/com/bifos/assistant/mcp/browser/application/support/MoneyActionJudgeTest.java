@@ -1,13 +1,15 @@
 package com.bifos.assistant.mcp.browser.application.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.dto.MoneyActionVerdict.Result;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -30,7 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class MoneyActionJudgeTest {
     private static final MoneyActionInput INPUT = new MoneyActionInput("화면", false);
     /** 간편인증으로 넣은 값이 없는 사용자다. */
-    private static final HeldIdentities NONE_HELD = mock(HeldIdentities.class);
+    private static final ModelScreenText NONE_HELD = mock(ModelScreenText.class);
 
 
     @ParameterizedTest
@@ -92,15 +94,16 @@ class MoneyActionJudgeTest {
     @DisplayName("간편인증으로 넣은 본인 정보를 사이트가 화면에 되보여도 판단 모델에 보내지 않는다")
     void masksHeldIdentity() {
         List<LoginJudgeRun> asked = new ArrayList<>();
-        HeldIdentities held = mock(HeldIdentities.class);
-        when(held.mask(7L)).thenReturn(Optional.of(text -> text.replace("홍길동", "***")));
+        ModelScreenText screens = mock(ModelScreenText.class);
+        when(screens.text(eq(7L), any())).thenAnswer(call -> call.<String>getArgument(1).replaceAll("홍\\s?길\\s?동", "***"));
 
         new MoneyActionJudge(run -> {
             asked.add(run);
             return Optional.empty();
-        }, held).judge(caller(1L, 1L), new MoneyActionInput("홍길동 님의 주문", false));
+        }, screens).judge(caller(1L, 1L), new PageRead(PageReadStatus.OK, "m.shop.example.com", "홍길동 주문서", "홍\n길\n동 님의 주문", false,
+            List.of(Map.of("ref", "e1", "kind", "button", "label", "홍길동 결제"), Map.of("ref", "e2", "kind", "button", "label", "홍길동 주소")), false, "문서"), "e1", "홍길동 주문서를 연다");
 
-        assertThat(asked).singleElement().satisfies(run -> assertThat(run.input()).isEqualTo("*** 님의 주문"));
+        assertThat(asked).singleElement().satisfies(run -> assertThat(run.input()).contains("*** 주문서", "*** 님의 주문", "*** 결제", "*** 주소", "*** 주문서를 연다").doesNotContain("홍"));
     }
 
 

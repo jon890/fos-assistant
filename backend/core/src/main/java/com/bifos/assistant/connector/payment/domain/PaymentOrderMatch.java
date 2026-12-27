@@ -156,7 +156,7 @@ public final class PaymentOrderMatch {
     }
 
 
-    /** 승인했거나 주문서에서 읽은 옵션과 수량이다. */
+    /** 승인했거나 주문서에서 읽었거나, 내역에서 고른 줄에 보인 옵션과 수량이다. */
     private record Item(List<String> options, Integer quantity) {
 
         /** 내역 줄의 옵션이나 수량이 분명히 다른가. 어느 한쪽이 보이지 않으면 다르다고 하지 않는다. */
@@ -199,7 +199,31 @@ public final class PaymentOrderMatch {
      */
     private static boolean maybePaid(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
         List<Sent> sent = sent(flow, approvals);
-        return report.orders().stream().anyMatch(line -> sent.stream().anyMatch(payment -> payment.maybe(line) && !before(line, payment.at(), zone)));
+        return report.orders().stream().anyMatch(line -> maybePaid(sent, line, zone));
+    }
+
+
+    private static boolean maybePaid(List<Sent> sent, PaymentOrderReport.Line line, ZoneId zone) {
+        return sent.stream().anyMatch(payment -> payment.maybe(line) && !before(line, payment.at(), zone));
+    }
+
+
+    /**
+     * 고른 줄이 마지막 시도의 주문이고, 이번 구매로 나갔을 수 있는 다른 주문이 내역에 없는가. 앞 시도의 주문이 늦게 나타났을 수 있으므로 하나라도 가릴 수 없으면 거짓이다. 다른
+     * 주문일 수 있는 줄의 기준은 "없다" 를 받을 때와 같다.
+     *
+     * <p>한 주문이 주문 내역과 결제 내역에 한 줄씩 보일 수 있다. 다른 내역의 줄 하나가 마지막 제출 뒤의 것이면 고른 주문의 줄로 본다.
+     *
+     * @param picked {@code report} 에서 고른 줄
+     */
+    public static boolean onlyCurrent(ChoicePayment choice, PaymentOrderReport report, PaymentOrderReport.Line picked, ZoneId zone) {
+        if (!choice.currentPaid(picked)) {
+            return false;
+        }
+        List<Sent> sent = sent(choice);
+        var others = report.orders().stream().filter(line -> line != picked && (line.orderKey() == null || !line.orderKey().equals(picked.orderKey())))
+            .filter(line -> maybePaid(sent, line, zone)).toList();
+        return others.isEmpty() || others.size() == 1 && others.getFirst().source() != picked.source() && choice.currentPaid(others.getFirst());
     }
 
 
@@ -227,8 +251,13 @@ public final class PaymentOrderMatch {
         return switch (flow.kind()) {
             case AUTH -> approvals.stream().map(approval -> new Sent(approval.product(), List.of(approval.chargeKrw(), approval.orderTotalKrw()), flow.orderSince())).toList();
             case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Sent(sheet.product(), Stream.ofNullable(sheet.amountKrw()).toList(), flow.orderSince())).toList();
-            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Sent(attempt.product(), List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
+            case LAST_CHOICE -> sent(flow.choice());
         };
+    }
+
+
+    private static List<Sent> sent(ChoicePayment choice) {
+        return choice.attempts().stream().map(attempt -> new Sent(attempt.product(), List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
     }
 
 

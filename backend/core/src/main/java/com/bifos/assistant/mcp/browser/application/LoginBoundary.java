@@ -5,7 +5,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.domain.OAuthRequests;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -17,11 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 로그인 화면에서 서버가 지키는 경계다(docs/features/browser/assistant-login/design.md 의 「서버에 남긴 것」). 로그인 화면이라는 까닭으로 비서의 누르기를 막지 않는다.
@@ -33,54 +30,28 @@ public class LoginBoundary {
 
     /** 로그인 카드가 기다리는 탭이거나 승인 요청 주소라 하지 않은 결과의 {@code status} 다. */
     public static final String LOGIN_SCREEN = "login_screen";
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final LoginPages pages;
     private final BrowserLoginRequests requests;
     private final BrowserTabControl tabs;
     private final McpBrowserTabDefinitions resources;
-    private final HeldIdentities identities;
+    private final ModelScreenText screens;
 
 
     /** 화면에 넣은 본인 정보와 같은 글을 도구 결과의 글에서 가린다. 넣은 적이 없으면 그대로다. */
     public Map<String, Object> withoutIdentity(McpCaller caller, Map<String, Object> result) {
-        Optional<UnaryOperator<String>> mask = identities.mask(caller.user().id());
-        if (mask.isEmpty() || !(result.get("content") instanceof List<?> content)) {
+        if (!(result.get("content") instanceof List<?> content)) {
             return result;
         }
         Map<String, Object> masked = new LinkedHashMap<>(result);
         masked.put("content", content.stream().map(each -> each instanceof Map<?, ?> part && part.get("text") instanceof String text
-            ? Map.of("type", "text", "text", masked(text, mask.get())) : each).toList());
+            ? Map.of("type", "text", "text", screens.result(caller.user().id(), text)) : each).toList());
         return masked;
     }
 
 
-    /** 글 안의 JSON 은 값마다 가린다. 통째로 가리면 칸의 경계에 걸친 글이 JSON 을 깨뜨린다. */
-    private static String masked(String text, UnaryOperator<String> mask) {
-        int from = text.indexOf('{');
-        int to = text.lastIndexOf('}') + 1;
-        if (from >= 0 && to > from) {
-            try {
-                Object body = masked(JSON.readValue(text.substring(from, to), Object.class), mask);
-                return mask.apply(text.substring(0, from)) + JSON.writeValueAsString(body) + mask.apply(text.substring(to));
-            } catch (JacksonException ex) {
-                return mask.apply(text);
-            }
-        }
-        return mask.apply(text);
-    }
-
-
-    private static Object masked(Object value, UnaryOperator<String> mask) {
-        return switch (value) {
-            case Map<?, ?> map -> {
-                Map<Object, Object> copied = new LinkedHashMap<>();
-                map.forEach((key, each) -> copied.put(key, masked(each, mask)));
-                yield copied;
-            }
-            case List<?> list -> list.stream().map(each -> masked(each, mask)).toList();
-            case String text -> mask.apply(text);
-            case null, default -> value;
-        };
+    /** 읽은 화면의 글이다. 긴 글을 나눠 줄 때 나눈 자리에 걸린 본인 정보도 가린다. */
+    public String pageText(McpCaller caller, ScreenRead screen) {
+        return screens.part(caller.user().id(), screen.textRest().before(), screen.read().text(), screen.textRest().after());
     }
 
 

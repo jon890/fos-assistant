@@ -249,7 +249,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * (docs/features/proactive/repeat-schedule/design.md 의 「지시」).
      */
     public static final InstructionDeclaration TASK_SUGGESTIONS = new InstructionDeclaration(
-        new InstructionId("task-suggestions", 1),
+        new InstructionId("task-suggestions", 2),
         "맡길 일 제안 고르기",
         Set.of("opening", "rules", "repeat"),
         Set.of(),

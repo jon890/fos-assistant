@@ -13,11 +13,11 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserKey;
+import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.login.application.LoginPages;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
-import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserLoginRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -25,7 +25,6 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,8 +39,8 @@ class LoginBoundaryTest {
     private final LoginPages pages = mock(LoginPages.class);
     private final BrowserLoginRequests requests = mock(BrowserLoginRequests.class);
     private final BrowserTabControl tabs = mock(BrowserTabControl.class);
-    private final HeldIdentities identities = mock(HeldIdentities.class);
-    private final LoginBoundary boundary = new LoginBoundary(pages, requests, tabs, RESOURCES, identities);
+    private final ModelScreenText screens = mock(ModelScreenText.class);
+    private final LoginBoundary boundary = new LoginBoundary(pages, requests, tabs, RESOURCES, screens);
     private final McpCaller caller = mock(McpCaller.class);
 
 
@@ -91,14 +90,24 @@ class LoginBoundaryTest {
 
 
     @Test
-    @DisplayName("넣은 본인 정보와 같은 글은 화면 읽기 결과의 JSON 안에서만 가리고 JSON 모양과 다른 글은 그대로 둔다")
-    void masksIdentityInsideJson() {
-        Map<String, Object> result = McpToolService.success("앞 글 {\"page_text\":\"가짜이름 님\",\"elements\":[{\"ref\":\"e1\",\"label\":\"가짜이름\"}]} 끝");
-        when(identities.mask(7L)).thenReturn(Optional.empty());
-        assertThat(boundary.withoutIdentity(caller, result)).isSameAs(result);
+    @DisplayName("글만 가린 글로 바꾸고 사진과 실패 표시는 그대로 둔다")
+    void masksOnlyText() {
+        when(screens.result(7L, "가짜이름 님")).thenReturn("[입력한 값] 님");
+        Map<String, Object> image = Map.of("type", "image", "data", "aGk=");
 
-        when(identities.mask(7L)).thenReturn(Optional.of(text -> text.replace("가짜이름", "[입력한 값]")));
-        assertThat(boundary.withoutIdentity(caller, result).toString())
-            .contains("앞 글 {\"page_text\":\"[입력한 값] 님\",\"elements\":[{\"ref\":\"e1\",\"label\":\"[입력한 값]\"}]} 끝", "isError=false").doesNotContain("가짜이름");
+        assertThat(boundary.withoutIdentity(caller, Map.of("content", List.of(Map.of("type", "text", "text", "가짜이름 님"), image), "isError", true)))
+            .isEqualTo(Map.of("content", List.of(Map.of("type", "text", "text", "[입력한 값] 님"), image), "isError", true));
+    }
+
+
+    @Test
+    @DisplayName("화면의 글은 나눈 자리의 앞뒤 글과 함께 가린다")
+    void masksPageTextWithEdges() {
+        when(screens.part(7L, "앞", "가운데", "뒤")).thenReturn("가림");
+        ScreenRead screen = new ScreenRead("T1", new PageRead(PageReadStatus.OK, "example.com", "", "가운데", true, List.of(), false, "문서"), null, "", "", null,
+            PageDialogs.NONE, new ScreenRead.TextRest("", false, false, "앞", "뒤"));
+
+        assertThat(boundary.pageText(caller, screen)).isEqualTo("가림");
+        assertThat(screen.toString()).as("앞뒤 글은 화면 글이라 내지 않는다").doesNotContain("앞", "뒤");
     }
 }

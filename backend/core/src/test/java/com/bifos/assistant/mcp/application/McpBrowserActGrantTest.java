@@ -1,7 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
+import org.mockito.stubbing.Answer;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
-import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
@@ -15,7 +17,6 @@ import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.inOrder;
@@ -85,7 +86,6 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.stubbing.Answer;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -107,8 +107,8 @@ class McpBrowserActGrantTest {
     private final BrowserTabRequests requests = mock(BrowserTabRequests.class);
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
-    /** 가릴 본인 정보가 없으면 결과를 그대로 준다. */
-    private static final Answer<Object> PASSING = call -> "withoutIdentity".equals(call.getMethod().getName()) ? call.getArgument(1) : RETURNS_DEFAULTS.answer(call);
+    /** 가릴 본인 정보가 없으면 화면 글을 그대로 준다. */
+    private static final Answer<Object> PASSING = call -> "pageText".equals(call.getMethod().getName()) ? call.<ScreenRead>getArgument(1).read().text() : RETURNS_DEFAULTS.answer(call);
     private final LoginBoundary loginBoundary = mock(LoginBoundary.class, PASSING);
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
@@ -143,7 +143,7 @@ class McpBrowserActGrantTest {
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginBoundary, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(HeldIdentities.class)), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(ModelScreenText.class)), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null));
     }
 
 

@@ -897,6 +897,7 @@ public class SimpleAuths {
      */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
+        heldIdentities.forgetExpired();
         Instant now = clock.instant();
         Set<Long> freed = new HashSet<>();
         entries.forEach((key, entry) -> {

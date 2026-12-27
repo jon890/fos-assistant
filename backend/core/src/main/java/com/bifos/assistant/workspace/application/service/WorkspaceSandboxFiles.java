@@ -1,4 +1,4 @@
-package com.bifos.assistant.workspace.application;
+package com.bifos.assistant.workspace.application.service;
 
 import com.bifos.assistant.mcp.tool.file.application.port.SandboxFiles;
 import com.bifos.assistant.shared.config.LiveProperties;
