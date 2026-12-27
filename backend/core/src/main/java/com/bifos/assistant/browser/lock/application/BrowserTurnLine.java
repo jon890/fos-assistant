@@ -20,12 +20,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * {@link BrowserTurns} 가 사용자마다 두는 브라우저 차례 줄이다. 모든 칸과 메서드는 이 객체를 잠그고 쓴다. 차례를 주는 순서는 맡아 둔 자리, 기다리는 비서
+ * {@link BrowserTurns} 가 브라우저 자리마다 두는 차례 줄이다. 모든 칸과 메서드는 그 사람의 {@link BrowserSeatLines} 를 잠그고 쓴다. 차례를 주는 순서는 맡아 둔 자리, 기다리는 비서
  * 일이다(docs/features/browser/browser-lock/design.md 의 「차례 줄의 바뀜」).
  */
 final class BrowserTurnLine {
+    /** 이 사람의 모든 줄이다. 줄마다 따로 잠그지 않고 이것을 잠근다 */
+    final BrowserSeatLines seats;
     BrowserTurnHolder holder;
     /** 차례를 기다리는 열쇠다. 먼저 선 순서다 */
     final LinkedHashSet<String> waiting = new LinkedHashSet<>();
@@ -60,16 +63,102 @@ final class BrowserTurnLine {
     /** 끝난 일의 창을 정리할 때까지 새 차례를 주지 않는다. */
     boolean cleanupPending;
     long changes;
-    /** 기다리는 쪽을 깨운 횟수다. 차례를 확인하고 기다리기 전에 늘었으면 그 신호를 놓치지 않도록 기다리지 않고 다시 확인한다 */
-    long signals;
+    /** 줄에 있는 동안 이 자리를 받은 적 있는 열쇠다. 다른 줄로 옮기지 않는다 */
+    private final Set<String> received = new HashSet<>();
+    /** 이 자리를 마지막으로 받은 열쇠다. 줄에서 빠진 뒤 다시 와도 다른 일이 받기 전이면 탭이 남아 있는 이 자리로 돌아온다 */
+    private String lastReceived;
     /** 마지막으로 준 붙잡음 표의 번호다 */
     private long lastHold;
 
 
-    /** 기다리는 쪽을 깨운다. 아직 기다리기 전인 쪽도 알도록 횟수를 함께 올린다. */
+    BrowserTurnLine(BrowserSeatLines seats) {
+        this.seats = seats;
+    }
+
+
+    /** 기다리는 쪽을 깨운다. */
     void wake() {
-        signals++;
-        notifyAll();
+        seats.wake();
+    }
+
+
+    /** 그 열쇠에 자리를 준다. */
+    private void grant(BrowserTurnHolder next) {
+        holder = next;
+        received.add(next.key);
+        // 승인한 실행은 그 승인을 낸 일의 자리를 잠깐 쓴다. 자리의 주인은 그대로다
+        lastReceived = approvalOrigins.getOrDefault(next.key, next.key);
+    }
+
+
+    /** 줄에서 빠졌어도 이 자리로 돌아올 열쇠인가. */
+    boolean remembers(String key) {
+        return key.equals(lastReceived) || gaveUp.contains(key);
+    }
+
+
+    /** 새 일이 바로 받을 수 있는 자리인가. */
+    boolean free() {
+        return holder == null && !passing && !cleanupPending && reserved.isEmpty() && approvals.isEmpty() && waiting.isEmpty();
+    }
+
+
+    /** 그 대화의 앞 답이 쥐었거나 맡아 둔 자리인가. 같은 대화의 새 답은 그 화면을 이어 쓴다. 하위 작업의 자리는 대화 번호가 같아도 아니다. */
+    boolean keepsSeatOf(Long conversationId) {
+        return conversationId != null && Stream.concat(reserved.keySet().stream(), Stream.ofNullable(holder).map(held -> held.key))
+            .anyMatch(key -> !parking.contains(key) && conversationId.equals(conversations.get(key)));
+    }
+
+
+    /** 자리를 받은 적 없는 기다리는 일이다. 빈 자리가 있으면 어느 줄로든 옮길 수 있다. 같은 대화의 앞 답이 이 자리를 맡아 두었으면 옮기지 않는다. */
+    Stream<String> newcomers() {
+        return waiting.stream().filter(key -> !received.contains(key) && !key.equals(lastReceived) && !resuming.containsKey(key) && !returnsTo(key)
+            && (parking.contains(key) || !keepsSeatOf(conversations.get(key))));
+    }
+
+
+    /** 다른 줄에서 기다리던 새 일을 이 줄의 맨 앞에 세운다. 처음 기다린 때와 막혔다는 표시를 함께 옮긴다. 붙잡힌 시간은 앞 줄의 자리를 센 것이라 옮기지 않는다. */
+    void takeFrom(BrowserTurnLine from, String key) {
+        from.waiting.remove(key);
+        toFront(key);
+        if (from.parking.remove(key)) {
+            parking.add(key);
+        }
+        if (from.blocked.remove(key)) {
+            blocked.add(key);
+        }
+        Optional.ofNullable(from.since.get(key)).ifPresent(at -> since.put(key, at));
+        remember(key, from.conversations.get(key));
+        touch(key);
+        from.touch(key);
+        from.forget(key);
+    }
+
+
+    /**
+     * 그 열쇠를 줄의 모든 칸에서 뺀다. 쓰던 자리를 뺐으면 끝난 일의 창을 정리할 때까지 새 차례를 주지 않도록 표시한다.
+     *
+     * @return 쓰던 자리를 뺐으면 참
+     */
+    boolean leave(String key) {
+        boolean used = holds(key) && holder.used;
+        if (holds(key)) {
+            holder = null;
+        }
+        reserved.remove(key);
+        reservedSince.remove(key);
+        resuming.remove(key);
+        waiting.remove(key);
+        parking.remove(key);
+        blocked.remove(key);
+        approvals.remove(key);
+        gaveUp.remove(key);
+        touch(key);
+        forget(key);
+        if (used) {
+            cleanupPending = true;
+        }
+        return used;
     }
 
 
@@ -183,11 +272,11 @@ final class BrowserTurnLine {
         back.ifPresent(seat -> {
             waiting.remove(seat.key());
             if (!seat.started()) {
-                holder = BrowserTurnHolder.seat(seat.key(), BrowserSeatCause.HANDED, conversations.get(seat.key()), now);
+                grant(BrowserTurnHolder.seat(seat.key(), BrowserSeatCause.HANDED, conversations.get(seat.key()), now));
                 return;
             }
             since.remove(seat.key());
-            holder = new BrowserTurnHolder(seat.key(), now);
+            grant(new BrowserTurnHolder(seat.key(), now));
             holder.inherited = true;
         });
     }
@@ -321,7 +410,7 @@ final class BrowserTurnLine {
         boolean first = approvals.isEmpty() || approvals.getFirst().equals(key);
         if (!human && !passing && !cleanupPending && holder == null && reserved.isEmpty() && first) {
             approvals.remove(key);
-            holder = new BrowserTurnHolder(key, now);
+            grant(new BrowserTurnHolder(key, now));
         }
         if (!human && !passing && !cleanupPending && holder == null && !reserved.isEmpty()) {
             String owner = reserved.firstEntry().getKey();
@@ -332,7 +421,7 @@ final class BrowserTurnLine {
                     return held(owner);
                 }
                 approvals.remove(key);
-                holder = new BrowserTurnHolder(key, now);
+                grant(new BrowserTurnHolder(key, now));
                 holder.inherited = true;
             }
         }
@@ -388,15 +477,18 @@ final class BrowserTurnLine {
                     approvals.remove(key);
                     heldSince.remove(key);
                     since.remove(key);
-                    holder = new BrowserTurnHolder(key, now);
+                    grant(new BrowserTurnHolder(key, now));
                     holder.inherited = true;
                 });
                 return own;
             }
             reserved.remove(first.getKey());
             waiting.remove(first.getKey());
-            holder = BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now);
+            grant(BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now));
             return Optional.of(first.getKey());
+        }
+        if (approvals.isEmpty()) {
+            seats.bringOldest(this);
         }
         LinkedHashSet<String> next = approvals.isEmpty() ? waiting : approvals;
         if (next.isEmpty()) {
@@ -404,7 +496,7 @@ final class BrowserTurnLine {
         }
         String key = next.removeFirst();
         since.remove(key);
-        holder = new BrowserTurnHolder(key, now);
+        grant(new BrowserTurnHolder(key, now));
         return Optional.of(key);
     }
 
@@ -441,7 +533,7 @@ final class BrowserTurnLine {
             waiting.remove(key);
         }
         if (holder == null) {
-            holder = new BrowserTurnHolder(key, now);
+            grant(new BrowserTurnHolder(key, now));
             holder.inherited = resumed;
             if (waited != null) {
                 giveBackLater(waited);
@@ -461,7 +553,7 @@ final class BrowserTurnLine {
             waiting.remove(key);
             since.remove(key);
             String owner = holder.key;
-            holder = new BrowserTurnHolder(key, now);
+            grant(new BrowserTurnHolder(key, now));
             holder.inherited = true;
             dropReturns(key::equals);
             giveBackLater(owner);
@@ -485,7 +577,7 @@ final class BrowserTurnLine {
 
 
     String expiredSeat(Instant now, Duration limit, boolean unknown, boolean remoteOpen) {
-        if (holder != null || passing || unknown || remoteOpen || reserved.isEmpty() || (waiting.isEmpty() && approvals.isEmpty())) {
+        if (holder != null || passing || unknown || remoteOpen || reserved.isEmpty() || !seats.awaited(this)) {
             return null;
         }
         var seat = reserved.firstEntry();
@@ -544,7 +636,7 @@ final class BrowserTurnLine {
         }
         if (holds(from)) {
             waiting.remove(to);
-            holder = new BrowserTurnHolder(to, now);
+            grant(new BrowserTurnHolder(to, now));
             holder.inherited = true;
         } else if (returnsTo(from)) {
             // 자리를 쓰는 답이 아직 끝나지 않았다. 끝나면 이 실행이 바로 쥔다
@@ -568,6 +660,12 @@ final class BrowserTurnLine {
         parking.remove(from);
         blocked.remove(from);
         resuming.remove(from);
+        if (received.remove(from)) {
+            received.add(to);
+        }
+        if (from.equals(lastReceived)) {
+            lastReceived = to;
+        }
         Long conversation = conversations.remove(from);
         if (conversation != null) {
             conversations.putIfAbsent(to, conversation);
@@ -645,6 +743,7 @@ final class BrowserTurnLine {
             resuming.remove(key);
             since.remove(key);
             returns.remove(key);
+            received.remove(key);
         }
     }
 
