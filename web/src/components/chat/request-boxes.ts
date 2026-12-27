@@ -159,15 +159,33 @@ function joinsBox(open: Box, turn: Turn): boolean {
 
 /**
  * 내 말이 이 상자의 부탁을 이어 가는가. 카드 단추가 만든 글, 서버가 도는 답에 딸린 글로 판단했지만 답이 끝나 넘어온 글, 이 상자의 메시지를 가리킨
- * 글이면 그렇다. 합쳐 보낸 글은 모두 그래야 한다.
+ * 글이면 그렇다. 질문 카드의 답은 `parts` 의 `askMessageId` 로만 본다. 글마다 카드의 답이면 하나라도 이 상자의 카드면 잇는다. 카드의 답이 아닌
+ * 글이 섞이면 답장과 같이 모든 글이 이 상자를 이어야 한다.
  */
 function followsBox(open: Box, turn: Turn): boolean {
-  return sentBubbles(turn).every(
-    (bubble) =>
+  const bubbles = sentBubbles(turn);
+  const asks = askIds(turn, bubbles);
+  if (asks?.every((id) => id !== null))
+    return asks.some((id) => pointsInto(open, id));
+  return bubbles.every(
+    (bubble, index) =>
       // 결과 메시지의 상자는 가리킨 글만 잇는다. 카드와 넘어온 글은 그 앞 부탁의 것이다
       (!open.alone &&
         (bubble.card === true || bubble.line === "CARRIED_OVER")) ||
-      pointsInto(open, bubble.replyMessageId ?? turn.reply?.messageId),
+      pointsInto(open, bubble.replyMessageId ?? turn.reply?.messageId) ||
+      pointsInto(open, asks?.[index]),
+  );
+}
+
+/** 말풍선과 맞춘 글마다의 카드 번호다. 경계가 본문과 어긋나면 번호를 짐작하지 않는다 */
+function askIds(
+  turn: Turn,
+  bubbles: readonly unknown[],
+): (number | null)[] | null {
+  const parts = turn.parts;
+  if (!parts || parts.length !== bubbles.length) return null;
+  return parts.map((part) =>
+    typeof part.askMessageId === "number" ? part.askMessageId : null,
   );
 }
 

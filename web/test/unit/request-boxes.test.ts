@@ -110,6 +110,113 @@ test("서버가 앞 부탁에 딸린 말로 표시한 글은 새 상자를 만�
     );
 });
 
+test("질문 카드의 답은 그 카드가 지금 상자에 있을 때만 앞 상자를 잇고, 번호가 없으면 새 상자다", () => {
+  const text = "우유: 서울우유";
+  const cardAnswer = (id: number): Partial<Turn> => ({
+    content: text,
+    parts: [part(text, { askMessageId: id })],
+  });
+  assert.deepEqual(
+    grouped([ask(1), answer(2), ask(3, cardAnswer(2))]),
+    [[1, 2, 3]],
+    "카드의 답이 앞 상자를 잇는다",
+  );
+  assert.deepEqual(
+    grouped([
+      ask(1),
+      answer(2),
+      ask(3, { content: text, parts: [part(text)] }),
+    ]),
+    [[1, 2], [3]],
+    "번호가 없으면 새 상자다",
+  );
+  assert.deepEqual(
+    grouped([ask(1), answer(2), ask(3), answer(4), ask(5, cardAnswer(2))]),
+    [[1, 2], [3, 4], [5]],
+    "사이에 다른 부탁이 있으면 새 상자다",
+  );
+});
+
+test("합쳐 보낸 카드의 답은 하나라도 이 상자의 카드면 잇고, 카드의 답이 아닌 글이 섞이면 모두 이어야 잇는다", () => {
+  const milk = "우유: 서울우유";
+  const bread = "빵: 식빵";
+  const both = `${milk}\n\n${bread}`;
+  assert.deepEqual(
+    grouped([
+      ask(1),
+      answer(2),
+      answer(4),
+      ask(5, {
+        content: both,
+        parts: [
+          part(milk, { askMessageId: 2 }),
+          part(bread, { askMessageId: 4 }),
+        ],
+      }),
+    ]),
+    [[1, 2, 4, 5]],
+    "글마다 다른 카드여도 하나라도 이 상자면 잇는다",
+  );
+  const mixed = `${milk}\n\n새 부탁`;
+  assert.deepEqual(
+    grouped([
+      ask(1),
+      answer(2),
+      ask(3, {
+        content: mixed,
+        parts: [part(milk, { askMessageId: 2 }), part("새 부탁")],
+      }),
+    ]),
+    [[1, 2], [3]],
+    "카드의 답이 아닌 글이 섞이면 새 상자다",
+  );
+  const earlier = `${milk}\n\n${milk}`;
+  assert.deepEqual(
+    grouped([
+      ask(1),
+      answer(2),
+      ask(3),
+      answer(4),
+      ask(5, {
+        content: earlier,
+        parts: [
+          part(milk, { askMessageId: 2 }),
+          part(milk, { askMessageId: 2 }),
+        ],
+      }),
+    ]),
+    [[1, 2], [3, 4], [5]],
+    "가리킨 카드가 모두 앞 상자면 새 상자다",
+  );
+});
+
+test("카드의 답을 보내는 중의 말풍선과 저장된 뒤의 상자가 같다", () => {
+  const text = "우유: 서울우유";
+  const marked = {
+    content: text,
+    parts: [part(text, { askMessageId: 2 })],
+  };
+  assert.deepEqual(
+    grouped([ask(1), answer(2), turn("pending-1", "USER", text, marked)], {
+      sending: true,
+    }),
+    [[1, 2, "pending-1"]],
+    "아직 저장되지 않은 말풍선",
+  );
+  assert.deepEqual(
+    grouped([ask(1), answer(2), ask(3, marked)]),
+    [[1, 2, 3]],
+    "저장된 뒤",
+  );
+  const createdAt = "2026-12-27T09:30:00Z";
+  const waiting = boxesOf([ask(1), answer(2)], {
+    sending: true,
+    tail: true,
+    queued: [{ createdAt, replyMessageId: 2 }],
+  });
+  assert.equal(waiting.queued?.box, "1", "대기 말풍선도 그 카드의 상자다");
+});
+
 test("앞 부탁을 이어 간다는 값이 없거나 다른 상자를 가리키면 새 상자가 된다", () => {
   const text = "부탁 5";
   const both = `${text}\n\n${text}`;
