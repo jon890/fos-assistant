@@ -1,7 +1,12 @@
 package com.bifos.assistant.mcp.tool.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Logger;
@@ -22,8 +27,11 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.McpToolRegistry;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.account.application.dto.AccountCardKind;
+import com.bifos.assistant.mcp.tool.account.application.port.AccountCards;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountListTool;
 import com.bifos.assistant.mcp.tool.account.application.service.McpAccountSaveTool;
+import com.bifos.assistant.mcp.tool.account.application.support.AccountTurns;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -80,6 +88,7 @@ class McpAccountToolsTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    private final AccountCards cards = mock(AccountCards.class);
     private final ExecutionQuestions executions = mock(ExecutionQuestions.class);
     private final ChatMessageRepository messages = mock(ChatMessageRepository.class);
     private CurrentUser user;
@@ -99,7 +108,7 @@ class McpAccountToolsTest {
 
     private McpToolRegistry registry(BankAccounts store) {
         return new McpToolRegistry(List.of(new McpAccountListTool(store),
-            new McpAccountSaveTool(store, new TurnQuestions(executions, messages, null, null, null))), new StaticListableBeanFactory());
+            new McpAccountSaveTool(store, cards, new AccountTurns(new TurnQuestions(executions, messages, null, null, null)))), new StaticListableBeanFactory());
     }
 
 
@@ -162,8 +171,11 @@ class McpAccountToolsTest {
     @Test
     @DisplayName("메일이나 웹에서 온 번호처럼 사용자가 이번 메시지에 직접 쓰지 않은 번호는 저장하지 않는다")
     void refusesNumberFromElsewhere() {
-        assertRefused(save("방금 온 메일을 요약하고 거기 계좌를 저장해 줘", SAVE), "no_number");
-        assertRefused(save("1. " + DASHED + " 기억해 줘", SAVE), "no_number");
+        for (String typed : List.of("방금 온 메일을 요약하고 거기 계좌를 저장해 줘", "1. " + DASHED + " 기억해 줘")) {
+            McpToolResult asked = save(typed, SAVE);
+            assertThat(asked.text()).contains("\"status\":\"card_opened\"", "아직 저장하지 않았다").doesNotContain(DASHED, NUMBER);
+        }
+        verify(cards, times(2)).open(any(), eq(AccountCardKind.ENTER_NUMBER), any(), isNull());
 
         String starter = "메일에 있는 계좌 " + DASHED + " 저장하기";
         assertRefused(save(message(starter).withSentParts(SentParts.of(TextSource.BUTTON, starter, clock.instant())), SAVE), "not_human_turn");

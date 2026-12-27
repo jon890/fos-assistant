@@ -44,7 +44,7 @@ public final class WithheldToolContent {
     public static final List<McpToolName> USER_PROFILE_TOOLS = List.of(McpToolName.USER_PROFILE_READ, McpToolName.USER_PROFILE_UPDATE);
 
     /** 저장한 계좌 도구다. 인자와 결과에 예금주, 은행, 별명, 뒤 네 자리가 실린다(docs/features/memory/account-numbers/design.md). 정확한 이름과 {@code __} 뒤 이름만 가린다. */
-    public static final List<McpToolName> ACCOUNT_TOOLS = List.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE);
+    public static final List<McpToolName> ACCOUNT_TOOLS = List.of(McpToolName.ACCOUNT_LIST, McpToolName.ACCOUNT_SAVE, McpToolName.ACCOUNT_CARD);
 
     /** 사진과 OCR 본문을 다루는 도구다. 정확한 이름과 {@code __} 뒤 이름만 가린다. */
     public static final List<McpToolName> MEDIA_OBSERVATION_TOOLS = List.of(McpToolName.LIST_MEDIA_OBSERVATIONS, McpToolName.RECORD_MEDIA_OBSERVATION);
