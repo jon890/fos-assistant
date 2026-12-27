@@ -20,7 +20,11 @@ const script = fileURLToPath(new URL("./pick-tests.ts", import.meta.url));
 const workflow = readFileSync(".github/workflows/pick-tests.yml", "utf8");
 const sources = {
   modules: ["core", "app"],
-  serviceTests: ["acts.test.ts", "late-acts.test.ts", "shutdown.test.ts"],
+  serviceTests: [
+    "acts.test.ts",
+    "late-acts.test.ts",
+    "server/shutdown.test.ts",
+  ],
   specs: ["chat.spec.ts", "chat-queue.spec.ts", "my-chat.spec.ts"],
 };
 const backend = {
@@ -112,13 +116,13 @@ test("이미지 안에서만 도는 브라우저 서비스 테스트는 돌릴 �
     /Browser image 워크플로/,
   );
   for (const file of IMAGE_ONLY)
-    assert.ok(existsSync(`browser-image/tests/${file}`), file);
+    assert.ok(existsSync(`browser/tests/${file}`), file);
 });
 
 test("저장소에서 Gradle 모듈과 두 종류의 테스트 파일을 읽는다", () => {
   const found = repositorySources();
   assert.ok(found.modules.includes("core") && found.modules.includes("app"));
-  assert.ok(found.serviceTests.includes("acts.test.ts"));
+  assert.ok(found.serviceTests.includes("act/acts.test.ts"));
   assert.ok(found.specs.includes("chat.spec.ts"));
 });
 

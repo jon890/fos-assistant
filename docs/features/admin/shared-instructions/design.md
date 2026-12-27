@@ -461,7 +461,7 @@ accepted-names: [calendar_sync]
 - plugin 과 Control Plane 이 다른 때에 배포되므로 plugin 은 자기가 쓰는 모양 번호를 함께 묻는다. 서버에 그 번호가 없으면 위와 같이 다룬다. plugin 의 모양 번호도 아래의 확인에 넣는다.
 - plugin 이 등록하는 도구의 설명(`attachment_inspect`, `product_page_read`)은 등록할 때 한 번 정해진다. 등록한 뒤 설명을 바꿀 수 있는지는 그 PR 이 Hermes 의 계약으로 먼저 확인한다. 안 되면 plugin 을 다시 시작한 뒤부터 쓰이고, 화면이 그 지시문에 그렇게 적는다.
 
-`browser-image/service/agent-tools.ts` 의 화면 도구는 이름, 칸, 한도, 자리의 선언만 남기고 설명과 결과 글을 뺀다. 도구 목록은 지금도 Control Plane 이 준다.
+`browser/service/tools/agent-tools.ts` 의 화면 도구는 이름, 칸, 한도, 자리의 선언만 남기고 설명과 결과 글을 뺀다. 도구 목록은 지금도 Control Plane 이 준다.
 
 ## 저장할 때 확인하는 것
 

@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * 읽기 식의 답을 해석한다. 식은 컨테이너 안의 브라우저 서비스가 돌리고 원본은 이미지의 {@code browser-image/service/page-read.ts} 다. 답은 페이지가 만든
+ * 읽기 식의 답을 해석한다. 식은 컨테이너 안의 브라우저 서비스가 돌리고 원본은 이미지의 {@code browser/service/page/page-read.ts} 다. 답은 페이지가 만든
  * 값이라 정한 칸만, 정한 길이까지 옮긴다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
