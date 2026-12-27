@@ -64,7 +64,7 @@ export const RULES = [
   [/^playbook\//, NONE],
   [/(^|\/)(README(?:\.[^/.]+)?|AGENTS|CLAUDE)\.md$/, NONE],
   [/^(LICENSE|\.gitignore)$/, NONE],
-  [/^(backend|web|hermes|browser-image|connectors)\/docs\//, NONE],
+  [/^(backend|web|hermes|browser|connectors)\/docs\//, NONE],
   // 다른 workflow 와 리뷰 지시문은 CI job 이 읽지 않는다. 이것을 검사하는 테스트는 저장소 단위 검사에 있다.
   [
     /^\.github\/workflows\/(claude-architecture-audit|claude-review)\.yml$/,
@@ -90,9 +90,9 @@ export const RULES = [
   // 모의 가게를 고친 PR 에서만 모든 상황을 사 보는 별도 workflow 다. CI job 이 읽지 않는다.
   [/^\.github\/workflows\/mock-store\.yml$/, NONE],
   // 브라우저 서비스의 응답과 서명 견본은 Control Plane 의 서비스 대역 테스트도 읽는다. 아래 넓은 규칙보다 위에 둔다.
-  [/^browser-image\/tests\/fixtures\//, ["backend"]],
-  [/^browser-image\/service\/synthetic-stores\.json$/, ["backend"]],
-  [/^browser-image\//, NONE],
+  [/^browser\/tests\/fixtures\//, ["backend"]],
+  [/^browser\/service\/synthetic\/synthetic-stores\.json$/, ["backend"]],
+  [/^browser\//, NONE],
 
   // 계약은 backend 의 경로 대조 테스트와 web 의 타입 생성, quality 의 계약 lint 가 읽는다.
   [/^contracts\//, ["backend", "web", "quality"]],

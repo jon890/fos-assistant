@@ -180,7 +180,7 @@ services:
     profiles: [build]
     image: ${BROWSER_BASE_IMAGE:-${BROWSER_IMAGE}}
     build:
-      context: ../../browser-image
+      context: ../../browser
       args:
         BROWSER_UID: "100"
         BROWSER_GID: "101"
