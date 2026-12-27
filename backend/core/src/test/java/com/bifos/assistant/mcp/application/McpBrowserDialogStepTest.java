@@ -317,6 +317,8 @@ class McpBrowserDialogStepTest {
         verify(acts).act(any(), any(), any(), any(), anyBoolean(), any());
         shows(OPEN);
         assertHumanOnly("구매 단추를 누르다 뜬 창");
+        when(execution.id()).thenReturn(5000L);
+        assertHumanOnly("새 실행이 이어 가며 읽은 같은 창");
         verifyNoInteractions(answers);
 
         String next = "https://shop.example.test/help";

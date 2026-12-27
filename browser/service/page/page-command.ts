@@ -85,6 +85,7 @@ export const pageCommand = ({
     !!seen &&
     !!row &&
     (String(performance.timeOrigin) !== seen.document ||
+      (seen.url !== undefined && seen.url !== location.href) ||
       stateOf(row) !== seen.state ||
       elements.filter(
         (each) => each.kind === row.kind && each.label === row.label,

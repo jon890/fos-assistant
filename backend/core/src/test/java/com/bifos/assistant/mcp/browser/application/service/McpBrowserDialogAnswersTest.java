@@ -35,6 +35,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.util.Set;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -155,6 +156,35 @@ class McpBrowserDialogAnswersTest {
 
         assertThat(service().answerable(caller, CONFIRM)).isFalse();
         refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 누른 탭의 창은 새 실행이 이어 가도 답하지 않고, 그 탭을 다른 주소로 읽은 뒤에는 앞의 규칙대로 본다")
+    void keepsPurchasePressAcrossExecutions() {
+        McpCaller next = caller(7L, execution(5000L));
+        purchase.pressesPurchase(caller, page("T1", false, false));
+
+        assertThat(service().answerable(next, CONFIRM)).as("읽기 전").isFalse();
+        purchase.remember(next, page("T1", false, false));
+        assertThat(service().answerable(next, CONFIRM)).as("같은 주소로 읽은 뒤").isFalse();
+        assertThat(service().answer(next, 3, true, null, null).status()).isEqualTo(DialogAnswerStatus.HUMAN_ONLY);
+
+        purchase.remember(next, page("T1", false, false, "https://shop.example.test/help"));
+        purchase.remember(next, page("T1", false, false));
+        assertThat(service().answerable(next, CONFIRM)).as("다른 주소로 옮긴 뒤").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("구매 단추를 누른 실행에서는 다른 탭의 창도 답하지 않고, 누른 탭이 닫혔으면 보통 창으로 본다")
+    void ignoresClosedPressedTab() {
+        purchase.pressesPurchase(caller, page("P1", false, false));
+
+        when(tabs.openIds(caller.browserKey())).thenReturn(Set.of("P1", "T1"));
+        assertThat(service().answerable(caller, CONFIRM)).as("누른 탭이 열려 있다").isFalse();
+        when(tabs.openIds(caller.browserKey())).thenReturn(Set.of("T1"));
+        assertThat(service().answerable(caller, CONFIRM)).as("누른 탭이 닫혔다").isTrue();
     }
 
 

@@ -2,6 +2,8 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -86,8 +88,8 @@ public class BrowserPurchaseGrant {
     private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
     /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
     private long lastForgotten;
-    /** 실행마다 구매를 시작하는 단추를 누르게 한 탭과 그때의 주소다. 그 탭을 다른 주소로 읽으면 지운다. */
-    private final Map<Long, Map<String, String>> purchasePresses = new LinkedHashMap<>();
+    /** 구매를 시작하는 단추를 누르게 한 탭이다. 누른 실행이 끝나고 다른 실행이 이어 가도 남는다. 어느 실행이든 그 탭을 다른 주소로 읽으면 지운다. */
+    private final Map<String, PurchasePress> purchasePresses = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
@@ -260,6 +262,10 @@ public class BrowserPurchaseGrant {
     private record PurchaseTab(Long user, String site) {
     }
 
+    /** @param executions 이 탭에서 누르게 한 실행 */
+    private record PurchasePress(Long user, String address, Set<Long> executions) {
+    }
+
 
     /** 구매로 등록한 일이 쓴 탭을 기억하고, 구매와 무관한 실행이 그 탭에서 다른 사이트로 옮겼으면 잊는다. */
     public void visited(McpCaller caller, String tabId, String site) {
@@ -310,9 +316,9 @@ public class BrowserPurchaseGrant {
             return;
         }
         String url = Objects.toString(screen.documentUrl(), "");
-        Map<String, String> pressed = purchasePresses.get(executionId);
-        if (pressed != null && pressed.containsKey(screen.tabId()) && !page(pressed.get(screen.tabId())).equals(page(url))) {
-            pressed.remove(screen.tabId());
+        PurchasePress pressed = purchasePresses.get(screen.tabId());
+        if (pressed != null && !page(pressed.address()).equals(page(url))) {
+            purchasePresses.remove(screen.tabId());
         }
         Map<String, String> urls = addresses.computeIfAbsent(executionId, id -> new LinkedHashMap<>());
         if (urls.size() < MAX_ADDRESSES || urls.containsKey(screen.tabId())) {
@@ -323,12 +329,28 @@ public class BrowserPurchaseGrant {
 
     /** 구매를 시작하는 단추를 확인하고 누르게 했다. 확인은 누르기 전의 화면만 본 것이라, 누르다 뜬 창은 사람이 답하게 기억한다. */
     public synchronized void pressesPurchase(McpCaller caller, ScreenRead screen) {
-        purchasePresses.computeIfAbsent(caller.executionId(), id -> new LinkedHashMap<>()).put(screen.tabId(), Objects.toString(screen.documentUrl(), ""));
+        PurchasePress before = purchasePresses.remove(screen.tabId());
+        Set<Long> executions = new HashSet<>(before == null ? Set.of() : before.executions());
+        executions.add(caller.executionId());
+        purchasePresses.put(screen.tabId(), new PurchasePress(caller.user().id(), Objects.toString(screen.documentUrl(), ""), executions));
         if (purchasePresses.size() > 1024) {
-            Long expired = purchasePresses.keySet().iterator().next();
-            purchasePresses.remove(expired);
-            lastForgotten = Math.max(lastForgotten, expired);
+            purchasePresses.remove(purchasePresses.keySet().iterator().next());
         }
+    }
+
+
+    /** 이 탭에서 구매를 시작하는 단추를 눌렀거나, 이 실행이 아직 열려 있는 다른 탭에서 눌렀는가. 누르다 새 탭이 열려 그 탭에 창이 뜰 수 있어 실행으로도 본다. */
+    private boolean pressedPurchase(McpCaller caller, String tabId) {
+        Set<String> pressed;
+        synchronized (this) {
+            PurchasePress press = purchasePresses.get(tabId);
+            if (press != null && press.user().equals(caller.user().id())) {
+                return true;
+            }
+            pressed = purchasePresses.entrySet().stream().filter(entry -> entry.getValue().executions().contains(caller.executionId()))
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
+        }
+        return !pressed.isEmpty() && !Collections.disjoint(pressed, tabs.openIds(caller.browserKey()));
     }
 
 
@@ -990,16 +1012,16 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 이 실행이
-     * 구매를 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 동안도 그렇다고 본다. 창의 글로는 판단하지 않는다.
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 구매를
+     * 시작하는 단추를 누른 뒤 아직 그 화면을 떠나지 않은 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
-            if (caller.user().id().equals(guardedTabs.get(tabId)) || !purchasePresses.getOrDefault(caller.executionId(), Map.of()).isEmpty()) {
+            if (caller.user().id().equals(guardedTabs.get(tabId))) {
                 return true;
             }
         }
-        return purchaseRelated(caller, tabId, url);
+        return pressedPurchase(caller, tabId) || purchaseRelated(caller, tabId, url);
     }
 
 

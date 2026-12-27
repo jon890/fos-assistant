@@ -62,15 +62,25 @@ public final class McpDtos {
         }
     }
 
-    /** 도구 판정의 답이다. 모양은 플러그인 정책 판정과 같다(ADR-20261105 / event-watch). */
-    public record ToolGuardResponse(String decision, String message) {
+    /**
+     * 도구 판정의 답이다. 모양은 플러그인 정책 판정과 같고, 허용이면 푼 실행의 모델을 더 실을 수 있다(ADR-20261105 / event-watch).
+     *
+     * @param modelTier 푼 실행의 모델 단계. 없거나 막는 답이면 null
+     * @param modelLabel 푼 실행의 읽기 쉬운 모델 이름. 없거나 막는 답이면 null
+     */
+    public record ToolGuardResponse(String decision, String message, String modelTier, String modelLabel) {
         public static ToolGuardResponse allow() {
-            return new ToolGuardResponse("allow", null);
+            return allow(null, null);
+        }
+
+
+        public static ToolGuardResponse allow(String modelTier, String modelLabel) {
+            return new ToolGuardResponse("allow", null, modelTier, modelLabel);
         }
 
 
         public static ToolGuardResponse block(String message) {
-            return new ToolGuardResponse("block", message);
+            return new ToolGuardResponse("block", message, null, null);
         }
     }
 

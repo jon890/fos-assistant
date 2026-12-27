@@ -36,6 +36,7 @@ import {
 } from "../../service/act/targets.ts";
 import { BrowserWindows } from "../../service/server/windows.ts";
 import { idleOpenings } from "../support/idle-openings.ts";
+import { until } from "../support/live-browser.ts";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -3605,8 +3606,20 @@ test(
           );
       });
       const send = session.send.bind(session);
+      /** 양식 제출의 요청이 멈췄다는 알림을 서비스에 늦게 주는 시간이다. */
+      let late = 0;
       const guarded = new Proxy(session, {
         get(target, name) {
+          if (name === "on")
+            return (event: "Fetch.requestPaused", take: (e: never) => void) =>
+              target.on(event, (each) => {
+                const first =
+                  event === "Fetch.requestPaused" &&
+                  each.request.method === "POST" &&
+                  each.responseStatusCode === undefined;
+                if (late && first) setTimeout(take, late, each);
+                else take(each as never);
+              });
           if (name !== "send") return Reflect.get(target, name);
           return async (method: string, params: { requestId: string }) => {
             const key = pending.get(params?.requestId);
@@ -3696,6 +3709,90 @@ test(
         "POST " + submit,
       ]);
       assert.equal(sent.length, 2);
+      // 확정 단추가 끼운 화면에 있으면 그 화면의 양식 제출과 리다이렉트만 보내고 바깥 화면은 두고 온다
+      const pane = "https://shop.example.org/pane";
+      await context.route(pane, (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${html}`,
+        }),
+      );
+      const framedAct = async (
+        label: string,
+        effect: string,
+        deadline?: number,
+      ) => {
+        await page.goto(checkout);
+        await page.setContent(
+          `<h1>주문서</h1><iframe src="${pane}" width="600" height="300"></iframe>`,
+        );
+        const { page: seen } = (await service.run(
+          "screen.read",
+          { ...actBody(), frames: true },
+          "tool",
+          signal(),
+        )) as unknown as {
+          page: {
+            url: string;
+            document: string;
+            frames: { page: { elements: Element[] } }[];
+          };
+        };
+        const row = screenRows(seen.frames[0].page, publicUrl).find(
+          (el) => el.label === label,
+        );
+        assert.ok(row, label);
+        return service.run(
+          "screen.act",
+          actBody({
+            documentUrl: seen.url,
+            document: seen.document,
+            frames: true,
+            steps: [{ action: "click", target: targetRow(row), effect }],
+          }),
+          "tool",
+          signal(),
+          deadline,
+        );
+      };
+      assert.equal((await framedAct("결제 확정", "payment-confirm")).done, 1);
+      await until(async () => page.frames()[1].url() === receipt);
+      assert.deepEqual(sent.slice(2), ["POST " + submit, "GET " + receipt]);
+      assert.equal(page.url(), checkout);
+      // 확정이 아닌 단추가 보낸 양식은 끼운 화면에서도 끊는다
+      await framedAct("혜택 포기", "payment-confirm");
+      assert.equal(sent.length, 4);
+      assert.equal(denied.length, 4);
+      // 제출이 시작됐으면 요청의 알림이 1초보다 늦어도 기다려 검사하고 보낸다
+      late = 1500;
+      assert.equal((await framedAct("결제 확정", "payment-confirm")).done, 1);
+      await until(async () => page.frames()[1].url() === receipt);
+      assert.deepEqual(sent.slice(4), ["POST " + submit, "GET " + receipt]);
+      assert.equal(denied.length, 4);
+      // 남은 시간까지 오지 않으면 마감 오류가 아니라 눌렀다고 답하고, 그 뒤에 온 요청은 보내지 않는다
+      late = 6000;
+      const started = performance.now();
+      const waited = await framedAct("결제 확정", "payment-confirm", 4000);
+      assert.equal(waited.done, 1);
+      assert.equal(waited.stopped, undefined);
+      assert.ok(performance.now() - started > 3000);
+      await until(async () => denied.length === 5);
+      assert.equal(sent.length, 6);
+      late = 0;
+      // 제출이 없는 단추는 남은 시간을 다 쓰지 않고 1초 상한에서 끝난다
+      await context.route(pane, (route) =>
+        route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>
+            <button onclick="window.pressedAt=Date.now()">결제하기</button>`,
+        }),
+      );
+      assert.equal((await framedAct("결제하기", "payment-confirm")).done, 1);
+      const answered = Date.now();
+      const pressedAt = await page
+        .frames()[1]
+        .evaluate(() => (window as unknown as { pressedAt: number }).pressedAt);
+      assert.ok(answered - pressedAt < 3000, `${answered - pressedAt}ms`);
       const product = "https://shop.example.org/product";
       const root = await browser.newBrowserCDPSession();
       await root.send("Target.setDiscoverTargets", { discover: true });
