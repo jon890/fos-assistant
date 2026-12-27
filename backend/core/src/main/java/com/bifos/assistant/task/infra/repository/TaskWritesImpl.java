@@ -1,5 +1,6 @@
-package com.bifos.assistant.task.infra;
+package com.bifos.assistant.task.infra.repository;
 
+import com.bifos.assistant.task.infra.TaskContents;
 import com.bifos.assistant.task.domain.Task;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;

@@ -28,7 +28,7 @@ import com.bifos.assistant.task.application.dto.ResumeAnswer;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.application.dto.ResumeOutcome;
 import com.bifos.assistant.task.domain.type.TaskKind;
-import com.bifos.assistant.task.infra.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Clock;
 import java.time.Instant;

@@ -186,14 +186,16 @@ describe("Gmail 기존 MCP 회귀", () => {
   test("modify_labels는 이름을 ID로 풀고 TRASH와 SPAM은 어떤 이름으로도 거절한다", async () => {
     const { fake, server } = setup();
     fake.on("GET", "/gmail/labels", { labels: labelRows });
-    fake.on("POST", "/gmail/messages/m1/modify", {
+    fake.on("GET", "/gmail/messages/m1", {
       id: "m1",
-      labelIds: ["Label_7"],
+      payload: { headers: [{ name: "Subject", value: "hello" }] },
     });
+    fake.on("POST", "/gmail/messages/batchModify", {});
     try {
       await withMcp(server, async (client) => {
         await tool(client, "modify_labels", {
-          message_id: "m1",
+          message_ids: "m1",
+          subjects: "hello",
           add_labels: "영수증",
           remove_labels: "INBOX",
         });
@@ -203,14 +205,19 @@ describe("Gmail 기존 MCP 회귀", () => {
           {},
         ]) {
           await expectFailure(client, "GMAIL_INVALID_INPUT", "modify_labels", {
-            message_id: "m1",
+            message_ids: "m1",
+            subjects: "hello",
             ...args,
           });
         }
       });
       expect(
-        JSON.parse(fake.seen("POST", "/gmail/messages/m1/modify")[0]!.body),
-      ).toEqual({ addLabelIds: ["Label_7"], removeLabelIds: ["INBOX"] });
+        fake
+          .seen("POST", "/gmail/messages/batchModify")
+          .map((request) => JSON.parse(request.body)),
+      ).toEqual([
+        { ids: ["m1"], addLabelIds: ["Label_7"], removeLabelIds: ["INBOX"] },
+      ]);
     } finally {
       fake.stop();
     }
