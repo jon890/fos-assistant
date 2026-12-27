@@ -2,6 +2,8 @@ import { expect, test } from "./fixtures.ts";
 import { taskCardFixture } from "./task-card-fixture.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 import { asPage } from "./message-pages.ts";
+import { resumeByServer } from "./server-resume.ts";
+import { HANDOFF_PRESS_AGAIN } from "../../src/lib/handoff.ts";
 
 /**
  * 답 안 요청 카드와 상태 줄을 본다(docs/features/connectors/chat-service-connection/spec.md 의 REQ9, REQ10, REQ11 과 DECISION97 부터 DECISION99).
@@ -319,9 +321,15 @@ test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고
   await routeHandoff(page, conversationId, executionId, () => open);
   await page.route(
     `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
-    (route) => {
+    async (route) => {
       open = false;
-      return route.fulfill({ json: { result: "CONTINUE" } });
+      await resumeByServer(
+        page,
+        conversationId,
+        "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+        executionId,
+      );
+      return route.fulfill({ json: { result: "RESUMED" } });
     },
   );
   const watched = await watchRequestCards(page);
@@ -334,7 +342,7 @@ test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고
     .getByTestId("request-card")
     .getByRole("button", { name: "다 했어요" })
     .click();
-  // 「다 했어요」 가 보낸 이어 가는 글에 비서가 답한다(DECISION97).
+  // 「다 했어요」 뒤에 서버가 이어 간 실행이 답한다(DECISION97).
   await expect(answers).toHaveCount(2);
   await expect(page.getByTestId("request-card")).toHaveCount(0);
   const seen = await watched();
@@ -343,6 +351,69 @@ test("넘기기를 마치면 이어 간 답은 카드를 새로 만들지 않고
   await expect(answers.last().getByTestId("request-card")).toHaveCount(0);
   await expect(page.getByTestId("browser-card")).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("끝났어요");
+});
+
+test("이어 가지 못한 넘기기를 다시 눌러 이어 간 답이 끝나면, 요청 카드가 일하는 중으로 남지 않고 사라진다", async ({
+  page,
+}) => {
+  const { conversationId, executionId } = await createAnswer(
+    page,
+    "사이트에서 확인해 줘",
+  );
+  await routeBrowsingAnswers(page, conversationId, "all");
+  await routeCard(page, conversationId);
+  let open = true;
+  let closes = 0;
+  await routeHandoff(page, conversationId, executionId, () => open);
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/handoffs/*/close`,
+    async (route) => {
+      closes += 1;
+      if (closes === 2) {
+        open = false;
+        await resumeByServer(
+          page,
+          conversationId,
+          "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+          executionId,
+        );
+      }
+      return route.fulfill({ json: { result: "RESUMED" } });
+    },
+  );
+  let refuse = () => {};
+  const refused = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  let streams = 0;
+  await page.route(
+    `**/api/chat/conversations/${conversationId}/events`,
+    async (route) => {
+      streams += 1;
+      if (streams > 1) return route.continue();
+      await refused;
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify({ type: "system", messageId: executionId + 1_000_000, text: HANDOFF_PRESS_AGAIN })}\n\n`,
+      });
+    },
+  );
+
+  await page.goto(`/chat/${conversationId}`);
+  const answers = page.getByTestId("assistant-message");
+  const done = answers
+    .first()
+    .getByTestId("request-card")
+    .getByRole("button", { name: "다 했어요" });
+  await done.click();
+  await expect(done).toHaveCount(0);
+  refuse();
+  await done.click();
+  // 대역이 끊은 실시간 연결을 화면이 5초 뒤 다시 붙인 다음에 이어 간 답이 보인다
+  await expect(answers).toHaveCount(2, { timeout: 15_000 });
+  // 앞 시도의 기록이 남으면 뒤 기록이 이어 간 답을 못 찾아 30초 동안 일하는 중으로 보인다
+  await expect(page.getByTestId("request-card")).toHaveCount(0);
 });
 
 test("맡긴 일의 로그인 카드는 그 일 카드 안에 보이고 맡긴 답 아래에 요청 카드를 따로 두지 않는다 @both", async ({

@@ -127,12 +127,6 @@ export function ConversationSessionView({
     conversationId,
     refreshKey: approvalRefresh,
     setPanelTarget,
-    // 넘기기 카드의 단추가 만든 이어 가기 글이다. 비서에게는 그대로 보내고 말풍선만 그리지 않는다
-    submit: (text, originExecutionId) =>
-      void submit([], text, undefined, undefined, undefined, {
-        card: true,
-        originExecutionId,
-      }),
     turns,
     selectedVersions,
     sending,

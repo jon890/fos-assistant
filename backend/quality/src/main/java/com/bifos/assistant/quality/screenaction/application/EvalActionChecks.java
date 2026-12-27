@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 묶음을 읽을 때 차례 동작과 문항 준비의 칸을 검사한다(docs/features/admin/eval-screen-actions/design.md 의 「차례 동작」, 「문항 준비」).
- * 틀리면 묶음 읽기와 같은 문구의 {@link IllegalStateException} 으로 기동을 멈춘다.
+ * 틀리면 묶음 읽기와 같은 문구의 {@link IllegalStateException} 을 던지고, 부른 쪽이 그 문항만 반영하지 않거나 건너뛴다.
  */
 @Component
 public class EvalActionChecks {
@@ -44,7 +44,7 @@ public class EvalActionChecks {
 
 
     /**
-     * 차례 동작의 칸이 종류에 맞는다. 틀린 동작은 문항이 돌 때가 아니라 기동 때 막는다.
+     * 차례 동작의 칸이 종류에 맞는다. 틀린 동작은 문항이 돌 때가 아니라 문항을 반영하고 읽을 때 막는다.
      *
      * @param name 묶음 파일 이름
      */

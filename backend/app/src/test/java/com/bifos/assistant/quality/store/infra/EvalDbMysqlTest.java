@@ -2,12 +2,18 @@ package com.bifos.assistant.quality.store.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalResult;
 import com.bifos.assistant.quality.domain.EvalResult.ItemResult;
 import com.bifos.assistant.quality.domain.QualityRun;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunStatus;
 import com.bifos.assistant.quality.domain.type.QualityRunTrigger;
+import com.bifos.assistant.quality.question.application.service.EvalDefinitionDeploy;
+import com.bifos.assistant.quality.question.domain.BundleFile;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.EvalDefinition;
+import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
 import com.bifos.assistant.quality.store.config.EvalDbProperties;
 import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -21,6 +27,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +49,15 @@ class EvalDbMysqlTest {
     EvalRunStore runs;
 
     @Autowired
+    EvalDefinitionStore definitions;
+
+    @Autowired
+    EvalDefinitionDeploy deploy;
+
+    @Autowired
+    EvalBundles bundles;
+
+    @Autowired
     JdbcTemplate assistant;
 
 
@@ -49,7 +65,7 @@ class EvalDbMysqlTest {
     @DisplayName("비서 DB 와 평가 DB 를 함께 띄우면 평가 표는 평가 DB 에만 있고, 평가를 적고 고쳐 읽은 값이 적은 그대로다")
     void keepsEvalInItsOwnDatabase() {
         List<String> evalTables = database.query(jdbc -> jdbc.sql(TABLES).query(String.class).list());
-        assertThat(evalTables).contains("eval_run", "eval_item").doesNotContain("app_user", "quality_model_call");
+        assertThat(evalTables).contains("eval_run", "eval_item", "eval_definition", "eval_definition_version").doesNotContain("app_user", "quality_model_call");
         assertThat(assistant.queryForList(TABLES, String.class)).contains("app_user", "quality_model_call")
             .doesNotContain("eval_run", "eval_item", "quality_run");
         writesAndReads(runs);
@@ -75,6 +91,30 @@ class EvalDbMysqlTest {
             writesAndReads(new EvalRunStore(restricted, Clock.systemUTC()));
         } finally {
             restricted.destroy();
+        }
+    }
+
+
+    @Test
+    @DisplayName("뜨면서 배포한 문항을 평가 DB 에 채우고, 다시 반영하면 MySQL 이 JSON 의 모양을 바꿨어도 아무 줄도 바뀌지 않는다")
+    void deploysDefinitionsOnce() {
+        List<EvalDefinition> before = definitions.findAll();
+        assertThat(before).isNotEmpty().allSatisfy(each -> assertThat(each.edited()).isFalse());
+        assertThat(bundles.all()).isNotEmpty();
+
+        deploy.apply();
+        assertThat(definitions.findAll()).isEqualTo(before);
+        String bundle = bundles.all().getFirst().id();
+        assertThat(bundles.find(bundle)).isPresent();
+        assertThat(bundles.find(bundle.toUpperCase(Locale.ROOT))).as("MySQL 이 대소문자를 가리지 않아도 같은 묶음을 두 이름으로 고르지 않는다").isEmpty();
+
+        EvalDefinition first = before.getFirst();
+        BundleFile.Entry held = new BundleFile.Entry(first.question(), first.appliedRev() + 1, DefinitionBody.read("{\"b\":1.0,\"a\":[0.10]}"));
+        try {
+            definitions.hold(first.id(), held);
+            assertThat(definitions.findAll().getFirst().pendingHash()).as("기다리는 글도 같은 해시로 읽는다").isEqualTo(held.body().hash());
+        } finally {
+            database.query(jdbc -> jdbc.sql("update eval_definition set pending_body = null, pending_rev = null where id = :id").param("id", first.id()).update());
         }
     }
 
