@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 코드 규칙: rule-45. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
+// 코드 규칙: rule-45, rule-92. 까닭과 예외는 docs/code-rules/INDEX.md를 본다.
 // 백엔드 main 코드에서 타입 없는 Map 과 글자 비교를 파일마다 세어 기준과 견준다.
 // 타입 없는 Map 이 늘면 실패하고, 글자 비교가 늘면 알리기만 한다. 종류마다 어느 쪽인지는 KINDS 의 blocks 가 갖는다.
 //
@@ -9,14 +9,28 @@
 //   node scripts/checks/check-untyped-code.ts rebuild  지금 코드의 수로 기준 전체를 새로 쓴다. 늘어난 수도 받아들이고, 늘어난 파일과 앞뒤 수를 보인다.
 //     이 검사를 처음 넣을 때와 여러 PR 을 한 묶음으로 합칠 때만 쓴다.
 //
+//   node scripts/checks/check-untyped-code.ts fix-signatures  signatures.json 만 낮춘다. 타입을 옮긴 PR 이 같은 커밋에서 돌린다.
+//
+// check 는 메서드의 인자와 반환, 필드의 타입 없는 JSON 도 signatures.json 과 견준다(rule-92). fix 와 rebuild 도 그 목록을 함께 다룬다.
+// 세는 방법과 실패하는 때는 untyped-code/signatures.ts 가 갖는다. 아래는 baseline.json 의 설명이다.
+//
 // 기준은 정리가 끝난 뒤 fix 로 한 번에 낮춘다. 정리 PR 마다 낮추면 기준 파일의 가까운 줄에서 서로 충돌한다.
 // 기준 파일은 backend/config/untyped-code/baseline.json 이다. counts 에 없는 파일의 상한은 0 이다.
 // 이름을 그대로 두고 다른 패키지나 Gradle 모듈로 옮긴 파일은 앞 경로의 수와 예외를 이어받는다. 기준을 고치지 않아도 된다.
 // 파일을 나누거나 합치거나 이름까지 바꿔 옮기면, 늘어난 파일이 다른 파일에서 줄어든 수를 이어받는다. 종류마다 전체 합이 늘지 않으면 늘어난 것으로 보지 않는다.
 // exceptions 에는 외부 JSON 을 우리 타입으로 바꾸는 경계 파일을 까닭과 함께 적는다. 사람이 직접 적고, 명령은 더하지 않는다.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  isWord,
+  movedFiles,
+  startsAt,
+  STRING_OBJECT_MAP,
+  tokensOf,
+  type Token,
+} from "./untyped-code/java-source.ts";
+import { runSignatures } from "./untyped-code/signatures.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const BASELINE = "backend/config/untyped-code/baseline.json";
@@ -67,41 +81,9 @@ export type Baseline = {
 
 const KIND_NAMES = Object.keys(KINDS) as Kind[];
 
-type Token = { text: string; string: boolean; line: number };
-
-/** 먼저 시작한 것이 이긴다. 문자열 안의 `//` 를 주석으로, 주석 안의 따옴표를 문자열로 보지 않는다. */
-const TOKEN =
-  /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(?<string>"""(?:\\[\s\S]|[^\\])*?"""|"(?:\\.|[^"\\\n])*")|'(?:\\.|[^'\\\n])*'|[\p{L}\p{N}_$]+|[^\s]/gu;
-
-/** 주석과 공백을 뺀 낱말 목록이다. 줄을 어디서 나눠도 같은 수를 세게 한다. */
-function tokensOf(source: string): Token[] {
-  const tokens: Token[] = [];
-  let line = 1;
-  let read = 0;
-  for (const match of source.matchAll(TOKEN)) {
-    line += source.slice(read, match.index).split("\n").length - 1;
-    read = match.index;
-    if (match.groups?.comment !== undefined) continue;
-    tokens.push({
-      text: match[0],
-      string: match.groups?.string !== undefined,
-      line,
-    });
-  }
-  return tokens;
-}
-
-const STRING_OBJECT_MAP = ["Map", "<", "String", ",", "Object", ">"];
 const WILDCARD_MAP = ["Map", "<", "?", ",", "?", ">"];
 const OPEN = new Set(["(", "[", "{"]);
 const CLOSE = new Set([")", "]", "}"]);
-
-function startsAt(tokens: Token[], at: number, words: string[]): boolean {
-  return words.every((word, i) => tokens[at + i]?.text === word);
-}
-
-const isWord = (token: Token | undefined) =>
-  token !== undefined && !token.string && /^[\p{L}_$]/u.test(token.text);
 
 /**
  * 이 자리의 타입이 메서드의 반환 타입인지 본다. `Optional<Map<String, Object>>` 처럼 감싼 것도 센다.
@@ -270,29 +252,15 @@ export function countBackend(root: string): Record<string, Counts> {
   return found;
 }
 
-/**
- * 옮긴 파일의 기준을 새 경로로 옮긴다. 수는 바꾸지 않는다.
- * 옛 경로의 파일이 사라지고, 기준에 없는 같은 이름의 파일이 하나뿐일 때만 옮긴 것으로 본다.
- */
+/** 옮긴 파일의 기준을 새 경로로 옮긴다. 수는 바꾸지 않는다. */
 function relocated(
   baseline: Baseline,
   current: Record<string, Counts>,
 ): Baseline {
-  const listed = [
-    ...Object.keys(baseline.counts),
-    ...Object.keys(baseline.exceptions),
-  ];
-  const known = new Set(listed);
-  const gone = [...known].filter((file) => current[file] === undefined);
-  const places = new Map<string, string>();
-  for (const file of gone) {
-    const same = (other: string) => basename(other) === basename(file);
-    const found = Object.keys(current).filter(
-      (name) => same(name) && !known.has(name),
-    );
-    if (found.length === 1 && gone.filter(same).length === 1)
-      places.set(file, found[0]);
-  }
+  const places = movedFiles(
+    [...Object.keys(baseline.counts), ...Object.keys(baseline.exceptions)],
+    Object.keys(current),
+  );
   const move = <T>(record: Record<string, T>): Record<string, T> =>
     Object.fromEntries(
       Object.entries(record).map(([file, value]) => [
@@ -458,12 +426,25 @@ function printNotices(
 
 export function main(args: string[], root = ROOT): number {
   const [mode, ...rest] = args;
-  if (!["check", "fix", "rebuild"].includes(mode) || rest.length > 0) {
+  if (
+    !["check", "fix", "fix-signatures", "rebuild"].includes(mode) ||
+    rest.length > 0
+  ) {
     console.error(
-      "사용법: node scripts/checks/check-untyped-code.ts <check|fix|rebuild>",
+      "사용법: node scripts/checks/check-untyped-code.ts <check|fix|fix-signatures|rebuild>",
     );
     return 2;
   }
+  const signatures = runSignatures(
+    root,
+    mode === "fix-signatures" ? "fix" : (mode as "check" | "fix" | "rebuild"),
+  );
+  if (mode === "fix-signatures") return signatures;
+  return Math.max(signatures, runCounts(root, mode));
+}
+
+/** 파일마다의 수를 baseline.json 과 견준다. */
+function runCounts(root: string, mode: string): number {
   const path = join(root, BASELINE);
   let baseline = JSON.parse(readFileSync(path, "utf8")) as Baseline;
   const current = countBackend(root);
