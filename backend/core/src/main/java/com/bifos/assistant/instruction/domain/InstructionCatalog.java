@@ -119,11 +119,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 2),
+        new InstructionId("service-concepts", 3),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
@@ -310,11 +310,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
      */
     public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
-        new InstructionId("memory-organize", 1),
+        new InstructionId("memory-organize", 2),
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("memory_search", "memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+        Set.of("memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
 
     /**
      * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
@@ -325,6 +325,17 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("first", "recent", "answer"),
         Set.of(),
         Set.of());
+
+    /**
+     * 로그인 카드가 뜬 뒤 사용자가 대화에 글을 더 썼을 때, 로그인 카드를 마치고 여는 실행의 입력에 붙인다. 이어 갈지는 비서가 정한다. {@code rules} 는 정하는 기준이고
+     * {@code waiting} 은 아직 답하지 않은 글이 있을 때만 붙는다. 이름은 {@code ConnectedTexts} 가 붙이는 자료의 머리다.
+     */
+    public static final InstructionDeclaration LOGIN_CONTINUE = new InstructionDeclaration(
+        new InstructionId("login-continue", 1),
+        "로그인 뒤 이어 갈지 정하기",
+        Set.of("rules", "waiting"),
+        Set.of(),
+        Set.of("[사용자가 쓴 글]", "[카드 조작]", "[아직 답하지 않은 글]", "[사용자가 답을 멈춘 글]"));
 
     /**
      * 대화 실행에 넣는 「맡길 수 있는 에이전트」 절의 글이다. 줄마다의 에이전트는 코드가 붙인다. {@code detached}, {@code preparing}, {@code tiers}, {@code truncated} 는
@@ -370,6 +381,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
             CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
-            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW), ToolInstructions.all().stream()).toList());
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW, LOGIN_CONTINUE), ToolInstructions.all().stream()).toList());
     }
 }

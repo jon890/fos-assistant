@@ -6,9 +6,11 @@ import com.bifos.assistant.quality.application.dto.ModelCallCoverage.ExpectedTur
 import com.bifos.assistant.quality.application.dto.ModelCallCoverage.TurnCounts;
 import com.bifos.assistant.quality.domain.QualityModelCall;
 import jakarta.persistence.EntityManager;
+import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -57,16 +59,16 @@ public class QualityModelCallStore {
 
 
     /** 같은 순번이 재전송되면 최초로 받은 값을 보존한다. 호출자는 실행 슬롯 잠금 안에서 부른다. */
-    public void record(Long runId, long executionId, ModelCallNotice notice) {
-        QualityModelCall.Key key = new QualityModelCall.Key(runId, notice.sessionId(), notice.turnId(), notice.sequence());
+    public void record(UUID runPublicId, long executionId, ModelCallNotice notice) {
+        QualityModelCall.Key key = new QualityModelCall.Key(runPublicId, notice.sessionId(), notice.turnId(), notice.sequence());
         if (entities.find(QualityModelCall.class, key) == null) {
             entities.persist(new QualityModelCall(key, executionId, notice.expected()));
         }
     }
 
 
-    public ModelCallCoverage coverage(Long runId, String sessionPrefix) {
-        return new ModelCallCoverage(expected(sessionPrefix), turns(runId));
+    public ModelCallCoverage coverage(UUID runPublicId, String sessionPrefix) {
+        return new ModelCallCoverage(expected(sessionPrefix), turns(runPublicId));
     }
 
 
@@ -85,21 +87,31 @@ public class QualityModelCallStore {
     }
 
 
-    private List<TurnCounts> turns(Long runId) {
+    private List<TurnCounts> turns(UUID runPublicId) {
         return jdbc.sql("""
                 select execution_id, session_id, sum(case when sequence_no > 0 then 1 else 0 end),
                     max(sequence_no), max(expected_count)
-                from quality_model_call where quality_run_id = :run
+                from quality_model_call where run_public_id = :run
                 group by execution_id, session_id, turn_key
                 """)
-            .param("run", runId)
+            .param("run", bytes(runPublicId))
             .query((row, index) -> new TurnCounts(row.getLong(1), row.getString(2), row.getInt(3), row.getInt(4),
                 row.getObject(5, Integer.class)))
             .list();
     }
 
 
-    public void clear(Long runId) {
-        jdbc.sql("delete from quality_model_call where quality_run_id = :run").param("run", runId).update();
+    public void clearAll() {
+        jdbc.sql("delete from quality_model_call").update();
+    }
+
+
+    private static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+
+
+    public void clear(UUID runPublicId) {
+        jdbc.sql("delete from quality_model_call where run_public_id = :run").param("run", bytes(runPublicId)).update();
     }
 }

@@ -1,6 +1,6 @@
 // 브라우저 서비스다. Control Plane 이 서명한 요청만 받아 동작을 돌린다.
 //
-//   node service/server/server.ts --port <서비스 포트> --cdp-port <loopback CDP 포트> --allow <Control Plane 주소> --profile <프로필 경로>
+//   node service/server/server.ts --port <서비스 포트> --cdp-port <loopback CDP 포트> --allow <Control Plane 주소>
 //
 // 열쇠는 시작 스크립트가 fd 3 의 파이프로 넘긴다. 실행 인자와 환경 변수에는 넣지 않는다. 넘어온 것이 없으면 모든 동작을 no_key 로 거절한다.
 // 허용 주소가 아닌 연결은 읽지 않고 닫는다. loopback 에서 온 연결은 시작 스크립트의 살아 있음 확인(GET /health) 하나만 받는다.
@@ -19,9 +19,8 @@ import { BrowserConnection } from "./connection.ts";
 import { openDialogs, safeClose } from "../act/dialogs.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenService } from "./screen-service.ts";
-import { ScreenFailure, siteHost } from "./sites.ts";
+import { ScreenFailure } from "./sites.ts";
 import type { DialogGuard } from "../act/dialog-guard.ts";
-import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
 import { filledValues } from "../act/filled-values.ts";
 import { LoginService } from "../login/login-service.ts";
@@ -110,7 +109,6 @@ export interface ServiceOptions {
   attached?: () => boolean;
   /** 이미지를 빌드한 commit 이다. ready 가 답한다. 모르면 null 이다. */
   commit?: string | null;
-  log: Pick<ActionLog, "write">;
   rejects?: Pick<RejectLog, "rejected">;
   clock?: () => number;
   /** startup.trim 의 목록 사이 쉬는 시간. 테스트가 줄인다. */
@@ -121,7 +119,6 @@ type Outcome = {
   status: number;
   body: Record<string, unknown>;
   code?: ErrorCode;
-  kind?: string;
 };
 
 function failure(code: ErrorCode, kind?: string): Outcome {
@@ -129,7 +126,6 @@ function failure(code: ErrorCode, kind?: string): Outcome {
     status: ERROR_CODES[code],
     body: kind === undefined ? { ok: false, code } : { ok: false, code, kind },
     code,
-    kind,
   };
 }
 
@@ -158,7 +154,6 @@ async function run(
   deadlineMs: number,
   caller: string,
   body: Buffer,
-  inspected: (url: string) => void,
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<Outcome> {
@@ -246,7 +241,6 @@ async function run(
                 : filledValues.restore(JSON.parse(body.toString("utf8"))),
               caller,
               controller.signal,
-              inspected,
               deadlineMs,
               (guard) => (dialogs = guard),
             )
@@ -259,12 +253,9 @@ async function run(
               )
             : trimStartup(options.cdp, controller.signal, options.trimGapMs);
     const result = await Promise.race([work, deadline]);
-    const { answered } = result as { answered?: { kind: string } };
     return {
       status: 200,
       body: { ok: true, result: filledValues.mask(result) },
-      // 누르다 창 때문에 멈춘 것도 성공 응답이다. 창에 답한 것은 그 창의 종류를 남긴다. 어느 쪽도 글은 남기지 않는다
-      kind: answered?.kind ?? ("dialog" in result ? "dialog" : undefined),
     };
   } catch (error) {
     if (error instanceof ScreenFailure) {
@@ -301,7 +292,6 @@ async function run(
 export function createService(options: ServiceOptions): Server {
   const verifier = new RequestVerifier(options.key, options.clock);
   const rejects = options.rejects ?? new RejectLog();
-  const clock = options.clock ?? Date.now;
   const server = createServer(
     { requestTimeout: 0 },
     (request: IncomingMessage, response: ServerResponse) => {
@@ -381,7 +371,6 @@ export function createService(options: ServiceOptions): Server {
       send(response, failure(verdict.code), verdict.nonce);
       return;
     }
-    const started = clock();
     const name = path.startsWith("/v1/") ? path.slice(4) : "";
     const operation =
       name !== "screen.stream" &&
@@ -390,12 +379,6 @@ export function createService(options: ServiceOptions): Server {
       OPERATIONS[name as Operation] === method
         ? (name as Operation)
         : null;
-    let site: string | undefined;
-    const inspected = (url: string) => {
-      const parsed = URL.parse(url);
-      if (parsed && ["http:", "https:"].includes(parsed.protocol))
-        site = siteHost(parsed.origin);
-    };
     const outcome =
       operation === null
         ? failure("unknown_operation")
@@ -405,35 +388,9 @@ export function createService(options: ServiceOptions): Server {
             verdict.deadlineMs,
             verdict.caller,
             body,
-            inspected,
             request,
             response,
           );
-    if (!(operation === "screen.tabs" && verdict.caller === "screen"))
-      options.log.write({
-        ...(site ? { site } : {}),
-        op: operation ?? "unknown",
-        caller: verdict.caller,
-        ms: Math.max(0, Math.round(clock() - started)),
-        result: outcome.status === 200 ? "ok" : "failed",
-        code: outcome.code,
-        kind: outcome.kind,
-        // 조작은 실제로 한 단계 수만 남긴다. 대상과 넣은 글은 남기지 않는다
-        // 여는 항목 누르기는 눌렀으면 한 단계다
-        ...((operation === "screen.act" || operation === "screen.entry") &&
-        outcome.status === 200
-          ? {
-              steps:
-                operation === "screen.entry"
-                  ? Number(
-                      (outcome.body.result as { clicked?: unknown }).clicked ===
-                        true,
-                    )
-                  : Number((outcome.body.result as { done?: unknown }).done) ||
-                    0,
-            }
-          : {}),
-      });
     send(response, outcome, verdict.nonce);
   }
 
@@ -481,7 +438,6 @@ async function main(): Promise<void> {
     port?: string;
     "cdp-port"?: string;
     allow?: string;
-    profile?: string;
   };
   try {
     ({ values } = parseArgs({
@@ -489,35 +445,27 @@ async function main(): Promise<void> {
         port: { type: "string" },
         "cdp-port": { type: "string" },
         allow: { type: "string" },
-        profile: { type: "string" },
         // 시작 스크립트가 죽은 서비스를 다시 띄웠다
         restarted: { type: "boolean" },
       },
     }));
   } catch (error) {
     console.error(
-      `usage: server.ts --port <포트> --cdp-port <포트> --allow <주소> --profile <경로> (${(error as Error).message})`,
+      `usage: server.ts --port <포트> --cdp-port <포트> --allow <주소> (${(error as Error).message})`,
     );
     process.exit(2);
   }
   const port = Number(values.port);
   const cdpPort = Number(values["cdp-port"]);
-  if (
-    !values.allow ||
-    !values.profile ||
-    !Number.isInteger(port) ||
-    !Number.isInteger(cdpPort)
-  ) {
+  if (!values.allow || !Number.isInteger(port) || !Number.isInteger(cdpPort)) {
     console.error(
-      "usage: server.ts --port <포트> --cdp-port <포트> --allow <주소> --profile <경로>",
+      "usage: server.ts --port <포트> --cdp-port <포트> --allow <주소>",
     );
     process.exit(2);
   }
   if (values.restarted) typedCodes.forgotten();
   const key = await readKeyFromFd();
   if (key === null) console.error("browser service started without key");
-  const log = new ActionLog(values.profile);
-  log.prune();
   const dialogs = openDialogs();
   const cdp = safeClose(cdpHttp(cdpPort), dialogs);
   const connection = new BrowserConnection(cdpPort);
@@ -537,7 +485,6 @@ async function main(): Promise<void> {
     login: new LoginService(windows),
     files,
     stream: { windows, port: cdpPort },
-    log,
     attached: () => connection.attached(),
     commit: sourceCommit(process.env.SOURCE_COMMIT),
   });

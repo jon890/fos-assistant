@@ -54,13 +54,13 @@ class EvalServiceDeadlineTest {
         EvalQuestion question = new EvalQuestion("q", "평가", List.of(new EvalTurn("안녕", null, null)), null, false, null, null, null);
         EvalBundle bundle = new EvalBundle("b", "평가", 10, null, List.of(question, question));
         when(bundles.all()).thenReturn(List.of(bundle));
-        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, null, 2, EvalResult.started(null, List.of("b")), NOW);
-        when(runs.open(any(), any(), any(), any(), anyInt(), any(), any())).thenReturn(new OpenedEval(row, false));
+        QualityRun row = QualityRun.startEval(1L, QualityRunTrigger.ADMIN, 2, EvalResult.started(null, List.of("b")), NOW);
+        when(runs.open(any(), any(), any(), any(), anyInt(), any())).thenReturn(new OpenedEval(row, false));
 
         service.start(new CurrentUser(7L, "dad@example.com", "dad", 1L, UserRole.ADMIN), List.of(), ModelTier.MEDIUM);
 
         ArgumentCaptor<Instant> deadline = ArgumentCaptor.forClass(Instant.class);
-        verify(runs).open(any(), any(), any(), any(), anyInt(), any(), deadline.capture());
+        verify(runs).open(any(), any(), any(), any(), anyInt(), deadline.capture());
         // 문항마다 상한 10분, 멈춤 2분, 금액 대기 2분이고 정리 30분이 한 번이다
         assertThat(Duration.between(NOW, deadline.getValue())).isEqualTo(Duration.ofMinutes(2 * (10 + 2 + 2) + 30));
     }
