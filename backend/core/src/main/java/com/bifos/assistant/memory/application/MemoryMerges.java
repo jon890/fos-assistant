@@ -441,6 +441,13 @@ public class MemoryMerges {
     }
 
 
+    /** 그 사용자의 다른 collection 에 그 key 를 가진 합치기 대기 문서가 있는가. 새 문서가 그 key 를 쓰면 합치기를 되돌렸을 때 두 문서가 같은 key 를 갖는다. */
+    boolean heldElsewhere(Long userId, String collection, String key) {
+        return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, userId, key, collection).stream()
+            .anyMatch(row -> mergedInto(row).isPresent());
+    }
+
+
     /** 그 사용자의 주제 문서 가운데 그 key 를 지금 쓰는 것이 있는가. 보관한 문서도 {@code [[key]]} 로 풀리므로 쓰는 것으로 본다. */
     private boolean keyInUse(Long userId, String key) {
         return memories.findByScopeAndOwnerUserIdAndDocumentKeyOrderByIdAsc(MemoryScope.USER, userId, key).stream()

@@ -261,7 +261,7 @@ public class KnowledgeDocuments {
         }
         Optional<Memory> sameKey = memories.findUserDocumentId(user.id(), collection, key).flatMap(memories::findByIdForUpdate);
         // 다른 영역의 합치기 대기 문서가 가진 key 도 새로 쓰지 않는다. 쓰면 합치기를 되돌렸을 때 두 문서가 같은 key 를 갖는다
-        if (!inherits && sameKey.filter(row -> row.status() == MemoryStatus.ACCEPTED).isEmpty() && mergedKeyElsewhere(user, collection, key)) {
+        if (!inherits && sameKey.filter(row -> row.status() == MemoryStatus.ACCEPTED).isEmpty() && merges.heldElsewhere(user.id(), collection, key)) {
             return KnowledgeResult.of(Outcome.KEY_FORGOTTEN);
         }
         if (sameKey.isPresent() && sameKey.get().status() == MemoryStatus.FORGOTTEN) {
@@ -480,13 +480,6 @@ public class KnowledgeDocuments {
             .filter(found -> MemoryTopics.personal(found) && found.retrieval() != MemoryRetrieval.ARCHIVE)
             .filter(found -> !(replaces.contains(found.id()) && merges.replaceable(user, access, found, null, documentKey)))
             .findFirst();
-    }
-
-
-    /** 그 사용자의 다른 collection 에 그 key 를 가진 합치기 대기 문서가 있는가. */
-    private boolean mergedKeyElsewhere(CurrentUser user, String collection, String documentKey) {
-        return memories.findByScopeAndOwnerUserIdAndDocumentKeyAndCollectionNotOrderByIdAsc(MemoryScope.USER, user.id(), documentKey, collection).stream()
-            .anyMatch(found -> merges.mergedInto(found).isPresent());
     }
 
 

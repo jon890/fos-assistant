@@ -610,12 +610,14 @@ class MemoryMergeTest {
 
 
     @Test
-    @DisplayName("다른 영역의 합치기 대기 문서가 가진 key 로 새 문서를 쓰려 해도 다른 key 를 쓰게 답하고, 되돌리면 그 문서가 key 와 함께 돌아온다")
+    @DisplayName("다른 영역의 합치기 대기 문서가 가진 key 로 새 문서를 쓰려 하면 도구는 다른 key 를 쓰게 답하고 화면은 거절하며, 되돌리면 그 문서가 key 와 함께 돌아온다")
     void refusesMergedKeyOfAnotherArea() {
         Long old = knowledgeWrite("ankle", "발목 메모", "점프는 피한다", List.of()).memoryId();
         Long merged = knowledgeWrite("ankle-all", "발목", "점프는 피하고 걷는다", List.of(old)).memoryId();
 
         assertThat(healthDoc("ankle", "왼쪽 발목", "반깁스 중", List.of()).outcome()).isEqualTo(Outcome.KEY_FORGOTTEN);
+        assertThatThrownBy(() -> memoryService.createDocument(DAD, "core", "ankle", "왼쪽 발목", "반깁스 중"))
+            .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.MEMORY_DOCUMENT_EXISTS));
         captureService.undo(DAD, mergeCapture(merged).id());
 
         assertThat(memories.findUserDocumentIdsByKey(DAD.id(), "ankle")).containsExactly(old);
