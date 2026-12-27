@@ -519,7 +519,7 @@ public class FollowUpService {
             .collect(Collectors.toSet()));
         Map<Long, PaymentTodoReadiness> payments = payments(rows);
         return rows.stream()
-            .map(row -> snapshot(row, publicIds, payments.get(row.paymentActionId())))
+            .map(row -> snapshot(row, publicIds, row.paymentActionId() == null ? null : payments.get(row.paymentActionId())))
             .toList();
     }
 
