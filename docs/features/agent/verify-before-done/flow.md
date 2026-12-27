@@ -42,12 +42,16 @@ flowchart TD
   second[내 응모 목록을 한 번 더 읽는다]:::hermes
   found{"목록에 이번 응모가 있나"}:::llm
   done["됐어요. 내 응모 목록에서 접수됨을 확인했어요"]:::web
-  missing["완료 문구는 떴지만 목록에는 없어요. 여기서 볼 수 있어요"]:::web
+  failed["마감돼서 응모하지 못했어요"]:::web
+  nolist["완료 문구를 봤어요. 이 사이트에는 따로 볼 내역이 없어요"]:::web
+  missing["목록에는 이번 응모가 없어요. 여기서 볼 수 있어요"]:::web
   unknown["단추는 눌렀지만 확인하지 못했어요. 여기서 볼 수 있어요"]:::web
   check[사용자가 링크에서 직접 본다]:::human
 
   ask --> press --> first --> enough
   enough -- "{됨, 본 근거}" --> done
+  enough -- "{실패가 보임}" --> failed
+  enough -- "{완료 문구뿐, 볼 내역 없음}" --> nolist
   enough -- "{모름}" --> second --> found
   found -- "{있음, 본 근거}" --> done
   found -- "{없음}" --> missing --> check
@@ -58,5 +62,7 @@ flowchart TD
   classDef llm fill:#ffedd5,stroke:#c2410c
   classDef human fill:#f5f5f4,stroke:#44403c
 ```
+
+완료 문구가 떴는데 목록에 없으면 완료 문구가 떴다는 것도 함께 알린다.
 
 다른 에이전트가 맡아서 했으면 그 에이전트가 같은 순서로 확인하고, 본 근거나 확인하지 못했다는 것을 비서에게 함께 보고한다.
