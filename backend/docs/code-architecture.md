@@ -19,7 +19,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `app` | 실행 파일의 조립, 여러 기능을 함께 띄우는 테스트, 구조 검사 | 모두 |
 
 패키지 이름은 모듈과 상관없이 `com.bifos.assistant.<최상위 패키지>` 다.
-`shared` 와 `crypto` 는 한 모듈에 있어도 `shared` 가 `crypto` 를, `user` 가 `crypto` 를 쓰지 않는다. 컴파일은 막지 못하고 구조 규칙 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS` 와 `USER_USES_ONLY_SHARED` 가 막는다.
+`shared` 와 `crypto` 는 한 모듈에 있어도 `shared` 패키지와 `user` 모듈은 `crypto` 를 쓰지 않는다. 컴파일은 막지 못하고 구조 규칙 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS`, `USER_USES_ONLY_SHARED`, `USER_MODULE_USES_ONLY_USER_AND_SHARED` 가 막는다. 마지막 규칙은 패키지 이름이 `user` 가 아니어도 클래스 파일이 `user` 모듈에 있으면 같은 경계를 본다.
 공통 모듈을 나누는 순서와 다음 모듈로 갈 조건은 [ADR-20261225 / shared-crypto-modules](adr/ADR-20261225-shared-crypto-modules.md), 관리자 모듈은 [ADR-20261205 / admin-module-split](../../docs/adr/ADR-20261205-admin-module-split.md) 이 갖는다.
 모듈을 더하면 모듈 이름을 적은 검사 목록도 함께 고친다. 빠진 곳은 `test/repo/backend-modules.test.ts` 가 찾는다.
 단위 테스트는 그 코드의 모듈에 둔다. 다른 기능이나 `core` 의 리소스를 함께 쓰면 `core` 에, `quality` 의 묶음 파일이나 모든 기능의 설정을 읽으면 `quality` 에, Spring 컨텍스트를 띄우면 `app` 에 둔다.
@@ -184,7 +184,7 @@ entity 패키지의 공개 중첩 타입으로도 두지 않는다. 예외는 pr
 
 `usecase` 는 `connector` 바로 위다. 연결과 바인딩, 카탈로그의 사례를 읽으려고 `connector` 를, 기본 비서와 쓸 수 있는 에이전트를 구분하려고 `agent` 를 쓰고 어느 패키지도 `usecase` 를 부르지 않는다.
 `task` 는 `finishedwork` 바로 아래다. 예약 turn 을 열려고 `chat` 을, 에이전트와 주인을 다시 확인하려고 `agent` 와 `user` 를, 결과를 알리려고 `notification` 을 쓴다. 대화 목록이 작업 이름을 보이려고 `chat` 에 port(`ConversationTaskLabels`)를 두고 `task` 가 구현한다.
-`subscription` 은 `mcp` 와 `connector` 사이다. 토큰 값과 JSON codec, `app_user.provider_credentials` 쿼리, 그 칸을 읽고 쓰는 저장은 `user` Gradle 모듈에 둔다. 그 모듈은 `core` 를 모르므로 거절과 만료 알림은 `CredentialNotice` 로 같은 트랜잭션 안에서 보내고, 알림 종류와 본문은 `core` 가 고른다. Hermes 반영과 만료 확인, 화면 서비스는 `core` 에 남고 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `user` 에 두고 `subscription` 이 구현한다.
+`subscription` 은 `mcp` 와 `connector` 사이다. 토큰 값과 JSON codec, `app_user.provider_credentials` 쿼리, 그 칸을 읽고 쓰는 저장은 `user` Gradle 모듈에 둔다. 그 클래스가 `crypto` 를 부르지 않는지는 `USER_MODULE_USES_ONLY_USER_AND_SHARED` 가 본다. 그 모듈은 `core` 를 모르므로 거절과 만료 알림은 `CredentialNotice` 로 같은 트랜잭션 안에서 보내고, 알림 종류와 본문은 `core` 가 고른다. Hermes 반영과 만료 확인, 화면 서비스는 `core` 에 남고 모델 설정(`chat`), provider 선언(`model`), 데이터 key(`crypto`)를 쓴다. 범주 판정이 토큰 상태를 읽는 port(`PersonalCredentials`)는 `chat` 에, 사용자 정리 port 는 `user` 에 두고 `subscription` 이 구현한다.
 `followup` 은 `chat` 바로 위다. 대화 주인을 확인하고 공개 식별자를 얻으려고 `chat` 을 쓰고, 제안 도구(`mcp`)와 작업 트리(`worktree`)가 `followup` 을 쓴다.
 `browser`는 `worklog` 바로 위다. 관리자 목록의 사용자 이름을 읽으려고 `user`를 쓰고 사용자를 끈 사건(`shared.auth.UserAccessRevoked`)을 받는다. 넘기기와 구매 허락이 지키는 창을 확인하려고 `browser`에 `BrowserKeptTabs`를 두고 `connector`가 구현한다.
 `notification` 은 `browser` 바로 위다. 알림을 만드는 쪽(`connector`, 그 위의 패키지)이 모두 이 패키지를 부르고, 이 패키지는 알림을 받는 사용자 말고 다른 도메인을 모른다.

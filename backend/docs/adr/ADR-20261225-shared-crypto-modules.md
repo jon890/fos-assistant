@@ -14,7 +14,7 @@ Gradle 모듈은 서로 부를 수 없다. `shared` 는 다른 기능을 부르�
 - **모듈의 순서**: 아래부터 `shared`, `user`, `core`, `quality`, `admin`, `app` 이다. 위 모듈만 아래 모듈을 부른다.
 - **`crypto` 의 자리**: 패키지 이름은 그대로 두고 `shared` 모듈에 합친다(사용자 결정 2026-12-26).
 - **`crypto` 의 경계**: `shared` 패키지와 `user` 모듈은 `crypto` 를 부르지 못한다. 같은 모듈이거나 의존이 있어 컴파일은 막지 못하므로 구조 규칙이 막는다.
-  규칙은 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS` 와 `USER_USES_ONLY_SHARED` 다.
+  규칙은 `SHARED_DOES_NOT_DEPEND_ON_DOMAINS`, `USER_USES_ONLY_SHARED`, `USER_MODULE_USES_ONLY_USER_AND_SHARED` 다. 패키지 이름이 `user` 가 아닌 클래스도 `user` 모듈에 있으면 마지막 규칙이 본다.
 - **패키지 이름**: 옮겨도 바꾸지 않는다. 구조 규칙과 설정의 prefix 가 그대로 맞는다.
 - **계약 record**: `shared.contract` 패키지로 `shared` 모듈이 만든다. `shared.error` 가 쓰기 때문이다.
 - **`core` 에 남는 것**: 설정 파일과 Flyway 파일이다. 실행 파일 하나에 하나만 있고 여러 검사가 그 경로를 읽는다.
