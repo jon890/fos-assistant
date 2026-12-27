@@ -18,7 +18,7 @@ import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;

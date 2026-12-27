@@ -1,4 +1,4 @@
-package com.bifos.assistant.orchestration.trace.infra;
+package com.bifos.assistant.orchestration.trace.infra.repository;
 
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import java.time.Instant;
