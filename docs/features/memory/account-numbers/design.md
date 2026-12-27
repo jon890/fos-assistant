@@ -1,6 +1,6 @@
 # 저장한 계좌 기술 설계
 
-[스펙](spec.md) 의 요구를 담을 자리와 도구, API, PR 순서를 정한다. PR1(저장과 API)과 PR2(설정 화면)까지 구현했다.
+[스펙](spec.md) 의 요구를 담을 자리와 도구, API, PR 순서를 정한다. PR1(저장과 API), PR2(설정 화면), PR3a-1(목록과 바로 저장 도구)까지 구현했다. 도구는 PR3b 가 켤 때까지 비서에게 주지 않는다.
 
 ## 요구사항 연결
 
@@ -89,7 +89,9 @@ ADR 은 쓰지 않는다. 암호화와 key 는 [ADR-20261008 / data-encryption](
 
 ## 비서 도구
 
-도구 셋을 더한다. 번호를 받거나 돌려주는 칸은 없다.
+도구 셋을 더한다. 번호를 받거나 돌려주는 칸은 없다. `account_list` 와 `account_save` 의 바로 저장과 이름표 고치기는 구현했고(PR3a-1), `asked` 와 카드가 필요한 갈래, `account_card` 는 PR3a-2 가 더한다. 그때까지 번호를 하나로 정하지 못하면 `no_number` 이고, `account_id` 와 `number_tail` 을 함께 주면 인자 오류다.
+
+**켜기 전에는 비서에게 주지 않는다.** 도구 선언의 조건 `McpToolRule.OFF` 가 붙은 도구는 도구 목록에 없고, 이름을 알고 불러도 없는 도구로 답한다. 카드의 화면이 들어오는 PR3b 가 이 조건을 뺀다.
 
 ```text
 account_list
@@ -100,7 +102,7 @@ account_save
   number_tail?  사용자가 이번 메시지에 적은 번호의 뒤 네 자리
   owner?, holder?, bank?, nickname?
   asked         사용자가 저장해 달라고 했으면 true, 번호를 말하기만 했으면 false
-  결과 status: saved, updated, already_saved, declined_before, card_opened, card_waiting, no_number, not_human_turn, nickname_taken, full, unavailable
+  결과 status: saved, updated, already_saved, declined_before, card_opened, card_waiting, no_number, not_human_turn, label_rejected, nickname_taken, full, not_found, unavailable
 
 account_card
   account_id, action: show, delete
@@ -111,17 +113,18 @@ account_card
 
 | 준 것 | 서버가 하는 일 |
 | --- | --- |
-| `asked` 가 참, 새 계좌, 메시지에서 번호를 하나로 찾음 | 바로 저장하고 결과 줄을 남긴다. `saved` |
+| `asked` 가 참, 새 계좌, 메시지에서 번호를 하나로 찾음 | 바로 저장하고 결과 줄을 남긴다. `saved`. 같은 번호가 이미 있으면 새로 만들지 않고 이름표도 바꾸지 않는다. `already_saved` |
 | `asked` 가 참, 새 계좌, 번호가 없거나 하나로 정하지 못함 | 번호를 넣는 카드를 띄운다. `card_opened` |
 | `asked` 가 거짓 | 저장할지 묻는 카드를 만들고, 부탁한 일이 끝나면 보인다. `card_waiting`. 이미 저장한 번호면 `already_saved`, 전에 저장하지 않기로 한 번호면 `declined_before` 이고 카드가 없다. 같은 번호의 카드가 숨김이나 답 대기 상태로 이미 있으면 새로 만들지 않고 `card_waiting` 을 준다. 번호를 하나로 정하지 못했으면 `no_number` 이고 카드가 없다 |
-| `account_id` 와 이름표만 | 바로 고친다. `updated` |
+| `account_id` 와 이름표만 | 바로 고친다. `updated`. 다른 사용자의 계좌와 없는 계좌는 똑같이 `not_found` 다 |
 | `account_id` 와 `number_tail` | 옛 뒤 네 자리와 새 번호를 보이는 카드를 띄운다. 새 번호를 하나로 정하지 못했으면 그 계좌의 새 번호를 넣는 카드를 띄운다. `card_opened` |
 
-- **메시지에서 번호 꺼내기.** 이번 실행의 사용자 메시지에서 `ChatMessage.saidByUser()` 의 글만 본다. 비서가 쓴 제안의 시작 글은 여기서 빠진다. 첨부한 글과 앞선 메시지, 도구 결과도 보지 않는다.
+- **메시지에서 번호 꺼내기.** 이번 실행의 사용자 메시지에서 사용자가 직접 쓴 글(`ChatMessage.typed()`)만 본다. 비서가 쓴 제안의 시작 글, 단추와 카드가 대신 보낸 글은 여기서 빠지고, 직접 쓴 글이 하나도 없으면 `not_human_turn` 이다. 첨부한 글과 앞선 메시지, 도구 결과도 보지 않는다. 꺼내는 규칙은 `TypedAccountNumber` 가 갖는다.
   - 글을 NFKC 로 바꾸고, 붙여 쓴 숫자와 숫자 사이에 하이픈 하나만 있는 것을 한 덩어리로 본다. 점과 빈칸, 줄바꿈으로는 잇지 않는다.
   - 하이픈을 뺀 숫자가 7자리부터 14자리이고 `number_tail` 로 끝나는 덩어리가 정확히 하나면 그것을 쓴다.
   - 그 덩어리와 다른 숫자 사이에 글자(한글, 영문)가 하나도 없으면 하나로 정하지 못한 것으로 본다. "1. 110-000-004821" 이나 "110 000 004821" 은 어디부터 계좌번호인지 서버가 알 수 없다. 뒤 네 자리만 보이는 결과 줄로는 틀린 번호를 알아챌 수 없으므로, 짐작해 저장하지 않고 사람이 카드에 넣는다.
 - **말만 한 번호는 메시지를 받은 실행에서 바로 부른다.** 맡긴 일의 결과를 전하는 실행처럼 질문이 없는 실행에서는 번호를 찾을 수 없다. 로그인 카드 뒤에 이어 가는 실행은 원래 질문을 물려받아 번호를 다시 찾지만, 이미 만든 카드가 있어 두 장이 되지 않는다. 그래서 비서는 부탁한 일을 시작하기 전에 `asked` 를 거짓으로 부르고, 카드를 언제 보일지는 서버가 정한다. 도구 설명에 이 순서를 적는다.
+- 이름표에 번호가 있거나 이름표의 모양이 틀리면 `label_rejected` 다. 받은 값은 되비추지 않는다.
 - 결과의 `last4` 와 이름표는 저장한 값에서 낸다. 비서는 결과가 `saved` 나 `updated` 일 때만 저장했다고 말한다.
 - 목록은 필요할 때 도구로만 읽는다. 매 대화의 문맥에는 "계좌가 필요하면 `account_list` 를 부른다" 는 지시만 있다.
 - 비서가 별명을 짓는 법, 언제 묻는지, 답에는 뒤 네 자리만 적는다는 것은 도구 설명이 갖는다.
@@ -211,13 +214,14 @@ browser_secret_fill
 | 작업 기록 | 사이트와 한 일만 적는다. 은행, 별명, 뒤 네 자리도 적지 않는다 |
 | 알림 | 정해진 글만 쓴다 |
 | 내보내기 | 기억이나 대화를 한꺼번에 내보내는 기능은 지금 없다. 생기면 뒤 네 자리까지만 넣는다 |
-| 평가 자료 | 평가 문항은 지어낸 번호만 쓴다. 사용자의 질문을 문항으로 올릴 때는 `MemorySecrets` 로 보아 번호가 있으면 받지 않는다. 답 본문은 지금도 문항에 넣지 않는다 |
+| 평가 자료 | 평가 문항은 지어낸 번호만 쓴다. 사용자의 질문을 문항으로 올릴 때는 `MemorySecrets` 로 보아 번호가 있으면 받지 않는다. 답 본문은 지금도 문항에 넣지 않는다. 질문을 문항으로 올리는 기능은 아직 없어([비서 답 품질](../../admin/agent-quality/spec.md) 의 DECISION11) 그 검사는 그 기능이 함께 넣는다 |
 
 ## 받은 글이 시키는 것을 막기
 
 | 시키는 것 | 막는 것 |
 | --- | --- |
 | 메일이나 화면의 계좌를 저장하기 | 그 번호는 이번 사용자 메시지에 없어 서버가 꺼내지 못한다. 번호 넣기 카드가 뜨더라도 사람이 번호를 적어야 한다 |
+| 메일 글을 입력창에 붙여 넣은 메시지의 계좌를 저장하기 | 서버가 막지 않는다. 붙여 넣은 글은 직접 쓴 글과 따로 저장하지 않아 가리지 못한다. 저장해 달라는 뜻인지는 비서가 판단한다 |
 | 저장한 번호를 답이나 메일, 폼에 적기 | 비서가 번호를 모른다. 처음 쓰는 사이트의 칸에는 사람이 허락해야 들어간다 |
 | 저장한 번호를 공격자의 번호로 바꾸기, 지우기 | 카드에서 사람이 누른다 |
 | 이미 허락한 사이트에서 다른 폼에 넣기 | 서버가 막지 않는다. 비서가 판단하고, 넣은 뒤 대화의 한 줄로 사용자가 알아챈다 |
@@ -243,17 +247,19 @@ PR4 와 PR5 는 `browser_secret_fill` 과 넣은 값 가리기가 들어온 뒤�
 | --- | --- | --- | --- |
 | PR1 backend (구현됨) | `BANK_ACCOUNT` 줄과 `BankAccounts`, 계약과 `/api/v1/me/accounts`, 작업 기록 | REQ1, REQ2, REQ12 의 저장 | 없음 |
 | PR2 web (구현됨) | 「내 프로필」 의 「저장한 계좌」 카드 | REQ13, REQ8 의 번호 보기 화면 | PR1 |
-| PR3a backend | `account_list`, `account_save`, `account_card`, 카드 종류와 답 API, `MemorySecrets` 거절 글과 기억 지시문, `WithheldToolContent`, 평가 문항의 번호 거절. 도구는 PR3b 가 켤 때까지 비서에게 주지 않는다 | REQ3 부터 REQ8, REQ10, REQ11, REQ12 | PR1 |
-| PR3b web | 저장, 바꾸기, 지우기, 보기 카드와 저장한 줄. 카드가 들어오므로 도구를 켠다 | REQ3 부터 REQ6, REQ8 | PR2, PR3a |
+| PR3a-1 backend (구현됨) | `account_list`, `account_save` 의 바로 저장과 이름표 고치기, 메시지에서 번호 꺼내기, `WithheldToolContent`. 도구는 PR3b 가 켤 때까지 비서에게 주지 않는다 | REQ3, REQ5 의 이름표, REQ7, REQ10, REQ11, REQ12 | PR1 |
+| PR3a-2 backend | `account_card`, `account_save` 의 `asked` 와 카드 갈래, 카드 종류와 답 API, 숨긴 카드, 저장하지 않기로 한 번호 | REQ4 부터 REQ6, REQ8 | PR3a-1 |
+| PR3b web | 저장, 바꾸기, 지우기, 보기 카드와 저장한 줄. 카드가 들어오므로 도구를 켜고, `MemorySecrets` 거절 글과 기억 지시문이 `account_save` 를 가리키게 한다 | REQ3 부터 REQ6, REQ8 | PR2, PR3a-2 |
 | PR4 browser-image | `account_number` 종류를 칸에 넣기, 붙이거나 나눠 다시 보인 번호 가리기 | REQ9, REQ12 | `browser_secret_fill` |
 | PR5 backend, web | 넣기의 허락 카드와 허락한 사이트, 대화의 한 줄, 도구 설명 | REQ9, REQ10, REQ11, REQ14 | PR3b, PR4 |
 
-PR3a 와 PR5 는 비밀값을 다루므로 `위험:보안` 라벨을 붙이고 독립 verify 를 받는다. 번호 지우기가 들어오는 PR 은 로컬 실제 검증을 머지 전에 마친다.
+PR3a-1, PR3a-2 와 PR5 는 비밀값을 다루므로 `위험:보안` 라벨을 붙이고 독립 verify 를 받는다. 번호 지우기가 들어오는 PR 은 로컬 실제 검증을 머지 전에 마친다.
 
 구현하는 PR 이 함께 고칠 문서는 이렇다.
 
 - PR1: `backend/docs/data-schema.md` 의 `browser_saved_login`, [개인 정보 문서](../../../privacy.md), [용어](../../../glossary.md) 에 "저장한 계좌" 더하기
-- PR3a: [기억 저장 기준](../memory-capture-rules/README.md) 에서 계좌번호를 요청해도 저장하지 않는다는 규칙을 "기억에는 저장하지 않고, 계좌번호는 저장한 계좌로 보낸다" 로 바꾼다
+- PR3b: [기억 저장 기준](../memory-capture-rules/README.md) 에서 계좌번호를 요청해도 저장하지 않는다는 규칙을 "기억에는 저장하지 않고, 계좌번호는 저장한 계좌로 보낸다" 로 바꾼다
+- PR3b: [MCP 흐름](../../platform/mcp/flow.md) 의 도구 표에서 저장한 계좌 줄의 "아직 비서에게 주지 않는다" 를 뺀다
 - 마지막 PR: 이 기능 README 의 상태와 `covers:`, 계속 지킬 결정을 「정한 규칙」 으로 옮기기
 
 ## 검증할 칸

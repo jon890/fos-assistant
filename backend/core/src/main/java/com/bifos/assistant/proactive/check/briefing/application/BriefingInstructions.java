@@ -27,7 +27,7 @@ final class BriefingInstructions {
             rules.append('\n').append(set.part(BRIEFING, "stops"));
         }
         if (!context.web().isEmpty()) {
-            rules.append('\n').append(set.part(BRIEFING, "web"));
+            rules.append('\n').append(set.part(BRIEFING, "web", Map.of("press", set.part(BRIEFING, "web.press"))));
         }
         if (!context.excluded().isEmpty()) {
             rules.append('\n').append(set.part(BRIEFING, "excluded"));
