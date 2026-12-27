@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -96,7 +97,7 @@ class PaymentScreenTurnsTest {
         when(user.id()).thenReturn(OWNER);
         when(users.findById(OWNER)).thenReturn(Optional.of(user));
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, subtasks,
-            new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider,
+            new ServiceTimeProperties("Asia/Seoul"), mock(BackgroundTasks.class), mock(SubtaskExecutionRepository.class), provider, mock(UserBrowserRepository.class),
             mock(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC), events);
         turns = new PaymentScreenTurns(screens, actions, codec, flows, continuations, background);
     }

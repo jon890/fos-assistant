@@ -1,6 +1,8 @@
 package com.bifos.assistant.connector.payment.application;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
@@ -95,6 +97,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final BackgroundTasks tasks;
     private final SubtaskExecutionRepository subtaskExecutions;
     private final ObjectProvider<BrowserScreens> screens;
+    private final UserBrowserRepository browsers;
     private final PlatformTransactionManager transactionManager;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -102,8 +105,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     private final Map<Long, Instant> resumedAfterView = new ConcurrentHashMap<>();
     /** 같은 대화의 다른 결제 화면을 사람이 쥐어 내역 읽기를 미룬 묶음과 그 대화다. 앞서 넘긴 결제부터 시킨다. 서버가 다시 뜨면 기동 정리가 그 묶음을 닫는다. */
     private final Map<Long, Long> heldLookups = new ConcurrentSkipListMap<>();
-    /** 묶음마다 대화의 비서에게 마지막으로 시킨 내역 읽기의 번호다. 여러 알림이 겹쳐도 한 읽기를 두 번 열지 않는다. */
-    private final Map<Long, UUID> startedLookups = new ConcurrentHashMap<>();
+    /** 묶음마다 대화의 비서에게 마지막으로 시킨 내역 읽기다. 여러 알림이 겹쳐도 한 읽기를 두 번 열지 않는다. */
+    private final Map<Long, Reading> startedLookups = new ConcurrentHashMap<>();
 
 
     @Override
@@ -305,15 +308,16 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
      * 대화의 비서가 이 묶음의 일을 지금 시작해도 되는가. 이어 가기를 열기 직전에 한 번만 묻는다. 이 결제나 다른 결제의 화면을 사람이 쥐었으면 읽을 수 없으므로 내역 읽기를 미루고
      * 거짓이다. 그사이 새 읽기로 바뀌었거나 끝난 읽기, 다른 알림이 먼저 연 읽기도 거짓이다.
      *
-     * @param lookupId 시키려는 내역 읽기의 번호. 내역 읽기가 아닌 일이면 null 이고 늘 참이다
+     * @param reading 시키려는 내역 읽기. 내역 읽기가 아닌 일이면 null 이고 늘 참이다
      */
-    private boolean ready(Long rootId, UUID lookupId) {
-        if (lookupId == null) {
+    private boolean ready(Long rootId, Reading reading) {
+        if (reading == null) {
             return true;
         }
         ConnectorAction first = actions.findById(rootId).orElse(null);
         PaymentFlow flow = first == null ? null : codec.open(first).orElse(null);
-        if (!lookupId.equals(lookupOf(flow))) {
+        Reading now = Reading.of(flow);
+        if (now == null || !now.lookupId().equals(reading.lookupId())) {
             return false;
         }
         // 먼저 적고 본다. 보는 사이 그 화면이 끝나도 어느 한쪽은 이어 간다. 둘 다 이어 가면 아래에서 먼저 적은 쪽만 연다
@@ -323,12 +327,33 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             return false;
         }
         heldLookups.remove(rootId);
-        return !lookupId.equals(startedLookups.put(rootId, lookupId));
+        AtomicReference<Reading> before = new AtomicReference<>();
+        startedLookups.compute(rootId, (id, last) -> {
+            before.set(last);
+            return reading.follows(last) ? reading : last;
+        });
+        return reading.follows(before.get());
     }
 
 
-    private static UUID lookupOf(PaymentFlow flow) {
-        return flow != null && flow.phase() == PaymentPhase.LOOKUP && flow.lookup() != null ? flow.lookup().lookupId() : null;
+    /**
+     * 비서에게 시키는 내역 읽기다.
+     *
+     * @param again 주문 시각을 되물은 뒤 사람이 결제를 마쳐, 같은 번호로 내역을 새로 읽는 것인가
+     */
+    private record Reading(UUID lookupId, boolean again) {
+
+        /** 내역을 읽을 차례가 아니면 null 이다. */
+        static Reading of(PaymentFlow flow) {
+            return flow == null || flow.phase() != PaymentPhase.LOOKUP || flow.lookup() == null ? null
+                : new Reading(flow.lookup().lookupId(), flow.timeAsked() && flow.lookup().entry() == PaymentEntry.FINISH);
+        }
+
+
+        /** 마지막으로 시킨 읽기 다음에 시킬 것인가. 같은 읽기나 이미 새로 읽은 번호의 앞 읽기면 아니다. */
+        boolean follows(Reading last) {
+            return last == null || !lookupId.equals(last.lookupId()) || again && !last.again();
+        }
     }
 
 
@@ -344,7 +369,14 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         }
         // 만료를 확인한 화면은 카드가 열려 있어도 사람이 보고 있지 않으면 비서 차례다
         return PaymentScreenTurns.ASSISTANT.contains(flow.phase()) ? viewed(first)
-            : bundleHandoffs(first).anyMatch(handoff -> handoff.closedAt() == null);
+            : bundleHandoffs(first).anyMatch(handoff -> openNow(first, handoff));
+    }
+
+
+    /** 이번에 켠 브라우저에서 넘긴 열린 카드인가. 그 전에 넘긴 카드의 화면은 이미 없어 사람이 쥔 것으로 세지 않는다. 브라우저 차례를 정하는 기준({@code BrowserHumanCards})과 같다. */
+    private boolean openNow(ConnectorAction first, ActionHandoff handoff) {
+        return handoff.closedAt() == null
+            && browsers.findByUserId(first.userId()).map(UserBrowser::screenSince).filter(since -> !handoff.at().isBefore(since)).isPresent();
     }
 
 
@@ -359,7 +391,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
      */
     boolean lookupHeldSince(ConnectorAction first, Instant startedAt, Instant before, Duration holdLimit) {
         List<ConnectorAction> others = otherRoots(first).toList();
-        Instant heldFrom = others.stream().flatMap(this::bundleHandoffs).filter(handoff -> handoff.closedAt() == null || !handoff.closedAt().isBefore(startedAt))
+        Instant heldFrom = others.stream().flatMap(other -> bundleHandoffs(other)
+            .filter(handoff -> handoff.closedAt() == null ? openNow(other, handoff) : !handoff.closedAt().isBefore(startedAt)))
             .map(ActionHandoff::at).min(Comparator.naturalOrder()).filter(at -> at.isAfter(startedAt)).orElse(startedAt);
         if (heldFrom.plus(holdLimit).isBefore(before)) {
             return false;
@@ -403,7 +436,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             }
             users.findById(first.userId()).ifPresent(user -> conversations.continueQuietly(
                 new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role()), flow.scope().conversationId(),
-                handedBy(first), text, () -> ready(rootId, lookupOf(flow))));
+                handedBy(first), text, () -> ready(rootId, Reading.of(flow))));
         } catch (RuntimeException ex) {
             // 이어 가지 못하면 묶음은 기다리는 상태로 남고 시간 제한이 결과 모름으로 닫는다
             log.warn("결제 묶음을 이어 가지 못했다 rootId={} kind={}", rootId, ex.getClass().getSimpleName());

@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.BrowserScreens;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
@@ -68,6 +70,7 @@ class PaymentHeldLookupTest {
     private static final Set<PaymentOrderReport.Source> ORDERS = Set.of(PaymentOrderReport.Source.ORDERS);
 
     private final BrowserScreens screens = mock(BrowserScreens.class);
+    private final UserBrowser browser = mock(UserBrowser.class);
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final PaymentFlowCodec codec = mock(PaymentFlowCodec.class);
     private final HandoffLoginContinuation conversations = mock(HandoffLoginContinuation.class);
@@ -94,6 +97,9 @@ class PaymentHeldLookupTest {
             call.<Runnable>getArgument(1).run();
             return null;
         }).when(background).start(anyString(), any());
+        UserBrowserRepository browsers = mock(UserBrowserRepository.class);
+        when(browsers.findByUserId(OWNER)).thenReturn(Optional.of(browser));
+        when(browser.screenSince()).thenReturn(NOW.minusSeconds(600));
         AppUserRepository users = mock(AppUserRepository.class);
         AppUser user = mock(AppUser.class);
         when(user.id()).thenReturn(OWNER);
@@ -119,7 +125,7 @@ class PaymentHeldLookupTest {
             return true;
         });
         continuations = new PaymentContinuations(actions, codec, mock(LastChoiceOffers.class), users, conversations, mock(SubtaskScheduler.class),
-            time, background, mock(SubtaskExecutionRepository.class), provider, mock(PlatformTransactionManager.class),
+            time, background, mock(SubtaskExecutionRepository.class), provider, browsers, mock(PlatformTransactionManager.class),
             Clock.fixed(NOW, ZoneOffset.UTC), mock(ApplicationEventPublisher.class));
         ConnectorAction first = root(FIRST);
         ConnectorAction second = root(SECOND);
@@ -319,6 +325,41 @@ class PaymentHeldLookupTest {
 
         assertThat(started).containsExactly(FIRST);
         assertThat(startedLookups).containsExactly(lookupIds.get(FIRST)).doesNotContain(old);
+    }
+
+
+    @Test
+    @DisplayName("비서에게 주문 시각을 되물은 뒤 사람이 결제를 마치면 내역 읽기를 실제로 한 번 더 열고, 늦게 온 앞 알림으로는 또 열지 않는다")
+    void opensSecondReadWhenFinishedAfterAskingTime() {
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        flow(FIRST, lookup(FIRST, PaymentEntry.OPEN), open());
+        continuations.request(FIRST, ORDERS);
+        assertThat(started).containsExactly(FIRST);
+        busy = true;
+        continuations.wrapUp(FIRST);
+
+        flow(FIRST, lookup(FIRST, PaymentEntry.OPEN).askedTime().finishedWhileChecking(), closed(NOW));
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        when(first.paymentWaitSince()).thenReturn(NOW.plusSeconds(5));
+        continuations.finishedWhileReading(FIRST, NOW.plusSeconds(3));
+        List<Runnable> late = List.copyOf(waiting);
+        answerEnds();
+        late.forEach(Runnable::run);
+        continuations.resumeHeld();
+
+        assertThat(started).containsExactly(FIRST, FIRST);
+    }
+
+
+    @Test
+    @DisplayName("브라우저가 꺼졌다 켜지기 전에 넘긴 둘째 결제 카드는 열려 있어도 첫 결제의 확인을 막지 않는다")
+    void ignoresCardOfEarlierBrowser() {
+        when(browser.screenSince()).thenReturn(NOW.minusSeconds(100));
+
+        continuations.request(FIRST, ORDERS);
+
+        assertThat(started).containsExactly(FIRST);
+        assertThat(held(actions.findById(FIRST).orElseThrow(), NOW.plusSeconds(1))).as("시간 제한도 늘리지 않는다").isFalse();
     }
 
 
