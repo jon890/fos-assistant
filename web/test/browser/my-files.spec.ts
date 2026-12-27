@@ -91,7 +91,7 @@ const ITEMS: Item[] = [
   }),
 ];
 
-/** 종류가 없는 옛 보관본이다. 파일 탭의 「전체」 에만 든다. */
+/** 종류가 없는 옛 보관본이다. 파일 묶음의 「전체」 에만 든다. */
 const LEGACY = item(2, {
   path: "옛날/archive.bin",
   kind: null,
@@ -262,19 +262,24 @@ async function confirmRemove(page: Page) {
   await expect(dialog).toHaveCount(0);
 }
 
-test("파일 탭의 목록, 필터링, 미리보기와 한 개 또는 여러 개 지우기가 화면과 용량에 반영된다", async ({
+test("파일의 목록, 필터링, 미리보기와 한 개 또는 여러 개 지우기가 화면과 용량에 반영된다", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
   const { requests, deleted, bulk } = await fakeList(page, {
-    items: [photo(40), photo(39), photo(38), photo(37), ...ITEMS],
+    items: [
+      ...[40, 39, 38, 37].map((id) =>
+        photo(id, { conversationId: null, conversationTitle: null }),
+      ),
+      ...ITEMS,
+    ],
   });
-  await page.goto("/files?view=files");
+  await page.goto("/files");
   const search = page.getByRole("searchbox", { name: "내 파일 찾기" });
   const usage = page.getByTestId("my-files-usage");
   const dialog = page.getByRole("alertdialog");
 
-  await test.step("파일 탭은 내 파일을 날짜 구분 아래 최신순으로 보인다", async () => {
+  await test.step("파일은 최근 사진 아래에 날짜 구분 으로 묶여 최신순으로 보인다", async () => {
     await expect(
       page.getByRole("heading", { name: "파일 공간", level: 1 }),
     ).toBeVisible();
@@ -289,7 +294,7 @@ test("파일 탭의 목록, 필터링, 미리보기와 한 개 또는 여러 개
     await expect(usage).toHaveText("8.0 KB / 5 GB 사용");
   });
 
-  await test.step("대화 이름을 누르면 그 대화의 파일만 남는다", async () => {
+  await test.step("대화 이름을 누르면 사진도 파일도 그 대화의 것만 남는다", async () => {
     await rows(page)
       .first()
       .getByRole("button", { name: "제주 여행 계획" })
@@ -297,6 +302,8 @@ test("파일 탭의 목록, 필터링, 미리보기와 한 개 또는 여러 개
     const filter = page.getByTestId("my-files-conversation-filter");
     await expect(filter).toContainText("「제주 여행 계획」 에서 나온 파일");
     await expect(rows(page)).toHaveCount(3);
+    await expect(photos(page)).toHaveCount(0);
+    await expect(page.getByText("찾은 사진이 없어요")).toBeVisible();
     expect(requests.at(-1)?.get("conversation")).toBe(TRIP);
     await filter.getByRole("button", { name: "모든 대화의 파일 보기" }).click();
     await expect(rows(page)).toHaveCount(4);
@@ -306,18 +313,25 @@ test("파일 탭의 목록, 필터링, 미리보기와 한 개 또는 여러 개
     const kinds = page.getByRole("group", { name: "종류" });
     await kinds.getByRole("button", { name: "표" }).click();
     await expect(rows(page)).toHaveCount(2);
+    // 종류는 사진에 적용하지 않는다. 사진 목록을 다시 읽지도 않는다.
+    await expect(photos(page)).toHaveCount(4);
+    expect(requests.at(-1)?.get("kind")).toBe("TABLE");
     await search.fill("숙소");
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText("숙소 목록");
-    expect(requests.at(-1)?.get("kind")).toBe("TABLE");
-    expect(requests.at(-1)?.get("q")).toBe("숙소");
+    expect(
+      requests.slice(-2).map((params) => [params.get("kind"), params.get("q")]),
+    ).toEqual([
+      ["IMAGE", "숙소"],
+      ["TABLE", "숙소"],
+    ]);
 
     await search.fill("없는 낱말");
     await expect(page.getByText("찾은 파일이 없어요")).toBeVisible();
     await search.fill("");
     await kinds.getByRole("button", { name: "전체" }).click();
     await expect(rows(page)).toHaveCount(4);
-    expect(requests.at(-1)?.get("kind")).toBe("FILE");
+    expect(requests.some((params) => params.get("kind") === "FILE")).toBe(true);
   });
 
   await test.step("CSV 줄을 누르면 표로 미리 보인다", async () => {
@@ -342,27 +356,27 @@ test("파일 탭의 목록, 필터링, 미리보기와 한 개 또는 여러 개
     await expect(usage).toHaveText("7.0 KB / 5 GB 사용");
   });
 
-  await test.step("선택으로 사진을 고르면 열지 않고 체크되며 N개 지우기로 한꺼번에 지우고 모두 지우면 고르기가 끝난다", async () => {
-    await page.getByRole("tab", { name: "사진" }).click();
+  await test.step("선택으로 사진과 파일을 함께 고르면 열지 않고 체크되며 N개 지우기로 한꺼번에 지우고 모두 지우면 고르기가 끝난다", async () => {
     await page.getByRole("button", { name: "선택" }).click();
-    for (const id of [40, 39, 38])
-      await page.getByRole("button", { name: `사진 ${id} 고르기` }).click();
+    for (const name of ["사진 40", "사진 39", "회의록"])
+      await page.getByRole("button", { name: `${name} 고르기` }).click();
     await expect(viewer(page)).toHaveCount(0);
-    await expect(page.getByTestId("my-files-check")).toHaveCount(4);
+    await expect(page.getByTestId("my-files-check")).toHaveCount(7);
     const bar = page.getByTestId("my-files-selection-bar");
     await bar.getByRole("button", { name: "3개 지우기" }).click();
     await expect(dialog).toContainText("3개를 지울까요?");
     await dialog.getByRole("button", { name: "지우기" }).click();
 
-    await expect(photos(page)).toHaveCount(1);
-    expect(bulk).toEqual([[40, 39, 38]]);
+    await expect(photos(page)).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(2);
+    expect(bulk).toEqual([[40, 39, 4]]);
     await expect(usage).toHaveText("4.0 KB / 5 GB 사용");
     await expect(bar).toHaveCount(0);
     await expect(page.getByTestId("my-files-check")).toHaveCount(0);
   });
 });
 
-test("사진 탭과 큰 보기는 좁은 화면과 넓은 화면에 맞게 열리고 닫힌다", async ({
+test("사진 전체와 큰 보기는 좁은 화면과 넓은 화면에 맞게 열리고 닫힌다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -421,7 +435,7 @@ test("사진 탭과 큰 보기는 좁은 화면과 넓은 화면에 맞게 열�
     await expect(heading("다섯째")).toBeVisible();
   });
 
-  await test.step("큰 보기는 Escape, 닫기 단추, 뒤로 가기로 닫히고 사진 탭에 남는다", async () => {
+  await test.step("큰 보기는 Escape, 닫기 단추, 뒤로 가기로 닫히고 사진 전체에 남는다", async () => {
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/files\?view=photos$/);
@@ -438,7 +452,7 @@ test("사진 탭과 큰 보기는 좁은 화면과 넓은 화면에 맞게 열�
     await expect(photos(page)).toHaveCount(5);
   });
 
-  await test.step("사진 탭은 정사각 격자이고, 휴대폰 폭은 한 줄에 세 장, 넓은 화면은 더 많이 놓는다", async () => {
+  await test.step("사진 전체는 정사각 격자이고, 휴대폰 폭은 한 줄에 세 장, 넓은 화면은 더 많이 놓는다", async () => {
     const boxes = await Promise.all(
       (await photos(page).all()).slice(0, 4).map((cell) => cell.boundingBox()),
     );
@@ -463,7 +477,7 @@ test("사진 탭과 큰 보기는 좁은 화면과 넓은 화면에 맞게 열�
       .toBe(0);
   });
 
-  await test.step("나온 대화를 연 뒤 뒤로 가기 한 번이면 사진 탭으로 돌아온다", async () => {
+  await test.step("나온 대화를 연 뒤 뒤로 가기 한 번이면 사진 전체로 돌아온다", async () => {
     await photos(page).first().getByRole("button").click();
     await viewer(page).getByRole("button", { name: "제주 여행 계획" }).click();
     await expect(page).toHaveURL(new RegExp(`/chat/${TRIP}$`));
@@ -473,7 +487,7 @@ test("사진 탭과 큰 보기는 좁은 화면과 넓은 화면에 맞게 열�
   });
 });
 
-test("파일 탭은 이어 읽은 줄이 겹치지 않고, 단추와 미리보기는 좁은 화면과 넓은 화면에 맞게 열리고 닫힌다", async ({
+test("파일은 이어 읽은 줄이 겹치지 않고, 단추와 미리보기는 좁은 화면과 넓은 화면에 맞게 열리고 닫힌다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -496,7 +510,11 @@ test("파일 탭은 이어 읽은 줄이 겹치지 않고, 단추와 미리보�
     expect(
       await rows(page).locator("span.font-medium").allTextContents(),
     ).toEqual(ITEMS.map((candidate) => candidate.title));
-    expect(requests.map((params) => params.get("before"))).toEqual([null, "5"]);
+    expect(
+      requests
+        .filter((params) => params.get("kind") === "FILE")
+        .map((params) => params.get("before")),
+    ).toEqual([null, "5"]);
   });
 
   await test.step("휴대폰 폭에서도 찾기와 단추, 미리보기가 화면 안에 있다", async () => {
@@ -559,75 +577,73 @@ test("파일 탭은 이어 읽은 줄이 겹치지 않고, 단추와 미리보�
   });
 });
 
-test("내 파일은 마지막 탭과 링크가 가리키는 자리를 지키고 빈 목록과 실패를 알린다", async ({
+test("내 파일은 전에 저장한 주소와 링크가 가리키는 자리를 지키고 빈 목록과 실패를 알린다", async ({
   page,
 }) => {
   await fixBrowserTime(page, NOW);
-  await test.step("처음 열면 사진 탭이고 파일 탭은 옛 보관본까지 보이며 검색어를 나눠 쓰고 다시 열면 마지막 탭이다", async () => {
-    const { requests } = await fakeList(page, { items: MIXED });
+  await test.step("한 화면에 사진과 옛 보관본까지의 파일이 함께 보이고 둘 다 있는 말로 찾으면 묶음마다 결과가 보인다", async () => {
+    await fakeList(page, {
+      items: [...MIXED, photo(26, { title: "여행 사진" })],
+    });
     await page.goto("/files");
-
-    await expect(page).toHaveURL(/\/files\?view=photos$/);
-    await expect(page.getByRole("tab", { name: "사진" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(photos(page)).toHaveCount(3);
-    // 탭을 정하기 전에 다른 조건의 목록 요청이 나가지 않는다.
-    expect(requests.map((params) => params.get("kind"))).toEqual(["IMAGE"]);
-    await expect(page.getByRole("group", { name: "종류" })).toHaveCount(0);
-
-    const search = page.getByRole("searchbox", { name: "내 파일 찾기" });
-    await search.fill("보고서");
-    await page.getByRole("tab", { name: "파일" }).click();
-    await expect(page).toHaveURL(/view=files/);
-    await expect(search).toHaveValue("보고서");
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page)).toContainText("여행 보고서");
-    await search.fill("");
+    await expect(photos(page)).toHaveCount(4);
     await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).filter({ hasText: "옛 보관본" })).toHaveCount(1);
-    expect(requests.at(-1)?.get("kind")).toBe("FILE");
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(page.getByRole("tab")).toHaveCount(0);
 
-    await page.goto("/files");
-    await expect(page).toHaveURL(/\/files\?view=files$/);
-    await expect(rows(page)).toHaveCount(2);
+    const search = page.getByRole("searchbox", { name: "내 파일 찾기" });
+    await search.fill("여행 사진");
+    await expect(photos(page)).toHaveCount(1);
+    await expect(rows(page)).toHaveCount(0);
+    await search.fill("여행 보고서");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(photos(page)).toHaveCount(0);
+    await search.fill("여행");
+    await expect(photos(page).getByRole("img").last()).toHaveAttribute(
+      "alt",
+      "여행 사진",
+    );
+    await expect(rows(page).first()).toContainText("여행 보고서");
+
+    // 「모두 보기」 로 옮겨도 검색어가 남고, 돌아오는 단추와 뒤로 가기가 한 화면을 연다.
+    await page.getByRole("button", { name: "모두 보기" }).click();
+    await expect(page).toHaveURL(/\/files\?view=photos$/);
+    await expect(search).toHaveValue("여행");
+    await expect(rows(page)).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "종류" })).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page).first()).toContainText("여행 보고서");
   });
 
-  await test.step("링크의 PDF 는 파일 탭의 미리보기로 열리고 그 탭을 기억하지 않는다", async () => {
-    await page.getByRole("tab", { name: "사진" }).click();
-    await expect(photos(page)).toHaveCount(3);
+  await test.step("링크의 PDF 는 한 화면의 미리보기로 열리고 닫은 뒤 새로 고쳐도 다시 열리지 않는다", async () => {
     await page.goto("/files?item=29");
     const preview = page.getByTestId("my-file-preview");
     await expect(preview).toBeVisible();
-    await expect(page).toHaveURL(/\/files\?view=files$/);
+    await expect(page).toHaveURL(/\/files$/);
     await preview.getByRole("button", { name: "닫기" }).click();
-    await expect(page.getByRole("tab", { name: "파일" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    // 링크로 연 파일 탭을 마지막 탭으로 적지 않았다.
-    await page.goto("/files");
-    await expect(page).toHaveURL(/\/files\?view=photos$/);
+    await expect(preview).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(2);
   });
 
-  await test.step("첫 쪽 밖 사진의 링크는 사진 탭에서 그 한 장만 앞뒤 없이 크게 보이고 닫으면 최신 사진부터 보인다", async () => {
+  await test.step("첫 쪽 밖 사진의 링크는 그 한 장만 앞뒤 없이 크게 보이고 닫으면 최신 사진부터 보인다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    const many = Array.from({ length: 6 }, (_, index) => photo(100 - index));
-    await fakeList(page, { items: many, limit: 2 });
-    await page.setViewportSize({ width: 360, height: 300 });
-    await page.goto("/files?item=95");
+    // 한 화면은 두 줄(12장)을 채우면 다음 쪽을 읽지 않는다.
+    const many = Array.from({ length: 20 }, (_, index) => photo(100 - index));
+    await fakeList(page, { items: many, limit: 12 });
+    await page.goto("/files?item=85");
 
-    const linked = viewer(page).getByRole("heading", { name: "사진 95" });
+    const linked = viewer(page).getByRole("heading", { name: "사진 85" });
     await expect(linked).toBeVisible();
-    await expect(page).toHaveURL(/\/files\?view=photos$/);
+    await expect(page).toHaveURL(/\/files$/);
     for (const name of ["앞 사진", "다음 사진"])
       await expect(viewer(page).getByRole("button", { name })).toHaveCount(0);
     await page.keyboard.press("ArrowLeft");
     await expect(linked).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toHaveCount(0);
-    await expect(page).toHaveURL(/\/files\?view=photos$/);
+    await expect(page).toHaveURL(/\/files$/);
     await expect(photos(page).first().getByRole("img")).toHaveAttribute(
       "alt",
       "사진 100",
@@ -649,8 +665,90 @@ test("내 파일은 마지막 탭과 링크가 가리키는 자리를 지키고 
     await expect(page.getByTestId("my-files-full")).toContainText(
       "새 파일이 들어오지 않으니",
     );
-    await page.getByRole("tab", { name: "사진" }).click();
     await expect(page.getByText("아직 사진이 없어요")).toBeVisible();
+  });
+});
+
+test("사진이 많아도 최근 두 줄 아래에 파일이 보이고 큰 보기는 안 보이는 사진까지 넘기며 모두 보기는 날짜별 격자를 연다 @both", async ({
+  page,
+}) => {
+  await fixBrowserTime(page, NOW);
+  const old = { vaultedAt: "2026-10-01T03:00:00Z" };
+  const { requests } = await fakeList(page, {
+    items: [
+      ...Array.from({ length: 40 }, (_, index) =>
+        photo(100 - index, index < 20 ? {} : old),
+      ),
+      ...Array.from({ length: 20 }, (_, index) =>
+        item(50 - index, { title: `메모 ${50 - index}` }),
+      ),
+    ],
+  });
+  const phone = page.viewportSize()!.width < 640;
+  if (phone) await page.setViewportSize({ width: 360, height: 780 });
+  const shown = photos(page).filter({ visible: true });
+  const heading = (name: string) =>
+    viewer(page).getByRole("heading", { name, exact: true });
+
+  await test.step("사진은 두 줄만 보이고 이어 읽지 않으며 파일은 그 아래에 있다", async () => {
+    await page.goto("/files");
+    await expect(shown).toHaveCount(phone ? 6 : 12);
+    const tops = new Set(
+      await shown.evaluateAll((cells) =>
+        cells.map((cell) => Math.round(cell.getBoundingClientRect().top)),
+      ),
+    );
+    expect(tops.size).toBe(2);
+    const last = (await shown.last().boundingBox())!;
+    const first = (await rows(page).first().boundingBox())!;
+    expect(first.y).toBeGreaterThan(last.y + last.height);
+    // 모두 보기를 누르지 않고 파일 끝까지 내려간다.
+    await rows(page).last().scrollIntoViewIfNeeded();
+    await expect(rows(page).last()).toContainText("메모 31");
+    expect(await horizontalOverflow(page)).toBe(0);
+    expect(requests.map((params) => params.get("before"))).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  await test.step("보이는 마지막 사진에서 넘기면 화면에 없던 다음 사진이 보인다", async () => {
+    const name = phone ? "사진 95" : "사진 89";
+    await page.getByRole("button", { name: `${name} 크게 보기` }).click();
+    await expect(heading(name)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(heading(phone ? "사진 94" : "사진 88")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/files$/);
+  });
+
+  await test.step("모두 보기는 날짜별 격자를 끝까지 이어 읽고, 돌아오면 머리가 보인다", async () => {
+    await page.getByRole("button", { name: "모두 보기" }).click();
+    await expect(
+      page.getByTestId("my-files-group").getByRole("heading"),
+    ).toHaveText(["오늘", "2026년 10월"]);
+    await expect(rows(page)).toHaveCount(0);
+    await photos(page).last().scrollIntoViewIfNeeded();
+    await expect(photos(page)).toHaveCount(40);
+    await photos(page).last().scrollIntoViewIfNeeded();
+    await page.goBack();
+    await expect(shown).toHaveCount(phone ? 6 : 12);
+    await expect(page.getByTestId("my-files-usage")).toBeInViewport();
+  });
+
+  await test.step("전에 저장한 사진 주소는 날짜별 격자를, 파일 주소는 파일 묶음을 바로 보인다", async () => {
+    await page.goto("/files?view=photos");
+    await expect(page.getByTestId("my-files-group").first()).toBeVisible();
+    await page.getByRole("button", { name: "사진과 파일" }).click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page).first()).toBeVisible();
+
+    await page.goto("/files?view=files");
+    await expect(rows(page).first()).toBeInViewport();
+    await expect(
+      page.getByRole("heading", { name: "파일", exact: true, level: 2 }),
+    ).toBeInViewport();
   });
 });
 
@@ -813,7 +911,7 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
     });
   });
 
-  await test.step("고르는 중에 탭, 검색, 대화 필터, 종류를 바꾸면 고른 것이 비고 뒤로 가기는 고르기만 끝낸다", async () => {
+  await test.step("고르는 중에 검색, 대화 필터, 종류, 사진 전체로 바꾸면 고른 것이 비고 뒤로 가기는 고르기만 끝낸다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await fakeList(page, { items: [...MIXED, ...ITEMS] });
     await page.goto("/files?view=files");
@@ -850,7 +948,8 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
     await expect(rows(page)).toHaveCount(6);
 
     await pickFirst();
-    await page.getByRole("tab", { name: "사진" }).click();
+    await page.getByRole("button", { name: "모두 보기" }).click();
+    await expect(page).toHaveURL(/\/files\?view=photos$/);
     await expect(bar).toContainText("0개 골랐어요");
     await pick("바다").click();
     await expect(bar).toContainText("1개 골랐어요");
@@ -859,6 +958,77 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
     await expect(bar).toHaveCount(0);
     await expect(page).toHaveURL(/\/files\?view=photos$/);
     await expect(page.getByRole("button", { name: "선택" })).toBeVisible();
+    // 한 번 더 누르면 고르던 한 화면으로 돌아간다.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/files\?view=files$/);
+    await expect(rows(page)).toHaveCount(6);
+    await expect(bar).toHaveCount(0);
+  });
+
+  await test.step("「사진과 파일」 은 고르기를 끝내며 돌아가고 오가도 이력이 쌓이지 않는다", async () => {
+    const showAll = page.getByRole("button", { name: "모두 보기" });
+    const back = page.getByRole("button", { name: "사진과 파일" });
+    const select = page.getByRole("button", { name: "선택", exact: true });
+    const historyLength = () => page.evaluate(() => window.history.length);
+
+    await page.goto("/files");
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    const length = await historyLength();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    expect(await historyLength()).toBe(length);
+
+    // 고르는 중에 옮겨 와도 한 번에 돌아간다.
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await select.click();
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    await pick("바다").click();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(bar).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(6);
+
+    // 닫은 고르기의 칸에 앞으로 가기로 돌아와도 뒤로 가기 한 번이 한 화면을 연다.
+    await select.click();
+    await expect(bar).toBeVisible();
+    await page.goBack();
+    await expect(bar).toHaveCount(0);
+    await page.goForward();
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page)).toHaveCount(6);
+
+    // 사진 전체에서 닫은 고르기의 칸에 돌아와도 단추 한 번이 한 화면을 연다.
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    await select.click();
+    await expect(bar).toBeVisible();
+    await page.goBack();
+    await expect(bar).toHaveCount(0);
+    await page.goForward();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page)).toHaveCount(6);
+
+    // 저장한 주소로 바로 들어와 고르는 중이면 지금 칸이 한 화면이 된다.
+    await page.goto("/files?view=photos");
+    await expect(photos(page)).toHaveCount(3);
+    const direct = await historyLength();
+    await select.click();
+    await pick("바다").click();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page)).toHaveCount(6);
+    await expect(bar).toHaveCount(0);
+    // 고르기가 넣었던 칸 하나만 앞에 남는다.
+    expect(await historyLength()).toBe(direct + 1);
   });
 });
 
@@ -893,15 +1063,17 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
   const spaced = "매주 월요일 아침에 지난주 메일과 일정을 모아 정리한 표";
   const unbroken = "WeeklyReportSummaryForEveryMondayMorning";
   await fakeList(page, {
-    items: [spaced, unbroken, "회의록"].map((title, index) =>
-      item(9 - index, {
-        title,
-        description: "지난주에 온 메일과 일정을 한 줄로 길게 설명한 글",
-        conversationTitle: "제주 여행 계획과 숙소 비교",
-        // 긴 날짜 구분의 머리도 함께 본다.
-        ...(index === 2 ? { vaultedAt: "2026-10-10T03:00:00Z" } : {}),
-      }),
-    ),
+    items: [spaced, unbroken, "회의록"]
+      .map((title, index) =>
+        item(9 - index, {
+          title,
+          description: "지난주에 온 메일과 일정을 한 줄로 길게 설명한 글",
+          conversationTitle: "제주 여행 계획과 숙소 비교",
+          // 긴 날짜 구분의 머리도 함께 본다.
+          ...(index === 2 ? { vaultedAt: "2026-10-10T03:00:00Z" } : {}),
+        }),
+      )
+      .concat(photo(6)),
   });
   await page.goto("/files?view=files");
   await expect(rows(page)).toHaveCount(3);
@@ -916,13 +1088,13 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
       .boundingBox())!;
     expect(remove.x).toBeGreaterThanOrEqual(name.x + name.width);
     expect(remove.y).toBeLessThan(name.y + name.height);
-    // 탭 옆의 「선택」 도 같은 줄이다.
-    const tab = (await page.getByRole("tab").last().boundingBox())!;
+    // 용량 옆의 「선택」 도 같은 줄이다.
+    const usage = (await page.getByTestId("my-files-usage").boundingBox())!;
     const choose = (await page
       .getByRole("button", { name: "선택", exact: true })
       .boundingBox())!;
-    expect(choose.x).toBeGreaterThanOrEqual(tab.x + tab.width);
-    expect(choose.y).toBeLessThan(tab.y + tab.height);
+    expect(choose.x).toBeGreaterThanOrEqual(usage.x + usage.width);
+    expect(choose.y).toBeLessThan(usage.y + usage.height);
     await page.setViewportSize({ width: 320, height: 800 });
   });
 
@@ -943,7 +1115,7 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
         expect(blocked).toBeNull();
       }
     }
-    // 다음 줄로 내려간 단추의 넓힌 자리가 위의 탭을 덮지 않는다.
+    // 다음 줄로 내려간 단추의 넓힌 자리가 위의 단추를 덮지 않는다.
     expect(await touchProblems(page, '[data-testid="my-files"]')).toEqual([]);
   };
   /** 줄 안의 단추가 그 줄을 벗어나지 않는지 본다. 넓힌 자리는 줄을 품은 `expectInside` 가 함께 쟀다. */
@@ -959,7 +1131,7 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
       }
     }
   };
-  const tabs = page.getByRole("tab");
+  const showAll = page.getByRole("button", { name: "모두 보기" });
   const kinds = page.getByRole("group", { name: "종류" }).getByRole("button");
   const select = page.getByRole("button", { name: "선택", exact: true });
   const cancel = page.getByRole("button", { name: "취소", exact: true });
@@ -969,11 +1141,7 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await test.step(`${width}px 의 목록`, async () => {
-      await expectInside(width, [
-        ...(await tabs.all()),
-        select,
-        ...(await kinds.all()),
-      ]);
+      await expectInside(width, [showAll, select, ...(await kinds.all())]);
       await expectInsideRows();
     });
 
@@ -986,7 +1154,7 @@ test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이�
           .click();
       await expect(bar).toContainText("3개 골랐어요");
       await expectInside(width, [
-        ...(await tabs.all()),
+        showAll,
         cancel,
         ...(await page.getByRole("button", { name: "모두 풀기" }).all()),
         bar.getByText("3개 골랐어요"),

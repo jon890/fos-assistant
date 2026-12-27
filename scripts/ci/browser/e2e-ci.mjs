@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { githubApi, publicError } from "./browser-ci.mjs";
+import { githubApi, publicError, requireMainFullCheck } from "./browser-ci.mjs";
 
 export const LABEL = "E2E 실패";
 export const RECORD_FILE = "e2e-failure.txt";
@@ -97,16 +97,7 @@ async function main() {
       "사용법: node scripts/ci/browser/e2e-ci.mjs issues <실패 기록 폴더>",
     );
   }
-  if (
-    !["schedule", "workflow_dispatch"].includes(
-      process.env.GITHUB_EVENT_NAME,
-    ) ||
-    process.env.GITHUB_REF !== "refs/heads/main"
-  ) {
-    throw new Error(
-      "main 의 schedule 과 workflow_dispatch 에서만 실패 이슈를 등록한다",
-    );
-  }
+  requireMainFullCheck();
   const text = await readFile(resolve(directory, RECORD_FILE), "utf8").catch(
     () => "",
   );

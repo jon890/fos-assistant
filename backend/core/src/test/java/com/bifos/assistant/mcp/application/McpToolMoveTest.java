@@ -6,6 +6,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.VariableTools;
+import com.bifos.assistant.mcp.tool.ask.application.dto.AskUserArguments;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskCreateArguments;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskRefArguments;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskStateArguments;
@@ -369,6 +370,12 @@ class McpToolMoveTest {
         }
 
 
+        @McpToolMethod(name = McpToolName.ASK_USER, order = 110, lead = "Ask the user with a question card while doing delegated work.", rules = McpToolRule.ASKS_USER)
+        public McpToolResult askUser(McpCaller caller, AskUserArguments arguments) {
+            return null;
+        }
+
+
         /** 설명을 여러 파일로 잇거나 설정에 따라 달라지는 도구의 옛 정의다. 설정은 {@link TestToolCatalogs#SETTINGS} 다. */
         @Override
         public ToolVariant variantOf(McpToolName tool) {
@@ -378,6 +385,8 @@ class McpToolMoveTest {
                     .fills(List.of(new ToolVariant.Fill("serviceTime", "Asia/Seoul"), new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX)))).build();
                 case TASK_UPDATE -> ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
                     .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
+                case ASK_USER -> ToolVariant.builder().fills(List.of(new ToolVariant.Fill("titleRange", "1~40"), new ToolVariant.Fill("contentRange", "1~2000"),
+                    new ToolVariant.Fill("questionsRange", "1~4"), new ToolVariant.Fill("optionsRange", "1~6"))).build();
                 case AGENT_STATUS -> ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
                 case AGENT_STOP -> current.planPreview()
                     ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()

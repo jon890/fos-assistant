@@ -3,6 +3,7 @@
 import type { Components } from "react-markdown";
 import { cn } from "cn";
 import { MermaidBlock } from "../ui/mermaid-block.tsx";
+import { LINK_CLASS } from "../../lib/link-class";
 import { CodeBlock } from "./code-block";
 import { SOURCE_SECTION_CLASS } from "./markdown-plugins";
 
@@ -48,15 +49,14 @@ export type MarkdownDensity = keyof typeof DENSITY;
  */
 export function markdownComponents(density: MarkdownDensity): Components {
   const size = DENSITY[density];
-  const heading = "font-semibold leading-snug first:mt-0";
+  const heading = "font-semibold leading-snug text-primary first:mt-0";
   return {
-    // 링크는 둘러싼 글자색에 늘 밑줄이다. 안내 색이 본문과 색으로 구분되지 않는다(docs/features/platform/ui-redesign/README.md 의 "정한 규칙").
     a: ({ children: label, ...props }) => (
       <a
         {...props}
         target="_blank"
         rel="noopener noreferrer"
-        className="underline underline-offset-2"
+        className={LINK_CLASS}
       >
         {label}
       </a>
@@ -92,7 +92,11 @@ export function markdownComponents(density: MarkdownDensity): Components {
       </h6>
     ),
     strong: ({ children: text, ...props }) => (
-      <strong {...props} className="font-semibold">
+      // 링크 안의 굵은 글은 링크 색을 그대로 쓴다.
+      <strong
+        {...props}
+        className="font-semibold text-primary in-[a]:text-inherit"
+      >
         {text}
       </strong>
     ),
@@ -154,17 +158,14 @@ export function markdownComponents(density: MarkdownDensity): Components {
       </td>
     ),
     ul: ({ children: items, ...props }) => (
-      <ul
-        {...props}
-        className={cn("list-disc marker:text-muted-foreground", size.list)}
-      >
+      <ul {...props} className={cn("list-disc marker:text-primary", size.list)}>
         {items}
       </ul>
     ),
     ol: ({ children: items, ...props }) => (
       <ol
         {...props}
-        className={cn("list-decimal marker:text-muted-foreground", size.list)}
+        className={cn("list-decimal marker:text-primary", size.list)}
       >
         {items}
       </ol>

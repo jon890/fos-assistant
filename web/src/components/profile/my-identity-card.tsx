@@ -11,7 +11,6 @@ import { Notice } from "@/components/ui/notice";
 import { Switch } from "@/components/ui/switch";
 import { formatWhen } from "@/lib/format";
 import {
-  CARRIERS,
   IDENTITY_FIELDS,
   deleteMyIdentity,
   fetchMyIdentity,
@@ -257,7 +256,7 @@ function IdentityForm({
           return (
             <div key={field.name} className="flex flex-col gap-1.5">
               <Label htmlFor={id}>{field.label}</Label>
-              {field.name === "carrier" ? (
+              {"options" in field ? (
                 <NativeSelect
                   id={id}
                   name={field.name}
@@ -265,9 +264,9 @@ function IdentityForm({
                   defaultValue=""
                 >
                   <option value="">{saved ? "그대로 두기" : "고르기"}</option>
-                  {CARRIERS.map((carrier) => (
-                    <option key={carrier.value} value={carrier.value}>
-                      {carrier.label}
+                  {field.options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
                     </option>
                   ))}
                 </NativeSelect>
