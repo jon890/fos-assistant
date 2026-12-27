@@ -39,3 +39,16 @@ test("영어 제목으로 나뉜 공고에서 우대 자격을 필수 자격과 
     preferred: "Kotlin",
   });
 });
+
+test("자격 제목만 있는 공고의 업무에 단추와 바닥글을 담지 않는다", () => {
+  expect(
+    readPostingSections(
+      "<h1>가온 서버 개발</h1><p>관심공고등록 공유하기버튼 닫기</p><p>서버를 만듭니다.</p><p>자격요건</p><p>가상 경력</p><p>Copyright © 2026 가온</p><p>가온 주소</p>",
+      "가온 서버 개발",
+    ),
+  ).toEqual({
+    mainTasks: "서버를 만듭니다.",
+    requirements: "가상 경력",
+    preferred: "",
+  });
+});

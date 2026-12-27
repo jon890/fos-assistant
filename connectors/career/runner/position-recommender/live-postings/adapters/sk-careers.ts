@@ -13,7 +13,11 @@ import {
   isTargetRole,
   norm,
 } from "../policy.ts";
-import { readPageText, readPostingSections } from "../posting-sections.ts";
+import {
+  type PostingSections,
+  readPageText,
+  readPostingSections,
+} from "../posting-sections.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://www.skcareers.com";
@@ -161,6 +165,48 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
+/** 본문 상자의 큰 절. 그 안의 "담당 업무" 나 "우대사항" 같은 작은 제목으로는 절을 바꾸지 않는다. */
+const FORM_SECTIONS: readonly [keyof PostingSections, RegExp][] = [
+  ["mainTasks", /^이런 일을 합니다/],
+  ["requirements", /^이런 분과 함께/],
+  ["preferred", /^이런 경험이 있다면/],
+];
+
+/** 본문 상자의 안쪽 HTML 이다. 공고 제목과 단추, 비슷한 공고는 이 상자 밖에 있다. */
+function detailContent(html: string): string {
+  const page = html.replace(/<!--[\s\S]*?-->/g, " ");
+  const open =
+    /<div\b[^>]*class=["'][^"']*\bdetail-content-wrapper\b[^"']*["'][^>]*>/i.exec(
+      page,
+    );
+  if (!open) return "";
+  const inner = page.slice(open.index + open[0].length);
+  let depth = 1;
+  for (const tag of inner.matchAll(/<(\/?)div\b[^>]*>/gi)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) return inner.slice(0, tag.index);
+  }
+  return inner;
+}
+
+/** 폼으로 쓴 공고는 큰 절로만 나누고, 그 구조가 없는 페이지만 줄 제목으로 나눈다. */
+function readSkSections(html: string, title: string): PostingSections {
+  const content = detailContent(html);
+  const parts = content.split(
+    /<h2\b[^>]*class=["'][^"']*\bdetail-content-title\b[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i,
+  );
+  const sections = { mainTasks: "", requirements: "", preferred: "" };
+  // split 은 제목 앞의 글 다음에 제목과 그 절의 글을 번갈아 준다.
+  for (let index = 1; index < parts.length; index += 2) {
+    const name = readPageText(parts[index]);
+    const kind = FORM_SECTIONS.find(([, pattern]) => pattern.test(name))?.[0];
+    if (kind) sections[kind] = readPageText(parts[index + 1]);
+  }
+  return sections.mainTasks || sections.requirements
+    ? sections
+    : readPostingSections(content || html, title);
+}
+
 /** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
 export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
   const id = norm(job.noticeID);
@@ -197,7 +243,9 @@ export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
   )
     return null;
 
-  const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${readPageText(detailHtml)}`;
+  const sections = readSkSections(detailHtml, title);
+  // 페이지 전체를 읽으면 비슷한 공고의 기술 이름이 섞이고, 그 목록이 바뀔 때마다 내용 해시도 바뀐다.
+  const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${Object.values(sections).join(" ")}`;
   const due = normalizeDate(job.end);
   return {
     source: "sk-careers",
@@ -217,7 +265,7 @@ export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    ...readPostingSections(detailHtml, title),
+    ...sections,
   };
 }
 

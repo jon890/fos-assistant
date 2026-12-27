@@ -18,6 +18,7 @@ const html = `<body><h2>가온상점 백엔드 개발자</h2>
 <table><tr><th>담당업무</th><td>가상 상점의 주문 서버를 만듭니다.<br>혜택(쿠폰) 서비스를 운영합니다.</td></tr>
 <tr><th>지원자격</th><td>- 주요 업무와 비슷한 일을 해 본 분<br>- 응답 &lt; 1초를 지켜 본 분<br>- 우대사항에 없는 일도 배우는 분</td></tr>
 <tr><th>우대사항</th><td>- 가상 언어 경험</td></tr>
+<tr><td>기타 안내사항</td></tr><tr><td>- 가상 접수 기한과 첨부 안내</td></tr>
 <tr><th>근무지</th><td>가상시</td></tr></table></body>`;
 
 const originalFetch = globalThis.fetch;
@@ -25,7 +26,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-test("CJ 공고는 페이지에 적힌 업무와 지원자격, 우대사항을 담는다", () => {
+test("CJ 공고는 페이지에 적힌 업무와 지원자격, 우대사항을 담고 기타 안내에서 끝낸다", () => {
   expect(parseCjPosting(job, html)).toMatchObject({
     mainTasks:
       "가상 상점의 주문 서버를 만듭니다. 혜택(쿠폰) 서비스를 운영합니다.",

@@ -77,6 +77,59 @@ test("SK 수집은 목록과 상세를 이어 본문이 든 공고를 낸다", a
   });
 });
 
+const refs = (text: string): string =>
+  [...text].map((char) => `&#${char.codePointAt(0)};`).join("");
+const section = (title: string, body: string): string =>
+  `<div><h2 class="detail-content-title">${refs(title)}</h2>${body}</div>`;
+const label = (text: string): string =>
+  `<strong class="item-label">${refs(text)}</strong>`;
+const group = (title: string, item: string): string =>
+  `<strong class="asset-title">${refs(title)}</strong><ul class="asset-list"><li>${refs(item)}</li></ul>`;
+
+// 본문이 공고 제목보다 앞에 있고 글자가 숫자 문자 참조로 적힌 실제 구조를 본떴다. 내용은 지어냈다.
+const formHtml = `<body><div class="menu">직무소개</div>
+<div class="detail-content-wrapper wide"><!-- 공고 소개를 폼으로 작성한 경우 <div> -->
+${section("이런 일을 합니다.", label("담당업무") + group("담당 업무", "가상 서버를 만듭니다. 지연 < 10ms") + group("업무 환경 및 문화", "가상 회의가 짧습니다."))}
+${section("이런 분과 함께 하고 싶습니다.", label("필수 자격요건") + group("필요 역량 및 경험", "가상 경력 3년") + label("우대사항") + group("성향 및 캐릭터", "가상으로 꼼꼼한 분"))}
+${section("이런 경험이 있다면 더 환영합니다.", label("우대사항") + group("담당 업무", "가상 도구 경험"))}
+${section("이러한 여정으로 진행됩니다.", label("전형절차") + "<p>가상 면접</p>")}
+${section("미리 확인해 주세요.", label("지원자격") + "<p>가상 안내</p>")}
+</div>
+<ul><li><a>비슷한 Kubernetes 공고</a></li></ul>
+<div class="floating-box"><h2 class="box-title">${refs("<가온 서비스> 백엔드 개발")}</h2><button>관심공고등록</button> <button>공유하기버튼</button> <button>닫기</button></div>
+<p>Copyright © 2026 가온</p></body>`;
+
+test("SK 본문이 공고 제목보다 앞에 있어도 큰 절로만 업무와 자격, 우대를 나눈다", () => {
+  expect(parseSkPosting(job, formHtml)).toMatchObject({
+    mainTasks:
+      "담당업무 담당 업무 가상 서버를 만듭니다. 지연 < 10ms 업무 환경 및 문화 가상 회의가 짧습니다.",
+    requirements:
+      "필수 자격요건 필요 역량 및 경험 가상 경력 3년 우대사항 성향 및 캐릭터 가상으로 꼼꼼한 분",
+    preferred: "우대사항 담당 업무 가상 도구 경험",
+  });
+});
+
+test("SK 페이지의 비슷한 공고가 바뀌어도 이 공고의 내용은 같다", () => {
+  expect(parseSkPosting(job, formHtml.replace("Kubernetes", "LLM"))).toEqual(
+    parseSkPosting(job, formHtml),
+  );
+});
+
+test("SK 페이지에 단추와 바닥글만 있으면 본문을 비우고 오류로 알린다", async () => {
+  stubFetch(
+    () =>
+      new Response(formHtml.slice(formHtml.indexOf('<div class="floating'))),
+  );
+  const result = await skCareersAdapter.collect({
+    targetRoleOnly: true,
+    wantedLimit: 0,
+  });
+  expect(result).toMatchObject({
+    postings: [{ mainTasks: "", requirements: "", preferred: "" }],
+    errors: ["sk-careers detail T1: 업무와 자격을 찾지 못했다"],
+  });
+});
+
 test("SK 상세를 읽지 못하면 본문을 비우고 실패를 알린다", async () => {
   stubFetch(() => new Response("", { status: 503 }));
   const result = await skCareersAdapter.collect({
