@@ -193,6 +193,9 @@ class GeneratedImageEndpointTest {
         assertThat(response.statusCode()).as("응답: %s", response.body()).isEqualTo(200);
         ChatArtifact row = rows.findAll().stream().filter(it -> it.conversationId().equals(conversation.id())).findFirst().orElseThrow();
         assertThat(row.generationFoundLinkFlags()).isEqualTo("01");
+        assertThat(jdbc.queryForObject("SELECT agent_id FROM chat_artifact WHERE id = ?", Long.class, row.id()))
+            .as("그림을 올린 실행의 에이전트가 남는다")
+            .isEqualTo(agent.id());
 
         ChatMessage answer = messages.save(ChatMessage.fromAssistant(conversation.id(), "그렸어요", null, NOW));
         artifactService.recordTurn(conversation.id(), answer.id(), NOW);

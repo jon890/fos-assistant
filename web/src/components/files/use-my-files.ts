@@ -11,12 +11,12 @@ import {
   type VaultList,
 } from "@/lib/artifact-vault-api";
 
-export type Usage = Omit<VaultList, "items" | "nextCursor">;
-
 export type FileListFilter = {
   kind: VaultKind | null;
   q: string;
   conversation: string | null;
+  /** 고른 에이전트의 `key` 다 */
+  agent: string | null;
 };
 
 const LOAD_FAILED = "내 파일을 불러오지 못했어요.";
@@ -28,8 +28,8 @@ const LOAD_FAILED = "내 파일을 불러오지 못했어요.";
  */
 export function useMyFiles(
   filter: FileListFilter,
-  /** 목록 응답에 함께 온 용량이다. 사진과 파일 목록이 한 용량 줄을 쓴다 */
-  onUsage: (usage: Usage) => void,
+  /** 목록 응답이 올 때마다 부른다. 사진과 파일 목록이 용량 줄과 에이전트 고르기를 함께 쓴다 */
+  onPage: (page: VaultList) => void,
 ) {
   const [items, setItems] = useState<VaultItem[] | null>(null);
   // 지금 줄을 읽은 종류다. 종류를 바꾸면 새 종류의 첫 쪽이 올 때까지 옛 종류의 줄을 그리지 않는다.
@@ -44,13 +44,18 @@ export function useMyFiles(
   const generation = useRef(0);
   // 지금 보이는 쪽을 읽은 조건의 번호다. 조건을 바꿔 첫 쪽을 다시 읽는 동안에는 옛 조건의 커서로 다음 쪽을 읽지 않는다.
   const loaded = useRef(0);
-  const { kind, q, conversation } = filter;
+  const { kind, q, conversation, agent } = filter;
 
   useEffect(() => {
     const current = ++generation.current;
     void (async () => {
       try {
-        const response = await fetchVaultItems({ kind, q, conversation });
+        const response = await fetchVaultItems({
+          kind,
+          q,
+          conversation,
+          agent,
+        });
         if (current !== generation.current) return;
         if (!response.ok) {
           setFailure(await describeFailure(response, VAULT_ERRORS));
@@ -64,7 +69,7 @@ export function useMyFiles(
         setLoadedKind(kind);
         setItems(page.items);
         setNextCursor(page.nextCursor);
-        onUsage(page);
+        onPage(page);
         setFailure(null);
         setMoreFailed(false);
       } catch {
@@ -80,7 +85,7 @@ export function useMyFiles(
       setItems([]);
       setNextCursor(null);
     }
-  }, [kind, q, conversation, attempt, onUsage]);
+  }, [kind, q, conversation, agent, attempt, onPage]);
 
   const loadMore = useCallback(async () => {
     const current = generation.current;
@@ -91,6 +96,7 @@ export function useMyFiles(
         kind,
         q,
         conversation,
+        agent,
         before: nextCursor,
       });
       if (current !== generation.current) return;
@@ -102,14 +108,14 @@ export function useMyFiles(
       if (current !== generation.current) return;
       setItems((previous) => [...(previous ?? []), ...page.items]);
       setNextCursor(page.nextCursor);
-      onUsage(page);
+      onPage(page);
       setMoreFailed(false);
     } catch {
       if (current === generation.current) setMoreFailed(true);
     } finally {
       setMoreBusy(false);
     }
-  }, [kind, q, conversation, nextCursor, moreBusy, onUsage]);
+  }, [kind, q, conversation, agent, nextCursor, moreBusy, onPage]);
 
   /** 지운 줄을 뺀다. 이미 읽은 쪽은 그대로 둔다. */
   const drop = useCallback((ids: readonly number[]) => {
@@ -133,10 +139,10 @@ export function useMyFiles(
 
 export type MyFilesList = ReturnType<typeof useMyFiles>;
 
-/** 용량만 다시 읽는다. 읽지 못하면 null 이고, 용량 줄은 다음에 목록을 읽을 때 맞춰진다. */
-export async function fetchUsage(): Promise<Usage | null> {
+/** 용량과 고를 수 있는 에이전트만 다시 읽는다. 읽지 못하면 null 이고 다음에 목록을 읽을 때 맞춰진다. */
+export async function fetchSummary(): Promise<VaultList | null> {
   try {
-    // 용량만 필요하므로 조건 없이 한 줄만 받는다. 낱말을 붙이면 서버가 제목을 모두 다시 푼다.
+    // 목록은 쓰지 않으므로 조건 없이 한 줄만 받는다. 낱말을 붙이면 서버가 제목을 모두 다시 푼다.
     const response = await fetchVaultItems({ limit: 1 });
     return response.ok ? ((await response.json()) as VaultList) : null;
   } catch {
