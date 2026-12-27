@@ -5,7 +5,7 @@ import { registerConnection } from "@/lib/connection";
 import {
   CARD_OAUTH_CHANNEL,
   oauthOutcomeMessage,
-  oauthStartFailure,
+  oauthFailureMessage,
   rememberCardOAuth,
   safeCardOAuthResult,
   startOAuth,
@@ -79,6 +79,7 @@ export function useConnectionCard(
 
   // 단추 연결의 새 창이 결과를 알리거나 이 창이 다시 보이면 다시 읽는다. 알림이 오지 않아도 끝을 놓치지 않게 한다
   const connectorId = card?.connectorId;
+  const oauth = card?.oauth ?? null;
   useEffect(() => {
     if (!connectorId) return;
     const channel =
@@ -90,7 +91,8 @@ export function useConnectionCard(
         const result = safeCardOAuthResult(event.data);
         if (!result || result.connectorId !== connectorId) return;
         if (result.outcome === "CONNECTED") void refresh();
-        else setFailure(oauthOutcomeMessage(result.outcome, result.reason));
+        else
+          setFailure(oauthOutcomeMessage(result.outcome, result.reason, oauth));
       };
     const visible = () => {
       if (document.visibilityState === "visible") void refresh();
@@ -100,7 +102,7 @@ export function useConnectionCard(
       channel?.close();
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [connectorId, refresh]);
+  }, [connectorId, oauth, refresh]);
 
   /** 칸 값을 지금 연결 등록 API 로 저장한다. 비밀 칸은 응답을 받으면 비운다. */
   const save = async () => {
@@ -127,7 +129,7 @@ export function useConnectionCard(
     setBusy(false);
     if (!result.ok) {
       popup?.close();
-      return setFailure(oauthStartFailure(card.oauth, result));
+      return setFailure(oauthFailureMessage(card.oauth, result));
     }
     if (popup) {
       rememberCardOAuth(card.connectorId);

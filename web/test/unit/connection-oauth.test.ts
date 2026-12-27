@@ -4,7 +4,7 @@ import {
   isOAuthOutcome,
   isOAuthReason,
   oauthOutcomeMessage,
-  oauthStartFailure,
+  oauthFailureMessage,
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
@@ -125,14 +125,38 @@ test("앱이 없어 시작하지 못하면 단추로만 연결하는 플러그�
     message: "값을 직접 입력해 연결해 주세요.",
   };
   const google = { provider: "google", fields: [] as string[] };
-  assert.match(oauthStartFailure(google, failure), /관리자에게 부탁해 주세요/);
+  assert.match(
+    oauthFailureMessage(google, failure),
+    /관리자에게 부탁해 주세요/,
+  );
   assert.equal(
-    oauthStartFailure({ ...google, fields: ["client_id"] }, failure),
+    oauthFailureMessage({ ...google, fields: ["client_id"] }, failure),
     failure.message,
   );
   assert.equal(
-    oauthStartFailure(google, { code: "OTHER", message: "다른 까닭" }),
+    oauthFailureMessage(google, { code: "OTHER", message: "다른 까닭" }),
     "다른 까닭",
+  );
+});
+
+test("단추로만 연결하는 플러그인은 확인에 실패해도 넣은 값을 탓하지 않는다", () => {
+  const google = { provider: "google", fields: [] as string[] };
+  for (const [code, expected] of [
+    ["CONNECTOR_NOT_CONNECTED", "다시 연결해 주세요."],
+    ["CONNECTOR_CREDENTIAL_REJECTED", "다시 연결해 주세요."],
+    ["CONNECTOR_FORBIDDEN", "이 계정의 권한으로는 쓸 수 없어요."],
+  ] as const) {
+    assert.equal(
+      oauthOutcomeMessage("VERIFY_FAILED", code, google),
+      `연결을 확인하지 못했어요. ${expected}`,
+    );
+  }
+  assert.equal(
+    oauthOutcomeMessage("VERIFY_FAILED", "CONNECTOR_FORBIDDEN", {
+      ...google,
+      fields: ["client_id"],
+    }),
+    "연결을 확인하지 못했어요. 이 값으로는 쓸 수 없어요.",
   );
 });
 

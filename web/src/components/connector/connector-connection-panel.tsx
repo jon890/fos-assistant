@@ -43,7 +43,7 @@ import {
 } from "@/lib/connection";
 import {
   oauthButtonOnly,
-  oauthStartFailure,
+  oauthFailureMessage,
   providerName,
   safeAuth,
   startOAuth,
@@ -137,7 +137,7 @@ export function ConnectorConnectionPanel({
     const started = await startOAuth(id, startValues);
     if (!started.ok) {
       setPending(null);
-      return setError(oauthStartFailure(oauth, started));
+      return setError(oauthFailureMessage(oauth, started));
     }
     window.location.assign(started.data.authorizeUrl);
   }
@@ -263,17 +263,10 @@ export function ConnectorConnectionPanel({
       if (fresh.ok) {
         setLoaded({ kind: "ready", connector, connection: fresh.data });
       }
-      // 단추로만 연결했으면 넣은 값이 없어 값을 다시 보라고 하지 않는다.
-      if (
-        buttonOnly &&
-        (result.code === "CONNECTOR_NOT_CONNECTED" ||
-          result.code === "CONNECTOR_CREDENTIAL_REJECTED")
-      )
-        return setError("다시 연결해 주세요.");
       return setError(
-        result.code === "CONNECTOR_NOT_CONNECTED"
+        result.code === "CONNECTOR_NOT_CONNECTED" && !buttonOnly
           ? "값을 다시 입력해 연결해 주세요."
-          : result,
+          : oauthFailureMessage(oauth, result),
       );
     }
     setPending(null);
@@ -350,6 +343,7 @@ export function ConnectorConnectionPanel({
             returned={notices.returned}
             revoke={notices.revoke}
             provider={oauth?.provider ?? auth.provider}
+            oauth={oauth}
             canRetry={oauth?.ready === true}
             busy={busy || !canStart}
             onRetry={() => void connectWithOAuth()}

@@ -270,9 +270,14 @@ test("입력 칸이 없는 플러그인의 연결이 끊기면 다시 연결 단
   );
   noManualEntry(screen);
   assert.match(screen.text, /Google 연결이 끊겼어요\. 다시 연결해 주세요\./);
-  for (code of ["CONNECTOR_NOT_CONNECTED", "CONNECTOR_CREDENTIAL_REJECTED"]) {
+  for (code of [
+    "CONNECTOR_NOT_CONNECTED",
+    "CONNECTOR_CREDENTIAL_REJECTED",
+    "CONNECTOR_FORBIDDEN",
+  ]) {
     await screen.click("연결 다시 확인");
-    assert.equal(screen.role("alert")[0]!.text, "다시 연결해 주세요.", code);
+    const [alert] = screen.role("alert");
+    assert.match(alert!.text, /다시 연결해 주세요|이 계정의 권한으로는/, code);
   }
   await screen.click("Google 으로 다시 연결");
   assert.deepEqual(asked.at(-1)?.body, { values: {} });

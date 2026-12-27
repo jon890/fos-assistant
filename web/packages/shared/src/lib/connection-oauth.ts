@@ -77,15 +77,28 @@ export function oauthSetupMessage(provider: string | null | undefined): string {
   return `관리자가 아직 ${providerName(provider)} 연결을 설정하지 않았어요. 관리자에게 부탁해 주세요.`;
 }
 
-/** 단추 연결을 시작하지 못한 까닭이다. 단추로만 연결하면 값을 직접 넣으라고 하지 않는다. */
-export function oauthStartFailure(
-  oauth: { provider: string; fields: readonly string[] } | null,
+type ButtonDeclaration = { provider: string; fields: readonly string[] };
+
+/**
+ * 단추 연결의 시작이나 확인이 실패한 까닭이다.
+ * 단추로만 연결하면 넣은 값이 없으므로, 값을 말하는 공통 문구 대신 할 수 있는 일을 알린다.
+ */
+export function oauthFailureMessage(
+  oauth: ButtonDeclaration | null | undefined,
   failure: { code: string; message: string },
 ): string {
-  return failure.code === "CONNECTOR_OAUTH_NOT_CONFIGURED" &&
-    oauthButtonOnly(oauth)
-    ? oauthSetupMessage(oauth?.provider)
-    : failure.message;
+  if (!oauthButtonOnly(oauth)) return failure.message;
+  switch (failure.code) {
+    case "CONNECTOR_OAUTH_NOT_CONFIGURED":
+      return oauthSetupMessage(oauth?.provider);
+    case "CONNECTOR_NOT_CONNECTED":
+    case "CONNECTOR_CREDENTIAL_REJECTED":
+      return "다시 연결해 주세요.";
+    case "CONNECTOR_FORBIDDEN":
+      return "이 계정의 권한으로는 쓸 수 없어요.";
+    default:
+      return failure.message;
+  }
 }
 
 export function isOAuthOutcome(value: unknown): value is OAuthOutcome {
@@ -103,6 +116,7 @@ export function isOAuthReason(value: unknown): value is string {
 export function oauthOutcomeMessage(
   outcome: OAuthOutcome,
   reason: string | null,
+  oauth: ButtonDeclaration | null = null,
 ): string | null {
   switch (outcome) {
     case "CONNECTED":
@@ -117,7 +131,7 @@ export function oauthOutcomeMessage(
     case "APP_REJECTED":
       return "관리자 설정 문제로 연결하지 못했어요.";
     case "VERIFY_FAILED":
-      return `연결을 확인하지 못했어요. ${connectionErrorMessage(reason ?? "")}`;
+      return `연결을 확인하지 못했어요. ${oauthFailureMessage(oauth, { code: reason ?? "", message: connectionErrorMessage(reason ?? "") })}`;
     case "SUPERSEDED":
       return "나중에 시작한 연결이 있어 이 연결은 쓰지 않았어요.";
     case "UNAVAILABLE":

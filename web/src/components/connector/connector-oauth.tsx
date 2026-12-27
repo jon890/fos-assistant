@@ -161,6 +161,7 @@ export function OAuthResultNotice({
   outcome,
   reason,
   provider,
+  oauth,
   canRetry,
   busy,
   onRetry,
@@ -168,11 +169,12 @@ export function OAuthResultNotice({
   outcome: OAuthOutcome;
   reason: string | null;
   provider: string | null;
+  oauth: ConnectorOAuth | null;
   canRetry: boolean;
   busy: boolean;
   onRetry(): void;
 }) {
-  const message = oauthOutcomeMessage(outcome, reason);
+  const message = oauthOutcomeMessage(outcome, reason, oauth);
   if (message === null) {
     return (
       <Notice variant="success" role="status" data-testid="oauth-result">
@@ -204,6 +206,7 @@ export function OAuthNotices({
   returned,
   revoke,
   provider,
+  oauth,
   canRetry,
   busy,
   onRetry,
@@ -211,6 +214,7 @@ export function OAuthNotices({
   returned: { outcome: OAuthOutcome; reason: string | null } | null;
   revoke: ConnectionOAuthRevoke | null;
   provider: string | null;
+  oauth: ConnectorOAuth | null;
   canRetry: boolean;
   busy: boolean;
   onRetry(): void;
@@ -222,6 +226,7 @@ export function OAuthNotices({
           outcome={returned.outcome}
           reason={returned.reason}
           provider={provider}
+          oauth={oauth}
           canRetry={canRetry}
           busy={busy}
           onRetry={onRetry}
