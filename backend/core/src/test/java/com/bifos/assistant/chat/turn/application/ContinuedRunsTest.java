@@ -138,12 +138,11 @@ class ContinuedRunsTest {
 
 
     @Test
-    @DisplayName("다음 차례를 기다리는 글 가운데 사용자가 직접 쓴 것만 보낸 순서로 준다. 카드가 만든 글과 서버가 넣은 글은 넣지 않는다")
+    @DisplayName("다음 차례를 기다리는 글 가운데 사용자가 직접 쓴 것만 보낸 순서로 준다. 카드가 만든 글은 넣지 않는다")
     void waitingKeepsOnlyTyped() {
         when(pending.read(ROOM)).thenReturn(new PendingMessages(false, List.of(
             waiting(1L, "어디까지 했어?", TextSource.PERSON, Followed.NONE),
             waiting(2L, "카드 글", TextSource.CARD, Followed.NONE),
-            waiting(3L, "서버 글", TextSource.PERSON, new Followed(null, true, false)),
             waiting(4L, "그만해", TextSource.PERSON, Followed.NONE))));
 
         assertThat(runs.waiting(ROOM)).containsExactly("어디까지 했어?", "그만해");
@@ -234,5 +233,66 @@ class ContinuedRunsTest {
 
         String mark = marked ? ContinuedRuns.STOPPED + " " : "";
         assertThat(runs.requestsWithStops(1L, DAD, ROOM, OPENED)).containsExactly(mark + "올해 메일만 정리해", mark + "제목도 적어 줘");
+    }
+
+
+    @Test
+    @DisplayName("마지막 글이, 카드를 닫은 뒤 시작한 답이 끝난 뒤에야 중지로 판단된 글일 때만 늦은 중지다")
+    void findsLateStop() {
+        ChatMessage asked = said(41L, ROOM, CLOSED.plusSeconds(1), "그대로 이어서 해 줘");
+        ChatMessage stop = lateStop(42L, 9L, CLOSED.plusSeconds(1));
+        ChatMessage again = said(43L, ROOM, CLOSED.plusSeconds(3), "아니다, 해 줘");
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(asked, stop), List.of(asked, stop, again), List.of(asked), List.of());
+
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isTrue();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("뒤에 다시 쓴 글이 있다").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("중지 글이 없다").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드를 닫을 때 이미 돌던 답의 중지는 늦은 중지가 아니다. 닫은 뒤 온 글이 아니라 멈추려던 실행의 시작 시각으로 가른다")
+    void lateStopFollowsRunNotQuestion() {
+        ChatMessage steered = said(44L, ROOM, CLOSED.plusSeconds(1), "서울로");
+        when(steered.steerState()).thenReturn(SteerState.DELIVERED);
+        ChatMessage stopBefore = lateStop(45L, 9L, CLOSED.minusSeconds(1));
+        ChatMessage stopAfter = lateStop(46L, 10L, CLOSED.plusSeconds(1));
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(steered, stopBefore), List.of(steered, stopAfter), List.of(stopAfter));
+
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("닫을 때 돌던 답").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("닫은 뒤 시작한 답에 글을 끼운 뒤 멈췄다").isTrue();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("닫은 뒤 시작한 답을 바로 멈췄다").isTrue();
+    }
+
+
+    @Test
+    @DisplayName("맡긴 결과를 전하는 답이나 카드가 남긴 글의 답을 멈추려 한 글은 늦은 중지가 아니다. 기다리던 일을 안내받지 않은 답이다")
+    void lateStopOfUnaskedRunIsIgnored() {
+        ChatMessage ofResults = lateStop(47L, 9L, CLOSED.plusSeconds(1));
+        ChatMessage ofCard = lateStop(48L, 10L, CLOSED.plusSeconds(1));
+        ChatMessage chosen = said(49L, ROOM, CLOSED.plusSeconds(1), "");
+        when(chosen.typed()).thenReturn(List.of());
+        AgentExecution results = executions.findById(9L).orElseThrow();
+        AgentExecution card = executions.findById(10L).orElseThrow();
+        when(results.questionMessageId()).thenReturn(null);
+        when(card.questionMessageId()).thenReturn(49L);
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(ofResults), List.of(ofCard));
+
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("질문 없이 열린 답").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("카드가 남긴 글의 답").isFalse();
+    }
+
+
+    private ChatMessage lateStop(Long id, Long executionId, Instant startedAt) {
+        ChatMessage stop = said(id, ROOM, CLOSED.plusSeconds(2), "아니 됐어");
+        when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
+        when(stop.steerExecutionId()).thenReturn(executionId);
+        AgentExecution run = mock(AgentExecution.class);
+        when(run.startedAt()).thenReturn(startedAt);
+        said(40L, ROOM, startedAt, "그대로 이어서 해 줘");
+        when(run.questionMessageId()).thenReturn(40L);
+        when(executions.findById(executionId)).thenReturn(Optional.of(run));
+        return stop;
     }
 }

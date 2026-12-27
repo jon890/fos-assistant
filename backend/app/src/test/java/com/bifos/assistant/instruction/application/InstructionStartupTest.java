@@ -405,6 +405,40 @@ class InstructionStartupTest {
     }
 
 
+    @Test
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @DisplayName("계좌번호를 저장한 계좌로 보내는 기억 지침은 빈 DB 와 앞 번호까지 적용된 DB 어느 쪽으로 떠도 두 부분으로 쓰이고, 관리자가 끝에 더한 문장은 모든 실행이 받는 부분에 남는다")
+    void advancesMemoryAccountRulesFromEmptyAndPreviousDatabase() {
+        InstructionTestSupport.clear(jdbc);
+        realImage(InstructionCatalog.current()).start();
+        assertMemoryAccountRules();
+
+        InstructionTestSupport.clear(jdbc);
+        InstructionDeclaration now = InstructionCatalog.MEMORY;
+        InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(2), now.title(), Set.of(), now.slots(),
+            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked").contains(name)).collect(Collectors.toSet()));
+        Image previous = realImage(replaced(now, first));
+        previous.start();
+        documents.save(first, previous.sets.current().body(first) + "\n관리자가 더한 문장.", 1, 7L);
+        String before = stored(first.id());
+
+        realImage(InstructionCatalog.current()).check();
+        realImage(InstructionCatalog.current()).start();
+
+        assertMemoryAccountRules();
+        assertThat(realImage(InstructionCatalog.current()).sets.current().part(now, "common")).endsWith("\n관리자가 더한 문장.");
+        assertThat(stored(first.id())).isEqualTo(before);
+    }
+
+
+    private void assertMemoryAccountRules() {
+        InstructionSets sets = realImage(InstructionCatalog.current()).sets;
+        assertThat(sets.current().part(InstructionCatalog.MEMORY, "account")).contains("account_save", "account_list");
+        assertThat(sets.current().part(InstructionCatalog.MEMORY, "common")).startsWith("기억은 사용자에게 승인받지 않고 바로 저장된다.")
+            .contains("요청해도 기억에 남기지 않는다.").doesNotContain("account_");
+    }
+
+
     /** 저장소의 사본과 변경 파일을 든 이미지다. 선언보다 새 번호의 변경 파일은 그 이미지에 없던 것이라 뺀다. */
     private Image realImage(InstructionCatalog catalog) {
         Map<InstructionId, InstructionChange> known = new TreeMap<>(new InstructionChanges().read());
@@ -422,6 +456,11 @@ class InstructionStartupTest {
     private static InstructionCatalog previousBriefing(InstructionId first) {
         InstructionDeclaration now = InstructionCatalog.BRIEFING;
         InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(now.parts(), "web.press"), without(now.slots(), "press"), now.names());
+        return replaced(now, previous);
+    }
+
+
+    private static InstructionCatalog replaced(InstructionDeclaration now, InstructionDeclaration previous) {
         return new InstructionCatalog(InstructionCatalog.current().declarations().stream()
             .map(declaration -> declaration.equals(now) ? previous : declaration).toList());
     }

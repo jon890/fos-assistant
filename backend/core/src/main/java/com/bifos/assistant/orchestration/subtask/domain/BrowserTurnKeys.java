@@ -15,15 +15,15 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class BrowserTurnKeys {
 
-    private static final String SUBTASK = "subtask:";
-    private static final String TURN = "turn:";
+    private static final String SUBTASK = AgentExecution.SUBTASK_WORK;
+    private static final String TURN = AgentExecution.TURN_WORK;
     private static final String ACTION = "action:";
     private static final String OFFER = "offer:";
 
 
-    /** 그 실행이 브라우저 차례 줄에 서는 열쇠다. */
+    /** 그 실행이 브라우저 차례 줄에 서는 열쇠다. 카드 뒤에 이어 가는 답은 카드를 띄운 일의 열쇠를 그대로 쓴다. */
     public static String of(AgentExecution execution) {
-        return execution.subtaskId() != null ? subtask(execution.subtaskId()) : root(execution.treeRootId());
+        return AgentExecution.browserWork(execution);
     }
 
 
