@@ -65,7 +65,7 @@ public class EvalRunStore {
                 update(run);
             }
             if (run.kind() == QualityRunKind.EVAL) {
-                saveItems(run.id(), run.evalResult().items());
+                saveItems(run.id(), run.evalResult());
             }
             return run;
         });
@@ -129,12 +129,12 @@ public class EvalRunStore {
     }
 
 
-    private void saveItems(Long runId, List<ItemResult> items) {
+    private void saveItems(Long runId, EvalResult result) {
         List<ItemResult> stored = items(List.of(runId)).getOrDefault(runId, List.of());
-        Map<List<String>, Integer> attempts = new HashMap<>();
-        for (ItemResult item : items) {
-            // 회차는 같은 문항이 나온 순서다. 이 서버의 실행은 문항마다 한 번 돌고, 올린 결과는 여러 번 돌았을 수 있다
-            int attempt = attempts.merge(List.of(item.bundle(), item.question()), 1, Integer::sum);
+        List<Integer> attempts = result.attempts();
+        for (int index = 0; index < attempts.size(); index++) {
+            ItemResult item = result.items().get(index);
+            int attempt = attempts.get(index);
             Optional<ItemResult> before = stored.stream().filter(existing -> existing.sameQuestion(item)).skip(attempt - 1L).findFirst();
             if (before.isEmpty()) {
                 database.query(jdbc -> values(jdbc.sql("""
