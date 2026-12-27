@@ -3,11 +3,14 @@ package com.bifos.assistant.quality.question.application.service;
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.question.domain.BundleFile;
+import com.bifos.assistant.quality.question.domain.DefinitionBody;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
+import com.bifos.assistant.quality.question.domain.StoredDefinition;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
 import com.bifos.assistant.quality.question.domain.type.DefinitionReason;
 import com.bifos.assistant.quality.question.infra.BundleFiles;
 import com.bifos.assistant.quality.question.infra.repository.EvalDefinitionStore;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,7 +43,9 @@ public class EvalDefinitionDeploy {
     public void apply() {
         List<BundleFile> read = read();
         store.inTransaction(() -> {
-            Map<String, List<EvalDefinition>> stored = store.findAll().stream().collect(Collectors.groupingBy(EvalDefinition::bundle));
+            // 겹침을 본 뒤에 화면이 같은 묶음을 고치지 못하게 한다. 읽기 전에 잠가야 앞 저장이 보인다
+            read.stream().map(BundleFile::key).sorted().forEach(store::lockBundle);
+            Map<String, List<StoredDefinition>> stored = store.findStored().stream().collect(Collectors.groupingBy(each -> each.definition().bundle()));
             DefinitionReason added = stored.isEmpty() ? DefinitionReason.SEED : DefinitionReason.DEPLOY;
             read.forEach(file -> apply(file, stored.getOrDefault(file.key(), List.of()), added));
             return null;
@@ -60,22 +65,25 @@ public class EvalDefinitionDeploy {
     }
 
 
-    private void apply(BundleFile file, List<EvalDefinition> stored, DefinitionReason added) {
+    private void apply(BundleFile file, List<StoredDefinition> stored, DefinitionReason added) {
         Optional<EvalBundle> bundle = valid(() -> bundles.readBundle(file.key(), file.bundle().body()));
         if (bundle.isEmpty()) {
             // 통과 기준을 몰라 문항도 검사할 수 없다
             return;
         }
         file.problems().forEach(EvalDefinitionDeploy::rejected);
-        Set<String> duplicates = EvalBundles.duplicateIds(file.questions().stream().map(BundleFile.Entry::body).toList());
-        Map<String, EvalDefinition> before = stored.stream().collect(Collectors.toMap(EvalDefinition::question, Function.identity()));
-        boolean applied = apply(file.key(), file.bundle(), 0, before.get(""), added);
+        Map<String, StoredDefinition> before = stored.stream().collect(Collectors.toMap(each -> each.definition().question(), Function.identity()));
+        EvalBundle fromFile = bundle.get();
+        EvalBundle now = now(file, before).orElse(fromFile);
+        boolean broken = replaces(before, file.bundle()) && breaks(file, now, fromFile, before);
+        boolean applied = !broken && apply(file.key(), file.bundle(), 0, definition(before, ""), added);
+        // 화면에서 고쳐 파일의 글을 기다리게 둔 묶음이면 문항은 화면의 글로 돈다
+        EvalBundle header = !broken && replaces(before, file.bundle()) ? fromFile : now;
+        Set<String> refused = refused(file, header, before);
         for (int index = 0; index < file.questions().size(); index++) {
             BundleFile.Entry entry = file.questions().get(index);
-            EvalDefinition definition = before.get(entry.question());
-            boolean fresh = definition == null || entry.rev() > definition.appliedRev();
-            if (!fresh || valid(() -> check(bundle.get(), entry, duplicates)).isPresent()) {
-                applied |= apply(file.key(), entry, index, definition, added);
+            if (!refused.contains(entry.question())) {
+                applied |= apply(file.key(), entry, index, definition(before, entry.question()), added);
             }
         }
         if (applied) {
@@ -84,9 +92,84 @@ public class EvalDefinitionDeploy {
     }
 
 
-    private BundleFile.Entry check(EvalBundle bundle, BundleFile.Entry entry, Set<String> duplicates) {
-        bundles.checkQuestion(bundle, entry.body(), duplicates);
-        return entry;
+    /** 파일의 묶음 글이 DB 에 남을 문항을 건너뛰게 만드는가. 화면에서 묶음을 고칠 때와 같은 기준이다. */
+    private boolean breaks(BundleFile file, EvalBundle now, EvalBundle fromFile, Map<String, StoredDefinition> before) {
+        Set<String> replacing = file.questions().stream().filter(entry -> replaces(before, entry) && readable(fromFile, entry.body()))
+            .map(BundleFile.Entry::question).collect(Collectors.toSet());
+        Optional<String> broken = before.values().stream()
+            .filter(each -> each.definition().kind() == DefinitionKind.QUESTION && !replacing.contains(each.definition().question()))
+            .filter(each -> readable(now, each.current().body()) && !each.current().body().flag("resting") && !readable(fromFile, each.current().body()))
+            .map(each -> each.definition().question()).findFirst();
+        broken.ifPresent(question -> rejected("invalid eval bundle " + file.key() + ".json: breaks question " + question + " of the bundle"));
+        return broken.isPresent();
+    }
+
+
+    /** DB 에 있는 묶음의 지금 글이다. 아직 없거나, 앞 이미지라 읽지 못하면 비어 있다. */
+    private Optional<EvalBundle> now(BundleFile file, Map<String, StoredDefinition> before) {
+        try {
+            return Optional.ofNullable(before.get("")).map(stored -> bundles.readBundle(file.key(), stored.current().body()));
+        } catch (IllegalStateException ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    /**
+     * 반영하지 않을 문항이다. DB 에 남을 글과 {@code {store}} 를 펼친 id 가 겹치면 DB 에 먼저 있는 글을 두고 파일의 글을 뺀다. 빠진 글 때문에 DB 의 글이 남으면
+     * 그 글과도 겹치지 않을 때까지 다시 본다.
+     */
+    private Set<String> refused(BundleFile file, EvalBundle header, Map<String, StoredDefinition> before) {
+        Set<String> refused = new HashSet<>();
+        for (BundleFile.Entry entry : file.questions()) {
+            EvalDefinition definition = definition(before, entry.question());
+            if ((definition == null || entry.rev() > definition.appliedRev()) && !valid(header, entry, Set.of())) {
+                refused.add(entry.question());
+            }
+        }
+        int refusedBefore;
+        do {
+            refusedBefore = refused.size();
+            Map<String, DefinitionBody> after = before.values().stream().filter(each -> each.definition().kind() == DefinitionKind.QUESTION)
+                .collect(Collectors.toMap(each -> each.definition().question(), each -> each.current().body()));
+            List<BundleFile.Entry> replacing = file.questions().stream()
+                .filter(entry -> !refused.contains(entry.question()) && replaces(before, entry)).toList();
+            replacing.forEach(entry -> after.put(entry.question(), entry.body()));
+            Set<String> duplicates = EvalBundles.duplicateIds(List.copyOf(after.values()));
+            replacing.stream().filter(entry -> !valid(header, entry, duplicates)).forEach(entry -> refused.add(entry.question()));
+        } while (refused.size() > refusedBefore);
+        return refused;
+    }
+
+
+    /** 이 파일의 글이 새로 쓰이는가. */
+    private static boolean replaces(Map<String, StoredDefinition> before, BundleFile.Entry entry) {
+        EvalDefinition definition = definition(before, entry.question());
+        return definition == null || definition.replacedBy(entry);
+    }
+
+
+    private static EvalDefinition definition(Map<String, StoredDefinition> before, String question) {
+        StoredDefinition found = before.get(question);
+        return found == null ? null : found.definition();
+    }
+
+
+    private boolean valid(EvalBundle header, BundleFile.Entry entry, Set<String> duplicates) {
+        return valid(() -> {
+            bundles.checkQuestion(header, entry.body(), duplicates);
+            return entry;
+        }).isPresent();
+    }
+
+
+    private boolean readable(EvalBundle header, DefinitionBody body) {
+        try {
+            bundles.readQuestion(header, body, null);
+            return true;
+        } catch (IllegalStateException ex) {
+            return false;
+        }
     }
 
 

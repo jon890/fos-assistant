@@ -13,6 +13,7 @@ import com.bifos.assistant.memory.userprofile.domain.UserProfileValues;
 import com.bifos.assistant.quality.domain.EvalBundle;
 import com.bifos.assistant.quality.expect.domain.SyntheticWrite;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.DefinitionSecrets;
 import com.bifos.assistant.quality.question.domain.InvalidDefinitionException;
 import com.bifos.assistant.quality.question.domain.StoredBody;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
@@ -187,9 +188,13 @@ public class EvalBundles {
     }
 
 
-    /** 고르는 데만 쓰는 칸을 검사하고 뺀다. */
+    /** 비밀값이 없는지와 고르는 데만 쓰는 칸을 검사하고, 그 칸을 뺀다. */
     private static ObjectNode node(String name, DefinitionBody body) {
         ObjectNode node = body.node();
+        // 다른 까닭은 적힌 값을 그대로 담을 수 있어 맨 먼저 본다
+        DefinitionSecrets.find(node).ifPresent(field -> {
+            throw invalid(name, field, "a value looks like a password, card, account or identity number");
+        });
         for (String flag : List.of("local", "resting")) {
             try {
                 body.flag(flag);
@@ -363,6 +368,9 @@ public class EvalBundles {
         }
         if (bundle.timeoutMinutes() <= 0) {
             throw invalid(name, "timeoutMinutes", "timeoutMinutes must be positive");
+        }
+        if (bundle.timeoutMinutes() > EvalBundle.MAX_TIMEOUT_MINUTES) {
+            throw invalid(name, "timeoutMinutes", "timeoutMinutes must be at most " + EvalBundle.MAX_TIMEOUT_MINUTES);
         }
         if (!PassRule.RATIO.equals(bundle.pass().type()) && !bundle.pass().answerQuality()) {
             throw invalid(name, "pass.type", "unsupported pass type " + bundle.pass().type());

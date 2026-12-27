@@ -316,6 +316,120 @@ class EvalDefinitionEditorTest {
 
 
     @Test
+    @DisplayName("배포한 문항이 화면에서 만든 문항과 펼친 id 가 겹치면 화면의 문항을 두고 그것만 빼며, 겹침을 풀면 다음 배포에서 들어온다")
+    void refusesDeployedDuplicateOfScreenQuestion() throws IOException {
+        editor.add(ADMIN, DefinitionKind.QUESTION, "demo", question("coupang", "화면"));
+        String[] files = {file("{store}", 1, "주문서 준비").replace("\"tag\"", "\"setup\":{\"syntheticStore\":\"{store}\"},\"tag\"")
+            .replace("\"includes\":[\"답\"]", "\"sectionsRead\":[\"playbook:{site}#browser-search\"],"
+                + "\"syntheticOrder\":{\"product\":\"물티슈\",\"option\":\"무향\",\"quantity\":1,\"stage\":\"handoff\"}"),
+            file("a", 2, "배포"), file("b", 1, "둘째")};
+
+        deploy(files);
+
+        assertThat(text("coupang")).isEqualTo("화면");
+        assertThat(text("a")).as("겹치지 않은 문항은 그대로 반영한다").isEqualTo("배포");
+        rejected(ErrorCode.QUALITY_EVAL_NOT_FOUND, () -> editor.get("demo", "{store}"));
+
+        editor.save(ADMIN, "demo", "coupang", 1, json(question("coupang", "화면").toString().replaceFirst("\\{", "{\"resting\":true,")));
+        deploy(files);
+        assertThat(editor.get("demo", "{store}").definition().problem()).isNull();
+        assertThat(text("coupang")).isEqualTo("주문서 준비");
+    }
+
+
+    @Test
+    @DisplayName("DB 에 id 가 겹친 문항이 있으면 평가에서 빠지는 뒤의 문항에 까닭이 보이고, 쉬게 하면 사라진다")
+    void showsDuplicateLeftOutOfRuns() {
+        database.query(jdbc -> jdbc.sql("update eval_definition_version set body = :body where definition_id = (select id from eval_definition where question_key = 'b')")
+            .param("body", question("a", "겹침").toString()).update());
+
+        assertThat(text("a")).isEqualTo("처음");
+        assertThat(editor.list()).extracting(EvalDefinitionRow::questionKey, row -> row.problem() == null ? null : row.problem().field())
+            .containsExactly(tuple("_bundle", null), tuple("a", null), tuple("b", "id"));
+        assertThat(editor.get("demo", "b").definition().problem().reason()).contains("duplicate question id");
+
+        editor.save(ADMIN, "demo", "b", 1, json(question("b", "둘째").toString().replaceFirst("\\{", "{\"resting\":true,")));
+        assertThat(editor.get("demo", "b").definition().problem()).isNull();
+    }
+
+
+    @Test
+    @DisplayName("배포한 묶음의 통과 기준이 화면에서 만든 문항을 건너뛰게 하면 지금 묶음을 두고 나머지 문항은 반영한다")
+    void refusesDeployedBundleBreakingScreenQuestion() throws IOException {
+        editor.save(ADMIN, "demo", "_bundle", 1, json("{\"id\":\"demo\",\"title\":\"보기\",\"pass\":{\"type\":\"answer-quality\"}}"));
+        editor.add(ADMIN, DefinitionKind.QUESTION, "demo", json("{\"id\":\"c\",\"tag\":\"갈래\",\"turns\":[{\"text\":\"기대 없음\"}]}"));
+        // 화면의 묶음 글을 그대로 내보낸 뒤다. 다음 파일의 묶음 글은 기다리지 않고 바로 반영된다
+        database.query(jdbc -> jdbc.sql("""
+            update eval_definition set applied_hash = (select v.body_hash from eval_definition_version v where v.definition_id = eval_definition.id
+                and v.version = eval_definition.current_version) where question_key = ''
+            """).update());
+
+        Files.writeString(folder.resolve("demo.json"),
+            "{\"id\":\"demo\",\"rev\":2,\"title\":\"비율로\",\"questions\":[" + file("a", 2, "배포") + "," + file("b", 1, "둘째") + "]}");
+        server.deploy(folder.toUri().toString());
+
+        assertThat(editor.get("demo", "_bundle").definition().title()).isEqualTo("보기");
+        assertThat(text("c")).isEqualTo("기대 없음");
+        assertThat(text("a")).isEqualTo("배포");
+    }
+
+
+    @ParameterizedTest(name = "{0}: {2}")
+    @DisplayName("비밀값 모양이 든 글은 어느 칸이든 저장하지 않고, 까닭에 그 값을 담지 않는다")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+        "text":"글"       | "text":"비밀번호는 abcd1234!"                 | turns[0].text        | abcd1234
+        "text":"글"       | "text":"4111 1111 1111 1111 로 내 줘"        | turns[0].text        | 4111
+        "text":"글"       | "text":"글","nope":"비밀번호 abcd1234!"      | turns[0].nope        | abcd1234
+        "includes":["답"] | "includes":["답","국민은행 123456-78-901234"] | expect.includes[1]   | 901234
+        "includes":["답"] | "excludes":["900101-1234567"]                | expect.excludes[0]   | 1234567
+        "tag":"갈래"      | "tag":"비밀번호 abcd1234!"                   | tag                  | abcd1234
+        "tag":"갈래"      | "tag":"갈래","setup":{"userProfile":{"values":{"name":"핀번호 987654"}}} | setup.userProfile.values.name | 987654
+        """)
+    void rejectsSecrets(String valid, String secret, String field, String value) {
+        assertThatThrownBy(() -> editor.save(ADMIN, "demo", "a", 1, json(question("a", "글").toString().replace(valid, secret))))
+            .isInstanceOfSatisfying(ApiException.class, ex -> {
+                assertThat(ex.code()).isEqualTo(ErrorCode.EVAL_DEFINITION_INVALID);
+                assertThat(ex.responseReference()).isEqualTo(field);
+                assertThat(ex.responseReason()).contains("looks like a password").doesNotContain(value);
+            });
+        assertThat(editor.get("demo", "a").versions()).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("묶음의 제목에도 비밀값을 받지 않고, 문항 하나의 상한은 120분까지 받는다")
+    void limitsBundle() {
+        String bundle = "{\"id\":\"demo\",\"title\":\"보기\",\"timeoutMinutes\":%d}";
+        invalid("title", "looks like a password", () -> editor.save(ADMIN, "demo", "_bundle", 1, json(bundle.formatted(5).replace("보기", "비밀번호 abcd1234!"))));
+        invalid("timeoutMinutes", "at most 120", () -> editor.save(ADMIN, "demo", "_bundle", 1, json(bundle.formatted(121))));
+        assertThat(editor.save(ADMIN, "demo", "_bundle", 1, json(bundle.formatted(120))).definition().version()).isEqualTo(2);
+    }
+
+
+    @ParameterizedTest
+    @DisplayName("프로필 준비 값의 목록에 null 이 섞이면 서버 오류가 아니라 틀린 글로 거절하고, 칸의 null 은 빈 칸으로 받는다")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+        {"values":{"dates":{"anniversaries":[null]}}}                                       | false
+        {"values":{"dates":{"anniversaries":[{"name":null,"month":1,"day":1,"year":null}]}}} | false
+        {"values":{"dates":{"birthday":{"month":null,"day":null}}}}                         | false
+        {"skipped":[null]}                                                                  | false
+        {"values":{"name":null,"tone":null,"place":{"region":null,"timezone":null},"dates":{"birthday":null,"anniversaries":null},"work":null}} | true
+        """)
+    void handlesNullProfileValues(String profile, boolean accepted) {
+        JsonNode body = json(question("a", "글").toString().replaceFirst("\\{", "{\"setup\":{\"userProfile\":" + profile + "},"));
+        if (accepted) {
+            assertThat(editor.save(ADMIN, "demo", "a", 1, body).definition().version()).isEqualTo(2);
+        } else {
+            assertThatThrownBy(() -> editor.save(ADMIN, "demo", "a", 1, body)).isInstanceOfSatisfying(ApiException.class, ex -> {
+                assertThat(ex.code()).isEqualTo(ErrorCode.EVAL_DEFINITION_INVALID);
+                assertThat(ex.responseReference()).startsWith("setup.userProfile");
+                assertThat(ex.responseReason()).isNotBlank();
+            });
+        }
+    }
+
+
+    @Test
     @DisplayName("없는 묶음과 문항은 찾지 못한 것으로 거절한다")
     void rejectsUnknownKeys() {
         rejected(ErrorCode.QUALITY_EVAL_NOT_FOUND, () -> editor.get("demo", "z"));

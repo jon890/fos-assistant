@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.question.application.service;
 
 import com.bifos.assistant.quality.application.EvalBundles;
 import com.bifos.assistant.quality.domain.EvalBundle;
+import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionDetail;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionProblem;
 import com.bifos.assistant.quality.question.application.dto.EvalDefinitionRow;
@@ -21,6 +22,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.user.application.UserDisplayNameService;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,7 +61,10 @@ public class EvalDefinitionEditor {
         Map<Long, String> people = people(all.stream().map(StoredDefinition::current));
         return all.stream().collect(Collectors.groupingBy(each -> each.definition().bundle())).entrySet().stream()
             .sorted(Map.Entry.comparingByKey())
-            .flatMap(bundle -> bundle.getValue().stream().map(each -> row(each, bundle.getValue(), people)))
+            .flatMap(bundle -> {
+                Map<String, EvalDefinitionProblem> problems = problems(bundle.getValue());
+                return bundle.getValue().stream().map(each -> row(each, problems.get(each.definition().question()), people));
+            })
             .toList();
     }
 
@@ -69,7 +75,7 @@ public class EvalDefinitionEditor {
         StoredDefinition found = require(all, bundle, question);
         List<DefinitionVersion> versions = store.findVersions(found.definition().id());
         Map<Long, String> people = people(versions.stream());
-        return new EvalDefinitionDetail(row(found, all, people), found.current().body().node(),
+        return new EvalDefinitionDetail(row(found, problems(all).get(found.definition().question()), people), found.current().body().node(),
             found.pending() == null ? null : new EvalDefinitionDetail.Pending(found.pending().rev(), found.pending().body().node()),
             versions.stream().map(version -> new EvalDefinitionDetail.Version(version.version(), version.body().node(), version.reason(),
                 version.restoredFrom(), name(version, people), version.createdAt())).toList());
@@ -227,8 +233,9 @@ public class EvalDefinitionEditor {
     /** 묶음의 통과 기준은 문항의 검사에도 쓴다. 돌던 문항이 이 글 때문에 건너뛰게 되면 받지 않는다. */
     private void checkBundle(String bundle, DefinitionBody body, List<StoredDefinition> siblings) {
         EvalBundle next = bundles.readBundle(bundle, body);
+        Map<String, EvalDefinitionProblem> problems = problems(siblings);
         for (StoredDefinition each : siblings) {
-            if (each.definition().kind() == DefinitionKind.QUESTION && !resting(each) && problem(each, siblings) == null) {
+            if (each.definition().kind() == DefinitionKind.QUESTION && !resting(each) && !problems.containsKey(each.definition().question())) {
                 try {
                     bundles.readQuestion(next, each.current().body(), null);
                 } catch (InvalidDefinitionException ex) {
@@ -261,23 +268,35 @@ public class EvalDefinitionEditor {
     }
 
 
-    /** 이 서버가 지금 글을 읽지 못하는 까닭이다. 읽으면 null 이다. */
-    private EvalDefinitionProblem problem(StoredDefinition stored, List<StoredDefinition> siblings) {
-        String bundle = stored.definition().bundle();
-        try {
-            if (stored.definition().kind() == DefinitionKind.BUNDLE) {
-                bundles.readBundle(bundle, stored.current().body());
-            } else {
-                bundles.readQuestion(header(bundle, siblings), stored.current().body(), null);
+    /** 이 서버의 평가가 건너뛰는 묶음과 문항마다의 까닭이다. 열쇠는 문항의 식별자이고, 문제가 없으면 들지 않는다. */
+    private Map<String, EvalDefinitionProblem> problems(List<StoredDefinition> siblings) {
+        Map<String, EvalDefinitionProblem> problems = new HashMap<>();
+        Set<String> running = new HashSet<>();
+        for (StoredDefinition each : siblings) {
+            EvalDefinition definition = each.definition();
+            DefinitionBody body = each.current().body();
+            try {
+                if (definition.kind() == DefinitionKind.BUNDLE) {
+                    bundles.readBundle(definition.bundle(), body);
+                    continue;
+                }
+                List<EvalQuestion> read = bundles.readQuestion(header(definition.bundle(), siblings), body, null);
+                // 평가는 도는 순서대로 읽어 뒤에 온 겹친 문항을 뺀다
+                if (!body.flag("resting") && !body.flag("local")) {
+                    if (read.stream().anyMatch(question -> running.contains(question.id()))) {
+                        throw new InvalidDefinitionException(definition.bundle() + ".json", "id", "duplicate question id after expanding " + definition.question());
+                    }
+                    read.forEach(question -> running.add(question.id()));
+                }
+            } catch (InvalidDefinitionException ex) {
+                problems.put(definition.question(), new EvalDefinitionProblem(ex.field(), ex.reason()));
             }
-            return null;
-        } catch (InvalidDefinitionException ex) {
-            return new EvalDefinitionProblem(ex.field(), ex.reason());
         }
+        return problems;
     }
 
 
-    private EvalDefinitionRow row(StoredDefinition stored, List<StoredDefinition> siblings, Map<Long, String> people) {
+    private static EvalDefinitionRow row(StoredDefinition stored, EvalDefinitionProblem problem, Map<Long, String> people) {
         EvalDefinition definition = stored.definition();
         DefinitionVersion current = stored.current();
         boolean bundle = definition.kind() == DefinitionKind.BUNDLE;
@@ -285,7 +304,7 @@ public class EvalDefinitionEditor {
         return new EvalDefinitionRow(definition.kind(), definition.bundle(), bundle ? BUNDLE : definition.question(),
             body.path(bundle ? "title" : "tag").asString(""), resting(stored) ? DefinitionState.RESTING : DefinitionState.ACTIVE,
             body.path("local").asBoolean(false), current.version(), current.reason(), name(current, people), current.createdAt(),
-            stored.pending() == null ? null : stored.pending().rev(), problem(stored, siblings));
+            stored.pending() == null ? null : stored.pending().rev(), problem);
     }
 
 
