@@ -8,8 +8,10 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.bifos.assistant.mcp.application.McpToolService;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -34,15 +36,11 @@ class McpCallLogTest {
 
     @Test
     @DisplayName("인자 오류는 고칠 방법을 담은 isError 도구 결과로 바뀌고 오류 종류 코드 invalid_params 를 갖는다")
-    void turnsInvalidParamsIntoToolResult() {
-        Map<String, Object> rpc = McpRpc.invalidParams(JSON.valueToTree(3), McpRpc.INVALID_ARGUMENTS);
+    void turnsRejectionIntoToolResult() {
+        JsonNode result = JSON.valueToTree(McpToolService.rejectedArguments(new McpArgumentsRejected(), Map.of()));
 
-        JsonNode answer = JSON.valueToTree(McpRpc.asToolResult(rpc, Map.of()));
-
-        assertThat(answer.has("error")).isFalse();
-        assertThat(answer.path("id").asInt()).isEqualTo(3);
-        assertThat(answer.at("/result/isError").asBoolean()).isTrue();
-        JsonNode text = JSON.readTree(answer.at("/result/content/0/text").asString());
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        JsonNode text = JSON.readTree(result.at("/content/0/text").asString());
         assertThat(text.path("code").asString()).isEqualTo("invalid_params");
         assertThat(text.path("reason").asString()).isEqualTo("invalid_arguments");
         assertThat(text.path("message").asString()).isEqualTo("인자 형식이 올바르지 않습니다.");
@@ -51,15 +49,14 @@ class McpCallLogTest {
 
 
     @Test
-    @DisplayName("사용자에게 알리는 끝 줄도 next 칸으로 옮기고 인자 오류가 아닌 답은 그대로 둔다")
-    void keepsAskUserEndingAndOtherAnswers() {
-        Map<String, Object> rpc = McpRpc.invalidParams(null, ToolFailureText.askUser("못 한다."), "bad_path");
-        JsonNode text = JSON.readTree(JSON.valueToTree(McpRpc.asToolResult(rpc, Map.of())).at("/result/content/0/text").asString());
-        Map<String, Object> notFound = McpRpc.error(null, -32601, ToolFailureText.askUser("Method not found"));
+    @DisplayName("사용자에게 알리는 끝 줄도 next 칸으로 옮긴다")
+    void keepsAskUserEnding() {
+        var rejected = new McpArgumentsRejected(ToolFailureText.askUser("못 한다."), "bad_path");
+        JsonNode text = JSON.readTree(JSON.valueToTree(McpToolService.rejectedArguments(rejected, Map.of())).at("/content/0/text").asString());
 
         assertThat(text.path("reason").asString()).isEqualTo("bad_path");
+        assertThat(text.path("message").asString()).isEqualTo("못 한다.");
         assertThat(text.path("next").asString()).isEqualTo(ToolFailureText.ASK_USER);
-        assertThat(McpRpc.asToolResult(notFound, Map.of())).isSameAs(notFound);
     }
 
 
@@ -74,7 +71,7 @@ class McpCallLogTest {
         ListAppender<ILoggingEvent> appender = capture();
 
         McpCallLog.bind(caller);
-        McpCallLog.rejected(params, McpRpc.invalidParams(null, McpRpc.INVALID_ARGUMENTS));
+        McpCallLog.rejected(params, "invalid_arguments");
 
         assertThat(appender.list).hasSize(1);
         ILoggingEvent event = appender.list.getFirst();
@@ -85,17 +82,6 @@ class McpCallLogTest {
             .containsEntry("argument_keys", "purpose,focus")
             .containsEntry("reject_reason", "invalid_arguments");
         assertThat(event.getFormattedMessage()).contains("10100", "call_aac474be").doesNotContain("가격", "본문", "_fos_ctx");
-    }
-
-
-    @Test
-    @DisplayName("인자 오류가 아닌 답은 로그를 남기지 않는다")
-    void skipsOtherAnswers() {
-        ListAppender<ILoggingEvent> appender = capture();
-
-        McpCallLog.rejected(JSON.readTree("{\"name\":\"memory_read\",\"arguments\":{}}"), McpRpc.response(null, Map.of()));
-
-        assertThat(appender.list).isEmpty();
     }
 
 

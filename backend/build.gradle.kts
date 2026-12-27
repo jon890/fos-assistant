@@ -785,6 +785,10 @@ project(":core") {
         add("implementation", catalog.jsvg)
         // 개수 상한이 있는 메모리 기억을 키마다 원자적으로 고친다. 엄격하게 오래된 순서로 버리지 않으므로, 하나가 먼저 사라지면 틀리는 곳에는 쓰지 않는다.
         add("implementation", catalog.caffeine)
+        // Control Plane 의 MCP 서버가 JSON-RPC 와 프로토콜을 맡긴다. 도구 인자는 등록부가 검사하므로 SDK 가 끌어오는 JSON Schema 검사기는 뺀다.
+        addProvider<MinimalExternalModuleDependency, ExternalModuleDependency>("implementation", catalog.mcp.json.jackson3) {
+            exclude(group = "com.networknt", module = "json-schema-validator")
+        }
     }
     exportTestClasses()
     tasks.named("rewriteRun").configure {

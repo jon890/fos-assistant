@@ -30,7 +30,6 @@ import com.bifos.assistant.usage.tree.application.PurchaseRequests;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.boot.info.BuildProperties;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -56,11 +55,11 @@ class McpAccountToolsOffTest {
         when(callers.resolve(any(), any(), any())).thenThrow(new AssertionError("요청자를 정하기 전에 거절해야 한다"));
         var controller = new McpController(tools, mock(WorkMembership.class), callers, mock(McpApprovalResumeTool.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class), mock(McpPaymentCalls.class), registry,
-            mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
+            mock(ProactiveCheckGuard.class), mock(PurchaseCandidates.class), mock(PurchaseRequests.class), TestToolCatalogs.server(), mock(McpToolListSessions.class), json);
         ObjectNode request = json.createObjectNode().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call");
         request.putObject("params").put("name", tool.wire()).putObject("arguments");
 
-        JsonNode answer = json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request).getBody());
+        JsonNode answer = json.valueToTree(controller.handle(null, null, new McpPrincipal(1L, "profile", "hash"), request.toString()).getBody());
 
         assertThat(registry.definitions()).extracting(definition -> definition.name()).isNotEmpty().doesNotContain(tool);
         assertThat(registry.rulesOf(tool)).isEmpty();
