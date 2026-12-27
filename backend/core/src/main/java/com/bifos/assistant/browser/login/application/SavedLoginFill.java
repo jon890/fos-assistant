@@ -237,7 +237,8 @@ public class SavedLoginFill {
             if (!fillable || entry.taken.getAsBoolean()) {
                 break;
             }
-            if (accountShown && driver.paymentScreen(entry.browserKey, tab.tab()).orElse(true)) {
+            if (accountShown && (shown.get().judgment().password() >= LoginScreenDigest.FRAME_STEP
+                || driver.paymentScreen(entry.browserKey, tab.tab()).orElse(true))) {
                 // 결제 화면이거나 결제 화면인지 읽지 못했다. 판단이 로그인이라고 답해도 저장한 값을 풀지 않는다
                 log.info("saved login password only screen skipped reason=payment_screen site={}", site);
                 break;

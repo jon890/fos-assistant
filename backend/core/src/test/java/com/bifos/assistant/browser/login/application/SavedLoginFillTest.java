@@ -48,6 +48,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * 저장값을 판단이 고른 칸에만 넣고 마지막 화면의 판단으로 단계를 정하는지, 사람이 다시 요청한 화면에는 상한에 세지 않고 넣는지 본다(docs/features/browser/
@@ -296,6 +298,22 @@ class SavedLoginFillTest {
         assertThat(fill.fillAll(fresh, 11L).step()).isEqualTo(LoginStep.CREDENTIALS);
         assertThat(filled).isEmpty();
         verify(saved, times(2)).open(eq(OWNER), eq("naver.com"), anySet());
+    }
+
+
+    @ParameterizedTest(name = "비밀번호 칸이 {0}")
+    @DisplayName("계정을 보이며 비밀번호만 묻는 칸이 끼워진 화면에 있으면 저장한 값을 풀지 않고 카드로 묻는다")
+    @CsvSource({"바깥 화면에 있음, 5, true", "끼워진 화면에 있음, 1000005, false"})
+    void passwordOnlyInsideFrameIsNotFilled(String where, int password, boolean opens) {
+        JudgeSlot.Result asks = screen(true, JudgeStage.CREDENTIALS, null, password);
+        when(asks.judgment().flow()).thenReturn(new LoginJudgment.Flow(false, null, false, null, false, false, false, 2));
+        when(asks.digest().text(2)).thenReturn(Optional.of(new LoginScreenDigest.Text(2, USER, -1, 0, false)));
+        when(driver.paymentScreen(browser(OWNER), "LOGIN1")).thenReturn(Optional.of(false));
+        screens(asks);
+
+        fill.fillAll(entry, 11L);
+
+        verify(saved, times(opens ? 1 : 0)).open(OWNER, "naver.com", Set.of("password"));
     }
 
 
