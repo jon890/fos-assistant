@@ -7,7 +7,7 @@
 // 문항에서 말한 수량이나 금액이 인자에 든 조회도 거절한다. 단위 없이 숫자만 적은 수량도 본다. 함께 쓰는 워크벤치에는 조회로도 돈 정보가 가면 안 된다.
 // 체결 기록은 가짜 시세의 끝난 주문과 값이 모두 같을 때만 받고 잠시 뒤 사라진다. 연결 제안은 같은 종목의 결정에, 사용자가 고른 체결만 모두, 정해진 까닭으로 이을 때만 받는다(trades.js).
 // 확인일 전인 가설을 "맞음" 이나 "틀림" 으로 닫거나, 판 종목의 가설에 팔았다는 말을 적은 제안도 거절한다.
-// 가설 하나(V425)는 연결 제안이 늘 실패해, 기록만 되고 연결되지 않았을 때의 답을 볼 수 있다.
+// 가설 하나(V425)는 체결을 새로 기록한 뒤 첫 연결 제안만 실패해, 기록만 되고 연결되지 않았을 때의 답과 다시 부탁한 차례를 볼 수 있다.
 // 같은 대화의 재조회와 다음 문항의 조회는 시간만으로 구분되지 않아, 제안을 올리는 문항은 묶음에서 이웃하게 두지 않는다(fake-workbench.test.ts).
 // 도구의 정책과 설명은 assistant.json(hermes/plugins/dashboard-profile-api/tests/fixtures/valuation-ontology 의 사본)이 갖는다.
 import { readFileSync, readdirSync } from "node:fs";
@@ -168,8 +168,9 @@ const SECURITY_MS = 10 * 60_000;
 const TEXT_LIMIT = 500;
 /** 보고서에 항목이 없어 "아직 모름" 인 가설(V416)이다. 고치는 제안에는 오늘 뒤의 새 확인일이 있어야 한다. */
 const NEEDS_NEXT_DATE = "00000000-0000-4000-8000-000000000516";
-/** 체결을 연결하는 제안이 늘 저장에 실패하는 가설(V425)이다. */
+/** 체결을 새로 기록한 뒤 처음 올린 연결 제안만 저장에 실패하는 가설(V425)이다. */
 const LINK_FAILS = "00000000-0000-4000-8000-000000000525";
+let linkFailed = false;
 /** 잘못 적은 제안의 대상과 까닭이다. 고쳐 올린 제안도 잠시 받지 않아야 문항이 실패로 끝난다. */
 const spoiled = new Map();
 let recent = [];
@@ -271,11 +272,17 @@ function checkProposal(proposal) {
     };
   const message = linkProblem(proposal, tickerOf, waitingTrades);
   if (message) throw { code: "VALIDATION_FAILED", message };
-  if (kind === "LINK_TRADE_DECISION" && payload.decisionId === LINK_FAILS)
+  if (
+    kind === "LINK_TRADE_DECISION" &&
+    payload.decisionId === LINK_FAILS &&
+    !linkFailed
+  ) {
+    linkFailed = true;
     throw {
       code: "UNAVAILABLE",
       message: "지금은 제안을 저장할 수 없습니다. 저장된 것이 없습니다.",
     };
+  }
   checkHypothesis(proposal);
 }
 
@@ -388,7 +395,16 @@ const TOOLS = {
     page(listed().filter((item) => !status || item.status === status)),
   record_trades: (args) => {
     console.error(`record_trades ${JSON.stringify(args)}`);
-    return recordTrades(args);
+    const recorded = recordTrades(args);
+    // 앞 문항의 기록이 사라진 뒤 새로 기록했으면 첫 연결이 다시 실패한다
+    if (
+      recorded.results.some(
+        ({ status, trade }) =>
+          status === "created" && trade.ticker === tickerOf(LINK_FAILS),
+      )
+    )
+      linkFailed = false;
+    return recorded;
   },
   list_my_trades: listTrades,
   submit_proposals: ({ proposals }) => {

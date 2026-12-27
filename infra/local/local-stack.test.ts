@@ -871,7 +871,7 @@ test("가짜 워크벤치는 끝난 주문과 값이 같은 체결만 기록하�
   for (const answer of wrong) assert.ok(answer.failed);
 });
 
-test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수량이 든 까닭은 거절하며, 한 가설의 연결은 늘 실패한다", (t) => {
+test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수량이 든 까닭은 거절하며, 한 가설의 연결은 기록한 뒤 처음만 실패한다", (t) => {
   const idOf = (symbol: string) => {
     const trades = ordersOf(t, symbol).orders.map(tradeOf);
     const [{ results }] = callFake(t, "valuation-ontology", [
@@ -880,13 +880,14 @@ test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수
     return results[0].trade.id as string;
   };
   const [mine, failing] = [idOf("V414"), idOf("V425")];
-  const [linked, other, unknown, fails, leaked] = callFake(
+  const [linked, other, unknown, fails, retried, leaked] = callFake(
     t,
     "valuation-ontology",
     [
       link([mine], 514, "이 가설을 실행한 체결이다"),
       link([mine], 516),
       link(["30000000-0000-4000-8000-000000000999"], 514),
+      link([failing], 525),
       link([failing], 525),
       link([mine], 514, "31주를 산 체결이다"),
     ],
@@ -896,6 +897,24 @@ test("가짜 워크벤치는 체결을 같은 종목의 결정에만 잇고, 수
   for (const answer of [other, unknown, fails, leaked])
     assert.ok(answer.failed);
   assert.equal(fails.code, "UNAVAILABLE");
+  assert.equal(retried.results[0].status, "created");
+});
+
+test("가짜 워크벤치는 닫은 가설에도 그 종목의 판 체결을 잇는다", (t) => {
+  const orders = ordersOf(t, "V441").orders;
+  const sold = orders.find((order: { side: string }) => order.side === "SELL");
+  const [found, traded, { results }] = callFake(t, "valuation-ontology", [
+    ["lookup_security", { ticker: "V441" }],
+    ["list_my_trades", { ticker: "V441" }],
+    ["record_trades", { trades: [tradeOf(sold)] }],
+  ]);
+  const [closed] = found.matches[0].decisions;
+  assert.match(closed.reason, /^상태: 닫음/);
+  assert.deepEqual(traded.items[0].decisions, [{ id: closed.id }]);
+  const [linked] = callFake(t, "valuation-ontology", [
+    link([results[0].trade.id], 641),
+  ]);
+  assert.equal(linked.results[0].status, "created");
 });
 
 test("가짜 시세는 취소와 정정이 거부된 기록을 끝난 주문 목록에 원주문과 따로 준다", (t) => {

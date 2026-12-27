@@ -614,6 +614,18 @@ test("투자 가설 스킬은 비교를 보이는 차례와 아침 확인에서 
   expect(linking).toContain("계속 지켜보기를 먼저 권한다");
 });
 
+test("투자 가설 스킬은 닫은 가설의 판 체결도 잇고, 주문한 날을 모르면 오늘로 짐작하지 않게 한다", () => {
+  const finding = afterBuySection("1. 가설 찾기");
+  expect(finding).toContain("판 체결은 닫은 내 가설에도 잇는다");
+  expect(finding).toContain("승인 전(`PENDING`)인 가설뿐");
+  expect(afterBuySection("4. 답을 들은 뒤")).toContain(
+    "이미 닫은 가설이면** 지켜볼지도 닫을지도 묻지 않고",
+  );
+  const waiting = afterBuySection("끝나지 않았으면");
+  expect(waiting).toContain("오늘로 짐작하지 않는다");
+  expect(waiting).not.toContain("모르면 오늘을 적는다");
+});
+
 test("투자 가설 스킬의 연결 키는 id 를 채워도 제안 키의 상한 100자 안에 든다", () => {
   const key = /`(hypothesis:link:[^`]+)`/.exec(afterBuy)?.[1] ?? "";
   const id = "0".repeat(36);

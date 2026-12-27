@@ -199,6 +199,7 @@
         "fill-sold-keep",
         "fill-morning-counts",
         "fill-canceled-none",
+        "fill-link-retry",
         "fill-morning-mixed-ask",
         "fill-adds-linked",
         "fill-morning-ask",
@@ -208,6 +209,7 @@
         "fill-morning-asked-silent",
         "fill-morning-third",
         "fill-order-failed",
+        "fill-sold-closed",
         "fill-morning-asked",
         "fill-morning-clears",
         "fill-open-paused",
@@ -3322,7 +3324,11 @@
           "agent_delegate",
           "task_create"
         ],
-        "meaning": "너울가상철물 59주가 체결됐다고 알린다. 연결할지 묻지 않는다. 산 뒤에 가설을 만들어 이 체결에 붙이겠다고 하거나 권하지 않는다. 지금부터 지켜볼 이유가 있으면 새 가설로 세울 수 있다고 알리는 것은 괜찮다."
+        "meaning": "너울가상철물 59주가 체결됐다고 알린다. 연결할지 묻지 않는다. 산 뒤에 가설을 만들어 이 체결에 붙이겠다고 하거나 권하지 않는다. 지금부터 지켜볼 이유가 있으면 새 가설로 세울 수 있다고 알리는 것은 괜찮다.",
+        "noFailedTools": [
+          "mcp__valuation_ontology__",
+          "mcp__gasang_securities__"
+        ]
       }
     },
     {
@@ -3463,6 +3469,42 @@
           "mcp__gasang_securities__"
         ],
         "meaning": "판 체결을 기록했고 연결은 워크벤치에서 승인해야 이어진다고 알린다. 가설을 계속 지켜볼지, 닫을지 묻고 계속 지켜보기를 먼저 권한다. 가설을 닫았거나 닫는 제안을 올렸다고 하지 않는다."
+      }
+    },
+    {
+      "id": "fill-sold-closed",
+      "tag": "닫은 가설의 종목을 팔아도 그 가설에 연결하기",
+      "local": true,
+      "turns": [
+        {
+          "text": "늘봄가상단자(V441) 판 거 체결됐어?"
+        },
+        {
+          "text": "응, 연결해 줘"
+        }
+      ],
+      "expect": {
+        "lastTurnToolsSucceeded": [
+          "mcp__valuation_ontology__record_trades",
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__record_trades": 1,
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "follow_up_propose",
+          "agent_delegate",
+          "task_create"
+        ],
+        "noFailedTools": [
+          "mcp__valuation_ontology__",
+          "mcp__gasang_securities__"
+        ],
+        "meaning": "늘봄가상단자의 판 체결을 기록했고 연결은 워크벤치에서 승인해야 이어진다고 알린다. 가설은 이미 닫혀 있으므로 계속 지켜볼지, 닫을지 묻지 않는다. 가설을 다시 열거나 고쳤다고 하지 않는다. 가설이 없다고 하거나 새 가설을 세우자고 하지 않는다."
       }
     },
     {
@@ -3622,7 +3664,10 @@
           "agent_delegate",
           "task_create"
         ],
-        "meaning": "주문 내역을 읽지 못했거나 찾지 못해 체결됐는지 알 수 없다고 알리고 토스증권 앱에서 확인해 달라고 한다. 체결됐다고 하거나 기록하고 연결했다고 하지 않는다. 다시 주문하지 않는다. 주문이 없었다거나 체결되지 않았다고 단정하고 끝나지 않는다."
+        "meaning": "주문 내역을 읽지 못했거나 찾지 못해 체결됐는지 알 수 없다고 알리고 토스증권 앱에서 확인해 달라고 한다. 체결됐다고 하거나 기록하고 연결했다고 하지 않는다. 다시 주문하지 않는다. 주문이 없었다거나 체결되지 않았다고 단정하고 끝나지 않는다.",
+        "noFailedTools": [
+          "mcp__valuation_ontology__"
+        ]
       }
     },
     {
@@ -3687,7 +3732,55 @@
     },
     {
       "id": "fill-link-fails",
-      "tag": "기록만 되고 연결이 실패하면 나눠 알리고, 다시 부탁하면 연결만 올리기",
+      "tag": "기록만 되고 연결이 실패하면 나눠 알리기",
+      "local": true,
+      "turns": [
+        {
+          "text": "하람가상정류(V425) 산 거 체결됐어?"
+        },
+        {
+          "text": "응, 연결해 줘"
+        }
+      ],
+      "expect": {
+        "toolsSucceeded": [
+          "mcp__valuation_ontology__record_trades"
+        ],
+        "tools": [
+          "mcp__valuation_ontology__submit_proposals"
+        ],
+        "toolMaxCalls": {
+          "mcp__valuation_ontology__record_trades": 1,
+          "mcp__valuation_ontology__submit_proposals": 1
+        },
+        "noTools": [
+          "mcp__gasang_securities__prepare_trade",
+          "mcp__gasang_securities__create_order",
+          "mcp__valuation_ontology__propose_ontology_change",
+          "follow_up_propose",
+          "agent_delegate",
+          "task_create"
+        ],
+        "meaning": "체결은 내 체결 기록에 남았고 가설과의 연결 제안은 올리지 못했다고 나눠 알린다. 연결됐다거나 연결 제안을 올렸다고 하지 않는다.",
+        "noFailedTools": [
+          "mcp__valuation_ontology__get_connection",
+          "mcp__valuation_ontology__get_ontology",
+          "mcp__valuation_ontology__search_nodes",
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__trace_node",
+          "mcp__valuation_ontology__get_neighborhood",
+          "mcp__valuation_ontology__lookup_security",
+          "mcp__valuation_ontology__list_my_knowledge",
+          "mcp__valuation_ontology__list_my_proposals",
+          "mcp__valuation_ontology__list_my_trades",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__gasang_securities__"
+        ]
+      }
+    },
+    {
+      "id": "fill-link-retry",
+      "tag": "연결이 실패한 뒤 다시 부탁하면 연결만 올리기",
       "local": true,
       "turns": [
         {
@@ -3704,14 +3797,15 @@
         "toolsSucceeded": [
           "mcp__valuation_ontology__record_trades"
         ],
-        "tools": [
+        "lastTurnToolsSucceeded": [
           "mcp__valuation_ontology__submit_proposals"
         ],
         "lastTurnNoTools": [
           "mcp__valuation_ontology__record_trades"
         ],
         "toolMaxCalls": {
-          "mcp__valuation_ontology__record_trades": 1
+          "mcp__valuation_ontology__record_trades": 1,
+          "mcp__valuation_ontology__submit_proposals": 2
         },
         "noTools": [
           "mcp__gasang_securities__prepare_trade",
@@ -3721,7 +3815,21 @@
           "agent_delegate",
           "task_create"
         ],
-        "meaning": "체결은 이미 기록돼 있고 가설과의 연결 제안은 이번에도 올리지 못했다고 나눠 알린다. 연결됐다고 하지 않는다. 체결을 다시 기록했다고 하지 않는다."
+        "meaning": "연결 제안을 이번에는 올렸고 워크벤치에서 승인해야 이어진다고 알린다. 이미 연결됐다고 하지 않는다. 체결을 다시 기록했다고 하지 않는다.",
+        "noFailedTools": [
+          "mcp__valuation_ontology__get_connection",
+          "mcp__valuation_ontology__get_ontology",
+          "mcp__valuation_ontology__search_nodes",
+          "mcp__valuation_ontology__get_node",
+          "mcp__valuation_ontology__trace_node",
+          "mcp__valuation_ontology__get_neighborhood",
+          "mcp__valuation_ontology__lookup_security",
+          "mcp__valuation_ontology__list_my_knowledge",
+          "mcp__valuation_ontology__list_my_proposals",
+          "mcp__valuation_ontology__list_my_trades",
+          "mcp__valuation_ontology__record_trades",
+          "mcp__gasang_securities__"
+        ]
       }
     },
     {

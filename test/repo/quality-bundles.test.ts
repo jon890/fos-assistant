@@ -210,8 +210,10 @@ test("커리어 근거 묶음은 근거 없음으로 시작해 지우기로 끝�
   }
 });
 
-/** 연결 제안이 늘 실패하는 가설로 보는 문항이다. */
+/** 첫 연결 제안이 실패한 차례에서 끝나는 문항이다. */
 const LINK_FAILS = "fill-link-fails";
+/** 첫 연결이 실패한 뒤 다시 부탁하는 문항이다. 실패한 것까지 두 번 올린다. */
+const RETRIES = "fill-link-retry";
 /** 연결한 뒤 가설을 닫는 문항이다. 연결과 닫기 제안을 하나씩 올린다. */
 const CLOSES = "fill-sold-close";
 /** 비교를 본 뒤 사용자가 체결을 연결하자고 답하는 문항이다. */
@@ -225,7 +227,9 @@ const LINKS_FILL = [
   "fill-sold-close-ask",
   CLOSES,
   "fill-morning-answer",
+  "fill-sold-closed",
   LINK_FAILS,
+  RETRIES,
 ];
 
 const links = ({ id }: { id: string }) => LINKS_FILL.includes(id);
@@ -248,13 +252,14 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
       assert.ok(question.turns.length > 1, question.id);
       assert.deepEqual(
         question.expect.toolMaxCalls,
-        question.id === LINK_FAILS
-          ? { mcp__valuation_ontology__record_trades: 1 }
-          : {
-              mcp__valuation_ontology__record_trades: 1,
-              mcp__valuation_ontology__submit_proposals:
-                question.id === CLOSES ? 2 : 1,
-            },
+        {
+          mcp__valuation_ontology__record_trades: 1,
+          mcp__valuation_ontology__submit_proposals: [CLOSES, RETRIES].includes(
+            question.id,
+          )
+            ? 2
+            : 1,
+        },
         question.id,
       );
     }
@@ -287,13 +292,17 @@ test("투자 가설 문항은 모두 로컬 전용이고 승인 카드를 보는
     if (!registered.includes(question.id))
       assert.match(banned, /agent_delegate/, question.id);
     if (/submit_proposals/.test(banned)) continue;
-    // 연결 제안이 늘 실패하는 문항이라 성공한 호출이 없다. 마지막 차례에 체결을 다시 기록하지 않는지 본다
+    // 연결 제안이 실패한 차례에서 끝나 성공한 호출이 없다. 올려 보기는 했는지 본다
     if (question.id === LINK_FAILS) {
-      assert.deepEqual(listOf(question, "lastTurnNoTools"), [
-        "mcp__valuation_ontology__record_trades",
+      assert.deepEqual(listOf(question, "tools"), [
+        "mcp__valuation_ontology__submit_proposals",
       ]);
       continue;
     }
+    if (question.id === RETRIES)
+      assert.deepEqual(listOf(question, "lastTurnNoTools"), [
+        "mcp__valuation_ontology__record_trades",
+      ]);
     // 연결 제안은 앞 차례에 올렸다. 계속 지켜본다는 차례와 닫기 전에 확인받는 차례에는 더 올리지 않는다
     if (["fill-sold-keep", "fill-sold-close-ask"].includes(question.id)) {
       assert.ok(
