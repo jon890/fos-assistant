@@ -16,11 +16,14 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
+import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
+import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
@@ -42,8 +45,10 @@ import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
@@ -81,6 +86,8 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
         """;
     private static final String CARD = "가족카드 •••• 1234";
+    private static final AskContent ORDER_QUESTION = AskContent.of(List.of(new AskContent.Question("주문 확인", "내역의 주문이 이번 주문이 맞나요?", "비슷한 주문이 하나 보여요", false,
+        List.of(new AskContent.Option("이번 주문이에요", null, null, true), new AskContent.Option("다른 주문이에요", null, null, false)), "상품이 같아요")));
     private static final String AGAIN = "할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
 
     @Autowired
@@ -121,6 +128,12 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     ControlPlaneApprovals screenApprovals;
     @Autowired
     ConnectorHandoffs handoffCards;
+    @Autowired
+    ConnectorActionService publicApproval;
+    @Autowired
+    DelegatedAskOpening askOpening;
+    @Autowired
+    DelegatedAskAnswers askAnswers;
     @Autowired
     PlatformTransactionManager transactionManager;
     private Long conversation;
@@ -325,47 +338,115 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     }
 
 
-    @ParameterizedTest(name = "돌린 까닭={0}")
-    @CsvSource({"시간 제한,기다리는 시간이 지나", "서버 재시작,서비스가 다시 시작돼"})
-    @DisplayName("로그인을 기다리다 시간 제한이나 재시작으로 할 일로 돌아가면 대화에 한 번 알리고, 늦게 로그인을 마치면 저절로 이어 가지 않고 지금 하기를 보여 누르면 확인을 이어 간다")
-    void lateLoginResumesFromTodo(String why, String cause) throws Exception {
+    @ParameterizedTest(name = "기다리던 것={0}, 돌아간 까닭={1}")
+    @CsvSource({
+        "로그인 카드,시간 제한,카드나 질문 먼저", "승인,시간 제한,카드나 질문 먼저", "질문,시간 제한,카드나 질문 먼저", "새 선택 카드,시간 제한,바로 누르기", "없음,시간 제한,바로 누르기", "도는 실행,시간 제한,바로 누르기",
+        "로그인 카드,재시작,카드나 질문 먼저", "승인,재시작,카드나 질문 먼저", "질문,재시작,카드나 질문 먼저", "새 선택 카드,재시작,돌아가지 않음", "없음,재시작,바로 누르기", "도는 실행,재시작,바로 누르기"})
+    @DisplayName("이어 가던 결제 확인이 시간 제한이나 재시작으로 할 일로 돌아가면 무엇을 기다렸든 한 번 알리고, 글이 말한 순서대로 하면 지금 하기가 보여 누를 때 내역 확인부터 이어 간다")
+    void interruptedLookupTellsHowToContinue(String waited, String why, String next) throws Exception {
         deferred(true);
-        resume();
-        screenApprovals.handOffScreen(user, currentRun(), "LOGIN-TAB", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
-        endRun("FAILED", "HERMES_RUN_TIMEOUT");
-        long before = runs();
-        String notice = cause + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 먼저 뜬 카드에서 로그인 같은 확인을 마친 뒤 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
-        clock.advance(Duration.ofMinutes(8));
-        limits.closeOverdue(clock.instant());
-        assertThat(flow().phase()).as("9분째").isEqualTo(PaymentPhase.LOOKUP);
-        assertThat(notices(notice)).as("시간 안에는 알리지 않는다").isZero();
-
+        Runnable finish = waitingFor(waited);
+        if ("시간 제한".equals(why)) {
+            clock.advance(Duration.ofMinutes(8));
+            limits.closeOverdue(clock.instant());
+            assertThat(returnedNotices()).as("시간 안에는 알리지 않는다").isEmpty();
+            clock.advance(Duration.ofMinutes("새 선택 카드".equals(waited) ? 31 : 3));
+        }
         for (int again = 0; again < 2; again++) {
             if ("시간 제한".equals(why)) {
-                clock.advance(Duration.ofMinutes(2));
                 limits.closeOverdue(clock.instant());
             } else {
                 sweep.sweep();
             }
         }
+        if ("돌아가지 않음".equals(next)) {
+            assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+            assertThat(card().lastChoice().stage()).as("계속 고를 수 있다").isEqualTo(ChoiceStage.CANDIDATES);
+            assertThat(returnedNotices()).isEmpty();
+            return;
+        }
 
+        boolean first = "카드나 질문 먼저".equals(next);
+        String told = ("시간 제한".equals(why) ? "기다리는 시간이 지나" : "서비스가 다시 시작돼") + " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. "
+            + (first ? "기다리는 카드나 질문을 먼저 마친 뒤 " : "") + AGAIN;
         assertThat(flow().phase()).isEqualTo(PaymentPhase.DEFERRED);
-        assertThat(notices(notice)).as("한 번만 알린다").isEqualTo(1);
-        assertThat(todo().paymentWorkWaiting()).as("로그인을 마치기 전에는 까닭을 보인다").isTrue();
-        assertThat(todo().paymentResumable()).isFalse();
+        assertThat(returnedNotices()).as("한 번만 알린다").containsExactly(told);
+        assertThat(todo().paymentResumable()).as("글이 말한 단추").isEqualTo(!first);
+        assertThat(todo().paymentWorkWaiting()).isEqualTo(first);
+        long before = runs();
+        if (first) {
+            assertThatThrownBy(this::resume).as("마치기 전에 누름").isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.PAYMENT_WORK_WAITING));
+        }
 
-        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "LOGIN-TAB".equals(row.handoff().tab())).findFirst().orElseThrow();
-        assertThat(handoffCards.close(card, false, HandoffOutcome.DONE)).isTrue();
+        finish.run();
         scheduler.sweepOnce();
         background.awaitIdle(Duration.ofSeconds(20));
 
         assertThat(runs()).as("저절로 이어 가지 않는다").isEqualTo(before);
-        assertThat(todo().paymentResumable()).as("로그인을 마친 뒤").isTrue();
+        assertThat(returnedNotices()).as("다시 알리지 않는다").containsExactly(told);
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertThat(todo().paymentResumable()).as("마친 뒤").isTrue();
 
         resume();
 
-        assertThat(runs()).isEqualTo(before + 1);
-        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(runs()).as("누르면 실행 하나").isEqualTo(before + 1);
+        assertThat(flow().phase()).as("내역 확인부터").isEqualTo(PaymentPhase.LOOKUP);
+    }
+
+
+    /**
+     * "지금 하기" 로 이어 간 비서가 그것을 기다리며 멈췄다.
+     *
+     * @return 사용자가 그것을 마친다. 마칠 것이 없으면 도는 실행을 끝내거나 아무것도 하지 않는다
+     */
+    private Runnable waitingFor(String waited) throws Exception {
+        if ("새 선택 카드".equals(waited)) {
+            assertThat(candidates.receive(lookedUpAgain(), JSON.readTree(LISTING))).contains("사람이 고를 카드");
+            endRun("SUCCEEDED", null);
+            return () -> {
+            };
+        }
+        resume();
+        Long run = currentRun();
+        // 실제 실행은 누른 뒤에 시작한다. 멈춘 시계로는 두 시각이 같아 이미 시킨 확인인지 가리지 못한다
+        jdbc.update("update agent_execution set started_at = ? where id = ?", Timestamp.from(clock.instant().plusMillis(1)), run);
+        clock.advance(Duration.ofSeconds(1));
+        Runnable finish = switch (waited) {
+            case "로그인 카드" -> {
+                screenApprovals.handOffScreen(user, run, "LOGIN-TAB", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+                yield () -> assertThat(handoffCards.close(actions.findAll().stream().filter(row -> row.handoff() != null && "LOGIN-TAB".equals(row.handoff().tab()))
+                    .findFirst().orElseThrow(), false, HandoffOutcome.DONE)).isTrue();
+            }
+            case "승인" -> {
+                UUID approval = request().actionId();
+                jdbc.update("update connector_action set origin_execution_id = ?, expires_at = ? where public_id = ?", run, Timestamp.from(clock.instant().plus(Duration.ofHours(2))), approval);
+                yield () -> assertThat(publicApproval.reject(user, approval).status()).isEqualTo(ActionStatus.REJECTED);
+            }
+            case "질문" -> {
+                Boolean asked = new TransactionTemplate(transactionManager).execute(status -> askOpening.open(run, ORDER_QUESTION));
+                assertThat(asked).isTrue();
+                yield () -> askAnswers.answer(user.id(), conversation, subtaskId, run, List.of(List.of("다른 주문이에요")));
+            }
+            case "도는 실행" -> () -> {
+                try {
+                    endRun("FAILED", "HERMES_UNAVAILABLE");
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            };
+            default -> () -> {
+            };
+        };
+        if (!"도는 실행".equals(waited)) {
+            endRun("SUCCEEDED", null);
+            assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        }
+        return finish;
+    }
+
+
+    private List<String> returnedNotices() {
+        return purchaseMessages.findByConversationIdOrderByIdAsc(conversation).stream().map(ChatMessage::content).filter(text -> text.contains("할 일로 돌려 뒀어요")).toList();
     }
 
 

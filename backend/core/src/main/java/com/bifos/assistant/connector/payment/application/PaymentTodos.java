@@ -16,8 +16,6 @@ import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.dto.FollowUpClosed;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
-import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
-import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -71,16 +69,13 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
     /** 서버가 다시 뜬 까닭이다. */
     static final String RESTARTED = "서비스가 다시 시작돼";
     private static final String RETURNED = " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요.";
-    static final String RETURNED_NOTICE = RETURNED + " 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
-    /** 사람이 쥔 화면이 열려 있는 동안에는 할 일에 단추가 없다. 그 화면을 마쳐야 보이므로 순서대로 알린다. */
-    static final String RETURNED_WAITING_NOTICE = RETURNED + " 먼저 뜬 카드에서 로그인 같은 확인을 마친 뒤 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
+    private static final String PRESS = "할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
 
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
     private final PaymentFlowCodec codec;
     private final DelegatedSubtaskRepository subtasks;
     private final SubtaskScheduler scheduler;
-    private final SubtaskWaits waits;
     private final PaymentFlows flows;
     private final PaymentFollowUps followUps;
     private final PaymentContinuations continuations;
@@ -192,7 +187,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
                 continue;
             }
             flows.redefer(locked, now);
-            flows.postNotice(locked.first(), (errorCode == null ? NOT_STARTED : FAILURES.getOrDefault(errorCode, OTHER_FAILURE)) + RETURNED_NOTICE);
+            announce(locked, errorCode == null ? NOT_STARTED : FAILURES.getOrDefault(errorCode, OTHER_FAILURE));
             log.info("이어 가던 실행이 실패한 결제 묶음을 할 일로 돌려 둠 userId={} rootId={} code={}", userId, locked.first().id(), errorCode);
             returned = true;
         }
@@ -201,23 +196,27 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
 
 
     /**
-     * "지금 하기" 로 이어 간 묶음을 실행의 끝과 상관없이 할 일로 돌린다. 하위 작업이 사람이 쥔 화면을 기다리며 멈춰 있었으면 그 화면을 마쳐도 이어 가지 않으므로 대화에 알린다. 시간 제한
-     * 일정과 기동 정리가 사용자 줄과 묶음 첫 줄을 잠근 트랜잭션에서 부른다.
+     * "지금 하기" 로 이어 간 묶음을 실행의 끝과 상관없이 할 일로 돌리고 대화에 한 번 알린다. 그 뒤로는 기다리던 카드나 질문을 마쳐도 저절로 이어 가지 않기 때문이다. 시간 제한 일정과
+     * 기동 정리가 사용자 줄과 묶음 첫 줄을 잠근 트랜잭션에서 부른다.
      *
      * @param cause {@link #OVERDUE} 나 {@link #RESTARTED}
      */
     void returnInterrupted(PaymentRoot locked, String cause, Instant now) {
-        boolean waiting = todoOpen(locked.flow()) && pausedForPerson(locked.flow().scope().subtaskId(), now);
+        boolean open = todoOpen(locked.flow());
         flows.redefer(locked, now);
-        if (waiting) {
-            flows.postNotice(locked.first(), cause + RETURNED_WAITING_NOTICE);
+        if (open) {
+            announce(locked, cause);
         }
     }
 
 
-    private boolean pausedForPerson(Long subtaskId, Instant now) {
-        return subtaskId != null && subtasks.findById(subtaskId).filter(row -> row.status() == SubtaskStatus.PAUSED).isPresent()
-            && waits.of(subtaskId, now).human();
+    /** 할 일로 돌린 까닭과 다음에 할 일을 대화에 남긴다. 다음에 할 일은 할 일의 단추를 정하는 {@link #readiness} 로 골라, 글이 보이지 않는 단추를 누르라고 하지 않게 한다. */
+    private void announce(PaymentRoot returned, String cause) {
+        flows.postNotice(returned.first(), cause + RETURNED + switch (readiness(returned.first().id(), returned.flow())) {
+            case READY -> " " + PRESS;
+            case WORK_WAITING -> " 기다리는 카드나 질문을 먼저 마친 뒤 " + PRESS;
+            case WORK_ENDED -> " 맡긴 일이 끝나 이어 갈 수 없어요. 주문 내역을 직접 확인한 뒤 할 일에서 끝냄이나 그만둠을 눌러 주세요.";
+        });
     }
 
 

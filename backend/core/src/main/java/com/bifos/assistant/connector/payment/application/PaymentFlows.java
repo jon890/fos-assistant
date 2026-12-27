@@ -2069,8 +2069,8 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 사람이 방금 누른 단추의
-     * 결과라 보고 글이 안내한다. 보고할 실행이 실패했으면 {@link PaymentTodos#returnToTodo} 가 알린다.
+     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 비서가 내역을
+     * 보고한 결과면 보고 글이 안내하고, 보고 없이 돌리면 부르는 {@link PaymentTodos} 가 알린다.
      */
     void redefer(PaymentRoot locked, Instant now) {
         PaymentFlow flow = locked.flow();
