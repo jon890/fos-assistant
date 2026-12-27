@@ -8,7 +8,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import type { RecommendationResponse } from "../lib/career-store/positions/schema.ts";
-import { finalizeRecommendation } from "./finalize_position_recommendation.ts";
+import {
+  finalizeRecommendation,
+  recommendationRunFromBackend,
+} from "./finalize_position_recommendation.ts";
 import { COLLECTION_WARNING_NOTE } from "./recommendation/final-answer.ts";
 
 function response(): RecommendationResponse {
@@ -193,6 +196,9 @@ test("본문 보완 필요와 큐에 뽑히지 않음을 따로 세고 이전 �
     expect(html).not.toContain("분석 대기 · 분석 실패");
     expect(html).toContain("이전 기준 · 1건");
     expect(html).toContain("이전 기준 1건, 대기");
+    expect(recommendationRunFromBackend(waiting).summary[0]).toContain(
+      "이전 기준 1건, 대기",
+    );
     expect(html).toContain("이전 회사");
     expect(html).toContain("추천 · 기록 없음 · 2026-08-01");
     expect(html).not.toContain("분석 만료");

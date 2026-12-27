@@ -10,7 +10,10 @@ import { dirname, resolve } from "node:path";
 import { runCli, type CliSpec } from "../lib/cli.ts";
 import type { RecommendationResponse } from "../lib/career-store/positions/schema.ts";
 import { collectionWarningLines } from "./recommendation/final-answer.ts";
-import { pendingSummary } from "./recommendation/pending.ts";
+import {
+  analysisSummaryLine,
+  pendingSummary,
+} from "./recommendation/pending.ts";
 import {
   RecommendationRun,
   type RecommendationRunType,
@@ -96,7 +99,7 @@ export function recommendationRunFromBackend(
     reportDate: response.reportDate,
     generatedAt: response.generatedAt,
     summary: [
-      `활성 공고 ${response.analysisSummary.activeCount}건 중 이번 실행 분석 ${response.analysisSummary.analyzedNowCount}건, 재사용 ${response.analysisSummary.reusedCount}건, 대기 ${pendingSummary(response.pendingCandidates)}입니다.`,
+      analysisSummaryLine(response.analysisSummary, response.pendingCandidates),
       `개인 제외 ${response.analysisSummary.personalExcludedCount}건을 수집 전에 제거했습니다.`,
       `회사 평가 실패 ${response.companyTierSummary.assessmentFailedCount}건입니다.`,
       `근거 없음 회사는 기술 성장 ${unknownCompanyCounts["growth-scope"]}곳, 팀 성장 ${unknownCompanyCounts["team-growth"]}곳, 보상과 복지 ${unknownCompanyCounts["compensation-upside"]}곳입니다.`,

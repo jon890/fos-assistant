@@ -4,7 +4,10 @@ import type {
   RecommendationItemType,
   RecommendationRunType,
 } from "../recommendation/schema.ts";
-import { pendingGroups, pendingSummary } from "../recommendation/pending.ts";
+import {
+  analysisSummaryLine,
+  pendingGroups,
+} from "../recommendation/pending.ts";
 import type { PublicCompanyAssessment } from "../../lib/career-store/positions/schema.ts";
 import { fragment, type RenderAssets } from "./template.ts";
 
@@ -317,7 +320,7 @@ export function renderReportContent(
       { title: "추천 요약" },
       {
         content: list(assets, [
-          `활성 공고 ${run.analysisSummary.activeCount}건 중 이번 실행 분석 ${run.analysisSummary.analyzedNowCount}건, 재사용 ${run.analysisSummary.reusedCount}건, 이전 기준 ${run.analysisSummary.previousBasisCount}건, 대기 ${pendingSummary(run.pendingCandidates)}입니다.`,
+          analysisSummaryLine(run.analysisSummary, run.pendingCandidates),
           `회사 평가 실패 ${run.companyTierSummary.assessmentFailedCount}건입니다.`,
         ]),
       },
