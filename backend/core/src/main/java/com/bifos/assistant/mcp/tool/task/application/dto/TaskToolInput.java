@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.application.dto;
+package com.bifos.assistant.mcp.tool.task.application.dto;
 
 import java.util.List;
 
