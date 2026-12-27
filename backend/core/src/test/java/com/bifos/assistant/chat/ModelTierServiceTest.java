@@ -969,7 +969,7 @@ class ModelTierServiceTest {
         GroupModelCatalogService catalog) {
         ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
         return new ModelTierService(
-            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), new EvaluationModelPins());
+            store, users, options, visibility, catalog, availability, new ModelCategoryChoices(availability), Clock.systemUTC(), new SharedModelPolicy(visibility, options, availability, mock(ProfileModelDefaultsClient.class)), mock(EvaluationModelPins.class));
     }
 
 

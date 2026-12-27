@@ -1,6 +1,8 @@
 package com.bifos.assistant.chat.conversation.infra;
 
 import com.bifos.assistant.chat.conversation.domain.Conversation;
+import com.bifos.assistant.chat.conversation.domain.EvaluationConversation;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession;
 import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.model.domain.type.ModelTier;
@@ -60,14 +62,15 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
 
     /**
-     * 본문을 지운 대화로 적는다. 제목과 Hermes session 을 비운다. 줄은 남긴다. 실행 기록과 다른 표가 이 번호를 가리킨다.
+     * 본문을 지운 대화로 적는다. 제목과 Hermes session, 평가 대화의 자리를 비운다. 줄은 남긴다. 실행 기록과 다른 표가 이 번호를 가리킨다.
      *
      * <p>지운 대화이고 아직 적지 않았을 때만 적는다. 트랜잭션은 {@code ConversationPurgeWriter} 가 연다.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
             update Conversation c
-               set c.storedTitle = '', c.titleKeyId = null, c.hermesSessionId = null, c.hermesRootSessionId = null, c.purgedAt = :now
+               set c.storedTitle = '', c.titleKeyId = null, c.hermesSessionId = null, c.hermesRootSessionId = null,
+                   c.evaluationSession = null, c.purgedAt = :now
              where c.id = :id and c.deletedAt is not null and c.purgedAt is null
             """)
     int markPurged(@Param("id") Long id, @Param("now") Instant now);
@@ -157,18 +160,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
     /** 그 사용자가 그 목적으로 연 지우지 않은 대화 가운데 가장 나중에 만든 것. 대화방을 찾는다. */
     Optional<Conversation> findFirstByUserIdAndPurposeAndDeletedAtIsNullOrderByIdDesc(Long userId, ConversationPurpose purpose);
-
-
-    /** 그 사용자의 지우지 않은 대화 가운데 루트 session 이 그 글로 시작하는 것이다. 평가가 번호를 적기 전에 멈춘 대화를 찾는다. */
-    List<Conversation> findByUserIdAndHermesRootSessionIdStartingWithAndDeletedAtIsNull(Long userId, String prefix);
-
-
-    /** 그 사용자가 그 시각부터 연 그 종류의 지우지 않은 대화다. */
-    List<Conversation> findByUserIdAndPurposeAndDeletedAtIsNullAndCreatedAtGreaterThanEqual(Long userId, ConversationPurpose purpose, Instant from);
-
-
-    /** 그 사용자가 그 시각보다 먼저 연 그 종류의 지우지 않은 대화다. 평가 전용 사용자의 지난 대화를 한 번 지울 때 쓴다. */
-    List<Conversation> findByUserIdAndPurposeAndDeletedAtIsNullAndCreatedAtBefore(Long userId, ConversationPurpose purpose, Instant before);
 
 
     /** 그 대화들 가운데 그 목적이 아닌 것이 있는가. 사용자의 대화가 도는지 볼 때 점검 자리를 뺀다. */
@@ -470,4 +461,52 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     @Modifying(flushAutomatically = true)
     @Query(value = "update conversation set found_link_hashes = null where id = :id", nativeQuery = true)
     int clearFoundLinkHashes(@Param("id") Long id);
+
+
+    /** 대화 하나와 그 자리다. 대화가 없거나 칸이 비었으면 빈 값이다. 자리는 엔티티로 읽지 않는다. */
+    @Query("""
+            select new com.bifos.assistant.chat.conversation.domain.EvaluationConversation(c.id, c.purpose, c.evaluationSession)
+              from Conversation c
+             where c.id = :id and c.evaluationSession is not null
+            """)
+    Optional<EvaluationConversation> findEvaluationConversation(@Param("id") Long id);
+
+
+    /**
+     * 평가 전용 사용자의 지우지 않은 대화일 때만 자리를 적는다. 실제 사용자의 대화에는 적지 못하고 0 을 돌려준다. {@link #findByIdForMessageWrite} 로 잠근 트랜잭션
+     * 안에서만 부른다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update Conversation c set c.evaluationSession = :session
+             where c.id = :id and c.deletedAt is null
+               and exists (select 1 from AppUser u where u.id = c.userId and u.evaluation = true)
+            """)
+    int writeEvaluationSession(@Param("id") Long id, @Param("session") EvaluationSession session);
+
+
+    /** 평가 전용 사용자의 지우지 않은 대화 가운데 자리가 있는 것이다. 평가 전용 사용자가 아니면 비어 있다. */
+    @Query("""
+            select new com.bifos.assistant.chat.conversation.domain.EvaluationConversation(c.id, c.purpose, c.evaluationSession)
+              from Conversation c
+             where c.userId = :userId and c.deletedAt is null and c.evaluationSession is not null
+               and exists (select 1 from AppUser u where u.id = c.userId and u.evaluation = true)
+             order by c.id asc
+            """)
+    List<EvaluationConversation> findEvaluationConversations(@Param("userId") Long userId);
+
+
+    /** 평가 전용 사용자의 지우지 않은 그 종류의 대화 가운데 자리가 없는 것의 번호다. 자리가 생기기 전에 연 평가 대화를 한 번 지울 때 쓴다. */
+    @Query("""
+            select c.id from Conversation c
+             where c.userId = :userId and c.purpose = :purpose and c.deletedAt is null and c.evaluationSession is null
+               and exists (select 1 from AppUser u where u.id = c.userId and u.evaluation = true)
+             order by c.id asc
+            """)
+    List<Long> findIdsWithoutEvaluationSession(@Param("userId") Long userId, @Param("purpose") ConversationPurpose purpose);
+
+
+    /** 공개 번호 가운데 지우지 않은 대화의 것이다. */
+    @Query("select c.publicId from Conversation c where c.publicId in :publicIds and c.deletedAt is null")
+    List<UUID> findActivePublicIds(@Param("publicIds") Collection<UUID> publicIds);
 }

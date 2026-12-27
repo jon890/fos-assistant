@@ -60,7 +60,7 @@ class FollowedModelTiersTest {
 
     private final FakeModelSettingStore store = new FakeModelSettingStore();
     private final ModelCategoryAvailability availability = mock(ModelCategoryAvailability.class);
-    private final EvaluationModelPins pins = new EvaluationModelPins();
+    private final EvaluationModelPins pins = mock(EvaluationModelPins.class);
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final Conversation conversation = mock(Conversation.class);
     private final Agent agent = mock(Agent.class);
@@ -162,7 +162,7 @@ class FollowedModelTiersTest {
         assertThat(tiers.accountOf(41L)).isNotEqualTo(tiers.accountOf(PERSONAL_PARENT));
 
         ModelChoice pinned = ModelChoice.of("openrouter", "vendor/model:free", null);
-        pins.pin(CONVERSATION, pinned);
+        when(pins.find(CONVERSATION)).thenReturn(Optional.of(pinned));
         assertThat(resolve(41L, ModelTier.PRO)).isEqualTo(pinned);
     }
 

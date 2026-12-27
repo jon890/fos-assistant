@@ -190,6 +190,16 @@ public class Conversation extends CreatedAtEntity {
     @Getter(AccessLevel.NONE)
     private String pendingMessages;
 
+    /**
+     * 평가 전용 사용자의 대화가 갖는 자리다. 비면 평가 대화가 아니거나 이 칸이 생기기 전에 연 평가 대화다.
+     *
+     * <p>{@link #pendingMessages} 와 같은 까닭으로 엔티티로 읽지도 쓰지도 않는다. {@code EvaluationSessions} 만 읽고 바꾼다.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "evaluation_session", insertable = false, updatable = false, columnDefinition = "JSON")
+    @Getter(AccessLevel.NONE)
+    private EvaluationSession evaluationSession;
+
 
     private Conversation(Long userId, String title, Long agentId, ConversationPurpose purpose, Instant now) {
         this.userId = userId;
