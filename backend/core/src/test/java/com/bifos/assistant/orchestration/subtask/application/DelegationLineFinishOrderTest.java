@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.turn.application.TurnResponseTimes;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLine;
 import com.bifos.assistant.chat.turn.application.dto.DelegationLineStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.util.Optional;

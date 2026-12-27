@@ -7,13 +7,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
-import com.bifos.assistant.chat.attachment.infra.ChatAttachmentRepository;
+import com.bifos.assistant.chat.attachment.infra.repository.ChatAttachmentRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
@@ -25,7 +26,6 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.delivery.application.dto.AutoTurnResult;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
-import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
 import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -38,7 +38,7 @@ import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.memory.application.MemoryService;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -544,7 +544,7 @@ class NextStepHabitTurnTest {
     private void cardDone(Long originExecutionId) {
         stub().willReturn(result("run", "failed", null));
         assertThatThrownBy(() -> chat.stream(dad, conversation.id(), "다 했어요", null, List.of(), null, null, PlanEdit.NONE, TextSource.CARD,
-            originExecutionId, event -> {
+            originExecutionId, null, event -> {
             })).isInstanceOf(ApiException.class);
     }
 
@@ -603,7 +603,7 @@ class NextStepHabitTurnTest {
     /** 질문을 올려 따로 돈 일의 결과를 실패로 끝내고 한 번 다시 전한다. 기억을 읽기만 하는 답이 된다. */
     private void promotedTwice(boolean fromUnattendedWork) {
         testResults.offer(conversation.id(),
-            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false, false));
+            new AutoTurnResult(UUID.randomUUID().toString(), null, "질문 답에 맞춰 조사했다", null, false, null, true, fromUnattendedWork, false, false, null, null));
         deliverTwice(delegated(root, fromUnattendedWork));
     }
 

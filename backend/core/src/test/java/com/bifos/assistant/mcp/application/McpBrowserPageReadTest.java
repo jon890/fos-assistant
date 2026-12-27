@@ -1008,6 +1008,24 @@ class McpBrowserPageReadTest {
 
 
     @Test
+    @DisplayName("주소로 옮기는 중에 이동이 취소되면 접속하지 못했다고 하지 않고, 지금 화면을 먼저 읽으라고 하며, 같은 주소를 다시 열 수 있다")
+    void reportsCanceledNavigation() {
+        when(startPolicy.canStart(execution)).thenReturn(true);
+        String url = "https://shop.example.com/";
+        BrowserKey browserKey = caller.browserKey();
+        when(tabs.open(eq(browserKey), any(), eq(url), anyBoolean(), any()))
+            .thenThrow(new BrowserNavigationException("navigation_canceled", "", PageDialogs.NONE))
+            .thenReturn(Optional.of(new PageOpened(new CdpTarget("N1", "", url), PageDialogs.NONE)));
+
+        var canceled = tools.open(caller, url);
+        assertThat(text(canceled)).contains("navigation_canceled", "이동이 취소됐다", "전달되지 않았을 수 있다", "browser_page_read").doesNotContain("page_unreachable", "unavailable");
+        assertThat(canceled).as("지금 화면을 읽을 수 있어 실패로 답하지 않는다").containsEntry("isError", false);
+        assertThat(sites.site(31L, "call_1")).as("열지 못한 주소를 읽은 사이트로 남기지 않는다").isEmpty();
+        assertThat(text(tools.open(caller, url))).as("같은 주소를 다시 열 수 있다").contains("\"ok\"");
+    }
+
+
+    @Test
     @DisplayName("앞 화면이 제출의 응답을 기다리면 읽기와 열기를 page_waiting 으로 알리고, 다시 제출하지 말라고 하며, 같은 주소를 다시 열 수 있다")
     void reportsWaitingPage() {
         when(startPolicy.canStart(execution)).thenReturn(true);

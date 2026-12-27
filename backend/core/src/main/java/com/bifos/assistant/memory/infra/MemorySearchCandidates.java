@@ -3,6 +3,7 @@ package com.bifos.assistant.memory.infra;
 import com.bifos.assistant.memory.domain.MemorySearchCandidate;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;

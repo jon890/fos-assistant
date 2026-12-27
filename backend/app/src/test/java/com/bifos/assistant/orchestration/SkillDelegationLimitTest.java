@@ -20,7 +20,7 @@ import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.work.application.SkillDelegations;
 import com.bifos.assistant.orchestration.work.application.dto.SkillDelegationRun;
 import com.bifos.assistant.runtime.domain.TokenUsage;

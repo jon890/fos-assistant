@@ -2,7 +2,7 @@ package com.bifos.assistant.user.application;
 
 import com.bifos.assistant.user.domain.type.SiteNoticeKind;
 import com.bifos.assistant.user.infra.AppUserRepository;
-import com.bifos.assistant.user.infra.SiteNoticeRepository;
+import com.bifos.assistant.user.infra.repository.SiteNoticeRepository;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;

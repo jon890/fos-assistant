@@ -11,7 +11,9 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.mcp.application.dto.TaskToolInput;
-import com.bifos.assistant.mcp.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
@@ -25,8 +27,8 @@ import com.bifos.assistant.task.domain.type.ConversationMode;
 import com.bifos.assistant.task.domain.type.MissedPolicy;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TriggerType;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
@@ -127,7 +129,7 @@ class TaskPrimaryAgentTest {
 
         TaskToolResult result = requests.create(owner, child.id(), new TaskToolInput("특가 확인", "특가를 알린다", "0 9 * * *", null, null, null), false);
 
-        assertThat(result.error()).isFalse();
+        assertThat(result).isNotInstanceOf(TaskToolFailure.class);
         assertThat(only().agentId()).isEqualTo(primary.id());
     }
 
@@ -146,7 +148,7 @@ class TaskPrimaryAgentTest {
             owner, screen, input("화면으로 고친 작업"), taskService.get(owner, screen).task().contentHash());
         TaskToolResult edited = requests.update(owner, null, tool.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null, null), false, false);
 
-        assertThat(edited.error()).isFalse();
+        assertThat(edited).isNotInstanceOf(TaskToolFailure.class);
         assertThat(agentOf(screen)).isEqualTo(primary.id());
         assertThat(agentOf(tool)).isEqualTo(primary.id());
     }
@@ -175,8 +177,8 @@ class TaskPrimaryAgentTest {
             .isEqualTo(ErrorCode.SKILL_COMMAND_UNKNOWN);
         TaskToolResult edited = requests.update(owner, null, taskId.toString(), new TaskToolInput(null, null, "0 8 * * *", null, null, null), false, false);
 
-        assertThat(edited.error()).isTrue();
-        assertThat(edited.body()).containsEntry("status", "unknown_skill");
+        assertThat(edited).isInstanceOf(TaskToolFailure.class);
+        assertThat(edited.status()).isEqualTo(TaskToolStatus.UNKNOWN_SKILL);
         assertThat(agentOf(taskId)).as("고치지 않은 작업의 에이전트").isEqualTo(shopper.id());
     }
 

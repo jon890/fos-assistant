@@ -704,7 +704,7 @@ class ConnectorExecuteTest(base.ConnectorGateCase):
 
         branch 를 옮기는 마지막 요청의 응답을 잃은 경우다. Control Plane 은 504 를 `UNKNOWN` 으로 기록한다.
         """
-        declared = json.loads((REPO / "connectors/career/plugin/assistant.json").read_text())
+        declared = json.loads((REPO / "connectors/career/assistant.json").read_text())
         self.rewrite("connector.json", lambda value: value.update(errors=declared["errors"]))
         lost = {"error": {"code": "CAREER_GITHUB_PUBLISH_UNKNOWN", "message": "GitHub 프로필이 갱신됐는지 확인하지 못했습니다."}}
         status, body = self.fixed_execute(lost)

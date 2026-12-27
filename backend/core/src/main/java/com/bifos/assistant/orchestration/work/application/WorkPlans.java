@@ -10,7 +10,7 @@ import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.WorkPlan;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskPlans;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.orchestration.subtask.infra.SubtaskTexts;
 import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView;
 import com.bifos.assistant.orchestration.work.application.dto.WorkPlanView.State;

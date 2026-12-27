@@ -9,7 +9,7 @@ import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.task.application.BriefingResume;

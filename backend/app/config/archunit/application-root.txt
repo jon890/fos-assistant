@@ -30,13 +30,11 @@ AgentUserPurge
 AllowedPersonProfileNames
 AllowedUserAccessPolicy
 AllowedUserResolver
-AnswerFormatInstructions
 AnswerPhotoService
 AnswerQualityJudge
 AnswerSiteNotices
 AnswerTexts
 ApprovalAcknowledgeSteps
-ApprovalCardInstructions
 ApprovalRetries
 ApprovalRetryText
 ArtifactAutoVault
@@ -140,7 +138,6 @@ BrowserTurns
 BrowserUsage
 BrowserWebAddress
 BrowserWorkPages
-CalendarInstructions
 CardBrowserKeys
 CardLoginFinish
 CardMemories
@@ -521,7 +518,6 @@ McpAskAnswerTool
 McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
-McpBrowserFileTool
 McpBrowserLoginNeededTool
 McpBrowserRetries
 McpBrowserSimpleAuthRequestTool
@@ -532,18 +528,12 @@ McpCallerResolver
 McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
-McpContentDraftSnapshots
-McpContentDraftTools
-McpConversationTools
 McpCurrentCallerGuard
 McpDelegateStatusTools
 McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
-McpFollowUpTools
-McpKnowledgeTools
-McpMediaObservationTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
@@ -553,15 +543,11 @@ McpProductPageBrowser
 McpReportTool
 McpServiceConnectTool
 McpSimilarTopics
-McpTaskKnowledgeRead
-McpTaskKnowledgeWrites
 McpTaskTools
 McpToolCatalog
 McpToolListSessions
 McpToolRegistry
 McpToolService
-McpUserProfileTools
-McpWorkTreeTools
 MediaObservationCleaner
 MediaObservationInputReader
 MediaObservationPages
@@ -577,7 +563,6 @@ MemoryExecutionReads
 MemoryForgetting
 MemoryHeldRelease
 MemoryHeldRevisions
-MemoryInstructions
 MemoryItems
 MemoryJobChecks
 MemoryJobInstructions
@@ -771,13 +756,11 @@ ReloginGate
 RepeatAskFacts
 ReplyInput
 ReplyTargets
-ReportedProblemInstructions
 ResponseKinds
 ResponseTimeBundles
 ResponseTimeLedger
 ResponseTimeRecorder
 ResponseTimeRoundTripJob
-ResultBlockInstructions
 ResultDeliveryReads
 ResultDeliveryRecorder
 ResultDeliveryRecovery
@@ -807,7 +790,6 @@ SentOrigins
 SentTextAttachments
 ServerSecretAdminService
 ServerSecretService
-ServiceConceptsInstructions
 ServiceConnectTabs
 ServiceConnects
 ServicePlaybookEdits
@@ -875,7 +857,6 @@ TaskDispatcher
 TaskFiring
 TaskKnowledge
 TaskKnowledgeCleanup
-TaskKnowledgeInstructions
 TaskKnowledgeOrigins
 TaskKnowledgeTrail
 TaskLabelSource
@@ -907,7 +888,6 @@ ThemePackService
 TierMappingRules
 ToolArguments
 ToolDenialReport
-ToolFailureInstructions
 ToolPurposes
 ToolTraceLedger
 ToolTraceRows
@@ -935,7 +915,6 @@ UserConversationPurge
 UserDisplayNameService
 UserExecutionLimiter
 UserIds
-UserProfileChanges
 UserProfileInstructions
 UserProfileNoticeVoices
 UserProfileOnboarding
@@ -947,7 +926,6 @@ UserPurgeWriter
 UserPurger
 VapidKeyService
 VaultFileTexts
-VerifyBeforeAnswerInstructions
 WaitingApprovals
 WaitingAsksInstructions
 WaitingCostCloser

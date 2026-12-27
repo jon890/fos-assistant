@@ -2,7 +2,7 @@ package com.bifos.assistant.followup.application;
 
 import com.bifos.assistant.followup.application.dto.ClosedFollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;

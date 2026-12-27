@@ -1,7 +1,7 @@
 package com.bifos.assistant.orchestration.trace.application;
 
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.LoginJudgeExecutions;
@@ -105,6 +105,12 @@ public class SessionOwnerResolver {
         boolean live = binding.get().stoppedAt() == null
             && binding.get().createdAt().plus(NativeDelegationSweep.DEADLINE).isAfter(now);
         return live ? Optional.of(origin) : Optional.empty();
+    }
+
+
+    /** 그 session 이 origin 실행에서 시작한 하위 에이전트로 등록됐는가. 하위 에이전트가 받은 글은 부모 session 의 맥락에 들어가지 않는다. */
+    public boolean subagentSession(AgentExecution origin, String sessionId) {
+        return bindings.findByProfileNameAndSessionId(origin.profileName(), sessionId).isPresent();
     }
 
 

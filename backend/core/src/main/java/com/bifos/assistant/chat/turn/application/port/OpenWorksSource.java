@@ -20,9 +20,9 @@ public interface OpenWorksSource {
 
 
     /**
-     * 카드 열쇠가 가리키는 일 하나를 그만둔다. 화면의 그만두기와 같다.
+     * 카드 열쇠가 가리키는 일 하나를 비서의 판단으로 그만둔다. 보낸 결제의 결과가 정해지지 않은 일은 그대로 둔다. 그 밖은 화면의 그만두기와 같다.
      *
-     * @return 이번 요청으로 그만뒀으면 참. 이미 끝났거나, 승인 실행 중이거나, 모르는 열쇠면 거짓
+     * @return 이번 요청으로 그만뒀으면 참. 이미 끝났거나, 승인 실행 중이거나, 보낸 결제가 남았거나, 모르는 열쇠면 거짓
      */
     boolean stop(CurrentUser owner, Long conversationId, String cardKey);
 }

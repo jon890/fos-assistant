@@ -54,8 +54,8 @@ covers: `docs/features/memory/career-doc-types/spec.md`
 | --- | --- | --- |
 | `memory` | 종류 목록, 종류 칸의 쓰기, 종류로 고르기, 합치기의 상속 | 어느 종류인지 짐작하기, 문서 수나 필수 종류 판정 |
 | `mcp` | 도구의 인자 검사, 저장 여부가 드러나는 결과 글 | 커리어 플러그인이 붙어 있는지 확인하기 |
-| 커리어 실행기(`connectors/career/scripts/`) | 넘겨받은 기준으로 기준 버전을 계산하고 수집과 분석 큐를 만들기 | 기억을 읽기, 기준이 충분한지 판정하기 |
-| 커리어 스킬(`connectors/career/plugin/agent-skills/`) | 종류별로 무엇을 어떻게 쓰는지, 빠진 것 채우기, 답과 카드의 내용 | 권한, 저장 여부의 판정 |
+| 커리어 실행기(`connectors/career/runner/`) | 넘겨받은 기준으로 기준 버전을 계산하고 수집과 분석 큐를 만들기 | 기억을 읽기, 기준이 충분한지 판정하기 |
+| 커리어 스킬(`connectors/career/agent-skills/`) | 종류별로 무엇을 어떻게 쓰는지, 빠진 것 채우기, 답과 카드의 내용 | 권한, 저장 여부의 판정 |
 | 화면(`web/`) | 새 도구의 진행 문구 하나 | 종류 보이기와 고치기(스펙 DECISION17) |
 
 Control Plane 은 커리어 플러그인의 이름, 번호, 붙음 여부로 갈라지지 않는다([rule-65](../../../code-rules/rule-65.md)). 종류는 그룹마다 처음부터 있는 `career` 영역과 같은 기억의 분류이고 플러그인이 없는 사용자에게도 같게 동작한다.
@@ -581,7 +581,7 @@ PR1, PR2, PR3 의 문항은 그 PR 에서 로컬 스택으로 돌린다. 문서�
 - **PR4 만 배포됐을 때.** 평가 묶음만 새 칸을 읽는다.
 - **PR5 만 배포됐을 때.** 새로 만드는 문서가 지금 제목을 써 나머지 스킬이 계속 찾는다.
 - **#2371 과 겹치는 파일.** PR1, PR2, PR4 는 그 PR 이 머지된 main 에서 시작한다.
-  - 도구: `McpToolCatalog`, `McpCaptureJudge`, `McpTaskKnowledgeWrites`
+  - 도구: `McpToolCatalog`, `McpCaptureJudge`, `McpTaskKnowledgeWriteTool`
   - 품질 묶음: `EvalTaskKnowledgeSetup`, `EvalObservations`, `EvalActionChecks`, `ExpectItems`, `ExpectKeys`, `ExpectSource`
   - 문서: [기억 흐름](../memory/flow.md), [MCP 흐름](../../platform/mcp/flow.md), [저장 모델](../../../../backend/docs/data-schema.md), [품질 평가 설계](../../admin/agent-quality/design.md)
 - 플러그인을 바꾸는 PR3, PR5, PR6 은 [바뀐 점 조각](../../../../connectors/README.md#버전과-바뀐-점)을 더한다. PR3, PR5, PR6 모두 `minor` 다.
