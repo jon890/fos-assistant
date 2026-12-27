@@ -61,6 +61,19 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(Answer.class)
+    @DisplayName("이번 주문이 있다고 하거나 모르겠다고 고른 구매는 자동으로 다시 시키지 않고, 다른 주문이라고 고른 구매는 막지 않는다")
+    void endedAnswersAreNotRetried(Answer answer) {
+        doubtful(line("one", 18900L));
+        assertThat(waits.noRetryReason(subtaskId, clock.instant())).as("답하기 전").isEmpty();
+
+        picksDoubt(answer);
+
+        assertThat(waits.noRetryReason(subtaskId, clock.instant()).isPresent()).isEqualTo(answer != Answer.OTHER);
+    }
+
+
     @Test
     @DisplayName("아직 답하지 않았으면 비서가 다른 주문이라고 밝혀도 새 카드를 열지 않는다")
     void unansweredDoesNotOpenCard() {

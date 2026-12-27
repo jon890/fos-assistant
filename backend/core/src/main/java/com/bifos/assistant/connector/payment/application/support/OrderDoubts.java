@@ -122,6 +122,13 @@ public class OrderDoubts {
     }
 
 
+    /** 사용자가 이번 주문이 있다거나 모르겠다고 골라 더 진행하지 않는 구매의 글이다. 다시 시켜도 할 일이 없다. */
+    public Optional<String> ended(Long subtaskId) {
+        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(answer -> answer != OrderDoubt.Answer.OTHER)
+            .map(answer -> next(subtaskId, check)));
+    }
+
+
     /** 사용자가 카드에서 다른 주문이라고 골랐을 때만 새 카드를 연다. 비서가 답을 읽어 다른 주문이라고 밝힌 것은 세지 않는다. */
     public Optional<String> refusal(Long subtaskId) {
         return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(OrderDoubt.Answer.OTHER::equals).isPresent() ? Optional.empty()

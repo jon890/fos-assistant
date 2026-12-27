@@ -325,7 +325,8 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> noRetryReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, false));
+        // 내역의 주문이 이번 주문이거나 모르겠다고 답한 구매를 다시 시키면 비서가 같은 것을 또 묻는다
+        return paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, false)).or(() -> doubts.ended(subtaskId));
     }
 
 
