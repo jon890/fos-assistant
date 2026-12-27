@@ -47,7 +47,7 @@ public record DelegateToolBeans(AgentDelegationService delegations, AgentCapabil
 
 
     private SingleDelegations singles() {
-        return new SingleDelegations(delegations, waiter, deliveries, outputs, progress, agents, bindings, asks, membership, clock);
+        return new SingleDelegations(delegations, waiter, waits, deliveries, outputs, progress, agents, bindings, asks, membership, clock);
     }
 
 

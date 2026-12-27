@@ -74,6 +74,13 @@ import com.bifos.assistant.browser.application.dto.PageActLog;
 import com.bifos.assistant.orchestration.trace.application.SessionOwnerResolver;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
+import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
+import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
+import com.bifos.assistant.orchestration.work.application.WorkDelegations;
+import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
+import com.bifos.assistant.connector.handoff.application.DelegatedTaskStop;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.OfferView;
@@ -132,6 +139,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     SessionOwnerResolver owners;
     @Autowired
     SubtaskWaits waits;
+    @Autowired
+    SubtaskScheduler scheduler;
+    @Autowired
+    DelegatedTaskStop taskStop;
+    @Autowired
+    WorkDelegations delegations;
     @Autowired
     BrowserWaitDemand demand;
     @Autowired
@@ -2760,6 +2773,87 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             .as("닫힌 뒤 늦게 보고한 쪽이 받는 글").contains("결제를 2번 제출했다. 이 결제는 결과를 확인하지 못한 채 닫혔다");
         assertThat(failedResult()).as("결과를 전하는 비서가 받는 글").contains("결제를 2번 제출했다. 이미 결제 제출을 시도했다");
         assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("결제를 보낸 구매는 결과가 정해질 때까지 비서가 멈추거나 다른 구매로 바꾸지 못한다")
+    void assistantKeepsSentPayment() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true, () -> assistantCannotStop(PaymentPhase.RESUBMITTING));
+        assistantCannotStop(PaymentPhase.HANDED);
+        expired();
+        assistantCannotStop(PaymentPhase.LOOKUP);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    private void assistantCannotStop(PaymentPhase phase) {
+        assertThat(flow().phase()).isEqualTo(phase);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("하위 작업 번호, %s", phase).contains(SubtaskStopResult.PAYMENT_SENT);
+        assertThat(scheduler.stopWorkByAssistant(user.id(), conversationId(), subtaskId)).as("일 번호, %s", phase).isEqualTo(SubtaskStopResult.PAYMENT_SENT);
+        assertThat(taskStop.stop(user, conversationId(), "work:" + subtaskId)).as("대화 글, %s", phase).isFalse();
+        var step = new WorkStep("again", "다시", profile, "다른 곳에서 산다", List.of(), List.of(), subtaskId, PurchaseScope.BUY);
+        var edited = delegations.create(user, conversationRun(), "edit-" + UUID.randomUUID(), List.of(step), subtaskId, null, Map.of());
+        assertThat(edited.refusal()).as("고쳐 맡기기, %s", phase).isEqualTo(Refusal.APPROVED_RUNNING);
+        assertThat(subtaskStatus()).isEqualTo("RUNNING");
+        assertThat(flow().phase()).as("결제 묶음도 그대로다").isEqualTo(phase);
+    }
+
+
+    @Test
+    @DisplayName("보낸 결제가 남지 않은 구매는 비서가 지금처럼 멈춘다")
+    void assistantStopsUnsentPayment() {
+        choose(0);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("승인만 받은 구매").contains(SubtaskStopResult.STOPPED);
+
+        buysAgain();
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).as("내역에 주문이 없는 구매").contains(SubtaskStopResult.STOPPED);
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = PaymentPhase.class, names = {"HANDED", "LOOKUP", "UNKNOWN"})
+    @DisplayName("결제를 보낸 구매도 사용자는 카드에서 그만둘 수 있고, 새로 부탁한 구매는 새 카드로 승인해 산다")
+    void userStopsSentPaymentAndBuysAgain(PaymentPhase phase) {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+        if (phase != PaymentPhase.HANDED) {
+            UUID lookup = expired();
+            if (phase == PaymentPhase.UNKNOWN) {
+                flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(false, List.of(), true, false));
+            }
+        }
+        assertThat(flow().phase()).isEqualTo(phase);
+
+        assertThat(scheduler.stopSubtask(user.id(), conversationId(), subtaskId, subtaskId)).isEqualTo(SubtaskStopResult.STOPPED);
+        assertThat(subtaskStatus()).isEqualTo("STOPPED");
+
+        clock.advance(Duration.ofMinutes(1));
+        buysAgain();
+        choose(0);
+        assertThat(click(order("컵", 0, 18900, false), false)).as(refusal).isTrue();
+        assertThat(clicks).as("앞 결제 한 번과 새 승인 한 번").hasValue(2);
+    }
+
+
+    /** 같은 대화에서 새 하위 작업으로 구매를 맡겨 새 카드를 연다. */
+    private void buysAgain() {
+        session = conversationRun().hermesSessionId();
+        linkPurchaseQuestion(session, true);
+        subtaskId = inSubtask("RUNNING");
+        caller = withChoice("BUY");
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
+        id = offers.list(user, conversationId()).getLast().offerId();
+    }
+
+
+    private String subtaskStatus() {
+        return jdbc.queryForObject("select status from delegated_subtask where id = ?", String.class, subtaskId);
     }
 
 

@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -102,6 +103,13 @@ public class Subtasks implements SubtaskSlots, ConversationSubtaskPurge {
      */
     public StoppedSubtasks stop(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole, boolean continueDependents) {
         return locked(userId, now -> stopLocked(userId, workId, subtaskIds, whole, continueDependents, now));
+    }
+
+
+    /** 비서가 멈춘다. 결제를 보냈고 결과가 정해지지 않은 줄이 있으면 아무것도 바꾸지 않고 빈 값을 준다. 확인과 결제 보내기는 같은 사용자 잠금을 쓴다. */
+    Optional<StoppedSubtasks> stopByAssistant(Long userId, Long workId, Collection<Long> subtaskIds, boolean whole) {
+        return locked(userId, now -> waits.paymentSent(subtaskIds) ? Optional.<StoppedSubtasks>empty()
+            : Optional.of(stopLocked(userId, workId, subtaskIds, whole, false, now)));
     }
 
 

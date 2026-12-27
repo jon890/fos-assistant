@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskStopResult;
@@ -409,11 +410,15 @@ public class SubtaskScheduler {
     }
 
 
-    /** {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-47). */
+    /**
+     * {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-47). 결제를 보냈고 결과가 정해지지
+     * 않았으면 {@code PAYMENT_SENT} 이고 아무것도 바꾸지 않는다.
+     */
     public Optional<SubtaskStopResult> stopInConversation(Long userId, Long conversationId, Long subtaskId) {
         return subtasks.findById(subtaskId)
             .filter(row -> Objects.equals(row.userId(), userId) && Objects.equals(row.conversationId(), conversationId))
-            .map(row -> stopSubtask(userId, conversationId, row.workId(), subtaskId));
+            .map(row -> stop(userId, SubtaskOrder.withDependents(owned(userId, conversationId, row.workId()), subtaskId),
+                open -> store.stopByAssistant(userId, row.workId(), open, false)));
     }
 
 
@@ -425,6 +430,14 @@ public class SubtaskScheduler {
     public SubtaskStopResult stopWork(Long userId, Long conversationId, Long workId) {
         List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
         return stop(userId, workId, rows.stream().map(DelegatedSubtask::id).collect(Collectors.toCollection(LinkedHashSet::new)), true, false);
+    }
+
+
+    /** 비서가 일 전체를 그만둔다. 결제를 보냈고 결과가 정해지지 않은 줄이 있으면 {@code PAYMENT_SENT} 이고 아무것도 바꾸지 않는다. 그 밖은 {@link #stopWork} 와 같다. */
+    public SubtaskStopResult stopWorkByAssistant(Long userId, Long conversationId, Long workId) {
+        List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
+        List<Long> targets = rows.stream().map(DelegatedSubtask::id).toList();
+        return stop(userId, targets, open -> store.stopByAssistant(userId, workId, open, true));
     }
 
 
@@ -450,15 +463,27 @@ public class SubtaskScheduler {
 
 
     private SubtaskStopResult stop(Long userId, Long workId, Set<Long> targets, boolean whole, boolean continueDependents) {
+        return stop(userId, targets, open -> Optional.of(store.stop(userId, workId, open, whole, continueDependents)));
+    }
+
+
+    /** @param stopOpen 끝나지 않은 줄을 그만둔다. 보낸 결제가 있어 비서가 멈추지 못하면 빈 값이다 */
+    private SubtaskStopResult stop(Long userId, Collection<Long> targets, Function<List<Long>, Optional<StoppedSubtasks>> stopOpen) {
         List<DelegatedSubtask> rows = subtasks.findAllById(targets);
         List<Long> open = rows.stream().filter(row -> !row.status().terminal()).map(DelegatedSubtask::id).toList();
         // 실행 취소로 먼저 그만둠이 된 줄도 남은 승인을 정리한다. 정리는 여러 번 해도 같다
         closeWaits(userId, rows.stream().filter(row -> row.status() == SubtaskStatus.STOPPED).map(DelegatedSubtask::id).toList());
-        StoppedSubtasks stopped = open.isEmpty() ? null : store.stop(userId, workId, open, whole, continueDependents);
-        if (stopped != null && stopped.approvedRunning()) {
+        if (open.isEmpty()) {
+            return SubtaskStopResult.ALREADY_ENDED;
+        }
+        StoppedSubtasks stopped = stopOpen.apply(open).orElse(null);
+        if (stopped == null) {
+            return SubtaskStopResult.PAYMENT_SENT;
+        }
+        if (stopped.approvedRunning()) {
             return SubtaskStopResult.APPROVED_RUNNING;
         }
-        if (stopped == null || stopped.subtaskIds().isEmpty()) {
+        if (stopped.subtaskIds().isEmpty()) {
             return SubtaskStopResult.ALREADY_ENDED;
         }
         cleanUpStopped(userId, stopped);

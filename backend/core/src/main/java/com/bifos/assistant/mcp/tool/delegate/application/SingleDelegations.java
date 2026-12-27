@@ -14,6 +14,7 @@ import com.bifos.assistant.orchestration.delegation.application.dto.DelegationRe
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.application.WorkMembership;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
+import com.bifos.assistant.orchestration.subtask.application.port.SubtaskWaits;
 import com.bifos.assistant.orchestration.subtask.domain.DelegationFailureText;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
@@ -27,6 +28,7 @@ import com.bifos.assistant.usage.execution.domain.DelegationKey;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -43,8 +45,12 @@ class SingleDelegations {
     private static final String ASK_ANSWERED = "답이 접수됐다. 같은 일의 실행 재개나 결과에서 답의 반영을 확인했을 때만 원래 일에 반영됐다고 알린다. 결과는 끝나면 따로 온다. 결과를 짐작해 쓰지 않는다.";
     private static final String ASK_CLOSED = "답하지 않은 채 그 일이 끝났다. 물은 실행의 정리 글은 결과가 아니다.";
 
+    private static final String PAYMENT_SENT = "결제를 이미 보냈고 결과가 정해지지 않아 멈추지 않았다. 새 구매를 맡기지 않고 이 사실을 사용자에게 먼저 알린다. "
+        + "사용자가 그래도 그만두겠다고 하면 일 카드의 그만두기를 누르라고 안내한다.";
+
     private final AgentDelegationService delegations;
     private final DelegationWaiter waiter;
+    private final SubtaskWaits waits;
     private final ExecutionDeliveryWriter deliveries;
     private final ExecutionOutputs outputs;
     private final ExecutionProgress progress;
@@ -102,9 +108,14 @@ class SingleDelegations {
      * 맡긴 실행 하나를 멈추고 그 뒤의 상태를 준다. 이미 끝난 실행은 멈추지 않고 끝난 상태를 준다.
      *
      * <p>짧게 기다려도 아직 {@code RUNNING} 이고 이번 호출이 실제로 중지 표시를 켰거나 Hermes 에 중지를 보냈을 때만 {@code stop_requested} 가 참이다. run 번호가 없어 아무것도 보내지
-     * 못한 끊긴 실행은 {@code RUNNING} 만 준다.
+     * 못한 끊긴 실행은 {@code RUNNING} 만 준다. 결제를 보내고 결과를 기다리는 하위 작업의 실행은 멈추지 않고 {@code RUNNING} 과 까닭을 준다.
      */
     McpToolResult stop(McpCaller caller, Long executionId) {
+        Optional<AgentExecution> paying = delegations.status(caller.user(), caller.originExecution(), executionId)
+            .filter(execution -> execution.status() == ExecutionStatus.RUNNING && execution.subtaskId() != null && waits.paymentSent(List.of(execution.subtaskId())));
+        if (paying.isPresent()) {
+            return McpToolResult.json(stateOf(paying.get()).toBuilder().note(PAYMENT_SENT).build());
+        }
         return delegations.stop(caller.user(), caller.originExecution(), executionId).map(stop -> {
             AgentExecution execution = stop.execution();
             markDeliveredIfFinished(execution, caller.originExecution());

@@ -71,7 +71,7 @@ class PlannedWorks {
             return McpToolResult.failed(new DelegateFailure("NOT_ALLOWED", NOT_ALLOWED), ToolFailureText.alternative(NOT_ALLOWED, "execution_id 로 멈춘다"));
         }
         try {
-            return McpToolResult.json(new StoppedWork(null, workId, scheduler.stopWork(caller.user().id(), origin.conversationId(), workId)));
+            return McpToolResult.json(new StoppedWork(null, workId, scheduler.stopWorkByAssistant(caller.user().id(), origin.conversationId(), workId)));
         } catch (ApiException ex) {
             return McpToolResult.failed(new DelegateFailure("NOT_FOUND", NOT_FOUND),
                 ToolFailureText.alternative(NOT_FOUND, "agent_status 를 인자 없이 불러 번호를 다시 읽는다"));

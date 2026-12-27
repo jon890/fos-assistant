@@ -156,7 +156,7 @@ public class WorkDelegations {
                 if (saved.refusal() != null) {
                     throw refused(saved.refusal(), switch (saved.refusal()) {
                         case WORK_FINISHED -> "이 일은 이미 끝났다. work_id 없이 새 일로 맡긴다";
-                        case APPROVED_RUNNING -> "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있다. 끝난 뒤 다시 부른다";
+                        case APPROVED_RUNNING -> "고치려는 하위 작업에서 사용자가 승인한 작업이 돌고 있거나 보낸 결제의 결과를 확인하고 있다. 끝난 뒤 다시 부른다";
                         case PURCHASE_NOT_REPLACEABLE -> "구매는 열린 일에서 바꾸거나 더할 수 없다. 이번에는 아무것도 바꾸지 않았다";
                         case TOO_MANY_STEPS -> TOO_MANY;
                         case PLAN_NOT_STARTED -> PLAN_NOT_STARTED;

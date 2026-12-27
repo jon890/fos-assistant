@@ -346,17 +346,23 @@ class DelegateToolContractTest {
         all.put("stop: 실행을 멈추는 중", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, true)));
         all.put("stop: 보내지 못한 중지", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, false)));
         all.put("stop: 멈춘 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.CANCELLED, true)));
+        all.put("stop: 결제를 보내고 결과를 기다리는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
+            AgentExecution paying = execution(ExecutionStatus.RUNNING);
+            when(paying.subtaskId()).thenReturn(11L);
+            when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(paying));
+            when(calls.waits.paymentSent(List.of(11L))).thenReturn(true);
+        }));
         all.put("stop: 없는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
         }));
         for (SubtaskStopResult result : SubtaskStopResult.values()) {
             all.put("stop: 하위 작업 " + result, new Case("agent_stop", "{\"subtask_id\":11}",
                 calls -> when(calls.scheduler.stopInConversation(7L, 9L, 11L)).thenReturn(Optional.of(result))));
-            all.put("stop: 일 " + result, new Case("agent_stop", "{\"work_id\":1}", calls -> when(calls.scheduler.stopWork(7L, 9L, 1L)).thenReturn(result)));
+            all.put("stop: 일 " + result, new Case("agent_stop", "{\"work_id\":1}", calls -> when(calls.scheduler.stopWorkByAssistant(7L, 9L, 1L)).thenReturn(result)));
         }
         all.put("stop: 없는 하위 작업", new Case("agent_stop", "{\"subtask_id\":11}", calls -> {
         }));
         all.put("stop: 없는 일", new Case("agent_stop", "{\"work_id\":1}",
-            calls -> doThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "private")).when(calls.scheduler).stopWork(7L, 9L, 1L)));
+            calls -> doThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "private")).when(calls.scheduler).stopWorkByAssistant(7L, 9L, 1L)));
         for (String target : List.of("subtask_id", "work_id")) {
             all.put("stop: 일을 만들지 않는 실행의 " + target, new Case("agent_stop", "{\"" + target + "\":11}",
                 calls -> when(calls.works.kindOf(calls.origin)).thenReturn(WorkOrigin.INSIDE_SUBTASK)));

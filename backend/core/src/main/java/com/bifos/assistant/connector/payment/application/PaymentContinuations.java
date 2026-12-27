@@ -292,6 +292,15 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     }
 
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean sentUnsettled(Long subtaskId) {
+        // 내역에 주문이 없다고 확인하고 다시 준비하거나 다시 고르는 결제는 결과가 정해진 것이다
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .anyMatch(flow -> flow.kind() != PaymentKind.ORDER_SHEET && !flow.phase().ended() && !OrderChecks.SENT_BEFORE.contains(flow.phase()));
+    }
+
+
     /** 묶음이 지금 일을 기다리기 시작한 뒤에 시작한 그 하위 작업의 실행이 이미 성공으로 끝났는가. 브라우저 차례에 막혀 화면을 만지지 못한 실행은 세지 않아 차례가 오면 다시 시킨다. 실패한 실행은 지금처럼 하위 작업의 실패가 끝을 정한다. */
     boolean delivered(Long subtaskId, ConnectorAction first) {
         AgentExecution last = subtaskExecutions.findLastSucceededOwn(subtaskId);
