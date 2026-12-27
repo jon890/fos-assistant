@@ -40,6 +40,8 @@ export const PACK_COLORS = [
   "warning-soft",
   "info",
   "info-soft",
+  "link",
+  "link-underline",
   "code-keyword",
   "code-string",
   "code-number",

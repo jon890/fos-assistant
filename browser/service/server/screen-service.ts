@@ -34,12 +34,8 @@ import {
   runAct,
   untilExpired,
 } from "../act/acts.ts";
-import {
-  type EntryGuard,
-  fetchGuard,
-  parseEntry,
-  runEntry,
-} from "../login/entry.ts";
+import { type NavigationGuard, fetchGuard } from "../act/document-guard.ts";
+import { parseEntry, runEntry } from "../login/entry.ts";
 import {
   described,
   DialogGuard,
@@ -720,7 +716,7 @@ export class ScreenService {
         const asked = String(body.url).startsWith("http")
           ? new URL(String(body.url)).href.split("#")[0]
           : body.url;
-        let guard: EntryGuard | null = null;
+        let guard: NavigationGuard | null = null;
         const watching =
           caller !== "tool"
             ? null
@@ -868,7 +864,7 @@ export class ScreenService {
           const expired = Promise.withResolvers<never>();
           void expired.promise.catch(() => {});
           // 여는 항목이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
-          const guards: EntryGuard[] = [];
+          const guards: NavigationGuard[] = [];
           // 일반 쓰기의 누르기가 연 창이다. 첫 요청부터 검사하고 하나만 남긴다.
           // 응답에 번호를 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
           let opened: OpenedWindows | undefined;

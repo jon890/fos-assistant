@@ -12,8 +12,8 @@
 | 사례 발견 | 회사 기술 블로그, 공개 콘퍼런스 영상 | 실제 제약, 장애, 대안과 운영 영향을 질문으로 바꾼다. |
 | 범위 확인 | 공개 GitHub 면접 가이드 | 빠진 CS·설계 영역을 찾되 질문과 답안을 복사하지 않는다. |
 
-등록 출처는 plugin 에 번들돼 있다.
-출처가 닫혔거나 옮겨졌으면 사용자에게 알리기만 한다.
+등록 출처는 작업 폴더의 `state/career.sqlite` 에 있고 `collect` 는 켜진 출처만 읽는다.
+출처가 닫혔거나 옮겨졌으면 사용자에게 알린다. 출처를 추천하거나 추가하고 끄는 순서는 이 스킬의 `references/source-management.md` 를 따른다.
 오픈소스 가이드에 라이선스가 있어도 원문 질문과 답안을 그대로 옮기지 않는다.
 YouTube 영상은 제목과 설명만 보고 기술 사실을 확정하지 않고, 공개 자막이나 발표 자료와 원문을 확인한다.
 
@@ -29,7 +29,6 @@ mktemp -d "${CAREER_WORKSPACE_ROOT:-/workspace/career}/runs/interview-question-s
 반환 경로를 `<RUN_DIR>`로 사용한다.
 
 ```bash
-<CAREER_LOCAL> interview-sources validate
 <CAREER_LOCAL> interview-sources collect \
   --output <RUN_DIR>/interview-source-candidates.json \
   --cache-dir <RUN_DIR>/cache

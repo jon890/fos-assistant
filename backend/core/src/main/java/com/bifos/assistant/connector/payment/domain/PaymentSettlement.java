@@ -8,8 +8,9 @@ import java.util.Objects;
  * @param payer 결제를 낸 쪽. 기록으로 가릴 수 없으면 {@code UNKNOWN} 이다
  * @param submitted 사람이 승인한 대로 비서가 결제를 제출한 기록이 있는가
  * @param amountKrw 내역에서 이 주문으로 고른 줄의 금액. 내역으로 확인하지 않았거나 금액이 보이지 않으면 null 이다
+ * @param earlier 완료로 확인한 제출보다 앞선 시도들의 결과. 한 번만 제출했거나 횟수를 기록하지 않는 결제면 null 이다
  */
-public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw) {
+public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw, Earlier earlier) {
 
     public enum Payer {
         /** 사람이 승인한 대로 비서가 제출했다. */
@@ -19,9 +20,41 @@ public record PaymentSettlement(Payer payer, boolean submitted, Long amountKrw) 
         UNKNOWN
     }
 
+    /** 앞선 시도들의 결과다. 비서가 읽는 사실을 함께 갖는다. */
+    public enum Earlier {
+        /** 앞 시도마다 결제되지 않은 것을 확인하고 다시 제출했다. */
+        UNPAID("앞 시도는 결제되지 않은 것을 내역에서 확인하고 다시 제출했다. 사용자에게도 이 사실을 알리고, 한 번만 시도했거나 다시 결제하지 않았다고 전하지 않는다."),
+        /** 결과를 확인하지 못한 앞 시도가 있다. 그 주문은 내역에 늦게 나타날 수 있어, 비서가 내역을 한 번 더 보고 중복이 없다고 전하지 않게 한다. */
+        UNKNOWN("앞 시도의 결과는 확인하지 못했다. 그 주문은 내역에 늦게 나타날 수 있어, 지금 내역에 한 건만 보여도 중복 결제가 없다고 전하지 않는다. 이것을 가리려고 내역을 다시 열지 않는다. "
+            + "사용자에게는 중복으로 결제됐을 수 있으니 주문 내역에서 중복 결제가 없는지 봐 달라고 알린다.");
+
+
+        private final String fact;
+
+
+        Earlier(String fact) {
+            this.fact = fact;
+        }
+
+
+        public String fact() {
+            return fact;
+        }
+    }
+
 
     public PaymentSettlement {
         Objects.requireNonNull(payer);
+    }
+
+
+    public PaymentSettlement(Payer payer, boolean submitted, Long amountKrw) {
+        this(payer, submitted, amountKrw, null);
+    }
+
+
+    public PaymentSettlement after(Earlier attempts) {
+        return new PaymentSettlement(payer, submitted, amountKrw, attempts);
     }
 
 

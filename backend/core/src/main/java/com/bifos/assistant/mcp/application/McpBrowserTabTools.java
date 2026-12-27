@@ -5,6 +5,7 @@ import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.browser.application.dto.PageOpened;
 import com.bifos.assistant.browser.application.dto.DialogAnswered;
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
+import com.bifos.assistant.mcp.browser.application.support.DialogAnswerReplies;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
@@ -47,6 +48,7 @@ import com.bifos.assistant.mcp.browser.application.dto.BrowserStart;
 import com.bifos.assistant.mcp.browser.application.dto.PurchaseActOutcome;
 import com.bifos.assistant.mcp.application.dto.PaymentTabResult;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.orchestration.trace.application.RunWorkLogs;
@@ -138,6 +140,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     private final TaskKnowledgeTrail taskKnowledgeTrail;
     private final BrowserOwnedSites ownedSites;
     private final LoginScreenGuard loginGuard;
+    private final LoginBoundary loginBoundary;
     private final BriefingBrowserScope briefingScope;
     private final McpBrowserClicks clicks;
     private final McpBrowserTabDefinitions resources;
@@ -418,7 +421,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         siteTerms.forHost(caller, read.site()).ifPresent(terms -> body.put("site_terms", terms));
         body.put("title", read.title());
         noteLeftOnLogin(caller, screen, body);
-        body.put("page_text", read.text());
+        body.put("page_text", loginBoundary.pageText(caller, screen));
         body.put("page_text_truncated", read.textTruncated());
         ScreenRead.TextRest rest = screen.textRest();
         if (!rest.next().isEmpty()) {
@@ -792,7 +795,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             return switch (answered.status()) {
                 case TAKEN -> humanHeld(caller, BrowserToolAccess.UNSURE);
                 case BROWSER_STOPPED -> actPlan.readFailure(PageReadStatus.BROWSER_STOPPED);
-                default -> McpBrowserDialogAnswers.reply(resources, answered.with(offered(caller, answered.dialogs())));
+                default -> DialogAnswerReplies.reply(resources, answered.with(offered(caller, answered.dialogs())));
             };
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {

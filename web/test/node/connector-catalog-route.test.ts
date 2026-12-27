@@ -431,7 +431,7 @@ test("단추 연결 선언은 계약의 칸만 옮기고 https 가 아닌 설정
 test("단추 연결 선언의 모양이 틀리면 그 칸만 null 로 두고 플러그인은 입력 칸으로 남긴다", async () => {
   for (const oauth of [
     { provider: "GitHub!", ready: true, fields: ["token"] },
-    { provider: "github", ready: true, fields: [] },
+    { provider: "github", ready: true, fields: ["BAD KEY", 1] },
     { provider: "github", ready: true },
     "github",
   ]) {
@@ -440,6 +440,19 @@ test("단추 연결 선언의 모양이 틀리면 그 칸만 null 로 두고 플
     const [item] = (await response.json()) as { oauth: unknown }[];
     assert.equal(item.oauth, null);
   }
+});
+
+test("단추가 대신할 칸이 없는 플러그인은 단추로만 연결하는 선언으로 읽는다", async () => {
+  const oauth = {
+    provider: "google",
+    ready: true,
+    fields: [],
+    settingsUrl: "https://myaccount.google.com/connections",
+    installSettingsUrl: null,
+  };
+  const response = await getCatalog([summary({ fields: [], oauth })]);
+  const [item] = (await response.json()) as { oauth: unknown }[];
+  assert.deepEqual(item.oauth, oauth);
 });
 
 test("버전과 바뀐 점, 기록 주소를 옮기고 모양이 틀린 칸만 null 로 둔다", async () => {

@@ -62,6 +62,20 @@ class InstructionChangeTest {
 
 
     @Test
+    @DisplayName("변경 파일의 머리에 영어 요지가 있으면 앞 글의 요지를 바꾸고, 없으면 앞 요지를 그대로 둔다")
+    void replacesLeadOnlyWhenGiven() {
+        InstructionDocument previous = PREVIOUS.withLead("Old lead.");
+        String pair = "<<< 앞\n첫 문장.\n=== 뒤\n새 첫 문장.\n>>>";
+
+        InstructionDocument changed = InstructionChange.parse("---\nkey: sample\ncontract: 2\nlead: New lead.\n---\n" + pair).apply(previous, 7);
+
+        assertThat(changed.lead()).contains("New lead.");
+        assertThat(changed.others()).containsExactly("later: 뒤 이미지가 더한 칸", "lead: New lead.");
+        assertThat(change(pair).apply(previous, 7).lead()).contains("Old lead.");
+    }
+
+
+    @Test
     @DisplayName("보호 문장의 짝은 본문과 머리의 보호 문장, 지키는 것을 함께 바꾼다")
     void replacesGuardWithItsKeeps() {
         InstructionDocument next = change("""

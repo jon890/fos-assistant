@@ -22,6 +22,7 @@ import java.util.List;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.domain.BrowserScreenTools;
 import java.util.Map;
 import java.util.HashSet;
@@ -35,7 +36,7 @@ class McpBrowserTabCallsTest {
         var json = JsonMapper.builder().build();
         var real = mock(McpBrowserTabTools.class);
         var synthetic = mock(SyntheticBrowser.class);
-        var calls = new McpBrowserTabCalls(real, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic);
+        var calls = new McpBrowserTabCalls(real, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic, null);
         var caller = mock(McpCaller.class);
         var run = mock(AgentExecution.class);
         when(caller.originExecution()).thenReturn(run);
@@ -57,11 +58,28 @@ class McpBrowserTabCallsTest {
 
 
     @Test
+    @DisplayName("화면 글이 담길 수 있는 도구의 답은 모두 경계를 지나고 인자 오류는 그대로다")
+    void guardsEveryScreenAnswer() {
+        var boundary = mock(LoginBoundary.class);
+        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, new McpBrowserTabDefinitions(), null, boundary);
+        var caller = mock(McpCaller.class);
+        when(boundary.withoutIdentity(caller, Map.of("content", "화면"))).thenReturn(Map.of("content", "가림"));
+        var body = Map.<String, Object>of("id", 1, "result", Map.of("content", "화면"));
+
+        assertThat(McpBrowserTabCalls.SCREEN_ANSWERS).containsAll(BrowserScreenTools.NAMES).contains(McpBrowserTabCalls.LOGIN_NEEDED,
+            McpBrowserTabCalls.SIMPLE_AUTH, McpBrowserTabCalls.CONNECT, "browser_handoff").doesNotContain("memory_search");
+        assertThat(calls.guarded(caller, body)).containsEntry("result", Map.of("content", "가림")).containsEntry("id", 1);
+        var error = Map.<String, Object>of("id", 1, "error", "인자");
+        assertThat(calls.guarded(caller, error)).isSameAs(error);
+    }
+
+
+    @Test
     @DisplayName("창에 답하는 단계 하나는 번호와 고른 답, 글, 확인하면 생길 일을 그대로 도구에 넘긴다")
     void passesDialogStep() {
         var json = JsonMapper.builder().build();
         var tools = mock(McpBrowserTabTools.class);
-        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null, null);
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
 
@@ -94,7 +112,7 @@ class McpBrowserTabCallsTest {
     void refusesMalformedDialogStep(String steps) {
         var json = JsonMapper.builder().build();
         var tools = mock(McpBrowserTabTools.class);
-        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null, null);
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
 
@@ -113,7 +131,7 @@ class McpBrowserTabCallsTest {
         String step = "{\"steps\":[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true,\"text\":\"%s\"}]}";
         var tools = mock(McpBrowserTabTools.class);
         var synthetic = mock(SyntheticBrowser.class);
-        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic, null);
         var caller = mock(McpCaller.class);
         var run = mock(AgentExecution.class);
         when(caller.originExecution()).thenReturn(run);
@@ -133,7 +151,7 @@ class McpBrowserTabCallsTest {
     void readTakesFindAsText() {
         var json = JsonMapper.builder().build();
         var tools = mock(McpBrowserTabTools.class);
-        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null, null);
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
         var answer = Map.<String, Object>of("isError", false);
@@ -230,7 +248,7 @@ class McpBrowserTabCallsTest {
     void loginNeededAccountNeedsUrl() {
         var json = JsonMapper.builder().build();
         var tool = mock(McpBrowserLoginNeededTool.class);
-        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null);
+        var calls = new McpBrowserTabCalls(null, null, null, tool, null, null, new McpBrowserTabDefinitions(), null, null);
         var caller = mock(McpCaller.class);
         when(tool.notify(caller, null, "https://member.example-shop.com/login", "https://www.example-shop.com/my/orders")).thenReturn(Map.of("isError", false));
 
@@ -247,7 +265,7 @@ class McpBrowserTabCallsTest {
 
 
     private static McpBrowserTabCalls calls(McpBrowserTabDefinitions definitions) {
-        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null);
+        var calls = new McpBrowserTabCalls(null, null, null, null, null, null, definitions, null, null);
         calls.registerScreenHandlers();
         return calls;
     }

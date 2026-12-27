@@ -137,9 +137,14 @@ export class CardDock {
 }
 
 /** 사람이 화면을 옮기거나 누르는 사건이다. */
-const PERSON_MOVES = ["pointerdown", "wheel", "touchstart"];
+export const PERSON_MOVES = ["pointerdown", "wheel", "touchstart"];
 
-function onPerson(types: string[], act: () => void, until: AbortController) {
+/** 그 사건이 오면 `act` 를 부른다. `until` 을 끊으면 듣기를 멈춘다. */
+export function onPerson(
+  types: string[],
+  act: () => void,
+  until: AbortController,
+) {
   for (const type of types)
     window.addEventListener(type, act, {
       capture: true,

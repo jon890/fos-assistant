@@ -79,11 +79,12 @@ public class SavedIdentities {
 
 
     /**
-     * 사용자가 프로필에서 고친 칸을 바꾸고, 넘겨받은 바이트를 지운다. 직접 저장한 것이라 스위치가 꺼져 있어도 저장한다.
+     * 사용자가 프로필에서 고친 본문을 읽어 온 칸만 바꾼다. 넘겨받은 본문은 부른 쪽이 지운다. 직접 저장한 것이라 스위치가 꺼져 있어도 저장한다.
      *
      * @throws ApiException 모양이 다르면 {@code VALIDATION_FAILED}, 암호화를 쓸 수 없거나 있던 값을 풀지 못했으면 {@code MEMORY_ENCRYPTION_UNAVAILABLE}
      */
-    public void edit(Long userId, SimpleAuthValues given) {
+    public void edit(Long userId, byte[] body) {
+        SimpleAuthValues given = IdentityValues.read(body);
         SimpleAuthValues added;
         try {
             added = IdentityValues.edited(given);
@@ -309,7 +310,7 @@ public class SavedIdentities {
             return Optional.empty();
         }
         try {
-            return Optional.of(SimpleAuthValues.read(plain.get()));
+            return Optional.of(IdentityValues.read(plain.get()));
         } catch (ApiException ex) {
             log.warn("저장한 본인 정보의 모양이 달라 읽지 못했다 userId={}", row.userId());
             return Optional.empty();

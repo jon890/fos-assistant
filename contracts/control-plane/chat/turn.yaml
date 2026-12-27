@@ -577,4 +577,8 @@ components:
           format: uuid
           nullable: true
           description: detailKind 가 browser_held 일 때 화면을 붙잡은 일의 대화다. 요청자가 열 수 없는 대화이면 null 이다. 다른 사건은 null 이거나 빠진다
+        shownDetail:
+          type: string
+          nullable: true
+          description: tool 과 delegation_activity 사건의 작업 과정 줄에 붙일 덧붙임이다. 검색어와 읽은 사이트 이름처럼 보여도 되는 값만 가려서 주고 역할과 상관없이 같다. 다른 사건은 null 이거나 빠진다
       description: type 값에 따라 쓰는 칸이 다르다. 쓰지 않는 칸은 null 이거나 빠진다.

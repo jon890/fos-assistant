@@ -34,6 +34,8 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
 import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.runcard.application.BrowserRunFrames;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
@@ -48,6 +50,7 @@ import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.browser.application.BrowserTurnRequests;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
@@ -70,6 +73,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -136,10 +140,11 @@ class McpBrowserDialogStepTest {
             mock(PurchaseSubmissions.class), toolSites);
         var beans = new StaticListableBeanFactory(Map.of("payment", payment));
         var plan = new McpBrowserActPlan(RESOURCES, null, beans.getBeanProvider(PaymentHandoffGuard.class), null);
+        var modelScreenText = new ModelScreenText(new HeldIdentities(Clock.systemUTC()));
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            login, scope, new McpBrowserClicks(tabs, acts, ownedSites, login, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
+            login, new LoginBoundary(modelScreenText), scope, new McpBrowserClicks(tabs, acts, ownedSites, login, purchase, toolSites, frames, trail, scope, RESOURCES, pages), RESOURCES, plan,
             mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null),
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), modelScreenText), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null),
             new McpBrowserDialogAnswers(tabs, purchase, ownedSites, answers));
         shows(OPEN);
         answers(DialogAnswerStatus.ANSWERED);

@@ -13,10 +13,7 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
-import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
-import com.bifos.assistant.mcp.browser.application.support.DialogAnswerReplies;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,12 +48,6 @@ public class McpBrowserDialogAnswers {
             log.warn("답할 수 있는 창인지 확인하지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return false;
         }
-    }
-
-
-    /** 답한 결과의 도구 답이다. 사람이 가져갔거나 브라우저가 꺼진 결과는 조작과 같은 안내를 쓰므로 부르는 쪽이 먼저 답한다. */
-    public static Map<String, Object> reply(McpBrowserTabDefinitions resources, DialogAnswered answered) {
-        return DialogAnswerReplies.reply(resources, answered);
     }
 
 

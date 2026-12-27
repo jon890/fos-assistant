@@ -27,6 +27,7 @@ import { useDelegatedTools } from "./delegated-tools-context";
 import { DeliveryRetry } from "./delivery-retry";
 import { ExpiredLogin } from "./expired-login";
 import { HandoffCard } from "./handoff-list";
+import { StateLabel } from "./state-label";
 import { TaskCardMenu } from "./task-card-menu";
 import type { TaskCardActions, TaskCardProps } from "./task-card";
 import { useMinuteClock } from "./use-minute-clock";
@@ -137,9 +138,14 @@ export function SingleTaskCardView({
         <span aria-hidden="true" className="text-muted-foreground">
           ·
         </span>
-        <span data-testid="task-card-state" className="shrink-0 font-medium">
+        <StateLabel
+          testId="task-card-state"
+          state={card.state}
+          partial={work && card.partial}
+          className="shrink-0 font-medium"
+        >
           {work ? workStateText(card) : taskStateText(card.state)}
-        </span>
+        </StateLabel>
         {elapsed ? (
           <>
             <span aria-hidden="true" className="text-muted-foreground">

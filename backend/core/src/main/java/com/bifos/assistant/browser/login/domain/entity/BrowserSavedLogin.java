@@ -23,7 +23,7 @@ import lombok.experimental.Accessors;
 /**
  * 사용자가 사이트 하나에 저장한 로그인 정보와 그 사용 기록이다(docs/features/browser/in-chat-login/design.md 의 「PR2 저장 표」).
  *
- * <p>칸의 뜻은 {@code backend/docs/data-schema.md} 가 갖는다. 아이디와 비밀번호는 암호문만 두고, 원문은 이 객체에도 없다. 지운 줄은 두
+ * <p>{@code user_browser} 와 수명이 달라 브라우저를 지워도 남는다. 아이디와 비밀번호는 암호문만 두고, 원문은 이 객체에도 없다. 지운 줄은 두
  * 암호문과 key 번호가 비고 스위치와 기록은 남는다. 로그인 방식({@code login_method})만 있고 값은 없는 줄도 있다(설계 「PR7 로그인 방식 저장」).
  *
  * <p>간편인증 줄({@link SavedLoginKind#SIMPLE_AUTH})은 아이디와 비밀번호 칸이 비고 본인 정보 JSON 의 암호문({@code identity_sealed}) 하나만
@@ -43,7 +43,7 @@ import lombok.experimental.Accessors;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class BrowserSavedLogin {
 
-    /** 간편인증 줄의 사이트와 로그인 호스트다. 도메인이 될 수 없는 값이라 유일 키가 사용자마다 한 줄을 지킨다. */
+    /** 사람마다 하나인 간편인증 줄과 계좌 줄의 사이트와 로그인 호스트다. 도메인이 될 수 없는 값이라 유일 키가 사용자마다 한 줄을 지킨다. */
     public static final String EVERY_SITE = "*";
 
     @Id
@@ -60,6 +60,7 @@ public class BrowserSavedLogin {
     @Column(name = "kind", nullable = false, updatable = false, length = 16)
     private SavedLoginKind kind;
 
+    /** 마지막으로 저장하거나 방식을 기록한 로그인 화면 호스트의 기록이다. 값을 넣는 범위는 {@link #site}(등록 도메인)로 정한다. */
     @Column(name = "login_host", nullable = false, length = 253)
     private String loginHost;
 
@@ -69,9 +70,11 @@ public class BrowserSavedLogin {
     @Column(name = "password_sealed", length = 1024)
     private String passwordSealed;
 
+    /** 본인 정보 줄에 주민등록번호 뒷자리는 넣지 않는다. 화면에 넣기 직전에만 모두 푼다. */
     @Column(name = "identity_sealed", length = 4096)
     private String identitySealed;
 
+    /** 암호문 칸들을 감싼 {@code user_data_key.id} 다. 다른 암호문 칸처럼 외래 키를 두지 않는다. */
     @Column(name = "content_key_id")
     private Long contentKeyId;
 
@@ -79,6 +82,7 @@ public class BrowserSavedLogin {
     @Column(name = "status", nullable = false, length = 16)
     private SavedLoginStatus status;
 
+    /** 저장과 자동 다시 로그인의 스위치다. 값을 지워도 남아, 꺼 둔 저장이 지우기로 다시 켜지지 않는다. */
     @Column(name = "enabled", nullable = false)
     private boolean enabled;
 
@@ -88,9 +92,11 @@ public class BrowserSavedLogin {
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
 
+    /** 비면 방식을 모른다. 스위치가 꺼진 줄은 이 칸을 쓰지도 새로 적지도 않는다. 모양은 {@code LoginMethod} 가 갖는다. */
     @Column(name = "login_method", length = 1000)
     private String loginMethod;
 
+    /** 값을 지운 뒤 브라우저의 그 사이트 쿠키를 다 지울 때까지 참이다. 쿠키 지우기에 실패하면 참으로 두고 켜진 브라우저를 끈다. */
     @Column(name = "cookie_clear_pending", nullable = false)
     private boolean cookieClearPending;
 

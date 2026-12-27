@@ -1,6 +1,9 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
+import java.time.Clock;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import static org.mockito.Mockito.doReturn;
@@ -17,6 +20,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.browser.domain.BrowserWindow;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -98,6 +102,7 @@ class McpBrowserPageReadTest {
     private final BrowserSiteTerms siteTerms = mock(BrowserSiteTerms.class);
     private final BrowserWorkPages workPages = new BrowserWorkPages();
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
+    private final LoginBoundary loginBoundary = new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC())));
     private McpBrowserTabTools tools;
     /** 대역이 돌려주는 켜진 브라우저다. */
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "글을 연다");
@@ -1191,7 +1196,7 @@ class McpBrowserPageReadTest {
         BrowserToolAccess access = new BrowserToolAccess(startPolicy, browsers, notices, grantedTurns(), TestBrowserScopes.none(), RESOURCES);
         TaskKnowledgeTrail trail = mock(TaskKnowledgeTrail.class);
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, runFrames, null, access, purchase, null, trail, ownedSites,
-            loginGuard, TestBrowserScopes.none(),
+            loginGuard, loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, null, ownedSites, loginGuard, purchase, sites, runFrames, trail, TestBrowserScopes.none(), RESOURCES, workPages), RESOURCES, new McpBrowserActPlan(RESOURCES), siteTerms, workPages, new BrowserReadNotices(),
             new MoneyPressGate(null, purchase, null, RESOURCES, sites, null), mock(McpBrowserDialogAnswers.class));
     }

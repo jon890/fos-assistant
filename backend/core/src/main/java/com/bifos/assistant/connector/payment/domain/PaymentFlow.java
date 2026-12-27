@@ -279,9 +279,22 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
     }
 
 
+    /** 지금 시도가 결제되지 않은 것을 내역에서 확인했는지 적는다. 제출을 시도마다 기록하지 않는 결제면 그대로다. */
+    public PaymentFlow unpaid(boolean seen) {
+        return choice == null ? this : new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, phase, checkFrom, reapprovalCard, lookup,
+            wrapClicks, resumed, opened, followUpId, deferredOnce, choice.unpaid(seen), stoppedAt, confirmedAt).facts(timeAsked, reopenFailed).settled(settlement);
+    }
+
+
+    /** 내역을 새로 읽는 동안은 앞서 결제되지 않았다고 본 기록을 쓰지 않는다. */
+    private ChoicePayment reading() {
+        return choice == null ? null : choice.unpaid(false);
+    }
+
+
     /** 내역 읽기를 시작한다. */
     public PaymentFlow lookingUp(Lookup request) {
-        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0, resumed, opened, followUpId, deferredOnce, choice).facts(timeAsked, false);
+        return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, retried, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0, resumed, opened, followUpId, deferredOnce, reading()).facts(timeAsked, false);
     }
 
 
@@ -352,7 +365,7 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
      */
     public PaymentFlow resumedLookup(Lookup request) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, kind == PaymentKind.LAST_CHOICE && retried, PaymentPhase.LOOKUP, null, false,
-            Objects.requireNonNull(request), 0, true, opened, followUpId, deferredOnce, choice);
+            Objects.requireNonNull(request), 0, true, opened, followUpId, deferredOnce, reading());
     }
 
 

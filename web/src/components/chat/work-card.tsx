@@ -17,6 +17,7 @@ import { workElapsedText } from "@/lib/work-report";
 import { DeliveryRetry } from "./delivery-retry";
 import { useMinuteClock, type TaskCardActions } from "./task-card";
 import { WorkConditions } from "./work-conditions";
+import { StateLabel } from "./state-label";
 import { TaskCardMenu } from "./task-card-menu";
 import { WorkSubtaskRow } from "./work-subtask-row";
 
@@ -202,9 +203,14 @@ function WorkCardHead({
       <span aria-hidden="true" className="text-muted-foreground">
         ·
       </span>
-      <span data-testid="task-card-state" className="shrink-0 font-medium">
+      <StateLabel
+        testId="task-card-state"
+        state={card.state}
+        partial={card.partial}
+        className="shrink-0 font-medium"
+      >
         {workStateText(card)}
-      </span>
+      </StateLabel>
       <span aria-hidden="true" className="text-muted-foreground">
         ·
       </span>

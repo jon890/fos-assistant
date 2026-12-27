@@ -12,7 +12,7 @@ Control Plane 과 Hermes plugin 은 서비스 이름을 모르고, 서비스별 
 | `core/runtime/mcp-runtime.ts`, `core/runtime/mcp-errors.ts` | 바로 아래 플러그인의 MCP 서버가 함께 쓰는 시작 코드와 도구 결과, 오류, 진단 줄 |
 | `core/connector/` | 새 플러그인이 채울 계약(`defineConnector`)과 HTTP 요청, 오류의 공통 구현. `example/` 이 가장 작은 본보기다. 까닭은 [기본 플러그인](../docs/features/connectors/connector-base/README.md) 이 갖는다 |
 | `core/bundle/package.ts`, `Dockerfile` | 플러그인을 모아 Hermes 에 설치할 배포 묶음을 만든다 |
-| `core/bundle/plugin-build.ts`, `core/bundle/plugin-check-bundle.ts` | 바로 아래 플러그인이 함께 쓰는 빌드와 묶음 검사. 플러그인마다 복사하지 않는다 |
+| `core/bundle/plugin-build.ts`, `core/bundle/plugin-check-bundle.ts`, `core/bundle/agent-skills.ts` | 바로 아래 플러그인이 함께 쓰는 빌드와 묶음 검사, 비서용 스킬 검사. 플러그인마다 복사하지 않는다 |
 
 | 문서 | 언제 보는지 |
 | --- | --- |
