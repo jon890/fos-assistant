@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 예약 작업 도구의 인자 모양을 확인하고 {@link McpTaskTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자 오류다.
+ * 예약 작업을 만들고 고치는 도구의 인자 모양을 확인하고 {@link McpTaskTools} 로 넘긴다. 스키마를 벗어난 인자는 다른 도구처럼 JSON-RPC 인자 오류다.
  * 값의 뜻(cron 이 맞는지, 작업이 있는지)은 도구 결과의 실패로 답한다.
  */
 @Component
@@ -27,28 +27,8 @@ public class McpTaskCalls {
     private static final Set<String> CREATE_FIELDS = Set.of("title", "instruction", "cron", "fire_at", "notify", "start_text", "watch", "request_quotes");
     private static final Set<String> UPDATE_FIELDS = Set.of("task", "title", "instruction", "cron", "fire_at", "notify", "start_text", "request_quotes",
         "drop_request_ids", "base_hash");
-    private static final Set<String> STATE_FIELDS = Set.of("task", "state");
-    private static final Set<String> READ_FIELDS = Set.of("task");
-    private static final Set<String> DELETE_FIELDS = Set.of("task");
     private final McpTaskTools tools;
     private final McpCallerResolver callers;
-
-
-    Map<String, Object> list(McpCaller caller, JsonNode id, JsonNode arguments) {
-        if (!arguments.propertyNames().isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.list(caller));
-    }
-
-
-    Map<String, Object> read(McpCaller caller, JsonNode id, JsonNode arguments) {
-        Optional<String> task = text(arguments, "task", Integer.MAX_VALUE);
-        if (!fieldsWithin(arguments, READ_FIELDS) || task.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.read(caller, task.get()));
-    }
 
 
     Map<String, Object> create(McpCaller caller, JsonNode id, JsonNode arguments) {
@@ -76,26 +56,6 @@ public class McpTaskCalls {
     }
 
 
-    Map<String, Object> setState(McpCaller caller, JsonNode id, JsonNode arguments) {
-        Optional<String> task = text(arguments, "task", Integer.MAX_VALUE);
-        Optional<String> state = text(arguments, "state", Integer.MAX_VALUE);
-        if (!fieldsWithin(arguments, STATE_FIELDS) || task.isEmpty() || state.isEmpty()
-            || !McpTaskTools.STATES.contains(state.get())) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.setState(caller, task.get(), state.get(), callers.unattended(caller)));
-    }
-
-
-    Map<String, Object> delete(McpCaller caller, JsonNode id, JsonNode arguments) {
-        Optional<String> task = text(arguments, "task", Integer.MAX_VALUE);
-        if (!fieldsWithin(arguments, DELETE_FIELDS) || task.isEmpty()) {
-            return invalidParams(id, INVALID_ARGUMENTS);
-        }
-        return response(id, tools.delete(caller, task.get()));
-    }
-
-
     /** 받은 칸을 읽는다. 모르는 칸이 있거나 글이 아니거나 비었거나 너무 길면 빈 값이다. 없는 칸은 null 이다. */
     private static Optional<TaskToolInput> input(JsonNode arguments, Set<String> allowed) {
         if (!fieldsWithin(arguments, allowed)) {
@@ -103,8 +63,8 @@ public class McpTaskCalls {
         }
         String[] values = new String[7];
         String[] names = {"title", "instruction", "cron", "fire_at", "notify", "start_text", "base_hash"};
-        int[] limits = {McpTaskTools.TITLE_MAX, McpTaskTools.INSTRUCTION_MAX, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
-            McpTaskTools.START_TEXT_MAX, Integer.MAX_VALUE};
+        int[] limits = {TaskToolInput.TITLE_MAX, TaskToolInput.INSTRUCTION_MAX, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE,
+            TaskToolInput.START_TEXT_MAX, Integer.MAX_VALUE};
         for (int i = 0; i < names.length; i++) {
             JsonNode node = arguments.get(names[i]);
             if (node == null) {
@@ -139,7 +99,7 @@ public class McpTaskCalls {
         if (node == null) {
             return Optional.of(List.of());
         }
-        if (!node.isArray() || node.isEmpty() || node.size() > McpTaskTools.REQUESTS_MAX) {
+        if (!node.isArray() || node.isEmpty() || node.size() > TaskToolInput.REQUESTS_MAX) {
             return Optional.empty();
         }
         List<Long> ids = new ArrayList<>();
@@ -158,12 +118,12 @@ public class McpTaskCalls {
         if (node == null) {
             return Optional.of(List.of());
         }
-        if (!node.isArray() || node.isEmpty() || node.size() > McpTaskTools.QUOTES_MAX) {
+        if (!node.isArray() || node.isEmpty() || node.size() > TaskToolInput.QUOTES_MAX) {
             return Optional.empty();
         }
         List<String> quotes = new ArrayList<>();
         for (JsonNode item : node) {
-            Optional<String> quote = text(item, McpTaskTools.INSTRUCTION_MAX);
+            Optional<String> quote = text(item, TaskToolInput.INSTRUCTION_MAX);
             if (quote.isEmpty()) {
                 return Optional.empty();
             }

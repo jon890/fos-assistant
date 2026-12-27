@@ -100,12 +100,8 @@ public class McpController {
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
                     : this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
-            Map.entry(McpToolName.TASK_LIST, (caller, id, args) -> taskCalls.list(caller, id, args)),
-            Map.entry(McpToolName.TASK_READ, (caller, id, args) -> taskCalls.read(caller, id, args)),
             Map.entry(McpToolName.TASK_CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
             Map.entry(McpToolName.TASK_UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
-            Map.entry(McpToolName.TASK_SET_STATE, (caller, id, args) -> taskCalls.setState(caller, id, args)),
-            Map.entry(McpToolName.TASK_DELETE, (caller, id, args) -> taskCalls.delete(caller, id, args)),
             Map.entry(McpToolName.SERVICE_CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpToolName.BROWSER_TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpToolName.BROWSER_LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {

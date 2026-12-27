@@ -1,17 +1,17 @@
 package com.bifos.assistant.task.application;
 
+import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
+import com.bifos.assistant.task.domain.TaskSchedule;
+import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.chat.conversation.application.TypedMessages;
-import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
-import com.bifos.assistant.mcp.application.McpTaskTools;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskOutsideAccess;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;
-import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolResult;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolStatus;
 import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -19,16 +19,15 @@ import com.bifos.assistant.task.application.dto.ScheduleInput;
 import com.bifos.assistant.task.application.dto.TaskDetail;
 import com.bifos.assistant.task.application.dto.TaskInput;
 import com.bifos.assistant.task.application.dto.TaskTarget;
+import com.bifos.assistant.connector.connection.application.dto.ScheduledWriteTool;
 import com.bifos.assistant.task.config.TaskProperties;
 import com.bifos.assistant.task.directedwrite.application.DirectedWriteReader;
-import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
 import com.bifos.assistant.task.domain.Task;
-import com.bifos.assistant.task.domain.TaskSchedule;
 import com.bifos.assistant.task.domain.type.ConversationMode;
-import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.NotifyPolicy;
 import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskState;
+import com.bifos.assistant.task.domain.type.InstructionSource;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -172,8 +171,8 @@ public class TaskAgentRequests implements TaskRequests {
                 return unquoted("고치지");
             }
             List<Long> request = Stream.concat(stored.stream().filter(id -> !changes.dropRequestIds().contains(id)), added.stream()).distinct().toList();
-            if (watch && (request.isEmpty() || request.size() > McpTaskTools.REQUESTS_MAX)) {
-                return new TaskToolFailure(TaskToolStatus.REQUEST_IDS, "저장하는 부탁은 1개부터 " + McpTaskTools.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
+            if (watch && (request.isEmpty() || request.size() > TaskToolInput.REQUESTS_MAX)) {
+                return new TaskToolFailure(TaskToolStatus.REQUEST_IDS, "저장하는 부탁은 1개부터 " + TaskToolInput.REQUESTS_MAX + "개까지인데 고친 뒤에는 "
                     + request.size() + "개라 고치지 않았다. 더는 맞지 않는 글만 빼고, 남는 글이 없으면 사용자의 새 부탁으로 instruction 도 함께 고친다.");
             }
             ScheduleInput schedule = changes.cron() == null && changes.fireAt() == null

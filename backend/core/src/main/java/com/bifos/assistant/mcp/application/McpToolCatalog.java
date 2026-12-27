@@ -110,7 +110,7 @@ public class McpToolCatalog {
             new KeptBlock(110, List.of(McpAskTool.declaration())),
             new KeptBlock(112, keptHere(List.of(McpPaymentTools.handoffDefinition(), McpPaymentTools.reportDefinition(AgentExecution.LAST_CHOICE_INTAKE)))),
             new KeptBlock(190, List.of(approvalResume.declaration())),
-            new KeptBlock(310, taskTools.declarations()),
+            new KeptBlock(312, taskTools.declarations()),
             new KeptBlock(450, joined(
                 keptHere(List.of(serviceConnect.definition(), browserTurnWait.definition(), browserLoginNeeded.definition())),
                 keptHere(browserDefinitions.all()),

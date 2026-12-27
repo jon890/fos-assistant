@@ -17,6 +17,18 @@ import java.util.List;
 public record TaskToolInput(String title, String instruction, String cron, String fireAt, String notifyPolicy, String startText, boolean watch,
     List<String> requestQuotes, List<Long> dropRequestIds, String baseHash) {
 
+
+    /** 이름 글자 수 상한이다. 화면의 작업 이름과 같다. */
+    public static final int TITLE_MAX = 100;
+    /** 지시문 글자 수 상한이다. 화면의 작업 지시와 같다. */
+    public static final int INSTRUCTION_MAX = 8000;
+    /** 지켜보기 한 번에 인용하는 글 수의 상한이다. */
+    public static final int QUOTES_MAX = 3;
+    /** 지켜보기 하나에 저장하는 부탁 메시지 수의 상한이다. */
+    public static final int REQUESTS_MAX = 10;
+    /** 할 일의 시작 글 글자 수 상한이다. */
+    public static final int START_TEXT_MAX = 300;
+
     public TaskToolInput {
         requestQuotes = List.copyOf(requestQuotes);
         dropRequestIds = List.copyOf(dropRequestIds);
