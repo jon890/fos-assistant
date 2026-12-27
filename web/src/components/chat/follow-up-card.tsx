@@ -37,8 +37,16 @@ const RESUME: Change = {
   stale: "이미 이어 가고 있거나 끝난 결제예요.",
 };
 
-/** 맡긴 일이 끝나 이어 갈 수 없는 결제 할 일의 까닭이다. 이미 결제됐을 수 있어 할 일은 사람이 닫는다. */
-const PAYMENT_WORK_ENDED = describeError("PAYMENT_WORK_ENDED", "");
+/** 결제 할 일을 「지금 하기」 로 이어 갈 수 없는 까닭의 코드다. 이미 결제됐을 수 있어 할 일은 사람이 닫는다. */
+const PAYMENT_BLOCKS = ["PAYMENT_WORK_ENDED", "PAYMENT_WORK_WAITING"];
+
+/** 서버가 단추 대신 보이라고 한 까닭이다. 이어 갈 수 있거나 결제 할 일이 아니면 없다. */
+function paymentBlock(followUp: FollowUpView): string | null {
+  if (followUp.paymentWorkEnded) return describeError("PAYMENT_WORK_ENDED", "");
+  if (followUp.paymentWorkWaiting)
+    return describeError("PAYMENT_WORK_WAITING", "");
+  return null;
+}
 
 /** 비서가 스스로 낸 제안을 거절한다. 같은 제안을 다시 내지 않는 규칙은 서버가 갖는다. */
 const DISMISS: Change = { label: "필요 없어요", request: rejectFollowUp };
@@ -119,6 +127,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
   const now = proposal ? start : nowChange(followUp, start);
   const rest = proposal ? [DISMISS] : changes;
   const shown = now ? [now, ...rest] : rest;
+  const blocked = paymentBlock(followUp);
 
   /** 시작했거나 이미 시작했으면 그 대화로 간다. 그 대화를 보는 중이면 옮기지 않고 대기 말풍선과 답을 받는다. */
   async function startAndOpen(id: string) {
@@ -138,10 +147,10 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
     setPending(null);
     if (result.ok) return;
-    if (result.code === "PAYMENT_WORK_ENDED") {
+    if (result.code && PAYMENT_BLOCKS.includes(result.code)) {
       // 다시 읽으면 단추가 빠지고 같은 까닭이 카드에 남는다
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
-      setError(PAYMENT_WORK_ENDED);
+      setError(describeError(result.code, ""));
     } else if (item.stale && result.code === "FOLLOW_UP_STATE_CONFLICT") {
       // 더 이어 가거나 시작할 상태가 아니다. 다시 읽으면 단추가 빠진다
       window.dispatchEvent(new Event(ATTENTION_CHANGED_EVENT));
@@ -192,12 +201,12 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
           </p>
         </div>
       ) : null}
-      {followUp.paymentWorkEnded ? (
+      {blocked ? (
         <p
-          data-testid="follow-up-payment-ended"
+          data-testid="follow-up-payment-blocked"
           className="mt-1 break-words text-muted-foreground"
         >
-          {PAYMENT_WORK_ENDED}
+          {blocked}
         </p>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-x-2 gap-y-3">
@@ -226,7 +235,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
           </Button>
         )}
       </div>
-      {error && !(followUp.paymentWorkEnded && error === PAYMENT_WORK_ENDED) ? (
+      {error && error !== blocked ? (
         <Notice variant="error" className="mt-2">
           {error}
         </Notice>

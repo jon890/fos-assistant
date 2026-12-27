@@ -42,6 +42,7 @@ function followUp(id: string, title: string, extra: object = {}) {
     closedAt: null,
     paymentResumable: false,
     paymentWorkEnded: false,
+    paymentWorkWaiting: false,
     startText: null,
     ...extra,
   };
