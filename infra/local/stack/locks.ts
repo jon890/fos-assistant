@@ -159,7 +159,8 @@ function waitNotice(name: string, seats: string[]): () => void {
   };
 }
 
-const LOCK_POLL_MS = 500;
+/** 잠금을 기다리는 쪽이 다시 보는 간격이다. */
+export const LOCK_POLL_MS = 500;
 
 /** 잠금을 잡고, 푸는 함수를 돌려준다. */
 export function acquireLock(name: string, lock: string): () => void {
