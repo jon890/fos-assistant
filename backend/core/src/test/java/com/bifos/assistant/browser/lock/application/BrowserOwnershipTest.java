@@ -258,7 +258,7 @@ class BrowserOwnershipTest {
         AtomicBoolean approved = new AtomicBoolean(true);
         BrowserHumanCards old = (userId, since, activeAt) -> activeAt != null ? Set.of(new HumanCard("turn:1", 99L)) : Set.of();
         BrowserHumanCharge charge = new BrowserHumanCharge(browsers, old, userId -> approved.get(), stops, clock, noOtherSeats());
-        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, mock(BrowserTurns.class), mock());
+        BrowserOwnership owners = new BrowserOwnership(new ReloginGate(), charge, turns, mock());
 
         owners.screenOpened(BrowserKeys.browser(USER));
         assertThat(owners.screenOpens(BrowserKeys.browser(USER))).as("승인한 실행이 도는 동안은 보기 전용이라 다시 로그인을 멈추지 않는다").isZero();
