@@ -151,6 +151,44 @@ class CardDoneByServerTest {
 
 
     @Test
+    @DisplayName("로그인 카드 뒤에 글을 쓰고 앱에서 승인만 하면, 그 글과 정하는 기준을 받은 실행이 한 번만 열리고 승인이 두 번 알려져도 더 열리지 않는다")
+    void approvalAfterMessageOpensOneRunWithLaterWords() throws Exception {
+        continuationStarts();
+        UUID id = card("LOGIN");
+        ConnectorAction card = actions.findByPublicId(id).orElseThrow();
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "그만해", Instant.now().plusSeconds(1)));
+        messages.save(ChatMessage.fromAssistant(conversation.id(), "멈췄어요.", asking.id(), Instant.now().plusSeconds(2)));
+
+        assertThat(buttons.closeConfirmed(user(), card).result()).isEqualTo(HandoffCloseResult.RESUMED);
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(buttons.closeConfirmed(user(), card).result()).isEqualTo(HandoffCloseResult.ALREADY_CLOSED);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(outcomeOf(id)).isEqualTo("DONE");
+        verify(chat, times(1)).runContinuation(any(), eq(conversation.id()), any(), contains("스스로 정한다"), eq(asking.id()), any());
+        verify(chat, times(1)).runContinuation(any(), eq(conversation.id()), any(), contains("[사용자가 쓴 글]\n1. 그만해"), eq(asking.id()), any());
+    }
+
+
+    @Test
+    @DisplayName("로그인 카드 뒤에 쓴 글이 답을 받지 못했으면 승인해도 이어 가는 실행을 열지 않고, 그 글이 마지막 줄로 남아 다시 시도할 수 있다")
+    void approvalAfterUnansweredMessageKeepsRetry() throws Exception {
+        continuationStarts();
+        UUID id = card("LOGIN");
+        ConnectorAction card = actions.findByPublicId(id).orElseThrow();
+        messages.save(ChatMessage.fromUser(conversation.id(), owner.id(), "내일 날씨 알려 줘", Instant.now().plusSeconds(1)));
+
+        buttons.closeConfirmed(user(), card);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(outcomeOf(id)).isEqualTo("MOVED_ON");
+        verify(chat, never()).runContinuation(any(), eq(conversation.id()), any(), anyString(), any(), any());
+        assertThat(chat.unanswered(conversation.id())).isTrue();
+        assertThat(lines(MessageRole.SYSTEM)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("미룬 이어 가기를 답이 끝난 뒤 시작하지 못하면 카드가 열린 채 남고 다시 눌러 달라는 알림 줄이 남으며, 다시 누르면 이어 간다")
     void cardStaysWhenDeferredContinuationIsRefused() throws Exception {
         continuationStarts();
