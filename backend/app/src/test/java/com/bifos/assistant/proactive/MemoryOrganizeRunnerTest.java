@@ -29,6 +29,7 @@ import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
 import com.bifos.assistant.memory.MemorySupersedeRows;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
+import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
 import com.bifos.assistant.proactive.organize.application.MemoryMaintenanceSchedule;
@@ -43,6 +44,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.LongProactiveCheckTimeouts;
 import com.bifos.assistant.testsupport.OverridableLiveProperties;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import com.bifos.assistant.user.domain.AppUser;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -63,6 +65,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
 
     private static final String NOTICE = "기억을 정리했어요 [정리한 기억 보기](/memory)";
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     MemoryOrganizeRunner runner;
@@ -115,6 +120,28 @@ class MemoryOrganizeRunnerTest extends ProactiveTestSupport {
         when(connector.readToolGuard(anyString())).thenReturn(true);
         user = newUser();
         primaries.make(user, newAgent(user));
+    }
+
+
+    @Test
+    @DisplayName("주인의 하루 한도가 다했으면 하루 정리는 건너뛴 까닭 한 줄만 남기고 그날 다시 열지 않으며, 다음 날은 건너뛴 동안 바뀐 문서도 정리한다")
+    void leavesOneSkipWhenSharedQuotaIsExhausted() throws Exception {
+        fact("고양이", "고양이 둘을 키운다");
+        quotas.changeLimit(user.id(), 0L);
+
+        tick();
+        tick();
+
+        assertThat(organizeChecks()).singleElement().satisfies(check -> {
+            assertThat(check.skippedReason()).isEqualTo(CheckSkippedReason.SHARED_QUOTA_EXHAUSTED);
+            assertThat(check.writesAllowed()).isFalse();
+        });
+        assertThat(((StubHermesRunsClient)hermes).received()).isEmpty();
+
+        quotas.changeLimit(user.id(), null);
+        clock.set(clock.instant().plus(Duration.ofDays(1)));
+        tick();
+        assertThat(organizeChecks()).hasSize(2).last().satisfies(check -> assertThat(check.skippedReason()).isNull());
     }
 
 

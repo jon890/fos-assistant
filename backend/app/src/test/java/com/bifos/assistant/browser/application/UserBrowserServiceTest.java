@@ -61,7 +61,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -257,8 +260,9 @@ class UserBrowserServiceTest {
 
 
     @Test
-    @DisplayName("상한이 차서 만들기나 켜기를 거절당하면 실패로 남기지 않고 꺼진 채로 두며, 자리가 나면 다시 켜진다")
-    void capacityRefusalLeavesBrowserStopped() {
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("상한이 차서 만들기나 켜기를 거절당하면 켜기 실패로 남기거나 경고하지 않고 꺼진 채로 두며, 자리가 나면 다시 켜진다")
+    void capacityRefusalLeavesBrowserStopped(CapturedOutput output) {
         UserBrowserService service = service(true, 2);
         service.create(101L);
         for (String refused : List.of("create", "start")) {
@@ -271,6 +275,7 @@ class UserBrowserServiceTest {
             assertThat(runtime.containers()).as(refused).isEmpty();
             runtime.fullActions().clear();
         }
+        assertThat(output.getAll()).doesNotContain("start failed");
 
         service.start(101L);
 

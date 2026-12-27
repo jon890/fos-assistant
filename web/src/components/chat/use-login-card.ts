@@ -129,9 +129,9 @@ export function useLoginCard(
   // 끝났으면 안내를 보인 뒤 닫는다. 다시 넣어 달라는 끝은 사람이 저장하거나 「저장 안 함」 을 누를 때까지 닫지 않는다
   const finish = useAutoFinish(
     handoffId,
-    state === null || state.notice === "reenter"
+    state === null
       ? null
-      : state.step === "DONE"
+      : state.step === "DONE" && state.notice !== "reenter"
         ? "DONE"
         : "OPEN",
     DONE_DELAY_MS,

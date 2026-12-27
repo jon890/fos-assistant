@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 사용자마다 오늘 공용 계정으로 쓴 금액과 하루 한도를 낸다(docs/features/admin/usage-daily-quota/design.md 의 "오늘 금액").
  *
- * <p>오늘은 서비스 시간대의 0시부터 다음 0시까지고, 실행은 시작한 날에 든다. 여기서는 세고 바꾸기만 하고 실행을 막지 않는다.
+ * <p>오늘은 서비스 시간대의 0시부터 다음 0시까지고, 실행은 시작한 날에 든다. 여기서는 세고 바꾸기만 하고, 넘기거나 멈추는 판정은 {@code SharedQuotaGate} 가 한다.
  */
 @Service
 @RequiredArgsConstructor
