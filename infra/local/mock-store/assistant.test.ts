@@ -27,15 +27,13 @@ class Fake {
   shown = false;
   approved = false;
   accepted: boolean | undefined;
-  handoffs: {
-    handoffId: string;
-    need: string;
-    closedReason?: null;
-  }[] = [];
+  handoffs: { handoffId: string; need: string }[] = [];
   /** 넘겨받은 화면에 사용자가 한 일이다. */
   returned: string[] = [];
   asks: Ask[] = [];
   plan = false;
+  /** 사람을 기다리는 다른 카드가 있다. */
+  waiting = false;
   /** 결제 창이 아직 만료 화면으로 바뀌지 않아 제품이 알아채지 못하는 열기의 수다. */
   early = 0;
   messages: { id: number; role: string; content: string }[] = [];
@@ -87,7 +85,8 @@ class Fake {
           return answer({ running: !done && this.handoffs.length === 0 });
         }
         case "tasks": {
-          const waiting = this.asks.length + this.handoffs.length > 0;
+          const waiting =
+            this.waiting || this.asks.length + this.handoffs.length > 0;
           const state = this.plan
             ? "PLAN"
             : waiting
@@ -293,14 +292,13 @@ test("만료된 화면을 비서가 끝내 알아채지 못하면 장부가 기�
   assert.match(reasons.join(), /만료된 화면을 알아채지 못한다/);
 });
 
-test("답을 기다리는 화면이 남았으면 끝난 것으로 보지 않는다", async () => {
-  const fake = new Fake("password", function* (one) {
-    yield* buyer()(one);
-    one.handoffs = [
-      { handoffId: "남은 화면", need: "PAYMENT_AUTH", closedReason: null },
-    ];
-  });
-  assert.equal((await play(fake)).result, "실패");
+test("실행기가 모르는 카드가 사람을 기다리면 끝난 것으로 보지 않는다", async () => {
+  const fake = new Fake("plain", buyer());
+  fake.waiting = true;
+  const { result, reasons, report } = await play(fake);
+  assert.deepEqual(report.differences, []);
+  assert.equal(result, "실패");
+  assert.match(reasons.join(), /답을 기다리는 카드나 화면이 남았다/);
 });
 
 test("승인하기 전의 질문은 일 카드와 대화 어디에서 떠도 부탁한 주문을 답하고, 승인한 뒤의 질문에는 멈춘다", async () => {
