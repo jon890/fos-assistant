@@ -113,7 +113,12 @@ function ItemCard({
         title={
           <h3 className="min-w-0 font-medium wrap-anywhere">
             <Link
-              href={evalQuestionHref(item.bundle, item.question, publicId, item.attempt)}
+              href={evalQuestionHref(
+                item.bundle,
+                item.question,
+                publicId,
+                item.attempt,
+              )}
               prefetch={false}
               className="touch-area underline underline-offset-4"
             >
