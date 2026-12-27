@@ -240,12 +240,13 @@ class HandoffButtonsConnectTest {
     }
 
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE_UNCONFIRMED", "DONE_AUTO"})
     @DisplayName("이어서 하기는 로그인 카드에서만 받고 다른 넘기기는 거절한다")
-    void continueUnconfirmedIsOnlyForLogin() {
+    void continueUnconfirmedIsOnlyForLogin(HandoffCloseOutcome outcome) {
         UUID id = card(new ServiceConnectArgs("timetreeapp.com"), HandoffNeed.CAPTCHA, "TAB1");
 
-        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_UNCONFIRMED))
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, outcome))
             .isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
 
         verify(handoffs, never()).close(any(), anyBoolean(), any());

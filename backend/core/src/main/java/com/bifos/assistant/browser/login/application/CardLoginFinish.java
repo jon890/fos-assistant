@@ -253,12 +253,6 @@ public class CardLoginFinish {
     }
 
 
-    /** 그 카드가 사람의 마침 단추 없이 저절로 닫힐 끝인가. {@link #loggedIn} 가운데 값을 다시 받아 저장할지 사람이 고르는 끝을 뺀다. */
-    public boolean closesByItself(BrowserKey browserKey, UUID key) {
-        return logins.entry(browserKey, key).filter(entry -> !entry.reenter && (entry.finished || entry.step == LoginStep.DONE)).isPresent();
-    }
-
-
     /** 사람이 카드에서 값을 내 카드가 접혔고, 서버가 그 결과를 따라가는 중인가. 진행 기록이 없거나 다른 사용자면 거짓이다. */
     public boolean inProgress(BrowserKey browserKey, UUID key) {
         return logins.entry(browserKey, key).filter(entry -> !entry.ended && !entry.finished && entry.pressedKind != null).isPresent();

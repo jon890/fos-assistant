@@ -25,6 +25,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** 카드를 띄운 실행에서 사용자가 쓴 글을 모으는 길이다. */
 class ContinuedRunsTest {
@@ -211,5 +213,26 @@ class ContinuedRunsTest {
         when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(asked, stop));
 
         assertThat(runs.requestsWithStops(1L, DAD, ROOM, OPENED)).containsExactly(ContinuedRuns.STOPPED + " 어디까지 했어?", "그만해");
+    }
+
+
+    @ParameterizedTest(name = "{0}, 넘어간 답 {1}")
+    @CsvSource({"RESENT,SUCCEEDED,false", "RESENT,CANCELLED,true", "CARRIED_OVER,SUCCEEDED,false", "CARRIED_OVER,CANCELLED,true"})
+    @DisplayName("멈춘 답에 끼워 넣었다가 다음 차례로 넘어간 글은 앞 답이 아니라 넘어간 답을 멈췄을 때만 표시한다")
+    void followsRunItMovedTo(SteerState state, ExecutionStatus next, boolean marked) {
+        run(1L, 1L, DAD);
+        ChatMessage moved = said(33L, ROOM, OPENED.plusSeconds(2), "올해 메일만 정리해");
+        ChatMessage opening = said(34L, ROOM, OPENED.plusSeconds(3), "제목도 적어 줘");
+        when(moved.steerState()).thenReturn(state);
+        when(moved.steerExecutionId()).thenReturn(12L);
+        AgentExecution before = answered(12L, 32L, ExecutionStatus.CANCELLED);
+        AgentExecution after = answered(13L, 34L, next);
+        when(executions.findById(12L)).thenReturn(Optional.of(before));
+        when(executions.findByConversationIdAndQuestionMessageIdIn(ROOM, List.of(33L, 34L))).thenReturn(List.of(after));
+        when(executionQuestions.carriedInto(List.of(13L))).thenReturn(List.of(33L));
+        when(typed.since(DAD, ROOM, OPENED)).thenReturn(List.of(moved, opening));
+
+        String mark = marked ? ContinuedRuns.STOPPED + " " : "";
+        assertThat(runs.requestsWithStops(1L, DAD, ROOM, OPENED)).containsExactly(mark + "올해 메일만 정리해", mark + "제목도 적어 줘");
     }
 }

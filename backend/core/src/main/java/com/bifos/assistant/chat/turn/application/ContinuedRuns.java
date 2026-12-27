@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.conversation.application.TypedMessages;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.PendingMessage;
 import com.bifos.assistant.chat.conversation.domain.UnreadablePendingMessagesException;
+import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
@@ -102,6 +103,12 @@ public class ContinuedRuns {
     }
 
 
+    /** 끼워 넣은 글이 다음 차례로 넘어갔는가. 끼워 넣었던 실행 번호는 그대로 남으므로 그 실행이 아니라 넘어간 실행({@code carriedInto})으로 본다. */
+    private static boolean movedToNextTurn(ChatMessage message) {
+        return message.steerState() == SteerState.RESENT || message.steerState() == SteerState.CARRIED_OVER;
+    }
+
+
     /** 마지막 답을 사용자가 멈춘 글의 번호다. 다시 시도한 글은 마지막 실행으로 본다. 도는 답에 끼워 넣었거나 다른 글과 함께 넘어온 글은 그 답을 따른다. */
     private Set<Long> stopped(Long conversationId, List<ChatMessage> said) {
         if (said.isEmpty()) {
@@ -110,7 +117,7 @@ public class ContinuedRuns {
         Map<Long, AgentExecution> last = new HashMap<>();
         executions.findByConversationIdAndQuestionMessageIdIn(conversationId, said.stream().map(ChatMessage::id).toList())
             .forEach(run -> last.merge(run.questionMessageId(), run, (one, other) -> one.id() > other.id() ? one : other));
-        said.stream().filter(message -> message.steerExecutionId() != null && !last.containsKey(message.id()))
+        said.stream().filter(message -> message.steerExecutionId() != null && !movedToNextTurn(message) && !last.containsKey(message.id()))
             .forEach(message -> executions.findById(message.steerExecutionId()).ifPresent(run -> last.put(message.id(), run)));
         Set<Long> stopped = new HashSet<>();
         Set<Long> runs = new HashSet<>();

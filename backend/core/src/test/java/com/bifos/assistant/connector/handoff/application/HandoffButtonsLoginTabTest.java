@@ -62,6 +62,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.scheduling.TaskScheduler;
@@ -339,10 +340,47 @@ class HandoffButtonsLoginTabTest {
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resume(any())).thenThrow(new ApiException(ErrorCode.CONVERSATION_BUSY, "answer is still running"));
 
-        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE_AUTO)).isInstanceOf(ApiException.class);
 
         verify(loginTurns, never()).touched(any());
         assertThat(confirmed(card).text()).endsWith("2. 그만해").doesNotContain("[카드 조작]\n");
+    }
+
+
+    @ParameterizedTest(name = "단추 {0}")
+    @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "DONE_UNCONFIRMED"})
+    @DisplayName("글을 쓴 뒤 사람이 마침 단추를 직접 누르면, 그 요청으로 이어 가는 비서에게 카드를 다시 다뤘다고 알리고 거절될 때를 위해 시각도 적는다")
+    void pressTellsHandledAtOnce(HandoffCloseOutcome pressed) {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        when(tabs.gone(any(), any(), any())).thenReturn(false);
+        messageSentAt(AT.plusSeconds(10));
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        List<LoginContinuationRequest> requests = new ArrayList<>();
+        when(continuation.resume(any())).thenAnswer(call -> {
+            requests.add(call.getArgument(0));
+            return HandoffCloseResult.RESUMED;
+        });
+
+        buttons.close(OWNER, 40L, id, pressed);
+
+        assertThat(requests.getFirst().text()).contains("[카드 조작]\n");
+        verify(loginTurns).touched(card);
+    }
+
+
+    @Test
+    @DisplayName("글의 답이 실패한 뒤 사람이 카드에 값을 내 로그인을 끝냈으면, 웹이나 서버가 스스로 닫아도 하던 일을 이어 간다")
+    void handledCardContinuesOverUnanswered() {
+        UUID id = goneLoginCard();
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        messageSentAt(AT.plusSeconds(10));
+        when(card.loginActivityAt()).thenReturn(AT.plusSeconds(30));
+        when(chat.unanswered(40L)).thenReturn(true);
+
+        assertThat(confirmed(card).close().getAsBoolean()).isTrue();
+
+        verify(handoffs).close(card, false, HandoffOutcome.DONE);
     }
 
 
@@ -386,17 +424,15 @@ class HandoffButtonsLoginTabTest {
     }
 
 
-    @ParameterizedTest(name = "{0}, 누르기 전에 로그인이 끝나 있음 {1}")
-    @CsvSource({"DONE_UNCONFIRMED,false,true", "DONE_UNCONFIRMED,true,true", "DONE,false,true", "DONE,true,false"})
+    @ParameterizedTest(name = "마침 {0}")
+    @CsvSource({"DONE,true", "DONE_UNCONFIRMED,true", "DONE_AUTO,false"})
     @DisplayName("답을 받지 못한 글이 남았어도 사람이 카드에서 직접 눌렀으면 이어 가고, 로그인이 끝난 카드를 웹이 스스로 닫는 마침이면 이어 가지 않는다")
-    void pressedCardContinuesOverUnanswered(HandoffCloseOutcome outcome, boolean ended, boolean continued) {
+    void pressedCardContinuesOverUnanswered(HandoffCloseOutcome outcome, boolean continued) {
         UUID id = goneLoginCard();
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
         when(tabs.gone(any(), any(), any())).thenReturn(false);
         messageSentAt(AT.plusSeconds(10));
         when(chat.unanswered(40L)).thenReturn(true);
-        when(logins.closesByItself(browser(7L), id)).thenReturn(ended);
-        when(logins.continueUnconfirmed(browser(7L), id)).thenReturn(ended);
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         when(continuation.resume(any())).thenAnswer(call -> call.getArgument(0, LoginContinuationRequest.class).close().getAsBoolean()
             ? HandoffCloseResult.RESUMED : HandoffCloseResult.ALREADY_CLOSED);
