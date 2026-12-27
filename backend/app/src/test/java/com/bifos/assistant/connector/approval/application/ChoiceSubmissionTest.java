@@ -957,10 +957,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
         assertThat(handoff().handoff().closedAt()).as("앞 화면의 인증 카드").isNull();
         clock.advance(Duration.ofMinutes(1));
-        Timestamp started = Timestamp.from(clock.instant());
-        jdbc.update("delete from user_browser where user_id = ?", user.id());
-        jdbc.update("insert into user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
-            + " values (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", user.id(), "c".repeat(64), started, started, started, started);
+        browserRunning(clock.instant());
         clock.advance(Duration.ofMinutes(1));
         takeScreen();
         assertThat(grants.bind(caller, "tab", now, "doc", true)).as("묻기 전 실행이 맡은 화면").isPresent();
@@ -970,6 +967,15 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         jdbc.update("update delegated_subtask set status = 'PAUSED' where id = ?", subtaskId);
         turns.refresh(user.id());
         clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    /** 그 사용자의 브라우저가 그 시각부터 켜져 있다. */
+    private void browserRunning(Instant since) {
+        Timestamp started = Timestamp.from(since);
+        jdbc.update("delete from user_browser where user_id = ?", user.id());
+        jdbc.update("insert into user_browser (user_id, status, profile_key, last_active_at, started_at, created_at, updated_at, version)"
+            + " values (?, 'RUNNING', ?, ?, ?, ?, ?, 0)", user.id(), "c".repeat(64), started, started, started, started);
     }
 
 
@@ -3134,6 +3140,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     @Test
     @DisplayName("마지막 선택 결제의 인증 화면을 열었다 접고 그대로 두면, 같은 대화에서 확인하던 앞 결제를 30분까지만 미루고 그 뒤 10분이 지나면 결과 모름으로 닫는다")
     void closesOtherLookupWhenOpenedVerificationIsLeft() {
+        browserRunning(clock.instant().minusSeconds(60));
         choose(0);
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         ConnectorAction verification = handoff();

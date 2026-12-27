@@ -341,6 +341,7 @@ class OrderSheetStopMidTurnTest extends ProductOfferTestBase {
     @EnumSource(value = HandoffCloseOutcome.class, names = {"DONE", "STOP"})
     @DisplayName("첫 결제를 확인하기 전에 도는 답이 둘째 결제를 넘기고 끝나면, 둘째 카드를 닫은 뒤에 첫 결제의 확인을 한 번 연다")
     void checksFirstPaymentAfterSecondCardCloses(HandoffCloseOutcome outcome) throws Exception {
+        browserRunning();
         doCallRealMethod().when(continuations).request(any(), any());
         doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(paymentScreens).judge(any(), any(), any(), any(), any());
         startAnswer(conversationId(), origin());
