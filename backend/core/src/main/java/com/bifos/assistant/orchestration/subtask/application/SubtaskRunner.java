@@ -330,9 +330,6 @@ public class SubtaskRunner {
      */
     private RunInput inputOf(DelegatedSubtask subtask, Agent agent) {
         Instant since = attempts.resumeSince(subtask);
-        // 다시 하는 시도는 앞 시도가 못 한 까닭을 받는다. 다시 한 적이 없는 줄은 읽지 않는다
-        String retry = subtask.retryCount() == 0 ? "" : views.failureOf(subtask, properties.current().stepInputMaxChars())
-            .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
         if (since == null) {
             String first = attachments.delegatedDocuments(subtask.userId(), subtask.conversationId(), agent)
                 + purchaseQuestion(subtask, agent) + compose(subtask);
@@ -340,11 +337,13 @@ public class SubtaskRunner {
             // 기본 재시도 상한은 한 번이다. 앞서 성공한 실행이 없으므로 첫 시도에서 받은 답을 함께 넘긴다.
             String answered = subtask.retryCount() == 0 ? "" : resumes.resumeInput(subtask, null);
             // 앞 결과와 보고 안내, 원문 파일 안내는 관련 기억을 고르는 질문에 넣지 않는다
-            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retry, resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
+            return new RunInput(texts.task(subtask), String.join("\n\n", List.of(first, retryNote(subtask, false), resumed, answered).stream().filter(part -> !part.isBlank()).toList()));
         }
         // 이어 가는 실행이 브라우저를 다시 부르지 않고 끝나도 또 브라우저 대기로 멈추지 않게 막힌 표시를 여기서 지운다
         boolean browserTurn = browserTurns.takeBlocked(subtask.userId(), BrowserTurnKeys.subtask(subtask.id()));
-        List<String> parts = new ArrayList<>(List.of(retry, waits.resumeInput(subtask.id(), since), resumes.resumeInput(subtask, since),
+        String waited = waits.resumeInput(subtask.id(), since);
+        String answered = resumes.resumeInput(subtask, since);
+        List<String> parts = new ArrayList<>(List.of(retryNote(subtask, !waited.isBlank() || !answered.isBlank()), waited, answered,
             resumes.unansweredInput(subtask, since, () -> waits.of(subtask.id(), since).purchaseChosenAt())));
         List<AgentExecution> resumes = subtaskExecutions.findGrandchildResumesSince(subtask.id(), since);
         // 손자 결과를 모두 합쳐도 앞 결과 한 개의 상한을 넘지 않게 나눠 자른다.
@@ -360,6 +359,14 @@ public class SubtaskRunner {
         String input = String.join("\n\n", parts.stream().filter(part -> !part.isBlank()).toList());
         String resume = input.isBlank() ? (browserTurn ? BROWSER_TURN_RESUME : RESUME_FALLBACK) : input;
         return RunInput.of(browserTurns.resumeNote(subtask.userId(), since).map(note -> resume + "\n\n" + note).orElse(resume));
+    }
+
+
+    /** 다시 하는 시도에 붙이는 머리와 앞 시도가 못 한 까닭이다. 기다렸다 이어 가는 시도에는 빈 글이다({@link WorkViews#retryCause}). */
+    private String retryNote(DelegatedSubtask subtask, boolean handed) {
+        // 다시 한 적이 없는 줄은 읽지 않는다
+        return subtask.retryCount() == 0 ? "" : views.retryCause(subtask, handed, properties.current().stepInputMaxChars())
+            .map(cause -> RETRY_HEADER + "\n\n" + cause).orElse("");
     }
 
 

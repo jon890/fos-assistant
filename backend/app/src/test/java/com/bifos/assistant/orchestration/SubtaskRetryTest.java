@@ -9,7 +9,13 @@ import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
 import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.connector.action.application.dto.ConnectorActionChanged;
 import org.springframework.context.ApplicationEventPublisher;
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
+import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.hermes.application.dto.HermesRunCommand;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.WorkResultSource;
 import com.bifos.assistant.orchestration.work.application.WorkDelegations;
@@ -33,12 +39,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 하위 작업이 한 번 실패하거나 목표를 이루지 못했다고 보고하면 까닭을 받아 같은 session 에서 한 번 더 하고, 상한에서 멈추는지 본다
@@ -50,8 +58,24 @@ class SubtaskRetryTest extends SubtaskTestSupport {
 
     private static final String RETRY_HEADER = "앞 시도가 이 일을 끝내지 못해 한 번 더 한다";
 
+    private static final AskContent QUESTION = AskContent.of(List.of(new AskContent.Question(
+        "받는 곳", "어느 주소로 보낼까요?", "주소가 둘이에요", false,
+        List.of(new AskContent.Option("집", null, null, true), new AskContent.Option("회사", null, null, false)), "지난번에 집으로 받았어요")));
+
     @Autowired
     WorkViews views;
+
+    @Autowired
+    DelegatedAskOpening askOpening;
+
+    @Autowired
+    DelegatedAskAnswers answers;
+
+    @Autowired
+    HandoffButtons buttons;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     ApplicationEventPublisher events;
@@ -151,6 +175,61 @@ class SubtaskRetryTest extends SubtaskTestSupport {
             .contains("목표를 이루지 못했다고 보고했다")
             .contains("<external-data>\n사이트가 막아 조회하지 못했다\n</external-data>");
         assertThat(attempts.get(1).sessionId()).isEqualTo(attempts.get(0).sessionId());
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"멈춘 뒤 답함", "목표 미달을 보고하고 멈춘 뒤 답함", "실행이 도는 동안 답함", "목표 미달을 보고하고 실행이 도는 동안 답함"})
+    @DisplayName("실패해 다시 한 시도가 질문하고 답을 받아 이어 가면, 답만 받고 다시 하기 안내와 앞 실행의 답은 받지 않는다")
+    void resumesAfterRetryWithoutRetryNote(String mode) {
+        AgentExecution origin = originTurn();
+        String retried = held("[다시 하는 시도]");
+        List<HermesRunCommand> attempts = failOnceThenAnswer(retried, "어느 쪽인지 물었다");
+        Long work = create(origin, step("[물어볼 일]"));
+        eventually(() -> attempts.size() == 2, "실패한 줄이 다시 돈다");
+        Long asking = row(work, 0).currentExecutionId();
+        assertThat(Boolean.TRUE.equals(transactions.execute(status -> askOpening.open(asking, QUESTION)))).as("질문을 연다").isTrue();
+        if (mode.startsWith("목표 미달")) {
+            SubtaskReport waiting = new SubtaskReport(null, null, "답을 기다린다", List.of(), null, null, null, null, false, false);
+            assertThat(views.recordReport(dad.id(), asking, waiting).kind()).isEqualTo(ReportOutcome.Kind.SAVED);
+        }
+
+        if (mode.endsWith("멈춘 뒤 답함")) {
+            release(retried);
+            eventually(() -> row(work, 0).status() == SubtaskStatus.PAUSED, "질문한 줄이 멈춘다");
+            answers.answer(dad.id(), origin.conversationId(), work, asking, List.of(List.of("집")));
+        } else {
+            answers.answer(dad.id(), origin.conversationId(), work, asking, List.of(List.of("집")));
+            release(retried);
+        }
+
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "답을 받아 끝난다");
+        assertThat(attempts).hasSize(3);
+        assertThat(attempts.get(1).input()).as("실패해 다시 하는 시도").contains(RETRY_HEADER, "오류 코드 FAILED");
+        assertThat(attempts.get(2).input()).as("답을 받아 이어 가는 시도").contains("사람이 질문 카드에 답했다", "받는 곳: 집")
+            .doesNotContain(RETRY_HEADER, "다른 방법으로", "마지막 답", "어느 쪽인지 물었다", "목표를 이루지 못했다");
+        assertThat(retryCount(row(work, 0).id())).isEqualTo(1);
+    }
+
+
+    @Test
+    @DisplayName("실패해 다시 한 시도가 로그인을 기다렸다 이어 가면 다시 하기 안내를 받지 않는다")
+    void resumesAfterRetryAndLoginWithoutRetryNote() {
+        AgentExecution origin = originTurn();
+        String retried = held("[다시 하는 시도]");
+        List<HermesRunCommand> attempts = failOnceThenAnswer(retried, "로그인을 기다린다");
+        Long work = create(origin, step("[로그인할 일]"));
+        eventually(() -> attempts.size() == 2, "실패한 줄이 다시 돈다");
+        UUID handoff = insertAction(row(work, 0).currentExecutionId(), origin.conversationId(), null, "LOGIN", null, null);
+        release(retried);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다린다");
+
+        loggedIn(handoff);
+        assertThat(buttons.close(dad, origin.conversationId(), handoff, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+
+        eventually(() -> row(work, 0).status() == SUCCEEDED, "로그인 뒤 이어 가 끝난다");
+        assertThat(attempts).hasSize(3);
+        assertThat(attempts.get(2).input()).isNotBlank().doesNotContain(RETRY_HEADER, "마지막 답", "로그인을 기다린다");
     }
 
 
@@ -546,6 +625,27 @@ class SubtaskRetryTest extends SubtaskTestSupport {
         } finally {
             jdbc.update("UPDATE delegated_subtask SET status = 'UNSTARTED', work_finished_at = CURRENT_TIMESTAMP WHERE status = 'PLANNED'");
         }
+    }
+
+
+    /** 첫 시도는 실패하고 다시 하는 시도는 문이 열리면 {@code second} 로 답한다. 맡은 에이전트가 받은 시도를 순서대로 모은다. */
+    private List<HermesRunCommand> failOnceThenAnswer(String gate, String second) {
+        List<HermesRunCommand> attempts = new CopyOnWriteArrayList<>();
+        stub().willAnswer(command -> {
+            if (command.input().contains(RESULT_ANSWER)) {
+                return result(command.sessionId(), "completed", "결과 답");
+            }
+            attempts.add(command);
+            if (attempts.size() == 1) {
+                return result(command.sessionId(), "failed", "절반까지 한 답");
+            }
+            if (attempts.size() == 2) {
+                await(gates.get(gate));
+                return result(command.sessionId(), "completed", second);
+            }
+            return result(command.sessionId(), "completed", "끝낸 답");
+        });
+        return attempts;
     }
 
 

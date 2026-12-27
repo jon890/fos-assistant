@@ -360,7 +360,7 @@ public class WorkViews {
 
 
     /**
-     * 실패했거나 목표를 이루지 못한 그 줄의 마지막 시도가 못 한 까닭이다. 다시 하는 시도의 입력과 일의 결과 답이 같은 글을 쓴다
+     * 실패했거나 목표를 이루지 못한 그 줄의 마지막 시도가 못 한 까닭이다. 다시 하는 시도의 입력({@link #retryCause})과 일의 결과 답이 같은 글을 쓴다
      * (docs/features/agent/multi-task-card/design.md 의 「실패한 하위 작업 다시 하기」). 오류로 끝났으면 코드와 뜻, 멈추기 전까지 쓴 답이 있으면 그
      * 일부이고, 목표를 이루지 못했다고 보고했으면 보고한 까닭과 마지막 답이다. 실행 없이 끝났으면 시작하지 못한 까닭이다. 맡은 에이전트가 쓴 글은 감싼다. 사람의 고침
      * 앞의 실행은 옛 지시의 것이라 보지 않는다.
@@ -368,10 +368,30 @@ public class WorkViews {
      * @return 남은 까닭이 없으면 빈 값
      */
     public Optional<String> failureOf(DelegatedSubtask row, int maxChars) {
-        Optional<String> cause = attemptFailure(row, maxChars);
+        return withNotes(row, attemptFailure(row, maxChars).orElse(null));
+    }
+
+
+    /**
+     * 다시 하는 시도에 줄 앞 시도의 까닭이다. 사람(질문의 답, 로그인, 고르기, 승인)이나 브라우저 차례를 기다렸다 이어 가는 시도는 실패한 일을 다시 하는 것이 아니라
+     * 빈 값이다. 이때 까닭을 주면 맡은 에이전트가 이미 한 일을 다른 방법으로 되풀이한다.
+     *
+     * @param handed 마지막 실행 뒤에 끝난 기다림이나 받은 답을 이번 시도에 넘기는가
+     */
+    Optional<String> retryCause(DelegatedSubtask row, boolean handed, int maxChars) {
+        AgentExecution last = subtaskExecutions.findLastEndedOwn(row.id());
+        // 멈춘 시각은 지우지 않으므로 마지막 실행 앞의 멈춤과 가린다. 실행이 도는 동안 기다림이 끝났으면 멈추지 않고 이어 간다
+        boolean waited = last != null && (row.pausedAt() != null && row.pausedAt().isAfter(last.startedAt())
+            || handed && last.status() == ExecutionStatus.SUCCEEDED);
+        return waited ? Optional.empty() : attemptFailure(row, maxChars).flatMap(cause -> withNotes(row, cause));
+    }
+
+
+    /** 까닭 뒤에 사이트 막힘과 결제의 안내를 붙인다. 까닭이 없으면 안내만 준다. */
+    private Optional<String> withNotes(DelegatedSubtask row, String cause) {
         Optional<String> note = waits.failureResultReason(row.id(), row.queuedAt());
         String blocked = siteBlocked(row) ? SITE_BLOCKED_NOTE : null;
-        List<String> parts = Stream.of(cause.orElse(null), blocked, note.orElse(null)).filter(Objects::nonNull).toList();
+        List<String> parts = Stream.of(cause, blocked, note.orElse(null)).filter(Objects::nonNull).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
@@ -428,6 +448,10 @@ public class WorkViews {
                 return "맡은 에이전트가 목표를 이루지 못했다고 보고했다." + (reason.isBlank() ? ""
                     : " 보고한 까닭:\n" + ExternalData.wrap(clip(reason, maxChars)));
             });
+        if (reported.isEmpty() && row.status() != SubtaskStatus.FAILED) {
+            // 성공한 실행의 답은 못 한 까닭이 아니다. 결제 결과를 몰라 실패로 끝낸 줄만 보고가 없어도 마지막 답을 준다
+            return Optional.empty();
+        }
         // 보고한 까닭에는 사용자가 이어서 할 일이 빠질 수 있다. 그 안내는 맡은 에이전트의 마지막 답에 있다
         String answer = nonNull(outputs.open(last));
         List<String> parts = Stream.of(reported.orElse(null),
