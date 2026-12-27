@@ -16,6 +16,7 @@ import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.FailureCause;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -326,7 +327,10 @@ class BrowserServiceClientTest {
         assertThat(client.call(ServiceOperation.READY, BROWSER, DEADLINE, true)).isInstanceOf(ServiceReply.Unreachable.class);
         assertThat(client.connect(new Target(BROWSER), event -> {
         }, () -> {
-        })).isInstanceOf(BrowserRemoteScreen.Unreachable.class);
+        })).isEqualTo(new BrowserRemoteScreen.Unreachable("NoRoute"));
+        assertThatThrownBy(() -> new BrowserServiceLogins(client).watch(new Target(BROWSER), "A", "card", null, event -> {
+        }, () -> {
+        })).satisfies(ex -> assertThat(FailureCause.trace(ex)).as("로그인 감지의 경고에 쓰는 글").contains("kind=NoRoute"));
         assertThat(sent).isEmpty();
     }
 

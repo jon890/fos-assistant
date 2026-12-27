@@ -132,7 +132,7 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
     Connection connect(ServiceOperation operation, String caller, BrowserScreenLink.Target target, Consumer<JsonNode> receive, Runnable lost) {
         Optional<ServiceRoute> route = routes.route(target.browser());
         if (route.isEmpty()) {
-            return new Unreachable();
+            return new Unreachable("NoRoute");
         }
         Duration deadline = Duration.ofSeconds(5);
         ServiceRequest request = signed(operation, route.get().stream(), route.get().key(), deadline, deadline, caller, NO_BODY);

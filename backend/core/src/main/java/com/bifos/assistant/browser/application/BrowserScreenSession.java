@@ -86,7 +86,7 @@ final class BrowserScreenSession {
         BrowserRemoteScreen.Channel opened = switch (remote.connect(target, this::receive, () -> close(null))) {
             case BrowserRemoteScreen.Connected connected -> connected.channel();
             case BrowserRemoteScreen.Unsupported unsupported -> throw new IllegalStateException("browser screen unsupported");
-            case BrowserRemoteScreen.Unreachable unreachable -> throw new IllegalStateException("browser screen unreachable");
+            case BrowserRemoteScreen.Unreachable unreachable -> throw new IllegalStateException("browser screen unreachable kind=" + unreachable.kind());
         };
         synchronized (this) {
             if (closed()) {

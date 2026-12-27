@@ -21,8 +21,12 @@ public interface BrowserRemoteScreen {
     record Unsupported() implements Connection {
     }
 
-    /** 닿지 못했다. */
-    record Unreachable() implements Connection {
+    /**
+     * 닿지 못했다.
+     *
+     * @param kind 로그에 남길 원인의 종류 이름. 주소와 예외 메시지는 담지 않는다
+     */
+    record Unreachable(String kind) implements Connection {
     }
 
     interface Channel {

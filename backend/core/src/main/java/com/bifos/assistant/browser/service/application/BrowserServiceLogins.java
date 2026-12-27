@@ -88,9 +88,11 @@ public class BrowserServiceLogins implements BrowserLoginLink {
                 lost.run();
             }
         });
-        if (!(connection instanceof BrowserRemoteScreen.Connected(BrowserRemoteScreen.Channel channel))) {
-            throw new IllegalStateException("login watch unavailable");
-        }
+        BrowserRemoteScreen.Channel channel = switch (connection) {
+            case BrowserRemoteScreen.Connected connected -> connected.channel();
+            case BrowserRemoteScreen.Unsupported unsupported -> throw new IllegalStateException("login watch unsupported");
+            case BrowserRemoteScreen.Unreachable unreachable -> throw new IllegalStateException("login watch unreachable kind=" + unreachable.kind());
+        };
         Runnable stop = () -> {
             synchronized (closed) {
                 if (closed.compareAndSet(false, true)) {

@@ -28,7 +28,7 @@ public final class FakeRemoteScreen implements BrowserRemoteScreen {
     @Override
     public Connection connect(Target target, Consumer<JsonNode> events, Runnable disconnected) {
         if (failConnect) {
-            return new Unreachable();
+            return new Unreachable("ConnectException");
         }
         connected = target;
         receive = events;
