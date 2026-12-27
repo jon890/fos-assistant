@@ -41,6 +41,7 @@ export const OPERATIONS = {
   "login.keep": "POST",
   "login.fill": "POST",
   "login.auth": "POST",
+  "secret.fill": "POST",
   "login.watch": "GET",
   "login.tabs": "POST",
   "login.resume": "POST",
@@ -55,6 +56,30 @@ export const OPERATIONS = {
 } as const;
 
 export type Operation = keyof typeof OPERATIONS;
+
+/**
+ * 화면을 보기만 하는 동작이다. 나머지는 누가 화면을 조작한 것으로 센다. 세고 나면 앞서 저장한 아이디를 낸 기억을 쓰지 않는다.
+ * 탭 정리(screen.trim)는 일이 도는 동안 Control Plane 이 주기로 보낸다. 지금 탭은 닫지 않아 함께 둔다.
+ * 새 동작을 여기 적지 않으면 비밀번호를 넣지 않는 쪽으로 끝난다.
+ */
+export const LOOKS: ReadonlySet<Operation> = new Set<Operation>([
+  "ready",
+  "screen.tabs",
+  "screen.read",
+  "screen.screenshot",
+  "screen.windows",
+  "screen.frame",
+  "screen.stream",
+  "screen.trim",
+  "login.read",
+  "login.site-display",
+  "login.picture",
+  "login.watch",
+  "login.tabs",
+  "login.marked",
+  "file.latest",
+  "file.read",
+]);
 
 /** 동작마다 닿지 못했을 때 다시 보내도 되는지다. Control Plane 의 서비스 클라이언트가 같은 표를 갖는다. */
 export const RETRYABLE: Record<Operation, boolean> = {
@@ -92,6 +117,8 @@ export const RETRYABLE: Record<Operation, boolean> = {
   "login.keep": false,
   "login.fill": false,
   "login.auth": false,
+  // 이미 제출했을 수 있다. 다시 보내면 같은 비밀번호를 두 번 낸다
+  "secret.fill": false,
   "login.watch": false,
   "login.tabs": true,
   "login.resume": false,

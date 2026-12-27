@@ -45,8 +45,10 @@ import {
   signResponse,
   sameSignature,
 } from "../service/protocol.ts";
+import { filledValues } from "../service/filled-values.ts";
 import { DialogGuard } from "../service/dialog-guard.ts";
 import { FRESH_MS, QUIET_MS, ReceivedFiles } from "../service/files.ts";
+import type { LoginService } from "../service/login-service.ts";
 import type { ScreenService } from "../service/screen-service.ts";
 import {
   HEALTH_PATH,
@@ -407,7 +409,10 @@ test("누르기 전의 로그인 화면 확인은 화면을 움직인 일로 적
   const files = new ReceivedFiles(directory, () => now);
   const service = await startService(t, {
     files,
-    login: { run: async () => ({}) } as unknown as ServiceOptions["login"],
+    login: {
+      run: async () => ({}),
+      acted: () => {},
+    } as unknown as ServiceOptions["login"],
   });
   const latest = async () => {
     const { body } = await service.call("file.latest", {
@@ -455,6 +460,39 @@ test("SOURCE_COMMIT 은 40자리 소문자 16진수일 때만 ready 가 알릴 �
   assert.equal(sourceCommit("A".repeat(40)), null);
   assert.equal(sourceCommit("a".repeat(39)), null);
   assert.equal(sourceCommit(`${commit}\n`), null);
+});
+
+test("가려서 내보낸 주소와 이름으로 온 조작 요청은 원래 글로 바꿔 화면에 넘기고, 넣을 글은 바꾸지 않는다", async (t) => {
+  filledValues.note("service-pw-1");
+  const url = "https://screen.example/login?pw=service-pw-1";
+  const label = "service-pw-1 다시 넣기";
+  const bodies: Record<string, unknown>[] = [];
+  let acted = 0;
+  const service = await startService(t, {
+    login: { acted: () => void acted++ } as unknown as LoginService,
+    screen: {
+      run: async (op, body) => {
+        bodies.push(body as Record<string, unknown>);
+        return op === "screen.read"
+          ? { documentUrl: url, page: { url, elements: [{ label }] } }
+          : responses["screen.act"].body.result;
+      },
+    },
+  });
+  const { result } = (await service.call("screen.read", { body: "{}" })).body;
+  assert.ok(!JSON.stringify(result).includes("service-pw-1"));
+  const shown = result.page.elements[0].label;
+  await service.call("screen.act", {
+    body: JSON.stringify({
+      documentUrl: result.documentUrl,
+      steps: [{ target: { label: shown }, text: shown }],
+    }),
+  });
+  assert.deepEqual(bodies[1], {
+    documentUrl: url,
+    steps: [{ target: { label }, text: shown }],
+  });
+  assert.equal(acted, 1, "읽기는 조작이 아니고 누르기는 조작이다");
 });
 
 test("조작의 기록에는 실제로 한 단계 수만 남고, 멈춤과 주소로 가기는 서명한 견본 모양으로 답한다", async (t) => {
@@ -1001,4 +1039,74 @@ test("기록 폴더나 .fos-service 가 링크이면 쓰지 않고 실패의 종
       "browser service action log skipped kind=not_directory",
     ]);
   }
+});
+
+test("받은 파일의 이름에 넣은 비밀번호와 겹치는 글자가 있어 가려도, 비서가 그 이름으로 파일을 고른다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - 20;
+  const files = new ReceivedFiles(directory, () => now);
+  files.acted("101")();
+  const service = await startService(t, { files });
+  const latest = async (name?: string) =>
+    (
+      await service.call("file.latest", {
+        body: JSON.stringify({ conversation: "101", name }),
+      })
+    ).body.result.file;
+  filledValues.note("7391");
+  writeFileSync(join(directory, "명세서-7391.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  const { name, id } = await latest();
+  assert.equal(name, "명세서-[가린 값].pdf");
+  assert.equal((await latest(name))?.id, id);
+});
+
+test("넣은 비밀번호가 대화 번호와 겹치는 짧은 숫자여도 그 대화가 받은 파일을 찾고 읽고 지운다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - 20;
+  const files = new ReceivedFiles(directory, () => now);
+  const service = await startService(t, { files });
+  const conversation = "7391";
+  const call = async (op: string, body = {}) =>
+    (
+      await service.call(op, {
+        body: JSON.stringify({ conversation, ...body }),
+      })
+    ).body.result;
+  files.acted(conversation)();
+  filledValues.note(conversation);
+  const content = "%PDF-1.4 " + conversation;
+  writeFileSync(join(directory, "문서.pdf"), content);
+  now = Date.now() + QUIET_MS + 100;
+  const latest = await call("file.latest");
+  // Control Plane 은 물은 대화의 번호와 다르면 저장하지 않는다
+  assert.equal(latest.conversation, conversation);
+  const { id } = latest.file;
+  const read = await call("file.read", { id, offset: 0 });
+  assert.equal(Buffer.from(read.dataBase64, "base64").toString(), content);
+  assert.deepEqual(await call("file.remove", { id }), { removed: true });
+});
+
+test("비서가 저장한 값으로 로그인한 직후 받은 파일은 그 대화만 저장할 수 있고, 다른 대화는 이름도 모른다", async (t) => {
+  const directory = tempDir(t);
+  let now = Date.now() - FRESH_MS - 5_000;
+  const files = new ReceivedFiles(directory, () => now);
+  const login = {
+    run: async (_op, _key, _parts, _signal, acted) => (acted("102"), {}),
+  } as LoginService;
+  const service = await startService(t, { files, login });
+  const named = async (conversation: string) =>
+    (
+      await service.call("file.latest", {
+        body: JSON.stringify({ conversation, name: "문서.pdf" }),
+      })
+    ).body.result;
+  files.acted("101")();
+  now = Date.now() - 20;
+  assert.equal((await service.call("secret.fill", { body: "{}" })).status, 200);
+  writeFileSync(join(directory, "문서.pdf"), "%PDF-1.4");
+  now = Date.now() + QUIET_MS + 100;
+  assert.equal((await named("102")).file?.name, "문서.pdf");
+  const { file, others } = await named("101");
+  assert.deepEqual({ file, others }, { file: null, others: 1 });
 });

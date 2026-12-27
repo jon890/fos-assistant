@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from "playwright-core";
-import { type Operation, type RequestParts } from "./protocol.ts";
+import { LOOKS, type Operation, type RequestParts } from "./protocol.ts";
 import { BrowserWindows } from "./windows.ts";
 import { ScreenFailure } from "./sites.ts";
 import { invalid, openLogin, sealLogin } from "./login-codec.ts";
@@ -19,8 +19,10 @@ import {
   keep,
   press,
 } from "./login-fill.ts";
+import { filledValues } from "./filled-values.ts";
 import { released } from "./login-release.ts";
 import { typedCodes } from "./typed-codes.ts";
+import { type FillRequest, validateFill, ValueFills } from "./value-fill.ts";
 
 // HTTP 응답이 끝나도 CDP 명령은 남을 수 있다. 세션을 떼어 창 변경 대기열도 풀어 준다.
 async function withSession<T>(
@@ -247,22 +249,40 @@ export class LoginService {
   readonly windows: BrowserWindows;
   readonly watching = new Map<string, { tab: string; stop: () => void }>();
   readonly keeping = new Set<string>();
+  private readonly fills: ValueFills;
+  /** 사람이나 비서가 화면을 직접 조작했다. */
+  acted() {
+    this.windows.acts++;
+  }
   constructor(windows: BrowserWindows) {
     this.windows = windows;
+    this.fills = new ValueFills(windows);
   }
 
   // 기존 창 변경 대기열 안에서만 연다. 대기와 중단 때문에 평문을 보관하지 않는다.
-  run(op: Operation, key: Buffer, parts: RequestParts, signal: AbortSignal) {
+  /** @param acted 비서가 화면을 조작하기 시작할 때 그 대화의 번호로 부른다. 받은 파일이 어느 대화의 것인지 정하는 데 쓴다 */
+  run(
+    op: Operation,
+    key: Buffer,
+    parts: RequestParts,
+    signal: AbortSignal,
+    acted?: (conversation: unknown) => void,
+  ) {
     return this.windows.exclusive(signal, async () => {
+      // 값 넣기는 어느 계정의 화면인지 스스로 본다
+      if (op !== "secret.fill" && !LOOKS.has(op)) this.acted();
       if (
         parts.caller !== "login" &&
         !(op === "login.read" && ["tool", "system"].includes(parts.caller)) &&
         !(op === "cookies.clear" && parts.caller === "system")
       )
         invalid();
-      const request = openLogin(key, parts, "request", Buffer.from(parts.body));
+      const request = filledValues.restore(
+        openLogin(key, parts, "request", Buffer.from(parts.body)),
+      );
       try {
-        validateLogin(op, parts.caller, request);
+        if (op === "secret.fill") validateFill(parts.caller, request);
+        else validateLogin(op, parts.caller, request);
       } catch (error) {
         if (error instanceof ScreenFailure) throw error;
         invalid();
@@ -271,10 +291,18 @@ export class LoginService {
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });
       try {
-        if (op === "login.fill" || op === "login.auth") {
+        // 사이트가 넣은 값을 코드처럼 다시 보여도 사이트가 띄운 코드로 내보내지 않는다
+        if (["login.fill", "login.auth", "secret.fill"].includes(op))
           for (const value of Object.values(request.values))
             typedCodes.note(value);
+        if (op === "login.fill" || op === "login.auth")
           values = new LoginBytes(request);
+        if (op === "secret.fill") {
+          // 넣기 전에 기억해 그 뒤의 읽기에서 가린다
+          if (request.values.password)
+            filledValues.note(request.values.password);
+          values = new LoginBytes(request);
+          acted?.(request.conversation);
         }
         const result = await this.execute(
           op,
@@ -283,7 +311,8 @@ export class LoginService {
           parts.caller,
           values,
         );
-        return sealLogin(key, parts, "response", result);
+        // 봉인한 뒤에는 가릴 수 없다
+        return sealLogin(key, parts, "response", filledValues.mask(result));
       } catch (e) {
         if (e instanceof ScreenFailure) throw new ScreenFailure(e.code);
         if (signal.aborted) throw new ScreenFailure("timeout");
@@ -318,11 +347,11 @@ export class LoginService {
     // 다시 열기는 탭을 새 화면으로 바꾼다. 이어 가기는 사람이 연 화면을 읽을 수도 있어 응답을 기다려 본다.
     // 나머지는 사람이 로그인하는 동안에도 화면을 지켜보므로 사람의 이동을 끊지 않는다
     if (op === "login.reopen") await w.openings.clear(r.tabId, signal);
-    if (op === "login.resume")
+    if (op === "login.resume" || op === "secret.fill")
       await w.openings.clear(r.tabId, signal, (elapsed) =>
         Math.min(STEP_TIMEOUT_MS / 2, STEP_TIMEOUT_MS - elapsed),
       );
-    const { tabs } = await w.snapshot(signal, true);
+    const { tabs, currentTabId } = await w.snapshot(signal, true);
     if (op === "login.tabs") {
       const id = r.opening ? w.loginId(r.opening) : r.tabId;
       return {
@@ -385,6 +414,22 @@ export class LoginService {
       return { tabId: opened.id };
     }
     const dedicated = w.isLogin(tab.id);
+    if (op === "secret.fill") {
+      // 사람이 카드로 로그인하는 창과 비서가 보고 있지 않은 탭에는 넣지 않는다
+      check(!dedicated && currentTabId === tab.id);
+      const active = await w.session(tab.id, signal);
+      check(active);
+      return withSession(active, signal, () =>
+        this.fills.run(
+          active,
+          r as unknown as FillRequest,
+          values!,
+          signal,
+          (page, url) =>
+            navigate(page, url, () => w.openings.watch(tab.id, url), true),
+        ),
+      );
+    }
     check(dedicated === ["login", "auth"].includes(r.purpose));
     const active = await w.session(tab.id, signal);
     check(active);

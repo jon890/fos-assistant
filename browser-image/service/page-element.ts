@@ -209,7 +209,10 @@ export const pageElement = ({ parts, text }) => {
       inputmode: clip(el.inputMode),
     };
   };
-  const roleOf = (el) => (dom.attr(el, "role") || "").toLowerCase();
+  const roleOf = (el) => {
+    const role = dom.attr(el, "role") || "";
+    return parts.altered(role, role.toLowerCase());
+  };
   // 켜고 끄는 요소다. 누르면 상태가 뒤집히므로 늘 쓰기다
   const toggleOf = (el, kind) =>
     (kind === "input" && ["checkbox", "radio"].includes(el.type)) ||

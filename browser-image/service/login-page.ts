@@ -1,3 +1,4 @@
+import { filledValues } from "./filled-values.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { loginForm } from "./login-form.ts";
@@ -49,10 +50,16 @@ type Doc = {
     passwords: number;
     marked: boolean;
   };
-  screen: { elements: ElementInfo[]; authFields?: number[] };
+  screen: {
+    elements: ElementInfo[];
+    authFields?: number[];
+    refs?: { ref: string; n: number }[];
+  };
 };
 const worldName = "fos-login";
 const maxDocuments = 32;
+/** 사이트 이름과 제목을 자르는 글자 수다. */
+const MAX_NAME = 256;
 
 // 격리된 실행 공간의 최상위 문서 머리에서 표시 후보만 읽는다.
 function readSiteDisplay(url: string) {
@@ -60,15 +67,7 @@ function readSiteDisplay(url: string) {
   const head = document.head;
   const pageUrl = new URL(url);
   pageUrl.hash = "";
-  const text = (value: string | null | undefined) => {
-    let result = "";
-    let count = 0;
-    for (const character of value?.trim() ?? "") {
-      result += character;
-      if (++count === 256) break;
-    }
-    return result || null;
-  };
+  const text = (value: string | null | undefined) => value?.trim() || null;
   let siteName: string | null = null;
   const iconUrls = new Set<string>();
   for (const meta of head?.querySelectorAll("meta[property], meta[name]") ??
@@ -173,7 +172,12 @@ function documentRead(input, form, screen) {
     if (el) el.basic = kind;
   }
   const selects = digest.elements.filter((el) => el.tag === "select");
-  const { options } = screen({ op: "options", ns: selects.map((el) => el.n) });
+  const { options, cuts } = screen({
+    op: "options",
+    ns: selects.map((el) => el.n),
+    tail: input.tail,
+  });
+  if (cuts) digest.cuts.push(...cuts);
   for (const el of selects) el.options = options[el.n];
   return { form: state, screen: digest };
 }
@@ -320,6 +324,7 @@ export class LoginPage {
         });
       const input = {
         op: "digest",
+        tail: filledValues.tail,
         url,
         top: !parent,
         pin: new URL(url).protocol === "https:",
@@ -336,7 +341,8 @@ export class LoginPage {
         returnByValue: true,
       });
       check(!reply.exceptionDetails && reply.result.value);
-      const { form, screen } = reply.result.value;
+      const { form } = reply.result.value;
+      const screen = filledValues.whole(reply.result.value.screen);
       // 판정만 읽을 때(formOnly)는 번호 대응이 없다
       screen.refs = screen.refs?.flatMap(({ ref, n }) =>
         [ref, `f${number}${ref}`]
@@ -451,7 +457,15 @@ export class LoginPage {
         after.url + (after.urlFragment ?? "") === url,
     );
     this.signal.throwIfAborted();
-    return result;
+    // 자르기 전에 가린다. 화면에서 자르면 자른 자리에 걸친 값이 조각으로 남는다
+    const short = (text: string | null) =>
+      text &&
+      Array.from(filledValues.mask({ text }).text).slice(0, MAX_NAME).join("");
+    return {
+      ...result,
+      siteName: short(result.siteName),
+      title: short(result.title),
+    };
   }
   find(p: Picked) {
     const el = this.target.screen.elements.find((e) => e.n === p.n);
@@ -499,10 +513,15 @@ export class LoginPage {
     return { x: point.x, y: point.y };
   }
   /** @param pressing 누르는 명령을 보내기 직전에 부른다. 부른 뒤의 실패는 눌렸는지 알 수 없다 */
-  async click(el: ElementInfo, located?: Point, pressing?: () => void) {
+  async click(
+    el: ElementInfo,
+    located?: Point,
+    pressing?: () => void | Promise<void>,
+  ) {
     const point = await this.point(el, false, located);
     this.signal.throwIfAborted();
-    pressing?.();
+    await pressing?.();
+    this.signal.throwIfAborted();
     await this.session.send("Input.dispatchMouseEvent", {
       ...point,
       type: "mousePressed",

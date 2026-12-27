@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.delivery.application.dto;
 
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.context.application.dto.ContextItem;
 import java.util.List;
 
@@ -13,12 +14,13 @@ import java.util.List;
  * @param viewOnly 전하는 결과 가운데 바깥 서비스를 보기만 하는 실행에서 나온 것이 있다
  * @param evaluation 전하는 결과가 모두 품질 평가의 실행에서 나왔다
  * @param followedExecutionId 결과를 전하는 답이 AI 계정을 따를 실행. 결과마다 계정이 같아 첫 결과의 것이다. 모르면 null 이다
+ * @param accepted 그 일을 받을 때 정한 AI 계정. {@code followedExecutionId} 보다 먼저 본다. 없으면 null 이다
  */
 public record DeliveryInput(String input, List<ContextItem> items, boolean memoryReadOnly, boolean fromUnattendedWork, boolean viewOnly,
-    boolean evaluation, Long followedExecutionId) {
+    boolean evaluation, Long followedExecutionId, AcceptedAccount accepted) {
 
     public DeliveryInput(String input, List<ContextItem> items) {
-        this(input, items, false, true, false, false, null);
+        this(input, items, false, true, false, false, null, null);
     }
 
 
