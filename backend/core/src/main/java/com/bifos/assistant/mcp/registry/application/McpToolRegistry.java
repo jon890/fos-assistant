@@ -59,26 +59,21 @@ public class McpToolRegistry implements SmartInitializingSingleton {
     }
 
 
-    /** 지금 판의 글로 만든, 모델이 받는 도구와 순서다. {@link McpToolRule#OFF} 인 도구는 뺀다. */
+    /** 지금 판의 글로 만든, 모델이 받는 도구와 순서다. */
     public List<McpToolDefinition> definitions() {
         InstructionSet current = instructions.current();
-        return tools.values().stream().map(tool -> tool.definition(current)).filter(McpToolRegistry::given)
+        return tools.values().stream().map(tool -> tool.definition(current))
             .sorted(Comparator.comparingInt(McpToolDefinition::order).thenComparing(tool -> tool.name().wire())).toList();
     }
 
 
     /**
-     * 그 도구를 부를 수 있는 조건이다. 이름이 없거나 {@link McpToolRule#OFF} 이면 빈 값이다.
+     * 그 도구를 부를 수 있는 조건이다. 이름이 없으면 빈 값이다.
      *
      * <p>지시문을 읽지 않는다. DB 를 읽지 못해 도구가 실패했을 때도 그 실패를 비서에게 알리는 데 쓴다.
      */
     public Optional<Set<McpToolRule>> rulesOf(McpToolName name) {
-        return Optional.ofNullable(tools.get(name)).map(BoundTool::rules).filter(rules -> !rules.contains(McpToolRule.OFF));
-    }
-
-
-    private static boolean given(McpToolDefinition tool) {
-        return !tool.rules().contains(McpToolRule.OFF);
+        return Optional.ofNullable(tools.get(name)).map(BoundTool::rules);
     }
 
 

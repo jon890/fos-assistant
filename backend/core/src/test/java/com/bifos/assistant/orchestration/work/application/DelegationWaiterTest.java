@@ -173,6 +173,9 @@ class DelegationWaiterTest {
     @Test
     @DisplayName("대화에서 맡긴 일의 하위 작업들을 기다리는 동안에도 기다리는 실행으로 적고, 끝나거나 도중에 실패하면 지운다")
     void marksDelegatorWhileWaitingForWork() {
+        // 테스트 시계는 스스로 가지 않아 마감이 지나지 않는다. 상한을 줄여 POLL 1초를 쉬지 않게 한다.
+        waitMax = Duration.ofMillis(10);
+        setUp();
         AgentExecution origin = root();
         when(origin.id()).thenReturn(ROOT_ID);
         List<DelegatedSubtask> running = List.of(subtask(SubtaskStatus.RUNNING));
