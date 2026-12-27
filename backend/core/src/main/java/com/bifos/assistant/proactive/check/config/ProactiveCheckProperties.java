@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
  * @param digestWindow 최근 제안과 최근 보고로 읽는 기간. 이 기간 안의 보고가 알린 발견과 받아들인 문제 키를 다음 살펴보기의 입력에 싣는다
  * @param digestMaxItems 다음 살펴보기의 입력에 싣는 「최근 제안」 줄 수. 「최근 보고에서 알린 것」 의 상한은 {@code ProactiveCheckInput} 이
  * 따로 갖는다
+ * @param maxNoticesPerDay 매일 깨우기와 사건 감지가 한 사용자에게 서비스 시간대의 하루에 알리는 횟수. 닿으면 그날 더 돌지 않는다
  */
 @Validated
 @ConfigurationProperties(prefix = "assistant.proactive-check")
@@ -27,7 +28,8 @@ public record ProactiveCheckProperties(
     int maxDelegations,
     int sessionMaxChecks,
     Duration digestWindow,
-    int digestMaxItems) {
+    int digestMaxItems,
+    int maxNoticesPerDay) {
 
 
     private static final String PREFIX = "assistant.proactive-check.";
@@ -40,6 +42,7 @@ public record ProactiveCheckProperties(
         requireAtLeast("session-max-checks", sessionMaxChecks, 1);
         requirePositive("digest-window", digestWindow);
         requireAtLeast("digest-max-items", digestMaxItems, 1);
+        requireAtLeast("max-notices-per-day", maxNoticesPerDay, 1);
     }
 
 

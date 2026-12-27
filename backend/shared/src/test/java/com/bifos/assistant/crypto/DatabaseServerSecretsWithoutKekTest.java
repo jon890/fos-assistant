@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.bifos.assistant.crypto.domain.KeyEncryptionKeys;
 import com.bifos.assistant.crypto.infra.DatabaseServerSecrets;
-import com.bifos.assistant.crypto.infra.ServerSecretRepository;
+import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.Map;

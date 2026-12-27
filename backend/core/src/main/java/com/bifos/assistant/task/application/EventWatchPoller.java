@@ -14,6 +14,7 @@ import com.bifos.assistant.hermes.domain.ConnectorEventWatch;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesEventFeedClient;
+import com.bifos.assistant.proactive.check.application.CheckAnnouncements;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
 import com.bifos.assistant.proactive.check.application.dto.EventBatch;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
@@ -59,6 +60,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class EventWatchPoller {
 
     private static final Duration DAY = Duration.ofHours(24);
+
+    /** 지점을 둔 채 쌓을 수 있는 이미 본 식별자 수다. 대시보드가 받는 상한보다 작다. */
+    static final int MAX_SEEN = 500;
+
+    /** 새 항목 없이 시간 때문에 연달아 이만큼 끊기면 남은 항목을 건너뛰고 지점을 옮긴다. */
+    static final int MAX_SLOW_READS = 3;
     /** 연속 실패로 세는 연결 문제다. 동시 호출 한도나 Hermes 장애의 {@code unavailable} 은 다시 연결할 일이 아니라 세지 않는다. */
     private static final Set<ConnectorCallError> CONNECTION_PROBLEMS = Set.of(ConnectorCallError.CREDENTIAL_REJECTED, ConnectorCallError.FORBIDDEN);
 
@@ -69,6 +76,7 @@ public class EventWatchPoller {
     private final HermesConnectorClient installs;
     private final ProactiveCheckService proactiveChecks;
     private final ProactiveCheckRepository checks;
+    private final CheckAnnouncements announcements;
     private final TaskRunRepository runs;
     private final AgentService agents;
     private final AppUserRepository users;
@@ -133,9 +141,6 @@ public class EventWatchPoller {
             return;
         }
         Instant now = clock.instant();
-        if (state.deferred() != null) {
-            transactions.executeWithoutResult(status -> notices.flushDeferred(target.bindingId(), target.userId(), now));
-        }
         Optional<ConnectorManifest> manifest = declaration(target, state);
         Optional<CurrentUser> owner = owner(target, state);
         if (manifest.isEmpty() || owner.isEmpty() || !target.usable() || !ConnectorEventWatches.toolAllowed(manifest.get())) {
@@ -143,13 +148,15 @@ public class EventWatchPoller {
             return;
         }
         LocalDate today = now.atZone(serviceTime.zone()).toLocalDate();
-        if (state.runsOn(today) >= properties.maxRunsPerDay() || userDailyLimitReached(owner.get(), now)) {
+        if (state.runsOn(today) >= properties.maxRunsPerDay() || userDailyLimitReached(owner.get(), now)
+            || announcements.limitReached(owner.get().id())) {
             update(target.bindingId(), current -> current.checked(now, EventWatchResult.DAILY_LIMIT, 0));
             return;
         }
         Instant since = state.since(properties.overlap());
         Instant queriedAt = clock.instant();
-        ConnectorEventListing listing = feed.listEvents(target.connectorId(), target.profile(), since);
+        ConnectorEventListing listing = feed.listEvents(target.connectorId(), target.profile(), since,
+            state.seen().stream().map(EventWatchState.Seen::id).toList());
         if (listing == null || !listing.ok()) {
             boolean connectionProblem = listing != null && CONNECTION_PROBLEMS.contains(listing.error());
             String title = manifest.get().title();
@@ -167,14 +174,21 @@ public class EventWatchPoller {
             .filter(id -> !seenIds.contains(id))
             .distinct()
             .toList();
+        if (fresh.isEmpty() && listing.timedOut() && state.slowReads() + 1 < MAX_SLOW_READS) {
+            // 한 번 늦은 것으로 밀린 항목을 버리지 않는다. 지점을 두고 다음 확인에서 다시 읽는다.
+            update(target.bindingId(), current -> current.readSlowly(now));
+            return;
+        }
+        List<String> loaded = fresh.stream().limit(properties.maxItemsPerRun()).toList();
+        Instant checkpoint = nextCheckpoint(target, state, listing, fresh, loaded, queriedAt);
         List<EventWatchState.Seen> nowSeen = new ArrayList<>(state.seen().stream()
-            .filter(seen -> !seen.at().isBefore(queriedAt.minus(properties.overlap())))
+            .filter(seen -> !seen.at().isBefore(checkpoint.minus(properties.overlap())))
             .toList());
-        fresh.forEach(id -> nowSeen.add(new EventWatchState.Seen(id, queriedAt)));
+        loaded.forEach(id -> nowSeen.add(new EventWatchState.Seen(id, queriedAt)));
         if (fresh.isEmpty()) {
             update(target.bindingId(), current -> current.reachable()
                 .checked(now, EventWatchResult.NO_NEW, 0)
-                .consumed(queriedAt, nowSeen, false, today));
+                .consumed(checkpoint, nowSeen, false, today));
             return;
         }
         if (!toolGuardInstalled(target)) {
@@ -182,7 +196,26 @@ public class EventWatchPoller {
             update(target.bindingId(), current -> current.reachable().checked(now, EventWatchResult.BLOCKED, fresh.size()));
             return;
         }
-        wake(target, state, manifest.get(), owner.get(), fresh, nowSeen, queriedAt, today, now);
+        wake(target, state, manifest.get(), owner.get(), loaded, fresh.size(), nowSeen, checkpoint, today, now);
+    }
+
+
+    /**
+     * 이번 조회를 쓴 뒤의 확인 지점이다. 싣지 못한 항목이 남았거나, 쪽 상한이나 시간 때문에 받지 못한 항목이 있으면 지점을 두어 다음 확인이 이어서 받는다. 같은 자리를 맴돌지 않게
+     * 지점을 옮기는 때는 셋이다. 이미 본 식별자가 상한을 넘거나, 새 항목 없이 쪽 상한에 닿거나, 새 항목 없이 시간 때문에 {@link #MAX_SLOW_READS} 번
+     * 연달아 끊긴 때다.
+     */
+    private Instant nextCheckpoint(EventWatchTarget target, EventWatchState state, ConnectorEventListing listing, List<String> fresh,
+        List<String> loaded, Instant queriedAt) {
+        if (fresh.size() == loaded.size() && !listing.truncated()) {
+            return queriedAt;
+        }
+        if (!fresh.isEmpty() && state.seen().size() + loaded.size() <= MAX_SEEN) {
+            return state.checkpoint();
+        }
+        log.warn("사건 감지의 밀린 항목을 다 읽지 못해 남은 항목을 건너뛴다 bindingId={} seen={} timedOut={}", target.bindingId(),
+            state.seen().size(), listing.timedOut());
+        return queriedAt;
     }
 
 
@@ -203,18 +236,18 @@ public class EventWatchPoller {
 
 
     /** 새 항목으로 사건 실행을 연다. 지점은 살펴보기 줄과 같은 트랜잭션에서 옮긴다. 바쁘거나 막히면 옮기지 않는다. */
-    private void wake(EventWatchTarget target, EventWatchState state, ConnectorManifest manifest, CurrentUser owner, List<String> fresh,
-        List<EventWatchState.Seen> nowSeen, Instant queriedAt, LocalDate today, Instant now) {
+    private void wake(EventWatchTarget target, EventWatchState state, ConnectorManifest manifest, CurrentUser owner, List<String> loaded,
+        int freshCount, List<EventWatchState.Seen> nowSeen, Instant checkpoint, LocalDate today, Instant now) {
         ConnectorEventWatch watch = manifest.eventWatch();
-        EventBatch batch = new EventBatch(target.bindingId(), manifest.id(), manifest.title(), watch.noun(), watch.link(), fresh.size(),
-            fresh.stream().limit(properties.maxItemsPerRun()).toList());
+        EventBatch batch = new EventBatch(target.bindingId(), manifest.id(), manifest.title(), watch.noun(), watch.link(), loaded.size(),
+            loaded);
         try {
             proactiveChecks.startEvent(owner, target.agentCode(), batch,
                 check -> {
                     // 조회 중 감지를 껐거나 바인딩을 뗐으면 살펴보기 저장도 취소해 모델을 부르지 않는다.
                     if (watches.update(target.bindingId(), current -> current.reachable()
-                        .checked(now, EventWatchResult.WOKE, fresh.size())
-                        .consumed(queriedAt, nowSeen, true, today)).isEmpty()) {
+                        .checked(now, EventWatchResult.WOKE, freshCount)
+                        .consumed(checkpoint, nowSeen, true, today)).isEmpty()) {
                         throw new ApiException(ErrorCode.EVENT_WATCH_DISABLED, "event watch is no longer enabled");
                     }
                 });
@@ -225,7 +258,7 @@ public class EventWatchPoller {
                 warnFirstBlock(target, state, "wake", ex.code());
             }
             update(target.bindingId(), current -> current.reachable()
-                .checked(now, busy ? EventWatchResult.BUSY : EventWatchResult.BLOCKED, fresh.size()));
+                .checked(now, busy ? EventWatchResult.BUSY : EventWatchResult.BLOCKED, freshCount));
         }
     }
 

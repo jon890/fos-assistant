@@ -71,10 +71,6 @@ const BROWSER = {
   enabled: true,
   exists: true,
   status: "STOPPED",
-  lastError: null,
-  startedAt: null,
-  lastActiveAt: null,
-  idleTimeoutSeconds: 600,
   agentControl: { enabled: false, adminAllowed: true },
 };
 
@@ -448,7 +444,7 @@ test("브라우저 칸은 옛 주소와 알림에서도 찾아가고 확인한 �
 
     answer = {
       status: 200,
-      json: { enabled: true, exists: false, idleTimeoutSeconds: 600 },
+      json: { enabled: true, exists: false },
     };
     await page.reload();
     await expect(logOut).toBeDisabled();

@@ -16,8 +16,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * 내역 보고가 이 결제의 주문을 담았는지 정하는 데 서버가 맡는 몫이다. 규칙은 docs/features/connectors/payment-handoff/design.md 의 「내역 대조와 날짜만
- * 보이는 주문」 이 갖는다. 같은 주문인지는 판정 모델이 정하고, 여기서는 판정 없이 정해지는 경우(읽지 못함, 비교할 대상 없음, 보고한 줄 없음)와 판정에 줄
- * 기대값만 만든다.
+ * 보이는 주문」 이 갖는다. 같은 주문인지와 내역이 정말 비었는지는 판정 모델이 정하고, 여기서는 판정 없이 정해지는 경우(읽지 못함, 비교할 대상 없음, 비었다고 본 근거
+ * 없음)와 판정에 줄 기대값만 만든다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PaymentOrderMatch {
@@ -43,9 +43,8 @@ public final class PaymentOrderMatch {
      *
      * <ul>
      * <li>{@code UNREADABLE}: 읽어야 할 내역을 읽지 못했거나, 인증 묶음에서 승인값을 하나도 열지 못했다. 마지막 선택은 두 내역을 모두 읽지 못했거나 두 읽기 표시가
-     * 없거나 {@code readable} 과 어긋난다</li>
+     * 없거나 {@code readable} 과 어긋난다. 줄이 하나도 없는데 비었다고 본 근거가 없을 때도 같다</li>
      * <li>{@code AMBIGUOUS}: 주문서 묶음에 비교할 상품이 없다(요약 없이 생긴 사람 몫 멈춤)</li>
-     * <li>{@code NONE}: 읽은 내역에 줄이 하나도 없다. 마지막 선택은 두 내역을 모두 읽었어야 한다</li>
      * </ul>
      *
      * @param approvals 묶음의 승인 줄마다 연 승인값. 인증 넘기기에서 하나도 열지 못했으면 빈 목록이다
@@ -57,10 +56,7 @@ public final class PaymentOrderMatch {
                 || !report.ordersReadable() && !report.paymentsReadable()) {
                 return Optional.of(Result.UNREADABLE);
             }
-            if (report.orders().isEmpty()) {
-                return Optional.of(report.readable() ? Result.NONE : Result.UNREADABLE);
-            }
-            return Optional.empty();
+            return report.orders().isEmpty() && !(report.readable() && report.emptyGrounded()) ? Optional.of(Result.UNREADABLE) : Optional.empty();
         }
         if (!report.readable() || flow.kind() == PaymentKind.AUTH && approvals.isEmpty()) {
             return Optional.of(Result.UNREADABLE);
@@ -68,7 +64,7 @@ public final class PaymentOrderMatch {
         if (flow.kind() == PaymentKind.ORDER_SHEET && sheets(flow).isEmpty()) {
             return Optional.of(Result.AMBIGUOUS);
         }
-        return report.orders().isEmpty() ? Optional.of(Result.NONE) : Optional.empty();
+        return report.orders().isEmpty() && !report.emptyGrounded() ? Optional.of(Result.UNREADABLE) : Optional.empty();
     }
 
 
@@ -81,7 +77,9 @@ public final class PaymentOrderMatch {
      * <li>인증 묶음과 마지막 선택의 "있다" 는 고른 줄의 금액이 사람이 승인한 금액을 넘지 않을 때만 완료로 받는다. 금액은 모델이 옮긴 값이 아니라 고른 줄에서 읽고, 상한은
      * 고른 주문과 상품, 옵션, 수량이 같은 승인값으로 좁힌다. 번호가 없거나 범위를 벗어나거나, 그 줄에 금액이 없거나, 상한을 넘으면 애매다. 마지막 선택은 고른 줄이 주문
      * 내역이고 주문이 성립한 상태여야 한다. 주문서 묶음은 승인한 금액이 없어 보지 않는다(스펙 REQ3)</li>
-     * <li>"없다" 는 모든 줄이 이번 결제의 금액과 다르거나 결제를 보낸 때보다 분명히 앞설 때만 받는다. 아니면 애매로 바꿔 다시 결제하는 길로 가지 않는다. 세 묶음이 같은 기준을 쓴다</li>
+     * <li>"있다" 로 고른 줄에 시간대 표시가 없었으면, 서비스 시간대로 읽은 시각이 결제를 보낸 때와 보고를 받은 때 사이일 때만 받는다. 아니면 애매다</li>
+     * <li>"없다" 는 줄이 없는 내역마다 비었다고 본 근거가 있을 때만 받는다. 없으면 읽지 못함이다</li>
+     * <li>"없다" 는 모든 줄이 이번 결제의 금액과 다르거나 결제를 보낸 때보다 분명히 앞설 때만 받는다. 시간대 표시 없이 앞서 보이는 같은 상품의 줄은 금액이 달라도 분명히 앞서야 한다. 아니면 애매로 바꿔 다시 결제하는 길로 가지 않는다. 세 묶음이 같은 기준을 쓴다</li>
      * <li>주문 내역을 읽지 못하고 결제 내역만 확인했으면 고른 결제 줄의 결제완료 상태, 금액 종류별 승인값과 시각을 확인하고 주문 상세 확인과 구분한다.</li>
      * </ul>
      *
@@ -99,13 +97,30 @@ public final class PaymentOrderMatch {
         if (judged == Result.FOUND && flow.kind() != PaymentKind.ORDER_SHEET && !withinApproved(flow, approvals, report, matchedLine, matchedOrder)) {
             return Result.AMBIGUOUS;
         }
+        if (judged == Result.FOUND && numbered(matchedLine, report.orders()) && !timeFits(report.orders().get(matchedLine - 1), flow.orderSince(), receivedAt)) {
+            return Result.AMBIGUOUS;
+        }
         if (judged == Result.NONE) {
             if (flow.kind() == PaymentKind.LAST_CHOICE && !report.readable()) {
                 return Result.UNREADABLE;
             }
-            return maybePaid(flow, approvals, report, zone).isEmpty() ? Result.NONE : Result.AMBIGUOUS;
+            if (!maybePaid(flow, approvals, report, zone).isEmpty()) {
+                return Result.AMBIGUOUS;
+            }
+            return report.emptyGrounded() ? Result.NONE : Result.UNREADABLE;
         }
         return judged;
+    }
+
+
+    /**
+     * 시간대 표시가 없던 줄의 시각이 서비스 시간대의 시각으로 말이 되는가. 결제를 보낸 때보다 앞서거나 아직 오지 않은 시각이면 다른 나라 시각일 수 있다. 화면이 분까지만
+     * 보이고 가게의 시계가 몇 초 다를 수 있어 분 단위로 비교한다.
+     */
+    private static boolean timeFits(PaymentOrderReport.Line line, Instant sentAt, Instant receivedAt) {
+        return line.orderedAt() == null || line.timeZoneShown()
+            || !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isAfter(receivedAt.truncatedTo(ChronoUnit.MINUTES))
+                && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(sentAt.truncatedTo(ChronoUnit.MINUTES));
     }
 
 
@@ -128,12 +143,12 @@ public final class PaymentOrderMatch {
 
     /**
      * 이번 결제일 수 있는 줄이다. 하나라도 있으면 판정 모델의 "없다" 를 받지 않고, 사용자에게 물을 때 짚는다. 두 번 결제를 막는 경계라 금액이 이번 결제의 어느 금액과도 다르거나 보낸 때보다 분명히 앞선 줄만 다른 주문으로 본다.
-     * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
+     * 금액이나 시각이 보이지 않으면 이번 결제일 수 있다. 시간대 표시가 없던 줄은 보낸 때보다 앞서 보여도 그대로 믿을 수 없어, 상품 이름이 같으면 금액이 달라도 분명히 앞선 줄만 다른 주문으로 본다. 출처, 상태, 상품 이름, 금액 종류로는 빼지 않는다. 취소나 대기 줄도 이번 주문이면 사람이 확인해야 한다.
      */
     public static List<PaymentOrderReport.Line> maybePaid(PaymentFlow flow, List<PaymentApproval> approvals, PaymentOrderReport report, ZoneId zone) {
         List<Sent> sent = sent(flow, approvals);
         return report.orders().stream()
-            .filter(line -> sent.stream().anyMatch(payment -> payment.sameAmount(line.amountKrw()) && !before(line, payment.at(), zone))).toList();
+            .filter(line -> sent.stream().anyMatch(payment -> payment.maybe(line) && !before(line, payment.at(), zone))).toList();
     }
 
 
@@ -151,24 +166,30 @@ public final class PaymentOrderMatch {
 
 
     /**
-     * 이번 결제로 나갔을 수 있는 금액들과 보낸 시각이다.
+     * 이번 결제로 나갔을 수 있는 상품과 금액들, 보낸 시각이다.
      *
      * @param amounts 내역에 보일 수 있는 금액. 주문서에서 금액을 읽지 못했으면 비어 있고, 어느 금액이든 이번 결제일 수 있다
      * @param at 보낸 시각. 모르면 null 이고, 앞선 줄을 가리지 못한다
      */
-    private record Sent(List<Long> amounts, Instant at) {
+    private record Sent(String product, List<Long> amounts, Instant at) {
 
-        boolean sameAmount(Long seen) {
-            return seen == null || amounts.isEmpty() || amounts.contains(seen);
+        boolean maybe(PaymentOrderReport.Line line) {
+            return line.amountKrw() == null || amounts.isEmpty() || amounts.contains(line.amountKrw())
+                || looksEarlier(line) && !line.timeZoneShown() && sameProductStrict(product, line.product());
+        }
+
+
+        private boolean looksEarlier(PaymentOrderReport.Line line) {
+            return line.orderedAt() != null && (at == null || line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(at.truncatedTo(ChronoUnit.MINUTES)));
         }
     }
 
 
     private static List<Sent> sent(PaymentFlow flow, List<PaymentApproval> approvals) {
         return switch (flow.kind()) {
-            case AUTH -> approvals.stream().map(approval -> new Sent(List.of(approval.chargeKrw(), approval.orderTotalKrw()), flow.orderSince())).toList();
-            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Sent(Stream.ofNullable(sheet.amountKrw()).toList(), flow.orderSince())).toList();
-            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Sent(List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
+            case AUTH -> approvals.stream().map(approval -> new Sent(approval.product(), List.of(approval.chargeKrw(), approval.orderTotalKrw()), flow.orderSince())).toList();
+            case ORDER_SHEET -> sheets(flow).stream().map(sheet -> new Sent(sheet.product(), Stream.ofNullable(sheet.amountKrw()).toList(), flow.orderSince())).toList();
+            case LAST_CHOICE -> flow.choice().attempts().stream().map(attempt -> new Sent(attempt.product(), List.of(attempt.chargeKrw(), attempt.orderTotalKrw()), attempt.sentAt())).toList();
         };
     }
 

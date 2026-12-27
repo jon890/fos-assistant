@@ -80,6 +80,10 @@ export class BrowserWindows {
   private browser?: Browser;
   private targets?: CDPSession;
   readonly crashed = new Set<string>();
+  /** 비서의 조작이 열었고 곧 닫힐 창이다. 닫힐 때까지 목록에서 숨긴다. */
+  private readonly leaving = new Set<string>();
+  /** 마지막으로 켠 새 창 감시다. */
+  private watched?: OpenedWindows;
   readonly blocked = new BlockedTab();
   readonly openings: Openings;
 
@@ -205,12 +209,14 @@ export class BrowserWindows {
   hiddenPages(pages: CdpPage[]) {
     return new Set(
       pages
-        .filter((page) =>
-          this.entries.some(
-            (entry) =>
-              entry.kind !== "dedicated" &&
-              (entry.id ? entry.id === page.id : entry.marker === page.url),
-          ),
+        .filter(
+          (page) =>
+            this.leaving.has(page.id) ||
+            this.entries.some(
+              (entry) =>
+                entry.kind !== "dedicated" &&
+                (entry.id ? entry.id === page.id : entry.marker === page.url),
+            ),
         )
         .map((page) => page.id),
     );
@@ -340,11 +346,21 @@ export class BrowserWindows {
     press: () => Press | undefined,
     signal: AbortSignal,
   ): Promise<OpenedWindows> {
-    return OpenedWindows.watch(
+    // 앞 감시의 연결이 남아 있으면 이번에 열릴 창을 검사가 걸리기 전에 풀어 버린다
+    await this.watched?.ended(signal).catch(() => {
+      throw new DeadlineExceeded();
+    });
+    return (this.watched = await OpenedWindows.watch(
       await this.connection.whole(signal),
       openerId,
       press,
-    );
+    ));
+  }
+
+  /** 곧 닫힐 창을 목록에서 숨긴다. 돌려준 함수가 되돌린다. */
+  hide(id: string): () => void {
+    this.leaving.add(id);
+    return () => void this.leaving.delete(id);
   }
 
   /**

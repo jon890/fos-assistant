@@ -27,7 +27,6 @@ test("스스로 바뀌는 이름 몇 개만 다르면 일반 누르기의 대상
       state: "",
       reason: "",
       free: false,
-      wide: false,
       href: "",
     }));
   const labels = Array.from({ length: 40 }, (_, n) =>
@@ -127,7 +126,6 @@ test(
         target: { ref, kind, label, human, state },
         effect,
         free: false,
-        wide: false,
         allowHuman: false,
       };
       return runAct(

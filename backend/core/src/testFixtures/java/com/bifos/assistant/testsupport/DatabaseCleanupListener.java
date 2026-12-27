@@ -1,6 +1,5 @@
 package com.bifos.assistant.testsupport;
 
-import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Map;
@@ -41,8 +40,6 @@ public class DatabaseCleanupListener extends AbstractTestExecutionListener {
         synchronized (BASELINES) {
             if (!BASELINES.containsKey(context)) {
                 context.getBean(TrackingBackgroundTasks.class).awaitIdle(IDLE_LIMIT);
-                // 지시문 도우미가 처음 부를 때 지시문을 다시 채운다. 먼저 불러 그 줄을 기준 상태로 삼는다
-                InstructionTestSupport.restore(context);
                 BASELINES.put(context, DatabaseBaseline.capture(context.getBean(DataSource.class)));
             }
         }

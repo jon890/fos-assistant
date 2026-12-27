@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.payment.application;
 
+import com.bifos.assistant.shared.domain.type.McpToolName;
 import tools.jackson.databind.json.JsonMapper;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.SimpleAuthRequests;
@@ -33,9 +34,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class McpPaymentTools {
 
-    public static final String HANDOFF = "browser_handoff";
+    public static final String HANDOFF = McpToolName.BROWSER_HANDOFF.wire();
     /** 옛 결제 넘기기 도구 이름이다. 부르면 {@link #HANDOFF} 를 쓰라고 거절한다(2026-12-16 하나로 합침). */
-    public static final String OLD_HANDOFF = "payment_handoff";
+    public static final String OLD_HANDOFF = McpToolName.PAYMENT_HANDOFF.wire();
     /** {@code type} 의 결제 값이다. */
     public static final String PAYMENT = "payment";
     /** {@code type} 가운데 화면 넘기기 값과 그 넘기기 종류다. */
@@ -52,13 +53,16 @@ public class McpPaymentTools {
     /** 맡긴 구매의 결제 인증을 넘긴 결과 글이다. */
     static final String CHOICE_VERIFY_HANDED = "결제 인증 화면을 사람에게 넘겼다. 사람이 인증을 마치고 '다 했어요' 를 누를 때까지 그 화면을 누르거나 입력하지 않는다. "
         + "사용자에게 대화의 결제 카드에서 화면을 열어 인증을 마쳐 달라고 한 문장으로 알린다.";
-    public static final String REPORT = "payment_orders_report";
+    public static final String REPORT = McpToolName.PAYMENT_ORDERS_REPORT.wire();
     public static final String HANDOFF_LEAD = "Browser handoff of the screen to the user when stuck or before paying.";
     public static final String REPORT_LEAD = "Report the order and payment history you read to check a payment result.";
     /** 모델이 화면에서 읽은 글의 길이 상한이다. */
     public static final int TEXT_MAX = 200;
     public static final int OPTIONS_MAX = 10;
     public static final int ORDERS_MAX = 50;
+    /** 줄이 없는 내역의 근거는 내역마다 하나다. */
+    public static final int EMPTIES_MAX = 2;
+    private static final Map<String, Object> SOURCE = Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS"));
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String UNATTENDED = "사람이 지켜보지 않는 실행이라 결제를 넘기지 않는다. 결제하지 말고 결과에 결제가 남았다고 적는다.";
     static final String UNATTENDED_SCREEN = "카드를 보일 사람이 없는 실행이라 화면을 넘기지 않았다. 그 일을 멈추고 결과에 사람이 할 화면이 남았다고 적는다.";
@@ -80,19 +84,25 @@ public class McpPaymentTools {
         + "아직 잡지 않았으면 purchase_candidates 로 선택부터 받는다. 사람이 마지막 선택 카드에서 구매를 맡긴 주문은 주문서에서 넘기지 않는다. 비서가 browser_page_act 의 purchase 제출로 "
         + "결제 단추를 누르고, 그 뒤 결제 비밀번호, 보안 키패드, 인증번호, 결제 앱 승인이 나올 때만 type payment, stage VERIFY 로 넘긴다. 주문서까지만 맡긴 주문은 결제 단추를 누르지 않고 "
         + "주문서 상태를 알린다. 주문 조건 조회 중 일반 화면 비교 거절은 browser_page_read 로 현재 화면과 대상을 다시 확인해 이어 간다.";
-    private static final String ORDERED_AT_DESCRIPTION = "화면에 주문이나 결제 시각이 보이면 반드시 넣는다. 2026-12-26T04:23 모양의 날짜와 시각이다. 시간대가 없으면 한국 시각으로 읽으므로, 한국 시각이 아닌 것을 알면 2026-12-26T04:23Z 처럼 그 시간대를 붙인다. "
-        + "어느 나라 시각인지 모르면 짐작하지 말고 orderedAt 과 orderedOn 을 모두 뺀다. "
+    private static final String ORDERED_AT_DESCRIPTION = "화면에 주문이나 결제 시각이 보이면 반드시 넣는다. 2026-12-26T04:23 모양의 날짜와 시각이다. 화면에 적힌 숫자를 그대로 옮긴다. 다른 시간대로 바꿔 계산하거나 결제를 보낸 시각에 맞추지 않는다. "
+        + "화면에 시간대가 적혀 있으면 2026-12-26T04:23Z 처럼 그 시간대를 붙이고 timeZoneShown 을 true 로 둔다. 적혀 있지 않으면 짐작해서 붙이지 않는다. 그러면 서버가 다른 나라 시각일 수 있는 것으로 본다. "
         + "같은 날의 다른 주문과 가르는 값이다. 날짜만 보이면 이 칸을 빼고 orderedOn 에 넣는다.";
+    private static final String ZONE_SHOWN_DESCRIPTION = "orderedAt 의 시간대(UTC, GMT+9 같은 표시)가 화면에 적혀 있으면 true, 적혀 있지 않으면 false. 짐작한 시간대는 적혀 있는 것이 아니다.";
+    private static final String EMPTY_DESCRIPTION = "읽었는데 줄이 하나도 없는 내역마다 하나씩, 비었다고 본 근거를 적는다. 이 근거가 없으면 보고를 받지 않거나 읽지 못한 것으로 본다. 보지 않은 것을 지어내지 않는다.";
+    private static final String SEEN_TEXT_DESCRIPTION = "그 내역 자리에 화면이 보인 글 그대로(예: 주문 내역이 없습니다). 이 기간보다 앞선 줄만 있으면 가장 최근 줄의 날짜를 적는다. "
+        + "불러오는 중이나 오류이면 그 글을, 아무 글도 없으면 글이 없다고 적는다.";
+    private static final String VIEWED_RANGE_DESCRIPTION = "그 화면에서 본 기간과 걸러 보는 조건(탭, 상태, 종류, 검색어). 기간을 고르는 칸이 없으면 없다고, 알 수 없으면 모른다고 적는다.";
     private static final String REPORT_DESCRIPTION = "결제 결과를 확인하라는 지시를 받았을 때 그 사이트의 결제 내역이나 주문 내역에서 읽은 주문 후보를 보고한다. "
         + "지시에 lookupId 가 있으면 그대로 넣는다. 사용자가 대화에서 결제가 됐는지 다시 찾아 달라고 하면 lookupId 없이 보고한다. 각 줄에는 보이는 상품, 금액, 수량과 "
         + "주문 시각(orderedAt) 또는 날짜만 보이면 날짜(orderedOn), 읽은 곳(source: 결제 내역 PAYMENTS, 주문 내역 ORDERS), 상태 글을 넣는다. "
         + "이번 결제의 하루 전부터 보이는 줄은 시각이 앞서거나 이번 주문이 아니라고 생각해도 빼지 않고 모두 적는다. 이번 주문인지는 서버가 정한다. "
         + "내역 화면을 열어 그 기간에 줄이 없는 것을 본 때만 orders 를 비우고, 보지 못했으면 readable 을 false 로 둔다. "
+        + "줄이 없는 내역은 emptyHistories 에 화면이 보인 글과 본 기간, 조건을 적는다. "
         + "지시한 내역 가운데 하나라도 읽지 못했으면 readable 을 false 로 두고 읽은 내역은 그대로 보고한다. 결제완료 내역과 주문 상세 미확인을 나누어 알린다. 결과 글이 말하는 일 하나만 하고 결제 단추는 누르지 않는다.";
     /** 읽기 표시는 두 내역을 따로 보고하라는 지시(마지막 선택)에만 쓴다. 다른 지시에 넣으면 거절되거나 찾은 주문을 읽지 못한 것으로 끝낸다. */
-    private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시가 두 이름을 적어 달라고 했을 때만 둘 다 넣는다. 그 밖의 지시에는 lookupId, readable, orders 만 보내고 "
+    private static final String REPORT_CHOICE = "ordersReadable 과 paymentsReadable 은 지시가 두 이름을 적어 달라고 했을 때만 둘 다 넣는다. 그 밖의 지시에는 lookupId, readable, orders 와 필요한 emptyHistories 만 보내고 "
         + "readable 은 지시한 내역을 읽었는지로 정한다. 주문 내역만 확인하라는 지시면 주문 내역을 읽었을 때 true 다. lookupId 를 받지 않았으면 lookupId 와 두 표시를 모두 빼고 "
-        + "readable 과 orders 만 보낸다. 번호를 지어내지 않는다. 결과 글이 lookupId 를 주면 그 지시대로 다시 보고한다.";
+        + "나머지 칸만 보낸다. 번호를 지어내지 않는다. 결과 글이 lookupId 를 주면 그 지시대로 다시 보고한다.";
     /** 물은 줄에 사용자가 한 답이다. 값은 {@link #reportDefinition} 의 {@code userAnswer} 다. */
     public static final String SAME_PAYMENT = "SAME_PAYMENT";
     public static final String OTHER_ORDER = "OTHER_ORDER";
@@ -199,20 +209,11 @@ public class McpPaymentTools {
     }
 
 
-    public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders) {
+    public Map<String, Object> report(McpCaller caller, UUID lookupId, PaymentHandoffs.Report report) {
         if (unattended(caller)) {
             return refused(UNATTENDED);
         }
-        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders));
-    }
-
-
-    public Map<String, Object> report(McpCaller caller, UUID lookupId, boolean readable, List<PaymentHandoffs.Line> orders,
-        boolean ordersReadable, boolean paymentsReadable) {
-        if (unattended(caller)) {
-            return refused(UNATTENDED);
-        }
-        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, readable, orders, ordersReadable, paymentsReadable));
+        return McpToolService.success(handoffs.report(caller.user().id(), caller.executionId(), lookupId, report));
     }
 
 
@@ -272,7 +273,8 @@ public class McpPaymentTools {
             "quantity", Map.of("type", "integer", "minimum", 1),
             "orderedAt", Map.of("type", "string", "maxLength", TEXT_MAX, "description", ORDERED_AT_DESCRIPTION),
             "orderedOn", Map.of("type", "string", "format", "date", "description", "화면에 날짜만 보이고 시각이 없을 때만 넣는다. 한국 날짜가 아니거나 어느 나라 날짜인지 모르면 뺀다."),
-            "source", Map.of("type", "string", "enum", List.of("PAYMENTS", "ORDERS")),
+            "timeZoneShown", Map.of("type", "boolean", "description", ZONE_SHOWN_DESCRIPTION),
+            "source", SOURCE,
             "status", text));
         if (choice) {
             fields.put("orderKey", text);
@@ -285,6 +287,12 @@ public class McpPaymentTools {
         report.put("readable", Map.of("type", "boolean", "description", "지시한 내역을 모두 읽었을 때만 true. 지시하지 않은 내역은 세지 않는다."));
         report.put("orders", Map.of("type", "array", "maxItems", ORDERS_MAX, "items", line));
         report.put("userAnswer", Map.of("type", "string", "enum", List.of(SAME_PAYMENT, OTHER_ORDER), "description", ANSWER_DESCRIPTION));
+        var empty = Map.of("type", "object", "additionalProperties", false, "properties", Map.of(
+            "source", SOURCE,
+            "seenText", Map.of("type", "string", "maxLength", TEXT_MAX, "description", SEEN_TEXT_DESCRIPTION),
+            "viewedRange", Map.of("type", "string", "maxLength", TEXT_MAX, "description", VIEWED_RANGE_DESCRIPTION)),
+            "required", List.of("source", "seenText", "viewedRange"));
+        report.put("emptyHistories", Map.of("type", "array", "maxItems", EMPTIES_MAX, "items", empty, "description", EMPTY_DESCRIPTION));
         if (choice) {
             report.put("ordersReadable", Map.of("type", "boolean", "description", "주문 내역" + SOURCE_READABLE_DESCRIPTION));
             report.put("paymentsReadable", Map.of("type", "boolean", "description", "결제 내역" + SOURCE_READABLE_DESCRIPTION));

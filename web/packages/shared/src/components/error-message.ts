@@ -1,3 +1,7 @@
+/** 하루 한도를 다 써 거절된 글이다. 대화 화면은 이 글 옆에 자기 구독을 연결하는 길을 함께 보인다(usage-daily-quota 스펙 REQ4). */
+export const SHARED_QUOTA_EXHAUSTED_MESSAGE =
+  "오늘 공용 사용량을 다 썼어요. 내일 0시부터 다시 쓸 수 있어요.";
+
 /** Control Plane 의 오류 코드를 사용자가 행동할 수 있는 문구로 바꾼다. */
 const MESSAGES: Record<string, string> = {
   AGENT_NOT_FOUND: "에이전트가 없거나 이 계정에서 사용할 수 없어요.",
@@ -25,6 +29,7 @@ const MESSAGES: Record<string, string> = {
     "이 모델은 지금 쓸 수 없어요. 다른 모델을 골라 다시 보내 주세요.",
   MODEL_QUOTA_EXHAUSTED:
     "이 모델의 사용 한도가 찼어요. 다른 모델을 고르거나 한도가 풀린 뒤 다시 보내 주세요.",
+  SHARED_QUOTA_EXHAUSTED: SHARED_QUOTA_EXHAUSTED_MESSAGE,
   // 다시 물어도 답이 비었다. 질문 아래 「다시 시도」 가 같은 질문을 새로 돌린다(answer-quality 스펙 REQ21).
   EMPTY_ANSWER: "답을 만들지 못했어요. 질문 아래 「다시 시도」 를 눌러 주세요.",
   MODEL_HIDDEN:
@@ -192,6 +197,8 @@ const ADMIN_MESSAGES: Record<string, string> = {
     "없는 평가 묶음을 골랐어요. 화면을 새로 읽어 다시 골라 주세요.",
   QUALITY_RUN_BUSY:
     "다른 평가가 돌고 있거나 지난 평가를 정리하는 중이에요. 끝난 뒤 다시 시작해 주세요.",
+  QUALITY_STORE_UNAVAILABLE:
+    "평가 기록을 두는 곳에 연결하지 못했어요. 비서는 그대로 쓸 수 있어요. 잠시 뒤 다시 열어 주세요.",
   SHARED_INSTRUCTION_UNREADABLE:
     "저장된 공통 지침 가운데 읽지 못한 절이 있어 화면을 열 수 없어요. 비서가 그 절을 저장한 글과 다른 글로 쓰고 있을 수 있어요. 개발자에게 알려 주세요.",
   SHARED_INSTRUCTION_CONFLICT:

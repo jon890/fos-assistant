@@ -49,10 +49,7 @@ public interface PaymentHandoffs {
      * @param lookupId 서버가 준 내역 읽기 번호. 없으면 대화의 "다시 찾기" 다
      * @return 비서가 할 일 하나를 말하는 글
      */
-    String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders);
-
-
-    String report(Long userId, Long originExecutionId, UUID lookupId, boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable);
+    String report(Long userId, Long originExecutionId, UUID lookupId, Report report);
 
 
     /**
@@ -101,10 +98,44 @@ public interface PaymentHandoffs {
         }
     }
 
-    /** 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다. */
-    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
+    /**
+     * 비서가 읽은 내역이다.
+     *
+     * @param readable 지시한 내역을 모두 읽었는가
+     * @param ordersReadable 주문 내역을 읽었는가. 지시가 따로 적으라고 하지 않았으면 null
+     * @param paymentsReadable 결제 내역을 읽었는가. 지시가 따로 적으라고 하지 않았으면 null
+     * @param emptyHistories 줄이 없는 내역을 비었다고 본 근거
+     */
+    record Report(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories) {
+
+        public Report {
+            orders = List.copyOf(orders);
+            emptyHistories = List.copyOf(emptyHistories);
+        }
+    }
+
+    /**
+     * 줄이 없는 내역을 비었다고 본 근거다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다.
+     *
+     * @param seenText 화면이 내역에 대해 보인 글. 적지 않았으면 null
+     * @param viewedRange 본 기간과 걸러 보는 조건. 적지 않았으면 null
+     */
+    record EmptyHistory(String source, String seenText, String viewedRange) {
+    }
+
+    /**
+     * 내역 한 줄이다. {@code source} 는 {@code PAYMENTS} 나 {@code ORDERS} 다.
+     *
+     * @param timeZoneShown 화면에 {@code orderedAt} 의 시간대가 적혀 있었는가. 거짓이면 화면의 시각을 서비스 시간대로 읽은 값이다
+     */
+    record Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind, boolean timeZoneShown) {
         public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status) {
             this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, null, null, null);
+        }
+
+
+        public Line(String product, Long amountKrw, Integer quantity, Instant orderedAt, LocalDate orderedOn, String source, String status, String orderKey, List<String> options, String amountKind) {
+            this(product, amountKrw, quantity, orderedAt, orderedOn, source, status, orderKey, options, amountKind, false);
         }
 
 

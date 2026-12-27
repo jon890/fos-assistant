@@ -86,6 +86,7 @@ export function readUserEnv(): Map<string, string> {
 const SECRET_NAMES = [
   "jwt-secret",
   "auth-secret",
+  "eval-mysql-password",
   "listener-key",
   "mysql-password",
   "mysql-root-password",
@@ -149,6 +150,7 @@ export function writeSecretEnvFiles(
     },
     backend: {
       DB_PASSWORD: secrets["mysql-password"],
+      EVAL_DB_PASSWORD: secrets["eval-mysql-password"],
       ASSISTANT_JWT_SECRET: secrets["jwt-secret"],
       HERMES_DASHBOARD_TOKEN: secrets["dashboard-token"],
       ASSISTANT_FIRST_ADMIN_EMAIL: user.get("ASSISTANT_FIRST_ADMIN_EMAIL")!,

@@ -14,7 +14,7 @@ import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties
 import com.bifos.assistant.chat.modelchoice.application.ModelOptionsService;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.config.HermesProperties;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
@@ -89,13 +89,20 @@ public class IntegrationTestIsolation implements BeforeEachCallback, AfterEachCa
 
 
     @Override
-    public void beforeEach(ExtensionContext context) {
-        ApplicationContext applicationContext = SpringExtension.getApplicationContext(context);
-        reset(applicationContext);
-        nameProfileDefault(applicationContext);
-        apply(applicationContext, overridesOf(context.getRequiredTestClass()));
-        ServerSecretsTestSupport.seed(applicationContext);
-        InstructionTestSupport.restore(applicationContext);
+    public void beforeEach(ExtensionContext context) throws InterruptedException {
+        beforeTest(SpringExtension.getApplicationContext(context), context.getRequiredTestClass());
+    }
+
+
+    /** 대역과 시계, 설정을 되돌리고 검사가 정한 설정을 적용한다. 지시문은 메모리 사본만 맞추고 줄은 고치지 않는다. */
+    static void beforeTest(ApplicationContext context, Class<?> testClass) throws InterruptedException {
+        // 기동하며 띄운 평가 DB 접속이 끝난 뒤 검사를 시작한다
+        context.getBean(TrackingBackgroundTasks.class).awaitIdle(IDLE_LIMIT);
+        reset(context);
+        nameProfileDefault(context);
+        apply(context, overridesOf(testClass));
+        ServerSecretsTestSupport.seed(context);
+        InstructionTestSupport.refresh(context);
     }
 
 

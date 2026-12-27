@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import com.bifos.assistant.chat.turn.application.port.ScheduledRunIds;
 import com.bifos.assistant.chat.conversation.application.MessagePages;
 import com.bifos.assistant.chat.delivery.application.ResultDeliveryRecorder;
 import com.bifos.assistant.chat.turn.presentation.MessageHistoryViews;
@@ -213,6 +214,6 @@ class NativeResultHistoryTest {
 
     private ChatController controller() {
         return new ChatController(
-            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(1)), List.of(), conversationEntry, new MessageHistoryViews(chat, userNames, mock(SourceReadSummaries.class), noticeStatuses, mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages));
+            chat, currentUser, agentService, access, new ChatEventStreams(Duration.ofSeconds(1)), List.of(), conversationEntry, new MessageHistoryViews(chat, userNames, mock(SourceReadSummaries.class), noticeStatuses, mock(GeneratedImageService.class), mock(ArtifactPutFiles.class), mock(NotificationService.class), resultDeliveries, messagePages, mock(ScheduledRunIds.class)));
     }
 }

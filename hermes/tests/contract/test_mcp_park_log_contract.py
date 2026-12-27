@@ -8,7 +8,7 @@
 - 쉼에서 다시 붙은 기록은 "revived" 를 쓴다
 - 붙은 기록은 서버 이름 뒤 괄호에 전송 방식을 두고 "registered N tool(s)" 를 쓰고, 연결 실패 기록은 "Failed to connect to MCP server" 를 쓴다
 
-Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/check-hermes-contract.ts` 가 이 값을 준다.
+Hermes 소스 검사는 `HERMES_SOURCE` 를 줄 때만 돈다. `node scripts/checks/hermes/check-hermes-contract.ts` 가 이 값을 준다.
 """
 
 import os

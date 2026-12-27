@@ -7,7 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import com.bifos.assistant.hermes.infra.HttpHermesGatewayClient;
+import com.bifos.assistant.hermes.infra.client.HttpHermesGatewayClient;
 import com.bifos.assistant.testsupport.TestHermesProperties;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;

@@ -17,7 +17,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.subscription.application.ProviderCredentialExpiryNotice;
 import com.bifos.assistant.subscription.application.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;

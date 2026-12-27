@@ -89,6 +89,9 @@ async function loadRoutes() {
   dependencies["@/lib/handoff-login-route"] = await load(
     "../../src/lib/handoff-login-route.ts",
   );
+  dependencies["@/lib/forward-secret-body"] = await load(
+    "../../src/lib/forward-secret-body.ts",
+  );
   const base = "../../src/app/api/browser/";
   return {
     calls,

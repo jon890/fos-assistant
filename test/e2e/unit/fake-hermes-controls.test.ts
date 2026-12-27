@@ -44,10 +44,6 @@ const CONTEXT_ASSEMBLER = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ContextAssembler.java",
   import.meta.url,
 );
-const TOOL_FAILURE = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ToolFailureInstructions.java",
-  import.meta.url,
-);
 const VERIFY_BEFORE_ANSWER = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/VerifyBeforeAnswerInstructions.java",
   import.meta.url,
@@ -73,14 +69,6 @@ const RESULT_BLOCK = new URL(
   "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ResultBlockInstructions.java",
   import.meta.url,
 );
-const TASK_KNOWLEDGE = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/TaskKnowledgeInstructions.java",
-  import.meta.url,
-);
-const APPROVAL_CARD = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/context/application/ApprovalCardInstructions.java",
-  import.meta.url,
-);
 
 test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승인 카드, 작업 지식, 서비스 개념 목록, 기억 지침을 빼고 Memory 본문을 보존한다", () => {
   const instructions = [
@@ -99,17 +87,17 @@ test("답변 형식 뒤의 정리된 결과와 도구 호출, 도구 실패, 승
 });
 
 test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 상수의 제목과 순서가 같다", () => {
-  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드와 다시 로그인과 연결 카드(ApprovalCardInstructions 의 세 상수), 작업 지식(TaskKnowledgeInstructions), 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식(MemoryInstructions), 일정(CalendarInstructions), 딸린 기록 맞추기와 이어서 할 일과 작업 마무리(MemoryInstructions)를 이 순서로 잇는다.
+  // SharedInstructions 는 답변 형식(AnswerFormatInstructions), 정리된 결과(ResultBlockInstructions), 도구 호출, 도구 실패, 승인 카드, 다시 로그인, 연결 카드, 작업 지식, 서비스 개념 목록, 최신 정보와 출처, 확인을 마치고 답하기, 문제를 말하면 고치기, 선택을 바꿀 사실 알리기, 기억과 개인 지식(MemoryInstructions), 일정(CalendarInstructions), 딸린 기록 맞추기와 이어서 할 일과 작업 마무리(MemoryInstructions)를 이 순서로 잇는다.
   // 같은 이름 SECTION 이 여러 파일에 있으므로 (파일, 상수) 짝의 차례로 절 제목을 모은다.
   const parts: [URL, string][] = [
     [ANSWER_FORMAT, "RESPONSE_INSTRUCTIONS"],
     [RESULT_BLOCK, "SECTION"],
-    [CONTEXT_ASSEMBLER, "TOOL_CALL_INSTRUCTIONS"],
-    [TOOL_FAILURE, "SECTION"],
-    [APPROVAL_CARD, "SECTION"],
-    [APPROVAL_CARD, "RELOGIN"],
-    [APPROVAL_CARD, "CONNECTION_CARD"],
-    [TASK_KNOWLEDGE, "SECTION"],
+    [INSTRUCTION_CATALOG, "TOOL_CALL"],
+    [INSTRUCTION_CATALOG, "TOOL_FAILURE"],
+    [INSTRUCTION_CATALOG, "APPROVAL_CARD"],
+    [INSTRUCTION_CATALOG, "RELOGIN"],
+    [INSTRUCTION_CATALOG, "CONNECTION_CARD"],
+    [INSTRUCTION_CATALOG, "TASK_KNOWLEDGE"],
     [SERVICE_CONCEPTS, "SECTION"],
     [CONTEXT_ASSEMBLER, "SEARCH_INSTRUCTIONS"],
     [VERIFY_BEFORE_ANSWER, "SECTION"],

@@ -6,7 +6,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -98,7 +100,10 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
     }
 
 
-    /** 다른 주문이라고 답한 줄을 하나에 한 번씩 뺀다. 같게 보이는 줄이 새로 하나 더 생겼으면 그 줄은 남는다. */
+    /**
+     * 다른 주문이라고 답한 줄을 하나에 한 번씩 뺀다. 같게 보이는 줄이 새로 하나 더 생겼으면 그 줄은 남는다. 줄을 모두 뺀 내역은 줄을 읽은 것이라 비었다고 본 근거를 묻는
+     * 대상에서 뺀다. 처음부터 줄이 없던 내역은 그대로 근거가 있어야 한다.
+     */
     public PaymentOrderReport without(PaymentOrderReport report) {
         if (others.isEmpty() && once.isEmpty()) {
             return report;
@@ -106,7 +111,10 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
         List<Seen> left = new ArrayList<>(others);
         left.addAll(once);
         List<PaymentOrderReport.Line> lines = report.orders().stream().filter(line -> !left.remove(Seen.of(line))).toList();
-        return new PaymentOrderReport(report.readable(), lines, report.ordersReadable(), report.paymentsReadable());
+        Set<PaymentOrderReport.Source> asked = report.asked().stream()
+            .filter(source -> report.orders().stream().noneMatch(line -> line.source() == source) || lines.stream().anyMatch(line -> line.source() == source))
+            .collect(Collectors.toSet());
+        return new PaymentOrderReport(report.readable(), lines, report.ordersReadable(), report.paymentsReadable(), report.emptyHistories(), asked);
     }
 
 
