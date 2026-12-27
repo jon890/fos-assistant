@@ -136,7 +136,12 @@ public class PaymentFlows implements PaymentFlowHooks {
     static final String REPORT_ASK_TIME = "날짜만 있는 주문이 있어 이번 결제인지 정하지 못했다. 아직 닫지 않았다. 화면에 주문이나 결제 시각이 보이면 그 줄의 orderedAt 에 넣어 같은 lookupId 로 "
         + "모든 줄을 한 번 더 보고한다. 목록에 날짜만 보이면 그 주문의 상세에서 시각을 찾아본다. 그래도 보이지 않으면 시각을 지어내지 말고 orderedOn 만 넣어 그대로 다시 보고한다. 결제 단추와 주문 단추는 누르지 않는다.";
     static final String REPORT_NOT_RULED_OUT = "처음 보고에 이번 결제일 수 있는 주문이 있어 결제가 없다고 정하지 않았다. 결제되지 않았다고 전하지 않는다.";
-    static final String REPORT_MAYBE_PAID = "결제를 보내기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄이 있어 이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
+    static final String REPORT_MAYBE_PAID = "결제를 보내기 하루 전부터의 내역에 금액이 같거나 금액을 읽지 못한 줄, 또는 금액이 달라도 시간대 표시가 없어 앞선 주문이라고 정할 수 없는 같은 상품의 줄이 있어 "
+        + "이번 결제가 없다고 볼 수 없다. 결제되지 않았다고 전하지 않는다.";
+    /** 이 실행이 끝나면 서버가 같은 승인으로 이어 간다. 알리지 않으면 비서가 일이 멈춘 줄 알고, 답을 받지 않을 질문을 보고에 적는다. */
+    static final String REPORT_PAYING_AGAIN = "인증이 만료됐고 두 내역에 주문이 없어 결제되지 않은 것을 확인했다. 이 실행이 끝나면 서버가 같은 승인으로 이어서 다시 결제하게 한다. "
+        + "그때 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다. agent_report 와 마지막 글에는 결제되지 않은 것을 확인했고 같은 승인으로 이어서 다시 결제한다고 적는다. "
+        + "답을 기다리지 않으면서 다시 결제할지 묻거나 말해 달라고 적지 않는다. 사용자가 다시 결제하기 전에 먼저 물어 달라고 했으면 글로만 묻지 않고 ask_user 로 묻고 답을 기다린다.";
     static final String REPORT_RESUBMITTING = "주문 내역에 그 주문이 없어 서버가 같은 승인으로 결제 단추를 한 번 다시 누른다. 결제 단추를 직접 누르지 않고 결과를 기다린다.";
     static final String REPORT_CHECK_ORDERS = "주문 내역을 확실히 읽지 못했다. 주문서를 다시 열지 말고 사용자에게 주문 내역을 먼저 확인해 달라고 안내한다. "
         + "결제가 안 됐으면 %s구매를 새로 요청하면 된다고 함께 알린다. 넘긴 화면은 그대로 둔다.";
@@ -1204,7 +1209,7 @@ public class PaymentFlows implements PaymentFlowHooks {
                 new LastChoice.Price(flow.choice().current().orderTotalKrw(), flow.choice().current().chargeKrw())));
         var next = retry ? flow.withPhase(PaymentPhase.REOPENING) : flow.reapproving();
         seal(first, next, now);
-        return retry ? "인증이 만료됐고 두 내역에 주문이 없다. 같은 선택으로 주문서를 다시 준비하고 제출 직전에 금액을 대조한다."
+        return retry ? REPORT_PAYING_AGAIN
             : PaymentContinuations.instruction(next, serviceTime.zone());
     }
 

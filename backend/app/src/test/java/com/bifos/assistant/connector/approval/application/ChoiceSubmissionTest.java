@@ -2545,7 +2545,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var paid = new PaymentOrderReport.Line("컵", 18900L, 1, clock.instant(), null,
             PaymentOrderReport.Source.PAYMENTS, "CONFIRMED", "one", List.of(), "CHARGE");
         String reply = flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(paid), true, true));
-        assertThat(reply).contains("이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
+        assertThat(reply).contains("시간대 표시가 없어 앞선 주문이라고 정할 수 없는", "이번 결제가 없다고 볼 수 없다").doesNotContain("일치하는 주문이 없다");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
         clock.advance(Duration.ofMinutes(1));
         assertThat(click(order("컵", 0, 18900, true), true)).isFalse();
@@ -2687,6 +2687,19 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
     private void empty(UUID lookup) {
         flows.report(user.id(), conversationId(), caller.id(), lookup, PaymentReports.read(true, List.of(), true, true));
+    }
+
+
+    @Test
+    @DisplayName("결제되지 않은 것을 확인해 같은 승인으로 이어 갈 때, 비서에게 이어서 다시 결제한다고 알리고 답을 기다리지 않을 질문은 적지 않게 한다")
+    void tellsAssistantPaymentContinues() {
+        choose(0);
+        click(order("컵", 0, 18900, true), true);
+
+        String reply = flows.report(user.id(), conversationId(), caller.id(), expired(), PaymentReports.read(true, List.of(), true, true));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
+        assertThat(reply).contains("서버가 같은 승인으로 이어서 다시 결제하게 한다", "답을 기다리지 않으면서 다시 결제할지 묻거나 말해 달라고 적지 않는다", "ask_user 로 묻고 답을 기다린다");
     }
 
 
