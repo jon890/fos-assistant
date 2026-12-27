@@ -19,7 +19,8 @@ import com.bifos.assistant.mcp.tool.browserlogin.application.dto.BrowserValueFil
 import com.bifos.assistant.mcp.browser.application.port.LoginProgress;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -72,8 +73,8 @@ class McpBrowserValueFillToolTest {
         SavedValueFills fills = mock(SavedValueFills.class);
         when(fills.fill(any())).thenThrow(new OptimisticLockingFailureException("겹침"));
         when(screens.fill(any(), any(), any(), any())).thenAnswer(call -> {
-            Function<ScreenRead, ValueFillStatus> fill = call.getArgument(2);
-            return Optional.of(new ValueFilled(fill.apply(mock(ScreenRead.class)), JSON.createObjectNode()));
+            BiFunction<ScreenRead, BooleanSupplier, ValueFillStatus> fill = call.getArgument(2);
+            return Optional.of(new ValueFilled(fill.apply(mock(ScreenRead.class), () -> false), JSON.createObjectNode()));
         });
 
         String answer = JSON.writeValueAsString(new McpBrowserValueFillTool(screens, fills, mock(LoginProgress.class), mock(McpLoginResults.class))

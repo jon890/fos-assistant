@@ -1,6 +1,8 @@
 package com.bifos.assistant.mcp.application;
 
 import com.bifos.assistant.mcp.browser.application.service.McpLoginResults;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import tools.jackson.databind.JsonNode;
 import java.util.function.Consumer;
 import com.bifos.assistant.browser.login.domain.type.ValueFillStatus;
@@ -531,10 +533,10 @@ public class McpBrowserTabTools implements BrowserClickReplies {
      * 않는다.
      *
      * @param refs 비서가 고른 요소 번호. 비서가 읽은 뒤 달라졌으면 넣지 않는다
-     * @param fill 지금 화면에 값을 넣는 일
+     * @param fill 지금 화면에 값을 넣는 일. 로그인 카드가 그 화면에서 사람을 기다리는지 다시 묻는 것을 함께 받는다
      * @return 넣기 전에 멈췄으면 {@code stopped} 에 그 도구 결과를 담고 비어 있다
      */
-    public Optional<ValueFilled> fill(McpCaller caller, List<String> refs, Function<ScreenRead, ValueFillStatus> fill, Consumer<Map<String, Object>> stopped) {
+    public Optional<ValueFilled> fill(McpCaller caller, List<String> refs, BiFunction<ScreenRead, BooleanSupplier, ValueFillStatus> fill, Consumer<Map<String, Object>> stopped) {
         AtomicReference<ValueFilled> filled = new AtomicReference<>();
         Map<String, Object> result = actPlan.paymentHeld(caller).orElseGet(() -> afterRetryWait(caller,
             () -> scoped(caller, true, root -> onScreen(caller, resources.text(BrowserToolText.DONE_NOT_DONE), () -> {
@@ -543,7 +545,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
                 if (screen == null) {
                     return failure;
                 }
-                ValueFillStatus status = purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED : fill.apply(screen);
+                Optional<Map<String, Object>> held = loginBoundary.heldByCard(caller, screen.tabId());
+                if (held.isPresent()) {
+                    return held.get();
+                }
+                ValueFillStatus status = purchase.stale(caller, screen, refs) ? ValueFillStatus.PAGE_CHANGED
+                    : fill.apply(screen, () -> loginBoundary.heldByCard(caller, screen.tabId()).isPresent());
                 if (status.entered()) {
                     loginResults.filled(caller, screen.documentUrl());
                     loginPages.settle(caller.browserKey(), screen.tabId());

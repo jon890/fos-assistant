@@ -69,9 +69,9 @@ public class McpBrowserValueFillTool implements McpTool<BrowserValueFillArgument
         // 앞 로그인의 결과를 먼저 적는다. 새로 넣은 뒤에 적으면 그 결과가 새로 넣은 값의 것이 된다
         results.report(caller, arguments.loginResult());
         AtomicReference<Map<String, Object>> stopped = new AtomicReference<>();
-        return screens.fill(caller, arguments.refs(), screen -> fill(new ValueFillRequest(caller.browserKey(),
+        return screens.fill(caller, arguments.refs(), (screen, humanHeld) -> fill(new ValueFillRequest(caller.browserKey(),
             progress.workOf(caller.originExecution()).orElse(null), caller.originExecution().id(), screen, arguments.picked(), arguments.submitRef(),
-            arguments.keepRef())), stopped::set)
+            arguments.keepRef(), humanHeld)), stopped::set)
             .map(McpBrowserValueFillTool::answer).orElseGet(() -> BrowserToolAccess.typed(stopped.get()));
     }
 
@@ -102,6 +102,7 @@ public class McpBrowserValueFillTool implements McpTool<BrowserValueFillArgument
                 "화면에 다른 계정으로 로그인하는 길이 있으면 눌러 아이디 칸이 있는 화면으로 간다. 아이디를 낸 뒤 약관 같은 화면을 거쳐 왔으면 로그인 첫 화면을 열어 아이디부터 한 번만 다시 넣는다. 둘 다 안 되면 " + ASK_PERSON);
             case PAGE_CHANGED -> refused(filled, "고른 칸이 읽은 때와 달라 넣지 않았다.", "screen 의 새 번호로 칸을 다시 골라 부른다");
             case COVERED -> refused(filled, "고른 칸이나 단추가 다른 것에 가려져 넣지 않았다.", "가린 창을 닫거나 접힌 곳을 연 뒤 다시 부른다");
+            case HUMAN_HELD -> refused(filled, "로그인 카드가 이 화면에서 사용자를 기다려 넣지 않았다.", "카드를 마치거나 그만둔 뒤 다시 부른다");
             case ATTEMPTS_USED -> refused(filled, "이 일에서 저장한 비밀번호를 넣을 수 있는 횟수를 다 썼다. 다시 부르지 않는다.", ASK_PERSON);
             case ALREADY_REJECTED -> refused(filled, "저장한 비밀번호를 사이트가 받지 않은 적이 있어 넣지 않는다.", ASK_PERSON);
         };

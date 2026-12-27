@@ -180,6 +180,10 @@ public class SavedValueFills {
         BrowserKey browserKey = request.browserKey();
         String tab = request.screen().tabId();
         try (var ignored = driver.agentHold(browserKey, tab)) {
+            // 화면을 읽은 뒤 값을 꺼내는 사이에 카드가 떴을 수 있다
+            if (request.humanHeld().getAsBoolean()) {
+                return ValueFillStatus.HUMAN_HELD;
+            }
             return driver.onService(browserKey, target -> {
                 JsonNode answer = answer(tabs.acting(browserKey, target), body);
                 ValueFillStatus status = ValueFillStatus.of(answer.path("status").asString("")).orElse(ValueFillStatus.SUBMITTED_UNKNOWN);
