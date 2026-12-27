@@ -111,6 +111,77 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("카드 없이 브라우저 차례만 기다리던 하위 작업도 대화를 지우면 그만둠으로 끝나, 차례가 나도 지운 대화의 일을 이어서 하지 않는다")
+    void stopsSubtaskWaitingForBrowser() throws Exception {
+        String ahead = held("앞선일");
+        Long aheadWork = create(originTurn(), step(ahead));
+        assertThat(requests.refusal(started(aheadWork))).as("앞선 일이 브라우저 차례를 쥔다").isEmpty();
+        AgentExecution origin = archivedTurn();
+        String mark = held("지울일");
+        Long workId = create(origin, step(mark));
+        assertThat(requests.refusal(started(workId))).as("지울 대화의 일은 차례를 기다린다").isPresent();
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "브라우저를 기다리며 멈춘다");
+        long executionsBefore = executions.count();
+
+        chat.delete(dad, origin.conversationId());
+        background.awaitIdle(WAIT_LIMIT);
+
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED);
+        release(ahead);
+        eventually(() -> row(aheadWork, 0).status() == SubtaskStatus.SUCCEEDED, "앞선 일이 끝나 차례가 난다");
+        background.awaitIdle(WAIT_LIMIT);
+        assertThat(executions.count()).as("지운 대화의 일이 다시 돌지 않는다").isEqualTo(executionsBefore);
+    }
+
+
+    @Test
+    @DisplayName("대화를 지울 때 돌던 하위 작업이 그 뒤 브라우저를 기다리며 멈추면 주기 점검이 그만둠으로 끝낸다")
+    void sweepStopsLaterBrowserWait() throws Exception {
+        String ahead = held("앞선일");
+        Long aheadWork = create(originTurn(), step(ahead));
+        assertThat(requests.refusal(started(aheadWork))).isEmpty();
+        AgentExecution origin = archivedTurn();
+        String mark = held("돌던일");
+        Long workId = create(origin, step(mark));
+        AgentExecution run = started(workId);
+
+        chat.delete(dad, origin.conversationId());
+        background.awaitIdle(WAIT_LIMIT);
+        assertThat(requests.refusal(run)).as("지운 뒤에 차례를 청해 막힌다").isPresent();
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "브라우저를 기다리며 멈춘다");
+
+        release.sweepDeleted();
+        background.awaitIdle(WAIT_LIMIT);
+
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED);
+        release(ahead);
+    }
+
+
+    @Test
+    @DisplayName("대화를 지워도 다른 대화의 브라우저를 기다리는 하위 작업은 그대로 기다린다")
+    void keepsBrowserWaitOfOtherConversation() throws Exception {
+        String ahead = held("앞선일");
+        Long aheadWork = create(originTurn(), step(ahead));
+        assertThat(requests.refusal(started(aheadWork))).isEmpty();
+        String mark = held("다른일");
+        Long otherWork = create(originTurn(), step(mark));
+        assertThat(requests.refusal(started(otherWork))).isPresent();
+        release(mark);
+        eventually(() -> row(otherWork, 0).status() == SubtaskStatus.BROWSER_WAIT, "브라우저를 기다리며 멈춘다");
+
+        chat.delete(dad, archivedTurn().conversationId());
+        release.sweepDeleted();
+        background.awaitIdle(WAIT_LIMIT);
+
+        assertThat(statuses(otherWork)).containsExactly(SubtaskStatus.BROWSER_WAIT);
+        release(ahead);
+    }
+
+
+    @Test
     @DisplayName("대화를 지우면 승인 대기는 실행하지 않고 끝내고, 승인한 실행이 도는 줄은 두었다가 끝난 뒤 훑기가 남은 카드를 닫는다")
     void refusesPendingAndLeavesExecuting() throws Exception {
         AgentExecution origin = archivedTurn();
@@ -219,6 +290,13 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
         assertThat(column("login_dispatch", card)).as("여는 중으로 바뀌지 않는다").isEqualTo(dispatch);
         assertThat(statuses(workId)).isEqualTo(before).containsExactly(expiredBefore ? SubtaskStatus.LOGIN_EXPIRED : SubtaskStatus.STOPPED);
         assertThat(executions.count()).isEqualTo(executionsBefore);
+    }
+
+
+    /** 그 일의 첫 하위 작업이 시작한 실행이다. */
+    private AgentExecution started(Long workId) {
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        return executions.findById(row(workId, 0).currentExecutionId()).orElseThrow();
     }
 
 
