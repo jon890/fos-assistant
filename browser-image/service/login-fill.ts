@@ -439,11 +439,13 @@ export async function fill(
   page: LoginPage,
   values: LoginBytes,
   filling: (loaders: string[]) => void = () => {},
+  /** 제출을 누르기 바로 전에 부른다. 던지면 누르지 않고 넣은 값을 비운다. */
+  submitting: () => void = () => {},
 ) {
   const { purpose } = page.request;
   const at: Progress = { step: "press", target: "app" };
   try {
-    return await fillSteps(page, values, at, filling);
+    return await fillSteps(page, values, at, filling, submitting);
   } catch (error) {
     if (purpose !== "login") {
       const kind =
@@ -465,6 +467,7 @@ async function fillSteps(
   values: LoginBytes,
   at: Progress,
   filling: (loaders: string[]) => void,
+  submitting: () => void,
 ) {
   const r = page.request;
   const auth = r.purpose !== "login";
@@ -598,6 +601,7 @@ async function fillSteps(
           )
         : undefined;
     const pressing = () => {
+      submitting();
       pressed = auth || r.assistant === true;
     };
     if (r.submit && r.purpose === "auth")

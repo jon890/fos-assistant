@@ -53,8 +53,9 @@ async function site(t: TestContext, browser: Browser) {
   const actors: unknown[] = [];
   /** 누르는 명령의 답을 잃는다. 눌렀는지 알 수 없다. */
   const lost = { press: false };
-  /** 화면의 계정을 확인한 바로 뒤에 한 번 부른다. */
+  /** 화면의 계정을 확인한 바로 뒤와 글자를 치는 도중에 한 번 부른다. */
   const checked: { then?: () => void } = {};
+  const typing: { then?: () => void } = {};
   const requests: { line: string; body: string }[] = [];
   await context.route("**/*", (route) => {
     const request = route.request();
@@ -82,6 +83,10 @@ async function site(t: TestContext, browser: Browser) {
     ) => {
       if (lost.press && params?.type === "mousePressed")
         return Promise.reject(new Error("synthetic"));
+      if (method.startsWith("Input.") && !params.type?.startsWith("mouse")) {
+        typing.then?.();
+        typing.then = undefined;
+      }
       if (params?.functionDeclaration?.includes("shownTexts") && checked.then)
         return send(method, params).finally(() => {
           checked.then?.();
@@ -183,6 +188,7 @@ async function site(t: TestContext, browser: Browser) {
     posting,
     lost,
     checked,
+    typing,
     /** Control Plane 이 일이 도는 동안 주기로 보내는 탭 정리다. 닫은 탭을 준다. */
     trim: async () => {
       await screens.run(
@@ -772,10 +778,18 @@ test(
     );
 
     await t.test(
-      "아이디를 넣지 않은 비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같을 때만 넣는다",
+      "아이디를 넣지 않은 비밀번호만 묻는 화면은 화면의 계정이 저장한 아이디와 글자까지 같고 다른 계정이 함께 보이지 않을 때만 넣는다",
       async (t) => {
         for (const [shown, status] of [
           [`<b>${account}</b>`, "submitted"],
+          // 다른 계정을 고른 화면에 저장한 계정이 바꿀 수 있는 계정으로 남아 있다
+          [`<b>other@example.test</b><p>${account}</p>`, "other_account"],
+          [`<p>${account}</p><b>ot***@example.test</b>`, "other_account"],
+          [`<p>${account}</p><input value="other" readonly>`, "other_account"],
+          [
+            `<b>${account}</b><a href="mailto:help@example.test">help@example.test</a>`,
+            "submitted",
+          ],
           [`<span>tester@</span><span>example.test</span>`, "submitted"],
           ["other@example.test", "other_account"],
           [`${account} 님 안녕하세요`, "other_account"],
@@ -798,7 +812,7 @@ test(
     );
 
     await t.test(
-      "바로 앞 화면에 저장한 아이디를 넣어 제출했으면 계정이 안 보이거나 일부만 보여도 비밀번호를 넣고, 다른 계정이 보이면 넣지 않는다",
+      "바로 앞 화면에 저장한 아이디를 넣어 제출했으면 계정이 안 보이거나 일부만 보이거나 다른 계정과 함께 보여도 비밀번호를 넣고, 다른 계정만 보이면 넣지 않는다",
       async (t) => {
         for (const [shown, status] of [
           ["", "submitted"],
@@ -807,6 +821,7 @@ test(
             '<a href="mailto:help@example.test">help@example.test</a>',
             "submitted",
           ],
+          [`<b>${account}</b><p>other@example.test</p>`, "submitted"],
           ["other@example.test", "other_account"],
           ["ot***@example.test", "other_account"],
           ['<input value="other" readonly>', "other_account"],
@@ -824,6 +839,30 @@ test(
           );
           if (status !== "submitted")
             assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
+        }
+      },
+    );
+
+    await t.test(
+      "비밀번호를 치는 도중 누가 화면을 조작하면 내지 않고 비우며, 다시 넣을 때는 저장한 계정이 보일 때만 넣는다",
+      async (t) => {
+        for (const [shown, again] of [
+          ["", "other_account"],
+          [account, "submitted"],
+        ]) {
+          const s = await site(t, browser);
+          s.html.set("/", firstStep);
+          s.html.set("/next", secondStep(shown));
+          await s.page.goto(at("/"));
+          await s.fill({ username: "아이디", submit: "다음" });
+          await s.page.waitForURL(at("/next"));
+          s.typing.then = s.acted;
+          const fill = () => s.fill({ password: "비밀번호", submit: "다음" });
+          assert.equal((await fill()).status, "page_changed", shown);
+          assert.equal(await s.page.inputValue("[name=pw]"), "", shown);
+          assert.equal((await fill()).status, again, shown);
+          if (again === "submitted") await s.page.waitForURL(at("/done"));
+          else assert.deepEqual(s.posted(), []);
         }
       },
     );

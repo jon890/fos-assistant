@@ -237,7 +237,7 @@ export class ValueFills {
     }
     const { page, picks } = now;
     const { windows } = this;
-    const justEntered =
+    let justEntered =
       windows.entered?.fill === key && windows.entered.account === r.account;
     await allowedScreen(page, r, justEntered);
     Object.assign(page.request, {
@@ -260,14 +260,19 @@ export class ValueFills {
           throw error;
         });
     // 확인하는 사이에 누가 화면을 조작했으면 계정이 보일 때만 넣는다
-    if (justEntered && !windows.entered) await allowedScreen(page, r, false);
+    if (justEntered && !windows.entered) {
+      justEntered = false;
+      await allowedScreen(page, r, false);
+    }
     // 누르기 전에 적는다. 내는 동안 사람이 조작하면 지워진 채로 남는다
     const username = r.fields.some((each) => each.secret === "username");
-    if (username) windows.entered = { fill: key, account: r.account };
-    else if (!justEntered) windows.entered = undefined;
+    windows.entered = { fill: key, account: r.account };
     // 던지면 제출을 누르기 전이다. 같은 계정의 비밀번호는 다시 넣을 수 있어 앞서 낸 아이디를 계속 기억한다
-    const result = await fill(page, values).catch((error) => {
-      if (username) windows.entered = undefined;
+    const result = await fill(page, values, undefined, () => {
+      // 비밀번호를 치는 사이에 다른 계정의 화면으로 바뀌었을 수 있다
+      if (!username && !windows.entered) throw new Refused("page_changed");
+    }).catch((error) => {
+      if (username || !justEntered) windows.entered = undefined;
       throw error;
     });
     if (!username || !r.submit || "unknown" in result)
@@ -380,8 +385,10 @@ async function allowedScreen(
     throw new Refused("new_password_page");
   if (r.fields.some((field) => field.secret === "username")) return;
   // 비밀번호만 묻는 화면은 저장한 아이디가 글자까지 그대로 보이면 넣는다. 계정이 안 보이거나 일부만 보이면
-  // 바로 앞 화면에 그 아이디를 직접 넣어 제출했고 다른 계정이 보이지 않을 때만 넣는다(사용자 결정 2026-12-26)
+  // 바로 앞 화면에 그 아이디를 직접 넣어 제출했고 다른 계정이 보이지 않을 때만 넣는다(사용자 결정 2026-12-26).
+  // 직접 넣지 않았으면 저장한 아이디가 보여도 고른 계정은 함께 보이는 다른 계정일 수 있다
   const account = plain(r.account);
+  let mine = false;
   let other = false;
   for (const doc of page.docs) {
     const shown: ReturnType<typeof shownTexts> = await invoke(
@@ -389,7 +396,7 @@ async function allowedScreen(
       doc.context,
       shownTexts,
     );
-    if (shown.some(({ text }) => plain(text) === account)) return;
+    mine ||= shown.some(({ text }) => plain(text) === account);
     other ||= shown.some(
       ({ text, typed }) =>
         otherAccount(text, account) ||
@@ -399,7 +406,7 @@ async function allowedScreen(
           bare(text) !== bare(account)),
     );
   }
-  if (justEntered && !other) return;
+  if (other ? mine && justEntered : mine || justEntered) return;
   throw new Refused("other_account");
 }
 
