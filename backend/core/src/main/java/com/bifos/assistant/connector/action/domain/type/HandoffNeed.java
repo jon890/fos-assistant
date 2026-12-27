@@ -33,7 +33,7 @@ public enum HandoffNeed {
         "화면 확인", Place.NAME_ONLY,
         "화면을 확인했어요. 멈춘 단계부터 이어서 해 주세요.", Tab.NEEDED, Agent.MAY_HAND, Stop.WORK),
     /**
-     * 사람이 다른 카드로 브라우저를 넘겨받은 동안 중계가 플러그인을 거절했다(ADR-20261116 / browser-lock). 탭을 만들기 전에 거절됐으면 탭이
+     * 사람이 다른 카드로 브라우저를 넘겨받은 동안 중계가 플러그인을 거절했다(ADR-20261111 / connector-handoff). 탭을 만들기 전에 거절됐으면 탭이
      * 없다.
      */
     HUMAN_BROWSER("human_browser", true, "직접 쓰시는 동안 비서가 멈췄어요",

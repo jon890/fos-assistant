@@ -4,6 +4,7 @@ import {
   isOAuthOutcome,
   isOAuthReason,
   oauthOutcomeMessage,
+  oauthFailureMessage,
   providerName,
   recallOAuthStart,
   rememberOAuthStart,
@@ -118,6 +119,47 @@ test("돌아온 결과는 정한 값만 받고, 다시 보낼 주소가 없는 R
   assert.throws(() => safeCompletion({ outcome: "SOMETHING" }));
 });
 
+test("앱이 없어 시작하지 못하면 단추로만 연결하는 플러그인에만 관리자에게 부탁하라고 한다", () => {
+  const failure = {
+    code: "CONNECTOR_OAUTH_NOT_CONFIGURED",
+    message: "값을 직접 입력해 연결해 주세요.",
+  };
+  const google = { provider: "google", fields: [] as string[] };
+  assert.match(
+    oauthFailureMessage(google, failure),
+    /관리자에게 부탁해 주세요/,
+  );
+  assert.equal(
+    oauthFailureMessage({ ...google, fields: ["client_id"] }, failure),
+    failure.message,
+  );
+  assert.equal(
+    oauthFailureMessage(google, { code: "OTHER", message: "다른 까닭" }),
+    "다른 까닭",
+  );
+});
+
+test("단추로만 연결하는 플러그인은 확인에 실패해도 넣은 값을 탓하지 않는다", () => {
+  const google = { provider: "google", fields: [] as string[] };
+  for (const [code, expected] of [
+    ["CONNECTOR_NOT_CONNECTED", "다시 연결해 주세요."],
+    ["CONNECTOR_CREDENTIAL_REJECTED", "다시 연결해 주세요."],
+    ["CONNECTOR_FORBIDDEN", "이 계정의 권한으로는 쓸 수 없어요."],
+  ] as const) {
+    assert.equal(
+      oauthOutcomeMessage("VERIFY_FAILED", code, google),
+      `연결을 확인하지 못했어요. ${expected}`,
+    );
+  }
+  assert.equal(
+    oauthOutcomeMessage("VERIFY_FAILED", "CONNECTOR_FORBIDDEN", {
+      ...google,
+      fields: ["client_id"],
+    }),
+    "연결을 확인하지 못했어요. 이 값으로는 쓸 수 없어요.",
+  );
+});
+
 test("결과 검색어는 정한 값만 받는다", () => {
   assert.equal(isOAuthOutcome("DENIED"), true);
   assert.equal(isOAuthOutcome("denied"), false);
@@ -126,18 +168,21 @@ test("결과 검색어는 정한 값만 받는다", () => {
 });
 
 test("실패한 결과마다 까닭을 보이고 성공은 까닭이 없다", () => {
-  assert.equal(oauthOutcomeMessage("CONNECTED", null), null);
-  assert.match(oauthOutcomeMessage("DENIED", null) ?? "", /^연결하지 않았어요/);
+  assert.equal(oauthOutcomeMessage("CONNECTED", null, null), null);
+  assert.match(
+    oauthOutcomeMessage("DENIED", null, null) ?? "",
+    /^연결하지 않았어요/,
+  );
   assert.equal(
-    oauthOutcomeMessage("APP_REJECTED", null),
+    oauthOutcomeMessage("APP_REJECTED", null, null),
     "관리자 설정 문제로 연결하지 못했어요.",
   );
   assert.equal(
-    oauthOutcomeMessage("SCOPE_DENIED", null),
+    oauthOutcomeMessage("SCOPE_DENIED", null, null),
     "요청한 권한을 모두 허락해야 연결돼요.",
   );
   assert.equal(
-    oauthOutcomeMessage("VERIFY_FAILED", "CONNECTOR_UNAVAILABLE"),
+    oauthOutcomeMessage("VERIFY_FAILED", "CONNECTOR_UNAVAILABLE", null),
     "연결을 확인하지 못했어요. 서비스에 닿지 못했어요. 잠시 뒤 다시 해 주세요.",
   );
 });

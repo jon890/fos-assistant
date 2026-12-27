@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
  * {@link McpCallContext} 와 같은 HMAC-SHA256 이고 key 도 같다. 서명할 글은 {@code v1-connector-handoff},
  * {@code hermes_tool}, {@code root_session_id}, {@code session_id}, {@code tool_call_id}, {@code code}, {@code need},
  * {@code tab} 을 이 순서로 {@code \n} 하나로 이은 UTF-8 이다. 탭이 없는 넘기기({@code tab} 이 없거나 {@code null})는 그 자리에 빈 글을
- * 넣는다(ADR-20261116 / browser-lock). 탭 없는 넘기기는 {@code human_browser} 와 {@code connection} 이고, {@code connection} 은 탭을 받지
+ * 넣는다. 탭 없는 넘기기는 {@code human_browser} 와 {@code connection} 이고, {@code connection} 은 탭을 받지
  * 않는다.
  *
  * <p>어떤 이유로 거절하든 밖에는 {@link ErrorCode#CONNECTOR_POLICY_REJECTED} 하나만 보인다. 이유는 서버 로그에만 남긴다.
