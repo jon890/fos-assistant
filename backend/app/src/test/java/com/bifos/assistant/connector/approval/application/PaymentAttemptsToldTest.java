@@ -84,7 +84,7 @@ class PaymentAttemptsToldTest extends ChoiceSubmissionTest {
             assertThat(checked(true, List.of())).contains("이 주문이 없다");
             assertThat(pay()).as(refusal).isTrue();
         }
-        foundOrder(seen("컵", 18900L));
+        foundOrder(line(clock.instant(), "ORDERS", "new"));
 
         assertThat(paymentFact()).contains(TWICE, UNKNOWN).doesNotContain(UNPAID);
     }

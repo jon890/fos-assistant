@@ -14,6 +14,8 @@ import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -362,33 +364,77 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
 
     @ParameterizedTest(name = "결제 뒤 내역={0}")
-    @ValueSource(strings = {"고른 주문만", "고른 주문과 다른 상품", "새 주문과 함께", "결제 내역에도 함께"})
-    @DisplayName("다른 주문이라고 고른 주문은 새로 결제한 뒤의 확인에서 이번 결제로 보지 않고, 새 주문이 보일 때만 완료로 닫으며, 어느 때도 다시 결제하거나 새 카드를 열지 않는다")
+    @ValueSource(strings = {"고른 주문만", "날짜만 보이던 고른 주문에 시각이 붙음", "고른 주문의 금액이 다르게 적힘", "번호 없는 고른 주문만", "고른 주문의 결제 내역만 다른 번호로",
+        "새 주문과 함께", "결제 내역에도 함께", "번호 없는 고른 주문과 새 주문 함께"})
+    @DisplayName("첫 결제 뒤의 주문을 다른 주문이라고 골랐으면 새로 결제한 뒤의 확인에서 이번 결제로 보지 않고, 새 주문이 보일 때만 완료로 닫는다")
     void otherOrderIsNotThisPaymentAfterPaying(String history) {
-        var told = line("one", 18900L);
-        doubtful(told);
+        boolean numberless = history.startsWith("번호 없는");
+        choosingAgain();
+        var told = line(numberless ? null : "one", 18900L);
+        var dayOnly = new PaymentHandoffs.Line("컵", 18900L, 1, null, LocalDate.ofInstant(told.orderedAt(), ZoneId.of("Asia/Seoul")), "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL");
+        doubtfulWhileChoosing(history.startsWith("날짜만") ? dayOnly : told);
         picksDoubt(Answer.OTHER);
         approvesAgain();
         assertThat(pay()).as(refusal).isTrue();
         int cards = offers.list(user, conversationId()).size();
         clock.advance(Duration.ofMinutes(1));
         var fresh = line("new", 18900L);
-        var toldPayment = new PaymentHandoffs.Line("컵", 18900L, 1, told.orderedAt(), null, "PAYMENTS", "CONFIRMED", "one", List.of(), "CHARGE");
-        var unrelated = new PaymentHandoffs.Line("접시", 5000L, 1, told.orderedAt(), null, "ORDERS", "CONFIRMED", "plate", List.of(), "ORDER_TOTAL");
-        judgeRuns.answer("고른 주문과 다른 상품".equals(history) ? "{\"verdict\": \"NONE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}"
-            : "{\"verdict\": \"FOUND\", \"matchedLine\": 1, \"matchedOrder\": 1, \"reason\": \"테스트 판정\"}");
+        judged("FOUND", history.equals("번호 없는 고른 주문과 새 주문 함께") ? 2 : 1);
 
         paymentHandoffs.report(user.id(), caller.id(), flow().lookup().lookupId(), PaymentReports.handed(true, switch (history) {
-            case "고른 주문만" -> List.of(told);
-            case "고른 주문과 다른 상품" -> List.of(told, unrelated);
-            case "새 주문과 함께" -> List.of(told, fresh);
-            default -> List.of(told, toldPayment, fresh);
+            case "고른 주문의 금액이 다르게 적힘" -> List.of(new PaymentHandoffs.Line("컵", 18000L, 1, told.orderedAt(), null, "ORDERS", "CONFIRMED", "one", List.of(), "ORDER_TOTAL"));
+            case "고른 주문의 결제 내역만 다른 번호로" -> List.of(told, paymentLine(told, "paid-1"));
+            case "새 주문과 함께", "번호 없는 고른 주문과 새 주문 함께" -> List.of(told, fresh);
+            case "결제 내역에도 함께" -> List.of(told, paymentLine(told, "one"), fresh);
+            default -> List.of(told);
         }, true, true));
 
         assertThat(flow().phase()).isEqualTo(history.endsWith("함께") ? PaymentPhase.DONE : PaymentPhase.UNKNOWN);
+        neverPaysAgain(cards);
+    }
+
+
+    @ParameterizedTest(name = "만료 뒤 내역={0}")
+    @ValueSource(strings = {"고른 주문과 다른 상품", "다른 상품만", "빈 내역"})
+    @DisplayName("다른 주문이라고 고른 뒤 새 결제의 인증이 만료됐으면, 내역에 이번 주문이 없다는 판정이 나와도 다시 결제하거나 새 카드를 열지 않고 결과 모름으로 둔다")
+    void otherOrderNeverLeadsToPayingAgain(String history) {
+        choosingAgain();
+        var told = line("one", 18900L);
+        doubtfulWhileChoosing(told);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        assertThat(click(order("컵", 0, 18900, true), true)).as(refusal).isTrue();
+        int cards = offers.list(user, conversationId()).size();
+        clock.advance(Duration.ofMinutes(1));
+        UUID lookup = expired();
+        var unrelated = new PaymentHandoffs.Line("접시", 5000L, 1, told.orderedAt(), null, "ORDERS", "CONFIRMED", "plate", List.of(), "ORDER_TOTAL");
+        judged("NONE", null);
+
+        paymentHandoffs.report(user.id(), caller.id(), lookup, PaymentReports.handed(true, switch (history) {
+            case "고른 주문과 다른 상품" -> List.of(told, unrelated);
+            case "다른 상품만" -> List.of(unrelated);
+            default -> List.of();
+        }, true, true));
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        neverPaysAgain(cards);
+    }
+
+
+    private void neverPaysAgain(int cards) {
         assertThat(clicks).as("처음과 새 승인의 한 번씩").hasValue(2);
         assertThat(pay()).as("다시 결제하지 않는다").isFalse();
         assertThat(offers.list(user, conversationId())).as("새 카드가 저절로 열리지 않는다").hasSize(cards);
+    }
+
+
+    private void judged(String verdict, Integer picked) {
+        judgeRuns.answer("{\"verdict\": \"" + verdict + "\", \"matchedLine\": " + picked + ", \"matchedOrder\": " + (picked == null ? null : 1) + ", \"reason\": \"테스트 판정\"}");
+    }
+
+
+    private PaymentHandoffs.Line paymentLine(PaymentHandoffs.Line order, String key) {
+        return new PaymentHandoffs.Line("컵", order.amountKrw(), 1, order.orderedAt(), null, "PAYMENTS", "CONFIRMED", key, List.of(), "CHARGE");
     }
 
 

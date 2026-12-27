@@ -9,14 +9,15 @@ import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -98,12 +99,40 @@ public class OrderDoubts {
     }
 
 
-    /** 사용자가 다른 주문이라고 고른 줄인가. 결제 뒤에는 결제 내역도 읽으므로, 주문 번호가 같은 결제 내역의 줄도 그 주문으로 본다. 그렇게 고른 것이 없으면 비어 있다. */
-    public Optional<Predicate<PaymentOrderReport.Line>> toldOther(Long subtaskId) {
-        Set<String> keys = subtaskId == null ? Set.of() : otherOrders(subtaskId);
-        Set<String> numbers = keys.stream().map(key -> KEY.matcher(key)).filter(Matcher::matches).map(found -> found.group(1)).collect(Collectors.toSet());
-        return keys.isEmpty() ? Optional.empty() : Optional.of(line -> key(line).filter(keys::contains).isPresent()
-            || line.source() == PaymentOrderReport.Source.PAYMENTS && line.orderKey() != null && numbers.contains(line.orderKey().strip()));
+    /** 사용자가 다른 주문이라고 고른 주문들이다. 결제를 보낸 뒤의 확인에 쓴다. 그렇게 고른 것이 없으면 비어 있다. */
+    public Optional<ToldOther> toldOther(Long subtaskId) {
+        List<AskedOrder> told = subtaskId == null ? List.of() : otherChoices(subtaskId).flatMap(choice -> choice.orderCheck().asked().stream()).toList();
+        Set<String> numbers = told.stream().map(AskedOrder::key).filter(Objects::nonNull).map(KEY::matcher).filter(Matcher::matches).map(found -> found.group(1))
+            .collect(Collectors.toSet());
+        return told.isEmpty() ? Optional.empty() : Optional.of(new ToldOther(numbers, told.stream().anyMatch(order -> order.key() == null)));
+    }
+
+
+    /**
+     * 사용자가 다른 주문이라고 고른 주문들이다. 두 번째 읽을 때는 시각이나 금액이 다르게 적힐 수 있어 주문 번호로만 알아본다.
+     *
+     * @param numbers 고른 주문의 번호
+     * @param numberless 번호가 보이지 않던 주문이 있는가
+     */
+    public record ToldOther(Set<String> numbers, boolean numberless) {
+
+        /** 고른 주문의 줄인가. 어느 내역의 줄이든 번호가 같으면 그 주문이다. */
+        public boolean includes(PaymentOrderReport.Line line) {
+            return line.orderKey() != null && numbers.contains(line.orderKey().strip());
+        }
+
+
+        /**
+         * 고른 주문이 아닌 것이 분명한 줄인가. 번호로 가릴 수 없으면 마지막 결제를 보낸 뒤의 시각이 보여야 한다. 고른 주문은 그 결제보다 앞서 읽은 것이다. 결제 내역의 번호는 주문
+         * 번호와 다를 수 있어 번호로 가리지 않는다.
+         */
+        public boolean apartFrom(PaymentOrderReport.Line line, Instant lastSentAt) {
+            if (line == null || includes(line)) {
+                return false;
+            }
+            boolean numbered = !numberless && line.source() == PaymentOrderReport.Source.ORDERS && line.orderKey() != null && !line.orderKey().isBlank();
+            return numbered || line.orderedAt() != null && !line.orderedAt().truncatedTo(ChronoUnit.MINUTES).isBefore(lastSentAt.truncatedTo(ChronoUnit.MINUTES));
+        }
     }
 
 
