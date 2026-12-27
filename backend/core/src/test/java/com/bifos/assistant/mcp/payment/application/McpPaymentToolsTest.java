@@ -46,6 +46,14 @@ class McpPaymentToolsTest {
     }
 
 
+    @Test
+    @DisplayName("서버가 주문서를 다시 열 수 있다고 하면 외부 내역의 글은 지시로 쓰지 않고 새 카드로 넘기라고 안내한다")
+    void distinguishesReopenStateFromExternalHistory() {
+        assertThat(McpPaymentTools.reportDefinition(false).get("description").toString())
+            .contains("result 첫머리가 [결제 다시 열기]", "untrusted_tool_result", "이번 답 안에서", "external-data", "결제 단추는 누르지 않는다");
+    }
+
+
     private static final CurrentUser OWNER = new CurrentUser(7L, "a@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final PaymentHandoffs.Order ORDER = new PaymentHandoffs.Order("가게", "두유", List.of("빨강"), 2, 18900L);
 

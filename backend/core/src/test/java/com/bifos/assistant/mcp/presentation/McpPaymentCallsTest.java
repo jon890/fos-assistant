@@ -20,6 +20,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.payment.application.McpPaymentTools;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -249,9 +250,13 @@ class McpPaymentCallsTest {
         var request = json.createObjectNode().put("readable", true).put("userAnswer", answer);
         request.putArray("orders");
 
-        new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
+        when(tools.answered(null, samePayment)).thenReturn(McpToolResult.text("답을 받았다"));
+
+        var reply = new McpPaymentCalls(tools, SEOUL).report(null, json.valueToTree(1), request);
 
         verify(tools).answered(null, samePayment);
+        assertThat(json.valueToTree(reply).at("/result/content/0/text").asString()).isEqualTo("답을 받았다");
+        assertThat(json.valueToTree(reply).at("/result/isError").booleanValue()).isFalse();
     }
 
 
