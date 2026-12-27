@@ -7,13 +7,7 @@ import {
   realpathSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import {
-  AGENT_SKILLS,
-  AGENT_SKILLS_DIRECTORY,
-  agentSkillProblems,
-  hostOnlyFindings,
-  userSpecificFindings,
-} from "../scripts/agent-skills.ts";
+import { agentSkillProblems } from "../../core/bundle/agent-skills.ts";
 
 const pluginRoot = join(import.meta.dir, "..");
 const connector = JSON.parse(
@@ -89,7 +83,7 @@ test("agent_skills 는 path 와 sandbox_env 만 받고 path 는 plugin 안의 �
     ),
   ).toEqual([]);
   expect(typeof agentSkills.path).toBe("string");
-  expect(agentRoot).toBe(AGENT_SKILLS_DIRECTORY);
+  expect(agentRoot).toBe(join(pluginRoot, "agent-skills"));
   expect(relative(pluginRoot, agentRoot).startsWith("..")).toBe(false);
   expect(lstatSync(agentRoot).isDirectory()).toBe(true);
   expect(realpathSync(agentRoot)).toBe(
@@ -162,19 +156,38 @@ test("실행기를 부르는 스킬은 sandbox_env 로 CLAUDE_PLUGIN_ROOT 하나
     expect(names, name).toEqual(["CLAUDE_PLUGIN_ROOT"]);
 });
 
+/**
+ * 특정 사용자의 근거 저장소와 지운 근거 설정을 막는 패턴이다. 근거는 그 사용자가 대화로 준 문서만 쓴다(커리어 근거 스펙 REQ3).
+ * 예시가 필요하면 가상의 일반 예시로 쓴다.
+ */
+const USER_SPECIFIC_PATTERNS = [
+  /fos-study/i,
+  /CAREER_EVIDENCE_DIR/,
+  /check-sources/,
+];
+
+function userSpecificHits(text: string): string[] {
+  return USER_SPECIFIC_PATTERNS.filter((pattern) => pattern.test(text)).map(
+    String,
+  );
+}
+
 test("특정 사용자 전제 검사는 옛 근거 저장소와 지운 근거 설정을 잡는다", () => {
   for (const text of [
     "근거는 fos-study 저장소에 있다.",
     "`CAREER_EVIDENCE_DIR` 를 본다.",
     "<CAREER_LOCAL> package check-sources",
   ])
-    expect(userSpecificFindings("sample.md", text), text).not.toEqual([]);
-  expect(
-    userSpecificFindings(
-      "sample.md",
-      "근거는 `<evidenceDir>/index.md` 에 있다.",
-    ),
-  ).toEqual([]);
+    expect(userSpecificHits(text), text).not.toEqual([]);
+  expect(userSpecificHits("근거는 `<evidenceDir>/index.md` 에 있다.")).toEqual(
+    [],
+  );
+});
+
+test("비서용 스킬에는 특정 사용자의 근거 자리와 지운 근거 설정이 없다", () => {
+  for (const directory of agentSkillDirs)
+    for (const file of walk(directory))
+      expect(userSpecificHits(readFileSync(file, "utf8")), file).toEqual([]);
 });
 
 test("비서용 스킬과 그 sandbox_env 는 커리어 Backend 의 주소와 token 을 요구하지 않는다", () => {
@@ -197,9 +210,8 @@ test("비서용 스킬과 그 sandbox_env 는 커리어 Backend 의 주소와 to
   }
 });
 
-test("agent-skills 의 디렉터리가 스킬 목록과 같고 검사기가 문제를 찾지 못한다", () => {
-  expect(agentSkillProblems()).toEqual([]);
-  expect([...agentSkillNames].sort()).toEqual([...AGENT_SKILLS].sort());
+test("비서용 스킬은 공용 검사를 통과한다", () => {
+  expect(agentSkillProblems(pluginRoot)).toEqual([]);
 });
 
 test("노트북 전용 스킬 디렉터리가 없다", () => {
@@ -868,7 +880,7 @@ test("면접 연습과 문서 관리 스킬이 적은 실행기 명령은 실제
   ).toBe(true);
 });
 
-test("비서용 스킬에는 Claude Code 전용 안내와 복사되지 않는 파일이 없다", () => {
+test("비서용 스킬에는 복사되지 않는 파일이 없다", () => {
   for (const directory of agentSkillDirs) {
     for (const file of walk(directory)) {
       const path = relative(directory, file);
@@ -877,35 +889,8 @@ test("비서용 스킬에는 Claude Code 전용 안내와 복사되지 않는 �
           SKILL_PARTS.some((part) => path.startsWith(`${part}/`)),
         file,
       ).toBe(true);
-      expect(hostOnlyFindings(file, readFileSync(file, "utf8")), file).toEqual(
-        [],
-      );
     }
   }
-});
-
-test("다른 실행 환경 전용 표현 검사는 실행 환경 문장, 하위 에이전트와 그 환경의 도구 이름을 잡는다", () => {
-  for (const text of [
-    "이 스킬은 Claude Code 에서만 돈다.",
-    "공고마다 하위 에이전트를 띄운다.",
-    "WebFetch 로 회사 블로그를 읽는다.",
-    "`Write` 도구로 결과 파일을 쓴다.",
-    "~/.claude/skills 를 읽는다.",
-    "~/.claude 아래를 본다.",
-    "Read 도구로 큐를 읽는다.",
-    "`Read`/`Write` 도구로 결과를 고친다.",
-    "인자는 $ARGUMENTS 로 받는다.",
-    "allowed-tools: Bash",
-    "${CLAUDE_PLUGIN_DATA} 에 남긴다.",
-    "${CLAUDE_PROJECT_DIR} 에서 연다.",
-  ])
-    expect(hostOnlyFindings("sample.md", text), text).not.toEqual([]);
-  expect(
-    hostOnlyFindings(
-      "sample.md",
-      "`write_file` 로 결과 파일을 쓴다. `${CLAUDE_PLUGIN_ROOT}` 는 셸이 푼다.",
-    ),
-  ).toEqual([]);
 });
 
 test("실행기를 부르는 스킬은 플러그인 폴더의 원본을 읽지 않고 이 스킬의 절차만 따르라고 적는다", () => {
