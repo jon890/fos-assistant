@@ -44,6 +44,7 @@ final class BrowserTurnRefresh {
         if (line.holder != null) {
             states.remove(line.approvalOrigins.get(line.holder.key));
         }
+        line.dropReturns(key -> states.get(key) == HolderState.GONE);
         line.waiting.removeIf(key -> BrowserTurnLine.leaves(states.get(key)));
         line.parking.removeIf(key -> states.get(key) == HolderState.GONE);
         line.approvals.removeIf(key -> states.get(key) == HolderState.GONE);

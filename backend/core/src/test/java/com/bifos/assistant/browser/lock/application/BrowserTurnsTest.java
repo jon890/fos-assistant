@@ -1568,6 +1568,30 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("새 답이 카드를 또 띄운 동안 앞 카드를 이어 가는 답이 이미 끝났으면, 뒤 카드의 일이 끝날 때 기다리던 다른 대화가 바로 받는다")
+    void endedContinuationDoesNotTakeSeatAgain() {
+        deferredCardOf("turn:1", 3L);
+        turns.request(USER, "turn:2", 3L, false);
+        turns.request(USER, "turn:9", 4L, false);
+        turns.handOver(USER, "turn:1", "turn:5");
+        human.set(Optional.of(card("turn:2", 3L)));
+        states.put("turn:2", HolderState.HANDED);
+        turns.refresh(USER);
+        states.put("turn:5", HolderState.GONE);
+        turns.refresh(USER);
+
+        turns.handOver(USER, "turn:2", "turn:6");
+        human.set(Optional.of(HumanCharge.NOBODY));
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:6", 3L, false).granted()).as("뒤 카드를 이어 가는 답").isTrue();
+        states.put("turn:6", HolderState.GONE);
+        turns.refresh(USER);
+
+        assertThat(turns.holder(USER)).as("앞 카드를 이어 간 답은 이미 끝났다").contains("turn:9");
+    }
+
+
+    @Test
     @DisplayName("미룬 이어 가기의 표는 시간이 지나거나 같은 열쇠가 자리를 다시 받아도 풀리지 않고, 붙잡은 쪽이 놓을 때만 풀린다")
     void deferredHoldEndsOnlyByRelease() {
         BrowserTurnHold hold = deferredCardOf("turn:1", 3L);
