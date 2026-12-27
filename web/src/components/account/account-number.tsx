@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import {
+  plainFailure,
   readAccountFailure,
   type AccountFailure,
 } from "@/components/account/account-failure";
@@ -68,7 +69,7 @@ export function AccountNumber({
       if (controller.signal.aborted || !shown.current) return;
       if (!number.endsWith(last4)) {
         setPhase("HIDDEN");
-        onFailed({ message: OTHER_NUMBER, unreadable: false });
+        onFailed(plainFailure(OTHER_NUMBER));
         return;
       }
       shown.current.textContent = number;
@@ -76,7 +77,7 @@ export function AccountNumber({
     } catch {
       if (controller.signal.aborted) return;
       setPhase("HIDDEN");
-      onFailed({ message: FAILED, unreadable: false });
+      onFailed(plainFailure(FAILED));
     }
   }
 
