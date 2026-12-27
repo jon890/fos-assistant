@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
@@ -24,6 +25,7 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionReposi
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.approval.application.ConnectorFinancialSummaries;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.connector.connection.domain.ConnectionFields;
 import com.bifos.assistant.connector.connection.domain.ConnectorBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
@@ -37,15 +39,19 @@ import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.connector.financial.config.ConnectorFinancialProperties;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
+import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
+import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.contract.common.PreparedActionDisplay;
 import com.bifos.assistant.shared.contract.common.Row;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.util.Sha256;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
+import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.testsupport.MysqlIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -56,11 +62,12 @@ import com.bifos.assistant.user.infra.AppUserRepository;
 import jakarta.persistence.EntityManager;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -85,6 +92,7 @@ class ConnectorConditionalSnapshotTest {
     private static final JsonNode VECTOR = vectors();
     private static final JsonNode BASE = VECTOR.get("cases").get(0);
     private static final Instant NOW = Instant.parse("2026-10-11T00:00:00Z");
+    private static final Duration CATALOG_TTL = Duration.ofMinutes(1);
     private static final String DECLARATION = "[{\"arg\":\"account_seq\",\"field\":\"account\"}]";
     private static final String KEY_FILE = "core/src/testFixtures/resources/financial/test-digest.key";
     private static final String ROTATED_KEY_FILE = "core/src/testFixtures/resources/financial/test-digest-rotated.key";
@@ -273,23 +281,111 @@ class ConnectorConditionalSnapshotTest {
         contents.saveAndFlush(capture(action, fixture.binding(), BASE));
         em.clear();
 
-        var catalog = mock(ConnectorCatalogCache.class);
-        var summaries = new ConnectorFinancialSummaries(actions, contents, cipher, digest,
-            catalog);
-        var user = new CurrentUser(action.userId(), "owner@example.com", "주인", 1L, UserRole.MEMBER);
-        List<UUID> ids = List.of(action.publicId());
-        when(catalog.find(action.connectorId())).thenReturn(Optional.empty());
-        assertThat(summaries.displays(user, ids).get(action.publicId()).available()).isFalse();
-
-        var field = new ConnectorField("account", "TEST_ACCOUNT", "승인 계좌", "", false, true, null, null);
-        var manifest = new ConnectorManifest(action.connectorId(), "합성 금융", "", List.of(field), null, "demo", 2,
-            List.of(), List.of(), null, false, false, null, JSON.readTree("{\"scope_fields\":" + DECLARATION + "}"));
-        when(catalog.find(action.connectorId())).thenReturn(Optional.of(manifest));
-        var display = summaries.displays(user, ids).get(action.publicId());
+        var connector = mock(HermesConnectorClient.class);
+        when(connector.readCatalog()).thenReturn(List.of(manifest(action)));
+        var display = displays(connector, action).get(action.publicId());
         assertThat(display.available()).isTrue();
         assertThat(display.title()).isEqualTo("조건주문 만들기");
         assertThat(display.scope()).containsExactly(new Row("승인 계좌", "1234"));
         assertThat(display.rows()).contains(new Row("조건 1 감시가 (USD)", "100"));
+    }
+
+
+    @Test
+    @DisplayName("카탈로그를 한 번 읽은 뒤 읽기가 실패해도 표시 블록의 범위 이름과 줄이 보인다")
+    void keepsPreparedDisplayWhileCatalogIsDown() {
+        Fixture fixture = fixture();
+        ConnectorAction action = fixture.action();
+        contents.saveAndFlush(capture(action, fixture.binding(), BASE));
+        em.clear();
+        var connector = mock(HermesConnectorClient.class);
+        when(connector.readCatalog()).thenReturn(List.of(manifest(action))).thenThrow(new IllegalStateException("down"));
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(NOW);
+        var catalog = catalog(connector, clock);
+        assertThat(catalog.find(action.connectorId())).isPresent();
+        when(clock.instant()).thenReturn(NOW.plus(CATALOG_TTL));
+
+        try (LogCapture logs = LogCapture.of(ConnectorFinancialSummaries.class)) {
+            var display = displays(catalog, action).get(action.publicId());
+
+            assertThat(display.available()).isTrue();
+            assertThat(display.scope()).containsExactly(new Row("승인 계좌", "1234"));
+            assertThat(display.rows()).contains(new Row("조건 1 감시가 (USD)", "100"));
+            assertThat(logs.messages(Level.WARN)).isEmpty();
+        }
+        assertThatThrownBy(() -> catalog.find(action.connectorId())).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    @Test
+    @DisplayName("카탈로그를 한 번도 읽지 못했으면 표시 블록을 볼 수 없고 승인 줄마다 경고를 남기지 않는다")
+    void hidesPreparedDisplayWithoutRowWarningWhenNamesAreUnknown() {
+        Fixture fixture = fixture();
+        ConnectorAction first = fixture.action();
+        ConnectorAction second = action(fixture.binding(), value(BASE, "modelArgsJson"));
+        contents.saveAndFlush(capture(first, fixture.binding(), BASE));
+        contents.saveAndFlush(capture(second, fixture.binding(), BASE));
+        em.clear();
+        var connector = mock(HermesConnectorClient.class);
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("down"));
+
+        try (LogCapture logs = LogCapture.of(ConnectorFinancialSummaries.class)) {
+            var displays = displays(connector, first, second);
+
+            assertThat(displays).hasSize(2);
+            assertThat(displays.values()).noneMatch(PreparedActionDisplay::available);
+            assertThat(logs.messages(Level.WARN)).isEmpty();
+        }
+    }
+
+
+    @Test
+    @DisplayName("저장 내용이 바뀐 줄은 이름을 알든 모르든 표시 블록을 볼 수 없고 경고 하나를 남긴다")
+    void warnsOnceForTamperedPreparedDisplay() {
+        Fixture fixture = fixture();
+        ConnectorAction action = fixture.action();
+        ConnectorActionExecution row = contents.saveAndFlush(capture(action, fixture.binding(), BASE));
+        jdbc.update("UPDATE connector_action_execution SET summary_json = execution_args_json WHERE action_id = ?", row.actionId());
+        em.clear();
+        var known = mock(HermesConnectorClient.class);
+        when(known.readCatalog()).thenReturn(List.of(manifest(action)));
+        var down = mock(HermesConnectorClient.class);
+        when(down.readCatalog()).thenThrow(new IllegalStateException("down"));
+
+        for (var connector : List.of(known, down)) {
+            try (LogCapture logs = LogCapture.of(ConnectorFinancialSummaries.class)) {
+                assertThat(displays(connector, action).get(action.publicId()).available()).isFalse();
+                assertThat(logs.messages(Level.WARN)).singleElement().asString()
+                    .contains("금융 승인 표시 블록을 열지 못했다", action.publicId().toString());
+            }
+        }
+    }
+
+
+    private Map<UUID, PreparedActionDisplay> displays(HermesConnectorClient connector, ConnectorAction... rows) {
+        return displays(catalog(connector, Clock.systemUTC()), rows);
+    }
+
+
+    private Map<UUID, PreparedActionDisplay> displays(ConnectorCatalogCache catalog, ConnectorAction... rows) {
+        var user = new CurrentUser(rows[0].userId(), "owner@example.com", "주인", 1L, UserRole.MEMBER);
+        return new ConnectorFinancialSummaries(actions, contents, cipher, digest, catalog)
+            .displays(user, Stream.of(rows).map(ConnectorAction::publicId).toList());
+    }
+
+
+    private static ConnectorCatalogCache catalog(HermesConnectorClient connector, Clock clock) {
+        return new ConnectorCatalogCache(connector, LiveProperties.fixed(ConnectorPolicyProperties.class,
+            new ConnectorPolicyProperties(CATALOG_TTL, Duration.ofSeconds(5), Duration.ofHours(24), "-")), clock);
+    }
+
+
+    private static ConnectorManifest manifest(ConnectorAction action) {
+        var field = new ConnectorField("account", "TEST_ACCOUNT", "승인 계좌", "", false, true, null, null);
+        return new ConnectorManifest(action.connectorId(), "합성 금융", "", List.of(field), "list_scopes", "demo", 2,
+            List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)), List.of(), null, false, false, null,
+            JSON.readTree("{\"scope_fields\":" + DECLARATION + "}"));
     }
 
 

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import java.net.URI;
 import java.util.ArrayList;
@@ -20,13 +20,13 @@ import org.junit.jupiter.api.Test;
 class BrowserCurrentScreenTest {
 
     private static final URI CDP = URI.create("http://browser.test");
-    private static final CdpTarget BASE = page("base");
-    private static final CdpTarget POPUP = page("popup");
+    private static final BrowserWindow BASE = page("base");
+    private static final BrowserWindow POPUP = page("popup");
     private final UserBrowser browser = mock(UserBrowser.class);
-    private final List<CdpTarget> open = new ArrayList<>(List.of(BASE));
+    private final List<BrowserWindow> open = new ArrayList<>(List.of(BASE));
     private final Map<String, String> openers = new HashMap<>();
     private final FakeBrowserScreens service = new FakeBrowserScreens(() -> List.copyOf(open), tab -> null, () -> Map.copyOf(openers), url -> {
-        CdpTarget blank = new CdpTarget("blank", "", url);
+        BrowserWindow blank = new BrowserWindow("blank", "", url);
         open.addFirst(blank);
         return blank;
     });
@@ -44,7 +44,7 @@ class BrowserCurrentScreenTest {
     void toolScreenComesFromService() {
         open.addFirst(POPUP);
 
-        assertThat(screens.forTool(running())).map(CdpTarget::id).contains("popup");
+        assertThat(screens.forTool(running())).map(BrowserWindow::id).contains("popup");
         assertThat(service.calls).containsExactly("screen.tabs");
     }
 
@@ -95,7 +95,7 @@ class BrowserCurrentScreenTest {
     }
 
 
-    private static CdpTarget page(String id) {
-        return new CdpTarget(id, id, "https://example.org/" + id);
+    private static BrowserWindow page(String id) {
+        return new BrowserWindow(id, id, "https://example.org/" + id);
     }
 }

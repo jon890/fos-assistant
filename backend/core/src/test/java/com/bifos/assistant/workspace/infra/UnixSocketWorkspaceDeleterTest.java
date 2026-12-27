@@ -11,7 +11,7 @@ import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.config.WorkspaceProperties;
 import com.bifos.assistant.workspace.domain.WorkspaceDeleteRejected;
 import com.bifos.assistant.workspace.domain.WorkspaceDeletion;
