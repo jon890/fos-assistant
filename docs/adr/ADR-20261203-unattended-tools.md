@@ -43,6 +43,6 @@
 ## 기록
 
 - **status**: `accepted`
-- 날짜: 2026-12-03, 사용자 결정. 보기만 하는 기준은 2026-12-23, 서버가 막는 것은 2026-12-25, 시킨 쓰기의 예외는 2026-12-26 이다.
+- 날짜: 2026-12-03, 사용자 결정. 보기만 하기는 2026-12-23, 서버가 막는 것은 2026-12-25, 시킨 쓰기의 예외는 2026-12-26 이다.
 - 코드: `ToolPolicyDecision`, `EventToolGuard`, `UnattendedOrigins`, `ProactiveCheckReadiness`, `UnattendedInstructions`, `DirectedWriteReader`
 - 스펙과 설계: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md), [설계](../features/agent/open-agent-tools/design.md). 동작은 [먼저 살펴보기 흐름](../features/proactive/proactive/flow.md#읽기-경계) 이 갖는다.
