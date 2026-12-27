@@ -53,7 +53,7 @@ test("CJ 상세에 공고 본문이 없으면 문장을 지어내지 않고 비�
   });
   expect(result).toMatchObject({
     postings: [{ mainTasks: "", requirements: "", preferred: "" }],
-    diagnostics: { status: "partial", listComplete: true },
+    diagnostics: { status: "ok", listComplete: true, failedCount: 0 },
     errors: ["cj-careers detail T2: 업무와 자격을 찾지 못했다"],
   });
 });

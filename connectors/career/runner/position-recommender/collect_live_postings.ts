@@ -267,6 +267,13 @@ export async function collectLivePostings(
   if (errors.length > 0) {
     console.error(`WARN source errors: ${errors.join("; ")}`);
   }
+  for (const diagnostic of normalizedDiagnostics) {
+    if (diagnostic.listComplete === false) {
+      console.error(
+        `WARN incomplete listing (${diagnostic.source}): ${diagnostic.message}`,
+      );
+    }
+  }
   // 후보풀은 위에서 이미 썼다. 사람이 실패 실행의 내용을 열어 볼 수 있어야 하기 때문이다.
   // 종료 코드만 실패로 바꿔 크론과 후속 단계가 이 실행을 정상으로 읽지 않게 한다.
   const health = judgeCollectionHealth(
