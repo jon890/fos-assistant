@@ -25,6 +25,7 @@ import com.bifos.assistant.chat.reply.application.dto.ReplySection;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
 import com.bifos.assistant.chat.turn.application.dto.SkillCommand;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
+import com.bifos.assistant.chat.turn.application.dto.WaitingNotice;
 import com.bifos.assistant.chat.artifact.application.WorkFolderNotice;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;
 import com.bifos.assistant.chat.attachment.application.dto.AgentInput;
@@ -63,6 +64,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -192,6 +194,8 @@ public class ChatTurnRunner {
         ResponseTiming timing = responseTimes.begin(routed, intent, handle);
         // 실행 줄은 만들었고 아직 Hermes 에 보내지 않은 turn 이다. 이 사이의 오류는 아래 catch 가 실행을 닫는다
         PendingTurn unsent = null;
+        // Hermes 가 입력과 함께 받은, 연결 준비를 기다리던 일의 알림이다. 받기 전에는 비어 있다
+        Optional<WaitingNotice> toldWaiting = Optional.empty();
         try {
             turns.markIntent(handle, intent);
             boolean evaluation = evaluation(intent);
@@ -200,6 +204,8 @@ public class ChatTurnRunner {
             // 중지한 답이 맡긴 하위 작업처럼 자동 turn 을 열지 않은 결과를 사용자가 보낸 turn 입력 앞에 넣는다(스펙 agent-team DECISION34)
             CarriedResults carried = deliveryInput.carriedInput(conversation.id(), intent);
             lead = openWorks.prependTo(carried.prependTo(lead), user, conversation.id(), intent);
+            Optional<WaitingNotice> waiting = openWorks.waitingConnections(user, conversation.id(), text, intent);
+            lead = OpenWorksInput.prepend(waiting, lead);
             lead = withSection(paymentQuestions.section(user.id(), conversation.id(), intent), lead);
             // 날이 바뀌면 위의 roomLead 가 session 을 먼저 바꾸므로 새 session 이 읽은 것만 본다
             String session = RunSession.ofConversation(conversation.hermesSessionId(), conversation.hermesRootSessionId()).correlationSessionId();
@@ -345,6 +351,9 @@ public class ChatTurnRunner {
                 }
                 // Hermes 가 입력을 받은 뒤에 전했다고 적는다. 보내기 전에 멈추거나 실패하면 다음 메시지에 다시 넣는다
                 deliveryInput.markCarried(conversation.id(), carried);
+                // 비서가 그 일을 이미 했을 수 있다. 뒤에 멈추거나 실패해도 서버가 같은 일을 다시 시작하지 않게 여기서 기다림을 끝낸다
+                openWorks.told(waiting);
+                toldWaiting = waiting;
                 // 한 번에 받는 경로도 사건 스트림을 연다. 화면으로 흘릴 곳은 없고 도구 사건을 실행 기록에 남기려는 것이다(ADR-090).
                 chatRunEvents.relay(pending, runId, handle, streaming ? onEvent : null);
                 // 성공했는데 답이 비면 같은 세션에 한 번 다시 묻는다(answer-quality 스펙 REQ21)
@@ -387,6 +396,9 @@ public class ChatTurnRunner {
         } catch (RuntimeException ex) {
             if (unsent != null) {
                 chatRunEvents.failBeforeRun(unsent, ex);
+            }
+            if (!turns.isStopConfirmed(handle)) {
+                openWorks.failedAfterTold(toldWaiting);
             }
             throw ex;
         } finally {

@@ -69,7 +69,7 @@ export function SystemMessage({
       ) : transfer !== null ? (
         <details
           data-testid="room-transfer"
-          className="w-full min-w-0 max-w-full rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground"
+          className="flow-card w-full min-w-0 max-w-full rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground"
         >
           <summary className="touch-area cursor-pointer text-center">
             {transfer.title} · 펼쳐 보기

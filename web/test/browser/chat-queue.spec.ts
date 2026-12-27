@@ -152,7 +152,9 @@ test("답이 도는 중 보낸 글은 맨 아래 대기 말풍선이 되고, 받
   // 앞 질문은 비서가 읽고 답하는 중이라 그 아래 "읽음" 이 남는다.
   await expect(page.getByTestId("read-marker")).toHaveCount(1);
   await expect(
-    page.locator("li", { has: page.getByTestId("read-marker") }),
+    page.locator("li[data-message-id]", {
+      has: page.getByTestId("read-marker"),
+    }),
   ).toContainText("대기 줄 첫 질문");
 
   await releaseAndSettle(page, hermes, 2);
@@ -167,7 +169,9 @@ test("답이 도는 중 보낸 글은 맨 아래 대기 말풍선이 되고, 받
     await expect(page.getByTestId("queued-status")).toHaveCount(0);
     await expect(page.getByTestId("read-marker")).toHaveCount(1);
     await expect(
-      page.locator("li", { has: page.getByTestId("read-marker") }),
+      page.locator("li[data-message-id]", {
+        has: page.getByTestId("read-marker"),
+      }),
     ).toContainText("2명");
     await expect(page.getByTestId("assistant-message")).toHaveCount(2);
   };
@@ -219,7 +223,9 @@ test("중지하면 대기하던 글만 다음 차례로 한 번 가고, 대기�
     await expect(page.getByTestId("queued-status")).toHaveCount(0);
     await expect(page.getByTestId("pending-release")).toHaveCount(0);
     await expect(
-      page.locator("li", { has: page.getByTestId("read-marker") }),
+      page.locator("li[data-message-id]", {
+        has: page.getByTestId("read-marker"),
+      }),
     ).toContainText("함께 갈 글");
   };
   await expectSentOnce();

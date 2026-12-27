@@ -48,7 +48,7 @@ class LoginReopensTest {
         when(card.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(card.toolName()).thenReturn(ControlPlaneActions.BROWSER_LOGIN);
         when(card.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.BROWSER_LOGIN));
-        when(card.argsJson()).thenReturn(new ServiceConnectArgs(site, true).json());
+        when(card.argsJson()).thenReturn(new ServiceConnectArgs(site).json());
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.LOGIN, "T", BLOCKED_AT));
         return card;
     }
@@ -109,31 +109,20 @@ class LoginReopensTest {
 
 
     @Test
-    @DisplayName("연결 카드를 다시 열면 같은 플러그인이나 사이트와 같은 then 으로 연결 도구를 다시 부르게 하고, 로그인 카드에는 지금 글을 준다")
+    @DisplayName("연결 카드를 다시 열면 같은 플러그인이나 사이트로 연결 도구를 다시 부르게 하고, 로그인 카드에는 지금 글을 준다")
     void connectCardConnectsAgain() {
-        assertThat(LoginReopens.instruction(connectCard(ServiceConnectArgs.plugin("sample-shopping", false)), false))
-            .contains("service_connect 를 connector_id=sample-shopping, then=false").doesNotContain("이 일의 계정 화면 주소");
-        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org", true)), false))
-            .contains("url=example.org 의 로그인 주소, then=true");
-        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org", false)), true)).as("함께 기다리던 줄은 일을 이어 간다").contains("then=true");
-        assertThat(LoginReopens.instruction(card(2L, "example.org"), false)).isEqualTo(LoginReopens.INSTRUCTION);
-    }
-
-
-    @Test
-    @DisplayName("연결한 뒤 할 일이 있거나 함께 기다리던 줄이면 연결한 뒤 멈춘 일을 이어서 하라고 하고, 연결만 부탁한 카드에는 그 말이 없다")
-    void connectCardContinuesWork() {
-        ServiceConnectArgs only = new ServiceConnectArgs("example.org", false);
-        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org", true)), false)).contains("연결한 뒤 멈춘 일을 이어서 한다");
-        assertThat(LoginReopens.instruction(connectCard(only), true)).contains("연결한 뒤 멈춘 일을 이어서 한다");
-        assertThat(LoginReopens.instruction(connectCard(only), false)).doesNotContain("멈춘 일을 이어서");
+        assertThat(LoginReopens.instruction(connectCard(ServiceConnectArgs.plugin("sample-shopping"))))
+            .contains("service_connect 를 connector_id=sample-shopping 로 다시", "처음 부탁에 있으면 이어서 한다").doesNotContain("이 일의 계정 화면 주소");
+        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("example.org"))))
+            .contains("url=example.org 의 로그인 주소로 다시");
+        assertThat(LoginReopens.instruction(card(2L, "example.org"))).isEqualTo(LoginReopens.INSTRUCTION);
     }
 
 
     @Test
     @DisplayName("봉인한 인자를 풀지 못해 연결할 대상을 모르면 빈 대상 대신 로그인 카드의 글을 준다")
     void unknownConnectTargetFallsBack() {
-        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("", true)), false)).isEqualTo(LoginReopens.INSTRUCTION);
+        assertThat(LoginReopens.instruction(connectCard(new ServiceConnectArgs("")))).isEqualTo(LoginReopens.INSTRUCTION);
     }
 
 

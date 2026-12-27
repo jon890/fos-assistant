@@ -66,7 +66,7 @@ test("사이에 다른 일이 있으면 줄을 나누고 처음 나온 순서를
   );
 });
 
-test("묶음 안의 실패는 줄에 적고 페이지는 못 열었다고 기억은 실패했다고 말한다", () => {
+test("묶음 안의 실패는 줄에 적고 페이지는 못 열었다고 누르기와 검색, 기억은 실패했다고 말한다", () => {
   const pages = group([
     tool("web_extract", { key: "a" }),
     tool("web_extract", { key: "b", state: "failed" }),
@@ -76,6 +76,13 @@ test("묶음 안의 실패는 줄에 적고 페이지는 못 열었다고 기억
   ]);
   assert.equal(pages.label, "웹 페이지 5곳을 읽었어요");
   assert.equal(pages.failure, "5곳 중 3곳은 못 열었어요");
+
+  const failureOf = (name: string) =>
+    group([tool(name, { key: "a" }), tool(name, { key: "b", state: "failed" })])
+      .failure;
+  assert.equal(failureOf("browser_page_open"), "2곳 중 1곳은 못 열었어요");
+  assert.equal(failureOf("browser_page_click"), "2곳 중 1곳은 실패했어요");
+  assert.equal(failureOf("web_search"), "2곳 중 1곳은 실패했어요");
 
   const memories = group([
     tool("memory_read", { key: "a" }),

@@ -24,6 +24,7 @@ const NODE_TEST_READ_FILES = [
   "src/components/chat/activity/activity-summary.ts",
   "src/components/chat/ask-replies.ts",
   "src/components/chat/queued-bubbles.ts",
+  "src/components/chat/request-boxes.ts",
   "src/components/chat/row-memo.ts",
   "src/components/chat/skill-command.ts",
   "src/components/chat/visible-turns.ts",
