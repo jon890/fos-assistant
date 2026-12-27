@@ -91,8 +91,7 @@ class MemoryProfileMovingApiTest {
     void setUp() {
         String email = "profile-moving-" + UUID.randomUUID() + "@example.test";
         AppUser saved = users.saveAndFlush(AppUser.of(email, "사용자", 1L, UserRole.MEMBER));
-        // 그룹 기억이 섞이지 않게 그룹 없는 요청자로 읽는다
-        user = new CurrentUser(saved.id(), email, "사용자", null, UserRole.MEMBER);
+        user = new CurrentUser(saved.id(), email, "사용자", saved.groupId(), UserRole.MEMBER);
         CurrentUserProvider currentUser = mock(CurrentUserProvider.class);
         when(currentUser.require()).thenReturn(user);
         mvc = MockMvcBuilders.standaloneSetup(

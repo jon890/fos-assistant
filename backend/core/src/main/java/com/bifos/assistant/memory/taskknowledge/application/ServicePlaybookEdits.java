@@ -132,7 +132,7 @@ public class ServicePlaybookEdits {
 
     private void insert(Long editor, String site, Map<String, String> contents) {
         Instant now = clock.instant();
-        var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, null, path,
+        var files = PlaybookFormat.FILES.stream().map(path -> Memory.accepted(MemoryScope.SERVICE, null, path,
             contents.get(path), new MemoryPlacement(MemoryCollection.TASK_KNOWLEDGE, MemoryRetrieval.SEARCH), editor, now)
             .asDocument(fileKey(site, path)).continuingFrom(revisions.lastDeletedServiceRevision(fileKey(site, path)))).toList();
         // 같은 사이트를 동시에 만들면 파일 key 의 유일 제약이 전체 트랜잭션을 되돌린다.

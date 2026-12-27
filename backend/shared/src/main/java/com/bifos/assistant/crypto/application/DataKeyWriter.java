@@ -33,7 +33,7 @@ public class DataKeyWriter {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Optional<UserDataKey> find(KeyOwner owner) {
-        return owner.group() ? keys.findByGroupId(owner.id()) : keys.findByUserId(owner.id());
+        return keys.findByUserId(owner.id());
     }
 
 
