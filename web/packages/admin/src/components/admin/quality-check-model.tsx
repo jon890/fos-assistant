@@ -92,7 +92,7 @@ async function save(option: Option | null): Promise<CheckModel | string> {
         ? await clearCheckModel()
         : await chooseCheckModel(option.category, option.tier);
     if (response.status === 400)
-      return "저장하지 못했어요. 그룹에서 끈 범주이거나 그 단계에 모델이 없어요.";
+      return "저장하지 못했어요. 관리자가 끈 범주이거나 그 단계에 모델이 없어요.";
     if (!response.ok) return await describeFailure(response);
     return option === null
       ? { category: null, tier: null, unreadable: false }

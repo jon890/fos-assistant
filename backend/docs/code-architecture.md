@@ -116,7 +116,7 @@ Gradle 모듈은 아래 표의 순서로 쌓이고, 아래 모듈은 위 모듈�
 | `worktree` | 작업 보드의 대기와 진행 중 작업 조립과 열 판정, `GET /api/v1/work-tree`. 다른 패키지의 기록을 모아 읽기만 한다([`docs/features/agent/work-tree/README.md`](../../docs/features/agent/work-tree/README.md), [ADR-20261207 / work-tree](adr/ADR-20261207-work-tree.md)) |
 | `taskcatalog` | 할 일 화면의 개인화 API. 보드 대기 카드의 이어 하기 열쇠와 [이어 하기], "추천" 탭의 비서의 제안과 그 시작, 숨기기, 되돌리기. 읽고 고르기만 하고 원본의 쓰기는 각 패키지의 입구로 한다([`docs/features/agent/task-catalog/README.md`](../../docs/features/agent/task-catalog/README.md)) |
 | `workspace` | 사용자 실행 공간의 파일 목록과 본문, 권한 도우미로 지우기, 관리자의 공간별 용량([`docs/features/agent/workspace/flow.md`](../../docs/features/agent/workspace/flow.md) 의 "실행 공간 파일") |
-| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 확인 한 번의 기록(`quality_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
+| `quality` | 배포 뒤 확인과 품질 평가의 평가 전용 사용자, 평가 DB 접속(`quality.store`)과 접속 뒤 처리(`quality.startup`), 도는 실행기 세기(`quality.liverun`), 확인 한 번의 기록(`eval_run`), 기능별 규칙 판정, 기능 묶음 평가([`docs/features/admin/agent-quality/README.md`](../../docs/features/admin/agent-quality/README.md)) |
 
 검사: `ArchitectureRules.SHARED_DOES_NOT_DEPEND_ON_DOMAINS`
 
@@ -390,6 +390,7 @@ class UserExecutionLimitBackgroundTest { ... }
 - **DB 에 남긴 줄은 `DatabaseCleanupListener` 가 지운다.** `@AfterEach` 에서 `DELETE FROM` 을 부르지 않는다.
   `@BackendIntegrationTest` 가 이 리스너를 건다. H2 와 `@MysqlIntegrationTest` 검사에서 모두 돈다.
   컨텍스트가 뜬 직후의 줄을 기준으로, 검사가 더한 줄은 지우고 고치거나 지운 줄은 되돌린다. 새 표를 더해도 고칠 곳이 없다.
+  평가 DB 처럼 비서 DB 가 아닌 것은 `ExtraTestDatabase` 빈으로 두면 함께 되돌린다.
   백그라운드 작업의 join 과 `@Transactional` 검사의 되돌리기가 끝난 뒤에 돈다.
   검사가 붙잡은 대역(`holdSubmits()` 등), 메모리 상태, 파일은 지금처럼 `@AfterEach` 가 정리한다.
 - **검사가 띄운 백그라운드 작업은 그 검사 안에서 끝난다.**

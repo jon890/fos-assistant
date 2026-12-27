@@ -8,6 +8,8 @@ import com.bifos.assistant.connector.connection.application.ConnectorIcons;
 import com.bifos.assistant.shared.contract.connectors.ConnectorIconView;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionAttachment;
 import com.bifos.assistant.connector.connection.application.dto.ConnectionSnapshot;
+import com.bifos.assistant.connector.connection.application.dto.RemainingBrowserLogin;
+import com.bifos.assistant.connector.connection.application.port.RemainingBrowserLogins;
 import com.bifos.assistant.connector.connection.application.port.ScheduledTaskStates;
 import com.bifos.assistant.shared.contract.connectors.ConnectionView;
 import com.bifos.assistant.shared.contract.connectors.ConnectorView;
@@ -42,6 +44,7 @@ public class ConnectorConnectionController {
     private final ConnectionSecretCopies secretCopies;
     private final List<ConnectionLifecycleListener> lifecycle;
     private final ScheduledTaskStates scheduledTasks;
+    private final RemainingBrowserLogins browserLogins;
     private final CurrentUserProvider currentUser;
 
 
@@ -100,11 +103,13 @@ public class ConnectorConnectionController {
     public ConnectionView disconnect(@PathVariable String id) {
         CurrentUser user = currentUser.require();
         ConnectionSnapshot disconnected = connections.disconnect(user, id);
+        RemainingBrowserLogin remaining = null;
         if (disconnected.status() == ConnectionStatus.DISCONNECTED) {
             // 해제가 커밋된 뒤다. 연결이 만든 예약 작업을 멈춘다(ADR-20261130 / plugin-routines).
             lifecycle.forEach(listener -> listener.disconnected(user, id));
+            remaining = browserLogins.of(user, id);
         }
-        return ConnectionDtos.connectionView(disconnected, null, scheduledTasks.of(user, id), secretCopies.copied(user, id));
+        return ConnectionDtos.disconnectedView(disconnected, remaining, scheduledTasks.of(user, id), secretCopies.copied(user, id));
     }
 
 
