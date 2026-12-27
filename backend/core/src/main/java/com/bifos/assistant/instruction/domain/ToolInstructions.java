@@ -42,7 +42,7 @@ public final class ToolInstructions {
             "memory_search", "memory_id", "remaining_title", "remaining_content", "remaining_summary", "isError", "message")),
         Map.entry(McpToolName.MEMORY_SET_KINDS, tool(2, "tool-memory-set-kinds", "도구: 기억의 종류 바꾸기",
             "memory_search", "memory_id", "kinds", "saved", "unknown")),
-        Map.entry(McpToolName.KNOWLEDGE_WRITE, tool("tool-knowledge-write", "도구: 개인 지식 쓰기",
+        Map.entry(McpToolName.KNOWLEDGE_WRITE, tool(2, "tool-knowledge-write", "도구: 개인 지식 쓰기",
             "memory_remember", "memory_read", "memory_search", "memory_set_kinds", "user_profile_update", "document_key", "title", "content",
             "summary", "collection", "memory_id", "kinds", "replaces", "saved", "status", "similar_found", "profile_field", "kinds_updated",
             "already_saved", "unknown")),
