@@ -12,7 +12,7 @@ import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.crypto.domain.BinaryCipher;
 import com.bifos.assistant.crypto.domain.SealedText;
 import com.bifos.assistant.shared.error.ApiException;

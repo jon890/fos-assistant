@@ -1,4 +1,4 @@
-package com.bifos.assistant.chat.delivery.infra;
+package com.bifos.assistant.chat.delivery.infra.repository;
 
 import com.bifos.assistant.chat.delivery.domain.DeliveryItems;
 import com.bifos.assistant.chat.delivery.domain.ResultDelivery;

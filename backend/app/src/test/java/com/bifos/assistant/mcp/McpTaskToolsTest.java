@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp;
 
+import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.task.domain.type.TriggerType;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.task.application.dto.ScheduleInput;
@@ -26,10 +28,8 @@ import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.mcp.application.AgentTokenService;
 import com.bifos.assistant.mcp.infra.AgentTokenRepository;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
-import com.bifos.assistant.orchestration.trace.infra.HermesSessionBindingRepository;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;

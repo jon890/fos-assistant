@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.login.infra;
+package com.bifos.assistant.browser.login.infra.repository;
 
 import com.bifos.assistant.browser.login.domain.entity.BrowserSavedLogin;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginKind;
