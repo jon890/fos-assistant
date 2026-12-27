@@ -62,7 +62,7 @@ import tools.jackson.databind.JsonNode;
  * <ul>
  * <li>기본 비서가 없다: {@code AGENT_UNAVAILABLE}
  * <li>기본 비서의 profile 에 판정 plugin 이 없거나 읽지 못했다, 또는 살펴보기를 설정으로 껐다: {@code BLOCKED}. 위험한 도구를 막을 수 없다
- * <li>판정 plugin 을 확인했고 맡길 곳, 기본 비서에 붙은 켜진 연결, 플러그인 줄, 멈춘 일, 미뤄 둔 살펴보기, 켜진 웹 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를
+ * <li>판정 plugin 을 확인했고 맡길 곳, 기본 비서에 붙은 켜진 연결, 플러그인 줄, 멈춘 일, 미뤄 둔 살펴보기, 켜진 웹 서비스, 다시 연결해야 하는 서비스가 모두 없다: {@code NO_CONNECTIONS}. 대화와 푸시를
  * 남기지 않는다. 멈춘 일을 짚는 설정을 껐으면 맡길 곳과 켜진 연결, 미뤄 둔 살펴보기, 켜진 웹 서비스가 없을 때 바로 건너뛴다
  * </ul>
  *
@@ -128,7 +128,9 @@ class BriefingTargets implements BriefingDelegateGuides {
         BriefingResumeProperties settings = resume.current();
         // 알리지 않고 넘긴 살펴보기가 있으면 켜진 연결이 없어도 브리핑을 연다. 가상 소식을 준비한 평가는 그 소식만 본다
         List<Held> held = news.isEmpty() ? heldChecks.forBriefing(owner.id(), clock.instant()) : List.of();
-        if (!connected && !settings.enabled() && held.isEmpty()) {
+        // 권한이 만료돼 매일 빠지는 서비스는 그 한 줄만 있어도 브리핑으로 알린다. 가상 소식을 준비한 평가는 그 소식만 본다
+        List<ConnectorConnection> lost = news.isEmpty() ? connections.lost(owner.id()) : List.of();
+        if (!connected && !settings.enabled() && held.isEmpty() && lost.isEmpty()) {
             skip.accept(TaskRunReason.NO_CONNECTIONS);
             return false;
         }
@@ -145,12 +147,12 @@ class BriefingTargets implements BriefingDelegateGuides {
             List<Stop> stops = settings.enabled() && news.isEmpty() ? stops(owner, settings) : List.of();
             // 기본 비서에 켜진 연결이 있으면 줄이 없어도 비서가 그 도구로 직접 읽으므로 연다
             if (delegates.isEmpty() && !enabledAgentIds.contains(primary.get().id()) && context.lines().isEmpty()
-                && stops.isEmpty() && web.isEmpty() && held.isEmpty()) {
+                && stops.isEmpty() && web.isEmpty() && held.isEmpty() && lost.isEmpty()) {
                 skip.accept(TaskRunReason.NO_CONNECTIONS);
                 return false;
             }
             boolean evaluation = briefing.map(Task::evaluation).orElse(false);
-            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops).withHeld(held), evaluation, check -> {
+            proactiveChecks.startBriefing(owner, primary.get().code(), delegates, context.withStops(stops).withHeld(held).withLost(titles(lost)), evaluation, check -> {
                 if (!link.test(check.id(), check.conversationId())) {
                     throw new IllegalStateException("morning briefing could not link its task run");
                 }
@@ -185,6 +187,17 @@ class BriefingTargets implements BriefingDelegateGuides {
             .filter(connection -> guides.containsKey(connection.connectorId()) && catalog.containsKey(connection.connectorId()))
             .map(connection -> new UserGuide(catalog.get(connection.connectorId()).title(), guides.get(connection.connectorId())))
             .toList();
+    }
+
+
+    /** 화면에 쓰는 플러그인 제목이다. 카탈로그에 없으면 번호를 쓴다. */
+    private List<String> titles(List<ConnectorConnection> lost) {
+        if (lost.isEmpty()) {
+            return List.of();
+        }
+        Map<String, ConnectorManifest> catalog = connections.catalog().orElseGet(Map::of);
+        return lost.stream().map(ConnectorConnection::connectorId)
+            .map(id -> catalog.containsKey(id) ? catalog.get(id).title() : id).toList();
     }
 
 

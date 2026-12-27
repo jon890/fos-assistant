@@ -63,6 +63,16 @@ public class BriefingConnections {
     }
 
 
+    /**
+     * 브리핑에 켜 두었지만 서비스가 권한 갱신을 거절해 다시 연결할 때까지 읽을 수 없는 연결이다. 사용자가 끊은 연결과 연결을 마친 적 없는 줄은 들지 않는다.
+     */
+    public List<ConnectorConnection> lost(long userId) {
+        return connections.findByUserIdAndStatus(userId, ConnectionStatus.PENDING).stream()
+            .filter(connection -> connection.briefingEnabled() && connection.fields().auth().reconnectRequired())
+            .toList();
+    }
+
+
     @Transactional
     public void update(long userId, String connectorId, boolean enabled) {
         if (connections.updateBriefingEnabled(userId, connectorId, enabled) == 0

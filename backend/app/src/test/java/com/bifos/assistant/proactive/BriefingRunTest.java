@@ -441,6 +441,26 @@ class BriefingRunTest extends EventWatchTestSupport {
 
 
     @Test
+    @DisplayName("하나뿐인 연결의 권한이 만료되면 건너뛰지 않고 다시 연결해야 하는 서비스로 알리게 하며, 그 서비스를 브리핑에서 끄거나 사용자가 끊었으면 건너뛴다")
+    void expiredConnectionIsTold() throws InterruptedException {
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", user.id());
+        assertThat(fire(SEVEN).reason()).as("만료 표시가 없으면 연결을 마치지 않은 것이다").isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        jdbc.update("UPDATE connector_connection SET fields = ? WHERE user_id = ?",
+            "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}", user.id());
+        answerWith(BRIEFING);
+
+        assertThat(fire(SEVEN.plusSeconds(86_400)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+
+        assertThat(stub().received().getLast().input()).contains("다시 연결해야 하는 서비스: ");
+        briefings.updateConnector(user.id(), CONNECTOR, false);
+        assertThat(fire(SEVEN.plusSeconds(2 * 86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        briefings.updateConnector(user.id(), CONNECTOR, true);
+        jdbc.update("UPDATE connector_connection SET status = 'DISCONNECTED' WHERE user_id = ?", user.id());
+        assertThat(fire(SEVEN.plusSeconds(3 * 86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+    }
+
+
+    @Test
     @DisplayName("기본 비서에만 켜진 연결이 있으면 맡길 곳, 브리핑 줄, 웹 서비스가 없어도 브리핑이 돌아 Hermes 를 부른다")
     void primaryOnlyConnectionOpensBriefing() throws InterruptedException {
         jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());

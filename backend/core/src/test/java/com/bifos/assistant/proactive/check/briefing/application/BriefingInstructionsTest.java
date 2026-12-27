@@ -7,6 +7,8 @@ import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext;
 import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Stop;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,18 @@ class BriefingInstructionsTest {
         assertThat(rules).contains("그 서비스에 새 소식이나 일정이 없다고 말하지 않고", "확인하지 못했다고 한 줄로 적는다",
             "[SILENT] 로 답하지 않는다");
         assertThat(rules).contains("메일 주소, 전화번호, 계좌와 카드와 주문 번호, 집 주소는 답에 옮겨 적지 않고");
+    }
+
+
+    @Test
+    @DisplayName("다시 연결해야 하는 서비스가 있을 때만 그 이름을 입력에 넣고 한 줄로 알리게 하며 조용히 끝내지 않게 한다")
+    void briefingTellsLostConnections() {
+        BriefingContext lost = BriefingContext.EMPTY.withLost(List.of("데모 메일"));
+
+        assertThat(BriefingInput.sections(lost, LocalDate.of(2026, 12, 26), ZoneOffset.UTC, "UTC")).contains("다시 연결해야 하는 서비스: 데모 메일");
+        assertThat(BriefingInstructions.briefing(SET, lost)).contains("다시 연결해야 확인할 수 있다고 한 줄로 적는다", "이 구역이 있으면 [SILENT] 로 답하지 않는다");
+        assertThat(BriefingInput.sections(BriefingContext.EMPTY, LocalDate.of(2026, 12, 26), ZoneOffset.UTC, "UTC")).isEmpty();
+        assertThat(BriefingInstructions.briefing(SET, BriefingContext.EMPTY)).doesNotContain("다시 연결해야 확인할 수 있다고");
     }
 
 

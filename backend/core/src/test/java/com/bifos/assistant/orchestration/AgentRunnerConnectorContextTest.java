@@ -253,6 +253,19 @@ class AgentRunnerConnectorContextTest {
 
 
     @Test
+    @DisplayName("브리핑이 맡긴 자식은 공용 playbook 의 사이트 목록을 받지 않고, 다른 살펴보기가 맡긴 자식은 받는다")
+    void leavesPlaybookListOutOfBriefingChild() {
+        when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)), Optional.of(check(CheckTrigger.BRIEFING)));
+
+        runTreeChild();
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any(), eq(true));
+        runTreeChild();
+
+        verify(contextAssembler).withResponseInstructions(any(), any(), any(InstructionScope.class), anyBoolean(), any(), eq(false));
+    }
+
+
+    @Test
     @DisplayName("아침 8시에 살펴보기가 맡긴 자식은 질문 없이 Memory 를 읽고 지시가 한국 날짜로 끝나며, 기억을 남기는 지침과 이어서 할 일 절은 받지 않는다")
     void excludesRememberInstructionsFromProactiveChild() {
         when(proactiveChecks.findByRootExecutionId(10L)).thenReturn(Optional.of(check(CheckTrigger.SCHEDULED)));
@@ -579,6 +592,18 @@ class AgentRunnerConnectorContextTest {
             CredentialScope.DEDICATED,
             AgentVisibility.PRIVATE,
             1L);
+    }
+
+
+    private void runTreeChild() {
+        runner.run(user, Conversation.startedBy(user.id(), "대화", 2L, Instant.now()), agent(), RunInput.of("일"), 10L, 10L, RunSession.fresh(),
+            execution -> {
+            },
+            (execution, runId) -> {
+            },
+            () -> false,
+            null,
+            null);
     }
 
 
