@@ -23,7 +23,7 @@ import com.bifos.assistant.subscription.application.dto.CredentialRewrite;
 import com.bifos.assistant.subscription.config.SubscriptionProperties;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
 import com.bifos.assistant.subscription.domain.type.CredentialState;
-import com.bifos.assistant.subscription.infra.ProviderCredentialRepository;
+import com.bifos.assistant.subscription.infra.repository.ProviderCredentialRepository;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.user.domain.AppUser;

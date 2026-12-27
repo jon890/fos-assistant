@@ -29,6 +29,12 @@ class CheckTurnTest {
 
 
         @Override
+        public boolean startedByPerson() {
+            return false;
+        }
+
+
+        @Override
         public boolean evaluation() {
             return false;
         }

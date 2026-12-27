@@ -265,6 +265,18 @@ public final class ToolDetailRedactor {
 
 
     /**
+     * 한 줄이 대상 하나인 목록 글에 {@link #redactPlain} 의 규칙을 건다. 줄에 걸친 비밀값도 가리되, 비밀 이름 뒤의 값이 여는 대괄호나 중괄호로 시작해도 글 전체가
+     * 아니라 그 값이 닫히는 줄까지만 가린다. 한 줄 때문에 다른 대상까지 사라지지 않게 한다.
+     */
+    public static String redactLines(String text) {
+        // 이름 붙은 값의 규칙은 U+2028 같은 줄바꿈을 값의 일부로 읽는다. 줄을 나누는 기준과 맞춘다.
+        String lines = text.replaceAll("\\R", "\n");
+        return SecretContentRedactor.redactAssignments(
+            SecretContentRedactor.hideStructuredValues(SecretTokenShapes.redactText(lines, SecretTokenShapes.KEEP_IDENTIFIERS)));
+    }
+
+
+    /**
      * 글에 비밀 이름이 붙은 값({@code token=...}, {@code Authorization: ...})이 있는가. 길이 규칙은 보지 않는다. 주소의 질의는 {@code ?}, {@code &},
      * {@code #} 에서 나눠 본다.
      */

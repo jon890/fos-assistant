@@ -1,10 +1,16 @@
 // 비서의 누르기가 연 새 창을 남기고 닫는 규칙을 실제 Chromium 으로 확인한다.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
-import { OpenedWindows } from "../service/opened-window.ts";
+import type { BrowserConnection } from "../service/connection.ts";
+import { OpenedWindows, type Press } from "../service/opened-window.ts";
+import { cdpHttp, DeadlineExceeded } from "../service/operations.ts";
 import type { ScreenCdp } from "../service/stream-cdp.ts";
+import { BrowserWindows } from "../service/windows.ts";
 import { desk } from "./dialog-desk.ts";
 import { SHOP, until } from "./live-browser.ts";
 
@@ -12,7 +18,12 @@ import { SHOP, until } from "./live-browser.ts";
 const OWNED = "http://plugin.example.net";
 
 /** 보낸 명령을 `세션 명령` 으로 적는 가짜 연결과, 그 연결에 창이 붙는 사건을 만드는 함수다. */
-async function faked(refuse?: string) {
+async function faked(
+  refuse?: string,
+  answer: (method: string) => Promise<unknown> = async () => ({}),
+  watch = (cdp: ScreenCdp, press: () => Press) =>
+    OpenedWindows.watch(cdp, "A", press),
+) {
   const sent: string[] = [];
   const cdp = {
     event: (() => {}) as ScreenCdp["event"],
@@ -21,15 +32,11 @@ async function faked(refuse?: string) {
     send: async (method: string, _params?: object, session = "") => {
       sent.push(`${session} ${method}`.trim());
       if (method === refuse) throw new Error("cdp");
-      return {};
+      return answer(method);
     },
   };
   const press = { ok: true };
-  const opened = await OpenedWindows.watch(
-    cdp as unknown as ScreenCdp,
-    "A",
-    () => press,
-  );
+  const opened = await watch(cdp as unknown as ScreenCdp, () => press);
   const attach = async (id: string, openerId: string) => {
     cdp.event("Target.attachedToTarget", {
       sessionId: "s" + id,
@@ -160,6 +167,52 @@ test("남은 시간이 모자라면 먼저 답하고, 닫힐 창은 숨긴 채 �
   assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
   assert.equal(hidden.size, 0);
   await ending;
+});
+
+test("다음 누르기는 앞 누르기의 연결이 끊긴 뒤에 감시를 켜고, 마감까지 끊기지 않으면 켜지 않는다", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "fos-opened-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  let next!: (signal: AbortSignal) => Promise<OpenedWindows>;
+  const { sent, attach, request, close } = await faked(
+    undefined,
+    undefined,
+    (cdp, press) => {
+      const connection = { whole: async () => cdp };
+      const windows = new BrowserWindows(
+        cdpHttp(0),
+        connection as unknown as BrowserConnection,
+        directory,
+      );
+      next = (signal) => windows.watchOpened("A", press, signal);
+      return next(new AbortController().signal);
+    },
+  );
+  const watches = () =>
+    sent.filter((each) => /^(Target.setAutoAttach|연결)/.test(each));
+  await attach("B", "A");
+  await close(0);
+  await assert.rejects(next(AbortSignal.timeout(100)), DeadlineExceeded);
+  const watching = next(new AbortController().signal);
+  await pause(100);
+  assert.deepEqual(watches(), ["Target.setAutoAttach"]);
+  request("B");
+  await watching;
+  assert.deepEqual(watches(), [
+    "Target.setAutoAttach",
+    "연결 끊기",
+    "Target.setAutoAttach",
+  ]);
+});
+
+test("검사를 걸지 못한 창이 닫기에 답하지 않아도 상한까지만 기다리고 연결을 끊는다", async () => {
+  const { attach, close, closed } = await faked("Fetch.enable", (method) =>
+    method === "Page.close" ? new Promise(() => {}) : Promise.resolve({}),
+  );
+  await attach("B", "A");
+  const began = performance.now();
+  await close(4000);
+  assert.ok(performance.now() - began < 3500);
+  assert.deepEqual(closed(), ["닫기 B", "연결 끊기"]);
 });
 
 test("검사를 걸지 못한 새 창은 풀지 않고 닫는다", async () => {
@@ -430,14 +483,17 @@ test(
     });
 
     await t.test("읽기만 하는 누르기가 연 창은 지금처럼 닫는다", async () => {
-      live.pages.set("/start", `<button onclick="${viewer}">더보기</button>`);
+      live.pages.set(
+        "/start",
+        `<button aria-expanded="false" onclick="${viewer}">더보기</button>`,
+      );
       await fresh();
       await go("start");
       const seen = (await read()).answer;
       const { effect } = seen.result!.page.elements.find(
         ({ label }) => label === "더보기",
       )!;
-      assert.match(String(effect), /^wide:/);
+      assert.match(String(effect), /^expand:/);
       const step = (await act(seen, ["더보기"], {}, effect!)).answer;
       assert.equal(step.ok, true);
       assert.equal((await live.tabs()).length, 1);

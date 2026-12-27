@@ -4,7 +4,6 @@ import { join } from "node:path";
 // 2026-12-26 전체 검사 다섯 실행의 데스크톱 폭 평균 초다. 한 테스트가 여러 조건을 이어 보거나 응답을 오래 기다려
 // 테스트 수만으로는 시간을 가늠하기 어려운 파일만 보정한다.
 const seconds = new Map([
-  ["login-card-place.spec.ts", 73],
   ["login-card.spec.ts", 38],
   ["observe-running.spec.ts", 18],
   ["purchase-choice-card.spec.ts", 37],
@@ -71,6 +70,7 @@ const seconds = new Map([
  */
 export const PURE_SPECS = [
   "avatar-packs.spec.ts",
+  "card-place.spec.ts",
   "page-read-script.spec.ts",
   "payment-keypad.spec.ts",
   "login-form-script.spec.ts",
@@ -78,6 +78,7 @@ export const PURE_SPECS = [
   "login-keep-script.spec.ts",
   "login-screen-script.spec.ts",
   "provider-targets.spec.ts",
+  "saved-accounts-card.spec.ts",
 ];
 
 /** 휴대폰 폭에서도 돌릴 테스트의 제목 끝에 붙이는 태그다. 표시가 없는 테스트는 데스크톱에서만 돈다. */

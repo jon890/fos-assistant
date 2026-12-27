@@ -28,11 +28,11 @@ application 이 새로 보는 것은 포트 DTO 의 boolean 하나(`HermesRunRes
 
 | 모듈 | 이번에 맡는 것 |
 | --- | --- |
-| `hermes/infra/HttpHermesRunsClient` | 포트 구현. v0.23.2 응답이면 아래 `HermesSessionRuns` 에 맡긴다. 파일 길이 상한 때문에 번역을 나눴다 |
-| `hermes/infra/HermesSessionRuns`(새 class) | `queued`, `unknown`, v0.23.2 의 `cancelled` 번역, `resolve-unknown` 호출, 중지의 409 `unknown_execution` 판정, 조회 응답에 빠진 칸 채우기(`HermesRunEnding`), `releaseIfLost` |
-| `hermes/infra/HermesRunReplay`(새 class) | 끝난 실행의 사건 보관분에서 끝 사건만 읽는다. 읽기 전체에 `assistant.hermes.terminal-event-read-timeout` 상한을 둔다 |
-| `hermes/infra/HermesRunEventStream` | 받은 끝 사건(`HermesRunTerminal`)을 `HermesRunTerminals` 에 넘기기, `duration` 0 처리 |
-| `hermes/infra/HermesRunTerminals`(새 class) | profile 과 run 번호마다 받은 종료 사건 하나, 이 프로세스가 중지를 보낸 run, 끝 상태를 확인한 run 을 메모리에 짧게 둔다 |
+| `hermes/infra/client/HttpHermesRunsClient` | 포트 구현. v0.23.2 응답이면 아래 `HermesSessionRuns` 에 맡긴다. 파일 길이 상한 때문에 번역을 나눴다 |
+| `hermes/infra/client/HermesSessionRuns`(새 class) | `queued`, `unknown`, v0.23.2 의 `cancelled` 번역, `resolve-unknown` 호출, 중지의 409 `unknown_execution` 판정, 조회 응답에 빠진 칸 채우기(`HermesRunEnding`), `releaseIfLost` |
+| `hermes/infra/client/HermesRunReplay`(새 class) | 끝난 실행의 사건 보관분에서 끝 사건만 읽는다. 읽기 전체에 `assistant.hermes.terminal-event-read-timeout` 상한을 둔다 |
+| `hermes/infra/client/HermesRunEventStream` | 받은 끝 사건(`HermesRunTerminal`)을 `HermesRunTerminals` 에 넘기기, `duration` 0 처리 |
+| `hermes/infra/client/HermesRunTerminals`(새 class) | profile 과 run 번호마다 받은 종료 사건 하나, 이 프로세스가 중지를 보낸 run, 끝 상태를 확인한 run 을 메모리에 짧게 둔다 |
 | `hermes/application/port/HermesRunsClient` | `releaseIfLost(apiBaseUrl, profileName, runId)` 를 더한다. 그 run 이 잃은 실행이면 해제하고, 아니면 아무것도 하지 않는다. 기본 구현은 아무것도 하지 않는다 |
 | `hermes/application/dto/HermesRunResult` | `pendingSteerKnown` 필드를 더한다. 기존 생성자는 `true` 로 채워 지금 호출자를 바꾸지 않는다 |
 | `chat/turn/ChatTurnRunner`, `chat/recovery/RecoveredRunRecorder` | steer 정리에서 `pendingSteerKnown()` 이 거짓이면 중지 판정보다 먼저 `SteerSettlement.unknown()` 을 고른다 |
