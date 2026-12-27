@@ -17,6 +17,7 @@ import com.bifos.assistant.chat.conversation.domain.type.SteerState;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -295,6 +296,28 @@ class PendingMessagesTest {
         assertThat(cards.followedExecutionIds()).containsExactly(7L);
         assertThat(cards.append("새 요청", NOW).followedExecutionIds()).isEmpty();
         assertThat(PendingMessages.EMPTY.followedExecutionIds()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("한 turn 에는 잇는 글을 줄 순서대로 계정이 같은 데까지만 싣고, 새 글은 잇는 글이 없을 때만 싣는다")
+    void narrowsBatchToOneAccount() {
+        PendingMessages queue = following(following(following(following(PendingMessages.EMPTY.append("새 글", NOW), "공용 1", 1L), "공용 2", 2L), "구독", 10L),
+            "공용 3", 3L);
+        Function<Long, Boolean> personal = execution -> execution >= 10;
+
+        PendingMessages first = queue.forOneAccount(personal);
+        assertThat(first.merged()).isEqualTo("공용 1\n\n공용 2");
+        PendingMessages second = queue.without(first.batchIds());
+        assertThat(second.forOneAccount(personal).merged()).isEqualTo("구독");
+        PendingMessages third = second.without(second.forOneAccount(personal).batchIds());
+        assertThat(third.forOneAccount(personal).merged()).isEqualTo("공용 3");
+        assertThat(third.without(third.forOneAccount(personal).batchIds()).forOneAccount(personal).merged()).isEqualTo("새 글");
+    }
+
+
+    private static PendingMessages following(PendingMessages queue, String text, Long executionId) {
+        return queue.append(text, NOW, null, null, PlanEdit.NONE, TextSource.CARD, executionId, false, Followed.of(executionId));
     }
 
 

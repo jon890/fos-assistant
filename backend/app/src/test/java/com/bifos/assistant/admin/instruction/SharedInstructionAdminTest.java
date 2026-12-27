@@ -24,7 +24,9 @@ import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -50,7 +52,25 @@ class SharedInstructionAdminTest {
     /** 다른 테스트가 쓰지 않는 그룹 번호에서 시작한다. */
     private static final AtomicLong NEXT_GROUP = new AtomicLong(7_414_000_000L);
 
-    private static final InstructionSectionKey KEY = InstructionSectionKey.SERVICE_CONCEPTS;
+    /** 그룹마다 고치는 절이고 대화와 예약 작업 지침의 맨 끝에 든다. */
+    private static final InstructionSectionKey KEY = InstructionSectionKey.WORK_WRAPUP;
+
+    /** 글을 DB 로 옮긴 절이다. */
+    private static final Set<InstructionSectionKey> STORED = EnumSet.of(
+        InstructionSectionKey.ANSWER_FORMAT,
+        InstructionSectionKey.RESULT_BLOCK,
+        InstructionSectionKey.TOOL_CALL,
+        InstructionSectionKey.TOOL_FAILURE,
+        InstructionSectionKey.APPROVAL_CARD,
+        InstructionSectionKey.RELOGIN,
+        InstructionSectionKey.CONNECTION_CARD,
+        InstructionSectionKey.TASK_KNOWLEDGE,
+        InstructionSectionKey.SERVICE_CONCEPTS,
+        InstructionSectionKey.SEARCH,
+        InstructionSectionKey.VERIFY,
+        InstructionSectionKey.REPORTED_PROBLEM,
+        InstructionSectionKey.CONNECTED_FACTS,
+        InstructionSectionKey.CALENDAR);
 
     private static final Pattern HEADING = Pattern.compile("^# ", Pattern.MULTILINE);
 
@@ -107,12 +127,14 @@ class SharedInstructionAdminTest {
 
         assertThat(sections).hasSize(InstructionSectionKey.values().length);
         // 글을 DB 로 옮긴 절은 첫 버전부터 이력이 있다. InstructionDocumentsTest 가 본다
-        assertThat(sections).filteredOn(section -> section.key() != InstructionSectionKey.CONNECTED_FACTS).allSatisfy(section -> {
+        assertThat(sections).filteredOn(section -> !STORED.contains(section.key())).allSatisfy(section -> {
             assertThat(section.state()).isEqualTo(SharedInstructionState.DEFAULT);
             assertThat(section.body()).isEqualTo(section.defaultBody());
             assertThat(section.revision()).isZero();
             assertThat(section.versions()).isEmpty();
         });
+        assertThat(sections).filteredOn(SharedInstructionSection::installationWide).as("저장하면 모든 그룹에 적용되는 절").extracting(SharedInstructionSection::key)
+            .containsExactlyInAnyOrderElementsOf(STORED);
         assertThat(sections.getFirst().scopes()).containsExactly(InstructionScope.values());
         assertThat(sections.get(1).warning()).contains("결과 카드가 그려지지 않을 수 있다");
         assertThat(sections.getFirst().warning()).isNull();
@@ -138,7 +160,7 @@ class SharedInstructionAdminTest {
         String headed = "첫 문단\n\n# 안쪽 제목\n둘째 문단";
         SharedInstructionSection saved = editor.save(admin, KEY, headed + "\n\n", 1);
         assertThat(saved.body()).isEqualTo(headed);
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false).text()).endsWith("# 이 서비스의 기능\n\n" + headed);
+        assertThat(shared.compose(groupId, InstructionScope.SCHEDULED, false).text()).endsWith("# 작업 마무리\n\n" + headed);
 
         assertCode(() -> editor.save(admin, KEY, "   ", 2), ErrorCode.SHARED_INSTRUCTION_BLANK);
         assertThat(section().body()).isEqualTo(headed);
@@ -180,7 +202,7 @@ class SharedInstructionAdminTest {
         assertThat(restored.body()).isEqualTo("버전 3");
         assertThat(restored.versions().getFirst()).extracting(SharedInstructionVersion::revision, SharedInstructionVersion::restoredFrom)
             .containsExactly(6L, 3L);
-        assertThat(shared.compose(groupId, InstructionScope.CONVERSATION, true).text()).contains("# 이 서비스의 기능\n\n버전 3\n\n# 최신 정보와 출처");
+        assertThat(shared.compose(groupId, InstructionScope.CONVERSATION, true).text()).endsWith("# 작업 마무리\n\n버전 3");
 
         SharedInstructionSection reverted = editor.restore(secondAdmin, KEY, null, 6);
 
@@ -190,7 +212,7 @@ class SharedInstructionAdminTest {
         SharedInstructionSection listed = editor.list(admin).get(KEY.ordinal());
         assertThat(listed.lastSavedByName()).isEqualTo("관리자 나");
         assertThat(listed.lastSavedAt()).isEqualTo(reverted.versions().getFirst().savedAt());
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false).text()).endsWith("# 이 서비스의 기능\n\n" + reverted.defaultBody());
+        assertThat(shared.compose(groupId, InstructionScope.SCHEDULED, false).text()).endsWith("# 작업 마무리\n\n" + reverted.defaultBody());
     }
 
 
@@ -253,7 +275,7 @@ class SharedInstructionAdminTest {
         assertThat(changed.baseDefault()).isEqualTo("옛 기본값");
         assertThat(changed.defaultBody()).isNotEqualTo("옛 기본값");
         assertThat(editor.list(admin).get(KEY.ordinal()).baseDefault()).isEqualTo("옛 기본값");
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false).text()).endsWith("# 이 서비스의 기능\n\n고친 글");
+        assertThat(shared.compose(groupId, InstructionScope.SCHEDULED, false).text()).endsWith("# 작업 마무리\n\n고친 글");
 
         SharedInstructionSection kept = editor.changeDefault(secondAdmin, KEY, DefaultChangeAction.KEEP, 1);
         assertThat(kept.state()).isEqualTo(SharedInstructionState.MODIFIED);
@@ -304,12 +326,13 @@ class SharedInstructionAdminTest {
             assertThat(HEADING.matcher(text).results().count()).as(scope.name()).isEqualTo(sectionCount);
         }
 
-        save(admin, "고친 서비스 기능 글");
+        save(admin, "고친 마무리 글");
 
-        for (InstructionScope scope : InstructionScope.values()) {
-            assertThat(editor.preview(admin, scope)).contains("# 이 서비스의 기능\n\n고친 서비스 기능 글");
+        for (InstructionScope scope : section().scopes()) {
+            assertThat(editor.preview(admin, scope)).contains("# 작업 마무리\n\n고친 마무리 글");
         }
-        assertThat(editor.preview(otherAdmin, InstructionScope.PROACTIVE)).doesNotContain("고친 서비스 기능 글");
+        assertThat(editor.preview(admin, InstructionScope.PROACTIVE)).as("이 절을 넣지 않는 실행").doesNotContain("고친 마무리 글");
+        assertThat(editor.preview(otherAdmin, InstructionScope.SCHEDULED)).doesNotContain("고친 마무리 글");
         assertCode(() -> editor.preview(member, InstructionScope.CONVERSATION), ErrorCode.FORBIDDEN);
     }
 
@@ -322,7 +345,7 @@ class SharedInstructionAdminTest {
         assertThat(sections).flatMap(SharedInstructionSection::qualityBundles)
             .isNotEmpty()
             .allSatisfy(id -> assertThat(bundles.find(id)).as(id).isPresent());
-        assertThat(section().qualityBundles()).containsExactly("service-concepts");
+        assertThat(editor.section(admin, InstructionSectionKey.SERVICE_CONCEPTS).qualityBundles()).containsExactly("service-concepts");
         assertThat(editor.section(admin, InstructionSectionKey.TOOL_CALL).qualityBundles()).isEmpty();
     }
 
@@ -338,7 +361,7 @@ class SharedInstructionAdminTest {
         assertCode(() -> editor.save(admin, KEY, "새 글", 0), ErrorCode.SHARED_INSTRUCTION_UNREADABLE);
         assertThat(settings.read(groupId, KEY.settingKey())).contains("{broken");
         assertThat(editor.section(admin, InstructionSectionKey.MEMORY).state()).isEqualTo(SharedInstructionState.DEFAULT);
-        assertThat(shared.compose(groupId, InstructionScope.PROACTIVE, false).text()).endsWith(section(otherAdmin).defaultBody());
+        assertThat(shared.compose(groupId, InstructionScope.SCHEDULED, false).text()).endsWith(section(otherAdmin).defaultBody());
     }
 
 

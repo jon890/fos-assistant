@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorActionKey;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.application.ConnectorSecretArgumentLookup;
+import com.bifos.assistant.connector.connection.domain.ListedArguments;
 import com.bifos.assistant.connector.connection.domain.ToolPolicy;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -23,6 +24,7 @@ import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import com.bifos.assistant.worklog.application.dto.WorkLogEntry;
 import com.bifos.assistant.worklog.domain.type.WorkLogKind;
 import com.bifos.assistant.worklog.domain.type.WorkLogResult;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +36,8 @@ import org.springframework.stereotype.Component;
  * 플러그인 쓰기와 보내기를 작업 기록에 남기고 결과를 채운다(ADR-20261203 / work-log, 설계 open-agent-tools 「쓰기 계약」).
  *
  * <p>카드 없이 허용한 호출은 판정의 줄 저장과 같은 트랜잭션에서 기록한다. 키는 {@code connector_action} 의 중복 키에
- * {@link WorkLogResults#HOOK_PREFIX} 를 붙인 것이고, 결과는 실행 기록 hook 의 도구 호출 끝({@link PluginCallEnded})이 채운다. 승인 카드로
+ * {@link WorkLogResults#HOOK_PREFIX} 를 붙인 것이고, 결과는 실행 기록 hook 의 도구 호출 끝({@link PluginCallEnded})이 채운다. 시간이 지났거나 연결이
+ * 끊긴 호출은 실패가 아니라 결과 모름으로 채운다. 승인 카드로
  * 실행한 호출은 승인 줄 번호를 키로 실행 직전에 기록하고 실행 결과를 저장할 때 채운다.
  *
  * <p>요약은 인자를 읽지 않고 플러그인 이름과 선언한 도구 제목으로 만든다(설계 DECISION2). 원문은 ADR-047 의 가림을 거친 인자이고, 비밀 인자를
@@ -122,10 +125,26 @@ public class ConnectorWorkLogs {
         try {
             String dedupeKey = ConnectorActionKey.of(ended.profileName(), ended.rootSessionId(), ended.sessionId(), ended.toolCallId()).value();
             actions.findByDedupeKey(dedupeKey).filter(ConnectorAction::passed).ifPresent(action -> results.settleBySource(
-                action.userId(), WorkLogResults.HOOK_PREFIX + dedupeKey, ended.failed() ? WorkLogResult.FAILED : WorkLogResult.DONE));
+                action.userId(), WorkLogResults.HOOK_PREFIX + dedupeKey, result(action, ended)));
         } catch (RuntimeException ex) {
             log.warn("작업 기록의 결과를 채우지 못했다 profile={} reason={}", ended.profileName(), ex.getClass().getSimpleName());
         }
+    }
+
+
+    /** 사람이 할 일에서 멈춘 답은 완료가 아니다. 멈추기 전에 무엇을 했는지 알 수 없어 결과 모름이다. */
+    private WorkLogResult result(ConnectorAction action, PluginCallEnded ended) {
+        if (ended.failed()) {
+            return failure(action, ended.errorType());
+        }
+        return ended.handedOff() ? WorkLogResult.UNKNOWN : WorkLogResult.DONE;
+    }
+
+
+    /** 되지 않은 것이 분명하지 않으면 결과 모름이다. 플러그인의 선언을 읽지 못해도 그렇다. */
+    private WorkLogResult failure(ConnectorAction action, String errorType) {
+        return ConnectorActionDetails.readManifest(catalog, action.connectorId())
+            .filter(manifest -> manifest.unknownErrors().certainFailure(errorType)).isPresent() ? WorkLogResult.FAILED : WorkLogResult.UNKNOWN;
     }
 
 
@@ -135,14 +154,18 @@ public class ConnectorWorkLogs {
 
 
     private WorkLogEntry entry(WorkLogContext context, ConnectorAction action, Optional<ToolPolicy> declared, String key, String argsJson) {
-        String plugin = ConnectorActionDetails.readManifest(catalog, action.connectorId()).map(ConnectorManifest::title)
+        Optional<ConnectorManifest> manifest = ConnectorActionDetails.readManifest(catalog, action.connectorId());
+        String plugin = manifest.map(ConnectorManifest::title)
             .filter(title -> title != null && !title.isBlank()).orElse(action.connectorId());
         String tool = declared.map(ToolPolicy::title).filter(title -> title != null && !title.isBlank())
             .orElse(action.toolName() == null ? action.hermesTool() : action.toolName());
         WorkLogKind kind = declared.map(policy -> !policy.grantable()).orElse(false) ? WorkLogKind.SEND : WorkLogKind.WRITE;
-        Set<String> identifiers = declared.map(ToolPolicy::identifiers).orElse(Set.of());
+        // 대상 이름과 번호는 하나씩 나눠 가린다. 하나 때문에 통째로 가리면 무엇을 했는지도, 되살린 것인지도 알 수 없다.
+        ListedArguments listed = manifest.map(value -> ListedArguments.of(value, action.hermesTool())).orElse(ListedArguments.NONE);
+        Set<String> identifiers = new HashSet<>(listed.ids());
+        declared.map(ToolPolicy::identifiers).ifPresent(identifiers::addAll);
         String raw = argsJson == null ? null : secretArguments.forWorkLog(action.connectorId(), action.hermesTool())
-            .map(secrets -> ToolDetailRedactor.redactArguments(argsJson, identifiers == null ? Set.of() : identifiers, secrets))
+            .map(secrets -> ToolDetailRedactor.redactArguments(listed.split(argsJson), identifiers, secrets))
             .orElse(ToolDetailRedactor.UNDECLARED_ARGUMENTS_HIDDEN);
         return new WorkLogEntry(context, kind, plugin, plugin + "에서 " + tool + object(tool) + " 했다", key, raw);
     }

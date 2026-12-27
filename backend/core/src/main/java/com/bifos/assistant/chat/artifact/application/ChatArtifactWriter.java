@@ -3,7 +3,7 @@ package com.bifos.assistant.chat.artifact.application;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
 import com.bifos.assistant.chat.artifact.domain.type.VaultOrigin;
-import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

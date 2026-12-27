@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
 import com.bifos.assistant.hermes.application.dto.ProfileModelDefaults;
-import com.bifos.assistant.hermes.infra.ProfileModelDefaultsClient;
+import com.bifos.assistant.hermes.infra.client.ProfileModelDefaultsClient;
 import com.bifos.assistant.testsupport.LogCapture;
 import com.bifos.assistant.testsupport.TestHermesProperties;
 import com.sun.net.httpserver.HttpServer;

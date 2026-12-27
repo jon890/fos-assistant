@@ -352,14 +352,11 @@ export class BrowserWindows {
     press: () => Press | undefined,
     signal: AbortSignal,
   ): Promise<OpenedWindows> {
-    // 앞 감시의 연결이 남아 있으면 이번에 열릴 창을 검사가 걸리기 전에 풀어 버린다
-    await this.watched?.ended(signal).catch(() => {
-      throw new DeadlineExceeded();
-    });
     return (this.watched = await OpenedWindows.watch(
-      await this.connection.whole(signal),
+      () => this.connection.whole(signal),
       openerId,
       press,
+      this.watched,
     ));
   }
 

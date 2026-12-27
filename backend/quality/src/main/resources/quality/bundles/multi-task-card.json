@@ -32,7 +32,9 @@
       "title": "모두 실패한 하위 작업의 재시도와 결과 답",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/orchestration/subtask/application/SubtaskRunner.java",
-        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java"
+        "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java",
+        "instructions/tool-failure.md",
+        "instructions/changes/tool-failure/"
       ],
       "timeoutMinutes": 10,
       "pass": {

@@ -9,7 +9,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bifos.assistant.hermes.application.dto.ModelProviderDeclaration;
-import com.bifos.assistant.hermes.infra.HttpHermesModelProviderClient;
+import com.bifos.assistant.hermes.infra.client.HttpHermesModelProviderClient;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.TestHermesProperties;

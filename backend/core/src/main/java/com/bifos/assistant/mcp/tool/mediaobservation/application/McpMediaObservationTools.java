@@ -4,7 +4,7 @@ import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.RetryFailure;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import org.jspecify.annotations.Nullable;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.dto.MediaObservationFailure;
@@ -43,7 +43,7 @@ public class McpMediaObservationTools {
     private final ServiceTimeJson json;
 
 
-    @McpTool(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.LIST_MEDIA_OBSERVATIONS, order = 120, lead = "List the photo observations recorded in this conversation.", rules = McpToolRule.RETRYABLE)
     public McpToolResult list(McpCaller caller, MediaObservationListArguments arguments) {
         return guarded(caller, McpToolName.LIST_MEDIA_OBSERVATIONS, () -> {
             if (arguments.afterAssetId() != null) {
@@ -55,7 +55,7 @@ public class McpMediaObservationTools {
     }
 
 
-    @McpTool(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
+    @McpToolMethod(name = McpToolName.RECORD_MEDIA_OBSERVATION, order = 130, lead = "Record what you observed in an attached photo.", rules = McpToolRule.RETRYABLE)
     public McpToolResult record(McpCaller caller, MediaObservationRecordArguments arguments) {
         return guarded(caller, McpToolName.RECORD_MEDIA_OBSERVATION, () -> {
             var source = new ObservationProvenance(

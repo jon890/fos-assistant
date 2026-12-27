@@ -1,1 +1,0 @@
-저장한 계좌의 `GET`, `POST`, `DELETE /api/v1/me/accounts` 와 `PATCH`, `DELETE /api/v1/me/accounts/{id}`, 번호 전체를 주는 `POST /api/v1/me/accounts/{id}/number` 를 더한다. 목록에는 번호의 뒤 네 자리만 있다. 오류 code `SAVED_ACCOUNT_NOT_FOUND`, `SAVED_ACCOUNT_LIMIT`, `SAVED_ACCOUNT_NICKNAME_TAKEN`, `SAVED_ACCOUNT_UNAVAILABLE`, `SAVED_ACCOUNT_UNREADABLE`, `SAVED_ACCOUNT_CONFLICT` 를 더한다

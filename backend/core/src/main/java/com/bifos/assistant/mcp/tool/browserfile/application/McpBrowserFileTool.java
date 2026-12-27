@@ -12,7 +12,7 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserToolAccess;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileEarlier;
 import com.bifos.assistant.mcp.tool.browserfile.application.dto.BrowserFileSaveArguments;
@@ -74,7 +74,7 @@ public class McpBrowserFileTool {
 
 
     /** 가장 최근에 받은 파일을 요청자의 「내 파일」 에 넣는다. */
-    @McpTool(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
+    @McpToolMethod(name = McpToolName.BROWSER_FILE_SAVE, order = 575, lead = "Give the user the file just downloaded or printed in the browser.", rules = McpToolRule.NOT_IN_CHECK)
     public McpToolResult save(McpCaller caller, BrowserFileSaveArguments arguments) {
         Long conversationId = caller.originExecution().conversationId();
         if (conversationId == null) {

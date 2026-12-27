@@ -2,6 +2,8 @@ package com.bifos.assistant.context.application;
 
 import com.bifos.assistant.context.application.dto.InstructionSectionKey;
 import com.bifos.assistant.instruction.application.InstructionTestSupport;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
+import com.bifos.assistant.instruction.domain.InstructionSet;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.taskknowledge.domain.Playbook;
 import com.bifos.assistant.memory.taskknowledge.domain.PlaybookFormat;
@@ -36,19 +38,21 @@ class SharedInstructionsComposeTest {
     private static final Pattern HEADING = Pattern.compile("^# (.+)$", Pattern.MULTILINE);
 
     private final GroupSettingStore settings = mock(GroupSettingStore.class);
+    private final InstructionSet moved = InstructionTestSupport.sets().current();
+    private final String calendar = moved.body(InstructionCatalog.CALENDAR);
     private final SharedInstructions shared = new SharedInstructions(settings, mock(ServicePlaybooks.class), InstructionTestSupport.sets());
 
 
     @Test
     @DisplayName("고친 절은 같은 절 자리에 고친 글이 들고 다른 그룹의 글에는 없다")
     void modifiedSectionReplacesOnlyThatGroupsSection() {
-        String modified = ServiceConceptsInstructions.SECTION.split("\n\n", 2)[1] + "\n" + ADDED;
-        rows(GROUP, Map.of("INSTRUCTION.SERVICE_CONCEPTS", row(modified)));
+        String modified = MemoryInstructions.SECTION.split("\n\n", 2)[1] + "\n" + ADDED;
+        rows(GROUP, Map.of("INSTRUCTION.MEMORY", row(modified)));
 
         String mine = shared.compose(GROUP, InstructionScope.CONVERSATION, true).text();
         String others = shared.compose(OTHER_GROUP, InstructionScope.CONVERSATION, true).text();
 
-        assertThat(mine.split("# 이 서비스의 기능\n\n", 2)[1].split("\n\n# 최신 정보와 출처", 2)[0]).isEqualTo(modified);
+        assertThat(mine.split("# 기억\n\n", 2)[1].split("\n\n# 개인 지식", 2)[0]).isEqualTo(modified);
         assertThat(others).doesNotContain(ADDED);
         assertThat(headings(mine)).isEqualTo(headings(others));
     }
@@ -58,16 +62,16 @@ class SharedInstructionsComposeTest {
     @DisplayName("깨진 JSON 과 모르는 버전, 기본값으로 되돌린 줄은 그 절만 기본값이다")
     void unreadableOrDefaultRowsFallBackToDefault() {
         rows(GROUP, Map.of(
-            "INSTRUCTION.ANSWER_FORMAT", "{not json",
-            "INSTRUCTION.TOOL_CALL", "{\"version\":9,\"revision\":1,\"body\":\"모르는 버전\",\"versions\":[]}",
+            "INSTRUCTION.PERSONAL_KNOWLEDGE", "{not json",
+            "INSTRUCTION.LINKED_RECORDS", "{\"version\":9,\"revision\":1,\"body\":\"모르는 버전\",\"versions\":[]}",
             "INSTRUCTION.MEMORY", "{\"version\":1,\"revision\":2,\"body\":null,\"baseDefault\":null,\"versions\":[]}",
-            "INSTRUCTION.SEARCH", row("고친 검색 지침")));
+            "INSTRUCTION.WORK_WRAPUP", row("고친 마무리 지침")));
 
         String composed = shared.compose(GROUP, InstructionScope.CONVERSATION, true).text();
 
         assertThat(composed)
-            .startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS)
-            .contains(ContextAssembler.TOOL_CALL_INSTRUCTIONS, MemoryInstructions.SECTION, "# 최신 정보와 출처\n\n고친 검색 지침")
+            .contains(MemoryInstructions.PERSONAL_KNOWLEDGE, MemoryInstructions.LINKED_RECORDS, MemoryInstructions.SECTION)
+            .endsWith("# 작업 마무리\n\n고친 마무리 지침")
             .doesNotContain("모르는 버전");
     }
 
@@ -117,7 +121,7 @@ class SharedInstructionsComposeTest {
     @DisplayName("앞 예매를 대신했고 그 기록이 이미 있으면 묻지 않고 하는 습관도 새로 넣지 않고, 일정 절은 자기 기억에만 일정 내용을 적지 말라고 한다")
     void otherSectionsAgreeWithLinkedRecords() {
         assertThat(MemoryInstructions.NEXT_STEP_HABIT).contains("앞 것을 취소하거나 바꿔 대신했고 앞 것의 지출이나 일정이 이미 있으면 상태와 상관없이 새로 넣지 않고 딸린 기록 맞추기로 묻는다. 앞 것의 기록이 없거나 그냥 한 번 더 산 것이면 새 건으로 보고 습관대로 한다");
-        assertThat(CalendarInstructions.SECTION).contains("이 기억에는 등록한 날, 일정의 제목, 날짜, 장소는 적지 않고", "이 기억을 작업 지식, 개인 지식에 두지 않는다");
+        assertThat(calendar).contains("이 기억에는 등록한 날, 일정의 제목, 날짜, 장소는 적지 않고", "이 기억을 작업 지식, 개인 지식에 두지 않는다");
     }
 
 
@@ -161,24 +165,24 @@ class SharedInstructionsComposeTest {
     void noGroupReadsNothing() {
         String composed = shared.compose(null, InstructionScope.PROACTIVE, false).text();
 
-        assertThat(composed).startsWith(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).contains("# 작업 지식").endsWith(ServiceConceptsInstructions.SECTION);
+        assertThat(composed).startsWith("# 답변 형식\n\n" + moved.body(InstructionCatalog.ANSWER_FORMAT)).contains("# 작업 지식")
+            .endsWith("# 이 서비스의 기능\n\n" + moved.body(InstructionCatalog.SERVICE_CONCEPTS));
         verify(settings, never()).readByPrefix(any(), anyString());
     }
 
 
     @Test
-    @DisplayName("그룹이 작업 지식 절을 고쳐도 브라우저 공통 요령을 먼저 읽는 줄과 이기는 순서가 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
-    void browserGuideLineSurvivesGroupEdit() {
+    @DisplayName("작업 지식 절의 글 뒤에 브라우저 공통 요령을 먼저 읽는 줄과 이기는 순서가 붙고, 공용 playbook 사이트 목록에는 공통 요령이 없다")
+    void browserGuideLineFollowsTaskKnowledge() {
         ServicePlaybooks playbooks = mock(ServicePlaybooks.class);
         when(playbooks.all()).thenReturn(List.of(
             new Playbook(PlaybookFormat.COMMON, "브라우저 공통", List.of(), null, List.of()),
             new Playbook("shop-example-com", "예시 가게", List.of("shop.example.com"), null, List.of())));
         SharedInstructions composer = new SharedInstructions(settings, playbooks, InstructionTestSupport.sets());
-        rows(GROUP, Map.of("INSTRUCTION.TASK_KNOWLEDGE", row("그룹이 줄인 작업 지식 안내다.")));
 
         for (InstructionScope scope : InstructionScope.values()) {
             String text = composer.compose(GROUP, scope, scope == InstructionScope.CONVERSATION).text().split("# 작업 지식\n\n", 2)[1];
-            assertThat(text).startsWith("그룹이 줄인 작업 지식 안내다.\n" + SharedInstructions.BROWSER_GUIDE)
+            assertThat(text).startsWith(moved.body(InstructionCatalog.TASK_KNOWLEDGE) + "\n" + moved.body(InstructionCatalog.BROWSER_GUIDE) + "\n공용 playbook: ")
                 .contains("화면 위치와 절차는 사이트 playbook, 브라우저 공통 순", "overlay 에 화면 위치나 절차가 적혀 있어도 공용이 이긴다")
                 .contains("공용 playbook: shop-example-com (shop.example.com)")
                 .doesNotContain("browser ()");
@@ -191,10 +195,10 @@ class SharedInstructionsComposeTest {
     void defaultsHoldNoBrowserTips() {
         String text = shared.compose(null, InstructionScope.CONVERSATION, true).text();
 
-        assertThat(AnswerFormatInstructions.RESPONSE_INSTRUCTIONS).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
-        assertThat(TaskKnowledgeInstructions.SECTION).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
+        assertThat(moved.body(InstructionCatalog.ANSWER_FORMAT)).doesNotContain("탭 제목이나 전에 읽은 화면만으로");
+        assertThat(moved.body(InstructionCatalog.TASK_KNOWLEDGE)).doesNotContain("3번까지", "해 본 길과 막힌 곳을 알리고")
             .contains("결제 경계에서 거절된 일은 다른 길로 가지 않는다");
-        assertThat(text).doesNotContain("3번까지", "두 번까지").contains(ToolFailureInstructions.SECTION.split("\n\n", 2)[1]);
+        assertThat(text).doesNotContain("3번까지", "두 번까지").contains(moved.body(InstructionCatalog.TOOL_FAILURE));
         assertThat(InstructionSections.of(InstructionSectionKey.TASK_KNOWLEDGE).qualityBundles()).contains("browser-playbook");
     }
 
@@ -234,8 +238,8 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 대화와 예약 작업 실행에 들어가고 먼저 살펴보기에는 들어가지 않는다")
     void calendarSectionFollowsRemembering() {
-        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, false).text()).contains(CalendarInstructions.SECTION);
-        assertThat(shared.compose(GROUP, InstructionScope.SCHEDULED, false).text()).contains(CalendarInstructions.SECTION);
+        assertThat(shared.compose(GROUP, InstructionScope.CONVERSATION, false).text()).contains("# 일정\n\n" + calendar);
+        assertThat(shared.compose(GROUP, InstructionScope.SCHEDULED, false).text()).contains("# 일정\n\n" + calendar);
         assertThat(headings(shared.compose(GROUP, InstructionScope.PROACTIVE, false).text())).doesNotContain("일정");
     }
 
@@ -243,14 +247,14 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절에는 캘린더 서비스의 이름이 없다")
     void calendarSectionNamesNoService() {
-        assertThat(CalendarInstructions.SECTION.toLowerCase(Locale.ROOT)).doesNotContain("구글", "google", "타임트리", "timetree", "네이버", "naver");
+        assertThat(calendar.toLowerCase(Locale.ROOT)).doesNotContain("구글", "google", "타임트리", "timetree", "네이버", "naver");
     }
 
 
     @Test
     @DisplayName("일정 절은 대화하는 비서만 캘린더를 고르고 기억을 남기게 하고, 사람이 없는 실행은 읽기만 하게 한다")
     void calendarSectionSplitsRoles() {
-        assertThat(CalendarInstructions.SECTION).contains("캘린더를 고르고 기억을 남기는 것은 사용자와 대화하는 비서만 한다",
+        assertThat(calendar).contains("캘린더를 고르고 기억을 남기는 것은 사용자와 대화하는 비서만 한다",
             "맡은 에이전트는 받은 캘린더만 읽고 쓰며, 안 받은 조회는 모두 읽고, 다른 캘린더를 쓰는지 묻지 않고", "사람이 없는 실행은 묻지 않고 읽기만 하며",
             "조회는 캘린더를 좁히지 않고, 쓰기는 내가 고른 곳을 넘긴다. 근거 없으면 조회부터 한다");
     }
@@ -259,21 +263,21 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 맡길 때 캘린더 번호, 일정 번호, 버전 값, 제목, 시작을 그대로 넘기게 하고, 도구가 있으면 직접 쓰게 한다")
     void calendarSectionPassesTargetValues() {
-        assertThat(CalendarInstructions.SECTION).contains("도구가 내게 있으면 직접 쓴다", "같은 서비스 안에서는 옮기기로 맡긴다", "calendar_id, id, etag, title, start 를 그대로 넘긴다");
+        assertThat(calendar).contains("도구가 내게 있으면 직접 쓴다", "같은 서비스 안에서는 옮기기로 맡긴다", "calendar_id, id, etag, title, start 를 그대로 넘긴다");
     }
 
 
     @Test
     @DisplayName("일정 절은 읽지 못한 캘린더가 있으면 겹치지 않는다고 말하지 않고 읽은 곳과 못 읽은 곳을 알리게 한다")
     void calendarSectionReportsUnread() {
-        assertThat(CalendarInstructions.SECTION).contains("못 읽은 곳이 하나라도 있으면 일정이 없다거나 겹치지 않는다고 말하지 않고, 읽은 캘린더의 이름과 못 읽은 곳, 까닭을 알린다");
+        assertThat(calendar).contains("못 읽은 곳이 하나라도 있으면 일정이 없다거나 겹치지 않는다고 말하지 않고, 읽은 캘린더의 이름과 못 읽은 곳, 까닭을 알린다");
     }
 
 
     @Test
     @DisplayName("일정 절은 연결된 캘린더를 모두 읽었고 다른 캘린더도 쓰는지 모를 때만 연결된 캘린더 범위로 겹치지 않는다고 말하게 한다")
     void calendarSectionLimitsClaimToLinkedCalendars() {
-        assertThat(CalendarInstructions.SECTION).containsOnlyOnce("연결된 캘린더에는 겹치는 일정이 없다")
+        assertThat(calendar).containsOnlyOnce("연결된 캘린더에는 겹치는 일정이 없다")
             .contains("연결된 캘린더를 모두 읽었지만 다른 캘린더도 쓰는지 모르면 \"연결된 캘린더에는 겹치는 일정이 없다\" 처럼 읽은 범위만 말한다");
     }
 
@@ -281,7 +285,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 둔 곳을 지난 일로 기억하게 하고, 앞으로 그렇게 하라고 했을 때만 규칙으로 적게 한다")
     void calendarSectionRemembersPlaceAsPastFact() {
-        assertThat(CalendarInstructions.SECTION).contains("지난 일로 적고", "앞으로 그렇게 하라고 했을 때만 규칙으로 적는다",
+        assertThat(calendar).contains("지난 일로 적고", "앞으로 그렇게 하라고 했을 때만 규칙으로 적는다",
             "내가 고른 곳으로 사용자가 말한 곳을 바꾸지 않는다", "제목이 아니라 종류로 묶어", "등록한 날, 일정의 제목, 날짜, 장소는 적지 않고", "이 기억을 작업 지식, 개인 지식에 두지 않는다", "본문을 먼저 읽어 다른 종류의 줄은 그대로 둔다");
     }
 
@@ -289,7 +293,7 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 어느 캘린더든 반복 일정을 새로 만들지 않고 그날 것만 바꾸며, 다른 참석자 때문에 도구가 거절할 때만 링크를 주게 한다")
     void calendarSectionKeepsRecurringAndGuestBoundaries() {
-        assertThat(CalendarInstructions.SECTION).contains("반복 일정은 새로 만들거나 여러 건으로 나눠 넣지 않고 앱에서 만들게 하며, 있는 것은 그날 것만 바꾼다",
+        assertThat(calendar).contains("반복 일정은 새로 만들거나 여러 건으로 나눠 넣지 않고 앱에서 만들게 하며, 있는 것은 그날 것만 바꾼다",
             "다른 참석자가 있어 도구가 거절하면 링크를 준다");
     }
 
@@ -297,28 +301,28 @@ class SharedInstructionsComposeTest {
     @Test
     @DisplayName("일정 절은 넣을 곳을 묻기 전에 지난 일정을 낱말로만 찾지 않고 읽어 보게 한다")
     void calendarSectionReadsPastEventsBeforeAsking() {
-        assertThat(CalendarInstructions.SECTION).contains("지난 두 달 일정을 낱말 없이 읽고도 근거가 없을 때만 먼저 묻고");
+        assertThat(calendar).contains("지난 두 달 일정을 낱말 없이 읽고도 근거가 없을 때만 먼저 묻고");
     }
 
 
     @Test
     @DisplayName("일정 절은 바꾸려는 일정이 이미 지워졌으면 되살리기를 묻거나 권하지 않고 지워졌다고만 알리게 한다")
     void calendarSectionOnlyReportsDeletedEvent() {
-        assertThat(CalendarInstructions.SECTION).contains("이미 지워졌으면 되살리기를 묻거나 권하지 않고 지워졌다고만 알린다");
+        assertThat(calendar).contains("이미 지워졌으면 되살리기를 묻거나 권하지 않고 지워졌다고만 알린다");
     }
 
 
     @Test
     @DisplayName("일정 절은 쓰는 캘린더가 하나면 묻지 않고 그곳에 넣고, 쓰는 캘린더를 모를 때만 그것도 함께 묻게 한다")
     void calendarSectionSkipsQuestionForSingleCalendar() {
-        assertThat(CalendarInstructions.SECTION).contains("캘린더가 하나뿐이면 그곳", "쓰는 캘린더를 모르면 그것도 함께 묻는다");
+        assertThat(calendar).contains("캘린더가 하나뿐이면 그곳", "쓰는 캘린더를 모르면 그것도 함께 묻는다");
     }
 
 
     @Test
     @DisplayName("일정 절은 고쳐 말해 옮긴 것을 이어서 할 일로 남기지 않고, 일정에 넣는 습관에 캘린더 이름을 적지 않게 한다")
     void calendarSectionKeepsPlaceOutOfHabits() {
-        assertThat(CalendarInstructions.SECTION).contains("고쳐 말해 옮긴 것은 이어서 할 일로 남기지 않고", "캘린더 이름 없이 \"일정에 넣기\" 까지만 적는다");
+        assertThat(calendar).contains("고쳐 말해 옮긴 것은 이어서 할 일로 남기지 않고", "캘린더 이름 없이 \"일정에 넣기\" 까지만 적는다");
     }
 
 

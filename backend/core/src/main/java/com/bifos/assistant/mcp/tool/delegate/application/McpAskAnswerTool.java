@@ -3,7 +3,7 @@ package com.bifos.assistant.mcp.tool.delegate.application;
 import com.bifos.assistant.shared.domain.type.McpToolName;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
-import com.bifos.assistant.mcp.registry.domain.McpTool;
+import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.DelegateFailure;
@@ -37,7 +37,7 @@ public class McpAskAnswerTool {
 
 
     /** 사용자가 말한 답을 그 질문에 넘긴다. */
-    @McpTool(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
+    @McpToolMethod(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
     public McpToolResult answer(McpCaller caller, AgentAskAnswerArguments arguments) {
         AgentExecution origin = caller.originExecution();
         if (works.kindOf(origin) != WorkOrigin.WORK || origin.questionMessageId() == null) {

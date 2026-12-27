@@ -555,7 +555,9 @@
       "human": false,
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/connector/offer/",
-        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java"
+        "backend/core/src/main/java/com/bifos/assistant/mcp/application/McpToolCatalog.java",
+        "instructions/task-knowledge.md",
+        "instructions/changes/task-knowledge/"
       ]
     }
   }

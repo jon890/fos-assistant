@@ -30,13 +30,11 @@ AgentUserPurge
 AllowedPersonProfileNames
 AllowedUserAccessPolicy
 AllowedUserResolver
-AnswerFormatInstructions
 AnswerPhotoService
 AnswerQualityJudge
 AnswerSiteNotices
 AnswerTexts
 ApprovalAcknowledgeSteps
-ApprovalCardInstructions
 ApprovalRetries
 ApprovalRetryText
 ArtifactAutoVault
@@ -140,7 +138,6 @@ BrowserTurns
 BrowserUsage
 BrowserWebAddress
 BrowserWorkPages
-CalendarInstructions
 CardBrowserKeys
 CardLoginFinish
 CardMemories
@@ -771,13 +768,11 @@ ReloginGate
 RepeatAskFacts
 ReplyInput
 ReplyTargets
-ReportedProblemInstructions
 ResponseKinds
 ResponseTimeBundles
 ResponseTimeLedger
 ResponseTimeRecorder
 ResponseTimeRoundTripJob
-ResultBlockInstructions
 ResultDeliveryReads
 ResultDeliveryRecorder
 ResultDeliveryRecovery
@@ -807,7 +802,6 @@ SentOrigins
 SentTextAttachments
 ServerSecretAdminService
 ServerSecretService
-ServiceConceptsInstructions
 ServiceConnectTabs
 ServiceConnects
 ServicePlaybookEdits
@@ -875,7 +869,6 @@ TaskDispatcher
 TaskFiring
 TaskKnowledge
 TaskKnowledgeCleanup
-TaskKnowledgeInstructions
 TaskKnowledgeOrigins
 TaskKnowledgeTrail
 TaskLabelSource
@@ -907,7 +900,6 @@ ThemePackService
 TierMappingRules
 ToolArguments
 ToolDenialReport
-ToolFailureInstructions
 ToolPurposes
 ToolTraceLedger
 ToolTraceRows
@@ -947,7 +939,6 @@ UserPurgeWriter
 UserPurger
 VapidKeyService
 VaultFileTexts
-VerifyBeforeAnswerInstructions
 WaitingApprovals
 WaitingAsksInstructions
 WaitingCostCloser
