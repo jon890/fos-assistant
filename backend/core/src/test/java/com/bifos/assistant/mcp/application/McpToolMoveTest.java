@@ -4,6 +4,8 @@ import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskRefArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskStateArguments;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
@@ -278,6 +280,30 @@ class McpToolMoveTest {
 
         @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
         public McpToolResult followUpDone(McpCaller caller, FollowUpDoneArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_LIST, order = 310, lead = "List the scheduled tasks of the user.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult taskList(McpCaller caller) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_READ, order = 311, lead = "Read one scheduled task of the user with its full instruction.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult taskRead(McpCaller caller, TaskRefArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_SET_STATE, order = 314, lead = "Pause or resume a scheduled task by setting its state.", rules = {McpToolRule.RETRYABLE, McpToolRule.OPENS_NEW_RUN})
+        public McpToolResult taskSetState(McpCaller caller, TaskStateArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.TASK_DELETE, order = 315, lead = "Delete a scheduled task the user asked to remove.", rules = {McpToolRule.NOT_IN_CHECK, McpToolRule.ATTENDED_ONLY})
+        public McpToolResult taskDelete(McpCaller caller, TaskRefArguments arguments) {
             return null;
         }
     }
