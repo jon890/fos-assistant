@@ -47,6 +47,7 @@ class EntityJsonColumnTest {
 
     /** 직접 만든 변환기와 그 까닭이다. JSON 이 아닌 글이거나 Hibernate 의 JSON 매핑을 쓸 수 없는 것만 둔다. */
     private static final Map<String, String> CONVERTERS = Map.ofEntries(
+        Map.entry("BrowserRefConverter", "JSON 이 아니다. 브라우저 번호의 원문 한 줄이다"),
         Map.entry("StoredActionBodyConverter", "JSON 이 아니다. 암호문이 들고 승인 본문을 해시로 대조해 한 글자도 바꾸지 않는다"),
         Map.entry("ServerSecretMetaConverter", "부가 값이 깨져도 비밀값은 읽어야 한다. JSON 매핑은 줄 전체를 읽지 못한다"),
         Map.entry("QualityResultConverter", "JSON 을 읽지 않는다. 모양을 같은 줄의 kind 가 정해 칸의 타입만으로 읽을 수 없다"),

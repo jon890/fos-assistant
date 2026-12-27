@@ -67,7 +67,7 @@ public class LoginSubmitWatch {
             };
         }
         try {
-            Target target = new Target(running.get().browser().containerId(), running.get().cdp());
+            Target target = running.get().target();
             return service.watch(target, tab.tab(), mode, host, receive, () -> log.info("login watch lost mode={}", mode));
         } catch (RuntimeException ex) {
             log.warn("{} cause={}", failure, FailureCause.trace(ex));

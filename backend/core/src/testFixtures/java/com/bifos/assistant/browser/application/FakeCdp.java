@@ -55,7 +55,7 @@ public final class FakeCdp implements BrowserWindowLink {
     }
 
 
-    public List<BrowserWindow> list(URI cdp) {
+    public List<BrowserWindow> list() {
         if (failList || failOpeners) {
             throw new IllegalStateException("cdp list failed");
         }
@@ -63,19 +63,19 @@ public final class FakeCdp implements BrowserWindowLink {
     }
 
 
-    public BrowserWindow create(URI cdp, String url) {
+    public BrowserWindow create(String url) {
         BrowserWindow created = new BrowserWindow("NEW" + pages.size(), "", url);
         pages.add(created);
         return created;
     }
 
 
-    public void activate(URI cdp, String id) {
+    public void activate(String id) {
         activated.add(id);
     }
 
 
-    public void close(URI cdp, String id) {
+    public void close(String id) {
         if (unclosable.contains(id)) {
             throw new IllegalStateException("cdp close failed");
         }
@@ -91,13 +91,13 @@ public final class FakeCdp implements BrowserWindowLink {
 
     @Override
     public List<BrowserWindow> windows(Target target) {
-        return list(target.cdp()).stream().map(page -> new BrowserWindow(page.id(), page.title(), page.url(), openers.getOrDefault(page.id(), page.openerTabId()))).toList();
+        return list().stream().map(page -> new BrowserWindow(page.id(), page.title(), page.url(), openers.getOrDefault(page.id(), page.openerTabId()))).toList();
     }
 
 
     @Override
     public boolean close(Target target, String id, String urlHash) {
-        close(target.cdp(), id);
+        close(id);
         return true;
     }
 

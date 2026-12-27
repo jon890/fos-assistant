@@ -77,7 +77,7 @@ public class BrowserServiceWindows implements BrowserWindowLink {
 
     private JsonNode call(Target target, ServiceOperation operation, Map<String, Object> body) {
         boolean frame = operation == ServiceOperation.SCREEN_FRAME;
-        ServiceReply reply = client.call(operation, target.containerId(), target.cdp(), frame ? FRAME_DEADLINE : BrowserServiceScreens.DEADLINE,
+        ServiceReply reply = client.call(operation, target.browser(), frame ? FRAME_DEADLINE : BrowserServiceScreens.DEADLINE,
             operation == ServiceOperation.SCREEN_WINDOWS, frame ? BrowserScreenLink.SCREEN : BrowserScreenLink.TOOL, JSON.writeValueAsBytes(body));
         if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
             return ok.result();

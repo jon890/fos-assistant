@@ -1,5 +1,6 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.sql.Timestamp;
 import static org.mockito.Mockito.when;
@@ -1043,7 +1044,7 @@ class CheckoutApprovalTest extends FinancialConnectorTestBase {
         Instant started = clock.instant().minusSeconds(60);
         var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), started);
         browser.beginStart(started);
-        browser.markRunning("container-" + user.id(), started);
+        browser.markRunning(new BrowserRef("container-" + user.id()), started);
         browserRows.saveAndFlush(browser);
         return started;
     }

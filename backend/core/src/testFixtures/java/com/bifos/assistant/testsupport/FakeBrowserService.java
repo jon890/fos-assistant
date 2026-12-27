@@ -1,10 +1,10 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.ServiceVersion;
-import java.net.URI;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
@@ -17,13 +17,13 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * 메모리의 브라우저 서비스다. 주소마다 준비 확인의 답을 테스트가 정하고, 넘긴 열쇠와 지운 열쇠, 탭 정리와 준비 확인 호출을 적는다.
+ * 메모리의 브라우저 서비스다. 브라우저마다 준비 확인의 답을 테스트가 정하고, 넘긴 열쇠와 지운 열쇠, 탭 정리와 준비 확인 호출을 적는다.
  * 서명과 전송은 {@code browser.service} 의 테스트가 본다.
  */
 public final class FakeBrowserService implements BrowserServiceLink {
 
-    private volatile Function<URI, ServiceState> states;
-    private volatile BiConsumer<Long, URI> onTrim = (browserId, cdp) -> {
+    private volatile Function<BrowserRef, ServiceState> states;
+    private volatile BiConsumer<Long, BrowserRef> onTrim = (browserId, browser) -> {
     };
     private volatile Consumer<String> onHand = containerId -> {
     };
@@ -37,46 +37,46 @@ public final class FakeBrowserService implements BrowserServiceLink {
     private volatile RuntimeException pruneFailure;
     private final AtomicInteger stateCalls = new AtomicInteger();
     private final AtomicInteger attachedCalls = new AtomicInteger();
-    private volatile Predicate<URI> attached = address -> true;
+    private volatile Predicate<BrowserRef> attached = browser -> true;
     /** 컨테이너마다 버전 조회의 답이다. 기본은 닿았고 commit 을 알리지 않는다. */
     private volatile Function<String, ServiceVersion> versions = containerId -> new ServiceVersion(true, null);
 
 
-    private FakeBrowserService(Function<URI, ServiceState> states) {
+    private FakeBrowserService(Function<BrowserRef, ServiceState> states) {
         this.states = states;
     }
 
 
     /** 늘 준비된 서비스다. */
     public static FakeBrowserService ready() {
-        return new FakeBrowserService(address -> ServiceState.READY);
+        return new FakeBrowserService(browser -> ServiceState.READY);
     }
 
 
     /** Chromium 이 답하는지만 정한다. 거짓이면 서비스는 살아 있고 Chromium 이 답하지 않는 것이다. */
-    public static FakeBrowserService chromium(Predicate<URI> alive) {
-        return new FakeBrowserService(address -> alive.test(address) ? ServiceState.READY : ServiceState.CHROMIUM_DOWN);
+    public static FakeBrowserService chromium(Predicate<BrowserRef> alive) {
+        return new FakeBrowserService(browser -> alive.test(browser) ? ServiceState.READY : ServiceState.CHROMIUM_DOWN);
     }
 
 
-    public static FakeBrowserService states(Function<URI, ServiceState> states) {
+    public static FakeBrowserService states(Function<BrowserRef, ServiceState> states) {
         return new FakeBrowserService(states);
     }
 
 
     public FakeBrowserService answer(ServiceState state) {
-        this.states = address -> state;
+        this.states = browser -> state;
         return this;
     }
 
 
-    public FakeBrowserService answer(Function<URI, ServiceState> next) {
+    public FakeBrowserService answer(Function<BrowserRef, ServiceState> next) {
         this.states = next;
         return this;
     }
 
 
-    public FakeBrowserService onTrim(BiConsumer<Long, URI> hook) {
+    public FakeBrowserService onTrim(BiConsumer<Long, BrowserRef> hook) {
         this.onTrim = hook;
         return this;
     }
@@ -146,12 +146,12 @@ public final class FakeBrowserService implements BrowserServiceLink {
 
 
     @Override
-    public void handKey(String profileKey, String containerId) {
+    public void handKey(String profileKey, BrowserRef browser) {
         if (handFailure != null) {
             throw handFailure;
         }
-        handed.add(containerId);
-        onHand.accept(containerId);
+        handed.add(browser.value());
+        onHand.accept(browser.value());
     }
 
 
@@ -168,9 +168,9 @@ public final class FakeBrowserService implements BrowserServiceLink {
 
 
     @Override
-    public ServiceState state(String containerId, URI cdp, BrowserUse use, boolean awaitRestart) {
+    public ServiceState state(BrowserRef browser, BrowserUse use, boolean awaitRestart) {
         stateCalls.incrementAndGet();
-        return states.apply(cdp);
+        return states.apply(browser);
     }
 
 
@@ -182,13 +182,13 @@ public final class FakeBrowserService implements BrowserServiceLink {
 
 
     @Override
-    public ServiceVersion version(String containerId, URI cdp) {
-        return versions.apply(containerId);
+    public ServiceVersion version(BrowserRef browser) {
+        return versions.apply(browser.value());
     }
 
 
     /** 서비스가 Chromium 에 붙었는지의 답을 정한다. 기본은 늘 붙어 있다. */
-    public FakeBrowserService attached(Predicate<URI> answer) {
+    public FakeBrowserService attached(Predicate<BrowserRef> answer) {
         this.attached = answer;
         return this;
     }
@@ -201,16 +201,16 @@ public final class FakeBrowserService implements BrowserServiceLink {
 
 
     @Override
-    public boolean attached(String containerId, URI cdp) {
+    public boolean attached(BrowserRef browser) {
         attachedCalls.incrementAndGet();
-        return attached.test(cdp);
+        return attached.test(browser);
     }
 
 
     @Override
-    public void trim(Long browserId, String containerId, URI cdp) {
-        trimmed.add(containerId);
-        onTrim.accept(browserId, cdp);
+    public void trim(Long browserId, BrowserRef browser) {
+        trimmed.add(browser.value());
+        onTrim.accept(browserId, browser);
     }
 
 
