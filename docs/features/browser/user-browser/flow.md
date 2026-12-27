@@ -115,7 +115,7 @@ flowchart LR
 - User-Agent 를 덮어쓰지 않는다. Chromium 이 정한 Linux 표기가 그대로 나가고 `navigator.webdriver` 는 `false` 다.
 - 창은 1920x1080 이고 페이지 영역은 탭 줄과 주소 창을 뺀 1919x936 이다. headless 때도 1920x937 이었다.
 - 그래픽 장치가 없어 WebGL 은 `--enable-unsafe-swiftshader` 로 SwiftShader 가 그린다.
-- 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser/entrypoint.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
+- 렌더러 프로세스 수에 `--renderer-process-limit=8` 로 느슨한 상한을 준다. 운영 컨테이너의 프로세스 수 한도(스레드 포함)에 닿지 않게 하려는 것이고, 값의 근거는 `browser/entrypoint/chromium.ts` 의 주석이 갖는다. 상한을 넘으면 Chromium 이 같은 사이트의 탭끼리만 렌더러를 함께 쓴다. 사이트 격리 때문에 서로 다른 사이트의 탭은 렌더러를 따로 띄워 8개를 넘을 수 있다.
 - 컨테이너 밖에서는 Chromium 에 직접 연결할 수 없다. 이미지의 상태 검사는 컨테이너 안에서 브라우저 서비스의 `GET /health` 를 부른다.
 - Xvfb 나 Chromium 이 끝나면 모두 끈다. 끌 때는 Chromium 에 CDP `Browser.close` 로 닫기를 요청하고, 프로필을 저장하고 끝난 뒤 서비스와 나머지를 끈다. 연결하지 못하거나 5초 안에 답이 없으면 SIGTERM 을 보내고, 요청부터 8초가 지나도 끝나지 않으면 강제로 끝낸다.
 - Chromium 이 20초 안에 CDP 포트를 열지 못하면 종료 코드 77 로 컨테이너를 끝낸다. 접속의 출발 포트가 CDP 포트와 겹치면 Chromium 은 포트를 열지 못한 채 계속 돌기 때문이다. 켜는 중이면 `start_exited` 이고, 다음에 쓸 때 새 컨테이너를 만든다.

@@ -4,11 +4,11 @@ import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.dto.PendingTurn;
 import com.bifos.assistant.chat.turn.application.dto.Routed;
-import com.bifos.assistant.chat.turn.application.dto.TaskStepsGuide;
 import com.bifos.assistant.chat.turn.application.dto.TurnIntent;
 import com.bifos.assistant.chat.turn.application.port.OpenWorkSection;
 import com.bifos.assistant.chat.turn.domain.AskFormat;
 import com.bifos.assistant.context.application.InstructionHeadings;
+import com.bifos.assistant.instruction.domain.InstructionCatalog;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeLedger;
 import com.bifos.assistant.usage.responsetime.application.ResponseTimeRecorder;
 import com.bifos.assistant.usage.responsetime.domain.ResponseTimeMode;
@@ -131,10 +131,10 @@ public class TurnResponseTimes {
     /** 문맥 조립이 넣는 절에 대화 turn 이 덧붙이는 절을 더한 표다. */
     private Map<String, String> keysByHeading() {
         Map<String, String> keys = new HashMap<>(headings.keysByHeading());
-        keys.put(InstructionHeadings.headingOf(DelegationTargetsInstructions.HEADER), "DELEGATION_TARGETS");
+        keys.put(InstructionCatalog.DELEGATION_TARGETS.heading(), "DELEGATION_TARGETS");
         keys.put(InstructionHeadings.headingOf(WaitingAsksInstructions.HEADER), "WAITING_ASKS");
         keys.put(InstructionHeadings.headingOf(AskFormat.GUIDE), "ASK_FORMAT");
-        keys.put(InstructionHeadings.headingOf(TaskStepsGuide.GUIDE), "TASK_STEPS");
+        keys.put(InstructionCatalog.TASK_STEPS.heading(), "TASK_STEPS");
         keys.put(OpenWorkSection.HEADING, "OPEN_WORK");
         return keys;
     }

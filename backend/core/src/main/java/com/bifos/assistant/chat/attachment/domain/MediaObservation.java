@@ -23,7 +23,11 @@ import lombok.experimental.Accessors;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
-/** 관찰은 수정하지 않고 저장 요청마다 새 revision을 만든다. 본문은 같은 트랜잭션에서 암호화한 뒤에만 커밋한다. */
+/**
+ * 관찰은 수정하지 않고 저장 요청마다 새 revision을 만든다. 본문은 같은 트랜잭션에서 암호화한 뒤에만 커밋한다.
+ *
+ * <p>첨부마다 가장 큰 revision 이 현재 관찰이다(ADR-20261204 / media-observation-revision).
+ */
 @Entity
 @Table(
     name = "media_observation",
@@ -46,6 +50,7 @@ public class MediaObservation {
     @Column(name = "conversation_id", nullable = false)
     private Long conversationId;
 
+    /** 저장할 때의 주인이다. 대화 주인과 달라지면 옮기거나 다시 암호화하지 않고 정리가 줄을 지운다. */
     @Column(name = "owner_user_id", nullable = false)
     private Long ownerUserId;
 
@@ -92,15 +97,18 @@ public class MediaObservation {
     @Column(name = "request_hash", nullable = false, columnDefinition = "CHAR(64)")
     private String requestHash;
 
+    /** 관찰의 요약, 주장, 불확실한 점, 근거를 담은 JSON 의 암호문이다. 이 내용은 다른 칸에 두지 않는다. 비면 본문이 없다. */
     @Column(columnDefinition = "LONGTEXT")
     private String body;
 
+    /** 본문이 있는데 비어 있으면 암호화 전에 저장한 평문이다. 읽기만 하고 새로 만들지 않는다. */
     @Column(name = "body_key_id")
     private Long bodyKeyId;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 첨부의 만료 시각과 같다. */
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

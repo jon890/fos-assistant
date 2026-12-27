@@ -35,6 +35,12 @@ public record InstructionDeclaration(InstructionId id, String title, Set<String>
     }
 
 
+    /** 이 지시문을 절 하나로 넣을 때의 제목 줄이다. 제목은 선언이 갖고 글에는 적지 않는다. */
+    public String heading() {
+        return "# " + title;
+    }
+
+
     /** 글이 이 선언과 어긋난 점이다. 문장과 자리, 이름만 적고 본문은 적지 않는다. 맞으면 빈 목록이다. */
     public List<String> problems(String body) {
         if (body.isBlank()) {
