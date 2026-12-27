@@ -120,6 +120,15 @@ class RemoteOAuthCallTest(remote_call.RemoteCase):
                 self.assert_no_secret(logs, answer)
         self.assertEqual(self.received(), {"landing": 0, "write_item": 0})
 
+    def test_approved_write_answers_unavailable_when_the_passage_asks_to_reconnect(self):
+        """승인한 쓰기는 통로가 409 로 답하면 서버에 닿지 않고 `unavailable` 이다."""
+        self.passage.update(status=409, body={})
+        with call_base.collected_logs() as logs:
+            answer = self.execute()
+        self.assertEqual(answer, remote_call.UNAVAILABLE)
+        self.assertEqual(self.received(), {"landing": 0, "write_item": 0})
+        self.assert_no_secret(logs, answer)
+
 
 if __name__ == "__main__":
     unittest.main()
