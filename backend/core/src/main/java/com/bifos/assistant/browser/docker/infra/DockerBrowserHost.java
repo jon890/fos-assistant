@@ -15,6 +15,8 @@ import com.bifos.assistant.browser.service.application.port.BrowserServiceChecks
 import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.error.FailureCause;
 import java.time.Clock;
 import java.time.Duration;
@@ -78,6 +80,9 @@ public class DockerBrowserHost implements BrowserHost {
             }
             reason = notReady.get();
         } catch (RuntimeException ex) {
+            if (ex instanceof ApiException refused && refused.code() == ErrorCode.BROWSER_CAPACITY) {
+                reason = Opening.Reason.NO_CAPACITY;
+            }
             log.warn("browser container start failed id={} error={}", row(), FailureCause.summarize(ex));
         }
         if (created != null) {

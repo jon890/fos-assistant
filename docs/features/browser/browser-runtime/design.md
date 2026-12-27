@@ -79,7 +79,7 @@ public interface BrowserHost {
 sealed interface Opening {
     record Opened(BrowserRef browser) implements Opening { }
     record NotOpened(Reason reason) implements Opening { }
-    enum Reason { FAILED, EXITED, SERVICE_NOT_READY, TIMED_OUT }
+    enum Reason { FAILED, NO_CAPACITY, EXITED, SERVICE_NOT_READY, TIMED_OUT }
 }
 record HostedBrowser(BrowserRef browser, String profileKey, boolean running) { }
 record HostedVersion(String release, String commit, boolean reachable) { }
@@ -94,7 +94,7 @@ record HostedVersion(String release, String commit, boolean reachable) { }
 - **`discard` 는 새 브라우저의 열쇠를 지우지 않는다**: 열쇠 파일의 자리는 프로필마다 하나다. 서비스가 거듭 죽은 브라우저(`serviceFailed`)나 고아를 치우는 사이에 다른 요청이 같은 프로필로 새 브라우저를 켜고 있으면, 그 자리의 파일은 새 브라우저의 것이다. 그래서 `discard` 는 프로필 식별자를 받지 않고, 구현도 번호에서 프로필을 알아내 열쇠를 지우지 않는다. 남은 파일은 다음 켜기가 바꿔 쓰거나 `close` 와 `wipe` 가 지운다. 켜기 안에서 실패한 브라우저의 열쇠 파일은 `open` 이 스스로 지운다.
 - **`release` 는 보여 주기만 한다**: Docker 에서는 이미지 태그다. 운영 조회의 응답에 그대로 싣고, 부르는 쪽은 비교하거나 뜻을 읽지 않는다. 버전이 다른지는 `health` 의 `OUTDATED` 로만 안다.
 - **`controlsEarlierBrowsers`**: 열쇠를 저장하지 못하는 설치는 Control Plane 이 다시 뜨면 켜져 있던 브라우저를 다루지 못한다. 거짓이면 뜰 때 "다룰 수 있는 번호" 칸을 비우고, 다음에 쓸 때 한 번 껐다 켠다. 부르는 쪽은 까닭이 열쇠인지 모른다.
-- **실패**: 곳에 닿지 못하거나 답을 읽지 못하면 던진다. 켜기만 예외로, 던지지 않고 `FAILED` 로 답한다. 요청이 이미 처리됐을 수 있으므로 다시 보내지 않고 남은 것은 `list` 로 치운다. 메시지에 응답 본문과 주소를 싣지 않는다.
+- **실패**: 곳에 닿지 못하거나 답을 읽지 못하면 던진다. 켜기만 예외로, 던지지 않고 `FAILED` 로 답한다. 상한이나 메모리 부족으로 곳이 거절했으면 `NO_CAPACITY` 이고, 부르는 쪽은 줄을 `STOPPED` 로 되돌리고 `BROWSER_CAPACITY` 로 알린다. 요청이 이미 처리됐을 수 있으므로 다시 보내지 않고 남은 것은 `list` 로 치운다. 메시지에 응답 본문과 주소를 싣지 않는다.
 - **운영 조회의 기대 commit**: `GET /internal/ops/browser-images` 가 답하는 `expectedCommit` 은 배포 설정이라 계약에 넣지 않는다. 조회가 설정에서 바로 읽고, 브라우저마다의 값만 `version` 에서 받는다.
 
 ### 상태

@@ -6,6 +6,7 @@ import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -39,7 +40,8 @@ import tools.jackson.databind.JsonNode;
  * <p>생성 본문의 규칙은 proxy 가 강제한다. 여기서는 그 규칙에 맞는 본문만 만든다. {@code Entrypoint}, {@code Cmd},
  * {@code Env}, 이름은 보내지 않는다. 실패는 상태 코드만 로그에 남기고 응답 본문은 남기지 않는다.
  *
- * <p>proxy 에 닿지 못했거나 답을 받지 못하면 {@link ErrorCode#BROWSER_UNAVAILABLE} 이다. 변경 요청은 이미 처리됐을 수 있어 여기서 다시 보내지 않는다.
+ * <p>proxy 에 닿지 못했거나 답을 받지 못하면 {@link ErrorCode#BROWSER_UNAVAILABLE} 이다. 변경 요청은 이미 처리됐을 수 있어 여기서 다시 보내지 않는다. 켜진 수가 상한에
+ * 이르렀거나 메모리가 모자라 만들기나 켜기를 거절했으면 {@link ErrorCode#BROWSER_CAPACITY} 다.
  */
 @Slf4j
 @Component
@@ -57,6 +59,9 @@ public class DockerProxyBrowserRuntime {
     private static final long MIB = 1024L * 1024L;
     private static final double NANOS_PER_CPU = 1_000_000_000d;
     private static final int NOT_FOUND = 404;
+    private static final int FORBIDDEN = 403;
+    /** 상한이나 메모리 부족으로 거절한 답의 {@code reason} 이다. */
+    private static final String CAPACITY_REASON = "capacity";
     private static final String LABEL_FILTER = "{\"label\":[\"" + BROWSER_LABEL + "=1\"]}";
 
     private final LiveProperties<BrowserProperties> properties;
@@ -225,6 +230,11 @@ public class DockerProxyBrowserRuntime {
     private record RestartPolicy(@JsonProperty("Name") String name) {
     }
 
+    /** proxy 가 거절한 답에서 읽는 칸이다. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Refusal(String reason) {
+    }
+
     /** Docker 가 알린 컨테이너 상태다. 여기서 가르지 않는 상태는 {@code OTHER} 다. */
     private enum ContainerState {
         RUNNING,
@@ -289,6 +299,10 @@ public class DockerProxyBrowserRuntime {
             if (ex.getStatusCode().value() == NOT_FOUND) {
                 throw new MissingContainer(action);
             }
+            if (outOfCapacity(ex)) {
+                log.info("browser proxy has no capacity action={}", action);
+                throw new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
+            }
             throw failed(action, ex);
         } catch (RestClientResponseException ex) {
             throw failed(action, ex);
@@ -311,6 +325,20 @@ public class DockerProxyBrowserRuntime {
         return new ApiException(ErrorCode.BROWSER_UNAVAILABLE, reached
             ? "the browser manager did not answer and the request may have been carried out, try again shortly"
             : "the browser is temporarily unavailable, try again shortly");
+    }
+
+
+    /** 켜진 수가 상한에 이르렀거나 메모리가 모자라 거절했는지 본다. 403 이어도 본문에 그 표시가 없으면 기다려도 풀리지 않는 거절이다. */
+    private static boolean outOfCapacity(HttpClientErrorException ex) {
+        if (ex.getStatusCode().value() != FORBIDDEN) {
+            return false;
+        }
+        try {
+            Refusal refusal = ex.getResponseBodyAs(Refusal.class);
+            return refusal != null && CAPACITY_REASON.equals(refusal.reason());
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
     }
 
 

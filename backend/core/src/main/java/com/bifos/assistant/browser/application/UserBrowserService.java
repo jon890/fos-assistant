@@ -313,6 +313,7 @@ public class UserBrowserService {
         }
         return switch (opening) {
             case Opening.Opened(BrowserRef opened) -> release(browser, opened);
+            case Opening.NotOpened(Opening.Reason reason) when reason == Opening.Reason.NO_CAPACITY -> throw noCapacity(browser);
             case Opening.NotOpened(Opening.Reason reason) -> throw startFailed(browser, failureCode(reason));
         };
     }
@@ -338,6 +339,14 @@ public class UserBrowserService {
     }
 
 
+    /** 켜지 못한 까닭이 상한이라 실패로 남기지 않는다. 다른 브라우저가 꺼지면 다시 켤 수 있다. */
+    private ApiException noCapacity(UserBrowser browser) {
+        browser.resetStopped(clock.instant());
+        save(browser);
+        return new ApiException(ErrorCode.BROWSER_CAPACITY, "too many browsers are running");
+    }
+
+
     private ApiException startFailed(UserBrowser browser, String failure) {
         log.warn("user browser start failed id={} reason={}", browser.id(), failure);
         browser.markFailed(failure, clock.instant());
@@ -348,7 +357,7 @@ public class UserBrowserService {
 
     private static String failureCode(Opening.Reason reason) {
         return switch (reason) {
-            case FAILED -> BrowserFailureCode.START_FAILED;
+            case FAILED, NO_CAPACITY -> BrowserFailureCode.START_FAILED;
             case EXITED -> BrowserFailureCode.START_EXITED;
             case SERVICE_NOT_READY -> BrowserFailureCode.SERVICE_UNREADY;
             case TIMED_OUT -> BrowserFailureCode.START_TIMEOUT;
