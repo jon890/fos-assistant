@@ -1,6 +1,6 @@
 # 브라우저 갈아끼우기 기술 설계
 
-[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 4번까지 코드에 있다. 남은 것은 5번의 `ProcessBrowserHost` 와 구조 규칙, [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
+[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 5번까지 코드에 있다. 남은 것은 [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 이다. `BrowserHost` 를 다루는 절에서 "지금" 은 4번 전의 코드를 가리킨다.
 
 **갈아끼우는 자리는 둘이다.** 브라우저를 갖고 있는 곳을 가르는 `BrowserHost` 와, 화면을 읽고 누르는 도구를 가르는 `BrowserDriver` 다. 브라우저는 본 것을 알리고 시킨 것만 한다. 무엇을 막고 가릴지는 둘의 바깥, Control Plane 의 규칙 한곳이 정한다. 앞의 계약은 코드에 있고, 뒤의 계약은 지울 판단을 먼저 지운 뒤에 들인다.
 
@@ -619,7 +619,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 **테스트 프로세스가 직접 띄우는 Chromium 으로 충분하다. 단 확인하는 범위는 계약의 수명과 번호까지다.**
 
-테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
+테스트 코드에만 두는 `ProcessBrowserHost` 가 Chromium 과 `browser/service/server/server.ts` 를 자식 프로세스로 띄운다. `browser/tests/support/live-browser.ts` 가 이미 같은 구조로 띄우므로 방법은 검증돼 있다. 테스트가 멈추거나 테스트 JVM 이 강제로 꺼져도 자식이 남지 않게 `OrphanGuard` 가 지킨다. 번호는 컨테이너 번호와 다른 모양(임의의 글)으로 만든다. 부르는 쪽이나 화면 구현이 번호를 컨테이너 번호로 읽고 있으면 여기서 깨진다.
 
 | 둘째 구현이 드러내는 것 | 드러내지 못하는 것 |
 | --- | --- |
@@ -630,7 +630,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 오른쪽은 업체를 정한 뒤 시험 계정으로 확인할 조건이다. 가짜 업체를 미리 만들지 않는다. 우리가 추측한 업체를 통과할 뿐이다.
 
 - **Docker 구현**은 지금 있는 가짜 프록시와 가짜 서비스(`DockerProxyBrowserRuntimeHttpTest`, `FakeBrowserService` 의 방식)로 계약 테스트를 돈다. 쿠키와 화면을 실제로 보는 1, 9, 10, 11번은 가짜로는 증명되지 않는다. 실제 이미지는 `.github/workflows/browser-image.yml` 이 띄우는 검사에 그 네 가지를 더해 확인한다.
-- **`ProcessBrowserHost`** 는 실제 Chromium 으로 모두 돈다. Java 와 Node, Chromium 이 함께 있어야 하므로 `.github/workflows/browser-image.yml` 에 job 하나를 더하고, 계약과 구현의 경로를 바꾼 PR 에서도 돌게 한다. 거기서는 `TEST_CHROMIUM` 이 없으면 건너뛰지 않고 실패하게 한다. 로컬에서만 건너뛴다. 이 workflow 는 필수 검사가 아니므로 계약을 고치는 PR 은 결과를 본문에 적는다.
+- **`ProcessBrowserHost`** 는 실제 Chromium 으로 모두 돈다. Java 와 Node, Chromium 이 함께 있어야 하므로 `.github/workflows/browser-image.yml` 에 job 하나를 더하고, 계약과 구현의 경로를 바꾼 PR 에서도 돌게 한다. 거기서는 `TEST_CHROMIUM` 이 없으면 건너뛰지 않고 실패하게 한다. 로컬에서만 건너뛴다. 1, 15, 16, 18번은 하위 테스트가 다시 정의한다. 실제 서비스는 주소가 없는 빈 화면의 읽기를 `blocked_site` 로 거절하므로, 합성 화면을 연 뒤에 읽는다. 이 workflow 는 필수 검사가 아니므로 계약을 고치는 PR 은 결과를 본문에 적는다.
 - 화면 동작 자체의 테스트는 지금 `browser/tests/` 가 갖는다. 계약 테스트로 옮기거나 되풀이하지 않는다.
 
 ### 구조 규칙
