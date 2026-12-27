@@ -199,7 +199,7 @@ flowchart LR
 | 되돌리기, 다시 시킴 취소 | 같은 열쇠 | `RESTORED` | `TASK_CATALOG_RESTORE` |
 
 - **하다 만 일은 멈춤 열쇠 단위다.** 같은 일에 새 멈춤(새 로그인 카드)이 생기면 새 열쇠라 다시 보인다. 다시 시켜 새 turn 에서 멈추면 새 일 열쇠라 다시 보인다(스펙 DECISION26). 옛 화면이 남긴 하다 만 일의 숨김 줄(`TASK_CATALOG_HIDE`)은 읽지 않는다(DECISION24)
-- **제안은 근거 단위다.** 제안마다 근거 하나(`basis`)를 받는다(아래 "제안 결과 받기"). 열쇠는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 기억의 `embedding_fingerprint` 와 같은 방식이고(`data-schema.md`), KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 이다. 마감 날짜처럼 짐작하기 쉬운 근거를 사전 대입으로 되살리지 못하게 한다. 표의 칸이 80자이고, 이 표에는 제목과 본문을 담지 않는다는 규칙(`data-schema.md`)이 있어 근거 글(지식 문서 열쇠, 메일 번호)을 그대로 두지 않는다
+- **제안은 근거 단위다.** 제안마다 근거 하나(`basis`)를 받는다(아래 "제안 결과 받기"). 열쇠는 정규화한 근거 글을 사용자 데이터 key 에서 뽑은 key 로 낸 HMAC-SHA256 의 앞 32자다. 기억의 `embedding_fingerprint` 와 같은 방식이고([`MemoryEmbedding`](../../../../backend/core/src/main/java/com/bifos/assistant/memory/domain/entity/MemoryEmbedding.java)), KEK 가 없는 설치는 사용자 번호를 섞은 SHA-256 이다. 마감 날짜처럼 짐작하기 쉬운 근거를 사전 대입으로 되살리지 못하게 한다. 표의 칸이 80자이고, 이 표에는 제목과 본문을 담지 않는다는 규칙(`data-schema.md`)이 있어 근거 글(지식 문서 열쇠, 메일 번호)을 그대로 두지 않는다
 - 시작을 숨기기와 같은 제어 사건으로 두는 것은 보관 정리(`DecisionFeedbackCleaner`)가 항목마다 마지막 숨김을 남기기 때문이다. 동작 사건(`ACTED`)으로 두면 보관 기간(지금 365일) 뒤 지워져 같은 근거가 다시 제안된다. 놓은 열쇠의 `ACTED` 는 7일 창 안에서만 쓰여 보관 기간에 지워져도 된다
 - **"이런 건 빼 줘" 는 그날만 뺀다.** 그날 카드를 읽을 때는 그 제안 하루에 적은 것만 빼고, 다음 제안을 받을 때는 숨김과 시작만 막는다. 지난 제안의 입력에는 "(날짜)에 빼 달라고 말함" 으로 넣는다. 까닭은 [맞춤 제안의 숨기기와 빼 줘](../../proactive/custom-suggestion/design.md#숨기기와-빼-줘), 본 기록은 [본 기록](../../proactive/custom-suggestion/design.md#본-기록) 이 갖는다
 - 되돌리기는 숨긴 직후 화면의 안내가 있는 동안만 웹이 부른다(스펙 DECISION15). 서버는 기한을 따로 두지 않는다

@@ -29,8 +29,8 @@ import org.springframework.data.domain.Persistable;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ServerSecret extends AuditedEntity implements Persistable<String> {
 
-    @Id
     /** 쓰는 기능이 정한다. {@code browser_gateway} 는 없어진 브라우저 중계의 줄이라 읽지 않는다. */
+    @Id
     @Column(name = "name", nullable = false, length = 160)
     private String name;
 
