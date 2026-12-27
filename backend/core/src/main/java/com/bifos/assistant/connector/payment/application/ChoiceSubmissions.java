@@ -123,6 +123,13 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> withdrawHanded(AgentExecution caller) {
+        return checks.withdrawHanded(caller);
+    }
+
+
+    @Override
     public String checkOrders(AgentExecution caller, Order order) {
         return checks.request(caller, order);
     }
