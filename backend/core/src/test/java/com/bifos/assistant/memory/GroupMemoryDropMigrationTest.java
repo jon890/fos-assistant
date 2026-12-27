@@ -54,7 +54,7 @@ class GroupMemoryDropMigrationTest {
             SELECT COUNT(*) FROM information_schema.columns
             WHERE LOWER(table_name) IN ('memory', 'memory_revision', 'user_data_key') AND LOWER(column_name) = 'group_id'
             """ + inThisDatabase(), Integer.class)).isZero();
-        assertThatThrownBy(() -> jdbc.update("INSERT INTO user_data_key (kek_id, wrapped_key, created_at) VALUES ('k', 'w', " + NOW + ")"))
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO user_data_key (user_id, kek_id, wrapped_key, created_at) VALUES (NULL, 'k', 'w', " + NOW + ")"))
             .as("주인 없는 데이터 key").isInstanceOf(DataIntegrityViolationException.class);
     }
 
