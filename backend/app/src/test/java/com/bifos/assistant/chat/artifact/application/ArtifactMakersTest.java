@@ -15,6 +15,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.crypto.application.DataKeyService;
+import com.bifos.assistant.orchestration.work.application.support.DelegatorWaits;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -58,6 +61,9 @@ class ArtifactMakersTest {
 
     @Autowired
     ChatArtifactRepository rows;
+
+    @Autowired
+    DelegatorWaits waits;
 
     @Autowired
     ChatMessageRepository messages;
@@ -257,18 +263,95 @@ class ArtifactMakersTest {
     }
 
 
+    @ParameterizedTest(name = "기록={0}, 기록 뒤 바뀜={1}, 다른 에이전트도 일함={2} -> 넣기와 묶기 {3}, 보관 단추 {4}")
+    @CsvSource({
+        "없음, false, false, 비서, 모름",
+        "없음, false, true, 모름, 모름",
+        "비서, false, false, 비서, 비서",
+        "비서, false, true, 비서, 비서",
+        "비서, true, false, 비서, 모름",
+        "비서, true, true, 모름, 모름",
+        "맡은 에이전트, false, false, 맡은 에이전트, 맡은 에이전트",
+        "맡은 에이전트, false, true, 맡은 에이전트, 맡은 에이전트",
+        "맡은 에이전트, true, false, 비서, 모름",
+        "맡은 에이전트, true, true, 모름, 모름"})
+    @DisplayName("누가 쓴 기록인지, 그 뒤 파일이 바뀌었는지, 다른 에이전트도 일했는지에 따라 넣기 도구와 답에 묶기는 같은 에이전트를 적고, 가릴 수 없으면 비워 둔다")
+    void recordsSameMakerOnEveryPath(String row, boolean changed, boolean otherWorked, String maker, String byButton) throws Exception {
+        for (String path : List.of("put.html", "button.html", "bind.html")) {
+            if (!row.equals("없음")) {
+                writeByTool(row.equals("비서") ? secretary : helper, path, null);
+            }
+            if (row.equals("없음") || changed) {
+                Thread.sleep(20);
+                write(path);
+            }
+        }
+        if (otherWorked) {
+            execution(helper, turnStartedAt.plusSeconds(5), Instant.now());
+        }
+
+        assertThat(nameOf(put(secretary, "put.html"))).as("넣기 도구").isEqualTo(maker);
+        assertThat(nameOf(makerOf(vault.vault(owner.id(), conversation.id(), "button.html").id()))).as("보관 단추").isEqualTo(byButton);
+        recordTurn(secretary);
+        assertThat(nameOf(vaultAutomatically("bind.html"))).as("답에 묶은 뒤 자동 보관").isEqualTo(maker);
+    }
+
+
     @Test
-    @DisplayName("맡긴 비서가 결과를 기다리는 사이 맡은 에이전트가 자기 HTML 을 고쳐 직접 넣으면 맡은 에이전트의 파일로 남는다")
-    void recordsDelegatedAgentPuttingItsOwnEditedFile() throws Exception {
-        AgentExecution waiting = execution(secretary, turnStartedAt, Instant.now());
-        jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where id = ?", waiting.id());
-        writeByTool(helper, "edited.html", null);
-        Thread.sleep(20);
-        write("edited.html");
+    @DisplayName("비서가 결과를 기다리기만 하는 사이 맡은 에이전트가 HTML 을 만들거나 고쳐 넣으면 맡은 에이전트의 파일로 남는다")
+    void doesNotCountDelegatorThatOnlyWaits() throws Exception {
+        writeByTool(secretary, "secretary.html", null);
+        AgentExecution delegator = running(secretary);
 
-        Long put = putFiles.putFromFolder(owner.id(), conversation.id(), helper.id(), "edited.html", null, null, Duration.ofSeconds(5)).item().id();
+        waits.during(delegator.id(), () -> {
+            pause();
+            write("secretary.html");
+            write("new.html");
+            assertThat(put(helper, "secretary.html")).as("비서의 HTML 을 고침").isEqualTo(helper.id());
+            assertThat(put(helper, "new.html")).as("새로 만듦").isEqualTo(helper.id());
+            return null;
+        });
+    }
 
-        assertThat(makerOf(put)).isEqualTo(helper.id());
+
+    @Test
+    @DisplayName("비서가 기다리지 않고 돌고 있거나 파일이 바뀐 뒤에 기다리기 시작했으면 비서가 고쳤을 수 있어 비워 둔다")
+    void countsDelegatorThatCouldHaveWritten() {
+        AgentExecution delegator = running(secretary);
+        write("not-waiting.html");
+        write("before-wait.html");
+        pause();
+
+        assertThat(put(helper, "not-waiting.html")).isNull();
+        Long afterWait = waits.during(delegator.id(), () -> put(helper, "before-wait.html"));
+        assertThat(afterWait).isNull();
+    }
+
+
+    private AgentExecution running(Agent agent) {
+        AgentExecution saved = execution(agent, turnStartedAt, Instant.now());
+        jdbc.update("update agent_execution set status = 'RUNNING', finished_at = null where id = ?", saved.id());
+        return saved;
+    }
+
+
+    private Long put(Agent agent, String path) {
+        return makerOf(putFiles.putFromFolder(owner.id(), conversation.id(), agent.id(), path, null, null, Duration.ofSeconds(5)).item().id());
+    }
+
+
+    private String nameOf(Long agentId) {
+        return agentId == null ? "모름" : agentId.equals(secretary.id()) ? "비서" : "맡은 에이전트";
+    }
+
+
+    /** 파일의 수정 시각이 앞의 기록이나 기다림보다 분명히 뒤가 되게 한다. */
+    private static void pause() {
+        try {
+            Thread.sleep(20);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
     }
 
 

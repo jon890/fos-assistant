@@ -40,15 +40,15 @@ public interface RunningExecutionRepository extends Repository<AgentExecution, L
 
 
     /**
-     * 그 시각 뒤에 같은 대화에서 돌았거나 지금 도는 다른 에이전트의 실행 수다. turn 이 남긴 파일을 누가 썼는지 가릴 때 쓴다(파일 공간 스펙
+     * 그 시각 뒤에 같은 대화에서 돌았거나 지금 도는 다른 에이전트의 실행 번호다. turn 이 남긴 파일을 누가 썼는지 가릴 때 쓴다(파일 공간 스펙
      * REQ28).
      */
     @Query("""
-            select count(e) from AgentExecution e
+            select e.id from AgentExecution e
              where e.conversationId = :conversationId and e.agentId <> :agentId
                and (e.status = :running or e.finishedAt >= :since)
             """)
-    long countOtherAgentsSince(
+    List<Long> findOtherAgentsSince(
         @Param("conversationId") Long conversationId,
         @Param("agentId") Long agentId,
         @Param("since") Instant since,
