@@ -34,9 +34,9 @@ function List() {
 
 test("목록에서 끊으면 허락 취소 결과가 없어도 남은 로그인을 알리고, 다시 끊으면 새 결과로 바꾼다", async (t) => {
   const answers = [
-    { status: "REMAINS", siteNames: ["메모 사이트"] },
-    { status: "UNKNOWN", siteNames: [] },
-    { status: "NONE", siteNames: [] },
+    { status: "REMAINS", siteNames: ["메모 사이트"], browserEnabled: true },
+    { status: "UNKNOWN", siteNames: [], browserEnabled: true },
+    { status: "NONE", siteNames: [], browserEnabled: true },
   ];
   answerRequests(t, () => ({
     ...CONNECTION_DEFAULTS,

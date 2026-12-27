@@ -153,7 +153,11 @@ test("해제하면 비서 쪽에 남은 로그인을 알리고 지우는 화면�
     );
     return screen;
   };
-  const remains = { status: "REMAINS", siteNames: ["GitHub"] };
+  const remains = {
+    status: "REMAINS",
+    siteNames: ["GitHub"],
+    browserEnabled: true,
+  };
   await t.test("저장한 로그인이 남음", async (t) => {
     const screen = await release(t, { browserLogin: remains });
     const notice = screen.one("browser-login-remains");
@@ -165,7 +169,7 @@ test("해제하면 비서 쪽에 남은 로그인을 알리고 지우는 화면�
   });
   await t.test("남았는지 모름", async (t) => {
     const screen = await release(t, {
-      browserLogin: { status: "UNKNOWN", siteNames: [] },
+      browserLogin: { status: "UNKNOWN", siteNames: [], browserEnabled: true },
     });
     const notice = screen.one("browser-login-remains");
     assert.match(notice.text, /로그인이 남아 있는지는 알 수 없어요\./);
@@ -173,10 +177,22 @@ test("해제하면 비서 쪽에 남은 로그인을 알리고 지우는 화면�
       notice.links("브라우저 로그인 관리")[0]!.attr("href"),
       "/connections#browser",
     );
+    assert.equal(
+      notice.links("저장한 로그인 확인")[0]!.attr("href"),
+      "/connections#saved-logins-title",
+    );
+  });
+  await t.test("남았는지 모르고 브라우저 기능이 꺼짐", async (t) => {
+    const screen = await release(t, {
+      browserLogin: { status: "UNKNOWN", siteNames: [], browserEnabled: false },
+    });
+    const notice = screen.one("browser-login-remains");
+    assert.equal(notice.links("저장한 로그인 확인").length, 1);
+    assert.equal(notice.links("브라우저 로그인 관리").length, 0);
   });
   await t.test("남지 않음", async (t) => {
     const screen = await release(t, {
-      browserLogin: { status: "NONE", siteNames: [] },
+      browserLogin: { status: "NONE", siteNames: [], browserEnabled: true },
     });
     assert.equal(screen.all("browser-login-remains").length, 0);
   });

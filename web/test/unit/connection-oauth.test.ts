@@ -296,15 +296,22 @@ test("남은 로그인은 상태와 사이트 이름만 옮기고, 모르는 상
   assert.equal(read(), null);
   assert.equal(read(null), null);
   assert.deepEqual(
-    read({ status: "REMAINS", siteNames: ["Google", 1], username: "me" }),
-    { status: "REMAINS", siteNames: ["Google"] },
+    read({
+      status: "REMAINS",
+      siteNames: ["Google", 1],
+      browserEnabled: true,
+      username: "me",
+    }),
+    { status: "REMAINS", siteNames: ["Google"], browserEnabled: true },
   );
   assert.deepEqual(read({ status: "NONE", siteNames: ["x"] }), {
     status: "NONE",
     siteNames: [],
+    browserEnabled: false,
   });
   assert.deepEqual(read({ status: "LATER" }), {
     status: "UNKNOWN",
     siteNames: [],
+    browserEnabled: false,
   });
 });
