@@ -33,6 +33,7 @@ import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.RunSession;
@@ -160,7 +161,8 @@ class AgentRunnerSubmitFailureTest {
             new TurnDate(Clock.systemUTC(), new ServiceTimeProperties("Asia/Seoul")),
             DeployIntakeTestSupport.receiving(),
             new ModelExecutionStart(TestAgentProfileChanges.lockedOn(agent), null),
-            mock(PersonalRunFailures.class), mock(WorkMembership.class), mock(UnattendedOrigins.class));
+            mock(PersonalRunFailures.class), mock(WorkMembership.class), mock(UnattendedOrigins.class),
+            mock(FollowedModelTiers.class));
     }
 
 
