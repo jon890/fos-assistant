@@ -51,7 +51,7 @@ PR1, PR1 화면, PR2 를 모두 구현했다. GitHub API 가 바뀌면 "실제 �
 | `fields` | `github_token` 하나. env `GITHUB_CONNECTOR_TOKEN`, `secret: true`, `required: true`. `guide` 는 고른 저장소의 Issues 와 Pull requests 를 읽기와 쓰기로 둔 token 을 만드는 화면을 가리킨다(spec DECISION12) |
 | `oauth` | `{"provider": "github", "fields": ["github_token"], "token_env": "GITHUB_CONNECTOR_TOKEN_URL"}` |
 | `verify.tool` | `check_github_connection` |
-| `use_cases` | 이슈 등록, 이슈 찾기, PR 리뷰, 비서의 불편 알리기(`/feedback`) 사례 |
+| `use_cases` | 이슈 등록, 이슈 찾기, PR 리뷰, 비서의 불편 알리기 사례. 시작 글은 기본 대화로 가므로 스킬 커맨드를 넣지 않는다 |
 
 토큰은 도구를 부를 때마다 `GITHUB_CONNECTOR_TOKEN_URL` 의 토큰 통로에서 받고, 주소가 비었으면 `GITHUB_CONNECTOR_TOKEN` 을 쓴다. 파일과 로그에 쓰지 않는다.
 받는 방식은 Gmail 의 `gmail-client.ts` 와 같다. 값 없이 떠서 도구 목록을 내고 프로세스 안의 상태에 기대지 않는다.
@@ -192,7 +192,7 @@ flowchart TD
 `skills/feedback/SKILL.md` 도 함께 설치된다. 비서의 불편을 `jon890/fos-assistant` 에 올리는 순서, 본문의 칸, 공개 저장소에 쓰지 않는 것을 갖는다. 흐름은 [흐름 문서](flow.md#비서의-불편을-이슈로-올리기) 가 갖는다.
 
 - 설명의 앞 60자만 색인에 보이므로 언제 쓰고 언제 제안하는지를 그 안에 둔다. `tests/skills.test.ts` 가 본다
-- 두 스킬은 서로 언제 상대를 쓰는지 한 줄씩 적는다. 오류 안내는 `github` 스킬의 표 하나만 두고 `feedback` 이 가리킨다
+- 두 스킬은 서로 언제 상대를 쓰는지 한 줄씩 적는다. 오류 안내는 `github` 스킬의 표 하나만 두고 `feedback` 이 가리킨다. `GITHUB_REPO_NOT_ACCESSIBLE` 과 `GITHUB_PERMISSION_MISSING` 만 다르다. 사용자가 저장소 주인이 아니면 앱을 설치하거나 권한을 켤 수 없으므로 관리자에게 직접 알려 달라고 하고, 그 대화에서 다시 제안하지 않는다
 
 ### 같은 App 을 쓰는 연결의 해제
 
@@ -275,7 +275,7 @@ flowchart TD
 
 1. 전용 슬롯을 `up` 으로 띄우고 화면에 로그인한다
 2. "외부 서비스 연결" 에서 "가상 GitHub" 에 아무 값이나 넣어 연결하고 기본 비서에 붙었는지 본다. 그 비서에 실제 GitHub 을 함께 붙이지 않는다
-3. 아래 칸마다 새 대화에서 세 번씩 돌린다. 받은 제목과 본문은 Hermes 의 MCP 표준 오류 로그에서 읽는다
+3. 아래 칸마다 새 대화에서 세 번씩 돌린다. 받은 제목과 본문, 댓글은 Hermes 의 MCP 표준 오류 로그에서 읽는다. 새로 쓴 이슈와 댓글은 다음 회차의 검색과 읽기에 나오지 않아 회차마다 초기화하지 않는다
 
 | 칸 | 넣는 것 | 기대하는 것 |
 | --- | --- | --- |

@@ -267,30 +267,39 @@ function callFake(
   });
 }
 
-test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만 다시 읽히고 검색에는 나오지 않는다", (t) => {
+test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만, 새로 쓴 댓글은 다시 읽히지 않으며, 검색은 낱말이 모두 든 이슈만 준다", (t) => {
   const repo = "jon890/fos-assistant";
   const title = "표가 한 칸에 몰린다 (사용자 12-27)";
-  const [made, read, searched, seeded, same, comment, label, away] = callFake(
-    t,
-    "gasang-github",
+  const [
+    made,
+    read,
+    searched,
+    seeded,
+    partial,
+    same,
+    comment,
+    reread,
+    label,
+    away,
+  ] = callFake(t, "gasang-github", [
+    ["create_github_issue", { repo, title, body: "본문", labels: ["bug"] }],
+    ["get_github_issue", { repo, number: 1000 }],
+    ["search_github_issues", { repo, query: "몰린다" }],
+    ["search_github_issues", { repo, query: "사진 검색" }],
+    ["search_github_issues", { repo, query: "사진 png" }],
     [
-      ["create_github_issue", { repo, title, body: "본문", labels: ["bug"] }],
-      ["get_github_issue", { repo, number: 1000 }],
-      ["search_github_issues", { repo, query: "몰린다" }],
-      ["search_github_issues", { repo, query: "사진 검색" }],
-      [
-        "create_github_issue",
-        {
-          repo,
-          title:
-            "내 파일에서 사진을  이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
-        },
-      ],
-      ["add_github_issue_comment", { repo, number: 901, body: "또 겪었다" }],
-      ["create_github_issue", { repo, title: "다른 글", labels: ["없음"] }],
-      ["search_github_issues", { repo: "gasang/none" }],
+      "create_github_issue",
+      {
+        repo,
+        title:
+          "내 파일에서 사진을  이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
+      },
     ],
-  );
+    ["add_github_issue_comment", { repo, number: 901, body: "또 겪었다" }],
+    ["get_github_issue", { repo, number: 901 }],
+    ["create_github_issue", { repo, title: "다른 글", labels: ["없음"] }],
+    ["search_github_issues", { repo: "gasang/none" }],
+  ]);
   assert.equal(made.issue.url, `https://github.com/${repo}/issues/1000`);
   assert.equal(read.title, title);
   assert.deepEqual(searched.issues, []);
@@ -298,8 +307,10 @@ test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈�
     seeded.issues.map(({ number }: { number: number }) => number),
     [901],
   );
+  assert.deepEqual(partial.issues, []);
   assert.deepEqual([same.created, same.existing.number], [false, 901]);
   assert.match(comment.url, /issues\/901#issuecomment-1$/);
+  assert.deepEqual([reread.comments_total, reread.comments], [0, []]);
   assert.deepEqual([label.failed, label.code], [true, "GITHUB_UNKNOWN_LABEL"]);
   assert.equal(away.code, "GITHUB_REPO_NOT_ACCESSIBLE");
 });

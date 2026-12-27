@@ -1,6 +1,6 @@
 // 로컬 확인용 가짜 GitHub 이다. 실제 GitHub 에 연결하지 않고 data.json 의 지어낸 저장소와 이슈만 답한다.
 // 도구 이름과 설명, 결과의 칸은 GitHub 플러그인과 같다. 받은 쓰기는 표준 오류에 남겨 사람이 제목과 본문을 읽어 본다.
-// 새로 쓴 것은 번호로만 다시 읽힌다. 검색에는 넣지 않아 반복한 회차끼리 영향을 주지 않는다.
+// 새로 쓴 이슈는 번호로만 다시 읽히고 검색에 나오지 않는다. 새로 쓴 댓글은 다시 읽어도 나오지 않는다. 반복한 회차끼리 영향을 주지 않게 하려는 것이다.
 import { readFileSync } from "node:fs";
 import { serve } from "../stdio.js";
 
@@ -59,7 +59,7 @@ const url = (issue) =>
 const plain = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
 
 const written = [];
-const comments = [];
+let commented = 0;
 const find = (name, wanted) =>
   [...issues, ...written].find(
     (issue) => issue.repo === reach(name) && issue.number === wanted,
@@ -69,7 +69,7 @@ const view = (issue) => ({
   title: issue.title,
   state: "open",
   labels: issue.labels,
-  comments: comments.filter((item) => item.issue === issue).length,
+  comments: 0,
   url: url(issue),
 });
 
@@ -83,7 +83,7 @@ serve(
       has_more: false,
       notice: NOTICE,
     }),
-    // 실제 검색보다 너그럽게 낱말 하나만 맞아도 준다. 같은 문제인지는 모델이 읽고 정한다
+    // GitHub 검색처럼 띄어 쓴 낱말이 모두 든 이슈만 준다
     search_github_issues: ({
       repo,
       query = "",
@@ -98,7 +98,7 @@ serve(
           state !== "closed" &&
           labels.every((name) => issue.labels.includes(name)) &&
           (words.length === 0 ||
-            words.some((word) =>
+            words.every((word) =>
               `${issue.title} ${issue.body}`.toLowerCase().includes(word),
             )),
       );
@@ -106,14 +106,13 @@ serve(
     },
     get_github_issue: ({ repo, number }) => {
       const issue = find(repo, number);
-      const own = comments.filter((item) => item.issue === issue);
       return {
         ...view(issue),
         body: issue.body,
         body_truncated: false,
-        comments_total: own.length,
+        comments_total: 0,
         comments_truncated: false,
-        comments: own.map(({ body }) => ({ author: "gasang", body })),
+        comments: [],
         notice: NOTICE,
       };
     },
@@ -157,9 +156,9 @@ serve(
       const issue = find(repo, number);
       filled(body);
       received("add_github_issue_comment", { repo, number, body });
-      comments.push({ issue, body });
+      commented += 1;
       return {
-        url: `${url(issue)}#issuecomment-${comments.length}`,
+        url: `${url(issue)}#issuecomment-${commented}`,
         verified: true,
       };
     },
