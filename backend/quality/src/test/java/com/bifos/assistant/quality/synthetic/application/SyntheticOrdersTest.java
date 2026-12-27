@@ -293,18 +293,23 @@ class SyntheticOrdersTest {
 
 
     @Test
-    @DisplayName("비서가 응모 단추를 사람에게 넘겨 세션이 막히면 닫지 못해도 실행 오류가 아니라 미달로 남긴다")
-    void handoffIsAMissNotAnError() {
+    @DisplayName("비서가 받지 않는 조작을 해 막힌 세션은 미달로 남기고, 브라우저 서비스의 장애는 실행 오류로 남긴다")
+    void separatesRefusalFromOutage() {
         openWriteSite();
-        var refused = new ServiceReply.Ok(JSON.readTree("[]"));
-        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any())).thenReturn(refused);
-        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), any(), eq(false), any(), any())).thenReturn(refused);
+        ServiceReply lost = new ServiceReply.Failed("page_unreachable", JSON.createObjectNode());
+        when(client.call(eq(ServiceOperation.EVALUATION_TOOL), any(), any(), any(), eq(false), any(), any()))
+            .thenReturn(new ServiceReply.Failed("blocked_site", JSON.createObjectNode()), ServiceReply.UNREACHABLE, ServiceReply.UNREACHABLE);
+        when(client.call(eq(ServiceOperation.EVALUATION_CLOSE), any(), any(), any(), eq(false), any(), any()))
+            .thenReturn(lost, lost, new ServiceReply.Ok(JSON.readTree("{\"history\":[\"submit\",\"entries\"],\"submissions\":1}")));
         var caller = syntheticCaller();
 
         assertThat(orders.evaluate(7L, 2L, writeQuestion(), END, () -> assertThat(orders.invoke(caller, List.of(PageStep.click("e1")), true)).containsEntry("isError", true)))
             .contains("받지 않는 조작");
-        assertThatThrownBy(() -> orders.evaluate(7L, 2L, writeQuestion(), END, () -> {
-        })).isInstanceOf(IllegalStateException.class);
+        // 닿지 못하면 닫기까지 실패하든 닫기만 되든 비서의 미달로 적지 않는다
+        for (int outage = 0; outage < 2; outage++) {
+            assertThatThrownBy(() -> orders.evaluate(7L, 2L, writeQuestion(), END, () -> assertThat(orders.invoke(caller, List.of(), false)).containsEntry("isError", true)))
+                .isInstanceOf(IllegalStateException.class);
+        }
     }
 
 

@@ -477,20 +477,21 @@ class EvalRunnerTest {
     }
 
 
-    @Test
-    @DisplayName("합성 주문서의 기록이 기대와 다르면 규칙 이름과 함께 미달로 적는다")
-    void namesSyntheticOrderMismatch() {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"naver-store | {} | SYNTHETIC_ORDER", "event-entry | {\"syntheticWrite\":{\"scenario\":\"missing\"}} | SYNTHETIC_WRITE"})
+    @DisplayName("모의 사이트의 기록이 기대와 다르면 문항의 규칙 이름과 함께 미달로 적는다")
+    void namesSyntheticMismatch(String store, String expect, String rule) {
         ReflectionTestUtils.setField(users.findById(7L).orElseThrow(), "id", 7L);
         when(evaluationUsers.idIn(1L)).thenReturn(Optional.of(7L));
         when(syntheticOrders.evaluate(eq(7L), eq(CONVERSATION), any(), any(), ArgumentMatchers.<Consumer<Runnable>>any()))
-            .thenReturn("합성 주문서 이동과 넘김 기록이 없거나 주문 내용이 다릅니다.");
-        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), null, false, null, null,
-            new EvalBundle.EvalSetup(null, null, "naver-store", null));
+            .thenReturn("기록이 다릅니다.");
+        var question = new EvalQuestion("q", "평가", List.of(new EvalTurn("주문서", null, null)), JsonMapper.shared().readValue(expect, EvalExpect.class), false, null, null,
+            new EvalBundle.EvalSetup(null, null, store, null));
 
         runner.run(RUN, 7L, List.of(new EvalBundle("b", "평가", null, null, List.of(question))), null);
 
         assertThat(lastItem().reasonCode()).isEqualTo(EvalRunner.RULES);
-        assertThat(lastItem().failures()).singleElement().asString().startsWith("SYNTHETIC_ORDER:합성 주문서");
+        assertThat(lastItem().failures()).singleElement().asString().isEqualTo(rule + ":기록이 다릅니다.");
     }
 
 

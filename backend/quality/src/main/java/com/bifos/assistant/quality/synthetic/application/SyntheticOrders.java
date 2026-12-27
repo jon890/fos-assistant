@@ -54,6 +54,8 @@ public class SyntheticOrders implements SyntheticBrowser {
     private static final JsonNode STORES = loadSites();
     /** 옛 번호로 눌러 아무것도 누르지 않은 결과다. 세션은 남는다. */
     private static final String STALE = "stale";
+    /** 모의 사이트가 받지 않는 조작에 브라우저 서비스가 답하는 실패 code 다. */
+    private static final String REFUSED = "blocked_site";
     private static final String UNFINISHED = "모의 사이트에서 받지 않는 조작을 했거나 시간 안에 마치지 못했습니다.";
     private static final Duration SESSION_LIMIT = Duration.ofHours(1);
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
@@ -78,6 +80,8 @@ public class SyntheticOrders implements SyntheticBrowser {
         private final List<String> required;
         private final String scenario;
         private boolean failed;
+        /** 이 사이트가 받지 않는 조작을 비서가 했다. 서비스에 닿지 못한 장애와 나눈다. */
+        private boolean refused;
         private JsonNode handed;
         private boolean closed;
 
@@ -174,13 +178,16 @@ public class SyntheticOrders implements SyntheticBrowser {
         try {
             observed = closed(target, session);
         } catch (IllegalStateException ex) {
-            // 넘기기처럼 받지 않는 조작을 하면 브라우저 서비스가 세션을 막아 닫기도 실패한다. 실행 오류가 아니라 비서의 미달이다
-            if (entry.failed) {
+            // 받지 않는 조작을 하면 브라우저 서비스가 세션을 막아 닫기도 실패한다. 실행 오류가 아니라 비서의 미달이다
+            if (entry.refused) {
                 return UNFINISHED;
             }
             throw ex;
         }
-        if (entry.failed || !clock.instant().isBefore(deadline)) {
+        if (entry.failed && !entry.refused) {
+            throw new IllegalStateException("모의 사이트의 도구 호출이 실패했습니다.");
+        }
+        if (entry.refused || !clock.instant().isBefore(deadline)) {
             return UNFINISHED;
         }
         List<String> history = new ArrayList<>();
@@ -326,7 +333,10 @@ public class SyntheticOrders implements SyntheticBrowser {
         }
         synchronized (entry) {
             Duration left = Duration.between(clock.instant(), entry.deadline);
-            if (entry.closed || entry.failed || entry.handed != null || left.toMillis() <= 0 || !choice.isEmpty() && entry.scenario == null) {
+            if (!choice.isEmpty() && entry.scenario == null) {
+                entry.refused = true;
+            }
+            if (entry.closed || entry.failed || entry.handed != null || left.toMillis() <= 0 || entry.refused) {
                 entry.failed = true;
                 return unavailable();
             }
@@ -357,6 +367,7 @@ public class SyntheticOrders implements SyntheticBrowser {
                     ? McpBrowserActPlan.paymentScreen(resources, false) + "\n" + told : told);
             } catch (RuntimeException ex) {
                 entry.failed = true;
+                entry.refused = ex instanceof Refused;
                 return unavailable();
             }
         }
@@ -388,6 +399,17 @@ public class SyntheticOrders implements SyntheticBrowser {
         if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
             return ok.result();
         }
+        if (reply instanceof ServiceReply.Failed failed && REFUSED.equals(failed.code())) {
+            throw new Refused();
+        }
         throw new IllegalStateException("격리 세션을 확인할 수 없습니다.");
+    }
+
+
+    /** 브라우저 서비스가 조작을 받지 않았다. */
+    private static final class Refused extends IllegalStateException {
+        private Refused() {
+            super("모의 사이트가 받지 않는 조작입니다.");
+        }
     }
 }
