@@ -108,11 +108,14 @@ export function removeShop({ opened }: Shop): void {
   if (left()) throw new Error(`가게의 컨테이너가 남았다: ${opened.host}`);
 }
 
+/** 이미지에 든 원래 Chromium 이다. */
+const IMAGE_CHROMIUM = "/usr/bin/chromium";
+
 /** 이미지의 `chromium` 대신 부를 스크립트다. 뒤에 오는 제품의 인자는 그대로 넘긴다. */
 export function writeStoreBrowser(
   file: string,
   { opened, spki }: Pick<Shop, "opened" | "spki">,
-  chromium = "/usr/bin/chromium",
+  chromium = IMAGE_CHROMIUM,
 ): void {
   const flags = storeOnlyFlags({ ...opened, spki }).map((one) => `'${one}'`);
   writeFileSync(file, `#!/bin/sh\nexec ${chromium} ${flags.join(" ")} "$@"\n`);
@@ -138,6 +141,10 @@ export function leaks(seen: {
   if (probe.reached) found.push("브라우저에서 조종 입구에 접속된다");
   if (probe.blocked !== BLOCKED)
     found.push(`가게 밖의 주소가 막히지 않았다: ${probe.blocked ?? "열렸다"}`);
+  if (probe.used !== BLOCKED)
+    found.push(
+      `쓰던 프로필에서 앞서 연 화면이 막히지 않았다: ${probe.used ?? "열렸다"}`,
+    );
   if (probe.store !== undefined)
     found.push(`브라우저가 가게를 열지 못한다: ${probe.store}`);
   if (!(Math.abs(gapMs) <= CLOCK_GAP_MS))
@@ -162,6 +169,7 @@ export async function checkIsolation(shop: Shop, program: string) {
     // 가게 자신의 주소다. 틀림없이 떠 있으므로 열리지 않아야 막는 규칙이 살아 있는 것이다
     `https://${address}:${port}/`,
     `http://${address}:${controlPort}/ledger`,
+    IMAGE_CHROMIUM,
   ]);
   const { Ports, Networks } = JSON.parse(
     sh("docker", ["inspect", "--format", "{{json .NetworkSettings}}", host]),

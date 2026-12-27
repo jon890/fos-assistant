@@ -209,6 +209,28 @@ class FinishedWorkServiceTest {
 
 
     @Test
+    @DisplayName("맡긴 일의 제목은 맡길 때 저장한 이름이고 실패해도 같다. 이름이 없으면 비어 있고, 결과 문장은 부른 이름과 대답 말을 뗀다")
+    void taskTitleIsStoredName() {
+        profiles.resetForEvaluation(owner.id(), List.of(), List.of(), Map.of(UserProfileField.NAME, "지수"));
+        Instant t = FROM.plusSeconds(86400);
+        AgentExecution answer = fixture.root(owner, agent, room, t, t.plusSeconds(5), ExecutionStatus.SUCCEEDED);
+        fixture.answer(room, answer, "응, 지수야! 운동화 세 켤레를 찾았어.", t.plusSeconds(4));
+        AgentExecution named = fixture.delegation(answer, agent, t.plusSeconds(1), t.plusSeconds(100), ExecutionStatus.SUCCEEDED);
+        fixture.title(named, "운동화 찾기");
+        AgentExecution failed = fixture.delegation(answer, agent, t.plusSeconds(2), t.plusSeconds(110), ExecutionStatus.SUCCEEDED);
+        fixture.failWith(failed, "HERMES_TIMEOUT");
+        fixture.title(failed, "두유 주문");
+        AgentExecution unnamed = fixture.delegation(answer, agent, t.plusSeconds(3), t.plusSeconds(120), ExecutionStatus.SUCCEEDED);
+
+        assertThat(service.list(owner, null).items()).extracting(FinishedItem::key, FinishedItem::title, item -> item.detail().result())
+            .containsExactly(
+                tuple("task:" + unnamed.id(), null, "운동화 세 켤레를 찾았어."),
+                tuple("task:" + failed.id(), "두유 주문", null),
+                tuple("task:" + named.id(), "운동화 찾기", "운동화 세 켤레를 찾았어."));
+    }
+
+
+    @Test
     @DisplayName("답이 없거나 실패했거나 풀 수 없으면 쓰기는 묶지 않고 작업 기록 요약이 제목이다. 단추가 넣은 글은 부탁한 말로 보이지 않는다")
     void writeWithoutSentence() {
         Instant t = FROM.plusSeconds(86400);

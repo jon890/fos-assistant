@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 import { HANDOFF, ID, STATE } from "./login-card-values.ts";
+import { resumeByServer } from "./server-resume.ts";
 
 export { HANDOFF, ID, STATE, TAB } from "./login-card-values.ts";
 
@@ -34,10 +35,16 @@ export async function cardWithLogin(
     }
     return route.fulfill({ json: current });
   });
-  await page.route(`**/handoffs/${ID}/close`, (route) => {
+  await page.route(`**/handoffs/${ID}/close`, async (route) => {
     closes.push(route.request().postDataJSON());
     open = false;
-    return route.fulfill({ json: { result: "CONTINUE" } });
+    await resumeByServer(
+      page,
+      conversationId,
+      "로그인을 마쳤어요. 멈춘 단계부터 이어서 해 주세요.",
+      executionId,
+    );
+    return route.fulfill({ json: { result: "RESUMED" } });
   });
   // 원격 화면은 서버가 지금 상태의 탭에 감지를 건 뒤 연다
   await page.route(`**/handoffs/${ID}/login/screen`, (route) =>
