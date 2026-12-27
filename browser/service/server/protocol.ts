@@ -158,6 +158,10 @@ export const ERROR_CODES = {
   site_refused_screen: 403,
   tab_crashed: 409,
   dialog_open: 409,
+  // 비서가 가리킨 창이 지금 열려 있지 않다. 답하지 않았다
+  dialog_changed: 409,
+  // 사람이 원격 화면으로 그 창의 탭을 보고 있다. 답하지 않았다
+  dialog_watched: 409,
   secret_visible: 409,
   too_large: 413,
 } as const;

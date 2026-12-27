@@ -31,6 +31,8 @@ test("막힌 탭이 답할 때까지만 창이 뜬 탭을 고르고, 보여 주�
   const first = block("C");
   assert.equal(blocked.asking("C"), "D", "막은 창이 뜬 탭이 먼저다");
   assert.equal(blocked.asking("E"), undefined, "막힌 탭이 지금 탭이 아니다");
+  assert.deepEqual(blocked.askingTabs("C"), ["D", "B"], "창이 뜬 탭 모두다");
+  assert.deepEqual(blocked.askingTabs("E"), []);
   open.delete("D");
   assert.equal(blocked.asking("C"), "B", "아직 막혀 있으면 남은 창을 고른다");
   open.add("D");
