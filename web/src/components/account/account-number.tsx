@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import {
   readAccountFailure,
   type AccountFailure,
-} from "@/components/profile/account-failure";
-import { useWipeOnLeave } from "@/components/profile/use-wipe-on-leave";
+} from "@/components/account/account-failure";
+import { useWipeOnLeave } from "@/components/account/use-wipe-on-leave";
 import { Button } from "@/components/ui/button";
 import {
   readAccountNumber,

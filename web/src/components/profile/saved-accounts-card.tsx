@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
-import type { AccountFailure } from "@/components/profile/account-failure";
-import { AccountForm } from "@/components/profile/account-form";
-import { AccountNumber } from "@/components/profile/account-number";
+import type { AccountFailure } from "@/components/account/account-failure";
+import { AccountForm } from "@/components/account/account-form";
+import { AccountNumber } from "@/components/account/account-number";
 import { useSavedAccounts } from "@/components/profile/use-saved-accounts";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";

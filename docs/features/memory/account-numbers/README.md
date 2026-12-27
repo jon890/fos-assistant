@@ -2,7 +2,7 @@
 
 상태: 일부 구현
 
-covers: `backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/account/`, `backend/core/src/main/java/com/bifos/assistant/connector/accountcard/`, `web/src/app/api/me/accounts/`, `web/src/components/profile/saved-accounts-card.tsx`, `web/src/components/profile/use-saved-accounts.ts`, `web/src/components/profile/account-form.tsx`, `web/src/components/profile/account-number.tsx`, `web/src/components/profile/account-failure.ts`, `web/src/components/profile/use-wipe-on-leave.ts`, `web/src/lib/saved-accounts.ts`, `web/src/lib/saved-accounts-route.ts`, `docs/features/memory/account-numbers/spec.md`, `docs/features/memory/account-numbers/design.md`, `docs/features/memory/account-numbers/flow.md`
+covers: `backend/core/src/main/java/com/bifos/assistant/browser/bankaccount/`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/account/`, `backend/core/src/main/java/com/bifos/assistant/connector/accountcard/`, `web/src/app/api/me/accounts/`, `web/src/components/profile/saved-accounts-card.tsx`, `web/src/components/profile/use-saved-accounts.ts`, `web/src/components/account/`, `web/src/lib/saved-accounts.ts`, `web/src/lib/saved-accounts-route.ts`, `docs/features/memory/account-numbers/spec.md`, `docs/features/memory/account-numbers/design.md`, `docs/features/memory/account-numbers/flow.md`
 
 환불받을 계좌나 돈을 받을 계좌를 암호화해 저장해 두고, 비서가 물을 때마다 다시 말하지 않게 하는 기능이다.
 예를 들어 "생활비 계좌로 환불 신청해 줘" 라고 하면 비서는 저장한 계좌 가운데 「생활비」 를 고르고, 번호는 서버가 신청서의 칸에 넣는다. 비서에게는 은행과 별명, 뒤 네 자리만 보인다.

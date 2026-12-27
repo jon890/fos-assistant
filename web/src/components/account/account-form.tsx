@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type FormEvent } from "react";
-import { useWipeOnLeave } from "@/components/profile/use-wipe-on-leave";
+import { useWipeOnLeave } from "@/components/account/use-wipe-on-leave";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
