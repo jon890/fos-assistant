@@ -100,7 +100,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
      *
      * @throws ApiException 그 대화에 도는 turn 이 있으면 {@code CONVERSATION_BUSY}. 카드는 닫지 않는다
      */
-    HandoffCloseResult resume(LoginContinuationRequest continuation) {
+    public HandoffCloseResult resume(LoginContinuationRequest continuation) {
         CurrentUser user = continuation.user();
         Long conversationId = continuation.conversationId();
         var conversation = access.requireOwn(user, conversationId);
@@ -331,7 +331,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
         } catch (RuntimeException ex) {
             log.warn("로그인 뒤 이어 가기에 실패했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             ErrorCode code = ex instanceof ApiException api ? api.code() : ErrorCode.INTERNAL_ERROR;
-            String failed = continuation.giveBack() != null && !started[0] ? continuation.giveBack().notice() : RESUME_FAILED;
+            String failed = continuation.giveBack() != null && !started[0] ? continuation.giveBack().notice()
+                : continuation.failedNotice() != null ? continuation.failedNotice() : RESUME_FAILED;
             events.publish(conversationId, ChatEvent.error(code.name(), failed));
             notices.post(conversationId, failed);
         } finally {
