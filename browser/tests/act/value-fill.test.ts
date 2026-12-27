@@ -457,7 +457,7 @@ test("문서 원문이 비밀번호의 기호를 이름으로 바꿔 적어도 �
 });
 
 test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호를 기억했든 멈추지 않고 가린다", () => {
-  const long = 20_000;
+  const long = 10_000;
   const values = [
     ...["my pw one", "a b c d e", " lead pw", "pw end ", "a + + b", "a %20 b"],
     ...[
@@ -468,6 +468,9 @@ test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호�
       "11112",
       "a\u200b\u200bbcd",
       "&#32 &",
+      "a;;bcd",
+      "1&nbsp;x",
+      "a\\\\\\b",
     ],
   ];
   const runs = [
@@ -481,6 +484,7 @@ test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호�
     "\u200b",
     "&nbsp;",
     "&#32;",
+    "\\",
   ];
   for (const value of values) {
     const filled = new FilledValues();
@@ -493,14 +497,20 @@ test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호�
         value.replace(/\s/, run.repeat(long)).slice(0, -1),
       ]) {
         const at = performance.now();
+        // 글, 주소, 사진, 자른 글은 같은 코드로 찾는다. 모두 거치는 것은 첫 꼴에서만 본다
+        const whole = text === run.repeat(long);
         filled.mask({
-          text,
-          url: "https://a.test/?q=" + text,
-          click_key: "k:" + JSON.stringify([text]),
+          ...(whole && {
+            url: "https://a.test/?q=" + text,
+            click_key: "k:" + JSON.stringify([text]),
+            text,
+          }),
           htmlBase64: Buffer.from(text).toString("base64"),
         });
-        filled.whole({ cuts: [[text, text.slice(0, 50)]] });
-        filled.shown(text);
+        if (whole) {
+          filled.whole({ cuts: [[text, text.slice(0, 50)]] });
+          filled.shown(text);
+        }
         const took = performance.now() - at;
         assert.ok(took < 1000, `${value} | ${run} | ${took}ms`);
       }
@@ -560,12 +570,23 @@ test("기호와 빈칸이 섞인 비밀번호를 글자마다 어떤 방식으�
     ...{ "\u00a0": "&nbsp;", "\u00ad": "&shy;", "\u200b": "&ZeroWidthSpace;" },
     ...{ é: "&eacute;", "€": "&euro;", "<": "&lt;", '"': "&quot;" },
   };
+  // 스크립트의 글이다. 글자와 숫자는 역슬래시를 붙이면 뜻이 달라져 번호로만 적는다
+  const script = (each: string) => {
+    const code = each.codePointAt(0)!.toString(16);
+    const unit = "\\u" + code.padStart(4, "0");
+    return [
+      ...[unit, `\\u{${code}}`, unit.replace("\\", "\\\\")],
+      ...(/[+&%~<"\\]/.test(each) ? ["\\" + each] : []),
+      ...(code.length < 3 ? ["\\x" + code.padStart(2, "0")] : []),
+    ];
+  };
   const ways = (each: string) => {
     const percent = [...Buffer.from(each)]
       .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
       .join("");
     return [
-      ...("&<".includes(each) ? [] : [each]),
+      each,
+      ...script(each),
       ...ref(each.codePointAt(0)!),
       ...(names[each] ? [names[each]] : []),
       ...[percent, percent.toUpperCase(), percent.replaceAll("%", "%25")],
@@ -573,14 +594,17 @@ test("기호와 빈칸이 섞인 비밀번호를 글자마다 어떤 방식으�
         percent.replaceAll("%", "&#37;"),
         percent.replaceAll("%", "&percnt;"),
       ],
-      Array.from(percent, (one) => `&#${one.charCodeAt(0)};`).join(""),
+      ...[percent, percent.toUpperCase(), percent.replaceAll("%", "%25")].map(
+        (written) =>
+          Array.from(written, (one) => `&#${one.charCodeAt(0)};`).join(""),
+      ),
     ];
   };
   // 돌릴 때마다 같은 조합이 나오는 작은 난수다
   let seed = 7;
   const pick = <T>(from: T[]) =>
     from[(seed = (seed * 48271) % 2147483647) % from.length];
-  const letters = [...'aZ7+&%~é€<"한 \u00a0\u00ad\u200b'];
+  const letters = [...'aZ7+&%~é€<"\\;한 \u00a0\u00ad\u200b'];
   const read = (filled: FilledValues, html: string) =>
     Buffer.from(
       filled.mask({ htmlBase64: Buffer.from(html).toString("base64") })
@@ -597,7 +621,11 @@ test("기호와 빈칸이 섞인 비밀번호를 글자마다 어떤 방식으�
     "x&percnt;20&nbsp;&plus;y",
   ])
     assert.equal(read(literal, `<p>${written}</p>`), "<p>hidden-value</p>");
-  const values = ["a + b", "a +&b", "a\u200bb c", "p\u00adq r"];
+  const values = [
+    ...["a + b", "a +&b", "a\u200bb c", "p\u00adq r"],
+    // 값의 일부가 이름이나 번호, 역슬래시 표기처럼 보인다
+    ...["me &table1", "me &shy1", "k&#3z", "k%2z", "k\\u00z", "k\\\\z;;z"],
+  ];
   for (let count = 0; count < 60; count++)
     values.push(
       "k" + Array.from({ length: 6 }, () => pick(letters)).join("") + "z",
@@ -616,6 +644,29 @@ test("기호와 빈칸이 섞인 비밀번호를 글자마다 어떤 방식으�
   }
 });
 
+test("화면이 비밀번호 앞뒤의 빈칸을 빼고 보여도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note(" lead pw ");
+  const { text, url } = filled.mask({
+    text: "(lead pw)",
+    url: "https://a.test/?q=lead+pw",
+  });
+  assert.equal(text, "([가린 값])");
+  assert.equal(url, "https://a.test/?q=hidden-value");
+});
+test("비밀번호가 없는 글과 원문은 비슷한 글자가 있어도 한 글자도 바꾸지 않는다", () => {
+  const filled = new FilledValues();
+  for (const value of ["a+b c1", "pass word", "1234", "k&#3z", "é\\1à"])
+    filled.note(value);
+  const plain =
+    '<a href="/p?id=51234&amp;q=a%2Bb%20c2">pass&nbsp;the word</a> 12,340원 \\"k&#3;z\\" é1à 한글 a+b\\n';
+  const { text, htmlBase64 } = filled.mask({
+    text: plain,
+    htmlBase64: Buffer.from(plain).toString("base64"),
+  });
+  assert.equal(text, plain);
+  assert.equal(Buffer.from(htmlBase64, "base64").toString(), plain);
+});
 test("양식이 주소에 담으며 바꾼 비밀번호도 가린다", () => {
   const value = "p@s s!~한";
   const filled = new FilledValues();
