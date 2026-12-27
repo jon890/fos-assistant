@@ -225,14 +225,14 @@ class PaymentOrderMatchTest {
     }
 
 
-    @ParameterizedTest(name = "{0} 와 {1}")
-    @CsvSource({"C4,C열 4번,AMBIGUOUS", "C열 4번,C-4,AMBIGUOUS", "좌석: C열 4번,C4,AMBIGUOUS", "가열 4번,가4,AMBIGUOUS", "2층 C열 4번,2층 C4,AMBIGUOUS", "C열 4번,C열 5번,FOUND",
-        "C4,D열 4번,FOUND", "흰색 95,검정 95,FOUND"})
-    @DisplayName("좌석 번호는 단위와 구분 기호만 다르면 같은 자리일 수 있다고 보아 확정하지 않고, 번호나 줄이 다르면 다른 주문으로 가린다")
-    void seatNotationIsNotDifference(String approved, String other, Result expected) {
+    @ParameterizedTest(name = "승인 {0}, 고른 줄 {1}, 다른 줄 {2}")
+    @CsvSource({"C열 4번,C열 4번,C열 5번,FOUND", "C열 4번,C4,D열 4번,FOUND", "1열 12번,1열 12번,11열 2번,FOUND", "C열 4번,C열 4번,C4,AMBIGUOUS",
+        "1열 12번,11열 2번,C열 5번,AMBIGUOUS", "1열 2번,2열 1번,C열 5번,AMBIGUOUS", "검정,검정색,흰색,AMBIGUOUS"})
+    @DisplayName("고른 줄은 승인과 분명히 같고 다른 줄은 분명히 다를 때만 가리고, 그 사이면 확정하지 않는다")
+    void onlyClearOptionsDistinguish(String approved, String matched, String other, Result expected) {
         Instant at = SINCE.plusSeconds(15);
 
-        assertThat(foundOption(List.of(approved), option(at, "one", List.of(approved), 1), option(at, "two", List.of(other), 1))).isEqualTo(expected);
+        assertThat(foundOption(List.of(approved), option(at, "one", List.of(matched), 1), option(at, "two", List.of(other), 1))).isEqualTo(expected);
     }
 
 

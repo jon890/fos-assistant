@@ -133,8 +133,8 @@ public final class PaymentOrderMatch {
     /**
      * "있다" 로 고른 줄과 가릴 수 없는 다른 주문이 있는가. 같은 내역, 같은 때에 상품과 금액이 같은 줄이다. 두 번 결제됐을 수 있어 막은 까닭을 따로 알린다.
      *
-     * <p>주문 번호가 같으면 한 주문이고, 이미 취소된 주문은 세지 않는다. 고른 줄이 승인한 옵션, 수량과 어긋나지 않고 다른 줄이 승인값, 고른 줄과 모두 분명히 다르면 가릴 수 있는
-     * 주문이다. 고른 줄이 승인과 다르면 판정이 줄을 잘못 골랐을 수 있어 가릴 수 없다고 본다.
+     * <p>주문 번호가 같으면 한 주문이고, 이미 취소된 주문은 세지 않는다. 고른 줄에 보이는 옵션, 수량이 승인과 같고 다른 줄이 승인값, 고른 줄과 모두 분명히 다르면 가릴 수 있는
+     * 주문이다. 고른 줄이 승인과 다르거나 같은지 모르면 판정이 줄을 잘못 골랐을 수 있어 가릴 수 없다고 본다.
      *
      * @param matchedOrder 판정 모델이 고른 기대 주문의 번호(1부터). 모르면 승인값과 대조하지 못해 가릴 수 없다고 본다
      */
@@ -146,7 +146,7 @@ public final class PaymentOrderMatch {
         var matched = lines.get(matchedLine - 1);
         var items = items(flow, approvals);
         var approved = numbered(matchedOrder, items) ? items.get(matchedOrder - 1) : null;
-        boolean fits = approved != null && !approved.differs(matched);
+        boolean fits = approved != null && approved.fits(matched);
         // 고른 줄에 옵션이나 수량이 보이지 않으면 그 값으로는 다른 줄과 가릴 수 없다
         var shown = new Item(matched.options(), matched.quantity());
         return IntStream.range(0, lines.size()).filter(index -> index != matchedLine - 1).mapToObj(lines::get)
@@ -161,7 +161,18 @@ public final class PaymentOrderMatch {
 
         /** 내역 줄의 옵션이나 수량이 분명히 다른가. 어느 한쪽이 보이지 않으면 다르다고 하지 않는다. */
         boolean differs(PaymentOrderReport.Line line) {
-            return quantity != null && line.quantity() != null && !quantity.equals(line.quantity()) || !PaymentOptions.maybeSame(options, line.options());
+            return otherQuantity(line) || !PaymentOptions.maybeSame(options, line.options());
+        }
+
+
+        /** 내역 줄에 보이는 옵션과 수량이 모두 분명히 같은가. 보이지 않는 값은 보지 않는다. */
+        boolean fits(PaymentOrderReport.Line line) {
+            return !otherQuantity(line) && (!PaymentOptions.shown(line.options()) || PaymentOptions.same(options, line.options()));
+        }
+
+
+        private boolean otherQuantity(PaymentOrderReport.Line line) {
+            return quantity != null && line.quantity() != null && !quantity.equals(line.quantity());
         }
     }
 

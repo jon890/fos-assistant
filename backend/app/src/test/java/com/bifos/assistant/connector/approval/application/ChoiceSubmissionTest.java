@@ -947,7 +947,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         empty(expired());
         assertThat(changed(order("컵", 0, 18900, true))).isFalse();
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REOPENING);
-        assertThat(flow().choice().attempts()).containsExactly(original);
+        assertThat(flow().choice().attempts()).containsExactly(original.unpaid(true));
         assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
         assertThat(flow().retried()).isTrue();
         assertThat(clicks).hasValue(2);

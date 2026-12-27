@@ -43,7 +43,7 @@ public record ChoicePayment(List<Attempt> attempts) {
         }
 
 
-        private Attempt unpaid(boolean seen) {
+        public Attempt unpaid(boolean seen) {
             return new Attempt(id, offerId, revision, sentAt, product, store, options, quantity, pointsKrw, card, destination, orderTotalKrw, chargeKrw, seen);
         }
 
