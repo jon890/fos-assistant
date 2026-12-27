@@ -31,20 +31,25 @@ test("어떤 글자가 되풀이돼도 걸리는 시간이 글의 길이에 비�
     ...["\u200b", "&nbsp;", "&#32;", "&#49", "&#48", "&#x31", "&am", "\\u{31"],
   ];
   const values = ["1111", "a 1;; b"].map(wanted);
-  const time = (unit: string, length: number) => {
+  // 다른 일에 밀리면 시간이 늘기만 한다. 여러 번 재서 가장 짧은 값이 그 글에 실제로 드는 시간이다
+  const time = (unit: string, length: number, times: number) => {
     const text = "a1" + unit.repeat(Math.ceil(length / unit.length));
-    const at = performance.now();
-    find(values, text, { bytes: true });
-    return performance.now() - at;
+    let best = Infinity;
+    for (let round = 0; round < times; round++) {
+      const at = performance.now();
+      find(values, text, { bytes: true });
+      best = Math.min(best, performance.now() - at);
+    }
+    return best;
   };
   for (const one of atoms)
     for (const other of atoms) {
       const unit = one + (one === other ? "" : other);
-      // 짧은 시간은 비율이 흔들린다. 다른 일에 밀려 느려진 것은 다시 재면 사라진다
-      const slow = () => {
-        const long = time(unit, 8000);
-        return long > 40 && long > 3 * time(unit, 4000);
+      // 글이 8배 길어지면 비례할 때는 8배, 제곱으로 늘 때는 64배 걸린다. 그 사이인 16배를 넘을 때만 느린 것으로 본다
+      const slow = (times: number) => {
+        const long = time(unit, 16000, times);
+        return long > 40 && long > 16 * time(unit, 2000, times);
       };
-      assert.ok(!(slow() && slow() && slow() && slow()), JSON.stringify(unit));
+      assert.ok(!(slow(1) && slow(5) && slow(5)), JSON.stringify(unit));
     }
 });
