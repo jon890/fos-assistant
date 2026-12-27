@@ -209,12 +209,14 @@ PR1 부터 PR3 까지는 판정을 부르는 자리가 없어 아무도 멈추�
 
 | PR4 의 차례 | 상태 |
 | --- | --- |
-| 필수 시작 종류(`StartKind`)와 판정(`SharedQuotaGate`), 카드 답 표시와 확인(`CardAnswerOrigins`), 대기 글의 따를 실행과 "먼저 보냄" 표시(`Followed`), 오류 코드 | 구현. 판정을 부르는 자리는 없다 |
+| 필수 시작 종류(`StartKind`)와 판정(`SharedQuotaGate`), 카드 답 표시와 확인(`CardAnswerOrigins`), 대기 글의 따를 실행과 "먼저 보냄" 표시(`Followed`), 오류 코드 | 구현 |
 | 넘기기 카드를 닫은 뒤 서버가 이어 가는 것 | 구현. 대기 줄을 거치지 않고 카드를 띄운 실행을 이어 간다. |
-| 표시를 보내고 새 오류를 그리는 web | 구현. 질문 카드의 답에 `askMessageId` 를 붙이고, `SHARED_QUOTA_EXHAUSTED` 를 받으면 글과 첨부를 입력창에 되돌린다. 넣을 수 있는 구독이 있으면 "AI 구독" 으로 가는 링크를 함께 보인다. "AI 구독" 화면의 "공용 한도를 다 쓰면 이 구독으로 이어 간다" 는 안내는 아직 사실이 아니라 판정을 부르는 PR 이 함께 더한다 |
+| 표시를 보내고 새 오류를 그리는 web | 구현. 질문 카드의 답에 `askMessageId` 를 붙이고, `SHARED_QUOTA_EXHAUSTED` 를 받으면 글과 첨부를 입력창에 되돌린다. 넣을 수 있는 구독이 있으면 "AI 구독" 으로 가는 링크를 함께 보인다. "AI 구독" 화면의 "공용 한도를 다 쓰면 이 구독으로 이어 간다" 는 안내는 아래 마지막 줄의 PR 이 더한다 |
 | 이어 하기가 원래 실행의 계정을 따르고, 대기 줄과 함께 온 결과를 계정마다 나누는 backend | 구현. 계정은 `FollowedModelTiers` 가 찾고 대화의 turn 은 `TurnModels`, 하위 작업의 재개와 재시도는 `AgentRunner` 가 부른다. 대기 줄은 `PendingMessages.forOneAccount`, 결과는 `ChatDeliveryTurns` 가 나눈다. 상품 고르기는 `CardTurnInput` 이 카드를 띄운 실행 번호를 넘긴다 |
-| 받을 때 정한 계정을 하위 작업 줄에 적는 backend | 구현. `quota_scope` 와 새 칸 `model_category` 에 적는다. 스킬은 `SkillDelegations` 가 `DelegatedModelTiers.accept` 로 대화의 계정을, 계획은 `WorkPlanStarts` 가 `FollowedModelTiers.choice` 로 계획을 만든 실행의 계정을 정해 적는다. 하위 작업은 `SubtaskRunner`, 결과 답은 `WorkResultSource` 가 읽어 넘긴다. 한도는 아직 보지 않는다 |
-| 판정(`SharedQuotaGate`)을 부르고, 안내와 알림, 단계 응답의 새 칸, "AI 구독" 화면 문구를 더하는 backend 와 web | 남음 |
+| 받을 때 정한 계정을 하위 작업 줄에 적는 backend | 구현. `quota_scope` 와 새 칸 `model_category` 에 적는다. 스킬은 `SkillDelegations` 가 `DelegatedModelTiers.accept` 로 대화의 계정을, 계획은 `WorkPlanStarts` 가 `FollowedModelTiers.choice` 로 계획을 만든 실행의 계정을 정해 적는다. 하위 작업은 `SubtaskRunner`, 결과 답은 `WorkResultSource` 가 읽어 넘긴다 |
+| 판정(`SharedQuotaGate`)을 부르는 backend | 구현. 실행을 바로 시작하는 자리는 저장하기 전에 `before` 로 판정하고 그 결과를 `ModelExecutionStart` 까지 들고 가 `settle` 이 잠금 안에서 다시 본다. 스킬 맡기기와 계획의 시작은 `accept` 로 한 번 판정해 하위 작업 줄에 적는다. 계획은 모든 단계의 에이전트가 쓸 수 있는 구독이 있을 때만 넘긴다. 자리마다 남는 것은 [README](README.md#한도를-다-쓰면) 가 갖는다 |
+| 이어 감 안내와 건너뜀 알림(하루 한 번을 지키는 `app_user` 의 두 날짜 칸), 단계 응답의 새 칸을 더하는 backend | 남음 |
+| 위 안내와 새 칸을 그리고 "AI 구독" 화면 문구를 더하는 web | 남음. 건너뛴 까닭의 이름은 새 값과 함께 넣었다 |
 
 화면은 모델 목록을 열 때, 답이 끝났을 때, 채워지는 시각이 지났을 때 단계 응답을 다시 읽는다. 80% 안내는 고른 범주가 공용인 대화에만 보인다.
 

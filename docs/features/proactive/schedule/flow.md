@@ -201,6 +201,7 @@ Hermes cron 을 대신하며 모델 단계와 「보고할 것 없음」 을 더
 | 주인이 허용 목록에서 꺼졌다(ADR-059) | `SKIPPED`(`OWNER_REVOKED`). 볼 사람이 없어 알리지 않는다 |
 | 기본 비서가 없거나 기본 대화의 에이전트를 지웠거나 껐거나 주인이 더는 쓸 수 없다 | `SKIPPED`(`AGENT_UNAVAILABLE`)와 알림 |
 | 그 줄을 만든 때에서 `assistant.task.start-timeout` 이 지났다 | `SKIPPED`(`BUSY`)와 알림. 예정 시각이 아니라 만든 때부터 센다. 놓친 발화로 늦게 만든 줄도 그만큼 열 기회를 갖는다 |
+| 오늘 공용 사용량을 다 썼고 넘길 자기 구독이 없다 | `SKIPPED`(`SHARED_QUOTA_EXHAUSTED`). 요약, 쓰기 판단, 알림 줄과 지시를 남기기 전에 닫고 한도가 채워져도 다시 열지 않는다. 자기 구독이 있으면 그 구독으로 돈다([하루 한도](../../admin/usage-daily-quota/README.md#한도를-다-쓰면)). 지금은 따로 알리지 않는다 |
 | 대화를 준비한다 | 주인의 기본 대화를 찾고 없으면 만들어 줄에 적는다(`RoomConversations`). 배포 전에 그 줄이 미리 만든 작업 대화가 있으면 메시지가 없을 때 지운다 |
 | turn 잠금이 `CONVERSATION_BUSY` 나 `USER_BUSY` 다 | `QUEUED` 로 두고 다음 tick 에 다시 본다. 사람이 기본 대화에서 답을 기다리는 동안 발화하면 여기 걸린다 |
 | 잠금을 얻었다 | 줄과 작업을 차례로 잠그고 다시 읽는다. 작업이 `ACTIVE` 가 아니면 `SKIPPED`(`PAUSED`)로 닫는다. `ACTIVE` 면 `RUNNING` 을 적고 가상 스레드에서 turn 을 돌린다 |
