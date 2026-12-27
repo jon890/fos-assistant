@@ -1,8 +1,13 @@
 package com.bifos.assistant.mcp.registry.application;
 
+import com.bifos.assistant.instruction.domain.InstructionDeclaration;
+import com.bifos.assistant.instruction.domain.InstructionSet;
+import com.bifos.assistant.instruction.domain.ToolInstructions;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
+import com.bifos.assistant.mcp.domain.McpToolRule;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
+import com.bifos.assistant.mcp.registry.application.dto.ToolSchema;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.registry.domain.McpArgumentsRejected;
@@ -10,11 +15,11 @@ import com.bifos.assistant.mcp.registry.domain.NoArguments;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.JsonNode;
 
@@ -25,31 +30,72 @@ final class BoundTool<A extends Record> {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{[A-Za-z][A-Za-z0-9_]*}");
 
     private final McpTool<A> tool;
-    private final Map<ToolVariant, McpToolDefinition> definitions = new ConcurrentHashMap<>();
+    /** 설명을 DB 로 옮긴 도구의 선언이다. 아직 파일에 있으면 null 이다. */
+    private final @Nullable InstructionDeclaration declaration;
+    /** 마지막으로 만든 정의다. */
+    private volatile @Nullable Built last;
 
 
-    /** @throws IllegalStateException 인자 record, 요지나 지시문이 맞지 않을 때. 서버가 시작하지 않는다 */
+    /** 정의와 그것을 만든 재료다. */
+    private record Built(ToolVariant variant, InstructionSet instructions, McpToolDefinition definition) {
+    }
+
+
+    /**
+     * 파일에 있는 설명과 스키마를 확인한다. DB 로 옮긴 설명은 서버가 뜰 때 지시문 한 벌과 함께 확인한다.
+     *
+     * @throws IllegalStateException 인자 record, 요지나 지시문이 맞지 않을 때. 서버가 시작하지 않는다
+     */
     BoundTool(McpTool<A> tool) {
-        if (tool.lead().isBlank()) {
+        this.tool = tool;
+        this.declaration = ToolInstructions.of(tool.name()).orElse(null);
+        ToolVariant current = tool.variant();
+        if (declaration == null) {
+            fileDescription(current);
+        }
+        schema(current);
+    }
+
+
+    /** 부를 수 있는 조건이다. 글을 읽지 않는다. */
+    Set<McpToolRule> rules() {
+        return tool.rules();
+    }
+
+
+    /** 지금 설정과 그 판의 글로 만든 정의다. 둘 다 그대로면 다시 만들지 않는다. */
+    McpToolDefinition definition(InstructionSet instructions) {
+        ToolVariant current = tool.variant();
+        Built built = last;
+        if (built == null || built.instructions() != instructions || !built.variant().equals(current)) {
+            String description = declaration == null ? fileDescription(current) : storedDescription(current, declaration, instructions);
+            built = new Built(current, instructions, new McpToolDefinition(tool.name(), tool.order(), description, schema(current), tool.rules()));
+            last = built;
+        }
+        return built.definition();
+    }
+
+
+    private String storedDescription(ToolVariant current, InstructionDeclaration declared, InstructionSet instructions) {
+        if (current.lead() != null || !current.instructions().isEmpty() || !current.fills().isEmpty()) {
+            throw new IllegalStateException("DB 로 옮긴 도구 설명은 설정에 따라 바꾸지 못한다: " + tool.name());
+        }
+        return instructions.lead(declared) + " " + oneLine(instructions.body(declared));
+    }
+
+
+    private String fileDescription(ToolVariant current) {
+        String lead = current.lead() == null ? tool.lead() : current.lead();
+        if (lead == null || lead.isBlank()) {
             throw new IllegalStateException("도구의 영어 요지가 비었다: " + tool.name());
         }
-        this.tool = tool;
-        definition();
-    }
-
-
-    /** 지금 설정의 정의다. 같은 설정이면 다시 만들지 않는다. */
-    McpToolDefinition definition() {
-        return definitions.computeIfAbsent(tool.variant(), this::build);
-    }
-
-
-    private McpToolDefinition build(ToolVariant current) {
-        String lead = current.lead() == null ? tool.lead() : current.lead();
         List<String> files = current.instructions().isEmpty() ? List.of(tool.name().wire()) : current.instructions();
-        String instruction = files.stream().map(file -> instructionOf(file, current.fills())).collect(Collectors.joining(" "));
-        return new McpToolDefinition(tool.name(), tool.order(), lead + " " + instruction,
-            current.schema() == null ? ToolArguments.schemaOf(tool.arguments(), tool.name().wire()) : ToolArguments.schemaFile(current.schema()), tool.rules());
+        return lead + " " + files.stream().map(file -> instructionOf(file, current.fills())).collect(Collectors.joining(" "));
+    }
+
+
+    private ToolSchema schema(ToolVariant current) {
+        return current.schema() == null ? ToolArguments.schemaOf(tool.arguments(), tool.name().wire()) : ToolArguments.schemaFile(current.schema());
     }
 
 
@@ -71,12 +117,16 @@ final class BoundTool<A extends Record> {
 
 
     /** 한 문장마다 줄을 바꿔 적은 지시문을 빈칸 하나로 이어 한 줄로 만든다. 모델에게 줄바꿈으로 보일 곳은 글자 {@code \n} 으로 적는다. */
+    private static String oneLine(String text) {
+        return text.lines().map(String::strip).filter(line -> !line.isEmpty()).collect(Collectors.joining(" ")).replace("\\n", "\n");
+    }
+
+
     private static String instructionOf(String name, List<ToolVariant.Fill> fills) {
         ClassPathResource file = new ClassPathResource(INSTRUCTIONS + name + ".md");
         String text;
         try {
-            text = file.getContentAsString(StandardCharsets.UTF_8).lines().map(String::strip).filter(line -> !line.isEmpty()).collect(Collectors.joining(" "))
-                .replace("\\n", "\n");
+            text = oneLine(file.getContentAsString(StandardCharsets.UTF_8));
         } catch (IOException ex) {
             throw new IllegalStateException("도구 지시문 파일이 없다: " + file.getPath(), ex);
         }

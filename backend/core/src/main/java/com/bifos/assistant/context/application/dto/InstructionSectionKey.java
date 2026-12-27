@@ -8,8 +8,8 @@ import com.bifos.assistant.user.domain.GroupSetting;
  * 공통 지침 절의 열쇠다. 선언 순서가 실행 지침에 이어 붙이는 순서이고 바꾸지 않는다(스펙 {@code docs/features/admin/shared-instructions/spec.md} 의
  * DECISION11). 절마다의 제목, 넣는 실행, 기본값은 {@code context.application} 의 절 목록이 갖는다.
  *
- * <p>이름은 {@code group_setting} 의 설정 종류에 들어가므로 바꾸거나 지우면 남은 줄을 옮기는 마이그레이션을 함께 낸다
- * ({@code backend/docs/data-schema.md} 의 {@code group_setting}).
+ * <p>이름은 {@code group_setting} 의 설정 종류에 들어가므로 바꾸거나 지우면 남은 줄을 옮기는 마이그레이션을 함께 낸다.
+ * 그러지 않으면 그 줄은 읽히지 않고 남는다.
  */
 public enum InstructionSectionKey {
     ANSWER_FORMAT,

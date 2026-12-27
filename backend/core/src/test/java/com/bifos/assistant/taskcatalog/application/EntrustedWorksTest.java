@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
-import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.service.FinishedWorkService;
 import com.bifos.assistant.finishedwork.application.dto.FinishedRange;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.proactive.check.suggest.application.TaskSuggestResults;

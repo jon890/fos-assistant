@@ -12,7 +12,6 @@ import {
 import { cn } from "cn";
 import { formatSeconds } from "@/lib/format";
 import type { MemoryUse } from "@/lib/memory-use-api";
-import { bareName, isReadableDetail } from "@/lib/tool-label";
 import { Markdown } from "@/components/chat/markdown";
 import {
   HELD_WAIT_TEXT,
@@ -105,18 +104,24 @@ export function MemoryUseList({
   );
 }
 
-/** 작업 과정 한 줄이다. 묶음이 아닐 때의 지금 모양을 그대로 둔다. */
+/**
+ * 작업 과정 한 줄이다. 비서가 한 일과 맡긴 일이 같이 쓴다(multi-task-card spec DECISION64).
+ *
+ * <p>`compact` 면 문장을 한 줄로 자르고 아래 덧붙임을 그리지 않는다. 진행 중 카드의 최근 줄이 써서 카드 높이가 흔들리지 않는다.
+ */
 export function ActivityTimelineItem({
   item,
   memoryUses,
   memoryUseActions,
   heldConversationId,
+  compact = false,
 }: {
   item: ActivityItem;
   memoryUses?: MemoryUse[];
   memoryUseActions?: MemoryUseActions;
   /** undefined 면 안내를 그리지 않는다. 대화가 없으면 null 이다. */
   heldConversationId?: string | null;
+  compact?: boolean;
 }) {
   const seconds =
     item.durationMs !== null && item.state !== "running"
@@ -166,7 +171,15 @@ export function ActivityTimelineItem({
               <Markdown density="compact">{item.name}</Markdown>
             </div>
           ) : (
-            <span className="min-w-0 break-words">{activityLabel(item)}</span>
+            <span
+              data-testid="activity-label"
+              className={cn(
+                "min-w-0",
+                compact ? "line-clamp-1 break-all" : "break-words",
+              )}
+            >
+              {activityLabel(item)}
+            </span>
           )}
           {item.state === "failed" ? (
             <span className="shrink-0 text-destructive">실패</span>
@@ -187,13 +200,14 @@ export function ActivityTimelineItem({
         {item.state === "handed-off" && item.kind === "subagent" ? (
           <p className="text-muted-foreground">끝나면 이어서 알려 드려요</p>
         ) : null}
-        {/* 명령과 도구 결과의 원본은 JSON 이나 내부 경로라 대화 화면에서는 그리지 않는다. */}
-        {item.kind === "tool" &&
-        item.detail &&
-        (bareName(item.name) !== "task_knowledge_read" ||
-          item.state === "done") &&
-        isReadableDetail(item.name) ? (
-          <p className="break-words text-muted-foreground">{item.detail}</p>
+        {/* 서버가 고른 검색어와 사이트 이름만 온다. 명령과 도구 결과의 원본은 `detail` 에 담기지 않는다. */}
+        {item.detail && !compact ? (
+          <p
+            data-testid="activity-detail"
+            className="text-xs break-words text-muted-foreground"
+          >
+            {item.detail}
+          </p>
         ) : null}
         {heldConversationId !== undefined ? (
           <HeldWaitNote

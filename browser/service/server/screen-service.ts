@@ -10,7 +10,12 @@ import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
-import { isTextPlace, type TextPage, TextPages } from "../page/text-pages.ts";
+import {
+  isReadId,
+  isTextPlace,
+  type TextPage,
+  TextPages,
+} from "../page/text-pages.ts";
 import { firstDocument, checkedDocument } from "../page/document.ts";
 import {
   cutStalled,
@@ -29,12 +34,8 @@ import {
   runAct,
   untilExpired,
 } from "../act/acts.ts";
-import {
-  type EntryGuard,
-  fetchGuard,
-  parseEntry,
-  runEntry,
-} from "../login/entry.ts";
+import { type NavigationGuard, fetchGuard } from "../act/document-guard.ts";
+import { parseEntry, runEntry } from "../login/entry.ts";
 import {
   described,
   DialogGuard,
@@ -743,7 +744,7 @@ export class ScreenService {
         const asked = String(body.url).startsWith("http")
           ? new URL(String(body.url)).href.split("#")[0]
           : body.url;
-        let guard: EntryGuard | null = null;
+        let guard: NavigationGuard | null = null;
         const watching =
           caller !== "tool"
             ? null
@@ -844,6 +845,13 @@ export class ScreenService {
         // 앞 읽기가 준 다음 위치다. 그 자리부터 이어 준다
         const place = op === "screen.read" ? body.textFrom : undefined;
         if (place !== undefined && !isTextPlace(place)) invalid();
+        // 앞 읽기의 번호다. 그 뒤로 새로 생긴 줄만 준다. 찾은 링크를 이미 준 것으로 표시하지 않게 찾기와 함께 받지 않는다
+        const since = op === "screen.read" ? body.textSince : undefined;
+        if (
+          since !== undefined &&
+          (!isReadId(since) || place !== undefined || find !== undefined)
+        )
+          invalid();
         // 조작은 Control Plane 이 읽은 창이 닫혔으면 다른 창에서 하지 않는다
         if (!page || !id)
           throw new ScreenFailure(changing ? "page_changed" : "blocked_site");
@@ -884,7 +892,7 @@ export class ScreenService {
           const expired = Promise.withResolvers<never>();
           void expired.promise.catch(() => {});
           // 여는 항목이 켠 장치다. 마감에 끝나도 새 창 감시가 남지 않게 끈다
-          const guards: EntryGuard[] = [];
+          const guards: NavigationGuard[] = [];
           // 일반 쓰기의 누르기가 연 창이다. 첫 요청부터 검사하고 하나만 남긴다.
           // 응답에 번호를 넣지 않으므로 맡긴 구매의 허락이 이 창으로 옮겨 가지 않는다
           let opened: OpenedWindows | undefined;
@@ -1161,13 +1169,10 @@ export class ScreenService {
           );
           if ("page" in result) {
             // 나눈 자리에 넣은 값이 걸리지 않게 나누기 전에 가린다
-            const { text } = result.page as unknown as TextPage;
-            Object.assign(result.page!, filledValues.mask({ text }));
-            this.texts.split(
-              id,
-              result.page as unknown as TextPage,
-              place as string | undefined,
-            );
+            const read = result.page as unknown as TextPage;
+            Object.assign(read, filledValues.mask({ text: read.text }));
+            if (isReadId(since)) this.texts.since(id, read, since);
+            else this.texts.split(id, read, place as string | undefined);
           }
           return { tabId: id, openerTabIds: ancestors, ...result };
         } catch (error) {

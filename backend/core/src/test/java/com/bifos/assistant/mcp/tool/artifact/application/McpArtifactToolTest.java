@@ -49,19 +49,20 @@ class McpArtifactToolTest {
     void setUp() {
         when(origin.id()).thenReturn(42L);
         when(origin.conversationId()).thenReturn(null);
+        when(origin.agentId()).thenReturn(7L);
         caller = new McpCaller(user, origin, new McpCallContext("fos-root", "fos-root", "call_1"));
     }
 
 
     @Test
-    @DisplayName("모르는 칸은 버리고 고른 대화에 쓰며 경로와 크기만 돌려준다")
+    @DisplayName("모르는 칸은 버리고 고른 대화에 부른 에이전트의 파일로 쓰며 경로와 크기만 돌려준다")
     void writesAndIgnoresUnknownField() {
-        when(artifacts.write(any(), any())).thenReturn(new ArtifactWriteResult("a.png", 3));
+        when(artifacts.write(any(), any(), any())).thenReturn(new ArtifactWriteResult("a.png", 3));
 
         McpToolResult result = tool.call(caller, arguments(image().put("base64", "x")));
 
         assertThat(result).isEqualTo(new McpToolResult("{\"path\":\"a.png\",\"byteSize\":3}", false));
-        verify(artifacts).write(eq(user), eq(new ArtifactWriteRequest(CONVERSATION, "a.png", null, SOURCE, null, null)));
+        verify(artifacts).write(eq(user), eq(7L), eq(new ArtifactWriteRequest(CONVERSATION, "a.png", null, SOURCE, null, null)));
     }
 
 
@@ -82,7 +83,7 @@ class McpArtifactToolTest {
     @DisplayName("주소가 거절되면 고칠 방법을 알리고, 결과와 로그에 그 주소를 남기지 않는다")
     void explainsHowToCorrectSourceUrlWithoutExposingIt() {
         for (String reason : List.of("scheme", "allowed_host")) {
-            doThrow(new ArtifactSourceRejectedException(reason)).when(artifacts).write(any(), any());
+            doThrow(new ArtifactSourceRejectedException(reason)).when(artifacts).write(any(), any(), any());
             try (var logs = LogCapture.of(McpArtifactTool.class)) {
                 McpToolResult result = tool.call(caller, arguments(image()));
 
@@ -94,7 +95,7 @@ class McpArtifactToolTest {
                     "artifact source rejected userId=7 executionId=42 errorCode=VALIDATION_FAILED reason=" + reason);
             }
         }
-        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "artifact source URL is invalid")).when(artifacts).write(any(), any());
+        doThrow(new ApiException(ErrorCode.VALIDATION_FAILED, "artifact source URL is invalid")).when(artifacts).write(any(), any(), any());
         assertReason(image(), "bad_url");
     }
 
@@ -102,7 +103,7 @@ class McpArtifactToolTest {
     @Test
     @DisplayName("저장이 실패하면 정해 둔 오류 문구와 코드만 로그에 남고 모르는 문구는 남지 않는다")
     void logsOnlyFixedFailureText() {
-        when(artifacts.write(any(), any()))
+        when(artifacts.write(any(), any(), any()))
             .thenThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "artifact source download timed out", new IllegalStateException("private=value")))
             .thenThrow(new ApiException(ErrorCode.INTERNAL_ERROR, "private=value"))
             .thenThrow(new IllegalStateException("private=value"));

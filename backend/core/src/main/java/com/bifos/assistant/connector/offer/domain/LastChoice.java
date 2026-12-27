@@ -43,6 +43,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     public static final String TEXT_RANGE = "비어 있지 않은 한 줄 글, 200자까지";
     public static final String LINK_RANGE = "https 로 시작하는 전체 주소, 2048자까지";
     private static final String AMOUNT_RANGE = "0 이상의 정수";
+    private static final String SLOT_GROUP = "극장 이름 전체(지점, 별관까지)와 날짜";
+    private static final String SLOT_LABEL = "시각과 상영관(예: 14:30 2관)";
 
     /** 동의 기록이 없던 카드도 읽는다. */
     public LastChoice {
@@ -94,7 +96,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      *
      * @param startedAt 확인을 시작한 때. 이 뒤에 다시 돌려받은 화면은 확인하지 않은 것이다
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
-     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거뒀는가. 새 카드를 열기 전에 사람에게 먼저 묻는다
+     * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없었는가. 새 카드를 열기 전에 사람에게 먼저 묻거나, 돌려받은 주문서의 구매면 새 카드를 열지 않는다
      * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
      */
     public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price) {
@@ -189,10 +191,14 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             field(!candidates.isEmpty() && candidates.stream().map(Candidate::id).distinct().count() == candidates.size(), "candidates", "id 가 서로 다른 후보 하나 이상");
             field(quantity > 0 && quantity <= 99, "quantity", QUANTITY_RANGE);
             amount(budgetKrw, "budgetKrw");
-            for (Comparison row : comparisons) {
+            for (int i = 0; i < comparisons.size(); i++) {
+                Comparison row = comparisons.get(i);
                 if (row.candidateId() != null && candidates.stream().noneMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.offers(row.optionIds()))) {
                     throw new ComparisonMismatch();
                 }
+                // 금액을 모르는 후보에 붙은 금액은 화면이 그 후보의 값으로 계산하게 된다
+                field(!row.amounts() || row.candidateId() == null || candidates.stream().anyMatch(candidate -> candidate.id().equals(row.candidateId()) && candidate.priced()),
+                    "comparisons[" + i + "]", "priceKrw 를 비운 후보를 가리키면 금액 칸을 모두 비운 줄");
             }
             if (recommendation != null) {
                 recommended(candidates, recommendation, quantity);
@@ -201,8 +207,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
 
         private static void recommended(List<Candidate> candidates, Recommendation recommendation, int quantity) {
-            var candidate = candidates.stream().filter(row -> row.available() && row.id().equals(recommendation.candidateId())).findFirst()
-                .orElseThrow(() -> new FieldMismatch("recommendation.candidateId", "같은 보고의 candidates 에서 available=true 인 후보의 id"));
+            var candidate = candidates.stream().filter(row -> row.available() && row.priced() && row.id().equals(recommendation.candidateId())).findFirst()
+                .orElseThrow(() -> new FieldMismatch("recommendation.candidateId", "같은 보고의 candidates 에서 available=true 이고 priceKrw 가 있는 후보의 id"));
             try {
                 candidate.subtotal(new Selection(recommendation.candidateId(), recommendation.optionIds(), quantity, 0, null));
             } catch (IllegalArgumentException ex) {
@@ -213,6 +219,27 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
         public Candidate candidate(String id) {
             return candidates.stream().filter(c -> c.id().equals(id)).findFirst().orElseThrow(IllegalArgumentException::new);
+        }
+
+
+        /** 금액을 모르는 회차의 단추가 한 묶음에서 똑같아 보이지 않게 한다. 새 보고만 확인하고 저장한 카드를 읽을 때는 보지 않는다. */
+        public void requireDistinctSlots() {
+            Set<List<String>> seen = new HashSet<>();
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate row = candidates.get(i);
+                field(row.priced() || seen.add(List.of(oneSpaced(row.slotGroup()), oneSpaced(row.slotLabel()), ShowtimeName.of(row.title(), row.slotGroup(), row.slotLabel()))), "candidates[" + i + "].slotLabel",
+                    "같은 slotGroup 안에서 서로 다른 글. " + SLOT_LABEL + ". 영화가 다르면 title 에 영화 이름을 넣어 구분한다. 같은 회차를 두 번 넣었으면 하나만 남긴다");
+            }
+        }
+
+
+        /** 고른 회차를 이어 만든 카드는 결제를 승인받는 카드다. 사람이 회차를 보고 승인하게 두 칸을 모두 받고, 빠진 값을 서버가 앞 카드에서 옮겨 채우지 않는다. */
+        public void requireShowtimes() {
+            for (int i = 0; i < candidates.size(); i++) {
+                Candidate row = candidates.get(i);
+                field(row.slotGroup() != null && row.slotLabel() != null, "candidates[" + i + "]." + (row.slotGroup() == null ? "slotGroup" : "slotLabel"),
+                    "사람이 고른 회차의 카드라 slotGroup(" + SLOT_GROUP + ")과 slotLabel(" + SLOT_LABEL + ")을 모두 넣는다. " + TEXT_RANGE);
+            }
         }
 
 
@@ -272,6 +299,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 금액을 하나라도 적었는가. */
+        private boolean amounts() {
+            return Stream.of(expectedTotalKrw, expectedRewardKrw, conditionalRewardKrw, discountKrw, consentCouponKrw).anyMatch(Objects::nonNull);
+        }
+
+
         /** 결제 예상액이 이 금액이거나 확인한 할인을 뺀 금액인가. 후보 값에 할인이 이미 들어 있을 수 있어 둘 다 본다. */
         boolean expects(long total) {
             return expectedTotalKrw == total || discountKrw != null && expectedTotalKrw == total - discountKrw;
@@ -281,11 +314,25 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /**
      * 비서가 화면에서 읽은 구매 후보다.
      *
+     * <p>영화 회차처럼 자리를 골라야 금액이 나오는 후보는 {@code priceKrw} 가 null 이다. 0 은 모른다는 뜻으로 쓰지 않는다. 금액을 모르는 후보는 고를 수만 있고
+     * 합계, 비교, 추천, 구매 승인에는 쓰지 못한다. 자리와 금액은 고른 뒤 새 카드로 받으므로 옵션도 없다.
+     *
+     * @param priceKrw 한 개나 한 명의 금액. 아직 모르면 null
      * @param shippingKrw 0 이면 무료배송이고, 배송이 있는데 읽지 못했으면 null
      * @param noShipping 비서가 배송이 없는 상품이라고 알렸으면 참, 아니면 null. 알리지 않은 후보는 배송이 있는 것으로 본다
+     * @param slotGroup 예매 회차의 장소와 날짜. 금액을 모르는 후보는 화면에서 이 이름으로 묶는다
+     * @param slotLabel 예매 회차의 시각과 상영관. 금액을 모르는 후보는 이 글이 단추가 된다
      */
-    public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
-        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+    public record Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, Long priceKrw,
+        Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options,
+        String slotGroup, String slotLabel) {
+        /** 금액을 읽은 후보다. */
+        public Candidate(String id, String title, String store, String url, String imageUrl, String compareUrl, long priceKrw,
+            Long shippingKrw, Boolean noShipping, String arrival, Long lastPriceKrw, String lastPaidAt, boolean available, List<Variant> options) {
+            this(id, title, store, url, imageUrl, compareUrl, priceKrw, shippingKrw, noShipping, arrival, lastPriceKrw, lastPaidAt, available, options, null, null);
+        }
+
+
         public Candidate {
             text(id, "id");
             text(title, "title");
@@ -297,14 +344,61 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             if (compareUrl != null) {
                 link(compareUrl, "compareUrl");
             }
-            field(priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw", "0 이상의 정수. available=true 이면 1 이상");
+            noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
+            field(priceKrw == null ? noShipping != null : priceKrw >= 0 && (!available || priceKrw > 0), "priceKrw",
+                "0 이상의 정수. available=true 이면 1 이상. noShipping=true 인 예매에서 금액을 아직 모를 때만 비운다");
+            givenText(slotGroup, "slotGroup");
+            givenText(slotLabel, "slotLabel");
+            field(priceKrw != null || slotGroup != null, "slotGroup", "priceKrw 를 비운 후보면 " + SLOT_GROUP + ". " + TEXT_RANGE);
+            field(priceKrw != null || slotLabel != null, "slotLabel", "priceKrw 를 비운 후보면 " + SLOT_LABEL + ". " + TEXT_RANGE);
             amount(shippingKrw, "shippingKrw");
             amount(lastPriceKrw, "lastPriceKrw");
-            noShipping = Boolean.TRUE.equals(noShipping) ? true : null;
             field(noShipping == null || shippingKrw == null || shippingKrw == 0, "shippingKrw", "noShipping=true 이면 비우거나 0");
             options = List.copyOf(options);
+            field(priceKrw != null || options.isEmpty(), "options", "priceKrw 를 비운 후보면 빈 목록");
             field(options.stream().map(Variant::id).distinct().count() == options.size()
                 && options.stream().map(o -> List.of(o.group(), o.label())).distinct().count() == options.size(), "options", "id 도, group 과 label 의 짝도 서로 다른 옵션 목록");
+        }
+
+
+        /** 금액을 읽은 후보인가. 아니면 고를 수만 있고 구매를 맡기지 못한다. */
+        public boolean priced() {
+            return priceKrw != null;
+        }
+
+
+        /**
+         * 사람이 이미 고른 후보를 금액 없이 또 고르게 하는가. 후보 번호는 보고마다 달라 이름과 판매처, 묶음과 단추 글로 본다. 상영관을 읽지 못한 보고는 단추 글에 상영관이 없으므로, 한쪽
+         * 글의 낱말이 다른 쪽에 모두 있으면 같은 회차로 본다.
+         */
+        public boolean asksAgain(Candidate picked) {
+            return available && !priced() && title.equals(picked.title()) && store.equals(picked.store())
+                && oneSpaced(slotGroup).equals(oneSpaced(picked.slotGroup())) && sameSlot(words(slotLabel), words(picked.slotLabel()));
+        }
+
+
+        /** 사람에게 보일 회차다. 예매가 아니거나 비서가 두 칸 가운데 하나라도 넣지 않았으면 비어 있다. */
+        public Optional<String> showtime() {
+            return slotGroup == null || slotLabel == null ? Optional.empty() : Optional.of(oneSpaced(slotGroup) + " " + oneSpaced(slotLabel));
+        }
+
+
+        /** 영화 이름을 앞에 붙인 회차다. 이름이 따로 없거나 회차 글에 이미 들어 있으면 붙이지 않는다. */
+        public Optional<String> namedShowtime() {
+            return showtime().map(showtime -> {
+                String name = ShowtimeName.of(title, slotGroup, slotLabel);
+                return name.isEmpty() ? showtime : name + " · " + showtime;
+            });
+        }
+
+
+        private static boolean sameSlot(Set<String> mine, Set<String> other) {
+            return mine.containsAll(other) || other.containsAll(mine);
+        }
+
+
+        private static Set<String> words(String value) {
+            return new HashSet<>(Arrays.asList(oneSpaced(value).split(" ")));
         }
 
 
@@ -357,7 +451,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
         /** 묶음마다 한 값만 허용한다. 빠졌거나 품절인 옵션을 다른 값으로 바꾸지 않는다. */
         long subtotal(Selection selected) {
-            require(available && id.equals(selected.candidateId()));
+            require(available && priced() && id.equals(selected.candidateId()));
             Set<String> unmatched = new HashSet<>(selected.optionIds());
             Set<String> groups = new HashSet<>();
             long unit = priceKrw;
@@ -707,7 +801,12 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             }
             item = new Selection(item.candidateId(), candidate.options().stream().map(Variant::id).toList(), item.quantity(), 0, null);
         }
-        candidate.subtotal(item);
+        if (candidate.priced()) {
+            candidate.subtotal(item);
+        } else {
+            // 금액을 모르는 후보는 고른 것만 적는다. 계산할 합계도 쓸 포인트와 카드도 없다
+            require(candidate.available() && item.optionIds().isEmpty() && item.pointsKrw() == 0 && item.cardId() == null);
+        }
         UUID cardId = item.cardId();
         Card card = null;
         if (item.pointsKrw() > 0 || cardId != null) {
@@ -722,7 +821,10 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     public LastChoice report(Listing listing, UUID lookup, Terms read, Instant now) {
         require(lookupId != null && lookupId.equals(lookup) && now.isBefore(expiresAt));
-        boolean matched = matchesConfiguration(listing, read.quantity(), read.options());
+        // 금액을 모르는 후보에는 읽지 못했다는 보고만 받는다. 읽은 금액은 새 카드에서 승인받는다
+        boolean priced = picked(listing).priced();
+        require(priced || !read.ready());
+        boolean matched = priced && matchesConfiguration(listing, read.quantity(), read.options());
         require(!read.ready() || matched && read.completeTotal());
         // 실제 주문 합계를 확인하기 전에는 할인된 후보 가격으로 승인할 금액을 계산하지 않는다.
         Long total = matched && read.completeTotal() ? read.orderTotalKrw() : null;
@@ -778,8 +880,31 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
+    /** 사람이 지금 고른 후보다. */
+    public Candidate picked(Listing listing) {
+        return listing.candidate(selection.candidateId());
+    }
+
+
+    /**
+     * 사람이 금액을 모르는 후보를 골라 새 카드를 기다리는가. 이 실행이 그 선택을 받고 시작했을 때만 참이다. 그 사이에 다른 후보를 고르면 앞 실행은 새 선택을 덮지
+     * 못한다.
+     */
+    public boolean awaitsPricedCard(Listing listing, Instant startedAt) {
+        return unpricedPick(listing) && (lookupId != null || terms != null)
+            && (resumeAt == null || !startedAt.isBefore(resumeAt));
+    }
+
+
+    /** 사람이 금액을 모르는 후보를 골라 둔 카드인가. */
+    public boolean unpricedPick(Listing listing) {
+        return intent == null && selection != null && !picked(listing).priced();
+    }
+
+
+    /** 구매를 맡길 수 있는가. 금액을 모르는 후보를 고른 답은 어떤 조건이 붙어도 구매 승인이 되지 못한다. */
     public boolean selectable(Listing listing) {
-        return terms != null && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
+        return terms != null && picked(listing).priced() && terms.ready() && terms.completeTotal() && price != null && intent == null && matchesConfiguration(listing, terms.quantity(), terms.options())
             && ("PREPARE".equals(listing.scope()) ? within(listing, price.orderTotalKrw()) : terms.combinations().stream().anyMatch(row -> payable(listing, row)));
     }
 
@@ -915,6 +1040,11 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
 
     static void text(String value, String name) {
         field(value != null && !value.isBlank() && value.length() <= 200 && value.chars().noneMatch(Character::isISOControl), name, TEXT_RANGE);
+    }
+
+
+    private static String oneSpaced(String value) {
+        return value.strip().replaceAll("\\s+", " ");
     }
 
 

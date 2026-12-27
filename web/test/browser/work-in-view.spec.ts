@@ -230,6 +230,7 @@ test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄�
     connector: null,
     purpose,
     detail: null,
+    durationMs: 2_000,
     failed: false,
     blocked: false,
   });
@@ -249,19 +250,24 @@ test("진행 중인 일 카드는 맡은 에이전트의 최근 동작 세 줄�
   await page.goto(`/chat/${conversationId}`);
 
   const recent = page.getByTestId("recent-steps");
-  await expect(recent.getByTestId("recent-step")).toHaveText([
+  await expect(recent.getByTestId("activity-label")).toHaveText([
     "상품 목록 열기",
     "옵션 읽기",
     "가격 비교",
   ]);
   await expect(recent).toHaveAttribute("data-open", "true");
+  // 비서가 한 일과 같은 줄이라 종류 아이콘과 걸린 시간도 보인다.
+  await expect(recent.getByTestId("activity-kind-icon")).toHaveCount(3);
+  await expect(recent.getByTestId("activity-item").first()).toContainText(
+    "2초",
+  );
   // 마지막 세 줄만 읽는다.
   expect(asked.every((search) => search === "?last=3")).toBe(true);
 
   // 조작 수가 바뀌면 다시 읽어 새 동작을 보인다(REQ3). 여기서만 서버가 준 `recheckAt` 의 예약한 다시 읽기를 그대로 기다린다.
   steps = [step("옵션 읽기"), step("가격 비교"), step("장바구니 담기")];
   cards = [workCard(delegatedBy, "RUNNING", {}, { stepCount: 5 })];
-  await expect(recent.getByTestId("recent-step")).toHaveText([
+  await expect(recent.getByTestId("activity-label")).toHaveText([
     "옵션 읽기",
     "가격 비교",
     "장바구니 담기",

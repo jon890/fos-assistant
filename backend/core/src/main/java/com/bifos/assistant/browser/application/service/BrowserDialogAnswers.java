@@ -106,7 +106,7 @@ public class BrowserDialogAnswers {
     private BrowserScreenLink.Reply<Answered> send(BrowserKey browserKey, RunningBrowser browser, String askingTab, DialogAnswer answer,
         BrowserScreenLink.Rules rules) {
         Long browserId = browser.browser().id();
-        BrowserScreenLink.Target target = tabs.acting(browserKey, browser);
+        BrowserScreenLink.Target target = tabs.acting(browserKey, browser.target());
         AtomicBoolean taken = new AtomicBoolean();
         try (BrowserUsageHandle used = usage.open(browserId);
             BrowserUsageHandle held = agentTabs.hold(browserId, askingTab);

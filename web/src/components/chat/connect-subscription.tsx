@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { LINK_CLASS } from "@/lib/link-class";
 import { AI_SUBSCRIPTION_PATH } from "@/components/shell/settings-area";
 import {
   fetchAiSubscriptions,
@@ -46,7 +47,7 @@ export function ConnectSubscription() {
         href={AI_SUBSCRIPTION_PATH}
         prefetch={false}
         target="_blank"
-        className="font-medium underline underline-offset-4"
+        className={LINK_CLASS}
       >
         AI 구독 연결
       </Link>

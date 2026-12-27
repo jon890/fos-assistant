@@ -418,12 +418,12 @@ async function allowedScreen(
     mine ||= shown.some(({ text }) => plain(text) === account);
     other ||= shown.some(
       ({ text, typed }) =>
-        otherAccount(text, account) ||
-        (typed &&
-          bare(text) !== "" &&
-          !typedHere(text) &&
-          !MASKED.test(text) &&
-          bare(text) !== bare(account)),
+        !(typed && typedHere(text)) &&
+        (otherAccount(text, account) ||
+          (typed &&
+            bare(text) !== "" &&
+            !MASKED.test(text) &&
+            bare(text) !== bare(account))),
     );
   }
   if (other ? mine && justEntered : mine || justEntered) return;

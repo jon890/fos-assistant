@@ -2,6 +2,7 @@ package com.bifos.assistant.connector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -13,6 +14,7 @@ import ch.qos.logback.classic.Level;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
 import com.bifos.assistant.connector.connection.config.ConnectorPolicyProperties;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
+import com.bifos.assistant.hermes.domain.ConnectorField;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -25,6 +27,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class ConnectorCatalogCacheTest {
     private static final Duration TTL = Duration.ofSeconds(60);
@@ -153,6 +156,51 @@ class ConnectorCatalogCacheTest {
             assertThatThrownBy(() -> cache.find("demo-notes")).isInstanceOf(IllegalStateException.class);
             assertThat(logs.messages(Level.WARN)).hasSize(2);
         }
+    }
+
+
+    @Test
+    @DisplayName("읽기가 실패하면 범위 이름만 마지막으로 읽은 선언으로 답하고, 판정이 쓰는 find 와 manifests 는 그대로 예외를 던진다")
+    void scopeLabelsOutliveReadFailureWhileJudgementFails() {
+        when(connector.readCatalog()).thenReturn(List.of(guarded("계좌")));
+        assertThat(cache.scopeLabels("demo-financial")).containsExactly(entry("account_seq", "계좌"));
+        IllegalStateException failure = new IllegalStateException("catalog is unreachable");
+        doThrow(failure).when(connector).readCatalog();
+        clock.set(START.plus(TTL));
+
+        assertThat(cache.scopeLabels("demo-financial")).containsExactly(entry("account_seq", "계좌"));
+        assertThatThrownBy(() -> cache.find("demo-financial")).isSameAs(failure);
+        assertThatThrownBy(cache::manifests).isSameAs(failure);
+        verify(connector, times(2)).readCatalog();
+
+        doReturn(List.of(guarded("바뀐 계좌"))).when(connector).readCatalog();
+        clock.set(START.plus(TTL).plus(FAILURE_TTL));
+        assertThat(cache.scopeLabels("demo-financial")).containsExactly(entry("account_seq", "바뀐 계좌"));
+    }
+
+
+    @Test
+    @DisplayName("한 번도 읽지 못했거나 지금 카탈로그에 없는 번호의 범위 이름은 비어 있다")
+    void scopeLabelsAreEmptyWhenUnknown() {
+        when(connector.readCatalog()).thenThrow(new IllegalStateException("catalog is unreachable"));
+        assertThat(cache.scopeLabels("demo-financial")).isEmpty();
+
+        doReturn(List.of(guarded("계좌"))).when(connector).readCatalog();
+        clock.set(START.plus(FAILURE_TTL));
+        assertThat(cache.scopeLabels("demo-financial")).isNotEmpty();
+        doReturn(List.of(manifest("demo-notes", "남음"))).when(connector).readCatalog();
+        clock.set(START.plus(FAILURE_TTL).plus(TTL));
+        assertThat(cache.scopeLabels("demo-financial")).isEmpty();
+        assertThat(cache.scopeLabels("demo-notes")).isEmpty();
+    }
+
+
+    private static ConnectorManifest guarded(String label) {
+        return new ConnectorManifest("demo-financial", "합성 금융", "",
+            List.of(new ConnectorField("account", "TEST_ACCOUNT", label, "", false, true, null, null)),
+            "list_scopes", "demo", 2, List.of(new ConnectorTool("list_scopes", "READ", "none", null, null)), List.of(), null,
+            false, false, null,
+            JsonMapper.shared().readTree("{\"scope_fields\":[{\"arg\":\"account_seq\",\"field\":\"account\"}]}"));
     }
 
 

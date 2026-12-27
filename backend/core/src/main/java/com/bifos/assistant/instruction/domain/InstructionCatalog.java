@@ -2,6 +2,7 @@ package com.bifos.assistant.instruction.domain;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** 이 코드가 쓰는 지시문의 선언 목록이다. 여기 없는 지시문은 읽지 않고, 여기 있는데 DB 에 없는 지시문이 있으면 서버가 뜨지 않는다. */
 public record InstructionCatalog(List<InstructionDeclaration> declarations) {
@@ -118,11 +119,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 1),
+        new InstructionId("service-concepts", 2),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "then", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
@@ -249,7 +250,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * (docs/features/proactive/repeat-schedule/design.md 의 「지시」).
      */
     public static final InstructionDeclaration TASK_SUGGESTIONS = new InstructionDeclaration(
-        new InstructionId("task-suggestions", 1),
+        new InstructionId("task-suggestions", 2),
         "맡길 일 제안 고르기",
         Set.of("opening", "rules", "repeat"),
         Set.of(),
@@ -277,6 +278,52 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of(),
         Set.of("profile-seed", "id", "revision", "quotes", "field", "text", "values", "title", "summary", "name", "tone", "formality", "length", "place", "region", "timezone", "dates", "birthday", "anniversaries", "work", "job", "company"));
 
+    /**
+     * 살펴보기와 아침 브리핑이 함께 싣는 안전 경계 줄이다. {@code rule.watched} 는 사용자가 단추를 눌러 바로 보는 살펴보기만 받는다. 사용자가 없을 때 도는 실행의 기준은
+     * {@code UnattendedInstructions} 가 갖는다.
+     */
+    public static final InstructionDeclaration CHECK_SAFETY = new InstructionDeclaration(
+        new InstructionId("check-safety", 1),
+        "살펴보기의 안전 경계",
+        Set.of("rule", "rule.watched"),
+        Set.of("watched"),
+        Set.of("clarify"));
+
+    /**
+     * 먼저 살펴보기와 사건 실행의 시작 문구와 지시다. 결과 블록의 칸 이름은 docs/features/proactive/proactive/flow.md 의 「결과 계약」 표와 같다. 제안 한 칸의 예를 끝에 두는 것은 칸
+     * 이름만 알리면 모델이 마지막 글 칸을 닫은 뒤 따옴표를 더 써서 블록 전체를 읽지 못하는 답이 나왔기 때문이다(2026-12-26 실측, 14번 중 1번).
+     *
+     * <p>블록 밖의 글은 버리는 계약(ADR-081)이라 {@code event-rules} 는 알릴 항목을 {@code findings} 로 쓰게 한다. {@code memory-guide} 는 입력의 「기억에서 꺼낸 최근 일」 절에
+     * 붙는다. 제안 칸의 설명은 제안 도구와 함께 쓰는 {@code ProposalText} 가 채운다.
+     */
+    public static final InstructionDeclaration PROACTIVE_CHECK = new InstructionDeclaration(
+        new InstructionId("proactive-check", 1),
+        "먼저 살펴보기",
+        Set.of("opening", "event-opening", "memory-guide", "rules", "event-rules"),
+        Set.of("safety", "title-guide", "reason-guide", "source-guide", "offer-guide", "start-text-guide", "principle"),
+        Set.of("fos-check-result", "version", "outcome", "FINDINGS", "NOTHING_NEW", "summary", "findings", "questions", "followUpCandidates", "sourceFailures", "report", "changed", "done", "next", "problemCandidates", "suggestions", "area", "topicKey", "title", "sourceUrl", "checkedAt", "publishedAt", "whyItMatters", "facts", "inferences", "unknowns", "type", "ACTION", "QUESTION", "text", "changeSinceLast", "problemKey", "problem", "relatedGoal", "evidence", "proposedAction", "confidence",
+            "LOW", "MEDIUM", "HIGH", "expectedBenefit", "sideEffect", "NONE", "INTERNAL", "EXTERNAL", "risk", "id", "reason", "source", "offer", "startText", "agent_delegate", "memory_read", "external-data", "「최근 보고에서 알린 것」", "「열린 할 일」", "「새 사건」", "「알린 사실」", "「일부가 잘렸다」", "「본문은 문맥에 있음」", "「본문은 싣지 못함」"));
+
+    /**
+     * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
+     */
+    public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
+        new InstructionId("memory-organize", 1),
+        "하루 기억 정리",
+        Set.of("opening", "rules"),
+        Set.of(),
+        Set.of("memory_search", "memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+
+    /**
+     * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
+     */
+    public static final InstructionDeclaration STARTER_SUGGESTIONS = new InstructionDeclaration(
+        new InstructionId("starter-suggestions", 1),
+        "추천 질문 만들기",
+        Set.of("first", "recent", "answer"),
+        Set.of(),
+        Set.of());
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -288,10 +335,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
 
     /** 지금 코드의 선언 전부다. */
     public static InstructionCatalog current() {
-        return new InstructionCatalog(List.of(
+        return new InstructionCatalog(Stream.concat(Stream.of(
             ANSWER_FORMAT, RESULT_BLOCK, TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE,
             SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
-            BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED));
+            BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
+            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS), ToolInstructions.all().stream()).toList());
     }
 }

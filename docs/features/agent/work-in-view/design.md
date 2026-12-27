@@ -31,7 +31,7 @@ PR 번호는 아래 "PR 나눔" 의 번호다. 스펙의 PR1 은 이 설계의 P
 
 ## 인터페이스와 데이터
 
-카드 응답은 [`contracts/control-plane/chat.yaml`](../../../../contracts/control-plane/chat.yaml) 의 `TaskCardView` 다. 필수이고 null 일 수 있는 칸 `movedAt`(date-time)과 `movedAfterMessageId`(int64)를 더한다. 사람 차례가 한 번도 없었던 카드와 계획 카드는 둘 다 null 이다. 작업 과정 읽기(`subtaskSteps`)에는 선택 인자 `last`(1부터 20)를 더한다.
+카드 응답은 [`contracts/control-plane/chat/delegated-work.yaml`](../../../../contracts/control-plane/chat/delegated-work.yaml) 의 `TaskCardView` 다. 필수이고 null 일 수 있는 칸 `movedAt`(date-time)과 `movedAfterMessageId`(int64)를 더한다. 사람 차례가 한 번도 없었던 카드와 계획 카드는 둘 다 null 이다. 작업 과정 읽기(`subtaskSteps`)에는 선택 인자 `last`(1부터 20)를 더한다.
 
 `delegated_subtask` 테이블에 `moved_at` 컬럼 하나를 더한다([데이터 스키마](../../../../backend/docs/data-schema.md) 의 `delegated_subtask`). 새 테이블은 없다.
 
@@ -56,7 +56,7 @@ PR 번호는 아래 "PR 나눔" 의 번호다. 스펙의 PR1 은 이 설계의 P
 
 ### 최근 세 줄
 
-진행 중인 일 카드의 진행 중인 줄마다 `last=3` 으로 마지막 세 줄을 읽는다. 조작 수가 바뀔 때만 다시 읽고, 읽는 동안에는 앞 세 줄을 둔다(rule-61). 읽지 못하면 앞 세 줄을 둔다. 맡긴 일 카드는 작업 과정 API 가 없어 지금 한 줄 그대로다.
+진행 중인 일 카드의 진행 중인 줄마다 `last=3` 으로 마지막 세 줄을 읽는다. 조작 수가 바뀔 때만 다시 읽고, 읽는 동안에는 앞 세 줄을 둔다(rule-61). 읽지 못하면 앞 세 줄을 둔다. 줄은 비서가 한 일과 같은 부품(`ActivityTimelineItem`)으로 종류 아이콘, 한 일, 걸린 시간, 실패를 한 줄에 그린다. 늘 세 동작이 보이고 높이가 흔들리지 않게, 묶지 않고 검색어와 사이트 이름도 달지 않는다. 그 값은 "작업 과정 보기" 가 보인다(큰 작업 카드 스펙 DECISION64). 맡긴 일 카드는 작업 과정 API 가 없어 지금 한 줄 그대로다.
 
 ### 접힘 움직임
 

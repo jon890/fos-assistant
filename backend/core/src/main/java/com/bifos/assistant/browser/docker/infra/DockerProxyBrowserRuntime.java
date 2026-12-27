@@ -1,0 +1,326 @@
+package com.bifos.assistant.browser.docker.infra;
+
+import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.RuntimeContainer;
+import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.shared.error.ApiException;
+import com.bifos.assistant.shared.error.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.URI;
+import java.net.UnknownHostException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.client.BufferingClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 브라우저 전용 Docker socket proxy 를 부른다. 경로는 버전 접두사 없는 Docker Engine API 다.
+ *
+ * <p>생성 본문의 규칙은 proxy 가 강제한다. 여기서는 그 규칙에 맞는 본문만 만든다. {@code Entrypoint}, {@code Cmd},
+ * {@code Env}, 이름은 보내지 않는다. 실패는 상태 코드만 로그에 남기고 응답 본문은 남기지 않는다.
+ *
+ * <p>proxy 에 닿지 못했거나 답을 받지 못하면 {@link ErrorCode#BROWSER_UNAVAILABLE} 이다. 변경 요청은 이미 처리됐을 수 있어 여기서 다시 보내지 않는다.
+ */
+@Slf4j
+@Component
+public class DockerProxyBrowserRuntime implements BrowserRuntime {
+
+    /** 모든 브라우저 컨테이너에 붙는 라벨이다. 목록은 이 라벨로 거른다. */
+    static final String BROWSER_LABEL = "fos-browser";
+    /** 컨테이너 주인의 프로필 키를 적는 라벨이다. */
+    static final String USER_LABEL = "fos-browser-user";
+
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    /** 멈추기는 컨테이너가 끝나기를 10초까지 기다린다. 그보다 넉넉히 둔다. */
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+
+    private static final long MIB = 1024L * 1024L;
+    private static final double NANOS_PER_CPU = 1_000_000_000d;
+    private static final int NOT_FOUND = 404;
+    private static final String LABEL_FILTER = "{\"label\":[\"" + BROWSER_LABEL + "=1\"]}";
+
+    private final LiveProperties<BrowserProperties> properties;
+    private final RestClient client;
+
+
+    @Autowired
+    public DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties) {
+        this(properties, RestClient.builder().requestFactory(requestFactory()));
+    }
+
+
+    DockerProxyBrowserRuntime(LiveProperties<BrowserProperties> properties, RestClient.Builder builder) {
+        this.properties = properties;
+        this.client = builder.build();
+    }
+
+
+    @Override
+    public String create(String profileKey) {
+        JsonNode body = call(
+            "create",
+            () -> client.post()
+                .uri(path("/containers/create"))
+                .body(createBody(profileKey))
+                .retrieve()
+                .body(JsonNode.class));
+        String id = body == null ? "" : body.path("Id").asString("");
+        if (id.isBlank()) {
+            throw new IllegalStateException("browser proxy create returned no container id");
+        }
+        return id;
+    }
+
+
+    @Override
+    public void start(String containerId) {
+        call(
+            "start",
+            () -> client.post()
+                .uri(path("/containers/{id}/start"), containerId)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+
+    @Override
+    public void stop(String containerId) {
+        ignoringMissing(
+            "stop",
+            () -> client.post()
+                .uri(path("/containers/{id}/stop?t=10"), containerId)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+
+    @Override
+    public void remove(String containerId) {
+        ignoringMissing(
+            "remove",
+            () -> client.delete()
+                .uri(path("/containers/{id}?force=1"), containerId)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+
+    @Override
+    public Optional<URI> cdpAddress(String containerId) {
+        BrowserProperties settings = properties.current();
+        String ip = inspect(containerId)
+            .map(body -> body.path("NetworkSettings")
+                .path("Networks")
+                .path(settings.network())
+                .path("IPAddress")
+                .asString(""))
+            .orElse("");
+        if (ip.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(URI.create("http://" + ip + ":" + settings.cdpPort()));
+    }
+
+
+    /** 생성 본문의 {@code Image} 는 inspect 의 {@code Config.Image} 로 그대로 돌아온다. 태그가 다른 이미지로 옮겨 가도 글은 그대로다. */
+    @Override
+    public Optional<String> image(String containerId) {
+        return inspect(containerId)
+            .map(body -> body.path("Config").path("Image").asString(""))
+            .filter(name -> !name.isBlank());
+    }
+
+
+    /** 끝난 컨테이너는 Docker 가 {@code exited} 나 {@code dead} 로 보여 준다. 그 밖의 상태는 아직 끝나지 않은 것이다. */
+    @Override
+    public OptionalInt exitCode(String containerId) {
+        Optional<JsonNode> state = inspect(containerId).map(body -> body.path("State"));
+        return state.filter(node -> ContainerState.of(node.path("Status")).ended())
+            .map(node -> OptionalInt.of(node.path("ExitCode").asInt(-1))).orElseGet(OptionalInt::empty);
+    }
+
+
+    @Override
+    public List<RuntimeContainer> list() {
+        URI uri = UriComponentsBuilder.fromUriString(path("/containers/json"))
+            .queryParam("all", "1")
+            .queryParam("filters", "{filters}")
+            .encode()
+            .buildAndExpand(LABEL_FILTER)
+            .toUri();
+        JsonNode body = call("list", () -> client.get().uri(uri).retrieve().body(JsonNode.class));
+        List<RuntimeContainer> containers = new ArrayList<>();
+        if (body == null || !body.isArray()) {
+            return containers;
+        }
+        for (JsonNode node : body) {
+            String key = node.path("Labels").path(USER_LABEL).asString("");
+            containers.add(new RuntimeContainer(
+                node.path("Id").asString(""),
+                key.isBlank() ? null : key,
+                ContainerState.of(node.path("State")) == ContainerState.RUNNING));
+        }
+        return containers;
+    }
+
+
+    /** proxy 정책과 맞춘 생성 본문이다. 칸의 순서는 뜻이 없다. */
+    private CreateBody createBody(String profileKey) {
+        BrowserProperties settings = properties.current();
+        long memory = settings.memoryMb() * MIB;
+        String bind = trimSlash(settings.profileHostRoot()) + "/" + profileKey + ":" + settings.profileMount() + ":rw";
+        HostConfig host = new HostConfig(List.of(bind), settings.network(), memory, memory, Math.round(settings.cpu() * NANOS_PER_CPU),
+            settings.pidsLimit(), settings.shmMb() * MIB, List.of("ALL"), List.of("no-new-privileges"), true, new RestartPolicy("no"));
+        return new CreateBody(settings.image(), Map.of(BROWSER_LABEL, "1", USER_LABEL, profileKey), host);
+    }
+
+
+    /** 컨테이너 생성 요청이다. 칸 이름은 Docker Engine API 의 것이다. */
+    private record CreateBody(@JsonProperty("Image") String image, @JsonProperty("Labels") Map<String, String> labels,
+        @JsonProperty("HostConfig") HostConfig hostConfig) {
+    }
+
+    private record HostConfig(@JsonProperty("Binds") List<String> binds, @JsonProperty("NetworkMode") String networkMode, @JsonProperty("Memory") long memory,
+        @JsonProperty("MemorySwap") long memorySwap, @JsonProperty("NanoCpus") long nanoCpus, @JsonProperty("PidsLimit") int pidsLimit,
+        @JsonProperty("ShmSize") long shmSize, @JsonProperty("CapDrop") List<String> capDrop, @JsonProperty("SecurityOpt") List<String> securityOpt,
+        @JsonProperty("Init") boolean init, @JsonProperty("RestartPolicy") RestartPolicy restartPolicy) {
+    }
+
+    private record RestartPolicy(@JsonProperty("Name") String name) {
+    }
+
+    /** Docker 가 알린 컨테이너 상태다. 여기서 가르지 않는 상태는 {@code OTHER} 다. */
+    private enum ContainerState {
+        RUNNING,
+        EXITED,
+        DEAD,
+        OTHER;
+
+
+        static ContainerState of(JsonNode state) {
+            return switch (state.asString("")) {
+                case "running" -> RUNNING;
+                case "exited" -> EXITED;
+                case "dead" -> DEAD;
+                default -> OTHER;
+            };
+        }
+
+
+        boolean ended() {
+            return this == EXITED || this == DEAD;
+        }
+    }
+
+
+    /** 그 컨테이너의 inspect 본문이다. proxy 가 그 컨테이너를 모르면 비어 있다. */
+    private Optional<JsonNode> inspect(String containerId) {
+        try {
+            return Optional.ofNullable(call(
+                "inspect",
+                () -> client.get()
+                    .uri(path("/containers/{id}/json"), containerId)
+                    .retrieve()
+                    .body(JsonNode.class)));
+        } catch (MissingContainer ex) {
+            return Optional.empty();
+        }
+    }
+
+
+    private String path(String path) {
+        String base = properties.current().proxyUrl();
+        if (base == null || base.isBlank()) {
+            throw new IllegalStateException("assistant.browser.proxy-url is not configured");
+        }
+        return trimSlash(base) + path;
+    }
+
+
+    private void ignoringMissing(String action, Supplier<?> request) {
+        try {
+            call(action, request);
+        } catch (MissingContainer ex) {
+            log.debug("browser container already gone action={}", action);
+        }
+    }
+
+
+    private static <T> T call(String action, Supplier<T> request) {
+        try {
+            return request.get();
+        } catch (HttpClientErrorException ex) {
+            if (ex.getStatusCode().value() == NOT_FOUND) {
+                throw new MissingContainer(action);
+            }
+            throw failed(action, ex);
+        } catch (RestClientResponseException ex) {
+            throw failed(action, ex);
+        } catch (RestClientException ex) {
+            throw unanswered(action, ex);
+        }
+    }
+
+
+    /**
+     * 응답을 받지 못한 실패를 옮긴다. 연결하지 못했으면 요청이 닿지 않은 것이 확실하고, 그 밖(시간 초과, 도중에 끊김)은 처리됐을 수 있어 글과 로그에서 나눈다.
+     * 연결 시간 초과는 읽기 시간 초과와 같은 예외라 처리됐을 수 있는 쪽에 둔다. 원래 예외는 메시지에 proxy 주소가 있어 원인으로 붙이지 않는다.
+     */
+    private static RuntimeException unanswered(String action, RestClientException ex) {
+        if (!(ex.getMostSpecificCause() instanceof IOException cause)) {
+            return ex;
+        }
+        boolean reached = !(cause instanceof ConnectException || cause instanceof NoRouteToHostException || cause instanceof UnknownHostException);
+        log.warn("browser proxy {} action={} kind={}", reached ? "did not answer" : "unreachable", action, cause.getClass().getSimpleName());
+        return new ApiException(ErrorCode.BROWSER_UNAVAILABLE, reached
+            ? "the browser manager did not answer and the request may have been carried out, try again shortly"
+            : "the browser is temporarily unavailable, try again shortly");
+    }
+
+
+    private static IllegalStateException failed(String action, RestClientResponseException ex) {
+        int status = ex.getStatusCode().value();
+        log.warn("browser proxy request failed action={} status={}", action, status);
+        return new IllegalStateException("browser proxy " + action + " failed with status " + status);
+    }
+
+
+    private static String trimSlash(String value) {
+        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+    }
+
+
+    private static BufferingClientHttpRequestFactory requestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(CONNECT_TIMEOUT);
+        factory.setReadTimeout(READ_TIMEOUT);
+        return new BufferingClientHttpRequestFactory(factory);
+    }
+
+
+    /** proxy 가 그 컨테이너를 모른다고 답했다. 멈추기와 지우기에서는 성공으로 본다. */
+    private static final class MissingContainer extends RuntimeException {
+
+        MissingContainer(String action) {
+            super("browser container not found action=" + action, null, false, false);
+        }
+    }
+}

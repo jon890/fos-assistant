@@ -9,5 +9,7 @@ public enum SubtaskStopResult {
     /** 그만둘 줄에 승인한 실행이 돈다. 바꾼 것이 없다. */
     APPROVED_RUNNING,
     /** 비서가 멈추려 했는데 결제를 이미 보냈고 결과가 정해지지 않았다. 바꾼 것이 없다. 사용자의 그만두기는 이 답을 받지 않는다. */
-    PAYMENT_SENT
+    PAYMENT_SENT,
+    /** {@link #PAYMENT_SENT} 와 같지만 그 결제를 할 일로 옮겨 두었다. 비서가 확인하고 있지 않아 사람이 할 일에서 정해야 한다. 바꾼 것이 없다. */
+    PAYMENT_DEFERRED
 }

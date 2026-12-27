@@ -1,0 +1,227 @@
+paths:
+  /api/v1/notifications:
+    get:
+      tags:
+      - platform
+      operationId: list_11
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 30
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPageView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/notifications
+  /api/v1/notifications/events:
+    get:
+      tags:
+      - platform
+      operationId: events
+      responses:
+        '200':
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              x-sse-events:
+                by: body-type
+                schemas:
+                  created:
+                    $ref: '#/components/schemas/NotificationCreatedEvent'
+                  read:
+                    $ref: '#/components/schemas/NotificationReadEvent'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/notifications/events
+  /api/v1/notifications/read-all:
+    post:
+      tags:
+      - platform
+      operationId: readAll
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCountView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/notifications/read-all
+  /api/v1/notifications/{notificationId}/read:
+    post:
+      tags:
+      - platform
+      operationId: read_7
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/notifications/{notificationId}/read
+components:
+  schemas:
+    NotificationKind:
+      type: string
+      enum:
+      - APPROVAL_REQUESTED
+      - APPROVAL_EXPIRED
+      - TASK_SUCCEEDED
+      - TASK_FAILED
+      - TASK_SKIPPED
+      - CONNECTOR_REINSTALLED
+      - EVENT_CHECK_REPORTED
+      - EVENT_WATCH_FAILED
+      - HANDOFF_REQUESTED
+      - DEFAULT_TOOLS_PENDING
+      - CONNECTOR_RECONNECT_REQUIRED
+      - CONNECTOR_OAUTH_APP_REJECTED
+      - PUSH_DEVICES_RESET
+      - QUALITY_CHECK_FAILED
+      - MORNING_BRIEFING
+      - SAVED_LOGIN_BLOCKED
+      - DEPLOY_NOT_RELEASED
+      - SUBSCRIPTION_TOKEN_REJECTED
+      - SUBSCRIPTION_TOKEN_EXPIRING
+      - SUBSCRIPTION_UNAVAILABLE
+      - DELEGATED_QUESTION
+      - SHELL_USED
+    NotificationTargetType:
+      type: string
+      nullable: true
+      description: 갈 곳이 없으면 null 이다
+      enum:
+      - CONVERSATION
+      - TASK
+      - ADMIN_CONNECTIONS
+      - CONNECTIONS
+      - ADMIN_SECRETS
+      - PUSH_SETTINGS
+      - ADMIN_QUALITY
+      - SAVED_LOGINS
+      - AI_SUBSCRIPTION
+      - ADMIN_MODELS
+      - EXECUTION
+      - RESULT_MESSAGE
+      - null
+    NotificationView:
+      type: object
+      required: [id, kind, title, body, targetType, targetId, createdAt, createdInQuietHours, readAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/NotificationKind'
+        title:
+          type: string
+        body:
+          type: string
+        targetType:
+          $ref: '#/components/schemas/NotificationTargetType'
+        targetId:
+          type: string
+          nullable: true
+          description: 대화와 작업은 공개 식별자, 실행 기록과 결과 메시지는 루트 실행 번호를 십진수로 적은 문자열이다. 목록 화면이거나 갈 곳이 없으면 null 이다
+        createdAt:
+          type: string
+          format: date-time
+        createdInQuietHours:
+          type: boolean
+          description: 알림이 생긴 때가 그때의 설정으로 받는 사람의 조용한 시간이었는가. 뒤에 조용한 시간을 바꿔도 달라지지 않는다
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 읽음으로 표시한 시각이다. 읽지 않았으면 null 이다
+    UnreadCountView:
+      type: object
+      required: [unreadCount]
+      properties:
+        unreadCount:
+          type: integer
+          format: int64
+    NotificationPageView:
+      type: object
+      required: [items, nextCursor, unreadCount]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationView'
+        nextCursor:
+          type: string
+          nullable: true
+        unreadCount:
+          type: integer
+          format: int64
+    NotificationCreatedEventType:
+      type: string
+      enum: [created]
+    NotificationReadEventType:
+      type: string
+      enum: [read]
+    NotificationCreatedEvent:
+      type: object
+      required: [type, notificationId, unreadCount]
+      properties:
+        type:
+          $ref: '#/components/schemas/NotificationCreatedEventType'
+        notificationId:
+          type: string
+          format: uuid
+        unreadCount:
+          type: integer
+          format: int64
+    NotificationReadEvent:
+      type: object
+      required: [type, unreadCount]
+      properties:
+        type:
+          $ref: '#/components/schemas/NotificationReadEventType'
+        unreadCount:
+          type: integer
+          format: int64

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { FileText } from "lucide-react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { vaultContentUrl } from "@/lib/artifact-vault-api";
 import { putFileKind, putFileName } from "@/lib/put-file";
 import { formatSize } from "@/lib/workspace-file";
@@ -40,13 +42,13 @@ export function PutFiles({ files }: { files: MessageArtifact[] }) {
               </span>
               <a
                 href={vaultContentUrl(file.vaultItemId, true)}
-                className="touch-area shrink-0 text-xs underline-offset-4 hover:underline"
+                className={cn(LINK_CLASS, "touch-area shrink-0 text-xs")}
               >
                 내려받기
               </a>
               <Link
                 href={`/files?item=${file.vaultItemId}`}
-                className="touch-area shrink-0 text-xs underline-offset-4 hover:underline"
+                className={cn(LINK_CLASS, "touch-area shrink-0 text-xs")}
               >
                 내 파일에서 보기
               </Link>

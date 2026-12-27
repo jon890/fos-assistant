@@ -220,13 +220,17 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
 
 
     /**
-     * 그때부터 사람이 받은 화면이 있었을 수 있는가. 어느 일이 어떤 종류로 넘겼든 아직 열려 있거나 그때부터 닫힌 카드가 있으면 참이다. 그 묶음이 넘긴 화면은 다시 열면 내역부터
-     * 다시 읽으므로 열려 있는 것은 세지 않는다. 대화가 없는 넘기기는 사람에게 보이는 카드가 없어 세지 않는다.
+     * 그때부터 사람이 받은 화면이 있었을 수 있는가. 어느 일이 어떤 종류로 넘겼든 아직 열려 있거나 그때부터 닫힌 카드가 있으면 참이다. 대화가 없는 넘기기는 사람에게 보이는
+     * 카드가 없어 세지 않는다.
+     *
+     * <p>그 묶음의 카드는 그 뒤에 다시 열거나 단추로 닫으면 내역부터 다시 읽는다. 그래서 열려 있는 것과, 그 전에 넘긴 카드가 일을 그만둘 때 함께 닫힌 것은 세지 않는다.
      */
     @Query("""
             select count(a) > 0 from ConnectorAction a
             where a.userId = :userId and a.conversationId is not null and a.handoff.need is not null
-              and (a.handoff.closedAt >= :since or a.handoff.closedAt is null and (a.paymentRootId is null or a.paymentRootId <> :rootId))
+              and (a.handoff.closedAt >= :since or a.handoff.closedAt is null)
+              and (a.paymentRootId is null or a.paymentRootId <> :rootId
+                or a.handoff.closedAt is not null and (a.handoff.at >= :since or a.handoff.outcome is null or a.handoff.outcome <> STOPPED))
             """)
     boolean mayHaveHandedSince(@Param("userId") Long userId, @Param("rootId") Long rootId, @Param("since") Instant since);
 
@@ -672,12 +676,6 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             where a.userId = :userId and a.handoff.tab = :tab and a.handoff.need is not null and a.handoff.closedAt is null
             """)
     boolean existsOpenHandoffOnTab(@Param("userId") Long userId, @Param("tab") String tab);
-
-
-    /** 열린 연결 카드의 인자 해시를 새 인자의 것으로 바꾼다. 봉인한 인자를 저장한 뒤 부른다(chat-service-connection 설계 「PR2 연결 도구」 의 4). */
-    @Modifying(flushAutomatically = true)
-    @Query("update ConnectorAction a set a.argsSha256 = :argsSha256 where a.id = :id")
-    int replaceArgsHash(@Param("id") Long id, @Param("argsSha256") String argsSha256);
 
 
     /** 열린 넘기기의 시각을 새로 적는다. 다시 부탁한 연결 카드를 웹이 새로 펼칠 카드로 알아본다. 닫힌 줄은 바꾸지 않는다. */

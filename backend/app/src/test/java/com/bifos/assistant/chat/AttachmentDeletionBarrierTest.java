@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.attachment.application.MediaPipelineEvents;
 import com.bifos.assistant.chat.attachment.application.AttachmentCleaner;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftCleaner;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftCleaner;
 import com.bifos.assistant.chat.attachment.application.AttachmentImages;
 import com.bifos.assistant.chat.attachment.application.AttachmentInspection;
 import com.bifos.assistant.chat.attachment.application.AttachmentService;

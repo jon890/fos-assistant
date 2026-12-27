@@ -71,11 +71,28 @@ test("줄 바꿈이 없는 긴 글도 글자 쌍을 가르지 않고 이어 준�
   assert.ok(parts.every((part) => part.text.isWellFormed()));
 });
 
-test("상한 안의 글은 그대로 주고 다음 위치를 주지 않으며, 전체 상한을 넘은 글은 끝까지 이어도 잘렸다고 알린다", () => {
+test("나눈 자리의 바로 앞과 뒤 글을 함께 준다", () => {
+  const text = "가" + "😀".repeat(15_000) + "010-1234-5678";
+  const parts = readAll(new TextPages(() => 0), () => page(text));
+  assert.equal(parts.length, 2);
+  const [first, last] = parts;
+  assert.equal(first.text_before, undefined);
+  assert.ok(last.text.startsWith(first.text_after!));
+  assert.ok(first.text.endsWith(last.text_before!.slice(1)));
+  assert.equal(last.text_after, undefined);
+  assert.ok(parts.every((part) => (part.text_before ?? "").isWellFormed()));
+  const short = page("짧은 글");
+  new TextPages(() => 0).split("T1", short);
+  assert.ok(!("text_before" in short) && !("text_after" in short));
+});
+
+test("상한 안의 글은 읽기 번호만 붙여 그대로 주고 다음 위치를 주지 않으며, 전체 상한을 넘은 글은 끝까지 이어도 잘렸다고 알린다", () => {
   const pages = new TextPages(() => 0);
   const short = page("짧은 글");
   pages.split("T1", short);
-  assert.deepEqual(short, page("짧은 글"));
+  const { text_id: id, ...rest } = short;
+  assert.match(id!, /^[0-9a-f]{8}$/);
+  assert.deepEqual(rest, page("짧은 글"));
   const last = readAll(pages, () =>
     page(lines(500), { text_truncated: true }),
   ).at(-1)!;
@@ -265,6 +282,9 @@ test(
           text: _text,
           text_truncated: _cut,
           text_next: _next,
+          text_id: _id,
+          text_before: _before,
+          text_after: _after,
           ...others
         }: TextPage) => others;
         assert.deepEqual(rest(part), rest(plain), path);
