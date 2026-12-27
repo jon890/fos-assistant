@@ -81,6 +81,8 @@ export type Props = {
   tasksVersion?: string;
   /** 승인, 넘기기, 할 일 같은 다른 카드가 바뀌면 바뀌는 값이다. 맨 아래 따라가기와 「새 메시지」 가 본다 */
   cardsVersion?: string;
+  /** 맡긴 일 응답에 함께 온 확인할 것의 열쇠를 쉼표로 이은 값이다(`waitingKeys`). 앞에 없던 열쇠가 생기면 「새 메시지」 를 켠다 */
+  waitingVersion?: string;
   /** 나눠 받은 범위와 이어 받기, 받지 않은 줄 열기다(chat-paging 설계) */
   paging: MessagePaging;
   /** 그린 뒤 스크롤해 강조할 메시지 번호다 */

@@ -10,6 +10,7 @@ export type ListScene = {
   answers: number[];
   tasksVersion: string;
   cardsVersion: string;
+  waitingVersion: string;
   /** 답 아래에 그리는 맡긴 일 카드의 높이다 */
   taskHeight: number;
 };
@@ -30,7 +31,13 @@ let scene: ListScene;
 
 const ignore = () => {};
 
-function List({ answers, tasksVersion, cardsVersion, taskHeight }: ListScene) {
+function List({
+  answers,
+  tasksVersion,
+  cardsVersion,
+  waitingVersion,
+  taskHeight,
+}: ListScene) {
   return (
     <MessageList
       turns={answers.flatMap((id) => [
@@ -73,6 +80,7 @@ function List({ answers, tasksVersion, cardsVersion, taskHeight }: ListScene) {
       }
       tasksVersion={tasksVersion}
       cardsVersion={cardsVersion}
+      waitingVersion={waitingVersion}
       paging={PAGING}
       jumpTarget={null}
     />

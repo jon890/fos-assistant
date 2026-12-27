@@ -15,6 +15,7 @@ const FIRST: ListScene = {
   answers: [1, 2, 3, 4, 5, 6],
   tasksVersion: "work:1:RUNNING",
   cardsVersion: "",
+  waitingVersion: "approval:a:0,approval:a:1",
   taskHeight: 80,
 };
 
@@ -37,7 +38,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate((scene) => window.listRoom.open(scene), FIRST);
 });
 
-test("위로 올려 읽는 중에 맡긴 일 목록만 바뀌면 새 메시지 단추가 뜨지 않고, 새 답과 새 확인 카드에는 뜬다", async ({
+test("위로 올려 읽는 중에 맡긴 일 목록만 바뀌면 새 메시지 단추가 뜨지 않고, 새 답과 새 확인 카드, 새 승인과 전달 실패에는 뜬다", async ({
   page,
 }) => {
   const set = (change: Partial<ListScene>) =>
@@ -67,6 +68,23 @@ test("위로 올려 읽는 중에 맡긴 일 목록만 바뀌면 새 메시지 �
     await expect(page.getByTestId("task-card")).toHaveCSS("height", "240px");
     await expect(newMessage).toHaveCount(0);
   });
+  await test.step("다른 대화에서 기다리던 승인이 줄어든다", async () => {
+    await set({ waitingVersion: "approval:a:0", taskHeight: 260 });
+    await expect(page.getByTestId("task-card")).toHaveCSS("height", "260px");
+    await expect(newMessage).toHaveCount(0);
+  });
+  for (const [name, waitingVersion] of [
+    ["다른 대화의 새 승인", "approval:a:0,approval:b:0"],
+    ["결과 전달 실패", "approval:a:0,approval:b:0,delivery:7:FAILED"],
+  ] as const)
+    await test.step(`${name}이 맡긴 일 목록과 함께 온다`, async () => {
+      await set({ waitingVersion, tasksVersion: waitingVersion });
+      await expect(newMessage).toBeVisible();
+      await newMessage.click();
+      await expect(newMessage).toHaveCount(0);
+      await expect.poll(() => gapOf(page)).toBeLessThanOrEqual(1);
+      await goUp();
+    });
   await test.step("확인할 카드가 새로 온다", async () => {
     await set({ cardsVersion: "approval:1" });
     await expect(newMessage).toBeVisible();
