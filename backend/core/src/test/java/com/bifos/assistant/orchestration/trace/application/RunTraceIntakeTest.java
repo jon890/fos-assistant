@@ -192,11 +192,12 @@ class RunTraceIntakeTest {
 
 
     @Test
-    @DisplayName("실행 기록에 내용을 남기지 않는 도구는 실패해도 인자 대신 가린 까닭만 넘긴다")
+    @DisplayName("실행 기록에 내용을 남기지 않는 도구는 실패해도 인자 대신 가린 까닭과 칸 이름만 넘긴다")
     void withholdsArgumentsOfWithheldTool() {
-        intake.receive(PROFILE, List.of(failedWith("mcp__fos_assistant__browser_simple_auth_request", "{\"name\":\"합성이름\"}")));
+        intake.receive(PROFILE, List.of(failedWith("mcp__fos_assistant__browser_simple_auth_request",
+            "{\"name\":\"합성이름\",\"extra\":{\"phone\":\"합성번호\"},\"합성값\":1}")));
 
-        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN);
+        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN + " 칸: name, extra 외 1개");
     }
 
 

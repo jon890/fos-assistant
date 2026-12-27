@@ -137,7 +137,7 @@ public final class ToolDetailRedactor {
      * 가린다. 칸 이름은 다른 경로보다 넓게 본다({@link SecretKeyNames#isFailedSecretKey}). 계좌와 카드 칸도 통째로 가린다. 글 속 계좌 낱말과 은행 이름 뒤 숫자열,
      * 주소 질의의 비밀 이름 값, 주소의 사용자 정보, {@code curl -u}, {@code sshpass -p}, {@code mysql -p} 의 값도 가린다. 문자열 안 JSON 은 다시
      * 읽어 같은 규칙으로 가린다. 실행 기록에 내용을 남기지 않는 도구({@link WithheldToolContent})는 인자에 로그인 값, 간편인증 본인 정보, 기억할 사실이 실려 원문 대신
-     * 까닭만 남긴다. 자르기 전에 가린다. 번호표는 이 글 하나 안에서만 매긴다.
+     * 까닭과 맨 바깥 칸의 이름만 남긴다. 자르기 전에 가린다. 번호표는 이 글 하나 안에서만 매긴다.
      *
      * @param argsJson plugin 이 보낸 인자의 JSON 글. 없으면 null
      * @param toolName 그 도구의 등록 이름. 모르면 null
@@ -159,7 +159,7 @@ public final class ToolDetailRedactor {
             return null;
         }
         if (WithheldToolContent.withholdsErrorText(toolName)) {
-            return WITHHELD_ARGUMENTS_HIDDEN;
+            return WITHHELD_ARGUMENTS_HIDDEN + ArgumentNames.of(argsJson);
         }
         if (argsJson.length() > INPUT_LIMIT) {
             return "[긴 도구 내용 가림]";
