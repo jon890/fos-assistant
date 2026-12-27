@@ -49,7 +49,7 @@ const OURS = new Set(
 /** 요소를 다시 찾는 데 쓰는 칸이다. JSON 배열 안에 화면의 글이 들어 있어 풀어서 가린다. */
 const PROOFS = new Set(["click_key", "effect"]);
 
-/** HTML 원문에서 이름으로 바꿔 적는 글자다. 여기 없는 이름은 가리지 못한다. */
+/** HTML 원문에서 이름으로 바꿔 적는 글자다. 여기 없는 이름은 가리지 못한다. U+00A0 부터 U+00FF 까지의 이름은 LATIN 이 차례대로 갖는다. */
 const NAMED: Record<string, string> = {
   "&": "amp",
   "<": "lt",
@@ -81,52 +81,158 @@ const NAMED: Record<string, string> = {
   "{": "lcub|lbrace",
   "|": "verbar|vert|verticalline",
   "}": "rcub|rbrace",
+  "~": "tilde",
+  "€": "euro",
+  "\t": "tab",
+  "\n": "newline",
+  "\u00a0": "nbsp|nonbreakingspace",
+  "\u2002": "ensp",
+  "\u2003": "emsp",
+  "\u2004": "emsp13",
+  "\u2005": "emsp14",
+  "\u2007": "numsp",
+  "\u2008": "puncsp",
+  "\u2009": "thinsp|thinspace",
+  "\u200a": "hairsp|verythinspace",
+  "\u200b":
+    "zerowidthspace|negativethinspace|negativeverythinspace|negativemediumspace|negativethickspace",
+  "\u200c": "zwnj",
+  "\u200d": "zwj",
+  "\u205f": "mediumspace",
+  "\u2060": "nobreak",
 };
+const LATIN =
+  `nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1
+  ordm raquo frac14 frac12 frac34 iquest agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml
+  eth ntilde ograve oacute ocirc otilde ouml times oslash ugrave uacute ucirc uuml yacute thorn szlig agrave aacute acirc atilde auml aring
+  aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc
+  uuml yacute thorn yuml`.split(/\s+/);
+LATIN.forEach(
+  (name, index) => (NAMED[String.fromCodePoint(0xa0 + index)] ??= name),
+);
+/** 브라우저가 이 번호(128~159)를 다른 글자로 읽는다. */
+const OLD_NUMBERS = new Map(
+  Array.from({ length: 32 }, (_, index) => [
+    new TextDecoder("windows-1252").decode(new Uint8Array([128 + index])),
+    128 + index,
+  ]),
+);
 /** 화면이 줄이거나 끼워 보일 수 있는 글자다. 빈칸과 보이지 않는 글자다. */
+const BLANK_LETTERS = Array.from({ length: 0x10000 }, (_, code) =>
+  String.fromCharCode(code),
+).filter((each) => /[\s\u00ad\u200b-\u200d\u2060]/.test(each));
 const BLANK = "\\s\\u00ad\\u200b-\\u200d\\u2060";
-/**
- * 값에서 빈칸으로 다루는 묶음이다. 빈칸을 + 와 %20 으로 적은 꼴이 빈칸 옆에 있으면 함께 묶는다. 나누면 이어진 빈칸을 어느 쪽이 갖는지 모두 해 보느라
- * 긴 글에서 서비스가 멈춘다.
- */
-const BLANKS = new RegExp(`(?:[${BLANK}+]|%20|%c2%a0)+`, "giu");
+
+/** 원문이 글자를 번호나 이름으로 바꿔 적은 꼴이다. */
+function references(letters: string[]) {
+  const codes = letters.flatMap((each) => [
+    each.codePointAt(0)!,
+    ...(OLD_NUMBERS.has(each) ? [OLD_NUMBERS.get(each)!] : []),
+  ]);
+  const names = letters.flatMap((each) => NAMED[each] ?? []);
+  const hex = codes.map((code) => code.toString(16));
+  return (
+    `&(?:#0*(?:${codes.join("|")})(?!\\d)|#x0*(?:${hex.join("|")})(?![\\da-f])` +
+    `${names.length ? `|${names.join("|")}` : ""});?`
+  );
+}
+
+/** 글자 그대로와, 원문이면 번호나 이름으로 바꿔 적은 꼴이다. 원문은 바이트로 읽으므로 글자도 바이트로 찾는다. */
+function letterAsIs(each: string, html: boolean) {
+  const raw = (html ? Buffer.from(each).toString("latin1") : each).replace(
+    /[\\^$.*+?()[\]{}|/]/,
+    "\\$&",
+  );
+  // 바꾼 꼴을 먼저 본다. & 글자만 먼저 가리면 뒤의 이름이 남는다
+  return html ? `(?:${references([each])}|${raw})` : raw;
+}
 
 /**
- * 그 값을 찾는 식이다. 주소에 담기며 글자마다 다르게 바뀐 꼴과, 화면이 대소문자나 빈칸을 바꿔 보인 꼴도 같은 값으로 본다.
- * html 이면 바이트로 읽은 HTML 원문에서 찾는 식이고, 글자를 번호나 이름으로 바꿔 적은 꼴도 찾는다.
+ * 그 글자들이 주소에 담기며 %XX 로 바뀐 꼴이다. 한 번 더 바뀐 것(%25XX)도 본다. 원문이면 % 와 숫자도 번호나 이름으로 적혔을 수 있다.
+ * 앞이 같은 꼴은 묶는다. 나란히 늘어놓으면 빈칸이 이어진 긴 글에서 느리다.
+ */
+function percented(letters: string[], html: boolean): string {
+  const as = (text: string) =>
+    Array.from(text, (one) => letterAsIs(one, html)).join("");
+  const join = (rows: number[][]): string => {
+    const next = new Map<number, number[][]>();
+    for (const [byte, ...rest] of rows)
+      next.set(byte!, [...(next.get(byte!) ?? []), rest]);
+    const each = [...next].map(
+      ([byte, rests]) =>
+        as(byte.toString(16).padStart(2, "0")) +
+        (rests[0]!.length ? join(rests) : ""),
+    );
+    return `${as("%")}(?:${as("25")})?(?:${each.join("|")})`;
+  };
+  return join(letters.map((each) => [...Buffer.from(each)]));
+}
+
+/**
+ * 글자 하나를 화면, 주소, 문서 원문이 적을 수 있는 모든 꼴이다. 화면의 글과 원문이 이 규칙 하나를 함께 쓴다. 새 꼴은 여기에만 더한다.
+ */
+function written(each: string, html: boolean) {
+  // 화면이 대소문자를 바꿔 보인 글자는 번호도 다르다
+  const cases = new Set(
+    [each, each.toLowerCase(), each.toUpperCase()].filter(
+      (one) => Array.from(one).length === 1,
+    ),
+  );
+  const forms = [...cases].flatMap((one) => [
+    letterAsIs(one, html),
+    percented([one], html),
+  ]);
+  // 역슬래시는 주소가 / 로 바꾼다
+  if (each === "\\") forms.push(letterAsIs("/", html));
+  // % 글자는 %25 를 먼저 본다. 그대로만 먼저 가리면 뒤의 25 가 남는다
+  return `(?:${(each === "%" ? forms.reverse() : forms).join("|")})`;
+}
+
+/**
+ * 빈칸을 글자 그대로나, 원문이면 바이트와 번호나 이름으로 적은 꼴이다. 한 바이트짜리 \u00a0 은 옛 문자 집합의 원문에 있다. 두 바이트로 적은
+ * 빈칸의 뒤 바이트를 따로 빈칸으로 보면 이어진 빈칸의 자리마다 처음부터 다시 찾는다.
+ */
+const blankAsIs = (html: boolean, more = "") =>
+  html
+    ? `[\\t-\\r ${more}]|(?<!\\xc2)[\\xa0\\xad]|${references([...BLANK_LETTERS, ...more])}|` +
+      BLANK_LETTERS.filter((each) => each > "\u007f")
+        .map((each) => Buffer.from(each).toString("latin1"))
+        .join("|")
+    : `[${BLANK}${more}]`;
+/** 빈칸 하나를 적을 수 있는 모든 꼴이다. 주소의 양식은 + 로도 적는다. */
+const blankOf = (html: boolean) =>
+  `(?:${blankAsIs(html, "+")}|${percented([...BLANK_LETTERS, "+"], html)})`;
+const BLANK_IN_TEXT = blankOf(false);
+const BLANK_IN_HTML = blankOf(true);
+/** 값의 글자 사이에 화면이 끼울 수 있는 빈칸이다. + 와 %XX 는 글자로 보인다. */
+const GAP_IN_TEXT = `(?:${blankAsIs(false)})*`;
+const GAP_IN_HTML = `(?:${blankAsIs(true)})*`;
+/**
+ * 값에서 빈칸으로 다루는 묶음이다. 빈칸을 바꿔 적은 꼴(+, %20)이 빈칸 옆에 있으면 함께 묶는다. 나누면 이어진 빈칸을 어느 쪽이 갖는지 모두 해 보느라
+ * 긴 글에서 서비스가 멈춘다.
+ */
+const BLANKS = new RegExp(`${BLANK_IN_TEXT}+`, "giu");
+
+/**
+ * 그 값을 찾는 식이다. 글자마다 written 이 만든 꼴을 찾고, 화면이 대소문자나 빈칸을 바꿔 보인 꼴도 같은 값으로 본다.
+ * html 이면 바이트로 읽은 HTML 원문에서 찾는 식이다.
  *
  * 이웃한 두 조각이 같은 글자를 나눠 갖지 않게 만든다. 그래야 긴 글에서도 걸리는 시간이 길이에 비례한다.
  */
 function pattern(value: string, html = false) {
-  const digits = /^\d+$/.test(value);
-  const blank =
-    `(?:[${BLANK}+]|%(?:25)?20|%2b|%c2%a[0d]|%e2%80%8[b-d]|%e2%81%a0` +
-    `${html ? "|&nbsp;?|&#0*(?:32|160);?|&#x0*(?:20|a0);?|\\xc2|\\xe2\\x80[\\x8b-\\x8d]|\\xe2\\x81\\xa0" : ""})`;
-  const letter = (each: string) => {
-    const bytes = [...Buffer.from(each)]
-      .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
-      .join("");
-    const code = each.codePointAt(0)!;
-    // 원문에 적힌 바꾼 꼴을 먼저 본다. & 글자만 먼저 가리면 뒤의 이름이 남는다
-    const written = html
-      ? `&#0*${code}(?!\\d);?|&#x0*${code.toString(16)}(?![\\da-f]);?|${NAMED[each] ? `&(?:${NAMED[each]});?|` : ""}`
-      : "";
-    const same = (html ? Buffer.from(each).toString("latin1") : each).replace(
-      /[\\^$.*+?()[\]{}|/]/,
-      "\\$&",
-    );
-    // 역슬래시는 주소가 / 로 바꾼다
-    return `(?:${written}${same}|${bytes}${each === "\\" ? "|\\/" : ""})`;
-  };
+  const blank = html ? BLANK_IN_HTML : BLANK_IN_TEXT;
   // 숫자는 띄어 쓴 다른 번호와 겹치기 쉬워 붙은 것만 찾는다
-  const between = html || digits ? "" : `[${BLANK}]*`;
-  const word = (text: string) => Array.from(text, letter).join(between);
+  const between = /^\d+$/.test(value) ? "" : html ? GAP_IN_HTML : GAP_IN_TEXT;
+  const word = (text: string) =>
+    Array.from(text, (each) => written(each, html)).join(between);
   let source = "";
   let end = 0;
   for (const { 0: run, index } of value.matchAll(BLANKS)) {
     if (!new RegExp(`[${BLANK}]`, "u").test(run)) continue;
     source += word(value.slice(end, index));
     // 값이 빈칸으로 시작하면 이어진 빈칸의 첫 자리에서만 찾는다
-    source += `${index ? "" : `(?<!${blank})`}${blank}+`;
+    // 이어진 빈칸은 한 번에 모두 갖는다. 뒤가 맞지 않을 때 하나씩 되돌아보면 긴 글에서 느리다
+    source += `${index ? "" : `(?<!${blank})`}(?=(?<blank${index}>${blank}+))\\k<blank${index}>`;
     end = index + run.length;
   }
   return new RegExp(source + word(value.slice(end)), "giu");
@@ -144,7 +250,7 @@ const alone = (value: string, found: RegExp) =>
 export class FilledValues {
   private readonly values = new Map<
     string,
-    { at: number; found: RegExp; wide: RegExp }
+    { at: number; found: RegExp; wide: RegExp; html: RegExp }
   >();
   /** 가려서 내보낸 글의 원래 글이다. 한 답에서 원래 글이 둘 이상이면 어느 것인지 알 수 없어 null 이다. */
   private readonly given = new Map<string, string | null>();
@@ -159,7 +265,12 @@ export class FilledValues {
   note(value: string) {
     if (value.length < SHORTEST) return;
     const wide = pattern(value);
-    this.values.set(value, { at: this.now(), found: alone(value, wide), wide });
+    this.values.set(value, {
+      at: this.now(),
+      found: alone(value, wide),
+      wide,
+      html: alone(value, pattern(value, true)),
+    });
   }
   private kept() {
     for (const [value, { at }] of this.values)
@@ -187,9 +298,9 @@ export class FilledValues {
   /** 자른 자리에 걸친 값을 끝까지 보려면 그 뒤로 더 받을 글자 수다. 기억한 값이 없으면 0 이다. */
   get tail() {
     if (this.empty) return 0;
-    // 주소에 담긴 꼴(%XX)이 가장 길다
+    // 주소에 담긴 꼴(%25XX)이 가장 길다
     const longest = Math.max(
-      ...[...this.values.keys()].map((value) => Buffer.byteLength(value) * 3),
+      ...[...this.values.keys()].map((value) => Buffer.byteLength(value) * 5),
     );
     return Math.ceil(longest / TAIL_STEP) * TAIL_STEP;
   }
@@ -309,10 +420,10 @@ export class FilledValues {
   /** 문서 원문은 문자 집합을 모르므로 바이트로 찾아 가린다. */
   private maskBytes(base64: string) {
     let bytes = Buffer.from(base64, "base64").toString("latin1");
-    for (const value of [...this.values.keys()].sort(
-      (one, other) => other.length - one.length,
+    for (const [, { html }] of [...this.values].sort(
+      ([one], [other]) => other.length - one.length,
     ))
-      bytes = bytes.replace(alone(value, pattern(value, true)), HIDDEN_IN_URL);
+      bytes = bytes.replace(html, HIDDEN_IN_URL);
     return Buffer.from(bytes, "latin1").toString("base64");
   }
   /** read 는 화면의 요소를 모두 다시 읽은 답인가이다. 후보가 둘이던 글은 다시 읽어야 하나로 정해진다. */

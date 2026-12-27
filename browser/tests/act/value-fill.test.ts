@@ -548,6 +548,74 @@ test("빈칸이 여럿이거나 + 가 붙은 비밀번호도 화면, 주소, 문
   }
 });
 
+test("기호와 빈칸이 섞인 비밀번호를 글자마다 어떤 방식으로 적어도 문서 원문에서 가린다", () => {
+  const ref = (code: number) => [
+    `&#${code};`,
+    `&#0${code};`,
+    `&#x${code.toString(16)};`,
+    `&#X00${code.toString(16).toUpperCase()};`,
+  ];
+  const names: Record<string, string> = {
+    ...{ "+": "&plus;", "&": "&amp;", "%": "&percnt;", "~": "&tilde;" },
+    ...{ "\u00a0": "&nbsp;", "\u00ad": "&shy;", "\u200b": "&ZeroWidthSpace;" },
+    ...{ é: "&eacute;", "€": "&euro;", "<": "&lt;", '"': "&quot;" },
+  };
+  const ways = (each: string) => {
+    const percent = [...Buffer.from(each)]
+      .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
+      .join("");
+    return [
+      ...("&<".includes(each) ? [] : [each]),
+      ...ref(each.codePointAt(0)!),
+      ...(names[each] ? [names[each]] : []),
+      ...[percent, percent.toUpperCase(), percent.replaceAll("%", "%25")],
+      ...[
+        percent.replaceAll("%", "&#37;"),
+        percent.replaceAll("%", "&percnt;"),
+      ],
+      Array.from(percent, (one) => `&#${one.charCodeAt(0)};`).join(""),
+    ];
+  };
+  // 돌릴 때마다 같은 조합이 나오는 작은 난수다
+  let seed = 7;
+  const pick = <T>(from: T[]) =>
+    from[(seed = (seed * 48271) % 2147483647) % from.length];
+  const letters = [...'aZ7+&%~é€<"한 \u00a0\u00ad\u200b'];
+  const read = (filled: FilledValues, html: string) =>
+    Buffer.from(
+      filled.mask({ htmlBase64: Buffer.from(html).toString("base64") })
+        .htmlBase64,
+      "base64",
+    ).toString();
+  // 값에 든 %20 은 글자 셋을 같은 방식으로 적은 원문을 본다
+  const literal = new FilledValues();
+  literal.note("x%20 +y");
+  for (const written of [
+    "x%20 +y",
+    encodeURIComponent("x%20 +y"),
+    "x&#37;&#50;&#48;&#32;&#43;y",
+    "x&percnt;20&nbsp;&plus;y",
+  ])
+    assert.equal(read(literal, `<p>${written}</p>`), "<p>hidden-value</p>");
+  const values = ["a + b", "a +&b", "a\u200bb c", "p\u00adq r"];
+  for (let count = 0; count < 60; count++)
+    values.push(
+      "k" + Array.from({ length: 6 }, () => pick(letters)).join("") + "z",
+    );
+  for (const value of values) {
+    const filled = new FilledValues();
+    filled.note(value);
+    for (let turn = 0; turn < 25; turn++) {
+      const written = Array.from(value, (each) => pick(ways(each))).join("");
+      assert.equal(
+        read(filled, `<p>${written}</p>`),
+        "<p>hidden-value</p>",
+        JSON.stringify([value, written]),
+      );
+    }
+  }
+});
+
 test("양식이 주소에 담으며 바꾼 비밀번호도 가린다", () => {
   const value = "p@s s!~한";
   const filled = new FilledValues();
