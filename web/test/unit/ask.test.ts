@@ -153,7 +153,7 @@ test("선택지 모양은 스펙의 위 줄부터 맞는 것 하나다", () => {
     ),
     "rows",
   );
-  // 여러 개 고르기는 이모지가 모두 있어도 칩이다.
+  // 설명이 없으면 여러 개 고르기든 이모지가 모두 있든 칩이다.
   assert.equal(
     askLayout(
       single(' multiple="true"', [
@@ -170,7 +170,7 @@ test("선택지 모양은 스펙의 위 줄부터 맞는 것 하나다", () => {
         '<option emoji="🍣">초밥</option>',
       ]).questions[0],
     ),
-    "tiles",
+    "chips",
   );
   assert.equal(
     askLayout(
@@ -194,7 +194,7 @@ test("모양은 질문마다 고른다", () => {
       "</ask>",
     ].join("\n"),
   );
-  assert.deepEqual(ask?.questions.map(askLayout), ["tiles", "rows"]);
+  assert.deepEqual(ask?.questions.map(askLayout), ["chips", "rows"]);
 });
 
 test("어긋난 이모지는 그 이모지만 버리고 카드는 읽는다", () => {
