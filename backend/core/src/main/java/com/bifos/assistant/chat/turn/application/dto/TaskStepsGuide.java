@@ -1,31 +1,24 @@
 package com.bifos.assistant.chat.turn.application.dto;
 
+import static com.bifos.assistant.instruction.domain.InstructionCatalog.TASK_STEPS;
+
 import com.bifos.assistant.chat.conversation.domain.SuggestionStartText;
+import com.bifos.assistant.instruction.domain.InstructionSet;
+import java.util.Map;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
  * 사람이 목표와 번호 단계를 함께 보낸 부탁을 따르는 법이다. 할 일 화면 추천 탭의 「시작하기」 가 목표 글 아래 「이렇게 해 줘」 와 번호 단계를 붙여 보낸다
- * (docs/features/agent/task-catalog/design.md 의 「시작 글과 비서의 지시」). 공통 지침 화면에서 고치는 글이 아니라 이 기능이 정한 규칙이라,
+ * (docs/features/agent/task-catalog/design.md 의 「시작 글과 비서의 지시」). 글은 {@code task-steps} 지시문이 갖는다. 이 기능만의 규칙이라
  * 지침 지문을 뜬 뒤 사람이 보낸 대화 turn 에만 붙인다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TaskStepsGuide {
 
-    public static final String GUIDE = """
-            # 단계가 붙은 부탁
-
-            사람의 글이 목표 다음에 「이렇게 해 줘」 와 번호 단계(1), 2), 3))로 오면 그 단계 순서대로 일한다.
-
-            - 단계로 나눠 맡기면 그 단계를 같은 순서로, 같은 일을 가리키게 쓴다
-            - 결과를 바꾸는 조건을 정하는 단계(예: 물건과 예산 정하기)는 이 대화와 기억에 없는 조건만 묻는다. 먼저 찾아볼 수 있는 것은 찾아보고 물어도 된다. 조건을 모두 알면 묻지 않고 그 단계를 넘긴다
-            - 글이 「%s」 줄과 근거 한 줄로 시작하면 그 근거를 출처로 다시 읽어 일하고, 어느 것인지 되묻지 않는다
-            - 글에 출처(예: 메일로 온 연말정산 안내)가 있으면 그 출처를 다시 읽어 일하고, 어느 것인지 되묻지 않는다
-            """.formatted(SuggestionStartText.HEAD).stripTrailing();
-
-
     /** instructions 뒤에 안내를 붙인다. */
-    public static String appendTo(String instructions) {
-        return instructions == null || instructions.isBlank() ? GUIDE : instructions + "\n\n" + GUIDE;
+    public static String appendTo(String instructions, InstructionSet set) {
+        String guide = TASK_STEPS.heading() + "\n\n" + set.part(TASK_STEPS, "rules", Map.of("head", SuggestionStartText.HEAD));
+        return instructions == null || instructions.isBlank() ? guide : instructions + "\n\n" + guide;
     }
 }

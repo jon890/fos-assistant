@@ -16,12 +16,7 @@ import { Notice } from "../ui/notice.tsx";
 import { useAdminView } from "../admin-view.ts";
 import { Switch } from "../ui/switch.tsx";
 import { describeError } from "../error-message.ts";
-import {
-  GROUP_VISIBILITY,
-  type AdminAgent,
-  type AgentToolsView,
-  type ToolsetView,
-} from "../../lib/agent.ts";
+import type { AgentToolsView, ToolsetView } from "../../lib/agent.ts";
 import { fetchAgentTools, setToolEnabled } from "../../lib/agent-api.ts";
 import { toolsetText } from "../../lib/toolset-label.ts";
 
@@ -35,7 +30,6 @@ type Props = {
   code: string;
   initialTools: AgentToolsView;
   admin: boolean;
-  visibility: AdminAgent["visibility"] | undefined;
   /** 저장하거나 다시 읽은 뒤 실제 도구 상태를 알린다. 연결 절의 안내가 받는다. */
   onToolsChange?(view: AgentToolsView): void;
 };
@@ -67,7 +61,6 @@ export function AgentToolsSection({
   code,
   initialTools,
   admin,
-  visibility,
   onToolsChange,
 }: Props) {
   const [tools, setTools] = useState(initialTools.toolsets);
@@ -125,11 +118,7 @@ export function AgentToolsSection({
   }
 
   function toggle(tool: ToolsetView) {
-    if (
-      !tool.editable ||
-      (visibility === GROUP_VISIBILITY && tool.requiresPrivate)
-    )
-      return;
+    if (!tool.editable) return;
     if (!tool.enabled && tool.tier === "ADMIN") {
       setConfirming(tool);
       return;
@@ -141,8 +130,6 @@ export function AgentToolsSection({
   const adminTools = tools.filter((tool) => tool.tier === "ADMIN");
 
   function disabledReason(tool: ToolsetView): string | undefined {
-    if (visibility === GROUP_VISIBILITY && tool.requiresPrivate)
-      return "그룹 공개 에이전트에는 켤 수 없어요";
     if (!tool.editable)
       return tool.tier === "ADMIN"
         ? "다른 사람의 데이터에 닿아 관리자만 켤 수 있어요"
