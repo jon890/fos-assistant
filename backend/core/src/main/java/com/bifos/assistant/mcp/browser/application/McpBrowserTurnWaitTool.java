@@ -81,6 +81,13 @@ public class McpBrowserTurnWaitTool {
                 body.put("ahead", 0);
                 body.put("message", "사용자가 다른 카드로 브라우저를 쓰는 중이다. 그 카드를 마치면 차례가 온다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
             }
+            case FULL -> {
+                toolSites.record(caller.executionId(), caller.context().toolCallId(), BrowserTurnRequests.waitingText(answer.ahead(), false),
+                    BrowserToolSites.OTHER);
+                body.put("status", "waiting");
+                body.put("ahead", answer.ahead());
+                body.put("message", "아직 켜진 브라우저가 많아 이 일의 브라우저를 켤 자리가 없다. 이 도구를 다시 부른다. 사용자가 그만 기다리라고 하면 멈춘다.");
+            }
             case OTHER -> {
                 toolSites.record(caller.executionId(), caller.context().toolCallId(), BrowserTurnRequests.waitingText(answer.ahead(), false),
                     BrowserToolSites.OTHER);

@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.application.service.BrowserRoomWaits;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
 import com.bifos.assistant.mcp.browser.application.dto.BrowserScopeAccess;
@@ -60,6 +61,7 @@ public class BrowserToolAccess {
     private final BrowserTurnRequests turns;
     private final BriefingBrowserScope scope;
     private final McpBrowserTabDefinitions resources;
+    private final BrowserRoomWaits rooms;
 
 
     public boolean canStart(McpCaller caller) {
@@ -83,17 +85,25 @@ public class BrowserToolAccess {
      * 까닭(열린 카드, 포기)이면 기다리라고 하지 않고 끝내라고 한다.
      */
     public Optional<Map<String, Object>> turn(McpCaller caller) {
-        boolean subtask = caller.originExecution().subtaskId() != null;
         BrowserTurnAnswer answer = turns.request(caller.originExecution());
-        if (answer.granted()) {
-            return Optional.empty();
-        }
+        return answer.granted() ? Optional.empty() : Optional.of(waiting(caller, answer));
+    }
+
+
+    /** 차례를 받은 뒤 브라우저를 켤 자리가 없었다. 줄로 돌아가 기다리게 한다. 차례 없이 켜던 실행이면 비어 있다. */
+    public Optional<Map<String, Object>> awaitRoom(McpCaller caller) {
+        return rooms.join(caller.browserKey()).map(answer -> waiting(caller, answer));
+    }
+
+
+    private Map<String, Object> waiting(McpCaller caller, BrowserTurnAnswer answer) {
+        boolean subtask = caller.originExecution().subtaskId() != null;
         String next = switch (answer.reason()) {
             case HANDED, EARLIER_CARD, GAVE_UP -> STOP_HERE;
             default -> resources.text(subtask ? BrowserToolText.NOT_YOUR_TURN_SUBTASK_NEXT : BrowserToolText.NOT_YOUR_TURN_NEXT);
         };
-        return Optional.of(McpToolService.jsonFailure(Map.of("status", NOT_YOUR_TURN, "message", BrowserTurnRequests.text(answer.reason(), subtask)),
-            ToolFailureText.alternative(NOT_YOUR_TURN, next)));
+        return McpToolService.jsonFailure(Map.of("status", NOT_YOUR_TURN, "message", BrowserTurnRequests.text(answer.reason(), subtask)),
+            ToolFailureText.alternative(NOT_YOUR_TURN, next));
     }
 
 
@@ -114,6 +124,7 @@ public class BrowserToolAccess {
                 "지금 단계에서 짧게 끝낸다. 이어 할 때는 " + READ_FIRST);
             case EARLIER_CARD -> held(HUMAN_HELD, done + ". " + BrowserTurnRequests.EARLIER_CARD, STOP_HERE);
             case HUMAN -> held(HUMAN_HELD, resources.text(BrowserToolText.HUMAN_HELD_MESSAGE, done), wait);
+            case FULL -> held(NOT_YOUR_TURN, done + ". 켜진 브라우저가 많아 이 일의 브라우저를 켤 자리가 없다.", wait);
             case OTHER, HELD -> held(NOT_YOUR_TURN, done + ". 다른 일이 사용자의 브라우저를 쓰고 있다.", wait);
         };
     }

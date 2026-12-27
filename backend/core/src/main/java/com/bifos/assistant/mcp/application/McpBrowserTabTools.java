@@ -1218,6 +1218,12 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (code != ErrorCode.BROWSER_CAPACITY) {
             return unavailable();
         }
+        if (serviceId == null) {
+            Optional<Map<String, Object>> waiting = access.awaitRoom(caller);
+            if (waiting.isPresent()) {
+                return waiting.get();
+            }
+        }
         Map<String, Object> result = actPlan.capacity(caller, opening, serviceId);
         if (serviceId == null && Boolean.TRUE.equals(result.get("isError"))) {
             access.post(caller, Reason.BROWSER_CAPACITY);

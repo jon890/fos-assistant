@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
+import com.bifos.assistant.browser.application.service.BrowserRoomWaits;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -121,7 +122,7 @@ class ChoiceOrderSheetActTest {
         var control = mock(BrowserAgentControl.class);
         when(control.status(any())).thenReturn(AgentControlStatus.ALLOWED);
         var access = new BrowserToolAccess(mock(BrowserStartPolicy.class), browsers, mock(BrowserRefusalNotices.class), grantedTurns(),
-            TestBrowserScopes.none(), RESOURCES);
+            TestBrowserScopes.none(), RESOURCES, mock(BrowserRoomWaits.class));
         var frames = mock(BrowserRunFrames.class);
         var trail = mock(TaskKnowledgeTrail.class);
         var guard = mock(LoginScreenGuard.class);

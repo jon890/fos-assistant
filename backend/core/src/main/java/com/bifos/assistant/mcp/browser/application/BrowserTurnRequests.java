@@ -36,6 +36,10 @@ public class BrowserTurnRequests {
     /** 확인을 기다리는 다른 일을 사용자에게 말하기 전에 할 일이다. 앞서 읽은 상태로 이미 끝난 카드를 기다린다고 말하지 않게 한다. */
     private static final String HELD_STATE = " 그 작업이 맡긴 일이면 앞서 본 상태는 바뀌었을 수 있다. 무엇을 기다리는지 사용자에게 말하기 전에 agent_status 로 "
         + "다시 읽고, 읽지 못했으면 무엇을 기다리는지 단정하지 않는다.";
+    /** 켤 자리가 없을 때 하위 작업이 받는 글이다. */
+    public static final String SUBTASK_FULL = "켜진 브라우저가 많아 이 일의 브라우저를 켤 자리가 없다. 지금 단계에서 멈추고 짧게 끝낸다. 자리가 나면 이어 간다.";
+    /** 켤 자리가 없을 때 하위 작업이 아닌 실행이 받는 글이다. */
+    public static final String TURN_FULL = "켜진 브라우저가 많아 이 일의 브라우저를 켤 자리가 없다. browser_turn_wait 도구를 불러 자리를 기다린 뒤 같은 호출을 다시 한다.";
     /** 사람이 브라우저를 쥔 동안 하위 작업이 받는 글이다. */
     public static final String SUBTASK_HUMAN = "사용자가 다른 카드로 브라우저를 쓰는 중이다. 지금 단계에서 멈추고 짧게 끝낸다. 사용자가 그 카드를 마치면 이어 간다.";
     /** 사람이 브라우저를 쥔 동안 하위 작업이 아닌 실행이 받는 글이다. */
@@ -95,6 +99,7 @@ public class BrowserTurnRequests {
     public static String text(BrowserTurnReason reason, boolean subtask) {
         return switch (reason) {
             case HELD -> "다른 작업이 확인을 기다리며 브라우저 화면을 쓰고 있다. " + (subtask ? SUBTASK_BLOCKED : TURN_BLOCKED + HELD_STATE);
+            case FULL -> subtask ? SUBTASK_FULL : TURN_FULL;
             case HUMAN -> subtask ? SUBTASK_HUMAN : TURN_HUMAN;
             case HANDED -> subtask ? HANDED : TURN_HANDED;
             case EARLIER_CARD -> EARLIER_CARD;

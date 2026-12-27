@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
 import java.time.Clock;
+import com.bifos.assistant.browser.application.service.BrowserRoomWaits;
 import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
@@ -139,7 +140,7 @@ class McpBrowserActGrantTest {
         when(turns.request(any())).thenReturn(BrowserTurnAnswer.GRANTED);
         when(turns.interrupted(any())).thenReturn(BrowserTurnAnswer.refused(BrowserTurnReason.HANDED, 0));
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
-            turns, TestBrowserScopes.none(), RESOURCES);
+            turns, TestBrowserScopes.none(), RESOURCES, mock(BrowserRoomWaits.class));
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
             loginGuard, loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),

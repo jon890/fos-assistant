@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserStopped;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
@@ -474,6 +475,7 @@ public class UserBrowserService {
         stopping.markStopped(clock.instant());
         UserBrowser stopped = save(stopping);
         ownerChanged(stopped.userId());
+        events.publishEvent(new BrowserStopped());
         return stopped;
     }
 
@@ -490,6 +492,7 @@ public class UserBrowserService {
             browsers.saveAndFlush(browser);
             // 저장하기 전에 알리면 듣는 쪽이 아직 켜진 줄을 읽어 앞 판정을 그대로 둔다
             ownerChanged(browser.userId());
+            events.publishEvent(new BrowserStopped());
             return true;
         } catch (OptimisticLockingFailureException ex) {
             return false;

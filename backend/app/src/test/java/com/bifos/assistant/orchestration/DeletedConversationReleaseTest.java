@@ -1,8 +1,17 @@
 package com.bifos.assistant.orchestration;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
+import com.bifos.assistant.browser.lock.application.BrowserTurns;
+import com.bifos.assistant.browser.application.service.BrowserRoomWaits;
+import com.bifos.assistant.browser.application.dto.BrowserStopped;
+import com.bifos.assistant.browser.application.UserBrowserRevival;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
@@ -20,6 +29,7 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
+import java.time.Clock;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +54,9 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
 
     @Autowired
     BrowserTurnRequests requests;
+
+    @Autowired
+    BrowserTurns turns;
 
     @Autowired
     TrackingBackgroundTasks background;
@@ -107,6 +120,38 @@ class DeletedConversationReleaseTest extends SubtaskTestSupport {
         assertThat(executions.count()).as("닫은 카드가 하위 작업이나 결과 답을 깨우지 않는다").isEqualTo(executionsBefore);
         assertThat(messages.count()).isEqualTo(messagesBefore);
         assertThat(notifications()).isZero();
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"대화 지우기", "작업 멈추기"})
+    @DisplayName("켤 자리를 기다리며 멈춘 하위 작업은 카드가 없어도 대화를 지우거나 멈추면 그만둠으로 끝나고, 자리가 나도 그 브라우저를 켜지 않는다")
+    void dropsWaitForRoom(String way) throws Exception {
+        AgentExecution origin = archivedTurn();
+        String mark = held("기다릴일");
+        Long workId = create(origin, step(mark));
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "하위 작업의 실행 줄이 붙는다");
+        DelegatedSubtask waiting = row(workId, 0);
+        AgentExecution run = executions.findById(waiting.currentExecutionId()).orElseThrow();
+        UserBrowserRevival revival = mock(UserBrowserRevival.class);
+        BrowserRoomWaits rooms = new BrowserRoomWaits(turns, revival, background, Clock.systemUTC());
+        assertThat(requests.refusal(run)).as("차례를 받는다").isEmpty();
+        assertThat(rooms.join(BrowserTurnKeys.browser(run))).as("켤 자리가 없어 줄로 돌아간다").isPresent();
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.BROWSER_WAIT, "켤 자리를 기다리며 멈춘다");
+
+        if (way.equals("대화 지우기")) {
+            chat.delete(dad, origin.conversationId());
+        } else {
+            scheduler.stopSubtask(dad.id(), origin.conversationId(), workId, waiting.id());
+        }
+        background.awaitIdle(WAIT_LIMIT);
+        rooms.onStopped(new BrowserStopped());
+        background.awaitIdle(WAIT_LIMIT);
+
+        assertThat(statuses(workId)).containsExactly(SubtaskStatus.STOPPED);
+        assertThat(turns.oldestRoomWait()).isEmpty();
+        verify(revival, never()).ensureReachable(any());
     }
 
 

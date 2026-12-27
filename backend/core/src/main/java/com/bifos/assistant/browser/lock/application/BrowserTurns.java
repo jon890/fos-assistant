@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.lock.application;
 
+import com.bifos.assistant.browser.application.dto.BrowserRoomWait;
 import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserSeat;
@@ -17,6 +18,7 @@ import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import java.util.Comparator;
 import java.util.function.Predicate;
 import java.time.Clock;
 import java.time.Duration;
@@ -111,7 +113,7 @@ public class BrowserTurns implements BrowserSeatMap, SmartInitializingSingleton 
                 line.holder.used = true;
                 line.blocked.remove(key);
                 line.clearOnGrant(key);
-            } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.HUMAN)) {
+            } else if (parks && (answer.reason() == BrowserTurnReason.OTHER || answer.reason() == BrowserTurnReason.FULL || answer.reason() == BrowserTurnReason.HELD || answer.reason() == BrowserTurnReason.HUMAN)) {
                 line.blocked.add(key);
             }
         }
@@ -442,6 +444,11 @@ public class BrowserTurns implements BrowserSeatMap, SmartInitializingSingleton 
     }
 
 
+    private static Instant earlier(Instant one, Instant other) {
+        return one == null || other != null && other.isBefore(one) ? other : one;
+    }
+
+
     /** 배정기가 그 사용자에게 준 자리의 줄을 연다. 첫 자리는 처음부터 열려 있다. */
     void open(Long userId, int seatNo) {
         BrowserSeatLines seats = lines(userId);
@@ -466,9 +473,40 @@ public class BrowserTurns implements BrowserSeatMap, SmartInitializingSingleton 
     }
 
 
+    /**
+     * 차례를 받은 일이 브라우저를 켤 자리가 없다는 답을 받았다. 처음 줄에 선 때를 지킨 채 자기 줄의 맨 앞으로 돌려보낸다. 서버가 그 브라우저를 켜면 차례를 준다.
+     *
+     * @return 줄로 돌아간 답. 그 일이 차례를 쥐고 있지 않았으면 비어 있다
+     */
+    public Optional<BrowserTurnAnswer> awaitRoom(BrowserKey browserKey) {
+        boolean returned = change(browserKey.userId(), browserKey.work(), line -> line.awaitRoom(browserKey.work(), clock.instant()));
+        return returned ? Optional.of(BrowserTurnAnswer.refused(BrowserTurnReason.FULL, 0)) : Optional.empty();
+    }
+
+
+    /** 모든 사용자의 줄에서 켤 자리를 가장 오래 기다린 일이다. */
+    public Optional<BrowserRoomWait> oldestRoomWait() {
+        return List.copyOf(lines.keySet()).stream()
+            .flatMap(userId -> lines(userId, List.<BrowserRoomWait>of(), seats -> seats.all().stream().flatMap(line -> line.roomWait().stream())
+                .map(wait -> new BrowserRoomWait(new BrowserKey(userId, wait.getKey()), wait.getValue())).toList()).stream())
+            .min(Comparator.comparing(BrowserRoomWait::since));
+    }
+
+
+    /** 켤 자리를 기다리던 일에 차례를 준다. 브라우저를 켰거나, 자리가 아닌 까닭으로 켜지 못했을 때 부른다. */
+    public void roomFound(BrowserKey browserKey) {
+        change(browserKey.userId(), browserKey.work(), line -> {
+            line.roomFound(browserKey.work());
+            return null;
+        });
+    }
+
+
     /** 브라우저 대기 하위 작업을 줄에 남긴다. 줄에 없으면(서버가 다시 떴다) 다시 세우고, 브라우저 대기가 된 때부터 {@code give-up-after} 가 지났으면 포기한다 (browser-lock 스펙 REQ10, 설계 DECISION14). 포기한 열쇠는 다시 세우지 않는다. */
     public void keepBlocked(Long userId, String key, Instant blockedAt) {
-        if (blockedAt != null && !blockedAt.plus(properties.current().giveUpAfter()).isAfter(clock.instant())) {
+        // 켤 자리가 없어 줄로 돌아간 일은 대기가 새로 시작돼도 처음 줄에 선 때부터 센다
+        Instant from = read(userId, key, blockedAt, line -> earlier(blockedAt, line.since.get(key)));
+        if (from != null && !from.plus(properties.current().giveUpAfter()).isAfter(clock.instant())) {
             change(userId, key, line -> {
                 line.giveUp(key, clock.instant());
                 return null;

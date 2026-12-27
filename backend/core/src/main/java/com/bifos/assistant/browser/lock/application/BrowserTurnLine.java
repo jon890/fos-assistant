@@ -69,6 +69,8 @@ final class BrowserTurnLine {
     private final Set<String> received = new HashSet<>();
     /** 이 자리를 마지막으로 받은 열쇠다. 줄에서 빠진 뒤 다시 와도 다른 일이 받기 전이면 탭이 남아 있는 이 자리로 돌아온다 */
     private String lastReceived;
+    /** 브라우저를 켤 자리가 없어 맨 앞에서 기다리는 일이다. 서버가 켤 때까지 이 줄의 다른 일도 받지 못한다 */
+    private String roomless;
     /** DB 에 적은 이 자리의 주인이다 */
     private String recorded;
     /** 마지막으로 준 붙잡음 표의 번호다 */
@@ -133,7 +135,51 @@ final class BrowserTurnLine {
 
     /** 아무도 쥐거나 맡아 두지 않아 기다리는 일이 곧 받을 자리인가. 끝난 일의 창을 정리하는 중이어도 곧 빈다. */
     boolean idle() {
-        return holder == null && !passing && !cleanupPending && reserved.isEmpty() && approvals.isEmpty();
+        return holder == null && !passing && !cleanupPending && reserved.isEmpty() && approvals.isEmpty() && !full();
+    }
+
+
+    /** 이 자리의 브라우저를 켤 자리가 없는가. 기다리던 일이 줄에서 빠졌으면 다음 일이 직접 켜 본다. */
+    boolean full() {
+        if (roomless != null && !waiting.contains(roomless)) {
+            roomless = null;
+        }
+        return roomless != null;
+    }
+
+
+    /** 켤 자리를 기다리는 일과 그 일이 처음 줄에 선 시각이다. */
+    Optional<Map.Entry<String, Instant>> roomWait() {
+        return full() ? Optional.of(Map.entry(roomless, since.getOrDefault(roomless, Instant.MIN))) : Optional.empty();
+    }
+
+
+    /**
+     * 차례를 받았지만 브라우저를 켤 자리가 없는 일을 줄의 맨 앞으로 돌려보낸다. 기다린 시간은 처음 줄에 선 때부터 이어 센다.
+     *
+     * @return 그 일이 차례를 쥐고 있지 않았으면 거짓
+     */
+    boolean awaitRoom(String key, Instant now) {
+        if (!holds(key)) {
+            return false;
+        }
+        Instant from = holder.waitedSince;
+        holder = null;
+        toFront(key);
+        since.put(key, from == null ? now : from);
+        if (parking.contains(key)) {
+            blocked.add(key);
+        }
+        roomless = key;
+        return true;
+    }
+
+
+    /** 서버가 그 일의 브라우저를 켰거나, 자리가 아닌 까닭으로 켜지 못했다. 차례를 주어 그 일이 이어 가거나 까닭을 직접 받게 한다. */
+    void roomFound(String key) {
+        if (key.equals(roomless)) {
+            roomless = null;
+        }
     }
 
 
@@ -521,6 +567,9 @@ final class BrowserTurnLine {
             grant(BrowserTurnHolder.seat(first.getKey(), first.getValue(), conversations.get(first.getKey()), now));
             return Optional.of(first.getKey());
         }
+        if (approvals.isEmpty() && full()) {
+            return Optional.empty();
+        }
         if (approvals.isEmpty()) {
             seats.bringOldest(this);
         }
@@ -529,8 +578,9 @@ final class BrowserTurnLine {
             return Optional.empty();
         }
         String key = next.removeFirst();
-        since.remove(key);
+        Instant from = since.remove(key);
         grant(new BrowserTurnHolder(key, now));
+        holder.waitedSince = from;
         return Optional.of(key);
     }
 
@@ -547,6 +597,11 @@ final class BrowserTurnLine {
             waiting.add(key);
             since.putIfAbsent(key, now);
             return BrowserTurnAnswer.refused(BrowserTurnReason.OTHER, waiting.size());
+        }
+        if (holder == null && reserved.isEmpty() && full()) {
+            waiting.add(key);
+            since.putIfAbsent(key, now);
+            return BrowserTurnAnswer.refused(BrowserTurnReason.FULL, new ArrayList<>(waiting).indexOf(key));
         }
         boolean resumed = false;
         String waited = null;
@@ -575,7 +630,10 @@ final class BrowserTurnLine {
         }
         if (holder.key.equals(key)) {
             holder.seat = false;
-            since.remove(key);
+            Instant from = since.remove(key);
+            if (from != null) {
+                holder.waitedSince = from;
+            }
             // 앞 카드의 붙잡은 때가 남으면, 오래 이어 간 뒤 새로 물었을 때 곧바로 30분이 지난 것으로 센다
             reservedSince.remove(key);
             dropReturns(key::equals);
@@ -835,6 +893,8 @@ final class BrowserTurnLine {
     static final class BrowserTurnHolder {
         final String key;
         Instant grantedAt;
+        /** 이 차례를 기다리기 시작한 시각이다. 기다리지 않고 받았으면 {@code null} 이다 */
+        Instant waitedSince;
         /** 받은 뒤 브라우저 호출이 통과했다 */
         boolean used;
         boolean inherited;

@@ -1,7 +1,9 @@
 package com.bifos.assistant.mcp.browser.application;
 
+import com.bifos.assistant.browser.application.service.BrowserRoomWaits;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -18,6 +20,7 @@ import com.bifos.assistant.proactive.check.application.BrowserStartPolicy;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import java.util.Optional;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,8 +34,9 @@ class BrowserToolAccessTest {
     private static final CurrentUser OWNER = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final BrowserRefusalNotices notices = mock(BrowserRefusalNotices.class);
     private final BrowserTurnRequests turns = mock(BrowserTurnRequests.class);
+    private final BrowserRoomWaits rooms = mock(BrowserRoomWaits.class);
     private final BrowserToolAccess access = new BrowserToolAccess(
-        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, turns, TestBrowserScopes.none(), RESOURCES);
+        mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), notices, turns, TestBrowserScopes.none(), RESOURCES, rooms);
 
 
     private McpCaller caller() {
@@ -65,7 +69,7 @@ class BrowserToolAccessTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({"GRANTED, given_back, 이미 마쳤다", "HANDED, human_held, 넘긴 카드", "HUMAN, human_held, 쓰는 중",
-        "OTHER, not_your_turn, 다른 일이"})
+        "OTHER, not_your_turn, 다른 일이", "FULL, not_your_turn, 켤 자리가 없다"})
     @DisplayName("도는 도중 사람이 쥐어 끝난 도구는 까닭마다 상태가 다르고, 어느 까닭이든 같은 호출을 다시 하지 않고 화면을 먼저 읽게 한다")
     void interruptedToolReadsScreenFirst(BrowserTurnReason reason, String status, String message) {
         McpCaller caller = caller();
@@ -86,5 +90,28 @@ class BrowserToolAccessTest {
         when(turns.interrupted(caller.originExecution())).thenThrow(new IllegalStateException("db"));
 
         assertThat(access.humanHeld(caller, "읽지 않았다").toString()).contains("human_held", "읽지 않았다");
+    }
+
+
+    @Test
+    @DisplayName("켤 자리가 없어 줄로 돌아간 대화의 답은 기다리는 도구를, 맡긴 일은 멈췄다 이어 간다는 안내를 받는다")
+    void fullRoomTellsHowToWait() {
+        McpCaller answering = caller();
+        when(rooms.join(any())).thenReturn(Optional.of(BrowserTurnAnswer.refused(BrowserTurnReason.FULL, 0)));
+
+        assertThat(access.awaitRoom(answering).orElseThrow().toString()).contains("not_your_turn", "켤 자리가 없다", "browser_turn_wait");
+
+        McpCaller delegated = caller();
+        when(delegated.originExecution().subtaskId()).thenReturn(5L);
+        assertThat(access.awaitRoom(delegated).orElseThrow().toString()).contains("not_your_turn", "자리가 나면 이어 간다").doesNotContain("browser_turn_wait 도구를");
+    }
+
+
+    @Test
+    @DisplayName("차례 없이 켜던 실행이면 줄에 세우지 않고 지금까지의 안내를 쓴다")
+    void runWithoutTurnDoesNotWait() {
+        when(rooms.join(any())).thenReturn(Optional.empty());
+
+        assertThat(access.awaitRoom(caller())).isEmpty();
     }
 }
