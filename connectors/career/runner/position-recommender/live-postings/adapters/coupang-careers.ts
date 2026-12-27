@@ -5,7 +5,7 @@ import {
   stripCareerHtml,
 } from "./careers-list.ts";
 import { execFileSync } from "node:child_process";
-import { XMLParser } from "fast-xml-parser";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 import type {
   AdapterCollectionResult,
   Posting,
@@ -102,6 +102,8 @@ function fetchTextWithCurl(url: string): {
 }
 
 function parseSitemap(xml: string): SitemapUrl[] {
+  if (XMLValidator.validate(xml) !== true)
+    throw new Error("사이트맵 XML을 끝까지 읽을 수 없다");
   const parsed = new XMLParser({
     ignoreAttributes: false,
     trimValues: true,
@@ -112,7 +114,15 @@ function parseSitemap(xml: string): SitemapUrl[] {
 }
 
 function jobIdFromUrl(url: string): string {
-  return url.match(/\/jobs\/([0-9]+)\//)?.[1] ?? "";
+  return (
+    url.match(
+      /^https:\/\/www\.coupang\.jobs\/(?:[a-z]{2}\/)?jobs\/([0-9]+)(?:[/?#]|$)/,
+    )?.[1] ?? ""
+  );
+}
+
+function jobIdentity(id: string): string {
+  return `coupang-careers:${id}`;
 }
 
 function slugFromUrl(url: string): string {
@@ -224,7 +234,7 @@ function postingFromSitemapUrl(item: SitemapUrl): Posting | null {
     company: "Coupang",
     title,
     url,
-    identityHash: `coupang-careers:${id}`,
+    identityHash: jobIdentity(id),
     linkType: "direct_posting",
     postingStatus: "open",
     activeEvidence: `Coupang Careers official sitemap includes this direct job URL${lastmod ? `, lastmod=${lastmod}` : ""}`,
@@ -407,16 +417,26 @@ export const coupangCareersAdapter: SourceAdapter = {
   name: "coupang-careers",
   async collect(): Promise<AdapterCollectionResult> {
     let sitemapUrls: SitemapUrl[];
+    let listedIdentityHashes: string[];
     let candidates: Posting[];
     try {
       const sitemap = await fetchText(SITEMAP_URL);
       if (!sitemap.ok) throw new Error(`HTTP ${sitemap.status}`);
       sitemapUrls = readCareersList(parseSitemap(sitemap.text)).rows;
-      candidates = readCareersList(
-        sitemapUrls
-          .map(postingFromSitemapUrl)
-          .filter((posting): posting is Posting => posting !== null),
-      ).rows;
+      if (
+        sitemapUrls.some(
+          (item) => typeof item?.loc !== "string" || !item.loc.trim(),
+        )
+      )
+        throw new Error("사이트맵에 주소가 빠진 항목이 있다");
+      const jobIds = sitemapUrls
+        .map((item) => jobIdFromUrl(norm(item.loc)))
+        .filter(Boolean);
+      if (jobIds.length === 0) throw new Error("사이트맵에 공고 주소가 없다");
+      listedIdentityHashes = [...new Set(jobIds)].map(jobIdentity);
+      candidates = sitemapUrls
+        .map(postingFromSitemapUrl)
+        .filter((posting): posting is Posting => posting !== null);
     } catch (error) {
       return failedCareersList("coupang-careers", error, "official-sitemap");
     }
@@ -430,6 +450,7 @@ export const coupangCareersAdapter: SourceAdapter = {
         source: "coupang-careers",
         status: enriched.failedCount > 0 ? "partial" : "ok",
         listComplete: candidates.length === items.length,
+        listedIdentityHashes,
         collectedCount: koreaPostings.length,
         skippedCount: Math.max(0, sitemapUrls.length - koreaPostings.length),
         failedCount: enriched.failedCount,

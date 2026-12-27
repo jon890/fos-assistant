@@ -194,3 +194,68 @@ for (const [company, adapter, response] of titleOnlyCases) {
     expect(result.errors?.join(" ")).toContain("읽을 본문이 없어");
   });
 }
+
+test("쿠팡은 상세 조회 상한에 걸려도 사이트맵에서 사라진 공고만 내린다", async () => {
+  const ids = Array.from({ length: 121 }, (_, index) => index + 1);
+  const details: string[] = [];
+  const { result, lifecycles } = await collectAndSave(
+    coupangCareersAdapter,
+    (url) => {
+      if (url.endsWith("/sitemap.xml")) return sitemap(ids);
+      details.push(url);
+      return new Response("<main>Location New York Apply now</main>");
+    },
+    ["1", "121", "122"],
+  );
+  expect(lifecycles).toEqual({
+    "1": "active",
+    "121": "active",
+    "122": "not_seen",
+  });
+  expect(result.diagnostics.listComplete).toBe(false);
+  expect(details).toHaveLength(120);
+  expect(details.some((url) => url.includes("/121/"))).toBe(false);
+});
+
+for (const [name, response] of [
+  ["비어 있으면", () => sitemap([])],
+  ["HTTP 오류를 반환하면", () => new Response(null, { status: 503 })],
+  [
+    "중간에서 잘리면",
+    () =>
+      new Response(
+        "<urlset><url><loc>https://www.coupang.jobs/en/jobs/2/backend-engineer/</loc></url>",
+      ),
+  ],
+] as const) {
+  test(`쿠팡 사이트맵이 ${name} 이전 공고를 유지한다`, async () => {
+    const { result, lifecycles } = await collectAndSave(
+      coupangCareersAdapter,
+      (url) => {
+        if (!url.endsWith("/sitemap.xml")) throw new Error("상세를 요청했다");
+        return response();
+      },
+    );
+    expect(lifecycles).toEqual({ "1": "active" });
+    expect(result.diagnostics).toMatchObject({
+      status: "failed",
+      listComplete: false,
+    });
+  });
+}
+
+test("쿠팡 사이트맵에서 읽은 식별자는 상세 조회가 실패하거나 역할 필터에서 빠져도 보존한다", async () => {
+  const { result, lifecycles } = await collectAndSave(
+    coupangCareersAdapter,
+    (url) =>
+      url.endsWith("/sitemap.xml")
+        ? new Response(`<urlset>
+        <url><loc>https://www.coupang.jobs/en/jobs/1/backend-engineer/</loc></url>
+        <url><loc>https://www.coupang.jobs/en/jobs/2/delivery-driver/</loc></url>
+        </urlset>`)
+        : new Response(null, { status: 503 }),
+    ["1", "2", "3"],
+  );
+  expect(result.diagnostics.status).toBe("partial");
+  expect(lifecycles).toEqual({ "1": "active", "2": "active", "3": "not_seen" });
+});
