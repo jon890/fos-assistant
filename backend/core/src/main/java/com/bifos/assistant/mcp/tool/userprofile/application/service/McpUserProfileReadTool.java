@@ -40,12 +40,6 @@ public class McpUserProfileReadTool implements McpTool<NoArguments> {
 
 
     @Override
-    public String lead() {
-        return "Read the user profile fields such as name, tone, place, and birthdays.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE);
     }

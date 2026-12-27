@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.FakeLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.login.application.dto.LoginElementPick;
 import com.bifos.assistant.browser.login.application.dto.LoginServiceScreen;
@@ -17,7 +18,6 @@ import com.bifos.assistant.browser.login.application.dto.LoginTab;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest;
 import com.bifos.assistant.browser.login.domain.LoginScreenDigest.Element;
 import com.bifos.assistant.browser.login.domain.type.PressOutcome;
-import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,7 +53,7 @@ class LoginScreensTest {
 
 
     private static final Element PICTURE = new Element(100_000, "img", "", "", "captcha.png");
-    private static final Target TARGET = new Target("browser", URI.create("http://example.test"));
+    private static final Target TARGET = new Target(new BrowserRef("browser"));
 
 
     private static LoginScreens actions(LoginScreenDigest digest, Element element, FakeLoginLink service) {

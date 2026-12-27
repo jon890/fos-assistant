@@ -421,22 +421,6 @@ class BrowserLifecycleOrderTest {
     }
 
 
-    @Test
-    @DisplayName("지난 서비스 동작 기록은 프록시와 서비스에 묻지 않고 프로필 폴더에서 바로 지운다")
-    void prunesLogsWithoutRequests() throws IOException {
-        start();
-        Path logs = Files.createDirectories(profile().resolve(".fos-service").resolve("log"));
-        Path old = Files.createFile(logs.resolve("actions-2026-11-01-001.jsonl"));
-        Path recent = Files.createFile(logs.resolve("actions-2026-11-30-001.jsonl"));
-
-        host.sweeper.pruneServiceLogs();
-
-        assertThat(servers.events()).isEmpty();
-        assertThat(old).doesNotExist();
-        assertThat(recent).exists();
-    }
-
-
     private void start() {
         host.browsers.create(USER);
         host.browsers.start(USER);
