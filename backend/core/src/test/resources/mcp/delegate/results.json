@@ -1065,7 +1065,7 @@
   },
   "rejected: agent_delegate 4": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\ntask 칸을 비울 수 없습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\ntask 칸은 필수입니다. 값을 채워 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate 5": {
@@ -1155,7 +1155,7 @@
   },
   "rejected: agent_delegate_steps 12": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].after[0] 칸은 정수여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nsteps[0].after[0] 칸은 같은 요청의 단계 키(문자열) 또는 하위 작업 번호(정수)여야 합니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_delegate_steps 13": {
@@ -1295,7 +1295,7 @@
   },
   "rejected: agent_stop 3": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nexecution_id 칸을 비울 수 없습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nexecution_id 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 4": {
@@ -1305,7 +1305,7 @@
   },
   "rejected: agent_stop 5": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸을 비울 수 없습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 6": {
@@ -1315,7 +1315,7 @@
   },
   "rejected: agent_stop 7": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸을 비울 수 없습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nwork_id 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_stop 8": {
@@ -1340,7 +1340,7 @@
   },
   "rejected: agent_ask_answer 4": {
     "isError": true,
-    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nanswers 칸을 비울 수 없습니다.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
+    "text": "{\"code\":\"invalid_params\",\"reason\":\"invalid_arguments\",\"message\":\"인자 형식이 올바르지 않습니다.\\nanswers 칸은 필수입니다. 값을 채워 주세요.\",\"next\":\"다음 방법: 도구 설명의 인자 형식에 맞게 고쳐 다시 부른다\"}",
     "handed": []
   },
   "rejected: agent_ask_answer 5": {

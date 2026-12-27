@@ -108,11 +108,14 @@ final class ToolArguments {
             JsonNode value = arguments.get(name);
             boolean absent = value == null || value.isNull() || field.blankAsAbsent() && value.isString() && value.stringValue().isBlank();
             boolean optional = nullable(component) || !field.defaults().isEmpty() && value == null;
-            if (absent && (!optional || value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED)) {
+            if (absent && !optional) {
                 if (value == null) {
                     throw McpArgumentsRejected.missingField(member);
                 }
-                throw new McpArgumentsRejected(member + " 칸을 비울 수 없습니다.");
+                throw new McpArgumentsRejected(member + " 칸은 필수입니다. 값을 채워 주세요.");
+            }
+            if (value != null && value.isNull() && field.nulls() == ToolField.Nulls.REJECTED) {
+                throw new McpArgumentsRejected(member + " 칸은 null을 받지 않습니다. 이 칸을 빼 주세요.");
             }
             JsonNode given = absent && !field.defaults().isEmpty() ? JSON.readTree(field.defaults()) : value;
             values[i] = absent && field.defaults().isEmpty() ? null : value(component.getGenericType(), field, given, member);

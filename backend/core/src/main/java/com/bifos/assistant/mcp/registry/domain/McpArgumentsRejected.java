@@ -39,9 +39,14 @@ public class McpArgumentsRejected extends RuntimeException {
 
 
     public static McpArgumentsRejected unknownField(String location, String name) {
-        String safeName = SAFE_FIELD_NAME.matcher(name).matches() ? name : "이름을 알 수 없는 칸";
+        String safeName = canShowFieldName(name) ? name : "이름을 알 수 없는 칸";
         String object = location.isEmpty() ? "인자에" : location + " 에";
         return new McpArgumentsRejected(object + " 없는 칸입니다. " + safeName);
+    }
+
+
+    public static boolean canShowFieldName(String name) {
+        return SAFE_FIELD_NAME.matcher(name).matches();
     }
 
 

@@ -71,6 +71,25 @@ class McpToolRegistryTest {
     }
 
 
+    @Test
+    @DisplayName("필수 칸의 null은 값을 채우고 선택 칸의 null은 칸을 빼라는 안내대로 고치면 인자를 받는다")
+    void guidesRetryAfterNullFields() {
+        record Arguments(String title, @ToolField(nulls = ToolField.Nulls.REJECTED) @Nullable String note) {
+        }
+
+        var arguments = (ObjectNode)JSON.readTree("{\"title\":null,\"note\":null}");
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, arguments))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text()).contains("title 칸은 필수입니다. 값을 채워 주세요."));
+
+        arguments.put("title", "견본");
+        assertThatThrownBy(() -> ToolArguments.read(Arguments.class, arguments))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> assertThat(rejected.guide().text()).contains("note 칸은 null을 받지 않습니다. 이 칸을 빼 주세요."));
+
+        arguments.remove("note");
+        assertThat(ToolArguments.read(Arguments.class, arguments)).isEqualTo(new Arguments("견본", null));
+    }
+
+
     private static void assertArgumentDetail(String arguments, String detail) {
         assertThatThrownBy(() -> ToolArguments.read(SampleOrderArguments.class, JSON.readTree(arguments)))
             .isInstanceOfSatisfying(McpArgumentsRejected.class, rejected -> {

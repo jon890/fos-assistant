@@ -42,7 +42,7 @@ public record StepsRequest(List<WorkStep> steps, @Nullable Long workId, @Nullabl
                 if (item.value().isString()) {
                     afterKeys.add(item.text());
                 } else {
-                    afterSubtasks.add(item.integer());
+                    afterSubtasks.add(item.integer("같은 요청의 단계 키(문자열) 또는 하위 작업 번호(정수)여야 합니다."));
                 }
             }
         }

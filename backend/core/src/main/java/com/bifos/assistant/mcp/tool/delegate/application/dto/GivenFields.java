@@ -63,12 +63,12 @@ record GivenFields(JsonNode value, String location) {
 
     @Nullable
     Long optionalLong() {
-        return present() ? integer() : null;
+        return present() ? integer("정수여야 합니다.") : null;
     }
 
 
-    long integer() {
-        accept(value.isIntegralNumber(), "정수여야 합니다.");
+    long integer(String typeProblem) {
+        accept(value.isIntegralNumber(), typeProblem);
         accept(value.canConvertToLong(), "숫자가 허용 범위를 벗어났습니다.");
         return value.longValue();
     }

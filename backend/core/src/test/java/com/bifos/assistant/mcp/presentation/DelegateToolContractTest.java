@@ -14,6 +14,8 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.attachment.application.dto.SentTextHandover;
 import com.bifos.assistant.mcp.application.McpToolCatalog;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentDelegateStepsArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.StepsRequest;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationResult;
 import com.bifos.assistant.orchestration.delegation.application.dto.DelegationStop;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskState;
@@ -119,6 +121,22 @@ class DelegateToolContractTest {
         assertThat(knownResult.path("message").asString()).endsWith("\nsteps[1] 에 없는 칸입니다. known");
         assertThat(hiddenResult.path("message").asString()).endsWith("\nsteps[1] 에 없는 칸입니다. 이름을 알 수 없는 칸");
         assertThat(knownResult.toString() + hiddenResult).doesNotContain("private-value", "private name");
+    }
+
+
+    @Test
+    @DisplayName("의존 단계에 잘못된 항목을 주면 단계 키와 하위 작업 번호를 안내하고, 안내대로 고친 두 형태를 함께 받는다")
+    void guidesRetryWithStepKeyAndSubtaskNumber() {
+        String second = STEP.replace("\"key\":\"a\"", "\"key\":\"b\"");
+        String invalid = steps(STEP + "," + with(second, "\"after\":[true]"));
+        JsonNode rejected = JSON.readTree(new DelegateToolCalls().call("agent_delegate_steps", invalid).path("text").asString());
+        assertThat(rejected.path("message").asString())
+            .endsWith("\nsteps[1].after[0] 칸은 같은 요청의 단계 키(문자열) 또는 하위 작업 번호(정수)여야 합니다.");
+
+        JsonNode corrected = JSON.readTree(steps(STEP + "," + with(second, "\"after\":[\"a\",11]")));
+        var parsed = StepsRequest.of(new AgentDelegateStepsArguments(corrected)).steps().get(1);
+        assertThat(parsed.afterKeys()).containsExactly("a");
+        assertThat(parsed.afterSubtasks()).containsExactly(11L);
     }
 
 
