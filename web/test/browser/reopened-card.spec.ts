@@ -330,3 +330,67 @@ test("승인 전에 누른 마침이 거절된 간편인증 카드도 승인이 
   await page.clock.runFor(6_000);
   expect(closes).toHaveLength(2);
 });
+
+/**
+ * 저절로 보낸 마침이 카드를 닫지 못한 뒤다. 카드가 서버에 열려 있는 한 사람이 다시 누를 단추가 있어야 한다. 새로 고치면 화면이 앞 일을 모르므로 저절로 한 번 더
+ * 보낸다.
+ */
+const LEFT_OPEN = {
+  "거절된 뒤": { reason: CLOSE_REFUSED, refused: true },
+  "이어 가지 못해 다시 열린 뒤": {
+    reason: HANDOFF_PRESS_AGAIN,
+    refused: false,
+  },
+} as const;
+const MOVES = ["그 자리에 두면", "다른 화면에 갔다 오면"] as const;
+
+for (const kind of ["로그인", "간편인증", "연결"] as const)
+  for (const [when, { reason, refused }] of Object.entries(LEFT_OPEN)) {
+    const leaveOpen = async (page: Page) => {
+      await page.clock.install();
+      const opened = await openCard(page, kind);
+      if (refused) opened.refuseClose();
+      await opened.press();
+      opened.answer();
+      if (!refused) opened.fail();
+      await expect(opened.card).toContainText(reason);
+      return opened;
+    };
+
+    for (const move of MOVES)
+      test(`${kind} 카드의 저절로 보낸 마침이 ${when} ${move} 다시 보내지 않고 까닭과 다시 누를 단추, 그만두기를 보인다`, async ({
+        page,
+      }) => {
+        const { card, again, closes } = await leaveOpen(page);
+        if (move === "다른 화면에 갔다 오면") {
+          await page.locator('a[href="/todo"]').first().click();
+          await expect(page).toHaveURL(/\/todo$/);
+          await page.goBack();
+        }
+        await expect(again).toBeVisible();
+        await page.clock.runFor(5_000);
+        await expect(card).toContainText(reason);
+        await expect(
+          card.getByRole("button", { name: "그만할래요" }),
+        ).toBeVisible();
+        expect(closes).toHaveLength(1);
+        await again.click();
+        await expect.poll(() => closes.length).toBe(2);
+      });
+
+    test(`${kind} 카드의 저절로 보낸 마침이 ${when} 새로 고치면 저절로 한 번만 더 보낸다`, async ({
+      page,
+    }) => {
+      const { card, again, closes } = await leaveOpen(page);
+      await page.reload();
+      // 새로 연 대화의 연결 카드는 접혀 있고, 펼쳐야 상태를 읽는다
+      if (kind === "연결")
+        await card.getByRole("button", { name: "연결하기" }).click();
+      await page.clock.runFor(3_000);
+      await expect.poll(() => closes.length).toBe(2);
+      if (refused) await expect(again).toBeVisible();
+      else await expect(card).toHaveCount(0);
+      await page.clock.runFor(5_000);
+      expect(closes).toHaveLength(2);
+    });
+  }

@@ -15,6 +15,7 @@ import {
   startConnection,
   type ConnectionCard,
 } from "@/lib/handoff-connection";
+import { useAutoFinish, type FinishEnd } from "./use-auto-finish";
 
 /** 저장한 뒤 「연결했어요」 를 보이고 카드를 닫기까지의 틈이다. */
 const DONE_DELAY_MS = 1200;
@@ -31,9 +32,7 @@ export function useConnectionCard(
   conversationId: string,
   handoffId: string,
   expanded: boolean,
-  onFinished: () => void,
-  /** 거짓이면 저장을 알아채도 저절로 닫지 않는다. 앞선 닫기가 실패해 오류를 보이는 동안 닫기를 되풀이하지 않게 한다 */
-  autoClose = true,
+  onFinished: () => Promise<FinishEnd>,
   /** 사람이 새로 저장하거나 연결을 시작했을 때 부른다 */
   onActed?: () => void,
 ) {
@@ -41,14 +40,12 @@ export function useConnectionCard(
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [finished, setFinished] = useState(false);
-  const finishing = useRef(false);
-  const finishedRef = useRef(onFinished);
-  const autoCloseRef = useRef(autoClose);
-  useEffect(() => {
-    finishedRef.current = onFinished;
-    autoCloseRef.current = autoClose;
-  }, [onFinished, autoClose]);
+  const finish = useAutoFinish(
+    handoffId,
+    card === null ? null : card.saved ? "DONE" : "OPEN",
+    DONE_DELAY_MS,
+    onFinished,
+  );
 
   /** 다시 읽은 결과를 받는다. 저장을 마쳤으면 참이다. */
   const accept = useCallback(
@@ -58,12 +55,6 @@ export function useConnectionCard(
         return false;
       }
       setCard(result.data);
-      if (result.data.saved && !finishing.current) {
-        finishing.current = true;
-        setFinished(true);
-        if (autoCloseRef.current)
-          window.setTimeout(() => finishedRef.current(), DONE_DELAY_MS);
-      }
       return result.data.saved;
     },
     [],
@@ -179,7 +170,7 @@ export function useConnectionCard(
     setValues,
     busy,
     failure,
-    finished,
+    finish,
     save,
     connect,
     begin,

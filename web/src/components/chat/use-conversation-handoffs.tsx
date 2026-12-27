@@ -32,6 +32,7 @@ import { InChatHandoffCard } from "./in-chat-handoff-card";
 import { useHandoffResumes } from "./use-handoff-resumes";
 import { loginCardSlots } from "./login-card-slots";
 import { EMPTY_SHARE, mergeShare, type LoginShare } from "./use-login-share";
+import { finishReopened, type FinishEnd } from "./use-auto-finish";
 
 /** 대화마다 마지막으로 읽은 목록이다. `ok` 는 읽기에 성공했는지다. 실패한 첫 읽기는 빈 목록으로 둔다. */
 type Loaded = { conversationId: string; handoffs: Handoff[]; ok: boolean };
@@ -195,6 +196,10 @@ export function useConversationHandoffs({
         kept: true,
       });
   }
+  // 서버가 다시 연 카드는 마침의 기록에도 적는다. 끝난 카드의 단추와 까닭은 그 기록만 본다
+  useEffect(() => {
+    if (loginError?.kept) finishReopened(loginError.id, loginError.message);
+  }, [loginError]);
   const linesRef = useRef({ keptLine, lastLine });
   useEffect(() => {
     linesRef.current = { keptLine, lastLine };
@@ -353,14 +358,15 @@ export function useConversationHandoffs({
   // 그만뒀으면 서버가 비서의 마무리 답(못 쓰면 알림 줄)을, 이어 갈 수 없으면 알림 줄을 남긴다. 화면은 글을 보내지 않는다.
   // 로그인과 연결 카드는 닫기 응답을 받을 때까지 감추지 않는다. 감췄다가 거절되어 다시 보이면 카드가 새로 그려져 깜박이고, 새 카드가 끝난 상태를
   // 이어받아 마침을 다시 보낸다. 대신 응답을 기다리는 동안 같은 카드의 닫기를 한 번만 보낸다
-  const closing = useRef(new Set<string>());
+  const closing = useRef(new Map<string, Promise<FinishEnd>>());
   const done = useCallback(
-    (handoff: Handoff, action: HandoffAction) => {
-      if (conversationId === null) return;
+    (handoff: Handoff, action: HandoffAction): Promise<FinishEnd> => {
+      if (conversationId === null)
+        return Promise.resolve({ closed: false, message: "" });
       const id = handoff.handoffId;
       const inChat = inChatHandoff(handoff.need);
-      if (inChat && closing.current.has(id)) return;
-      if (inChat) closing.current.add(id);
+      const underway = inChat ? closing.current.get(id) : undefined;
+      if (underway) return underway;
       const after = linesRef.current.lastLine;
       setLoginError(null);
       const hide = () =>
@@ -381,49 +387,51 @@ export function useConversationHandoffs({
         setPressed((previous) =>
           previous.filter((press) => press.handoff.handoffId !== id),
         );
-      void closeHandoff(conversationId, id, action.outcome).then((result) => {
-        closing.current.delete(id);
-        if (!result.ok) {
-          cancelResume(handoff);
-          forget();
-          setLoginError({
-            id,
-            message: handoffCloseError(action, result),
-            code: result.code,
-          });
-          if (!inChat)
-            setHidden((previous) => {
-              const ids = idsFor(previous, conversationId);
-              ids.delete(id);
-              return { conversationId, ids };
-            });
-          return;
-        }
-        // 이어 가지 못했다는 알림 줄이 닫기 응답보다 먼저 왔다. 서버가 카드를 다시 열었으므로 접지 않고 다시 누르게 한다
-        if (
-          inChat &&
-          result.data.result === "RESUMED" &&
-          keptAfter(linesRef.current.keptLine, after)
-        )
-          return;
-        // 이어지는 답이나 변경 알림이 없어도 서버가 확정한 결과를 읽는다.
-        if (handoff.need === "LOGIN") setLoginRevision((value) => value + 1);
-        // 대화 안 카드는 바로 지우지 않고 접은 뒤 지운다(`FoldAway`)
-        if (inChat)
-          setLeaving((previous) => ({
-            conversationId,
-            handoffs: new Map([
-              ...(previous?.conversationId === conversationId
-                ? previous.handoffs
-                : NO_LEAVING),
-              [id, handoff],
-            ]),
-          }));
-        if (result.data.result !== "RESUMED") {
-          cancelResume(handoff);
-          forget();
-        }
-      });
+      const sent = closeHandoff(conversationId, id, action.outcome).then(
+        (result): FinishEnd => {
+          closing.current.delete(id);
+          if (!result.ok) {
+            cancelResume(handoff);
+            forget();
+            const message = handoffCloseError(action, result);
+            setLoginError({ id, message, code: result.code });
+            if (!inChat)
+              setHidden((previous) => {
+                const ids = idsFor(previous, conversationId);
+                ids.delete(id);
+                return { conversationId, ids };
+              });
+            return { closed: false, message };
+          }
+          // 이어 가지 못했다는 알림 줄이 닫기 응답보다 먼저 왔다. 서버가 카드를 다시 열었으므로 접지 않고 다시 누르게 한다
+          if (
+            inChat &&
+            result.data.result === "RESUMED" &&
+            keptAfter(linesRef.current.keptLine, after)
+          )
+            return { closed: false, message: HANDOFF_PRESS_AGAIN };
+          // 이어지는 답이나 변경 알림이 없어도 서버가 확정한 결과를 읽는다.
+          if (handoff.need === "LOGIN") setLoginRevision((value) => value + 1);
+          // 대화 안 카드는 바로 지우지 않고 접은 뒤 지운다(`FoldAway`)
+          if (inChat)
+            setLeaving((previous) => ({
+              conversationId,
+              handoffs: new Map([
+                ...(previous?.conversationId === conversationId
+                  ? previous.handoffs
+                  : NO_LEAVING),
+                [id, handoff],
+              ]),
+            }));
+          if (result.data.result !== "RESUMED") {
+            cancelResume(handoff);
+            forget();
+          }
+          return { closed: true };
+        },
+      );
+      if (inChat) closing.current.set(id, sent);
+      return sent;
     },
     [cancelResume, conversationId, startResume],
   );
