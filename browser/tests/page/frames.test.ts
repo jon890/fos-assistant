@@ -15,7 +15,7 @@ import { readScreen } from "../../service/page/screenshot.ts";
 import type { SiteRules } from "../../service/server/sites.ts";
 import { screenRows } from "../../service/act/targets.ts";
 import { desk, RULES } from "../act/dialog-desk.ts";
-import { SHOP } from "../support/live-browser.ts";
+import { type Result, SHOP, until } from "../support/live-browser.ts";
 
 const TOP = "https://www.example.org/";
 const INNER = "https://auth.example.org/inner";
@@ -746,19 +746,27 @@ test(
       <iframe src="/inner" style="width:400px;height:200px"></iframe>`,
     );
     assert.equal((await go("outer")).answer.ok, true);
-    const look = async () => {
-      const { answer } = await timed("screen.read", { ...RULES, frames: true });
-      const page = answer.result!.page as typeof answer.result.page & {
-        frames: FrameFacts[];
-      };
-      return { answer, page, inner: page.frames[0] };
-    };
+    // 이동은 끼워진 화면이 열리기 전에 끝날 수 있어 그 화면을 읽을 때까지 기다린다
+    const look = () =>
+      until(async () => {
+        const { answer } = await timed("screen.read", {
+          ...RULES,
+          frames: true,
+        });
+        const page = answer.result?.page as Result["page"] & {
+          frames: FrameFacts[];
+        };
+        const inner = page?.frames[0];
+        return (
+          inner?.url === SHOP + "inner" &&
+          inner.page?.text.includes("안쪽") && { answer, page, inner }
+        );
+      });
     const { answer, page, inner } = await look();
     assert.deepEqual(
       page.elements.map(({ ref, label }) => [ref, label]),
       [["e1", "확인"]],
     );
-    assert.equal(inner.url, SHOP + "inner");
     const seen = structuredClone(answer);
     seen.result!.page.elements = inner.page!.elements as never;
     const first = await act(seen, ["확인"], { frames: true });
