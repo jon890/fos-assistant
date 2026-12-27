@@ -172,24 +172,20 @@ class BriefingWebServiceTest extends EventWatchTestSupport {
         CurrentUser other = newUser();
         primaries.make(other, newAgent(other));
         savedLogins.rememberProvider(other.id(), SITE, "login.example.com", PROVIDER);
-        try {
-            add(SITE, null, "오늘 일정").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SAVED_LOGIN_NOT_FOUND"));
-            mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk()).andExpect(jsonPath("$.webServices").isEmpty());
+        add(SITE, null, "오늘 일정").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SAVED_LOGIN_NOT_FOUND"));
+        mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk()).andExpect(jsonPath("$.webServices").isEmpty());
 
-            String id = json.readTree(add(null, CALENDAR, "오늘 일정").andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString()).path("webServices").get(0).path("id").asString();
-            when(currentUser.require()).thenReturn(other);
-            mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk()).andExpect(jsonPath("$.webServices").isEmpty());
-            mvc.perform(patch("/api/v1/briefing/web-services/{id}", id).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"read\":\"남이 고친 글\"}"))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("BRIEFING_WEB_SERVICE_NOT_FOUND"));
-            mvc.perform(delete("/api/v1/briefing/web-services/{id}", id)).andExpect(status().isNotFound());
-            when(currentUser.require()).thenReturn(user);
-            mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.webServices[0].read").value("오늘 일정"));
-        } finally {
-            jdbc.update("DELETE FROM browser_saved_login WHERE user_id = ?", other.id());
-        }
+        String id = json.readTree(add(null, CALENDAR, "오늘 일정").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).path("webServices").get(0).path("id").asString();
+        when(currentUser.require()).thenReturn(other);
+        mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk()).andExpect(jsonPath("$.webServices").isEmpty());
+        mvc.perform(patch("/api/v1/briefing/web-services/{id}", id).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"read\":\"남이 고친 글\"}"))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("BRIEFING_WEB_SERVICE_NOT_FOUND"));
+        mvc.perform(delete("/api/v1/briefing/web-services/{id}", id)).andExpect(status().isNotFound());
+        when(currentUser.require()).thenReturn(user);
+        mvc.perform(get("/api/v1/briefing")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.webServices[0].read").value("오늘 일정"));
     }
 
 
