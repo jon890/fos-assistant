@@ -47,12 +47,13 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
     /**
      * 승인할 회차가 고른 회차 그대로인가. {@link #covers} 보다 엄격하게, 단추 글이 고른 단추 글의 낱말로 차례대로 시작할 때만 그렇다고 본다. "12:10 (11:50 변경)" 처럼 고른 시각을
-     * 까닭으로 적은 다른 회차를 놓치지 않는다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
+     * 까닭으로 적은 다른 회차를 놓치지 않는다. "11:50 → 12:10" 처럼 뒤에 시각이 더 붙어도 다른 회차로 본다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
      */
     public boolean keeps(Showtime chosen) {
         var mine = bare(slotLabel).toList();
         var picked = bare(chosen.slotLabel).toList();
-        return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked);
+        return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked)
+            && mine.stream().skip(picked.size()).noneMatch(ShowtimeName::timed);
     }
 
 

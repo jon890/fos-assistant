@@ -22,6 +22,12 @@ final class ShowtimeName {
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*\\D).+");
 
 
+    /** 시각 모양이 든 낱말인가. */
+    static boolean timed(String word) {
+        return TIME.matcher(word).find();
+    }
+
+
     /** 회차 글에 덧붙일 영화 이름이다. 회차 글뿐이거나 회차 글에 이미 든 이름이면 비어 있다. */
     static String of(String title, String slotGroup, String slotLabel) {
         String name = withoutShowtime(title, slotGroup, slotLabel);
@@ -92,7 +98,7 @@ final class ShowtimeName {
         for (int size = Math.min(rest.size(), label.size()); size >= (atEnd ? 1 : 2); size--) {
             List<String> part = edge(rest, size, atEnd);
             String beside = atEnd ? part.getFirst() : part.getLast();
-            if (!NUMBER.matcher(beside).matches() && part.stream().anyMatch(word -> TIME.matcher(word).find())
+            if (!NUMBER.matcher(beside).matches() && part.stream().anyMatch(ShowtimeName::timed)
                 && (Collections.indexOfSubList(label, part) >= 0 || reordered(part, label))) {
                 return size;
             }
