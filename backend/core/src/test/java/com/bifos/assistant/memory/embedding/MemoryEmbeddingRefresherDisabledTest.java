@@ -9,7 +9,7 @@ import com.bifos.assistant.memory.application.MemoryTexts;
 import com.bifos.assistant.memory.application.MemoryVectorCache;
 import com.bifos.assistant.memory.application.port.EmbeddingClient;
 import com.bifos.assistant.memory.config.MemoryEmbeddingProperties;
-import com.bifos.assistant.memory.infra.MemoryEmbeddingRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryEmbeddingRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.testsupport.ApplicationSettings;
 import java.time.Duration;

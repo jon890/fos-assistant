@@ -500,7 +500,7 @@ snapshot 은 `(owner_user_id,conversation_id,id)` 색인을 갖는다.
 - 옛 `memory_collection` 테이블은 지웠다. `V20261102074313` 이 기본 목록과 다른 그룹만 이 줄로 옮겼고, 배포를 확인한 뒤 `V20261102074319` 가 직전 이미지가 옛 테이블에만 쓴 그룹을 다시 옮긴 다음 `V20261102074323` 이 테이블을 지웠다. 이미 이 줄이 있는 그룹은 옮긴 값인지 새 코드가 쓴 값인지 구별할 수 없어 덮어쓰지 않으므로, 되돌린 동안 직전 이미지가 그 그룹의 목록을 바꿨다면 그 값은 버려진다
 - `updated_at` 은 옮겨 온 줄에서 비어 있다
 
-`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다. `TOOL_CALL`, `TOOL_FAILURE`, `APPROVAL_CARD`, `RELOGIN`, `CONNECTION_CARD`, `TASK_KNOWLEDGE`, `CONNECTED_FACTS` 절은 `memory` 로 옮겨 이 줄이 없다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다.
+`INSTRUCTION.<열쇠>` 는 그룹이 고친 공통 지침 절이다. 열쇠는 `InstructionSectionKey` 의 이름이고 절마다 줄 하나다. 읽고 쓰는 일은 `SharedInstructions`(실행 조립)와 `SharedInstructionEditor`(관리자 API)가 한다. 모양과 쓰기 규칙은 [공통 지침 설계](../../docs/features/admin/shared-instructions/design.md) 의 "저장" 이 갖는다. `ANSWER_FORMAT`, `RESULT_BLOCK`, `TOOL_CALL`, `TOOL_FAILURE`, `APPROVAL_CARD`, `RELOGIN`, `CONNECTION_CARD`, `TASK_KNOWLEDGE`, `SERVICE_CONCEPTS`, `SEARCH`, `VERIFY`, `REPORTED_PROBLEM`, `CONNECTED_FACTS`, `CALENDAR` 절은 `memory` 로 옮겨 이 줄이 없다. 글은 아래 `memory` 의 `instructions` collection 이 갖고 이력은 `memory_revision` 에 모두 남는다.
 
 - `{"version":1,"revision":7,"body":"지금 글","baseDefault":"마지막 저장 때의 기본값","versions":[{"revision":7,"body":"...","savedBy":12,"savedAt":"...","restoredFrom":null,"reason":null}]}` 이다. `body` 가 null 이면 기본값을 따르고 그때 `baseDefault` 도 null 이다. `versions` 는 새것부터 최대 20개다
 - 줄이 없는 절은 코드의 기본값을 쓴다. 처음 저장할 때 줄이 생기고, 기본값으로 되돌려도 이력이 남아야 해서 줄을 지우지 않는다

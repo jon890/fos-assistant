@@ -41,7 +41,7 @@ import com.bifos.assistant.hermes.application.port.HermesModelProviderClient;
 import com.bifos.assistant.hermes.application.port.HermesModelProviderCredentialClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.memory.application.MemoryTexts;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.notification.infra.VapidKeys;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;

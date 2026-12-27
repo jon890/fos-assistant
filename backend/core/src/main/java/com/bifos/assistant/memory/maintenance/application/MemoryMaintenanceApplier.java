@@ -4,7 +4,7 @@ import com.bifos.assistant.feedback.application.MaintenanceEventLog;
 import com.bifos.assistant.feedback.domain.MaintenanceDetail;
 import com.bifos.assistant.memory.application.MemoryArchiving;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.infra.MemoryRepository;
+import com.bifos.assistant.memory.infra.repository.MemoryRepository;
 import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceRules.Proposal;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

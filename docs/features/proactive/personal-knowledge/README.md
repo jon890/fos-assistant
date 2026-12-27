@@ -33,7 +33,7 @@ covers: `docs/features/proactive/personal-knowledge/spec.md`, `docs/features/pro
 
 ## 처음 볼 곳
 
-- 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java`
+- 지식 문서 도구: `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeWriteTool.java`, `backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/service/McpKnowledgeArchiveTool.java`
 - 처음 채우기(멈춤): `backend/core/src/main/java/com/bifos/assistant/proactive/seed/application/KnowledgeSeedRunner.java`
 - 먼저 알릴지 정하는 곳: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/CheckAnnouncements.java`
 - 아침 브리핑에 넘기는 곳: `backend/core/src/main/java/com/bifos/assistant/proactive/check/application/HeldChecks.java`

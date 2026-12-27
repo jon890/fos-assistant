@@ -122,9 +122,6 @@
   "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/application/SingleDelegations.java": [
     "ADR-20261121-delegate-wait"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/mcp/tool/knowledge/application/McpKnowledgeTools.java": [
-    "ADR-20261203-personal-knowledge"
-  ],
   "backend/core/src/main/java/com/bifos/assistant/memory/application/KnowledgeDocuments.java": [
     "ADR-057",
     "ADR-20261203-personal-knowledge"
@@ -140,7 +137,7 @@
     "ADR-20261202-table-drop-steps",
     "ADR-20261203-personal-knowledge"
   ],
-  "backend/core/src/main/java/com/bifos/assistant/memory/infra/MemoryEmbeddingRepository.java": [
+  "backend/core/src/main/java/com/bifos/assistant/memory/infra/repository/MemoryEmbeddingRepository.java": [
     "ADR-20261202-table-drop-steps"
   ],
   "backend/core/src/main/java/com/bifos/assistant/orchestration/work/application/WorkResultSource.java": [

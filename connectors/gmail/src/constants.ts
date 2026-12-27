@@ -10,6 +10,13 @@ export const FILE_SEND_MAX_BYTES = 17 * 1024 * 1024;
 export const STDIN_MAX_BYTES =
   Math.ceil(FILE_SEND_MAX_BYTES / 3) * 4 + 1024 * 1024;
 export const FILE_SEND_TIMEOUT_MS = 40_000;
+/**
+ * 도구 호출 하나의 읽기(토큰 받기 포함)를 모두 합친 상한이다. 쓰기는 요청마다의 상한을 따로 받는다.
+ * 값을 이렇게 정한 까닭은 docs/features/connectors/connector-base/design.md 의 "Gmail 의 읽기 상한" 이 갖는다.
+ */
+export const READ_LIMIT_MS = 40_000;
+export const FILE_SEND_READ_LIMIT_MS = 15_000;
+export const TRASH_BY_QUERY_READ_LIMIT_MS = 150_000;
 export const FILE_NAME_MAX_CHARS = 200;
 export const FILE_TYPE =
   /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,99}$/;
