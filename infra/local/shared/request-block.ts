@@ -7,8 +7,8 @@ import { CONTAINER_PREFIX } from "./config.ts";
 /** 켜기는 켜진 브라우저마다 22초까지, 끄기는 정상 종료를 10초까지 기다린다. */
 const TIMEOUT_MS = 60_000;
 /** 중계는 자기 컨테이너 안에서 온 요청만 이 경로로 받는다. */
-const ASK = `const [route, method, body] = process.argv.slice(1);
-const answer = await fetch("http://127.0.0.1:" + process.env.PROXY_PORT + route, { method, body });
+const ask = (route: string) => `const [method, body] = process.argv.slice(1);
+const answer = await fetch("http://127.0.0.1:" + process.env.PROXY_PORT + "${route}", { method, body });
 const text = await answer.text();
 console.log(JSON.stringify({ status: answer.status, text }));`;
 
@@ -29,8 +29,7 @@ function askProxy(
       "node",
       "--input-type=module",
       "-e",
-      ASK,
-      route,
+      ask(route),
       method,
       ...(body === undefined ? [] : [JSON.stringify(body)]),
     ],

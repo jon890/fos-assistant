@@ -34,6 +34,7 @@ import { at } from "./screens.ts";
 export type Product = (
   method: string,
   route: string,
+  body?: unknown,
 ) => Promise<{ ok: boolean; status: number; body: unknown }>;
 
 /** 켜는 일 하나와 그것을 끄는 일이다. 켜다가 실패해도 끄므로, 끄는 일은 켜지 않은 때에 불러도 된다. */
@@ -73,8 +74,8 @@ export async function withStages(
 
 const as =
   (token: string): Product =>
-  async (method, route) => {
-    const answer = await call(token, method, route);
+  async (method, route, sent) => {
+    const answer = await call(token, method, route, sent);
     const text = await answer.text();
     const { ok, status } = answer;
     return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
@@ -85,7 +86,12 @@ type Tasks = {
   /** 막 맡겨 아직 카드가 되지 않은 일이 있으면 다시 볼 때다. */
   recheckAt?: string | null;
 };
-type Offers = { offerId: string; status: string }[];
+type Offers = {
+  offerId: string;
+  status: string;
+  lastChoice?: { canCancel: boolean };
+  purchaseApproval?: { revision: number; status: string };
+}[];
 
 /**
  * 대화 하나의 도는 답과 끝나지 않은 일을 그만두게 하고, 다시 확인해야 할 것의 수를 돌려준다.
@@ -111,20 +117,39 @@ export async function stopRoom(owner: Product, id: string): Promise<number> {
   if (recheckAt) left += 1;
   for (const { state, workId, taskId } of cards) {
     const live = ["RUNNING", "NEEDS_ACTION"].includes(state);
-    if (!live && !["TIMED_OUT", "PLAN"].includes(state)) continue;
+    if (!live && !["TIMED_OUT", "PLAN", "DEFERRED"].includes(state)) continue;
     const card = workId ? `works/${workId}` : `tasks/${taskId}`;
     const { body } = await owner("POST", `${room}/${card}/stop`);
-    // 시간이 지난 카드는 이미 끝났어도 상태가 그대로라 이번에 그만둔 것만 센다
+    // 시간이 지났거나 나중에 하기로 한 카드는 이미 끝났어도 상태가 그대로라 이번에 그만둔 것만 센다
     const { result } = (body ?? {}) as { result?: string };
     if (live || result === "STOPPED") left += 1;
   }
   // 비서가 맡기지 않고 직접 띄운 상품 카드는 일 카드에 나오지 않는다
-  for (const { offerId, status } of (await read("/product-offers")) as Offers)
-    if (status === "OPEN") {
-      left += 1;
-      await owner("POST", `/product-offers/${offerId}/cancel`);
-    }
+  for (const offer of (await read("/product-offers")) as Offers) {
+    const { status, revision } = offer.purchaseApproval ?? {};
+    const card = `/product-offers/${offer.offerId}`;
+    if (status === "READY" || status === "WAITING")
+      await owner("POST", `${card}/purchase-approval`, {
+        revision,
+        decision: "STOP",
+      });
+    else if (offer.status === "OPEN" || offer.lastChoice?.canCancel)
+      await owner("POST", `${card}/cancel`);
+    else continue;
+    left += 1;
+  }
   return left;
+}
+
+/** 나중에 하기로 내린 결제 할 일을 그만둔다. 남겨 두면 "지금 하기" 가 비서를 실제 사이트로 보낸다. */
+export async function dropPayments(owner: Product): Promise<number> {
+  const { ok, status, body } = await owner("GET", "/follow-ups");
+  if (!ok) throw new Error(`할 일을 읽지 못했다: HTTP ${status}`);
+  const todos = (body as { id: string; paymentResumable: boolean }[]).filter(
+    (one) => one.paymentResumable,
+  );
+  for (const { id } of todos) await owner("POST", `/follow-ups/${id}/drop`);
+  return todos.length;
 }
 
 const query = (sql: string) =>
@@ -138,12 +163,14 @@ async function stopRooms(): Promise<number> {
   let left = query(
     "SELECT id FROM agent_execution WHERE status = 'RUNNING';",
   ).length;
-  for (const row of query(
-    "SELECT BIN_TO_UUID(c.public_id), u.email FROM conversation c JOIN app_user u ON u.id = c.user_id LEFT JOIN allowed_person p ON LOWER(p.email) = LOWER(u.email) WHERE c.deleted_at IS NULL AND COALESCE(p.enabled, TRUE);",
-  )) {
-    const [id = "", email = ""] = row.split("\t");
+  const rows = query(
+    "SELECT u.email, BIN_TO_UUID(c.public_id) FROM conversation c JOIN app_user u ON u.id = c.user_id LEFT JOIN allowed_person p ON LOWER(p.email) = LOWER(u.email) WHERE c.deleted_at IS NULL AND COALESCE(p.enabled, TRUE);",
+  ).map((row) => row.split("\t") as [email: string, id: string]);
+  // 할 일을 그만두면 비서가 깨어날 수 있어 대화보다 먼저 닫는다
+  for (const email of new Set(rows.map(([owner]) => owner)))
+    left += await dropPayments(as(userToken(email)));
+  for (const [email, id] of rows)
     left += await stopRoom(as(userToken(email)), id);
-  }
   return left;
 }
 

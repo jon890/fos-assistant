@@ -9,7 +9,13 @@ import test, { type TestContext } from "node:test";
 
 import { BLOCKED, CHROMIUM } from "./chromium.ts";
 import { leaks, startShop, writeStoreBrowser, type Shop } from "./place.ts";
-import { quiet, stopRoom, withStages, type Product } from "./run.ts";
+import {
+  dropPayments,
+  quiet,
+  stopRoom,
+  withStages,
+  type Product,
+} from "./run.ts";
 import { at } from "./screens.ts";
 
 const NODE = [process.execPath];
@@ -158,6 +164,7 @@ test("대화의 도는 답과, 답을 기다리는 일과 카드까지 그만두
     { state: "SUCCEEDED", workId: 5 },
     { state: "TIMED_OUT", workId: 6 },
     { state: "PLAN", workId: 8 },
+    { state: "DEFERRED", workId: 9 },
   ];
   const bodies: Record<string, unknown> = {
     "/running": { running: true, executionId: 7 },
@@ -165,24 +172,48 @@ test("대화의 도는 답과, 답을 기다리는 일과 카드까지 그만두
     "/product-offers": [
       { offerId: "가", status: "OPEN" },
       { offerId: "나", status: "CANCELLED" },
+      {
+        offerId: "다",
+        status: "CHOSEN",
+        purchaseApproval: { revision: 2, status: "READY" },
+      },
+      { offerId: "라", status: "CHOSEN", lastChoice: { canCancel: true } },
     ],
     "/works/6/stop": { result: "ALREADY_ENDED" },
     "/works/8/stop": { result: "STOPPED" },
+    "/works/9/stop": { result: "STOPPED" },
   };
   const room = "/chat/conversations/방";
   const owner: Product = async (method, route) => {
     if (method === "POST") sent.push(route);
     return { ok: true, status: 200, body: bodies[route.replace(room, "")] };
   };
-  assert.equal(await stopRoom(owner, "방"), 5);
+  assert.equal(await stopRoom(owner, "방"), 8);
   assert.deepEqual(sent, [
     "/chat/executions/7/stop",
     `${room}/works/3/stop`,
     `${room}/tasks/4/stop`,
     `${room}/works/6/stop`,
     `${room}/works/8/stop`,
+    `${room}/works/9/stop`,
     "/product-offers/가/cancel",
+    "/product-offers/다/purchase-approval",
+    "/product-offers/라/cancel",
   ]);
+});
+
+test("나중에 하기로 내린 결제 할 일만 그만두고 다른 할 일은 두고 간다", async () => {
+  const sent: string[] = [];
+  const owner: Product = async (method, route) => {
+    if (method === "POST") sent.push(route);
+    const body = [
+      { id: "결제", paymentResumable: true },
+      { id: "장보기", paymentResumable: false },
+    ];
+    return { ok: true, status: 200, body };
+  };
+  assert.equal(await dropPayments(owner), 1);
+  assert.deepEqual(sent, ["/follow-ups/결제/drop"]);
 });
 
 test("막 맡겨 카드가 되지 않은 일이 있으면 아직 남은 것으로 센다", async () => {

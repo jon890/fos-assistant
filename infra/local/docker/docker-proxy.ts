@@ -250,12 +250,18 @@ export function createProxy(
     incoming.on("end", async () => {
       let body = Buffer.concat(chunks);
       if (inside && url === STORE_BROWSER_ROUTE) {
-        if (method === "PUT") {
-          const { program } = JSON.parse(body.toString("utf-8"));
-          writeFileSync(storeBrowserFile, String(program));
+        // 여기서 던지면 Hermes 실행 공간의 소켓을 맡은 이 프로세스까지 끝난다
+        try {
+          if (method === "PUT") {
+            const { program } = JSON.parse(body.toString("utf-8"));
+            writeFileSync(storeBrowserFile, String(program));
+          }
+          if (method === "DELETE") rmSync(storeBrowserFile, { force: true });
+          outgoing.end(JSON.stringify({ program: storeBrowser() }));
+        } catch (error) {
+          const { message } = error as Error;
+          outgoing.writeHead(500).end(JSON.stringify({ message }));
         }
-        if (method === "DELETE") rmSync(storeBrowserFile, { force: true });
-        outgoing.end(JSON.stringify({ program: storeBrowser() }));
         return;
       }
       if (inside) return void answerBlock(block, method, body, outgoing);

@@ -82,6 +82,9 @@ test("모의 가게용 브라우저는 켠 동안에만 붙고 중계가 다시 
   assert.deepEqual(await mounts(), added);
   const again = await start();
   assert.deepEqual(await again.mounts(), added);
+  const broken = await again.ask("PUT", "/store-browser");
+  assert.equal(broken.status, 500);
+  assert.deepEqual(await again.mounts(), added);
   const off = await again.ask("DELETE", "/store-browser");
   assert.deepEqual(JSON.parse(off.text), { program: "" });
   assert.equal(await again.mounts(), undefined);
