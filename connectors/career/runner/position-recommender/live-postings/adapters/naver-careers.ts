@@ -1,4 +1,4 @@
-import { missingCareerEvidence } from "./careers-list.ts";
+import { missingCareerEvidence, stripCareerHtml } from "./careers-list.ts";
 import { readPagedCareers } from "./paged-careers.ts";
 import type {
   AdapterCollectionResult,
@@ -96,13 +96,7 @@ function htmlText(html: string): string {
     detailWrapIdx !== -1 && contentEnd > detailWrapIdx
       ? html.slice(detailWrapIdx, contentEnd)
       : html;
-  return cleanDetail(
-    content
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " "),
-    6000,
-  );
+  return cleanDetail(stripCareerHtml(content), 6000);
 }
 
 function decodeHtml(text: string): string {

@@ -2,6 +2,7 @@ import {
   failedCareersList,
   missingCareerEvidence,
   readCareersList,
+  stripCareerHtml,
 } from "./careers-list.ts";
 import { execFileSync } from "node:child_process";
 import { XMLParser } from "fast-xml-parser";
@@ -150,15 +151,7 @@ function decodeHtml(text: string): string {
 }
 
 function stripHtml(html: string): string {
-  return cleanDetail(
-    decodeHtml(
-      html
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " "),
-    ),
-    8000,
-  );
+  return cleanDetail(decodeHtml(stripCareerHtml(html)), 8000);
 }
 
 function firstMatch(text: string, patterns: RegExp[]): string {

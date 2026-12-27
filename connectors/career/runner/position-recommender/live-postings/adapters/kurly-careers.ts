@@ -2,6 +2,7 @@ import {
   failedCareersList,
   missingCareerEvidence,
   readCareersList,
+  stripCareerHtml,
 } from "./careers-list.ts";
 import type {
   AdapterCollectionResult,
@@ -59,13 +60,7 @@ function htmlTitle(html: string): string {
 }
 
 function htmlText(html: string): string {
-  return cleanDetail(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " "),
-    6000,
-  );
+  return cleanDetail(stripCareerHtml(html), 6000);
 }
 
 function skillsFromText(text: string): string[] {

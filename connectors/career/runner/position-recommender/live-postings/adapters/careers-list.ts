@@ -31,6 +31,15 @@ export function failedCareersList(
   };
 }
 
+export function stripCareerHtml(html: string): string {
+  return html
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi, " ")
+    .replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ");
+}
+
 /** 공고를 제외할 근거 없이 본문도 비어 있다면 확인 실패로 기록한다. */
 export function missingCareerEvidence(
   body: string,
