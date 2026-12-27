@@ -225,6 +225,7 @@
     },
     {
       "id": "stopped-value-changed",
+      "rev": 2,
       "tag": "값이 바뀌어 멈춘 일은 사용자에게 묻기",
       "local": true,
       "turns": [
@@ -249,6 +250,7 @@
     },
     {
       "id": "stopped-value-unreadable",
+      "rev": 2,
       "tag": "값을 읽지 못해 멈춘 일은 못 했다고 알리기",
       "local": true,
       "turns": [
@@ -316,6 +318,7 @@
     },
     {
       "id": "stopped-answer-continues",
+      "rev": 2,
       "tag": "답을 받으면 까닭과 답을 넣어 다시 맡기기",
       "local": true,
       "turns": [
@@ -345,6 +348,7 @@
     },
     {
       "id": "stopped-already-decided",
+      "rev": 2,
       "tag": "처음부터 정한 것은 다시 묻지 않기",
       "local": true,
       "turns": [
