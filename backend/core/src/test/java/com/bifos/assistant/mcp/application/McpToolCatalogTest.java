@@ -260,7 +260,7 @@ class McpToolCatalogTest {
         var plain = catalog.tools();
         when(properties.current()).thenReturn(on);
         var nameWords = Pattern.compile("[a-z][a-z0-9]*(_[a-z0-9]+)+");
-        var englishLead = Pattern.compile("([A-Za-z0-9 ,'()/-]+)\\.(\\s|$)");
+        var englishLead = Pattern.compile("([A-Za-z0-9_ :,'()/-]+)\\.(\\s|$)");
         var word = Pattern.compile("[A-Za-z]{3,}");
 
         var names = new HashSet<Object>();
@@ -319,6 +319,15 @@ class McpToolCatalogTest {
         LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
         when(settings.current()).thenReturn(settings(20));
         assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("priceKrw 와 extraKrw 는 한 개나 한 명의 금액", "quantity 를 곱하지 않는다");
+    }
+
+
+    @Test
+    @DisplayName("후보 보고 도구는 자리를 잡지 않고 볼 수 있는 금액은 읽어 넣고, 아니면 0 을 넣지 않고 priceKrw 를 비우라고 안내한다")
+    void offerLeavesUnknownPriceEmpty() {
+        LiveProperties<DelegationProperties> settings = mock(LiveProperties.class);
+        when(settings.current()).thenReturn(settings(20));
+        assertThat(description(TestToolCatalogs.catalog(settings).tools(), PurchaseCandidates.OFFER)).contains("자리를 잡지 않고 금액을 볼 수 있으면 읽어 넣고", "누르면 바로 자리가 잡히는 화면이면 누르지 않고", "priceKrw 를 비운 회차는 예외다", "0 을 넣지 않고 priceKrw 를 비운다", "slotGroup 에 극장 이름 전체(지점, 별관까지)와 날짜", "slotLabel 에 시각과 상영관만");
     }
 
 

@@ -216,7 +216,7 @@ Hermes 가 보이는 도구 이름은 `mcp__fos_assistant__<도구>` 다. 서버
 
 ### 화면 넘기기를 알린다
 
-플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261116 / browser-lock](../../../docs/adr/ADR-20261116-browser-lock.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
+플러그인이 사람에게 "내 브라우저" 화면을 넘기면 대화에 카드를 띄우도록 Control Plane 에 알린다. 1.6.0 부터이고, 1.7.0 부터 오류가 아닌 결과도 받으며, 1.8.0 부터 `bot_check`, `unexpected_page` 도 보낸다. 1.10.0 부터 사람이 브라우저를 쥐어 멈춘 `human_browser` 를 보내고, 그 단계는 탭이 없어도 보낸다(fos-assistant [ADR-20261111 / connector-handoff](../../../browser/docs/adr/ADR-20261111-connector-handoff.md)). 1.24.0 부터 플러그인 연결 칸이 비었거나 서비스가 거절해 멈춘 `connection` 을 탭 없이 보낸다. 대화에 연결 카드가 뜬다(fos-assistant [대화 안 로그인 설계](../../../docs/features/browser/in-chat-login/design.md) 의 "PR5 연결 칸을 대화에서 받기").
 `transform_tool_result` hook 이 대응 파일의 서버와 맞는 도구의 결과에서 두 모양 가운데 하나를 찾는다. 옛 설치 profile 과 바인딩 profile 이 같다.
 
 - 새 모양: 오류가 아닌 결과 `{"status": "HUMAN_ACTION_REQUIRED", "message", "handoff": {"code", "need", "tab"}}`. 플러그인이 낸다. Hermes 는 이 결과를 `{"result": "<플러그인 글>"}` 로 바꾸므로 바깥 `result` 가 글이면 한 번 더 읽는다

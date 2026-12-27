@@ -3,7 +3,7 @@ package com.bifos.assistant.taskcatalog.application;
 import com.bifos.assistant.connector.action.domain.type.ActionStatus;
 import com.bifos.assistant.connector.handoff.application.StoppedWorkReads;
 import com.bifos.assistant.connector.handoff.application.dto.StopActionState;
-import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.service.FinishedWorkService;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.dto.FollowUpSnapshot;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;

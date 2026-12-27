@@ -24,7 +24,7 @@ import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
+import com.bifos.assistant.skill.library.application.service.SkillCommandCatalog;
 import com.bifos.assistant.task.application.BriefingSchedules;
 import com.bifos.assistant.task.application.ConnectorScheduledTasks;
 import com.bifos.assistant.task.application.ProactiveScheduleService;

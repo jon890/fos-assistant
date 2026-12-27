@@ -5,7 +5,6 @@ AccountPicks
 AdminOverviewService
 AgentAdminService
 AgentCapabilitiesReader
-AgentCredentialLocks
 AgentDefaultToolsets
 AgentDelegationService
 AgentEndpointProbe
@@ -231,7 +230,6 @@ ConnectorCheckoutOutcome
 ConnectorCheckoutPages
 ConnectorConnectionPurge
 ConnectorConnectionService
-ConnectorContentDraftBindings
 ConnectorConversationActionPurge
 ConnectorCredentials
 ConnectorDenials
@@ -284,22 +282,6 @@ ConnectorUserPurge
 ConnectorValues
 ConnectorVerifier
 ConnectorWorkLogs
-ContentDraftAuthorizationHash
-ContentDraftCleaner
-ContentDraftImages
-ContentDraftInputReader
-ContentDraftJobAuthorizer
-ContentDraftJobExpirer
-ContentDraftJobLocks
-ContentDraftJobs
-ContentDraftReferences
-ContentDraftRefusal
-ContentDraftSaveStart
-ContentDraftSaveTicket
-ContentDraftService
-ContentDraftSnapshotInputs
-ContentDraftSnapshots
-ContentDraftWorkerStatusDecoder
 ContextAssembler
 ContextBudgetWriter
 ContinuedRuns
@@ -360,9 +342,6 @@ DeployCheckRuns
 DeployCheckService
 DeployIntake
 DeployIntakeClock
-DirectedWriteChecks
-DirectedWriteJudge
-DirectedWriteReader
 DocumentInputSection
 DraftImageCopies
 ElsewhereWaits
@@ -423,10 +402,7 @@ FinancialDigest
 FinancialPrepareRejected
 FindingJudgement
 FinishedApprovals
-FinishedDetails
-FinishedItems
 FinishedTaskCards
-FinishedWorkService
 FirstAdminBootstrap
 FirstAgentCreator
 FollowUpAgentRequests
@@ -463,7 +439,6 @@ HandoffViewSites
 HeldIdentity
 HermesProfileProvisioner
 HomeAgents
-HttpContentDraftJobStarter
 IdentityValues
 ImageSourceService
 InstructionChanges
@@ -511,11 +486,8 @@ LoginSubmitWatch
 LoginTabCleanup
 LostRunRelease
 MaintenanceEventLog
-McpAgentListTool
 McpApprovalResumeTool
 McpArtifactTool
-McpAskAnswerTool
-McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
 McpBrowserLoginNeededTool
@@ -529,8 +501,6 @@ McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
 McpCurrentCallerGuard
-McpDelegateStatusTools
-McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
@@ -564,7 +534,6 @@ MemoryHeldRelease
 MemoryHeldRevisions
 MemoryItems
 MemoryJobChecks
-MemoryJobInstructions
 MemoryLinks
 MemoryMaintenanceApplier
 MemoryMaintenanceJob
@@ -619,7 +588,6 @@ MpoJpegNormalizer
 NativeDelegationNoticeLabels
 NativeDelegationResultSource
 NativeDelegationSweep
-NewSkillRules
 NextTurnDispatcher
 NotificationCleaner
 NotificationEventHub
@@ -680,12 +648,10 @@ PinnedRunFailures
 PlanPreviewInstructions
 PlanPreviewSetting
 PlanRoomCards
-PlannedWorks
 PlaybookChangeDates
 PlaybookExecutionReads
 PlaybookRoutes
 PrepareRelogins
-PreviousSkillVersions
 PriceCatalogSync
 PrimaryAgents
 ProactiveAgentPurge
@@ -712,15 +678,7 @@ ProfileKeyFactory
 ProfileSeedCheck
 ProfileSeedRunner
 ProfileSeedTurns
-ProfileSkillFilesAdapter
 ProposalHomes
-ProviderCredentialExpiryNotice
-ProviderCredentialFailures
-ProviderCredentialNotices
-ProviderCredentialReflector
-ProviderCredentialService
-ProviderCredentialStore
-ProviderCredentialUserPurge
 ProviderLogins
 ProviderRelogin
 ProviderStage
@@ -807,15 +765,11 @@ SimpleAuthEntryOpener
 SimpleAuthJudge
 SimpleAuthScreens
 SimpleAuths
-SingleDelegations
 SiteChanges
 SiteDisplayRefresh
 SiteNotices
-SkillCommandCatalog
 SkillDelegationQuestions
 SkillDelegations
-SkillInputRules
-SkillService
 SkillUsageQuery
 SkillUseRecorder
 SourceReadSummaries
@@ -829,7 +783,6 @@ StoppedSubtaskActions
 StoppedWorkReads
 StoppedWorkRelease
 StoredInstructionSections
-StoredPersonalCredentials
 SubagentSessionRegistrar
 SubagentStopRecorder
 SubagentUsageReconciler
@@ -949,7 +902,6 @@ WorkPlanDrafts
 WorkPlanStarts
 WorkPlans
 WorkResultSource
-WorkStates
 WorkSubtaskReads
 WorkTaskCards
 WorkTreeItems
@@ -958,12 +910,6 @@ WorkTreeSection
 WorkTreeService
 WorkTreeToolReads
 WorkViews
-WorkspaceImportService
-WorkspacePreviewPolicy
-WorkspaceSandboxFiles
-WorkspaceService
-WorkspaceUsageService
-WriteTurns
 # 규칙을 만든 날(2026-12-26) 열려 있던 PR 이 application 직하에 더하는 타입이다. PR 이 닫히면 이 이름도 지운다.
 BrowserGiveBackResumer
 BrowserHandovers
@@ -992,6 +938,5 @@ RelayToolRecorder
 RestoredTargets
 RunWrites
 SharedQuotaGate
-TaskRunWrites
 WaitingConnections
 YieldedLoginCards

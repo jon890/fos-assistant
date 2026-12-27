@@ -108,6 +108,7 @@ class DelegationActivityNotifierTest {
 
         assertThat(event.forViewer(viewer(UserRole.MEMBER)).orElseThrow().detail()).isNull();
         assertThat(event.forViewer(viewer(UserRole.ADMIN)).orElseThrow().detail()).isEqualTo("rm -rf build");
+        assertThat(event.forViewer(viewer(UserRole.ADMIN)).orElseThrow().shownDetail()).as("작업 과정 줄에는 관리자에게도 명령 원문을 보이지 않는다").isNull();
     }
 
 

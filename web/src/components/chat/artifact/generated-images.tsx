@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { imageTitle } from "@/lib/artifact-name";
@@ -80,7 +82,7 @@ function PromptDetails({
                     href={link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="touch-area underline underline-offset-4"
+                    className={cn(LINK_CLASS, "touch-area")}
                   >
                     {readableLink(link)}
                   </a>
@@ -201,7 +203,7 @@ function ViewerActions({
             if (!event.metaKey && !event.ctrlKey && !event.shiftKey)
               forgetPhoto();
           }}
-          className="touch-area px-1 text-xs underline underline-offset-4"
+          className={cn(LINK_CLASS, "touch-area px-1 text-xs")}
         >
           내 파일에서 보기
         </Link>
@@ -271,7 +273,10 @@ export function GeneratedImages({
                 {image.vaultItemId ? (
                   <Link
                     href={`/files?item=${image.vaultItemId}`}
-                    className="inline-flex min-h-11 items-center underline underline-offset-4"
+                    className={cn(
+                      LINK_CLASS,
+                      "inline-flex min-h-11 items-center",
+                    )}
                   >
                     내 파일에서 보기
                   </Link>

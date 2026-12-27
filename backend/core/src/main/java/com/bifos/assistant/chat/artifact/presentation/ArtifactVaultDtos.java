@@ -1,6 +1,7 @@
 package com.bifos.assistant.chat.artifact.presentation;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactAutoVaultStatus;
+import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultAgent;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultDeletionResult;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultEntry;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
@@ -87,15 +88,29 @@ public final class ArtifactVaultDtos {
     }
 
     /**
+     * 「내 파일」 에서 고를 수 있는 에이전트다.
+     *
+     * @param key 목록 조건 {@code agent} 로 돌려줄 값
+     * @param name 에이전트의 지금 이름. 지운 에이전트면 null
+     */
+    public record VaultAgentView(String key, String name) {
+
+        static VaultAgentView of(ArtifactVaultAgent agent) {
+            return new VaultAgentView(agent.key(), agent.name());
+        }
+    }
+
+    /**
      * 「내 파일」 목록 한 쪽이다.
      *
      * @param nextCursor 다음 쪽을 읽을 때 {@code before} 로 줄 값. 없으면 null
      * @param usedBytes 쓴 용량
      * @param quotaBytes 사용자 용량
      * @param full 남은 용량이 파일 하나 상한보다 작다
+     * @param agents 지금 파일이 있는 에이전트. 목록 조건과 상관없다
      */
     public record VaultListView(
-        List<VaultItemView> items, Long nextCursor, long usedBytes, long quotaBytes, boolean full) {
+        List<VaultItemView> items, Long nextCursor, long usedBytes, long quotaBytes, boolean full, List<VaultAgentView> agents) {
 
 
         private static final int DEFAULT_LIMIT = 30;
@@ -105,12 +120,12 @@ public final class ArtifactVaultDtos {
         static VaultListView of(ArtifactVaultPage page) {
             return new VaultListView(
                 page.items().stream().map(VaultItemView::of).toList(), page.nextCursor(), page.usedBytes(),
-                page.quotaBytes(), page.full());
+                page.quotaBytes(), page.full(), page.agents().stream().map(VaultAgentView::of).toList());
         }
 
 
         /** 요청 인자를 조건으로 바꾼다. 모르는 종류와 범위를 넘는 줄 수는 입력 오류다. */
-        static ArtifactVaultQuery query(String kind, String q, Long conversationId, Long before, Integer limit) {
+        static ArtifactVaultQuery query(String kind, String q, Long conversationId, String agent, Long before, Integer limit) {
             VaultListKind parsedKind = null;
             if (kind != null && !kind.isBlank()) {
                 try {
@@ -127,7 +142,7 @@ public final class ArtifactVaultDtos {
             if (size < 1 || size > MAX_LIMIT) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "limit must be between 1 and 100");
             }
-            return new ArtifactVaultQuery(parsedKind, text.isEmpty() ? null : text, conversationId, before, size);
+            return new ArtifactVaultQuery(parsedKind, text.isEmpty() ? null : text, conversationId, agent == null || agent.isBlank() ? null : agent, before, size);
         }
     }
 

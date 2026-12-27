@@ -100,6 +100,7 @@ public class SimpleAuths {
     private final SimpleAuthJudge judge;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
+    private final HeldIdentities heldIdentities;
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
@@ -598,6 +599,8 @@ public class SimpleAuths {
 
     private Optional<SimpleAuthRequested> requestOn(Entry entry, LoginTab tab, String app, SimpleAuthValues values) {
         try {
+            // 사이트가 넣은 값을 화면 글로 되보일 수 있어, 넣기 전에 가릴 값을 적는다
+            heldIdentities.hold(entry.userId, values);
             return screens.request(entry.browserKey, tab, entry.plan, app, values);
         } catch (RuntimeException ex) {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());
@@ -844,12 +847,19 @@ public class SimpleAuths {
     }
 
 
+    /** 닫은 카드를 다시 열었다. 닫힌 표시를 빼 다음 읽기가 카드를 새로 준비하게 한다. */
+    public void reopened(UUID key) {
+        closed.remove(key);
+    }
+
+
     /**
      * 승인 기다림이 5분을 넘은 기록을 끝내고, 끝난 지 오래된 기록과 닫힌 표시를 뺀다. 닫지 못한 인증 탭은 카드가 차례를 쥘 수 있는
      * {@link #LIFETIME} 까지 다시 닫고, 닫았으면 브라우저 주인을 다시 읽게 한다. 브라우저 점검 간격으로 돈다.
      */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
+        heldIdentities.forgetExpired();
         Instant now = clock.instant();
         Set<Long> freed = new HashSet<>();
         entries.forEach((key, entry) -> {

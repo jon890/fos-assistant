@@ -1,6 +1,6 @@
 import type { CDPSession } from "playwright-core";
 import type { ElementCommand } from "../act/acts.ts";
-import type { NavigationRequest } from "../login/entry.ts";
+import type { NavigationRequest } from "../act/document-guard.ts";
 import { pageExpression } from "../page/page-read.ts";
 import { allowSite, type SiteRules } from "../server/sites.ts";
 

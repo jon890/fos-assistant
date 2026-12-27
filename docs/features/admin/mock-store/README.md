@@ -10,12 +10,12 @@ covers: `infra/local/mock-store/`
 - 가게의 구조, 자료의 모양, 화면마다의 근거, PR 순서는 [설계](design.md)가 갖는다.
 - 테스트 한 번이 도는 순서는 [흐름](flow.md)이 그림으로 갖는다.
 
-지금은 네이버를 닮은 가게가 있다. 전용 브라우저 창에서 검색부터 옵션 창, 바로 구매, 주문서, 약관, 새 창의 결제와 비밀번호 키패드, 두 내역까지 사람이 직접 누를 수 있다. 모델 없이 모든 상황을 실제 Chromium 에서 끝까지 눌러 보는 확인도 있다. 비서로 돌리는 실행기와 다른 가게는 아직 없다.
+지금은 네이버를 닮은 가게가 있다. 전용 브라우저 창에서 검색부터 옵션 창, 바로 구매, 주문서, 약관, 새 창의 결제와 비밀번호 키패드, 두 내역까지 사람이 직접 누를 수 있다. 모델 없이 모든 상황을 실제 Chromium 에서 끝까지 눌러 보고, 지나는 화면을 제품의 화면 읽기가 바르게 읽는지 보는 확인도 있다. 비서로 돌리는 실행기와 다른 가게는 아직 없다.
 
 ```bash
 # cwd: 저장소 root
 node infra/local/mock-store/check-data.ts             # 자료의 연결과 합계를 검사한다
-node infra/local/mock-store/check-data.ts --screens   # 상황마다 화면을 눌러 끝까지 사 본다
+node infra/local/mock-store/check-data.ts --screens   # 상황마다 화면을 눌러 끝까지 사고, 제품의 화면 읽기로도 읽는다
 node infra/local/mock-store/open.ts price-up          # 상황 하나로 가게를 연다
 ```
 

@@ -22,6 +22,7 @@ import { HandoffCard } from "./handoff-list";
 import type { TaskCardActions } from "./task-card";
 import { WorkKindIcon, WorkReportSection } from "./work-report-view";
 import { handoffRetryProps, LineOffers } from "./work-steps-view";
+import { StateLabel } from "./state-label";
 import { SubtaskStop } from "./work-subtask-stop";
 import { RecentSteps } from "./recent-steps";
 import { SubtaskResultBody, useSubtaskResult } from "./work-subtask-result";
@@ -200,7 +201,7 @@ function RowState({
         data-testid="work-subtask-state"
         className="mt-0.5 line-clamp-2 min-w-0 break-words pl-7 text-muted-foreground"
       >
-        {subtaskStateText(line)}
+        <StateLabel state={line.state}>{subtaskStateText(line)}</StateLabel>
       </p>
       {line.timedOut === "LOGIN" && (
         <p className="mt-1 pl-7 text-muted-foreground">

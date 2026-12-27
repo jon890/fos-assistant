@@ -31,7 +31,7 @@ import com.bifos.assistant.shared.contract.agent.WorkTreeStep;
 import com.bifos.assistant.shared.contract.agent.WorkTreeStepKindView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeView;
 import com.bifos.assistant.shared.contract.agent.WorkTreeWaitView;
-import com.bifos.assistant.shared.contract.chat.ChatPlace;
+import com.bifos.assistant.shared.contract.common.ChatPlace;
 import com.bifos.assistant.worktree.presentation.WorkTreeController;
 import java.time.Instant;
 import java.util.List;

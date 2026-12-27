@@ -1,6 +1,6 @@
 package com.bifos.assistant.skill.upload.application.support;
 
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
 import com.bifos.assistant.skill.library.application.dto.SkillPackageProblem;
 import com.bifos.assistant.skill.upload.application.dto.CheckedSkillPackage;

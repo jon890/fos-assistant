@@ -1,6 +1,5 @@
 package com.bifos.assistant.connector.approval.application;
 
-import com.bifos.assistant.connector.action.application.ConnectorActionDetails;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionExecutionRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
@@ -9,7 +8,6 @@ import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.financial.domain.ConnectorExecutionSnapshot;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
 import com.bifos.assistant.crypto.domain.TextCipher;
-import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.contract.common.CheckoutActionSummary;
 import com.bifos.assistant.shared.contract.common.FinancialActionSummary;
@@ -103,18 +101,18 @@ public class ConnectorFinancialSummaries {
     }
 
 
-    /** 저장한 금융 snapshot 에서 표시 블록을 열고 manifest 에서 범위의 이름을 읽는다. */
+    /** 저장한 금융 snapshot 에서 표시 블록을 열고 범위의 이름을 붙인다. 카탈로그를 잠시 읽지 못해도 마지막으로 읽은 이름으로 연다. */
     public Map<UUID, PreparedActionDisplay> displays(CurrentUser user, List<UUID> actionIds) {
-        var manifests = new LinkedHashMap<String, Optional<ConnectorManifest>>();
+        var labels = new LinkedHashMap<String, Map<String, String>>();
         var found = new LinkedHashMap<UUID, PreparedActionDisplay>();
         for (UUID actionId : actionIds) {
-            owned(user, actionId).ifPresent(action -> found.put(actionId, display(action, manifests)));
+            owned(user, actionId).ifPresent(action -> found.put(actionId, display(action, labels)));
         }
         return found;
     }
 
 
-    private PreparedActionDisplay display(ConnectorAction action, Map<String, Optional<ConnectorManifest>> manifests) {
+    private PreparedActionDisplay display(ConnectorAction action, Map<String, Map<String, String>> labels) {
         try {
             var row = action.bodyErasedAt() == null ? contents.findById(action.id()).orElse(null) : null;
             if (row == null) {
@@ -125,32 +123,32 @@ public class ConnectorFinancialSummaries {
             if (display == null) {
                 return unavailablePreparedActionDisplay();
             }
-            var manifest = manifests.computeIfAbsent(action.connectorId(),
-                connectorId -> ConnectorActionDetails.readManifest(catalog, connectorId)).orElseThrow();
+            var names = labels.computeIfAbsent(action.connectorId(), this::scopeLabels);
             JsonNode stored = JSON.readTree(snapshot.scopeJson());
-            var scope = new LinkedHashMap<String, Row>();
-            for (JsonNode field : manifest.executionGuard().path("scope_fields")) {
-                String arg = text(field, "arg");
-                String key = text(field, "field");
-                String label = manifest.fields().stream().filter(candidate -> candidate.key().equals(key))
-                    .findFirst().orElseThrow().label();
-                if (label == null || label.isBlank() || !stored.has(arg)
-                    || scope.putIfAbsent(arg, new Row(label, text(stored, arg))) != null) {
-                    return unavailablePreparedActionDisplay();
-                }
-            }
-            if (!scope.keySet().equals(stored.propertyNames())) {
+            if (!names.keySet().equals(stored.propertyNames())) {
                 return unavailablePreparedActionDisplay();
             }
+            var scope = new ArrayList<Row>();
+            names.forEach((arg, label) -> scope.add(new Row(label, text(stored, arg))));
             var rows = new ArrayList<Row>();
             display.get("rows").forEach(item -> rows.add(new Row(text(item, "label"), text(item, "value"))));
             var notices = new ArrayList<Notice>();
             display.get("notices").forEach(item -> notices.add(new Notice(text(item, "tone"), text(item, "text"))));
-            return new PreparedActionDisplay(true, List.copyOf(scope.values()), text(display, "title"), rows, notices);
+            return new PreparedActionDisplay(true, List.copyOf(scope), text(display, "title"), rows, notices);
         } catch (RuntimeException ex) {
             log.warn("금융 승인 표시 블록을 열지 못했다 actionId={} kind={}", action.publicId(), ex.getClass().getSimpleName());
             return unavailablePreparedActionDisplay();
         }
+    }
+
+
+    /** 이름을 몰라 못 그리는 것은 저장 내용의 결함이 아니다. 카탈로그 읽기 실패는 따로 경고가 남으므로 여기서는 DEBUG 로만 남긴다. */
+    private Map<String, String> scopeLabels(String connectorId) {
+        var found = catalog.scopeLabels(connectorId);
+        if (found.isEmpty()) {
+            log.debug("실행 범위의 이름을 몰라 금융 승인 표시 블록을 그리지 않는다 connectorId={}", connectorId);
+        }
+        return found;
     }
 
 

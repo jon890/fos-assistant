@@ -124,7 +124,7 @@ PR1 만 배포된 동안에는 처음 나누기가 없어 아무도 켜지지 �
 - `field` 와 `step` 은 같은 다섯 키(`name`, `tone`, `place`, `dates`, `work`)다
 - `expected` 는 "내 프로필" 화면이 보낸다. 칸 전체를 바꾸는 `PATCH` 가 그사이 대화가 더한 기념일을 옛 화면 값으로 지우지 않게 한다(rule-68). 대화 도구는 잠근 뒤 읽은 값에 합치므로 보내지 않는다
 - 모두 요청자 자신의 줄만 다룬다. 다른 사용자의 프로필을 여는 경로는 없다(스펙 REQ6)
-- PR2 가 기억 목록 응답(`memory.yaml` 의 기억 항목)에 `profileMoving` 을 더한다: `{fields: [키], whole: boolean}`. `whole` 이 참이면 그 기억 전체가 칸 내용이다. `alwaysInjected` 와 요약 사용량은 아래 "가린 글로 읽기" 의 실행용 읽기로 계산해, `whole` 인 기억은 "늘 아는 것" 에서 빠진다
+- PR2 가 기억 목록 응답(`memory/memory.yaml` 의 기억 항목)에 `profileMoving` 을 더한다: `{fields: [키], whole: boolean}`. `whole` 이 참이면 그 기억 전체가 칸 내용이다. `alwaysInjected` 와 요약 사용량은 아래 "가린 글로 읽기" 의 실행용 읽기로 계산해, `whole` 인 기억은 "늘 아는 것" 에서 빠진다
 
 ### 온보딩 진행(PR1)
 

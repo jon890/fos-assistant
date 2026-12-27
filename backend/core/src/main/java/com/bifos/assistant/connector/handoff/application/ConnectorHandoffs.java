@@ -280,19 +280,15 @@ public class ConnectorHandoffs {
     public List<HandoffView> open(CurrentUser user, Long conversationId) {
         List<ConnectorAction> open = handoffs.findOpen(conversationId, user.id());
         Map<Long, Long> answers = places.answersOrOriginsOf(open, ConnectorAction::originExecutionId);
-        Set<Long> reopened = reopenedPayments(open);
+        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
+        // 결제 묶음은 connector.payment 가 갖고 여기서는 포트로 읽는다
+        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
+        Set<Long> reopened = hooks == null ? Set.of() : hooks.reopenedPayments(paying);
+        Map<Long, String> showtimes = hooks == null ? Map.of() : hooks.approvedShowtimes(paying);
         return open.stream().map(action -> {
-            HandoffView view = view(action, answers.get(action.originExecutionId()));
+            HandoffView view = view(action, answers.get(action.originExecutionId())).withShowtime(showtimes.get(action.id()));
             return reopened.contains(action.id()) ? view.asReopened() : view;
         }).toList();
-    }
-
-
-    /** 만료된 결제 화면 대신 새로 띄운 결제 넘기기의 줄 번호다. 결제 묶음은 {@code connector.payment} 가 갖고 여기서는 포트로 읽는다. */
-    private Set<Long> reopenedPayments(List<ConnectorAction> open) {
-        List<ConnectorAction> paying = open.stream().filter(action -> action.paymentRootId() != null).toList();
-        PaymentFlowHooks hooks = paying.isEmpty() ? null : paymentFlows.getIfAvailable();
-        return hooks == null ? Set.of() : hooks.reopenedPayments(paying);
     }
 
 
@@ -322,7 +318,7 @@ public class ConnectorHandoffs {
             String shown = site == null ? null : displays.name(action, site);
             return new HandoffView(action.publicId(), connector, titleOf(connector), HandoffNeed.LOGIN, null, action.handoff().at(),
                 null, null, answers.get(action.originExecutionId()), note, null,
-                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false);
+                label, reason, action.loginReplacementId(), false, reopen, LoginCardState.publishedName(shown, label), false, null);
         }).toList();
     }
 
@@ -445,6 +441,51 @@ public class ConnectorHandoffs {
     }
 
 
+    /**
+     * {@link #close} 로 닫은 카드를 다시 연다. 이어 가는 실행을 시작하지 못해 사람이 다시 눌러야 할 때 부른다.
+     * 사람이 방금 누른 카드가 아니면 {@link #giveBackAndNotify} 를 쓴다.
+     *
+     * @param outcome 닫을 때 적은 까닭
+     * @return 되돌렸으면 참
+     */
+    @Transactional
+    public boolean giveBack(ConnectorAction action, HandoffOutcome outcome) {
+        if (handoffs.giveBack(action.id(), outcome) == 0) {
+            return false;
+        }
+        runAfterCommit(() -> {
+            logins.reopened(action.publicId());
+            simpleAuths.reopened(action.publicId());
+        });
+        afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 서버가 스스로 닫은 카드를 다시 열고 알린다. 사람이 화면을 떠났을 수 있어, 카드를 띄울 때 이미 알렸어도 한 건을 더 낸다.
+     *
+     * @param outcome 닫을 때 적은 까닭
+     * @return 되돌렸으면 참
+     */
+    @Transactional
+    public boolean giveBackAndNotify(ConnectorAction action, HandoffOutcome outcome) {
+        if (!giveBack(action, outcome)) {
+            return false;
+        }
+        // 받은 줄은 닫힌 때의 값일 수 있어 다시 연 줄을 읽어 알린다
+        handoffs.findByPublicId(action.publicId()).ifPresent(card -> openings.renotify(card, notice(card)));
+        return true;
+    }
+
+
+    /** 지금 저장된 줄로 본 열린 카드인가. 이어 가지 못해 다시 연 카드의 진행 기록을 끝내지 않고, 이미 닫힌 카드에 다시 누르라고 하지 않는 데 쓴다. */
+    boolean stillOpen(ConnectorAction action) {
+        return handoffs.findByPublicId(action.publicId())
+            .filter(card -> card.handoff() != null && card.handoff().closedAt() == null).isPresent();
+    }
+
+
     /** 사이트가 비서의 인증 요청을 받지 않았다. 비서가 같은 실행에서 고쳐 새 카드로 다시 청하므로 이 카드는 닫는다. */
     @EventListener
     @Transactional
@@ -506,12 +547,19 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> {
+                if (!stillOpen(action)) {
+                    logins.end(action.publicId(), HandoffOutcome.continues(outcome));
+                }
+            }, scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)
-            runAfterCommit(() -> scheduler.schedule(() -> simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE),
-                scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> {
+                if (!stillOpen(action)) {
+                    simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE);
+                }
+            }, scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH && action.paymentRootId() == null
             && (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.STOPPED)) {

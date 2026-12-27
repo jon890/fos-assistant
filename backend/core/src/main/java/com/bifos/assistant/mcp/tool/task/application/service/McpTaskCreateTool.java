@@ -7,6 +7,7 @@ import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskCreateArguments;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
 import com.bifos.assistant.mcp.tool.task.application.support.TaskToolGuard;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
@@ -56,11 +57,13 @@ public class McpTaskCreateTool implements McpTool<TaskCreateArguments> {
     }
 
 
-    /** 시각의 기준은 서비스 시간대라 설정에서 채운다. */
+    /** 시각의 기준은 서비스 시간대라 설정에서 채우고, 시작 글의 상한은 인자를 보는 상수에서 채운다. */
     @Override
     public ToolVariant variant() {
         return ToolVariant.builder().instructions(List.of("task_create", "task_write_rules", "task_create_end"))
-            .fills(List.of(new ToolVariant.Fill("serviceTime", serviceTime.name()))).build();
+            .fills(List.of(new ToolVariant.Fill("serviceTime", serviceTime.name()),
+                new ToolVariant.Fill("startTextMax", String.valueOf(TaskToolInput.START_TEXT_MAX))))
+            .build();
     }
 
 

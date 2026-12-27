@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultContent;
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
+import com.bifos.assistant.chat.artifact.application.support.ArtifactMakers;
 import com.bifos.assistant.chat.artifact.config.ArtifactProperties;
 import com.bifos.assistant.chat.artifact.config.ArtifactVaultProperties;
 import com.bifos.assistant.chat.artifact.infra.ArtifactStore;
@@ -87,6 +88,9 @@ class ArtifactVaultTest {
 
     @Autowired
     ArtifactVaultTitles titles;
+
+    @Autowired
+    ArtifactMakers makers;
 
     @Autowired
     ArtifactVaultMeta metas;
@@ -219,7 +223,7 @@ class ArtifactVaultTest {
     @DisplayName("용량을 넘으면 새 보관만 거절하고 이미 보관한 것은 그대로이며 지우면 다시 보관할 수 있다")
     void rejectsOnlyNewVaultOverQuota() {
         ArtifactVaultService small = new ArtifactVaultService(
-            reader, rows, writer, bodies, titles, metas, new ArtifactVaultProperties(100L, 26_214_400L, 104_857_600L, 1_000, Duration.ofSeconds(60)), transactions, Clock.systemUTC());
+            reader, rows, writer, bodies, titles, metas, makers, new ArtifactVaultProperties(100L, 26_214_400L, 104_857_600L, 1_000, Duration.ofSeconds(60)), transactions, Clock.systemUTC());
         write(dadConversation, "a.css", "a".repeat(60));
         write(dadConversation, "b.css", "b".repeat(60));
 

@@ -1,5 +1,7 @@
 package com.bifos.assistant.mcp.application;
 
+import java.time.Clock;
+import com.bifos.assistant.browser.simpleauth.application.service.ModelScreenText;
 import com.bifos.assistant.mcp.application.dto.BrowserActRequest;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -23,8 +25,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bifos.assistant.browser.domain.CdpFailure;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.ScreenFailure;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.mcp.application.dto.ScreenTarget;
 import com.bifos.assistant.memory.taskknowledge.application.TaskKnowledgeTrail;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
@@ -41,6 +43,8 @@ import com.bifos.assistant.mcp.application.port.BrowserRefusalNotices;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.application.port.PurchaseSubmissions.Order;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
+import com.bifos.assistant.browser.simpleauth.application.HeldIdentities;
+import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.LoginScreenGuard;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
@@ -105,6 +109,7 @@ class McpBrowserActGrantTest {
     private final BrowserPurchaseGrant purchase = mock(BrowserPurchaseGrant.class);
     private final BrowserOwnedSites ownedSites = mock(BrowserOwnedSites.class);
     private final LoginScreenGuard loginGuard = mock(LoginScreenGuard.class);
+    private final LoginBoundary loginBoundary = new LoginBoundary(new ModelScreenText(new HeldIdentities(Clock.systemUTC())));
     private final CurrentUser user = new CurrentUser(7L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private final AgentExecution execution = mock(AgentExecution.class);
     private final McpCaller caller = new McpCaller(user, execution, new McpCallContext("fos-root", "fos-root", "call_1"));
@@ -136,9 +141,9 @@ class McpBrowserActGrantTest {
         BrowserToolAccess access = new BrowserToolAccess(mock(BrowserStartPolicy.class), mock(UserBrowserRevival.class), mock(BrowserRefusalNotices.class),
             turns, TestBrowserScopes.none(), RESOURCES);
         tools = new McpBrowserTabTools(control, tabs, requests, toolSites, frames, acts, access, purchase, contexts, trail, ownedSites,
-            loginGuard, TestBrowserScopes.none(),
+            loginGuard, loginBoundary, TestBrowserScopes.none(),
             new McpBrowserClicks(tabs, acts, ownedSites, loginGuard, purchase, toolSites, frames, trail, TestBrowserScopes.none(), RESOURCES, new BrowserWorkPages()), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), new BrowserWorkPages(), new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), new ModelScreenText(new HeldIdentities(Clock.systemUTC()))), purchase, new McpBrowserRetries(), RESOURCES, toolSites, null));
     }
 
 
@@ -324,7 +329,7 @@ class McpBrowserActGrantTest {
         delegatable();
         BrowserKey browserKey = caller.browserKey();
         when(purchase.attended(caller)).thenReturn(true);
-        when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "상품", "https://shop.example.test/")));
+        when(tabs.current(browserKey)).thenReturn(Optional.of(new BrowserWindow("T1", "상품", "https://shop.example.test/")));
         when(tabs.readLeavingAlerts(eq(browserKey), any(), any())).thenThrow(new ApiException(ErrorCode.BROWSER_HUMAN_HELD, "held"));
 
         assertThat(tools.screenTarget(caller, "current").refusal()).isEqualTo(ScreenTarget.Refusal.NO_TAB);
@@ -682,7 +687,7 @@ class McpBrowserActGrantTest {
     @DisplayName("화면이 멈춰 조작이나 누르기를 마치지 못하면 tab_crashed 로 주소를 다시 열라고 안내한다")
     void crashedTabIsReportedForActAndClick() {
         RuntimeException crashed = new IllegalStateException("page act failed",
-            new CompletionException(new CdpFailure(CdpFailure.Kind.CRASHED, "Runtime.evaluate")));
+            new CompletionException(new ScreenFailure(ScreenFailure.Kind.CRASHED, "Runtime.evaluate")));
         when(purchase.act(eq(caller), argThat((PageActScreen view) -> "T1".equals(view.tabId())), eq(steps), eq(false), eq(log), eq(false))).thenReturn(Optional.empty());
         BrowserKey browserKey = caller.browserKey();
         when(acts.act(eq(browserKey), argThat((PageActScreen view) -> "T1".equals(view.tabId())), any(), eq(steps), eq(false), eq(log))).thenThrow(crashed);

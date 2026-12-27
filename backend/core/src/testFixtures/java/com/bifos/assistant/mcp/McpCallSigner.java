@@ -161,7 +161,7 @@ public final class McpCallSigner {
         body.put("hermes_tool", hermesTool);
         body.put("code", code);
         body.put("need", need);
-        // 탭 없는 넘기기는 칸을 빼고 서명할 글의 그 자리를 빈 글로 둔다(ADR-20261116 / browser-lock)
+        // 탭 없는 넘기기는 칸을 빼고 서명할 글의 그 자리를 빈 글로 둔다(ADR-20261111 / connector-handoff)
         if (tab != null) {
             body.put("tab", tab);
         }

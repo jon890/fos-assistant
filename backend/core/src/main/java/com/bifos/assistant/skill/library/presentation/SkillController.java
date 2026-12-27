@@ -1,7 +1,7 @@
 package com.bifos.assistant.skill.library.presentation;
 
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.library.presentation.SkillDtos.SkillDetailView;
 import com.bifos.assistant.skill.library.presentation.SkillDtos.SkillListView;
 import com.bifos.assistant.skill.library.presentation.SkillDtos.ToggleSkillRequest;

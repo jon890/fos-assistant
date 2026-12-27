@@ -1,6 +1,6 @@
 # 브라우저를 다른 곳에서 띄우기 기술 설계
 
-[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `fcd3f1a05`(2026-12-26)이고, 구현은 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지된 main 에서 클래스와 호출 자리를 다시 맞춘 뒤 시작한다. 아래의 새 이름(`BrowserHost`, `BrowserRef`, `BrowserHealth` 등)은 아직 코드에 없다.
+[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. 아래의 새 이름(`BrowserHost`, `BrowserRef`, `BrowserHealth` 등)은 아직 코드에 없다.
 
 **이음매는 둘이다.** 하나는 Control Plane 안에서 "브라우저를 갖고 있는 곳" 을 가르는 계약 `BrowserHost` 이고, 다른 하나는 우리 브라우저 서비스가 Chromium 에 붙는 CDP 연결이다. 화면을 다루는 포트는 지금 있는 것을 그대로 쓰고 받는 값만 번호로 바꾼다.
 
@@ -120,7 +120,7 @@ record HostedVersion(String release, String commit, boolean reachable) { }
 - 켤 때부터 commit 이 달랐던 컨테이너를 기억하는 일(`BrowserImageVersions` 의 `staleAtStart`)은 구현 안으로 들어간다. 부르는 쪽은 `OUTDATED` 하나만 본다.
 - 비서 도구가 아닌 진입점(`ensureUsable`)은 `locate` 가 거짓이면(`UNROUTABLE`, `GONE`, `BROKEN_DOWN`) 지금처럼 `BROWSER_START_FAILED` 로 끝낸다. 주소가 없을 때의 답과 같다.
 - 외부 업체가 시간 상한으로 세션을 끝내면 `GONE` 이다. 새 값을 만들지 않는다.
-- 끝난 브라우저를 더 볼 수 없는 곳은 `GONE` 으로 답한다. 곳 자체가 답하지 않으면 `GONE` 이 아니라 예외다. 열린 PR [#2841](https://github.com/jon890/fos-assistant/pull/2841) 이 브라우저 관리 프록시에 닿지 못한 것을 오류 코드 하나로 나누므로, 머지되면 이 예외가 그 코드를 쓴다.
+- 끝난 브라우저를 더 볼 수 없는 곳은 `GONE` 으로 답한다. 곳 자체가 답하지 않으면 `GONE` 이 아니라 예외다. 브라우저 관리 프록시가 답하지 않으면 지금도 `DockerProxyBrowserRuntime` 이 `BROWSER_UNAVAILABLE` 을 던진다([#2841](https://github.com/jon890/fos-assistant/pull/2841)). 이 예외가 그 코드를 그대로 쓴다.
 
 ### 화면을 다루는 포트
 
@@ -161,10 +161,12 @@ record ServiceRoute(URI http, URI stream, byte[] key) { }
 | `BrowserTabControl.running` | 사용자 잠금 안에서 `locate`. 거짓이면 켜져 있지 않은 것으로 본다 |
 | `BrowserLeftTabs`, `BrowserScreenLifecycle.trim` | `locate`. 거짓이면 아무것도 하지 않는다 |
 | `BrowserSiteCookies.clearRunning` | `locate`. 거짓이면 지금처럼 던진다 |
-| `UserBrowserRevival` 의 0.5초 뒤 다시 보기 | `locate` 다음 `health` |
-| `UserBrowserService.awaitReady`, `BrowserImageVersions` 의 버전 조회 | 구현 안으로 들어간다(`open`, `version`) |
+| `UserBrowserRevival.ensureReachable` 의 0.5초 뒤 다시 보기 | `locate` 다음 `health` |
+| `UserBrowserService.awaitReady`, `BrowserImageVersions.snapshot` 의 버전 조회 | 구현 안으로 들어간다(`open`, `version`) |
 
-CDP 이름이 붙은 두 값도 부르는 쪽이 보는 이름만 바꾼다. `CdpTarget` 은 창 하나, `CdpFailure` 는 화면 연결 실패의 종류라는 뜻으로 쓰이고 있고 CDP 주소나 명령을 담지 않는다.
+종료 코드(`exitCode`)는 `UserBrowserService.awaitReady` 와 `UserBrowserRevival.serviceFailed` 가, 이미지 태그(`image`)는 `BrowserImageVersions` 의 `tagDiffers` 와 `snapshot` 이 묻는다. 셋 다 같은 조회 요청이라 프록시가 받는 횟수에 함께 든다.
+
+CDP 이름이 붙어 있던 두 값은 부르는 쪽이 보는 이름만 바꿨다. 창 하나는 `BrowserWindow`(옛 `CdpTarget`), 화면 연결 실패의 종류는 `ScreenFailure`(옛 `CdpFailure`)다. 둘 다 CDP 주소를 담지 않는다. 실패 로그의 `cdp=` 글자는 그대로다.
 
 ## 못 하는 일을 값으로 답하기
 
@@ -379,19 +381,36 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 새 번호를 만들지 않고 [rule-11](../../../code-rules/rule-11.md) 에 검사 둘을 더한다. 실행 런타임의 구현을 직접 부르지 못하게 하는 규칙과 까닭이 같다.
 
-- Docker 구현의 패키지(`browser.docker`)는 그 패키지 밖에서 쓰지 못한다.
+- Docker 구현의 패키지(`browser.docker`)는 그 패키지 밖에서 쓰지 못한다. 클래스는 역할 패키지 `browser.docker.infra` 에 둔다. `browser.docker` 바로 아래에 두면 층 방향 검사([rule-5](../../../code-rules/rule-5.md))가 보지 않는다.
 - `BrowserServiceRoutes` 와 `ServiceRoute`, `BrowserServiceClient` 는 `browser.service` 와 `BrowserHost` 구현의 패키지만 쓴다.
 
 `BrowserRef.value` 는 엔티티에 저장하는 자리와 구현만 부르는지 리뷰가 본다.
 
+## 합칠 클래스의 지금 자리
+
+`backend/core` 의 `com.bifos.assistant.browser` 아래 자리다. 평가용 주문만 `backend/quality` 에 있다.
+
+| 하는 일 | 클래스 | 패키지 |
+| --- | --- | --- |
+| 포트 | `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, 화면을 다루는 다섯 포트 | `domain` |
+| 포트의 구현 | `DockerProxyBrowserRuntime`, `FileBrowserProfileStore` | `docker.infra` |
+| 우리 서비스를 부르는 쪽 | `BrowserServiceGate`(`BrowserServiceLink` 구현), `BrowserServiceClient`, `BrowserImageVersions`, `BrowserServiceScreens`, `BrowserServiceWindows`, `BrowserServiceLogins`, `BrowserServiceFiles` | `service.application` |
+| 켜고 끄고 되살리고 점검하는 쪽 | `UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper` | `application` |
+| 주소를 묻는 다른 자리 | `BrowserTabControl`, `BrowserLeftTabs` | `application` |
+| 주소를 묻는 다른 자리 | `BrowserScreenLifecycle` | `lock.application` |
+| 주소를 묻는 다른 자리 | `BrowserSiteCookies` | `login.infra` |
+| 평가용 주문 | `SyntheticOrders` | `com.bifos.assistant.quality.synthetic.application` |
+
 ## PR 나눔
 
-모두 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지된 뒤에 순서대로 낸다. 사용자에게 보이는 변화는 어느 PR 에도 없다.
+순서대로 낸다. 사용자에게 보이는 변화는 어느 PR 에도 없다.
+
+1번의 테스트는 `backend/app` 의 `BrowserLifecycleOrderTest`(켜기, 끄기, 되살리기, 점검), `BrowserScreenRequestCountTest`(화면 동작), `LoginFillRequestCountTest`(저장한 로그인 넣기)다. 가짜 HTTP 서버가 받은 요청만 견주므로, 2번부터 4번까지는 운영 클래스를 조립하는 `BrowserHostAssembly` 만 고치고 기대값은 두며, 아래에 적은 일부러 달라지는 것만 고친다.
 
 | 번호 | 종류 | 하는 일 | 동작이 바뀌지 않음을 확인하는 방법 |
 | --- | --- | --- | --- |
 | 1 | 테스트만 | 켜기, 끄기, 켜다 실패, 버전 때문에 껐다 켜기, 되살리기(Chromium 이 답하지 않음, **도는데 주소가 없음**, 컨테이너가 없음), 서비스가 거듭 죽음, 점검이 Docker 프록시와 서비스, 프로필 폴더에 보내는 요청의 순서를 고정하는 테스트를 더한다. **화면 동작도 고정한다**: 도구 호출 하나가 읽기와 조작을 여러 번 할 때, 원격 화면 열기, 저장한 로그인 넣기, 남은 탭 닫기, 창 수 맞추기, 쿠키 지우기, 파일 받기가 Docker 프록시에 묻는 횟수와 자리다. 프록시가 일하는 도중 답하지 않는 경우와, 열쇠 파일이 남은 브라우저를 끄는 경우도 넣는다 | 운영 코드의 diff 가 없다. 지금 코드에서 통과한다 |
-| 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 과 `CdpFailure` 의 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
+| 2 | 이동만 | `DockerProxyBrowserRuntime` 과 `FileBrowserProfileStore` 를 `browser.docker` 로 옮기고, `CdpTarget` 은 `BrowserWindow`, `CdpFailure` 는 `ScreenFailure` 로 이름을 바꾼다 | 바뀐 줄이 패키지, import, 이름뿐이다. 테스트의 기대값을 고치지 않는다 |
 | 3 | 모양 | `BrowserRef` 와 `BrowserServiceRoutes` 를 들이고 화면 포트의 `Target` 을 바꾼다. `BrowserRuntime.cdpAddress` 는 `locate` 로 바꾸고 주소를 구현 안에 보관한다. `SyntheticOrders` 도 포트를 지난다. 원격 화면 연결과 파일 포트에 "지원하지 않음" 을 더한다 | 1번 테스트가 그대로 통과한다. 화면 동작이 프록시에 묻는 횟수가 같다. 서명 견본(`browser/tests/fixtures/service/`)과 요청 본문 테스트의 기대값이 같다 |
 | 4 | 모양 | `BrowserHost` 를 들이고 `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, `BrowserImageVersions` 를 그 뒤로 합친다. 옛 포트는 같은 PR 에서 지운다. Docker 구현의 계약 테스트를 함께 넣는다 | 1번 테스트의 순서가 같다. 달라지는 요청은 아래에 적은 것뿐이다. 운영 조회(`/internal/ops/browser-images`)의 응답 테스트를 고치지 않는다 |
 | 5 | 테스트와 규칙 | `ProcessBrowserHost` 와 CI 실행, 구조 규칙, README 의 "새 구현을 더하는 법" 을 넣는다. 상태를 `구현됨` 으로 바꾼다 | 운영 코드의 diff 가 없다. 일부러 규칙을 어긴 코드가 잡히는지 본다 |

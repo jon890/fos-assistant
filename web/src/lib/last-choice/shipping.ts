@@ -1,12 +1,14 @@
 import type { ChoiceCandidate, LastChoice } from "./contract.ts";
 import { won } from "./won.ts";
 
-/** 요청한 수량만큼 산 값에 배송비를 더한 후보의 합계다. 옵션 추가 금액은 옵션을 고른 뒤 조건 읽기로 정한다. 배송비를 모르면 상품 값만이다 */
+/** 요청한 수량만큼 산 값에 배송비를 더한 후보의 합계다. 옵션 추가 금액은 옵션을 고른 뒤 조건 읽기로 정한다. 배송비를 모르면 상품 값만이다. 금액을 모르는 회차는 합계가 없다 */
 export function candidateTotal(
   candidate: ChoiceCandidate,
   quantity: number,
-): number {
-  return candidate.priceKrw * quantity + (candidate.shippingKrw ?? 0);
+): number | undefined {
+  return candidate.priceKrw === undefined
+    ? undefined
+    : candidate.priceKrw * quantity + (candidate.shippingKrw ?? 0);
 }
 
 /**

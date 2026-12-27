@@ -1,10 +1,7 @@
 package com.bifos.assistant.quality.screenaction.application;
 
-import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseView;
-import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
-import com.bifos.assistant.chat.nextturn.application.PendingMessageService;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayMode;
 import com.bifos.assistant.memory.taskknowledge.domain.type.OverlayKind;
 import com.bifos.assistant.memory.taskknowledge.domain.TaskOverlay;
@@ -48,8 +45,8 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.workspace.application.WorkspaceImportService;
-import com.bifos.assistant.workspace.application.WorkspaceService;
+import com.bifos.assistant.workspace.application.service.WorkspaceImportService;
+import com.bifos.assistant.workspace.application.service.WorkspaceService;
 import com.bifos.assistant.workspace.domain.WorkspaceEntry;
 import com.bifos.assistant.workspace.domain.WorkspaceEntryKind;
 import com.bifos.assistant.workspace.domain.WorkspaceListing;
@@ -79,10 +76,9 @@ class EvalOutsideActionsTest {
     private final TaskKnowledgeCleanup cleanup = mock(TaskKnowledgeCleanup.class);
     private final PersonalTaskKnowledgeReviews reviews = mock(PersonalTaskKnowledgeReviews.class);
     private final HandoffButtons buttons = mock(HandoffButtons.class);
-    private final PendingMessageService pending = mock(PendingMessageService.class);
     private final ConnectorHandoffRepository handoffs = mock(ConnectorHandoffRepository.class);
     private final EvalOutsideActions actions = new EvalOutsideActions(workspace, importer, vault, knowledge, cleanup, mock(TaskOverlays.class),
-        new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, buttons, pending,
+        new TaskOverlayRules(new TaskOverlayProperties(5, 30, 120)), reviews, buttons,
         handoffs, mock(EvalMemories.class));
     private final List<MadeThing> made = new ArrayList<>();
     private final EvalActionTrail trail = new EvalActionTrail();
@@ -253,16 +249,12 @@ class EvalOutsideActionsTest {
         ConnectorAction login = handoff(HandoffNeed.LOGIN, null);
         ConnectorAction human = handoff(HandoffNeed.HUMAN_BROWSER, null);
         ConnectorAction connection = handoff(HandoffNeed.CONNECTION, null);
-        when(ask.originExecutionId()).thenReturn(41L);
         when(handoffs.findOpen(CONVERSATION, 7L)).thenReturn(List.of(human, login, ask, connection));
         when(handoffs.findByPublicId(ask.publicId())).thenReturn(Optional.of(ask));
 
-        when(buttons.view(USER, CONVERSATION, ask.publicId(), HandoffCloseOutcome.DONE))
-            .thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, "example.com"));
-
         assertThat(actions.run(USER, CONVERSATION, EvalAction.of(EvalActionType.HANDOFF_FINISH, null), trail)).isNull();
 
-        verify(pending).enqueueCard(USER, CONVERSATION, HandoffNeed.HUMAN_STEP.doneFor("example.com"), 41L, true);
+        verify(buttons).close(USER, CONVERSATION, ask.publicId(), HandoffCloseOutcome.DONE);
         assertThat(trail.finishedHandoff()).isEqualTo(ask.publicId());
         assertThat(actions.handoffClosed(trail)).isFalse();
         when(ask.handoff().closedAt()).thenReturn(Instant.EPOCH);

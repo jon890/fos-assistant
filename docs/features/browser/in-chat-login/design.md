@@ -41,7 +41,7 @@
 | REQ14 | PR2 와 PR3. 설정 값 `assistant.browser.saved-login-enabled` 를 저장(PR2)과 다시 로그인(PR3)이 함께 본다. 꺼도 줄은 그대로다 |
 | REQ15 | PR2. 기록은 `browser_saved_login.history` 칸의 JSON 이다. 값을 지워도 줄과 기록은 남는다. 막은 꺼내기는 새 알림 종류로 주인에게 알린다(「PR2 사용 기록」, 「PR3 꺼내기 전 확인」) |
 | REQ16 | PR4 이후. 이 설계는 경계만 둔다(「PR4 의 경계」) |
-| REQ17 | PR5. PR3 뒤, PR4 보다 먼저 낸다(스펙 DECISION47). 카드는 단추 우선이고(스펙 DECISION45), 저장 뒤에는 정해 둔 글을 다음 메시지로 보내 잇는다(스펙 DECISION46). 플러그인이 넘기기 `need: connection`(탭 없음)을 내면 대화 흐름의 연결 카드가 뜨고, 카드는 지금 단추 연결(OAuth)이나 지금 연결 등록 API 로 저장한다(「PR5 연결 칸을 대화에서 받기」) |
+| REQ17 | PR5. PR3 뒤, PR4 보다 먼저 낸다(스펙 DECISION47). 카드는 단추 우선이고(스펙 DECISION45), 저장 뒤에는 서버가 정해 둔 글로 같은 답을 이어 간다(스펙 DECISION46). 플러그인이 넘기기 `need: connection`(탭 없음)을 내면 대화 흐름의 연결 카드가 뜨고, 카드는 지금 단추 연결(OAuth)이나 지금 연결 등록 API 로 저장한다("PR5 연결 칸을 대화에서 받기") |
 | REQ18 | PR6. 카드가 `SETTLED` 를 보이는 동안 카드 `GET` 이 로그인 탭에서 새 고정 식 `login-screen.js` 의 승인 읽기를 돌린다. 남은 시간이나 승인 안내를 찾고 화면 조건을 지나면 응답의 `approval` 에 안내 글, 남은 초, 승인 화면 안의 단추를 넣는다("PR6 승인 화면 읽기"). 카드 단추는 그 문서와 단추에 묶인 번호로 `POST .../login/action` 을 부르고, 서버가 누르기 직전에 같은 문서의 같은 단추인지 다시 본다("PR6 카드 단추와 누르기"). 못 찾으면 `approval` 이 없어 지금 카드다. PR8 개정: 승인 화면인지, 안내와 남은 시간, 카드에 올릴 단추는 모델이 정하고 글은 화면 요약에서 코드가 꺼낸다. 낱말 규칙과 요소 40개 조건(`ApprovalScreen`)은 없앤다("PR8 단계와 카드") |
 | REQ19 | PR6. 웹의 남은 시간이 0 이 되거나 승인 읽기가 시간 지남을 찾으면 카드가 "시간이 지났어요" 와 "다시 요청" 을 보인다. `POST .../login/retry` 는 다시 보내는 단추가 있으면 누르고, 없으면 로그인 탭을 처음 주소로 다시 열어 저장한 값으로 넣거나 칸을 다시 보인다. 이 넣기는 시도 상한에 세지 않는다("PR6 다시 요청") |
 | REQ20 | PR7a. 카드 `GET` 이 로그인 화면에서 `login-screen.js` 의 간편 로그인 읽기로 "○○로 로그인" 같은 글자 모양의 단추를 찾아 `options` 로 돌려준다. 서비스 이름 목록은 없다("PR7 간편 로그인 단추 알아보기"). 고르면 `POST .../login/method` 가 로그인 탭에서 같은 글자의 단추를 누르고, 그 탭이 연 새 탭이나 팝업(`openerId`), 또는 다른 사이트로 옮겨 간 같은 탭을 계정 로그인 탭으로 따라가 저장값이나 카드 칸으로 넣는다("PR7 고른 단추와 새 탭, 팝업"). PR8 개정: 간편 로그인 단추는 모델이 고르고 카드는 칸과 단추를 한 번에 보인다. 단추 글 모양 규칙(`providers` 명령)은 없앤다("PR8 판단 호출", "PR8 한 카드") |
@@ -264,9 +264,11 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 그래서 카드는 대화 화면의 한 곳에서 그리고, 답 아래와 맡긴 일 카드 안에는 빈 자리만 둔다(`web/src/components/chat/card-dock.tsx`). 자리가 바뀌면 카드가 든 요소만 새 자리로 옮기고, 풀린 초점과 커서 자리를 되돌린다.
 
-카드는 빈 자리가 생긴 바로 다음에 그려진다. 그래서 메시지 목록이 맨 아래를 따라가는 중이면 카드가 그려진 뒤 맨 아래를 다시 맞춘다. 그 뒤 로그인 칸이 나와 카드가 길어질 때는 맞추지 않는다. 간편 로그인 단추가 많아 화면보다 긴 카드는 길어지는 순간 도메인이 있는 위쪽이 가려지기 때문이다. 다만 맨 아래를 따라가는 중에 새 메시지나 맡긴 일 목록의 변화가 오면 목록이 맨 아래로 내려가 그때는 긴 카드의 위쪽이 가려진다. 넣던 칸에 초점이 있던 카드가 화면 밖으로 옮겨지면 그 칸을 보인다. 위로 올려 읽는 중이고 카드에 초점이 없으면 화면을 움직이지 않는다.
+카드는 빈 자리가 생긴 바로 다음에 그려진다. 그래서 메시지 목록이 맨 아래를 따라가는 중이면 카드가 그려진 뒤 맨 아래를 다시 맞춘다. 그 뒤 로그인 칸이 나와 카드가 길어질 때는 맨 아래로 맞추지 않는다. 간편 로그인 단추가 많아 화면보다 긴 카드는 길어지는 순간 도메인이 있는 위쪽이 가려지기 때문이다. 다만 맨 아래를 따라가는 중에 새 메시지나 맡긴 일 목록의 변화가 오면 목록이 맨 아래로 내려가 그때는 긴 카드의 위쪽이 가려진다. 넣던 칸에 초점이 있던 카드가 화면 밖으로 옮겨지면 그 칸을 보인다. 위로 올려 읽는 중이고 카드에 초점이 없으면 화면을 움직이지 않는다.
 
 알림을 눌러 들어왔거나 새 카드가 떠서 화면이 카드로 간 때는 예외다. 맡긴 일 목록이 늦게 오면 카드가 답 아래에 먼저 보였다가 뒤쪽의 맡긴 일 카드로 옮겨진다. 메시지와 맡긴 일 목록을 한 번씩 받아 첫 자리가 정해질 때까지는 옮겨진 카드가 화면 밖에 있으면 화면이 따라간다. 이미 보이면 화면을 움직이지 않고 맨 아래 따라가기도 그대로 둔다. 대화를 보는 중에 새로 뜬 카드는 목록을 이미 받은 뒤라, 옮겨질 때마다 따라간다. 맡긴 일 카드가 펼쳐지며 나타나는 동안에도 카드가 보이게 맞춘다. 그사이 사람이 스크롤하거나 화면을 누르거나 글쇠를 치면 따라가지 않는다. 목록을 읽지 못해도 거기서 멈춘다.
+
+화면이 간 카드는 그 뒤에도 가려지지 않게 지킨다(`web/src/components/chat/card-hold.ts`). 카드는 상태를 받기 전에는 짧고, 떠 있는 입력창은 안내가 뜨면 높아진다. 다 보이던 카드가 그래서 입력창에 가리면 아래쪽까지 다시 보이게 맞추고, 화면보다 긴 카드는 위쪽을 맞춘다. 사람이 스크롤하거나 화면을 누르거나 글쇠를 치면 그만둔다.
 
 - 넣던 값은 지금처럼 카드의 컴포넌트 상태에만 둔다. 전역 상태, 브라우저 저장소, 주소에 두지 않는다
 - 넘기기 번호가 다르면 다른 카드라 빈 칸으로 새로 그린다. 로그인 사이트가 바뀌거나 서버가 값을 받으면 비우는 규칙은 그대로다
@@ -313,12 +315,14 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 ### PR2 사용 기록
 
-`history` 는 `{"days": [...], "attempts": [...]}` 다(설계 DECISION12).
+`history` 는 `{"days": [...], "attempts": [...], "workAttempts": [...], "needsPerson": true}` 다(설계 DECISION12).
 
 - `days` 는 날(UTC 날짜)과 종류, 까닭이 같은 사건을 한 항목 `{day, kind, result, count, lastAt}` 으로 묶는다. `kind` 는 `SAVED`, `REPLACED`, `DELETED`, `USED`, `FAILED`, `BLOCKED`, `result` 는 고정 까닭 코드(`wrong_password`, `wrong_unsure`, `needs_human`, `timeout`, `rate_limited`, `not_login_page`, `unrelated_run`, `site_blocked`, `method_missing`, `judged_not_login`, `site_rejected`, `silent_return`)다. `judged_not_login` 은 경계는 맞는데 판단이 로그인 화면이 아니라고 봐 값을 풀지 않은 다시 로그인이고 알림을 내지 않는다("PR8 다시 로그인과 기억한 방식")
 - 항목 수는 90일 × 종류와 까닭의 쌍 수로 묶여 넘칠 수 없다. 막은 꺼내기가 몰려도 그날 그 까닭의 `count` 만 늘어 사용 기록을 밀어내지 않는다. 그래서 개수로 자르지 않고 90일로만 자른다
 - `attempts` 는 전환 전의 시도 시각이다. 전환 뒤에는 기록하거나 판정에 쓰지 않는다. 날짜별 꺼내기 기록은 유지한다.
-- 아이디, 비밀번호, 대화와 실행 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
+- `workAttempts` 는 한 일이 저장한 비밀번호를 넣은 시도 `{work, at, signedIn}` 이고 24시간 남긴다. `work` 는 [일의 번호](../assistant-login/design.md#일의-번호)라 처음 실행의 번호나 하위 작업의 번호가 들어 있다
+- `needsPerson` 은 지난번에 저장한 비밀번호를 넣고도 사람이 할 단계가 나왔다는 표시다
+- 아이디, 비밀번호, 대화 번호, 화면 글을 담지 않는다(스펙 DECISION8, REQ15)
 - 더하기는 그 줄의 `version` 을 조건으로 한 전용 갱신이다. 충돌하면 다시 읽어 한 번 더 한다. 90일이 지난 항목은 더할 때와 지금 점검(`UserBrowserSweeper` 의 주기)에서 뺀다. 값이 없고 스위치가 켜져 있고 기록이 비면 줄을 지운다
 - 사이트 없이 막은 꺼내기(저장한 줄이 없는 사이트)는 기록하지 않는다. 꺼낼 값이 없기 때문이다
 - 사용자 정리가 사용자 줄을 지울 때는 외래 키가 줄과 기록을 함께 지운다. 스펙 REQ15 의 「지워도 남는다」 는 사용자가 저장값을 지울 때의 일이다
@@ -367,7 +371,7 @@ PR11 은 카드를 접은 뒤의 진행을 서버로 옮긴다. 경계는 그대
 
 `NO_LOGIN_SCREEN` 은 로그인됐다는 판정이 아니다. 멈춘 탭이 로그인 전 옛 화면이라 쿠키로 이미 로그인된 경우가 많지만, 로그인됐는지는 코드가 화면 모양으로 정하지 않고 새로 고친 화면을 읽은 모델이 정한다(2026-12-05 개정, 운영에서 이미 로그인된 카카오 계정 화면을 `needs_human` 카드로 보낸 결함). 사이트마다 다른 코드는 없다.
 `SETTLED` 는 다시 로그인에서도 성공으로 보지 않는다(스펙 REQ5). 휴대폰 승인이나 새 기기 확인을 기다리는 화면일 수 있어, 성공으로 보면 승인이 끝나기 전에 로그인 탭을 닫고 로그인하지 않은 채 성공 안내와 도구 재시도를 내기 때문이다.
-카드가 이어받은 뒤 판정이 `DONE` 이 되면 카드가 저절로 닫히고, 사람이 「로그인을 마쳤어요」 를 누르면 같은 길로 닫힌다. 그때 PR1 처럼 닫기 API 가 정해 둔 글을 다음 메시지로 보내 에이전트가 도구를 다시 부른다. 승인을 확인하기 전에는 다시 로그인 완료로 닫지 않고 도구도 다시 부르지 않는다.
+카드가 이어받은 뒤 판정이 `DONE` 이 되면 카드가 저절로 닫히고, 사람이 "로그인을 마쳤어요" 를 누르면 같은 길로 닫힌다. 그때 닫기 API 가 정해 둔 글로 같은 답을 이어 에이전트가 도구를 다시 부른다. 승인을 확인하기 전에는 다시 로그인 완료로 닫지 않고 도구도 다시 부르지 않는다.
 LinkedIn 처럼 로그인 뒤에도 같은 호스트로 돌아오는 사이트는 다시 로그인이 성공해도 `SETTLED` 라 카드가 뜨고, 사람이 「로그인을 마쳤어요」 를 한 번 눌러야 이어진다. 화면 글 없이는 성공과 승인 대기를 구분할 수 없어, 사용자가 이 카드 한 번을 감수하기로 정했다(스펙 DECISION48, 사용자 2026-12-01, 설계 DECISION3).
 
 ### PR3 같은 실행 안에서 이어 가기
@@ -412,10 +416,11 @@ fos-ctx 가 먼저 끊어 응답을 쓰지 못한 것은 Control Plane 이 알�
 | 그 플러그인의 상태 | 카드 |
 | --- | --- |
 | 단추 연결을 선언했고 카탈로그의 `oauth.ready` 가 참 | 「○○ 으로 연결」 단추. 누르면 지금 `oauth/start` 로 받은 서비스 화면을 사람의 기기 브라우저(「내 브라우저」 가 아님)의 새 창으로 열고, 돌아오는 화면이 지금 `oauth/complete` 를 부른 뒤 그 창을 닫는다. 사람은 서비스 화면에서 승인만 한다 |
+| 단추로만 연결하는 플러그인(`oauth.fields` 가 비었음)인데 `oauth.ready` 가 거짓 | 입력 칸과 연결 단추 없이 관리자에게 부탁하라는 안내와 "그만할래요" 를 보인다. 창이 다시 보이면 카드를 다시 읽어, 그사이 앱이 설정됐으면 단추를 보인다 |
 | 그 밖 | 선언한 칸마다 입력 칸. `secret` 칸은 가린다. 「만드는 방법」 은 선언에 새 칸(칸마다 만드는 화면 주소와 고를 권한의 짧은 글, 예: GitHub fine-grained token 의 저장소와 권한)을 더해 보인다. 저장은 지금 연결 등록 API(`ConnectorConnectionController`)의 같은 검사와 같은 저장 경로다 |
 
 - 넣은 값은 웹의 서버 라우트에서 지금 연결 등록과 같은 길로만 가고, 대화 메시지, 모델, 실행 기록, 넘기기 줄에 남지 않는다. 대화 입력창에 붙여 넣은 token 은 이 길이 아니므로 공통 실행 지침이 「연결 값은 대화에 쓰지 말고 카드에 넣어 달라」 고 안내한다
-- 저장이 끝나면(등록 확인 통과) 웹이 지금 닫기 API 를 `done` 으로 불러 정해 둔 글을 다음 메시지로 보낸다(스펙 DECISION46). 같은 실행 안에서 잇지 않는 것은 저장이 붙은 바인딩을 다시 설치해 그 플러그인 서버가 껐다 켜지고, 단추 연결은 사람이 서비스 화면을 다녀오기 때문이다
+- 저장이 끝나면(등록 확인 통과) 웹이 지금 닫기 API 를 `done` 으로 부르고 서버가 정해 둔 글로 같은 답을 이어 간다(스펙 DECISION46). 같은 실행 안에서 이어 가지 않는 것은 저장이 붙은 바인딩을 다시 설치해 그 플러그인 서버가 껐다 켜지고, 단추 연결은 사람이 서비스 화면을 다녀오기 때문이다
 - 확인이 실패하면 카드에 지금 연결 화면과 같은 오류 문구를 보이고 칸을 다시 받는다
 - 카드 API 의 응답은 `{connectorId, connectorTitle, status, saved, available, oauth: {provider, ready, fields}, fields}` 다. 칸마다 `guideUrl`, `guideText` 가 있다. 연결 값과 비밀 앞부분은 없다(2026-12-03 구현에서 정함)
 - 칸 선언의 "만드는 방법" 은 `assistant.json` 의 `fields[].guide`(`{url, text}`)다. 주소가 `https://` 가 아니거나 글이 비었거나 200자를 넘으면 Control Plane 이 그 칸의 방법만 버린다
@@ -590,7 +595,7 @@ PR6 은 로그인 카드의 앱 승인 단계만 바꾼다. 문자 인증번호 
 - 계정 로그인 탭에서 `SETTLED` 가 되면 "PR6 승인 화면 읽기" 가 그 탭을 읽는다. 카카오 앱 승인도 같은 승인 카드다
 - "화면 보기" 는 계정 로그인 탭이 있으면 그 탭을 연다. 제출 감지도 그 탭에 걸고, 받은 값은 계정 로그인 호스트에서 보낸 것만 계정 사이트 줄의 저장 후보로 둔다
 
-**팝업 문서에 넣는 것.** 지금은 값을 Control Plane 이 새로 연 문서에만 넣는다(설계 DECISION5). 팝업은 Control Plane 이 새로 연 로그인 탭의 사이트 화면이 연 새 문서다. 로그인 잠금 아래에서 생겨, 중계 연결이 모두 닫혀 있어 플러그인이 심어 둔 새 문서용 스크립트가 없다. 그래서 이 팝업에도 넣는다(설계 DECISION27). 사이트 화면 자신은 그 팝업이 다른 출처라 칸을 읽지 못한다. 이 경계를 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 PR7a 가 개정 줄로 더한다.
+**팝업 문서에 넣는 것.** 지금은 값을 Control Plane 이 새로 연 문서에만 넣는다(설계 DECISION5). 팝업은 Control Plane 이 새로 연 로그인 탭의 사이트 화면이 연 새 문서다. 로그인 잠금 아래에서 생겨, 중계 연결이 모두 닫혀 있어 플러그인이 심어 둔 새 문서용 스크립트가 없다. 그래서 이 팝업에도 넣는다(설계 DECISION27). 사이트 화면 자신은 그 팝업이 다른 출처라 칸을 읽지 못한다. 이 경계를 [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 PR7a 가 개정 줄로 더한다.
 
 **끝.** 간편 로그인의 끝은 계정 단계의 끝과 사이트로 돌아온 것을 함께 본다(설계 DECISION28).
 
@@ -665,7 +670,7 @@ PR6 을 먼저, PR7 을 다음에 낸다(스펙 DECISION50, [작업 지식 스�
 | PR | 담는 것 | 나눌 경계 후보 |
 | --- | --- | --- |
 | PR6 | `login-screen.js` 의 승인 읽기와 단추 찾기, `ApprovalScreen`, 카드 `GET` 의 `approval`, `action`, `retry` 입구와 `SavedLoginFill` 로 옮기기, `LoginTab.startUrl`, 진행 기록 수명 나누기, 웹 승인 카드와 남은 시간, 5분 자동 원격 화면 없애기 | 넘으면 PR6a(승인 읽기와 카드 표시, 시간 지남 표시)와 PR6b(단추 누르기와 다시 요청)로 나눈다. PR6a 만 나가도 사람은 안내와 남은 시간을 본다 |
-| PR7a | `providers` 명령, 카드의 `options`, `method` 입구, 브라우저 수준 사건 연결(`CdpConnector.connectBrowser`), 새 탭과 팝업 따라가기, 계정 로그인 탭에 넣기, 간편 로그인의 끝, 다시 요청의 단추 다시 누르기, [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 개정 줄 | 처음부터 PR7b 와 나눈다. 방식을 기억하지 않아도 사람이 매번 골라 로그인할 수 있다 |
+| PR7a | `providers` 명령, 카드의 `options`, `method` 입구, 브라우저 수준 사건 연결(`CdpConnector.connectBrowser`), 새 탭과 팝업 따라가기, 계정 로그인 탭에 넣기, 간편 로그인의 끝, 다시 요청의 단추 다시 누르기, [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 개정 줄 | 처음부터 PR7b 와 나눈다. 방식을 기억하지 않아도 사람이 매번 골라 로그인할 수 있다 |
 | PR7b | `login_method` 마이그레이션과 `SavedLogins` 의 기록과 판정, 목록 API 와 화면, 기억한 방식의 카드, 방식으로 다시 로그인 | 목록 화면이 그때 어디 있는지(`/browser` 나 `/connections`)에 따라 화면 쪽만 바뀐다 |
 
 PR7 을 처음부터 둘로 나눈 것은 크기 추정(따라가기와 넣기 경계가 600줄 안팎, 저장과 다시 로그인과 목록이 600줄 안팎)과, 넣기 경계를 다루는 PR 과 저장을 다루는 PR 의 검토 초점이 달라서다.
@@ -675,7 +680,7 @@ PR6, PR7 이 함께 고칠 다른 문서다. 그 기능의 PR 이 먼저 머지�
 
 | 고칠 곳 | 고칠 내용 | PR |
 | --- | --- | --- |
-| [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 간편 로그인의 팝업과 새 탭(설계 DECISION27) | PR7a |
+| [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 간편 로그인의 팝업과 새 탭(설계 DECISION27) | PR7a |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `browser_saved_login` | `login_method` 칸과 값만 있는 줄의 뜻 | PR7b |
 | [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR3 연결 관리 화면" | 저장한 로그인 줄에 방식과 "방식 바꾸기", "방식 지우기"(스펙 DECISION59). 방식만 있는 줄도 "연결함" 이다 | 그 기능의 PR3. PR7b 가 먼저 머지됐다 |
 | 같은 설계의 "PR3 연결 관리 화면" 의 끊기 | 방식만 있는 줄의 "끊기" 도 이 설계의 지우기처럼 `login_method` 를 함께 비운다 | 그 기능의 PR3. PR7b 가 먼저 머지됐다 |
@@ -911,7 +916,7 @@ LinkedIn 처럼 같은 주소에 머무는 사이트의 다시 로그인이 끝 
 
 **지금 코드는 세 갈래다.** API 결과와 저장하는 `handoff_outcome` 은 다른 값이다.
 
-- 일반 대화. `HandoffButtons.close` 는 저장 결과를 `STOPPED` 로 두고 API 결과 `STOPPED` 를 돌려준다. 그때 서버가 비서의 짧은 마무리 turn 을 열고, 열지 못하거나 실패하면 "<사이트> 일은 그만뒀어요. 다른 일은 그대로 이어 가요." 알림 줄을 남긴다([휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 "그만둔 뒤의 마무리 답"). 마무리 답과 알림 줄은 API 결과가 `STOPPED` 일 때만 남는다. 웹 `handoffCloseSends` 는 `CONTINUE` 일 때만 참이라, `STOPPED` 와 `RESUMED` 에서는 `use-conversation-handoffs.tsx` 가 `submit` 하지 않는다.
+- 일반 대화. `HandoffButtons.close` 는 저장 결과를 `STOPPED` 로 두고 API 결과 `STOPPED` 를 돌려준다. 그때 서버가 비서의 짧은 마무리 turn 을 열고, 열지 못하거나 실패하면 "<사이트> 일은 그만뒀어요. 다른 일은 그대로 이어 가요." 알림 줄을 남긴다([휴대폰 기본 대화 설계](../../chat/mobile-default-chat/design.md) 의 "그만둔 뒤의 마무리 답"). 마무리 답과 알림 줄은 API 결과가 `STOPPED` 일 때만 남는다. 웹은 어느 결과에서도 글을 보내지 않는다.
 - 하위 작업. 저장 결과는 `STOPPED` 이고 API 결과는 `RESUMED` 다. 알림 줄은 없다. `HandoffButtons.closeOfSubtask` 가 `SubtaskScheduler.stopSubtask` 를 부른다. 그 메서드는 `SubtaskOrder.withDependents` 로 그 줄과 `depends_on` 으로 뒤에 이어지는 줄을 함께 멈춘다.
 - 답변 중지. 중지 단추로 멈추면 대기하던 글이 다음 차례로 가고, "그만해" 글로만 멈추면 `ChatTurnStopper` 가 대화 대기열을 잡는다. 그 답이 만든 일은 `SubtaskScheduler.stopWorksOfStoppedAnswers` 가 일 단위로 멈춘다.
 
@@ -1188,7 +1193,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 
 | 고칠 곳 | 고칠 내용 | PR |
 | --- | --- | --- |
-| [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 등록 도메인 범위, 같은 등록 도메인의 끼워진 화면, 저장한 제공자로 묻지 않는 로그인과 다시 시도 상한 | 이 설계 PR 에 개정 줄, 구현은 PR9 |
+| [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 의 "넣는 곳" | 등록 도메인 범위, 같은 등록 도메인의 끼워진 화면, 저장한 제공자로 묻지 않는 로그인과 다시 시도 상한 | 이 설계 PR 에 개정 줄, 구현은 PR9 |
 | [대화로 하는 서비스 연결 설계](../../connectors/chat-service-connection/design.md) 의 "PR5 브라우저 카드" | 로그인 넘기기를 낸 답에는 브라우저 카드를 그리지 않는다 | PR8 개정(2026-12-05): 서비스 연결 스펙 DECISION97 부터 DECISION99 로, 로그인 카드는 요청 카드 자리에서 그림 대신 보이고 끝나면 한 줄로 남지 않고 요청 카드째 접힌다 |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `connector_action.handoff_site`(2026-12-07 개정으로 하지 않는다, DECISION42), 실행 줄의 판단 실행 표시와 지우기를 마친 때 컬럼, `login_method` 의 `site` 와 `account`, `delegated_subtask.keep_dependents`(2026-12-07 개정으로 `continue_dependents`) | PR8, PR9 |
 | [큰 작업 카드 설계](../../agent/multi-task-card/design.md) DECISION5 | 로그인 넘기기의 "그만할래요"만 그 하위 작업 하나를 멈추고 뒤 줄은 `WAITING` 으로 남긴다. 다른 그만두기 입구는 지금 집합을 유지한다 | 이 설계 PR 에 개정 줄, 구현은 PR8 |
@@ -1504,7 +1509,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 
 `RETURNED` 의 값은 저장하지 않는다(설계 DECISION79). 지금 `WRONG` 의 카드 값처럼 진행 기록이 10분 동안 들고 있다가(설계 DECISION7) "다시 해 보기" 에 쓴다. 자동 로그인의 값이 돌아온 경우는 아래 "PR11 자동 로그인의 거부" 다.
 
-**카드 상태의 새 칸.** `LoginCardState` 에 아래를 더한다. 계약(`contracts/control-plane/chat.yaml` 의 카드 응답)을 먼저 고친다.
+**카드 상태의 새 칸.** `LoginCardState` 에 아래를 더한다. 계약(`contracts/control-plane/chat/login-card.yaml` 의 카드 응답)을 먼저 고친다.
 
 | 칸 | 뜻 |
 | --- | --- |
@@ -1560,7 +1565,7 @@ PR8, PR9 가 함께 고칠 다른 문서다.
 | 다시 로그인에서 그 값으로 끝남 | 저장값을 넣고 제출해 끝난 다시 로그인(`SavedLoginFill.result`)만 `SavedLogins.recordValuesUsed` 로 `UNVERIFIED` 를 `READY` 로 바꾼다. 같은 줄에 기억한 간편 로그인 방식으로 끝난 다시 로그인은 값을 쓰지 않았으므로 `record(USED)` 로 시각만 바꾼다. 저장값을 넣은 다시 로그인이 인증번호나 휴대폰 승인에서 멈춰 카드가 이어받고 사람이 그 단계만 마쳐 끝나면, 카드 값이 없어 저장하지 않고 넣은 줄(`LoginEntry.savedValuesSite`)을 같은 방법으로 바꾼다. 그 사이 카드나 원격 화면에서 새 비밀번호를 받았으면(`LoginEntry.usePassword`) 표시를 지워, 새 값이 수명 10분으로 지워진 뒤 끝나도 저장값을 확인된 것으로 기록하지 않는다 |
 
 쓸 수 있는 줄의 판정("PR9 저장한 방식으로 바로 로그인" 의 "쓸 수 있다")은 `READY` 또는 `UNVERIFIED` 다(스펙 DECISION111). 판정은 값을 꺼내는 `SavedLogins.open` 과 후보를 고르는 `SavedLogins.ready` 두 곳에 있어 둘 다 고친다. 값을 쓰는 엔티티 메서드(`BrowserSavedLogin` 의 새 줄 만들기와 값 바꾸기)는 지금 상태를 `READY` 로 고정하므로 상태를 받는 인자를 더한다. 간편인증 줄의 `SavedIdentities.ready` 는 그 종류만 보므로 바꾸지 않는다. 이 개정 전에 저장한 `READY` 줄은 그대로 둔다(스펙 DECISION121).
-목록 API 는 상태를 그대로 돌려주고, 웹의 `web/src/lib/saved-logins.ts` 가 `UNVERIFIED` 를 "확인 안 됨" 으로 보인다. 계약의 저장 상태 값 목록(`contracts/control-plane/common.yaml`)에 더한다.
+목록 API 는 상태를 그대로 돌려주고, 웹의 `web/src/lib/saved-logins.ts` 가 `UNVERIFIED` 를 "확인 안 됨" 으로 보인다. 계약의 저장 상태 값 목록(`contracts/control-plane/browser/saved-login.yaml`)에 더한다.
 
 #### PR11 저장하는 때
 
@@ -1659,11 +1664,11 @@ PR11a 가 운영 코드 줄 상한을 넘으면 PR11a1(저장 상태 `UNVERIFIED
 
 | 고칠 곳 | 고칠 내용 | PR |
 | --- | --- | --- |
-| `contracts/control-plane/chat.yaml`, `common.yaml` | 카드 상태의 `WORKING`, `REJECTED`, `RETURNED`, `working`, `siteMessage`, `saved`, `retry` 가 받는 단계, 저장 상태 `UNVERIFIED` | PR11a |
+| `contracts/control-plane/chat/login-card.yaml`, `browser/saved-login.yaml` | 카드 상태의 `WORKING`, `REJECTED`, `RETURNED`, `working`, `siteMessage`, `saved`, `retry` 가 받는 단계, 저장 상태 `UNVERIFIED` | PR11a |
 | [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) | `browser_saved_login.status` 의 값 | PR11a |
 | 이 기능의 [README](README.md) 와 [flow.md](flow.md) | 제출하면 접는 카드, 사이트 거부 카드, 확인 안 됨, 휴대폰 입력창 | 각 구현 PR |
 
-[ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 은 고치지 않는다. 값을 꺼내는 때와 넣는 곳, 막는 꺼내기의 기준이 바뀌지 않는다(스펙의 결정 기록 연결).
+[ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 은 고치지 않는다. 값을 꺼내는 때와 넣는 곳, 막는 꺼내기의 기준이 바뀌지 않는다(스펙의 결정 기록 연결).
 
 ## 실패와 일관성
 
@@ -1851,12 +1856,12 @@ PR8 은 배포 뒤 사람 계정 확인에서 LinkedIn(칸과 "Apple로 로그�
 | 설계 DECISION10 | architecture | PR3 에서 [ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md) 의 알리는 곳 행에 대체된 부분을 적는다 | 이 문서의 "PR3 같은 실행 안에서 이어 가기" |
 | 스펙 DECISION45, DECISION46 | architecture | PR5 에서 [ADR-20261111 / connector-handoff](../../../../browser/docs/adr/ADR-20261111-connector-handoff.md) 의 결과 모양 행에 탭 없는 `connection` 을 더한다 | 이 문서의 「PR5 연결 칸을 대화에서 받기」 |
 | 설계 DECISION1~DECISION4, DECISION6, DECISION7, DECISION11~DECISION19, DECISION21, DECISION22 | architecture | 필요 없음. 지금 모듈과 넘기기 계약 안의 배치와 값이다 | 이 문서의 각 절 |
-| 설계 DECISION27 과 스펙 DECISION58 | architecture | PR7a 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 사람이 고른 간편 로그인 단추로 로그인 탭이 연 팝업과 새 탭에도 넣는다는 것이다 | 이 문서의 "PR7 고른 단추와 새 탭, 팝업" |
+| 설계 DECISION27 과 스펙 DECISION58 | architecture | PR7a 에서 [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 사람이 고른 간편 로그인 단추로 로그인 탭이 연 팝업과 새 탭에도 넣는다는 것이다 | 이 문서의 "PR7 고른 단추와 새 탭, 팝업" |
 | 설계 DECISION23~DECISION26, DECISION28~DECISION30 과 스펙 DECISION50~DECISION57, DECISION59~DECISION62 | architecture | 필요 없음. 로그인 카드와 운전기, 저장 줄 안의 배치와 값이다. 화면 글을 읽는 범위는 설계 DECISION3 의 개정 줄과 DECISION23 이 갖는다 | 이 문서의 "PR6 승인 화면 읽기" 부터 "PR6, PR7 나눔과 순서" |
-| 설계 DECISION31 부터 DECISION36, DECISION40 과 스펙 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 | architecture | 이 설계가 원본이다. 로그인 판단을 화면 글 규칙에서 Control Plane 이 부르는 모델로 옮기고 Control Plane 에는 넣는 곳과 누르는 단추의 경계만 남기는 결정이다. [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 은 보관과 넣는 곳의 결정이라 개정 줄로 섞지 않는다 | 이 문서의 "2026-12-04 개정" 아래 PR8 절 |
-| 설계 DECISION45, DECISION46 과 스펙 DECISION70, DECISION73, DECISION78, DECISION79, DECISION82, DECISION88 | architecture, domain-policy | 이 설계 PR 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 넣는 범위를 줄의 등록 도메인과 같은 등록 도메인의 끼워진 화면으로 넓히고, 저장한 제공자로 묻지 않고 로그인하며 허용된 다른 방식으로 한 번씩 시도하는 것이다 | 이 문서의 PR9 절 |
+| 설계 DECISION31 부터 DECISION36, DECISION40 과 스펙 DECISION53, DECISION62, DECISION74, DECISION75, DECISION76, DECISION77 | architecture | 이 설계가 원본이다. 로그인 판단을 화면 글 규칙에서 Control Plane 이 부르는 모델로 옮기고 Control Plane 에는 넣는 곳과 누르는 단추의 경계만 남기는 결정이다. [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 은 보관과 넣는 곳의 결정이라 개정 줄로 섞지 않는다 | 이 문서의 "2026-12-04 개정" 아래 PR8 절 |
+| 설계 DECISION45, DECISION46 과 스펙 DECISION70, DECISION73, DECISION78, DECISION79, DECISION82, DECISION88 | architecture, domain-policy | 이 설계 PR 에서 [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 의 "넣는 곳" 에 개정 줄을 더한다. 넣는 범위를 줄의 등록 도메인과 같은 등록 도메인의 끼워진 화면으로 넓히고, 저장한 제공자로 묻지 않고 로그인하며 허용된 다른 방식으로 한 번씩 시도하는 것이다 | 이 문서의 PR9 절 |
 | 설계 DECISION37 부터 DECISION39, DECISION41 부터 DECISION44, DECISION47 부터 DECISION49, DECISION53 부터 DECISION65 | architecture | 필요 없음. 위 두 결정 안의 배치와 값이다 | 이 문서의 PR8, PR9 절 |
-| 설계 DECISION66 부터 DECISION69 와 스펙 DECISION100 부터 DECISION103 | domain-policy | 스펙 PR 에서 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 에 꺼내는 때의 개정 줄을 더한다. 설계 결정은 필요 없음. 그 개정 안의 도구 인자와 카드 상태다 | 이 문서의 "PR10 저장한 로그인 먼저" |
+| 설계 DECISION66 부터 DECISION69 와 스펙 DECISION100 부터 DECISION103 | domain-policy | 스펙 PR 에서 [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 에 꺼내는 때의 개정 줄을 더한다. 설계 결정은 필요 없음. 그 개정 안의 도구 인자와 카드 상태다 | 이 문서의 "PR10 저장한 로그인 먼저" |
 | 설계 DECISION86 | architecture | 이 설계가 원본이다. 서버가 로그인 탭의 확인 창(alert)을 닫는 경계 예외다 | 이 문서의 "PR11 사이트 거부의 판단" |
-| 설계 DECISION71 부터 DECISION85 와 스펙 DECISION104 부터 DECISION121 | architecture | 필요 없음. 로그인 카드와 진행 기록, 저장 줄 안의 단계와 값이고, 판단은 모델과 경계는 코드라는 원칙과 넣는 곳의 [ADR-20261201 / saved-login](../../../adr/ADR-20261201-saved-login.md) 을 바꾸지 않는다 | 이 문서의 "PR11 제출하면 접고 뒤에서 로그인하기" |
-| 설계 DECISION87부터 DECISION90과 스펙 DECISION40, DECISION96, DECISION123부터 DECISION126 | architecture | 필요 없음. 공개 HTTP 연결은 [링크 사진 읽기 ADR](../../../adr/ADR-20261120-link-image-source.md)의 연결 정책을 재사용한다. 로그인 탭은 이미 Control Plane이 해당 카드에 연결해 등록 도메인을 확인한 문서다. 확인한 로그인 호스트의 공개 루트와 그 문서가 선언한 그림만 읽는다. 문서의 넘겨주기는 같은 호스트에서 제한된 횟수만 따른다. 사용자 제목은 기존 [저장한 로그인 ADR](../../../adr/ADR-20261201-saved-login.md)의 사용자 데이터 암호화 경계 안에서 보관한다 | 이 문서의 로그인 카드의 사이트 표시와 [데이터 스키마](../../../../backend/docs/data-schema.md) |
+| 설계 DECISION71 부터 DECISION85 와 스펙 DECISION104 부터 DECISION121 | architecture | 필요 없음. 로그인 카드와 진행 기록, 저장 줄 안의 단계와 값이고, 판단은 모델과 경계는 코드라는 원칙과 넣는 곳의 [ADR-20261201 / saved-login](../../../../browser/docs/adr/ADR-20261201-saved-login.md) 을 바꾸지 않는다 | 이 문서의 "PR11 제출하면 접고 뒤에서 로그인하기" |
+| 설계 DECISION87부터 DECISION90과 스펙 DECISION40, DECISION96, DECISION123부터 DECISION126 | architecture | 필요 없음. 공개 HTTP 연결은 [링크 사진 읽기 ADR](../../../adr/ADR-20261120-link-image-source.md)의 연결 정책을 재사용한다. 로그인 탭은 이미 Control Plane이 해당 카드에 연결해 등록 도메인을 확인한 문서다. 확인한 로그인 호스트의 공개 루트와 그 문서가 선언한 그림만 읽는다. 문서의 넘겨주기는 같은 호스트에서 제한된 횟수만 따른다. 사용자 제목은 기존 [저장한 로그인 ADR](../../../../browser/docs/adr/ADR-20261201-saved-login.md)의 사용자 데이터 암호화 경계 안에서 보관한다 | 이 문서의 로그인 카드의 사이트 표시와 [데이터 스키마](../../../../backend/docs/data-schema.md) |

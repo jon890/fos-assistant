@@ -36,7 +36,7 @@ import com.bifos.assistant.browser.domain.BrowserLoginLink;
 import com.bifos.assistant.browser.domain.BrowserLoginLink.Action;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.application.dto.LoginCardMarks;
 import com.bifos.assistant.browser.login.application.dto.LoginCardState;
@@ -298,7 +298,7 @@ class ProviderLoginsTest {
             credentials.wipe();
             return SaveOutcome.SAVED;
         });
-        cdp.pages.add(new CdpTarget("STUCK", "", SITE_LOGIN));
+        cdp.pages.add(new BrowserWindow("STUCK", "", SITE_LOGIN));
         pages.put("STUCK", page(SITE_LOGIN, List.of("username", "password"), List.of(LABEL, "Continue with Zeta")));
         doAnswer(call -> {
             providerEvents = call.getArgument(4);
@@ -554,14 +554,14 @@ class ProviderLoginsTest {
 
 
     private void replaceTarget(String id, String url) {
-        cdp.pages.replaceAll(target -> target.id().equals(id) ? new CdpTarget(id, "", url) : target);
+        cdp.pages.replaceAll(target -> target.id().equals(id) ? new BrowserWindow(id, "", url) : target);
     }
 
 
     /** 로그인 탭이 팝업을 연다. 탭 목록과 브라우저 수준 사건에 함께 나온다. */
     private void openPopup(String id, Page page) {
         pages.put(id, page);
-        cdp.pages.add(new CdpTarget(id, "", page.url));
+        cdp.pages.add(new BrowserWindow(id, "", page.url));
         cdp.openers.put(id, LOGIN_TAB);
         providerEvents.accept(JSON.valueToTree(Map.of("type", "popup", "id", id, "parent", LOGIN_TAB, "url", page.url)));
     }
@@ -2979,9 +2979,9 @@ class ProviderLoginsTest {
         };
         // 눌러도 화면이 그대로라 판단은 다시 로그인 칸을 본다
         assertThat(choose(LABEL).step()).isEqualTo(LoginStep.CREDENTIALS);
-        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.pages.add(new BrowserWindow("LATE1", "", ACCOUNT_LOGIN));
         cdp.openers.put("LATE1", LOGIN_TAB);
-        cdp.pages.add(new CdpTarget("OTHER1", "", ACCOUNT_LOGIN));
+        cdp.pages.add(new BrowserWindow("OTHER1", "", ACCOUNT_LOGIN));
         cdp.openers.put("OTHER1", "STUCK");
 
         logins.end(KEY, false);
@@ -3012,7 +3012,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> {
         };
         choose(LABEL);
-        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.pages.add(new BrowserWindow("LATE1", "", ACCOUNT_LOGIN));
         cdp.openers.put("LATE1", LOGIN_TAB);
         cdp.unclosable.add("LATE1");
 
@@ -3065,7 +3065,7 @@ class ProviderLoginsTest {
         onProviderPress = () -> {
         };
         choose(LABEL);
-        cdp.pages.add(new CdpTarget("LATE1", "", ACCOUNT_LOGIN));
+        cdp.pages.add(new BrowserWindow("LATE1", "", ACCOUNT_LOGIN));
         cdp.openers.put("LATE1", LOGIN_TAB);
         cdp.failOpeners = true;
 
