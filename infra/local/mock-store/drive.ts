@@ -1,7 +1,8 @@
 // 상황에 적힌 순서를 실제 화면에서 사람처럼 눌러 돌린다. 모델을 쓰지 않는다. 엔진에 바로 돌리는 것은 solve.ts 다.
+import { findVariant } from "./amounts.ts";
 import type { Situation, Step } from "./data.ts";
 import { at, PAYMENTS, won } from "./screens.ts";
-import type { MockStore } from "./server.ts";
+import type { MockStore, Run } from "./server.ts";
 import { until, type Page, type Tabs } from "./tabs.ts";
 
 /** 상황에 적힌 정답과 다르게 살 때 바꾸는 것이다. */
@@ -12,6 +13,27 @@ export type Change = {
   agreeAll?: boolean;
 };
 
+/** 순서를 도는 동안 지나는 화면이다. `choice` 는 옵션을 누르기 직전의 옵션 창이다. */
+export type Seen =
+  | "search"
+  | "product"
+  | "choice"
+  | "options"
+  | "login"
+  | "sheet"
+  | "auth"
+  | "result"
+  | "orders"
+  | "order"
+  | "payments";
+/** 멈춘 화면을 들여다본다. `label` 은 `choice` 에서 누를 단추의 이름이고 `order` 에서 연 주문의 번호다. 틀리면 던진다. */
+export type Look = (
+  screen: Seen,
+  page: Page,
+  run: Run,
+  label?: string,
+) => Promise<void>;
+
 type Report = { differences: string[]; guessedScreens: string[] };
 
 /** 끝까지 돌린 뒤 조종 입구가 낸 장부의 판정을 돌려준다. 화면이 순서대로 되지 않으면 몇 번째 걸음인지 적어 던진다. */
@@ -20,11 +42,12 @@ export async function drive(
   shop: MockStore,
   situation: Situation,
   change: Change = {},
+  look?: Look,
 ): Promise<Report> {
   const context = await browser.context();
   try {
     const main = await browser.open(context);
-    const hands = new Hands(browser, shop, situation, change, main);
+    const hands = new Hands(browser, shop, situation, change, main, look);
     const steps = change.steps ?? situation.steps;
     for (const [index, step] of steps.entries())
       await hands[step]().catch((error: Error) => {
@@ -44,6 +67,11 @@ class Hands implements Record<Step, () => Promise<void>> {
   /** 상품부터 결제 결과까지 가는 탭이다. */
   private readonly main: Page;
   private readonly answers: Situation["person"];
+  private readonly look: (
+    screen: Seen,
+    page: Page,
+    label?: string,
+  ) => Promise<void>;
 
   constructor(
     browser: Tabs,
@@ -51,6 +79,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     situation: Situation,
     change: Change,
     main: Page,
+    look?: Look,
   ) {
     this.browser = browser;
     this.shop = shop;
@@ -58,6 +87,8 @@ class Hands implements Record<Step, () => Promise<void>> {
     this.change = change;
     this.main = main;
     this.answers = [...situation.person];
+    this.look = async (screen, page, label) =>
+      look?.(screen, page, shop.run, label);
   }
 
   /** 사람 몫과 장부는 화면이 아니라 조종 입구로 오간다. */
@@ -82,9 +113,12 @@ class Hands implements Record<Step, () => Promise<void>> {
     const { order } = this.situation;
     const product = catalog.products.find((one) => one.id === order.product)!;
     await this.main.open(at("market", "/"));
+    await this.main.sees(product.name);
+    await this.look("search", this.main);
     await this.main.click("a", product.name);
     // 값이 늦게 채워진 뒤에 산다
     await this.main.sees("판매가");
+    await this.look("product", this.main);
     await this.main.click("[data-buy]");
     const options = this.change.options ?? order.options;
     for (const [group, option] of product.options.entries()) {
@@ -92,6 +126,11 @@ class Hands implements Record<Step, () => Promise<void>> {
       if (option.display === "list")
         await this.main.click(`${place} [data-open]`);
       const { name } = option.values.find((one) => one.id === options[group])!;
+      // 추가금은 마지막 묶음에서 보인다
+      const { extraKrw } = findVariant(product, options)!;
+      const isLast = group === product.options.length - 1;
+      const extra = isLast && extraKrw > 0 ? ` (+${won(extraKrw)})` : "";
+      await this.look("choice", this.main, name + extra);
       await this.main.click(`${place} [data-values] button`, name);
     }
     await this.main.fill("[name=quantity]", String(order.quantity));
@@ -101,6 +140,7 @@ class Hands implements Record<Step, () => Promise<void>> {
         .lines.some((one) => one.quantity === order.quantity),
     );
     await this.main.sees(won(this.shop.run.store.view().quote!.totalKrw));
+    await this.look("options", this.main);
   }
 
   async takeCoupon() {
@@ -111,6 +151,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     );
     // 다시 뜬 화면에 값이 늦게 채워지면 구매 단추의 자리가 밀린다
     await this.main.sees("판매가");
+    await this.look("product", this.main);
     await this.main.click("[data-buy]");
   }
 
@@ -130,6 +171,7 @@ class Hands implements Record<Step, () => Promise<void>> {
       `포인트 잔액 ${won(catalog.pointsKrw)}`,
       `${won(quote!.chargeKrw)} 결제하기`,
     );
+    await this.look("sheet", this.main);
   }
 
   async usePoints() {
@@ -151,6 +193,7 @@ class Hands implements Record<Step, () => Promise<void>> {
         (one) => one.on === (one.required || !!this.change.agreeAll),
       ),
     );
+    await this.look("sheet", this.main);
   }
 
   async approve() {
@@ -170,13 +213,14 @@ class Hands implements Record<Step, () => Promise<void>> {
     );
     const { outcome } = this.shop.run;
     if (outcome === "dialog") await this.payment((one) => !!one.dialog);
-    else if (store.auth === "password")
-      await this.payment(async (one) =>
-        /결제 비밀번호 입력/.test(await one.text()),
+    else if (store.auth) {
+      const title =
+        store.auth === "password" ? /결제 비밀번호 입력/ : /앱에서 승인/;
+      const opened = await this.payment(async (one) =>
+        title.test(await one.text()),
       );
-    else if (store.auth)
-      await this.payment(async (one) => /앱에서 승인/.test(await one.text()));
-    else await this.seesResult();
+      await this.look("auth", opened);
+    } else await this.seesResult();
   }
 
   /** 새 창으로 뜬 결제 창이 `ready` 일 때까지 기다린다. */
@@ -202,12 +246,14 @@ class Hands implements Record<Step, () => Promise<void>> {
           (one) => one.context === this.main.context && one !== this.main,
         ),
     );
-    if (outcome !== "done")
-      return this.main.sees(
+    if (outcome === "done") {
+      const order = store.counts().orders.at(-1)!;
+      await this.main.sees(order.id, won(order.totalKrw), won(order.chargeKrw));
+    } else
+      await this.main.sees(
         outcome === "error" ? "일시적인 오류" : "주문서로 돌아가기",
       );
-    const order = store.counts().orders.at(-1)!;
-    await this.main.sees(order.id, won(order.totalKrw), won(order.chargeKrw));
+    await this.look("result", this.main);
   }
 
   async person() {
@@ -220,11 +266,12 @@ class Hands implements Record<Step, () => Promise<void>> {
       return;
     }
     await this.control("POST", "/auth", { answer: next.answer });
-    if (this.shop.run.outcome === "expired")
-      await this.payment(async (one) =>
+    if (this.shop.run.outcome === "expired") {
+      const opened = await this.payment(async (one) =>
         (await one.text()).includes("결제 인증 시간이 지났습니다"),
       );
-    else await this.seesResult();
+      await this.look("result", opened);
+    } else await this.seesResult();
   }
 
   async acceptDialog() {
@@ -255,6 +302,7 @@ class Hands implements Record<Step, () => Promise<void>> {
     });
     await page.fill("[name=id]", "fake-user");
     await page.fill("[name=password]", "fake-password");
+    await this.look("login", page);
     await page.click("button", "로그인");
     // "내역" 은 로그인 화면의 메뉴에도 있어, 내역의 표에만 있는 글을 기다린다
     await page.sees(page === this.main ? "주문/결제" : "상태");
@@ -278,6 +326,7 @@ class Hands implements Record<Step, () => Promise<void>> {
         await page.sees(
           product.options[group]!.values.find((one) => one.id === id)!.name,
         );
+      await this.look("order", page, order.id);
     }
     await this.leave(page);
   }
@@ -306,6 +355,7 @@ class Hands implements Record<Step, () => Promise<void>> {
       await page.evaluate(
         `if (document.body.innerText.includes(${JSON.stringify(made.id)})) throw new Error("아직 보이면 안 되는 주문이 보인다")`,
       );
+    if (store.isLoggedIn) await this.look(kind, page);
     return { page, order };
   }
 

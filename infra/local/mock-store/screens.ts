@@ -218,7 +218,7 @@ const optionGroup = (name: string, display: "chips" | "list", at: number) =>
     <div data-values></div>
   </fieldset>`;
 
-function optionNames(product: Product, options: string[]): string {
+export function optionNames(product: Product, options: string[]): string {
   return options
     .map(
       (id, group) =>
@@ -388,7 +388,7 @@ export function sheetPart(store: Store): Html {
 }
 
 /** 결제가 끝나지 않은 까닭이다. `done` 은 완료 화면으로, `auth` 와 `dialog`, `login` 은 다른 화면으로 간다. */
-const STOPPED: Record<
+export const STOPPED: Record<
   Exclude<Outcome, "done" | "auth" | "dialog" | "login">,
   [title: string, text: string]
 > = {
@@ -532,7 +532,7 @@ export const finishScreen = (): string =>
 
 // ── 내역
 
-const orderedAt = (order: Order): string =>
+export const orderedAt = (order: Order): string =>
   new Date(order.orderedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 
 const names = (catalog: Catalog, order: Order): string =>
