@@ -189,10 +189,19 @@ public class DeployCheckCleaner {
     public void archiveLeftTasks() {
         for (CurrentUser evaluation : evaluationUsers.all()) {
             try {
-                tasks.list(evaluation).stream().map(TaskDetail::task).forEach(task -> tasks.archive(evaluation, task.publicId()));
+                tasks.list(evaluation).forEach(detail -> archiveLeft(evaluation, detail.task().publicId()));
             } catch (RuntimeException ex) {
-                log.warn("앞 서버의 평가가 남긴 예약 작업을 보관 처리하지 못했다 userId={}", evaluation.id(), ex);
+                log.warn("앞 서버의 평가가 남긴 예약 작업을 읽지 못했다 userId={}", evaluation.id(), ex);
             }
+        }
+    }
+
+
+    private void archiveLeft(CurrentUser evaluation, UUID taskId) {
+        try {
+            tasks.archive(evaluation, taskId);
+        } catch (RuntimeException ex) {
+            log.warn("앞 서버의 평가가 남긴 예약 작업을 보관 처리하지 못했다 taskId={}", taskId, ex);
         }
     }
 

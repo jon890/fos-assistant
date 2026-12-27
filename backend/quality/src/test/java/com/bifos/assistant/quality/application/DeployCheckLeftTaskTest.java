@@ -2,6 +2,7 @@ package com.bifos.assistant.quality.application;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -80,7 +81,7 @@ class DeployCheckLeftTaskTest {
 
 
     @Test
-    @DisplayName("서버가 뜰 때는 평가 DB 를 읽지 않고 평가 사용자의 확인 작업과 문항이 만든 작업을 모두 보관 처리하며, 한 사람의 실패가 다음 사람을 막지 않는다")
+    @DisplayName("서버가 뜰 때는 평가 DB 를 읽지 않고 평가 사용자의 확인 작업과 문항이 만든 작업을 모두 보관 처리하며, 한 사람이나 한 작업의 실패가 다음 것을 막지 않는다")
     void archivesAtStartWithoutEvalDb() {
         CurrentUser broken = new CurrentUser(1L, "a@quality.invalid", "평가 사용자", 1L, UserRole.MEMBER);
         CurrentUser next = new CurrentUser(2L, "b@quality.invalid", "평가 사용자", 2L, UserRole.MEMBER);
@@ -91,6 +92,7 @@ class DeployCheckLeftTaskTest {
         when(tasks.list(next)).thenReturn(List.of(new TaskDetail(left, null), new TaskDetail(other, null)));
         UUID leftId = left.publicId();
         UUID otherId = other.publicId();
+        doThrow(new IllegalStateException("보관하지 못했다")).when(tasks).archive(next, leftId);
 
         cleaner.archiveLeftTasks();
 
