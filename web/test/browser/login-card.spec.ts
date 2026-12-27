@@ -530,7 +530,9 @@ for (const how of ["직접", "저절로"] as const)
     ];
     await expect(page.getByTestId("login-card")).toHaveCount(0);
     await expect(lines).toHaveText(expired);
-    expect(closes).toEqual([{ outcome: how === "저절로" ? "DONE_AUTO" : "DONE" }]);
+    expect(closes).toEqual([
+      { outcome: how === "저절로" ? "DONE_AUTO" : "DONE" },
+    ]);
     await page.reload();
     await expect(lines).toHaveText(expired);
     await expect(page.getByTestId("login-card")).toHaveCount(0);
