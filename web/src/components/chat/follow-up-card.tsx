@@ -173,7 +173,7 @@ export function FollowUpCard({ followUp }: { followUp: FollowUpView }) {
       aria-label="할 일"
       data-testid="follow-up-card"
       data-follow-up-status={followUp.status}
-      className="rounded-lg border border-border bg-card p-3 text-sm"
+      className="flow-card rounded-lg border border-border bg-card p-3 text-sm"
     >
       <p className="text-xs text-muted-foreground">{headOf(followUp)}</p>
       <p className="mt-1 font-medium break-words whitespace-pre-wrap">

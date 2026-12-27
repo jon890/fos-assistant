@@ -280,6 +280,19 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
+    /** 이 대화에서 내역에 주문이 없는 것을 확인했지만 주문서를 다시 열지 못해 닫힌 결제다. 결제되지 않은 것을 알므로 결과를 모른다고 하지 않는다. */
+    List<PaymentFlow> absentPayments(AgentExecution origin) {
+        return roots(origin.userId(), origin.conversationId()).stream()
+            .filter(root -> neverReopened(root.flow(), handoffRows(root.first().id()).stream().map(ConnectorAction::handoff).toList())).map(PaymentRoot::flow).toList();
+    }
+
+
+    /** 사람이 응답한 뒤 서버나 비서가 결제 결과를 확인하는 같은 구매의 주문서다. 새 주문서를 거절하는 {@link #unknownPayments} 와 달리 화면을 판단하거나 정리하는 때도 든다. 알리기만 한다. */
+    List<PaymentFlow> checkingPayments(AgentExecution origin) {
+        return purchaseSheets(origin).map(PaymentRoot::flow).filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase())).toList();
+    }
+
+
     /** 같은 구매의 주문서 묶음이다. */
     private Stream<PaymentRoot> purchaseSheets(AgentExecution origin) {
         return roots(origin.userId(), origin.conversationId()).stream()
@@ -2069,8 +2082,8 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 사람이 방금 누른 단추의
-     * 결과라 보고 글이 안내한다. 보고할 실행이 실패했으면 {@link PaymentTodos#returnToTodo} 가 알린다.
+     * "지금 하기" 로 다시 시작한 묶음을 할 일로 돌려 둔다. 할 일이 이미 닫혔거나 없으면 결과 모름으로 닫는다. 대화 알림은 남기지 않는다. 비서가 내역을
+     * 보고한 결과면 보고 글이 안내하고, 보고 없이 돌리면 부르는 {@link PaymentTodos} 가 알린다.
      */
     void redefer(PaymentRoot locked, Instant now) {
         PaymentFlow flow = locked.flow();
@@ -2289,6 +2302,11 @@ public class PaymentFlows implements PaymentFlowHooks {
         if (flow.phase() != PaymentPhase.HANDED) {
             // 다시 알림 시계는 사람이 화면을 받은 HANDED 에서만 돈다(스펙 REQ7)
             first.stopPaymentClock();
+        }
+        if (flow.phase().ended() || flow.phase() == PaymentPhase.DEFERRED) {
+            // 이 화면 때문에 미룬 앞 결제의 확인을 이어 간다. 내역 읽기로 넘어간 결제는 그 이어 가기가 앞 결제부터 시킨다
+            Long conversationId = first.conversationId();
+            afterCommit(() -> continuations.resumeHeldLater(conversationId));
         }
     }
 

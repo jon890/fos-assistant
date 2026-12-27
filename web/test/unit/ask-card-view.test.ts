@@ -63,9 +63,9 @@ test("설명이 있는 선택지는 목록 행이고 이름과 설명을 함께 
   assert.match(first, /느긋하게 준비해요/);
 });
 
-test("이모지가 모두 있는 하나 고르기는 타일이고 추천을 맨 앞에 골라 두며 보내기 단추가 없다", () => {
+test("이모지가 모두 있는 하나 고르기는 칩이고 추천을 맨 앞에 골라 두며 보내기 단추가 없다", () => {
   const { card } = answer(ASK_QUICK_PROBE);
-  assert.equal(layoutOf(card), "tiles");
+  assert.equal(layoutOf(card), "chips");
   const options = byTestId(card, "ask-option");
   assert.equal(options.length, 3);
   assert.match(textOf(options[0]), /돈가스/);

@@ -24,7 +24,7 @@
 | `admin.model.presentation.ModelAdminController` | 다시 읽기 경로와 관리자 검사. 응답 모양은 `ModelAdminDtos` 에 둔다 |
 | `web/src/app/api/admin/model-catalog/refresh/route.ts` | 브라우저의 요청을 Control Plane 으로 넘기는 서버 라우트([rule-55](../../../code-rules/rule-55.md)) |
 | `web/packages/admin/src/lib/model-settings.ts` | 다시 읽기를 부르는 함수와 숨김 후보만 다시 읽는 함수 |
-| `web/packages/admin/src/components/admin/model-admin-panel.tsx` | "목록 새로 읽기" 단추와 안내. 두 절(그룹 모델 설정, 모델 숨김)이 같은 다시 읽기를 쓰므로 둘의 부모가 갖는다 |
+| `web/packages/admin/src/components/admin/model-admin-panel.tsx` | "목록 새로 읽기" 단추와 안내. 두 절(전체 모델 설정, 모델 숨김)이 같은 다시 읽기를 쓰므로 둘의 부모가 갖는다 |
 | `web/src/components/chat/model-picker.tsx` | 세로 목록 |
 | `web/packages/shared/src/lib/model-tiers.ts` | `<모델> · <강도>` 문구를 만드는 함수 하나. 입력창과 예약 작업 화면이 함께 쓴다 |
 
@@ -79,7 +79,7 @@ Hermes 가 답하지 않은 것, profile key 가 없는 것처럼 읽기에서 �
 | 숨김 후보를 받았다 | 숨김 폼을 그린 채 후보만 바꾼다. 폼을 다시 만들지 않아 저장 전에 고친 체크가 남는다([rule-61](../../../code-rules/rule-61.md)) |
 | 둘 가운데 하나가 실패했거나 목록 없이 왔다 | 그 절은 앞 선택지를 그대로 두고 실패 안내를 보인다. 선택지를 비우지 않는다 |
 
-「그룹 모델 설정」 의 고치던 값(저장 전 단계 선택)도 지우지 않는다. `GroupTierSettings` 는 부모가 올린 다시 읽기 횟수를 받아 목록만 다시 읽는다.
+「전체 모델 설정」 의 고치던 값(저장 전 단계 선택)도 지우지 않는다. `GroupTierSettings` 는 부모가 올린 다시 읽기 횟수를 받아 목록만 다시 읽는다.
 
 ### 단계 목록 응답
 

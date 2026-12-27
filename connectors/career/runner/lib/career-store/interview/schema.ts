@@ -30,10 +30,6 @@ export const interviewQuestionSchema = z
   })
   .strict();
 
-export const progressQuerySchema = z
-  .object({ drillType: interviewDrillTypeSchema })
-  .strict();
-
 export const attemptBodySchema = z
   .object({
     attemptId: z.uuid(),
@@ -81,26 +77,6 @@ export const topicProgressSchema = z.object({
   lastPassedDate: z.string().nullable(),
 });
 
-export const progressResponseSchema = z.object({
-  items: z.array(topicProgressSchema),
-});
-export const attemptResponseSchema = z.object({
-  attemptId: z.uuid(),
-  evaluatedOn: z.string(),
-  progress: topicProgressSchema,
-});
-export const personalQuestionsResponseSchema = z.object({
-  items: z.array(interviewQuestionSchema),
-});
-export const personalQuestionUpsertResponseSchema = z.object({
-  questionId: z.string(),
-  drillType: interviewDrillTypeSchema,
-  topic: z.string(),
-  enabled: z.boolean(),
-  updatedAt: z.string(),
-});
-
 export type AttemptBody = z.infer<typeof attemptBodySchema>;
-export type PersonalQuestionBody = z.infer<typeof personalQuestionBodySchema>;
 export type TopicProgress = z.infer<typeof topicProgressSchema>;
 export type InterviewQuestion = z.infer<typeof interviewQuestionSchema>;

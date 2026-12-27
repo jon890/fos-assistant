@@ -5,7 +5,7 @@ import { fetchAgentTools } from "@/lib/agent-api";
 import type { AgentToolsView } from "@/lib/agent";
 
 /**
- * 대화 에이전트가 문서를 읽을 수 있는지다. 켜진 도구에 셸이나 파일 도구(`SHELL_OR_FILE_TOOLSETS`)가 하나라도 있으면 참이다.
+ * 대화 에이전트가 문서를 읽을 수 있는지다. 켜진 도구에 셸이나 파일 도구가 하나라도 있으면 참이고, 그 판정은 서버가 한다.
  * 실행 공간 밖 셸은 켤 수 없으므로 켜져 있으면 실행 공간이 있다(docs/features/connectors/career-evidence/design.md 의 「대화 문서 첨부」).
  *
  * <p>첨부를 받는 에이전트(요청자가 주인인 비공개 에이전트)만 묻는다. 아직 모르거나 읽지 못하면 null 이고, 화면은 그때 막지 않는다.

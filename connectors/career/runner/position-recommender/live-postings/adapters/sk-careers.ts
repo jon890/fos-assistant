@@ -13,6 +13,11 @@ import {
   isTargetRole,
   norm,
 } from "../policy.ts";
+import {
+  type PostingSections,
+  readPageText,
+  readPostingSections,
+} from "../posting-sections.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://www.skcareers.com";
@@ -101,22 +106,12 @@ async function fetchList(): Promise<SkListResponse> {
   return JSON.parse(res.text) as SkListResponse;
 }
 
-function stripHtml(html: string): string {
-  return cleanDetail(
-    html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&#([0-9]+);/g, (_, code) => String.fromCharCode(Number(code))),
-    5000,
-  );
-}
-
-async function fetchDetailText(noticeId: string): Promise<string> {
+async function fetchDetailHtml(noticeId: string): Promise<string> {
   const res = await fetchText(
     `${HOST}/Recruit/Detail/${encodeURIComponent(noticeId)}`,
   );
-  return res.ok ? stripHtml(res.text) : "";
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text;
 }
 
 function normalizeSkDate(raw: string | undefined): string {
@@ -170,7 +165,63 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-async function postingFromJob(job: SkJob): Promise<Posting | null> {
+/** 본문 상자의 큰 절. 그 안의 "담당 업무" 나 "우대사항" 같은 작은 제목으로는 절을 바꾸지 않는다. */
+const FORM_SECTIONS: readonly [keyof PostingSections, RegExp][] = [
+  ["mainTasks", /^이런 일을 합니다/],
+  ["requirements", /^이런 분과 함께/],
+  ["preferred", /^이런 경험이 있다면/],
+];
+
+/** 본문 상자의 안쪽 HTML 이다. 공고 제목과 단추, 비슷한 공고는 이 상자 밖에 있다. */
+function detailContent(html: string): string {
+  const page = html.replace(/<!--[\s\S]*?-->/g, " ");
+  const open =
+    /<div\b[^>]*class=["'][^"']*\bdetail-content-wrapper\b[^"']*["'][^>]*>/i.exec(
+      page,
+    );
+  if (!open) return "";
+  const inner = page.slice(open.index + open[0].length);
+  let depth = 1;
+  for (const tag of inner.matchAll(/<(\/?)div\b[^>]*>/gi)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) return inner.slice(0, tag.index);
+  }
+  return inner;
+}
+
+/**
+ * 폼으로 쓴 공고는 큰 절로만 나누고, 그 구조가 없는 페이지만 줄 제목으로 나눈다.
+ * 업무 큰 절의 이름을 몰라도 자격이 있으면, 아는 첫 절 앞의 글을 업무로 둔다.
+ */
+function readSkSections(html: string, title: string): PostingSections {
+  const content = detailContent(html);
+  const parts = content.split(
+    /<h2\b[^>]*class=["'][^"']*\bdetail-content-title\b[^"']*["'][^>]*>([\s\S]*?)<\/h2>/i,
+  );
+  const sections = { mainTasks: "", requirements: "", preferred: "" };
+  const intro = [readPageText(parts[0])];
+  let beforeSections = true;
+  // split 은 제목 앞의 글 다음에 제목과 그 절의 글을 번갈아 준다.
+  for (let index = 1; index < parts.length; index += 2) {
+    const name = readPageText(parts[index]);
+    const kind = FORM_SECTIONS.find(([, pattern]) => pattern.test(name))?.[0];
+    const text = readPageText(parts[index + 1]);
+    if (kind) {
+      sections[kind] = text;
+      beforeSections = false;
+    } else if (beforeSections) intro.push(name, text);
+  }
+  if (!sections.mainTasks && sections.requirements)
+    sections.mainTasks = intro.filter(Boolean).join(" ");
+  return sections.mainTasks || sections.requirements
+    ? sections
+    : readPostingSections(content || html, title, {
+        bodyOnly: Boolean(content),
+      });
+}
+
+/** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
+export function parseSkPosting(job: SkJob, detailHtml: string): Posting | null {
   const id = norm(job.noticeID);
   const title = cleanDetail(job.title, 180);
   const company = cleanDetail(job.corpName, 120);
@@ -191,8 +242,6 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   if (PHYSICAL_INFRA_TITLE_KEYWORDS.some((keyword) => title.includes(keyword)))
     return null;
 
-  const detailText = await fetchDetailText(id);
-  const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${detailText}`;
   const roleText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""}`;
   if (isIneligibleEmployment(title, job.workingType)) return null;
   if (isNonTargetTitle(title)) return null;
@@ -207,6 +256,9 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
   )
     return null;
 
+  const sections = readSkSections(detailHtml, title);
+  // 페이지 전체를 읽으면 비슷한 공고의 기술 이름이 섞이고, 그 목록이 바뀔 때마다 내용 해시도 바뀐다.
+  const fullText = `${company} ${title} ${job.jobRole ?? ""} ${job.recruitType ?? ""} ${job.workingType ?? ""} ${Object.values(sections).join(" ")}`;
   const due = normalizeDate(job.end);
   return {
     source: "sk-careers",
@@ -226,12 +278,7 @@ async function postingFromJob(job: SkJob): Promise<Posting | null> {
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    mainTasks: cleanDetail(
-      detailText || `${title} / ${job.jobRole ?? ""}`,
-      650,
-    ),
-    requirements: cleanDetail(detailText, 650),
-    preferred: "",
+    ...sections,
   };
 }
 
@@ -253,14 +300,27 @@ export const skCareersAdapter: SourceAdapter = {
       rawCount = jobs.length;
       for (const job of jobs) {
         try {
-          const posting = await postingFromJob(job);
-          if (posting) postings.push(posting);
-          else skippedCount++;
+          if (!parseSkPosting(job, "")) {
+            skippedCount++;
+            continue;
+          }
+          let detailHtml = "";
+          try {
+            detailHtml = await fetchDetailHtml(norm(job.noticeID));
+          } catch (error) {
+            failedCount++;
+            errors.push(`sk-careers detail ${job.noticeID ?? ""}: ${error}`);
+          }
+          const posting = parseSkPosting(job, detailHtml);
+          if (!posting) continue;
+          if (detailHtml && !posting.mainTasks && !posting.requirements)
+            errors.push(
+              `sk-careers detail ${job.noticeID ?? ""}: 업무와 자격을 찾지 못했다`,
+            );
+          postings.push(posting);
         } catch (error) {
           failedCount++;
-          errors.push(
-            `sk-careers detail failed ${job.noticeID ?? ""}: ${error}`,
-          );
+          errors.push(`sk-careers parse ${job.noticeID ?? ""}: ${error}`);
         }
       }
     } catch (error) {

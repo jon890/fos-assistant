@@ -46,12 +46,6 @@ public class McpMemoryReadTool implements McpTool<MemoryReadArguments> {
 
 
     @Override
-    public String lead() {
-        return "Read the full body of a saved memory item by its id.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
     }

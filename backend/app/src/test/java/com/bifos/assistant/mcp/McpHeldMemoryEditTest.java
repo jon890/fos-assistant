@@ -37,7 +37,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -127,18 +126,6 @@ class McpHeldMemoryEditTest {
         conversation = conversations.save(Conversation.startedBy(user.id(), "가림 고침 대화", agent.id(), Instant.now()));
         root = McpCallSigner.newRoot();
         run = McpCallSigner.running(executions, agents, user.id(), conversation.id(), PROFILE, root);
-    }
-
-
-    @AfterEach
-    void tearDown() {
-        jdbc.update("DELETE FROM decision_feedback_event WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", user.id());
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id = ?", conversation.id());
-        jdbc.update("DELETE FROM conversation WHERE id = ?", conversation.id());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

@@ -13,15 +13,23 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Terms;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Variant;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -131,31 +139,40 @@ class LastChoiceTest {
     }
 
 
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-        "달빛 정거장|극장 A, 화요일|달빛 정거장 · 극장 A, 화요일 14:30 2관",
-        "달빛 정거장 (극장 A 화요일 14:30)|극장 A, 화요일|달빛 정거장 · 극장 A, 화요일 14:30 2관",
-        "화요일 밤|극장 A, 화요일|화요일 밤 · 극장 A, 화요일 14:30 2관",
-        "달빛 정거장|달빛 정거장, 극장 A 화요일|달빛 정거장, 극장 A 화요일 14:30 2관",
-        "극장|극장A, 화요일|극장 · 극장A, 화요일 14:30 2관",
-        "14:30 2관|극장 A, 화요일|극장 A, 화요일 14:30 2관"})
-    @DisplayName("회차 앞에 승인 카드에 보이는 이름을 붙이고, 회차 글에 이미 있는 이름은 두 번 쓰지 않는다")
-    void namesShowtimeOnce(String title, String group, String shown) {
-        var row = new Candidate("a", title, "극장 A", "https://example.com/a", null, null, 12000L, null, true, null, null, null, true, List.of(), group, "14:30 2관");
-        assertThat(row.namedShowtime()).contains(shown);
+    @TestFactory
+    @DisplayName("회차 앞에 붙는 영화 이름은 웹과 같은 표를 따른다")
+    Stream<DynamicTest> namesShowtimeLikeWeb() {
+        return showtimeTable("cases").map(row -> DynamicTest.dynamicTest(row.get("name").asString(), () -> assertThat(
+            titled("a", row.get("title").asString(), row.get("slotGroup").asString(), row.get("slotLabel").asString()).namedShowtime()).contains(row.get("handoff").asString())));
     }
 
 
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-        "달빛 정거장 · 별관 14:30|별관 14:30|달빛 정거장", "달빛 정거장 (2명, 매진)|14:30 매진|달빛 정거장 (2명)", "달빛 정거장 (매진, 2명)|14:30 매진|달빛 정거장 (2명)",
-        "달빛 정거장 (별관, 매진)|별관 매진|달빛 정거장", "달빛 정거장 · 별관 · 자막|별관|달빛 정거장 · 자막", "[별관] 달빛 정거장|별관|달빛 정거장",
-        "달빛 정거장 (감독판) 14:30|14:30|달빛 정거장 (감독판)", "달빛 정거장 (감독판 · 자막)|14:30|달빛 정거장 (감독판 · 자막)", "달빛 · 정거장|별관 · 14:30|달빛 · 정거장",
-        "달빛 (별관 (매진) 자막)|별관 매진|달빛 (자막)"})
-    @DisplayName("이름에서 회차와 겹치는 낱말을 빼면 남은 구분 기호와 짝이 없는 괄호도 정리하고, 이름에 있던 괄호와 기호는 그대로 둔다")
-    void tidiesNameBesideShowtime(String title, String label, String name) {
-        var row = new Candidate("a", title, "극장 A", "https://example.com/a", null, null, 12000L, null, true, null, null, null, true, List.of(), "극장 A, 화요일", label);
-        assertThat(row.namedShowtime()).contains(name + " · 극장 A, 화요일 " + label);
+    @TestFactory
+    @DisplayName("단추 글이 같은 두 회차가 이름으로 구별될 때만 받는 것은 웹과 같은 표를 따른다")
+    Stream<DynamicTest> distinguishesSlotsLikeWeb() {
+        return showtimeTable("pairs").map(row -> DynamicTest.dynamicTest(row.get("name").asString(), () -> {
+            String label = row.get("slotLabel").asString();
+            var listing = slots(titled("a", row.get("titles").get(0).asString(), "극장 A, 화요일", label), titled("b", row.get("titles").get(1).asString(), "극장 A, 화요일", label));
+            if (row.get("distinct").asBoolean()) {
+                assertThatCode(listing::requireDistinctSlots).doesNotThrowAnyException();
+            } else {
+                assertThatThrownBy(listing::requireDistinctSlots).isInstanceOf(LastChoice.FieldMismatch.class);
+            }
+        }));
+    }
+
+
+    private static Stream<JsonNode> showtimeTable(String part) {
+        try {
+            return JsonMapper.builder().build().readTree(Files.readString(Path.of("../test/fixtures/showtime-names.json"))).get(part).valueStream();
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
+    }
+
+
+    private static Candidate titled(String id, String title, String group, String label) {
+        return new Candidate(id, title, "극장 A", "https://example.com/a", null, null, null, null, true, null, null, null, true, List.of(), group, label);
     }
 
 
