@@ -21,6 +21,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
+import com.bifos.assistant.testsupport.TestSharedQuotaGate;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +37,7 @@ class ModelExecutionStartTest {
     private final AgentProfileChanges profileChanges = mock(AgentProfileChanges.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<PersonalCredentialFailures> failures = mock(ObjectProvider.class);
-    private final ModelExecutionStart start = new ModelExecutionStart(profileChanges, failures);
+    private final ModelExecutionStart start = new ModelExecutionStart(profileChanges, failures, TestSharedQuotaGate.withQuotaLeft());
 
 
     @Test

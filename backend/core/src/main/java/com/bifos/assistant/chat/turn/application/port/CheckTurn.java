@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application.port;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
 import com.bifos.assistant.chat.turn.application.dto.CheckAnswer;
 import com.bifos.assistant.instruction.domain.InstructionSet;
 import java.util.List;
@@ -52,6 +53,12 @@ public interface CheckTurn {
 
     /** 품질 평가가 연 살펴보기인가. 참이면 하루 한도에서 뺀다. 빠뜨리면 평가가 한도에 들므로 기본값을 두지 않는다. */
     boolean evaluation();
+
+
+    /** 살펴보기를 열기 전에 본 하루 한도의 판정이다. null 이면 turn 이 판정한다. */
+    default SharedQuotaDecision quota() {
+        return null;
+    }
 
 
     /** 이번 살펴보기를 새 session 으로 시작할지다. */

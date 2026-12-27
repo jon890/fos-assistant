@@ -60,6 +60,9 @@ import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
 import com.bifos.assistant.usage.execution.domain.type.ReasoningEffortSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
+import com.bifos.assistant.user.domain.AppUser;
+import com.bifos.assistant.user.infra.AppUserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
@@ -79,6 +82,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -98,6 +102,15 @@ class StarterSuggestionServiceTest {
     private static final CurrentUser DAD = new CurrentUser(81L, "dad@example.com", "아빠", 1L, UserRole.MEMBER);
     private static final CurrentUser KID = new CurrentUser(82L, "kid@example.com", "아이", 1L, UserRole.MEMBER);
     private static final List<String> FOUR = List.of("일정 정리해 줘", "장보기 목록 만들어 줘", "날씨 알려 줘", "가계부 요약해 줘");
+
+    @Autowired
+    DailyQuotaService quotas;
+
+    @Autowired
+    AppUserRepository users;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Autowired
     LiveProperties<StarterProperties> properties;
@@ -157,6 +170,11 @@ class StarterSuggestionServiceTest {
         executionRows.deleteAll();
         agents.deleteAll();
         stub().reset();
+        // 만들기 전에 그 사용자의 하루 한도를 읽는다
+        for (CurrentUser each : List.of(DAD, KID)) {
+            jdbc.update("INSERT INTO app_user (id, email, display_name, group_id, role, created_at) VALUES (?, ?, ?, 1, 'MEMBER', CURRENT_TIMESTAMP)",
+                each.id(), each.email(), each.displayName());
+        }
         family = agents.save(Agent.of(
             "starter-family",
             "가족",
@@ -179,6 +197,27 @@ class StarterSuggestionServiceTest {
             clock,
             executor,
             DeployIntakeTestSupport.receiving());
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 쓴 사용자의 추천은 실행 줄 없이 건너뛰고 실패로 적지 않아, 한도가 채워지면 바로 다시 만든다")
+    void skipsQuietlyWhenSharedQuotaIsExhausted() {
+        AppUser user = users.save(AppUser.of("starter-quota@example.com", "사용자A", 1L, UserRole.MEMBER));
+        CurrentUser owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
+        quotas.changeLimit(owner.id(), 0L);
+        answerWith(json(FOUR));
+
+        service.read(owner, "starter-family");
+        executor.awaitAll();
+
+        assertThat(executionRows.findAll()).isEmpty();
+        assertThat(stub().received()).isEmpty();
+
+        quotas.changeLimit(owner.id(), null);
+        service.read(owner, "starter-family");
+        executor.awaitAll();
+        assertThat(service.read(owner, "starter-family").status()).isEqualTo(StarterStatus.READY);
     }
 
 

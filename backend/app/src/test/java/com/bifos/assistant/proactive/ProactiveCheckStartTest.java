@@ -53,6 +53,7 @@ import com.bifos.assistant.testsupport.SmallExecutionLimit;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.usage.execution.infra.ExecutionEventRepository;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Duration;
@@ -83,6 +84,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ProactiveCheckStartTest {
 
     private static final Duration WAIT_LIMIT = Duration.ofSeconds(10);
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     TrackingBackgroundTasks backgroundTasks;
@@ -206,6 +210,21 @@ class ProactiveCheckStartTest {
         });
         agents.deleteAllById(createdAgents);
         users.deleteAllById(createdUsers);
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 쓴 사용자가 단추로 연 살펴보기는 409 SHARED_QUOTA_EXHAUSTED 이고 자리도 살펴보기 줄도 남기지 않는다")
+    void rejectsManualCheckWhenSharedQuotaIsExhausted() throws Exception {
+        quotas.changeLimit(owner.id(), 0L);
+
+        mvc.perform(post("/api/v1/agents/{code}/proactive-check/runs", agent.code()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("SHARED_QUOTA_EXHAUSTED"));
+
+        assertThat(ownersConversations()).isEmpty();
+        assertThat(checks.findAll()).noneMatch(check -> check.userId().equals(owner.id()));
+        assertThat(stub().received()).isEmpty();
     }
 
 

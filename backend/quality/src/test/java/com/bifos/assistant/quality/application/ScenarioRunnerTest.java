@@ -22,6 +22,7 @@ import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.application.dto.ExecutionNotice;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.quality.domain.ScenarioDefinition.TaskFire;
+import com.bifos.assistant.testsupport.TestSharedQuotaGate;
 import com.bifos.assistant.usage.execution.application.ExecutionToolOutcomes;
 import com.bifos.assistant.worklog.application.WorkLogReads;
 import com.bifos.assistant.task.application.dto.EvaluationBriefingRun;
@@ -175,7 +176,7 @@ class ScenarioRunnerTest {
     void setUp() {
         runner = new ScenarioRunner(runs, rows, cleaner, conversations, observer, driver, evaluationUsers, users, chat, followUps,
             new ScenarioMeaningJudge(runs, executions, runtimes, TestModelAskRuns.of(runtimes, mock(UserExecutionLimiter.class), executions), modelTiers,
-                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures), personalFailures),
+                new ModelExecutionStart(TestAgentProfileChanges.lockedOn(primary), credentialFailures, TestSharedQuotaGate.withQuotaLeft()), personalFailures),
             mock(BackgroundTasks.class), rooms, briefings, briefingNews,
             new ScenarioUnattended(briefings, toolOutcomes, notifications, chat, actionRoots, workLogs, bindingLookup, driver, observer, followUps,
                 skillDelegations, suggestions, clock),

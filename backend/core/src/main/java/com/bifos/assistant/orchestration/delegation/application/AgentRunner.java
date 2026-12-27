@@ -183,7 +183,7 @@ public class AgentRunner {
             viewOnly);
         StartedModelExecution<ChildStart> started;
         try {
-            started = modelExecutionStart.start(user, agent, startKind(kind, known, parentExecutionId),
+            started = modelExecutionStart.start(user, agent, startKind(kind, known, parentExecutionId), input.quota(),
                 current -> followedModel(user, conversation, current, parentExecutionId, input, tier, unattended)
                     .orElseGet(() -> resolveModel(user, conversation, current, parentExecutionId, input.picked(), tier, unattended)),
                 (current, resolved, quota) -> new ChildStart(current, startExecution(

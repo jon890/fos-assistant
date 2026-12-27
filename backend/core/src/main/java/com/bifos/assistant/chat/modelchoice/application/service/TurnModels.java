@@ -4,9 +4,12 @@ import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.modelchoice.application.DelegatedModelTiers;
 import com.bifos.assistant.chat.modelchoice.application.ModelTierService;
+import com.bifos.assistant.chat.modelchoice.application.SharedQuotaGate;
 import com.bifos.assistant.chat.modelchoice.application.dto.CategoryChoice;
 import com.bifos.assistant.chat.modelchoice.application.dto.OfferedTiers;
 import com.bifos.assistant.chat.modelchoice.application.dto.ResolvedModelTier;
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.dto.TurnModelSource;
 import com.bifos.assistant.model.domain.type.ModelTier;
 import com.bifos.assistant.shared.auth.CurrentUser;
@@ -24,6 +27,18 @@ public class TurnModels {
     private final ModelTierService modelTiers;
     private final DelegatedModelTiers delegatedTiers;
     private final FollowedModelTiers followedTiers;
+    private final SharedQuotaGate quotaGate;
+
+
+    /**
+     * 요약과 질문 저장보다 먼저 하루 한도를 판정한다. 결과는 {@code ModelExecutionStart} 까지 들고 간다.
+     *
+     * @return {@link SharedQuotaGate#before} 와 같다
+     * @throws com.bifos.assistant.shared.error.ApiException 다 썼고 넘길 구독이 없으면 {@code SHARED_QUOTA_EXHAUSTED}
+     */
+    public SharedQuotaDecision judgeQuota(CurrentUser user, Conversation conversation, Agent agent, StartKind kind, TurnModelSource source) {
+        return quotaGate.before(user, agent, kind, () -> resolve(user, conversation, agent, source));
+    }
 
 
     /** 이 turn 이 Hermes 에 보낼 값이다. */

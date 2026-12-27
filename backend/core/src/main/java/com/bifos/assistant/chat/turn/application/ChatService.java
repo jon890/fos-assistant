@@ -1,7 +1,10 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.modelchoice.application.dto.SharedQuotaDecision;
+import com.bifos.assistant.chat.modelchoice.application.dto.StartKind;
 import com.bifos.assistant.chat.modelchoice.application.service.FollowedModelTiers;
 import com.bifos.assistant.chat.delivery.application.dto.DeliveryItemRef;
+import com.bifos.assistant.chat.modelchoice.application.service.TurnModels;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
 import com.bifos.assistant.chat.reply.application.dto.CardAnswer;
 import com.bifos.assistant.chat.turn.application.dto.ActivitySummary;
@@ -98,6 +101,7 @@ public class ChatService {
     private final PlanEditTargets planEditTargets;
     private final CardAnswerOrigins cardAnswers;
     private final FollowedModelTiers followedTiers;
+    private final TurnModels turnModels;
 
 
     public ChatTurn send(CurrentUser user, Long conversationId, String text, String agentCode) {
@@ -254,6 +258,19 @@ public class ChatService {
         CurrentUser owner, Long conversationId, TurnHandle handle, String notice, String instruction, ModelTier tier,
         Consumer<ChatEvent> onEvent) {
         return runScheduledTurn(owner, conversationId, handle, instruction, new TurnIntent.Scheduled(notice, tier), onEvent);
+    }
+
+
+    /**
+     * 예약 작업의 지시를 판단하거나 무엇이든 저장하기 전에 하루 한도를 판정한다. 결과를 {@link TurnIntent.Scheduled} 에 실어 {@link #runScheduledTurn} 에 넘긴다.
+     *
+     * @throws ApiException 다 썼고 넘길 구독이 없으면 {@code SHARED_QUOTA_EXHAUSTED}
+     */
+    public SharedQuotaDecision judgeScheduledQuota(CurrentUser owner, Long conversationId, ModelTier tier, boolean evaluation) {
+        Routed routed = chatTurnRouting.route(owner, conversationId, "", null, List.of());
+        TurnIntent.Scheduled probe = new TurnIntent.Scheduled("", tier, null, true, evaluation);
+        return turnModels.judgeQuota(owner, routed.conversation(), routed.agent(),
+            evaluation ? StartKind.EVALUATION : TurnIntent.startKind(probe), TurnIntent.modelSource(probe));
     }
 
 

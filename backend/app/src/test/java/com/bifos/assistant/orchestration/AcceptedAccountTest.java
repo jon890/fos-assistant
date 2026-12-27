@@ -5,6 +5,7 @@ import static com.bifos.assistant.testsupport.PersonalAccountChoice.PERSONAL_PRO
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.SHARED_PROVIDER;
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 
@@ -36,11 +37,13 @@ import com.bifos.assistant.testsupport.PersonalAccountChoice;
 import com.bifos.assistant.testsupport.SmallExecutionLimit;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.type.QuotaScope;
+import com.bifos.assistant.usage.quota.application.DailyQuotaService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -62,6 +65,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AcceptedAccountTest extends SubtaskTestSupport {
 
     private static final String SKILL = "position-recommender";
+
+    @Autowired
+    DailyQuotaService quotas;
 
     @Autowired
     SkillDelegations skills;
@@ -168,6 +174,145 @@ class AcceptedAccountTest extends SubtaskTestSupport {
         assertThat(providersOf(first)).containsExactly(providerOf(personal));
         assertThat(providersOf(second)).containsExactly(providerOf(personal));
         assertAnsweredOn(first, personal);
+    }
+
+
+    @Test
+    @DisplayName("공용으로 맡긴 일이 사람 손을 기다리는 동안 하루 한도를 다 써도, 카드를 마치거나 결제가 이어 가기를 부르면 시작한 공용 계정으로 끝난다")
+    void waitingWorkResumesOnSharedAfterQuotaRunsOut() {
+        originOn(false);
+        String mark = held("[기다리는 일]");
+        Long work = create(origin, step(mark));
+        eventually(() -> submitted(mark), "일이 시작한다");
+        String session = row(work, 0).runtimeSessionId();
+        UUID handoff = insertAction(row(work, 0).currentExecutionId(), conversationId, null, "LOGIN", null, null);
+        release(mark);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.PAUSED, "로그인을 기다린다");
+        quotas.changeLimit(dad.id(), 0L);
+
+        loggedIn(handoff);
+        buttons.close(dad, conversationId, handoff, HandoffCloseOutcome.DONE);
+        scheduler.requestResume(dad.id(), row(work, 0).id());
+
+        eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "이어서 끝난다");
+        assertThat(stub().received().stream().filter(command -> session.equals(command.sessionId())).map(HermesRunCommand::provider))
+            .as("처음과 이어 간 실행").containsExactly(SHARED_PROVIDER, SHARED_PROVIDER);
+        assertAnsweredOn(mark, false);
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 쓴 뒤 맡긴 스킬은 넘길 구독이 있으면 그 계정을 적어 돌고, 없으면 질문과 하위 작업을 남기지 않고 거절한다")
+    void skillSwitchesOrIsRefusedWhenQuotaIsExhausted() {
+        originOn(false);
+        quotas.changeLimit(dad.id(), 0L);
+
+        Long work = askSkill("[넘긴 스킬]");
+        assertAccepted(work, true);
+        eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "구독으로 끝난다");
+        assertThat(providersOf("[넘긴 스킬]")).containsExactly(PERSONAL_PROVIDER);
+        assertAnsweredOn(SKILL, true);
+
+        account.removeSubscription();
+        long lines = messages.count();
+        long rows = subtasks.count();
+        assertExhausted(() -> skills.delegate(dad, conversationId, WORKER, "/" + WORKER + " · " + SKILL + " 거절", TextSource.PERSON));
+        assertThat(messages.count()).isEqualTo(lines);
+        assertThat(subtasks.count()).isEqualTo(rows);
+    }
+
+
+    @Test
+    @DisplayName("맡긴 스킬은 줄을 서는 동안 한도를 다 써도 받을 때 정한 공용 계정으로 끝나고 결과도 같은 계정으로 온다")
+    void queuedSkillFinishesOnSharedAfterQuotaRunsOut() {
+        originOn(false);
+        fillUserSlots();
+        Long work = askSkill("[줄 선 스킬]");
+        quotas.changeLimit(dad.id(), 0L);
+
+        releaseUserSlots();
+
+        eventually(() -> row(work, 0).status() == SubtaskStatus.SUCCEEDED, "자리가 나 끝난다");
+        assertThat(providersOf("[줄 선 스킬]")).containsExactly(SHARED_PROVIDER);
+        assertAnsweredOn(SKILL, false);
+    }
+
+
+    @Test
+    @DisplayName("하루 한도를 다 쓴 뒤 시작한 계획은 넘길 구독이 있으면 모든 단계가 그 구독으로 돌고, 없으면 시작 전 그대로 남아 한도가 채워진 뒤 공용으로 시작한다")
+    void planSwitchesOrStaysPlannedWhenQuotaIsExhausted() {
+        originOn(false);
+        quotas.changeLimit(dad.id(), 0L);
+        Long switched = plan(planStep("a", "[넘긴 앞]", WORKER), planStep("b", "[넘긴 뒤]", CHIEF, "a"));
+        start(switched);
+        assertAccepted(switched, true);
+        eventually(() -> statuses(switched).stream().allMatch(SubtaskStatus.SUCCEEDED::equals), "두 단계가 끝난다");
+        assertThat(providersOf("[넘긴 앞]")).containsExactly(PERSONAL_PROVIDER);
+        assertThat(providersOf("[넘긴 뒤]")).containsExactly(PERSONAL_PROVIDER);
+
+        account.removeSubscription();
+        Long kept = plan(planStep("a", "[남은 계획]", WORKER));
+        assertExhausted(() -> start(kept));
+        assertThat(row(kept, 0).status()).isEqualTo(SubtaskStatus.PLANNED);
+        assertThat(row(kept, 0).quotaScope()).isNull();
+
+        quotas.changeLimit(dad.id(), null);
+        start(kept);
+        assertAccepted(kept, false);
+        eventually(() -> row(kept, 0).status() == SubtaskStatus.SUCCEEDED, "공용으로 끝난다");
+        assertThat(providersOf("[남은 계획]")).containsExactly(SHARED_PROVIDER);
+    }
+
+
+    @Test
+    @DisplayName("공유 에이전트의 단계는 구독으로 돌 수 없어 하루 한도를 다 쓴 뒤에는 계획을 시작하지 않고, 시작한 뒤 다 쓰면 끝까지 공용으로 돈다")
+    void planWithSharedAgentIsCheckedOnlyAtStart() {
+        originOn(true);
+        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", worker.id());
+        String first = held("[내 앞 단계]");
+        Long work = plan(planStep("a", first, CHIEF), planStep("b", "[공유 뒤 단계]", WORKER, "a"));
+        quotas.changeLimit(dad.id(), 0L);
+        assertExhausted(() -> start(work));
+        assertThat(statuses(work)).containsOnly(SubtaskStatus.PLANNED);
+
+        quotas.changeLimit(dad.id(), null);
+        start(work);
+        eventually(() -> submitted(first), "앞 단계가 시작한다");
+        quotas.changeLimit(dad.id(), 0L);
+        release(first);
+
+        eventually(() -> statuses(work).stream().allMatch(SubtaskStatus.SUCCEEDED::equals), "두 단계가 끝난다");
+        assertThat(providersOf("[공유 뒤 단계]")).containsExactly(SHARED_PROVIDER);
+    }
+
+
+    @Test
+    @DisplayName("자기 구독으로 도는 비서가 공유 에이전트에게 맡긴 일은 하루 한도를 다 썼으면 자동으로 다시 하지 않고 까닭과 함께 실패하고, 공용 비서가 맡긴 일은 그대로 돈다")
+    void delegationFromPersonalFailsOnceWhenQuotaIsExhausted() {
+        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", worker.id());
+        originOn(false);
+        AgentExecution shared = origin;
+        originOn(true);
+        quotas.changeLimit(dad.id(), 0L);
+
+        Long refused = create(origin, step("[구독이 맡긴 일]"));
+        Long kept = create(shared, step("[공용이 맡긴 일]"));
+
+        eventually(() -> row(refused, 0).status() == SubtaskStatus.FAILED, "맡기기가 실패한다");
+        assertThat(row(refused, 0).retryCount()).as("자동으로 다시 하지 않는다").isZero();
+        assertThat(executions.findById(row(refused, 0).currentExecutionId()).orElseThrow().errorCode())
+            .isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED.name());
+        assertThat(providersOf("[구독이 맡긴 일]")).isEmpty();
+        eventually(() -> row(kept, 0).status() == SubtaskStatus.SUCCEEDED, "공용 비서가 맡긴 일은 끝난다");
+        assertThat(providersOf("[공용이 맡긴 일]")).containsExactly(SHARED_PROVIDER);
+        eventually(() -> stub().received().stream().anyMatch(command -> command.input().contains(RESULT_ANSWER)
+            && command.input().contains("오늘 공용 AI 사용량을 다 썼고")), "비서가 까닭을 받는다");
+    }
+
+
+    private static void assertExhausted(ThrowingCallable request) {
+        assertThatThrownBy(request).isInstanceOfSatisfying(ApiException.class,
+            ex -> assertThat(ex.code()).isEqualTo(ErrorCode.SHARED_QUOTA_EXHAUSTED));
     }
 
 
