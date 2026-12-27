@@ -28,15 +28,16 @@ import lombok.experimental.Accessors;
  *
  * <p>상태 전이는 {@code docs/features/browser/user-browser/flow.md} 의 「상태 전이」 가 갖는다. 쿠키와 저장소, 열린 주소는 이 줄에 없다. 로그인 세션은 프로필 디렉터리에만 남는다.
  *
- * <p>{@code human_held_at} 과 {@code agent_control_at} 은 매핑하지 않는 옛 칸이다. 사람이 쥔 화면은 열린 넘기기 카드에서 읽고(일마다 브라우저 스펙 DECISION5),
- * 비서의 조작 스위치는 {@code app_user.browser_agent_off_at} 이다. {@code human_held_at} 은 자리 배정 PR 이 지운다.
+ * <p>한 줄이 일에 배정하는 자리 하나다. {@code work_key} 가 있으면 그 일이 쓰는 중이고, 없으면 빈 자리다. 배정과 반환은 {@code BrowserSeats} 만 한다.
  *
  * <p>전이는 {@link Version} 의 낙관적 잠금으로 하나씩만 일어난다. 허용하지 않는 전이는 {@link ErrorCode#BROWSER_BUSY} 다.
  */
 @Entity
 @Table(
     name = "user_browser",
-    uniqueConstraints = @UniqueConstraint(name = "uk_user_browser_user", columnNames = "user_id"))
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_user_browser_seat", columnNames = {"user_id", "seat_no"}),
+        @UniqueConstraint(name = "uk_user_browser_work", columnNames = {"user_id", "work_key"})})
 @Getter
 @Accessors(fluent = true)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -51,6 +52,18 @@ public class UserBrowser extends CreatedAtEntity {
 
     @Column(name = "user_id", nullable = false, updatable = false)
     private Long userId;
+
+    /** 사용자 안의 자리 번호다. 1부터 센다. */
+    @Column(name = "seat_no", nullable = false, updatable = false)
+    private int seatNo;
+
+    /** 지금 이 자리를 쓰는 일의 열쇠다. 빈 자리면 null 이다. */
+    @Column(name = "work_key", length = 80)
+    private String workKey;
+
+    /** 지금 일에 자리를 배정한 시각이다. 빈 자리면 null 이다. */
+    @Column(name = "assigned_at")
+    private Instant assignedAt;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
@@ -103,12 +116,57 @@ public class UserBrowser extends CreatedAtEntity {
 
     /** 새 브라우저다. 컨테이너 없이 {@code STOPPED} 로 생긴다. */
     public static UserBrowser create(Long userId, String profileKey, Instant now) {
+        return seat(userId, 1, profileKey, now);
+    }
+
+
+    /** 그 번호의 새 자리다. 아직 어느 일에도 배정하지 않았다. */
+    public static UserBrowser seat(Long userId, int seatNo, String profileKey, Instant now) {
         UserBrowser browser = new UserBrowser();
         browser.userId = userId;
+        browser.seatNo = seatNo;
         browser.profileKey = profileKey;
         browser.status = UserBrowserStatus.STOPPED;
         browser.updatedAt = now;
         return browser;
+    }
+
+
+    /** 빈 자리를 그 일에 배정한다. 끄는 중이거나 끄지 못해 컨테이너가 남은 자리는 배정하지 않는다. */
+    public void assign(String work, Instant now) {
+        if (!free()) {
+            throw new ApiException(ErrorCode.BROWSER_BUSY, "browser seat is not free");
+        }
+        this.workKey = work;
+        this.assignedAt = now;
+        this.updatedAt = now;
+    }
+
+
+    /** 일이 자리를 돌려준다. 컨테이너와 프로필은 건드리지 않는다. */
+    public void release(Instant now) {
+        this.workKey = null;
+        this.assignedAt = null;
+        this.updatedAt = now;
+    }
+
+
+    /** 일에 배정할 수 있는 빈 자리인가. */
+    public boolean free() {
+        return workKey == null && status != UserBrowserStatus.STOPPING && status != UserBrowserStatus.STARTING && !leftover();
+    }
+
+
+    /** 상한에 세는 자리인가. 배정했거나 컨테이너가 돌고 있을 수 있으면 센다. */
+    public boolean occupied() {
+        return workKey != null || leftover() || status == UserBrowserStatus.STARTING || status == UserBrowserStatus.RUNNING
+            || status == UserBrowserStatus.STOPPING;
+    }
+
+
+    /** 끄다 실패해 컨테이너가 남았을 수 있는가. */
+    private boolean leftover() {
+        return status == UserBrowserStatus.FAILED && browserRef != null;
     }
 
 

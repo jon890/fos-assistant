@@ -1010,7 +1010,7 @@ action을 지우면 실행 내용도 지운다.
 
 ### user_browser
 
-사용자 한 사람의 브라우저가 한 줄이다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
+사용자의 일에 배정하는 브라우저 자리 하나가 한 줄이다. `work_key` 가 비어 있으면 빈 자리다. 엔티티는 [`UserBrowser`](../core/src/main/java/com/bifos/assistant/browser/domain/UserBrowser.java) 다.
 
 ### browser_login_site_display
 

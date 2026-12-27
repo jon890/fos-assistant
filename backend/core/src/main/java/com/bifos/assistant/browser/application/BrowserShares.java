@@ -15,10 +15,10 @@ import lombok.NoArgsConstructor;
  * {@code RUNNING} 과 끄다 실패해 컨테이너가 남은 {@code FAILED} 이고, 그 줄은 주인 쪽 몫에 센다. 호출자가 켜기 잠금 안에서 부른다.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class BrowserShares {
+public final class BrowserShares {
 
     /** 평가 전용 사용자 전체가 함께 켤 수 있는 브라우저 수다(evaluation-user-access 스펙 DECISION13). 설정 값으로 두지 않는다. */
-    static final int EVALUATION_MAX_RUNNING = 1;
+    public static final int EVALUATION_MAX_RUNNING = 1;
 
     private static final List<UserBrowserStatus> COUNTED = List.of(UserBrowserStatus.STARTING, UserBrowserStatus.RUNNING);
 

@@ -78,6 +78,12 @@ public class UserBrowserService {
     }
 
 
+    /** 그 자리의 프로필 디렉터리 키다. 1번 자리는 자리를 나누기 전에 쓰던 프로필을 그대로 쓴다. */
+    public static String profileKey(Long userId, int seatNo) {
+        return seatNo == 1 ? profileKey(userId) : Sha256.hex("u" + userId + "/" + seatNo);
+    }
+
+
     /** 기능이 켜져 있는가. 꺼져 있으면 상태 조회 말고 모든 쓰기가 {@code BROWSER_DISABLED} 다. */
     public boolean enabled() {
         return properties.current().enabled();

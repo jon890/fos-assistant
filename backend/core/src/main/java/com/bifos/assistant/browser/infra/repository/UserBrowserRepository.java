@@ -37,6 +37,34 @@ public interface UserBrowserRepository extends JpaRepository<UserBrowser, Long> 
     long countRunningOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
 
 
+    /** 평가 전용 사용자의 자리 가운데 상한에 세는 수다. 배정했지만 아직 켜지 않은 자리도 센다. 인자는 {@link #countRunningOfEvaluation} 과 같다. */
+    @Query("""
+            select count(b) from UserBrowser b
+             where (b.workKey is not null or b.status in :counted or (b.status = :failed and b.browserRef is not null))
+               and exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
+            """)
+    long countOccupiedOfEvaluation(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
+
+
+    /** 평가 몫이 아닌 자리 가운데 상한에 세는 수다. 주인 행이 없는 줄도 센다. */
+    @Query("""
+            select count(b) from UserBrowser b
+             where (b.workKey is not null or b.status in :counted or (b.status = :failed and b.browserRef is not null))
+               and not exists (select u.id from AppUser u where u.id = b.userId and u.evaluation = true)
+            """)
+    long countOccupiedOfFamily(@Param("counted") Collection<UserBrowserStatus> counted, @Param("failed") UserBrowserStatus failed);
+
+
+    List<UserBrowser> findByUserIdOrderBySeatNoAsc(Long userId);
+
+
+    Optional<UserBrowser> findByUserIdAndWorkKey(Long userId, String workKey);
+
+
+    /** 일에 배정한 자리를 먼저 배정한 순서로 돌려준다. 서버가 다시 뜰 때 읽는다. */
+    List<UserBrowser> findByWorkKeyIsNotNullOrderByAssignedAtAscIdAsc();
+
+
     /** 그 사용자가 평가 전용 사용자인가. 켜기의 몫을 고를 때 읽는다. */
     @Query("select count(u) > 0 from AppUser u where u.id = :userId and u.evaluation = true")
     boolean ownerIsEvaluation(@Param("userId") Long userId);
