@@ -653,7 +653,6 @@ test("열쇠 없이 뜬 서비스와 다른 열쇠의 요청은 서명 없이 �
 });
 
 test("같은 요청을 다시 보내면 서명한 stale_request 로 거절되고 동작을 시작하지 않는다", async (t) => {
-  const service = await startService(t);
   const key = randomBytes(32);
   const own = await startService(t, { key });
   const made = signed(key, {
