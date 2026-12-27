@@ -125,3 +125,54 @@ test("Google 단추 선언의 토큰 env 는 서버 env 에 있고 단추가 세
     manifest.fields.map((field: { key: string }) => field.key),
   );
 });
+
+type ToolDeclaration = {
+  risk: string;
+  outbound?: boolean;
+  attended_only?: boolean;
+  secret_arguments?: string[];
+  scheduled_write?: { items: string; ids?: string; undone_by?: string };
+};
+
+const declaredTools = manifest.tools as Record<string, ToolDeclaration>;
+
+test("예약 작업에 연 도구는 휴지통과 라벨, 초안 셋뿐이고 필터와 보내기, 500통 도구는 닫혀 있다", () => {
+  // 새 쓰기 도구를 더해도 여기 적지 않으면 닫힌 채로 남는지 함께 본다.
+  const open = Object.entries(declaredTools)
+    .filter(([, tool]) => tool.scheduled_write !== undefined)
+    .map(([name]) => name);
+  expect(open.sort()).toEqual([
+    "create_draft",
+    "modify_labels",
+    "trash_messages",
+  ]);
+});
+
+test("예약 작업에 연 도구는 바깥으로 나가지 않는 쓰기이고 선언한 인자를 실제로 받는다", async () => {
+  await withMcp(createGmailServer({ env: {} }), async (client) => {
+    const { tools } = await client.listTools();
+    for (const tool of tools) {
+      const declared = declaredTools[tool.name];
+      const scheduled = declared.scheduled_write;
+      if (!scheduled) continue;
+      expect(declared.risk).toBe("WRITE");
+      expect(declared.outbound).toBe(false);
+      expect(declared.attended_only).toBeUndefined();
+      expect(declared.secret_arguments).toBeUndefined();
+      const inputs = Object.keys(tool.inputSchema.properties ?? {});
+      expect(inputs).toContain(scheduled.items);
+      // 대상 번호와 되돌리는 도구는 함께 적고, 되돌리는 도구도 같은 번호 칸을 받아야 되살린 메일을 견줄 수 있다.
+      expect(scheduled.ids === undefined).toBe(
+        scheduled.undone_by === undefined,
+      );
+      if (scheduled.ids === undefined || scheduled.undone_by === undefined)
+        continue;
+      expect(inputs).toContain(scheduled.ids);
+      expect(declaredTools[scheduled.undone_by].risk).toBe("WRITE");
+      const undo = tools.find((other) => other.name === scheduled.undone_by);
+      expect(Object.keys(undo?.inputSchema.properties ?? {})).toContain(
+        scheduled.ids,
+      );
+    }
+  });
+});
