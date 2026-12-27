@@ -40,7 +40,6 @@ import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.testsupport.SamplePriceCatalog;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.usage.execution.application.ExecutionDeliveryWriter;
-import com.bifos.assistant.usage.execution.application.dto.ExecutionEnded;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
@@ -199,7 +198,6 @@ class RecoveredRunRecorderTest {
         assertThat(messages.findByConversationIdOrderByIdAsc(conversation.id()))
             .extracting(ChatMessage::content)
             .contains("복구한 답");
-        assertThat(applicationEvents.stream(ExecutionEnded.class)).as("실행이 끝난 것을 알린다").containsExactly(new ExecutionEnded(row.id()));
     }
 
 

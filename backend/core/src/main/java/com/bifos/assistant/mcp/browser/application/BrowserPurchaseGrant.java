@@ -2,7 +2,6 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
-import com.bifos.assistant.usage.execution.application.dto.ExecutionEnded;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -52,7 +51,6 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /** 사용자가 읽은 탭과 현재 요소, 주문 준비 권한을 함께 확인한다. */
@@ -84,8 +82,10 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
-    /** 실행마다 탭별로 마지막에 읽은 주소다. 다른 탭을 읽고 돌아와도 남는다. 실행이 끝나면 지운다. */
+    /** 실행마다 탭별로 마지막에 읽은 주소다. 다른 탭을 읽고 돌아와도, 실행이 끝난 뒤에도 남는다. {@link #reads} 와 함께 밀려난다. */
     private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
+    /** 주소가 밀려난 실행의 가장 큰 번호다. 번호는 늘기만 하므로 이보다 크면 밀려난 적이 없다. */
+    private long lastForgotten;
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
@@ -297,6 +297,7 @@ public class BrowserPurchaseGrant {
             reads.remove(expired);
             assigned.remove(expired);
             addresses.remove(expired);
+            lastForgotten = Math.max(lastForgotten, expired);
         }
         rememberAddress(caller.executionId(), screen);
     }
@@ -310,13 +311,6 @@ public class BrowserPurchaseGrant {
         if (urls.size() < MAX_ADDRESSES || urls.containsKey(screen.tabId())) {
             urls.put(screen.tabId(), Objects.toString(screen.documentUrl(), ""));
         }
-    }
-
-
-    /** 끝난 실행이 읽은 주소를 잊는다. */
-    @EventListener
-    public synchronized void onExecutionEnded(ExecutionEnded ended) {
-        addresses.remove(ended.executionId());
     }
 
 
@@ -985,12 +979,15 @@ public class BrowserPurchaseGrant {
     }
 
 
-    /** 이 실행이 그 탭을 마지막으로 읽은 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 읽은 적 없는 탭이면 거짓이다. */
+    /**
+     * 이 실행이 그 탭을 마지막으로 읽은 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 읽은 적 없는 탭이면 거짓이고, 기억이 밀려났을 수 있으면
+     * 참이다.
+     */
     public synchronized boolean movedSinceRead(McpCaller caller, String tabId, String url) {
         Map<String, String> urls = addresses.getOrDefault(caller.executionId(), Map.of());
         String seen = urls.get(tabId);
         if (seen == null) {
-            return urls.size() >= MAX_ADDRESSES;
+            return urls.size() >= MAX_ADDRESSES || caller.executionId() <= lastForgotten;
         }
         return !seen.isEmpty() && !seen.split("#", 2)[0].equals(url.split("#", 2)[0]);
     }

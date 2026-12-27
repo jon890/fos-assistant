@@ -33,8 +33,8 @@ import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
+import com.bifos.assistant.usage.execution.domain.type.ExecutionStatus;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
-import com.bifos.assistant.usage.execution.application.dto.ExecutionEnded;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -137,17 +137,38 @@ class McpBrowserDialogAnswersTest {
 
 
     @Test
-    @DisplayName("다른 탭을 읽고 돌아와도 탭마다 마지막에 읽은 주소와 견주고, 실행이 끝나면 잊는다")
+    @DisplayName("다른 탭을 읽고 돌아와도 탭마다 마지막에 읽은 주소와 견준다")
     void remembersAddressPerTab() {
         purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
         purchase.remember(caller, page("T2", false, false));
 
         refusedForHuman();
         assertThat(service().answerable(caller, CONFIRM)).isFalse();
-        purchase.onExecutionEnded(new ExecutionEnded(30L));
-        assertThat(service().answerable(caller, CONFIRM)).as("다른 실행이 끝났다").isFalse();
-        purchase.onExecutionEnded(new ExecutionEnded(31L));
-        assertThat(service().answerable(caller, CONFIRM)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("탭을 읽은 실행이 끝난 뒤에도 읽은 주소를 기억해, 그 탭이 다른 주소로 옮겨 가 뜬 창은 답하지 않는다")
+    void keepsAddressAfterExecutionEnds() {
+        purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
+        when(execution.status()).thenReturn(ExecutionStatus.SUCCEEDED);
+
+        assertThat(service().answerable(caller, CONFIRM)).isFalse();
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("실행 수의 상한으로 읽은 주소가 밀려난 실행의 창은 답하지 않고, 그 뒤의 실행이면 답한다")
+    void refusesExecutionWhoseAddressesWereDropped() {
+        purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
+        for (long id = 100; id < 100 + 1024; id++) {
+            purchase.remember(caller(7L, execution(id)), page("N1", false, false));
+        }
+        refusedForHuman();
+        purchase.remember(caller, page("N1", false, false));
+        refusedForHuman();
+        assertThat(service().answerable(caller(7L, execution(5000L)), CONFIRM)).isTrue();
     }
 
 
