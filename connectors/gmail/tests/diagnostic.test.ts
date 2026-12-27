@@ -194,14 +194,7 @@ describe("Gmail 진단 줄", () => {
     fake.on("POST", "/token", { token_type: "Bearer" });
     try {
       await withMcp(server, (client) =>
-        expectFailure(
-          client,
-          "GMAIL_UNAVAILABLE",
-          "get_profile",
-          {},
-          false,
-          false,
-        ),
+        expectFailure(client, "GMAIL_UNAVAILABLE", "get_profile"),
       );
     } finally {
       fake.stop();

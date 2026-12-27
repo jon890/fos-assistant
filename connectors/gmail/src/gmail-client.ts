@@ -130,7 +130,6 @@ export class Gmail {
   /**
    * 요청 하나를 보내고 JSON 객체를 돌려준다. 실패는 선언된 코드로 바꾸고, 까닭은 모델에게 보내지 않는 진단 칸에 둔다.
    * 진단 칸은 단계(`token`, `api`), HTTP 상태 숫자, 예외 종류, 까닭 낱말뿐이다. 응답 본문과 주소는 넣지 않는다.
-   * 메일함을 바꾸기 전의 실패에는 바뀐 메일이 없다고 적는다. 적지 않으면 모델이 바뀌었는지 모른다고 답한다.
    */
   async request(
     ...args: Parameters<Gmail["exchange"]>
@@ -143,8 +142,12 @@ export class Gmail {
       return data;
     } catch (error) {
       this.touched ||= write && isOutcomeUnknown(error);
-      throw this.touched ? error : withNothingChanged(error);
+      throw error;
     }
+  }
+  /** 도구가 끝까지 처리하지 못한 실패다. 메일함을 바꾸기 전이면 바뀐 메일이 없다고 적는다. 적지 않으면 모델이 바뀌었는지 모른다고 답한다. */
+  failure(error: unknown) {
+    return this.touched ? error : withNothingChanged(error);
   }
   private async exchange(
     url: string,

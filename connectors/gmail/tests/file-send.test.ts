@@ -181,14 +181,7 @@ describe("내 Gmail 로 파일 보내기", () => {
     });
     try {
       await withMcp(server, (client) =>
-        expectFailure(
-          client,
-          "GMAIL_UNAVAILABLE",
-          "send_file_to_self",
-          input,
-          false,
-          false,
-        ),
+        expectFailure(client, "GMAIL_UNAVAILABLE", "send_file_to_self", input),
       );
       expect(fake.seen("POST", SEND)).toHaveLength(0);
     } finally {

@@ -156,7 +156,6 @@ export async function expectFailure(
   name: string,
   arguments_: Record<string, unknown> = {},
   exhausted = false,
-  unchanged = code === "GMAIL_UNAVAILABLE",
 ) {
   const { result, body } = await tool(client, name, arguments_);
   expect(result.isError).toBe(true);
@@ -167,7 +166,7 @@ export async function expectFailure(
         retry_after_seconds: 0,
       }
     : {};
-  // Gmail 이 답하지 않거나 한도로 거절한 실패는 바뀐 메일이 없다고 함께 알려야 한다.
-  const count = unchanged ? { changed_count: 0 } : {};
+  // 이 코드로 끝난 도구는 메일함을 바꾸지 않았다. 그렇다고 함께 알려야 한다.
+  const count = code === "GMAIL_UNAVAILABLE" ? { changed_count: 0 } : {};
   expect(body).toEqual({ error: { code, ...retry, ...count } });
 }
