@@ -463,6 +463,15 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
     int clearFoundLinkHashes(@Param("id") Long id);
 
 
+    /**
+     * 자리를 바꾸려고 대화 줄을 잠그고 그 자리를 읽는다. 잠금 읽기라 MySQL REPEATABLE READ 에서도 같은 트랜잭션의 앞선 스냅샷이 아니라 최신 값을 본다. 칸이 비면
+     * 자리가 null 이다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c.id as id, c.purpose as purpose, c.evaluationSession as session from Conversation c where c.id = :id")
+    Optional<EvaluationConversation> lockEvaluationConversation(@Param("id") Long id);
+
+
     /** 대화 하나와 그 자리다. 대화가 없거나 칸이 비었으면 빈 값이다. 자리는 엔티티로 읽지 않는다. */
     @Query("""
             select c.id as id, c.purpose as purpose, c.evaluationSession as session
@@ -473,7 +482,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, Long
 
 
     /**
-     * 평가 전용 사용자의 지우지 않은 대화일 때만 자리를 적는다. 실제 사용자의 대화에는 적지 못하고 0 을 돌려준다. {@link #findByIdForMessageWrite} 로 잠근 트랜잭션
+     * 평가 전용 사용자의 지우지 않은 대화일 때만 자리를 적는다. 실제 사용자의 대화에는 적지 못하고 0 을 돌려준다. {@link #lockEvaluationConversation} 로 잠근 트랜잭션
      * 안에서만 부른다.
      */
     @Modifying(flushAutomatically = true)

@@ -40,9 +40,9 @@ public record EvaluationSession(Instant deleteAfter, List<Uncleaned> uncleaned) 
     }
 
 
-    /** 이 대화의 실행을 고정한 모델이다. 고정한 주인을 비우면 없어진다. */
+    /** 이 대화의 실행을 고정한 모델이다. 앞 주인을 비우지 못해 고정이 둘이면 가장 나중에 붙은 것이다. 고정한 주인을 비우면 없어진다. */
     public Optional<ModelChoice> pinned() {
-        return uncleaned.stream().map(Uncleaned::model).filter(Objects::nonNull).findFirst();
+        return uncleaned.stream().map(Uncleaned::model).filter(Objects::nonNull).reduce((earlier, later) -> later);
     }
 
 
@@ -56,6 +56,12 @@ public record EvaluationSession(Instant deleteAfter, List<Uncleaned> uncleaned) 
     /** 그 주인이 대화 밖에 만든 것을 더한다. 줄이 이미 없으면 새로 만든다. */
     public EvaluationSession made(UUID owner, MadeThing thing, Instant now) {
         return heldBy(owner, now, null).withLines(line -> line.owner().equals(owner) ? line.with(thing) : line);
+    }
+
+
+    /** 그 주인의 모델 고정만 푼다. 비울 것은 남는다. */
+    public EvaluationSession unpinned(UUID owner) {
+        return withLines(line -> line.owner().equals(owner) ? new Uncleaned(owner, line.since(), null, line.made()) : line);
     }
 
 

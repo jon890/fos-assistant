@@ -4,7 +4,6 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.EvaluationConversation;
 import com.bifos.assistant.chat.conversation.domain.EvaluationSession;
 import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
-import com.bifos.assistant.chat.conversation.domain.type.ConversationPurpose;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.model.domain.ModelChoice;
 import java.time.Clock;
@@ -63,6 +62,13 @@ public class EvaluationSessions {
     }
 
 
+    /** 그 주인의 모델 고정만 푼다. 다른 주인도 쓰는 기본 대화방에서 비우지 못한 것이 남아도 다음 실행이 앞 모델로 돌지 않게 한다. */
+    @Transactional
+    public void unpin(Long conversationId, UUID owner) {
+        change(conversationId, session -> session.unpinned(owner));
+    }
+
+
     /**
      * 그 주인의 것을 다 비웠다고 적는다. 같은 쓰기에서 지울 때도 적어, 둘 사이에 멈춰도 지울 근거가 남는다. 이미 적힌 지울 때는 바꾸지 않고, 기본 대화방에는 적지 않는다.
      */
@@ -99,10 +105,10 @@ public class EvaluationSessions {
 
 
     private void changeIn(Long conversationId, Change change) {
-        // 잠근 뒤의 값은 먼저 읽어 둔 엔티티가 아니라 칸에서 읽는다
-        ConversationPurpose purpose = conversations.findByIdForMessageWrite(conversationId).map(Conversation::purpose).orElse(null);
-        EvaluationSession current = conversations.findEvaluationConversation(conversationId).map(EvaluationConversation::session).orElse(null);
-        EvaluationSession next = change.apply(purpose == ConversationPurpose.ROOM, current == null ? EvaluationSession.empty() : current);
+        EvaluationConversation locked = conversations.lockEvaluationConversation(conversationId)
+            .orElseThrow(() -> new IllegalStateException("conversation does not exist"));
+        EvaluationSession current = locked.session();
+        EvaluationSession next = change.apply(locked.room(), current == null ? EvaluationSession.empty() : current);
         if (!next.equals(current) && conversations.writeEvaluationSession(conversationId, next) != 1) {
             throw new IllegalStateException("not a live conversation of an evaluation user");
         }

@@ -285,14 +285,21 @@ public class EvalCleaner {
 
 
     /**
-     * 끊긴 실행이 쓰던 대화에 지울 때를 적는다. 기동 처리가 실행을 닫기 전에 부른다. 이미 적혀 있으면 바꾸지 않고 기본 대화방에는 적지 않는다.
+     * 끊긴 실행이 쓰던 대화에 지울 때를 적는다. 기동 처리가 실행을 닫기 전에 부른다. 이미 적혀 있으면 바꾸지 않는다. 기본 대화방에는 적지 않고, 그
+     * 실행의 모델 고정만 먼저 푼다. 이어 비우다 실패해도 다음 확인이 끊긴 실행의 모델로 돌지 않게 한다.
      *
      * @param owner 끊긴 실행의 공개 번호
      */
     public void keepInterrupted(CurrentUser evaluation, UUID owner) {
         sessions.of(evaluation.id()).stream()
             .filter(conversation -> conversation.session().of(owner).isPresent())
-            .forEach(conversation -> sessions.deleteAfter(conversation.id(), keptUntil()));
+            .forEach(conversation -> {
+                if (conversation.room()) {
+                    sessions.unpin(conversation.id(), owner);
+                } else {
+                    sessions.deleteAfter(conversation.id(), keptUntil());
+                }
+            });
     }
 
 

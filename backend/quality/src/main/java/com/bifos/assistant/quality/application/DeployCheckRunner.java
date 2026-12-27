@@ -243,13 +243,17 @@ class DeployCheckRunner {
 
     /**
      * 기능이 쓴 대화에서 이 확인의 줄을 없앤다. 모델 고정도 함께 풀린다. 열린 일을 멈추지 못했거나 비우지 못했으면 줄을 남겨, 늦은 결과 전달이 공용 모델로 돌지 않게 하고
-     * 하루 정리가 다시 비우게 한다.
+     * 하루 정리가 다시 비우게 한다. 기본 대화방의 고정은 비우지 못해도 푼다.
      */
     private void release(CurrentUser evaluation, Attempt attempt) {
         if (attempt.heldConversationId == null) {
             return;
         }
         try {
+            if (attempt.fires) {
+                // 기본 대화방은 다음 확인도 쓴다. 비우지 못해 줄이 남아도 고정은 남기지 않는다
+                sessions.unpin(attempt.heldConversationId, attempt.owner);
+            }
             boolean cleaned = attempt.fires ? cleaner.cleanFired(evaluation, attempt.heldConversationId, attempt.taskId == null ? List.of() : List.of(attempt.taskId))
                 : attempt.cleaned;
             Instant keptUntil = clock.instant().plus(properties.current().linkRetention());

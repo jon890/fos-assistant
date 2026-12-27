@@ -144,6 +144,7 @@ class DeployCheckRunnerTest {
         });
         doAnswer(call -> pinned.put(call.getArgument(0), call.getArgument(3))).when(sessions).hold(any(), eq(OWNER), any(), any());
         doAnswer(call -> pinned.remove(call.<Long>getArgument(0))).when(sessions).cleaned(any(), eq(OWNER), any());
+        doAnswer(call -> pinned.remove(call.<Long>getArgument(0))).when(sessions).unpin(any(), eq(OWNER));
         when(observer.delegationSettled(CONVERSATION)).thenReturn(true);
     }
 
@@ -453,6 +454,24 @@ class DeployCheckRunnerTest {
         order.verify(cleaner).cleanFired(any(), eq(ROOM), eq(List.of(taskId)));
         order.verify(sessions).cleaned(eq(ROOM), eq(OWNER), any());
         verify(cleaner, never()).forgetCaptured(any(), eq(ROOM));
+    }
+
+
+    @Test
+    @DisplayName("예약 발화가 남긴 것을 비우지 못하거나 비우다 예외가 나도 기본 대화의 모델 고정은 풀고 줄은 남긴다")
+    void failedRoomCleanupStillUnpins() {
+        when(connection.atEnd(PROFILE)).thenReturn(true);
+        pinnedTo(null);
+        servedBy(new ServedModel(CLAUDE.provider(), CLAUDE.model(), "low"));
+        when(cleaner.cleanFired(any(), eq(ROOM), any())).thenReturn(false).thenThrow(new IllegalStateException("cannot clean"));
+
+        run();
+        assertThat(pinned).doesNotContainKey(ROOM);
+        runner.run(RUN, 7L);
+
+        assertThat(pinned).doesNotContainKey(ROOM);
+        verify(sessions, times(2)).unpin(ROOM, OWNER);
+        verify(sessions, never()).cleaned(eq(ROOM), any(), any());
     }
 
 

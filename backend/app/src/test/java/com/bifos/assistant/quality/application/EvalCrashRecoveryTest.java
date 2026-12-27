@@ -9,6 +9,7 @@ import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.quality.domain.ScenarioResult;
 import com.bifos.assistant.model.domain.ModelChoice;
 import com.bifos.assistant.chat.conversation.domain.EvaluationSession;
+import com.bifos.assistant.chat.conversation.domain.EvaluationSession.MadeThing;
 import com.bifos.assistant.chat.conversation.application.service.EvaluationSessions;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
@@ -290,6 +291,24 @@ class EvalCrashRecoveryTest {
         assertThat(sessions.find(lost.id()).orElseThrow().uncleaned()).isEmpty();
         assertThat(sessions.find(lost.id()).orElseThrow().deleteAfter()).isAfter(Instant.now());
         assertThat(untouched).noneMatch(conversation -> deleted(conversation.id()));
+    }
+
+
+    @Test
+    @DisplayName("끊긴 배포 뒤 확인이 기본 대화방에 남긴 것을 비우지 못해도, 다시 뜨면 모델 고정은 풀리고 비울 것은 남는다")
+    void interruptedCheckUnpinsRoomEvenWhenCleaningFails() {
+        Conversation room = rooms.findOrCreate(evaluation);
+        QualityRun check = runs.save(QualityRun.start(group, QualityRunKind.DEPLOY_CHECK, QualityRunTrigger.PIPELINE, Instant.now()));
+        sessions.hold(room.id(), check.publicId(), Instant.now(), ModelChoice.of("example-provider", "pinned-model", "low"));
+        MadeThing unreadable = new MadeThing(DeployCheckCleaner.FIRED_TASK, "not-a-task-number");
+        sessions.made(room.id(), check.publicId(), unreadable);
+
+        startup.connect();
+
+        EvaluationSession left = sessions.find(room.id()).orElseThrow();
+        assertThat(left.pinned()).isEmpty();
+        assertThat(left.of(check.publicId()).orElseThrow().made()).containsExactly(unreadable);
+        assertThat(deleted(room.id())).isFalse();
     }
 
 
