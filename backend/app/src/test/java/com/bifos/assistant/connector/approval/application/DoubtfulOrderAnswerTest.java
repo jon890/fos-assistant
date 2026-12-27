@@ -311,6 +311,23 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     }
 
 
+    @ParameterizedTest
+    @EnumSource(Answer.class)
+    @DisplayName("카드 기한이 지나 앞 결제가 닫힌 뒤에 답하면, 무엇을 골라도 결제되지 않을 새 카드를 열지 않고 새로 부탁해 달라고 알리게 한다")
+    void answerAfterDeadlineOpensNoCard(Answer answer) {
+        doubtful(line("one", 18900L));
+        asksDoubt();
+        clock.advance(LastChoice.CHECKOUT_WINDOW);
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+
+        answersDoubt(answer);
+
+        assertThat(candidates.receive(caller, cupListing())).contains("앞 결제의 결과를 모른다고", "주문 내역을 먼저 직접 확인", "새로 부탁해 달라고").doesNotContain("를 표시했다");
+        assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
     @Test
     @DisplayName("답한 뒤 새 카드를 열지 않은 채 시간 제한이 지나면 결제하지 않고 결과를 모르는 것으로 닫는다")
     void idleAfterAnswerCloses() {

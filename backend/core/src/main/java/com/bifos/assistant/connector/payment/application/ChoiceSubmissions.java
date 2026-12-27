@@ -57,6 +57,8 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
      * 동안의 인증은 예전 시도의 화면이라 넘기지 않는다. 넘기면 새 승인 카드가 묶음 없는 승인이 되어 두 번째 결제가 추적 없이 나갈 수 있다.
      */
     static final Set<PaymentPhase> AFTER_SENT = EnumSet.of(PaymentPhase.CHECKING, PaymentPhase.WRAPPING, PaymentPhase.LOOKUP);
+    private static final String DOUBT_CLOSED = "새 카드를 만들지 않았다. 답을 기다리는 시간이 지나 이 구매를 이미 닫았다. 앞 결제가 됐는지는 확인하지 못했다. 결제하거나 화면을 넘기지 않는다. "
+        + "사용자에게 앞 결제의 결과를 모른다고 알리고, 주문 내역을 먼저 직접 확인한 뒤 계속 사려면 새로 부탁해 달라고 하고 끝낸다.";
 
 
     @Override
@@ -195,7 +197,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> maybeOrdered(AgentExecution caller) {
-        return doubts.next(caller.subtaskId());
+        return closedDoubt(caller).or(() -> doubts.next(caller.subtaskId()));
     }
 
 
@@ -208,7 +210,14 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
     @Override
     public Optional<String> doubtRefusal(AgentExecution caller) {
-        return doubts.refusal(caller.subtaskId());
+        return closedDoubt(caller).or(() -> doubts.refusal(caller.subtaskId()));
+    }
+
+
+    /** 답을 기다리는 사이 앞 결제가 결과 모름으로 닫혔으면 새로 승인해도 제출하지 못한다. 결제되지 않을 카드를 열지 않고 새로 부탁하게 한다. */
+    private Optional<String> closedDoubt(AgentExecution caller) {
+        return offers.doubtful(caller.subtaskId()).isEmpty() ? Optional.empty()
+            : offers.previousPayment(caller).flatMap(flows::peek).filter(root -> root.flow().phase() == PaymentPhase.UNKNOWN).map(root -> DOUBT_CLOSED);
     }
 
 
