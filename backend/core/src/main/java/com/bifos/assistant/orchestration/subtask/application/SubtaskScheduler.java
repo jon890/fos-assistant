@@ -3,6 +3,7 @@ package com.bifos.assistant.orchestration.subtask.application;
 import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.orchestration.delegation.application.AgentDelegationService;
 import com.bifos.assistant.orchestration.delegation.application.DelegationRuns;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.dto.BrowserTurnGranted;
@@ -416,7 +417,7 @@ public class SubtaskScheduler {
 
     /**
      * {@code agent_stop} 의 {@code subtask_id} 다. 요청자의 그 대화의 하위 작업이 아니면 비어 있다. 없는 번호와 같은 답이다(rule-47). 결제를 보냈고 결과가 정해지지
-     * 않았으면 {@code PAYMENT_SENT} 이고 아무것도 바꾸지 않는다.
+     * 않았으면 {@code PAYMENT_SENT}, 그 결제를 할 일로 옮겼으면 {@code PAYMENT_DEFERRED} 이고 아무것도 바꾸지 않는다.
      */
     public Optional<SubtaskStopResult> stopInConversation(Long userId, Long conversationId, Long subtaskId) {
         return subtasks.findById(subtaskId)
@@ -437,13 +438,13 @@ public class SubtaskScheduler {
 
 
     /**
-     * {@code agent_stop} 의 {@code execution_id} 가 이미 끝난 실행일 때 본다. 하위 작업이 직접 돈 실행이고 그 하위 작업이 보낸 결제의 결과가 정해지지 않았으면 참이다. 하위
-     * 작업이 다시 맡긴 실행은 결제를 보내지 못해 거짓이다.
+     * {@code agent_stop} 의 {@code execution_id} 가 이미 끝난 실행일 때 본다. 하위 작업이 직접 돈 실행이고 그 하위 작업이 보낸 결제의 결과가 정해지지 않았으면
+     * {@link #stopInConversation} 과 같은 답이다. 하위 작업이 다시 맡긴 실행은 결제를 보내지 못해 비어 있다.
      */
-    public boolean paymentSentByEnded(Long userId, Long subtaskId, Long executionId) {
+    public Optional<SubtaskStopResult> keptByEnded(Long userId, Long subtaskId, Long executionId) {
         boolean nested = executions.findById(executionId).map(AgentExecution::parentExecutionId).flatMap(executions::findById)
             .filter(parent -> subtaskId.equals(parent.subtaskId())).isPresent();
-        return !nested && store.paymentSent(userId, subtaskId);
+        return nested ? Optional.empty() : kept(store.sentPayment(userId, subtaskId));
     }
 
 
@@ -463,7 +464,7 @@ public class SubtaskScheduler {
     }
 
 
-    /** 비서가 일 전체를 그만둔다. 결제를 보냈고 결과가 정해지지 않은 줄이 있으면 {@code PAYMENT_SENT} 이고 아무것도 바꾸지 않는다. 그 밖은 {@link #stopWork} 와 같다. */
+    /** 비서가 일 전체를 그만둔다. 결제를 보냈고 결과가 정해지지 않은 줄이 있으면 {@link #stopInConversation} 처럼 아무것도 바꾸지 않는다. 그 밖은 {@link #stopWork} 와 같다. */
     public SubtaskStopResult stopWorkByAssistant(Long userId, Long conversationId, Long workId) {
         List<DelegatedSubtask> rows = owned(userId, conversationId, workId);
         List<Long> targets = rows.stream().map(DelegatedSubtask::id).toList();
@@ -501,7 +502,17 @@ public class SubtaskScheduler {
 
     private SubtaskStopResult stopByAssistant(Long userId, Long workId, Collection<Long> targets, boolean whole) {
         closeStopped(userId, targets);
-        return store.stopByAssistant(userId, workId, targets, whole).map(stopped -> settleStop(userId, stopped)).orElse(SubtaskStopResult.PAYMENT_SENT);
+        StoppedSubtasks stopped = store.stopByAssistant(userId, workId, targets, whole);
+        return kept(stopped.sentPayment()).orElseGet(() -> settleStop(userId, stopped));
+    }
+
+
+    private static Optional<SubtaskStopResult> kept(SentPayment sent) {
+        return switch (sent) {
+            case NONE -> Optional.empty();
+            case DEFERRED -> Optional.of(SubtaskStopResult.PAYMENT_DEFERRED);
+            case CHECKING -> Optional.of(SubtaskStopResult.PAYMENT_SENT);
+        };
     }
 
 
