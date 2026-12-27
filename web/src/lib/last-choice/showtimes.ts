@@ -53,11 +53,15 @@ export function nameBesideShowtime(row: ChoiceCandidate): string {
   return (repeated ? without(name, row.slotGroup ?? "") : name) || row.title;
 }
 
-/** 금액을 모르는 회차가 있는 카드에서 고르기 전에 보일 제목이다. 이미 고른 것처럼 읽히지 않게 모든 후보에 공통인 이름이나 물음을 준다. 그런 회차가 없으면 비어 있다 */
+/**
+ * 금액을 모르는 회차가 있거나 서로 다른 회차가 여럿인 카드에서 고르기 전에 보일 제목이다. 이미 고른 것처럼 읽히지 않게 모든 후보에 공통인
+ * 이름이나 물음을 준다. 상품 카드와, 금액을 읽은 회차 하나만 있는 카드에서는 비어 있다
+ */
 export function showtimeTitle(
   candidates: readonly ChoiceCandidate[],
 ): string | undefined {
-  if (!candidates.some(unpriced)) return undefined;
+  const times = new Set(candidates.flatMap((row) => showtimeText(row) ?? []));
+  if (!candidates.some(unpriced) && times.size < 2) return undefined;
   const [first, ...rest] = new Set(candidates.map(nameBesideShowtime));
   return rest.length === 0 && first ? first : "어느 회차로 볼까요?";
 }
