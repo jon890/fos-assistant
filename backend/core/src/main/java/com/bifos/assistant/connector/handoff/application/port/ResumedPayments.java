@@ -14,4 +14,8 @@ public interface ResumedPayments {
      * @return 할 일로 돌린 결제가 있다
      */
     boolean returnToTodo(Long userId, Long subtaskId, String errorCode);
+
+
+    /** 그 하위 작업에 "지금 하기" 로 이어 가 비서의 일을 기다리는 결제가 있는가. 할 일이 이미 닫혔으면 세지 않는다. */
+    boolean resuming(Long subtaskId);
 }

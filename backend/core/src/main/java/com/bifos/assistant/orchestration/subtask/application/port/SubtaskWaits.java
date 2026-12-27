@@ -107,13 +107,13 @@ public interface SubtaskWaits {
 
 
     /**
-     * 실행이 실패한 하위 작업에 결제 할 일의 "지금 하기" 로 이어 가던 결제가 있으면 할 일로 돌린다. 돌렸으면 부르는 쪽은 하위 작업을 끝내거나 다시 하지 않고 멈춰, 사람이 할
-     * 일에서 다시 이어 가게 한다. {@link #lockUser} 뒤에 부른다(rule-68).
+     * 실행이 실패한 하위 작업에 결제 할 일의 "지금 하기" 로 이어 가던 결제가 있으면 할 일로 돌린다. 사람이 넘기기나 승인을 쥐고 있으면 돌리지 않는다. 그것을 마치면 확인을 이어
+     * 가기 때문이다. 어느 쪽이든 부르는 쪽은 하위 작업을 끝내거나 다시 하지 않고 멈춘다. {@link #lockUser} 뒤에 부른다(rule-68).
      *
      * @param errorCode 실패한 실행의 오류 코드. 실행을 시작하지 못했으면 null 이다
-     * @return 할 일로 돌린 결제가 있다
+     * @return 이어 가던 결제가 있어 하위 작업을 멈춰야 한다
      */
-    boolean returnPaymentToTodo(Long userId, Long subtaskId, String errorCode);
+    boolean settleResumedPayment(Long userId, Long subtaskId, String errorCode);
 
 
     /**

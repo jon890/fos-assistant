@@ -237,9 +237,13 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean returnPaymentToTodo(Long userId, Long subtaskId, String errorCode) {
+    public boolean settleResumedPayment(Long userId, Long subtaskId, String errorCode) {
         ResumedPayments payments = resumedPayments.getIfAvailable();
-        return payments != null && payments.returnToTodo(userId, subtaskId, errorCode);
+        if (payments == null) {
+            return false;
+        }
+        // 할 일로 돌리면 열린 화면을 마쳐도 이어 가지 않고, 그 화면을 기다리는 동안에는 "지금 하기" 도 보이지 않는다
+        return read(subtaskId, clock.instant()).state().human() ? payments.resuming(subtaskId) : payments.returnToTodo(userId, subtaskId, errorCode);
     }
 
 

@@ -188,11 +188,11 @@ class SubtaskAttempts {
 
 
     /**
-     * 결제 할 일의 "지금 하기" 로 이어 가던 시도가 실패했으면 결제를 할 일로 돌리고 하위 작업을 멈춘다. 끝내면 할 일에서 다시 눌러도 이어 갈 하위 작업이 없다. 저절로 다시 하지도
+     * 결제 할 일의 "지금 하기" 로 이어 가던 시도가 실패했으면 결제를 할 일로 돌리고 하위 작업을 멈춘다. 사람이 넘기기나 승인을 쥐고 있으면 결제는 두고 멈추기만 해, 그것을 마치면 이어 가게 한다. 끝내면 할 일에서 다시 눌러도 이어 갈 하위 작업이 없다. 저절로 다시 하지도
      * 않는다(docs/features/connectors/payment-handoff/design.md 의 「실패와 일관성」).
      */
     private boolean pausedWithPayment(DelegatedSubtask subtask, String errorCode, Instant now) {
-        return waits.returnPaymentToTodo(subtask.userId(), subtask.id(), errorCode) && subtasks.pause(subtask.id(), subtask.updatedAt(), now) == 1;
+        return waits.settleResumedPayment(subtask.userId(), subtask.id(), errorCode) && subtasks.pause(subtask.id(), subtask.updatedAt(), now) == 1;
     }
 
 

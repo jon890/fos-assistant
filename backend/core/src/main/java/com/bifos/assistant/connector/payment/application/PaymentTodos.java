@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -181,6 +182,14 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
             returned = true;
         }
         return returned;
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean resuming(Long subtaskId) {
+        return actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
+            .anyMatch(flow -> waitingAssistant(flow) && followUps.isOpen(flow.followUpId()));
     }
 
 

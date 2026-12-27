@@ -17,6 +17,10 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.chat.nextturn.application.dto.DelegationFinished;
+import com.bifos.assistant.connector.action.application.ControlPlaneApprovals;
+import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.offer.application.ProductOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.PaymentFlows;
@@ -63,8 +67,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.ObjectNode;
 
 /** 결제 할 일의 "지금 하기" 로 이어 간 실행이 실패했을 때 결제가 할 일로 돌아오고 다시 이어 갈 수 있는지 본다. */
@@ -110,6 +117,12 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
     FollowUpService followUps;
     @Autowired
     TrackingBackgroundTasks background;
+    @Autowired
+    ControlPlaneApprovals screenApprovals;
+    @Autowired
+    ConnectorHandoffs handoffCards;
+    @Autowired
+    PlatformTransactionManager transactionManager;
     private Long conversation;
     private Long subtaskId;
 
@@ -278,6 +291,52 @@ class ReturnedPaymentTodoTest extends FinancialConnectorTestBase {
         assertThat(subtaskStatus()).isEqualTo("PAUSED");
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
         assertThat(card().lastChoice().stage()).isEqualTo(ChoiceStage.CANDIDATES);
+    }
+
+
+    @ParameterizedTest(name = "사람이 쥔 카드={0}")
+    @EnumSource(value = HandoffNeed.class, names = {"LOGIN", "UNEXPECTED_PAGE"})
+    @DisplayName("내역을 확인하다 로그인 같은 화면을 넘긴 채 실행이 실패하면 할 일로 돌리지 않고 기다리며, 사람이 그 화면을 마치면 내역 확인을 저절로 이어 간다")
+    void openHandoffKeepsLookup(HandoffNeed need) throws Exception {
+        deferred(true);
+        resume();
+        screenApprovals.handOffScreen(user, currentRun(), "LOGIN-TAB", need, "화면을 확인해 주세요", null, true);
+        long before = runs();
+
+        endRun("FAILED", "HERMES_RUN_TIMEOUT");
+
+        assertThat(subtaskStatus()).isEqualTo("PAUSED");
+        assertThat(flow().phase()).as("사람이 마치면 이어 갈 확인").isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(notices("시간이 너무 오래 걸려 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).as("보이지 않는 단추를 누르라고 하지 않는다").isZero();
+        assertThat(runs()).as("저절로 다시 하지 않는다").isEqualTo(before);
+
+        var card = actions.findAll().stream().filter(row -> row.handoff() != null && "LOGIN-TAB".equals(row.handoff().tab())).findFirst().orElseThrow();
+        assertThat(handoffCards.close(card, false, HandoffOutcome.DONE)).isTrue();
+        scheduler.sweepOnce();
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(runs()).as("화면을 마친 뒤").isEqualTo(before + 1);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+
+        endRun("FAILED", "HERMES_RUN_TIMEOUT");
+
+        assertThat(flow().phase()).as("사람이 쥔 화면 없이 실패").isEqualTo(PaymentPhase.DEFERRED);
+        assertThat(todo().paymentResumable()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("사람이 쥔 화면이 열려 있으면 실행을 시작하지 못했을 때도 결제를 할 일로 돌리지 않고 하위 작업만 멈추게 한다")
+    void openHandoffKeepsLookupWhenRunNeverStarted() throws Exception {
+        deferred(true);
+        resume();
+        screenApprovals.handOffScreen(user, currentRun(), "LOGIN-TAB", HandoffNeed.LOGIN, "로그인해 주세요", null, true);
+
+        Boolean pauses = new TransactionTemplate(transactionManager).execute(status -> waits.settleResumedPayment(user.id(), subtaskId, null));
+
+        assertThat(pauses).isTrue();
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        assertThat(notices("비서가 일을 시작하지 못해 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. " + AGAIN)).isZero();
     }
 
 
