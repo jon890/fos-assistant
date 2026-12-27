@@ -810,12 +810,7 @@ test(
     };
     const stream = { windows, port: live.cdpPort };
     const login = new LoginService(windows);
-    loginWatch(
-      socket,
-      { key, login, stream, log: { write: () => {} } },
-      nonce,
-      20_000,
-    );
+    loginWatch(socket, { key, login, stream }, nonce, 20_000);
     t.after(() => socket.terminate());
     const open = {
       type: "open",

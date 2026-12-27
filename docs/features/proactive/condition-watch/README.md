@@ -8,3 +8,5 @@ covers: `backend/core/src/main/java/com/bifos/assistant/task/application/TaskChe
 흐름 그림은 [흐름](flow.md), 요구와 결정은 [스펙](spec.md), 구조와 PR 나눔은 [설계](design.md) 가 갖는다.
 
 시각과 하루 한도는 [예약 작업](../schedule/README.md) 을 함께 쓴다.
+
+[부탁한 메일](../mail-watch/README.md)은 새 메일에 따라 확인하는 종류로 설계했다. 목록, 멈추기, 이어서 하기를 함께 쓰고, 하루 발화 한도는 메일 확인에 적용하지 않는다.

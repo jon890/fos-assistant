@@ -330,12 +330,8 @@ class McpMemoryForgetToolTest {
     private void clean() {
         actions.deleteAll();
         captures.deleteAll();
-        jdbc.update("DELETE FROM memory_revision");
         memoryRepository.deleteAll();
         jdbc.update("UPDATE agent_execution SET parent_execution_id = NULL WHERE profile_name = ?", PROFILE);
-        jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE title = '기억 대화')");
-        jdbc.update("DELETE FROM conversation WHERE title = '기억 대화'");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
     }
 
 

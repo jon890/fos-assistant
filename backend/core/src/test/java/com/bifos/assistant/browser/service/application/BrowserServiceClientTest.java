@@ -4,16 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.service.FakeServiceEndpoint;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.application.dto.ServiceRequest;
 import com.bifos.assistant.browser.service.application.dto.ServiceResponse;
 import com.bifos.assistant.browser.service.application.port.BrowserServiceTransport;
+import com.bifos.assistant.browser.service.application.support.BrowserActionLog;
 import com.bifos.assistant.browser.service.domain.ServiceKeys;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
 import com.bifos.assistant.browser.service.domain.ServiceSignature;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.CapturedLogs;
 import com.bifos.assistant.testsupport.InMemoryServerSecrets;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -36,9 +40,11 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 
 class BrowserServiceClientTest {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String CONTAINER = "container-a";
     private static final URI CDP = URI.create("http://browser-host:9000");
     private static final Duration DEADLINE = Duration.ofSeconds(5);
@@ -310,6 +316,132 @@ class BrowserServiceClientTest {
         incoming.getFirst().accept(event);
         assertThat(events).hasSize(1);
         assertThat(closed).hasSize(1);
+    }
+
+
+    @Test
+    @DisplayName("동작마다 정한 칸을 로그 한 줄로 남기고, 주소와 화면 글, 넣은 글, 비밀번호는 남기지 않는다")
+    void logsOneLinePerActionWithoutPrivateContent() {
+        ObjectNode acted = JSON.createObjectNode().put("tabId", "tab-private").put("done", 2).put("url", "https://private-site.example/?q=private-query");
+        acted.putObject("page").put("text", "private-screen");
+        service.answerResult("screen.act", acted);
+        BrowserServiceLogins logins = new BrowserServiceLogins(client());
+        try (CapturedLogs logs = CapturedLogs.of(BrowserActionLog.class)) {
+            MDC.put("execution_id", "42");
+            client().call(ServiceOperation.SCREEN_ACT, CONTAINER, CDP, DEADLINE, false, "tool",
+                "{\"url\":\"https://private-site.example/\",\"steps\":[{\"text\":\"private-typed\"}]}".getBytes(StandardCharsets.UTF_8));
+            MDC.remove("execution_id");
+            service.answerWith("login.fill", "unknown_operation");
+            assertThatThrownBy(() -> logins.call(new Target(CONTAINER, CDP), Action.FILL, Map.of("password", "private-password")))
+                .isInstanceOf(BrowserLoginLink.Refused.class);
+
+            assertThat(logs.events()).hasSize(2);
+            assertThat(logs.messages(Level.INFO).getFirst())
+                .matches("browser action op=screen\\.act caller=tool ms=\\d+ result=ok code=null steps=2 kind=null executionId=42");
+            assertThat(logs.messages(Level.INFO).getLast()).as("부른 쪽에 알리지 않는 원인도 로그에는 남는다")
+                .matches("browser action op=login\\.fill caller=login ms=\\d+ result=failed code=unknown_operation steps=null kind=null executionId=null");
+            for (ILoggingEvent event : logs.events()) {
+                assertThat(event.getKeyValuePairs()).extracting(pair -> pair.key)
+                    .containsExactly("op", "caller", "ms", "result", "code", "steps", "kind");
+                assertThat(event.getFormattedMessage() + event.getKeyValuePairs()).doesNotContain("private");
+            }
+        } finally {
+            MDC.remove("execution_id");
+        }
+    }
+
+
+    @Test
+    @DisplayName("닿지 못한 동작은 unreachable 로 남기고, 서비스가 보낸 원인과 종류가 낱말 모양이 아니면 원문을 남기지 않는다")
+    void logsUnreachableAndHidesUnreadableCause() {
+        try (CapturedLogs logs = CapturedLogs.of(BrowserActionLog.class)) {
+            unreachable = 1;
+            client().call(ServiceOperation.SCREEN_ACT, CONTAINER, CDP, DEADLINE, false);
+            BrowserActionLog.replied(ServiceOperation.SCREEN_READ, "tool", System.nanoTime(), new ServiceReply.Failed(
+                "https://private-site.example/", JSON.createObjectNode().put("kind", "private screen text")));
+
+            assertThat(logs.messages(Level.INFO)).hasSize(2);
+            assertThat(logs.messages(Level.INFO).getFirst()).contains("op=screen.act", "result=failed code=unreachable");
+            assertThat(logs.messages(Level.INFO).getLast()).contains("result=failed code=? steps=null kind=?").doesNotContain("private");
+        }
+    }
+
+
+    @Test
+    @DisplayName("이어 둔 화면 연결은 열기와 닫기만 한 줄씩 남기고 사람의 입력과 겹친 끊김은 남기지 않는다")
+    void logsOnlyOpenAndCloseOfTheRemoteScreen() {
+        List<Runnable> losses = new ArrayList<>();
+        List<Consumer<JsonNode>> events = new ArrayList<>();
+        BrowserServiceClient client = new BrowserServiceClient(secret, streaming(events, losses), properties(), clock);
+        Target target = new Target(CONTAINER, CDP);
+        try (CapturedLogs logs = CapturedLogs.of(BrowserActionLog.class)) {
+            BrowserRemoteScreen.Channel closed = client.connect(target, event -> {
+            }, () -> {
+            });
+            events.getFirst().accept(JSON.createObjectNode().put("type", "attached"));
+            closed.send(Map.of("type", "input", "text", "private-typed"));
+            closed.close("replaced");
+            losses.getFirst().run();
+            client.connect(target, event -> {
+            }, () -> {
+            });
+            losses.getLast().run();
+
+            assertThat(logs.messages(Level.INFO)).hasSize(4).allMatch(line -> line.startsWith("browser action op=screen.stream caller=screen "))
+                .noneMatch(line -> line.contains("private"));
+            assertThat(logs.messages(Level.INFO)).extracting(line -> line.replaceAll(".* result=(\\w+) code=(\\w+) .* kind=(\\w+) .*", "$1 $2 $3"))
+                .containsExactly("ok null open", "ok null replaced", "ok null open", "failed connection_lost null");
+        }
+    }
+
+
+    @Test
+    @DisplayName("원격 화면이 탭에 붙지 못하고 닫히면 성공이 아니라 실패로 남기고, 붙은 뒤의 중지는 성공으로 남긴다")
+    void logsUnattachedScreenAsFailed() {
+        assertThat(closing(ServiceOperation.SCREEN_STREAM, "accepted")).isEqualTo("failed not_connected stopped");
+        assertThat(closing(ServiceOperation.SCREEN_STREAM, "attached")).isEqualTo("ok null stopped");
+    }
+
+
+    @Test
+    @DisplayName("로그인 감지가 수락되지 못하고 닫히면 성공이 아니라 실패로 남기고, 수락된 뒤의 중지는 성공으로 남긴다")
+    void logsUnacceptedLoginWatchAsFailed() {
+        assertThat(closing(ServiceOperation.LOGIN_WATCH, "alert")).isEqualTo("failed not_connected stopped");
+        assertThat(closing(ServiceOperation.LOGIN_WATCH, "accepted")).isEqualTo("ok null stopped");
+    }
+
+
+    /** 그 사건 하나를 받은 뒤 까닭 없이 닫은 연결의 마지막 줄에서 결과, 원인, 종류만 고른다. */
+    private String closing(ServiceOperation operation, String event) {
+        List<Consumer<JsonNode>> events = new ArrayList<>();
+        BrowserServiceClient client = new BrowserServiceClient(secret, streaming(events, new ArrayList<>()), properties(), clock);
+        try (CapturedLogs logs = CapturedLogs.of(BrowserActionLog.class)) {
+            BrowserRemoteScreen.Channel channel = client.connect(operation, "test", new Target(CONTAINER, CDP), message -> {
+            }, () -> {
+            });
+            events.getFirst().accept(JSON.createObjectNode().put("type", event));
+            channel.close(null);
+            return logs.messages(Level.INFO).getLast().replaceAll(".* result=(\\w+) code=(\\w+) .* kind=(\\w+) .*", "$1 $2 $3");
+        }
+    }
+
+
+    /** 보낸 입력을 버리고, 받는 사건과 끊김을 테스트가 일으키는 연결이다. */
+    private static BrowserServiceTransport streaming(List<Consumer<JsonNode>> events, List<Runnable> losses) {
+        return new BrowserServiceTransport() {
+            @Override
+            public Optional<ServiceResponse> send(ServiceRequest request) {
+                throw new AssertionError();
+            }
+
+
+            @Override
+            public BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+                events.add(receive);
+                losses.add(lost);
+                return mock(BrowserRemoteScreen.Channel.class);
+            }
+        };
     }
 
 

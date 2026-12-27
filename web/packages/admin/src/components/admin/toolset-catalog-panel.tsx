@@ -84,8 +84,8 @@ export function ToolsetCatalogPanel() {
     <section className="mx-auto w-full max-w-2xl" aria-label="화면에 보일 도구">
       <h1 className="text-xl font-semibold">화면에 보일 도구</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        그룹 전체의 에이전트 도구 화면에 보여요. 숨겨도 이미 켜진 도구는 계속 쓸
-        수 있어요. 도구를 끄려면 아래 에이전트를 열어 주세요.
+        모든 에이전트의 도구 화면에 보여요. 숨겨도 이미 켜진 도구는 계속 쓸 수
+        있어요. 도구를 끄려면 아래 에이전트를 열어 주세요.
       </p>
       {message ? (
         <Notice

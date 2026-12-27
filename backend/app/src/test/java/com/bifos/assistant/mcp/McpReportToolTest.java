@@ -126,9 +126,6 @@ class McpReportToolTest {
                 Thread.currentThread().interrupt();
             }
         });
-        jdbc.update("DELETE FROM delegated_subtask");
-        jdbc.update("DELETE FROM hermes_session_binding");
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, TARGET_PROFILE));
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
         tokenRepository.deleteAll();
         users.deleteAll();
@@ -148,8 +145,6 @@ class McpReportToolTest {
         // 실행 줄이 끝난 뒤에도 저장이 이어진다. 그 작업까지 끝난 뒤에 지워야 교착이 나지 않는다
         background.awaitIdle(Duration.ofSeconds(30));
         // 그룹에 공개한 에이전트라 남으면 모두에게 보인다. 이름이 같은 에이전트에 스킬을 맡기는 다른 검사가 실패한다
-        jdbc.update("DELETE FROM delegated_subtask");
-        jdbc.update("DELETE FROM hermes_session_binding");
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
     }
 
@@ -243,7 +238,6 @@ class McpReportToolTest {
         release.countDown();
 
         awaitTrue(() -> subtasks.findById(line.id()).orElseThrow().status() == SubtaskStatus.SUCCEEDED, "연결을 기다리지 않고 끝난다");
-        jdbc.update("DELETE FROM connector_action WHERE origin_execution_id = ?", line.currentExecutionId());
     }
 
 

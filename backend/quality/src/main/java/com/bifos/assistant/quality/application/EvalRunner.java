@@ -43,9 +43,9 @@ import com.bifos.assistant.quality.domain.type.EvalActionType;
 import com.bifos.assistant.quality.domain.type.EvalCleanupOutcome;
 import com.bifos.assistant.quality.domain.type.EvalItemStatus;
 import com.bifos.assistant.quality.domain.type.EvalTurnStep;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.liverun.application.service.LiveQualityRuns;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.CurrentUser;
-import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.usage.execution.application.WaitingCostCloser;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
@@ -103,7 +103,7 @@ class EvalRunner {
     static final Duration COST_WAIT = WaitingCostCloser.WAIT.plusMinutes(1);
 
     private final EvalRuns runs;
-    private final QualityRunRepository rows;
+    private final EvalRunStore rows;
     private final EvalCleaner cleaner;
     private final DeployCheckCleaner conversations;
     private final DeployCheckObserver observer;
@@ -118,7 +118,7 @@ class EvalRunner {
     private final EvalActions actions;
     private final EvalSlots slotValues;
     private final ControlPlaneConnection connection;
-    private final BackgroundTasks background;
+    private final LiveQualityRuns live;
     private final LiveProperties<QualityProperties> properties;
     private final Clock clock;
     private final EvaluationModelPins pins;
@@ -129,7 +129,7 @@ class EvalRunner {
 
     /** 평가 줄 하나를 요청 밖에서 돌린다. 줄은 {@link EvalRuns#open} 이 먼저 만든다. */
     void launch(Long runId, Long evaluationUserId, List<EvalBundle> bundles, ModelTier tier, ModelChoice model) {
-        background.start("eval-run-" + runId, () -> run(runId, evaluationUserId, bundles, tier, model));
+        live.start("eval-run-" + runId, () -> run(runId, evaluationUserId, bundles, tier, model));
     }
 
 

@@ -114,26 +114,20 @@ export function QuestionNote({
   );
 }
 
-/** 추천 이유가 선택지 줄 안에서 차지하는 폭이다. 칩과 타일 사이에서도 한 줄을 다 쓴다 */
+/** 추천 이유가 선택지 줄 안에서 차지하는 폭이다. 칩 사이에서도 한 줄을 다 쓴다 */
 export const REASON_SPAN: Record<Exclude<AskLayout, "free">, string> = {
   rows: "",
   chips: "basis-full",
-  tiles: "col-span-2",
 };
 
 /**
  * 추천 이유를 둘 자리다. 권장 선택지 바로 아래에 보인다(delegated-ask 스펙 DECISION9). 권장은 앞에 모여 있으므로(`orderedOptions`) 마지막
- * 권장 뒤에 둔다. 두 칸 타일은 그 권장이 놓인 줄이 끝난 뒤에 두어 빈칸을 만들지 않는다. 이유나 권장이 없으면 -1 이다
+ * 권장 뒤에 둔다. 이유나 권장이 없으면 -1 이다
  */
 export function reasonIndex(
   question: AskQuestion,
   options: AskOption[],
-  layout: AskLayout,
 ): number {
-  if (!question.reason || layout === "free") return -1;
-  const last = options.findLastIndex((option) => option.recommended);
-  if (last < 0) return -1;
-  return layout === "tiles"
-    ? Math.min(options.length - 1, last + ((last + 1) % 2))
-    : last;
+  if (!question.reason) return -1;
+  return options.findLastIndex((option) => option.recommended);
 }

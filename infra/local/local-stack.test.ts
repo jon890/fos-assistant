@@ -212,6 +212,28 @@ test("가짜 시세에 투자 가설 스킬과 주문 규칙을 가진 토스증
     );
 });
 
+test("가짜 GitHub 은 GitHub 플러그인의 이슈 도구 선언과 스킬 원문을 그대로 쓴다", (t) => {
+  const original = JSON.parse(
+    readFileSync(join(REPO_ROOT, "connectors/github/assistant.json"), "utf-8"),
+  ).tools;
+  const tools = fakePluginDeclarations()["gasang-github"].tools as object;
+  for (const [name, tool] of Object.entries(tools))
+    assert.deepEqual(tool, original[name], name);
+  const staging = folder(t);
+  stageFakePlugins(staging);
+  for (const skill of ["github", "feedback"])
+    assert.equal(
+      readFileSync(
+        join(staging, "gasang-github/skills", skill, "SKILL.md"),
+        "utf-8",
+      ),
+      readFileSync(
+        join(REPO_ROOT, "connectors/github/skills", skill, "SKILL.md"),
+        "utf-8",
+      ),
+    );
+});
+
 /** 가짜 플러그인의 서버를 한 번 띄워 도구를 차례로 부르고 답을 돌려준다. */
 function callFake(
   t: TestContext,
@@ -244,6 +266,54 @@ function callFake(
     return { failed: result.isError, ...JSON.parse(result.content[0].text) };
   });
 }
+
+test("가짜 GitHub 은 등록과 댓글의 링크를 주고, 새로 쓴 이슈는 번호로만, 새로 쓴 댓글은 다시 읽히지 않으며, 검색은 낱말이 모두 든 이슈만 준다", (t) => {
+  const repo = "jon890/fos-assistant";
+  const title = "표가 한 칸에 몰린다 (사용자 12-27)";
+  const [
+    made,
+    read,
+    searched,
+    seeded,
+    partial,
+    same,
+    comment,
+    reread,
+    label,
+    away,
+  ] = callFake(t, "gasang-github", [
+    ["create_github_issue", { repo, title, body: "본문", labels: ["bug"] }],
+    ["get_github_issue", { repo, number: 1000 }],
+    ["search_github_issues", { repo, query: "몰린다" }],
+    ["search_github_issues", { repo, query: "사진 검색" }],
+    ["search_github_issues", { repo, query: "사진 png" }],
+    [
+      "create_github_issue",
+      {
+        repo,
+        title:
+          "내 파일에서 사진을  이름으로 찾으면 결과가 비어 있다 (사용자 12-20)",
+      },
+    ],
+    ["add_github_issue_comment", { repo, number: 901, body: "또 겪었다" }],
+    ["get_github_issue", { repo, number: 901 }],
+    ["create_github_issue", { repo, title: "다른 글", labels: ["없음"] }],
+    ["search_github_issues", { repo: "gasang/none" }],
+  ]);
+  assert.equal(made.issue.url, `https://github.com/${repo}/issues/1000`);
+  assert.equal(read.title, title);
+  assert.deepEqual(searched.issues, []);
+  assert.deepEqual(
+    seeded.issues.map(({ number }: { number: number }) => number),
+    [901],
+  );
+  assert.deepEqual(partial.issues, []);
+  assert.deepEqual([same.created, same.existing.number], [false, 901]);
+  assert.match(comment.url, /issues\/901#issuecomment-1$/);
+  assert.deepEqual([reread.comments_total, reread.comments], [0, []]);
+  assert.deepEqual([label.failed, label.code], [true, "GITHUB_UNKNOWN_LABEL"]);
+  assert.equal(away.code, "GITHUB_REPO_NOT_ACCESSIBLE");
+});
 
 test("가짜 워크벤치는 같은 키의 제안을 다시 받으면 앞 제안을 돌려준다", (t) => {
   const propose = (title: string, dedupeKey?: string) =>

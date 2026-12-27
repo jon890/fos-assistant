@@ -12,8 +12,9 @@ import com.bifos.assistant.crypto.infra.repository.ServerSecretRepository;
 import com.bifos.assistant.crypto.infra.repository.UserDataKeyRepository;
 import com.bifos.assistant.quality.application.EvalService;
 import com.bifos.assistant.quality.config.QualityProperties;
+import com.bifos.assistant.quality.domain.QualityModelCall;
 import com.bifos.assistant.quality.domain.QualityRun;
-import com.bifos.assistant.quality.infra.QualityRunRepository;
+import com.bifos.assistant.quality.store.infra.repository.EvalRunStore;
 import com.bifos.assistant.shared.auth.AuthProperties;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.infra.ProviderCredentialsCodec;
@@ -75,7 +76,7 @@ class CommonModulesWiringTest {
     void registersBeans() {
         for (Class<?> type : List.of(ControlPlaneJwtFilter.class, GlobalExceptionHandler.class, BackgroundTasks.class, DataKeyService.class,
             ServerSecrets.class, UserDataKeyRepository.class, ServerSecretRepository.class, PersonAccessService.class, MeController.class,
-            AppUserRepository.class, PurchaseReachRepository.class, EvalService.class, QualityRunRepository.class)) {
+            AppUserRepository.class, PurchaseReachRepository.class, EvalService.class, EvalRunStore.class)) {
             assertThat(context.getBeanNamesForType(type)).as(type.getSimpleName()).isNotEmpty();
         }
     }
@@ -85,7 +86,7 @@ class CommonModulesWiringTest {
     @DisplayName("crypto 와 user 와 quality 의 엔티티를 영속 모델에서 찾는다")
     void findsEntities() {
         assertThat(entityManagerFactory.getMetamodel().getEntities()).<Class<?>>extracting(Type::getJavaType)
-            .contains(UserDataKey.class, ServerSecret.class, AppUser.class, AllowedPerson.class, GroupSetting.class, QualityRun.class);
+            .contains(UserDataKey.class, ServerSecret.class, AppUser.class, AllowedPerson.class, GroupSetting.class, QualityModelCall.class);
     }
 
 
