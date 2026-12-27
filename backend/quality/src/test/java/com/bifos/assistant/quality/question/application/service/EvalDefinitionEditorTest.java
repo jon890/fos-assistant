@@ -134,6 +134,9 @@ class EvalDefinitionEditorTest {
         "text":"글"          | "text":" "                           | turns[0].text         | empty turn
         "text":"글"          | "text":"{nope}"                      | turns[0].text         | {nope}
         "text":"글"          | "text":"글","attachment":"none.png"  | turns[0].attachment   | missing resource none.png
+        "text":"글"          | "text":"글","attachment":"../application.yml" | turns[0].attachment | other than a file name
+        "text":"글"          | "text":"글","attachment":"bundles/service-concepts.json" | turns[0].attachment | other than a file name
+        "text":"글"          | "text":"글","attachment":""          | turns[0].attachment   | other than a file name
         "text":"글"          | "text":"글","replyTo":"x"            | turns[0].replyTo      | x
         "text":"글"          | "text":"글","actions":[{"type":"follow-up-confirm"}] | turns[0].actions[0].press | without press
         "includes":["답"]    | "nope":true                          | expect.nope           | unknown field nope

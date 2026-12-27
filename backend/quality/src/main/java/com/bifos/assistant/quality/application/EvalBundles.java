@@ -72,6 +72,8 @@ public class EvalBundles {
 
     /** 평가 DB 의 칸이 100자까지 담는다. */
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,99}");
+    /** 폴더 없는 첨부 이름이다. */
+    private static final Pattern FILE_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]*(\\.[A-Za-z0-9]+)+");
     private static final JsonMapper JSON = JsonMapper.builder()
         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
         .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
@@ -417,6 +419,10 @@ public class EvalBundles {
             String slot = SlotNames.problem(turn.text());
             if (slot != null) {
                 throw invalid(name, field + ".text", "question " + question.id() + " " + slot);
+            }
+            if (turn.attachment() != null && !FILE_NAME.matcher(turn.attachment()).matches()) {
+                // 폴더를 적으면 묶음의 첨부가 아닌 서버 파일을 가리킬 수 있다
+                throw invalid(name, field + ".attachment", "question " + question.id() + " attaches something other than a file name");
             }
             if (turn.attachment() != null && !new ClassPathResource("quality/" + turn.attachment()).exists()) {
                 throw invalid(name, field + ".attachment", "question " + question.id() + " attaches a missing resource " + turn.attachment());

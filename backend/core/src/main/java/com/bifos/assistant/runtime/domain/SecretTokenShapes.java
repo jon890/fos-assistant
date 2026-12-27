@@ -52,7 +52,10 @@ public final class SecretTokenShapes {
 
     private static final Pattern LONG_TOKEN = Pattern.compile("[A-Za-z0-9_+/-]{32,}");
 
-    /** 긴 글자를 이름이나 경로가 아니라 토큰으로 볼 숫자의 수다. */
+    /** 경로와 이어 쓴 이름을 조각으로 나누는 글자다. */
+    private static final Pattern SEPARATOR = Pattern.compile("[/+_-]");
+
+    /** 조각을 {@code OAuth2} 같은 이름이 아니라 토큰으로 볼 숫자의 수다. */
     private static final int LONG_TOKEN_DIGITS_MIN = 3;
 
     private static final Pattern WEB_URL = Pattern.compile("(?i)(?<![\\w/:?&=%@#.+-])https?://[^\\s<>\"'`「」]+");
@@ -65,7 +68,7 @@ public final class SecretTokenShapes {
 
     /**
      * 글에 토큰 모양이 있는가. 저장을 거절할 때 쓴다. 가릴 때보다 좁게 보아 도구 이름, 파일 경로, 하이픈으로 이은 식별자와 UUID 는 걸리지 않는다. 접두사가 없는
-     * 긴 글자는 대문자와 소문자, 숫자가 섞인 것만 보고, 웹 주소의 경로에서는 보지 않는다.
+     * 긴 글자는 구분 글자로 나눈 조각 하나 안에 대문자와 소문자, 숫자가 섞인 것만 보고, 웹 주소의 경로에서는 보지 않는다.
      */
     public static boolean present(String text) {
         String withoutCommits = maskGithubCommitHashes(text);
@@ -73,7 +76,7 @@ public final class SecretTokenShapes {
             return true;
         }
         String withoutPaths = WEB_URL.matcher(withoutCommits).replaceAll(url -> Matcher.quoteReplacement(url.group().replaceFirst("^[^?#]*", " ")));
-        return LONG_TOKEN.matcher(withoutPaths).results().map(MatchResult::group).anyMatch(SecretTokenShapes::mixed);
+        return LONG_TOKEN.matcher(withoutPaths).results().map(MatchResult::group).flatMap(SEPARATOR::splitAsStream).anyMatch(SecretTokenShapes::mixed);
     }
 
 
