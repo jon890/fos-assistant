@@ -260,7 +260,7 @@ public class SavedValueFills {
      * 비서가 그 사이트의 로그인된 화면을 읽었다. 그 일이 그 사이트에 넣은 비밀번호가 있으면 확인됨으로 바꾼다. 같은 일이 다른 사이트에 넣은 값은 로그인됐는지 모르므로 그대로 둔다.
      *
      * @param site 로그인된 사이트의 등록 도메인
-     * @return 이 일이 그 사이트에 값을 넣었는가
+     * @return 이 일이 그 사이트에 값을 넣었는가. 거짓이면 아무것도 적지 않았으므로 부르는 쪽이 비서에게 알린다
      */
     public boolean signedIn(Long userId, String work, String site) {
         Optional<Waiting> done = settled(userId, work, site);
@@ -278,14 +278,17 @@ public class SavedValueFills {
      * 그 사이트가 넣은 값을 받지 않았다고 비서가 읽었다. 저장한 비밀번호를 냈을 때만 사람이 다시 로그인할 때까지 그 값을 쓰지 않는다. 아이디만 냈으면 저장한 비밀번호가 틀렸는지 알 수 없다.
      *
      * @param site 거절한 사이트의 등록 도메인
+     * @return 이 일이 그 사이트에 값을 넣었는가. 거짓이면 아무것도 적지 않았으므로 부르는 쪽이 비서에게 알린다
      */
-    public void rejected(Long userId, String work, String site) {
-        settled(userId, work, site).ifPresent(each -> {
+    public boolean rejected(Long userId, String work, String site) {
+        Optional<Waiting> done = settled(userId, work, site);
+        done.ifPresent(each -> {
             if (each.password()) {
                 saved.rejected(userId, each.site(), each.savedAt());
             }
             workLogs.finished(each.workLogId(), WorkLogResult.FAILED);
         });
+        return done.isPresent();
     }
 
 
@@ -293,8 +296,9 @@ public class SavedValueFills {
      * 비서가 그 사이트에 저장한 비밀번호를 넣었지만 끝내지 못하고 사람에게 부탁한다. 다음에 그 사이트의 로그인 화면을 읽을 때 알린다.
      *
      * @param site 사람이 필요한 사이트의 등록 도메인
+     * @return 이 일이 그 사이트에 값을 넣었는가. 거짓이면 아무것도 적지 않았으므로 부르는 쪽이 비서에게 알린다
      */
-    public void needsPerson(Long userId, String work, String site) {
+    public boolean needsPerson(Long userId, String work, String site) {
         Waiting asked;
         synchronized (waiting) {
             asked = waiting.computeIfPresent(key(userId, work, site), (key, each) -> each.password() ? each.withPerson() : each);
@@ -302,6 +306,7 @@ public class SavedValueFills {
         if (asked != null && asked.password()) {
             saved.neededPerson(userId, asked.site());
         }
+        return asked != null;
     }
 
 

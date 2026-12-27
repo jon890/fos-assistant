@@ -315,6 +315,23 @@ class SavedValueFillsTest {
 
 
     @Test
+    @DisplayName("이 일이 값을 넣지 않은 사이트로 결과를 알리면 아무것도 적지 않고 맞는 기록이 없다고 돌려주며, 넣은 사이트로 다시 알리면 적는다")
+    void tellsWhenNothingMatched() {
+        fill(USERNAME, PASSWORD);
+
+        assertThat(fills.signedIn(OWNER, WORK, "example.org")).isFalse();
+        assertThat(fills.rejected(OWNER, WORK, "example.org")).isFalse();
+        assertThat(fills.needsPerson(OWNER, WORK, "example.org")).isFalse();
+        verify(saved, never()).rejected(any(), any(), any());
+        verify(saved, never()).neededPerson(any(), any());
+
+        assertThat(fills.needsPerson(OWNER, WORK, SITE)).isTrue();
+        assertThat(fills.rejected(OWNER, WORK, SITE)).isTrue();
+        verify(saved).rejected(OWNER, SITE, SAVED_AT);
+    }
+
+
+    @Test
     @DisplayName("저장한 아이디만 냈으면 거절을 알려도 저장한 비밀번호를 틀린 값으로 적지 않고, 다음 화면에서 비밀번호까지 냈으면 적는다")
     void rejectsOnlySubmittedPassword() {
         fill(USERNAME);
