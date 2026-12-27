@@ -27,6 +27,7 @@ export const pageList = ({
     roleOf,
     toggleOf,
     checkedOf,
+    submissionOf,
   } = traits;
   const { floating } = cover;
   const { keypad } = keys;
@@ -302,6 +303,11 @@ export const pageList = ({
     }
     if (freeOf(el, kind, row)) row.free_click = true;
     row.effect = effectOf(el, row);
+    const submits =
+      kind === "button" && (paymentScreen || reason === "payment")
+        ? submissionOf(el)
+        : null;
+    if (submits) row.submits = submits;
     const expanded = expanderOf(el, kind, row);
     if (expanded !== null) row.expanded = expanded;
     if (

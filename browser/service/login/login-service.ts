@@ -295,6 +295,8 @@ export class LoginService {
         if (error instanceof ScreenFailure) throw error;
         invalid();
       }
+      if (!LOOKS.has(op) && request.tabId)
+        this.windows.payments.leave(request.tabId);
       let values: LoginBytes | undefined;
       const wipe = () => values?.wipe();
       signal.addEventListener("abort", wipe, { once: true });

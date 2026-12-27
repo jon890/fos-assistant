@@ -196,6 +196,7 @@ export function installStream(
             options.files?.touched();
             if (!looks(message.input)) {
               hands.add(message.seq);
+              options.stream!.windows.payments.leave();
               options.login?.acted();
             }
           }

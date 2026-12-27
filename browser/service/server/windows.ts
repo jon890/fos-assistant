@@ -12,6 +12,7 @@ import {
 } from "./operations.ts";
 import { BlockedTab } from "./blocked-tab.ts";
 import type { BrowserConnection } from "./connection.ts";
+import { PaymentWatches } from "../payment/payment-watch.ts";
 import {
   OpenedWindows,
   type Press,
@@ -89,6 +90,7 @@ export class BrowserWindows {
   /** 새 창 감시가 함께 쓰는 연결이다. */
   private readonly lines = new WindowLines();
   readonly blocked = new BlockedTab();
+  readonly payments = new PaymentWatches();
   readonly openings: Openings;
 
   constructor(

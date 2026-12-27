@@ -10,7 +10,6 @@ import {
   loginScreenSource,
 } from "../../service/login/login-screen.ts";
 import { pageExpression } from "../../service/page/page-read.ts";
-import { paymentNavigation } from "../../service/payment/payment-navigation.ts";
 import { photoExpression } from "../../service/page/photo-check.ts";
 import { screenParts } from "../../service/page/screen-parts.ts";
 
@@ -453,45 +452,39 @@ test(
 );
 
 test(
-  "칸 이름이 양식의 속성 이름과 같아도 확정 단추로 보낸 양식의 실제 목적지만 받는다",
+  "칸 이름이 양식의 속성 이름과 같아도 확정 단추가 양식을 보내는 실제 주소와 방식을 준다",
   { skip: !process.env.TEST_CHROMIUM, timeout: 60_000 },
   async (t) => {
     const session = await open(t);
-    const page = session.page;
-    let name = "";
-    let sent: boolean[] = [];
-    let navigation = paymentNavigation(session, { ownedSites: [] });
-    await page.route("**/*", (route) => {
-      const request = route.request();
-      if (request.method() === "POST")
-        sent = [SITE + "other", request.url()].map((address) =>
-          navigation.allowed({
-            top: true,
-            method: "POST",
-            url: address,
-            requestId: "1",
-          } as Parameters<typeof navigation.allowed>[0]),
-        );
-      return route.fulfill({
-        contentType: "text/html; charset=utf-8",
-        body: `<form method="post" action="/next"><input type="hidden" name="${name}" value="1"><button>다음</button></form>`,
-      });
-    });
-    await session.send("Runtime.enable");
-    for (name of ["plain", "action", "method", "target", "addEventListener"]) {
-      await page.goto(SITE);
-      sent = [];
-      navigation = paymentNavigation(session, { ownedSites: [] });
-      await navigation.click(
-        { ref: "e1", kind: "button", label: "다음" } as Parameters<
-          typeof navigation.click
-        >[0],
-        async () => {
-          await page.locator("button").click();
-          await page.waitForURL(SITE + "next");
-        },
+    const submits = async (form: string) => {
+      await show(
+        session,
+        `<h2>결제 수단</h2><label><input type="radio" checked>카드</label>${form}`,
       );
-      assert.deepEqual(sent, [false, true], name);
-    }
+      const { elements } = await run(session, pageExpression(), form);
+      return elements.at(-1).submits;
+    };
+    for (const name of ["plain", "action", "method", "target"])
+      assert.deepEqual(
+        await submits(
+          `<form method="post" action="/next#top"><input type="hidden" name="${name}" value="1"><button>결제하기</button></form>`,
+        ),
+        { url: SITE + "next", method: "post", target: "" },
+        name,
+      );
+    assert.deepEqual(
+      await submits(
+        `<form action="/next"><button formaction="/pay" formmethod="post" formtarget="_top">결제하기</button></form>`,
+      ),
+      { url: SITE + "pay", method: "post", target: "_top" },
+    );
+    // 양식을 보내지 않는 단추에는 양식의 값을 준다. 스크립트가 그 양식을 보낼 수 있다
+    assert.deepEqual(
+      await submits(
+        `<form method="post" action="/next"><button type="button" formaction="/pay">결제하기</button></form>`,
+      ),
+      { url: SITE + "next", method: "post", target: "" },
+    );
+    assert.equal(await submits("<button>결제하기</button>"), undefined);
   },
 );

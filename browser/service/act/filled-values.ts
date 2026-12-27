@@ -26,6 +26,7 @@ const URLS = new Set([
 const RETURNED = new Set([
   ...URLS,
   ...["label", "option", "options", "rows", "click_key", "key", "effect"],
+  "submit",
   "file.name",
 ]);
 /** 되돌릴 글을 기억하는 수다. */

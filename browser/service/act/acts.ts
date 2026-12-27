@@ -103,6 +103,8 @@ export interface ActStep {
   option?: string;
   href?: string;
   effect?: string;
+  /** 결제 확정이 양식을 보내도 되는 주소다. */
+  submit?: string;
   free: boolean;
   allowHuman: boolean;
 }
@@ -225,7 +227,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
     const target = parseTarget(step.target);
     const action = ACTIONS.find((each) => each === step.action);
     if (!target || !action) return null;
-    for (const name of ["text", "option", "href", "effect"])
+    for (const name of ["text", "option", "href", "effect", "submit"])
       if (step[name] !== undefined && !isString(step[name])) return null;
     for (const name of ["free", "allowHuman"])
       if (step[name] !== undefined && typeof step[name] !== "boolean")
@@ -255,6 +257,7 @@ export function parseAct(body: Record<string, unknown>): ActRequest | null {
       option: step.option as string | undefined,
       href: step.href as string | undefined,
       effect: step.effect as string | undefined,
+      submit: step.submit as string | undefined,
       free: step.free === true,
       allowHuman: step.allowHuman === true,
     });

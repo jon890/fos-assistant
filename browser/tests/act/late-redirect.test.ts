@@ -6,10 +6,6 @@ import { test, type TestContext } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import {
-  type ElementCommand,
-  playwrightDriver,
-} from "../../service/act/acts.ts";
-import {
   BrowserConnection,
   guardSession,
 } from "../../service/server/connection.ts";
@@ -19,9 +15,15 @@ import {
 } from "../../service/act/document-guard.ts";
 import { gotoThrough } from "../../service/act/navigation.ts";
 import { submittableAddress } from "../../service/page/page-address.ts";
-import { paymentNavigation } from "../../service/payment/payment-navigation.ts";
-import { screenRows } from "../../service/act/targets.ts";
+import { PaymentWatch } from "../../service/payment/payment-watch.ts";
 import { desk, RULES } from "./dialog-desk.ts";
+import {
+  OTHER,
+  paymentShop,
+  RESULT,
+  SHEET,
+  SUBMIT,
+} from "../support/payment-shop.ts";
 import { type Answer, SHOP, until } from "../support/live-browser.ts";
 
 /** 저장을 누르는 요청의 마감이다. 응답은 누르기가 끝난 뒤에 보내므로 늘 이만큼 걸린다. */
@@ -292,22 +294,15 @@ test(
     await page.unroute("https://shop.example.org/checkout");
     const sent: string[] = [];
     const slow = answered(session, sent, stops);
-    const payment = paymentNavigation(slow, { ownedSites: [] });
-    const guard = await fetchGuard(slow, noWindows, payment.allowed);
-    const raw = await playwrightDriver(page, session, "unused").read();
-    const [row] = screenRows(raw, () => true);
-    const command: ElementCommand = {
-      ref: row.ref,
-      kind: row.kind,
-      label: row.label,
-      effect: "payment-confirm",
-      payment: { url: String(raw.url), human: row.human },
-      seen: { document: String(raw.document), state: row.state, same: 1 },
-    };
-    await payment.click(command, async () => {
+    const payment = new PaymentWatch(slow, { ownedSites: [] }, stops[0]);
+    const guard = await fetchGuard(slow, noWindows, (request) =>
+      payment.allowed(request),
+    );
+    await payment.click(guard, async () => {
       const box = (await page.getByRole("button").boundingBox())!;
       await page.mouse.click(box.x + 5, box.y + 5);
       await until(async () => sent.length === 1, 5000, "결제 제출");
+      return "ok";
     });
     await guard.stop();
     const next = await fetchGuard(slow, noWindows, () => false);
@@ -321,6 +316,107 @@ test(
       ...stops.slice(1).map((url) => "GET " + url),
     ]);
     assert.deepEqual(await next.stop(), { cut: 0, closed: 0 });
+  },
+);
+
+/** 결제 확정을 누른 화면이 조금 뒤에 그 양식을 action 으로 보낸다. */
+const later = (action: string, ms: number) =>
+  `event.preventDefault();setTimeout(()=>{this.action='${action}';this.submit()},${ms})`;
+const places = [
+  ["최상위 화면", false],
+  ["끼운 화면", true],
+] as const;
+
+for (const [place, framed] of places)
+  test(
+    `${place}의 결제 확정 뒤에 나가는 결제 요청은 승인한 주소면 한 번 보내고 다른 주소면 보내지 않는다`,
+    { ...live, concurrency: 3 },
+    (t) =>
+      Promise.all(
+        [300, 1200, 3000].map((ms, index) =>
+          t.test(`${index + 1}번째 화면`, live, async (t) => {
+            const shop = await paymentShop(t);
+            await shop.open(framed, shop.pane(later(SUBMIT, ms)));
+            const right = await shop.press(framed);
+            // 누르기의 답은 결제 요청을 기다리지 않는다
+            assert.ok(right.ms < 2500, `${Math.round(right.ms)}ms`);
+            await until(async () => shop.sent.includes("GET " + RESULT));
+            assert.deepEqual(shop.posts(), ["POST " + SUBMIT]);
+            assert.equal(await shop.finish(right.actId), 0);
+
+            await shop.open(framed, shop.pane(later(OTHER, ms)));
+            const wrong = await shop.press(framed);
+            await pause(ms + 700);
+            assert.deepEqual(shop.posts(), ["POST " + SUBMIT]);
+            assert.equal(await shop.finish(wrong.actId), 1);
+            assert.equal(await shop.finish(wrong.actId), undefined);
+          }),
+        ),
+      ).then(() => {}),
+  );
+
+for (const [place, framed] of places)
+  test(
+    `${place}의 결제 확정 뒤에도 다른 탭과 다른 조작은 그대로 되고, 결제 요청 확인은 이어진다`,
+    live,
+    async (t) => {
+      const shop = await paymentShop(t);
+      // 같은 탭의 다른 단추를 누른 뒤에도 승인한 요청은 보낸다
+      await shop.open(framed, shop.pane(later(SUBMIT, 2500)));
+      await shop.press(framed);
+      await shop.press(framed, "다음에", "payment-dismiss");
+      assert.deepEqual(shop.posts(), []);
+      await until(async () => shop.sent.includes("GET " + RESULT));
+      assert.deepEqual(shop.posts(), ["POST " + SUBMIT]);
+
+      // 다른 탭의 화면 열기와 양식은 막지 않는다
+      await shop.open(framed, shop.pane(later(OTHER, 2500)));
+      const { actId } = await shop.press(framed);
+      const other = await shop.tab();
+      await shop.open(false, shop.pane(""));
+      await other.getByText("결제 확정").click();
+      await other.waitForURL(RESULT);
+      assert.equal(shop.posts().length, 2);
+      await pause(3000);
+      assert.deepEqual(shop.posts(), ["POST " + SUBMIT, "POST " + SUBMIT]);
+      assert.equal(await shop.finish(actId), 1);
+    },
+  );
+
+test(
+  "결제 확정 뒤에 다음 화면이 열리거나 서버가 결제를 끝내면 그 탭의 요청을 더 막지 않는다",
+  live,
+  async (t) => {
+    const shop = await paymentShop(t);
+    const onward = `<form method="post" action="${OTHER}"></form><script>document.forms[0].submit()</script>`;
+    for (const [, framed] of places) {
+      shop.sent.length = 0;
+      shop.pages.set(RESULT, onward);
+      // 결제사가 결과를 판매처로 넘기는 화면이다
+      await shop.open(framed, shop.pane(""));
+      const { actId } = await shop.press(framed);
+      await until(async () => shop.posts().length === 2);
+      assert.deepEqual(shop.posts(), ["POST " + SUBMIT, "POST " + OTHER]);
+      assert.equal(await shop.finish(actId), 0);
+      shop.pages.delete(RESULT);
+
+      await shop.open(framed, shop.pane(later(OTHER, 1500)));
+      assert.equal(await shop.finish((await shop.press(framed)).actId), 0);
+      await until(async () => shop.posts().length === 3);
+    }
+    // 서버가 보낼 주소를 주지 않았거나 문서를 요청하지 않는 주소여도 답을 늦추지 않는다
+    for (const action of ["javascript:void 0", "cardapp://pay"]) {
+      await shop.open(true, shop.pane("", action));
+      const { ms } = await shop.press(true);
+      assert.ok(ms < 2500, `${Math.round(ms)}ms`);
+    }
+    // 같은 탭에서 연 다음 화면은 앞 결제의 확인을 받지 않는다
+    await shop.open(false, shop.pane(later(OTHER, 60_000)));
+    await shop.press(false);
+    shop.sent.length = 0;
+    await shop.open(false, onward);
+    await until(async () => shop.posts().length === 1);
+    assert.deepEqual(shop.sent.slice(0, 2), ["GET " + SHEET, "POST " + OTHER]);
   },
 );
 

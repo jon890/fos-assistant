@@ -227,6 +227,17 @@ export const pageElement = ({ parts, text }) => {
   // 양식을 제출하는 단추인가
   const submitsForm = (el) =>
     !!dom.get(el, "form") && ["submit", "image"].includes(dom.get(el, "type"));
+  // 단추가 든 양식을 보내면 가는 곳이다. 보내도 되는지는 서버가 정한다
+  const submissionOf = (el) => {
+    const form = dom.get(el, "form");
+    if (!form) return null;
+    const own = (name) => submitsForm(el) && dom.has(el, "form" + name);
+    return {
+      url: withoutHash(own("action") ? el.formAction : formAction(form)),
+      method: own("method") ? el.formMethod : dom.get(form, "method"),
+      target: own("target") ? el.formTarget : dom.get(form, "target"),
+    };
+  };
 
   return {
     keySelector,
@@ -245,5 +256,6 @@ export const pageElement = ({ parts, text }) => {
     checkedOf,
     withoutHash,
     submitsForm,
+    submissionOf,
   };
 };

@@ -41,6 +41,7 @@ import { typedCodes } from "../../service/page/typed-codes.ts";
 import { filledValues } from "../../service/act/filled-values.ts";
 import { readScreen } from "../../service/page/screenshot.ts";
 import { Openings } from "../../service/act/openings.ts";
+import { PaymentWatches } from "../../service/payment/payment-watch.ts";
 import { idleOpenings } from "../support/idle-openings.ts";
 
 const key = randomBytes(32);
@@ -239,6 +240,7 @@ test("사이트 표시를 읽는 동안 최상위 문서나 주소가 바뀌면 
     };
     const windows = {
       openings: idleOpenings,
+      payments: new PaymentWatches(),
       exclusive: (_, run) => run(),
       snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
       isLogin: () => true,
@@ -284,6 +286,7 @@ test("판단이 본 작업 탭의 공개 표시도 최상위 머리만 읽는다
   };
   const login = new LoginService({
     openings: idleOpenings,
+    payments: new PaymentWatches(),
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [{ id: "T1", url }] }),
     isLogin: () => false,
@@ -410,6 +413,7 @@ test("로그인 뒤 같은 사이트의 작업 주소로만 돌아가고 다른 
   };
   const windows = {
     openings: idleOpenings,
+    payments: new PaymentWatches(),
     exclusive: (_, run) => run(),
     snapshot: async () => ({ tabs: [tab] }),
     isLogin: () => false,
@@ -1083,6 +1087,7 @@ test("쿠키 삭제는 서명한 시스템 요청의 도메인 경계와 파티�
   };
   const service = new LoginService({
     openings: idleOpenings,
+    payments: new PaymentWatches(),
     exclusive: (_, work) => work(),
     temporary: async () => ({ id: "temp" }),
     session: async () => ({ session, drop: async () => {} }),
@@ -1207,6 +1212,7 @@ test(
     const done = baseUrl + "/done";
     const windows = {
       openings: idleOpenings,
+      payments: new PaymentWatches(),
       exclusive: (_, work) => work(),
       isLogin: (id) => id === tabId,
       snapshot: async () => ({ tabs: [{ id: tabId, url: tab.url }] }),
@@ -1318,6 +1324,7 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
     .targetId;
   const windows = {
     openings: idleOpenings,
+    payments: new PaymentWatches(),
     exclusive: (_, work) => work(),
     isLogin: (id) => id === tabId,
     snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
@@ -1599,6 +1606,7 @@ test(
     let connection = session;
     const windows = {
       openings: idleOpenings,
+      payments: new PaymentWatches(),
       exclusive: (_, work) => work(),
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),
       isLogin: (id: string) => dedicated && id === tabId,
@@ -3967,6 +3975,7 @@ test(
     let dedicated = true;
     const service = new LoginService({
       openings,
+      payments: new PaymentWatches(),
       exclusive: (_, work) => work(),
       isLogin: () => dedicated,
       snapshot: async () => ({ tabs: [{ id: tabId, url: page.url() }] }),

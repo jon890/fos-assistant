@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import type { CDPSession } from "playwright-core";
 import { submittableAddress } from "../page/page-address.ts";
-import { paymentNavigation } from "../payment/payment-navigation.ts";
+import { PaymentWatch } from "../payment/payment-watch.ts";
 import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
@@ -221,7 +221,8 @@ export class ScreenService {
       for (const [id, until] of this.stops)
         if (until <= now) this.stops.delete(id);
       this.stops.set(body.actId, now + MAX_DEADLINE_MS);
-      return Promise.resolve({});
+      const refused = this.windows.payments.finish(body.actId);
+      return Promise.resolve(refused === undefined ? {} : { refused });
     }
     const until = this.clock() + deadlineMs;
     return this.windows.exclusive(signal, async () => {
@@ -962,7 +963,7 @@ export class ScreenService {
               const confirmation =
                 act.steps.length === 1 &&
                 act.steps[0].effect === "payment-confirm"
-                  ? paymentNavigation(session, siteRules)
+                  ? new PaymentWatch(session, siteRules, act.steps[0].submit)
                   : null;
               const dismissing = act.steps.some(
                 (step) => step.effect === "payment-dismiss",
@@ -973,13 +974,19 @@ export class ScreenService {
 
               const click = driver.click;
               driver.click = async (command, timeout) => {
-                if (confirmation)
-                  return confirmation.click(
-                    command,
-                    () => click(command, timeout),
-                    driver.framed?.(command),
-                    () => remaining() - STEP_MARGIN_MS,
+                if (confirmation) {
+                  windows.payments.add(
+                    id,
+                    actId,
+                    confirmation,
+                    windows.order.order,
                   );
+                  return confirmation.click(
+                    guard,
+                    () => click(command, timeout),
+                    driver.framed?.(command)?.frameId,
+                  );
+                }
                 // 일반 쓰기의 누르기와 고르기에서만 양식 전송을 허용하고 목적지는 계속 검사한다.
                 writing = command.effect === "write";
                 const pressed = { ok: false };
@@ -1062,7 +1069,7 @@ export class ScreenService {
                   throw error;
                 }
               signal.throwIfAborted();
-            }
+            } else if (act) windows.payments.leave(id);
             const running: Promise<object> = act
               ? runAct(
                   guardedDriver(driver, dialogs),
