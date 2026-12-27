@@ -20,8 +20,6 @@ import com.bifos.assistant.memory.application.port.OmittedMemories;
 import com.bifos.assistant.memory.application.dto.MemoryAccess;
 import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
-import com.bifos.assistant.memory.domain.type.MemoryEntryType;
-import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import java.time.Clock;
 import java.time.Duration;
@@ -43,10 +41,9 @@ import org.springframework.stereotype.Service;
 /**
  * 실행 하나에 넣을 instructions 를 조립한다.
  *
- * <p>Memory 를 먼저 문맥 묶음의 항목으로 만들고, 그 항목을 지금과 같은 글로 옮긴다(ADR-071). 같은 이름의 개인 문서와 그룹
- * 문서에 붙는 충돌 표시를 빼면 글이 바뀌지 않아 {@code instructions_hash} 도 그대로다.
+ * <p>Memory 를 먼저 문맥 묶음의 항목으로 만들고, 그 항목을 지금과 같은 글로 옮긴다(ADR-071).
  *
- * <p>지침의 층은 그룹 항상 층, 개인 항상 층, 요약 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
+ * <p>지침의 층은 항상 층, 요약 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
  * 요약만 싣는다({@code docs/features/memory/memory/flow.md} 의 「요약 구역」). 요약 구역에 실은 항목은 색인에서 뺀다.
  *
  * <p>질문과 관련된 기억 구역은 질문이 있을 때만 관련 있는 항목을 본문까지 싣고(ADR-20261015 / memory-hybrid-selection) 요약 구역에 든 항목도
@@ -57,7 +54,6 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @RequiredArgsConstructor
 public class ContextAssembler implements OmittedMemories {
-    static final String GROUP_HEADER = "# 우리 그룹이 함께 아는 것";
     static final String USER_HEADER = "# 지금 묻는 사람에 대해 아는 것";
     /**
      * 요약 구역의 머리 줄과 안내 글이다. 구역을 고르는 규칙은 {@code docs/features/memory/memory/flow.md} 의 「요약 구역」 이, 계획과 세금 답에 사정을 먼저 쓰라는 안내는
@@ -220,24 +216,20 @@ public class ContextAssembler implements OmittedMemories {
         long maxChars = budget.maxChars();
         // 개인 사실 후보를 빼기 전의 색인 전체로 몫을 정한다. 색인 전체가 몫(상한의 1/4) 안에 들 때는 구역에 실린 항목이
         // 색인에서 빠지므로 색인은 떼어 둔 자리보다 길어지지 않는다
-        long indexBudget = Math.min(indexLength(indexed, sameNameDocuments(indexed)), maxChars / properties.indexBudgetRatio());
+        long indexBudget = Math.min(indexLength(indexed), maxChars / properties.indexBudgetRatio());
 
         ContextBudgetWriter builder = new ContextBudgetWriter(maxChars);
         builder.limit(maxChars - indexBudget);
-        appendAlways(builder, GROUP_HEADER, always, MemoryScope.GROUP, now);
-        appendAlways(builder, USER_HEADER, always, MemoryScope.USER, now);
-        // 다른 범위에 같은 이름의 짝이 있는 문서는 요약 구역과 질문 관련 구역에 싣지 않는다. 한 줄 형식에는 충돌 표시를 붙일 자리가 없어 색인에 둔다
-        Set<Long> conflicting = sameNameDocuments(indexed).keySet();
-        SummaryPlacement summaries = appendFacts(
-            builder, indexed.stream().filter(memory -> !conflicting.contains(memory.id())).toList(), budget.summaryMaxChars(), now);
+        appendAlways(builder, always, now);
+        SummaryPlacement summaries = appendFacts(builder, indexed, budget.summaryMaxChars(), now);
         // 요약 구역에 든 기억도 질문과 관련되면 상세가 질문 관련 구역에 든다. 구역은 지침 밖이라 지침의 예산을 쓰지 않는다
-        MemorySearchPlacement search = searchSection.place(question, indexed, conflicting, memory -> memoryFreshness(memory, now));
+        MemorySearchPlacement search = searchSection.place(question, indexed, memory -> memoryFreshness(memory, now));
         // 요약 구역에 든 기억은 색인에 다시 놓지 않는다. 색인은 질문과 상관없이 번호 순이다
         List<Memory> indexOrder = search.indexOrder().stream()
             .filter(memory -> !summaries.placed().contains(memory.id()))
             .toList();
         builder.limit(maxChars);
-        appendIndex(builder, indexOrder, search, summaries.overBudget(), sameNameDocuments(indexOrder), now);
+        appendIndex(builder, indexOrder, search, summaries.overBudget(), now);
         return withAreas(withSelections(withTurnMemory(builder.build(), search)), areasOf(user, access));
     }
 
@@ -335,7 +327,6 @@ public class ContextAssembler implements OmittedMemories {
                 memory,
                 ContextSource.MEMORY_FACTS,
                 ContextBodyMode.INLINE,
-                List.of(),
                 memory.title(),
                 memory.summary(),
                 memoryFreshness(memory, now))
@@ -396,15 +387,13 @@ public class ContextAssembler implements OmittedMemories {
     }
 
 
-    private void appendAlways(
-        ContextBudgetWriter builder, String header, List<Memory> memories, MemoryScope scope, Instant now) {
+    private void appendAlways(ContextBudgetWriter builder, List<Memory> memories, Instant now) {
         memories.stream()
-            .filter(memory -> memory.scope() == scope)
             .filter(ContextAssembler::plainOrSkipped)
             .sorted(Comparator.comparing(Memory::id))
             .forEach(memory -> {
                 ContextItem item = alwaysItem(memory, now);
-                builder.append(memory.id(), header, "- " + item.body(), item);
+                builder.append(memory.id(), USER_HEADER, "- " + item.body(), item);
             });
     }
 
@@ -415,7 +404,6 @@ public class ContextAssembler implements OmittedMemories {
             memory,
             ContextSource.MEMORY_ALWAYS,
             ContextBodyMode.INLINE,
-            List.of(),
             null,
             memory.content(),
             memoryFreshness(memory, now));
@@ -423,15 +411,11 @@ public class ContextAssembler implements OmittedMemories {
 
 
     /** 색인 층의 줄은 제목만 싣는다. 본문은 {@code memory_read} 로만 읽는다. */
-    private ContextItem indexItem(Memory memory, List<Memory> sameNames, Instant now) {
-        List<String> conflictsWith = sameNames.stream()
-            .map(other -> ContextItem.memoryRef(other.id()))
-            .toList();
+    private ContextItem indexItem(Memory memory, Instant now) {
         return MemoryItems.item(
             memory,
             ContextSource.MEMORY_INDEX,
             ContextBodyMode.TITLE_ONLY,
-            conflictsWith,
             memory.title(),
             null,
             memoryFreshness(memory, now));
@@ -471,12 +455,10 @@ public class ContextAssembler implements OmittedMemories {
         List<Memory> order,
         MemorySearchPlacement search,
         Set<Long> overBudget,
-        Map<Long, List<Memory>> sameNames,
         Instant now) {
         int[] overBudgetRank = {0};
         order.forEach(memory -> {
-            List<Memory> others = sameNames.getOrDefault(memory.id(), List.of());
-            ContextItem item = indexItem(memory, others, now);
+            ContextItem item = indexItem(memory, now);
             ContextSelection scored = search.indexSelections().get(memory.id());
             if (overBudget.contains(memory.id())) {
                 overBudgetRank[0]++;
@@ -484,52 +466,16 @@ public class ContextAssembler implements OmittedMemories {
             } else if (scored != null) {
                 item = item.withSelection(scored);
             }
-            builder.append(memory.id(), INDEX_HEADER, indexLine(memory.id(), memory.collection(), item.title(), others), item);
+            builder.append(memory.id(), INDEX_HEADER, indexLine(memory.id(), memory.collection(), item.title()), item);
         });
     }
 
 
     /**
-     * 색인 한 줄이다. 번호 뒤에 영역 key 를 적어 모델이 그 문서의 영역을 알게 한다. 제목의 줄바꿈은 공백 하나로 바꾼다. 같은 이름의 문서가 다른 범위에 있으면 그 번호를 줄
-     * 끝에 적는다.
+     * 색인 한 줄이다. 번호 뒤에 영역 key 를 적어 모델이 그 문서의 영역을 알게 한다. 제목의 줄바꿈은 공백 하나로 바꾼다.
      */
-    private static String indexLine(Long memoryId, String collection, String title, List<Memory> sameNames) {
-        StringBuilder line = new StringBuilder("- [" + memoryId + "] (" + collection + ") " + MemoryItems.oneLine(title));
-        for (Memory other : sameNames) {
-            String kind = other.scope() == MemoryScope.GROUP ? "그룹" : "개인";
-            line.append(" (같은 이름의 ")
-                .append(kind)
-                .append(" 문서 [")
-                .append(other.id())
-                .append("] 가 있다)");
-        }
-        return line.toString();
-    }
-
-
-    /**
-     * 색인에 함께 오른 개인 문서와 그룹 문서 가운데 collection 과 document_key 가 같은 것을 서로 짝짓는다(ADR-071).
-     *
-     * <p>Control Plane 이 구조로 알 수 있는 충돌만 찾는다. 두 글의 뜻이 어긋나는지는 보지 않는다. 짝이 없는 항목은 맵에 없다.
-     *
-     * @return 항목 번호마다 범위가 다른 같은 이름 문서들. 번호 오름차순이다
-     */
-    private static Map<Long, List<Memory>> sameNameDocuments(List<Memory> indexed) {
-        Map<List<String>, List<Memory>> byName = indexed.stream()
-            .filter(memory -> memory.entryType() == MemoryEntryType.DOCUMENT && memory.documentKey() != null)
-            .collect(Collectors.groupingBy(memory -> List.of(memory.collection(), memory.documentKey())));
-        Map<Long, List<Memory>> sameNames = new HashMap<>();
-        byName.values()
-            .forEach(documents -> documents.forEach(document -> {
-                List<Memory> others = documents.stream()
-                    .filter(other -> other.scope() != document.scope())
-                    .sorted(Comparator.comparing(Memory::id))
-                    .toList();
-                if (!others.isEmpty()) {
-                    sameNames.put(document.id(), others);
-                }
-            }));
-        return sameNames;
+    private static String indexLine(Long memoryId, String collection, String title) {
+        return "- [" + memoryId + "] (" + collection + ") " + MemoryItems.oneLine(title);
     }
 
 
@@ -539,15 +485,14 @@ public class ContextAssembler implements OmittedMemories {
      * <p>항상 층 뒤에 붙으므로 그 사이의 구분 줄까지 센다. 색인할 항목이 없으면 0 이고, 그때는 떼어
      * 두는 자리도 없다.
      */
-    private static long indexLength(List<Memory> memories, Map<Long, List<Memory>> sameNames) {
+    private static long indexLength(List<Memory> memories) {
         if (memories.isEmpty()) {
             return 0;
         }
         StringBuilder rendered = new StringBuilder();
         Set<String> headers = new HashSet<>();
         memories.stream().sorted(Comparator.comparing(Memory::id)).forEach(memory -> {
-            List<Memory> others = sameNames.getOrDefault(memory.id(), List.of());
-            String line = indexLine(memory.id(), memory.collection(), memory.title(), others);
+            String line = indexLine(memory.id(), memory.collection(), memory.title());
             ContextBudgetWriter.appendTo(rendered, headers, INDEX_HEADER, line);
         });
         return rendered.length() + ContextBudgetWriter.SEPARATOR.length();

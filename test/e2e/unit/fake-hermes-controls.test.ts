@@ -262,13 +262,13 @@ test("마지막 절의 안쪽 제목은 빠지고 기억 구역은 남는다", (
   );
 });
 
-test("마지막 절 뒤의 그룹 기억과 개인 기억은 둘 다 남는다", () => {
+test("마지막 절 뒤의 늘 넣는 기억과 기억 요약은 둘 다 남는다", () => {
   const wrap = "# 작업 마무리\n\n문단";
-  const group = "# 우리 그룹이 함께 아는 것\n\n그룹 내용";
-  const personal = "# 지금 묻는 사람에 대해 아는 것\n\n개인 내용";
+  const always = "# 지금 묻는 사람에 대해 아는 것\n\n늘 넣는 내용";
+  const facts = "# 지금 묻는 사람에 대해 기억한 것\n\n요약 내용";
   assert.equal(
-    withoutResponseGuide([wrap, group, personal].join("\n\n")),
-    [group, personal].join("\n\n"),
+    withoutResponseGuide([wrap, always, facts].join("\n\n")),
+    [always, facts].join("\n\n"),
   );
 });
 
