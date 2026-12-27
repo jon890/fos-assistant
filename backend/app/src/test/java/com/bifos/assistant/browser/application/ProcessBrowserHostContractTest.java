@@ -11,7 +11,6 @@ import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.domain.Opening;
 import com.bifos.assistant.browser.service.application.BrowserServiceClient;
 import com.bifos.assistant.browser.service.application.BrowserServiceFiles;
 import com.bifos.assistant.browser.service.application.BrowserServiceGate;
@@ -64,7 +63,7 @@ class ProcessBrowserHostContractTest extends BrowserHostContractTest {
     private BrowserProcesses processes;
     private Deployment now;
     /** 다시 뜰 때마다 열쇠의 바탕이 바뀌는 설치다. 앞의 브라우저를 다루지 못한다고 답해야 한다. */
-    private ServerSecrets secrets = mock(ServerSecrets.class);
+    private final ServerSecrets secrets = mock(ServerSecrets.class);
     private final Map<String, String> pages = new ConcurrentHashMap<>();
 
 
@@ -140,29 +139,15 @@ class ProcessBrowserHostContractTest extends BrowserHostContractTest {
 
 
     @Test
-    @DisplayName("다시 뜬 뒤 앞의 브라우저를 다룬다고 답하면 열린 화면을 실제로 읽고, 못 다룬다고 답하면 닿지 못한다")
-    void readsEarlierScreenOnlyWithStoredSecret() {
-        BrowserRef unknown = open();
-        show(unknown, "앞 화면");
-
-        boot();
-
-        assertThat(now.host().controlsEarlierBrowsers()).isFalse();
-        assertThat(now.host().locate(unknown)).isTrue();
-        assertThat(read(unknown)).isInstanceOf(BrowserScreenLink.Unreachable.class);
-
-        String stored = Base64.getEncoder().encodeToString(new byte[ServiceKeys.KEY_BYTES]);
+    @DisplayName("열쇠를 저장하는 설치는 다시 뜬 뒤 앞의 브라우저를 다룬다고 답하고 열린 화면을 실제로 읽는다")
+    void controlsEarlierBrowsersWithStoredSecret() {
         when(secrets.available()).thenReturn(true);
-        when(secrets.read(BrowserServiceSecret.SECRET_NAME)).thenReturn(Optional.of(stored));
-        boot();
-        BrowserRef known = open();
-        show(known, "이어질 화면");
+        when(secrets.read(BrowserServiceSecret.SECRET_NAME))
+            .thenReturn(Optional.of(Base64.getEncoder().encodeToString(new byte[ServiceKeys.KEY_BYTES])));
 
-        boot();
-
-        assertThat(now.host().controlsEarlierBrowsers()).isTrue();
-        assertThat(now.host().locate(known)).isTrue();
-        assertThat(text(known)).contains("이어질 화면");
+        assertThat(boot().host().controlsEarlierBrowsers()).isTrue();
+        start();
+        controlsEarlierBrowsersAsAnswered();
     }
 
 
@@ -188,20 +173,8 @@ class ProcessBrowserHostContractTest extends BrowserHostContractTest {
     }
 
 
-    private BrowserRef open() {
-        Opening opening = now.host().open(PROFILE, LIMIT);
-        assertThat(opening).isInstanceOf(Opening.Opened.class);
-        return ((Opening.Opened)opening).browser();
-    }
-
-
-    private BrowserScreenLink.Reply<BrowserScreenLink.Screen> read(BrowserRef browser) {
-        return now.screens().read(new Target(browser), RULES);
-    }
-
-
     private String text(BrowserRef browser) {
-        BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply = read(browser);
+        BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply = now.screens().read(new Target(browser), RULES);
         assertThat(reply).isInstanceOf(BrowserScreenLink.Done.class);
         return ((BrowserScreenLink.Done<BrowserScreenLink.Screen>)reply).value().page().path("text").asString("");
     }

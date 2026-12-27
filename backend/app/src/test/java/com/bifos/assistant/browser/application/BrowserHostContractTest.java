@@ -311,12 +311,19 @@ public abstract class BrowserHostContractTest {
     @DisplayName("14. 다시 뜬 뒤 앞의 브라우저를 다룰 수 있는지가 계약의 답과 같다")
     void controlsEarlierBrowsersAsAnswered() {
         BrowserRef browser = open(PROFILE);
+        show(browser, "앞 화면");
+        assertThat(text(browser)).contains("앞 화면");
 
         Deployment next = boot();
 
         assertThat(next.screens().read(new Target(browser), RULES)).as("길을 찾기 전이다").isInstanceOf(BrowserScreenLink.Unreachable.class);
         boolean located = next.host().locate(browser);
-        assertThat(located && readable(next, browser)).isEqualTo(next.host().controlsEarlierBrowsers());
+        if (next.host().controlsEarlierBrowsers()) {
+            assertThat(located).isTrue();
+            assertThat(text(next, browser)).contains("앞 화면");
+        } else {
+            assertThat(next.screens().read(new Target(browser), RULES)).isInstanceOf(BrowserScreenLink.Unreachable.class);
+        }
     }
 
 
@@ -407,13 +414,13 @@ public abstract class BrowserHostContractTest {
     }
 
 
-    private static boolean readable(Deployment deployment, BrowserRef browser) {
-        return deployment.screens().read(new Target(browser), RULES) instanceof BrowserScreenLink.Done;
+    private String text(BrowserRef browser) {
+        return text(now, browser);
     }
 
 
-    private String text(BrowserRef browser) {
-        BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply = now.screens().read(new Target(browser), RULES);
+    private static String text(Deployment deployment, BrowserRef browser) {
+        BrowserScreenLink.Reply<BrowserScreenLink.Screen> reply = deployment.screens().read(new Target(browser), RULES);
         assertThat(reply).isInstanceOf(BrowserScreenLink.Done.class);
         return ((BrowserScreenLink.Done<BrowserScreenLink.Screen>)reply).value().page().path("text").asString("");
     }
