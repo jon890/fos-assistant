@@ -1,4 +1,4 @@
-package com.bifos.assistant.quality.browserguide.infra;
+package com.bifos.assistant.quality.browserguide.infra.projection;
 
 import java.time.Instant;
 

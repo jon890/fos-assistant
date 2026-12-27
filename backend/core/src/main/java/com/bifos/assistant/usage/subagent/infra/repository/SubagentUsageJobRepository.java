@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.subagent.infra;
+package com.bifos.assistant.usage.subagent.infra.repository;
 
 import com.bifos.assistant.usage.subagent.domain.type.SubagentUsageStatus;
 import com.bifos.assistant.usage.subagent.domain.SubagentLedgerRow;

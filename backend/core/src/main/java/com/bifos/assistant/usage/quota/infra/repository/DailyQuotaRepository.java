@@ -1,4 +1,4 @@
-package com.bifos.assistant.usage.quota.infra;
+package com.bifos.assistant.usage.quota.infra.repository;
 
 import com.bifos.assistant.usage.quota.domain.SharedDailyCost;
 import com.bifos.assistant.usage.quota.domain.UserDailyLimit;
