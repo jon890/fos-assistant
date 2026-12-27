@@ -47,6 +47,8 @@ class SingleDelegations {
 
     private static final String PAYMENT_SENT = "결제를 이미 보냈고 결과가 정해지지 않아 멈추지 않았다. 새 구매를 맡기지 않고 이 사실을 사용자에게 먼저 알린다. "
         + "사용자가 그래도 그만두겠다고 하면 일 카드의 그만두기를 누르라고 안내한다.";
+    private static final String PAYMENT_DEFERRED = "보낸 결제의 결과를 확인하지 않은 채 할 일로 옮겨 두어 멈추지 않았다. 새 구매를 맡기지 않고 이 사실을 사용자에게 먼저 알린다. "
+        + "할 일의 지금 하기를 누르면 비서가 주문 내역부터 확인하고, 사용자가 내역을 직접 봤으면 결제됐을 때 끝냄, 결제되지 않아 그만둘 때 그만둠을 누르라고 안내한다. 일 카드의 그만두기는 안내하지 않는다.";
 
     private final AgentDelegationService delegations;
     private final DelegationWaiter waiter;
@@ -120,7 +122,11 @@ class SingleDelegations {
                 boolean running = execution.status() == ExecutionStatus.RUNNING;
                 var state = stateOf(execution).toBuilder().stopRequested(running && stopped == SubtaskStopResult.STOPPED ? true : null);
                 // 실패한 실행에 붙는 "다시 맡긴다" 는 보낸 결제의 결과를 기다릴 때 맞지 않는다
-                return McpToolResult.json(stopped == SubtaskStopResult.PAYMENT_SENT ? state.note(PAYMENT_SENT).next(null).build() : state.build());
+                return McpToolResult.json(switch (stopped) {
+                    case PAYMENT_SENT -> state.note(PAYMENT_SENT).next(null).build();
+                    case PAYMENT_DEFERRED -> state.note(PAYMENT_DEFERRED).next(null).build();
+                    default -> state.build();
+                });
             }).orElseGet(SingleDelegations::notFound);
         }
         return delegations.stop(caller.user(), caller.originExecution(), executionId).map(stop -> {
@@ -136,7 +142,7 @@ class SingleDelegations {
         if (execution.status() == ExecutionStatus.RUNNING) {
             return scheduler.stopCurrentExecution(userId, execution.subtaskId(), execution.id());
         }
-        return scheduler.paymentSentByEnded(userId, execution.subtaskId(), execution.id()) ? Optional.of(SubtaskStopResult.PAYMENT_SENT) : Optional.empty();
+        return scheduler.keptByEnded(userId, execution.subtaskId(), execution.id());
     }
 
 

@@ -2,6 +2,7 @@ package com.bifos.assistant.orchestration.work.application;
 
 import com.bifos.assistant.orchestration.subtask.application.SubtaskCreation;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
+import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.orchestration.subtask.application.dto.NewSubtask;
 import com.bifos.assistant.orchestration.work.application.dto.SubtaskRedo;
@@ -88,7 +89,12 @@ class WorkEdits {
                 redoes.forEach(redo -> touched.add(redo.subtaskId()));
                 redoes.forEach(redo -> touched.addAll(SubtaskOrder.withDependents(rows, redo.subtaskId())));
                 touched.removeIf(id -> !byId.containsKey(id) || byId.get(id).status() == SubtaskStatus.STOPPED);
-                if (!touched.isEmpty() && (store.paymentSentLocked(touched.stream().map(byId::get).toList()) || waits.lockForStop(userId, touched))) {
+                SentPayment sent = store.sentPaymentLocked(touched.stream().map(byId::get).toList());
+                if (sent == SentPayment.DEFERRED) {
+                    // 기다려도 끝나지 않는다. 구매를 바꾸지 못한다는 답을 받으면 비서가 멈추기를 불러 할 일을 안내할 말을 받는다
+                    throw new PurchaseKept();
+                }
+                if (!touched.isEmpty() && (sent == SentPayment.CHECKING || waits.lockForStop(userId, touched))) {
                     return WorkSaved.refused(Refusal.APPROVED_RUNNING);
                 }
                 if (steps.stream().anyMatch(step -> step.purchaseScope() != null) || redoes.stream().anyMatch(redo -> redo.purchaseScope() != null)

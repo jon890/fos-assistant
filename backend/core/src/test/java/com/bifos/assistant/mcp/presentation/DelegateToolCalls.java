@@ -67,7 +67,7 @@ class DelegateToolCalls {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     /** 도구가 넘긴 값까지 견줄 서비스 메서드다. */
     private static final Set<String> HANDED = Set.of("delegate", "createSingle", "create", "save", "automatic", "reply", "stopInConversation",
-        "stopWorkByAssistant", "stopCurrentExecution", "paymentSentByEnded", "stop", "recordTitle", "markResultReceived", "handOver", "awaitWork", "claim", "status", "work");
+        "stopWorkByAssistant", "stopCurrentExecution", "keptByEnded", "stop", "recordTitle", "markResultReceived", "handOver", "awaitWork", "claim", "status", "work");
 
     final CurrentUser user = new CurrentUser(7L, "user@example.com", "사용자", 1L, UserRole.MEMBER);
     final AgentExecution origin = mock(AgentExecution.class);
