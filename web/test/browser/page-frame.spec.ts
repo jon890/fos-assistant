@@ -240,7 +240,7 @@ const CLIENT_LISTS = [
       quotaBytes: 5 * GIB,
       full: false,
     },
-    // 처음 여는 기기는 사진 탭이다(스펙 workspace DECISION39, DECISION43).
+    // 사진과 파일 묶음이 저마다 안내를 보인다(스펙 workspace DECISION43).
     emptyText: "아직 사진이 없어요",
   },
 ] as const;
@@ -311,11 +311,10 @@ test("목록과 상세 화면은 같은 틀을 쓰고 긴 에이전트 이름도
           back: "외부 서비스 연결",
           listUrl: /\/connections$/,
         },
-        // 「내 파일」 은 탭을 정해 주소에 `view` 를 붙인다(스펙 workspace REQ22).
         {
           url: "/files/workspace",
           back: "내 파일",
-          listUrl: /\/files(\?view=(photos|files))?$/,
+          listUrl: /\/files$/,
         },
       ];
       // 읽기만 하는 화면이라 탭 둘이 나눠 연다.

@@ -202,8 +202,7 @@ test("작업 폴더를 열어 미리 보고 위로 돌아가며 읽지 못하면
       .getByRole("link", { name: "보관함" })
       .click();
 
-    // 「내 파일」 은 처음 보일 탭을 주소의 `view` 로 정한다(스펙 workspace REQ22).
-    await expect(page).toHaveURL(/\/files\?view=photos$/);
+    await expect(page).toHaveURL(/\/files$/);
     await expect(
       page.getByRole("heading", { name: "파일 공간", level: 1 }),
     ).toBeVisible();
