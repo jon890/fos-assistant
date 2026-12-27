@@ -57,9 +57,9 @@ class IdentityValuesTest {
 
 
     @Test
-    @DisplayName("날짜가 아닌 생년월일, 휴대폰이 아닌 번호, 알 수 없는 통신사, 빈칸뿐인 이름은 저장하지 않는다")
+    @DisplayName("날짜가 아닌 생년월일, 휴대폰이 아닌 번호, 알 수 없는 통신사와 성별, 빈칸뿐인 이름은 저장하지 않는다")
     void dropsUnusableValues() {
-        assertThat(IdentityValues.storable(values("name", "  ", "birth", "19991301", "phone", "0212345678", "carrier", "아무통신", "gender_digit", "12")).fields())
+        assertThat(IdentityValues.storable(values("name", "  ", "birth", "19991301", "phone", "0212345678", "carrier", "아무통신", "gender", "아무성별", "gender_digit", "12")).fields())
             .isEmpty();
     }
 

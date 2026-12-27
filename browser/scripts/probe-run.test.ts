@@ -21,9 +21,10 @@ type Answers = Record<string, unknown[]>;
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
-// 검사가 기다리는 시간만큼 시계를 돌려 실제로는 기다리지 않게 한다.
+// 검사가 기다리는 시간의 10배만큼 시계를 돌려 실제로는 기다리지 않게 한다. 준비를 되풀이해 묻는 자리가 마감까지
+// 대역 프로세스를 수십 개 띄우지 않고 몇 번만 묻고 끝난다. 마감에 닿아야 끝나는 것은 그대로다.
 const CLOCK = `data:text/javascript,${encodeURIComponent(
-  "let now = 0; performance.now = () => now; Atomics.wait = (array, index, value, ms) => { now += ms; return 'timed-out'; };",
+  "let now = 0; performance.now = () => now; Atomics.wait = (array, index, value, ms) => { now += ms * 10; return 'timed-out'; };",
 )}`;
 
 const MIB = 1024 ** 2;

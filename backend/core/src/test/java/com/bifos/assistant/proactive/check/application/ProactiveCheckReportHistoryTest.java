@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.followup.application.FollowUpService;
 import com.bifos.assistant.followup.application.FollowUpSuggestions;
@@ -62,7 +63,7 @@ class ProactiveCheckReportHistoryTest {
         EventBatch event = new EventBatch(1L, "test", "원천", "항목", "https://example.com/{id}", 1, List.of("a"));
         ProactiveCheck current = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.EVENT, false, NOW);
 
-        String input = new ProactiveCheckInput(owner, 2L, current, event, deps).buildInput(new CheckNow(NOW, ZoneId.of("Asia/Seoul"), "Asia/Seoul"));
+        String input = new ProactiveCheckInput(InstructionTestSupport.sets().current(), owner, 2L, current, event, deps).buildInput(new CheckNow(NOW, ZoneId.of("Asia/Seoul"), "Asia/Seoul"));
 
         assertThat(input).contains("최근 보고에서 알린 것", "topic:1 · 소식 1 · https://example.com/1 · 알린 날 2026-12-20", "받아들인 문제 키 · problem:a");
     }
@@ -223,7 +224,7 @@ class ProactiveCheckReportHistoryTest {
         when(deps.wakeMemory()).thenReturn(mock(WakeMemoryRead.class));
         CurrentUser owner = new CurrentUser(1L, "owner@example.test", "가", 1L, UserRole.MEMBER);
         ProactiveCheck current = ProactiveCheck.started(1L, 2L, 3L, CheckTrigger.MANUAL, false, NOW);
-        return new ProactiveCheckInput(owner, 2L, current, null, deps).buildInput(new CheckNow(NOW, ZoneId.of("Asia/Seoul"), "Asia/Seoul"));
+        return new ProactiveCheckInput(InstructionTestSupport.sets().current(), owner, 2L, current, null, deps).buildInput(new CheckNow(NOW, ZoneId.of("Asia/Seoul"), "Asia/Seoul"));
     }
 
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { safeCardOAuthResult } from "../../packages/shared/src/lib/connection-oauth.ts";
 import {
+  cardNeedsSetup,
   cardTakesFields,
   cardUsesButton,
   safeConnectionCard,
@@ -94,6 +95,19 @@ test("모양이 틀린 응답은 버리고, 선택지 칸이나 빈 칸이면 �
     cardTakesFields(safeConnectionCard({ ...card, available: false })!),
     false,
   );
+});
+
+test("칸이 모두 틀린 단추 선언은 버리고 빈 목록만 단추로만 연결하는 선언으로 읽는다", () => {
+  const read = (fields: unknown[]) =>
+    safeConnectionCard({
+      ...card,
+      oauth: { provider: "google", ready: false, fields },
+    })!;
+  assert.equal(read([1, null]).oauth, null);
+  assert.equal(cardNeedsSetup(read([1, null])), false);
+  assert.deepEqual(read([]).oauth?.fields, []);
+  assert.equal(cardNeedsSetup(read([])), true);
+  assert.equal(cardTakesFields(read([])), false);
 });
 
 test("단추 연결 창이 알리는 결과는 플러그인 번호와 결과만 읽는다", () => {

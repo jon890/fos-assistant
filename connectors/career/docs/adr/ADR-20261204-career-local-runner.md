@@ -32,5 +32,5 @@
 - **날짜**: 2026-12-04
 - **status**: `accepted`
 - **정한 사람**: 기록 없음
-- **관련 코드**: [빌드 스크립트](../../scripts/build.ts), [실행기 진입점](../../runner/plugin-local/main.ts), [묶음 테스트](../../tests/local-bundle.test.ts)
+- **관련 코드**: [빌드 선언](../../package.json), [실행기 진입점](../../runner/plugin-local/main.ts), [묶음 테스트](../../tests/local-bundle.test.ts)
 - **관련 결정**: [플러그인 실행 파일의 빌드](../../../docs/adr/ADR-20261201-connectors-root.md), [플러그인 설치본을 실행 공간에 붙이기](../../../docs/adr/ADR-20261201-plugin-sandbox-mount.md)

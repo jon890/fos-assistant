@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * 저장한 지시문 하나다. {@code ---} 로 감싼 머리와 그 아래의 본문이다. 머리는 모델에 보내지 않는다.
@@ -33,6 +34,7 @@ public record InstructionDocument(
     private static final String GUARD_TEXT = "  - text: ";
     private static final String GUARD_KEEPS = "    keeps: ";
     private static final String ACCEPTED_GUARDS = "accepted-guards:";
+    private static final String LEAD = "lead: ";
     private static final String ITEM = "  - ";
 
     /**
@@ -83,6 +85,20 @@ public record InstructionDocument(
     /** 사본을 빈 DB 에 처음 넣을 글이다. 내보낸 DB 에서 무엇으로 만들었는지는 이 DB 에 없는 줄을 가리키므로 뺀다. */
     public InstructionDocument seeded() {
         return new InstructionDocument(id, null, guards, acceptedGuards, others, body);
+    }
+
+
+    /** 도구 설명의 영어 요지다. 도구 설명이 아니거나 비었으면 빈 값이다. */
+    public Optional<String> lead() {
+        return others.stream().filter(line -> line.startsWith(LEAD)).map(line -> line.substring(LEAD.length()).strip()).filter(lead -> !lead.isEmpty())
+            .findFirst();
+    }
+
+
+    /** 머리의 영어 요지만 바꾼 글이다. */
+    InstructionDocument withLead(String lead) {
+        List<String> changed = Stream.concat(others.stream().filter(line -> !line.startsWith(LEAD)), Stream.of(LEAD + lead)).toList();
+        return new InstructionDocument(id, made, guards, acceptedGuards, changed, body);
     }
 
 
