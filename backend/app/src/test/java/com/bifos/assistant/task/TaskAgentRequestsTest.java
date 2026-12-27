@@ -12,7 +12,7 @@ import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
-import com.bifos.assistant.mcp.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskListReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolFailure;

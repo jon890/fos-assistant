@@ -32,7 +32,7 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
-import com.bifos.assistant.mcp.application.dto.TaskToolInput;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskChangeReply;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskDailyRoom;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskListReply;
