@@ -18,7 +18,7 @@ jobs:
   # 그래서 runner 를 늘린다. app 은 묶음 셋, MySQL 검사는 hash 로 둘로 나눈다(-PtestShard, backend/build.gradle.kts 의 testShardPackages).
   # 갈래마다 준비와 컴파일에 약 2분이 들어 job 을 늘릴수록 runner 사용 합과 동시 job 한도의 대기가 는다(2026-12-14).
   # 판정 이름은 backend 하나다. 측정은 ADR-20261202 / ci-job-selection 의 백엔드 단위 검사 시간 절이 갖는다.
-  # shared, user, core 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
+  # shared, user, core, quality 검사를 함께 돌리고, 각 작업은 같은 검사의 준비 단계와 실행 명령을 쓴다.
   # app 의 묶음은 여기에 더하지 않는다. core 와 app 의 테스트가 차례로 돌아 이 job 만 8분이 넘었다(2026-12-27).
   backend-unit-core:
     name: backend-unit-core
@@ -27,7 +27,7 @@ jobs:
     env:
       BACKEND_SUITE: unit
       BACKEND_MODULE: core
-      BACKEND_TASKS: ":shared:test :user:test :core:test"
+      BACKEND_TASKS: ":shared:test :user:test :core:test :quality:test"
     steps: &backend-steps
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -68,7 +68,7 @@ jobs:
       # 금융 producer 왕복 검사가 tossinvest 테스트 원본을 생성하고 금융 SDK를 bundle한다.
       - name: 금융 producer 왕복 fixture 의존성
         run: bun install --cwd connectors/tossinvest --frozen-lockfile
-      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core, rest) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
+      # --continue: 한 job 이 여러 모듈의 test 를 돌 때(core) 앞 모듈이 실패해도 뒤 모듈을 돌려 실패를 한 번에 보인다.
       # --parallel: 서로 기다리지 않는 모듈의 컴파일을 함께 돌린다. 오래 도는 test 는 job 마다 하나(:core:test 나 :app:test)라 테스트 JVM 이 크게 늘지 않는다.
       - name: 백엔드 테스트
         if: env.BACKEND_SUITE == 'unit'
@@ -178,7 +178,7 @@ jobs:
     env:
       BACKEND_SUITE: unit
       BACKEND_MODULE: app-rest
-      BACKEND_TASKS: ":quality:test :app:test :admin:test -PtestShard=rest"
+      BACKEND_TASKS: ":app:test :admin:test -PtestShard=rest"
     steps: *backend-steps
 
   backend-mysql-1:
