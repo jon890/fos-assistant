@@ -30,7 +30,7 @@ const FIRST_MS = 2000;
 /** 검사를 끈 뒤 연결을 두는 시간이다. 끄기 직전에 멈춘 요청에 답해야 그 화면이 열린다. */
 const LEAVE_MS = 1000;
 /** 끊기 전에 멈춘 창을 푸는 상한이다. 답하지 않는 창 하나가 다음 누르기를 붙잡지 않게 한다. */
-const FREE_MS = 500;
+const FREE_MS = 300;
 const TICK_MS = 50;
 
 /** 누르기 하나다. 끝까지 눌렀는지는 나중에 안다. */
@@ -211,6 +211,8 @@ class Line {
   readonly cdp: ScreenCdp;
   /** 세션 번호마다 창 하나다. 앞 누르기의 창도 연결이 끊길 때까지 둔다. */
   readonly children = new Map<string, Child>();
+  /** 멈춰 있지 않은 것을 아는 창이다. 켜기 전부터 있었거나 풀렸다는 답을 받았다. */
+  readonly running = new Set<string>();
   closed = false;
   /** 끊기를 시작했으면 다 끊긴 때다. */
   ended?: Promise<void>;
@@ -252,10 +254,11 @@ class Line {
 
   /**
    * 끊는 순간에 만들어지던 창은 멈춘 채 남아 그 창을 연 탭까지 멈춘다. 풀라는 명령을 보냈어도 끊기면 버려진다.
-   * 그래서 더 멈추지 않게 끈 뒤, 그때까지 생긴 창에 새로 붙어 푼다. 누르기가 연 창은 검사를 걸지 못했을 수 있어 풀지 않는다.
+   * 그래서 더 멈추지 않게 끈 뒤, 풀렸는지 모르는 창에 새로 붙어 푼다. 확인 창에 막힌 옛 탭은 답이 없어 건드리지 않는다. 누르기가 연 창은 검사를 걸지 못했을 수 있어 풀지 않는다.
    */
   private async free(): Promise<void> {
-    const pressed = new Set([...this.children.values()].map(({ id }) => id));
+    const skipped = new Set(this.running);
+    for (const { id } of this.children.values()) skipped.add(id);
     await this.cdp.send("Target.setAutoAttach", {
       autoAttach: false,
       waitForDebuggerOnStart: false,
@@ -265,7 +268,7 @@ class Line {
     await Promise.allSettled(
       targetInfos
         .filter(
-          ({ type, targetId }) => type === "page" && !pressed.has(targetId),
+          ({ type, targetId }) => type === "page" && !skipped.has(targetId),
         )
         .map(async ({ targetId }) => {
           const { sessionId } = await this.cdp.send("Target.attachToTarget", {
@@ -351,11 +354,12 @@ export class OpenedWindows {
     targetInfo: { targetId: string; openerId?: string };
   }) {
     // 켜기 전에 있던 창이다
-    if (!waitingForDebugger) return;
+    if (!waitingForDebugger) return void this.line.running.add(targetId);
     if (this.done || this.taken() || !openerId || !this.family.has(openerId)) {
       // 사람이나 다른 탭이 연 창은 붙잡지 않는다
       void this.cdp
         .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
+        .then(() => this.line.running.add(targetId))
         .catch(() => {});
       return;
     }

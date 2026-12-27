@@ -37,10 +37,10 @@ async function faked(
   };
   const press = { ok: true };
   const opened = await watch(cdp as unknown as ScreenCdp, () => press);
-  const attach = async (id: string, openerId: string) => {
+  const attach = async (id: string, openerId: string, waiting = true) => {
     cdp.event("Target.attachedToTarget", {
       sessionId: "s" + id,
-      waitingForDebugger: true,
+      waitingForDebugger: waiting,
       targetInfo: { targetId: id, openerId },
     });
     await pause(10);
@@ -226,7 +226,7 @@ test("감시를 켜는 동안 열려 감시가 받지 못한 창이 있으면 �
 
 test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 뒤에 끊으며, 다음 누르기는 그 뒤에 새로 연결한다", async () => {
   const held = Promise.withResolvers<void>();
-  const { sent, opened, open, close } = await faked(
+  const { sent, opened, attach, open, close } = await faked(
     undefined,
     async (method) => {
       if (method === "Target.getTargets")
@@ -235,6 +235,7 @@ test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 �
             { type: "page", targetId: "A" },
             { type: "page", targetId: "Z" },
             { type: "page", targetId: "B" },
+            { type: "page", targetId: "Y" },
             { type: "worker", targetId: "W" },
           ],
         };
@@ -243,7 +244,8 @@ test("감시를 끝내면 더 멈추지 않게 끄고 열린 창을 모두 푼 �
       return { sessionId: "s" };
     },
   );
-  // 누르기가 연 창은 목록에 남아 있어도 풀지 않는다
+  // 켜기 전부터 있던 창은 멈춰 있지 않다. 누르기가 연 창은 목록에 남아 있어도 풀지 않는다
+  await attach("Y", "", false);
   await open("B", "A");
   sent.length = 0;
   const closing = close();
