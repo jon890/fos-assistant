@@ -252,6 +252,28 @@ class UserBrowserServiceTest {
 
 
     @Test
+    @DisplayName("상한이 차서 만들기나 켜기를 거절당하면 실패로 남기지 않고 꺼진 채로 두며, 자리가 나면 다시 켜진다")
+    void capacityRefusalLeavesBrowserStopped() {
+        UserBrowserService service = service(true, 2);
+        service.create(101L);
+        for (String refused : List.of("create", "start")) {
+            runtime.fullActions().add(refused);
+
+            assertCode(() -> service.start(101L), ErrorCode.BROWSER_CAPACITY);
+
+            assertThat(repository.findByUserId(101L).orElseThrow().status()).as(refused).isEqualTo(UserBrowserStatus.STOPPED);
+            assertThat(repository.findByUserId(101L).orElseThrow().lastError()).as(refused).isNull();
+            assertThat(runtime.containers()).as(refused).isEmpty();
+            runtime.fullActions().clear();
+        }
+
+        service.start(101L);
+
+        assertThat(repository.findByUserId(101L).orElseThrow().status()).isEqualTo(UserBrowserStatus.RUNNING);
+    }
+
+
+    @Test
     @DisplayName("남은 컨테이너를 확인하지 못하면 새 컨테이너를 만들지 않고 start_failed 로 둔다")
     void doesNotCreateWhenLeftoversCannotBeChecked() {
         UserBrowserService service = service(true, 2);

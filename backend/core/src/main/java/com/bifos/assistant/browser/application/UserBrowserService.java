@@ -79,6 +79,12 @@ public class UserBrowserService {
     }
 
 
+    /** 그 자리의 프로필 디렉터리 키다. 1번 자리는 자리를 나누기 전에 쓰던 프로필을 그대로 쓴다. */
+    public static String profileKey(Long userId, int seatNo) {
+        return seatNo == 1 ? profileKey(userId) : Sha256.hex("u" + userId + "/" + seatNo);
+    }
+
+
     /** 기능이 켜져 있는가. 꺼져 있으면 상태 조회 말고 모든 쓰기가 {@code BROWSER_DISABLED} 다. */
     public boolean enabled() {
         return properties.current().enabled();
@@ -334,6 +340,13 @@ public class UserBrowserService {
             if (ex.code() == ErrorCode.BROWSER_BUSY) {
                 // 다른 전이가 이 줄을 먼저 바꿨다. 띄운 컨테이너만 거두고 그 전이의 결과를 둔다
                 removeQuietly(started, browser.profileKey());
+                throw ex;
+            }
+            if (ex.code() == ErrorCode.BROWSER_CAPACITY) {
+                // 켜지 못한 까닭이 상한이라 실패로 남기지 않는다. 다른 브라우저가 꺼지면 다시 켤 수 있다
+                removeQuietly(started, browser.profileKey());
+                browser.resetStopped(clock.instant());
+                save(browser);
                 throw ex;
             }
             log.warn("user browser start failed id={} code={}", browser.id(), ex.code());

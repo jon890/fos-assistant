@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.browser.application.service.BrowserSeats;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.shared.error.ApiException;
@@ -17,8 +18,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class BrowserShares {
 
-    /** 평가 전용 사용자 전체가 함께 켤 수 있는 브라우저 수다(evaluation-user-access 스펙 DECISION13). 설정 값으로 두지 않는다. */
-    static final int EVALUATION_MAX_RUNNING = 1;
+    /** 평가 전용 사용자 전체가 함께 켤 수 있는 브라우저 수다. */
+    static final int EVALUATION_MAX_RUNNING = BrowserSeats.EVALUATION_MAX_RUNNING;
 
     private static final List<UserBrowserStatus> COUNTED = List.of(UserBrowserStatus.STARTING, UserBrowserStatus.RUNNING);
 

@@ -509,6 +509,9 @@ assistant:
   work-tree:
     # 비서의 매 turn 지시에 넣는 대기와 진행 중 작업의 상한. 넘치면 「외 N건」 줄을 둔다. 측정 근거가 없는 스펙의 임시 값이다(work-tree 스펙 DECISION7)
     section-limit: 10
+  browser-seats:
+    # 한 사람의 일이 동시에 쓸 수 있는 브라우저 수. 넘으면 앞의 일이 자리를 돌려줄 때까지 기다린다. 서버 전체의 수는 browser.max-running 이 정한다
+    max-per-user: ${ASSISTANT_BROWSER_MAX_PER_USER:1}
   browser-turn:
     # 브라우저 차례를 기다리는 도구 browser_turn_wait 한 번의 상한. 그동안 같은 profile 의 다른 MCP 호출이 뒤에 서므로 짧게 둔다
     wait-max: 20s
