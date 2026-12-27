@@ -129,7 +129,7 @@ class PaymentOrderMatchTest {
     @Test
     @DisplayName("다른 주문이라고 답한 줄을 모두 뺀 내역은 줄을 읽은 것이라 비었다고 본 근거를 묻지 않는다. 처음부터 줄이 없던 내역은 답을 받았어도 근거가 있어야 한다")
     void answeredLinesDoNotMakeEmptyHistory() {
-        var answers = OrderAnswers.NONE.asking(1L, List.of(LINE), List.of(LINE), SINCE, ZONE).differentOrders();
+        var answers = OrderAnswers.NONE.asking(1L, List.of(LINE), List.of(LINE), SINCE, ZONE).differentOrders(2L);
         var bothAsked = new PaymentOrderReport(true, List.of(LINE), null, null, List.of());
         var grounded = new PaymentOrderReport(true, List.of(LINE), null, null, PaymentReports.GROUNDS);
 
@@ -251,7 +251,7 @@ class PaymentOrderMatchTest {
         Instant at = SINCE.plusSeconds(15);
         var one = twin(at, "one", 16_900L);
         var report = PaymentReports.read(true, List.of(one, twin(at, "two", 16_900L)), true, true);
-        var answers = OrderAnswers.NONE.asking(1L, List.of(one), List.of(one), SINCE, ZONE).differentOrders();
+        var answers = OrderAnswers.NONE.asking(1L, List.of(one), List.of(one), SINCE, ZONE).differentOrders(2L);
 
         assertThat(judgedFound(report)).as("답을 받기 전").isEqualTo(Result.AMBIGUOUS);
         assertThat(judgedFound(answers.without(report))).as("하나를 다른 주문이라고 답함").isEqualTo(Result.FOUND);

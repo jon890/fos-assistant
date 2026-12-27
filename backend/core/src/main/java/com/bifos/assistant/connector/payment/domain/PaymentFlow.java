@@ -128,9 +128,9 @@ public record PaymentFlow(PaymentKind kind, Scope scope, Instant orderSince, Pay
      * 물은 줄이 다른 주문이라는 답을 받아 내역을 새로 읽는다. 물은 뒤에 생긴 주문이나 묻지 못한 주문이 있을 수 있어 바로 다시 열지 않는다. 사용자가 이어 가라고 한 것이라 다시 열기
      * 한 번과 시각 되묻기를 새로 센다.
      */
-    public PaymentFlow recheckingOrders(Lookup request) {
+    public PaymentFlow recheckingOrders(Lookup request, Long executionId) {
         return new PaymentFlow(kind, scope, orderSince, orderSheet, sheet, attemptActionId, false, PaymentPhase.LOOKUP, null, false, Objects.requireNonNull(request), 0,
-            resumed, opened, followUpId, deferredOnce, choice, null, null, false, false, null, answers.differentOrders());
+            resumed, opened, followUpId, deferredOnce, choice, null, null, false, false, null, answers.differentOrders(executionId));
     }
 
 

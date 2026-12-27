@@ -20,38 +20,41 @@ import java.util.stream.Stream;
  * @param others 사용자가 다른 주문이라고 답한 줄 가운데 금액과 시각이 모두 보인 것. 그 결제의 내역 확인마다 뺀다
  * @param once 다른 주문이라고 답했지만 금액이 보이지 않거나 시각 없이 날짜만 보인 줄. 답을 받고 바로 이어 가는 확인과 질문에서만 뺀다
  * @param answered 다른 주문이라는 답을 받은 적이 있는가
+ * @param answerExecutionIds 다른 주문이라는 답을 받아 이 구매를 이어 간 실행 번호
  * @param unanswered 이번 결제일 수 있었고 사용자가 아직 답하지 않은 줄. 비서에게 시각을 되물은 줄, 물은 줄, 한 번에 짚지 못한 줄이다. 다음 보고에서 빠져도 이번 결제가 없다고 보지 않는다
  */
-public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, List<Seen> others, List<Seen> once, boolean answered, List<Seen> unanswered) {
+public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, List<Seen> others, List<Seen> once, boolean answered, List<Seen> unanswered, List<Long> answerExecutionIds) {
 
 
-    public static final OrderAnswers NONE = new OrderAnswers(null, null, List.of(), List.of(), List.of(), false, List.of());
+    public static final OrderAnswers NONE = new OrderAnswers(null, null, List.of(), List.of(), List.of(), false, List.of(), List.of());
 
     public OrderAnswers {
         asked = asked == null ? List.of() : List.copyOf(asked);
         others = others == null ? List.of() : List.copyOf(others);
         once = once == null ? List.of() : List.copyOf(once);
         unanswered = unanswered == null ? List.of() : List.copyOf(unanswered);
+        answerExecutionIds = answerExecutionIds == null ? List.of() : List.copyOf(answerExecutionIds);
     }
 
 
     /** 사용자에게 {@code lines} 를 짚어 물었다. 짚지 못한 줄까지 {@code unclear} 를 모두 기억한다. */
     OrderAnswers asking(Long card, List<PaymentOrderReport.Line> lines, List<PaymentOrderReport.Line> unclear, Instant now, ZoneId zone) {
-        return new OrderAnswers(card, now, lines.stream().map(Seen::of).toList(), others, once, answered, remembering(unclear, zone));
+        return new OrderAnswers(card, now, lines.stream().map(Seen::of).toList(), others, once, answered, remembering(unclear, zone), answerExecutionIds);
     }
 
 
-    OrderAnswers differentOrders() {
+    OrderAnswers differentOrders(Long executionId) {
         List<Seen> left = new ArrayList<>(unanswered);
         asked.forEach(left::remove);
         return new OrderAnswers(null, null, List.of(), Stream.concat(others.stream(), asked.stream().filter(Seen::identified)).toList(),
-            Stream.concat(once.stream(), asked.stream().filter(line -> !line.identified())).toList(), true, left);
+            Stream.concat(once.stream(), asked.stream().filter(line -> !line.identified())).toList(), true, left,
+            Stream.concat(answerExecutionIds.stream(), Stream.of(executionId)).distinct().toList());
     }
 
 
     /** 비서에게 시각을 되물었다. 앞서 되물은 줄 가운데 이 보고에 없는 것도 이어서 기억한다. */
     OrderAnswers askedTime(List<PaymentOrderReport.Line> lines, ZoneId zone) {
-        return new OrderAnswers(askedCard, askedAt, asked, others, once, answered, remembering(lines, zone));
+        return new OrderAnswers(askedCard, askedAt, asked, others, once, answered, remembering(lines, zone), answerExecutionIds);
     }
 
 
@@ -84,19 +87,19 @@ public record OrderAnswers(Long askedCard, Instant askedAt, List<Seen> asked, Li
 
     /** 물은 카드에서 벗어났다. 늦게 온 답이 다음 카드에 쓰이지 않게 질문을 비운다. */
     OrderAnswers closed() {
-        return askedAt == null ? this : new OrderAnswers(null, null, List.of(), others, once, answered, unanswered);
+        return askedAt == null ? this : new OrderAnswers(null, null, List.of(), others, once, answered, unanswered, answerExecutionIds);
     }
 
 
     /** 이 시도의 내역 확인이 끝났다. 다음 시도는 되물은 줄을 새로 센다. */
     OrderAnswers settled() {
-        return unanswered.isEmpty() ? this : new OrderAnswers(askedCard, askedAt, asked, others, once, answered, List.of());
+        return unanswered.isEmpty() ? this : new OrderAnswers(askedCard, askedAt, asked, others, once, answered, List.of(), answerExecutionIds);
     }
 
 
     /** 답을 받고 이어 가던 확인이 끝났다. 묻고 있는 동안에는 아직 끝나지 않았다. */
     OrderAnswers checked() {
-        return once.isEmpty() || askedAt != null ? this : new OrderAnswers(askedCard, askedAt, asked, others, List.of(), answered, unanswered);
+        return once.isEmpty() || askedAt != null ? this : new OrderAnswers(askedCard, askedAt, asked, others, List.of(), answered, unanswered, answerExecutionIds);
     }
 
 

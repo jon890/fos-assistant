@@ -241,7 +241,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         return roots(origin.userId(), origin.conversationId()).stream()
             .anyMatch(root -> root.flow().scope().subtaskId() == null && root.flow().kind() == PaymentKind.ORDER_SHEET
                 && root.flow().phase() == PaymentPhase.STOPPED
-                && samePurchaseQuestion(root.first(), origin));
+                && samePurchaseQuestion(root, origin));
     }
 
 
@@ -309,7 +309,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         return roots(origin.userId(), origin.conversationId()).stream()
             .filter(root -> root.flow().kind() == PaymentKind.ORDER_SHEET)
             .filter(root -> Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId())
-                && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin)));
+                && (origin.subtaskId() != null || samePurchaseQuestion(root, origin)));
     }
 
 
@@ -333,8 +333,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         // 맡긴 답이 없는 일은 사용자가 맡긴 때로 본다. 앞줄을 기다리다 늦게 시작했어도 새로 부탁한 것이 아니다
         Instant started = answer.subtaskId() == null ? workStartedAt(answer) : subtasks.findById(answer.subtaskId()).map(DelegatedSubtask::createdAt).orElse(answer.startedAt());
         List<AgentExecution> tellers = firstRuns(answer).stream().filter(run -> !deliveredTasks(run).isEmpty()).toList();
-        return others.stream().filter(root -> root.first().originExecutionId() != null)
-            .filter(root -> executions.findById(root.first().originExecutionId()).filter(run -> !Collections.disjoint(requestIds(run, known), asked)).isPresent())
+        return others.stream().filter(root -> purchaseRuns(root, origin).anyMatch(run -> !Collections.disjoint(requestIds(run, known), asked)))
             .filter(root -> sheetClosedAt(root).filter(at -> correctedAfter(origin, at) || purchaseCorrected(root, tellers, at)
                 || root.flow().phase().confirmed() && started.isAfter(at) && tellers.stream().allMatch(run -> run.startedAt().isBefore(at))).isEmpty())
             .map(PaymentRoot::flow).toList();
@@ -343,7 +342,7 @@ public class PaymentFlows implements PaymentFlowHooks {
 
     /** 같은 일이 넘긴 결제인가. 하위 작업은 같은 하위 작업, 직접 대화는 같은 질문이다. 이런 결제는 다른 규칙이 본다. */
     private boolean sameScope(PaymentRoot root, AgentExecution origin) {
-        return Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId()) && (origin.subtaskId() != null || samePurchaseQuestion(root.first(), origin));
+        return Objects.equals(root.flow().scope().subtaskId(), origin.subtaskId()) && (origin.subtaskId() != null || samePurchaseQuestion(root, origin));
     }
 
 
@@ -605,15 +604,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     }
 
 
-    /** STOP 뒤 이어진 실행은 원래 사용자 질문 번호를 공유한다. 다른 구매 질문은 같은 대화여도 막지 않는다. */
-    private boolean samePurchaseQuestion(ConnectorAction first, AgentExecution origin) {
-        if (first.originExecutionId() == null) {
-            return false;
-        }
+    /** 처음 구매를 부탁한 질문과 서버가 이 구매에 받은 답을 같은 구매로 본다. 이어 가거나 다시 답해도 이 관계를 따른다. */
+    private boolean samePurchaseQuestion(PaymentRoot root, AgentExecution origin) {
         List<AgentExecution> asked = firstRuns(origin);
-        return executions.findById(first.originExecutionId()).stream().flatMap(source -> firstRuns(source).stream())
+        return purchaseRuns(root, origin).flatMap(source -> firstRuns(source).stream())
             .anyMatch(source -> asked.stream().anyMatch(run -> Objects.equals(source.id(), run.id())
                 || run.questionMessageId() != null && Objects.equals(source.questionMessageId(), run.questionMessageId())));
+    }
+
+
+    private Stream<AgentExecution> purchaseRuns(PaymentRoot root, AgentExecution origin) {
+        return Stream.concat(Stream.ofNullable(root.first().originExecutionId()), root.flow().answers().answerExecutionIds().stream())
+            .map(executions::findById).flatMap(Optional::stream).filter(run -> sameConversation(run, origin));
     }
 
 
@@ -1515,11 +1517,15 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return REPORT_DONE;
             }
             Set<PaymentOrderReport.Source> sources = EnumSet.of(PaymentOrderReport.Source.ORDERS);
-            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false));
+            PaymentFlow rechecking = locked.flow().recheckingOrders(new PaymentFlow.Lookup(UUID.randomUUID(), sources, PaymentEntry.OPEN, now, false), executionId);
             seal(locked.first(), rechecking, now);
             if (rechecking.scope().subtaskId() != null) {
                 after[0] = () -> lookups.request(rootId, sources);
                 return ANSWER_RECHECKS;
+            }
+            if (continuations.viewed(locked.first())) {
+                after[0] = () -> lookups.request(rootId, sources);
+                return "사용자가 결제 화면을 보고 있어 주문 내역을 아직 열지 않는다. 화면을 닫으면 주문 내역을 한 번 더 확인한다고 알린다.";
             }
             after[0] = () -> continuations.ownerChanged(rootId);
             return PaymentContinuations.instruction(rechecking, serviceTime.zone(), true);
