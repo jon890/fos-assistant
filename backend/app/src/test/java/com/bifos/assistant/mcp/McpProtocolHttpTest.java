@@ -128,6 +128,20 @@ class McpProtocolHttpTest {
     }
 
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"initialize\"}",
+        "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":\"보낸값\"}}",
+        "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"memory_read\",\"arguments\":{\"id\":1},\"_meta\":\"보낸값\"}}"})
+    @DisplayName("SDK 가 읽지 못한 칸은 클래스 이름과 보낸 값 없이 고정된 -32603 으로 답한다")
+    void unreadableFieldHidesDetail(String request) throws Exception {
+        var answer = post(request);
+
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(answer.body())).isEqualTo(json.readTree("{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}"));
+    }
+
+
     private HttpResponse<String> post(String body) throws Exception {
         return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/mcp"))
             .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream").header("Authorization", "Bearer " + token)

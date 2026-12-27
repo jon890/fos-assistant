@@ -8,9 +8,12 @@ import io.modelcontextprotocol.json.schema.JsonSchemaValidator.ValidationRespons
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.server.McpStatelessServerHandler;
+import io.modelcontextprotocol.spec.McpError;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.ErrorCodes;
+import io.modelcontextprotocol.spec.McpSchema.InitializeRequest;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCMessage;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCResponse;
@@ -21,7 +24,9 @@ import io.modelcontextprotocol.spec.ProtocolVersions;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.info.BuildProperties;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -35,6 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>SDK 의 서버는 만들 때 받은 도구 정의를 쥔다. 우리 정의는 설정과 지시문을 따라 요청마다 달라질 수 있어 서버도 요청마다 만든다. 연결이나 스레드를 쥐지 않으므로 닫지 않는다.
  */
+@Slf4j
 @Component
 public class McpSdkServer {
     private static final ServerCapabilities CAPABILITIES = ServerCapabilities.builder().tools(true).build();
@@ -63,18 +69,52 @@ public class McpSdkServer {
     /**
      * 요청 하나에 답한다. 부른 스레드에서 끝까지 돌아 로그 칸과 보안 문맥이 이어진다.
      *
+     * <p>SDK 는 예외의 글을 그대로 답하고 로그에도 남긴다. 그 글에는 클래스 이름과 보낸 값이 들어 있을 수 있어, 예외가 SDK 에 닿기 전에 여기서 고정된 글로 바꾼다.
+     *
      * @param tools 이 요청에 보일 도구의 {@code name}, {@code description}, {@code inputSchema}
      * @param call 도구를 부르고 {@code content} 와 {@code isError} 를 돌려주는 일
      */
     public JSONRPCResponse answer(JSONRPCRequest request, List<Map<String, Object>> tools, Function<CallToolRequest, Map<String, Object>> call) {
-        Connection connection = new Connection();
-        McpServer.sync(connection).serverInfo(AgentToolPolicy.CONTROL_PLANE_MCP, version).capabilities(CAPABILITIES).jsonMapper(json).immediateExecution(true)
-            // 틀린 인자에는 등록부가 고칠 방법을 붙여 답한다. SDK 의 검사는 그 글 없이 먼저 거절한다
-            .validateToolInputs(false).jsonSchemaValidator((schema, content) -> ValidationResponse.asValid(null))
-            .tools(tools.stream().map(tool -> new SyncToolSpecification(json.convertValue(tool, Tool.class),
-                (context, asked) -> json.convertValue(call.apply(asked), CallToolResult.class))).toList())
-            .build();
-        return connection.handler.handleRequest(McpTransportContext.EMPTY, request).block();
+        try {
+            checkParams(request);
+            Connection connection = new Connection();
+            McpServer.sync(connection).serverInfo(AgentToolPolicy.CONTROL_PLANE_MCP, version).capabilities(CAPABILITIES).jsonMapper(json).immediateExecution(true)
+                // 틀린 인자에는 등록부가 고칠 방법을 붙여 답한다. SDK 의 검사는 그 글 없이 먼저 거절한다
+                .validateToolInputs(false).jsonSchemaValidator((schema, content) -> ValidationResponse.asValid(null))
+                .tools(tools.stream().map(tool -> new SyncToolSpecification(json.convertValue(tool, Tool.class), (context, asked) -> result(call, asked))).toList())
+                .build();
+            return connection.handler.handleRequest(McpTransportContext.EMPTY, request).block();
+        } catch (RuntimeException ex) {
+            return JSONRPCResponse.error(request.id(), failed(ex).getJsonRpcError());
+        }
+    }
+
+
+    /** SDK 가 읽을 칸을 같은 모양으로 먼저 읽는다. SDK 안에서 읽다 실패하면 보낸 값이 든 예외가 로그에 남는다. */
+    private void checkParams(JSONRPCRequest request) {
+        switch (request.method()) {
+            case McpSchema.METHOD_INITIALIZE -> Objects.requireNonNull(json.convertValue(request.params(), InitializeRequest.class));
+            case McpSchema.METHOD_TOOLS_CALL -> Objects.requireNonNull(json.convertValue(request.params(), CallToolRequest.class));
+            default -> {
+                // 다른 메서드의 칸은 SDK 가 읽지 않는다
+            }
+        }
+    }
+
+
+    private CallToolResult result(Function<CallToolRequest, Map<String, Object>> call, CallToolRequest asked) {
+        try {
+            return json.convertValue(call.apply(asked), CallToolResult.class);
+        } catch (RuntimeException ex) {
+            throw failed(ex);
+        }
+    }
+
+
+    /** 예외는 종류만 로그에 남긴다. {@link McpError} 는 SDK 가 로그 없이 그 안의 글로만 답한다. */
+    private static McpError failed(RuntimeException ex) {
+        log.warn("MCP 요청을 처리하지 못했다 kind={}", ex.getClass().getSimpleName());
+        return McpError.builder(ErrorCodes.INTERNAL_ERROR).message("Internal error").build();
     }
 
 

@@ -3,6 +3,10 @@ package com.bifos.assistant.mcp.server.presentation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bifos.assistant.mcp.application.TestToolCatalogs;
 import io.modelcontextprotocol.spec.McpSchema.JSONRPCRequest;
 import java.io.IOException;
@@ -12,7 +16,9 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,6 +67,38 @@ class McpSdkServerTest {
         var answer = server.answer(request("ping", "{}"), List.of(), asked -> Map.of());
 
         assertThat(json.readTree(json.writeValueAsString(answer))).isEqualTo(json.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"));
+    }
+
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "initialize | null",
+        "initialize | {\"protocolVersion\":{\"secret\":\"보낸비밀\"}}",
+        "initialize | {\"protocolVersion\":\"2025-03-26\",\"capabilities\":\"보낸비밀\",\"clientInfo\":{\"name\":\"c\",\"version\":\"1\"}}",
+        "tools/call | {\"name\":\"a_tool\",\"arguments\":{},\"_meta\":\"보낸비밀\"}",
+        "tools/call | {\"name\":\"a_tool\",\"arguments\":{\"fail\":true}}"})
+    @DisplayName("도구 밖에서 난 예외는 고정된 글과 -32603 으로 답하고, 답과 로그에 보낸 값이 없으며 답에 클래스 이름이 없다")
+    void failureHidesDetail(String method, String params) throws IOException {
+        Logger root = (Logger)LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        var logs = new ListAppender<ILoggingEvent>();
+        logs.start();
+        root.addAppender(logs);
+        String answer;
+        try {
+            answer = json.writeValueAsString(server.answer(request(method, params), TOOL, asked -> {
+                throw new IllegalStateException("보낸비밀 " + asked.name());
+            }));
+        } finally {
+            root.detachAppender(logs);
+        }
+
+        assertThat(json.readTree(answer)).isEqualTo(json.readTree("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32603,\"message\":\"Internal error\"}}"));
+        assertThat(logs.list).filteredOn(line -> line.getLevel() == Level.WARN).singleElement()
+            .satisfies(line -> assertThat(line.getFormattedMessage()).contains("Exception"));
+        assertThat(logs.list).allSatisfy(line -> {
+            assertThat(line.getFormattedMessage()).doesNotContain("보낸비밀");
+            assertThat(line.getThrowableProxy()).isNull();
+        });
     }
 
 
