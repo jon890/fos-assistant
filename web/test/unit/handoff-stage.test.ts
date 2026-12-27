@@ -182,6 +182,11 @@ test("넘기기 카드에서 연 화면의 두 단추는 카드 단추와 같은
     { label: "인증을 마쳤어요", kind: "done" },
     { label: "인증하지 않을래요", kind: "stop" },
   ]);
+  // 비서가 결제를 이미 보낸 결제 화면도 결제 인증 화면과 같은 단추다
+  assert.deepEqual(
+    stageActions({ kind: "handoff", need: "PAYMENT", paymentSent: true }),
+    stageActions({ kind: "handoff", need: "PAYMENT_AUTH" }),
+  );
   assert.deepEqual(stageActions({ kind: "handoff", need: "HUMAN_BROWSER" }), [
     { label: "다 했어요", kind: "done" },
     { label: "그만할래요", kind: "stop" },

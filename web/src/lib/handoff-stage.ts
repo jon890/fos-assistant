@@ -149,7 +149,7 @@ export type StageAction = { label: string; kind: "done" | "stop" | "fold" };
 
 /** 화면을 연 곳이다. 넘기기 카드(알림 진입 포함)와 로그인 카드다. */
 export type StageEntry =
-  | { kind: "handoff"; need: HandoffNeed }
+  | { kind: "handoff"; need: HandoffNeed; paymentSent?: boolean }
   | { kind: "login"; doneLabel: string };
 
 /**
@@ -162,7 +162,7 @@ export function stageActions(entry: StageEntry): [StageAction, StageAction] {
       { label: entry.doneLabel, kind: "done" },
       { label: "그만할래요", kind: "fold" },
     ];
-  const [done, stop] = handoffActions(entry.need);
+  const [done, stop] = handoffActions(entry.need, entry.paymentSent);
   return [
     { label: done.label, kind: "done" },
     { label: stop.label, kind: "stop" },

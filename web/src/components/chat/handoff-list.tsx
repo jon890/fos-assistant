@@ -24,7 +24,7 @@ import { ChatCardFrame } from "./chat-card-frame";
  * 화면 넘기기 카드 하나다. 플러그인이 사람이 해야 하는 화면에서 멈추면 생기고, 대화 흐름(그 답 아래, 답이 화면에 없으면 대화 맨 아래)에 그린다.
  *
  * <p>「화면 열기」 는 남긴 탭의 원격 화면(`screen`)을 이 카드 아래에 펼친다. 좁은 화면은 전체 화면으로 덮는다. 「다 했어요」 와 「그만할래요」 는 그 카드만 닫고 정해 둔 글을 다음
- * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이다(`handoffActions`).
+ * 메시지로 보낸다. 결제 카드는 「결제했어요」 와 「사지 않을래요」 둘이고, 결제를 이미 보냈으면 「인증을 마쳤어요」 와 「인증하지 않을래요」 다(`handoffActions`).
  * 다른 질문을 보내도 카드는 남는다. 같은 플러그인의 다음 호출이 넘기기 없이 끝나면 서버가 닫는다. 읽기와 상태는 `useConversationHandoffs` 가 갖는다.
  *
  * <p>`retryable` 이면 하위 작업 줄 안의 막힌 주문서 준비 넘기기라 「다시 하기」 를 더한다. 누르면 `onDone` 이 `RETRY` 로 닫는다. 준비 시간이
@@ -83,7 +83,7 @@ export function HandoffCard({
                 화면 열기
               </Button>
             ) : null}
-            {handoffActions(handoff.need).map((action) => (
+            {handoffActions(handoff.need, handoff.paymentSent).map((action) => (
               <Button
                 key={action.label}
                 size="sm"
@@ -118,7 +118,8 @@ export function HandoffCard({
         }
       >
         <p className="text-muted-foreground">
-          {handoffLead(handoff)} {handoffDoneHint(handoff.need)}
+          {handoffLead(handoff)}{" "}
+          {handoffDoneHint(handoff.need, handoff.paymentSent)}
         </p>
         {handoff.showtime ? (
           <p data-testid="handoff-showtime" className="break-words">

@@ -180,6 +180,16 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
       );
       await expect(card).not.toContainText("결제 전 화면이에요");
       await expect(card).not.toContainText("결제하기 전에");
+      await expect(card).toContainText(
+        "결제 결과는 주문 내역으로 확인해 알려 드려요.",
+      );
+      await expect(card).not.toContainText("사지 않을");
+      await expect(
+        card.getByRole("button", { name: "인증을 마쳤어요" }),
+      ).toBeVisible();
+      await expect(
+        card.getByRole("button", { name: "인증하지 않을래요" }),
+      ).toBeVisible();
     }
     await expect(cardOf(id("c4")).getByTestId("handoff-showtime")).toHaveText(
       `고른 회차: ${SHOWTIME}`,

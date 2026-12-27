@@ -268,6 +268,17 @@ test("결제 카드는 「결제했어요」 와 「사지 않을래요」, 결�
   assert.ok(handoffDoneHint("PAYMENT").includes("「사지 않을래요」"));
 });
 
+test("비서가 결제를 이미 보낸 결제 카드는 결제 인증 카드와 같은 단추를 쓰고, 사지 않겠다는 안내 대신 결과를 내역으로 확인한다고 알린다", () => {
+  assert.deepEqual(
+    handoffActions("PAYMENT", true),
+    handoffActions("PAYMENT_AUTH"),
+  );
+  assert.equal(
+    handoffDoneHint("PAYMENT", true),
+    "결제 결과는 주문 내역으로 확인해 알려 드려요.",
+  );
+});
+
 test("다른 카드를 사람이 처리하는 동안 멈춘 일의 카드는 화면을 열지 않고 「다 했어요」 와 「그만할래요」 만 둔다", () => {
   assert.deepEqual(handoffActions("HUMAN_BROWSER"), [
     { label: "다 했어요", outcome: "DONE" },
