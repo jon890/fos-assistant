@@ -45,14 +45,10 @@ final class QuestionConversations {
         if (conversation != null) {
             setupIds.add(conversation.id());
         }
-        conversation = chat.startEmpty(evaluation, primary.code());
-        runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt, conversation.id(),
-            conversation.publicId(), List.of(), question.keepConversation(), setupIds, null, question.tag(), null));
-        if (question.setup().syntheticStore() != null) {
-            runs.markConversation(runId, conversation, true);
-        } else {
-            runs.markConversation(runId, conversation);
-        }
+        // 평가 DB 의 문항 줄이 먼저다. 대화를 연 뒤 번호를 적기 전에 멈추면 대화의 session 에 든 평가 번호로 찾아 지운다
+        recordRunning(null);
+        conversation = runs.openConversation(runId, question.setup().syntheticStore() != null, () -> chat.startEmpty(evaluation, primary.code()));
+        recordRunning(conversation);
         if (model != null) {
             // 그룹 단계표를 바꾸지 않고 이 대화만 고정한다. 문항을 비운 뒤 {@link #release} 가 푼다
             pins.pin(conversation.id(), model);
@@ -61,6 +57,14 @@ final class QuestionConversations {
             chat.chooseTierForTask(conversation.id(), tier);
         }
         return conversation.id();
+    }
+
+
+    /** @param opened 이 문항이 판정할 대화. 아직 열지 않았으면 null */
+    private void recordRunning(Conversation opened) {
+        runs.record(runId, new ItemResult(bundleId, question.id(), EvalItemStatus.RUNNING, null, List.of(), 0, startedAt,
+            opened == null ? null : opened.id(), opened == null ? null : opened.publicId(), List.of(),
+            question.keepConversation(), setupIds, null, question.tag(), null));
     }
 
 
