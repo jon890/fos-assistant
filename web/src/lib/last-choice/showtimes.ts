@@ -21,11 +21,28 @@ const words = (value: string) => value.split(/\s+/).filter(Boolean);
 /** 낱말의 앞뒤에 붙은 괄호와 쉼표를 뺀다 */
 const bare = (word: string) => word.replace(/^[([,·]+|[)\],·]+$/g, "");
 
+/** 낱말을 뺀 자리에 남은 구분 기호와 빈 괄호를 정리한다 */
+const tidy = (value: string) =>
+  value
+    .replace(/\([\s,·]*\)|\[[\s,·]*\]/g, "")
+    .replace(/([(\[])[\s,·]+/g, "$1")
+    .replace(/[\s,·]+([)\]])/g, "$1")
+    .replace(/([,·])(?:\s*[,·])+/g, "$1")
+    .replace(/^[\s,·)\]]+|[\s,·(\[]+$/g, "")
+    .replace(/\s+/g, " ");
+
+/** 겹치는 낱말을 뺀다. 그 낱말에 붙은 괄호는 남겨 짝을 지키고, 뺀 낱말이 없으면 기호를 건드리지 않는다. 서버 `LastChoice` 와 같은 규칙이다 */
 function without(value: string, drop: string): string {
-  const dropped = new Set(words(drop).map(bare));
-  return words(value)
-    .filter((word) => !dropped.has(bare(word)))
-    .join(" ");
+  const dropped = new Set(words(drop).map(bare).filter(Boolean));
+  const all = words(value);
+  if (!all.some((word) => dropped.has(bare(word)))) return all.join(" ");
+  return tidy(
+    all
+      .map((word) =>
+        dropped.has(bare(word)) ? word.replace(/[^()[\]]/g, "") : word,
+      )
+      .join(" "),
+  );
 }
 
 /** 후보 이름에서 단추에 이미 쓰는 `slotLabel` 의 낱말을 뺀다. 비서가 이름에 시각까지 적으면 같은 영화도 회차마다 이름이 달라진다 */

@@ -409,9 +409,26 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
 
 
+        /** 겹치는 낱말을 뺀다. 그 낱말에 붙은 괄호는 남겨 짝을 지키고, 뺀 낱말이 없으면 기호를 건드리지 않는다. 웹 {@code without} 과 같은 규칙이다. */
         private static String without(String value, String drop) {
-            var dropped = words(drop).stream().map(Candidate::bare).toList();
-            return Arrays.stream(oneSpaced(value).split(" ")).filter(word -> !dropped.contains(bare(word))).collect(Collectors.joining(" "));
+            var dropped = words(drop).stream().map(Candidate::bare).filter(word -> !word.isEmpty()).toList();
+            String all = oneSpaced(value);
+            if (Arrays.stream(all.split(" ")).map(Candidate::bare).noneMatch(dropped::contains)) {
+                return all;
+            }
+            return tidy(Arrays.stream(all.split(" ")).map(word -> dropped.contains(bare(word)) ? word.replaceAll("[^()\\[\\]]", "") : word)
+                .collect(Collectors.joining(" ")));
+        }
+
+
+        /** 낱말을 뺀 자리에 남은 구분 기호와 빈 괄호를 정리한다. */
+        private static String tidy(String value) {
+            return value.replaceAll("\\([\\s,·]*\\)|\\[[\\s,·]*\\]", "")
+                .replaceAll("([(\\[])[\\s,·]+", "$1")
+                .replaceAll("[\\s,·]+([)\\]])", "$1")
+                .replaceAll("([,·])(?:\\s*[,·])+", "$1")
+                .replaceAll("^[\\s,·)\\]]+|[\\s,·(\\[]+$", "")
+                .replaceAll("\\s+", " ");
         }
 
 

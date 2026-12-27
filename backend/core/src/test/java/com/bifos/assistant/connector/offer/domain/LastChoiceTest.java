@@ -146,6 +146,19 @@ class LastChoiceTest {
     }
 
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "달빛 정거장 · 별관 14:30|별관 14:30|달빛 정거장", "달빛 정거장 (2명, 매진)|14:30 매진|달빛 정거장 (2명)", "달빛 정거장 (매진, 2명)|14:30 매진|달빛 정거장 (2명)",
+        "달빛 정거장 (별관, 매진)|별관 매진|달빛 정거장", "달빛 정거장 · 별관 · 자막|별관|달빛 정거장 · 자막", "[별관] 달빛 정거장|별관|달빛 정거장",
+        "달빛 정거장 (감독판) 14:30|14:30|달빛 정거장 (감독판)", "달빛 정거장 (감독판 · 자막)|14:30|달빛 정거장 (감독판 · 자막)", "달빛 · 정거장|별관 · 14:30|달빛 · 정거장",
+        "달빛 (별관 (매진) 자막)|별관 매진|달빛 (자막)"})
+    @DisplayName("이름에서 회차와 겹치는 낱말을 빼면 남은 구분 기호와 짝이 없는 괄호도 정리하고, 이름에 있던 괄호와 기호는 그대로 둔다")
+    void tidiesNameBesideShowtime(String title, String label, String name) {
+        var row = new Candidate("a", title, "극장 A", "https://example.com/a", null, null, 12000L, null, true, null, null, null, true, List.of(), "극장 A, 화요일", label);
+        assertThat(row.namedShowtime()).contains(name + " · 극장 A, 화요일 " + label);
+    }
+
+
     @Test
     @DisplayName("회차가 없는 상품에는 이름만 따로 주지 않는다")
     void namesNothingWithoutShowtime() {
