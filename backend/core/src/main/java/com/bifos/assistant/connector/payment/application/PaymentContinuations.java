@@ -333,7 +333,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> failureReason(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, true));
+        return withDoubt(subtaskId, paymentReason(subtaskId, since, (first, flow) -> reason(first, flow, true)));
     }
 
 
@@ -367,12 +367,19 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     @Override
     @Transactional(readOnly = true)
     public Optional<String> paymentFacts(Long subtaskId, Instant since) {
-        return paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
+        return withDoubt(subtaskId, paymentReason(subtaskId, since, (first, flow) -> switch (flow.phase()) {
             case DONE, PAYMENT_CONFIRMED -> Reason.of(flow.orderSince(), flow, confirmedText(flow));
             case UNKNOWN -> reason(first, flow, true);
             case TODO_DONE, STOPPED -> Reason.of(flow.stoppedAt(), flow, endedText(flow));
             default -> Optional.empty();
-        });
+        }));
+    }
+
+
+    /** 결제를 보내지 않고 끝나 묶음이 없는 구매도 사용자가 답한 사실을 결과에 함께 준다. */
+    private Optional<String> withDoubt(Long subtaskId, Optional<String> payments) {
+        var parts = Stream.of(payments, doubts.told(subtaskId)).flatMap(Optional::stream).toList();
+        return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
 

@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -71,6 +72,18 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
         picksDoubt(answer);
 
         assertThat(waits.noRetryReason(subtaskId, clock.instant()).isPresent()).isEqualTo(answer != Answer.OTHER);
+    }
+
+
+    @ParameterizedTest
+    @EnumSource(Answer.class)
+    @DisplayName("모르겠다고 골라 끝난 구매는 일이 끝났든 실패했든, 주문 내역을 직접 확인해 달라고 알리라는 사실을 결과에 넣는다")
+    void unsureAnswerIsToldInResult(Answer answer) {
+        doubtful(line("one", 18900L));
+        picksDoubt(answer);
+
+        assertThat(Stream.of(waits.failureResultReason(subtaskId, clock.instant()), waits.paymentFacts(subtaskId, clock.instant())))
+            .allSatisfy(fact -> assertThat(fact.filter(text -> text.contains("주문 내역을 직접 열어")).isPresent()).isEqualTo(answer == Answer.UNSURE));
     }
 
 

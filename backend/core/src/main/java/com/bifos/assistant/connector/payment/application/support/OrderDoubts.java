@@ -42,6 +42,9 @@ public class OrderDoubts {
     static final String DOUBT_OTHER = "사용자가 내역의 주문은 다른 주문이라고 골랐다. 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 앞선 승인으로 결제하지 않는다.";
     static final String DOUBT_SAME = "사용자가 내역의 주문이 이번 주문이라고 골랐다. 새 카드를 열거나 결제하지 않고, 이미 주문됐다고 알리고 이 구매를 끝낸다.";
     static final String DOUBT_UNSURE = "사용자가 내역의 주문이 이번 주문인지 모르겠다고 골랐다. 새 카드를 열거나 결제하지 않고, 확인하지 못했으니 주문 내역을 직접 봐 달라고 알리고 끝낸다.";
+    /** 모르겠다고 고른 구매의 결과를 사용자에게 전하는 비서가 읽는 사실이다. 맡은 에이전트의 짧은 보고에는 직접 확인해 달라는 말이 빠질 수 있다. */
+    private static final String TOLD_UNSURE = "사용자가 내역의 주문이 이번 주문인지 모르겠다고 답해 결제하지 않고 끝냈다. 이번 주문이 이미 들어갔는지는 확인하지 못했다. "
+        + "사용자에게 그 사이트의 주문 내역을 직접 열어 이번 주문인지 확인해 달라고 알린다. 확인하기 전에는 하나 더 살지 묻거나 새 구매를 맡기지 않는다.";
     /** 질문에 적을 상품 이름의 길이다. 긴 이름 하나가 다른 주문을 밀어내지 않게 한다. */
     private static final int SHOWN_PRODUCT = 40;
     private static final DateTimeFormatter SHOWN_TIME = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA);
@@ -126,6 +129,12 @@ public class OrderDoubts {
     public Optional<String> ended(Long subtaskId) {
         return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId()).filter(answer -> answer != OrderDoubt.Answer.OTHER)
             .map(answer -> next(subtaskId, check)));
+    }
+
+
+    /** 결과를 전하는 답이 받을 사실이다. 모르겠다고 골라 끝난 구매가 아니면 비어 있다. */
+    public Optional<String> told(Long subtaskId) {
+        return offers.doubtful(subtaskId).flatMap(check -> asks.pickedDoubt(subtaskId, check.lookupId())).filter(OrderDoubt.Answer.UNSURE::equals).map(answer -> TOLD_UNSURE);
     }
 
 
