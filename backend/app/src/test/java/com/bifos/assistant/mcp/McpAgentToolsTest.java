@@ -99,16 +99,6 @@ class McpAgentToolsTest {
     private static final String ORIGIN_CODE = "tools-origin";
 
     private static final List<String> CODES = List.of(GROUP_CODE, OWN_A_CODE, OWN_B_CODE, OFF_CODE, ORIGIN_CODE);
-    /** 검사가 실행 줄을 남기는 profile 이다. 위임 자식은 에이전트의 profile 로 돈다. */
-    private static final List<String> PROFILES = List.of(
-        SHARED,
-        PRIVATE_A,
-        TARGET,
-        profileOf(GROUP_CODE),
-        profileOf(OWN_A_CODE),
-        profileOf(OWN_B_CODE),
-        profileOf(OFF_CODE),
-        profileOf(ORIGIN_CODE));
 
     private static final Instant STARTED = Instant.parse("2026-09-30T00:00:00Z");
     private static final Long CONVERSATION = 930_001L;
