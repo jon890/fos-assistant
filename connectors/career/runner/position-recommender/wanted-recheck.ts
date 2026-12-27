@@ -1,16 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import type { CareerDatabase } from "../lib/career-store/database.ts";
-import { CollectionService } from "../lib/career-store/positions/collection-service.ts";
-import { formatSeoulIsoDate } from "../lib/date-format.ts";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import {
-  recheckWantedDetails,
-  type WantedRecheckVerdicts,
+  openCareerStore,
+  type CareerDatabase,
+} from "../lib/career-store/database.ts";
+import { careerStoreFailureLine } from "../lib/career-store/errors.ts";
+import { CollectionService } from "../lib/career-store/positions/collection-service.ts";
+import {
+  recheckWantedDetail,
+  WANTED_DETAIL_FAILURE_LIMIT,
 } from "./live-postings/adapters/wanted.ts";
 
 /** 저장된 활성 원티드 공고를 하루에 다시 보는 기본 건수다. */
 export const WANTED_RECHECK_DAILY_LIMIT = 40;
-
-const WANTED_IDENTITY = /^wanted:(\d+)$/;
 
 export type WantedRecheckCounts = {
   attempted: number;
@@ -32,92 +33,131 @@ type PoolFile = {
   }>;
 };
 
-/**
- * 후보풀을 쓴 뒤, 이번 목록에 없는 저장 공고의 상세를 하루 상한만큼 확인한다.
- * 어댑터는 저장소를 읽지 않는다. 고르기와 반영은 저장소가 한다.
- * 목록에서 close 로 확인한 공고는 저장 단계가 내리고, 이 횟수를 쓰지 않는다.
- */
-export async function recheckStoredWanted(options: {
+type RecheckOptions = {
   poolPath: string;
-  db: CareerDatabase;
+  db?: CareerDatabase;
   now?: Date;
   dailyLimit?: number;
-  recheck?: (pids: number[]) => Promise<WantedRecheckVerdicts>;
-}): Promise<WantedRecheckCounts | null> {
-  const pool = JSON.parse(readFileSync(options.poolPath, "utf8")) as PoolFile;
-  const listed = pool.wantedListedIdentityHashes;
-  if (!listed) return null;
+  recheck?: typeof recheckWantedDetail;
+};
 
-  const diagnostic = pool.sourceDiagnostics?.find(
-    (item) => item.source === "wanted",
-  );
-  const incomplete = diagnostic?.listComplete === false && listed.length > 0;
-  const now = options.now ?? new Date();
-  const day = formatSeoulIsoDate(now.toISOString());
-  const service = new CollectionService(options.db);
-  const plan = incomplete
-    ? await service.planWantedRecheck({
-        day,
-        excludedIdentityHashes: listed,
-        dailyLimit: options.dailyLimit ?? WANTED_RECHECK_DAILY_LIMIT,
-      })
-    : [];
+function failureReason(error: unknown): string {
+  const message =
+    careerStoreFailureLine(error) ??
+    (error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : String(error));
+  return message.replace(/\s+/g, " ").trim();
+}
 
-  const pids: number[] = [];
-  const identityByPid = new Map<number, string>();
-  for (const identity of plan) {
-    const match = WANTED_IDENTITY.exec(identity);
-    if (!match) continue;
-    const pid = Number(match[1]);
-    pids.push(pid);
-    identityByPid.set(pid, identity);
-  }
-  const checked =
-    pids.length === 0
-      ? {
-          active: [],
-          ended: [],
-          unknown: [],
-          notFound: [],
-          failed: [],
-          unchecked: [],
-        }
-      : await (options.recheck ?? recheckWantedDetails)(pids);
-  const identityOf = (pid: number) => identityByPid.get(pid) ?? `wanted:${pid}`;
-  const counts: WantedRecheckCounts = {
-    attempted: pids.length - checked.unchecked.length,
-    active: checked.active.length,
-    ended: checked.ended.length,
-    unknown: checked.unknown.length,
-    notFound: checked.notFound.length,
-    failed: checked.failed.length,
-    unchecked: checked.unchecked.length,
-  };
-  const asked = [
-    ...checked.active,
-    ...checked.ended,
-    ...checked.unknown,
-    ...checked.notFound,
-    ...checked.failed,
-  ].map(identityOf);
-  const ended = checked.ended.map(identityOf);
-  const active = checked.active.map(identityOf);
-  if (asked.length > 0 || counts.attempted > 0) {
-    await service.applyWantedDetailResults({
-      day,
-      endedIdentityHashes: ended,
-      activeIdentityHashes: active,
-      askedIdentityHashes: asked,
-      attempted: counts.attempted,
-      confirmedAt: now.toISOString(),
+function replacePoolFile(poolPath: string, pool: PoolFile): void {
+  const temporary = `${poolPath}.${crypto.randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(pool, null, 2)}\n`, {
+      flag: "wx",
     });
+    renameSync(temporary, poolPath);
+  } catch (error) {
+    try {
+      rmSync(temporary, { force: true });
+    } catch {
+      // 임시 파일을 지우지 못해도 쓰기나 교체가 실패한 까닭을 남긴다.
+    }
+    throw error;
   }
-  if (!incomplete) return counts;
+}
 
-  pool.wantedRecheck = counts;
-  if (diagnostic && typeof diagnostic.message === "string") {
-    diagnostic.message = `${diagnostic.message} recheck attempted=${counts.attempted} active=${counts.active} ended=${counts.ended} unknown=${counts.unknown} notFound=${counts.notFound} failed=${counts.failed} unchecked=${counts.unchecked}`;
+async function checkDetails(
+  options: RecheckOptions,
+  listed: string[],
+  counts: WantedRecheckCounts,
+  warnings: Set<string>,
+): Promise<void> {
+  const service = new CollectionService(options.db ?? openCareerStore());
+  const scope = {
+    excludedIdentityHashes: [...new Set(listed)],
+    dailyLimit: options.dailyLimit ?? WANTED_RECHECK_DAILY_LIMIT,
+  };
+  const recheck = options.recheck ?? recheckWantedDetail;
+  let streak = 0;
+  while (true) {
+    const askedAt = (options.now ?? new Date()).toISOString();
+    const identity = await service.reserveWantedRecheck(scope, askedAt);
+    if (!identity) return;
+
+    counts.attempted++;
+    let result: Awaited<ReturnType<typeof recheckWantedDetail>>;
+    try {
+      result = await recheck(Number(identity.slice("wanted:".length)));
+    } catch (error) {
+      counts.failed++;
+      warnings.add(`네트워크: ${failureReason(error)}`);
+      streak++;
+      if (streak < WANTED_DETAIL_FAILURE_LIMIT) continue;
+      counts.unchecked = await service.countRemainingWantedRechecks(
+        scope,
+        askedAt,
+      );
+      return;
+    }
+    streak = 0;
+    counts[result]++;
+    if (result === "active" || result === "ended") {
+      await service.applyWantedDetailResult(identity, askedAt, result);
+    }
   }
-  writeFileSync(options.poolPath, `${JSON.stringify(pool, null, 2)}\n`, "utf8");
-  return counts;
+}
+
+/** 후보풀의 목록을 다 읽지 못한 경우에만 목록 밖 공고를 다시 본다. */
+export async function recheckStoredWanted(
+  options: RecheckOptions,
+): Promise<WantedRecheckCounts | null> {
+  const counts: WantedRecheckCounts = {
+    attempted: 0,
+    active: 0,
+    ended: 0,
+    unknown: 0,
+    notFound: 0,
+    failed: 0,
+    unchecked: 0,
+  };
+  const warnings = new Set<string>();
+  try {
+    const pool = JSON.parse(readFileSync(options.poolPath, "utf8")) as PoolFile;
+    const listed = pool.wantedListedIdentityHashes;
+    if (!listed) return null;
+
+    const diagnostic = pool.sourceDiagnostics?.find(
+      (item) => item.source === "wanted",
+    );
+    if (diagnostic?.listComplete !== false || listed.length === 0)
+      return counts;
+
+    try {
+      await checkDetails(options, listed, counts, warnings);
+    } catch (error) {
+      warnings.add(`저장소: ${failureReason(error)}`);
+    }
+    pool.wantedRecheck = counts;
+    const summary = Object.entries(counts)
+      .map(([name, value]) => `${name}=${value}`)
+      .join(" ");
+    const notes = warnings.size > 0 ? ` (${[...warnings].join(" / ")})` : "";
+    diagnostic.message = [diagnostic.message, `recheck ${summary}${notes}`]
+      .filter(Boolean)
+      .join(" ");
+    try {
+      replacePoolFile(options.poolPath, pool);
+    } catch (error) {
+      warnings.add(`진단 쓰기: ${failureReason(error)}`);
+    }
+    return counts;
+  } catch (error) {
+    warnings.add(`후보풀 읽기: ${failureReason(error)}`);
+    return null;
+  } finally {
+    if (warnings.size > 0) {
+      console.warn(`원티드 재확인 경고: ${[...warnings].join(" / ")}`);
+    }
+  }
 }

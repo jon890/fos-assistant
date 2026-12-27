@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { judgeCollectionHealth } from "../collection_health.ts";
 import type { AdapterCollectionResult } from "../types.ts";
-import { recheckWantedDetails, wantedAdapter } from "./wanted.ts";
+import { recheckWantedDetail, wantedAdapter } from "./wanted.ts";
 
 // 회사와 공고의 내용은 모두 지어냈다.
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
@@ -528,31 +528,12 @@ test("상세가 다섯 번 연속 실패하면 남은 공고는 부르지 않고
   );
 });
 
-test("저장된 공고의 404 는 마감이 아니고 연속 실패로 세지 않아 뒤 공고를 계속 본다", async () => {
+test("저장된 공고의 상세 404 는 마감으로 판정하지 않는다", async () => {
   const calls = installFetch(
     () => ({ data: [], next: null }),
-    (id) => {
-      if (id >= 2 && id <= 6) return { status: 404 };
-      return detailBody("백엔드 개발자");
-    },
+    () => ({ status: 404 }),
   );
 
-  const verdicts = await recheckWantedDetails([1, 2, 3, 4, 5, 6, 7]);
-  expect(calls.filter((href) => href.includes("/api/v4/jobs/"))).toEqual([
-    "https://www.wanted.co.kr/api/v4/jobs/1",
-    "https://www.wanted.co.kr/api/v4/jobs/2",
-    "https://www.wanted.co.kr/api/v4/jobs/3",
-    "https://www.wanted.co.kr/api/v4/jobs/4",
-    "https://www.wanted.co.kr/api/v4/jobs/5",
-    "https://www.wanted.co.kr/api/v4/jobs/6",
-    "https://www.wanted.co.kr/api/v4/jobs/7",
-  ]);
-  expect(verdicts).toEqual({
-    active: [1, 7],
-    ended: [],
-    unknown: [],
-    notFound: [2, 3, 4, 5, 6],
-    failed: [],
-    unchecked: [],
-  });
+  expect(await recheckWantedDetail(1)).toBe("notFound");
+  expect(calls).toEqual(["https://www.wanted.co.kr/api/v4/jobs/1"]);
 });

@@ -12,6 +12,7 @@ import {
   PREFIX,
 } from "./legacy-fixture.ts";
 import type { AnalysisQueueResponse } from "./schema.ts";
+import { CollectionService } from "./collection-service.ts";
 import { PositionStore } from "./store.ts";
 
 afterEach(cleanupCareerWorkspaces);
@@ -326,6 +327,93 @@ describe("공고 추천 저장 모듈", () => {
       { identity_hash: "wanted-identity-1", lifecycle: "not_seen" },
       { identity_hash: "wanted-identity-2", lifecycle: "active" },
     ]);
+  });
+
+  test("상세 마감 전에 모은 후보풀이 나중에 저장돼도 공고를 되살리지 않고 새 목록은 되살린다", async () => {
+    const { store, db } = setup();
+    const service = new CollectionService(db);
+    const wantedCollection = (runId: string, collectedAt: string) =>
+      collection(runId, collectedAt, (candidates) => {
+        candidates[0]!.identityHash = "wanted:1";
+      });
+    const position = () =>
+      db.get(
+        "SELECT lifecycle, last_seen_at FROM positions WHERE identity_hash = 'wanted:1'",
+      );
+    const firstSeenAt = "2026-09-17T00:00:00.000Z";
+    const askedAt = "2026-09-17T02:00:00.000Z";
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      wantedCollection("run-a", firstSeenAt),
+      "collect:run-a",
+    );
+
+    const olderPool = wantedCollection("run-b", "2026-09-17T01:00:00.000Z");
+    expect(
+      await service.reserveWantedRecheck(
+        { dailyLimit: 1, excludedIdentityHashes: [] },
+        askedAt,
+      ),
+    ).toBe("wanted:1");
+    await service.applyWantedDetailResult("wanted:1", askedAt, "ended");
+    await store.saveCollection(olderPool, "collect:run-b");
+    expect(position()).toEqual({
+      lifecycle: "not_seen",
+      last_seen_at: firstSeenAt,
+    });
+
+    const seenAgainAt = "2026-09-17T03:00:00.000Z";
+    await store.saveCollection(
+      wantedCollection("run-c", seenAgainAt),
+      "collect:run-c",
+    );
+    expect(position()).toEqual({
+      lifecycle: "active",
+      last_seen_at: seenAgainAt,
+    });
+  });
+
+  test("상세 마감 없이 목록에서 빠진 공고는 늦게 저장된 목록에 있으면 되살아난다", async () => {
+    const { store, db } = setup();
+    const wanted = (candidates: Array<Record<string, unknown>>) => {
+      candidates[0]!.identityHash = "wanted:1";
+    };
+    const position = () =>
+      db.get(
+        "SELECT lifecycle, detail_asked_at FROM positions WHERE identity_hash = 'wanted:1'",
+      );
+    await store.configureAnalysisPolicy(policyBody, "policy");
+    await store.saveCollection(
+      collection("run-a", "2026-09-17T00:00:00.000Z", wanted),
+      "collect:run-a",
+    );
+
+    const latePool = collection("run-b", "2026-09-17T01:00:00.000Z", wanted);
+    const service = new CollectionService(db);
+    const askedAt = "2026-09-17T02:00:00.000Z";
+    expect(
+      await service.reserveWantedRecheck(
+        { dailyLimit: 1, excludedIdentityHashes: [] },
+        askedAt,
+      ),
+    ).toBe("wanted:1");
+    expect(position()).toEqual({
+      lifecycle: "active",
+      detail_asked_at: askedAt,
+    });
+    const withoutWanted = collection(
+      "run-c",
+      "2026-09-17T03:00:00.000Z",
+      (candidates) => candidates.shift(),
+    );
+    await store.saveCollection(withoutWanted, "collect:run-c");
+    expect(position()).toEqual({
+      lifecycle: "not_seen",
+      detail_asked_at: null,
+    });
+
+    await store.saveCollection(latePool, "collect:run-b");
+    expect(position()).toEqual({ lifecycle: "active", detail_asked_at: null });
   });
 
   test("본문이 바뀐 공고만 다시 분석 큐에 든다", async () => {

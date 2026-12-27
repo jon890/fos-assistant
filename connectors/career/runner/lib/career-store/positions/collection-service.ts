@@ -1,5 +1,6 @@
 import type { PostingCandidate } from "./posting-candidate.ts";
 import type { CareerDatabase } from "../database.ts";
+import { formatSeoulIsoDate } from "../../date-format.ts";
 import {
   companyKey,
   positionContentHash,
@@ -32,6 +33,11 @@ import {
   DEFAULT_ANALYSIS_CONTRACT_VERSION,
 } from "./run-rules.ts";
 import { AnalysisQueueView } from "./analysis-queue-view.ts";
+
+type WantedRecheckScope = {
+  excludedIdentityHashes: string[];
+  dailyLimit: number;
+};
 
 /** 공고를 저장하지 않는 회사인지 본다. 사용자가 제외했거나 비교에만 쓰는 회사다. */
 function isSkippedCompany(
@@ -197,6 +203,17 @@ export class CollectionService {
       request.pool.collectedAt,
       tx,
     );
+    // 상세 마감을 먼저 반영해 목록 누락과 구분한다.
+    for (const diagnostic of request.pool.sourceDiagnostics) {
+      const ended = diagnostic.endedIdentityHashes ?? [];
+      if (ended.length === 0) continue;
+      await this.collections.markIdentitiesNotSeen(
+        diagnostic.source,
+        ended,
+        request.pool.collectedAt,
+        tx,
+      );
+    }
     await this.collections.markMissingPositionsNotSeen(
       request.pool.sourceDiagnostics
         .filter(
@@ -207,74 +224,63 @@ export class CollectionService {
       upserted.map((entry) => entry.positionId),
       tx,
     );
-    // 목록을 끝까지 읽지 않았으면 빠진 공고는 내리지 않는다.
-    // 이번 수집에서 상세로 끝난 것을 확인한 공고만 그 소스에서 내린다.
-    for (const diagnostic of request.pool.sourceDiagnostics) {
-      const ended = diagnostic.endedIdentityHashes ?? [];
-      if (ended.length === 0) continue;
-      await this.collections.markIdentitiesNotSeen(
-        diagnostic.source,
-        ended,
-        tx,
-      );
-    }
     return upserted;
   }
 
-  /**
-   * 이번 목록에 없는 활성 원티드 공고를 오늘 남은 횟수만큼 고른다.
-   * 목록을 읽은 수집 명령이 상세를 부른 뒤 `applyWantedDetailResults` 로 반영한다.
-   */
-  async planWantedRecheck(input: {
-    day: string;
-    excludedIdentityHashes: string[];
-    dailyLimit: number;
-  }): Promise<string[]> {
+  /** 이번 목록에 없는 공고 한 건과 상세를 부를 횟수를 함께 확보한다. */
+  async reserveWantedRecheck(
+    input: WantedRecheckScope,
+    askedAt: string,
+  ): Promise<string | undefined> {
+    const day = formatSeoulIsoDate(askedAt);
     return inWriteTransaction(this.db, async (tx) => {
-      const remaining = await this.collections.wantedRecheckRemaining(
-        input.day,
+      const [identity] = await this.collections.listWantedRecheckIdentities(
+        day,
+        input.excludedIdentityHashes,
+        1,
+        tx,
+      );
+      if (!identity) return undefined;
+      const reserved = await this.collections.reserveWantedRecheck(
+        day,
+        identity,
+        askedAt,
         input.dailyLimit,
         tx,
       );
-      return this.collections.listWantedRecheckIdentities(
-        [...new Set(input.excludedIdentityHashes)],
-        remaining,
-        tx,
-      );
+      return reserved ? identity : undefined;
     });
   }
 
-  /**
-   * close 는 그 공고만 내리고, active 는 확인 시각을 고친다.
-   * 물어본 공고는 결과가 무엇이든 물어본 시각을 남겨 뒤로 보낸다.
-   * 하루 횟수는 실제로 부른 건수만 더한다.
-   */
-  async applyWantedDetailResults(input: {
-    day: string;
-    endedIdentityHashes: string[];
-    activeIdentityHashes: string[];
-    askedIdentityHashes: string[];
-    attempted: number;
-    confirmedAt: string;
-  }): Promise<void> {
-    const ended = new Set(input.endedIdentityHashes);
-    const active = [...new Set(input.activeIdentityHashes)].filter(
-      (identity) => !ended.has(identity),
-    );
-    await inWriteTransaction(this.db, async (tx) => {
-      await this.collections.markWantedDetailAsked(
-        [...new Set(input.askedIdentityHashes)],
-        input.confirmedAt,
+  async countRemainingWantedRechecks(
+    input: WantedRecheckScope,
+    now: string,
+  ): Promise<number> {
+    const day = formatSeoulIsoDate(now);
+    return inWriteTransaction(this.db, async (tx) => {
+      const remaining = await this.collections.wantedRecheckRemaining(
+        day,
+        input.dailyLimit,
         tx,
       );
-      await this.collections.touchWantedLastSeen(active, input.confirmedAt, tx);
-      await this.collections.markIdentitiesNotSeen("wanted", [...ended], tx);
-      await this.collections.recordWantedRecheckUse(
-        input.day,
-        input.attempted,
+      const identities = await this.collections.listWantedRecheckIdentities(
+        day,
+        input.excludedIdentityHashes,
+        remaining,
         tx,
       );
+      return identities.length;
     });
+  }
+
+  async applyWantedDetailResult(
+    identity: string,
+    askedAt: string,
+    result: "active" | "ended",
+  ): Promise<void> {
+    await inWriteTransaction(this.db, (tx) =>
+      this.collections.applyWantedDetailResult(identity, askedAt, result, tx),
+    );
   }
 
   private async openCompanyTierRun(

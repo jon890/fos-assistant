@@ -20,7 +20,7 @@ const WANTED_DEVELOPMENT_JOB_GROUP_ID = 518;
 // limit 이 20 을 넘으면 HTTP 200 에 빈 data 를 준다. 50 이상에서 확인했다.
 const WANTED_PAGE_SIZE = 20;
 // 상세를 이 횟수만큼 연속으로 실패하면 남은 공고를 부르지 않는다.
-const WANTED_DETAIL_FAILURE_LIMIT = 5;
+export const WANTED_DETAIL_FAILURE_LIMIT = 5;
 
 function wantedIdentity(id: unknown): string | null {
   if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) return null;
@@ -65,65 +65,18 @@ async function wantedDetail(pid: number): Promise<Record<string, unknown>> {
   return (data.job as Record<string, unknown>) ?? {};
 }
 
-export type WantedRecheckVerdicts = {
-  active: number[];
-  ended: number[];
-  unknown: number[];
-  notFound: number[];
-  failed: number[];
-  unchecked: number[];
-};
-
-/**
- * 저장된 공고의 상세를 다시 본다. 429 재시도와 다섯 번 연속 실패는 목록 수집과 같다.
- * 404 는 마감이 아니고, 요청이 이어서 실패한 것도 아니라 뒤 공고를 계속 본다.
- */
-export async function recheckWantedDetails(
-  pids: number[],
-): Promise<WantedRecheckVerdicts> {
-  const active: number[] = [];
-  const ended: number[] = [];
-  const unknown: number[] = [];
-  const notFound: number[] = [];
-  const failed: number[] = [];
-  let streak = 0;
-  for (let index = 0; index < pids.length; index++) {
-    const pid = pids[index]!;
-    try {
-      const detail = await wantedDetail(pid);
-      streak = 0;
-      if (Object.keys(detail).length === 0) {
-        unknown.push(pid);
-        continue;
-      }
-      const recruitment = wantedRecruitment(detail);
-      if (recruitment === "ended") ended.push(pid);
-      else if (recruitment === "active") active.push(pid);
-      else unknown.push(pid);
-    } catch (error) {
-      if (
-        error instanceof WantedDetailRequestError &&
-        error.httpStatus === 404
-      ) {
-        notFound.push(pid);
-        streak = 0;
-        continue;
-      }
-      failed.push(pid);
-      streak++;
-      if (streak >= WANTED_DETAIL_FAILURE_LIMIT) {
-        return {
-          active,
-          ended,
-          unknown,
-          notFound,
-          failed,
-          unchecked: pids.slice(index + 1),
-        };
-      }
+/** 404 는 마감과 요청 실패를 구분해 기록한다. 다른 요청 오류는 호출부로 보낸다. */
+export async function recheckWantedDetail(
+  pid: number,
+): Promise<"active" | "ended" | "unknown" | "notFound"> {
+  try {
+    return wantedRecruitment(await wantedDetail(pid));
+  } catch (error) {
+    if (error instanceof WantedDetailRequestError && error.httpStatus === 404) {
+      return "notFound";
     }
+    throw error;
   }
-  return { active, ended, unknown, notFound, failed, unchecked: [] };
 }
 
 export function postingFromWantedDetail(
