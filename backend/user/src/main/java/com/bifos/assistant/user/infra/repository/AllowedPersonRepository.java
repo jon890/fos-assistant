@@ -2,7 +2,6 @@ package com.bifos.assistant.user.infra.repository;
 
 import com.bifos.assistant.user.infra.projection.UserHermesProfileRow;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.shared.domain.type.UserRole;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -76,20 +75,6 @@ public interface AllowedPersonRepository extends JpaRepository<AllowedPerson, Lo
              order by person.purgeScheduledAt asc, person.id asc
             """)
     List<Long> findPurgeDue(@Param("cutoff") Instant cutoff, @Param("skipped") Collection<Long> skipped, Pageable page);
-
-
-    /**
-     * 그 그룹에서 그룹 공개 에이전트를 넘겨받을 관리자의 사용자 번호다. 정리 대상을 빼고, 허용 목록에서 켜진 {@code role} 가운데 번호가
-     * 가장 작은 사람이다. 부르는 쪽은 {@code ADMIN} 을 넘긴다. 없으면 비어 있다.
-     */
-    @Query("""
-            select min(u.id) from AppUser u, AllowedPerson p
-             where p.email = lower(trim(u.email)) and p.enabled = true
-               and u.groupId = :groupId and u.role = :role
-               and u.id <> :excludedUserId
-            """)
-    Optional<Long> findAdminToTakeOver(
-        @Param("groupId") Long groupId, @Param("role") UserRole role, @Param("excludedUserId") Long excludedUserId);
 
 
     /**

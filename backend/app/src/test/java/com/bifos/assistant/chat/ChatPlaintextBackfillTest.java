@@ -75,8 +75,6 @@ class ChatPlaintextBackfillTest {
 
     @BeforeEach
     void setUp() {
-        // 같은 데이터베이스를 쓰는 다른 검사가 남긴 평문 줄이 배치 크기를 먹지 않게 먼저 비운다
-        backfill.run(BackfillDirection.SEAL, ALL);
         owner = user();
         conversation = conversations.save(Conversation.startedBy(owner.id(), "월급 확인", null, NOW));
     }
@@ -190,7 +188,7 @@ class ChatPlaintextBackfillTest {
         assertThat(contentsOf(conversation.id())).containsExactly("평문-표식-1141 하나", "평문-표식-1142 둘");
         assertThat(output.getAll()).contains("direction=UNSEAL").doesNotContain("평문-표식");
 
-        // 다시 암호화하면 원래대로 돌아온다. 다른 검사가 남긴 줄도 암호문으로 되돌려 둔다
+        // 다시 암호화하면 이 검사가 푼 줄이 암호문으로 돌아온다.
         backfill.run(BackfillDirection.SEAL, ALL);
         assertThat(sealedCount(ids)).isEqualTo(2);
     }

@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -108,10 +107,9 @@ class ShellWorkLogEndpointTest {
     void setUp() {
         target = AopTestUtils.getTargetObject(shellLogs);
         realWriter = (WorkLogWriter)ReflectionTestUtils.getField(target, "writer");
-        deleteRows();
         owner = users.save(AppUser.of("shell-log-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("bifos-" + UUID.randomUUID(), "셸 비서", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         token = tokens.issue(PROFILE, "main").rawToken();
     }
 
@@ -119,7 +117,6 @@ class ShellWorkLogEndpointTest {
     @AfterEach
     void tearDown() {
         ReflectionTestUtils.setField(target, "writer", realWriter);
-        deleteRows();
     }
 
 
@@ -314,17 +311,6 @@ class ShellWorkLogEndpointTest {
         String key = (String)row.get("source_key");
         return cipher.open(((Number)row.get("raw_key_id")).longValue(), KeyOwner.user(owner.id()), WorkLogWriter.aad(owner.id(), key),
             (String)row.get("raw_sealed")).orElseThrow();
-    }
-
-
-    private void deleteRows() {
-        String ofUser = "(SELECT id FROM app_user WHERE email = ?)";
-        jdbc.update("DELETE FROM work_log WHERE user_id IN " + ofUser, "shell-log-owner@example.com");
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE agent_id IN (SELECT id FROM agent WHERE hermes_profile = ?)", PROFILE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email = ?", "shell-log-owner@example.com");
     }
 
 

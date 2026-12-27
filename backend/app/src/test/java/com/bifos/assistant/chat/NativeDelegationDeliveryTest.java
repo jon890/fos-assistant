@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -119,19 +118,11 @@ class NativeDelegationDeliveryTest {
     @BeforeEach
     void setUp() {
         stub().reset();
-        NativeResultFixtures.clear(jdbc, PROFILE);
-        users.findByEmail(EMAIL).ifPresent(user -> {
-            jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", user.id());
-            jdbc.update("DELETE FROM agent_execution WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM conversation WHERE user_id = ?", user.id());
-            jdbc.update("DELETE FROM agent WHERE owner_user_id = ?", user.id());
-            users.delete(user);
-        });
         AppUser user = users.save(AppUser.of(EMAIL, "아빠", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         chief = primaries.make(user, agents.save(Agent.of(
             "native-wake", "비서", "native-wake", "http://agent-runtime.test/p/native-wake", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id())));
+            CredentialScope.SHARED_HOUSEHOLD, user.id())));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         origin = executions.save(AgentExecution.builder()
             .userId(dad.id())

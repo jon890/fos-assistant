@@ -1,7 +1,7 @@
 package com.bifos.assistant.browser.login.infra;
 
 import com.bifos.assistant.browser.domain.BrowserLoginLink;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.login.domain.LoginSites;
@@ -13,12 +13,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BrowserSiteCookies {
     private final BrowserLoginLink service;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
 
 
     public void clearRunning(UserBrowser browser, String site) {
-        String container = browser.containerId();
-        clear(new Target(container, runtime.cdpAddress(container).orElseThrow()), site);
+        if (browser.browserRef() == null || !host.locate(browser.browserRef())) {
+            throw new IllegalStateException("running browser has no route");
+        }
+        clear(new Target(browser.browserRef()), site);
     }
 
 

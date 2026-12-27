@@ -17,7 +17,6 @@ const ROUTES: ReadonlyArray<{
   { method: "POST", path: "/api/chat/conversations" },
   { method: "PUT", path: `/api/chat/conversations/${CONVERSATION}/model-tier` },
   { method: "POST", path: "/api/agents" },
-  { method: "PATCH", path: "/api/agents/browser/visibility" },
   { method: "PUT", path: "/api/agents/browser/persona" },
   { method: "PUT", path: "/api/agents/browser/skills/json-body-check" },
   { method: "PUT", path: "/api/agents/browser/skills/json-body-check/enabled" },

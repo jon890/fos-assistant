@@ -19,7 +19,6 @@ import com.bifos.assistant.testsupport.TestClock;
 import com.bifos.assistant.testsupport.TrackingBackgroundTasks;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -213,7 +212,7 @@ class ProactiveCheckTurnTest {
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of("web", "skills", "fos-assistant"));
         when(skillClient.list(anyString())).thenReturn(List.of(new HermesSkill("proactive-check", "살펴보기", true)));
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        // 살펴보기는 그룹 기억도 읽는다. 다른 검사가 남긴 그룹 기억이 섞이지 않게 새 그룹에 둔다
+        // 다른 검사가 남긴 그룹 설정이 섞이지 않게 새 그룹에 둔다
         long group = 1_000L + Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L);
         AppUser user = users.save(AppUser.of("check-" + suffix + "@example.com", "점검", group, UserRole.MEMBER));
         owner = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
@@ -225,7 +224,6 @@ class ProactiveCheckTurnTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
     }
 
@@ -761,7 +759,6 @@ class ProactiveCheckTurnTest {
             "http://agent-runtime.test/p/" + agent.code() + "-other",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         Conversation otherSpot = conversations.save(
             Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 공부", other.id(), Instant.now()));

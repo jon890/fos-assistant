@@ -8,6 +8,7 @@ import com.bifos.assistant.chat.conversation.application.PendingMessageStore;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.PendingMessages;
+import com.bifos.assistant.chat.conversation.domain.ReplyRef;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.chat.reply.application.CardAnswerOrigins;
@@ -100,23 +101,58 @@ class CardAnswerSaveTest {
 
         ChatMessage saved = saveAnswer();
 
-        assertThat(saved.sentParts().parts()).singleElement().satisfies(part -> assertThat(part.replyMessageId()).isEqualTo(card.id()));
+        assertThat(saved.sentParts().parts()).singleElement().satisfies(part -> {
+            assertThat(part.replyMessageId()).isEqualTo(card.id());
+            assertThat(part.askMessageId()).isEqualTo(card.id());
+        });
         assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), card.id(), ANSWER, queue(), null)).isEmpty();
     }
 
 
     @Test
-    @DisplayName("카드 바로 다음에 놓이는 답은 화면에 답장으로 보이지 않게 표시 없이 남기고 카드는 닫힌다")
-    void leavesAdjacentAnswerPlain() {
-        assertThat(saveAnswer().sentParts()).isNull();
+    @DisplayName("카드 바로 다음에 놓이는 답은 답장으로 보이지 않게 가리킨 번호 없이 어느 카드의 답인지만 남기고 카드는 닫힌다")
+    void marksAdjacentAnswerWithoutPointing() {
+        assertThat(saveAnswer().sentParts().parts()).singleElement().satisfies(part -> {
+            assertThat(part.replyMessageId()).isNull();
+            assertThat(part.askMessageId()).isEqualTo(card.id());
+        });
         assertThat(after(Duration.ofHours(1)).executionOf(room.id(), card.id(), card.id(), ANSWER, queue(), null)).isEmpty();
     }
 
 
+    @Test
+    @DisplayName("지난 카드에 답장으로 한 답은 답장과 함께 어느 카드의 답인지도 남긴다")
+    void marksRepliedAnswer() {
+        ChatMessage saved = save(new ReplyRef(card.id(), null, null), answering());
+
+        assertThat(saved.reply().messageId()).isEqualTo(card.id());
+        assertThat(saved.sentParts().parts()).singleElement().satisfies(part -> {
+            assertThat(part.replyMessageId()).isNull();
+            assertThat(part.askMessageId()).isEqualTo(card.id());
+        });
+    }
+
+
+    @Test
+    @DisplayName("입력창에 쓴 글은 카드의 답 꼴이어도 카드의 답으로 남기지 않는다")
+    void leavesTypedTextUnmarked() {
+        assertThat(save(null, new TurnIntent.Fresh()).sentParts()).isNull();
+    }
+
+
     private ChatMessage saveAnswer() {
-        Long id = routing.saveQuestion(owner, room, ANSWER, List.of(), null,
-            new TurnIntent.Fresh().withFollowed(List.of(run.id())).withAnsweredCard(card.id()), event -> {
-            });
+        return save(null, answering());
+    }
+
+
+    private TurnIntent.Fresh answering() {
+        return new TurnIntent.Fresh().withFollowed(List.of(run.id())).withAnsweredCard(card.id());
+    }
+
+
+    private ChatMessage save(ReplyRef reply, TurnIntent.Fresh intent) {
+        Long id = routing.saveQuestion(owner, room, ANSWER, List.of(), reply, intent, event -> {
+        });
         return messages.findById(id).orElseThrow();
     }
 

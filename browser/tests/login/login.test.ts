@@ -56,12 +56,31 @@ const samples = [
   "ZP36RF",
   phone.slice(3),
 ];
+/** 브라우저가 붙인 16진수 번호와 문서를 연 시각을 뺀 결과다. 숫자뿐인 입력값이 거기 우연히 들어 있을 수 있다. */
+const withoutBrowserNumbers = (result: unknown) =>
+  JSON.stringify(result, (key, value) =>
+    key === "timeOrigin" ? undefined : value,
+  ).replace(/(?<![0-9A-Za-z])[0-9A-Fa-f]{32,}(?![0-9A-Za-z])/g, "");
 const base = {
   site: "example.test",
   host: "id.example.test",
   purpose: "login",
 };
 const executablePath = process.env.TEST_CHROMIUM;
+
+test("결과에서 입력값을 찾을 때 브라우저가 붙인 번호와 시각은 빼고, 글과 짧은 숫자에 남은 값은 찾는다", () => {
+  const code = samples[1];
+  const id = code.padEnd(32, "A");
+  const opened = { id, loader: id + id, timeOrigin: Number("1798" + code) };
+  assert.ok(JSON.stringify(opened).includes(code));
+  assert.ok(!withoutBrowserNumbers(opened).includes(code));
+  for (const left of [
+    { value: code },
+    { text: `인증번호 ${code}` },
+    { code: Number(code) },
+  ])
+    assert.ok(withoutBrowserNumbers({ ...opened, ...left }).includes(code));
+});
 
 test("봉인은 컨테이너, 방향, 동작과 서명 머리가 맞아야 풀리고 태그를 바꾸면 거절한다", () => {
   const fixture = JSON.parse(
@@ -1235,7 +1254,6 @@ test(
         key,
         login: new LoginService(windows),
         stream: { windows, port },
-        log: { write: () => {} },
       },
       nonce,
       5000,
@@ -1349,7 +1367,6 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
       key,
       login: new LoginService(windows),
       stream: { windows, port },
-      log: { write: (entry) => sent.push(entry) },
     },
     nonce,
     5000,
@@ -1620,7 +1637,6 @@ test(
       allowed: "127.0.0.1",
       cdp: {},
       login,
-      log: { write: (e) => log.push(e) },
       rejects: { rejected: (e) => log.push(e) },
     });
     server.listen(0, "127.0.0.1");
@@ -1669,7 +1685,7 @@ test(
       );
       for (const value of samples)
         assert.ok(
-          !JSON.stringify(result).includes(value),
+          !withoutBrowserNumbers(result).includes(value),
           "결과에 입력값이 남았다",
         );
       return result;
@@ -4091,7 +4107,7 @@ test(
 
 // 넣은 값을 기억하면 뒤의 읽기가 가려지므로 이 파일의 맨 끝에 둔다
 test(
-  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답과 기록에는 남기지 않는다",
+  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답에는 남기지 않는다",
   { skip: !executablePath, timeout: 20_000 },
   async (t) => {
     const { page, submit, sent, stop } = await watchSubmits(
@@ -4110,6 +4126,5 @@ test(
     );
     for (const answer of [others, seen])
       assert.ok(!JSON.stringify(answer).includes("synthetic"), "값이 남았다");
-    assert.ok(JSON.stringify(others).includes("login.watch"), "기록이 없다");
   },
 );

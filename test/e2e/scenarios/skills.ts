@@ -203,7 +203,7 @@ export const skillsScenario: Scenario = {
     );
 
     step(
-      "볼 수 없는 사용자에게는 없는 에이전트와 같고, 볼 수만 있는 사용자는 쓰지 못한다",
+      "주인이 아닌 사용자에게는 없는 에이전트와 같아 읽지도 쓰지도 지우지도 못한다",
     );
     const hidden = expectStatus(
       await call(context, `/agents/dad/skills/${NAME}`, {
@@ -212,47 +212,25 @@ export const skillsScenario: Scenario = {
         body: { skillMd: SKILL_MD },
       }),
       404,
-      "kid 가 비공개 에이전트에 스킬 저장",
+      "kid 가 남의 에이전트에 스킬 저장",
     );
     expect(
       hidden.json<ErrorBody>().code === "AGENT_NOT_FOUND",
       `기대한 오류 코드가 아니다: ${hidden.body}`,
     );
-    await setVisibility(context, "GROUP", null);
-    try {
-      const forbidden = expectStatus(
-        await call(context, `/agents/dad/skills/${NAME}`, {
-          method: "PUT",
-          token: context.tokens.kid,
-          body: { skillMd: SKILL_MD },
-        }),
-        403,
-        "kid 가 그룹 에이전트에 스킬 저장",
-      );
-      expect(
-        forbidden.json<ErrorBody>().code === "FORBIDDEN",
-        `기대한 오류 코드가 아니다: ${forbidden.body}`,
-      );
-      expectStatus(
-        await call(context, `/agents/dad/skills/${NAME}`, {
-          method: "DELETE",
-          token: context.tokens.kid,
-        }),
-        403,
-        "kid 가 그룹 에이전트의 스킬 지우기",
-      );
-      const readerList = await listOf(context, context.tokens.kid);
-      expect(
-        !readerList.editable,
-        "볼 수만 있는 사용자에게 편집 가능으로 보인다",
-      );
-      expect(
-        readerList.skills.some((skill) => skill.name === NAME),
-        "볼 수만 있는 사용자의 목록에 올린 스킬이 없다",
-      );
-    } finally {
-      await setVisibility(context, "PRIVATE", "dad@example.com");
-    }
+    expectStatus(
+      await call(context, `/agents/dad/skills/${NAME}`, {
+        method: "DELETE",
+        token: context.tokens.kid,
+      }),
+      404,
+      "kid 가 남의 에이전트의 스킬 지우기",
+    );
+    expectStatus(
+      await call(context, "/agents/dad/skills", { token: context.tokens.kid }),
+      404,
+      "kid 가 남의 에이전트의 스킬 목록 읽기",
+    );
 
     step(
       "다시 읽으면 앞머리를 포함한 원문이 오고, 본문을 생략한 파일은 그대로 남는다",
@@ -521,21 +499,4 @@ async function listOf(context: Context, token: string): Promise<SkillList> {
     200,
     "스킬 목록",
   ).json<SkillList>();
-}
-
-/** 관리자가 dad 에이전트의 공개 범위를 바꾼다. 다른 사용자가 볼 수 있을 때의 권한을 보려고 잠깐 그룹에 연다. */
-async function setVisibility(
-  context: Context,
-  visibility: "PRIVATE" | "GROUP",
-  ownerEmail: string | null,
-): Promise<void> {
-  expectStatus(
-    await call(context, "/admin/agents/dad", {
-      method: "PATCH",
-      token: context.tokens.dad,
-      body: { enabled: true, visibility, ownerEmail },
-    }),
-    200,
-    `공개 범위를 ${visibility} 로`,
-  );
 }

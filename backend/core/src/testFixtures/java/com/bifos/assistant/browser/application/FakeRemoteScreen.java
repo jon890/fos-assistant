@@ -26,14 +26,14 @@ public final class FakeRemoteScreen implements BrowserRemoteScreen {
 
 
     @Override
-    public Channel connect(Target target, Consumer<JsonNode> events, Runnable disconnected) {
+    public Connection connect(Target target, Consumer<JsonNode> events, Runnable disconnected) {
         if (failConnect) {
-            throw new IllegalStateException("unavailable");
+            return new Unreachable("ConnectException");
         }
         connected = target;
         receive = events;
         lost = disconnected;
-        return new Channel() {
+        return new Connected(new Channel() {
             @Override
             public void send(Map<String, ?> message) {
                 sent.add(JSON.valueToTree(message));
@@ -52,7 +52,7 @@ public final class FakeRemoteScreen implements BrowserRemoteScreen {
             public void close(String reason) {
                 closed.incrementAndGet();
             }
-        };
+        });
     }
 
 

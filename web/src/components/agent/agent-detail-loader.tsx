@@ -123,16 +123,11 @@ export async function loadAgentDetail(code: string, adminDetail?: AdminDetail) {
               connectionsResult.message,
             ),
           };
-  const visibility =
-    adminAgent?.visibility ??
-    (agentsResult.ok
-      ? agentsResult.data.find((agent) => agent.code === code)?.visibility
-      : undefined);
   // 목록의 editable 은 주인과 ADMIN 에게 참이다. 관리자 영역이 관리자 목록으로만 찾은 다른 사람의 비공개 에이전트도 관리한다.
   const listed = agentsResult.ok
     ? agentsResult.data.find((agent) => agent.code === code)
     : undefined;
-  const canManageAccess = listed?.editable === true || adminAgent !== undefined;
+  const canManage = listed?.editable === true || adminAgent !== undefined;
   const primary = listed?.primary === true;
   // 비서 모습(살구빛, 이모지와 색 고르기 없음)은 요청자 자신의 비서뿐 아니라 관리자가 연 다른 사용자의 비서에도 쓴다
   // (docs/features/chat/assistant-presence/spec.md 의 DECISION24). 빈 이름 허용과 지우기 단추는 primary 그대로 둔다.
@@ -159,8 +154,7 @@ export async function loadAgentDetail(code: string, adminDetail?: AdminDetail) {
     skills,
     proactiveCheck,
     connections,
-    initialVisibility: visibility,
-    canManageAccess,
+    canManage,
     primary,
     assistant,
     listHref,

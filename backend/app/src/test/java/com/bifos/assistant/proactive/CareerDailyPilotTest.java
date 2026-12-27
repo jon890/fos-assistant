@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -206,7 +205,6 @@ class CareerDailyPilotTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
     }
 
@@ -222,7 +220,6 @@ class CareerDailyPilotTest {
             "http://agent-runtime.test/p/" + agent.code() + "-primary",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id())));
         assertThat(schedules
             .update(owner, agent.code(), true, "08:30", SEOUL.getId())
@@ -364,7 +361,6 @@ class CareerDailyPilotTest {
             "http://agent-runtime.test/p/" + agent.code() + "-b",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         Conversation otherConversation = conversations.save(
             Conversation.startedForCheckRun(owner.id(), "먼저 살펴보기 · 공부", otherAgent.id(), ENABLED_AT));

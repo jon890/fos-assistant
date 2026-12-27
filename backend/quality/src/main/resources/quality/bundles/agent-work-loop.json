@@ -8,7 +8,13 @@
       "title": "판단은 비서가, 서버는 경로만: 승인 없이 진행, 채팅 답 넘기기, 맡긴 일 안의 로그인, 예약 조건 묻기",
       "paths": [
         "backend/core/src/main/java/com/bifos/assistant/context/application/",
+        "instructions/plan-preview.md",
+        "instructions/changes/plan-preview/",
         "backend/core/src/main/java/com/bifos/assistant/chat/turn/application/",
+        "instructions/delegation-targets.md",
+        "instructions/changes/delegation-targets/",
+        "instructions/task-steps.md",
+        "instructions/changes/task-steps/",
         "backend/core/src/main/java/com/bifos/assistant/mcp/tool/delegate/",
         "backend/core/src/main/resources/mcp/tools/agent_delegate",
         "backend/core/src/main/resources/mcp/tools/agent_ask_answer.md",

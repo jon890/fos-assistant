@@ -62,7 +62,6 @@ export const contentDraftMcpScenario: Scenario = {
           apiBaseUrl: `${context.hermesBaseUrl}/p/${CONTENT_DRAFT_PROFILE}`,
           costMode: "SUBSCRIPTION",
           credentialScope: "DEDICATED",
-          visibility: "PRIVATE",
           ownerEmail: NEW_PERSON.email,
         },
       }),

@@ -455,4 +455,15 @@ FROM (VALUES
 );
 `;
 
-export const SCHEMA_STEPS: readonly string[] = [STEP_1, STEP_2, STEP_3];
+/**
+ * 원티드 상세를 하루 몇 건까지 다시 불렀는지 소스 행에 센다.
+ * 공고 행의 detail_asked_at 은 마지막으로 상세를 물어본 시각이다.
+ * 상태와 확인 시각과는 따로라, 응답이 없어도 다음 날 맨 앞으로 오지 않는다.
+ */
+const STEP_4 = `
+ALTER TABLE position_sources ADD COLUMN detail_recheck_day TEXT;
+ALTER TABLE position_sources ADD COLUMN detail_recheck_used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE positions ADD COLUMN detail_asked_at TEXT;
+`;
+
+export const SCHEMA_STEPS: readonly string[] = [STEP_1, STEP_2, STEP_3, STEP_4];

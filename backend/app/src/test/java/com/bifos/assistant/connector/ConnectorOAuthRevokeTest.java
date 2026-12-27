@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -400,7 +399,7 @@ class ConnectorOAuthRevokeTest {
         String code = "revoke-" + UUID.randomUUID().toString().substring(0, 13);
         Agent agent = agents.save(Agent.of(
             code, code, "profile-" + code, "http://agent-runtime.test/p/" + code,
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         ConnectorBinding binding = ConnectorBinding.pending(agent, connection, "demo", clock.instant());
         binding.installed(false, clock.instant());
         binding.ready(clock.instant());

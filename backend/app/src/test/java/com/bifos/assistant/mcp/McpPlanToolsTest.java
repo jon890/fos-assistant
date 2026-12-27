@@ -1,10 +1,10 @@
 package com.bifos.assistant.mcp;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.bifos.assistant.testsupport.McpInvalidParams;
 import com.bifos.assistant.orchestration.work.application.WorkPlans;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
@@ -222,7 +222,10 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
         Conversation otherConversation = conversations.save(Conversation.startedBy(other.id(), "남의 계획",
             agents.findByCode(TARGET_CODE).orElseThrow().id(), Instant.now()));
         McpCallSigner.running(executions, other.id(), otherConversation.id(), SHARED, otherRoot);
+        // 에이전트는 주인만 쓰므로 남의 계획을 세우는 동안만 맡을 에이전트의 주인을 바꾼다
+        jdbc.update("UPDATE agent SET owner_user_id = ? WHERE code = ?", other.id(), TARGET_CODE);
         long otherPlan = result(call("agent_delegate_steps", plan(null, threeSteps(), questions(0)).put("plan_only", true), otherRoot)).path("work_id").asLong();
+        jdbc.update("UPDATE agent SET owner_user_id = ? WHERE code = ?", user.id(), TARGET_CODE);
         String root = McpCallSigner.newRoot();
         turn(root);
 
@@ -454,7 +457,7 @@ class McpPlanToolsTest extends McpPlanToolsSupport {
     @DisplayName("사용자 메시지가 없는 실행에서 원문을 요청하면 계획을 저장하지 않고 고칠 방법을 준다")
     void refusesOriginalWithoutUserMessage() throws Exception {
         var target = agents.findByCode(TARGET_CODE).orElseThrow();
-        target.changeAccess(true, AgentVisibility.PRIVATE, user.id());
+        ReflectionTestUtils.setField(target, "ownerUserId", user.id());
         agents.saveAndFlush(target);
         String root = McpCallSigner.newRoot();
         turn(root);

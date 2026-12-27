@@ -11,7 +11,6 @@ import com.bifos.assistant.connector.workloop.application.LoginCardExpirySweep;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -577,6 +576,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(choice.chargeKrw()).isEqualTo(13900);
         assertThat(choice.conditions().defaultReason()).isEqualTo("늘 쓰는 카드예요");
         assertThat(choice.conditions().leaveCardEmpty()).isNull();
+        assertThat(choice.conditions().defaultCardChanged()).isNull();
         assertThat(choice.conditions().rewards()).singleElement().satisfies(row -> {
             assertThat(row.cardId()).isEqualTo(cardId);
             assertThat(row.expectedRewardKrw()).isEqualTo(130);
@@ -652,7 +652,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     /** 같은 극장과 날짜의 회차 둘과, 금액이 보이는 다른 극장의 회차다. */
     private static JsonNode showtimes() {
         return JSON.readTree("""
-            {"quantity":2,"candidates":[
+            {"quantity":2,"quantityUnit":"명","candidates":[
             {"id":"early","title":"합성 영화 09:20","store":"극장 A","url":"https://example.com/early","noShipping":true,"available":true,"options":[],"slotGroup":"극장 A, 화요일","slotLabel":"09:20"},
             {"id":"noon","title":"합성 영화 11:50","store":"극장 A","url":"https://example.com/noon","noShipping":true,"available":true,"options":[],"slotGroup":"극장 A, 화요일","slotLabel":"11:50"},
             {"id":"movie","title":"합성 영화 15:00","store":"극장 B","url":"https://example.com/movie","priceKrw":30000,"noShipping":true,"available":true,"options":[]}],
@@ -692,7 +692,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(view.canCommit()).isFalse();
         assertThat(view.orderTotalKrw()).isNull();
         assertThat(waits.of(subtaskId, Instant.EPOCH).inputs()).singleElement().asString()
-            .contains("이 회차를 골랐다", "결제 승인이 아니다", "회차를 다시 묻지 않는다", "09:20", "극장 A, 화요일", "purchase_candidates");
+            .contains("이 회차를 골랐다", "결제 승인이 아니다", "회차를 다시 묻지 않는다", "09:20", "극장 A, 화요일", "purchase_candidates", "수량을 세는 말을 quantityUnit 으로 다시 넣어", "\"quantityUnit\":\"명\"");
 
         var report = readyReport(id);
         report.put("quantity", 2);
@@ -802,6 +802,69 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         assertThat(view.orderTotalKrw()).isNull();
         assertThat(view.conditions().failureReason()).isEqualTo("좌석 화면을 읽지 못함");
         assertThat(offers.preview(user, id, view.revision(), new LastChoice.Selection("early", List.of(), 2, 0, null)).lastChoice().loading()).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비서가 알린 수량을 세는 말과 추천과 다른 점을 카드에 그대로 보내고, 회차마다 후보를 따로 둔다")
+    void sendsWordsForCard() {
+        var caller = withChoice("BUY");
+        var listing = movieForTwo(30000, 60000).put("quantityUnit", "명");
+        var late = ((ObjectNode)listing.path("candidates").get(0)).deepCopy();
+        late.put("id", "late").put("title", "합성 영화 21:50").put("priceKrw", 28000).put("difference", "4,000원 싸지만 두 시간 늦게 시작해요");
+        listing.withArray("candidates").add(late);
+        listing.putObject("recommendation").put("candidateId", "movie").put("reason", "원하신 시간이에요").putArray("optionIds");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.quantityUnit()).isEqualTo("명");
+        assertThat(choice.candidates()).extracting(row -> row.id(), row -> row.difference())
+            .containsExactly(tuple("movie", null), tuple("late", "4,000원 싸지만 두 시간 늦게 시작해요"));
+    }
+
+
+    @Test
+    @DisplayName("수량을 세는 말과 추천과 다른 점이 없거나 빈 글이면 짐작하지 않고 카드에서 빼며, 너무 길면 틀린 칸을 알린다")
+    void leavesOutWordsNotTold() {
+        var caller = withChoice("BUY");
+        var listing = movieForTwo(30000, 60000).put("quantityUnit", "함께 보는 사람의 수 명");
+        assertThat(candidates.receive(caller, listing)).contains("틀린 칸: quantityUnit.", "10자까지");
+        listing.put("quantityUnit", "");
+        ((ObjectNode)listing.path("candidates").get(0)).put("difference", "");
+        assertThat(candidates.receive(caller, listing)).contains("사람이 고를 카드");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.quantityUnit()).isNull();
+        assertThat(choice.candidates()).singleElement().satisfies(row -> {
+            assertThat(row.difference()).isNull();
+            assertThat(row.noShipping()).as("배송 여부를 알리지 않았으면 배송이 있는 일이다").isNull();
+        });
+    }
+
+
+    @Test
+    @DisplayName("수량을 세는 말에 숫자가 들면 카드를 만들지 않고 까닭을 알려, 세는 말만 다시 보내면 카드를 만든다")
+    void refusesNumberInQuantityUnit() {
+        var caller = withChoice("BUY");
+        for (String unit : List.of("2명", "２명")) {
+            assertThat(candidates.receive(caller, movieForTwo(30000, 60000).put("quantityUnit", unit)))
+                .contains("틀린 칸: quantityUnit.", "화면이 수량을 앞에 붙이므로 숫자 없이 세는 말만", "다시 보고");
+        }
+        assertThat(offers.list(user, conversationId())).isEmpty();
+        assertThat(candidates.receive(caller, movieForTwo(30000, 60000).put("quantityUnit", "명"))).contains("사람이 고를 카드");
+        assertThat(onlyCard().lastChoice().quantityUnit()).isEqualTo("명");
+    }
+
+
+    @Test
+    @DisplayName("우선 카드가 없어 다른 카드를 골랐다는 표시를 카드에 보내고, 함께 쓸 수 없는 포인트만 비워도 그 표시는 남는다")
+    void tellsDefaultCardChanged() {
+        var caller = withChoice("BUY");
+        var report = comboReport(openChoice(caller), 1);
+        report.putObject("preferred").put("pointsKrw", 3200).put("reason", "우선 카드가 없어 바꿨어요").put("cardChanged", true).set("card", familyCard("1234"));
+        assertThat(candidates.report(caller, report)).contains("조건을 카드에").doesNotContain("모르는 칸");
+        var choice = onlyCard().lastChoice();
+        assertThat(choice.cardId()).isNotNull();
+        assertThat(choice.conditions().refusedPointsKrw()).isEqualTo(3200);
+        assertThat(choice.conditions().defaultCardChanged()).isTrue();
     }
 
 
@@ -994,7 +1057,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
         var report = preview(openChoice(caller), 1);
         report.putArray("rewards").addObject().put("card", "").put("pointsKrw", 0).put("expectedRewardKrw", 180).put("conditionalRewardKrw", "")
             .put("rewardConditions", "");
-        report.putObject("preferred").put("pointsKrw", "").put("reason", "").put("leaveCardEmpty", "").set("card", familyCard("1234"));
+        report.putObject("preferred").put("pointsKrw", "").put("reason", "").put("leaveCardEmpty", "").put("cardChanged", "").set("card", familyCard("1234"));
         assertThat(candidates.report(caller, report)).contains("조건을 카드에").doesNotContain("저장하지 않은 값");
         var choice = onlyCard().lastChoice();
         assertThat(choice.cardId()).isNotNull();
@@ -2767,7 +2830,7 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     private void makeGrandchild() {
         String name = "owner-" + UUID.randomUUID();
         var parent = agents.saveAndFlush(Agent.of(name, "맡긴 비서", name, "http://localhost",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, user.id()));
         var run = runs.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(parent.id()).profileName(name)
             .conversationId(conversationId()).hermesSessionId(name).costMode(CostMode.SUBSCRIPTION).status(ExecutionStatus.RUNNING)
             .startedAt(clock.instant()).build());

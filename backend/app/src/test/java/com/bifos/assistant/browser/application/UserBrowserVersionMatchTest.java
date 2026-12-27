@@ -7,18 +7,18 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.domain.BrowserFailureCode;
-import com.bifos.assistant.browser.service.application.BrowserImageVersions;
 import com.bifos.assistant.browser.application.dto.ReachableBrowser;
 import com.bifos.assistant.browser.application.port.BrowserUsageHandle;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
-import com.bifos.assistant.browser.domain.BrowserProfileStore;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserUse;
 import com.bifos.assistant.browser.domain.ServiceState;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -87,7 +87,7 @@ class UserBrowserVersionMatchTest {
     private String expectedCommit;
     /** 컨테이너마다 서비스가 알리는 commit 이다. */
     private final Map<String, String> commits = new ConcurrentHashMap<>();
-    private BrowserImageVersions images;
+    private BrowserHost host;
 
 
     @BeforeEach
@@ -215,7 +215,7 @@ class UserBrowserVersionMatchTest {
         Long browserId = start();
         lacking.add("c1");
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             assertThat(revival.ensureUsable(USER, BrowserUse.AUTOMATION).restarted()).isFalse();
         }
 
@@ -273,7 +273,7 @@ class UserBrowserVersionMatchTest {
         Long browserId = start();
         lacking.add("c1");
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             assertThatThrownBy(() -> revival.ensureUsable(USER, BrowserUse.HUMAN_SCREEN))
                 .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.BROWSER_START_FAILED));
         }
@@ -360,24 +360,25 @@ class UserBrowserVersionMatchTest {
 
         ReachableBrowser reached = revival(service).ensureReachable(USER);
 
-        assertThat(reached.endpoint().containerId()).isEqualTo("c2");
+        assertThat(reached.endpoint().browser().value()).isEqualTo("c2");
         assertThat(reached.restarted()).isTrue();
         assertThat(runtime.removed()).containsExactly("c1");
     }
 
 
     private void assertConcurrentRestart(boolean addressAlreadyRead) throws Exception {
+        BrowserRef firstBrowser = new BrowserRef("c1");
         start();
         lacking.add("c1");
         CountDownLatch lookup = new CountDownLatch(1);
         CountDownLatch resume = new CountDownLatch(1);
-        BrowserRuntime delayed = mock(BrowserRuntime.class, delegatesTo(runtime));
+        BrowserHost delayed = mock(BrowserHost.class, delegatesTo(host));
         doAnswer(call -> {
-            var address = addressAlreadyRead ? runtime.cdpAddress("c1") : null;
+            boolean located = addressAlreadyRead && host.locate(firstBrowser);
             lookup.countDown();
             assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
-            return addressAlreadyRead ? address : runtime.cdpAddress("c1");
-        }).when(delayed).cdpAddress("c1");
+            return addressAlreadyRead ? located : host.locate(firstBrowser);
+        }).when(delayed).locate(firstBrowser);
         UserBrowserRevival slow = revival(service(Duration.ofSeconds(5), delayed));
         FutureTask<ReachableBrowser> first = new FutureTask<>(() -> slow.ensureUsable(USER, BrowserUse.AUTOMATION));
         new Thread(first).start();
@@ -392,10 +393,10 @@ class UserBrowserVersionMatchTest {
 
         ReachableBrowser one = first.get(10, TimeUnit.SECONDS);
         assertThat(one.endpoint()).isEqualTo(two.endpoint());
-        assertThat(one.endpoint().containerId()).isEqualTo("c2");
+        assertThat(one.endpoint().browser().value()).isEqualTo("c2");
         assertThat(runtime.containers()).as("새 컨테이너는 하나다").containsOnlyKeys("c2");
         assertThat(runtime.removed()).as("지운 컨테이너 %s", runtime.removed()).containsOnlyOnce("c1");
-        assertThat(row().containerId()).isEqualTo("c2");
+        assertThat(row().browserRef().value()).isEqualTo("c2");
     }
 
 
@@ -423,7 +424,7 @@ class UserBrowserVersionMatchTest {
         release.countDown();
 
         assertThat(screen.get(10, TimeUnit.SECONDS).restarted()).isTrue();
-        assertThat(tool.get(10, TimeUnit.SECONDS).endpoint().containerId()).as("기다린 도구 호출이 본 브라우저").isEqualTo("c2");
+        assertThat(tool.get(10, TimeUnit.SECONDS).endpoint().browser().value()).as("기다린 도구 호출이 본 브라우저").isEqualTo("c2");
         assertThat(runtime.containers()).as("기다린 호출은 브라우저를 다시 끄지 않는다").containsOnlyKeys("c2");
     }
 
@@ -499,7 +500,7 @@ class UserBrowserVersionMatchTest {
         rebuild();
         commits.put("c1", "b".repeat(40));
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             ReachableBrowser reached = revival.ensureUsable(USER, BrowserUse.AUTOMATION);
 
             assertThat(reached.restarted()).isFalse();
@@ -542,8 +543,7 @@ class UserBrowserVersionMatchTest {
             }
         };
         UserBrowserRevival built = new UserBrowserRevival(
-            browsers, repository, runtime, link, loginHold, charge, Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), waits,
-            images);
+            browsers, repository, host, loginHold, charge, Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC), waits);
         // 다시 확인하기 전에 쉬지 않는다
         built.pause = pause -> {
         };
@@ -552,12 +552,13 @@ class UserBrowserVersionMatchTest {
 
 
     private UserBrowserService service(Duration startTimeout) {
-        return service(startTimeout, runtime);
+        host = UserBrowserServiceTestFactory.host(runtime, new NoopBrowserProfileStore(), link, properties(startTimeout), Clock.systemUTC());
+        return service(startTimeout, host);
     }
 
 
-    private UserBrowserService service(Duration startTimeout, BrowserRuntime proxy) {
-        BrowserProperties properties = new BrowserProperties(
+    private LiveProperties<BrowserProperties> properties(Duration startTimeout) {
+        return LiveProperties.fixed(BrowserProperties.class, new BrowserProperties(
             true,
             "https://browser-proxy.example.test",
             IMAGE,
@@ -575,32 +576,20 @@ class UserBrowserVersionMatchTest {
             startTimeout,
             Duration.ofMinutes(30),
             Duration.ofMinutes(30),
-            null, Duration.ofSeconds(10), 4, null).withImageCommit(expectedCommit);
-        images = new BrowserImageVersions(LiveProperties.fixed(BrowserProperties.class, properties), runtime, link);
-        BrowserProfileStore profiles = new NoopBrowserProfileStore() {
-            @Override
-            public void ensure(String profileKey) {
-                // 디렉터리를 만들지 않는다
-            }
+            null, Duration.ofSeconds(10), 4, null).withImageCommit(expectedCommit));
+    }
 
 
-            @Override
-            public void delete(String profileKey) {
-                // 디렉터리를 지우지 않는다
-            }
-        };
+    private UserBrowserService service(Duration startTimeout, BrowserHost used) {
         UserBrowserService built = UserBrowserServiceTestFactory.create(
             repository,
-            proxy,
-            profiles,
-            link,
-            LiveProperties.fixed(BrowserProperties.class, properties),
+            used,
+            properties(startTimeout),
             Clock.systemUTC(),
             mock(BrowserScreens.class),
             loginHold,
             (userId, endpoint) -> {
-            },
-            images);
+            });
         // 다른 호출의 켜기를 기다릴 때 짧게 쉰다
         built.sleeper = pause -> sleep(Duration.ofMillis(10));
         return built;

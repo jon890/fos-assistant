@@ -11,12 +11,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.browser.domain.BrowserFileLink.Done;
 import com.bifos.assistant.browser.domain.BrowserFileLink.Latest;
 import com.bifos.assistant.browser.domain.BrowserFileLink.ReceivedFile;
+import com.bifos.assistant.browser.domain.BrowserFileLink.Reply;
+import com.bifos.assistant.browser.domain.BrowserFileLink.Unsupported;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
 import com.bifos.assistant.browser.service.application.dto.ServiceReply;
 import com.bifos.assistant.browser.service.domain.ServiceOperation;
-import java.net.URI;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
@@ -32,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 class BrowserServiceFilesTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Target TARGET = new Target("container-a", URI.create("http://browser-host:9000"), 7L);
+    private static final Target TARGET = new Target(new BrowserRef("container-a"), 7L);
 
     private final BrowserServiceClient client = mock(BrowserServiceClient.class);
     private final BrowserServiceFiles files = new BrowserServiceFiles(client);
@@ -43,7 +46,7 @@ class BrowserServiceFilesTest {
     void readsLatest() {
         answer(ServiceOperation.FILE_LATEST, "{\"file\":{\"id\":\"a1\",\"name\":\"증명서.pdf\",\"size\":7,\"secondsAgo\":42,\"earlier\":true},\"downloading\":false,\"remaining\":2,\"conversation\":\"7\",\"others\":1}");
 
-        Latest latest = files.latest(TARGET);
+        Latest latest = done(files.latest(TARGET));
 
         assertThat(latest.file()).contains(new ReceivedFile("a1", "증명서.pdf", 7, 42, true));
         assertThat(latest.remaining()).isEqualTo(2);
@@ -57,7 +60,7 @@ class BrowserServiceFilesTest {
     void readsDownloading() {
         answer(ServiceOperation.FILE_LATEST, "{\"conversation\":\"7\",\"file\":null,\"downloading\":true,\"remaining\":0,\"others\":3}");
 
-        assertThat(files.latest(TARGET)).isEqualTo(new Latest(Optional.empty(), true, 0, 3));
+        assertThat(done(files.latest(TARGET))).isEqualTo(new Latest(Optional.empty(), true, 0, 3));
     }
 
 
@@ -91,7 +94,7 @@ class BrowserServiceFilesTest {
         files.remove(TARGET, received);
 
         ArgumentCaptor<byte[]> bodies = ArgumentCaptor.forClass(byte[].class);
-        verify(client, times(8)).call(any(), eq("container-a"), any(), any(), anyBoolean(), any(), bodies.capture());
+        verify(client, times(8)).call(any(), eq(TARGET.browser()), any(), anyBoolean(), any(), bodies.capture());
         assertThat(bodies.getAllValues()).allSatisfy(body -> assertThat(JSON.readTree(body).path("conversation").asString()).isEqualTo("7"));
     }
 
@@ -111,11 +114,11 @@ class BrowserServiceFilesTest {
     void joinsParts() {
         byte[] whole = {1, 2, 3, 4, 5};
         when(call(ServiceOperation.FILE_READ)).thenAnswer(invocation -> {
-            int offset = JSON.readTree((byte[])invocation.getArgument(6)).path("offset").asInt();
+            int offset = JSON.readTree((byte[])invocation.getArgument(5)).path("offset").asInt();
             return part(whole.length, Arrays.copyOfRange(whole, offset, Math.min(offset + 2, whole.length)));
         });
 
-        assertThat(files.read(TARGET, new ReceivedFile("a1", "a.pdf", whole.length, 1, false))).isEqualTo(whole);
+        assertThat(done(files.read(TARGET, new ReceivedFile("a1", "a.pdf", whole.length, 1, false)))).isEqualTo(whole);
     }
 
 
@@ -131,6 +134,30 @@ class BrowserServiceFilesTest {
     }
 
 
+    @Test
+    @DisplayName("받은 파일 동작이 없는 브라우저면 읽지 못한 것과 구분해 지원하지 않는다고 답하고, 그 밖의 거절은 실패로 끝낸다")
+    void tellsUnsupportedFromFailure() {
+        ReceivedFile file = new ReceivedFile("a1", "a.pdf", 1, 1, false);
+        when(client.call(any(), eq(TARGET.browser()), any(), anyBoolean(), any(), any()))
+            .thenReturn(new ServiceReply.Failed("unknown_operation", JSON.createObjectNode()));
+        assertThat(files.latest(TARGET)).isEqualTo(new Unsupported<>());
+        assertThat(files.named(TARGET, "a.pdf")).isEqualTo(new Unsupported<>());
+        assertThat(files.read(TARGET, file)).isEqualTo(new Unsupported<>());
+        assertThat(files.remove(TARGET, file)).isEqualTo(new Unsupported<>());
+
+        when(client.call(any(), eq(TARGET.browser()), any(), anyBoolean(), any(), any()))
+            .thenReturn(new ServiceReply.Failed("timeout", JSON.createObjectNode()));
+        assertThatThrownBy(() -> files.latest(TARGET)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> files.read(TARGET, file)).isInstanceOf(IllegalStateException.class);
+    }
+
+
+    private static <T> T done(Reply<T> reply) {
+        assertThat(reply).isInstanceOf(Done.class);
+        return ((Done<T>)reply).value();
+    }
+
+
     private static ServiceReply part(long size, byte[] bytes) {
         return new ServiceReply.Ok(JSON.createObjectNode().put("size", size).put("dataBase64", Base64.getEncoder().encodeToString(bytes)));
     }
@@ -142,6 +169,6 @@ class BrowserServiceFilesTest {
 
 
     private ServiceReply call(ServiceOperation operation) {
-        return client.call(eq(operation), eq("container-a"), any(), any(), anyBoolean(), any(), any());
+        return client.call(eq(operation), eq(TARGET.browser()), any(), anyBoolean(), any(), any());
     }
 }

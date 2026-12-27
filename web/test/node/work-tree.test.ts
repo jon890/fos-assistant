@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  cardKindText,
+  cardNowText,
   failedApprovals,
   itemTitle,
   kindLabel,
@@ -166,6 +168,27 @@ test("지금 단계 글은 기다리는 것, 실패 까닭, 진행 한 줄이고
     nowText(item({ kind: "TASK", column: "RUNNING", now: now() })),
     "하는 중이에요",
   );
+});
+
+test("카드는 종류나 제목, 다시 시도 줄이 이미 말한 것을 되풀이하지 않고 다른 기다림과 끝난 수는 보인다", () => {
+  const login = now({ wait: "HANDOFF", need: "login" });
+  assert.equal(cardNowText(item()), null);
+  assert.equal(cardNowText(item({ kind: "HANDOFF", now: login })), null);
+  assert.equal(cardNowText(item({ now: login })), "로그인을 기다려요");
+  assert.equal(
+    cardNowText(item({ kind: "TASK", now: now({ wait: "APPROVAL" }) })),
+    "승인을 기다려요",
+  );
+  const refused = now({ wait: "APPROVAL", refusal: "policy_denied" });
+  assert.equal(cardNowText(item({ key: "approval:1", now: refused })), null);
+  assert.equal(
+    cardNowText(item({ kind: "TASK", now: { ...refused, done: 1, total: 3 } })),
+    "3개 중 1개 끝남 · 정책상 실행할 수 없어요",
+  );
+
+  const named = item({ kind: "TASK", title: "두유 주문", agent: SHOPPING });
+  assert.equal(cardKindText(named), "맡긴 일");
+  assert.equal(cardKindText({ ...named, title: null }), null);
 });
 
 test("단계 글은 이름과 상태이고 하위 작업은 맡은 에이전트를 앞에 붙이며 실패한 승인은 까닭 글이다", () => {

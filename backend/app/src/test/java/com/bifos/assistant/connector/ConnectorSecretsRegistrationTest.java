@@ -25,7 +25,6 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.reset;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -585,7 +584,7 @@ class ConnectorSecretsRegistrationTest {
     private Agent agent(CurrentUser owner) {
         String code = "secret-" + UUID.randomUUID().toString().substring(0, 12);
         return agents.save(Agent.of(code, code, "profile-" + code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
     }
 
 

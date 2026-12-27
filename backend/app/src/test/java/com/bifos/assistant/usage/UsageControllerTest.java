@@ -19,7 +19,6 @@ import static org.hamcrest.Matchers.not;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -102,7 +101,6 @@ class UsageControllerTest {
 
     @BeforeEach
     void setUp() {
-        executions.deleteAll();
         agent = agents.findByCode("list-dad")
             .orElseGet(() -> agents.save(Agent.of(
                 "list-dad",
@@ -111,7 +109,6 @@ class UsageControllerTest {
                 "http://127.0.0.1:1/p/list-dad",
                 CostMode.SUBSCRIPTION,
                 CredentialScope.SHARED_HOUSEHOLD,
-                AgentVisibility.PRIVATE,
                 USER_ID)));
         controller = new UsageController(rootExecutions, currentUser, agentService, trees, skillUsage, summaries, new ServiceTimeProperties("Asia/Seoul"),
             new ModelProviderDeclarations(List::of, Clock.systemUTC()));
@@ -167,20 +164,16 @@ class UsageControllerTest {
                     CURRENT_TIMESTAMP)
                 """, execution.id());
         var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
-        try {
-            for (UserRole role : List.of(UserRole.ADMIN, UserRole.MEMBER)) {
-                signInAs(role);
-                mvc.perform(get("/api/v1/usage/executions/{id}/tree", execution.id()))
-                    .andExpect(status().isOk())
-                    .andExpect(content().string(allOf(not(containsString("preparation")), not(containsString("\"measured\"")),
-                        not(containsString("expectedCalls")))))
-                    .andExpect(content().string(role == UserRole.ADMIN
-                        ? allOf(containsString("98765"), containsString("54321"))
-                        : allOf(not(containsString("98765")), not(containsString("54321")), not(containsString("fos-root")),
-                            not(containsString("MODEL_CALL")))));
-            }
-        } finally {
-            jdbc.update("DELETE FROM execution_event WHERE execution_id = ?", execution.id());
+        for (UserRole role : List.of(UserRole.ADMIN, UserRole.MEMBER)) {
+            signInAs(role);
+            mvc.perform(get("/api/v1/usage/executions/{id}/tree", execution.id()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(not(containsString("preparation")), not(containsString("\"measured\"")),
+                    not(containsString("expectedCalls")))))
+                .andExpect(content().string(role == UserRole.ADMIN
+                    ? allOf(containsString("98765"), containsString("54321"))
+                    : allOf(not(containsString("98765")), not(containsString("54321")), not(containsString("fos-root")),
+                        not(containsString("MODEL_CALL")))));
         }
     }
 
@@ -404,7 +397,6 @@ class UsageControllerTest {
     @Test
     @DisplayName("MEMBER 역할의 스킬 합계에는 에이전트 코드가 비고 ADMIN 역할에게는 그대로 실린다")
     void memberSkillUsageHasNoAgentCodeAndAdminKeepsIt() {
-        skillUses.deleteAll();
         AgentExecution used = execution(null, null);
         skillUses.save(ExecutionSkillUse.of(
             used.id(), "shopping", SkillUseSource.MODEL, Instant.parse("2026-09-01T00:00:00Z")));
@@ -504,7 +496,6 @@ class UsageControllerTest {
             "http://127.0.0.1:1/p/gone",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             USER_ID));
         AgentExecution kept = execution(null, null);
         AgentExecution orphaned = executions.save(AgentExecution.builder()

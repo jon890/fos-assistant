@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
@@ -331,7 +330,6 @@ class SubagentUsageReconcilerTest {
             "http://runtime",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             1L);
         setField(agentWithChangedProfile, "id", 2L);
         when(fixtures.events.findUnscheduledChildren(any(), any())).thenReturn(List.of(fixtures.start));
@@ -861,7 +859,6 @@ class SubagentUsageReconcilerTest {
             "http://runtime",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             1L);
         setField(agent, "id", 2L);
         SubagentUsageReconciler reconciler = new SubagentUsageReconciler(

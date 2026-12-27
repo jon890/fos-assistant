@@ -20,7 +20,7 @@ type PersonView = {
   joined: boolean;
 };
 
-type AgentView = { code: string; visibility: string };
+type AgentView = { code: string };
 
 export const peopleScenario: Scenario = {
   name: "사람을 더하고 첫 로그인에 에이전트가 생긴다",
@@ -115,10 +115,6 @@ export const peopleScenario: Scenario = {
     expect(
       mine.length === 1 && mine[0]!.code === NEW_PERSON.hermesProfile,
       `첫 로그인에 에이전트가 하나 생기지 않았다: ${JSON.stringify(mine)}`,
-    );
-    expect(
-      mine[0]!.visibility === "PRIVATE",
-      `첫 에이전트가 자기만 보는 것이 아니다: ${mine[0]!.visibility}`,
     );
 
     step("두 번째 요청에는 에이전트가 늘지 않는다");

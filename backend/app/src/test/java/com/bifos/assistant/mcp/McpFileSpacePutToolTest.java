@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -57,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -125,7 +125,7 @@ class McpFileSpacePutToolTest {
     private final JsonMapper json = JsonMapper.builder().build();
     private AppUser dad;
     private AppUser mom;
-    private Agent momsAgent;
+    private Agent dadsAgent;
     private Conversation conversation;
     private String token;
     private String root;
@@ -136,25 +136,24 @@ class McpFileSpacePutToolTest {
     @BeforeEach
     void setUp() throws Exception {
         deleteTree(Path.of(artifactProperties.root()).toAbsolutePath());
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         tokenRows.deleteAll();
         dad = users.save(AppUser.of("put-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("put-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
-        // 엄마가 만들어 그룹에 공개한 에이전트를 아빠가 쓴다. 실행 공간은 엄마의 것이다.
-        // 검사 클래스들이 H2 하나를 함께 써서 앞 검사가 만든 에이전트가 남는다. 남았으면 그 주인을 엄마로 쓴다.
-        momsAgent = agents.findAll().stream()
+        // 검사 클래스들이 H2 하나를 함께 써서 앞 검사가 만든 에이전트가 남는다. 남았으면 이 검사의 아빠를 주인으로 적는다.
+        dadsAgent = agents.findAll().stream()
             .filter(agent -> PROFILE.equals(agent.hermesProfile()))
             .findFirst()
             .orElseGet(() -> agents.save(Agent.of(
-                PROFILE, "엄마의 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, mom.id())));
-        mom = users.findById(momsAgent.ownerUserId()).orElse(mom);
-        conversation = conversations.save(Conversation.startedBy(dad.id(), "가계부", momsAgent.id(), Instant.now()));
+                PROFILE, "아빠의 비서", PROFILE, "http://runtime.test/p/" + PROFILE, CostMode.SUBSCRIPTION,
+                CredentialScope.SHARED_HOUSEHOLD, dad.id())));
+        ReflectionTestUtils.setField(dadsAgent, "ownerUserId", dad.id());
+        dadsAgent = agents.save(dadsAgent);
+        conversation = conversations.save(Conversation.startedBy(dad.id(), "가계부", dadsAgent.id(), Instant.now()));
         token = tokens.issue(PROFILE, "put").rawToken();
         root = McpCallSigner.newRoot();
         run = executions.save(AgentExecution.builder()
             .userId(dad.id())
-            .agentId(momsAgent.id())
+            .agentId(dadsAgent.id())
             .conversationId(conversation.id())
             .profileName(PROFILE)
             .hermesSessionId(root)
@@ -164,7 +163,7 @@ class McpFileSpacePutToolTest {
             .build());
         Path workspaceRoot = Path.of(workspace.current().root()).toAbsolutePath();
         deleteTree(workspaceRoot);
-        sandbox = Files.createDirectories(workspaceRoot.resolve(momsAgent.sandboxOwner()));
+        sandbox = Files.createDirectories(workspaceRoot.resolve(dadsAgent.sandboxOwner()));
     }
 
 
@@ -177,26 +176,7 @@ class McpFileSpacePutToolTest {
 
 
     @Test
-    @DisplayName("그룹 공개일 때 시작한 실행은 에이전트를 비공개로 되돌린 뒤 주인 공간의 파일을 넣지 못한다")
-    void refusesOwnerSpaceAfterGroupAgentTurnsPrivate() throws Exception {
-        Path workspaceRoot = Path.of(workspace.current().root()).toAbsolutePath();
-        Path ownerSpace = Files.createDirectories(workspaceRoot.resolve("u" + mom.id()));
-        Files.writeString(ownerSpace.resolve("diary.md"), "엄마의 일기");
-        Files.writeString(sandbox.resolve("diary.md"), "공용 메모");
-        jdbc.update("UPDATE agent SET visibility = 'PRIVATE' WHERE id = ?", momsAgent.id());
-        try {
-            JsonNode result = put("/workspace/diary.md", null, null);
-
-            assertThat(text(result)).startsWith("파일 공간에 넣지 못했다").contains("NOT_FOUND");
-            assertThat(vault.list(dad.id())).extracting(ArtifactVaultItem::path).doesNotContain("diary.md");
-        } finally {
-            jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", momsAgent.id());
-        }
-    }
-
-
-    @Test
-    @DisplayName("작업 폴더의 엑셀을 요청자의 내 파일에 넣고 같은 바이트로 읽힌다. 에이전트 주인의 목록에는 없다")
+    @DisplayName("작업 폴더의 엑셀을 요청자의 내 파일에 넣고 같은 바이트로 읽힌다. 다른 사용자의 목록에는 없다")
     void putsWorkspaceFileIntoRequesterVault() throws Exception {
         byte[] xlsx = xlsx(1);
         Files.createDirectories(sandbox.resolve("reports"));
@@ -214,7 +194,7 @@ class McpFileSpacePutToolTest {
         ArtifactVaultItem item = kept.stream().filter(it -> it.path().equals("reports/가계부.xlsx")).findFirst().orElseThrow();
         assertThat(vaultFinder.putIdsOf(dad.id(), conversation.id())).containsExactly(item.id());
         assertThat(vault.read(dad.id(), item.id()).body()).isEqualTo(xlsx);
-        assertThat(vault.list(mom.id())).as("에이전트 주인의 보관함에는 없다").isEmpty();
+        assertThat(vault.list(mom.id())).as("다른 사용자의 보관함에는 없다").isEmpty();
         assertThatThrownBy(() -> vault.read(mom.id(), item.id()))
             .as("다른 사용자는 없는 파일과 같은 응답을 받는다")
             .isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.ARTIFACT_NOT_FOUND));
@@ -233,7 +213,7 @@ class McpFileSpacePutToolTest {
 
         assertThat(jdbc.queryForList(
             "SELECT agent_id FROM chat_artifact WHERE conversation_id = ? AND vault_user_id = ?", Long.class, conversation.id(), dad.id()))
-                .containsExactly(momsAgent.id(), momsAgent.id());
+                .containsExactly(dadsAgent.id(), dadsAgent.id());
     }
 
 
@@ -256,7 +236,7 @@ class McpFileSpacePutToolTest {
     @Test
     @DisplayName("다른 대화의 폴더와 폴더 밖 경로, 위로 나가는 경로, 링크는 찾지 못했다고 답한다")
     void refusesPathsOutsideAsNotFound() throws Exception {
-        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", momsAgent.id(), Instant.now()));
+        Conversation other = conversations.save(Conversation.startedBy(dad.id(), "다른 대화", dadsAgent.id(), Instant.now()));
         Path otherFolder = store.ensureFolder(other.id());
         Files.write(otherFolder.resolve("secret.xlsx"), xlsx(3));
         Files.write(sandbox.resolve("real.csv"), "a,b\n".getBytes(StandardCharsets.UTF_8));
@@ -344,7 +324,7 @@ class McpFileSpacePutToolTest {
     void checkTreeAllowsFileSpacePut() throws Exception {
         Files.write(sandbox.resolve("check.csv"), "a,b\n".getBytes(StandardCharsets.UTF_8));
         for (boolean writesAllowed : List.of(false, true)) {
-            ProactiveCheck check = ProactiveCheck.started(dad.id(), momsAgent.id(), conversation.id(), CheckTrigger.MANUAL, writesAllowed, Instant.now());
+            ProactiveCheck check = ProactiveCheck.started(dad.id(), dadsAgent.id(), conversation.id(), CheckTrigger.MANUAL, writesAllowed, Instant.now());
             check.attachRoot(run.id(), root);
             ProactiveCheck saved = checks.save(check);
             try {

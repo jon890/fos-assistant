@@ -187,9 +187,6 @@ class McpMemoryRememberToolTest {
         jdbc.update("DELETE FROM memory_capture WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory_revision WHERE owner_user_id = ?", dad.id());
         jdbc.update("DELETE FROM memory WHERE owner_user_id = ?", dad.id());
-        // 그룹 기억은 주인 칸이 비어 위에서 지워지지 않는다. 남으면 같은 그룹의 다른 검사가 읽는다
-        jdbc.update("DELETE FROM memory_revision WHERE memory_id IN (SELECT id FROM memory WHERE scope = 'GROUP' AND group_id = 1)");
-        jdbc.update("DELETE FROM memory WHERE scope = 'GROUP' AND group_id = 1");
         jdbc.update("DELETE FROM chat_message WHERE conversation_id IN (SELECT id FROM conversation WHERE user_id = ?)", dad.id());
         jdbc.update("DELETE FROM conversation WHERE user_id = ?", dad.id());
         jdbc.update("DELETE FROM task_run WHERE owner_user_id = ?", dad.id());
@@ -572,6 +569,22 @@ class McpMemoryRememberToolTest {
             .containsExactlyInAnyOrder(
                 tuple(MemoryCaptureKind.CREATED, false),
                 tuple(MemoryCaptureKind.CREATED, true));
+        assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
+    }
+
+
+    @Test
+    @DisplayName("저장한 계좌의 세 도구만 부른 대화의 기억에는 표시가 없고, 웹까지 읽은 뒤의 기억에는 바깥 글 표시가 붙는다")
+    void marksNothingAfterAccountTools() throws Exception {
+        askedInThisTurn();
+        toolStarted("mcp__fos_assistant__account_list");
+        toolStarted("mcp__fos_assistant__account_save");
+        toolStarted("mcp__fos_assistant__account_card");
+        assertThat(text(call(remember("다른 사람", "다른 사람은 홍길동이다", "다른 사람은 홍길동이야")))).startsWith("saved=true status=created memory_id=");
+        assertThat(marks()).isEmpty();
+
+        toolStarted("web_search");
+        assertThat(text(call(remember("사는 곳", "서울에 산다", "홍길동이야")))).startsWith("saved=true status=created memory_id=");
         assertThat(marksOf("사는 곳")).containsExactly(Kind.EXTERNAL);
     }
 
@@ -1173,14 +1186,13 @@ class McpMemoryRememberToolTest {
         AppUser mom = users.save(AppUser.of("mcp-memory-remember-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));
         CurrentUser currentMom = new CurrentUser(mom.id(), mom.email(), "엄마", 1L, UserRole.MEMBER);
         Long others = memoryService.create(currentMom, MemoryScope.USER, "엄마 취미", "엄마는 등산을 좋아한다", false).id();
-        Long group = memoryService.create(currentDad(), MemoryScope.GROUP, "가족 규칙", "저녁은 7시에 먹는다", false).id();
         Long deleted = memoryService.create(currentDad(), MemoryScope.USER, "옛 취미", "낚시를 한다", false).id();
         memoryService.delete(currentDad(), deleted);
         Long proposed = memoryService.proposeUser(currentDad(), "새 취미", "테니스를 친다", 990_105L).id();
         askedInThisTurn();
         long before = memories.count();
 
-        for (Long target : List.of(others, group, proposed, deleted)) {
+        for (Long target : List.of(others, proposed, deleted)) {
             ObjectNode arguments = remember("바꾼 글", "바꾼 본문 " + target, null);
             arguments.put("memory_id", target);
             assertThat(text(call(arguments, askedInNewRootRun()))).as("번호 %d", target).startsWith("saved=false status=target_not_found\n");
@@ -1188,7 +1200,6 @@ class McpMemoryRememberToolTest {
 
         assertThat(memories.count()).as("제안을 만들지 않는다").isEqualTo(before);
         assertThat(memories.findById(others).orElseThrow().content()).isEqualTo("엄마는 등산을 좋아한다");
-        assertThat(memories.findById(group).orElseThrow().content()).isEqualTo("저녁은 7시에 먹는다");
     }
 
 
