@@ -60,7 +60,7 @@ export function UsageLine({
 
 /**
  * 「사진」 과 「파일」 탭과 오른쪽의 「선택」 단추다(스펙 workspace REQ22, REQ25). 고르는 동안 「선택」 은 「취소」 로 바뀐다.
- * 탭을 정하기 전에도 같은 자리를 차지해 목록이 밀리지 않게 한다.
+ * 탭을 정하기 전에도 같은 자리를 차지해 목록이 밀리지 않게 한다. 글자를 키워 한 줄에 들지 않을 때만 단추가 다음 줄로 내려간다.
  */
 export function ViewTabs({
   view,
@@ -76,11 +76,11 @@ export function ViewTabs({
   onSelecting(value: boolean): void;
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-border">
+    <div className="flex flex-wrap items-center justify-end gap-x-2 border-b border-border">
       <div
         role="tablist"
         aria-label="내 파일 보기"
-        className="flex flex-1 gap-1"
+        className="flex flex-auto gap-1"
       >
         {VIEW_TABS.map((tab) => (
           <button
@@ -132,7 +132,11 @@ export function FileFilters({
         className="min-w-[min(100%,12rem)] flex-1 sm:max-w-sm"
       />
       {kind !== null ? (
-        <div role="group" aria-label="종류" className="flex shrink-0 gap-1">
+        <div
+          role="group"
+          aria-label="종류"
+          className="flex max-w-full shrink-0 flex-wrap gap-x-1 gap-y-3"
+        >
           {KIND_CHOICES.map((choice) => (
             <Button
               key={choice.label}
@@ -319,7 +323,10 @@ export function GroupHeading({
   );
 }
 
-/** 고르는 동안 아래에 붙는 막대다. 고른 수와 「N개 지우기」 다(스펙 workspace REQ25, REQ26). */
+/**
+ * 고르는 동안 아래에 붙는 막대다. 고른 수와 「N개 지우기」 다(스펙 workspace REQ25, REQ26).
+ * 글자를 키워 고른 수가 한 줄로 옆에 들지 않을 때만 단추가 다음 줄로 내려간다. 긴 안내는 단추를 내리지 않고 줄을 바꾼다.
+ */
 export function SelectionBar({
   count,
   message,
@@ -333,10 +340,10 @@ export function SelectionBar({
   return (
     <div
       data-testid="my-files-selection-bar"
-      className="sticky bottom-0 z-10 flex items-center justify-between gap-2 border-t border-border bg-background py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
     >
-      <div className="min-w-0 flex-1">
-        <p className="text-sm">{count}개 골랐어요</p>
+      <div className="min-w-min flex-1">
+        <p className="text-sm whitespace-nowrap">{count}개 골랐어요</p>
         <p
           role="status"
           data-testid="my-files-selection-notice"
