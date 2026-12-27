@@ -515,6 +515,58 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("이어 가는 답이 앞 답과 같은 열쇠를 쓰면 쥔 자리를 그대로 받고, 그 답이 끝나면 기다리던 일이 3분을 기다리지 않고 바로 받는다")
+    void sameKeyContinuationKeepsAndReleasesSeat() {
+        turns.request(USER, "turn:1", null, false);
+        turns.request(USER, "subtask:2", null, true);
+        turns.hold(USER, "turn:1").orElseThrow();
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+        states.put("turn:1", HolderState.ACTIVE);
+
+        turns.handOver(USER, "turn:1", "turn:1");
+
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:1")).isTrue();
+        assertThat(granted).isEmpty();
+        assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+        states.put("turn:1", HolderState.GONE);
+        turns.refresh(USER);
+        assertThat(granted).containsExactly(new BrowserTurnGranted(USER, "subtask:2"));
+    }
+
+
+    @Test
+    @DisplayName("앞 답과 같은 열쇠로 이어 가도 줄에서 서 있던 자리가 바뀌지 않고, 기다린 시간은 새로 센다")
+    void sameKeyContinuationKeepsPlaceInLine() {
+        turns.request(USER, "subtask:1", null, true);
+        turns.request(USER, "turn:1", null, false);
+        turns.request(USER, "subtask:3", null, true);
+        clock.advance(Duration.ofMinutes(4));
+
+        turns.handOver(USER, "turn:1", "turn:1");
+
+        assertThat(turns.ahead(USER, "turn:1")).contains(1);
+        assertThat(turns.ahead(USER, "subtask:3")).contains(2);
+        turns.request(USER, "turn:1", null, false);
+        assertThat(seats.waitingSince(USER, "turn:1")).contains(clock.instant());
+    }
+
+
+    @Test
+    @DisplayName("앞 답이 오래 기다려 포기했어도, 같은 열쇠로 이어 가는 답은 다시 브라우저를 받는다")
+    void sameKeyContinuationForgetsGiveUp() {
+        turns.request(USER, "turn:1", null, false);
+        seats.giveUp(USER, "turn:1");
+        assertThat(turns.request(USER, "turn:1", null, false).reason()).isEqualTo(BrowserTurnReason.GAVE_UP);
+
+        turns.handOver(USER, "turn:1", "turn:1");
+
+        assertThat(turns.request(USER, "turn:1", null, false).granted()).isTrue();
+    }
+
+
+    @Test
     @DisplayName("카드를 띄운 turn 이 브라우저 줄에 없으면 이어 가는 turn 에 넘길 자리가 없다")
     void continuationWithoutPlaceDoesNothing() {
         turns.request(USER, "subtask:1", null, true);

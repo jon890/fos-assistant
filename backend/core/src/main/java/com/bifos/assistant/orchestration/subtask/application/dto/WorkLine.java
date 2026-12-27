@@ -13,10 +13,12 @@ import java.util.List;
  * @param asking 답을 기다리는 질문의 이름과 묻는 까닭(docs/features/agent/delegated-ask/design.md 의 「비서 쪽에 보이는 것」). 맡은 에이전트가 쓴 글이라 감싼
  * 채다. 기다리는 질문이 없으면 null
  * @param paymentClosed 결과를 함께 준 실패한 줄에서 사용자가 이번 지시의 결제를 끝냄이나 그만둠으로 닫았는가. 다시 맡기라는 안내를 뺄 때 쓴다
+ * @param purchase 주문서를 열거나 사 달라고 맡긴 줄인가. 누르지 못한 구매 단추의 안내를 고를 때 쓴다
+ * @param purchaseBlocked 구매를 맡기지 않은 줄이 구매 단추를 막은 채 실패했는가. 그 까닭으로는 다시 맡기지 말라는 안내를 붙일 때 쓴다
  */
 public record WorkLine(
     Long subtaskId, Long workId, String name, String agentCode, SubtaskStatus status, List<Long> after, Long executionId, String result,
-    String asking, boolean paymentClosed) {
+    String asking, boolean paymentClosed, boolean purchase, boolean purchaseBlocked) {
 
     public WorkLine {
         after = List.copyOf(after);

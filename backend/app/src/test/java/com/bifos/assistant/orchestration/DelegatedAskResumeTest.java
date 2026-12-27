@@ -114,6 +114,34 @@ class DelegatedAskResumeTest extends SubtaskTestSupport {
     }
 
 
+    @ParameterizedTest(name = "구매 단추를 막음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("구매 단추를 막아 멈춘 일의 질문에 답했을 때만, 직접 하겠다는 답이면 화면을 넘기라는 안내를 답 뒤에 붙인다")
+    void tellsTakeoverOnlyAfterAnswerOfBlockedWork(boolean blocked) {
+        AgentExecution origin = originTurn();
+        String mark = held("합계 확인");
+        Long workId = create(origin, step(mark));
+        DelegatedSubtask running = runningRow(workId);
+        if (blocked) {
+            blockPurchase(running.currentExecutionId());
+        }
+        open(running.currentExecutionId());
+        release(mark);
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.PAUSED, "질문을 남긴 하위 작업이 멈춘다");
+
+        answer(origin, workId, running.currentExecutionId(), "내가 직접 할게");
+
+        eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED, "답을 받아 다시 실행해 끝난다");
+        List<HermesRunCommand> runs = subtaskRuns(running);
+        assertThat(runs.get(0).input()).as("답하기 전").doesNotContain("user_asked");
+        if (blocked) {
+            assertThat(runs.get(1).input()).containsSubsequence("내가 직접 할게", "직접 하겠다는 뜻이 분명할 때만", "user_asked", "직접 누르기를 권하지 않는다");
+        } else {
+            assertThat(runs.get(1).input()).contains("내가 직접 할게").doesNotContain("user_asked");
+        }
+    }
+
+
     @Test
     @DisplayName("실행이 도는 동안 답하면 실행 끝에 멈추지 않고 바로 답으로 다시 돌고, 두 번 답하면 이미 답했다고 거절한다")
     void answerDuringRunResumesOnce() {
