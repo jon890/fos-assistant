@@ -1,3 +1,4 @@
+import { safeBrowserLogin } from "./connection-browser-login.ts";
 import type { components } from "../../build/contracts/control-plane.ts";
 import {
   CONNECTOR_ID_PATTERN,
@@ -408,6 +409,7 @@ export function safeConnectionExtras(item: Record<string, unknown>) {
   return {
     auth: safeAuth(item.auth),
     oauthRevoke: safeRevoke(item.oauthRevoke),
+    browserLogin: safeBrowserLogin(item.browserLogin),
     attachment: safeAttachment(item.attachment),
     scheduledTasks: safeScheduledTasks(item.scheduledTasks),
     secretCopied: item.secretCopied !== false,

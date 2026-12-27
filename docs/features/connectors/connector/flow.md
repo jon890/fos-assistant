@@ -137,7 +137,6 @@ Hermes 의 `tool_descriptions` 와 `tool_summaries` 는 정책과 분리하고 �
 | 내 연결이 하나도 없다 | 서비스 계정을 연결하면 이 에이전트에 바로 붙일 수 있다는 안내 |
 | 붙일 수 있다 | 연결마다 「붙이기」 나 「떼기」. 붙었고 바인딩이 `READY` 이며 재시작 대기가 아니면 「붙음」, 아니면 「붙이는 중」 |
 | 연결이 아직 준비되지 않았다 | 「붙이기」 없이 외부 서비스 연결 화면에서 연결을 확인하라는 안내 |
-| 그룹에 공개된 에이전트다 | 「붙이기」 없이 비공개 에이전트에만 붙일 수 있다는 안내. 비공개로 되돌리면 다시 붙일 수 있다 |
 | 붙인 플러그인의 에이전트용 스킬 가운데 설치하지 못한 것이 있다 | 그 연결 아래에 스킬 이름과 고치는 방법. 문구와 순서는 [에이전트용 스킬 스펙](../../agent/agent-skill/spec.md) 의 REQ9 가 갖는다 |
 | 설치될 스킬이 있는데 `skills` 도구가 꺼져 있다. 설치하지 못한 스킬만 있으면 띄우지 않는다 | 지침을 쓰려면 스킬 도구를 켜라는 안내. 붙이기는 `skills` 를 켜지 않는다([ADR-029](../../../../backend/docs/adr/ADR-029-에이전트-도구는-control-plane-이-등급으로-판정하고-hermes-설정-api-로-쓴다.md)) |
 
@@ -153,7 +152,7 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 
 - 화면 맨 아래에 "함께 일하는 비서" 묶음이 있다. 내가 쓸 수 있는 에이전트와 "새 에이전트" 를 두고, 목록을 읽지 못하면 이 묶음에만 "다시 읽기" 를 보인다
 - 새 연결은 대화가 기본이다. 연결할 수 있는데 아직 연결하지 않은 카드와 그 "연결하기" 는 대화 탭으로 가서 "○○ 연결해 줘" 를 보낸 메시지로 보낸다. 사용 사례 상세 창의 "연결하기" 도 같다. 목록에서 연결 하나의 화면으로 가는 것은 이미 연결한 카드뿐이다
-- 연결이 있는 카드(확인 대기와 다시 연결 필요 포함)에는 "끊기" 가 있다. 확인 창을 거쳐 연결 하나의 화면의 "연결 해제" 와 같은 API 를 부르고 목록을 다시 읽는다. 단추 연결이면 허락을 거둔 결과 안내를 목록 위에 보인다.
+- 연결이 있는 카드(확인 대기와 다시 연결 필요 포함)에는 "끊기" 가 있다. 확인 창을 거쳐 연결 하나의 화면의 "연결 해제" 와 같은 API 를 부르고 목록을 다시 읽는다. 단추 연결이면 허락을 거둔 결과 안내를, 비서 쪽에 로그인이 남았거나 남았는지 모르면 그 안내를 목록 위에 보인다
 - 목록 위의 "전체", "연결함", "연결 안 함" 필터는 주소의 `filter`(`connected`, `not_connected`)에 남는다. "연결함" 은 확인을 기다리거나 다시 연결이 필요한 것까지 연결한 플러그인과 저장한 로그인, "연결 안 함" 은 쓸 수 있는데 아직 연결하지 않은 플러그인이다. 모르는 값은 전체로 읽는다
 - 저장한 로그인은 등급 구역 뒤에 서비스 이름 순으로 두고, "지운 로그인의 기록" 은 전체에서만 맨 아래에 둔다. 줄의 내용과 "끊기" 는 [대화 안 로그인 흐름](../../browser/in-chat-login/flow.md) 이 갖는다
 
@@ -173,6 +172,10 @@ READ 데이터의 인터넷 전파 위험은 [플러그인 도구 정책](../con
 - 단추 연결을 선언한 플러그인의 연결은 "단추로 연결함" 이나 "직접 입력함" 을 보인다. 직접 입력으로 등록했지만 단추가 대신하는 선택 칸(GitHub token)을 비웠으면 "직접 입력함" 을 보이지 않는다. 그 서비스 도구는 쓸 수 없는데 연결이 "연결됨" 이라 값이 들어간 것처럼 읽히기 때문이다. 단추로 연결했으면 단추는 "GitHub 으로 다시 연결" 이 되고, 설치 화면이 있는 서비스는 "GitHub 에서 저장소 바꾸기" 링크를 보인다. 다시 연결 필요면 끊겼다는 안내를 보인다
 - 서비스 화면에서 돌아오면 그 연결 화면에 결과를 보인다. 실패면 까닭과 「다시 시도」 다. 어느 플러그인인지 알 수 없는 결과는 돌아오는 화면이 까닭과 목록 링크를 보인다
 - 단추 연결을 해제하면 `oauthRevoke` 에 따라 허락을 직접 거두는 안내와 설정 링크, 앱 설치를 지우는 링크를 보인다
+- 해제가 끝나면 `browserLogin` 에 따라 그 서비스의 로그인이 비서 쪽에 남았는지 한 줄로 알린다. 허락 취소에 실패해도 함께 보인다. 로그인은 저절로 지우지 않는다
+  - `REMAINS`: 저장한 로그인이 남았다고 사이트 이름과 함께 알리고 "저장한 로그인" 목록으로 가는 링크를 보인다
+  - `UNKNOWN`: 남았는지 알 수 없다고 알리고 "저장한 로그인" 목록과 "브라우저" 칸으로 가는 링크를 보인다. 브라우저 기능이 꺼져 있으면(`browserEnabled` 가 거짓) 그 칸이 없으므로 칸의 링크는 보이지 않는다. 모든 사이트의 로그아웃은 그 칸에서 따로 확인을 받는다
+  - `NONE`: 아무것도 보이지 않는다
 
 목록 위의 「내 브라우저」 입구는 유지한다. 연결 확인이 값을 확인하지 못하면 오류 문구만 보인다.
 실행할 수 없어 취소된 요청의 알림 줄은 「외부 서비스 연결에서 연결을 확인해 주세요」로 안내한다.
@@ -729,6 +732,10 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 - `bindings[]` 와 에이전트의 연결 목록은 줄마다 `installStalled` 로 첫 설치 호출이 실패해 멈췄고 서버가 다시 할 예정이 아닌 바인딩인지 알린다. 독립 기능의 바인딩은 저절로 다시 보내지 않으므로 화면은 기다리면 된다고 말하지 않는다. `preparing` 은 서버가 스스로 이어 가거나 실패한 첫 설치를 다시 할 예정인지다. 거짓인 `PENDING` 은 사람이 다시 확인해야 풀린다
 - 단추 연결을 선언한 플러그인의 카탈로그는 `oauth` 에 제공자, 단추가 대신하는 칸, 제공자의 설정 주소를 낸다. `ready` 는 그 플러그인의 OAuth 앱 값이 모두 있고 토큰 통로 주소를 만들 수 있을 때 참이다. 수동 연결에 쓰는 입력 칸은 같이 준다
 - 연결 상태 응답의 `secretCopied` 는 저장한 값의 사본이 에이전트 설정에도 남는지 알린다. 판정은 [연결 설명 설계](../connection-explain/design.md#값의-사본) 가 갖는다
+- 해제가 끝난 응답의 `browserLogin`(`status`, `siteNames`, `browserEnabled`)은 그 서비스의 로그인이 비서 쪽에 남았는지다. 그 밖의 응답에서는 null 이다. 아이디와 비밀번호, 쿠키는 담지 않는다
+  - 사이트는 플러그인이 맡는 사이트(`owned_sites`)와 카드의 `link` 의 등록 도메인이다. `link_kind` 가 `project` 인 `link` 는 소스 저장소라 뺀다
+  - 그 사이트에 저장한 로그인이 있으면 `REMAINS`, 저장한 로그인도 비서 브라우저도 없으면 `NONE` 이다
+  - 브라우저가 있으면 로그인 쿠키가 남았는지 물을 길이 없어 `UNKNOWN` 이다. 사이트를 알 수 없거나 읽지 못했을 때도 같고, 해제는 실패로 바뀌지 않는다
 - 연결 상태 응답의 `auth` 는 연결 방식(`method`: `oauth` 나 `manual`), 제공자, 다시 연결 필요(`reconnectRequired`)를 준다
 - 등록(`POST /api/v1/connections/{id}`)과 확인(`.../check`) 응답에 `attachment`(`status`, `reason`)가 있다. 뜻은 위 「연결 뒤 붙이기」 의 표다. 읽기 응답에는 다시 붙이기를 멈춘 연결에만 `FAILED` 로 있고 그 밖에는 null 이다. 단추 연결 완료(`oauth/complete`) 응답 모양은 그대로다
 - `GET /api/v1/use-cases` 는 템플릿 묶음 `{available, connectable}` 이다. 할 일 화면의 "추천" 탭이 `available` 을, 연결 화면의 서비스 카드 예시가 두 묶음을 쓴다. 카드는 `{connectorId, connectorTitle, id, title, prompt, description, category, icon, steps}` 이고 플러그인이 필요 없는 사례는 `connectorId`, `connectorTitle` 이 null 이다. 나누는 기준은 [기본 대화 하나 설계](../../chat/single-chat-ui/design.md) 의 "사용 사례(PR1, PR2)" 가 갖는다. 카탈로그를 읽지 못하면 플러그인이 필요 없는 사례만 위에 있다
@@ -767,7 +774,7 @@ manifest 가 선언한 주인 env 는 plugin 이 서버 정의에 직접 넣는�
 
 ## 커리어 플러그인 이전 설계
 
-커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 다른 플러그인과 같은 구조로 `connectors/career/`에 둔다. 로컬 실행기와 사용량 수집기의 소스는 그 안의 `runner/`가 갖는다. 현재 이 플러그인에는 GitHub 프로필 MCP 서버와 도구, 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(`connectors/career/scripts/agent-skills.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `runner/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `runner/config/`, 공개 질문 은행은 `runner/public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/runner/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
+커리어는 운영자가 연결 정보를 제공하고 노트북에서도 실행기를 쓰므로 다른 플러그인과 같은 구조로 `connectors/career/`에 둔다. 로컬 실행기와 사용량 수집기의 소스는 그 안의 `runner/`가 갖는다. 현재 이 플러그인에는 GitHub 프로필 MCP 서버와 도구, 도구 선언 `assistant.json`, 공통 오류 처리, 에이전트 스킬 `agent-skills/` 와 그 검사(공용 `connectors/core/bundle/agent-skills.ts` 와 `connectors/career/tests/agent-skills.test.ts`), 설치본 선언 `.mcp.json` 과 `.claude-plugin/plugin.json`, 아이콘이 있다. 로컬 실행기의 소스와 테스트는 `runner/` 에 있고, 실행기가 번들에 넣는 질문 소스 설정은 `runner/config/`, 공개 질문 은행은 `runner/public/question-bank/` 에 있다. 노트북 사용량 수집기와 월별 차트, 그 수집기를 매일 돌리는 launchd 관리 스크립트는 `connectors/career/runner/agent-usage/` 에 있다. 수집기는 Claude Code 와 Codex 의 세션 기록을 세어 끝난 달마다 노트북의 JSON 파일 하나에 쓰고, 커리어 Backend 를 부르지 않는다.
 측정값은 캐시 읽기를 포함한 처리 토큰과 에이전트 시간(세션마다 기록 간격 5분 이하 구간을 각각 더한 값), 실제로 일한 시각(같은 구간을 겹치지 않게 합친 값)이다. 계산 방법은 `agent_usage.py` 의 머리말이 갖는다.
 `profile_bundle.ts` 가 그 파일로 Tokens 배지, Agent hours 배지, 설명 줄, 월별 차트를 한 묶음(JSON)으로 만들고, 사용자가 묶음을 대화에 붙여 넣으면 비서가 `update_github_profile` 의 선택 인자 `chart` 로 README 와 `agent-usage.svg` 를 한 커밋에 올린다. 비서가 노트북 파일을 읽는 경로는 두지 않는다. 재지 못한 달은 지어내지 않고 "기록 없음" 으로 그린다.
 수집기를 인자 없이 실행하면 노트북 현지 날짜별 사용량을 `~/.fos-career/agent-usage/daily.json` 에 쌓는다. 같은 날짜를 다시 재어 Claude Code 또는 Codex 토큰이 줄면 저장해 둔 값을 쓴다. 끝난 달에 기록이 빠진 날은 남은 날의 하루 평균으로 채우고, 월별 스냅샷과 차트, 프로필 설명에 추정으로 표시한다. 보이는 날이 하나도 없는 달은 기록 없음으로 남긴다. 이미 월별로 쌓아 둔 값에는 다른 기기나 지워진 기록이 들어 있을 수 있어 자동 수집에서 보존한다. 기존 월이 일부 측정된 값임을 확인했고 남은 표본이 월말 등에 몰렸다면 `collect_usage.ts --estimate <YYYY-MM>` 으로 다시 추정한다. 추정 표시가 없는 인접 월이 있으면 그 달의 하루 평균에 대상 달의 일수를 곱한다.
@@ -790,9 +797,9 @@ macOS 에서 날마다 모으려면 [launchd 템플릿](../../../../connectors/c
 
 `runner/` 는 의존성과 잠금 파일을 따로 가진 패키지다. 빌드한 두 실행 파일과 설치본 선언은 옮기기 전 설치본과 바이트 단위로 같고, 스킬은 금지어에 걸린 한 낱말만 고쳤다.
 
-설치본은 `docs/` 와 `runner/` 를 뺀 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. `connectors/career/scripts/build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기 번들은 `runner/` 패키지의 의존성으로 만들므로 플러그인을 설치하면 `postinstall` 이 그 패키지도 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
+설치본은 `docs/` 와 `runner/` 를 뺀 추적 파일과 빌드한 `dist/` 다. 기존 ID `fos-career`, 버전 `0.14.1`, MCP 서버, 에이전트 스킬, 로컬 실행기 번들 `dist/career-local.js` 가 들어 있다. 기존 `connector.json`은 같은 내용의 `assistant.json`으로 옮겼고, MCP 서버가 도구 설명을 이 파일에서 읽는다. 공용 `connectors/core/bundle/plugin-build.ts` 가 Bun과 패키지 전용 잠금 파일로 두 실행 파일을 빌드한다. 로컬 실행기의 이름과 시작 위치, 의존성 폴더는 `connectors/career/package.json` 의 `extraBundles` 가 선언한다. 로컬 실행기 번들은 `runner/` 패키지의 의존성으로 만들므로 플러그인을 설치하면 `postinstall` 이 그 패키지도 설치한다. CI는 변경 경로에 맞춰 두 패키지의 테스트와 타입 검사를 실행한다. MCP 실행 파일만으로 서버가 뜨는지, 로컬 실행기 번들이 저장소 밖에서 도는지, 스킬이 적은 실행기 명령이 번들 사용법에 있는지는 플러그인 테스트가 확인한다.
 
-`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `connectors/core/bundle/package.ts` 가 `connectors/career/scripts/build.ts` 의 `distBuilds` 로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고(저장소의 `connectors/` 로 옮기기 전 자리를 운영 배포가 그대로 읽는다), `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/release/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
+`dist/` 는 Git 에서 추적하지 않으므로 저장소 checkout 에는 실행 파일이 없다. 설치본은 다른 플러그인과 같은 커넥터 배포 묶음에 들어간다. 묶음 빌더 `connectors/core/bundle/package.ts` 도 같은 선언으로 두 실행 파일을 빌드하고, 묶음 안 자리는 다른 플러그인과 같은 `hermes/connectors/<id>/` 이고(저장소의 `connectors/` 로 옮기기 전 자리를 운영 배포가 그대로 읽는다), `<id>` 는 `assistant.json` 의 id 인 `fos-career` 다. 묶음과 그 Docker 빌드의 계약은 [플러그인 만들기의 배포 묶음](../../../../connectors/README.md#배포-묶음)이 갖는다. CI 의 묶음 검사(`scripts/ci/release/check-connector-package.ts`)는 묶음에 설치 선언, 스킬, 실행 파일이 들어갔는지와 묶음 안 MCP 실행 파일만으로 서버가 뜨고 선언한 도구를 내는지 본다. <!-- ref-ignore: 묶음 안 자리이고 저장소 경로가 아니다 -->
 
 경력 근거는 에이전트 스킬 `career-evidence` 가 그 사용자의 작업 폴더 `evidence/` 에 받아 두고, 실행기 `evidence extract` 가 PDF 와 DOCX 를 읽을 사본으로 바꾼다. 운영이 근거 폴더를 붙이거나 정하지 않는다. 커리어 스킬이 셸에 요구하는 env 는 `CLAUDE_PLUGIN_ROOT` 하나이고 작업 폴더는 기본 자리 `/workspace/career` 를 쓴다. 자세한 동작은 [커리어 근거 문서](../career-evidence/README.md)가 갖는다.
 

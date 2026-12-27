@@ -130,7 +130,7 @@ async function routeTasks(
   );
 }
 
-test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 보이고 작업 과정을 펼치면 목적이 보인다", async ({
+test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 보이고 작업 과정을 펼치면 목적과 읽은 사이트, 걸린 시간이 비서가 한 일과 같은 줄로 보인다", async ({
   page,
 }, testInfo) => {
   const { conversationId, executionId } = await createConversation(
@@ -170,7 +170,8 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
               toolName: "browser_page_click",
               connector: null,
               purpose: "소개 수정 창 열기",
-              detail: null,
+              detail: "linkedin.com",
+              durationMs: 2_000,
               failed: false,
               blocked: false,
             },
@@ -179,9 +180,19 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
               connector: null,
               purpose: null,
               detail: null,
+              durationMs: null,
               failed: true,
               blocked: false,
             },
+            ...["제주 날씨", "제주 맛집"].map((detail) => ({
+              toolName: "web_search",
+              connector: null,
+              purpose: null,
+              detail,
+              durationMs: 1_000,
+              failed: false,
+              blocked: false,
+            })),
           ],
           truncated: false,
         },
@@ -245,21 +256,32 @@ test("끝난 일 카드는 보고로 머리, 맨 앞, 바뀐 칸, 두 단추를 
     name: "작업 과정 보기(조작 12번)",
   });
   await toggle.click();
-  await expect(card.getByTestId("work-step")).toHaveCount(2);
-  await expect(card.getByTestId("work-step").first()).toHaveText(
+  const list = card.getByTestId("work-steps-list");
+  const rows = list.getByTestId("activity-item");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().getByTestId("activity-label")).toHaveText(
     "소개 수정 창 열기",
   );
-  // 목적을 적지 않은 줄은 지금 도구 문구로 보인다.
-  await expect(card.getByTestId("work-step").last()).not.toContainText(
-    "browser_page_read",
+  await expect(rows.first().getByTestId("activity-detail")).toHaveText(
+    "linkedin.com",
   );
-  await expect(card.getByTestId("work-step").last()).toContainText(
-    "실패했어요",
+  await expect(rows.first()).toContainText("2초");
+  // 목적을 적지 않은 줄은 지금 도구 문구로 보인다.
+  await expect(rows.last()).not.toContainText("browser_page_read");
+  await expect(rows.last()).toHaveAttribute("data-state", "failed");
+  await expect(rows.last()).toContainText("실패");
+  // 이어진 같은 일은 묶이고, 묶음을 펼치면 검색어가 보인다.
+  const group = list.getByTestId("activity-group-toggle");
+  await expect(group).toHaveText("2곳을 검색했어요");
+  await group.click();
+  await expect(rows).toHaveCount(4);
+  await expect(rows.last().getByTestId("activity-detail")).toHaveText(
+    "제주 맛집",
   );
   // 접었다 펼쳐도 다시 읽지 않는다.
   await toggle.click();
   await toggle.click();
-  await expect(card.getByTestId("work-step")).toHaveCount(2);
+  await expect(rows).toHaveCount(4);
   expect(steps).toEqual([
     `/api/chat/conversations/${conversationId}/works/77/subtasks/501/steps`,
   ]);
@@ -385,15 +407,15 @@ test("이어 가서 도는 일 카드에서 작업 과정을 펼친 채 조작 �
 
   const card = page.getByTestId("task-card");
   await card.getByRole("button", { name: "작업 과정 보기(조작 1번)" }).click();
-  await expect(card.getByTestId("work-step")).toHaveText(["소개 수정 창 열기"]);
+  const labels = card
+    .getByTestId("work-steps-list")
+    .getByTestId("activity-label");
+  await expect(labels).toHaveText(["소개 수정 창 열기"]);
 
   stepCount = 2;
   const toggle = card.getByRole("button", { name: "작업 과정 보기(조작 2번)" });
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  await expect(card.getByTestId("work-step")).toHaveText([
-    "소개 수정 창 열기",
-    "소개 글 넣기",
-  ]);
+  await expect(labels).toHaveText(["소개 수정 창 열기", "소개 글 넣기"]);
   expect(calls).toBe(2);
 });
 

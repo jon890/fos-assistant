@@ -112,8 +112,10 @@ test("도는 답의 한 줄은 지금 쓰는 도구를 사람 말로 보인다 @
       await expect(live.getByTestId("activity-current")).toContainText(
         "웹 페이지를 읽고 있어요",
       );
-      // 페이지 읽기의 대상은 사람 말이 아니라서 보이지 않는다.
-      await expect(live.getByTestId("activity-current-target")).toHaveCount(0);
+      // 페이지 읽기의 대상은 사이트 이름까지만 보이고 경로는 보이지 않는다.
+      await expect(live.getByTestId("activity-current-target")).toHaveText(
+        "example.com",
+      );
 
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -204,7 +206,7 @@ test("끝난 답의 접힌 줄은 쓴 종류와 끝까지 하지 못했는지를
     await expect(items.nth(0)).toContainText("가습기 추천");
     await expect(items.nth(2)).toContainText("검사용 메모 · 범위 목록 보기");
     // 선언에 없는 도구도 서버 이름으로 플러그인을 찾으면 서비스 이름만 보인다.
-    await expect(items.nth(3).locator("span.break-words")).toHaveText(
+    await expect(items.nth(3).getByTestId("activity-label")).toHaveText(
       "검사용 메모",
     );
     await expect(items.nth(4)).toContainText("연결된 서비스를 썼어요");

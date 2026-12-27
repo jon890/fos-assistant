@@ -11,6 +11,7 @@ import { githubApi } from "../browser/browser-ci.mjs";
 export type FullRun = {
   head_sha: string;
   status: string;
+  conclusion: string | null;
   created_at: string;
   run_started_at?: string;
 };
@@ -25,6 +26,9 @@ export const fullRunsPath = (
 ) =>
   `repos/${repository}/actions/workflows/ci.yml/runs?event=${event}&branch=main&per_page=20`;
 
+const startedAt = (run: FullRun) =>
+  Date.parse(run.run_started_at ?? run.created_at);
+
 /** 도는 전체 검사가 없고, 마지막 시작에서 한 시간이 넘었고, main 의 지금 커밋을 아직 돌린 적이 없으면 시작한다. */
 export function decide(
   runs: readonly FullRun[],
@@ -36,9 +40,17 @@ export function decide(
   // 실패했거나 취소된 실행도 돌린 것으로 본다. 같은 커밋을 되풀이하지 않고, 실패는 이슈가 알린다.
   if (runs.some(({ head_sha }) => head_sha === head))
     return { start: false, reason: "이 커밋은 전체 검사를 이미 돌렸다" };
-  const last = Math.max(
-    ...runs.map((run) => Date.parse(run.run_started_at ?? run.created_at)),
+  // 이미 통과한 커밋을 건너뛴 실행도 성공으로 끝난다. 같은 커밋으로 먼저 성공한 실행이 있으면 전체를 돌린 것으로 세지 않는다.
+  const ran = runs.filter(
+    (run) =>
+      !runs.some(
+        (earlier) =>
+          earlier.conclusion === "success" &&
+          earlier.head_sha === run.head_sha &&
+          startedAt(earlier) < startedAt(run),
+      ),
   );
+  const last = Math.max(...ran.map(startedAt));
   if (now - last <= INTERVAL_MS)
     return {
       start: false,

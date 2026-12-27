@@ -21,9 +21,7 @@ export function MemoryMeta({ memory }: { memory: Memory }) {
 export function MemorySource({ memory }: { memory: Memory }) {
   return (
     <>
-      <Badge variant="outline">
-        {memory.scope === "GROUP" ? "그룹" : "나에 대해"}
-      </Badge>
+      <Badge variant="outline">나에 대해</Badge>
       <span data-testid="memory-source">{memorySourceLabel(memory)}</span>
     </>
   );

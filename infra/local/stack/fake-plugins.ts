@@ -30,6 +30,17 @@ const FAKE_QUOTE_SKILLS = [
   "tossinvest",
 ];
 
+/** 가짜 GitHub 이 GitHub 플러그인의 선언에서 가져다 쓰는 도구다. `feedback` 스킬이 쓰는 이슈 도구만 둔다. */
+const FAKE_GITHUB_TOOLS = [
+  "check_github_connection",
+  "list_github_repositories",
+  "search_github_issues",
+  "get_github_issue",
+  "list_github_labels",
+  "create_github_issue",
+  "add_github_issue_comment",
+];
+
 /**
  * 가짜 플러그인마다의 선언이다. 도구의 이름과 설명을 실제 선언에서 가져와 모델이 실제 연결에서와 같은 도구를 보게 한다.
  * 워크벤치는 실제와 같은 id 를 쓴다. 시세는 실제 토스증권 연결을 가리지 않게 id 를 따로 둔다.
@@ -54,6 +65,10 @@ export function fakePluginDeclarations(): Record<
     execution_guard: Record<string, unknown> & {
       operations: Record<string, string>;
     };
+  };
+  const github = declaration("connectors/github/assistant.json") as {
+    tools: Record<string, unknown>;
+    errors: Record<string, unknown>;
   };
   return {
     "valuation-ontology": {
@@ -147,6 +162,30 @@ export function fakePluginDeclarations(): Record<
         INVALID_INPUT: { category: "invalid_input", recovery: "fix_input" },
       },
     },
+    "gasang-github": {
+      schema: 2,
+      id: "gasang-github",
+      title: "가상 GitHub",
+      description: "저장소의 이슈를 찾고 읽고, 등록하고 댓글을 답니다.",
+      link: "https://github.com/jon890/fos-assistant",
+      link_kind: "project",
+      fields: [
+        {
+          key: "key",
+          env: "GASANG_GITHUB_KEY",
+          label: "자리표시 값",
+          description: "가짜 서버는 값을 보지 않습니다.",
+          secret: true,
+          required: true,
+        },
+      ],
+      verify: { tool: "check_github_connection" },
+      default_tool_policy: "deny",
+      tools: Object.fromEntries(
+        FAKE_GITHUB_TOOLS.map((name) => [name, github.tools[name]]),
+      ),
+      errors: github.errors,
+    },
   };
 }
 
@@ -166,6 +205,12 @@ export function stageFakePlugins(staging: string): string[] {
         join(LOCAL_DIR, "fake-study-site", file),
         join(staging, "valuation-ontology/originals", file),
       );
+  // 이슈를 쓰는 지침도 원문을 설치한다
+  cpSync(
+    join(ROOT, "connectors/github/skills"),
+    join(staging, "gasang-github/skills"),
+    { recursive: true },
+  );
   // 시세를 쓰는 지침은 사본을 두지 않고 원문을 설치해, 고친 글을 그대로 확인한다
   for (const skill of FAKE_QUOTE_SKILLS)
     cpSync(

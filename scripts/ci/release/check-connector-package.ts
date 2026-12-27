@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 같은 checkout에서 생성 entry를 비우고 Docker 빌드와 runner 재빌드의 모든 파일을 비교한다.
 // 묶음 안 자리는 저장소 경로와 달리 hermes/connectors/<id>/ 다(connectors/core/bundle/package.ts 의 BUNDLE_DIR).
-// 생성 파일은 플러그인의 scripts/build.ts 가 내보낸 distBuilds 이고, 그 파일이 없으면 dist/<폴더 이름>-mcp.js 하나다.
+// 생성 파일의 목록은 묶음 빌더와 같은 distBuilds(connectors/core/bundle/plugin-build.ts)에서 읽는다.
 //
 // 사용법: bun scripts/ci/release/check-connector-package.ts (CI 의 hermes-python job 이 부르고, 그 job 은 Node 를 준비하지 않는다)
 // 종료 코드는 처음 실패한 명령의 종료 코드다. 실패하면 생성 파일을 원래 상태로 돌린다.
@@ -17,7 +17,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { distBuilds } from "../../../connectors/core/bundle/plugin-build.ts";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -53,15 +54,6 @@ function copyPreserving(from: string, to: string): void {
   cpSync(from, to, { preserveTimestamps: true });
 }
 
-/** 플러그인이 dist 에 만드는 파일 이름이다. 묶음 빌더(package.ts)의 distBuilds 와 같은 규칙이다. */
-async function distNames(dir: string, name: string): Promise<string[]> {
-  const script = join(dir, "scripts/build.ts");
-  const module = existsSync(script)
-    ? await import(pathToFileURL(script).href)
-    : {};
-  return Object.keys(module.distBuilds ?? { [`${name}-mcp.js`]: null });
-}
-
 async function main(): Promise<number> {
   const work = mkdtempSync(
     join(process.env.TMPDIR || tmpdir(), "connector-package."),
@@ -81,9 +73,7 @@ async function main(): Promise<number> {
       if (!existsSync(manifest)) continue;
       // 묶음 안 자리는 폴더 이름이 아니라 assistant.json 의 id 를 따른다.
       const { id } = JSON.parse(readFileSync(manifest, "utf8"));
-      // scripts/build.ts 를 읽으려면 그 플러그인의 의존성이 있어야 한다.
-      must("bun", ["install", "--cwd", join(base, name), "--frozen-lockfile"]);
-      for (const file of await distNames(join(base, name), name)) {
+      for (const file of Object.keys(await distBuilds(join(base, name)))) {
         generated.push(`connectors/${name}/dist/${file}`);
         installed.push(`hermes/connectors/${id}/dist/${file}`);
       }

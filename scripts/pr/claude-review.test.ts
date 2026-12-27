@@ -20,6 +20,8 @@ import {
   modelsUsed,
   needsModel,
   openThreads,
+  sizeLabelChange,
+  updateSizeLabel,
   outputsOf,
   partInputs,
   reviewPrompt,
@@ -371,4 +373,54 @@ test("크기를 재지 못해도 리뷰 게시를 멈추지 않는다", (t) => {
     }),
     null,
   );
+});
+
+test("크기 라벨은 등급이 달라질 때만 바꾸고 앞 등급과 옛 라벨을 뗀다", () => {
+  const same = { add: [], remove: [] };
+  assert.deepEqual(sizeLabelChange(["검사:전체"], "D"), {
+    add: ["size/D"],
+    remove: [],
+  });
+  assert.deepEqual(sizeLabelChange(["size/C", "검사:전체"], "B"), {
+    add: ["size/B"],
+    remove: ["size/C"],
+  });
+  assert.deepEqual(sizeLabelChange(["규모:큼", "size/D"], "D"), {
+    add: [],
+    remove: ["규모:큼"],
+  });
+  assert.deepEqual(sizeLabelChange(["size/D"], "D"), same);
+  assert.deepEqual(sizeLabelChange(["size/A"], undefined), same);
+});
+
+test("라벨을 바꾸지 못해도 리뷰 게시를 멈추지 않는다", (t) => {
+  t.mock.method(console, "error", () => {});
+  const calls: string[] = [];
+  updateSizeLabel("labels", ["size/A"], "B", (args) => {
+    calls.push(args.join(" "));
+    return "";
+  });
+  assert.deepEqual(calls, [
+    "api labels --method POST --silent --input -",
+    "api labels/size%2FA --method DELETE --silent",
+  ]);
+  assert.doesNotThrow(() =>
+    updateSizeLabel("labels", [], "B", () => {
+      throw new Error("API 실패");
+    }),
+  );
+});
+
+test("크기 라벨을 다는 게시 job 은 기본 브랜치의 코드만 받고, 모델 결과를 보기 전에 라벨을 맞춘다", () => {
+  assert.match(publishJob, /^ {6}pull-requests: write$/m);
+  assert.deepEqual(
+    [...publishJob.matchAll(/^ {10}ref: (.+)$/gm)].map(([, ref]) => ref),
+    ["${{ github.event.repository.default_branch }}"],
+  );
+  const script = readFileSync("scripts/pr/claude-review.ts", "utf8");
+  const publish = script.slice(script.indexOf("function publish("));
+  const labeled = publish.indexOf("updateSizeLabel(");
+  assert.ok(labeled > 0);
+  assert.ok(labeled < publish.indexOf('REVIEW_NEEDED === "false"'));
+  assert.ok(labeled < publish.indexOf("readParts("));
 });

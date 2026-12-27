@@ -5,8 +5,10 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import type { TaskCard } from "@/lib/task-card";
-import { stepText, type SubtaskSteps } from "@/lib/work-report";
+import type { SubtaskSteps } from "@/lib/work-report";
 import type { TaskCardActions } from "./task-card";
+import { ActivityTimeline } from "./activity/activity-timeline";
+import { stepItems } from "./activity/activity-steps";
 import { Collapse } from "./collapse";
 
 /** 펼친 작업 과정을 읽은 상태다 */
@@ -17,7 +19,7 @@ type StepsView =
 
 /**
  * 결과 보기 아래 접힌 `작업 과정 보기(조작 N번)` 다(multi-task-card spec REQ12, DECISION38, DECISION58). N 은 카드 응답의 조작 수이고,
- * 처음 펼칠 때 그 줄의 작업 과정을 한 번 읽는다. 줄은 맡은 에이전트가 적은 목적, 없으면 지금 도구 문구다. 읽지 못했으면 다시 펼칠 때 다시
+ * 처음 펼칠 때 그 줄의 작업 과정을 한 번 읽는다. 줄은 비서가 한 일과 같은 부품으로 그리고, 이어진 같은 일을 묶어도 N 은 묶기 전의 줄 수다(DECISION64). 읽지 못했으면 다시 펼칠 때 다시
  * 읽는다. 읽는 동안 다시 펼쳐 새로 읽기를 시작하면 앞 읽기의 늦은 답은 표지가 달라 버린다.
  *
  * <p>읽은 뒤 조작 수가 바뀌면(이어 간 실행이 도구를 더 썼다) 셈과 목록이 맞게 다시 읽는다(DECISION58). 펼친 동안에는 접지 않고 옛 목록을
@@ -130,26 +132,9 @@ function StepsBody({ view }: { view: StepsView }) {
     );
   return (
     <>
-      <ol
-        data-testid="work-steps-list"
-        className="mt-1 flex list-decimal flex-col gap-1 pl-5 text-xs text-muted-foreground"
-      >
-        {steps.map((step, index) => (
-          <li
-            key={index}
-            data-testid="work-step"
-            className="min-w-0 break-words"
-          >
-            <span className="text-foreground">{stepText(step)}</span>
-            {step.detail ? <span> · {step.detail}</span> : null}
-            {step.failed ? (
-              <span className="text-destructive"> · 실패했어요</span>
-            ) : step.blocked ? (
-              <span className="text-warning"> · 막혔어요</span>
-            ) : null}
-          </li>
-        ))}
-      </ol>
+      <div data-testid="work-steps-list" className="mt-2">
+        <ActivityTimeline items={stepItems(steps)} />
+      </div>
       {truncated ? (
         <p className="mt-1 text-xs text-muted-foreground">
           {`앞 ${steps.length}번만 보여요`}

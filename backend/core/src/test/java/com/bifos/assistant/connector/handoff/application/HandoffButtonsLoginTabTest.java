@@ -21,6 +21,9 @@ import com.bifos.assistant.browser.login.application.CardLoginFinish;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.chat.turn.application.ConversationNotices;
+import com.bifos.assistant.chat.turn.application.ContinuedRuns;
+import com.bifos.assistant.connector.site.application.ConnectedPlugins;
+import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.login.domain.type.LoginProof;
 import com.bifos.assistant.connector.action.application.dto.SiteLoggedIn;
 import com.bifos.assistant.connector.action.domain.ActionHandoff;
@@ -48,6 +51,8 @@ import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepo
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -57,7 +62,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.TaskScheduler;
 
 /** 남긴 탭이 닫힌 로그인 카드의 「다 했어요」 다(docs/features/agent/multi-task-card/design.md 의 「대화가 넘어간 로그인 카드」). */
@@ -78,7 +82,8 @@ class HandoffButtonsLoginTabTest {
     private final HandoffButtons buttons = new HandoffButtons(repository, handoffs, mock(ConnectorConnectionRepository.class), tabs,
         conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class), siteNames, mock(HandoffStopReplies.class),
         mock(ConnectorConnectionService.class), mock(HandoffLoginJudgeRuns.class), messages, loginTurns,
-        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
+        mock(SubtaskOfferWaits.class), mock(ConnectionReadyFollowUps.class), mock(ConnectedPlugins.class),
+        mock(ContinuedRuns.class), mock(ApplicationEventPublisher.class), new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
 
 
     /** 비서 turn 의 에이전트 브라우저 로그인 카드다. 남긴 탭은 이미 닫혔다. */
@@ -129,11 +134,10 @@ class HandoffButtonsLoginTabTest {
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
         String reason = "그사이 다른 작업이 브라우저 화면을 썼어요.";
         when(loginTurns.resumeNote(card)).thenReturn(Optional.of(reason));
-        when(continuation.resume(any())).thenAnswer(call -> {
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(call -> {
             var request = call.getArgument(0, LoginContinuationRequest.class);
             assertThat(request.text()).startsWith("[naver.com]").contains(reason).doesNotContain("네이버");
-            assertThat(request.close().getAsBoolean()).isTrue();
-            return HandoffCloseResult.RESUMED;
+            return request.close().getAsBoolean();
         });
 
         assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
@@ -215,15 +219,49 @@ class HandoffButtonsLoginTabTest {
 
 
     @Test
-    @DisplayName("화면이 그대로인 기기 인증 카드는 웹이 기존 사용자 메시지를 보내 이어 간다")
-    void keepsCurrentScreenContinuation() {
+    @DisplayName("화면이 그대로인 기기 인증 카드도 서버가 카드를 띄운 실행의 번호와 사이트 이름을 붙인 글로 이어 가고, 대화가 바쁘면 미루게 한다")
+    void continuesCurrentScreenOnServer() {
         UUID id = goneLoginCard();
         var card = repository.findByPublicId(id).orElseThrow();
         when(card.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.DEVICE_CHECK, "TAB1", AT));
         when(tabs.gone(browser(7L), "TAB1", AT)).thenReturn(false);
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(call -> {
+            LoginContinuationRequest request = call.getArgument(0);
+            assertThat(request.originExecutionId()).isEqualTo(501L);
+            assertThat(request.card()).isEqualTo(id);
+            assertThat(request.text()).isEqualTo(HandoffNeed.DEVICE_CHECK.doneFor("naver.com"));
+            verify(handoffs, never()).close(any(ConnectorAction.class), eq(false), any());
+            return request.close().getAsBoolean();
+        });
 
-        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.CONTINUE);
+        assertThat(buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE)).isEqualTo(HandoffCloseResult.RESUMED);
+        verify(handoffs).close(card, false, HandoffOutcome.DONE);
         verify(continuation, never()).resume(any());
+    }
+
+
+    @ParameterizedTest(name = "사람이 단추를 누름 {0}")
+    @CsvSource({"true", "false"})
+    @DisplayName("로그인 카드를 닫은 뒤 이어 가는 실행을 시작하지 못하면 카드를 다시 열고, 서버가 닫은 카드면 알림도 다시 낸다")
+    void givesLoginCardBackWhenNotStarted(boolean pressed) {
+        UUID id = goneLoginCard();
+        when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
+        ConnectorAction card = repository.findByPublicId(id).orElseThrow();
+        List<LoginContinuationRequest> requests = new ArrayList<>();
+        when(continuation.resume(any())).thenAnswer(call -> {
+            requests.add(call.getArgument(0));
+            return HandoffCloseResult.RESUMED;
+        });
+        when(continuation.resumeWhenIdle(any(), any())).thenAnswer(call -> requests.add(call.getArgument(0)));
+
+        HandoffCloseResult result = pressed ? buttons.close(OWNER, 40L, id, HandoffCloseOutcome.DONE) : buttons.closeByServer(OWNER, card).result();
+
+        assertThat(result).isEqualTo(HandoffCloseResult.RESUMED);
+        LoginContinuationRequest.GiveBack giveBack = requests.getFirst().giveBack();
+        assertThat(giveBack.notice()).isEqualTo(HandoffButtons.PRESS_AGAIN);
+        giveBack.reopen().run();
+        verify(handoffs, times(pressed ? 1 : 0)).giveBack(card, HandoffOutcome.DONE);
+        verify(handoffs, times(pressed ? 0 : 1)).giveBackAndNotify(card, HandoffOutcome.DONE);
     }
 
 
