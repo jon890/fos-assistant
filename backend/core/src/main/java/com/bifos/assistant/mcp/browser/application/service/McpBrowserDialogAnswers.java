@@ -8,7 +8,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.service.BrowserDialogAnswers;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
@@ -38,7 +38,7 @@ public class McpBrowserDialogAnswers {
      * @param text {@code prompt} 에 넣을 글. 없으면 null 이다
      */
     public DialogAnswered answer(McpCaller caller, long number, boolean accept, String text, PageActLog actLog) {
-        Optional<CdpTarget> current = tabs.current(caller.browserKey());
+        Optional<BrowserWindow> current = tabs.current(caller.browserKey());
         if (current.isEmpty()) {
             return DialogAnswered.refused(DialogAnswerStatus.BROWSER_STOPPED, accept);
         }
@@ -84,6 +84,6 @@ public class McpBrowserDialogAnswers {
 
     private String url(McpCaller caller, String tabId) {
         return tabs.list(caller.browserKey(), caller.browserTabScope()).tabs().stream().filter(tab -> tab.id().equals(tabId)).findFirst()
-            .map(CdpTarget::url).orElse("");
+            .map(BrowserWindow::url).orElse("");
     }
 }

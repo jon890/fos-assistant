@@ -8,7 +8,7 @@ import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Target;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.List;
 import java.time.Instant;
@@ -96,7 +96,7 @@ public class BrowserLeftTabs {
             Optional<UserBrowser> found = browsers.findByUserId(browserKey.userId()).filter(browser -> runningSince(browser, since));
             Optional<Target> endpoint = found.flatMap(this::target);
             if (endpoint.isPresent()) {
-                List<CdpTarget> pages = targets.windows(endpoint.get());
+                List<BrowserWindow> pages = targets.windows(endpoint.get());
                 if (pages.size() <= 1 || control.blocked(browserKey, new RunningBrowser(found.orElseThrow(), endpoint.get().cdp()), pages).contains(tab)) {
                     return;
                 }

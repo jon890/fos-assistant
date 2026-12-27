@@ -19,7 +19,7 @@ import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.application.service.BrowserDialogAnswers;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialog;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -58,9 +58,9 @@ class McpBrowserDialogAnswersTest {
 
     @BeforeEach
     void setUp() {
-        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new CdpTarget("T1", "주문", URL)));
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T1", "주문", URL)));
         when(tabs.list(caller.browserKey(), caller.browserTabScope())).thenReturn(new BrowserTabs(true,
-            List.of(new CdpTarget("T1", "주문", URL), new CdpTarget("T2", "주문서", URL))));
+            List.of(new BrowserWindow("T1", "주문", URL), new BrowserWindow("T2", "주문서", URL))));
         when(ownedSites.sites(caller)).thenReturn(Optional.of(List.of()));
         when(answers.answer(any(), any(), any(), any(Boolean.class), any(), any(), any()))
             .thenReturn(new DialogAnswered(DialogAnswerStatus.ANSWERED, CONFIRM, true, PageDialogs.NONE));
