@@ -26,7 +26,8 @@ const TOSS_FEED_URLS = [
   "https://toss.im/career/jobs",
   "https://toss.im/career",
 ];
-const TOSS_MAX_POST_PAGES = 5;
+// 2026-12-28(KST) 기사 API를 읽어 20쪽에서 다음 쪽이 없음을 확인했다.
+const TOSS_MAX_POST_PAGES = 40;
 const TOSS_MAX_ARTICLES = 25;
 const TOSS_MAX_JOB_DETAILS = 80;
 

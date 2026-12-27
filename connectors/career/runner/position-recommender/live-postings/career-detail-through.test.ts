@@ -262,9 +262,9 @@ test("쿠팡 사이트맵에서 읽은 식별자는 상세 조회가 실패하�
 });
 
 for (const [name, stop, failure, complete] of [
-  ["다섯째 쪽에 다음 쪽이 남으면 지난 공고를 유지한다", 5, false, false],
+  ["조회 상한에서 다음 쪽이 남으면 지난 공고를 유지한다", 40, false, false],
   ["둘째 쪽이 실패하면 지난 공고를 유지한다", 2, true, false],
-  ["다섯째 쪽이 마지막이면 빠진 공고를 내린다", 5, false, true],
+  ["기존 상한을 지나 마지막 쪽까지 읽으면 빠진 공고를 내린다", 20, false, true],
 ] as const) {
   test(`토스 기사 목록은 ${name}`, async () => {
     const pages: number[] = [];
@@ -291,7 +291,10 @@ for (const [name, stop, failure, complete] of [
           return new Response(null, { status: 503 });
         return Response.json({
           success: {
-            results: page === 1 ? [{ cta: "/career/job-detail?job_id=3" }] : [],
+            results:
+              page === (complete ? stop : 1)
+                ? [{ cta: "/career/job-detail?job_id=3" }]
+                : [],
             next: complete && page === stop ? null : `?page=${page + 1}`,
           },
         });
