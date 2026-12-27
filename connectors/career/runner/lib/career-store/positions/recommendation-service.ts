@@ -424,7 +424,9 @@ export class RecommendationService {
           left.position.positionId.localeCompare(right.position.positionId),
       );
     const analyses = groupAnalyses(inputs.analyses);
-    const withoutCurrent = entries.filter((entry) => entry.analysis === undefined);
+    const withoutCurrent = entries.filter(
+      (entry) => entry.analysis === undefined,
+    );
     const previousBasis = withoutCurrent
       .flatMap((entry) => {
         const previous = inputs.previousAnalyses.get(entry.position.positionId);
@@ -450,9 +452,7 @@ export class RecommendationService {
           left.positionId.localeCompare(right.positionId),
       )
       .map(({ positionId: _positionId, fitScore: _fitScore, ...item }) => item);
-    const previousIds = new Set(
-      previousBasis.map((item) => item.candidateId),
-    );
+    const previousIds = new Set(previousBasis.map((item) => item.candidateId));
     const pending = withoutCurrent
       .filter((entry) => !previousIds.has(entry.position.posting.id))
       .sort((left, right) =>

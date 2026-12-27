@@ -561,7 +561,13 @@ test("순서를 고르지 않았거나 목록에 없는 번호와 겹친 번호�
   };
   const prepare = () =>
     runPositionCommand(
-      ["prepare", "--run", directory, "--run-model", process.env.FOS_RUN_MODEL ?? ""],
+      [
+        "prepare",
+        "--run",
+        directory,
+        "--run-model",
+        process.env.FOS_RUN_MODEL ?? "",
+      ],
       options,
     );
   expect(

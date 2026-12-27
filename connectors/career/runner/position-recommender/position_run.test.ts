@@ -734,26 +734,29 @@ test("commit-company-tiers는 분석 큐를 만든 뒤 공고 분석 결과 틀�
     failures: [],
   });
 
-  await runPositionCommand(withRunModel(["commit-company-tiers", "--run", directory]), {
-    operations: operations({
-      async commitCompanyTiers(runPaths) {
-        writeJson(runPaths.analysisQueue, analysisQueue());
-        return {
-          passed: true,
-          companyTierRunId: "company-tier-1",
-          status: "completed",
-          createdCount: 1,
-          reusedCount: 0,
-          failedCount: 0,
-          remainingCount: 0,
-          applied: true,
-          analysisRunId: "analysis-1",
-          analysisQueueOutput: runPaths.analysisQueue,
-        };
-      },
-    }),
-    writeLine: (line) => lines.push(line),
-  });
+  await runPositionCommand(
+    withRunModel(["commit-company-tiers", "--run", directory]),
+    {
+      operations: operations({
+        async commitCompanyTiers(runPaths) {
+          writeJson(runPaths.analysisQueue, analysisQueue());
+          return {
+            passed: true,
+            companyTierRunId: "company-tier-1",
+            status: "completed",
+            createdCount: 1,
+            reusedCount: 0,
+            failedCount: 0,
+            remainingCount: 0,
+            applied: true,
+            analysisRunId: "analysis-1",
+            analysisQueueOutput: runPaths.analysisQueue,
+          };
+        },
+      }),
+      writeLine: (line) => lines.push(line),
+    },
+  );
 
   expect(JSON.parse(readFileSync(paths.analysisUpdates, "utf8"))).toMatchObject(
     {
@@ -803,24 +806,27 @@ test("commit-analyses가 partial이면 남은 건수와 같은 명령 재실행�
   writeJson(paths.analysisQueue, analysisQueue());
   const lines: string[] = [];
 
-  await runPositionCommand(withRunModel(["commit-analyses", "--run", directory]), {
-    operations: operations({
-      async commitAnalyses() {
-        return {
-          passed: true,
-          idempotencyKey: "analysis-results:key",
-          analysisRunId: "analysis-1",
-          status: "partial",
-          createdCount: 1,
-          reusedCount: 0,
-          failedCount: 1,
-          remainingCount: 2,
-          applied: true,
-        };
-      },
-    }),
-    writeLine: (line) => lines.push(line),
-  });
+  await runPositionCommand(
+    withRunModel(["commit-analyses", "--run", directory]),
+    {
+      operations: operations({
+        async commitAnalyses() {
+          return {
+            passed: true,
+            idempotencyKey: "analysis-results:key",
+            analysisRunId: "analysis-1",
+            status: "partial",
+            createdCount: 1,
+            reusedCount: 0,
+            failedCount: 1,
+            remainingCount: 2,
+            applied: true,
+          };
+        },
+      }),
+      writeLine: (line) => lines.push(line),
+    },
+  );
 
   expect(lines.join("\n")).toContain("남은 2건");
   expect(lines.join("\n")).toContain("같은 명령을 다시 실행");
@@ -868,24 +874,27 @@ test("partial 분석 큐는 이미 처리한 공고를 채울 항목 수에서 �
   writeJson(paths.analysisUpdates, { stale: true });
   const lines: string[] = [];
 
-  await runPositionCommand(withRunModel(["commit-analyses", "--run", directory]), {
-    operations: operations({
-      async commitAnalyses() {
-        return {
-          passed: true,
-          idempotencyKey: "analysis-results:key",
-          analysisRunId: "analysis-1",
-          status: "partial",
-          createdCount: 1,
-          reusedCount: 1,
-          failedCount: 1,
-          remainingCount: 1,
-          applied: true,
-        };
-      },
-    }),
-    writeLine: (line) => lines.push(line),
-  });
+  await runPositionCommand(
+    withRunModel(["commit-analyses", "--run", directory]),
+    {
+      operations: operations({
+        async commitAnalyses() {
+          return {
+            passed: true,
+            idempotencyKey: "analysis-results:key",
+            analysisRunId: "analysis-1",
+            status: "partial",
+            createdCount: 1,
+            reusedCount: 1,
+            failedCount: 1,
+            remainingCount: 1,
+            applied: true,
+          };
+        },
+      }),
+      writeLine: (line) => lines.push(line),
+    },
+  );
 
   expect(lines).toContain(
     "채울 항목: 공고 1건. results 나 failures에 한 번씩 넣는다.",

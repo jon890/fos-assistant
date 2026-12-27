@@ -198,7 +198,10 @@ describe("공고 추천의 후보자 맥락 준비", () => {
     expect(
       fixture.prepare({
         preferences: second.preferences,
-        preferenceFingerprints: [PREFERENCE_FINGERPRINT, PREFERENCE_FINGERPRINT],
+        preferenceFingerprints: [
+          PREFERENCE_FINGERPRINT,
+          PREFERENCE_FINGERPRINT,
+        ],
       }).candidateContextVersion,
     ).not.toBe(version);
     const swapped = fixture.inputs({ preferences: "- 순서가 다른 전사" });
@@ -221,9 +224,9 @@ describe("공고 추천의 후보자 맥락 준비", () => {
     });
 
     const missing = fixture.inputs({ preferences: "- 지문 없음" });
-    expect(() =>
-      fixture.prepare({ preferences: missing.preferences }),
-    ).toThrow("memory_read");
+    expect(() => fixture.prepare({ preferences: missing.preferences })).toThrow(
+      "memory_read",
+    );
     expect(() =>
       fixture.prepare({
         preferences: missing.preferences,

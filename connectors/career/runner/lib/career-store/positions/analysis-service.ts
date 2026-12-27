@@ -362,9 +362,7 @@ export class AnalysisService {
           analyzedModelTier: run.analyzedModelTier,
         });
       }
-      const resultStatus = insert
-        ? ("created" as const)
-        : ("reused" as const);
+      const resultStatus = insert ? ("created" as const) : ("reused" as const);
       updates.push({
         analysisRunId: run.analysisRunId,
         positionId: result.positionId,

@@ -46,8 +46,8 @@ describe("실행 모델 저장 값", () => {
         tier: null,
       }),
     ).toBe(true);
-    expect(
-      sameStoredRunModel(parseRunModel(""), parseRunModel("HIGH:")),
-    ).toBe(false);
+    expect(sameStoredRunModel(parseRunModel(""), parseRunModel("HIGH:"))).toBe(
+      false,
+    );
   });
 });

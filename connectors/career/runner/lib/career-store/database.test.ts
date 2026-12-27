@@ -197,9 +197,9 @@ describe("커리어 데이터 파일", () => {
          10, 1, 1, 1, 1, '나중 이유', '[]', '[]', '기록 없음', NULL
        )`,
     );
-    expect(
-      store.get("SELECT COUNT(*) AS n FROM position_analyses"),
-    ).toEqual({ n: 2 });
+    expect(store.get("SELECT COUNT(*) AS n FROM position_analyses")).toEqual({
+      n: 2,
+    });
     expect(
       store.get(
         "SELECT reason FROM position_analyses WHERE analysis_id = 'an-1'",

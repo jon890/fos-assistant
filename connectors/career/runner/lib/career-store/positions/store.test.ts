@@ -1140,18 +1140,18 @@ describe("추천의 분석 대기 까닭", () => {
       "new",
     ]);
 
-    expect(await save("run-a", first, "recommend", "results:run-a")).toMatchObject(
-      { createdCount: 2, reusedCount: 0 },
-    );
+    expect(
+      await save("run-a", first, "recommend", "results:run-a"),
+    ).toMatchObject({ createdCount: 2, reusedCount: 0 });
     expect(await save("run-b", second, "hold", "results:run-b")).toMatchObject({
       createdCount: 0,
       reusedCount: 2,
     });
     const kept = analysisRows();
     expect(kept.map((row) => row.decision)).toEqual(["recommend", "recommend"]);
-    expect(kept.every((row) => row.tier === "MEDIUM" && row.validUntil === null)).toBe(
-      true,
-    );
+    expect(
+      kept.every((row) => row.tier === "MEDIUM" && row.validUntil === null),
+    ).toBe(true);
     const sameTier = await store.createRecommendation(
       second.analysisRunId,
       "recommend:run-b",
@@ -1172,16 +1172,23 @@ describe("추천의 분석 대기 까닭", () => {
     });
     const appended = analysisRows();
     expect(appended.slice(0, 2)).toEqual(kept);
-    expect(appended.slice(2).map((row) => row.decision)).toEqual(["hold", "hold"]);
+    expect(appended.slice(2).map((row) => row.decision)).toEqual([
+      "hold",
+      "hold",
+    ]);
     expect(
-      appended.slice(2).every((row) => row.tier === "HIGH" && row.validUntil === null),
+      appended
+        .slice(2)
+        .every((row) => row.tier === "HIGH" && row.validUntil === null),
     ).toBe(true);
     const replaced = await store.createRecommendation(
       third.analysisRunId,
       "recommend:run-c",
     );
     expect(replaced.ranking).toHaveLength(2);
-    expect(replaced.ranking.every((item) => item.decision === "hold")).toBe(true);
+    expect(replaced.ranking.every((item) => item.decision === "hold")).toBe(
+      true,
+    );
     expect(replaced.recommendations).toEqual([]);
     expect(replaced.ranking.map((item) => item.analyzedModel)).toEqual([
       "Opus",
@@ -1214,15 +1221,27 @@ describe("추천의 분석 대기 까닭", () => {
 
     const openDone = async (runId: string, at: string) => {
       await collectAndJudgeCompanies(store, collection(runId, at));
-      return store.createPositionAnalysisRun(runId, `analysis:${runId}`, ALL_IDS);
+      return store.createPositionAnalysisRun(
+        runId,
+        `analysis:${runId}`,
+        ALL_IDS,
+      );
     };
     const second = await openDone("run-b", "2026-09-18T00:00:00.000Z");
-    await store.createRecommendation(second.analysisRunId, "recommend:run-b", true);
+    await store.createRecommendation(
+      second.analysisRunId,
+      "recommend:run-b",
+      true,
+    );
     expect(nudgeOf(second.analysisRunId)).toBe(1);
     expect(await store.saveNudgeShown(second.analysisRunId)).toBe(true);
 
     const third = await openDone("run-c", "2026-09-19T00:00:00.000Z");
-    await store.createRecommendation(third.analysisRunId, "recommend:run-c", true);
+    await store.createRecommendation(
+      third.analysisRunId,
+      "recommend:run-c",
+      true,
+    );
     expect(nudgeOf(third.analysisRunId)).toBe(0);
     expect(await store.saveNudgeShown(third.analysisRunId)).toBe(false);
   });
@@ -1296,7 +1315,10 @@ describe("추천의 분석 대기 까닭", () => {
       model: "Opus",
       tier: "PRO",
     });
-    expect(modelOf(queue.analysisRunId)).toEqual({ model: "Opus", tier: "PRO" });
+    expect(modelOf(queue.analysisRunId)).toEqual({
+      model: "Opus",
+      tier: "PRO",
+    });
     expect(
       await store.syncAnalysisRunModel(queue.analysisRunId, {
         model: "Opus",
@@ -1656,7 +1678,12 @@ describe("다시 볼 공고의 하루 몫", () => {
            scope_upside, company_opportunity, constraints_score, reason, details_json,
            next_actions_json, ?, ?
          FROM position_analyses WHERE created_by_analysis_run_id = ? LIMIT 1`,
-        [analysisId, tier === "HIGH" ? "Opus" : "Sonnet", tier, low.analysisRunId],
+        [
+          analysisId,
+          tier === "HIGH" ? "Opus" : "Sonnet",
+          tier,
+          low.analysisRunId,
+        ],
       );
     };
 
@@ -1673,9 +1700,9 @@ describe("다시 볼 공고의 하루 몫", () => {
       "analysis:run-high",
       [],
     );
-    expect(kept.candidates.map((candidate) => candidate.analysisStatus)).toEqual([
-      "model_upgrade",
-    ]);
+    expect(
+      kept.candidates.map((candidate) => candidate.analysisStatus),
+    ).toEqual(["model_upgrade"]);
 
     await collectAndJudgeCompanies(
       store,
