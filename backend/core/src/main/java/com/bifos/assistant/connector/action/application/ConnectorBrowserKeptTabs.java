@@ -59,8 +59,18 @@ public class ConnectorBrowserKeptTabs implements BrowserKeptTabs {
             .collect(Collectors.toCollection(HashSet::new));
         if (!kept.isEmpty()) {
             kept.removeAll(wrapping(userId, conversationId, subtaskId));
+            kept.removeAll(readable(userId, conversationId, subtaskId));
         }
         return kept;
+    }
+
+
+    /**
+     * 만료된 결제 화면을 떠나 비서가 주문 내역을 연 탭이다. 읽을 때만 풀고 {@link #protection} 은 그대로 두어, 구매 조작과 탭 닫기는 카드가 닫힐 때까지 막는다.
+     */
+    private Set<String> readable(long userId, Long conversationId, Long subtaskId) {
+        PaymentWrappingTabs tabs = paymentWrapping.getIfAvailable();
+        return tabs == null || conversationId == null && subtaskId == null ? Set.of() : tabs.readableTabs(userId, conversationId, subtaskId);
     }
 
 

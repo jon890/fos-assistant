@@ -1770,6 +1770,21 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
+    @DisplayName("승인 뒤 넘긴 주문서가 만료돼 비서가 그 탭에서 주문 내역을 읽게 된 뒤에도, 카드가 열려 있으면 앞선 승인으로 결제하지 않는다")
+    void readingOrdersNeverAllowsPayment() {
+        approvedOnTab();
+        doReturn(PaymentJudgement.of(PaymentJudgement.Screen.EXPIRED)).when(screens).judge(any(), any(), any(), any(), any());
+        handStep(caller, "tab");
+        flows.view(user.id(), caller.conversationId(), handoff().publicId(), true);
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.LOOKUP);
+        popups.opened(caller, "tab", "https://shop.example/order/1", "https://shop.example/orders", "https://shop.example/orders");
+
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(0);
+    }
+
+
+    @Test
     @DisplayName("일반 카드로 넘긴 화면을 아직 돌려받지 않았으면 결제하지 않고 내역 확인도 시작하지 않고 기다린다")
     void waitsForPlainScreenReturn() {
         approvedOnTab();

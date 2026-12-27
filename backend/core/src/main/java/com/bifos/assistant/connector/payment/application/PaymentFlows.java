@@ -87,6 +87,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
@@ -1993,6 +1994,18 @@ public class PaymentFlows implements PaymentFlowHooks {
     private void wrapUp(Long rootId) {
         continuations.wrapUp(rootId);
         peek(rootId).map(found -> found.flow().scope().subtaskId()).ifPresent(this::wrapSubtaskEnded);
+    }
+
+
+    /**
+     * 만료를 확인한 뒤 비서 차례인 그 범위의 묶음과, 아직 닫히지 않은 넘기기 줄이다. 플러그인 승인 결제의 인증 묶음은 같은 줄로 인증 화면을 다시 넘기므로 뺀다.
+     */
+    Map<PaymentRoot, ConnectorAction> assistantHandoffs(Long userId, PaymentFlow.Scope scope) {
+        Map<PaymentRoot, ConnectorAction> found = new LinkedHashMap<>();
+        roots(userId, scope.conversationId()).stream()
+            .filter(root -> root.flow().kind() != PaymentKind.AUTH && PaymentScreenTurns.ASSISTANT.contains(root.flow().phase()) && root.flow().scope().equals(scope))
+            .forEach(root -> handedRow(root.first().id(), root.flow()).filter(row -> row.handoff().closedAt() == null).ifPresent(row -> found.put(root, row)));
+        return found;
     }
 
 

@@ -4,15 +4,15 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
+import com.bifos.assistant.connector.payment.application.support.PaymentLeftScreens;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.mcp.payment.application.port.PaymentPopupGrant;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,8 +32,7 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
     private final PaymentScreens screens;
     private final LastChoiceOffers choices;
     private final PlatformTransactionManager transactionManager;
-    /** 돌려받은 뒤 비서가 다른 주소를 열어 떠난 화면이다. 넘기기 줄마다 떠난 주소를 둔다. 메모리에만 두어 서버가 다시 뜨면 잊고, 그동안은 정리 보호를 풀지 않는다. */
-    private final Map<Long, String> left = new ConcurrentHashMap<>();
+    private final PaymentLeftScreens left;
 
 
     /** 정리 중인 묶음과 그 넘긴 탭의 넘기기 줄이다. */
@@ -48,13 +47,13 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
      */
     private boolean reused(PaymentRoot root, ConnectorAction row, AgentExecution caller, String tabId) {
         return root.flow().kind() == PaymentKind.ORDER_SHEET && !flows.verification(row)
-            && (choices.approvedSince(caller, tabId, row.handoff().closedAt()) || left.containsKey(row.id()) && flows.otherRequest(row, caller));
+            && (choices.approvedSince(caller, tabId, row.handoff().closedAt()) || left.left(row.id()) && flows.otherRequest(row, caller));
     }
 
 
     @Override
     public boolean guarding(AgentExecution caller) {
-        return !returned(caller).isEmpty();
+        return !returned(caller).isEmpty() || !checked(caller).isEmpty();
     }
 
 
@@ -63,14 +62,10 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
         if (arrived == null || arrived.isBlank()) {
             return;
         }
-        returned(caller).stream().filter(row -> tabId.equals(row.handoff().tab())).forEach(row -> {
-            String handed = left.getOrDefault(row.id(), before);
-            if (handed == null || handed.isBlank() || samePage(handed, requested) || samePage(handed, arrived)) {
-                left.remove(row.id());
-            } else {
-                left.put(row.id(), handed);
-            }
-        });
+        returned(caller).stream().filter(row -> tabId.equals(row.handoff().tab()))
+            .forEach(row -> left.opened(row.id(), before, requested, arrived, false));
+        checked(caller).stream().filter(found -> tabId.equals(found.row().handoff().tab()))
+            .forEach(found -> left.opened(found.row().id(), before, requested, arrived, found.root().flow().phase() != PaymentPhase.LOOKUP));
     }
 
 
@@ -84,16 +79,11 @@ public class PaymentPopupGrants implements PaymentPopupGrant {
     }
 
 
-    /** 문서 안의 위치({@code #})와 끝의 {@code /} 만 다르면 같은 주소다. */
-    private static boolean samePage(String left, String right) {
-        return right != null && page(left).equals(page(right));
-    }
-
-
-    private static String page(String address) {
-        int fragment = address.indexOf('#');
-        String page = (fragment < 0 ? address : address.substring(0, fragment)).strip();
-        return page.endsWith("/") ? page.substring(0, page.length() - 1) : page;
+    /** 만료를 확인한 뒤 비서가 이 일에서 내역을 읽거나 주문서를 다시 준비하는 묶음과, 아직 열려 있는 넘기기 줄이다. */
+    private List<Handed> checked(AgentExecution caller) {
+        return new TransactionTemplate(transactionManager).execute(status -> flows
+            .assistantHandoffs(caller.userId(), new PaymentFlow.Scope(caller.subtaskId(), caller.conversationId())).entrySet().stream()
+            .map(found -> new Handed(found.getKey(), found.getValue())).toList());
     }
 
 
