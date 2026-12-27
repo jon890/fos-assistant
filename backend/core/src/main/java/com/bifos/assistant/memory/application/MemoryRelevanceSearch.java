@@ -60,7 +60,7 @@ class MemoryRelevanceSearch {
             stripped,
             queryVector,
             found.stream()
-                .map(each -> new RelevanceCandidate(each.id(), each.title(), each.plainContent(), each.scope(), each.ownerId(), each.held()))
+                .map(each -> new RelevanceCandidate(each.id(), each.title(), each.plainContent(), each.ownerId(), each.held()))
                 .toList());
         Map<Long, MemorySearchCandidate> byId = found.stream()
             .collect(Collectors.toMap(MemorySearchCandidate::id, Function.identity()));

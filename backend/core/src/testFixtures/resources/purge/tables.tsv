@@ -32,9 +32,9 @@ group_setting|GLOBAL|group_id|KEEP|KEEP|KEEP|group_id로 나눈 그룹 공용 �
 hermes_session_binding|CONVERSATION|id|SCRUB|SCRUB|KEEP|user_id와 origin_execution_id에 속한다. session 소유권 참조는 실행 기록과 함께 남기고, 대화 purge는 내장 위임 결과의 goal_preview와 result_text와 그 key(result_key_id)만 비운다. 사용자 정리는 대화 정리를 거친다.
 knowledge_seed|USER|user_id|DELETE|KEEP|KEEP|user_id 가 기본 키이자 FK(ON DELETE CASCADE)다(ADR-20261203 / personal-knowledge). 처음 채우기의 일회성 작업 상태라 사용자 정리가 줄을 지운다. proactive_check_id 는 FK 가 없어 대화와 에이전트 정리가 건드리지 않는다.
 media_observation|CONVERSATION|id|DELETE|DELETE|KEEP|attachment_id FK와 conversation_id에 속한다. 대화 purge가 관찰 본문을 지운다.
-memory|USER|id|DELETE|KEEP|KEEP|owner_user_id 또는 group_id에 속한다. 개인 기억을 넣어 검사하며 대화 삭제가 승인된 기억을 지우지 않는다.
+memory|USER|id|DELETE|KEEP|KEEP|owner_user_id에 속한다. 개인 기억을 넣어 검사하며 대화 삭제가 승인된 기억을 지우지 않는다.
 memory_capture|CONVERSATION|id|KEEP|KEEP|KEEP|user_id와 conversation_id에 속한다. 기억 항목 삭제 뒤에도 기억한 기록을 남기는 계약이다.
-memory_revision|USER|memory_id|DELETE|KEEP|KEEP|memory_id와 owner_user_id 또는 group_id에 속한다. 기억 변경·삭제 이력은 별도로 보존한다.
+memory_revision|USER|memory_id|DELETE|KEEP|KEEP|memory_id와 owner_user_id에 속한다. 기억 변경·삭제 이력은 별도로 보존한다.
 notification|USER|id|DELETE|KEEP|KEEP|user_id FK에 속한다. 대상은 공개 식별자이며 NotificationCleaner가 기간이 지난 행을 지운다.
 product_offer|CONVERSATION|id|DELETE|DELETE|KEEP|user_id와 conversation_id에 FK 없이 속한다. 카드 원문에 지난 구매가가 있어 ProductOfferPurge가 사용자 정리와 대화 정리에서 지운다. 에이전트를 가리키지 않는다.
 proactive_check|AGENT|id|DELETE|SCRUB|DELETE|user_id, agent_id와 conversation_id에 속한다. 사용자가 대화를 지우면 CheckReports가 보고(report_json)와 그 key(report_key_id)를 지우고 상태와 셈은 남긴다. 정리기가 지운 점검 자리(CHECK_RUN)의 보고는 다음 살펴보기가 읽으므로 암호문으로 남고, 사용자 정리와 에이전트 정리가 줄째 지운다.

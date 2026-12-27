@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 사용자별 데이터 key 로 본문을 암호화하고 푼다(ADR-20261008 / data-encryption).
  *
- * <p>데이터 key 는 사용자마다 하나이고 KEK 로 감싸 {@code user_data_key} 에 둔다. 그룹 key 는 그룹 기억이 쓴다
+ * <p>데이터 key 는 사용자마다 하나이고 KEK 로 감싸 {@code user_data_key} 에 둔다. 기억도 주인의 key 를 쓴다
  * (ADR-20261103 / memory-encryption). 푼 key 는 정한 수명과 개수 안에서 메모리에
  * 둔다. 그래서 같은 사용자의 본문을 여러 개 풀 때 KEK 풀기는 처음 한 번만 돈다.
  *

@@ -41,10 +41,9 @@ import org.springframework.stereotype.Service;
 /**
  * 실행 하나에 넣을 instructions 를 조립한다.
  *
- * <p>Memory 를 먼저 문맥 묶음의 항목으로 만들고, 그 항목을 지금과 같은 글로 옮긴다(ADR-071). 같은 이름의 개인 문서와 그룹
- * 문서에 붙는 충돌 표시를 빼면 글이 바뀌지 않아 {@code instructions_hash} 도 그대로다.
+ * <p>Memory 를 먼저 문맥 묶음의 항목으로 만들고, 그 항목을 지금과 같은 글로 옮긴다(ADR-071).
  *
- * <p>지침의 층은 그룹 항상 층, 개인 항상 층, 요약 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
+ * <p>지침의 층은 항상 층, 요약 구역, 색인 층 순서다. 요약 구역은 요약 줄이 있는 개인 항목의
  * 요약만 싣는다({@code docs/features/memory/memory/flow.md} 의 「요약 구역」). 요약 구역에 실은 항목은 색인에서 뺀다.
  *
  * <p>질문과 관련된 기억 구역은 질문이 있을 때만 관련 있는 항목을 본문까지 싣고(ADR-20261015 / memory-hybrid-selection) 요약 구역에 든 항목도

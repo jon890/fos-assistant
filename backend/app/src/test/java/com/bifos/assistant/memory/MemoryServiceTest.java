@@ -107,7 +107,7 @@ class MemoryServiceTest {
         Memory kept = memories.create(ADMIN, MemoryScope.USER, "남길 항목", "내용", false);
         MemoryEmbeddingRows.write(jdbc, kept.id(), "test-model", new byte[32], new float[] {1f});
 
-        RelevanceCandidate candidate = new RelevanceCandidate(deleted.id(), "지울 항목", "내용", MemoryScope.USER, ADMIN.id());
+        RelevanceCandidate candidate = new RelevanceCandidate(deleted.id(), "지울 항목", "내용", ADMIN.id());
         String text = EmbeddingText.of("지울 항목", "내용", embeddingProperties.maxTextChars());
         MemoryEmbeddingRows.write(jdbc, deleted.id(), embeddingProperties.model(), texts.embeddingFingerprint(ADMIN.id(), embeddingProperties.model(), text).orElseThrow(), new float[] {1f});
         assertThat(vectorCache.vectorsFor(List.of(candidate))).containsKey(deleted.id());

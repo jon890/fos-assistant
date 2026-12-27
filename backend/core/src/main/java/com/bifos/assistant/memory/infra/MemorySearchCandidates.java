@@ -43,7 +43,6 @@ public class MemorySearchCandidates {
                 memory.content(),
                 memory.revision(),
                 memory.updatedAt(),
-                memory.scope(),
                 memory.stored().ownerId(),
                 memory.heldView(),
                 memory.kinds()))
