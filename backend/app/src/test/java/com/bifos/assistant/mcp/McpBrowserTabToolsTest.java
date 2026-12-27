@@ -3207,6 +3207,24 @@ class McpBrowserTabToolsTest {
     }
 
 
+    @ParameterizedTest(name = "먼저 물은 카드에 {0}(답한 순서 {1}), 나중에 물은 카드에 {2} -> 넘김={3}")
+    @CsvSource({"그만둘게,40,내가 직접 할게,false", "내가 직접 할게,40,그만둘게,true", "그만둘게,20,내가 직접 할게,true", "내가 직접 할게,20,그만둘게,false",
+        "그만둘게,30,내가 직접 할게,true"})
+    @DisplayName("답한 카드가 여럿이면 물은 순서가 아니라 답한 순서의 마지막 답을 따르고, 답한 시각이 같으면 나중에 물은 카드의 답을 따른다")
+    void followsLastAnsweredCard(String first, int answered, String second, boolean handed) throws Exception {
+        var worker = blockInSubtask();
+        Instant now = Instant.now();
+        var other = McpCallSigner.running(executions, agents, dad.id(), conversation.id(), PROFILE, McpCallSigner.newRoot());
+        jdbc.update("UPDATE agent_execution SET subtask_id = ?, status = 'SUCCEEDED', finished_at = NOW(6) WHERE id = ?", worker.subtaskId(), other.id());
+        answerCard(other.id(), first, now.plusMillis(5), now.plusMillis(answered));
+        answerCard(worker.id(), second, now.plusMillis(10), now.plusMillis(30));
+        judgeRuns.answer(run -> TakeoverJudge.INSTRUCTIONS.equals(run.instructions())
+            ? "{\"takes_over\": " + run.input().substring(run.input().lastIndexOf("\"picked\"")).contains("내가 직접 할게") + "}" : NOT_LOGIN);
+
+        assertThat(text(call("browser_handoff", screenHandoff("user_asked")))).contains(handed ? "handed_off" : "직접 하겠다고 한 말이 없어");
+    }
+
+
     /** 맡은 일의 실행이 구매 단추를 누르려다 막힌 상태를 만든다. */
     private AgentExecution blockInSubtask() throws Exception {
         startPurchasePlan();
