@@ -858,8 +858,14 @@ class LastChoiceTest {
         assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, true, null, true).cardChanged()).isNull();
         assertThat(new LastChoice.Preferred(CARD.id(), 0L, null, false, null, false).cardChanged()).isNull();
 
-        var asked = ready.preview(LISTING, item(0, CARD.id()), NOW);
-        assertThat(asked.report(LISTING, asked.lookupId(), with(null, changed), NOW).terms().preferred().cardChanged()).isNull();
+        var asked = ready.preview(LISTING, item(1000, CARD.id()), NOW);
+        assertThat(asked.report(LISTING, asked.lookupId(), with(null, changed), NOW).terms().preferred().cardChanged())
+            .as("포인트만 바꿔 다시 읽으면 카드는 그대로다").isTrue();
+        var other = new Terms(2000L, 100L, "집", true, 20000L, 5000L, true, List.of(CARD, OTHER), true, 17000L, 18900L, 2, List.of("색 파랑"), null, null,
+            new LastChoice.Preferred(OTHER.id(), 0L, null, false, null, true), SAME);
+        assertThat(asked.report(LISTING, asked.lookupId(), other, NOW).terms().preferred())
+            .extracting(LastChoice.Preferred::cardId, LastChoice.Preferred::cardChanged)
+            .as("사람이 고른 카드가 비서의 기본값과 다르다").containsExactly(CARD.id(), null);
     }
 
 

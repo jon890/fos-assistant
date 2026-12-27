@@ -856,7 +856,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     }
 
 
-    /** 사람이 합계를 읽어 달라고 고른 카드와 포인트는 비서의 기본값보다 먼저다. 그 카드가 목록에서 사라졌으면 다른 카드를 대신 고르지 않는다. */
+    /** 사람이 합계를 읽어 달라고 고른 카드와 포인트는 비서의 기본값보다 먼저다. 그 카드가 목록에서 사라졌으면 다른 카드를 대신 고르지 않는다. 카드가 비서의 기본값과 같으면 바뀐 카드 표시도 남긴다. */
     private Preferred asking(Terms read) {
         Preferred preferred = read.preferred();
         if (asked == null && selection.pointsKrw() == 0) {
@@ -868,7 +868,8 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
                 preferred == null ? null : preferred.cardChanged());
         }
         UUID cardId = read.cards().stream().filter(card -> card.label().equals(asked.label())).map(Card::id).findFirst().orElse(null);
-        return new Preferred(cardId, points, null, cardId == null);
+        boolean same = cardId != null && preferred != null && cardId.equals(preferred.cardId());
+        return new Preferred(cardId, points, null, cardId == null, null, same ? preferred.cardChanged() : null);
     }
 
 
