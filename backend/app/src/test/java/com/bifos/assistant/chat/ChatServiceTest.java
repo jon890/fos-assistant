@@ -56,6 +56,7 @@ import com.bifos.assistant.connector.connection.infra.ConnectorConnectionReposit
 import com.bifos.assistant.context.application.AssistantNameInstructions;
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.hermes.infra.client.HermesRunEventStream;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.hermes.application.port.HermesRunsClient;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.runtime.domain.RunWait;
@@ -135,6 +136,8 @@ import java.sql.Timestamp;
 class ChatServiceTest {
     /** 작업이 없는 사용자의 turn 전용 지시에 붙는 작업 보드 구역이다(work-tree 설계 「매 실행 구역(PR1)」). */
     private static final String EMPTY_WORK = WorkTreeSection.TITLE + "\n\n" + WorkTreeSection.EMPTY;
+
+    private static final String STEPS_GUIDE = TaskStepsGuide.appendTo(null, InstructionTestSupport.sets().current());
 
     /** turn 을 열 때 낸 사건을 본다. 화면 넘기기 카드가 이 사건으로 닫힌다. */
     @Autowired
@@ -466,7 +469,7 @@ class ChatServiceTest {
             // Memory 가 없어도 묻는 형식 안내와 단계가 붙은 부탁의 안내는 늘 붙는다(맡길 일 설계 「시작 글과 비서의 지시」).
             assertThat(command.instructions())
                 .contains("GFM", "| --- | --- |")
-                .endsWith(AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
+                .endsWith(AskFormat.GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
                     + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line());
             // 새 대화도 Control Plane 이 정한 session 으로 첫 turn 을 보낸다.
             assertThat(command.sessionId()).startsWith("fos-");
@@ -604,7 +607,7 @@ class ChatServiceTest {
         ChatTurn turn = chat.send(dad, null, "저녁 메뉴", "dad");
 
         String instructions = stub().received().getFirst().instructions();
-        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + TaskStepsGuide.GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
+        String turnOnly = "\n\n" + AskFormat.GUIDE + "\n\n" + STEPS_GUIDE + "\n\n" + EMPTY_WORK + "\n\n"
             + new TurnDate(clock, new ServiceTimeProperties("Asia/Seoul")).line();
         assertThat(instructions).contains("국수는 맵지 않게 먹는다").endsWith(turnOnly);
         // 실행 기록은 공통 지침과 Memory를 세고, turn 전용 지침은 제외한다.
@@ -784,7 +787,7 @@ class ChatServiceTest {
             .doesNotContain(UnattendedInstructions.SECTION);
         assertThat(morning)
             .contains("GFM", "memory_remember", TurnIntent.SCHEDULED_INSTRUCTION, UnattendedInstructions.SECTION)
-            .doesNotContain("# 최신 정보와 출처", TaskStepsGuide.GUIDE)
+            .doesNotContain("# 최신 정보와 출처", STEPS_GUIDE)
             .endsWith("\n\n오늘은 2026년 11월 18일 수요일이다(한국 시간). " + TurnDate.NO_SEARCH);
         assertThat(stub().received().getLast().instructions())
             .endsWith("\n\n오늘은 2026년 11월 19일 목요일이다(한국 시간). " + TurnDate.NO_SEARCH);

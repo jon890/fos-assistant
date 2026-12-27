@@ -14,6 +14,7 @@ import com.bifos.assistant.connector.connection.application.dto.ConnectorPolicyA
 import com.bifos.assistant.connector.connection.application.dto.ConnectorRestartSnapshot;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorSummary;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorToolSummary;
+import com.bifos.assistant.connector.connection.application.dto.RemainingBrowserLogin;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import com.bifos.assistant.hermes.domain.ConnectorChange;
 import com.bifos.assistant.hermes.domain.ConnectorUseCase;
@@ -40,6 +41,8 @@ import com.bifos.assistant.shared.contract.connectors.ConnectorView;
 import com.bifos.assistant.shared.contract.connectors.OAuthRevokeStatus;
 import com.bifos.assistant.shared.contract.connectors.OAuthRevokeView;
 import com.bifos.assistant.shared.contract.connectors.OptionView;
+import com.bifos.assistant.shared.contract.connectors.RemainingBrowserLoginStatus;
+import com.bifos.assistant.shared.contract.connectors.RemainingBrowserLoginView;
 import com.bifos.assistant.shared.contract.connectors.ScheduledTaskStateView;
 import com.bifos.assistant.shared.contract.connectors.StartUseCaseView;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -152,6 +155,20 @@ public final class ConnectionDtos {
     /** 등록과 「연결 다시 확인」 의 응답이다. 연결 뒤 에이전트에 붙인 결과를 함께 준다. */
     static ConnectionView connectionView(
         ConnectionSnapshot value, ConnectionAttachment attachment, List<ScheduledTaskStateView> states, boolean secretCopied) {
+        return connectionView(value, attachment, null, states, secretCopied);
+    }
+
+
+    /** 해제의 응답이다. 그 서비스의 로그인이 비서 쪽에 남았는지를 함께 준다. 해제가 끝나지 않았으면 {@code remaining} 은 null 이다. */
+    static ConnectionView disconnectedView(
+        ConnectionSnapshot value, RemainingBrowserLogin remaining, List<ScheduledTaskStateView> states, boolean secretCopied) {
+        return connectionView(value, null, remaining, states, secretCopied);
+    }
+
+
+    private static ConnectionView connectionView(
+        ConnectionSnapshot value, ConnectionAttachment attachment, RemainingBrowserLogin remaining, List<ScheduledTaskStateView> states,
+        boolean secretCopied) {
         return new ConnectionView(
             value.connectorId(),
             connectionStatus(value.status()),
@@ -166,6 +183,7 @@ public final class ConnectionDtos {
             new AuthView(
                 value.auth().usesOAuth() ? ConnectionAuthMethod.OAUTH : ConnectionAuthMethod.MANUAL, value.auth().provider(), value.auth().reconnectRequired()),
             oauthRevokeView(value.oauthRevoke()),
+            remainingBrowserLoginView(remaining),
             attachmentView(attachment),
             List.copyOf(states),
             secretCopied);
@@ -188,6 +206,16 @@ public final class ConnectionDtos {
                 case REVOKED -> OAuthRevokeStatus.REVOKED;
                 case FAILED -> OAuthRevokeStatus.FAILED;
             }, value.settingsUrl(), value.installSettingsUrl(), value.sharedApp());
+    }
+
+
+    private static RemainingBrowserLoginView remainingBrowserLoginView(RemainingBrowserLogin value) {
+        return value == null ? null
+            : new RemainingBrowserLoginView(switch (value.status()) {
+                case REMAINS -> RemainingBrowserLoginStatus.REMAINS;
+                case NONE -> RemainingBrowserLoginStatus.NONE;
+                case UNKNOWN -> RemainingBrowserLoginStatus.UNKNOWN;
+            }, value.siteNames(), value.browserEnabled());
     }
 
 

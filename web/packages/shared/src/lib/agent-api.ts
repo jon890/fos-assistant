@@ -8,10 +8,7 @@ function toolsPath(code: string, admin: boolean): string {
     : `/api/agents/${code}/tools`;
 }
 
-export function createAgent(input: {
-  name: string;
-  visibility: string;
-}): Promise<Response> {
+export function createAgent(input: { name: string }): Promise<Response> {
   return fetch("/api/agents", {
     method: "POST",
     headers: JSON_HEADERS,
@@ -21,17 +18,6 @@ export function createAgent(input: {
 
 export function deleteAgent(code: string): Promise<Response> {
   return fetch(`/api/agents/${code}`, { method: "DELETE" });
-}
-
-export function changeAgentVisibility(
-  code: string,
-  visibility: string,
-): Promise<Response> {
-  return fetch(`/api/agents/${code}/visibility`, {
-    method: "PATCH",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ visibility }),
-  });
 }
 
 /** 이름과 소개, 아이콘, 색을 한 번에 저장한다. 빈 소개·아이콘·색은 비우기다. */

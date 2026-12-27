@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.browser.application.UserBrowserService;
+import com.bifos.assistant.browser.domain.UserBrowser;
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.connector.financial.application.FinancialDigest;
@@ -151,6 +154,8 @@ abstract class FinancialConnectorTestBase {
     ConversationRepository conversations;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    UserBrowserRepository browsers;
     @LocalServerPort
     int springPort;
     String pluginUrl;
@@ -239,6 +244,23 @@ abstract class FinancialConnectorTestBase {
     /** 이 클래스가 띄울 {@code hermes/plugins/dashboard-profile-api/tests/fixtures/} 아래 fixture 다. 조건주문 검사는 조건 SDK 원본을 설치하는 fixture 를 쓴다. */
     String pluginScript() {
         return "producer_plugin_http.py";
+    }
+
+
+    /** 그 사용자의 브라우저가 1분 전부터 켜져 있다. 그 뒤에 넘긴 카드는 지금 화면의 카드다. 켠 시각을 돌려준다. */
+    Instant browserRunning() {
+        return browserRunning(clock.instant().minusSeconds(60));
+    }
+
+
+    /** 그 사용자의 브라우저가 그 시각부터 켜져 있다. 앞서 켠 것은 지운다. */
+    Instant browserRunning(Instant since) {
+        jdbc.update("delete from user_browser where user_id = ?", user.id());
+        var browser = UserBrowser.create(user.id(), UserBrowserService.profileKey(user.id()), since);
+        browser.beginStart(since);
+        browser.markRunning("container-" + user.id(), since);
+        browsers.saveAndFlush(browser);
+        return since;
     }
 
 

@@ -126,12 +126,6 @@ class GeneratedImageEndpointTest {
 
     @BeforeEach
     void setUp() {
-        String ofProfile = "(SELECT id FROM agent WHERE hermes_profile = ?)";
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM chat_artifact WHERE conversation_id IN (SELECT id FROM conversation WHERE agent_id IN " + ofProfile + ")", PROFILE);
-        jdbc.update("DELETE FROM conversation WHERE agent_id IN " + ofProfile, PROFILE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM agent_token WHERE profile_name = ?", PROFILE);
         owner = users.save(AppUser.of("image-owner-" + UUID.randomUUID() + "@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of(
             "bifos-" + UUID.randomUUID(),

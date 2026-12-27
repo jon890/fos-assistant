@@ -115,7 +115,6 @@ class McpFileSpaceReadToolTest {
 
     @BeforeEach
     void setUp() {
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE, CHILD_PROFILE));
         tokenRows.deleteAll();
         dad = users.save(AppUser.of("read-dad-" + UUID.randomUUID() + "@example.com", "아빠", 1L, UserRole.ADMIN));
         mom = users.save(AppUser.of("read-mom-" + UUID.randomUUID() + "@example.com", "엄마", 1L, UserRole.MEMBER));

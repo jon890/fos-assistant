@@ -574,7 +574,7 @@ Hermes 에 보낼 때 모델은 늘 적고 비어 있는 effort 는 `/v1/runs` �
 
 | 줄 | 보이는 근거 | 얻는 곳 |
 | --- | --- | --- |
-| "기억을 떠올렸어요" | 그 호출이 읽은 기억의 제목과 그룹 표시, 기억마다 "관련 없음", "틀림" 단추 | "참고한 기억" 응답(`memory-uses`)의 `toolCallIds` 를 실행 트리 도구 사건의 `toolCallId` 와 맞춘다. 규칙은 [`memory.md`](../../memory/memory/flow.md) 의 "참고한 기억" |
+| "기억을 떠올렸어요" | 그 호출이 읽은 기억의 제목, 기억마다 "관련 없음", "틀림" 단추 | "참고한 기억" 응답(`memory-uses`)의 `toolCallIds` 를 실행 트리 도구 사건의 `toolCallId` 와 맞춘다. 규칙은 [`memory.md`](../../memory/memory/flow.md) 의 "참고한 기억" |
 | 중계 도구 `tool_call` 의 줄 | 실제로 부른 도구의 문장과 플러그인 이름 | 실행 트리 도구 사건의 `calledToolName` 과 `connector`. 규칙은 [`app-shell/design.md`](../app-shell/design.md) 의 「작업 과정의 이름」 |
 
 - 기억 제목은 `memory-uses` 응답에서만 온다. 그 응답은 지금 요청자가 읽을 수 있는 항목만 지금 제목으로 내므로, 다른 사용자의 기억이나 지운 기억을 읽은 줄에는 제목이 붙지 않는다. 호출 id 를 남기기 전에 저장된 옛 답만 예외로 순서대로 붙인다(규칙은 [`memory.md`](../../memory/memory/flow.md) 의 "참고한 기억"). 실행 트리 응답에는 기억 번호도 제목도 없다.

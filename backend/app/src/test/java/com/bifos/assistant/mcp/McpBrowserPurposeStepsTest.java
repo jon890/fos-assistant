@@ -134,7 +134,6 @@ class McpBrowserPurposeStepsTest {
 
     @BeforeEach
     void setUp() {
-        clean();
         dad = users.save(AppUser.of("purpose-dad-" + UUID.randomUUID() + "@example.com", "아빠", 4474L, UserRole.MEMBER));
         dadAccess = people.save(AllowedPerson.of(dad.email(), dad.displayName(), "purpose-dad-" + dad.id()));
         token = tokens.issue(PROFILE, "browser-purpose").rawToken();
@@ -154,12 +153,8 @@ class McpBrowserPurposeStepsTest {
 
     @AfterEach
     void tearDown() {
-        try {
-            clean();
-        } finally {
-            if (dadAccess != null) {
-                people.delete(dadAccess);
-            }
+        if (dadAccess != null) {
+            people.delete(dadAccess);
         }
     }
 
@@ -364,17 +359,6 @@ class McpBrowserPurposeStepsTest {
             HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return json.readTree(response.body());
-    }
-
-
-    private void clean() {
-        jdbc.update("DELETE FROM user_browser");
-        jdbc.update("DELETE FROM execution_event WHERE execution_id IN (SELECT id FROM agent_execution WHERE profile_name = ?)", PROFILE);
-        jdbc.update("DELETE FROM delegated_subtask WHERE conversation_id IN (SELECT id FROM conversation WHERE title = ?)", TITLE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
-        jdbc.update("DELETE FROM conversation WHERE title = ?", TITLE);
-        jdbc.update("DELETE FROM agent WHERE hermes_profile = ?", PROFILE);
-        jdbc.update("DELETE FROM app_user WHERE email LIKE 'purpose-%@example.com'");
     }
 
 

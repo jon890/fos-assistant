@@ -27,7 +27,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.AfterEach;
@@ -90,8 +89,6 @@ abstract class McpPlanToolsSupport {
         // 시작한 일의 실행이 끝을 받아 RUNNING 으로 남지 않게 한다. 남으면 같은 DB 를 쓰는 다음 테스트 클래스의 정리가 기다리다 실패한다
         ((StubHermesRunsClient)hermes).willAnswer(command -> HermesRunResult.of("run-" + UUID.randomUUID(), command.sessionId(), "completed",
             "맡은 일의 답", "example-model", "example-provider", new TokenUsage(3L, 0L, 2L, 5L)));
-        jdbc.update("DELETE FROM delegated_subtask");
-        McpCallSigner.clearRuns(jdbc, List.of(SHARED, profileOf(TARGET_CODE)));
         agents.findByCode(TARGET_CODE).ifPresent(agents::delete);
         tokenRepository.deleteAll();
         users.deleteAll();
@@ -116,7 +113,6 @@ abstract class McpPlanToolsSupport {
             }
             Thread.sleep(20);
         }
-        jdbc.update("DELETE FROM delegated_subtask");
     }
 
 

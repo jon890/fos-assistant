@@ -135,8 +135,6 @@ class McpContentDraftToolTest {
         requests.deleteAll();
         revisions.deleteAll();
         drafts.deleteAll();
-        jdbc.update("delete from allowed_person where hermes_profile=?", PROFILE);
-        McpCallSigner.clearRuns(jdbc, List.of(PROFILE));
         jdbc.update("update agent set enabled=true,deleted_at=null,hermes_profile=? where id=?", PROFILE, origin.agentId());
     }
 
