@@ -40,6 +40,20 @@ function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
+/** 기존 호출이 빈 모델로 이어 가게 붙인다. */
+function withRunModel(argv: string[]): string[] {
+  const command = argv[0];
+  if (
+    command !== "prepare" &&
+    command !== "commit-company-tiers" &&
+    command !== "commit-analyses"
+  ) {
+    return argv;
+  }
+  if (argv.includes("--run-model")) return argv;
+  return [...argv, "--run-model", process.env.FOS_RUN_MODEL ?? ""];
+}
+
 test("수집이 실패해 후보풀이 남아도 원티드 재확인을 시작하지 않는다", async () => {
   const paths = runDirectoryPaths(workspace());
   let rechecks = 0;
@@ -204,6 +218,7 @@ function analysisQueue(
       newCount: 1,
       changedCount: 0,
       staleCount: 0,
+      previousBasisCount: 0,
       completedCount: 0,
       failedCount: 0,
       warningSourceCount: 0,
@@ -303,7 +318,10 @@ async function collectAndPrepare(
     ...JSON.parse(readFileSync(postingOrder, "utf8")),
     order: [],
   });
-  return runPositionCommand(["prepare", "--run", directory], options);
+  return runPositionCommand(
+    withRunModel(["prepare", "--run", directory]),
+    options,
+  );
 }
 
 function operations(
@@ -369,6 +387,7 @@ function operations(
         analyzedNowCount: 1,
         reusedCount: 0,
         pendingCount: 0,
+        previousBasisCount: 0,
         pendingSummary: "0건",
         personalExcludedCount: 0,
         failedCount: 0,
@@ -381,6 +400,7 @@ function operations(
         collectionWarnings: [],
         outputJson: "recommendation",
         outputHtml: "report",
+        saveNudge: false,
       };
     },
     ...overrides,
@@ -423,6 +443,12 @@ test.each([
     message: "하나만",
   },
   { args: ["--preferences"], message: "파일 경로가 필요" },
+  { args: ["--preferences-fingerprint"], message: "지문이 필요" },
+  {
+    args: ["--preferences-fingerprint", "abc"],
+    message: "확정된 선호 파일",
+  },
+  { args: ["--preferences-missing"], message: "모르는 옵션" },
   {
     args: ["--application-state", "a.md", "--application-state", "b.md"],
     message: "한 번만",
@@ -537,6 +563,7 @@ test.each([
             newCount: 1,
             changedCount: 0,
             staleCount: 0,
+            previousBasisCount: 0,
             completedCount: 0,
             failedCount: 0,
             warningSourceCount: 0,
@@ -707,7 +734,7 @@ test("commit-company-tiers는 분석 큐를 만든 뒤 공고 분석 결과 틀�
     failures: [],
   });
 
-  await runPositionCommand(["commit-company-tiers", "--run", directory], {
+  await runPositionCommand(withRunModel(["commit-company-tiers", "--run", directory]), {
     operations: operations({
       async commitCompanyTiers(runPaths) {
         writeJson(runPaths.analysisQueue, analysisQueue());
@@ -752,6 +779,8 @@ test(
         "commit-company-tiers",
         "--run",
         directory,
+        "--run-model",
+        process.env.FOS_RUN_MODEL ?? "",
       ],
       { stdout: "pipe", stderr: "pipe" },
     );
@@ -774,7 +803,7 @@ test("commit-analyses가 partial이면 남은 건수와 같은 명령 재실행�
   writeJson(paths.analysisQueue, analysisQueue());
   const lines: string[] = [];
 
-  await runPositionCommand(["commit-analyses", "--run", directory], {
+  await runPositionCommand(withRunModel(["commit-analyses", "--run", directory]), {
     operations: operations({
       async commitAnalyses() {
         return {
@@ -839,7 +868,7 @@ test("partial 분석 큐는 이미 처리한 공고를 채울 항목 수에서 �
   writeJson(paths.analysisUpdates, { stale: true });
   const lines: string[] = [];
 
-  await runPositionCommand(["commit-analyses", "--run", directory], {
+  await runPositionCommand(withRunModel(["commit-analyses", "--run", directory]), {
     operations: operations({
       async commitAnalyses() {
         return {
@@ -975,11 +1004,14 @@ test("네 하위 명령의 stdout은 회사명과 공고 본문을 내지 않는
   writeJson(paths.companyTierQueue, { secret });
   writeJson(paths.companyTierUpdates, { secret });
   await runPositionCommand(
-    ["commit-company-tiers", "--run", directory],
+    withRunModel(["commit-company-tiers", "--run", directory]),
     options,
   );
   writeJson(paths.analysisUpdates, { secret });
-  await runPositionCommand(["commit-analyses", "--run", directory], options);
+  await runPositionCommand(
+    withRunModel(["commit-analyses", "--run", directory]),
+    options,
+  );
   await runPositionCommand(["finalize", "--run", directory], options);
 
   expect(lines.join("\n")).not.toContain(secret);
@@ -996,11 +1028,9 @@ test("앞 단계가 만든 큐가 없으면 직접 만들라고 하지 않고 �
     "commit-analyses",
     "finalize",
   ]) {
-    const failure = await runPositionCommand([
-      command,
-      "--run",
-      directory,
-    ]).catch((error) => error);
+    const failure = await runPositionCommand(
+      withRunModel([command, "--run", directory]),
+    ).catch((error) => error);
     expect(failure, command).toBeInstanceOf(Error);
     expect((failure as Error).message, command).toContain(
       "이 파일을 직접 만들지 말고 collect 부터 다시 실행하세요.",
@@ -1016,5 +1046,82 @@ test("앞 단계가 만든 큐가 없으면 직접 만들라고 하지 않고 �
   ]).catch((error) => error);
   expect((failure as Error).message).toContain(
     "이 파일을 직접 만들지 말고 commit-company-tiers 를 다시 실행하세요.",
+  );
+});
+
+test("prepare와 반영 명령은 빈 모델로 이어 가고, 인자를 빼면 파일을 보기 전에 거절한다", async () => {
+  await expect(
+    runPositionCommand(["prepare", "--run", "없는-폴더"]),
+  ).rejects.toThrow("--run-model 값이 필요합니다.");
+  const mismatch = await runPositionCommand([
+    "commit-analyses",
+    "--run",
+    "없는-폴더",
+    "--run-model",
+    "HIGH:A",
+  ]).catch((error: unknown) => error);
+  expect(mismatch).toBeInstanceOf(Error);
+  expect((mismatch as Error).message).not.toContain("FOS_RUN_MODEL");
+  const empty = await runPositionCommand([
+    "prepare",
+    "--run",
+    "없는-폴더",
+    "--run-model",
+    "",
+  ]).catch((error: unknown) => error);
+  expect(empty).toBeInstanceOf(Error);
+  expect((empty as Error).message).not.toContain("기록 없음");
+  expect((empty as Error).message).not.toContain("FOS_RUN_MODEL");
+  await expect(
+    runPositionCommand(["collect", "--run", "없는-폴더", "--run-model", ""]),
+  ).rejects.toThrow("모르는 옵션입니다: --run-model");
+});
+
+test("commit-analyses는 모델이 바뀌면 반영하지 않고 결과 틀을 비운 뒤 같은 명령을 알린다", async () => {
+  const directory = workspace();
+  const paths = runDirectoryPaths(directory);
+  writeJson(paths.analysisQueue, analysisQueue());
+  writeJson(paths.analysisUpdates, {
+    schemaVersion: 2,
+    collectionRunId: "collection-1",
+    analysisRunId: "analysis-1",
+    results: [{ positionId: "position-1" }],
+    failures: [],
+  });
+  const lines: string[] = [];
+
+  const exitCode = await runPositionCommand(
+    withRunModel(["commit-analyses", "--run", directory]),
+    {
+      operations: operations({
+        async commitAnalyses() {
+          return {
+            passed: true,
+            modelChanged: true,
+            idempotencyKey: "",
+            analysisRunId: "analysis-1",
+            status: "pending",
+            createdCount: 0,
+            reusedCount: 0,
+            failedCount: 0,
+            remainingCount: 0,
+            applied: false,
+          };
+        },
+      }),
+      writeLine: (line) => lines.push(line),
+    },
+  );
+
+  expect(exitCode).toBe(0);
+  expect(lines.join("\n")).toContain("다시 판단");
+  expect(lines).toContain("다음 명령: commit-analyses");
+  expect(JSON.parse(readFileSync(paths.analysisUpdates, "utf8"))).toMatchObject(
+    {
+      collectionRunId: "collection-1",
+      analysisRunId: "analysis-1",
+      results: [],
+      failures: [],
+    },
   );
 });

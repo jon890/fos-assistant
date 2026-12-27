@@ -21,6 +21,11 @@ import {
   analysisUpdatesInputSchema,
   commitPositionAnalysis,
 } from "./commit_position_analysis.ts";
+import {
+  parseRunModel,
+  resolveRunModel,
+  type StoredRunModel,
+} from "../lib/career-store/positions/run-model.ts";
 import { companyTierUpdatesInputSchema } from "./company-tier-analysis/schema.ts";
 import { finalizeRecommendation } from "./finalize_position_recommendation.ts";
 import { checkExclusions } from "./check_exclusions.ts";
@@ -113,15 +118,23 @@ export type PositionRunOperations = {
   prepare(
     paths: RunDirectoryPaths,
     candidateContextVersion: string,
+    runModel?: StoredRunModel,
   ): Promise<PreparationResult>;
   collectEvidence?(
     paths: RunDirectoryPaths,
   ): Promise<EvidenceCollectionSummary>;
-  commitCompanyTiers(paths: RunDirectoryPaths): Promise<CompanyTierResult>;
-  commitAnalyses(paths: RunDirectoryPaths): Promise<AnalysisResult>;
+  commitCompanyTiers(
+    paths: RunDirectoryPaths,
+    runModel?: StoredRunModel,
+  ): Promise<CompanyTierResult>;
+  commitAnalyses(
+    paths: RunDirectoryPaths,
+    runModel?: StoredRunModel,
+  ): Promise<AnalysisResult>;
   finalize(
     paths: RunDirectoryPaths,
     analysisRunId: string,
+    preferencesMissing?: boolean,
   ): Promise<FinalizationResult>;
   /** 완성한 리포트를 작업 폴더 `reports/` 에 날짜가 든 이름으로 남기고 그 경로를 돌려준다. */
   saveReport?(paths: RunDirectoryPaths): string;
@@ -142,11 +155,11 @@ const HELP = `position_run.ts
 포지션 추천 일일 실행을 실행 디렉터리 하나로 이어 간다.
 
 Usage:
-  position_run.ts collect [--run <RUN_DIR>] [--preferences <파일> | --run-basis <파일>] [--application-state <파일>]
-  position_run.ts prepare --run <RUN_DIR>
-  position_run.ts commit-company-tiers --run <RUN_DIR>
-  position_run.ts commit-analyses --run <RUN_DIR>
-  position_run.ts finalize --run <RUN_DIR>
+  position_run.ts collect [--run <RUN_DIR>] [--preferences <파일> --preferences-fingerprint <지문> | --run-basis <파일>] [--application-state <파일>]
+  position_run.ts prepare --run <RUN_DIR> --run-model <값>
+  position_run.ts commit-company-tiers --run <RUN_DIR> --run-model <값>
+  position_run.ts commit-analyses --run <RUN_DIR> --run-model <값>
+  position_run.ts finalize --run <RUN_DIR> [--preferences-missing]
   position_run.ts cleanup --run <RUN_DIR>
   position_run.ts schema <company-tiers|analyses>
 ${POSITION_SETTINGS_HELP}
@@ -169,9 +182,12 @@ Commands:
 
 Options:
   --run <RUN_DIR>             실행별 파일을 둘 디렉터리
+  --run-model <값>            prepare, commit-company-tiers, commit-analyses 에 적는다. 비었거나 바꾸지 않은 값이면 기록 없음으로 저장한다
   --preferences <파일>        확정된 선호의 글. 이번에 바꾼 조건이 없을 때 쓴다
+  --preferences-fingerprint <지문>  확정된 선호 문서의 지문. 문서가 여럿이면 되풀이한다
   --run-basis <파일>          이번에 따를 기준 전체의 글. --preferences 와 함께 쓰지 않는다
   --application-state <파일>  지원 이력의 글
+  --preferences-missing       저장한 역할 선호가 없다. finalize 만 받는다
   --help                      이 도움말을 보여준다
 
 collect 는 작업 폴더 inputs/ 아래 position-* 폴더의 보통 파일만 받고, 실행 디렉터리에 옮긴 뒤 그 폴더를 지운다.
@@ -193,6 +209,8 @@ function parsePositionRunArgs(argv: string[]): {
   runDirectory?: string;
   schemaName?: ResultSchemaName;
   inputs?: CandidateContextInputs;
+  runModelArgument?: string;
+  preferencesMissing?: boolean;
 } {
   if (argv.length === 0)
     throw new PositionRunUsageError("하위 명령이 필요합니다.");
@@ -213,9 +231,33 @@ function parsePositionRunArgs(argv: string[]): {
   }
 
   let runDirectory: string | undefined;
+  let runModelArgument: string | undefined;
+  let preferencesMissing = false;
   const inputs: CandidateContextInputs = {};
   for (let index = 1; index < argv.length; index++) {
     const argument = argv[index]!;
+    if (command === "collect" && argument === "--preferences-fingerprint") {
+      const value = argv[++index];
+      if (!value?.trim() || value.startsWith("--")) {
+        throw new PositionRunUsageError(
+          "--preferences-fingerprint에 지문이 필요합니다.",
+        );
+      }
+      inputs.preferenceFingerprints = [
+        ...(inputs.preferenceFingerprints ?? []),
+        value,
+      ];
+      continue;
+    }
+    if (command === "finalize" && argument === "--preferences-missing") {
+      if (preferencesMissing) {
+        throw new PositionRunUsageError(
+          "--preferences-missing은 한 번만 지정할 수 있습니다.",
+        );
+      }
+      preferencesMissing = true;
+      continue;
+    }
     if (command === "collect" && Object.hasOwn(INPUT_OPTIONS, argument)) {
       const name = INPUT_OPTIONS[argument as keyof typeof INPUT_OPTIONS];
       if (inputs[name] !== undefined) {
@@ -230,6 +272,24 @@ function parsePositionRunArgs(argv: string[]): {
         );
       }
       inputs[name] = file;
+      continue;
+    }
+    if (
+      (command === "prepare" ||
+        command === "commit-company-tiers" ||
+        command === "commit-analyses") &&
+      argument === "--run-model"
+    ) {
+      if (runModelArgument !== undefined) {
+        throw new PositionRunUsageError(
+          "--run-model은 한 번만 지정할 수 있습니다.",
+        );
+      }
+      const value = argv[++index];
+      if (value === undefined || value.startsWith("--")) {
+        throw new PositionRunUsageError("--run-model 값이 필요합니다.");
+      }
+      runModelArgument = value;
       continue;
     }
     if (argument !== "--run") {
@@ -250,12 +310,47 @@ function parsePositionRunArgs(argv: string[]): {
       `${command}에는 --run <RUN_DIR>이 필요합니다.`,
     );
   }
+  if (
+    (command === "prepare" ||
+      command === "commit-company-tiers" ||
+      command === "commit-analyses") &&
+    runModelArgument === undefined
+  ) {
+    throw new PositionRunUsageError("--run-model 값이 필요합니다.");
+  }
   if (inputs.preferences !== undefined && inputs.runBasis !== undefined) {
     throw new PositionRunUsageError(
       "--preferences와 --run-basis는 하나만 지정할 수 있습니다. 이번에 바꾼 조건이 있으면 확정된 선호까지 합친 글을 --run-basis로 넘깁니다.",
     );
   }
-  return { command: command as PositionRunCommand, runDirectory, inputs };
+  if ((inputs.preferenceFingerprints?.length ?? 0) > 0) {
+    if (inputs.preferences === undefined || inputs.runBasis !== undefined) {
+      throw new PositionRunUsageError(
+        "--preferences-fingerprint는 확정된 선호 파일과 함께 지정할 수 있습니다.",
+      );
+    }
+  }
+  return {
+    command: command as PositionRunCommand,
+    runDirectory,
+    inputs,
+    runModelArgument,
+    preferencesMissing,
+  };
+}
+
+function resolveCommandRunModel(
+  command: string,
+  runModelArgument: string | undefined,
+): StoredRunModel | undefined {
+  if (
+    command !== "prepare" &&
+    command !== "commit-company-tiers" &&
+    command !== "commit-analyses"
+  ) {
+    return undefined;
+  }
+  return parseRunModel(resolveRunModel(runModelArgument));
 }
 
 export async function collectPositionCandidates(
@@ -287,33 +382,36 @@ export const defaultOperations: PositionRunOperations = {
       candidateContextVersion,
     );
   },
-  async prepare(paths, candidateContextVersion) {
+  async prepare(paths, candidateContextVersion, runModel) {
     return preparePositionAnalysis(
       paths.postingCandidates,
       paths.companyTierQueue,
       paths.analysisQueue,
       candidateContextVersion,
       readPostingOrder(paths).candidateIds,
+      runModel,
     );
   },
   collectEvidence: collectEvidenceForRun,
-  async commitCompanyTiers(paths) {
+  async commitCompanyTiers(paths, runModel) {
     return completeCompanyTierAssessment(
       paths.companyTierQueue,
       paths.companyTierUpdates,
       paths.analysisQueue,
       readPostingOrder(paths).candidateIds,
+      runModel,
     );
   },
-  async commitAnalyses(paths) {
-    return commitAnalysesForRun(paths);
+  async commitAnalyses(paths, runModel) {
+    return commitAnalysesForRun(paths, createPositionStore(), runModel);
   },
-  async finalize(paths, analysisRunId) {
+  async finalize(paths, analysisRunId, preferencesMissing) {
     return finalizeRecommendation(
       createPositionStore(),
       analysisRunId,
       paths.recommendation,
       paths.report,
+      preferencesMissing,
     );
   },
   saveReport(paths) {
@@ -392,13 +490,15 @@ function queueAnalysisRunId(path: string): string {
 export async function commitAnalysesForRun(
   paths: RunDirectoryPaths,
   client: AnalysisCommitClient = createPositionStore(),
+  runModel?: StoredRunModel,
 ): Promise<AnalysisResult> {
   const result = await commitPositionAnalysis(
     paths.analysisQueue,
     paths.analysisUpdates,
     () => client,
+    runModel,
   );
-  if (result.status !== "partial") return result;
+  if (result.modelChanged || result.status !== "partial") return result;
 
   const latestQueue = analysisQueueResponseSchema.parse(
     await client.getRun(result.analysisRunId),
@@ -431,8 +531,13 @@ async function prepareQueues(
   candidateContextVersion: string,
   operations: PositionRunOperations,
   writeLine: (line: string) => void,
+  runModel?: StoredRunModel,
 ): Promise<void> {
-  const result = await operations.prepare(paths, candidateContextVersion);
+  const result = await operations.prepare(
+    paths,
+    candidateContextVersion,
+    runModel,
+  );
   if (result.defaultPolicy)
     writeLine(
       `분석 정책: 정한 적이 없어 기본값을 썼다. 공고 분석 ${result.defaultPolicy.dailyAnalysisLimit}건, 회사 판정 ${result.defaultPolicy.dailyCompanyTierLimit}곳`,
@@ -512,6 +617,10 @@ export async function runPositionCommand(
     return 0;
   }
   const parsed = parsePositionRunArgs(argv);
+  const runModel = resolveCommandRunModel(
+    parsed.command,
+    parsed.runModelArgument,
+  );
   if (parsed.command === "help") {
     writeLine(positionRunHelp());
     return 0;
@@ -600,6 +709,7 @@ export async function runPositionCommand(
       context.candidateContextVersion,
       operations,
       writeLine,
+      runModel,
     );
     return 0;
   }
@@ -607,7 +717,7 @@ export async function runPositionCommand(
   if (parsed.command === "commit-company-tiers") {
     requireInput(paths.companyTierUpdates, "회사 판정 결과");
     requireQueue(paths.companyTierQueue, "회사 판정 큐");
-    const result = await operations.commitCompanyTiers(paths);
+    const result = await operations.commitCompanyTiers(paths, runModel);
     writeLine(
       `회사 판정 반영: 생성 ${result.createdCount}건, 재사용 ${result.reusedCount}건, 실패 ${result.failedCount}건, 남음 ${result.remainingCount}건`,
     );
@@ -627,7 +737,17 @@ export async function runPositionCommand(
   if (parsed.command === "commit-analyses") {
     requireInput(paths.analysisUpdates, "공고 분석 결과");
     requireAnalysisQueue(paths);
-    const result = await operations.commitAnalyses(paths);
+    const result = await operations.commitAnalyses(paths, runModel);
+    if (result.modelChanged) {
+      const postingCount = writeAnalysisUpdatesTemplate(paths);
+      writeLine("실행 모델이 바뀌어 남은 공고를 다시 판단해야 합니다.");
+      writeLine(`공고 분석 결과 작성: ${paths.analysisUpdates}`);
+      writeLine(
+        `채울 항목: 공고 ${postingCount}건. results 나 failures에 한 번씩 넣는다.`,
+      );
+      writeLine("다음 명령: commit-analyses");
+      return 0;
+    }
     writeLine(
       `공고 분석 반영: 생성 ${result.createdCount}건, 재사용 ${result.reusedCount}건, 실패 ${result.failedCount}건, 남음 ${result.remainingCount}건`,
     );
@@ -650,10 +770,12 @@ export async function runPositionCommand(
   const result = await operations.finalize(
     paths,
     queueAnalysisRunId(paths.analysisQueue),
+    parsed.preferencesMissing,
   );
   writeLine(
     `최종화 완료: 순위 ${result.rankingCount}건, 이번 실행 분석 ${result.analyzedNowCount}건, 재사용 ${result.reusedCount}건, 대기 ${result.pendingSummary}`,
   );
+  if (result.saveNudge) writeLine("저장하면 다음 날부터 이어 쓴다");
   for (const warning of result.collectionWarnings) writeLine(warning);
   writeLine(
     `산출물: ${basename(paths.recommendation)}, ${basename(paths.report)}`,

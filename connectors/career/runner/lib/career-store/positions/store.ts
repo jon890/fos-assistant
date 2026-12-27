@@ -42,6 +42,7 @@ import { ExclusionService } from "./exclusion-service.ts";
 import { PolicyService } from "./policy-service.ts";
 import { PreferenceService } from "./preference-service.ts";
 import { RecommendationService } from "./recommendation-service.ts";
+import type { RunModelSync, StoredRunModel } from "./run-model.ts";
 
 /**
  * 공고 추천의 저장 모듈이다. 커리어 Backend 의 HTTP 경로 하나가 메서드 하나이고
@@ -83,21 +84,32 @@ export class PositionStore {
   saveCollection(
     body: unknown,
     idempotencyKey: string,
+    /** 다시 보기에서 모델 단계를 견줄 때 쓴다. 영수증 본문 밖이다. */
+    runModel?: StoredRunModel | null,
   ): Promise<PositionPreparationResponse> {
+    const currentTier = runModel?.tier ?? null;
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
       positionPreparationResponseSchema.parse(
         await this.collections.saveCollection(
           parseRequest(collectionRequestSchema, body),
+          new Date().toISOString(),
+          currentTier,
         ),
       ),
     );
   }
 
-  /** `POST /collection-runs/{id}/analysis-runs` */
+  /**
+   * `POST /collection-runs/{id}/analysis-runs`
+   *
+   * 모델은 영수증 본문에 넣지 않는다. 모델만 달라도 같은 요청이다.
+   * 이미 있는 실행의 모델은 여기서 고치지 않고 `recordAnalysisRunModel` 이 적는다.
+   */
   createPositionAnalysisRun(
     collectionRunId: string,
     idempotencyKey: string,
     candidateOrder: string[],
+    runModel?: StoredRunModel | null,
   ): Promise<AnalysisQueueResponse> {
     const body = { schemaVersion: 1, candidateOrder };
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () =>
@@ -105,9 +117,27 @@ export class PositionStore {
         await this.analyses.createPositionAnalysisRun(
           collectionRunId,
           parseRequest(analysisRunRequestSchema, body).candidateOrder,
+          new Date().toISOString(),
+          runModel ?? null,
         ),
       ),
     );
+  }
+
+  /** 결과 틀을 쓰는 명령이 실행 줄에 모델을 적는다. 영수증을 만들지 않는다. */
+  recordAnalysisRunModel(
+    analysisRunId: string,
+    model: StoredRunModel,
+  ): Promise<void> {
+    return this.analyses.recordAnalysisRunModel(analysisRunId, model);
+  }
+
+  /** 반영 직전 모델 비교다. 영수증 밖의 트랜잭션에서 실행 줄만 고친다. */
+  syncAnalysisRunModel(
+    analysisRunId: string,
+    model: StoredRunModel,
+  ): Promise<RunModelSync> {
+    return this.analyses.syncAnalysisRunModel(analysisRunId, model);
   }
 
   /** `POST /company-tier-runs/{id}/results` */
@@ -131,12 +161,15 @@ export class PositionStore {
     analysisRunId: string,
     body: unknown,
     idempotencyKey: string,
+    expectedModel?: StoredRunModel | null,
   ): Promise<AnalysisResultsResponse> {
     return runWithReceipt(this.db, idempotencyKey, body, 200, async () =>
       analysisResultsResponseSchema.parse(
         await this.analyses.saveAnalysisResults(
           analysisRunId,
           parseRequest(analysisResultsRequestSchema, body),
+          new Date().toISOString(),
+          expectedModel ?? null,
         ),
       ),
     );
@@ -146,8 +179,11 @@ export class PositionStore {
   createRecommendation(
     analysisRunId: string,
     idempotencyKey: string,
+    preferencesMissing = false,
   ): Promise<RecommendationResponse> {
-    const body = { schemaVersion: 1, analysisRunId };
+    const body = preferencesMissing
+      ? { schemaVersion: 1, analysisRunId, preferencesMissing: true }
+      : { schemaVersion: 1, analysisRunId };
     return runWithReceipt(this.db, idempotencyKey, body, 201, async () => {
       if (typeof analysisRunId !== "string") {
         throw new CareerStoreError(
@@ -157,9 +193,18 @@ export class PositionStore {
         );
       }
       return recommendationResponseSchema.parse(
-        await this.recommendations.createRecommendation(analysisRunId),
+        await this.recommendations.createRecommendation(
+          analysisRunId,
+          new Date().toISOString(),
+          preferencesMissing,
+        ),
       );
     });
+  }
+
+  /** 이 분석 실행의 추천이 저장 권유 문장을 냈는지 본다. */
+  saveNudgeShown(analysisRunId: string): Promise<boolean> {
+    return this.recommendations.isSaveNudgeShown(analysisRunId);
   }
 
   /** `GET /runs/{id}` */
