@@ -531,7 +531,6 @@ McpConnectionLiveness
 McpConnectorListTool
 McpContentDraftSnapshots
 McpContentDraftTools
-McpConversationTools
 McpCurrentCallerGuard
 McpDelegateStatusTools
 McpDelegateTools
@@ -539,7 +538,6 @@ McpFileSpacePut
 McpFileSpaceRead
 McpFileSpaceSearch
 McpFollowUpTools
-McpMediaObservationTools
 McpMemoryForgetTool
 McpMemoryKindsTool
 McpMemoryReadTool
