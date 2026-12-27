@@ -129,7 +129,7 @@ class HandoffDeferredSeatTest {
             mock(ApplicationEventPublisher.class), mock(ContinuedRoots.class), clock, mock(BrowserHumanCharge.class), mock(BrowserLoginHold.class),
             mock(ConnectorHandoffs.class), mock(BrowserLeftTabs.class), mock(ConnectorCatalogCache.class), cardKeys(), mock(CardLoginFinish.class));
         return new HandoffLoginContinuation(access, agents, chatTurns, chat, mock(ConversationEventHub.class), mock(ConversationNotices.class), tasks,
-            intake, loginTurns);
+            intake, loginTurns, mock(ApplicationEventPublisher.class));
     }
 
 

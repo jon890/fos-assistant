@@ -401,6 +401,32 @@ class CardDoneTurnOrderTest {
 
 
     @Test
+    @DisplayName("보안 확인 카드를 둔 채 같은 대화에 보낸 글의 답이 그 카드를 기다릴 때 다 했어요를 누르면, 그 답이 바로 브라우저를 받고 끝난 뒤 카드의 일을 이어 간다")
+    void pressedCardLetsWaitingAnswerOfSameConversationRun() throws Exception {
+        AgentExecution asking = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(asking).granted()).isTrue();
+        UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), asking, conversation);
+        browserTurns.refresh(owner.id());
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", asking.id());
+        TurnHandle handle = chatTurns.open(owner.id(), conversation.id());
+        AgentExecution next = McpCallSigner.running(executions, agents, owner.id(), conversation.id(), PROFILE, "fos-" + UUID.randomUUID());
+        assertThat(turnRequests.request(next).granted()).as("새 답은 열린 카드를 기다린다").isFalse();
+        browserTurns.refresh(owner.id());
+
+        assertThat(finish(card)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(outcomeOf(card)).as("새 답이 도는 동안 카드는 닫지 않는다").isNull();
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(next).granted()).as("마침을 누른 카드는 새 답을 막지 않는다").isTrue();
+
+        jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", next.id());
+        chatTurns.close(handle);
+        background.awaitIdle(Duration.ofSeconds(20));
+        assertThat(outcomeOf(card)).isEqualTo("DONE");
+        resumedAfter(next);
+    }
+
+
+    @Test
     @DisplayName("서비스 연결 카드와 보안 확인 카드가 함께 열린 답에서 보안 확인만 마치면, 이어 가는 답이 기다리던 다른 대화의 일보다 먼저 자리를 받는다")
     void cardAnswerTakesSeatWhileConnectionCardIsOpen() throws Exception {
         TurnHandle handle = chatTurns.open(owner.id(), conversation.id());

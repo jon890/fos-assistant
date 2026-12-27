@@ -282,8 +282,8 @@ public class HandoffButtons {
             if (quiet || !need.signIn() && need != HandoffNeed.CONNECTION) {
                 // 카드를 띄운 답이 아직 돌면 그 turn 이 닫힐 때 카드를 닫고 이어 간다. 값을 받는 카드의 단추는 답이 끝난 뒤 다시 누르게 거절한다
                 return new HandoffCloseView(loginContinuation.resumeWhenIdle(request, () -> {
-                    if (!quiet) {
-                        // 카드는 닫지 않았다. 다시 누르라고 알린다
+                    if (!quiet && handoffs.stillOpen(action)) {
+                        // 카드는 닫지 않았다. 다시 누르라고 알린다. 미루는 사이 다른 길로 닫혔으면 누를 카드가 없다
                         handoffs.changed(action);
                         notice(conversationId, PRESS_AGAIN);
                     }

@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import com.bifos.assistant.agent.application.AgentService;
+import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import com.bifos.assistant.browser.lock.application.dto.BrowserTurnHold;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.nextturn.application.port.HeldContinuations;
@@ -26,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -54,6 +56,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
     private final HandoffLoginTurns loginTurns;
     /** 대화가 바쁘거나 배포 중이라 미룬 이어 가기다. 같은 대화에서 다른 사이트의 카드가 함께 미뤄질 수 있어 대화마다 미룬 순서대로 둔다. 큐는 맵의 그 칸을 잡고만 고친다. */
     private final Map<Long, Deque<Deferred>> deferred = new ConcurrentHashMap<>();
+    /** 사람이나 서버가 마쳤고 닫기만 남은 카드다. 이어 가거나 열지 못할 때까지 둔다. */
+    private final Set<UUID> finished = ConcurrentHashMap.newKeySet();
+    private final ApplicationEventPublisher publisher;
 
 
     /**
@@ -74,7 +79,8 @@ public class HandoffLoginContinuation implements HeldContinuations {
         ConversationNotices notices,
         BackgroundTasks tasks,
         DeployIntake intake,
-        HandoffLoginTurns loginTurns) {
+        HandoffLoginTurns loginTurns,
+        ApplicationEventPublisher publisher) {
         this.access = access;
         this.agents = agents;
         this.turns = turns;
@@ -84,6 +90,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         this.tasks = tasks;
         this.intake = intake;
         this.loginTurns = loginTurns;
+        this.publisher = publisher;
     }
 
 
@@ -176,6 +183,15 @@ public class HandoffLoginContinuation implements HeldContinuations {
     }
 
 
+    /**
+     * 마침을 받아 두고 답이 끝나기를 기다리는 카드인가. 줄은 아직 열려 있지만 사람이 더 할 것이 없으므로 사람 차지로 세지 않는다. 세면 같은 대화의 도는 답이 그 카드를
+     * 기다리고, 카드는 그 답이 끝나야 닫혀 서로 기다린다.
+     */
+    public boolean finished(UUID card) {
+        return card != null && finished.contains(card);
+    }
+
+
     @Override
     public Set<Long> conversations() {
         return Set.copyOf(deferred.keySet());
@@ -191,6 +207,7 @@ public class HandoffLoginContinuation implements HeldContinuations {
         for (Deferred waiting = take(conversationId); waiting != null; waiting = take(conversationId)) {
             try {
                 boolean resumed = resume(waiting.continuation()) == HandoffCloseResult.RESUMED;
+                settled(waiting);
                 release(waiting);
                 if (resumed) {
                     return true;
@@ -207,10 +224,28 @@ public class HandoffLoginContinuation implements HeldContinuations {
             } catch (RuntimeException ex) {
                 log.warn("미룬 로그인 뒤 이어 가기를 열지 못했다 conversationId={} kind={}", conversationId, ex.getClass().getSimpleName());
             }
+            settled(waiting);
             release(waiting);
             waiting.onClosed().run();
+            ownerChanged(waiting);
         }
         return false;
+    }
+
+
+    /** 미룬 이어 가기를 열었거나 끝내 열지 못했다. 카드가 열린 채 남으면 다시 사람 차지로 센다. */
+    private void settled(Deferred waiting) {
+        if (waiting.continuation().card() != null) {
+            finished.remove(waiting.continuation().card());
+        }
+    }
+
+
+    /** 카드 줄은 바뀌지 않았지만 사람 차지인지가 달라졌다. 차례 줄이 다시 읽게 한다. */
+    private void ownerChanged(Deferred waiting) {
+        if (waiting.continuation().card() != null) {
+            publisher.publishEvent(new BrowserOwnerChanged(waiting.continuation().user().id()));
+        }
     }
 
 
@@ -230,6 +265,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
                 return next;
             }
             added[0] = true;
+            if (card != null) {
+                finished.add(card);
+            }
             if (first) {
                 next.addFirst(waiting);
             } else {
@@ -237,6 +275,9 @@ public class HandoffLoginContinuation implements HeldContinuations {
             }
             return next;
         });
+        if (added[0]) {
+            ownerChanged(waiting);
+        }
         return added[0];
     }
 

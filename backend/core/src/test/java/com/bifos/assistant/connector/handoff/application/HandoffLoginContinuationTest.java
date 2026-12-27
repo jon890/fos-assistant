@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.context.ApplicationEventPublisher;
 
 class HandoffLoginContinuationTest {
 
@@ -75,7 +76,7 @@ class HandoffLoginContinuationTest {
     private final HandoffLoginTurns loginTurns = mock(HandoffLoginTurns.class);
     private final AtomicInteger admissions = new AtomicInteger();
     private final HandoffLoginContinuation continuation = new HandoffLoginContinuation(
-        access, agents, turns, chat, events, notices, tasks, intake, loginTurns);
+        access, agents, turns, chat, events, notices, tasks, intake, loginTurns, mock(ApplicationEventPublisher.class));
 
 
     @BeforeEach

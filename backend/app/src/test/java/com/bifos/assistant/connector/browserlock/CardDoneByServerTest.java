@@ -26,8 +26,11 @@ import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
+import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
+import com.bifos.assistant.connector.workloop.application.LoginCardReopens;
 import com.bifos.assistant.mcp.McpCallSigner;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
@@ -72,6 +75,12 @@ class CardDoneByServerTest {
 
     @Autowired
     ConnectorHandoffs handoffs;
+
+    @Autowired
+    HandoffLoginContinuation continuation;
+
+    @Autowired
+    LoginCardReopens reopens;
 
     @Autowired
     ConnectorActionRepository actions;
@@ -205,6 +214,55 @@ class CardDoneByServerTest {
 
 
     @Test
+    @DisplayName("뒤에서 끝난 다시 로그인이 미뤄진 채 카드가 만료돼 다시 열기를 누르면, 여는 중에 멈추지 않고 답이 끝난 뒤 이어 간다")
+    void reopenIsNotDroppedAsDuplicate() throws Exception {
+        continuationStarts();
+        TurnHandle running = turns.open(owner.id(), conversation.id());
+        UUID id = card("LOGIN");
+        ConnectorAction card = actions.findByPublicId(id).orElseThrow();
+        assertThat(continuation.resumeWhenIdle(new LoginContinuationRequest(user(), conversation.id(), asking.id(), "다시 로그인했어요.",
+            () -> handoffs.close(card, false, HandoffOutcome.DONE), id, null), () -> {
+            })).isTrue();
+        assertThat(handoffs.close(card, false, HandoffOutcome.LOGIN_EXPIRED)).isTrue();
+        jdbc.update("UPDATE connector_action SET login_dispatch = 'REOPENABLE', login_site = 'naver.com' WHERE public_id = ?", bytes(id));
+
+        reopens.reopen(user(), conversation.id(), id);
+        assertThat(dispatchOf(id)).as("답이 도는 동안").isEqualTo("REOPENING");
+        turns.close(running);
+        background.awaitIdle(Duration.ofSeconds(20));
+
+        assertThat(dispatchOf(id)).isEqualTo("REOPENED");
+        verify(chat, times(1)).runContinuation(any(), eq(conversation.id()), any(), anyString(), eq(asking.id()), any());
+    }
+
+
+    private String dispatchOf(UUID card) {
+        return jdbc.queryForObject("SELECT login_dispatch FROM connector_action WHERE public_id = ?", String.class, bytes(card));
+    }
+
+
+    @Test
+    @DisplayName("미루는 사이 다른 창에서 그만둔 카드면, 이어 가지 못해도 다시 누르라는 알림 줄을 남기지 않는다")
+    void doesNotAskToPressClosedCard() throws Exception {
+        TurnHandle running = turns.open(owner.id(), conversation.id());
+        UUID id = card("HUMAN_BROWSER");
+        assertThat(finish(id)).isEqualTo(HandoffCloseResult.RESUMED);
+        assertThat(handoffs.close(actions.findByPublicId(id).orElseThrow(), false, HandoffOutcome.STOPPED)).isTrue();
+
+        jdbc.update("UPDATE agent SET enabled = FALSE WHERE id = ?", agent.id());
+        try {
+            turns.close(running);
+            background.awaitIdle(Duration.ofSeconds(20));
+        } finally {
+            jdbc.update("UPDATE agent SET enabled = TRUE WHERE id = ?", agent.id());
+        }
+
+        assertThat(outcomeOf(id)).isEqualTo("STOPPED");
+        assertThat(lines(MessageRole.SYSTEM)).isEmpty();
+    }
+
+
+    @Test
     @DisplayName("서버가 스스로 닫은 로그인 카드를 이어 가지 못해 다시 열면, 카드를 띄울 때 이미 알렸어도 알림을 한 건 더 낸다")
     void notifiesAgainWhenServerClosedCardReopens() {
         ConnectorAction card = actions.findByPublicId(card("LOGIN")).orElseThrow();
@@ -247,8 +305,12 @@ class CardDoneByServerTest {
 
 
     private HandoffCloseResult finish(UUID card) {
-        return buttons.close(new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role()), conversation.id(), card,
-            HandoffCloseOutcome.DONE);
+        return buttons.close(user(), conversation.id(), card, HandoffCloseOutcome.DONE);
+    }
+
+
+    private CurrentUser user() {
+        return new CurrentUser(owner.id(), owner.email(), owner.displayName(), owner.groupId(), owner.role());
     }
 
 
