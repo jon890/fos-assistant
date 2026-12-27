@@ -21,6 +21,7 @@ import com.bifos.assistant.orchestration.trace.application.dto.PluginCallEnded;
 import com.bifos.assistant.orchestration.trace.application.dto.ToolCallSucceeded;
 import com.bifos.assistant.orchestration.trace.application.dto.ToolTraceRecord;
 import com.bifos.assistant.orchestration.trace.application.port.PluginSecretArguments;
+import com.bifos.assistant.orchestration.trace.application.port.ToolFieldNames;
 import com.bifos.assistant.orchestration.trace.domain.entity.HermesSessionBinding;
 import com.bifos.assistant.orchestration.trace.infra.repository.HermesSessionBindingRepository;
 import com.bifos.assistant.runtime.domain.ToolDetailRedactor;
@@ -62,8 +63,9 @@ class RunTraceIntakeTest {
     private final LoginJudgeExecutions judges = mock(LoginJudgeExecutions.class);
     private final ModelTraceWriter modelTraces = mock(ModelTraceWriter.class);
     private final PluginSecretArguments secretArguments = mock(PluginSecretArguments.class);
+    private final ToolFieldNames toolFields = mock(ToolFieldNames.class);
     private final RunTraceIntake intake = new RunTraceIntake(bindings, executions, connectorBindings, connectorCalls, writer, events, judges, modelTraces,
-        secretArguments);
+        secretArguments, toolFields);
     private final AgentExecution execution = mock(AgentExecution.class);
 
 
@@ -192,11 +194,26 @@ class RunTraceIntakeTest {
 
 
     @Test
-    @DisplayName("실행 기록에 내용을 남기지 않는 도구는 실패해도 인자 대신 가린 까닭만 넘긴다")
-    void withholdsArgumentsOfWithheldTool() {
-        intake.receive(PROFILE, List.of(failedWith("mcp__fos_assistant__browser_simple_auth_request", "{\"name\":\"합성이름\"}")));
+    @DisplayName("내용을 남기지 않는 도구가 실패하면 그 도구가 선언한 칸 이름만 넘기고, 이름 자리에 온 영어 소문자 낱말도 글 없이 세기만 한다")
+    void keepsOnlyDeclaredNamesOfWithheldTool() {
+        String tool = "mcp__fos_assistant__browser_simple_auth_request";
+        when(toolFields.of(tool)).thenReturn(Set.of("name", "method"));
 
-        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN);
+        intake.receive(PROFILE, List.of(failedWith(tool, "{\"name\":\"합성이름\",\"hanbit\":{\"phone\":\"합성번호\"},\"합성값\":1}")));
+
+        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN + " 칸: name 모르는 칸 2개");
+    }
+
+
+    @Test
+    @DisplayName("내용을 남기지 않는 도구의 선언을 찾지 못하면 칸 이름을 하나도 넘기지 않고 수만 넘긴다")
+    void keepsNoNamesWhenWithheldToolIsNotFound() {
+        String tool = "mcp__fos_assistant__browser_simple_auth_request";
+        when(toolFields.of(tool)).thenReturn(Set.of());
+
+        intake.receive(PROFILE, List.of(failedWith(tool, "{\"name\":\"합성이름\",\"method\":\"합성값\"}")));
+
+        assertThat(captured().failedArguments()).isEqualTo(ToolDetailRedactor.WITHHELD_ARGUMENTS_HIDDEN + " 모르는 칸 2개");
     }
 
 

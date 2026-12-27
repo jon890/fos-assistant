@@ -122,5 +122,5 @@
 | 결정 | 종류 | ADR | 함께 고칠 원본 |
 | --- | --- | --- | --- |
 | DECISION1, DECISION2 | domain-policy | [ADR-20261225 / career-document-kinds](../../../adr/ADR-20261225-career-document-kinds.md) 가 목록을 두는 자리를 정한다 | [개인 지식 그래프 스펙](../../proactive/personal-knowledge/spec.md) DECISION3 에 예외를 적었다 |
-| DECISION3, DECISION12 | domain-policy | ADR 없음 | [커리어 근거 스펙](../../connectors/career-evidence/spec.md) 의 REQ5, DECISION13, DECISION28 과 커리어 스킬. 구현 PR 이 고친다 |
+| DECISION3, DECISION12 | domain-policy | ADR 없음 | [커리어 근거 스펙](../../connectors/career-evidence/spec.md) 의 REQ5, DECISION13, DECISION28 과 커리어 스킬. 구현 PR 이 고친다. 사용자가 켠 [공고 분석 시트](../../connectors/career-analysis-carry/spec.md)에는 까닭과 준비를 쓴다 |
 | DECISION13 | domain-policy | [ADR-20261204 / memory-auto-save](../../../adr/ADR-20261204-memory-auto-save.md) 의 예외다. 개정 줄은 구현 PR 이 단다 | [기억 저장 기준 스펙](../memory-capture-rules/spec.md) 머리에 예외를 적었다 |

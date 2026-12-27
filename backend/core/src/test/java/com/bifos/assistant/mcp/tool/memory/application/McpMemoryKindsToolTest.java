@@ -28,7 +28,7 @@ class McpMemoryKindsToolTest {
     @Test
     @DisplayName("모델이 받는 종류의 목록과 설명, 개수 한도가 종류 enum 과 같다. 종류를 더하고 상수를 빠뜨리면 이 테스트가 막는다")
     void definitionFollowsKinds() {
-        var kinds = registry.find(McpToolName.MEMORY_SET_KINDS).orElseThrow().inputSchema().properties().get(MemoryKindArguments.FIELD);
+        var kinds = TestToolCatalogs.definition(registry, McpToolName.MEMORY_SET_KINDS).inputSchema().properties().get(MemoryKindArguments.FIELD);
 
         assertThat(kinds.items().values()).containsExactlyElementsOf(Arrays.stream(MemoryKind.values()).map(MemoryKind::key).toList());
         assertThat(kinds.maxItems()).isEqualTo(MemoryKind.values().length);

@@ -1,10 +1,9 @@
 "use client";
 
+import { LINK_CLASS } from "@/lib/link-class";
 import Link from "next/link";
 import type { ComponentProps } from "react";
 import type { Components, ExtraProps } from "react-markdown";
-
-export const LINK_CLASS = "underline underline-offset-2";
 
 export type MarkdownLinkProps = ComponentProps<"a"> & ExtraProps;
 

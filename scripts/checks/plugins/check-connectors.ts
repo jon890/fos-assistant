@@ -151,8 +151,14 @@ async function main(): Promise<number> {
     join(gmail, "@types"),
     join(base, "core/bundle/package.ts"),
     join(base, "core/bundle/package.test.ts"),
+    join(base, "core/bundle/plugin-check-bundle.ts"),
+    join(base, "core/bundle/agent-skills.test.ts"),
   ]);
-  must("bun", ["test", join(base, "core/bundle/package.test.ts")]);
+  must("bun", [
+    "test",
+    join(base, "core/bundle/package.test.ts"),
+    join(base, "core/bundle/agent-skills.test.ts"),
+  ]);
   // 기본 플러그인(core/connector)의 테스트다. 예의 테스트는 example.test.ts 가 플러그인 자리에 펼쳐 돌리므로 폴더째 부르지 않는다.
   must("bun", [
     "test",

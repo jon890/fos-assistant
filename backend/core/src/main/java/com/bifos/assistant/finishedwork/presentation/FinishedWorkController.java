@@ -1,6 +1,6 @@
 package com.bifos.assistant.finishedwork.presentation;
 
-import com.bifos.assistant.finishedwork.application.FinishedWorkService;
+import com.bifos.assistant.finishedwork.application.service.FinishedWorkService;
 import com.bifos.assistant.shared.contract.chat.FinishedWorkView;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import java.time.LocalDate;

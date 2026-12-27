@@ -119,7 +119,7 @@ public class ArtifactStore {
         for (WalkedFile file : regularFilesUnder(folder)) {
             if (HTML.equals(extensionOf(file.path().getFileName().toString()))
                 && !file.modified().isBefore(since)) {
-                found.add(new ArtifactFoundFile(relativeOf(folder, file.path()), file.byteSize()));
+                found.add(new ArtifactFoundFile(relativeOf(folder, file.path()), file.byteSize(), file.modified()));
             }
         }
         return found;
