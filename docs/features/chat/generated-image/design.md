@@ -364,7 +364,7 @@ Hermes v1.0.8 의 `image_generate` 는 바탕 한 장 `image_url` 과 참고 목
 
 ### 도구
 
-`content_draft_image` 를 Control Plane MCP 에 더한다. 원고 도구와 같은 사전·사후 검사(`McpContentDraftTools.guarded`)와 오류 변환을 쓴다. 살펴보기 대화와 메시지 없는 자동 작업 대화에는 원고 도구처럼 쓸 수 없다.
+`content_draft_image` 를 Control Plane MCP 에 더한다. 원고 도구와 같은 사전·사후 검사(`ContentDraftCalls.guarded`)와 오류 변환을 쓴다. 살펴보기 대화와 메시지 없는 자동 작업 대화에는 원고 도구처럼 쓸 수 없다.
 
 | 인자 | 뜻 |
 | --- | --- |

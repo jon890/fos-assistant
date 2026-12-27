@@ -14,8 +14,12 @@ import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeArchiveTool;
 import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeWriteTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryForgetTool;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftSnapshots;
-import com.bifos.assistant.mcp.tool.contentdraft.application.McpContentDraftTools;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftImageTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftPreviewTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftReadTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftSaveTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.service.McpContentDraftWriteTool;
+import com.bifos.assistant.mcp.tool.contentdraft.application.support.ContentDraftCalls;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationListTool;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.service.McpMediaObservationRecordTool;
 import com.bifos.assistant.mcp.tool.mediaobservation.application.support.MediaObservationCalls;
@@ -112,8 +116,8 @@ public final class TestToolCatalogs {
             new McpReportTool(null), new McpBrowserFileTool(null, null, null, null), new McpArtifactTool(null, null), new McpTaskKnowledgeWrites(null, null, null, null, null, null, null, null, null, null, null), new McpFollowUpTools(null, null, null, null, new ServiceTimeProperties("Asia/Seoul"), null, null),
             new McpConversationSearchTool(null, new PastConversationCalls(null)), new McpConversationReadTool(null, new PastConversationCalls(null)), new McpWorkTreeListTool(null, new WorkTreeCalls()), new McpWorkTreeReadTool(null, new WorkTreeCalls()), new McpFileSpacePut(null, null, null),
             new McpFileSpaceSearch(null, null, null), new McpFileSpaceRead(null, null), new McpTaskKnowledgeRead(null, null, null, null, null, null, null, null),
-            new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftTools(null, null, null, null, null),
-            new McpContentDraftSnapshots(null, null, null, null), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
+            new McpMediaObservationListTool(null, new MediaObservationCalls(null, null)), new McpMediaObservationRecordTool(null, null, new MediaObservationCalls(null, null)), new McpContentDraftWriteTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftReadTool(null, new ContentDraftCalls(null, null)), new McpContentDraftImageTool(null, new ContentDraftCalls(null, null)),
+            new McpContentDraftPreviewTool(null, null, new ContentDraftCalls(null, null)), new McpContentDraftSaveTool(null, new ContentDraftCalls(null, null)), new McpAgentListTool(null, null), new McpAskAnswerTool(null, null),
             new McpDelegateTools(null, null, null, null, null, null, null, properties), new McpDelegateStatusTools(null, null, null, null, null, null, properties)));
     }
 
