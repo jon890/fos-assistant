@@ -443,7 +443,7 @@ public class ConnectorHandoffs {
 
     /**
      * {@link #close} 로 닫은 카드를 다시 연다. 이어 가는 실행을 시작하지 못해 사람이 다시 눌러야 할 때 부른다.
-     * 사람이 방금 누른 카드가 아니면 부르는 쪽이 {@link #announce} 로 알림을 다시 낸다.
+     * 사람이 방금 누른 카드가 아니면 {@link #giveBackAndNotify} 를 쓴다.
      *
      * @param outcome 닫을 때 적은 까닭
      * @return 되돌렸으면 참
@@ -458,6 +458,23 @@ public class ConnectorHandoffs {
             simpleAuths.reopened(action.publicId());
         });
         afterCommit(action);
+        return true;
+    }
+
+
+    /**
+     * 서버가 스스로 닫은 카드를 다시 열고 알린다. 사람이 화면을 떠났을 수 있어, 카드를 띄울 때 이미 알렸어도 한 건을 더 낸다.
+     *
+     * @param outcome 닫을 때 적은 까닭
+     * @return 되돌렸으면 참
+     */
+    @Transactional
+    public boolean giveBackAndNotify(ConnectorAction action, HandoffOutcome outcome) {
+        if (!giveBack(action, outcome)) {
+            return false;
+        }
+        // 받은 줄은 닫힌 때의 값일 수 있어 다시 연 줄을 읽어 알린다
+        handoffs.findByPublicId(action.publicId()).ifPresent(card -> openings.renotify(card, notice(card)));
         return true;
     }
 

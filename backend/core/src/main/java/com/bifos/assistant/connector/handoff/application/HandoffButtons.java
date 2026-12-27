@@ -273,8 +273,10 @@ public class HandoffButtons {
                 }
                 return didClose;
             }, handoffId, new GiveBack(() -> {
-                if (handoffs.giveBack(action, closed) && quiet) {
-                    handoffs.announce(action);
+                if (quiet) {
+                    handoffs.giveBackAndNotify(action, closed);
+                } else {
+                    handoffs.giveBack(action, closed);
                 }
             }, PRESS_AGAIN));
             if (quiet || !need.signIn() && need != HandoffNeed.CONNECTION) {

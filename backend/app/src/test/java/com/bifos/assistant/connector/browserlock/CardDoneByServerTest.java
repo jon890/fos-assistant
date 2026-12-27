@@ -21,6 +21,10 @@ import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
+import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffButtons;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseOutcome;
 import com.bifos.assistant.connector.handoff.application.dto.HandoffCloseResult;
@@ -65,6 +69,12 @@ class CardDoneByServerTest {
 
     @Autowired
     HandoffButtons buttons;
+
+    @Autowired
+    ConnectorHandoffs handoffs;
+
+    @Autowired
+    ConnectorActionRepository actions;
 
     @Autowired
     AppUserRepository users;
@@ -194,6 +204,27 @@ class CardDoneByServerTest {
     }
 
 
+    @Test
+    @DisplayName("서버가 스스로 닫은 로그인 카드를 이어 가지 못해 다시 열면, 카드를 띄울 때 이미 알렸어도 알림을 한 건 더 낸다")
+    void notifiesAgainWhenServerClosedCardReopens() {
+        ConnectorAction card = actions.findByPublicId(card("LOGIN")).orElseThrow();
+        handoffs.announce(card);
+        assertThat(notices()).isEqualTo(1);
+        assertThat(handoffs.close(card, false, HandoffOutcome.DONE)).isTrue();
+
+        assertThat(handoffs.giveBackAndNotify(card, HandoffOutcome.DONE)).isTrue();
+
+        assertThat(notices()).isEqualTo(2);
+        assertThat(handoffs.giveBackAndNotify(card, HandoffOutcome.DONE)).as("이미 열려 있다").isFalse();
+        assertThat(notices()).isEqualTo(2);
+    }
+
+
+    private Integer notices() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notification WHERE user_id = ?", Integer.class, owner.id());
+    }
+
+
     private void continuationStarts() {
         doAnswer(call -> {
             started(call.getArgument(5));
@@ -226,13 +257,14 @@ class CardDoneByServerTest {
     }
 
 
+    /** 승인이 필요 없는 도구가 넘긴 카드다. 실제 줄처럼 상태를 비운다. 채우면 전하지 않은 승인 결과로 읽힌다. */
     private UUID card(String need) {
         UUID publicId = UUID.randomUUID();
         Timestamp at = Timestamp.from(Instant.now());
         jdbc.update(
             "INSERT INTO connector_action (public_id, user_id, agent_id, connector_id, tool_name, hermes_tool, risk, decision,"
                 + " passed, status, origin_execution_id, conversation_id, dedupe_key, args_sha256, created_at, handoff_need, handoff_at)"
-                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_page_act', 'fos_browser_page_act', 'READ', 'ALLOWED', TRUE, 'SUCCEEDED', ?, ?, ?,"
+                + " VALUES (?, ?, ?, 'fos-assistant', 'browser_page_act', 'fos_browser_page_act', 'READ', 'ALLOWED', TRUE, NULL, ?, ?, ?,"
                 + " ?, ?, ?, ?)",
             bytes(publicId), owner.id(), agent.id(), asking.id(), conversation.id(), UUID.randomUUID().toString(), "0".repeat(64), at, need, at);
         return publicId;

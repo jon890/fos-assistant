@@ -244,7 +244,6 @@ class HandoffButtonsLoginTabTest {
         UUID id = goneLoginCard();
         when(logins.confirmApproval(any(), any(), any(), any(), any())).thenReturn(LoginProof.CONFIRMED);
         ConnectorAction card = repository.findByPublicId(id).orElseThrow();
-        when(handoffs.giveBack(card, HandoffOutcome.DONE)).thenReturn(true);
         List<LoginContinuationRequest> requests = new ArrayList<>();
         when(continuation.resume(any())).thenAnswer(call -> {
             requests.add(call.getArgument(0));
@@ -258,8 +257,8 @@ class HandoffButtonsLoginTabTest {
         LoginContinuationRequest.GiveBack giveBack = requests.getFirst().giveBack();
         assertThat(giveBack.notice()).isEqualTo(HandoffButtons.PRESS_AGAIN);
         giveBack.reopen().run();
-        verify(handoffs).giveBack(card, HandoffOutcome.DONE);
-        verify(handoffs, times(pressed ? 0 : 1)).announce(card);
+        verify(handoffs, times(pressed ? 1 : 0)).giveBack(card, HandoffOutcome.DONE);
+        verify(handoffs, times(pressed ? 0 : 1)).giveBackAndNotify(card, HandoffOutcome.DONE);
     }
 
 

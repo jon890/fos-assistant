@@ -266,11 +266,8 @@ public class HandoffRelogins {
             return false;
         }
         var continuation = new LoginContinuationRequest(owner.get(), action.conversationId(), action.originExecutionId(),
-            RELOGGED_MESSAGE, () -> handoffs.close(action, false, HandoffOutcome.DONE), action.publicId(), new GiveBack(() -> {
-                if (handoffs.giveBack(action, HandoffOutcome.DONE)) {
-                    handoffs.announce(action);
-                }
-            }, HandoffButtons.PRESS_AGAIN));
+            RELOGGED_MESSAGE, () -> handoffs.close(action, false, HandoffOutcome.DONE), action.publicId(),
+            new GiveBack(() -> handoffs.giveBackAndNotify(action, HandoffOutcome.DONE), HandoffButtons.PRESS_AGAIN));
         try {
             if (!this.continuation.resumeWhenIdle(continuation, () -> handoffs.announce(action))) {
                 return false;
