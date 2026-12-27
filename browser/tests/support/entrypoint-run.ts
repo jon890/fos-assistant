@@ -190,8 +190,15 @@ export async function runMain(t: TestContext, options: RunOptions = {}) {
     now: () => options.clock?.(services.length) ?? slept,
     // 살아 있음 확인과 CDP 포트 확인의 간격은 다음 차례로 넘기고, 다시 띄우기 간격만 기록한다
     sleep: (ms) => {
+      // 250 은 CDP 확인이라 시각을 앞으로 보낸다. 500 과 1_000 은 다시 띄우기, 2_000 은 살아 있음 확인이다.
+      // 그 밖은 CDP 확인 간격을 바꾼 경우라 시각이 멈춰 테스트가 끝나지 않는다. 바로 실패시킨다.
       if (ms === 250) slept += ms;
-      else if (ms !== 2_000) sleeps.push(ms);
+      else if (ms === 500 || ms === 1_000) sleeps.push(ms);
+      else if (ms !== 2_000) {
+        assert.fail(
+          `시작 스크립트가 모르는 간격 ${ms}ms 를 쉬었습니다. CDP 확인 간격이면 시각을 앞으로 보내야 합니다`,
+        );
+      }
       return new Promise((resolve) => setImmediate(resolve));
     },
     onStopSignal: (handler) => {

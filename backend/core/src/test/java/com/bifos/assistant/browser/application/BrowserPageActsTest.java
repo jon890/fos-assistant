@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.CoverElement;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.PageDialogs;
@@ -56,7 +57,6 @@ import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.util.function.Predicate;
-import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -83,7 +83,6 @@ class BrowserPageActsTest {
 
     private static final Instant NOW = Instant.parse("2026-11-29T00:00:00Z");
     private static final Long OWNER = 7L;
-    private static final URI CDP = URI.create("http://192.0.2.10:9222");
     private static final String URL = "https://booking.example.com/apply";
     private static final String ELEMENTS = """
         [{"ref":"e1","kind":"input","effect":"blocked","label":"이름","input_type":"text"},
@@ -142,10 +141,10 @@ class BrowserPageActsTest {
         when(users.findById(OWNER)).thenReturn(Optional.of(owner));
         UserBrowser browser = UserBrowser.create(OWNER, "p7", NOW);
         browser.beginStart(NOW);
-        browser.markRunning("c-owner", NOW);
+        browser.markRunning(new BrowserRef("c-owner"), NOW);
         ReflectionTestUtils.setField(browser, "id", 11L);
         when(repository.findByUserId(OWNER)).thenReturn(Optional.of(browser));
-        when(runtime.cdpAddress("c-owner")).thenReturn(Optional.of(CDP));
+        when(runtime.locate(new BrowserRef("c-owner"))).thenReturn(true);
         when(stops.watch(anyLong(), any())).thenAnswer(call -> {
             kick.set(call.getArgument(1));
             return (BrowserUsageHandle)() -> {

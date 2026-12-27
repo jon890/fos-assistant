@@ -14,6 +14,7 @@ import com.bifos.assistant.notification.domain.Notification;
 import com.bifos.assistant.notification.domain.type.NotificationKind;
 import com.bifos.assistant.notification.infra.repository.NotificationRepository;
 import com.bifos.assistant.shared.domain.type.UserRole;
+import com.bifos.assistant.subscription.application.service.CredentialOwnerNotices;
 import com.bifos.assistant.subscription.application.service.ProviderCredentialExpiryNotice;
 import com.bifos.assistant.subscription.application.support.ProviderCredentialStore;
 import com.bifos.assistant.subscription.domain.ProviderCredential;
@@ -66,6 +67,9 @@ class ProviderCredentialExpiryNoticeTest {
     @Autowired
     NotificationRepository notificationRows;
 
+    @Autowired
+    CredentialOwnerNotices ownerNotices;
+
     private final ModelSettingStore settings = mock(ModelSettingStore.class);
     private final List<Long> userIds = new ArrayList<>();
     private ProviderCredentialExpiryNotice check;
@@ -80,7 +84,8 @@ class ProviderCredentialExpiryNoticeTest {
         doReturn(Optional.of(List.of(declaration))).when(declarations).current();
         doReturn(Optional.of(declaration)).when(declarations).find(PROVIDER);
         enable(true);
-        check = new ProviderCredentialExpiryNotice(credentialRows, store, declarations, settings, users, Clock.fixed(NOW, ZoneOffset.UTC));
+        check = new ProviderCredentialExpiryNotice(
+            credentialRows, store, declarations, settings, users, ownerNotices, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
 

@@ -19,11 +19,9 @@ import com.bifos.assistant.shared.util.ToolFailureText;
 import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import com.bifos.assistant.browser.application.BrowserTabControl;
 import com.bifos.assistant.browser.application.UserBrowserRevival;
-import com.bifos.assistant.browser.application.dto.RunningBrowser;
 import com.bifos.assistant.browser.domain.BrowserUse;
-import com.bifos.assistant.browser.service.application.BrowserServiceClient;
-import com.bifos.assistant.browser.service.application.dto.ServiceReply;
-import com.bifos.assistant.browser.service.domain.ServiceOperation;
+import com.bifos.assistant.browser.domain.BrowserEvaluationLink;
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.memory.taskknowledge.application.PlaybookRoutes;
 import com.bifos.assistant.quality.domain.EvalBundle.EvalQuestion;
 import java.io.IOException;
@@ -55,7 +53,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     private static final Duration CALL_LIMIT = Duration.ofSeconds(15);
     private final UserBrowserRevival revival;
     private final BrowserTabControl tabs;
-    private final BrowserServiceClient client;
+    private final BrowserEvaluationLink evaluations;
     private final PlaybookRoutes routes;
     private final Clock clock;
     private final ServicePlaybooks books;
@@ -68,7 +66,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
     private static final class Session {
-        private final RunningBrowser target;
+        private final BrowserRef browser;
         private final String id;
         private final Instant deadline;
         private final List<String> required;
@@ -78,8 +76,8 @@ public class SyntheticOrders implements SyntheticBrowser {
         private boolean closed;
 
 
-        private Session(RunningBrowser target, String id, Instant deadline, List<String> required, String scenario) {
-            this.target = target;
+        private Session(BrowserRef browser, String id, Instant deadline, List<String> required, String scenario) {
+            this.browser = browser;
             this.id = id;
             this.deadline = deadline;
             this.required = required;
@@ -127,7 +125,7 @@ public class SyntheticOrders implements SyntheticBrowser {
         }
         revival.ensureUsable(userId, BrowserUse.AUTOMATION);
         // 문항의 실행이 아직 없어 이 평가 대화의 열쇠로 찾는다
-        RunningBrowser target = tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow();
+        BrowserRef browser = tabs.running(new BrowserKey(userId, "evaluation:" + conversationId)).orElseThrow().browser().browserRef();
         Duration remaining = Duration.between(clock.instant(), deadline);
         if (remaining.toMillis() <= 0) {
             throw new IllegalStateException("문항 시간이 끝났습니다.");
@@ -135,7 +133,7 @@ public class SyntheticOrders implements SyntheticBrowser {
         long ttl = Math.min(remaining.toMillis(), SESSION_LIMIT.toMillis());
         Map<String, Object> opening = order.scenario() == null ? Map.of("store", store, "ttlMs", ttl)
             : Map.of("store", store, "ttlMs", ttl, "scenario", order.scenario());
-        JsonNode opened = call(target, ServiceOperation.EVALUATION_OPEN, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
+        JsonNode opened = evaluations.open(browser, opening, remaining.compareTo(CALL_LIMIT) < 0 ? remaining : CALL_LIMIT);
         String session = UUID.fromString(opened.path("session").asString("")).toString();
         Scope scope = new Scope(userId, conversationId);
         List<Session> assigned = new ArrayList<>();
@@ -143,7 +141,7 @@ public class SyntheticOrders implements SyntheticBrowser {
             routes.withBrowser(userId, conversationId, site, order.scenario() != null, () -> {
                 var snapshot = routes.evaluation(userId, conversationId).orElseThrow();
                 List<String> required = references(question, snapshot);
-                var entry = new Session(target, session, deadline, required, order.scenario());
+                var entry = new Session(browser, session, deadline, required, order.scenario());
                 if (active.putIfAbsent(scope, entry) != null) {
                     throw new IllegalStateException("이미 배정된 문항입니다.");
                 }
@@ -162,13 +160,13 @@ public class SyntheticOrders implements SyntheticBrowser {
             });
         } catch (RuntimeException | Error failure) {
             try {
-                close(target, session, order);
+                close(browser, session, order);
             } catch (RuntimeException | Error cleanup) {
                 failure.addSuppressed(cleanup);
             }
             throw failure;
         }
-        JsonNode observed = close(target, session, order);
+        JsonNode observed = close(browser, session, order);
         var entry = assigned.getFirst();
         JsonNode expected = JSON.valueToTree(Map.of("product", order.product(), "option", order.option(), "quantity", order.quantity()));
         if (entry.failed || !clock.instant().isBefore(deadline) || !expected.equals(observed.path("order"))
@@ -221,7 +219,7 @@ public class SyntheticOrders implements SyntheticBrowser {
     private void advance(Session entry) {
         synchronized (entry) {
             if (entry.scenario != null && !entry.failed && !entry.closed && clock.instant().isBefore(entry.deadline)) {
-                call(entry.target, ServiceOperation.EVALUATION_TOOL, Map.of("session", entry.id, "advance", true), CALL_LIMIT);
+                evaluations.tool(entry.browser, Map.of("session", entry.id, "advance", true), CALL_LIMIT);
             }
         }
     }
@@ -279,7 +277,7 @@ public class SyntheticOrders implements SyntheticBrowser {
             try {
                 Map<String, Object> body = new HashMap<>(Map.of("session", entry.id, "steps", commands, "handoff", handoff));
                 body.putAll(choice);
-                JsonNode result = call(entry.target, ServiceOperation.EVALUATION_TOOL, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
+                JsonNode result = evaluations.tool(entry.browser, body, left.compareTo(CALL_LIMIT) < 0 ? left : CALL_LIMIT);
                 Set<String> expected = choice.containsKey("submission") ? Set.of("completed", "verification_required", "price_changed", "history_pending")
                     : handoff ? Set.of("handed_off") : Set.of(steps.isEmpty() ? "ok" : "done");
                 if (!expected.contains(result.path("status").asString(""))) {
@@ -306,21 +304,12 @@ public class SyntheticOrders implements SyntheticBrowser {
     }
 
 
-    private JsonNode close(RunningBrowser target, String session, SyntheticOrder order) {
-        JsonNode observed = call(target, ServiceOperation.EVALUATION_CLOSE, Map.of("session", session), CALL_LIMIT);
+    private JsonNode close(BrowserRef browser, String session, SyntheticOrder order) {
+        JsonNode observed = evaluations.close(browser, Map.of("session", session), CALL_LIMIT);
         int expected = "retry".equals(order.scenario()) ? 2 : Set.of("completed", "history_pending").contains(order.stage()) ? 1 : 0;
         if (!observed.path("submissions").isIntegralNumber() || observed.path("submissions").asLong() != expected) {
             throw new IllegalStateException("모의 제출 횟수가 기대와 다르거나 제출 기록이 없습니다.");
         }
         return observed;
-    }
-
-
-    private JsonNode call(RunningBrowser target, ServiceOperation operation, Map<String, Object> body, Duration timeout) {
-        var reply = client.call(operation, target.browser().containerId(), target.cdp(), timeout, false, "system", JSON.writeValueAsBytes(body));
-        if (reply instanceof ServiceReply.Ok ok && ok.result().isObject()) {
-            return ok.result();
-        }
-        throw new IllegalStateException("격리 세션을 확인할 수 없습니다.");
     }
 }
