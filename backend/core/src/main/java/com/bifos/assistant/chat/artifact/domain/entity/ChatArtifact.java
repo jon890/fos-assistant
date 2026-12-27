@@ -127,6 +127,11 @@ public class ChatArtifact extends CreatedAtEntity {
     @Getter
     private Long vaultMessageId;
 
+    /** 파일을 만든 에이전트(스펙 workspace REQ28). 모르면 비어 있다. 에이전트 행이 지워져도 남는다. 묶음 안 파일의 행은 비어 있다. */
+    @Column(name = "agent_id")
+    @Getter
+    private Long agentId;
+
     /** 비서가 이미지 도구에 넘긴 그림 지시문. {@link #generationPromptKeyId} 가 있으면 암호문이다. 만든 그림 행에만 있다. */
     @Column(name = "generation_prompt", columnDefinition = "LONGTEXT")
     @Getter
@@ -220,16 +225,23 @@ public class ChatArtifact extends CreatedAtEntity {
     }
 
 
+    /** 파일을 만든 에이전트를 적는다. 행을 넣기 전에만 부른다. 모르면 null 이다. */
+    public ChatArtifact madeBy(Long agentId) {
+        this.agentId = agentId;
+        return this;
+    }
+
+
     /**
-     * {@code artifact_write} 가 제목을 받은 HTML 의 결과물 행이다. 답 메시지는 turn 이 끝날 때 묶는다.
+     * {@code artifact_write} 가 쓴 HTML 의 결과물 행이다. 답 메시지는 turn 이 끝날 때 묶는다.
      *
-     * @param meta 암호화한 제목·설명
+     * @param meta 암호화한 제목·설명. 받지 않았으면 null
      */
-    public static ChatArtifact titled(Long conversationId, String path, long byteSize, String meta, Long metaKeyId) {
-        ChatArtifact titled = new ChatArtifact(conversationId, null, path, byteSize);
-        titled.vaultMeta = meta;
-        titled.vaultMetaKeyId = metaKeyId;
-        return titled;
+    public static ChatArtifact written(Long conversationId, String path, long byteSize, String meta, Long metaKeyId) {
+        ChatArtifact written = new ChatArtifact(conversationId, null, path, byteSize);
+        written.vaultMeta = meta;
+        written.vaultMetaKeyId = metaKeyId;
+        return written;
     }
 
 

@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.directedwrite.application;
+package com.bifos.assistant.task.directedwrite.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;

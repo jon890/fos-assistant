@@ -28,6 +28,8 @@ type Item = {
   conversationId: string | null;
   conversationTitle: string | null;
   fromWorkspace?: boolean;
+  /** 가짜 목록이 에이전트 조건에 쓰는 값이다. 응답 칸이 아니다 */
+  agent?: string;
 };
 
 const TRIP = "11111111-1111-4111-8111-111111111111";
@@ -114,6 +116,8 @@ async function fakeList(
     limit?: number;
     full?: boolean;
     fail?: () => boolean;
+    /** 고를 수 있는 에이전트의 이름이다. 파일이 남은 것만 응답에 든다 */
+    agents?: Record<string, string | null>;
     /** 여러 개 지우기에서 지우지 못할 번호다. `"abort"` 면 연결을 끊는다 */
     bulkFail?: number[] | "abort";
   } = {},
@@ -140,6 +144,7 @@ async function fakeList(
           kindMatches(params.get("kind"), candidate) &&
           (!params.get("conversation") ||
             candidate.conversationId === params.get("conversation")) &&
+          (!params.get("agent") || candidate.agent === params.get("agent")) &&
           (q === "" ||
             [
               candidate.title,
@@ -160,6 +165,11 @@ async function fakeList(
           ),
           quotaBytes: 5 * GIB,
           full: options.full ?? false,
+          agents: Object.entries(options.agents ?? {})
+            .filter(([key]) =>
+              items.some((candidate) => candidate.agent === key),
+            )
+            .map(([key, name]) => ({ key, name })),
         },
       });
     },
@@ -373,6 +383,90 @@ test("파일의 목록, 필터링, 미리보기와 한 개 또는 여러 개 지
     await expect(usage).toHaveText("4.0 KB / 5 GB 사용");
     await expect(bar).toHaveCount(0);
     await expect(page.getByTestId("my-files-check")).toHaveCount(0);
+  });
+});
+
+test("에이전트를 고르면 사진과 파일이 함께 좁혀지고 검색, 종류와 같이 쓰며 하나뿐이면 보이지 않는다 @both", async ({
+  page,
+}) => {
+  await fixBrowserTime(page, NOW);
+  const { requests } = await fakeList(page, {
+    agents: { career: "커리어 도우미", ledger: "가계부", "~deleted": null },
+    items: [
+      photo(20, { title: "증명 사진", agent: "career" }),
+      photo(19, { title: "영수증", agent: "ledger" }),
+      item(9, { path: "resume.md", title: "이력서", agent: "career" }),
+      item(8, {
+        path: "apply.csv",
+        kind: "TABLE",
+        title: "지원 현황",
+        agent: "career",
+      }),
+      item(7, {
+        path: "ledger.csv",
+        kind: "TABLE",
+        title: "11월 지출",
+        agent: "ledger",
+      }),
+      item(6, { title: "예전 비서의 메모", agent: "~deleted" }),
+      item(5, { title: "만든 이를 모르는 파일" }),
+    ],
+  });
+  await page.goto("/files");
+  const choice = page.getByRole("combobox", { name: "만든 에이전트" });
+
+  await test.step("파일이 있는 에이전트만 고를 수 있고 지운 에이전트는 이름 대신 지운 에이전트로 보인다", async () => {
+    await expect(choice.getByRole("option")).toHaveText([
+      "모든 에이전트",
+      "커리어 도우미",
+      "가계부",
+      "지운 에이전트",
+    ]);
+    await expect(rows(page)).toHaveCount(5);
+    expect(await horizontalOverflow(page)).toBe(0);
+  });
+
+  await test.step("고르면 사진과 파일이 함께 좁혀지고 종류와 낱말을 더 고를 수 있다", async () => {
+    await choice.selectOption({ label: "커리어 도우미" });
+    await expect(rows(page)).toHaveCount(2);
+    await expect(photos(page)).toHaveCount(1);
+    expect(requests.at(-1)?.get("agent")).toBe("career");
+    await page
+      .getByRole("group", { name: "종류" })
+      .getByRole("button", { name: "표" })
+      .click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText("지원 현황");
+    await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("없음");
+    await expect(page.getByText("찾은 파일이 없어요")).toBeVisible();
+    await page.getByRole("searchbox", { name: "내 파일 찾기" }).fill("");
+    await page
+      .getByRole("group", { name: "종류" })
+      .getByRole("button", { name: "전체" })
+      .click();
+  });
+
+  await test.step("고른 에이전트의 마지막 파일을 지우면 전체로 돌아가고 고를 것에서 빠진다", async () => {
+    await choice.selectOption({ label: "지운 에이전트" });
+    await expect(rows(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "예전 비서의 메모 지우기" }).click();
+    await confirmRemove(page);
+    await expect(rows(page)).toHaveCount(4);
+    await expect(choice).toHaveValue("");
+    await expect(choice.getByRole("option")).toHaveCount(3);
+  });
+
+  await test.step("여러 개를 지워 에이전트가 하나만 남으면 고르기가 사라진다", async () => {
+    await page.getByRole("button", { name: "선택", exact: true }).click();
+    for (const name of ["영수증", "11월 지출"])
+      await page.getByRole("button", { name: `${name} 고르기` }).click();
+    await page.getByRole("button", { name: "2개 지우기" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "지우기" })
+      .click();
+    await expect(rows(page)).toHaveCount(3);
+    await expect(choice).toHaveCount(0);
   });
 });
 

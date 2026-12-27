@@ -244,6 +244,20 @@ test("용량 줄은 쓴 만큼과 전체를 보이고 가득 찼을 때만 새 �
   assert.match(text(usage(true)), /가득 찼어요. 새 파일이 들어오지 않으니/);
 });
 
+test("에이전트 고르기는 파일이 있는 에이전트가 둘 이상일 때만 보이고 고른 채 하나만 남으면 풀 수 있게 남는다", () => {
+  const career = { key: "career", name: "커리어 도우미" };
+  const deleted = { key: "~deleted", name: null };
+  const choice = (agents: object[], agent: string | null = null) =>
+    text(draw("AgentChoice", { agents, agent, onAgent: () => {} }));
+  assert.equal(choice([]), "");
+  assert.equal(choice([career]), "");
+  assert.match(
+    choice([career, deleted]),
+    /모든 에이전트.*커리어 도우미.*지운 에이전트/,
+  );
+  assert.match(choice([career], "career"), /모든 에이전트/);
+});
+
 test("빈 목록은 사진과 파일, 필터마다 다른 안내를, 실패는 까닭과 다시 읽기를 보인다", () => {
   const state = (props: object) =>
     text(
@@ -263,7 +277,7 @@ test("빈 목록은 사진과 파일, 필터마다 다른 안내를, 실패는 �
   assert.match(state({ filtered: true }), /찾은 파일이 없어요/);
   assert.match(
     state({ photos: true, filtered: true }),
-    /찾은 사진이 없어요.*대화 필터를 풀어/,
+    /찾은 사진이 없어요.*고른 조건을 풀어/,
   );
   assert.match(
     state({ failure: "지금은 보관하거나 열 수 없어요" }),

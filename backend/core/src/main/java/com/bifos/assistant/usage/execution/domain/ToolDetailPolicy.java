@@ -32,15 +32,12 @@ public final class ToolDetailPolicy {
     /** 읽은 주소가 시작 사건에 실리는 도구다. 주소에서 사이트 이름만 보인다. */
     private static final String PAGE_READ_TOOL = "web_extract";
 
-    /** 검색어나 읽은 주소가 시작 사건에만 있는 웹 도구다. 끝 줄만 읽는 쪽은 그 호출의 시작 줄을 함께 읽는다. */
-    public static final Set<String> STARTED_TARGET_TOOLS = Set.of("web_search", PAGE_READ_TOOL);
+    /** 검색어나 사진 질문, 읽은 주소가 시작 사건에만 있는 도구다. 끝 줄만 읽는 쪽은 그 호출의 시작 줄을 함께 읽는다. */
+    public static final Set<String> STARTED_TARGET_TOOLS = Set.of("web_search", "vision_analyze", PAGE_READ_TOOL);
 
     /** 웹 주소에서 호스트만 잡는다. 사용자 정보와 port, 경로, 질의는 잡지 않는다. */
     private static final Pattern WEB_ADDRESS = Pattern.compile(
         "(?is)https?://(?:[^/?#\\\\\\s]*@)?([\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+)+)\\.?(?::\\d*)?(?:[/?#\\\\].*)?");
-
-    /** 밖에서 열 수 없는 호스트다. IP 주소와 내부 이름이다. */
-    private static final Pattern INTERNAL_HOST = Pattern.compile("[\\d.]+|.*\\.(?:localhost|local|internal)");
 
     /** 저장할 때 내용을 통째로 가려 남긴 자리 글이다. 덧붙임이 저장되지 않은 줄로 본다. */
     private static final Pattern WITHHELD_WHOLE = Pattern.compile("\\[[^\\[\\]]*가림[^\\[\\]]*]");
@@ -92,6 +89,6 @@ public final class ToolDetailPolicy {
             return null;
         }
         String host = matcher.group(1).toLowerCase(Locale.ROOT);
-        return INTERNAL_HOST.matcher(host).matches() ? null : host;
+        return InternalHosts.contains(host) ? null : host;
     }
 }

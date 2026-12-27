@@ -342,9 +342,6 @@ DeployCheckRuns
 DeployCheckService
 DeployIntake
 DeployIntakeClock
-DirectedWriteChecks
-DirectedWriteJudge
-DirectedWriteReader
 DocumentInputSection
 DraftImageCopies
 ElsewhereWaits
@@ -941,6 +938,5 @@ RelayToolRecorder
 RestoredTargets
 RunWrites
 SharedQuotaGate
-TaskRunWrites
 WaitingConnections
 YieldedLoginCards
