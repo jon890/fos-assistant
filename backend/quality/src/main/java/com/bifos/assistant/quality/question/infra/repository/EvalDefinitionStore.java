@@ -2,8 +2,10 @@ package com.bifos.assistant.quality.question.infra.repository;
 
 import com.bifos.assistant.quality.question.domain.BundleFile;
 import com.bifos.assistant.quality.question.domain.DefinitionBody;
+import com.bifos.assistant.quality.question.domain.DefinitionVersion;
 import com.bifos.assistant.quality.question.domain.EvalDefinition;
 import com.bifos.assistant.quality.question.domain.StoredBody;
+import com.bifos.assistant.quality.question.domain.StoredDefinition;
 import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
 import com.bifos.assistant.quality.question.domain.type.DefinitionReason;
 import com.bifos.assistant.quality.question.domain.type.DefinitionState;
@@ -39,35 +41,76 @@ public class EvalDefinitionStore {
     }
 
 
+    /**
+     * 이 묶음을 고치는 다른 트랜잭션이 끝나기를 기다린다. 뒤에 읽는 글은 앞 트랜잭션이 저장한 것이다. 트랜잭션에서 맨 먼저 부른다.
+     */
+    public void lockBundle(String bundle) {
+        database.query(jdbc -> jdbc.sql("select id from eval_definition where bundle_key = :bundle and question_key = '' for update")
+            .param("bundle", bundle).query(Long.class).optional());
+    }
+
+
     /** 쉬는 것과 로컬 전용까지 모두다. 묶음마다 도는 순서다. */
     public List<EvalDefinition> findAll() {
-        return definitions("", Map.of());
+        return findStored().stream().map(StoredDefinition::definition).toList();
     }
 
 
     /** 묶음 하나와 그 문항이다. */
     public List<EvalDefinition> findAll(String bundle) {
-        return definitions("where d.bundle_key = :bundle", Map.of("bundle", bundle));
+        return findStored(bundle).stream().map(StoredDefinition::definition).toList();
     }
 
 
-    private List<EvalDefinition> definitions(String where, Map<String, ?> params) {
+    /** 쉬는 것과 로컬 전용까지 모두와 지금 글이다. 묶음마다 묶음 줄이 먼저이고 문항은 도는 순서다. */
+    public List<StoredDefinition> findStored() {
+        return stored("", Map.of());
+    }
+
+
+    /** 묶음 하나와 그 문항, 지금 글이다. */
+    public List<StoredDefinition> findStored(String bundle) {
+        return stored("where d.bundle_key = :bundle", Map.of("bundle", bundle));
+    }
+
+
+    private List<StoredDefinition> stored(String where, Map<String, ?> params) {
         return database.query(jdbc -> jdbc.sql("""
             select d.id, d.kind, d.bundle_key, d.question_key, d.position, d.current_version, d.applied_rev, d.applied_hash, d.pending_rev,
-                d.pending_body, v.body_hash
+                d.pending_body, v.version, v.body, v.body_hash, v.reason, v.restored_from, v.author, v.created_at
             from eval_definition d join eval_definition_version v on v.definition_id = d.id and v.version = d.current_version
             %s
             order by d.bundle_key, d.kind, d.position, d.id
-            """.formatted(where)).params(params).query((row, index) -> definition(row)).list());
+            """.formatted(where)).params(params).query((row, index) -> stored(row)).list());
     }
 
 
-    private static EvalDefinition definition(ResultSet row) throws SQLException {
-        String pending = EvalColumns.json(row, "pending_body");
-        return new EvalDefinition(row.getLong("id"), DefinitionKind.valueOf(row.getString("kind")), row.getString("bundle_key"),
+    private static StoredDefinition stored(ResultSet row) throws SQLException {
+        String waiting = EvalColumns.json(row, "pending_body");
+        BundleFile.Entry pending = waiting == null ? null
+            : new BundleFile.Entry(row.getString("question_key"), row.getInt("pending_rev"), DefinitionBody.read(waiting));
+        EvalDefinition definition = new EvalDefinition(row.getLong("id"), DefinitionKind.valueOf(row.getString("kind")), row.getString("bundle_key"),
             row.getString("question_key"), row.getInt("position"), row.getInt("current_version"), row.getString("body_hash"),
             row.getInt("applied_rev"), row.getString("applied_hash"), row.getInt("pending_rev"),
-            pending == null ? null : DefinitionBody.read(pending).hash());
+            pending == null ? null : pending.body().hash());
+        return new StoredDefinition(definition, version(row), pending);
+    }
+
+
+    /** 새 버전부터다. */
+    public List<DefinitionVersion> findVersions(Long definitionId) {
+        return database.query(jdbc -> jdbc.sql("""
+            select v.version, v.body, v.reason, v.restored_from, v.author, v.created_at
+            from eval_definition_version v where v.definition_id = :id order by v.version desc
+            """).param("id", definitionId).query((row, index) -> version(row)).list());
+    }
+
+
+    private static DefinitionVersion version(ResultSet row) throws SQLException {
+        String author = row.getString("author");
+        return new DefinitionVersion(row.getInt("version"), DefinitionBody.read(EvalColumns.json(row, "body")),
+            DefinitionReason.valueOf(row.getString("reason")), row.getObject("restored_from", Integer.class),
+            author == null ? null : Long.valueOf(author), EvalColumns.instant(row, "created_at"));
     }
 
 
@@ -104,40 +147,66 @@ public class EvalDefinitionStore {
 
     /** 파일의 묶음이나 문항을 첫 버전으로 넣고 반영한 것으로 적는다. */
     public void insert(String bundle, BundleFile.Entry entry, int position, DefinitionReason reason) {
+        markApplied(create(bundle, entry.question(), entry.body(), position, reason, null), entry);
+    }
+
+
+    /** 화면에서 더한 묶음이나 문항을 첫 버전으로 넣는다. 반영한 파일의 글은 없다. 같은 이름이 있으면 유일 제약이 막는다. */
+    public void add(String bundle, String question, DefinitionBody body, int position, Long author) {
+        create(bundle, question, body, position, DefinitionReason.EDIT, author);
+    }
+
+
+    private long create(String bundle, String question, DefinitionBody body, int position, DefinitionReason reason, Long author) {
         GeneratedKeyHolder key = new GeneratedKeyHolder();
-        DefinitionKind kind = entry.question().isEmpty() ? DefinitionKind.BUNDLE : DefinitionKind.QUESTION;
+        DefinitionKind kind = question.isEmpty() ? DefinitionKind.BUNDLE : DefinitionKind.QUESTION;
         database.query(jdbc -> choice(jdbc.sql("""
             insert into eval_definition (kind, bundle_key, question_key, position, state, local_only, current_version)
             values (:kind, :bundle, :question, :position, :state, :localOnly, 1)
-            """), entry.body())
+            """), body)
             .param("kind", kind.name())
             .param("bundle", bundle)
-            .param("question", entry.question())
+            .param("question", question)
             .param("position", position)
             .update(key, "id"));
         long id = key.getKeyAs(Number.class).longValue();
-        insertVersion(id, 1, entry.body(), reason);
-        markApplied(id, entry);
+        insertVersion(id, 1, body, reason, null, author);
+        return id;
     }
 
 
     /** 파일의 글로 새 버전을 만들고 반영한 것으로 적는다. */
     public void deploy(EvalDefinition definition, BundleFile.Entry entry) {
+        if (!revise(definition, entry.body(), DefinitionReason.DEPLOY, null, null)) {
+            // 읽은 뒤에 다른 서버가 고쳤다. 전체를 되돌리고 다음 접속에서 새 글로 다시 본다
+            throw new IllegalStateException("eval definition changed while deploying: " + definition.id());
+        }
+        markApplied(definition.id(), entry);
+    }
+
+
+    /**
+     * 읽은 버전이 아직 지금 것일 때만 이 글로 새 버전을 만든다.
+     *
+     * @param restoredFrom 되돌린 버전. 되돌리기가 아니면 null
+     * @param author 고친 사용자의 번호. 배포가 고쳤으면 null
+     * @return 그 사이 다른 버전이 생겼으면 거짓이고 아무것도 바꾸지 않는다
+     */
+    public boolean revise(EvalDefinition definition, DefinitionBody body, DefinitionReason reason, Integer restoredFrom, Long author) {
         int next = definition.currentVersion() + 1;
-        insertVersion(definition.id(), next, entry.body(), DefinitionReason.DEPLOY);
         int updated = database.query(jdbc -> choice(jdbc.sql("""
             update eval_definition set current_version = :next, state = :state, local_only = :localOnly
             where id = :id and current_version = :before
-            """), entry.body())
+            """), body)
             .param("next", next)
             .param("id", definition.id())
             .param("before", definition.currentVersion())
             .update());
         if (updated != 1) {
-            // 읽은 뒤에 다른 서버가 고쳤다. 전체를 되돌리고 다음 접속에서 새 글로 다시 본다
-            throw new IllegalStateException("eval definition changed while deploying: " + definition.id());
+            return false;
         }
-        markApplied(definition.id(), entry);
+        insertVersion(definition.id(), next, body, reason, restoredFrom, author);
+        return true;
     }
 
 
@@ -148,16 +217,18 @@ public class EvalDefinitionStore {
     }
 
 
-    private void insertVersion(long id, int version, DefinitionBody body, DefinitionReason reason) {
+    private void insertVersion(long id, int version, DefinitionBody body, DefinitionReason reason, Integer restoredFrom, Long author) {
         database.query(jdbc -> jdbc.sql("""
-            insert into eval_definition_version (definition_id, version, body, body_hash, reason, created_at)
-            values (:id, :version, :body, :hash, :reason, :createdAt)
+            insert into eval_definition_version (definition_id, version, body, body_hash, reason, restored_from, author, created_at)
+            values (:id, :version, :body, :hash, :reason, :restoredFrom, :author, :createdAt)
             """)
             .param("id", id)
             .param("version", version)
             .param("body", body.json())
             .param("hash", body.hash())
             .param("reason", reason.name())
+            .param("restoredFrom", restoredFrom)
+            .param("author", author == null ? null : author.toString())
             .param("createdAt", EvalColumns.utc(clock.instant()))
             .update());
     }

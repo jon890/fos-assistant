@@ -4,6 +4,8 @@ import com.bifos.assistant.quality.application.dto.EvalModelPin;
 import com.bifos.assistant.quality.application.dto.EvaluationUserStatus;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelChoice;
 import com.bifos.assistant.quality.checkmodel.application.dto.CheckModelState;
+import com.bifos.assistant.quality.question.application.dto.PendingAction;
+import com.bifos.assistant.quality.question.domain.type.DefinitionKind;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -93,5 +95,26 @@ public final class QualityAdminDtos {
      * @param scenario 정의 파일의 id
      */
     public record StartScenarioRequest(@NotBlank @Pattern(regexp = "[a-z0-9][a-z0-9-]{0,63}") String scenario) {
+    }
+
+    /**
+     * 평가 묶음이나 문항을 더하는 요청이다.
+     *
+     * @param bundleKey 더할 묶음의 id 이거나 문항을 더할 묶음의 id
+     * @param body 묶음 파일과 같은 모양의 글. 칸은 저장할 때 검사한다
+     */
+    public record AddEvalDefinitionRequest(@NotNull DefinitionKind kind, @NotBlank String bundleKey, @NotNull JsonNode body) {
+    }
+
+    /** 고친 글을 저장하는 요청이다. {@code version} 은 화면이 읽은 버전이다. */
+    public record SaveEvalDefinitionRequest(@NotNull Integer version, @NotNull JsonNode body) {
+    }
+
+    /** 앞 버전의 글로 되돌리는 요청이다. {@code version} 은 화면이 읽은 버전이다. */
+    public record RestoreEvalDefinitionRequest(@NotNull Integer version, @NotNull Integer toVersion) {
+    }
+
+    /** 기다리는 개발 PR 의 글을 받거나 버리는 요청이다. 두 번호는 화면이 읽은 것이다. */
+    public record ResolvePendingEvalDefinitionRequest(@NotNull Integer version, @NotNull Integer pendingRev, @NotNull PendingAction action) {
     }
 }
