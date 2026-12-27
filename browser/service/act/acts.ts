@@ -10,6 +10,7 @@ import {
   evaluateIn,
   frameRef,
   mergeFrames,
+  readFrames,
   type InnerFrame,
 } from "../page/frames.ts";
 import { readableAddress } from "../page/page-address.ts";
@@ -151,7 +152,7 @@ export interface ElementCommand {
   aim?: boolean;
   url?: string;
   /** 단계 직전에 본 문서와 켜짐 상태, 종류와 이름이 같은 요소의 수다. 요소를 다시 집을 때마다 그대로인지 본다. */
-  seen: { document: string; state: TargetState; same: number };
+  seen: { document: string; url?: string; state: TargetState; same: number };
 }
 
 /** 화면을 다루는 손이다. 실제는 Playwright 이고 단위 테스트는 대역을 쓴다. */
@@ -655,8 +656,10 @@ export function playwrightDriver(
   purchaseAssigned = false,
   remaining: () => number = () => STEP_TIMEOUT_MS,
   signal?: AbortSignal,
-  // 끼워진 화면을 합칠 때 따를 사이트 규칙이다. 읽기가 합치지 않은 화면이면 null 을 줘 조작도 합치지 않는다
+  // 끼워진 화면을 합칠 때 따를 사이트 규칙이다. 읽기가 합치지 않은 탭(구매를 맡긴 탭)이면 null 을 줘 조작도 합치지 않는다
   merging: SiteRules | null = null,
+  // 화면마다의 사실로 읽은 요소를 다룰 때 그 요소들이 든 화면의 번호다. 0 은 최상위 화면이다. 합칠지는 보지 않고 그 화면들만 읽는다
+  numbers: number[] | null = null,
 ): ActDriver {
   // 마지막으로 읽은 끼워진 화면이다. 번호의 화면 부분으로 그 요소가 든 화면을 찾는다
   let frames: InnerFrame[] = [];
@@ -696,18 +699,10 @@ export function playwrightDriver(
       read?.radio && typeof read.checked === "boolean"
         ? read.checked
         : command.seen?.state;
-    const seen = { ...command.seen, document: inner.document, same, state };
-    return {
-      command: {
-        ...command,
-        ref: ref.ref,
-        seen,
-        // 읽기와 같은 판정으로 요소를 세고, 승인한 구매면 누르기 직전에도 그 화면의 주소가 그대로인지 본다
-        inner: true,
-        ...(purchaseAssigned ? { url: inner.url } : {}),
-      },
-      inner,
-    };
+    const { document, url } = inner;
+    const place = numbers ? { document, url } : { document };
+    const seen = { ...command.seen, ...place, same, state };
+    return { command: { ...command, ref: ref.ref, seen }, inner };
   }
   // 주소가 같은 화면이 여럿이어도 선택자 엔진이 문서가 열린 시각까지 맞는 화면에서만 요소를 돌려준다
   async function rootOf(inner: InnerFrame | undefined, selector: string) {
@@ -779,6 +774,20 @@ export function playwrightDriver(
       const value = await evaluate(
         pageExpression({ op: "read", acting: true, purchaseAssigned }),
       );
+      if (numbers) {
+        delete value.mergeable;
+        const { frameTree } = await session.send("Page.getFrameTree");
+        frames = (
+          await readFrames(session, frameTree, [], purchaseAssigned, numbers)
+        ).inner;
+        // 다른 화면에 이름이 같은 요소가 있어도 대상을 가리는 데 섞이지 않게 한다
+        if (!numbers.includes(0)) value.elements = [];
+        for (const { number, rows } of frames)
+          for (const row of rows)
+            value.elements.push({ ...row, ref: `f${number}${row.ref}` });
+        find = typeof value.find === "string" ? value.find : "";
+        return value;
+      }
       if (!merging) {
         delete value.mergeable;
         frames = [];
@@ -786,14 +795,7 @@ export function playwrightDriver(
         return value;
       }
       const { frameTree } = await session.send("Page.getFrameTree");
-      frames = await mergeFrames(
-        session,
-        frameTree,
-        value,
-        merging,
-        undefined,
-        purchaseAssigned,
-      );
+      frames = await mergeFrames(session, frameTree, value, merging);
       find = typeof value.find === "string" ? value.find : "";
       return value;
     },

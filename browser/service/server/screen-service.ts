@@ -7,6 +7,7 @@ import { BrowserWindows } from "./windows.ts";
 import { OpenedWindows, type Press } from "../act/opened-window.ts";
 import { BLANK, DeadlineExceeded } from "./operations.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "./sites.ts";
+import { frameRef } from "../page/frames.ts";
 import { FRAME, readScreen } from "../page/screenshot.ts";
 import { MAX_WHOLE_TEXT } from "../page/read-values.ts";
 import { filledValues, sameSite } from "../act/filled-values.ts";
@@ -933,18 +934,20 @@ export class ScreenService {
             const delegated = act?.steps.every(
               (step) => step.effect === "delegated",
             );
-            const assigned = body.purchaseAssigned === true;
-            const purchasing = delegated === true && assigned;
             const driver = untilExpired(
               playwrightDriver(
                 selected.page,
                 session,
                 selected.engine,
-                purchasing,
+                delegated === true && body.purchaseAssigned === true,
                 remaining,
                 ended,
-                // 맡긴 탭의 읽기는 구매용 판정으로 합쳤다. 구매 조작이 아니면 같은 판정으로 읽지 못하므로 합치지 않는다
-                assigned && !purchasing ? null : siteRules,
+                body.purchaseAssigned === true ? null : siteRules,
+                act && body.frames === true
+                  ? act.steps.map(
+                      ({ target }) => frameRef(target.ref)?.number ?? 0,
+                    )
+                  : null,
               ),
               () => ended.aborted,
               begin,
@@ -1168,6 +1171,7 @@ export class ScreenService {
               op === "screen.read" && body.purchaseAssigned === true,
               find as string | undefined,
               op === "screen.read" ? MAX_WHOLE_TEXT : undefined,
+              op === "screen.read" && body.frames === true,
             ),
           );
           if ("page" in result) {

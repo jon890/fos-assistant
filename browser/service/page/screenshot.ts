@@ -1,6 +1,6 @@
 import type { CDPSession, Page, Protocol } from "playwright-core";
 import { limits } from "./read-values.ts";
-import { mergeFrames } from "./frames.ts";
+import { mergeFrames, readFrames } from "./frames.ts";
 import { pageExpression } from "./page-read.ts";
 import { framesSafe, photoExpression, textAbsent } from "./photo-check.ts";
 import { allowSite, ScreenFailure, type SiteRules } from "../server/sites.ts";
@@ -8,7 +8,7 @@ import { filledValues } from "../act/filled-values.ts";
 import { typedCodes } from "./typed-codes.ts";
 
 const maxEncoded = Math.floor((2 * 1024 * 1024 * 4) / 3);
-type PageValue = Parameters<typeof mergeFrames>[2] & { url: string };
+type PageValue = Parameters<typeof mergeFrames>[2];
 
 function framesReadable(
   tree: Protocol.Page.FrameTree,
@@ -44,7 +44,8 @@ async function frameClip(session: CDPSession, width: number) {
 
 /**
  * 화면의 글과 요소를 읽거나 사진을 찍는다. photo.engine 은 그 연결에 등록한 선택자 엔진의 이름이다. photo.frame 을 주면 사진을 그 폭과
- * 품질의 작은 그림으로 찍는다. 작은 그림도 사진과 같은 검사(photo-check.ts)를 거친다. maxText 는 읽을 글의 상한이다.
+ * 품질의 작은 그림으로 찍는다. 작은 그림도 사진과 같은 검사(photo-check.ts)를 거친다. maxText 는 읽을 글의 상한이다. framed 면
+ * 끼워진 화면을 합치지 않고 화면마다의 사실을 frames 에 따로 준다.
  */
 export async function readScreen(
   page: Page,
@@ -59,6 +60,7 @@ export async function readScreen(
   purchaseAssigned = false,
   find?: string,
   maxText: number = limits.MAX_TEXT,
+  framed = false,
 ) {
   allowSite(beforeUrl, rules);
   const { frameTree } = await session.send("Page.getFrameTree");
@@ -93,14 +95,16 @@ export async function readScreen(
     throw new ScreenFailure("page_unreachable");
   if (beforeUrl !== documentUrl) throw new ScreenFailure("page_changed");
   if (!photo) {
-    await mergeFrames(
-      session,
-      frameTree,
-      value,
-      rules,
-      maxText,
-      purchaseAssigned,
-    );
+    if (framed) {
+      delete value.mergeable;
+      const urls = page
+        .frames()
+        .slice(1)
+        .map((frame) => frame.url());
+      value.frames = (
+        await readFrames(session, frameTree, urls, purchaseAssigned)
+      ).facts;
+    } else await mergeFrames(session, frameTree, value, rules, maxText);
     for (const row of value.elements) {
       const code = String(row.shown_code ?? "");
       if (!code || !(typedCodes.has(code) || filledValues.shown(code)))
