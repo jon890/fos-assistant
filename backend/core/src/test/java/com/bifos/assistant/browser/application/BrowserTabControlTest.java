@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.domain.BrowserHolds;
 import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.dto.PageOpened;
@@ -127,6 +128,24 @@ class BrowserTabControlTest {
         assertThat(control.list(browser(OWNER)).tabs()).extracting(BrowserWindow::id).containsExactly("A1", "A2");
         assertThat(control.list(browser(OTHER)).tabs()).extracting(BrowserWindow::id).containsExactly("B1");
         assertThat(called).containsExactly(OWNER_BROWSER, OTHER_BROWSER);
+    }
+
+
+    @Test
+    @DisplayName("같은 사람의 두 일이 브라우저를 하나씩 쓰면 저마다 자기 일의 브라우저를 찾고 그 탭만 본다")
+    void twoWorksOfOneUserReachTheirOwnBrowser() {
+        BrowserKey first = new BrowserKey(OWNER, "turn:1");
+        BrowserKey second = new BrowserKey(OWNER, "turn:2");
+        UserBrowser firstBrowser = repository.find(first).orElseThrow();
+        UserBrowser secondBrowser = repository.find(browser(OTHER)).orElseThrow();
+        when(repository.find(second)).thenReturn(Optional.of(secondBrowser));
+        // 사용자 번호로 찾으면 언제나 첫 브라우저가 나온다
+        when(repository.findByUserId(OWNER)).thenReturn(Optional.of(firstBrowser));
+
+        assertThat(control.running(first).orElseThrow().browser().browserRef()).isEqualTo(OWNER_BROWSER);
+        assertThat(control.running(second).orElseThrow().browser().browserRef()).isEqualTo(OTHER_BROWSER);
+        assertThat(control.list(first).tabs()).extracting(BrowserWindow::id).containsExactly("A1", "A2");
+        assertThat(control.list(second).tabs()).extracting(BrowserWindow::id).containsExactly("B1");
     }
 
 
