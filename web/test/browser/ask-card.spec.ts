@@ -83,20 +83,74 @@ async function shootCards(page: Page, testInfo: TestInfo) {
   await page.setViewportSize({ width: 360, height: 780 });
 }
 
-/** 선택지와 「직접 입력」 칸이 모두 44px 이상이다. 입력은 화면에서 감췄으므로 그것을 감싼 칸을 잰다. */
-async function expectTallOptions(card: Locator) {
-  const heights = await card
+/** 선택지와 「직접 입력」 칸의 높이다. 입력은 화면에서 감췄으므로 그것을 감싼 칸을 잰다. */
+function optionBoxes(card: Locator) {
+  return card
     .locator(
       '[data-testid="ask-option"], label:has([data-testid="ask-custom-choice"]), button[data-testid="ask-custom-choice"]',
     )
     .evaluateAll((nodes) =>
-      nodes.map((node) => node.getBoundingClientRect().height),
+      nodes.map((node) => {
+        const { top, height } = node.getBoundingClientRect();
+        return { top, height };
+      }),
     );
-  expect(heights.length).toBeGreaterThan(1);
-  for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
 }
 
+/** 누르는 칸이 손가락 화면에서는 44px 이상, 마우스 화면에서는 36px 이상이다. */
+async function expectTallOptions(card: Locator) {
+  const touch = await card
+    .page()
+    .evaluate(() => matchMedia("(pointer: coarse)").matches);
+  const boxes = await optionBoxes(card);
+  expect(boxes.length).toBeGreaterThan(1);
+  for (const { height } of boxes)
+    expect(height).toBeGreaterThanOrEqual(touch ? 44 : 36);
+}
+
+/** 칩이 카드 밖으로 넘치지 않고, 이름이 칩 밖으로 넘치지 않는다. */
+async function expectInsideCard(card: Locator) {
+  const overflowing = await card.evaluate((node) =>
+    [node, ...node.querySelectorAll('[data-testid="ask-option"]')]
+      .filter((box) => box.scrollWidth > box.clientWidth)
+      .map((box) => box.textContent),
+  );
+  expect(overflowing).toEqual([]);
+}
+
+test("마우스로 누르는 1280px 의 칩은 낮은 단추이고 직접 입력이 같은 줄에 같은 높이로 이어진다", async ({
+  page,
+}) => {
+  await openStart(page);
+  const card = await askWith(page, ASK_QUICK_PROBE);
+  const boxes = await optionBoxes(card);
+  expect(boxes).toHaveLength(4);
+  for (const { top, height } of boxes) {
+    expect(height).toBeGreaterThanOrEqual(36);
+    expect(height).toBeLessThanOrEqual(40);
+    expect(Math.abs(top - boxes[0].top)).toBeLessThanOrEqual(1);
+  }
+  await expect(card.getByTestId("ask-custom-choice")).toHaveCSS(
+    "border-top-style",
+    "dashed",
+  );
+
+  await test.step("이름이 길면 칩 안에서 줄을 바꾼다", async () => {
+    const label = card.getByTestId("ask-option").last().getByText("비빔밥");
+    await label.evaluate((node) => {
+      node.textContent = "띄어쓰기없이아주길게이어지는선택지이름".repeat(6);
+    });
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expectInsideCard(card);
+    }
+  });
+});
+
 test.describe("360px 의 선택 카드 모양", () => {
+  // 손가락으로 누르는 화면이라야 누르는 자리가 44px 다.
+  test.use({ hasTouch: true, isMobile: true });
+
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 });
   });
@@ -105,7 +159,7 @@ test.describe("360px 의 선택 카드 모양", () => {
     page,
   }, testInfo) => {
     await openStart(page);
-    await test.step("이모지가 모두 있는 하나 고르기는 타일이고 추천을 맨 앞에 골라 둔다", async () => {
+    await test.step("이모지가 모두 있는 하나 고르기는 칩이고 추천을 맨 앞에 골라 둔다", async () => {
       const card = await askWith(page, ASK_QUICK_PROBE);
       await expectTallOptions(card);
 
@@ -116,11 +170,7 @@ test.describe("360px 의 선택 카드 모양", () => {
       // 고른 칸은 색과 함께 주색 테두리로도 구분된다.
       const primary = await primaryColor(page);
       await expect(options.first()).toHaveCSS("border-top-color", primary);
-      // 타일이 셋이면 마지막 타일이 두 칸을 채운다.
-      const widths = await options.evaluateAll((nodes) =>
-        nodes.map((node) => node.getBoundingClientRect().width),
-      );
-      expect(widths[2]).toBeGreaterThan(widths[0] * 1.8);
+      await expectInsideCard(card);
 
       for (const theme of ["light", "dark"] as const) {
         await setTheme(page, theme);
@@ -171,7 +221,7 @@ test.describe("360px 의 선택 카드 모양", () => {
           .filter({ hasText: "우유" })
           .getByTestId("ask-option-check"),
       ).toBeVisible();
-      // 세 모양의 카드가 함께 떠 있을 때 한 번 찍는다.
+      // 두 모양의 카드가 함께 떠 있을 때 한 번 찍는다.
       await shootCards(page, testInfo);
       await submit.click();
       await expect(
