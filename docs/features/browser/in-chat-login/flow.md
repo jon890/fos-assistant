@@ -391,7 +391,7 @@ Control Plane 이 다시 뜨면 진행 기록과 로그인 잠금, 다시 로그
 
 ## 저장과 기록
 
-Control Plane 의 `SavedLogins` 가 갖는다. 판정의 원본은 [설계](design.md) 의 「PR2 저장」 과 「PR2 사용 기록」 이고, 표는 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `browser_saved_login` 이 갖는다.
+Control Plane 의 `SavedLogins` 가 갖는다. 판정의 원본은 [설계](design.md) 의 「PR2 저장」 과 「PR2 사용 기록」 이고, 칸의 뜻은 [`BrowserSavedLogin`](../../../../backend/core/src/main/java/com/bifos/assistant/browser/login/domain/entity/BrowserSavedLogin.java) 이 갖는다.
 
 - 저장은 설정 값 `assistant.browser.saved-login-enabled` 가 켜져 있고 KEK 를 쓸 수 있을 때만 한다. 데이터 key 를 쓰지 못하면 줄을 만들지 않는다.
 - 로그인 호스트가 사이트 아래가 아니거나 공개 웹 주소가 아니면 저장하지 않는다. 로그인을 막던 사이트 목록은 없앴고, 옛 기록의 `site_blocked` 는 지난 기록을 보여 줄 때만 읽는다([서비스 연결 설계](../../connectors/chat-service-connection/design.md#pr6-남은-사이트-목록-지우기)).
