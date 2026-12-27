@@ -15,6 +15,7 @@ import com.bifos.assistant.shared.contract.common.ChoiceConsentView;
 import com.bifos.assistant.shared.contract.common.ChoiceIntent;
 import com.bifos.assistant.shared.contract.common.ChoicePriceChange;
 import com.bifos.assistant.shared.contract.common.ChoiceReward;
+import com.bifos.assistant.shared.contract.common.ChoiceShowtimeChange;
 import com.bifos.assistant.shared.contract.common.ChoiceStage;
 import com.bifos.assistant.shared.contract.common.LastChoiceView;
 import com.bifos.assistant.shared.contract.common.OfferCandidate;
@@ -38,6 +39,7 @@ class ChoiceCards {
     /** 금액을 모르는 회차를 고른 답을 비서에게 넘기는 글이다. 새 카드의 승인을 받기 전에는 결제로 이어지지 않는다. */
     private static final String UNPRICED_PICKED = "사람이 이 회차를 골랐다. 결제 승인이 아니다. 일을 처음부터 다시 시작하거나 회차를 다시 묻지 않는다. 자리를 잡거나 결제하지 않고 이 회차의 빈자리와 금액을 읽는다. "
         + "purchase_candidates 에 이 회차를 후보로, slotGroup 과 slotLabel 은 받은 값 그대로, 금액을 priceKrw 로, 좌석을 옵션으로 넣어 새 카드를 띄우고 사람의 승인을 기다린다. "
+        + "받은 slotLabel 에 상영관이 없으면 확인한 상영관만 뒤에 붙인다. 그때 같은 시각에 상영관이 둘 이상이면 대신 고르지 않는다. 매진된 상영관은 available=false 로, 나머지는 priceKrw 를 비워 모두 후보로 넣고 어느 상영관인지 고르게 한다. "
         + "읽지 못했으면 받은 offerId, revision, lookupId 로 purchase_preview_report 에 ready=false 와 failureReason 을 보고한다. 로그인 카드를 띄웠으면 보고하지 않고 로그인을 기다린다.";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final TextCipher cipher;
@@ -111,7 +113,8 @@ class ChoiceCards {
             selected == null ? 0L : points(selected, price), selected == null ? null : selected.cardId(), price == null ? null : price.orderTotalKrw(), charge(listing, choice, price),
             change == null ? null : new ChoicePriceChange(change.before().orderTotalKrw(), change.before().chargeKrw(), change.after().orderTotalKrw(), change.after().chargeKrw()),
             open || row.awaitingCheckout() && now.isBefore(row.expiresAt()) && now.isBefore(choice.expiresAt()), open && choice.selectable(listing), confirm, stage != ChoiceStage.CLOSED && row.actionId() == null, stage == ChoiceStage.EXPIRED && row.actionId() == null,
-            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote());
+            listing.quantity(), choice.intent() == null ? null : true, consents(choice), listing.closedNote(),
+            choice.movedShowtime(listing).map(moved -> new ChoiceShowtimeChange(listing.picked().shown(), moved.shown())).orElse(null));
     }
 
 

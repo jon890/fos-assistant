@@ -1,0 +1,130 @@
+package com.bifos.assistant.connector.offer.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
+import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/** docs/features/connectors/purchase-flow/design.md 의 「고른 회차와 새 후보의 경우」 표를 칸마다 고정한다. */
+class ShowtimeTest {
+    private static final String GROUP = "극장 A, 화요일";
+
+
+    private static Candidate row(String title, String group, String label, Long price, boolean available) {
+        return new Candidate(label + price, title, "극장 A", "https://example.com/a", null, null, price, null, true, null, null, null, available, List.of(), group, label);
+    }
+
+
+    /** {@code 14:30 2관} 은 금액 없는 후보, 뒤의 {@code !} 는 매진, {@code =} 는 금액을 읽은 후보다. */
+    private static Candidate row(String text) {
+        String label = text.replaceAll("[!=]", "");
+        return row("합성 영화 " + label, GROUP, label, text.contains("=") ? 12000L : null, !text.contains("!"));
+    }
+
+
+    @ParameterizedTest(name = "{0} 을 고르고 {1} 이면 거절={2}")
+    @CsvSource(delimiter = '|', value = {
+        // 상영관 없이 골랐다
+        "14:30|14:30|true",
+        "14:30|14:30 2관|true",
+        "14:30|14:30 2관;14:30 3관|false",
+        "14:30|14:30 2관!;14:30 3관|false",
+        "14:30|14:30!;14:30 3관|false",
+        "14:30|14:30 2관=;14:30 3관|false",
+        "14:30|14:30;14:30 2관;14:30 3관|true",
+        "14:30|14:30 2관;16:00 3관|true",
+        "14:30|14:30 2관!;14:30 3관!;16:00|false",
+        "14:30|16:00|false",
+        "14:30|14:30=|false",
+        "14:30|14:30 2관=;14:30 3관=|false",
+        // 상영관까지 골랐다
+        "14:30 2관|14:30 2관|true",
+        "14:30 2관|14:30|true",
+        "14:30 2관|2관 (14:30) IMAX|true",
+        "14:30 2관|14:30 2관;14:30 3관|true",
+        "14:30 2관|14:30 2관!;14:30 3관|false",
+        "14:30 2관|14:30 3관|false",
+        "14:30 2관|16:00 2관|false",
+        "14:30 2관|14:30 2관=|false"})
+    @DisplayName("고른 회차를 금액 없이 또 보고하면 거절하고, 상영관 없이 고른 시각에 상영관이 여럿이거나 고른 회차가 매진이면 다시 고르게 한다")
+    void asksAgainOnlyForUndecidedHall(String picked, String rows, boolean refused) {
+        assertThat(Showtime.asksAgain(Arrays.stream(rows.split(";")).map(ShowtimeTest::row).toList(), row(picked), null)).isEqualTo(refused);
+    }
+
+
+    @Test
+    @DisplayName("상영관을 한 번 더 고른 뒤에는 낱말이 더 붙은 후보가 여럿이어도 같은 회차를 또 고르게 하지 않는다")
+    void neverNarrowsTwice() {
+        var rows = List.of(row("14:30 2관 일반"), row("14:30 2관 특별"));
+        var earlier = Showtime.of(row("14:30")).orElseThrow();
+        assertThat(Showtime.asksAgain(rows, row("14:30 2관"), earlier)).isTrue();
+        // 기한이 지나 다시 찾은 카드에서 같은 회차를 또 골랐으면 상영관은 아직 고르지 않았다
+        assertThat(Showtime.asksAgain(List.of(row("14:30 2관"), row("14:30 3관")), row("14:30"), earlier)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("극장이나 영화가 다른 후보는 고른 회차를 또 묻는 것으로 보지 않는다")
+    void separatesOtherPlaceAndMovie() {
+        var picked = row("14:30");
+        assertThat(Showtime.asksAgain(List.of(row("합성 영화", "극장 B, 화요일", "14:30", null, true)), picked, null)).isFalse();
+        assertThat(Showtime.asksAgain(List.of(row("다른 영화", GROUP, "14:30", null, true)), picked, null)).isFalse();
+        // 같은 시각이라도 영화가 다른 상영관은 세지 않는다
+        assertThat(Showtime.asksAgain(List.of(row("14:30 2관"), row("다른 영화", GROUP, "14:30 3관", null, true)), picked, null)).isTrue();
+    }
+
+
+    @ParameterizedTest(name = "{0} 을 고르고 {1} · {2} {3} 이면 알림={4}")
+    @CsvSource(delimiter = '|', value = {
+        "14:30|합성 영화|극장 A, 화요일|14:30|false",
+        "14:30|합성 영화 14:30 2관|극장 A 화요일|14:30 2관|false",
+        "14:30|합성 영화 (극장 A 화요일 14:30)|극장 A,  화요일|14:30 2관|false",
+        "14:30|합성 영화|극장 A, 화요일|16:00|true",
+        "14:30 2관|합성 영화|극장 A, 화요일|14:30 2관|false",
+        "14:30 2관|합성 영화|극장 A, 화요일|14:30 3관|true",
+        "14:30 2관|합성 영화|극장 A, 화요일|14:30|true",
+        "14:30 2관|합성 영화|극장 A, 화요일|16:00 2관|true",
+        "14:30 2관|합성 영화|극장 A, 수요일|14:30 2관|true",
+        "14:30 2관|합성 영화|극장 B, 화요일|14:30 2관|true",
+        "14:30 2관|다른 영화|극장 A, 화요일|14:30 2관|true"})
+    @DisplayName("금액이 있는 새 후보의 묶음, 시각, 상영관, 영화가 고른 회차와 다르면 알리고, 상영관이 정해지기만 했으면 알리지 않는다")
+    void tellsMovedShowtime(String picked, String title, String group, String label, boolean told) {
+        var now = row(title, group, label, 12000L, true);
+        var moved = selected(listing(Showtime.of(row(picked)).orElseThrow(), now), now);
+        assertThat(moved.isPresent()).isEqualTo(told);
+    }
+
+
+    @Test
+    @DisplayName("금액 없는 카드와 고르기 전의 카드, 앞서 고른 회차가 없거나 예매가 아닌 카드에는 달라졌다고 알리지 않는다")
+    void staysQuietWithoutPricedShowtime() {
+        var picked = Showtime.of(row("14:30")).orElseThrow();
+        var unpriced = row("16:00");
+        var priced = row("16:00=");
+        var item = row("컵", null, null, 12000L, true);
+        assertThat(selected(listing(picked, unpriced), unpriced)).isEmpty();
+        assertThat(LastChoice.open(Instant.EPOCH).movedShowtime(listing(picked, priced))).isEmpty();
+        assertThat(selected(listing(null, priced), priced)).isEmpty();
+        assertThat(selected(listing(picked, item), item)).isEmpty();
+        assertThat(Showtime.of(item)).isEmpty();
+    }
+
+
+    private static Listing listing(Showtime picked, Candidate row) {
+        return new Listing(1L, 2L, 3L, null, null, null, "BUY", null, 2, List.of(row), null, List.of(), null, picked);
+    }
+
+
+    private static Optional<Showtime> selected(Listing listing, Candidate row) {
+        return LastChoice.open(Instant.EPOCH.plusSeconds(60)).preview(listing, new Selection(row.id(), List.of(), 2, 0, null), Instant.EPOCH).movedShowtime(listing);
+    }
+}

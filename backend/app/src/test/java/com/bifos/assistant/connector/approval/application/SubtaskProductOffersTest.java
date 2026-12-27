@@ -738,6 +738,47 @@ class SubtaskProductOffersTest extends FinancialConnectorTestBase {
     }
 
 
+    /** 고른 09:20 과 같은 시각의 상영관들이다. 금액을 읽지 못했다. */
+    private static JsonNode halls(String... halls) {
+        var report = JSON.createObjectNode().put("quantity", 2);
+        var rows = report.putArray("candidates");
+        for (String hall : halls) {
+            rows.addObject().put("id", hall).put("title", "합성 영화 09:20 " + hall).put("store", "극장 A").put("url", "https://example.com/early")
+                .put("noShipping", true).put("available", true).put("slotGroup", "극장 A, 화요일").put("slotLabel", "09:20 " + hall).putArray("options");
+        }
+        return report;
+    }
+
+
+    @Test
+    @DisplayName("상영관 없이 고른 시각에 상영관이 여럿이면 고르는 카드를 한 번 더 띄우고, 고른 뒤에는 금액 없는 카드를 거절하며, 금액이 든 카드의 회차가 다르면 승인 전에 알린다")
+    void asksForHallOnceThenTellsMovedShowtime() {
+        UUID first = pickShowtime(withChoice("BUY"));
+        var resumed = resumedChoice();
+        assertThat(candidates.receive(resumed, halls("2관"))).contains("이미 고른 회차", "상영관이 둘 이상이면");
+        assertThat(candidates.receive(resumed, halls("2관", "3관"))).contains("사람이 고를 카드");
+        assertThat(storedStatus(first)).isEqualTo("FOLDED");
+        var second = offers.list(user, conversationId()).stream().filter(card -> !card.offerId().equals(first)).findFirst().orElseThrow();
+        assertThat(second.lastChoice().canCommit()).isFalse();
+        var chosen = offers.preview(user, second.offerId(), second.lastChoice().revision(), new LastChoice.Selection("3관", List.of(), 2, 0, null)).lastChoice();
+        assertThat(chosen.changedShowtime()).isNull();
+        assertThat(chosen.canCommit()).isFalse();
+
+        // 상영관 카드를 띄운 실행도 끝난 뒤에 다음 실행이 이어 간다
+        jdbc.update("update agent_execution set status = 'SUCCEEDED' where id = ?", resumed.id());
+        var again = resumedChoice();
+        assertThat(candidates.receive(again, halls("2관", "3관"))).contains("이미 고른 회차");
+        assertThat(candidates.receive(again, movieForTwo(12000, 24000))).contains("사람이 고를 카드");
+        var third = offers.list(user, conversationId()).stream().filter(card -> !card.offerId().equals(first) && !card.offerId().equals(second.offerId())).findFirst().orElseThrow();
+        assertThat(third.lastChoice().changedShowtime()).isNull();
+        var moved = offers.preview(user, third.offerId(), third.lastChoice().revision(), new LastChoice.Selection("movie", List.of(), 2, 0, null)).lastChoice();
+        assertThat(moved.changedShowtime().picked()).isEqualTo("합성 영화 · 극장 A, 화요일 09:20 3관");
+        assertThat(moved.changedShowtime().current()).isEqualTo("합성 영화 · 합성극장 별관, 화요일 19:30 2관");
+        assertThat(moved.canCommit()).as("알림은 승인을 대신하지 않는다").isFalse();
+        assertThat(approvalRows()).isZero();
+    }
+
+
     @Test
     @DisplayName("회차를 고른 카드의 기한이 지나면 금액을 읽어 와도 카드를 표시했다고 하지 않고 다시 찾으라고 답한다")
     void expiredPickAsksToSearchAgain() {

@@ -11,6 +11,7 @@ import com.bifos.assistant.connector.offer.domain.LastChoice.Candidate;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Listing;
 import com.bifos.assistant.connector.offer.domain.LastChoice.Selection;
 import com.bifos.assistant.connector.offer.domain.ProductOffer;
+import com.bifos.assistant.connector.offer.domain.Showtime;
 import com.bifos.assistant.connector.offer.domain.type.ConsentState;
 import com.bifos.assistant.connector.offer.domain.type.OfferStatus;
 import com.bifos.assistant.connector.offer.infra.ProductOfferRepository;
@@ -163,8 +164,9 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             var picked = pickedUnpriced(caller, previous, task);
             if (picked.isPresent()) {
-                if (candidates.stream().anyMatch(row -> row.asksAgain(picked.get()))) {
-                    return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
+                if (Showtime.asksAgain(candidates, picked.get(), cards.listing(previous).picked())) {
+                    return "사람이 이미 고른 회차를 금액 없이 다시 보고했다. 그 회차의 자리와 금액을 읽어 priceKrw 와 좌석 옵션을 넣고 다시 보고한다. "
+                        + "상영관 없이 고른 회차인데 같은 시각에 상영관이 둘 이상이면 매진된 상영관까지 slotLabel 에 상영관을 붙여 모두 넣는다. 읽지 못했으면 purchase_preview_report 에 ready=false 와 까닭을 보고한다.";
                 }
                 answered = previous;
             } else if (previous.status() != OfferStatus.RETRIED) {
@@ -208,7 +210,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
         }
         var listing = new Listing(task.purchaseQuestionId(), task.workId(), task.id(), null, null, null,
             task.purchaseScope().name(), budget, quantity, candidates, recommendation, comparisons,
-            sheets.getObject().closedNote(caller).orElse(null));
+            sheets.getObject().closedNote(caller).orElse(null), existing.isEmpty() ? null : lastPicked(existing.getLast()));
         listing.requireUnitPrices();
         listing.requireDistinctSlots();
         if (answered != null) {
@@ -242,6 +244,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var listing = validate(previous, task);
         var choice = cards.read(previous);
         return choice.awaitsPricedCard(listing, caller.startedAt()) ? Optional.of(choice.picked(listing)) : Optional.empty();
+    }
+
+
+    /** 새 카드가 나오기 전에 사람이 마지막으로 고른 회차다. 앞 카드에서 고르지 않았으면 그 카드가 물려받은 회차이고, 예매가 아니면 null 이다. */
+    private Showtime lastPicked(ProductOffer previous) {
+        var listing = cards.listing(previous);
+        var choice = cards.read(previous);
+        return choice.selection() == null ? listing.picked() : Showtime.of(choice.picked(listing)).orElse(listing.picked());
     }
 
 
