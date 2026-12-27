@@ -1,4 +1,4 @@
-package com.bifos.assistant.task.directedwrite.application;
+package com.bifos.assistant.task.directedwrite.application.service;
 
 import com.bifos.assistant.connector.approval.application.port.DirectedWrites;
 import com.bifos.assistant.task.directedwrite.application.dto.DirectedWriteScope;
