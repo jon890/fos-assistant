@@ -13,12 +13,12 @@ type Gender = components["schemas"]["IdentityGender"];
 /** 고치는 본문의 바이트 상한이다. Control Plane 의 상한과 같다. */
 export const IDENTITY_BODY_LIMIT = 8 * 1024;
 
-export const GENDERS: readonly { value: Gender; label: string }[] = [
+const GENDERS: readonly { value: Gender; label: string }[] = [
   { value: "MALE", label: "남" },
   { value: "FEMALE", label: "여" },
 ];
 
-export const CARRIERS: readonly { value: Carrier; label: string }[] = [
+const CARRIERS: readonly { value: Carrier; label: string }[] = [
   { value: "SKT", label: "SKT" },
   { value: "KT", label: "KT" },
   { value: "LGU", label: "LG U+" },
