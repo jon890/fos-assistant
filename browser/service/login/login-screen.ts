@@ -413,6 +413,28 @@ export const loginScreen = (command, parts) => {
             ? el.checked
             : dom.attr(el, "aria-checked") === "true",
       }));
+      // 켜진 라디오가 이 앱 하나의 것인가. 같은 이름의 라디오가 둘 이상이고, 앱과 함께 든 가장 작은 묶음에 누를 것이 이 앱뿐이어야 한다
+      // "간편인증" 같은 방식의 라디오나 다른 앱의 라디오일 수 있어, 확실하지 않으면 골라지지 않은 것으로 본다
+      const appRadio = (el) => {
+        if (el === app) return true;
+        if (!radio(el)) return holds(app, el);
+        const name = dom.attr(el, "name");
+        if (!name) return false;
+        if (boxes.filter((box) => dom.attr(box, "name") === name).length < 2)
+          return false;
+        let wrap = el;
+        while (wrap && !holds(wrap, app)) wrap = dom.parent(wrap);
+        return (
+          !!wrap &&
+          all.every(
+            (each) =>
+              each === el ||
+              !holds(wrap, each) ||
+              holds(each, app) ||
+              holds(app, each),
+          )
+        );
+      };
       // 앱이 이미 골라져 있다고 화면이 표시했는가. 정부24 는 고른 앱의 title 을 "선택됨" 으로 바꾼다
       const chosen =
         !!app &&
@@ -420,7 +442,9 @@ export const loginScreen = (command, parts) => {
           (name) => dom.attr(app, name) === "true",
         ) ||
           (dom.attr(app, "title") || "").trim() === "선택됨" ||
-          toggles.some((each) => each.app && each.checked));
+          boxes.some(
+            (el, i) => toggles[i].app && toggles[i].checked && appRadio(el),
+          ));
       return { top: window === window.top, ok: true, toggles, chosen };
     }
     if (order.op === "keep" || order.op === "markKeep")

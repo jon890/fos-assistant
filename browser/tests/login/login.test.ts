@@ -2030,7 +2030,7 @@ test(
       <input name="name" oninput="window.received=true">
       <button>인증 요청</button>
     </form>`;
-    const authPlan = async (body = authForm, before = "") => {
+    const authPlan = async (body = authForm, before = "", app = "") => {
       html.set("/auth", body);
       const result = await load(
         before + '<iframe src="/auth"></iframe>',
@@ -2043,7 +2043,9 @@ test(
         tabId,
         documents: result.documents,
         frameId,
-        app: screen.elements[0],
+        app: app
+          ? screen.elements.find((e) => e.label === app)
+          : screen.elements[0],
         submit: screen.elements.at(-1),
         fields: screen.elements
           .filter((e) => e.name === "name")
@@ -2410,6 +2412,46 @@ test(
                 state,
               ),
             [1, 0, true],
+            apps,
+          );
+        }
+      },
+    );
+    await t.test(
+      "켜진 라디오가 적힌 앱의 것인지 확실하지 않으면 앱을 한 번 누르고 요청한다. 빠지면 앱을 고르지 않은 채 요청한다",
+      async () => {
+        const list =
+          '<ul id="apps"><li><a href="javascript:void 0" class="logoBg" title=""><img alt="카카오톡" width="40" height="40"></a></li></ul>';
+        const app = (name: string) =>
+          `<button type="button" onclick="window.chosen=(window.chosen??0)+1;this.dataset.on='${name}'">${name}</button>`;
+        const both = app("카카오톡") + app("다른 앱");
+        for (const apps of [
+          // 방식을 고르는 라디오 하나 아래에 앱 단추가 둘이다
+          `<div><label><input type="radio" name="way" checked>간편인증</label><div>${both}</div></div>`,
+          // 라디오가 다른 앱에만 있다
+          `<div>${app("카카오톡")}<input type="radio" name="app" checked>${app("다른 앱")}</div>`,
+          // 방식의 라디오가 둘이지만 켜진 것과 한 묶음에 앱 단추가 둘이다
+          `<div><div><input type="radio" name="way" checked>간편인증 ${both}</div><div><input type="radio" name="way">공동인증서</div></div>`,
+        ]) {
+          assert.ok(iconForm.includes(list));
+          const request = await authPlan(
+            iconForm.replace(list, `<section>${apps}</section>`),
+            "",
+            "카카오톡",
+          );
+          assert.ok(request.app, apps);
+          const response = await call("auth", request);
+          assert.equal(response.submitted, true, response.code ?? apps);
+          assert.deepEqual(
+            await page
+              .frames()
+              .at(-1)!
+              .evaluate(() => [
+                window.chosen ?? 0,
+                document.querySelector<HTMLElement>("[data-on]")?.dataset.on,
+                !!window.sent,
+              ]),
+            [1, "카카오톡", true],
             apps,
           );
         }
