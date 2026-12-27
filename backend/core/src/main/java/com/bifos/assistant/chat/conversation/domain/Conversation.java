@@ -27,6 +27,11 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
 
+/**
+ * 사용자와 에이전트가 나눈 대화 하나다. {@code id} 는 Control Plane 밖으로 내보내지 않고 화면과 API 는 {@link #publicId} 로만 가리킨다(ADR-025).
+ *
+ * <p>비서가 찾은 주소의 해시({@code found_link_hashes})는 매핑하지 않는다. 대화를 읽을 때마다 함께 읽지 않으려는 것이다. 모양과 쓰는 길은 {@code FoundLinks} 가 갖는다.
+ */
 @Entity
 @Table(name = "conversation")
 @Getter
@@ -55,6 +60,11 @@ public class Conversation extends CreatedAtEntity {
     @Getter
     private Long userId;
 
+    /**
+     * 대화 중간에 바뀌지 않는다. Hermes session 이 이 에이전트의 profile 안에서만 통하기 때문이다.
+     *
+     * <p>에이전트 정리가 행을 지워도 대화는 남으므로 외래 키를 두지 않는다. 읽는 쪽은 행이 없어도 실패하지 않아야 한다(ADR-20261009 / agent-purge).
+     */
     @Column(name = "agent_id")
     @Getter
     private Long agentId;
@@ -109,13 +119,14 @@ public class Conversation extends CreatedAtEntity {
     /**
      * 보통 대화인지, 먼저 살펴보기의 점검 대화인지, 기본 비서와 이어지는 대화방인지다. 만들 때 정하고 바뀌지 않는다.
      *
-     * <p>사용자와 에이전트마다 지우지 않은 점검 대화 가운데 {@code id} 가 가장 큰 것을 쓴다(ADR-080). 대화방은 사용자마다 그렇게 쓴다.
+     * <p>대화방은 사용자마다 지우지 않은 것 가운데 {@code id} 가 가장 큰 것을 쓴다. 점검 자리는 살펴보기마다 새로 만든다(ADR-20261203 / check-run-spot).
      */
     @Enumerated(EnumType.STRING)
     @Column(name = "purpose", nullable = false, updatable = false, length = 16)
     @Getter
     private ConversationPurpose purpose;
 
+    /** 비면 고른 적이 없어 사용자와 그룹의 기본값을 따른다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "model_selection_mode", length = 16)
     @Getter
@@ -153,16 +164,16 @@ public class Conversation extends CreatedAtEntity {
     @Getter
     private Instant deletedAt;
 
-    /** 지운 대화의 본문을 실제로 지운 시각이다. 비어 있으면 아직 지우지 않았다. */
+    /** 지운 대화의 본문을 실제로 지운 시각이다. 비어 있으면 아직 지우지 않았다. 이때 제목과 두 session 을 비우고, 그 뒤로는 메시지를 저장하지 않는다. */
     @Column(name = "purged_at")
     @Getter
     private Instant purgedAt;
 
     /**
-     * 목록에서만 뺀 시각이다. 비면 목록에 보인다. 예약 작업이 「보고할 것 없음」 으로 끝낸 {@code NEW_PER_RUN} 대화에 적는다.
+     * 목록에서만 뺀 시각이다. 비면 목록에 보인다. 예약 작업이 발화마다 새 대화를 열던 때 「보고할 것 없음」 으로 끝낸 대화에만 차 있고, 지금은 새로 적는 곳이 없다.
      *
      * <p>조회와 보내기는 그대로 된다. 사용자가 질문을 보내면 비운다. 이 칸은 {@code ConversationRepository} 의 update 질의로만
-     * 바꾼다.
+     * 바꾼다. 목록 색인에 없어 읽은 뒤 거른다. 숨기는 길을 새로 만들면 색인에 더할지 다시 본다.
      */
     @Column(name = "hidden_at")
     @Getter

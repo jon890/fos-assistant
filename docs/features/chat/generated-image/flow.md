@@ -77,7 +77,7 @@ flowchart TD
 
 fos-ctx 가 올리는 계약은 [`fos-ctx` README](../../../../hermes/plugins/fos-ctx/README.md) 의 "만든 그림을 올린다", Hermes 의 그림 결과와 캐시 폴더는 [`sandbox.md`](../../../../hermes/docs/contract/sandbox.md#image_generate-의-결과와-그림-파일) 의 "`image_generate` 의 결과와 그림 파일" 이 갖는다.
 저장 규칙(제목 정리와 번호, 되풀이 요청, 답에 묶기)과 실패 처리는 설계의 「인터페이스와 데이터」, 「실패와 일관성」 이 갖는다.
-행의 칸은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「chat_artifact」 가 갖는다.
+행의 칸은 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 
 ## 기본 비서에 켜기
 
