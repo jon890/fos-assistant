@@ -446,7 +446,11 @@ class CardDoneTurnOrderTest {
             assertThat(turnRequests.request(answer).granted()).as("같은 대화의 새 답").isTrue();
         }
         if (next.endsWith("돌려줌")) {
-            UUID taken = card("CAPTCHA", clock.instant().plusSeconds(1), other, conversations.findById(other.conversationId()).orElseThrow());
+            // 카드를 띄운 일은 사람이 마치면 먼저 이어 간다. 순서를 보려는 두 일이 띄운 것이 아니게, 이미 끝난 다른 대화의 카드로 둔다
+            Conversation third = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
+            AgentExecution ended = McpCallSigner.running(executions, agents, owner.id(), third.id(), PROFILE, "fos-" + UUID.randomUUID());
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", ended.id());
+            UUID taken = card("CAPTCHA", clock.instant().plusSeconds(1), ended, third);
             browserTurns.refresh(owner.id());
             assertThat(turnRequests.request(answer).granted()).as("사람이 쓰는 동안").isFalse();
             jdbc.update("UPDATE connector_action SET handoff_closed_at = ?, handoff_outcome = 'STOPPED' WHERE public_id = ?", Timestamp.from(clock.instant()), bytes(taken));
