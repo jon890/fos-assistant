@@ -913,7 +913,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
     /** 금액이 있는 후보를 골랐는데 앞 카드에서 고른 회차와 다르면 그 후보의 회차다. */
     public Optional<Showtime> movedShowtime(Listing listing) {
         return selection == null || listing.picked() == null || !picked(listing).priced() ? Optional.empty()
-            : Showtime.of(picked(listing)).filter(row -> !row.covers(listing.picked()));
+            : Showtime.of(picked(listing)).filter(row -> !row.keeps(listing.picked()));
     }
 
 

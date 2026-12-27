@@ -90,6 +90,12 @@ class ShowtimeTest {
         "14:30|합성 영화 14:30 2관|극장 A 화요일|14:30 2관|false",
         "14:30|합성 영화 (극장 A 화요일 14:30)|극장 A,  화요일|14:30 2관|false",
         "14:30|합성 영화|극장 A, 화요일|16:00|true",
+        "11:50|합성 영화|극장 A, 화요일|11:50|false",
+        "11:50|합성 영화|극장 A, 화요일|12:10|true",
+        "11:50|합성 영화|극장 A, 화요일|12:10 (11:50 변경)|true",
+        "11:50|합성 영화|극장 A, 화요일|12:10 (기존 11:50)|true",
+        "11:50|합성 영화|극장 A, 화요일|12:10 (11:50에서 변경)|true",
+        "14:30|합성 영화|극장 A, 화요일|2관 14:30|true",
         "14:30 2관|합성 영화|극장 A, 화요일|14:30 2관|false",
         "14:30 2관|합성 영화 - 14:30 2관|극장 A, 화요일|14:30 2관|false",
         "14:30 2관|합성 영화|극장 A, 화요일|14:30 3관|true",
@@ -98,7 +104,7 @@ class ShowtimeTest {
         "14:30 2관|합성 영화|극장 A, 수요일|14:30 2관|true",
         "14:30 2관|합성 영화|극장 B, 화요일|14:30 2관|true",
         "14:30 2관|다른 영화|극장 A, 화요일|14:30 2관|true"})
-    @DisplayName("금액이 있는 새 후보의 묶음, 시각, 상영관, 영화가 고른 회차와 다르면 알리고, 상영관이 정해지기만 했으면 알리지 않는다")
+    @DisplayName("금액이 있는 새 후보의 묶음, 시각, 상영관, 영화가 고른 회차와 다르거나 단추 글이 고른 글로 시작하지 않으면 알리고, 상영관이 정해지기만 했으면 알리지 않는다")
     void tellsMovedShowtime(String picked, String title, String group, String label, boolean told) {
         var now = row(title, group, label, 12000L, true);
         var moved = selected(listing(Showtime.of(row(picked)).orElseThrow(), now), now);

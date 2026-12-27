@@ -40,9 +40,24 @@ public record Showtime(String title, String slotGroup, String slotLabel, String 
 
 
     /** 고른 회차와 묶음과 영화가 같고, 고른 단추 글의 낱말이 모두 있는가. 고를 때 없던 상영관이 더해진 것은 같은 회차다. */
-    public boolean covers(Showtime chosen) {
-        return words(slotGroup).equals(words(chosen.slotGroup)) && sameMovie(chosen)
-            && words(slotLabel).containsAll(words(chosen.slotLabel));
+    private boolean covers(Showtime chosen) {
+        return samePlaceAndMovie(chosen) && words(slotLabel).containsAll(words(chosen.slotLabel));
+    }
+
+
+    /**
+     * 승인할 회차가 고른 회차 그대로인가. {@link #covers} 보다 엄격하게, 단추 글이 고른 단추 글의 낱말로 차례대로 시작할 때만 그렇다고 본다. "12:10 (11:50 변경)" 처럼 고른 시각을
+     * 까닭으로 적은 다른 회차를 놓치지 않는다. 차례만 바뀐 같은 회차에 알림이 보이는 것은 해가 없다.
+     */
+    public boolean keeps(Showtime chosen) {
+        var mine = bare(slotLabel).toList();
+        var picked = bare(chosen.slotLabel).toList();
+        return samePlaceAndMovie(chosen) && mine.size() >= picked.size() && mine.subList(0, picked.size()).equals(picked);
+    }
+
+
+    private boolean samePlaceAndMovie(Showtime other) {
+        return words(slotGroup).equals(words(other.slotGroup)) && sameMovie(other);
     }
 
 
