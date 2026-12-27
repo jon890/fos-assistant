@@ -100,6 +100,7 @@ public class SimpleAuths {
     private final SimpleAuthJudge judge;
     private final SavedIdentities identities;
     private final SavedLoginWorkLogs workLogs;
+    private final HeldIdentities heldIdentities;
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
@@ -598,6 +599,8 @@ public class SimpleAuths {
 
     private Optional<SimpleAuthRequested> requestOn(Entry entry, LoginTab tab, String app, SimpleAuthValues values) {
         try {
+            // 사이트가 넣은 값을 화면 글로 되보일 수 있어, 넣기 전에 가릴 값을 적는다
+            heldIdentities.hold(entry.userId, values);
             return screens.request(entry.browserKey, tab, entry.plan, app, values);
         } catch (RuntimeException ex) {
             log.warn("simple auth request failed kind={}", ex.getClass().getSimpleName());
@@ -850,6 +853,7 @@ public class SimpleAuths {
      */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {
+        heldIdentities.forgetExpired();
         Instant now = clock.instant();
         Set<Long> freed = new HashSet<>();
         entries.forEach((key, entry) -> {
