@@ -252,7 +252,7 @@ export class LoginService {
   private readonly fills: ValueFills;
   /** 사람이나 비서가 화면을 직접 조작했다. */
   acted() {
-    this.windows.entered = undefined;
+    this.windows.acts++;
   }
   constructor(windows: BrowserWindows) {
     this.windows = windows;

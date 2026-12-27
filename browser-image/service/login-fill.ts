@@ -400,7 +400,7 @@ const alertChars = 2000;
 async function pressForAlert(
   page: LoginPage,
   el: ElementInfo,
-  pressing: () => void,
+  pressing: () => Promise<void>,
 ) {
   let message: string | undefined;
   const opened = (dialog: { type: string; message: string }) => {
@@ -440,7 +440,7 @@ export async function fill(
   values: LoginBytes,
   filling: (loaders: string[]) => void = () => {},
   /** 제출을 누르기 바로 전에 부른다. 비서가 넣기만 하면 다 넣은 뒤에 부른다. 던지면 누르지 않고 넣은 값을 비운다. */
-  submitting: () => void = () => {},
+  submitting: () => void | Promise<void> = () => {},
 ) {
   const { purpose } = page.request;
   const at: Progress = { step: "press", target: "app" };
@@ -467,7 +467,7 @@ async function fillSteps(
   values: LoginBytes,
   at: Progress,
   filling: (loaders: string[]) => void,
-  submitting: () => void,
+  submitting: () => void | Promise<void>,
 ) {
   const r = page.request;
   const auth = r.purpose !== "login";
@@ -600,15 +600,16 @@ async function fillSteps(
             }),
           )
         : undefined;
-    const pressing = () => {
-      submitting();
+    const pressing = async () => {
+      await submitting();
+      page.signal.throwIfAborted();
       pressed = auth || r.assistant === true;
     };
     if (r.submit && r.purpose === "auth")
       alert = await pressForAlert(page, page.find(r.submit), pressing);
     else if (r.submit)
       await page.click(page.find(r.submit), undefined, pressing);
-    else if (r.assistant) submitting();
+    else if (r.assistant) await submitting();
     else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
