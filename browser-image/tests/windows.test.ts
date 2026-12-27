@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { filledValues } from "../service/filled-values.ts";
 import { ScreenService } from "../service/screen-service.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -238,6 +239,24 @@ test("주소가 바뀐 창과 로그인 전용 창, 마지막 창은 닫지 않�
   pages.splice(1, 1);
   assert.deepEqual(await close("parent", pages[0].url), { closed: 0 });
   assert.deepEqual(calls, []);
+});
+
+test("목록에 가린 주소를 준 창도 닫는다", async () => {
+  const { service, pages, calls } = fakeWindows();
+  filledValues.note("windows-pw-1");
+  pages[1].url = "https://example.org/popup?pw=windows-pw-1";
+  const shown = filledValues.mask({ url: pages[1].url }).url;
+  assert.notEqual(shown, pages[1].url);
+  assert.deepEqual(
+    await service.run(
+      "screen.close",
+      { tabIds: ["child"], urlHashes: { child: hash(shown) } },
+      "tool",
+      new AbortController().signal,
+    ),
+    { closed: 1 },
+  );
+  assert.deepEqual(calls, ["close child"]);
 });
 
 test("닫은 창이 목록에 잠시 남아도 마지막 창 하나를 남긴다", async () => {

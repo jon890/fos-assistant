@@ -1,6 +1,7 @@
 package com.bifos.assistant.mcp.tool.taskknowledge.application;
 
 import com.bifos.assistant.mcp.tool.taskknowledge.application.dto.TaskKnowledgeReadArguments;
+import com.bifos.assistant.mcp.tool.taskknowledge.application.service.McpTaskKnowledgeReadTool;
 import com.bifos.assistant.memory.taskknowledge.application.dto.PersonalLayer;
 import com.bifos.assistant.memory.taskknowledge.application.PersonalLayers;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -40,7 +41,7 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var routes = new PlaybookRoutes(books);
         var layers = mock(PersonalLayers.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
+        var reader = new McpTaskKnowledgeReadTool(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class), routes,
             mock(PurchaseRequests.class), layers, mock(SessionOwnerResolver.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -58,13 +59,13 @@ class McpTaskKnowledgeReadTest {
         var index = new TaskKnowledgeReadArguments("store", null, null);
         var old = new TaskKnowledgeReadArguments("store", null, "old");
         var search = new TaskKnowledgeReadArguments("store", null, "browser-find");
-        assertThat(reader.read(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
-        assertThat(reader.read(caller, old).text()).doesNotContain("플러그인 본문");
-        assertThat(reader.read(caller, search).text()).contains("브라우저 본문");
+        assertThat(reader.call(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
+        assertThat(reader.call(caller, old).text()).doesNotContain("플러그인 본문");
+        assertThat(reader.call(caller, search).text()).contains("브라우저 본문");
         routes.withBrowser(7L, 3L, "store", () -> {
-            assertThat(reader.read(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
-            assertThat(reader.read(caller, old).error()).isTrue();
-            assertThat(reader.read(caller, search).text()).contains("브라우저 본문").doesNotContain("플러그인 본문");
+            assertThat(reader.call(caller, index).text()).contains("검색 절").doesNotContain("이전 절");
+            assertThat(reader.call(caller, old).error()).isTrue();
+            assertThat(reader.call(caller, search).text()).contains("브라우저 본문").doesNotContain("플러그인 본문");
         });
     }
 
@@ -76,7 +77,7 @@ class McpTaskKnowledgeReadTest {
         var knowledge = mock(TaskKnowledge.class);
         var purchases = mock(PurchaseRequests.class);
         var layers = mock(PersonalLayers.class);
-        var reader = new McpTaskKnowledgeRead(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
+        var reader = new McpTaskKnowledgeReadTool(books, knowledge, mock(TaskKnowledgeTrail.class), mock(BrowserToolSites.class),
             new PlaybookRoutes(books), purchases, layers, mock(SessionOwnerResolver.class));
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -99,14 +100,14 @@ class McpTaskKnowledgeReadTest {
         var common = new TaskKnowledgeReadArguments(PlaybookFormat.COMMON, null, null);
         var choice = new TaskKnowledgeReadArguments("store", null, "browser-checkout-choice");
 
-        assertThat(reader.read(caller, index).text()).contains("주문서 넘기기").doesNotContain("주문서 채우고 제출");
-        assertThat(reader.read(caller, choice).text()).doesNotContain("결제 단추를 누른다");
-        assertThat(reader.read(caller, common).text()).contains("ORDER_SHEET 로 넘긴다").doesNotContain("인증 화면만 넘긴다");
+        assertThat(reader.call(caller, index).text()).contains("주문서 넘기기").doesNotContain("주문서 채우고 제출");
+        assertThat(reader.call(caller, choice).text()).doesNotContain("결제 단추를 누른다");
+        assertThat(reader.call(caller, common).text()).contains("ORDER_SHEET 로 넘긴다").doesNotContain("인증 화면만 넘긴다");
 
         when(purchases.usesChoice(execution)).thenReturn(true);
-        assertThat(reader.read(caller, index).text()).contains("주문서 채우고 제출").doesNotContain("주문서 넘기기");
-        assertThat(reader.read(caller, choice).text()).contains("결제 단추를 누른다");
-        assertThat(reader.read(caller, common).text()).contains("인증 화면만 넘긴다").doesNotContain("ORDER_SHEET 로 넘긴다");
+        assertThat(reader.call(caller, index).text()).contains("주문서 채우고 제출").doesNotContain("주문서 넘기기");
+        assertThat(reader.call(caller, choice).text()).contains("결제 단추를 누른다");
+        assertThat(reader.call(caller, common).text()).contains("인증 화면만 넘긴다").doesNotContain("ORDER_SHEET 로 넘긴다");
     }
 
 
@@ -117,7 +118,7 @@ class McpTaskKnowledgeReadTest {
         var trail = mock(TaskKnowledgeTrail.class);
         var layers = mock(PersonalLayers.class);
         var owners = mock(SessionOwnerResolver.class);
-        var reader = new McpTaskKnowledgeRead(books, mock(TaskKnowledge.class), trail, mock(BrowserToolSites.class), new PlaybookRoutes(books),
+        var reader = new McpTaskKnowledgeReadTool(books, mock(TaskKnowledge.class), trail, mock(BrowserToolSites.class), new PlaybookRoutes(books),
             mock(PurchaseRequests.class), layers, owners);
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(7L);
@@ -133,11 +134,11 @@ class McpTaskKnowledgeReadTest {
         when(layers.resolveSite(user, "store")).thenReturn(Optional.of("store"));
         var find = new TaskKnowledgeReadArguments("store", null, "find");
 
-        reader.read(new McpCaller(user, execution, new McpCallContext("root", "compacted", "call-parent")), find);
+        reader.call(new McpCaller(user, execution, new McpCallContext("root", "compacted", "call-parent")), find);
         verify(trail, never()).readBySubagent(any(), any(), any(), any());
         verify(trail).read(5L, file.ref("find"), file.version(), "INLINE", "call-parent");
 
-        reader.read(new McpCaller(user, execution, new McpCallContext("root", "child", "call-child")), find);
+        reader.call(new McpCaller(user, execution, new McpCallContext("root", "child", "call-child")), find);
         verify(trail).readBySubagent(5L, file.ref("find"), file.version(), "call-child");
         verify(trail).read(5L, file.ref("find"), file.version(), "INLINE", "call-child");
     }

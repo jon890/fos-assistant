@@ -15,7 +15,7 @@ import com.bifos.assistant.crypto.domain.TextCipher;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionEvent;
 import com.bifos.assistant.usage.execution.domain.type.ExecutionEventType;
-import com.bifos.assistant.usage.execution.infra.ExecutionStepRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionStepRepository;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

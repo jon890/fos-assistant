@@ -1,3 +1,4 @@
+import { filledValues } from "./filled-values.ts";
 import { setTimeout as pause } from "node:timers/promises";
 import { check, invoke, LoginPage, type ElementInfo } from "./login-page.ts";
 import { loginForm, passwordFieldHash } from "./login-form.ts";
@@ -399,12 +400,12 @@ const alertChars = 2000;
 async function pressForAlert(
   page: LoginPage,
   el: ElementInfo,
-  pressing: () => void,
+  pressing: () => Promise<void>,
 ) {
   let message: string | undefined;
   const opened = (dialog: { type: string; message: string }) => {
     if (dialog.type !== "alert") return;
-    message = String(dialog.message).slice(0, alertChars);
+    message = filledValues.shorten(String(dialog.message), alertChars);
     void page.session
       .send("Page.handleJavaScriptDialog", { accept: true })
       .catch(() => {});
@@ -438,11 +439,13 @@ export async function fill(
   page: LoginPage,
   values: LoginBytes,
   filling: (loaders: string[]) => void = () => {},
+  /** 제출을 누르기 바로 전에 부른다. 비서가 넣기만 하면 다 넣은 뒤에 부른다. 던지면 누르지 않고 넣은 값을 비운다. */
+  submitting: () => void | Promise<void> = () => {},
 ) {
   const { purpose } = page.request;
   const at: Progress = { step: "press", target: "app" };
   try {
-    return await fillSteps(page, values, at, filling);
+    return await fillSteps(page, values, at, filling, submitting);
   } catch (error) {
     if (purpose !== "login") {
       const kind =
@@ -464,6 +467,7 @@ async function fillSteps(
   values: LoginBytes,
   at: Progress,
   filling: (loaders: string[]) => void,
+  submitting: () => void | Promise<void>,
 ) {
   const r = page.request;
   const auth = r.purpose !== "login";
@@ -477,7 +481,8 @@ async function fillSteps(
     await refresh(page);
     if (r.keep) {
       try {
-        kept = await keep(page, r.keep);
+        // 비서가 고른 유지 선택은 이름으로 다시 거르지 않는다
+        kept = await keep(page, r.keep, false, r.assistant);
       } catch (error) {
         if (!(error instanceof ScreenFailure) || error.code !== "page_changed")
           throw error;
@@ -521,9 +526,10 @@ async function fillSteps(
   filling(page.documents.map((doc) => doc.loader));
   // 표시는 남은 로그인 창을 찾아 닫는 데 쓴다. 결제 창은 사람이 이어 쓰므로 표시하지 않는다
   // 대신 비서가 넣은 값을 다시 읽거나 찍지 못하게 하는 표시를 남긴다. 값을 넣다 실패해도 지우지 않는다
-  await invoke(page.session, page.top.context, loginScreenSource, {
-    op: r.purpose === "payment" ? "markIdentity" : "mark",
-  });
+  if (!r.assistant)
+    await invoke(page.session, page.top.context, loginScreenSource, {
+      op: r.purpose === "payment" ? "markIdentity" : "mark",
+    });
   let submitted = false;
   // 인증 요청은 두 번 가면 안 된다. 누르기 시작한 뒤에는 실패해도 누르지 않은 것으로 답하지 않는다
   let pressed = false;
@@ -545,7 +551,7 @@ async function fillSteps(
         check(
           (
             await page.command(el, "focus", {
-              unmarked: r.purpose === "payment",
+              unmarked: r.purpose === "payment" || r.assistant,
             })
           ).focused,
         );
@@ -594,13 +600,16 @@ async function fillSteps(
             }),
           )
         : undefined;
-    const pressing = () => {
-      pressed = auth;
+    const pressing = async () => {
+      await submitting();
+      page.signal.throwIfAborted();
+      pressed = auth || r.assistant === true;
     };
     if (r.submit && r.purpose === "auth")
       alert = await pressForAlert(page, page.find(r.submit), pressing);
     else if (r.submit)
       await page.click(page.find(r.submit), undefined, pressing);
+    else if (r.assistant) await submitting();
     else {
       check(!auth);
       const last = page.find(r.fields.at(-1)!);
@@ -629,6 +638,7 @@ async function fillSteps(
     };
   } catch (error) {
     // 누르는 순간 창이 닫히면 응답을 잃는다. 누르기 전의 거절인 page_changed 와 나누어 결과를 모른다고 답한다
+    if (pressed && r.assistant) return { submitted: false, unknown: true };
     if (pressed) throw new ScreenFailure("timeout");
     throw error;
   } finally {

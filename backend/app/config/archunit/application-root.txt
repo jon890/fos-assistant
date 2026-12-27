@@ -545,8 +545,6 @@ McpProductPageBrowser
 McpReportTool
 McpServiceConnectTool
 McpSimilarTopics
-McpTaskKnowledgeRead
-McpTaskKnowledgeWrites
 McpTaskTools
 McpToolCatalog
 McpToolListSessions
@@ -567,7 +565,6 @@ MemoryExecutionReads
 MemoryForgetting
 MemoryHeldRelease
 MemoryHeldRevisions
-MemoryInstructions
 MemoryItems
 MemoryJobChecks
 MemoryJobInstructions
