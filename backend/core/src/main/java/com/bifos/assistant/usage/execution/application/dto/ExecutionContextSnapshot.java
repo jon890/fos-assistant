@@ -20,6 +20,8 @@ import java.util.List;
  * <p>{@code viewOnly} 는 바깥 서비스를 보기만 하는 실행인지다. 뒤따르는 실행이 이 값을 물려받는다.
  *
  * <p>{@code quotaScope} 는 하루 한도의 어느 쪽에 드는 실행인지다. 모델을 정한 뒤에야 알 수 있어 {@link #withQuotaScope} 로 적는다.
+ *
+ * <p>{@code browserFrom} 은 이 실행이 이어 쓸 브라우저를 쓰던 앞 실행의 번호다. 새 일이면 null 이다.
  */
 public record ExecutionContextSnapshot(
     Long contextChars,
@@ -29,7 +31,8 @@ public record ExecutionContextSnapshot(
     List<ContextSourceRef> sources,
     Boolean fromUnattendedWork,
     Boolean viewOnly,
-    QuotaScope quotaScope) {
+    QuotaScope quotaScope,
+    Long browserFrom) {
 
     public ExecutionContextSnapshot {
         sources = sources == null ? List.of() : List.copyOf(sources);
@@ -40,14 +43,21 @@ public record ExecutionContextSnapshot(
     public ExecutionContextSnapshot(
         Long contextChars, String runtimeFingerprint, String instructionsHash, Integer contextOmittedItems, List<ContextSourceRef> sources,
         Boolean fromUnattendedWork, Boolean viewOnly) {
-        this(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, null);
+        this(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, null, null);
     }
 
 
     /** 하루 한도의 어느 쪽에 드는지를 적은 새 값을 낸다. */
     public ExecutionContextSnapshot withQuotaScope(QuotaScope scope) {
         return new ExecutionContextSnapshot(
-            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, scope);
+            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, scope, browserFrom);
+    }
+
+
+    /** 그 앞 실행이 쓰던 브라우저를 이어 쓰게 적은 새 값을 낸다. */
+    public ExecutionContextSnapshot continuingBrowserOf(Long executionId) {
+        return new ExecutionContextSnapshot(
+            contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattendedWork, viewOnly, quotaScope, executionId);
     }
 
 
@@ -60,7 +70,8 @@ public record ExecutionContextSnapshot(
 
     /** 사람이 시작하지 않은 일에서 나왔는지를 적은 새 값을 낸다. */
     public ExecutionContextSnapshot withOrigin(boolean fromUnattended) {
-        return new ExecutionContextSnapshot(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattended, viewOnly, quotaScope);
+        return new ExecutionContextSnapshot(contextChars, runtimeFingerprint, instructionsHash, contextOmittedItems, sources, fromUnattended, viewOnly, quotaScope,
+            browserFrom);
     }
 
 

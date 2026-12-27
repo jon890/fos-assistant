@@ -5,6 +5,7 @@ import { CircleCheck } from "lucide-react";
 import { describeError } from "@/components/error-message";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
+import { COMPACT_BUTTON } from "@/components/connector/compact-button";
 import { SpecialistStart } from "@/components/connector/specialist-start";
 import { primaryCode, type AgentView } from "@/lib/agent";
 import { fetchChatAgents } from "@/lib/chat-api";
@@ -94,7 +95,7 @@ export function ConnectorConnectedNotice({
     return (
       <section
         data-testid="connector-connected-notice"
-        className="mb-4 space-y-3 rounded-md border border-border bg-card p-4"
+        className="mb-4 space-y-3 rounded-lg border border-border bg-card p-4"
       >
         <h2 className="font-semibold">{notice.title}</h2>
         <Notice variant="error" role="alert">
@@ -107,6 +108,7 @@ export function ConnectorConnectedNotice({
           연결은 끝났어요. 연결을 다시 확인하고 붙여 볼 수 있어요.
         </p>
         <Button
+          className={COMPACT_BUTTON}
           onClick={onRetry}
           disabled={busy}
           loading={checking}
@@ -122,7 +124,7 @@ export function ConnectorConnectedNotice({
     return (
       <section
         data-testid="connector-connected-notice"
-        className="mb-4 space-y-3 rounded-md border border-border bg-card p-4"
+        className="mb-4 space-y-3 rounded-lg border border-border bg-card p-4"
       >
         <Notice variant="error" role="alert">
           {notice.text}
@@ -137,7 +139,7 @@ export function ConnectorConnectedNotice({
   return (
     <section
       data-testid="connector-connected-notice"
-      className="mb-4 space-y-3 rounded-md border border-border bg-card p-4"
+      className="mb-4 space-y-3 rounded-lg border border-border bg-card p-4"
     >
       <p className="flex items-start gap-2 text-sm" role="status">
         <CircleCheck
