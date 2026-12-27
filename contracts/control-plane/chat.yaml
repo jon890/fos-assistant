@@ -4833,22 +4833,18 @@ components:
           - FOLDED
     HandoffCloseView:
       type: object
-      required: [result, siteName]
+      required: [result]
       properties:
         result:
           type: string
+          description: 닫은 결과다. RESUMED 면 서버가 이어 간다. 카드를 띄운 답이 아직 돌면 그 답이 끝날 때 카드를 닫고 이어 간다
           enum:
-          - CONTINUE
           - RESUMED
           - CONNECTED
           - STOPPED
           - UNAVAILABLE
           - CHECKING
           - ALREADY_CLOSED
-        siteName:
-          type: string
-          nullable: true
-          description: CONTINUE일 때 이어 가는 메시지에 쓰는 등록 도메인 또는 플러그인 이름
     AttachmentView:
       type: object
       required: [id, originalName, contentType, byteSize, visible, expiresAt]

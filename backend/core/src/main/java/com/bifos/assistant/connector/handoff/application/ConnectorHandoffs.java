@@ -441,6 +441,34 @@ public class ConnectorHandoffs {
     }
 
 
+    /**
+     * {@link #close} 로 닫은 카드를 다시 연다. 이어 가는 실행을 시작하지 못해 사람이 다시 눌러야 할 때 부른다.
+     * 사람이 방금 누른 카드가 아니면 부르는 쪽이 {@link #announce} 로 알림을 다시 낸다.
+     *
+     * @param outcome 닫을 때 적은 까닭
+     * @return 되돌렸으면 참
+     */
+    @Transactional
+    public boolean giveBack(ConnectorAction action, HandoffOutcome outcome) {
+        if (handoffs.giveBack(action.id(), outcome) == 0) {
+            return false;
+        }
+        runAfterCommit(() -> {
+            logins.reopened(action.publicId());
+            simpleAuths.reopened(action.publicId());
+        });
+        afterCommit(action);
+        return true;
+    }
+
+
+    /** 닫은 뒤 이어 가지 못해 다시 연 카드인가. 다시 연 카드의 진행 기록은 끝내지 않는다. */
+    private boolean givenBack(ConnectorAction action) {
+        return handoffs.findByPublicId(action.publicId())
+            .filter(card -> card.handoff() != null && card.handoff().closedAt() == null).isPresent();
+    }
+
+
     /** 사이트가 비서의 인증 요청을 받지 않았다. 비서가 같은 실행에서 고쳐 새 카드로 다시 청하므로 이 카드는 닫는다. */
     @EventListener
     @Transactional
@@ -502,12 +530,19 @@ public class ConnectorHandoffs {
                     });
             }
             // 카드 로그인의 진행 기록을 끝낸다. 칸을 비우고 로그인 탭을 닫는 CDP 일과 저장을 요청 밖에서 한다(in-chat-login 설계 「PR1 카드 API」)
-            runAfterCommit(() -> scheduler.schedule(() -> logins.end(action.publicId(), HandoffOutcome.continues(outcome)), scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> {
+                if (!givenBack(action)) {
+                    logins.end(action.publicId(), HandoffOutcome.continues(outcome));
+                }
+            }, scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.SIMPLE_AUTH) {
             // 간편인증 카드의 진행 기록을 끝낸다. 끝 판정이 아니면 칸을 비우고 인증 탭을 닫는다(chat-service-connection 설계 「PR8 간편인증 카드」 의 끝 표)
-            runAfterCommit(() -> scheduler.schedule(() -> simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE),
-                scheduler.getClock().instant()));
+            runAfterCommit(() -> scheduler.schedule(() -> {
+                if (!givenBack(action)) {
+                    simpleAuths.end(action.publicId(), outcome == HandoffOutcome.DONE);
+                }
+            }, scheduler.getClock().instant()));
         }
         if (action.handoff().need() == HandoffNeed.PAYMENT_AUTH && action.paymentRootId() == null
             && (outcome == HandoffOutcome.DONE || outcome == HandoffOutcome.STOPPED)) {

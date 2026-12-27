@@ -8,6 +8,7 @@ import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuation;
 import com.bifos.assistant.connector.handoff.application.LoginReopens;
 import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest;
+import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRequest.GiveBack;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
@@ -36,6 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class LoginCardReopens {
+
+    private static final String REOPEN_FAILED = "로그인을 다시 열지 못했어요. 로그인 카드에서 다시 열어 주세요.";
 
     private final ConnectorHandoffRepository handoffs;
     private final ConnectorHandoffs closer;
@@ -124,8 +127,8 @@ public class LoginCardReopens {
     /** 같은 대화에서 카드가 있던 답을 이어 간다. 대화가 답하는 중이거나 배포 중이면 끝날 때까지 미룬다. */
     private void continueConversation(CurrentUser user, ConnectorAction card) {
         var request = new LoginContinuationRequest(user, card.conversationId(), card.originExecutionId(), LoginReopens.instruction(card, false),
-            () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED),
-            () -> move(card, LoginCardDispatch.REOPENED, LoginCardDispatch.REOPENABLE));
+            () -> move(card, LoginCardDispatch.REOPENING, LoginCardDispatch.REOPENED), card.publicId(),
+            new GiveBack(() -> move(card, LoginCardDispatch.REOPENED, LoginCardDispatch.REOPENABLE), REOPEN_FAILED));
         continuation.resumeWhenIdle(request, () -> giveBack(card));
     }
 

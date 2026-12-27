@@ -186,7 +186,7 @@ class WorkResponseContractTest {
             new HandoffView(UUID.randomUUID(), "shop", "쇼핑몰", HandoffNeed.UNEXPECTED_PAGE, "TAB3", NOW, null, null, 3L, null, null, null).asAuthUnconfirmed(),
             new HandoffView(UUID.randomUUID(), "shop", "shop", HandoffNeed.LOGIN, null, NOW, null, null, 3L, null, null, "네이버", "LOGIN_EXPIRED", null, false,
                 LoginReopen.BLOCKED, null, false, null)));
-        when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.CONTINUE, null));
+        when(buttons.view(eq(USER), eq(10L), eq(HANDOFF), any())).thenReturn(new HandoffCloseView(HandoffCloseResult.RESUMED));
         when(connections.view(USER, 10L, HANDOFF)).thenReturn(
             new ConnectionCardView("shop", "쇼핑몰", "DISCONNECTED", false, true, new ConnectionCardView.OAuth("google", true, List.of("token")),
                 List.of(new ConnectionCardView.Field("key", "키", "", true, true, null, false, null, null),
