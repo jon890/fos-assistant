@@ -304,6 +304,7 @@ Java 파일 32개, 30,105자다.
 | `instructions/changes/tool-memory-remember/1.md`(옮김. `2.md` 가 계좌를 `account_save` 로 보내는 문장을 더함) | 1,713 | 도구 설명 | `knowledge_write`, `task_knowledge_write`, `memory_id` 외 8 | 일부 문장: 승인, 비밀값 |
 | `instructions/changes/tool-memory-search/1.md`(옮김) | 301 | 도구 설명 | 없음 | 아니오 |
 | `instructions/changes/tool-memory-set-kinds/1.md`(옮김) | 401 | 도구 설명 | `memory_id`, `memory_search` | 일부 문장: 승인 |
+| `instructions/changes/tool-memory-undo/1.md` | 256 | 도구 설명 | `memory_id`, `memory_remember`, `knowledge_write` 외 5 | 아니오 |
 | `record_media_observation.md` | 175 | 도구 설명 | 없음 | 아니오 |
 | `task_knowledge_read.md` | 288 | 도구 설명 | 없음 | 아니오 |
 | `task_knowledge_result.md` | 391 | 도구 설명 | 없음 | 아니오 |
