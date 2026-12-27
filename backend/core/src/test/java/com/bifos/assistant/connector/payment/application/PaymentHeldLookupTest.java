@@ -76,6 +76,10 @@ class PaymentHeldLookupTest {
     private final List<Runnable> waiting = new ArrayList<>();
     /** 실제로 연 이어 가기가 확인하는 묶음이다. */
     private final List<Long> started = new CopyOnWriteArrayList<>();
+    /** 연 이어 가기의 내역 읽기 번호다. */
+    private final List<UUID> startedLookups = new CopyOnWriteArrayList<>();
+    /** 지금까지 만든 내역 읽기 번호의 묶음이다. */
+    private final Map<UUID, Long> lookupRoots = new HashMap<>();
     private boolean busy;
     private PaymentContinuations continuations;
 
@@ -99,11 +103,12 @@ class PaymentHeldLookupTest {
         when(time.zone()).thenReturn(ZoneId.of("Asia/Seoul"));
         when(conversations.continueQuietly(any(), eq(CONVERSATION), any(), anyString(), any())).thenAnswer(call -> {
             String text = call.getArgument(3);
-            Long root = lookupIds.entrySet().stream().filter(entry -> text.contains(entry.getValue().toString())).findFirst().orElseThrow().getKey();
+            UUID lookupId = lookupRoots.keySet().stream().filter(id -> text.contains(id.toString())).findFirst().orElseThrow();
             BooleanSupplier ready = call.getArgument(4);
             Runnable open = () -> {
                 if (ready.getAsBoolean()) {
-                    started.add(root);
+                    started.add(lookupRoots.get(lookupId));
+                    startedLookups.add(lookupId);
                 }
             };
             if (busy) {
@@ -265,30 +270,85 @@ class PaymentHeldLookupTest {
     @RepeatedTest(50)
     @DisplayName("화면 닫힘과 둘째 결제의 끝이 서로 다른 스레드에서 동시에 와도 확인을 한 번만 시킨다")
     void startsOnceWhenBothArriveAtSameTime() throws Exception {
+        heldThenReopened();
+
+        together(() -> continuations.screenClosed(FIRST), continuations::resumeHeld);
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @RepeatedTest(50)
+    @DisplayName("첫 결제의 카드를 마치는 것과 둘째 결제의 끝이 동시에 와도 확인을 한 번만 시킨다")
+    void startsOnceWhenCardFinishMeetsSecondEnd() throws Exception {
+        heldThenReopened();
+        flow(FIRST, lookup(FIRST, PaymentEntry.FINISH), closed(NOW));
+        ConnectorAction first = actions.findById(FIRST).orElseThrow();
+        when(first.paymentWaitSince()).thenReturn(NOW.plusSeconds(1));
+
+        together(() -> continuations.finishedWhileReading(FIRST, NOW), continuations::resumeHeld);
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @RepeatedTest(50)
+    @DisplayName("첫 결제의 인증을 그만둬 새 내역 읽기가 시작되는 것과 둘째 결제의 끝이 동시에 와도 새 읽기를 한 번만 시킨다")
+    void startsNewLookupOnceWhenStopMeetsSecondEnd() throws Exception {
+        heldThenReopened();
+        lookupIds.remove(FIRST);
+        looking(FIRST);
+
+        together(() -> continuations.request(FIRST, ORDERS), continuations::resumeHeld);
+
+        assertThat(started).containsExactly(FIRST);
+    }
+
+
+    @Test
+    @DisplayName("도는 답이 끝나기를 기다리는 사이 새 내역 읽기로 바뀌면 옛 읽기는 열지 않고 새 읽기만 한 번 연다")
+    void opensOnlyNewestLookupAfterAnswerEnds() {
+        flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+        busy = true;
+        continuations.request(FIRST, ORDERS);
+        UUID old = lookupIds.remove(FIRST);
+        looking(FIRST);
+        continuations.request(FIRST, ORDERS);
+
+        answerEnds();
+
+        assertThat(started).containsExactly(FIRST);
+        assertThat(startedLookups).containsExactly(lookupIds.get(FIRST)).doesNotContain(old);
+    }
+
+
+    /** 첫 결제의 확인을 미룬 뒤 사람이 그 화면을 다시 열었다가 막 닫았고, 둘째 결제도 끝났다. */
+    private void heldThenReopened() {
         flow(FIRST, lookup(FIRST, PaymentEntry.OPEN), open());
         continuations.request(FIRST, ORDERS);
         reopenFirst();
         when(screens.viewing(OWNER, card(FIRST))).thenReturn(false);
         flow(SECOND, orderSheet().withPhase(PaymentPhase.STOPPED), closed(NOW));
+    }
 
-        CyclicBarrier together = new CyclicBarrier(2);
+
+    /** 두 알림을 다른 스레드에서 동시에 부르고, 끝난 뒤 일정이 한 번 더 돈다. */
+    private void together(Runnable one, Runnable other) throws Exception {
+        CyclicBarrier barrier = new CyclicBarrier(2);
         try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
-            Future<?> closing = threads.submit(() -> {
-                together.await();
-                continuations.screenClosed(FIRST);
-                return null;
-            });
-            Future<?> ending = threads.submit(() -> {
-                together.await();
-                continuations.resumeHeld();
-                return null;
-            });
-            closing.get();
-            ending.get();
+            List<Future<?>> running = new ArrayList<>();
+            for (Runnable each : List.of(one, other)) {
+                running.add(threads.submit(() -> {
+                    barrier.await();
+                    each.run();
+                    return null;
+                }));
+            }
+            for (Future<?> each : running) {
+                each.get();
+            }
         }
         continuations.resumeHeld();
-
-        assertThat(started).containsExactly(FIRST);
     }
 
 
@@ -409,6 +469,7 @@ class PaymentHeldLookupTest {
 
     private PaymentFlow lookup(Long id, PaymentEntry entry) {
         UUID lookupId = lookupIds.computeIfAbsent(id, unused -> UUID.randomUUID());
+        lookupRoots.put(lookupId, id);
         return orderSheet().lookingUp(new PaymentFlow.Lookup(lookupId, ORDERS, entry, NOW, false));
     }
 
