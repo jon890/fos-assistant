@@ -101,10 +101,22 @@ function headingOf(name: string): string {
   return `# ${declared[1]!}`;
 }
 
-/** 첫 모양 번호의 지시문 본문이다. 머리는 뺀다. */
-function instructionBody(key: string): string {
+/**
+ * 지시문을 처음 만든 글의 본문이다. 머리는 뺀다. 선언의 모양 번호가 1 이 아니면 이 글이 지금 글이 아니므로 실패한다.
+ * 그때는 바뀐 글을 읽도록 이 함수를 고치고 대역의 줄도 맞춘다.
+ */
+function instructionBody(name: string): string {
+  const id = new RegExp(
+    `${name} = new InstructionDeclaration\\(\\s*new InstructionId\\("([^"]+)", (\\d+)\\)`,
+  ).exec(readFileSync(INSTRUCTION_CATALOG, "utf8"));
+  assert.ok(id, `${name} 선언을 찾지 못했다`);
+  assert.equal(
+    id[2],
+    "1",
+    `${name} 의 모양 번호가 올랐다. 이 검사와 가짜 Hermes 의 줄을 새 글과 맞춘다`,
+  );
   const text = readFileSync(
-    new URL(`../../../instructions/changes/${key}/1.md`, import.meta.url),
+    new URL(`../../../instructions/changes/${id[1]!}/1.md`, import.meta.url),
     "utf8",
   );
   return text.slice(text.indexOf("\n---\n") + 5).trim();
@@ -133,7 +145,7 @@ test("맡길 수 있는 에이전트 구역만 빼고 앞뒤 글은 보존한다
 test("대역이 빼는 맡길 곳 구역의 제목과 안내 줄은 Control Plane 의 지시문과 같다", () => {
   assert.equal(headingOf("DELEGATION_TARGETS"), DELEGATION_TARGETS_HEADER);
   assert.ok(
-    instructionBody("delegation-targets").endsWith(
+    instructionBody("DELEGATION_TARGETS").endsWith(
       `## truncated\n${DELEGATION_TARGETS_TRUNCATED}`,
     ),
   );
@@ -648,7 +660,7 @@ test("가짜 Hermes 는 질문과 관련된 기억 글을 떼고 [사용자 메�
 });
 
 test("단계가 붙은 부탁의 안내는 지시문과 같은 첫 줄과 끝 줄이고, 되돌리는 답에서 그 구역만 빠진다", () => {
-  const guide = `${headingOf("TASK_STEPS")}\n\n${instructionBody("task-steps").replace("## rules\n", "")}`;
+  const guide = `${headingOf("TASK_STEPS")}\n\n${instructionBody("TASK_STEPS").replace("## rules\n", "")}`;
   assert.ok(guide.startsWith(TASK_STEPS_GUIDE_HEADER), "안내 첫 줄이 다르다");
   const lastLine = guide.split("\n").at(-1)!;
   assert.ok(
