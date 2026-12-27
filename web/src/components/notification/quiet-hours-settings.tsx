@@ -1,5 +1,10 @@
 "use client";
 
+import { cn } from "cn";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,7 +26,10 @@ const SAME_ENDS_ERROR_ID = "quiet-hours-same-ends";
 export function QuietHoursSettings() {
   const quiet = useQuietHours();
   return (
-    <section aria-labelledby="quiet-hours-title" className="space-y-3">
+    <section
+      aria-labelledby="quiet-hours-title"
+      className={cn("space-y-3", SETTINGS_CARD)}
+    >
       <h2 id="quiet-hours-title" className="text-base font-semibold">
         조용한 시간
       </h2>
@@ -109,6 +117,7 @@ function QuietHoursForm({
       <div className="flex items-center gap-3">
         <Button
           type="submit"
+          className={SETTINGS_BUTTON}
           disabled={sameEnds}
           loading={quiet.saving}
           loadingText="저장하는 중"

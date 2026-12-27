@@ -2,6 +2,10 @@
 
 import { cn } from "cn";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  SETTINGS_BUTTON,
+  SETTINGS_CARD,
+} from "@/components/settings/settings-style";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -184,7 +188,7 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
       aria-labelledby={headingId}
       data-focused={focused || undefined}
       className={cn(
-        "rounded-lg border border-border p-4",
+        SETTINGS_CARD,
         focused && state === "PENDING" && "ring-3 ring-primary/40",
       )}
     >
@@ -218,13 +222,18 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
             {state === "PENDING" && !changed ? (
               <Button
                 type="button"
+                className={SETTINGS_BUTTON}
                 disabled={busy}
                 onClick={() => void run(() => confirmProfileField(view, field))}
               >
                 확인
               </Button>
             ) : (
-              <Button type="submit" disabled={busy || !changed}>
+              <Button
+                type="submit"
+                className={SETTINGS_BUTTON}
+                disabled={busy || !changed}
+              >
                 {busy ? "저장하는 중" : "저장"}
               </Button>
             )}
@@ -232,6 +241,7 @@ function ProfileFieldSection<K extends ProfileFieldKey>({
               <Button
                 type="button"
                 variant="outline"
+                className={SETTINGS_BUTTON}
                 disabled={busy}
                 onClick={() => void run(() => clearProfileField(view, field))}
               >
