@@ -127,26 +127,42 @@ class ContinuedRunsTest {
 
 
     @Test
-    @DisplayName("비서가 받은 글 뒤의 마지막 글이 답이 끝난 뒤 중지로 판단된 글일 때만 늦은 중지다")
+    @DisplayName("마지막 글이, 카드를 닫은 뒤 시작한 답이 끝난 뒤에야 중지로 판단된 글일 때만 늦은 중지다")
     void findsLateStop() {
         ChatMessage asked = said(41L, ROOM, CLOSED.plusSeconds(1), "그대로 이어서 해 줘");
-        ChatMessage stop = said(42L, ROOM, CLOSED.plusSeconds(2), "아니 됐어");
-        when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
+        ChatMessage stop = lateStop(42L, 9L, CLOSED.plusSeconds(1));
         ChatMessage again = said(43L, ROOM, CLOSED.plusSeconds(3), "아니다, 해 줘");
-
-        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(asked, stop), List.of(asked, stop, again), List.of(asked), List.of(stop), List.of());
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(asked, stop), List.of(asked, stop, again), List.of(asked), List.of());
 
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isTrue();
-        ChatMessage steered = said(44L, ROOM, CLOSED.plusSeconds(1), "서울로");
-        when(steered.steerState()).thenReturn(SteerState.DELIVERED);
-        ChatMessage carried = said(45L, ROOM, CLOSED.plusSeconds(1), "그대로 이어서 해 줘");
-        when(carried.steerState()).thenReturn(SteerState.CARRIED_OVER);
-        when(typed.since(DAD, ROOM, CLOSED.plusMillis(1))).thenReturn(List.of(steered, stop), List.of(carried, stop));
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED.plusMillis(1))).as("카드를 닫을 때 돌던 답에 끼운 글과 그 답의 중지다").isFalse();
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED.plusMillis(1))).as("끼우지 못해 다음 차례를 연 글이다").isTrue();
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("뒤에 다시 쓴 글이 있다").isFalse();
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("중지 글이 없다").isFalse();
-        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("카드를 닫은 뒤 비서가 받은 글이 없다. 닫을 때 돌던 다른 답의 중지다").isFalse();
         assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).isFalse();
+    }
+
+
+    @Test
+    @DisplayName("카드를 닫을 때 이미 돌던 답의 중지는 늦은 중지가 아니다. 닫은 뒤 온 글이 아니라 멈추려던 실행의 시작 시각으로 가른다")
+    void lateStopFollowsRunNotQuestion() {
+        ChatMessage steered = said(44L, ROOM, CLOSED.plusSeconds(1), "서울로");
+        when(steered.steerState()).thenReturn(SteerState.DELIVERED);
+        ChatMessage stopBefore = lateStop(45L, 9L, CLOSED.minusSeconds(1));
+        ChatMessage stopAfter = lateStop(46L, 10L, CLOSED.plusSeconds(1));
+        when(typed.since(DAD, ROOM, CLOSED)).thenReturn(List.of(steered, stopBefore), List.of(steered, stopAfter), List.of(stopAfter));
+
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("닫을 때 돌던 답").isFalse();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("닫은 뒤 시작한 답에 글을 끼운 뒤 멈췄다").isTrue();
+        assertThat(runs.stoppedLate(DAD, ROOM, CLOSED)).as("닫은 뒤 시작한 답을 바로 멈췄다").isTrue();
+    }
+
+
+    private ChatMessage lateStop(Long id, Long executionId, Instant startedAt) {
+        ChatMessage stop = said(id, ROOM, CLOSED.plusSeconds(2), "아니 됐어");
+        when(stop.steerState()).thenReturn(SteerState.ALREADY_DONE);
+        when(stop.steerExecutionId()).thenReturn(executionId);
+        AgentExecution run = mock(AgentExecution.class);
+        when(run.startedAt()).thenReturn(startedAt);
+        when(executions.findById(executionId)).thenReturn(Optional.of(run));
+        return stop;
     }
 }
