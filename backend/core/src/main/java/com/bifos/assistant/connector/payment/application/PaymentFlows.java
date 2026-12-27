@@ -1250,18 +1250,31 @@ public class PaymentFlows implements PaymentFlowHooks {
 
 
     /**
-     * 다시 결제하기 전에 사람을 기다리는 중인가. 오른 금액을 확인하거나, 이 결제의 하위 작업이 올린 질문에 답하는 동안이고 앞선 승인의 기한까지다. 그만둔 하위 작업은 답을
+     * 다시 결제하기 전에 사람을 기다리는 중인가. 오른 금액을 확인하거나, 이 결제의 하위 작업이 올린 질문에 답하는 동안이고 앞선 승인의 기한까지다. 내역의 주문이 이번 주문인지 묻는 동안도 같다. 그만둔 하위 작업은 답을
      * 받아도 이어 갈 실행이 없어 세지 않는다.
      */
     boolean awaitingPerson(PaymentRoot locked, Instant now) {
-        return reopenedChoice(locked).filter(choice -> choice.awaitingPrice(now) || now.isBefore(choice.expiresAt()) && asks.asking(List.of(subtask(locked)))).isPresent();
+        return reopenedChoice(locked).filter(choice -> choice.awaitingPrice(now) || now.isBefore(choice.expiresAt()) && asks.asking(List.of(subtask(locked)))).isPresent()
+            || doubted(locked, now) && asks.asking(List.of(subtask(locked)));
     }
 
 
-    /** 다시 준비한 주문서를 비서가 이어 가기 시작한 때다. 사람이 오른 금액을 받았거나 질문에 답했으면 그때다. 앞선 승인의 기한이 지났으면 빈 값이다. */
-    Optional<Instant> reopenedAt(PaymentRoot locked, Instant now) {
+    /** 비서가 다시 이어 가기 시작한 때다. 사람이 오른 금액을 받았거나 질문에 답했으면 그때다. 앞선 승인의 기한이 지났으면 빈 값이다. */
+    Optional<Instant> resumedAt(PaymentRoot locked, Instant now) {
+        if (doubted(locked, now)) {
+            return asks.answeredAt(subtask(locked));
+        }
         return reopenedChoice(locked).filter(choice -> now.isBefore(choice.expiresAt()))
             .flatMap(choice -> Stream.concat(Stream.ofNullable(choice.resumeAt()), asks.answeredAt(subtask(locked)).stream()).max(Comparator.naturalOrder()));
+    }
+
+
+    /** 내역의 주문이 이번 주문인지 묻고 새 카드를 열기 전이며, 거둔 승인의 기한이 남았는가. */
+    private boolean doubted(PaymentRoot locked, Instant now) {
+        var flow = locked.flow();
+        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.REAPPROVING
+            && subtasks.findById(flow.scope().subtaskId()).filter(task -> !task.status().terminal()).isPresent()
+            && choices.doubtfulUntil(flow.scope().subtaskId()).filter(now::isBefore).isPresent();
     }
 
 

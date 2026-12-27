@@ -2,6 +2,7 @@ package com.bifos.assistant.connector.approval.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
@@ -173,6 +174,68 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
 
         assertThat(pay()).isFalse();
         assertThat(checked(true, List.of(many))).contains("ask_user 로 한 번 묻는다");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("이번 주문인지 묻는 동안에는 시간 제한이 결제를 닫지 않고, 늦게 다른 주문이라고 골라도 새 카드를 승인한 뒤 한 번 결제한다")
+    void lateAnswerStillPays() {
+        doubtful(line("one", 18900L));
+        assertThat(asksDoubt()).containsEntry("isError", false);
+        clock.advance(Duration.ofMinutes(12));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답을 기다리는 동안").isEqualTo(PaymentPhase.REAPPROVING);
+
+        answersDoubt(Answer.OTHER);
+        clock.advance(Duration.ofMinutes(5));
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).as("답한 때부터 다시 센다").isEqualTo(PaymentPhase.REAPPROVING);
+        approvesAgain();
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("이번 주문인지 묻는 질문에 카드 기한까지 답하지 않으면 결제하지 않고 결과를 모르는 것으로 닫는다")
+    void unansweredClosesAtDeadline() {
+        doubtful(line("one", 18900L));
+        asksDoubt();
+        clock.advance(LastChoice.CHECKOUT_WINDOW);
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("답한 뒤 새 카드를 열지 않은 채 시간 제한이 지나면 결제하지 않고 결과를 모르는 것으로 닫는다")
+    void idleAfterAnswerCloses() {
+        doubtful(line("one", 18900L));
+        picksDoubt(Answer.OTHER);
+        clock.advance(Duration.ofMinutes(11));
+        limits.closeOverdue(clock.instant());
+
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+    }
+
+
+    @Test
+    @DisplayName("다른 주문이라고 고른 뒤에도 주문 내역을 확실히 읽었을 때만 주문이 없다고 본다")
+    void answeredLinesDoNotReplaceReading() {
+        var order = line("one", 18900L);
+        var payment = new PaymentHandoffs.Line("컵", 18900L, 1, clock.instant(), null, "PAYMENTS", "CONFIRMED", "paid", List.of(), "CHARGE");
+        doubtful(order, payment);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+        assertThat(pay()).isFalse();
+
+        assertThat(checked(true, List.of(payment))).contains("결제하지 않는다").doesNotContain("이 주문이 없다");
+        assertThat(pay()).isFalse();
         assertThat(clicks).hasValue(1);
     }
 

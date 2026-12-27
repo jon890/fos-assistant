@@ -68,7 +68,7 @@ class OrderChecks {
     /**
      * 대조할 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다.
      *
-     * @param onlyOthers 읽은 줄이 모두 사용자가 다른 주문이라고 고른 것인가
+     * @param onlyOthers 주문 내역의 줄을 읽었고, 읽은 줄이 모두 사용자가 다른 주문이라고 고른 것인가
      */
     private record Target(PaymentOrderReport report, boolean onlyOthers, PaymentFlow flow, PaymentSites sites) {
     }
@@ -145,9 +145,9 @@ class OrderChecks {
             var expected = expected(caller, approved, check);
             var told = doubts.otherOrders(caller.subtaskId());
             // 사용자가 다른 주문이라고 고른 줄은 빼고 본다. 그때 보이지 않던 줄은 그대로 남아 다시 묻는다
-            var orders = raw.orders().stream().filter(line -> OrderDoubts.key(line).filter(told::contains).isEmpty()).toList();
-            var report = new PaymentOrderReport(readable, orders, readable, readable, raw.emptyHistories(), EnumSet.of(PaymentOrderReport.Source.ORDERS));
-            return new Target(report, readable && orders.isEmpty() && !raw.orders().isEmpty(), expected, flows.sites(caller.userId(), expected.choice(), caller.subtaskId(), check.startedAt()));
+            var read = new PaymentOrderReport(readable, raw.orders(), readable, readable, raw.emptyHistories(), EnumSet.of(PaymentOrderReport.Source.ORDERS));
+            var report = read.without(line -> OrderDoubts.key(line).filter(told::contains).isPresent());
+            return new Target(report, readable && report.orders().isEmpty() && read.sees(PaymentOrderReport.Source.ORDERS), expected, flows.sites(caller.userId(), expected.choice(), caller.subtaskId(), check.startedAt()));
         })).orElse(null);
         if (target == null) {
             return Optional.empty();
@@ -201,7 +201,7 @@ class OrderChecks {
 
     /** 주문 내역을 읽었고 그 줄이 있는가. 결제 내역의 줄만 있으면 사람에게 보일 주문이 없다. */
     private static boolean seesOrders(PaymentOrderReport report) {
-        return report.readable() && report.orders().stream().anyMatch(line -> line.source() == PaymentOrderReport.Source.ORDERS);
+        return report.readable() && report.sees(PaymentOrderReport.Source.ORDERS);
     }
 
 

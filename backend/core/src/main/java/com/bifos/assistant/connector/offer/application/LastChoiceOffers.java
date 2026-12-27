@@ -707,6 +707,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 이번 주문인지 묻는 동안 기다릴 수 있는 때다. 승인을 거둔 카드의 기한이고, 새 카드를 열었으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Instant> doubtfulUntil(Long subtaskId) {
+        return offers.findOfSubtask(subtaskId).stream().reduce((first, last) -> last).filter(row -> doubt(row).isPresent()).map(row -> cards.read(row).expiresAt());
+    }
+
+
     /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 확인들이다. 앞선 것부터 준다. */
     @Transactional(readOnly = true)
     public List<LastChoice.OrderCheck> doubts(Long subtaskId) {

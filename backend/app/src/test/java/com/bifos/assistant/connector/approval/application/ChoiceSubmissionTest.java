@@ -1860,6 +1860,11 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     /** 비서가 이번 주문인지 묻고 사용자가 카드에서 고른다. 답을 받은 새 실행이 이어 간다. */
     void picksDoubt(OrderDoubt.Answer answer) {
         assertThat(asksDoubt()).containsEntry("isError", false);
+        answersDoubt(answer);
+    }
+
+
+    void answersDoubt(OrderDoubt.Answer answer) {
         askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of(answer.label())));
         continuesAfterAnswer();
     }
