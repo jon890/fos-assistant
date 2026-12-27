@@ -242,11 +242,11 @@ public class ArtifactService {
             log.warn("could not read artifacts of a message messageId={}", messageId, ex);
             return;
         }
-        Long maker = makerOfTurn(conversationId, messageId, turnStartedAt);
         for (ArtifactFoundFile file : found) {
             if (already.contains(file.path())) {
                 continue;
             }
+            Long maker = makerOfTurn(conversationId, messageId, file.modifiedAt());
             try {
                 // artifact_write 가 만든 행이 있으면 그 행을 묶는다. 만든 에이전트와 제목이 보관본으로 옮겨진다.
                 if (!writer.bindWritten(conversationId, messageId, file, maker)) {
@@ -261,9 +261,9 @@ public class ArtifactService {
 
 
     /** 만든 에이전트를 읽지 못해도 결과물은 묶는다. 그때는 모르는 것으로 둔다. */
-    private Long makerOfTurn(Long conversationId, Long messageId, Instant turnStartedAt) {
+    private Long makerOfTurn(Long conversationId, Long messageId, Instant changedAt) {
         try {
-            return makers.ofTurn(conversationId, messageId, turnStartedAt);
+            return makers.ofTurn(conversationId, messageId, changedAt);
         } catch (RuntimeException ex) {
             log.warn("could not read the agent of a turn conversationId={} messageId={}", conversationId, messageId, ex);
             return null;

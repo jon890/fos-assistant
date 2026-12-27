@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
 import com.bifos.assistant.orchestration.work.application.dto.DelegationWait;
+import com.bifos.assistant.orchestration.work.application.support.DelegatorWaits;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
@@ -30,6 +31,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +48,7 @@ class DelegationWaiterTest {
     private final AgentExecutionRepository executions = mock(AgentExecutionRepository.class);
     private final DelegatedAsks asks = mock(DelegatedAsks.class);
     private final MovableClock clock = new MovableClock(Instant.parse("2026-11-21T00:00:00Z"));
+    private final DelegatorWaits waits = new DelegatorWaits(clock);
     private Duration waitMax = Duration.ofMinutes(2);
     private DelegationWaiter waiter;
 
@@ -56,7 +59,7 @@ class DelegationWaiterTest {
             new DelegationProperties(2, 4, 16, Duration.ofSeconds(30), 100, Duration.ofSeconds(20), waitMax));
         waiter = new DelegationWaiter(delegations, turns, checkGuard, properties, executions, clock, mock(DelegatedSubtaskRepository.class),
             mock(WorkViews.class), mock(WorkFinisher.class), mock(WorkResultSource.class), mock(AgentService.class),
-            asks);
+            asks, waits);
     }
 
 
@@ -133,6 +136,31 @@ class DelegationWaiterTest {
         assertThat(waited.asking()).isTrue();
         assertThat(waited.deliverable()).isFalse();
         verify(running, never()).awaitEnded(any(Duration.class));
+    }
+
+
+    @Test
+    @DisplayName("맡긴 결과를 기다리는 동안만 기다리는 실행으로 적고, 기다리기 시작하기 전의 시각으로 물으면 없다")
+    void marksDelegatorOnlyWhileWaiting() {
+        AgentExecution origin = root();
+        when(origin.id()).thenReturn(ROOT_ID);
+        Instant started = clock.instant();
+        AtomicReference<Set<Long>> during = new AtomicReference<>();
+        AtomicReference<Set<Long>> before = new AtomicReference<>();
+        RunningDelegation running = mock(RunningDelegation.class);
+        when(running.awaitEnded(any(Duration.class))).thenAnswer(call -> {
+            during.set(waits.waitingSince(started));
+            before.set(waits.waitingSince(started.minusMillis(1)));
+            return true;
+        });
+        when(delegations.running(CHILD_ID)).thenReturn(running);
+        child(ExecutionStatus.SUCCEEDED);
+
+        waiter.await(origin, CHILD_ID);
+
+        assertThat(during.get()).containsExactly(ROOT_ID);
+        assertThat(before.get()).isEmpty();
+        assertThat(waits.waitingSince(clock.instant())).as("기다림이 끝났다").isEmpty();
     }
 
 
