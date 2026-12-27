@@ -81,8 +81,8 @@ public class LastChoiceOffers implements PurchaseCandidates {
         + "준비한 주문서까지 알리고, 구매하거나 다시 고르려면 새로 부탁해야 한다고 사용자에게 사실대로 알린다.";
     private static final String ALREADY_SUBMITTED = "이 카드로 이미 결제를 보냈으므로 새 카드를 만들지 않았다. 새 카드가 떠 있다고 말하지 않고 다시 결제하지 않는다. "
         + "결제가 됐는지 확인되지 않았으면 주문 내역부터 확인하고, 확인한 만큼만 사용자에게 알린다.";
-    /** 카드를 끝낼 때 남기는, 넘긴 화면을 주문 내역으로 확인한 때다. */
-    private static final String CHECKED_UNTIL = "orders_checked_at";
+    /** 카드를 끝낼 때 남기는, 넘긴 화면을 주문 내역으로 확인한 때와 금액이다. */
+    private static final String CHECKED = "orders_checked";
     /** 금액을 모르는 회차를 고른 카드의 기한이 지났다. 새 카드는 사람이 다시 찾기를 눌러야 받는다. */
     private static final String PICK_EXPIRED = "사람이 회차를 고른 카드의 기한이 지나 새 카드를 만들지 않았다. 카드를 표시했다거나 새 카드가 떠 있다고 말하지 않는다. "
         + "고르는 시간이 지났고 결제하지 않았다고 알린다. 계속하려면 그 카드의 「다시 찾기」를 눌러 달라고 하고 끝낸다.";
@@ -714,12 +714,28 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
-    /** 앞선 승인을 거둔다. 비서가 새 카드를 열어 다시 승인받는다. {@link #approved} 로 잠근 트랜잭션에서 부른다. */
+    /** 앞선 승인을 거둔다. 비서가 새 카드를 열어 다시 승인받는다. {@link #approved} 로 잠근 트랜잭션에서 부른다. 시작만 하고 끝나지 않은 내역 확인은 확인한 것으로 남기지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void withdraw(ApprovedPurchase approved) {
+        withdraw(approved, "{}");
+    }
+
+
+    /**
+     * 내역 확인의 결과를 비서에게 준 뒤 승인을 거둔다. 새로 승인하면 그 확인이 본 화면은 다시 확인하지 않는다.
+     *
+     * @param answered 넘겨받은 화면에서 결제했는지 사용자에게 묻고 답을 받았는가
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawChecked(ApprovedPurchase approved, boolean answered) {
+        withdraw(approved, checked(approved.choice().orderCheck(), answered));
+    }
+
+
+    private void withdraw(ApprovedPurchase approved, String ended) {
         // 닫힌 카드는 봉인할 수 없어 화면에 알리는 저장을 먼저 한다
         cards.save(approved.row(), approved.choice());
-        approved.row().retry(checkedUntil(cards.read(approved.row()).orderCheck()));
+        approved.row().retry(ended);
     }
 
 
@@ -791,7 +807,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             && (row.status() == OfferStatus.CHOSEN || deadline == null && row.status() == OfferStatus.RETRIED));
         if (deadline == null) {
             if (row.status() == OfferStatus.CHOSEN) {
-                row.retry(checkedUntil(check != null ? check : cards.read(row).orderCheck()));
+                row.retry(checked(check != null ? check : cards.read(row).orderCheck(), false));
             }
         } else {
             cards.save(row, cards.read(row).reopen(now, deadline, check));
@@ -881,15 +897,19 @@ public class LastChoiceOffers implements PurchaseCandidates {
         return rows.stream().limit(Math.max(0, rows.size() - 1)).map(row -> {
             var choice = cards.read(row);
             var check = choice.orderCheck();
-            Instant told = SubtaskOfferWaits.at(row, CHECKED_UNTIL);
-            return new EarlierChoice(choice, told != null ? told : check != null && check.absent() ? check.startedAt() : null);
+            // 다시 찾기로 끝난 카드가 아니면 이 칸이 비어 있다
+            var ended = row.choice() == null ? null : JsonMapper.shared().readTree(row.choice()).path(CHECKED);
+            return ended != null && ended.isObject()
+                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false))
+                : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false) : new EarlierChoice(choice, null, null, false);
         }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
     }
 
 
-    /** 카드를 끝내며 언제까지의 화면을 확인했는지 남긴다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
-    private static String checkedUntil(LastChoice.OrderCheck check) {
-        return check == null ? "{}" : JsonMapper.shared().writeValueAsString(Map.of(CHECKED_UNTIL, check.startedAt().toString()));
+    /** 카드를 끝내며 언제까지의 화면을 얼마로 확인했는지 남긴다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
+    private static String checked(LastChoice.OrderCheck check, boolean answered) {
+        return check == null || check.price() == null ? "{}" : JsonMapper.shared().writeValueAsString(Map.of(CHECKED,
+            Map.of("at", check.startedAt().toString(), "orderTotalKrw", check.price().orderTotalKrw(), "chargeKrw", check.price().chargeKrw(), "answered", answered)));
     }
 
 
