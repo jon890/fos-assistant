@@ -5,7 +5,7 @@ import {
   createInterviewStore,
   runDrillCli,
 } from "../interview-drill/drill-engine.ts";
-import { runInterviewQuestionSources } from "../interview-question-sources/cli.ts";
+import { runInterviewSourcesCommand } from "../interview-question-sources/cli.ts";
 import { runPackageCommand } from "../application-package/cli.ts";
 import {
   PositionRunUsageError,
@@ -45,7 +45,8 @@ const descriptions: Record<Executor, string> = {
   workspace: "작업 폴더와 근거 폴더를 알려 준다 (paths) --json",
   interview:
     "작업 폴더의 복습 상태로 면접 질문을 고르고 연습 결과와 개인 질문을 기록한다 (select | progress | record | personal list | personal add | personal disable)",
-  "interview-sources": "면접 질문 출처를 검증하거나 후보를 모은다",
+  "interview-sources":
+    "면접 질문 출처를 조회하거나 바꾸고 켜진 출처에서 후보를 모은다 (list | add | disable | enable | collect)",
   study: "아침 공부 주제를 수집, 선별하고 리포트를 만든다",
   "study-validate": "아침 공부 리포트 산출물을 검증한다 (--run-dir <dir>)",
   "study-sources": "공부 자료 출처를 조회하거나 바꾼다",
@@ -146,17 +147,7 @@ export async function runPluginLocal(argv: string[]): Promise<number> {
     case "interview":
       return runInterview(rest);
     case "interview-sources":
-      try {
-        const result = await runInterviewQuestionSources(
-          rest[0] ?? "validate",
-          process.argv,
-        );
-        console.log(JSON.stringify(result, null, 2));
-        return 0;
-      } catch (error) {
-        console.error(messageOf(error));
-        return 1;
-      }
+      return runInterviewSourcesCommand(rest);
     case "study":
       try {
         await runMorningReading();

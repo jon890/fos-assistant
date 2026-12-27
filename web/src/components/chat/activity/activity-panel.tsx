@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
   focusWithoutTooltip,
   TooltipButton,
@@ -64,7 +65,7 @@ export function ActivityPanel({ target, onClose }: Props) {
         <Link
           href={`/executions/${executionId}`}
           data-testid="execution-tree-link"
-          className="touch-area shrink-0 text-xs text-muted-foreground underline underline-offset-4"
+          className={cn(LINK_CLASS, "touch-area shrink-0 text-xs")}
         >
           전체 화면으로 보기
         </Link>

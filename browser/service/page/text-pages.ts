@@ -20,6 +20,8 @@ const KEEP_MS = 10 * 60_000;
 const MAX_CHANGED_LINES = 10;
 /** 바뀐 줄의 글자가 전체에서 차지하는 비율이다. 이보다 크면 줄 수가 적어도 목록의 내용이 바뀐 것으로 본다. */
 const MAX_CHANGED_SHARE = 0.01;
+/** 나눈 자리의 앞뒤로 함께 줄 글자 수다. 구분 기호를 끼워 적은 전화번호보다 길다. */
+const EDGE = 64;
 /** 줄 수가 이보다 많이 달라졌으면 목록이 늘거나 준 것이다. */
 const MAX_LINE_GAP = 2;
 
@@ -40,6 +42,9 @@ export interface TextPage {
   text_truncated: boolean;
   /** 다음에 읽을 위치다. 이어 줄 글이 없으면 없다. */
   text_next?: string;
+  /** 나눠 준 글 바로 앞과 뒤의 짧은 글이다. Control Plane 이 나눈 자리에 걸린 값을 찾는 데만 쓴다. */
+  text_before?: string;
+  text_after?: string;
   /** 이어 읽으려 했지만 화면이 달라져 처음부터 준 것인가. */
   text_restarted?: true;
   /** 이어 줬지만 처음 읽은 뒤 바뀐 줄이 있는가. */
@@ -268,6 +273,12 @@ export class TextPages {
     page.text_truncated = more || copy.short;
     page.text_id = copy.id;
     if (more) page.text_next = `${copy.id}-${end}`;
+    // 글자 쌍의 반쪽이 끝에 걸리면 대체 문자로 바꾼다
+    if (from > 0)
+      page.text_before = copy.text
+        .slice(Math.max(0, from - EDGE), from)
+        .toWellFormed();
+    if (more) page.text_after = copy.text.slice(end, end + EDGE).toWellFormed();
     let start = 0;
     for (const [at, line] of copy.lines.entries()) {
       // 나눈 자리에 걸린 줄은 앞뒤를 따로 줘도 준 줄로 세지 않는다

@@ -5,6 +5,7 @@ import { registerConnection } from "@/lib/connection";
 import {
   CARD_OAUTH_CHANNEL,
   oauthOutcomeMessage,
+  oauthFailureMessage,
   rememberCardOAuth,
   safeCardOAuthResult,
   startOAuth,
@@ -78,6 +79,11 @@ export function useConnectionCard(
 
   // 단추 연결의 새 창이 결과를 알리거나 이 창이 다시 보이면 다시 읽는다. 알림이 오지 않아도 끝을 놓치지 않게 한다
   const connectorId = card?.connectorId;
+  // 카드를 읽을 때마다 새 객체라 의존성에 두면 알림 채널을 닫았다 다시 열어 그사이 온 알림을 놓친다
+  const oauth = useRef<ConnectionCard["oauth"]>(null);
+  useEffect(() => {
+    oauth.current = card?.oauth ?? null;
+  }, [card]);
   useEffect(() => {
     if (!connectorId) return;
     const channel =
@@ -89,7 +95,10 @@ export function useConnectionCard(
         const result = safeCardOAuthResult(event.data);
         if (!result || result.connectorId !== connectorId) return;
         if (result.outcome === "CONNECTED") void refresh();
-        else setFailure(oauthOutcomeMessage(result.outcome, result.reason));
+        else
+          setFailure(
+            oauthOutcomeMessage(result.outcome, result.reason, oauth.current),
+          );
       };
     const visible = () => {
       if (document.visibilityState === "visible") void refresh();
@@ -126,7 +135,7 @@ export function useConnectionCard(
     setBusy(false);
     if (!result.ok) {
       popup?.close();
-      return setFailure(result.message);
+      return setFailure(oauthFailureMessage(card.oauth, result));
     }
     if (popup) {
       rememberCardOAuth(card.connectorId);

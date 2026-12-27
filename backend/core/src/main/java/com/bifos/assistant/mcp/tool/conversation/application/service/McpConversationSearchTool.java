@@ -55,12 +55,6 @@ public class McpConversationSearchTool implements McpTool<ConversationSearchArgu
 
 
     @Override
-    public String lead() {
-        return "Search the user's own past conversations by words or dates.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.NOT_IN_CHECK);
     }

@@ -104,18 +104,20 @@ public class GeneratedImageService {
      */
     public GeneratedImageSaved save(
         Long conversationId, Long ownerUserId, String callKey, String title, String prompt, List<String> sourceLinks, byte[] image) {
-        return save(conversationId, ownerUserId, callKey, title, prompt, sourceLinks, List.of(), image);
+        return save(conversationId, ownerUserId, null, callKey, title, prompt, sourceLinks, List.of(), image);
     }
 
 
     /**
      * 참고한 링크와 그 가운데 비서가 찾은 주소를 함께 저장한다(ADR-20261121 / found-link-image-source).
      *
+     * @param agentId 그림을 올린 실행의 에이전트
      * @param foundLinks {@code sourceLinks} 가운데 비서가 그 대화에서 찾은 주소. 없으면 빈 목록이다
      */
     public GeneratedImageSaved save(
         Long conversationId,
         Long ownerUserId,
+        Long agentId,
         String callKey,
         String title,
         String prompt,
@@ -142,7 +144,7 @@ public class GeneratedImageService {
                     : seal(ownerUserId, linksAad(ownerUserId, callKey), String.join("\n", sourceLinks));
                 artifacts.save(ChatArtifact.generatedImage(
                     conversationId, path, byteSize, sealed.content(), sealed.keyId(), links.content(), links.keyId(),
-                    foundFlags(sourceLinks, foundLinks), callKey));
+                    foundFlags(sourceLinks, foundLinks), callKey).madeBy(agentId));
             } catch (RuntimeException ex) {
                 removeQuietly(conversationId, path);
                 throw ex;

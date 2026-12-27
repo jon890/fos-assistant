@@ -19,7 +19,7 @@ import com.bifos.assistant.mcp.application.port.ConnectorSiteOwners;
 import com.bifos.assistant.mcp.application.port.ServiceConnectRequests;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import java.time.Clock;
 import java.util.Optional;
 import lombok.AccessLevel;
@@ -34,7 +34,7 @@ public final class ServiceConnectFixture {
     /** 어느 주소를 열든 {@code tab} 에 그 주소의 로그인 화면이 뜬다. */
     public static ServiceConnectRequests loginScreen(BeanFactory beans, String tab, String url, String site) {
         BrowserTabControl tabs = mock(BrowserTabControl.class);
-        when(tabs.navigate(any(), anyString(), anyBoolean())).thenReturn(Optional.of(new CdpTarget(tab, "", url)));
+        when(tabs.navigate(any(), anyString(), anyBoolean())).thenReturn(Optional.of(new BrowserWindow(tab, "", url)));
         LoginPages pages = mock(LoginPages.class);
         when(pages.settle(any(), anyString())).thenReturn(Optional.of(new LoginPage(url, site)));
         when(pages.screen(any(), any(), any(), any(), anyBoolean())).thenReturn(new LoginScreenCheck(ScreenVerdict.LOGIN, url, true, site));

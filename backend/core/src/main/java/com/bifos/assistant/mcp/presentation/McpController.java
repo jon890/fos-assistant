@@ -76,7 +76,6 @@ public class McpController {
     private final McpApprovalResumeTool approvalResume;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
-    private final McpAskCalls askCalls;
     private final McpPaymentCalls paymentCalls;
     private final McpToolRegistry registry;
     private final ProactiveCheckGuard checkGuard;
@@ -91,7 +90,6 @@ public class McpController {
     /** 아직 등록부로 옮기지 않은 도구의 이름과 그 처리다. 새 도구를 여기에 더하지 않는다(ADR-20261225 / mcp-tool-registry). */
     private Map<McpToolName, ToolHandler> handlers() {
         Map<McpToolName, ToolHandler> common = Map.ofEntries(
-            Map.entry(McpToolName.ASK_USER, (caller, id, args) -> askCalls.ask(caller, id, args)),
             Map.entry(McpToolName.BROWSER_HANDOFF, (caller, id, args) -> paymentCalls.handoff(caller, id, args)),
             Map.entry(McpToolName.PAYMENT_HANDOFF, (caller, id, args) -> paymentCalls.oldHandoff(id)),
             Map.entry(McpToolName.PAYMENT_ORDERS_REPORT, (caller, id, args) -> paymentCalls.report(caller, id, args)),
@@ -112,7 +110,7 @@ public class McpController {
 
 
     private ToolHandler handlerFor(McpToolName name) {
-        if (registry.find(name).isPresent()) {
+        if (registry.rulesOf(name).isPresent()) {
             return (caller, id, args) -> registered(name, caller, id, args);
         }
         ToolHandler handler = handlers.get(name);
@@ -281,7 +279,8 @@ public class McpController {
             purchases.beforeRead(caller.originExecution());
         }
         try {
-            return handler.handle(caller, id, McpCallContext.strip(arguments));
+            Map<String, Object> body = handler.handle(caller, id, McpCallContext.strip(arguments));
+            return McpBrowserTabCalls.SCREEN_ANSWERS.contains(toolName.wire()) ? browserTabs.guarded(caller, body) : body;
         } catch (RuntimeException ex) {
             McpCallLog.failed(params, ex);
             if (McpToolService.temporaryFailure(ex) && rules.contains(McpToolRule.RETRYABLE)) {
