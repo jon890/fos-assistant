@@ -25,12 +25,11 @@ import tools.jackson.databind.json.JsonMapper;
  * @param paymentRule 결제 화면으로 본 규칙의 정해 둔 코드. 결제 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param authenticationRule 본인 인증 화면으로 본 규칙의 정해 둔 코드. 인증 화면이 아니거나 읽기 식이 알리지 않았으면 비어 있다. 모델에 주지 않는다
  * @param image 화면 사진(JPEG)의 base64. 사진을 찍은 결과에만 있고 그때 글과 요소는 비어 있다
- * @param frames 승인한 구매의 탭에서 합쳐 읽은 끼워진 화면의 번호다. 요소 없이 글만 있는 화면도 든다. 모델에 주지 않는다
  */
 public record PageRead(
     PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
     boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired,
-    String paymentRule, String authenticationRule, List<String> frames) {
+    String paymentRule, String authenticationRule) {
 
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -54,7 +53,6 @@ public record PageRead(
 
     public PageRead {
         elements = List.copyOf(elements);
-        frames = List.copyOf(frames);
     }
 
 
@@ -73,14 +71,6 @@ public record PageRead(
     public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
         boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired) {
         this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, authenticationRequired, "", "");
-    }
-
-
-    public PageRead(PageReadStatus status, String site, String title, String text, boolean textTruncated, List<Map<String, Object>> elements,
-        boolean elementsTruncated, String document, String image, boolean paymentScreen, boolean authenticationRequired,
-        String paymentRule, String authenticationRule) {
-        this(status, site, title, text, textTruncated, elements, elementsTruncated, document, image, paymentScreen, authenticationRequired,
-            paymentRule, authenticationRule, List.of());
     }
 
 

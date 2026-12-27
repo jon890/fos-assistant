@@ -66,7 +66,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
 import java.net.URI;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -281,77 +280,6 @@ class ChoiceOrderSheetActTest {
         assertThat(tools.act(caller, both, false, false, null, MONEY).get("isError")).isEqualTo(false);
 
         verify(acts).act(any(), any(), any(), eq(both), eq(false), any());
-    }
-
-
-    /** 일반 읽기는 끼워진 결제 화면을 합치지 않고, 구매용 읽기만 {@code frame} 화면의 결제 수단과 결제 단추를 담는다. */
-    private void showsFramed(String frame) {
-        when(tabs.read(any(), any(), any())).thenReturn(framed(null));
-        when(tabs.readAssigned(any(), any(), any(), any(), any(), any())).thenReturn(framed(frame));
-    }
-
-
-    private static ScreenRead framed(String frame) {
-        boolean assigned = frame != null;
-        List<Map<String, Object>> elements = new ArrayList<>(List.of(element("e1", "input", "[필수] 약관 동의", true, false, assigned)));
-        if (assigned) {
-            elements.add(element(frame + "e1", "input", "신용카드", true, false, true));
-            elements.add(element(frame + "e2", "button", "16,000원 결제하기", false, false, true));
-        }
-        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.com", "주문서", "", false, elements, false, "S1", "", false, false, "", ""),
-            null, "https://shop.example.com/order", "1");
-    }
-
-
-    @Test
-    @DisplayName("승인받은 주문서에 끼워진 결제 화면의 요소는 purchase 없이 누르지 않고, 화면이 바뀌었다는 답 대신 purchase 로 누르는 방법을 알린다")
-    void framedElementsNeedPurchase() {
-        showsFramed("f7");
-        tools.read(caller);
-        for (String ref : List.of("f7e1", "f7e2")) {
-            List<PageStep> press = List.of(PageStep.click(ref));
-            for (String told : List.of(tools.act(caller, press, false, false, null, MONEY).toString(), tools.click(caller, ref).toString(),
-                tools.act(caller, List.of(PageStep.click("e1"), press.getFirst()), false, false, null, MONEY).toString())) {
-                assertThat(told).contains("purchase_required", "purchase=true", "submission").doesNotContain("page_changed");
-            }
-        }
-        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
-        verify(acts, never()).act(any(), any(), any(), any(), anyBoolean(), any());
-        verify(acts, never()).click(any(), any(), any(), any(), anyBoolean());
-
-        List<PageStep> method = List.of(PageStep.click("f7e1"));
-        assertThat(tools.purchase(caller, method, MONEY).toString()).contains("\"done\":1");
-        pressed(1, method);
-    }
-
-
-    @Test
-    @DisplayName("끼워진 결제 단추라고 비서가 적으면 제출 내용 없이는 purchase 를 붙여도 누르지 않고, 끼워진 화면이 바뀌었으면 다시 읽게 한다")
-    void framedPaymentNeedsSubmission() {
-        showsFramed("f7");
-        tools.read(caller);
-        List<PageStep> pay = List.of(PageStep.click("f7e2"));
-        assertThat(tools.purchase(caller, pay, new MoneyPress(MoneyPress.Kind.PAYMENT, false, "결제한다")).toString()).contains("purchase_submission_required");
-
-        showsFramed("f8");
-        assertThat(tools.purchase(caller, pay, MONEY).toString()).contains("page_changed");
-        assertThat(tools.act(caller, pay, false, false, null, MONEY).toString()).contains("page_changed");
-        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
-    }
-
-
-    @Test
-    @DisplayName("사용자가 직접 결제하겠다고 하면 끼워진 결제 단추 하나도 누르지 않고 그 앞에서 넘긴다")
-    void handsFramedPaymentButton() {
-        showsFramed("f7");
-        tools.read(caller);
-        List<PageStep> pay = List.of(PageStep.click("f7e2"));
-        when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.HANDED_OFF, 0, "T1"));
-
-        tools.act(caller, pay, true, true, null, MONEY);
-
-        verify(acts).act(any(), any(), any(), eq(List.of()), eq(true), any());
-        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
     }
 
 

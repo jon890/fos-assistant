@@ -39,7 +39,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -65,7 +64,6 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 /** 구매 탭 허락이 지키는 조건만 보는지 본다(docs/features/connectors/purchase-flow/design.md 의 「PR1 구매 탭 허락」). */
 class BrowserPurchaseGrantTest {
@@ -471,61 +469,6 @@ class BrowserPurchaseGrantTest {
         when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.TAKEN_OVER, 0, "T1").with(confirm));
         var taken = gate.submit(caller, PageActScreen.seen(seen, List.of()), List.of(PageStep.click("e1")), mock(PageActLog.class), order, next -> null);
         assertThat(taken.body().get("message").toString()).as("이미 사람이 쥐었다").doesNotContain("직접 할게요");
-    }
-
-
-    @Test
-    @DisplayName("끼워진 결제 화면의 단추도 제출을 기록한 뒤 한 번만 누르고, 끼워진 화면이 달라졌으면 바깥 단추여도 기록하거나 누르지 않는다")
-    void submitsFramedButtonOnceAndStopsWhenFrameMoves() {
-        var submissions = mock(PurchaseSubmissions.class);
-        var tabs = mock(BrowserTabControl.class);
-        var acts = mock(BrowserPageActs.class);
-        var preparation = mock(PurchasePreparationGrants.class);
-        var execution = mock(AgentExecution.class);
-        var caller = clickCaller(execution);
-        var gate = new BrowserPurchaseGrant(null, preparation, tabs, acts, RESOURCES, mock(DelegationOutput.class), submissions, new BrowserToolSites());
-        var order = new PurchaseSubmissions.Order(UUID.randomUUID(), 1L, "상품", "가게", List.of(), List.of(), 1, 0, "카드", "집", 1000, 1000, false);
-        var bound = new Bound(order.offerId(), 1L, "T1", Instant.EPOCH, "S1");
-        var claim = new PurchaseSubmissions.Claim(1L, UUID.randomUUID());
-        when(preparation.usesChoice(execution)).thenReturn(true);
-        when(preparation.allows(7L, caller.executionId(), caller.originExecution().conversationId())).thenReturn(true);
-        BrowserKey browserKey = caller.browserKey();
-        when(tabs.screenSince(browserKey)).thenReturn(Optional.of(Instant.EPOCH));
-        when(preparation.bind(eq(execution), eq("T1"), eq(Instant.EPOCH), eq("S1"), anyBoolean())).thenReturn(Optional.of(bound));
-        when(submissions.claim(execution, bound, order)).thenReturn(Optional.of(claim));
-        when(acts.assigned(any(), any(), any(), any(), any(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
-        gate.remember(caller, framedSheet("f7", "9"));
-
-        for (var now : List.of(framedSheet("f8", "9"), framedSheet("f7", "10"), framedSheet("f7"))) {
-            for (String ref : List.of("e1", "f7e1")) {
-                var moved = gate.submit(caller, PageActScreen.seen(now, List.of()), List.of(PageStep.click(ref)), mock(PageActLog.class), order, next -> null);
-                assertThat(moved.body()).as(ref).containsEntry("status", "purchase_page_changed");
-            }
-        }
-        verify(submissions, never()).claim(any(), any(), any());
-        verify(acts, never()).assigned(any(), any(), any(), any(), any(), any());
-
-        var pressed = gate.submit(caller, PageActScreen.seen(framedSheet("f7", "9"), List.of()), List.of(PageStep.click("f7e1")), mock(PageActLog.class), order, next -> null);
-        assertThat(pressed.body()).containsEntry("status", "checking_orders");
-        var ordered = inOrder(submissions, acts);
-        ordered.verify(submissions).claim(execution, bound, order);
-        ordered.verify(acts).assigned(any(), any(), any(), eq(List.of(PageStep.click("f7e1"))), any(), any());
-        ordered.verify(submissions).sent(execution, claim, null);
-
-        when(submissions.awaitingResult(execution)).thenReturn(true);
-        gate.submit(caller, PageActScreen.seen(framedSheet("f7", "9"), List.of()), List.of(PageStep.click("f7e1")), mock(PageActLog.class), order, next -> null);
-        verify(submissions, times(1)).claim(any(), any(), any());
-        verify(acts, times(1)).assigned(any(), any(), any(), any(), any(), any());
-    }
-
-
-    /** 바깥에 주문 단추가 있고 {@code frame} 화면에 결제 단추가 끼워진 주문서다. {@code texts} 는 금액 글만 있는 다른 화면이다. */
-    private static ScreenRead framedSheet(String frame, String... texts) {
-        var frames = Stream.concat(Stream.of(frame.substring(1)), Stream.of(texts)).toList();
-        return new ScreenRead("T1", new PageRead(PageReadStatus.OK, "shop.example.test", "주문서", "", false,
-            List.of(Map.of("ref", "e1", "kind", "button", "label", "주문하기", "delegatable", true),
-                Map.of("ref", frame + "e1", "kind", "button", "label", "결제하기", "delegatable", true)),
-            false, "S1", "", false, false, "", "", frames), null, PRODUCT, "1");
     }
 
 
