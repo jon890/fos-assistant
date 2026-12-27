@@ -348,7 +348,7 @@ Control Plane 은 아직 `textSince` 를 보내지 않고 새 칸을 읽지 않�
 - **값**: 글자 칸의 값은 종류와 상관없이 주지 않고 `value_present` 로 있는지만 알린다.
 - **누르기**: `screen.act` 에도 `frames: true` 를 주면 `target.ref` 의 화면을 다시 읽어 최상위 화면과 끼운 화면의 문서와 주소, 요소의 번호, 종류, 이름, 켜짐 상태가 읽은 때와 같을 때만 다룬다. 비슷한 요소를 대신 찾지 않는다. 다르면 `page_changed` 나 `stopped: "changed"` 로 돌려준다. 이름이 같은 요소가 여럿이라 `target.rows` 를 줄 때는 단계의 대상이 든 화면들의 요소만 넣는다.
 - **동작의 이름**: 끼운 화면의 요소는 `effect` 가 `locked` 아니면 `write` 다. `search:` 와 `link:` 는 주소를 최상위 탭에서 열기 때문에 주지 않는다. 그 요소는 끼운 화면 안에서 누르기만 한다.
-- **결제 확정**: `payment-confirm` 은 단추가 든 끼운 화면의 양식 제출 한 번과 그 리다이렉트만 보낸다. 최상위 화면의 확정과 같은 규칙이다. 바깥 화면이나 새 창으로 내는 양식은 끊는다.
+- **결제 확정**: 최상위 화면의 확정과 같은 규칙이고, 단추가 든 끼운 화면을 본다. 규칙은 [단계의 `submit`](#3단계-바꾸는-동작)이 갖는다.
 - **전부터 있던 판정**: 요소의 `human_only`, `delegatable` 과 화면의 `payment_screen`, `authentication_required` 는 최상위 화면의 읽기와 같은 식이 붙인 값이다. 누르기도 이 값을 그대로 대조한다. 이 읽기를 위해 새로 더한 판정은 없다.
 
 Control Plane 은 아직 `frames` 를 보내지 않는다. 그래서 끼운 화면은 지금처럼 [합쳐 읽은 것](../assistant-login/design.md#화면-읽기)만 비서에게 보인다.
@@ -462,7 +462,7 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
 | `screen.navigate` | `{ url, ownedSites, conversation? }` | `{ tabId, beforeUrl, arrivedUrl }`. 살아 있는 창이 없으면 빈 화면을 만들어 간다 | 다시 보내지 않는다 |
 | `screen.act` | `{ actId, tabId, documentUrl, document, steps, ownedSites, excludedTabIds, busyRootTabIds, conversation?, frames? }`. `frames` 는 [끼운 화면의 사실](#끼운-화면의-사실)로 읽은 요소를 다룰 때 준다 | `{ tabId, done, stopped?, steps: [{ beforeUrl, document, target }] }` | 다시 보내지 않는다 |
 | `screen.dialog` | `{ tabId, message, accept, closeAlerts, ownedSites, excludedTabIds }` | `{ tabId }`. 지금 화면을 막은 `confirm` 에 답한다. `closeAlerts` 가 참이어야 하고, [`alert` 를 닫는 조건](#사이트가-띄운-창)과 같은 탭과 사이트에서만 답한다. `busyRootTabIds` 는 와도 읽지 않으므로 지킬 창은 `excludedTabIds` 로 준다. 글은 창 글의 앞 500자까지 비교하고, 다르거나 창이 없으면 `page_changed` 로 거절한다. 답해도 되는 창인지는 Control Plane 이 [구매 흐름의 설계](../../connectors/purchase-flow/design.md#주문서-작성과-제출)로 정한다. 이 동작이 없는 이미지로도 브라우저는 켜진다 | 다시 보내지 않는다 |
-| `screen.stop` | `{ actId }` | `{}`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다 | 한 번 |
+| `screen.stop` | `{ actId }` | `{ refused? }`. 그 번호의 조작이 돌고 있으면 남은 단계를 하지 않게 하고, 아직 오지 않았으면 와도 시작하지 않게 한다. 끝난 결제 확정의 번호면 그 뒤의 요청 확인을 끝내고, 보내지 않은 결제 요청의 수를 `refused` 로 준다 | 한 번 |
 | `screen.entry` | `{ actId, tabId, documentUrl, document, target, site, ownedSites, excludedTabIds, busyRootTabIds, conversation? }` | `{ tabId, clicked, stopped?, cut, closed, beforeUrl, document, target, afterUrl }`. 간편인증 여는 항목 하나를 이동과 새 창을 끊는 장치를 켠 채 누른다. 계약은 [서비스 연결 설계의 "PR8c 여는 항목 대신 누르기"](../../connectors/chat-service-connection/design.md#pr8c-여는-항목-대신-누르기)가 갖는다 | 다시 보내지 않는다 |
 
 - `conversation` 은 그 조작을 시킨 대화다. 서비스가 받은 파일의 주인을 가리는 데만 쓴다([받은 파일 설계](../browser-files/design.md#파일을-받은-대화)).
@@ -480,6 +480,10 @@ Chromium 156.0.8078.129에서 자동 연결의 대기 옵션만 끄면 서비스
     - 보이는 글, `alt`, `aria-label`, `title`, svg `title`, `aria-labelledby` 의 글에 결제, 구매, 삭제, 취소, 제출 같은 낱말이 없다. 띄어 쓴 낱말도 본다.
     - 화면이 결제, 주문서, 이체, 추가 인증 화면이 아니다. 구매를 맡긴 탭인지와 상관없이 본다. 한계: 이름이 "주문하기" 로 끝나는 단추나 링크가 하나라도 있으면 상품 화면도 주문서로 보고 완화하지 않는다.
   - `allowHuman` 은 구매 허락이 연 마지막 사람 몫 단추다. 지금처럼 까닭이 결제인 단추의 누르기에만 통하고 비밀 칸에는 통하지 않는다.
+  - `submit` 은 결제 확정(`effect: payment-confirm`)이 양식을 보내도 되는 주소다. 읽기는 결제 단추가 든 양식의 주소, 방식, 대상 창을 요소의 `submits` 로 주고, 보내도 되는지는 Control Plane 이 정한다. 이 값은 모델에게 주지 않는다.
+    - 서비스는 그 주소로 가는 제출 한 번(단추가 든 화면의 것)과 그 리다이렉트만 보낸다. 다른 결제 요청은 보내지 않고 센다.
+    - 누르기의 답은 요청을 기다리지 않는다. 확인은 답한 뒤에도 결과가 정해질 때까지 이어 간다. 다음 화면이 열리거나, 탭이 닫히거나, 그 탭에서 다른 조작이 이어받거나, Control Plane 이 결제를 끝내며 `screen.stop` 을 보내면 끝난다.
+    - 이때 조작 번호(`actId`)는 승인 줄의 공개 번호다. 다른 탭과 뒤이은 화면 읽기, 이동, 누르기는 막지 않는다.
 - **`tabId`, `documentUrl`, `document`**: Control Plane 이 읽은 창의 번호, 그 문서의 주소, 문서가 열린 시각(`performance.timeOrigin`)이다. 서비스는 지금 화면이 그 창이고 그 문서일 때만 첫 단계를 시작한다.
 - **응답**: `done` 은 실제로 한 단계 수다. `stopped` 는 끝까지 하지 못한 까닭이고 `changed`(대상이 없거나 달라졌다), `cleared`(문단을 나누는 사이 편집기 글이 비었다), `taken`(멈춤을 받았다), `failed`(동작이 시간 안에 끝나지 않았거나 브라우저 오류가 났다) 가운데 하나다. `steps` 는 시작한 단계마다 그 직전에 본 주소, 문서, 대상 줄이다. 넣은 글은 응답에 넣지 않고, 화면 글은 `cover` 의 이름만 넣는다.
   - `cover` 는 다른 요소가 대상을 덮어 누르지 않은 것이 확실할 때만 `stopped: failed` 와 함께 온다. `{ role, name, elements: [{ ref, kind, label }] }` 이고 덮은 요소의 역할(20자)과 이름(80자), 그 위에서 바로 누를 수 있는 단추와 링크(20개)다. 사람 몫과 꺼진 요소는 뺀다. 결제 확정 누르기에는 넣지 않는다. 대상의 자리를 대상을 품은 조상이 받으면 넣지 않는다. 대상이 누르기를 받지 않을 뿐(`pointer-events: none`, `inert`) 닫을 팝업이 없어, 그 영역의 관계없는 단추를 닫기 후보로 주게 되기 때문이다.
