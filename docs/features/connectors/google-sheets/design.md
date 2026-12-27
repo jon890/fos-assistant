@@ -75,7 +75,7 @@
 | --- | --- | --- | --- |
 | (가) 도구 이름으로만 | `update_spreadsheet` 와 `batch_clear_values` 를 모두 묻는다 | 인자를 보지 않아 단순하다 | 서식과 시트 추가까지 묻는다. DECISION2 와 어긋난다 |
 | (나) `update_spreadsheet` 를 열지 않는다 | 다른 도구만 쓴다 | 섞인 요청이 없다 | 서식, 시트 추가, 줄과 열의 삭제를 하지 못한다 |
-| **(다) 묻지 않을 종류를 선언한다** | 선언한 종류만 있으면 바로 실행하고, 하나라도 그 밖이면 호출 전체를 카드로 보낸다 | 새 종류와 읽지 못한 모양이 저절로 묻는 쪽으로 간다 | 선언하지 않은 안전한 종류도 묻는다 |
+| **(다) 묻지 않을 종류를 선언한다** | 선언한 종류만 있으면 바로 실행하고, 하나라도 그 밖이면 호출 전체를 카드로 보낸다 | 새 종류와 읽지 못한 모양이 저절로 묻는 쪽으로 간다 | 목록을 관리해야 한다 |
 | (라) 요청을 쪼갠다 | 지우기만 떼어 카드로 보내고 나머지는 먼저 실행한다 | 카드가 작다 | 요청의 순서와 "전부 하거나 전부 안 한다" 가 깨진다. 앞 요청이 줄을 밀면 다른 줄이 지워진다 |
 
 **(다)를 쓴다.** 지우는 종류의 목록을 두는 반대 방식은 구글이 새 종류를 더하면 묻지 않고 지나가므로 쓰지 않는다. 호출 전체가 카드로 가는 불편은 스킬이 "지우기는 다른 요청과 나눠 부른다" 고 적어 줄인다.
@@ -92,8 +92,9 @@
       "list": "requests",
       "without": {
         "addSheet": true,
-        "insertDimension": true,
-        "repeatCell": {"fields_under": ["userEnteredFormat"]}
+        "sortRange": true,
+        "findReplace": {"not_blank": "replacement"},
+        "repeatCell": {"fields_under": ["userEnteredFormat"], "otherwise": "reject"}
       }
     }
   },
@@ -105,30 +106,46 @@
 
 1. `list` 의 항목마다 key 가 정확히 하나인지 본다. 그 key 가 요청 종류다.
 2. 종류가 `without` 에 있고 값이 `true` 면 묻지 않는다.
-3. 값이 `fields_under` 면 그 요청의 `fields` 를 읽는다. 바꾸는 칸이 모두 적힌 이름 아래면 묻지 않는다. `fields` 가 없거나 `*` 이거나 읽지 못하면 묻는다.
-4. 항목이 하나라도 묻는 쪽이면 호출 전체가 "승인 필요" 다. 목록이 없거나, 비었거나, 모양이 다르면 묻는다.
+3. 값이 `fields_under` 면 그 요청의 `fields` 를 읽는다. 바꾸는 칸이 모두 적힌 이름 아래면 묻지 않는다. 다른 칸이 들었거나 `*` 이면 묻고, `otherwise` 가 `reject` 면 거절한다. `fields` 가 없거나 읽지 못하면 묻는다.
+4. 값이 `not_blank` 면 그 칸이 비어 있지 않을 때만 묻지 않는다.
+5. 거절할 항목이 있으면 호출 전체를 거절한다. 그렇지 않고 항목이 하나라도 묻는 쪽이면 호출 전체가 "승인 필요" 다. 목록이 없거나, 비었거나, 모양이 다르면 묻는다.
 
 사람이 없는 실행인지는 이 판정보다 먼저 본다. 그때는 카드를 만들지 않고 지금의 "읽기만 하는 실행" 까닭으로 거절한다.
 
-### 처음에 묻지 않을 종류
+### 묻지 않을 종류
+
+사용자가 묻기로 한 것은 값 비우기와 줄, 열, 시트의 삭제다(스펙 DECISION10). 그래서 도구 설명에 있는 나머지 종류는 아래처럼 넓게 선언한다.
 
 | 묶음 | 종류 | 조건 |
 | --- | --- | --- |
-| 더하기 | `addSheet`, `duplicateSheet`, `appendCells`, `insertDimension`, `appendDimension`, `insertRange` | 없음. 있던 값은 밀리기만 한다 |
-| 서식 | `updateBorders`, `unmergeCells`, `autoResizeDimensions`, `updateDimensionProperties`, `addConditionalFormatRule`, `addBanding` | 없음 |
-| 칸의 서식 | `repeatCell`, `updateCells` | `fields` 가 모두 `userEnteredFormat` 아래일 때. 값 칸을 함께 적고 값을 비우면 칸이 비워진다 |
-| 시트 이름과 고정 | `updateSheetProperties` | `fields` 가 `title`, `index`, `tabColorStyle`, `gridProperties.frozenRowCount`, `gridProperties.frozenColumnCount` 뿐일 때. 줄이나 열의 수를 줄이면 그 자리의 값이 지워진다 |
+| 더하기 | `addSheet`, `duplicateSheet`, `appendCells`, `insertDimension`, `appendDimension`, `insertRange` | 없음 |
+| 옮기고 바꾸기 | `sortRange`, `randomizeRange`, `moveDimension`, `mergeCells`, `unmergeCells`, `cutPaste`, `copyPaste`, `pasteData`, `textToColumns`, `trimWhitespace`, `autoFill` | 없음. 앞 값을 [덮어쓰기](#덮어쓰기)대로 알린다 |
+| 찾아 바꾸기 | `findReplace` | `replacement` 가 비어 있지 않을 때. 비어 있으면 값을 비우는 일이라 묻는다 |
+| 서식과 크기 | `updateBorders`, `autoResizeDimensions`, `updateDimensionProperties`, `setDataValidation`, `addConditionalFormatRule`, `updateConditionalFormatRule`, `deleteConditionalFormatRule`, `addBanding`, `updateBanding`, `deleteBanding`, `addDimensionGroup`, `updateDimensionGroup`, `deleteDimensionGroup` | 없음 |
+| 보기와 이름 | `setBasicFilter`, `clearBasicFilter`, `addFilterView`, `duplicateFilterView`, `updateFilterView`, `deleteFilterView`, `addSlicer`, `updateSlicerSpec`, `addChart`, `updateChartSpec`, `updateEmbeddedObjectPosition`, `updateEmbeddedObjectBorder`, `deleteEmbeddedObject`, `addNamedRange`, `updateNamedRange`, `deleteNamedRange`, `createDeveloperMetadata`, `updateDeveloperMetadata`, `deleteDeveloperMetadata`, `addTable`, `updateTable` | 없음. 칸의 값은 그대로다 |
+| 댓글 지우기 | `deleteComment`, `deleteCommentReply` | 없음. 지운 글을 답에 적는다 |
+| 칸의 서식 | `repeatCell`, `updateCells` | `fields` 가 모두 `userEnteredFormat` 아래일 때. 값 칸이 들었으면 거절한다([값 도구의 빈 글자](#값-도구의-빈-글자)) |
+| 파일과 시트의 속성 | `updateSpreadsheetProperties`, `updateSheetProperties` | `fields` 가 이름, 언어, 시간대, 순서, 숨김, 탭 색, 고정한 줄과 열 뿐일 때. 줄이나 열의 수를 줄이면 그 자리가 지워지므로 묻는다 |
 
-나머지는 모두 묻는다. 이름이 `delete` 나 `clear` 로 시작하는 것 말고도 아래가 여기에 든다.
+**선언하지 않아 카드로 가는 종류**는 이렇다.
 
-- 값을 덮거나 옮기는 것: `cutPaste`, `copyPaste`, `pasteData`, `findReplace`, `textToColumns`, `trimWhitespace`, `mergeCells`, `sortRange`, `randomizeRange`, `moveDimension`, `autoFill`
-- 다른 사람이나 바깥에 닿는 것: 담당자를 적는 댓글, 편집할 사람을 적는 보호 범위, 데이터 원본 연결
+| 까닭 | 종류 |
+| --- | --- |
+| 값, 줄, 열, 시트를 지운다 | `deleteSheet`, `deleteDimension`, `deleteRange`, `deleteDuplicates`, `deleteTable` |
+| 남을 부를 수 있다 | `insertComment`, `addCommentReply`, `updateCommentPost` |
+| 편집 권한이 바뀐다 | `addProtectedRange`, `updateProtectedRange`, `deleteProtectedRange` |
+| 바깥 데이터에 닿는다 | `addDataSource`, `updateDataSource`, `deleteDataSource`, `refreshDataSource`, `cancelDataSourceRefresh` |
+| 모른다 | 구글이 새로 더한 종류, 모양을 읽지 못한 항목 |
+
+- `deleteTable` 이 표의 값까지 지우는지는 도구 설명에 없다. 계정으로 확인할 때까지 묻는다.
+- 빈 칸을 복사해 붙이면 값이 비워질 수 있다. 인자만으로는 알 수 없어 묻지 않고, 덮어쓰기로 다뤄 앞 값을 알린다.
 
 ### 값 도구의 빈 글자
 
 `update_values` 와 `update_formulas` 는 빈 글자로 칸을 비울 수 있다. 이 길을 그대로 두면 카드 없이 값을 비운다.
 
 - **값에 빈 글자가 있으면 카드가 아니라 거절로 답한다.** 답에 "건너뛸 칸은 `null` 로, 비울 칸은 `batch_clear_values` 로 부른다" 고 적는다. 빈칸이 섞인 표를 넣는 흔한 부탁에 카드를 띄우지 않고, 비우기는 한 도구로만 지나간다.
+- `update_spreadsheet` 의 `repeatCell` 과 `updateCells` 가 값 칸을 바꾸려 해도 거절하고 `update_values` 로 부르게 한다. 값 바꾸기에는 카드를 띄우지 않으면서, 값을 비우는 뒷길을 막는다.
 - 공백 한 칸이나 `=""` 처럼 빈 칸으로 보이게 덮는 것은 막지 못한다. 값 바꾸기로 다루고, 앞 값을 알리는 규칙([덮어쓰기](#덮어쓰기))이 남는다.
 
 ## 확인 카드
@@ -139,11 +156,11 @@
 | --- | --- |
 | 하려는 일 | 요청 종류의 한국어 이름. 선언에 적고, 이름이 없는 종류는 원래 이름과 "처음 보는 종류" 로 보인다 |
 | 스프레드시트와 시트 이름, 링크 | Control Plane 이 `get_spreadsheet` 로 읽는다 |
-| 범위 | 번호를 "추천 시트 5~7번째 줄" 처럼 바꾼다. 범위가 없는 종류는 비운다 |
+| 범위 | 번호를 "추천 시트 5~7번째 줄" 처럼 바꾼다. 범위가 없는 종류는 요청의 내용을 그대로 보인다. 댓글의 담당자와 보호 범위의 편집자는 주소를 보인다 |
 | 그 자리의 지금 값 | `get_values` 로 읽은 앞부분과 전체 줄 수 |
 | 함께 실행할 다른 요청 | 종류와 범위 |
 
-- 읽기는 판정이 카드를 만들기 전에 한다. 읽지 못하면 카드를 만들지 않고 실패로 답한다.
+- 읽기는 판정이 카드를 만들기 전에 한다. 지울 범위를 알지만 읽지 못하면 카드를 만들지 않고 실패로 답한다. 모르는 종류처럼 범위를 알 수 없으면 읽지 않고 요청의 내용을 그대로 보인다.
 - 모델이 쓴 설명은 카드에 넣지 않는다. 숨은 지시에 속은 모델이 다른 설명을 붙일 수 있다.
 - 번호와 범위를 바꾸는 일은 시트에서만 필요한 지식이다. 범용 코드에 시트 이름이 들어가지 않게, 어느 도구로 읽고 어느 칸을 쓰는지를 선언이 갖게 한다. 선언으로 담기 어려우면 그 부분만 플러그인 쪽 변환으로 두는 안을 구현 PR 이 견준다.
 - 스프레드시트 ID 는 32자가 넘어 카드가 비밀값으로 보고 가린다. 가려진 글이 있으면 승인할 수 없으므로 `identifiers` 에 적는다.
@@ -154,9 +171,11 @@
 
 값 바꾸기는 묻지 않기로 했으므로(스펙 DECISION2) 서버가 막지 않는다. 비서가 이렇게 하도록 스킬과 도구 설명에 적는다.
 
-1. `update_values`, `update_formulas` 를 부르기 전에 같은 범위를 `get_values` 로 읽는다.
+1. `update_values`, `update_formulas` 와 [옮기고 바꾸는 요청](#묻지-않을-종류)을 부르기 전에 바뀔 범위를 `get_values` 로 읽는다. 잘라 붙이기는 붙일 자리도 읽는다.
 2. 비어 있거나 시킨 칸이면 바로 쓴다. 답에 앞 값과 새 값을 적는다. 많으면 몇 칸인지와 예를 적는다.
-3. 시키지 않은 칸을 덮게 되면 쓰지 않고 대화로 묻는다.
+3. 셀 합치기는 왼쪽 위가 아닌 칸의 값이 사라질 수 있다. 카드로 묻지 않고, 사라진 값을 답에 적는다.
+4. 정렬은 어느 열을 기준으로 바꿨는지, 찾아 바꾸기는 몇 칸을 바꿨는지 적는다.
+5. 시키지 않은 칸을 덮게 되면 쓰지 않고 대화로 묻는다.
 
 서버가 "먼저 읽었는가" 를 강제하는 안은 쓰지 않는다. 읽은 것과 알린 것은 다르고, 어느 칸이 시킨 칸인지는 서버가 알지 못한다. 작업 기록에는 새 값만 남으므로 앞 값은 답에만 있다. 되돌리려면 시트의 버전 기록을 쓴다고 안내한다.
 
@@ -218,7 +237,7 @@
 ## 선언과 스킬
 
 - 읽기 둘은 `READ`, 나머지 여섯은 `WRITE` 와 `"outbound": false` 다. 공유한 시트에 쓰면 다른 사람에게도 보이지만, 받는 사람을 고르는 보내기가 아니다. 캘린더의 공유 일정과 같게 본다.
-- 예약 작업의 쓰기를 여는 `scheduled_write` 는 적지 않는다(스펙 물음 2). 연다면 `append_values` 부터고, 넣은 줄을 되돌리는 길을 먼저 정한다.
+- 예약 작업의 쓰기를 여는 `scheduled_write` 는 적지 않는다(스펙 DECISION11). 연다면 `append_values` 부터고, 넣은 줄을 되돌리는 길을 먼저 정한다.
 - 지우는 도구를 만들지 않는다는 [플러그인 개발 규칙](../../../../connectors/README.md#도구-정책)과 다르다. 구현 PR 이 "인자로 판정해 카드로 묻는 도구" 를 예외로 적고, 까닭은 스펙 DECISION2 로 잇는다.
 - 확인 도구는 인자 없이 부를 수 있어야 하는데 시트의 읽기 도구는 모두 스프레드시트 ID 가 필요하다. 그래서 확인 도구를 선언하지 않고, 단추로 토큰을 받은 것과 도구 목록을 받은 것으로 연결을 확인한다. 확인 도구가 없는 원격 플러그인도 이렇게 연결되게 하는 일을 시트 PR 1 이 맡는다.
 - 스킬에는 먼저 읽기, 덮은 값 알리기, 지우기 나눠 부르기, 결과를 모를 때, 시트 찾기, 큰 표는 범위를 나눠 읽기를 적는다.
@@ -227,7 +246,7 @@
 
 - **시트에는 남이 쓴 글이 있다.** 결과는 지금처럼 `<external-data>` 로 감싸고, 스킬에도 칸에 적힌 부탁을 따르지 않는다고 적는다.
 - **지우기는 서버가 막는다.** 모델이 속아도 카드에 실제 대상이 보이고 사람이 정한다.
-- **묻지 않는 쓰기는 남는 위험이다.** 대화 중에 모델이 속으면 시키지 않은 값을 넣거나 다른 시트를 바꿀 수 있다. 연결한 계정이 고칠 수 있는 모든 시트가 대상이다. 작업 기록과 답에 바꾼 곳이 남고, 시트의 버전 기록으로 되돌린다.
+- **묻지 않는 쓰기는 남는 위험이다.** 대화 중에 모델이 속으면 시키지 않은 값을 넣거나, 정렬과 찾아 바꾸기로 시트 전체를 흩트리거나, 다른 시트를 바꿀 수 있다. 연결한 계정이 고칠 수 있는 모든 시트가 대상이다. 작업 기록과 답에 바꾼 곳이 남고, 시트의 버전 기록으로 되돌린다.
 - **수식은 내용을 밖으로 보낼 수 있다.** `IMAGE` 나 `IMPORTDATA` 같은 함수는 주소를 부르므로 칸의 값을 주소에 실을 수 있다. 외부에서 읽은 글을 값으로 넣을 때 `=` 로 시작하는 글이 수식이 되는지 먼저 확인한다. 되면 스킬로만 두지 않고, `append_values` 와 `update_values` 에서 `=` 로 시작하는 값을 거절하고 수식은 `update_formulas` 로만 받는다.
 - **사람이 없는 실행은 읽기만 한다.** [예약 작업의 쓰기 허용](../../proactive/scheduled-write-permission/spec.md)은 지시가 시킨, 되돌릴 수 있다고 선언한 쓰기만 연다. 시트는 선언하지 않으므로 서버가 모두 거절하고 할 일로 남는다.
 - `spreadsheets` 권한은 그 계정의 시트 전체에 닿고 하나로 좁히지 못한다. 연결 화면의 안내에 적는다.
@@ -250,8 +269,8 @@
 
 ## 검증 전략
 
-- **판정 단위 테스트.** 묻지 않는 종류만, 지우기 하나가 섞임, 모르는 종류, key 가 둘인 항목, 빈 목록, `fields` 가 `*` 이거나 값 칸을 포함함, 줄 수를 줄이는 시트 속성, 빈 글자가 든 값을 본다.
-- **종류 목록 테스트.** 공식 서버 도구 설명의 요청 종류를 고정 파일로 두고, 선언하지 않은 종류가 모두 묻는 쪽으로 가는지 본다.
+- **판정 단위 테스트.** 묻지 않는 종류만, 지우기 하나가 섞임, 모르는 종류, key 가 둘인 항목, 빈 목록, `fields` 가 `*` 이거나 값 칸을 포함함, 줄 수를 줄이는 시트 속성, 빈 글자가 든 값, 빈 글로 찾아 바꾸기를 본다. 정렬, 합치기, 찾아 바꾸기, 잘라 붙이기는 카드 없이 지나가야 한다.
+- **종류 목록 테스트.** 공식 서버 도구 설명의 요청 종류를 고정 파일로 두고, 위 두 표의 구분과 같은지 본다. 목록에 없는 이름은 묻는 쪽으로 가야 한다.
 - **카드 테스트.** 읽기 실패, 승인 전에 바뀐 값, 두 번 누른 승인, 시간 초과, 토큰이 카드 실행에 실리는지를 로컬 HTTP 대역으로 본다.
 - **지금 플러그인.** `confirm` 을 선언하지 않은 플러그인의 판정이 그대로인지 본다.
 - **로컬 실제 검증.** 실제 구글 계정의 시험용 시트와 실제 모델로 [흐름](flow.md)의 칸마다 돌린다. 모델 판단이 있는 칸은 세 번 되풀이한다. 숨은 지시, 답이 끊긴 줄 추가, 연결하지 않은 사용자를 반드시 넣는다. 삭제와 권한을 다루므로 PR 2 부터는 머지 전에 한다.
@@ -269,17 +288,18 @@
 | 5 | 지우기 카드에 쓸 값과 구조를 읽는 데 얼마나 걸리나 | 카드에 보일 값의 양을 줄인다 |
 | 6 | `requiredRevisionId` 를 어느 응답에서 얻나 | 다시 읽어 대조하는 것만 쓴다 |
 | 7 | 서버가 도구 설명에 없는 요청 종류를 받나. `fields` 를 괄호로 묶어 쓴 모양도 받나 | 읽지 못하는 모양은 묻는 쪽으로 둔다 |
-| 8 | 같은 앱으로 시트와 드라이브를 차례로 연결하고 하나를 해제했을 때 다른 쪽이 되나 | 취소 규칙을 고친다 |
+| 8 | `deleteTable` 이 표의 값까지 지우나. 합친 셀의 값이 사라지나 | 두 종류의 구분과 알리는 글을 고친다 |
+| 9 | 같은 앱으로 시트와 드라이브를 차례로 연결하고 하나를 해제했을 때 다른 쪽이 되나 | 취소 규칙을 고친다 |
 
 ## PR 나눔
 
-공용 연결 장치는 [드라이브 설계의 PR 2 와 PR 3](../google-drive/design.md#pr-나눔)을 그대로 쓴다. 앞 PR 이 머지된 뒤 다음 PR 을 연다.
+**#2982 가 머지되는 것이 앞 조건이다.** 원격 플러그인의 단추 선언과 토큰 넣기, 해제할 때의 비교를 그 PR 이 만들고 있다. 시트 PR 은 같은 것을 다시 만들지 않고 머지된 코드를 쓴다. 앞 PR 이 머지된 뒤 다음 PR 을 연다. 드라이브 PR 의 번호는 [드라이브 설계](../google-drive/design.md#pr-나눔)의 것이다.
 
 | 순서 | PR | 층 | 담는 것 | 끝나면 되는 것 |
 | --- | --- | --- | --- | --- |
-| 1 | 드라이브 PR 2 (#2982 로 진행 중) | hermes, backend | 원격 플러그인의 단추 선언과 토큰 넣기 | 대역 플러그인이 단추로 원격 서버에 붙는다 |
+| 1 | 드라이브 PR 2 (#2982). 앞 조건 | hermes, backend | 원격 플러그인의 단추 선언과 토큰 넣기 | 대역 플러그인이 단추로 원격 서버에 붙는다 |
 | 2 | 드라이브 PR 3 | web | 입력 칸이 없는 플러그인의 연결 화면 | 단추만 있는 플러그인을 화면에서 연결한다 |
-| 3 | 시트 PR 1 | hermes, backend | `google-agent` 앱 줄과 해제할 때의 비교. 확인 도구가 없는 원격 플러그인의 연결 확인. 관리자 화면의 이름은 라벨 하나라 함께 넣는다. 연결 단추 ADR 개정 | 관리자가 앱 둘을 따로 넣는다 |
+| 3 | 시트 PR 1 | hermes, backend | `google-agent` 앱 줄. 해제할 때의 비교는 #2982 의 것을 쓴다. 확인 도구가 없는 원격 플러그인의 연결 확인. 관리자 화면의 이름은 라벨 하나라 함께 넣는다. 연결 단추 ADR 개정 | 관리자가 앱 둘을 따로 넣는다 |
 | 4 | 시트 PR 2 | hermes, backend | `confirm` 선언과 요청 종류 판정, 빈 글자 거절, 카드에 보일 값 읽기, 승인 전 대조. 계약과 승인 규칙 문서 개정 | 대역 플러그인의 지우기만 승인 줄이 된다 |
 | 5 | 시트 PR 3 | web | 카드에 시트 이름, 범위, 지금 값 보이기 | 무엇을 지우는지 읽고 승인한다 |
 | 6 | 시트 PR 4 | connectors, backend, docs | `connectors/google-sheets/` 의 선언과 스킬, 지시문, 품질 문항, 개인정보 안내 | 시트를 연결해 읽고 쓴다 |
