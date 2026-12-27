@@ -430,7 +430,9 @@ export class ReceivedFiles {
       const stat = lstatSync(join(this.directory, entry), {
         throwIfNoEntry: false,
       });
-      if (stat) oldest = Math.min(oldest, stat.birthtimeMs);
+      // 목록을 읽은 뒤 이름이 바뀌었을 수 있다. 그 파일에 필요한 기록을 모르므로 다음 정리에 맡긴다
+      if (!stat) return;
+      oldest = Math.min(oldest, stat.birthtimeMs);
     }
     let last: Turn | undefined;
     const old = (turn: Turn) => endOf(turn) < oldest - FRESH_MS;

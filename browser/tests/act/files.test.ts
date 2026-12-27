@@ -297,6 +297,13 @@ function clocked(t: TestContext, born: number, restarted = false) {
       now = base + at;
       files.sweep();
     },
+    /** 폴더의 목록을 읽은 뒤 파일 하나의 이름이 바뀐 때처럼, 목록에는 있고 찾으면 없는 이름을 더한다. */
+    renamed: () => {
+      const inside = files as unknown as { entries: () => string[] };
+      const { entries } = inside;
+      inside.entries = () => [...entries.call(files), "문서.pdf.crdownload"];
+      return () => void (inside.entries = entries);
+    },
     /** 남은 조작 기록의 대화다. */
     turns: () =>
       (files as unknown as { turns: { conversation: string }[] }).turns.map(
@@ -459,6 +466,19 @@ test("파일이 없으면 10분 30초 뒤 조작 기록이 도는 중인 것과 
   running.act(CONVERSATION, end - 6_000)(end - 5_000);
   running.sweep(-300);
   assert.deepEqual(running.turns(), [OTHER, CONVERSATION]);
+});
+
+test("정리하는 사이에 파일의 이름이 바뀌었으면 조작 기록을 지우지 않고 다음 정리에 맡긴다", (t) => {
+  const { act, sweep, turns, renamed } = clocked(t, -2 * KEEP_MS);
+  const end = -KEEP_MS - FRESH_MS - 5_000;
+  act(CONVERSATION, end - 2_000)(end - 1_000);
+  act(OTHER, end - 500)(end);
+  const restore = renamed();
+  sweep(0);
+  assert.deepEqual(turns(), [CONVERSATION, OTHER]);
+  restore();
+  sweep(0);
+  assert.deepEqual(turns(), [OTHER]);
 });
 
 test("받는 중인 파일이 오래 남아도 같은 대화의 이어진 조작은 한 기록으로 합친다", (t) => {
