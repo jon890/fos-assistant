@@ -84,11 +84,10 @@ export type AnalysisCandidateRow = {
   posting: PostingCandidate;
 };
 
-/** 유효한 분석을 고르는 기준이다. */
+/** 지금 기준의 분석을 고르는 기준이다. */
 export type FreshAnalysisSpec = {
   candidateContextVersion: string;
   analysisContractVersion: number;
-  today: string;
 };
 
 /** 분석 대기열을 고를 때 질의가 필요로 하는 값 전부. */
@@ -585,7 +584,6 @@ export class AnalysisRepository {
     const spec: FreshAnalysisSpec = {
       candidateContextVersion: input.candidateContextVersion,
       analysisContractVersion: input.analysisContractVersion,
-      today: input.collectedAt.slice(0, 10),
     };
     const analyses = await tx.queryRaw<RawRow[]>`
       SELECT pa.position_id, pci.position_version_id, p.company_key,
@@ -838,7 +836,7 @@ export class AnalysisRepository {
   }
 
   /**
-   * 이번 수집이 담은 version 에 붙은 유효한 분석을 공고마다 하나씩 읽는다.
+   * 이번 수집이 담은 version 에 붙은 지금 기준의 분석을 공고마다 하나씩 읽는다.
    *
    * 같은 조건에 여러 분석이 있으면 가장 늦게 분석한 것을 쓴다.
    */
@@ -846,7 +844,6 @@ export class AnalysisRepository {
     collectionRunId: string,
     candidateContextVersion: string,
     contractVersion: number,
-    today: string,
     client: DbClient,
   ): Promise<Map<string, RecommendationAnalysisRow>> {
     const rows = await client.queryRaw<RawRow[]>`

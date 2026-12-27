@@ -71,7 +71,6 @@ export class AnalysisQueueView {
         positions,
         run.candidateContextVersion,
         run.contractVersion,
-        generatedAt,
       ),
     });
   }
@@ -89,7 +88,6 @@ export class AnalysisQueueView {
     positions: CollectionPositionRow[],
     candidateContextVersion: string,
     analysisContractVersion: number,
-    generatedAt: string,
   ) {
     const collection = await this.collections.findCollectionRun(
       collectionRunId,

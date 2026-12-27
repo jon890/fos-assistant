@@ -87,14 +87,12 @@ export class CollectionService {
   async listAnalyzableCandidateIds(
     postings: PostingCandidate[],
     candidateContextVersion: string,
-    now = new Date().toISOString(),
   ): Promise<string[]> {
     return inWriteTransaction(this.db, async (tx) => {
       const settled = await this.analyses.listSettledVersionKeys(
         {
           candidateContextVersion,
           analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
-          today: now.slice(0, 10),
         },
         tx,
       );
@@ -322,7 +320,6 @@ export class CollectionService {
       {
         candidateContextVersion: contextVersion,
         analysisContractVersion: DEFAULT_ANALYSIS_CONTRACT_VERSION,
-        today: now.slice(0, 10),
       },
       tx,
     );
@@ -394,7 +391,6 @@ export class CollectionService {
         positions,
         contextVersion,
         DEFAULT_ANALYSIS_CONTRACT_VERSION,
-        generatedAt,
       ),
     });
   }

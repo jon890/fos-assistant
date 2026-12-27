@@ -257,7 +257,6 @@ export class RecommendationService {
         run.collectionRunId,
         run.candidateContextVersion,
         run.contractVersion,
-        today,
         tx,
       ),
       previousAnalyses: await this.analyses.findPreviousBasisAnalyses(
