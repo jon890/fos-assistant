@@ -591,6 +591,28 @@ class BrowserLoginsUnjudgedTest {
 
 
     @Test
+    @DisplayName("같은 탭에서 다른 사이트의 로그인 카드가 뜨면 앞 사이트의 안내 대신 아이디와 비밀번호 칸을 보이고, 앞 사이트의 카드에는 안내가 그대로 보인다")
+    void humanNoticeStaysWithItsSite() {
+        UUID first = UUID.randomUUID();
+        logins.unjudged(first, browser(OWNER), "coupang.com");
+        loginTabShows("Access Denied");
+        judge.answer.set("{\"login\": true, \"stage\": \"human\", \"message\": \"로봇이 아닌지 묻는 확인 칸을 눌러 주세요\"}");
+        CardFollows.unfold(logins, OWNER, first, logins.submit(browser(OWNER), first, STUCK, values(), ORIGIN));
+
+        UUID moved = UUID.randomUUID();
+        logins.unjudged(moved, browser(OWNER), "naver.com");
+        LoginCardState state = logins.view(browser(OWNER), moved, STUCK, ORIGIN);
+
+        assertThat(state.site()).isEqualTo("naver.com");
+        assertThat(state.siteMessage()).as("앞 사이트의 안내가 없다").isNull();
+        assertThat(state.fields()).containsExactly("username", "password");
+        UUID back = UUID.randomUUID();
+        logins.unjudged(back, browser(OWNER), "coupang.com");
+        assertThat(logins.view(browser(OWNER), back, STUCK, ORIGIN).siteMessage()).isEqualTo("로봇이 아닌지 묻는 확인 칸을 눌러 주세요");
+    }
+
+
+    @Test
     @DisplayName("기본 칸 카드의 비밀번호가 틀려 카드에서 고쳐 넣은 뒤 인증번호 단계를 원격 화면에서 마치면 처음 값이 아니라 고쳐 넣은 비밀번호를 저장한다")
     void correctedPasswordWinsOverHeldOnRemoteDone() {
         UUID key = UUID.randomUUID();

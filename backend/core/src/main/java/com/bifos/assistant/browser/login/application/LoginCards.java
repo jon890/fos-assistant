@@ -74,7 +74,7 @@ public class LoginCards {
     private final Map<String, HumanTab> humanTabs = new ConcurrentHashMap<>();
 
 
-    private record HumanTab(BrowserKey browserKey, String message, String method, Instant at) {
+    private record HumanTab(BrowserKey browserKey, String site, String message, String method, Instant at) {
     }
 
 
@@ -109,8 +109,12 @@ public class LoginCards {
     }
 
 
-    /** 그 탭의 판단을 적는다. 사람이 풀어야 하는 화면이면 무엇이 떴는지와 함께 두고, 아니면 앞 표시를 뺀다. */
-    void judged(BrowserKey browserKey, String tab, LoginJudgment judgment) {
+    /**
+     * 그 탭의 판단을 적는다. 사람이 풀어야 하는 화면이면 무엇이 떴는지와 함께 두고, 아니면 앞 표시를 뺀다.
+     *
+     * @param site 판단한 로그인의 사이트. 비서가 같은 탭에서 다른 사이트를 열 수 있어, 그 사이트의 카드에만 안내를 보인다
+     */
+    void judged(BrowserKey browserKey, String tab, String site, LoginJudgment judgment) {
         if (tab == null) {
             return;
         }
@@ -118,7 +122,7 @@ public class LoginCards {
             Instant now = clock.instant();
             humanTabs.values().removeIf(mark -> mark.at().isBefore(now.minus(BrowserLogins.LIFETIME)));
             // 카드에 보일 글이라 사이트 문구처럼 줄을 펴고 길이를 자른다. 판단은 이미 넣은 값을 가린 요약으로 했다
-            humanTabs.put(tab, new HumanTab(browserKey, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
+            humanTabs.put(tab, new HumanTab(browserKey, site, LoginScreenDigest.siteMessage(judgment.message(), List.of()).orElse(null),
                 LoginScreenDigest.siteMessage(judgment.method(), List.of()).orElse(null), now));
         } else if (judgment != null) {
             humanTabs.remove(tab);
@@ -155,8 +159,9 @@ public class LoginCards {
             return Optional.empty();
         }
         HumanTab human = stuckTab == null ? null : humanTabs.get(stuckTab);
-        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId()) && !human.at().isBefore(clock.instant().minus(BrowserLogins.LIFETIME))) {
-            // 같은 탭이 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
+        if (human != null && Objects.equals(human.browserKey().userId(), browserKey.userId())
+            && LoginSites.key(human.site()).equals(LoginSites.key(waiting.site())) && !human.at().isBefore(clock.instant().minus(BrowserLogins.LIFETIME))) {
+            // 같은 탭의 같은 사이트가 이미 사람이 풀어야 하는 화면으로 판단됐다. 아이디 칸을 먼저 받지 않고 무엇이 떴는지 알린다
             return Optional.of(human(waiting.site(), stuckTab, human.message(), human.method()));
         }
         return Optional.of(new LoginCardState(waiting.site(), LoginSites.name(waiting.site()), LoginStep.CREDENTIALS, List.of("username", "password"),
@@ -211,8 +216,8 @@ public class LoginCards {
         String tab = entry.working().tab();
         Optional<JudgeSlot.Result> judged = judging.nowOn(entry, tab);
         LoginJudgment judgment = judged.map(JudgeSlot.Result::judgment).orElse(null);
-        judged(browserKey, tab, judgment);
-        judged(browserKey, stuckTab, judgment);
+        judged(browserKey, tab, entry.site, judgment);
+        judged(browserKey, stuckTab, entry.site, judgment);
         if (judgment == null) {
             entry.step = LoginStep.UNKNOWN;
             return new LoginCardState(entry.site, LoginSites.name(entry.site), LoginStep.UNKNOWN, List.of(), null, tab);

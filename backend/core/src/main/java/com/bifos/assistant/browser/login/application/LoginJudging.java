@@ -373,7 +373,7 @@ public class LoginJudging {
         entry.shown = result;
         entry.shownTab = tab;
         // 사람이 풀어야 하는 화면이면 같은 탭에 새 카드가 설 때 아이디 칸 대신 이 화면을 먼저 알린다(사용자 결정 2026-12-16)
-        cards.judged(entry.browserKey, tab, result.judgment());
+        cards.judged(entry.browserKey, tab, entry.site, result.judgment());
         return state(entry, tab, result, formState);
     }
 
