@@ -1,4 +1,4 @@
-package com.bifos.assistant.subscription.application;
+package com.bifos.assistant.subscription.application.support;
 
 import com.bifos.assistant.notification.application.NotificationService;
 import com.bifos.assistant.notification.domain.NoticeBody;
