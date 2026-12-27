@@ -181,7 +181,6 @@ public class ConnectorActionResultSource implements AutoTurnResultSource {
             ResultHeader.freshnessOf(result.executedAt(), now, staleAfter),
             result.status() == ActionStatus.UNKNOWN || result.status() == ActionStatus.WAITING
                 ? ContextBodyMode.OMITTED : ContextBodyMode.INLINE,
-            List.of(),
             null,
             null);
     }

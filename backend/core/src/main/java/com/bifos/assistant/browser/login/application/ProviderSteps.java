@@ -431,7 +431,7 @@ public class ProviderSteps {
         try {
             driver.loginOpeners(entry.browserKey, entry.tab.tab()).forEach((tab, opener) -> {
                 if (opener.equals(entry.tab.tab()) && !entry.provider.popups.containsKey(tab)) {
-                    entry.provider.popups.put(tab, loginHold.guard(entry.userId, tab));
+                    entry.provider.popups.put(tab, loginHold.guard(entry.browserKey, tab));
                 }
             });
         } catch (RuntimeException ex) {
@@ -481,7 +481,7 @@ public class ProviderSteps {
             Set<String> alive = driver.loginPages(entry.browserKey, entry.tab.tab()).stream().map(BrowserWindow::id).collect(Collectors.toSet());
             for (String popup : watch.created()) {
                 if (alive.contains(popup) && !stage.popups.containsKey(popup)) {
-                    stage.popups.put(popup, loginHold.guard(entry.userId, popup));
+                    stage.popups.put(popup, loginHold.guard(entry.browserKey, popup));
                 }
             }
             stage.accountStep |= watch.accountStep();
@@ -709,7 +709,7 @@ public class ProviderSteps {
         if (host.isEmpty()) {
             return false;
         }
-        BrowserUsageHandle hold = loginHold.hold(entry.userId, browserId, site -> LoginSites.cookieDomain(site, host));
+        BrowserUsageHandle hold = loginHold.hold(entry.browserKey, browserId, site -> LoginSites.cookieDomain(site, host));
         if (stage.account != null) {
             stage.account.release().close();
         }

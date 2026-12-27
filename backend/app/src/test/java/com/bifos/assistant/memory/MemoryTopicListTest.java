@@ -125,21 +125,20 @@ class MemoryTopicListTest {
 
 
     @Test
-    @DisplayName("한 목록이 기억, 지식 문서, 그룹 기억, 사람의 문서, 항상 싣는 항목을 종류, 항목 종류, 상태, key, 요약과 함께 내고 사람의 개인 문서도 주제 문서다")
+    @DisplayName("한 목록이 기억, 지식 문서, 사람의 문서, 항상 싣는 항목을 종류, 항목 종류, 상태, key, 요약과 함께 내고 사람의 개인 문서도 주제 문서다")
     void listsAllKindsInOneList() {
         Long fact = remember("음식", "매운 음식을 못 먹는다", "매운 것 못 먹음");
         Long plan = knowledge.write(DAD, new KnowledgeWriteRequest("moving", "이사 준비", "다음 달 15일까지 이사", null,
             EXECUTIONS.incrementAndGet(), 77L, false, List.of(), "1월 15일 이사")).memoryId();
-        Long group = memories.create(DAD, MemoryScope.GROUP, "가족 규칙", "저녁은 7시", false).id();
         Long always = memories.create(DAD, MemoryScope.USER, "말투", "존댓말로 답한다", true).id();
         Long document = memories.createDocument(DAD, "identity", "resume", "이력서", "지원서 공통 프로필").id();
 
-        assertThat(List.of(fact, plan, group, always, document))
+        assertThat(List.of(fact, plan, always, document))
             .extracting(id -> viewOf(id).kind())
-            .containsExactly(MemoryListKind.TOPIC, MemoryListKind.TOPIC, MemoryListKind.GROUP, MemoryListKind.ALWAYS, MemoryListKind.TOPIC);
-        assertThat(List.of(fact, plan, group, always, document))
+            .containsExactly(MemoryListKind.TOPIC, MemoryListKind.TOPIC, MemoryListKind.ALWAYS, MemoryListKind.TOPIC);
+        assertThat(List.of(fact, plan, always, document))
             .extracting(id -> viewOf(id).entryType())
-            .containsExactly(MemoryEntryTypeView.MEMORY, MemoryEntryTypeView.DOCUMENT, MemoryEntryTypeView.MEMORY, MemoryEntryTypeView.MEMORY,
+            .containsExactly(MemoryEntryTypeView.MEMORY, MemoryEntryTypeView.DOCUMENT, MemoryEntryTypeView.MEMORY,
                 MemoryEntryTypeView.DOCUMENT);
         MemoryView factView = viewOf(fact);
         assertThat(factView.state()).isEqualTo(MemoryListState.ACTIVE);
@@ -230,13 +229,10 @@ class MemoryTopicListTest {
 
 
     @Test
-    @DisplayName("그룹 기억과 남의 기억은 보관하지 못한다")
-    void rejectsGroupAndOthers() {
-        Long group = memories.create(DAD, MemoryScope.GROUP, "가족 규칙", "저녁은 7시", false).id();
+    @DisplayName("남의 기억은 보관하지 못한다")
+    void rejectsOthers() {
         Long fact = remember("음식", "매운 음식을 못 먹는다", null);
 
-        assertThatThrownBy(() -> controller.archive(group)).isInstanceOf(ApiException.class)
-            .extracting(ex -> ((ApiException)ex).code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND);
         when(currentUser.require()).thenReturn(KID);
         assertThatThrownBy(() -> controller.archive(fact)).isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code()).isEqualTo(ErrorCode.MEMORY_NOT_FOUND);

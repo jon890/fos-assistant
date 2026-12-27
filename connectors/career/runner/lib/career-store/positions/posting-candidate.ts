@@ -139,6 +139,7 @@ export const postingCandidatePoolSchema = z
       .strict(),
     candidates: z.array(postingCandidateSchema),
     sourceDiagnostics: z.array(sourceDiagnosticSchema),
+    wantedListedIdentityHashes: z.array(z.string()).optional(),
     filterSummary: z
       .object({
         personalExcludedCount: z.number().int().nonnegative(),

@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  * {@code docs/features/memory/memory-capture-rules/design.md} 의 「자동 보관(PR3)」 이 갖는다.
  *
  * <p>보관은 꺼내는 방식을 {@code ARCHIVE} 로 바꾸는 버전 하나이고 {@code /memory} 에서 되살릴 수 있다. 보관마다 {@code decision_feedback_event} 에
- * {@code MAINTENANCE_APPLIED} 를 남기고, 그날의 하루 정리 알림이 그 수를 센다. 그룹 기억과 작업 맥락 층은 보지 않는다. 보관했다가 사람이 되살린 그대로인 문서는
+ * {@code MAINTENANCE_APPLIED} 를 남기고, 그날의 하루 정리 알림이 그 수를 센다. 작업 맥락 층은 보지 않는다. 보관했다가 사람이 되살린 그대로인 문서는
  * 다시 보관하지 않는다. 하루 한 번 여는 일은 {@code proactive} 의 {@code MemoryMaintenanceSchedule} 이 하루 정리 스위치를 보고 한다. 로그에는 동작별 수만 남긴다.
  */
 @Slf4j

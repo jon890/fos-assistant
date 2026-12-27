@@ -106,11 +106,8 @@ class KnowledgeCollectionTest {
 
 
     @Test
-    @DisplayName("knowledge collection 에는 그룹 범위 항목도 일반 기억 항목도 만들지 않는다")
-    void knowledgeHoldsNoGroupOrPlainMemories() {
-        assertCode(
-            () -> memories.create(DAD, MemoryScope.GROUP, "그룹 지식", "본문", "knowledge", MemoryRetrieval.SEARCH),
-            ErrorCode.VALIDATION_FAILED);
+    @DisplayName("knowledge collection 에는 일반 기억 항목을 만들지 않는다")
+    void knowledgeHoldsNoPlainMemories() {
         assertCode(
             () -> memories.create(DAD, MemoryScope.USER, "개인 항목", "본문", "knowledge", MemoryRetrieval.SEARCH),
             ErrorCode.VALIDATION_FAILED);

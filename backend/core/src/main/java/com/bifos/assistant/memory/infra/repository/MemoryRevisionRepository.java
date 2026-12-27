@@ -83,7 +83,7 @@ public interface MemoryRevisionRepository extends JpaRepository<MemoryRevision, 
     List<Long> findErasedPendingMemoryIds(@Param("before") Instant before);
 
 
-    /** 사용자 정리 때 그 사용자가 주인이던 변경 이력을 모두 지운다. 그룹 기억의 이력은 주인이 비어 있어 남는다. */
+    /** 사용자 정리 때 그 사용자가 주인이던 변경 이력을 모두 지운다. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from MemoryRevision r where r.ownerUserId = :userId")
     int deleteAllOfOwner(@Param("userId") Long userId);

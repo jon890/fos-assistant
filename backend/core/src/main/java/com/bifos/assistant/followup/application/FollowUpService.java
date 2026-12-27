@@ -15,6 +15,7 @@ import com.bifos.assistant.followup.application.dto.NewFollowUp;
 import com.bifos.assistant.followup.application.dto.SuggestedItem;
 import com.bifos.assistant.followup.application.dto.SuggestionOutcome;
 import com.bifos.assistant.followup.application.dto.ProposalHome;
+import com.bifos.assistant.followup.application.dto.PaymentTodoReadiness;
 import com.bifos.assistant.followup.application.port.PaymentTodoStates;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.ProposalText;
@@ -516,14 +517,14 @@ public class FollowUpService {
             .map(FollowUp::conversationId)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet()));
-        Set<Long> resumable = resumableOf(rows);
+        Map<Long, PaymentTodoReadiness> payments = payments(rows);
         return rows.stream()
-            .map(row -> snapshot(row, publicIds, resumable))
+            .map(row -> snapshot(row, publicIds, row.paymentActionId() == null ? null : payments.get(row.paymentActionId())))
             .toList();
     }
 
 
-    private FollowUpSnapshot snapshot(FollowUp row, Map<Long, UUID> publicIds, Set<Long> resumable) {
+    private FollowUpSnapshot snapshot(FollowUp row, Map<Long, UUID> publicIds, PaymentTodoReadiness payment) {
         StartDetail start = row.status().open() ? startDetails.read(row).orElse(null) : null;
         return new FollowUpSnapshot(
             row.publicId(),
@@ -539,17 +540,19 @@ public class FollowUpService {
             row.updatedAt(),
             row.acceptedAt(),
             row.closedAt(),
-            row.paymentActionId() != null && row.status() == FollowUpStatus.OPEN && resumable.contains(row.paymentActionId()),
+            row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.READY,
+            row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.WORK_ENDED,
+            row.status() == FollowUpStatus.OPEN && payment == PaymentTodoReadiness.WORK_WAITING,
             start == null ? null : start.startText(),
             start == null ? null : start.proposal());
     }
 
 
-    /** 열린 결제 할 일 가운데 "지금 하기" 를 받을 수 있는 묶음 번호다. */
-    private Set<Long> resumableOf(List<FollowUp> rows) {
+    /** 열린 결제 할 일마다 그 결제를 지금 이어 갈 수 있는지다. */
+    private Map<Long, PaymentTodoReadiness> payments(List<FollowUp> rows) {
         List<Long> payments = rows.stream().filter(row -> row.status() == FollowUpStatus.OPEN).map(FollowUp::paymentActionId)
             .filter(Objects::nonNull).toList();
         PaymentTodoStates states = payments.isEmpty() ? null : paymentStates.getIfAvailable();
-        return states == null ? Set.of() : states.resumable(payments);
+        return states == null ? Map.of() : states.readiness(payments);
     }
 }

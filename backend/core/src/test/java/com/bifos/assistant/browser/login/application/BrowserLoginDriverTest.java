@@ -1,6 +1,7 @@
 package com.bifos.assistant.browser.login.application;
 
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.application.BrowserWorkPages;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -839,7 +840,7 @@ class BrowserLoginDriverTest {
         List<BrowserUsageHandle> handles = new ArrayList<>();
         service.handler = (action, request) -> {
             if (action == Action.MARKED) {
-                handles.add(restartedHold.hold(OWNER, 11L));
+                handles.add(restartedHold.hold(BrowserKeys.browser(OWNER), 11L));
             }
             return serve(action, request);
         };

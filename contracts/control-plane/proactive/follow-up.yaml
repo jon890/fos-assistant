@@ -173,7 +173,7 @@ paths:
       tags:
       - proactive
       operationId: resumePaymentFollowUp
-      description: 결제 할 일의 "지금 하기" 다. 그 결제를 주문 내역 읽기부터 이어 간다. 요청자의 결제 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 할 일이 열려 있지 않거나 결제가 나중에 하기 상태가 아니면 409(FOLLOW_UP_STATE_CONFLICT), 서비스가 업데이트 중이면 503(SERVICE_UPDATING)이다. 두 번 눌러도 한 번만 이어 간다
+      description: 결제 할 일의 "지금 하기" 다. 그 결제를 주문 내역 읽기부터 이어 간다. 요청자의 결제 할 일이 없으면 404(FOLLOW_UP_NOT_FOUND), 할 일이 열려 있지 않거나 결제가 나중에 하기 상태가 아니면 409(FOLLOW_UP_STATE_CONFLICT), 맡긴 일이 이미 끝나 이어 갈 수 없으면 할 일을 그대로 두고 409(PAYMENT_WORK_ENDED), 맡긴 일이 다른 확인을 기다려 바로 시작할 수 없으면 409(PAYMENT_WORK_WAITING), 서비스가 업데이트 중이면 503(SERVICE_UPDATING)이다. 두 번 눌러도 한 번만 이어 간다
       parameters:
       - name: id
         in: path

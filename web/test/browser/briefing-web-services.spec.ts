@@ -26,6 +26,7 @@ type Setting = {
     lineSummary: string | null;
     enabled: boolean;
     instruction: string | null;
+    reconnectRequired: boolean;
   }> | null;
   webServices: WebService[] | null;
 };
@@ -55,6 +56,7 @@ function baseSetting(webServices: WebService[] | null): Setting {
         lineSummary: null,
         enabled: true,
         instruction: "",
+        reconnectRequired: false,
       },
     ],
     webServices,
