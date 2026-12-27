@@ -478,6 +478,7 @@ public class BriefingSchedules implements FirstSignInListener {
         String summary = manifest.tools().stream()
             .filter(each -> each.name().equals(tool))
             .findFirst().map(ConnectorTool::summary).orElse(null);
-        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled(), instruction);
+        return new BriefingSetting.Connector(manifest.id(), manifest.title(), summary, connection.briefingEnabled(), instruction,
+            connection.reconnectRequired());
     }
 }

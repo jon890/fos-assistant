@@ -287,6 +287,12 @@ public class ConnectorConnection extends CreatedAtEntity {
 
 
     /** 확인 도구가 통과했다. */
+    /** 연결했지만 서비스가 권한 갱신을 거절해 사용자가 다시 연결해야 하는가. 연결을 마친 적 없는 줄과 사용자가 끊은 줄은 아니다. */
+    public boolean reconnectRequired() {
+        return status == ConnectionStatus.PENDING && fields.auth().reconnectRequired();
+    }
+
+
     public void ready(Instant now) {
         now = nextRevision(now);
         this.status = ConnectionStatus.READY;

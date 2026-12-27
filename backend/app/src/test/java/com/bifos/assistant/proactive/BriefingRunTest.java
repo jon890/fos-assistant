@@ -70,6 +70,8 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.json.JsonMapper;
 import org.springframework.http.MediaType;
@@ -444,27 +446,57 @@ class BriefingRunTest extends EventWatchTestSupport {
     }
 
 
-    @Test
-    @DisplayName("하나뿐인 연결의 권한이 만료되면 건너뛰지 않고 다시 연결해야 하는 서비스로 알리게 하며, 그 서비스를 브리핑에서 끄거나 에이전트에서 뗐거나 사용자가 끊었으면 건너뛴다")
-    void expiredConnectionIsTold() throws InterruptedException {
-        jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", user.id());
-        assertThat(fire(SEVEN).reason()).as("만료 표시가 없으면 연결을 마치지 않은 것이다").isEqualTo(TaskRunReason.NO_CONNECTIONS);
-        jdbc.update("UPDATE connector_connection SET fields = ? WHERE user_id = ?",
-            "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}", user.id());
+    /** 하나뿐인 연결이 놓인 자리다. 붙은 에이전트가 있고 켜져 있고 브리핑에 켜 둔 것만 브리핑이 닿는다. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+        켜진 에이전트에 붙은 연결           | SELECT 1 | true
+        에이전트에서 직접 뗀 연결           | DELETE FROM agent_connector_binding WHERE agent_id = :agent | false
+        꺼진 에이전트에만 붙은 연결         | UPDATE agent SET enabled = false WHERE id = :agent | false
+        지운 에이전트에만 붙은 연결         | UPDATE agent SET deleted_at = created_at WHERE id = :agent | false
+        브리핑에서 끈 연결                  | UPDATE connector_connection SET briefing_enabled = false WHERE user_id = :user | false
+        """)
+    @DisplayName("브리핑이 닿는 연결이면 준비된 것은 읽고 권한이 만료된 것은 다시 연결하라고 알리며, 닿지 않는 연결은 읽지도 알리지도 않는다")
+    void readsAndTellsBySameReach(String place, String change, boolean reached) throws InterruptedException {
+        if (!change.startsWith("SELECT")) {
+            jdbc.update(change.replace(":agent", agent.id().toString()).replace(":user", user.id().toString()));
+        }
         answerWith(BRIEFING);
 
-        assertThat(fire(SEVEN.plusSeconds(86_400)).status()).isEqualTo(TaskRunStatus.SUCCEEDED);
+        TaskRun ready = fire(SEVEN);
 
-        assertThat(stub().received().getLast().input()).contains("다시 연결해야 하는 서비스: ");
-        briefings.updateConnector(user.id(), CONNECTOR, false);
-        assertThat(connected.listed(user.id())).as("끈 뒤에도 설정에 남아 다시 켤 수 있다").extracting(ConnectorConnection::connectorId).containsExactly(CONNECTOR);
-        assertThat(fire(SEVEN.plusSeconds(2 * 86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
-        briefings.updateConnector(user.id(), CONNECTOR, true);
-        assertThat(connected.lost(user.id())).hasSize(1);
-        jdbc.update("DELETE FROM agent_connector_binding WHERE agent_id = ?", agent.id());
-        assertThat(connected.lost(user.id())).as("에이전트에서 뗀 연결은 브리핑이 원래 읽지 않는다").isEmpty();
+        assertThat(ready.reason()).as("준비된 연결").isEqualTo(reached ? null : TaskRunReason.NO_CONNECTIONS);
+        if (reached) {
+            assertThat(stub().received().getLast().input()).contains(agent.code()).doesNotContain("다시 연결해야 하는 서비스: ");
+        }
+        expire();
+
+        TaskRun expired = fire(SEVEN.plusSeconds(86_400));
+
+        assertThat(expired.reason()).as("만료된 연결").isEqualTo(reached ? null : TaskRunReason.NO_CONNECTIONS);
+        if (reached) {
+            assertThat(stub().received().getLast().input()).contains("다시 연결해야 하는 서비스: ").doesNotContain(agent.code());
+        }
+        assertThat(connected.listed(user.id())).as("만료된 연결도 설정에 남아 끄거나 켤 수 있다").singleElement()
+            .satisfies(connection -> assertThat(connection.reconnectRequired()).isTrue());
+    }
+
+
+    @Test
+    @DisplayName("연결을 마친 적 없거나 사용자가 끊은 연결은 설정에 보이지 않고 브리핑이 알리지도 않는다")
+    void unfinishedOrDisconnectedConnectionIsNotTold() throws InterruptedException {
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING' WHERE user_id = ?", user.id());
+        assertThat(fire(SEVEN).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(connected.listed(user.id())).isEmpty();
+        expire();
         jdbc.update("UPDATE connector_connection SET status = 'DISCONNECTED' WHERE user_id = ?", user.id());
-        assertThat(fire(SEVEN.plusSeconds(3 * 86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(fire(SEVEN.plusSeconds(86_400)).reason()).isEqualTo(TaskRunReason.NO_CONNECTIONS);
+        assertThat(connected.listed(user.id())).isEmpty();
+    }
+
+
+    private void expire() {
+        jdbc.update("UPDATE connector_connection SET status = 'PENDING', fields = ? WHERE user_id = ?",
+            "{\"auth\":{\"method\":\"oauth\",\"provider\":\"demo\",\"reconnectRequired\":true}}", user.id());
     }
 
 

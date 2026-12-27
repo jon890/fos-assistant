@@ -8,7 +8,6 @@ import com.bifos.assistant.connector.connection.domain.BriefingBinding;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.BindingStatus;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
-import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
 import com.bifos.assistant.hermes.domain.CallResult;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
@@ -18,11 +17,9 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.Map;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,7 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class BriefingConnections {
 
     private final ConnectorConnectionRepository connections;
-    private final ConnectorBindingRepository bindings;
     private final ConnectorVerifier verifier;
     private final ConnectorManifests connectorManifests;
     private final ApplicationEventPublisher events;
@@ -54,37 +50,28 @@ public class BriefingConnections {
 
     /** 브리핑 설정에 보이는 연결이다. 권한이 만료된 연결도 넣어, 매일 오는 다시 연결 안내를 사용자가 끌 수 있게 한다. */
     public List<ConnectorConnection> listed(long userId) {
-        return Stream.concat(connections.findByUserIdAndStatus(userId, ConnectionStatus.READY).stream(), expired(userId)).toList();
+        return candidates(userId).stream().map(BoundConnection::connection).toList();
     }
 
 
-    private Stream<ConnectorConnection> expired(long userId) {
-        return connections.findByUserIdAndStatus(userId, ConnectionStatus.PENDING).stream()
-            .filter(connection -> connection.fields().auth().reconnectRequired());
-    }
-
-
+    /** 준비된 연결과 그 연결이 준비된 에이전트다. */
     public List<BoundConnection> targets(long userId) {
-        Map<ConnectorConnection, List<Long>> targets = connections.findBriefingBindings(userId, ConnectionStatus.READY, BindingStatus.READY)
-            .stream().collect(Collectors.groupingBy(BriefingBinding::connection, LinkedHashMap::new,
-                Collectors.mapping(BriefingBinding::agentId, Collectors.filtering(Objects::nonNull, Collectors.toList()))));
-        return targets.entrySet().stream()
-            .map(entry -> new BoundConnection(entry.getKey(), List.copyOf(entry.getValue())))
-            .toList();
+        return candidates(userId).stream().filter(each -> !each.connection().reconnectRequired()).toList();
     }
 
 
     /**
-     * 브리핑에 켜 두었지만 서비스가 권한 갱신을 거절해 다시 연결할 때까지 읽을 수 없는 연결이다. 사용자가 끊은 연결과 연결을 마친 적 없는 줄, 브리핑이 원래 읽지 않던
-     * 어느 에이전트에도 붙지 않은 연결은 들지 않는다. 만료된 동안 설치가 준비 안 됨이 될 수 있어 바인딩의 상태는 보지 않는다.
+     * 브리핑이 읽거나 만료를 알릴 후보다. 준비된 연결과 권한이 만료돼 다시 연결해야 하는 연결을 붙은 에이전트와 함께 준다. 만료된 동안 설치가 준비 안 됨이 될 수 있어 만료된
+     * 연결은 바인딩의 상태를 보지 않는다.
      */
-    public List<ConnectorConnection> lost(long userId) {
-        List<ConnectorConnection> enabled = expired(userId).filter(ConnectorConnection::briefingEnabled).toList();
-        if (enabled.isEmpty()) {
-            return List.of();
-        }
-        Set<Long> bound = bindings.findBoundConnectionIds(enabled.stream().map(ConnectorConnection::id).toList());
-        return enabled.stream().filter(connection -> bound.contains(connection.id())).toList();
+    public List<BoundConnection> candidates(long userId) {
+        return connections.findBriefingBindings(userId, ConnectionStatus.READY, BindingStatus.READY, ConnectionStatus.PENDING).stream()
+            .filter(each -> each.connection().status() == ConnectionStatus.READY || each.connection().reconnectRequired())
+            .collect(Collectors.groupingBy(BriefingBinding::connection, LinkedHashMap::new,
+                Collectors.mapping(BriefingBinding::agentId, Collectors.filtering(Objects::nonNull, Collectors.toList()))))
+            .entrySet().stream()
+            .map(entry -> new BoundConnection(entry.getKey(), List.copyOf(entry.getValue())))
+            .toList();
     }
 
 
