@@ -400,6 +400,21 @@ test("숫자로만 된 비밀번호는 더 긴 번호나 금액의 일부를 가
     ).toString(),
     "<b>12345원</b> hidden-value",
   );
+  // 바꿔 적은 글자의 끝 숫자는 이어진 번호가 아니고, 바꿔 적은 숫자는 이어진 번호다
+  for (const lead of ["\\u0022", "\\x22", "%2522", "&#34;", "%22", "&#x22;"]) {
+    const { text } = filled.mask({ text: `${lead}1234${lead}` });
+    assert.equal(text, `${lead}[가린 값]${lead}`);
+  }
+  for (const text of ["\\u00351234", "%351234", "%25351234"])
+    assert.equal(filled.mask({ text }).text, text);
+  // 앞뒤에 빈칸이 있는 숫자도 같은 기준으로 본다
+  for (const value of ["1234 ", " 1234"]) {
+    const spaced = new FilledValues();
+    spaced.note(value);
+    const amounts = "합계 12345원, 1,234원, 91234원, 1 2 3 4";
+    assert.equal(spaced.mask({ text: amounts }).text, amounts);
+    assert.equal(spaced.mask({ text: "(1234)" }).text, "([가린 값])");
+  }
   // 사진에 담길 글은 떨어진 자리의 숫자가 이어 붙어 오므로 넓게 본다
   assert.ok(filled.shown("12345"));
 });
@@ -457,7 +472,8 @@ test("문서 원문이 비밀번호의 기호를 이름으로 바꿔 적어도 �
 });
 
 test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호를 기억했든 멈추지 않고 가린다", () => {
-  const long = 10_000;
+  // 길이에 따라 늘어나는 시간은 find-value.test.ts 가 본다
+  const long = 1_000;
   const values = [
     ...["my pw one", "a b c d e", " lead pw", "pw end ", "a + + b", "a %20 b"],
     ...[
