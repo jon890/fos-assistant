@@ -11,11 +11,13 @@ import {
 import {
   callLoginCard,
   callLoginStep,
+  clearedText,
   loginErrorMessage,
   pressedWorking,
   shownLoginSite,
   workingLineText,
   workingText,
+  type ClearedValues,
   type LoginCardState,
   type LoginField,
   type LoginWorking,
@@ -67,7 +69,8 @@ export function useLoginCard(
     handoffId,
     shared,
   );
-  const { values, setValues, valuesSite } = useLoginValues(state);
+  const { values, setValues, valuesSite, cleared, forgetCleared } =
+    useLoginValues(state);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);
   const [loadTry, setLoadTry] = useState(0);
   const { failure, setFailure } = useStepFailure(state?.step);
@@ -101,6 +104,7 @@ export function useLoginCard(
     if (screenOpening.current) return;
     screenOpening.current = true;
     setFailure(null);
+    forgetCleared();
     void callLoginStep(conversationId, handoffId, "screen").then((result) => {
       screenOpening.current = false;
       if (!result.ok) {
@@ -109,7 +113,7 @@ export function useLoginCard(
       }
       latest.current.onScreen();
     });
-  }, [conversationId, handoffId, setFailure]);
+  }, [conversationId, handoffId, setFailure, forgetCleared]);
 
   const accept = useCallback(
     (next: LoginCardState, submitted: boolean) => {
@@ -218,6 +222,7 @@ export function useLoginCard(
     };
     setSending(true);
     setFailure(null);
+    forgetCleared();
     // 다시 넣어 달라는 칸은 저장만 하고 사이트에 넣지 않으므로 접지 않는다
     if (state && state.notice !== "reenter")
       setPending({ working: pressedWorking(fields), providerName: null });
@@ -277,6 +282,8 @@ export function useLoginCard(
     setFailure,
     (next) => {
       setPending(next);
+      // 접지 않는 누르기(「다른 그림」, 승인의 「다시 요청」)도 안내를 지운다
+      forgetCleared();
       if (next?.providerName) setPressedProvider(next.providerName);
     },
     accept,
@@ -302,6 +309,10 @@ export function useLoginCard(
     state,
     values,
     setValues,
+    clearedNotice:
+      cleared !== null && valuesSite !== null
+        ? clearedText(cleared, valuesSite)
+        : null,
     sending,
     failure,
     loadFailure: state === null ? loadFailure : null,
@@ -323,20 +334,49 @@ export function useLoginCard(
  * 카드 칸에 넣던 값이다. 칸을 보이는 카드의 사이트가 앞과 달라지면 앞 사이트의 비밀번호와 인증번호가 새 사이트로 가지 않게 아이디만 남기고
  * 비운다. 화면을 읽는 중처럼 칸이 없는 카드와 서버가 주소를 읽지 못해 사이트가 빈 글인 카드는 사이트가 바뀐 것으로 보지 않아, 같은 사이트의
  * 칸이 다시 오면 넣던 값이 남는다. `valuesSite` 는 값을 넣던 카드의 사이트이고 아직 모르면 null 이다. 제출할 때 이 사이트를 보낸다.
+ * `cleared` 는 아이디 밖에 넣던 값이 있어 비웠을 때 그 종류와 바뀐 사이트다. 카드가 까닭을 알리게 다음 제출이나 누르기, 화면 열기까지 두고,
+ * 카드가 그 칸을 더 묻지 않으면 그 전에도 지운다.
  */
 function useLoginValues(state: LoginCardState | null) {
   const [values, setValues] = useState<LoginValues>({});
   const [valuesSite, setValuesSite] = useState<string | null>(null);
+  const [cleared, setCleared] = useState<ClearedValues | null>(null);
+  const forgetCleared = useCallback(() => setCleared(null), []);
   const site =
     state !== null && state.fields.length > 0
       ? shownLoginSite(state) || null
       : null;
   if (site !== null && site !== valuesSite) {
     setValuesSite(site);
-    if (valuesSite !== null)
-      setValues((current) => ({ username: current.username }));
+    if (valuesSite !== null) {
+      const { username, ...rest } = values;
+      if (Object.values(rest).some(Boolean))
+        setCleared({ kind: rest.password ? "password" : "input", site });
+      setValues({ username });
+    }
   }
-  return { values, setValues, valuesSite };
+  // 다른 기기에서 낸 로그인이 다음 단계로 넘어간 것처럼 비운 칸을 더 묻지 않으면 안내를 지운다. 화면을 읽는 중이면 곧 칸이 오므로 남긴다
+  if (
+    cleared !== null &&
+    state !== null &&
+    state.step !== "JUDGING" &&
+    !asksCleared(state, cleared.kind)
+  )
+    setCleared(null);
+  return { values, setValues, valuesSite, cleared, forgetCleared };
+}
+
+/** 비운 종류의 칸을 카드가 아직 묻는가. 기억한 간편 로그인이 있는 카드는 칸을 숨긴다. */
+function asksCleared(
+  state: LoginCardState,
+  kind: ClearedValues["kind"],
+): boolean {
+  if (state.method !== null) return false;
+  return kind === "password"
+    ? state.fields.includes("password")
+    : state.fields.some(
+        (field) => field !== "username" && field !== "password",
+      );
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   rejectedText,
   safeLoginCardState,
   hintText,
+  clearedText,
   refusedText,
   unpressedText,
   withRo,
@@ -495,6 +496,17 @@ test("값을 넣지 않은 까닭은 아는 값만 받고, 없거나 모르는 �
       safeLoginCardState({ ...STATE, refusedReason: unknown })?.refusedReason,
       null,
     );
+});
+
+test("넣던 값을 비운 안내는 비운 종류와 바뀐 사이트를 말하고, 그 뒤 사이트가 또 바뀌었으면 지금 사이트를 따로 말한다", () => {
+  assert.equal(
+    clearedText({ kind: "password", site: "example.net" }, "example.net"),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 넣던 비밀번호를 비웠어요. example.net 이 맞을 때만 다시 넣어 주세요.",
+  );
+  assert.equal(
+    clearedText({ kind: "input", site: "example.net" }, "naver.com"),
+    "로그인 화면이 다른 사이트(example.net)로 바뀌어 넣던 값을 비웠어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 다시 넣어 주세요.",
+  );
 });
 
 test("다른 사이트라 값을 넣지 않았으면 지금 사이트의 도메인과 다음에 할 일을 알린다", () => {

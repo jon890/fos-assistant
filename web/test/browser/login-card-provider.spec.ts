@@ -756,6 +756,178 @@ test("값을 넣지 않은 새 사이트에 기억한 간편 로그인이 있으
   expect(methods).toEqual([{ id: MOMO }]);
 });
 
+/** 내기 전에 카드의 사이트가 바뀐 카드와, 넣던 비밀번호를 비웠다는 안내다. */
+const MOVED = { ...STATE, site: "example.net", siteName: "example.net" };
+const CLEARED_TEXT =
+  "로그인 화면이 다른 사이트(example.net)로 바뀌어 넣던 비밀번호를 비웠어요. example.net 이 맞을 때만 다시 넣어 주세요.";
+
+/** 비밀번호를 넣고 아직 내지 않은 카드다. `show` 는 다음에 읽을 카드를 바꾼다. */
+async function typedCard(page: Page) {
+  await narrowest(page);
+  await page.clock.install();
+  const { card, posts } = await cardWithLogin(page, STATE, []);
+  const show = await serveState(page, STATE);
+  const password = await typeLogin(page, card, "fos-test-secret-Cl1");
+  return {
+    card,
+    posts,
+    show,
+    password,
+    kept: card.getByLabel("비밀번호", { exact: true }),
+    text: card.getByTestId("login-card-text"),
+  };
+}
+
+test("내기 전에 카드의 사이트가 바뀌어 넣던 비밀번호를 비우면 칸 위에 까닭을 알리고, 다시 읽어도 남으며, 다시 내면 사라진다 @both", async ({
+  page,
+}) => {
+  const { card, posts, show, kept, text } = await typedCard(page);
+
+  await test.step("사이트를 잠시 읽지 못하면 값을 남기므로 안내도 없다", async () => {
+    await show(UNKNOWN_SITE);
+    await expect(kept).toHaveValue("fos-test-secret-Cl1");
+    await expect(text).toHaveCount(0);
+  });
+
+  await test.step("다른 사이트로 바뀌면 카드와 열어 둔 휴대폰 입력창에 까닭을 알린다", async () => {
+    await show(MOVED);
+    await expect(kept).toHaveValue("");
+    await expect(card.getByRole("alert")).toHaveText([CLEARED_TEXT]);
+    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    if ((page.viewportSize()?.width ?? 1280) < 1024)
+      await expect(
+        page.getByTestId("login-sheet").getByRole("alert"),
+      ).toHaveText(CLEARED_TEXT);
+  });
+
+  await test.step("비운 비밀번호는 화면의 글, 브라우저 저장소, 주소에 남지 않는다", async () => {
+    const left = await page.evaluate(() =>
+      JSON.stringify([
+        document.documentElement.outerHTML,
+        [...document.querySelectorAll("input")].map((input) => input.value),
+        { ...localStorage },
+        { ...sessionStorage },
+        document.cookie,
+        location.href,
+        history.state,
+      ]),
+    );
+    expect(left).not.toContain("fos-test-secret");
+  });
+
+  await test.step("화면을 읽는 중을 거쳐 같은 칸이 다시 와도 남는다", async () => {
+    await show({ ...MOVED, step: "JUDGING", fields: [] });
+    await expect(text).toHaveText(CLEARED_TEXT);
+    await show(MOVED);
+    await expect(text).toHaveText(CLEARED_TEXT);
+  });
+
+  await test.step("원래 사이트로 돌아오면 원래 사이트를 다른 사이트라고 하지 않는다", async () => {
+    await show(STATE);
+    await expect(text).toHaveText(
+      "로그인 화면이 다른 사이트(example.net)로 바뀌어 넣던 비밀번호를 비웠어요. 지금은 naver.com 화면이에요. 로그인하려던 곳이 naver.com 일 때만 다시 넣어 주세요.",
+    );
+  });
+
+  await test.step("다시 내면 사라지고, 같은 칸이 다시 보여도 나오지 않는다", async () => {
+    const again = await typeLogin(page, card, "fos-test-secret-Cl2");
+    await again.press("Enter");
+    await expect.poll(() => posts).toHaveLength(1);
+    // 보내는 동안은 카드가 접혀 안내가 잠깐 없으므로, 칸이 다시 보인 뒤에 확인한다
+    await show(STATE);
+    await expect(card.getByTestId("login-card-working")).toHaveCount(0);
+    await expect(kept).toBeVisible();
+    await expect(text).toHaveCount(0);
+  });
+});
+
+test("비밀번호를 비운 안내는 다른 기기에서 낸 로그인이 인증번호 단계로 넘어가면 사라지고, 비밀번호 칸이 다시 와도 나오지 않는다 @both", async ({
+  page,
+}) => {
+  const { card, posts, show, kept, text } = await typedCard(page);
+  await show(MOVED);
+  await expect(text).toHaveText(CLEARED_TEXT);
+
+  await show({
+    ...MOVED,
+    step: "WORKING",
+    fields: [],
+    working: "credentials",
+  });
+  await expect(card.getByTestId("login-card-working")).toBeVisible();
+  await show({ ...MOVED, step: "CODE", fields: ["code"] });
+  await expect(card.getByLabel("인증번호")).toBeVisible();
+  await expect(card).not.toContainText("비웠어요");
+
+  await show(MOVED);
+  await expect(kept).toBeVisible();
+  await expect(text).toHaveCount(0);
+  expect(posts).toEqual([]);
+});
+
+for (const press of ["모모로 계속", "화면 열기"] as const)
+  test(`비밀번호를 비운 안내는 「${press}」 를 누르면 사라지고, 같은 칸이 다시 보여도 나오지 않는다`, async ({
+    page,
+  }) => {
+    const moved = {
+      ...MOVED,
+      providers: [{ id: MOMO, name: "모모", label: "모모로 로그인" }],
+    };
+    let calls = 0;
+    const { card, show, kept, text } = await typedCard(page);
+    await page.route(
+      new RegExp(`/handoffs/${ID}/login/(method|screen)$`),
+      (route) => {
+        calls += 1;
+        // 화면은 열지 못하게 해 카드의 칸을 계속 보인다
+        return press === "화면 열기"
+          ? route.fulfill({
+              status: 409,
+              json: { code: "BROWSER_LOGIN_BUSY", message: "busy" },
+            })
+          : route.fulfill({ json: moved });
+      },
+    );
+    await show(moved);
+    await expect(text).toHaveText(CLEARED_TEXT);
+
+    await card.getByRole("button", { name: press }).click();
+
+    await expect.poll(() => calls).toBe(1);
+    await expect(card.getByTestId("login-card-working")).toHaveCount(0);
+    await show(moved);
+    await expect(kept).toBeVisible();
+    await expect(text).toHaveCount(0);
+  });
+
+test("비밀번호를 넣지 않았거나 이미 낸 뒤에 카드의 사이트가 바뀌면 비웠다고 알리지 않는다 @both", async ({
+  page,
+}) => {
+  const { card, posts, show, password, kept, text } = await typedCard(page);
+  await password.fill("");
+  await show(MOVED);
+  await expect(card.getByLabel("아이디")).toHaveValue("fos-test-user");
+  await expect(text).toHaveCount(0);
+
+  await show(STATE);
+  const again = await typeLogin(page, card, "fos-test-secret-Cl2");
+  await again.press("Enter");
+  await expect.poll(() => posts).toHaveLength(1);
+  await show(MOVED);
+  await expect(kept).toHaveValue("");
+  await expect(text).toHaveCount(0);
+});
+
+test("비운 안내와 서버가 값을 넣지 않았다는 안내가 겹치면 서버의 안내 하나만 보인다 @both", async ({
+  page,
+}) => {
+  const { card, show } = await typedCard(page);
+  await show(REFUSED);
+  await expect(card.getByRole("alert")).toHaveText([REFUSED_TEXT]);
+});
+
 test("로그인 카드는 서버가 저장한다고 답했을 때만 저장해 다음에 다시 쓴다고 안내하고, 저장 스위치를 끈 사이트면 안내가 없다 @both", async ({
   page,
 }) => {
