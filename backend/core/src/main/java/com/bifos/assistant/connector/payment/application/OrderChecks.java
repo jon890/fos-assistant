@@ -84,6 +84,9 @@ class OrderChecks {
         + "아직 묻지 않았으면 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻고, 답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. "
         + "이미 물었으면 다시 묻지 않는다. 다른 주문이라고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. "
         + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
+    /** 새로 승인하기 전에는 내역을 확인하게 하지 않으므로, 비서가 짐작해 말하지 않게 사실을 먼저 준다. */
+    static final String UNKNOWN_PAYMENT = "앞서 사용자에게 넘긴 화면에서 이미 결제했을 수 있고 결과를 아직 모른다. 결제됐다거나 안 됐다고 말하지 않는다. "
+        + "주문 내역에 없으면 아직 보이지 않는다고만 말한다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
     /** 앞선 시도를 보낸 뒤 다시 준비하거나 다시 고르기를 기다리는 상태다. */
     static final Set<PaymentPhase> SENT_BEFORE = EnumSet.of(PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
@@ -412,8 +415,21 @@ class OrderChecks {
     }
 
 
+    /** 새 카드를 고르기 전에, 앞서 고른 뒤 넘긴 화면에서 결제했는지 아직 모르면 비서에게 줄 사실이다. 그 뒤의 확인에서 주문이 없는 것으로 정해졌으면 비어 있다. 비서가 내역을 읽었거나 서버가 가리지 못한 것은 정해진 것이 아니다. */
+    Optional<String> unknownPayment(Long userId, PaymentFlow.Scope scope) {
+        var picked = offers.pickedChoices(scope.subtaskId());
+        return picked.stream().flatMap(each -> returnedSinceChosen(userId, scope, each.choice()))
+            .anyMatch(screen -> picked.stream().noneMatch(each -> each.ruledOut(screen.returnedAt()))) ? Optional.of(UNKNOWN_PAYMENT) : Optional.empty();
+    }
+
+
     private Stream<HandedScreen> returnedSinceChosen(AgentExecution caller, LastChoice choice) {
-        return flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
+        return returnedSinceChosen(caller.userId(), ChoiceSubmissions.scope(caller), choice);
+    }
+
+
+    private Stream<HandedScreen> returnedSinceChosen(Long userId, PaymentFlow.Scope scope, LastChoice choice) {
+        return flows.handedScreens(userId, scope, choice)
             .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
     }
 

@@ -2265,7 +2265,63 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             jdbc.update("update agent_execution set last_choice = true, purchase_registered = true, question_message_id = ?, subtask_id = ? where id = ?", caller.questionMessageId(), subtaskId, next.id());
             jdbc.update("update delegated_subtask set status = 'RUNNING', current_execution_id = ? where id = ?", next.id(), subtaskId);
             caller = owners.resolve(profile, session, session);
-            approvesAgain();
+            if (!"다시 찾기만".equals(way)) {
+                approvesAgain();
+            }
+        }
+    }
+
+
+    @ParameterizedTest(name = "내역을 읽음={0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("서버가 내역을 읽지 못했거나 이번 주문인지 가리지 못해 승인을 거뒀으면, 새 카드를 띄운 답에서도 결제됐는지 모른다고 비서에게 알린다")
+    void tellsUnknownPaymentAfterUndecidedCheck(boolean readable) {
+        approvedOnTab();
+        plainReturned(HandoffNeed.UNEXPECTED_PAGE);
+        assertThat(pay()).isFalse();
+        if (readable) {
+            judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        }
+        assertThat(checked(readable, readable ? List.of(seen("컵", 18900L)) : List.of())).contains("앞선 승인을 거뒀다");
+
+        assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드", "이미 결제했을 수 있고 결과를 아직 모른다");
+    }
+
+
+    @ParameterizedTest(name = "앞에서 넘긴 화면={0}")
+    @ValueSource(strings = {"일반 화면", "주문서", "비서가 내역을 읽었지만 보이지 않음", "없음", "이미 확인함"})
+    @DisplayName("다시 찾기 뒤의 지시와 새 카드, 조건 보고의 답은, 확인하지 않은 앞 화면이 남아 있을 때만 결제됐는지 모른다고 비서에게 알린다")
+    void tellsUnknownPaymentWhileSearchingAgain(String screen) {
+        String unknown = "이미 결제했을 수 있고 결과를 아직 모른다";
+        approvedOnTab();
+        if (!"없음".equals(screen)) {
+            handedAndReturned("주문서".equals(screen) ? screen : "일반 화면");
+        }
+        if ("이미 확인함".equals(screen)) {
+            assertThat(pay()).isFalse();
+            assertThat(checked(true, List.of())).contains("이 주문이 없다");
+            clock.advance(Duration.ofMinutes(1));
+        }
+        if (screen.startsWith("비서가 내역을")) {
+            // 서버가 시킨 확인이 아니라 결과를 정하지 않는다
+            flows.report(user.id(), conversationId(), caller.id(), null, PaymentReports.read(true, List.of(), true, true));
+        }
+        approvedAnew("다시 찾기만");
+
+        String asked = String.join("\n", offerWaits.of(subtaskId, null).inputs());
+        String shown = candidates.receive(caller, cupListing());
+        id = offers.list(user, conversationId()).getLast().offerId();
+        String reported = candidates.report(caller, preview(id, onlyCard().lastChoice().revision()));
+
+        assertThat(asked).contains("사용자가 다시 찾기를 눌렀다");
+        assertThat(shown).contains("사람이 고를 카드");
+        assertThat(reported).contains("조건을 카드에 표시했다");
+        for (String told : List.of(asked, shown, reported)) {
+            if (List.of("없음", "이미 확인함").contains(screen)) {
+                assertThat(told).doesNotContain(unknown);
+            } else {
+                assertThat(told).containsOnlyOnce(unknown).contains("결제됐다거나 안 됐다고 말하지 않는다", "아직 보이지 않는다고만 말한다");
+            }
         }
     }
 

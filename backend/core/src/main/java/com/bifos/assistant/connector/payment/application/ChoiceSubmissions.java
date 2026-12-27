@@ -142,6 +142,12 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
 
 
     @Override
+    public Optional<String> unknownPayment(Long userId, Long conversationId, Long subtaskId) {
+        return checks.unknownPayment(userId, new PaymentFlow.Scope(subtaskId, conversationId));
+    }
+
+
+    @Override
     public Optional<String> closedNote(AgentExecution caller) {
         return PaymentHandoffService.closedNote(flows.paymentsToTell(caller));
     }

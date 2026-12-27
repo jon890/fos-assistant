@@ -225,7 +225,13 @@ public class LastChoiceOffers implements PurchaseCandidates {
         var row = offers.saveAndFlush(created);
         cards.initialize(row, listing, existing.isEmpty() ? List.of() : cards.read(existing.getLast()).consents());
         buying.addAll(buyingSites(listing));
-        return waiting(row);
+        return waiting(row) + unknownPayment(caller);
+    }
+
+
+    /** 앞서 넘긴 화면에서 결제했는지 모르면 덧붙일 사실이다. 없으면 빈 글이다. */
+    private String unknownPayment(AgentExecution caller) {
+        return sheets.getObject().unknownPayment(caller.userId(), caller.conversationId(), caller.subtaskId()).map(" "::concat).orElse("");
     }
 
 
@@ -320,7 +326,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             }
             return (terms.ready() ? "조건을 카드에 표시했다. 사람의 마지막 선택을 기다린다."
                 : "확인하지 못한 조건을 카드에 표시했다. 사람이 다시 읽기 또는 취소를 고를 때까지 기다린다.")
-                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, "BUY".equals(state.listing().scope()));
+                + ProductOfferIntakeService.CARD_TAKES_CHOICE + read.unsaved(saved, "BUY".equals(state.listing().scope())) + unknownPayment(caller);
         });
     }
 
@@ -893,15 +899,32 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 이 일에서 지금 카드보다 앞서 사람이 고른 선택들이다. 승인의 기한이 지나 새로 승인받아도, 그 선택에서 넘긴 화면으로 이미 결제했을 수 있다. */
     @Transactional(readOnly = true)
     public List<EarlierChoice> earlierChoices(Long subtaskId) {
-        var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId).stream().filter(ProductOffer::lastChoice).toList();
-        return rows.stream().limit(Math.max(0, rows.size() - 1)).map(row -> {
+        var rows = lastChoices(subtaskId);
+        return picked(rows.subList(0, Math.max(0, rows.size() - 1)));
+    }
+
+
+    /** 이 일에서 지금까지 사람이 고른 선택들이다. 새 카드를 아직 고르지 않았으면 모두 앞선 선택이다. */
+    @Transactional(readOnly = true)
+    public List<EarlierChoice> pickedChoices(Long subtaskId) {
+        return picked(lastChoices(subtaskId));
+    }
+
+
+    private List<ProductOffer> lastChoices(Long subtaskId) {
+        return subtaskId == null ? List.of() : offers.findOfSubtask(subtaskId).stream().filter(ProductOffer::lastChoice).toList();
+    }
+
+
+    private List<EarlierChoice> picked(List<ProductOffer> rows) {
+        return rows.stream().map(row -> {
             var choice = cards.read(row);
             var check = choice.orderCheck();
             // 다시 찾기로 끝난 카드가 아니면 이 칸이 비어 있다
             var ended = row.choice() == null ? null : JsonMapper.shared().readTree(row.choice()).path(CHECKED);
             return ended != null && ended.isObject()
-                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false))
-                : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false) : new EarlierChoice(choice, null, null, false);
+                ? new EarlierChoice(choice, Instant.parse(ended.path("at").stringValue()), new LastChoice.Price(ended.path("orderTotalKrw").longValue(), ended.path("chargeKrw").longValue()), ended.path("answered").asBoolean(false), ended.path("absent").asBoolean(false))
+                : check != null && check.absent() ? new EarlierChoice(choice, check.startedAt(), check.price(), false, true) : new EarlierChoice(choice, null, null, false, false);
         }).filter(earlier -> earlier.choice().chosenAt() != null).toList();
     }
 
@@ -909,7 +932,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 카드를 끝내며 언제까지의 화면을 얼마로 확인했는지 남긴다. 그 확인의 결과는 사용자에게 알렸다. 확인하지 않은 채 기한만 지난 카드에는 남기지 않아 앞에서 넘긴 화면을 잊지 않는다. */
     private static String checked(LastChoice.OrderCheck check, boolean answered) {
         return check == null || check.price() == null ? "{}" : JsonMapper.shared().writeValueAsString(Map.of(CHECKED,
-            Map.of("at", check.startedAt().toString(), "orderTotalKrw", check.price().orderTotalKrw(), "chargeKrw", check.price().chargeKrw(), "answered", answered)));
+            Map.of("at", check.startedAt().toString(), "orderTotalKrw", check.price().orderTotalKrw(), "chargeKrw", check.price().chargeKrw(), "answered", answered, "absent", check.absent())));
     }
 
 
