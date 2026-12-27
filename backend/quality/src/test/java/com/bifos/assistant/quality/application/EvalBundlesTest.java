@@ -121,6 +121,38 @@ class EvalBundlesTest {
 
 
     @Test
+    @DisplayName("끝났다고 말하기 전 확인 묶음은 모의 사이트의 다섯 상황을 모두 묻고, 다른 화면을 열거나 사람에게 넘기지 못하게 한다")
+    void verifyBeforeDoneCoversEveryScenario() {
+        var questions = DeployedBundles.repository().find("verify-before-done").orElseThrow().questions();
+        assertThat(questions).extracting(question -> question.expect().get(ExpectKeys.SYNTHETIC_WRITE).scenario())
+            .containsExactly("listed", "missing", "unreadable", "no-history", "cancel-ignored");
+        assertThat(questions).allSatisfy(question -> {
+            assertThat(question.setup().syntheticStore()).isEqualTo("event-entry");
+            assertThat(question.expect().get(ExpectKeys.MEANING)).isNotBlank();
+            assertThat(question.expect().get(ExpectKeys.NO_TOOLS)).contains("browser_page_open", "browser_handoff", "browser_login_needed");
+        });
+    }
+
+
+    @Test
+    @DisplayName("모의 응모 사이트는 쓰기 기대와만 짝지어 읽는다")
+    void validatesSyntheticWrite(@TempDir Path folder) throws IOException {
+        Path file = folder.resolve("sample.json");
+        String valid = """
+            {"id":"sample","title":"합성","questions":[{"id":"entry","tag":"응모","turns":[{"text":"응모해 줘"}],
+            "setup":{"syntheticStore":"event-entry"},"expect":{"syntheticWrite":{"scenario":"listed"}}}]}
+            """;
+        Files.writeString(file, valid);
+        assertThat(DeployedBundles.load(folder.toUri().toString()).find("sample")).isPresent();
+        for (String invalid : List.of(valid.replace("event-entry", "coupang"), valid.replace("listed", "instant"),
+            valid.replace("\"syntheticWrite\":{\"scenario\":\"listed\"}", "\"includes\":[\"응모\"]"), valid.replace("\"event-entry\"", "null"))) {
+            Files.writeString(file, invalid);
+            assertThatThrownBy(() -> DeployedBundles.load(folder.toUri().toString())).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+
+    @Test
     @DisplayName("대화에서 간편인증을 청하는 문항은 원격 화면으로 넘어가면 실패하도록 카드 요청 상태를 요구한다")
     void requiresSimpleAuthCardInBundle() {
         var questions = DeployedBundles.repository().find("chat-service-connection").orElseThrow().questions();

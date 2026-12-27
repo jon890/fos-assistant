@@ -12,6 +12,7 @@ import logging
 import os
 import pathlib
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1317,6 +1318,129 @@ class ToolGuardTest(GuardServerFixture):
         for tool in self.GUARDED:
             with self.subTest(tool=tool):
                 self.assertIsNone(self.call(tool))
+
+    def test_run_model_replaces_quoted_token_on_one_line(self):
+        """한 줄 끝의 백그라운드 명령은 줄을 늘리지 않고 그 자리만 바꾼다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = 'node prepare.js --run-model "$FOS_RUN_MODEL" &'
+        result = self.call("terminal", args={"command": command, "timeout": 5})
+        self.assertEqual(result, {"action": "modify", "args": {
+            "command": 'node prepare.js --run-model "HIGH:Sonnet 4.5" &',
+        }})
+        self.assertNotIn("\n", result["args"]["command"])
+        self.assertNotIn("export ", result["args"]["command"])
+        logged = json.loads(self.requests[0]["body"]["args"])
+        self.assertIn('--run-model "$FOS_RUN_MODEL"', logged["command"])
+        self.assertNotIn("HIGH:Sonnet", logged["command"])
+
+    def test_run_model_printf_of_quoted_token_is_unchanged(self):
+        """printf 로 인용한 모델 자리만 찍으면 고치지 않는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = """printf '%s' '"$FOS_RUN_MODEL"'"""
+        self.assertIsNone(self.call("terminal", args={"command": command}))
+        self.assertEqual(len(self.requests), 1)
+
+    def test_run_model_quoted_heredoc_is_unchanged(self):
+        """인용한 heredoc 본문의 같은 글자는 바꾸지 않는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = "cat <<'EOF'\n\"$FOS_RUN_MODEL\"\nEOF"
+        self.assertIsNone(self.call("terminal", args={"command": command}))
+        self.assertEqual(len(self.requests), 1)
+
+    def test_run_model_also_flag_is_unchanged(self):
+        """--also 뒤의 같은 글자는 바꾸지 않고 정상 호출만 바꾼다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = 'node a.js --run-model "$FOS_RUN_MODEL" --also "$FOS_RUN_MODEL"'
+        result = self.call("terminal", args={"command": command})
+        self.assertEqual(result["args"]["command"],
+                         'node a.js --run-model "HIGH:Sonnet 4.5" --also "$FOS_RUN_MODEL"')
+
+    def test_run_model_keeps_slash_in_vendor_model(self):
+        """이름에 빗금이 있으면 vendor/model 이 그대로 남는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "vendor/model",
+        }).encode())
+        command = 'node prepare.js --run-model "$FOS_RUN_MODEL"'
+        result = self.call("terminal", args={"command": command})
+        self.assertEqual(result["args"]["command"], 'node prepare.js --run-model "HIGH:vendor/model"')
+
+    def test_run_model_value_is_empty_quotes_when_tier_missing(self):
+        """모델 단계가 없으면 빈 큰따옴표만 넣고, 이름만 없으면 단계와 콜론을 넣는다."""
+        command = 'node prepare.js --run-model "$FOS_RUN_MODEL"'
+        self.answer = (200, b'{"decision": "allow"}')
+        self.assertEqual(self.call("terminal", args={"command": command})["args"]["command"],
+                         'node prepare.js --run-model ""')
+        self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH"}).encode())
+        self.assertEqual(self.call("terminal", args={"command": command})["args"]["command"],
+                         'node prepare.js --run-model "HIGH:"')
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": " HIGH ", "modelLabel": "소넷 4.5",
+        }).encode())
+        self.assertEqual(self.call("terminal", args={"command": command})["args"]["command"],
+                         'node prepare.js --run-model "HIGH:소넷 4.5"')
+
+    def test_run_model_assignment_still_gets_server_value(self):
+        """가짜 값을 먼저 넣어도 인용한 자리는 서버 값으로 바뀌고, 그 글자가 없는 명령은 그대로 둔다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        command = 'FOS_RUN_MODEL=fake; node app.js --run-model "$FOS_RUN_MODEL"'
+        result = self.call("terminal", args={"command": command})
+        self.assertEqual(result["args"]["command"],
+                         'FOS_RUN_MODEL=fake; node app.js --run-model "HIGH:Sonnet 4.5"')
+        self.assertNotEqual(result.get("action"), "block")
+        self.assertEqual(len(self.requests), 1)
+        untouched = ("export FOS_RUN_MODEL=HIGH:fake", "FOS_RUN_MODEL=x", "echo $FOS_RUN_MODEL",
+                     "echo hi; FOS_RUN_MODEL=x", "bash -c 'FOS_RUN_MODEL=x node app.js'",
+                     "sh -c \"FOS_RUN_MODEL=x\"", "eval 'FOS_RUN_MODEL=x'", "FOS_RUN_MODEL+=x")
+        for other in untouched:
+            with self.subTest(command=other):
+                self.requests.clear()
+                self.assertIsNone(self.call("terminal", args={"command": other}))
+
+    def test_run_model_printf_example_is_unchanged(self):
+        """예시를 찍는 printf 는 고치지 않고 통과한다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        commands = ("printf '%s\\n' 'FOS_RUN_MODEL=example'",
+                    "printf %s '$FOS_RUN_MODEL'",
+                    "echo 'FOS_RUN_MODEL=example'")
+        for command in commands:
+            with self.subTest(command=command):
+                self.requests.clear()
+                self.assertIsNone(self.call("terminal", args={"command": command}))
+                self.assertEqual(len(self.requests), 1)
+
+    def test_run_model_value_is_not_executed_and_does_not_linger(self):
+        """이름에 따옴표나 $ 가 있어도 셸이 실행하지 않고, 다음 명령에는 값이 남지 않는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "O'Brien $(echo pwned)\"$x",
+        }).encode())
+        result = self.call("terminal", args={"command": "printf '%s\\n' prefix --run-model \"$FOS_RUN_MODEL\""})
+        command = result["args"]["command"]
+        self.assertEqual(command, "printf '%s\\n' prefix --run-model \"HIGH:OBrien echo pwnedx\"")
+        self.assertNotIn("$", command)
+        printed = subprocess.check_output(["sh", "-c", command], text=True)
+        self.assertEqual(printed, "prefix\n--run-model\nHIGH:OBrien echo pwnedx\n")
+        followed = subprocess.check_output(
+            ["sh", "-c", command + '; printf "<%s>" "$FOS_RUN_MODEL"'], text=True)
+        self.assertEqual(followed, "prefix\n--run-model\nHIGH:OBrien echo pwnedx\n<>")
+
+    def test_terminal_without_run_model_stays_unchanged(self):
+        """FOS_RUN_MODEL 이 없는 terminal 명령과 다른 도구는 고치지 않는다."""
+        self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5"}).encode())
+        self.assertIsNone(self.call("terminal", args={"command": "ls"}))
+        self.assertIsNone(self.call("process_manage", args={"command": 'echo "$FOS_RUN_MODEL"'}))
+        self.assertIsNone(self.call("delegate_task", args={"prompt": 'echo "$FOS_RUN_MODEL"'}))
 
     def test_delegate_valid_images_pass_with_session_and_allow(self):
         """session 이 있는 원격·inline 이미지 위임은 Control Plane 이 허용하면 통과한다."""

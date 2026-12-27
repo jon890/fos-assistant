@@ -132,6 +132,37 @@ export const screenParts = () => {
       : null;
     return byId?.innerText || dom.closest(el, "label")?.innerText || "";
   };
+  /**
+   * 칸이나 끼운 화면 바로 앞의 글과 named 의 글이다. 보이는 짧은 글만 준다. 편집 칸은 사람이 넣은 값이나 처음 값이 글로 오고, 고르기 칸은
+   * 선택지가 글로 와서 뺀다.
+   */
+  const nearTexts = (el, named = []) => {
+    const editable =
+      "textarea,select,[contenteditable]:not([contenteditable=false])";
+    const before = dom.get(el, "previousSibling");
+    const parent = dom.parent(el);
+    const texts = [dom.previous(el), ...named]
+      .filter(
+        (each) =>
+          each &&
+          visible(each) &&
+          !dom.get(each, "isContentEditable") &&
+          !dom.matches(each, editable) &&
+          !dom.one(each, editable),
+      )
+      .map(dom.text);
+    if (
+      before &&
+      dom.type(before) === 3 &&
+      parent &&
+      visible(parent) &&
+      !dom.get(parent, "isContentEditable")
+    )
+      texts.unshift(dom.content(before));
+    return texts
+      .map((each) => (each || "").trim())
+      .filter((each) => each && each.length <= 80);
+  };
   // 아이콘만 있는 단추나 링크와 이름 문단이 한 쌍일 때 그 문단의 글이다. 후보가 하나로 정해지지 않으면 비워 둔다
   const caption = (el) => {
     const parent = dom.parent(el);
@@ -584,6 +615,7 @@ export const screenParts = () => {
     selector,
     listed,
     labelText,
+    nearTexts,
     caption,
     secretName,
     loginCode,
