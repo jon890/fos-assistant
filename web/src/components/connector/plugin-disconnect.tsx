@@ -50,6 +50,21 @@ export function usePluginDisconnect(onChanged: () => void) {
     });
   }
 
+  /** 안내한 로그인을 이 화면에서 지웠으면 그 이름을 안내에서 뺀다. 모두 지웠으면 안내를 거둔다. */
+  function loginsRemoved(names: string[]) {
+    setDone((current) => {
+      if (current?.browserLogin?.status !== "REMAINS") return current;
+      const siteNames = current.browserLogin.siteNames.filter(
+        (name) => !names.includes(name),
+      );
+      return {
+        ...current,
+        browserLogin:
+          siteNames.length > 0 ? { ...current.browserLogin, siteNames } : null,
+      };
+    });
+  }
+
   const view = (
     <>
       {error ? (
@@ -74,5 +89,5 @@ export function usePluginDisconnect(onChanged: () => void) {
       ) : null}
     </>
   );
-  return { ask: setConfirming, busy, view };
+  return { ask: setConfirming, busy, view, loginsRemoved };
 }

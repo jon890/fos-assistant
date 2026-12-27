@@ -210,6 +210,19 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
     examples.reload();
   });
 
+  /** 끊기나 다시 읽기로 바뀐 저장한 로그인 목록을 그리고, 없어진 로그인은 끊은 결과의 안내에서도 뺀다. */
+  function showSaved(next: SavedLoginList | null) {
+    if (saved && next) {
+      const left = new Set(next.items.map(({ siteName }) => siteName));
+      disconnect.loginsRemoved(
+        saved.items
+          .map(({ siteName }) => siteName)
+          .filter((name) => !left.has(name)),
+      );
+    }
+    setSaved(next);
+  }
+
   return (
     <PageFrame {...PAGE_HEADS.connections}>
       <div className="space-y-6">
@@ -286,13 +299,13 @@ export function ConnectorCatalog({ filter }: { filter: ConnectionFilter }) {
             list={saved}
             showItems={savedLoginsShown(filter)}
             showDeleted={deletedLoginsShown(filter)}
-            onList={setSaved}
+            onList={showSaved}
             onGuide={(site, guide) =>
               setSaved((current) =>
                 current ? withGuide(current, site, guide) : current,
               )
             }
-            onReload={loadSaved}
+            onReload={() => void readSavedLogins().then(showSaved)}
           />
         ) : null}
         {saved === null && savedLoginsShown(filter) ? (
