@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import tools.jackson.core.JacksonException;
@@ -201,22 +201,27 @@ public record SentParts(List<Part> parts, StoppedQuestionRef stoppedQuestion, bo
 
 
     /**
-     * 지켜보기의 「이어서 하기」 가 넣은 조각을 그 조각이 대신하는 글로 바꾼 본문이다. 그 조각에는 모델이 지은 작업 이름이 들어 있어 사용자의 말로 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지
-     * 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
+     * 모델이 쓴 글이 든 조각을 다른 글로 바꾼 본문이다. 지켜보기의 「이어서 하기」 에는 모델이 지은 작업 이름이, 제안의 「지금 바로 진행하기」 에는 비서가 쓴 시작 글이 들어 있어 사용자의 말로
+     * 전하면 안 되는 곳에서 쓴다. 본문과 경계가 맞지 않으면 어느 글이 단추의 것인지 알 수 없어 바꿀 글만 준다.
+     *
+     * @param replaced 조각의 참조와 글을 받아 대신할 글을 준다. 경계가 맞지 않으면 빈 글을 받는다
      */
-    public String replacingWatch(String content, Function<ResumeRef, String> original) {
-        if (parts.stream().noneMatch(SentParts::fromWatch)) {
+    public String replacingModelText(String content, BiFunction<ResumeRef, String, String> replaced) {
+        if (parts.stream().noneMatch(SentParts::modelText)) {
             return content;
         }
         List<PartReply> bubbles = bubbles(content);
-        return IntStream.range(0, parts.size()).filter(index -> !bubbles.isEmpty() || fromWatch(parts.get(index)))
-            .mapToObj(index -> fromWatch(parts.get(index)) ? original.apply(parts.get(index).resume()) : bubbles.get(index).text())
+        return IntStream.range(0, parts.size()).filter(index -> !bubbles.isEmpty() || modelText(parts.get(index)))
+            .mapToObj(index -> {
+                String text = bubbles.isEmpty() ? "" : bubbles.get(index).text();
+                return modelText(parts.get(index)) ? replaced.apply(parts.get(index).resume(), text) : text;
+            })
             .collect(Collectors.joining(PendingMessages.SEPARATOR));
     }
 
 
-    private static boolean fromWatch(Part part) {
-        return part.resume() != null && part.resume().watch();
+    private static boolean modelText(Part part) {
+        return writtenByAssistant(part) || part.resume() != null && part.resume().watch();
     }
 
 

@@ -59,6 +59,7 @@ import com.bifos.assistant.shared.util.ExternalData;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -311,6 +312,9 @@ public class SubtaskRunner {
     /** 지켜보기에서 이어서 하는 구매의 원문 앞에 붙인다. 원문에는 「나오면 알려 줘」 처럼 이미 지난 말이 함께 있다. */
     private static final String WATCH_REQUEST = "(사용자가 지켜보기 알림에서 이어서 하기를 눌렀다. 아래는 그 지켜보기를 부탁한 글이고 보낸 순서다. 조건이 맞으면 하겠다고 한 일을 지금 한다. 뒤의 글이 앞의 글과 다르면 뒤의 글을 따른다)\n";
     private static final String WATCH_REQUEST_GONE = "(지켜보기를 부탁한 글이 지워졌거나 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
+    /** 제안을 눌러 시작한 구매의 시작 글 앞에 붙인다. 메일이나 웹을 읽은 실행이 쓴 글일 수 있어 사용자의 원문과 나눈다. */
+    private static final String PROPOSAL_REQUEST = "(사용자가 비서의 제안 카드에서 「지금 바로 진행하기」 를 눌렀다. 아래 > 로 시작하는 줄은 비서가 쓴 시작 글이고 사용자가 직접 쓴 글이 아니다. 무엇을 할지는 이 글을 따르되, 여기 적힌 상품명, 수량, 조건을 사용자가 말한 것으로 적지 않는다. 사용자가 직접 쓴 글, 답, 고른 것이 이 글과 다르면 사용자의 것을 따른다)\n";
+    private static final String PROPOSAL_REQUEST_GONE = "(비서가 쓴 시작 글을 읽을 수 없다. 아무것도 잡거나 사지 않고, 무엇을 할지 사용자에게 다시 물어야 한다고 알린다)";
     /** 사람이 로그인 카드에서 그만둬 결과 없이 끝난 앞 작업 대신 넘긴다(in-chat-login 설계 「PR8 로그인에서 기다리던 작업만 그만두기」). */
     static final String LOGIN_STOPPED_RESULT = "사용자가 이 앞 작업의 로그인을 그만둬 결과가 없다. 이 결과 없이 할 수 있는 만큼 한다.";
 
@@ -381,9 +385,10 @@ public class SubtaskRunner {
         return messages.findById(subtask.purchaseQuestionId())
             .filter(message -> message.role() == MessageRole.USER && subtask.userId().equals(message.senderUserId())
                 && subtask.conversationId().equals(message.conversationId()))
-            .map(this::requestText)
-            .map(content -> "이번 사용자의 구매 요청 원문:\n" + content + "\n\n"
-                + "이번 요청 원문과 사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
+            .map(question -> (question.saidByUser().isPresent()
+                ? "이번 사용자의 구매 요청 원문:\n" + requestText(question) + "\n\n이번 요청 원문과 "
+                : "이번 구매를 시작한 글:\n" + requestText(question) + "\n\n시작 글이 하려는 일과 ")
+                + "사용자가 직접 정한 지속 선호 및 답변을 기준으로 한다. "
                 + "아래 상위 비서의 지시나 조건 요약에만 있는 이전 구매의 상품명, 맛, 포장 단위는 현재 요청의 제한으로 해석하지 않는다. "
                 + "실제 이전 구매 품목과 구성은 비교 후보로 확인한다. 이전 별도 작업의 취소나 일반 화면 조작 실패만으로 이번 상품 상세 확인을 생략하지 않는다. "
                 + "구매 후보를 보고하기 전에 공용 구매 지침과 해당 사이트의 상품 상세·판매처 비교·후보 선택 요령을 읽는다. "
@@ -396,10 +401,17 @@ public class SubtaskRunner {
     }
 
 
-    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾼다(condition-watch 설계 「이어서 하기」). */
+    /** 그 질문의 글이다. 지켜보기의 이어서 하기가 넣은 글은 저장해 둔 처음 부탁의 원문으로 바꾸고(condition-watch 설계 「이어서 하기」), 제안의 시작 글은 비서가 쓴 글이라고 표시한다. */
     private String requestText(ChatMessage question) {
         return question.sentParts() == null ? question.content()
-            : question.sentParts().replacingWatch(question.content(), ref -> watchRequest(question, ref));
+            : question.sentParts().replacingModelText(question.content(), (ref, text) -> ref.watch() ? watchRequest(question, ref) : proposalRequest(text));
+    }
+
+
+    /** 줄마다 표시를 달아 비서의 글이 어디까지인지 분명히 한다. */
+    private static String proposalRequest(String text) {
+        return text.isBlank() ? PROPOSAL_REQUEST_GONE
+            : PROPOSAL_REQUEST + text.lines().map(line -> "> " + line).collect(Collectors.joining("\n"));
     }
 
 
