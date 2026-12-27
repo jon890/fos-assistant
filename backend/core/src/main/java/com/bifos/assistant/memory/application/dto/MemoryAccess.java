@@ -24,7 +24,8 @@ public record MemoryAccess(boolean unrestricted, Set<String> collections, boolea
 
     /**
      * 하루 정리 실행의 범위다. 그 실행의 collection 집합의 요청자 개인 기억만 받는다. 집합은 요청자의 모든 영역이다. 비어 있으면 아무것도 받지 않는다. 습관 문서는 늘 받지 않는다.
-     * 묶음은 받지만 쓰기는 {@code KnowledgeDocuments} 와 {@code MemoryCaptureLimit} 가 막아 읽기와 보관만 된다.
+     * 묶음은 받지만 읽기와 보관만 된다. 새로 쓰기는 {@code KnowledgeDocuments}, 고치기는 {@code KnowledgeDocuments} 와 {@code MemoryCaptureService},
+     * 합치기는 {@code MemoryCaptureLimit} 와 {@code MemoryMerges}, 깨진 연결 고치기는 {@code MemoryLinks} 가 막는다.
      */
     public static MemoryAccess organize(Set<String> collections) {
         return new MemoryAccess(false, collections, true, false, true);
