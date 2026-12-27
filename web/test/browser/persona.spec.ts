@@ -1,9 +1,4 @@
-import {
-  expect,
-  setAgentVisibility,
-  setSession,
-  test as baseTest,
-} from "./fixtures.ts";
+import { expect, setSession, test as baseTest } from "./fixtures.ts";
 import { isolatedUser } from "./helpers.ts";
 import type { Page } from "@playwright/test";
 
@@ -197,27 +192,31 @@ test("성격 화면은 취소, Esc, 상한 초과, 권한 없음에서 저장하
     await expect(savePersonaButton(page)).toBeDisabled();
   });
 
-  await test.step("고칠 수 없는 에이전트를 연다", async () => {
+  await test.step("남의 에이전트는 목록에 없고 성격도 읽지 못한다", async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
-    await setAgentVisibility(personaAgent.code, "GROUP");
     await setSession(context, isolatedUser(testInfo, "persona-reader"));
     expect((await page.request.get("/api/me")).ok()).toBeTruthy();
     const listed = await page.request.get("/api/agents");
     expect(listed.ok()).toBeTruthy();
-    expect(await listed.json()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          code: personaAgent.code,
-          name: "성격 비서",
-          editable: false,
-        }),
-      ]),
+    const codes = ((await listed.json()) as { code: string }[]).map(
+      (agent) => agent.code,
+    );
+    expect(codes).not.toContain(personaAgent.code);
+    const denied = await page.request.get(
+      `/api/agents/${personaAgent.code}/persona`,
+    );
+    expect(denied.status()).toBe(404);
+    expect(((await denied.json()) as { code: string }).code).toBe(
+      "AGENT_NOT_FOUND",
     );
     await page.goto(`/agents/${personaAgent.code}`);
-    const textarea = page.getByRole("textbox", { name: "성격 비서 성격" });
-    await expect(textarea).toBeVisible();
-    await expect(textarea).toHaveAttribute("readonly", "");
-    await expect(savePersonaButton(page)).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "에이전트가 없거나 이 계정에서 사용할 수 없어요." }),
+    ).toBeVisible();
+    // 이름을 읽지 못한 화면은 코드를 이름으로 쓰므로 이름과 상관없이 성격 칸이 없는지 본다.
+    await expect(page.getByRole("textbox", { name: /성격$/ })).toHaveCount(0);
   });
 });
 

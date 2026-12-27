@@ -13,7 +13,6 @@ import com.bifos.assistant.agent.domain.Agent;
 import org.springframework.beans.factory.ObjectProvider;
 import com.bifos.assistant.model.provider.application.ModelProviderDeclarations;
 import com.bifos.assistant.chat.modelchoice.application.port.PersonalCredentials;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.domain.type.ModelSelectionMode;
 import com.bifos.assistant.chat.modelchoice.application.EvaluationModelPins;
@@ -617,7 +616,6 @@ class ModelCategoryResolutionTest {
 
     private static Agent privateAgentOf(CurrentUser owner) {
         Agent owned = mock(Agent.class);
-        when(owned.visibility()).thenReturn(AgentVisibility.PRIVATE);
         when(owned.ownerUserId()).thenReturn(owner.id());
         return owned;
     }

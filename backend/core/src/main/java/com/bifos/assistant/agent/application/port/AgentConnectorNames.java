@@ -25,7 +25,7 @@ public interface AgentConnectorNames {
      * 사용자가 에이전트에서 직접 떼어 지금 어디에도 붙지 않았고 다시 붙일 수 있는({@code READY}) 독립 기능 플러그인의 이름이다. 마지막으로 뗀 에이전트 번호마다 이름순이고, 없는
      * 에이전트는 빠진다. 카탈로그를 읽지 못하면 비운다.
      *
-     * @param ownerByAgentId 비공개 에이전트의 번호마다 주인 번호. 연결의 주인과 같은 에이전트에만 싣는다
+     * @param ownerByAgentId 에이전트의 번호마다 주인 번호. 연결의 주인과 같은 에이전트에만 싣는다
      */
     Map<Long, List<String>> detachedConnectorNames(Map<Long, Long> ownerByAgentId);
 

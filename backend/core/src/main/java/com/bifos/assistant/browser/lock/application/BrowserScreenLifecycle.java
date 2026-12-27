@@ -4,7 +4,7 @@ import com.bifos.assistant.browser.domain.BrowserSeat;
 import com.bifos.assistant.browser.application.BrowserCurrentScreen;
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.BrowserScreens;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class BrowserScreenLifecycle {
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserCurrentScreen screens;
     private final BrowserLoginHold login;
     private final BrowserHumanCharge charge;
@@ -89,7 +89,7 @@ public class BrowserScreenLifecycle {
     void trim(BrowserSeat seat, boolean finishing) {
         login.exclusive(seat.userId(), () -> {
             if (!login.held(seat) && !charge.read(seat.userId()).seat(seat.no()).human()) {
-                running(seat).filter(browser -> browser.browserRef() != null && runtime.locate(browser.browserRef())).ifPresent(browser -> screens.trim(browser, properties.current().attachedWindowMax(), login.guarded(seat), finishing));
+                running(seat).filter(browser -> browser.browserRef() != null && host.locate(browser.browserRef())).ifPresent(browser -> screens.trim(browser, properties.current().attachedWindowMax(), login.guarded(seat), finishing));
             }
             return null;
         });

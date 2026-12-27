@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -110,7 +109,7 @@ class TaskServiceTest {
     @DisplayName("만들면 작업과 시각이 함께 생기고 다음 시각은 지금 뒤의 첫 예정 시각이다")
     void createsTaskAndTriggerWithNextFireAt() {
         CurrentUser owner = member();
-        agentOf(owner, AgentVisibility.PRIVATE);
+        agentOf(owner);
 
         TaskDetail created = service.create(owner, monthly("  지난달 기록 정리  ", owner));
 
@@ -134,7 +133,7 @@ class TaskServiceTest {
     @DisplayName("한 번 도는 작업의 다음 시각은 그 시각이고, 이미 지난 시각은 TASK_SCHEDULE_INVALID 다")
     void onceUsesFireAtAndRejectsPast() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
 
         TaskDetail created = service.create(owner, once("내일 알림", agent, LocalDateTime.parse("2026-10-05T09:00")));
 
@@ -150,7 +149,7 @@ class TaskServiceTest {
     @DisplayName("다음 시각이 없는 cron 과 15분보다 촘촘한 cron 은 TASK_SCHEDULE_INVALID 다")
     void rejectsCronWithoutNextOrTooFrequent() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
 
         assertCode(() -> service.create(owner, cron("2월 31일", agent, "0 9 31 2 *")), ErrorCode.TASK_SCHEDULE_INVALID);
         assertCode(() -> service.create(owner, cron("5분마다", agent, "*/5 * * * *")), ErrorCode.TASK_SCHEDULE_INVALID);
@@ -163,7 +162,7 @@ class TaskServiceTest {
     @DisplayName("11번째 작업은 TASK_LIMIT_REACHED 이고 하나를 지우면 다시 만들 수 있다")
     void limitsActiveTasksPerUserAndArchivedDoNotCount() {
         CurrentUser owner = member();
-        agentOf(owner, AgentVisibility.PRIVATE);
+        agentOf(owner);
         UUID first = null;
         for (int i = 0; i < 10; i++) {
             TaskDetail created = service.create(owner, monthly("작업 " + i, owner));
@@ -183,7 +182,7 @@ class TaskServiceTest {
     @DisplayName("작업이 10개인 사용자도 기존 작업을 고칠 수 있다")
     void updatesExistingTaskAtLimit() {
         CurrentUser owner = member();
-        agentOf(owner, AgentVisibility.PRIVATE);
+        agentOf(owner);
         TaskDetail last = null;
         for (int i = 0; i < 10; i++) {
             last = service.create(owner, monthly("작업 " + i, owner));
@@ -199,8 +198,8 @@ class TaskServiceTest {
     @DisplayName("기본 비서가 꺼졌으면 AGENT_DISABLED, 기본 비서가 없으면 AGENT_NOT_FOUND 다(스펙 assistant-hub REQ7)")
     void rejectsWithoutUsablePrimary() {
         CurrentUser owner = member();
-        Agent off = agentOf(owner, AgentVisibility.PRIVATE);
-        off.changeAccess(false, AgentVisibility.PRIVATE, owner.id());
+        Agent off = agentOf(owner);
+        off.changeEnabled(false);
         agents.save(off);
         CurrentUser stranger = member();
 
@@ -214,8 +213,8 @@ class TaskServiceTest {
     void hidesOthersTasks() {
         CurrentUser owner = member();
         CurrentUser other = member();
-        agentOf(owner, AgentVisibility.PRIVATE);
-        agentOf(other, AgentVisibility.PRIVATE);
+        agentOf(owner);
+        agentOf(other);
         UUID taskId = service.create(owner, monthly("내 작업", owner)).task().publicId();
 
         assertCode(() -> service.get(other, taskId), ErrorCode.TASK_NOT_FOUND);
@@ -237,7 +236,7 @@ class TaskServiceTest {
     @DisplayName("지운 작업은 목록과 조회에서 빠지고 줄은 ARCHIVED 로 남는다")
     void archiveKeepsRowAndHidesTask() {
         CurrentUser owner = member();
-        agentOf(owner, AgentVisibility.PRIVATE);
+        agentOf(owner);
         TaskDetail created = service.create(owner, monthly("지울 작업", owner));
 
         service.archive(owner, created.task().publicId());
@@ -254,7 +253,7 @@ class TaskServiceTest {
     @DisplayName("멈춘 뒤 사흘 지나 다시 켜면 다음 시각은 그 뒤의 첫 예정 시각이다")
     void resumeRecomputesNextFromNow() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
         UUID taskId = service.create(owner, cron("매일 9시", agent, "0 9 * * *")).task().publicId();
         assertThat(service.get(owner, taskId).task().nextFireAt()).isEqualTo(Instant.parse("2026-10-05T00:00:00Z"));
 
@@ -276,7 +275,7 @@ class TaskServiceTest {
     @DisplayName("이름만 고치면 다음 시각이 그대로이고, cron 을 고치면 다시 계산한다")
     void updateKeepsNextUnlessScheduleChanges() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
         UUID taskId = service.create(owner, cron("매일 9시", agent, "0 9 * * *")).task().publicId();
         clock.set(Instant.parse("2026-10-06T03:00:00Z"));
 
@@ -299,7 +298,7 @@ class TaskServiceTest {
     @DisplayName("이미 발화한 한 번 도는 작업도 같은 시각을 보내며 이름을 고칠 수 있다")
     void renamesFiredOnceTaskWithSameSchedule() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
         LocalDateTime fireAt = LocalDateTime.parse("2026-10-04T12:00");
         TaskDetail created = service.create(owner, once("한 번", agent, fireAt));
         Task trigger = tasks.findById(created.task().id()).orElseThrow();
@@ -325,7 +324,7 @@ class TaskServiceTest {
     @DisplayName("모델 단계를 골라 만든 작업은 그 단계를 저장한다")
     void storesModelTierOnCreate() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
 
         TaskDetail created = service.create(owner, withTier(cron("단계 작업", agent, "0 9 1 * *"), ModelTier.MEDIUM));
 
@@ -339,7 +338,7 @@ class TaskServiceTest {
     @DisplayName("단계를 비우고 고치면 작업의 단계가 지워진다")
     void clearsModelTierOnUpdateWithoutIt() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
         TaskDetail created = service.create(owner, withTier(cron("단계 작업", agent, "0 9 1 * *"), ModelTier.MEDIUM));
 
         TaskDetail updated = service.update(
@@ -365,7 +364,7 @@ class TaskServiceTest {
     @DisplayName("발화 기록의 limit 은 1 이상 100 이하이고 밖이면 VALIDATION_FAILED 다")
     void runsLimitBounds() {
         CurrentUser owner = member();
-        agentOf(owner, AgentVisibility.PRIVATE);
+        agentOf(owner);
         UUID taskId = service.create(owner, monthly("기록", owner)).task().publicId();
 
         assertThat(service.runs(owner, taskId, 1)).isEmpty();
@@ -379,7 +378,7 @@ class TaskServiceTest {
     @DisplayName("발화 기록은 지운 대화의 식별자를 비우고 실행 줄을 남긴다")
     void hidesDeletedConversationLinkOnRun() {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
         Task task = service.create(owner, monthly("예약 작업", owner)).task();
         Conversation conversation = conversations.save(Conversation.startedBy(owner.id(), "옛 대화", agent.id(), NOW));
         TaskRun run = TaskRun.queued(task.id(), owner.id(), NOW, NOW);
@@ -403,7 +402,7 @@ class TaskServiceTest {
     @DisplayName("고치기가 시작 단계가 적은 대화 번호를 되돌리지 않는다")
     void preservesConversationRecordedWhileUpdateWaits() throws Exception {
         CurrentUser owner = member();
-        Agent agent = agentOf(owner, AgentVisibility.PRIVATE);
+        Agent agent = agentOf(owner);
         LocalDateTime fireAt = LocalDateTime.parse("2026-10-04T12:00");
         Task task = service.create(owner, once("한 번", agent, fireAt)).task();
         Conversation conversation = conversations.save(Conversation.startedForTask(owner.id(), "합성 대화", agent.id(), task.id(), NOW));
@@ -500,7 +499,7 @@ class TaskServiceTest {
     }
 
 
-    private Agent agentOf(CurrentUser owner, AgentVisibility visibility) {
+    private Agent agentOf(CurrentUser owner) {
         String code = "task-" + UUID.randomUUID().toString().substring(0, 8);
         return primaries.ensure(owner, agents.save(Agent.of(
             code,
@@ -509,7 +508,6 @@ class TaskServiceTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             owner.id())));
     }
 

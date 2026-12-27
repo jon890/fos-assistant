@@ -23,12 +23,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.admin.agent.application.AgentAdminService;
 import com.bifos.assistant.admin.agent.presentation.AgentAdminController;
-import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentDefaultToolsets;
-import com.bifos.assistant.agent.application.AgentLifecycleService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -38,6 +35,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.shared.error.GlobalExceptionHandler;
 import com.bifos.assistant.user.application.UserIds;
+import com.bifos.assistant.user.domain.AppUser;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
@@ -69,24 +67,23 @@ class AgentAdminApiTest {
     private static final String CREATE_BODY = """
             {"code":"manual","name":"수동 등록","hermesProfile":"fixture",
              "apiBaseUrl":"http://agent-runtime.test/p/fixture","costMode":"SUBSCRIPTION",
-             "credentialScope":"SHARED_HOUSEHOLD","visibility":"GROUP"}
+             "credentialScope":"SHARED_HOUSEHOLD","ownerEmail":"admin@example.com"}
             """;
     private static final CurrentUser ADMIN = new CurrentUser(1L, "admin@example.com", "관리자", 1L, UserRole.ADMIN);
     private static final CurrentUser MEMBER = new CurrentUser(2L, "member@example.com", "사용자", 1L, UserRole.MEMBER);
 
     private final AgentRepository agents = mock(AgentRepository.class);
+    private final AppUserRepository users = mock(AppUserRepository.class);
     private final ReservedProfileNames reservedProfileNames = mock(ReservedProfileNames.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AgentAdminController(
         new AgentAdminService(
             new AgentRegistrationService(
                 agents,
-                mock(AgentLifecycleService.class),
                 mock(AgentEndpointProbe.class),
-                mock(AgentConnectorBindings.class),
                 new AgentRuntimeSetting(new AgentRuntimes(List.of())),
                 mock(AgentDefaultToolsets.class),
                 TestAgentProfileChanges.passthrough(),
-                new UserIds(mock(AppUserRepository.class)),
+                new UserIds(users),
                 mock(AgentCapabilitiesReader.class),
                 new PrimaryAgents(agents, reservedProfileNames)),
             mock(EvaluationUserService.class)),
@@ -107,10 +104,12 @@ class AgentAdminApiTest {
             "http://agent-runtime.test/p/career",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ADMIN.id());
         when(agents.findByCodeForUpdate("career")).thenAnswer(call -> Optional.of(agent));
         ReflectionTestUtils.setField(agent, "id", 11L);
+        AppUser admin = mock(AppUser.class);
+        when(admin.id()).thenReturn(ADMIN.id());
+        when(users.findByEmail(ADMIN.email())).thenReturn(Optional.of(admin));
         when(agents.save(any(Agent.class))).thenAnswer(call -> {
             Agent saved = call.getArgument(0);
             if (saved.id() == null) {
@@ -132,7 +131,7 @@ class AgentAdminApiTest {
     void adminViewHasNoWritesField() throws Exception {
         signIn(ADMIN);
 
-        send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
+        send("{\"enabled\":true}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.proactiveCheckWritesAllowed").doesNotExist());
     }
@@ -144,12 +143,12 @@ class AgentAdminApiTest {
         signIn(ADMIN);
         when(reservedProfileNames.profilesOfUsers(any())).thenReturn(Map.of(ADMIN.id(), "career"));
 
-        send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
+        send("{\"enabled\":true}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.primary").value(true));
 
         when(reservedProfileNames.profilesOfUsers(any())).thenReturn(Map.of(ADMIN.id(), "other"));
-        send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}")
+        send("{\"enabled\":true}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.primary").value(false));
     }
@@ -193,7 +192,8 @@ class AgentAdminApiTest {
             .andExpect(jsonPath("$.apiBaseUrl").value("http://agent-runtime.test/p/fixture"))
             .andExpect(jsonPath("$.costMode").value("SUBSCRIPTION"))
             .andExpect(jsonPath("$.credentialScope").value("SHARED_HOUSEHOLD"))
-            .andExpect(jsonPath("$.visibility").value("GROUP"))
+            .andExpect(jsonPath("$.ownerUserId").value(1))
+            .andExpect(jsonPath("$.visibility").doesNotExist())
             .andExpect(jsonPath("$.enabled").value(true))
             .andExpect(jsonPath("$.proactiveCheckWritesAllowed").doesNotExist())
             .andExpect(jsonPath("$.primary").value(false));
@@ -203,7 +203,6 @@ class AgentAdminApiTest {
         mvc.perform(get(COLLECTION_PATH))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].code").value("career"))
-            .andExpect(jsonPath("$[0].visibility").value("PRIVATE"))
             .andExpect(jsonPath("$[0].primary").value(true));
     }
 
@@ -215,6 +214,19 @@ class AgentAdminApiTest {
         mvc.perform(post(COLLECTION_PATH)
             .contentType(MediaType.APPLICATION_JSON)
             .content(CREATE_BODY.replace("manual", "INVALID")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        verifyNoInteractions(agents);
+    }
+
+
+    @Test
+    @DisplayName("주인 메일이 없는 관리 등록 요청은 400이고 저장하지 않는다")
+    void requiresOwnerOnCreate() throws Exception {
+        signIn(ADMIN);
+        mvc.perform(post(COLLECTION_PATH)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(CREATE_BODY.replace("admin@example.com", "")))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
         verifyNoInteractions(agents);
@@ -244,7 +256,7 @@ class AgentAdminApiTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(CREATE_BODY));
             case "list" -> mvc.perform(get(COLLECTION_PATH));
-            case "update" -> send("{\"enabled\":true,\"visibility\":\"PRIVATE\"}");
+            case "update" -> send("{\"enabled\":true}");
             default -> throw new IllegalArgumentException(method);
         };
     }

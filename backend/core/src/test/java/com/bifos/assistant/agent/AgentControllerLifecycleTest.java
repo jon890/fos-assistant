@@ -24,7 +24,6 @@ import com.bifos.assistant.agent.application.dto.AgentCapabilities;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.domain.Agent;
 import com.bifos.assistant.agent.domain.AgentIntroduction;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -83,14 +82,13 @@ class AgentControllerLifecycleTest {
     @Test
     @DisplayName("만들면 201 과 요청자가 주인인 에이전트를 준다")
     void returns201WithRequesterAsOwnerOnCreate() throws Exception {
-        when(lifecycle.create(KID, "숙제 도우미", null)).thenReturn(agent("a0123456789", AgentVisibility.PRIVATE, KID.id()));
+        when(lifecycle.create(KID, "숙제 도우미")).thenReturn(agent("a0123456789", KID.id()));
 
         mvc.perform(post("/api/v1/agents")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"name\":\"숙제 도우미\"}"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.code").value("a0123456789"))
-            .andExpect(jsonPath("$.visibility").value("PRIVATE"))
             .andExpect(jsonPath("$.starterPrompts").doesNotExist())
             .andExpect(jsonPath("$.editable").value(true))
             .andExpect(jsonPath("$.ownedByMe").value(true));
@@ -100,30 +98,14 @@ class AgentControllerLifecycleTest {
     @Test
     @DisplayName("상한이면 409 AGENT LIMIT REACHED 다")
     void returns409AgentLimitReachedAtLimit() throws Exception {
-        when(lifecycle.create(KID, "여섯째", AgentVisibility.GROUP))
+        when(lifecycle.create(KID, "여섯째"))
             .thenThrow(new ApiException(ErrorCode.AGENT_LIMIT_REACHED, "an agent limit of 5 was reached"));
 
         mvc.perform(post("/api/v1/agents")
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"name\":\"여섯째\",\"visibility\":\"GROUP\"}"))
+            .content("{\"name\":\"여섯째\"}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value(ErrorCode.AGENT_LIMIT_REACHED.name()));
-    }
-
-
-    @Test
-    @DisplayName("공개 범위를 바꾸면 200 과 바뀐 에이전트를 준다")
-    void returns200WithUpdatedAgentOnVisibilityChange() throws Exception {
-        when(lifecycle.changeVisibility(KID, "a0123456789", AgentVisibility.GROUP))
-            .thenReturn(agent("a0123456789", AgentVisibility.GROUP, KID.id()));
-
-        mvc.perform(patch("/api/v1/agents/{code}/visibility", "a0123456789")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"visibility\":\"GROUP\"}"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.visibility").value("GROUP"))
-            .andExpect(jsonPath("$.editable").value(true))
-            .andExpect(jsonPath("$.ownedByMe").value(true));
     }
 
 
@@ -132,12 +114,12 @@ class AgentControllerLifecycleTest {
     @DisplayName("ADMIN 이 남의 에이전트를 바꾸면 관리할 수 있지만 주인은 아니다")
     void adminEditingOthersAgentCanManageButIsNotOwner() throws Exception {
         when(currentUser.require()).thenReturn(ADMIN);
-        when(lifecycle.changeVisibility(ADMIN, "a0123456789", AgentVisibility.PRIVATE))
-            .thenReturn(agent("a0123456789", AgentVisibility.PRIVATE, KID.id()));
+        when(lifecycle.changeIntroduction(eq(ADMIN), eq("a0123456789"), any()))
+            .thenReturn(agent("a0123456789", KID.id()));
 
-        mvc.perform(patch("/api/v1/agents/{code}/visibility", "a0123456789")
+        mvc.perform(patch("/api/v1/agents/{code}/introduction", "a0123456789")
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"visibility\":\"PRIVATE\"}"))
+            .content("{\"name\":\"숙제 도우미\",\"description\":null,\"icon\":null,\"color\":null}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.editable").value(true))
             .andExpect(jsonPath("$.ownedByMe").value(false));
@@ -149,7 +131,7 @@ class AgentControllerLifecycleTest {
     void adminChangingOthersPrivateIntroductionGetsNoCapabilities() throws Exception {
         when(currentUser.require()).thenReturn(ADMIN);
         when(lifecycle.changeIntroduction(eq(ADMIN), eq("a0123456789"), any()))
-            .thenReturn(agent("a0123456789", AgentVisibility.PRIVATE, KID.id()));
+            .thenReturn(agent("a0123456789", KID.id()));
 
         mvc.perform(patch("/api/v1/agents/{code}/introduction", "a0123456789")
             .contentType(MediaType.APPLICATION_JSON)
@@ -159,19 +141,6 @@ class AgentControllerLifecycleTest {
             .andExpect(jsonPath("$.capabilities.skills").isEmpty());
 
         verify(capabilitiesReader, never()).read(any());
-    }
-
-
-    @Test
-    @DisplayName("공개 범위가 비면 VALIDATION FAILED 이고 서비스를 부르지 않는다")
-    void returnsValidationFailedWithoutCallingServiceOnBlankVisibility() throws Exception {
-        mvc.perform(patch("/api/v1/agents/{code}/visibility", "a0123456789")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"visibility\":null}"))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value(ErrorCode.VALIDATION_FAILED.name()));
-
-        verify(lifecycle, never()).changeVisibility(any(), anyString(), any());
     }
 
 
@@ -187,29 +156,33 @@ class AgentControllerLifecycleTest {
 
 
     @Test
-    @DisplayName("목록은 요청자 기준으로 관리 가능과 주인 여부를 채운다")
-    void fillsManageableAndOwnerFlagsPerRequester() throws Exception {
-        Agent mine = agent("a-mine", AgentVisibility.PRIVATE, KID.id());
-        Agent shared = agent("a-shared", AgentVisibility.GROUP, ADMIN.id());
-        when(agents.findByEnabledTrueOrderByCodeAsc()).thenReturn(List.of(mine, shared));
+    @DisplayName("목록은 요청자가 주인인 에이전트만 주고, ADMIN 에게도 남의 에이전트를 주지 않는다")
+    void listsOnlyAgentsOwnedByRequester() throws Exception {
+        Agent mine = agent("a-mine", KID.id());
+        Agent others = agent("a-others", ADMIN.id());
+        when(agents.findByEnabledTrueOrderByCodeAsc()).thenReturn(List.of(mine, others));
 
         mvc.perform(get("/api/v1/agents"))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].code").value("a-mine"))
             .andExpect(jsonPath("$[0].editable").value(true))
-            .andExpect(jsonPath("$[0].ownedByMe").value(true))
-            .andExpect(jsonPath("$[1].code").value("a-shared"))
-            .andExpect(jsonPath("$[1].editable").value(false))
-            .andExpect(jsonPath("$[1].ownedByMe").value(false));
+            .andExpect(jsonPath("$[0].ownedByMe").value(true));
+
+        when(currentUser.require()).thenReturn(ADMIN);
+        mvc.perform(get("/api/v1/agents"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].code").value("a-others"));
     }
 
 
     @Test
     @DisplayName("목록은 플러그인이 없어진 에이전트에만 connectorRemoved 를 참으로 준다")
     void marksConnectorRemovedAgentsInList() throws Exception {
-        Agent train = agent("a-train", AgentVisibility.PRIVATE, KID.id());
+        Agent train = agent("a-train", KID.id());
         ReflectionTestUtils.setField(train, "id", 1L);
-        Agent shop = agent("a-shop", AgentVisibility.PRIVATE, KID.id());
+        Agent shop = agent("a-shop", KID.id());
         ReflectionTestUtils.setField(shop, "id", 2L);
         when(agents.findByEnabledTrueOrderByCodeAsc()).thenReturn(List.of(train, shop));
         when(capabilitiesReader.read(any())).thenReturn(Map.of(
@@ -228,9 +201,9 @@ class AgentControllerLifecycleTest {
     @Test
     @DisplayName("목록은 요청자의 기본 비서에만 primary 를 참으로 준다")
     void marksOnlyRequestersPrimaryAgentInList() throws Exception {
-        Agent primary = agent("a-primary", AgentVisibility.PRIVATE, KID.id());
+        Agent primary = agent("a-primary", KID.id());
         ReflectionTestUtils.setField(primary, "id", 1L);
-        Agent other = agent("a-other", AgentVisibility.PRIVATE, KID.id());
+        Agent other = agent("a-other", KID.id());
         ReflectionTestUtils.setField(other, "id", 2L);
         when(agents.findByEnabledTrueOrderByCodeAsc()).thenReturn(List.of(primary, other));
         when(reservedProfileNames.profileOf(KID.email())).thenReturn(Optional.of("kid"));
@@ -248,7 +221,7 @@ class AgentControllerLifecycleTest {
     @Test
     @DisplayName("기본 비서의 이름을 비워 저장하면 기본 이름 「비서」 로 저장한다")
     void blankNameOnPrimaryFallsBackToDefaultName() throws Exception {
-        Agent primary = agent("a-primary", AgentVisibility.PRIVATE, KID.id());
+        Agent primary = agent("a-primary", KID.id());
         when(reservedProfileNames.profileOf(KID.email())).thenReturn(Optional.of("kid"));
         when(agents.findByHermesProfileAndDeletedAtIsNull("kid")).thenReturn(Optional.of(primary));
         when(lifecycle.changeIntroduction(eq(KID), eq("a-primary"), any())).thenReturn(primary);
@@ -265,7 +238,7 @@ class AgentControllerLifecycleTest {
     @Test
     @DisplayName("기본 비서가 아닌 에이전트의 이름은 비워 저장할 수 없다")
     void blankNameOnOtherAgentIsRejected() throws Exception {
-        Agent primary = agent("a-primary", AgentVisibility.PRIVATE, KID.id());
+        Agent primary = agent("a-primary", KID.id());
         when(reservedProfileNames.profileOf(KID.email())).thenReturn(Optional.of("kid"));
         when(agents.findByHermesProfileAndDeletedAtIsNull("kid")).thenReturn(Optional.of(primary));
 
@@ -279,7 +252,7 @@ class AgentControllerLifecycleTest {
     }
 
 
-    private static Agent agent(String code, AgentVisibility visibility, Long ownerUserId) {
+    private static Agent agent(String code, Long ownerUserId) {
         return Agent.of(
             code,
             "숙제 도우미",
@@ -287,7 +260,6 @@ class AgentControllerLifecycleTest {
             "http://agent-runtime.test/p/ua-" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             ownerUserId);
     }
 }

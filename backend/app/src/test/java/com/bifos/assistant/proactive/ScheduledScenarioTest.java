@@ -8,7 +8,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.room.application.RoomConversations;
@@ -123,7 +122,7 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String profile = "career-" + suffix;
         specialist = agents.save(Agent.of(profile + "-agent", "커리어 " + suffix, profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, evaluation.id()));
+            CredentialScope.SHARED_HOUSEHOLD, evaluation.id()));
         doReturn(new SkillList(List.of(new SkillListItem("resume-review", "", SkillSource.UPLOADED, true, null)), false, true, 30))
             .when(skills).commandList(argThat(agent -> agent != null && specialist.code().equals(agent.code())));
         AppUser saved = users.save(AppUser.of("admin-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com", "관리자", group, UserRole.ADMIN));
@@ -158,7 +157,7 @@ class ScheduledScenarioTest extends EventWatchTestSupport {
     void delegatesDespiteSharedAgentLeftBehind() throws InterruptedException {
         String profile = "shared-" + UUID.randomUUID().toString().substring(0, 8);
         Agent shared = agents.save(Agent.of(profile + "-agent", "커리어", profile, "http://agent-runtime.test/p/" + profile, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.GROUP, admin.id()));
+            CredentialScope.SHARED_HOUSEHOLD, admin.id()));
         try {
             roomAnswer = "검토를 시작하려면 이력서 파일을 준비해 주세요.";
 

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -133,7 +132,7 @@ class BrowserApprovalQueueFlowTest {
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         String code = "browser-queue-" + UUID.randomUUID();
         chief = agents.save(Agent.of(code, "비서", code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, user.id()));
+            CredentialScope.SHARED_HOUSEHOLD, user.id()));
         conversation = conversations.save(Conversation.startedForRoom(dad.id(), "대화", chief.id(), Instant.now()));
         root = executions.save(AgentExecution.builder()
             .userId(dad.id())

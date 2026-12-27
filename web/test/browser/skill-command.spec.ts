@@ -299,10 +299,10 @@ test.describe("스킬을 올린 에이전트", () => {
       await expect(page.getByTestId("skill-command-notice")).toHaveCount(0);
     });
 
-    await test.step("사진을 받지 않는 GROUP 에이전트도 스킬 목록과 보낸 커맨드의 칩을 보인다", async () => {
+    await test.step("사진을 받지 않는 에이전트도 스킬 목록과 보낸 커맨드의 칩을 보인다", async () => {
       if (testInfo.project.name !== "desktop") return;
       await page.unrouteAll({ behavior: "ignoreErrors" });
-      // 화면의 공개 범위·사진 수신 값만 바꾼다. 실제 스킬 실행은 올려 둔 같은 에이전트로 왕복한다.
+      // 화면의 사진 수신 값만 바꾼다. 실제 스킬 실행은 올려 둔 같은 에이전트로 왕복한다.
       await page.route("**/api/agents", async (route) => {
         const response = await route.fetch();
         const agents = await response.json();
@@ -310,7 +310,7 @@ test.describe("스킬을 올린 에이전트", () => {
           response,
           json: agents.map((agent: { code: string }) =>
             agent.code === SKILL_AGENT_CODE
-              ? { ...agent, visibility: "GROUP", acceptsAttachments: false }
+              ? { ...agent, acceptsAttachments: false }
               : agent,
           ),
         });
@@ -321,7 +321,7 @@ test.describe("스킬을 올린 에이전트", () => {
       await expect(
         skillList(page).getByRole("option", { name: `/${NAME}` }),
       ).toBeVisible();
-      await input.fill(`/${NAME} 그룹 계획`);
+      await input.fill(`/${NAME} 다음 계획`);
       await input.press("Enter");
       await expect(
         page.getByTestId("user-message").last().getByTestId("skill-chip"),

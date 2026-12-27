@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
@@ -9,7 +10,6 @@ import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryReposito
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.testsupport.TestPrimaryAgents;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -492,13 +492,14 @@ class ResultDeliveryRetryTest {
         AppUser mom = users.save(AppUser.of("mom@example.com", "mom", 1L, UserRole.MEMBER));
         int submitted = stub().received().size();
 
-        chief.changeAccess(true, AgentVisibility.PRIVATE, mom.id());
+        ReflectionTestUtils.setField(chief, "ownerUserId", mom.id());
         chief = agents.save(chief);
         assertCode(
             () -> chat.retryDelivery(dad, conversation.id(), delivery.id(), events::add),
             ErrorCode.AGENT_NOT_FOUND);
 
-        chief.changeAccess(false, AgentVisibility.PRIVATE, dad.id());
+        ReflectionTestUtils.setField(chief, "ownerUserId", dad.id());
+        chief.changeEnabled(false);
         chief = agents.save(chief);
         assertCode(
             () -> chat.retryDelivery(dad, conversation.id(), delivery.id(), events::add), ErrorCode.AGENT_DISABLED);
@@ -702,7 +703,6 @@ class ResultDeliveryRetryTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             ownerId);
     }
 

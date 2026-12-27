@@ -1,7 +1,6 @@
 package com.bifos.assistant.orchestration;
 
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.CATEGORY;
-import static com.bifos.assistant.testsupport.PersonalAccountChoice.PERSONAL_PROVIDER;
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.SHARED_PROVIDER;
 import static com.bifos.assistant.testsupport.PersonalAccountChoice.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -225,22 +224,6 @@ class AcceptedAccountTest extends SubtaskTestSupport {
         deliverRemaining();
         assertThat(stub().received().stream().filter(command -> command.input().contains("[목록 없는 시작]")).map(HermesRunCommand::provider))
             .doesNotContain(SHARED_PROVIDER);
-    }
-
-
-    @Test
-    @DisplayName("자기 구독으로 시작한 계획에서 공유 에이전트가 맡은 단계만 공용으로 돌고, 줄에는 같은 계정을 적는다")
-    void sharedAgentStepRunsOnSharedAccount() {
-        originOn(true);
-        jdbc.update("UPDATE agent SET visibility = 'GROUP' WHERE id = ?", worker.id());
-        Long work = plan(planStep("a", "[공유 단계]", WORKER), planStep("b", "[내 단계]", CHIEF));
-
-        start(work);
-
-        assertAccepted(work, true);
-        eventually(() -> statuses(work).stream().allMatch(SubtaskStatus.SUCCEEDED::equals), "두 단계가 끝난다");
-        assertThat(providersOf("[공유 단계]")).containsExactly(SHARED_PROVIDER);
-        assertThat(providersOf("[내 단계]")).containsExactly(PERSONAL_PROVIDER);
     }
 
 

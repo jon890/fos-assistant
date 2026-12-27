@@ -3,7 +3,6 @@ package com.bifos.assistant.user.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -215,7 +214,7 @@ class EvaluationUserTokenTest {
         return new TransactionTemplate(transactions).execute(status -> {
             String code = "eval-token-" + UUID.randomUUID().toString().substring(0, 8);
             Agent agent = agents.save(Agent.of(code, code, code, "http://agent-runtime.test/p/" + code, CostMode.SUBSCRIPTION,
-                CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, other.id()));
+                CredentialScope.SHARED_HOUSEHOLD, other.id()));
             return conversations.save(Conversation.startedBy(other.id(), "남의 대화", agent.id(), Instant.now())).publicId();
         });
     }

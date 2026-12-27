@@ -103,7 +103,7 @@ class BrowserHandoffFinishFlowTest {
         cleanup();
         now = Instant.now();
         owner = users.save(AppUser.of("give-back@example.com", "주인", 1L, UserRole.MEMBER));
-        agent = McpCallSigner.agentFor(agents, PROFILE);
+        agent = McpCallSigner.agentFor(agents, PROFILE, owner.id());
         // 사람이 이어 쓸 수 있는 기본 대화다. 서버가 넣은 글은 대기 메시지로 간다
         conversation = conversations.save(Conversation.startedForRoom(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(2))));
         origin = executions.save(AgentExecution.builder()

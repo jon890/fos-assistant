@@ -163,14 +163,12 @@ components:
   schemas:
     WorkspaceAgentView:
       type: object
-      required: [code, name, shared]
+      required: [code, name]
       properties:
         code:
           type: string
         name:
           type: string
-        shared:
-          type: boolean
     StatusView:
       type: object
       required: [available, deletable, exists, runningExecutions, agents]

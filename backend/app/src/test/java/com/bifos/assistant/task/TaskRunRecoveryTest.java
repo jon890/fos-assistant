@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -161,7 +160,7 @@ class TaskRunRecoveryTest {
         Fixture due = fixture(NotifyPolicy.NEVER);
         // 끝난 뒤 시작 단계가 돌아도 Hermes 를 부르지 않게 에이전트를 꺼 둔다. 그 줄은 AGENT_UNAVAILABLE 로 닫힌다.
         Agent agent = agents.findById(due.task().agentId()).orElseThrow();
-        agent.changeAccess(false, AgentVisibility.PRIVATE, due.ownerId());
+        agent.changeEnabled(false);
         agents.save(agent);
         Fixture paused = fixture(NotifyPolicy.NEVER);
         Task pausedTask = tasks.findById(paused.task().id()).orElseThrow();
@@ -278,7 +277,6 @@ class TaskRunRecoveryTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id()));
         Task task = Task.create(owner.id(), agent.id(), "매달 정리", "정리해 줘", ConversationMode.NEW_PER_RUN, notify);
         task.reschedule(TriggerType.CRON, "0 9 1 * *", null, SCHEDULED);

@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.service.application.dto;
+package com.bifos.assistant.browser.application.dto;
 
 import java.util.List;
 
