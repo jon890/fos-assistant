@@ -223,7 +223,7 @@ public class BrowserTabControl {
         requireWebAddress(url);
         requireNotHeld(browserKey);
         if (start) {
-            revival.ensureUsable(browserKey.userId(), BrowserUse.AUTOMATION);
+            revival.ensureUsable(browserKey, BrowserUse.AUTOMATION);
         }
         return running(browserKey).map(browser -> {
             BrowserScreenLink.Target target = acting(browserKey, browser);
@@ -238,7 +238,7 @@ public class BrowserTabControl {
                 case BrowserScreenLink.Refused<BrowserScreenLink.Navigated> refused -> throw "tab_crashed".equals(refused.code())
                     ? new CrashedTabException(refused.tabId()) : new BrowserNavigationException(refused.code(), refused.connectorId(), refused.dialogs());
                 case BrowserScreenLink.Done<BrowserScreenLink.Navigated> done -> {
-                    browsers.touch(browserKey.userId());
+                    browsers.touch(browserKey);
                     yield new PageOpened(new BrowserWindow(done.value().tabId(), "", done.value().arrivedUrl()), done.value().dialogs());
                 }
             };
@@ -348,7 +348,7 @@ public class BrowserTabControl {
             return new ScreenRead(screen.tabId(), PageRead.failed(PageReadStatus.UNKNOWN_TAB), null);
         }
         ScreenRead read = BrowserScreenReplies.read(screen);
-        browsers.touch(browserKey.userId());
+        browsers.touch(browserKey);
         return read;
     }
 
