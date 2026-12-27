@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.application;
+package com.bifos.assistant.mcp.browser.application.support;
 
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.domain.WebHosts;
@@ -79,7 +79,7 @@ public class MoneyActionJudge {
 
 
     /** 판단 모델에게 한 번 묻는다. 한도를 넘었거나 실패하면 모름이다. */
-    MoneyActionVerdict judge(McpCaller caller, MoneyActionInput input) {
+    public MoneyActionVerdict judge(McpCaller caller, MoneyActionInput input) {
         Long tree = caller.originExecution().treeRootId() != null ? caller.originExecution().treeRootId() : caller.executionId();
         long started = System.nanoTime();
         MoneyActionVerdict verdict = MoneyActionVerdict.unsure();
@@ -136,7 +136,7 @@ public class MoneyActionJudge {
 
 
     /** 누를 요소와 그 둘레, 화면 글로 입력을 만든다. 칸의 값, 전체 주소, 대화, 비서가 고른 종류는 넣지 않는다. */
-    static MoneyActionInput input(PageRead read, String ref, String effect) {
+    public static MoneyActionInput input(PageRead read, String ref, String effect) {
         List<Map<String, Object>> elements = read.elements();
         int at = IntStream.range(0, elements.size()).filter(i -> ref.equals(elements.get(i).get("ref"))).findFirst().orElse(elements.size());
         Map<String, Object> target = at < elements.size() ? elements.get(at) : Map.of();

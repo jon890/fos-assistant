@@ -38,7 +38,7 @@ public final class McpBrowserRetries {
 
 
     /** 구매 단추를 확인하다 그 까닭으로 막은 횟수다. 실행 번호가 없으면 세지 못하므로 상한을 넘은 것으로 본다. */
-    int purchaseChecks(McpCaller caller, String key) {
+    public int purchaseChecks(McpCaller caller, String key) {
         if (caller.executionId() == null) {
             return Integer.MAX_VALUE;
         }
@@ -50,7 +50,7 @@ public final class McpBrowserRetries {
 
 
     /** 구매 단추를 막은 횟수를 하나 올리고 그 값을 준다. */
-    int countPurchaseCheck(McpCaller caller, String key) {
+    public int countPurchaseCheck(McpCaller caller, String key) {
         if (caller.executionId() == null) {
             return Integer.MAX_VALUE;
         }

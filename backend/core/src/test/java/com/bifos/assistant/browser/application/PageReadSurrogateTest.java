@@ -31,7 +31,7 @@ import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.BrowserTabRequests;
 import com.bifos.assistant.mcp.browser.application.BrowserReadNotices;
-import com.bifos.assistant.mcp.browser.application.MoneyPressGate;
+import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;

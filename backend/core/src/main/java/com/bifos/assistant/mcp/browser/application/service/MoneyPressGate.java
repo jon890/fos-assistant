@@ -1,5 +1,8 @@
-package com.bifos.assistant.mcp.browser.application;
+package com.bifos.assistant.mcp.browser.application.service;
 
+import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
+import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
 import com.bifos.assistant.browser.application.dto.ScreenRead;

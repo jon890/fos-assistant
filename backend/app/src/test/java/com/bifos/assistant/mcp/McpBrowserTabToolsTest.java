@@ -109,7 +109,7 @@ import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.testsupport.FakeBrowserRuntime;
 import com.bifos.assistant.testsupport.FakeCdpTargets;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
-import com.bifos.assistant.mcp.browser.application.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.testsupport.OverrideProperties;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;

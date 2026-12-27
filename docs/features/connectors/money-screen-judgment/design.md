@@ -315,7 +315,7 @@ flowchart LR
 
 #### 2-1 에서 바뀌는 파일
 
-- 판단: 새 `…/mcp/browser/application/MoneyActionJudge.java`, `LoginJudgeRun`, `HandoffLoginJudgeRuns`
+- 판단: 새 `…/mcp/browser/application/support/MoneyActionJudge.java`, `LoginJudgeRun`, `HandoffLoginJudgeRuns`
 - 도구 거절: 앞붙임을 갖는 `RunSession`, `hermes/plugins/fos-ctx/tool_guard.py`. 앞붙임을 이미 보는 `McpCallerResolver`, `ConnectorPolicyService`, `EventToolGuard` 는 고치지 않는다
 - 누르기: `McpBrowserTabTools`, `McpBrowserActPlan`, `McpBrowserRetries`, `McpBrowserTabCalls`
 - 도구 글: 원본 `browser-image/service/agent-tools.ts`, 생성물 `browser-tools.json`, `BrowserToolText`

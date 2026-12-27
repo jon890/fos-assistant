@@ -1,4 +1,4 @@
-package com.bifos.assistant.mcp.browser.application;
+package com.bifos.assistant.mcp.browser.application.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
