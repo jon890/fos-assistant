@@ -88,22 +88,27 @@ test("대역이 빼는 지침 제목은 Control Plane 이 붙이는 지침 선�
     "NEXT_STEP_HABIT",
     "WORK_WRAPUP",
   ];
-  const catalog = readFileSync(INSTRUCTION_CATALOG, "utf8");
-  const headers = names.map((name) => {
-    const declared = new RegExp(
-      `${name} = new InstructionDeclaration\\(\\s*new InstructionId\\([^)]*\\),\\s*"([^"]+)"`,
-    ).exec(catalog);
-    assert.ok(declared, `${name} 선언을 찾지 못했다`);
-    return `# ${declared[1]!}`;
-  });
 
-  assert.deepEqual(headers, [...MODEL_GUIDE_HEADERS]);
+  assert.deepEqual(names.map(headingOf), [...MODEL_GUIDE_HEADERS]);
 });
 
-const DELEGATION_TARGETS = new URL(
-  "../../../backend/core/src/main/java/com/bifos/assistant/chat/turn/application/DelegationTargetsInstructions.java",
-  import.meta.url,
-);
+/** 그 지시문의 선언이 갖는 제목 줄이다. */
+function headingOf(name: string): string {
+  const declared = new RegExp(
+    `${name} = new InstructionDeclaration\\(\\s*new InstructionId\\([^)]*\\),\\s*"([^"]+)"`,
+  ).exec(readFileSync(INSTRUCTION_CATALOG, "utf8"));
+  assert.ok(declared, `${name} 선언을 찾지 못했다`);
+  return `# ${declared[1]!}`;
+}
+
+/** 첫 모양 번호의 지시문 본문이다. 머리는 뺀다. */
+function instructionBody(key: string): string {
+  const text = readFileSync(
+    new URL(`../../../instructions/changes/${key}/1.md`, import.meta.url),
+    "utf8",
+  );
+  return text.slice(text.indexOf("\n---\n") + 5).trim();
+}
 
 test("맡길 수 있는 에이전트 구역만 빼고 앞뒤 글은 보존한다", () => {
   const section = [
@@ -125,13 +130,13 @@ test("맡길 수 있는 에이전트 구역만 빼고 앞뒤 글은 보존한다
   assert.equal(withoutDelegationTargets(MEMORY_BODY), MEMORY_BODY);
 });
 
-test("대역이 빼는 맡길 곳 구역의 제목과 안내 줄은 Control Plane 의 상수와 같다", () => {
-  const source = readFileSync(DELEGATION_TARGETS, "utf8");
-  const header = /HEADER = """\s*(# \S.*)$/m.exec(source);
-  const truncated = /TRUNCATED = "([^"]+)"/.exec(source);
-
-  assert.equal(header?.[1]?.trim(), DELEGATION_TARGETS_HEADER);
-  assert.equal(truncated?.[1], DELEGATION_TARGETS_TRUNCATED);
+test("대역이 빼는 맡길 곳 구역의 제목과 안내 줄은 Control Plane 의 지시문과 같다", () => {
+  assert.equal(headingOf("DELEGATION_TARGETS"), DELEGATION_TARGETS_HEADER);
+  assert.ok(
+    instructionBody("delegation-targets").endsWith(
+      `## truncated\n${DELEGATION_TARGETS_TRUNCATED}`,
+    ),
+  );
 });
 
 test("대역은 비서 이름 구역(머리와 두 줄)만 빼고 앞뒤 본문은 남긴다", () => {
@@ -642,21 +647,8 @@ test("가짜 Hermes 는 질문과 관련된 기억 글을 떼고 [사용자 메�
   );
 });
 
-test("단계가 붙은 부탁의 안내는 Java 원본과 같은 첫 줄과 끝 줄이고, 되돌리는 답에서 그 구역만 빠진다", () => {
-  const source = readFileSync(
-    new URL(
-      "../../../backend/core/src/main/java/com/bifos/assistant/chat/turn/application/dto/TaskStepsGuide.java",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  const block = /GUIDE = """([\s\S]*?)"""/.exec(source);
-  assert.ok(block, "단계 안내 상수를 찾지 못했다");
-  const guide = block[1]!
-    .split("\n")
-    .map((line) => line.trim())
-    .join("\n")
-    .trim();
+test("단계가 붙은 부탁의 안내는 지시문과 같은 첫 줄과 끝 줄이고, 되돌리는 답에서 그 구역만 빠진다", () => {
+  const guide = `${headingOf("TASK_STEPS")}\n\n${instructionBody("task-steps").replace("## rules\n", "")}`;
   assert.ok(guide.startsWith(TASK_STEPS_GUIDE_HEADER), "안내 첫 줄이 다르다");
   const lastLine = guide.split("\n").at(-1)!;
   assert.ok(
