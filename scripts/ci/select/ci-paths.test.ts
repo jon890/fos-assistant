@@ -914,7 +914,7 @@ test("CI 는 최초 이벤트의 값 대신 각 시도에서 조회한 라벨과
   );
   assert.ok(
     changes.includes(
-      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)", "size=\\([.labels[].name | select(startswith("size/") or . == "규모:큼")] | join(","))"'`,
+      `--jq '"full=\\(any(.labels[]; .name == "${FULL_LABEL}"))", "draft=\\(.draft)"'`,
     ),
   );
   assert.ok(changes.includes("PR_DRAFT: ${{ steps.pr-label.outputs.draft }}"));
@@ -1620,10 +1620,7 @@ test("required 는 PR 의 모든 검사 job 을 기다려 판정하고, 무거�
   // 새 검사 job 을 더하고 판정에 빠뜨리면 여기서 실패한다.
   assert.deepEqual(
     needs.toSorted(),
-    // size-label 은 라벨만 바꾸고 검사하지 않아 판정이 기다리지 않는다.
-    [...jobs.keys()]
-      .filter((id) => !["required", "size-label"].includes(id))
-      .toSorted(),
+    [...jobs.keys()].filter((id) => id !== "required").toSorted(),
   );
   assert.deepEqual(
     needs.toSorted(),
@@ -1888,11 +1885,11 @@ test("저장소 단위 검사는 경로 판정이 실패하거나 의존을 설�
         );
 });
 
-test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR 코드를 받지 않는 쓰기 job 이 돈다", () => {
+test("PR 크기는 경로 판정 job 이 재고, 라벨만 다는 job 은 따로 두지 않는다", () => {
   const jobs = workflowJobs();
   const changes = jobs.get("changes")!;
   const size =
-    changes.split(/^ {6}- /m).find((step) => step.includes("id: size\n")) ??
+    changes.split(/^ {6}- /m).find((step) => step.includes("pr-size.mjs")) ??
     assert.fail("크기를 재는 단계가 없다");
   // 깊이 2 로 받은 merge 커밋에서 비교하고, D 인 PR 만 이력을 더 받는다. 재지 못하거나 늘어져도 다른 job 을 막지 않는다.
   assert.match(size, /run: node scripts\/pr\/pr-size\.mjs HEAD\^1 HEAD\n/);
@@ -1900,44 +1897,8 @@ test("PR 크기는 경로 판정 job 이 재고, 라벨이 달라질 때만 PR �
   assert.match(size, /timeout-minutes: 1\n/);
   assert.match(size, /if: .*github\.event_name == 'pull_request'/);
   assert.doesNotMatch(changes, /: write$/m);
-  const label = jobs.get("size-label") ?? assert.fail("size-label job 이 없다");
-  assert.doesNotMatch(label, /checkout|secrets\.|^ {8}run:/m);
-  assert.match(label, /pull-requests: write\n {6}issues: write\n/);
-  // 라벨 API 가 한 번 실패해도 CI 실행의 결론은 실패가 되지 않는다.
-  assert.match(label, /^ {8}continue-on-error: true$/m);
-  const condition = /^ {4}if: >-\n {6}\$\{\{ ([\s\S]+?) \}\}\n/m.exec(
-    label,
-  )![1];
-  const runs = (grade: string, labeled: string, fork = false) =>
-    new Function(
-      "outputs",
-      "github",
-      "cancelled",
-      "format",
-      `return ${condition
-        .replaceAll("needs.changes.outputs.pr-size-labels", "outputs.labeled")
-        .replaceAll("needs.changes.outputs.pr-size", "outputs.grade")};`,
-    )(
-      { grade, labeled },
-      {
-        repository: "o/r",
-        event: {
-          pull_request: {
-            head: { repo: { full_name: fork ? "f/r" : "o/r" } },
-          },
-        },
-      },
-      () => false,
-      (text: string, value: string) => text.replace("{0}", value),
-    );
-  assert.equal(runs("D", ""), true);
-  assert.equal(runs("B", "size/C"), true);
-  assert.equal(runs("D", "size/D"), false);
-  // 옛 라벨이나 앞 등급이 함께 남아 있으면 돌아서 뗀다.
-  assert.equal(runs("D", "규모:큼,size/D"), true);
-  // 크기를 재지 못했거나 포크, PR 밖이면 돌지 않는다.
-  assert.equal(runs("", "size/A"), false);
-  assert.equal(runs("D", "", true), false);
+  // 라벨은 PR 코드를 받지 않는 claude-review 의 게시 단계가 단다.
+  assert.equal(jobs.has("size-label"), false);
   assert.equal(existsSync(".github/workflows/pr-size.yml"), false);
 });
 

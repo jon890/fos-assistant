@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 스펙 DECISION38, DECISION58).
  *
  * <p>줄은 카드의 조작 수와 같은 도구 완료 줄이다. 그 하위 작업이 요청자의 것인지는 부르는 쪽이 확인했다. 도구 줄의 덧붙임은 비서가 한 일의 줄과 같은 규칙({@link
- * ToolDetailPolicy#shown})으로 넣고, 판단에는 Hermes 가 적은 도구 이름(중계 도구 줄은 중계 도구)을 쓴다. 검색어와 읽은 주소는 시작 줄에만 저장되어 있어 같은 호출의 시작 줄에서 읽는다. 목적은 저장할 때 이미 가렸다.
+ * ToolDetailPolicy#shown})으로 넣고, 판단에는 Hermes 가 적은 도구 이름(중계 도구 줄은 중계 도구)을 쓴다. 검색어와 사진 질문, 읽은 주소는 시작 줄에만 저장되어 있어 같은 호출의 시작 줄에서 읽는다. 목적은 저장할 때 이미 가렸다.
  */
 @Component
 @RequiredArgsConstructor

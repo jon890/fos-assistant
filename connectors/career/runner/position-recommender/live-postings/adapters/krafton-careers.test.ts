@@ -90,3 +90,16 @@ test("알려진 비기술 직무 title은 제외한다", () => {
     }).toEqual({ title, kept: false });
   }
 });
+
+test("본문에 적힌 부등호 사이의 글을 태그로 보고 지우지 않는다", () => {
+  const posting = parseKraftonJob({
+    ...baseJob,
+    content: baseJob.content.replace(
+      "Kubernetes, Terraform 기반",
+      "지연 &amp;lt; 10ms, 처리 &amp;gt; 1만을 지킨 Terraform 기반",
+    ),
+  });
+  expect(posting?.requirements).toContain(
+    "지연 < 10ms, 처리 > 1만을 지킨 Terraform 기반",
+  );
+});

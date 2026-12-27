@@ -13,6 +13,7 @@ import {
   isTargetRole,
   norm,
 } from "../policy.ts";
+import { readPageText, readPostingSections } from "../posting-sections.ts";
 
 const UA = "Mozilla/5.0 (fos-assistant position recommender)";
 const HOST = "https://recruit.cj.net";
@@ -83,33 +84,12 @@ async function fetchList(): Promise<CjListResponse> {
   return JSON.parse(res.text) as CjListResponse;
 }
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&#([0-9]+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
-}
-
-function stripHtml(html: string): string {
-  return cleanDetail(
-    decodeEntities(
-      html
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " "),
-    ),
-    5000,
-  );
-}
-
-async function fetchDetailText(jobId: string): Promise<string> {
+async function fetchDetailHtml(jobId: string): Promise<string> {
   const res = await fetchText(
     `${HOST}/recruit/ko/recruit/recruit/detail.fo?zz_jo_num=${encodeURIComponent(jobId)}`,
   );
-  return res.ok ? stripHtml(res.text) : "";
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text;
 }
 
 function normalizeTitle(job: CjJob): string {
@@ -140,7 +120,8 @@ function skillsFromText(text: string): string[] {
     .slice(0, 12);
 }
 
-async function postingFromJob(job: CjJob): Promise<Posting | null> {
+/** 목록의 값만으로 대상 공고를 고른다. 상세 페이지의 글은 `detailHtml` 에서만 담고, 못 읽었으면 비워 둔다. */
+export function parseCjPosting(job: CjJob, detailHtml: string): Posting | null {
   const id = norm(job.zz_jo_num);
   const title = normalizeTitle(job);
   const company = cleanDetail(job.compnm, 120);
@@ -149,8 +130,6 @@ async function postingFromJob(job: CjJob): Promise<Posting | null> {
   if (job.zz_open_yn !== "Y" || job.zz_close_yn === "Y") return null;
   if (String(job.dday ?? "") === "00000") return null;
 
-  const detailText = await fetchDetailText(id);
-  const fullText = `${company} ${title} ${job.job_cd_nm ?? ""} ${job.location_cd_nm ?? ""} ${detailText}`;
   const roleText = `${company} ${title} ${job.job_cd_nm ?? ""} ${job.location_cd_nm ?? ""}`;
   if (isContractRole(title)) return null;
   if (isNonTargetTitle(title)) return null;
@@ -160,6 +139,7 @@ async function postingFromJob(job: CjJob): Promise<Posting | null> {
   )
     return null;
 
+  const fullText = `${company} ${title} ${job.job_cd_nm ?? ""} ${job.location_cd_nm ?? ""} ${readPageText(detailHtml)}`;
   const due = job.zz_till_hire === "Y" ? "" : norm(job.zz_end_dt_str);
   return {
     source: "cj-careers",
@@ -178,14 +158,7 @@ async function postingFromJob(job: CjJob): Promise<Posting | null> {
     tags: classify(fullText),
     skills: skillsFromText(fullText),
     dueTime: due,
-    mainTasks: cleanDetail(
-      `${title} / ${job.job_cd_nm ?? ""} / ${job.location_cd_nm ?? ""}`,
-      650,
-    ),
-    requirements:
-      "CJ Recruit 공식 목록 API에서 백엔드개발 직무로 확인했다. 세부 자격요건은 개별 공고 상세에서 재확인한다.",
-    preferred:
-      "CJ ONE/회원/커머스 서비스 경험과 Java/Spring 백엔드 운영 경험의 전이성을 확인한다.",
+    ...readPostingSections(detailHtml, title),
   };
 }
 
@@ -207,14 +180,27 @@ export const cjCareersAdapter: SourceAdapter = {
       rawCount = jobs.length;
       for (const job of jobs) {
         try {
-          const posting = await postingFromJob(job);
-          if (posting) postings.push(posting);
-          else skippedCount++;
+          if (!parseCjPosting(job, "")) {
+            skippedCount++;
+            continue;
+          }
+          let detailHtml = "";
+          try {
+            detailHtml = await fetchDetailHtml(norm(job.zz_jo_num));
+          } catch (error) {
+            failedCount++;
+            errors.push(`cj-careers detail ${job.zz_jo_num ?? ""}: ${error}`);
+          }
+          const posting = parseCjPosting(job, detailHtml);
+          if (!posting) continue;
+          if (detailHtml && !posting.mainTasks && !posting.requirements)
+            errors.push(
+              `cj-careers detail ${job.zz_jo_num ?? ""}: 업무와 자격을 찾지 못했다`,
+            );
+          postings.push(posting);
         } catch (error) {
           failedCount++;
-          errors.push(
-            `cj-careers detail failed ${job.zz_jo_num ?? ""}: ${error}`,
-          );
+          errors.push(`cj-careers parse ${job.zz_jo_num ?? ""}: ${error}`);
         }
       }
     } catch (error) {
