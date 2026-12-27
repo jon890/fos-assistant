@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -138,8 +139,11 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
         long started = System.nanoTime();
         // 닫기와 끊김, 서비스가 알린 닫힘이 겹쳐도 먼저 온 하나만 남긴다. 다른 스레드에서 끝나도 연 실행의 번호가 붙는다
         AtomicReference<Optional<String>> ended = new AtomicReference<>();
+        // 로그인 감지는 수락돼야, 원격 화면은 탭에 붙어야 쓸 수 있다. 그 전에 닫히면 시간 안에 연결하지 못한 것이다
+        String readyEvent = operation == ServiceOperation.LOGIN_WATCH ? "accepted" : "attached";
+        AtomicBoolean ready = new AtomicBoolean();
         Runnable record = CallerLogContext.wrap(() -> ended.get().ifPresentOrElse(
-            reason -> BrowserActionLog.closed(operation, caller, started, reason),
+            reason -> BrowserActionLog.closed(operation, caller, started, ready.get(), reason),
             () -> BrowserActionLog.lost(operation, caller, started)));
         Consumer<Optional<String>> end = reason -> {
             if (ended.compareAndSet(null, reason)) {
@@ -149,7 +153,11 @@ public class BrowserServiceClient implements BrowserRemoteScreen {
         Channel channel;
         try {
             channel = transport.connect(request, key, event -> {
-                if ("closed".equals(event.path("type").asString(""))) {
+                String type = event.path("type").asString("");
+                if (readyEvent.equals(type)) {
+                    ready.set(true);
+                }
+                if ("closed".equals(type)) {
                     end.accept(Optional.of(event.path("reason").asString("")));
                 }
                 receive.accept(event);

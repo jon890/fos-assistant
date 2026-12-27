@@ -371,12 +371,14 @@ class BrowserServiceClientTest {
     @DisplayName("이어 둔 화면 연결은 열기와 닫기만 한 줄씩 남기고 사람의 입력과 겹친 끊김은 남기지 않는다")
     void logsOnlyOpenAndCloseOfTheRemoteScreen() {
         List<Runnable> losses = new ArrayList<>();
-        BrowserServiceClient client = new BrowserServiceClient(secret, streaming(losses), properties(), clock);
+        List<Consumer<JsonNode>> events = new ArrayList<>();
+        BrowserServiceClient client = new BrowserServiceClient(secret, streaming(events, losses), properties(), clock);
         Target target = new Target(CONTAINER, CDP);
         try (CapturedLogs logs = CapturedLogs.of(BrowserActionLog.class)) {
             BrowserRemoteScreen.Channel closed = client.connect(target, event -> {
             }, () -> {
             });
+            events.getFirst().accept(JSON.createObjectNode().put("type", "attached"));
             closed.send(Map.of("type", "input", "text", "private-typed"));
             closed.close("replaced");
             losses.getFirst().run();
@@ -393,8 +395,39 @@ class BrowserServiceClientTest {
     }
 
 
-    /** 보낸 입력을 버리고, 끊김을 테스트가 일으키는 연결이다. */
-    private static BrowserServiceTransport streaming(List<Runnable> losses) {
+    @Test
+    @DisplayName("원격 화면이 탭에 붙지 못하고 닫히면 성공이 아니라 실패로 남기고, 붙은 뒤의 중지는 성공으로 남긴다")
+    void logsUnattachedScreenAsFailed() {
+        assertThat(closing(ServiceOperation.SCREEN_STREAM, "accepted")).isEqualTo("failed not_connected stopped");
+        assertThat(closing(ServiceOperation.SCREEN_STREAM, "attached")).isEqualTo("ok null stopped");
+    }
+
+
+    @Test
+    @DisplayName("로그인 감지가 수락되지 못하고 닫히면 성공이 아니라 실패로 남기고, 수락된 뒤의 중지는 성공으로 남긴다")
+    void logsUnacceptedLoginWatchAsFailed() {
+        assertThat(closing(ServiceOperation.LOGIN_WATCH, "alert")).isEqualTo("failed not_connected stopped");
+        assertThat(closing(ServiceOperation.LOGIN_WATCH, "accepted")).isEqualTo("ok null stopped");
+    }
+
+
+    /** 그 사건 하나를 받은 뒤 까닭 없이 닫은 연결의 마지막 줄에서 결과, 원인, 종류만 고른다. */
+    private String closing(ServiceOperation operation, String event) {
+        List<Consumer<JsonNode>> events = new ArrayList<>();
+        BrowserServiceClient client = new BrowserServiceClient(secret, streaming(events, new ArrayList<>()), properties(), clock);
+        try (CapturedLogs logs = CapturedLogs.of(BrowserActionLog.class)) {
+            BrowserRemoteScreen.Channel channel = client.connect(operation, "test", new Target(CONTAINER, CDP), message -> {
+            }, () -> {
+            });
+            events.getFirst().accept(JSON.createObjectNode().put("type", event));
+            channel.close(null);
+            return logs.messages(Level.INFO).getLast().replaceAll(".* result=(\\w+) code=(\\w+) .* kind=(\\w+) .*", "$1 $2 $3");
+        }
+    }
+
+
+    /** 보낸 입력을 버리고, 받는 사건과 끊김을 테스트가 일으키는 연결이다. */
+    private static BrowserServiceTransport streaming(List<Consumer<JsonNode>> events, List<Runnable> losses) {
         return new BrowserServiceTransport() {
             @Override
             public Optional<ServiceResponse> send(ServiceRequest request) {
@@ -404,6 +437,7 @@ class BrowserServiceClientTest {
 
             @Override
             public BrowserRemoteScreen.Channel connect(ServiceRequest request, byte[] key, Consumer<JsonNode> receive, Runnable lost) {
+                events.add(receive);
                 losses.add(lost);
                 return mock(BrowserRemoteScreen.Channel.class);
             }

@@ -56,9 +56,9 @@ public final class BrowserActionLog {
     }
 
 
-    /** 이어 둔 연결을 까닭을 알고 닫았다. */
-    public static void closed(ServiceOperation operation, String caller, long startedNanos, String reason) {
-        write(operation, caller, startedNanos, null, null, word(reason));
+    /** 이어 둔 연결을 까닭을 알고 닫았다. 쓸 수 있게 되기 전에 닫았으면 실패로 남긴다. */
+    public static void closed(ServiceOperation operation, String caller, long startedNanos, boolean ready, String reason) {
+        write(operation, caller, startedNanos, ready ? null : "not_connected", null, word(reason));
     }
 
 
