@@ -18,7 +18,7 @@ import com.bifos.assistant.chat.conversation.application.CheckConversations;
 import com.bifos.assistant.chat.room.application.RoomConversations;
 import com.bifos.assistant.chat.turn.application.TurnCancellation;
 import com.bifos.assistant.chat.turn.application.TurnHandle;
-import com.bifos.assistant.chat.purge.application.CheckRunSpots;
+import com.bifos.assistant.chat.purge.application.service.CheckRunSpots;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ChatMessageRepository;
 import com.bifos.assistant.context.application.AssistantNameInstructions;
