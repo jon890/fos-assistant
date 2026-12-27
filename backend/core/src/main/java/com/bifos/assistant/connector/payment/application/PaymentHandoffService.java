@@ -255,10 +255,10 @@ public class PaymentHandoffService implements PaymentHandoffs {
     }
 
 
-    /** 카드를 띄운 비서에게 알릴, 결과를 아직 모르는 앞 결제다. 확인하는 중이거나 확인하지 못했다. 새 카드를 묶음으로 만들기 전에 부른다. 그런 결제가 없으면 비어 있다. */
+    /** 카드를 띄운 비서에게 알릴, 결과를 아직 모르는 앞 결제다. 확인하는 중이거나 확인하지 못했다. 새 카드에 적는 {@link #noteClosed} 와 같은 결제들을 본다. 새 카드를 묶음으로 만들기 전에 부른다. 그런 결제가 없으면 비어 있다. */
     private Optional<String> unsettledNotice(AgentExecution origin, List<PaymentFlow> earlier) {
-        List<PaymentFlow> unsettled = Stream.of(flows.checkingPayments(origin), flows.unknownPayments(origin),
-            earlier.stream().filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase()) || flow.phase() == PaymentPhase.UNKNOWN).toList())
+        List<PaymentFlow> unsettled = Stream.of(flows.checkingPayments(origin), flows.unknownPayments(origin), flows.unansweredPayments(origin),
+            Stream.concat(earlier.stream(), flows.relatedPayments(origin).stream()).filter(flow -> ChoiceSubmissions.AFTER_SENT.contains(flow.phase()) || flow.phase() == PaymentPhase.UNKNOWN).toList())
             .flatMap(List::stream).distinct().toList();
         return unsettled.isEmpty() ? Optional.empty() : Optional.of(UNSETTLED_PAYMENT.formatted(closedTexts(unsettled.stream())));
     }
