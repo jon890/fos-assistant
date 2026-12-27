@@ -150,7 +150,7 @@ flowchart TD
 
 한 줄은 두 자리에 둔다. 대기 줄에서 빠진 뒤에도 남아야 하는 한 줄(REQ8)이다.
 
-**도는 turn 안에 남는 행.** `chat_message.steer_state`(`VARCHAR(20)`, 값 검사 제약 없음)에 값 셋을 더한다. 마이그레이션은 없다. 칸 뜻은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_message` 에 적는다. 이 행은 모두 `steer_execution_id` 가 그 turn 의 루트 실행이고, 지금 steer 행처럼 그 turn 안에서 답과 행 번호로 섞이며 turn 을 열지 않는다.
+**도는 turn 안에 남는 행.** `chat_message.steer_state`(`VARCHAR(20)`, 값 검사 제약 없음)에 값 셋을 더한다. 마이그레이션은 없다. 칸 뜻은 [`SteerState`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/conversation/domain/type/SteerState.java) 에 적는다. 이 행은 모두 `steer_execution_id` 가 그 turn 의 루트 실행이고, 지금 steer 행처럼 그 turn 안에서 답과 행 번호로 섞이며 turn 을 열지 않는다.
 
 | 값 | 화면 글 | 생기는 때 |
 | --- | --- | --- |

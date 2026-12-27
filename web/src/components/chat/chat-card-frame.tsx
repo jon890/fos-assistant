@@ -57,7 +57,7 @@ export const ChatCardFrame = forwardRef<
       data-handoff-card={handoffId}
       style={style}
       className={cn(
-        "space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",
+        "flow-card space-y-2 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground",
         className,
       )}
     >

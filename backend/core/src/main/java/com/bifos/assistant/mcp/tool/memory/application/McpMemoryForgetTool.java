@@ -59,12 +59,6 @@ public class McpMemoryForgetTool implements McpTool<MemoryForgetArguments> {
 
 
     @Override
-    public String lead() {
-        return "Forget (delete) a memory the user explicitly asked to remove.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.WRITES_MEMORY, McpToolRule.NOT_IN_CHECK);
     }

@@ -50,9 +50,12 @@ const HEADINGS: readonly [SectionKind, RegExp][] = [
   ],
 ];
 
-/** 회사 정보와 저작권 표시. 여기부터는 공고의 글이 아니다. */
+/**
+ * 회사 정보와 저작권 표시. 여기부터는 공고의 글이 아니다.
+ * "(c)" 는 글자 번호로도 쓰므로 연도나 copyright 가 이어질 때만 저작권 표시로 본다.
+ */
 const PAGE_FOOTER =
-  /^(?:copyright\b|©|ⓒ|\(c\)\s)|^사업자\s*등록\s*번호|all\s+rights\s+reserved/i;
+  /^(?:copyright\b|©|ⓒ|\(c\)\s*(?:copyright\b|(?:19|20)\d{2}(?![\d\p{L}]|\s*년)))|^사업자\s*등록\s*번호|all\s+rights\s+reserved/iu;
 /** 화면 단추의 이름으로만 된 줄이다. */
 const BUTTONS =
   /^(?:(?:관심\s*공고(?:\s*등록)?|공유(?:하기)?|(?:입사\s*)?지원하기|스크랩|인쇄(?:하기)?|닫기|목록(?:으로|보기)?|이전|다음|로그인|맨\s*위로|top|버튼)\s*)+$/i;
@@ -105,8 +108,8 @@ function headingOf(
 const compact = (text: string): string =>
   text.replace(/\s+/g, "").toLowerCase();
 
-/** 공고 제목 다음부터 첫 절 제목 앞까지의 글이다. 접수 기간 같은 안내는 이름과 값 줄을 함께 뺀다. */
-function introAfterTitle(lines: string[]): string {
+/** 첫 절 제목 앞까지의 글이다. 접수 기간 같은 안내는 이름과 값 줄을 함께 뺀다. */
+function introBeforeSections(lines: string[]): string {
   const intro: string[] = [];
   for (let index = 0; index < lines.length; index++) {
     const next = headingOf(lines[index]);
@@ -122,15 +125,17 @@ function introAfterTitle(lines: string[]): string {
  *
  * 자격만 찾았으면 공고 제목 다음부터 첫 절 제목 앞까지를 업무로 둔다. 모르는 절 제목의 글도 남는다.
  * 업무와 자격을 모두 못 찾으면 메뉴나 안내 글과 가릴 수 없으므로 모두 비운다.
+ * `bodyOnly` 는 메뉴가 없는 본문 상자만 넘겼다는 뜻이다. 공고 제목을 찾지 않고 처음부터 읽는다.
  */
 export function readPostingSections(
   html: string,
   title: string,
+  { bodyOnly = false }: { bodyOnly?: boolean } = {},
 ): PostingSections {
   const page = pageLines(html).filter((line) => !BUTTONS.test(line));
-  const titleIndex = page.findIndex((line) =>
-    compact(line).includes(compact(title)),
-  );
+  const titleIndex = bodyOnly
+    ? -1
+    : page.findIndex((line) => compact(line).includes(compact(title)));
   // 제목 앞은 메뉴다. 메뉴의 "직무소개" 를 공고의 절로 읽지 않는다.
   const lines = page.slice(titleIndex + 1);
   const found: Record<SectionKind, string[]> = {
@@ -151,7 +156,9 @@ export function readPostingSections(
   if (!mainTasks && !requirements)
     return { mainTasks: "", requirements: "", preferred: "" };
   return {
-    mainTasks: mainTasks || (titleIndex < 0 ? "" : introAfterTitle(lines)),
+    mainTasks:
+      mainTasks ||
+      (bodyOnly || titleIndex >= 0 ? introBeforeSections(lines) : ""),
     requirements,
     preferred: found.preferred.join(" "),
   };

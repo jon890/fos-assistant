@@ -55,8 +55,11 @@ function readOptions(command: string, args: readonly string[]): Options {
       ]),
     ),
   });
+  // 남은 인자는 토큰이 든 주소일 수 있어 값을 싣지 않는다.
   if (positional.length > 0)
-    throw new Error(`모르는 인자입니다: ${positional[0]}`);
+    throw new Error(
+      `옵션 이름 없이 남은 인자가 ${positional.length}개 있습니다. 값은 옵션 이름 바로 뒤에 적고, 띄어쓰기가 있으면 따옴표로 묶습니다.`,
+    );
   return (name) => options[`--${name}`] as string | undefined;
 }
 

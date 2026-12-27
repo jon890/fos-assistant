@@ -17,8 +17,8 @@ import lombok.experimental.Accessors;
 /**
  * 대화에 올린 사진 한 장이나 문서 하나다. 본문은 파일로 두고 이 행은 그 파일을 가리키기만 한다.
  *
- * <p>행을 지우지 않는다. 파일을 지우면 {@code deletedAt} 을 적어, 지난 대화에 그 자리에 사진이
- * 있었다는 것을 남긴다.
+ * <p>보관 기간이 지나도 행은 지우지 않는다. 파일을 지우면 {@code deletedAt} 을 적어, 지난 대화에 그 자리에 사진이
+ * 있었다는 것을 남긴다. 사용자가 대화를 지우면 정리 작업이 파일과 행을 함께 지운다.
  */
 @Entity
 @Table(name = "chat_attachment")
@@ -46,7 +46,7 @@ public class ChatAttachment extends CreatedAtEntity {
     @Getter
     private Long messageId;
 
-    /** 같은 메시지 안에서 사진이 놓인 자리다. 0부터 시작한다. */
+    /** 같은 메시지 안에서 사용자가 고른 순서다. 0부터 시작한다. 화면, 실행 입력, 사진 순번이 함께 쓰고, 지운 첨부도 그 자리를 차지한다. */
     @Column(name = "position", nullable = false)
     @Getter
     private int position;
@@ -65,6 +65,7 @@ public class ChatAttachment extends CreatedAtEntity {
     @Getter
     private String storedName;
 
+    /** 문서는 브라우저가 보낸 형식이 아니라 올린 이름의 확장자로 정한다({@link AttachmentDocuments}). */
     @Column(name = "content_type", nullable = false, length = 100)
     @Getter
     private String contentType;
@@ -73,7 +74,7 @@ public class ChatAttachment extends CreatedAtEntity {
     @Getter
     private long byteSize;
 
-    /** 이 시각이 지나면 파일을 지운다. 볼 수 있는지는 정하지 않는다. */
+    /** 이 시각이 지나면 파일을 지운다. 파일 정리가 늦어도 원본과 관찰은 이 시각부터 내주지 않는다. */
     @Column(name = "expires_at", nullable = false)
     @Getter
     private Instant expiresAt;
@@ -92,7 +93,7 @@ public class ChatAttachment extends CreatedAtEntity {
      * 만든 그림을 블로그 원고에 넣으려고 만든 사본이면 그 그림 행 번호다(ADR-20261120 / generated-image-draft).
      *
      * <p>사본은 메시지에 묶지 않는다. 그래서 대화 화면과 사진 순번, 실행 입력의 사진 참조 목록에 나오지 않는다.
-     * 사용자가 올린 사진이면 비어 있다.
+     * 사용자가 올린 사진이면 비어 있다. 대화 정리가 그림 행도 함께 지우므로 외래 키를 두지 않는다.
      */
     @Column(name = "source_artifact_id")
     @Getter
