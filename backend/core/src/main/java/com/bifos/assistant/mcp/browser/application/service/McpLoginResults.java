@@ -71,7 +71,9 @@ public class McpLoginResults {
             }
             if (signedIn) {
                 scope.signedIn(caller);
-                site.ifPresent(each -> progress.signedIn(caller.user(), caller.originExecution(), page.get().id(), each, written));
+                // 어느 값이 맞았는지 몰라 저장한 값에 적지 않았어도, 값을 넣은 뒤의 로그인이면 기다리는 곳에 알린다
+                boolean filled = work.isPresent() && trail.settled(userId, work.get()) || written;
+                site.ifPresent(each -> progress.signedIn(caller.user(), caller.originExecution(), page.get().id(), each, filled));
             }
         } catch (RuntimeException ex) {
             log.warn("login result failed executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
@@ -105,7 +107,7 @@ public class McpLoginResults {
     }
 
 
-    /** 비서가 주소를 새로 연다. 값을 넣은 사이트가 아니면 그 로그인의 결과를 이 화면에서 읽지 않는다. 던지지 않는다. */
+    /** 비서가 주소를 새로 연다. 값을 넣은 사이트가 아니면 그 값의 결과를 이 화면에서 읽지 않는다. 던지지 않는다. */
     public void opened(McpCaller caller, String url) {
         trace(caller, url, trail::opened);
     }
@@ -146,6 +148,7 @@ public class McpLoginResults {
 
     /** 읽은 화면의 사이트에 저장한 로그인이나 기억한 간편 로그인이 있으면 읽기 결과의 {@code login} 칸이다. 값과 아이디는 없다. 던지지 않는다. */
     public Optional<Map<String, Object>> hint(McpCaller caller, String url) {
+        trace(caller, url, trail::seen);
         try {
             return LoginSites.urlSite(url).flatMap(site -> saved.hint(caller.user().id(), site, progress.workOf(caller.originExecution()).orElse(null)))
                 .map(hint -> {
