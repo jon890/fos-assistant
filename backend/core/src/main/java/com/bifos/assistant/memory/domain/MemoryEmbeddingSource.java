@@ -5,7 +5,7 @@ import com.bifos.assistant.memory.domain.type.MemoryScope;
 /**
  * 임베딩할 항목 하나의 푼 글이다.
  *
- * @param ownerId {@code USER} 면 주인 사용자 번호, {@code GROUP} 이면 그룹 번호. 지문을 만들 주인 key 를 고른다
+ * @param ownerId 주인 사용자 번호. 지문을 만들 주인 key 를 고른다
  */
 public record MemoryEmbeddingSource(Long memoryId, MemoryScope scope, Long ownerId, String title, String content) {
 

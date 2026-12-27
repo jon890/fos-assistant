@@ -530,7 +530,7 @@ public class MemoryMerges {
             return Map.of();
         }
         return memories.findAllById(ids).stream()
-            .filter(memory -> memory.isReadableBy(user.id(), user.groupId()) && memory.readable())
+            .filter(memory -> memory.isReadableBy(user.id()) && memory.readable())
             .collect(Collectors.toMap(Memory::id, Memory::title, (left, right) -> left, TreeMap::new));
     }
 

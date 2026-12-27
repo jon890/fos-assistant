@@ -54,8 +54,8 @@ class MemoryRelevanceSearch {
             return new MemorySearchPage(List.of(), null, queryVector.isEmpty() ? MemoryRelevance.SEARCH_KEYWORD : MemoryRelevance.SEARCH_HYBRID);
         }
         List<MemorySearchCandidate> found = candidates.candidatesFor(
-            user.id(), access.groupScope(user.groupId()), access.unrestricted() ? null : access.collections(),
-            memories -> executionReads.forExecution(memories.stream().filter(access::allows).toList(), access.personalOnly()));
+            user.id(), access.unrestricted() ? null : access.collections(),
+            memories -> executionReads.forExecution(memories.stream().filter(access::allows).toList(), access.organizing()));
         RelevanceResult result = relevance.score(
             stripped,
             queryVector,
@@ -93,7 +93,7 @@ class MemoryRelevanceSearch {
             .filter(memory -> memory.kinds().overlaps(kinds) && (cursor.afterId() == null || memory.id() < cursor.afterId()))
             .filter(memory -> access.allows(memory) && memory.readable())
             .toList();
-        List<Memory> visible = executionReads.forExecution(matched, access.personalOnly());
+        List<Memory> visible = executionReads.forExecution(matched, access.organizing());
         List<MemoryKindsItem> items = visible.stream().limit(limit)
             .map(memory -> new MemoryKindsItem(memory.id(), memory.title(), memory.kinds().keys(), memory.updatedAt()))
             .toList();

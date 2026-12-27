@@ -84,7 +84,7 @@ public class MemoryTopicSimilarity {
             .stream()
             .filter(memory -> memory.readable() && access.allows(memory))
             .filter(memory -> MemoryTopics.comparable(memory.documentKey(), documentKey))
-            .toList(), access.personalOnly());
+            .toList(), access.organizing());
         if (candidates.isEmpty() || candidates.stream().anyMatch(memory -> memory.title().equals(title) && memory.content().equals(content))) {
             return List.of();
         }

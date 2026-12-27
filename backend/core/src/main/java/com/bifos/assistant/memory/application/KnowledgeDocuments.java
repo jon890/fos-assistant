@@ -433,7 +433,7 @@ public class KnowledgeDocuments {
                 .filter(found -> MemoryTopics.personal(found) && found.readable() && memoryService.readableByTool(found, access))
                 .findFirst()
                 .or(() -> merges.resolveOldKey(user.id(), key).filter(found -> found.readable() && memoryService.readableByTool(found, access)))
-                .flatMap(found -> executionReads.forExecution(List.of(found), access.personalOnly()).stream().findFirst());
+                .flatMap(found -> executionReads.forExecution(List.of(found), access.organizing()).stream().findFirst());
             text.append("\n- [[").append(key).append("]] ")
                 .append(target.map(found -> "번호 " + found.id() + ": " + found.title()).orElse("없음"));
         }

@@ -131,7 +131,7 @@ public class MemoryProfileHolds {
 
 
     private static KeyOwner owner(StoredMemoryText stored) {
-        return stored.scope() == MemoryScope.GROUP ? KeyOwner.group(stored.ownerId()) : KeyOwner.user(stored.ownerId());
+        return KeyOwner.user(stored.ownerId());
     }
 
 
