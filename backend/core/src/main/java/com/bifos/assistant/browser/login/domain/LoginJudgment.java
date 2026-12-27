@@ -115,12 +115,12 @@ public record LoginJudgment(
 
 
     /**
-     * 로그인 칸이나 간편 로그인 단추는 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 사람에게 넘기지 않고
-     * 서버가 누른다.
+     * 로그인 칸은 없고, 로그인 화면으로 들어가는 단추(가린 안내 창을 닫는 단추 포함)를 스스로 누를 단추로 골랐다. 가입 안내창처럼 간편 로그인 단추가 함께
+     * 있어도 같다. 사람에게 넘기지 않고 서버가 누른다.
      */
     public boolean entrance() {
         return login && stage == JudgeStage.CREDENTIALS && !blocked && username == null && password == null && code == null && captcha == null
-            && consent == null && providers.isEmpty() && flow.auto() != null;
+            && consent == null && flow.auto() != null && providers.stream().noneMatch(provider -> flow.auto().equals(provider.n()));
     }
 
 
