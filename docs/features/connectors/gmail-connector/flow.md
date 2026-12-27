@@ -225,8 +225,15 @@ MCP 서버 이름은 `gmail` 이다. 인자는 읽기 도구 `search_messages` �
 | `GMAIL_SEND_UNKNOWN` | `outcome_unknown` | | 보내기나 답장의 보내는 요청(`messages/send`)을 보낸 뒤 시간 안에 답이 없거나, 연결이 끊겼거나, 응답을 읽지 못했거나, Gmail API 가 5xx 로 답했다. 메일이 나갔는지 모른다. 승인 줄은 실패가 아니라 `UNKNOWN` 으로 남는다 |
 | `GMAIL_UNAVAILABLE` | `unavailable` | `retry_later`, 세부 `changed_count` | 읽는 요청이나 토큰 요청이 연결하지 못했거나, 시간 안에 답이 없거나, 5xx 를 받았다. 읽기를 모두 합친 상한에 닿아 쓰기를 보내지 않고 멈췄다. 읽기와 쓰기 모두 Gmail API 가 3xx, 429 나 위에 없는 4xx 로 답했다. 403 이어도 본문의 까닭이 `userRateLimitExceeded`, `rateLimitExceeded`, `dailyLimitExceeded` 이면 호출 한도 초과라 여기 든다. 읽는 요청의 응답을 읽지 못했다. 토큰 endpoint 가 `invalid_grant` 와 `invalid_client` 밖의 오류로 답했다. 토큰 통로가 503 이나 그 밖의 실패로 답했거나 토큰 없는 본문을 줬다 |
 
-오류 결과는 코드와 위 표의 세부만 담는다. `GMAIL_UNAVAILABLE` 의 `changed_count` 는 메일함을 바꾸기 전에 멈췄을 때만 0 으로 들어가고, 앞선 쓰기가 됐거나 됐는지 모르면 빠진다.
-승인 실행이 실패하면 공통 어휘와 함께 서버의 코드, 복구 어휘, 세부 값이 에이전트에 닿는다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 일반 403 인 `GMAIL_FORBIDDEN` 은 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+오류가 싣는 칸은 가는 길에 따라 다르다.
+
+| 길 | 싣는 칸 |
+| --- | --- |
+| 도구 결과. 에이전트가 도구를 직접 부를 때 | 코드와 도구가 붙인 칸 전부. 위 표의 세부에 더해 `GMAIL_NOT_MOVED` 의 `reason`, `starred_subjects`, `matched_count_is_minimum` 같은 나머지 칸, 다시 보내고도 실패한 읽기의 `reason`, `remaining_attempts`, `retry_after_seconds`, 휴지통 도구의 `GMAIL_WRITE_UNKNOWN` 이 싣는 번호와 수 |
+| 승인 실행이 에이전트에 옮기는 것 | 공통 어휘, 코드, 복구 어휘와 위 표의 세부. 세부는 `details` 에 선언한 정수와 boolean 만이다([플러그인 연결](../../../../connectors/README.md) 의 「오류 복구 계약」). 도구가 붙인 나머지 칸은 가지 않는다 |
+
+일반 403 인 `GMAIL_FORBIDDEN` 은 어느 길에서도 코드만 닿고 Google 의 오류 글은 닿지 않는다.
+`changed_count` 는 메일함을 바꾸기 전에 멈췄을 때만 0 으로 들어가고, 앞선 쓰기가 됐거나 됐는지 모르면 빠진다. 도구가 모르는 예외로 멈춰도 `GMAIL_UNAVAILABLE` 이고 같은 규칙을 따른다. 이때 예외의 종류만 진단 줄에 남기고 예외의 글은 남기지 않는다.
 Google 이 준 오류 글과 요청한 주소는 결과와 로그에 싣지 않는다.
 도구 인자는 모두 문자열이다. 숫자나 객체를 보내면 MCP SDK 가 서버 처리 전에 타입 오류로 거절한다. 이 오류는 JSON 결과가 아니어서 현재 공통 승인 경로에서 `unavailable` 로 보일 수 있다. 이 경우 연결 재시도보다 인자 타입을 먼저 확인한다.
 외부 호출의 제한 시간은 호출마다 15초(파일 보내기는 40초)이고, 도구마다의 읽기 상한은 [Gmail 의 읽기 상한](../connector-base/design.md#gmail-의-읽기-상한) 이 갖는다. 대시보드가 확인 도구를 기다리는 시간은 10초라, Google 이 느리게 답하면 등록과 연결 확인이 서버의 제한 시간보다 먼저 `unavailable` 로 끝난다. 일시 실패한 읽기만 한 번 더 부르고 쓰기는 다시 부르지 않는다. 보내기가 시간 안에 답하지 않았을 때 다시 부르면 메일이 두 번 나갈 수 있다.
