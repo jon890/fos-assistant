@@ -103,3 +103,16 @@ export function leaveLayer(
   window.history.replaceState(rest, "");
   router.replace(href);
 }
+
+/**
+ * 이 화면을 그대로 둔 채 주소만 새 이력 칸으로 옮긴다. 층(고르기)이 열려 있으면 층의 칸을 새 주소로 덮고 그 위에 층의 칸을 다시 넣는다.
+ * 그래서 뒤로 가기는 먼저 층을 닫고, 한 번 더 누르면 옮기기 전 주소로 간다. Next.js 가 바뀐 주소를 `useSearchParams` 에 맞춘다.
+ */
+export function moveUnderLayer(href: string): void {
+  if (!markedNow()) {
+    window.history.pushState(null, "", href);
+    return;
+  }
+  window.history.replaceState(null, "", href);
+  window.history.pushState({ [LAYER_KEY]: true }, "", href);
+}
