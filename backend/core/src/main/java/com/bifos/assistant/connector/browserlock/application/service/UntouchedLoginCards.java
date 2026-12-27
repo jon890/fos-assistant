@@ -1,20 +1,21 @@
-package com.bifos.assistant.connector.browserlock.application;
+package com.bifos.assistant.connector.browserlock.application.service;
 
 import com.bifos.assistant.browser.lock.application.BrowserHumanCharge;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.lock.application.dto.HumanCharge;
 import com.bifos.assistant.browser.login.application.CardLoginFinish;
-import com.bifos.assistant.browser.login.application.LoginCardGate;
+import com.bifos.assistant.browser.login.application.ReloginGate;
 import com.bifos.assistant.connector.action.application.CardBrowserKeys;
 import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.domain.ControlPlaneActions;
 import com.bifos.assistant.connector.action.domain.type.HandoffNeed;
 import com.bifos.assistant.connector.action.domain.type.HandoffOutcome;
+import com.bifos.assistant.connector.browserlock.application.ConnectorBrowserHumanCards;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.mcp.browser.application.port.EarlierLoginCards;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import java.time.Instant;
@@ -39,7 +40,7 @@ public class UntouchedLoginCards implements EarlierLoginCards {
     private final DelegatedSubtaskRepository subtasks;
     private final Subtasks work;
     private final BrowserHumanCharge charge;
-    private final LoginCardGate gate;
+    private final ReloginGate gate;
     private final CardLoginFinish loginFinish;
     private final CardBrowserKeys keys;
     private final ConnectorHandoffs closer;
