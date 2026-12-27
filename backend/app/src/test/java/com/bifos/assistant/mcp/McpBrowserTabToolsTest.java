@@ -1354,9 +1354,9 @@ class McpBrowserTabToolsTest {
             .when(loginScreens).digest(any(), eq("TAB1"));
         judgeRuns.answer("{\"login\": false, \"done\": true}");
 
-        // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 이 대화는 읽기 전용이라 서버가 이어 간다
+        // 연결 없이 Control Plane 이 낸 줄이라 연결이 끊겼다고 막지 않는다. 서버가 이어 간다
         assertThat(buttons.close(current(dad), conversation.id(), card.publicId(), HandoffCloseOutcome.DONE))
-            .isIn(HandoffCloseResult.CONTINUE, HandoffCloseResult.RESUMED);
+            .isEqualTo(HandoffCloseResult.RESUMED);
     }
 
 

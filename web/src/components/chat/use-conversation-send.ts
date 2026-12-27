@@ -113,6 +113,8 @@ export function useConversationSend({
         role: "USER",
         content: text,
         senderName: null,
+        // 저장된 줄로 바뀌기 전에도 부탁 상자의 머리가 보낸 시각을 보인다
+        createdAt: new Date().toISOString(),
         attachments,
         reply,
         // 저장 전에 띄우는 줄도 서버가 저장할 줄과 같은 표시를 갖는다. 질문 카드 답의 표시는 저장하지 않는다

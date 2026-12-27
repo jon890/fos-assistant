@@ -1130,6 +1130,12 @@ public class BrowserLogins {
     }
 
 
+    /** 닫은 카드를 다시 열었다. 닫힌 표시를 빼 다음 읽기가 카드를 새로 준비하게 한다. */
+    public void reopened(UUID key) {
+        closed.remove(key);
+    }
+
+
     /** 진행 기록의 보존 시각부터 {@link #LIFETIME} 이 지난 기록을 닫고 받은 지 그만큼 지난 값을 지운다(설계 DECISION25). 로그인하지 못한 값은 지우기 전에 저장한다. */
     @Scheduled(fixedDelayString = "${assistant.browser.sweep-interval}", initialDelayString = "${assistant.browser.sweep-interval}")
     public void expire() {

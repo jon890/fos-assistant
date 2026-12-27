@@ -58,7 +58,7 @@ class ArtifactWriteServiceTest {
             .thenReturn(6L);
 
         ArtifactWriteResult result = new ArtifactWriteService(access, store, fetcher(), mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class))
-            .write(USER, new ArtifactWriteRequest(publicId, "test/index.html", "한글", null, null, null));
+            .write(USER, 7L, new ArtifactWriteRequest(publicId, "test/index.html", "한글", null, null, null));
 
         assertThat(result).isEqualTo(new ArtifactWriteResult("test/index.html", 6L));
     }
@@ -78,17 +78,18 @@ class ArtifactWriteServiceTest {
         when(store.write(42L, "b.css", exactLimit)).thenReturn((long)exactLimit.length);
         ArtifactWriteService service = new ArtifactWriteService(access, store, fetcher(), mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class));
 
-        assertThat(service.write(USER, new ArtifactWriteRequest(publicId, "a.css", "", null, null, null))
+        assertThat(service.write(USER, 7L, new ArtifactWriteRequest(publicId, "a.css", "", null, null, null))
             .byteSize())
                 .isZero();
         assertThat(service.write(
             USER,
+            7L,
             new ArtifactWriteRequest(
                 publicId, "b.css", new String(exactLimit, StandardCharsets.ISO_8859_1), null, null, null))
             .byteSize())
                 .isEqualTo(exactLimit.length);
         assertThatThrownBy(() -> service.write(
-            USER, new ArtifactWriteRequest(publicId, "c.css", "가".repeat((5 * 1024 * 1024 / 3) + 1), null, null, null)))
+            USER, 7L, new ArtifactWriteRequest(publicId, "c.css", "가".repeat((5 * 1024 * 1024 / 3) + 1), null, null, null)))
                 .isInstanceOfSatisfying(
                     ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.VALIDATION_FAILED));
     }
@@ -106,6 +107,7 @@ class ArtifactWriteServiceTest {
         assertThatThrownBy(() -> new ArtifactWriteService(access, store, fetcher(), mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class))
             .write(
                 USER,
+                7L,
                 new ArtifactWriteRequest(publicId, "a.png", null, "https://images.example.com/a.png", null, null)))
                     .isInstanceOfSatisfying(
                         ApiException.class, ex -> assertThat(ex.code()).isEqualTo(ErrorCode.CONVERSATION_NOT_FOUND));
@@ -125,9 +127,9 @@ class ArtifactWriteServiceTest {
         ArtifactWriteService service = new ArtifactWriteService(access, store, fetcher(), mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class));
 
         assertThatThrownBy(() -> service.write(
-            USER, new ArtifactWriteRequest(publicId, "a.html", "본문", "https://example.com/a.html", null, null)))
+            USER, 7L, new ArtifactWriteRequest(publicId, "a.html", "본문", "https://example.com/a.html", null, null)))
                 .isInstanceOf(ApiException.class);
-        assertThatThrownBy(() -> service.write(USER, new ArtifactWriteRequest(publicId, "a.svg", "본문", null, null, null)))
+        assertThatThrownBy(() -> service.write(USER, 7L, new ArtifactWriteRequest(publicId, "a.svg", "본문", null, null, null)))
             .isInstanceOf(ApiException.class);
 
         verify(access, Mockito.times(2)).requireOwn(USER, publicId);
@@ -162,6 +164,7 @@ class ArtifactWriteServiceTest {
         assertThat(new ArtifactWriteService(access, store, source, mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class))
             .write(
                 USER,
+                7L,
                 new ArtifactWriteRequest(publicId, "a.png", null,
                     "https://storep-phinf.pstatic.net/ogq_abc123/original_4.png?type=p100_100", null, null)))
                         .isEqualTo(new ArtifactWriteResult("a.png", 3L));
@@ -188,6 +191,7 @@ class ArtifactWriteServiceTest {
         assertThatThrownBy(() -> new ArtifactWriteService(access, store, source, mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class))
             .write(
                 USER,
+                7L,
                 new ArtifactWriteRequest(
                     publicId, "../a.png", null, "https://images.example.com/a.png", null, null)))
                         .isInstanceOfSatisfying(
@@ -218,6 +222,7 @@ class ArtifactWriteServiceTest {
                 .thenThrow(new ApiException(ErrorCode.CONVERSATION_NOT_FOUND, "missing"));
             assertThatThrownBy(() -> service.write(
                 USER,
+                7L,
                 new ArtifactWriteRequest(publicId, "a.png", null, "https://images.example.com/a.png", null, null)))
                     .isInstanceOfSatisfying(
                         ApiException.class,
@@ -249,6 +254,7 @@ class ArtifactWriteServiceTest {
         assertThatThrownBy(() -> new ArtifactWriteService(access, store, source, mock(ArtifactVaultMeta.class), mock(ChatArtifactWriter.class))
             .write(
                 USER,
+                7L,
                 new ArtifactWriteRequest(publicId, "a.png", null, "https://images.example.com/a.png", null, null)))
                     .isInstanceOfSatisfying(ApiException.class,
                         ex -> assertThat(ex.code()).isEqualTo(ErrorCode.INTERNAL_ERROR));

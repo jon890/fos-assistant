@@ -19,7 +19,7 @@ import com.bifos.assistant.memory.application.MemoryService;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.entity.MemoryRevision;
 import com.bifos.assistant.memory.infra.repository.MemoryRevisionRepository;
-import com.bifos.assistant.memory.maintenance.application.MemoryMaintenanceJob;
+import com.bifos.assistant.memory.maintenance.application.service.MemoryMaintenanceJob;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
 import com.bifos.assistant.memory.infra.repository.MemoryRepository;

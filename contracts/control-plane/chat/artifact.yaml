@@ -22,6 +22,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: agent
+        in: query
+        required: false
+        description: 만든 에이전트로 거른다. 목록 응답의 agents 에 있는 key 를 그대로 보낸다. 모르는 값이나 볼 수 없는 에이전트의 값이면 줄이 없다. 비우면 만든 에이전트를 모르는 파일까지 모두 조회한다.
+        schema:
+          type: string
       - name: before
         in: query
         required: false
@@ -401,7 +407,7 @@ components:
           description: 오류가 없으면 null 이다
     VaultListView:
       type: object
-      required: [items, nextCursor, usedBytes, quotaBytes, full]
+      required: [items, nextCursor, usedBytes, quotaBytes, full, agents]
       properties:
         items:
           type: array
@@ -419,3 +425,19 @@ components:
           format: int64
         full:
           type: boolean
+        agents:
+          type: array
+          description: 지금 파일이 있는 에이전트다. 다른 조건과 상관없이 요청자의 모든 파일에서 뽑는다. 이름 순이고 지운 에이전트는 하나로 묶어 맨 뒤에 둔다. 볼 수 없는 에이전트는 없다
+          items:
+            $ref: '#/components/schemas/VaultAgentView'
+    VaultAgentView:
+      type: object
+      required: [key, name]
+      properties:
+        key:
+          type: string
+          description: 목록 조건 agent 로 보낼 값이다
+        name:
+          type: string
+          nullable: true
+          description: 에이전트의 지금 이름이다. 지운 에이전트면 null 이다

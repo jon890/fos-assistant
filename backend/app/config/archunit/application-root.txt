@@ -341,9 +341,6 @@ DeployCheckRuns
 DeployCheckService
 DeployIntake
 DeployIntakeClock
-DirectedWriteChecks
-DirectedWriteJudge
-DirectedWriteReader
 DocumentInputSection
 DraftImageCopies
 ElsewhereWaits
@@ -536,9 +533,6 @@ MemoryHeldRevisions
 MemoryItems
 MemoryJobChecks
 MemoryLinks
-MemoryMaintenanceApplier
-MemoryMaintenanceJob
-MemoryMaintenanceRules
 MemoryMaintenanceSchedule
 MemoryMerges
 MemoryOrganizeCheck
@@ -560,7 +554,6 @@ MemoryTexts
 MemoryTopicKeys
 MemoryTopicSimilarity
 MemoryUseService
-MemoryUserPurge
 MemoryVectorCache
 MentionInputs
 MentionLines
@@ -936,6 +929,5 @@ RelayToolRecorder
 RestoredTargets
 RunWrites
 SharedQuotaGate
-TaskRunWrites
 WaitingConnections
 YieldedLoginCards
