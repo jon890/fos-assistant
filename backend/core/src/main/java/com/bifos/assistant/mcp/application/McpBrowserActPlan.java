@@ -651,7 +651,7 @@ public class McpBrowserActPlan {
      * @param shown 덮은 요소의 번호를 비서가 읽은 화면에 맞추는 것({@link BrowserPurchaseGrant#shown})
      */
     Map<String, Object> execute(BrowserPageActs acts, BrowserTabRequests requests, McpCaller caller, BrowserActRequest request,
-        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown) {
+        PageActLog actLog, PageActScreen view, UnaryOperator<Cover> shown, Runnable acted) {
         boolean stop = request.stopLabel() != null;
         if (stop) {
             // 거절할 넘기기면 앞 단계도 하지 않는다. 수량처럼 거듭하면 달라지는 단계를 비서가 다시 부르며 두 번 하지 않게 한다
@@ -662,6 +662,9 @@ public class McpBrowserActPlan {
         }
         PageActResult result = acts.act(caller.browserKey(), view, request.screen(),
             request.steps().stream().map(BrowserActRequest.Step::step).toList(), stop, actLog);
+        if (result.done() > 0) {
+            acted.run();
+        }
         String status = result.status().name().toLowerCase(Locale.ROOT);
         if (result.status() == PageActStatus.HANDED_OFF) {
             return handOff(requests, caller, request.tabId(), result.done(), request.stopPayment(), request.sheet(), withDialogs(Map.of(), result.dialogs()));

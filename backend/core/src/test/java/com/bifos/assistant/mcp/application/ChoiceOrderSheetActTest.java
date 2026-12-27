@@ -13,6 +13,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.mcp.browser.application.support.TakeoverJudge;
+import java.time.Clock;
+import com.bifos.assistant.memory.application.port.LaterUserMessages;
 import com.bifos.assistant.browser.application.BrowserAgentControl;
 import com.bifos.assistant.browser.application.BrowserPageActs;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -48,6 +52,8 @@ import com.bifos.assistant.mcp.browser.application.LoginBoundary;
 import com.bifos.assistant.mcp.browser.application.McpBrowserClicks;
 import com.bifos.assistant.mcp.browser.application.McpBrowserRetries;
 import com.bifos.assistant.mcp.browser.application.support.MoneyActionJudge;
+import com.bifos.assistant.mcp.browser.application.service.BlockedPurchaseScreens;
+import com.bifos.assistant.usage.execution.application.ExecutionQuestions;
 import com.bifos.assistant.mcp.browser.application.service.MoneyPressGate;
 import com.bifos.assistant.mcp.browser.application.TestBrowserScopes;
 import com.bifos.assistant.mcp.domain.BrowserToolText;
@@ -78,6 +84,8 @@ import org.junit.jupiter.api.Test;
  * 마지막 선택으로 승인받아 맡은 구매 탭을 비서가 purchase 를 붙이지 않고 조작할 때다. 비서가 읽은 화면은 구매용 읽기라 요소의 effect 와 delegatable 이 일반 읽기와 다르다.
  */
 class ChoiceOrderSheetActTest {
+    private final BlockedPurchaseScreens blockedScreens = new BlockedPurchaseScreens(mock(ExecutionQuestions.class), mock(LaterUserMessages.class), mock(DelegatedAsks.class), mock(TakeoverJudge.class),
+        Clock.systemUTC());
     private static final McpBrowserTabDefinitions RESOURCES = new McpBrowserTabDefinitions();
     private static final MoneyPress MONEY = new MoneyPress(MoneyPress.Kind.NONE, false, "약관 칸을 켠다");
     private static final List<PageStep> AGREE = List.of(PageStep.click("e1"));
@@ -126,7 +134,7 @@ class ChoiceOrderSheetActTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(ModelScreenText.class)), grant, new McpBrowserRetries(), RESOURCES, sites, null));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty(), mock(ModelScreenText.class)), grant, new McpBrowserRetries(), RESOURCES, sites, null, blockedScreens), blockedScreens);
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }
