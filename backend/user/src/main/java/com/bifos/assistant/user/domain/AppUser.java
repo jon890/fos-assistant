@@ -21,7 +21,7 @@ import org.hibernate.annotations.ColumnDefault;
  * 실제로 들어온 적이 있는 사용자다. 그룹의 첫 사용자가 {@code ADMIN} 이고 그 뒤로는 {@code MEMBER} 다.
  *
  * <p>{@code insertable = false} 나 {@code updatable = false} 인 칸은 전용 쿼리로만 쓴다. 먼저 읽어 둔 엔티티를 뒤에 저장하면서 옛 값으로 덮지 않게 하려는
- * 것이다. 읽은 값의 일부만 바꾸는 {@code push_devices} 와 프로필 칸은 쓰는 쪽이 사용자 줄을 먼저 잠근다.
+ * 것이다. 읽은 값의 일부만 바꾸는 {@code push_devices}, {@code provider_credentials}, 프로필 칸은 쓰는 쪽이 사용자 줄을 먼저 잠근다.
  */
 @Entity
 @Table(name = "app_user")
