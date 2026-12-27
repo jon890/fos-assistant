@@ -341,6 +341,7 @@
           "id": 7,
           "tabId": "A",
           "truncated": false,
+          "url": "https://screen.example/form",
           "kind": "confirm",
           "message": "저장할까요?"
         }

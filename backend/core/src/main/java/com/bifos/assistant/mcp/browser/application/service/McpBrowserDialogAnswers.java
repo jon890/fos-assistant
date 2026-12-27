@@ -18,6 +18,7 @@ import com.bifos.assistant.mcp.browser.application.support.DialogAnswerReplies;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,8 +46,8 @@ public class McpBrowserDialogAnswers {
     public boolean answerable(McpCaller caller, PageDialog open) {
         try {
             Optional<BrowserWindow> current = tabs.current(caller.browserKey());
-            return open.number() != null && current.isPresent() && !purchase.dialogHumanOnly(caller, current.get().id(), current.get().url())
-                && (open.tabId().equals(current.get().id()) || !purchase.dialogHumanOnly(caller, open.tabId(), url(caller, open.tabId())));
+            return open.number() != null && current.isPresent() && !humanOnly(caller, current.get().id(), current.get().url(), open)
+                && (open.tabId().equals(current.get().id()) || !humanOnly(caller, open.tabId(), url(caller, open.tabId()), open));
         } catch (RuntimeException ex) {
             log.warn("답할 수 있는 창인지 확인하지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return false;
@@ -85,12 +86,20 @@ public class McpBrowserDialogAnswers {
             return DialogAnswered.refused(refusal, accept).with(screen.dialogs());
         }
         // 읽는 사이 지금 화면이 바뀌었거나 창이 다른 탭에 떴을 수 있다. 두 탭을 모두 본다
-        for (String tab : List.of(screen.tabId(), open.tabId())) {
-            if (!tab.equals(current.get().id()) && purchase.dialogHumanOnly(caller, tab, url(caller, tab))) {
-                return DialogAnswered.refused(DialogAnswerStatus.HUMAN_ONLY, accept);
-            }
+        if (Stream.of(screen.tabId(), open.tabId()).distinct().anyMatch(tab -> humanOnly(caller, tab, url(caller, tab), open))) {
+            return DialogAnswered.refused(DialogAnswerStatus.HUMAN_ONLY, accept);
         }
         return answers.answer(caller.browserKey(), screen.tabId(), open, accept, text, sites.get(), actLog);
+    }
+
+
+    /**
+     * 구매, 결제, 인증과 이어진 탭이거나 읽은 뒤 주소가 바뀐 탭인가. 창이 뜬 탭의 주소는 창이 뜬 순간의 문서로 본다. 주소를 열다 떠나기 확인에 멈추면 탭 목록에는 아직 열리지
+     * 않은 새 주소가 있어서다. 그 주소를 모르는 앞 이미지면 탭 목록의 것으로 본다.
+     */
+    private boolean humanOnly(McpCaller caller, String tab, String url, PageDialog open) {
+        String document = tab.equals(open.tabId()) && open.pageUrl() != null ? open.pageUrl() : url;
+        return purchase.dialogHumanOnly(caller, tab, url) || purchase.movedSinceRead(caller, tab, document);
     }
 
 

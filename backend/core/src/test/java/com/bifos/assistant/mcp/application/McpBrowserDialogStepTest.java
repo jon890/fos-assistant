@@ -274,6 +274,24 @@ class McpBrowserDialogStepTest {
 
 
     @Test
+    @DisplayName("읽고 글을 쓴 뒤 다른 주소를 열다 뜬 떠나기 확인에도 번호를 담는다")
+    void offersNumberWhenLeavingWrittenPage() {
+        PageDialogs leaving = new PageDialogs(new PageDialog("beforeunload", "저장할까요?", 3L, "T1", URL), List.of());
+        ScreenRead page = page("T1", false);
+        when(tabs.read(any(), any(), any())).thenReturn(page);
+        tools.read(caller);
+        when(acts.act(any(), any(), any(), any(), anyBoolean(), any())).thenReturn(new PageActResult(PageActStatus.DONE, 1, "T1"));
+        tools.act(caller, List.of(PageStep.type("e1", "연습")), false, false, null, null);
+        String next = "https://blog.example.test/";
+        when(tabs.current(caller.browserKey())).thenReturn(Optional.of(new BrowserWindow("T1", "", next)));
+        when(tabs.list(any(), any())).thenReturn(new BrowserTabs(true, List.of(new BrowserWindow("T1", "", next))));
+        when(tabs.open(any(), any(), any(), anyBoolean(), any())).thenThrow(new BrowserNavigationException("dialog_open", "", leaving));
+
+        assertNumber(tools.open(caller, next), true);
+    }
+
+
+    @Test
     @DisplayName("답이 갔는지 모르면 실패로 세지 않고 다시 답하지 말고 화면을 읽게 한다")
     void readsWhenAnswerIsUnknown() {
         answers(DialogAnswerStatus.UNKNOWN);

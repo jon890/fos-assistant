@@ -110,8 +110,15 @@ public interface BrowserScreenLink {
      * @param message 창의 글. 비서가 읽으면 안 되는 탭의 창이거나 글이 없으면 빈 글이다
      * @param number 답할 창을 가리키는 번호. 비서가 답할 수 있는 창에만 있고, 아니거나 글이 잘렸으면 null 이다
      * @param tabId 그 창이 뜬 탭. 지금 화면의 탭과 다를 수 있다. 번호와 함께만 있고 비서 도구에는 내보내지 않는다
+     * @param pageUrl 창이 뜬 순간 그 탭에 열려 있던 문서의 주소. 탭 목록의 주소는 아직 열리지 않은 새 주소일 수 있다. 번호와 함께만 있고, 모르는 앞 이미지면 null 이다. 비서
+     * 도구에는 내보내지 않는다
      */
-    record PageDialog(String kind, String message, Long number, String tabId) {
+    record PageDialog(String kind, String message, Long number, String tabId, String pageUrl) {
+        public PageDialog(String kind, String message, Long number, String tabId) {
+            this(kind, message, number, tabId, null);
+        }
+
+
         public PageDialog(String kind, String message) {
             this(kind, message, null, null);
         }

@@ -463,7 +463,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
         long number = truncated ? 0 : dialog.path("id").asLong(0);
         Optional<String> tab = tabId(dialog.path("tabId")).filter(id -> number > 0);
         return Optional.of(new PageDialog(kind, message.length() > MAX_DIALOG_MESSAGE ? message.substring(0, MAX_DIALOG_MESSAGE) : message,
-            tab.isPresent() ? number : null, tab.orElse(null)));
+            tab.isPresent() ? number : null, tab.orElse(null), tab.isPresent() ? text(dialog.path("url")) : null));
     }
 
 

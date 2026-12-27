@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SHOP } from "../support/live-browser.ts";
 import { desk, RULES } from "./dialog-desk.ts";
 
 test(
@@ -46,12 +47,20 @@ test(
       quick(left);
       const dialog =
         by === "주소" ? left.answer.dialog : left.answer.result!.dialog;
-      const { id, kind, message } = dialog as {
+      const { id, kind, message, url } = dialog as {
         id: number;
+        url: string;
         kind: string;
         message: string;
       };
       assert.equal(kind, "beforeunload");
+      assert.equal(url, SHOP + "form", "떠나려는 문서의 주소다");
+      if (by === "주소")
+        assert.deepEqual(
+          (await live.tabs()).map((each) => each.url),
+          [SHOP],
+          "탭 목록은 아직 열리지 않은 새 주소를 준다",
+        );
       assert.match(message, /확인.*떠나.*저장하지 않은 입력이 사라진다/);
       assert.match(message, /취소.*이 화면에 남/);
       const blocked = await read();

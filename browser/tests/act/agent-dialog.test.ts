@@ -195,6 +195,7 @@ test(
             id: dialog.id,
             tabId: tab,
             truncated: false,
+            url: SHOP + kind,
             kind,
             message: PRIVATE,
           });
@@ -210,6 +211,25 @@ test(
           await goesOn(tab);
         },
       );
+
+    await t.test(
+      "창의 주소는 문서를 바꾸지 않고 옮긴 주소이고, 프레임이 띄운 창이면 탭의 맨 위 문서의 주소다",
+      async () => {
+        for (const from of ["window", "frames[0]"]) {
+          live.pages.set(
+            "/moves",
+            "<iframe></iframe>" +
+              button(
+                "확인하기",
+                `history.pushState(0,'','/moved');${from}.confirm('저장할까요?')`,
+              ),
+          );
+          const { tab, dialog } = await stuck("moves");
+          assert.equal(dialog.url, SHOP + "moved", from);
+          await respond(tab, dialog.id!, false);
+        }
+      },
+    );
 
     await t.test(
       "글이 500자를 넘는 창은 잘렸다고 알리고, 정확히 500자이면 잘리지 않았다고 알린다",

@@ -34,6 +34,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.worklog.application.dto.WorkLogContext;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionEnded;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -132,6 +133,50 @@ class McpBrowserDialogAnswersTest {
         purchase.remember(caller, page("T1", false, false, URL + "#top"));
         assertThat(service().answerable(caller, CONFIRM)).isTrue();
         assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.ANSWERED);
+    }
+
+
+    @Test
+    @DisplayName("다른 탭을 읽고 돌아와도 탭마다 마지막에 읽은 주소와 견주고, 실행이 끝나면 잊는다")
+    void remembersAddressPerTab() {
+        purchase.remember(caller, page("T1", false, false, "https://shop.example.test/cart"));
+        purchase.remember(caller, page("T2", false, false));
+
+        refusedForHuman();
+        assertThat(service().answerable(caller, CONFIRM)).isFalse();
+        purchase.onExecutionEnded(new ExecutionEnded(30L));
+        assertThat(service().answerable(caller, CONFIRM)).as("다른 실행이 끝났다").isFalse();
+        purchase.onExecutionEnded(new ExecutionEnded(31L));
+        assertThat(service().answerable(caller, CONFIRM)).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("주소를 기억하는 탭의 상한을 넘으면 기억하지 못한 탭의 창은 답하지 않는다")
+    void refusesTabBeyondRememberedLimit() {
+        for (int i = 0; i < 64; i++) {
+            purchase.remember(caller, page("N" + i, false, false));
+        }
+        refusedForHuman();
+    }
+
+
+    @Test
+    @DisplayName("다른 주소를 열다 뜬 떠나기 확인은 탭 목록이 새 주소를 보여도 떠나려는 문서의 주소로 견줘 답하고, 그 문서를 모르거나 결제 화면으로 읽은 탭이면 답하지 않는다")
+    void comparesDocumentThatOpenedDialog() {
+        String form = "https://blog.example.test/form";
+        purchase.remember(caller, page("T1", false, false, form));
+        shows(new PageDialog("beforeunload", "", 3L, "T1"));
+        refusedForHuman();
+        shows(new PageDialog("beforeunload", "", 3L, "T1", URL));
+        refusedForHuman();
+        PageDialog leaving = new PageDialog("beforeunload", "", 3L, "T1", form);
+        shows(leaving);
+        assertThat(service().answerable(caller, leaving)).isTrue();
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.ANSWERED);
+        purchase.guard(caller, page("T1", true, false, form));
+        assertThat(service().answerable(caller, leaving)).isFalse();
+        assertThat(answer(3).status()).isEqualTo(DialogAnswerStatus.HUMAN_ONLY);
     }
 
 

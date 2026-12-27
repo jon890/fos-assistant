@@ -7,6 +7,7 @@ import com.bifos.assistant.runtime.application.dto.RunResult;
 import com.bifos.assistant.runtime.application.dto.SessionRuntime;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.model.domain.ModelChoice;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionEnded;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
 import com.bifos.assistant.worklog.application.WorkLogResults;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -33,6 +35,7 @@ public class ExecutionCompletionRecorder {
     private final ExecutionOutputs outputs;
     private final WorkLogResults workLogs;
     private final TransactionTemplate transactions;
+    private final ApplicationEventPublisher events;
 
 
     /**
@@ -215,14 +218,19 @@ public class ExecutionCompletionRecorder {
 
 
     /**
-     * 끝난 실행에서 hook 결과가 오지 않은 작업 기록 줄을 결과 모름으로 채운다(ADR-20261203 / work-log). 새 트랜잭션에서 하고, 실패해도 실행
-     * 마무리는 그대로 남긴다. 실행 기록은 실패해도 남긴다.
+     * 끝난 실행에서 hook 결과가 오지 않은 작업 기록 줄을 결과 모름으로 채운다(ADR-20261203 / work-log). 새 트랜잭션에서 하고, 이어서
+     * 끝난 것을 알린다. 어느 쪽이 실패해도 실행 마무리는 그대로 남긴다. 실행 기록은 실패해도 남긴다.
      */
     private void finished(AgentExecution execution) {
         try {
             workLogs.settleUnfinished(execution.id());
         } catch (RuntimeException ex) {
             log.warn("끝난 실행의 작업 기록 결과를 채우지 못했다 executionId={} reason={}", execution.id(), ex.getClass().getSimpleName());
+        }
+        try {
+            events.publishEvent(new ExecutionEnded(execution.id()));
+        } catch (RuntimeException ex) {
+            log.warn("실행이 끝난 것을 알리지 못했다 executionId={} reason={}", execution.id(), ex.getClass().getSimpleName());
         }
     }
 

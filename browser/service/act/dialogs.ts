@@ -7,12 +7,16 @@ import { parseKey, STREAM } from "../server/protocol.ts";
 import { Submissions } from "./submissions.ts";
 import type { CdpHttp } from "../server/operations.ts";
 
-/** truncated 는 상한을 넘어 글의 뒤가 잘렸는가다. */
+/**
+ * truncated 는 상한을 넘어 글의 뒤가 잘렸는가다.
+ * pageUrl 은 창이 뜬 순간 그 탭에 열려 있던 문서의 주소다. 화면 동작이 보는 창에만 있다.
+ */
 export type Dialog = {
   id: number;
   kind: string;
   message: string;
   truncated?: boolean;
+  pageUrl?: string;
 };
 /**
  * 화면 동작이 보는 창이다. urls 는 창이 뜬 순간의 탭 주소와 창을 띄운 프레임의 주소이고, 닫아도 되는 사이트인지 정할 때만 쓴다.
@@ -21,6 +25,7 @@ export type Dialog = {
 export type TabDialog = Dialog & { urls: string[]; framed: boolean };
 type OpenDialog = {
   view: Dialog;
+  pageUrl?: string;
   urls: string[];
   framed: boolean;
   defaultPrompt?: string;
@@ -222,6 +227,14 @@ export class Dialogs {
         frames.set(frame.id, frame);
         return;
       }
+      // 문서를 바꾸지 않고 주소만 바꾼 것이다(history.pushState)
+      if (method === "Page.navigatedWithinDocument") {
+        const id = String(params.frameId);
+        const frame = frames.get(id);
+        if (frame) frames.set(id, { ...frame, url: String(params.url) });
+        if (id === tabId) top = String(params.url);
+        return;
+      }
       // 탭의 맨 위 프레임 번호는 탭 번호와 같다
       if (method === "Page.frameStartedNavigating") {
         if (
@@ -255,6 +268,8 @@ export class Dialogs {
       if (method === "Page.javascriptDialogOpening") {
         this.open.set(tabId, {
           urls: openedAt(frames, top, params),
+          // 주소를 열다 떠나기 확인에 멈추면 탭 목록은 아직 열리지 않은 새 주소를 준다(2026-12-27 실측)
+          pageUrl: params.frameId === tabId ? String(params.url) : top,
           framed: params.frameId !== tabId,
           view: {
             id: ++this.serial,
@@ -322,6 +337,7 @@ export class Dialogs {
         tabId,
         dialog: open && {
           ...open.view,
+          pageUrl: open.pageUrl,
           urls: open.urls,
           framed: open.framed,
         },

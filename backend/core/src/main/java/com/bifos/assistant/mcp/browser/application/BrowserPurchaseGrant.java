@@ -2,6 +2,7 @@ package com.bifos.assistant.mcp.browser.application;
 
 import com.bifos.assistant.browser.domain.BrowserScreenLink.Cover;
 import com.bifos.assistant.orchestration.delegation.application.DelegationOutput;
+import com.bifos.assistant.usage.execution.application.dto.ExecutionEnded;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -51,6 +52,7 @@ import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.runtime.application.BrowserToolSites;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 /** 사용자가 읽은 탭과 현재 요소, 주문 준비 권한을 함께 확인한다. */
@@ -71,6 +73,8 @@ public class BrowserPurchaseGrant {
      */
     private static final Set<PageActStatus> NOT_PRESSED = EnumSet.of(PageActStatus.BROWSER_STOPPED, PageActStatus.UNKNOWN_TAB,
         PageActStatus.NON_PUBLIC_ADDRESS, PageActStatus.NOT_LOGGED, PageActStatus.PAGE_CHANGED, PageActStatus.SCREEN_CHANGED, PageActStatus.PAGE_WAITING);
+    /** 한 실행이 주소를 기억하는 탭의 상한이다. 넘어서 읽은 탭은 견줄 수 없어 사람이 답할 창으로 본다. */
+    private static final int MAX_ADDRESSES = 64;
     private final PurchaseTabGrants grants;
     private final PurchasePreparationGrants preparation;
     private final BrowserTabControl tabs;
@@ -80,6 +84,8 @@ public class BrowserPurchaseGrant {
     private final PurchaseSubmissions submissions;
     private final BrowserToolSites toolSites;
     private final Map<Long, Observation> reads = new LinkedHashMap<>();
+    /** 실행마다 탭별로 마지막에 읽은 주소다. 다른 탭을 읽고 돌아와도 남는다. 실행이 끝나면 지운다. */
+    private final Map<Long, Map<String, String>> addresses = new LinkedHashMap<>();
     private final Map<Long, Assignment> assigned = new LinkedHashMap<>();
     /** 구매로 등록한 일이 쓰던 탭과 마지막 사이트다. 그 일이 끝난 뒤 다른 답이 같은 화면을 만나도 구매와 이어 본다. */
     private final Map<String, PurchaseTab> purchaseTabs = new LinkedHashMap<>();
@@ -283,14 +289,34 @@ public class BrowserPurchaseGrant {
         PageRead read = screen.read();
         guardedTabs.remove(screen.tabId());
         guard(caller, screen);
-        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), Objects.toString(screen.documentUrl(), ""), read.document(), bound,
+        reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
             read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
         if (reads.size() > 1024) {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
             assigned.remove(expired);
+            addresses.remove(expired);
         }
+        rememberAddress(caller.executionId(), screen);
+    }
+
+
+    private void rememberAddress(Long executionId, ScreenRead screen) {
+        if (screen.tabId() == null) {
+            return;
+        }
+        Map<String, String> urls = addresses.computeIfAbsent(executionId, id -> new LinkedHashMap<>());
+        if (urls.size() < MAX_ADDRESSES || urls.containsKey(screen.tabId())) {
+            urls.put(screen.tabId(), Objects.toString(screen.documentUrl(), ""));
+        }
+    }
+
+
+    /** 끝난 실행이 읽은 주소를 잊는다. */
+    @EventListener
+    public synchronized void onExecutionEnded(ExecutionEnded ended) {
+        addresses.remove(ended.executionId());
     }
 
 
@@ -752,7 +778,7 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private record Observation(Long user, String tab, String url, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
+    private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */
@@ -946,20 +972,27 @@ public class BrowserPurchaseGrant {
 
 
     /**
-     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭과, 이 실행이 마지막으로 읽은
-     * 뒤 주소가 바뀌어 무슨 화면인지 모르는 탭도 그렇다고 본다. 창의 글로는 판단하지 않는다.
+     * 그 탭에 뜬 창을 사람만 답해야 하는가. {@link #purchaseRelated} 에 더해, 앞의 다른 실행이 마지막에 결제나 인증 화면으로 읽은 탭도 그렇다고 본다. 창의 글로는
+     * 판단하지 않는다.
      */
     public boolean dialogHumanOnly(McpCaller caller, String tabId, String url) {
         synchronized (this) {
             if (caller.user().id().equals(guardedTabs.get(tabId))) {
                 return true;
             }
-            Observation seen = reads.get(caller.executionId());
-            if (seen != null && tabId.equals(seen.tab()) && !seen.url().isEmpty() && !seen.url().split("#", 2)[0].equals(url.split("#", 2)[0])) {
-                return true;
-            }
         }
         return purchaseRelated(caller, tabId, url);
+    }
+
+
+    /** 이 실행이 그 탭을 마지막으로 읽은 뒤 주소가 바뀌어 무슨 화면인지 모르는가. {@code #} 뒤는 보지 않는다. 읽은 적 없는 탭이면 거짓이다. */
+    public synchronized boolean movedSinceRead(McpCaller caller, String tabId, String url) {
+        Map<String, String> urls = addresses.getOrDefault(caller.executionId(), Map.of());
+        String seen = urls.get(tabId);
+        if (seen == null) {
+            return urls.size() >= MAX_ADDRESSES;
+        }
+        return !seen.isEmpty() && !seen.split("#", 2)[0].equals(url.split("#", 2)[0]);
     }
 
 
