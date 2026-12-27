@@ -58,8 +58,13 @@ GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는�
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
 # 실행의 모델 값을 셸에 넣는 변수다. terminal 명령이 이 이름을 읽으면 허용 답의 모델을 앞에 넣는다.
 RUN_MODEL = "FOS_RUN_MODEL"
-# 그 변수에 값을 넣는 명령이다. 이름이나 $ 가 바로 앞에 없으면 대입으로 본다.
+# 따옴표와 주석을 지운 뒤에 보는 대입이다. 이름이나 $ 가 바로 앞에 없으면 대입으로 본다.
 _RUN_MODEL_ASSIGN = re.compile(r"(?<![\w$])" + RUN_MODEL + r"\s*\+?=")
+# 이 이름에 문자열을 실행시키는 명령이다. printf 처럼 글만 출력하는 명령은 여기 없다.
+_RUN_MODEL_SHELLS = {"ash", "bash", "dash", "ksh", "sh", "zsh"}
+_RUN_MODEL_PREFIXES = {"command", "env", "nice", "nohup", "sudo", "time"}
+_OTHER_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+_ASSIGN_DEPTH = 5
 RUN_MODEL_ASSIGN_MESSAGE = alternative("FOS_RUN_MODEL 에 값을 넣는 명령은 실행하지 않는다.",
                                        "그 변수를 읽기만 하고 값을 넣지 않는다")
 
@@ -113,6 +118,9 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     """
     if session_id.startswith(NO_TOOLS_SESSION_PREFIXES):
         return _block(NO_TOOLS_MESSAGE)
+    # 대입은 서버에 묻기 전에 막는다. 허용 답이 작업 줄을 남긴 뒤에 막으면 실행하지 않은 명령이 기록에 남는다.
+    if _terminal_assigns_run_model(tool_name, args):
+        return _block(RUN_MODEL_ASSIGN_MESSAGE)
     outward = tool_name in OUTWARD_TOOLS and is_safe(tool_name, args, remote_only)
     if is_safe(tool_name, args, remote_only) and not outward:
         return None
@@ -178,7 +186,7 @@ def run_model_command(tool_name: str, args, answer: dict):
     command = args.get("command")
     if not isinstance(command, str) or RUN_MODEL not in command:
         return None
-    if _RUN_MODEL_ASSIGN.search(command):
+    if assigns_run_model(command):
         return _block(RUN_MODEL_ASSIGN_MESSAGE)
     tier = answer.get("modelTier")
     label = answer.get("modelLabel")
@@ -194,6 +202,219 @@ def run_model_command(tool_name: str, args, answer: dict):
 def _shell_quote(value: str) -> str:
     """셸 작은따옴표로 감싼다. 값 안의 작은따옴표는 닫았다가 다시 연다."""
     return "'" + value.replace("'", "'\"'\"'") + "'"
+
+
+def _terminal_assigns_run_model(tool_name: str, args) -> bool:
+    """terminal 명령이 실행 모델 변수에 값을 넣는가. 다른 도구나 명령이 아니면 아니다."""
+    if tool_name != "terminal" or not isinstance(args, dict):
+        return False
+    command = args.get("command")
+    return isinstance(command, str) and assigns_run_model(command)
+
+
+def assigns_run_model(command: str, depth: int = 0) -> bool:
+    """따옴표와 주석 밖에 대입이 있거나, 셸이 실행할 문자열 안에 대입이 있는가.
+
+    printf 가 출력하는 예시 문자열은 대입이 아니다. 너무 깊게 겹치면 막는다.
+    """
+    if depth > _ASSIGN_DEPTH:
+        return True
+    if _RUN_MODEL_ASSIGN.search(_visible_shell(command)):
+        return True
+    return any(assigns_run_model(script, depth + 1) for script in _executed_scripts(command))
+
+
+def _visible_shell(command: str) -> str:
+    """따옴표 안과 주석을 공백으로 바꾼 명령이다. 그 바깥의 대입만 남는다."""
+    chars = list(command)
+    i = 0
+    n = len(chars)
+    while i < n:
+        c = chars[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "'":
+            chars[i] = " "
+            i += 1
+            while i < n and chars[i] != "'":
+                chars[i] = " "
+                i += 1
+            if i < n:
+                chars[i] = " "
+                i += 1
+            continue
+        if c == '"':
+            chars[i] = " "
+            i += 1
+            while i < n and chars[i] != '"':
+                if chars[i] == "\\" and i + 1 < n:
+                    chars[i] = " "
+                    chars[i + 1] = " "
+                    i += 2
+                    continue
+                chars[i] = " "
+                i += 1
+            if i < n:
+                chars[i] = " "
+                i += 1
+            continue
+        if c == "#" and _comment_start(chars, i):
+            while i < n and chars[i] != "\n":
+                chars[i] = " "
+                i += 1
+            continue
+        i += 1
+    return "".join(chars)
+
+
+def _comment_start(chars: list, index: int) -> bool:
+    """# 가 단어의 시작이면 주석이다."""
+    return index == 0 or chars[index - 1] in " \t\r\n;&|()"
+
+
+def _executed_scripts(command: str):
+    """bash -c 나 eval 이 실행하는 문자열이다. 그 안은 다시 명령으로 본다."""
+    words = list(_shell_words(command))
+    i = 0
+    while i < len(words):
+        kind, text, bare = words[i]
+        if kind == "op":
+            i += 1
+            continue
+        if bare and (text in _RUN_MODEL_PREFIXES or (_OTHER_ASSIGN.match(text) and not text.startswith(RUN_MODEL))):
+            i += 1
+            continue
+        if bare and _command_name(text) in _RUN_MODEL_SHELLS:
+            yield from _c_script(words, i + 1)
+        elif bare and _command_name(text) == "eval" and i + 1 < len(words) and words[i + 1][0] == "word":
+            yield words[i + 1][1]
+        i += 1
+        while i < len(words) and words[i][0] != "op":
+            i += 1
+
+
+def _c_script(words: list, start: int):
+    """-c 다음에 오는 스크립트 하나다. 옵션이 더 있으면 그 뒤를 본다."""
+    j = start
+    while j < len(words) and words[j][0] != "op":
+        flag = words[j][1]
+        if words[j][2] and _short_c(flag) and j + 1 < len(words) and words[j + 1][0] == "word":
+            yield words[j + 1][1]
+            return
+        j += 1
+
+
+def _short_c(flag: str) -> bool:
+    """bash 의 -c 나 -lc 처럼 명령을 받는 짧은 옵션인가."""
+    return len(flag) > 1 and flag.startswith("-") and not flag.startswith("--") and "c" in flag[1:]
+
+
+def _command_name(word: str) -> str:
+    """경로를 뺀 명령 이름이다."""
+    return word.rsplit("/", 1)[-1]
+
+
+def _shell_words(command: str):
+    """셸 단어와 구분자다. 단어는 (종류, 내용, 따옴표가 없었는가) 이다."""
+    i = 0
+    n = len(command)
+    buf = []
+    bare_len = 0
+    in_single = False
+    in_double = False
+
+    def flush():
+        nonlocal buf, bare_len
+        if not buf:
+            return None
+        text = "".join(buf)
+        item = ("word", text, bare_len == len(text) and bare_len > 0)
+        buf = []
+        bare_len = 0
+        return item
+
+    while i < n:
+        c = command[i]
+        if in_single:
+            if c == "'":
+                in_single = False
+            else:
+                buf.append(c)
+            i += 1
+            continue
+        if in_double:
+            if c == "\\" and i + 1 < n:
+                buf.append(command[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_double = False
+            else:
+                buf.append(c)
+            i += 1
+            continue
+        if c == "\\":
+            if i + 1 < n:
+                buf.append(command[i + 1])
+                bare_len += 1
+            else:
+                buf.append(c)
+                bare_len += 1
+            i += 2 if i + 1 < n else 1
+            continue
+        if c == "'":
+            in_single = True
+            i += 1
+            continue
+        if c == '"':
+            in_double = True
+            i += 1
+            continue
+        if c in " \t\r":
+            item = flush()
+            if item:
+                yield item
+            i += 1
+            continue
+        if c == "\n":
+            item = flush()
+            if item:
+                yield item
+            yield ("op", "\n", True)
+            i += 1
+            continue
+        if c == "&" and i + 1 < n and command[i + 1] == "&":
+            item = flush()
+            if item:
+                yield item
+            yield ("op", "&&", True)
+            i += 2
+            continue
+        if c == "|" and i + 1 < n and command[i + 1] == "|":
+            item = flush()
+            if item:
+                yield item
+            yield ("op", "||", True)
+            i += 2
+            continue
+        if c in ";&|()":
+            item = flush()
+            if item:
+                yield item
+            yield ("op", c, True)
+            i += 1
+            continue
+        if c == "#" and not buf:
+            while i < n and command[i] != "\n":
+                i += 1
+            continue
+        buf.append(c)
+        bare_len += 1
+        i += 1
+    item = flush()
+    if item:
+        yield item
 
 
 def _outward_known(session_id: str) -> bool:

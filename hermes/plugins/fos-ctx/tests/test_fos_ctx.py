@@ -1345,18 +1345,38 @@ class ToolGuardTest(GuardServerFixture):
                          "export FOS_RUN_MODEL='HIGH:'\n" + command)
 
     def test_run_model_assignment_is_blocked(self):
-        """FOS_RUN_MODEL 에 값을 넣는 명령은 막는다."""
+        """FOS_RUN_MODEL 에 값을 넣는 명령은 서버에 묻기 전에 막는다."""
         self.answer = (200, json.dumps({"decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5"}).encode())
         commands = ("export FOS_RUN_MODEL=HIGH:fake", "FOS_RUN_MODEL=x", "echo hi; FOS_RUN_MODEL=x",
                     "echo ok\nFOS_RUN_MODEL=bad", "env FOS_RUN_MODEL=HIGH:x node app.js",
                     "A=1 FOS_RUN_MODEL=x node app.js", "export A=1 FOS_RUN_MODEL=x",
-                    "bash -c 'FOS_RUN_MODEL=x node app.js'", "FOS_RUN_MODEL+=x")
+                    "bash -c 'FOS_RUN_MODEL=x node app.js'", "sh -c \"FOS_RUN_MODEL=x\"",
+                    "eval 'FOS_RUN_MODEL=x'", "FOS_RUN_MODEL+=x")
         for command in commands:
             with self.subTest(command=command):
+                self.requests.clear()
                 result = self.call("terminal", args={"command": command})
                 self.assertEqual(result["action"], "block")
                 self.assertIn("FOS_RUN_MODEL", result["message"])
                 self.assertIn("다음 방법:", result["message"])
+                self.assertEqual(self.requests, [])
+
+    def test_run_model_quoted_example_is_not_an_assignment(self):
+        """인용부호나 주석 안의 표기는 대입이 아니므로 출력하고 모델을 앞에 넣는다."""
+        self.answer = (200, json.dumps({
+            "decision": "allow", "modelTier": "HIGH", "modelLabel": "Sonnet 4.5",
+        }).encode())
+        commands = ("printf '%s\\n' 'FOS_RUN_MODEL=example'",
+                    "echo 'FOS_RUN_MODEL=example'",
+                    "echo \"$FOS_RUN_MODEL\" # FOS_RUN_MODEL=x")
+        for command in commands:
+            with self.subTest(command=command):
+                self.requests.clear()
+                result = self.call("terminal", args={"command": command})
+                self.assertEqual(result, {"action": "modify", "args": {
+                    "command": "export FOS_RUN_MODEL='HIGH:Sonnet 4.5'\n" + command,
+                }})
+                self.assertEqual(len(self.requests), 1)
 
     def test_terminal_without_run_model_stays_unchanged(self):
         """FOS_RUN_MODEL 이 없는 terminal 명령과 다른 도구는 고치지 않는다."""
