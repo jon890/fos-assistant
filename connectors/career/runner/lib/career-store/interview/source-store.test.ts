@@ -8,7 +8,7 @@ import { InterviewSourceStore } from "./source-store.ts";
 
 afterEach(cleanupCareerWorkspaces);
 
-test("기본 면접 출처가 추가할 때와 같은 계약을 만족한다", () => {
+test("기본 면접 출처가 추가할 때와 같은 계약을 만족하고 주소도 바뀌지 않는다", () => {
   const { db } = createCareerWorkspace();
   for (const { enabled, note, ...source } of new InterviewSourceStore(
     db,
@@ -22,5 +22,6 @@ test("기본 면접 출처가 추가할 때와 같은 계약을 만족한다", (
       key: source.sourceKey,
       error: undefined,
     });
+    expect(parsed.data?.url).toBe(source.url);
   }
 });

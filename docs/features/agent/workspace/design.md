@@ -103,7 +103,7 @@
 
 ### 데이터
 
-`chat_artifact` 에 칸 넷을 더한다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`data-schema.md`](../../../../backend/docs/data-schema.md) 의 `chat_artifact` 절이 갖는다.
+`chat_artifact` 에 칸 넷을 더한다. 새 표는 만들지 않는다. 칸의 정의는 마이그레이션과 [`ChatArtifact`](../../../../backend/core/src/main/java/com/bifos/assistant/chat/artifact/domain/entity/ChatArtifact.java) 가 갖는다.
 
 | 칸 | 뜻 |
 | --- | --- |
