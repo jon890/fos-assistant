@@ -302,7 +302,7 @@ Hermes는 대역을 쓰며 실제 파일 원본과 외부 서비스는 이 검�
 | 예약 작업 | [task](../core/src/main/java/com/bifos/assistant/task/domain/Task.java), [task_run](../core/src/main/java/com/bifos/assistant/task/domain/TaskRun.java) |
 | 먼저 살펴보기 | [proactive_check](../core/src/main/java/com/bifos/assistant/proactive/check/domain/ProactiveCheck.java), [knowledge_seed](../core/src/main/java/com/bifos/assistant/proactive/seed/domain/entity/KnowledgeSeed.java) |
 | 제안에 대한 반응 | [decision_feedback_event](../core/src/main/java/com/bifos/assistant/feedback/domain/entity/FeedbackEvent.java) |
-| 품질 확인 | [quality_run](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java), [quality_model_call](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
+| 품질 확인의 호출 순번 | [quality_model_call](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) |
 | 배포 받지 않기 | [deploy_pause](../core/src/main/java/com/bifos/assistant/deploy/domain/entity/DeployPause.java) |
 | 암호화 key 와 서버 비밀값 | [user_data_key](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/UserDataKey.java), [server_secret](../shared/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) |
 
@@ -916,13 +916,19 @@ action을 지우면 실행 내용도 지운다.
 
 ## 품질 확인 표
 
-### quality_run
+평가, 시나리오, 배포 뒤 확인의 기록은 비서 DB 가 아니라 평가 DB 에 있다. 이름과 계정이 다르고 두 DB 사이에 외래 키가 없다. 표와 칸은 `backend/quality/src/main/resources/db/eval-migration/` 이, 두 DB 에 쓰는 순서는 [평가 DB 설계](../../docs/features/admin/admin-eval-service/design.md#평가-db) 가 갖는다.
 
-배포 뒤 확인, 묶음 평가, 시나리오 확인 한 번이 한 줄이다. 엔티티는 [`QualityRun`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java) 다.
+### eval_run
+
+평가 DB 의 표다. 배포 뒤 확인, 묶음 평가, 시나리오 확인 한 번이 한 줄이다. JPA 엔티티가 아니라 [`EvalRunStore`](../quality/src/main/java/com/bifos/assistant/quality/store/infra/repository/EvalRunStore.java) 가 [`QualityRun`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityRun.java) 으로 읽고 쓴다.
+
+### eval_item
+
+평가 DB 의 표다. 묶음 평가의 문항 하나를 한 번 돌린 결과가 한 줄이다. `detail` 이 원본이고 나머지 칸은 거기서 뽑는다.
 
 ### quality_model_call
 
-도는 묶음 평가와 시나리오의 모델 호출 순번이나 턴 종료 하나가 한 줄이다. 엔티티는 [`QualityModelCall`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) 다.
+도는 묶음 평가와 시나리오의 모델 호출 순번이나 턴 종료 하나가 한 줄이다. `run_public_id` 는 평가 DB 의 `eval_run.public_id` 이고 외래 키가 없다. 평가를 끝내며 비운다. 엔티티는 [`QualityModelCall`](../quality/src/main/java/com/bifos/assistant/quality/domain/QualityModelCall.java) 다.
 
 ## 배포 받지 않기 표
 

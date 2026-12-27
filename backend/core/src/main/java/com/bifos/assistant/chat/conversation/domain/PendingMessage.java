@@ -141,6 +141,12 @@ public record PendingMessage(
     }
 
 
+    /** 서버가 열린 질문 카드의 답으로 확인한 글이면 그 카드가 든 답이다. 그런 글은 대기 줄에 넣을 때 그 답을 가리키게 한다. 아니면 null 이다. */
+    public Long askMessageId() {
+        return followed.executionId() == null ? null : replyMessageId;
+    }
+
+
     /** 이 글로 도는 답을 멈추는 중이다. */
     public boolean stopping() {
         return judgment == PendingJudgment.STOPPING || judgment == PendingJudgment.STOPPING_THEN_SEND;
