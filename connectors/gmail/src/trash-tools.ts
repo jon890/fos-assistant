@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ADDRESS } from "./constants.ts";
 import { GmailError, id, logFailure, strings } from "./errors.ts";
 import type { Gmail } from "./gmail-client.ts";
-import type { RegisterTool } from "./tool-registration.ts";
+import type { RegisterTool } from "../../core/connector/define.ts";
 import { header, labels } from "./message.ts";
 import { collectMessageIds, QUERY_MAX_MESSAGES } from "./query-targets.ts";
 
@@ -374,9 +374,10 @@ async function restoreBatch(
  * 휴지통 라벨은 이 도구들만 붙이고 뗀다. 라벨 변경, 필터, 일괄 변경은 `TRASH` 를 계속 거절한다.
  * 영구 삭제와 스팸 처리 도구는 두지 않는다(connectors/gmail/docs/adr/ADR-20261214-gmail-trash-approval.md).
  */
-export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
+export function registerTrashTools(register: RegisterTool<Gmail>) {
   // batchModify 는 한 요청이라 일부만 옮겨진 채 끝나지 않는다.
   const move = async (
+    gmail: Gmail,
     ids: string[],
     change: LabelChange,
     accessToken: string,
@@ -393,8 +394,7 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
   register(
     "trash_messages",
     { ...schema, include_starred: z.string().default("") },
-    { readOnlyHint: false, destructiveHint: false },
-    async (input) => {
+    async (input, gmail) => {
       const accessToken = await gmail.token();
       const { ids, starred } = await confirmedTargets(
         gmail,
@@ -408,7 +408,10 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
           starred_count: starred.length,
           starred_subjects: starred,
         });
-      return { moved: true, ...(await move(ids, TO_TRASH, accessToken)) };
+      return {
+        moved: true,
+        ...(await move(gmail, ids, TO_TRASH, accessToken)),
+      };
     },
   );
   register(
@@ -417,21 +420,19 @@ export function registerTrashTools(register: RegisterTool, gmail: Gmail) {
       query: z.string().default(""),
       expected_count: z.string().default(""),
     },
-    { readOnlyHint: false, destructiveHint: false },
-    (input) => trashByQuery(gmail, input),
+    (input, gmail) => trashByQuery(gmail, input),
   );
   register(
     "restore_messages",
     { ...schema, batch_hash: z.string().default("") },
-    { readOnlyHint: false, destructiveHint: false },
-    async (input) => {
+    async (input, gmail) => {
       if (input.batch_hash) {
         if (input.subjects) throw new GmailError("GMAIL_INVALID_INPUT");
         return restoreBatch(gmail, input);
       }
       const accessToken = await gmail.token();
       const { ids } = await confirmedTargets(gmail, input, accessToken);
-      return move(ids, FROM_TRASH, accessToken);
+      return move(gmail, ids, FROM_TRASH, accessToken);
     },
   );
 }
