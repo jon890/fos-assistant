@@ -257,7 +257,7 @@ class WorkResultAnswerTest extends SubtaskTestSupport {
     void answersBlockedPurchaseBeforeRedelegation(String scope) {
         assertThat(failedAfterBlock(scope.equals("없음") ? null : scope))
             .contains("상태: 실패")
-            .containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "그 밖의 실패는 까닭을 보고", "다시 맡기기는 1번까지");
+            .containsSubsequence("구매 단추 앞에서 멈춘 것이면 읽은 데까지 답하고", "그 까닭으로는 새 일로 다시 맡기거나", "구매를 다시 부탁해 달라고 한다", "그 밖의 실패는 까닭을 보고", "다시 맡기기는 1번까지");
     }
 
 
