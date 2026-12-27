@@ -4,7 +4,7 @@ import com.bifos.assistant.chat.artifact.application.dto.ArtifactAutoVaultStatus
 import com.bifos.assistant.chat.artifact.application.dto.ArtifactVaultItem;
 import com.bifos.assistant.chat.artifact.domain.entity.ChatArtifact;
 import com.bifos.assistant.chat.artifact.domain.type.AutoVaultState;
-import com.bifos.assistant.chat.artifact.infra.ChatArtifactRepository;
+import com.bifos.assistant.chat.artifact.infra.repository.ChatArtifactRepository;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;

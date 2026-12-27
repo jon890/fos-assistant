@@ -23,6 +23,7 @@ type Section = {
   lastSavedAt: string | null;
   lastReason: string | null;
   qualityBundles: string[];
+  installationWide: boolean;
   versions?: {
     revision: number;
     body: string | null;
@@ -56,6 +57,7 @@ function section(
     lastSavedAt: null,
     lastReason: null,
     qualityBundles: [],
+    installationWide: false,
     versions: [],
     ...overrides,
   };
@@ -81,6 +83,7 @@ function sections(): Section[] {
       lastSavedAt: SAVED_AT,
     }),
     section("CONNECTION_CARD", "연결 카드", {
+      installationWide: true,
       warning:
         "그 문장을 빼면 에이전트가 연결 값을 대화로 받아 쓰게 될 수 있다",
     }),
@@ -502,11 +505,15 @@ test("공통 지침 목록은 절마다 고침과 경고를 보이고 미리보�
     await expect(page.getByTestId("instruction-warning")).toContainText(
       "연결 값을 대화로 받아",
     );
+    await expect(
+      page.getByText("고치면 이 그룹만이 아니라 모두에게 적용돼요."),
+    ).toBeVisible();
 
     await page.goto("/admin/instructions/RESULT_BLOCK");
     await expect(page.getByTestId("instruction-warning")).toContainText(
       "결과 카드가 그려지지 않을 수 있다",
     );
+    await expect(page.getByText("고치면 이 그룹에 적용돼요.")).toBeVisible();
     const editor = page.getByRole("textbox", { name: "본문" });
     const original = await editor.inputValue();
     await editor.fill(original + "가".repeat(100));

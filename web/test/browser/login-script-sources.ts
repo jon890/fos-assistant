@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { loginForm } from "../../../browser-image/service/login-form.ts";
-import { loginScreenExpression } from "../../../browser-image/service/login-screen.ts";
+import { loginForm } from "../../../browser/service/login/login-form.ts";
+import { loginScreenExpression } from "../../../browser/service/login/login-screen.ts";
 
 export type LoginScriptSource = {
   name: string;

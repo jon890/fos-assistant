@@ -19,7 +19,7 @@ import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.hermes.StubHermesRunsClient;
 import com.bifos.assistant.hermes.application.dto.HermesModelCatalog;
 import com.bifos.assistant.hermes.application.dto.HermesRunResult;
-import com.bifos.assistant.hermes.infra.HermesModelClient;
+import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.runtime.domain.TokenUsage;
 import com.bifos.assistant.runtime.domain.type.RuntimeKind;
 import com.bifos.assistant.shared.auth.CurrentUser;

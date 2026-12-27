@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient.HermesSkill;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.library.application.NewSkillRules;
+import com.bifos.assistant.skill.library.application.service.NewSkillRules;
 import com.bifos.assistant.skill.library.application.dto.SkillFrontmatter;
 import com.bifos.assistant.skill.library.domain.SkillBundle;
 import com.bifos.assistant.skill.library.config.SkillProperties;

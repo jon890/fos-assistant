@@ -16,16 +16,17 @@ import com.bifos.assistant.orchestration.subtask.application.dto.WorkSubtaskView
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.orchestration.subtask.domain.type.SubtaskStatus;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRepository;
-import com.bifos.assistant.usage.execution.infra.DelegatedAskRow;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.DelegatedAskRepository;
+import com.bifos.assistant.usage.execution.infra.projection.DelegatedAskRow;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -86,6 +87,12 @@ public class DelegatedAsks implements WaitingAsksSource {
      */
     public boolean asking(Collection<DelegatedSubtask> rows) {
         return rows.stream().filter(row -> !row.status().terminal()).anyMatch(row -> !blockingIn(row).isEmpty());
+    }
+
+
+    /** 그 줄이 지금 지시로 올린 질문에 사람이 마지막으로 답한 때다. */
+    public Optional<Instant> answeredAt(DelegatedSubtask row) {
+        return current(row).stream().map(DelegatedAskRow::getAnsweredAt).filter(Objects::nonNull).max(Comparator.naturalOrder());
     }
 
 

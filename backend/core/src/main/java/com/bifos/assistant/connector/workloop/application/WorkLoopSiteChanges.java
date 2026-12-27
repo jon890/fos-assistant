@@ -4,7 +4,7 @@ import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.orchestration.subtask.application.Subtasks;
 import com.bifos.assistant.orchestration.subtask.application.dto.StoppedSubtasks;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
-import com.bifos.assistant.orchestration.subtask.infra.DelegatedSubtaskRepository;
+import com.bifos.assistant.orchestration.subtask.infra.repository.DelegatedSubtaskRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;

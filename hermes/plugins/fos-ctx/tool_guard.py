@@ -57,9 +57,9 @@ GUARD_BLOCK_MESSAGE = alternative("fos-ctx: 이 도구를 지금 쓸 수 있는�
                                   "다른 도구가 있으면 그것으로 해 보고, 없으면 잠시 뒤 다시 해 달라고 알린다")
 
 
-# 도구 없이 답해야 하는 Control Plane 의 판단 실행 session 앞머리다. 원본은 backend `RunSession` 의 `DIRECTED_WRITE_JUDGE_PREFIX` 다.
+# 도구 없이 답해야 하는 Control Plane 의 판단 실행 session 앞머리다. 원본은 backend `RunSession` 의 `DIRECTED_WRITE_JUDGE_PREFIX` 와 `MONEY_JUDGE_PREFIX` 다.
 # 안전 목록 도구는 묻지 않아 Control Plane 이 거절하지 못하고, 부른 기록은 나중에 따로 가서 답보다 늦을 수 있다. 그래서 여기서 막는다.
-NO_TOOLS_SESSION_PREFIX = "scheduled-write-judge-"
+NO_TOOLS_SESSION_PREFIXES = ("scheduled-write-judge-", "money-judge-")
 NO_TOOLS_MESSAGE = alternative("fos-ctx: 이번 판단 실행은 도구를 쓸 수 없다. 다시 부르지 않는다.",
                                "입력만 보고 최종 판단 결과를 JSON 으로 답한다")
 
@@ -102,7 +102,7 @@ def tool_guard(tool_name: str, args, session_id: str, tool_call_id: str, remote_
     코드 실행(`execute_code`, 상주 kernel) 안의 호출도 session 을 넘기고 `tool_call_id` 는 비운다.
     그 호출은 `code-exec:` 번호를 만들어 묻는다(스펙 hermes-upgrade REQ6). 예외는 부르는 쪽(`hooks.event_guard`)이 잡는다.
     """
-    if session_id.startswith(NO_TOOLS_SESSION_PREFIX):
+    if session_id.startswith(NO_TOOLS_SESSION_PREFIXES):
         return _block(NO_TOOLS_MESSAGE)
     outward = tool_name in OUTWARD_TOOLS and is_safe(tool_name, args, remote_only)
     if is_safe(tool_name, args, remote_only) and not outward:

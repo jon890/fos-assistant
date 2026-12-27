@@ -151,7 +151,7 @@ flowchart LR
 
 ### 저장 API(2단계)
 
-요청과 응답의 모양은 `contracts/control-plane/platform.yaml` 이 갖는다. 아래는 저장의 규칙이다.
+요청과 응답의 모양은 `contracts/control-plane/platform/user.yaml` 이 갖는다. 아래는 저장의 규칙이다.
 
 - `GET /api/v1/me` 의 응답에 `themePack` 을 더한다. 늘 오고 고르지 않았으면 `null` 이다.
 - `PUT /api/v1/me/theme-pack` 은 `themePack` 과 선택 칸 `onlyIfUnset` 을 받고 저장된 이름을 돌려준다. `onlyIfUnset` 이 참이면 비어 있을 때만 쓰고, 이미 있으면 있는 값을 돌려준다. 0줄을 바꿨을 때는 잠금 읽기로 다시 읽는다. 같은 트랜잭션의 일반 조회는 다른 기기가 방금 저장한 값을 보지 못할 수 있다.
@@ -210,7 +210,7 @@ flowchart LR
 | REQ5 | 백엔드 통합 테스트로 저장, 다른 사용자의 격리, `onlyIfUnset` 경쟁을 본다. 브라우저 테스트로 새 기기, 실패, 응답 없음을 본다 |
 | REQ6 | 단위 테스트가 임시 폴더에 테스트용 팩을 하나 더해 생성기를 돌리고 목록과 대비 검사에 나오는지 본다. 같은 검사가 팩 폴더에서 이름을 읽어, 화면 코드와 `globals.css` 에 따옴표로 묶은 그 이름이나 `data-theme-pack` 이 나오면 파일과 줄을 알리며 실패한다. 레이아웃과 화면 틀 위의 상태, "화면 모양" 은 속성만 쓸 수 있고 이름은 쓸 수 없다. 기본 팩의 이름은 팩 폴더 옆 한 곳에만 둔다 |
 | REQ8 | 단위 테스트가 주소마다 고른 곳과 설정의 줄을 본다. 브라우저 테스트(`web/test/browser/shell.spec.ts`)가 전에 저장한 주소마다 같은 제목과 고른 메뉴, 이름 단추를 보고, 두 폭과 팩 셋에서 메뉴와 이름 단추가 화면 밖으로 나가거나 제목과 겹치지 않는지 본다. `tasks.spec.ts`, `todo-screen.spec.ts`, `settings.spec.ts` 가 예약 묶음, 작업 기록, 설정의 줄 목록을 본다 |
-| REQ9 | 브라우저 테스트(`web/test/browser/admin-area.spec.ts`)가 두 폭에서 기능마다 메뉴와 탭으로 열고, 전에 저장한 주소로도 열어 같은 화면과 골라진 줄, 탭을 본다 |
+| REQ9 | 단위 테스트(`web/test/node/admin-area.test.ts`)가 기능마다 메뉴와 탭의 주소, 전에 저장한 주소의 화면과 골라진 줄, 탭을 본다. 브라우저 테스트(`web/test/browser/admin-area.spec.ts`)는 두 폭에서 대표 줄과 탭을 눌러 옮긴다 |
 
 확인할 예외:
 

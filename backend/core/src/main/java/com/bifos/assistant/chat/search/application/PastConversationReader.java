@@ -5,7 +5,7 @@ import com.bifos.assistant.chat.search.application.dto.PastLineText;
 import com.bifos.assistant.chat.search.application.dto.PastLineView;
 import com.bifos.assistant.chat.search.domain.PastExcerpt;
 import com.bifos.assistant.chat.search.domain.PastLine;
-import com.bifos.assistant.chat.search.infra.PastLines;
+import com.bifos.assistant.chat.search.infra.repository.PastLines;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.ArrayList;
 import java.util.List;

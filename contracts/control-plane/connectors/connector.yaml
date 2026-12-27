@@ -1,0 +1,235 @@
+paths:
+  /api/v1/connectors:
+    get:
+      tags:
+      - connectors
+      operationId: catalog
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectorView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/connectors
+  /api/v1/connectors/icons:
+    get:
+      tags:
+      - connectors
+      operationId: icons
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectorIconView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+        5XX:
+          description: 서버나 플러그인 서버가 요청을 처리하지 못했다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/connectors/icons
+components:
+  schemas:
+    ConnectorChangeView:
+      type: object
+      required: [version, date, items]
+      properties:
+        version:
+          type: string
+        date:
+          type: string
+        items:
+          type: array
+          items:
+            type: string
+    ConnectorFieldView:
+      type: object
+      required: [key, label, description, secret, required, pattern, hasOptions, autoSelectSingle]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        secret:
+          type: boolean
+        required:
+          type: boolean
+        pattern:
+          type: string
+          nullable: true
+        hasOptions:
+          type: boolean
+        autoSelectSingle:
+          type: boolean
+    ConnectorOAuthSummaryView:
+      type: object
+      required: [provider, ready, fields, settingsUrl, installSettingsUrl]
+      properties:
+        provider:
+          type: string
+        ready:
+          type: boolean
+        fields:
+          type: array
+          items:
+            type: string
+        settingsUrl:
+          type: string
+          nullable: true
+        installSettingsUrl:
+          type: string
+          nullable: true
+    ConnectorToolView:
+      type: object
+      required: [name, title, risk, approval, grant, summary, guarded]
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+          nullable: true
+          description: 사람에게 보일 이름이다. 선언하지 않았으면 null 이다
+        risk:
+          $ref: '../common/approval.yaml#/components/schemas/ConnectorToolRisk'
+        approval:
+          $ref: '#/components/schemas/ConnectorToolApproval'
+        grant:
+          type: boolean
+        summary:
+          type: string
+          nullable: true
+          description: 화면에 보일 한두 문장의 요약이다. 선언하지 않았으면 null 이다
+        guarded:
+          type: boolean
+    ConnectorView:
+      type: object
+      required: [id, title, description, icon, link, fields, tools, myStatus, available, bindings, readmeUrl, linkKind, standardPlugin,
+        ownerBrowser, oauth, version, changes, changelogUrl, startUseCase, needsShell, tier]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+          description: 카탈로그가 설명을 선언하지 않았으면 null 이다. 카탈로그에서 빠진 연결은 빈 글이다
+        icon:
+          type: string
+          nullable: true
+        link:
+          type: string
+          nullable: true
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectorFieldView'
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectorToolView'
+        myStatus:
+          $ref: '../common/connection.yaml#/components/schemas/ConnectionStatusView'
+        available:
+          type: boolean
+        bindings:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/BoundAgentView'
+        readmeUrl:
+          type: string
+          nullable: true
+        linkKind:
+          $ref: '#/components/schemas/ConnectorLinkKind'
+        standardPlugin:
+          type: boolean
+        ownerBrowser:
+          type: boolean
+        oauth:
+          description: 단추 연결을 선언하지 않았으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/ConnectorOAuthSummaryView'
+          - type: string
+            nullable: true
+            enum:
+            - null
+        version:
+          type: string
+          nullable: true
+        changes:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ConnectorChangeView'
+        changelogUrl:
+          type: string
+          nullable: true
+        startUseCase:
+          description: 연결 완료 안내의 시작 단추가 쓰는 사례다. 고르지 않았으면 null 이다
+          oneOf:
+          - $ref: '#/components/schemas/StartUseCaseView'
+          - type: string
+            nullable: true
+            enum:
+            - null
+        needsShell:
+          type: boolean
+        tier:
+          $ref: '#/components/schemas/ConnectorReleaseTier'
+    StartUseCaseView:
+      type: object
+      required: [id, title, prompt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+    ConnectorIconView:
+      type: object
+      required: [id, title, icon]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        icon:
+          type: string
+          nullable: true
+    ConnectorToolApproval:
+      type: string
+      enum: [NONE, REQUIRED, ALWAYS]
+    ConnectorLinkKind:
+      type: string
+      enum: [service, project, own]
+    ConnectorReleaseTier:
+      type: string
+      enum: [stable, experimental]

@@ -1,5 +1,6 @@
 package com.bifos.assistant.chat.turn.application;
 
+import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.memory.application.MemoryForgetting;
 import com.bifos.assistant.chat.turn.application.dto.ChatEvent;
 import com.bifos.assistant.chat.reply.application.dto.ReplyPick;
@@ -28,7 +29,7 @@ import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
-import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
+import com.bifos.assistant.skill.library.application.service.SkillCommandCatalog;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;
 import java.time.Clock;
 import java.time.Instant;
@@ -260,6 +261,19 @@ class ChatTurnRouting {
 
 
     /**
+     * 확인한 카드의 답과 카드 사이에 다른 글이 먼저 저장됐으면 카드를 가리킨 글로 남긴다. 그대로 두면 카드가 열린 채 남아 같은 카드의 답이 한 번 더 이어 하기로 지난다. 카드 바로 다음에 놓이는
+     * 답은 그대로도 카드를 닫으므로 화면에 답장으로 보이지 않게 둔다.
+     */
+    private SentParts answeringCard(Conversation conversation, ReplyRef reply, TurnIntent.Fresh fresh, String text) {
+        if (fresh.answeredCardId() == null || reply != null || fresh.parts() != null
+            || !messages.existsByConversationIdAndIdGreaterThanAndRoleNot(conversation.id(), fresh.answeredCardId(), MessageRole.SYSTEM)) {
+            return fresh.parts();
+        }
+        return new SentParts(List.of(new SentParts.Part(0L, text.length(), clock.instant(), fresh.answeredCardId())));
+    }
+
+
+    /**
      * 이 turn 의 질문을 남기고, 사람이 보낸 질문이면 그 메시지 번호를 돌려준다.
      *
      * @param reply 답장으로 집은 것. 새 질문 줄에 적는다. 답장이 아니면 null
@@ -328,7 +342,7 @@ class ChatTurnRouting {
                 fillBlankTitle(conversation, questionText);
                 saved = messages.save(ChatMessage.fromUser(conversation.id(), user.id(), questionText, clock.instant())
                     .replyTo(reply)
-                    .withSentParts(fresh.parts()));
+                    .withSentParts(answeringCard(conversation, reply, fresh, questionText)));
                 attachments.attach(saved.id(), conversation.id(), attachmentIds);
             }
             if (!carriedIds.isEmpty()) {

@@ -47,6 +47,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorConnectionRepository;
+import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.ConnectorState;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient.InstallResult;
@@ -1333,7 +1334,7 @@ class ConnectorConnectionServiceTest {
             approvals,
             new ConnectorVerifier(connector, secretStore, Mockito.mock(ConnectionOAuth.class), Mockito.mock(ConnectorRelayProbe.class)),
             lockingOAuth(),
-            secretStore, Clock.systemUTC(), retries);
+            secretStore, Clock.systemUTC(), retries, new RelayToolStore(connections));
     }
 
 

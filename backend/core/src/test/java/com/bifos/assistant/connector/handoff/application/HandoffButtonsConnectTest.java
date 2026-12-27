@@ -45,7 +45,7 @@ import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.shared.domain.type.UserRole;
-import com.bifos.assistant.usage.execution.infra.SubtaskExecutionRepository;
+import com.bifos.assistant.usage.execution.infra.repository.SubtaskExecutionRepository;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
 import java.time.Instant;
@@ -99,6 +99,7 @@ class HandoffButtonsConnectTest {
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
         when(action.argsJson()).thenReturn(args.json());
         when(action.handoff()).thenReturn(ActionHandoff.open(need, tab, Instant.parse("2026-12-03T00:00:00Z")));
+        when(action.loginActivityAt()).thenReturn(Instant.parse("2026-12-03T00:00:00Z"));
         when(siteNames.shown(action)).thenReturn(args.forPlugin() ? "Gmail" : LoginSites.name("timetreeapp.com"));
         when(repository.findByPublicId(id)).thenReturn(Optional.of(action));
         when(handoffs.closeConnectOnly(action)).thenReturn(true);

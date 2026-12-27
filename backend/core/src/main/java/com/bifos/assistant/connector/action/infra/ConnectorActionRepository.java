@@ -49,6 +49,26 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
     Optional<ConnectorAction> findByPublicId(UUID publicId);
 
 
+    /** 그 실행이 카드 없이 허용받은 쓰기 줄이다. 부른 순이다. 예약 작업이 한 일을 만들 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.originExecutionId = :executionId and a.userId = :userId and a.passed = true and a.risk <> READ
+            order by a.id
+            """)
+    List<ConnectorAction> findPassedWrites(@Param("userId") Long userId, @Param("executionId") Long executionId);
+
+
+    /** 그 사용자가 그 플러그인의 그 도구로 실행을 보낸 줄이다. 카드 없이 허용한 줄과 승인한 줄이다. 되살린 대상을 찾을 때 쓴다. */
+    @Query("""
+            select a from ConnectorAction a
+            where a.userId = :userId and a.connectorId = :connectorId and a.hermesTool = :hermesTool
+              and (a.passed = true or a.decidedAt is not null)
+            order by a.id
+            """)
+    List<ConnectorAction> findSentCalls(
+        @Param("userId") Long userId, @Param("connectorId") String connectorId, @Param("hermesTool") String hermesTool);
+
+
     /** 그 대화에서 그 도구의 가장 최근 줄이다. 평가가 로그인 카드의 상태를 볼 때 쓴다. */
     Optional<ConnectorAction> findFirstByUserIdAndConversationIdAndConnectorIdAndToolNameOrderByIdDesc(
         Long userId, Long conversationId, String connectorId, String toolName);
@@ -197,6 +217,22 @@ public interface ConnectorActionRepository extends JpaRepository<ConnectorAction
             order by a.id
             """)
     List<ConnectorAction> findPlainHandoffs(@Param("userId") Long userId, @Param("subtaskId") Long subtaskId, @Param("tabs") Collection<String> tabs);
+
+
+    /**
+     * 그때부터 사람이 받은 화면이 있었을 수 있는가. 어느 일이 어떤 종류로 넘겼든 아직 열려 있거나 그때부터 닫힌 카드가 있으면 참이다. 대화가 없는 넘기기는 사람에게 보이는
+     * 카드가 없어 세지 않는다.
+     *
+     * <p>그 묶음의 카드는 그 뒤에 다시 열거나 단추로 닫으면 내역부터 다시 읽는다. 그래서 열려 있는 것과, 그 전에 넘긴 카드가 일을 그만둘 때 함께 닫힌 것은 세지 않는다.
+     */
+    @Query("""
+            select count(a) > 0 from ConnectorAction a
+            where a.userId = :userId and a.conversationId is not null and a.handoff.need is not null
+              and (a.handoff.closedAt >= :since or a.handoff.closedAt is null)
+              and (a.paymentRootId is null or a.paymentRootId <> :rootId
+                or a.handoff.closedAt is not null and (a.handoff.at >= :since or a.handoff.outcome is null or a.handoff.outcome <> STOPPED))
+            """)
+    boolean mayHaveHandedSince(@Param("userId") Long userId, @Param("rootId") Long rootId, @Param("since") Instant since);
 
 
     /** 그 탭에서 넘긴 결제 묶음의 첫 줄 번호다. 어느 대화나 하위 작업이 넘겼는지 가리지 않는다. */

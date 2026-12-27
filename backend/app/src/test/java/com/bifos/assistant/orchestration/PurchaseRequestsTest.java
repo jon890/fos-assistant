@@ -8,6 +8,8 @@ import com.bifos.assistant.orchestration.subtask.domain.type.PurchaseScope;
 import com.bifos.assistant.orchestration.work.application.WorkPlanDrafts;
 import com.bifos.assistant.orchestration.work.application.dto.PlanDraft;
 import com.bifos.assistant.orchestration.work.application.dto.PlanStep;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
+import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.tree.application.PurchaseRequests;
@@ -53,7 +55,7 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
 
 
     @Test
-    @DisplayName("원래 질문의 첫 구매 범위만 등록하고 계획을 고쳐 줄인 범위를 다시 늘리지 않는다")
+    @DisplayName("원래 질문의 첫 구매 범위만 등록하고, 줄인 범위를 계획을 고쳐 다시 늘리려 하면 거절해 줄인 범위를 그대로 둔다")
     void cannotExpand() {
         var next = choice();
         var saved = plan(next, null, PurchaseScope.BUY);
@@ -62,7 +64,8 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
         assertThat(plan(next, null, PurchaseScope.BUY).purchaseScope()).isNull();
         requests.beforeRead(next);
         assertThat(plan(next, saved.workId(), PurchaseScope.PREPARE).purchaseScope()).isEqualTo(PurchaseScope.PREPARE);
-        assertThat(plan(next, saved.workId(), PurchaseScope.BUY).purchaseScope()).isEqualTo(PurchaseScope.PREPARE);
+        assertThat(save(next, saved.workId(), PurchaseScope.BUY).refusal()).as("줄인 범위를 다시 늘리는 고침").isEqualTo(Refusal.PURCHASE_NOT_REPLACEABLE);
+        assertThat(row(saved.workId(), 0).purchaseScope()).as("거절한 뒤에도 줄인 범위 그대로다").isEqualTo(PurchaseScope.PREPARE);
         assertThat(plan(next, saved.workId(), null).purchaseScope()).isEqualTo(PurchaseScope.LOOKUP);
     }
 
@@ -117,9 +120,14 @@ class PurchaseRequestsTest extends SubtaskTestSupport {
 
 
     private DelegatedSubtask plan(AgentExecution origin, Long workId, PurchaseScope scope) {
-        var step = new PlanStep("shop", "쇼핑", "상품을 찾는다", WORKER, "컵을 찾는다", List.of(), scope);
-        var saved = drafts.save(dad, origin, "plan-" + UUID.randomUUID(), new PlanDraft(List.of(step), List.of(), List.of(), workId, null));
+        var saved = save(origin, workId, scope);
         assertThat(saved.accepted()).as("%s", saved).isTrue();
         return row(saved.workId(), 0);
+    }
+
+
+    private WorkCreated save(AgentExecution origin, Long workId, PurchaseScope scope) {
+        var step = new PlanStep("shop", "쇼핑", "상품을 찾는다", WORKER, "컵을 찾는다", List.of(), scope);
+        return drafts.save(dad, origin, "plan-" + UUID.randomUUID(), new PlanDraft(List.of(step), List.of(), List.of(), workId, null));
     }
 }

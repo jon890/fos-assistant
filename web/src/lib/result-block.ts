@@ -1,7 +1,7 @@
 /**
  * 에이전트가 결론 문장 뒤에 둔 `<result>` 블록을 읽어 결과 카드로 그릴 모양으로 바꾼다.
  *
- * 형식은 Control Plane 이 모든 실행의 공통 지시에 적어 준다(`ResultBlockInstructions`). 두 곳이 같은 형식을 말해야 한다.
+ * 형식은 Control Plane 이 모든 실행의 공통 지시에 적어 준다(「정리된 결과」 절, `InstructionCatalog.RESULT_BLOCK`). 두 곳이 같은 형식을 말해야 한다.
  * 결정과 기각한 대안은 ADR-20261203 / result-block 이, 칸과 상한은 warm-companion 설계의 "결과 블록(PR3)" 이 갖는다.
  * 서버 짝은 backend `AnswerBlocks` 다. 아침 브리핑의 멈춘 일 줄을 고칠 때 같은 규칙으로 읽는다(resume-yesterday 설계 DECISION3).
  * 사례 표 `test/fixtures/result-block.json` 을 두 쪽 테스트가 함께 읽는다.

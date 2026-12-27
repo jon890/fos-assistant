@@ -1,5 +1,7 @@
 package com.bifos.assistant.proactive.check.application;
 
+import com.bifos.assistant.instruction.domain.InstructionSet;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.ServiceTimeProperties;
 import com.bifos.assistant.proactive.check.config.ProactiveCheckProperties;
 import com.bifos.assistant.chat.turn.application.ChatService;
@@ -23,7 +25,6 @@ import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.ResumeItems;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.concurrent.BackgroundTasks;
 import com.bifos.assistant.shared.config.LiveProperties;
@@ -137,6 +138,12 @@ class ProactiveCheckRun implements CheckTurn {
     }
 
 
+    @Override
+    public InstructionSet instructionSet() {
+        return kind.instructionSet();
+    }
+
+
     /** 처음 부를 때 시각과 DB 를 읽어 만든다. 다시 불리면 처음 만든 값을 돌려준다. */
     @Override
     public synchronized String input() {
@@ -194,6 +201,12 @@ class ProactiveCheckRun implements CheckTurn {
     @Override
     public boolean viewOnly() {
         return check.trigger().viewOnly();
+    }
+
+
+    @Override
+    public boolean startedByPerson() {
+        return !check.trigger().unattended();
     }
 
 

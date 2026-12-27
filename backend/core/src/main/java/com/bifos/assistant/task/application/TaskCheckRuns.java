@@ -3,14 +3,15 @@ package com.bifos.assistant.task.application;
 import com.bifos.assistant.chat.conversation.domain.RoomResult;
 import com.bifos.assistant.chat.nextturn.application.RoomNotices;
 import com.bifos.assistant.proactive.check.application.CheckResultMessages;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import com.bifos.assistant.proactive.check.watch.application.WatchResults;
 import com.bifos.assistant.proactive.check.application.dto.WatchContext;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.WatchResult;
 import com.bifos.assistant.proactive.check.domain.type.CheckOutcome;
+import com.bifos.assistant.proactive.check.domain.type.CheckSkippedReason;
 import com.bifos.assistant.proactive.check.domain.type.CheckStatus;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.task.application.dto.LastSeen;
 import com.bifos.assistant.task.domain.Task;
 import com.bifos.assistant.task.domain.TaskRun;
@@ -18,8 +19,8 @@ import com.bifos.assistant.task.domain.type.TaskKind;
 import com.bifos.assistant.task.domain.type.TaskRunReason;
 import com.bifos.assistant.task.domain.type.TaskRunStatus;
 import com.bifos.assistant.task.domain.type.TaskState;
-import com.bifos.assistant.task.infra.TaskRepository;
-import com.bifos.assistant.task.infra.TaskRunRepository;
+import com.bifos.assistant.task.infra.repository.TaskRepository;
+import com.bifos.assistant.task.infra.repository.TaskRunRepository;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -80,7 +81,7 @@ public class TaskCheckRuns {
             return true;
         }
         if (check.skippedReason() != null) {
-            run.skip(TaskRunReason.UNREAD_REPORT, now);
+            run.skip(check.skippedReason() == CheckSkippedReason.NOTICE_LIMIT ? TaskRunReason.NOTICE_LIMIT : TaskRunReason.UNREAD_REPORT, now);
         } else if (check.status() == CheckStatus.SUCCEEDED) {
             run.succeed(check.rootExecutionId(), now);
         } else {

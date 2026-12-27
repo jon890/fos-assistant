@@ -39,7 +39,7 @@ export const BRIEFING_WEB_URL_MAX = 2_000;
 const SAVE_FAILED =
   "웹 서비스를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 
-/** 웹 서비스 API 의 까닭 코드마다 사용자가 할 일이다. 코드는 계약 `proactive.yaml` 의 웹 서비스 API 가 갖는다. */
+/** 웹 서비스 API 의 까닭 코드마다 사용자가 할 일이다. 코드는 계약 `proactive/briefing.yaml` 의 웹 서비스 API 가 갖는다. */
 export const WEB_SERVICE_FAILURES: Record<string, string> = {
   INTERNAL_ERROR: SAVE_FAILED,
   VALIDATION_FAILED: "읽을 것이나 주소가 너무 길어요. 줄여서 다시 해 주세요.",

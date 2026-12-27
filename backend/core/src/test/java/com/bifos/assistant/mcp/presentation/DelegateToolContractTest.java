@@ -272,6 +272,19 @@ class DelegateToolContractTest {
             all.put("plan: 거절 " + refusal, new Case("agent_delegate_steps", "{\"preview\":true,\"steps\":[" + PLAN_STEP + "]}",
                 calls -> when(calls.drafts.save(any(), any(), any(), any())).thenReturn(WorkCreated.refused(refusal, "거절한 까닭"))));
         }
+        String known = "\"known\":[\"우유\"]";
+        String replaced = with(STEP, "\"summary\":\"찾기만\",\"replaces\":13");
+        all.put("plan: preview 없이 조건과 단계 설명", new Case("agent_delegate_steps", "{\"preview\":false,\"steps\":[" + PLAN_STEP + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: preview 없이 단계 설명만", new Case("agent_delegate_steps", steps(PLAN_STEP), DelegateToolContractTest::planned));
+        all.put("plan: 단계 설명을 지시로 채움", new Case("agent_delegate_steps", "{\"steps\":[" + STEP + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: preview 없이 work_id", new Case("agent_delegate_steps", "{\"work_id\":1,\"steps\":[" + PLAN_STEP + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: 조건과 다시 할 단계", new Case("agent_delegate_steps", "{\"steps\":[" + replaced + "]," + known + "}", DelegateToolContractTest::planned));
+        all.put("plan: preview 와 번호로 적은 after", new Case("agent_delegate_steps", plan(with(PLAN_STEP, "\"after\":[1]")), DelegateToolContractTest::planned));
+        all.put("steps: 단계 설명이 붙은 다시 할 단계", new Case("agent_delegate_steps", steps(replaced),
+            calls -> steps(calls, new WorkWait(List.of(line(SubtaskStatus.RUNNING, 5L, null, null, false)), true, false, false, false))));
+        all.put("steps: 빈 계획 칸", new Case("agent_delegate_steps", "{\"plan_only\":false,\"questions\":[],\"known\":[],\"steps\":[" + STEP + "]}",
+            calls -> steps(calls, new WorkWait(List.of(line(SubtaskStatus.RUNNING, 5L, null, null, false)), true, false, false, false))));
+        all.put("plan: 설정이 꺼졌는데 preview 없이 조건", new Case("agent_delegate_steps", "{\"steps\":[" + STEP + "]," + known + "}", calls -> calls.planPreview = false));
         all.put("plan: 설정이 꺼짐", new Case("agent_delegate_steps", "{\"preview\":true,\"steps\":[" + PLAN_STEP + "]}", calls -> calls.planPreview = false));
     }
 
@@ -334,17 +347,27 @@ class DelegateToolContractTest {
         all.put("stop: 실행을 멈추는 중", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, true)));
         all.put("stop: 보내지 못한 중지", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.RUNNING, false)));
         all.put("stop: 멈춘 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stops(calls, ExecutionStatus.CANCELLED, true)));
+        all.put("stop: 결제를 보내고 결과를 기다리는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_SENT)));
+        all.put("stop: 결제를 보내고 끝난 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
+            AgentExecution failed = execution(ExecutionStatus.FAILED);
+            when(failed.subtaskId()).thenReturn(11L);
+            when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(failed));
+            when(calls.scheduler.keptByEnded(7L, 11L, 5L)).thenReturn(Optional.of(SubtaskStopResult.PAYMENT_SENT));
+        }));
+        all.put("stop: 결제를 할 일로 옮긴 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.PAYMENT_DEFERRED)));
+        all.put("stop: 멈춘 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.STOPPED)));
+        all.put("stop: 승인한 작업이 도는 하위 작업의 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> stopsSubtask(calls, SubtaskStopResult.APPROVED_RUNNING)));
         all.put("stop: 없는 실행", new Case("agent_stop", "{\"execution_id\":5}", calls -> {
         }));
         for (SubtaskStopResult result : SubtaskStopResult.values()) {
             all.put("stop: 하위 작업 " + result, new Case("agent_stop", "{\"subtask_id\":11}",
                 calls -> when(calls.scheduler.stopInConversation(7L, 9L, 11L)).thenReturn(Optional.of(result))));
-            all.put("stop: 일 " + result, new Case("agent_stop", "{\"work_id\":1}", calls -> when(calls.scheduler.stopWork(7L, 9L, 1L)).thenReturn(result)));
+            all.put("stop: 일 " + result, new Case("agent_stop", "{\"work_id\":1}", calls -> when(calls.scheduler.stopWorkByAssistant(7L, 9L, 1L)).thenReturn(result)));
         }
         all.put("stop: 없는 하위 작업", new Case("agent_stop", "{\"subtask_id\":11}", calls -> {
         }));
         all.put("stop: 없는 일", new Case("agent_stop", "{\"work_id\":1}",
-            calls -> doThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "private")).when(calls.scheduler).stopWork(7L, 9L, 1L)));
+            calls -> doThrow(new ApiException(ErrorCode.TASK_NOT_FOUND, "private")).when(calls.scheduler).stopWorkByAssistant(7L, 9L, 1L)));
         for (String target : List.of("subtask_id", "work_id")) {
             all.put("stop: 일을 만들지 않는 실행의 " + target, new Case("agent_stop", "{\"" + target + "\":11}",
                 calls -> when(calls.works.kindOf(calls.origin)).thenReturn(WorkOrigin.INSIDE_SUBTASK)));
@@ -376,10 +399,10 @@ class DelegateToolContractTest {
             "{\"agent_code\":1,\"task\":\"b\"}", "{\"agent_code\":\"a\",\"task\":\"b\",\"x\":1}", "{\"agent_code\":\"a\",\"task\":\"b\",\"wait\":\"no\"}",
             "{\"agent_code\":\"a\",\"task\":\"b\",\"with_user_message\":1}", "{\"agent_code\":\"a\",\"task\":\"b\",\"title\":1}", "{\"agent_code\":\"a\",\"task\":\"" + longTask + "\"}"));
         rejected.put("agent_delegate_steps", List.of("{}", "{\"steps\":[]}", "{\"steps\":{}}", steps("1"), steps("{\"key\":\"a\"}"), steps(with(STEP, "\"x\":1")),
-            steps(with(STEP, "\"summary\":\"s\"")), steps(with(STEP, "\"purchase_scope\":null")), steps(with(STEP, "\"purchase_scope\":\"ALL\"")), steps(with(STEP, "\"replaces\":\"1\"")),
-            steps(with(STEP, "\"after\":\"a\"")), steps(with(STEP, "\"after\":[1.5]")), "{\"steps\":[" + STEP + "],\"questions\":[]}", "{\"steps\":[" + STEP + "],\"work_id\":\"1\"}",
+            steps(with(STEP, "\"summary\":1")), steps(with(STEP, "\"purchase_scope\":null")), steps(with(STEP, "\"purchase_scope\":\"ALL\"")), steps(with(STEP, "\"replaces\":\"1\"")),
+            steps(with(STEP, "\"after\":\"a\"")), steps(with(STEP, "\"after\":[1.5]")), "{\"steps\":[" + STEP + "],\"questions\":{\"q\":1}}", "{\"steps\":[" + STEP + "],\"work_id\":\"1\"}",
             "{\"steps\":[" + STEP + "],\"title\":1}", "{\"steps\":[" + STEP + "],\"with_user_message\":1}", steps(String.join(",", Collections.nCopies(51, STEP))),
-            "{\"preview\":null,\"steps\":[" + STEP + "]}", "{\"preview\":\"true\",\"steps\":[" + PLAN_STEP + "]}", plan(STEP), plan(with(PLAN_STEP, "\"replaces\":1")), plan(with(PLAN_STEP, "\"after\":[1]")),
+            "{\"preview\":null,\"steps\":[" + STEP + "]}", "{\"preview\":\"true\",\"steps\":[" + PLAN_STEP + "]}", plan(with(STEP, "\"summary\":1")), plan(with(PLAN_STEP, "\"replaces\":1")), plan(with(PLAN_STEP, "\"after\":[1]")),
             plan(with(PLAN_STEP, "\"agent_code\":1")), plan(with(PLAN_STEP, "\"purchase_scope\":null")), "{\"preview\":true,\"steps\":[]}",
             "{\"preview\":true,\"plan_only\":1,\"steps\":[" + PLAN_STEP + "]}", "{\"preview\":true,\"known\":[1],\"steps\":[" + PLAN_STEP + "]}",
             "{\"preview\":true,\"questions\":[{\"key\":\"q\"}],\"steps\":[" + PLAN_STEP + "]}", "{\"preview\":true,\"questions\":{},\"steps\":[" + PLAN_STEP + "]}",
@@ -449,6 +472,15 @@ class DelegateToolContractTest {
         AgentExecution execution = execution(status);
         when(calls.delegations.status(any(), any(), any(), any())).thenReturn(Optional.of(execution));
         return execution;
+    }
+
+
+    /** 하위 작업의 지금 실행을 멈추라고 했고, 답을 만들 때 실행은 아직 끝나지 않았다. */
+    private static void stopsSubtask(DelegateToolCalls calls, SubtaskStopResult result) {
+        AgentExecution running = execution(ExecutionStatus.RUNNING);
+        when(running.subtaskId()).thenReturn(11L);
+        when(calls.delegations.status(calls.user, calls.origin, 5L)).thenReturn(Optional.of(running));
+        when(calls.scheduler.stopCurrentExecution(7L, 11L, 5L)).thenReturn(Optional.of(result));
     }
 
 

@@ -134,6 +134,7 @@ flowchart TD
 | 멈췄고 `SEND_FIRST` 글이 있다 | 그 글들만. 나머지는 멈춘 채 사용자가 "보내기" 나 "취소" 를 고른다(스펙 REQ4) |
 | 그 밖 | 없음 |
 
+실제로 한 turn 에 싣는 글은 이 묶음을 쓸 AI 계정으로 더 좁힌 것이다(`PendingMessages.forOneAccount`, [하루 한도 설계](../../admin/usage-daily-quota/design.md#시작-종류)). 남은 글은 그 turn 이 끝난 뒤 간다.
 `sendable()` 은 이 묶음이 비지 않았는지다. 보낸 글을 줄에서 빼는 것도 이 묶음의 번호만 뺀다. 그래서 멈춘 다른 글이 모델에 들어갔다가 나중에 다시 들어가는 일이 없다.
 
 **오래 남은 표시의 정리.** 실행 번호를 저장하지 못하면 정리를 예약한다. 번호가 없는 채로 오래 남은 글은 요약을 기다리는 글인지 확인하고, 연결할 차례가 없으면 다음 차례로 돌린다.
@@ -242,7 +243,7 @@ flowchart TD
 
 순수한 중지 글은 비서에게 보내지 않는다(스펙 DECISION5). 글로만 멈췄을 때 대기 중이던 다른 글은 멈춘 줄에 남는다.
 
-**맡긴 일 하나 그만두기.** 일 카드는 두 종류이고 번호와 그만두는 서비스가 다르다(`TaskCardView` 의 `taskId` 와 `workId`). 목록과 판단 결과는 카드 열쇠(`task:<taskId>`, `work:<workId>`)로 가리키고, 포트가 종류에 따라 나눠 보낸다.
+**맡긴 일 하나 그만두기.** 일 카드는 두 종류이고 번호와 그만두는 서비스가 다르다(`TaskCardView` 의 `taskId` 와 `workId`). 목록과 판단 결과는 카드 열쇠(`task:<taskId>`, `work:<workId>`)로 가리키고, 포트가 종류에 따라 나눠 보낸다. 보낸 결제의 결과가 정해지지 않은 일은 그만두지 않고 그 글을 도는 답에 넣어 비서가 사정을 알리게 한다.
 
 | 카드 | 그만두기 | 화면의 같은 단추 |
 | --- | --- | --- |
@@ -338,11 +339,11 @@ API 를 바꾸는 서버 PR 은 계약(`contracts/control-plane/`)을 먼저 고
 
 | 계약 | 바꾸는 것 |
 | --- | --- |
-| `common.yaml` 의 `PendingMessageView` | `judgment`(새 독립 스키마 `PendingJudgment` 의 enum, 없을 수 있음)를 더한다 |
-| `chat.yaml` 의 새 경로 `POST /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer` | "지금 반영". 응답은 `PendingQueueView` 다. 아래 표 |
-| `chat.yaml` 의 `SteerView.state` | 지금 `type: string` 이다. 새 값 셋을 설명에 적는다. enum 으로 바꾸지 않는다 |
+| `common/mid-turn-message.yaml` 의 `PendingMessageView` | `judgment`(새 독립 스키마 `PendingJudgment` 의 enum, 없을 수 있음)를 더한다 |
+| `chat/mid-turn-message.yaml` 의 새 경로 `POST /api/v1/chat/conversations/{conversationId}/pending/{pendingId}/steer` | "지금 반영". 응답은 `PendingQueueView` 다. 아래 표 |
+| `chat/common.yaml` 의 `SteerView.state` | 지금 `type: string` 이다. 새 값 셋을 설명에 적는다. enum 으로 바꾸지 않는다 |
 | 행 조각(`parts`) 스키마 | 선택 칸 `line` 을 더한다 |
-| `chat.yaml` 의 `PendingMessageRequest.steer` | 칸은 그대로 두고 설명을 "입력창에 직접 쓴 글이다. 판단 대상을 좁힌다" 로 고친다 |
+| `chat/mid-turn-message.yaml` 의 `PendingMessageRequest.steer` | 칸은 그대로 두고 설명을 "입력창에 직접 쓴 글이다. 판단 대상을 좁힌다" 로 고친다 |
 | `contracts/changes/` | `mid-turn-server.minor.md` 조각 |
 
 | "지금 반영" 의 경우 | 답 |

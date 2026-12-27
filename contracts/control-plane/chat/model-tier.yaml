@@ -1,0 +1,224 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/model-tier:
+    put:
+      tags:
+      - chat
+      operationId: chooseModelTier
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseModelTierRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ConversationView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/chat/conversations/{conversationId}/model-tier
+  /api/v1/chat/model-tiers:
+    get:
+      tags:
+      - chat
+      operationId: modelTiers
+      parameters:
+      - name: agentCode
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: conversationId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelTierOptions'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/model-tiers
+  /api/v1/chat/model-tiers/group:
+    put:
+      tags:
+      - chat
+      operationId: updateGroupModelTiers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGroupModelTiersRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: PUT /api/v1/chat/model-tiers/group
+components:
+  schemas:
+    ModelTierDefinitionRequest:
+      type: object
+      properties:
+        tier:
+          $ref: '../common/model-tier.yaml#/components/schemas/ModelTier'
+        provider:
+          type: string
+        model:
+          type: string
+        reasoningEffort:
+          type: string
+    PersonalCategoryRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelTierDefinitionRequest'
+      required:
+      - tiers
+    UpdateGroupModelTiersRequest:
+      type: object
+      properties:
+        tiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelTierDefinitionRequest'
+        defaultTier:
+          $ref: '../common/model-tier.yaml#/components/schemas/ModelTier'
+        defaultCategory:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: >-
+            그룹 기본 범주다. defaultTier 와 한 쌍으로 저장하며, 없거나 null 이면 공용 범주다. 새로 고르는 쌍은 켜진 범주의
+            채운 단계여야 하고, 아니면 VALIDATION_FAILED 다. 저장된 쌍을 그대로 보내면 범주를 끄거나 단계를 비우는 저장도 받는다
+        sharedName:
+          type: string
+          nullable: true
+        personal:
+          type: object
+          nullable: true
+          additionalProperties:
+            $ref: '#/components/schemas/PersonalCategoryRequest'
+      required:
+      - tiers
+    ChooseModelTierRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - TIER
+        tier:
+          $ref: '../common/model-tier.yaml#/components/schemas/ModelTier'
+        category:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - mode
+    Category:
+      type: object
+      required: [id, name, nameSource, kind, available, defaultTier, tiers]
+      properties:
+        id:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true
+        nameSource:
+          type: string
+          nullable: true
+        kind:
+          type: string
+          enum:
+          - SHARED
+          - PERSONAL
+        available:
+          type: boolean
+        defaultTier:
+          $ref: '../common/model-tier.yaml#/components/schemas/NullableModelTier'
+        tiers:
+          type: array
+          items:
+            $ref: '../common/model-tier.yaml#/components/schemas/Tier'
+    ModelTierOptions:
+      type: object
+      required: [tiers, userDefaultTier, groupDefaultTier, admin, categories, selectedCategory, sharedQuota]
+      properties:
+        tiers:
+          type: array
+          items:
+            $ref: '../common/model-tier.yaml#/components/schemas/Tier'
+        userDefaultTier:
+          $ref: '../common/model-tier.yaml#/components/schemas/NullableModelTier'
+        groupDefaultTier:
+          $ref: '../common/model-tier.yaml#/components/schemas/NullableModelTier'
+        admin:
+          type: boolean
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        selectedCategory:
+          type: string
+          nullable: true
+        sharedQuota:
+          $ref: '#/components/schemas/SharedQuota'
+    SharedQuota:
+      type: object
+      nullable: true
+      description: 요청자가 오늘 공용 계정으로 쓸 수 있는 양이다. 역할과 상관없이 금액은 담지 않는다. 오늘 쓴 양을 읽지 못하면 null 이다
+      required: [remainingPercent, status, resetsAt]
+      properties:
+        remainingPercent:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+          description: 하루 한도의 남은 비율이다. 올림하므로 0 은 다 썼을 때만 나온다
+        status:
+          $ref: '#/components/schemas/SharedQuotaStatus'
+        resetsAt:
+          type: string
+          format: date-time
+          description: 한도가 다시 채워지는 서비스 시간대의 다음 0시다
+    SharedQuotaStatus:
+      type: string
+      description: AVAILABLE 은 80% 보다 적게 썼을 때, LOW 는 80% 이상 썼을 때, EXHAUSTED 는 한도를 다 썼을 때다
+      enum:
+      - AVAILABLE
+      - LOW
+      - EXHAUSTED

@@ -10,7 +10,7 @@ updates:
         update-types: ["version-update:semver-major"]
   # 사용자 브라우저 이미지의 기반 이미지 digest 다. 운영 저장소에서 옮겨 왔다.
   - package-ecosystem: "docker"
-    directory: "/browser-image"
+    directory: "/browser"
     schedule:
       interval: "weekly"
   # web 의 pnpm 의존은 보안 PR 만 받는다. 열린 버전 올림 PR 한도를 0 으로 두면 일반 버전 올림 PR 은 열리지 않고,
@@ -22,7 +22,7 @@ updates:
     open-pull-requests-limit: 0
   # Playwright 일반 갱신은 이미지 회귀 검사와 함께 진행한다.
   - package-ecosystem: "npm"
-    directory: "/browser-image"
+    directory: "/browser"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 0
@@ -38,9 +38,9 @@ updates:
   # 다음 달까지 기다릴 수 없는 보안 경고는 지금처럼 경고를 보고 사람이 고친다.
   - package-ecosystem: "bun"
     directories:
-      # 범용 플러그인은 connectors/<id>, 커리어는 connectors/career/plugin 과 실행기 connectors/career/scripts 에 lockfile 이 있다.
+      # 플러그인마다 connectors/<폴더> 에 lockfile 이 있고, 커리어의 노트북 실행기는 자기 lockfile 을 따로 갖는다.
       - "/connectors/*"
-      - "/connectors/career/*"
+      - "/connectors/career/runner"
     schedule:
       interval: "monthly"
     # TypeScript 메이저 버전은 타입 검사와 빌드를 확인한 뒤 따로 올린다.

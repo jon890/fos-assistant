@@ -19,6 +19,11 @@ import {
   safeLastChoice,
   safePreviewBody,
   selectableOption,
+  showtimeGroups,
+  nameBesideShowtime,
+  showtimeNames,
+  showtimeText,
+  showtimeTitle,
   type ChoiceCandidate,
   type LastChoice,
 } from "../../src/lib/last-choice.ts";
@@ -538,4 +543,142 @@ test("마지막 확인 카드의 배송비는 배송 없음이면 없고, 0원�
   assert.equal(fee(false, null), null);
   assert.equal(fee(false, 3000), "3,000원");
   assert.equal(fee(true, 3000), "3,000원");
+});
+
+const showtime = (overrides: Record<string, unknown> = {}) => ({
+  id: "t1",
+  title: "합성 영화 09:20",
+  store: "극장 A",
+  url: "https://shop.example/t/1",
+  noShipping: true,
+  available: true,
+  options: [],
+  slotGroup: "극장 A, 화요일",
+  slotLabel: "09:20",
+  ...overrides,
+});
+
+test("금액을 모르는 회차는 합계와 예산에서 빠지고 묶음 이름별로 나뉜다", () => {
+  const priced = view().candidates[0];
+  const card = safeLastChoice(
+    view({
+      stage: "CANDIDATES",
+      budgetKrw: 1,
+      candidates: [
+        showtime(),
+        priced,
+        showtime({ id: "t2", slotGroup: "극장 B, 화요일" }),
+        showtime({ id: "t3", slotLabel: "11:50" }),
+      ],
+      candidateId: undefined,
+      optionIds: [],
+      conditions: undefined,
+      canCommit: false,
+    }),
+  );
+  const [first] = card.candidates;
+  assert.equal("priceKrw" in first, false);
+  assert.equal(candidateTotal(first, 2), undefined);
+  const { totalKrw } = candidateOffer(card, first, {
+    optionIds: [],
+    quantity: 2,
+  });
+  assert.equal(totalKrw, undefined);
+  assert.equal(overBudget(card, totalKrw), false);
+  assert.deepEqual(
+    showtimeGroups(card.candidates).map(({ name, times }) => [
+      name,
+      times.map((row) => row.id),
+    ]),
+    [
+      ["극장 A, 화요일", ["t1", "t3"]],
+      ["극장 B, 화요일", ["t2"]],
+    ],
+  );
+});
+
+test("한 묶음에 영화가 둘 이상일 때만 이름을 주고, 이름에 적힌 시각은 다른 영화로 보지 않는다", () => {
+  const names = (...rows: Record<string, unknown>[]) => [
+    ...showtimeNames(
+      rows.map((row, index) => ({
+        ...(showtime({ id: `t${index}`, ...row }) as ChoiceCandidate),
+      })),
+    ).values(),
+  ];
+  assert.deepEqual(
+    names({}, { title: "합성 영화 (11:50)", slotLabel: "11:50" }),
+    [],
+  );
+  assert.deepEqual(
+    names(
+      { slotLabel: "09:20 1관" },
+      { title: "합성 영화 2관 09:20", slotLabel: "09:20 2관" },
+    ),
+    [],
+  );
+  assert.deepEqual(
+    names({}, { title: "다른 영화 11:50", slotLabel: "11:50" }),
+    ["합성 영화", "다른 영화"],
+  );
+  // 상영관을 읽지 못해 단추 글에 영화 이름을 넣은 회차다. 이름을 두 번 보이지 않는다
+  assert.deepEqual(
+    names(
+      { title: "합성 영화", slotLabel: "14:30 합성 영화" },
+      { title: "다른 작품", slotLabel: "14:30 다른 작품" },
+      { title: "셋째 작품", slotLabel: "16:00" },
+    ),
+    ["셋째 작품"],
+  );
+});
+
+test("금액이 없는 쇼핑 후보와 묶음이나 시각이 없는 회차는 받지 않고, 0원은 모르는 금액으로 바꾸지 않는다", () => {
+  const read = (candidate: unknown) =>
+    safeLastChoice(
+      view({
+        stage: "CANDIDATES",
+        candidates: [candidate],
+        candidateId: undefined,
+        optionIds: [],
+        conditions: undefined,
+        canCommit: false,
+      }),
+    );
+  for (const wrong of [
+    { noShipping: undefined },
+    { slotGroup: undefined },
+    { slotLabel: "" },
+    { options: view().candidates[0].options },
+    { priceKrw: -1 },
+  ])
+    assert.throws(() => read(showtime(wrong)));
+  const priced = read(showtime({ priceKrw: 0 })).candidates[0];
+  assert.equal(priced.priceKrw, 0);
+  assert.equal(showtimeText(priced), "극장 A, 화요일 09:20");
+  const bare = read(showtime({ priceKrw: 9000, slotGroup: undefined }))
+    .candidates[0];
+  assert.equal(showtimeText(bare), undefined);
+  assert.equal(nameBesideShowtime(bare), "합성 영화 09:20");
+});
+
+test("회차 줄에 있는 말을 후보 이름에서 빼고, 고르기 전 카드 제목은 공통인 이름이나 물음이다", () => {
+  const row = (overrides: Record<string, unknown> = {}) =>
+    showtime(overrides) as unknown as ChoiceCandidate;
+  assert.equal(nameBesideShowtime(row()), "합성 영화");
+  assert.equal(
+    nameBesideShowtime(row({ title: "합성 영화 (극장 A 화요일 09:20)" })),
+    "합성 영화",
+  );
+  // 날짜와 같은 낱말이 영화 이름에 있으면 지우지 않는다
+  assert.equal(
+    nameBesideShowtime(row({ title: "화요일 밤 09:20" })),
+    "화요일 밤",
+  );
+  assert.equal(nameBesideShowtime(row({ title: "09:20" })), "09:20");
+  const later = { title: "합성 영화 11:50", slotLabel: "11:50" };
+  assert.equal(showtimeTitle([row(), row(later)]), "합성 영화");
+  assert.equal(
+    showtimeTitle([row(), row({ ...later, title: "다른 영화 11:50" })]),
+    "어느 회차로 볼까요?",
+  );
+  assert.equal(showtimeTitle([row({ priceKrw: 9000 })]), undefined);
 });

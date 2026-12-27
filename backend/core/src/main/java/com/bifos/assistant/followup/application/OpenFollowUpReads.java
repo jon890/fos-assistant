@@ -3,7 +3,7 @@ package com.bifos.assistant.followup.application;
 import com.bifos.assistant.chat.turn.application.port.OpenFollowUps;
 import com.bifos.assistant.followup.domain.FollowUp;
 import com.bifos.assistant.followup.domain.type.FollowUpStatus;
-import com.bifos.assistant.followup.infra.FollowUpRepository;
+import com.bifos.assistant.followup.infra.repository.FollowUpRepository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;

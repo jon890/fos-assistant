@@ -1,4 +1,8 @@
-import { expect, test } from "./fixtures.ts";
+import { expect, setSession, test } from "./fixtures.ts";
+import { clippedText } from "./clipped-text.ts";
+import { clearPrimary, usePrimary } from "./helpers.ts";
+import { LARGE_TEXT_WAYS } from "./large-text.ts";
+import { horizontalOverflow } from "./screens.ts";
 import type { Page, Route } from "../../node_modules/@playwright/test/index.js";
 
 // 알림 단위 SSE 가 열려 있으면 networkidle 이 오지 않는다. 빈 응답으로 끝낸다.
@@ -206,8 +210,19 @@ test("단계 목록을 읽지 못하면 모델 단계 선택지가 단계 이름
 });
 
 test("예약 작업의 지금 실행은 기록을 남기고, 진행 중과 막힌 까닭을 보이며, 멈추면 누를 수 없다 @both", async ({
+  context,
   page,
+  isolatedMember,
 }) => {
+  // 작업을 실제로 돌려 작업과 알림이 남는다. 함께 쓰는 사용자의 화면을 재는 검사에 섞이지 않게 따로 만든 사용자로 돈다.
+  await setSession(context, isolatedMember);
+  const agent = await page.request.post("/api/agents", {
+    data: { name: "지금 실행 비서" },
+  });
+  expect(agent.status()).toBe(201);
+  // 작업은 기본 비서로 돈다. 이 사용자는 허용 목록 없이 들어와 만든 에이전트를 기본 비서로 둔다.
+  const { code: agentCode } = (await agent.json()) as { code: string };
+  await usePrimary(isolatedMember.email, agentCode);
   const id = await createTaskByApi(page, "지금 돌릴 작업");
   const run = page.getByRole("button", { name: "지금 실행" });
   const status = page.getByRole("main").getByRole("status");
@@ -256,6 +271,10 @@ test("예약 작업의 지금 실행은 기록을 남기고, 진행 중과 막�
     await page.getByRole("button", { name: "다시 켜기" }).click();
     await expect(run).toBeEnabled();
   });
+
+  await clearPrimary(isolatedMember.email);
+  const removed = await page.request.delete(`/api/agents/${agentCode}`);
+  expect(removed.status()).toBe(204);
 });
 
 async function nextFireAt(page: Page, id: string): Promise<string | null> {
@@ -405,4 +424,79 @@ test("에이전트 행이 사라진 예약 작업은 목록에 지운 에이전�
   await expect(page.getByTestId("task-item")).toHaveCount(1);
   await expect(page.getByTestId("task-item")).toContainText("행 없는 작업");
   await expect(page.getByTestId("task-item")).toContainText("지운 에이전트");
+});
+
+test("글자를 200% 로 키운 320px 폭에서 긴 작업 제목이 목록과 상세, 지우기 창에서 모두 보이고 단추가 눌린다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const spaced = "매주 월요일 아침에 지난주 메일과 일정을 모아 정리하기";
+  const unbroken = "WeeklyReportSummaryForEveryMondayMorning";
+  const id = await createTaskByApi(page, unbroken);
+  const task = (await (
+    await page.request.get(`/api/tasks/${id}`)
+  ).json()) as object;
+  await page.route(
+    (url) => url.pathname === "/api/tasks",
+    (route: Route) =>
+      route.fulfill({
+        json: {
+          tasks: [spaced, unbroken].flatMap((title, index) => [
+            { ...task, id: `task-${index}`, title },
+            {
+              ...task,
+              id: `watch-${index}`,
+              title,
+              kind: "WATCH",
+              state: "PAUSED",
+              dailyRuns: 4,
+              lastCheck: null,
+            },
+          ]),
+          dailyUsed: 1,
+          dailyLimit: 48,
+        },
+      }),
+  );
+  const html = page.locator("html");
+
+  await test.step("목록의 예약 작업과 지켜보는 일", async () => {
+    await page.goto("/tasks");
+    const list = page.getByTestId("todo-tasks");
+    await expect(list.getByTestId("task-item")).toHaveCount(2);
+    const toggles = list.getByRole("button", { name: /다시 켜기$/ });
+    await expect(toggles).toHaveCount(2);
+    // 보통 글자에서는 단추가 제목 옆에 남아 줄이 길어지지 않는다.
+    for (const row of await list.getByTestId("watch-item").all()) {
+      const link = (await row.getByRole("link").boundingBox())!;
+      const button = (await row.getByRole("button").boundingBox())!;
+      expect(button.x).toBeGreaterThanOrEqual(link.x + link.width);
+    }
+
+    await html.evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+    expect(await clippedText(page, '[data-testid="todo-tasks"]')).toEqual([]);
+    expect(
+      await list.evaluate((group) => group.scrollWidth - group.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    for (const toggle of await toggles.all()) {
+      expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await toggle.click({ trial: true });
+    }
+  });
+
+  await test.step("상세의 제목과 지우기 창", async () => {
+    await page.goto(`/tasks/${id}`);
+    await expect(page.getByRole("heading", { name: unbroken })).toBeVisible();
+    await html.evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+    expect(await clippedText(page, '[data-slot="page-head"]')).toEqual([]);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+    await page.getByRole("button", { name: "지우기", exact: true }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(unbroken);
+    expect(
+      await dialog.evaluate((box) => box.scrollWidth - box.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    await dialog.getByRole("button", { name: "취소" }).click({ trial: true });
+  });
 });

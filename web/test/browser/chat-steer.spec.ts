@@ -4,7 +4,7 @@ import {
 } from "../../../test/e2e/fake-hermes.ts";
 import { SignJWT } from "../../node_modules/jose/dist/webapi/index.js";
 import { CONVERSATION_URL, expect, test } from "./fixtures.ts";
-import { openStart } from "./helpers.ts";
+import { advanceClockUntil, openStart } from "./helpers.ts";
 import { CONTROL_PLANE_BASE_URL, JWT_SECRET, TEST_EMAIL } from "./settings.ts";
 import type { Page } from "../../node_modules/@playwright/test/index.js";
 
@@ -13,6 +13,8 @@ const STEER_MARK = " [[judge:steer]]";
 /** 순수한 중지와, 멈춘 뒤 이어서 할 요청이 있는 중지 표식이다 */
 const STOP_MARK = " [[judge:stop]]";
 const STOP_THEN_MARK = " [[judge:stop+]]";
+/** 도는 답을 보고 있는 다른 창은 실행 상태를 이 주기로 다시 읽는다. 가상 시계로 앞당긴다. 화면의 값과 같아야 한다. */
+const OBSERVE_INTERVAL_MS = 3_000;
 const MID_TURN_PATH = `${CONTROL_PLANE_BASE_URL}/api/v1/test-support/mid-turn/me`;
 
 async function testToken(): Promise<string> {
@@ -76,6 +78,13 @@ function userRow(page: Page, text: string) {
   });
 }
 
+/** 그 글의 대기 말풍선과 그 아래 판단 한 줄, 「지금 반영」 이다. 대기 말풍선들은 목록의 한 줄에 함께 있다 */
+function queuedRow(page: Page, text: string) {
+  return page.locator("[data-queued-id]").filter({
+    has: page.getByTestId("queued-bubble").getByText(text, { exact: true }),
+  });
+}
+
 /** 대화 줄의 사용자 말풍선과 답을 화면 순서대로 「역할:글」 로 읽는다. */
 async function rowOrder(page: Page): Promise<string[]> {
   return page
@@ -134,70 +143,74 @@ test("답이 도는 중 방향 바꾸기로 판단한 입력창 글은 그 답 �
   expect(await rowOrder(page)).toHaveLength(3);
 });
 
-test("새 요청으로 판단한 글은 「답이 끝나면 할게요」 대기 말풍선이고, 「지금 반영」 을 누르면 도는 답 위로 옮겨 간다", async ({
+test("새 요청으로 판단한 글은 「답이 끝나면 할게요」 로 기다리다 「지금 반영」 을 누른 글만 도는 답 위로 옮겨 가고, 다른 창에도 같이 보인다", async ({
   page,
+  context,
   hermes,
 }) => {
+  await page.clock.install();
   await beginHeldSteerTurn(page, hermes);
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(other.getByTestId("user-message")).toHaveCount(1);
 
-  await sendText(page, "검정으로 바꿔 줘");
-  const queued = page
-    .getByTestId("queued-bubble")
-    .filter({ hasText: "검정으로 바꿔 줘" });
-  await expect(queued).toHaveCount(1);
-  const line = page.getByTestId("queued-line");
-  await expect(line).toContainText("답이 끝나면 할게요");
+  for (const text of ["내일 날씨는?", "검정으로 바꿔 줘"]) {
+    await sendText(page, text);
+    for (const window of [page, other])
+      await expect(
+        queuedRow(window, text).getByTestId("queued-line"),
+      ).toContainText("답이 끝나면 할게요");
+  }
   // 판단을 거친 글은 판단 한 줄만 붙고 「답이 끝나면 읽어요」 는 붙지 않는다.
   await expect(page.getByTestId("queued-status")).toHaveCount(0);
-
-  await line.getByRole("button", { name: "지금 반영" }).click();
-  const bubble = userRow(page, "검정으로 바꿔 줘");
-  await expect(bubble.getByTestId("steer-state")).toHaveText(
-    "지금 답에 반영할게요",
-  );
-  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
-
-  await hermes.releaseHeldRun();
   await expect(
-    composer(page).getByRole("button", { name: "중지" }),
-  ).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId("assistant-message")).toHaveCount(1, {
-    timeout: 30_000,
-  });
-  expect(await rowOrder(page)).toEqual([
-    `user-message:${STEER_PROBE}`,
-    "user-message:검정으로 바꿔 줘",
-    expect.stringMatching(/^assistant-message:/),
-  ]);
-});
+    queuedRow(page, "내일 날씨는?").getByRole("button", { name: "지금 반영" }),
+  ).toBeVisible();
 
-test("「지금 반영」 을 누르기 전에 답이 끝나면 단추는 사라지고 그 글은 다음 차례로 간다", async ({
-  page,
-  hermes,
-}) => {
-  await beginHeldSteerTurn(page, hermes);
+  await queuedRow(page, "검정으로 바꿔 줘")
+    .getByRole("button", { name: "지금 반영" })
+    .click();
+  for (const window of [page, other]) {
+    await expect(
+      userRow(window, "검정으로 바꿔 줘").getByTestId("steer-state"),
+    ).toHaveText("지금 답에 반영할게요");
+    await expect(window.getByTestId("queued-bubble")).toHaveCount(1);
+  }
 
-  await sendText(page, "내일 날씨는?");
-  await expect(page.getByTestId("queued-line")).toContainText(
-    "답이 끝나면 할게요",
-  );
-  await expect(page.getByRole("button", { name: "지금 반영" })).toBeVisible();
-
+  // 누르지 않은 글은 답이 끝나면 단추가 사라지고 다음 차례로 간다.
   await hermes.releaseHeldRun();
-  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
-    timeout: 30_000,
-  });
-  await expect(page.getByRole("button", { name: "지금 반영" })).toHaveCount(0);
-  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
-  expect(await rowOrder(page)).toEqual([
-    `user-message:${STEER_PROBE}`,
-    expect.stringMatching(/^assistant-message:/),
-    "user-message:내일 날씨는?",
-    expect.stringMatching(/^assistant-message:/),
-  ]);
+  await advanceClockUntil(
+    other,
+    OBSERVE_INTERVAL_MS,
+    async () =>
+      (await other.getByTestId("assistant-message").count()) === 2 &&
+      (await composer(other).getByRole("button", { name: "중지" }).count()) ===
+        0,
+    "다른 창이 다시 읽은 답 둘과 끝난 차례",
+  );
+  for (const window of [page, other]) {
+    await expect(window.getByTestId("assistant-message")).toHaveCount(2, {
+      timeout: 30_000,
+    });
+    await expect(
+      composer(window).getByRole("button", { name: "중지" }),
+    ).toHaveCount(0, { timeout: 30_000 });
+    await expect(window.getByRole("button", { name: "지금 반영" })).toHaveCount(
+      0,
+    );
+    await expect(window.getByTestId("queued-bubble")).toHaveCount(0);
+    expect(await rowOrder(window)).toEqual([
+      `user-message:${STEER_PROBE}`,
+      "user-message:검정으로 바꿔 줘",
+      expect.stringMatching(/^assistant-message:/),
+      "user-message:내일 날씨는?",
+      expect.stringMatching(/^assistant-message:/),
+    ]);
+  }
+  await other.close();
 });
 
-test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 남고 새로 고쳐도 비서 답이나 다시 시도가 생기지 않는다 @both", async ({
+test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 남고 새로 고쳐도 비서 답이나 다시 시도가 생기지 않는다", async ({
   page,
   hermes,
 }) => {
@@ -213,6 +226,7 @@ test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 
     await expect(
       composer(page).getByRole("button", { name: "중지" }),
     ).toHaveCount(0);
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
     await expect(page.getByTestId("assistant-message")).toHaveCount(0);
     await expect(page.getByTestId("no-answer")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(
@@ -225,7 +239,7 @@ test("답 조각 전에 그만해라고 보내면 그 글에만 멈췄어요가 
   await expectStoppedWithoutAnswer();
 });
 
-test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에 「멈췄어요」 말풍선으로 남는다. 새로 고쳐도 같다", async ({
+test("그만해 글은 답을 멈추고 멈춘 답 아래에 「멈췄어요」 로 남으며, 기다리던 글은 멈춰 뒀어요로 남아 보내기를 누르면 다음 차례로 간다", async ({
   page,
   hermes,
 }) => {
@@ -233,88 +247,58 @@ test("순수한 중지로 판단한 글은 답을 멈추고 멈춘 답 아래에
   await expect(page.getByTestId("assistant-message")).toContainText(
     STEER_PROBE,
   );
+  await sendText(page, "창가로");
+  await expect(page.getByTestId("queued-line")).toContainText(
+    "답이 끝나면 할게요",
+  );
+  const stop = `그만해${STOP_MARK}`;
+  await sendText(page, stop);
 
-  const text = `그만해${STOP_MARK}`;
-  await sendText(page, text);
-  await expect(page.getByTestId("stopped-mark")).toBeVisible({
-    timeout: 30_000,
-  });
-  const bubble = userRow(page, text);
-  await expect(bubble.getByTestId("steer-state")).toHaveText("멈췄어요");
-  await expect(
-    composer(page).getByRole("button", { name: "중지" }),
-  ).toHaveCount(0);
-  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
-  // 비서에게 보내지 않은 글이라 마지막 줄이어도 「답을 받지 못했어요」 와 「다시 시도」 를 그리지 않는다.
-  await expect(page.getByTestId("no-answer")).toHaveCount(0);
-  const expected = [
-    `user-message:${STEER_PROBE}`,
-    expect.stringMatching(/^assistant-message:/),
-    `user-message:${text}`,
-  ];
-  await expect.poll(() => rowOrder(page)).toEqual(expected);
-
-  await page.reload();
-  await expect(bubble.getByTestId("steer-state")).toHaveText("멈췄어요");
-  expect(await rowOrder(page)).toEqual(expected);
-  await expect(page.getByTestId("no-answer")).toHaveCount(0);
-});
-
-for (const { name, resume } of [
-  {
-    name: "보내기를 누르면",
-    resume: async (page: Page) => {
-      await page.getByTestId("pending-release").click();
-      return ["창가로"];
-    },
-  },
-  {
-    name: "입력창에서 새 글을 보내면 그 글과 함께",
-    resume: async (page: Page) => {
-      await sendText(page, "이어 붙인 글");
-      return ["창가로", "이어 붙인 글"];
-    },
-  },
-])
-  test(`그만해 글로 멈추면 기다리던 다른 글은 멈춰 뒀어요로 남고 ${name} 다음 차례로 간다`, async ({
-    page,
-    hermes,
-  }) => {
-    await beginHeldSteerTurn(page, hermes);
-    await expect(page.getByTestId("assistant-message")).toContainText(
-      STEER_PROBE,
+  const release = page.getByTestId("pending-release");
+  const expectStopped = async () => {
+    await expect(page.getByTestId("stopped-mark")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(userRow(page, stop).getByTestId("steer-state")).toHaveText(
+      "멈췄어요",
     );
-    await sendText(page, "창가로");
-    await expect(page.getByTestId("queued-line")).toContainText(
-      "답이 끝나면 할게요",
-    );
-    const stop = `그만해${STOP_MARK}`;
-    await sendText(page, stop);
-
-    const release = page.getByTestId("pending-release");
     await expect(release).toBeVisible({ timeout: 30_000 });
-    await expect(release).toHaveAccessibleName("멈춘 메시지 보내기");
-    await expect(page.getByTestId("queued-status")).toContainText(
-      "멈춰 뒀어요",
-    );
-    await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "보내기 취소" })).toHaveCount(
-      1,
-    );
     await expect(
       composer(page).getByRole("button", { name: "중지" }),
     ).toHaveCount(0);
+    // 비서에게 보내지 않은 글이라 마지막 줄이어도 「답을 받지 못했어요」 와 「다시 시도」 를 그리지 않는다.
+    await expect(page.getByTestId("no-answer")).toHaveCount(0);
+    await expect
+      .poll(() => rowOrder(page))
+      .toEqual([
+        `user-message:${STEER_PROBE}`,
+        expect.stringMatching(/^assistant-message:/),
+        `user-message:${stop}`,
+      ]);
+    // 중지 글은 대기 말풍선으로 남지 않는다. 기다리던 글만 남는다.
+    await expect(page.getByTestId("queued-bubble")).toHaveCount(1);
+    await expect(page.getByTestId("queued-bubble")).toContainText("창가로");
+  };
+  await expectStopped();
+  await page.reload();
+  await expectStopped();
+  await expect(release).toHaveAccessibleName("멈춘 메시지 보내기");
+  await expect(page.getByTestId("queued-status")).toContainText("멈춰 뒀어요");
+  await expect(page.getByRole("button", { name: "보내기 취소" })).toHaveCount(
+    1,
+  );
 
-    const sent = await resume(page);
-    await expect(page.getByTestId("user-message").locator("p")).toHaveText(
-      [STEER_PROBE, stop, ...sent],
-      { timeout: 30_000 },
-    );
-    await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
-      timeout: 30_000,
-    });
-    await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+  // 입력창의 새 글로 푸는 길은 chat-send-loss.test.ts 가 본다.
+  await release.click();
+  await expect(page.getByTestId("user-message").locator("p")).toHaveText(
+    [STEER_PROBE, stop, "창가로"],
+    { timeout: 30_000 },
+  );
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2, {
+    timeout: 30_000,
   });
+  await expect(page.getByTestId("queued-bubble")).toHaveCount(0);
+});
 
 test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 다음 차례를 열며, 그 말풍선 아래에 「멈췄어요」 가 남는다", async ({
   page,
@@ -345,34 +329,4 @@ test("멈춘 뒤 할 요청이 있는 중지 글은 답을 멈추고 그 글로 
     `user-message:${text}`,
     expect.stringMatching(/^assistant-message:/),
   ]);
-});
-
-test("판단 한 줄은 같은 대화를 연 다른 창에도 같은 말풍선 자리에 보인다", async ({
-  page,
-  context,
-  hermes,
-}) => {
-  await beginHeldSteerTurn(page, hermes);
-  const other = await context.newPage();
-  await other.goto(page.url());
-  await expect(other.getByTestId("user-message")).toHaveCount(1);
-
-  await sendText(page, "창가 자리로");
-  await expect(other.getByTestId("queued-line")).toContainText(
-    "답이 끝나면 할게요",
-  );
-
-  await page.getByRole("button", { name: "지금 반영" }).click();
-  await expect(
-    userRow(other, "창가 자리로").getByTestId("steer-state"),
-  ).toHaveText("지금 답에 반영할게요");
-  await expect(other.getByTestId("queued-bubble")).toHaveCount(0);
-  await hermes.releaseHeldRun();
-  await expect(
-    composer(other).getByRole("button", { name: "중지" }),
-  ).toHaveCount(0, { timeout: 30_000 });
-  await expect(other.getByTestId("assistant-message")).toHaveCount(1, {
-    timeout: 30_000,
-  });
-  await other.close();
 });
