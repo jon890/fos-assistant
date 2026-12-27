@@ -89,7 +89,7 @@ import com.bifos.assistant.orchestration.work.application.WorkDelegations;
 import com.bifos.assistant.orchestration.subtask.application.dto.WorkStep;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated.Refusal;
 import com.bifos.assistant.orchestration.work.application.dto.WorkCreated;
-import com.bifos.assistant.mcp.tool.delegate.application.McpDelegateStatusTools;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentStopTool;
 import com.bifos.assistant.testsupport.MysqlCase;
 import com.bifos.assistant.usage.execution.application.ExecutionOutputs;
 import org.springframework.test.util.AopTestUtils;
@@ -2984,13 +2984,13 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         var delegated = mock(AgentDelegationService.class);
         when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId));
         when(delegated.stop(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId).map(row -> new DelegationStop(row, false)));
-        return stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
+        return stopTool(delegated).call(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
             new AgentStopArguments(executionId, null, null)).toString();
     }
 
 
-    private McpDelegateStatusTools stopTool(AgentDelegationService delegated) {
-        return DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(scheduler).clock(clock).build().status();
+    private McpAgentStopTool stopTool(AgentDelegationService delegated) {
+        return DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(scheduler).clock(clock).build().stop();
     }
 
 
@@ -3021,7 +3021,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
             return Optional.of(new DelegationStop(executionRows.findById(caller.id()).orElseThrow(), true));
         });
 
-        String reply = stopTool(delegated).stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
+        String reply = stopTool(delegated).call(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")), new AgentStopArguments(caller.id(), null, null)).toString();
         clickWhileStopping();
 
         assertThat(clicks).hasValue(sent ? 1 : 0);

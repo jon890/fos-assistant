@@ -511,10 +511,8 @@ LoginSubmitWatch
 LoginTabCleanup
 LostRunRelease
 MaintenanceEventLog
-McpAgentListTool
 McpApprovalResumeTool
 McpArtifactTool
-McpAskAnswerTool
 McpAskTool
 McpBrowserActPlan
 McpBrowserClicks
@@ -529,7 +527,6 @@ McpCaptureJudge
 McpConnectionLiveness
 McpConnectorListTool
 McpCurrentCallerGuard
-McpDelegateStatusTools
 McpDelegateTools
 McpFileSpacePut
 McpFileSpaceRead

@@ -6,6 +6,13 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolDefinition;
 import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.domain.McpToolMethod;
 import com.bifos.assistant.mcp.registry.domain.McpToolBean;
+import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
+import com.bifos.assistant.mcp.registry.application.port.VariableTools;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentAskAnswerArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStatusArguments;
+import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentStopArguments;
+import com.bifos.assistant.orchestration.delegation.config.DelegationProperties;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpacePutArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceReadArguments;
 import com.bifos.assistant.mcp.tool.file.application.dto.FileSpaceSearchArguments;
@@ -72,7 +79,7 @@ class McpToolMoveTest {
 
     /** 옮긴 도구의 옛 선언이다. 부르지 않는다. */
     @McpToolBean
-    public static class Before {
+    public static class Before implements VariableTools {
         @McpToolMethod(name = McpToolName.FILE_SPACE_PUT, order = 240, lead = "Put an artifact or workspace file into the user file space (my files).", rules = McpToolRule.CHECK_CONVERSATION_ONLY)
         public McpToolResult filePut(McpCaller caller, FileSpacePutArguments arguments) {
             return null;
@@ -279,6 +286,45 @@ class McpToolMoveTest {
         @McpToolMethod(name = McpToolName.FOLLOW_UP_DONE, order = 370, lead = "Mark a tracked follow-up as done, or an open suggestion as started in chat.")
         public McpToolResult followUpDone(McpCaller caller, FollowUpDoneArguments arguments) {
             return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_LIST, order = 30, lead = "List agents the user can delegate work to, with their connectors and skills.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentList(McpCaller caller, AgentListArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_STATUS, order = 33, lead = "Check the status of delegated work and its agent executions.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentStatus(McpCaller caller, AgentStatusArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_STOP, order = 34, lead = "Stop delegated agent work, a subtask, or a single execution.", rules = McpToolRule.RETRYABLE)
+        public McpToolResult agentStop(McpCaller caller, AgentStopArguments arguments) {
+            return null;
+        }
+
+
+        @McpToolMethod(name = McpToolName.AGENT_ASK_ANSWER, order = 111, lead = "Pass the user chat answer to a question a delegated agent is waiting on.")
+        public McpToolResult agentAskAnswer(McpCaller caller, AgentAskAnswerArguments arguments) {
+            return null;
+        }
+
+
+        /** 설정에 따라 달라지는 도구의 옛 정의다. {@link TestToolCatalogs#SETTINGS} 로 만든다. */
+        @Override
+        public ToolVariant variantOf(McpToolName tool) {
+            DelegationProperties current = TestToolCatalogs.SETTINGS;
+            if (tool == McpToolName.AGENT_STATUS) {
+                return ToolVariant.builder().fills(ToolVariant.fill("statusWaitMax", current.statusWaitMax().toSeconds())).build();
+            }
+            if (tool != McpToolName.AGENT_STOP) {
+                return ToolVariant.FIXED;
+            }
+            return current.planPreview() ? ToolVariant.builder().instructions(List.of(tool.wire(), "agent_stop_plan")).build()
+                : ToolVariant.builder().schema(AgentStopArguments.SCHEMA_WITHOUT_PLAN).build();
         }
     }
 }

@@ -173,8 +173,8 @@ Java 파일 51개, 51,732자다.
 | `mcp/tool/connector/application/McpConnectorListTool.java` | 138 | 도구 설명과 결과 | 없음 | 아니오 |
 | `mcp/tool/contentdraft/application/McpContentDraftTools.java` | 369 | 도구 설명과 결과 | `bindingId`, `currentRevision`, `snapshotId` | 아니오 |
 | `mcp/tool/conversation/application/McpConversationTools.java` | 771 | 도구 설명과 결과 | `conversation_read`, `conversation_search`, `searchedFrom` | 아니오 |
-| `mcp/tool/delegate/application/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
-| `mcp/tool/delegate/application/McpDelegateStatusTools.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
+| `mcp/tool/delegate/application/service/McpAskAnswerTool.java` | 416 | 도구 설명과 결과 | `agent_delegate_steps`, `work_id`, `ask_id` | 아니오 |
+| `mcp/tool/delegate/application/support/WorkLookupFailure.java` | 117 | 도구 설명과 결과 | `work_id`, `subtask_id`, `execution_id` 외 1 | 아니오 |
 | `mcp/tool/delegate/application/McpDelegateTools.java` | 137 | 도구 설명과 결과 | `agent_status` | 일부 문장: 승인 |
 | `mcp/tool/delegate/application/support/PlannedWorks.java` | 392 | 도구 설명과 결과 | `work_id`, `execution_id`, `agent_status` 외 1 | 아니오 |
 | `mcp/tool/delegate/application/support/SingleDelegations.java` | 784 | 도구 설명과 결과 | 없음 | 아니오 |

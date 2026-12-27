@@ -42,7 +42,7 @@ import com.bifos.assistant.hermes.application.port.HermesDashboardClient;
 import com.bifos.assistant.hermes.application.port.HermesSkillClient;
 import com.bifos.assistant.hermes.application.port.HermesToolsetClient;
 import com.bifos.assistant.hermes.infra.HermesProfileKeyStore;
-import com.bifos.assistant.mcp.tool.delegate.application.McpAgentListTool;
+import com.bifos.assistant.mcp.tool.delegate.application.service.McpAgentListTool;
 import com.bifos.assistant.mcp.tool.delegate.application.dto.AgentListArguments;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -196,7 +196,7 @@ class SpecialistAgentCreatorTest {
         Agent stored = made(creator.createIfUnbound(owner, SHELL));
 
         jdbc.update("UPDATE agent_connector_binding SET status = 'READY'");
-        String listed = agentList.list(
+        String listed = agentList.call(
             new McpCaller(owner, mock(AgentExecution.class), mock(McpCallContext.class)), new AgentListArguments()).text();
         assertThat(listed)
             .contains("\"code\":\"" + stored.code() + "\",\"name\":\"셸 메모 담당\",\"description\":\"셸 메모 일을 맡아요\","
