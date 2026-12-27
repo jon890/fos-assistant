@@ -1,5 +1,9 @@
 package com.bifos.assistant.connector.payment.application;
 
+import java.util.List;
+import com.bifos.assistant.connector.payment.domain.PaymentSites;
+import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
@@ -97,19 +101,21 @@ public class PaymentOrderJudge {
         """;
 
     private final LoginJudgeRuns runs;
+    private final OrderOptionJudge optionJudge;
 
 
     /**
-     * 판정 모델에게 한 번 묻는다. 실패하면 애매다.
+     * 판정 모델에게 묻는다. 실패하면 애매다. 고른 줄과 똑같아 보이는 주문이 더 있을 때만 다른 주문인지 한 번 더 묻는다.
      *
      * @param executionId 그 보고를 한 실행. 그 실행의 에이전트 profile 로 판단하고 사용자 한도의 자식 자리로 센다
-     * @param expected {@link PaymentOrderMatch#expected} 가 만든 기대값
+     * @param approvals 묶음의 승인 줄마다 연 승인값. 마지막 선택과 주문서 묶음은 빈 목록이다
      */
-    public PaymentOrderVerdict judge(Long userId, Long executionId, Map<String, Object> expected, PaymentOrderReport report, ZoneId zone) {
+    public PaymentOrderVerdict judge(Long userId, Long executionId, PaymentFlow flow, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderReport report,
+        ZoneId zone) {
         long started = System.nanoTime();
         PaymentOrderVerdict verdict;
         try {
-            Optional<String> input = input(expected, report, zone);
+            Optional<String> input = input(PaymentOrderMatch.expected(flow, approvals, sites, zone), report, zone);
             if (input.isEmpty()) {
                 log.warn("결제 내역 판정 실패: failure=too_large");
                 return PaymentOrderVerdict.unsure();
@@ -122,7 +128,8 @@ public class PaymentOrderJudge {
             verdict = PaymentOrderVerdict.unsure();
         }
         log.info("결제 내역 판정: verdict={}, ms={}", verdict.result(), (System.nanoTime() - started) / 1_000_000);
-        return verdict;
+        var same = PaymentOrderMatch.lookAlikes(flow, approvals, report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder());
+        return same.isEmpty() || optionJudge.apart(userId, executionId, same.get()) ? verdict : verdict.withTwin();
     }
 
 
@@ -139,11 +146,11 @@ public class PaymentOrderJudge {
         String verdict = node.path("verdict").isString() ? node.path("verdict").stringValue() : "";
         return switch (verdict) {
             case "FOUND" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.FOUND, number(node, "matchedLine"),
-                number(node, "matchedOrder"), site(node), reason);
+                number(node, "matchedOrder"), site(node), false, reason);
             case "PAYMENT_FOUND" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.PAYMENT_FOUND, number(node, "matchedLine"),
-                number(node, "matchedOrder"), site(node), reason);
-            case "NONE" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.NONE, null, null, null, reason);
-            default -> new PaymentOrderVerdict(PaymentOrderMatch.Result.AMBIGUOUS, null, null, null, reason);
+                number(node, "matchedOrder"), site(node), false, reason);
+            case "NONE" -> new PaymentOrderVerdict(PaymentOrderMatch.Result.NONE, null, null, null, false, reason);
+            default -> new PaymentOrderVerdict(PaymentOrderMatch.Result.AMBIGUOUS, null, null, null, false, reason);
         };
     }
 

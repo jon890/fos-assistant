@@ -3,6 +3,7 @@ package com.bifos.assistant.connector.payment.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
+import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
 import com.bifos.assistant.connector.payment.application.dto.PaymentOrderVerdict;
 import com.bifos.assistant.connector.payment.domain.PaymentApproval;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -39,11 +40,16 @@ class PaymentOrderJudgeTest {
     private static final Map<String, Object> EXPECTED = PaymentOrderMatch.expected(AUTH, List.of(APPROVED), PaymentSites.NONE, ZONE);
 
 
+    private static PaymentOrderVerdict judge(LoginJudgeRuns runs, PaymentOrderReport report) {
+        return new PaymentOrderJudge(runs, new OrderOptionJudge(runs)).judge(1L, 2L, AUTH, List.of(APPROVED), PaymentSites.NONE, report, ZONE);
+    }
+
+
     private static PaymentOrderVerdict judge(String answer, AtomicReference<LoginJudgeRun> seen) {
-        return new PaymentOrderJudge(run -> {
+        return judge(run -> {
             seen.set(run);
             return Optional.ofNullable(answer);
-        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+        }, new PaymentOrderReport(true, List.of(LINE)));
     }
 
 
@@ -197,9 +203,9 @@ class PaymentOrderJudgeTest {
             "있음", null)) {
             assertThat(judge(answer, new AtomicReference<>()).result()).as(String.valueOf(answer)).isEqualTo(Result.AMBIGUOUS);
         }
-        var thrown = new PaymentOrderJudge(run -> {
+        var thrown = judge(run -> {
             throw new IllegalStateException("boom");
-        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, List.of(LINE)), ZONE);
+        }, new PaymentOrderReport(true, List.of(LINE)));
         assertThat(thrown.result()).isEqualTo(Result.AMBIGUOUS);
     }
 
@@ -239,10 +245,10 @@ class PaymentOrderJudgeTest {
         List<Line> lines = new ArrayList<>(Collections.nCopies(50, new Line("가".repeat(200), 1L, 1, SINCE, null, Source.ORDERS, "나".repeat(200))));
         var called = new AtomicReference<LoginJudgeRun>();
 
-        var verdict = new PaymentOrderJudge(run -> {
+        var verdict = judge(run -> {
             called.set(run);
             return Optional.of("{\"verdict\":\"NONE\"}");
-        }).judge(1L, 2L, EXPECTED, new PaymentOrderReport(true, lines), ZONE);
+        }, new PaymentOrderReport(true, lines));
 
         assertThat(verdict.result()).isEqualTo(Result.AMBIGUOUS);
         assertThat(called.get()).as("판정을 부르지 않는다").isNull();

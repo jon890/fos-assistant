@@ -1077,8 +1077,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             // 주문서 묶음은 주문 내역만 읽으라고 시켰다. 비서가 읽지 않은 결제 내역까지 적어도 찾은 주문을 버리지 않는다
             PaymentOrderReport read = locked.flow().kind() == PaymentKind.ORDER_SHEET ? report.ordersOnly() : report;
             Optional<PaymentOrderMatch.Result> settled = PaymentOrderMatch.settled(locked.flow(), opened, read);
-            return new ReportTarget(null, read, rootId, opened, sites, settled.orElse(null), settled.isPresent() ? null
-                : PaymentOrderMatch.expected(locked.flow(), opened, sites, serviceTime.zone()),
+            return new ReportTarget(null, read, rootId, opened, sites, settled.orElse(null), locked.flow(),
                 executionId != null ? executionId : locked.first().originExecutionId());
         });
         if (target.reply() != null) {
@@ -1086,7 +1085,7 @@ public class PaymentFlows implements PaymentFlowHooks {
         }
         // 2. 같은 주문인지는 판정 모델이 정한다. 판정은 트랜잭션 밖에서 돈다
         PaymentOrderVerdict verdict = target.settled() != null ? PaymentOrderVerdict.settled(target.settled())
-            : orderJudge.judge(userId, target.judgeExecutionId(), target.expected(), target.report(), serviceTime.zone());
+            : orderJudge.judge(userId, target.judgeExecutionId(), target.flow(), target.approvals(), target.sites(), target.report(), serviceTime.zone());
         // 3. 다시 잠가 같은 조회를 아직 기다릴 때만 적는다(rule-68)
         Runnable[] after = new Runnable[1];
         String reply = new TransactionTemplate(transactionManager).execute(status -> {
@@ -1097,12 +1096,10 @@ public class PaymentFlows implements PaymentFlowHooks {
                 return ignored(userId, scope, lookupId);
             }
             Instant now = clock.instant();
-            PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
-                verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
-            boolean twin = PaymentOrderMatch.twin(locked.flow(), target.approvals(), target.report(), verdict.result(), verdict.matchedLine(), verdict.matchedOrder());
-            boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
+            PaymentOrderMatch.Result result = verdict.accepted(locked.flow(), target.approvals(), target.report(), receivedAt, serviceTime.zone());
+            boolean limited = !verdict.twin() && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             PaymentFlow.Lookup lookup = lookupId == null ? null : locked.flow().lookup();
-            if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && !twin && result == PaymentOrderMatch.Result.AMBIGUOUS
+            if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && !verdict.twin() && result == PaymentOrderMatch.Result.AMBIGUOUS
                 && report.dateOnlySince(LocalDate.ofInstant(locked.flow().orderSince(), serviceTime.zone()))) {
                 // 같은 번호로 계속 기다린다. 되묻기는 이 시도에서 한 번뿐이다
                 seal(locked.first(), locked.flow().askedTime(), now);
@@ -1119,7 +1116,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             var line = verdict.line(target.report());
             String text = lookupId == null ? searchAgain(locked, result, line, now)
                 : lookedUp(locked, result, line, target.sites().paidAttempt(result, verdict.matchedOrder(), verdict.matchedSite()), now, after);
-            if (twin) {
+            if (verdict.twin()) {
                 return text + "\n" + REPORT_TWIN;
             }
             if (limited) {
@@ -1182,11 +1179,11 @@ public class PaymentFlows implements PaymentFlowHooks {
      * @param report 그 묶음이 읽으라고 한 내역으로 맞춘 보고
      * @param approvals 판정 기대값을 만든 승인값. 판정 답의 번호가 이 목록을 가리킨다
      * @param sites 마지막 선택의 시도와 내역 읽기의 사이트. 다른 묶음은 {@link PaymentSites#NONE}
-     * @param settled 판정 없이 정해진 결과. 없으면 {@code expected} 로 판정 모델에 묻는다
+     * @param settled 판정 없이 정해진 결과. 없으면 {@code flow} 와 승인값으로 판정 모델에 묻는다
      * @param judgeExecutionId 판정을 그 profile 로 돌릴 실행
      */
     private record ReportTarget(String reply, PaymentOrderReport report, Long rootId, List<PaymentApproval> approvals, PaymentSites sites, PaymentOrderMatch.Result settled,
-        Map<String, Object> expected, Long judgeExecutionId) {
+        PaymentFlow flow, Long judgeExecutionId) {
 
         static ReportTarget reply(String text) {
             return new ReportTarget(text, null, null, List.of(), PaymentSites.NONE, null, null, null);
