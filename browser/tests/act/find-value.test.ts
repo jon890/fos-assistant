@@ -31,19 +31,23 @@ test("어떤 글자가 되풀이돼도 걸리는 시간이 글의 길이에 비�
     ...["\u200b", "&nbsp;", "&#32;", "&#49", "&#48", "&#x31", "&am", "\\u{31"],
   ];
   const values = ["1111", "a 1;; b"].map(wanted);
-  const time = (unit: string, length: number) => {
+  // 흐른 시간이 아니라 이 프로세스가 쓴 CPU 시간을 잰다. 바쁜 runner 에서 다른 일에 밀린 시간은 세지 않는다
+  const cost = (unit: string, length: number) => {
     const text = "a1" + unit.repeat(Math.ceil(length / unit.length));
-    const at = performance.now();
+    const before = process.cpuUsage();
     find(values, text, { bytes: true });
-    return performance.now() - at;
+    const { user, system } = process.cpuUsage(before);
+    return (user + system) / 1000;
   };
-  for (const one of atoms)
-    for (const other of atoms) {
+  // 되풀이하면 앞뒤를 바꾼 짝은 같은 글이라 한 번만 잰다
+  for (const [index, one] of atoms.entries())
+    for (const other of atoms.slice(index)) {
       const unit = one + (one === other ? "" : other);
-      // 짧은 시간은 비율이 흔들린다. 다른 일에 밀려 느려진 것은 다시 재면 사라진다
+      // 길이를 8배로 늘리면 비례할 때 8배, 제곱이면 64배가 든다. 비례할 때도 쓰레기 수집으로 16배까지 흔들려 그 사이로 가른다.
+      // 짧은 시간은 비율이 흔들려 세지 않는다
       const slow = () => {
-        const long = time(unit, 8000);
-        return long > 40 && long > 3 * time(unit, 4000);
+        const long = cost(unit, 16_000);
+        return long > 40 && long > 28 * cost(unit, 2_000);
       };
       assert.ok(!(slow() && slow() && slow() && slow()), JSON.stringify(unit));
     }
