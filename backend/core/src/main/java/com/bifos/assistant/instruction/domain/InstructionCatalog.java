@@ -119,11 +119,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 주소, 할 일을 적고, 언제 어떻게 처리하는지의 자세한 규칙은 그 도구의 설명에 둔다(스펙 DECISION11). 조건을 먼저 적는다. 조건 없는 지시는 싼 모델이 요청과 상관없이 따른다.
      */
     public static final InstructionDeclaration SERVICE_CONCEPTS = new InstructionDeclaration(
-        new InstructionId("service-concepts", 3),
+        new InstructionId("service-concepts", 4),
         "이 서비스의 기능",
         Set.of(),
         Set.of(),
-        Set.of("task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
+        Set.of("browser_file_save", "file_space_put", "task_create", "task_delete", "memory_forget", "follow_up_propose", "requested", "follow_up_done", "task_knowledge_read", "site", "browser", "service_connect", "url", "code", "connector_id", "connector_list", "connection_resume", "thisAgent", "connected", "ready", "readyInMinutes", "pending", "stopped", "none", "reason", "link", "browser_login_needed", "browser_page_read", "agent_delegate", "model_tier", "agent_list"));
 
     /**
      * 대화 실행에 넣는 「최신 정보와 출처」 절이다. 에이전트에 {@code web} 이 켜졌는지로 나누지 않고 한 벌의 글이 두 경우를 함께 말한다. 켜진 toolset 은 Hermes 만 알아, 나누려면
@@ -163,7 +163,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
      */
     public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
-        new InstructionId("memory", 1),
+        new InstructionId("memory", 2),
         "기억",
         Set.of(),
         Set.of(),
@@ -206,7 +206,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
      */
     public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
-        new InstructionId("next-step-habit", 1),
+        new InstructionId("next-step-habit", 2),
         "이어서 할 일",
         Set.of(),
         Set.of(),
@@ -308,11 +308,11 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
      * 하루 정리의 시작 문구와 지시다(ADR-20261204 / memory-job-runs). 결과 블록을 받지 않고 답은 대화에 남기지 않는다. 바꾸는 수의 상한은 Control Plane 이 기억 도구에서 센다.
      */
     public static final InstructionDeclaration MEMORY_ORGANIZE = new InstructionDeclaration(
-        new InstructionId("memory-organize", 1),
+        new InstructionId("memory-organize", 2),
         "하루 기억 정리",
         Set.of("opening", "rules"),
         Set.of(),
-        Set.of("memory_search", "memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
+        Set.of("memory_read", "memory_remember", "knowledge_write", "knowledge_archive", "replaces", "collection", "key", "memory_id", "external-data", "clarify", "「정리할 기억 영역」", "「남은 제안」", "「깨진 연결」", "「오늘」", "「딸린 기록:」", "「오늘 정리의 상한에 닿았다」", "「이 문서를 가리키는 연결」"));
 
     /**
      * 새 대화 화면의 추천 질문을 만드는 입력이다. {@code first} 는 앞서 나눈 대화가 없을 때, {@code recent} 는 있을 때 쓰고 {@code answer} 가 끝에 붙는다. 첫 줄의 표지는 코드가 붙인다.
@@ -323,6 +323,33 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("first", "recent", "answer"),
         Set.of(),
         Set.of());
+
+    /**
+     * 대화 실행에 넣는 「맡길 수 있는 에이전트」 절의 글이다. 줄마다의 에이전트는 코드가 붙인다. {@code detached}, {@code preparing}, {@code tiers}, {@code truncated} 는
+     * 그런 에이전트나 단계가 있을 때만 쓴다. 모델 단계를 고르는 기준은 맡기는 도구의 설명이 갖는다. {@code login} 자리는 구매와 로그인 문장이라 아직 코드가 채운다.
+     */
+    public static final InstructionDeclaration DELEGATION_TARGETS = new InstructionDeclaration(
+        new InstructionId("delegation-targets", 1),
+        "맡길 수 있는 에이전트",
+        Set.of("rules", "detached", "preparing", "tiers", "truncated"),
+        Set.of("login", "tiers", "own"),
+        Set.of("agent_delegate", "agent_delegate_steps", "agent_code", "code", "after", "with_user_message", "task", "model_tier", "agent_list", "연결이 떨어짐", "준비하는 중"));
+
+    /** 사람이 보낸 대화 turn 에 넣는 「단계가 붙은 부탁」 절이다. {@code head} 는 비서의 제안에서 시작한 글의 첫 줄이다. */
+    public static final InstructionDeclaration TASK_STEPS = new InstructionDeclaration(
+        new InstructionId("task-steps", 1),
+        "단계가 붙은 부탁",
+        Set.of("rules"),
+        Set.of("head"),
+        Set.of("이렇게 해 줘"));
+
+    /** 대화 실행에 넣는 「일을 나눠 맡기기」 절이다. {@code purchase} 자리는 구매 문장이라 아직 코드가 채운다. */
+    public static final InstructionDeclaration PLAN_PREVIEW = new InstructionDeclaration(
+        new InstructionId("plan-preview", 1),
+        "일을 나눠 맡기기",
+        Set.of("rules"),
+        Set.of("purchase"),
+        Set.of("agent_delegate_steps", "preview", "agent_code", "task", "ask_user", "plan_only", "agent_stop", "work_id", "STOPPED", "ALREADY_ENDED", "connector_list", "/connections"));
 
 
     public InstructionCatalog {
@@ -340,6 +367,7 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
-            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS), ToolInstructions.all().stream()).toList());
+            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS,
+            DELEGATION_TARGETS, TASK_STEPS, PLAN_PREVIEW), ToolInstructions.all().stream()).toList());
     }
 }

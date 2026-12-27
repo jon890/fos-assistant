@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.context.application.dto.AssembledContext;
 import com.bifos.assistant.context.application.dto.InstructionScope;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,7 @@ class PlanPreviewInstructionsTest {
     @Test
     @DisplayName("대화 turn 의 지시문 끝에 일을 나눠 맡길 때 쓰는 도구와 인자 이름, 연결 화면 주소를 넣는다")
     void appendsDelegationPathWithoutApproval() {
-        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5), InstructionScope.CONVERSATION);
+        AssembledContext result = instructions(true).appendTo(new AssembledContext("공통 지침", 5).withInstructionSet(InstructionTestSupport.sets().current()), InstructionScope.CONVERSATION);
 
         assertThat(result.instructions())
             .startsWith("공통 지침\n\n# ")
