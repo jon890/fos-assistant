@@ -324,6 +324,17 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of(),
         Set.of());
 
+    /**
+     * 로그인 카드가 뜬 뒤 사용자가 대화에 글을 더 썼을 때, 로그인이 끝나고 여는 실행의 입력에 붙인다. 이어 갈지는 비서가 정한다. {@code rules} 는 정하는 기준이고
+     * {@code waiting} 은 아직 답하지 않은 글이 있을 때만 붙는다. 이름은 {@code ConnectedTexts} 가 붙이는 자료의 머리다.
+     */
+    public static final InstructionDeclaration LOGIN_CONTINUE = new InstructionDeclaration(
+        new InstructionId("login-continue", 1),
+        "로그인 뒤 이어 갈지 정하기",
+        Set.of("rules", "waiting"),
+        Set.of(),
+        Set.of("[사용자가 쓴 글]", "[카드 조작]", "[아직 답하지 않은 글]"));
+
 
     public InstructionCatalog {
         declarations = List.copyOf(declarations);
@@ -340,6 +351,6 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
             SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
             MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED,
-            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS), ToolInstructions.all().stream()).toList());
+            CHECK_SAFETY, PROACTIVE_CHECK, MEMORY_ORGANIZE, STARTER_SUGGESTIONS, LOGIN_CONTINUE), ToolInstructions.all().stream()).toList());
     }
 }

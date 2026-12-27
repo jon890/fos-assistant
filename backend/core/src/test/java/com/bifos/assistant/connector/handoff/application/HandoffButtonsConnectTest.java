@@ -47,6 +47,7 @@ import com.bifos.assistant.connector.handoff.application.dto.LoginContinuationRe
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
+import com.bifos.assistant.instruction.application.InstructionTestSupport;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -89,7 +90,7 @@ class HandoffButtonsConnectTest {
         mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns,
         mock(SubtaskOfferWaits.class), readyFollowUps, plugins, runs, events,
-        new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys());
+        new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), InstructionTestSupport.sets());
 
 
     private UUID card() {
