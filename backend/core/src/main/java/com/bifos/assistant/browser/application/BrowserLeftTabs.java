@@ -3,7 +3,7 @@ package com.bifos.assistant.browser.application;
 import com.bifos.assistant.browser.domain.BrowserKey;
 import com.bifos.assistant.browser.application.dto.LeftTabUrls;
 import com.bifos.assistant.browser.application.dto.RunningBrowser;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserWindowLink;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 public class BrowserLeftTabs {
 
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserWindowLink targets;
     private final BrowserTabControl control;
 
@@ -111,7 +111,7 @@ public class BrowserLeftTabs {
 
 
     private Optional<Target> target(UserBrowser browser) {
-        return Optional.ofNullable(browser.browserRef()).filter(runtime::locate).map(Target::new);
+        return Optional.ofNullable(browser.browserRef()).filter(host::locate).map(Target::new);
     }
 
 
