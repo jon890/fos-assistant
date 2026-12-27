@@ -56,7 +56,7 @@ public class FileBrowserProfileStore implements BrowserProfileStore {
     static final List<String> SAVED_PASSWORD_FILES = List.of(
         "Login Data", "Login Data-journal", "Login Data For Account", "Login Data For Account-journal");
 
-    /** 이미지의 시작 스크립트가 읽는 자리다({@code browser/entrypoint.ts} 의 {@code SERVICE_DIR}, {@code SERVICE_KEY_FILE}). */
+    /** 이미지의 시작 스크립트가 읽는 자리다({@code browser/entrypoint/profile.ts} 의 {@code SERVICE_DIR}, {@code SERVICE_KEY_FILE}). */
     static final String SERVICE_DIR = ".fos-service";
     static final String SERVICE_KEY_FILE = "key";
 

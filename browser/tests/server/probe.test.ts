@@ -17,7 +17,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { SERVICE_HEAP_MB } from "../../entrypoint.ts";
+import { SERVICE_HEAP_MB } from "../../entrypoint/supervisor.ts";
 import {
   HEAP_GROWTH_MB,
   heapProblems,
