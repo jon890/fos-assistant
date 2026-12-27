@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { cn } from "cn";
+import { LINK_CLASS } from "@/lib/link-class";
 import {
   reactToMemoryUse,
   type MemoryUse,
@@ -50,7 +52,7 @@ export function MemoryUseFeedback({
           <Link
             href={`/memory?memory=${use.memoryId}`}
             prefetch={false}
-            className="inline-flex min-h-11 items-center underline underline-offset-2"
+            className={cn(LINK_CLASS, "inline-flex min-h-11 items-center")}
           >
             기억 화면에서 고치기
           </Link>

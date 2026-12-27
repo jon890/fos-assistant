@@ -33,14 +33,16 @@ test("어떤 글자가 되풀이돼도 걸리는 시간이 글의 길이에 비�
   const values = ["1111", "a 1;; b"].map(wanted);
   const time = (unit: string, length: number) => {
     const text = "a1" + unit.repeat(Math.ceil(length / unit.length));
-    const at = performance.now();
+    // 벽시계로 재면 바쁜 컴퓨터에서 다른 프로세스에 밀린 시간까지 센다. 이 스레드가 쓴 시간만 잰다
+    const at = process.threadCpuUsage();
     find(values, text, { bytes: true });
-    return performance.now() - at;
+    const used = process.threadCpuUsage(at);
+    return (used.user + used.system) / 1000;
   };
   for (const one of atoms)
     for (const other of atoms) {
       const unit = one + (one === other ? "" : other);
-      // 짧은 시간은 비율이 흔들린다. 다른 일에 밀려 느려진 것은 다시 재면 사라진다
+      // 짧은 시간은 비율이 흔들린다. 한 번 튄 값은 다시 재면 사라진다
       const slow = () => {
         const long = time(unit, 8000);
         return long > 40 && long > 3 * time(unit, 4000);

@@ -49,6 +49,6 @@ flowchart TD
 
 ## 지금 들어온 것
 
-- `server_secret` 저장소와 KEK 암호화. 칸과 뜻은 [`backend/docs/data-schema.md`](../../../../backend/docs/data-schema.md) 의 「server_secret」 이 갖는다
+- `server_secret` 저장소와 KEK 암호화. 칸과 뜻은 [`ServerSecret`](../../../../backend/shared/src/main/java/com/bifos/assistant/crypto/domain/entity/ServerSecret.java) 이 갖는다
 - 관리자 「서버 비밀값」 화면(`/admin/secrets`). 원문은 보이지 않고 입력됨 여부, 앞부분, 마지막 변경만 보인다
 - 웹 푸시 VAPID 키(PR1b). 서버가 만들고 지울 수 있고(`POST /api/v1/admin/secrets/vapid/regenerate`, `DELETE .../vapid`), 웹 푸시는 이 값만 읽는다. 만들거나 지우면 모든 사용자의 등록 기기를 비우고, 만들 때는 기기가 있던 사용자마다 「알림 받기가 해제됐어요」 알림을 남긴다. 푸시로는 보내지 않는다. 관리자 「서버 비밀값」 화면에 VAPID 줄이 있다(공개 키 원문, 연락처 입력, 기기 해제 확인 창)

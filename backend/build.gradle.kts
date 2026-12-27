@@ -266,13 +266,15 @@ subprojects {
     val testForks = 2
     // CI 가 app 테스트를 runner 여러 대에 나눌 때의 묶음이다(-PtestShard=<이름>). 항목은 패키지이고, `*` 로 끝나면 클래스 이름의 앞부분이다.
     // 한 클래스가 여러 묶음에 걸리면 가장 긴 항목의 묶음에 든다. 새 패키지는 rest 에 든다. 한 묶음이 크게 길어지면 여기를 고친다.
-    // 2026-12-14 CI 측정(C1 컴파일러, JVM 2개)의 테스트 구간: connector 203초, rest 171초, chat 122초, admin 과 mcp 66초.
-    // admin 묶음은 CI 에서 shared, user, core, quality 와 한 job 에서 돈다. connector 의 금융 왕복 테스트 셋(JUnit 합 약 98초)은 chat 묶음으로 옮겨 균형을 맞춘다.
+    // 따로 두었던 admin 과 mcp 는 JUnit 합이 141초로 rest 의 절반이 안 되는데도 테스트 구간이 150초였다(2026-12-27 CI, JVM 2개). 묶음마다 문맥을 띄우는 데 드는 시간이 커서다. 그래서 다른 묶음에 합친다.
+    // mcp 를 connector 에 모두 두면 그 테스트 구간이 432초가 됐다. runner 마다 빠르기가 달라 묶음의 균형은 벽시계가 아니라 JUnit 합으로 맞춘다.
+    // mcp 는 합이 가장 작던 chat 에 두고, 혼자 43초인 McpBrowserTabToolsTest 만 connector 에 둔다.
+    // connector 의 금융 왕복 테스트 셋(JUnit 합 약 78초)은 chat 묶음으로 옮겨 균형을 맞춘다.
     val testShardPackages = mapOf(
-        "connector" to listOf("connector"),
-        "admin" to listOf("admin", "mcp"),
+        "connector" to listOf("connector", "mcp/McpBrowserTabToolsTest*"),
         "chat" to listOf(
             "chat",
+            "mcp",
             "architecture",
             "connector/ConnectorGuardBindingRoundTripTest*",
             "connector/approval/application/FinancialConditionalProducerRoundTripTest*",
@@ -347,7 +349,7 @@ subprojects {
         // 묶음은 바깥 클래스 이름의 hash 로 정한다. 중첩 클래스는 바깥 클래스와 같은 묶음에 든다.
         // -PtestShard=<이름> 이면 testShardPackages 의 패키지 묶음만 돌고, rest 는 어느 묶음에도 들지 않은 나머지를 돈다.
         // hash 로 나누면 무거운 클래스가 한 묶음에 몰렸고 구조 규칙 테스트가 묶음마다 운영 클래스 전체를 다시 읽었다.
-        // 이름 묶음은 app 과 admin 만 나눈다. shared, user, core, quality 는 CI 에서 admin 묶음과 한 job 에서 통째로 돈다.
+        // 이름 묶음은 app 과 admin 만 나눈다. CI 에서 shared, user, core, quality 는 한 job 에서 통째로 돈다.
         // 그래서 로컬에서 루트에 -PtestShard=<이름> 을 주면(./gradlew test -PtestShard=chat) 그 네 모듈의 테스트는 거르지 않고 모두 돈다. app 묶음만 보려면 :app:test :admin:test 에 준다.
         providers.gradleProperty("testShard").orNull?.takeIf { '/' in it || project.name in listOf("app", "admin") }?.let { shard ->
             val inShard = testShardFilter(shard, testShardPackages)
@@ -456,6 +458,9 @@ subprojects {
     }
 
     tasks.withType<Checkstyle>().configureEach {
+        // Checkstyle 은 소스만 읽고 타입을 풀지 않는다. 기본 classpath 를 두면 컴파일이 끝나야 시작하고,
+        // core 를 한 줄 고쳐도 모든 모듈의 결과가 빌드 캐시를 잃는다. 컴파일은 qualityCheck 가 따로 부른다.
+        classpath = files()
         reports {
             xml.required.set(true)
             html.required.set(false)
@@ -920,15 +925,16 @@ tasks.register("rewriteChanged") {
 }
 
 /**
- * 코드 규칙과 포맷을 한 번에 검사한다. 파일을 바꾸지 않는다.
+ * 코드 규칙과 포맷을 한 번에 검사하고 모든 소스를 컴파일한다. 파일을 바꾸지 않는다.
+ * Draft PR 과 main push 는 백엔드 테스트를 돌리지 않아, 컴파일이 깨졌는지를 이 태스크만 본다.
  * scripts/checks/repo/quality.ts 가 이 태스크와 web 검사를 함께 돌린다.
  * ArchUnit 구조 규칙은 test 가 다른 테스트와 함께 돌리므로 여기에 넣지 않는다. 넣으면 CI 의 한 run 에서 두 번 돈다.
  * 구조 규칙만 볼 때는 archTest 를 따로 부른다.
  */
 tasks.register("qualityCheck") {
     group = "verification"
-    description = "Checkstyle 코드 규칙과 Spotless 포맷을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
-    val names = listOf("checkstyleMain", "checkstyleTest", "checkstyleTestFixtures", "spotlessCheck")
+    description = "Checkstyle 코드 규칙과 Spotless 포맷, 컴파일을 한 번에 검사한다. 구조 규칙은 test 와 archTest 가 돌린다."
+    val names = listOf("checkstyleMain", "checkstyleTest", "checkstyleTestFixtures", "spotlessCheck", "testClasses", "testFixturesClasses")
     dependsOn(subprojects.flatMap { sub ->
         names.mapNotNull { name -> sub.tasks.findByName(name)?.path }
     })
