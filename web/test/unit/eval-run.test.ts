@@ -9,6 +9,7 @@ import {
   runningTurnText,
   stopText,
   turnElapsed,
+  versionUnknown,
 } from "../../packages/admin/src/lib/eval-run.ts";
 
 const DONE = {
@@ -49,6 +50,15 @@ const MODEL = {
   costMicros: 1_000_000 as number | null,
   judge: false,
 };
+
+test("버전 모름은 버전을 찾지 못한 로컬 결과에만 붙인다", () => {
+  assert.equal(versionUnknown("LOCAL", { definitionVersion: null }), true);
+  assert.equal(versionUnknown("LOCAL", { definitionVersion: 1 }), false);
+  assert.equal(
+    versionUnknown("OPERATIONS", { definitionVersion: null }),
+    false,
+  );
+});
 
 test("멈춘 차례는 번호와 하던 일을 적고, 판정에서 미달했거나 기록이 없으면 그 사실을 적는다", () => {
   const stopped = { ...DONE, index: 2, state: "STOPPED" as const };
