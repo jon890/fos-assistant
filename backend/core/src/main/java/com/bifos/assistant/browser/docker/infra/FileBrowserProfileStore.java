@@ -1,4 +1,4 @@
-package com.bifos.assistant.browser.infra;
+package com.bifos.assistant.browser.docker.infra;
 
 import com.bifos.assistant.browser.config.BrowserProperties;
 import com.bifos.assistant.browser.domain.BrowserProfileStore;

@@ -202,6 +202,20 @@ class EarlierPaymentScreenTest extends ChoiceSubmissionTest {
 
 
     @Test
+    @DisplayName("새로 고르는 동안 앞 결제 화면을 열면, 앞 시도가 결제되지 않았다고 본 기록을 지우고 연 때를 함께 남긴다")
+    void openingForgetsUnpaidAndKeepsTime() {
+        choosingAgain();
+        assertThat(flow().choice().current().unpaid()).as("내역에서 확인한 뒤").isTrue();
+        assertThat(flow().choice().current().viewedAt()).isNull();
+
+        openScreen(handoff().publicId());
+
+        assertThat(flow().choice().current().unpaid()).as("화면을 연 뒤").isFalse();
+        assertThat(flow().choice().current().viewedAt()).isEqualTo(clock.instant());
+    }
+
+
+    @Test
     @DisplayName("앞 결제 화면을 열지 않았으면 내역을 다시 확인하지 않고 결제하며, 결제를 보낸 뒤에는 앞 결제 카드가 닫혀 있다")
     void paysWithoutCheckWhenNotOpened() {
         choosingAgain();
