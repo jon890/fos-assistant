@@ -22,7 +22,6 @@ import com.bifos.assistant.mcp.presentation.McpAskCalls;
 import com.bifos.assistant.mcp.presentation.McpBrowserTabCalls;
 import com.bifos.assistant.mcp.presentation.McpController;
 import com.bifos.assistant.mcp.presentation.McpPaymentCalls;
-import com.bifos.assistant.mcp.presentation.McpTaskCalls;
 import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationReadTool;
 import com.bifos.assistant.mcp.tool.conversation.application.service.McpConversationSearchTool;
 import com.bifos.assistant.mcp.tool.worktree.application.service.McpWorkTreeListTool;
@@ -69,7 +68,6 @@ class McpWorkTreeCheckTreeTest {
         controller = new McpController(tools, mock(WorkMembership.class),
             callers,
             mock(McpApprovalResumeTool.class),
-            mock(McpTaskCalls.class),
             mock(LinkedRecordWrites.class), mock(McpBrowserTabCalls.class),
             mock(McpAskCalls.class), mock(McpPaymentCalls.class), TestToolCatalogs.registry(pastSearch, pastRead, workTreeList, workTreeRead), checks, mock(PurchaseCandidates.class), mock(PurchaseRequests.class), mock(BuildProperties.class), mock(McpToolListSessions.class), json);
         AgentExecution origin = mock(AgentExecution.class);

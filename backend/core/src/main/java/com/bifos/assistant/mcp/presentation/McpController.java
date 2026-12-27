@@ -74,7 +74,6 @@ public class McpController {
     private final WorkMembership workMembership;
     private final McpCallerResolver callers;
     private final McpApprovalResumeTool approvalResume;
-    private final McpTaskCalls taskCalls;
     private final LinkedRecordWrites linkedRecords;
     private final McpBrowserTabCalls browserTabs;
     private final McpAskCalls askCalls;
@@ -100,8 +99,6 @@ public class McpController {
                 McpDtos.ApprovalResumeArguments::from, value -> value.pointsMode() != null || value.cardId() != null
                     ? this.approvalResume.suggestPurchase(caller, value.offer(), value.pointsMode(), value.cardId())
                     : this.approvalResume.resume(caller, value.stuck(), value.end(), value.offer()))),
-            Map.entry(McpToolName.TASK_CREATE, (caller, id, args) -> taskCalls.create(caller, id, args)),
-            Map.entry(McpToolName.TASK_UPDATE, (caller, id, args) -> taskCalls.update(caller, id, args)),
             Map.entry(McpToolName.SERVICE_CONNECT, (caller, id, args) -> browserTabs.connect(caller, id, args)),
             Map.entry(McpToolName.BROWSER_TURN_WAIT, (caller, id, args) -> browserTabs.turnWait(caller, id, args)), Map.entry(McpToolName.BROWSER_LOGIN_NEEDED, (caller, id, args) -> browserTabs.loginNeeded(caller, id, args)), Map.entry(McpToolName.BROWSER_SIMPLE_AUTH_REQUEST, (caller, id, args) -> browserTabs.simpleAuth(caller, id, args)));
         if (!AgentExecution.LAST_CHOICE_INTAKE) {

@@ -1098,7 +1098,7 @@ public class PaymentFlows implements PaymentFlowHooks {
             Instant now = clock.instant();
             PaymentOrderMatch.Result result = PaymentOrderMatch.accepted(locked.flow(), target.approvals(), target.report(), verdict.result(),
                 verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
-            boolean twin = PaymentOrderMatch.twin(target.report(), verdict.result(), verdict.matchedLine());
+            boolean twin = PaymentOrderMatch.twin(locked.flow(), target.approvals(), target.report(), verdict.result(), verdict.matchedLine(), verdict.matchedOrder());
             boolean limited = !twin && verdict.result() == PaymentOrderMatch.Result.FOUND && result == PaymentOrderMatch.Result.AMBIGUOUS;
             PaymentFlow.Lookup lookup = lookupId == null ? null : locked.flow().lookup();
             if (lookup != null && !locked.flow().timeAsked() && target.settled() == null && !limited && !twin && result == PaymentOrderMatch.Result.AMBIGUOUS
