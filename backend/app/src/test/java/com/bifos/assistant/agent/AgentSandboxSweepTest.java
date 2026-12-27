@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import com.bifos.assistant.agent.application.AgentSandboxSweep;
 import com.bifos.assistant.agent.application.port.AgentConnectorBindings;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -50,8 +49,7 @@ class AgentSandboxSweepTest {
     private static final String UNLISTED = "sweep-unlisted";
     private static final String BROKEN = "sweep-broken";
     private static final String SHELL_OFF = "sweep-off";
-    private static final String GROUP_AGENT = "sweep-group";
-    private static final String OWNED_GROUP = "sweep-owned-group";
+    private static final String OWNERLESS = "sweep-ownerless";
 
     @Autowired
     AgentSandboxSweep sweep;
@@ -72,10 +70,9 @@ class AgentSandboxSweepTest {
     JdbcTemplate jdbc;
 
     private AppUser owner;
-    private Agent groupAgent;
+    private Agent ownerless;
     private Agent unlisted;
     private Agent broken;
-    private Agent ownedGroup;
 
 
     @BeforeEach
@@ -84,12 +81,11 @@ class AgentSandboxSweepTest {
         when(connectorBindings.connectorServers(any())).thenReturn(Set.of());
         owner = users.save(AppUser.of("sweep-owner@example.com", "지윤", GROUP, UserRole.MEMBER));
         for (String profile : List.of(LISTED, SHELL_OFF)) {
-            agents.save(agent(profile, AgentVisibility.PRIVATE, owner.id()));
+            agents.save(agent(profile, owner.id()));
         }
-        unlisted = agents.save(agent(UNLISTED, AgentVisibility.PRIVATE, owner.id()));
-        broken = agents.save(agent(BROKEN, AgentVisibility.PRIVATE, owner.id()));
-        groupAgent = agents.save(agent(GROUP_AGENT, AgentVisibility.GROUP, null));
-        ownedGroup = agents.save(agent(OWNED_GROUP, AgentVisibility.GROUP, owner.id()));
+        unlisted = agents.save(agent(UNLISTED, owner.id()));
+        broken = agents.save(agent(BROKEN, owner.id()));
+        ownerless = agents.save(agent(OWNERLESS, null));
         // 배포 전에 있던 에이전트처럼 한 번 점검할 표시를 켠다. 마이그레이션이 하는 일이다.
         jdbc.update("UPDATE agent SET sandbox_check_pending = TRUE WHERE hermes_profile LIKE 'sweep-%'");
         when(toolsets.readEnabled(anyString(), anyString())).thenReturn(List.of());
@@ -97,8 +93,7 @@ class AgentSandboxSweepTest {
         when(toolsets.readEnabled(anyString(), eq(UNLISTED))).thenReturn(List.of("web", "terminal", "file"));
         when(toolsets.readEnabled(anyString(), eq(BROKEN))).thenReturn(List.of("code_execution"));
         when(toolsets.readEnabled(anyString(), eq(SHELL_OFF))).thenReturn(List.of("web"));
-        when(toolsets.readEnabled(anyString(), eq(GROUP_AGENT))).thenReturn(List.of("terminal"));
-        when(toolsets.readEnabled(anyString(), eq(OWNED_GROUP))).thenReturn(List.of("web", "terminal"));
+        when(toolsets.readEnabled(anyString(), eq(OWNERLESS))).thenReturn(List.of("terminal"));
         doThrow(rejected(true)).when(toolsets).writeApiServerInSandbox(eq(UNLISTED), anyList(), anyString());
         doThrow(rejected(false)).when(toolsets).writeApiServerInSandbox(eq(BROKEN), anyList(), anyString());
     }
@@ -167,13 +162,13 @@ class AgentSandboxSweepTest {
 
 
     @Test
-    @DisplayName("한 에이전트의 Hermes 실패가 다음 에이전트를 막지 않고, 그룹 공개이거나 주인이 없어도 다시 쓴다")
-    void continuesAfterAFailureAndDoesNotSkipGroupAgents() {
+    @DisplayName("한 에이전트의 Hermes 실패가 다음 에이전트를 막지 않고, 주인이 없는 옛 에이전트도 다시 쓴다")
+    void continuesAfterAFailureAndDoesNotSkipOwnerlessAgents() {
         when(toolsets.readEnabled(anyString(), eq(LISTED))).thenThrow(new ApiException(ErrorCode.HERMES_UNAVAILABLE, "down"));
 
         sweep.sweepAll();
 
-        verify(toolsets).writeApiServerInSandbox(GROUP_AGENT, List.of("terminal", "fos-assistant"), "a" + groupAgent.id());
+        verify(toolsets).writeApiServerInSandbox(OWNERLESS, List.of("terminal", "fos-assistant"), "a" + ownerless.id());
         verify(toolsets).writeApiServer(UNLISTED, List.of("web", "fos-assistant"), "u" + owner.id());
     }
 
@@ -195,16 +190,6 @@ class AgentSandboxSweepTest {
     }
 
 
-    @Test
-    @DisplayName("주인이 있는 그룹 공개 에이전트의 셸은 끄지 않고 에이전트 전용 공간으로 다시 쓴다")
-    void rewritesGroupAgentWithOwnerIntoAgentSpace() {
-        sweep.sweepAll();
-
-        verify(toolsets).writeApiServerInSandbox(OWNED_GROUP, List.of("web", "terminal", "fos-assistant"), "a" + ownedGroup.id());
-        verify(toolsets, never()).writeApiServer(eq(OWNED_GROUP), anyList(), anyString());
-    }
-
-
     private boolean pending(String profile) {
         return Boolean.TRUE.equals(
             jdbc.queryForObject("SELECT sandbox_check_pending FROM agent WHERE hermes_profile = ?", Boolean.class, profile));
@@ -217,7 +202,7 @@ class AgentSandboxSweepTest {
     }
 
 
-    private static Agent agent(String profile, AgentVisibility visibility, Long ownerId) {
+    private static Agent agent(String profile, Long ownerId) {
         return Agent.of(
             profile,
             "비서",
@@ -225,7 +210,6 @@ class AgentSandboxSweepTest {
             "http://listener.test/p/" + profile,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            visibility,
             ownerId);
     }
 }

@@ -228,7 +228,7 @@ public class MemoryCaptureService {
                 .distinct()
                 .toList())
             .stream()
-            .filter(memory -> memory.isReadableBy(user.id(), user.groupId()))
+            .filter(memory -> memory.isReadableBy(user.id()))
             .collect(Collectors.toMap(Memory::id, Function.identity()));
         Map<Long, String> titles = merges.titlesOf(user, rows.stream()
             .flatMap(row -> row.replacedMemoryIds().stream())
@@ -491,10 +491,6 @@ public class MemoryCaptureService {
             return MemoryRememberResult.of(MemoryRememberOutcome.UPDATE_TARGET_NOT_FOUND);
         }
         Memory memory = found.get();
-        // 볼 수 있는 그룹 기억만 까닭을 알린다. 볼 수 없는 번호는 없는 번호와 같다
-        if (memory.scope() == MemoryScope.GROUP && memory.isReadableBy(user.id(), user.groupId()) && MemoryService.reachable(memory, access)) {
-            return MemoryRememberResult.of(MemoryRememberOutcome.KIND_NOT_ALLOWED);
-        }
         return switch (MemorySaveTargets.fit(user, access, memory)) {
             case WRITABLE -> {
                 boolean changed = targets.replaceKinds(memory, kinds);

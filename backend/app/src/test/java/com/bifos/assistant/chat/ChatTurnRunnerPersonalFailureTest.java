@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -110,7 +109,7 @@ class ChatTurnRunnerPersonalFailureTest {
         AppUser user = users.save(AppUser.of("personal-failure@example.com", "dad", 1L, UserRole.MEMBER));
         dad = new CurrentUser(user.id(), user.email(), user.displayName(), user.groupId(), user.role());
         primaries.make(dad, agents.save(Agent.of("dad", "dad", "dad", "http://agent-runtime.test/p/dad",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id())));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id())));
         ModelProviderDeclaration declaration = repositoryDeclaration();
         doReturn(Optional.of(declaration)).when(declarations).find(declaration.id());
         doReturn(new ResolvedModelTier(ModelChoice.of(declaration.hermesProvider(), "sonnet", null), ModelTier.MEDIUM, declaration.id()))

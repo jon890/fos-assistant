@@ -58,6 +58,9 @@ final class BriefingInput {
         if (!context.excluded().isEmpty()) {
             input.append("\n\n브리핑에서 보지 않는 서비스: ").append(String.join(", ", context.excluded()));
         }
+        if (!context.lost().isEmpty()) {
+            input.append("\n\n다시 연결해야 하는 서비스: ").append(String.join(", ", context.lost()));
+        }
         return input.append(userGuides(context)).toString();
     }
 

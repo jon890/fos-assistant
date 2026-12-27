@@ -159,6 +159,12 @@ public class SubtaskScheduler {
     }
 
 
+    /** 할 일로 내려간 그 결제를 이어 가라고 하면 하위 작업이 시작하는가. 할 일의 "지금 하기" 를 보일지와 받을지를 이것 하나로 정한다. */
+    public boolean startsWithPayment(Long subtaskId, Long paymentRootId) {
+        return attempts.startsWithPayment(subtaskId, paymentRootId);
+    }
+
+
     /** 위임 실행이 끝나면 하위 작업의 실행이었을 때 그 하위 작업을 옮기고, 자리가 비었으니 차례를 정한다. 예외는 다른 리스너를 막지 않게 로그만 남긴다. */
     @EventListener
     public void onDelegationFinished(DelegationFinished event) {

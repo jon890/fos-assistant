@@ -392,6 +392,11 @@ function BriefingConnectorRow({
               {connector.lineSummary}
             </p>
           ) : null}
+          {connector.reconnectRequired ? (
+            <p className="text-sm text-muted-foreground">
+              권한이 만료돼 읽지 못하고 있어요
+            </p>
+          ) : null}
         </div>
         <Switch
           id={id}

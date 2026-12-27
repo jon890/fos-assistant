@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.context.domain.UnattendedInstructions;
 import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
@@ -79,7 +78,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
     void promotedWorkKeepsOrigin(boolean scheduled) {
         AgentExecution origin = origin(scheduled);
         Agent helper = agents.save(Agent.of("habit-helper", "도우미", "habit-helper", "http://agent-runtime.test/p/helper",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         stub().beforeAwait(() -> await(finishDelegations));
         AgentExecution parent = delegate(origin, worker, "가계부를 정리한다");
         AgentExecution grandchild = delegate(parent, helper, "카드 내역을 확인한다");
@@ -158,7 +157,7 @@ class NextStepHabitSubtaskTest extends SubtaskTestSupport {
     @DisplayName("예약 지시를 다시 시도한 답이 다시 하게 한 줄을 시작하지 못해 사람이 맡긴 옛 실행만 남아도, 결과 답은 습관 문서를 받지 않는다")
     void resultFollowsEditorWhenRedoneSubtaskCannotStart() {
         Agent other = agents.save(Agent.of("habit-other", "다른 담당", "habit-other", "http://agent-runtime.test/p/other",
-            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, dad.id()));
+            CostMode.SUBSCRIPTION, CredentialScope.SHARED_HOUSEHOLD, dad.id()));
         AgentExecution human = origin(false);
         Long workId = create(human, new NewSubtask("첫일 이름", other.id(), "첫일 를 한다", List.of()), step(held("남은일")));
         eventually(() -> row(workId, 0).status() == SubtaskStatus.SUCCEEDED && submitted("남은일"), "첫 줄이 끝난다");

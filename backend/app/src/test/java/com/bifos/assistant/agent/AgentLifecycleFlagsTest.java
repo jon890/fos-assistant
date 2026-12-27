@@ -14,7 +14,6 @@ import com.bifos.assistant.admin.agent.presentation.AgentAdminDtos.UpdateAgentRe
 import com.bifos.assistant.agent.application.AgentEndpointProbe;
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -185,7 +184,7 @@ class AgentLifecycleFlagsTest {
         signIn(administrator);
 
         assertNotFound(
-            () -> admin.update(helper, new UpdateAgentRequest(true, AgentVisibility.PRIVATE, null, null)));
+            () -> admin.update(helper, new UpdateAgentRequest(true, null, null)));
         assertThat(agents.findByCode(helper).orElseThrow().enabled()).isFalse();
         assertThat(admin.list()).extracting(AdminAgentView::code).contains(kept).doesNotContain(helper);
     }
@@ -207,37 +206,16 @@ class AgentLifecycleFlagsTest {
 
 
     @Test
-    @DisplayName("그룹으로 공개해도 주인이 남고 주인만 고친다")
-    void keepsOwnerWhenPublishedToGroupAndOnlyOwnerEdits() {
-        String helper = randomCode("helper");
-        agents.save(privateAgentOf(helper, owner));
-        signIn(administrator);
-
-        AdminAgentView view = admin.update(helper, new UpdateAgentRequest(true, AgentVisibility.GROUP, null, null));
-
-        assertThat(view.visibility()).isEqualTo("GROUP");
-        assertThat(view.ownerUserId()).isEqualTo(owner.id());
-        Agent saved = agents.findByCode(helper).orElseThrow();
-        assertThat(saved.ownerUserId()).isEqualTo(owner.id());
-        assertThat(agentService.isEditableBy(owner, saved)).isTrue();
-        assertThat(agentService.isEditableBy(otherMember, saved)).isFalse();
-        assertThat(agentService.isEditableBy(administrator, saved)).isTrue();
-    }
-
-
-    @Test
-    @DisplayName("관리자가 그룹 에이전트를 만들 때 준 사용자가 주인이 되고 없는 사용자는 거절한다")
-    void adminCreatedGroupAgentGetsGivenUserAsOwnerAndRejectsUnknownUser() {
+    @DisplayName("관리자가 에이전트를 만들 때 준 사용자가 주인이 되고 없는 사용자는 거절한다")
+    void adminCreatedAgentGetsGivenUserAsOwnerAndRejectsUnknownUser() {
         signIn(administrator);
 
         String ghost = randomCode("ghost");
 
-        AdminAgentView owned = admin.create(groupRequest(randomCode("family"), owner.email()));
-        AdminAgentView ownerless = admin.create(groupRequest(randomCode("shared"), null));
+        AdminAgentView owned = admin.create(registerRequest(randomCode("family"), owner.email()));
 
         assertThat(owned.ownerUserId()).isEqualTo(owner.id());
-        assertThat(ownerless.ownerUserId()).isNull();
-        assertThatThrownBy(() -> admin.create(groupRequest(ghost, randomEmail())))
+        assertThatThrownBy(() -> admin.create(registerRequest(ghost, randomEmail())))
             .isInstanceOf(ApiException.class)
             .extracting(thrown -> ((ApiException)thrown).code())
             .isEqualTo(ErrorCode.VALIDATION_FAILED);
@@ -245,7 +223,7 @@ class AgentLifecycleFlagsTest {
     }
 
 
-    private static CreateAgentRequest groupRequest(String code, String ownerEmail) {
+    private static CreateAgentRequest registerRequest(String code, String ownerEmail) {
         return new CreateAgentRequest(
             code,
             code,
@@ -253,7 +231,6 @@ class AgentLifecycleFlagsTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
             ownerEmail);
     }
 
@@ -292,7 +269,6 @@ class AgentLifecycleFlagsTest {
             "http://agent-runtime.test/p/" + code,
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.PRIVATE,
             owner.id());
     }
 

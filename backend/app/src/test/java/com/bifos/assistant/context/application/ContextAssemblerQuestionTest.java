@@ -12,11 +12,11 @@ import com.bifos.assistant.context.config.MemorySearchSectionProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.memory.application.MemoryService;
+import com.bifos.assistant.memory.domain.MemoryTopics;
 import com.bifos.assistant.memory.domain.entity.Memory;
 import com.bifos.assistant.memory.domain.type.MemoryRetrieval;
 import com.bifos.assistant.memory.domain.type.MemoryScope;
@@ -84,7 +84,6 @@ class ContextAssemblerQuestionTest {
                 "http://runtime.test/p/" + AGENT_CODE,
                 CostMode.API,
                 CredentialScope.DEDICATED,
-                AgentVisibility.GROUP,
                 null)))
             .id();
     }
@@ -93,8 +92,8 @@ class ContextAssemblerQuestionTest {
     @Test
     @DisplayName("본문에만 질문 낱말이 있는 항목을 입력 앞 기억 글에 본문까지 싣고, 지침의 색인에는 번호 순 제목으로 그대로 둔다")
     void placesBodyMatchInTurnMemoryAndKeepsIndexById() {
-        Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
-        Memory other = group("장보기", "우유와 계란을 산다");
+        Memory peanut = linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        Memory other = linkedRecord("장보기", "우유와 계란을 산다");
 
         AssembledContext result = assembler.assemble(ADMIN, agentId, PEANUT_QUESTION);
 
@@ -124,8 +123,8 @@ class ContextAssemblerQuestionTest {
     @Test
     @DisplayName("어느 항목과도 낱말이 겹치지 않는 질문은 구역을 싣지 않고 질문 없는 조립과 같은 글을 낸다")
     void leavesTextUnchangedForUnrelatedQuestion() {
-        group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
-        group("장보기", "우유와 계란을 산다");
+        linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        linkedRecord("장보기", "우유와 계란을 산다");
 
         AssembledContext withQuestion = assembler.assemble(ADMIN, agentId, "주말 날씨 어때");
         AssembledContext withoutQuestion = assembler.assemble(ADMIN, agentId);
@@ -140,7 +139,7 @@ class ContextAssemblerQuestionTest {
     @Test
     @DisplayName("건강 collection 의 개인 기억도 받은 collection 이면 본문까지 실리고, 풀지 못한 항목은 색인에도 없다")
     void placesHealthItemsAndSkipsSealedOnes() {
-        group("가족 행사", "다음 달 첫째 주 토요일에 할머니 댁에 간다");
+        linkedRecord("가족 행사", "다음 달 첫째 주 토요일에 할머니 댁에 간다");
         Memory former = memories.create(
             ADMIN,
             MemoryScope.USER,
@@ -163,9 +162,9 @@ class ContextAssemblerQuestionTest {
     @Test
     @DisplayName("항목당 글자 수를 넘는 본문은 건너뛰고 다음 항목을 싣고 건수 상한을 지킨다")
     void skipsLongBodiesAndKeepsItemLimit() {
-        Memory longBody = group("땅콩 들어간 간식 목록", "땅콩 들어간 과자 이름을 적는다. " + "가".repeat(80));
-        Memory first = group("땅콩 들어간 빵", "땅콩 들어간 빵은 먹지 않는다");
-        Memory second = group("땅콩 들어간 소스", "땅콩 들어간 소스는 피한다");
+        Memory longBody = linkedRecord("땅콩 들어간 간식 목록", "땅콩 들어간 과자 이름을 적는다. " + "가".repeat(80));
+        Memory first = linkedRecord("땅콩 들어간 빵", "땅콩 들어간 빵은 먹지 않는다");
+        Memory second = linkedRecord("땅콩 들어간 소스", "땅콩 들어간 소스는 피한다");
         ContextAssembler small = TestContextAssemblers.of(
             memories, properties, clock, new MemorySearchSectionProperties(1, 50, 1_500));
 
@@ -182,29 +181,9 @@ class ContextAssemblerQuestionTest {
 
 
     @Test
-    @DisplayName("다른 범위에 같은 이름의 짝이 있는 문서는 질문에 맞아도 구역에 싣지 않고 색인에 충돌 표시와 함께 둔다")
-    void keepsSameNameDocumentsInIndexWithConflictMarks() {
-        Long personal = insertDocument("USER", ADMIN.id(), null, "peanut-note", "땅콩 들어간 음식 메모");
-        Long shared = insertDocument("GROUP", null, ADMIN.groupId(), "peanut-note", "땅콩 들어간 음식 메모");
-
-        AssembledContext result = assembler.assemble(ADMIN, agentId, PEANUT_QUESTION);
-
-        assertThat(result.turnMemory()).isNull();
-        assertThat(section(result, INDEX_HEADER))
-            .contains(
-                "- [" + personal + "] (core) 땅콩 들어간 음식 메모 (같은 이름의 그룹 문서 [" + shared + "] 가 있다)",
-                "- [" + shared + "] (core) 땅콩 들어간 음식 메모 (같은 이름의 개인 문서 [" + personal + "] 가 있다)");
-        assertThat(result.bundle().items())
-            .filteredOn(item -> item.source() == ContextSource.MEMORY_INDEX)
-            .extracting(item -> item.selection().selector())
-            .containsOnly(ContextSelection.INDEX_KEYWORD);
-    }
-
-
-    @Test
     @DisplayName("구역 글자 예산을 넘는 항목은 건너뛰어 입력 앞 기억 글 없이 색인에만 둔다")
     void skipsItemsOverSectionBudget() {
-        Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        Memory peanut = linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         ContextAssembler tight = TestContextAssemblers.of(
             memories, properties, clock, new MemorySearchSectionProperties(3, 600, 10));
 
@@ -219,8 +198,8 @@ class ContextAssemblerQuestionTest {
     @Test
     @DisplayName("지침의 기억 예산이 다 차도 입력 앞 기억 글은 따로 예산을 써 관련 항목을 싣는다")
     void placesTurnMemoryEvenWhenInstructionBudgetIsFull() {
-        memories.create(ADMIN, MemoryScope.GROUP, "늘 싣는 규칙", "가".repeat(150), true);
-        Memory peanut = group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        memories.create(ADMIN, MemoryScope.USER, "늘 싣는 규칙", "가".repeat(150), true);
+        Memory peanut = linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         ContextAssembler small = TestContextAssemblers.of(
             memories, properties, new MemoryContextBudget(0, 250), clock);
 
@@ -235,7 +214,7 @@ class ContextAssemblerQuestionTest {
     @Test
     @DisplayName("관련 기억이 있는 질문도 질문 없는 조립과 같은 지시문 지문을 내 prompt cache 가 맞는다")
     void keepsInstructionsHashForAnyQuestion() {
-        group("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
+        linkedRecord("아이 간식 주의", "둘째는 땅콩 알레르기라 땅콩 들어간 음식은 먹으면 안 된다");
         memories.create(ADMIN, MemoryScope.USER, "짧은 사실", "커피는 연하게 마신다", false);
 
         String withoutQuestion = assembler.assemble(ADMIN, agentId).instructionsHash();
@@ -249,22 +228,10 @@ class ContextAssemblerQuestionTest {
     }
 
 
-    /** 그룹 항목은 요약 구역의 후보가 아니어서 질문 구역만 본다. */
-    private Memory group(String title, String content) {
-        return memories.create(ADMIN, MemoryScope.GROUP, title, content, false);
-    }
-
-
-    /** 문서를 저장소에 바로 넣는다. 그룹 문서는 서비스로 만들 수 없어 테이블에 직접 쓴다. */
-    private Long insertDocument(String scope, Long ownerUserId, Long groupId, String documentKey, String title) {
-        jdbc.update("""
-                INSERT INTO memory (scope, owner_user_id, group_id, collection, entry_type, document_key, title,
-                    content, retrieval, always_inject, revision, status, created_at, updated_at)
-                VALUES (?, ?, ?, 'core', 'DOCUMENT', ?, ?, '땅콩 들어간 음식은 먹지 않는다', 'SEARCH', FALSE, 1, 'ACCEPTED',
-                    CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6))
-                """, scope, ownerUserId, groupId, documentKey, title);
-        return jdbc.queryForObject(
-            "SELECT id FROM memory WHERE scope = ? AND document_key = ?", Long.class, scope, documentKey);
+    /** 예매와 딸린 기록을 묶은 문서는 요약 구역의 후보가 아니어서 질문 구역만 본다. */
+    private Memory linkedRecord(String title, String content) {
+        String key = MemoryTopics.LINKED_RECORD_KEY_PREFIX + (repository.count() + 1);
+        return memories.createDocument(ADMIN, "core", key, title, content);
     }
 
 

@@ -68,6 +68,3 @@ export type ToolsetView = components["schemas"]["ToolsetView"];
 
 /** profile 에서 읽은 도구와 등급 표에 없는 켜진 도구다. */
 export type AgentToolsView = components["schemas"]["ToolsetsView"];
-
-/** 서버의 관리자 등록과 수정이 아직 공개 범위를 요구해 늘 이 값을 보낸다. */
-export const PRIVATE_VISIBILITY: AdminAgent["visibility"] = "PRIVATE";

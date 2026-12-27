@@ -17,7 +17,6 @@ import com.bifos.assistant.agent.application.AgentPendingToolsets;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -62,7 +61,6 @@ class AgentToolServiceTest {
         "http://listener.test/p/tools-profile",
         CostMode.SUBSCRIPTION,
         CredentialScope.SHARED_HOUSEHOLD,
-        AgentVisibility.PRIVATE,
         1L);
 
 
@@ -182,8 +180,8 @@ class AgentToolServiceTest {
 
 
     @Test
-    @DisplayName("그룹 에이전트를 읽을 수 있는 다른 사용자도 주인 등급을 바꾸지 못한다")
-    void otherUserReadingGroupAgentCannotChangeOwnerTier() {
+    @DisplayName("주인이 아닌 사용자는 주인 등급을 바꾸지 못한다")
+    void otherUserCannotChangeOwnerTier() {
         HermesToolsetClient isolatedToolsets = mock(HermesToolsetClient.class);
         AgentService isolatedAgents = mock(AgentService.class);
         AgentToolService isolatedService = new AgentToolService(
@@ -194,19 +192,18 @@ class AgentToolServiceTest {
             mock(AgentConnectorBindings.class),
             mock(ToolsetVisibilityService.class),
             mock(AgentPendingToolsets.class));
-        Agent groupAgent = Agent.of(
-            "group-tools",
-            "그룹 도구",
-            "group-tools-profile",
-            "http://listener.test/p/group-tools-profile",
+        Agent othersAgent = Agent.of(
+            "others-tools",
+            "남의 도구",
+            "others-tools-profile",
+            "http://listener.test/p/others-tools-profile",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null);
+            1L);
         CurrentUser reader = new CurrentUser(2L, "reader@example.com", "읽는 사람", 1L, UserRole.MEMBER);
-        when(isolatedAgents.requireReadableForUpdate(reader, groupAgent.code())).thenReturn(groupAgent);
+        when(isolatedAgents.requireReadableForUpdate(reader, othersAgent.code())).thenReturn(othersAgent);
 
-        assertThatThrownBy(() -> isolatedService.toggleReadable(reader, groupAgent.code(), "web", false))
+        assertThatThrownBy(() -> isolatedService.toggleReadable(reader, othersAgent.code(), "web", false))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.FORBIDDEN);
@@ -216,8 +213,8 @@ class AgentToolServiceTest {
 
 
     @Test
-    @DisplayName("그룹 에이전트를 읽을 수 있는 다른 사용자도 도구 목록을 읽지 못한다")
-    void otherUserReadingGroupAgentCannotReadToolList() {
+    @DisplayName("주인이 아닌 사용자는 도구 목록을 읽지 못한다")
+    void otherUserCannotReadToolList() {
         HermesToolsetClient isolatedToolsets = mock(HermesToolsetClient.class);
         AgentToolService isolatedService = new AgentToolService(
             isolatedToolsets,
@@ -227,18 +224,17 @@ class AgentToolServiceTest {
             mock(AgentConnectorBindings.class),
             mock(ToolsetVisibilityService.class),
             mock(AgentPendingToolsets.class));
-        Agent groupAgent = Agent.of(
-            "group-read",
-            "그룹 도구",
-            "group-read-profile",
-            "http://listener.test/p/group-read-profile",
+        Agent othersAgent = Agent.of(
+            "others-read",
+            "남의 도구",
+            "others-read-profile",
+            "http://listener.test/p/others-read-profile",
             CostMode.SUBSCRIPTION,
             CredentialScope.SHARED_HOUSEHOLD,
-            AgentVisibility.GROUP,
-            null);
+            1L);
         CurrentUser reader = new CurrentUser(2L, "reader@example.com", "읽는 사람", 1L, UserRole.MEMBER);
 
-        assertThatThrownBy(() -> isolatedService.read(reader, groupAgent))
+        assertThatThrownBy(() -> isolatedService.read(reader, othersAgent))
             .isInstanceOf(ApiException.class)
             .extracting(ex -> ((ApiException)ex).code())
             .isEqualTo(ErrorCode.FORBIDDEN);

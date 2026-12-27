@@ -7,7 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -110,7 +109,7 @@ class ShellWorkLogEndpointTest {
         realWriter = (WorkLogWriter)ReflectionTestUtils.getField(target, "writer");
         owner = users.save(AppUser.of("shell-log-owner@example.com", "주인", 1L, UserRole.MEMBER));
         agent = agents.save(Agent.of("bifos-" + UUID.randomUUID(), "셸 비서", PROFILE, "http://localhost", CostMode.SUBSCRIPTION,
-            CredentialScope.SHARED_HOUSEHOLD, AgentVisibility.PRIVATE, owner.id()));
+            CredentialScope.SHARED_HOUSEHOLD, owner.id()));
         token = tokens.issue(PROFILE, "main").rawToken();
     }
 

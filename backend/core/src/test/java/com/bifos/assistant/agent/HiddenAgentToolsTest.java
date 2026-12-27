@@ -17,7 +17,6 @@ import com.bifos.assistant.agent.application.AgentPendingToolsets;
 import com.bifos.assistant.agent.application.AgentToolService;
 import com.bifos.assistant.agent.application.ToolsetVisibilityService;
 import com.bifos.assistant.agent.domain.Agent;
-import com.bifos.assistant.agent.domain.type.AgentVisibility;
 import com.bifos.assistant.agent.domain.type.CostMode;
 import com.bifos.assistant.agent.domain.type.CredentialScope;
 import com.bifos.assistant.agent.infra.AgentRepository;
@@ -52,7 +51,6 @@ class HiddenAgentToolsTest {
         "http://runtime.test/p/hidden-tools",
         CostMode.SUBSCRIPTION,
         CredentialScope.SHARED_HOUSEHOLD,
-        AgentVisibility.PRIVATE,
         1L);
 
 

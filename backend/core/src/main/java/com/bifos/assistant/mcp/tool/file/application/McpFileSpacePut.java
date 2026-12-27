@@ -128,8 +128,7 @@ public class McpFileSpacePut implements McpTool<FileSpacePutArguments> {
             throw notFound();
         }
         String relative = path.substring(WORKSPACE_PREFIX.length());
-        // 권한과 실행 공간 키를 같은 행에서 판정한다. 그룹 공개일 때 시작한 실행이 비공개로 되돌린 뒤 부르면 그 사용자는 더 읽지 못하고,
-        // 키는 주인 공간을 가리키므로 거절한다.
+        // 권한과 실행 공간 키를 같은 행에서 판정한다. 키가 주인 공간을 가리키므로 주인이 아니면 거절한다.
         Agent agent = Optional.ofNullable(origin.agentId())
             .flatMap(agents::findById)
             .filter(found -> !found.isDeleted() && found.isReadableBy(userId))
