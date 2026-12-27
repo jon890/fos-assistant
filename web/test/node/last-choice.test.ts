@@ -404,11 +404,12 @@ test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는
   const unknown =
     "배송비를 확인하지 못했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요.";
   const card = "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요.";
+  const none = { pointsKrw: 0, cardId: null };
   for (const canCommit of [true, false]) {
     const choice = read({}, { canCommit });
     assert.equal(partlyRead(choice), true);
     assert.equal(shippingWarning(choice), unknown);
-    assert.equal(cardWarning(choice), card);
+    assert.equal(cardWarning(choice, none), card);
   }
   assert.equal(
     shippingWarning(read({}, { budgetKrw: 20000 })),
@@ -420,14 +421,14 @@ test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는
     cards: [{ id: CARD, label: "합성카드 •••• 1234" }],
   });
   assert.equal(shippingWarning(known), null);
-  assert.equal(cardWarning(known), null);
+  assert.equal(cardWarning(known, none), null);
   const whole = parsed();
   assert.equal(partlyRead(whole), false);
   assert.equal(shippingWarning(whole), null);
-  assert.equal(cardWarning(whole), null);
+  assert.equal(cardWarning(whole, none), null);
   const prepare = read({}, { intent: "PREPARE" });
   assert.equal(shippingWarning(prepare), null);
-  assert.equal(cardWarning(prepare), null);
+  assert.equal(cardWarning(prepare, none), null);
   const noShipping = {
     ...read({}),
     candidates: read({}).candidates.map((row) => ({
@@ -438,11 +439,18 @@ test("다 읽지 못한 카드는 맡길 수 있는지와 상관없이 모르는
   assert.equal(shippingWarning(noShipping), null);
 });
 
-test("합계를 읽고 등록 카드만 읽지 못했으면 카드 없이 진행한다", () => {
-  const choice = parsed({
-    conditions: { ...view().conditions, cardsSupported: true, cards: [] },
-  });
-  assert.equal(commitBlocked(choice, { pointsKrw: 0, cardId: null }), null);
+test("합계를 읽고 등록 카드만 읽지 못했으면 카드 없이 진행하고, 정해 둔 카드로 결제될 수 있음을 알린다. 카드를 받지 않는 주문이면 알리지 않는다", () => {
+  const none = { pointsKrw: 0, cardId: null };
+  const without = (cardsSupported: boolean) =>
+    parsed({ conditions: { ...view().conditions, cardsSupported, cards: [] } });
+  const choice = without(true);
+  assert.equal(partlyRead(choice), false);
+  assert.equal(commitBlocked(choice, none), null);
+  assert.equal(
+    cardWarning(choice, none),
+    "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요.",
+  );
+  assert.equal(cardWarning(without(false), none), null);
 });
 
 test("확인한 카드가 하나뿐이면 그 카드를 미리 고르고 둘 이상이면 고르지 않는다", () => {

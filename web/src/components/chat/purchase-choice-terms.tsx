@@ -67,7 +67,7 @@ export function PurchaseChoiceTerms({
   const shipping = orderShipping(choice);
   const partly = partlyRead(choice);
   const delivered = shipped(choice);
-  const warnings = [shippingWarning(choice), cardWarning(choice)];
+  const warnings = [shippingWarning(choice), cardWarning(choice, pick)];
   return (
     <>
       <dl

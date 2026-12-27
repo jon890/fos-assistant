@@ -51,13 +51,16 @@ export function shippingWarning(
   return `배송비를 확인하지 못했어요. 바로 결제되면 이 금액보다 더 나올 수 있어요.${budget}`;
 }
 
-/** 결제수단을 읽지 못해 어느 카드로 결제될지 모를 때의 안내다 */
+/** 결제수단을 읽지 못해 어느 카드로 결제될지 모를 때의 안내다. 카드를 받는 주문이면 합계를 다 읽었어도 알린다. 포인트로 모두 내면 카드로 결제되지 않아 알리지 않는다 */
 export function cardWarning(
-  choice: Pick<LastChoice, "conditions" | "intent">,
+  choice: Pick<LastChoice, "conditions" | "intent" | "orderTotalKrw">,
+  pick: ChoicePick,
 ): string | null {
+  const terms = choice.conditions;
   return choice.intent === "BUY" &&
-    partlyRead(choice) &&
-    choice.conditions?.cards.length === 0
+    terms?.cards.length === 0 &&
+    (partlyRead(choice) ||
+      (terms.cardsSupported && chargeOf(choice, pick) !== 0))
     ? "쇼핑몰에 기본으로 정해 둔 카드와 할부로 결제될 수 있어요."
     : null;
 }
