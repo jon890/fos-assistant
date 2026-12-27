@@ -13,6 +13,9 @@ const NEAR = [
   ...["\\u0022", "\\x22", '\\"', "\\n", "\\u0035", "&#50", "%2C", "5&#44;"],
 ];
 
+/** 글자 사이에 끼우는 빈칸이다. 화면이 벌려 보인 것과 글자로 보이는 것이 섞여 있다. */
+const GAPS = [" ", "%20", "+", "&nbsp;", "\u200b"];
+
 function ways(letter: string) {
   const code = letter.charCodeAt(0);
   const hex = code.toString(16);
@@ -40,9 +43,11 @@ export function differences(from: number, count: number) {
   for (let turn = 0; turn < count; turn++) {
     const value = pick(VALUES);
     const plain = roll(3) === 0;
-    const body = Array.from(value, (each) =>
-      roll(12) === 0 ? pick(NEAR) : plain ? each : pick(ways(each)),
-    ).join("");
+    const body = Array.from(value, (each) => {
+      const gap = roll(12) === 0 ? pick(GAPS) : "";
+      if (roll(12) === 0) return gap + pick(NEAR);
+      return gap + (plain ? each : pick(ways(each)));
+    }).join("");
     const text = pick(NEAR) + pick(NEAR) + body + pick(NEAR) + pick(NEAR);
     const bytes = roll(2) === 0;
     const marks = covered(value, text, { bytes, most: 400 });

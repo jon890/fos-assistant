@@ -19,6 +19,9 @@ test("바꿔 적은 글자 바로 옆의 숫자 비밀번호는 가리고, 바�
     ["1234 ", "12345", false],
     ["1234 ", "(1234)", true],
     ["1234", "5,1234", false],
+    // 앞의 번호가 글자 그대로인지 바꿔 적은 숫자인지 알 수 없으면 가리는 쪽을 고른다
+    ["1234", "&#48;1234", true],
+    ["1234", "\\u{30}1234", true],
   ] as const) {
     assert.equal(find([wanted(value)], text).length > 0, expected, text);
     assert.equal(covered(value, text)!.includes(true), expected, text);
