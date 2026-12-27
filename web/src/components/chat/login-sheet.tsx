@@ -12,7 +12,7 @@ import type { LoginFace } from "@/lib/login-face";
 import type { ServiceMark } from "@/lib/service-marks";
 import { BRAND_BUTTON, LoginDomain } from "./login-card-parts";
 import { FIELD_LABEL, FieldInput } from "./login-fields";
-import { submitLabel, type FormText } from "./login-form";
+import { FormNotice, submitLabel, type FormText } from "./login-form";
 import { ProviderAddress } from "./login-provider-parts";
 import { isOneTimeOnly, StepHead, stepQuestion } from "./login-steps";
 import { SiteIcon } from "./site-icon";
@@ -115,18 +115,7 @@ export function LoginSheet({
           void login.submit();
         }}
       >
-        {notice ? (
-          <p
-            role={notice.tone === "error" ? "alert" : "status"}
-            className={
-              notice.tone === "error"
-                ? "text-sm font-semibold break-words text-destructive"
-                : "text-sm break-words text-foreground-soft"
-            }
-          >
-            {notice.text}
-          </p>
-        ) : null}
+        <FormNotice text={notice} />
         <ProviderAddress provider={login.state?.provider ?? null} />
         {fields.map((field) => (
           <div key={field} className="space-y-1.5">

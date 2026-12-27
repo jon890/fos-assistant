@@ -72,7 +72,8 @@ export function QualityTaskOutcomes() {
         </h2>
         <p className="text-sm text-muted-foreground">
           사 달라고 맡긴 일이 다시 맡기거나 사람에게 넘기지 않고 결제 화면까지
-          간 비율이에요. 모든 그룹을 합쳤고, 사지 않기로 한 일은 비율에서 빼요.
+          간 비율이에요. 모든 사용자를 합쳤고, 사지 않기로 한 일은 비율에서
+          빼요.
         </p>
       </div>
       {failed ? (

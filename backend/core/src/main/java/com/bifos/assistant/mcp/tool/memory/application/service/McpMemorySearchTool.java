@@ -56,12 +56,6 @@ public class McpMemorySearchTool implements McpTool<MemorySearchArguments> {
 
 
     @Override
-    public String lead() {
-        return "Search saved memories and documents by text, or list career documents by kind.";
-    }
-
-
-    @Override
     public Set<McpToolRule> rules() {
         return Set.of(McpToolRule.RETRYABLE, McpToolRule.MEMORY_JOB);
     }

@@ -6,6 +6,7 @@ import {
   ConnectionLoading,
   ConnectionSummary,
 } from "@/components/connector/connection-summary";
+import { BrowserLoginNotice } from "@/components/connector/browser-login-notice";
 import { ConnectionEntryFold } from "@/components/connector/connection-entry-fold";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -348,6 +349,7 @@ export function ConnectorConnectionPanel({
             busy={busy || !canStart}
             onRetry={() => void connectWithOAuth()}
           />
+          <BrowserLoginNotice login={connection.browserLogin} />
           {!available ? (
             <Notice variant="info" role="status">
               지금은 쓸 수 없어요. 연결을 해제할 수만 있어요.

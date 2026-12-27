@@ -73,7 +73,7 @@ class HandoffConnectionsStartTest {
         when(action.connectorId()).thenReturn(ControlPlaneActions.CONNECTOR_ID);
         when(action.hermesTool()).thenReturn(ControlPlaneActions.hermesTool(ControlPlaneActions.SERVICE_CONNECT));
         when(action.toolName()).thenReturn(ControlPlaneActions.SERVICE_CONNECT);
-        when(action.argsJson()).thenReturn(ServiceConnectArgs.plugin("shop", false).json());
+        when(action.argsJson()).thenReturn(ServiceConnectArgs.plugin("shop").json());
         when(action.handoff()).thenReturn(ActionHandoff.open(HandoffNeed.CONNECTION, null, Instant.parse("2026-12-05T00:00:00Z")));
         when(action.publicId()).thenReturn(id);
         when(action.originExecutionId()).thenReturn(11L);

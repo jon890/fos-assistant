@@ -46,7 +46,13 @@ test("위로 올려 읽는 중에 맡긴 일 목록만 바뀌면 새 메시지 �
   const newMessage = page.getByRole("button", { name: "새 메시지" });
   const scroll = page.getByTestId("message-scroll");
   const goUp = async () => {
-    await scroll.evaluate((list) => list.scrollTo({ top: 300 }));
+    // 맨 아래로 간 스크롤 사건이 먼저 와야 한다. 같은 프레임에 올리면 사건이 하나로 합쳐져 위로 올린 것으로 보이지 않는다
+    await scroll.evaluate(async (list) => {
+      await new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      );
+      list.scrollTo({ top: 300 });
+    });
     await expect(
       page.getByRole("button", { name: "최근 대화로" }),
     ).toBeVisible();

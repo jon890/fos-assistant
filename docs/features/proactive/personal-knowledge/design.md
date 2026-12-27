@@ -152,6 +152,8 @@
 
 ### 하루 3번(PR2)
 
+아래는 현재 구현이다. 메일이 하루 알림 한도와 브리핑 보류에서 빠지는 구조는 [중요한 메일 설계](../mail-watch/design.md#알림과-브리핑)가 갖는다.
+
 - `proactive_check.announced_at` 은 매일 깨우기나 사건 감지의 결과를 지금 알리기로 한 시각이다. 결과 메시지를 적고 알림을 내기 직전에 전용 갱신으로 채운다. 단추와 브리핑, 품질 평가는 채우지 않는다. 실행 하나가 결과 메시지와 알림을 함께 남겨도 한 번이다.
 - 셈은 그 사용자의 줄 가운데 `announced_at` 이 서비스 시간대의 오늘인 줄의 수다. 상한 3 은 `ProactiveCheckProperties` 의 `max-notices-per-day` 다(스펙 DECISION8 "운영에서 보고 바꾸는 값"). 색인은 `(user_id, announced_at)` 이다.
 - 매일 깨우기는 이미 3 이면 Hermes 를 부르지 않고 살펴보기 줄과 발화를 까닭 `NOTICE_LIMIT` 으로 건너뛴다. 그날 다시 시도하지 않는다. 발화 수를 세는 `DAILY_LIMIT` 과 이름을 나눈다.

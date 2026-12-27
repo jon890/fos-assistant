@@ -109,12 +109,6 @@ public record UserProfileProgress(Seed seed, Onboarding onboarding, List<String>
         public Seed rechecking() {
             return new Seed(state, attempts, cursor, startedAt, retry, 0L);
         }
-
-
-        /** 그 기억의 지난 시도 수다. 없으면 0 이다. */
-        public int triesOf(Long memoryId) {
-            return retry.stream().filter(entry -> entry.memoryId().equals(memoryId)).mapToInt(Retry::tries).findFirst().orElse(0);
-        }
     }
 
     /**

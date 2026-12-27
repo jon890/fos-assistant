@@ -2,7 +2,7 @@ import type { components } from "../../build/contracts/control-plane.ts";
 /** 파일 공간의 서버 라우트를 부른다. 실패를 문구로 바꾸는 일은 부르는 쪽이 한다. 응답 모양은 `docs/code-architecture.md` 가 갖는다. */
 import { fileUrl } from "./workspace-file.ts";
 
-/** 이 공간을 함께 쓰는 에이전트 하나다. `shared` 는 그룹에 공개했는지다. */
+/** 이 공간을 함께 쓰는 에이전트 하나다. */
 export type WorkspaceAgent = components["schemas"]["WorkspaceAgentView"];
 
 /** `GET /api/workspace` 의 응답이다. `available` 이 거짓이면 목록과 본문을 읽을 수 없다. */
