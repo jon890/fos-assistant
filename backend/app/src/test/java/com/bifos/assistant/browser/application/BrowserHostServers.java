@@ -58,6 +58,8 @@ public final class BrowserHostServers implements AutoCloseable {
     private final Set<String> refused = new HashSet<>();
     private final Map<String, Runnable> hooks = new HashMap<>();
     private final Map<String, Function<JsonNode, String>> answers = new HashMap<>();
+    /** 동작마다 마지막 요청이 부른 주소다. */
+    private final Map<String, String> called = new HashMap<>();
     private boolean keySeen;
     private boolean profileSeen;
     private int created;
@@ -71,6 +73,8 @@ public final class BrowserHostServers implements AutoCloseable {
         Integer exit;
         boolean running;
         boolean address = true;
+        /** 프록시가 알리는 망 주소다. */
+        String host = LOOPBACK.getHostAddress();
         boolean chromium = true;
         boolean lacking;
         String commit = "";
@@ -112,6 +116,12 @@ public final class BrowserHostServers implements AutoCloseable {
     public synchronized List<String> events() {
         observe();
         return List.copyOf(events);
+    }
+
+
+    /** 그 동작의 마지막 요청이 부른 {@code 주소:포트} 다. */
+    synchronized String called(String operation) {
+        return called.get(operation);
     }
 
 
@@ -262,7 +272,7 @@ public final class BrowserHostServers implements AutoCloseable {
                 boolean reachable = container.running && container.address;
                 return JSON.writeValueAsString(Map.of("State", Map.of("Status", container.running ? "running" : "exited",
                     "ExitCode", container.exit == null ? 0 : container.exit), "Config", Map.of("Image", container.image),
-                    "NetworkSettings", Map.of("Networks", Map.of(NETWORK, Map.of("IPAddress", reachable ? LOOPBACK.getHostAddress() : "")))));
+                    "NetworkSettings", Map.of("Networks", Map.of(NETWORK, Map.of("IPAddress", reachable ? container.host : "")))));
             }
         }
         return "{}";
@@ -272,6 +282,7 @@ public final class BrowserHostServers implements AutoCloseable {
     private void serve(HttpExchange exchange, byte[] body) throws IOException {
         String operation = exchange.getRequestURI().getPath().substring("/v1/".length());
         String id = keys.entrySet().stream().filter(row -> signed(exchange, body, row.getValue())).map(Map.Entry::getKey).findFirst().orElse("?");
+        called.put(operation, header(exchange, "Host"));
         record(id + " " + operation);
         Container container = containers.get(id);
         if (container == null || !container.running || "ready".equals(operation) && container.mute-- > 0) {

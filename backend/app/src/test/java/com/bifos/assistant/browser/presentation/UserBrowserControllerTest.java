@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.presentation;
 
+import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import java.util.UUID;
 import com.bifos.assistant.browser.lock.application.BrowserOwnership;
@@ -43,7 +44,6 @@ import com.bifos.assistant.shared.web.SseShutdown;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.application.GroupSettingStore;
 import com.bifos.assistant.user.application.UserDisplayNameService;
-import java.net.URI;
 import com.bifos.assistant.user.infra.AppUserRepository;
 import com.bifos.assistant.testsupport.NoopBrowserProfileStore;
 import java.time.Clock;
@@ -331,44 +331,44 @@ class UserBrowserControllerTest {
     private BrowserRuntime runtime() {
         return new BrowserRuntime() {
             @Override
-            public String create(String profileKey) {
+            public BrowserRef create(String profileKey) {
                 containers.add("c" + containers.size());
-                return containers.get(containers.size() - 1);
+                return new BrowserRef(containers.get(containers.size() - 1));
             }
 
 
             @Override
-            public void start(String containerId) {
+            public void start(BrowserRef browser) {
                 // 대역은 켜진 것으로 본다
             }
 
 
             @Override
-            public void stop(String containerId) {
+            public void stop(BrowserRef browser) {
                 // 대역은 멈춘 것으로 본다
             }
 
 
             @Override
-            public void remove(String containerId) {
-                containers.remove(containerId);
+            public void remove(BrowserRef browser) {
+                containers.remove(browser.value());
             }
 
 
             @Override
-            public Optional<URI> cdpAddress(String containerId) {
-                return Optional.of(URI.create("http://192.0.2.10:9999"));
+            public boolean locate(BrowserRef browser) {
+                return true;
             }
 
 
             @Override
-            public Optional<String> image(String containerId) {
+            public Optional<String> image(BrowserRef browser) {
                 return Optional.empty();
             }
 
 
             @Override
-            public OptionalInt exitCode(String containerId) {
+            public OptionalInt exitCode(BrowserRef browser) {
                 return OptionalInt.empty();
             }
 

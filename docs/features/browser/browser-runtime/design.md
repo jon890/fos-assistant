@@ -1,6 +1,6 @@
 # 브라우저 갈아끼우기 기술 설계
 
-[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. 아래의 새 이름(`BrowserHost`, `BrowserRef`, `BrowserHealth` 등)은 아직 코드에 없다.
+[스펙](spec.md)의 해결 방법이다. 코드 근거는 main `f9fe390cf`(2026-12-27)이다. 구현의 시작 조건이던 [#2799](https://github.com/jon890/fos-assistant/pull/2799) 가 머지돼 클래스와 호출 자리를 그 main 에 다시 맞췄다. 파일의 자리는 [합칠 클래스의 지금 자리](#합칠-클래스의-지금-자리) 가 갖는다. [PR 나눔](#pr-나눔) 3번까지 코드에 있다. `BrowserRef`, `BrowserServiceRoutes`, `ServiceRoute` 와 `locate` 가 그것이고, `locate` 는 4번까지 `BrowserRuntime` 에 있다. `BrowserHost` 와 `BrowserHealth` 등 나머지 새 이름은 아직 없다.
 
 **갈아끼우는 자리는 둘이다.** 브라우저를 갖고 있는 곳을 가르는 `BrowserHost` 와, 화면을 읽고 누르는 도구를 가르는 `BrowserDriver` 다. 브라우저는 본 것을 알리고 시킨 것만 한다. 무엇을 막고 가릴지는 둘의 바깥, Control Plane 의 규칙 한곳이 정한다. 앞의 계약은 옮기는 중이고, 뒤의 계약은 지울 판단을 먼저 지운 뒤에 들인다.
 
@@ -367,13 +367,13 @@ record HostedVersion(String release, String commit, boolean reachable) { }
 
 ### 화면을 다루는 포트
 
-이 절은 [PR 나눔](#pr-나눔) 의 3번이 하는 일이다. 다섯 포트는 [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 에서 `BrowserDriver` 하나로 모이고, 그 PR 이 옛 포트를 지운다.
+이 절은 [PR 나눔](#pr-나눔) 의 3번이 한 일이다. 다섯 포트는 [판단을 걷어 내는 PR](#판단을-걷어-내는-pr) 에서 `BrowserDriver` 하나로 모이고, 그 PR 이 옛 포트를 지운다.
 
-`BrowserScreenLink`, `BrowserLoginLink`, `BrowserWindowLink`, `BrowserRemoteScreen`, `BrowserFileLink` 는 이름과 메서드를 그대로 두고 `Target` 을 `BrowserRef` 로 바꾼다. 평가용 주문(`SyntheticOrders`)은 지금 `BrowserServiceClient` 를 직접 부르므로, 번호를 받는 작은 포트 하나를 더해 그 길을 지나게 한다.
+`BrowserScreenLink`, `BrowserLoginLink`, `BrowserWindowLink`, `BrowserRemoteScreen`, `BrowserFileLink` 는 이름과 메서드를 그대로 두고 `Target` 이 갖던 컨테이너 번호와 주소를 `BrowserRef` 하나로 바꿨다. `Target` 자체는 남겼다. 어느 대화의 일인지도 갖고 있어 받은 파일과 구매 탭을 그 대화에 묶기 때문이다. 평가용 주문(`SyntheticOrders`)은 번호를 받는 작은 포트 `BrowserEvaluationLink` 를 지난다.
 
-원격 화면의 연결과 받은 파일의 동작은 지금 실패하면 던진다. 지원하지 않는 것과 닿지 못한 것을 가르도록 `connect` 의 답을 연결됨, 지원하지 않음, 닿지 못함의 값으로 바꾸고, 파일 포트의 답에도 "지원하지 않음" 을 더한다. 부르는 쪽은 둘을 지금과 같은 실패로 옮기므로 사용자와 비서가 받는 답은 같다.
+원격 화면의 `connect` 는 던지지 않고 연결됨, 지원하지 않음, 닿지 못함 가운데 하나로 답한다. 닿지 못함은 원인의 종류 이름을 담고, 부르는 쪽이 그 이름만 경고에 남긴다. 파일 포트의 답에도 "지원하지 않음" 이 있다. 부르는 쪽은 지원하지 않음과 닿지 못함을 같은 실패로 옮기므로 사용자와 비서가 받는 답은 앞과 같다. 지금 이미지는 스트림 연결을 거절할 때 소켓을 끊기만 해, 스트림이 없는 옛 이미지도 닿지 못함으로 보인다.
 
-구현 클래스는 그대로다. 달라지는 것은 주소와 열쇠를 얻는 길뿐이다.
+구현 클래스는 그대로고, 주소와 열쇠를 얻는 길만 달라졌다.
 
 ```java
 /** browser.service.application.port. 화면 구현과 BrowserHost 구현만 본다. 번호가 가리키는 우리 서비스의 자리다. */
@@ -384,11 +384,11 @@ interface BrowserServiceRoutes {
 record ServiceRoute(URI http, URI stream, byte[] key) { }
 ```
 
-지금 `BrowserServiceClient` 가 고정으로 갖는 `http`, `ws`, 포트 계산, 컨테이너 번호로 열쇠 만들기가 이 뒤로 들어간다. Docker 구현의 계산식은 바뀌지 않는다.
+`BrowserServiceClient` 가 고정으로 갖던 `http`, `ws`, 포트 계산, 컨테이너 번호로 열쇠 만들기가 이 뒤에 있다. Docker 구현은 `DockerServiceRoutes` 이고 계산식은 앞과 같다. `docker.infra` 는 `service.application` 의 빈을 쓰지 못하므로([rule-5](../../../code-rules/rule-5.md)) 열쇠는 `BrowserServiceSecret` 이 구현하는 포트 `BrowserServiceKeys` 로 얻는다.
 
 ### 길을 찾는 때와 보관하는 규칙
 
-지금 부르는 쪽은 진입점에서 `cdpAddress` 로 주소를 한 번 얻어 `Target` 에 담고, 그 일이 끝날 때까지 여러 동작에 쓴다. 번호만 넘겨도 조회가 늘지 않도록 **찾기는 `locate`, 쓰기는 `route`** 로 나눈다.
+앞에서는 부르는 쪽이 진입점에서 `cdpAddress` 로 주소를 한 번 얻어 `Target` 에 담고, 그 일이 끝날 때까지 여러 동작에 썼다. 번호만 넘겨도 조회가 늘지 않도록 **찾기는 `locate`, 쓰기는 `route`** 로 나눴다.
 
 - **찾는 때**: `open` 과 `locate` 는 늘 곳에 새로 묻고, 찾은 주소를 번호마다 보관한다. `health` 는 보관한 길로 서비스를 부르고, 태그를 비교하는 설정이거나 보관한 길이 없거나 서비스가 답하지 않을 때만 곳에 한 번 묻는다.
 - **`route` 는 곳에 묻지 않는다**: 보관한 주소만 돌려준다. 없으면 빈 값이고 화면 동작은 "닿지 못함" 이다. 그래서 일을 하는 도중 프록시가 잠깐 답하지 않아도 이미 찾은 길로 끝까지 간다.
@@ -397,9 +397,9 @@ record ServiceRoute(URI http, URI stream, byte[] key) { }
 - **낡은 길로 다른 브라우저를 다루지 않는다**: 주소와 열쇠를 늘 같은 번호로 구한다. 그 주소를 새 컨테이너가 물려받았어도 열쇠가 달라 요청이 거절되고, 서명이 맞지 않는 답은 지금처럼 닿지 못한 것으로 본다.
 - 이미 연 원격 화면과 로그인 감시는 자기 연결을 계속 쓴다. 다시 연결할 때는 진입점부터 지난다.
 
-주소가 있는지 보던 확인은 모두 `locate` 가 대신한다. `locate` 가 곳에 묻는 횟수는 자리마다 지금과 같다.
+주소가 있는지 보던 확인은 모두 `locate` 가 대신한다. `locate` 가 곳에 묻는 횟수는 자리마다 앞과 같다. 마지막 두 줄의 `health` 와 `open`, `version` 은 4번이 들이고, 그때까지는 그 자리도 `locate` 다음 `BrowserServiceLink` 를 부른다.
 
-| 지금 `cdpAddress` 를 보는 자리 | 바꾼 뒤 |
+| `cdpAddress` 를 보던 자리 | 바꾼 뒤 |
 | --- | --- |
 | `UserBrowserService.awaitEndpoint` 의 첫 조회와, 줄이 바뀌었을 때의 두 번째 조회 | `locate`. 거짓이면 지금처럼 줄을 다시 읽고, 그래도 거짓이면 `BROWSER_START_FAILED` |
 | `UserBrowserService.openScreen` 의 다시 확인 | 번호가 같은지 보고 `locate`. 거짓이면 `BROWSER_START_FAILED` |
@@ -639,13 +639,14 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 | 하는 일 | 클래스 | 패키지 |
 | --- | --- | --- |
-| 포트 | `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, 화면을 다루는 다섯 포트 | `domain` |
-| 포트의 구현 | `DockerProxyBrowserRuntime`, `FileBrowserProfileStore` | `docker.infra` |
+| 포트 | `BrowserRuntime`, `BrowserServiceLink`, `BrowserProfileStore`, 화면을 다루는 다섯 포트, `BrowserEvaluationLink` | `domain` |
+| 포트의 구현 | `DockerProxyBrowserRuntime`, `DockerServiceRoutes`(찾은 주소를 보관), `FileBrowserProfileStore` | `docker.infra` |
 | 우리 서비스를 부르는 쪽 | `BrowserServiceGate`(`BrowserServiceLink` 구현), `BrowserServiceClient`, `BrowserImageVersions`, `BrowserServiceScreens`, `BrowserServiceWindows`, `BrowserServiceLogins`, `BrowserServiceFiles` | `service.application` |
+| 평가용 주문의 포트 구현 | `BrowserServiceEvaluations`(`BrowserEvaluationLink` 구현) | `service.application.service` |
 | 켜고 끄고 되살리고 점검하는 쪽 | `UserBrowserService`, `UserBrowserRevival`, `UserBrowserSweeper` | `application` |
-| 주소를 묻는 다른 자리 | `BrowserTabControl`, `BrowserLeftTabs` | `application` |
-| 주소를 묻는 다른 자리 | `BrowserScreenLifecycle` | `lock.application` |
-| 주소를 묻는 다른 자리 | `BrowserSiteCookies` | `login.infra` |
+| 길을 찾는 다른 자리 | `BrowserTabControl`, `BrowserLeftTabs` | `application` |
+| 길을 찾는 다른 자리 | `BrowserScreenLifecycle` | `lock.application` |
+| 길을 찾는 다른 자리 | `BrowserSiteCookies` | `login.infra` |
 | 평가용 주문 | `SyntheticOrders` | `com.bifos.assistant.quality.synthetic.application` |
 
 ## PR 나눔
@@ -664,7 +665,7 @@ ACP 자리에 맞는 표준은 브라우저 쪽에서 둘로 나뉜다. 화면�
 
 일부러 달라지는 것은 넷이고 그 PR 본문에 적는다. 첫째는 3번, 나머지는 4번이다.
 
-- 원격 화면을 여는 사이 같은 컨테이너의 주소만 바뀌었으면 지금은 거절하지만, 바꾼 뒤에는 새로 찾은 주소로 연다. 번호와 열쇠가 같아 같은 브라우저다.
+- 원격 화면을 여는 사이 같은 컨테이너의 주소만 바뀌었으면 3번 전에는 거절했지만, 이제 새로 찾은 주소로 연다. 번호와 열쇠가 같아 같은 브라우저다.
 
 - 사용자의 브라우저 줄을 처음 만들 때 프로필 폴더를 미리 만들지 않고 켤 때 만든다. 폴더를 쓸 수 없는 설치의 실패가 만들기에서 켜기로 옮겨 간다.
 - 서비스에 닿지 못했을 때 컨테이너가 끝났는지 한 번 더 묻는다. 비서 도구의 진입점은 지금도 묻고, 다른 진입점에 요청 하나가 는다. 태그를 비교하는 설정에서는 0.5초 뒤 다시 볼 때도 하나가 는다.

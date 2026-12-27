@@ -37,6 +37,7 @@ public class ProviderCredentialExpiryNotice {
     private final ModelProviderDeclarations declarations;
     private final ModelSettingStore settings;
     private final AppUserRepository users;
+    private final CredentialOwnerNotices ownerNotices;
     private final Clock clock;
 
 
@@ -79,7 +80,7 @@ public class ProviderCredentialExpiryNotice {
             String title = declaration.get().providerLabel() + " 토큰이 곧 끝나요";
             String label = declaration.get().providerLabel() + " 토큰이 " + credential.noticeBeforeDays();
             NoticeBody body = NoticeBody.sentence(label + "일 뒤 끝나요. 자기 PC 에서 새로 만들어 넣어 주세요.", label + "일 뒤 끝나. 자기 PC 에서 새로 만들어 넣어 줘.");
-            if (store.markExpiryNoticed(userId, item.provider(), item.revision(), title, body)) {
+            if (store.markExpiryNoticed(userId, item.provider(), item.revision(), ownerNotices.expiring(title, body))) {
                 log.info("개인 구독 토큰의 만료 미리 알림을 남겼다 user={} provider={}", userId, item.provider());
             }
         }
