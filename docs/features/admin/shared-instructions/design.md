@@ -95,7 +95,7 @@ Java 파일 73개, 85,535자다.
 | `instructions/changes/calendar/1.md`(옮김) | 1,772 | 대화, 예약, 살펴보기 | `calendar_id`, `memory_remember` | 일부 문장: 승인 |
 | `instructions/connected-facts.md`(옮김) | 1,481 | 대화, 예약, 살펴보기 | `agent_report`, `connection_not_needed` | 아니오 |
 | `context/application/ContextAssembler.java`("도구 호출" 은 `instructions/changes/tool-call/1.md`, "최신 정보와 출처" 는 `instructions/changes/search/1.md` 로 옮김) | 2,276 | 대화, 예약, 살펴보기 | `tool_call`, `web_search`, `web_extract` 외 2 | 아니오 |
-| `instructions/changes/memory/1.md`, `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
+| `instructions/changes/memory/1.md`(`2.md` 가 계좌번호를 저장한 계좌로 보내는 부분을 더함), `personal-knowledge/1.md`, `linked-records/1.md`, `next-step-habit/1.md`, `work-wrapup/1.md`(옮김) | 9,300 | 대화, 예약, 살펴보기 | `memory_remember`, `memory_id`, `memory_forget` 외 6 | 일부 문장: 승인, 결제, 비밀값 |
 | `context/application/MemorySearchSection.java` | 174 | 대화 | `memory_read` | 일부 문장: 바깥 글 |
 | `context/application/PlanPreviewInstructions.java` | 2,604 | 대화, 예약, 살펴보기 | `agent_delegate_steps`, `purchase_scope`, `purchase_sites` 외 9 | 일부 문장: 승인, 결제 |
 | `instructions/changes/reported-problem/1.md`(옮김) | 988 | 대화, 예약, 살펴보기 | `task_delete`, `task_set_state`, `agent_delegate` | 일부 문장: 승인, 결제 |
