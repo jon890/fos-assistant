@@ -16,7 +16,7 @@
 - **플러그인 도구**: 플러그인이 읽기로 선언한 도구만 허용한다. 살펴보기와 그 하위 실행에서는 승인이 필요한 읽기 도구도 막고, 예약 작업에서는 허용한다. 선언하지 않은 도구는 읽기인지 알 수 없어 막는다. 도구 이름과 인자는 보지 않는다.
 - **시킨 쓰기의 예외**: 사용자가 예약하며 직접 시킨 되돌릴 수 있는 쓰기는 묻지 않고 한다([스펙](../features/proactive/scheduled-write-permission/spec.md)).
 - **예외를 여는 조건**: 플러그인이 `scheduled_write` 로 선언한 도구만, 그 발화의 루트 실행에서만 연다. 맡긴 실행과 브리핑, 살펴보기, 지켜보기는 열지 않는다.
-- **시킨 일의 판단**: 바깥 글을 읽기 전에, 지시만 받은 별도 모델 실행이 판단한다. 읽은 글이 새 쓰기를 열지 못하게 한다.
+- **시킨 일의 판단**: 바깥 글을 읽기 전에, 지시만 받은 별도 모델 실행이 판단한다(`DirectedWriteReader`). 읽은 글이 새 쓰기를 열지 못하게 한다.
 - **브라우저, 셸, 코드**: 쓸 수 있다. 보는 일인지는 모델이 판단하고 기준의 글은 `UnattendedInstructions` 한 곳에 둔다. 셸은 [ADR-086](ADR-086-셸과-파일-도구는-사용자별-docker-실행-공간에서만-돈다.md) 의 실행 공간에서만 돌고, 작업 기록을 남기지 못하면 막는다.
 - **결제와 구매**: 금융과 구매 도구, 사람이 연 대화에서만 부르라고 선언한 도구는 늘 거절한다.
 - **되묻기**: 답할 사람이 없으므로 실행 중에 막는다.
@@ -44,5 +44,5 @@
 
 - **status**: `accepted`
 - 날짜: 2026-12-03, 사용자 결정. 보기만 하기는 2026-12-23, 서버가 막는 것은 2026-12-25, 시킨 쓰기의 예외는 2026-12-26 이다.
-- 코드: `ToolPolicyDecision`, `EventToolGuard`, `UnattendedOrigins`, `ProactiveCheckReadiness`, `UnattendedInstructions`, `DirectedWriteReader`
+- 코드: `ToolPolicyDecision`, `EventToolGuard`, `UnattendedOrigins`, `ProactiveCheckReadiness`, `UnattendedInstructions`
 - 스펙과 설계: [에이전트 도구 기본 열기 스펙](../features/agent/open-agent-tools/spec.md), [설계](../features/agent/open-agent-tools/design.md). 동작은 [먼저 살펴보기 흐름](../features/proactive/proactive/flow.md#읽기-경계) 이 갖는다.
