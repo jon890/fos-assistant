@@ -3185,6 +3185,28 @@ class McpBrowserTabToolsTest {
     private final AtomicInteger takeoversAsked = new AtomicInteger();
 
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"browser_handoff", "browser_page_act"})
+    @DisplayName("질문 카드의 답이 직접 하겠다는 뜻인지 판단하는 동안 사용자가 실행을 멈췄으면, 그렇다는 답이 와도 화면을 넘기지 않는다")
+    void keepsScreenWhenStoppedWhileJudgingTakeover(String tool) throws Exception {
+        var worker = blockInSubtask();
+        answerCard(worker.id(), "내가 직접 할게", Instant.now().plusMillis(5), Instant.now().plusMillis(10));
+        readBeforeAction();
+        judgeRuns.answer(run -> {
+            if (!TakeoverJudge.INSTRUCTIONS.equals(run.instructions())) {
+                return NOT_LOGIN;
+            }
+            jdbc.update("UPDATE agent_execution SET status = 'CANCELLED' WHERE id = ?", worker.id());
+            return "{\"takes_over\": true}";
+        });
+
+        assertThat(text(call(tool, "browser_handoff".equals(tool) ? screenHandoff("user_asked") : handLast("payment")))).doesNotContain("handed_off");
+
+        assertThat(handoffs.open(current(dad), conversation.id())).isEmpty();
+        assertThat(service.acts).isEmpty();
+    }
+
+
     /** 맡은 일의 실행이 구매 단추를 누르려다 막힌 상태를 만든다. */
     private AgentExecution blockInSubtask() throws Exception {
         startPurchasePlan();

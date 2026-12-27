@@ -234,7 +234,12 @@ public class MoneyPressGate {
 
     /** 구매 단추를 막은 뒤 사용자가 그 대화에 글을 보냈거나 질문 카드에서 직접 하겠다고 골랐는가. 사용자가 넘기라고 했다는 까닭은 이때만 받는다. */
     public boolean userSpokeSinceBlock(McpCaller caller, String tabId) {
-        return blockedScreens.userSpokeSince(caller, tabId);
+        if (!blockedScreens.userSpokeSince(caller, tabId)) {
+            return false;
+        }
+        // 답의 뜻을 판단하는 사이 사용자가 멈췄으면 넘기지 않는다. 누르기 직전과 같은 확인이 예외로 끝낸다
+        sessions.resolve(caller.originExecution().profileName(), caller.context().rootSessionId(), caller.context().sessionId());
+        return true;
     }
 
 

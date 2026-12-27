@@ -67,6 +67,22 @@ class TakeoverJudgeTest {
     }
 
 
+    @Test
+    @DisplayName("답한 카드가 여럿이면 물은 순서대로 보내고, 마지막 답을 따르라고 알린다")
+    void sendsCardsInOrder() {
+        List<String> asked = new ArrayList<>();
+        AskContent later = AskContent.of(List.of(new AskContent.Question(null, "그럼 어떻게 할까요?", null, false, List.of(), null)))
+            .answered(List.of(List.of("여기서 마치기")));
+        judge(run -> {
+            asked.add(run.input());
+            return Optional.empty();
+        }).takesOver(caller, List.of(card, later));
+
+        assertThat(asked).singleElement().satisfies(input -> assertThat(input).containsSubsequence("그만둘게", "여기서 마치기"));
+        assertThat(TakeoverJudge.INSTRUCTIONS).contains("마지막 답을 따른다");
+    }
+
+
     private TakeoverJudge judge(LoginJudgeRuns runs) {
         when(caller.originExecution().treeRootId()).thenReturn(7L);
         when(caller.user().id()).thenReturn(1L);
