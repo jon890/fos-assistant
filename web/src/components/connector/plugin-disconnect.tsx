@@ -2,12 +2,18 @@
 
 import { useState } from "react";
 import { DeleteBrowserDialog } from "@/components/browser/delete-browser-dialog";
+import { BrowserLoginNotice } from "@/components/connector/browser-login-notice";
 import { OAuthRevokeNotice } from "@/components/connector/connector-oauth";
 import { Notice } from "@/components/ui/notice";
 import { disconnectConnection, type ConnectorSummary } from "@/lib/connection";
+import type { RemainingBrowserLogin } from "@/lib/connection-browser-login";
 import type { ConnectionOAuthRevoke } from "@/lib/connection-oauth";
 
-type Done = { revoke: ConnectionOAuthRevoke; provider: string | null };
+type Done = {
+  revoke: ConnectionOAuthRevoke | null;
+  provider: string | null;
+  browserLogin: RemainingBrowserLogin | null;
+};
 
 /**
  * 「외부 서비스 연결」 목록의 플러그인 「끊기」 다. 연결 하나의 화면의 「연결 해제」 와 같은 API(`DELETE /api/connections/{id}`)를
@@ -37,11 +43,11 @@ export function usePluginDisconnect(onChanged: () => void) {
       );
       return;
     }
-    if (result.data.oauthRevoke)
-      setDone({
-        revoke: result.data.oauthRevoke,
-        provider: connector.oauth?.provider ?? null,
-      });
+    setDone({
+      revoke: result.data.oauthRevoke,
+      provider: connector.oauth?.provider ?? null,
+      browserLogin: result.data.browserLogin,
+    });
   }
 
   const view = (
@@ -51,9 +57,10 @@ export function usePluginDisconnect(onChanged: () => void) {
           {error}
         </Notice>
       ) : null}
-      {done ? (
+      {done?.revoke ? (
         <OAuthRevokeNotice revoke={done.revoke} provider={done.provider} />
       ) : null}
+      <BrowserLoginNotice login={done?.browserLogin} />
       {confirming ? (
         <DeleteBrowserDialog
           title={`${confirming.title} 연결을 끊을까요?`}

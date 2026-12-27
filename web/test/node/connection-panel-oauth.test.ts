@@ -139,6 +139,61 @@ test("단추 연결을 해제하면 허락 취소 결과에 맞는 안내를 보
   });
 });
 
+test("해제하면 비서 쪽에 남은 로그인을 알리고 지우는 화면으로 가는 링크만 준다", async (t) => {
+  const release = async (t: TestContext, extra: object) => {
+    const { asked, screen } = await open(t, CONNECTED, {
+      removed: { ...DISCONNECTED, ...extra },
+    });
+    assert.equal(screen.all("browser-login-remains").length, 0);
+    await screen.click("연결 해제");
+    // 로그인을 저절로 지우지 않는다. 지우는 요청은 연결 해제 하나뿐이다.
+    assert.deepEqual(
+      asked.filter(({ method }) => method !== "GET").map(({ path }) => path),
+      [`/api/connections/${ID}`],
+    );
+    return screen;
+  };
+  const remains = { status: "REMAINS", siteNames: ["GitHub"] };
+  await t.test("저장한 로그인이 남음", async (t) => {
+    const screen = await release(t, { browserLogin: remains });
+    const notice = screen.one("browser-login-remains");
+    assert.match(notice.text, /^비서에 저장한 GitHub 로그인은 남아 있어요\./);
+    assert.equal(
+      notice.links("저장한 로그인에서 끊기")[0]!.attr("href"),
+      "/connections#saved-logins-title",
+    );
+  });
+  await t.test("남았는지 모름", async (t) => {
+    const screen = await release(t, {
+      browserLogin: { status: "UNKNOWN", siteNames: [] },
+    });
+    const notice = screen.one("browser-login-remains");
+    assert.match(notice.text, /로그인이 남아 있는지는 알 수 없어요\./);
+    assert.equal(
+      notice.links("브라우저 로그인 관리")[0]!.attr("href"),
+      "/connections#browser",
+    );
+  });
+  await t.test("남지 않음", async (t) => {
+    const screen = await release(t, {
+      browserLogin: { status: "NONE", siteNames: [] },
+    });
+    assert.equal(screen.all("browser-login-remains").length, 0);
+  });
+  await t.test("서비스 쪽 허락 취소까지 실패함", async (t) => {
+    const screen = await release(t, {
+      browserLogin: remains,
+      oauthRevoke: {
+        status: "failed",
+        settingsUrl: SETTINGS,
+        installSettingsUrl: null,
+      },
+    });
+    assert.match(screen.one("oauth-revoke").text, /직접 거둬 주세요/);
+    assert.match(screen.one("browser-login-remains").text, /남아 있어요/);
+  });
+});
+
 test("연결마다 연결한 방식과 다시 연결 안내를 보이고 칸 값은 보이지 않는다", async (t) => {
   // 선택 token 칸을 비운 채 직접 입력으로 등록한 연결이다. 선언에서 빠진 옛 칸의 앞부분 기록이 남아 있다(커리어 연결의 운영 재현).
   const manual = {
