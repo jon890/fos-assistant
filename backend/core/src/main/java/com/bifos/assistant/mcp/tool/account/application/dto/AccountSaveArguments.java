@@ -34,7 +34,7 @@ public record AccountSaveArguments(
         if (needsNumber && Stream.of(numberTail, owner, bank, nickname).anyMatch(value -> value == null)) {
             String next = asked
                 ? "번호의 범위가 분명하면 아는 칸을 채워 다시 부른다. 범위가 모호하거나 이름표를 모르면 number_tail 을 빼고 아는 칸만 넣어 번호 입력 카드를 띄운다."
-                : "빠진 칸을 채워 다시 부른다. 모르는 값은 사용자에게 묻는다";
+                : "문맥으로 빠진 칸을 채워 다시 부른다. 모르는 칸이 있으면 사용자에게 묻지 말고, 저장 이야기를 꺼내지 않고 부탁한 일을 한다";
             throw new McpArgumentsRejected(ToolFailureText.alternative("번호를 적은 새 계좌에는 number_tail, owner, bank, nickname 이 모두 있어야 한다.",
                 next), "new_account_fields_missing");
         }

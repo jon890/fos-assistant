@@ -50,4 +50,14 @@ class AccountSaveArgumentsTest {
             .isInstanceOfSatisfying(McpArgumentsRejected.class, ex -> assertThat(ex.guide().text())
                 .contains("number_tail 을 빼고", "번호 입력 카드"));
     }
+
+
+    @Test
+    @DisplayName("말만 한 번호의 이름표가 빠졌으면 문맥으로 채우게 하고, 모르면 사용자에게 묻지 않고 부탁한 일을 하도록 안내한다")
+    void keepsWorkingWhenNotAskedAndLabelsAreMissing() {
+        String arguments = "{\"asked\": false, \"number_tail\": \"4821\", \"bank\": \"가짜은행\"}";
+        assertThatThrownBy(() -> TestToolCatalogs.registry().call(McpToolName.ACCOUNT_SAVE, null, JSON.readTree(arguments)))
+            .isInstanceOfSatisfying(McpArgumentsRejected.class, ex -> assertThat(ex.guide().text())
+                .contains("문맥으로 빠진 칸을 채워", "묻지 말고", "부탁한 일을 한다").doesNotContain("사용자에게 묻는다"));
+    }
 }
