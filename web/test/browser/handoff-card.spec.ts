@@ -90,7 +90,9 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
 }, testInfo) => {
   await narrowToPhone(page, testInfo.project.name);
   const conversationId = await createConversation(page);
-  const SHOWTIME = "합성극장 별관, 12월 29일 화요일 14:30 2관";
+  const SHOWTIME = "달빛 정거장 · 합성극장 별관, 12월 29일 화요일 14:30 2관";
+  // 서버가 줄 수 있는 가장 긴 글이다. 이름, 묶음, 단추 글이 저마다 200자이고 띄어쓰기가 없다
+  const LONGEST = `${"가".repeat(200)} · ${"W".repeat(200)} ${"2".repeat(200)}`;
   const payment = {
     ...HANDOFF,
     need: "PAYMENT",
@@ -116,6 +118,7 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
       handoffId: id("c3"),
       finalAmountKrw: 12000,
       expectedTotalKrw: 13000,
+      showtime: LONGEST,
     },
     {
       ...payment,
@@ -169,6 +172,18 @@ test("카드는 열기 전에도 멈춘 까닭과 다음 행동을, 결제는 �
       "주문서까지 채웠고 결제 단추는 누르지 않았어요",
     );
     await expect(card.getByTestId("handoff-amounts")).toContainText("12,000원");
+    await expect(card.getByTestId("handoff-showtime")).toHaveText(
+      `고른 회차: ${LONGEST}`,
+    );
+    expect(
+      await card.evaluate((element) => ({
+        page: document.documentElement.scrollWidth > window.innerWidth,
+        card: element.scrollWidth > element.clientWidth,
+        showtime: [
+          ...element.querySelectorAll('[data-testid="handoff-showtime"]'),
+        ].some((row) => row.scrollWidth > row.clientWidth),
+      })),
+    ).toEqual({ page: false, card: false, showtime: false });
   });
 
   await test.step("비서가 결제를 보낸 화면은 결제 전이라고 하지 않고 남은 단계만 마치라고 안내한다", async () => {

@@ -66,7 +66,7 @@ export type Handoff = {
   expectedTotalKrw: number | null;
   /** 카드에 보일 한 줄이다. 비서가 멈춘 단계를 쓴 글이나 확인 안내다. 없으면 칸이 없다. */
   note?: string;
-  /** 비서가 보낸 예매 결제에서 사람이 승인한 회차의 극장, 날짜, 시각, 상영관이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기에는 칸이 없다. */
+  /** 비서가 보낸 예매 결제에서 사람이 승인한 회차의 상품 이름, 극장, 날짜, 시각, 상영관이다. 결제를 보내기 전에 넘긴 주문서와 예매가 아닌 넘기기에는 칸이 없다. */
   showtime?: string;
   /** 비서가 결제를 이미 보낸 뒤 넘긴 결제 화면이다. 결제 전이라고 안내하지 않는다. 아니면 칸이 없다. */
   paymentSent?: boolean;
@@ -356,9 +356,9 @@ export function safeHandoff(value: unknown): Handoff | null {
     ...(typeof row.note === "string" && row.note.trim()
       ? { note: row.note.slice(0, 200) }
       : {}),
-    // 묶음 이름과 단추 글이 저마다 200자까지라 둘을 이은 글을 모두 받는다
-    ...(shortText(row.showtime, 401)
-      ? { showtime: shortText(row.showtime, 401)! }
+    // 상품 이름, 묶음 이름, 단추 글이 저마다 200자까지라 셋을 이은 글을 모두 받는다
+    ...(shortText(row.showtime, 604)
+      ? { showtime: shortText(row.showtime, 604)! }
       : {}),
     ...(row.paymentSent === true ? { paymentSent: true } : {}),
     ...(row.reopened === true ? { reopened: true } : {}),

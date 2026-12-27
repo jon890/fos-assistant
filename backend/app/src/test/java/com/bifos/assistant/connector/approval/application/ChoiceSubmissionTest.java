@@ -189,7 +189,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     private final AtomicInteger clicks = new AtomicInteger();
     /** 마지막 제출이 비서에게 돌려준 글이다. */
     private String refusal;
-    private static final String SHOWTIME = "합성극장 별관, 화요일 14:30 2관";
+    private static final String SHOWTIME = "컵 · 합성극장 별관, 화요일 14:30 2관";
     private static final LastChoice.Selection CUP = new LastChoice.Selection("cup", List.of(), 1, 0, null);
     private static final String CARD = "가족카드 •••• 1234";
 
@@ -500,7 +500,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     @Test
-    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 결제를 보냈다는 표시와 함께 뜬다")
+    @DisplayName("결제를 보낸 카드의 넘기기에는 승인한 상품 이름과 회차를 싣고, 카드를 읽지 못해도 넘기기는 회차 없이 결제를 보냈다는 표시와 함께 뜬다")
     void sentPaymentCarriesApprovedShowtime() {
         approveShowtime("BUY");
         click(order("컵", 0, 18900, true), true);
