@@ -13,6 +13,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorActionService
 import com.bifos.assistant.connector.approval.application.ConnectorApprovalResume;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.handoff.application.port.PaymentSubtaskInputs;
+import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.connector.handoff.infra.ConnectorHandoffRepository;
 import com.bifos.assistant.connector.offer.application.SubtaskOfferWaits;
 import com.bifos.assistant.connector.offer.application.dto.OfferWaitState;
@@ -95,6 +96,7 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     private final Clock clock;
     /** 결제 묶음이 비서나 서버를 기다리는지 읽는다. 구현이 이 클래스보다 위 하위 기능이라 늦게 꺼낸다(결제 넘기기 설계 DECISION37). */
     private final ObjectProvider<PaymentSubtaskInputs> paymentInputs;
+    private final ObjectProvider<ResumedPayments> resumedPayments;
 
 
     @Override
@@ -220,6 +222,14 @@ public class ConnectorSubtaskWaits implements SubtaskWaits {
     public boolean paymentSent(Collection<Long> subtaskIds) {
         PaymentSubtaskInputs payments = paymentInputs.getIfAvailable();
         return payments != null && subtaskIds.stream().anyMatch(payments::sentUnsettled);
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean returnPaymentToTodo(Long userId, Long subtaskId, String errorCode) {
+        ResumedPayments payments = resumedPayments.getIfAvailable();
+        return payments != null && payments.returnToTodo(userId, subtaskId, errorCode);
     }
 
 

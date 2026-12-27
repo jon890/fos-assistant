@@ -7,7 +7,9 @@ import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.domain.PaymentRoot;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
+import com.bifos.assistant.connector.action.domain.ConnectorAction;
 import com.bifos.assistant.connector.action.infra.ConnectorActionRepository;
+import com.bifos.assistant.connector.handoff.application.port.ResumedPayments;
 import com.bifos.assistant.deploy.application.DeployIntake;
 import com.bifos.assistant.deploy.application.dto.Admission;
 import com.bifos.assistant.followup.application.PaymentFollowUps;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -46,10 +50,19 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class PaymentTodos implements PaymentTodoStates {
+public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
 
     /** "지금 하기" 가 다시 시작할 수 있는 상태다. 이미 다시 시작한 묶음(LOOKUP 등)은 두 번째 누름을 상태 충돌로 막는다. */
     private static final Set<PaymentPhase> RESUMED_WAITING = EnumSet.of(PaymentPhase.LOOKUP, PaymentPhase.REOPENING, PaymentPhase.REAPPROVING);
+
+    /** 실패한 까닭 가운데 사용자가 알면 다음에 할 일이 달라지는 것이다. 나머지는 {@link #OTHER_FAILURE} 로 알린다. */
+    private static final Map<String, String> FAILURES = Map.of(
+        ErrorCode.HERMES_RUN_TIMEOUT.name(), "시간이 너무 오래 걸려",
+        ErrorCode.HERMES_UNAVAILABLE.name(), "비서 서버에 연결하지 못해",
+        ErrorCode.PROVIDER_BLOCKED.name(), "AI 모델이 요청을 받지 않아",
+        ErrorCode.MODEL_QUOTA_EXHAUSTED.name(), "AI 모델의 사용 한도가 차서");
+    private static final String OTHER_FAILURE = "오류가 나서";
+    static final String RETURNED_NOTICE = " 결제를 이어 가지 못하고 할 일로 돌려 뒀어요. 할 일의 \"지금 하기\" 를 누르면 주문 내역부터 다시 확인해요.";
 
     private final AppUserRepository users;
     private final ConnectorActionRepository actions;
@@ -130,15 +143,38 @@ public class PaymentTodos implements PaymentTodoStates {
         if (flow.phase().ended() || !Objects.equals(flow.followUpId(), event.followUpId())) {
             return false;
         }
-        boolean waiting = flow.phase() == PaymentPhase.DEFERRED
-            || flow.resumed() && RESUMED_WAITING.contains(flow.phase()) && !(flow.phase() == PaymentPhase.REAPPROVING && flow.reapprovalCard());
-        if (waiting) {
+        if (flow.phase() == PaymentPhase.DEFERRED || waitingAssistant(flow)) {
             end(locked, event.done(), clock.instant());
             return true;
         }
         // 사람이 화면이나 새 승인 카드를 쥐고 있다. 그 결과는 묶음이 정하고 할 일과의 연결만 지운다
         codec.seal(locked.first(), flow.withFollowUp(null), locked.first().paymentWaitSince());
         return false;
+    }
+
+
+    /** "지금 하기" 로 이어 간 뒤 비서의 일을 기다리는 묶음인가. 새 승인 카드가 붙었으면 사람 차례다. */
+    private static boolean waitingAssistant(PaymentFlow flow) {
+        return flow.resumed() && RESUMED_WAITING.contains(flow.phase()) && !(flow.phase() == PaymentPhase.REAPPROVING && flow.reapprovalCard());
+    }
+
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean returnToTodo(Long userId, Long subtaskId, String errorCode) {
+        Instant now = clock.instant();
+        boolean returned = false;
+        for (ConnectorAction first : actions.findPaymentRootsOfSubtask(subtaskId)) {
+            PaymentRoot locked = flows.lock(first.id()).filter(root -> waitingAssistant(root.flow())).orElse(null);
+            if (locked == null || flows.awaitingPerson(locked, now) || flows.awaitingChoice(locked, now) || !followUps.isOpen(locked.flow().followUpId())) {
+                continue;
+            }
+            flows.redefer(locked, now);
+            flows.postNotice(locked.first(), FAILURES.getOrDefault(Objects.requireNonNullElse(errorCode, ""), OTHER_FAILURE) + RETURNED_NOTICE);
+            log.info("이어 가던 실행이 실패한 결제 묶음을 할 일로 돌려 둠 userId={} rootId={} code={}", userId, locked.first().id(), errorCode);
+            returned = true;
+        }
+        return returned;
     }
 
 
