@@ -18,8 +18,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 사용자 메시지에 든 글마다 경계다({@code chat_message.sent_parts}, instant-bubble 설계). 대기 줄에서 합쳐 저장한 메시지와, 바로 보냈어도 단추가 만들었거나 서버가 남긴 글에
- * 있다. 사용자가 쓴 글 하나를 바로 보낸 메시지에는 없다.
+ * 사용자 메시지에 든 글마다 경계다({@code chat_message.sent_parts}, instant-bubble 설계). 대기 줄에서 합쳐 저장한 메시지와, 바로 보냈어도 단추가 만들었거나 서버가 남긴 글,
+ * 서버가 확인한 질문 카드의 답에 있다. 입력창에서 쓴 글 하나를 바로 보낸 메시지에는 없다.
  *
  * <p>본문은 글을 {@link PendingMessages#SEPARATOR} 로 이은 것이라 길이로 다시 자를 수 있다. 글 내용은 담지 않는다. 화면이
  * 보낸 대로 말풍선을 나누고, 대기 말풍선과 행 말풍선을 대기 번호로 같은 글로 알아본다.
