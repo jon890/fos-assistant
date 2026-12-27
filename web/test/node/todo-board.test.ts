@@ -714,7 +714,7 @@ for (const [when, code, blocked, reason] of [
     /맡긴 일이 끝나 이어 갈 수 없어요\. 주문 내역을 직접 확인한 뒤 끝냄이나 그만둠을 눌러 주세요\./g,
   ],
   [
-    "맡긴 일이 다른 확인을 기다리는",
+    "다른 확인이나 준비를 기다리는",
     "PAYMENT_WORK_WAITING",
     { paymentWorkWaiting: true },
     /맡긴 일이 아직 기다리는 것이 있어요\. 대화에 남은 카드나 질문이 있으면 먼저 마치고, 없으면 잠시 뒤 다시 확인해 주세요\./g,

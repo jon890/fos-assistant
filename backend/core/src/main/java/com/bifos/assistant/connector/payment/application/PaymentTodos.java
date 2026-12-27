@@ -89,7 +89,7 @@ public class PaymentTodos implements PaymentTodoStates, ResumedPayments {
      *
      * @throws ApiException 남의 할 일이거나 결제 할 일이 아니면 {@code FOLLOW_UP_NOT_FOUND}, 닫혔거나 묶음이 할 일로 내려가 있지 않으면
      * {@code FOLLOW_UP_STATE_CONFLICT}, 맡긴 일이 끝나 이어 갈 수 없으면 {@code PAYMENT_WORK_ENDED},
-     * 맡긴 일이 다른 확인을 기다려 바로 시작할 수 없으면 {@code PAYMENT_WORK_WAITING}, 배포 중이면 {@code SERVICE_UPDATING}
+     * 다른 확인이나 플러그인 준비, 다른 결제 화면을 기다려 바로 시작할 수 없으면 {@code PAYMENT_WORK_WAITING}, 배포 중이면 {@code SERVICE_UPDATING}
      */
     public void resume(Long userId, UUID followUpPublicId) {
         PaymentTodo todo = followUps.paymentOf(userId, followUpPublicId)
