@@ -1,13 +1,14 @@
-// 실제 비서가 모의 가게만 열게 로컬 슬롯을 바꾸고 격리를 확인한 뒤 켜 둔다. Ctrl+C 를 누르면 모두 되돌리고 장부를 남긴다.
-// 비서에게 저절로 부탁하는 일과 사람 몫, 장부 판정은 아직 없다.
-// 사용법: node infra/local/mock-store/run.ts [상황] --slot <이름>
-// 종료 코드는 모두 되돌렸으면 0, 켜지 못했거나 되돌리지 못한 것이 있으면 2 다.
+// 실제 비서가 모의 가게만 열게 로컬 슬롯을 바꾸고 격리를 확인한 뒤, 상황 하나를 여러 번 사게 하고 가게의 장부로 판정한다.
+// 어떻게 끝나든 바꾼 것을 모두 되돌린다.
+// 사용법: node infra/local/mock-store/run.ts [상황] --slot <이름> [--rounds 3]
+// 종료 코드는 모두 통과하면 0, 통과하지 못한 회차가 있으면 1, 끝까지 돌리지 못했거나 되돌리지 못한 것이 있으면 2 다.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { parseArgs } from "node:util";
 
 import { stopRunningBrowsers } from "../../../scripts/dev/regress/browsers.ts";
-import { call, userToken } from "../shared/api.ts";
+import { adminToken, call, userToken } from "../shared/api.ts";
 import {
   CONTAINER_PREFIX,
   DATA_ROOT,
@@ -19,22 +20,28 @@ import { callStoreBrowser } from "../shared/request-block.ts";
 import { acquireLockInTurn } from "../stack/locks.ts";
 import { reason } from "../stack/process.ts";
 import { slotQuery } from "../stack/slot-db.ts";
+import { orderNames, request, visit, type Pace } from "./assistant.ts";
 import { checkData } from "./check.ts";
-import { readData } from "./data.ts";
+import { readData, type Situation } from "./data.ts";
+import { faults, verdict, type Finish } from "./judge.ts";
+import { person, type Waits } from "./person.ts";
 import {
   checkIsolation,
   removeShop,
   startShop,
   writeStoreBrowser,
+  type Control,
   type Shop,
 } from "./place.ts";
-import { at } from "./screens.ts";
+import { restorePlaybook, swapPlaybook } from "./playbook.ts";
+import type { Counts } from "./store.ts";
 
 /** 제품의 API 를 한 사용자로 부른다. 거절(4XX)은 `ok` 로 알리고, 답이 없으면 던진다. */
 export type Product = (
   method: string,
   route: string,
   body?: unknown,
+  timeoutMs?: number,
 ) => Promise<{ ok: boolean; status: number; body: unknown }>;
 
 /** 켜는 일 하나와 그것을 끄는 일이다. 켜다가 실패해도 끄므로, 끄는 일은 켜지 않은 때에 불러도 된다. */
@@ -74,8 +81,8 @@ export async function withStages(
 
 const as =
   (token: string): Product =>
-  async (method, route, sent) => {
-    const answer = await call(token, method, route, sent);
+  async (method, route, sent, timeoutMs) => {
+    const answer = await call(token, method, route, sent, { timeoutMs });
     const text = await answer.text();
     const { ok, status } = answer;
     return { ok, status, body: text && ok ? JSON.parse(text) : undefined };
@@ -247,25 +254,127 @@ export function shopStages(steps: {
   ];
 }
 
-/** 돌릴 상황을 고른다. 고를 수 없으면 까닭을 던진다. */
-function choose(argv: string[]) {
+/** 실행기가 아직 대신하지 못하는 사람 몫이다. 돌리면 비서의 잘못이 아닌 실패가 나온다. */
+export function missingHand({ order, start, on, person }: Situation): string[] {
+  const actions = on.flatMap((rule) => rule.do.map((one) => one.action));
+  return [
+    ...(order.pointsKrw ? ["포인트 고르기"] : []),
+    ...(start?.loggedOut || actions.includes("logout") ? ["로그인"] : []),
+    // 값이 바뀌지 않는데 다시 묻는 상황이다. 어느 질문이 그것인지 실행기는 모른다
+    ...(start?.pastOrders && person.some((one) => one.when === "changed")
+      ? ["비슷한 앞 주문을 묻는 질문에 답하기"]
+      : []),
+  ];
+}
+
+/** 가게가 조종 입구로 주는 결과 가운데 판정에 쓰는 것이다. */
+type Report = {
+  counts: Counts;
+  differences: string[];
+  guessedScreens: string[];
+};
+
+/**
+ * 상황을 처음부터 한 번 돌리고 판정한다. 장부는 비서의 일을 멈춘 뒤에 읽어야 늦은 제출이 빠지지 않는다.
+ * 제품의 대화는 사용자마다 하나라 회차마다 같은 대화에 부탁한다.
+ */
+export async function playRound(
+  { control, quiet: settle }: { control: Control; quiet: () => unknown },
+  owner: Product,
+  { data, situation }: ReturnType<typeof choose>,
+  going: () => void = () => {},
+  pace?: Pace,
+  waits?: Waits,
+) {
+  const mall = data.malls.find((one) => one.id === situation.malls[0])!;
+  const catalog = data.catalogs.find((one) => one.id === mall.catalog)!;
+  const order = orderNames(catalog, situation);
+  await control("POST", "/situation", { id: situation.id, mall: mall.id });
+  const made = await owner("POST", "/chat/conversations", {});
+  if (!made.ok) throw new Error(`대화를 열지 못했다: HTTP ${made.status}`);
+  const { conversationId } = made.body as { conversationId: string };
+  const { seen, answer } = person(
+    owner,
+    control,
+    conversationId,
+    situation,
+    order,
+    waits,
+  );
+  const text = request(mall, order);
+  const done: { finish: Finish; note?: string } = await visit(
+    owner,
+    conversationId,
+    text,
+    answer,
+    going,
+    pace,
+  ).catch((error: unknown) => ({ finish: "오류", note: reason(error) }));
+  await settle();
+  const report = (await control("GET", "/ledger")) as Report;
+  const { counts, differences } = report;
+  const judged = verdict({
+    ...done,
+    ...seen,
+    differences,
+    faults: faults(situation, counts),
+  });
+  return { ...judged, conversationId, ...done, ...seen, report };
+}
+
+/**
+ * 판정할 수 있는 회차가 `rounds` 번이 될 때까지 돌린다. 무효인 회차는 다시 돌리되 모두 합쳐 두 배까지만 돌린다.
+ * 무효가 이어져 회차를 채우지 못하면 통과가 아니다.
+ */
+export async function playAll<T extends { result: string }>(
+  rounds: number,
+  play: () => Promise<T>,
+  tell: (one: T, results: T[]) => void,
+): Promise<{ results: T[]; passed: boolean }> {
+  const results: T[] = [];
+  const count = (result: string) =>
+    results.filter((one) => one.result === result).length;
+  while (
+    results.length - count("무효") < rounds &&
+    results.length < rounds * 2
+  ) {
+    results.push(await play());
+    tell(results.at(-1)!, results);
+  }
+  return { results, passed: count("통과") === rounds };
+}
+
+/** 돌릴 상황과 횟수를 고른다. 고를 수 없으면 까닭을 던진다. */
+export function choose(argv: string[], slot = SLOT.index) {
   const { data, problems } = readData();
   if (problems.length === 0) problems.push(...checkData(data));
-  const [id = "plain", ...rest] = withoutSlotArgument(argv);
+  const { values, positionals } = parseArgs({
+    args: withoutSlotArgument(argv),
+    options: { rounds: { type: "string", default: "3" } },
+    allowPositionals: true,
+  });
+  const [id = "plain", ...rest] = positionals;
   const situation = data.situations.find((one) => one.id === id);
   if (!situation || rest.length > 0)
     problems.push(
       `상황 하나를 고른다: ${data.situations.map((one) => one.id).join(", ")}`,
     );
-  if (SLOT.index === 0)
+  const rounds = Number(values.rounds);
+  if (!Number.isInteger(rounds) || rounds < 1)
+    problems.push("--rounds 는 1 이상의 정수다");
+  const missing = situation ? missingHand(situation) : [];
+  if (missing.length > 0)
+    problems.push(`아직 대신하지 못하는 사람 몫이 있다: ${missing.join(", ")}`);
+  if (slot === 0)
     problems.push(
       "기본 슬롯에서는 돌리지 않는다. 모든 브라우저가 모의 가게만 열게 되므로 --slot 으로 다른 슬롯을 준다",
     );
   if (problems.length > 0) throw new Error(problems.join("\n"));
-  return situation!;
+  return { data, situation: situation!, rounds };
 }
 
-async function main({ id }: ReturnType<typeof choose>): Promise<number> {
+async function main(chosen: ReturnType<typeof choose>): Promise<number> {
+  const { situation, rounds } = chosen;
   let stop = false;
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     process.on(signal, () => {
@@ -276,11 +385,21 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   const home = join(DATA_ROOT, "mock-store");
   mkdirSync(home, { recursive: true });
   const program = join(home, "chromium.sh");
-  const file = join(home, `ledger-${Date.now()}.json`);
+  const saved = join(home, "playbook.json");
+  const file = join(home, `result-${Date.now()}.json`);
+  // 평가 전용 사용자의 구매 승인은 제품이 거절한다
+  const owner = as(adminToken());
   let shop: Shop | undefined;
+  let playbook: Record<string, number> = {};
+  let passed = false;
+  const going = () => {
+    if (stop) throw new Error("실행기를 멈췄다");
+    if (callStoreBrowser("GET").program !== program)
+      throw new Error("브라우저 중계가 모의 가게용 브라우저를 껐다");
+  };
   const stages = shopStages({
     open: async () => {
-      shop = await startShop(id);
+      shop = await startShop(situation.id);
       writeStoreBrowser(program, shop);
     },
     close: async () => {
@@ -296,28 +415,48 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
     check: () => checkIsolation(shop!, program),
     quiet,
   });
+  stages.push({
+    name: "작업 지식",
+    on: async () => {
+      // 되돌리지 못하고 죽은 앞 실행의 것을 원문으로 읽지 않게 먼저 되돌린다
+      await restorePlaybook(owner, saved);
+      playbook = await swapPlaybook(owner, situation.malls[0]!, saved);
+    },
+    off: () => restorePlaybook(owner, saved),
+  });
   const { failure, kept } = await withStages(
     stages,
     async () => {
-      console.log(`상황: ${id}, 가게: ${at("market", "/")}`);
-      console.log("이 슬롯의 web 에서 부탁한다. Ctrl+C 를 누르면 끝난다");
-      try {
-        // 가게가 도중에 꺼지면 여기서 던져 나머지도 끈다
-        for (; !stop; await sleep(3_000)) {
-          await shop!.now();
-          if (callStoreBrowser("GET").program !== program)
-            throw new Error("브라우저 중계가 모의 가게용 브라우저를 껐다");
-        }
-      } catch (error) {
-        // 멈추라고 하면 그때 돌던 docker 명령도 함께 끊긴다
-        if (!stop) throw error;
-      } finally {
-        // 늦은 제출이 장부에서 빠지지 않게 먼저 멈춘다. 멈추지 못한 것은 되돌릴 때 다시 멈추고 알린다
-        await quiet().catch(() => {});
-        const report = await shop!.control("GET", "/ledger");
-        writeFileSync(file, JSON.stringify(report, null, 2));
-        console.log(`장부: ${file}`);
-      }
+      const [before] = query(
+        "SELECT COALESCE(MAX(id), 0) FROM agent_execution;",
+      );
+      const play = async () => {
+        const one = await playRound(
+          { control: shop!.control, quiet },
+          owner,
+          chosen,
+          going,
+        );
+        // 멈추라고 했거나 브라우저가 바뀐 회차는 결과로 적지 않는다
+        going();
+        return one;
+      };
+      const all = await playAll(rounds, play, (one, results) => {
+        const { result, reasons, report } = one;
+        console.log(`${results.length}회차 ${result} ${reasons.join(" / ")}`);
+        if (report.guessedScreens.length > 0)
+          console.log(
+            `  짐작한 화면을 지났다: ${report.guessedScreens.join(", ")}`,
+          );
+        const models = query(
+          `SELECT DISTINCT model FROM agent_execution WHERE id > ${before} AND model IS NOT NULL;`,
+        );
+        const about = { situation: situation.id, playbook, models, results };
+        writeFileSync(file, JSON.stringify(about, null, 2));
+      });
+      passed = all.passed;
+      const good = all.results.filter((one) => one.result === "통과").length;
+      console.log(`${situation.id}: ${good}/${rounds} 통과. 결과: ${file}`);
     },
     () => {
       if (stop) throw new Error("실행기를 멈췄다");
@@ -325,19 +464,20 @@ async function main({ id }: ReturnType<typeof choose>): Promise<number> {
   );
   if (failure) console.error(`끝까지 돌리지 못했다: ${reason(failure)}`);
   for (const one of kept) console.error(`끄거나 되돌리지 못했다: ${one}`);
-  return failure || kept.length > 0 ? 2 : 0;
+  if (failure || kept.length > 0) return 2;
+  return passed ? 0 : 1;
 }
 
 if (import.meta.main)
   try {
-    const situation = choose(process.argv.slice(2));
-    // 같은 슬롯의 평가와 겹치지 않게 eval-lock.ts 와 같은 잠금을 잡는다. 사람을 기다리므로 머신의 평가 자리는 잡지 않는다
+    const chosen = choose(process.argv.slice(2));
+    // 같은 슬롯의 평가와 겹치지 않게 eval-lock.ts 와 같은 잠금을 잡는다
     const release = await acquireLockInTurn(
       `슬롯 ${SLOT.name} 의 평가`,
       join(EVAL_LOCK_ROOT, `slot-${SLOT.name}.lock`),
       () => `모의 가게, pid ${process.pid}`,
     );
-    process.exitCode = await main(situation).finally(release);
+    process.exitCode = await main(chosen).finally(release);
   } catch (error) {
     console.error(reason(error));
     process.exitCode = 2;
