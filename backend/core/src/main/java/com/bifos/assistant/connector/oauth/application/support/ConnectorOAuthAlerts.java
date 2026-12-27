@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.oauth.application;
+package com.bifos.assistant.connector.oauth.application.support;
 
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
