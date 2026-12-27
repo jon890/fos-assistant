@@ -1,0 +1,102 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/connector-actions:
+    get:
+      tags:
+      - chat
+      operationId: list_19
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../common/approval.yaml#/components/schemas/ActionView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/connector-actions
+  /api/v1/chat/conversations/{conversationId}/connector-conversation-grants:
+    get:
+      tags:
+      - chat
+      operationId: conversationGrants
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConversationGrantView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/connector-conversation-grants
+  /api/v1/chat/conversations/{conversationId}/connector-conversation-grants/{grantId}:
+    delete:
+      tags:
+      - chat
+      operationId: revokeConversationGrant
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: grantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: DELETE /api/v1/chat/conversations/{conversationId}/connector-conversation-grants/{grantId}
+components:
+  schemas:
+    ConversationGrantView:
+      type: object
+      required: [grantId, title, expiresAt, agentName]
+      properties:
+        grantId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        agentName:
+          type: string
+          nullable: true

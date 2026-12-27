@@ -1,0 +1,233 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/account-cards:
+    get:
+      tags:
+      - chat
+      operationId: accountCards
+      description: 본인의 쓰기 가능한 대화에 뜬 저장한 계좌 카드를 만든 순으로 최근 50개까지 읽는다. 번호는 뒤 네 자리만 준다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/account-cards
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/confirm:
+    post:
+      tags:
+      - chat
+      operationId: confirmAccountCard
+      description: 카드의 동작을 한 번만 한다. 본문은 ENTER_NUMBER 와 ASK_SAVE 만 받고, ASK_SAVE 는 본문이 없으면 카드에 보인 이름표로 저장한다. 다른 사용자나 다른 대화의 카드와 없는 카드는 CONNECTOR_ACTION_NOT_FOUND, 이미 답했거나 만료했거나 답을 받지 않는 카드는 CONNECTOR_ACTION_NOT_PENDING 이다. 카드를 띄운 뒤 계좌가 바뀌었거나 없어졌으면 아무것도 바꾸지 않고 state 가 CHANGED 인 카드를 준다. 저장이 거절하면 그 SAVED_ACCOUNT 오류나 VALIDATION_FAILED 이고 다시 누를 수 있다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountCardConfirmRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/confirm
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/close:
+    post:
+      tags:
+      - chat
+      operationId: closeAccountCard
+      description: 하지 않고 닫는다. ASK_SAVE 면 같은 뒤 네 자리의 번호를 다시 묻지 않는다. 오류는 confirm 과 같다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCardView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/close
+  /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/number:
+    post:
+      tags:
+      - chat
+      operationId: revealAccountCard
+      description: 답을 기다리는 CHANGE_NUMBER 나 ASK_SAVE 카드의 새 번호 전체를 준다. 풀기 전에 작업 기록 한 줄을 남긴다. 다른 카드와 답한 카드는 CONNECTOR_ACTION_NOT_PENDING 이다
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              description: 늘 no-store 다
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountNumberView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/account-cards/{cardId}/number
+components:
+  schemas:
+    AccountCardKind:
+      type: string
+      description: 번호 넣기, 번호 바꾸기, 저장할지 묻기, 지우기, 번호 보기, 저장한 줄이다. ASK_SAVE 는 말만 한 번호를 저장할지 묻고, 부탁한 일이 끝난 뒤에만 목록에 나온다. SHOW 의 번호는 저장한 계좌의 번호 보기 API 로 받는다
+      enum:
+      - ENTER_NUMBER
+      - CHANGE_NUMBER
+      - ASK_SAVE
+      - DELETE
+      - SHOW
+      - SAVED
+    AccountCardState:
+      type: string
+      description: OPEN 은 답을 기다리고, WORKING 은 처리하고 있고, DONE 은 했고, ALREADY_SAVED 는 넣은 번호가 이미 저장한 계좌라 더하지 않고 그 계좌를 보이고, CLOSED 는 사람이 하지 않기로 했고, EXPIRED 는 답 없이 지났고, CHANGED 는 그사이 계좌가 바뀌어 하지 않았고, UNKNOWN 은 처리하다 끊겨 됐는지 모른다
+      enum:
+      - OPEN
+      - WORKING
+      - DONE
+      - ALREADY_SAVED
+      - CLOSED
+      - EXPIRED
+      - CHANGED
+      - UNKNOWN
+    AccountCardView:
+      type: object
+      required: [cardId, kind, state, accountId, owner, holder, bank, nickname, last4, newLast4, expiresAt, answerExecutionId]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/AccountCardKind'
+        state:
+          $ref: '#/components/schemas/AccountCardState'
+        accountId:
+          type: string
+          nullable: true
+          description: 저장한 계좌. 아직 저장하지 않았으면 null 이다
+        owner:
+          description: 모르면 null 이다
+          oneOf:
+          - $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountOwner'
+          - type: string
+            nullable: true
+            enum: [null]
+        holder:
+          type: string
+          nullable: true
+          description: 예금주. 모르면 null 이고 비웠으면 빈 글이다
+        bank:
+          type: string
+          nullable: true
+          description: 은행. 모르면 null 이다
+        nickname:
+          type: string
+          nullable: true
+          description: 별명. 모르면 null 이다
+        last4:
+          type: string
+          nullable: true
+          description: 저장한 번호의 뒤 네 자리
+        newLast4:
+          type: string
+          nullable: true
+          description: 답을 기다리는 새 번호의 뒤 네 자리
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 답을 받는 마지막 시각. SAVED 는 null 이다
+        answerExecutionId:
+          type: integer
+          format: int64
+          description: 카드를 아래에 그릴 답의 실행
+    AccountCardConfirmRequest:
+      type: object
+      description: ENTER_NUMBER 와 ASK_SAVE 의 답이다. ENTER_NUMBER 는 number 가 꼭 있고 새 계좌일 때만 이름표를 함께 받는다. ASK_SAVE 는 고친 이름표만 받고 number 가 있으면 VALIDATION_FAILED 다. 주지 않은 이름표는 카드에 보인 값을 쓴다. 이름표의 규칙은 저장한 계좌를 더할 때와 같다
+      properties:
+        owner:
+          $ref: '../common/bank-account.yaml#/components/schemas/SavedAccountOwner'
+        holder:
+          type: string
+          description: 예금주. 20자까지이고 비울 수 있다
+        bank:
+          type: string
+          description: 은행 이름. 20자까지
+        nickname:
+          type: string
+          description: 별명. 20자까지
+        number:
+          type: string
+          description: 계좌번호. ENTER_NUMBER 만 받는다. 숫자와 붙임표, 빈칸만 받고 숫자는 7자리부터 14자리다

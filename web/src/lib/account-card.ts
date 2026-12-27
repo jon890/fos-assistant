@@ -3,7 +3,7 @@ import { callConnectorApi } from "@/lib/connector-action";
 import type { ContractData } from "@/lib/control-plane-contract";
 
 /**
- * 대화의 저장한 계좌 카드다. 계약은 `contracts/control-plane/chat.yaml` 의 `account-cards` 가 갖는다. 카드에는 번호의 뒤 네 자리만 오고, 답을 기다리는 새
+ * 대화의 저장한 계좌 카드다. 계약은 `contracts/control-plane/chat/account-card.yaml` 의 `account-cards` 가 갖는다. 카드에는 번호의 뒤 네 자리만 오고, 답을 기다리는 새
  * 번호 전체는 {@link revealCardNumber} 로만 받는다. 저장한 번호는 `@/lib/saved-accounts` 의 `revealAccountNumber` 로 받는다.
  */
 export type AccountCard = ContractData<

@@ -60,7 +60,7 @@ PR1 의 책임이다.
 | `agent.application.port.AgentConnectorNames` (새 port) | `readyConnectorNames(Collection<Long> agentIds)`. `connector` 가 연결과 바인딩이 모두 READY 인 줄을 한 번에 읽고 플러그인 이름을 카탈로그 캐시로 찾는다. 대시보드를 부를 수 있어 「대시보드를 부르지 않는다」 가 약속인 `AgentConnectorBindings` 와 나눈다 |
 | `agent.application.port.ProfileSkillFiles` | `uploadedNames(String profile)` 을 더한다. 지금 버전과 표식 없이 남은 더 새 버전의 이름을 합친다(`NewSkillRules.uploadedNames` 와 같은 기준). `SkillStore` 에 번들 본문을 읽지 않고 디렉터리 이름만 읽는 메서드를 더한다 |
 | `agent.presentation.AgentController`, `AgentDtos` | 새 PATCH 경로와 `AgentView` 의 새 칸 |
-| `mcp.tool.delegate.application.McpAgentListTool` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `resources/mcp/tools/agent_list.md` 의 설명을 고친다 |
+| `mcp.tool.delegate.application.service.McpAgentListTool` | `agent_list` 가 `AgentCapabilitiesReader` 로 같은 값을 싣는다. `resources/mcp/tools/agent_list.md` 의 설명을 고친다 |
 | `agent.application.FirstAgentCreator` | 새 첫 에이전트를 「비서」 와 고정 소개로 만든다 |
 | `web/src/app/globals.css` | 색 여덟의 밝은 화면·어두운 화면 토큰 쌍([rule-56](../../../code-rules/rule-56.md)) |
 | `web/packages/shared/src/lib/agent-badge.ts` | 색 목록과 토큰 class 대응, 자동 색, 머리글자. 서버 목록과 같은 값을 갖는다 |

@@ -354,6 +354,335 @@ test("한 비밀번호가 다른 비밀번호의 앞부분이어도 긴 비밀�
   });
 });
 
+test("화면이 대문자로 바꾸거나 빈칸을 줄이거나 글자 사이를 벌려 보인 비밀번호도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note("my  pw-Two99");
+  for (const shown of [
+    "MY  PW-TWO99",
+    "my pw-Two99",
+    "my\u00a0 pw-Two99",
+    "m y p w - T w o 9 9",
+    "my pw-\u00adTwo\u200b99",
+  ]) {
+    assert.deepEqual(filled.mask({ text: `입력 ${shown} 끝` }), {
+      text: "입력 [가린 값] 끝",
+    });
+    assert.ok(filled.shown(shown), shown);
+  }
+  assert.deepEqual(filled.mask({ text: "my pw-Two98" }), {
+    text: "my pw-Two98",
+  });
+});
+
+test("숫자로만 된 비밀번호는 더 긴 번호나 금액의 일부를 가리지 않고, 사진은 찍지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("1234");
+  const given = { text: "합계 12345원, 1,234원, 91234, 1234.5점, 1234" };
+  assert.equal(
+    filled.mask(given).text,
+    "합계 12345원, 1,234원, 91234, 1234.5점, [가린 값]",
+  );
+  assert.equal(
+    filled.mask({ text: "번호1234입니다." }).text,
+    "번호[가린 값]입니다.",
+  );
+  assert.equal(filled.mask({ text: "값은 1234." }).text, "값은 [가린 값].");
+  // 주소에서 바꿔 적은 글자의 끝 숫자는 이어진 번호가 아니다
+  assert.equal(
+    filled.mask({ url: "https://a.test/%EA%B0%801234" }).url,
+    "https://a.test/%EA%B0%80hidden-value",
+  );
+  const html = Buffer.from("<b>12345원</b> 1234").toString("base64");
+  assert.equal(
+    Buffer.from(
+      filled.mask({ htmlBase64: html }).htmlBase64,
+      "base64",
+    ).toString(),
+    "<b>12345원</b> hidden-value",
+  );
+  // 바꿔 적은 글자의 끝 숫자는 이어진 번호가 아니고, 바꿔 적은 숫자는 이어진 번호다
+  for (const lead of ["\\u0022", "\\x22", "%2522", "&#34;", "%22", "&#x22;"]) {
+    const { text } = filled.mask({ text: `${lead}1234${lead}` });
+    assert.equal(text, `${lead}[가린 값]${lead}`);
+  }
+  for (const text of ["\\u00351234", "%351234", "%25351234"])
+    assert.equal(filled.mask({ text }).text, text);
+  // 앞뒤에 빈칸이 있는 숫자도 같은 기준으로 본다
+  for (const value of ["1234 ", " 1234"]) {
+    const spaced = new FilledValues();
+    spaced.note(value);
+    const amounts = "합계 12345원, 1,234원, 91234원, 1 2 3 4";
+    assert.equal(spaced.mask({ text: amounts }).text, amounts);
+    assert.equal(spaced.mask({ text: "(1234)" }).text, "([가린 값])");
+  }
+  // 사진에 담길 글은 떨어진 자리의 숫자가 이어 붙어 오므로 넓게 본다
+  assert.ok(filled.shown("12345"));
+});
+
+test("같은 비밀번호를 두 표기로 담은 주소가 한 화면에 있어도 지금 화면의 주소는 그대로 되돌리고, 링크는 고르지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("p@ss word!12");
+  const url = "https://a.test/p?x=p%40ss%20word!12";
+  const href = "https://a.test/p?x=p@ss+word!12";
+  const masked = filled.mask({ page: { url, elements: [{ href }] } });
+  assert.equal(masked.page.url, masked.page.elements[0].href);
+  assert.deepEqual(filled.restore({ documentUrl: masked.page.url }), {
+    documentUrl: url,
+  });
+  assert.throws(() => filled.restore({ url: masked.page.url }), {
+    code: "page_changed",
+  });
+});
+
+test("가린 이름이 겹쳤으면 화면의 일부만 다시 읽어서는 하나로 정하지 않고, 받은 파일은 나중 것을 고르지 않는다", () => {
+  const filled = new FilledValues();
+  filled.note("first-pw-1");
+  filled.note("second-pw-2");
+  const [one, two] = ["first-pw-1", "second-pw-2"].map((label) => ({ label }));
+  const back = () => filled.restore({ label: "[가린 값]" });
+  filled.mask({ elements: [one, two] });
+  filled.mask({ elements: [two], find: "둘째" });
+  assert.throws(back, { code: "page_changed" });
+  filled.mask({ elements: [two], elements_truncated: true });
+  assert.throws(back, { code: "page_changed" });
+  filled.mask({ elements: [two], elements_truncated: false });
+  assert.deepEqual(back(), two);
+
+  const named = (name: string) => filled.mask({ file: { name } });
+  named("영수증-first-pw-1.pdf");
+  const asked = () => filled.restore({ name: "영수증-[가린 값].pdf" }, "file");
+  assert.deepEqual(asked(), { name: "영수증-first-pw-1.pdf" });
+  named("영수증-second-pw-2.pdf");
+  assert.throws(asked, { code: "page_changed" });
+});
+
+test("문서 원문이 비밀번호의 기호를 이름으로 바꿔 적어도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note("a@b!c 1");
+  const read = (html: string) =>
+    Buffer.from(
+      filled.mask({ htmlBase64: Buffer.from(html).toString("base64") })
+        .htmlBase64,
+      "base64",
+    ).toString();
+  assert.equal(
+    read("<p>a&commat;b&excl;c&nbsp;1 A@B!C 1</p>"),
+    "<p>hidden-value hidden-value</p>",
+  );
+});
+
+test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호를 기억했든 멈추지 않고 가린다", () => {
+  // 길이에 따라 늘어나는 시간은 find-value.test.ts 가 본다
+  const long = 1_000;
+  const values = [
+    ...["my pw one", "a b c d e", " lead pw", "pw end ", "a + + b", "a %20 b"],
+    ...[
+      "****",
+      "aaaaaaab",
+      "a*a*a*",
+      "1111",
+      "11112",
+      "a\u200b\u200bbcd",
+      "&#32 &",
+      "a;;bcd",
+      "1&nbsp;x",
+      "a\\\\\\b",
+    ],
+  ];
+  const runs = [
+    " ",
+    "*",
+    "a",
+    "1",
+    "+",
+    "%20",
+    "\u00a0",
+    "\u200b",
+    "&nbsp;",
+    "&#32;",
+    "\\",
+  ];
+  for (const value of values) {
+    const filled = new FilledValues();
+    filled.note(value);
+    for (const run of runs)
+      for (const text of [
+        run.repeat(long),
+        value.trim()[0] + run.repeat(long),
+        value.slice(0, -1) + run.repeat(long),
+        value.replace(/\s/, run.repeat(long)).slice(0, -1),
+      ]) {
+        const at = performance.now();
+        // 글, 주소, 사진, 자른 글은 같은 코드로 찾는다. 모두 거치는 것은 첫 꼴에서만 본다
+        const whole = text === run.repeat(long);
+        filled.mask({
+          ...(whole && {
+            url: "https://a.test/?q=" + text,
+            click_key: "k:" + JSON.stringify([text]),
+            text,
+          }),
+          htmlBase64: Buffer.from(text).toString("base64"),
+        });
+        if (whole) {
+          filled.whole({ cuts: [[text, text.slice(0, 50)]] });
+          filled.shown(text);
+        }
+        const took = performance.now() - at;
+        assert.ok(took < 1000, `${value} | ${run} | ${took}ms`);
+      }
+  }
+});
+
+test("빈칸이 여럿이거나 + 가 붙은 비밀번호도 화면, 주소, 문서 원문에서 가린다", () => {
+  for (const value of [
+    "my pw one",
+    " lead pw",
+    "a +b cd",
+    "a + + b",
+    "x %20y z",
+  ]) {
+    const filled = new FilledValues();
+    filled.note(value);
+    const form = new URLSearchParams({ q: value }).toString();
+    for (const shown of [
+      value,
+      value.replaceAll(" ", " ".repeat(1200)),
+      value.replaceAll(" ", " \u200b\u00a0 "),
+      value.toUpperCase(),
+    ]) {
+      const { text } = filled.mask({ text: `<${shown}>` });
+      assert.match(text, /^<\s*\[가린 값\]\s*>$/, JSON.stringify(shown));
+      const html = Buffer.from(`<${shown}>`).toString("base64");
+      const masked = Buffer.from(
+        filled.mask({ htmlBase64: html }).htmlBase64,
+        "base64",
+      ).toString();
+      assert.match(masked, /^<\s*hidden-value\s*>$/, JSON.stringify(shown));
+    }
+    for (const query of [
+      form,
+      "q=" + encodeURIComponent(value),
+      "q=" + encodeURI(value),
+    ])
+      assert.equal(
+        filled
+          .mask({ url: "https://a.test/?" + query })
+          .url.replace(/%20|\+/g, ""),
+        "https://a.test/?q=hidden-value",
+        query,
+      );
+  }
+});
+
+test("기호와 빈칸이 섞인 비밀번호를 글자마다 어떤 방식으로 적어도 문서 원문에서 가린다", () => {
+  const ref = (code: number) => [
+    `&#${code};`,
+    `&#0${code};`,
+    `&#x${code.toString(16)};`,
+    `&#X00${code.toString(16).toUpperCase()};`,
+  ];
+  const names: Record<string, string> = {
+    ...{ "+": "&plus;", "&": "&amp;", "%": "&percnt;", "~": "&tilde;" },
+    ...{ "\u00a0": "&nbsp;", "\u00ad": "&shy;", "\u200b": "&ZeroWidthSpace;" },
+    ...{ é: "&eacute;", "€": "&euro;", "<": "&lt;", '"': "&quot;" },
+  };
+  // 스크립트의 글이다. 글자와 숫자는 역슬래시를 붙이면 뜻이 달라져 번호로만 적는다
+  const script = (each: string) => {
+    const code = each.codePointAt(0)!.toString(16);
+    const unit = "\\u" + code.padStart(4, "0");
+    return [
+      ...[unit, `\\u{${code}}`, unit.replace("\\", "\\\\")],
+      ...(/[+&%~<"\\]/.test(each) ? ["\\" + each] : []),
+      ...(code.length < 3 ? ["\\x" + code.padStart(2, "0")] : []),
+    ];
+  };
+  const ways = (each: string) => {
+    const percent = [...Buffer.from(each)]
+      .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
+      .join("");
+    return [
+      each,
+      ...script(each),
+      ...ref(each.codePointAt(0)!),
+      ...(names[each] ? [names[each]] : []),
+      ...[percent, percent.toUpperCase(), percent.replaceAll("%", "%25")],
+      ...[
+        percent.replaceAll("%", "&#37;"),
+        percent.replaceAll("%", "&percnt;"),
+      ],
+      ...[percent, percent.toUpperCase(), percent.replaceAll("%", "%25")].map(
+        (written) =>
+          Array.from(written, (one) => `&#${one.charCodeAt(0)};`).join(""),
+      ),
+    ];
+  };
+  // 돌릴 때마다 같은 조합이 나오는 작은 난수다
+  let seed = 7;
+  const pick = <T>(from: T[]) =>
+    from[(seed = (seed * 48271) % 2147483647) % from.length];
+  const letters = [...'aZ7+&%~é€<"\\;한 \u00a0\u00ad\u200b'];
+  const read = (filled: FilledValues, html: string) =>
+    Buffer.from(
+      filled.mask({ htmlBase64: Buffer.from(html).toString("base64") })
+        .htmlBase64,
+      "base64",
+    ).toString();
+  // 값에 든 %20 은 글자 셋을 같은 방식으로 적은 원문을 본다
+  const literal = new FilledValues();
+  literal.note("x%20 +y");
+  for (const written of [
+    "x%20 +y",
+    encodeURIComponent("x%20 +y"),
+    "x&#37;&#50;&#48;&#32;&#43;y",
+    "x&percnt;20&nbsp;&plus;y",
+  ])
+    assert.equal(read(literal, `<p>${written}</p>`), "<p>hidden-value</p>");
+  const values = [
+    ...["a + b", "a +&b", "a\u200bb c", "p\u00adq r"],
+    // 값의 일부가 이름이나 번호, 역슬래시 표기처럼 보인다
+    ...["me &table1", "me &shy1", "k&#3z", "k%2z", "k\\u00z", "k\\\\z;;z"],
+  ];
+  for (let count = 0; count < 60; count++)
+    values.push(
+      "k" + Array.from({ length: 6 }, () => pick(letters)).join("") + "z",
+    );
+  for (const value of values) {
+    const filled = new FilledValues();
+    filled.note(value);
+    for (let turn = 0; turn < 25; turn++) {
+      const written = Array.from(value, (each) => pick(ways(each))).join("");
+      assert.equal(
+        read(filled, `<p>${written}</p>`),
+        "<p>hidden-value</p>",
+        JSON.stringify([value, written]),
+      );
+    }
+  }
+});
+
+test("화면이 비밀번호 앞뒤의 빈칸을 빼고 보여도 가린다", () => {
+  const filled = new FilledValues();
+  filled.note(" lead pw ");
+  const { text, url } = filled.mask({
+    text: "(lead pw)",
+    url: "https://a.test/?q=lead+pw",
+  });
+  assert.equal(text, "([가린 값])");
+  assert.equal(url, "https://a.test/?q=hidden-value");
+});
+test("비밀번호가 없는 글과 원문은 비슷한 글자가 있어도 한 글자도 바꾸지 않는다", () => {
+  const filled = new FilledValues();
+  for (const value of ["a+b c1", "pass word", "1234", "k&#3z", "é\\1à"])
+    filled.note(value);
+  const plain =
+    '<a href="/p?id=51234&amp;q=a%2Bb%20c2">pass&nbsp;the word</a> 12,340원 \\"k&#3;z\\" é1à 한글 a+b\\n';
+  const { text, htmlBase64 } = filled.mask({
+    text: plain,
+    htmlBase64: Buffer.from(plain).toString("base64"),
+  });
+  assert.equal(text, plain);
+  assert.equal(Buffer.from(htmlBase64, "base64").toString(), plain);
+});
 test("양식이 주소에 담으며 바꾼 비밀번호도 가린다", () => {
   const value = "p@s s!~한";
   const filled = new FilledValues();
@@ -940,6 +1269,28 @@ test(
     );
 
     await t.test(
+      "계정처럼 생긴 비밀번호를 옆 칸에 보여 주는 화면에서도 저장한 계정이면 낸다",
+      async (t) => {
+        for (const value of ["my@pass.word", "qwer**12"]) {
+          const s = await site(t, browser);
+          s.html.set(
+            "/",
+            secondStep(`<b>${account}</b><u><input></u>`).replace(
+              'name="pw"',
+              `name="pw" oninput="document.querySelector('u input').value=this.value"`,
+            ),
+          );
+          await s.page.goto(at("/"));
+          const names = { password: "비밀번호", submit: "다음" };
+          const { status } = await s.fill(names, {
+            values: { password: value },
+          });
+          assert.equal(status, "submitted", value);
+        }
+      },
+    );
+
+    await t.test(
       "로그인 카드에 보일 사이트 이름과 제목이 잘리는 자리에 넣은 비밀번호가 걸려도 조각이 남지 않는다",
       async (t) => {
         const s = await site(t, browser);
@@ -1089,6 +1440,14 @@ test(
               await failed(s);
               s.acted();
             },
+            refused: true,
+          },
+          "비밀번호를 낸 뒤 같은 화면이 다시 물음": {
+            next: secondStep("").replace(
+              "<form",
+              '<form onsubmit="event.preventDefault()"',
+            ),
+            then: async (_, s) => failed(s, "submitted"),
             refused: true,
           },
           "눌렀는지 모르게 실패하고 다시 넣음": {

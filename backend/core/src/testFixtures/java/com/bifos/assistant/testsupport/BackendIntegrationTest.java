@@ -48,8 +48,8 @@ import com.bifos.assistant.orchestration.delegation.application.AgentDelegationS
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckGuard;
 import com.bifos.assistant.proactive.check.application.ProactiveCheckService;
-import com.bifos.assistant.skill.library.application.SkillCommandCatalog;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillCommandCatalog;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.usage.infra.repository.ExecutionSkillUseRepository;
 import com.bifos.assistant.skill.library.infra.SkillStore;
 import com.bifos.assistant.usage.execution.application.UserExecutionLimiter;

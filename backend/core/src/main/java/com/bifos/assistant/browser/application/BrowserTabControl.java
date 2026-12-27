@@ -202,14 +202,19 @@ public class BrowserTabControl {
 
 
     /** 화면을 바꾸는 요청이 부를 컨테이너다. 그 뒤에 받은 파일이 어느 대화의 것인지 가리도록 이 일을 시킨 대화를 함께 담는다. */
-    public BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+    public BrowserScreenLink.Target acting(BrowserKey browserKey, BrowserScreenLink.Target target) {
         try {
-            return browser.target().of(conversations.conversationOf(browserKey).orElse(null));
+            return target.of(conversations.conversationOf(browserKey).orElse(null));
         } catch (RuntimeException ex) {
             // 대화를 몰라도 화면은 쓸 수 있다. 그때 받은 파일만 저장하지 못한다
             log.warn("browser work conversation lookup failed kind={}", ex.getClass().getSimpleName());
-            return browser.target();
+            return target;
         }
+    }
+
+
+    BrowserScreenLink.Target acting(BrowserKey browserKey, RunningBrowser browser) {
+        return acting(browserKey, browser.target());
     }
 
 

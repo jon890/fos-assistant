@@ -6,6 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 비서가 결제 내역과 주문 내역을 읽어 보고한 주문 후보다. 글은 모델이 화면에서 읽은 값이다.
@@ -15,6 +16,11 @@ import java.util.Set;
  * @param asked 읽으라고 한 내역
  */
 public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean ordersReadable, Boolean paymentsReadable, List<EmptyHistory> emptyHistories, Set<Source> asked) {
+
+
+    /** 내역이 취소가 끝난 주문에 보이는 상태다. 글자와 숫자만 남긴 글과 비교한다. */
+    private static final Pattern CANCELED = Pattern.compile("(주문|결제)?취소(완료|됨)?|cancell?ed");
+
     public PaymentOrderReport(boolean readable, List<Line> orders) {
         this(readable, orders, null, null);
     }
@@ -111,6 +117,12 @@ public record PaymentOrderReport(boolean readable, List<Line> orders, Boolean or
             }
             boolean minute = orderedAt.equals(orderedAt.truncatedTo(ChronoUnit.MINUTES));
             return orderedAt.plus(1, minute ? ChronoUnit.MINUTES : ChronoUnit.SECONDS).minusNanos(1);
+        }
+
+
+        /** 이미 취소가 끝난 주문인가. 취소를 청했거나 처리하는 중이면 아직 결제돼 있을 수 있어 아니다. */
+        boolean canceled() {
+            return status != null && CANCELED.matcher(PaymentOrderMatch.normalize(status)).matches();
         }
 
 

@@ -3,7 +3,7 @@ package com.bifos.assistant.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveTicket;
+import com.bifos.assistant.connector.contentdraft.application.support.ContentDraftSaveTicket;
 import com.bifos.assistant.connector.contentdraft.application.dto.ContentDraftSaveTicketPayload;
 import com.bifos.assistant.connector.contentdraft.presentation.ContentDraftJobAuthorizeDtos.AuthorizeRequest;
 import com.bifos.assistant.shared.error.ApiException;

@@ -1,7 +1,7 @@
 import type { ContractData } from "@/lib/control-plane-contract";
 
 /**
- * 「내 프로필」 의 저장한 계좌 카드다. 계약은 `contracts/control-plane/platform.yaml` 의 `/api/v1/me/accounts` 가 갖는다. 목록에는 번호의 뒤 네 자리만
+ * 「내 프로필」 의 저장한 계좌 카드다. 계약은 `contracts/control-plane/platform/bank-account.yaml` 의 `/api/v1/me/accounts` 가 갖는다. 목록에는 번호의 뒤 네 자리만
  * 오고, 번호 전체는 {@link revealAccountNumber} 로만 받는다.
  */
 export type SavedAccounts = ContractData<"/api/v1/me/accounts", "get">;

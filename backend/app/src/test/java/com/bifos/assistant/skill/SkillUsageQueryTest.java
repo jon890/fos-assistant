@@ -25,7 +25,7 @@ import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.domain.type.UserRole;
 import com.bifos.assistant.skill.library.application.dto.SkillList;
 import com.bifos.assistant.skill.library.application.dto.SkillListItem;
-import com.bifos.assistant.skill.library.application.SkillService;
+import com.bifos.assistant.skill.library.application.service.SkillService;
 import com.bifos.assistant.skill.usage.application.SkillUsageQuery;
 import com.bifos.assistant.skill.usage.application.dto.SkillUsageSummary;
 import com.bifos.assistant.skill.usage.application.dto.UserSkillUsage;
