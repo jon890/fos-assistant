@@ -89,7 +89,7 @@ class BrowserLifecycleOrderTest {
         host.browsers.start(USER);
 
         // 준비 확인 한 번도 붙지 않았다고 답하므로 붙기 확인은 셋이다
-        assertThat(servers.events()).containsExactly("list", "remove old", "create", KEY_MADE, "start c1", "inspect c1", "c1 ready", "c1 startup.trim",
+        assertThat(servers.events()).containsExactly(PROFILE_MADE, "list", "remove old", "create", KEY_MADE, "start c1", "inspect c1", "c1 ready", "c1 startup.trim",
             "c1 ready", "c1 ready", "c1 ready", KEY_GONE);
     }
 
@@ -165,7 +165,7 @@ class BrowserLifecycleOrderTest {
 
         assertThatThrownBy(() -> host.browsers.start(USER)).isInstanceOf(ApiException.class);
 
-        assertThat(servers.events()).containsExactly("list", "create", KEY_MADE, "start c1", "inspect c1", "inspect c1", "remove c1", KEY_GONE);
+        assertThat(servers.events()).containsExactly(PROFILE_MADE, "list", "create", KEY_MADE, "start c1", "inspect c1", "inspect c1", "remove c1", KEY_GONE);
         assertThat(row().lastError()).isEqualTo(BrowserFailureCode.START_EXITED);
     }
 
@@ -182,7 +182,7 @@ class BrowserLifecycleOrderTest {
 
         assertThatThrownBy(() -> host.browsers.start(USER)).isInstanceOf(ApiException.class);
 
-        assertThat(servers.events()).containsExactly("list", "create", KEY_MADE, "start c1", "inspect c1", "c1 ready", "remove c1", KEY_GONE);
+        assertThat(servers.events()).containsExactly(PROFILE_MADE, "list", "create", KEY_MADE, "start c1", "inspect c1", "c1 ready", "remove c1", KEY_GONE);
         assertThat(row().lastError()).isEqualTo(BrowserFailureCode.SERVICE_UNREADY);
     }
 
@@ -196,7 +196,7 @@ class BrowserLifecycleOrderTest {
         servers.refuse("start c1");
 
         assertThatThrownBy(() -> host.browsers.start(USER)).isInstanceOf(ApiException.class);
-        assertThat(servers.events()).containsExactly("list", "create");
+        assertThat(servers.events()).containsExactly(PROFILE_MADE, "list", "create");
         servers.forget();
         servers.accept("create");
         assertThatThrownBy(() -> host.browsers.start(USER)).isInstanceOf(ApiException.class);
@@ -218,7 +218,7 @@ class BrowserLifecycleOrderTest {
 
         assertThatThrownBy(() -> host.browsers.start(USER)).isInstanceOf(ApiException.class);
 
-        assertThat(servers.events()).containsExactly("list", "create", KEY_MADE, "start c1", "inspect c1", "c1 ready", KEY_GONE);
+        assertThat(servers.events()).containsExactly(PROFILE_MADE, "list", "create", KEY_MADE, "start c1", "inspect c1", "c1 ready", KEY_GONE);
         assertThat(servers.containerIds()).containsExactly("c1");
         servers.forget();
         servers.proxyUp();

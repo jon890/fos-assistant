@@ -5,9 +5,8 @@ import com.bifos.assistant.browser.lock.application.dto.BrowserOwnerChanged;
 import org.springframework.context.ApplicationEventPublisher;
 import com.bifos.assistant.browser.application.port.BrowserWaitDemand;
 import com.bifos.assistant.browser.config.BrowserProperties;
+import com.bifos.assistant.browser.domain.BrowserHost;
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
-import com.bifos.assistant.browser.domain.BrowserServiceLink;
 import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.browser.domain.ServiceFailure;
 import com.bifos.assistant.browser.domain.UserBrowser;
@@ -56,14 +55,13 @@ public class UserBrowserSweeper {
     private final UserBrowserService service;
     private final BrowserScreens screens;
     private final UserBrowserRepository browsers;
-    private final BrowserRuntime runtime;
+    private final BrowserHost host;
     private final BrowserUsage usage;
     private final UserAccessPolicy access;
     private final BrowserWaitDemand waits;
     private final ApplicationEventPublisher events;
     private final LiveProperties<BrowserProperties> properties;
     private final Clock clock;
-    private final BrowserServiceLink serviceLink;
     private final PlatformTransactionManager transactions;
     private final UserBrowserRevival revival;
 
@@ -91,7 +89,7 @@ public class UserBrowserSweeper {
      */
     void forgetLostKeys() {
         try {
-            if (serviceLink.keysPersist()) {
+            if (host.controlsEarlierBrowsers()) {
                 return;
             }
             Integer cleared = new TransactionTemplate(transactions).execute(status -> browsers.clearControlledRefs());
@@ -223,7 +221,7 @@ public class UserBrowserSweeper {
         Instant listedAt = clock.instant();
         List<HostedBrowser> containers;
         try {
-            containers = runtime.list();
+            containers = host.list();
         } catch (RuntimeException ex) {
             log.warn("user browser reconcile skipped: cannot list containers error={}", name(ex));
             return;
@@ -262,14 +260,14 @@ public class UserBrowserSweeper {
                         if (failure == ServiceFailure.CONFLICT) {
                             deferred.add(browser.profileKey());
                         } else if (failure == ServiceFailure.NOT_SERVICE) {
-                            own.forEach(container -> runtime.remove(container.browser()));
+                            own.forEach(container -> host.discard(container.browser()));
                             reset(browser, "container gone");
                         }
                     }
                 }
                 case STARTING, STOPPING -> {
                     if (browser.updatedAt().isBefore(listedAt.minus(STUCK_AFTER))) {
-                        own.forEach(container -> runtime.remove(container.browser()));
+                        own.forEach(container -> host.discard(container.browser()));
                         reset(browser, "transition stuck");
                     }
                 }
@@ -312,7 +310,7 @@ public class UserBrowserSweeper {
 
     private void removeQuietly(BrowserRef browser) {
         try {
-            runtime.remove(browser);
+            host.discard(browser);
             log.info("orphan browser container removed");
         } catch (RuntimeException ex) {
             log.warn("orphan browser container removal failed error={}", name(ex));

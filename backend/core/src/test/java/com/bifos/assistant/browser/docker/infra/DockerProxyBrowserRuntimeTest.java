@@ -11,6 +11,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.HostedBrowser;
+import com.bifos.assistant.browser.service.application.port.BrowserServiceKeys;
 import com.bifos.assistant.shared.config.LiveProperties;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -38,7 +39,18 @@ class DockerProxyBrowserRuntimeTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
     private MockRestServiceServer server;
-    private final DockerServiceRoutes routes = new DockerServiceRoutes(browser -> browser.value().getBytes(StandardCharsets.UTF_8));
+    private final DockerServiceRoutes routes = new DockerServiceRoutes(new BrowserServiceKeys() {
+        @Override
+        public byte[] key(BrowserRef browser) {
+            return browser.value().getBytes(StandardCharsets.UTF_8);
+        }
+
+
+        @Override
+        public boolean persistent() {
+            return true;
+        }
+    });
     private DockerProxyBrowserRuntime runtime;
 
 

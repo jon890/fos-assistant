@@ -1,25 +1,25 @@
 package com.bifos.assistant.testsupport;
 
+import com.bifos.assistant.browser.docker.infra.ContainerView;
+import com.bifos.assistant.browser.docker.infra.DockerProxyBrowserRuntime;
 import com.bifos.assistant.browser.domain.BrowserRef;
-import com.bifos.assistant.browser.domain.BrowserRuntime;
 import com.bifos.assistant.browser.domain.HostedBrowser;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 메모리에서 컨테이너를 흉내 내는 대역 proxy 다. 지운 컨테이너와 실패시킬 동작을 검사가 본다.
  *
- * <p>{@link IntegrationTestDoubles} 가 운영 {@link BrowserRuntime} 자리에 넣는다. 운영 코드는 브라우저 기능이 켜져 있을 때만 이 대역을
+ * <p>{@link IntegrationTestDoubles} 가 운영 {@link DockerProxyBrowserRuntime} 자리에 넣는다. 운영 코드는 브라우저 기능이 켜져 있을 때만 이 대역을
  * 부르므로, 기능을 끈 기본 상태의 검사에는 영향이 없다. {@link IntegrationTestIsolation} 이 검사 뒤에 {@link #reset()} 으로 비운다.
  * 서비스를 직접 만드는 검사는 새로 만들어 쓴다.
  */
-public final class FakeBrowserRuntime implements BrowserRuntime {
+public final class FakeBrowserRuntime extends DockerProxyBrowserRuntime {
 
     private final Map<String, HostedBrowser> containers = new LinkedHashMap<>();
     private final List<String> removed = new ArrayList<>();
@@ -37,6 +37,11 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     private String nextImage;
 
     private int sequence;
+
+
+    public FakeBrowserRuntime() {
+        super(null, null);
+    }
 
 
     @Override
@@ -88,14 +93,13 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
 
 
     @Override
-    public synchronized boolean locate(BrowserRef browser) {
-        return containers.containsKey(browser.value()) && !exits.containsKey(browser.value());
-    }
-
-
-    @Override
-    public synchronized Optional<String> image(BrowserRef browser) {
-        return containers.containsKey(browser.value()) ? Optional.ofNullable(images.get(browser.value())) : Optional.empty();
+    public synchronized Optional<ContainerView> look(BrowserRef browser) {
+        String containerId = browser.value();
+        Integer exit = exits.get(containerId);
+        if (exit != null) {
+            calls.add("exitCode:" + containerId);
+        }
+        return containers.containsKey(containerId) ? Optional.of(new ContainerView(exit, images.get(containerId), exit == null)) : Optional.empty();
     }
 
 
@@ -108,16 +112,6 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     /** 있는 컨테이너의 이미지 태그를 바꾼다. 옛 태그로 켜진 브라우저를 흉내 낸다. */
     public synchronized void image(String containerId, String image) {
         images.put(containerId, image);
-    }
-
-
-    @Override
-    public synchronized OptionalInt exitCode(BrowserRef browser) {
-        String containerId = browser.value();
-        fail("exitCode");
-        calls.add("exitCode:" + containerId);
-        Integer code = containers.containsKey(containerId) ? exits.get(containerId) : null;
-        return code == null ? OptionalInt.empty() : OptionalInt.of(code);
     }
 
 
@@ -166,7 +160,7 @@ public final class FakeBrowserRuntime implements BrowserRuntime {
     }
 
 
-    /** 종료 코드 읽기와 지우기를 부른 순서다. 「exitCode:c1」, 「remove:c1」 꼴이다. */
+    /** 끝난 컨테이너의 상태 읽기와 지우기를 부른 순서다. 「exitCode:c1」, 「remove:c1」 꼴이다. */
     public synchronized List<String> calls() {
         return List.copyOf(calls);
     }

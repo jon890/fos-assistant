@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.domain.HostedBrowser;
 import com.bifos.assistant.shared.config.LiveProperties;
+import com.bifos.assistant.testsupport.FakeBrowserService;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
 import java.io.BufferedInputStream;
@@ -171,7 +172,7 @@ class DockerProxyBrowserRuntimeHttpTest {
 
 
     private static DockerServiceRoutes routes() {
-        return new DockerServiceRoutes(browser -> new byte[32]);
+        return new DockerServiceRoutes(FakeBrowserService.ready());
     }
 
 

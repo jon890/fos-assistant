@@ -1,6 +1,6 @@
 package com.bifos.assistant.deploy.presentation;
 
-import com.bifos.assistant.browser.service.application.BrowserImageVersions;
+import com.bifos.assistant.browser.application.service.BrowserImages;
 import com.bifos.assistant.browser.application.dto.BrowserImageSnapshot;
 import com.bifos.assistant.deploy.config.DeployIntakeProperties;
 import com.bifos.assistant.deploy.presentation.DeployIntakeDtos.BrowserImageView;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 public class DeployBrowserImagesOpsController {
-    private final BrowserImageVersions images;
+    private final BrowserImages images;
     private final DeployIntakeProperties properties;
 
 
