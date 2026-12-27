@@ -1,10 +1,11 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { existsSync, rmSync, mkdtempSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { collectLivePostings, parseArgs } from "../collect_live_postings.ts";
 import { SOURCE_ALIASES, SOURCE_IDS } from "./contracts.ts";
 import { DEFAULT_MAX_FAILED_SOURCES } from "./collection_health.ts";
 import { SUBPROCESS_TEST_TIMEOUT_MS } from "../../lib/test-timeouts.ts";
+import type { Posting, SourceAdapter } from "./types.ts";
 
 describe("collect_live_postings 인자", () => {
   test("JSON 후보풀 출력 경로를 받는다", () => {
@@ -268,4 +269,61 @@ describe("collect_live_postings 인자", () => {
     },
     SUBPROCESS_TEST_TIMEOUT_MS,
   );
+});
+
+test("직무 필터에서 빠지는 공식 공고는 겹치는 원티드 공고를 지우지 않는다", async () => {
+  const base: Omit<Posting, "source" | "discoveryMode" | "url" | "category"> = {
+    company: "가온상점",
+    title: "Growth 담당자",
+    linkType: "direct_posting",
+    postingStatus: "open",
+    activeEvidence: "test",
+    openedAt: "",
+    closesAt: "no_deadline",
+    daysUntilClose: "no_deadline",
+    closeUrgency: "no_deadline",
+    summary: "",
+    tags: [],
+    skills: [],
+    dueTime: "",
+    mainTasks: "가입 흐름을 개선합니다.",
+    requirements: "",
+    preferred: "",
+  };
+  const postings: Posting[] = [
+    {
+      ...base,
+      source: "daangn-careers",
+      discoveryMode: "official-listing",
+      url: "https://example.com/official",
+      category: "서버 개발",
+    },
+    {
+      ...base,
+      source: "wanted",
+      discoveryMode: "broad",
+      url: "https://example.com/wanted",
+      category: "서버 개발",
+    },
+  ];
+  const adapter: SourceAdapter = {
+    id: "wanted",
+    name: "stub",
+    collect: async () => postings,
+  };
+  const directory = mkdtempSync(`${tmpdir()}/dedupe-after-filter-`);
+  try {
+    const output = `${directory}/pool.json`;
+    await collectLivePostings(parseArgs(["--output", output]), [adapter], {
+      getExclusions: async () => [],
+    });
+    const pool = JSON.parse(readFileSync(output, "utf8")) as {
+      candidates: Array<{ source: string }>;
+    };
+    expect(pool.candidates.map((candidate) => candidate.source)).toEqual([
+      "wanted",
+    ]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

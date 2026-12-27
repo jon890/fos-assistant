@@ -218,12 +218,13 @@ export async function collectLivePostings(
   }
 
   const eligibility = filterEligiblePostings(
-    dedupe(collected),
+    collected,
     new Date(),
     createPostingEligibilityPolicy({ targetRoleOnly }),
   );
+  // 필터에서 빠질 공식 공고가 원티드 공고까지 지우지 않게, 통과한 공고끼리만 중복을 뺀다.
   const personalFilter = filterExcludedPostings(
-    eligibility.eligible,
+    dedupe(eligibility.eligible),
     exclusions,
   );
   const personalExcludedCount = [
