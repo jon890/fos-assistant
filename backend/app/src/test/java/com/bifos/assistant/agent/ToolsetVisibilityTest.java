@@ -13,7 +13,7 @@ import com.bifos.assistant.shared.error.ErrorCode;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.domain.GroupSetting;
 import com.bifos.assistant.user.domain.GroupSettingId;
-import com.bifos.assistant.user.infra.GroupSettingRepository;
+import com.bifos.assistant.user.infra.repository.GroupSettingRepository;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;

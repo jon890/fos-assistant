@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.type.MessageRole;
 import com.bifos.assistant.chat.delivery.domain.type.DeliveryStatus;
-import com.bifos.assistant.chat.delivery.infra.ResultDeliveryRepository;
+import com.bifos.assistant.chat.delivery.infra.repository.ResultDeliveryRepository;
 import com.bifos.assistant.chat.turn.application.dto.ChatTurn;
 import com.bifos.assistant.orchestration.work.application.DelegationWaiter;
 import com.bifos.assistant.orchestration.work.application.dto.WorkWait;

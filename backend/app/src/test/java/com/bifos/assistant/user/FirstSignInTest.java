@@ -11,7 +11,7 @@ import com.bifos.assistant.agent.infra.AgentRepository;
 import com.bifos.assistant.hermes.infra.client.HermesModelClient;
 import com.bifos.assistant.hermes.config.HermesProperties;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import com.bifos.assistant.user.application.UserProvisioningService;
 import com.bifos.assistant.user.domain.AppUser;

@@ -52,7 +52,7 @@
 - **코드**: [`instruction`](../../backend/core/src/main/java/com/bifos/assistant/instruction)
 - **도구 설명**: 옮길 때까지 [ADR-20261225 / mcp-tool-registry](../../backend/docs/adr/ADR-20261225-mcp-tool-registry.md) 대로 저장소의 파일이 원본이다.
   옮긴 뒤에도 도구를 클래스로 등록하는 결정은 그대로다.
-- **화면 도구**: 옮길 때까지 [ADR-20261209 / browser-service](../../browser-image/docs/adr/ADR-20261209-browser-service.md) 대로 TypeScript 가 원본이다.
+- **화면 도구**: 옮길 때까지 [ADR-20261209 / browser-service](../../browser/docs/adr/ADR-20261209-browser-service.md) 대로 TypeScript 가 원본이다.
   옮긴 뒤에는 설명과 결과 글만 DB 가 갖고, 이름과 칸은 그대로 TypeScript 가 갖는다.
 - **공용 playbook**: 공용 playbook 의 사본은 서버가 읽지 않는다([ADR-20261214 / playbook-admin-managed](ADR-20261214-playbook-admin-managed.md)).
   지시문은 하나만 없어도 비서가 돌지 못해, 새 DB 를 채울 때는 사본을 글로 쓴다.

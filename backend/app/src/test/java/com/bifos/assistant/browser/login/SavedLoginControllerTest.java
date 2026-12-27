@@ -2,8 +2,8 @@ package com.bifos.assistant.browser.login;
 
 import static org.mockito.Mockito.mock;
 
+import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.LoginSiteDisplays;
-import com.bifos.assistant.browser.login.infra.BrowserLoginSiteDisplayRepository;
 
 import static com.bifos.assistant.shared.contract.OpenApiResponseContract.matchesContract;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,7 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bifos.assistant.browser.application.BrowserLoginHold;
 import com.bifos.assistant.browser.application.UserBrowserService;
-import com.bifos.assistant.browser.infra.UserBrowserRepository;
 import com.bifos.assistant.browser.login.application.SavedLoginWorkLogs;
 import com.bifos.assistant.browser.login.application.SavedLogins;
 import com.bifos.assistant.browser.login.application.dto.LoginCredentials;
@@ -26,8 +25,9 @@ import com.bifos.assistant.browser.login.domain.LoginMethod;
 import com.bifos.assistant.browser.login.domain.SavedLoginHistory;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginEvent;
 import com.bifos.assistant.browser.login.domain.type.SavedLoginReason;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.infra.BrowserSiteCookies;
+import com.bifos.assistant.browser.login.infra.repository.BrowserLoginSiteDisplayRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.browser.login.presentation.SavedLoginController;
 import com.bifos.assistant.browser.loginguide.application.SavedLoginGuides;
 import com.bifos.assistant.browser.loginguide.application.port.SiteGuides;

@@ -360,6 +360,17 @@ test("번호를 풀지 못했다는 답은 목록이 읽혀도 모두 지우기�
       await expect(
         card.getByRole("button", { name: "모두 지우기" }),
       ).toHaveCount(0);
+      if (name !== "번호 보기") return;
+      // 다시 눌러 번호를 받으면 앞서 보인 까닭이 남지 않는다
+      await page.evaluate(
+        ([key, answer]) => {
+          (window as unknown as Stage).answers[key] = answer;
+        },
+        [NUMBER_PATH, READY[NUMBER_PATH]] as const,
+      );
+      await act(card);
+      await expect(card.getByText(NUMBER, { exact: true })).toBeVisible();
+      await expect(card.getByRole("alert")).toHaveCount(0);
     });
   }
 });

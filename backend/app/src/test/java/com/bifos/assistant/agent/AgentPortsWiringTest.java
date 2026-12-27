@@ -6,7 +6,7 @@ import com.bifos.assistant.agent.application.port.ProfileProvisioning;
 import com.bifos.assistant.agent.application.port.ReservedProfileNames;
 import com.bifos.assistant.agent.application.HermesProfileProvisioner;
 import com.bifos.assistant.user.domain.AllowedPerson;
-import com.bifos.assistant.user.infra.AllowedPersonRepository;
+import com.bifos.assistant.user.infra.repository.AllowedPersonRepository;
 import com.bifos.assistant.testsupport.BackendIntegrationTest;
 import java.util.ArrayList;
 import java.util.List;

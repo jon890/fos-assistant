@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -18,7 +19,7 @@ import com.bifos.assistant.browser.bankaccount.application.dto.BankAccountView;
 import com.bifos.assistant.browser.bankaccount.application.service.BankAccounts;
 import com.bifos.assistant.browser.bankaccount.application.support.BankAccountWorkLogs;
 import com.bifos.assistant.browser.bankaccount.domain.BankAccountEntries;
-import com.bifos.assistant.browser.login.infra.BrowserSavedLoginRepository;
+import com.bifos.assistant.browser.login.infra.repository.BrowserSavedLoginRepository;
 import com.bifos.assistant.chat.conversation.domain.ChatMessage;
 import com.bifos.assistant.chat.conversation.domain.SentParts;
 import com.bifos.assistant.chat.conversation.domain.type.TextSource;
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.JsonNode;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -67,7 +69,7 @@ class McpAccountToolsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String NUMBER = "110000004821";
     private static final String DASHED = "110-000-004821";
-    private static final String SAVE = "{\"number_tail\":\"4821\",\"owner\":\"FAMILY\",\"holder\":\"가짜이름\",\"bank\":\"가짜은행\",\"nickname\":\"생활비\"}";
+    private static final String SAVE = "{\"asked\":true,\"number_tail\":\"4821\",\"owner\":\"FAMILY\",\"holder\":\"가짜이름\",\"bank\":\"가짜은행\",\"nickname\":\"생활비\"}";
     private static final long EXECUTION = 990_201L;
     private static final long MESSAGE = 990_301L;
 
@@ -88,6 +90,9 @@ class McpAccountToolsTest {
 
     @Autowired
     AppUserRepository users;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -243,14 +248,14 @@ class McpAccountToolsTest {
         save(DASHED + " 기억해 줘", SAVE);
         String id = saved().getFirst().id();
 
-        McpToolResult changed = save("별명을 월세로 바꿔 줘", "{\"account_id\":\"" + id + "\",\"nickname\":\"월세\"}");
+        McpToolResult changed = save("별명을 월세로 바꿔 줘", "{\"asked\":true,\"account_id\":\"" + id + "\",\"nickname\":\"월세\"}");
 
         assertThat(changed.error()).isFalse();
         assertThat(changed.text()).contains("\"status\":\"updated\"", "월세", "가짜은행");
         CurrentUser owner = user;
         user = someone();
-        String theirs = save("별명을 바꿔 줘", "{\"account_id\":\"" + id + "\",\"nickname\":\"바꾼 별명\"}").text();
-        McpToolResult missing = save("별명을 바꿔 줘", "{\"account_id\":\"00000000\",\"nickname\":\"바꾼 별명\"}");
+        String theirs = save("별명을 바꿔 줘", "{\"asked\":true,\"account_id\":\"" + id + "\",\"nickname\":\"바꾼 별명\"}").text();
+        McpToolResult missing = save("별명을 바꿔 줘", "{\"asked\":true,\"account_id\":\"00000000\",\"nickname\":\"바꾼 별명\"}");
         assertRefused(missing, "not_found");
         assertThat(theirs).isEqualTo(missing.text());
         assertThat(accounts.list(owner.id()).accounts()).extracting(BankAccountView::nickname).containsExactly("월세");
@@ -265,14 +270,14 @@ class McpAccountToolsTest {
         assertThat(added.error()).isFalse();
         assertThat(saved().getFirst().holder()).isEmpty();
 
-        save("예금주는 가짜이름이야", "{\"account_id\":\"" + id + "\",\"holder\":\"가짜이름\"}");
-        save("별명을 월세로", "{\"account_id\":\"" + id + "\",\"nickname\":\"월세\"}");
+        save("예금주는 가짜이름이야", "{\"asked\":true,\"account_id\":\"" + id + "\",\"holder\":\"가짜이름\"}");
+        save("별명을 월세로", "{\"asked\":true,\"account_id\":\"" + id + "\",\"nickname\":\"월세\"}");
         assertThat(saved().getFirst().holder()).as("칸을 빼면 그대로 둔다").isEqualTo("가짜이름");
-        McpToolResult tooLong = save("예금주를 길게 적어 줘", "{\"account_id\":\"" + id + "\",\"holder\":\"" + "긴".repeat(21) + "\"}");
+        McpToolResult tooLong = save("예금주를 길게 적어 줘", "{\"asked\":true,\"account_id\":\"" + id + "\",\"holder\":\"" + "긴".repeat(21) + "\"}");
         assertRefused(tooLong, "label_rejected");
         assertThat(tooLong.text()).doesNotContain("긴긴");
         assertThat(saved().getFirst().holder()).isEqualTo("가짜이름");
-        assertThat(save("예금주를 지워 줘", "{\"account_id\":\"" + id + "\",\"holder\":\"\"}").error()).isFalse();
+        assertThat(save("예금주를 지워 줘", "{\"asked\":true,\"account_id\":\"" + id + "\",\"holder\":\"\"}").error()).isFalse();
         assertThat(saved().getFirst().holder()).isEmpty();
     }
 
@@ -299,11 +304,15 @@ class McpAccountToolsTest {
     void refusesWithoutEncryption() {
         BinaryCipher off = mock(BinaryCipher.class);
         when(off.enabled()).thenReturn(false);
-        BankAccounts closed = new BankAccounts(off, repository, clock, new TransactionTemplate(transactions), workLogs);
+        BankAccounts closed = new BankAccounts(off, repository, clock, new TransactionTemplate(transactions), workLogs, events);
         when(executions.messageIdOf(EXECUTION)).thenReturn(Optional.of(MESSAGE));
         when(messages.findById(MESSAGE)).thenReturn(Optional.of(message(DASHED + " 기억해 줘")));
 
         assertRefused(registry(closed).call(McpToolName.ACCOUNT_SAVE, caller(null, 77L), JSON.readTree(SAVE)), "unavailable");
+        doThrow(BankAccounts.unavailable()).when(cards).ask(any(), any(), any());
+        McpToolResult mentioned = registry(closed).call(McpToolName.ACCOUNT_SAVE, caller(null, 77L), JSON.readTree(SAVE.replace("true", "false")));
+        assertThat(mentioned.error()).as("말만 한 번호면 하던 일을 끊지 않는다").isFalse();
+        assertThat(mentioned.text()).contains("\"status\":\"unavailable\"", "부탁한 일을 한다");
         assertThat(saved()).isEmpty();
     }
 
@@ -318,7 +327,7 @@ class McpAccountToolsTest {
         List<String> results = new ArrayList<>();
         try {
             results.add(save(DASHED + " 기억해 줘", SAVE).text());
-            results.add(save("별명을 월세로", "{\"account_id\":\"" + saved().getFirst().id() + "\",\"nickname\":\"월세\"}").text());
+            results.add(save("별명을 월세로", "{\"asked\":true,\"account_id\":\"" + saved().getFirst().id() + "\",\"nickname\":\"월세\"}").text());
             results.add(registry(accounts).call(McpToolName.ACCOUNT_LIST, caller(null, 77L), JSON.createObjectNode()).text());
             results.add(save(DASHED + " 기억해 줘", SAVE.replace("생활비", NUMBER)).text());
             results.add(save("신한 " + DASHED + ", 5000", SAVE).text());

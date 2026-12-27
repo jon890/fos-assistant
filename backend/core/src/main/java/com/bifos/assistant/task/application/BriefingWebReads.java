@@ -1,6 +1,7 @@
 package com.bifos.assistant.task.application;
 
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices.ResumeScope;
+import com.bifos.assistant.proactive.check.infra.repository.ProactiveCheckRepository;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
 import com.bifos.assistant.browser.application.BrowserTabControl;
@@ -18,7 +19,6 @@ import com.bifos.assistant.proactive.check.application.dto.BriefingContext.Web;
 import com.bifos.assistant.proactive.check.application.port.BriefingWebServices;
 import com.bifos.assistant.proactive.check.domain.ProactiveCheck;
 import com.bifos.assistant.proactive.check.domain.type.CheckTrigger;
-import com.bifos.assistant.proactive.check.infra.ProactiveCheckRepository;
 import com.bifos.assistant.shared.config.LiveProperties;
 import com.bifos.assistant.task.config.BriefingWebProperties;
 import com.bifos.assistant.task.domain.BriefingWebService;

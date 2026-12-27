@@ -19,7 +19,7 @@ type Message = {
 };
 
 const patterns = JSON.parse(process.argv[1]) as string[];
-/** Chromium 은 기준 포트의 다음 포트에서 CDP 를 받는다(browser-image/entrypoint.ts). */
+/** Chromium 은 기준 포트의 다음 포트에서 CDP 를 받는다(browser/entrypoint.ts). */
 const VERSION = `http://127.0.0.1:${Number(process.env.BROWSER_CDP_PORT) + 1}/json/version`;
 const CONNECT_MS = 15_000;
 const POLL_MS = 100;

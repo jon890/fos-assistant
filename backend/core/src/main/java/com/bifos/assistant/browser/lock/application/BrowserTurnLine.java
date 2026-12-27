@@ -369,6 +369,8 @@ final class BrowserTurnLine {
         if (holder.key.equals(key)) {
             holder.seat = false;
             since.remove(key);
+            // 앞 카드의 붙잡은 때가 남으면, 오래 이어 간 뒤 새로 물었을 때 곧바로 30분이 지난 것으로 센다
+            reservedSince.remove(key);
             return BrowserTurnAnswer.GRANTED;
         }
         if (holder.seat && conversationId != null && conversationId.equals(holder.conversationId) && !parking.contains(holder.key)

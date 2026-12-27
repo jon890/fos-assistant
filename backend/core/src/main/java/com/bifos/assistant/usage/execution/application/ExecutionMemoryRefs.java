@@ -4,7 +4,7 @@ import com.bifos.assistant.usage.execution.application.dto.ExecutionMemoryRef;
 import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import com.bifos.assistant.usage.execution.domain.ExecutionContextSource;
 import com.bifos.assistant.usage.execution.infra.AgentExecutionRepository;
-import com.bifos.assistant.usage.execution.infra.ExecutionContextSourceRepository;
+import com.bifos.assistant.usage.execution.infra.repository.ExecutionContextSourceRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;

@@ -158,6 +158,25 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of("task_delete", "task_set_state", "agent_delegate"));
 
     /**
+     * {@code memory_remember} 을 받는 실행에 넣는 「기억」 절이다(ADR-20261204 / memory-auto-save). 남길 것과 남기지 않을 것의 원본은
+     * {@code docs/features/memory/memory-capture-rules/spec.md} 의 REQ1, REQ4, REQ6 과 DECISION55 다. 기준과 예시는 도구 설명과 같은 뜻이다.
+     */
+    public static final InstructionDeclaration MEMORY = new InstructionDeclaration(
+        new InstructionId("memory", 1),
+        "기억",
+        Set.of(),
+        Set.of(),
+        Set.of("memory_remember", "memory_id", "memory_forget", "memory_read", "knowledge_write", "summary", "content", "collection", "key", "saved", "unknown", "replaces", "remaining_content", "remaining_title"));
+
+    /** 「개인 지식」 절이다. {@link #MEMORY} 바로 뒤에 둔다. 근거는 ADR-20261204 / memory-auto-save 가 갖는다. */
+    public static final InstructionDeclaration PERSONAL_KNOWLEDGE = new InstructionDeclaration(
+        new InstructionId("personal-knowledge", 1),
+        "개인 지식",
+        Set.of(),
+        Set.of(),
+        Set.of("memory_remember", "knowledge_write", "knowledge_archive", "memory_id", "memory_read", "content", "key"));
+
+    /**
      * 기억을 남기는 실행에 넣는 「일정」 절이다. 요구와 결정은 {@code docs/features/connectors/calendar-link/spec.md} 가 갖는다.
      *
      * <p>어느 캘린더에 넣을지는 비서가 정하고 서버는 규칙을 두지 않는다. 기억과 개인 지식 절의 규칙에 예외를 두므로 그 뒤에 둔다. 맡긴 실행에도 들어가므로 누가 고르고 기억하는지를 글로
@@ -169,6 +188,36 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
         Set.of(),
         Set.of(),
         Set.of("calendar_id", "id", "etag", "title", "start", "memory_remember"));
+
+    /**
+     * 「딸린 기록 맞추기」 절이다. {@link #NEXT_STEP_HABIT} 바로 앞에 두고 같은 실행에만 들어간다. 목적과 판단에 필요한 사실, 지킬 경계만 적고 무엇을 어떻게 맞출지는 모델이
+     * 정한다({@code docs/features/proactive/linked-change/spec.md} 의 DECISION26). 질문을 올린 일의 결과 답은 개인 지식 절을 받지 않으므로 묶음을 남기는 법을 여기 적는다.
+     */
+    public static final InstructionDeclaration LINKED_RECORDS = new InstructionDeclaration(
+        new InstructionId("linked-records", 1),
+        "딸린 기록 맞추기",
+        Set.of(),
+        Set.of(),
+        Set.of("knowledge_write", "document_key", "linked-record-", "title", "딸린 기록:"));
+
+    /**
+     * 「이어서 할 일」 절이다. {@link #LINKED_RECORDS} 바로 뒤, {@link #WORK_WRAPUP} 바로 앞에 둔다. 사람이 시작한 일의 대화 답과 결과 답에만 들어간다. 근거는
+     * {@code docs/features/proactive/next-step-habit/design.md} 가 갖는다.
+     */
+    public static final InstructionDeclaration NEXT_STEP_HABIT = new InstructionDeclaration(
+        new InstructionId("next-step-habit", 1),
+        "이어서 할 일",
+        Set.of(),
+        Set.of(),
+        Set.of("knowledge_write", "memory_read", "memory_id", "document_key", "next-step-", "title", "summary", "multiple", "이어서 할 일:"));
+
+    /** 「작업 마무리」 절이다. {@link #NEXT_STEP_HABIT} 바로 뒤에 둔다. */
+    public static final InstructionDeclaration WORK_WRAPUP = new InstructionDeclaration(
+        new InstructionId("work-wrapup", 1),
+        "작업 마무리",
+        Set.of(),
+        Set.of(),
+        Set.of("knowledge_write", "saved"));
 
     /**
      * 아침 브리핑의 시작 문구와 지시, 브리핑이 맡기는 글에 붙이는 줄이다. {@code opening}, {@code rules} 말고는 그 재료가 있는 날에만 붙는다.
@@ -241,7 +290,8 @@ public record InstructionCatalog(List<InstructionDeclaration> declarations) {
     public static InstructionCatalog current() {
         return new InstructionCatalog(List.of(
             ANSWER_FORMAT, RESULT_BLOCK, TOOL_CALL, TOOL_FAILURE, APPROVAL_CARD, RELOGIN, CONNECTION_CARD, TASK_KNOWLEDGE, BROWSER_GUIDE,
-            SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS, CALENDAR,
+            SERVICE_CONCEPTS, SEARCH, VERIFY, REPORTED_PROBLEM, CONNECTED_FACTS,
+            MEMORY, PERSONAL_KNOWLEDGE, CALENDAR, LINKED_RECORDS, NEXT_STEP_HABIT, WORK_WRAPUP,
             BRIEFING, WATCH, TASK_SUGGESTIONS, KNOWLEDGE_SEED, PROFILE_SEED));
     }
 }
