@@ -21,7 +21,7 @@ import com.bifos.assistant.browser.domain.type.UserBrowserStatus;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
 import com.bifos.assistant.chat.conversation.infra.ConversationRepository;
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftSaveStart;
+import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftSaveStart;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorTool;
 import com.bifos.assistant.hermes.application.port.HermesConnectorClient;

@@ -1,0 +1,110 @@
+paths:
+  /api/v1/chat/conversations/{conversationId}/login/site-changes:
+    get:
+      tags:
+      - chat
+      operationId: siteChanges
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 본인의 쓰기 가능한 대화에서 선택한 카드와 닫힌 카드를 함께 읽는다
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SiteChangeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: GET /api/v1/chat/conversations/{conversationId}/login/site-changes
+  /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}:
+    post:
+      tags:
+      - chat
+      operationId: answerSiteChange
+      parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cardId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteChangeRequest'
+      responses:
+        '200':
+          description: 본인의 쓰기 가능한 대화에서 처음 답만 접수한다. 중복이면 저장한 답을 반환한다
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteChangeView'
+        4XX:
+          description: 요청이 거절됐다
+          content:
+            application/json:
+              schema:
+                $ref: '../common/error.yaml#/components/schemas/ErrorResponse'
+      summary: POST /api/v1/chat/conversations/{conversationId}/login/site-changes/{cardId}
+components:
+  schemas:
+    SiteChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [choice]
+      properties:
+        choice:
+          type: string
+          enum: [SWITCH, KEEP]
+    SiteChangeView:
+      type: object
+      required: [cardId, site, tasks, state, expiresAt, originExecutionId]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+        site:
+          type: string
+        tasks:
+          type: array
+          items:
+            type: string
+        state:
+          type: string
+          enum: [OPEN, ANSWERED, EXPIRED, SUPERSEDED]
+        choice:
+          type: string
+          nullable: true
+          enum: [SWITCH, KEEP, null]
+        expiresAt:
+          type: string
+          format: date-time
+        originExecutionId:
+          type: integer
+          format: int64
+        replacementId:
+          type: string
+          format: uuid
+          nullable: true
+        message:
+          type: string
+          nullable: true

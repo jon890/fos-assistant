@@ -9,7 +9,7 @@ import java.util.List;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
-/** 응답 시간 묶음 API 의 응답 모양이다. 계약은 {@code contracts/control-plane/admin.yaml} 의 {@code ResponseTimeView} 다. */
+/** 응답 시간 묶음 API 의 응답 모양이다. 계약은 {@code contracts/control-plane/admin/response-time.yaml} 의 {@code ResponseTimeView} 다. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ResponseTimeAdminDtos {
 

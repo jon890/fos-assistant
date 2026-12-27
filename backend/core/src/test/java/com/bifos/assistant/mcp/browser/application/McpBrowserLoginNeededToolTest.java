@@ -26,7 +26,7 @@ import com.bifos.assistant.browser.application.dto.BrowserTabs;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.login.application.LoginPages;
 import com.bifos.assistant.browser.login.application.dto.LoginScreenCheck;
 import com.bifos.assistant.browser.login.domain.type.ScreenVerdict;
@@ -86,7 +86,7 @@ class McpBrowserLoginNeededToolTest {
         caller = new McpCaller(OWNER, origin, mock(McpCallContext.class));
         when(control.status(OWNER)).thenReturn(AgentControlStatus.ALLOWED);
         when(access.turn(caller)).thenReturn(Optional.empty());
-        var page = new CdpTarget("T1", "로그인", "https://www.linkedin.com/login");
+        var page = new BrowserWindow("T1", "로그인", "https://www.linkedin.com/login");
         BrowserKey browserKey = caller.browserKey();
         when(tabs.current(browserKey)).thenReturn(Optional.of(page));
         when(tabs.list(eq(browserKey), any())).thenReturn(new BrowserTabs(true, List.of(page)));
@@ -338,9 +338,9 @@ class McpBrowserLoginNeededToolTest {
     @Test
     @DisplayName("목록에 없는 탭, https 가 아닌 화면, 공개 웹이 아닌 주소, 대화 없는 실행은 카드를 청하지 않는다")
     void boundaryRefusals() {
-        var other = new CdpTarget("OTHER", "다른 화면", "https://example.com/");
+        var other = new BrowserWindow("OTHER", "다른 화면", "https://example.com/");
         BrowserKey browserKey = caller.browserKey();
-        when(tabs.current(browserKey)).thenReturn(Optional.of(other), Optional.of(new CdpTarget("T1", "로그인", "https://www.linkedin.com/login")));
+        when(tabs.current(browserKey)).thenReturn(Optional.of(other), Optional.of(new BrowserWindow("T1", "로그인", "https://www.linkedin.com/login")));
         assertThat(text(tool.notify(caller, null, null))).contains("page_changed");
 
         when(pages.screenForLoginRequest(browserKey, 31L, 30L, "T1", true)).thenReturn(new LoginScreenCheck(ScreenVerdict.NOT_HTTPS, "http://old.example.com/", false, "example.com"));

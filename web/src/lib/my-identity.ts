@@ -2,7 +2,7 @@ import type { ContractData } from "@/lib/control-plane-contract";
 import type { components } from "@/lib/contracts/generated/control-plane";
 
 /**
- * 「내 프로필」 의 본인 정보 카드다. 계약은 `contracts/control-plane/platform.yaml` 의 `/api/v1/me/identity` 가 갖는다. 생년월일, 성별 숫자,
+ * 「내 프로필」 의 본인 정보 카드다. 계약은 `contracts/control-plane/platform/identity.yaml` 의 `/api/v1/me/identity` 가 갖는다. 생년월일, 성별 숫자,
  * 통신사의 값은 응답에 없고 저장됐다는 것만 온다.
  */
 export type MyIdentity = ContractData<"/api/v1/me/identity", "get">;

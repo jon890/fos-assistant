@@ -25,7 +25,7 @@ import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageReadStatus;
 import com.bifos.assistant.browser.application.dto.ScreenRead;
 import com.bifos.assistant.browser.domain.BrowserScreenLink;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.login.application.dto.SimpleAuthRequest;
 import com.bifos.assistant.browser.login.config.SavedLoginProperties;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
@@ -156,7 +156,7 @@ class McpBrowserSimpleAuthRequestToolTest {
             when(access.humanHeld(eq(caller), anyString())).thenAnswer(call -> McpToolService.jsonFailure(
                 Map.of("status", "human_held", "message", call.getArgument(1)), ToolFailureText.askUser("human_held")));
             when(caller.browserKey()).thenReturn(browserKey);
-            when(tabs.current(browserKey)).thenReturn(Optional.of(new CdpTarget("T1", "", "https://login.example.com/")));
+            when(tabs.current(browserKey)).thenReturn(Optional.of(new BrowserWindow("T1", "", "https://login.example.com/")));
             when(entryCheck.check(caller, "T1", "e5")).thenReturn(checked);
             when(requests.entryCard(user, 99L, "T1")).thenReturn(Optional.empty());
             when(requests.openEntry(eq(user), eq(99L), eq("T1"), any(), any(), eq(false))).thenReturn(new SimpleAuthResult(SimpleAuthRequests.REMOTE));

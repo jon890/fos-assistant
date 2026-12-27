@@ -1,8 +1,8 @@
 package com.bifos.assistant.chat.contentdraft.presentation;
 
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftInputReader;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftInputReader;
 import com.bifos.assistant.chat.contentdraft.application.port.ContentDraftJobQueries;
-import com.bifos.assistant.chat.contentdraft.application.ContentDraftSnapshots;
+import com.bifos.assistant.chat.contentdraft.application.service.ContentDraftSnapshots;
 import com.bifos.assistant.chat.conversation.application.ConversationAccess;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftJobView;
 import com.bifos.assistant.chat.contentdraft.application.dto.ContentDraftSnapshotView;

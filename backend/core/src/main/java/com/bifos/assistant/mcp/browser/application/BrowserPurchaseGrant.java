@@ -22,7 +22,7 @@ import com.bifos.assistant.browser.application.dto.PageActStatus;
 import com.bifos.assistant.browser.application.dto.BrowserTabScope;
 import com.bifos.assistant.browser.application.dto.PageRead;
 import com.bifos.assistant.browser.application.dto.PageStep;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.application.port.PurchaseTabGrants;
 import com.bifos.assistant.mcp.application.port.PurchasePreparationGrants;
@@ -526,9 +526,18 @@ public class BrowserPurchaseGrant {
                 reopeningSheet(caller).map(HANDED_OVER_REOPENING::concat).orElse(HANDED_OVER));
             case PurchaseSubmissions.HandoffOpen ex -> Map.of("status", McpBrowserActPlan.PURCHASE_WAITING_RETURN, "message",
                 "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.");
-            case PurchaseSubmissions.OrdersUnchecked ex -> Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message",
-                submissions.checkOrders(caller.originExecution(), ex.order()));
+            case PurchaseSubmissions.OrdersUnchecked ex -> ordersUnchecked(caller, ex);
         });
+    }
+
+
+    /** 내역 확인을 시작하려는 사이 사람이 화면을 열었으면, 내역을 열라는 다음 할 일 없이 기다리라고만 답한다. */
+    private Map<String, Object> ordersUnchecked(McpCaller caller, PurchaseSubmissions.OrdersUnchecked why) {
+        try {
+            return Map.of("status", McpBrowserActPlan.PURCHASE_ORDERS_UNCHECKED, "message", submissions.checkOrders(caller.originExecution(), why.order()));
+        } catch (PurchaseSubmissions.HandoffOpen ex) {
+            return notReady(caller, ex).body();
+        }
     }
 
 
@@ -827,7 +836,7 @@ public class BrowserPurchaseGrant {
         }
         String url;
         try {
-            url = tabs.list(caller.browserKey(), scope).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(CdpTarget::url).findFirst().orElse(null);
+            url = tabs.list(caller.browserKey(), scope).tabs().stream().filter(tab -> tab.id().equals(tabId)).map(BrowserWindow::url).findFirst().orElse(null);
         } catch (RuntimeException ex) {
             log.warn("구매 탭 주소를 읽지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
             return Optional.of(pageChanged());

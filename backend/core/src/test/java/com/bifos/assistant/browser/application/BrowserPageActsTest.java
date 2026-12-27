@@ -51,7 +51,7 @@ import com.bifos.assistant.browser.domain.BrowserScreenLink.Acted;
 import com.bifos.assistant.browser.domain.BrowserScreenLink.ActedStep;
 import com.bifos.assistant.browser.domain.CrashedTabException;
 import com.bifos.assistant.browser.domain.OwnedSite;
-import com.bifos.assistant.browser.domain.CdpTarget;
+import com.bifos.assistant.browser.domain.BrowserWindow;
 import com.bifos.assistant.browser.domain.UserBrowser;
 import com.bifos.assistant.shared.error.ApiException;
 import com.bifos.assistant.shared.error.ErrorCode;
@@ -151,7 +151,7 @@ class BrowserPageActsTest {
             return (BrowserUsageHandle)() -> {
             };
         });
-        cdp.pages.add(new CdpTarget("T1", "신청서", URL));
+        cdp.pages.add(new BrowserWindow("T1", "신청서", URL));
         show(ELEMENTS);
         agentTabs = new BrowserAgentTabs();
         tabs = new BrowserTabControl(repository, mock(UserBrowserService.class), runtime, cdp, agentTabs,
@@ -270,7 +270,7 @@ class BrowserPageActsTest {
         show(ELEMENTS);
         assertThat(act(ELEMENTS, List.of(PageStep.click("e3")), false).block()).isEqualTo(PageActBlock.HUMAN_ONLY);
         String odd = "https://booking.example.com/apply?q=a|b";
-        cdp.pages.set(0, new CdpTarget("T1", "신청서", odd));
+        cdp.pages.set(0, new BrowserWindow("T1", "신청서", odd));
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS, odd, DOCUMENT));
         List<PageStep> steps = List.of(PageStep.click("e2"));
         String shown = PageReadScript.parse(JSON.readTree(read(ELEMENTS, odd, DOCUMENT)), "booking.example.com").screen(List.of("e2"));
@@ -352,10 +352,10 @@ class BrowserPageActsTest {
         List<PageStep> steps = List.of(PageStep.type("e1", "홍길동"));
         String approved = screen(ELEMENTS, steps);
 
-        cdp.pages.set(0, new CdpTarget("T1", "신청서", URL + "?step=2"));
+        cdp.pages.set(0, new BrowserWindow("T1", "신청서", URL + "?step=2"));
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL + "?step=2", DOCUMENT));
         assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
-        cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
+        cdp.pages.set(0, new BrowserWindow("T1", "신청서", URL));
         cdp.responses.put("Runtime.evaluate", read(ELEMENTS, URL, "1764374460000.25"));
         assertThat(acts.actApproved(browser(OWNER), unread(), approved, steps, false, LOG).status()).isEqualTo(PageActStatus.SCREEN_CHANGED);
         assertThat(service.count("screen.act")).isZero();
@@ -737,7 +737,7 @@ class BrowserPageActsTest {
         List<PageStep> steps = List.of(PageStep.click("e2"));
         assertThat(acts.actApproved(browser(OWNER), PageActScreen.unread("NOPE", List.of()), screen(ELEMENTS, steps), steps, false, LOG))
             .isEqualTo(new PageActResult(PageActStatus.SCREEN_CHANGED, 0, "T1"));
-        cdp.pages.set(0, new CdpTarget("T1", "사내", "https://office.internal/"));
+        cdp.pages.set(0, new BrowserWindow("T1", "사내", "https://office.internal/"));
         assertThat(acts.actApproved(browser(OWNER), unread(), "s", steps, false, LOG).status()).isEqualTo(PageActStatus.NON_PUBLIC_ADDRESS);
         assertThat(service.count("screen.act")).isZero();
     }
@@ -771,7 +771,7 @@ class BrowserPageActsTest {
         assertThat(agentTabs.held(11L, "T1")).isFalse();
         assertThat(logged).as("승인 없는 누르기는 쓰기가 아니라 줄을 남기지 않는다").isEmpty();
 
-        cdp.pages.set(0, new CdpTarget("T1", "신청서", URL));
+        cdp.pages.set(0, new BrowserWindow("T1", "신청서", URL));
         assertThat(click("e2").status()).isEqualTo(PageClick.Status.CLICKED);
         assertThat(service.acts.get(1).steps()).containsExactly(new ActStep("click", new ActTarget("e2", "button", "더 보기", false, "", null), null, null, null,
             true, false, "expand:test"));
