@@ -30,7 +30,7 @@ import org.springframework.data.domain.Persistable;
  * 지금 값에서 물러난 판 하나다(ADR-052).
  *
  * <p>고치면 고치기 전의 값을, 지우면 마지막 값을 남긴다. 지운 뒤에는 {@code memory} 에 줄이 없으므로 누가 볼 수
- * 있는지를 정하는 범위와 주인을 이 줄이 함께 갖는다.
+ * 있는지를 정하는 범위와 주인을 이 줄이 함께 갖는다. 출처는 고칠 때 바뀌지 않는 값이라 남기지 않는다.
  *
  * <p>제목과 본문은 원래 기억과 같은 데이터 key, 같은 AAD 로 암호화한다. 그래서 지금 줄의 암호문을 그대로 옮긴다
  * (ADR-20261103 / memory-encryption). 내는 곳은 {@link #title()} 과 {@link #content()} 를 쓴다.
@@ -110,13 +110,26 @@ public class MemoryRevision implements Persistable<MemoryRevisionId> {
     @Column(name = "changed_by_user_id")
     private Long changedByUserId;
 
+    /**
+     * 바꾼 까닭이다. 사람의 보통 고치기는 null 이다.
+     *
+     * <ul>
+     * <li>{@code merged:<새 번호>…}: 합치기({@code MemoryMerges})
+     * <li>{@code organize:<단계>}: 하루 정리
+     * <li>{@code profile:moved}: 사용자 프로필로 옮김
+     * <li>{@code EDIT}, {@code RESTORE:<버전>}, {@code CHANGE:<열쇠>/<모양 번호>.md}: 비서 지시문을 사람이 고침, 되돌림, 배포가 고침
+     * </ul>
+     */
     @Column(length = 200)
     private String reason;
 
     @Column(name = "changed_at", nullable = false)
     private Instant changedAt;
 
-    /** 대화의 기억 지우기가 이 버전의 값을 지운 때다. 확정되면 제목과 본문이 빈 값이 된다. 지우지 않았으면 null 이다. */
+    /**
+     * 대화의 기억 지우기가 이 버전의 값을 지운 때다. 어느 버전에 지운 값이 있었는지 알 수 없어 그 기억의 모든 버전에 적는다. 되돌리면 비우고, 확정되면 제목과 본문이 빈 값이 된다.
+     * 지우지 않았으면 null 이다.
+     */
     @Column(name = "erased_at")
     private Instant erasedAt;
 

@@ -1,4 +1,4 @@
-package com.bifos.assistant.workspace.application;
+package com.bifos.assistant.workspace.application.service;
 
 import com.bifos.assistant.agent.application.AgentService;
 import com.bifos.assistant.agent.domain.type.AgentVisibility;

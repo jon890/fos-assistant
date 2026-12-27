@@ -266,8 +266,5 @@
   "scripts/checks/plugins/plugin-versions.test.ts": [
     "ADR-20261203-career",
     "ADR-20261203-mail"
-  ],
-  "scripts/docs/adr-old-form.json": [
-    "ADR-068"
   ]
 }
