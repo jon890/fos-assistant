@@ -110,6 +110,24 @@ class McpLoginResultsTest {
 
 
     @Test
+    @DisplayName("쇼핑몰의 링크로 간 다른 사이트에 값을 넣고 결과를 모른 채 쇼핑몰 주소를 다시 열었으면, 쇼핑몰이 로그인돼 있어도 넣은 값을 확인됨으로 적지 않는다")
+    void reopenedFirstSiteDoesNotConfirm() {
+        results.opened(caller, SHOP);
+        results.hint(caller, SHOP);
+        results.hint(caller, PROVIDER);
+        results.filled(caller, PROVIDER);
+        results.opened(caller, SHOP);
+        results.hint(caller, SHOP);
+        on(SHOP);
+
+        results.report(caller, "signed_in");
+
+        verify(fills).signedIn(USER, WORK, SHOP_SITE);
+        verify(fills, never()).signedIn(USER, WORK, PROVIDER_SITE);
+    }
+
+
+    @Test
     @DisplayName("틀렸다는 결과는 그 글이 보인 화면의 사이트에만 적고, 제공자에 넣은 값까지 틀렸다고 적지 않는다")
     void rejectedOnlyOnScreenSite() {
         results.opened(caller, SHOP);
