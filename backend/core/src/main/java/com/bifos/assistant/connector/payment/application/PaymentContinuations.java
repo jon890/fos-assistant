@@ -380,7 +380,11 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
             case PAYMENT_CONFIRMED -> PaymentFlows.PAYMENT_CONFIRMED_RESULT;
             default -> null;
         };
-        return fact == null || flow.settlement() == null ? fact : fact + " " + flow.settlement().fact();
+        if (fact == null || flow.settlement() == null) {
+            return fact;
+        }
+        var earlier = flow.settlement().earlier();
+        return fact + " " + flow.settlement().fact() + (earlier == null ? "" : " " + flow.submitCountFact() + earlier.fact());
     }
 
 
