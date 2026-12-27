@@ -1,6 +1,7 @@
 package com.bifos.assistant.orchestration.subtask.application;
 
 import com.bifos.assistant.orchestration.subtask.application.dto.SubtaskWaitState;
+import com.bifos.assistant.orchestration.subtask.application.port.BlockedPurchases;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.DelegatedSubtask;
 import com.bifos.assistant.shared.util.ExternalData;
@@ -34,6 +35,13 @@ class DelegatedAskResumes {
         + "요약 한 줄(summary, 별도 요약 칸이 없으면 요약에 쓰일 제목)과 본문에 ‘질문 카드에서 고름’이라는 말을 그대로 넣는다. "
         + "결과 글에 남긴 것을 알린다. 한 번만 쓸 답이면 남기지 않는다. 답하지 않은 것은 사용자의 선택으로 남기지 않는다.";
 
+    /**
+     * 구매 단추를 막아 멈춘 일의 답 뒤에 둔다. 단추를 막은 답에 적으면 비서가 카드를 만들 때 직접 누르기를 먼저 권한다. 그래서 사용자가 답한 뒤에만 알린다. 답의 뜻은
+     * 비서가 읽고 정하고, 넘길 때 화면 도구가 판단 모델로 다시 확인한다.
+     */
+    static final String TAKEOVER_HINT = "구매 단추를 막아 멈췄던 일이다. 위 답이 그 화면을 직접 하겠다는 뜻이 분명할 때만, 링크만 주고 끝내지 않고 browser_handoff 에 type user_asked 로 지금 화면을 넘긴다. "
+        + "다른 답이면 넘기거나 직접 누르기를 권하지 않는다";
+
     /** 고르기 카드에서 먼저 골라 이어 갈 때, 아직 답이 없는 질문 앞에 둔다. 무엇이 정해졌고 무엇을 다시 물을지는 모델이 정한다. */
     static final String UNANSWERED_HEADER = "사람이 고르기 카드에서 먼저 골라 일을 이어 간다. 아래 질문에는 아직 답하지 않았다. 카드에서 고른 것으로 정해진 질문은 다시 묻지 않는다. "
         + "나머지는 질문 카드에 열려 있고, 답하면 다음에 이어 갈 때 받는다. 열려 있어도 서버가 그 답을 기다려 멈추지는 않는다. 답이 필요 없는 일을 먼저 한다. 그 답이 없으면 더 할 수 없을 때만 그 질문을 ask_user 로 다시 올리고 이 실행을 끝낸다. "
@@ -56,6 +64,7 @@ class DelegatedAskResumes {
     private final DelegatedAsks stored;
     private final AgentExecutionRepository executions;
     private final SubtaskExecutionRepository subtaskExecutions;
+    private final BlockedPurchases blockedPurchases;
 
 
     /**
@@ -200,6 +209,7 @@ class DelegatedAskResumes {
         }
         boolean settled = contents.stream().anyMatch(content -> !content.settledSaves().isEmpty());
         String hint = subtask.promoted() ? "\n" + SAVED_ONLY_HINT : settled ? "" : "\n" + REMEMBER_HINT;
-        return ANSWERED_HEADER + contents.stream().map(DelegatedAskResumes::answerLines).collect(Collectors.joining()) + hint;
+        return ANSWERED_HEADER + contents.stream().map(DelegatedAskResumes::answerLines).collect(Collectors.joining()) + hint
+            + (blockedPurchases.leftBy(subtask.id()) ? "\n" + TAKEOVER_HINT : "");
     }
 }

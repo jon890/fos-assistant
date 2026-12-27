@@ -593,7 +593,7 @@ class BriefingBrowserToolsTest {
 
 
     private ObjectNode click(String ref) {
-        return json.createObjectNode().put("ref", ref);
+        return json.createObjectNode().put("ref", ref).put("purchase_button", false);
     }
 
 
