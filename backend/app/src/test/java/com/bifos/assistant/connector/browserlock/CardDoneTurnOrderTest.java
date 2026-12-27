@@ -26,6 +26,7 @@ import com.bifos.assistant.connector.payment.application.PaymentJudgeExecutor;
 import com.bifos.assistant.connector.payment.application.PaymentScreens;
 import com.bifos.assistant.connector.payment.application.dto.PaymentJudgement;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.bifos.assistant.browser.application.dto.BrowserTurnReason;
 import com.bifos.assistant.chat.conversation.domain.Conversation;
@@ -278,13 +279,14 @@ class CardDoneTurnOrderTest {
     }
 
 
-    @Test
-    @DisplayName("읽기 전용 대화의 카드를 마쳤는데 이어 가는 답이 시작하지 못하면, 기다리던 다른 대화의 일이 바로 차례를 받는다")
-    void failedReadOnlyContinuationReleasesTurn() throws Exception {
+    @ParameterizedTest(name = "{0} 카드, {1}")
+    @CsvSource({"CAPTCHA, 그만둠", "LOGIN, 10분 지남"})
+    @DisplayName("카드를 마쳤는데 이어 가는 답이 시작하지 못하면 카드가 다시 열려 다른 대화의 일이 계속 기다리고, 카드를 그만두면 기다리던 일이, 로그인 카드의 10분이 지나면 새로 온 일이 받는다")
+    void reopenedCardKeepsOthersWaitingUntilItEnds(String need, String end) throws Exception {
         Conversation readOnly = conversations.save(Conversation.startedBy(owner.id(), TITLE, agent.id(), now.minus(Duration.ofHours(1))));
         AgentExecution stopped = McpCallSigner.running(executions, agents, owner.id(), readOnly.id(), PROFILE, "fos-" + UUID.randomUUID());
         assertThat(turnRequests.request(stopped).granted()).isTrue();
-        UUID card = card("CAPTCHA", clock.instant().plusSeconds(1), stopped, readOnly);
+        UUID card = card(need, clock.instant().plusSeconds(1), stopped, readOnly);
         browserTurns.refresh(owner.id());
         AgentExecution other = waitingElsewhere();
         jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", stopped.id());
@@ -294,7 +296,21 @@ class CardDoneTurnOrderTest {
         background.awaitIdle(Duration.ofSeconds(20));
 
         verify(chat).runContinuation(any(), any(), any(), anyString(), any(), any());
-        assertThat(turnRequests.request(other).granted()).isTrue();
+        assertThat(outcomeOf(card)).as("카드가 다시 열렸다").isNull();
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as("다시 열린 카드가 있다").isFalse();
+
+        if (end.equals("그만둠")) {
+            buttons.close(user(), readOnly.id(), card, HandoffCloseOutcome.STOP);
+            background.awaitIdle(Duration.ofSeconds(20));
+        } else {
+            clock.advance(Duration.ofMinutes(11));
+            // 기다리던 일은 그사이 기다림 한도를 넘겨 포기했다. 새로 온 일이 받는지 본다
+            jdbc.update("UPDATE agent_execution SET status = 'SUCCEEDED' WHERE id = ?", other.id());
+            other = McpCallSigner.running(executions, agents, owner.id(), other.conversationId(), PROFILE, "fos-" + UUID.randomUUID());
+        }
+        browserTurns.refresh(owner.id());
+        assertThat(turnRequests.request(other).granted()).as(end).isTrue();
     }
 
 
