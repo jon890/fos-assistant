@@ -1,6 +1,7 @@
 package com.bifos.assistant.connector.handoff.application;
 
 import org.springframework.context.ApplicationEventPublisher;
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.connector.handoff.domain.ConnectedTexts;
 import com.bifos.assistant.connector.handoff.application.dto.ConnectionAwaitingReady;
@@ -118,6 +119,7 @@ public class HandoffButtons {
     private final ObjectProvider<PaymentFlowHooks> paymentFlows;
     private final CardBrowserKeys keys;
     private final InstructionSets instructions;
+    private final ChatService chat;
 
 
     /**
@@ -146,14 +148,12 @@ public class HandoffButtons {
         if (outcome == HandoffCloseOutcome.RETRY) {
             return new HandoffCloseView(retry(action));
         }
-        if (action.handoff().need() == HandoffNeed.LOGIN && outcome != HandoffCloseOutcome.STOP) {
-            // 마침 단추도 카드를 다시 다룬 것이다. 거절돼 카드가 남으면 뒤에 서버가 닫을 때 하던 일을 이어 간다. 이번 요청은 누르기 전에 읽은 시각으로 본다
-            loginTurns.touched(action);
-        }
         if (outcome == HandoffCloseOutcome.DONE_UNCONFIRMED) {
             if (action.handoff().need() != HandoffNeed.LOGIN) {
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "only a login handoff can continue unconfirmed");
             }
+            // 사람만 누르는 단추라 카드를 다시 다룬 것이다. DONE 은 로그인이 끝난 카드를 웹이 스스로 닫을 때도 와서 사람의 조작으로 적지 않는다
+            loginTurns.touched(action);
             // 그사이 로그인이 확인됐으면 확인된 마침으로 닫는다
             boolean confirmed = logins.continueUnconfirmed(keys.of(action), handoffId);
             return close(user, conversationId, handoffId, action, HandoffCloseOutcome.DONE, false, confirmed ? null : LoginProof.UNCONFIRMED);
@@ -283,6 +283,11 @@ public class HandoffButtons {
             Supplier<String> text = () -> (fixed != null ? fixed : ConnectedTexts.resume(action, siteReference, () -> requests(action)))
                 + laterWords(user, action, fixed == null && ConnectedTexts.listsRequests(action));
             LoginContinuationRequest request = new LoginContinuationRequest(user, conversationId, action.originExecutionId(), text, () -> {
+                if (leftUnanswered(user, action)) {
+                    // 알림 줄도 남기지 않는다. 그 글 뒤에 줄이 생기면 다시 시도가 막힌다
+                    handoffs.close(action, false, HandoffOutcome.MOVED_ON);
+                    return false;
+                }
                 boolean didClose = handoffs.close(action, false, closed);
                 if (didClose) {
                     screenNote.ifPresent(note -> notice(conversationId, note));
@@ -325,6 +330,15 @@ public class HandoffButtons {
     /** 카드 뒤에 사람의 글이 있을 때 이어 갈지 비서가 정하는 카드인가. 승인한 주문서 채우기가 로그인에서 멈춘 줄은 그 승인이 이어 가므로 뺀다. */
     private static boolean assistantDecides(ConnectorAction action) {
         return action.handoff().need() == HandoffNeed.LOGIN && action.status() != ActionStatus.WAITING;
+    }
+
+
+    /**
+     * 카드가 뜬 뒤 쓴 글이 답을 받지 못한 채 마지막 줄로 남았는가. 이어 간 답이 그 글 뒤에 저장되면 그 글의 다시 시도가 막히고, 그 글이 하던 일을 그만두게 했을 수도 있어 이어 가지
+     * 않는다. 대화의 차례를 잡은 뒤에 본다.
+     */
+    private boolean leftUnanswered(CurrentUser user, ConnectorAction action) {
+        return assistantDecides(action) && wroteAfter(user, action, action.handoff().at()) && chat.unanswered(action.conversationId());
     }
 
 

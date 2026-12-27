@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.springframework.context.ApplicationEventPublisher;
+import com.bifos.assistant.chat.turn.application.ChatService;
 import com.bifos.assistant.chat.turn.application.ContinuedRuns;
 import com.bifos.assistant.connector.site.application.dto.ConnectorReadiness;
 import com.bifos.assistant.connector.site.application.ConnectedPlugins;
@@ -90,7 +91,7 @@ class HandoffButtonsConnectTest {
         mock(BrowserLeftTabs.class), conversations, continuation, logins, subtaskExecutions, mock(SubtaskScheduler.class),
         siteNames, mock(HandoffStopReplies.class), connectionService, mock(HandoffLoginJudgeRuns.class), mock(ChatMessageRepository.class), turns,
         mock(SubtaskOfferWaits.class), readyFollowUps, plugins, runs, events,
-        new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), InstructionTestSupport.sets());
+        new StaticListableBeanFactory().getBeanProvider(PaymentFlowHooks.class), cardKeys(), InstructionTestSupport.sets(), mock(ChatService.class));
 
 
     private UUID card() {
