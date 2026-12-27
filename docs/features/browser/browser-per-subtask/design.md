@@ -32,7 +32,7 @@
 
 **컨테이너를 나눈다.** 네 화면에서 약 895 MiB를 더 쓰지만 [화면 하나](../../../../browser/docs/adr/ADR-20261210-browser-single-screen.md)와 [서비스가 유일한 조작 입구인 원칙](../../../../browser/docs/adr/ADR-20261209-browser-service.md)을 유지할 수 있다. 문맥을 나누면 서비스의 모든 요청과 비동기 응답에 문맥 식별과 종료 검사를 새로 넣어야 한다. 자리 배정 코드가 서버 상한을 자동으로 올리지 않는다. 한 사람이 여러 자리를 쓰면 다른 사람이 기다릴 수 있다.
 
-한 사람의 상한은 새 설정 `assistant.browser.max-per-user` 하나에 두고 배정하는 코드만 읽는다. 준비하는 PR에서는 1이고 마지막 PR이 2로 바꾼다. 가족 상한은 [기본 설정](../../../../backend/core/src/main/resources/application.yml)의 `assistant.browser.max-running`이고 이 기능의 PR은 그 값을 바꾸지 않는다. 운영 값은 동시 상한에 컨테이너별 메모리 한도를 곱한 값이 서버의 가용 메모리 안에 드는지 보고 비공개 운영 저장소에서 정한다.
+한 사람의 상한은 새 설정 `assistant.browser-seats.max-per-user` 하나에 두고 배정하는 코드만 읽는다. 준비하는 PR에서는 1이고 마지막 PR이 2로 바꾼다. 가족 상한은 [기본 설정](../../../../backend/core/src/main/resources/application.yml)의 `assistant.browser.max-running`이고 이 기능의 PR은 그 값을 바꾸지 않는다. 운영 값은 동시 상한에 컨테이너별 메모리 한도를 곱한 값이 서버의 가용 메모리 안에 드는지 보고 비공개 운영 저장소에서 정한다.
 
 ### 호출과 소유권
 
