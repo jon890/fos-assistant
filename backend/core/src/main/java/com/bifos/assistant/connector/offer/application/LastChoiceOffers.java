@@ -735,6 +735,14 @@ public class LastChoiceOffers implements PurchaseCandidates {
     }
 
 
+    /** 이번 주문인지 물은 구매에서 앞서 보낸 결제 묶음의 번호다. 보낸 결제가 없거나 묻지 않았으면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<Long> doubtfulPayment(Long subtaskId) {
+        return doubtful(subtaskId).flatMap(check -> offers.findOfSubtask(subtaskId).stream().filter(row -> row.lastChoice() && row.actionId() != null)
+            .map(ProductOffer::actionId).reduce((first, last) -> last));
+    }
+
+
     /** 이번 주문인지 묻는 동안 기다릴 수 있는 때다. 승인을 거둔 카드의 기한이고, 새 카드를 열었으면 비어 있다. */
     @Transactional(readOnly = true)
     public Optional<Instant> doubtfulUntil(Long subtaskId) {

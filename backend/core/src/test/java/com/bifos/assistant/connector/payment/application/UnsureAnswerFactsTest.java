@@ -10,7 +10,9 @@ import com.bifos.assistant.connector.handoff.application.HandoffLoginContinuatio
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.application.support.OrderDoubts;
+import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
+import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
@@ -34,11 +36,14 @@ import org.springframework.context.ApplicationEventPublisher;
 class UnsureAnswerFactsTest {
     private static final Long SUBTASK = 40L;
     private static final Instant CHECKED = Instant.parse("2026-12-27T03:00:00Z");
+    private static final String SAME = "사용자가 이번 주문이라고 답했다";
     private static final String TOLD = "이번 주문이 이미 들어갔는지는 확인하지 못했다";
 
     private final ConnectorActionRepository actions = mock(ConnectorActionRepository.class);
     private final PaymentFlowCodec codec = mock(PaymentFlowCodec.class);
     private final PaymentFlow flow = mock(PaymentFlow.class);
+    private final LastChoiceOffers choices = mock(LastChoiceOffers.class);
+    private final OrderDoubts doubts = mock(OrderDoubts.class);
     private PaymentContinuations continuations;
 
 
@@ -46,9 +51,8 @@ class UnsureAnswerFactsTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         var first = mock(ConnectorAction.class);
-        var choices = mock(LastChoiceOffers.class);
-        var doubts = mock(OrderDoubts.class);
         when(actions.findPaymentRootsOfSubtask(SUBTASK)).thenReturn(List.of(first));
+        when(first.id()).thenReturn(1L);
         when(codec.open(first)).thenReturn(Optional.of(flow));
         when(flow.orderSince()).thenReturn(CHECKED);
         when(flow.productName()).thenReturn(Optional.empty());
@@ -77,6 +81,41 @@ class UnsureAnswerFactsTest {
         closed(PaymentPhase.DONE, CHECKED.minusSeconds(60));
 
         assertThat(continuations.paymentFacts(SUBTASK, Instant.EPOCH)).hasValueSatisfying(fact -> assertThat(fact).contains("결제 완료", TOLD));
+    }
+
+
+    @Test
+    @DisplayName("닫힌 결제에서 이번 주문이라고 답하면 물었던 결제의 글만 바꾸고, 같은 일에서 결과를 모르는 다른 결제의 글은 그대로 둔다")
+    void sameAnswerChangesOnlyAskedPayment() {
+        var asked = unknownChoice(11L, "컵");
+        var other = unknownChoice(12L, "접시");
+        when(actions.findPaymentRootsOfSubtask(SUBTASK)).thenReturn(List.of(asked, other));
+        when(doubts.told(SUBTASK)).thenReturn(Optional.empty());
+        when(doubts.toldSame(SUBTASK)).thenReturn(Optional.of(SAME));
+        when(choices.doubtfulPayment(SUBTASK)).thenReturn(Optional.of(11L));
+
+        assertThat(continuations.paymentFacts(SUBTASK, Instant.EPOCH).orElseThrow().lines()).satisfiesExactlyInAnyOrder(
+            line -> assertThat(line).contains("「컵」", SAME).doesNotContain("확정하지 못했다고"),
+            line -> assertThat(line).contains("「접시」", "이번 결제인지 확정하지 못했다고").doesNotContain(SAME));
+    }
+
+
+    private ConnectorAction unknownChoice(Long id, String product) {
+        var first = mock(ConnectorAction.class);
+        var paid = mock(PaymentFlow.class);
+        var choice = mock(ChoicePayment.class);
+        var attempt = mock(ChoicePayment.Attempt.class);
+        when(first.id()).thenReturn(id);
+        when(codec.open(first)).thenReturn(Optional.of(paid));
+        when(paid.kind()).thenReturn(PaymentKind.LAST_CHOICE);
+        when(paid.phase()).thenReturn(PaymentPhase.UNKNOWN);
+        when(paid.choice()).thenReturn(choice);
+        when(paid.submitCountFact()).thenReturn("");
+        when(paid.productName()).thenReturn(Optional.of(product));
+        when(paid.amountKrw()).thenReturn(Optional.of(15000L));
+        when(choice.current()).thenReturn(attempt);
+        when(attempt.sentAt()).thenReturn(CHECKED);
+        return first;
     }
 
 

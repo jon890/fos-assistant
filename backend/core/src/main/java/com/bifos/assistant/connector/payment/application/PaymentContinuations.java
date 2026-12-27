@@ -16,6 +16,7 @@ import com.bifos.assistant.connector.payment.domain.PaymentFlow;
 import com.bifos.assistant.connector.payment.domain.PaymentKind;
 import com.bifos.assistant.connector.payment.domain.PaymentOrderReport;
 import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.connector.payment.domain.PaymentSettlement;
 import com.bifos.assistant.connector.payment.infra.PaymentFlowCodec;
 import com.bifos.assistant.orchestration.subtask.application.SubtaskScheduler;
 import com.bifos.assistant.orchestration.subtask.application.dto.SentPayment;
@@ -379,20 +380,24 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
     /**
      * 결제마다의 결과에 사용자가 답한 사실을 더한다. 결제를 보내지 않고 끝나 묶음이 없는 구매도 같다.
      *
-     * <p>모르겠다고 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. 결과 모름으로 닫힌 구매에서 이번 주문이라고 답했으면, 결과를 모른다는 글 대신 그 답을 준다.
+     * <p>모르겠다고 답한 뒤에 결제를 확인했거나 사용자가 닫았으면 옛 사실이라 넣지 않는다. 결과 모름으로 닫힌 구매에서 이번 주문이라고 답했으면, 물었던 그 결제의 글에만 그 답을 넣는다.
      */
     private Optional<String> results(Long subtaskId, Instant since, BiFunction<ConnectorAction, PaymentFlow, Optional<Reason>> reasonOf) {
-        var same = doubts.toldSame(subtaskId).filter(fact -> actions.findPaymentRootsOfSubtask(subtaskId).stream().map(codec::open).flatMap(Optional::stream)
-            .anyMatch(PaymentContinuations::unknownChoice));
-        var payments = paymentReason(subtaskId, since, (first, flow) -> same.isPresent() && unknownChoice(flow) ? Optional.empty() : reasonOf.apply(first, flow));
+        var same = doubts.toldSame(subtaskId);
+        Long asked = same.flatMap(fact -> choices.doubtfulPayment(subtaskId)).orElse(null);
+        var payments = paymentReason(subtaskId, since, (first, flow) -> first.id().equals(asked) && flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.UNKNOWN
+            ? answeredSame(flow, same.orElseThrow()) : reasonOf.apply(first, flow));
         var unsure = doubts.told(subtaskId).filter(fact -> choices.doubtful(subtaskId).filter(check -> settledSince(subtaskId, check.startedAt())).isEmpty());
-        var parts = Stream.of(payments, same, unsure).flatMap(Optional::stream).toList();
+        var parts = Stream.of(payments, unsure).flatMap(Optional::stream).toList();
         return parts.isEmpty() ? Optional.empty() : Optional.of(String.join("\n", parts));
     }
 
 
-    private static boolean unknownChoice(PaymentFlow flow) {
-        return flow.kind() == PaymentKind.LAST_CHOICE && flow.phase() == PaymentPhase.UNKNOWN;
+    /** 결과 모름으로 닫힌 결제에서 이번 주문이라고 답한 사실이다. 두 번 이상 제출했으면 다른 시도도 주문됐을 수 있어 중복을 봐 달라는 말을 잇는다. */
+    private static Optional<Reason> answeredSame(PaymentFlow flow, String answer) {
+        String count = flow.submitCountFact();
+        return Reason.of(flow.choice() == null ? flow.orderSince() : flow.choice().current().sentAt(), flow,
+            count + SUBMITTED + answer + (count.isEmpty() ? "" : " " + PaymentSettlement.Earlier.UNKNOWN.fact()));
     }
 
 

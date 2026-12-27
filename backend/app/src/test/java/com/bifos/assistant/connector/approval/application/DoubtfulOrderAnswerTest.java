@@ -328,12 +328,34 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
         assertThat(submissions.maybeOrdered(caller)).hasValueSatisfying(text -> assertThat(reply).contains(text.substring(text.length() - 20)));
         if (answer == Answer.SAME) {
             assertThat(reply).contains("이미 주문됐다고 알리고").doesNotContain("새로 부탁", "결과를 모른다");
-            assertThat(resultFacts()).allSatisfy(fact -> assertThat(fact).contains("이번 주문이라고 답했고", "이미 주문됐다고 알린다", "다시 사라고 권하거나").doesNotContain("확정하지 못했다", "확인되지 않았"));
+            assertThat(resultFacts()).allSatisfy(fact -> assertThat(fact).contains("「컵」", "비서가 이 결제를 제출한 적이 있고", "이번 주문이라고 답했고", "결제 내역으로 확인한 것은 아니다",
+                "이미 주문됐다고 알린다", "다시 사라고 권하거나").doesNotContain("확정하지 못했다", "번 제출했다", "중복"));
         } else {
             assertThat(reply).contains("앞 결제의 결과를 모른다고", "주문 내역을 먼저 직접 확인", "새로 부탁해 달라고").doesNotContain("이미 주문됐다고");
             assertThat(resultFacts()).allSatisfy(fact -> assertThat(fact).contains("이번 결제인지 확정하지 못했다고").doesNotContain("이번 주문이라고 답했고"));
         }
         assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("두 번 제출한 결제가 닫힌 뒤 이번 주문이라고 답하면, 이미 주문됐다는 글에 제출한 횟수와 중복 결제가 없는지 봐 달라는 말을 함께 넣는다")
+    void sameAnswerAfterTwoSubmissionsAsksToCheckDuplicates() {
+        choosingAgain();
+        approvesAgain();
+        assertThat(click(order("컵", 0, 18900, true), true)).as(refusal).isTrue();
+        clock.advance(Duration.ofMinutes(31));
+        empty(expired());
+        doubtfulWhileChoosing(line("one", 18900L));
+        asksDoubt();
+        clock.advance(LastChoice.CHECKOUT_WINDOW);
+        limits.closeOverdue(clock.instant());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.UNKNOWN);
+        assertThat(flow().choice().attempts()).hasSize(2);
+
+        answersDoubt(Answer.SAME);
+
+        assertThat(resultFacts()).allSatisfy(fact -> assertThat(fact).contains("「컵」", "결제를 2번 제출했다", "이번 주문이라고 답했고", "결제 내역으로 확인한 것은 아니다", "중복 결제가 없는지 봐 달라고"));
     }
 
 
@@ -369,6 +391,11 @@ class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
     /** 첫 결제가 만료돼 새로 고르는 동안 앞 결제 화면을 열었고, 새로 승인한 뒤 확인한 내역이 애매하다. */
     private void doubtful(PaymentHandoffs.Line... lines) {
         choosingAgain();
+        doubtfulWhileChoosing(lines);
+    }
+
+
+    private void doubtfulWhileChoosing(PaymentHandoffs.Line... lines) {
         openedAndClosed();
         approvesAgain();
         assertThat(pay()).isFalse();
