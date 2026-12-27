@@ -99,19 +99,19 @@
 | `chat.nextturn` | 응답 중에 보낸 메시지와 위임 결과로 다음 turn 열기 |
 | `chat.recovery` | 재기동 뒤 남은 실행의 정리 |
 | `chat.purge` | 지운 대화의 지연 정리 |
+| `connector.assistantlogin` | 비서가 저장한 로그인을 써 볼 수 있는지, 실행이 속한 일의 번호 |
 | `connector.connection` | 카탈로그, 사용자별 연결, 바인딩, 설치와 확인, 도구 정책 값 |
 | `connector.filesend` | 「내 파일」 의 파일을 확인받은 뒤 연결한 계정 자신에게 보내기 |
 | `connector.site` | 주소를 맡은 플러그인 찾기, 이 서비스의 화면을 비서의 브라우저에서 막기, 사이트 연결이 연 탭 |
 | `connector.briefing` | 아침 브리핑이 볼 연결과 바인딩, 연결별 켜짐 설정, 도구 호출 |
 | `connector.oauth` | OAuth 앱 설정, 단추 연결의 시작과 끊김, 토큰 통로 |
 | `connector.action` | 도구 호출 한 줄과 허락 기록, 판정 결과 값, 넘기기 열기 |
-| `connector.assistantlogin` | 비서가 저장한 로그인을 써 볼 수 있는지, 실행이 속한 일의 번호, 로그인을 마친 카드 닫기 |
 | `connector.financial` | 금융 준비, 주문 상한, 실행 보증 |
 | `connector.contentdraft` | 원고 작업의 시작과 저장 승인 |
 | `connector.secret` | 연결 값의 일회용 표식과 값 받기 경로, 실행 밖 호출에 넣을 값 찾기 |
 | `connector.approval` | 도구 호출의 판정, 승인 흐름의 조율, 승인 API |
 | `connector.offer` | 상품 고르기 카드의 저장, 수명, 고르기와 취소. 승인 줄보다 먼저 생긴다 |
-| `connector.handoff` | 사람에게 화면을 넘긴 호출의 기록, 알림과 카드, 다음 turn 에서 닫기 |
+| `connector.handoff` | 사람에게 화면을 넘긴 호출의 기록, 알림과 카드, 다음 turn 에서 닫기, 비서가 마친 로그인을 기다리던 곳에 전하기 |
 | `connector.workloop` | 로그인 카드 만료, 새 로그인 시도로 대기 옮기기, 사이트 변경 선택 |
 | `connector.plan` | 대화의 계획 카드 시작 API 와 로그인 확인 turn |
 | `connector.browserlock` | 사람이 브라우저를 쥐게 하는 카드 읽기, 차례 줄 열쇠의 상태, 카드를 마친 뒤 이어 가기 |
