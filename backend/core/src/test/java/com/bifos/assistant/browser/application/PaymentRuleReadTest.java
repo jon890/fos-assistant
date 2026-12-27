@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 결제 화면으로 본 규칙의 코드와, 번호가 밀린 요소를 확인할 근거를 옮기는지 본다. */
+/** 결제 화면으로 본 규칙의 코드와 합친 화면의 번호, 번호가 밀린 요소를 확인할 근거를 옮기는지 본다. */
 class PaymentRuleReadTest {
 
     @Test
@@ -26,6 +26,14 @@ class PaymentRuleReadTest {
         assertThat(read(",\"authentication_rule\":\"heading,one_time_code,keypad\"").authenticationRule()).isEqualTo("heading,one_time_code,keypad");
         assertThat(read(",\"authentication_rule\":\"인증번호 입력\"").authenticationRule()).isEmpty();
         assertThat(read("").authenticationRule()).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("승인한 구매에서 합친 끼워진 화면의 번호를 옮기고, 오지 않았으면 비운다")
+    void keepsMergedFrames() {
+        assertThat(read(",\"frames\":[12,345]").frames()).containsExactly("12", "345");
+        assertThat(read("").frames()).isEmpty();
     }
 
 

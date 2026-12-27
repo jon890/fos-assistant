@@ -285,7 +285,7 @@ public class BrowserPurchaseGrant {
         guard(caller, screen);
         reads.put(caller.executionId(), new Observation(caller.user().id(), screen.tabId(), read.document(), bound,
             read.paymentScreen() || read.authenticationRequired(),
-            read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of))));
+            read.elements().stream().collect(Collectors.toMap(row -> row.get("ref").toString(), ObservedElement::of)), read.frames()));
         if (reads.size() > 1024) {
             Long expired = reads.keySet().iterator().next();
             reads.remove(expired);
@@ -553,7 +553,7 @@ public class BrowserPurchaseGrant {
         var grant = bound(caller, screen, false).orElse(null);
         var refs = steps.stream().map(PageStep::ref).toList();
         if (grant == null || !observed(caller, grant) || !grant.offerId().equals(order.offerId()) || grant.revision() != order.revision()
-            || stale(caller, screen, refs) || screen.read().authenticationRequired() || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
+            || stale(caller, screen, refs) || framesMoved(caller, screen) || screen.read().authenticationRequired() || steps.size() != 1 || steps.getFirst().action() != PageStep.Action.CLICK
             || screen.read().element(refs.getFirst()).filter(PageRead::delegatable).isEmpty()) {
             return pageChanged();
         }
@@ -657,6 +657,36 @@ public class BrowserPurchaseGrant {
     }
 
 
+    /**
+     * 구매용 읽기에만 있는 끼워진 화면의 요소가 들었는가. 일반 읽기는 결제 화면이 끼워진 탭을 합치지 않아 그 번호를 모른다. 나머지 요소는 {@link #sameScreen} 처럼
+     * 그대로여야 한다.
+     */
+    public static boolean framedOnly(ScreenRead observed, ScreenRead screen, List<String> refs) {
+        List<String> framed = refs.stream()
+            .filter(ref -> !frameOf(ref).isEmpty() && observed.read().element(ref).isPresent() && screen.read().element(ref).isEmpty()).toList();
+        return !framed.isEmpty() && sameScreen(observed, screen, refs.stream().filter(ref -> !framed.contains(ref)).toList());
+    }
+
+
+    /** 요소 번호에서 끼워진 화면의 번호 부분이다. 최상위 요소면 빈 글이다. */
+    private static String frameOf(String ref) {
+        return ref.substring(0, Math.max(0, ref.indexOf('e')));
+    }
+
+
+    /**
+     * 비서가 읽은 뒤 끼워진 화면이 열리거나 사라지거나 다른 주소로 갔는가. 금액이나 결제 수단이 그 안에 있을 수 있어, 누를 단추가 그대로여도 다시 읽고 승인과 비교하게 한다.
+     */
+    private synchronized boolean framesMoved(McpCaller caller, ScreenRead screen) {
+        Observation seen = reads.get(caller.executionId());
+        if (seen != null && Set.copyOf(seen.frames()).equals(Set.copyOf(screen.read().frames()))) {
+            return false;
+        }
+        refused(caller, "observation", "frame");
+        return true;
+    }
+
+
     /** 일반 읽기와 구매용 읽기의 같은 번호가 같은 요소인가. 두 읽기는 요소에 붙는 표시만 다르다. */
     private static boolean sameTargets(PageRead one, PageRead other, List<String> refs) {
         return refs.stream().allMatch(ref -> one.element(ref).flatMap(before -> other.element(ref)
@@ -752,7 +782,8 @@ public class BrowserPurchaseGrant {
     }
 
 
-    private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements) {
+    private record Observation(Long user, String tab, String document, Bound bound, boolean payment, Map<String, ObservedElement> elements,
+        List<String> frames) {
     }
 
     /** 화면에서 읽은 글은 두지 않고 대조에 필요한 해시만 기억한다. */

@@ -613,36 +613,39 @@ public class McpBrowserTabTools implements BrowserClickReplies {
         if (sites.isEmpty()) {
             return ownedSites.listUnavailable();
         }
-        ScreenRead screen = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, Asked.NONE);
-        if (screen == null) {
+        ScreenRead opened = readPage(caller, sites.get(), expectedTab, failure, false, null, delegated, Asked.NONE);
+        if (opened == null) {
             return failure;
         }
-        if (delegated && !purchase.paymentAuthentication(caller, screen) && (order != null || !purchase.available(caller, screen))) {
+        if (delegated && !purchase.paymentAuthentication(caller, opened) && (order != null || !purchase.available(caller, opened))) {
             // 보낸 결제의 결과를 기다리는 동안은 화면이 바뀌었어도 새 번호로 다시 누르라고 답하지 않는다. 인증 화면은 아래에서 사람에게 넘긴다
             var checking = purchase.checkingOrders(caller);
             if (checking.isPresent()) {
-                return actPlan.purchaseResult(requests, caller, screen.tabId(),
-                    checking.get().with(McpBrowserActPlan.withDialogs(resources, checking.get().body(), screen.dialogs())));
+                return actPlan.purchaseResult(requests, caller, opened.tabId(),
+                    checking.get().with(McpBrowserActPlan.withDialogs(resources, checking.get().body(), opened.dialogs())));
             }
         }
-        if (!screen.dialogs().closed().isEmpty()) {
+        if (!opened.dialogs().closed().isEmpty()) {
             // 단계를 고른 비서는 방금 닫은 알림창의 글을 보지 못했다
-            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, screen.dialogs());
+            return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, opened.dialogs());
         }
         // 비서가 읽을 때와 같은 읽기로 비교한다. purchase 를 붙였는지에 따라 읽는 방식이 다르면 그대로인 화면을 바뀌었다고 답한다
-        ScreenRead observed = delegated || expectedTab != null ? screen : reading(caller, failure, () -> observedView(caller, screen, sites.get()));
+        ScreenRead observed = delegated || expectedTab != null ? opened : reading(caller, failure, () -> observedView(caller, opened, sites.get()));
         if (observed == null) {
             return failure;
         }
-        if (observed != screen) {
-            if (!BrowserPurchaseGrant.sameScreen(observed, screen, McpBrowserActPlan.refs(requested))) {
+        boolean framed = observed != opened && BrowserPurchaseGrant.framedOnly(observed, opened, McpBrowserActPlan.refs(requested));
+        if (observed != opened) {
+            if (!framed && !BrowserPurchaseGrant.sameScreen(observed, opened, McpBrowserActPlan.refs(requested))) {
                 return actPlan.readFailure(PageReadStatus.PAGE_CHANGED, observed.dialogs());
             }
             // 결제 단추 하나를 사람에게 넘기는 것은 누르지 않으므로 아래의 넘기기가 맡는다. 구매용으로 읽어도 결제 화면이면 승인으로 누를 수 없는 화면이라 아래의 안내를 준다
-            if (screen.read().paymentScreen() && !observed.read().paymentScreen() && !(handoff && requested.size() == 1)) {
-                return orderSheet(caller, screen, observed, requested, handoff, money);
+            if ((framed || opened.read().paymentScreen() && !observed.read().paymentScreen()) && !(handoff && requested.size() == 1)) {
+                return orderSheet(caller, opened, observed, requested, handoff, money);
             }
         }
+        // 끼워진 결제 단추는 구매용으로 읽은 화면에만 있다. 그 단추를 사람에게 넘길 때는 그 화면을 쓴다
+        ScreenRead screen = framed ? observed : opened;
         String tabId = screen.tabId();
         PageRead read = screen.read();
         if (delegated && order == null && purchase.usesChoice(caller) && !purchase.paymentAuthentication(caller, screen)
@@ -743,7 +746,7 @@ public class McpBrowserTabTools implements BrowserClickReplies {
             if (granted.isPresent()) {
                 return actPlan.purchaseResult(requests, caller, tabId, granted.get(), sheet);
             }
-            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || read.paymentScreen()), sheet), actLog, view,
+            return actPlan.execute(acts, requests, caller, McpBrowserActPlan.request(checked.screen().read(), tabId, steps, handoff, handoff && (paymentHandoff || opened.read().paymentScreen()), sheet), actLog, view,
                 cover -> purchase.shown(caller, cover));
         } catch (ApiException ex) {
             if (ex.code() == ErrorCode.BROWSER_UNAVAILABLE) {

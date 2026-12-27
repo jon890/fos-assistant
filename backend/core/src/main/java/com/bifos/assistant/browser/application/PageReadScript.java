@@ -226,7 +226,8 @@ final class PageReadScript {
             value.path("text_truncated").asBoolean(false) || text.length() > MAX_TEXT, elements,
             value.path("elements_truncated").asBoolean(false), screen(value.path("url").asString(""), value.path("document").asString("")),
             "", value.path("payment_screen").asBoolean(false), value.path("authentication_required").asBoolean(false),
-            screenRule(value.path("payment_rule").asString("")), screenRule(value.path("authentication_rule").asString("")));
+            screenRule(value.path("payment_rule").asString("")), screenRule(value.path("authentication_rule").asString("")),
+            value.path("frames").valueStream().map(frame -> frame.asString("")).toList());
     }
 
 
