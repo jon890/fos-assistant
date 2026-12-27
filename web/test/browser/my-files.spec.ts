@@ -1,8 +1,12 @@
-import type { Page } from "../../node_modules/@playwright/test/index.js";
+import type {
+  Locator,
+  Page,
+} from "../../node_modules/@playwright/test/index.js";
 import { clippedText } from "./clipped-text.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectJustAboveMenu, fixBrowserTime } from "./helpers.ts";
 import { LARGE_TEXT_WAYS } from "./large-text.ts";
+import { horizontalOverflow } from "./screens.ts";
 import { touchProblems } from "./touch-targets.ts";
 
 // 「내 파일」 화면을 가짜 목록 응답으로 확인한다(스펙 workspace REQ9~REQ18). 목록 API 의 필터링과 쪽 나누기 자체는
@@ -858,7 +862,7 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
   });
 });
 
-test("글자를 200% 로 키운 320px 폭에서 긴 파일 이름이 줄을 바꿔 모두 보이고 단추가 줄 안에서 눌린다", async ({
+test("글자를 200% 로 키운 좁은 폭에서 목록과 고르는 중의 이름, 단추가 화면 안에 모두 보이고 눌린다", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 800 });
@@ -871,6 +875,8 @@ test("글자를 200% 로 키운 320px 폭에서 긴 파일 이름이 줄을 바�
         title,
         description: "지난주에 온 메일과 일정을 한 줄로 길게 설명한 글",
         conversationTitle: "제주 여행 계획과 숙소 비교",
+        // 긴 날짜 구분의 머리도 함께 본다.
+        ...(index === 2 ? { vaultedAt: "2026-10-10T03:00:00Z" } : {}),
       }),
     ),
   });
@@ -887,23 +893,83 @@ test("글자를 200% 로 키운 320px 폭에서 긴 파일 이름이 줄을 바�
       .boundingBox())!;
     expect(remove.x).toBeGreaterThanOrEqual(name.x + name.width);
     expect(remove.y).toBeLessThan(name.y + name.height);
+    // 탭 옆의 「선택」 도 같은 줄이다.
+    const tab = (await page.getByRole("tab").last().boundingBox())!;
+    const choose = (await page
+      .getByRole("button", { name: "선택", exact: true })
+      .boundingBox())!;
+    expect(choose.x).toBeGreaterThanOrEqual(tab.x + tab.width);
+    expect(choose.y).toBeLessThan(tab.y + tab.height);
     await page.setViewportSize({ width: 320, height: 800 });
   });
 
-  await page.locator("html").evaluate(LARGE_TEXT_WAYS["글자 200%"]);
-  const clipped = await clippedText(page, '[data-testid="my-file"]');
-  // 설명과 나온 대화의 제목은 한 줄 말줄임으로 둔다.
-  expect(
-    clipped.filter((problem) => !/"(지난주에 온|제주 여행)/.test(problem)),
-  ).toEqual([]);
-  for (const row of await rows(page).all()) {
-    const box = (await row.boundingBox())!;
-    for (const control of await row.locator("a, button").all()) {
-      const inner = (await control.boundingBox())!;
-      expect(inner.x).toBeGreaterThanOrEqual(box.x);
-      expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
+  /** 화면이 가로로 밀리지 않고, 잘린 글 없이 `controls` 가 모두 창 안에서 눌리는지 본다. */
+  const expectInside = async (width: number, controls: Locator[]) => {
+    expect(await horizontalOverflow(page)).toBe(0);
+    // 설명과 나온 대화의 제목은 한 줄 말줄임으로 둔다.
+    expect(
+      (await clippedText(page, '[data-testid="my-files"]')).filter(
+        (problem) => !/"(지난주에 온|제주 여행)/.test(problem),
+      ),
+    ).toEqual([]);
+    for (const control of controls) {
+      const box = (await control.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
       await control.click({ trial: true });
     }
+    // 다음 줄로 내려간 단추의 넓힌 자리가 위의 탭을 덮지 않는다.
+    expect(await touchProblems(page, '[data-testid="my-files"]')).toEqual([]);
+  };
+  /** 줄 안의 단추가 그 줄을 벗어나지 않는지 본다. */
+  const expectInsideRows = async () => {
+    for (const row of await rows(page).all()) {
+      const box = (await row.boundingBox())!;
+      for (const control of await row.locator("a, button").all()) {
+        const inner = (await control.boundingBox())!;
+        expect(inner.x).toBeGreaterThanOrEqual(box.x);
+        expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
+        await control.click({ trial: true });
+      }
+    }
+    expect(await touchProblems(page, '[data-testid="my-file"]')).toEqual([]);
+  };
+  const tabs = page.getByRole("tab");
+  const kinds = page.getByRole("group", { name: "종류" }).getByRole("button");
+  const select = page.getByRole("button", { name: "선택", exact: true });
+  const cancel = page.getByRole("button", { name: "취소", exact: true });
+  const bar = page.getByTestId("my-files-selection-bar");
+
+  await page.locator("html").evaluate(LARGE_TEXT_WAYS["글자 200%"]);
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await test.step(`${width}px 의 목록`, async () => {
+      await expectInside(width, [
+        ...(await tabs.all()),
+        select,
+        ...(await kinds.all()),
+      ]);
+      await expectInsideRows();
+    });
+
+    await test.step(`${width}px 의 고르는 중`, async () => {
+      await select.click();
+      for (const label of ["오늘", "2026년 10월"])
+        await page
+          .getByRole("region", { name: label })
+          .getByRole("button", { name: "모두 고르기" })
+          .click();
+      await expect(bar).toContainText("3개 골랐어요");
+      await expectInside(width, [
+        ...(await tabs.all()),
+        cancel,
+        ...(await page.getByRole("button", { name: "모두 풀기" }).all()),
+        bar.getByText("3개 골랐어요"),
+        bar.getByRole("button", { name: "3개 지우기" }),
+      ]);
+      await expectInsideRows();
+      await cancel.click();
+      await expect(bar).toHaveCount(0);
+    });
   }
-  expect(await touchProblems(page, '[data-testid="my-file"]')).toEqual([]);
 });
