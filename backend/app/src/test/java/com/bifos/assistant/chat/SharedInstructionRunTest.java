@@ -112,12 +112,12 @@ class SharedInstructionRunTest {
 
 
     @Test
-    @DisplayName("이 서비스의 기능 절에 더한 문장이 그 그룹 사용자의 실행 지침 같은 절 자리에 들고 다른 그룹 실행에는 없다")
+    @DisplayName("기억 절에 더한 문장이 그 그룹 사용자의 실행 지침 같은 절 자리에 들고 다른 그룹 실행에는 없다")
     void savedSectionReachesOnlyThatGroupsRun() {
         CurrentUser adminA = user("shared-a@example.com", "shared-a", groupA);
         CurrentUser userB = user("shared-b@example.com", "shared-b", groupB);
-        SharedInstructionSection before = editor.section(adminA, InstructionSectionKey.SERVICE_CONCEPTS);
-        editor.save(adminA, InstructionSectionKey.SERVICE_CONCEPTS, before.body() + "\n" + ADDED, before.revision());
+        SharedInstructionSection before = editor.section(adminA, InstructionSectionKey.MEMORY);
+        editor.save(adminA, InstructionSectionKey.MEMORY, before.body() + "\n" + ADDED, before.revision());
 
         stub().willReturnInOrder(reply(), reply());
         chat.send(adminA, null, "카카오 연동해 줘", "shared-a");
@@ -125,9 +125,9 @@ class SharedInstructionRunTest {
 
         List<HermesRunCommand> received = stub().received();
         assertThat(received).hasSize(2);
-        assertThat(serviceSection(received.get(0).instructions())).endsWith("\n" + ADDED);
-        assertThat(received.get(0).instructions()).containsSubsequence("# 이 서비스의 기능\n\n", ADDED, "\n\n# 최신 정보와 출처");
-        assertThat(received.get(1).instructions()).doesNotContain(ADDED).contains("# 이 서비스의 기능\n\n");
+        assertThat(memorySection(received.get(0).instructions())).endsWith("\n" + ADDED);
+        assertThat(received.get(0).instructions()).containsSubsequence("# 기억\n\n", ADDED, "\n\n# 개인 지식");
+        assertThat(received.get(1).instructions()).doesNotContain(ADDED).contains("# 기억\n\n");
         // 관리자 미리보기는 실행 조립과 같은 함수로 만든 글이라 실행 지침에 그대로 들어 있다(설계 DECISION9)
         assertThat(received.get(0).instructions()).contains(editor.preview(adminA, InstructionScope.CONVERSATION));
     }
@@ -167,9 +167,9 @@ class SharedInstructionRunTest {
     }
 
 
-    /** 「이 서비스의 기능」 제목 뒤부터 다음 절 제목 앞까지다. */
-    private static String serviceSection(String instructions) {
-        return instructions.split("# 이 서비스의 기능\n\n", 2)[1].split("\n\n# ", 2)[0];
+    /** 「기억」 제목 뒤부터 다음 절 제목 앞까지다. */
+    private static String memorySection(String instructions) {
+        return instructions.split("# 기억\n\n", 2)[1].split("\n\n# ", 2)[0];
     }
 
 

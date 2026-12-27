@@ -54,7 +54,7 @@ flowchart TD
 | 단계 | 맡는 층 | 볼 곳 |
 | --- | --- | --- |
 | 상품 페이지에서 사진 주소 얻기 | 모델, Hermes 플러그인 | 스펙 REQ8, DECISION9, `hermes/plugins/fos-ctx/product_page.py`, `hermes/plugins/fos-ctx/product_page_photos.py` |
-| 사진 주소 고르기 | 모델 | 스펙 REQ1, `ResultBlockInstructions` |
+| 사진 주소 고르기 | 모델 | 스펙 REQ1, `InstructionCatalog.RESULT_BLOCK` |
 | 답에 적힌 주소와 보이는 기간 확인 | Control Plane | 스펙 REQ3, REQ7, `AnswerPhotoService` |
 | 받기와 보관 | Control Plane | 스펙 REQ4, REQ5, `PhotoKeeper` |
 | 사진과 대신 보일 것 | 화면 | 스펙 REQ2, REQ6, `result-item-photo.tsx` |

@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
  * 공통 지침의 절 목록이다. 절마다 기본값 상수, 넣는 실행, 고칠 때 보이는 경고를 둔다({@code docs/features/admin/shared-instructions/design.md} 의
  * 「절 목록」). {@link SharedInstructions} 가 쓴다.
  *
- * <p>옮기지 않은 절의 기본값은 지금 상수 파일에 그대로 둔다. 저장소 테스트와 가짜 Hermes 검사가 그 파일의 텍스트 블록을 직접 읽는다. 상수의 글은 {@code # 제목\n\n본문}
+ * <p>옮기지 않은 절의 기본값은 지금 상수 파일에 그대로 둔다. 가짜 Hermes 검사가 그 파일의 텍스트 블록을 직접 읽는다. 상수의 글은 {@code # 제목\n\n본문}
  * 이고 첫 빈 줄에서 제목과 본문을 나눈다. 본문 안의 빈 줄과 {@code ##} 하위 제목은 그 절에 남는다.
  *
  * <p>글을 DB 로 옮긴 절은 상수 대신 선언({@link InstructionCatalog})을 갖는다. 나머지 절도 차례로 옮긴다(ADR-20261226 / instructions-in-db).
@@ -96,16 +96,16 @@ final class InstructionSections {
             }
         }
         Map<InstructionSectionKey, Section> sections = new EnumMap<>(InstructionSectionKey.class);
-        put(sections, InstructionSectionKey.ANSWER_FORMAT, AnswerFormatInstructions.RESPONSE_INSTRUCTIONS, ALL, null, ANSWER_QUALITY);
+        putStored(sections, InstructionSectionKey.ANSWER_FORMAT, InstructionCatalog.ANSWER_FORMAT, ALL, null, ANSWER_QUALITY);
         putWarned(sections);
-        put(sections, InstructionSectionKey.SERVICE_CONCEPTS, ServiceConceptsInstructions.SECTION, ALL, null, SERVICE_CONCEPTS);
-        put(sections, InstructionSectionKey.SEARCH, ContextAssembler.SEARCH_INSTRUCTIONS, conversation, null, ANSWER_QUALITY);
-        put(sections, InstructionSectionKey.VERIFY, VerifyBeforeAnswerInstructions.SECTION, conversation, null, List.of("answer-hard"));
-        put(sections, InstructionSectionKey.REPORTED_PROBLEM, ReportedProblemInstructions.SECTION, conversation, null, List.of());
+        putStored(sections, InstructionSectionKey.SERVICE_CONCEPTS, InstructionCatalog.SERVICE_CONCEPTS, ALL, null, SERVICE_CONCEPTS);
+        putStored(sections, InstructionSectionKey.SEARCH, InstructionCatalog.SEARCH, conversation, null, ANSWER_QUALITY);
+        putStored(sections, InstructionSectionKey.VERIFY, InstructionCatalog.VERIFY, conversation, null, List.of("answer-hard"));
+        putStored(sections, InstructionSectionKey.REPORTED_PROBLEM, InstructionCatalog.REPORTED_PROBLEM, conversation, null, List.of());
         putStored(sections, InstructionSectionKey.CONNECTED_FACTS, InstructionCatalog.CONNECTED_FACTS, conversation, null, List.of("connected-facts"));
         put(sections, InstructionSectionKey.MEMORY, MemoryInstructions.SECTION, remembering, null, List.of());
         put(sections, InstructionSectionKey.PERSONAL_KNOWLEDGE, MemoryInstructions.PERSONAL_KNOWLEDGE, remembering, null, List.of());
-        put(sections, InstructionSectionKey.CALENDAR, CalendarInstructions.SECTION, remembering, null, List.of());
+        putStored(sections, InstructionSectionKey.CALENDAR, InstructionCatalog.CALENDAR, remembering, null, List.of());
         put(sections, InstructionSectionKey.LINKED_RECORDS, MemoryInstructions.LINKED_RECORDS, conversation, null, List.of("linked-change"));
         put(sections, InstructionSectionKey.NEXT_STEP_HABIT, MemoryInstructions.NEXT_STEP_HABIT, conversation, null, List.of("next-step-habit"));
         put(sections, InstructionSectionKey.WORK_WRAPUP, MemoryInstructions.WORK_WRAPUP, remembering, null, List.of());
@@ -119,10 +119,10 @@ final class InstructionSections {
 
     /** 고칠 때 경고를 보이는 절이다. 모든 실행에 넣고, 경고 글은 스펙 「범위」 표의 것을 그대로 쓴다. */
     private static void putWarned(Map<InstructionSectionKey, Section> sections) {
-        put(
+        putStored(
             sections,
             InstructionSectionKey.RESULT_BLOCK,
-            ResultBlockInstructions.SECTION,
+            InstructionCatalog.RESULT_BLOCK,
             ALL,
             "화면이 이 절이 정한 블록을 읽어 결과 카드로 그린다. 형식을 바꾸면 결과 카드가 그려지지 않을 수 있다",
             List.of("warm-companion"));
