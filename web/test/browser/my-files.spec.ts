@@ -1005,6 +1005,18 @@ test("한꺼번에 지우기는 상한과 못 지운 것을 알리고, 보는 �
     await expect(page).toHaveURL(/\/files$/);
     await expect(rows(page)).toHaveCount(6);
 
+    // 사진 전체에서 닫은 고르기의 칸에 돌아와도 단추 한 번이 한 화면을 연다.
+    await showAll.click();
+    await expect(page).toHaveURL(/view=photos$/);
+    await select.click();
+    await expect(bar).toBeVisible();
+    await page.goBack();
+    await expect(bar).toHaveCount(0);
+    await page.goForward();
+    await back.click();
+    await expect(page).toHaveURL(/\/files$/);
+    await expect(rows(page)).toHaveCount(6);
+
     // 저장한 주소로 바로 들어와 고르는 중이면 지금 칸이 한 화면이 된다.
     await page.goto("/files?view=photos");
     await expect(photos(page)).toHaveCount(3);

@@ -131,7 +131,8 @@ export function moveUnderLayer(href: string): void {
  * 주소로 바로 들어와 뺄 칸이 없으면 지금 칸을 `href` 로 바꾼다.
  */
 export function returnUnderLayer(href: string): void {
-  const layered = layerOpen();
+  // 층을 닫은 뒤 앞으로 가기로 돌아왔거나 새로 고친 칸도 아래에 같은 주소의 칸이 있다. 그래서 층이 아니라 칸의 표시로 센다.
+  const layered = markedNow();
   const state = window.history.state as Record<string, unknown> | null;
   if (state && MOVED_KEY in state) {
     window.history.go(layered ? -2 : -1);
