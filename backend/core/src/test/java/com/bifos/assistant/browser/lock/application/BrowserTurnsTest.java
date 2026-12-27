@@ -306,6 +306,36 @@ class BrowserTurnsTest {
 
 
     @Test
+    @DisplayName("카드를 마치고 40분 이어 간 일이 새로 물으면 앞 카드가 아니라 물은 때부터 30분을 세어 자리를 지킨다")
+    void countsNewQuestionFromWhenAskedAfterLongWork() {
+        turns.request(USER, "turn:1", 10L, false);
+        human.set(Optional.of(card("turn:1", 10L)));
+        states.put("turn:1", HolderState.HANDED);
+        turns.refresh(USER);
+        human.set(Optional.of(HumanCharge.NOBODY));
+        states.put("turn:1", HolderState.ACTIVE);
+        turns.refresh(USER);
+        assertThat(turns.request(USER, "turn:1", 10L, false).granted()).as("카드를 마치고 이어 간다").isTrue();
+        clock.advance(Duration.ofMinutes(40));
+
+        states.put("turn:1", HolderState.HOLDING);
+        turns.refresh(USER);
+        turns.request(USER, "turn:2", 20L, false);
+        turns.refresh(USER);
+        Mockito.verify(screens, Mockito.never()).passHeld(anyLong(), any());
+        assertThat(turns.usable(USER, "turn:2")).as("묻자마자").isFalse();
+
+        // 앞에서 기다리던 일은 5분 뒤 포기한다. 상한 직전에 새로 청한 일로 본다
+        clock.advance(Duration.ofMinutes(28));
+        assertThat(turns.request(USER, "turn:3", 30L, false).reason()).as("물은 지 28분 뒤").isEqualTo(BrowserTurnReason.HELD);
+        clock.advance(Duration.ofMinutes(2));
+        when(screens.passHeld(USER, clock.instant())).thenReturn(true);
+        turns.refresh(USER);
+        assertThat(turns.usable(USER, "turn:3")).as("물은 지 30분 뒤").isTrue();
+    }
+
+
+    @Test
     @DisplayName("승인 대기 중인 대화 번호를 돌려주고 5분을 기다린 다른 일은 차례를 포기한다")
     void givesUpAfterFiveMinutesHeld() {
         turns.request(USER, "turn:1", 10L, false);

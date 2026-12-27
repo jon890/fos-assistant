@@ -1,6 +1,6 @@
 import { requireLogin } from "./login-codec.ts";
 import { allowSite, ScreenFailure } from "./sites.ts";
-import type { Operation } from "./protocol.ts";
+import { type Operation, sha256Hex } from "./protocol.ts";
 
 export const MAX_AUTH_APPS = 20;
 export type DocumentId = {
@@ -25,6 +25,8 @@ export type LoginRequest = {
   mode: "basic" | "judged";
   submitted: boolean;
   submit: Picked | null;
+  // 비서가 작업 탭의 칸과 단추를 골랐다(value-fill.ts). 제출 단추가 없으면 넣기만 하고, 로그인 창 표시를 남기지 않는다.
+  assistant?: boolean;
   keep?: Picked;
   app?: Picked;
   consent?: Picked;
@@ -53,7 +55,7 @@ const authKinds = [
   "carrier",
 ];
 const paymentKinds = ["phone", "birth"];
-const domain = (s: unknown) =>
+export const registeredDomain = (s: unknown) =>
   typeof s === "string" &&
   s.length <= 253 &&
   /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(s);
@@ -96,7 +98,7 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
         Array.isArray(r.domains) &&
         r.domains.length > 0 &&
         r.domains.length <= 32 &&
-        r.domains.every(domain),
+        r.domains.every(registeredDomain),
     );
     for (const host of r.domains)
       allowSite("https://" + host, { ownedSites: [] });
@@ -155,7 +157,11 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
       return;
     }
   }
-  requireLogin(domain(r.site) && domain(r.host) && sameSite(r.host, r.site));
+  requireLogin(
+    registeredDomain(r.site) &&
+      registeredDomain(r.host) &&
+      sameSite(r.host, r.site),
+  );
   allowed("https://" + r.host, r);
   if (op === "login.read") return;
   // 판단이 본 작업 탭도 읽는다. 전용 창인지와 용도가 다르면 읽기 전에 거절한다.
@@ -316,7 +322,10 @@ export function validateLogin(op: Operation, caller: string, r: LoginRequest) {
 
 export class LoginBytes {
   private data = new Map<string, Buffer>();
-  constructor(r: LoginRequest) {
+  constructor(r: {
+    values: Record<string, string>;
+    fields: { kind: string }[];
+  }) {
     const split = r.fields.some((f) => f.kind === "phone_prefix");
     for (const [kind, value] of Object.entries(r.values)) {
       const bytes = Buffer.from(value);
@@ -326,6 +335,11 @@ export class LoginBytes {
         this.data.set(kind, bytes.subarray(3));
       } else this.data.set(kind, bytes);
     }
+  }
+  /** 그 값과 글자까지 같은 글인지 보는 함수다. 지운 뒤에도 쓰도록 값 대신 해시를 갖는다. */
+  same(kind: string) {
+    const hash = sha256Hex(this.data.get(kind)!);
+    return (text: string) => sha256Hex(text) === hash;
   }
   take(kind: string) {
     const value = this.data.get(kind)!;

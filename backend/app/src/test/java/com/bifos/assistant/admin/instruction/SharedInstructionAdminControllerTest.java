@@ -39,6 +39,9 @@ class SharedInstructionAdminControllerTest {
     /** 다른 테스트가 쓰지 않는 그룹 번호에서 시작한다. */
     private static final AtomicLong NEXT_GROUP = new AtomicLong(7_415_000_000L);
 
+    /** 이어서 할 일 절에서 코드가 쓰는 이름이다. 빠지면 저장되지 않는다. */
+    private static final String NAMES = " 이어서 할 일: knowledge_write, memory_read, memory_id, document_key, next-step-, title, summary, multiple";
+
     @Autowired
     SharedInstructionAdminController controller;
 
@@ -87,7 +90,7 @@ class SharedInstructionAdminControllerTest {
             .contentType("application/json").content("{\"body\":\"고친 글\"}"))
             .andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT"))
-            .andExpect(jsonPath("$.revision").value(0));
+            .andExpect(jsonPath("$.revision").value(1));
     }
 
 
@@ -96,10 +99,10 @@ class SharedInstructionAdminControllerTest {
     void listOmitsVersionsAndDetailHasThem() throws Exception {
         signIn(admin);
         mvc.perform(put("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT")
-            .contentType("application/json").content("{\"body\":\"고친 글\",\"revision\":0}"))
+            .contentType("application/json").content("{\"body\":\"고친 글" + NAMES + "\",\"revision\":1}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("MODIFIED"))
-            .andExpect(jsonPath("$.versions[0].revision").value(1))
+            .andExpect(jsonPath("$.versions[0].revision").value(2))
             .andExpect(jsonPath("$.versions[0].savedByName").value("관리자"));
 
         String habitSection = "$[" + InstructionSectionKey.NEXT_STEP_HABIT.ordinal() + "]";
@@ -107,14 +110,14 @@ class SharedInstructionAdminControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(InstructionSectionKey.values().length))
             .andExpect(jsonPath(habitSection + ".key").value("NEXT_STEP_HABIT"))
-            .andExpect(jsonPath(habitSection + ".body").value("고친 글"))
+            .andExpect(jsonPath(habitSection + ".body").value("고친 글" + NAMES))
             .andExpect(jsonPath(habitSection + ".lastSavedByName").value("관리자"))
             .andExpect(jsonPath(habitSection + ".scopes.length()").value(1))
             .andExpect(jsonPath(habitSection + ".qualityBundles[0]").value("next-step-habit"))
             .andExpect(jsonPath(habitSection + ".versions").doesNotExist())
             .andExpect(jsonPath(habitSection + ".baseDefault").doesNotExist());
         mvc.perform(put("/api/v1/admin/shared-instructions/NEXT_STEP_HABIT")
-            .contentType("application/json").content("{\"body\":\"늦은 글\",\"revision\":0}"))
+            .contentType("application/json").content("{\"body\":\"늦은 글" + NAMES + "\",\"revision\":1}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("SHARED_INSTRUCTION_CONFLICT"));
     }
@@ -146,19 +149,19 @@ class SharedInstructionAdminControllerTest {
         signIn(admin);
         String path = "/api/v1/admin/shared-instructions/NEXT_STEP_HABIT";
 
-        mvc.perform(put(path).contentType("application/json").content("{\"body\":\"첫 글\",\"revision\":0}"))
+        mvc.perform(put(path).contentType("application/json").content("{\"body\":\"첫 글" + NAMES + "\",\"revision\":1}"))
             .andExpect(status().isOk());
-        mvc.perform(post(path + "/restore").contentType("application/json").content("{\"toRevision\":null,\"revision\":1}"))
+        mvc.perform(post(path + "/restore").contentType("application/json").content("{\"toRevision\":null,\"revision\":2}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("DEFAULT"))
-            .andExpect(jsonPath("$.versions[0].revision").value(2));
+            .andExpect(jsonPath("$.versions[0].revision").value(3));
 
-        mvc.perform(put(path).contentType("application/json").content("{\"body\":\"다시 고친 글\",\"revision\":2}"))
+        mvc.perform(put(path).contentType("application/json").content("{\"body\":\"다시 고친 글" + NAMES + "\",\"revision\":3}"))
             .andExpect(status().isOk());
-        mvc.perform(post(path + "/default-change").contentType("application/json").content("{\"action\":\"ADOPT\",\"revision\":3}"))
+        mvc.perform(post(path + "/default-change").contentType("application/json").content("{\"action\":\"ADOPT\",\"revision\":4}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.state").value("DEFAULT"))
-            .andExpect(jsonPath("$.versions[0].revision").value(4));
+            .andExpect(jsonPath("$.versions[0].revision").value(5));
     }
 
 

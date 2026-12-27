@@ -565,7 +565,6 @@ MemoryExecutionReads
 MemoryForgetting
 MemoryHeldRelease
 MemoryHeldRevisions
-MemoryInstructions
 MemoryItems
 MemoryJobChecks
 MemoryJobInstructions

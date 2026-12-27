@@ -4,6 +4,7 @@
 // 첫 단계 전에는 모든 대상을 대조한다. 일반 단일 클릭은 같은 문서의 대상 번호가 밀려도 찾는다.
 // 계약과 판정 순서는 docs/features/browser/browser-service/design.md 의 "3단계 바꾸는 동작" 이 갖는다.
 
+import { filledValues } from "./filled-values.ts";
 import type { CDPSession, Locator, Page } from "playwright-core";
 import {
   evaluateIn,
@@ -646,7 +647,7 @@ export function playwrightDriver(
     });
     if (answer.exceptionDetails || !answer.result.value)
       throw new ScreenFailure("page_changed");
-    return answer.result.value;
+    return filledValues.whole(answer.result.value);
   }
   // 끼워진 화면의 요소면 그 화면 안의 번호와 문서, 같은 이름의 수로 바꾼 명령이다. 그 화면이 새로 열렸으면 앞 번호를 찾지 못한다
   function placed<C extends ElementCommand>(

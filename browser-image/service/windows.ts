@@ -121,6 +121,14 @@ export class BrowserWindows {
     renameSync(this.ledger + ".new", this.ledger);
   }
 
+  /** 사람이나 비서가 화면을 조작한 횟수다. 오르기만 한다. 보기만 하는 동작(LOOKS)과 저장한 값 넣기는 세지 않는다. */
+  acts = 0;
+  /**
+   * 저장한 아이디를 넣어 낸 일과 계정, 그때의 조작 횟수다. 다음 화면이 계정을 보이지 않아도 그 계정의 비밀번호를 넣는다.
+   * 그 뒤에 누가 화면을 조작해 횟수가 달라졌으면 다른 계정의 화면일 수 있어 쓰지 않는다.
+   */
+  entered?: { fill: string; account: string; acts: number };
+
   exclusive<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
     const result = this.pending.then(() => {
       if (signal.aborted) throw new DeadlineExceeded();

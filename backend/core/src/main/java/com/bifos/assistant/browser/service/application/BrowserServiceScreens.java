@@ -394,7 +394,7 @@ public class BrowserServiceScreens implements BrowserScreenLink {
 
 
     /** 이 조작을 시킨 대화를 본문에 넣는다. 서비스가 그 뒤에 받은 파일을 이 대화의 것으로 적는다. 모르면 넣지 않는다. */
-    private static void by(Target target, Map<String, Object> body) {
+    static void by(Target target, Map<String, Object> body) {
         if (target.conversationId() != null) {
             body.put(CONVERSATION, String.valueOf(target.conversationId()));
         }

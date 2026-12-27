@@ -32,6 +32,7 @@ import { loginScreenExpression } from "../service/login-screen.ts";
 import { pageExpression } from "../service/page-read.ts";
 import { ScreenFailure } from "../service/sites.ts";
 import { typedCodes } from "../service/typed-codes.ts";
+import { filledValues } from "../service/filled-values.ts";
 import { readScreen } from "../service/screenshot.ts";
 import { Openings } from "../service/openings.ts";
 import { idleOpenings } from "./idle-openings.ts";
@@ -911,12 +912,15 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
   const receiver = new StreamCodec(key, nonce, "response", "login.watch");
   const submitted = [];
   const unread = [];
+  /** 지켜보며 나간 모든 사건과 기록이다. */
+  const sent: unknown[] = [];
   const events = new EventEmitter();
   const socket = Object.assign(new EventEmitter(), {
     bufferedAmount: 0,
     terminate: () => socket.emit("close"),
     send: (bytes, callback) => {
       const message = receiver.open(bytes);
+      sent.push(message);
       if (message.type === "submitted") submitted.push(message);
       if (message.type === "unread") unread.push(message);
       events.emit(message.type);
@@ -929,7 +933,7 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
       key,
       login: new LoginService(windows),
       stream: { windows, port },
-      log: { write: () => {} },
+      log: { write: (entry) => sent.push(entry) },
     },
     nonce,
     5000,
@@ -964,7 +968,7 @@ async function watchSubmits(t, html: (path: string, query: string) => string) {
     }
     return submitted.at(-1);
   };
-  return { page, submit, submitted, unread };
+  return { page, submit, submitted, unread, sent, stop: socket.terminate };
 }
 
 test(
@@ -3543,5 +3547,30 @@ test(
         op,
       );
     }
+  },
+);
+
+// 넣은 값을 기억하면 뒤의 읽기가 가려지므로 이 파일의 맨 끝에 둔다
+test(
+  "서버가 넣었던 비밀번호를 사람이 원격 화면에서 그대로 내면 저장할 값은 원문으로 넘기고, 그 밖의 답과 기록에는 남기지 않는다",
+  { skip: !executablePath, timeout: 20_000 },
+  async (t) => {
+    const { page, submit, sent, stop } = await watchSubmits(
+      t,
+      () =>
+        `<title>${secret}</title><p>${secret}</p><form onsubmit="return false"><input name="username" value="${secret}-id"><input type="password" name="pw"><button>확인</button></form>`,
+    );
+    filledValues.note(secret);
+    // submit 은 낸 값과 받은 값이 같을 때까지 기다린다
+    const event = await submit(secret, "확인");
+    assert.ok(event.values.username === secret + "-id", "아이디가 바뀌었다");
+    stop();
+    const others = sent.map((each) => ({ ...(each as object), values: null }));
+    const seen = filledValues.mask(
+      filledValues.whole(await page.evaluate(pageExpression({ op: "read" }))),
+    );
+    for (const answer of [others, seen])
+      assert.ok(!JSON.stringify(answer).includes("synthetic"), "값이 남았다");
+    assert.ok(JSON.stringify(others).includes("login.watch"), "기록이 없다");
   },
 );

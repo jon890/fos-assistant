@@ -160,10 +160,17 @@ public class DelegatedSubtask extends CreatedAtEntity {
     @Column(name = "view_only_edit", nullable = false, updatable = false)
     private boolean viewOnlyEdit;
 
-    /** 이 일을 받을 때 정한 하루 한도 구분이다. 지금은 품질 평가에서 나온 일만 적고, 그 밖의 줄은 비어 있어 실행마다 쓰는 계정을 따른다. */
+    /**
+     * 이 일을 받을 때 정한 하루 한도 구분이다. 품질 평가에서 나온 일, 사람이 맡긴 스킬, 사람이 시작한 계획만 적고 같은 일의 줄마다 같다. 비서가 답 안에서 맡긴 일과 이 규칙이 생기기 전의 줄은
+     * 비어 있다. 계획은 저장한 뒤 시작할 때 {@code DelegatedSubtaskRepository.acceptPlan} 이 한 번 적는다.
+     */
     @Enumerated(EnumType.STRING)
     @Column(name = "quota_scope", length = 16, updatable = false)
     private QuotaScope quotaScope;
+
+    /** 받을 때 정한 계정이 자기 구독이면 그 범주 id 다. {@link #quotaScope} 와 함께 적는다. */
+    @Column(name = "model_category", length = 64, updatable = false)
+    private String modelCategory;
 
     /** 비서가 이 줄을 맡기며 고른 모델 단계다. 다시 시도하거나 이어 갈 때도 이 단계로 돈다. 비어 있으면 부모 실행의 단계를 따른다. */
     @Enumerated(EnumType.STRING)
@@ -269,13 +276,26 @@ public class DelegatedSubtask extends CreatedAtEntity {
     }
 
 
-    /** 저장하기 전에 품질 평가에서 나온 일인지 적는다. */
-    public DelegatedSubtask inEvaluation(boolean evaluation) {
+    /** 저장하기 전에 그 일을 받을 때 정한 계정을 적는다. */
+    public DelegatedSubtask onAccount(QuotaScope scope, String category) {
         if (id != null) {
-            throw new IllegalStateException("quota scope is written once");
+            throw new IllegalStateException("accepted account is written once");
         }
-        quotaScope = evaluation ? QuotaScope.EVALUATION : null;
+        quotaScope = scope;
+        modelCategory = category;
         return this;
+    }
+
+
+    /**
+     * 이번 시도가 사람이 시켰을 때 정한 계정으로 도는가. 고쳐 다시 줄 세운 줄과 나중에 더한 줄은 고친 답이 새로 맡긴 일이라 거짓이다. 계획은 시작한 뒤 줄 선 시각이 바뀌었는지로, 스킬은 고친
+     * 적이 없는 첫 줄인지로 안다.
+     */
+    public boolean runsAsAccepted() {
+        if (quotaScope == null || evaluation()) {
+            return false;
+        }
+        return startRequestedAt != null ? queuedAt.equals(startRequestedAt) : seq == 0 && editKeys().isEmpty();
     }
 
 

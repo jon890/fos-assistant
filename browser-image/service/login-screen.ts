@@ -199,10 +199,10 @@ export const loginScreen = (command, parts) => {
         return "";
       const name = (src || "").split(/[?#]/)[0].split("/").pop() || "";
       try {
-        return decodeURIComponent(name);
+        return parts.altered(src, decodeURIComponent(name));
       } catch {
         // EUC-KR 로 적은 이름이나 "50%.png" 처럼 풀 수 없는 이름은 적힌 그대로 쓴다
-        return name;
+        return parts.altered(src, name);
       }
     };
     const labelOf = (el) => {
@@ -216,7 +216,7 @@ export const loginScreen = (command, parts) => {
         : picture(el)
           ? ""
           : dom.text(el);
-      return clean(
+      const whole = clean(
         dom.attr(el, "aria-label") ||
           parts.labelText(el) ||
           dom.attr(el, "placeholder") ||
@@ -229,20 +229,22 @@ export const loginScreen = (command, parts) => {
             (image.getAttribute("alt") ||
               fileName(image.getAttribute("src")))) ||
           "",
-      )
-        .slice(0, 80)
-        .trim();
+      );
+      return parts.shorten(whole, 80);
     };
     // 결제 창의 칸은 넣기 전에 autocomplete 를 끈다. 우리가 바꾼 것을 사이트가 바꾼 칸으로 보지 않게 원래 값으로 비교한다
     const autocompletes = (globalThis.__fosAutocompletes ??= new WeakMap());
     const attrs = (el) => ({
-      type: (dom.attr(el, "type") || "").toLowerCase(),
-      name: (dom.attr(el, "name") || "").slice(0, 40),
-      id: (dom.id(el) || "").slice(0, 40),
-      autocomplete: (
-        autocompletes.get(el) ??
-        (dom.attr(el, "autocomplete") || "")
-      ).slice(0, 40),
+      type: parts.altered(
+        dom.attr(el, "type") || "",
+        (dom.attr(el, "type") || "").toLowerCase(),
+      ),
+      name: parts.shorten(dom.attr(el, "name") || "", 40),
+      id: parts.shorten(dom.id(el) || "", 40),
+      autocomplete: parts.shorten(
+        autocompletes.get(el) ?? (dom.attr(el, "autocomplete") || ""),
+        40,
+      ),
     });
     // 링크가 가는 호스트다. 갈 곳 없이 스크립트로만 움직이는 링크(#none)는 비워 단추처럼 쓰는 것을 알 수 있게 한다
     const host = (href) => {
@@ -310,7 +312,10 @@ export const loginScreen = (command, parts) => {
           options[n] = Array.from(el.options)
             .filter((option) => !option.disabled && option.value !== "")
             .slice(0, 30)
-            .map((option) => clean(option.text).slice(0, 40));
+            .map((option) => {
+              const whole = clean(option.text);
+              return parts.shorten(whole, 40);
+            });
       }
       return { top: window === window.top, ok: true, options };
     }
@@ -643,14 +648,13 @@ export const loginScreen = (command, parts) => {
       )
         return "";
       if (!visible(el) || dom.closest(el, "[aria-hidden=true]")) return "";
-      return clean(
+      const whole = clean(
         Array.from(dom.get(el, "childNodes"))
           .filter((node) => node.nodeType === Node.TEXT_NODE)
           .map((node) => node.textContent)
           .join(" "),
-      )
-        .slice(0, 200)
-        .trim();
+      );
+      return parts.shorten(whole, 200);
     };
     // 사이트가 띄운 창(대화 상자)의 글은 문서 전체에서 먼저 30개까지 모아 맨 앞에 dialog 로 둔다. 문서 끝에 붙는 오류 창이 150개 상한이나
     // 크기 상한에 밀려 빠지지 않게 하려는 것이다(docs/features/browser/in-chat-login/design.md 의 「오류 창의 글을 모은다」)
@@ -705,7 +709,7 @@ export const loginScreen = (command, parts) => {
     return {
       top: window === window.top,
       url: location.origin + location.pathname,
-      title: clean(document.title).slice(0, 200).trim(),
+      title: parts.shorten(clean(document.title), 200),
       timeOrigin: performance.timeOrigin,
       texts,
       elements,
@@ -720,7 +724,12 @@ export const loginScreen = (command, parts) => {
 };
 
 /** 화면의 격리된 실행 공간에 보내는 함수 글이다. 공통 판정(screen-parts.ts)을 함께 넣는다. */
-export const loginScreenSource = `(command) => (${loginScreen.toString()})(command, (${screenParts.toString()})())`;
+export const loginScreenSource = `(command) => {
+  const parts = (${screenParts.toString()})();
+  parts.cuts.tail = command?.tail ?? 0;
+  const answer = (${loginScreen.toString()})(command, parts);
+  return parts.cuts.tail ? { ...answer, cuts: [...parts.cuts.found.values()] } : answer;
+}`;
 
 /** 명령 하나를 돌리는 식이다. */
 export function loginScreenExpression(command: unknown = null): string {

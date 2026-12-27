@@ -1,3 +1,4 @@
+import { filledValues } from "./filled-values.ts";
 import { limits } from "./read-values.ts";
 import { loginScreen } from "./login-screen.ts";
 import { readableAddress, submittableAddress } from "./page-address.ts";
@@ -18,15 +19,14 @@ import { screenParts } from "./screen-parts.ts";
 
 // Chromium의 격리된 실행 공간에서 한 번 실행한다. 바깥 모듈의 함수와 값은 functions(아래의 pageFunctions)로 받는다.
 // 역할마다 나눈 함수를 정해 둔 차례로 부르고 결과를 응답으로 묶는다. 뒤의 판정이 앞의 결과를 쓰므로 차례를 바꾸지 않는다.
-const readPage = (command, functions) => {
+const readScreen = (command, functions, parts) => {
   const { limits, readableAddress, submittableAddress } = functions;
-  const parts = functions.screenParts();
   // 화면을 읽을 때부터 비밀번호 칸을 기억해 둔다. 사진 검사(photo-check.ts)가 쓴다
   if (!command?.op || command.op === "read") parts.watchPasswords();
   const purchaseAssigned = command?.purchaseAssigned === true;
   // 이어 읽을 글까지 모두 달라고 했으면 나누기 전의 글을 준다(text-pages.ts)
   const maxText = command?.maxText ?? limits.MAX_TEXT;
-  const text = functions.pageText();
+  const text = functions.pageText({ parts });
   const { cut } = text;
   const traits = functions.pageElement({ parts, text });
 
@@ -160,11 +160,22 @@ const readPage = (command, functions) => {
   };
 };
 
+// 선택자 엔진은 찾은 요소를 그대로 받아야 해서 자른 글(cuts)은 달라고 한 식에만 붙인다
+const readPage = (command, functions) => {
+  const parts = functions.screenParts();
+  parts.cuts.tail = command?.tail ?? 0;
+  const answer = functions.readScreen(command, functions, parts);
+  return parts.cuts.tail
+    ? { ...answer, cuts: [...parts.cuts.found.values()] }
+    : answer;
+};
+
 /**
  * 화면의 격리된 실행 공간에 글자로 넘기는 함수다. 그 안에서는 바깥 모듈의 이름을 쓸 수 없어 읽기 식과 선택자 엔진이 모두 이 목록을 받는다.
  * 역할을 새 파일로 나누면 여기에만 더한다.
  */
 const pageFunctions = {
+  readScreen,
   readableAddress,
   submittableAddress,
   screenParts,
@@ -231,6 +242,9 @@ export function elementSelector(engine: string, command: object): string {
   );
 }
 
+/** 답은 filledValues.whole 로 받는다. */
 export function pageExpression(command: object | null = null): string {
-  return `(${readPage.toString()})(${JSON.stringify(command)},${functionsSource})`;
+  const { tail } = filledValues;
+  const given = tail ? { ...command, tail } : command;
+  return `(${readPage.toString()})(${JSON.stringify(given)},${functionsSource})`;
 }

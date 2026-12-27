@@ -23,6 +23,7 @@ import { ScreenFailure, siteHost } from "./sites.ts";
 import type { DialogGuard } from "./dialog-guard.ts";
 import { ActionLog } from "./action-log.ts";
 import { RequestVerifier } from "./auth.ts";
+import { filledValues } from "./filled-values.ts";
 import { LoginService } from "./login-service.ts";
 import { ReceivedFiles, SWEEP_MS } from "./files.ts";
 import { installStream } from "./stream.ts";
@@ -40,6 +41,7 @@ import {
   ERROR_CODES,
   type ErrorCode,
   HEADERS,
+  LOOKS,
   OPERATIONS,
   type Operation,
   UNSIGNED_CODES,
@@ -90,15 +92,6 @@ export class RejectLog {
 
 /** 파일을 받게 할 수 있는 조작이다. 받은 파일이 이 조작 뒤의 것인지 가릴 때 쓴다. */
 const OPENS_FILE = new Set<Operation>(["screen.navigate", "screen.act"]);
-
-/** 화면을 읽기만 하는 로그인 동작이다. 비서가 누르기 전마다 부르므로 화면을 움직인 일로 적으면 제 대화의 파일도 모르는 파일이 된다. */
-const LOOKS_ONLY = new Set<Operation>([
-  "login.read",
-  "login.site-display",
-  "login.picture",
-  "login.tabs",
-  "login.marked",
-]);
 
 export interface ServiceOptions {
   key: Buffer | null;
@@ -178,9 +171,17 @@ async function run(
       { once: true },
     ),
   );
+  // 동작을 시작하기 전에 거절하면 아무도 마감을 기다리지 않는다. 받지 않은 거절은 서비스 프로세스를 끝낸다
+  deadline.catch(() => {});
   try {
-    if (operation.startsWith("login.") || operation === "cookies.clear") {
-      if (!LOOKS_ONLY.has(operation)) options.files?.touched();
+    // 줄을 서는 동작은 시작할 때 한 번 더 센다
+    if (operation !== "secret.fill" && !LOOKS.has(operation))
+      options.login?.acted();
+    if (/^(?:login|secret)\.|^cookies\.clear$/.test(operation)) {
+      // 값 넣기는 대화 번호가 봉인한 본문에 있어, 푼 뒤에 그 대화의 조작으로 적는다
+      // 비서가 누르기 전마다 부르는 읽기까지 적으면 제 대화의 파일도 모르는 파일이 된다
+      if (operation !== "secret.fill" && !LOOKS.has(operation))
+        options.files?.touched();
       const parts = {
         method: request.method!,
         path: request.url!,
@@ -191,21 +192,31 @@ async function run(
         body,
       };
       const result = await Promise.race([
-        options.login!.run(operation, options.key!, parts, controller.signal),
+        options.login!.run(
+          operation,
+          options.key!,
+          parts,
+          controller.signal,
+          (conversation) => (acted = options.files?.acted(conversation)),
+        ),
         deadline,
       ]);
+      // 봉인하기 전에 가렸다
       return { status: 200, body: { ok: true, result } };
     }
     if (operation.startsWith("file.")) {
       const result = await Promise.race([
         options.files!.run(
           operation,
-          JSON.parse(body.toString("utf8")),
+          filledValues.restore(JSON.parse(body.toString("utf8")), "file"),
           controller.signal,
         ),
         deadline,
       ]);
-      return { status: 200, body: { ok: true, result } };
+      return {
+        status: 200,
+        body: { ok: true, result: filledValues.mask(result) },
+      };
     }
     if (OPENS_FILE.has(operation))
       acted = options.files?.acted(
@@ -225,7 +236,10 @@ async function run(
         : screen
           ? options.screen!.run(
               operation,
-              JSON.parse(body.toString("utf8")),
+              // 주소로 여는 동작은 가린 주소를 그대로 받는다. 같은 사이트로 갈 때만 screen.navigate 가 되돌린다
+              operation === "screen.navigate" || operation === "document.read"
+                ? JSON.parse(body.toString("utf8"))
+                : filledValues.restore(JSON.parse(body.toString("utf8"))),
               caller,
               controller.signal,
               inspected,
@@ -243,14 +257,14 @@ async function run(
     const result = await Promise.race([work, deadline]);
     return {
       status: 200,
-      body: { ok: true, result },
+      body: { ok: true, result: filledValues.mask(result) },
       // 누르다 창 때문에 멈춘 것도 성공 응답이다. 글 없이 종류만 기록한다
       kind: "dialog" in result ? "dialog" : undefined,
     };
   } catch (error) {
     if (error instanceof ScreenFailure) {
       const result = failure(error.code);
-      Object.assign(result.body, error.detail);
+      Object.assign(result.body, filledValues.mask(error.detail));
       return result;
     }
     if (error instanceof DeadlineExceeded || controller.signal.aborted) {
@@ -261,7 +275,7 @@ async function run(
           : "timeout",
       );
       await dialogs?.settle();
-      Object.assign(result.body, dialogs?.detail());
+      Object.assign(result.body, filledValues.mask(dialogs?.detail()));
       return result;
     }
     if (error instanceof ChromiumUnreachable)

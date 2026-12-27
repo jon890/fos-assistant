@@ -225,7 +225,7 @@ public class ProductOffers {
         }
         offer.choose(JSON.writeValueAsString(written));
         ProductOfferIntakeService.publishAfterCommit(events, offer);
-        return new CardTurnInput(message, instruction);
+        return new CardTurnInput(message, instruction, offer.originExecutionId());
     }
 
 

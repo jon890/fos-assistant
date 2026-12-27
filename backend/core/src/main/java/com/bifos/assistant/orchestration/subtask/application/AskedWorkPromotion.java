@@ -65,8 +65,9 @@ class AskedWorkPromotion {
         if (!task.isBlank()) {
             name = WorkViews.clip(name + " · " + SentTextHandover.withoutNotice(task).lines().findFirst().orElse(""), WorkStepOrder.NAME_MAX_CHARS);
         }
+        QuotaScope evaluation = top.quotaScope() == QuotaScope.EVALUATION ? QuotaScope.EVALUATION : null;
         DelegatedSubtask row = subtasks.save(DelegatedSubtask.promoted(top.userId(), top.conversationId(), top.agentId(),
-            top.id(), name, task, top.hermesSessionId(), top.startedAt()).inEvaluation(top.quotaScope() == QuotaScope.EVALUATION).onTier(runs.pickedTierOf(top.id())));
+            top.id(), name, task, top.hermesSessionId(), top.startedAt()).onAccount(evaluation, null).onTier(runs.pickedTierOf(top.id())));
         row.joinWork(row.id());
         texts.seal(row);
         List<Long> ids = DelegationRuns.idsUnder(top.id(), tree).stream().sorted().toList();

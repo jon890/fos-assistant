@@ -58,9 +58,7 @@ public class ModelCategoryAvailability {
         Optional<ModelProviderDeclaration> declaration = known.get().stream()
             .filter(it -> it.id().equals(category))
             .findFirst();
-        if (declaration.isEmpty()
-            || agent.visibility() != AgentVisibility.PRIVATE
-            || !Objects.equals(agent.ownerUserId(), user.id())) {
+        if (declaration.isEmpty() || !ownedPrivately(user, agent)) {
             return CategoryUse.NOT_OFFERED;
         }
         PersonalCredentials reader = credentials.getIfAvailable();
@@ -70,6 +68,12 @@ public class ModelCategoryAvailability {
         return authenticated(agent, declaration.get().hermesProvider())
             ? CategoryUse.USABLE
             : CategoryUse.NOT_AUTHENTICATED;
+    }
+
+
+    /** 요청자의 비공개 에이전트인가. 개인 구독 토큰은 이런 에이전트에서만 쓴다. */
+    public boolean ownedPrivately(CurrentUser user, Agent agent) {
+        return agent.visibility() == AgentVisibility.PRIVATE && Objects.equals(agent.ownerUserId(), user.id());
     }
 
 
