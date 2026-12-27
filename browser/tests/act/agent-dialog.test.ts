@@ -31,11 +31,8 @@ test("창에 답하는 단계는 혼자일 때만 받고, 다른 단계와 섞�
     steps,
   });
   assert.ok(parseAct(body([click])), "누르기만 있으면 조작이다");
-  assert.deepEqual(parseDialogStep([step]), {
-    dialog: 3,
-    accept: true,
-    text: undefined,
-  });
+  const { action: _, ...parsed } = { ...step, text: undefined };
+  assert.deepEqual(parseDialogStep([step]), parsed);
   assert.equal(
     parseDialogStep([{ ...step, text: "가".repeat(500) }])?.text?.length,
     500,
@@ -93,13 +90,8 @@ function startup() {
     },
     async answer(id: number, accept: boolean, text?: string) {
       const before = sent.length;
-      child.emit("message", {
-        type: "agent_answer",
-        tabId: "A",
-        id,
-        accept,
-        text,
-      });
+      const request = { tabId: "A", id, accept, text };
+      child.emit("message", { type: "agent_answer", ...request });
       await new Promise(setImmediate);
       return sent.slice(before).find((m) => m.type === "agent_answered")
         ?.result;
