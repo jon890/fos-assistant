@@ -82,24 +82,29 @@ const NAMED: Record<string, string> = {
   "|": "verbar|vert|verticalline",
   "}": "rcub|rbrace",
 };
-/** 글자 사이에 끼어도 보이는 글은 같은 것이다. 빈칸과 보이지 않는 글자다. */
-const BETWEEN = "[\\s\\u00ad\\u200b-\\u200d\\u2060]*";
+/** 화면이 줄이거나 끼워 보일 수 있는 글자다. 빈칸과 보이지 않는 글자다. */
+const BLANK = "\\s\\u00ad\\u200b-\\u200d\\u2060";
+/**
+ * 값에서 빈칸으로 다루는 묶음이다. 빈칸을 + 와 %20 으로 적은 꼴이 빈칸 옆에 있으면 함께 묶는다. 나누면 이어진 빈칸을 어느 쪽이 갖는지 모두 해 보느라
+ * 긴 글에서 서비스가 멈춘다.
+ */
+const BLANKS = new RegExp(`(?:[${BLANK}+]|%20|%c2%a0)+`, "giu");
 
 /**
  * 그 값을 찾는 식이다. 주소에 담기며 글자마다 다르게 바뀐 꼴과, 화면이 대소문자나 빈칸을 바꿔 보인 꼴도 같은 값으로 본다.
  * html 이면 바이트로 읽은 HTML 원문에서 찾는 식이고, 글자를 번호나 이름으로 바꿔 적은 꼴도 찾는다.
+ *
+ * 이웃한 두 조각이 같은 글자를 나눠 갖지 않게 만든다. 그래야 긴 글에서도 걸리는 시간이 길이에 비례한다.
  */
 function pattern(value: string, html = false) {
-  // 이어진 빈칸은 화면에서 하나로 줄어든다
-  const letters = Array.from(value.replace(/\s+/g, " "));
   const digits = /^\d+$/.test(value);
-  const found = letters.map((each) => {
+  const blank =
+    `(?:[${BLANK}+]|%(?:25)?20|%2b|%c2%a[0d]|%e2%80%8[b-d]|%e2%81%a0` +
+    `${html ? "|&nbsp;?|&#0*(?:32|160);?|&#x0*(?:20|a0);?|\\xc2|\\xe2\\x80[\\x8b-\\x8d]|\\xe2\\x81\\xa0" : ""})`;
+  const letter = (each: string) => {
     const bytes = [...Buffer.from(each)]
       .map((byte) => "%" + byte.toString(16).padStart(2, "0"))
       .join("");
-    // 빈칸은 양식이 + 로, 역슬래시는 주소가 / 로 바꾼다
-    if (each === " ")
-      return `(?:\\s|\\+|%20|%c2%a0${html ? "|&nbsp;?|&#0*(?:32|160);?|&#x0*(?:20|a0);?|\\xc2" : ""})+`;
     const code = each.codePointAt(0)!;
     // 원문에 적힌 바꾼 꼴을 먼저 본다. & 글자만 먼저 가리면 뒤의 이름이 남는다
     const written = html
@@ -109,10 +114,22 @@ function pattern(value: string, html = false) {
       /[\\^$.*+?()[\]{}|/]/,
       "\\$&",
     );
+    // 역슬래시는 주소가 / 로 바꾼다
     return `(?:${written}${same}|${bytes}${each === "\\" ? "|\\/" : ""})`;
-  });
+  };
   // 숫자는 띄어 쓴 다른 번호와 겹치기 쉬워 붙은 것만 찾는다
-  return new RegExp(found.join(html || digits ? "" : BETWEEN), "giu");
+  const between = html || digits ? "" : `[${BLANK}]*`;
+  const word = (text: string) => Array.from(text, letter).join(between);
+  let source = "";
+  let end = 0;
+  for (const { 0: run, index } of value.matchAll(BLANKS)) {
+    if (!new RegExp(`[${BLANK}]`, "u").test(run)) continue;
+    source += word(value.slice(end, index));
+    // 값이 빈칸으로 시작하면 이어진 빈칸의 첫 자리에서만 찾는다
+    source += `${index ? "" : `(?<!${blank})`}${blank}+`;
+    end = index + run.length;
+  }
+  return new RegExp(source + word(value.slice(end)), "giu");
 }
 
 /** 숫자뿐인 값은 더 긴 번호나 금액의 일부일 때 가리지 않는다. 가리면 화면의 금액을 잘못 읽는다. 주소가 바꿔 적은 글자(%80)의 끝 숫자는 세지 않는다. */

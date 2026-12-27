@@ -452,6 +452,98 @@ test("문서 원문이 비밀번호의 기호를 이름으로 바꿔 적어도 �
   );
 });
 
+test("같은 글자가 길게 이어진 화면도 어떤 모양의 비밀번호를 기억했든 멈추지 않고 가린다", () => {
+  const long = 20_000;
+  const values = [
+    ...["my pw one", "a b c d e", " lead pw", "pw end ", "a + + b", "a %20 b"],
+    ...[
+      "****",
+      "aaaaaaab",
+      "a*a*a*",
+      "1111",
+      "11112",
+      "a\u200b\u200bbcd",
+      "&#32 &",
+    ],
+  ];
+  const runs = [
+    " ",
+    "*",
+    "a",
+    "1",
+    "+",
+    "%20",
+    "\u00a0",
+    "\u200b",
+    "&nbsp;",
+    "&#32;",
+  ];
+  for (const value of values) {
+    const filled = new FilledValues();
+    filled.note(value);
+    for (const run of runs)
+      for (const text of [
+        run.repeat(long),
+        value.trim()[0] + run.repeat(long),
+        value.slice(0, -1) + run.repeat(long),
+        value.replace(/\s/, run.repeat(long)).slice(0, -1),
+      ]) {
+        const at = performance.now();
+        filled.mask({
+          text,
+          url: "https://a.test/?q=" + text,
+          click_key: "k:" + JSON.stringify([text]),
+          htmlBase64: Buffer.from(text).toString("base64"),
+        });
+        filled.whole({ cuts: [[text, text.slice(0, 50)]] });
+        filled.shown(text);
+        const took = performance.now() - at;
+        assert.ok(took < 1000, `${value} | ${run} | ${took}ms`);
+      }
+  }
+});
+
+test("빈칸이 여럿이거나 + 가 붙은 비밀번호도 화면, 주소, 문서 원문에서 가린다", () => {
+  for (const value of [
+    "my pw one",
+    " lead pw",
+    "a +b cd",
+    "a + + b",
+    "x %20y z",
+  ]) {
+    const filled = new FilledValues();
+    filled.note(value);
+    const form = new URLSearchParams({ q: value }).toString();
+    for (const shown of [
+      value,
+      value.replaceAll(" ", " ".repeat(1200)),
+      value.replaceAll(" ", " \u200b\u00a0 "),
+      value.toUpperCase(),
+    ]) {
+      const { text } = filled.mask({ text: `<${shown}>` });
+      assert.match(text, /^<\s*\[가린 값\]\s*>$/, JSON.stringify(shown));
+      const html = Buffer.from(`<${shown}>`).toString("base64");
+      const masked = Buffer.from(
+        filled.mask({ htmlBase64: html }).htmlBase64,
+        "base64",
+      ).toString();
+      assert.match(masked, /^<\s*hidden-value\s*>$/, JSON.stringify(shown));
+    }
+    for (const query of [
+      form,
+      "q=" + encodeURIComponent(value),
+      "q=" + encodeURI(value),
+    ])
+      assert.equal(
+        filled
+          .mask({ url: "https://a.test/?" + query })
+          .url.replace(/%20|\+/g, ""),
+        "https://a.test/?q=hidden-value",
+        query,
+      );
+  }
+});
+
 test("양식이 주소에 담으며 바꾼 비밀번호도 가린다", () => {
   const value = "p@s s!~한";
   const filled = new FilledValues();
