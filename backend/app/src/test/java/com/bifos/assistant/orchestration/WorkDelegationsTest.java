@@ -216,6 +216,24 @@ class WorkDelegationsTest extends SubtaskTestSupport {
 
 
     @Test
+    @DisplayName("구매 단추를 막은 줄을 사용자가 고쳐 달라고 해 새 지시로 다시 하면, 앞 지시에서 막은 기록을 지운다")
+    void forgetsBlockedPurchaseWhenRedone() {
+        AgentExecution origin = originTurn();
+        String old = held("[B1]");
+        Long workId = create(dad, origin, "blocked", List.of(step("a", old, List.of())), null).workId();
+        eventually(() -> row(workId, 0).currentExecutionId() != null, "줄이 돈다");
+        Long subtask = row(workId, 0).id();
+        blockPurchase(row(workId, 0).currentExecutionId());
+        assertThat(blockedScreens.leftBy(subtask)).isTrue();
+
+        assertThat(create(dad, origin, "blocked-2", List.of(redo("a2", "[B2]", subtask, List.of())), workId).accepted()).isTrue();
+
+        assertThat(blockedScreens.leftBy(subtask)).isFalse();
+        release(old);
+    }
+
+
+    @Test
     @DisplayName("돌던 줄을 고치면 옛 실행과 남은 승인을 정리하고, 옛 실행이 끝나기 전에는 새 시도를 시작하지 않는다")
     void redoesRunningSubtaskAfterOldRunStops() {
         AgentExecution origin = originTurn();
