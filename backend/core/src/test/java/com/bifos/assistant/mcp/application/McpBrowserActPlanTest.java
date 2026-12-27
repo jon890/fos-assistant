@@ -80,7 +80,7 @@ class McpBrowserActPlanTest {
             .thenReturn(PageActResult.blocked("T1", PageActBlock.PROTECTED_FORM));
 
         String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
-            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+            null, PageActScreen.unread("T1", List.of()), cover -> cover, dialogs -> dialogs));
 
         assertThat(reply).contains("isError=true", "act_blocked", "protected_form", "같은 조작을 다시 부르지 않는다", "browser_handoff").doesNotContain("screen_changed");
     }
@@ -94,7 +94,7 @@ class McpBrowserActPlanTest {
             .thenReturn(PageActResult.blocked("T1", PageActBlock.CHECKOUT_UNCHECKED));
 
         String reply = String.valueOf(PLAN.execute(acts, null, caller(7L), new BrowserActRequest("T1", "s", "신청서", "example.com", List.of(), null, false, null),
-            null, PageActScreen.unread("T1", List.of()), cover -> cover));
+            null, PageActScreen.unread("T1", List.of()), cover -> cover, dialogs -> dialogs));
 
         assertThat(reply).contains("isError=true", "act_unchecked", "browser_page_read", "한 번만 더").doesNotContain("act_blocked", "checkout_page", "browser_handoff");
     }

@@ -13,17 +13,22 @@ import com.bifos.assistant.browser.domain.OwnedSite;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.BrowserOwnedSites;
 import com.bifos.assistant.mcp.browser.application.BrowserPurchaseGrant;
+import com.bifos.assistant.mcp.application.McpBrowserTabDefinitions;
+import com.bifos.assistant.mcp.browser.application.support.DialogAnswerReplies;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
  * 비서가 고른 답을 사이트가 띄운 창에 전하기 전의 경계다(docs/features/browser/assistant-login/design.md 의 「확인 창」).
  *
  * <p>구매를 맡긴 일, 그 일이 쓰던 탭, 마지막에 결제나 인증 화면으로 읽은 탭의 창은 답을 보내기 전에 사람 몫으로 거절한다. 창의 글을 낱말로 판단하지 않는다. 브라우저
- * 사용 허락과 차례는 다른 화면 도구처럼 부르는 쪽이 먼저 본다. 아직 비서의 도구에 잇지 않아 부르는 곳이 없다.
+ * 사용 허락과 차례는 다른 화면 도구처럼 부르는 쪽이 먼저 본다.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class McpBrowserDialogAnswers {
@@ -31,6 +36,28 @@ public class McpBrowserDialogAnswers {
     private final BrowserPurchaseGrant purchase;
     private final BrowserOwnedSites ownedSites;
     private final BrowserDialogAnswers answers;
+
+
+    /**
+     * 결과에 번호를 담아 비서가 답하게 해도 되는 창인가. 지금 화면의 탭과 창이 뜬 탭을 모두 본다. 확인하지 못하면 사람이 답할 창으로 둔다. 읽은 뒤 바뀔 수 있어
+     * {@link #answer} 가 답하기 직전에 다시 본다.
+     */
+    public boolean answerable(McpCaller caller, PageDialog open) {
+        try {
+            Optional<CdpTarget> current = tabs.current(caller.browserKey());
+            return open.number() != null && current.isPresent() && !purchase.dialogHumanOnly(caller, current.get().id(), current.get().url())
+                && (open.tabId().equals(current.get().id()) || !purchase.dialogHumanOnly(caller, open.tabId(), url(caller, open.tabId())));
+        } catch (RuntimeException ex) {
+            log.warn("답할 수 있는 창인지 확인하지 못했다 executionId={} kind={}", caller.executionId(), ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+
+    /** 답한 결과의 도구 답이다. 사람이 가져갔거나 브라우저가 꺼진 결과는 조작과 같은 안내를 쓰므로 부르는 쪽이 먼저 답한다. */
+    public static Map<String, Object> reply(McpBrowserTabDefinitions resources, DialogAnswered answered) {
+        return DialogAnswerReplies.reply(resources, answered);
+    }
 
 
     /**

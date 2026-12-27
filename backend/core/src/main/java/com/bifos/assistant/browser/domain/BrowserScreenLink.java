@@ -123,9 +123,22 @@ public interface BrowserScreenLink {
      *
      * @param open 닫지 않고 남긴 창. 사람이 답해야 화면을 다시 읽고 누를 수 있다. 없으면 null
      * @param closed 서비스가 확인으로 닫은 {@code alert} 들
+     * @param answerable 남긴 창에 비서가 답해도 된다고 확인했는가. 비서 도구가 확인하기 전에는 거짓이고, 거짓이면 창의 번호를 비서에게 주지 않는다
      */
-    record PageDialogs(PageDialog open, List<PageDialog> closed) {
+    record PageDialogs(PageDialog open, List<PageDialog> closed, boolean answerable) {
+
+
         public static final PageDialogs NONE = new PageDialogs(null, List.of());
+
+        public PageDialogs(PageDialog open, List<PageDialog> closed) {
+            this(open, closed, false);
+        }
+
+
+        /** 남긴 창에 비서가 답해도 된다고 확인한 것이다. */
+        public PageDialogs allowAnswer() {
+            return new PageDialogs(open, closed, true);
+        }
 
 
         /** 닫은 글만 남긴다. 사람이 이미 화면을 쥐었으면 남은 창은 그 사람이 본다. */
@@ -136,7 +149,8 @@ public interface BrowserScreenLink {
 
         /** 이어진 두 동작이 만난 창을 합친다. 앞 동작이 닫은 글을 잃지 않게 한다. */
         public PageDialogs and(PageDialogs next) {
-            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList());
+            return new PageDialogs(next.open() != null ? next.open() : open, Stream.concat(closed.stream(), next.closed().stream()).toList(),
+                next.open() != null ? next.answerable() : answerable);
         }
     }
 

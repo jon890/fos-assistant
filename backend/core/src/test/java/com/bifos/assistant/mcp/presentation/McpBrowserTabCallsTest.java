@@ -1,5 +1,9 @@
 package com.bifos.assistant.mcp.presentation;
 
+import com.bifos.assistant.mcp.browser.application.dto.MoneyPress;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.mcp.browser.application.McpBrowserLoginNeededTool;
 import com.bifos.assistant.mcp.application.McpBrowserTabTools;
@@ -9,6 +13,7 @@ import com.bifos.assistant.usage.execution.domain.AgentExecution;
 import java.util.UUID;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -52,20 +57,74 @@ class McpBrowserTabCallsTest {
 
 
     @Test
-    @DisplayName("창에 답하는 단계는 아직 비서에게 주지 않아 모르는 단계로 거절하고 도구에 넘기지 않는다")
-    void refusesDialogStep() {
+    @DisplayName("창에 답하는 단계 하나는 번호와 고른 답, 글, 확인하면 생길 일을 그대로 도구에 넘긴다")
+    void passesDialogStep() {
         var json = JsonMapper.builder().build();
         var tools = mock(McpBrowserTabTools.class);
         var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
         var caller = mock(McpCaller.class);
         when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
 
-        for (var step : List.of("{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}", "{\"action\":\"dialog\",\"ref\":\"e1\"}")) {
-            var request = json.readTree("{\"steps\":[" + step + "]}");
-            assertThat(calls.act(caller, json.valueToTree(1), request)).as(step).containsKey("error");
-        }
+        calls.act(caller, json.valueToTree(1), json.readTree("""
+            {"steps":[{"action":"dialog","dialog":3,"accept":true,"text":"장보기"}],"money":{"kind":"none","purchase_button":false,"effect":"이름을 저장한다"}}
+            """));
+        calls.act(caller, json.valueToTree(2), json.readTree("{\"steps\":[{\"action\":\"dialog\",\"dialog\":4,\"accept\":false}]}"));
+
+        verify(tools).answerDialog(caller, 3, true, "장보기", new MoneyPress(MoneyPress.Kind.NONE, false, "이름을 저장한다"));
+        verify(tools).answerDialog(caller, 4, false, null, null);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "[{\"action\":\"dialog\",\"accept\":true}]",
+        "[{\"action\":\"dialog\",\"dialog\":3}]",
+        "[{\"action\":\"dialog\",\"dialog\":0,\"accept\":true}]",
+        "[{\"action\":\"dialog\",\"dialog\":\"3\",\"accept\":true}]",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":\"true\"}]",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":false,\"text\":\"글\"}]",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true,\"ref\":\"e1\"}]",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true},{\"action\":\"click\",\"ref\":\"e1\"}]",
+        "[{\"action\":\"click\",\"ref\":\"e1\"},{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}]",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}],\"purchase\":true",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}],\"submission\":{}",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}],\"handoff_required\":true",
+        "[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true}],\"money\":{\"kind\":\"none\"}"})
+    @DisplayName("번호나 답이 없거나 맞지 않는 요청, 다른 단계나 구매, 넘기기 인자와 섞은 요청은 거절하고 도구에 넘기지 않는다")
+    void refusesMalformedDialogStep(String steps) {
+        var json = JsonMapper.builder().build();
+        var tools = mock(McpBrowserTabTools.class);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), null);
+        var caller = mock(McpCaller.class);
+        when(caller.originExecution()).thenReturn(mock(AgentExecution.class));
+
+        assertThat(calls.act(caller, json.valueToTree(1), json.readTree("{\"steps\":" + steps + "}"))).containsKey("error");
         verifyNoInteractions(tools);
-        assertThat(new McpBrowserTabDefinitions().all().toString()).doesNotContain("\"dialog\"", "accept");
+    }
+
+
+    @Test
+    @DisplayName("창에 넣을 글은 도구 정의의 상한까지만 받고, 격리 문항의 창 단계는 실제 도구로 가지 않는다")
+    void limitsDialogTextAndRefusesSynthetic() throws Exception {
+        var json = JsonMapper.builder().build();
+        try (var input = new ClassPathResource("mcp/browser-tools.json").getInputStream()) {
+            assertThat(json.readTree(input).at("/limits/dialog").intValue()).isEqualTo(McpBrowserTabTools.MAX_DIALOG);
+        }
+        String step = "{\"steps\":[{\"action\":\"dialog\",\"dialog\":3,\"accept\":true,\"text\":\"%s\"}]}";
+        var tools = mock(McpBrowserTabTools.class);
+        var synthetic = mock(SyntheticBrowser.class);
+        var calls = new McpBrowserTabCalls(tools, null, null, null, null, null, new McpBrowserTabDefinitions(), synthetic);
+        var caller = mock(McpCaller.class);
+        var run = mock(AgentExecution.class);
+        when(caller.originExecution()).thenReturn(run);
+        assertThat(calls.act(caller, json.valueToTree(1), json.readTree(step.formatted("가".repeat(501))))).containsKey("error");
+        verifyNoInteractions(tools);
+        calls.act(caller, json.valueToTree(2), json.readTree(step.formatted("가".repeat(500))));
+        verify(tools).answerDialog(caller, 3, true, "가".repeat(500), null);
+
+        when(run.hermesSessionId()).thenReturn(RunSession.syntheticSession(RunSession.newQualitySessionId(UUID.randomUUID())));
+        assertThat(calls.act(caller, json.valueToTree(3), json.readTree(step.formatted("글")))).containsKey("error");
+        verifyNoMoreInteractions(tools, synthetic);
     }
 
 

@@ -38,6 +38,10 @@ public interface BrowserClickReplies {
     Map<String, Object> clickWaiting(PageDialogs dialogs);
 
 
+    /** 비서가 답할 수 있는 창이면 그렇게 표시한다. 창을 결과에 담기 전에 부른다. */
+    PageDialogs offered(McpCaller caller, PageDialogs dialogs);
+
+
     /** 확인 창이 떠 있어 하지 못했거나 누르다 멈춘 결과다. */
     Map<String, Object> dialogOpen(PageDialogs dialogs, boolean acted);
 

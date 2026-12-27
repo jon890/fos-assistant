@@ -1,5 +1,6 @@
 package com.bifos.assistant.mcp.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -123,7 +124,7 @@ class ChoiceOrderSheetActTest {
         tools = new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class), sites, frames, acts, access, grant, logs, trail, ownedSites,
             guard, TestBrowserScopes.none(), new McpBrowserClicks(tabs, acts, ownedSites, guard, grant, sites, frames, trail, TestBrowserScopes.none(), RESOURCES, pages),
             RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class), pages, new BrowserReadNotices(),
-            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites, null));
+            new MoneyPressGate(new MoneyActionJudge(run -> Optional.empty()), grant, new McpBrowserRetries(), RESOURCES, sites, null), mock(McpBrowserDialogAnswers.class));
         shows(true, "[필수] 결제 대행 서비스 약관 동의");
         tools.read(caller);
     }

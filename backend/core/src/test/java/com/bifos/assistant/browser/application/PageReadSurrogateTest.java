@@ -1,5 +1,6 @@
 package com.bifos.assistant.browser.application;
 
+import com.bifos.assistant.mcp.browser.application.service.McpBrowserDialogAnswers;
 import static com.bifos.assistant.browser.domain.BrowserKeys.browser;
 import com.bifos.assistant.browser.application.dto.BrowserTurnAnswer;
 import com.bifos.assistant.mcp.browser.application.BrowserSiteTerms;
@@ -126,7 +127,7 @@ class PageReadSurrogateTest {
         when(owned.sites(any())).thenReturn(Optional.of(List.of()));
         return new McpBrowserTabTools(control, tabs, mock(BrowserTabRequests.class),
             new BrowserToolSites(), mock(BrowserRunFrames.class), null, new BrowserToolAccess(mock(BrowserStartPolicy.class), null, null, grantedTurns(), TestBrowserScopes.none(), RESOURCES), mock(BrowserPurchaseGrant.class), null, mock(TaskKnowledgeTrail.class), owned, mock(LoginScreenGuard.class), TestBrowserScopes.none(), mock(McpBrowserClicks.class), RESOURCES, new McpBrowserActPlan(RESOURCES), mock(BrowserSiteTerms.class),
-            new BrowserWorkPages(), new BrowserReadNotices(), mock(MoneyPressGate.class));
+            new BrowserWorkPages(), new BrowserReadNotices(), mock(MoneyPressGate.class), mock(McpBrowserDialogAnswers.class));
     }
 
 

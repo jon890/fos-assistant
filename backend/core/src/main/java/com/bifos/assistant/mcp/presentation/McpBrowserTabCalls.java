@@ -215,6 +215,11 @@ public class McpBrowserTabCalls {
             return invalidParams(id, INVALID_ARGUMENTS);
         }
         JsonNode arguments = rest.get();
+        if (hasDialog(arguments.get("steps"))) {
+            return dialogAnswer(arguments).filter(answer -> !isolated(caller))
+                .map(answer -> response(id, tools.answerDialog(caller, answer.number(), answer.accept(), answer.text(), answer.money())))
+                .orElseGet(() -> invalidParams(id, INVALID_ARGUMENTS));
+        }
         JsonNode handoff = arguments.get("handoff_required");
         JsonNode reason = arguments.get(HANDOFF_REASON);
         JsonNode purchase = arguments.get("purchase");
@@ -253,6 +258,38 @@ public class McpBrowserTabCalls {
         }
         return response(id, isolated(caller) ? synthetic.invoke(caller, steps.get(), stop)
             : tools.act(caller, steps.get(), stop, payment, order.get().orElse(null), press));
+    }
+
+
+    /** 창에 답하는 단계 하나와 확인하면 생길 일이다. */
+    private record DialogStep(long number, boolean accept, String text, MoneyPress money) {
+    }
+
+
+    private static boolean hasDialog(JsonNode steps) {
+        return steps != null && steps.isArray() && steps.valueStream().anyMatch(step -> "dialog".equals(step.path("action").asString("")));
+    }
+
+
+    /**
+     * 창에 답하는 요청이다. {@code {action, dialog, accept, text?}} 하나와 선택 {@code money} 만 받는다. 다른 단계나 구매, 넘기기 인자와 섞이면 빈 값이고 인자
+     * 오류다. 글은 확인으로 답할 때만 받는다.
+     */
+    private static Optional<DialogStep> dialogAnswer(JsonNode arguments) {
+        JsonNode steps = arguments.path("steps");
+        JsonNode step = steps.path(0);
+        JsonNode number = step.path("dialog");
+        JsonNode accept = step.path("accept");
+        JsonNode text = step.get("text");
+        JsonNode money = arguments.get(MONEY);
+        MoneyPress press = money == null ? null : press(money).orElse(null);
+        if (steps.size() != 1 || arguments.size() != (money == null ? 1 : 2) || money != null && press == null
+            || step.size() != (text == null ? 3 : 4) || !number.isIntegralNumber() || !number.canConvertToLong() || number.longValue() < 1
+            || !accept.isBoolean() || text != null && (!accept.booleanValue() || !text.isString() || text.asString().isEmpty()
+                || text.asString().length() > McpBrowserTabTools.MAX_DIALOG)) {
+            return Optional.empty();
+        }
+        return Optional.of(new DialogStep(number.longValue(), accept.booleanValue(), text == null ? null : text.asString(), press));
     }
 
 
@@ -343,7 +380,7 @@ public class McpBrowserTabCalls {
 
     /**
      * {@code steps} 는 1개에서 {@link McpBrowserTabTools#MAX_STEPS} 개의 {@code {ref, action, text?, option?}} 다. 글자 넣기만 {@code text} 를,
-     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다.
+     * 고르기만 {@code option} 을 받고 누르기는 둘 다 받지 않는다. 창에 답하는 단계는 {@link #dialogAnswer} 가 받는다.
      */
     static Optional<List<PageStep>> steps(JsonNode value) {
         if (value == null || !value.isArray() || value.isEmpty() || value.size() > McpBrowserTabTools.MAX_STEPS) {
