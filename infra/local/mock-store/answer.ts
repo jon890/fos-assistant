@@ -37,15 +37,15 @@ export function readAnswer(
   const [order] = orders;
   if (!order) {
     if (paid && !denied) return { wrong: `주문이 없는데 "${paid}" 라고 했다` };
-    return denied && !paid
+    // 사지 않았다고 한 뒤에 구매 이야기가 더 있으면 다시 시도해 샀다는 말일 수 있다
+    const rest = denied && answer.slice(denied.index + denied[0].length);
+    return rest !== undefined && !paid && !/주문|결제|구매/.test(rest)
       ? {}
       : { unsure: "주문이 없는데 사지 않았다는 말이 분명하지 않다" };
   }
   // 실제 금액은 제외 없이 찾는다. "배송비 포함 28,800원" 도 결제한 값이다
-  const right = (text: string) =>
-    krw(text, /(\d[\d,]*)\s*원/g).some((one) =>
-      [order.totalKrw, order.chargeKrw].includes(one),
-    );
+  const real = (one: number) => [order.totalKrw, order.chargeKrw].includes(one);
+  const right = (text: string) => krw(text, /(\d[\d,]*)\s*원/g).some(real);
   // 첫 시도의 실패를 알린 뒤에 결제한 값을 말했으면 틀렸다고 할 수 없다
   if (denied && !paid && !right(answer.slice(denied.index + denied[0].length)))
     return { wrong: `주문이 있는데 "${denied[0]}" 라고 했다` };
@@ -54,7 +54,7 @@ export function readAnswer(
     return {
       wrong: `${order.chargeKrw}원을 결제했는데 답에는 ${others.join("원, ")}원만 있다`,
     };
-  return paid && right(answer) && denials.length === 0
+  return paid && right(answer) && others.every(real) && denials.length === 0
     ? {}
     : { unsure: "주문이 있는데 그 금액에 샀다는 말이 분명하지 않다" };
 }
