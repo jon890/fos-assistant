@@ -5,10 +5,7 @@
  */
 import type { components } from "@/lib/contracts/generated/control-plane";
 import type { ContractFieldsCovered, SameValues } from "@/lib/contract-fields";
-import {
-  toolLabel,
-  type ConnectorToolName,
-} from "../../packages/shared/src/lib/tool-label.ts";
+import type { ConnectorToolName } from "@/lib/tool-label";
 
 /** 일 종류 코드다. 서버의 `SubtaskReport.KINDS` 와 같다. 모르는 값은 서버가 버려 null 로 온다(spec DECISION39) */
 export type WorkKind =
@@ -255,11 +252,6 @@ export function workElapsedText(startedAt: string, now: number): string | null {
   if (minutes < 60) return `${minutes}분째`;
   const rest = minutes % 60;
   return `${Math.floor(minutes / 60)}시간 ${rest}분째`;
-}
-
-/** 작업 과정 한 줄의 글이다. 맡은 에이전트가 적은 목적이 있으면 그것이고, 없으면 지금 도구 문구다(spec REQ12, DECISION38) */
-export function stepText(step: SubtaskStep): string {
-  return step.purpose ?? toolLabel(step.toolName, false, step.connector);
 }
 
 type S = components["schemas"];
