@@ -15,6 +15,7 @@ import com.bifos.assistant.connector.connection.domain.type.ToolApproval;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.offer.application.LastChoiceOffers;
 import com.bifos.assistant.connector.offer.application.port.HandedSheets;
+import com.bifos.assistant.connector.offer.domain.LastChoice;
 import com.bifos.assistant.connector.payment.domain.ChoicePayment;
 import com.bifos.assistant.connector.payment.domain.PaymentEntry;
 import com.bifos.assistant.connector.payment.domain.PaymentFlow;
@@ -44,6 +45,7 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final OrderChecks checks;
+    private final OrderDoubts doubts;
     private final HandoffOpenings openings;
     private final ConnectorActionBodies bodies;
     private final Clock clock;
@@ -185,7 +187,20 @@ public class ChoiceSubmissions implements PurchaseSubmissions, HandedSheets {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> maybeOrdered(AgentExecution caller) {
-        return offers.maybeOrdered(caller.subtaskId()) ? Optional.of(OrderChecks.MAYBE_ORDERED_NEXT) : Optional.empty();
+        return doubts.next(caller.subtaskId());
+    }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<DoubtfulOrders> doubtfulOrders(AgentExecution caller) {
+        return offers.doubtful(caller.subtaskId()).map(check -> new DoubtfulOrders(check.lookupId(), check.asked().stream().map(LastChoice.AskedOrder::shown).toList()));
+    }
+
+
+    @Override
+    public Optional<String> doubtRefusal(AgentExecution caller) {
+        return doubts.refusal(caller.subtaskId());
     }
 
 

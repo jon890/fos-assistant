@@ -178,7 +178,7 @@ public class LastChoiceOffers implements PurchaseCandidates {
             require(answered != null || previous.actionId() != null || check != null && !check.absent() || !previous.originExecutionId().equals(caller.id()));
         }
         // 넘긴 주문서로 이미 결제됐을 수 있다. 새 카드를 받으면 같은 주문을 두 번 결제할 수 있다
-        var refusal = sheets.getObject().refusal(caller, differentOrder);
+        var refusal = sheets.getObject().refusal(caller, differentOrder).or(() -> sheets.getObject().doubtRefusal(caller));
         if (refusal.isPresent()) {
             return refusal.get();
         }
@@ -695,12 +695,28 @@ public class LastChoiceOffers implements PurchaseCandidates {
     /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 뒤 아직 새 카드를 열지 않았는가. */
     @Transactional(readOnly = true)
     public boolean maybeOrdered(Long subtaskId) {
+        return doubtful(subtaskId).isPresent();
+    }
+
+
+    /** 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거둔 확인이다. 새 카드를 열면 비어 있다. */
+    @Transactional(readOnly = true)
+    public Optional<LastChoice.OrderCheck> doubtful(Long subtaskId) {
         var rows = subtaskId == null ? List.<ProductOffer>of() : offers.findOfSubtask(subtaskId);
-        if (rows.isEmpty() || !rows.getLast().lastChoice() || rows.getLast().status() != OfferStatus.RETRIED) {
-            return false;
-        }
-        var check = cards.read(rows.getLast()).orderCheck();
-        return check != null && check.maybeOrdered();
+        return rows.isEmpty() ? Optional.empty() : doubt(rows.getLast());
+    }
+
+
+    /** 이 일에서 이번 주문인지 가릴 수 없어 승인을 거둔 확인들이다. 앞선 것부터 준다. */
+    @Transactional(readOnly = true)
+    public List<LastChoice.OrderCheck> doubts(Long subtaskId) {
+        return offers.findOfSubtask(subtaskId).stream().flatMap(row -> doubt(row).stream()).toList();
+    }
+
+
+    private Optional<LastChoice.OrderCheck> doubt(ProductOffer row) {
+        return row.lastChoice() && row.status() == OfferStatus.RETRIED ? Optional.ofNullable(cards.read(row).orderCheck()).filter(LastChoice.OrderCheck::maybeOrdered)
+            : Optional.empty();
     }
 
 

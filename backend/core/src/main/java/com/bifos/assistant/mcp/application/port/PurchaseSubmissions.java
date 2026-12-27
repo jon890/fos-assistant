@@ -24,6 +24,10 @@ public interface PurchaseSubmissions {
     record Claim(Long rootId, UUID attempt) {
     }
 
+    /** @param orders 질문에 적을 주문마다의 글 */
+    record DoubtfulOrders(UUID checkId, List<String> orders) {
+    }
+
     final class ConfigurationMismatch extends RuntimeException {
     }
 
@@ -125,6 +129,10 @@ public interface PurchaseSubmissions {
 
     /** 읽은 주문이 이번 주문인지 애매해 승인을 거뒀고 아직 새 카드를 열지 않았으면, 사람에게 먼저 물으라는 글이다. 아니면 비어 있다. */
     Optional<String> maybeOrdered(AgentExecution caller);
+
+
+    /** 읽은 주문이 이번 주문인지 애매해 사람에게 물을 내역 확인이다. 물을 것이 없으면 비어 있다. */
+    Optional<DoubtfulOrders> doubtfulOrders(AgentExecution caller);
 
 
     /**

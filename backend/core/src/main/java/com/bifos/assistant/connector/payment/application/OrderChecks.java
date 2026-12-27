@@ -52,16 +52,6 @@ class OrderChecks {
     static final String ALREADY_ORDERED = "이 주문이 이미 들어가 있어 결제하지 않고 마무리했다. 사용자에게 이미 주문됐다고 알린다. 다시 결제하거나 구매하지 않는다.";
     static final String UNCLEAR = "화면을 넘긴 동안 주문이 들어갔는지 확인하지 못해 앞선 승인을 거뒀다. 결제하지 않는다. 사용자에게 주문 내역을 직접 확인해 달라고 알리고, "
         + "purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 다시 승인받는다.";
-    /** 주문 줄을 읽었는데 이번 주문인지 가릴 수 없을 때의 글이다. 곧바로 새 카드를 열면 이미 들어간 주문을 두 번 살 수 있어 사람에게 먼저 묻게 한다. */
-    static final String MAYBE_ORDERED = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제하지 않는다. 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻는다. "
-        + "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. 맞다고 하면 이미 주문됐다고 알리고 결제 없이 이 구매를 끝낸다. "
-        + "다른 주문이라고 하면 다시 묻지 않고 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. 답하지 않았거나 모른다고 하면 새 카드를 열지 않고 확인하지 못했다고 알린다. "
-        + "ask_user 의 답은 결제 승인이 아니다.";
-    /** 그 뒤 화면을 다시 읽거나 일을 이어 갈 때의 글이다. 이미 답을 받았을 수 있어 두 번 묻지 않게 한다. */
-    static final String MAYBE_ORDERED_NEXT = "주문 내역에 이번 주문인지 가릴 수 없는 줄이 있어 앞선 승인을 거뒀다. 결제 단추를 누르거나 화면을 넘기지 않는다. "
-        + "아직 묻지 않았으면 비슷한 주문의 상품과 금액, 시각을 보이고 이번 주문이 맞는지 ask_user 로 한 번 묻고, 답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다. "
-        + "이미 물었으면 다시 묻지 않는다. 다른 주문이라고 답했을 때만 purchase_candidates 로 지금 가격과 조건의 새 카드를 열어 승인받는다. "
-        + "맞다고 했으면 이미 주문됐다고 알리고, 답하지 않았거나 모른다고 했으면 확인하지 못했다고 알리고 결제 없이 끝낸다. ask_user 의 답은 결제 승인이 아니다.";
     /** 제출을 막을 때({@link HandoffOpen})와 같은 글이다. */
     static final String VIEWING = "승인한 뒤 사람에게 넘긴 화면을 아직 돌려받지 않아 누르지 않았다. 사람이 마칠 때까지 기다린다.";
     static final String NOTHING_APPROVED = "이어 갈 승인이 없다. 결제하지 않고 지금 카드의 상태를 사용자에게 알린다.";
@@ -71,13 +61,18 @@ class OrderChecks {
     private final ConnectorActionRepository actions;
     private final PaymentFlows flows;
     private final PaymentOrderJudge judge;
+    private final OrderDoubts doubts;
     private final ServiceTimeProperties serviceTime;
     private final PlatformTransactionManager transactions;
     private final Clock clock;
 
 
-    /** 대조할 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다. */
-    private record Target(PaymentFlow flow, PaymentSites sites) {
+    /**
+     * 대조할 주문들과, 시도마다의 사이트와 이번 확인에서 연 사이트다.
+     *
+     * @param onlyOthers 읽은 줄이 모두 사용자가 다른 주문이라고 고른 것인가
+     */
+    private record Target(PaymentOrderReport report, boolean onlyOthers, PaymentFlow flow, PaymentSites sites) {
     }
 
 
@@ -143,19 +138,23 @@ class OrderChecks {
         Instant receivedAt = clock.instant();
         // 이 확인은 주문 내역만 본다. 결제 내역을 읽지 못했다고 "없다" 를 버리지 않는다
         boolean readable = raw.ordersReadable() == null ? raw.readable() : raw.ordersReadable();
-        var report = new PaymentOrderReport(readable, raw.orders(), readable, readable, raw.emptyHistories(), EnumSet.of(PaymentOrderReport.Source.ORDERS));
         var target = new TransactionTemplate(transactions).execute(status -> waiting(caller, lookupId).map(approved -> {
             var check = approved.choice().orderCheck();
             var expected = expected(caller, approved, check);
-            return new Target(expected, flows.sites(caller.userId(), expected.choice(), caller.subtaskId(), check.startedAt()));
+            var told = doubts.otherOrders(caller.subtaskId());
+            // 사용자가 다른 주문이라고 고른 줄은 빼고 본다. 그때 보이지 않던 줄은 그대로 남아 다시 묻는다
+            var orders = raw.orders().stream().filter(line -> OrderDoubts.key(line).filter(told::contains).isEmpty()).toList();
+            var report = new PaymentOrderReport(readable, orders, readable, readable, raw.emptyHistories(), EnumSet.of(PaymentOrderReport.Source.ORDERS));
+            return new Target(report, readable && orders.isEmpty() && !raw.orders().isEmpty(), expected, flows.sites(caller.userId(), expected.choice(), caller.subtaskId(), check.startedAt()));
         })).orElse(null);
         if (target == null) {
             return Optional.empty();
         }
         var flow = target.flow();
-        var verdict = PaymentOrderMatch.settled(flow, List.of(), report).map(PaymentOrderVerdict::settled)
+        var report = target.report();
+        var verdict = (target.onlyOthers() ? Optional.of(PaymentOrderMatch.Result.NONE) : PaymentOrderMatch.settled(flow, List.of(), report)).map(PaymentOrderVerdict::settled)
             .orElseGet(() -> judge.judge(caller.userId(), caller.id(), PaymentOrderMatch.expected(flow, List.of(), target.sites(), serviceTime.zone()), report, serviceTime.zone()));
-        var result = PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
+        var result = target.onlyOthers() ? PaymentOrderMatch.Result.NONE : PaymentOrderMatch.accepted(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder(), receivedAt, serviceTime.zone());
         // 판정은 트랜잭션 밖에서 돈다. 다시 잠가 같은 확인을 아직 기다릴 때만 적는다(rule-68)
         return Optional.of(new TransactionTemplate(transactions).execute(status -> {
             var approved = waiting(caller, lookupId).orElse(null);
@@ -176,8 +175,8 @@ class OrderChecks {
                 }
                 case PAYMENT_FOUND, AMBIGUOUS, UNREADABLE -> {
                     boolean maybeOrdered = result == PaymentOrderMatch.Result.AMBIGUOUS && seesOrders(report);
-                    withdraw(caller, maybeOrdered ? doubtful(approved) : approved);
-                    String next = maybeOrdered ? MAYBE_ORDERED : UNCLEAR;
+                    withdraw(caller, maybeOrdered ? doubtful(approved, report) : approved);
+                    String next = maybeOrdered ? OrderDoubts.MAYBE_ORDERED.formatted(lookupId) : UNCLEAR;
                     // 서버가 뒤집은 "없다" 의 까닭을 주면 비서가 주문되지 않았다고 전할 수 있다
                     yield result == PaymentOrderMatch.Result.UNREADABLE ? next : verdict.result() == PaymentOrderMatch.Result.NONE ? next + "\n" + PaymentFlows.REPORT_MAYBE_PAID
                         : PaymentOrderMatch.twin(flow, List.of(), report, verdict.result(), verdict.matchedLine(), verdict.matchedOrder()) ? next + "\n" + PaymentFlows.REPORT_TWIN
@@ -190,8 +189,9 @@ class OrderChecks {
 
 
     /** 새 카드를 열기 전에 먼저 물어야 한다는 사실을 거두는 카드에 남긴다. 그 뒤에 화면을 다시 읽어도 같은 글을 준다. */
-    private ApprovedPurchase doubtful(ApprovedPurchase approved) {
-        var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(approved.choice().orderCheck().doubtful()), approved.order());
+    private ApprovedPurchase doubtful(ApprovedPurchase approved, PaymentOrderReport report) {
+        var doubt = doubts.asked(approved.choice().orderCheck(), report.orders());
+        var marked = new ApprovedPurchase(approved.row(), approved.choice().withOrderCheck(doubt), approved.order());
         offers.saveCheck(marked, marked.choice().orderCheck());
         return marked;
     }
@@ -288,7 +288,10 @@ class OrderChecks {
     private List<HandedScreen> handedSince(AgentExecution caller, LastChoice choice) {
         var handed = flows.handedScreens(caller.userId(), ChoiceSubmissions.scope(caller), choice)
             .filter(screen -> screen.returnedAt() == null || screen.returnedSince(choice.chosenAt()));
-        return Stream.concat(handed, offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing).stream()).toList();
+        // 화면을 닫은 뒤의 확인이 애매해 물었고 모두 다른 주문이라고 골랐으면, 그 뒤에 받은 새 승인으로 보낸다. 다시 열었으면 연 때가 그 확인보다 나중이라 다시 확인한다
+        var viewed = offers.previousPayment(caller).flatMap(flows::viewedWhileChoosing)
+            .filter(screen -> screen.returnedAt() == null || doubts.otherChecks(caller.subtaskId()).noneMatch(check -> !check.partial() && check.startedAt().isAfter(screen.returnedAt())));
+        return Stream.concat(handed, viewed.stream()).toList();
     }
 
 

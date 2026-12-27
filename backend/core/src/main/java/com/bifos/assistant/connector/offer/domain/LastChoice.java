@@ -99,21 +99,25 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
      * @param absent 이 주문이 없음을 확인했는가. 아직 보고를 기다리면 거짓이다
      * @param maybeOrdered 읽은 주문이 이번 주문인지 가릴 수 없어 승인을 거뒀는가. 새 카드를 열기 전에 사람에게 먼저 묻는다
      * @param price 내역에서 찾은 금액. 제출하려는 금액이 이와 다르면 그 금액으로 다시 확인한다. 이 칸이 없던 카드는 null 이고 다시 확인한다
+     * @param asked 애매해서 질문에 적을 주문들. 사용자의 답은 이 주문들에만 통한다
+     * @param partial 읽은 주문을 질문에 다 적지 못했는가
      */
-    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price) {
+    public record OrderCheck(UUID lookupId, Instant startedAt, boolean absent, Boolean maybeOrdered, Price price, List<AskedOrder> asked, Boolean partial) {
         /** 이 칸이 없던 카드도 읽는다. */
         public OrderCheck {
             maybeOrdered = Boolean.TRUE.equals(maybeOrdered);
+            asked = asked == null ? List.of() : List.copyOf(asked);
+            partial = Boolean.TRUE.equals(partial);
         }
 
 
         public static OrderCheck of(UUID lookupId, Instant startedAt, boolean absent, Price price) {
-            return new OrderCheck(lookupId, startedAt, absent, false, price);
+            return new OrderCheck(lookupId, startedAt, absent, false, price, List.of(), false);
         }
 
 
-        public OrderCheck doubtful() {
-            return new OrderCheck(lookupId, startedAt, false, true, price);
+        public OrderCheck doubtful(List<AskedOrder> orders, boolean partial) {
+            return new OrderCheck(lookupId, startedAt, false, true, price, orders, partial);
         }
 
 
@@ -121,6 +125,15 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         public boolean absentSince(Instant returned) {
             return absent && startedAt.isAfter(returned);
         }
+    }
+
+    /**
+     * 이번 주문인지 사람에게 묻는 주문 한 줄이다.
+     *
+     * @param key 다시 읽었을 때 알아볼 표식. 주문 번호가 보이지 않았으면 null 이고, 다시 보여도 새 줄로 본다
+     * @param shown 질문에 적는 글
+     */
+    public record AskedOrder(String key, String shown) {
     }
 
 
@@ -254,6 +267,7 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
         }
     }
 
+
     /** 모델이 추천한 후보와 옵션, 표시할 이유 한 줄이다. 사람의 선택과 별도로 저장한다. */
     public record Recommendation(String candidateId, List<String> optionIds, String reason) {
         public Recommendation {
@@ -262,7 +276,6 @@ public record LastChoice(long revision, Instant expiresAt, boolean optionsOpened
             optionIds = List.copyOf(optionIds);
         }
     }
-
 
     /**
      * 실제로 읽은 서로 다른 구성의 비교 결과다. 빠진 수치는 미확인이고 추천이나 승인 권한을 만들지 않는다.

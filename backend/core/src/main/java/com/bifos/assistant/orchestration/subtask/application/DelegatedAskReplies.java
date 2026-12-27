@@ -41,7 +41,7 @@ public class DelegatedAskReplies {
 
     /** 사용자가 카드에서 직접 고른 답이다. 저장 선택지를 골랐으면 카드에 보인 내용을 답과 한 트랜잭션에서 기억에 남긴다. 그 밖은 {@link #answer} 와 같다. */
     public void answerOnCard(Long userId, DelegatedAskRow row, AskContent answered) {
-        answer(userId, row, answered, RunOrigin.INHERITED, () -> cardMemories.lockWrites(userId), save -> saveShown(row, save));
+        answer(userId, row, answered.pickedOnCard(), RunOrigin.INHERITED, () -> cardMemories.lockWrites(userId), save -> saveShown(row, save));
     }
 
 

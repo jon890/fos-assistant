@@ -1,0 +1,196 @@
+package com.bifos.assistant.connector.approval.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bifos.assistant.connector.payment.domain.PaymentPhase;
+import com.bifos.assistant.mcp.payment.application.port.PaymentHandoffs;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAskReplies;
+import com.bifos.assistant.orchestration.subtask.application.DelegatedAsks;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt.Answer;
+import com.bifos.assistant.testsupport.OwnCasesOnly;
+import com.bifos.assistant.usage.tree.application.dto.RunOrigin;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.node.ObjectNode;
+
+/** 내역의 주문이 이번 주문인지 애매할 때 사용자의 답이 새 카드와 결제에 미치는 영향을 본다. 준비 코드는 {@link ChoiceSubmissionTest} 의 것을 쓴다. */
+@ExtendWith(OwnCasesOnly.class)
+class DoubtfulOrderAnswerTest extends ChoiceSubmissionTest {
+    @Autowired
+    private DelegatedAsks asks;
+    @Autowired
+    private DelegatedAskReplies replies;
+
+
+    @Test
+    @DisplayName("사용자가 카드에서 모두 다른 주문이라고 고르면 새 카드를 열고, 그 카드를 승인한 뒤에 한 번 결제한다")
+    void otherOrderPaysAfterNewApproval() {
+        doubtful(line("one", 18900L));
+
+        picksDoubt(Answer.OTHER);
+        assertThat(screenNext()).contains("다른 주문이라고 골랐다", "새 카드를 열어 승인받는다");
+        assertThat(pay()).as("답은 결제 승인이 아니다").isFalse();
+        approvesAgain();
+
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @ParameterizedTest(name = "답={0}")
+    @EnumSource(value = Answer.class, names = {"SAME", "UNSURE"})
+    @DisplayName("사용자가 이번 주문이 있다고 하거나 모르겠다고 고르면 새 카드를 열지 않고 결제하지 않는다")
+    void otherAnswersDoNotPay(Answer answer) {
+        doubtful(line("one", 18900L));
+
+        picksDoubt(answer);
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다", answer == Answer.SAME ? "이미 주문됐다고 알리고" : "주문 내역을 직접 봐 달라고");
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("아직 답하지 않았으면 비서가 다른 주문이라고 밝혀도 새 카드를 열지 않는다")
+    void unansweredDoesNotOpenCard() {
+        doubtful(line("one", 18900L));
+        var listing = (ObjectNode)cupListing();
+        listing.put("differentOrder", true);
+
+        assertThat(candidates.receive(caller, listing)).contains("새 카드를 만들지 않았다", "orderCheckId");
+        assertThat(asksDoubt()).containsEntry("isError", false);
+        assertThat(candidates.receive(caller, listing)).contains("새 카드를 만들지 않았다");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("선택지를 고르지 않고 글로 답하면 새 카드를 열지 않고 다시 묻게 하며, 다시 물어 고르면 연다")
+    void typedAnswerIsAskedAgain() {
+        doubtful(line("one", 18900L));
+        asksDoubt();
+        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of("그건 다른 거야")));
+        continuesAfterAnswer();
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다", "한 번 더 물어 고르게 한다");
+
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        assertThat(pay()).as(refusal).isTrue();
+    }
+
+
+    @Test
+    @DisplayName("비서가 선택지의 이름으로 답을 대신 넘기면 사용자가 고른 것으로 보지 않는다")
+    void relayedAnswerIsNotPicked() {
+        doubtful(line("one", 18900L));
+        asksDoubt();
+        var row = asks.find(subtaskId, caller.id()).orElseThrow();
+        replies.answer(user.id(), row, asks.content(row).orElseThrow().answered(List.of(List.of(Answer.OTHER.label()))), RunOrigin.INHERITED);
+        continuesAfterAnswer();
+
+        assertThat(candidates.receive(caller, cupListing())).contains("새 카드를 만들지 않았다");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("질문에는 비서가 쓴 글 대신 내역에서 읽은 주문과 서버의 선택지가 보이고, 미리 고른 것은 모르겠다는 답이다")
+    void questionShowsReadOrders() {
+        doubtful(line("one", 18900L), line("two", 5000L));
+        asksDoubt();
+
+        var question = asks.content(asks.find(subtaskId, caller.id()).orElseThrow()).orElseThrow().questions().getFirst();
+
+        assertThat(question.text()).contains("이번 주문이 있나요", "컵, 18,900원", "컵, 5,000원");
+        assertThat(question.options()).extracting("label").containsExactly("이번 주문이 있어요", "모두 다른 주문이에요", "모르겠어요");
+        assertThat(question.options()).filteredOn("recommended", true).extracting("label").containsExactly("모르겠어요");
+    }
+
+
+    @Test
+    @DisplayName("받은 번호가 아닌 번호로 물으면 질문을 올리지 않고 고칠 칸을 알린다")
+    void refusesOtherCheckId() {
+        doubtful(line("one", 18900L));
+
+        assertThat(asksDoubt(UUID.randomUUID()).toString()).contains("orderCheckId");
+        assertThat(asks.find(subtaskId, caller.id())).isEmpty();
+    }
+
+
+    @Test
+    @DisplayName("답한 뒤에 앞 결제 화면을 다시 열었으면 내역을 다시 확인하고, 다른 주문이라고 고른 줄만 있으면 결제한다")
+    void reopenedScreenChecksAgain() {
+        var other = line("one", 18900L);
+        doubtful(other);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+
+        assertThat(pay()).as("다시 연 뒤").isFalse();
+        assertThat(checked(true, List.of(other))).contains("이 주문이 없다");
+        assertThat(pay()).as(refusal).isTrue();
+        assertThat(clicks).hasValue(2);
+    }
+
+
+    @Test
+    @DisplayName("다시 확인한 내역에 답할 때 없던 주문이 보이면 결제하지 않고 그 주문만 다시 묻는다")
+    void newOrderIsAskedAgain() {
+        var other = line("one", 18900L);
+        doubtful(other);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+        openedAndClosed();
+        assertThat(pay()).isFalse();
+
+        assertThat(checked(true, List.of(other, line("two", 18900L)))).contains("ask_user 로 한 번 묻는다");
+
+        assertThat(submissions.doubtfulOrders(caller).orElseThrow().orders()).hasSize(1);
+        assertThat(candidates.receive(caller, cupListing())).as("앞의 답은 통하지 않는다").contains("새 카드를 만들지 않았다");
+        assertThat(pay()).isFalse();
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    @Test
+    @DisplayName("주문이 많아 질문에 다 적지 못했으면, 다른 주문이라고 골라 새로 승인해도 내역을 다시 확인한 뒤에만 결제한다")
+    void partialQuestionChecksAgain() {
+        var many = IntStream.range(0, 20).mapToObj(index -> line("order-" + index, 18900L)).toArray(PaymentHandoffs.Line[]::new);
+        doubtful(many);
+        assertThat(submissions.doubtfulOrders(caller).orElseThrow().orders()).isNotEmpty().hasSizeLessThan(many.length);
+        picksDoubt(Answer.OTHER);
+        approvesAgain();
+
+        assertThat(pay()).isFalse();
+        assertThat(checked(true, List.of(many))).contains("ask_user 로 한 번 묻는다");
+        assertThat(clicks).hasValue(1);
+    }
+
+
+    /** 첫 결제가 만료돼 새로 고르는 동안 앞 결제 화면을 열었고, 새로 승인한 뒤 확인한 내역이 애매하다. */
+    private void doubtful(PaymentHandoffs.Line... lines) {
+        choosingAgain();
+        openedAndClosed();
+        approvesAgain();
+        assertThat(pay()).isFalse();
+        judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"테스트 판정\"}");
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(checked(true, List.of(lines))).contains("결제하지 않는다", "ask_user 로 한 번 묻는다");
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+    }
+
+
+    private PaymentHandoffs.Line line(String key, long amount) {
+        return new PaymentHandoffs.Line("컵", amount, 1, clock.instant(), null, "ORDERS", "CONFIRMED", key, List.of(), "ORDER_TOTAL");
+    }
+}

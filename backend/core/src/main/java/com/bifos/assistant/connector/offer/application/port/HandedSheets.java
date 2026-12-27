@@ -14,6 +14,10 @@ public interface HandedSheets {
     Optional<String> refusal(AgentExecution caller, boolean differentOrder);
 
 
+    /** 앞선 확인에서 이번 주문인지 애매했는데 사용자가 카드에서 다른 주문이라고 고르지 않아 새 카드를 받지 않을 까닭이다. 받아도 되면 비어 있다. */
+    Optional<String> doubtRefusal(AgentExecution caller);
+
+
     /** 사용자가 그만뒀거나 마쳤다고 한 앞선 결제를 새 카드에 알릴 글이다. 다른 메시지로 부탁한 구매도 본다. 없으면 비어 있다. */
     Optional<String> closedNote(AgentExecution caller);
 }

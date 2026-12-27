@@ -8,10 +8,12 @@ import com.bifos.assistant.memory.application.CardMemories;
 import com.bifos.assistant.memory.application.dto.CardMemoryPlace;
 import com.bifos.assistant.memory.domain.MemoryProvenance.Kind;
 import com.bifos.assistant.memory.domain.MemorySecrets;
+import com.bifos.assistant.mcp.application.port.PurchaseSubmissions;
 import com.bifos.assistant.orchestration.subtask.application.DelegatedAskOpening;
 import com.bifos.assistant.orchestration.subtask.application.dto.AskOutcome;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.AskSave;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.shared.util.ToolFailureText;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -63,6 +65,7 @@ public class McpAskTool {
         + "권장 선택지 하나에 recommended 를 true 로 두며(multiple 이면 권장 조합 여럿) reason 에 권장 이유를 쓴다. 선택지가 없으면 직접 입력 칸만 보이고 reason 을 넣지 않는다. "
         + RECOMMENDED_IS_SUGGESTION
         + SAVE
+        + "주문 내역의 주문이 이번 주문인지 물으라는 글을 받았으면 그 질문에 orderCheckId 로 받은 번호를 넣고 options 와 reason 은 뺀다. 물을 주문과 선택지는 서버가 적는다. "
         + "사람이 고를 카드를 띄웠으면 고르기와 진행 확인은 그 카드가 받는다. 카드에 보인 것을 이 도구로 또 묻지 않고, 카드에 없는 것만 묻는다. "
         + "묻기 전에 관련된 개인 맥락 주제 문서를 읽는다. 기억한 선호가 이번 일에도 맞으면 묻지 않고 따르고 결과 글에 기억한 대로 했다고 적는다. "
         + "이번 일에 맞는지 분명하지 않으면 묻고, 그 선호를 권장으로 고르며 reason 에 기억에서 왔다고 쓴다(예: 지난번에 중요한 일정만 정리하기로 했어요). 비밀번호, 인증번호, 카드 번호 같은 비밀값은 묻지 않는다. 그런 값은 로그인 카드나 넘기기를 쓴다. "
@@ -71,10 +74,19 @@ public class McpAskTool {
     private final DelegatedAskOpening askOpening;
     private final CardMemories cardMemories;
     private final McpCaptureJudge judge;
+    private final PurchaseSubmissions purchases;
 
 
     /** 모양을 검사하고 질문을 올린다. 저장 선택지는 서버가 저장할 내용을 설명으로 만들어 올린다. */
-    public Map<String, Object> ask(McpCaller caller, AskContent content) {
+    public Map<String, Object> ask(McpCaller caller, AskContent asked, List<OrderDoubt> doubts) {
+        AskContent content = asked;
+        if (!doubts.isEmpty()) {
+            var waiting = purchases.doubtfulOrders(caller.originExecution());
+            if (doubts.size() > 1 || waiting.isEmpty() || !waiting.get().checkId().equals(doubts.getFirst().checkId())) {
+                return invalid(List.of("questions[].orderCheckId: 이번 주문인지 물으라고 한 글의 번호를 질문 하나에만 넣는다. 그런 글을 받지 않았으면 뺀다"));
+            }
+            content = asked.doubting(doubts.getFirst(), waiting.get().orders());
+        }
         List<String> problems = content.problems();
         if (!problems.isEmpty()) {
             return invalid(problems);
@@ -171,7 +183,8 @@ public class McpAskTool {
                 "why", Map.of("type", "string", "minLength", 1, "maxLength", AskContent.MAX_TEXT),
                 "multiple", Map.of("type", "boolean"),
                 "options", Map.of("type", "array", "maxItems", AskContent.MAX_OPTIONS, "items", option),
-                "reason", Map.of("type", "string", "maxLength", AskContent.MAX_DESCRIPTION)),
+                "reason", Map.of("type", "string", "maxLength", AskContent.MAX_DESCRIPTION),
+                "orderCheckId", Map.of("type", "string")),
             "required", List.of("text", "why"));
         return new McpToolDeclaration(
             NAME, "Ask the user with a question card while doing delegated work.",

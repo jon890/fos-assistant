@@ -1,5 +1,8 @@
 package com.bifos.assistant.connector.approval.application;
 
+import com.bifos.assistant.connector.handoff.application.DelegatedAskAnswers;
+import com.bifos.assistant.mcp.application.McpAskTool;
+import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.BrowserTurnKeys;
 import com.bifos.assistant.browser.lock.application.BrowserTurns;
 import com.bifos.assistant.browser.application.BrowserScreens;
@@ -18,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import com.bifos.assistant.testsupport.PaymentReports;
 import com.bifos.assistant.testsupport.SwitchableLoginJudgeRuns;
 import com.bifos.assistant.connector.handoff.application.ConnectorHandoffs;
@@ -211,6 +215,10 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     AgentExecutionRepository executionRows;
     @Autowired
     ExecutionOutputs outputs;
+    @Autowired
+    McpAskTool askTool;
+    @Autowired
+    DelegatedAskAnswers askAnswers;
     AgentExecution caller;
     private UUID id;
     final AtomicInteger clicks = new AtomicInteger();
@@ -1473,8 +1481,9 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
 
         assertThat(List.of(screenNext(), continuations.of(caller.subtaskId()).orElseThrow().input())).allSatisfy(text -> assertThat(text)
-            .contains("ask_user 로 한 번 묻고", "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다").doesNotContain("내역에 없어", "내역에 이 주문이 없어"));
+            .contains("ask_user 로 한 번 묻는다", "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다").doesNotContain("내역에 없어", "내역에 이 주문이 없어"));
 
+        picksDoubt(OrderDoubt.Answer.OTHER);
         assertThat(candidates.receive(caller, cupListing())).contains("사람이 고를 카드");
         assertThat(screenNext()).contains("사람의 선택을 기다린다").doesNotContain("ask_user");
         assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
@@ -1665,11 +1674,12 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         assertThat(checked(true, List.of(seen("다른 이름", 18900L)))).contains("앞선 승인을 거뒀다", "이번 주문이 맞는지 ask_user 로 한 번 묻는다",
             "답을 받기 전에는 purchase_candidates 로 새 카드를 열지 않는다", "결제 승인이 아니다", "결제되지 않았다고 전하지 않는다");
 
-        assertThat(screenNext()).as("화면을 다시 읽어도 먼저 묻게 한다").contains("ask_user 로 한 번 묻고", "이미 물었으면 다시 묻지 않는다").doesNotContain("선택부터 받는다");
+        assertThat(screenNext()).as("화면을 다시 읽어도 먼저 묻게 한다").contains("ask_user 로 한 번 묻는다", "사용자가 카드에서 고른 답이 아직 없다").doesNotContain("선택부터 받는다");
         clock.advance(Duration.ofMinutes(11));
         limits.closeOverdue(clock.instant());
         assertThat(pay()).as("거둔 승인").isFalse();
         assertThat(clicks).hasValue(0);
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approvesAgain();
         assertThat(screenNext()).as("새 카드로 승인한 뒤").doesNotContain("ask_user");
         assertThat(pay()).isTrue();
@@ -1686,6 +1696,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
         judgeRuns.answer("{\"verdict\": \"UNSURE\", \"matchedLine\": null, \"matchedOrder\": null, \"reason\": \"수량이 보이지 않는다\"}");
         assertThat(checked(true, List.of(seen("컵", 17000L)))).contains("ask_user 로 한 번 묻는다", "수량이 보이지 않는다").doesNotContain("직접 확인해 달라고");
 
+        picksDoubt(OrderDoubt.Answer.OTHER);
         approvesAgain();
         plainReturned(HandoffNeed.UNEXPECTED_PAGE);
         assertThat(pay()).isFalse();
@@ -1821,10 +1832,61 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     /** 비서가 결제 화면을 읽거나 누를 때 받는 다음 할 일이다. */
-    private String screenNext() {
+    String screenNext() {
         var gate = new BrowserPurchaseGrant(null, grants, mock(BrowserTabControl.class), mock(BrowserPageActs.class), new McpBrowserTabDefinitions(), null,
             submissions, new BrowserToolSites());
         return gate.paymentScreenNext(new McpCaller(user, caller, new McpCallContext(session, session, "call-next"))).orElseThrow();
+    }
+
+
+    /** 첫 결제가 만료되고 다시 보낼 시간도 지나 새로 고르기를 기다린다. */
+    void choosingAgain() {
+        approvedOnTab();
+        assertThat(click(order("컵", 0, 18900, true), true)).isTrue();
+        clock.advance(Duration.ofMinutes(31));
+        empty(expired());
+        assertThat(flow().phase()).isEqualTo(PaymentPhase.REAPPROVING);
+    }
+
+
+    void openedAndClosed() {
+        openScreen(handoff().publicId());
+        clock.advance(Duration.ofMinutes(1));
+        closeScreen();
+        clock.advance(Duration.ofMinutes(1));
+    }
+
+
+    /** 비서가 이번 주문인지 묻고 사용자가 카드에서 고른다. 답을 받은 새 실행이 이어 간다. */
+    void picksDoubt(OrderDoubt.Answer answer) {
+        assertThat(asksDoubt()).containsEntry("isError", false);
+        askAnswers.answer(user.id(), conversationId(), subtaskId, caller.id(), List.of(List.of(answer.label())));
+        continuesAfterAnswer();
+    }
+
+
+    /** 비서가 받은 번호로 이번 주문인지 묻는다. */
+    Map<String, Object> asksDoubt() {
+        return asksDoubt(submissions.doubtfulOrders(caller).orElseThrow().checkId());
+    }
+
+
+    Map<String, Object> asksDoubt(UUID checkId) {
+        var question = new AskContent.Question(null, "이번 주문인가요?", "비슷한 주문이 있어요", false, List.of(), null);
+        return askTool.ask(new McpCaller(user, caller, new McpCallContext(session, session, "call-ask")), AskContent.of(List.of(question)), List.of(OrderDoubt.asked(0, checkId)));
+    }
+
+
+    /** 답을 받고 이어 가는 실행이다. 한 실행은 한 번만 물을 수 있다. */
+    void continuesAfterAnswer() {
+        clock.advance(Duration.ofMinutes(1));
+        jdbc.update("update agent_execution set status = 'SUCCEEDED', finished_at = ? where id = ?", Timestamp.from(clock.instant()), caller.id());
+        var next = executionRows.saveAndFlush(AgentExecution.builder().userId(user.id()).agentId(caller.agentId()).conversationId(conversationId()).profileName(caller.profileName())
+            .hermesSessionId(session).costMode(caller.costMode()).status(ExecutionStatus.RUNNING).startedAt(clock.instant()).build());
+        jdbc.update("update agent_execution set last_choice = true, purchase_registered = true, question_message_id = ?, subtask_id = ? where id = ?", caller.questionMessageId(), subtaskId, next.id());
+        jdbc.update("update delegated_subtask set status = 'RUNNING', current_execution_id = ? where id = ?", next.id(), subtaskId);
+        caller = owners.resolve(profile, session, session);
+        assertThat(caller.id()).isEqualTo(next.id());
     }
 
 
@@ -3139,6 +3201,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
         assistantCannotStop(PaymentPhase.REAPPROVING);
 
+        picksDoubt(OrderDoubt.Answer.OTHER);
         assertThat(candidates.receive(caller, cupListing())).contains("를 표시했다");
         assertThat(scheduler.stopInConversation(user.id(), conversationId(), subtaskId)).contains(SubtaskStopResult.STOPPED);
         assertThat(clicks).as("처음 보낸 결제 한 번").hasValue(1);
@@ -3965,7 +4028,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
     }
 
 
-    private static JsonNode cupListing() {
+    static JsonNode cupListing() {
         return JSON.readTree("""
             {"candidates":[{"id":"cup","title":"컵","store":"가게","url":"https://example.com/cup","priceKrw":18900,"available":true,"options":[]}]}
             """);
@@ -4012,7 +4075,7 @@ class ChoiceSubmissionTest extends FinancialConnectorTestBase {
 
 
     Long conversationId() {
-        return jdbc.queryForObject("select conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
+        return jdbc.queryForObject("select distinct conversation_id from agent_execution where hermes_session_id = ?", Long.class, session);
     }
 
 

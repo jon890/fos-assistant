@@ -8,11 +8,13 @@ import com.bifos.assistant.mcp.application.McpAskTool;
 import com.bifos.assistant.mcp.application.dto.McpCaller;
 import com.bifos.assistant.orchestration.subtask.domain.AskContent;
 import com.bifos.assistant.orchestration.subtask.domain.AskSave;
+import com.bifos.assistant.orchestration.subtask.domain.OrderDoubt;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -28,7 +30,7 @@ public class McpAskCalls {
     /** 받는 질문과 선택지 수의 겉 상한이다. 카드 상한을 넘는 목록은 도구가 고칠 칸으로 답하도록 여기서는 넉넉히 받는다. */
     private static final int LIST_PARSE_MAX = 20;
     private static final Set<String> ASK_FIELDS = Set.of("questions");
-    private static final Set<String> QUESTION_FIELDS = Set.of("header", "text", "why", "multiple", "options", "reason");
+    private static final Set<String> QUESTION_FIELDS = Set.of("header", "text", "why", "multiple", "options", "reason", "orderCheckId");
     private static final Set<String> OPTION_FIELDS = Set.of("label", "description", "emoji", "recommended", "save");
     private static final Set<String> SAVE_FIELDS = Set.of("title", "content", "collection");
     private final McpAskTool tool;
@@ -42,22 +44,31 @@ public class McpAskCalls {
         }
         List<AskContent.Question> parsed = new ArrayList<>();
         List<AskSave> saves = new ArrayList<>();
+        List<OrderDoubt> doubts = new ArrayList<>();
         for (JsonNode question : questions) {
             Optional<AskContent.Question> value = questionOf(question);
             if (value.isEmpty()) {
                 return invalidParams(id, INVALID_ARGUMENTS);
             }
             collectSaves(question, parsed.size(), saves);
+            String check = blankToNull(textOrNull(question, "orderCheckId"));
+            if (check != null) {
+                try {
+                    doubts.add(OrderDoubt.asked(parsed.size(), UUID.fromString(check)));
+                } catch (IllegalArgumentException ex) {
+                    return invalidParams(id, INVALID_ARGUMENTS);
+                }
+            }
             parsed.add(value.get());
         }
-        return response(id, tool.ask(caller, AskContent.of(parsed, saves)));
+        return response(id, tool.ask(caller, AskContent.of(parsed, saves), doubts));
     }
 
 
     /** 질문 하나다. 틀린 모양이면 비어 있다. 빈 글과 빠진 칸은 그대로 넘겨 도구가 고칠 칸으로 답한다. */
     private static Optional<AskContent.Question> questionOf(JsonNode node) {
         if (!node.isObject() || !QUESTION_FIELDS.containsAll(node.propertyNames()) || !optionalText(node, "header")
-            || !optionalText(node, "text") || !optionalText(node, "why") || !optionalText(node, "reason")
+            || !optionalText(node, "text") || !optionalText(node, "why") || !optionalText(node, "reason") || !optionalText(node, "orderCheckId")
             || !optionalBoolean(node.get("multiple"))) {
             return Optional.empty();
         }
