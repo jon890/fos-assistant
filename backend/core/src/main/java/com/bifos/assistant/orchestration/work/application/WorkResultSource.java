@@ -1,5 +1,6 @@
 package com.bifos.assistant.orchestration.work.application;
 
+import com.bifos.assistant.chat.conversation.application.dto.AcceptedAccount;
 import com.bifos.assistant.orchestration.subtask.application.WorkViews;
 import com.bifos.assistant.usage.tree.application.UnattendedOrigins;
 import com.bifos.assistant.agent.application.AgentService;
@@ -278,13 +279,14 @@ public class WorkResultSource implements AutoTurnResultSource {
         return new AutoTurnResult(String.valueOf(workId), null, input.toString(), null, false, null, rows.getFirst().promoted(),
             rows.stream().anyMatch(row -> fromUnattendedWork(row)),
             rows.stream().anyMatch(row -> viewOnly(row)),
-            rows.stream().allMatch(DelegatedSubtask::evaluation), followedOf(rows));
+            rows.stream().allMatch(DelegatedSubtask::evaluation), followedOf(rows),
+            AcceptedAccount.of(rows.getFirst().quotaScope(), rows.getFirst().modelCategory()));
     }
 
 
     /**
-     * 결과 답이 AI 계정을 따를 실행이다. 일을 맡긴 답이고, 사람이 스킬로 바로 맡긴 일은 맡긴 답이 없어 그 하위 작업이 돈 실행이다. 스킬은 받을 때의 대화 계정으로 돌므로 그 실행이 받은 계정을
-     * 갖는다. 시작하지 못한 스킬은 null 이다.
+     * 결과 답이 AI 계정을 따를 실행이다. 일을 맡긴 답이고, 사람이 스킬로 바로 맡긴 일은 맡긴 답이 없어 그 하위 작업이 돈 실행이다. 받을 때 정한 계정을 줄에 적은
+     * 일은 그 계정을 먼저 본다.
      */
     private static Long followedOf(List<DelegatedSubtask> rows) {
         Long delegatedBy = DelegatedSubtask.categoryExecutionIdOf(rows);
