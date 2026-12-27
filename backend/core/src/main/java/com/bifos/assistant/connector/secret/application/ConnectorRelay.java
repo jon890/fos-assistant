@@ -1,8 +1,12 @@
 package com.bifos.assistant.connector.secret.application;
 
 import com.bifos.assistant.connector.connection.application.ConnectorCatalogCache;
+import com.bifos.assistant.connector.connection.application.dto.ConnectionAccessToken;
+import com.bifos.assistant.connector.connection.application.port.ConnectionOAuth;
 import com.bifos.assistant.connector.connection.domain.ConnectorConnection;
+import com.bifos.assistant.connector.connection.domain.ConnectorToolPolicies;
 import com.bifos.assistant.connector.connection.domain.type.ConnectionStatus;
+import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
 import com.bifos.assistant.connector.connection.infra.ConnectorBindingRepository;
 import com.bifos.assistant.connector.connection.infra.ConnectorRelayTokens;
 import com.bifos.assistant.connector.secret.application.dto.CredentialRedeemed;
@@ -13,6 +17,7 @@ import com.bifos.assistant.connector.secret.infra.RemoteMcpFailure;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpProbe;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpReply;
 import com.bifos.assistant.connector.secret.infra.RemoteMcpTransport;
+import com.bifos.assistant.hermes.domain.ConnectorCallError;
 import com.bifos.assistant.hermes.domain.ConnectorManifest;
 import com.bifos.assistant.hermes.domain.ConnectorRemote;
 import java.io.IOException;
@@ -40,6 +45,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 않는다.
  *
  * <p>도구 목록은 {@link RelayTools} 로 걸러 주고, 도구 호출도 저장한 마지막 목록을 같은 규칙으로 걸러 남는 도구만 보낸다.
+ *
+ * <p>단추로 연결한 플러그인의 도구 호출에는 그 연결의 access token 을 {@code Authorization: Bearer} 로 넣는다. 401 이면 토큰을 한 번 새로 받고,
+ * 읽기로 선언한 도구만 한 번 다시 보낸다(docs/features/connectors/google-drive/design.md 의 「토큰 넣기와 갱신」).
  */
 @Slf4j
 @Component
@@ -54,6 +62,7 @@ public class ConnectorRelay {
     private final ConnectorBindingRepository bindings;
     private final ConnectorCatalogCache catalog;
     private final ConnectorCredentials credentials;
+    private final ConnectionOAuth oauth;
     private final RemoteMcpTransport transport;
     private final TransactionTemplate transactions;
     private final RelayConnectSignals signals;
@@ -61,12 +70,13 @@ public class ConnectorRelay {
 
 
     public ConnectorRelay(ConnectorRelayTokens tokens, ConnectorBindingRepository bindings, ConnectorCatalogCache catalog,
-        ConnectorCredentials credentials, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
+        ConnectorCredentials credentials, ConnectionOAuth oauth, RemoteMcpTransport transport, PlatformTransactionManager transactionManager,
         RelayConnectSignals signals, RelayToolRecorder recorder) {
         this.tokens = tokens;
         this.bindings = bindings;
         this.catalog = catalog;
         this.credentials = credentials;
+        this.oauth = oauth;
         this.transport = transport;
         this.transactions = new TransactionTemplate(transactionManager);
         this.transactions.setReadOnly(true);
@@ -334,14 +344,68 @@ public class ConnectorRelay {
             return refused(target, id, "reconnect_required", request.sessionId());
         }
         byte[] body = JSON.writeValueAsBytes(message);
-        RelayAnswer answer = relaySession
-            ? separateSession(target, request, headers.get(), body, id)
-            : forward(target, request, "POST", headers.get(), body, RpcMethod.CALL_TOOL.wire);
+        if (target.manifest().remoteOAuth()) {
+            boolean read = ConnectorToolPolicies.find(target.manifest(), message.path("params").path("name").asString(""))
+                .filter(policy -> policy.risk() == ToolRisk.READ).isPresent();
+            return callWithToken(target, request, headers.get(), body, id, relaySession, read);
+        }
+        RelayAnswer answer = sendCall(target, request, headers.get(), body, id, relaySession);
         if (answer.status() == 401 || answer.status() == 403) {
             closeQuietly(answer);
             return refused(target, id, "credential_rejected", request.sessionId());
         }
         return answer;
+    }
+
+
+    private RelayAnswer sendCall(Target target, RelayRequest request, Map<String, String> headers, byte[] body, JsonNode id,
+        boolean relaySession) throws IOException, InterruptedException {
+        return relaySession
+            ? separateSession(target, request, headers, body, id)
+            : forward(target, request, "POST", headers, body, RpcMethod.CALL_TOOL.wire);
+    }
+
+
+    /**
+     * access token 을 넣은 도구 호출이다. HTTP 상태를 본문보다 먼저 본다. 401 이면 토큰을 한 번 새로 받는다. 읽기 도구만 새 토큰으로 한 번 다시
+     * 보내고, 그 밖의 도구는 첫 호출이 실행됐는지 알 수 없어 다시 보내지 않는다. 403 은 권한 부족, 꺼진 API, 한도 초과가 모두 될 수 있어 토큰을
+     * 새로 받지 않고 연결 상태도 바꾸지 않는다.
+     */
+    private RelayAnswer callWithToken(Target target, RelayRequest request, Map<String, String> headers, byte[] body, JsonNode id,
+        boolean relaySession, boolean read) throws IOException, InterruptedException {
+        ConnectionAccessToken token = oauth.accessToken(target.connectionId(), null);
+        if (token.failure() != null) {
+            return tokenRefused(target, id, token.failure(), request.sessionId());
+        }
+        RelayAnswer answer = sendCall(target, request, RemoteMcpTransport.withBearer(headers, token.value()), body, id, relaySession);
+        if (answer.status() == 401) {
+            closeQuietly(answer);
+            ConnectionAccessToken renewed = oauth.accessToken(target.connectionId(), token.value());
+            if (!read) {
+                // 첫 호출이 실행됐을 수 있다. 토큰을 받지 못했어도 그대로 다시 부르라고 답하지 않는다.
+                return refused(target, id, renewed.failure() == null ? "unconfirmed"
+                    : "unconfirmed_" + tokenReason(renewed.failure()), request.sessionId());
+            }
+            if (renewed.failure() != null) {
+                return tokenRefused(target, id, renewed.failure(), request.sessionId());
+            }
+            answer = sendCall(target, request, RemoteMcpTransport.withBearer(headers, renewed.value()), body, id, relaySession);
+        }
+        if (answer.status() == 401 || answer.status() == 403) {
+            closeQuietly(answer);
+            return refused(target, id, answer.status() == 401 ? "credential_rejected" : "forbidden", request.sessionId());
+        }
+        return answer;
+    }
+
+
+    private RelayAnswer tokenRefused(Target target, JsonNode id, ConnectorCallError failure, String session) {
+        return refused(target, id, tokenReason(failure), session);
+    }
+
+
+    private static String tokenReason(ConnectorCallError failure) {
+        return failure == ConnectorCallError.CREDENTIAL_REJECTED ? "reconnect_required" : "unavailable";
     }
 
 
@@ -440,22 +504,30 @@ public class ConnectorRelay {
     }
 
 
-    /** 원격 서버에 보내지 않은 도구 호출의 오류 결과다. 실행기의 실패 글과 같은 글이다. */
+    /** 원격 서버에 보내지 않았거나 원격 서버가 거절한 도구 호출의 오류 결과다. 값을 받지 못한 실패는 실행기의 실패 글과 같은 글이다. */
     private RelayAnswer refused(Target target, JsonNode id, String reason, String session) {
         log.warn("connector-relay rejected binding={} reason={}", target.bindingId(), reason);
-        if ("tool_not_open".equals(reason)) {
-            return errorResult(id, "connector-relay: 이 플러그인이 열지 않은 도구다(" + reason + ").\n다음 방법: 도구 목록에 있는 다른 도구를 쓰고,"
-                + " 없으면 사용자에게 이 일은 할 수 없다고 알린다", session);
-        }
-        String next = "reconnect_required".equals(reason) || "credential_rejected".equals(reason)
-            ? "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다" : "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다";
-        return errorResult(id, "connector-relay: 연결 값을 받지 못했다(" + reason + ").\n다음 방법: " + next, session);
-    }
-
-
-    private static RelayAnswer errorResult(JsonNode id, String text, String session) {
+        String head = switch (reason) {
+            case "tool_not_open" -> "이 플러그인이 열지 않은 도구다";
+            case "forbidden" -> "서비스가 이 호출을 거절했다";
+            case "unconfirmed", "unconfirmed_reconnect_required", "unconfirmed_unavailable" -> "서비스가 토큰을 거절해 실행됐는지 확인하지 못했다";
+            default -> "연결 값을 받지 못했다";
+        };
+        String next = switch (reason) {
+            case "tool_not_open" -> "도구 목록에 있는 다른 도구를 쓰고, 없으면 사용자에게 이 일은 할 수 없다고 알린다";
+            case "reconnect_required", "credential_rejected" -> "사용자에게 연결 화면에서 이 연결을 다시 연결해 달라고 알린다";
+            case "forbidden" -> "지금은 하지 못했다고 알린다. 권한이 모자라거나 서비스의 사용 한도를 넘었을 수 있다";
+            case "unavailable" -> "잠시 뒤 다시 해 본다. 되풀이되면 지금은 하지 못했다고 알린다";
+            case "unconfirmed" -> "토큰은 새로 받았다. 결과가 바뀌었는지 먼저 읽어 보고, 바뀌지 않았을 때만 다시 부른다";
+            case "unconfirmed_reconnect_required" -> "다시 부르지 않는다. 사용자에게 실행됐는지 모른다고 알리고, 연결 화면에서 이 연결을 다시 연결해 달라고 한다."
+                + " 연결한 뒤 결과가 바뀌었는지 먼저 읽어 본다";
+            case "unconfirmed_unavailable" -> "바로 다시 부르지 않는다. 잠시 뒤 결과가 바뀌었는지 먼저 읽어 보고, 바뀌지 않았을 때만 다시 부른다."
+                + " 읽지 못하면 사용자에게 실행됐는지 모른다고 알린다";
+            default -> "사용자에게 연결 화면에서 연결을 확인해 달라고 알린다";
+        };
         ObjectNode result = JSON.createObjectNode().put("isError", true);
-        result.putArray("content").addObject().put("type", "text").put("text", text);
+        result.putArray("content").addObject().put("type", "text")
+            .put("text", "connector-relay: " + head + "(" + reason + ").\n다음 방법: " + next);
         ObjectNode response = base(id);
         response.set("result", result);
         return json(response, session);

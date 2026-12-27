@@ -5,6 +5,7 @@ import com.bifos.assistant.connector.connection.application.ConnectorCallLimiter
 import com.bifos.assistant.connector.connection.application.ConnectorConnectionService;
 import com.bifos.assistant.connector.connection.application.ConnectorManifests;
 import com.bifos.assistant.connector.connection.infra.ConnectorSecretStore;
+import com.bifos.assistant.connector.connection.infra.RelayToolStore;
 import com.bifos.assistant.connector.connection.application.ConnectorVerifier;
 import com.bifos.assistant.connector.connection.application.dto.ConnectorVerified;
 import com.bifos.assistant.connector.connection.domain.ConnectionAuth;
@@ -63,6 +64,7 @@ public class ConnectorOAuthFlows {
     private final HermesConnectorOAuthClient oauth;
     private final ConnectorVerifier verifier;
     private final ConnectorSecretStore secrets;
+    private final RelayToolStore relayToolStore;
     private final ConnectorOAuthApps apps;
     private final ConnectorOAuthSigner signer;
     private final ConnectorOAuthTokens tokens;
@@ -234,6 +236,16 @@ public class ConnectorOAuthFlows {
             ConnectorOAuthCompletion failed = discarded(Outcome.VERIFY_FAILED, flow, connectorId, app, token.accessToken());
             return new ConnectorOAuthCompletion(failed.outcome(), connectorId, null, verified.failure().code().name());
         }
+        // 원격 서버에 묻기 전의 목록이다. 그 사이 중계가 새로 썼는지 저장 함수가 이것으로 가린다.
+        String before = connections.findRelayTools(flow.connectionId()).orElse(null);
+        final String relayTools;
+        try {
+            // 중계하는 원격 플러그인은 목록 요청을 거절당할 때 답할 마지막 목록이 있어야 붙는다. 그 밖의 플러그인은 null 이다.
+            relayTools = verifier.relayTools(manifest, flow.values(), token.accessToken());
+        } catch (ApiException ex) {
+            ConnectorOAuthCompletion failed = discarded(Outcome.VERIFY_FAILED, flow, connectorId, app, token.accessToken());
+            return new ConnectorOAuthCompletion(failed.outcome(), connectorId, null, ex.code().name());
+        }
         AtomicBoolean promoted = new AtomicBoolean();
         try {
             connectionService.store(user, manifest, connection -> {
@@ -245,6 +257,7 @@ public class ConnectorOAuthFlows {
                     throw new ConnectorOAuthFlowConflict();
                 }
                 // 칸 값과 refresh token 을 연결 커밋과 같은 트랜잭션에서 쓴다. 대시보드에는 남는 파일이 없다.
+                connection.recordRelayTools(relayToolStore.save(connection.id(), manifest, before, relayTools));
                 secrets.seal(connection, flow.values(), new OAuthGrant(manifest.oauth().provider(), grant.refreshToken(), grant.grantedScopes()));
                 promoted.set(true);
                 tokens.promote(flow.connectionId(), flow.nonce());
