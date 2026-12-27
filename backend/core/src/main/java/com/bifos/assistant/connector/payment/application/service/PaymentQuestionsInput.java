@@ -29,7 +29,8 @@ class PaymentQuestionsInput implements PaymentQuestionSection {
     static final String GUIDE = """
             사용자의 이번 글이 그 답이면 다른 일보다 먼저 payment_orders_report(mcp__fos_assistant__payment_orders_report)의 userAnswer 로 알린다. \
             방금 결제한 주문이 있다고 하면 SAME_PAYMENT, 모두 다른 주문이라고 하면 OTHER_ORDER 다. readable 은 true, orders 는 빈 배열로 둔다. \
-            답이 아니면 넣지 않고 사용자의 글에 답한다.""";
+            맡긴 일이 주문서까지만 준비했어도, 넘긴 뒤 사용자가 했다고 확인하는 결제는 이 질문의 답이 된다. \
+            맡긴 일의 준비 상태를 조회해서 사용자 답을 대신하지 않는다. 답이 아니면 넣지 않고 사용자의 글에 답한다.""";
 
     /** 결제 묶음은 이어 가기로 turn 을 열어, 바로 주입하면 Bean 이 서로를 기다린다. */
     private final ObjectProvider<PaymentFlows> flows;

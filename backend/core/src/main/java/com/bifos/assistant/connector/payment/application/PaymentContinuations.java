@@ -627,6 +627,7 @@ public class PaymentContinuations implements PaymentOrderLookup, PaymentSubtaskI
         String where = flow.kind() == PaymentKind.AUTH ? "결제 내역과 주문 내역" : "주문 내역";
         String since = flow.orderSince().atZone(zone).toOffsetDateTime().truncatedTo(ChronoUnit.SECONDS).toString();
         return "[결제 확인] " + since + (flow.kind() == PaymentKind.AUTH ? "에 보낸" : "에 넘긴") + " 결제의 결과를 확인해야 한다. " + screenOver + "browser_page_open 으로 그 사이트의 " + where + "을 읽는다. "
+            + (flow.kind() == PaymentKind.ORDER_SHEET ? "내역 주소를 연 직후 읽기가 화면이 바뀌었다는 오류(page_changed)로 막히면 같은 주문 내역 주소를 한 번 다시 열어 읽는다. " : "")
             + "읽은 주문 후보를 payment_orders_report 로 lookupId=" + flow.lookup().lookupId() + " 와 함께 보고한다. 그보다 하루 앞선 줄부터 지금까지의 줄은 이번 주문이 아니라고 생각해도 빼지 않고 적는다. " + PERIOD_FIRST
             + "보이는 상품, options(옵션이 없는 상품이면 빈 배열, 보이지 않으면 뺀다), 금액, 수량, 주문 시각(시각이 보이면 orderedAt, 날짜만 보이면 orderedOn)만 적고, 읽지 못한 내역이 있으면 readable 을 false 로 둔다. " + EMPTY_GROUND + "결제 단추와 주문 단추는 누르지 않는다.";
     }

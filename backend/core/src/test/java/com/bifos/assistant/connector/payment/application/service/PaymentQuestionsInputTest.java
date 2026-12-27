@@ -31,12 +31,13 @@ class PaymentQuestionsInputTest {
 
 
     @Test
-    @DisplayName("답을 기다리는 결제 질문이 있으면 물은 주문과 답을 넣을 도구의 칸, 두 값을 적는다")
+    @DisplayName("결제 질문과 답을 넣을 칸을 알려 주고, 주문서 준비 상태로 사용자 답을 대신하지 않게 한다")
     void prependsQuestionAndAnswerField() {
         when(flows.waitingQuestions(7L, 3L)).thenReturn(List.of("12월 27일 10:12에 들어간 18,900원 주문"));
 
         assertThat(input.section(7L, 3L, FRESH)).startsWith("# 답을 기다리는 결제 질문").endsWith("\n\n")
-            .contains("- 12월 27일 10:12에 들어간 18,900원 주문\n", McpPaymentTools.REPORT, "userAnswer", McpPaymentTools.SAME_PAYMENT, McpPaymentTools.OTHER_ORDER);
+            .contains("- 12월 27일 10:12에 들어간 18,900원 주문\n", McpPaymentTools.REPORT, "userAnswer", McpPaymentTools.SAME_PAYMENT, McpPaymentTools.OTHER_ORDER,
+                "맡긴 일이 주문서까지만 준비했어도", "준비 상태를 조회해서 사용자 답을 대신하지 않는다");
     }
 
 
