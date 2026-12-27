@@ -84,6 +84,10 @@
             "type": "string",
             "pattern": "^(f[1-9][0-9]{0,5})?e[1-9][0-9]{0,3}$"
           },
+          "purchase_button": {
+            "type": "boolean",
+            "description": "구매, 주문, 예매를 시작하거나 확정하는 단추나 링크인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. 장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true."
+          },
           "purpose": {
             "type": "string",
             "minLength": 1,
@@ -92,7 +96,8 @@
           }
         },
         "required": [
-          "ref"
+          "ref",
+          "purchase_button"
         ]
       },
       "operations": [
@@ -183,7 +188,7 @@
               },
               "purchase_button": {
                 "type": "boolean",
-                "description": "구매, 주문, 예매를 시작하거나 확정하는 단추인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. 장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true."
+                "description": "구매, 주문, 예매를 시작하거나 확정하는 단추나 링크인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. 장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true."
               },
               "effect": {
                 "type": "string",
@@ -337,6 +342,8 @@
     "click.human_only.next": "그 ref 를 마지막 단계로 browser_page_act 를 불러 사람에게 넘긴다",
     "click.purchase_page.message": "구매를 맡은 화면이라 이 도구로는 누르지 않았다. 브라우저 연결에는 문제가 없다.",
     "click.purchase_page.next": "같은 ref 로 browser_page_act 를 불러 누른다. 주문 내역이나 배송 조회처럼 이미 있는 정보를 보는 링크와 단추는 purchase 를 주지 않고 누른다. 맡은 주문을 준비하는 누르기이고 읽은 결과의 purchase_available 이 참일 때만 purchase 를 true 로 준다. 결제나 주문을 확정하는 단추는 이 안내로 누르지 않는다",
+    "click.purchase_button.message": "구매를 시작하거나 확정하는 단추나 링크라 이 도구로는 누르지 않았다.",
+    "click.purchase_button.next": "합계나 주문서를 보려던 것이면 누르지 않고, 화면에서 읽은 값과 확인하지 못한 값을 답하며 사고 싶으면 구매를 맡기면 된다고 알린다. 구매를 맡은 일이면 같은 ref 로 browser_page_act 를 불러 money 를 적어 누른다",
     "click.unknown_element.message": "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다.",
     "click.unknown_element.next": "browser_page_read 로 다시 읽고 그 ref 로 다시 부른다",
     "act.unknown_element.message": "{step}번째 단계의 ref 가 지금 화면에 없다. browser_page_read 로 다시 읽고 그 ref 로 부른다.",

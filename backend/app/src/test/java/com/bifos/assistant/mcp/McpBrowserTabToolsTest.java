@@ -667,6 +667,22 @@ class McpBrowserTabToolsTest {
 
 
     @Test
+    @DisplayName("비서가 구매 링크라고 적으면 카드 없는 누르기로 열지 않고 화면 조작 도구로 돌려보내며, 구매인지 적지 않은 누르기는 받지 않는다")
+    void sendsPurchaseLinkToActTool() throws Exception {
+        turnOn(dad);
+        cdp.pageRead = FREE;
+
+        readBeforeAction();
+        JsonNode purchase = call("browser_page_click", click("e1").put("purchase_button", true));
+
+        assertThat(isError(purchase)).isTrue();
+        assertThat(text(purchase)).contains("purchase_button", "browser_page_act", "구매를 맡기면 된다");
+        assertThat(McpInvalidParams.is(call("browser_page_click", json.createObjectNode().put("ref", "e1")))).isTrue();
+        assertThat(service.acts).as("링크를 열지 않는다").isEmpty();
+    }
+
+
+    @Test
     @DisplayName("글과 상품 링크가 많은 화면도 결과가 미리보기로 잘리지 않게 주소를 줄여, 요소 번호와 안내를 모두 준다")
     void shortensLinksToKeepWholeResult() throws Exception {
         turnOn(dad);
@@ -3688,7 +3704,7 @@ class McpBrowserTabToolsTest {
 
 
     private ObjectNode click(String ref) {
-        return json.createObjectNode().put("ref", ref);
+        return json.createObjectNode().put("ref", ref).put("purchase_button", false);
     }
 
 

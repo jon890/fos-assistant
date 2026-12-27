@@ -124,6 +124,11 @@ const HUMAN_STEP =
   "답하지 않는다. 그 ref 를 마지막 단계로(그 단추 하나만이어도 된다) browser_page_act 를 불러, 누르지 않고 그 단추 앞에서 사용자에게 넘기는 " +
   "카드를 띄운다.";
 
+/** 누르는 두 도구가 함께 쓰는 purchase_button 의 뜻이다. */
+const PURCHASE_BUTTON =
+  "구매, 주문, 예매를 시작하거나 확정하는 단추나 링크인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. " +
+  "장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true.";
+
 /** 누르기의 결과를 적는 money 칸을 언제 채우는지다. 값의 뜻은 인자 스키마가 갖는다. */
 const MONEY_FIELD =
   "누르기나 고르기가 있으면 money 를 함께 보낸다. 없으면 실행하지 않는다. " +
@@ -274,9 +279,13 @@ export const tools: readonly AgentTool[] = [
       additionalProperties: false,
       properties: {
         ref: { type: "string", pattern: REF_PATTERN },
+        purchase_button: {
+          type: "boolean",
+          description: PURCHASE_BUTTON,
+        },
         purpose: PURPOSE_SCHEMA,
       },
-      required: ["ref"],
+      required: ["ref", "purchase_button"],
     },
     operations: ["screen.read", "screen.act"],
   },
@@ -355,9 +364,7 @@ export const tools: readonly AgentTool[] = [
             },
             purchase_button: {
               type: "boolean",
-              description:
-                "구매, 주문, 예매를 시작하거나 확정하는 단추인가. 이름이 없는 그림 단추나 「다음」 이어도 구매를 이어 가는 단추면 true. " +
-                "장바구니 담기, 옵션과 수량 고르기, 내역 보기는 false. 확실하지 않으면 true.",
+              description: PURCHASE_BUTTON,
             },
             effect: {
               type: "string",
@@ -573,6 +580,11 @@ export const texts: Readonly<Record<string, string>> = {
     "구매를 맡은 화면이라 이 도구로는 누르지 않았다. 브라우저 연결에는 문제가 없다.",
   "click.purchase_page.next":
     "같은 ref 로 browser_page_act 를 불러 누른다. 주문 내역이나 배송 조회처럼 이미 있는 정보를 보는 링크와 단추는 purchase 를 주지 않고 누른다. 맡은 주문을 준비하는 누르기이고 읽은 결과의 purchase_available 이 참일 때만 purchase 를 true 로 준다. 결제나 주문을 확정하는 단추는 이 안내로 누르지 않는다",
+  "click.purchase_button.message":
+    "구매를 시작하거나 확정하는 단추나 링크라 이 도구로는 누르지 않았다.",
+  "click.purchase_button.next":
+    "합계나 주문서를 보려던 것이면 누르지 않고, 화면에서 읽은 값과 확인하지 못한 값을 답하며 사고 싶으면 구매를 맡기면 된다고 알린다. " +
+    "구매를 맡은 일이면 같은 ref 로 browser_page_act 를 불러 money 를 적어 누른다",
   "click.unknown_element.message":
     "그 요소가 지금 화면에 없거나 읽는 사이 화면이 바뀌어 누르지 않았다.",
   "click.unknown_element.next":

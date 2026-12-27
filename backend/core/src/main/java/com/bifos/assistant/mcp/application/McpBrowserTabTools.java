@@ -979,6 +979,14 @@ public class McpBrowserTabTools implements BrowserClickReplies {
     }
 
 
+    /** 비서가 구매 단추나 링크라고 적은 누르기다. 여기서 누르지 않고, 누르기 전에 다시 보는 화면 조작 도구로 돌려보낸다. */
+    public Map<String, Object> purchaseClick(McpCaller caller) {
+        toolSites.recordRule(caller.executionId(), caller.context().toolCallId(), "page_click:purchase_button");
+        return McpToolService.jsonFailure(Map.of("status", "purchase_button", "message", resources.text(BrowserToolText.CLICK_PURCHASE_BUTTON_MESSAGE)),
+            ToolFailureText.alternative("purchase_button", resources.text(BrowserToolText.CLICK_PURCHASE_BUTTON_NEXT)));
+    }
+
+
     /** 읽기용 링크와 펼치기 단추만 카드 없이 조작한다. 쓰기가 필요하면 화면 조작 도구를 안내한다. */
     public Map<String, Object> click(McpCaller caller, String ref) {
         return runTool(caller, CLICK, () -> scoped(caller, true, root -> onScreen(caller, resources.text(BrowserToolText.DONE_SCREEN_UNFOUND), () -> clicks.click(caller, null, ref, this, root))));
