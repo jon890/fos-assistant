@@ -42,11 +42,13 @@ const MARKS: Partial<Record<NotificationView["kind"], Mark>> = {
   CONNECTOR_OAUTH_APP_REJECTED: CONNECTION,
 };
 
-const ROW = "flex items-start gap-3 px-4 py-3";
+const ROW = "flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3";
 
 /**
- * 알림 한 줄이다. 제목 아래에 본문 한 줄과 시각을 두고, 넘치는 글은 말줄임으로 끝낸다. 갈 곳이 있으면 읽음으로 바꾸고 그곳으로 넘기는
- * `/n/<id>` 를 연다. 없으면 누를 수 없다.
+ * 알림 한 줄이다. 제목은 줄을 바꿔 모두 보이고, 그 아래 본문은 한 줄로 두어 넘치면 말줄임으로 끝낸다. 갈 곳이 있으면 읽음으로 바꾸고
+ * 그곳으로 넘기는 `/n/<id>` 를 연다. 없으면 누를 수 없다.
+ *
+ * <p>글자를 키워 폭이 모자라면 글이 그림 아래로, 시각이 본문 아래로 내려간다.
  */
 export function NotificationRow({ item }: { item: NotificationView }) {
   const unread = item.readAt === null;
@@ -62,37 +64,43 @@ export function NotificationRow({ item }: { item: NotificationView }) {
       >
         <Icon className="size-4.5" />
       </span>
-      <span className="min-w-0 flex-1">
-        {unread ? <span className="sr-only">읽지 않음, </span> : null}
-        <span
-          className={cn(
-            "block truncate text-base leading-snug",
-            unread ? "font-semibold" : "text-muted-foreground",
-          )}
-        >
-          {item.title}
-        </span>
-        <span className="mt-px flex gap-3 text-sm text-muted-foreground">
-          {item.body ? (
-            <span data-testid="notification-body" className="min-w-0 truncate">
-              {item.body}
-            </span>
-          ) : null}
-          <time
-            dateTime={item.createdAt}
-            title={formatFullTime(item.createdAt)}
-            className="shrink-0 tabular-nums"
+      {/* 읽지 않음 점은 글 칸과 함께 내려가 늘 제목 옆에 남는다. */}
+      <span className="flex min-w-0 flex-1 basis-20 items-start gap-3">
+        <span className="min-w-0 flex-1">
+          {unread ? <span className="sr-only">읽지 않음, </span> : null}
+          <span
+            className={cn(
+              "block text-base leading-snug break-words",
+              unread ? "font-semibold" : "text-muted-foreground",
+            )}
           >
-            {formatTimeOfDay(item.createdAt)}
-          </time>
+            {item.title}
+          </span>
+          <span className="mt-px flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+            {item.body ? (
+              <span
+                data-testid="notification-body"
+                className="max-w-max min-w-0 grow basis-16 truncate"
+              >
+                {item.body}
+              </span>
+            ) : null}
+            <time
+              dateTime={item.createdAt}
+              title={formatFullTime(item.createdAt)}
+              className="shrink-0 tabular-nums"
+            >
+              {formatTimeOfDay(item.createdAt)}
+            </time>
+          </span>
         </span>
+        {unread ? (
+          <span
+            aria-hidden="true"
+            className="mt-1.5 size-2 shrink-0 rounded-full bg-signal"
+          />
+        ) : null}
       </span>
-      {unread ? (
-        <span
-          aria-hidden="true"
-          className="mt-1.5 size-2 shrink-0 rounded-full bg-signal"
-        />
-      ) : null}
     </>
   );
   return notificationHref(item) === null ? (

@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bifos.assistant.mcp.application.McpCaptureJudge;
-import com.bifos.assistant.mcp.tool.knowledge.application.McpKnowledgeTools;
+import com.bifos.assistant.mcp.tool.knowledge.application.service.McpKnowledgeWriteTool;
 import com.bifos.assistant.mcp.tool.memory.application.McpMemoryRemember;
 import com.bifos.assistant.mcp.application.McpSimilarTopics;
 import com.bifos.assistant.mcp.application.dto.McpCallContext;
@@ -123,9 +123,9 @@ class McpProfileFieldSimilarityTest {
         MemoryService memories = mock(MemoryService.class);
         when(memories.accessOf(any(), anyLong())).thenReturn(MemoryAccess.of(Set.of("core")));
         KnowledgeDocuments knowledge = mock(KnowledgeDocuments.class);
-        McpKnowledgeTools tools = new McpKnowledgeTools(knowledge, memories, topics, mock(McpCaptureJudge.class));
+        McpKnowledgeWriteTool tool = new McpKnowledgeWriteTool(knowledge, memories, topics, mock(McpCaptureJudge.class));
 
-        McpToolResult result = tools.write(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null));
+        McpToolResult result = tool.call(caller, new KnowledgeWriteArguments(null, "커리어: 현재 경력", "지금 다니는 회사는 오름회사이고 직업은 백엔드 개발자다", "지금 회사 오름회사, 직업 백엔드 개발자", 40L, null, null, null, null));
 
         assertThat(result.text()).contains("status=profile_field").contains("직업과 회사");
         verify(knowledge, never()).write(any(), any());
