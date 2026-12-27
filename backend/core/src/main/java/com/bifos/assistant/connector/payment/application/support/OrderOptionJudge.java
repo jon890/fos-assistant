@@ -1,4 +1,4 @@
-package com.bifos.assistant.connector.payment.application;
+package com.bifos.assistant.connector.payment.application.support;
 
 import com.bifos.assistant.browser.login.application.dto.LoginJudgeRun;
 import com.bifos.assistant.browser.login.application.port.LoginJudgeRuns;
@@ -25,7 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class OrderOptionJudge {
+public class OrderOptionJudge {
 
     /** 보내는 입력의 바이트 상한이다. 넘으면 줄을 덜어 내지 않고 가리지 못한 것으로 본다. */
     static final int MAX_INPUT = 16 * 1024;
@@ -59,7 +59,7 @@ class OrderOptionJudge {
 
 
     /** 고른 줄은 승인한 주문이고 나머지 줄은 모두 다른 주문이라고 확인했는가. 확실하지 않으면 거짓이다. */
-    boolean apart(Long userId, Long executionId, OrderOptions options) {
+    public boolean apart(Long userId, Long executionId, OrderOptions options) {
         if (options.approved() == null) {
             return false;
         }
