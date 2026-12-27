@@ -55,7 +55,7 @@ public class AccountCardAnswers {
     /**
      * 카드의 동작을 한다. 받은 번호는 지운다.
      *
-     * @param typed 카드에 적은 칸. 번호 넣기 카드는 번호가 꼭 있다. 나머지 카드는 null 이다
+     * @param typed 카드에 적은 칸. 번호 넣기 카드는 번호가 꼭 있다. 저장할지 묻는 카드는 고친 이름표만 있고, 고치지 않았으면 null 이다. 나머지 카드는 null 이다
      * @throws ApiException {@code CONNECTOR_ACTION_NOT_FOUND}, 이미 답했거나 시간이 지났으면 {@code CONNECTOR_ACTION_NOT_PENDING}, 저장이 거절한 까닭
      */
     public AccountCardView confirm(CurrentUser user, Long conversationId, UUID cardId, @Nullable BankAccountInput typed) {
@@ -129,7 +129,7 @@ public class AccountCardAnswers {
             case ENTER_NUMBER -> face.account().id() == null ? face.remembered(accounts.remember(userId, execution, face.filled(typed)))
                 : face.done(accounts.replaceNumber(userId, execution, face.account(), typed.number()));
             case CHANGE_NUMBER -> face.done(accounts.replaceNumber(userId, execution, face.account(), waitingNumber(card)));
-            case ASK_SAVE -> face.remembered(accounts.remember(userId, execution, face.toSave(waitingNumber(card))));
+            case ASK_SAVE -> face.remembered(accounts.remember(userId, execution, face.toSave(typed, waitingNumber(card))));
             case DELETE -> {
                 accounts.deleteShown(userId, execution, face.account());
                 yield face.ended(AccountCardState.DONE);
@@ -149,7 +149,8 @@ public class AccountCardAnswers {
         boolean number = typed != null && typed.number() != null;
         boolean fits = switch (face.kind()) {
             case ENTER_NUMBER -> number && (face.account().id() == null || typed.owner() == null && typed.holder() == null && typed.bank() == null && typed.nickname() == null);
-            case CHANGE_NUMBER, ASK_SAVE, DELETE -> typed == null;
+            case ASK_SAVE -> !number;
+            case CHANGE_NUMBER, DELETE -> typed == null;
             case SHOW, SAVED -> throw notPending();
         };
         if (!fits) {

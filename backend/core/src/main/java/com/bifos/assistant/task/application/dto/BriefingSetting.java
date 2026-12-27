@@ -32,7 +32,9 @@ public record BriefingSetting(boolean enabled, String time, Instant nextFireAt, 
      * 브리핑에 넣을 수 있는 연결 하나다.
      *
      * @param instruction 그 서비스의 지침. 없으면 빈 글이고, 지침 칸을 풀지 못했으면 null
+     * @param reconnectRequired 권한이 만료돼 다시 연결할 때까지 브리핑이 읽지 못하는가
      */
-    public record Connector(String connectorId, String title, String lineSummary, boolean enabled, String instruction) {
+    public record Connector(String connectorId, String title, String lineSummary, boolean enabled, String instruction,
+        boolean reconnectRequired) {
     }
 }

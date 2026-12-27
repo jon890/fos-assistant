@@ -39,6 +39,7 @@ import {
 } from "./login-card-parts";
 import { LoginScreen } from "./login-card";
 import { SimpleAuthForm } from "./simple-auth-form";
+import type { FinishEnd } from "./use-auto-finish";
 import { useSimpleAuthCard } from "./use-simple-auth-card";
 
 /** 접힌 카드와 한 줄 카드의 틀이다. 로그인 카드와 같다. */
@@ -60,6 +61,7 @@ export function SimpleAuthCard({
   jumpFromNotice,
   screenOpen,
   error,
+  onActed,
   onScreenChange,
   onDone,
 }: {
@@ -69,8 +71,10 @@ export function SimpleAuthCard({
   jumpFromNotice?: boolean;
   screenOpen: boolean;
   error?: string;
+  /** 사람이 카드에서 새로 보내거나 눌렀을 때 부른다. 다시 열린 카드의 까닭을 지운다 */
+  onActed?: () => void;
   onScreenChange: (open: boolean) => void;
-  onDone: (handoff: Handoff, action: HandoffAction) => void;
+  onDone: (handoff: Handoff, action: HandoffAction) => Promise<FinishEnd>;
 }) {
   const card = useRef<HTMLElement>(null);
   const [screenKey, setScreenKey] = useState(0);
@@ -82,6 +86,7 @@ export function SimpleAuthCard({
     handoff.handoffId,
     expanded,
     () => onDone(handoff, done),
+    onActed,
   );
   const { state, sending } = auth;
   const step = state?.step;
@@ -97,7 +102,6 @@ export function SimpleAuthCard({
   const mark = state ? serviceMark(state.site, name) : NEUTRAL_MARK;
   const shown = error ?? auth.failure;
   const stopCard = () => onDone(handoff, stop);
-  const finish = () => onDone(handoff, done);
   const frame = {
     ref: card,
     testId: "simple-auth-card",
@@ -116,10 +120,17 @@ export function SimpleAuthCard({
           state={state}
           mark={mark}
           name={name}
-          error={errorNotice}
+          left={auth.finish.left}
+          error={
+            step === "APPROVAL" ? (
+              errorNotice
+            ) : auth.finish.reason ? (
+              <Notice variant="error">{auth.finish.reason}</Notice>
+            ) : null
+          }
           doneLabel={done.label}
           stopLabel={stop.label}
-          onFinish={finish}
+          onFinish={auth.finish.byHand}
           onStop={stopCard}
         />
       </ChatCardFrame>
@@ -171,7 +182,7 @@ export function SimpleAuthCard({
               focusScreenOpen(card.current);
             }}
             onReopen={() => setScreenKey((value) => value + 1)}
-            onDone={finish}
+            onDone={auth.finish.byHand}
           />
         ) : (
           <>
@@ -210,6 +221,7 @@ function SimpleAuthLine({
   state,
   mark,
   name,
+  left,
   error,
   doneLabel,
   stopLabel,
@@ -219,6 +231,8 @@ function SimpleAuthLine({
   state: SimpleAuthCardState;
   mark: ServiceMark;
   name: string;
+  /** 마침을 보냈는데 카드가 아직 열려 있다. 다시 누를 단추를 둔다 */
+  left: boolean;
   error: ReactNode;
   doneLabel: string;
   stopLabel: string;
@@ -233,7 +247,7 @@ function SimpleAuthLine({
           tone="done"
           {...simpleAuthDoneLine(state, name)}
         />
-        {error ? (
+        {left ? (
           // 저절로 닫기가 실패했으면 다시 닫을 단추와 그만두기를 둔다. 로그인 카드의 끝난 줄과 같다
           <div className="space-y-2">
             {error}

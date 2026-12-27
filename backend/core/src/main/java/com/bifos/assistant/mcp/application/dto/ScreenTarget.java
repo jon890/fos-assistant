@@ -8,11 +8,17 @@ import java.util.Map;
  * @param tab 넘길 탭. 넘기지 않으면 null
  * @param refusal 넘기지 않는 까닭. 넘기거나 {@code stopped} 가 있으면 null
  * @param stopped 넘기기 전에 이미 멈춘 도구 결과. 있으면 그대로 비서에게 준다. 없으면 null
+ * @param purchaseBlocked 이 화면의 구매 단추를 확인하다 막았는가. 진행할 수 없다는 까닭으로는 넘기지 않는다
  */
-public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped) {
+public record ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped, boolean purchaseBlocked) {
 
     public ScreenTarget(String tab, Refusal refusal) {
         this(tab, refusal, null);
+    }
+
+
+    public ScreenTarget(String tab, Refusal refusal, Map<String, Object> stopped) {
+        this(tab, refusal, stopped, false);
     }
 
 

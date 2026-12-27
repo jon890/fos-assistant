@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { LOCAL_DIR, ROOT } from "./paths.ts";
 
 /**
- * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌 도구는 없다.
- * 주문 준비 도구는 승인 카드가 뜨는지, 뜨지 않아야 할 때 부르지 않았는지 보려고 둔다. 주문 실행 도구는 카드를 만들려면 선언해야 해서 두고, 가짜 서버는 늘 실패로 답한다.
+ * 가짜 시세가 토스증권 플러그인의 선언에서 가져다 쓰는 도구다. 계좌에서는 지어낸 주문 내역만 읽는다.
+ * 주문 준비 도구는 승인 카드가 뜨는지, 뜨지 않아야 할 때 부르지 않았는지 보려고 둔다. 주문 실행 도구는 카드를 만들려면 선언해야 해서 두고, 가짜 서버는 정해 둔 주문 하나만 체결된 것처럼 답하고 나머지는 실패로 답한다. 주문은 어디에도 나가지 않는다.
  */
 const FAKE_QUOTE_TOOLS = [
   "get_quotes",
@@ -19,6 +19,8 @@ const FAKE_QUOTE_TOOLS = [
   "get_market_calendar",
   "prepare_trade",
   "create_order",
+  "list_orders",
+  "get_order",
 ];
 
 /** 가짜 시세에 원문을 함께 설치하는 토스증권 플러그인의 스킬이다. */
@@ -36,6 +38,7 @@ const FAKE_GITHUB_TOOLS = [
   "get_github_issue",
   "list_github_labels",
   "create_github_issue",
+  "update_github_issue",
   "add_github_issue_comment",
 ];
 
@@ -164,7 +167,8 @@ export function fakePluginDeclarations(): Record<
       schema: 2,
       id: "gasang-github",
       title: "가상 GitHub",
-      description: "저장소의 이슈를 찾고 읽고, 등록하고 댓글을 답니다.",
+      description:
+        "저장소의 이슈를 찾고 읽고, 등록하고 고치고 닫고 댓글을 답니다.",
       link: "https://github.com/jon890/fos-assistant",
       link_kind: "project",
       fields: [

@@ -318,12 +318,10 @@ class MemoryForgettingTest {
 
 
     @Test
-    @DisplayName("그룹 기억, 받지 않는 collection 의 기억, 비밀값이 든 남길 본문은 지우지 않는다")
+    @DisplayName("받지 않는 collection 의 기억, 비밀값이 든 남길 본문은 지우지 않는다")
     void refusals() {
-        Memory group = memoryService.create(DAD, MemoryScope.GROUP, "가족 규칙", "저녁은 7시", false);
         Memory own = memory("매운 음식을 못 먹는다");
 
-        assertThat(forget(group.id(), null)).isEqualTo(MemoryForgetOutcome.GROUP);
         assertThat(forgetting.forget(DAD, MemoryAccess.of(Set.of("other")), own.id(), null, 1L, conversationId, false))
             .isEqualTo(MemoryForgetOutcome.NOT_READABLE);
         assertThat(forget(own.id(), "카드 4111-1111-1111-1111")).isEqualTo(MemoryForgetOutcome.SECRET_REFUSED);

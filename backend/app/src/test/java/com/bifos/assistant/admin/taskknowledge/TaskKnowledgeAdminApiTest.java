@@ -367,7 +367,7 @@ class TaskKnowledgeAdminApiTest {
             assertThat(proposal.path("proposerCount").asInt()).isEqualTo(2);
             assertThat(proposal.path("content").asString()).isEqualTo(content.strip());
             assertThat(proposal.toString()).doesNotContain("ownerUserId", "proposedByExecutionId", "conversationId", "proposers", member.email());
-            assertThat(jdbc.queryForMap("select owner_user_id, group_id, proposed_by_execution_id, data_key_id, document_key from memory where id = ?", proposalId))
+            assertThat(jdbc.queryForMap("select owner_user_id, proposed_by_execution_id, data_key_id, document_key from memory where id = ?", proposalId))
                 .allSatisfy((name, value) -> assertThat(value).as(name).isNull());
             String json = jdbc.queryForObject("select task_proposal from memory where id = ?", String.class, proposalId);
             assertThat(JSON.readTree(json).path("proposers").valueStream().map(JsonNode::asString))
@@ -715,7 +715,7 @@ class TaskKnowledgeAdminApiTest {
 
     /** 사용자가 말해 준 사이트의 사실로 제안을 낸다. */
     private void propose(AppUser user, String site, String section, String content) {
-        assertThat(writer.submitFromExecution(current(user), new ProposalRequest(-1L, null, null, site, section, content, true, true)))
+        assertThat(writer.submitFromExecution(current(user), new ProposalRequest(-1L, null, null, Set.of(), site, section, content, true, true)))
             .isIn(ProposalSubmission.STORED, ProposalSubmission.STORED_NOT_RETURNED);
     }
 

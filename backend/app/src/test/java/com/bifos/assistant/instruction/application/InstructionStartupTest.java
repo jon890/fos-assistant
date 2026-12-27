@@ -398,10 +398,47 @@ class InstructionStartupTest {
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web", Map.of("press", "")))
             .contains("그 밖에 필요한 공개 웹 페이지도 별도로 읽을 수 있다.")
             .doesNotContain("저장, 삭제, 보내기 같은 단추를");
+        assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "rules"))
+            .contains("알릴 내용이 없는 서비스나 날짜는 제목도 항목도 만들지 않는다.")
+            .doesNotContain("확인하지 못했다고 짧게 적고");
         assertThat(image.sets.current().part(InstructionCatalog.BRIEFING, "web.press"))
             .contains("결제, 송금, 매수, 매도, 충전이 되는 단추는 누르지 않는다.",
                 "비밀번호나 개인 정보를 바꾸는 양식의 저장과 변경 단추도 누르지 않는다.",
                 "누르면 무엇이 되는지 모르면 누르지 않는다.");
+    }
+
+
+    @Test
+    @MysqlCase(MysqlCase.Reason.MIGRATION_DDL)
+    @DisplayName("계좌번호를 저장한 계좌로 보내는 기억 지침은 빈 DB 와 앞 번호까지 적용된 DB 어느 쪽으로 떠도 두 부분으로 쓰이고, 관리자가 끝에 더한 문장은 모든 실행이 받는 부분에 남는다")
+    void advancesMemoryAccountRulesFromEmptyAndPreviousDatabase() {
+        InstructionTestSupport.clear(jdbc);
+        realImage(InstructionCatalog.current()).start();
+        assertMemoryAccountRules();
+
+        InstructionTestSupport.clear(jdbc);
+        InstructionDeclaration now = InstructionCatalog.MEMORY;
+        InstructionDeclaration first = new InstructionDeclaration(now.id().withContract(2), now.title(), Set.of(), now.slots(),
+            now.names().stream().filter(name -> !Set.of("account_save", "account_list", "asked").contains(name)).collect(Collectors.toSet()));
+        Image previous = realImage(replaced(now, first));
+        previous.start();
+        documents.save(first, previous.sets.current().body(first) + "\n관리자가 더한 문장.", 1, 7L);
+        String before = stored(first.id());
+
+        realImage(InstructionCatalog.current()).check();
+        realImage(InstructionCatalog.current()).start();
+
+        assertMemoryAccountRules();
+        assertThat(realImage(InstructionCatalog.current()).sets.current().part(now, "common")).endsWith("\n관리자가 더한 문장.");
+        assertThat(stored(first.id())).isEqualTo(before);
+    }
+
+
+    private void assertMemoryAccountRules() {
+        InstructionSets sets = realImage(InstructionCatalog.current()).sets;
+        assertThat(sets.current().part(InstructionCatalog.MEMORY, "account")).contains("account_save", "account_list");
+        assertThat(sets.current().part(InstructionCatalog.MEMORY, "common")).startsWith("기억은 사용자에게 승인받지 않고 바로 저장된다.")
+            .contains("요청해도 기억에 남기지 않는다.").doesNotContain("account_");
     }
 
 
@@ -421,7 +458,12 @@ class InstructionStartupTest {
 
     private static InstructionCatalog previousBriefing(InstructionId first) {
         InstructionDeclaration now = InstructionCatalog.BRIEFING;
-        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(now.parts(), "web.press"), without(now.slots(), "press"), now.names());
+        InstructionDeclaration previous = new InstructionDeclaration(first, now.title(), without(without(now.parts(), "web.press"), "lost"), without(now.slots(), "press"), now.names());
+        return replaced(now, previous);
+    }
+
+
+    private static InstructionCatalog replaced(InstructionDeclaration now, InstructionDeclaration previous) {
         return new InstructionCatalog(InstructionCatalog.current().declarations().stream()
             .map(declaration -> declaration.equals(now) ? previous : declaration).toList());
     }

@@ -295,6 +295,23 @@ class McpFollowUpDirectToolTest {
 
 
     @Test
+    @DisplayName("저장한 계좌의 세 도구만 부른 대화에서는 시킨 할 일을 바로 적고, 끝내 달라고 하면 확인 카드 없이 바로 끝낸다")
+    void accountToolsKeepDirectFollowUps() throws Exception {
+        askedByHuman();
+        toolStarted(run.id(), "mcp__fos_assistant__account_list");
+        toolStarted(run.id(), "mcp__fos_assistant__account_save");
+        toolStarted(run.id(), "mcp__fos_assistant__account_card");
+
+        assertThat(isError(call(PROPOSE, requested(TITLE)))).isFalse();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.OPEN);
+
+        assertThat(isError(call(DONE, json.createObjectNode().put("follow_up", TITLE)))).isFalse();
+        assertThat(onlyRow().status()).isEqualTo(FollowUpStatus.DONE);
+        assertThat(cardEvents()).isZero();
+    }
+
+
+    @Test
     @DisplayName("비서가 쓴 제안의 시작 글로 시작한 대화에서 끝내 달라고 하면 바로 끝내지 않고 확인 카드를 만든다")
     void confirmsWhenConversationStartedFromProposal() throws Exception {
         askedByHuman();

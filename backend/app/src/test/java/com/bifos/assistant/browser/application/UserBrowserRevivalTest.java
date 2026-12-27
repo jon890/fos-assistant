@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bifos.assistant.browser.domain.BrowserKeys;
 import com.bifos.assistant.browser.domain.BrowserRef;
 import com.bifos.assistant.browser.infra.repository.UserBrowserRepository;
 import com.bifos.assistant.browser.lock.application.dto.HumanCard;
@@ -382,7 +383,7 @@ class UserBrowserRevivalTest {
         refusing.add("c1");
         Long browserId = repository.findByUserId(USER).orElseThrow().id();
 
-        try (BrowserUsageHandle ignored = loginHold.hold(USER, browserId)) {
+        try (BrowserUsageHandle ignored = loginHold.hold(BrowserKeys.browser(USER), browserId)) {
             ReachableBrowser reached = revival.ensureReachable(USER);
 
             assertThat(reached.restarted()).isFalse();
