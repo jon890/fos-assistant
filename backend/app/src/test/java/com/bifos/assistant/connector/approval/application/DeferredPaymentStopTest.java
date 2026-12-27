@@ -121,8 +121,8 @@ class DeferredPaymentStopTest extends ProductOfferTestBase {
         var delegated = mock(AgentDelegationService.class);
         when(delegated.status(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId));
         when(delegated.stop(any(), any(), any())).thenAnswer(call -> executionRows.findById(executionId).map(row -> new DelegationStop(row, false)));
-        var tool = DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(subtasks).clock(clock).build().status();
-        return tool.stop(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
+        var tool = DelegateToolBeans.builder().delegations(delegated).outputs(outputs).waits(waits).scheduler(subtasks).clock(clock).build().stop();
+        return tool.call(new McpCaller(user, conversationRun(), new McpCallContext(session, session, "call-stop")),
             new AgentStopArguments(executionId, null, null)).toString();
     }
 

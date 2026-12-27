@@ -9,7 +9,7 @@ import com.bifos.assistant.connector.approval.application.ConnectorFinancialSumm
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ApproveRequest;
 import com.bifos.assistant.connector.approval.presentation.ConnectorActionDtos.ConversationGrantView;
 import com.bifos.assistant.connector.connection.domain.type.ToolRisk;
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobs;
+import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftJobs;
 import com.bifos.assistant.shared.auth.CurrentUser;
 import com.bifos.assistant.shared.auth.CurrentUserProvider;
 import com.bifos.assistant.shared.contract.common.ActionView;

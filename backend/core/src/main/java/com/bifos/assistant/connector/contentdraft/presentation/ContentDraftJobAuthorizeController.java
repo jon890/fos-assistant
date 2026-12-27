@@ -1,6 +1,6 @@
 package com.bifos.assistant.connector.contentdraft.presentation;
 
-import com.bifos.assistant.connector.contentdraft.application.ContentDraftJobAuthorizer;
+import com.bifos.assistant.connector.contentdraft.application.service.ContentDraftJobAuthorizer;
 import com.bifos.assistant.connector.contentdraft.presentation.ContentDraftJobAuthorizeDtos.AuthorizeRequest;
 import com.bifos.assistant.connector.contentdraft.presentation.ContentDraftJobAuthorizeDtos.AuthorizeResponse;
 import com.bifos.assistant.shared.error.ApiException;

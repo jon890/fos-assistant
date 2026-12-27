@@ -7,6 +7,7 @@ import com.bifos.assistant.mcp.registry.application.dto.McpToolResult;
 import com.bifos.assistant.mcp.registry.application.dto.ToolVariant;
 import com.bifos.assistant.mcp.registry.application.port.McpTool;
 import com.bifos.assistant.mcp.tool.followup.application.FollowUpRights;
+import com.bifos.assistant.mcp.tool.task.application.dto.TaskToolInput;
 import com.bifos.assistant.mcp.tool.task.application.dto.TaskUpdateArguments;
 import com.bifos.assistant.mcp.tool.task.application.port.TaskRequests;
 import com.bifos.assistant.mcp.tool.task.application.support.TaskToolGuard;
@@ -58,7 +59,8 @@ public class McpTaskUpdateTool implements McpTool<TaskUpdateArguments> {
 
     @Override
     public ToolVariant variant() {
-        return ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end")).build();
+        return ToolVariant.builder().instructions(List.of("task_update", "task_write_rules", "task_update_end"))
+            .fills(ToolVariant.fill("startTextMax", TaskToolInput.START_TEXT_MAX)).build();
     }
 
 
